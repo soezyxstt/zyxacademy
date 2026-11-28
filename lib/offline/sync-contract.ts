@@ -4,7 +4,7 @@ export type { OfflinePolicy, OfflinePolicySettings } from "./policy-types";
 import type { PublicArticleReadModel } from "@/lib/articles/structured-read-model";
 
 export const OFFLINE_PROTOCOL_VERSION = 1 as const;
-export const OFFLINE_REPRESENTATION_VERSION = 1 as const;
+export const OFFLINE_REPRESENTATION_VERSION = 2 as const;
 export const offlineLocaleSchema = z.enum(["id", "en"]);
 export type OfflineLocale = z.infer<typeof offlineLocaleSchema>;
 export const offlineResourceKindSchema = z.enum(["article", "diktat", "course_outline", "video_catalog", "achievement_catalog", "enrollments"]);

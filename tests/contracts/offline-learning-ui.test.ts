@@ -21,8 +21,8 @@ function envelope() {
           id: "block", blockKey: "block", blockType: "explanation", title: null, orderIndex: 0, content: "", privateAnswer: "private block answer",
           visuals: [LEARNING_UI_STATICS],
           parts: [
-            { id: "beam-ref", kind: "visual_ref", visualId: LEARNING_UI_STATICS.id },
-            { id: "shape-ref", kind: "visual_ref", visualId: LEARNING_UI_3D.id },
+            { id: "beam-ref", kind: "visual_ref" as const, visualId: LEARNING_UI_STATICS.id },
+            { id: "shape-ref", kind: "visual_ref" as const, visualId: LEARNING_UI_3D.id },
           ],
           formativeCheck: { checkKind: "multiple_choice", options: [{ id: "a", text: "A", correct: true }], evaluationMode: "choice", correctAnswer: "a", rubric: "private evaluator" },
         }],

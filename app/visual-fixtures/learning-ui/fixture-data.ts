@@ -1,4 +1,5 @@
 import { learningUiVisualSpecSchema } from "@/lib/materials/visual-contract";
+import { materializeAuthoredDiktat, type AuthoredDiktatUnits } from "@/lib/materials/diktat-v4";
 
 export const LEARNING_UI_STATICS = learningUiVisualSpecSchema.parse({
   id: "beam-reactions", kind: "learning_ui", label: "Beban dan reaksi tumpuan",
@@ -21,7 +22,7 @@ export const LEARNING_UI_STATICS = learningUiVisualSpecSchema.parse({
 
 export const LEARNING_UI_3D = learningUiVisualSpecSchema.parse({
   id: "revolution-volume", kind: "learning_ui", label: "Benda putar",
-  description: "Putar sudut pandang untuk melihat hubungan kurva dan bentuk tiga dimensi.",
+  description: "Kurva pembentuk menentukan jari-jari setiap penampang benda putar.",
   learningObjective: "Menghubungkan jari-jari penampang dengan kurva pembentuk benda putar.",
   ui: { version: 1, blocks: [
     { id: "solid", type: "scene_3d", spec: { revolution: { fn: "sqrt(x)", range: [0, 4], axis: "x", method: "disk", slices: 8 }, showAxes: true, summary: "Kurva $y=\\sqrt{x}$ berputar terhadap sumbu $x$." } },
@@ -32,3 +33,26 @@ export const LEARNING_UI_3D = learningUiVisualSpecSchema.parse({
   ] },
   staticFallback: { type: "text", summary: "Penampang tegak lurus sumbu putar berupa cakram.", content: "Pada $0\\le x\\le4$, jari-jari bertambah dari $0$ ke $2$ dan luas penampang memenuhi $A(x)=\\pi x$." },
 });
+
+export const LEARNING_UI_DIKTAT_VISUALS = [LEARNING_UI_STATICS, LEARNING_UI_3D].map(visual => ({ ...visual, id: `diktat-${visual.id}` }));
+
+export const LEARNING_UI_DIKTAT_UNITS: AuthoredDiktatUnits = [{
+  id: "learning-ui-unit", ideaIds: ["learning-ui-idea"], parts: [
+    { id: "diktat-intro", kind: "markdown", markdown: "## Keseimbangan dan bentuk\n\nPeriksa reaksi tumpuan, lalu hubungkan penampang dengan bentuk benda putar." },
+    { id: "diktat-beam", kind: "visual_ref", visualId: LEARNING_UI_DIKTAT_VISUALS[0].id, staticMarkdown: "Reaksi tumpuan memenuhi $R_A+R_B=12\\,\\mathrm{kN}$." },
+    { id: "diktat-solid", kind: "visual_ref", visualId: LEARNING_UI_DIKTAT_VISUALS[1].id, staticMarkdown: "Luas penampang pada posisi $x$ adalah $A(x)=\\pi x$." },
+  ],
+}];
+
+export const LEARNING_UI_DIKTAT_SOURCE = {
+  id: "learning-ui-diktat", productType: "diktat", schemaVersion: "diktat.v4", version: 1,
+  generationHash: "a".repeat(64), sourceHash: "b".repeat(64),
+  contentMarkdown: materializeAuthoredDiktat(LEARNING_UI_DIKTAT_UNITS),
+  units: LEARNING_UI_DIKTAT_UNITS, visuals: LEARNING_UI_DIKTAT_VISUALS,
+};
+
+export const LEARNING_UI_DIKTAT_CANONICAL = {
+  id: LEARNING_UI_DIKTAT_SOURCE.id, mataKuliahId: "learning-ui-course", version: 1,
+  generationHash: LEARNING_UI_DIKTAT_SOURCE.generationHash, sourceHash: LEARNING_UI_DIKTAT_SOURCE.sourceHash,
+  contentMarkdown: LEARNING_UI_DIKTAT_SOURCE.contentMarkdown,
+};

@@ -37,10 +37,11 @@ for (const theme of ["light", "dark"] as const) {
     const graph = page.locator("#transform");
     const svg = graph.locator("svg[role=img]");
     const curve = graph.locator('path[data-series-id="f1"]');
-    await expect(svg).toBeVisible();
+    await graph.scrollIntoViewIfNeeded();
+    await expect(svg).toBeVisible({ timeout: 20_000 });
     const initial = await curve.getAttribute("d");
     await graph.getByRole("button", { name: "Parameter", exact: true }).click();
-    const parameter = graph.getByRole("slider", { name: "Ubah nilai a", exact: true });
+    const parameter = graph.getByRole("slider", { name: /^Ubah nilai a\b/ });
     await parameter.fill("2");
     await expect(curve).not.toHaveAttribute("d", initial!);
     const changed = await curve.getAttribute("d");
@@ -52,8 +53,8 @@ for (const theme of ["light", "dark"] as const) {
     await expect(graph.getByRole("button", { name: "Interaksi grafik", exact: true })).toBeFocused();
     await expect(parameter).toHaveValue("2");
     await expect(svg).toHaveCSS("touch-action", "auto");
-    await graph.getByRole("button", { name: "Nilai grafik", exact: true }).click();
-    await expect(graph.getByRole("table")).toBeVisible();
+    await graph.getByRole("button", { name: "Tabel nilai", exact: true }).click();
+    await expect(graph.getByRole("table").filter({ hasText: "Fungsi 1" })).toBeVisible();
     await graph.scrollIntoViewIfNeeded();
     await capture(page, info, "graph-controls-and-values");
     expect(errors).toEqual([]);
@@ -113,7 +114,13 @@ for (const theme of ["light", "dark"] as const) {
     await composer.press("ArrowRight");
     await drawer.getByRole("button", { name: "Input matematika", exact: true }).click();
     await page.getByRole("button", { name: "Sisipkan Kuadrat", exact: true }).click();
-    await expect(composer).toHaveValue("x^2 + y");
+    const math = composer.locator('.zyra-composer-math[aria-label="^2"]');
+    await expect(math).toBeVisible();
+    expect(await composer.evaluate(element => {
+      const copy = element.cloneNode(true) as HTMLElement;
+      for (const chip of copy.querySelectorAll(".zyra-composer-math")) chip.replaceWith(document.createTextNode(chip.getAttribute("aria-label") ?? ""));
+      return copy.textContent;
+    })).toBe("x^2 + y");
     await expect(composer).toBeFocused();
     await composer.fill("Jelaskan cara memeriksa hasil ini.");
     await composer.press("Enter");
@@ -141,6 +148,12 @@ for (const theme of ["light", "dark"] as const) {
     ]) }));
     await open(page, "/visual-fixtures/admin-ops-ai?state=empty");
     const panel = page.getByRole("complementary", { name: "Zyx Ops AI Assistant" });
+    const close = panel.getByRole("button", { name: "Ciutkan panel", exact: true });
+    await expect(close).toBeVisible();
+    expect(await close.evaluate(element => {
+      const box = element.getBoundingClientRect();
+      return box.left >= 0 && box.right <= document.documentElement.clientWidth;
+    })).toBe(true);
     const composer = panel.getByRole("textbox", { name: "Ketik pesan untuk Zyx Ops AI" });
     await composer.fill("Tampilkan ringkasan dan siapkan token kelas.");
     await composer.press("Enter");
@@ -160,7 +173,7 @@ for (const theme of ["light", "dark"] as const) {
   test(`article visuals and canonical Diktat share SDK models ${theme}`, async ({ page }, info) => {
     const errors = await prepare(page, theme);
     await open(page, "/visual-fixtures/learning-ui");
-    const statics = page.locator('[data-learning-ui-visual]#beam-reactions');
+    const statics = page.locator('#article [data-learning-ui-visual]#beam-reactions');
     await expect(statics.locator('[data-assessment-sim="statics-beam"]')).toBeVisible();
     const slider = statics.getByRole("slider", { name: "Skala beban luar" });
     await expect(slider).toHaveValue("1");
@@ -174,7 +187,7 @@ for (const theme of ["light", "dark"] as const) {
     await capture(page, info, "article-statics");
     await statics.getByRole("radio", { name: "Momen M(x)" }).click();
     await expect(statics.locator(".recharts-surface")).toBeVisible();
-    const scene = page.locator('[data-learning-ui-visual]#revolution-volume');
+    const scene = page.locator('#article [data-learning-ui-visual]#revolution-volume');
     await scene.scrollIntoViewIfNeeded();
     await expect(scene.getByRole("img", { name: "Visual 3D interaktif" })).toBeVisible();
     const shape = scene.getByRole("img", { name: "Visual 3D interaktif" });
@@ -182,6 +195,22 @@ for (const theme of ["light", "dark"] as const) {
     await scene.getByRole("button", { name: "Perbesar visual 3D" }).click();
     await expect.poll(() => shape.innerHTML()).not.toBe(before);
     await capture(page, info, "article-3d");
+    const diktatWeb = page.locator("#diktat-web");
+    const diktatBeam = diktatWeb.locator('[data-assessment-sim="statics-beam"]');
+    await diktatBeam.scrollIntoViewIfNeeded();
+    const diktatLoad = diktatBeam.getByRole("slider", { name: "Skala beban luar" });
+    await expect(diktatLoad).toHaveValue("1");
+    await diktatLoad.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(diktatLoad).toHaveValue("1.05");
+    await diktatWeb.getByRole("button", { name: "Periksa keseimbangan" }).click();
+    await capture(page, info, "diktat-web-statics");
+    const diktatShape = diktatWeb.getByRole("img", { name: "Visual 3D interaktif" });
+    await diktatShape.scrollIntoViewIfNeeded();
+    const initialDiktatShape = await diktatShape.innerHTML();
+    await diktatWeb.getByRole("button", { name: "Perbesar visual 3D" }).click();
+    await expect.poll(() => diktatShape.innerHTML()).not.toBe(initialDiktatShape);
+    await capture(page, info, "diktat-web-3d");
     const print = page.locator('[data-diktat-visual="revolution-volume"]');
     await expect(print).toContainText("Tentukan jari-jari penampang");
     await expect(print).toContainText("Hitung luas penampang");

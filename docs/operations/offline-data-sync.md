@@ -59,7 +59,7 @@ Expired course outlines and video catalogs are checked even when the manifest is
 
 Expo renders Article sections and Diktat Markdown with the shared snapshot generator. It embeds KaTeX fonts and only images whose saved asset URL matches the package and language. The local document opens in a script-disabled view with external navigation and requests disabled. Interactive material uses its static authored representation where available. Article `learning_ui` visuals pass the same bounded UI SDK schema used for publishing. Offline snapshots retain their default 3D or simulation state, formulas, expanded steps and authored fallback through the shared static renderer; private progress and formative evaluators remain excluded from saved projections.
 
-Article/Diktat packages include admitted images. The client downloads a candidate, checks required assets, account generation and space limits, then replaces the active package. The asset proxy admits only an exact URL belonging to the current resource and never forwards private cookies to public thumbnail hosts. Required asset failure prevents replacement.
+Article/Diktat packages include admitted images. Representation version 2 also carries the verified Diktat web projection; the portable reader converts its bounded `zyx-visual` blocks to static diagrams and formulas without running scripts. The client downloads a candidate, checks required assets, account generation and space limits, then replaces the active package. The asset proxy admits only an exact URL belonging to the current resource and never forwards private cookies to public thumbnail hosts. Required asset failure prevents replacement.
 
 ## Admin controls
 

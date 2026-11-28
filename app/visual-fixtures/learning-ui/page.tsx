@@ -2,7 +2,9 @@ import { notFound } from "next/navigation";
 import { ArticleParts } from "@/components/course/article-parts";
 import { renderDiktatStaticVisual } from "@/lib/materials/diktat-static-visual";
 import { parseCanonicalDiktatMarkdownToHtml } from "@/lib/bundle/product-diktat-pdf";
-import { LEARNING_UI_STATICS, LEARNING_UI_3D } from "./fixture-data";
+import { MarkdownRenderer } from "@/components/course/markdown-renderer";
+import { projectDiktatWebMarkdown } from "@/lib/materials/diktat-web-projection";
+import { LEARNING_UI_STATICS, LEARNING_UI_3D, LEARNING_UI_DIKTAT_CANONICAL, LEARNING_UI_DIKTAT_SOURCE } from "./fixture-data";
 
 const visuals = [LEARNING_UI_STATICS, LEARNING_UI_3D];
 
@@ -17,6 +19,10 @@ export default function LearningUiFixture() {
           visuals={visuals}
           parts={visuals.map(visual => ({ id: `part-${visual.id}`, kind: "visual_ref", visualId: visual.id }))}
         />
+      </section>
+      <section id="diktat-web" className="min-w-0 space-y-6" aria-labelledby="diktat-web-heading">
+        <h2 id="diktat-web-heading" className="font-heading text-h6">Diktat web</h2>
+        <MarkdownRenderer content={projectDiktatWebMarkdown(LEARNING_UI_DIKTAT_CANONICAL, LEARNING_UI_DIKTAT_SOURCE)} />
       </section>
       <section id="diktat" className="min-w-0 space-y-6" aria-labelledby="diktat-heading">
         <h2 id="diktat-heading" className="font-heading text-h6">Diktat</h2>

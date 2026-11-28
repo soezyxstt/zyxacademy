@@ -17,6 +17,7 @@ import type {
 } from "@/lib/articles/structured-read-model";
 import { renderDiktatSceneSvg } from "@/lib/materials/diktat-scene-svg";
 import { renderLearningUiStatic } from "@/lib/materials/learning-ui-static";
+import { EMBEDDED_VISUAL_LANGUAGE, parseEmbeddedVisual } from "@/lib/materials/embedded-visuals";
 import { deriveEpsilonDelta, sampleEpsilonDeltaCurve } from "@/lib/materials/epsilon-delta";
 import { initialSceneState, sceneValue } from "@/lib/materials/interactive-scene";
 import type { FunctionPlotCanvas } from "@/lib/zyra/canvas/contracts";
@@ -224,6 +225,11 @@ export function renderOfflineMarkdownHtml(markdown: string, options?: OfflineRen
 
   function flushFence(lines: string[]) {
     const code = lines.join("\n");
+    if (codeLanguage === EMBEDDED_VISUAL_LANGUAGE) {
+      const visual = parseEmbeddedVisual(code);
+      out.push(visual ? renderOfflineVisualHtml(visual, options) : '<p class="offline-visual-note">Visual tidak dapat ditampilkan.</p>');
+      return;
+    }
     out.push(`<pre><code>${escapeHtml(code)}</code></pre>`);
     const action = options?.renderCodeAction?.(code, codeLanguage);
     if (action) out.push(action);

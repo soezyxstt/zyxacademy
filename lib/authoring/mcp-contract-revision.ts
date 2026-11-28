@@ -64,7 +64,7 @@ export function productV5SchemaDocuments() {
   });
 }
 
-export function authoringValidationSnapshot() {
+function buildAuthoringValidationSnapshot() {
   const schemas = {
     sourcePackManifest: sourcePackManifestSchema,
     ideaBundleManifest: ideaBundleManifestSchema,
@@ -100,4 +100,13 @@ export function authoringValidationSnapshot() {
       key, z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }),
     ])),
   };
+}
+
+let validationSnapshotCache: ReturnType<typeof buildAuthoringValidationSnapshot> | undefined;
+
+export function authoringValidationSnapshot() {
+  // These imported schemas and policies are fixed for this module's lifetime.
+  // Keep the cached conversion private; each caller may edit its own snapshot.
+  validationSnapshotCache ??= buildAuthoringValidationSnapshot();
+  return structuredClone(validationSnapshotCache);
 }
