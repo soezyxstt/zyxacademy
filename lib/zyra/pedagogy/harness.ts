@@ -1,5 +1,6 @@
 import type { ProtectedItemPayload } from "@/lib/assessment-assistance-policy";
 import { PromptExecutor } from "@/lib/prompt-executor";
+import type { AiRetryDisposition } from "@/lib/ai/retry-disposition";
 import {
   PedagogyPromptInputSchema,
   ZyraTeachingResponseSchema,
@@ -36,6 +37,8 @@ export interface PedagogicalTurnResult {
   usedFallback: boolean;
   outcome: "composed" | "generated" | "rejected" | "uncertain";
   violationCodes: string[];
+  errors?: string[];
+  retryDisposition?: AiRetryDisposition;
 }
 
 function sourceMap(sources: readonly PedagogySource[]): ReadonlyMap<string, number> {
@@ -150,5 +153,7 @@ export async function runPedagogicalTurn(params: RunPedagogicalTurnParams): Prom
     usedFallback: result.outcome !== "uncertain",
     outcome: result.outcome === "uncertain" ? "uncertain" : "rejected",
     violationCodes: result.violationCodes.length > 0 ? result.violationCodes : ["MODEL_OUTPUT_REJECTED"],
+    errors: result.errors,
+    retryDisposition: result.retryDisposition,
   };
 }

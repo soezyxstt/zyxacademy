@@ -147,7 +147,7 @@ const thermoSchema = thermoSimSpecSchema.extend({
   if (ids.size !== value.states.length || value.processes.some((process) => !ids.has(process.from) || !ids.has(process.to) || process.from === process.to)) ctx.addIssue({ code: "custom", message: "Processes must connect distinct known states" });
 });
 const blockBase = { id: z.string().trim().min(1).max(120).optional() };
-const visualBase = { ...blockBase, title: label.optional(), caption: z.string().max(1200).optional() };
+const visualBase = { ...blockBase, title: label.optional(), caption: z.string().trim().min(1).max(1200).optional() };
 const prose = z.string().max(12000);
 const visualVariants = [
   z.object({ ...visualBase, type: z.literal("interactive_visual"), kind: z.literal("canvas"), spec: canvasSchema }).strict(),
@@ -160,7 +160,7 @@ const visualVariants = [
 ] as const;
 const safeBlock: z.ZodType<AssessmentUiBlockInput> = z.lazy(() => z.union([
   z.object({ ...blockBase, type: z.literal("markdown"), content: prose }).strict(),
-  z.object({ ...blockBase, type: z.literal("formula_card"), title: label.optional(), latex: z.string().min(1).max(2000), note: prose.optional() }).strict(),
+  z.object({ ...blockBase, type: z.literal("formula_card"), title: label.optional(), latex: z.string().trim().min(1).max(2000), note: prose.trim().min(1).optional() }).strict(),
   z.object({ ...blockBase, type: z.literal("callout"), title: label.optional(), tone: z.enum(["info", "tip", "warning", "formula", "mistake"]), content: prose }).strict(),
   z.object({ ...blockBase, type: z.literal("collapsible"), title: label, defaultOpen: z.boolean().optional(), variant: z.enum(["hint", "derivation", "detail", "note"]).optional(), blocks: z.array(safeBlock).min(1).max(32) }).strict(),
   z.object({ ...blockBase, type: z.literal("steps"), title: label.optional(), collapsible: z.boolean().optional(), steps: z.array(z.object({ ...blockBase, title: label, summary: label.optional(), blocks: z.array(safeBlock).min(1).max(16) }).strict()).min(1).max(16) }).strict(),

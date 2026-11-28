@@ -11,6 +11,7 @@ import { hashSanitizedInput, hashEvidence, recordGenerationTrace } from "./ai/pr
 import type { ProviderInputPart } from "@/lib/ai/provider/provider-adapter";
 import { providerRouterV2Enabled, type ProviderRouteRequest } from "@/lib/ai-router";
 import { ProviderNotDispatchedError, RequestLifecycleError, isConfirmedHttpFailure } from "@/lib/ai/request-lifecycle";
+import type { AiRetryDisposition } from "@/lib/ai/retry-disposition";
 
 export interface SystemPrompt<TVars> {
   version: string;
@@ -61,6 +62,17 @@ function isAllowanceQuotaFailure(reason?: string): boolean {
   return ["PER_MINUTE_LIMIT", "TOTAL_INTERACTION_LIMIT", "PROVIDER_TURN_LIMIT", "PROVIDER_TURNS_EXHAUSTED", "PREMIUM_LIMIT"].includes(reason ?? "");
 }
 
+function failureRetryDisposition(error: unknown, uncertain: boolean): AiRetryDisposition {
+  if (error instanceof RequestLifecycleError) {
+    if (error.code === "IDEMPOTENCY_IN_PROGRESS") return "same_request";
+    if (error.code === "IDEMPOTENCY_REPLAY_UNAVAILABLE" || error.code === "ALLOWANCE_REJECTED") return "unavailable";
+    if (uncertain) return "uncertain";
+    if (["PROVIDER_CAPACITY_UNAVAILABLE", "PROVIDER_PROJECT_UNAVAILABLE", "PROVIDER_REQUEST_FAILED", "LIFECYCLE_PRE_DISPATCH_FAILURE"].includes(error.code)) return "new_request";
+    return "uncertain";
+  }
+  return !uncertain && (error instanceof ProviderNotDispatchedError || isConfirmedHttpFailure(error)) ? "new_request" : "uncertain";
+}
+
 async function commitOwnedAllowance(
   leaseId: string,
   metadata: Parameters<typeof UsageBudgetService.commit>[1],
@@ -81,6 +93,7 @@ export interface PromptExecutionResult<TOutput> {
   violationCodes: string[];
   retryCount: number;
   traceId?: string;
+  retryDisposition?: AiRetryDisposition;
 }
 
 export interface RunParams<TVars, TOutput> {
@@ -164,7 +177,7 @@ export class PromptExecutor {
       });
     } catch (error) {
       if (params.singleDispatch && error instanceof RequestLifecycleError && error.code === "LIFECYCLE_RECONCILIATION_FAILURE") {
-        return { success: false, outcome: "uncertain", errors: ["AI request requires reconciliation"], violationCodes: ["PROVIDER_OUTCOME_UNCERTAIN"], retryCount: 0 };
+        return { success: false, outcome: "uncertain", errors: ["AI request requires reconciliation"], violationCodes: ["PROVIDER_OUTCOME_UNCERTAIN"], retryCount: 0, retryDisposition: "uncertain" };
       }
       throw error;
     }
@@ -264,6 +277,7 @@ export class PromptExecutor {
           violationCodes: [allowanceViolation],
           retryCount: 0,
           traceId,
+          retryDisposition: "unavailable",
         };
       }
       if (reservation.idempotent || reservation.lease.status !== "reserved") {
@@ -276,6 +290,7 @@ export class PromptExecutor {
           errors: ["AI request has already been submitted"],
           violationCodes: [code],
           retryCount: 0,
+          retryDisposition: code === "IDEMPOTENCY_IN_PROGRESS" ? "same_request" : "unavailable",
         };
       }
       allowanceLeaseId = reservation.lease.id;
@@ -350,6 +365,7 @@ export class PromptExecutor {
           errors: ["AI allowance dispatch could not be persisted"],
           violationCodes: ["ALLOWANCE_DISPATCH_FAILURE"],
           retryCount: 0,
+          retryDisposition: "uncertain",
         };
       }
     }
@@ -432,6 +448,7 @@ export class PromptExecutor {
         violationCodes: [failureCode],
         retryCount: 0,
         traceId,
+        retryDisposition: failureRetryDisposition(err, Boolean(uncertain)),
       };
     }
 
@@ -471,6 +488,7 @@ export class PromptExecutor {
         violationCodes: ["EMPTY_RESPONSE"],
         retryCount: 0,
         traceId,
+        retryDisposition: "new_request",
       };
     }
 
@@ -643,6 +661,7 @@ export class PromptExecutor {
         violationCodes,
         retryCount: 0,
         traceId,
+        retryDisposition: "new_request",
       };
     }
 
@@ -715,6 +734,7 @@ export class PromptExecutor {
         errors: [...params.initialErrors, "Unbounded repair disallowed when repairableFields is empty"],
         violationCodes: [...new Set([...params.initialViolationCodes, "UNBOUNDED_REPAIR_DISALLOWED"])],
         retryCount: 0,
+        retryDisposition: "new_request",
       };
     }
 
@@ -821,6 +841,7 @@ Instructions:
         violationCodes: [...params.initialViolationCodes, failureCode],
         retryCount: 1,
         traceId,
+        retryDisposition: failureRetryDisposition(err, uncertain),
       };
     }
 
@@ -1011,6 +1032,7 @@ Instructions:
       violationCodes: finalViolationCodes,
       retryCount: 1,
       traceId,
+      retryDisposition: "new_request",
     };
   }
 

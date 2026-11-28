@@ -79,7 +79,7 @@ docs/
 | [data-fetching.md](data-fetching.md) | Architecture | `ACTIVE` | TanStack Query 5 standard: account-scoped keys, validated API functions, freshness/retry/invalidation policies, student return navigation, and RSC boundaries. |
 | [mobile-native.md](mobile-native.md) | Plan | `OPEN / IN PROGRESS` | Staged Expo and Next.js mobile migration, component inventory, shared transport, public form respondent checks and upload limits, offline reading verification and storage recovery, pixel parity gates, and native capability boundaries. |
 | [native-readiness.md](native-readiness.md) | Audit | `OPEN / IN PROGRESS` | Independent baseline and evidence for native component, page and backend readiness. |
-| [coding-foundation.md](coding-foundation.md) | Feature Contract | `ACTIVE` | Article Python, Playground execution and grading, deterministic contextual help, code proposals with explicit Apply, owned conversation replay and native composer boundaries. The revised inline web interaction section is `OPEN / IN PROGRESS` until staging rollout and live verification. |
+| [coding-foundation.md](coding-foundation.md) | Feature Contract | `ACTIVE` | Article Python, Playground execution and grading, deterministic contextual help, isolated AI snippets, code proposals with explicit Apply, owned replay and typed retry recovery. The revised inline web interaction section is `OPEN / IN PROGRESS` until staging rollout and live verification. |
 | [discussions.md](discussions.md) | Feature Contract | `ACTIVE` | Bilingual scoped Q&A discussions, compact composer, immutable retries, mention handles, full-text search, and single-dispatch `@Zyra` AI cooldowns. |
 | [gamification.md](gamification.md) | Feature Contract | `ACTIVE` | Student-only ranks, XP/LP ledgers, achievements, animated frames, 6 Zyra chat skins, Pet Studio (4 GLB pets + 15 fitted suits), leaderboards, and public profile privacy boundaries. |
 | [notifications.md](notifications.md) | Feature Contract | `ACTIVE` | Notification policy, preference controls, delivery, and the native Admin broadcast workflow. |
@@ -95,7 +95,7 @@ docs/
 | [bundle/authoring-revisions.md](bundle/authoring-revisions.md) | Bundle Contract | `ACTIVE` | Stable-ID edits, explicit derived-content review, immutable lineage, separate logic/PDF plans, unchanged PDF reuse and atomic V3+ releases. |
 | [bundle/idea-bundle-v3.md](bundle/idea-bundle-v3.md) | Bundle Contract | `ACTIVE` | Atomic Idea extraction, learning sections, provenance, and revision-bound MCP lifecycle. |
 | [bundle/product-bundle-v3.md](bundle/product-bundle-v3.md) | Bundle Contract | `TRANSITIONAL / LEGACY` | Read compatibility and legacy revision lifecycle for Product Bundle V3. |
-| [bundle/product-bundle-v4.md](bundle/product-bundle-v4.md) | Bundle Contract | `ACTIVE` | V4 Articles, Diktats and flashcards; additive `learning_ui` specs and static snapshots; browser-free logic/semantic review and canonical Diktat PDFs without visual-review gates. |
+| [bundle/product-bundle-v4.md](bundle/product-bundle-v4.md) | Bundle Contract | `ACTIVE` | V4 Articles, Diktats and flashcards; bounded `learning_ui` text, units, line styles and static snapshots; browser-free logic/semantic review and canonical Diktat PDFs without visual-review gates. |
 | [bundle/product-bundle-v5.md](bundle/product-bundle-v5.md) | Bundle Contract | `ACTIVE` | Standalone reviewed solution collections, scoped headless review/publication, and learner access boundaries. |
 
 ### Operational Runbooks

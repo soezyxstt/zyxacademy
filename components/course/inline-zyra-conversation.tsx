@@ -18,6 +18,7 @@ import { useAppLocale, useTranslations } from "@/lib/i18n/client";
 import { consumeZyraStream, type ZyraSource } from "@/lib/zyra/stream-consumer";
 import { CanvasSpecSchema, type CanvasSpec } from "@/lib/zyra/canvas";
 import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk";
+import type { AiRetryDisposition } from "@/lib/ai/retry-disposition";
 import type { codingHelpRequestSchema } from "@/lib/coding/http-contracts";
 import type { z } from "zod";
 
@@ -97,6 +98,7 @@ function InlineZyraConversationContent({ courseId, quote, codingContext, initial
   const [error, setError] = useState("");
   const [historyWarning, setHistoryWarning] = useState(false);
   const [retry, setRetry] = useState<RequestSnapshot | null>(null);
+  const [retryDisposition, setRetryDisposition] = useState<AiRetryDisposition>();
   const composer = useRef<HTMLTextAreaElement>(null);
   const focusFrame = useRef<number | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -152,7 +154,7 @@ function InlineZyraConversationContent({ courseId, quote, codingContext, initial
     const controller = new AbortController();
     active.current = controller;
     const current = () => active.current === controller && !controller.signal.aborted;
-    setOpen(true); setBusy(true); setError(""); setRetry(null); setStatus(""); setHistoryWarning(false);
+    setOpen(true); setBusy(true); setError(""); setRetry(null); setRetryDisposition(undefined); setStatus(""); setHistoryWarning(false);
     setTurns(previous => [...previous.filter(turn => turn.id !== snapshot.turn.id), snapshot.turn]);
     let answer = "";
     let canvasSpec: CanvasSpec | null = null;
@@ -176,7 +178,8 @@ function InlineZyraConversationContent({ courseId, quote, codingContext, initial
       });
       if (!response.ok || !response.body) {
         // Do not expose raw service errors or internal enum codes in the reader.
-        throw new Error(response.status === 401 ? t("signIn") : response.status === 403 ? t("accessDenied") : response.status === 429 ? t("limit") : t("failed"));
+        if ([400, 401, 403, 429].includes(response.status)) retryable = false;
+        throw new Error(response.status === 401 ? t("signIn") : response.status === 403 ? t("accessDenied") : response.status === 429 ? t("limit") : response.status === 400 ? t("failedFinal") : t("failed"));
       }
       for await (const part of consumeZyraStream(response.body, controller.signal)) {
         if (!current()) break;
@@ -194,7 +197,20 @@ function InlineZyraConversationContent({ courseId, quote, codingContext, initial
           case "data-sources": sources = part.sources; update({ sources }); break;
           case "data-work-step": setStatus(part.data.status === "running" ? part.data.label : ""); break;
           case "data-history": persisted = part.saved; if (!part.saved && !failed) setHistoryWarning(true); break;
-          case "data-error": failed = true; retryable = part.data.retryable !== false; setError(t(part.data.code === "limit" ? "limit" : retryable ? "failed" : "contextChanged")); break;
+          case "data-error": {
+            failed = true;
+            const disposition = part.data.retryDisposition;
+            retryable = part.data.retryable !== false && (!disposition || disposition === "same_request" || disposition === "new_request");
+            setRetryDisposition(disposition);
+            setError(t(part.data.code === "limit" ? "limit"
+              : part.data.code === "context_changed" ? "contextChanged"
+              : disposition === "same_request" ? "pending"
+              : disposition === "new_request" ? "failedNew"
+              : disposition === "unavailable" ? "unavailable"
+              : disposition === "uncertain" ? "uncertain"
+              : retryable ? "failed" : "failedFinal"));
+            break;
+          }
           case "done": complete = true; break;
         }
       }
@@ -212,8 +228,8 @@ function InlineZyraConversationContent({ courseId, quote, codingContext, initial
       }
     } catch (cause) {
       if (current()) {
-        setError(cause instanceof Error && [t("signIn"), t("accessDenied"), t("limit")].includes(cause.message) ? cause.message : t("failed"));
-        setRetry(snapshot);
+        setError(cause instanceof Error && [t("signIn"), t("accessDenied"), t("limit"), t("failedFinal")].includes(cause.message) ? cause.message : t("failed"));
+        setRetry(retryable ? snapshot : null);
       }
     } finally {
       if (current()) { setBusy(false); setStatus(""); active.current = null; }
@@ -294,7 +310,9 @@ function InlineZyraConversationContent({ courseId, quote, codingContext, initial
         </div>
         {turns.length > 0 && turns.at(-1)?.sourceKey !== sourceKey ? <p role="status" className="text-body-xs text-muted-foreground">{t("sourceChanged")}</p> : null}
         {busy ? <p role="status" className="flex items-center gap-2 text-body-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden />{status || t("loading")}</p> : status ? <p role="status" className="text-body-xs text-muted-foreground">{status}</p> : null}
-        {error ? <div role="alert" className="flex flex-wrap items-center gap-2 text-body-sm text-destructive"><span>{error}</span>{retry ? <Button className={buttonVariants({ variant: "outline", size: "sm" })} disabled={busy || disabled} onClick={() => run(retry)}><RotateCcw className="size-3.5" aria-hidden />{t("retry")}</Button> : null}</div> : null}
+        {error ? <div role="alert" className="flex flex-wrap items-center gap-2 text-body-sm text-destructive"><span>{error}</span>{retry ? <Button className={buttonVariants({ variant: "outline", size: "sm" })} disabled={busy || disabled} onClick={() => run(retryDisposition === "new_request"
+          ? { ...retry, body: { ...retry.body, requestId: crypto.randomUUID() } }
+          : retry)}><RotateCcw className="size-3.5" aria-hidden />{t(retryDisposition === "new_request" ? "sendAgain" : retryDisposition === "same_request" ? "checkAgain" : "retry")}</Button> : null}</div> : null}
         {historyWarning ? <p role="status" className="text-body-xs text-muted-foreground">{t("historyWarning")}</p> : null}
         {quote && turns.at(-1)?.quote?.snippet !== quote.snippet ? <blockquote className="break-words border-l-2 border-border pl-2.5 text-body-sm text-muted-foreground"><MathText>{quote.snippet}</MathText></blockquote> : null}
         {!turns.length && presets.length ? <div className="flex flex-wrap gap-x-3 gap-y-0.5" role="group" aria-label={t("presets")}>

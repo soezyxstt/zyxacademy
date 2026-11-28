@@ -15,9 +15,25 @@ import { pythonHistoryReply } from "@/lib/coding/python-reply";
 import { generateZyraSessionTitle } from "@/lib/zyra/title-ai";
 import { requireNativeStudent } from "@/app/api/native/student/_session";
 import { inlineConversationIdSchema } from "@/lib/zyra/inline-turn";
+import type { AiRetryDisposition } from "@/lib/ai/retry-disposition";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
+
+function inlineFailureMessage(disposition: AiRetryDisposition, language: "id" | "en"): string {
+  const messages = language === "en" ? {
+    same_request: "This request is still in progress. Check again to load its answer.",
+    new_request: "This request failed. You can send it again as a new request.",
+    unavailable: "Zyra cannot load the answer for this request. Send a new question to continue.",
+    uncertain: "The request status is unclear. Check your chat history before sending it again.",
+  } : {
+    same_request: "Permintaan ini masih diproses. Periksa lagi untuk memuat jawabannya.",
+    new_request: "Permintaan ini gagal. Kamu dapat mengirimnya lagi sebagai permintaan baru.",
+    unavailable: "Zyra tidak dapat memuat jawaban untuk permintaan ini. Kirim pertanyaan baru untuk lanjut.",
+    uncertain: "Status permintaan belum pasti. Periksa riwayat percakapan sebelum mengirimnya lagi.",
+  };
+  return messages[disposition];
+}
 
 function publicZyraError(error: unknown, language: "id" | "en" = "id"): string {
   const code = error instanceof Error ? error.message : "";
@@ -294,12 +310,13 @@ export async function POST(req: Request) {
           // Inline retry owns one stable request identity. A failed provider result
           // must remain a failed turn, including an existing dispatch still running.
           if (inline?.success && (res.failureCode || res.budgetExhausted)) {
+            const retryDisposition = "retryDisposition" in res ? res.retryDisposition ?? "uncertain" : "uncertain";
             sendEvent({
               type: "data-error",
               data: {
-                message: fullAnswer,
-                retryable: !res.budgetExhausted,
-                ...(res.budgetExhausted ? { code: "limit" } : {}),
+                message: res.budgetExhausted ? fullAnswer : inlineFailureMessage(retryDisposition, res.responseLanguage),
+                retryable: !res.budgetExhausted && (retryDisposition === "same_request" || retryDisposition === "new_request"),
+                ...(res.budgetExhausted ? { code: "limit" } : { retryDisposition }),
               },
             });
             sendEvent("[DONE]");
@@ -401,7 +418,7 @@ export async function POST(req: Request) {
               const errMsg = publicZyraError(err, requestLanguage);
               sendEvent({
                 type: "data-error",
-                data: { message: errMsg, ...((err instanceof Error && ["ZYRA_TURN_CONTEXT_CHANGED", "ZYRA_HISTORY_REPLAY_CONFLICT", "INVALID_ZYRA_TURN"].includes(err.message)) ? { retryable: false } : {}) },
+                data: { message: errMsg, ...((err instanceof Error && ["ZYRA_TURN_CONTEXT_CHANGED", "ZYRA_HISTORY_REPLAY_CONFLICT", "INVALID_ZYRA_TURN"].includes(err.message)) ? { retryable: false, ...(inline?.success ? { code: "context_changed" } : {}) } : {}) },
               });
               sendEvent("[DONE]");
               controller.close();

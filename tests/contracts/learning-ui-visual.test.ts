@@ -8,7 +8,22 @@ import { prepareAuthoredDiktatVisuals } from "@/lib/materials/diktat-v4";
 import { renderLearningUiStatic } from "@/lib/materials/learning-ui-static";
 import { kinematicsSimSpecSchema } from "@/lib/assessment-ui-sdk/engineering-sim-schema";
 import { kinematicsBodyDensity } from "@/lib/assessment-ui-sdk/kinematics-physics";
+import { parseAssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
+import { FunctionPlotCanvasSchema, type CanvasSpec } from "@/lib/zyra/canvas/contracts";
+import { validateCanvasSpec } from "@/lib/zyra/canvas/validator";
 import { LEARNING_UI_STATICS, LEARNING_UI_3D } from "@/app/visual-fixtures/learning-ui/fixture-data";
+
+const motionCanvas = FunctionPlotCanvasSchema.parse({
+  version: "zyra-learning-canvas-v1", type: "function_plot", title: "Perpindahan",
+  purpose: "Bandingkan fungsi dan garis acuan.", altText: "Perpindahan terhadap waktu.",
+  domain: { min: 0, max: 2, sampleCount: 40, unit: "s" },
+  series: [{ id: "distance", label: "Jarak", expression: "x", unit: "m", lineStyle: "dashed", role: "reference" }],
+  fallback: {
+    summary: "Perpindahan sebanding dengan waktu.",
+    columns: [{ id: "time", label: "Waktu", unit: "s" }, { id: "distance", label: "Jarak", unit: "m" }],
+    rows: [["0", "0"], ["2", "2"]],
+  },
+});
 
 describe("Persistent learning UI visuals", () => {
   test("publishes the exact bounded schema and keeps accepted visuals in the public article", () => {
@@ -29,6 +44,64 @@ describe("Persistent learning UI visuals", () => {
       { type: "interactive_visual", kind: "kinematics", spec: { bodies: [{ id: "a" }], joints: [{ type: "distance", bodyA: "a", bodyB: "missing" }] } },
     ]) expect(learningUiVisualSpecSchema.safeParse({ ...LEARNING_UI_STATICS, ui: { version: 1, blocks: [block] } }).success).toBe(false);
     expect(learningUiVisualSpecSchema.safeParse({ ...LEARNING_UI_STATICS, staticFallback: undefined }).success).toBe(false);
+  });
+
+  test("keeps admitted graph units and reference styling identical in live and print models", () => {
+    const visual = learningUiVisualSpecSchema.parse({ ...LEARNING_UI_STATICS, ui: { version: 1, blocks: [
+      { type: "graph", spec: motionCanvas },
+      { type: "interactive_visual", kind: "canvas", spec: motionCanvas },
+    ] } });
+    const reader = parseAssessmentUiSpec(visual.ui)!;
+    const printed: CanvasSpec[] = [];
+    renderLearningUiStatic(visual.ui, { renderCanvas: canvas => { printed.push(canvas); return "<svg/>"; } });
+    expect(printed).toHaveLength(2);
+    reader.blocks.forEach((block, index) => {
+      if (block.type !== "graph" && block.type !== "interactive_visual") throw new Error("Expected graph block");
+      const live = validateCanvasSpec(block.spec);
+      expect(live.isValid).toBe(true);
+      expect(live.spec).toEqual(motionCanvas);
+      expect(live.spec).toEqual(printed[index]);
+    });
+  });
+
+  test("rejects malformed graph units and styles instead of replacing them with defaults", () => {
+    for (const canvas of [
+      { ...motionCanvas, domain: { ...motionCanvas.domain, unit: "invalid!" } },
+      ...["unit", "lineStyle", "role"].map(field => ({ ...motionCanvas, series: [{ ...motionCanvas.series[0], [field]: "invalid!" }] })),
+    ]) expect(validateCanvasSpec(canvas).isValid).toBe(false);
+  });
+
+  test("rejects blank reader text before admitting an otherwise valid learning visual", () => {
+    for (const blank of ["", " \n\t "]) {
+      for (const block of [
+        { type: "formula_card", latex: blank },
+        { type: "formula_card", latex: "E=mv^2/2", note: blank },
+        { type: "graph", spec: motionCanvas, caption: blank },
+        { type: "scene_3d", spec: { points: [{ position: [1, 0, 0] }], summary: "Titik pada sumbu x." }, caption: blank },
+        { type: "interactive_visual", kind: "vibration", spec: {}, caption: blank },
+        { type: "steps", steps: [{ title: "Periksa", summary: blank, blocks: [{ type: "markdown", content: "Isi" }] }] },
+        { type: "collapsible", title: blank, blocks: [{ type: "markdown", content: "Isi" }] },
+      ]) {
+        expect(learningUiVisualSpecSchema.safeParse({ ...LEARNING_UI_STATICS, ui: { version: 1, blocks: [block] } }).success).toBe(false);
+      }
+    }
+  });
+
+  test("admitted text remains readable and printable with omitted notes or padded prose", () => {
+    const visual = learningUiVisualSpecSchema.parse({ ...LEARNING_UI_STATICS, ui: { version: 1, blocks: [
+      { type: "markdown", content: "" },
+      { type: "callout", tone: "info", content: " \n " },
+      { type: "steps", steps: [{ title: "  Hitung energi  ", blocks: [
+        { type: "formula_card", latex: "  E=mv^2/2  " },
+        { type: "formula_card", latex: "E=mv^2/2", note: "  Gunakan satuan SI.  " },
+      ] }] },
+      { type: "graph", spec: motionCanvas, caption: "  Perpindahan terhadap waktu.  " },
+    ] } });
+    expect(parseAssessmentUiSpec(visual.ui)?.blocks).toHaveLength(4);
+    const html = renderDiktatStaticVisual(visual);
+    expect(html).toContain("Gunakan satuan SI.");
+    expect(html).toContain("Perpindahan terhadap waktu.");
+    expect(html).toContain("katex");
   });
 
   test("prints calculated beam reactions, equations and closed disclosure content without scripts", () => {

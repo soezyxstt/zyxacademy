@@ -1,6 +1,7 @@
 import { parseSafeLearningUiSpec, learningUiVisibleText } from "@/lib/assessment-ui-sdk/validated-spec";
 import { appendAiUiContext } from "@/lib/ai-ui/context";
 import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
+import type { AiRetryDisposition } from "@/lib/ai/retry-disposition";
 import { TUTOR_TEACHING_LANGUAGE } from "@/lib/tutor/teaching-language";
 import { PYTHON_GENERATION_POLICY } from "@/lib/coding/python-generation-policy";
 import { FOLLOWUPS_GUIDANCE, FollowupSchema, parseFollowupAnswer, FOLLOWUPS_OPEN, FOLLOWUPS_CLOSE } from "@/lib/zyra/followups";
@@ -246,6 +247,7 @@ export interface TutorRagResult extends TutorRagAnswer {
   adaptation?: ZyraAdaptationDecision | null;
   budgetExhausted: boolean;
   failureCode?: "quota_exhausted" | "provider_unavailable";
+  retryDisposition?: AiRetryDisposition;
   /** Privacy-safe staging comparison metadata. Candidate text is never exposed here. */
   pedagogyShadow?: PedagogyShadowComparison;
 }
@@ -797,7 +799,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
     emitOperationalOutcome(result.outcome === "uncertain" ? "PROVIDER_OUTCOME_UNCERTAIN" : result.success ? "CONVERSATION" : "CONVERSATION_FALLBACK");
     return {
       answer: result.outcome === "uncertain" ? "" : ansText,
-      ...(result.outcome === "uncertain" ? { failureCode: "provider_unavailable" as const } : {}),
+      ...(result.outcome === "uncertain" ? { failureCode: "provider_unavailable" as const, retryDisposition: result.retryDisposition ?? "uncertain" as const } : {}),
       responseLanguage,
       sources: [],
       matchedConcepts: result.success && result.data ? result.data.matchedConcepts : [],
@@ -815,6 +817,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
   let cached = false;
   let budgetExhausted = false;
   let terminalFailure: TutorRagResult["failureCode"] | undefined;
+  let retryDisposition: AiRetryDisposition | undefined;
 
   const generateGeneralTeachingFallback = async (): Promise<TutorRagAnswer | null> => {
     const useCase = USE_CASES.UNGROUNDED_TUTOR;
@@ -839,6 +842,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
         terminalFailure = "quota_exhausted";
       } else {
         terminalFailure = "provider_unavailable";
+        retryDisposition = result.retryDisposition ?? "uncertain";
       }
       return null;
     }
@@ -1042,6 +1046,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
         ].includes(cacheAllowance.reason);
         budgetExhausted = quotaExhausted;
         terminalFailure = quotaExhausted ? "quota_exhausted" : "provider_unavailable";
+        retryDisposition = "unavailable";
         // Do not fall through to provider generation after a cache-hit
         // allowance rejection. The cached bytes are an answer interaction too.
         remoteCacheGateClosed = true;
@@ -1124,6 +1129,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
           data?: z.infer<typeof GroundedSchema>;
           errors: string[];
           violationCodes: string[];
+          retryDisposition?: AiRetryDisposition;
         };
 
         if (pedagogyMode !== "legacy") {
@@ -1225,8 +1231,16 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
             pedagogyCanvasSpec = legacy.canvasSpec ?? null;
             pedagogyUiSpec = legacy.uiSpec ?? null;
 
-            if (pedagogyResult.outcome === "uncertain") {
-              result = { success: false, outcome: "uncertain", errors: ["Provider outcome requires reconciliation"], violationCodes: pedagogyResult.violationCodes };
+            if (pedagogyResult.retryDisposition || pedagogyResult.outcome === "uncertain") {
+              // An execution failure owns this request key. A legacy call with
+              // the same key cannot replace its authoritative recovery status.
+              result = {
+                success: false,
+                outcome: pedagogyResult.outcome === "uncertain" ? "uncertain" : "rejected",
+                errors: pedagogyResult.errors?.length ? pedagogyResult.errors : ["Pedagogy generation did not complete"],
+                violationCodes: pedagogyResult.violationCodes,
+                retryDisposition: pedagogyResult.retryDisposition ?? "uncertain",
+              };
             } else if (pedagogyResult.usedFallback) {
               const legacyFallback = await PromptExecutor.run({
                 userId: studentId,
@@ -1386,6 +1400,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
         } else {
           console.error("tutor grounded generation failed:", result.errors[0]);
           terminalFailure = "provider_unavailable";
+          retryDisposition = result.retryDisposition ?? "uncertain";
         }
       }
     }
@@ -1419,6 +1434,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
  personalized: null,
  budgetExhausted,
  failureCode: terminalFailure ?? "provider_unavailable",
+ retryDisposition: retryDisposition ?? "uncertain",
  };
  }
 

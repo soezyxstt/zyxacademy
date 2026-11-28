@@ -1,5 +1,6 @@
 import { parseSafeLearningUiSpec } from "@/lib/assessment-ui-sdk/validated-spec";
 import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
+import type { AiRetryDisposition } from "@/lib/ai/retry-disposition";
 import { validateFollowups, type Followup } from "@/lib/zyra/followups";
 import type { CanvasSpec } from "@/lib/zyra/canvas";
 import { readZyraStream } from "@/packages/zyra/stream";
@@ -32,7 +33,7 @@ export type ZyraStreamPart =
   | { type: "data-history"; saved: boolean; message?: string }
   | { type: "data-response-language"; responseLanguage: ZyraResponseLanguage }
   | { type: "data-work-step"; data: ZyraWorkStepData }
-  | { type: "data-error"; data: { message: string; retryable?: boolean; code?: "limit" } }
+  | { type: "data-error"; data: { message: string; retryable?: boolean; retryDisposition?: AiRetryDisposition; code?: "limit" | "context_changed" } }
   | { type: "done" };
 
 export async function* consumeZyraStream<Part extends { type: string } = ZyraStreamPart>(

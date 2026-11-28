@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { StaticCodeBoundary } from "@/components/coding/article-coding";
 import { AssessmentUiRenderer } from "@/components/course/assessment-ui-sdk";
 import { parseSafeLearningUiSpec } from "@/lib/assessment-ui-sdk/validated-spec";
 import type { AssessmentUiBlock, AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
@@ -26,6 +27,6 @@ export function AiMessageRenderer({ content, uiSpec, canvasSpec, courseId, class
     return { version: 1, layout: "compact", blocks };
   }, [content, safeUi, canvasSpec]);
   return <div data-ai-ui-root="" className={cn("min-w-0 max-w-full", className)}>
-    <AssessmentUiRenderer spec={spec} courseId={courseId} />
+    <StaticCodeBoundary><AssessmentUiRenderer spec={spec} courseId={courseId} /></StaticCodeBoundary>
   </div>;
 }

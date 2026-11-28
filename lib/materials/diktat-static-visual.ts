@@ -57,7 +57,9 @@ function plot(groups: { label: string; points: { x: number; y: number | null }[]
       if (point.y === null || point.y < yr.min || point.y > yr.max) { open = false; continue; }
       path += `${open ? "L" : "M"}${px(point.x)} ${py(point.y)} `; open = true;
     }
-    content += `<path d="${path}" fill="none" stroke="${colors[index % colors.length]}" stroke-width="2"/>`;
+    const lineStyle = functionSpec?.series[index]?.lineStyle;
+    const dashArray = lineStyle === "dashed" ? ' stroke-dasharray="8 6"' : lineStyle === "dotted" ? ' stroke-dasharray="2 5"' : "";
+    content += `<path d="${path}" fill="none" stroke="${colors[index % colors.length]}" stroke-width="2"${dashArray}/>`;
     if (group.points.length === 1 && group.points[0].y !== null) content += `<circle cx="${px(group.points[0].x)}" cy="${py(group.points[0].y)}" r="3" fill="${colors[index % colors.length]}"/>`;
   });
   for (const marker of functionSpec?.pointMarkers ?? []) {

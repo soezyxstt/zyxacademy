@@ -183,15 +183,21 @@ checks the active editor against the original snapshot. If code has changed,
 that click leaves it intact, shows a warning, captures the current revision and
 offers `Ganti kode terbaru`. The next explicit click checks that fresh snapshot
 again; another edit requires another review instead of a forced overwrite.
-Prose and explanatory snippets remain readable without changing code. Retry
-retains the original intent, request identity, context and apply snapshot.
-History never claims a pending proposal was applied.
+Prose and explanatory snippets remain readable without changing code. All AI
+Markdown, including structured UI Markdown and streamed Python fences, renders
+under a static code boundary. It cannot load or save the surrounding Article's
+example draft. Authored Article examples retain their own editable drafts.
+Retry retains the original intent, context and apply snapshot. History never
+claims a pending proposal was applied.
 
 Each inline Article, exercise or Playground conversation supplies a stable UUID.
 The server derives a separate owned session from the account, course and UUID,
-then saves the accepted turn with a history receipt. Retry reuses that identity
-and recovers the saved response after checking the request and current context;
-it does not move the turn into another panel's session. Changed course or
+then saves the accepted turn with a history receipt. Interrupted or pending
+requests reuse their request identity to recover the saved response after
+checking the request and current context. A confirmed failure offers an explicit
+fresh-request retry. Unavailable results and uncertain outcomes show their own
+status without an automatic resend or an endless same-request retry. Each path
+keeps the conversation in its owned session. Changed course or
 assessment context requires a new question. Changing the account, Article
 revision, exercise or Playground draft clears the local conversation and aborts
 its active request.

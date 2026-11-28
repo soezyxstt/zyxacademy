@@ -240,12 +240,20 @@ const orderedPartsArticle: PublicArticleReadModel = {
   }],
 };
 
-export function StructuredArticleVisualFixture({ mode, catalogueTitle = false, editorialArticle, orderedParts = false }: { mode: "student" | "idea" | "product"; catalogueTitle?: boolean; editorialArticle?: PublicArticleReadModel; orderedParts?: boolean }) {
+const inlineCodeArticle: PublicArticleReadModel = {
+  ...sourceArticle,
+  sections: sourceArticle.sections.map(section => section.id !== "sec-real" ? section : {
+    ...section,
+    blocks: [{ ...section.blocks[0], content: "Bilangan real mencakup bilangan rasional dan irasional. Periksa hasil pembagian dengan Python.\n\n```python\nsource_value = 1 / 4\nprint(source_value)\n```" }],
+  }),
+};
+
+export function StructuredArticleVisualFixture({ mode, catalogueTitle = false, editorialArticle, orderedParts = false, inlineCode = false }: { mode: "student" | "idea" | "product"; catalogueTitle?: boolean; editorialArticle?: PublicArticleReadModel; orderedParts?: boolean; inlineCode?: boolean }) {
   const [ready, setReady] = useState(false);
 
   useEffect(() => setReady(true), []);
 
-  const catalogueArticle = orderedParts ? orderedPartsArticle : editorialArticle ?? (catalogueTitle ? {
+  const catalogueArticle = inlineCode ? inlineCodeArticle : orderedParts ? orderedPartsArticle : editorialArticle ?? (catalogueTitle ? {
     ...sourceArticle,
     ...buildPublicArticleReadModel({ ...sourceArticle, title: "Matematika I Bab 3: Fungsi dan Limit, Grafik, dan Kekontinuan" }, [], [], [], { id: "bab-2", title: "Fungsi dan Limit", number: 2 }),
     sections: sourceArticle.sections,
