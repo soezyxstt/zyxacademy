@@ -43,6 +43,27 @@ export function interactiveVisualGuidance() {
     schemaDocument,
     schemaRetrieval: "GET the same-origin path and verify sha256 and bytes. JSON Schema is structural; run the relevant validator for semantic refinements.",
     capabilities: VISUAL_CAPABILITIES,
+    learningUi: {
+      kind: "learning_ui",
+      fields: "id, kind, label, description, learningObjective, ui and staticFallback. ui is the shared version 1 block-array format; use stable IDs for referenced blocks. staticFallback is text {type, summary, content} or table {type, summary, headers, rows}.",
+      placement: "Article V4: add to article.visuals, then place a visual_ref beside the concept. Standalone Diktat: add to diktat.visuals. Derived Diktat: use the Article visual and exact sourceElementRefs. Each Diktat visual_ref retains staticMarkdown and its server-derived snapshot.",
+      blocks: "The shared quiz/solution renderer accepts markdown, formula_card, callout, steps, collapsible, graph, scene_3d and interactive_visual. Use progressive steps for reasoning, a graph for changing relationships, 3D for spatial relationships and supported simulations for engineering models. Do not add visual controls without a learning purpose.",
+      typedModels: "Graph and canvas use complete CanvasSpec. Scene3D uses bounded points, vectors, segments, boxes, cylinders, revolution or surface. Engineering kinds are vibration, kinematics, statics and thermo. Chart and flowchart have their own bounded data schemas. Read the live visual schema rather than guessing record properties.",
+      example: {
+        id: "solid-radius", kind: "learning_ui", label: "Jari-jari benda putar",
+        description: "Putar sudut pandang dan bandingkan penampang dengan kurva pembentuk.",
+        learningObjective: "Menghubungkan jari-jari penampang dengan luas cakram.",
+        ui: { version: 1, blocks: [
+          { id: "solid", type: "scene_3d", spec: { revolution: { fn: "sqrt(x)", range: [0, 4], axis: "x", method: "disk", slices: 8 }, summary: "Kurva $y=\\sqrt{x}$ berputar terhadap sumbu $x$." } },
+          { id: "area", type: "formula_card", latex: "A(x)=\\pi r^2=\\pi x", note: "Jari-jari setiap penampang mengikuti nilai fungsi." },
+        ] },
+        staticFallback: { type: "text", summary: "Penampang tegak lurus sumbu putar berbentuk cakram.", content: "Pada $0\\le x\\le4$, jari-jari cakram memenuhi $r=\\sqrt{x}$." },
+      },
+      print: "The application expands every step/disclosure, renders deterministic default-state geometry and model values, and includes the authored fallback. Chart data and flowchart links print as tables. The snapshot binds the complete model, default inputs and renderer version. Final Diktat remains within the existing A4 budget; split large visuals into focused units.",
+      safety: "This data-only family rejects images, executable document blocks, raw HTML, scripts and remote assets at every nesting level. Use source_figure for admitted source images and interactive_document only through its separate asset admission. Scalar expressions use the safe expression grammar. Schema/model checks do not replace source, assumptions, units or answer review.",
+      verification: "Keep purpose logic as the default. No browser or screenshot gate is added. Request purpose pdf only for the final canonical Diktat. Revisions and direct drafts use the same shared schema and invalidation rules.",
+      otherProducts: "Quiz/tryout and V5 solution collections retain their existing UI fields and review gates. Do not copy the Article visual envelope into unsupported flashcard fields; preserve atomic recall and each product's current schema.",
+    },
     interactiveDocument: {
       product: "For Product V4, place strict interactive_document metadata in article.visuals and reference it from an ordered visual_ref. Package visuals/<documentSha256>.html and visuals/<printSha256>.png, with manifest.visualAssets entries {path, sha256, bytes}; each unique asset appears once. HTML is self-contained offline UTF-8 and the PNG declares the static default state. Review authored science, logic, rights and declared static correspondence. Existing assets retain admission checks. Logic verification does not execute arbitrary HTML; browser captures and visual inspection are optional, outside V4 publication gates. Never put source or base64 in metadata or Markdown.",
       assessment: "assessment.validate_quiz_draft, assessment.submit_quiz_draft and assessment.update_question accept an optional visualAssets array of {path, sha256, bytes, base64}. Use visuals/<sha256>.html and visuals/<sha256>.png, with exact bytes for every referenced asset. At most 8 specs and 16 MiB of unique assets; do not reuse any hash between prompt or options and explanation. Do not put source or base64 in question text.",

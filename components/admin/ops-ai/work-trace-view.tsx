@@ -8,7 +8,7 @@ import {
   XCircle,
   Clock,
 } from "lucide-react";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import type { OpsAiWorkStep, OpsAiStepStatus } from "@/lib/admin-ops-ai/contracts";
 import { cn } from "@/lib/utils";
 
@@ -85,7 +85,7 @@ export function WorkTraceView({ steps, defaultExpanded }: WorkTraceViewProps) {
         aria-label="Buka atau tutup jejak kerja audit"
         className="group flex items-start text-left gap-1.5 text-body-sm font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer py-0.5 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring w-full"
       >
-        <ChevronDown className="size-3 text-muted-foreground group-hover:text-foreground transition-transform duration-200 -rotate-90 group-data-[state=open]:rotate-0 motion-reduce:transition-none mt-0.5 shrink-0" aria-hidden="true" />
+        <ChevronDown className="size-3 text-muted-foreground group-hover:text-foreground transition-transform duration-200 -rotate-90 group-data-[open]:rotate-0 motion-reduce:transition-none mt-0.5 shrink-0" aria-hidden="true" />
 
         <span className="font-sans text-body-sm font-medium text-foreground block leading-snug break-words">
           <span>Jejak Kerja Audit ({steps.length} langkah)</span>
@@ -99,7 +99,7 @@ export function WorkTraceView({ steps, defaultExpanded }: WorkTraceViewProps) {
       </CollapsibleTrigger>
 
       {/* Expanded list with clean -> arrow items */}
-      <CollapsibleContent>
+      <CollapsiblePanel>
         <div className="mt-1.5 pl-2 border-l border-border/50 space-y-1 text-body-xs font-mono leading-relaxed text-muted-foreground">
           {steps.map((step) => {
             const badge = getStatusBadge(step.status);
@@ -153,7 +153,7 @@ export function WorkTraceView({ steps, defaultExpanded }: WorkTraceViewProps) {
             );
           })}
         </div>
-      </CollapsibleContent>
+      </CollapsiblePanel>
     </Collapsible>
   );
 }

@@ -1,3 +1,6 @@
+import { parseSafeLearningUiSpec, learningUiVisibleText } from "@/lib/assessment-ui-sdk/validated-spec";
+import { appendAiUiContext } from "@/lib/ai-ui/context";
+import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
 import { TUTOR_TEACHING_LANGUAGE } from "@/lib/tutor/teaching-language";
 import { PYTHON_GENERATION_POLICY } from "@/lib/coding/python-generation-policy";
 import { FOLLOWUPS_GUIDANCE, FollowupSchema, parseFollowupAnswer, FOLLOWUPS_OPEN, FOLLOWUPS_CLOSE } from "@/lib/zyra/followups";
@@ -157,6 +160,7 @@ export interface TutorRagAnswer {
  grounded: boolean;
  coverageState?: EvidenceCoverageState;
  canvasSpec?: CanvasSpec | null;
+ uiSpec?: AssessmentUiSpec | null;
 }
 
 function sha256(value: string): string {
@@ -192,6 +196,7 @@ function tutorAnswerToSharedScaffold(answer: TutorRagAnswer, identity: ReturnTyp
     sourceRefs: answer.sources,
     teachingMove: "grounded_explanation",
     canvasSpec: isZyraCanvasFeatureEnabled() ? answer.canvasSpec ?? undefined : undefined,
+    uiSpec: parseSafeLearningUiSpec(answer.uiSpec) ?? undefined,
     examples: [],
     validation: {
       status: answer.grounded ? "grounded" : "abstain",
@@ -219,6 +224,7 @@ function sharedScaffoldToTutorAnswer(scaffold: SharedScaffold): TutorRagAnswer {
     grounded: scaffold.validation.status === "grounded",
     coverageState: scaffold.validation.status === "grounded" ? "full" : "none",
     canvasSpec: isZyraCanvasFeatureEnabled() ? scaffold.canvasSpec ?? null : null,
+    uiSpec: parseSafeLearningUiSpec(scaffold.uiSpec),
   };
 }
 
@@ -721,7 +727,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
     : { recentMessages: [] };
   const conversation = history.recentMessages
     .filter((message) => attemptState !== "in_progress" || message.role === "student")
-    .map((message) => ({ role: message.role, content: message.content.slice(0, 800) }));
+    .map((message) => ({ role: message.role, content: appendAiUiContext(message.content, accessTier === "free" ? undefined : message.uiSpec, 800) }));
   const historyText = conversation.map((message) => `${message.role === "student" ? "STUDENT" : "ZYRA"}: ${message.content}`).join("\n\n");
   const requestedResponseLanguage: ResponseLanguage = params.responseLanguage === "en" || params.responseLanguage === "id"
     ? params.responseLanguage
@@ -973,6 +979,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
   let pedagogyFallback = false;
   let pedagogyShadow: PedagogyShadowComparison | undefined;
   let pedagogyCanvasSpec: CanvasSpec | null = null;
+  let pedagogyUiSpec: AssessmentUiSpec | null = null;
 
   // Shared Tier 1 cache lookup: ONLY for direct 'retrieve' actions
   if (conversation.length === 0 && accessTier !== "free" && classification.action === "retrieve" && !hasImages && !hasPageContext) {
@@ -1017,6 +1024,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
         ...base,
         answer: ansText,
         canvasSpec: isZyraCanvasFeatureEnabled() ? base.canvasSpec ?? null : null,
+        uiSpec: parseSafeLearningUiSpec(base.uiSpec),
       };
       assertNoStudentTextInSharedCache(cacheKey, base, [studentId, sessionId ?? ""]);
       const cacheAllowance = await logCacheHit(
@@ -1215,6 +1223,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
             const pedagogySources = pedagogyEvidence.map((source) => ({ ...source, version: source.version ?? 1 }));
             const legacy = teachingResponseToTutorAnswer(pedagogyResult.response, pedagogySources);
             pedagogyCanvasSpec = legacy.canvasSpec ?? null;
+            pedagogyUiSpec = legacy.uiSpec ?? null;
 
             if (pedagogyResult.outcome === "uncertain") {
               result = { success: false, outcome: "uncertain", errors: ["Provider outcome requires reconciliation"], violationCodes: pedagogyResult.violationCodes };
@@ -1337,6 +1346,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
               grounded: true,
               coverageState: finalCoverageState,
               canvasSpec: pedagogyCanvasSpec,
+              uiSpec: pedagogyUiSpec,
             };
           } else {
             let ansText = sanitizeGeneratedAnswer(d.answer, retrieved, d.followups);
@@ -1349,6 +1359,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
               grounded: false,
               coverageState: finalCoverageState === "full" ? "none" : finalCoverageState,
               canvasSpec: pedagogyCanvasSpec,
+              uiSpec: pedagogyUiSpec,
             };
           }
 
@@ -1445,6 +1456,9 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
     ? base.canvasSpec ?? null
     : null;
 
+  let recoveredUiSpec = accessTier === "free" ? null : parseSafeLearningUiSpec(base.uiSpec);
+  if (recoveredUiSpec && policy && !validateTutorOutput(learningUiVisibleText(recoveredUiSpec), protectedPayload, policy.allowedHelpLevel).valid) recoveredUiSpec = null;
+
  // Tier 3: personalized AI, only for weak concepts, charged, silent on exhaustion
   let personalized: string | null = null;
   if (accessTier !== "free" && addendum && pedagogyMode === "legacy" && !hasImages) {
@@ -1501,6 +1515,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
     responseLanguage,
     answer: adaptedAnswer + (parsedBase.followups.length ? `${FOLLOWUPS_OPEN}${JSON.stringify(parsedBase.followups)}${FOLLOWUPS_CLOSE}` : ""),
     canvasSpec: recoveredCanvasSpec,
+    uiSpec: recoveredUiSpec,
     cached,
     addendum,
     personalized,

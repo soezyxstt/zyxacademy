@@ -1,3 +1,5 @@
+import { parseSafeLearningUiSpec } from "@/lib/assessment-ui-sdk/validated-spec";
+import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
 import { validateFollowups, type Followup } from "@/lib/zyra/followups";
 import type { CanvasSpec } from "@/lib/zyra/canvas";
 import { readZyraStream } from "@/packages/zyra/stream";
@@ -24,22 +26,26 @@ export type ZyraStreamPart =
   | { type: "data-followups"; followups: Followup[] }
   | { type: "data-sources"; sources: ZyraSource[] }
   | { type: "data-canvas"; canvasSpec: CanvasSpec }
+  | { type: "data-ui"; uiSpec: AssessmentUiSpec }
   | { type: "data-session"; sessionId: string }
   | { type: "data-session-title"; sessionId: string; title: string }
   | { type: "data-history"; saved: boolean; message?: string }
   | { type: "data-response-language"; responseLanguage: ZyraResponseLanguage }
   | { type: "data-work-step"; data: ZyraWorkStepData }
-  | { type: "data-error"; data: { message: string } }
+  | { type: "data-error"; data: { message: string; retryable?: boolean; code?: "limit" } }
   | { type: "done" };
 
 export async function* consumeZyraStream<Part extends { type: string } = ZyraStreamPart>(
   body: ReadableStream<Uint8Array>,
   signal?: AbortSignal
-): AsyncGenerator<Part | Extract<ZyraStreamPart, { type: "done" | "data-followups" }>, void, unknown> {
+): AsyncGenerator<Part | Extract<ZyraStreamPart, { type: "done" | "data-followups" | "data-ui" }>, void, unknown> {
   for await (const event of readZyraStream(body, signal)) {
     if (signal?.aborted) return;
     if (event.type === "data-followups") {
       yield { type: "data-followups", followups: validateFollowups(event.followups) };
+    } else if (event.type === "data-ui") {
+      const uiSpec = parseSafeLearningUiSpec(event.uiSpec);
+      if (uiSpec) yield { type: "data-ui", uiSpec };
     } else {
       yield event as Part;
     }

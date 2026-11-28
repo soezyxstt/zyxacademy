@@ -1,3 +1,4 @@
+import { safeLearningUiSpecSchema } from "@/lib/assessment-ui-sdk/validated-spec";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { CanvasSpecSchema } from "@/lib/zyra/canvas";
@@ -83,6 +84,7 @@ export const sharedScaffoldSchema = z.object({
   teachingMove: z.string().min(1).max(120),
   visualSpec: z.record(z.string(), z.unknown()).optional(),
   canvasSpec: CanvasSpecSchema.nullable().optional(),
+  uiSpec: safeLearningUiSpecSchema.nullable().optional(),
   examples: z.array(z.string().min(1).max(4_000)).max(12),
   validation: validationSchema,
   cacheMetadata: cacheMetadataSchema,

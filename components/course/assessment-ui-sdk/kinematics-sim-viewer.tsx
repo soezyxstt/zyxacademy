@@ -9,6 +9,7 @@ import {
 } from "@/lib/assessment-ui-sdk/engineering-sim-schema";
 import { SimulationShell, type SimulationReadout } from "./simulation-shell";
 import { EngineeringVector } from "./engineering-svg-primitives";
+import { kinematicsBodyDensity } from "@/lib/assessment-ui-sdk/kinematics-physics";
 
 const SVG_W = 540;
 const SVG_H = 310;
@@ -79,8 +80,7 @@ function simulatePlanckTrajectory(spec: KinematicsSimSpec): KinematicsFrame[] {
       angularDamping: 0,
       bullet: true,
     });
-    const area = Math.PI * b.radius * b.radius;
-    const density = b.mass > 0 ? b.mass / Math.max(0.05, area) : 0;
+    const density = kinematicsBodyDensity(b);
     if (b.shape === "box") {
       body.createFixture(planck.Box((b.width ?? 1) / 2, (b.height ?? 1) / 2), {
         density,
@@ -195,7 +195,9 @@ export function KinematicsSimViewer({ spec: rawSpec }: { spec: Record<string, un
   const [speed, setSpeed] = useState(1);
   const [time, setTime] = useState(0);
 
-  const frames = useMemo(() => (spec ? simulatePlanckTrajectory(spec) : []), [spec]);
+  const frames = useMemo(() => {
+    try { return spec ? simulatePlanckTrajectory(spec) : []; } catch { return []; }
+  }, [spec]);
 
   useEffect(() => {
     if (!spec || reduced || !isPlaying) return;

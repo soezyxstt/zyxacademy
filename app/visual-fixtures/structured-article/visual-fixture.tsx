@@ -1,12 +1,15 @@
 "use client";
 
-import { IdeaBundleReviewDetail, ProductBundleReviewDetail } from "@/components/admin/material-review-detail";
+import dynamic from "next/dynamic";
 import { CourseDetailHeader } from "@/components/admin/course-detail/course-detail-header";
 import { StructuredArticleReader } from "@/components/course/structured-article-reader";
 import { TutorProvider } from "@/components/course/tutor-drawer";
 import type { PublicArticleReadModel, PublicLearningCanvasVisualSpec } from "@/lib/articles/structured-read-model";
 import { buildPublicArticleReadModel } from "@/lib/articles/structured-read-model";
 import { useEffect, useState } from "react";
+
+const IdeaBundleReviewDetail = dynamic(() => import("@/components/admin/material-review-detail").then(module => module.IdeaBundleReviewDetail));
+const ProductBundleReviewDetail = dynamic(() => import("@/components/admin/material-review-detail").then(module => module.ProductBundleReviewDetail));
 
 const lineShiftVisual: PublicLearningCanvasVisualSpec = {
   id: "visual-line-shift",

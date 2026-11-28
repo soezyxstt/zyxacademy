@@ -153,24 +153,43 @@ prior AI answers as well as the canonical solution. Short helper requests retain
 the current server-resolved coding evidence rather than falling back to general
 course retrieval. The coding response format is supplied through the existing
 provider schema contract; full application validation still checks the output.
-Ordinary coding explanations use text; explicit flowchart requests enable the
-structured diagram. Syntax and indentation inside code blocks survive answer
-cleanup. Current questions and code take priority over older conversation topics.
+Coding explanations use the shared UI SDK response renderer for prose and
+validated structured UI, including flowcharts. Syntax and indentation inside
+code blocks survive answer cleanup. Current questions and code take priority
+over older conversation topics.
 
-Playground uses the existing Zyra drawer and one compact composer with Python
-and Tutor modes. Python captures the current editor and revision before sending.
-One complete final Python block applies directly only while that editor remains
-active and unchanged. Concurrent edits require an explicit apply action. Final
-code is omitted from chat; Tutor explanations and snippets stay in the chat and
-do not alter the editor. Coding turns are saved once by the chat API, including
-image linkage. Python history retains explanation and regeneration guidance,
-without claiming that a pending result was applied. Article and exercise helpers
-retain their existing flows.
-The composer renders explicitly delimited math inline, exposing the source on
-selection. Ordinary prose, currency, code spans and incomplete formulas remain
-text. Enter sends, Shift+Enter inserts a line, and composition does not send.
-Session counts use persisted tutor messages scoped to the same user and course,
-with empty sessions retained and a refresh after successful saves.
+The web Playground hosts inline Zyra with Tutor and Python modes. Presets, code
+selection and the floating Zyra launcher on that page open the same inline
+conversation. Tutor messages request guidance; ordinary Python messages request
+a review. Only the explicit `Buat kode` action requests replacement generation.
+Article and exercise helpers also use the inline host and retain the server's
+assistance and answer-release policy.
+
+`Buat kode` captures the Playground bridge context, editor and revision before
+sending. One complete final Python block applies directly only while that editor
+remains active and unchanged. Concurrent edits expose `Lihat kode usulan` and
+require `Terapkan kode` before replacement. Prose-only replies and Tutor snippets
+remain readable without changing the editor. Retry retains the original intent,
+context and apply snapshot. Python history keeps the explanation and regeneration
+guidance without claiming that a pending result was applied.
+
+Each inline Article, exercise or Playground conversation supplies a stable UUID.
+The server derives a separate owned session from the account, course and UUID,
+then saves the accepted turn with a history receipt. Retry reuses that identity
+and recovers the saved response after checking the request and current context;
+it does not move the turn into another panel's session. Changed course or
+assessment context requires a new question. Changing the account, Article
+revision, exercise or Playground draft clears the local conversation and aborts
+its active request.
+
+The inline host uses a text composer and the shared rich response renderer.
+Enter sends, Shift+Enter inserts a line, and composition does not send. Main Zyra
+elsewhere retains image upload/paste, the math palette and live math editing:
+explicitly delimited math renders inline and exposes its source on selection,
+while prose, currency, code spans and incomplete formulas stay text. Its session
+counts use persisted messages for the same user and course, retaining empty
+sessions and refreshing after saves. Native clients keep their existing composer
+and excerpt handoff; this inline change applies to web.
 
 Helper actions cover hints, decomposition, error explanation, review and
 flowcharts. Zyra is instructed to separate observations from hypotheses, support
@@ -232,4 +251,4 @@ migration was performed as part of local implementation.
 
 Local checks cover contract tests, PostgreSQL/PGlite attempt persistence, Python runtime fixtures, room state transitions, and Article/Diktat schema regressions. Synthetic fixture responses are not proof of live AI, production grading, or remote database success.
 
-Playground editors measure their available viewport height, allowing long code to grow beyond 400 px while reserving 64 px for the quick actions and bottom spacing. Embedded Article editors retain their existing cap. Python help keeps contextual quick actions next to the editor and inside the existing Zyra drawer in Python mode. Presets send their specific coding intent without generating or applying replacement code. Code explanation and flowchart require code; error explanation requires a current failed execution. Generated response follow-ups are context-specific in either mode, while the stable Python entry actions remain separate. Ordinary Python messages request a review. Only the explicit `Buat kode` action requests replacement generation, and retries preserve the original intent. Prose-only generation replies remain visible without replacing code. Image paste is consumed once in the composer capture handler before CodeMirror handles it. Terminal input uses a native caret without a focus ring.
+Playground editors measure their available viewport height, allowing long code to grow beyond 400 px while reserving 64 px for quick actions and bottom spacing. Embedded Article editors retain their existing cap. Web Python help, presets and code selection stay in the inline conversation. Presets preserve their coding intent and do not generate or apply replacement code; error explanation requires a current failed execution. Main Zyra's image paste handler consumes a paste once before CodeMirror handles it. That image path belongs to the main composer. Terminal input uses a native caret without a focus ring.

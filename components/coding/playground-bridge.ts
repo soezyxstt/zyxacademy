@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type { codingHelpRequestSchema } from "@/lib/coding/http-contracts";
+import type { ZyraQuotedContext } from "@/components/course/tutor-drawer";
 
 type PlaygroundContext = Extract<z.infer<typeof codingHelpRequestSchema>, { kind: "playground" }>;
 type ApplyResult = "applied" | "changed" | "inactive" | "invalid";
@@ -7,20 +8,26 @@ type ApplyResult = "applied" | "changed" | "inactive" | "invalid";
 export type PlaygroundBridge = {
   courseId: string;
   capture: () => { context: PlaygroundContext; apply: (code: string, force?: boolean) => ApplyResult };
+  openInline?: (question?: string, quotedContext?: ZyraQuotedContext | null) => boolean;
 };
 
 let current: PlaygroundBridge | null = null;
 const listeners = new Set<() => void>();
 
 export function getPlaygroundBridge() { return current; }
+export function openPlaygroundInline(courseId: string | null, question?: string, quotedContext?: ZyraQuotedContext | null) {
+  if (!courseId || current?.courseId !== courseId) return false;
+  return current.openInline?.(question, quotedContext) ?? false;
+}
 export function subscribePlaygroundBridge(listener: () => void) {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 }
 
-export function registerPlaygroundBridge(courseId: string, getContext: () => PlaygroundContext, getRevision: () => number, setCode: (code: string) => void) {
+export function registerPlaygroundBridge(courseId: string, getContext: () => PlaygroundContext, getRevision: () => number, setCode: (code: string) => void, openInline?: PlaygroundBridge["openInline"]) {
   const bridge: PlaygroundBridge = {
     courseId,
+    ...(openInline ? { openInline: (question?: string, quotedContext?: ZyraQuotedContext | null) => current === bridge && openInline(question, quotedContext) } : {}),
     capture() {
       const context = getContext(), revision = getRevision();
       return {

@@ -1,3 +1,4 @@
+import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
 import { tool as aiTool, type Tool } from "ai";
 import { z } from "zod";
 import type {
@@ -43,6 +44,7 @@ export interface OpsToolSecurityConfig {
 
 export interface OpsAiToolExecutionResult {
   summary: string;
+  uiSpec?: AssessmentUiSpec;
   data?: unknown;
   citations?: OpsAiCitation[];
   proposal?: OpsAiActionProposalV2;

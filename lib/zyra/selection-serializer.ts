@@ -9,6 +9,7 @@
 
 export interface ZyraSelectionContext {
   cleanText: string;
+  blockId?: string;
   hasMath: boolean;
   wordCount: number;
   blockType?: "explanation" | "worked_example" | "retrieval_prompt" | "mathematical_representation" | "verbal_representation" | "analogy" | "misconception" | "summary" | "other";
@@ -204,6 +205,7 @@ function findPrecedingHeading(startEl: Element | null | undefined): Element | nu
  * Extracts pedagogical metadata from the DOM container enclosing the selection.
  */
 export function extractContextFromContainer(container: Node | null): {
+  blockId?: string;
   blockType?: ZyraSelectionContext["blockType"];
   blockTitle?: string;
   surroundingText?: string;
@@ -225,6 +227,9 @@ export function extractContextFromContainer(container: Node | null): {
   const blockEl =
     startEl.closest("[data-block-type], [data-block-id], .product-worked-example, .product-formative-check, [id^='block-']") ??
     partEl;
+  // Nested examples keep their own semantic container, while the outer reader
+  // wrapper owns the stable block ID used to place an inline conversation.
+  const blockAnchor = startEl.closest("[data-article-block-id], [data-block-id], [id^='block-']");
   const sectionEl =
     startEl.closest("[data-section-slug], [id^='section-'], article") ??
     (startEl.parentElement?.tagName?.toUpperCase() === "ARTICLE" ? startEl.parentElement : null);
@@ -270,6 +275,8 @@ export function extractContextFromContainer(container: Node | null): {
   }
 
   return {
+    blockId: blockAnchor?.getAttribute?.("data-article-block-id") || blockAnchor?.getAttribute?.("data-block-id") ||
+      (blockAnchor?.id?.startsWith("block-") ? blockAnchor.id.slice(6) : undefined),
     blockType,
     blockTitle,
     surroundingText,

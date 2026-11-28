@@ -1,3 +1,5 @@
+import { parseSafeLearningUiSpec } from "@/lib/assessment-ui-sdk/validated-spec";
+import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
 import type { ProtectedItemPayload } from "@/lib/assessment-assistance-policy";
 import type {
   PedagogyContext,
@@ -18,6 +20,7 @@ export interface LegacyTutorAnswer {
   grounded: boolean;
   coverageState?: "full" | "partial" | "none" | "conflict" | "needs_review";
   canvasSpec?: CanvasSpec | null;
+  uiSpec?: AssessmentUiSpec | null;
 }
 
 function learnerSafeText(value: string): string {
@@ -178,6 +181,7 @@ export function teachingResponseToTutorAnswer(
     confidence: sources.length > 0 ? 0.85 : 0,
     grounded: sources.length > 0,
     coverageState: sources.length > 0 ? "full" : "none",
+    uiSpec: parseSafeLearningUiSpec(response.uiSpec),
     // The harness renders exactly the validated canvasSpec emitted by the
     // model. It never synthesizes a visual from prose: no structured spec
     // means no interactive canvas, only the textual answer.

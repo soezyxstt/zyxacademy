@@ -65,6 +65,11 @@ test("product and quiz discover the same typed scene and isolated document contr
   expect(quiz.visualAuthoring).toEqual(guidance);
   expect(product.typedVisuals.supportedKinds).toContain("interactive_scene");
   expect(product.typedVisuals.supportedKinds).toContain("interactive_document");
+  expect(product.typedVisuals.supportedKinds).toContain("learning_ui");
+  expect(guidance.learningUi.placement).toContain("visual_ref");
+  expect(guidance.learningUi.print).toContain("expands every step/disclosure");
+  expect(guidance.learningUi.verification).toContain("No browser or screenshot gate");
+  expect(visualSpecSchema.safeParse(guidance.learningUi.example).success).toBe(true);
   expect(guidance.interactiveDocument.assessment).toContain("visualAssets");
   expect(guidance.interactiveDocument.product).toContain("manifest.visualAssets");
   expect(guidance.interactiveDocument.limits).toContain("have not been verified");
@@ -79,6 +84,8 @@ test("product and quiz discover the same typed scene and isolated document contr
   expect(createHash("sha256").update(body).digest("hex")).toBe(guidance.schemaDocument.sha256);
   expect(body).toContain("interactive_scene");
   expect(body).toContain("interactive_document");
+  expect(body).toContain('"learning_ui"');
+  expect(body).toContain('"learningObjective"');
   for (const example of Object.values(guidance.scene.examples)) {
     expect(visualSpecSchema.safeParse(example).success).toBe(true);
     expect(visualSpecSchema.safeParse({ ...example, html: "<script>alert(1)</script>" }).success).toBe(false);

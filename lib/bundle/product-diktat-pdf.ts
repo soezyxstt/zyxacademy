@@ -142,14 +142,14 @@ export function compileProductDiktatHtml(source: ProductDiktatRenderSource): str
       if (part.kind === "visual_ref") {
         const visual = visuals.find((visual) => visual.id === part.visualId);
         if (!visual) throw new Error("DIKTAT_VISUAL_SOURCE_MISSING");
-        return renderDiktatStaticVisual(visual, source.staticFigureAssets) + parseCanonicalDiktatMarkdownToHtml(part.staticMarkdown, source.diktat.title);
+        return renderDiktatStaticVisual(visual, source.staticFigureAssets, text => parseCanonicalDiktatMarkdownToHtml(text, source.diktat.title)) + parseCanonicalDiktatMarkdownToHtml(part.staticMarkdown, source.diktat.title);
       }
       const markerMap = new Map<string, string>();
       const markdown = withoutRepeatedDocumentHeading(materializeAuthoredDiktat([{ ...unit, parts: [part] }])).replace(/<!-- visual:([^>]+) -->/g, (_marker, id: string) => {
         const visual = visuals.find((visual) => visual.id === id);
         if (!visual) throw new Error("DIKTAT_VISUAL_SOURCE_MISSING");
         const token = `ZYXSTATICVISUAL${markerMap.size}TOKEN`;
-        markerMap.set(token, renderDiktatStaticVisual(visual, source.staticFigureAssets));
+        markerMap.set(token, renderDiktatStaticVisual(visual, source.staticFigureAssets, text => parseCanonicalDiktatMarkdownToHtml(text, source.diktat.title)));
         return `\n\n${token}\n\n`;
       });
       let html = parseCanonicalDiktatMarkdownToHtml(markdown, source.diktat.title);
@@ -297,7 +297,7 @@ export function compileProductArticleHtml(article: ArticleProduct): string {
   const visual = (id: string) => {
     const source = article.visuals?.find(item => item.id === id);
     if (!source) throw new Error("PRODUCT_ARTICLE_PRINT_VISUAL_MISSING");
-    return renderDiktatStaticVisual(source);
+    return renderDiktatStaticVisual(source, {}, text => parseCanonicalDiktatMarkdownToHtml(text, article.title));
   };
   const blockContent = (content: string, worked?: ArticleProduct["sections"][number]["blocks"][number]["workedExamplePayload"], formative?: ArticleProduct["sections"][number]["blocks"][number]["formativeCheckPayload"]) => [
     markdown(content),

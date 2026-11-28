@@ -1,6 +1,6 @@
 # Product Bundle V4
 
-Status: `ACTIVE`, source contract. Updated: 2026-11-26.
+Status: `ACTIVE`, source contract. Updated: 2026-11-29.
 
 New learning Product authoring uses `product-bundle.v4`, `article.v4` and `diktat.v4` by default. Existing V3 bundles keep their version during legacy revisions unless a reviewed V4 conversion is requested. V2/V3 retain their readers and strict contracts. There is no additional feature flag or database migration. This document describes the local implementation, not deployment, installation on every host, or permission to publish a particular bundle.
 
@@ -32,6 +32,16 @@ Each worked step requires `id`, `operationMarkdown`, `reasonMarkdown`, `sourceEl
 `parts` determines reading order. `materializeArticleParts` derives the compatibility Markdown, placing meanings, conditions and symbol definitions next to their formulas, and leaving visual markers in their authored positions. The validator derives referenced visual IDs before generation hashing. An omitted projection is filled; a differing supplied projection is rejected. Compiler, persisted metadata, reader and search carry the same element identities. Invalid V4 metadata fails closed instead of falling back to a legacy layout.
 
 ## Mathematical and scientific rendering
+
+### Shared advanced learning UI
+
+`learning_ui` is an additive V4 visual family with required `id`, `label`, `description`, `learningObjective`, `ui` and `staticFallback`. Its `ui` uses the shared assessment version 1 block-array format. The existing `visual_ref` positions it in an Article or Diktat without changing source references or the surrounding parts contract. The public article read model admits this same bounded representation.
+
+The shared renderer provides steps, collapsible explanations, formula cards, callouts, CanvasSpec graphs, bounded 3D primitives and the existing vibration, kinematics, statics and thermodynamics models. UI SDK controls handle focus, disclosure, keyboard input and simulation controls; JSON Render remains the existing optional rendering format for assessment consumers. Persistent `learning_ui` authoring uses the explicit block-array schema and deep model validation. It does not accept executable blocks, image URLs, document assets or unbounded visual records.
+
+The canonical Diktat renderer expands every step and disclosure, projects 3D geometry, records initial kinematics and vibration model values, and reuses the statics and thermodynamics calculations. Existing CanvasSpec visuals use the established static renderer. Chart data and flowchart connections print as accessible tables, followed by the required authored fallback. Default inputs and the complete model bind the `zyx-learning-ui-static-v1` snapshot; changing them invalidates earlier print evidence. Long units still fail the existing A4 budget checks instead of shrinking text or hiding steps. Existing visual families and their renderer pins remain unchanged.
+
+MCP exposes the family through the checksum-pinned visual schema, capability table and `typedVisuals.visualAuthoring.learningUi`. Direct drafts, archive admission and revisions apply the same validation. Logic verification remains browser-free; the final canonical Diktat PDF remains a separate explicit request. This describes source behavior, not deployed acceptance or retroactive migration of stored materials.
 
 KaTeX with mhchem typesets marked mathematical prose, chemistry and units. Generated values use coefficient-times-power notation where appropriate. Axis scale exponents are displayed separately from quantity labels; physical units are upright and separated from symbols. Literal code and escaped currency remain literal. Arbitrary unmarked prose is not automatically rewritten as mathematics.
 

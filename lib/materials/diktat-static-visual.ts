@@ -10,6 +10,7 @@ import { initialSceneState, sceneValue } from "./interactive-scene";
 import { buildDiktatVisualSnapshot } from "./diktat-visual-snapshot";
 export { buildDiktatVisualSnapshot, DIKTAT_STATIC_VISUAL_RENDERER } from "./diktat-visual-snapshot";
 import { renderDiktatSceneSvg } from "./diktat-scene-svg";
+import { renderLearningUiStatic } from "./learning-ui-static";
 
 export interface DiktatSourceFigureAsset { bytes: Uint8Array; mimeType: "image/png" | "image/jpeg"; sourceChecksum: string; attribution?: string }
 export type DiktatSourceFigureAssets = Readonly<Record<string, DiktatSourceFigureAsset>>;
@@ -65,10 +66,18 @@ function plot(groups: { label: string; points: { x: number; y: number | null }[]
   }
   return svg(content, 345) + `<div style="font-size:14px;line-height:1.8">${groups.filter(group => group.label).map((group, index) => `<p style="color:${colors[index % colors.length]}">${prose(group.label)}</p>`).join("")}${(functionSpec?.pointMarkers ?? []).map(marker => `<p>${prose(marker.label)}: ${math(`(${scientificNumberToLatex(marker.x)},${scientificNumberToLatex(marker.y)})`)} (${marker.kind === "open" ? "terbuka" : "tertutup"})</p>`).join("")}</div>`;
 }
-export function renderDiktatStaticVisual(input: VisualSpec, assets: DiktatSourceFigureAssets = {}): string {
+export function renderDiktatStaticVisual(input: VisualSpec, assets: DiktatSourceFigureAssets = {}, renderMarkdown?: (markdown: string) => string): string {
   const visual = visualSpecSchema.parse(input), snapshot = buildDiktatVisualSnapshot(visual);
   let content: string;
-  if (visual.kind === "epsilon_delta_graph") {
+  if (visual.kind === "learning_ui") {
+    content = renderLearningUiStatic(visual.ui, {
+      renderMarkdown,
+      renderCanvas: (canvas, title) => renderDiktatStaticVisual({ id: `${visual.id}-canvas`, kind: "learning_canvas", label: title, description: canvas.altText, interactive: false, canvas }, assets, renderMarkdown),
+    });
+    content += `<p>${prose(visual.staticFallback.summary)}</p>`;
+    content += visual.staticFallback.type === "text" ? `<p>${prose(visual.staticFallback.content)}</p>`
+      : `<table class="diktat-table"><thead><tr>${visual.staticFallback.headers.map(header => `<th>${prose(header)}</th>`).join("")}</tr></thead><tbody>${visual.staticFallback.rows.map(row => `<tr>${row.map(value => `<td>${prose(String(value))}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  } else if (visual.kind === "epsilon_delta_graph") {
     const delta = deriveEpsilonDelta(visual, visual.defaultEpsilon);
     if (delta.status !== "guaranteed") throw new Error("DIKTAT_VISUAL_PRECISION_UNRESOLVED");
     const segments = sampleEpsilonDeltaCurve(visual);

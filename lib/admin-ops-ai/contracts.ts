@@ -107,6 +107,11 @@ export interface OpsAiToolSecurityClassification {
 }
 
 export const OPS_AI_TOOL_SECURITY_REGISTRY: Record<string, OpsAiToolSecurityClassification> = {
+  render_response_ui: {
+    name: "render_response_ui", toolClass: "read-only", isModelCallable: true, requiredRole: "admin",
+    requiresHumanConfirmation: false, allowsMutation: false,
+    description: "Susun langkah, rumus, tabel, grafik, atau simulasi dari data terverifikasi dalam UI respons. Tidak mengubah data atau memberi persetujuan aksi.",
+  },
   // ─── 0. Baseline Tools ───────────────────────────────────────────────────────
   retrieve_admin_knowledge: {
     name: "retrieve_admin_knowledge",

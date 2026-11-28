@@ -1,14 +1,15 @@
 "use client";
 
+import { Button as SdkButton } from "@ui-sdk/react/button";
+
 import { useEffect, useState, useRef } from "react";
 import { SquareTerminal } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   Tooltip,
-  TooltipProvider,
   TooltipTrigger,
   TooltipContent,
-} from "@/components/ui/tooltip";
+} from "@/components/ui-sdk/tooltip";
 import { useOptionalOpsAiContext } from "./ops-ai-context";
 
 interface OpsAiTriggerProps {
@@ -51,7 +52,7 @@ export function OpsAiTrigger({
 
   if (variant === "sidebar") {
     const button = (
-      <button
+      <SdkButton
         ref={buttonRef}
         type="button"
         onClick={handleToggle}
@@ -68,27 +69,23 @@ export function OpsAiTrigger({
         )}
       >
         <SquareTerminal className="size-4" />
-      </button>
+      </SdkButton>
     );
 
     return (
-      <TooltipProvider>
         <Tooltip>
-          <TooltipTrigger asChild>{button}</TooltipTrigger>
+          <TooltipTrigger render={button} />
           <TooltipContent side={collapsed ? "right" : "bottom"} sideOffset={8}>
             Zyx Ops AI ({shortcutLabel})
           </TooltipContent>
         </Tooltip>
-      </TooltipProvider>
     );
   }
 
   if (variant === "compact") {
     return (
-      <TooltipProvider>
         <Tooltip>
-          <TooltipTrigger asChild>
-            <button
+          <TooltipTrigger render={<SdkButton
               ref={buttonRef}
               type="button"
               onClick={handleToggle}
@@ -101,13 +98,11 @@ export function OpsAiTrigger({
               )}
             >
               <SquareTerminal className="size-4 text-primary" />
-            </button>
-          </TooltipTrigger>
+            </SdkButton>} />
           <TooltipContent side="bottom" sideOffset={6}>
             Zyx Ops AI ({shortcutLabel})
           </TooltipContent>
         </Tooltip>
-      </TooltipProvider>
     );
   }
 
@@ -119,10 +114,8 @@ export function OpsAiTrigger({
         aria-label="Akses Cepat Zyx Ops AI"
         className={cn("fixed bottom-5 right-5 z-40 pointer-events-auto", className)}
       >
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
+        <Tooltip>
+            <TooltipTrigger render={<SdkButton
                 ref={buttonRef}
                 type="button"
                 onClick={handleToggle}
@@ -138,20 +131,18 @@ export function OpsAiTrigger({
                 <span className="hidden md:inline-flex rounded-md border border-border/80 bg-muted/80 px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground">
                   {shortcutLabel}
                 </span>
-              </button>
-            </TooltipTrigger>
+              </SdkButton>} />
             <TooltipContent side="top" sideOffset={8}>
               Buka Asisten Zyx Ops AI ({shortcutLabel})
             </TooltipContent>
           </Tooltip>
-        </TooltipProvider>
       </aside>
     );
   }
 
   // Default "header" variant
   return (
-    <button
+    <SdkButton
       ref={buttonRef}
       type="button"
       onClick={handleToggle}
@@ -168,6 +159,6 @@ export function OpsAiTrigger({
       <kbd className="hidden md:inline-flex rounded-md border border-border bg-muted px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground">
         {shortcutLabel}
       </kbd>
-    </button>
+    </SdkButton>
   );
 }

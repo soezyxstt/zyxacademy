@@ -1,3 +1,5 @@
+import { AI_UI_GENERATION_GUIDE } from "@/lib/ai-ui/prompt";
+import { parseSafeLearningUiSpec } from "@/lib/assessment-ui-sdk/validated-spec";
 import {
   createUIMessageStream,
   createUIMessageStreamResponse,
@@ -207,6 +209,9 @@ FORMAT JAWABAN:
 22. Gunakan daftar bernomor hanya untuk langkah yang memang berurutan. Untuk kategori dengan subitem, gunakan bullet bertingkat atau heading singkat, jangan mencampur judul kategori dan isi dalam satu urutan nomor.
 23. Setiap jawaban akhir harus memiliki teks yang bermakna. Jangan menyelesaikan turn dengan respons kosong.
 
+${AI_UI_GENERATION_GUIDE}
+Gunakan tool render_response_ui untuk menyajikan detail UI yang membantu. Panggil setelah membaca sumber dan data yang relevan. Pertahankan jawaban akhir teks yang bermakna dan kartu persetujuan asli untuk setiap mutasi. Jangan menulis JSON UI di jawaban teks.
+
 FORMAT TINDAK LANJUT CEPAT (FOLLOW-UP CHIPS):
 24. ${OPS_FOLLOWUPS_GUIDANCE}
 ${modeInstruction}
@@ -331,6 +336,7 @@ function classifyProviderError(error: unknown): OpsAiErrorCode {
 }
 
 const privateOperationTools = new Set([
+  "render_response_ui",
   "discover_admin_operations",
   "use_admin_operation",
   "read_admin_approval_result",
@@ -341,6 +347,7 @@ function getToolStepTitle(toolName: string, input: Record<string, unknown>): {
   stepType: OpsAiStepType;
   title: string;
 } {
+  if (toolName === "render_response_ui") return { stepType: "synthesis", title: "Menyiapkan tampilan respons" };
   if (toolName === "retrieve_admin_knowledge") {
     return {
       stepType: "retrieval",
@@ -765,7 +772,13 @@ export function createOpsAiRuntimeStream(
                   const toolOutput = output as {
                     citations?: OpsAiCitation[];
                     proposal?: OpsAiActionProposalV2;
+                    uiSpec?: unknown;
                   };
+
+                  if (toolName === "render_response_ui") {
+                    const uiSpec = parseSafeLearningUiSpec(toolOutput.uiSpec);
+                    if (uiSpec) writer.write({ type: "data-ui", uiSpec } as any);
+                  }
 
                   for (const citation of toolOutput.citations || []) {
                     assertProvenanceIntegrity(toolName, citation.source);

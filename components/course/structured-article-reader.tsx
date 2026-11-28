@@ -27,6 +27,7 @@ import {
 } from "@/components/navigation";
 import { useViewportMode } from "@/hooks/use-viewport-mode";
 import { Button } from "@/components/ui/button";
+import { Button as SdkButton } from "@/components/ui-sdk/button";
 import { SearchBar } from "@/components/ui/search-bar";
 import {
   Sheet,
@@ -45,6 +46,7 @@ import { useTutor } from "@/components/course/tutor-drawer";
 import { isZyraSelectionAskEnabled } from "@/lib/zyra/murid";
 import { extractZyraSelection, type ZyraSelectionContext } from "@/lib/zyra/selection-serializer";
 import { ZyraSelectionToolbar } from "@/components/course/zyra-selection-toolbar";
+import { InlineZyraConversation, type InlineZyraQuote, type InlineZyraRequest } from "@/components/course/inline-zyra-conversation";
 import {
   type PublicArticleReadModel,
   type PublicSectionReadModel,
@@ -270,8 +272,9 @@ function StructuredArticleReaderContent({
   });
 
   // Zyra selection hooks & state
-  const { openExplain, openChatWithQuestion, isOpen: isTutorOpen } = useTutor();
+  const { isOpen: isTutorOpen } = useTutor();
   const selectionAskEnabled = isZyraSelectionAskEnabled();
+  const [inlineThreads, setInlineThreads] = useState<Record<string, { quote: InlineZyraQuote; request: InlineZyraRequest }>>({});
   const [selectionContext, setSelectionContext] = useState<ZyraSelectionContext | null>(null);
   const [selectionCoords, setSelectionCoords] = useState<{
     top: number;
@@ -301,7 +304,8 @@ function StructuredArticleReaderContent({
         if (selectionActionPressedRef.current) return;
         const selection = window.getSelection();
         const container = contentContainerRef.current;
-        const valid = selection && !selection.isCollapsed &&
+        const selectionElement = selection?.anchorNode instanceof Element ? selection.anchorNode : selection?.anchorNode?.parentElement;
+        const valid = selection && !selection.isCollapsed && !selectionElement?.closest("[data-inline-zyra]") &&
           container?.contains(selection.anchorNode) && container.contains(selection.focusNode);
         const extracted = valid ? extractZyraSelection(selection, article.title) : null;
         const context = extracted && extracted.cleanText.length >= 2 ? extracted : null;
@@ -562,6 +566,8 @@ function StructuredArticleReaderContent({
         if (!anchorNode || !contentContainerRef.current?.contains(anchorNode)) {
           return;
         }
+        const selectedElement = anchorNode instanceof Element ? anchorNode : anchorNode.parentElement;
+        if (selectedElement?.closest("[data-inline-zyra]")) return;
 
         const extracted = extractZyraSelection(selection, article.title);
         if (!extracted || extracted.cleanText.length < 2) return;
@@ -643,20 +649,18 @@ function StructuredArticleReaderContent({
       }
     }
 
-    const quotedContext = {
-      title: article.title,
+    const quotedContext: InlineZyraQuote = {
+      chapterTitle: article.title,
       sectionTitle,
       snippet: currentContext.cleanText,
       blockType: currentContext.blockType,
       surroundingText: currentContext.surroundingText,
-      intent: intent as any,
+      intent,
     };
-
-    if (selectionAskEnabled && currentContext.cleanText.length >= 2) {
-      openChatWithQuestion(questionText, quotedContext);
-    } else {
-      openExplain("ko-article", "content");
-    }
+    const anchorBlockId = currentContext.blockId || activeSection?.blocks[0]?.id;
+    if (!anchorBlockId || !questionText) return;
+    setInlineThreads(previous => ({ ...previous, [anchorBlockId]: { quote: quotedContext, request: { id: crypto.randomUUID(), question: questionText } } }));
+    requestAnimationFrame(() => document.getElementById(`inline-zyra-${article.id}-${anchorBlockId}`)?.scrollIntoView({ block: "nearest", behavior: prefersAppReducedMotion() ? "auto" : "smooth" }));
   };
 
   // Compute live search matches
@@ -1111,6 +1115,27 @@ function StructuredArticleReaderContent({
                       completed={adapter ? adapter.completed : isSecDone}
                       interactiveChecks
                       collapsedChecks={isV4}
+                      renderBlockAfter={learnerMode && selectionAskEnabled ? (blockId) => {
+                        const thread = inlineThreads[blockId];
+                        return thread ? <div id={`inline-zyra-${article.id}-${blockId}`} className="scroll-mt-20 py-2">
+                          <InlineZyraConversation
+                            courseId={article.courseId}
+                            scopeKey={JSON.stringify([studentId ?? "preview", article.id, article.version, blockId])}
+                            quote={thread.quote}
+                            initialRequest={thread.request}
+                            presets={[
+                              { id: "steps", label: t("selectionToolbar.steps"), question: t("selectionToolbar.stepsPrompt") },
+                              { id: "visual", label: t("inlineZyra.visualize"), question: t("inlineZyra.visualizePrompt") },
+                              { id: "paraphrase", label: t("inlineZyra.paraphrase"), question: t("inlineZyra.paraphrasePrompt") },
+                            ]}
+                            onClose={() => {
+                              setInlineThreads(previous => { const next = { ...previous }; delete next[blockId]; return next; });
+                              const block = document.getElementById(`block-${blockId}`);
+                              if (block) { block.tabIndex = -1; block.focus({ preventScroll: true }); }
+                            }}
+                          />
+                        </div> : null;
+                      } : undefined}
                       onCheckpointChange={(blockId, correct) => setCheckpointResults(previous => ({ ...previous, [blockId]: correct }))}
                     />
                   </article>
@@ -1244,13 +1269,13 @@ function StructuredArticleReaderContent({
         </nav>
       )}
 
-      {/* Floating Selection-to-Zyra toolbar using Shadcn Popover with Progressive Disclosure */}
+      {/* Selection actions open the conversation beside the source block. */}
       {learnerMode && selectionAskEnabled && isMobileSelection && !isTutorOpen && isSelectionToolbarOpen && selectionContext && (
         <div
           data-slot="zyra-mobile-selection"
           className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 flex items-center gap-2 rounded-xl border border-border bg-card p-2 shadow-lg md:hidden"
         >
-          <Button
+          <SdkButton
             type="button"
             className="min-h-11 flex-1 text-body-sm"
             onPointerDown={(event) => {
@@ -1268,26 +1293,12 @@ function StructuredArticleReaderContent({
           >
             <MessageSquareText className="size-4" />
             Tanya Zyra
-          </Button>
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-11"
-                  aria-label={t("articleReader.closeAskZyra")}
-                  onClick={() => {
-                    handleToolbarOpenChange(false);
-                  }}
-                >
-                  <X className="size-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{t("articleReader.close")}</TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
+          </SdkButton>
+          <SdkButton type="button" variant="ghost" size="icon-lg" className="size-11"
+            aria-label={t("articleReader.closeAskZyra")} title={t("articleReader.close")}
+            onClick={() => handleToolbarOpenChange(false)}>
+            <X className="size-4" />
+          </SdkButton>
         </div>
       )}
       {learnerMode && selectionAskEnabled && !isMobileSelection && selectionCoords && selectionContext && (

@@ -1,3 +1,6 @@
+import { aiResponseUiInputSchema } from "@/lib/ai-ui/schema";
+import { parseSafeLearningUiSpec } from "@/lib/assessment-ui-sdk/validated-spec";
+import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { type Tool } from "ai";
@@ -215,12 +218,24 @@ export async function searchAdminKnowledge(options: {
 
 export interface OpsAiToolExecutionResult {
   summary: string;
+  uiSpec?: AssessmentUiSpec;
   data?: unknown;
   citations?: OpsAiCitation[];
   proposal?: OpsAiActionProposalV2;
 }
 
 export const OPS_TOOL_DEFINITIONS: Record<string, OpsToolDefinition<any>> = {
+  render_response_ui: defineOpsTool({
+    name: "render_response_ui",
+    description: ALL_OPS_AI_TOOL_SECURITY_REGISTRY.render_response_ui.description,
+    security: ALL_OPS_AI_TOOL_SECURITY_REGISTRY.render_response_ui,
+    inputSchema: z.object({ uiSpec: aiResponseUiInputSchema }).strict(),
+    execute: async ({ uiSpec }) => {
+      const validated = parseSafeLearningUiSpec(uiSpec);
+      if (!validated) throw new Error("INVALID_RESPONSE_UI");
+      return { summary: "Tampilan respons siap.", uiSpec: validated };
+    },
+  }),
   // ─── 0. Baseline Tools ───────────────────────────────────────────────────────
   retrieve_admin_knowledge: defineOpsTool({
     name: "retrieve_admin_knowledge",

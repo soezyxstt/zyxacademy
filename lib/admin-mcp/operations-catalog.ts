@@ -2156,6 +2156,13 @@ export const operationsCatalog = [
     "reason": "Ops AI local history and citation navigation stay in the interactive Admin app. Approval recovery uses the active Admin session and the existing proposal identity and signed receipt."
   },
   {
+    "source": "lib/admin-ops-ai/runtime-tools.ts",
+    "actions": ["render_response_ui"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "The internal Ops AI tool validates response UI for the interactive web renderer. It reads no domain data and executes no mutation. It adds no public MCP operation or scope and cannot approve or execute an action proposal."
+  },
+  {
     "source": "app/api/admin/ops-ai/execute/route.ts",
     "actions": ["confirmAdminOperation", "revokeChatOperationGrants"],
     "tools": [],

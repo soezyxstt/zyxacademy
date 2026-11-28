@@ -1,11 +1,13 @@
 "use client";
 
+import { Button as SdkButton } from "@ui-sdk/react/button";
+
 import { useState } from "react";
 import {
   ChevronDown,
   ExternalLink,
 } from "lucide-react";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import type {
   OpsAiCitation,
   OpsAiProvenanceSource,
@@ -53,7 +55,7 @@ export function CitationCards({ citations }: CitationCardsProps) {
         aria-label={`Buka atau tutup daftar sumber referensi (${citations.length} sumber)`}
         className="group flex items-start text-left gap-1.5 text-body-sm font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer py-0.5 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring w-full"
       >
-        <ChevronDown className="size-3 text-muted-foreground group-hover:text-foreground transition-transform duration-200 -rotate-90 group-data-[state=open]:rotate-0 motion-reduce:transition-none mt-0.5 shrink-0" aria-hidden="true" />
+        <ChevronDown className="size-3 text-muted-foreground group-hover:text-foreground transition-transform duration-200 -rotate-90 group-data-[open]:rotate-0 motion-reduce:transition-none mt-0.5 shrink-0" aria-hidden="true" />
 
         <span className="font-sans text-body-sm font-medium text-foreground block leading-snug break-words">
           {OPS_AI_CITATION_OFFICIAL_LABEL} ({citations.length} referensi)
@@ -61,7 +63,7 @@ export function CitationCards({ citations }: CitationCardsProps) {
       </CollapsibleTrigger>
 
       {/* Expanded list with clean -> arrow items */}
-      <CollapsibleContent>
+      <CollapsiblePanel>
         <div className="mt-1.5 pl-2 border-l border-border/50 space-y-2 text-body-xs">
           <p className="text-body-xs text-muted-foreground italic leading-snug">
             {OPS_AI_CITATION_OFFICIAL_DISCLAIMER}
@@ -112,13 +114,13 @@ export function CitationCards({ citations }: CitationCardsProps) {
                             {cite.snippet}
                           </p>
                           {cite.snippet.length > 120 && (
-                            <button
+                            <SdkButton
                               type="button"
                               onClick={() => toggleSnippet(cite.id)}
                               className="mt-0.5 rounded-md text-body-sm text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-pointer"
                             >
                               {snippetOpen ? "Perkecil kutipan" : "Lihat kutipan lengkap"}
-                            </button>
+                            </SdkButton>
                           )}
                         </div>
                       )}
@@ -142,7 +144,7 @@ export function CitationCards({ citations }: CitationCardsProps) {
             })}
           </div>
         </div>
-      </CollapsibleContent>
+      </CollapsiblePanel>
     </Collapsible>
   );
 }

@@ -3,29 +3,34 @@ import { expect, mock, test } from "bun:test";
 import { zyraLiveProgress } from "@/lib/zyra/live-progress";
 
 const saves: unknown[][] = [];
+const asks: unknown[][] = [];
 let pendingGeneration: Promise<void> | undefined;
 let answer = "Penjelasan.\n```python\nprint(2)\n```";
 let failSave = false;
+let failureCode: "provider_unavailable" | undefined;
+let budgetExhausted = false;
 mock.module("server-only", () => ({}));
 mock.module("next/headers", () => ({ headers: async () => new Headers() }));
 mock.module("@/lib/auth", () => ({ auth: { api: { getSession: async () => ({ user: { id: "student" } }) } } }));
 mock.module("@/lib/student/course-access", () => ({ resolveCourseAccess: async () => ({ hasCourseAccess: true, tier: "paid" }) }));
 mock.module("@/lib/usage-budget-service", () => ({ FREE_ALLOWANCE_IDEMPOTENCY_PREFIX: "zyra-free:" }));
 mock.module("@/app/actions/tutor", () => ({
-  askTutorRagAction: async () => {
+  askTutorRagAction: async (...args: unknown[]) => {
+    asks.push(args);
     if (pendingGeneration) {
       zyraLiveProgress.getStore()?.("receiving");
       await pendingGeneration;
     }
-    return { sessionId: "session", answer, sources: [], responseLanguage: "id" };
+    return { sessionId: "session", answer, sources: [], responseLanguage: "id", failureCode, budgetExhausted };
   },
   saveTutorMessagesAction: async (...args: unknown[]) => { if (failSave) throw new Error("ZYRA_ATTACHMENT_LINK_FAILED"); saves.push(args); },
 }));
 const { POST } = await import("@/app/api/zyra/chat/route");
 
-async function request(intent: "generate" | "hint", signal?: AbortSignal) {
+async function request(intent: "generate" | "hint", signal?: AbortSignal, inlineConversationId?: string) {
   const response = await POST(new Request("http://localhost/api/zyra/chat", { method: "POST", signal, body: JSON.stringify({
     courseId: "course", question: "Tampilkan dua", attachmentIds: ["image"], requestId: "same-request",
+    ...(inlineConversationId ? { inlineConversationId } : {}),
     codingContext: { kind: "playground", code: "", stdin: "", execution: null, intent },
   }) }));
   expect(response.status).toBe(200);
@@ -105,4 +110,45 @@ test("unframed Python is replaced by recovery guidance in saved history", async 
     expect(content).not.toContain("print(99)");
     expect(content).toContain("mode Tutor");
   } finally { answer = previous; }
+});
+
+test("inline provider failure emits a retryable error and preserves the raw stable turn identity", async () => {
+  const conversationId = "c104b8c8-99fb-42b8-996b-e24c09b3d5b7";
+  asks.length = 0;
+  saves.length = 0;
+  failureCode = "provider_unavailable";
+  try {
+    const stream = await request("hint", undefined, conversationId);
+    expect(stream).toContain('"type":"data-session","sessionId":"session"');
+    expect(stream).toContain('"type":"data-error"');
+    expect(stream).toContain('"retryable":true');
+    expect(stream.indexOf('"type":"data-error"')).toBeLessThan(stream.indexOf("data: [DONE]"));
+    expect(stream).not.toContain('"type":"text-delta"');
+    expect(stream).not.toContain('"type":"data-history"');
+    expect(saves).toHaveLength(0);
+    expect(asks[0][6]).toBe("same-request");
+    expect(asks[0][10]).toBe(conversationId);
+    await request("hint", undefined, conversationId);
+    expect(asks[1][6]).toBe(asks[0][6]);
+    expect(asks[1][10]).toBe(asks[0][10]);
+  } finally { failureCode = undefined; }
+});
+
+test("inline allowance limit emits a non-retryable limit while ordinary chat keeps its existing failure text", async () => {
+  budgetExhausted = true;
+  try {
+    const stream = await request("hint", undefined, "c104b8c8-99fb-42b8-996b-e24c09b3d5b7");
+    expect(stream).toContain('"type":"data-error"');
+    expect(stream).toContain('"retryable":false,"code":"limit"');
+    expect(stream).not.toContain('"type":"text-delta"');
+    expect(stream).not.toContain('"type":"data-history"');
+    expect(stream).toContain("data: [DONE]");
+  } finally { budgetExhausted = false; }
+  failureCode = "provider_unavailable";
+  try {
+    const stream = await request("hint");
+    expect(stream).toContain('"type":"text-delta"');
+    expect(stream).not.toContain('"type":"data-error"');
+    expect(stream).toContain("data: [DONE]");
+  } finally { failureCode = undefined; }
 });

@@ -1,3 +1,6 @@
+import { parseSafeLearningUiSpec } from "@/lib/assessment-ui-sdk/validated-spec";
+import { appendAiUiContext } from "@/lib/ai-ui/context";
+import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { OPS_AI_POLICY_BOUNDS } from "./chat-contract";
 import { validateOpsFollowups, type OpsFollowup } from "./followups";
@@ -15,6 +18,7 @@ import type { OpsAiMessageV2 } from "./chat-message";
 
 export type OpsAiStreamPart =
   | { type: "text-delta"; textDelta: string }
+  | { type: "data-ui"; uiSpec: AssessmentUiSpec }
   | { type: "data-work-step"; id: string; data: OpsAiWorkStep }
   | { type: "data-citation"; id: string; data: OpsAiCitation }
   | { type: "data-proposal"; id: string; data: OpsAiActionProposalV2 }
@@ -107,7 +111,10 @@ export async function* consumeOpsAiStream(
         try {
           const parsed = JSON.parse(dataStr);
           if (parsed && typeof parsed.type === "string") {
-            if (parsed.type === "data-followups") {
+            if (parsed.type === "data-ui") {
+              const uiSpec = parseSafeLearningUiSpec(parsed.uiSpec ?? parsed.data?.uiSpec);
+              if (uiSpec) yield { type: "data-ui", uiSpec };
+            } else if (parsed.type === "data-followups") {
               const followups = validateOpsFollowups(parsed.followups ?? parsed.data);
               if (followups.length > 0) {
                 yield { type: "data-followups", followups };
@@ -229,8 +236,9 @@ export function useOpsAiChat({
             ? (message.proposals ?? []).filter(proposal => proposal.type === "admin_operation").slice(-8).map(proposal => proposal.id)
             : [];
           const reference = approved.length ? `\n\nID persetujuan dalam chat ini: ${approved.join(", ")}` : "";
-          if (!message.content && !reference) continue;
-          const content = message.content.slice(0, Math.max(0, OPS_AI_POLICY_BOUNDS.maxMessageCharLength - reference.length)) + reference;
+          const narrative = appendAiUiContext(message.content, message.role === "assistant" ? message.uiSpec : undefined, Math.max(0, OPS_AI_POLICY_BOUNDS.maxMessageCharLength - reference.length));
+          if (!narrative && !reference) continue;
+          const content = narrative + reference;
           if (history.length >= OPS_AI_POLICY_BOUNDS.maxMessagesHistory || content.length > remaining) break;
           history.unshift({ role: message.role, content });
           remaining -= content.length;
@@ -278,6 +286,8 @@ export function useOpsAiChat({
                   : m
               )
             );
+          } else if (part.type === "data-ui") {
+            setMessages((prev) => prev.map((m) => m.id === assistantMsgId ? { ...m, uiSpec: part.uiSpec } : m));
           } else if (part.type === "data-work-step") {
             const step = part.data;
             onWorkStep?.(step);

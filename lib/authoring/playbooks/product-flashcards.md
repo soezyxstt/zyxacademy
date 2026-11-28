@@ -4,7 +4,7 @@
 
 Flashcards in Zyx use spaced repetition (SM-2) to reinforce long-term retention of atomic concepts, definitions, conditions, and misconception traps.
 
-In `product-bundle.v4`, a standalone card omits `setId` and uses the default course/chapter collection when published. A standalone set uses `cards: []`. When authoring an explicit grouping, list the included cards in the set and reference that set from each card. Existing V3 revisions use their legacy membership contract. Typed Article/Diktat creation does not accept flashcards; use the advertised archive schema and validation/staging tools.
+In `product-bundle.v4`, a standalone card omits `setId` and uses the default course/chapter collection when published. A standalone set uses `cards: []`. When authoring an explicit grouping, list the included cards in the set and reference that set from each card. Existing V3 revisions use their legacy membership contract. Typed creation accepts `flashcard` and `flashcard_set` when the active `productDraftInput` advertises them; the server fills canonical IDs, source versions and membership. Preserve the card's `front`, `back` and optional `explanation` fields. Article `learning_ui` envelopes are not flashcard fields.
 
 ## 2. Hard Invariants for Flashcards
 

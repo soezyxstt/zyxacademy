@@ -2,13 +2,12 @@
 
 import React from "react";
 import { ArrowRight, Check, Compass, RefreshCw, Search } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/ui-sdk/button";
 import {
   Tooltip,
   TooltipContent,
-  TooltipProvider,
   TooltipTrigger,
-} from "@/components/ui/tooltip";
+} from "@/components/ui-sdk/tooltip";
 import {
   parseOpsFollowups,
   stripOpsFollowupMarkup,
@@ -66,7 +65,6 @@ export function QuickActionsBar({
   }
 
   return (
-    <TooltipProvider>
       <div
         role="group"
         aria-label="Pilihan aksi cepat"
@@ -81,6 +79,7 @@ export function QuickActionsBar({
               variant="ghost"
               size="sm"
               disabled={disabled}
+              focusableWhenDisabled
               onClick={() => onSelect(chip)}
               aria-label={chip.label}
               className="h-auto max-w-full whitespace-normal rounded-full border border-border/70 bg-muted/35 px-2.5 py-1 text-left text-body-xs font-normal text-muted-foreground hover:border-border hover:bg-muted/80 hover:text-foreground transition-colors cursor-pointer"
@@ -96,12 +95,12 @@ export function QuickActionsBar({
 
           return (
             <Tooltip key={`${chip.label}-${index}`}>
-              <TooltipTrigger asChild>{button}</TooltipTrigger>
+              <TooltipTrigger render={button} />
               <TooltipContent>{chip.prompt}</TooltipContent>
             </Tooltip>
           );
         })}
       </div>
-    </TooltipProvider>
+
   );
 }

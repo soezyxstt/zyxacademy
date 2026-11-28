@@ -3,9 +3,25 @@ import {
   sanitizeKatexInHtml,
   normalizeCleanMathText,
   determineSuggestedIntent,
+  extractContextFromContainer,
 } from "@/lib/zyra/selection-serializer";
 
 describe("Zyra Selection Serializer Contracts", () => {
+  test("anchors a nested additional example to its stable outer block", () => {
+    const outer = { getAttribute: (key: string) => key === "data-article-block-id" ? "second-example" : null };
+    const semantic = {
+      getAttribute: (key: string) => key === "data-block-type" ? "worked_example" : null,
+      querySelector: () => null, classList: { contains: () => false },
+      innerHTML: "Periksa contoh kedua.", parentElement: null,
+    };
+    const selected = {
+      getAttribute: () => null,
+      closest: (selector: string) => selector.includes("data-article-block-id") ? outer : selector.includes("data-block-type") ? semantic : null,
+    };
+    expect(extractContextFromContainer(selected as unknown as Node)).toMatchObject({
+      blockId: "second-example", blockType: "worked_example", surroundingText: "Periksa contoh kedua.",
+    });
+  });
   test("normalizes whitespace and LaTeX delimiters cleanly", () => {
     const raw = "  Untuk   $ P(x) = x^2 - 5x + 6 $ ,   tentukan akar   ";
     const cleaned = normalizeCleanMathText(raw);
