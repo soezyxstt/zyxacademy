@@ -27,7 +27,7 @@ test(`article selection opens inline Zyra ${scenario}`, async ({ page }, testInf
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
   page.on("response", response => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
-  await page.addInitScript(theme => localStorage.setItem("theme", theme), scenario === "dark" ? "dark" : "light");
+  await page.addInitScript(theme => { if (window.top === window) localStorage.setItem("theme", theme); }, scenario === "dark" ? "dark" : "light");
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: scenario === "dark" ? "dark" : "light" });
   const mock = await mockInlineTutor(page, "/visual-fixtures/structured-article", "visual-student");
   await page.route("**/api/student/articles/visual-article/progress", route => route.fulfill({ json: { maxReadPercent: 50, completed: false, timeSpentSeconds: 120 } }));
@@ -75,26 +75,81 @@ test(`article selection opens inline Zyra ${scenario}`, async ({ page }, testInf
     if (scenario === "light") await capture("selection");
     await popover.getByRole("button", { name: "Tanya Zyra", exact: true }).click();
   }
-  const inline = page.locator("[data-inline-zyra]");
+  const inline = page.locator("#inline-zyra-visual-article-real-1 [data-inline-zyra]");
+  await expect(page.locator("[data-inline-zyra]")).toHaveCount(1);
   await expect(inline).toBeVisible();
   await expect(inline.locator("blockquote")).toContainText(quote);
-  await expect(inline.locator("[data-ai-ui-root]")).toContainText("Mulai dari informasi");
+  const composer = inline.getByRole("textbox", { name: "Pertanyaan untuk Zyra" });
+  await expect(composer).toBeFocused();
+  expect(mock.requests).toHaveLength(0);
   await expect(page.getByRole("complementary", { name: "Asisten belajar Zyra" })).toHaveCount(0);
+  await expect(inline.getByRole("group", { name: "Mode Zyra" })).toHaveCount(0);
+  await expect(inline.getByRole("button", { name: /^(Tutor|Python)$/ })).toHaveCount(0);
+  await composer.scrollIntoViewIfNeeded();
+  await capture("inline-composer");
+  await inline.getByRole("button", { name: "Jelaskan", exact: true }).click();
+  await expect(inline.locator("[data-ai-ui-root]")).toContainText("Mulai dari informasi");
   await inline.getByRole("button", { name: "Periksa langkah" }).click();
   await expect(inline).toContainText("Tentukan nilai awal");
-  await inline.getByRole("textbox", { name: "Pertanyaan untuk Zyra" }).scrollIntoViewIfNeeded();
+  await composer.scrollIntoViewIfNeeded();
   await capture("inline-answer");
   expect(mock.requests).toHaveLength(1);
   expect(mock.requests[0].selectionContext).toMatchObject({ snippet: quote, chapterTitle: expect.any(String), sectionTitle: expect.any(String) });
-  await inline.getByRole("textbox", { name: "Pertanyaan untuk Zyra" }).fill("Mengapa langkah ini benar?");
-  await inline.getByRole("textbox", { name: "Pertanyaan untuk Zyra" }).press("Enter");
+  await composer.fill("Mengapa langkah ini benar?");
+  await composer.press("Enter");
   await expect(inline.locator("[data-inline-zyra-turn]")).toHaveCount(2);
+  await expect(inline.locator("[data-inline-zyra-turn]").last()).toContainText("Mulai dari informasi");
   expect(mock.saveCalls).toBe(0);
   expect(mock.requests[1].sessionId).toBe("inline-session");
   expect(mock.requests[1].inlineConversationId).toBe(mock.requests[0].inlineConversationId);
   await inline.getByRole("button", { name: "Tutup percakapan Zyra" }).click();
-  await expect(inline).toHaveCount(0);
+  await expect(inline).toBeHidden();
   await expect(paragraph).toBeVisible();
+  await paragraph.scrollIntoViewIfNeeded();
+  if (scenario !== "breakpoint") await capture("inline-closed");
+  await expect.poll(async () => {
+    await selectText(page, 54);
+    if (!mobile) await paragraph.dispatchEvent("mouseup");
+    return page.locator(mobile ? '[data-slot="zyra-mobile-selection"]' : '[data-slot="popover-content"]').isVisible();
+  }).toBe(true);
+  const reopenedToolbar = page.locator(mobile ? '[data-slot="zyra-mobile-selection"]' : '[data-slot="popover-content"]');
+  await reopenedToolbar.getByRole("button", { name: "Tanya Zyra", exact: true }).click();
+  await expect(composer).toBeFocused();
+  await expect(inline.locator("[data-inline-zyra-turn]")).toHaveCount(2);
+  await expect(page.locator("[data-inline-zyra]")).toHaveCount(1);
+  expect(mock.requests).toHaveLength(2);
+  await composer.fill("Bagaimana jika nilai awalnya berubah?");
+  await composer.press("Enter");
+  await expect(inline.locator("[data-inline-zyra-turn]")).toHaveCount(3);
+  await expect(inline.locator("[data-inline-zyra-turn]").last()).toContainText("Mulai dari informasi");
+  expect(mock.requests[2].inlineConversationId).toBe(mock.requests[0].inlineConversationId);
+  expect(mock.requests[2].sessionId).toBe("inline-session");
+  await composer.scrollIntoViewIfNeeded();
+  if (scenario !== "breakpoint") await capture("inline-reopened");
+  if (scenario === "light" && !mobile) {
+    // A direct toolbar preset answers without opening the keyboard. Reopening
+    // the same quote with Ask preserves history and does not mark it changed.
+    await composer.press("Escape");
+    await expect(inline).toBeHidden();
+    await paragraph.scrollIntoViewIfNeeded();
+    await selectText(page, 54);
+    await paragraph.dispatchEvent("mouseup");
+    await page.locator('[data-slot="popover-content"]').getByRole("button", { name: "Jelaskan", exact: true }).click();
+    await expect(inline.locator("[data-inline-zyra-turn]")).toHaveCount(4);
+    await expect(inline.locator("[data-inline-zyra-turn]").last()).toContainText("Mulai dari informasi");
+    await expect(composer).not.toBeFocused();
+    expect(mock.requests[3].selectionContext).toMatchObject({ snippet: quote, intent: "clarify" });
+    await inline.getByRole("button", { name: "Tutup percakapan Zyra" }).click();
+    await expect(inline).toBeHidden();
+    await paragraph.scrollIntoViewIfNeeded();
+    await selectText(page, 54);
+    await paragraph.dispatchEvent("mouseup");
+    await page.locator('[data-slot="popover-content"]').getByRole("button", { name: "Tanya Zyra", exact: true }).click();
+    await expect(composer).toBeFocused();
+    await expect(page.locator("[data-inline-zyra]")).toHaveCount(1);
+    await expect(inline.getByText("Kode atau kutipan berubah setelah pertanyaan ini dikirim.")).toHaveCount(0);
+    expect(mock.requests).toHaveLength(4);
+  }
   expect(errors).toEqual([]);
 });
 }

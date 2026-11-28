@@ -17,7 +17,7 @@ docs/
 ├── data-fetching.md                          # Client Data Fetching and TanStack Query Standard
 ├── native-readiness.md                       # Expo readiness evidence and scope
 ├── mobile-native.md                          # Expo and Next.js Mobile Migration Roadmap
-├── coding-foundation.md                      # Python Learning, Inline Web Zyra, Safe Code Apply, and Live Quiz
+├── coding-foundation.md                      # Python Learning, Contextual Inline Zyra, Code Proposals, and Live Quiz
 ├── discussions.md                            # Bilingual Scoped Discussions Contract
 ├── gamification.md                           # Student Gamification, Pet Studio, Achievements, and Social Identity
 ├── notifications.md                          # Contextual Activity Notifications, Preferences, and Delivery
@@ -63,8 +63,8 @@ docs/
 | Document | Category | Status | Purpose and Scope |
 | --- | --- | --- | --- |
 | [README.md](README.md) | Index | `ACTIVE` | Master documentation taxonomy and lifecycle status registry. |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Architecture | `ACTIVE` | Full-stack topology, platform and account boundaries, shared web UI SDK rendering, additive AI response/history contracts, canonical authoring with separate V4 logic/PDF plans, Zyra quota/retrieval, and bilingual routing. |
-| [features.md](features.md) | Product | `ACTIVE` | Student, Tutor, Admin, Public, Native and MCP workflows, including web inline Article/Playground Zyra, shared AI and learning UI, and canonical Diktat PDFs. |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Architecture | `ACTIVE` | Full-stack topology, platform and account boundaries, shared web UI SDK rendering, additive AI response/history contracts, canonical authoring with separate V4 logic/PDF plans, Zyra quota/retrieval, and bilingual routing. The revised anchored inline Zyra flow is marked pending staging rollout. |
+| [features.md](features.md) | Product | `ACTIVE` | Student, Tutor, Admin, Public, Native and MCP workflows, shared AI and learning UI, and canonical Diktat PDFs. The revised web Article/Playground Zyra flow is marked pending staging rollout. |
 | [DATABASE.md](DATABASE.md) | Database | `ACTIVE` | Neon PostgreSQL staging/production targets, private Neon Object Storage, Drizzle migration workflow (`drizzle-postgres/`), and schema domain overview. |
 | [DB_SCHEMA.md](DB_SCHEMA.md) | Database | `ACTIVE` | PostgreSQL schema reference covering all 244 tables in `db/schema.ts` through migration `0041_discussion_search_indexes.sql`. |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | Development | `ACTIVE` | Local setup, Bun commands, dependency-scoped CI planner, environment variables, 8 active feature flags, AI Gateway catalog/probes, bilingual catalogs, Google Calendar token rotation, and local V4 verification. |
@@ -79,7 +79,7 @@ docs/
 | [data-fetching.md](data-fetching.md) | Architecture | `ACTIVE` | TanStack Query 5 standard: account-scoped keys, validated API functions, freshness/retry/invalidation policies, student return navigation, and RSC boundaries. |
 | [mobile-native.md](mobile-native.md) | Plan | `OPEN / IN PROGRESS` | Staged Expo and Next.js mobile migration, component inventory, shared transport, public form respondent checks and upload limits, offline reading verification and storage recovery, pixel parity gates, and native capability boundaries. |
 | [native-readiness.md](native-readiness.md) | Audit | `OPEN / IN PROGRESS` | Independent baseline and evidence for native component, page and backend readiness. |
-| [coding-foundation.md](coding-foundation.md) | Feature Contract | `ACTIVE` | Article Python, Playground execution and grading, web inline Tutor/Python coaching, explicit code generation with editor conflict review, owned conversation replay, and unchanged native composer boundaries. |
+| [coding-foundation.md](coding-foundation.md) | Feature Contract | `ACTIVE` | Article Python, Playground execution and grading, deterministic contextual help, code proposals with explicit Apply, owned conversation replay and native composer boundaries. The revised inline web interaction section is `OPEN / IN PROGRESS` until staging rollout and live verification. |
 | [discussions.md](discussions.md) | Feature Contract | `ACTIVE` | Bilingual scoped Q&A discussions, compact composer, immutable retries, mention handles, full-text search, and single-dispatch `@Zyra` AI cooldowns. |
 | [gamification.md](gamification.md) | Feature Contract | `ACTIVE` | Student-only ranks, XP/LP ledgers, achievements, animated frames, 6 Zyra chat skins, Pet Studio (4 GLB pets + 15 fitted suits), leaderboards, and public profile privacy boundaries. |
 | [notifications.md](notifications.md) | Feature Contract | `ACTIVE` | Notification policy, preference controls, delivery, and the native Admin broadcast workflow. |

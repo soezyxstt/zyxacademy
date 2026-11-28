@@ -1,6 +1,6 @@
 # Python learning
 
-Status: `ACTIVE`, local implementation contract. Updated: 2026-11-12.
+Status: `ACTIVE`, local implementation contract. Updated: 2026-11-29.
 
 ## Student surfaces
 
@@ -158,20 +158,34 @@ validated structured UI, including flowcharts. Syntax and indentation inside
 code blocks survive answer cleanup. Current questions and code take priority
 over older conversation topics.
 
-The web Playground hosts inline Zyra with Tutor and Python modes. Presets, code
-selection and the floating Zyra launcher on that page open the same inline
-conversation. Tutor messages request guidance; ordinary Python messages request
-a review. Only the explicit `Buat kode` action requests replacement generation.
-Article and exercise helpers also use the inline host and retain the server's
-assistance and answer-release policy.
+### Inline web interaction
 
-`Buat kode` captures the Playground bridge context, editor and revision before
-sending. One complete final Python block applies directly only while that editor
-remains active and unchanged. Concurrent edits expose `Lihat kode usulan` and
-require `Terapkan kode` before replacement. Prose-only replies and Tutor snippets
-remain readable without changing the editor. Retry retains the original intent,
-context and apply snapshot. Python history keeps the explanation and regeneration
-guidance without claiming that a pending result was applied.
+Status: `OPEN / IN PROGRESS`, awaiting staging rollout and live verification.
+
+Article, exercise and Playground help use one compact inline conversation built
+with the shared UI SDK. `Tanya Zyra` opens and focuses the local composer without
+sending a question or spending quota. Selection presets send their stated request
+directly. Article threads sit after their source blocks; Playground help stays
+with the active editor. Replies grow in the page's reading flow. Closing a thread
+stops the current request and retains its messages for reopening under the same
+anchor. Selecting another block opens that block's own thread.
+
+There is no Tutor/Python selector. The client chooses an existing help intent
+with deterministic rules using the explicit request and active host context.
+Only an explicit request to write or change code can request generation through
+an active Playground bridge. Presets keep their stated help intent. Article and
+exercise helpers retain the server's assistance and answer-release policy.
+
+A generation request captures the Playground context, editor and revision before
+sending. One complete final Python block becomes a code proposal. The learner
+must choose `Terapkan kode` before it can replace editor content. The bridge still
+checks the active editor against the original snapshot. If code has changed,
+that click leaves it intact, shows a warning, captures the current revision and
+offers `Ganti kode terbaru`. The next explicit click checks that fresh snapshot
+again; another edit requires another review instead of a forced overwrite.
+Prose and explanatory snippets remain readable without changing code. Retry
+retains the original intent, request identity, context and apply snapshot.
+History never claims a pending proposal was applied.
 
 Each inline Article, exercise or Playground conversation supplies a stable UUID.
 The server derives a separate owned session from the account, course and UUID,
@@ -190,6 +204,13 @@ while prose, currency, code spans and incomplete formulas stay text. Its session
 counts use persisted messages for the same user and course, retaining empty
 sessions and refreshing after saves. Native clients keep their existing composer
 and excerpt handoff; this inline change applies to web.
+
+This interaction revision reuses `/api/zyra/chat`, existing coding intents and
+owned conversation receipts. It adds no MCP tool, scope, consent, capability,
+authoring schema or environment binding. The operations coverage catalog keeps
+learner interaction outside administrative MCP. Authoring playbooks and packaged
+skills still use the existing learning UI contract; no package version change is
+needed for this web interaction revision.
 
 Helper actions cover hints, decomposition, error explanation, review and
 flowcharts. Zyra is instructed to separate observations from hypotheses, support

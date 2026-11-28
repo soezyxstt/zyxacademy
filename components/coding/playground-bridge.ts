@@ -7,6 +7,8 @@ type ApplyResult = "applied" | "changed" | "inactive" | "invalid";
 
 export type PlaygroundBridge = {
   courseId: string;
+  /** Account, course and draft identity for inline capture. Legacy callers may omit it. */
+  scopeKey?: string;
   capture: () => { context: PlaygroundContext; apply: (code: string, force?: boolean) => ApplyResult };
   openInline?: (question?: string, quotedContext?: ZyraQuotedContext | null) => boolean;
 };
@@ -24,9 +26,10 @@ export function subscribePlaygroundBridge(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
-export function registerPlaygroundBridge(courseId: string, getContext: () => PlaygroundContext, getRevision: () => number, setCode: (code: string) => void, openInline?: PlaygroundBridge["openInline"]) {
+export function registerPlaygroundBridge(courseId: string, getContext: () => PlaygroundContext, getRevision: () => number, setCode: (code: string) => void, openInline?: PlaygroundBridge["openInline"], scopeKey?: string) {
   const bridge: PlaygroundBridge = {
     courseId,
+    ...(scopeKey ? { scopeKey } : {}),
     ...(openInline ? { openInline: (question?: string, quotedContext?: ZyraQuotedContext | null) => current === bridge && openInline(question, quotedContext) } : {}),
     capture() {
       const context = getContext(), revision = getRevision();

@@ -669,7 +669,7 @@
     "signIn": "Sign in again to ask Zyra.",
     "accessDenied": "Zyra access is not available for this course.",
     "limit": "The usage limit was reached. Try again later.",
-    "historyWarning": "This answer was not saved. Copy anything you need before closing the conversation.",
+    "historyWarning": "This answer was not saved. Copy anything you need before leaving this page.",
     "sourceChanged": "The code or quote changed after this question was sent.",
     "sources": "Answer sources",
     "source": "Course material",
@@ -679,14 +679,17 @@
     "visualizePrompt": "Create an interactive visual to explain this passage. Explain what I should observe.",
     "paraphrase": "Rephrase",
     "paraphrasePrompt": "Rewrite this passage in simpler words while preserving its meaning and conditions.",
-    "mode": "Zyra mode",
-    "generateCode": "Generate code",
     "applyCode": "Apply code",
     "codeApplied": "Code applied to the editor.",
-    "codeChanged": "The editor changed while Zyra was replying. Review the result before replacing your latest code.",
+    "codeChanged": "The editor code has changed. Review it again before replacing it.",
     "codeInactive": "The original Playground is closed. Ask again in the active Playground.",
-    "codeInvalid": "A complete program is not available. Try again or use Tutor mode for an explanation.",
+    "codeInvalid": "A complete program is not available. Ask which steps need to change.",
     "reviewCode": "Review suggested code",
-    "contextChanged": "The learning or assessment context changed. Send a new question to continue."
+    "contextChanged": "The learning or assessment context changed. Send a new question to continue.",
+    "open": "Ask Zyra",
+    "collapse": "Collapse Zyra conversation",
+    "explain": "Explain",
+    "explainPrompt": "Explain this part in simple terms.",
+    "replaceCode": "Replace current code"
   }
 }

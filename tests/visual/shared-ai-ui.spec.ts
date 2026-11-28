@@ -11,7 +11,7 @@ async function prepare(page: Page, theme: "light" | "dark") {
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
   page.on("response", response => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
-  await page.addInitScript(value => localStorage.setItem("theme", value), theme);
+  await page.addInitScript(value => { if (window.top === window) localStorage.setItem("theme", value); }, theme);
   await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
   return errors;
 }
@@ -68,6 +68,14 @@ for (const theme of ["light", "dark"] as const) {
     const editor = page.getByRole("textbox", { name: "Kode Python" });
     await expect(editor).toBeVisible();
     const inline = page.locator("[data-inline-zyra]");
+    await expect(inline.getByRole("textbox", { name: "Pertanyaan untuk Zyra" })).toBeHidden();
+    await expect(inline.getByRole("radio", { name: /^(Tutor|Python)$/ })).toHaveCount(0);
+    await expect(inline.getByRole("group", { name: "Mode Zyra" })).toHaveCount(0);
+    await capture(page, info, "playground-before-ask");
+    await inline.getByRole("button", { name: "Tanya Zyra", exact: true }).click();
+    await expect(inline.getByRole("textbox", { name: "Pertanyaan untuk Zyra" })).toBeFocused();
+    expect(mock.requests).toHaveLength(0);
+    await capture(page, info, "playground-inline-composer");
     await inline.getByRole("button", { name: "Jelaskan kode", exact: true }).click();
     await expect(inline.locator("[data-ai-ui-root]")).toContainText("Mulai dari informasi");
     await expect(page.getByRole("complementary", { name: "Asisten belajar Zyra" })).toHaveCount(0);
@@ -88,9 +96,9 @@ for (const theme of ["light", "dark"] as const) {
     expect(mock.requests[1].codingContext).toMatchObject({ code: "angka = 4\nprint(angka * angka)" });
     // Coding history belongs to the server, so the client must not save twice.
     expect(mock.saveCalls).toBe(0);
-    await inline.getByRole("button", { name: "Zyra", exact: true }).click();
+    await inline.getByRole("button", { name: "Ciutkan percakapan Zyra", exact: true }).click();
     await expect(composer).toBeHidden();
-    await inline.getByRole("button", { name: "Zyra Apa hasil kode yang baru?" }).click();
+    await inline.getByRole("button", { name: "Tanya Zyra", exact: true }).click();
     await expect(composer).toBeVisible();
     expect(errors).toEqual([]);
   });
@@ -238,6 +246,7 @@ test("inline retry reuses its request and stopped responses stay stopped", async
   });
   await open(page, "/visual-fixtures/coding?terminal=1");
   const inline = page.locator("[data-inline-zyra]");
+  await inline.getByRole("button", { name: "Tanya Zyra", exact: true }).click();
   await inline.getByRole("button", { name: "Jelaskan kode", exact: true }).click();
   await expect(inline.getByRole("alert")).toBeVisible();
   await expect(inline).not.toContainText("Example internal detail");
@@ -277,9 +286,10 @@ test("inline Python protects edits made while code generation is pending", async
   const editor = page.getByRole("textbox", { name: "Kode Python" });
   await editor.fill("print('kode awal')");
   const inline = page.locator("[data-inline-zyra]");
-  await inline.getByRole("radio", { name: "Python", exact: true }).click();
+  await inline.getByRole("button", { name: "Tanya Zyra", exact: true }).click();
+  await expect(inline.getByRole("radio", { name: /^(Tutor|Python)$/ })).toHaveCount(0);
   await inline.getByRole("textbox", { name: "Pertanyaan untuk Zyra" }).fill("Buat program luas persegi panjang.");
-  await inline.getByRole("button", { name: "Buat kode", exact: true }).click();
+  await inline.getByRole("button", { name: "Kirim pertanyaan", exact: true }).click();
   await expect(inline.getByRole("button", { name: "Hentikan jawaban" })).toBeVisible();
   await editor.fill("print('edit terbaru')");
   release();
@@ -291,8 +301,127 @@ test("inline Python protects edits made while code generation is pending", async
   await inline.getByRole("button", { name: "Terapkan kode" }).scrollIntoViewIfNeeded();
   await capture(page, info, "inline-code-review");
   await inline.getByRole("button", { name: "Terapkan kode" }).click();
+  await expect(editor).toContainText("print('edit terbaru')");
+  await expect(inline).toContainText("Kode di editor sudah berubah");
+  await capture(page, info, "inline-code-changed");
+  // A further edit must be checked again, never bypassed with force=true.
+  await editor.fill("print('edit lagi')");
+  await inline.getByRole("button", { name: "Ganti kode terbaru" }).click();
+  await expect(editor).toContainText("print('edit lagi')");
+  await inline.getByRole("button", { name: "Ganti kode terbaru" }).click();
   await expect(editor).toContainText("print(6 * 4)");
   await expect(inline).toContainText("Kode diterapkan ke editor.");
   await expect(inline.getByRole("button", { name: "Terapkan kode" })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`inline chooses code generation from the request and waits for Apply ${theme}`, async ({ page }, info) => {
+    const errors = await prepare(page, theme);
+    await mockTerminal(page);
+    await mockInlineTutor(page, "/visual-fixtures/coding", "coding-student");
+    const requests: Record<string, unknown>[] = [];
+    await page.route("**/api/zyra/chat", route => {
+      requests.push(route.request().postDataJSON());
+      return route.fulfill({ contentType: "text/event-stream", body: tutorEvents([
+        { type: "data-session", sessionId: "code-session" },
+        { type: "text-delta", textDelta: "Kalikan panjang dengan lebar.\n```python\npanjang = 6\nlebar = 4\nprint(panjang * lebar)\n```" },
+        { type: "data-history", saved: true },
+      ]) });
+    });
+    await open(page, "/visual-fixtures/coding?terminal=1");
+    const editor = page.getByRole("textbox", { name: "Kode Python" });
+    await editor.fill("print('kode saya')");
+    const inline = page.locator("[data-inline-zyra]");
+    await inline.getByRole("button", { name: "Tanya Zyra", exact: true }).click();
+    const composer = inline.getByRole("textbox", { name: "Pertanyaan untuk Zyra" });
+    await expect(composer).toBeFocused();
+    expect(requests).toHaveLength(0);
+    await composer.fill("Tolong buatkan kode untuk luas persegi panjang.");
+    await composer.press("Enter");
+    const apply = inline.getByRole("button", { name: "Terapkan kode", exact: true });
+    await expect(apply).toBeVisible();
+    expect(requests[0].codingContext).toMatchObject({ kind: "playground", intent: "generate", code: "print('kode saya')" });
+    await expect(editor).toContainText("print('kode saya')");
+    await expect(inline.getByRole("radio", { name: /^(Tutor|Python)$/ })).toHaveCount(0);
+    await expect(inline.getByRole("group", { name: "Pilihan bantuan" })).toHaveCount(0);
+    await inline.getByRole("button", { name: "Lihat kode usulan" }).click();
+    await expect(inline.locator("pre")).toContainText("panjang = 6");
+    await apply.scrollIntoViewIfNeeded();
+    await capture(page, info, "inline-code-proposal");
+    await apply.click();
+    await expect(editor).toContainText("print(panjang * lebar)");
+    await expect(inline).toContainText("Kode diterapkan ke editor.");
+    await composer.press("Escape");
+    await expect(composer).toBeHidden();
+    await expect(inline.getByRole("button", { name: "Tanya Zyra", exact: true })).toBeFocused();
+    await inline.getByRole("button", { name: "Tanya Zyra", exact: true }).press("Enter");
+    await expect(composer).toBeFocused();
+    await expect(inline).toContainText("Kode diterapkan ke editor.");
+    expect(requests).toHaveLength(1);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("inline chooses current execution errors and drops stale execution", async ({ page }, info) => {
+  const errors = await prepare(page, "light");
+  await mockTerminal(page);
+  const mock = await mockInlineTutor(page, "/visual-fixtures/coding", "coding-student");
+  await open(page, "/visual-fixtures/coding?terminal=1");
+  const editor = page.getByRole("textbox", { name: "Kode Python" });
+  await editor.fill("raise ValueError('contoh')");
+  await page.getByRole("button", { name: "Jalankan", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Jalankan", exact: true })).toBeVisible();
+  await expect(page.getByText("ValueError: contoh", { exact: false }).first()).toBeVisible();
+  const inline = page.locator("[data-inline-zyra]");
+  await inline.getByRole("button", { name: "Tanya Zyra", exact: true }).click();
+  const composer = inline.getByRole("textbox", { name: "Pertanyaan untuk Zyra" });
+  await composer.fill("Bantu saya memahami hasil ini.");
+  await composer.press("Enter");
+  await expect(inline.locator("[data-ai-ui-root]")).toContainText("Mulai dari informasi");
+  expect(mock.requests[0].codingContext).toMatchObject({ intent: "explain_error", code: "raise ValueError('contoh')", execution: { status: "runtime_error" } });
+  await composer.scrollIntoViewIfNeeded();
+  await capture(page, info, "inline-execution-context");
+  if (info.project.name === "mobile-380") await page.getByRole("button", { name: "Kode", exact: true }).click();
+  await editor.fill("print(2)");
+  await composer.fill("Bantu saya memahami hasil ini.");
+  await composer.press("Enter");
+  await expect.poll(() => mock.requests.length).toBe(2);
+  expect(mock.requests[1].codingContext).toMatchObject({ intent: "review", code: "print(2)", execution: null });
+  expect(errors).toEqual([]);
+});
+
+test("closing inline cancels a queued code selection without reopening", async ({ page }) => {
+  const errors = await prepare(page, "light");
+  await mockTerminal(page);
+  await mockInlineTutor(page, "/visual-fixtures/coding", "coding-student");
+  const requests: Record<string, unknown>[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/zyra/chat", async route => {
+    requests.push(route.request().postDataJSON());
+    await gate;
+    try { await route.fulfill({ contentType: "text/event-stream", body: tutorEvents([{ type: "text-delta", textDelta: "Jawaban yang dibatalkan" }]) }); } catch { /* Closed request. */ }
+  });
+  await open(page, "/visual-fixtures/coding?terminal=1&selection=1");
+  const inline = page.locator("[data-inline-zyra]");
+  const editor = page.getByRole("textbox", { name: "Kode Python" });
+  await inline.getByRole("button", { name: "Tanya Zyra", exact: true }).click();
+  const composer = inline.getByRole("textbox", { name: "Pertanyaan untuk Zyra" });
+  await composer.fill("Apa yang dilakukan program ini?");
+  await composer.press("Enter");
+  await expect(inline.getByRole("button", { name: "Hentikan jawaban" })).toBeVisible();
+  await expect.poll(() => requests.length).toBe(1);
+  await editor.fill("print(10)");
+  await editor.press("ControlOrMeta+A");
+  await page.locator('[data-slot="python-selection-actions"]').getByRole("button", { name: "Jelaskan pilihan" }).click();
+  await inline.getByRole("button", { name: "Tutup percakapan Zyra" }).click();
+  release();
+  await expect(composer).toBeHidden();
+  await page.getByRole("button", { name: "Buka Zyra", exact: true }).click();
+  await expect(composer).toBeFocused();
+  await expect(inline.getByRole("button", { name: "Hentikan jawaban" })).toHaveCount(0);
+  await expect(inline).not.toContainText("Jawaban yang dibatalkan");
+  expect(requests).toHaveLength(1);
   expect(errors).toEqual([]);
 });

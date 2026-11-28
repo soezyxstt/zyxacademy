@@ -669,7 +669,7 @@
     "signIn": "Masuk kembali untuk bertanya ke Zyra.",
     "accessDenied": "Akses Zyra untuk mata kuliah ini belum tersedia.",
     "limit": "Batas pemakaian tercapai. Coba lagi nanti.",
-    "historyWarning": "Jawaban belum tersimpan. Salin bagian yang diperlukan sebelum menutup percakapan.",
+    "historyWarning": "Jawaban belum tersimpan. Salin bagian yang diperlukan sebelum meninggalkan halaman.",
     "sourceChanged": "Kode atau kutipan berubah setelah pertanyaan ini dikirim.",
     "sources": "Sumber jawaban",
     "source": "Materi kuliah",
@@ -679,14 +679,17 @@
     "visualizePrompt": "Buat visual interaktif yang menjelaskan bagian ini. Jelaskan apa yang perlu saya amati.",
     "paraphrase": "Parafrasa",
     "paraphrasePrompt": "Tulis ulang bagian ini dengan bahasa yang lebih mudah, sambil menjaga makna dan syaratnya.",
-    "mode": "Mode Zyra",
-    "generateCode": "Buat kode",
     "applyCode": "Terapkan kode",
     "codeApplied": "Kode diterapkan ke editor.",
-    "codeChanged": "Editor berubah saat Zyra menjawab. Tinjau hasil sebelum mengganti kode terbaru.",
+    "codeChanged": "Kode di editor sudah berubah. Periksa lagi sebelum menggantinya.",
     "codeInactive": "Playground asal sudah ditutup. Minta kode lagi di Playground yang aktif.",
-    "codeInvalid": "Program lengkap belum tersedia. Coba lagi atau gunakan mode Tutor untuk pembahasan.",
+    "codeInvalid": "Program lengkap belum tersedia. Tanyakan langkah yang perlu diubah.",
     "reviewCode": "Lihat kode usulan",
-    "contextChanged": "Konteks materi atau penilaian berubah. Kirim pertanyaan baru untuk lanjut."
+    "contextChanged": "Konteks materi atau penilaian berubah. Kirim pertanyaan baru untuk lanjut.",
+    "open": "Tanya Zyra",
+    "collapse": "Ciutkan percakapan Zyra",
+    "explain": "Jelaskan",
+    "explainPrompt": "Jelaskan bagian ini dengan bahasa yang mudah.",
+    "replaceCode": "Ganti kode terbaru"
   }
 }

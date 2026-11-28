@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { BookOpen, LineChart, ListOrdered, MessageSquareText, PenLine, X } from "lucide-react";
+import { BookOpen, LineChart, ListOrdered, MessageSquareText, X } from "lucide-react";
 import { Button } from "@ui-sdk/react/button";
 import { Popover, PopoverClose, PopoverContent, PopoverTitle } from "@ui-sdk/react/popover";
 import { buttonVariants } from "@/components/ui/button";
@@ -17,7 +17,7 @@ export interface ZyraSelectionToolbarProps {
   onAskZyra: (intent: string, customQuestion?: string) => void;
 }
 
-/** The menu only chooses an intent. Every answer opens beside its source block. */
+/** Ask opens the local composer; presets answer beside the selected source. */
 export function ZyraSelectionToolbar({ selectionContext, coords, open, onOpenChange, onAskZyra }: ZyraSelectionToolbarProps) {
   const t = useTranslations("studentCourse");
   const anchor = useMemo(() => ({ getBoundingClientRect: () => ({
@@ -28,10 +28,10 @@ export function ZyraSelectionToolbar({ selectionContext, coords, open, onOpenCha
   }) }), [coords]);
   const short = selectionContext.wordCount <= 4 && !selectionContext.hasMath;
   const actions = [
-    { intent: short ? "define" : "clarify", label: t(short ? "selectionToolbar.define" : "selectionToolbar.askZyra"), icon: short ? BookOpen : MessageSquareText, question: undefined },
+    { intent: "ask", label: t("selectionToolbar.askZyra"), icon: MessageSquareText, question: undefined },
+    { intent: short ? "define" : "clarify", label: t(short ? "selectionToolbar.define" : "inlineZyra.explain"), icon: BookOpen, question: short ? undefined : t("inlineZyra.explainPrompt") },
     { intent: "step_by_step", label: t("selectionToolbar.steps"), icon: ListOrdered, question: t("selectionToolbar.stepsPrompt") },
     { intent: "visualize", label: t("inlineZyra.visualize"), icon: LineChart, question: t("inlineZyra.visualizePrompt") },
-    { intent: "simplify", label: t("inlineZyra.paraphrase"), icon: PenLine, question: t("inlineZyra.paraphrasePrompt") },
   ];
   return <Popover open={open} onOpenChange={onOpenChange} presentation="popover">
     <PopoverContent anchor={anchor} side="top" align="center" sideOffset={8} collisionPadding={12} initialFocus="none" finalFocus="none"

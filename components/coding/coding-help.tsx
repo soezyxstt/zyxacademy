@@ -32,9 +32,13 @@ export function CodingHelp({ courseId, context, disabled = false, problemDescrip
     courseId={courseId}
     scopeKey={scopeKey ?? (context.kind === "exercise" ? JSON.stringify([context.surface, context.problem]) : "playground")}
     codingContext={context}
-    initialRequest={initialRequest ? { ...initialRequest, question: prompt(initialRequest.question) } : undefined}
-    presets={context.kind === "exercise" ? actions.filter(action => action.id !== "review") : actions.filter(action => action.id !== "hint")}
+    quote={initialRequest?.quote}
+    initialRequest={initialRequest}
+    defaultOpen={false}
+    presets={context.kind === "exercise" ? actions.filter(action => action.id === "hint" || action.id === "decompose" || (action.id === "explain_error" && hasError)) : actions.filter(action => action.id === "review" || action.id === "flowchart" || (action.id === "explain_error" && hasError))}
     disabled={disabled}
-    captureCode={context.kind === "playground" && bridge?.courseId === courseId ? () => bridge.capture() : undefined}
+    captureCode={context.kind === "playground" && scopeKey && bridge?.courseId === courseId && bridge.scopeKey === scopeKey
+      ? () => getPlaygroundBridge() === bridge ? bridge.capture() : null
+      : undefined}
   />;
 }

@@ -3,13 +3,15 @@ import { mockTerminal } from "./terminal-fixture";
 import { loadVisualFonts, mockInlineTutor } from "./inline-zyra-fixture";
 test.use({ actionTimeout: 10_000 });
 
-test("selected Python and global launcher use inline Zyra without changing code", async ({ page }, info) => {
+for (const theme of ["light", "dark"] as const) {
+test(`selected Python and global launcher use inline Zyra without changing code ${theme}`, async ({ page }, info) => {
   test.setTimeout(120_000);
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
   page.on("response", response => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
-  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(value => { if (window.top === window) localStorage.setItem("theme", value); }, theme);
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: theme });
   await mockTerminal(page);
   const mock = await mockInlineTutor(page, "/visual-fixtures/coding", "coding-student");
   const response = await page.goto("/visual-fixtures/coding?terminal=1&selection=1");
@@ -36,7 +38,9 @@ test("selected Python and global launcher use inline Zyra without changing code"
   expect(mock.requests[0].selectionContext).toMatchObject({ snippet: "print(123)" });
   expect(mock.requests[0].codingContext).toMatchObject({ code: "print(123)", intent: "review" });
   await expect(editor).toContainText("print(123)");
-  await inline.getByRole("button", { name: "Zyra", exact: true }).click();
+  await expect(inline.getByRole("textbox", { name: "Pertanyaan untuk Zyra" })).not.toBeFocused();
+  await expect(inline.getByRole("radio", { name: /^(Tutor|Python)$/ })).toHaveCount(0);
+  await inline.getByRole("button", { name: "Ciutkan percakapan Zyra", exact: true }).click();
   await page.getByRole("button", { name: "Buka Zyra", exact: true }).click();
   const composer = inline.getByRole("textbox", { name: "Pertanyaan untuk Zyra" });
   await expect(composer).toBeVisible();
@@ -48,3 +52,4 @@ test("selected Python and global launcher use inline Zyra without changing code"
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   expect(errors).toEqual([]);
 });
+}

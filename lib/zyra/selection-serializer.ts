@@ -359,14 +359,16 @@ export function extractZyraSelection(selection: Selection | null, chapterTitle?:
     hasMath = true;
   }
 
-  // 5. Extract surrounding container context
-  const context = extractContextFromContainer(commonAncestor);
+  // 5. Anchor to the first selected source even when the range spans blocks.
+  // The common ancestor may be the whole article and has no stable block ID.
+  const context = extractContextFromContainer(range.startContainer);
 
   // 6. Determine intent
   const suggestedIntent = determineSuggestedIntent(cleanText, hasMath, wordCount, context.blockType);
 
   return {
     cleanText,
+    blockId: context.blockId,
     hasMath,
     wordCount,
     blockType: context.blockType,

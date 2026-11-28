@@ -274,7 +274,7 @@ function StructuredArticleReaderContent({
   // Zyra selection hooks & state
   const { isOpen: isTutorOpen } = useTutor();
   const selectionAskEnabled = isZyraSelectionAskEnabled();
-  const [inlineThreads, setInlineThreads] = useState<Record<string, { quote: InlineZyraQuote; request: InlineZyraRequest }>>({});
+  const [inlineThreads, setInlineThreads] = useState<Record<string, { quote: InlineZyraQuote; request: InlineZyraRequest; open: boolean }>>({});
   const [selectionContext, setSelectionContext] = useState<ZyraSelectionContext | null>(null);
   const [selectionCoords, setSelectionCoords] = useState<{
     top: number;
@@ -305,7 +305,7 @@ function StructuredArticleReaderContent({
         const selection = window.getSelection();
         const container = contentContainerRef.current;
         const selectionElement = selection?.anchorNode instanceof Element ? selection.anchorNode : selection?.anchorNode?.parentElement;
-        const valid = selection && !selection.isCollapsed && !selectionElement?.closest("[data-inline-zyra]") &&
+        const valid = selection && !selection.isCollapsed && !selectionElement?.closest('[data-inline-zyra], input, textarea, [role="textbox"], [contenteditable]:not([contenteditable="false"])') &&
           container?.contains(selection.anchorNode) && container.contains(selection.focusNode);
         const extracted = valid ? extractZyraSelection(selection, article.title) : null;
         const context = extracted && extracted.cleanText.length >= 2 ? extracted : null;
@@ -563,11 +563,11 @@ function StructuredArticleReaderContent({
         if (!rawText || rawText.length < 2) return;
 
         const anchorNode = selection.anchorNode;
-        if (!anchorNode || !contentContainerRef.current?.contains(anchorNode)) {
+        if (!anchorNode || !contentContainerRef.current?.contains(anchorNode) || !contentContainerRef.current.contains(selection.focusNode)) {
           return;
         }
         const selectedElement = anchorNode instanceof Element ? anchorNode : anchorNode.parentElement;
-        if (selectedElement?.closest("[data-inline-zyra]")) return;
+        if (selectedElement?.closest('[data-inline-zyra], input, textarea, [role="textbox"], [contenteditable]:not([contenteditable="false"])')) return;
 
         const extracted = extractZyraSelection(selection, article.title);
         if (!extracted || extracted.cleanText.length < 2) return;
@@ -633,7 +633,7 @@ function StructuredArticleReaderContent({
 
     const sectionTitle = currentContext.sectionTitle || activeSection?.title || "";
     let questionText = customQuestion?.trim();
-    if (!questionText) {
+    if (!questionText && intent !== "ask") {
       if (intent === "example") {
         questionText = t("articleReader.zyraPrompts.example");
       } else if (intent === "step_by_step") {
@@ -645,7 +645,7 @@ function StructuredArticleReaderContent({
       } else if (intent === "define") {
         questionText = t("articleReader.zyraPrompts.define");
       } else {
-        questionText = t("articleReader.zyraPrompts.selection", { text: currentContext.cleanText });
+        questionText = t("inlineZyra.explainPrompt");
       }
     }
 
@@ -658,8 +658,12 @@ function StructuredArticleReaderContent({
       intent,
     };
     const anchorBlockId = currentContext.blockId || activeSection?.blocks[0]?.id;
-    if (!anchorBlockId || !questionText) return;
-    setInlineThreads(previous => ({ ...previous, [anchorBlockId]: { quote: quotedContext, request: { id: crypto.randomUUID(), question: questionText } } }));
+    if (!anchorBlockId) return;
+    setInlineThreads(previous => ({ ...previous, [anchorBlockId]: {
+      quote: quotedContext,
+      open: true,
+      request: { id: crypto.randomUUID(), ...(questionText ? { question: questionText } : {}), quote: quotedContext },
+    } }));
     requestAnimationFrame(() => document.getElementById(`inline-zyra-${article.id}-${anchorBlockId}`)?.scrollIntoView({ block: "nearest", behavior: prefersAppReducedMotion() ? "auto" : "smooth" }));
   };
 
@@ -1117,19 +1121,24 @@ function StructuredArticleReaderContent({
                       collapsedChecks={isV4}
                       renderBlockAfter={learnerMode && selectionAskEnabled ? (blockId) => {
                         const thread = inlineThreads[blockId];
-                        return thread ? <div id={`inline-zyra-${article.id}-${blockId}`} className="scroll-mt-20 py-2">
+                        return thread ? <div id={`inline-zyra-${article.id}-${blockId}`} hidden={!thread.open} className="scroll-mt-20 py-2">
                           <InlineZyraConversation
                             courseId={article.courseId}
                             scopeKey={JSON.stringify([studentId ?? "preview", article.id, article.version, blockId])}
                             quote={thread.quote}
                             initialRequest={thread.request}
+                            open={thread.open}
+                            onOpenChange={open => {
+                              setInlineThreads(previous => previous[blockId] ? { ...previous, [blockId]: { ...previous[blockId], open } } : previous);
+                            }}
                             presets={[
+                              { id: "explain", label: t("inlineZyra.explain"), question: t("inlineZyra.explainPrompt") },
                               { id: "steps", label: t("selectionToolbar.steps"), question: t("selectionToolbar.stepsPrompt") },
                               { id: "visual", label: t("inlineZyra.visualize"), question: t("inlineZyra.visualizePrompt") },
                               { id: "paraphrase", label: t("inlineZyra.paraphrase"), question: t("inlineZyra.paraphrasePrompt") },
                             ]}
                             onClose={() => {
-                              setInlineThreads(previous => { const next = { ...previous }; delete next[blockId]; return next; });
+                              setInlineThreads(previous => previous[blockId] ? { ...previous, [blockId]: { ...previous[blockId], open: false } } : previous);
                               const block = document.getElementById(`block-${blockId}`);
                               if (block) { block.tabIndex = -1; block.focus({ preventScroll: true }); }
                             }}
@@ -1288,11 +1297,11 @@ function StructuredArticleReaderContent({
             }}
             onClick={() => {
               selectionActionPressedRef.current = false;
-              handleAskZyra("clarify");
+              handleAskZyra("ask");
             }}
           >
             <MessageSquareText className="size-4" />
-            Tanya Zyra
+            {t("selectionToolbar.askZyra")}
           </SdkButton>
           <SdkButton type="button" variant="ghost" size="icon-lg" className="size-11"
             aria-label={t("articleReader.closeAskZyra")} title={t("articleReader.close")}

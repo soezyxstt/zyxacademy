@@ -56,33 +56,24 @@ function CodingWorkspaceContent({ account, courseId, draftKey, initialCode = "",
 }) {
   const [inlineRequest, setInlineRequest] = useState<InlineZyraRequest | null>(null);
   const helpRef = useRef<HTMLDivElement>(null);
-  const inlineFocusFrame = useRef<number | null>(null);
-  useEffect(() => () => {
-    if (inlineFocusFrame.current !== null) cancelAnimationFrame(inlineFocusFrame.current);
-  }, []);
   const openInlineHelp: NonNullable<PlaygroundBridge["openInline"]> = (question, quote) => {
     const host = helpRef.current;
     const conversation = host?.querySelector<HTMLElement>("[data-inline-zyra]");
     if (!host?.isConnected || !conversation) return false;
-    if (question?.trim()) {
-      setInlineRequest({ id: crypto.randomUUID(), question, intent: "review", ...(quote?.snippet ? { quote: {
+    setInlineRequest({ id: crypto.randomUUID(), ...(question?.trim() ? { question } : {}), ...(quote?.snippet ? { quote: {
         snippet: quote.snippet.slice(0, 3000), chapterTitle: quote.title,
         sectionTitle: quote.sectionTitle, surroundingText: quote.surroundingText,
         blockType: quote.blockType, intent: quote.intent,
       } } : {}) });
-    }
-    // The first expanded-state trigger belongs to the outer inline disclosure.
-    const trigger = conversation.querySelector<HTMLButtonElement>("button[aria-expanded]");
-    if (trigger?.getAttribute("aria-expanded") === "false") trigger.click();
-    if (inlineFocusFrame.current !== null) cancelAnimationFrame(inlineFocusFrame.current);
-    inlineFocusFrame.current = requestAnimationFrame(() => {
-      inlineFocusFrame.current = null;
-      if (helpRef.current !== host || !host.isConnected) return;
-      host.scrollIntoView({ block: "nearest", behavior: prefersAppReducedMotion() ? "auto" : "smooth" });
-      conversation.querySelector<HTMLTextAreaElement>("textarea")?.focus({ preventScroll: true });
-    });
     return true;
   };
+  useEffect(() => {
+    if (!inlineRequest) return;
+    const frame = requestAnimationFrame(() => {
+      helpRef.current?.scrollIntoView({ block: "nearest", behavior: prefersAppReducedMotion() ? "auto" : "smooth" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [inlineRequest]);
   const explainSelection = (snippet: string) => {
     openInlineHelp("Jelaskan bagian kode Python ini.", { snippet: snippet.slice(0, 3000), blockType: "code", intent: "step_by_step" });
   };
@@ -92,6 +83,7 @@ function CodingWorkspaceContent({ account, courseId, draftKey, initialCode = "",
   const session = account;
   const router = useRouter();
   const owner = learnerId ?? session?.user?.id;
+  const helpScopeKey = JSON.stringify([owner, courseId, draftKey]);
   const draft = useCodingDraft({ courseId, localOnly, draftKey: isDemo ? `demo:${experience.baseline.find(row => row.courseId === courseId)?.revision}:${draftKey}` : draftKey, learnerId: owner, initialCode: problem?.starterCode ?? initialCode, initialStdin });
   const [phase, setPhase] = useState<"idle" | "loading" | "running">("idle");
   const [executedInput, setExecutedInput] = useState<string | null>(null);
@@ -204,8 +196,8 @@ function CodingWorkspaceContent({ account, courseId, draftKey, initialCode = "",
     return registerPlaygroundBridge(courseId, () => {
       const context = bridgeState.current.help as Extract<typeof help, { kind: "playground" }>;
       return context.code === observedCode.current ? context : { ...context, code: observedCode.current, execution: null };
-    }, () => codeRevision.current, (code) => bridgeState.current.setEditorCode(code), (question, quote) => bridgeState.current.openInlineHelp(question, quote));
-  }, [interactive, playgroundLink, allowHelp, disabled, problem, surface, courseId, draftKey, owner]);
+    }, () => codeRevision.current, (code) => bridgeState.current.setEditorCode(code), (question, quote) => bridgeState.current.openInlineHelp(question, quote), helpScopeKey);
+  }, [interactive, playgroundLink, allowHelp, disabled, problem, surface, courseId, draftKey, owner, helpScopeKey]);
   const resetInteractive = () => {
     setEditorCode(initialCode);
     draft.setStdin("");
@@ -275,7 +267,7 @@ function CodingWorkspaceContent({ account, courseId, draftKey, initialCode = "",
       </div>
     </div>
     {draft.conflicted ? <div role="status" className="flex flex-wrap items-center gap-2 text-body-sm"><span>Kode di browser berbeda dari kode tersimpan. Simpan kode ini untuk mengganti kode tersimpan.</span><Button size="sm" className="text-body-sm" variant="outline" onClick={draft.keepLocal}>Simpan kode ini</Button></div> : null}
-    {allowHelp ? <div ref={helpRef} className="scroll-mt-16"><CodingHelp courseId={courseId} context={help} disabled={submitting || disabled} scopeKey={JSON.stringify([owner, courseId, draftKey])} initialRequest={inlineRequest} /></div> : null}
+    {allowHelp ? <div ref={helpRef} className="scroll-mt-16"><CodingHelp courseId={courseId} context={help} disabled={submitting || disabled} scopeKey={helpScopeKey} initialRequest={inlineRequest} /></div> : null}
   </section>;
   return <section className="min-w-0 max-w-full space-y-4" aria-label={problem ? `Latihan Python: ${problem.title}` : "Playground Python"}>
     {problem ? <div className="space-y-2"><h3 className="font-heading text-body-base font-bold">{problem.title}</h3><MarkdownRenderer content={problem.prompt} />{problem.publicTests.length ? <Collapsible className="text-body-sm"><CollapsibleTrigger className="group inline-flex cursor-pointer items-center gap-1.5 font-medium hover:text-foreground"><ChevronDown className="size-3.5 shrink-0 transition-transform duration-200 -rotate-90 group-data-[state=open]:rotate-0 motion-reduce:transition-none" aria-hidden="true" />Contoh input dan output</CollapsibleTrigger><CollapsibleContent><div className="mt-2 space-y-2">{problem.publicTests.map((test) => <div key={test.id} className="grid grid-cols-2 gap-2"><pre className="overflow-x-auto rounded-md bg-muted p-2"><span className="block text-body-xs text-muted-foreground">Input</span>{test.stdin}</pre><pre className="overflow-x-auto rounded-md bg-muted p-2"><span className="block text-body-xs text-muted-foreground">Output</span>{test.expectedStdout}</pre></div>)}</div></CollapsibleContent></Collapsible> : null}</div> : null}
@@ -295,6 +287,6 @@ function CodingWorkspaceContent({ account, courseId, draftKey, initialCode = "",
     {feedback ? <div role="status" className="space-y-2 border-t border-border pt-3 text-body-sm"><p className="font-semibold">{verdictLabels[feedback.verdict]}</p><p>Percobaan {ordinal}. {feedback.passed} dari {feedback.total} kasus uji lolos.</p>{submittedCode !== draft.code ? <p className="text-body-xs text-muted-foreground">Pemeriksaan ini merujuk pada kode sebelum perubahan terakhir.</p> : null}{feedback.publicCases.filter((test) => !test.passed).map((test) => <div key={test.testId}><p>Kasus {test.testId}: {statusLabels[test.execution.status]}</p><pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-2">{test.execution.stderr || test.execution.stdout || "Tidak ada output"}</pre></div>)}</div> : null}
     {error ? <p role="alert" className="text-body-sm text-destructive">{error}</p> : null}
     {history.length ? <Collapsible className="text-body-sm"><CollapsibleTrigger className="group inline-flex cursor-pointer items-center gap-1.5 font-medium hover:text-foreground"><ChevronDown className="size-3.5 shrink-0 transition-transform duration-200 -rotate-90 group-data-[state=open]:rotate-0 motion-reduce:transition-none" aria-hidden="true" />Riwayat percobaan</CollapsibleTrigger><CollapsibleContent><ol className="mt-2 divide-y divide-border">{history.map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><span>Percobaan {item.ordinal}: {item.feedback ? verdictLabels[item.feedback.verdict] : "Masih diperiksa"}</span><Button size="sm" className="text-body-sm" variant="outline" disabled={submitting || phase !== "idle"} onClick={() => draft.setCode(item.code)}>Gunakan kode</Button></li>)}</ol></CollapsibleContent></Collapsible> : null}
-    {allowHelp ? <div ref={helpRef} className="scroll-mt-16"><CodingHelp courseId={courseId} context={help} disabled={submitting || disabled} scopeKey={JSON.stringify([owner, courseId, draftKey])} initialRequest={inlineRequest} /></div> : null}
+    {allowHelp ? <div ref={helpRef} className="scroll-mt-16"><CodingHelp courseId={courseId} context={help} disabled={submitting || disabled} scopeKey={helpScopeKey} initialRequest={inlineRequest} /></div> : null}
   </section>;
 }

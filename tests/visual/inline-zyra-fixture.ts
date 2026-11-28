@@ -6,6 +6,7 @@ import { DEFAULT_OFFLINE_POLICY } from "../../lib/offline/sync-contract";
 /** Keep background account sync local to the visual fixture, like chat and drafts. */
 export async function mockFixtureBackground(page: Page, userId = "coding-student") {
   await page.addInitScript(() => {
+    if (window.top !== window) return;
     Reflect.deleteProperty(Navigator.prototype, "serviceWorker");
     localStorage.setItem("fcm_consent", "denied");
   });
