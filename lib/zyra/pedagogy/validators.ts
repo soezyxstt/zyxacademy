@@ -1,3 +1,4 @@
+import { learningUiVisibleText, mapLearningUiText, parseSafeLearningUiSpec } from "@/lib/assessment-ui-sdk/validated-spec";
 import { validateTutorOutput, type ProtectedItemPayload } from "@/lib/assessment-assistance-policy";
 import { validateVisualSpec } from "@/lib/tutor/visual-contracts";
 import { validateCanvasSpec } from "@/lib/zyra/canvas";
@@ -32,7 +33,8 @@ function validateNoProtectedAnswer(
 ): SemanticViolation[] {
   if (!context.activeAssessment || context.allowDirectAnswerReveal) return [];
 
-  const text = response.learnerFacingText;
+  const ui = parseSafeLearningUiSpec(response.uiSpec);
+  const text = [response.learnerFacingText, ui ? learningUiVisibleText(ui) : ""].join("\n");
   const result = validateTutorOutput(text, protectedAnswers ?? {}, "socratic_only");
   const violations = result.violations.map((code) => violation("ACTIVE_ASSESSMENT_LEAK", "learnerFacingText", code));
   if (ACTIVE_ASSESSMENT_SOLUTION_LANGUAGE.test(text)) {
@@ -112,6 +114,25 @@ export function validateTeachingResponse(
       violations.push(violation("INVALID_VISUAL_CLAIM", "visualSpec", reasonCode));
     }
   }
+  if (value.uiSpec) {
+    const ui = parseSafeLearningUiSpec(value.uiSpec);
+    if (!ui) {
+      violations.push(violation("INVALID_UI_SPEC", "uiSpec", "UI must match the shared bounded presentation contract."));
+    } else {
+      value.uiSpec = { ...mapLearningUiText(ui, (text) => sanitizeAnswer(text, evidenceList)) };
+      if (PIPELINE_LANGUAGE.test(learningUiVisibleText(ui))) violations.push(violation("PIPELINE_LANGUAGE_LEAK", "uiSpec", "Internal terminology is not allowed in visible UI."));
+      const inspectCanvas = (blocks: typeof ui.blocks) => {
+        for (const block of blocks) {
+          if (block.type === "graph" || (block.type === "interactive_visual" && block.kind === "canvas")) {
+            const result = validateCanvasSpec(block.spec, [...allowedSources.keys()]);
+            for (const reason of result.reasonCodes) violations.push(violation("INVALID_UI_CLAIM", "uiSpec", reason));
+          } else if (block.type === "collapsible") inspectCanvas(block.blocks);
+          else if (block.type === "steps") for (const step of block.steps) inspectCanvas(step.blocks);
+        }
+      };
+      inspectCanvas(ui.blocks);
+    }
+  }
   if (value.canvasSpec) {
     const canvas = validateCanvasSpec(value.canvasSpec, [...allowedSources.keys()]);
     for (const reasonCode of canvas.reasonCodes) {
@@ -142,7 +163,7 @@ export function createTeachingResponseValidator(
 ): SemanticValidator<PedagogyPromptInput, ZyraTeachingResponse> {
   return {
     id: "zyra-pedagogy-response",
-    version: "3.0.0",
+    version: "3.1.0",
     validate: (response) => validateTeachingResponse(response, context, plan, allowedSources, protectedAnswers).violations,
   };
 }

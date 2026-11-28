@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { normalizeQuestion } from "@/lib/tutor-rag";
 
-export const TUTOR_PROMPT_VERSION = "v2.2.0";
+export const TUTOR_PROMPT_VERSION = "v2.3.0";
 export const TUTOR_POLICY_VERSION = "v2.0.0";
-export const TUTOR_SCHEMA_VERSION = "v1.0.0";
+export const TUTOR_SCHEMA_VERSION = "v1.1.0";
 export const TUTOR_DEFAULT_EVIDENCE_VERSION = "v1.0.0";
 export const SHARED_TUTOR_TTL_SECONDS = 7 * 24 * 3600;
 

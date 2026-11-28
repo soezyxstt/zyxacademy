@@ -10,6 +10,7 @@ mock.module("@/components/coding/article-coding", () => ({
   ArticleCodeExample: () => null,
   ArticleCodingExercise: () => null,
   ArticleMarkdownScope: ({ children }: { children: React.ReactNode }) => children,
+  StaticCodeBoundary: ({ children }: { children: React.ReactNode }) => children,
   useArticleMarkdownScope: () => null,
   ScrollableStaticCode: ({ code }: { code: string }) => React.createElement("pre", null, code),
   useStaticCodeLabels: () => ({ copy: "Copy", copied: "Copied" }),

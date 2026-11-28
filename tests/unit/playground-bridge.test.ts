@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { getPlaygroundBridge, registerPlaygroundBridge, subscribePlaygroundBridge } from "../../components/coding/playground-bridge";
+import { getPlaygroundBridge, openPlaygroundInline, registerPlaygroundBridge, subscribePlaygroundBridge } from "../../components/coding/playground-bridge";
 
 describe("Playground bridge", () => {
   let dispose: (() => void) | undefined;
@@ -37,5 +37,46 @@ describe("Playground bridge", () => {
     expect(getPlaygroundBridge()).toBeNull();
     expect(notifications).toBe(3);
     unsubscribe();
+  });
+
+  test("routes launcher and explicit questions only to the active matching course", () => {
+    const calls: Array<{ question?: string; quotedContext?: { snippet: string } | null }> = [];
+    dispose = registerPlaygroundBridge("course", () => ({ kind: "playground", code: "print(1)", stdin: "", execution: null, intent: "review" }), () => 0, () => {}, (question, quotedContext) => {
+      calls.push({ question, quotedContext });
+      return true;
+    });
+    expect(openPlaygroundInline(null)).toBe(false);
+    expect(openPlaygroundInline("another-course", "Private question")).toBe(false);
+    expect(calls).toHaveLength(0);
+    expect(openPlaygroundInline("course")).toBe(true);
+    expect(calls[0]).toEqual({ question: undefined, quotedContext: undefined });
+    const quote = { title: "Loop", snippet: "for n in range(3):", blockType: "code" };
+    expect(openPlaygroundInline("course", "Explain this loop", quote)).toBe(true);
+    expect(calls[1]).toEqual({ question: "Explain this loop", quotedContext: quote });
+    dispose();
+    expect(openPlaygroundInline("course", "No mounted editor")).toBe(false);
+    expect(calls).toHaveLength(2);
+  });
+
+  test("fences stale inline openers after account or editor remount", () => {
+    const context = () => ({ kind: "playground" as const, code: "", stdin: "", execution: null, intent: "review" as const });
+    let oldCalls = 0, newCalls = 0;
+    const oldDispose = registerPlaygroundBridge("course", context, () => 0, () => {}, () => { oldCalls++; return true; });
+    const staleOpen = getPlaygroundBridge()!.openInline!;
+    dispose = registerPlaygroundBridge("course", context, () => 0, () => {}, () => { newCalls++; return true; });
+    oldDispose();
+    expect(staleOpen("Old account question")).toBe(false);
+    expect(openPlaygroundInline("course")).toBe(true);
+    expect(oldCalls).toBe(0);
+    expect(newCalls).toBe(1);
+  });
+
+  test("keeps registrations without inline help compatible and honors declined focus", () => {
+    const context = () => ({ kind: "playground" as const, code: "", stdin: "", execution: null, intent: "review" as const });
+    const oldDispose = registerPlaygroundBridge("course", context, () => 0, () => {});
+    expect(openPlaygroundInline("course")).toBe(false);
+    oldDispose();
+    dispose = registerPlaygroundBridge("course", context, () => 0, () => {}, () => false);
+    expect(openPlaygroundInline("course")).toBe(false);
   });
 });

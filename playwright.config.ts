@@ -54,7 +54,7 @@ export default defineConfig({
   webServer: useExternalServer
     ? undefined
     : {
-        command: "bun run dev",
+        command: "bun run dev --hostname 127.0.0.1",
         reuseExistingServer: !process.env.CI,
         timeout: 120_000,
         url: baseURL,

@@ -14,6 +14,8 @@ import {
   savePersistedZyraDrawerOpen,
 } from "@/lib/zyra/drawer-persistence";
 import type { TutorMode } from "./tutor-drawer-view";
+import { Button } from "@ui-sdk/react/button";
+import { getPlaygroundBridge, openPlaygroundInline, subscribePlaygroundBridge } from "@/components/coding/playground-bridge";
 
 import { useStudentExperience } from "@/components/student-experience-provider";
 import { useOnboardingTour } from "@/components/onboarding/tour-context";
@@ -136,6 +138,18 @@ export function TutorProvider({ children }: { children: React.ReactNode }) {
   const [explainMode, setExplainMode] = React.useState<"content" | "analogy" | "simplification">("content");
   const [initialQuestion, setInitialQuestion] = React.useState<string | null>(null);
   const [quotedContext, setQuotedContext] = React.useState<ZyraQuotedContext | null>(null);
+  const playgroundBridge = React.useSyncExternalStore(subscribePlaygroundBridge, getPlaygroundBridge, () => null);
+  const routeChatToPlayground = React.useCallback((question?: string, quote?: ZyraQuotedContext | null) => {
+    if (!openPlaygroundInline(courseIdFromPath, question, quote)) return false;
+    setIsOpen(false);
+    setActiveMode(null);
+    setInitialQuestion(null);
+    setQuotedContext(null);
+    setKoId(null);
+    setQuestionId(null);
+    setUserAnswer(null);
+    return true;
+  }, [courseIdFromPath]);
 
   const openExplain = React.useCallback(
     (id: string, initialMode: "content" | "analogy" | "simplification" = "content") => {
@@ -176,16 +190,18 @@ export function TutorProvider({ children }: { children: React.ReactNode }) {
 
   const openChat = React.useCallback(() => {
     if (suppressPet) return;
+    if (routeChatToPlayground()) return;
     setKoId(null);
     setQuestionId(null);
     setUserAnswer(null);
     setActiveMode("chat");
     setIsOpen(true);
-  }, [suppressPet]);
+  }, [suppressPet, routeChatToPlayground]);
 
   const openChatWithQuestion = React.useCallback(
     (question: string, quote?: ZyraQuotedContext | null) => {
       if (suppressPet) return;
+      if (routeChatToPlayground(question, quote)) return;
       setKoId(null);
       setQuestionId(null);
       setUserAnswer(null);
@@ -194,8 +210,13 @@ export function TutorProvider({ children }: { children: React.ReactNode }) {
       setActiveMode("chat");
       setIsOpen(true);
     },
-    [suppressPet]
+    [suppressPet, routeChatToPlayground]
   );
+
+  React.useEffect(() => {
+    // A mounted Playground takes over a chat left open during navigation.
+    if (!suppressPet && isOpen && activeMode === "chat" && playgroundBridge?.courseId === courseIdFromPath && playgroundBridge.openInline) routeChatToPlayground();
+  }, [activeMode, courseIdFromPath, isOpen, playgroundBridge, routeChatToPlayground, suppressPet]);
 
   const close = React.useCallback(() => {
     setIsOpen(false);
@@ -290,7 +311,7 @@ export function TutorProvider({ children }: { children: React.ReactNode }) {
               <ZyraFloatingPet cosmeticId={appearance.avatarId} state="idle" onOpen={openChat} />
             </div>
           ) : (
-            <button
+            <Button
               type="button"
               data-tour="zyra"
               onClick={openChat}
@@ -305,7 +326,7 @@ export function TutorProvider({ children }: { children: React.ReactNode }) {
               <span className="pointer-events-none absolute right-full mr-3 hidden whitespace-nowrap rounded-lg bg-foreground px-2.5 py-1.5 text-body-xs font-semibold text-background opacity-0 shadow-md transition-opacity group-hover:opacity-100 md:block">
                 Tanya Zyra
               </span>
-            </button>
+            </Button>
           ))}
 
         {(isOpen || hasOpened) && (

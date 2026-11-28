@@ -16,7 +16,7 @@ test("shows the Python error and describes Zyra's current task", async ({ page }
   await expect(page.locator('pre[aria-live="polite"]')).toContainText("ValueError: contoh");
   await expect(page.getByText("Python belum tersedia. Coba lagi.")).toHaveCount(0);
   await page.getByRole("button", { name: "Buka Zyra" }).click();
-  await page.getByRole("complementary", { name: "Asisten belajar Zyra" }).getByRole("tab", { name: "Tutor", exact: true }).click();
+  await page.getByRole("complementary", { name: "Asisten belajar Zyra" }).getByRole("radio", { name: "Tutor", exact: true }).click();
   await page.getByRole("textbox", { name: "Tanyakan materi atau rumus..." }).fill("Jelaskan error pada kode.");
   await page.getByRole("button", { name: "Kirim pesan", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: /Zyra/ })).toBeVisible();

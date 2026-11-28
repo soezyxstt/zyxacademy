@@ -42,13 +42,16 @@ const articleReadingPackageManifests = [
   "node_modules/@tanstack/react-query/package.json", "node_modules/@tanstack/query-core/package.json",
 ] as const;
 const markdownValidationRuntimeFiles = ["lib/markdown-compiler.ts", "lib/ast-validator.ts"] as const;
+const learningUiValidationRuntimeFiles = ["lib/assessment-ui-sdk/schema.ts", "lib/assessment-ui-sdk/validated-spec.ts", "lib/assessment-ui-sdk/engineering-sim-schema.ts"] as const;
+const learningUiRenderRuntimeFiles = ["lib/materials/learning-ui-static.ts", "lib/assessment-ui-sdk/kinematics-physics.ts", "lib/assessment-ui-sdk/statics-thermo-solver.ts", "components/course/product-learning-ui-visual.tsx", "components/course/assessment-ui-sdk/scene-3d-viewer.tsx", "components/ui-sdk/button.tsx", "components/ui-sdk/tooltip.tsx"] as const;
+const learningUiPackageManifests = ["node_modules/@ui-sdk/core/package.json", "node_modules/@ui-sdk/react/package.json", "node_modules/@json-render/core/package.json", "node_modules/@json-render/react/package.json", "node_modules/planck/package.json", "node_modules/recharts/package.json"] as const;
 
 test("extracted article and query runtime dependencies remain in the API source trace", async () => {
   const { default: createConfig } = await import("../../next.config");
   const nextConfig = await createConfig();
   const includes = nextConfig.outputFileTracingIncludes?.["/api/**"] ?? [];
-  for (const path of articleReadingRuntimeFiles) expect(PRODUCT_V4_RUNTIME_FILES).toContain(path);
-  for (const path of [...articleReadingRuntimeFiles, ...articleReadingPackageManifests]) {
+  for (const path of [...articleReadingRuntimeFiles, ...learningUiValidationRuntimeFiles, ...learningUiRenderRuntimeFiles]) expect(PRODUCT_V4_RUNTIME_FILES).toContain(path);
+  for (const path of [...articleReadingRuntimeFiles, ...articleReadingPackageManifests, ...learningUiValidationRuntimeFiles, ...learningUiRenderRuntimeFiles, ...learningUiPackageManifests]) {
     expect(fs.existsSync(path)).toBe(true);
     expect(includes.some(pattern => new Bun.Glob(pattern).match(`./${path}`)), path).toBe(true);
   }
@@ -56,7 +59,7 @@ test("extracted article and query runtime dependencies remain in the API source 
     expect(PRODUCT_V4_RUNTIME_FILES).toContain(path);
     expect(includes.some(pattern => new Bun.Glob(pattern).match(`./${path}`)), path).toBe(true);
   }
-  for (const path of ["lib/zyra/canvas/validator.ts", "lib/tutor/visual-contracts.ts", "lib/flowchart.ts", ...markdownValidationRuntimeFiles] as const) {
+  for (const path of ["lib/zyra/canvas/validator.ts", "lib/tutor/visual-contracts.ts", "lib/flowchart.ts", ...markdownValidationRuntimeFiles, ...learningUiValidationRuntimeFiles] as const) {
     expect(PRODUCT_V4_LOGIC_RUNTIME_FILES).toContain(path);
     expect(includes.some(pattern => new Bun.Glob(pattern).match(`./${path}`)), path).toBe(true);
   }
@@ -81,13 +84,13 @@ test("changing article sources, Markdown validation or Query versions invalidate
     delete process.env.NEXT_PUBLIC_V4_WEB_RUNTIME;
     delete process.env.ZYX_COMPUTE_RUNTIME;
     const baseline = await readProductV4RuntimeFingerprint();
-    for (const path of [...articleReadingRuntimeFiles, ...articleReadingPackageManifests, ...markdownValidationRuntimeFiles]) {
+    for (const path of [...articleReadingRuntimeFiles, ...articleReadingPackageManifests, ...markdownValidationRuntimeFiles, ...learningUiValidationRuntimeFiles, ...learningUiRenderRuntimeFiles, ...learningUiPackageManifests]) {
       changedPath = resolve(path);
       intercepted = false;
       const changed = await readProductV4RuntimeFingerprint();
       expect(intercepted).toBe(true);
       expect(changed.rendererChecksum).not.toBe(baseline.rendererChecksum);
-      if ((markdownValidationRuntimeFiles as readonly string[]).includes(path)) expect(changed.contractChecksum).not.toBe(baseline.contractChecksum);
+      if (([...markdownValidationRuntimeFiles, ...learningUiValidationRuntimeFiles] as readonly string[]).includes(path)) expect(changed.contractChecksum).not.toBe(baseline.contractChecksum);
       expect(() => assertProductV4RuntimeFingerprint(baseline, changed)).toThrow("RUNTIME_MISMATCH:rendererChecksum");
     }
   } finally {
@@ -239,15 +242,15 @@ test("logic fingerprint changes with validator code but does not read browser or
     delete process.env.ZYX_COMPUTE_RUNTIME;
     const baseline = await readProductV4LogicRuntimeFingerprint();
     expect(baseline.logicChecksum).toMatch(/^[a-f0-9]{64}$/);
-    for (const file of ["lib/zyra/canvas/validator.ts", "lib/zyra/canvas/expression.ts", "lib/materials/epsilon-delta.ts", "lib/compute/product-v4-verification-executor.ts", "lib/materials/quality-gates.ts", "lib/materials/diktat-visual-snapshot.ts", ...markdownValidationRuntimeFiles]) {
+    for (const file of ["lib/zyra/canvas/validator.ts", "lib/zyra/canvas/expression.ts", "lib/materials/epsilon-delta.ts", "lib/compute/product-v4-verification-executor.ts", "lib/materials/quality-gates.ts", "lib/materials/diktat-visual-snapshot.ts", ...markdownValidationRuntimeFiles, ...learningUiValidationRuntimeFiles]) {
       changedPath = resolve(file); intercepted = false;
       const changed = await readProductV4LogicRuntimeFingerprint();
       expect(intercepted).toBe(true);
       expect(changed.logicChecksum).not.toBe(baseline.logicChecksum);
-      if ((markdownValidationRuntimeFiles as readonly string[]).includes(file)) expect(changed.contractChecksum).not.toBe(baseline.contractChecksum);
+      if (([...markdownValidationRuntimeFiles, ...learningUiValidationRuntimeFiles] as readonly string[]).includes(file)) expect(changed.contractChecksum).not.toBe(baseline.contractChecksum);
       expect(() => assertProductV4LogicRuntimeFingerprint(baseline, changed)).toThrow("LOGIC_RUNTIME_MISMATCH:logicChecksum");
     }
-    for (const file of ["lib/bundle/product-diktat-pdf.ts", "lib/bundle/product-pdf-selection.ts", "lib/materials/diktat-print-readiness.ts", "lib/materials/diktat-renderer-policy.ts", "lib/materials/diktat-static-visual.ts", "lib/materials/diktat-scene-svg.ts", "lib/materials/pdf-artifact-contract.ts"] as const) {
+    for (const file of ["lib/bundle/product-diktat-pdf.ts", "lib/bundle/product-pdf-selection.ts", "lib/materials/diktat-print-readiness.ts", "lib/materials/diktat-renderer-policy.ts", "lib/materials/diktat-static-visual.ts", "lib/materials/learning-ui-static.ts", "lib/materials/diktat-scene-svg.ts", "lib/materials/pdf-artifact-contract.ts"] as const) {
       expect(PRODUCT_V4_LOGIC_RUNTIME_FILES).not.toContain(file);
       changedPath = resolve(file); intercepted = false;
       expect(await readProductV4LogicRuntimeFingerprint()).toEqual(baseline);

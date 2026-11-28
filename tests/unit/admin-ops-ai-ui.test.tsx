@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import React from "react";
+import { AiMessageRenderer } from "@/components/course/ai-message-renderer";
+import type { OpsAiMessageV2 } from "@/lib/admin-ops-ai/chat-message";
 import {
   calculateOpsAiMaxWidth,
   clampOpsAiWidth,
@@ -146,6 +148,19 @@ describe("Admin Ops AI UI Benchmark - CP6 Implementation Tests", () => {
   // Suite 2: LocalStorage Safe Migration (Zero Fake Tool History Invariant)
   // ==========================================================================
   describe("Suite 2: LocalStorage Safe Migration Invariant", () => {
+    it("retains typed UI when restoring a session and renders its safe content with the shared SDK", () => {
+      const messages: OpsAiMessageV2[] = [{ id: "ui-message", role: "assistant", content: "Jawaban utama.", createdAt: 1700000000000,
+        uiSpec: { version: 1, blocks: [{ id: "ui-note", type: "callout", tone: "tip", content: "Periksa sumber sebelum lanjut." }] } }];
+      const session = createOpsAiSession("admin-ui");
+      updateOpsAiSessionMessages(session.id, messages, "admin-ui");
+      const restored = loadOpsAiMessages("admin-ui");
+      expect(restored[0].uiSpec).toEqual(messages[0].uiSpec);
+      const html = renderToStaticMarkup(<AiMessageRenderer content={restored[0].content} uiSpec={restored[0].uiSpec} />);
+      expect(html).toContain("data-ai-ui-root");
+      expect(html).toContain("Jawaban utama.");
+      expect(html).toContain("Periksa sumber sebelum lanjut.");
+    });
+
     it("migrates v1 chat history to v2 without synthesizing false tool history or fake workSteps", () => {
       const v1Data = JSON.stringify([
         {

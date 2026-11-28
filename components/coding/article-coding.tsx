@@ -27,6 +27,11 @@ export function ArticleCodingProvider({ value, children }: { value: ArticleCodin
   return <Context.Provider value={stable}>{children}</Context.Provider>;
 }
 
+/** Keep generated snippets out of the enclosing article's runnable example drafts. */
+export function StaticCodeBoundary({ children }: { children: ReactNode }) {
+  return <Context.Provider value={null}>{children}</Context.Provider>;
+}
+
 export type StaticCodeLabels = { region: string; overflow: string; left: string; right: string; copy: string; copied: string; copyFailed: string; plainText: string };
 const StaticCodeReadingContext = createContext<StaticCodeLabels | null>(null);
 export function StaticCodeReadingProvider({ labels, children }: { labels: StaticCodeLabels; children: ReactNode }) {

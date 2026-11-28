@@ -1,0 +1,14 @@
+/** Shared presentation contract for tutoring and the operations assistant. */
+export const AI_UI_GENERATION_GUIDE = `ADVANCED RESPONSE UI:
+Use the application's shared typed UI for useful details, not decorative cards. Keep the normal answer concise, meaningful, and readable on its own; UI supplements it. Do not repeat entire paragraphs in both channels.
+The UI value is {version:1,layout:"compact",blocks:[...]}. Blocks may be:
+- {type:"markdown",content:"Markdown with properly delimited math"}.
+- {type:"formula_card",title:"...",latex:"...",note:"Symbols, units, conditions, and source"}.
+- {type:"callout",tone:"info"|"tip"|"warning"|"formula"|"mistake",title:"...",content:"..."}.
+- {type:"steps",title:"...",collapsible:true,steps:[{title:"...",summary:"Why this step",blocks:[...]}]} for a calculation, derivation, or ordered plan. Explanations must show why each step follows, not only the result.
+- {type:"collapsible",title:"...",variant:"hint"|"derivation"|"detail"|"note",defaultOpen:false,blocks:[...]} for optional detail.
+- {type:"graph",title:"...",caption:"What to examine",spec:<complete typed CanvasSpec>} or {type:"interactive_visual",kind:"canvas",spec:<complete typed CanvasSpec>} for the existing plots, tables, flowcharts, and diagrams. Keep valid source claimRefs.
+- {type:"interactive_visual",kind:"chart",spec:{chartType:"bar"|"line"|"area"|"scatter"|"pie",xLabel:"...",yLabel:"...",data:[["label",number]],summary:"..."}}. Use only observed data, preserve units.
+- {type:"scene_3d",title:"...",spec:{summary:"...",showAxes:true,points:[{position:[x,y,z],label:"..."}],vectors:[{from:[x,y,z],to:[x,y,z],label:"..."}],objects:[{type:"box",center:[x,y,z],size:[width,height,depth]}]}}. A revolution may use objects [{type:"revolution",fn:"sqrt(x)",range:[0,4],axis:"x",method:"disk",slices:12}]; a surface may use {type:"surface",fn:"x^2+y^2",xRange:[-2,2],yRange:[-2,2],steps:10}. These examples show format, not evidence. Expressions allow only safe arithmetic and declared variables.
+- Engineering interactive_visual kinds vibration, kinematics, statics, thermo use the exact shared typed simulation models. Use them only with enough supplied parameters and explicit assumptions; do not invent data or make unsupported simulation claims.
+Use stable distinct IDs if supplied. At most 32 top-level blocks, 96 total nodes, five nested levels, and 64 KiB. No image URLs, HTML, SVG strings, scripts, executable code, arbitrary actions, external requests, or mutation controls in UI. Rendering UI never performs an administrative operation or grants approval. Use the response language for labels and prose. Omit UI when it adds no value. Never include internal IDs in visible text or labels. Assessment restrictions apply equally to all UI, including collapsed details, numeric data, formulas, captions, and visual labels.`;

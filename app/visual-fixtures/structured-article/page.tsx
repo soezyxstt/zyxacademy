@@ -8,10 +8,10 @@ export const dynamic = "force-dynamic";
 export default async function StructuredArticleVisualFixturePage({
   searchParams,
 }: {
-  searchParams: Promise<{ mode?: string; catalogueTitle?: string; editorialChapter?: string; orderedParts?: string }>;
+  searchParams: Promise<{ mode?: string; catalogueTitle?: string; editorialChapter?: string; orderedParts?: string; inlineCode?: string }>;
 }) {
   if (process.env.NODE_ENV !== "development") notFound();
-  const { mode, catalogueTitle, editorialChapter, orderedParts } = await searchParams;
+  const { mode, catalogueTitle, editorialChapter, orderedParts, inlineCode } = await searchParams;
   let editorialArticle;
   if (editorialChapter && /^[1-5]$/.test(editorialChapter)) {
     const candidate = JSON.parse(await readFile(`${process.cwd()}/.temp/math-editorial/bab${editorialChapter}/candidate.json`, "utf8"));
@@ -24,5 +24,5 @@ export default async function StructuredArticleVisualFixturePage({
       { id: article.chapterId, number: Number(editorialChapter), title: article.title.replace(/^Bab \d+: /, "") },
     );
   }
-  return <StructuredArticleVisualFixture mode={mode === "idea" || mode === "product" ? mode : "student"} catalogueTitle={catalogueTitle === "1"} editorialArticle={editorialArticle} orderedParts={orderedParts === "1"} />;
+  return <StructuredArticleVisualFixture mode={mode === "idea" || mode === "product" ? mode : "student"} catalogueTitle={catalogueTitle === "1"} editorialArticle={editorialArticle} orderedParts={orderedParts === "1"} inlineCode={inlineCode === "1"} />;
 }

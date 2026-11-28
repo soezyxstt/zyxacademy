@@ -20,18 +20,20 @@ describe("Zyra fallback through the harness", () => {
       ${source.slice(start, branchEnd).replace(/ as const/g, "")}
     `);
     const outcomes: string[] = [];
-    const result = await execute({ result: { success: false, outcome: 'uncertain' }, emitOperationalOutcome: (value: string) => outcomes.push(value) });
+    const result = await execute({ result: { success: false, outcome: 'uncertain', retryDisposition: 'unavailable' }, emitOperationalOutcome: (value: string) => outcomes.push(value) });
     expect(result.answer).toBe("");
     expect(result.failureCode).toBe("provider_unavailable");
+    expect(result.retryDisposition).toBe("unavailable");
     expect(outcomes).toEqual(["PROVIDER_OUTCOME_UNCERTAIN"]);
   });
   it("preserves uncertainty so the tutor caller cannot request a legacy generation", async () => {
     const context = buildPedagogyContext({ courseId: "math", question: "Jelaskan garis", action: "follow_up", activityKind: "study", attemptState: "none", answerReleaseState: "released", matchState: "none", allowDirectAnswerReveal: true, assessmentReasonCode: "STUDY", evidenceSufficiency: "sufficient" });
-    const run = spyOn(PromptExecutor, "run").mockResolvedValue({ success: false, outcome: "uncertain", errors: [], violationCodes: ["PROVIDER_OUTCOME_UNCERTAIN"], retryCount: 0 });
+    const run = spyOn(PromptExecutor, "run").mockResolvedValue({ success: false, outcome: "uncertain", errors: [], violationCodes: ["PROVIDER_OUTCOME_UNCERTAIN"], retryCount: 0, retryDisposition: "unavailable" });
     try {
       const result = await runPedagogicalTurn({ userId: "local-fixture", learnerQuestion: context.explicitTopic, context, evidence: [{ id: "line", version: 1, kind: "material", title: "Garis lurus", content: "Persamaan garis lurus.", href: "/courses/math/material" }] });
       expect(result.outcome).toBe("uncertain");
       expect(result.usedFallback).toBe(false);
+      expect(result.retryDisposition).toBe("unavailable");
       expect(run).toHaveBeenCalledTimes(1);
       const source = readFileSync("lib/tutor-rag.ts", "utf8").replace(/\r\n/g, "\n");
       const start = source.indexOf("const pedagogyResult = await runCandidate();");
@@ -39,13 +41,14 @@ describe("Zyra fallback through the harness", () => {
       expect(start).toBeGreaterThan(0); expect(end).toBeGreaterThan(start);
       const execute = new (Object.getPrototypeOf(async function() {}).constructor)("deps", `
         const { runCandidate, teachingResponseToTutorAnswer, PromptExecutor } = deps;
-        const pedagogyEvidence = []; let result, pedagogyFallback, pedagogyCanvasSpec;
+        const pedagogyEvidence = []; let result, pedagogyFallback, pedagogyCanvasSpec, pedagogyUiSpec;
         ${source.slice(start,end)}
         return result;
       `);
       const caller = await execute({ runCandidate: async () => result, teachingResponseToTutorAnswer: () => ({}), PromptExecutor: { run: () => { throw new Error("second provider dispatch"); } } });
       expect(caller.success).toBe(false);
       expect(caller.outcome).toBe("uncertain");
+      expect(caller.retryDisposition).toBe("unavailable");
       expect(run).toHaveBeenCalledTimes(1);
     } finally { run.mockRestore(); }
   });

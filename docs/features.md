@@ -27,8 +27,9 @@ This catalog documents the active user-facing and operational capabilities of Zy
 ### Courses, Articles, Diktats, and Videos
 - **Structured Articles (V4 default)**: Ordered scientific sections, catalogue-based headings, chapter numbering, decoded canonical product URLs, compact formula rows with KaTeX macros, and subsection navigation.
 - **Embedded Learning Visuals**: Always-on typed `zyx-visual` Markdown embeds (interactive function plots, 2D geometry, reading-first graphs with optional parameter controls and explicit interaction activation) plus sandboxed `interactive_document` widgets that preserve state while scrolling and pause offscreen playback.
-- **Article selection handoff**: Selecting text on desktop (popover) or mobile (selection action) sends a saved quote directly to Zyra for contextual explanation.
-- **Diktat**: Authored 1 to 4 page printable scientific PDFs with inline viewer and authorized download.
+- **Shared learning UI**: Article and Diktat `learning_ui` visuals use the quiz and solution UI SDK renderer for steps, disclosures, formula cards, callouts, graphs, bounded 3D and supported simulations. Authors keep the existing `visual_ref` placement and provide a meaningful text or table fallback.
+- **Inline Article Zyra (web)**: `Tanya Zyra` opens and focuses a compact composer after the selected source block without sending a request. Selection presets send directly. Replies stay in the reading flow, and each source block retains its own thread when closed. The shared UI SDK renders controls and structured answers. See the [inline web contract](coding-foundation.md#inline-web-interaction), pending staging rollout. The Expo reader keeps its existing excerpt-to-composer flow.
+- **Diktat**: Authored 1 to 4 page printable scientific PDFs with inline viewer and authorized download. Canonical export expands all learning UI steps and disclosures and prints supported model states plus the authored fallback; the A4 page budget remains enforced.
 - **Standalone Solution Collections (V5)**: Reviewed problem-and-solution collections under `/courses/[id]/solutions/[collectionId]`.
 - **Videos**: Course video playlists powered by Vidstack player, streaming via short-lived presigned storage URLs for optimized playback and proxy efficiency.
 - **Offline reader**: Android and desktop open the normal app automatically after the startup probe succeeds. Offline recovery opens to saved Article/Diktat readings, with course lists, video links, achievement definitions and storage under library management. Sync checks versions and access in the background. Readers stay open when connectivity returns. The library and reader show a single muted Offline label when disconnected. Online Article and Diktat readings can be saved automatically from the second distinct visit. The offline library manages explicit downloads and pins. Saved packages include required images and local math assets, with per-account limits and pinned downloads. Admins control schedules, access limits and targeted refresh at `/admin/ops/offline`. The [offline data contract](operations/offline-data-sync.md) defines version checks, missed-event recovery and the physical limit of revoking access on an offline device. These changes ship in the native installer; a web merge alone does not update an installed app.
@@ -40,6 +41,7 @@ This catalog documents the active user-facing and operational capabilities of Zy
 
 ### Python Learning and Playground
 - Editable Python blocks in Student Articles and a Playground (`/courses/[id]/playground`). The Expo reader can attach a selected Article or Diktat excerpt to the existing Zyra composer. The Expo Playground saves multiline program input with the learner draft, sends it when the protected terminal starts, and accepts more lines while the program runs.
+- Web Playground code selection and coaching use the same compact inline UI SDK conversation as Articles. One composer chooses the existing help intent from the explicit request and active coding context, without a Tutor/Python selector. Each request captures the code, input and matching execution result. Generated code remains a proposal until `Terapkan kode`; exercise help retains the server's assistance and answer-release rules. This revised web flow is pending staging rollout and does not replace the native Zyra composer.
 - Browser Pyodide execution, staging WASI terminal support, explicit Submit grading, guarded code insertion from Zyra, and beginner-friendly Python coaching. See [coding-foundation.md](coding-foundation.md).
 
 ## 3. Assessments, Quizzes, Tryouts, and Live Classroom
@@ -61,6 +63,7 @@ This catalog documents the active user-facing and operational capabilities of Zy
 
 ### Student Tutoring Experience
 - **Conversational tutoring**: Live SSE streaming with response progress indicators, article-style KaTeX math rendering, proactive grounded visual exploration, and safe retry handling when generation fails.
+- **Shared response UI (web)**: Zyra and Ops AI use UI SDK controls and the shared assessment renderer for prose and validated structured responses. Optional UI specs supplement existing text and canvas messages; unsupported UI falls back to the readable answer. Legacy history remains readable.
 - **Contextual follow-ups**: Policy-validated subtle follow-up quick actions and automatic Zyra AI session titles.
 - **Multimodal input (`FEATURE_ZYRA_IMAGE_INPUT_V1`)**: Private authenticated learner image uploads with sanitizer validation and persistent thumbnails.
 - **Language override**: Temporary per-conversation language switching (in-memory, up to 32 sessions) without mutating account locale.
@@ -68,7 +71,7 @@ This catalog documents the active user-facing and operational capabilities of Zy
 ### Zyra Operations
 - **Model configuration (`/admin/ops/models`)**: Dynamic Cloudflare AI Gateway model discovery, 12-hour KV catalog cache, release/creation date sorting, 3-sample median latency probes (12-hour scheduled + manual refresh), global and per-feature model selection, and 5-minute alias cooldown after 3 consecutive failures.
 - **AI analytics (`/admin/ops/analytics`)**: Deduplicated usage, latency, error bucket, and allowance telemetry with Asia/Jakarta day boundaries and zero prompt/PII retention.
-- **Admin Ops AI Copilot**: Grounded in `admin_ops_knowledge` Vectorize namespace and curated docs; generates 30-minute expiring action proposals requiring explicit admin confirmation before any mutation.
+- **Admin Ops AI Copilot**: Grounded in `admin_ops_knowledge` Vectorize namespace and curated docs; generates 30-minute expiring action proposals requiring explicit admin confirmation before any mutation. Its internal `render_response_ui` tool supplies validated response layouts to the web client without granting an operation or bypassing proposal approval.
 
 ## 5. Discussions, Schedules, Groups, and Gamification
 
@@ -102,6 +105,7 @@ This catalog documents the active user-facing and operational capabilities of Zy
 - Streamable HTTP MCP endpoint supporting OAuth PKCE with 4 default scopes plus explicit publication and admin consent grants.
 - Full canonical workflow: Source Pack ingestion -> Idea Bundle V3 -> Product Bundle V4/V5 -> Flexible stable-ID revisions -> verification -> review -> atomic publication.
 - V4 verification defaults to browser-free logic checks and independent semantic review. Explicit final Diktat PDF generation uses a separate plan and reuses unchanged artifacts. Article-only V4 needs no PDF; screenshots, page captures and visual inspection are optional and cannot block publication. V2/V3 and V5 retain their own contracts.
+- Live visual contracts, playbooks and authoring skill source 0.5.9 guide `learning_ui` creation, source fidelity and print fallbacks. Quizzes keep `promptUi`/`explanationUi`; flashcards and V5 keep their product schemas. The server loads an immutable skill pin; publishing the mirror package and updating installed hosts are separate release steps.
 - Admin MCP tools for blog, forms, media, schedules, groups, tokens, notifications, and operation receipt recovery. See [operations/admin-mcp.md](operations/admin-mcp.md) and [operations/agent-first-content.md](operations/agent-first-content.md).
 
 ## 7. Public Marketing and Interactive Demo

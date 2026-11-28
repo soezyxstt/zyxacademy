@@ -1,50 +1,55 @@
 import { expect, test } from "@playwright/test";
-import { mockTerminal, mockZyraDrawer } from "./terminal-fixture";
+import { mockTerminal } from "./terminal-fixture";
+import { loadVisualFonts, mockInlineTutor } from "./inline-zyra-fixture";
+test.use({ actionTimeout: 10_000 });
 
-test("selected Python is quoted for review without changing the editor", async ({ page }, info) => {
+for (const theme of ["light", "dark"] as const) {
+test(`selected Python and global launcher use inline Zyra without changing code ${theme}`, async ({ page }, info) => {
+  test.setTimeout(120_000);
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
   page.on("response", response => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
-  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(value => { if (window.top === window) localStorage.setItem("theme", value); }, theme);
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: theme });
   await mockTerminal(page);
-  await mockZyraDrawer(page);
-  let payload: any;
-  await page.route("**/api/zyra/chat", route => {
-    payload = route.request().postDataJSON();
-    return route.fulfill({ contentType: "text/event-stream", body: 'data: {"type":"text-delta","textDelta":"Penjelasan."}\n\ndata: [DONE]\n\n' });
-  });
-  await page.goto("/visual-fixtures/coding?terminal=1&selection=1");
+  const mock = await mockInlineTutor(page, "/visual-fixtures/coding", "coding-student");
+  const response = await page.goto("/visual-fixtures/coding?terminal=1&selection=1");
+  expect(response?.status()).toBe(200);
+  expect(new URL(page.url()).pathname).toBe("/visual-fixtures/coding");
   const editor = page.getByRole("textbox", { name: "Kode Python" });
   await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
+  await loadVisualFonts(page);
   await editor.fill("print(123)");
   await editor.press("ControlOrMeta+A");
   const bar = page.locator('[data-slot="python-selection-actions"]');
   await expect(bar).toBeVisible();
-  await page.screenshot({ path: info.outputPath("screenshots/selected.png") });
   await bar.getByRole("button", { name: "Tutup pilihan kode" }).click();
   await expect(bar).toHaveCount(0);
-  await page.screenshot({ path: info.outputPath("screenshots/dismissed.png"), animations: "disabled" });
   await editor.press("ArrowRight");
   await editor.press("ControlOrMeta+A");
   await expect(bar).toBeVisible();
   if (info.project.name === "mobile-380") await bar.getByRole("button", { name: "Jelaskan pilihan" }).tap();
   else await bar.getByRole("button", { name: "Jelaskan pilihan" }).click();
-  const drawer = page.getByRole("complementary", { name: "Asisten belajar Zyra" });
-  await expect(drawer.getByRole("tab", { name: "Python", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(drawer.locator("footer")).toContainText("print(123)");
-  await expect.poll(async () => {
-    const bounds = await drawer.boundingBox();
-    return bounds ? Math.round(bounds.x + bounds.width) : 0;
-  }).toBe(page.viewportSize()!.width);
-  await page.screenshot({ path: info.outputPath("screenshots/quoted.png"), animations: "disabled" });
-  await drawer.getByRole("button", { name: "Kirim pesan", exact: true }).click();
-  await expect.poll(() => payload?.codingContext?.intent).toBe("review");
-  await expect(drawer.getByText("Penjelasan.", { exact: true })).toBeVisible();
-  await page.screenshot({ path: info.outputPath("screenshots/explained.png"), animations: "disabled" });
-  expect(payload.selectionContext.snippet).toBe("print(123)");
-  expect(payload.codingContext.code).toBe("print(123)");
+  const inline = page.locator("[data-inline-zyra]");
+  await expect(inline.locator("blockquote")).toContainText("print(123)");
+  await expect(inline).toContainText("Mulai dari informasi");
+  await expect(page.getByRole("complementary", { name: "Asisten belajar Zyra" })).toHaveCount(0);
+  expect(mock.requests[0].selectionContext).toMatchObject({ snippet: "print(123)" });
+  expect(mock.requests[0].codingContext).toMatchObject({ code: "print(123)", intent: "review" });
   await expect(editor).toContainText("print(123)");
+  await expect(inline.getByRole("textbox", { name: "Pertanyaan untuk Zyra" })).not.toBeFocused();
+  await expect(inline.getByRole("radio", { name: /^(Tutor|Python)$/ })).toHaveCount(0);
+  await inline.getByRole("button", { name: "Ciutkan percakapan Zyra", exact: true }).click();
+  await page.getByRole("button", { name: "Buka Zyra", exact: true }).click();
+  const composer = inline.getByRole("textbox", { name: "Pertanyaan untuk Zyra" });
+  await expect(composer).toBeVisible();
+  await expect(composer).toBeFocused();
+  await expect(page.getByRole("complementary", { name: "Asisten belajar Zyra" })).toHaveCount(0);
+  expect(mock.requests).toHaveLength(1);
+  await composer.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("screenshots/python-inline-selection.png"), animations: "disabled" });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   expect(errors).toEqual([]);
 });
+}

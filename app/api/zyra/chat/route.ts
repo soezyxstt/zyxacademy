@@ -14,13 +14,32 @@ import { sanitizeAnswer } from "@/lib/tutor/answer-sanitizer";
 import { pythonHistoryReply } from "@/lib/coding/python-reply";
 import { generateZyraSessionTitle } from "@/lib/zyra/title-ai";
 import { requireNativeStudent } from "@/app/api/native/student/_session";
+import { inlineConversationIdSchema } from "@/lib/zyra/inline-turn";
+import type { AiRetryDisposition } from "@/lib/ai/retry-disposition";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
+function inlineFailureMessage(disposition: AiRetryDisposition, language: "id" | "en"): string {
+  const messages = language === "en" ? {
+    same_request: "This request is still in progress. Check again to load its answer.",
+    new_request: "This request failed. You can send it again as a new request.",
+    unavailable: "Zyra cannot load the answer for this request. Send a new question to continue.",
+    uncertain: "The request status is unclear. Check your chat history before sending it again.",
+  } : {
+    same_request: "Permintaan ini masih diproses. Periksa lagi untuk memuat jawabannya.",
+    new_request: "Permintaan ini gagal. Kamu dapat mengirimnya lagi sebagai permintaan baru.",
+    unavailable: "Zyra tidak dapat memuat jawaban untuk permintaan ini. Kirim pertanyaan baru untuk lanjut.",
+    uncertain: "Status permintaan belum pasti. Periksa riwayat percakapan sebelum mengirimnya lagi.",
+  };
+  return messages[disposition];
+}
+
 function publicZyraError(error: unknown, language: "id" | "en" = "id"): string {
   const code = error instanceof Error ? error.message : "";
   if (language === "en") {
+    if (code === "ZYRA_TURN_CONTEXT_CHANGED") return "The course or assessment context has changed. Send a new question to continue.";
+    if (code === "ZYRA_HISTORY_REPLAY_CONFLICT" || code === "INVALID_ZYRA_TURN") return "This request no longer matches the saved question. Send a new question to continue.";
     if (code === "NOT_ENROLLED" || code === "COURSE_SCOPE_REQUIRED") return "Zyra access for this course is not available yet.";
     if (code === "UPGRADE_REQUIRED") return "Activate your class to use this feature.";
     if (code === "FREE_TEXT_ONLY") return "The Free plan supports one text question per day.";
@@ -29,6 +48,8 @@ function publicZyraError(error: unknown, language: "id" | "en" = "id"): string {
     if (code.includes("DAILY_QUOTA_EXCEEDED") || code.includes("TOTAL_INTERACTION_LIMIT")) return "You have reached today's Zyra question limit. Try again tomorrow.";
     return "There was a problem processing your question.";
   }
+  if (code === "ZYRA_TURN_CONTEXT_CHANGED") return "Konteks materi atau penilaian telah berubah. Kirim pertanyaan baru untuk lanjut.";
+  if (code === "ZYRA_HISTORY_REPLAY_CONFLICT" || code === "INVALID_ZYRA_TURN") return "Permintaan ini tidak cocok dengan pertanyaan yang tersimpan. Kirim pertanyaan baru untuk lanjut.";
   if (code === "NOT_ENROLLED" || code === "COURSE_SCOPE_REQUIRED") {
     return "Akses Zyra untuk mata kuliah ini belum tersedia.";
   }
@@ -93,13 +114,17 @@ export async function POST(req: Request) {
       selectionContext = null,
       codingContext = null,
       responseLanguage,
+      inlineConversationId,
     } = body;
 
     const coding = codingContext === null ? null : codingHelpRequestSchema.safeParse(codingContext);
     if (coding && !coding.success) return Response.json({ error: "Konteks coding tidak valid." }, { status: 400 });
+    const inline = inlineConversationId === undefined ? null : inlineConversationIdSchema.safeParse(inlineConversationId);
+    if (inline && (!inline.success || typeof requestId !== "string" || !/^[A-Za-z0-9._:-]{1,96}$/.test(requestId) || persistHistory === true)) return Response.json({ code: "INVALID_ZYRA_TURN" }, { status: 400 });
 
     const normalizedCourseId = typeof courseId === "string" ? courseId.trim() : "";
     const normalizedQuestion = typeof question === "string" ? question.trim() : "";
+    if (inline?.success && normalizedQuestion.length > 4_000) return Response.json({ code: "INVALID_ZYRA_TURN" }, { status: 400 });
     const normalizedConceptId = typeof conceptId === "string" ? conceptId : null;
     const normalizedResponseLanguage = responseLanguage === "en" || responseLanguage === "id" ? responseLanguage : undefined;
     requestLanguage = normalizedResponseLanguage ?? "id";
@@ -229,10 +254,11 @@ export async function POST(req: Request) {
             normalizedSessionId,
             attachmentIds,
             normalizedPathname,
-            idempotencyKey,
+            inline?.success ? requestId : idempotencyKey,
             sanitizedSelectionContext,
             coding?.success ? coding.data : undefined,
             normalizedResponseLanguage,
+            inline?.success ? inline.data : undefined,
           )));
 
           if (req.signal.aborted) {
@@ -281,6 +307,23 @@ export async function POST(req: Request) {
             fullAnswer = sanitizeAnswer(parseFollowupAnswer(res.answer).text, res.sources);
           }
 
+          // Inline retry owns one stable request identity. A failed provider result
+          // must remain a failed turn, including an existing dispatch still running.
+          if (inline?.success && (res.failureCode || res.budgetExhausted)) {
+            const retryDisposition = "retryDisposition" in res ? res.retryDisposition ?? "uncertain" : "uncertain";
+            sendEvent({
+              type: "data-error",
+              data: {
+                message: res.budgetExhausted ? fullAnswer : inlineFailureMessage(retryDisposition, res.responseLanguage),
+                retryable: !res.budgetExhausted && (retryDisposition === "same_request" || retryDisposition === "new_request"),
+                ...(res.budgetExhausted ? { code: "limit" } : { retryDisposition }),
+              },
+            });
+            sendEvent("[DONE]");
+            controller.close();
+            return;
+          }
+
           if (extractor.hasEmitted) {
             if (extractor.emittedText !== fullAnswer) {
               sendEvent({ type: "text-replace", text: fullAnswer });
@@ -300,6 +343,10 @@ export async function POST(req: Request) {
             });
           }
 
+          if (res.uiSpec && !res.failureCode && !res.budgetExhausted && !req.signal.aborted) {
+            sendEvent({ type: "data-ui", uiSpec: res.uiSpec });
+          }
+
           if (res.canvasSpec) {
             sendEvent({
               type: "data-canvas",
@@ -307,14 +354,18 @@ export async function POST(req: Request) {
             });
           }
 
-          if ((coding?.success || nativeHistory) && res.sessionId && res.answer && !res.failureCode && !res.budgetExhausted && !req.signal.aborted) {
+          if (inline?.success && !req.signal.aborted) {
+            sendEvent({ type: "data-history", saved: res.historySaved === true, ...(res.historySaved ? {} : { message: res.responseLanguage === "en"
+              ? "This answer could not be saved. Copy anything you need before closing this conversation."
+              : "Jawaban ini belum tersimpan. Salin bagian yang diperlukan sebelum menutup percakapan." }) });
+          } else if ((coding?.success || nativeHistory) && res.sessionId && res.answer && !res.failureCode && !res.budgetExhausted && !req.signal.aborted) {
             const historyAnswer = coding?.success && coding.data.kind === "playground" && coding.data.intent === "generate"
               ? pythonHistoryReply(fullAnswer, res.responseLanguage)
               : fullAnswer;
             try {
               await saveTutorMessagesAction(normalizedCourseId, [
                 { role: "student", content: normalizedQuestion, attachmentIds },
-                { role: "ai", content: historyAnswer, sources: res.sources, canvasSpec: res.canvasSpec },
+                { role: "ai", content: historyAnswer, sources: res.sources, canvasSpec: res.canvasSpec, uiSpec: res.uiSpec },
               ], res.sessionId, idempotencyKey);
               sendEvent({ type: "data-history", saved: true });
             } catch {
@@ -326,7 +377,7 @@ export async function POST(req: Request) {
             sendEvent({ type: "data-history", saved: false });
           }
 
-          if (res.sessionId && normalizedQuestion && !res.failureCode && !res.budgetExhausted && !req.signal.aborted) {
+          if (res.sessionId && normalizedQuestion && !res.failureCode && !res.budgetExhausted && !req.signal.aborted && !("replayed" in res && res.replayed)) {
             const titleTask = generateZyraSessionTitle({
               sessionId: res.sessionId,
               studentId: userId,
@@ -367,7 +418,7 @@ export async function POST(req: Request) {
               const errMsg = publicZyraError(err, requestLanguage);
               sendEvent({
                 type: "data-error",
-                data: { message: errMsg },
+                data: { message: errMsg, ...((err instanceof Error && ["ZYRA_TURN_CONTEXT_CHANGED", "ZYRA_HISTORY_REPLAY_CONFLICT", "INVALID_ZYRA_TURN"].includes(err.message)) ? { retryable: false, ...(inline?.success ? { code: "context_changed" } : {}) } : {}) },
               });
               sendEvent("[DONE]");
               controller.close();

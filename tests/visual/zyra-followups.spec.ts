@@ -42,7 +42,7 @@ test("contextual followups are validated and send safe intents", async ({ page }
   await expect(drawer.getByText("Jawaban 2")).toBeVisible();
   await expect(chip).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("screenshots/invalid-followups.png"), animations: "disabled" });
-  await drawer.getByRole("tab", { name: "Tutor", exact: true }).click();
+  await drawer.getByRole("radio", { name: "Tutor", exact: true }).click();
   await composer.fill("Lanjut");
   await composer.press("Enter");
   await expect(drawer.getByText("Jawaban 3")).toBeVisible();

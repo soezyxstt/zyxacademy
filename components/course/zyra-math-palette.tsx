@@ -1,10 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
+import { Tabs, TabsPanel, TabsList, TabsTab } from "@ui-sdk/react/tabs";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui-sdk/tooltip";
+import { Button } from "@/components/ui-sdk/button";
+import { Button as SdkButton } from "@ui-sdk/react/button";
 import { Sigma } from "lucide-react";
 import { useTranslations } from "@/lib/i18n/client";
 
@@ -103,50 +104,43 @@ export function ZyraMathPalette({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <TooltipProvider>
         <Tooltip>
-          <TooltipTrigger asChild>
-            <PopoverTrigger asChild>
-              <Button
+          <TooltipTrigger render={<PopoverTrigger render={<Button
                 type="button"
                 variant="ghost"
                 size="icon"
                 disabled={disabled}
+                focusableWhenDisabled
                 aria-label={t("mathPalette.open")}
                 aria-expanded={open}
                 className={cnTrigger(open)}
-              >
+              />} />}>
                 <Sigma className="size-4" />
-              </Button>
-            </PopoverTrigger>
           </TooltipTrigger>
           <TooltipContent side="top">{t("mathPalette.open")}</TooltipContent>
         </Tooltip>
-      </TooltipProvider>
       <PopoverContent
         side="top"
         align="start"
-        className="w-72 p-2.5"
-        onOpenAutoFocus={(event) => event.preventDefault()}
-        onCloseAutoFocus={(event) => {
-          if (document.activeElement?.getAttribute("role") === "textbox") event.preventDefault();
-        }}
+        className="z-50 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover p-2.5 text-popover-foreground shadow-lg"
+        initialFocus="none"
       >
-        <Tabs defaultValue="populer" syncUrl={false}>
-          <TabsList variant="inline" className="w-full flex-wrap h-auto gap-0.5">
+        <PopoverTitle className="sr-only">{t("mathPalette.open")}</PopoverTitle>
+        <Tabs defaultValue="populer">
+          <TabsList aria-label={t("mathPalette.open")} className="flex w-full flex-wrap gap-0.5 rounded-md bg-muted/50 p-0.5">
             {TAB_ITEMS.map((tab) => (
-              <TabsTrigger key={tab.value} value={tab.value} className="text-body-xs px-2 py-1">
+              <TabsTab key={tab.value} value={tab.value} className="rounded-md px-2 py-1 text-body-xs data-selected:bg-background data-selected:text-foreground data-selected:shadow-2xs focus-visible:outline-2 focus-visible:outline-ring">
                 {t(`mathPalette.tabs.${tab.label}`)}
-              </TabsTrigger>
+              </TabsTab>
             ))}
           </TabsList>
           {TAB_ITEMS.map((tab) => (
-            <TabsContent key={tab.value} value={tab.value} className="mt-2">
+            <TabsPanel key={tab.value} value={tab.value} className="mt-2">
               <div className="grid grid-cols-5 gap-1">
                 {SYMBOL_GROUPS[tab.value].map((symbol, index) => {
                   const label = t(`mathPalette.symbols.${tab.value}.s${index}`);
                   return (
-                  <button
+                  <SdkButton
                     key={`${tab.value}-${symbol.insert}`}
                     type="button"
                     onClick={() => {
@@ -158,11 +152,11 @@ export function ZyraMathPalette({
                     className="inline-flex h-8 items-center justify-center rounded-md border border-border/70 bg-background font-mono text-body-sm text-foreground hover:bg-muted hover:border-brand-primary/40 transition-colors"
                   >
                     {symbol.label}
-                  </button>
+                  </SdkButton>
                   );
                 })}
               </div>
-            </TabsContent>
+            </TabsPanel>
           ))}
         </Tabs>
       </PopoverContent>

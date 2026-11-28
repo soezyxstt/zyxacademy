@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { safeLearningUiSpecSchema } from "@/lib/assessment-ui-sdk/validated-spec";
 import { CanvasSpecSchema, type CanvasSpec } from "@/lib/zyra/canvas/contracts";
 import { interactiveSceneSchema } from "./interactive-scene";
 import { interactiveDocumentSchema } from "./interactive-document";
@@ -190,6 +191,22 @@ export const learningCanvasVisualSpecSchema = z
   });
 export type LearningCanvasVisualSpec = z.infer<typeof learningCanvasVisualSpecSchema>;
 
+/** Shared quiz/solution UI, admitted as data and printed from its default model state. */
+export const learningUiVisualSpecSchema = z.object({
+  id: z.string().trim().min(1).max(100),
+  kind: z.literal("learning_ui"),
+  label: z.string().trim().min(1).max(240),
+  description: z.string().trim().min(1).max(2000),
+  learningObjective: z.string().trim().min(1).max(1000),
+  ui: safeLearningUiSpecSchema,
+  staticFallback: visualStaticFallbackSchema,
+}).strict().superRefine((spec, ctx) => {
+  if (!inspectPayloadSecurity(spec).safe || /https?:|data:|<\/?[a-z][^>]*>/i.test(JSON.stringify(spec))) {
+    ctx.addIssue({ code: "custom", message: "LEARNING_UI_UNSAFE" });
+  }
+});
+export type LearningUiVisualSpec = z.infer<typeof learningUiVisualSpecSchema>;
+
 export type ProductCanvasSpec = CanvasSpec;
 
 export function evaluateVisualFunction(model: VisualFunctionModel, x: number): number {
@@ -274,6 +291,7 @@ export const interactiveSceneVisualSpecSchema = interactiveSceneSchema.superRefi
 export const visualSpecSchema = z.discriminatedUnion("kind", [
   epsilonDeltaGraphSpecSchema,
   learningCanvasVisualSpecSchema,
+  learningUiVisualSpecSchema,
   geometry2dVisualSpecSchema,
   sourceFigureVisualSpecSchema,
   interactiveSceneVisualSpecSchema,

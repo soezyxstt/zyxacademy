@@ -76,9 +76,11 @@ export const PRODUCT_V4_RUNTIME_FILES = [
   "components/course/article-parts.tsx", "components/course/math-text.tsx", "components/course/markdown-renderer.tsx",
   "lib/markdown-compiler.ts", "lib/ast-validator.ts", "lib/materials/embedded-visuals.ts",
   "components/course/product-learning-visual.tsx", "components/course/epsilon-delta-board.tsx", "components/course/geometry-2d-visual.tsx", "components/course/interactive-scene-renderer.tsx", "components/course/interactive-scene-svg.tsx",
+  "components/course/product-learning-ui-visual.tsx", "components/course/assessment-ui-sdk/assessment-ui-renderer.tsx", "components/course/assessment-ui-sdk/block-primitives.tsx", "components/course/assessment-ui-sdk/json-render-registry.tsx", "components/course/assessment-ui-sdk/scene-3d-viewer.tsx", "components/course/assessment-ui-sdk/simulation-shell.tsx", "components/course/assessment-ui-sdk/engineering-svg-primitives.tsx", "components/course/assessment-ui-sdk/kinematics-sim-viewer.tsx", "components/course/assessment-ui-sdk/vibration-sim-viewer.tsx", "components/course/assessment-ui-sdk/statics-sim-viewer.tsx", "components/course/assessment-ui-sdk/thermo-sim-viewer.tsx",
+  "lib/assessment-ui-sdk/index.ts", "lib/assessment-ui-sdk/schema.ts", "lib/assessment-ui-sdk/json-render-catalog.ts", "lib/assessment-ui-sdk/validated-spec.ts", "lib/assessment-ui-sdk/engineering-sim-schema.ts", "lib/assessment-ui-sdk/kinematics-physics.ts", "lib/assessment-ui-sdk/vibration-solver.ts", "lib/assessment-ui-sdk/statics-thermo-solver.ts",
   "components/course/interactive-document-visual.tsx", "components/course/interactive-document-context.tsx", "lib/materials/interactive-document.ts", "lib/materials/interactive-document-server.ts", "lib/materials/interactive-document-png-worker.cjs", "lib/materials/interactive-document-assets.ts", "lib/materials/interactive-document-authorization.ts", "lib/materials/interactive-document-grant.ts", "lib/materials/visual-payload-security.ts",
   "app/api/materials/interactive-document/article/route.ts", "app/api/materials/interactive-document/reveal/route.ts",
-  "components/course/learning-canvas/learning-canvas-renderer.tsx", "components/ui/slider.tsx",
+  "components/course/learning-canvas/learning-canvas-renderer.tsx", "components/ui/slider.tsx", "components/ui/button.tsx", "components/ui-sdk/button.tsx", "components/ui-sdk/tooltip.tsx",
   "components/course/markdown/flowchart-node.tsx", "lib/flowchart.ts",
   "components/course/product-learning-blocks.tsx", "components/course/article-reading-canvas.tsx", "components/course/structured-article-reader.tsx",
   "components/course/structured-article-section-content.tsx", "hooks/use-article-reading-progress.ts", "hooks/use-query-account.ts",
@@ -91,7 +93,7 @@ export const PRODUCT_V4_RUNTIME_FILES = [
   "lib/authoring/source-pack.ts", "lib/authoring/revision-verification-context.ts", "lib/authoring/question-bank-draft.ts", "lib/authoring/reference-question-draft.ts", "lib/question-authoring-contract.ts", "lib/ide/contracts.ts", "lib/sumber/contracts.ts", "lib/bundle/idea-bundle-v2.ts", "lib/bundle/validator.ts", "lib/bundle/zip-reader.ts", "lib/materials/quality-policy.ts", "lib/materials/quality-policy-constants.ts", "lib/materials/pdf-artifact-contract.ts",
   "lib/math/katex.ts", "lib/math/katex-render.ts", "lib/math/scientific-format.ts", "lib/math/text-segments.ts", "lib/math/unmarked-scientific.ts", "lib/math/visual-function-latex.ts", "lib/math/math-normalizer.ts", "lib/math/scientific-answer-normalizer.ts",
   "lib/materials/article-parts.ts", "lib/materials/article-contract.ts", "lib/materials/visual-contract.ts", "lib/materials/interactive-scene.ts", "lib/materials/interactive-document-markdown.ts", "lib/materials/epsilon-delta.ts",
-  "lib/materials/diktat-v4.ts", "lib/materials/diktat-visual-snapshot.ts", "lib/materials/diktat-static-visual.ts", "lib/materials/diktat-print-readiness.ts", "lib/materials/diktat-renderer-policy.ts", "lib/materials/verification-preview.ts",
+  "lib/materials/diktat-v4.ts", "lib/materials/diktat-web-projection.ts", "lib/materials/published-diktat-web.ts", "lib/materials/diktat-visual-snapshot.ts", "lib/materials/diktat-static-visual.ts", "lib/materials/learning-ui-static.ts", "lib/materials/diktat-print-readiness.ts", "lib/materials/diktat-renderer-policy.ts", "lib/materials/verification-preview.ts",
   "lib/zyra/canvas/contracts.ts", "lib/zyra/canvas/expression.ts", "lib/zyra/canvas/evaluator.ts", "lib/zyra/canvas/viewport.ts", "lib/zyra/canvas/validator.ts", "lib/tutor/visual-contracts.ts",
   "lib/bundle/product-diktat-pdf.ts", "lib/bundle/product-validator.ts", "lib/bundle/product-identity.ts", "lib/bundle/product-v4-verification.ts", "lib/bundle/product-v4-verification-service.ts", "lib/bundle/product-v4-staging-identity.ts", "lib/bundle/product-pdf-selection.ts", "lib/bundle/product-readiness.ts", "lib/bundle/product-review-gate.ts", "lib/compute/product-v4-runtime-binding.ts", "lib/compute/product-v4-pdf-evidence.ts", "lib/compute/product-v4-verification-executor.ts", "lib/compute/product-v4-browser-runner.ts", "lib/compute/product-v4-browser-session.ts", "lib/compute/product-v4-browser-config.ts", "scripts/authoring/verification-renderer.ts", "scripts/authoring/build-local-verification-renderer.ts", "jobs/product-verification.ts", "lib/bundle/product-admission.ts", "lib/compute/product-v4-document-wire.ts", "lib/compute/product-v4-formative-verification.ts", "lib/materials/formative-check-answer.ts", "components/course/formative-check-endpoint-context.tsx", "lib/materials/diktat-scene-svg.ts", "lib/bundle/product-staged-worker.ts", "lib/bundle/product-staging.ts", "lib/storage/keys.ts", "lib/authoring/question-visual-references.ts", "lib/authoring/question-visual-assets.ts", "lib/compute/product-diktat-worker-assets.ts", "lib/bundle/product-v4-verification-core.ts", "lib/bundle/product-v4-verification-worker.ts", "lib/compute/product-v4-pdf-evidence-shared.ts", "lib/materials/interactive-document-verified.ts", "lib/compute/product-v4-http-asset-validation.ts", "scripts/authoring/local-v4-bundle.ts",
 ] as const;
@@ -99,7 +101,7 @@ export const PRODUCT_V4_RUNTIME_FILES = [
 const PRINT_ONLY_RUNTIME_FILES = new Set<string>([
   "lib/bundle/product-diktat-pdf.ts", "lib/bundle/product-pdf-selection.ts",
   "lib/materials/pdf-artifact-contract.ts", "lib/materials/diktat-print-readiness.ts",
-  "lib/materials/diktat-renderer-policy.ts", "lib/materials/diktat-static-visual.ts",
+  "lib/materials/diktat-renderer-policy.ts", "lib/materials/diktat-static-visual.ts", "lib/materials/learning-ui-static.ts",
   "lib/materials/diktat-scene-svg.ts", "lib/materials/verification-preview.ts",
   "lib/compute/product-diktat-worker-assets.ts",
 ]);
@@ -109,6 +111,7 @@ export const PRODUCT_V4_LOGIC_RUNTIME_FILES = PRODUCT_V4_RUNTIME_FILES.filter(pa
   !PRINT_ONLY_RUNTIME_FILES.has(path) && (/^lib\/(authoring|materials|math|bundle|ide|sumber|zyra\/canvas)\//.test(path) ||
   path === "lib/question-authoring-contract.ts" || path === "lib/coding/contracts.ts" || path === "lib/tutor/visual-contracts.ts" || path === "lib/flowchart.ts" ||
   path === "lib/markdown-compiler.ts" || path === "lib/ast-validator.ts" ||
+  ["lib/assessment-ui-sdk/schema.ts", "lib/assessment-ui-sdk/validated-spec.ts", "lib/assessment-ui-sdk/engineering-sim-schema.ts"].includes(path) ||
   ["lib/compute/runtime.ts", "lib/compute/product-v4-runtime-binding.ts", "lib/compute/product-v4-execution.ts",
     "lib/compute/product-v4-verification-executor.ts", "lib/compute/product-v4-document-wire.ts",
     "lib/compute/product-v4-http-asset-validation.ts", "lib/compute/product-diktat-worker-assets.ts",
@@ -377,7 +380,7 @@ export async function readProductV4RuntimeFingerprint(): Promise<ProductV4Runtim
   }
   const [{ getStagePlaybookManifest }, { PRODUCT_DIKTAT_PRINT_PROFILE }] = await Promise.all([import("@/lib/authoring/mcp-playbook"), import("@/lib/bundle/product-diktat-pdf")]);
   const require = createRequire(import.meta.url);
-  const packages = ["pyodide", "@codemirror/state", "@codemirror/view", "@codemirror/language", "@codemirror/lang-python", "@codemirror/commands", "react", "react-dom", "@tanstack/react-query", "@tanstack/query-core", "next", "katex", "jsxgraph", "zod", "mathjs", "sharp", "pngjs", "tailwindcss", "@tailwindcss/postcss", "@playwright/test", "playwright-core"];
+  const packages = ["pyodide", "@codemirror/state", "@codemirror/view", "@codemirror/language", "@codemirror/lang-python", "@codemirror/commands", "react", "react-dom", "@tanstack/react-query", "@tanstack/query-core", "@ui-sdk/core", "@ui-sdk/react", "@json-render/core", "@json-render/react", "planck", "recharts", "next", "katex", "jsxgraph", "zod", "mathjs", "sharp", "pngjs", "tailwindcss", "@tailwindcss/postcss", "@playwright/test", "playwright-core"];
   const versions = packages.map(name => [name, JSON.parse(readFileSync(runtimePackageManifest(name), "utf8")).version]);
   const katexRoot = dirname(require.resolve("katex/package.json"));
   const browsers = readFileSync(join(dirname(require.resolve("playwright-core/package.json")), "browsers.json"));
@@ -386,7 +389,7 @@ export async function readProductV4RuntimeFingerprint(): Promise<ProductV4Runtim
   // Git checkouts on Windows use CRLF; bind the same source text on Linux deployments.
   const files = PRODUCT_V4_RUNTIME_FILES.map(path => [path, bytesHash(Buffer.from(readFileSync(resolve(/* turbopackIgnore: true */ process.cwd(), path), "utf8").replace(/\r\n/g, "\n")))] as const);
   // Bun bundling expands Unicode regex escapes; bind contract source, not engine-specific JSON Schema spellings.
-  const contractFiles = files.filter(([path]) => /^lib\/(authoring|materials|bundle|ide|sumber|coding|zyra\/canvas)\//.test(path) || path === "lib/question-authoring-contract.ts" || path === "lib/markdown-compiler.ts" || path === "lib/ast-validator.ts");
+  const contractFiles = files.filter(([path]) => /^lib\/(authoring|materials|bundle|ide|sumber|coding|assessment-ui-sdk|zyra\/canvas)\//.test(path) || path === "lib/question-authoring-contract.ts" || path === "lib/markdown-compiler.ts" || path === "lib/ast-validator.ts");
   return { rendererChecksum: hash({ files, versions, browsers: bytesHash(browsers), chromium: expectedChromiumRuntime() }),
     fontChecksum: hash({ stylesheet: bytesHash(readFileSync(join(katexRoot, "dist/katex.min.css"))), fonts: fonts.map(name => [name, bytesHash(readFileSync(join(katexRoot, "dist/fonts", name)))]) }),
     contractChecksum: hash({ files: contractFiles, policy: PRODUCT_V4_VERIFICATION_POLICY }), playbookChecksum: getStagePlaybookManifest("product").playbookChecksum,
@@ -407,7 +410,7 @@ export async function readProductV4LogicRuntimeFingerprint(): Promise<ProductV4L
   const { getStagePlaybookManifest } = await import("@/lib/authoring/mcp-playbook");
   const versions = ["zod", "mathjs", "katex", "pngjs"].map(name => [name, JSON.parse(readFileSync(runtimePackageManifest(name), "utf8")).version]);
   const files = PRODUCT_V4_LOGIC_RUNTIME_FILES.map(path => [path, bytesHash(Buffer.from(readFileSync(resolve(/* turbopackIgnore: true */ process.cwd(), path), "utf8").replace(/\r\n/g, "\n")))] as const);
-  const contractFiles = files.filter(([path]) => /^lib\/(authoring|materials|bundle|ide|sumber|coding|zyra\/canvas)\//.test(path) || path === "lib/question-authoring-contract.ts" || path === "lib/markdown-compiler.ts" || path === "lib/ast-validator.ts");
+  const contractFiles = files.filter(([path]) => /^lib\/(authoring|materials|bundle|ide|sumber|coding|assessment-ui-sdk|zyra\/canvas)\//.test(path) || path === "lib/question-authoring-contract.ts" || path === "lib/markdown-compiler.ts" || path === "lib/ast-validator.ts");
   return { logicChecksum: hash({ schema: "product-v4-logic-runtime.v1", files, versions, policy: PRODUCT_V4_VERIFICATION_POLICY }),
     contractChecksum: hash({ schema: "product-v4-logic-contract.v1", files: contractFiles, policy: PRODUCT_V4_VERIFICATION_POLICY }),
     playbookChecksum: getStagePlaybookManifest("product").playbookChecksum };

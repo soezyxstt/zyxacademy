@@ -1,8 +1,8 @@
 "use client";
 
 import type React from "react";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { Button } from "@/components/ui-sdk/button";
 import { AlignLeft, AlertTriangle, Award, BookmarkCheck, BookOpen, BookOpenCheck, Brain, Calculator, CheckCircle2, Clock, ChevronRight, FileText, HelpCircle, Layers, Sigma } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n/client";
@@ -147,6 +147,7 @@ export function StructuredArticleSectionContent({
   interactiveChecks = true,
   collapsedChecks = false,
   onCheckpointChange,
+  renderBlockAfter,
 }: {
   section: PublicSectionReadModel;
   articleId: string;
@@ -156,6 +157,7 @@ export function StructuredArticleSectionContent({
   interactiveChecks?: boolean;
   collapsedChecks?: boolean;
   onCheckpointChange?: (blockId: string, correct: boolean) => void;
+  renderBlockAfter?: (blockId: string) => React.ReactNode;
 }) {
   const t = useTranslations("studentCourse");
   return (
@@ -221,8 +223,8 @@ export function StructuredArticleSectionContent({
               </div>
             );
             return additional ? <Collapsible id={`block-${block.id}`} className="space-y-3 scroll-mt-24">
-              <CollapsibleTrigger asChild><Button variant="ghost" className="group h-auto max-w-full justify-start gap-2 whitespace-normal border-0 px-3 py-2 text-left shadow-none hover:bg-muted/20 dark:hover:bg-muted/20 aria-expanded:bg-muted/20 [&>span]:justify-start"><ChevronRight aria-hidden="true" className="size-4 shrink-0 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none" /><span><span className="group-data-[state=open]:hidden">{t("articleReader.additionalExample")}</span><span className="hidden group-data-[state=open]:inline">{t("articleReader.hideAdditionalExample")}</span>{block.title && !["contoh tambahan", "additional example"].includes(block.title.trim().toLowerCase()) ? <>: <MathText>{block.title}</MathText></> : null}</span></Button></CollapsibleTrigger>
-              <CollapsibleContent className="ml-1 pl-4">{exampleContent}</CollapsibleContent>
+              <CollapsibleTrigger render={<Button variant="ghost" />} className="group h-auto max-w-full justify-start gap-2 whitespace-normal border-0 px-3 py-2 text-left shadow-none hover:bg-muted/20 dark:hover:bg-muted/20 aria-expanded:bg-muted/20 [&>span]:justify-start"><ChevronRight aria-hidden="true" className="size-4 shrink-0 transition-transform group-data-open:rotate-90 motion-reduce:transition-none" /><span><span className="group-data-open:hidden">{t("articleReader.additionalExample")}</span><span className="hidden group-data-open:inline">{t("articleReader.hideAdditionalExample")}</span>{block.title && !["contoh tambahan", "additional example"].includes(block.title.trim().toLowerCase()) ? <>: <MathText>{block.title}</MathText></> : null}</span></CollapsibleTrigger>
+              <CollapsiblePanel hiddenUntilFound className="ml-1 pl-4">{exampleContent}</CollapsiblePanel>
             </Collapsible> : exampleContent;
           }
 
@@ -327,7 +329,7 @@ export function StructuredArticleSectionContent({
             </div>
           );
           };
-          return <ArticleMarkdownScope key={block.id || blockIndex} id={JSON.stringify([section.id, block.id || blockIndex])}><InteractiveDocumentArticleLocation sectionId={section.id} blockId={block.id} field="content">{renderBlock()}</InteractiveDocumentArticleLocation></ArticleMarkdownScope>;
+          return <ArticleMarkdownScope key={block.id || blockIndex} id={JSON.stringify([section.id, block.id || blockIndex])}><div data-block-id={block.id} data-article-block-id={block.id} className="min-w-0"><InteractiveDocumentArticleLocation sectionId={section.id} blockId={block.id} field="content">{renderBlock()}</InteractiveDocumentArticleLocation>{renderBlockAfter?.(block.id)}</div></ArticleMarkdownScope>;
         })}
       </div>
     </>

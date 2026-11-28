@@ -354,7 +354,7 @@ export function parseProductBundle(input: SecureZipArchive | ProductBundleFiles)
         }
         for (const spec of visible) { visibleDocumentHashes.add(spec.documentSha256); visibleDocumentHashes.add(spec.printSha256); }
         for (const spec of hidden) { hiddenDocumentHashes.add(spec.documentSha256); hiddenDocumentHashes.add(spec.printSha256); }
-        if (!isV4 && product.visuals?.some(visual => visual.kind === "geometry_2d" || visual.kind === "source_figure" || visual.kind === "interactive_scene" || visual.kind === "interactive_document")) return { success: false, issues: [issue("PRODUCT_VISUAL_REQUIRES_V4", "This visual requires an explicit V4 bundle")] };
+        if (!isV4 && product.visuals?.some(visual => visual.kind === "geometry_2d" || visual.kind === "source_figure" || visual.kind === "interactive_scene" || visual.kind === "interactive_document" || visual.kind === "learning_ui")) return { success: false, issues: [issue("PRODUCT_VISUAL_REQUIRES_V4", "This visual requires an explicit V4 bundle")] };
         if (isV4 && (product.blocks.length > 0 || !product.sections.length)) return { success: false, issues: [issue("PRODUCT_ARTICLE_V4_SHAPE_INVALID", "V4 requires sections and ordered parts")] };
         if (isV4 !== (product.schemaVersion === "article.v4")) return { success: false, issues: [issue("PRODUCT_ARTICLE_VERSION_MISMATCH", "V4 Articles require the V4 manifest and article.v4 schema")] };
         const articleParts = product.sections.flatMap((section) => section.blocks.flatMap((block) => block.parts ?? []));

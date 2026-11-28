@@ -16,8 +16,10 @@ import { PromptContract } from "@/lib/ai/contracts";
 import { POLICY_JSON_STRICT, POLICY_ZYX_VOICE, POLICY_MATH_LATEX } from "@/lib/ai/policies";
 import { SemanticValidator } from "@/lib/ai/validation";
 import * as geminiModule from "@/lib/gemini";
-import { RequestLifecycleError } from "@/lib/ai/request-lifecycle";
+import { RequestLifecycle, RequestLifecycleError } from "@/lib/ai/request-lifecycle";
 import { ProviderAdapterError } from "@/lib/ai/provider/errors";
+import { UsageBudgetService } from "@/lib/usage-budget-service";
+import * as aiRouter from "@/lib/ai-router";
 import { z } from "zod";
 
 describe("PromptExecutor Contract Tests", () => {
@@ -444,8 +446,76 @@ describe("PromptExecutor Contract Tests", () => {
     expect(result.outcome).toBe("provider_failure");
     expect(result.violationCodes).toContain("PROVIDER_ERROR");
     expect(result.retryCount).toBe(0);
+    expect(result.retryDisposition).toBe("new_request");
 
     spy.mockRestore();
+  });
+
+  it("keeps durable pending requests separate from committed or refunded requests without redispatching", async () => {
+    const schema = z.object({ answer: z.string() });
+    const contract: PromptContract<object, z.infer<typeof schema>> = {
+      stageId: "inline-retry", promptVersion: "1", policies: [], inputSchemaVersion: "1", outputSchemaVersion: "1",
+      systemInstruction: "Explain", userPrompt: () => "Explain", maxAttempts: 1,
+    };
+    for (const routed of [false, true]) {
+      for (const status of ["reserved", "dispatched", "committed", "refunded"] as const) {
+        const userId = crypto.randomUUID(), requestId = `inline:${crypto.randomUUID()}`;
+        await db.insert(user).values({ id: userId, name: "Retry fixture", email: `${userId}@example.invalid`, role: "student" });
+        await db.insert(pengguna).values({ id: userId, status: "active" });
+        const reservation = await UsageBudgetService.reserve({ userId, idempotencyKey: requestId, feature: contract.stageId, mode: "provider", requestType: "provider" });
+        expect(reservation.accepted).toBe(true);
+        if (!reservation.accepted) throw new Error("fixture allowance was rejected");
+        if (status === "dispatched" || status === "committed") await UsageBudgetService.markDispatched(reservation.lease.id);
+        if (status === "committed") await UsageBudgetService.commit(reservation.lease.id);
+        if (status === "refunded") await UsageBudgetService.refund(reservation.lease.id);
+        let providerCalls = 0;
+        const lifecycle = new RequestLifecycle({
+          allowance: UsageBudgetService,
+          resolveModelChain: async () => ["gemini-3.5-flash-lite"],
+          invokeProvider: async () => { providerCalls++; throw new Error("Existing request must never dispatch again"); },
+        });
+        const route = spyOn(aiRouter, "providerRouterV2Enabled").mockReturnValue(routed);
+        const generate = spyOn(geminiModule, "generateContentWithFallback").mockImplementation(async () => {
+          await lifecycle.execute({ userId, feature: contract.stageId, idempotencyKey: requestId, parts: [{ type: "text", text: "Explain" }] });
+          throw new Error("Existing request must not return a new result");
+        });
+        try {
+          for (let retry = 0; retry < 2; retry++) {
+            const result = await PromptExecutor.run({ userId, contract, variables: {}, schema, idempotencyKey: requestId });
+            expect(result.success).toBe(false);
+            expect(result.retryDisposition).toBe(status === "reserved" || status === "dispatched" ? "same_request" : "unavailable");
+          }
+          expect(providerCalls).toBe(0);
+          expect(generate).toHaveBeenCalledTimes(routed ? 2 : 0);
+        } finally { generate.mockRestore(); route.mockRestore(); }
+      }
+    }
+  });
+
+  it("permits a fresh request only after a confirmed failure and preserves unknown outcomes", async () => {
+    const userId = crypto.randomUUID(), requestId = `inline:${crypto.randomUUID()}`;
+    await db.insert(user).values({ id: userId, name: "Retry fixture", email: `${userId}@example.invalid`, role: "student" });
+    await db.insert(pengguna).values({ id: userId, status: "active" });
+    const schema = z.object({ answer: z.string() });
+    const contract: PromptContract<object, z.infer<typeof schema>> = {
+      stageId: "inline-retry", promptVersion: "1", policies: [], inputSchemaVersion: "1", outputSchemaVersion: "1",
+      systemInstruction: "Explain", userPrompt: () => "Explain", maxAttempts: 1,
+    };
+    const route = spyOn(aiRouter, "providerRouterV2Enabled").mockReturnValue(false);
+    const generate = spyOn(geminiModule, "generateContentWithFallback").mockRejectedValueOnce(new ProviderAdapterError({
+      code: "PROVIDER_TRANSIENT", message: "Confirmed 503", retryClassification: "transient", httpStatus: 503,
+    }));
+    const run = (key: string) => PromptExecutor.run({ userId, contract, variables: {}, schema, idempotencyKey: key });
+    try {
+      expect(await run(requestId)).toMatchObject({ success: false, retryDisposition: "new_request" });
+      expect(await run(requestId)).toMatchObject({ success: false, retryDisposition: "unavailable" });
+      expect(generate).toHaveBeenCalledTimes(1);
+      generate.mockResolvedValueOnce({ response: { text: '{"answer":"Recovered"}' }, modelUsed: "gemini-3.5-flash-lite", viaGateway: true, promptTokenCount: 10, candidatesTokenCount: 4 });
+      expect(await run(`inline:${crypto.randomUUID()}`)).toMatchObject({ success: true, data: { answer: "Recovered" } });
+      expect(generate).toHaveBeenCalledTimes(2);
+      generate.mockRejectedValueOnce(new Error("Network response lost after dispatch"));
+      expect(await run(`inline:${crypto.randomUUID()}`)).toMatchObject({ success: false, outcome: "uncertain", retryDisposition: "uncertain" });
+    } finally { generate.mockRestore(); route.mockRestore(); }
   });
 
   it("AI-PROMPT-009: Stop execution when daily quota is exceeded without invoking LLM", async () => {

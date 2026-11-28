@@ -174,6 +174,7 @@ export function OpsAiProvider({
     window.addEventListener("zyx:close-ops-ai", handleCloseEvent);
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       if ((e.metaKey || e.ctrlKey) && e.key === "/") {
         e.preventDefault();
         toggleOpen();

@@ -123,17 +123,31 @@ export function StaticsSimViewer({ spec: rawSpec }: { spec: Record<string, unkno
         const sx = toX(r.x);
         return (
           <g key={`sup-${idx}`}>
-            <EngineeringSupport type={r.type} x={sx} y={beamY + 6} label={`${r.label} (${r.x}${effectiveSpec.unitLength})`} />
+            <EngineeringSupport type={r.type} x={sx} y={beamY + 6} />
+            <text x={sx} y={beamY + 84} textAnchor="middle" className="fill-muted-foreground text-[11px] font-sans font-semibold">
+              {`${r.label} (${r.x}${effectiveSpec.unitLength})`}
+            </text>
             {Math.abs(r.ry) > 1e-3 ? (
-              <EngineeringVector
-                x1={sx}
-                y1={beamY + 66}
-                x2={sx}
-                y2={beamY + 26}
-                color="var(--color-status-success)"
-                markerId={markerId}
-                label={`R${r.label}=${r.ry.toFixed(1)}`}
-              />
+              <>
+                <EngineeringVector
+                  x1={sx}
+                  y1={beamY + 66}
+                  x2={sx}
+                  y2={beamY + 26}
+                  color="var(--color-status-success)"
+                  markerId={markerId}
+                />
+                <text
+                  x={sx + (sx < SVG_W / 2 ? 12 : -12)}
+                  y={beamY + 46}
+                  textAnchor={sx < SVG_W / 2 ? "start" : "end"}
+                  dominantBaseline="middle"
+                  fill="var(--color-status-success)"
+                  className="text-[11px] font-sans font-semibold"
+                >
+                  {`R${r.label}=${r.ry.toFixed(1)}`}
+                </text>
+              </>
             ) : null}
           </g>
         );

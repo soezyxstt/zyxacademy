@@ -16,7 +16,7 @@ import {
   SliderThumb,
   SliderTrack,
 } from "@ui-sdk/react/slider";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/ui-sdk/button";
 import { MathText } from "@/components/course/math-text";
 import { interactiveSceneSchema } from "@/lib/materials/interactive-scene";
 
@@ -431,7 +431,7 @@ function extract3dPrimitives(spec: Record<string, unknown>): Parsed3dPrimitives 
     cylinders,
     revolutions,
     surfaces,
-    showAxes: spec.axes !== false,
+    showAxes: spec.showAxes !== false && spec.axes !== false,
     summary,
   };
 }
