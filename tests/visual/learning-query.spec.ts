@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route, type TestInfo } from "@playwright/
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { buildLearningFixture } from "./fixtures/learning-query-build";
+import type {} from "./fixtures/learning-query";
 import { flashcardEvidence, flashcardEvidenceCards } from "../../packages/native-parity/student/learning/flashcard-fixture";
 
 const origin = "http://learning-query.invalid";
