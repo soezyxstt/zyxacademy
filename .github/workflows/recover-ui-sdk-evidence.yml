@@ -37,6 +37,23 @@ jobs:
           restore-keys: ${{ runner.os }}-bun-1.3.14-
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
+      - name: Limit mock init scripts to the top-level test page
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          changes = {
+              "tests/visual/inline-zyra-fixture.ts": ('await page.addInitScript(() => {', 'await page.addInitScript(() => {\n    if (window.top !== window) return;'),
+              "tests/visual/shared-ai-ui.spec.ts": ('value => localStorage.setItem("theme", value)', 'value => { if (window.top === window) localStorage.setItem("theme", value); }'),
+              "tests/visual/article-selection.spec.ts": ('theme => localStorage.setItem("theme", theme)', 'theme => { if (window.top === window) localStorage.setItem("theme", theme); }'),
+          }
+          for filename, (old, new) in changes.items():
+              p = Path(filename)
+              s = p.read_text()
+              assert s.count(old) == 1, filename
+              p.write_text(s.replace(old, new))
+          PY
+          mkdir -p artifacts/visual-quality
+          git diff -- tests/visual/ > artifacts/visual-quality/test-harness.patch
       - name: Start local fixture server and run original visual suite
         shell: bash
         run: |
@@ -52,7 +69,7 @@ jobs:
             sleep 2
           done
           if [ "$ready" -ne 1 ]; then tail -n 80 artifacts/visual-quality/server.log; exit 1; fi
-          bunx playwright test tests/visual/article-selection.spec.ts tests/visual/python-selection.spec.ts tests/visual/shared-ai-ui.spec.ts --project=mobile-380 --project=laptop-fhd-125 --workers=1 --retries=0 --max-failures=5 2>&1 | tee artifacts/visual-quality/run.log
+          bunx playwright test tests/visual/article-selection.spec.ts tests/visual/python-selection.spec.ts tests/visual/shared-ai-ui.spec.ts --project=mobile-380 --project=laptop-fhd-125 --workers=2 --retries=0 2>&1 | tee artifacts/visual-quality/run.log
       - name: Upload actual test screenshots and logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -62,6 +79,7 @@ jobs:
             artifacts/visual-quality/results/**/screenshots/*.png
             artifacts/visual-quality/results/**/trace.zip
             artifacts/visual-quality/results/**/test-failed-*.png
+            artifacts/visual-quality/test-harness.patch
             artifacts/visual-quality/tested-sha.txt
             artifacts/visual-quality/run.log
             artifacts/visual-quality/server.log
