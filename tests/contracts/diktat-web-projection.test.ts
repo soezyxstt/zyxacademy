@@ -55,7 +55,7 @@ describe("Diktat learner projection", () => {
   });
 
   test("marker admission rejects unsafe, oversized and deeply nested data and preserves code fences as text", () => {
-    const withCode = { ...LEARNING_UI_STATICS, ui: { version: 1, blocks: [{ type: "markdown", content: "Gunakan contoh ini:\n```python\nprint(1)\n```" }] } };
+    const withCode: typeof LEARNING_UI_STATICS = { ...LEARNING_UI_STATICS, ui: { version: 1, blocks: [{ type: "markdown", content: "Gunakan contoh ini:\n```python\nprint(1)\n```" }] } };
     const encoded = encodeEmbeddedVisual(withCode)!;
     expect(encoded.match(/```/g)).toHaveLength(2);
     expect(splitVisualMarkdown(encoded, parseEmbeddedVisual)[0]).toEqual(withCode);

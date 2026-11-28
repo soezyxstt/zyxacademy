@@ -11,9 +11,24 @@ mock.module("@/db", () => ({ db: testDb }));
 mock.module("@/lib/db", () => ({ db: testDb }));
 const worker = await import("@/lib/bundle/product-staged-worker");
 type Bundle = Awaited<ReturnType<typeof worker.readProductBundleForDiktat>>;
-const product = LEARNING_UI_DIKTAT_SOURCE as unknown as Extract<ProductEntity, { productType: "diktat" }>;
+const product: Extract<ProductEntity, { productType: "diktat" }> = {
+  ...LEARNING_UI_DIKTAT_SOURCE, productType: "diktat", title: "Diktat", courseId: "learning-ui-legacy",
+  status: "published", creatorId: "diktat-reader-author",
+  ideaLinks: [{ id: "learning-ui-idea", version: 1, semanticHash: "e".repeat(64), weight: 1, role: "primary" }],
+  sourceRefs: [{ sourceId: "learning-ui-source", version: 1, checksum: "f".repeat(64), excerptIds: ["learning-ui-excerpt"] }],
+};
 const entityHash = productEntityHash(product);
-const baseBundle = { manifest: { schemaVersion: "product-bundle.v4", courseId: "learning-ui-legacy" }, products: [product] } as Bundle;
+const baseBundle: Bundle = {
+  manifest: {
+    bundleId: "diktat-web-bundle", bundleType: "product", schemaVersion: "product-bundle.v4", courseId: "learning-ui-legacy",
+    creatorId: "diktat-reader-author", createdAt: "2026-11-28T00:00:00.000Z", bundleChecksum: "c".repeat(64), conflicts: [],
+    entityFiles: [
+      { path: "products.jsonl", entityType: "products", checksum: "c".repeat(64), stableIds: [product.id] },
+      { path: "dependencies.jsonl", entityType: "dependencies", checksum: "c".repeat(64), stableIds: [] },
+    ],
+  },
+  products: [product], dependencies: [], files: new Map(), checksum: "c".repeat(64), publicationBlocked: false, issues: [],
+};
 let bundle = baseBundle;
 let archiveReads = 0;
 const read = spyOn(worker, "readProductBundleForDiktat").mockImplementation(async () => { archiveReads++; return bundle; });

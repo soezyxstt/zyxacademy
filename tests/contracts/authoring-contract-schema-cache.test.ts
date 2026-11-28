@@ -20,10 +20,10 @@ describe("authoring schema conversion cache", () => {
 
       const products = copy.schemas.productDraftInput.properties?.products;
       const required = copy.schemas.productDraftInput.required;
-      if (!products || !Array.isArray(required)) throw new Error("PRODUCT_DRAFT_SCHEMA_REQUIRED");
+      if (!products || typeof products !== "object" || !Array.isArray(required)) throw new Error("PRODUCT_DRAFT_SCHEMA_REQUIRED");
       products.description = "Only this response should change";
       required.push("response_only_field");
-      copy.schemas.visual = { type: "null" };
+      copy.schemas.visual.type = "null";
       copy.qualityPolicyVersion = "response-only-policy";
 
       expect(authoringValidationSnapshot()).toEqual(original);
@@ -39,7 +39,8 @@ describe("authoring schema conversion cache", () => {
     const payload = authoringContractSnapshot();
     expect(computeAuthoringContractDigest(payload)).toEqual(original);
 
-    payload.validation.schemas.article = { type: "string", description: "Explicit caller revision" };
+    payload.validation.schemas.article.type = "string";
+    payload.validation.schemas.article.description = "Explicit caller revision";
     payload.validation.qualityPolicyVersion = "explicit-caller-policy";
     const expectedChecksum = createHash("sha256").update(JSON.stringify(payload), "utf8").digest("hex");
     expect(computeAuthoringContractDigest(payload)).toEqual({
