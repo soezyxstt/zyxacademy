@@ -8,7 +8,7 @@ import { prepareAuthoredDiktatVisuals } from "@/lib/materials/diktat-v4";
 import { renderLearningUiStatic } from "@/lib/materials/learning-ui-static";
 import { kinematicsSimSpecSchema } from "@/lib/assessment-ui-sdk/engineering-sim-schema";
 import { kinematicsBodyDensity } from "@/lib/assessment-ui-sdk/kinematics-physics";
-import { LEARNING_UI_STATICS, LEARNING_UI_3D } from "../fixtures/product-learning/learning-ui";
+import { LEARNING_UI_STATICS, LEARNING_UI_3D } from "@/app/visual-fixtures/learning-ui/fixture-data";
 
 describe("Persistent learning UI visuals", () => {
   test("publishes the exact bounded schema and keeps accepted visuals in the public article", () => {

@@ -172,7 +172,7 @@ function InlineZyraConversationContent({ courseId, quote, codingContext, initial
     } finally {
       if (current()) { setBusy(false); setStatus(""); active.current = null; }
     }
-  }, [courseId, experience.mode, t]);
+  }, [experience.mode, t]);
 
   const ask = useCallback((request: InlineZyraRequest) => {
     if (active.current || latest.current.disabled || !request.question.trim()) return;
@@ -245,7 +245,7 @@ function InlineZyraConversationContent({ courseId, quote, codingContext, initial
           {presets.map(preset => <Button key={preset.id} className={buttonVariants({ variant: "ghost", size: "sm", className: "min-h-9 whitespace-normal" })} disabled={busy || disabled || preset.disabled} onClick={() => ask({ id: crypto.randomUUID(), question: preset.question, intent: preset.intent })}>{preset.icon}{preset.label}</Button>)}
         </div> : null}
         {captureCode ? <div className="flex flex-wrap items-center justify-between gap-2">
-          <SegmentedControl aria-label={t("mode")} value={mode} onValueChange={setMode} disabled={busy || disabled} className="inline-flex rounded-lg bg-muted p-0.5">
+          <SegmentedControl aria-label={t("mode")} value={mode} onValueChange={value => { if (value === "tutor" || value === "python") setMode(value); }} disabled={busy || disabled} className="inline-flex rounded-lg bg-muted p-0.5">
             <SegmentedControlItem value="tutor" className="rounded-md px-3 py-1.5 text-body-xs data-checked:bg-background data-checked:shadow-2xs focus-visible:outline-2 focus-visible:outline-ring">Tutor</SegmentedControlItem>
             <SegmentedControlItem value="python" className="rounded-md px-3 py-1.5 text-body-xs data-checked:bg-background data-checked:shadow-2xs focus-visible:outline-2 focus-visible:outline-ring">Python</SegmentedControlItem>
           </SegmentedControl>

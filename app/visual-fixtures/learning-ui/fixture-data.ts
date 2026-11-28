@@ -7,8 +7,8 @@ export const LEARNING_UI_STATICS = learningUiVisualSpecSchema.parse({
   ui: { version: 1, blocks: [
     { id: "beam", type: "interactive_visual", kind: "statics", spec: {
       beamLength: 6, unitLength: "m", unitForce: "kN",
-      supports: [{ type: "pin", x: 0, label: "$A$" }, { type: "roller", x: 6, label: "$B$" }],
-      loads: [{ type: "point", x: 2, magnitude: 12, label: "$F$" }],
+      supports: [{ type: "pin", x: 0, label: "A" }, { type: "roller", x: 6, label: "B" }],
+      loads: [{ type: "point", x: 2, magnitude: 12, label: "F" }],
       summary: "Pada keadaan awal, beban $12\\,\\mathrm{kN}$ terletak $2\\,\\mathrm{m}$ dari tumpuan $A$.",
     } },
     { id: "beam-check", type: "collapsible", title: "Periksa keseimbangan", variant: "derivation", blocks: [

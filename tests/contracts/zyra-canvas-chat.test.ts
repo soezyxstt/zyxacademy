@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
 import {
   deserializeTutorMessageSources,
   isZyraCanvasFeatureEnabled,
@@ -56,7 +57,7 @@ describe("Zyra canvas chat persistence", () => {
   });
 
   test("round-trips advanced UI, legacy canvas, and citations in the v3 envelope", () => {
-    const uiSpec = { version: 1, blocks: [{ id: "derivation", type: "collapsible", title: "Langkah", blocks: [{ id: "formula", type: "formula_card", latex: "v = at" }] }] };
+    const uiSpec: AssessmentUiSpec = { version: 1, blocks: [{ id: "derivation", type: "collapsible", title: "Langkah", blocks: [{ id: "formula", type: "formula_card", latex: "v = at" }] }] };
     const serialized = serializeTutorMessageSources([source], canvas, uiSpec);
     expect(serialized).toMatchObject({ version: "zyra-chat-sources-v3" });
     expect(deserializeTutorMessageSources(serialized)).toEqual({ sources: [source], canvasSpec: canvas, uiSpec });

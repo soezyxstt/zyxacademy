@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { loadVisualFonts, mockInlineTutor } from "./inline-zyra-fixture";
 
 const route = "/visual-fixtures/structured-article?mode=student&section=bilangan-real-dan-representasi";
+test.use({ actionTimeout: 10_000 });
 
 async function selectText(page: Page, length: number) {
   return page.locator("main p").filter({ hasText: "Bilangan real mencakup" }).first().evaluate((element, count) => {
@@ -46,6 +47,12 @@ test(`article selection opens inline Zyra ${scenario}`, async ({ page }, testInf
     await page.screenshot({ path: testInfo.outputPath(`screenshots/${name}.png`), animations: "disabled" });
   };
   const quote = await selectText(page, 54);
+  // Native selection events are not replayed if they precede client hydration.
+  await expect.poll(async () => {
+    await selectText(page, 54);
+    if (!mobile) await paragraph.dispatchEvent("mouseup");
+    return page.locator(mobile ? '[data-slot="zyra-mobile-selection"]' : '[data-slot="popover-content"]').isVisible();
+  }).toBe(true);
   if (mobile) {
     await expect(bar).toBeVisible();
     await expect(page.locator('[data-slot="popover-content"]')).toHaveCount(0);

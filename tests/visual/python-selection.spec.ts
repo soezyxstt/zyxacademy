@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { mockTerminal } from "./terminal-fixture";
 import { loadVisualFonts, mockInlineTutor } from "./inline-zyra-fixture";
+test.use({ actionTimeout: 10_000 });
 
 test("selected Python and global launcher use inline Zyra without changing code", async ({ page }, info) => {
   test.setTimeout(120_000);

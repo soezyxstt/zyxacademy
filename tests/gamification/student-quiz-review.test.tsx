@@ -4,10 +4,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { checkAnswerCorrectness } from '@/lib/gamification/question-grading';
 import { projectQuizReviewSnapshot } from '@/lib/quiz/review-release';
 
+const { buttonVariants } = await import('@/components/ui/button');
+
 mock.module('next/link', () => ({ default: ({ children }: any) => <>{children}</> }));
 mock.module('@/components/course/course-page-shell', () => ({ CoursePageShell: ({ children }: any) => <main>{children}</main> }));
 mock.module('@/components/ui/reveal', () => ({ Reveal: ({ children }: any) => <>{children}</> }));
-mock.module('@/components/ui/button', () => ({ Button: ({ children }: any) => <span>{children}</span> }));
+mock.module('@/components/ui/button', () => ({ Button: ({ children }: any) => <span>{children}</span>, buttonVariants }));
 mock.module('@/components/i18n/translated-text', () => ({ TranslatedText: ({ messageKey }: any) => <>{messageKey}</> }));
 mock.module('@/components/course/markdown-renderer', () => ({ MarkdownRenderer: ({ content }: any) => <>{content}</> }));
 mock.module('@/components/course/interactive-document-context', () => ({ InteractiveDocumentAttempt: ({ children }: any) => <>{children}</> }));

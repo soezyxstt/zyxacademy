@@ -1,10 +1,12 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { mockTerminal, mockZyraDrawer } from "./terminal-fixture";
-import { AI_UI_FIXTURE, loadVisualFonts, mockInlineTutor, tutorEvents } from "./inline-zyra-fixture";
+import { AI_UI_FIXTURE, loadVisualFonts, mockFixtureBackground, mockInlineTutor, tutorEvents } from "./inline-zyra-fixture";
 
 test.setTimeout(120_000);
+test.use({ actionTimeout: 10_000 });
 
 async function prepare(page: Page, theme: "light" | "dark") {
+  await mockFixtureBackground(page);
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
@@ -29,6 +31,34 @@ async function capture(page: Page, info: TestInfo, name: string) {
 }
 
 for (const theme of ["light", "dark"] as const) {
+  test(`shared graph SDK controls preserve parameters and focus ${theme}`, async ({ page }, info) => {
+    const errors = await prepare(page, theme);
+    await open(page, "/visual-fixtures/article-graphs");
+    const graph = page.locator("#transform");
+    const svg = graph.locator("svg[role=img]");
+    const curve = graph.locator('path[data-series-id="f1"]');
+    await expect(svg).toBeVisible();
+    const initial = await curve.getAttribute("d");
+    await graph.getByRole("button", { name: "Parameter", exact: true }).click();
+    const parameter = graph.getByRole("slider", { name: "Ubah nilai a", exact: true });
+    await parameter.fill("2");
+    await expect(curve).not.toHaveAttribute("d", initial!);
+    const changed = await curve.getAttribute("d");
+    await graph.getByRole("button", { name: "Interaksi grafik", exact: true }).click();
+    await graph.getByRole("button", { name: "Perbesar tampilan grafik", exact: true }).click();
+    await expect(curve).not.toHaveAttribute("d", changed!);
+    await svg.focus();
+    await page.keyboard.press("Escape");
+    await expect(graph.getByRole("button", { name: "Interaksi grafik", exact: true })).toBeFocused();
+    await expect(parameter).toHaveValue("2");
+    await expect(svg).toHaveCSS("touch-action", "auto");
+    await graph.getByRole("button", { name: "Nilai grafik", exact: true }).click();
+    await expect(graph.getByRole("table")).toBeVisible();
+    await graph.scrollIntoViewIfNeeded();
+    await capture(page, info, "graph-controls-and-values");
+    expect(errors).toEqual([]);
+  });
+
   test(`playground uses inline SDK conversation ${theme}`, async ({ page }, info) => {
     const errors = await prepare(page, theme);
     await mockTerminal(page);
@@ -78,6 +108,13 @@ for (const theme of ["light", "dark"] as const) {
     await expect(drawer.getByText("Kalikan panjang dengan lebar.")).toBeVisible();
     await drawer.getByRole("radio", { name: "Tutor", exact: true }).click();
     const composer = drawer.getByRole("textbox", { name: "Tanyakan materi atau rumus..." });
+    await composer.fill("x + y");
+    await composer.press("Home");
+    await composer.press("ArrowRight");
+    await drawer.getByRole("button", { name: "Input matematika", exact: true }).click();
+    await page.getByRole("button", { name: "Sisipkan Kuadrat", exact: true }).click();
+    await expect(composer).toHaveValue("x^2 + y");
+    await expect(composer).toBeFocused();
     await composer.fill("Jelaskan cara memeriksa hasil ini.");
     await composer.press("Enter");
     await expect(drawer.locator("[data-ai-ui-root]").last()).toContainText("Kamu dapat memeriksa");
@@ -131,7 +168,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("ArrowRight");
     await expect(slider).toHaveValue("1.05");
     await statics.getByRole("button", { name: "Periksa keseimbangan" }).click();
-    await statics.getByRole("button", { name: "Ringkasan dan tampilan cetak" }).click();
+    await statics.getByRole("button", { name: "Ringkasan visual" }).click();
     await expect(statics.locator("[data-visual-fallback]")).toContainText("Tumpuan");
     await statics.scrollIntoViewIfNeeded();
     await capture(page, info, "article-statics");

@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { ArticleParts } from "@/components/course/article-parts";
 import { renderDiktatStaticVisual } from "@/lib/materials/diktat-static-visual";
 import { parseCanonicalDiktatMarkdownToHtml } from "@/lib/bundle/product-diktat-pdf";
-import { LEARNING_UI_STATICS, LEARNING_UI_3D } from "@/tests/fixtures/product-learning/learning-ui";
+import { LEARNING_UI_STATICS, LEARNING_UI_3D } from "./fixture-data";
 
 const visuals = [LEARNING_UI_STATICS, LEARNING_UI_3D];
 

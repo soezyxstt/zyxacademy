@@ -1,6 +1,27 @@
 import type { Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { fixtureFontStyles } from "./fixtures/fonts";
+import { DEFAULT_OFFLINE_POLICY } from "../../lib/offline/sync-contract";
+
+/** Keep background account sync local to the visual fixture, like chat and drafts. */
+export async function mockFixtureBackground(page: Page, userId = "coding-student") {
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(Navigator.prototype, "serviceWorker");
+    localStorage.setItem("fcm_consent", "denied");
+  });
+  const identity = (url: string) => ({ protocolVersion: 1, accountId: userId, sessionId: "session", environment: new URL(url).origin, locale: "id" });
+  await page.route("**/api/offline/sync", route => route.fulfill({ json: {
+    ...identity(route.request().url()), cursor: "0", reset: false, hasMore: false,
+    serverTime: Date.now(), leaseExpiresAt: Date.now() + 86400000,
+    policy: { ...DEFAULT_OFFLINE_POLICY, autoCache: false }, enrollments: [], access: [], changes: [],
+  } }));
+  await page.route("**/api/offline/stream?**", route => route.fulfill({ status: 204 }));
+  await page.route("**/api/offline/resource?**", route => route.fulfill({ json: {
+    ...identity(route.request().url()), cursor: "0", validatedAt: Date.now(), leaseExpiresAt: Date.now() + 86400000,
+    resource: { key: '["achievement_catalog",null,"catalog"]', kind: "achievement_catalog", id: "catalog", courseId: null, chapterIds: [], title: "", revision: "fixture", updatedAt: 0, estimatedBytes: 0 },
+    data: { achievements: [] }, assets: [],
+  } }));
+}
 
 /** Use the repository's licensed copies of the app fonts in isolated runners. */
 export async function loadVisualFonts(page: Page) {
@@ -20,6 +41,7 @@ export function tutorEvents(events: unknown[]) {
 }
 
 export async function mockInlineTutor(page: Page, fixturePath: string, userId: string) {
+  await mockFixtureBackground(page, userId);
   const requests: Record<string, unknown>[] = [];
   let saveCalls = 0;
   await page.route("**/api/auth/get-session**", route => route.fulfill({ json: { user: { id: userId, name: "Test", email: "test@example.test" }, session: { id: "session", userId, expiresAt: "2099-01-01T00:00:00.000Z" } } }));
