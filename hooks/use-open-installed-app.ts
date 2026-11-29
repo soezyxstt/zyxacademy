@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import { showsInstalledAndroidAppAction } from "@/lib/native/android-app-registration";
 import { buildOpenInstalledAppHref, detectInstalledZyxAndroidApp } from "@/lib/native/installed-app";
 
 let currentDocumentDetection: ReturnType<typeof detectInstalledZyxAndroidApp> | undefined;
@@ -10,6 +11,7 @@ export function useOpenInstalledAppHref() {
   const pathname = usePathname();
   const [result, setResult] = useState<Awaited<ReturnType<typeof detectInstalledZyxAndroidApp>>>(null);
   useEffect(() => {
+    if (!showsInstalledAndroidAppAction(window.location.origin)) return;
     let live = true;
     const sync = () => {
       currentDocumentDetection ??= detectInstalledZyxAndroidApp();

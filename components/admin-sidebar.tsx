@@ -111,7 +111,7 @@ function AdminSidebarInner({
   defaultCollapsed = false,
 }: AdminSidebarProps) {
   const t = useTranslations("admin.navigation");
-  const tDiscussion = useTranslations("tutor.schedule");
+  const tDiscussion = useTranslations("discussions");
   const actualPathname = usePathname();
   const pathname = pathnameOverride ?? actualPathname;
   const router = useRouter();
@@ -370,7 +370,7 @@ function AdminSidebarInner({
   const isArchived = (id: string) => mounted && archivedTabs.includes(id);
   const isPinned = (id: string) => mounted && pinnedTabs.includes(id);
 
-  const tabLabel = (tab: AdminTabDef) => tab.id === "discussions" ? tDiscussion("discussion") : t(ADMIN_TAB_MESSAGE_KEYS[tab.id] ?? "dashboard");
+  const tabLabel = (tab: AdminTabDef) => tab.id === "discussions" ? tDiscussion("title") : t(ADMIN_TAB_MESSAGE_KEYS[tab.id] ?? "dashboard");
 
   const renderTabItem = (tab: AdminTabDef, collapsed: boolean, isChild = false) => {
     const active = isTabActive(tab);

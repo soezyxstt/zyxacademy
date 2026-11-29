@@ -73,7 +73,7 @@ function StudentSidebarContent({
   session,
 }: StudentSidebarProps & { session: { user: { id: string; role?: string | null } } | null }) {
   const t = useTranslations("student");
-  const tDiscussion = useTranslations("tutor.schedule");
+  const tDiscussion = useTranslations("discussions");
   const experience = useStudentExperience();
   const actualPathname = usePathname();
   const pathname = experience.pathname ?? actualPathname;
@@ -203,7 +203,7 @@ function StudentSidebarContent({
                 {
                   href: `${base}/discussions`,
                   icon: MessageSquareText,
-                  label: tDiscussion("discussion"),
+                  label: tDiscussion("title"),
                   badge: demo ? undefined : <DiscussionCountBadge courseId={activeCourseId} />,
                 },
               ]),
@@ -248,7 +248,7 @@ function StudentSidebarContent({
                 {
                   href: `${base}/discussions`,
                   icon: MessageSquareText,
-                  label: tDiscussion("discussion"),
+                  label: tDiscussion("title"),
                   badge: demo ? undefined : <DiscussionCountBadge courseId={activeCourseId} />,
                 },
                 { href: `${base}/progress`, icon: BarChart3, label: t("navigation.progress") },
@@ -409,7 +409,7 @@ function StudentSidebarContent({
           <NavItem
             href={href("/dashboard/discussions")}
             icon={MessageSquareText}
-            label={tDiscussion("discussion")}
+            label={tDiscussion("title")}
             active={pathname === "/dashboard/discussions" || pathname.startsWith("/dashboard/discussions/")}
             badge={demo ? undefined : <DiscussionCountBadge />}
             collapsed={c}

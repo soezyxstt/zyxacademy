@@ -20,7 +20,6 @@ import { cn } from "@/lib/utils";
 import { Logo } from "@/components/logo";
 import { useCommandMenu } from "@/components/command-menu";
 import { OpenInstalledAppAction } from "@/components/native/open-installed-app-action";
-import { DesktopWebHandoff } from "@/components/native/desktop-web-handoff";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { AppUpdateControl } from "@/components/native/app-update-control";
 import { StudentAccountBoundary } from "@/components/student-account-boundary";
@@ -691,7 +690,6 @@ export function SidebarShell({
 
               {showAccountTools && <NotificationBell variant="sidebar" />}
               {showAccountTools && <OpenInstalledAppAction variant="sidebar" />}
-              {showAccountTools && <DesktopWebHandoff variant="sidebar" />}
               <AppUpdateControl variant="sidebar" />
 
               {showAccountTools && <SidebarTooltip label={t("searchWithShortcut", { shortcut: modKeyHint })} collapsed={false}>
@@ -771,7 +769,6 @@ export function SidebarShell({
               </button>
             </SidebarTooltip>}
             {showAccountTools && <OpenInstalledAppAction variant="sidebar" />}
-            {showAccountTools && <DesktopWebHandoff variant="sidebar" />}
             {headerActions?.(true)}
           </div>
         )}
