@@ -47,11 +47,16 @@ This catalog documents the active user-facing and operational capabilities of Zy
 ## 3. Assessments, Quizzes, Tryouts, and Live Classroom
 
 ### Quizzes and Tryouts
+- **Automatic Zyra review (web)**: After submission the owner opens the exact attempt. A visual breakdown uses already-released item results, links to relevant questions, and presents a local next step immediately. Written responses and attachments remain under tutor assessment; before quiz discussion release only the receipt appears. The optional generated teaching strategy uses a reusable language-only prompt. No student, question, answer, score, or attachment data is sent for this card. The existing full quiz diagnosis remains separately release-gated.
+
 - **Reservation and timing**: Quiz attempts reserve canonical items at start. Untimed quizzes (`timeLimitSeconds: null`) omit countdown timers and expiry effects.
 - **Timeout and late submission invariant**: POST `/api/quiz/attempts/[id]` accepts timeout and late submissions and caps the recorded duration at `timeLimitSeconds` when configured, preventing zombie attempts. Drafts are preserved on failed submission and cleared only after server acknowledgement.
 - **Answer safety**: Active attempt GET endpoints redact `correct_indices` and stored explanations until submission.
 - **Provenance and grading**: Canonical Idea-linked questions record per-Idea mastery evidence; legacy unprovenanced snapshots remain gradeable without attributing Idea evidence. Essays support manual tutor grading.
 - **Tryouts**: Multi-chapter timed exams with recovery for interrupted submissions and detailed post-submission summaries.
+- **Taking an assessment**: An active quiz or tryout keeps the question controls and timer available without showing the student sidebar, bottom navigation, or helper overlays. Navigating to a result or leaving the attempt restores the normal layout. This does not lock operating-system or browser tabs.
+- **Reading a worked solution**: Question and step navigation stays above the changing content. Only the content transitions; the navigation retains its position and respects reduced-motion settings.
+- **Tryout essay attachments**: An essay can opt in to PDF, PNG, JPEG, or WebP answers through the modular assessment MCP question configuration, using `acceptsFile: true`. Omission preserves the current value. The checkbox is for tryout essays, not quiz items.
 
 ### Live Classroom (`FEATURE_LIVE`)
 - Real-time host and student quiz sessions (`/courses/[id]/live`, `/courses/[id]/live/host`) powered by `workers/realtime` with durable live answers.

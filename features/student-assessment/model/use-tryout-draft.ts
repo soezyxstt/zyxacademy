@@ -143,6 +143,7 @@ export function useTryoutForm({ courseId, exam, transport, userId }: TryoutFormP
     submissionInFlight.current = true;
     setIsSubmitting(true);
     try {
+      let receiptHref = transport?.afterSubmitHref;
       if (transport) {
         await transport.submit(answers);
       } else {
@@ -151,12 +152,11 @@ export function useTryoutForm({ courseId, exam, transport, userId }: TryoutFormP
           toast.error(t("tryout.submitFailed"));
           return;
         }
+        receiptHref = `/courses/${encodeURIComponent(courseId)}/my-results/${encodeURIComponent(result.submissionId)}`;
       }
       clearDraft();
       setSubmitted(true);
-      const href = transport
-        ? transport.afterSubmitHref
-        : `/courses/${courseId}/my-results`;
+      const href = receiptHref;
       if (href) {
         toast.success(t("tryout.submitted"));
         closeDialogsThen(

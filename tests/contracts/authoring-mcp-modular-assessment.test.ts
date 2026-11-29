@@ -542,6 +542,22 @@ describe("modular tryout authoring and explanation patching via MCP transport", 
     expect(store.tryoutQuestions.get("attachment-essay")?.content.prompt).toBe("Jelaskan.");
   });
 
+  it("rejects invalid bulk attachment settings before mutating assessments or earlier questions", async () => {
+    const store = createMemoryStore();
+    const exam = await upsertModularAssessment({ kind: "tryout", courseId: "KI1101", title: "UAS",
+      questions: [{ id: "short", type: "short_answer", prompt: "Berapa?", acceptableAnswers: ["1"] }] }, store);
+    await expect(upsertModularAssessment({ id: exam.id, kind: "tryout", courseId: "KI1101", title: "Changed",
+      questions: [{ id: "earlier", type: "essay", prompt: "Jelaskan." }, { id: "short", acceptsFile: true }] }, store))
+      .rejects.toThrow("ATTACHMENT_TRYOUT_ESSAY_ONLY");
+    expect(store.tryouts.get(exam.id)?.title).toBe("UAS");
+    expect(store.tryoutQuestions.has("earlier")).toBe(false);
+
+    await expect(upsertModularAssessment({ kind: "quiz", courseId: "KI1101", title: "Quiz",
+      questions: [{ id: "earlier-quiz", type: "essay", prompt: "Jelaskan." }, { type: "essay", acceptsFile: false }] }, store))
+      .rejects.toThrow("ATTACHMENT_TRYOUT_ESSAY_ONLY");
+    expect(await store.getQuizQuestion("earlier-quiz")).toBeNull();
+  });
+
   it("supports remove_step and all 9 Assessment UI-SDK block types in markdown extraction", () => {
     const spec = patchAssessmentUiSpec(
       null,

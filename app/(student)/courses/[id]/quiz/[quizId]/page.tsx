@@ -1,3 +1,6 @@
+import { ZyraAssessmentReview } from "@/components/course/zyra-assessment-review";
+import { reviewEvidence, essayReceipt } from "@/lib/student-assessment-review/evidence";
+import { reviewQuizQuestion } from "@/lib/student/assessment-projection";
 import { StudentQuizReview } from "@/components/course/student-quiz-review";
 import { StudentQuizGateway } from "@/components/course/student-quiz-gateway";
 import type { Metadata } from "next";
@@ -788,6 +791,22 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
       : !openedBeforeCompletion;
 
     return <StudentQuizReview
+        coaching={targetAttempt?.status === "completed" ? <ZyraAssessmentReview
+          released={isDiscussionOpen}
+          pendingManual={targetAttempt.gradingStatus === "pending"}
+          diagnosisHref={isDiscussionOpen ? `/courses/${encodeURIComponent(id)}/quiz/${encodeURIComponent(quizId)}/summary/${encodeURIComponent(targetAttempt.id)}` : undefined}
+          questionHref={`/courses/${encodeURIComponent(id)}/quiz/${encodeURIComponent(quizId)}?attemptId=${encodeURIComponent(targetAttempt.id)}&q=`}
+          items={snapshot.map((q, i) => {
+            const answer: unknown = answers[q.id];
+            const stableChoice = typeof answer === "string" && q.stable_option_ids?.includes(answer);
+            const row = reviewQuizQuestion(q, stableChoice ? [answer] : answer);
+            // An essay's presence or upload is not evidence of correctness.
+            return {
+              ...reviewEvidence(i + 1, row.type, row.type === "essay" ? null : row.correct, row),
+              ...(row.type === "essay" ? { receipt: essayReceipt(answer) } : {}),
+            };
+          })}
+        /> : undefined}
         id={id}
         visualCourseId={template.courseId}
         quizId={quizId}

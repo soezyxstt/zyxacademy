@@ -1036,6 +1036,24 @@ export async function upsertModularAssessment(
   store: ModularAssessmentStore = createDrizzleModularAssessmentStore(),
 ) {
   const input = upsertAssessmentInputSchema.parse(rawInput);
+  // Validate attachment-specific bulk input before saving an exam or any of its questions.
+  const items = input.questions ?? [];
+  if (input.kind === "quiz") {
+    if (items.some((item) => item.acceptsFile !== undefined)) {
+      throw new Error("MODULAR_QUESTION_ATTACHMENT_TRYOUT_ESSAY_ONLY");
+    }
+  } else if (items.some((item) => item.acceptsFile === true)) {
+    const typesById = new Map<string, ModularQuestionType>();
+    for (const item of items) {
+      const type = item.type ?? item.questionType ?? (item.id
+        ? typesById.get(item.id) ?? (await store.getTryoutQuestion(item.id))?.type
+        : undefined) ?? "multiple_choice";
+      if (item.acceptsFile && type !== "essay") {
+        throw new Error("MODULAR_QUESTION_ATTACHMENT_TRYOUT_ESSAY_ONLY");
+      }
+      if (item.id) typesById.set(item.id, type);
+    }
+  }
   const courseId = await store.resolveCourseId(input.courseId);
 
   if (input.kind === "quiz") {
