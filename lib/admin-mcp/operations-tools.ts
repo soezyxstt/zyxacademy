@@ -53,7 +53,12 @@ export function registerOperationsTools(server: McpServer, principal: McpPrincip
   register("groups.list", "groups:read", z.object({ ...page, id: idFilter, courseId: idFilter, status: z.enum(["active", "completed", "inactive", "archived"]).optional(), academicYear: idFilter, semester: idFilter, search: searchFilter }), "List study groups; filter by id, course, status, academic period or visible group name.", async ({ id, courseId, status, academicYear, semester, search, limit, offset }) =>
     db.select({ id: groups.id, name: groups.name, status: groups.status, academicYear: groups.academicYear, semester: groups.semester }).from(groups).where(and(
       id ? eq(groups.id, id) : undefined,
-      courseId ? exists(db.select({ id: groupCourses.id }).from(groupCourses).where(and(eq(groupCourses.groupId, groups.id), eq(groupCourses.courseId, courseId)))) : undefined,
+      courseId ? or(
+        exists(db.select({ id: groupCourses.id }).from(groupCourses).where(and(eq(groupCourses.groupId, groups.id), eq(groupCourses.courseId, courseId)))),
+        exists(db.select({ id: enrollmentTokens.id }).from(enrollmentTokens)
+          .innerJoin(enrollmentTokenCourses, eq(enrollmentTokenCourses.tokenId, enrollmentTokens.id))
+          .where(and(eq(enrollmentTokens.groupId, groups.id), eq(enrollmentTokenCourses.courseId, courseId)))),
+      ) : undefined,
       status ? eq(groups.status, status) : undefined,
       academicYear ? eq(groups.academicYear, academicYear) : undefined,
       semester ? eq(groups.semester, semester) : undefined,

@@ -7,7 +7,6 @@ import { courses, chapters, courseMaterials, courseVideos, courseVideoPlaylists 
 import { saveCourseWithCanonicalProjection, saveChapterWithCanonicalProjection, archiveCourseWithLegacyDeletion, archiveChapterWithLegacyDeletion, reorderChaptersWithCanonicalProjection } from "@/lib/academic/course-canonical-sync";
 import { relatedRows as dependencies } from "@/lib/academic/related-rows";
 import { writeCourseMaterialMetadata } from "@/lib/academic/course-material-metadata";
-import { writeCoursePlaylist } from "@/lib/video/catalog-write";
 import { allowedCategories } from "@/app/(admin)/admin/(academic)/courses/constants";
 import type { McpPrincipal } from "@/lib/authoring/mcp-auth";
 import { adminToolkit, adminId, adminRevision, adminPagination } from "./toolkit";
@@ -110,9 +109,12 @@ export function registerAcademicTools(server: McpServer, principal: McpPrincipal
   write("videos.playlists.update", "videos:write", z.object({ id: adminId, expectedRevision: adminRevision, title: z.string().trim().min(1).max(500).optional(), description: z.string().max(10000).nullable().optional() }), "Ubah judul atau deskripsi playlist. Bidang yang tidak diisi dipertahankan.", async (tx, { id, expectedRevision, title, description }) => {
     const old = await lockPlaylist(id, tx); expectRevision(old, expectedRevision);
     if (title === undefined && description === undefined) throw new AdminMcpError("INVALID_INPUT");
-    // Reuse the shared writer for catalog invalidation and update timestamps.
-    await writeCoursePlaylist(tx, { id, courseId: old.courseId, draft: { title: title ?? old.title, description: description === undefined ? old.description : description }, create: false });
-    const row = await playlist(id, tx);
+    const [row] = await tx.update(courseVideoPlaylists).set({
+      ...(title !== undefined ? { title } : {}),
+      ...(description !== undefined ? { description: description?.trim() || null } : {}),
+      updatedAt: new Date(),
+    }).where(eq(courseVideoPlaylists.id, id)).returning();
+    await recordOfflineChange(tx, { kind: "video_catalog", courseId: old.courseId, action: "invalidate" });
     return { ...row, revision: revisionOf(row) };
   });
   write("videos.playlists.delete", "videos:write", z.object({ id: adminId, expectedRevision: adminRevision }), "Hapus playlist kosong saja. Video yang masih ada harus ditangani secara eksplisit; objek penyimpanan tidak dihapus.", async (tx, input) => {

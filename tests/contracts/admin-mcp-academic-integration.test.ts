@@ -71,14 +71,14 @@ test("academic schedules validate absolute times and protect against stale repla
 });
 
 test("playlist reads, partial edits, stale revisions and nonempty delete guards", async () => {
-  const created = await commit("videos.playlists.create", { courseId: course.id, title: "Playlist operations", description: "Keep me", orderIndex: 7 });
+  const created = await commit("videos.playlists.create", { courseId: course.id, title: "Playlist operations", description: " Keep me ", orderIndex: 7 });
   expect(created.ok).toBe(true);
   const id = created.data.id;
   const read = await call("videos.playlists.get", { id });
   expect(read.data.revision).toBe(created.data.revision);
   const renamed = await commit("videos.playlists.update", { id, expectedRevision: read.data.revision, title: "Renamed playlist" });
   expect(renamed.ok).toBe(true);
-  expect(renamed.data.description).toBe("Keep me");
+  expect(renamed.data.description).toBe(" Keep me ");
   expect(renamed.data.orderIndex).toBe(7);
   expect(renamed.data.courseId).toBe(course.id);
   expect((await commit("videos.playlists.update", { id, expectedRevision: read.data.revision, title: "Stale" })).error).toBe("REVISION_CONFLICT");

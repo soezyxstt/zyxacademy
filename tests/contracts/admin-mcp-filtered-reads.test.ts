@@ -17,11 +17,11 @@ const call = async (name: string, input: Record<string, unknown>) => (await hand
 const ids = (result: { data: { id: string }[] }) => result.data.map(row => row.id);
 beforeAll(async () => {
   await database.insert(schema.user).values({ id: "admin", name: "Admin", email: "admin@example.test" });
-  await database.insert(schema.courses).values([{ id: "a", title: "Algebra", category: "Matematika" }, { id: "b", title: "Calculus 100%", category: "Matematika" }]);
+  await database.insert(schema.courses).values([{ id: "a", title: "Algebra", category: "Matematika" }, { id: "b", title: "Calculus 100%", category: "Matematika" }, { id: "c", title: "Token-only course", category: "Matematika" }]);
   await database.insert(schema.groups).values([{ id: "g-a", name: "Algebra group" }, { id: "g-b", name: "Calculus Zyx-ABCDEF12-1-1", status: "inactive" }]);
   await database.insert(schema.groupCourses).values([{ id: "gc-a", groupId: "g-a", courseId: "a" }, { id: "gc-b", groupId: "g-b", courseId: "b" }]);
   await database.insert(schema.enrollmentTokens).values([{ id: "t-a", token: "Zyx-ABCDEF34-1-1", groupId: "g-a", expiresAt: new Date("2000-01-01") }, { id: "t-b", token: "Zyx-ABCDEF12-1-1", groupId: "g-b", expiresAt: new Date("2099-01-01") }]);
-  await database.insert(schema.enrollmentTokenCourses).values([{ tokenId: "t-a", courseId: "a" }, { tokenId: "t-b", courseId: "b" }]);
+  await database.insert(schema.enrollmentTokenCourses).values([{ tokenId: "t-a", courseId: "a" }, { tokenId: "t-b", courseId: "b" }, { tokenId: "t-b", courseId: "c" }]);
   await database.insert(schema.academicSchedules).values([{ id: "s-a", title: "First", courseId: "a", type: "quiz", startDate: new Date("2026-12-01T02:00:00Z"), status: "published" }, { id: "s-b", title: "Second", courseId: "b", type: "quiz", startDate: new Date("2026-12-02T02:00:00Z"), status: "draft" }]);
   await database.insert(schema.aiGenerationJobs).values([{ id: "j-a", tutorId: "admin", courseId: "a", status: "completed", targetCount: 1, promptParameters: { secret: "do not expose" } }, { id: "j-b", tutorId: "admin", courseId: "b", status: "failed", targetCount: 1, promptParameters: {} }]);
 });
@@ -37,6 +37,7 @@ test("group search and course filters do not expose or permit probing activation
   expect(result.data[0].name).toBe("Calculus Token aktivasi");
   expect(ids(await call("groups.list", { search: "ABCDEF12" }))).toEqual([]);
   expect(ids(await call("groups.list", { courseId: "b", status: "active" }))).toEqual([]);
+  expect(ids(await call("groups.list", { courseId: "c", status: "inactive" }))).toEqual(["g-b"]);
 });
 test("token filters preserve secrecy and distinguish expiry from capacity", async () => {
   const result = await call("tokens.list", { courseId: "b", groupId: "g-b", expiry: "unexpired", limit: 1 });
