@@ -58,6 +58,8 @@ export const FILES: ReadonlyArray<readonly [number, string, string]> = [
  [1795657920003, '0047_tutorial_email_schedule', '32fed38eb30f966fede7dd2b96734ccaf3fe8d980805ab20a8509e40cd1fa16c'],
  [1795661557560, '0048_offline_content_sync', '4554d8873bd05c491d7d57f83b572aea07fd9c56950c0e597f94ae398a685fac'],
  [1795665157560, '0049_assessment_discussion_access', '80b8c2ceb880c8970b445e2918fdbcaf790ab3f2a553b644f7c3501f382e9a5f'],
+ [1795992652750, '0050_exam_diktat_page_limits', '0aec89e83e65c1600d186232712b58b258dcaf627578f58a557b768732389f0f'],
+ [1795992653750, '0051_exam_product_document_scope', '45a5b5d5905f7dc30fdf7f046cbdffc1d3f5ecd3ef423fd95ff79f465479a6c4'],
 ];
 
 export const BASELINE: ReadonlyArray<readonly [number, string]> = [
