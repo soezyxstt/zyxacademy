@@ -1,4 +1,3 @@
-import { isImmediatelyPublished, isQuizImmediatelyPublished, scheduledAssessmentOpening } from "./publication-policy";
 /**
  * lib/notifications/send.ts
  *
@@ -21,9 +20,6 @@ import {
  notifications,
  enrollments,
  courses,
- quizTemplates,
- exams,
- questions,
  user,
 } from "@/db/schema";
 import { and, asc, eq, gt, gte, inArray, sql } from "drizzle-orm";
@@ -513,39 +509,9 @@ export async function notifyQuizPublishedBestEffort(input: {
  await notifyAssessmentPublicationBestEffort({ kind: "quiz", id: input.templateId, courseId: input.courseId });
 }
 
-export async function processAssessmentPublication(input: { kind: "quiz" | "tryout"; id: string; courseId: string; expectedOpening?: number }): Promise<void> {
- const [record] = input.kind === "quiz"
-  ? await db.select().from(quizTemplates).where(and(eq(quizTemplates.id, input.id), eq(quizTemplates.courseId, input.courseId))).limit(1)
-  : await db.select().from(exams).where(and(eq(exams.id, input.id), eq(exams.courseId, input.courseId), eq(exams.type, "tryout"))).limit(1);
- if (!record || record.status !== "published") return;
- if (input.expectedOpening !== undefined && record.openAt?.getTime() !== input.expectedOpening) return;
- if (input.kind === "tryout") {
-  const [question] = await db.select({ id: questions.id }).from(questions).where(eq(questions.examId, input.id)).limit(1);
-  if (!question) return;
- }
- const now = new Date();
- const available = input.kind === "quiz" ? isQuizImmediatelyPublished(record, now) : isImmediatelyPublished(record, now);
- if (!available) {
-  if (input.expectedOpening !== undefined) return;
-  const opening = scheduledAssessmentOpening(input.kind, record, now);
-  if (opening === null) return;
-  const { queueClient } = await import("@/jobs/client");
-  await queueClient.send({
-   name: "notifications/assessment.opened",
-   id: JSON.stringify([input.kind, input.courseId, input.id, opening]),
-   ts: opening,
-   data: { kind: input.kind, id: input.id, courseId: input.courseId, expectedOpening: opening },
-  });
-  return;
- }
- await notifyCoursePublicationBestEffort({
-  ...input, title: record.title,
-  url: `/courses/${encodeURIComponent(input.courseId)}/${input.kind}/${encodeURIComponent(input.id)}`,
- });
-}
-
 export async function notifyAssessmentPublicationBestEffort(input: { kind: "quiz" | "tryout"; id: string; courseId: string }): Promise<void> {
  try {
+  const { processAssessmentPublication } = await import("@/lib/notifications/assessment-publication");
   await processAssessmentPublication(input);
  } catch (error) {
   console.error("[FCM] Assessment publication notification failed.", { ...input, error });

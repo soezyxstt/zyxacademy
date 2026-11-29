@@ -10,7 +10,7 @@ export const assessmentOpeningNotificationWorker = defineJob({
       typeof courseId !== "string" || !courseId || typeof expectedOpening !== "number" ||
       !Number.isSafeInteger(expectedOpening) || expectedOpening <= 0) return { skipped: "invalid" };
   await step.run("check-current-assessment-and-send", async () => {
-    const { processAssessmentPublication } = await import("@/lib/notifications/send");
+    const { processAssessmentPublication } = await import("@/lib/notifications/assessment-publication");
     await processAssessmentPublication({ kind, id, courseId, expectedOpening });
   });
 });

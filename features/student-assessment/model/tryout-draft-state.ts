@@ -80,7 +80,7 @@ export function isTryoutQuestionAnswered(
   if (ans.type === "multiple_choices") return ans.indices.length > 0;
   if (ans.type === "short_answer" || ans.type === "essay") {
     const textDone = ans.text.trim() !== "";
-    const fileDone = ans.type === "essay" && question.type === "essay" && question.acceptsFile
+    const fileDone = ans.type === "essay" && question.type === "essay" && question.acceptsFile === true
       && tryoutDraftAttachments(ans).length > 0;
     return textDone || fileDone;
   }

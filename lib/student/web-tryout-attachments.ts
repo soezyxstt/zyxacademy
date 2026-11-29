@@ -37,12 +37,12 @@ export async function canonicalizeWebTryoutAttachments({
   const indexed = new Map(questions.map(q => [q.id, q]));
   const prefix = examAttachmentPrefix(examId);
   const used = new Set<string>();
-  const output: Record<string, unknown> = Object.create(null);
+  const output: [string, unknown][] = [];
   for (const [questionId, value] of Object.entries(answers)) {
     const { attachments, fileKey, fileName, fileSize, receipt: _, ...answer } = object(value);
     if (attachments !== undefined && !Array.isArray(attachments)) invalid();
     const list = (attachments as unknown[] | undefined) ?? [];
-    if (!list.length && !fileKey) { output[questionId] = answer; continue; }
+    if (!list.length && !fileKey) { output.push([questionId, answer]); continue; }
     const q = indexed.get(questionId);
     const content = object(typeof q?.content === "string" ? JSON.parse(q.content) : q?.content);
     if (!q || (q.type !== "essay" && q.type !== "short_answer") || (!content.acceptsFile && !content.acceptsImage)) invalid();
@@ -69,7 +69,7 @@ export async function canonicalizeWebTryoutAttachments({
       }, token)) invalid();
       accept(file);
     }
-    output[questionId] = { ...answer, type: q.type, attachments: accepted };
+    output.push([questionId, { ...answer, type: q.type, attachments: accepted }]);
   }
-  return output;
+  return Object.fromEntries(output);
 }
