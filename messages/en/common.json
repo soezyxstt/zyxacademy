@@ -1,4 +1,5 @@
 {
+  "openInstalledApp": "Open app",
   "userFallback": "User",
   "accountNamed": "Account ({name})",
   "preferences": "Preferences",

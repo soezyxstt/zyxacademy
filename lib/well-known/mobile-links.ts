@@ -6,15 +6,29 @@
  */
 
 import expoStagingAppLinks from "../../packages/native-session/expo-staging-app-links.json";
+import { ANDROID_NIGHTLY_PACKAGE, ANDROID_STABLE_PACKAGE, androidPackageForSite } from "../native/android-app-registration";
 
 const SHA256_FINGERPRINT_RE = /^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/;
 const APPLE_TEAM_ID_RE = /^[A-Z0-9]{10}$/;
 const APPLE_APP_ID_RE = /^[A-Z0-9]{10}\.[A-Za-z0-9.-]+$/;
 
-export const ANDROID_STABLE_PACKAGE = "com.zyx.academy";
-export const ANDROID_NIGHTLY_PACKAGE = "com.zyx.academy.nightly";
+export { ANDROID_NIGHTLY_PACKAGE, ANDROID_STABLE_PACKAGE };
+
 export const IOS_STABLE_BUNDLE_ID = "com.zyx.academy";
 export const IOS_NIGHTLY_BUNDLE_ID = "com.zyx.academy.nightly";
+
+export function getRelatedAndroidApplication(input: {
+  requestOrigin: string;
+  configuredOrigin: string;
+  environment?: string;
+}): { platform: "play"; id: string } | undefined {
+  const id = androidPackageForSite(input.requestOrigin);
+  const expectedEnvironment = id === ANDROID_NIGHTLY_PACKAGE ? "staging" : "production";
+  return id && id === androidPackageForSite(input.configuredOrigin) &&
+    (input.environment === undefined || input.environment === expectedEnvironment)
+    ? { platform: "play", id }
+    : undefined;
+}
 
 export interface AndroidAssetLinkStatement {
   relation: string[];

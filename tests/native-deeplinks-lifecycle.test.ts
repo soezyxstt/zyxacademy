@@ -32,6 +32,7 @@ import {
 import {
   buildAndroidAssetLinks,
   buildAppleAppSiteAssociation,
+  getRelatedAndroidApplication,
   parseSha256Fingerprints,
 } from "@/lib/well-known/mobile-links";
 
@@ -833,4 +834,24 @@ describe("Item #8: Smart data refresh on network reconnect or app resume", () =>
     expect(networkRemoved).toBe(true);
     expect(appStateRemoved).toBe(true);
   });
+});
+
+test("Android manifest identifies only the Capacitor package for verified app origins and environment", () => {
+  const staging = "https://staging.zyxacademy.com";
+  const stable = "https://www.zyxacademy.com";
+  const select = (requestOrigin: string, configuredOrigin: string, environment?: string) =>
+    getRelatedAndroidApplication({ requestOrigin, configuredOrigin, environment });
+  expect(select(staging, staging, "staging")).toEqual({ platform: "play", id: "com.zyx.academy.nightly" });
+  expect(select("https://zyx.academy", stable, "production")).toEqual({ platform: "play", id: "com.zyx.academy" });
+  expect(select(staging, stable, "production")).toBeUndefined();
+  expect(select(staging, staging, "production")).toBeUndefined();
+  expect(select("http://staging.zyxacademy.com", staging, "staging")).toBeUndefined();
+  expect(select("https://unknown.example", stable, "production")).toBeUndefined();
+});
+
+test("native app links accept only the exact added role fallback roots", () => {
+  for (const path of ["/dashboard", "/admin", "/tutor"]) {
+    expect(parseNativeDeepLink("https://staging.zyxacademy.com" + path)).toEqual({ kind: "app", path });
+    expect(parseNativeDeepLink("https://staging.zyxacademy.com" + path + "/unexpected")).toBeNull();
+  }
 });
