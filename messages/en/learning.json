@@ -1,4 +1,16 @@
 {
+  "courseShortcut": {
+    "trigger": "Add shortcut",
+    "title": "Add shortcut",
+    "androidDescription": "Open this course directly from your Android home screen.",
+    "windowsDescription": "Open this course directly from your Windows desktop.",
+    "close": "Close",
+    "confirm": "Add shortcut",
+    "created": "Shortcut added to your desktop.",
+    "requested": "Confirm the shortcut if your launcher asks you to.",
+    "unsupported": "This device does not support creating shortcuts.",
+    "failed": "The shortcut was not created. Try again."
+  },
   "pdfPreview": {
     "document": "Document preview: {title}",
     "pdf": "PDF preview: {title}",

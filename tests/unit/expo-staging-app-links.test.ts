@@ -24,7 +24,7 @@ test("absent configuration leaves the Expo manifest and current Apple and Capaci
   const oldPackage = { ...override, package: "com.zyx.academy.nightly" };
   expect(withExpoStagingAppLinks(oldPackage, { [policy.fingerprintVariable]: fingerprint })).toBe(oldPackage);
   const inputs = { stableFingerprints: stable, nightlyFingerprints: nightly, expoStagingFingerprints: "" };
-  expect(buildAndroidAssetLinks({ ...inputs, configuredOrigin: staging, requestOrigin: staging }).map(link => link.target.package_name))
+  expect(buildAndroidAssetLinks({ ...inputs, configuredOrigin: staging, requestOrigin: staging, environment: "staging" }).map(link => link.target.package_name))
     .toEqual(["com.zyx.academy", "com.zyx.academy.nightly"]);
   expect(buildAppleAppSiteAssociation({ teamId: "AB12CD34EF" }).applinks.details[0].appIDs)
     .toEqual(["AB12CD34EF.com.zyx.academy", "AB12CD34EF.com.zyx.academy.nightly"]);
@@ -40,14 +40,16 @@ test("the association adds only the opt-in fingerprint on the exact configured s
     { configuredOrigin: staging, requestOrigin: "https://preview.zyxacademy.com" },
     { configuredOrigin: staging, requestOrigin: "http://staging.zyxacademy.com" },
     { configuredOrigin: staging, requestOrigin: staging + ":8443" },
-  ]) expect(buildAndroidAssetLinks({ ...defaults, ...input })).toHaveLength(2);
+  ]) expect(buildAndroidAssetLinks({ ...defaults, ...input }).map(link => link.target.package_name)).toEqual(["com.zyx.academy"]);
 
   const result = buildAndroidAssetLinks({ ...defaults, expoStagingFingerprints: ` ${fingerprint.toLowerCase()}, ${fingerprint}, invalid`,
     configuredOrigin: staging, requestOrigin: staging, environment: "staging" });
   expect(result[2]).toEqual({ relation: ["delegate_permission/common.handle_all_urls"], target: {
     namespace: "android_app", package_name: policy.androidPackage, sha256_cert_fingerprints: [fingerprint],
   } });
-  expect(result.slice(0, 2)).toEqual(buildAndroidAssetLinks(defaults));
+  expect(result.slice(0, 2)).toEqual(buildAndroidAssetLinks({
+    ...defaults, expoStagingFingerprints: "", configuredOrigin: staging, requestOrigin: staging, environment: "staging",
+  }));
 });
 
 test("forwarded HTTPS staging headers resolve the canonical request origin behind Cloud Run proxy", () => {
@@ -125,4 +127,25 @@ test("public and consent URLs are excluded without enabling a catch-all", async 
     "https://staging.zyxacademy.com:8443", "https://staging.zyxacademy.com:443",
     "https://user@staging.zyxacademy.com", "https://STAGING.ZYXACADEMY.COM",
   ]) expect(readExpoStagingAppLink(origin + "/offline")).toBeNull();
+});
+
+test("staging uses the verified official Capacitor Nightly fallback when an override is absent", () => {
+  const key = "ANDROID_APP_LINKS_NIGHTLY_SHA256_FINGERPRINTS";
+  const previous = process.env[key];
+  delete process.env[key];
+  try {
+    const result = buildAndroidAssetLinks({
+      stableFingerprints: "", expoStagingFingerprints: "",
+      configuredOrigin: staging, requestOrigin: staging, environment: "staging",
+    });
+    expect(result).toEqual([{
+      relation: ["delegate_permission/common.handle_all_urls"],
+      target: {
+        namespace: "android_app", package_name: "com.zyx.academy.nightly",
+        sha256_cert_fingerprints: ["4A:7C:28:A4:21:6C:F5:B1:6C:BC:BE:54:25:30:06:4B:71:74:1C:2A:A3:A6:75:90:DA:20:4A:CE:E7:5C:09:4B"],
+      },
+    }]);
+  } finally {
+    if (previous !== undefined) process.env[key] = previous;
+  }
 });

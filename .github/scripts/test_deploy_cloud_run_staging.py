@@ -185,11 +185,15 @@ class CloudRunStagingTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_template(candidate, CONFIG)
 
-    def test_accepts_expo_staging_app_links_fingerprints_in_plaintext(self):
+    def test_accepts_expo_and_capacitor_staging_app_links_fingerprints_in_plaintext(self):
         candidate = spec()
         candidate["containers"][0]["env"].append({
             "name": "ANDROID_APP_LINKS_EXPO_STAGING_SHA256_FINGERPRINTS",
             "value": ":".join(["AA"] * 32),
+        })
+        candidate["containers"][0]["env"].append({
+            "name": "ANDROID_APP_LINKS_NIGHTLY_SHA256_FINGERPRINTS",
+            "value": ":".join(["BB"] * 32),
         })
         validate_template(candidate, CONFIG)
 

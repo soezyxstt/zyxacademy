@@ -2,9 +2,14 @@
   "permission": [
     {
       "identifier": "allow-native-bridge",
-      "description": "Allow the Zyx main window to use update, notification and offline-reading commands.",
+      "description": "Allow the Zyx main window to use native app, notification and offline-reading commands.",
       "commands": {
         "allow": [
+          "course_shortcut_supported",
+          "create_course_shortcut",
+          "get_desktop_background_notifications",
+          "set_desktop_background_notifications",
+          "share_desktop_link",
           "get_app_update_info",
           "check_native_updater",
           "install_native_update",

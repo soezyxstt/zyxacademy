@@ -40,10 +40,9 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
-                <data android:host="www.zyxacademy.com" />
-                <data android:host="zyxacademy.com" />
-                <data android:host="zyx.academy" />
-                <data android:host="staging.zyxacademy.com" />
+                <data android:host="${zyxAppLinkPrimaryHost}" />
+                <data android:host="${zyxAppLinkAliasHostOne}" />
+                <data android:host="${zyxAppLinkAliasHostTwo}" />
                 <data android:path="/dashboard" />
                 <data android:path="/tutor" />
                 <data android:path="/admin" />
@@ -51,6 +50,8 @@
                 <data android:pathPrefix="/discussions" />
                 <data android:pathPrefix="/dashboard/discussions" />
                 <data android:pathPrefix="/calendar" />
+                <data android:path="/dashboard/schedule" />
+                <data android:pathPrefix="/dashboard/schedule/" />
                 <data android:pathPrefix="/tutor/discussions" />
                 <data android:pathPattern="/tutor/.*/discussions.*" />
                 <data android:pathPrefix="/tutor/schedule" />
