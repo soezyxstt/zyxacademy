@@ -38,3 +38,14 @@ test("self demotion and suspension are rejected, stale status changes cannot ove
   expect((await commit("users.set_status", { id: "student", expectedRevision: student.revision, status: "suspended" })).ok).toBe(true);
   expect((await commit("users.set_status", { id: "student", expectedRevision: student.revision, status: "active" })).error).toBe("REVISION_CONFLICT");
 });
+
+test("user filters apply before pagination and do not search private email", async () => {
+  const result = await call("users.list", { search: "STUDENT", limit: 1 });
+  expect(result.ok).toBe(true);
+  expect(result.data.map((row: { id: string }) => row.id)).toEqual(["student"]);
+  expect(result.data[0].email).toBeUndefined();
+  expect((await call("users.list", { id: "student", status: "active" })).data).toEqual([]);
+  expect((await call("users.list", { id: "student", status: "suspended" })).data).toHaveLength(1);
+  expect((await call("users.list", { search: "example.test" })).data).toEqual([]);
+  expect((await call("users.list", { search: "%" })).data).toEqual([]);
+});

@@ -1232,6 +1232,9 @@ export const operationsCatalog = [
       "videos.list",
       "videos.playlists.create",
       "videos.playlists.list",
+      "videos.playlists.get",
+      "videos.playlists.update",
+      "videos.playlists.delete",
       "videos.update"
     ],
     "status": "partial",

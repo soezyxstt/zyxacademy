@@ -166,6 +166,9 @@ Media listing uses bounded provider pagination. Small media uploads support at m
 | `videos.list` | `videos:read` |
 | `videos.playlists.create` | `videos:write` |
 | `videos.playlists.list` | `videos:read` |
+| `videos.playlists.get` | `videos:read` |
+| `videos.playlists.update` | `videos:write` |
+| `videos.playlists.delete` | `videos:write` |
 | `videos.update` | `videos:write` |
 
 ## Remaining parity and rollout work

@@ -69,3 +69,24 @@ test("academic schedules validate absolute times and protect against stale repla
   const changed = await commit("schedules.update", { ...input, title: "New exam", id: created.data.id, expectedRevision: created.data.revision }); expect(changed.ok).toBe(true);
   expect((await commit("schedules.delete", { id: created.data.id, expectedRevision: created.data.revision })).error).toBe("REVISION_CONFLICT");
 });
+
+test("playlist reads, partial edits, stale revisions and nonempty delete guards", async () => {
+  const created = await commit("videos.playlists.create", { courseId: course.id, title: "Playlist operations", description: "Keep me", orderIndex: 7 });
+  expect(created.ok).toBe(true);
+  const id = created.data.id;
+  const read = await call("videos.playlists.get", { id });
+  expect(read.data.revision).toBe(created.data.revision);
+  const renamed = await commit("videos.playlists.update", { id, expectedRevision: read.data.revision, title: "Renamed playlist" });
+  expect(renamed.ok).toBe(true);
+  expect(renamed.data.description).toBe("Keep me");
+  expect(renamed.data.orderIndex).toBe(7);
+  expect(renamed.data.courseId).toBe(course.id);
+  expect((await commit("videos.playlists.update", { id, expectedRevision: read.data.revision, title: "Stale" })).error).toBe("REVISION_CONFLICT");
+  const vid = await commit("videos.create", { courseId: course.id, playlistId: id, title: "Protected video", videoUrl: "https://example.test/protected" });
+  expect(vid.ok).toBe(true);
+  expect((await commit("videos.playlists.delete", { id, expectedRevision: renamed.data.revision })).error).toBe("DEPENDENCIES_EXIST");
+  expect((await call("videos.get", { id: vid.data.id })).ok).toBe(true);
+  expect((await commit("videos.delete", { id: vid.data.id, expectedRevision: vid.data.revision })).ok).toBe(true);
+  expect((await commit("videos.playlists.delete", { id, expectedRevision: renamed.data.revision })).data.deleted).toBe(true);
+  expect((await call("videos.playlists.get", { id })).error).toBe("NOT_FOUND");
+});

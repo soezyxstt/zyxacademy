@@ -133,3 +133,7 @@ For each addition, update the MCP schema, scope/consent, capability discovery, b
 ## Verification state
 
 This audit used repository reads and static enumeration, with the companion no-query registry measurement described above. It did not write business data, contact providers, open a browser or execute a live model prompt. It introduced no schema, role, scope, deployment or credential changes. The custom token implementation and its focused regression tests are separate work in the same PR. All remaining rows above are open until evidence confirms otherwise.
+
+## Follow-up: bounded target lookup and playlist operations
+
+This follow-up adds optional filters before pagination for users, legacy courses, groups, tokens, schedules, jobs, materials and videos. Token expiry is not a capacity check. Group text search operates on a redacted label. Playlist get/update/delete-empty use the existing video scopes, revision checks and offline catalog invalidation; nonempty playlist deletion and storage deletion remain separate. Two Tutor reschedule checks preserve weekly quota zero, and the web group editor no longer forces a minimum of one. Native editor restrictions, canonical-only course parity, tutorial writes, provider effects, and the other audit findings remain open. Registration and CI evidence are recorded in the corresponding PR; no live deployment is asserted here.

@@ -31,6 +31,12 @@ Pilih hanya skill yang sesuai:
 
 Untuk authoring awal, ambil stage playbook dan `workflow.get_contract`; katalog admin hanya memuat operasi authoring yang memang terdaftar. `admin-plan` memakai dry-run/token konfirmasi, sedangkan `authoring-revision` memakai bootstrap, checksum dan gate review/rilis. Jangan menukar kedua kontrak atau membuat Source Pack untuk tugas admin.
 
+## Temukan target tanpa memindai semua halaman
+
+Gunakan filter pada schema aktif `users.list`, `groups.list`, `tokens.list`, `courses.list`, `materials.list`, `videos.list`, `schedules.list` dan `jobs.list` jika tersedia. Filter dijalankan sebelum limit dan offset. Pencarian nama tidak menerima wildcard atau mencari kode token tersembunyi. Filter expiry token `unexpired` tidak berarti kapasitas masih tersedia. Untuk waktu mulai jadwal, gunakan `startsFrom` inklusif dan `startsBefore` eksklusif dengan zona waktu eksplisit.
+
+Untuk perubahan playlist, baca `videos.playlists.get` atau revision dari daftar, kemudian gunakan `videos.playlists.update` dengan hanya bidang yang perlu diubah. `videos.playlists.delete` hanya menghapus playlist kosong. Jangan otomatis menghapus video untuk mengosongkan playlist tanpa izin pengguna; objek penyimpanan tetap ada.
+
 ## Jalankan perubahan yang diizinkan
 
 Baca target dan revision terkini. Untuk `admin-plan`, kirim payload tepat dengan `dryRun: true` dan `requestKey` unik per perubahan. Periksa dampaknya, lalu jalankan payload/key identik dengan token konfirmasi dan `dryRun: false`. Jangan mengganti target atau isi di bawah token lama. Konflik revision memerlukan pembacaan serta rekonsiliasi; izin tugas tetap berlaku untuk langkah yang sama.
