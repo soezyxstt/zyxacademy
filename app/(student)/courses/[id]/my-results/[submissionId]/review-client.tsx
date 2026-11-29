@@ -18,6 +18,7 @@ export type ExtendedReviewItem = ReviewItem & {
   studentSelectedIndices?: number[];
   correctIndices?: number[];
   acceptableAnswers?: string[];
+  submittedAttachments?: Array<{ fileKey: string; fileName: string; fileSize?: string }>;
   submittedFileKey?: string | null;
   submittedFileName?: string | null;
   submittedFileSize?: string | null;
@@ -107,6 +108,7 @@ export function ReviewClient({
       acceptableAnswers: item.acceptableAnswers,
       userAnswerLabel: item.userAnswer,
       correctAnswerLabel: item.correctAnswerLabel,
+      submittedAttachments: item.submittedAttachments,
       submittedFileKey: item.submittedFileKey ?? null,
       submittedFileName: item.submittedFileName ?? null,
       submittedFileSize: item.submittedFileSize ?? null,

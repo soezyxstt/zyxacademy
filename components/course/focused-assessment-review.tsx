@@ -71,6 +71,7 @@ export type FocusedReviewQuestion = {
   acceptableAnswers?: string[];
   userAnswerLabel?: string;
   correctAnswerLabel?: string;
+  submittedAttachments?: Array<{ fileKey: string; fileName: string; fileSize?: string }>;
   submittedFileKey?: string | null;
   submittedFileName?: string | null;
   submittedFileSize?: string | null;
@@ -550,22 +551,22 @@ export function FocusedAssessmentReview({
               </div>
             )}
 
-            {q.submittedFileName && (
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
+            {(q.submittedAttachments ?? (q.submittedFileName ? [{ fileKey: q.submittedFileKey, fileName: q.submittedFileName, fileSize: q.submittedFileSize }] : [])).map((file) => (
+              <div key={file.fileKey ?? file.fileName} className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-status-success/10 text-status-success">
                     <FileText className="size-4" aria-hidden />
                   </span>
                   <div className="min-w-0">
                     <p className="max-w-[200px] truncate text-body-xs font-bold text-foreground md:max-w-xs">
-                      {q.submittedFileName}
+                      {file.fileName}
                     </p>
                     <p className="text-body-2xs text-muted-foreground">
-                      {q.submittedFileSize || "Lampiran berkas"}
+                      {file.fileSize || "Lampiran berkas"}
                     </p>
                   </div>
                 </div>
-                {q.submittedFileKey ? (
+                {file.fileKey ? (
                   <Button
                     variant="outline"
                     size="xs"
@@ -573,7 +574,7 @@ export function FocusedAssessmentReview({
                     className="gap-1 rounded-md border-border/80 text-muted-foreground hover:text-foreground"
                   >
                     <a
-                      href={`/api/storage/file/${q.submittedFileKey
+                      href={`/api/storage/file/${file.fileKey
                         .split("/")
                         .map(encodeURIComponent)
                         .join("/")}?download=1`}
@@ -586,7 +587,7 @@ export function FocusedAssessmentReview({
                   </Button>
                 ) : null}
               </div>
-            )}
+            ))}
 
             {q.isEssayPending ? (
               <div className="flex items-center gap-2 rounded-lg border border-brand-secondary/30 bg-brand-secondary/5 p-3 text-body-xs text-brand-secondary">

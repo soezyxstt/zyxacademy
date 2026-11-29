@@ -1,5 +1,6 @@
 "use server";
 
+import { shouldReplanAssessmentPublication } from "@/lib/notifications/publication-replan";
 import { recordStaffCourseDisclosures } from "@/lib/gamification/question-exposure";
 import { submitStudentTryout } from "@/lib/student/tryout-submit";
 
@@ -21,7 +22,7 @@ import { lockLegacyMaterialCourse, writeLegacyMaterial } from "@/lib/tutor/legac
 import { assertAuthoringActor } from "@/lib/auth/authoring-actor";
 import { revalidatePath } from "next/cache";
 import { revisionOf } from "@/lib/admin-mcp/revision";
-import { notifyQuizPublishedBestEffort } from "@/lib/notifications/send";
+import { notifyAssessmentPublicationBestEffort, notifyQuizPublishedBestEffort } from "@/lib/notifications/send";
 import { deleteTryoutRecord, lockTryoutExam, saveTryoutQuestionRecord, saveTryoutRecord, tryoutBankQuestionId, type TryoutQuestionFields } from "@/lib/tutor/tryout-authoring";
 import { buildTryoutBankSnapshot } from "@/lib/tutor/tryout-bank-snapshot";
 import {
@@ -345,20 +346,14 @@ export async function saveQuizTemplateAction(
   const openDate = data.openAt ? new Date(data.openAt) : null;
   const closeDate = data.closeAt ? new Date(data.closeAt) : null;
 
+  const publicationPatch = {
+    status: data.status ?? (templateId ? "published" : "draft"),
+    openAt: openDate,
+    closeAt: closeDate,
+    manualStatus: data.manualStatus ?? "scheduled",
+  };
   let shouldNotify = false;
-  let existingStatus: "draft" | "published" | null = null;
-
-  if (templateId) {
-    const existing = await db
-      .select({ status: quizTemplates.status })
-      .from(quizTemplates)
-      .where(eq(quizTemplates.id, templateId))
-      .limit(1);
-    existingStatus = existing[0]?.status ?? null;
-    shouldNotify = data.status === "published" && existingStatus !== "published";
-  } else {
-    shouldNotify = data.status === "published";
-  }
+  let notificationCourseId = courseId;
 
   const requestId = newAuditRequestId();
   const auditBase = {
@@ -373,6 +368,12 @@ export async function saveQuizTemplateAction(
 
   try {
     await db.transaction(async (tx) => {
+      const [previous] = templateId ? await tx.select({
+        status: quizTemplates.status, openAt: quizTemplates.openAt, courseId: quizTemplates.courseId,
+        closeAt: quizTemplates.closeAt, manualStatus: quizTemplates.manualStatus,
+      }).from(quizTemplates).where(eq(quizTemplates.id, templateId)).for("update").limit(1) : [];
+      shouldNotify = shouldReplanAssessmentPublication(previous, publicationPatch);
+      notificationCourseId = previous?.courseId ?? courseId;
       if (templateId) {
         await updateAssessmentWithLegacyProjection(templateId, {
           title: data.title,
@@ -433,7 +434,7 @@ export async function saveQuizTemplateAction(
     await notifyQuizPublishedBestEffort({
       templateId: targetId,
       quizTitle: data.title,
-      courseId,
+      courseId: notificationCourseId,
       quizUrl: `/courses/${courseId}/quiz`,
     });
   }
@@ -752,7 +753,7 @@ export async function toggleQuizTemplateStatusAction(
     await notifyQuizPublishedBestEffort({
       templateId,
       quizTitle: existingTemplate.title,
-      courseId,
+      courseId: existingTemplate.courseId,
       quizUrl: `/courses/${courseId}/quiz`,
     });
   }
@@ -1008,11 +1009,16 @@ export async function saveTryoutAction(
     requestId,
   } as const;
 
+  let publishedNow = false;
   try {
     await db.transaction(async (tx) => {
       const previous = examId ? await lockTryoutExam(tx, legacyCourseId, examId) : null;
       if (examId && !previous) throw new Error("TRYOUT_NOT_FOUND");
-      await saveTryoutRecord(tx, { id: targetId, legacyCourseId, previous }, data);
+      const saved = await saveTryoutRecord(tx, { id: targetId, legacyCourseId, previous }, data);
+      if (shouldReplanAssessmentPublication(previous, saved)) {
+        const [question] = await tx.select({ id: questions.id }).from(questions).where(eq(questions.examId, targetId)).limit(1);
+        publishedNow = Boolean(question);
+      }
 
       await recordTutorMutationAudit({
         ...auditBase,
@@ -1037,6 +1043,7 @@ export async function saveTryoutAction(
     throw err;
   }
 
+  if (publishedNow) await notifyAssessmentPublicationBestEffort({ kind: "tryout", id: targetId, courseId: legacyCourseId });
   revalidatePath(`/tutor/${courseId}/tryouts`);
   revalidatePath(`/courses/${courseId}/tryout`);
   return { success: true, id: targetId };

@@ -5,6 +5,7 @@ import { hasPeran } from "@/lib/auth/authorization";
 import { checkTutorCourseAccess } from "@/lib/auth/tutor-access";
 import { resolveCourseAccess, type CourseAccessDbExecutor } from "@/lib/student/course-access";
 import { isReviewableSubmissionStatus } from "@/lib/tutor/assessment-policy";
+import { hasTryoutFile } from "@/lib/native/academic/grading-snapshot";
 import { slugifySegment } from "./keys";
 
 type Access = { allowed: boolean; owners?: Set<string> };
@@ -31,6 +32,7 @@ export async function authorizeScopedStorageFile(
     const submissionsWithFile = await db.select({
       ownerId: submissions.userId,
       answers: submissions.answersSnapshot,
+      questions: submissions.questionsSnapshot,
       status: submissions.status,
       examId: exams.id,
       courseId: exams.courseId,
@@ -38,13 +40,13 @@ export async function authorizeScopedStorageFile(
       eq(exams.type, "tryout"),
       inArray(exams.status, ["published", "ended"]),
       submissionId ? eq(submissions.id, submissionId) : sql`jsonb_path_exists(
-        ${submissions.answersSnapshot}, '$.* ? (@.type == "essay" && @.fileKey == $key)',
+        ${submissions.answersSnapshot}, '$.* ? (@.type == "essay" && (@.fileKey == $key || @.attachments[*].fileKey == $key))',
         jsonb_build_object('key', ${key}::text), true
       )`,
     ));
     const owners = new Set<string>();
     for (const submission of submissionsWithFile) {
-      if (slugifySegment(submission.examId, "exam") !== examSlug || !hasTryoutFile(submission.answers, key)) continue;
+      if (slugifySegment(submission.examId, "exam") !== examSlug || !hasTryoutFile(submission.questions, submission.answers, key, submission.examId)) continue;
       const allowed = submission.ownerId === userId
         ? (await resolveCourseAccess({ courseId: submission.courseId, userId })).hasFullContentAccess
         : isReviewableSubmissionStatus(submission.status) &&
@@ -81,17 +83,6 @@ export async function authorizeScopedStorageFile(
   const legacy = phase === "pre" ? booking.preSessionAttachments : booking.postSessionAttachments;
   const references = resources.length > 0 ? resources : Array.isArray(legacy) ? legacy : [];
   return { allowed: references.some((reference) => reference && candidates.includes(reference.url)) };
-}
-
-function hasTryoutFile(snapshot: unknown, key: string): boolean {
-  if (typeof snapshot === "string") {
-    try { snapshot = JSON.parse(snapshot); } catch { return false; }
-  }
-  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return false;
-  return Object.values(snapshot).some((answer: unknown) => {
-    const entry = answer as { type?: string; fileKey?: string } | null;
-    return entry?.type === "essay" && entry.fileKey === key;
-  });
 }
 
 export async function canReadGroupFile(booking: { groupId: string; courseId: string }, userId: string, executor?: CourseAccessDbExecutor): Promise<boolean> {

@@ -64,6 +64,9 @@ export function validateTeachingResponse(
 
   const value = parsed.data;
   const violations: SemanticViolation[] = [];
+  const protectedAssessment = context.activeAssessment && !context.allowDirectAnswerReveal;
+  const protectedVisual = (path: string) => violation("PROTECTED_ASSESSMENT_VISUAL", path,
+    "Use the approved textual scaffold without a generated visual that could reveal the answer.");
 
   const evidenceList = [...allowedSources.keys()].map((id) => ({ id }));
   const parsedAnswer = parseFollowupAnswer(value.learnerFacingText);
@@ -109,6 +112,7 @@ export function validateTeachingResponse(
     violations.push(violation("CHECKPOINT_SHAPE_MISSING", "checkForUnderstanding.expectedResponseShape", "The checkpoint must describe the expected response shape."));
   }
   if (value.visualSpec) {
+    if (protectedAssessment) violations.push(protectedVisual("visualSpec"));
     const visual = validateVisualSpec(value.visualSpec, [...allowedSources.keys()]);
     for (const reasonCode of visual.reasonCodes) {
       violations.push(violation("INVALID_VISUAL_CLAIM", "visualSpec", reasonCode));
@@ -123,6 +127,9 @@ export function validateTeachingResponse(
       if (PIPELINE_LANGUAGE.test(learningUiVisibleText(ui))) violations.push(violation("PIPELINE_LANGUAGE_LEAK", "uiSpec", "Internal terminology is not allowed in visible UI."));
       const inspectCanvas = (blocks: typeof ui.blocks) => {
         for (const block of blocks) {
+          if (protectedAssessment && ["graph", "interactive_visual", "image", "scene_3d"].includes(block.type)) {
+            violations.push(protectedVisual("uiSpec"));
+          }
           if (block.type === "graph" || (block.type === "interactive_visual" && block.kind === "canvas")) {
             const result = validateCanvasSpec(block.spec, [...allowedSources.keys()]);
             for (const reason of result.reasonCodes) violations.push(violation("INVALID_UI_CLAIM", "uiSpec", reason));
@@ -134,7 +141,18 @@ export function validateTeachingResponse(
     }
   }
   if (value.canvasSpec) {
+    if (protectedAssessment) violations.push(protectedVisual("canvasSpec"));
     const canvas = validateCanvasSpec(value.canvasSpec, [...allowedSources.keys()]);
+    if (canvas.spec) {
+      const requested = context.responseModifiers.includes("flowchart") ? ["flowchart"]
+        : context.responseModifiers.includes("graph") ? ["function_plot", "data_plot"] : null;
+      if (requested && !requested.includes(canvas.spec.type)) {
+        violations.push(violation("CANVAS_INTENT_MISMATCH", "canvasSpec", "The diagram uses the wrong renderer for the requested visual."));
+      }
+      if (allowedSources.size && !canvas.spec.claimRefs.length) {
+        violations.push(violation("MISSING_CANVAS_SOURCE", "canvasSpec", "Ground the visual in an available canonical source."));
+      }
+    }
     for (const reasonCode of canvas.reasonCodes) {
       violations.push(violation("INVALID_CANVAS_SPEC", "canvasSpec", reasonCode));
     }
@@ -163,7 +181,7 @@ export function createTeachingResponseValidator(
 ): SemanticValidator<PedagogyPromptInput, ZyraTeachingResponse> {
   return {
     id: "zyra-pedagogy-response",
-    version: "3.1.0",
+    version: "3.2.0",
     validate: (response) => validateTeachingResponse(response, context, plan, allowedSources, protectedAnswers).violations,
   };
 }

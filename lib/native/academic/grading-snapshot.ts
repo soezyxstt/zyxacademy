@@ -19,21 +19,44 @@ function fields(value: unknown, keys: readonly string[]) {
   return record;
 }
 
-function tryoutAttachmentKey(answer: unknown, examId?: string) {
-  if (!answer || typeof answer !== "object" || Array.isArray(answer)) return null;
+type Attachment = { fileKey: string; fileName: string; fileSize?: string };
+
+export function readTryoutAttachments(answer: unknown, examId?: string): Attachment[] {
+  if (!answer || typeof answer !== "object" || Array.isArray(answer)) return [];
   const entry = answer as Record<string, unknown>;
-  if (entry.type !== "essay" || typeof entry.fileKey !== "string" || !isSafeKey(entry.fileKey)) return null;
-  if (!/^exams\/[a-z0-9-]+\/attachments\/[a-z0-9][a-z0-9._-]*$/i.test(entry.fileKey)) return null;
-  if (examId && !entry.fileKey.startsWith(`exams/${slugifySegment(examId, "exam")}/attachments/`)) return null;
-  return entry.fileKey;
+  if (entry.type !== "essay") return [];
+  const items = Array.isArray(entry.attachments) ? entry.attachments : [entry];
+  const seen = new Set<string>();
+  return items.flatMap(item => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+    const { fileKey, fileName, fileSize } = item as Record<string, unknown>;
+    if (typeof fileKey !== "string" || !isSafeKey(fileKey) || seen.has(fileKey)
+      || !/^exams\/[a-z0-9-]+\/attachments\/[a-z0-9][a-z0-9._-]*$/i.test(fileKey)
+      || (examId && !fileKey.startsWith(`exams/${slugifySegment(examId, "exam")}/attachments/`))) return [];
+    seen.add(fileKey);
+    return [{ fileKey, fileName: typeof fileName === "string" && fileName.trim() ? fileName : fileKey.split("/").at(-1)!,
+      ...(typeof fileSize === "string" ? { fileSize } : {}) }];
+  });
 }
 
-export function readStoredTryoutGradeAttachment(questions: unknown, answers: unknown, questionId: string, examId: string) {
+function attachmentForQuestion(questions: unknown, answers: unknown, questionId: string, examId: string) {
   const items = decode(questions);
   const raw = decode(answers);
   if (!Array.isArray(items) || !items.some(item => item && item.id === questionId && item.type === "essay") ||
-    !raw || typeof raw !== "object" || Array.isArray(raw) || !Object.hasOwn(raw, questionId)) return null;
-  return tryoutAttachmentKey((raw as Record<string, unknown>)[questionId], examId);
+    !raw || typeof raw !== "object" || Array.isArray(raw) || !Object.hasOwn(raw, questionId)) return [];
+  return readTryoutAttachments((raw as Record<string, unknown>)[questionId], examId);
+}
+
+export function readStoredTryoutGradeAttachment(questions: unknown, answers: unknown, questionId: string, examId: string, index = 0) {
+  if (!Number.isSafeInteger(index) || index < 0) return null;
+  return attachmentForQuestion(questions, answers, questionId, examId)[index]?.fileKey ?? null;
+}
+
+export function hasTryoutFile(questions: unknown, answers: unknown, key: string, examId: string) {
+  const items = decode(questions);
+  if (!Array.isArray(items)) return false;
+  return items.some(item => item && typeof item.id === "string" && item.type === "essay" &&
+    attachmentForQuestion(items, answers, item.id, examId).some(file => file.fileKey === key));
 }
 
 export function projectTryoutSnapshots(questions: unknown, answers: unknown, examId?: string) {
@@ -44,8 +67,9 @@ export function projectTryoutSnapshots(questions: unknown, answers: unknown, exa
   const answersSnapshot = Object.fromEntries(questionsSnapshot.flatMap(({ id, type }) => {
     if (typeof id !== "string" || !raw || typeof raw !== "object" || Array.isArray(raw) || !Object.hasOwn(raw, id)) return [];
     const answer = (raw as Record<string, unknown>)[id];
-    return [[id, { ...fields(answer, ["index", "indices", "text", "fileName", "fileSize"]),
-      ...(type === "essay" && tryoutAttachmentKey(answer, examId) ? { attachmentAvailable: true } : {}) }]];
+    const attachments = type === "essay" ? readTryoutAttachments(answer, examId).map(({ fileName, fileSize }) => ({ fileName, ...(fileSize !== undefined ? { fileSize } : {}) })) : [];
+    return [[id, { ...fields(answer, type === "essay" ? ["index", "indices", "text", "fileName", "fileSize"] : ["index", "indices", "text"]),
+      ...(attachments.length ? { attachmentAvailable: true, ...attachments[0], ...(attachments.length > 1 ? { attachments } : {}) } : {}) }]];
   }));
   return { questionsSnapshot, answersSnapshot };
 }

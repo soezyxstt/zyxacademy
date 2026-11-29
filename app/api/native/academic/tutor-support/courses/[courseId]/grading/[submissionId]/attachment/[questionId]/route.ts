@@ -10,9 +10,11 @@ import { checkCourseMatch, REVIEWABLE_SUBMISSION_STATUSES } from "@/lib/tutor/as
 import type { TryoutGradeAttachment } from "@/packages/academic/tryout-grade-attachment";
 
 export async function GET(request: Request, { params }: { params: Promise<TryoutGradeAttachment> }) {
-  return handleTryoutGradeAttachment(request, await params, {
+  const selector = new URL(request.url).searchParams.get("attachmentIndex");
+  const attachmentIndex = selector === null ? undefined : /^\d+$/.test(selector) ? Number(selector) : NaN;
+  return handleTryoutGradeAttachment(request, { ...await params, attachmentIndex }, {
     session: getAuthSession,
-    find({ courseId, submissionId, questionId }, viewer) {
+    find({ courseId, submissionId, questionId, attachmentIndex }, viewer) {
       return db.transaction(async tx => {
         const access = await requireNativeQuizWriter(tx, { actorId: viewer.user.id, sessionId: viewer.session.id, courseId, role: "tutor" });
         if (!access.courseId) return null;
@@ -26,7 +28,7 @@ export async function GET(request: Request, { params }: { params: Promise<Tryout
             inArray(exams.status, ["published", "ended"]), inArray(submissions.status, [...REVIEWABLE_SUBMISSION_STATUSES]),
           )).limit(1).for("share");
         if (!row || !checkCourseMatch(row.courseId, access.courseId, access.legacyCourseId)) return null;
-        return readStoredTryoutGradeAttachment(row.questions, row.answers, questionId, row.examId);
+        return readStoredTryoutGradeAttachment(row.questions, row.answers, questionId, row.examId, attachmentIndex);
       });
     },
     download(file, key) {

@@ -942,6 +942,18 @@ export function Scene3dViewer({
         ? "cincin"
         : "cakram";
 
+  // Draw labels after all geometry, so a later segment or point cannot obscure them.
+  const labels = [
+    ...primitives.boxes.flatMap(({ center, label }) => label ? [{ ...project(center), label }] : []),
+    ...primitives.segments.flatMap(({ from, to, label }) => {
+      if (!label) return [];
+      const a = project(from);
+      const b = project(to);
+      return [{ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, label }];
+    }),
+    ...primitives.points.flatMap(({ position, label }) => label ? [{ ...project(position), label }] : []),
+  ];
+
   return (
     <div className="space-y-2.5" data-assessment-scene-3d="">
       <div className="overflow-hidden rounded-lg border border-border bg-background">
@@ -1019,7 +1031,6 @@ export function Scene3dViewer({
           {primitives.boxes.map((box, boxIndex) => {
             const stroke = resolveColorToken(box.color);
             const edges = boxEdges(box);
-            const labelPos = project(box.center);
             return (
               <g key={`box-${boxIndex}`}>
                 {edges.map(([start, end], edgeIndex) => {
@@ -1038,16 +1049,6 @@ export function Scene3dViewer({
                     />
                   );
                 })}
-                {box.label ? (
-                  <text
-                    x={labelPos.x}
-                    y={labelPos.y}
-                    textAnchor="middle"
-                    className="fill-foreground text-[11px] font-sans font-semibold"
-                  >
-                    {box.label}
-                  </text>
-                ) : null}
               </g>
             );
           })}
@@ -1067,15 +1068,6 @@ export function Scene3dViewer({
                   strokeWidth={2.2}
                   markerEnd={segment.arrow ? `url(#${arrowMarkerId})` : undefined}
                 />
-                {segment.label ? (
-                  <text
-                    x={(p1.x + p2.x) / 2 + 6}
-                    y={(p1.y + p2.y) / 2 - 6}
-                    className="fill-foreground text-[11px] font-sans font-semibold"
-                  >
-                    {segment.label}
-                  </text>
-                ) : null}
               </g>
             );
           })}
@@ -1086,18 +1078,29 @@ export function Scene3dViewer({
             return (
               <g key={`pt-${index}`}>
                 <circle cx={p.x} cy={p.y} r={4.5} fill={fill} />
-                {point.label ? (
-                  <text
-                    x={p.x + 8}
-                    y={p.y - 6}
-                    className="fill-foreground text-[11px] font-sans font-semibold"
-                  >
-                    {point.label}
-                  </text>
-                ) : null}
               </g>
             );
           })}
+          <g data-scene-labels pointerEvents="none">
+            {labels.map(({ x, y, label }, index) => {
+              if (x < 0 || x > SVG_WIDTH || y < 0 || y > SVG_HEIGHT) return null;
+              const towardLeft = x > SVG_WIDTH / 2;
+              return (
+                <text
+                  key={index}
+                  x={Math.max(8, Math.min(SVG_WIDTH - 8, x + (towardLeft ? -8 : 8)))}
+                  y={Math.max(14, Math.min(SVG_HEIGHT - 8, y - 7))}
+                  textAnchor={towardLeft ? "end" : "start"}
+                  className="fill-foreground stroke-background text-[11px] font-sans font-semibold"
+                  strokeWidth={3}
+                  strokeLinejoin="round"
+                  paintOrder="stroke fill"
+                >
+                  {label}
+                </text>
+              );
+            })}
+          </g>
         </svg>
       </div>
 

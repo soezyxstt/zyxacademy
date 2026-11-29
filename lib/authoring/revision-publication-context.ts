@@ -10,6 +10,8 @@ type ReleaseContext = {
   pdfVerifications?: ReadonlyMap<string, unknown>;
   unchangedProducts?: ReadonlySet<string>;
   dispatchCourses: Set<string>;
+  previouslyPublishedProducts?: ReadonlySet<string>;
+  afterCommit?: Array<() => Promise<void>>;
 };
 const releaseContext = new AsyncLocalStorage<ReleaseContext>();
 export const revisionEntityKey = (type: string, id: string) => JSON.stringify([type, id]);
@@ -39,4 +41,14 @@ export async function dispatchRevisionPublication(courseId: string) {
   const context = releaseContext.getStore();
   if (context) { context.dispatchCourses.add(courseId); return; }
   await dispatchVectorSync(courseId);
+}
+
+export async function afterRevisionPublicationCommit(task: () => Promise<void>) {
+  const context = releaseContext.getStore();
+  if (context) { context.afterCommit?.push(task); return; }
+  await task();
+}
+
+export function wasPublishedInPreviousRevision(type: string, id: string) {
+  return releaseContext.getStore()?.previouslyPublishedProducts?.has(revisionEntityKey(type, id)) ?? false;
 }

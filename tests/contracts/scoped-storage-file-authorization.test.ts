@@ -81,6 +81,40 @@ beforeAll(async () => {
 });
 afterAll(() => client.close());
 
+test("every stored essay file is scoped to the submission and its snapshotted essay question", async () => {
+  const second = "exams/final-exam/attachments/calculation.png";
+  const nonEssay = "exams/final-exam/attachments/not-essay.pdf";
+  const unrelated = "exams/final-exam/attachments/not-in-snapshot.pdf";
+  await testDb.insert(schema.submissions).values({
+    id: "multi-submission", examId: "Final Exam", userId: "student", status: "pending_review",
+    questionsSnapshot: [{ id: "essay", type: "essay" }, { id: "choice", type: "multiple_choice" }],
+    answersSnapshot: {
+      essay: { type: "essay", fileKey: unrelated, attachments: [{ fileKey: tryoutKey, fileName: "essay.pdf" }, { fileKey: second, fileName: "calculation.png" }] },
+      choice: { type: "essay", attachments: [{ fileKey: nonEssay, fileName: "not-essay.pdf" }] },
+    },
+  });
+  try {
+    for (const submission of [null, "multi-submission"]) {
+      expect((await authorizeScopedStorageFile("tryout", second, "student", [second], submission)).allowed).toBe(true);
+      expect((await authorizeScopedStorageFile("tryout", second, "grader", [second], submission)).allowed).toBe(true);
+      expect((await authorizeScopedStorageFile("tryout", second, "outsider", [second], submission)).allowed).toBe(false);
+      for (const key of [nonEssay, unrelated]) {
+        expect((await authorizeScopedStorageFile("tryout", key, "student", [key], submission)).allowed).toBe(false);
+      }
+    }
+    expect((await authorizeScopedStorageFile("tryout", second, "student", [second], "submission")).allowed).toBe(false);
+    const target = { courseId, submissionId: "multi-submission", questionId: "essay", attachmentIndex: 1 };
+    const headers = { [TRYOUT_GRADE_ATTACHMENT_ACCOUNT]: nativeViewer.user.id,
+      [TRYOUT_GRADE_ATTACHMENT_SESSION]: nativeViewer.session.id };
+    expect((await nativeTryoutFile(new Request("https://example.test" + tryoutGradeAttachmentPath(target), { headers }), {
+      params: Promise.resolve(target),
+    })).status).toBe(200);
+  } finally {
+    nativeFileReads = 0;
+    await testDb.delete(schema.submissions).where(eq(schema.submissions.id, "multi-submission"));
+  }
+});
+
 test("native tryout file checks the active grading session and returns bytes only for the stored essay uploader", async () => {
   const target = { courseId, submissionId: "submission", questionId: "q2" };
   const headers = { [TRYOUT_GRADE_ATTACHMENT_ACCOUNT]: nativeViewer.user.id,
