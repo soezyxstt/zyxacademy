@@ -6,8 +6,9 @@ import { relational } from "@/db/relational";
 import { enrollmentTokens, courses } from "@/db/schema";
 import { assertAdmin } from "@/lib/auth/admin-guards";
 import { desc, inArray } from "drizzle-orm";
-import { PACKAGE_PRESETS, type PackageType } from "@/lib/group-constants";
+import type { PackageType } from "@/lib/group-constants";
 import { deleteEnrollmentTokenGroup } from "@/lib/groups/enrollment-token-lifecycle";
+import { GroupQuotaError, resolveGroupQuota, resolveLegacyTokenQuota } from "@/lib/groups/quota-policy";
 
 /**
  * Get all enrollment tokens for the admin panel
@@ -81,7 +82,7 @@ export type TokenQuotaOptions = {
  * Validates that capacity is an integer between 1 and 1000 and quotas are non-negative integers.
  *
  * @param courseIds - List of course IDs to associate with the token and group.
- * @param capacity - Maximum number of students that can redeem this token (1–1000).
+ * @param capacity - Maximum number of students that can redeem this token (1 to 1000).
  * @param quotaConfig - Preset name, numeric total quota, or structured quota options.
  * @param weeklyQuotaArg - Optional weekly sessions limit when quotaConfig is a number.
  * @returns Result object containing the generated token and group ID, or an error message.
@@ -102,32 +103,24 @@ export async function generateEnrollmentToken(
     return { success: false, error: "Kapasitas kelompok harus bilangan bulat antara 1 dan 1000 orang" };
   }
 
-  // Parse quota configuration
-  let totalQuota = 15;
-  let weeklyQuota = 1;
-  let packageType: PackageType = "reguler_15";
-
-  if (typeof quotaConfig === "number") {
-    totalQuota = quotaConfig;
-    weeklyQuota = typeof weeklyQuotaArg === "number" ? weeklyQuotaArg : (totalQuota === 0 ? 0 : 1);
-    packageType = "custom";
-  } else if (typeof quotaConfig === "object" && quotaConfig !== null) {
-    totalQuota = quotaConfig.totalQuotaSessions ?? 15;
-    weeklyQuota = quotaConfig.weeklyQuotaSessions ?? (totalQuota === 0 ? 0 : 1);
-    packageType = "custom";
-  } else if (typeof quotaConfig === "string") {
-    packageType = quotaConfig;
-    const preset = PACKAGE_PRESETS[packageType] || PACKAGE_PRESETS.reguler_15;
-    totalQuota = preset.quota;
-    weeklyQuota = preset.weeklySessions;
-  }
-
-  if (typeof totalQuota !== "number" || !Number.isInteger(totalQuota) || totalQuota < 0) {
-    return { success: false, error: "Total kuota pertemuan harus bilangan bulat minimal 0" };
-  }
-
-  if (typeof weeklyQuota !== "number" || !Number.isInteger(weeklyQuota) || weeklyQuota < 0) {
-    return { success: false, error: "Batas sesi per minggu harus bilangan bulat minimal 0" };
+  let quota: ReturnType<typeof resolveGroupQuota>;
+  try {
+    if (typeof quotaConfig === "number") {
+      quota = resolveLegacyTokenQuota({ totalQuotaSessions: quotaConfig, weeklyQuotaSessions: weeklyQuotaArg });
+    } else if (typeof quotaConfig === "string") {
+      quota = resolveGroupQuota({ packageType: quotaConfig });
+    } else if (quotaConfig && typeof quotaConfig === "object" && !Array.isArray(quotaConfig)) {
+      quota = quotaConfig.packageType === undefined ? resolveLegacyTokenQuota(quotaConfig) : resolveGroupQuota(quotaConfig);
+    } else {
+      throw new GroupQuotaError("INVALID_QUOTA");
+    }
+  } catch (error) {
+    const message = error instanceof GroupQuotaError && error.code === "CUSTOM_QUOTA_REQUIRED"
+      ? "Isi total kuota untuk paket kustom, termasuk 0 jika tanpa pertemuan"
+      : error instanceof GroupQuotaError && error.code === "INVALID_WEEKLY_QUOTA"
+        ? "Batas sesi per minggu tidak boleh melebihi total kuota"
+        : "Paket dan kuota tidak valid. Kuota harus bilangan bulat 0 sampai 100.000";
+    return { success: false, error: message };
   }
 
   // Verify all courses exist
@@ -144,9 +137,9 @@ export async function generateEnrollmentToken(
     const { token, groupId } = await db.transaction((tx) => issueEnrollmentTokenWithGroup(tx, {
       courseIds,
       capacity,
-      totalQuotaSessions: totalQuota,
-      weeklyQuotaSessions: weeklyQuota,
-      packageType,
+      totalQuotaSessions: quota.totalQuotaSessions,
+      weeklyQuotaSessions: quota.weeklyQuotaSessions,
+      packageType: quota.packageType,
     }));
 
     revalidatePath("/admin/tokens");

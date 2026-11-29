@@ -156,6 +156,7 @@ type TryoutAnswer = {
   fileName?: string;
   fileSize?: string;
   attachmentAvailable?: boolean;
+  attachments?: Array<{ fileName: string; fileSize?: string }>;
 };
 
 function decodeSnapshot(snapshot: unknown): unknown {
@@ -194,6 +195,11 @@ export function readAnswers(submission: TutorSubmission) {
       text: typeof answer.text === "string" ? answer.text : "",
       fileName: typeof answer.fileName === "string" ? answer.fileName : "",
       fileSize: typeof answer.fileSize === "string" ? answer.fileSize : "",
+      attachments: question.type === "essay" && Array.isArray(answer.attachments)
+        ? answer.attachments.flatMap(value => {
+          const entry = value as { fileName?: unknown; fileSize?: unknown } | null;
+          return typeof entry?.fileName === "string" ? [{ fileName: entry.fileName, ...(typeof entry.fileSize === "string" ? { fileSize: entry.fileSize } : {}) }] : [];
+        }) : undefined,
       attachmentAvailable: question.type === "essay" && answer.attachmentAvailable === true,
       accepted: Array.isArray(question.acceptableAnswers)
         ? question.acceptableAnswers.filter((entry) => typeof entry === "string")

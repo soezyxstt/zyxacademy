@@ -3,6 +3,8 @@ import { parseSafeLearningUiSpec } from "@/lib/assessment-ui-sdk/validated-spec"
 import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { resolveGroupQuota } from "@/lib/groups/quota-policy";
+import { opsTokenCapacity, opsTokenProposalCapacity, opsTokenQuotaFields } from "./token-input";
 import { type Tool } from "ai";
 import { defineOpsTool, type OpsToolDefinition } from "./ops-tool-definition";
 export type { OpsToolDefinition };
@@ -455,16 +457,16 @@ export const OPS_TOOL_DEFINITIONS: Record<string, OpsToolDefinition<any>> = {
     security: ALL_OPS_AI_TOOL_SECURITY_REGISTRY.propose_create_token,
     inputSchema: z.object({
       courseIds: z.string().describe("Daftar ID mata kuliah dipisah koma (misal: kalkulus-1, fisika-dasar)"),
-      capacity: z.string().describe("Kapasitas kuota anggota kelompok (angka 1 sampai 5)"),
-      packageType: z.string().optional().describe("Tipe paket (opsional, default: reguler_15)"),
+      capacity: opsTokenProposalCapacity,
+      ...opsTokenQuotaFields,
     }),
-    execute: async ({ courseIds, capacity, packageType }, context) => {
+    execute: async ({ courseIds, capacity, ...quotaInput }, context) => {
       const rawCourses = String(courseIds || "")
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean);
-      const cap = Math.max(1, Math.min(5, parseInt(String(capacity || "5"), 10) || 5));
-      const pkg = String(packageType || "reguler_15");
+      const cap = opsTokenProposalCapacity.parse(capacity);
+      const quota = resolveGroupQuota(quotaInput);
 
       if (rawCourses.length === 0) {
         return {
@@ -477,12 +479,14 @@ export const OPS_TOOL_DEFINITIONS: Record<string, OpsToolDefinition<any>> = {
       const stepId = context?.stepId ?? `step-${randomUUID()}`;
 
       const preview: OpsAiProposalPreview = {
-        summary: `1 token pendaftaran (${rawCourses.join(", ")}, kuota ${cap} orang, ${pkg})`,
+        summary: `1 token pendaftaran (${rawCourses.join(", ")}, ${cap} orang, ${quota.totalQuotaSessions} sesi)`,
         targetEntity: rawCourses.join(", "),
         fields: [
           { label: "Mata Kuliah", value: rawCourses.join(", ") },
           { label: "Kapasitas Kelompok", value: `${cap} orang` },
-          { label: "Tipe Paket", value: pkg },
+          { label: "Tipe Paket", value: quota.packageName },
+          { label: "Total Sesi", value: String(quota.totalQuotaSessions) },
+          { label: "Batas Sesi per Minggu", value: String(quota.weeklyQuotaSessions) },
         ],
       };
 
@@ -496,7 +500,9 @@ export const OPS_TOOL_DEFINITIONS: Record<string, OpsToolDefinition<any>> = {
         payload: {
           courseIds: rawCourses,
           capacity: cap,
-          packageType: pkg,
+          packageType: quota.packageType,
+          totalQuotaSessions: quota.totalQuotaSessions,
+          weeklyQuotaSessions: quota.weeklyQuotaSessions,
         },
         preconditions: {
           version: 1,
@@ -1037,7 +1043,8 @@ export const OPS_TOOL_DEFINITIONS: Record<string, OpsToolDefinition<any>> = {
     inputSchema: z.object({
       name: z.string().describe("Nama kelompok belajar"),
       courseIds: z.array(z.string()).describe("Daftar ID mata kuliah"),
-      capacity: z.number().optional().describe("Kapasitas kuota anggota (1-5)"),
+      capacity: opsTokenCapacity.optional(),
+      ...opsTokenQuotaFields,
     }),
     execute: async (input, context) => {
       const res = await executeCreateStudyGroup(input as any, context?.actorId);
@@ -1065,8 +1072,8 @@ export const OPS_TOOL_DEFINITIONS: Record<string, OpsToolDefinition<any>> = {
     security: ALL_OPS_AI_TOOL_SECURITY_REGISTRY.create_enrollment_token,
     inputSchema: z.object({
       courseIds: z.array(z.string()).describe("Daftar ID mata kuliah"),
-      capacity: z.number().describe("Kapasitas kuota anggota (1 sampai 5 orang)"),
-      packageType: z.string().optional().describe("Tipe paket (opsional, default: reguler_15)"),
+      capacity: opsTokenCapacity,
+      ...opsTokenQuotaFields,
     }),
     execute: async (input, context) => {
       const res = await executeCreateEnrollmentToken(input as any, context?.actorId);

@@ -15,6 +15,7 @@ import {
   createInitialTryoutDraft,
   getTryoutDraftStorageKey,
   isTryoutQuestionAnswered,
+  tryoutDraftAttachments,
   validateTryoutDraft,
   type PublicQuestion,
   type TryoutDraftPayload,
@@ -330,4 +331,20 @@ describe("Draft preservation across mobile and desktop ViewportSwitch transition
       readPersistentDraft(storageKey, TRYOUT_DRAFT_VERSION, "local")
     ).toBeNull();
   });
+});
+
+test("tryout draft restores new PDF and image attachments alongside pending legacy files", () => {
+  const attachments = [
+    { fileKey: "same-name-a", fileName: "answer.pdf", receipt: "receipt-a" },
+    { fileKey: "same-name-b", fileName: "answer.pdf", receipt: "receipt-b" },
+    { fileKey: "photo", fileName: "photo.webp", fileSize: "1 MB", receipt: "receipt-c" },
+  ];
+  const valid = validateTryoutDraft({ answers: { essay: {
+    type: "essay", text: "", fileKey: "legacy", fileName: "old.pdf", attachments,
+  } } }, [{ type: "essay", id: "essay", prompt: "Explain", acceptsFile: true, order: 1 }]);
+  const answer = valid?.answers.essay;
+  expect(answer?.type).toBe("essay");
+  if (answer?.type !== "essay") throw new Error("Essay not restored");
+  expect(tryoutDraftAttachments(answer).map((item) => item.fileKey)).toEqual(["legacy", "same-name-a", "same-name-b", "photo"]);
+  expect(answer.attachments).toMatchObject(attachments);
 });

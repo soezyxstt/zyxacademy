@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { db } from "@/db";
 import { groupCourses, groups } from "@/db/schema";
-import { PACKAGE_PRESETS } from "@/lib/group-constants";
+import { GroupQuotaError, resolveGroupQuota } from "./quota-policy";
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type GroupInsert = typeof groups.$inferInsert;
@@ -16,15 +16,12 @@ type GroupInsertFields = Pick<GroupInsert,
 type GroupUpdateFields = Partial<GroupInsertFields> & { usedQuotaSessions?: number };
 
 export async function insertStudyGroupRecord(tx: Transaction, id: string, data: GroupInsertFields, now: Date, semesterEnd: Date) {
-  const packageType = data.packageType || "reguler_15";
-  const preset = PACKAGE_PRESETS[packageType] ?? PACKAGE_PRESETS.reguler_15;
+  const quota = resolveGroupQuota(data);
   await tx.insert(groups).values({
     id,
     name: data.name.trim(),
-    packageType,
-    packageName: data.packageName?.trim() || preset.name,
-    totalQuotaSessions: Math.max(1, data.totalQuotaSessions ?? preset.quota),
-    weeklyQuotaSessions: Math.max(1, data.weeklyQuotaSessions ?? preset.weeklySessions),
+    ...quota,
+    packageName: data.packageName?.trim() || quota.packageName,
     usedQuotaSessions: 0,
     academicYear: data.academicYear?.trim() || "2026/2027",
     semester: data.semester?.trim() || "Ganjil",
@@ -39,14 +36,23 @@ export async function insertStudyGroupRecord(tx: Transaction, id: string, data: 
 export async function updateStudyGroupRecord(tx: Transaction, group: GroupRecord, data: GroupUpdateFields) {
   const update: Partial<GroupInsert> = {};
   if (data.name !== undefined) update.name = data.name.trim();
-  if (data.packageType !== undefined) {
-    update.packageType = data.packageType;
-    if (!data.packageName) update.packageName = PACKAGE_PRESETS[data.packageType]?.name || group.packageName;
+  if ((data.packageType !== undefined && data.packageType !== group.packageType)
+    || (data.totalQuotaSessions !== undefined && data.totalQuotaSessions !== group.totalQuotaSessions)
+    || (data.weeklyQuotaSessions !== undefined && data.weeklyQuotaSessions !== group.weeklyQuotaSessions)) {
+    const quota = resolveGroupQuota({
+      packageType: data.packageType !== undefined ? data.packageType : group.packageType,
+      totalQuotaSessions: data.totalQuotaSessions !== undefined ? data.totalQuotaSessions : group.totalQuotaSessions,
+      weeklyQuotaSessions: data.weeklyQuotaSessions !== undefined ? data.weeklyQuotaSessions : group.weeklyQuotaSessions,
+    });
+    const usedQuotaSessions = data.usedQuotaSessions ?? group.usedQuotaSessions;
+    if (!Number.isSafeInteger(usedQuotaSessions) || usedQuotaSessions < 0 || usedQuotaSessions > quota.totalQuotaSessions) throw new GroupQuotaError("INVALID_QUOTA");
+    Object.assign(update, quota);
   }
   if (data.packageName !== undefined) update.packageName = data.packageName.trim();
-  if (data.totalQuotaSessions !== undefined) update.totalQuotaSessions = Math.max(1, data.totalQuotaSessions);
-  if (data.weeklyQuotaSessions !== undefined) update.weeklyQuotaSessions = Math.max(1, data.weeklyQuotaSessions);
-  if (data.usedQuotaSessions !== undefined) update.usedQuotaSessions = Math.max(0, data.usedQuotaSessions);
+  if (data.usedQuotaSessions !== undefined) {
+    if (!Number.isSafeInteger(data.usedQuotaSessions) || data.usedQuotaSessions < 0 || data.usedQuotaSessions > (update.totalQuotaSessions ?? group.totalQuotaSessions)) throw new GroupQuotaError("INVALID_QUOTA");
+    update.usedQuotaSessions = data.usedQuotaSessions;
+  }
   if (data.academicYear !== undefined) update.academicYear = data.academicYear.trim();
   if (data.semester !== undefined) update.semester = data.semester.trim();
   if (data.startDate !== undefined) update.startDate = data.startDate ? new Date(data.startDate) : null;

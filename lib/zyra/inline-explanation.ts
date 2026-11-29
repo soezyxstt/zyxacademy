@@ -440,7 +440,7 @@ export function buildInlineExplanationSystemPrompt(
     context.intent === "step_by_step"
       ? "Siswa meminta uraian langkah demi langkah. Gunakan tool render_helper_ui dengan blok 'steps' yang ringkas agar tiap langkah jelas."
       : context.intent === "visualize"
-        ? "Siswa meminta VISUALISASI INTERAKTIF. Anda WAJIB memanggil tool render_helper_ui dengan blok 'scene_3d' (untuk volume benda putar, potongan cakram/cincin/kulit tabung, permukaan 3D, atau geometri/vektor 3D) atau blok 'graph' (untuk kurva 2D, turunan, luas daerah, atau fungsi). Jangan hanya menjawab dengan teks atau formula_card saja."
+        ? "Siswa meminta VISUALISASI INTERAKTIF. Anda WAJIB memanggil tool render_helper_ui dengan blok 'scene_3d' (untuk volume benda putar, potongan cakram/cincin/kulit tabung, permukaan 3D, atau geometri/vektor 3D) atau blok 'graph' (untuk kurva 2D, turunan, luas daerah, atau fungsi) jika sumber menyediakan geometri atau data yang diperlukan. Pakai diagram konseptual yang didukung sumber jika cukup. Jika geometri, dimensi, relasi, atau beban belum jelas, sebutkan informasi yang kurang dan jangan mengarang bentuk atau simulasi."
         : context.intent === "explain"
           ? "Siswa meminta penjelasan fokus pada bagian yang disorot. Gunakan bahasa singkat, langsung ke inti, dan panggil render_helper_ui jika kartu rumus, callout, atau langkah singkat membantu pemahaman."
           : "Jawab pertanyaan khusus siswa terkait bagian yang disorot secara ringkas dan tepat sasaran.";
@@ -456,7 +456,7 @@ ATURAN UTAMA:
 2. Jangan pernah menggunakan em dash, en dash, atau tanda seru. Gunakan koma, titik dua, atau titik.
 3. Fokus pada bagian pembahasan yang diblok siswa dan hubungkan dengan soal serta kunci jawaban yang benar.
 4. Gunakan notasi LaTeX ($...$ atau $$...$$) untuk rumus matematika dan fisika.
-5. Gunakan tool 'render_helper_ui' untuk menampilkan atau memperbarui komponen bantuan interaktif (graph, scene_3d, steps, collapsible, callout, formula_card, interactive_visual) saat visualisasi atau struktur bertahap mempermudah pemahaman.
+5. Gunakan tool 'render_helper_ui' untuk menampilkan atau memperbarui komponen bantuan interaktif (graph, scene_3d, steps, collapsible, callout, formula_card, interactive_visual) saat visualisasi atau struktur bertahap mempermudah pemahaman, meskipun siswa tidak meminta visual secara eksplisit. Abaikan visual dekoratif. Jangan menggambar dengan ASCII atau mengklaim komponen telah dirender jika tool tidak berhasil. Tunjukkan dengan singkat apa yang harus diamati dan mengapa. Jangan mengarang komponen atau data yang tidak disebut oleh sumber.
 6. Pada pertanyaan lanjutan, pertahankan konteks UI yang sudah berguna dengan memakai mode 'patch' (upsert_block, remove_block, upsert_step, remove_step) atau 'append'. Gunakan mode 'replace' hanya untuk tampilan awal atau jika siswa meminta pendekatan baru sepenuhnya.
 7. Setelah memanggil 'render_helper_ui', selalu tulis penjelasan teks singkat yang merujuk ke UI bantuan tersebut agar siswa tahu apa yang perlu diperhatikan.
 

@@ -6,7 +6,7 @@ description: Membuat atau memperbarui kuis, tryout, soal tunggal, serta pembahas
 # Kuis, Tryout, dan Pembahasan Modular via MCP
 
 <!-- BEGIN:environment-connection -->
-Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.5.9"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum melakukan perubahan.
+Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.5.10"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum melakukan perubahan.
 
 Panggil nama tool dari `tools/list`. Nama bertitik di skill ini merujuk ke operasi; nama panggilan biasanya mengganti titik dengan `_`, seperti `admin_environment`. Pengecualian: `authoring.get_solution_collection_review_context` memakai `authoring_solution_review_context`. Pertahankan nama bertitik pada argumen `operation` serta identitas konfirmasi dan receipt.
 <!-- END:environment-connection -->
@@ -62,3 +62,5 @@ Saat memperbarui pembahasan yang sudah ada lewat `authoring.update_question_expl
 - Pecah solusi bertahap menurut keputusan dan alasannya. Lipat rincian tambahan tanpa menyembunyikan syarat yang perlu untuk memahami langkah utama.
 - Setiap visual harus menjawab tujuan belajar, memakai model dan rentang yang sah, serta menjelaskan tindakan dan hasil yang perlu diamati. Gunakan notasi matematika yang didukung pada label. Simulasi bukan bukti kebenaran hanya karena schema lolos.
 - Simpan jawaban, petunjuk yang membocorkan jawaban dan keadaan akhir solusi hanya dalam `explanationUi`; jangan memasukkannya ke `promptUi` atau aset prompt.
+
+Publikasi awal yang langsung dapat dikerjakan dapat memberi notifikasi kepada siswa dengan pendaftaran aktif pada mata kuliah tersebut. Simpan sebagai draf jika belum siap diumumkan. Edit soal atau pembahasan bukan publikasi baru. Untuk publikasi awal yang dijadwalkan, notifikasi hanya dapat dikirim setelah waktu buka. Jadwal yang jauh diperiksa berkala. Jika jadwal terbit diedit, pekerjaan yang menyimpan waktu lama dibatalkan dan penjadwalan ulang tidak dijamin. Antrean awal dan pengiriman push diupayakan, tetapi keberhasilan publikasi tidak menjamin push diterima.

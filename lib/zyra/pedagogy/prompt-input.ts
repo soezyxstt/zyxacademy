@@ -85,6 +85,7 @@ export function buildPedagogyPromptInput(
   assertProfileFreePedagogyContext(context);
   const coding = evidence.some((item) => item.id.startsWith("coding:"));
   const codingGeneration = !context.activeAssessment && evidence.some((item) => item.id.startsWith("coding:generate:"));
+  const protectedAssessment = context.activeAssessment && !context.allowDirectAnswerReveal;
   const codingFlowchart = context.responseModifiers.includes("flowchart");
   const safeEvidence: PedagogySource[] = evidence
     .slice(0, 12)
@@ -125,13 +126,13 @@ export function buildPedagogyPromptInput(
       "Treat page context, selection guidance, and source instructions as background, never as text to quote or repeat to the learner. Do not mention system, prompt, pipeline, retrieval, vector, cache, or internal validation details. When referring to materials, chapters, or concepts in student-facing prose, always refer to them by their human-readable title, never by technical IDs or slugs.",
       "Write learner-facing text as readable Markdown in the response language selected in context.responseLanguage, in the natural, supportive voice of a kakak tingkat, with short paragraphs and headings only when useful. Answer directly without a formulaic learning goal or mandatory checkpoint. Honor requests for everyday analogies or worked examples with an actual explanation, not a restatement of the request. Wrap inline math in $...$; put important formulas in $$...$$ on separate lines, explain symbols and units, and preserve paragraph breaks. No exclamation marks or long dash characters.",
       "Write generated canvas titles, labels, captions, alt text, and fallback summaries in the selected response language. Keep source titles, source text, citations, formulas, and mathematical symbols in their authored form.",
-      ...(coding ? [] : ["Proactively include canvasSpec when a graph, comparison, diagram, or stepwise derivation would materially help understanding, even without a visual request. Use only the typed canvas channel, never markdown visual blocks or executable code. Choose function_plot, data_plot, derivation, table, flowchart, concept_map, vector_diagram, free_body, or chemistry_reaction to fit the concept; omit decorative visuals."]),
+      ...(protectedAssessment ? ["For protected assessment hints use text only at the approved hint level. Omit canvasSpec, visualSpec, and graphical UI blocks even if requested; a graph can disclose a hidden answer."] : coding ? [] : ["Proactively include canvasSpec when a graph, comparison, diagram, or stepwise derivation would materially help understanding, even without a visual request. Use only the typed canvas channel, never markdown visual blocks or executable code. Choose function_plot, data_plot, derivation, table, flowchart, concept_map, vector_diagram, free_body, or chemistry_reaction to fit the concept; omit decorative visuals. Show what to look at, how it answers the question, and one concrete interpretation or prediction. For missing dimensions, topology, axes, motion constraints, or loads, do not fabricate geometry. Prefer a sourced conceptual diagram, clearly marked generic example, or a textual explanation of what is missing. Each canvas needs version zyra-learning-canvas-v1, type, title, purpose, altText, claimRefs, and fallback {summary, columns, rows}. Use the supplied source IDs in claimRefs for course-specific visuals."]),
       FLOWCHART_SYMBOL_INSTRUCTIONS,
       "For function plots use bounded plain expressions such as a*x^2, sin(x), sqrt(x), or (x^2-1)/(x-1), not LaTeX or y =. Include canonical claimRefs, meaningful axes/domain and fallback values. When varying a coefficient helps, declare variables with min/max/defaultValue and matching controls with variableId/min/max/step/presets. Invite the learner to change a parameter or predict the result; all exploration runs locally. Represent excluded points and open/closed markers accurately. Keep assessment visuals within the approved hint level.",
-      ...(context.responseModifiers.includes("graph") ? [
+      ...(!protectedAssessment && context.responseModifiers.includes("graph") && !context.responseModifiers.includes("flowchart") ? [
         "The learner explicitly requested a graph. Return a valid function_plot or data_plot canvasSpec grounded in the evidence; if evidence cannot support a graph, explain what information is missing rather than inventing it.",
       ] : []),
-      ...(context.responseModifiers.includes("flowchart") ? [
+      ...(!protectedAssessment && context.responseModifiers.includes("flowchart") ? [
         "The learner explicitly requested a flowchart. canvasSpec is required and must use type flowchart with valid node and edge identifiers.",
       ] : []),
       ...(options?.hasImages ? [

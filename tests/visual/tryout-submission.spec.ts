@@ -25,9 +25,12 @@ for (const mode of ["rejected", "exception", "custom-timeout"] as const) {
       contentType: "text/html",
       body: '<!doctype html><html lang="id"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div></html>',
     }));
-    await page.route(`${origin}/api/exams/attachments`, (route) => route.fulfill({
-      json: { success: true, key: "exams/fixture-exam/attachments/answer.pdf", fileName: "answer.pdf", fileSize: "10 B" },
-    }));
+    await page.route(`${origin}/api/exams/attachments`, (route) => {
+      const body = route.request().postData() ?? "";
+      const name = body.includes('filename="diagram.png"') ? "diagram.png" : "answer.pdf";
+      expect(body).toContain('name="questionId"');
+      return route.fulfill({ json: { success: true, key: `exams/fixture-exam/attachments/${name}`, fileName: name, fileSize: "0.01 MB", receipt: "fixture-receipt" } });
+    });
     await page.goto(origin);
     await page.addStyleTag({ content: fixture.styles });
     await page.evaluate(({ mode, custom }) => {
@@ -58,8 +61,12 @@ for (const mode of ["rejected", "exception", "custom-timeout"] as const) {
     const essay = page.locator("textarea");
     await essay.fill("Saya gunakan bilangan genap.");
     if (!custom) {
-      await page.locator('input[type="file"]').setInputFiles({ name: "answer.pdf", mimeType: "application/pdf", buffer: Buffer.from("fixture") });
+      await page.locator('input[type="file"]').setInputFiles([
+        { name: "answer.pdf", mimeType: "application/pdf", buffer: Buffer.from("fixture") },
+        { name: "diagram.png", mimeType: "image/png", buffer: Buffer.from("fixture") },
+      ]);
       await expect(page.getByText("answer.pdf", { exact: true })).toBeVisible();
+      await expect(page.getByText("diagram.png", { exact: true })).toBeVisible();
     }
     const openConfirmation = async () => {
       const submit = page.getByRole("button", { name: "Kumpulkan jawaban", exact: true });
@@ -97,6 +104,13 @@ for (const mode of ["rejected", "exception", "custom-timeout"] as const) {
     const afterFailure = await status();
     expect(afterFailure.destination).toBeNull();
     expect(afterFailure.requests).toHaveLength(1);
+    if (!custom) {
+      const essayAnswer = Object.values(afterFailure.requests[0]).find((value) => (value as { type?: string })?.type === "essay");
+      expect(essayAnswer).toMatchObject({ attachments: [
+        { fileName: "answer.pdf", receipt: "fixture-receipt" },
+        { fileName: "diagram.png", receipt: "fixture-receipt" },
+      ] });
+    }
     if (custom) {
       await page.clock.runFor(3000);
       expect((await status()).requests).toHaveLength(1);

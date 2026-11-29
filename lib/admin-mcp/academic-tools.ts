@@ -88,8 +88,46 @@ export function registerAcademicTools(server: McpServer, principal: McpPrincipal
   }
   read("videos.get", "videos:read", z.object({ id: adminId }), "Lihat metadata video tanpa URL penyimpanan.", async ({ id }) => videoView(await video(id)));
   read("videos.playlists.list", "videos:read", z.object({ courseId: adminId, ...adminPagination }), "Daftar playlist video.", async ({ courseId, limit, offset }) => (await db.select().from(courseVideoPlaylists).where(eq(courseVideoPlaylists.courseId, courseId)).orderBy(asc(courseVideoPlaylists.id)).limit(limit).offset(offset)).map(row => ({ ...row, revision: revisionOf(row) })));
+  async function playlist(id: string, source: Source = db) {
+    const [row] = await source.select().from(courseVideoPlaylists).where(eq(courseVideoPlaylists.id, id)).limit(1);
+    if (!row) throw new AdminMcpError("NOT_FOUND");
+    return row;
+  }
+  async function lockPlaylist(id: string, tx: AdminTransaction) {
+    // A parent row lock also blocks concurrent video foreign-key inserts while checking emptiness.
+    const [row] = await tx.select().from(courseVideoPlaylists).where(eq(courseVideoPlaylists.id, id)).limit(1).for("update");
+    if (!row) throw new AdminMcpError("NOT_FOUND");
+    return row;
+  }
+  read("videos.playlists.get", "videos:read", z.object({ id: adminId }), "Lihat metadata playlist dan revisinya.", async ({ id }) => {
+    const row = await playlist(id);
+    return { ...row, revision: revisionOf(row) };
+  });
   write("videos.playlists.create", "videos:write", z.object({ courseId: adminId, title: z.string().trim().min(1).max(500), description: z.string().max(10000).nullable().default(null), orderIndex: z.number().int().nonnegative().default(0) }), "Buat playlist video.", async (tx, input) => {
     await course(input.courseId, tx); const [row] = await tx.insert(courseVideoPlaylists).values({ ...input, id: crypto.randomUUID() }).returning(); await recordOfflineChange(tx, { kind: "video_catalog", courseId: input.courseId, action: "invalidate" }); return { ...row, revision: revisionOf(row) };
+  });
+  write("videos.playlists.update", "videos:write", z.object({ id: adminId, expectedRevision: adminRevision, title: z.string().trim().min(1).max(500).optional(), description: z.string().max(10000).nullable().optional() }), "Ubah judul atau deskripsi playlist. Bidang yang tidak diisi dipertahankan.", async (tx, { id, expectedRevision, title, description }) => {
+    const old = await lockPlaylist(id, tx); expectRevision(old, expectedRevision);
+    if (title === undefined && description === undefined) throw new AdminMcpError("INVALID_INPUT");
+    const [row] = await tx.update(courseVideoPlaylists).set({
+      ...(title !== undefined ? { title } : {}),
+      ...(description !== undefined ? { description: description?.trim() || null } : {}),
+      updatedAt: new Date(),
+    }).where(eq(courseVideoPlaylists.id, id)).returning();
+    await recordOfflineChange(tx, { kind: "video_catalog", courseId: old.courseId, action: "invalidate" });
+    return { ...row, revision: revisionOf(row) };
+  });
+  write("videos.playlists.delete", "videos:write", z.object({ id: adminId, expectedRevision: adminRevision }), "Hapus playlist kosong saja. Video yang masih ada harus ditangani secara eksplisit; objek penyimpanan tidak dihapus.", async (tx, input) => {
+    const old = await lockPlaylist(input.id, tx); expectRevision(old, input.expectedRevision);
+    const children = await tx.select({ id: courseVideos.id }).from(courseVideos).where(eq(courseVideos.playlistId, input.id)).limit(1);
+    if (children.length) throw new AdminMcpError("DEPENDENCIES_EXIST");
+    await tx.delete(courseVideoPlaylists).where(eq(courseVideoPlaylists.id, input.id));
+    await recordOfflineChange(tx, { kind: "video_catalog", courseId: old.courseId, action: "delete" });
+    return { id: input.id, deleted: true };
+  }, async input => {
+    const row = await playlist(input.id);
+    const children = await db.select({ id: courseVideos.id }).from(courseVideos).where(eq(courseVideos.playlistId, input.id)).limit(1);
+    return { id: row.id, courseId: row.courseId, title: row.title, revision: revisionOf(row), hasVideos: children.length > 0, requiresEmptyPlaylist: true };
   });
   write("videos.create", "videos:write", videoDefinition, "Tambahkan video HTTPS ke playlist dalam mata kuliah yang sama.", async (tx, input) => {
     await validateVideo(tx, input); const [row] = await tx.insert(courseVideos).values({ ...input, id: crypto.randomUUID(), uploadedBy: principal.userId }).returning(); await recordOfflineChange(tx, { kind: "video_catalog", courseId: input.courseId, action: "invalidate" }); return videoView(row);

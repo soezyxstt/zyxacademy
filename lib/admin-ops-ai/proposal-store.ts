@@ -19,6 +19,8 @@ import { relational } from "@/db/relational";
 import { auditMutasi, courses, mataKuliah, courseMaterials, zyraProposals } from "@/db/schema";
 import { inArray, eq, and, gt } from "drizzle-orm";
 import { generateEnrollmentToken } from "@/app/(admin)/admin/(academic)/tokens/actions";
+import { resolveGroupQuota } from "@/lib/groups/quota-policy";
+import type { PackageType } from "@/lib/group-constants";
 import {
   executeBatchCreateChapters,
   type BatchCreateChaptersInput,
@@ -129,11 +131,12 @@ export function computeProposalDiffHash(input: {
 // ============================================================================
 
 async function defaultCreateTokenExecutor(
-  payload: { courseIds: string[]; capacity: number; packageType?: string },
+  payload: { courseIds: string[]; capacity: number; packageType?: PackageType; totalQuotaSessions?: number; weeklyQuotaSessions?: number },
   _context: { actorId: string; proposalId: string }
 ): Promise<{ success: boolean; result?: Record<string, unknown>; error?: string }> {
-  const { courseIds, capacity, packageType = "reguler_15" } = payload;
-  const res = await generateEnrollmentToken(courseIds, capacity, packageType as any);
+  const { courseIds, capacity } = payload;
+  const quota = resolveGroupQuota(payload);
+  const res = await generateEnrollmentToken(courseIds, capacity, quota);
   if (!res.success) {
     return {
       success: false,
@@ -148,6 +151,9 @@ async function defaultCreateTokenExecutor(
       capacity: (res as any).capacity ?? capacity,
       groupId: (res as any).groupId,
       expiresAt: (res as any).expiresAt,
+      packageType: quota.packageType,
+      totalQuotaSessions: quota.totalQuotaSessions,
+      weeklyQuotaSessions: quota.weeklyQuotaSessions,
       message: "Token aktivasi berhasil dibuat.",
     },
   };

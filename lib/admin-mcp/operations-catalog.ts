@@ -1232,6 +1232,9 @@ export const operationsCatalog = [
       "videos.list",
       "videos.playlists.create",
       "videos.playlists.list",
+      "videos.playlists.get",
+      "videos.playlists.update",
+      "videos.playlists.delete",
       "videos.update"
     ],
     "status": "partial",
@@ -1579,7 +1582,7 @@ export const operationsCatalog = [
       "tokens.revoke"
     ],
     "status": "partial",
-    "reason": "Related MCP operations are implemented; this source may contain additional UI actions. See docs/operations/admin-mcp.md for exact supported boundaries."
+    "reason": "MCP and Ops AI share tokens.create with explicit custom total and weekly quotas, including zero, and capacities from 1 to 1000. Token strings require the separate access:secrets:read scope; browser Ops AI excludes reveal. tokens.revoke expires a token, while destructive token/group deletion remains an Admin action. Read groups.inspect for stored quota values. See docs/audit/admin-operations-coverage-2026-11-29.md for remaining gaps."
   },
   {
     "source": "app/(admin)/admin/(academic)/tokens/page.tsx",
@@ -1592,7 +1595,7 @@ export const operationsCatalog = [
       "tokens.revoke"
     ],
     "status": "partial",
-    "reason": "Related MCP operations are implemented; this source may contain additional UI actions. See docs/operations/admin-mcp.md for exact supported boundaries."
+    "reason": "MCP and Ops AI share tokens.create with explicit custom total and weekly quotas, including zero, and capacities from 1 to 1000. Token strings require the separate access:secrets:read scope; browser Ops AI excludes reveal. tokens.revoke expires a token, while destructive token/group deletion remains an Admin action. Read groups.inspect for stored quota values. See docs/audit/admin-operations-coverage-2026-11-29.md for remaining gaps."
   },
   {
     "source": "app/(admin)/admin/(academic)/tutorial-pka/actions.ts",

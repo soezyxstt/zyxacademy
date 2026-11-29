@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState, type ReactNode } from "react";
+import React, { useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import {
@@ -711,6 +711,19 @@ export function AssessmentStepsContainerView({
   const isPaginated = !collapsible && totalSteps > 1 && !showAll;
   const clampedIndex = Math.max(0, Math.min(activeIndex, Math.max(0, totalSteps - 1)));
   const activeTabValue = String(clampedIndex);
+  const navigationAnchor = useRef<HTMLDivElement>(null);
+  const navigationBar = useRef<HTMLDivElement>(null);
+
+  function selectStep(index: number) {
+    if (index === clampedIndex || index < 0 || index >= totalSteps) return;
+    const anchor = navigationAnchor.current;
+    const bar = navigationBar.current;
+    // Once pinned, restore the start of the reading panel before replacing its content.
+    if (anchor && bar && bar.getBoundingClientRect().top > anchor.getBoundingClientRect().top + 1) {
+      anchor.scrollIntoView({ block: "start", inline: "nearest", behavior: "instant" });
+    }
+    setActiveIndex(index);
+  }
 
   return (
     <section className="space-y-3" data-assessment-steps-paginated={isPaginated ? "true" : "false"}>
@@ -765,7 +778,7 @@ export function AssessmentStepsContainerView({
             if (next === null) return;
             const parsed = Number.parseInt(next, 10);
             if (Number.isFinite(parsed)) {
-              setActiveIndex(Math.max(0, Math.min(parsed, totalSteps - 1)));
+              selectStep(parsed);
             }
           }}
           className="space-y-3"
@@ -807,12 +820,13 @@ export function AssessmentStepsContainerView({
             </div>
           </div>
 
-          <div role="group" aria-label="Navigasi langkah" className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-y border-border/60 py-1">
+          <div ref={navigationAnchor} aria-hidden className="assessment-step-anchor" />
+          <div ref={navigationBar} role="group" aria-label="Navigasi langkah" className="assessment-step-navigation grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-y border-border/60 py-1">
             <button
               type="button"
-              disabled={clampedIndex <= 0}
-              onClick={() => setActiveIndex((prev) => Math.max(0, prev - 1))}
-              className="inline-flex min-h-10 items-center justify-self-start gap-1 text-body-xs font-medium text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+              aria-disabled={clampedIndex <= 0}
+              onClick={() => selectStep(clampedIndex - 1)}
+              className="inline-flex min-h-10 items-center justify-self-start gap-1 text-body-xs font-medium text-muted-foreground transition-colors hover:text-foreground aria-disabled:cursor-default aria-disabled:opacity-40"
             >
               <ChevronLeft className="size-3.5" aria-hidden />
               <span>Langkah sebelumnya</span>
@@ -822,9 +836,9 @@ export function AssessmentStepsContainerView({
             </span>
             <button
               type="button"
-              disabled={clampedIndex >= totalSteps - 1}
-              onClick={() => setActiveIndex((prev) => Math.min(totalSteps - 1, prev + 1))}
-              className="inline-flex min-h-10 items-center justify-self-end gap-1 text-body-xs font-medium text-brand-primary transition-colors hover:text-brand-primary/80 disabled:pointer-events-none disabled:opacity-40"
+              aria-disabled={clampedIndex >= totalSteps - 1}
+              onClick={() => selectStep(clampedIndex + 1)}
+              className="inline-flex min-h-10 items-center justify-self-end gap-1 text-body-xs font-medium text-brand-primary transition-colors hover:text-brand-primary/80 aria-disabled:cursor-default aria-disabled:opacity-40"
             >
               <span>Langkah berikutnya</span>
               <ChevronRight className="size-3.5" aria-hidden />

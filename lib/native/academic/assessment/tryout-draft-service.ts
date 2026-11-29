@@ -1,3 +1,4 @@
+import { shouldReplanAssessmentPublication } from "@/lib/notifications/publication-replan";
 import "server-only";
 
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -84,9 +85,15 @@ async function persistTryoutMetadata(slug: string, examId: string | null, draft:
         requestDigest, revision,
       },
     }, tx);
-    return { examId: id, revision, legacyCourseId, courseId: identity.primaryId };
+    const [question] = shouldReplanAssessmentPublication(previous, saved)
+      ? await tx.select({ id: questions.id }).from(questions).where(eq(questions.examId, id)).limit(1)
+      : [];
+    return { examId: id, revision, legacyCourseId, courseId: identity.primaryId, publication: question ? saved.title : undefined };
   });
 
+  if (result.publication) await (await import("@/lib/notifications/send")).notifyAssessmentPublicationBestEffort({
+    kind: "tryout", id: result.examId, courseId: result.legacyCourseId,
+  });
   revalidatePath(`/admin/courses/${encodeURIComponent(slug)}/tryouts`);
   const affectedCourses = statusAware ? new Set([result.legacyCourseId, result.courseId]) : [result.legacyCourseId];
   for (const courseId of affectedCourses) {

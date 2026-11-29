@@ -15,6 +15,18 @@ The existing `/api/mcp/authoring` endpoint now registers admin domain tools alon
 
 See [agent-first content operations](agent-first-content.md) for registered capability discovery, structured scope recovery, own-operation receipts, shared blog revision checks and public media resolution. Repository plugin 0.5.0 adds five focused skills without changing environment identity or automatically granting scopes.
 
+## Token session counts and Ops AI
+
+`tokens.create` and group create/update accept whole session counts from `0` through `100000`. Use `packageType: "custom"` and an explicit `totalQuotaSessions` for a requested custom count. The named presets still supply 15, 30, or 45 sessions when their numeric quotas are omitted. Custom totals must not silently fall back to 15. During creation or when supplying a new total, an omitted `weeklyQuotaSessions` follows the resolved total; an explicit weekly value must be between zero and that total. Metadata-only group edits preserve existing quotas. A zero total means no tutorial sessions and stores a zero weekly quota. Course access still follows the token's courses and expiry.
+
+Ops AI supports two creation paths, each requiring approval. For ordinary course, capacity and quota requests, prefer `propose_create_token`: its confirmed result returns the exact new activation code to the existing copy-token card. Use the shared `tokens.create` operation when the request needs a custom group name, dates or academic period. The shared approval shows the resolved total and weekly quota. The MCP handler returns metadata without the activation code; the browser approval result retains the new token's ID. Read `tokens.get` to obtain `groupId`, then `groups.inspect` to verify stored quotas.
+
+Both paths preserve the numeric total and weekly quota and accept capacities from 1 to 1000. Invalid values fail instead of silently limiting a request to five members. For a code created through the shared path, open `/admin/tokens` or use MCP `tokens.reveal` with `access:secrets:read`; that operation remains outside the browser Ops bridge. Do not fetch a bulk token list or create another token just to retrieve one code. The preexisting legacy token-list disclosure differs from the shared bridge and remains an audit finding, not a new secret grant from this change.
+
+These changes require the updated server. The packaged admin skill source documents the same rules; publishing its mirror, updating the server's skill pin, and refreshing an installed host remain separate release steps. No scopes, OAuth consent, target binding, mutation receipt rules or feature flags change.
+
+See the [operations coverage audit](../audit/admin-operations-coverage-2026-11-29.md) for other gaps. The source catalog marks files, not individual action coverage; a `partial` entry does not establish complete Admin parity.
+
 ## External effects
 
 `admin_operation_jobs` is the durable outbox. The existing Deno Inngest registry runs `admin-operations-outbox` every minute, processes at most 25 queued jobs and allows only one function instance at a time. Jobs bind the originating live admin session, OAuth client, resource, required scopes and environment. Enqueue and execution both check persisted OAuth consent, including secondary response-read permission for exports. Revoked or narrowed consent prevents queued provider effects. Manual/session connections cannot delegate these admin provider operations; legacy jobs without client/resource binding fail closed. No bearer token is stored. Missing provider configuration fails before an effect.
@@ -154,6 +166,9 @@ Media listing uses bounded provider pagination. Small media uploads support at m
 | `videos.list` | `videos:read` |
 | `videos.playlists.create` | `videos:write` |
 | `videos.playlists.list` | `videos:read` |
+| `videos.playlists.get` | `videos:read` |
+| `videos.playlists.update` | `videos:write` |
+| `videos.playlists.delete` | `videos:write` |
 | `videos.update` | `videos:write` |
 
 ## Remaining parity and rollout work

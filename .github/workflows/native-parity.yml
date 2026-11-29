@@ -1,6 +1,7 @@
 name: Native component parity
 
 on:
+  # React Native development is paused. Keep device CI available on demand.
   workflow_dispatch:
     inputs:
       include_ios:
@@ -11,43 +12,6 @@ on:
         description: Capture historical public page fixtures for diagnostics
         type: boolean
         default: false
-  pull_request:
-    paths:
-      - 'apps/mobile-native/**'
-      - 'packages/**'
-      - 'app/globals.css'
-      - 'components/logo.tsx'
-      - 'lib/links.ts'
-      - 'messages/*/notifications.json'
-      - 'messages/*/student.json'
-      - 'components/navigation/student/student-nav-model.ts'
-      - 'components/navigation/student/student-mobile-hrefs.mjs'
-      - 'components/notifications/notification-inbox-panel.tsx'
-      - 'components/notifications/notification-bell.tsx'
-      - 'lib/date-utils.ts'
-      - 'lib/date-utils/**'
-      - 'lib/pka-config.ts'
-      - 'public/brand/zyx-logo-symbol-*.svg'
-      - 'components/ui/**'
-      - 'tests/visual/ui-parity-web/**'
-      - 'tests/unit/expo-*.test.ts'
-      - 'tests/unit/form-native-entry-routes.test.ts'
-      - 'tests/unit/native-*.test.ts'
-      - 'tests/unit/progress-parity.test.ts'
-      - 'tests/unit/avatar-parity.test.ts'
-      - 'tests/visual/fixtures/fonts/**'
-      - 'scripts/native-parity/**'
-      - 'scripts/native-readiness/**'
-      - 'public/founders/adi.jpeg'
-      - '.maestro/native-parity/**'
-      - '.github/workflows/native-parity.yml'
-      - 'postcss.config.mjs'
-      - 'tsconfig.json'
-      - 'lib/native/haptics.ts'
-      - 'lib/native/runtime.ts'
-      - 'lib/utils.ts'
-      - 'package.json'
-      - 'bun.lock'
 
 permissions:
   contents: read

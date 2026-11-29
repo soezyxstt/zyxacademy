@@ -2,7 +2,7 @@
 const reads = new Set([
   "analytics.overview", "analytics.courses", "settings.feature_flags",
   "courses.get", "courses.list", "chapters.get", "chapters.list", "chapters.order",
-  "materials.get", "materials.list", "videos.get", "videos.list", "videos.playlists.list",
+  "materials.get", "materials.list", "videos.get", "videos.list", "videos.playlists.list", "videos.playlists.get",
   "groups.get", "groups.inspect", "groups.list", "groups.members.list",
   "users.get", "users.list", "enrollments.get", "enrollments.list", "tokens.get", "tokens.list",
   "blog.list", "blog.search", "blog.get", "blog.get_edit_context", "blog.validate",
@@ -20,10 +20,10 @@ const approvals = new Set([
   "links.create", "links.update", "links.delete",
   "courses.create", "courses.update", "courses.archive",
   "chapters.create", "chapters.update", "chapters.reorder", "chapters.archive",
-  "materials.update_metadata", "videos.playlists.create", "videos.create", "videos.update", "videos.delete",
+  "materials.update_metadata", "videos.playlists.create", "videos.playlists.update", "videos.playlists.delete", "videos.create", "videos.update", "videos.delete",
   "groups.create", "groups.update", "groups.set_status", "groups.members.add", "groups.members.remove", "groups.adjust_quota",
   "schedules.create", "schedules.update", "schedules.delete",
-  "users.set_status", "users.set_roles", "tokens.revoke",
+  "users.set_status", "users.set_roles", "tokens.create", "tokens.revoke",
 ]);
 
 // Editing a template leaves existing forms intact. A grant covers one existing preset.

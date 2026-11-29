@@ -9,10 +9,11 @@ import {
   user,
   studentQuizAttempts,
 } from "@/db/schema";
-import { eq, desc, inArray, and, ilike, or } from "drizzle-orm";
+import { eq, desc, ilike, or } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { getSemesterEndDate } from "@/lib/utils";
-import { PACKAGE_PRESETS, type PackageType } from "@/lib/group-constants";
+import { resolveGroupQuota, type GroupQuotaInput } from "@/lib/groups/quota-policy";
+import { opsTokenCapacity } from "./token-input";
 
 export interface ListStudyGroupsInput {
   courseId?: string;
@@ -94,11 +95,10 @@ export async function executeListStudyGroups(input: ListStudyGroupsInput) {
   };
 }
 
-export interface CreateStudyGroupInput {
+export interface CreateStudyGroupInput extends GroupQuotaInput {
   name: string;
   courseIds: string[];
   capacity?: number;
-  packageType?: PackageType;
 }
 
 export async function executeCreateStudyGroup(input: CreateStudyGroupInput, actorId?: string) {
@@ -108,8 +108,7 @@ export async function executeCreateStudyGroup(input: CreateStudyGroupInput, acto
     throw new Error("Pilih setidaknya satu mata kuliah untuk kelompok belajar.");
   }
 
-  const packageType = input.packageType || "reguler_15";
-  const preset = PACKAGE_PRESETS[packageType] || PACKAGE_PRESETS.reguler_15;
+  const quota = resolveGroupQuota(input);
   const groupId = `grp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const now = new Date();
   const endDate = getSemesterEndDate(now);
@@ -118,10 +117,7 @@ export async function executeCreateStudyGroup(input: CreateStudyGroupInput, acto
     await tx.insert(groups).values({
       id: groupId,
       name,
-      packageType,
-      packageName: preset.name,
-      totalQuotaSessions: preset.quota,
-      weeklyQuotaSessions: preset.weeklySessions,
+      ...quota,
       usedQuotaSessions: 0,
       academicYear: "2026/2027",
       semester: "Ganjil",
@@ -141,8 +137,8 @@ export async function executeCreateStudyGroup(input: CreateStudyGroupInput, acto
   });
 
   return {
-    summary: `Kelompok belajar '${name}' (ID: ${groupId}) berhasil dibuat dengan paket '${preset.name}' untuk ${input.courseIds.length} mata kuliah.`,
-    data: { id: groupId, name, packageType, courses: input.courseIds },
+    summary: `Kelompok belajar '${name}' (ID: ${groupId}) berhasil dibuat dengan paket '${quota.packageName}' untuk ${input.courseIds.length} mata kuliah.`,
+    data: { id: groupId, name, ...quota, courses: input.courseIds },
   };
 }
 
@@ -178,19 +174,17 @@ export async function executeAssignTutorToGroup(input: AssignTutorToGroupInput, 
   };
 }
 
-export interface CreateEnrollmentTokenInput {
+export interface CreateEnrollmentTokenInput extends GroupQuotaInput {
   courseIds: string[];
   capacity: number;
-  packageType?: PackageType;
 }
 
 export async function executeCreateEnrollmentToken(input: CreateEnrollmentTokenInput, _actorId?: string) {
   const rawCourses = input.courseIds.map((s) => s.trim().toLowerCase()).filter(Boolean);
   if (rawCourses.length === 0) throw new Error("Pilih setidaknya satu mata kuliah.");
 
-  const capacity = Math.max(1, Math.min(5, input.capacity || 5));
-  const packageType = input.packageType || "reguler_15";
-  const preset = PACKAGE_PRESETS[packageType] || PACKAGE_PRESETS.reguler_15;
+  const capacity = opsTokenCapacity.parse(input.capacity);
+  const quota = resolveGroupQuota(input);
 
   const now = new Date();
   const expiresAt = getSemesterEndDate(now);
@@ -204,10 +198,7 @@ export async function executeCreateEnrollmentToken(input: CreateEnrollmentTokenI
     await tx.insert(groups).values({
       id: groupId,
       name: `Kelompok Token ${tokenString}`,
-      packageType,
-      packageName: preset.name,
-      totalQuotaSessions: preset.quota,
-      weeklyQuotaSessions: preset.weeklySessions,
+      ...quota,
       usedQuotaSessions: 0,
       startDate: now,
       endDate: expiresAt,
@@ -248,6 +239,7 @@ export async function executeCreateEnrollmentToken(input: CreateEnrollmentTokenI
       capacity,
       courses: rawCourses,
       expiresAt: expiresAt.toISOString(),
+      ...quota,
     },
   };
 }
