@@ -37,6 +37,10 @@ for (const platform of ["android", "windows", "web"] as const) {
     const dialog = page.getByRole("dialog", { name: "Tambah pintasan" });
     const confirm = dialog.getByRole("button", { name: "Tambah pintasan" });
     await expect(confirm).toBeEnabled();
+    const accent = await dialog.locator("canvas").evaluate(canvas =>
+      Array.from((canvas as HTMLCanvasElement).getContext("2d")!.getImageData(96, 134, 1, 1).data),
+    );
+    expect(accent).toEqual([204, 84, 43, 255]);
     await page.screenshot({ path: info.outputPath(`course-shortcut-${platform}-dialog.png`), animations: "disabled", fullPage: false });
     await confirm.click();
     await expect(dialog.getByRole("status")).toContainText(platform === "android" ? "Konfirmasikan" : "ditambahkan ke desktop");

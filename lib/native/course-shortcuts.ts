@@ -1,4 +1,4 @@
-import { nativeColors } from "@/packages/design-tokens/native-colors";
+import { nativeColors, nativeLinkInks } from "@/packages/design-tokens/native-colors";
 import { getCapacitor, getTauri } from "./runtime";
 
 export const COURSE_SHORTCUT_SIZE = 192;
@@ -98,5 +98,9 @@ export async function renderCourseShortcutIcon(canvas: HTMLCanvasElement, title:
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(monogram, size / 2, size / 2, size * 0.58);
+  ctx.fillStyle = nativeLinkInks["brand-secondary"];
+  ctx.beginPath();
+  ctx.roundRect(size / 2 - 15, size / 2 + 35, 30, 6, 3);
+  ctx.fill();
   return canvas.toDataURL("image/png").split(",")[1] ?? "";
 }
