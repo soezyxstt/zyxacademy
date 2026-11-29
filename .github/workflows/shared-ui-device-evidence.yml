@@ -1,16 +1,7 @@
 name: Shared UI device evidence
 
 on:
-  pull_request:
-    branches: [soezyxst/react-native-monorepo]
-    paths:
-      - 'apps/mobile-native/features/shared-ui/**'
-      - 'apps/mobile-native/app/internal/shared-ui-reference/**'
-      - 'packages/native-parity/shared-ui/**'
-      - 'tests/visual/native-parallel/shared-ui/**'
-      - '.maestro/native-parallel/shared-ui/**'
-      - '.github/workflows/shared-ui-device-evidence.yml'
-      - 'scripts/native-parity/relative_*.py'
+  # React Native development is paused. Keep device CI available on demand.
   workflow_dispatch:
     inputs:
       include_ios:
