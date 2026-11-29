@@ -353,6 +353,7 @@ export async function saveQuizTemplateAction(
     manualStatus: data.manualStatus ?? "scheduled",
   };
   let shouldNotify = false;
+  let notificationCourseId = courseId;
 
   const requestId = newAuditRequestId();
   const auditBase = {
@@ -368,10 +369,11 @@ export async function saveQuizTemplateAction(
   try {
     await db.transaction(async (tx) => {
       const [previous] = templateId ? await tx.select({
-        status: quizTemplates.status, openAt: quizTemplates.openAt,
+        status: quizTemplates.status, openAt: quizTemplates.openAt, courseId: quizTemplates.courseId,
         closeAt: quizTemplates.closeAt, manualStatus: quizTemplates.manualStatus,
       }).from(quizTemplates).where(eq(quizTemplates.id, templateId)).for("update").limit(1) : [];
       shouldNotify = shouldReplanAssessmentPublication(previous, publicationPatch);
+      notificationCourseId = previous?.courseId ?? courseId;
       if (templateId) {
         await updateAssessmentWithLegacyProjection(templateId, {
           title: data.title,
@@ -432,7 +434,7 @@ export async function saveQuizTemplateAction(
     await notifyQuizPublishedBestEffort({
       templateId: targetId,
       quizTitle: data.title,
-      courseId,
+      courseId: notificationCourseId,
       quizUrl: `/courses/${courseId}/quiz`,
     });
   }
@@ -751,7 +753,7 @@ export async function toggleQuizTemplateStatusAction(
     await notifyQuizPublishedBestEffort({
       templateId,
       quizTitle: existingTemplate.title,
-      courseId,
+      courseId: existingTemplate.courseId,
       quizUrl: `/courses/${courseId}/quiz`,
     });
   }
