@@ -12,7 +12,9 @@ test("desktop camera falls back to choosing a file if camera access is denied", 
     });
   });
   await page.goto("/visual-fixtures/discussions?question=study");
-  await page.getByRole("button", { name: "Ambil foto", exact: true }).click();
+  await page.getByRole("textbox", { name: "Tulis pesan" }).fill("Draf kamera");
+  expect(await page.evaluate(() => [window.isSecureContext, typeof navigator.mediaDevices?.getUserMedia, Boolean(window.__TAURI_INTERNALS__)])).toEqual([true, "function", true]);
+  await page.getByRole("button", { name: "Foto soal", exact: true }).click();
   const camera = page.getByRole("dialog", { name: "Ambil foto" });
   await expect(camera.getByRole("alert")).toContainText("Kamera tidak tersedia");
   const fileChooser = page.waitForEvent("filechooser");

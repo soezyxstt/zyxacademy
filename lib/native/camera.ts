@@ -19,7 +19,7 @@ const DEFAULT_QUALITY = 0.86;
 
 export function canUseDesktopCamera(): boolean {
   return typeof window !== "undefined" && typeof navigator !== "undefined" &&
-    Boolean(getTauri() && navigator.mediaDevices?.getUserMedia && window.isSecureContext);
+    Boolean(getTauri() && typeof navigator.mediaDevices?.getUserMedia === "function" && window.isSecureContext);
 }
 
 export function hasNativeCameraBridge(): boolean {

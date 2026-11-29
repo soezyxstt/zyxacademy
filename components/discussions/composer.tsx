@@ -487,9 +487,9 @@ export function DiscussionComposer({ draft, update, channelId, questionId, zyraU
             {canAskZyra && zyraUnscoped !== undefined && <p>{t(viewer.role === "student" ? zyraUnscoped ? "zyraUnscopedFreeText" : "zyraFreeText" : "zyraImages")}</p>}
             {canAskZyra && viewer.role === "student" && <p>{t("zyraQuota")}</p>}
           </PopoverContent></Popover>
-          {desktopCameraOpen && <DesktopCameraDialog open onOpenChange={setDesktopCameraOpen} onPhoto={(photo) => {
+          <DesktopCameraDialog open={desktopCameraOpen} onOpenChange={setDesktopCameraOpen} onPhoto={(photo) => {
             if (!editingDisabled) void addFiles([photo]);
-          }} onPickFile={() => { if (!editingDisabled) fileRef.current?.click(); }} />}
+          }} onPickFile={() => { if (!editingDisabled) fileRef.current?.click(); }} />
           {onUpload && <><ToolButton label={t("takePhoto")} icon={Camera} disabled={editingDisabled || draft.images.length >= MAX_IMAGES} onClick={openCamera} />
           <input ref={cameraRef} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={editingDisabled} className="sr-only" tabIndex={-1} onChange={pickImages} />
           <ToolButton label={t("addImage")} icon={ImagePlus} disabled={editingDisabled || draft.images.length >= MAX_IMAGES} onClick={() => fileRef.current?.click()} />

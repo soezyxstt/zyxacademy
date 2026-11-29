@@ -293,9 +293,9 @@ export const ZyraAttachmentComposer = React.forwardRef<ZyraAttachmentComposerHan
       onDragOver={(event) => event.preventDefault()}
       onDrop={handleDrop}
     >
-      {desktopCameraOpen && <DesktopCameraDialog open onOpenChange={setDesktopCameraOpen} onPhoto={(photo) => {
+      <DesktopCameraDialog open={desktopCameraOpen} onOpenChange={setDesktopCameraOpen} onPhoto={(photo) => {
         if (!disabled) addPreparedFiles([photo]);
-      }} onPickFile={() => { if (!disabled) inputRef.current?.click(); }} />}
+      }} onPickFile={() => { if (!disabled) inputRef.current?.click(); }} />
       <input
         ref={inputRef}
         type="file"
