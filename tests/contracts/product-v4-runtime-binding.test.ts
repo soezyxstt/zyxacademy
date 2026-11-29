@@ -46,22 +46,26 @@ const learningUiValidationRuntimeFiles = ["lib/assessment-ui-sdk/schema.ts", "li
 const learningUiRenderRuntimeFiles = ["lib/materials/learning-ui-static.ts", "lib/assessment-ui-sdk/kinematics-physics.ts", "lib/assessment-ui-sdk/statics-thermo-solver.ts", "components/course/product-learning-ui-visual.tsx", "components/course/assessment-ui-sdk/scene-3d-viewer.tsx", "components/ui-sdk/button.tsx", "components/ui-sdk/tooltip.tsx"] as const;
 const learningUiPackageManifests = ["node_modules/@ui-sdk/core/package.json", "node_modules/@ui-sdk/react/package.json", "node_modules/@json-render/core/package.json", "node_modules/@json-render/react/package.json", "node_modules/planck/package.json", "node_modules/recharts/package.json"] as const;
 
-test("extracted article and query runtime dependencies remain in the API source trace", async () => {
+test("extracted article and query runtime dependencies remain in scoped V4 API source traces without bloating all API routes", async () => {
   const { default: createConfig } = await import("../../next.config");
   const nextConfig = await createConfig();
-  const includes = nextConfig.outputFileTracingIncludes?.["/api/**"] ?? [];
-  for (const path of [...articleReadingRuntimeFiles, ...learningUiValidationRuntimeFiles, ...learningUiRenderRuntimeFiles]) expect(PRODUCT_V4_RUNTIME_FILES).toContain(path);
-  for (const path of [...articleReadingRuntimeFiles, ...articleReadingPackageManifests, ...learningUiValidationRuntimeFiles, ...learningUiRenderRuntimeFiles, ...learningUiPackageManifests]) {
-    expect(fs.existsSync(path)).toBe(true);
-    expect(includes.some(pattern => new Bun.Glob(pattern).match(`./${path}`)), path).toBe(true);
-  }
-  for (const path of ["lib/bundle/product-import-id.mjs", "lib/bundle/product-v4-verification-reuse.ts", "lib/compute/product-v4-execution.ts"] as const) {
-    expect(PRODUCT_V4_RUNTIME_FILES).toContain(path);
-    expect(includes.some(pattern => new Bun.Glob(pattern).match(`./${path}`)), path).toBe(true);
-  }
-  for (const path of ["lib/zyra/canvas/validator.ts", "lib/tutor/visual-contracts.ts", "lib/flowchart.ts", ...markdownValidationRuntimeFiles, ...learningUiValidationRuntimeFiles] as const) {
-    expect(PRODUCT_V4_LOGIC_RUNTIME_FILES).toContain(path);
-    expect(includes.some(pattern => new Bun.Glob(pattern).match(`./${path}`)), path).toBe(true);
+  expect(nextConfig.outputFileTracingIncludes?.["/api/**"]).toBeUndefined();
+  expect(nextConfig.outputFileTracingIncludes?.["/*"]).toBeUndefined();
+  for (const route of ["/api/mcp/authoring", "/api/admin/bundles/**", "/api/admin/products/**", "/api/authoring/**"] as const) {
+    const includes = nextConfig.outputFileTracingIncludes?.[route] ?? [];
+    for (const path of [...articleReadingRuntimeFiles, ...learningUiValidationRuntimeFiles, ...learningUiRenderRuntimeFiles]) expect(PRODUCT_V4_RUNTIME_FILES).toContain(path);
+    for (const path of [...articleReadingRuntimeFiles, ...articleReadingPackageManifests, ...learningUiValidationRuntimeFiles, ...learningUiRenderRuntimeFiles, ...learningUiPackageManifests]) {
+      expect(fs.existsSync(path)).toBe(true);
+      expect(includes.some(pattern => new Bun.Glob(pattern).match(`./${path}`)), `${route}:${path}`).toBe(true);
+    }
+    for (const path of ["lib/bundle/product-import-id.mjs", "lib/bundle/product-v4-verification-reuse.ts", "lib/compute/product-v4-execution.ts"] as const) {
+      expect(PRODUCT_V4_RUNTIME_FILES).toContain(path);
+      expect(includes.some(pattern => new Bun.Glob(pattern).match(`./${path}`)), `${route}:${path}`).toBe(true);
+    }
+    for (const path of ["lib/zyra/canvas/validator.ts", "lib/tutor/visual-contracts.ts", "lib/flowchart.ts", ...markdownValidationRuntimeFiles, ...learningUiValidationRuntimeFiles] as const) {
+      expect(PRODUCT_V4_LOGIC_RUNTIME_FILES).toContain(path);
+      expect(includes.some(pattern => new Bun.Glob(pattern).match(`./${path}`)), `${route}:${path}`).toBe(true);
+    }
   }
 });
 

@@ -3,6 +3,7 @@ import "server-only";
 import { and, count, desc, eq, inArray, ne } from "drizzle-orm";
 import { cache } from "react";
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import { blogArticles } from "@/db/schema";
 import { storage } from "@/lib/storage";
 import {
@@ -24,7 +25,7 @@ export type MarketingBlogCard = Pick<typeof blogArticles.$inferSelect, keyof typ
 export async function readMarketingBlogList(category: BlogCategory | null, page: number, staff: boolean) {
   const status = staff ? inArray(blogArticles.status, ["published", "draft"]) : eq(blogArticles.status, "published");
   const filter = (value: BlogCategory | null) => and(status, value ? eq(blogArticles.category, value) : undefined);
-  const cards = (value: BlogCategory | null, limit: number, offset = 0) => db.query.blogArticles.findMany({
+  const cards = (value: BlogCategory | null, limit: number, offset = 0) => relational(db).query.blogArticles.findMany({
     columns: cardColumns,
     where: filter(value),
     orderBy: [desc(blogArticles.publishedAt), desc(blogArticles.createdAt), desc(blogArticles.id)],
@@ -50,20 +51,20 @@ export async function readMarketingBlogList(category: BlogCategory | null, page:
   };
 }
 
-export const readPublishedBlogArticle = cache(async (slug: string) => db.query.blogArticles.findFirst({
+export const readPublishedBlogArticle = cache(async (slug: string) => relational(db).query.blogArticles.findFirst({
   columns: { ...cardColumns, content: true },
   where: and(eq(blogArticles.slug, slug), eq(blogArticles.status, "published")),
   with: { author: { columns: { name: true } } },
 }));
 
-export const readStaffBlogArticle = cache(async (slug: string) => db.query.blogArticles.findFirst({
+export const readStaffBlogArticle = cache(async (slug: string) => relational(db).query.blogArticles.findFirst({
   columns: { ...cardColumns, content: true },
   where: eq(blogArticles.slug, slug),
   with: { author: { columns: { name: true } } },
 }));
 
 export function readRelatedPublishedBlogArticles(articleId: string) {
-  return db.query.blogArticles.findMany({
+  return relational(db).query.blogArticles.findMany({
     columns: cardColumns,
     where: and(eq(blogArticles.status, "published"), ne(blogArticles.id, articleId)),
     orderBy: [desc(blogArticles.publishedAt)],

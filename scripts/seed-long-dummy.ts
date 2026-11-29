@@ -1,9 +1,10 @@
 import { db } from "../db";
+import { relational } from "../db/relational";
 import { blogArticles } from "../db/schema";
 import { nanoid } from "nanoid";
 
 async function main() {
-  const existingUser = await db.query.user.findFirst();
+  const existingUser = await relational(db).query.user.findFirst();
   if (!existingUser) {
     console.log("No user found.");
     return;

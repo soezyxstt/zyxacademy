@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import { studentMaterialProgress, websiteMaterials, progress as legacyProgress } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { randomUUID } from "crypto";
@@ -126,7 +127,7 @@ export async function updateMaterialProgress(progress: {
   // Trigger completion events if progress crosses 90%
   if (isNowCompleted && !wasPreviouslyCompleted) {
     try {
-      const existingLegacy = await db.query.progress.findFirst({
+      const existingLegacy = await relational(db).query.progress.findFirst({
         where: and(
           eq(legacyProgress.userId, progress.studentId),
           eq(legacyProgress.materialId, progress.materialId)

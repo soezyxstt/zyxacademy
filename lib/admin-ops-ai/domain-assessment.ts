@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import {
   quizTemplates,
   aiQuestionBank,
@@ -271,7 +272,7 @@ export async function executeUpdateQuiz(input: UpdateQuizInput, _actorId?: strin
   const quizId = input.quizId.trim();
   if (!quizId) throw new Error("ID Kuis wajib diisi.");
 
-  const existing = await db.query.quizTemplates.findFirst({ where: eq(quizTemplates.id, quizId) });
+  const existing = await relational(db).query.quizTemplates.findFirst({ where: eq(quizTemplates.id, quizId) });
   if (!existing) throw new Error(`Kuis dengan ID '${quizId}' tidak ditemukan.`);
 
   const updates: Partial<typeof quizTemplates.$inferInsert> = {};
@@ -386,7 +387,7 @@ export async function executePublishQuestion(input: PublishQuestionInput, actorI
   const cleanId = input.questionId.trim();
   if (!cleanId) throw new Error("ID Soal wajib diisi.");
 
-  const existing = await db.query.aiQuestionBank.findFirst({ where: eq(aiQuestionBank.id, cleanId) });
+  const existing = await relational(db).query.aiQuestionBank.findFirst({ where: eq(aiQuestionBank.id, cleanId) });
   if (!existing) throw new Error(`Soal '${cleanId}' tidak ditemukan.`);
 
   rejectQuestionVisualReferences([{ prompt: existing.prompt, options: Array.isArray(existing.options) ? existing.options.map(String) : [], explanation: existing.explanation }]);
@@ -409,7 +410,7 @@ export async function executeGetQuizInsights(input: GetQuizInsightsInput) {
   const cleanId = input.quizId.trim();
   if (!cleanId) throw new Error("ID Kuis wajib diisi.");
 
-  const quiz = await db.query.quizTemplates.findFirst({ where: eq(quizTemplates.id, cleanId) });
+  const quiz = await relational(db).query.quizTemplates.findFirst({ where: eq(quizTemplates.id, cleanId) });
   if (!quiz) throw new Error(`Kuis '${cleanId}' tidak ditemukan.`);
 
   const attempts = await db
@@ -449,13 +450,13 @@ export async function executeResetQuizAttempt(input: ResetQuizAttemptInput, acto
   let attemptToReset = null;
 
   if (input.attemptId) {
-    attemptToReset = await db.query.studentQuizAttempts.findFirst({
+    attemptToReset = await relational(db).query.studentQuizAttempts.findFirst({
       where: eq(studentQuizAttempts.id, input.attemptId.trim()),
     });
   } else if (input.userId && input.quizId) {
     const cleanUserId = input.userId.trim();
     const cleanQuizId = input.quizId.trim().toLowerCase();
-    attemptToReset = await db.query.studentQuizAttempts.findFirst({
+    attemptToReset = await relational(db).query.studentQuizAttempts.findFirst({
       where: and(
         eq(studentQuizAttempts.studentId, cleanUserId),
         eq(studentQuizAttempts.templateId, cleanQuizId)
@@ -464,7 +465,7 @@ export async function executeResetQuizAttempt(input: ResetQuizAttemptInput, acto
     });
   } else if (input.userId) {
     const cleanUserId = input.userId.trim();
-    attemptToReset = await db.query.studentQuizAttempts.findFirst({
+    attemptToReset = await relational(db).query.studentQuizAttempts.findFirst({
       where: eq(studentQuizAttempts.studentId, cleanUserId),
       orderBy: [desc(studentQuizAttempts.startedAt)],
     });

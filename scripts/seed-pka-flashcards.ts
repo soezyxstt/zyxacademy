@@ -1,3 +1,4 @@
+import { relational } from "@/db/relational";
 /**
  * Seeds dummy chapters, master teaching documents, flashcard sets, and flashcards
  * for the Tutorial PKA course so that developers/testers can try the flashcard
@@ -24,11 +25,11 @@ import { eq } from "drizzle-orm";
   }
 
   // 2. Resolve a user for createdById
-  let systemUser = await db.query.user.findFirst({
+  let systemUser = await relational(db).query.user.findFirst({
     where: eq(user.role, "admin"),
   });
   if (!systemUser) {
-    systemUser = await db.query.user.findFirst();
+    systemUser = await relational(db).query.user.findFirst();
   }
   if (!systemUser) {
     const userId = "pka-system-user";

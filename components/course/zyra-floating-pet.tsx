@@ -103,18 +103,21 @@ export function ZyraFloatingPet({ state, onOpen, cosmeticId }: { cosmeticId?: st
       const storedAnchor = window.localStorage.getItem(POSITION_KEY) as ZyraPetAnchor | null;
       snapTo(storedAnchor && ["top-left", "top-right", "bottom-left", "bottom-right"].includes(storedAnchor) ? storedAnchor : "bottom-right");
     };
-    const handleDomChange = () => {
+    const handleNavResize = () => {
       const nextInset = mobileBottomInset();
       if (nextInset !== lastBottomInset) {
         handleResize();
       }
     };
     window.addEventListener("resize", handleResize);
-    const observer = typeof MutationObserver !== "undefined" ? new MutationObserver(handleDomChange) : null;
-    observer?.observe(document.body, { childList: true, subtree: true });
+    const bottomNav = document.querySelector("[data-mobile-bottom-nav]");
+    const resizeObserver = bottomNav && typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(handleNavResize)
+      : null;
+    if (bottomNav && resizeObserver) resizeObserver.observe(bottomNav);
     return () => {
       window.removeEventListener("resize", handleResize);
-      observer?.disconnect();
+      resizeObserver?.disconnect();
       if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
     };
   }, [snapTo]);

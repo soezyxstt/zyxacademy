@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import {
   groups,
   groupCourses,
@@ -20,7 +21,7 @@ export interface ListStudyGroupsInput {
 }
 
 export async function executeListStudyGroups(input: ListStudyGroupsInput) {
-  const groupRows = await db.query.groups.findMany({
+  const groupRows = await relational(db).query.groups.findMany({
     with: {
       courses: {
         with: {
@@ -156,10 +157,10 @@ export async function executeAssignTutorToGroup(input: AssignTutorToGroupInput, 
   if (!groupId) throw new Error("ID Kelompok wajib diisi.");
   if (!tutorId) throw new Error("ID Tutor wajib diisi.");
 
-  const targetGroup = await db.query.groups.findFirst({ where: eq(groups.id, groupId) });
+  const targetGroup = await relational(db).query.groups.findFirst({ where: eq(groups.id, groupId) });
   if (!targetGroup) throw new Error(`Kelompok belajar '${groupId}' tidak ditemukan.`);
 
-  const tutor = await db.query.user.findFirst({ where: eq(user.id, tutorId) });
+  const tutor = await relational(db).query.user.findFirst({ where: eq(user.id, tutorId) });
   if (!tutor) throw new Error(`Tutor dengan ID '${tutorId}' tidak ditemukan.`);
 
   // Update group notes or assign via audit
@@ -257,7 +258,7 @@ export interface ListEnrollmentTokensInput {
 }
 
 export async function executeListEnrollmentTokens(input: ListEnrollmentTokensInput) {
-  const tokens = await db.query.enrollmentTokens.findMany({
+  const tokens = await relational(db).query.enrollmentTokens.findMany({
     with: {
       tokenCourses: {
         with: {
@@ -344,7 +345,7 @@ export async function executeDiagnoseStudentAccess(input: DiagnoseStudentAccessI
 
   const targetUser = matchedUsers[0];
 
-  const memberships = await db.query.groupMembers.findMany({
+  const memberships = await relational(db).query.groupMembers.findMany({
     where: eq(groupMembers.userId, targetUser.id),
     with: {
       group: {

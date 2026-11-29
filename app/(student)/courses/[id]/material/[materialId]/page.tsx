@@ -21,6 +21,7 @@ import {
   getCourseTermIndex,
 } from "@/lib/course-utils";
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import { aiMaterialInstances, artikel, diktatMateri, diktats, courseMaterials, websiteMaterials, progress, studentMaterialProgress } from "@/db/schema";
 import { eq, and, notLike, or } from "drizzle-orm";
 import { storage } from "@/lib/storage";
@@ -236,7 +237,7 @@ async function fetchMaterial(
   }
 
   try {
-    const dbMaterial = await db.query.aiMaterialInstances.findFirst({
+    const dbMaterial = await relational(db).query.aiMaterialInstances.findFirst({
       where: and(
         eq(aiMaterialInstances.id, materialId),
         eq(aiMaterialInstances.courseId, compatibilityCourseId),
@@ -248,7 +249,7 @@ async function fetchMaterial(
     if (dbMaterial) {
       const scopedIds = Array.isArray(dbMaterial.chapterIds) ? dbMaterial.chapterIds : [];
       const fullMaterial = canAccessCourseContent(access.policy, "article", scopedIds)
-        ? await db.query.aiMaterialInstances.findFirst({
+        ? await relational(db).query.aiMaterialInstances.findFirst({
             where: and(eq(aiMaterialInstances.id, materialId), eq(aiMaterialInstances.courseId, compatibilityCourseId), notLike(aiMaterialInstances.title, "[DRAF]%")),
             with: { sections: { orderBy: (s, { asc }) => [asc(s.orderIndex)], with: { chunks: { orderBy: (c, { asc }) => [asc(c.orderIndex)] } } } },
           })

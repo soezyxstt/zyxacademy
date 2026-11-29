@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import { enrollmentTokens, courses } from "@/db/schema";
 import { assertAdmin } from "@/lib/auth/admin-guards";
 import { desc, inArray } from "drizzle-orm";
@@ -14,7 +15,7 @@ import { deleteEnrollmentTokenGroup } from "@/lib/groups/enrollment-token-lifecy
 export async function getEnrollmentTokens() {
   await assertAdmin();
 
-  const tokens = await db.query.enrollmentTokens.findMany({
+  const tokens = await relational(db).query.enrollmentTokens.findMany({
     with: {
       tokenCourses: {
         with: {
@@ -130,7 +131,7 @@ export async function generateEnrollmentToken(
   }
 
   // Verify all courses exist
-  const courseRecords = await db.query.courses.findMany({
+  const courseRecords = await relational(db).query.courses.findMany({
     where: inArray(courses.id, courseIds),
   });
 

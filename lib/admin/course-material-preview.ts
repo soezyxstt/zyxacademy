@@ -1,5 +1,6 @@
 import { and, eq, inArray, notLike, or } from "drizzle-orm";
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import {
   aiMaterialInstances,
   artikel,
@@ -393,7 +394,7 @@ export async function getAdminCourseMaterialPreview(
     db.select().from(diktats).where(and(eq(diktats.id, materialId), inArray(diktats.courseId, compatibleIds))).limit(1),
     db.select().from(websiteMaterials).where(and(eq(websiteMaterials.id, materialId), inArray(websiteMaterials.courseId, compatibleIds))).limit(1),
     db.select().from(courseMaterials).where(and(eq(courseMaterials.id, materialId), inArray(courseMaterials.courseId, compatibleIds))).limit(1),
-    db.query.aiMaterialInstances.findFirst({
+    relational(db).query.aiMaterialInstances.findFirst({
       where: and(eq(aiMaterialInstances.id, materialId), inArray(aiMaterialInstances.courseId, compatibleIds), notLike(aiMaterialInstances.title, "[DRAF]%")),
       with: { sections: { orderBy: (section, { asc }) => [asc(section.orderIndex)], with: { chunks: { orderBy: (chunk, { asc }) => [asc(chunk.orderIndex)] } } } },
     }),

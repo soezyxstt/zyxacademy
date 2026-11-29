@@ -1,5 +1,6 @@
 import { getAllFeatureFlagsStatus } from "@/lib/feature-flags";
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import {
   user,
   pengguna,
@@ -34,7 +35,7 @@ export async function executeUpdateUserRole(input: UpdateUserRoleInput, actorId?
     throw new Error("Pilih setidaknya satu peran ('admin', 'tutor', atau 'murid').");
   }
 
-  const targetUser = await db.query.user.findFirst({ where: eq(user.id, userId) });
+  const targetUser = await relational(db).query.user.findFirst({ where: eq(user.id, userId) });
   if (!targetUser) throw new Error(`Pengguna dengan ID '${userId}' tidak ditemukan.`);
 
   await db.transaction(async tx => {
@@ -88,7 +89,7 @@ export async function executeToggleUserStatus(input: ToggleUserStatusInput, _act
   const userId = input.userId.trim();
   if (!userId) throw new Error("ID Pengguna wajib diisi.");
 
-  const targetUser = await db.query.user.findFirst({ where: eq(user.id, userId) });
+  const targetUser = await relational(db).query.user.findFirst({ where: eq(user.id, userId) });
   if (!targetUser) throw new Error(`Pengguna dengan ID '${userId}' tidak ditemukan.`);
 
   await db.transaction(async tx => {
@@ -183,9 +184,9 @@ export async function executeCreatePkaAnnouncement(input: CreatePkaAnnouncementI
   if (!title || !content) throw new Error("Judul dan isi pengumuman PKA wajib diisi.");
 
   let validCreatorId = actorId || "admin";
-  const existingUser = actorId ? await db.query.user.findFirst({ where: eq(user.id, actorId) }) : null;
+  const existingUser = actorId ? await relational(db).query.user.findFirst({ where: eq(user.id, actorId) }) : null;
   if (!existingUser) {
-    const anyAdmin = await db.query.user.findFirst();
+    const anyAdmin = await relational(db).query.user.findFirst();
     if (anyAdmin) validCreatorId = anyAdmin.id;
   }
 
@@ -243,7 +244,7 @@ export interface ListFormsInput {
 }
 
 export async function executeListForms(input: ListFormsInput) {
-  const forms = await db.query.customForms.findMany({
+  const forms = await relational(db).query.customForms.findMany({
     with: {
       responses: true,
     },
@@ -351,7 +352,7 @@ export async function executeGetFormResponsesSummary(input: GetFormResponsesSumm
   const formId = input.formId.trim();
   if (!formId) throw new Error("ID Form wajib diisi.");
 
-  const form = await db.query.customForms.findFirst({
+  const form = await relational(db).query.customForms.findFirst({
     where: eq(customForms.id, formId),
     with: { responses: true },
   });
@@ -436,7 +437,7 @@ export async function executeCreateShortLink(input: CreateShortLinkInput, actorI
 
   let validUserId: string | null = null;
   if (actorId) {
-    const existing = await db.query.user.findFirst({ where: eq(user.id, actorId) });
+    const existing = await relational(db).query.user.findFirst({ where: eq(user.id, actorId) });
     if (existing) validUserId = existing.id;
   }
 
@@ -464,7 +465,7 @@ export async function executeTriggerAiJob(input: TriggerAiJobInput, actorId?: st
   const cleanCourseId = input.courseId.trim().toLowerCase();
   if (!cleanCourseId) throw new Error("ID Mata Kuliah wajib diisi.");
 
-  const validTutorId = actorId || (await db.query.user.findFirst())?.id || "admin";
+  const validTutorId = actorId || (await relational(db).query.user.findFirst())?.id || "admin";
   const jobId = randomUUID();
   await db.insert(aiGenerationJobs).values({
     id: jobId,

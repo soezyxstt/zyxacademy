@@ -15,6 +15,7 @@ import {
   type ZyraProposalDbStatus,
 } from "./contracts";
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import { auditMutasi, courses, mataKuliah, courseMaterials, zyraProposals } from "@/db/schema";
 import { inArray, eq, and, gt } from "drizzle-orm";
 import { generateEnrollmentToken } from "@/app/(admin)/admin/(academic)/tokens/actions";
@@ -159,7 +160,7 @@ async function defaultCreateTokenPreconditionChecker(
   if (!Array.isArray(courseIds) || courseIds.length === 0) return false;
 
   try {
-    const courseRecords = await db.query.courses.findMany({
+    const courseRecords = await relational(db).query.courses.findMany({
       where: inArray(courses.id, courseIds),
     });
     return courseRecords.length === courseIds.length;
@@ -203,8 +204,8 @@ async function defaultBatchCreateChaptersPreconditionChecker(
   const courseId = String((proposal.payload as any)?.courseId || "").trim().toLowerCase();
   if (!courseId) return false;
   try {
-    const existing = await db.query.courses.findFirst({ where: eq(courses.id, courseId) });
-    const existingMk = await db.query.mataKuliah.findFirst({ where: eq(mataKuliah.id, courseId) });
+    const existing = await relational(db).query.courses.findFirst({ where: eq(courses.id, courseId) });
+    const existingMk = await relational(db).query.mataKuliah.findFirst({ where: eq(mataKuliah.id, courseId) });
     return Boolean(existing || existingMk);
   } catch (err) {
     console.error("[OpsAi Proposal Precondition] Database check failed for course:", err);

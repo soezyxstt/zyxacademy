@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import { masteryRecomputeQueue } from "@/db/schema";
 import { eq, and, inArray } from "drizzle-orm";
 import { randomUUID } from "crypto";
@@ -34,7 +35,7 @@ export async function enqueueRecompute(
   const now = new Date();
 
   // Deduplicate: check if a pending job already exists
-  const existingPending = await db.query.masteryRecomputeQueue.findFirst({
+  const existingPending = await relational(db).query.masteryRecomputeQueue.findFirst({
     where: and(
       eq(masteryRecomputeQueue.studentId, studentId),
       eq(masteryRecomputeQueue.courseId, courseId),

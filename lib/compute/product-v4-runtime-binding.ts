@@ -69,7 +69,7 @@ export const PRODUCT_V4_RUNTIME_FILES = [
   "lib/compute/product-v4-diagnostics.ts",
   "lib/authoring/product-draft-builder.ts",
   "app/globals.css", "app/layout.tsx", "app/authoring-verification/page.tsx",
-  "components/providers/telemetry-boundary.tsx", "components/providers/posthog-provider.tsx", "lib/env.ts",
+  "components/providers/telemetry-boundary.tsx", "lib/env.ts",
   "components/coding/article-coding.tsx", "components/coding/coding-workspace.tsx", "components/coding/coding-help.tsx", "components/coding/python-editor.tsx", "components/coding/use-coding-draft.ts",
   "lib/coding/article-markdown-scope.ts", "lib/coding/runtime-selection.ts", "lib/coding/draft-reconciliation.ts", "lib/coding/contracts.ts", "lib/coding/browser-runtime.ts", "lib/coding/runtime.ts", "lib/coding/runtime-assets.ts", "lib/coding/frame.html", "public/coding/worker.js", "lib/coding/http-contracts.ts", "lib/coding/zyra.ts",
   "components/course/markdown/flowchart-diagram-renderer.tsx", "lib/visual-layout-service.ts",

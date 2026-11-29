@@ -78,37 +78,6 @@ function preloadTutorDrawer() {
   void import("./tutor-drawer-view").catch(() => {});
 }
 
-const LEGACY_WELCOME =
-  "Halo! Aku Zyra, asisten belajar buatan Zyx. Tanyakan apa saja seputar materi kuliah atau soal latihan, aku siap membimbingmu dengan pendekatan Socratic!";
-const CLEAN_WELCOME = "Halo! Aku Zyra. Tanyakan materi kuliah atau soal latihan yang ingin kamu bahas.";
-
-function ZyraWelcomeCopyGuard({ children }: { children: React.ReactNode }) {
-  const rootRef = React.useRef<HTMLDivElement>(null);
-
-  React.useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-
-    const normalizeWelcome = () => {
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-      let node = walker.nextNode();
-      while (node) {
-        if (node.nodeValue?.includes(LEGACY_WELCOME)) {
-          node.nodeValue = node.nodeValue.replace(LEGACY_WELCOME, CLEAN_WELCOME);
-        }
-        node = walker.nextNode();
-      }
-    };
-
-    normalizeWelcome();
-    const observer = new MutationObserver(normalizeWelcome);
-    observer.observe(root, { childList: true, subtree: true, characterData: true });
-    return () => observer.disconnect();
-  }, []);
-
-  return <div ref={rootRef} className="contents">{children}</div>;
-}
-
 export function TutorProvider({ children }: { children: React.ReactNode }) {
   const realPathname = usePathname();
   const tour = useOnboardingTour();
@@ -333,7 +302,7 @@ export function TutorProvider({ children }: { children: React.ReactNode }) {
           ))}
 
         {(isOpen || hasOpened) && (
-          <TutorAppearanceContext.Provider value={appearance}><ZyraWelcomeCopyGuard>
+          <TutorAppearanceContext.Provider value={appearance}>
             <TutorDrawerView
               isOpen={isOpen && !suppressPet}
               onClose={close}
@@ -348,7 +317,7 @@ export function TutorProvider({ children }: { children: React.ReactNode }) {
               quotedContext={quotedContext}
               onClearQuotedContext={() => setQuotedContext(null)}
             />
-          </ZyraWelcomeCopyGuard></TutorAppearanceContext.Provider>
+          </TutorAppearanceContext.Provider>
         )}
       </div>
     </TutorContext.Provider>

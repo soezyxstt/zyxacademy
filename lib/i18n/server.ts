@@ -14,14 +14,20 @@ const resolveRequestLocale = cache(async (): Promise<{ locale: Locale; accountPr
   if (explicitUrlLocale) return { locale: explicitUrlLocale, accountPreference: null };
 
   let accountPreference: Locale | null = null;
-  let session: AuthSession = null;
-  try {
-    const { getAuthSession } = await import("@/lib/auth-session");
-    session = await getAuthSession();
-  } catch {
-    // An expired or unavailable session falls through to cookie/browser preference.
+  const hasSessionCookie = Boolean(
+    cookieStore.get("better-auth.session_token")?.value ||
+    cookieStore.get("__Secure-better-auth.session_token")?.value,
+  );
+  if (hasSessionCookie) {
+    let session: AuthSession = null;
+    try {
+      const { getAuthSession } = await import("@/lib/auth-session");
+      session = await getAuthSession();
+    } catch {
+      // An expired or unavailable session falls through to cookie/browser preference.
+    }
+    if (session?.user?.id) accountPreference = await getUserLocalePreference(session.user.id);
   }
-  if (session?.user?.id) accountPreference = await getUserLocalePreference(session.user.id);
 
   return {
     locale: resolveLocale({
@@ -60,13 +66,16 @@ export async function getTranslations(namespace: string) {
   return getNamespaceTranslator(await getAppLocale(), namespace);
 }
 
-const getRequestMessages = cache(async (locale: Locale) => Object.fromEntries(
-  await Promise.all(DEFAULT_NAMESPACES.map(async (namespace) => [
-    namespace,
-    await getRequestCatalog(locale, namespace),
-  ] as const)),
-));
+const getRequestMessages = cache(async (locale: Locale, key: string) => {
+  const namespaces = key ? key.split(",") : DEFAULT_NAMESPACES;
+  return Object.fromEntries(
+    await Promise.all(namespaces.map(async (namespace) => [
+      namespace,
+      await getRequestCatalog(locale, namespace),
+    ] as const)),
+  );
+});
 
-export async function getAppMessages(locale: Locale) {
-  return getRequestMessages(locale);
+export async function getAppMessages(locale: Locale, namespaces?: readonly string[]) {
+  return getRequestMessages(locale, namespaces ? namespaces.join(",") : "");
 }

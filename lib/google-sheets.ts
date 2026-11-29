@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { getGoogleFormsAccessToken } from "@/lib/google-forms";
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import { exportSpreadsheets, customForms, quizTemplates } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { getAllAdminEmails } from "@/lib/google-drive-permissions";
@@ -449,7 +450,7 @@ export async function syncGoogleSpreadsheet(input: SyncSpreadsheetInput): Promis
   const { entityType, entityId, title, headers, rows, folderSubpath, confirmedRevision } = input;
   const idStr = `${entityType}_${entityId}`;
 
-  const existing = await db.query.exportSpreadsheets.findFirst({
+  const existing = await relational(db).query.exportSpreadsheets.findFirst({
     where: eq(exportSpreadsheets.id, idStr)
   });
 

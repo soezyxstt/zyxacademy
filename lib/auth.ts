@@ -3,8 +3,8 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { oneTimeToken } from "better-auth/plugins/one-time-token";
 import { multiSession } from "better-auth/plugins/multi-session";
 import { eq } from "drizzle-orm";
-import { db } from "@/db"; // Assuming you export your Drizzle db instance from here
-import * as schema from "@/db/schema";
+import { db } from "@/db";
+import { account, pengguna, session, user, verification } from "@/db/schema";
 import { resolveAuthSecret } from "@/lib/auth-secret";
 import { resolveAuthBaseUrl } from "@/lib/auth-site-url";
 import { provisionPenggunaForNewUser } from "@/lib/auth/authorization";
@@ -44,8 +44,8 @@ export const auth = betterAuth({
    nativeGoogleSignInGuard(),
    accountSwitchPlugin({
      isAccountAvailable: async (userId) => {
-       const [identity] = await db.select({ status: schema.pengguna.status })
-         .from(schema.pengguna).where(eq(schema.pengguna.id, userId)).limit(1);
+       const [identity] = await db.select({ status: pengguna.status })
+         .from(pengguna).where(eq(pengguna.id, userId)).limit(1);
        // Legacy identities still use the existing provisioning flow.
        return identity?.status !== "suspended";
      },
@@ -58,8 +58,14 @@ export const auth = betterAuth({
  ],
  database: drizzleAdapter(db, {
  provider: "pg",
- schema: schema,
+ schema: { user, session, account, verification },
  }),
+ session: {
+ cookieCache: {
+ enabled: true,
+ maxAge: 5 * 60,
+ },
+ },
  account: {
  // Preserve incremental OAuth scopes (e.g. Google Calendar) and refresh/access tokens
  // across ordinary Google sign-ins. Explicit linkSocialAccount and token refresh still update the row.

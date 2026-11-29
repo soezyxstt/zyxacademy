@@ -28,6 +28,10 @@ const eslintConfig = defineConfig([
               message: "UI files must not import @/db directly. Move data access and types to features/*/data/ or features/*/model/.",
             },
             {
+              name: "@/lib/db",
+              message: "UI files must not import @/lib/db directly. Move data access and types to features/*/data/ or features/*/model/.",
+            },
+            {
               name: "@/components/admin/table",
               message: "Mobile UI must not import desktop-only table primitives.",
             },
@@ -73,6 +77,7 @@ const eslintConfig = defineConfig([
             {
               group: [
                 "@/db/*",
+                "@/lib/db/*",
                 "@/components/admin/table/*",
                 "@/components/ui/table/*",
                 "@/components/sidebar-shell/*",
@@ -99,6 +104,10 @@ const eslintConfig = defineConfig([
               name: "@/db",
               message: "UI files must not import @/db directly. Move data access and types to features/*/data/ or features/*/model/.",
             },
+            {
+              name: "@/lib/db",
+              message: "UI files must not import @/lib/db directly. Move data access and types to features/*/data/ or features/*/model/.",
+            },
           ],
           patterns: [
             {
@@ -115,7 +124,7 @@ const eslintConfig = defineConfig([
               message: "Desktop UI must not import from mobile UI. Move shared UI to features/*/ui/shared/ or shared logic to model/ or data/.",
             },
             {
-              group: ["@/db/*"],
+              group: ["@/db/*", "@/lib/db/*"],
               message: "UI files must not import @/db directly. Move data access and types to features/*/data/ or features/*/model/.",
             },
           ],

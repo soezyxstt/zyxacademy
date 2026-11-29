@@ -38,8 +38,6 @@ export function defineJob(definition: JobDefinition, run: (context: JobContext) 
     step: {
       run: <T>(id: string, execute: () => Promise<T>) => Promise<T>;
       enqueueTask?: (id: string, next: QueueEvent) => Promise<unknown>;
-      sendEvent?: (id: string, next: { name: string; data: Record<string, unknown>; id?: string }) => Promise<unknown>;
-      sleep?: (id: string, ms: number) => Promise<unknown>;
     };
   }) => run({
     event: { data: event?.data ?? {} },
@@ -47,8 +45,6 @@ export function defineJob(definition: JobDefinition, run: (context: JobContext) 
       run: <T>(id: string, execute: () => Promise<T>) => step.run(id, execute),
       enqueueTask: async (id, next) => {
         if (step.enqueueTask) return step.enqueueTask(id, next);
-        if (next.delaySeconds && step.sleep) await step.sleep(`${id}-delay`, next.delaySeconds * 1000);
-        if (step.sendEvent) return step.sendEvent(id, { name: next.name, data: next.data, id: next.id });
         return inngest.send({
           name: next.name,
           data: next.data,

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import { bookings, groupMembers } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { INVALID_OBJECT_KEY } from "@/lib/storage/keys";
@@ -49,7 +50,7 @@ export async function POST(req: Request) {
   const bookingId = segments[1];
   const kind = segments[2] === "materials" ? "pre_session" : "post_session";
 
-  const booking = await db.query.bookings.findFirst({
+  const booking = await relational(db).query.bookings.findFirst({
     where: eq(bookings.id, bookingId),
     columns: { groupId: true },
     with: { slot: { columns: { tutorId: true } } },
@@ -65,7 +66,7 @@ export async function POST(req: Request) {
   const isAssignedTutor = booking.slot?.tutorId === user.id;
 
   if (kind === "pre_session") {
-    const membership = await db.query.groupMembers.findFirst({
+    const membership = await relational(db).query.groupMembers.findFirst({
       where: and(
         eq(groupMembers.groupId, booking.groupId),
         eq(groupMembers.userId, user.id)
