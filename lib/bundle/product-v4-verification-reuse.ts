@@ -2,7 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { buildProductVerificationReuseKey } from "@/lib/storage/keys";
 import { deterministicProductSerialization } from "./product-validator";
-import { formativeDocumentFields, type ProductV4ObservedCheck, type ProductV4VerificationAuthority, type ProductV4VerificationPlan, type ProductV4VerificationRequirement } from "./product-v4-verification";
+import { formativeDocumentFields, productV4PrintPageLimit, type ProductV4ObservedCheck, type ProductV4VerificationAuthority, type ProductV4VerificationPlan, type ProductV4VerificationRequirement } from "./product-v4-verification";
 import { productV4VerificationBatchKey, readProductV4VerificationCheckpoint, type ProductV4VerificationBatchScope } from "./product-v4-verification-checkpoint";
 import type { ProductV4VerificationSnapshot } from "./product-v4-verification-core";
 
@@ -20,8 +20,8 @@ const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value
 const digest = (value: unknown) => createHash("sha256").update(deterministicProductSerialization(value)).digest("hex");
 
 /** The signed observation binds the complete PDF bytes and bounded page count. */
-export function hasCompleteProductV4PrintCapture(proof: ProductV4ObservedCheck | null): proof is ProductV4ObservedCheck {
-  if (!proof || proof.status !== "PASS" || !proof.pageCount || !Number.isInteger(proof.pageCount) || proof.pageCount < 1 || proof.pageCount > 4) return false;
+export function hasCompleteProductV4PrintCapture(proof: ProductV4ObservedCheck | null, requirement: Pick<ProductV4VerificationRequirement, "maxPages"> = {}): proof is ProductV4ObservedCheck {
+  if (!proof || proof.status !== "PASS" || !proof.pageCount || !Number.isInteger(proof.pageCount) || proof.pageCount < 1 || proof.pageCount > productV4PrintPageLimit(requirement)) return false;
   const pdfs = proof.artifacts.filter(artifact => artifact.mediaType === "application/pdf");
   return pdfs.length === 1 && pdfs[0].bytes.byteLength > 5 && Buffer.from(pdfs[0].bytes.subarray(0, 5)).toString() === "%PDF-";
 }

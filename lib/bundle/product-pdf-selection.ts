@@ -1,8 +1,8 @@
 import { buildProductVerificationKey } from "@/lib/storage/keys";
 import { createHash } from "node:crypto";
-import { PRODUCT_DIKTAT_PRINT_PROFILE } from "@/lib/materials/diktat-renderer-policy";
+import { EXAM_DIKTAT_MAX_PAGES, PRODUCT_EXAM_DIKTAT_PRINT_PROFILE, PRODUCT_DIKTAT_PRINT_PROFILE } from "@/lib/materials/diktat-renderer-policy";
 import type { PdfArtifactEvidence } from "@/lib/materials/pdf-artifact-contract";
-import { parseProductV4VerificationReceipt, type ProductV4VerificationPlan } from "./product-v4-verification";
+import { parseProductV4VerificationReceipt, productV4PrintPageLimit, type ProductV4VerificationPlan, type ProductV4VerificationRequirement } from "./product-v4-verification";
 
 /** The legacy PDF columns store the Diktat's own revision when it has no Article. */
 export function diktatPdfLineage(diktat: { id: string; version: number; generationHash: string; sourceArticleId?: string; sourceArticleVersion?: number; sourceArticleHash?: string }) {
@@ -46,6 +46,10 @@ export function isCurrentProductV4PdfAttachment(attachment: unknown, planHash: s
   return value.planHash === planHash && value.attemptId === attemptId && value.receiptSignature === receiptSignature;
 }
 
+export function productV4PdfPrintProfile(requirement: Pick<ProductV4VerificationRequirement, "maxPages">, defaultProfile: string): string {
+  return requirement.maxPages === EXAM_DIKTAT_MAX_PAGES ? PRODUCT_EXAM_DIKTAT_PRINT_PROFILE : defaultProfile;
+}
+
 /** Resolve this Diktat's PDF from its independent, current signed PDF receipt. */
 export function resolveProductV4PdfBinding(input: {
   importId: string;
@@ -66,8 +70,8 @@ export function resolveProductV4PdfBinding(input: {
     const results = receipt.results.filter(result => result.checkId === requirements[0].id);
     const result = results[0];
     const artifacts = result?.artifacts.filter(artifact => artifact.mediaType === "application/pdf") ?? [];
-    if (results.length !== 1 || result.status !== "PASS" || !result.pageCount || artifacts.length !== 1 || !artifacts[0].id.startsWith(`artifact-${attemptId}-`) || !plan.binding.printProfile) return null;
-    return { storageKey: buildProductVerificationKey(plan.planHash, artifacts[0].id), printProfile: plan.binding.printProfile, pageCount: result.pageCount, checksum: artifacts[0].checksum, byteLength: artifacts[0].byteLength };
+    if (results.length !== 1 || result.status !== "PASS" || !result.pageCount || result.pageCount > productV4PrintPageLimit(requirements[0]) || artifacts.length !== 1 || !artifacts[0].id.startsWith(`artifact-${attemptId}-`) || !plan.binding.printProfile) return null;
+    return { storageKey: buildProductVerificationKey(plan.planHash, artifacts[0].id), printProfile: productV4PdfPrintProfile(requirements[0], plan.binding.printProfile), pageCount: result.pageCount, checksum: artifacts[0].checksum, byteLength: artifacts[0].byteLength };
   } catch {
     return null;
   }

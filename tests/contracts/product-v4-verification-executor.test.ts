@@ -1,3 +1,4 @@
+import { renderedPdfFixture } from "../fixtures/product-learning/rendered-pdf";
 import { buildLocalVerificationFixture } from "../../scripts/authoring/local-verification-fixture";
 import { afterEach, expect, test } from "bun:test";
 import { executeProductV4VerificationCheck } from "@/lib/compute/product-v4-verification-executor";
@@ -22,7 +23,7 @@ function article() {
 function input(layer: "structure" | "model" | "web" = "web") {
   return { plan: { planHash: hash }, bundle: { manifest: { courseId: "course" }, products: [], dependencies: [] }, requirement: { id: hash, target: `article/${LIMIT_EPSILON_DELTA_GRAPH.id}`, layer, state: "default", viewport: { width: 380, height: 844 }, artifactType: "image/png" } } as unknown as Parameters<typeof executeProductV4VerificationCheck>[0];
 }
-const response = (mutate: Record<string, unknown> = {}) => ({ checkId: hash, status: "PASS", expected: "Expected state", observed: "Observed state", artifacts: [{ id: "screen.png", mediaType: "image/png", base64: Buffer.from("png-test-bytes").toString("base64") }], ...mutate });
+const response = (mutate: Record<string, unknown> = {}) => ({ checkId: hash, status: "PASS", expected: "Expected state", observed: "Observed state", pageCount: 1, artifacts: [{ id: "diktat.pdf", mediaType: "application/pdf", base64: renderedPdfFixture.toString("base64") }], ...mutate });
 
 test("executor runs actual structure and polynomial model checks locally", async () => {
   const structural = input("structure"); structural.bundle.products = [article()];
@@ -161,7 +162,9 @@ test("executor uses configured trust boundary and validates check identity and b
     expect((options!.headers as Record<string, string>).Authorization).toBe("Bearer local-test-only");
     return Response.json(payload);
   }) as typeof fetch;
-  expect(new TextDecoder().decode((await executeProductV4VerificationCheck(check)).artifacts[0].bytes)).toBe("png-test-bytes");
+  expect(Buffer.from((await executeProductV4VerificationCheck(check)).artifacts[0].bytes)).toEqual(renderedPdfFixture);
+  payload = response({ checkId: requirement.id, pageCount: 5 });
+  await expect(executeProductV4VerificationCheck(check)).rejects.toThrow("VERIFICATION_PRINT_PAGE_COUNT_INVALID");
   payload = response({ checkId: "b".repeat(64) });
   await expect(executeProductV4VerificationCheck(check)).rejects.toThrow("CHECK_MISMATCH");
   payload = response({ artifacts: [{ id: "screen", mediaType: "image/png", base64: "invalid%%%" }] });

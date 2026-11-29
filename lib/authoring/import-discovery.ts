@@ -1,3 +1,4 @@
+import { examProductScopeSchema } from "@/lib/materials/exam-product-scope";
 import { createHash } from "node:crypto";
 import { and, desc, eq, ilike, inArray, isNotNull, isNull, lt, ne, notExists, or, sql, type SQL } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
@@ -34,14 +35,14 @@ const metadataSelection = {
   bundleType: imporBundle.bundleType, version: imporBundle.version, status: imporBundle.status,
   insertionOrder: imporBundle.insertionOrder, createdAt: imporBundle.createdAt, updatedAt: imporBundle.updatedAt,
   title, courseId: sql<string | null>`coalesce(${mataKuliah.id}, ${storedCourseId})`,
-  courseTitle: mataKuliah.title, chapterId, chapterTitle: bab.title, rootImportId: rootId(imporBundle),
+  courseTitle: mataKuliah.title, chapterId, examScope: sql<unknown>`${imporBundle.validationReport}->'examScope'`, chapterTitle: bab.title, rootImportId: rootId(imporBundle),
   hasRevisionLineage: sql<boolean>`${imporBundle.validationReport}->'revisionLineage'->>'schema' = 'authoring-revision.v1'`,
   validationValid: sql<boolean | null>`case when jsonb_typeof(${imporBundle.validationReport}->'valid') = 'boolean' then (${imporBundle.validationReport}->>'valid')::boolean else null end`,
 };
 type MetadataRow = {
   importId: string; bundleId: string; checksum: string; bundleType: string; version: number; status: string;
   insertionOrder: number; createdAt: Date; updatedAt: Date; title: string | null;
-  courseId: string | null; courseTitle: string | null; chapterId: string | null; chapterTitle: string | null;
+  courseId: string | null; courseTitle: string | null; chapterId: string | null; chapterTitle: string | null; examScope?: unknown;
   rootImportId: string; hasRevisionLineage: boolean | null; validationValid: boolean | null;
 };
 const cursorSchema = z.object({ version: z.literal(1), before: z.number().int().positive().safe(), filters: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
@@ -83,10 +84,11 @@ function discoveryConditions(input: z.output<typeof importDiscoveryInputSchema>,
   return and(...conditions);
 }
 function compactMetadata(row: MetadataRow) {
+  const examScope = examProductScopeSchema.safeParse(row.examScope);
   return {
     importId: row.importId, bundleId: row.bundleId, checksum: row.checksum, bundleType: row.bundleType,
     version: row.version, status: row.status, title: row.title,
-    scope: { courseId: row.courseId, courseTitle: row.courseTitle, chapterId: row.chapterId, chapterTitle: row.chapterTitle },
+    scope: { courseId: row.courseId, courseTitle: row.courseTitle, chapterId: row.chapterId, chapterTitle: row.chapterTitle, ...(examScope.success ? { examScope: examScope.data } : {}) },
     rootImportId: row.rootImportId, revisionDraft: row.hasRevisionLineage === true,
     validationSnapshot: { valid: row.validationValid, source: "stored_validation_report", currentReadiness: "not_evaluated" },
     evaluation: { review: "not_requested", readiness: "not_requested" },

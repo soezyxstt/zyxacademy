@@ -4,6 +4,25 @@ Status: `ACTIVE`, source contract. Updated: 2026-11-29.
 
 New learning Product authoring uses `product-bundle.v4`, `article.v4` and `diktat.v4` by default. Existing V3 bundles keep their version during legacy revisions unless a reviewed V4 conversion is requested. V2/V3 retain their readers and strict contracts. There is no additional feature flag or database migration. This document describes the local implementation, not deployment, installation on every host, or permission to publish a particular bundle.
 
+## Cross-chapter exam review
+
+An exam V4 run selects an explicit exam (UTS or UAS) and at least two active chapters in one course. Start it with a fresh Product bootstrap, `courseKey`, and `examScope: { exam: "uts" | "uas", chapterKeys: [...] }` on `workflow.start`, not a chapter key or Source Pack. Chapter keys are signed catalog choices. The canonical `examScope` is bound to the run and persists on each Article or Diktat. It cannot be changed through ordinary revision editing. Use a new run for changed coverage.
+
+The bundle can contain a standalone Article, a standalone Diktat or both. No flashcards, assessment content or V5 collections. Each selected chapter needs a published Idea in each summary; source references may use selected chapters or course-scoped sources. The PDF target is 10 to 12 pages, with a hard maximum of 15 on the canonical PDF. Chapter Diktat retains its existing 4-page cap. An Article has no PDF obligation when authored by itself. Keep the Article short, focus on selecting methods, and avoid duplicating chapter lessons.
+
+### Curriculum starting points
+
+The SIX curriculum identifies topics, not the current exam grid. These are working scope recommendations based on both 2024/25 archive variants. Confirm the exam edition before release.
+
+| Course | UTS | UAS |
+| --- | --- | --- |
+| [MA1101](https://six.itb.ac.id/pub/kur2024/matakuliah/47455) | Zyx chapters 1 to 4, plus a short basic antiderivative/ODE overlap observed in the paper, not a full Integral section | Chapters 5 to 7, with useful derivative reminders |
+| [FI1101](https://six.itb.ac.id/pub/kur2024/matakuliah/47106) | Measurement and units, kinematics, dynamics, work and energy | Momentum, rotation, elasticity and oscillations |
+| [KI1101](https://six.itb.ac.id/pub/kur2024/matakuliah/50500) | Zyx chapters 1 to 5 and relevant gas stoichiometry in chapter 9 | Zyx chapters 6 to 8 and 10 |
+
+The current FI1101 curriculum has seven topics. Zyx's former Vektor chapter is not a replacement for measurement and units; use vectors as a kinematics prerequisite. Do not retire archive records: both supplied 2024/25 FI UAS variants contain buoyancy and mechanical waves outside the current SIX scope. Keep them as explicitly dated archive material, not current core coverage.
+
+
 ## Machine-readable schema delivery
 
 The [draft agent workflow update](authoring-agent-workflow.md) adds `productDraftInput` and `authoring.create_product_draft` for typed Article, Diktat and flashcard content, or one standalone V5 collection. The server builds the canonical archive from authored content and current source/Idea references. Its scope and limits are in `productBundle.initialDraft`; archive submission remains available. Canonical admission and each profile's release gates apply to both paths.

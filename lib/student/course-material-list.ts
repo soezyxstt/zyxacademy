@@ -89,7 +89,7 @@ export async function loadCourseMaterialData({
       .where(and(eq(diktats.courseId, compatibilityCourseId), eq(diktats.status, "ready"))),
     course.canonicalId
       ? db
-          .select({ id: diktatMateri.id, title: diktatMateri.title, fileKey: diktatMateri.fileKey, babId: diktatMateri.babId, legacyChapterId: bab.legacyChapterId })
+          .select({ id: diktatMateri.id, title: diktatMateri.title, fileKey: diktatMateri.fileKey, babId: diktatMateri.babId, examScope: diktatMateri.examScope, legacyChapterId: bab.legacyChapterId })
           .from(diktatMateri)
           .leftJoin(bab, eq(diktatMateri.babId, bab.id))
           .where(and(eq(diktatMateri.mataKuliahId, course.canonicalId), eq(diktatMateri.status, "published")))
@@ -128,6 +128,7 @@ export async function loadCourseMaterialData({
 
   const canonicalMappedChapterIds = new Set<string>();
   for (const art of canonicalArticles) {
+    if (art.examScope) continue;
     if (art.chapterId) canonicalMappedChapterIds.add(art.chapterId);
     if (art.legacyChapterId) canonicalMappedChapterIds.add(art.legacyChapterId);
     if (art.babId) canonicalMappedChapterIds.add(art.babId);
@@ -162,7 +163,8 @@ export async function loadCourseMaterialData({
     isPreview: false,
     thumbnailUrl: `/api/courses/${encodeURIComponent(id)}/material/${encodeURIComponent(a.id)}/cover.svg`,
     chapterId: a.chapterId ?? undefined,
-    chapterIds: [a.chapterId, a.babId, a.legacyChapterId].filter((chId): chId is string => Boolean(chId)),
+    subcategory: a.examScope?.exam,
+    chapterIds: a.examScope?.chapterIds ?? [a.chapterId, a.babId, a.legacyChapterId].filter((chId): chId is string => Boolean(chId)),
     href: `/courses/${id}/material/${a.id}`,
   }));
 
@@ -178,7 +180,8 @@ export async function loadCourseMaterialData({
     isPreview: false,
     thumbnailUrl: `/api/courses/${encodeURIComponent(id)}/material/${encodeURIComponent(diktat.id)}/cover.svg`,
     chapterId: diktat.legacyChapterId ?? diktat.babId ?? undefined,
-    chapterIds: [diktat.legacyChapterId, diktat.babId].filter((chapterId): chapterId is string => Boolean(chapterId)),
+    subcategory: diktat.examScope?.exam,
+    chapterIds: diktat.examScope?.chapterIds ?? [diktat.legacyChapterId, diktat.babId].filter((chapterId): chapterId is string => Boolean(chapterId)),
     url: diktat.fileKey
       ? `/api/courses/${encodeURIComponent(id)}/diktats/${encodeURIComponent(diktat.id)}/pdf${canDownloadDiktat ? "?download=1" : ""}`
       : undefined,
@@ -186,7 +189,9 @@ export async function loadCourseMaterialData({
     source: "canonical-diktat" as const,
   }));
 
-  const canonicalDiktatChapterIds = new Set(mappedCanonicalDiktats.flatMap((diktat) => diktat.chapterIds));
+  const canonicalDiktatChapterIds = new Set(canonicalDiktats.flatMap((diktat) => diktat.examScope
+    ? []
+    : [diktat.legacyChapterId, diktat.babId].filter((chapterId): chapterId is string => Boolean(chapterId))));
   const visibleCourseDiktats = courseDiktats.filter((diktat) => {
     const chapterIds = Array.isArray(diktat.chapterIds) ? diktat.chapterIds : [];
     return !chapterIds.some((chapterId) => canonicalDiktatChapterIds.has(chapterId));

@@ -162,6 +162,7 @@ export interface PublicArticleProgress {
 }
 
 export interface PublicArticleReadModel {
+  examScope?: { exam: "uts" | "uas"; chapterIds: string[] } | null;
   id: string;
   courseId: string;
   chapterId: string | null;
