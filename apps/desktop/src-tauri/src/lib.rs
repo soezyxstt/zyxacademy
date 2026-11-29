@@ -1,3 +1,4 @@
+mod course_shortcut;
 mod update_delta;
 mod window_state;
 mod offline_v2;
@@ -1260,6 +1261,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_deep_link::init())
         .invoke_handler(tauri::generate_handler![
+            course_shortcut::course_shortcut_supported,
+            course_shortcut::create_course_shortcut,
             get_app_update_info,
             check_native_updater,
             install_native_update,
@@ -1287,7 +1290,9 @@ pub fn run() {
                 window_state::restore_window_geometry(app.handle(), &window);
                 window_state::attach_window_state_listeners(app.handle().clone(), &window);
             }
-            if let Ok(Some(urls)) = app.deep_link().get_current() {
+            if let Some(url) = extract_deep_link_from_args(&std::env::args().collect::<Vec<_>>(), deep_link_scheme()) {
+                route_deep_link(app.handle(), &initial_origin, &url);
+            } else if let Ok(Some(urls)) = app.deep_link().get_current() {
                 for url in urls {
                     route_deep_link(app.handle(), &initial_origin, &url);
                 }

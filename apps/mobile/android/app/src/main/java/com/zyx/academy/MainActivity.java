@@ -50,6 +50,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ZyxAppUpdaterPlugin.class);
         registerPlugin(ZyxOfflineStorePlugin.class);
         registerPlugin(ZyxGoogleAuthPlugin.class);
+        registerPlugin(CourseShortcutsPlugin.class);
         super.onCreate(savedInstanceState);
         applySystemBarInsets();
         createDefaultNotificationChannel();
