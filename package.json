@@ -102,6 +102,7 @@
     "build:native-offline": "node scripts/build-native-offline.mjs"
   },
   "dependencies": {
+    "@ai-sdk/openai": "3.0.147",
     "@ai-sdk/openai-compatible": "2.0.94",
     "@ai-sdk/provider": "^3.0.10",
     "@ai-sdk/react": "^4.0.188",
