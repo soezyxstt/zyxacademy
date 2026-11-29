@@ -659,6 +659,7 @@ test("verification cannot complete while PDF attachment is pending or fails", as
 
 test("signed PDF readiness binds the exam page budget to one exact Diktat, even in a mixed plan", async () => {
   const regular = productEntitySchema.parse({ id: "regular", productType: "diktat", courseId: "course", version: 1, status: "draft", ideaLinks: article.ideaLinks, sourceRefs: article.sourceRefs, schemaVersion: "diktat.v4", sourceHash: hash, generationHash: hash, creatorId: "creator", title: "Ringkasan", contentMarkdown: "Ringkasan" });
+  if (regular.productType !== "diktat") throw new Error("DIKTAT_FIXTURE_REQUIRED");
   const exam = { ...regular, id: "exam", examScope: { exam: "uts" as const, chapterIds: ["chapter-one", "chapter-two"] } };
   const verify = deriveProductV4VerificationPlan({ bundle: { ...bundle, products: [regular, exam] }, binding: { ...binding, purpose: "pdf" } });
   const normal = verify.requirements.find(check => check.target === regular.id)!;

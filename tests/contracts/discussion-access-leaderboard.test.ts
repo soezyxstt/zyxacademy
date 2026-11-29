@@ -148,9 +148,8 @@ describe("schema and migration contract for assessment discussion access", () =>
     const journal = JSON.parse(readRepoFile("drizzle-postgres/meta/_journal.json")) as {
       entries: Array<{ idx: number; tag: string }>;
     };
-    const lastEntry = journal.entries[journal.entries.length - 1];
-    expect(lastEntry.idx).toBe(49);
-    expect(lastEntry.tag).toBe("0049_assessment_discussion_access");
+    expect(journal.entries.filter(entry => entry.tag === "0049_assessment_discussion_access")).toEqual([{ ...journal.entries[49], idx: 49, tag: "0049_assessment_discussion_access" }]);
+    expect(journal.entries.every((entry, index) => entry.idx === index)).toBe(true);
   });
 });
 

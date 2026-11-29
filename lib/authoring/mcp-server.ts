@@ -2013,6 +2013,15 @@ function registerWorkflowTools(server: McpServer, principal: McpPrincipal, trace
   }, async ({ workflow, sourcePackToken, sourcePackId, sourcePackImportId, courseKey, chapterKey, examScope, bootstrapToken }: any) => safeTool(async () => {
     requireMcpScope(principal, "authoring:read");
     if (workflow === "reference_question_ingest" && (chapterKey || sourcePackToken || sourcePackId || sourcePackImportId)) throw new Error("WORKFLOW_SCOPE_INVALID");
+    // Older installed hosts may still expose only chapterKey. It can carry the same
+    // selection without replacing any signed chapter tokens or relaxing its validation.
+    if (typeof chapterKey === "string" && chapterKey.startsWith("exam:")) {
+      if (examScope || chapterKey.length > 180_000) throw new Error("WORKFLOW_SCOPE_INVALID");
+      try {
+        examScope = examWorkflowSelectionSchema.parse(JSON.parse(Buffer.from(chapterKey.slice(5), "base64url").toString("utf8")));
+      } catch { throw new Error("PRODUCT_EXAM_SCOPE_INVALID"); }
+      chapterKey = undefined;
+    }
     if (examScope && (sourcePackToken || sourcePackId || sourcePackImportId)) throw new Error("WORKFLOW_SCOPE_INVALID");
     let resolvedToken = sourcePackToken;
     if (resolvedToken) {
