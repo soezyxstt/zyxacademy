@@ -403,6 +403,8 @@ export function normalizeModelId(modelId: string): ModelId {
 }
 
 const visualChatModels = new Set<ModelId>([
+  "gateway:openai:gpt-6.2-sol",
+  "gateway:openai:gpt-6.2-astra",
   "gateway:openai:gpt-6.1-terra",
   "gateway:openai:gpt-6-luna",
   "gateway:openai:gpt-5.5",

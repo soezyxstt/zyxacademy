@@ -89,7 +89,7 @@ async function textModels(provider: Exclude<GatewayModelProvider, "gemini">): Pr
   return { ids: [...ids], aliases, dates };
 }
 
-function scopedSelectorCacheKey(version: "v7" | "v8", provider: GatewayModelProvider, env: Readonly<Record<string, string | undefined>> = process.env) {
+function scopedSelectorCacheKey(version: "v7" | "v9", provider: GatewayModelProvider, env: Readonly<Record<string, string | undefined>> = process.env) {
   const configuration = Object.entries(env).filter(([key]) =>
     ["ZYX_ENVIRONMENT", "BETTER_AUTH_URL", "CF_AI_GATEWAY_URL", "CF_AI_GATEWAY_TOKEN", "AI_PROVIDERS"].includes(key) ||
     /^GEMINI_API_KEY(?:_[2-4])?$/.test(key) || /^AI_(?:OPENAI|META|DEEPSEEK)_(?:MODEL(?:_[2-5])?|BYOK_ALIASES|GATEWAY_ROUTE)$/.test(key),
@@ -102,7 +102,7 @@ export function selectorCacheKey(provider: GatewayModelProvider, env: Readonly<R
 }
 
 function catalogCacheKey(provider: GatewayModelProvider, env: Readonly<Record<string, string | undefined>> = process.env) {
-  return scopedSelectorCacheKey("v8", provider, env);
+  return scopedSelectorCacheKey("v9", provider, env);
 }
 
 const NEGATIVE_ALIAS_CACHE_MS = 60_000;
