@@ -1,3 +1,8 @@
+import { ZyraAssessmentReview } from "@/components/course/zyra-assessment-review";
+import { reviewEvidence, essayReceipt } from "@/lib/student-assessment-review/evidence";
+import type { ExtendedReviewItem } from "./review-client";
+import { reviewTryoutQuestion } from "@/lib/student/assessment-projection";
+import { resolveCourseAccess } from "@/lib/student/course-access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -96,6 +101,8 @@ export default async function SubmissionReviewPage({ params }: Props) {
         questionsSnapshot: submissions.questionsSnapshot,
         submittedAt: submissions.submittedAt,
         examTitle: exams.title,
+        examCourseId: exams.courseId,
+        examType: exams.type,
       })
       .from(submissions)
       .innerJoin(exams, eq(submissions.examId, exams.id))
@@ -103,6 +110,9 @@ export default async function SubmissionReviewPage({ params }: Props) {
       .limit(1);
 
     if (dbSub) {
+      if (dbSub.examType !== "tryout" || ![course.id, course.canonicalId, course.legacyId, id].includes(dbSub.examCourseId)) notFound();
+      const access = await resolveCourseAccess({ courseId: dbSub.examCourseId, userId: session.user.id });
+      if (!access.hasFullContentAccess) notFound();
       leaderboardEligible = dbSub.leaderboardEligible ?? true;
       const qSnapshot =
         typeof dbSub.questionsSnapshot === "string"
@@ -133,17 +143,7 @@ export default async function SubmissionReviewPage({ params }: Props) {
         leaderboardEligible,
         items: qSnapshot.map((q: any) => {
           const ans = aSnapshot[q.id];
-          const isCorrect =
-            q.type === "multiple_choice"
-              ? ans?.index === q.correctIndex
-              : q.type === "multiple_choices"
-                ? ans?.indices?.length === q.correctIndices?.length &&
-                  ans?.indices?.every((val: number) => q.correctIndices.includes(val))
-                : q.type === "short_answer"
-                  ? q.acceptableAnswers
-                      ?.map((x: string) => x.trim().toLowerCase())
-                      .includes((ans?.text || "").trim().toLowerCase())
-                  : null;
+          const evaluated = reviewTryoutQuestion(q, ans);
 
           let userAnswerLabel = "";
           if (q.type === "multiple_choice" && ans?.index !== null && ans?.index !== undefined) {
@@ -195,7 +195,7 @@ export default async function SubmissionReviewPage({ params }: Props) {
             submittedFileKey: ans?.fileKey ?? null,
             submittedFileName: ans?.fileName ?? null,
             submittedFileSize: ans?.fileSize ?? null,
-            correct: isCorrect,
+            correct: evaluated.correct,
             correctAnswerLabel: correctAnswerLabel || undefined,
             teacherNote: dbSub.teacherNotes,
             explanationText: q.explanation || "",
@@ -218,6 +218,15 @@ export default async function SubmissionReviewPage({ params }: Props) {
     <StudentSubmissionReviewView
       courseId={id}
       backHref={`/courses/${id}/my-results`}
+      coaching={<ZyraAssessmentReview
+        pendingManual={listItem.status === "pending_review"}
+        questionHref={`/courses/${encodeURIComponent(id)}/my-results/${encodeURIComponent(submissionId)}?q=`}
+        items={review.items.map((item: ExtendedReviewItem, i: number) =>
+          ({
+            ...reviewEvidence(i + 1, item.questionType, item.correct ?? null, { selected: item.userAnswer, expected: item.correctAnswerLabel }),
+            ...(item.questionType === "essay" ? { receipt: essayReceipt({ text: item.userAnswer, fileKey: item.submittedFileKey }) } : {}),
+          }))}
+      />}
       listItem={listItem}
       review={review}
       leaderboardEligible={leaderboardEligible}

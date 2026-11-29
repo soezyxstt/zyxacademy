@@ -44,6 +44,7 @@ export function StudentQuizReview({
   href = (path: string) => path,
   id,
   visualCourseId = id,
+  coaching,
   quizId,
   template,
   targetAttempt,
@@ -61,6 +62,7 @@ export function StudentQuizReview({
   quizId: string;
   template: { title: string };
   visualCourseId?: string;
+  coaching?: import("react").ReactNode;
   targetAttempt: {
     id: string;
     score: number | null;
@@ -325,6 +327,8 @@ export function StudentQuizReview({
         ) : undefined
       }
     >
+      {coaching}
+      <div id="assessment-answer-review" className="scroll-mt-20">
       <Reveal>
         <FocusedAssessmentReview
           courseId={visualCourseId}
@@ -343,6 +347,7 @@ export function StudentQuizReview({
           unseenSectionTitle="Soal Lainnya dalam Bank Soal"
         />
       </Reveal>
+      </div>
     </CoursePageShell>
   );
 }

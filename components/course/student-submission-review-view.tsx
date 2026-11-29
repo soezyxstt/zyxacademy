@@ -13,6 +13,7 @@ export function StudentSubmissionReviewView({
   backHref,
   backLabel,
   listItem,
+  coaching,
   review,
   isDirectPreview = false,
   leaderboardEligible,
@@ -23,6 +24,7 @@ export function StudentSubmissionReviewView({
   backHref?: string;
   backLabel?: ReactNode;
   listItem: SubmissionListItem;
+  coaching?: ReactNode;
   review: ExtendedSubmissionReview;
   isDirectPreview?: boolean;
   leaderboardEligible?: boolean;
@@ -37,6 +39,8 @@ export function StudentSubmissionReviewView({
       backLabel={backLabel}
       hideHeader={!backHref}
     >
+      {coaching}
+      <div id="assessment-answer-review" className="scroll-mt-20">
       <Reveal>
         <ReviewClient
           courseId={courseId}
@@ -48,6 +52,7 @@ export function StudentSubmissionReviewView({
           defaultViewMode={defaultViewMode}
         />
       </Reveal>
+      </div>
     </CoursePageShell>
   );
 }

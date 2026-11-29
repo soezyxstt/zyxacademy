@@ -780,10 +780,10 @@ export function AssessmentStepsContainerView({
                 Langkah {clampedIndex + 1} dari {totalSteps}
               </span>
             )}
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
               <TabsList
                 aria-label="Pilih langkah"
-                className="inline-flex items-center gap-1 rounded-full bg-muted/40 p-0.5"
+                className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl bg-muted/40 p-0.5"
               >
                 <TabsIndicator className="rounded-full bg-brand-primary" />
                 {stepNodes.map((_, idx) => (
@@ -807,34 +807,36 @@ export function AssessmentStepsContainerView({
             </div>
           </div>
 
-          {stepNodes.map((node, idx) => (
-            <TabsPanel key={`step-panel-${idx}`} value={String(idx)} className="min-w-0">
-              {node}
-            </TabsPanel>
-          ))}
-
-          <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-2">
+          <div role="group" aria-label="Navigasi langkah" className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-y border-border/60 py-1">
             <button
               type="button"
               disabled={clampedIndex <= 0}
               onClick={() => setActiveIndex((prev) => Math.max(0, prev - 1))}
-              className="inline-flex items-center gap-1 text-body-xs font-medium text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+              className="inline-flex min-h-10 items-center justify-self-start gap-1 text-body-xs font-medium text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
             >
               <ChevronLeft className="size-3.5" aria-hidden />
               <span>Langkah sebelumnya</span>
             </button>
-            <span className="text-body-xs tabular-nums text-muted-foreground">
+            <span aria-live="polite" aria-atomic="true" className="text-body-xs tabular-nums text-muted-foreground">
               {clampedIndex + 1} / {totalSteps}
             </span>
             <button
               type="button"
               disabled={clampedIndex >= totalSteps - 1}
               onClick={() => setActiveIndex((prev) => Math.min(totalSteps - 1, prev + 1))}
-              className="inline-flex items-center gap-1 text-body-xs font-medium text-brand-primary transition-colors hover:text-brand-primary/80 disabled:pointer-events-none disabled:opacity-40"
+              className="inline-flex min-h-10 items-center justify-self-end gap-1 text-body-xs font-medium text-brand-primary transition-colors hover:text-brand-primary/80 disabled:pointer-events-none disabled:opacity-40"
             >
               <span>Langkah berikutnya</span>
               <ChevronRight className="size-3.5" aria-hidden />
             </button>
+          </div>
+
+          <div className="assessment-step-stage">
+            {stepNodes.map((node, idx) => (
+              <TabsPanel key={`step-panel-${idx}`} value={String(idx)} className="min-w-0">
+                {node}
+              </TabsPanel>
+            ))}
           </div>
         </Tabs>
       ) : (

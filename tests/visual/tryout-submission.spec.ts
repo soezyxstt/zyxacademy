@@ -39,7 +39,7 @@ for (const mode of ["rejected", "exception", "custom-timeout"] as const) {
             if (mode === "rejected") return { success: false };
             throw new Error("Fixture rejection");
           }
-          return { success: true };
+          return { success: true, submissionId: "fixture-submission-42" };
         },
       };
       Object.assign(window, { tryoutFixture: config });
@@ -105,7 +105,7 @@ for (const mode of ["rejected", "exception", "custom-timeout"] as const) {
     await page.screenshot({ path: info.outputPath("tryout-recovery.png"), fullPage: true, animations: "disabled" });
 
     await (await openConfirmation()).click();
-    await expect.poll(async () => (await status()).destination).toBe(custom ? "/custom-results" : "/courses/fixture-course/my-results");
+    await expect.poll(async () => (await status()).destination).toBe(custom ? "/custom-results" : "/courses/fixture-course/my-results/fixture-submission-42");
     expect((await status()).requests).toEqual([afterFailure.requests[0], afterFailure.requests[0]]);
     expect(errors).toEqual([]);
   });

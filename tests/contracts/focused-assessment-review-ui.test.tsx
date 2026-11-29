@@ -87,6 +87,8 @@ describe("quiz and tryout review UI rework contracts", () => {
     );
 
     expect(html).not.toContain("Pembahasan dibuka sebelum mengerjakan");
+    expect(html.indexOf('aria-label="Navigasi soal"')).toBeGreaterThan(0);
+    expect(html.indexOf('aria-label="Navigasi soal"')).toBeLessThan(html.indexOf("assessment-question-stage"));
     expect(html).toContain('data-slot="toolbar"');
     expect(html).toContain('data-slot="segmented-control"');
     expect(html).toContain('data-slot="segmented-control-indicator"');
@@ -116,6 +118,8 @@ describe("quiz and tryout review UI rework contracts", () => {
     const paginatedHtml = renderToStaticMarkup(
       React.createElement(AssessmentUiRenderer, { spec: paginatedSpec, courseId: "math-1" }),
     );
+    expect(paginatedHtml.indexOf('aria-label="Navigasi langkah"')).toBeGreaterThan(0);
+    expect(paginatedHtml.indexOf('aria-label="Navigasi langkah"')).toBeLessThan(paginatedHtml.indexOf("assessment-step-stage"));
     expect(paginatedHtml).toContain('data-slot="tabs"');
     expect(paginatedHtml).toContain('data-slot="tabs-list"');
     expect(paginatedHtml).toContain('data-slot="tabs-indicator"');
