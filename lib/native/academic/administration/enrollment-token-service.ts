@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { auditMutasi, courses, enrollmentTokenCourses, enrollmentTokens, groupMembers, groups } from "@/db/schema";
 import { revisionOf } from "@/lib/admin-mcp/revision";
 import { expireEnrollmentToken, issueEnrollmentTokenWithGroup } from "@/lib/groups/enrollment-token-lifecycle";
+import { resolveLegacyTokenQuota } from "@/lib/groups/quota-policy";
 import { validateEnrollmentTokenIssue, type EnrollmentTokenDetails, type EnrollmentTokenEditor, type EnrollmentTokenWrite } from "@/packages/academic/enrollment-token-admin";
 import { assertNativeAdminTransaction, postgresCode, type NativeAdminViewer } from "./admin-transaction";
 import { listNativeCourseChoices, lockNativeCourseAssignments } from "./course-assignments";
@@ -79,7 +80,7 @@ export async function writeNativeEnrollmentToken(command: EnrollmentTokenWrite, 
       } else {
         if (validateEnrollmentTokenIssue(command.fields)) throw new Error("INVALID_TOKEN");
         const courseIds = await lockNativeCourseAssignments(tx, command.fields.courseIds);
-        const issued = await issueEnrollmentTokenWithGroup(tx, { ...command.fields, courseIds, packageType: "custom" });
+        const issued = await issueEnrollmentTokenWithGroup(tx, { ...command.fields, ...resolveLegacyTokenQuota(command.fields), courseIds });
         id = issued.id;
         groupId = issued.groupId;
       }

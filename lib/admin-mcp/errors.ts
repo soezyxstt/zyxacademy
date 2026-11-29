@@ -22,6 +22,7 @@ export function adminMcpFailure(error: unknown): CallToolResult {
   let retryable = false;
   if (missing || authorization || code === "OAUTH_CONSENT_REQUIRED") { action = "reauthorize"; recovery = "Hubungkan ulang akun dengan izin yang diperlukan, lalu ulangi pada environment yang sama."; }
   else if (/REVISION_CONFLICT|STALE|SNAPSHOT_CHANGED/.test(code)) { action = "refresh_revision"; recovery = "Baca target terbaru, rekonsiliasi perubahan, lalu siapkan rencana baru."; }
+  else if (code === "CUSTOM_QUOTA_REQUIRED") { action = "correct_input"; recovery = "Isi totalQuotaSessions untuk paket custom, termasuk 0 jika tanpa sesi pertemuan, lalu siapkan rencana baru."; }
   else if (/INVALID_INPUT|SLUG_CONFLICT|VALIDATION|TOO_LARGE|REDUCE_PAGE_SIZE|INVALID_|UNSUPPORTED|LIMIT/.test(code)) { action = "correct_input"; recovery = "Periksa bidang masukan dan batas tool sebelum menyiapkan ulang perubahan."; }
   else if (/TARGET_ENVIRONMENT|ENVIRONMENT_MISMATCH/.test(code)) { action = "verify_environment"; recovery = "Panggil admin.environment dan cocokkan environment serta origin. Jangan berpindah environment untuk mencoba ulang."; }
   else if (/RECONCILIATION_REQUIRED|JOB_NOT_UNKNOWN/.test(code)) { action = "reconcile_provider"; recovery = "Periksa adminjobs.get dan provider. Jangan ulangi efek eksternal yang hasilnya belum diketahui."; }

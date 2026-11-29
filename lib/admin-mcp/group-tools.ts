@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { courses, groups, groupCourses, groupMembers, enrollmentTokens, enrollmentTokenCourses, enrollments, pengguna } from "@/db/schema";
 import type { McpPrincipal } from "@/lib/authoring/mcp-auth";
 import { dualWriteEnrollment } from "@/lib/migrasi/repository-kompatibilitas";
-import { PACKAGE_PRESETS } from "@/lib/group-constants";
+import { GroupQuotaError, groupQuotaInputShape, resolveGroupQuota } from "@/lib/groups/quota-policy";
 import { normalizeGroupName, validateGroupName } from "@/lib/groups/group-name-policy";
 import { normalizeDate } from "@/lib/date-utils";
 import { expireEnrollmentToken, generateEnrollmentTokenCode } from "@/lib/groups/enrollment-token-lifecycle";
@@ -15,15 +15,15 @@ import { adminToolkit, adminId, adminRevision } from "./toolkit";
 import { AdminMcpError, revisionOf, type AdminTransaction } from "./mutations";
 type Source = typeof db | AdminTransaction;
 const uniqueCourses = z.array(adminId).min(1).max(100).refine(v => new Set(v).size === v.length);
-const groupDefinition = z.object({ name: z.string().transform(normalizeGroupName).refine(v => !validateGroupName(v)), packageType: z.enum(["reguler_15", "intensif_30", "super_intensif_45", "custom"]), totalQuotaSessions: z.number().int().min(0).max(100000).optional(), weeklyQuotaSessions: z.number().int().min(0).max(100000).optional(), academicYear: z.string().regex(/^\d{4}\/\d{4}$/), semester: z.string().trim().min(1).max(50), startDate: z.iso.datetime({ offset: true }), endDate: z.iso.datetime({ offset: true }), courseIds: uniqueCourses }).strict();
-function packageValues(input: z.infer<typeof groupDefinition>) {
+const groupDefinition = z.object({ name: z.string().transform(normalizeGroupName).refine(v => !validateGroupName(v)), ...groupQuotaInputShape, academicYear: z.string().regex(/^\d{4}\/\d{4}$/), semester: z.string().trim().min(1).max(50), startDate: z.iso.datetime({ offset: true }), endDate: z.iso.datetime({ offset: true }), courseIds: uniqueCourses }).strict();
+function packageValues(input: z.infer<typeof groupDefinition>, preservedQuota?: ReturnType<typeof resolveGroupQuota>) {
   if (Date.parse(input.startDate) >= Date.parse(input.endDate)) throw new AdminMcpError("INVALID_DATE_RANGE");
-  const preset = PACKAGE_PRESETS[input.packageType];
-  const total = input.totalQuotaSessions ?? preset.quota;
-  const weekly = total === 0 ? 0 : input.weeklyQuotaSessions ?? preset.weeklySessions;
-  if (weekly > total) throw new AdminMcpError("INVALID_WEEKLY_QUOTA");
-  const packageType: z.infer<typeof groupDefinition>["packageType"] = input.packageType === "custom" || total !== preset.quota || weekly !== preset.weeklySessions ? "custom" : input.packageType;
-  return { name: input.name, packageType, packageName: packageType === "custom" ? `Paket Kustom (${total} Sesi)` : preset.name, totalQuotaSessions: total, weeklyQuotaSessions: weekly, academicYear: input.academicYear, semester: input.semester, startDate: new Date(input.startDate), endDate: new Date(input.endDate) };
+  try {
+    return { name: input.name, ...(preservedQuota ?? resolveGroupQuota(input)), academicYear: input.academicYear, semester: input.semester, startDate: new Date(input.startDate), endDate: new Date(input.endDate) };
+  } catch (error) {
+    if (error instanceof GroupQuotaError) throw new AdminMcpError(error.code);
+    throw error;
+  }
 }
 export function redactActivationToken(text: string) { return text.replace(/Zyx-[A-Za-z0-9]{8}-\d+-\d+/g, "Token aktivasi"); }
 export async function inspectGroup(id: string, source: Source = db) {
@@ -33,7 +33,7 @@ export async function inspectGroup(id: string, source: Source = db) {
   const tokens = await source.select({ id: enrollmentTokens.id, capacity: enrollmentTokens.capacity, expiresAt: enrollmentTokens.expiresAt }).from(enrollmentTokens).where(eq(enrollmentTokens.groupId, id)).orderBy(asc(enrollmentTokens.id));
   return { group: { ...group, name: redactActivationToken(group.name) }, courses: assigned, memberCount: members.length, capacity: tokens.length ? Math.min(...tokens.map(t => t.capacity)) : 1000, revision: revisionOf({ group, assigned, members, tokens }) };
 }
-async function validCourses(tx: AdminTransaction, ids: string[]) {
+async function validCourses(tx: Source, ids: string[]) {
   const rows = await tx.select({ id: courses.id }).from(courses).where(inArray(courses.id, ids)); if (rows.length !== ids.length) throw new AdminMcpError("COURSE_NOT_FOUND");
 }
 async function enrollMember(tx: AdminTransaction, userId: string, courseIds: string[], expiresAt: Date, actorId: string) {
@@ -58,7 +58,17 @@ export function registerGroupTools(server: McpServer, principal: McpPrincipal) {
   write("groups.update", "groups:write", groupDefinition.extend({ id: adminId, expectedRevision: adminRevision }), "Ubah paket dan course memakai revisi groups.inspect. Penambahan course memberi enrollment kepada anggota yang ada.", async (tx, { id, expectedRevision, ...input }) => {
     if (!(await lockStudyGroupMembership(tx, id))) throw new AdminMcpError("NOT_FOUND");
     const old = await inspectGroup(id, tx); if (old.revision !== expectedRevision) throw new AdminMcpError("REVISION_CONFLICT");
-    const values = packageValues(input); if (values.totalQuotaSessions < old.group.usedQuotaSessions) throw new AdminMcpError("QUOTA_BELOW_USAGE");
+    const preservedQuota = (input.packageType === undefined || input.packageType === old.group.packageType)
+      && (input.totalQuotaSessions === undefined || input.totalQuotaSessions === old.group.totalQuotaSessions)
+      && (input.weeklyQuotaSessions === undefined || input.weeklyQuotaSessions === old.group.weeklyQuotaSessions)
+      ? { packageType: old.group.packageType, packageName: old.group.packageName, totalQuotaSessions: old.group.totalQuotaSessions, weeklyQuotaSessions: old.group.weeklyQuotaSessions } : undefined;
+    const values = packageValues((input.packageType === undefined || input.packageType === old.group.packageType) && input.totalQuotaSessions === undefined ? {
+      ...input,
+      packageType: old.group.packageType,
+      totalQuotaSessions: old.group.totalQuotaSessions,
+      weeklyQuotaSessions: input.weeklyQuotaSessions ?? old.group.weeklyQuotaSessions,
+    } : input, preservedQuota);
+    if (values.totalQuotaSessions < old.group.usedQuotaSessions) throw new AdminMcpError("QUOTA_BELOW_USAGE");
     await validCourses(tx, input.courseIds);
     await tx.update(groups).set({ ...values, updatedAt: new Date() }).where(eq(groups.id, id));
     await replaceStudyGroupCourses(tx, id, input.courseIds, new Date());
@@ -100,7 +110,7 @@ export function registerGroupTools(server: McpServer, principal: McpPrincipal) {
   read("tokens.reveal", "access:secrets:read", z.object({ id: adminId }), "Ambil string token aktivasi untuk dibagikan kepada penerima yang diizinkan.", async ({ id }) => {
     const [row] = await db.select().from(enrollmentTokens).where(eq(enrollmentTokens.id, id)).limit(1); if (!row) throw new AdminMcpError("NOT_FOUND"); return { ...tokenView(row), token: row.token };
   });
-  write("tokens.create", "access:write", groupDefinition.extend({ capacity: z.number().int().min(1).max(1000) }), "Buat token dan kelompok khusus. String token tersedia melalui tokens.reveal dengan izin terpisah.", async (tx, input) => {
+  write("tokens.create", "access:write", groupDefinition.extend({ capacity: z.number().int().min(1).max(1000) }), "Buat token dengan jumlah sesi bebas, termasuk 0, 5, atau 10 melalui totalQuotaSessions. packageType boleh tidak diisi; custom wajib menyertakan total. Batas mingguan default sama dengan total sesi. String token tersedia melalui tokens.reveal dengan izin terpisah.", async (tx, input) => {
     await validCourses(tx, input.courseIds); const values = packageValues(input);
     if (values.endDate.getTime() <= Date.now()) throw new AdminMcpError("TOKEN_EXPIRY_IN_PAST");
     const groupId = crypto.randomUUID(), id = crypto.randomUUID(); const now = new Date();
@@ -108,7 +118,15 @@ export function registerGroupTools(server: McpServer, principal: McpPrincipal) {
     await tx.insert(groups).values({ ...values, id: groupId, usedQuotaSessions: 0, status: "active", createdAt: now, updatedAt: now });
     const [row] = await tx.insert(enrollmentTokens).values({ id, token, groupId, capacity: input.capacity, expiresAt: values.endDate, createdAt: now }).returning();
     for (const courseId of input.courseIds) { await tx.insert(enrollmentTokenCourses).values({ tokenId: id, courseId }); await tx.insert(groupCourses).values({ id: crypto.randomUUID(), groupId, courseId, createdAt: now }); }
-    return tokenView(row);
+    return { ...tokenView(row), packageType: values.packageType, totalQuotaSessions: values.totalQuotaSessions, weeklyQuotaSessions: values.weeklyQuotaSessions };
+  }, async input => {
+    const values = packageValues(input);
+    if (values.endDate.getTime() <= Date.now()) throw new AdminMcpError("TOKEN_EXPIRY_IN_PAST");
+    await validCourses(db, input.courseIds);
+    return {
+      operation: "tokens.create", target: { ...input, ...values }, capacity: input.capacity,
+      packageType: values.packageType, totalQuotaSessions: values.totalQuotaSessions, weeklyQuotaSessions: values.weeklyQuotaSessions,
+    };
   });
   write("tokens.revoke", "access:write", z.object({ id: adminId, expectedRevision: adminRevision }), "Cabut token untuk pendaftaran baru. Akses anggota tetap mengikuti enrollment.", async (tx, input) => {
     const [old] = await tx.select().from(enrollmentTokens).where(eq(enrollmentTokens.id, input.id)).limit(1); if (!old) throw new AdminMcpError("NOT_FOUND");
