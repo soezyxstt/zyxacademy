@@ -1,6 +1,8 @@
 import { discoveredModel, getModelEntry, MODEL_IDS, type GatewayModelProvider, type ModelId } from "./model-registry";
 
-const selectedGoogleFlash = new Set<string>([
+const selectedGoogle = new Set<string>([
+  MODEL_IDS.neon,
+  MODEL_IDS.hydrogen,
   MODEL_IDS.default,
   MODEL_IDS.fallbackFlashLite,
   MODEL_IDS.flash3Preview,
@@ -9,6 +11,8 @@ const selectedGoogleFlash = new Set<string>([
 ]);
 
 const selectedOpenAi = new Set<string>([
+  "gpt-6.2-sol",
+  "gpt-6.2-astra",
   "gpt-6-luna",
   "gpt-5.6-luna",
   "gpt-6.1-terra",
@@ -19,7 +23,7 @@ const selectedOpenAi = new Set<string>([
 ]);
 
 export function selectedUpstream(provider: GatewayModelProvider, model: string) {
-  if (provider === "gemini") return selectedGoogleFlash.has(model) || /^gemma-[a-z0-9._-]+$/i.test(model);
+  if (provider === "gemini") return selectedGoogle.has(model) || /^gemma-[a-z0-9._-]+$/i.test(model);
   if (provider === "openai") return selectedOpenAi.has(model);
   return provider === "muse" && ["muse-spark-1.2-contributor", "muse-spark-1.3-contributor", "muse-ember-1.0"].includes(model);
 }
