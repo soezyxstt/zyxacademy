@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import { ArrowDownToLine, ArrowUpRight, Menu, Search, SquareArrowOutUpRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { DesktopWebHandoff } from "@/components/native/desktop-web-handoff";
 import { Logo } from "@/components/logo";
 import { NavProfileOrSignIn } from "@/components/nav-profile-or-sign-in";
 import { NotificationBell } from "@/components/notifications/notification-bell";
@@ -112,12 +111,10 @@ export function Navbar() {
           </ul>
           <div className="flex items-center gap-1 max-lg:flex-wrap max-lg:pt-4">
             {!desktopNav && downloadButton}
-            {!desktopNav && <DesktopWebHandoff />}
             <div className="flex items-center gap-1 lg:mr-2 lg:border-r lg:border-border lg:pr-3">
               {desktopNav && searchButton}
               <LanguageMenu /><ThemeToggle />
             </div>
-            {desktopNav && <DesktopWebHandoff />}
             {desktopNav && downloadButton}
           </div>
         </div>

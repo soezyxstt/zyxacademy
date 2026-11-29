@@ -14,3 +14,8 @@ export function androidPackageForSite(origin: string): ZyxAndroidPackage | null 
       return null;
   }
 }
+
+/** Staging intentionally keeps a download-only browser UI. */
+export function showsInstalledAndroidAppAction(origin: string): boolean {
+  return androidPackageForSite(origin) === ANDROID_STABLE_PACKAGE;
+}

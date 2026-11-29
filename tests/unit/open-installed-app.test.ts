@@ -1,11 +1,17 @@
 import { expect, test } from "bun:test";
-import { ANDROID_NIGHTLY_PACKAGE, ANDROID_STABLE_PACKAGE } from "@/lib/native/android-app-registration";
+import { ANDROID_NIGHTLY_PACKAGE, ANDROID_STABLE_PACKAGE, showsInstalledAndroidAppAction } from "@/lib/native/android-app-registration";
 import { buildOpenInstalledAppHref, resolveOpenAppPath, selectInstalledAndroidApp } from "@/lib/native/installed-app";
 import { getRelatedAndroidApplication } from "@/lib/well-known/mobile-links";
 
 const stable = "https://www.zyxacademy.com";
 const staging = "https://staging.zyxacademy.com";
 const app = (id: string) => ({ id, platform: "play" });
+
+test("the browser open-app action is disabled for nightly even when installed", () => {
+  expect(showsInstalledAndroidAppAction(stable)).toBe(true);
+  expect(showsInstalledAndroidAppAction(staging)).toBe(false);
+  expect(showsInstalledAndroidAppAction("https://www.zyxacademy.com.evil.test")).toBe(false);
+});
 
 test("only the matching verified Android package changes the browser action", () => {
   expect(selectInstalledAndroidApp([], stable)).toBeNull();

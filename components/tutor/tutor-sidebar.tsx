@@ -76,7 +76,7 @@ function TutorSidebarContent({
   hideDiscussionBadges = false,
 }: TutorSidebarProps) {
   const t = useTranslations("tutor.navigation");
-  const tDiscussion = useTranslations("tutor.schedule");
+  const tDiscussion = useTranslations("discussions");
   const actualPathname = usePathname();
   const pathname = pathnameOverride ?? actualPathname;
   const router = useRouter();
@@ -246,7 +246,7 @@ function TutorSidebarContent({
             <NavItem
               href={`/tutor/${courseId}/discussions`}
               icon={MessageSquareText}
-              label={tDiscussion("discussion")}
+              label={tDiscussion("title")}
               active={pathname === `/tutor/${courseId}/discussions` || pathname.startsWith(`/tutor/${courseId}/discussions/`)}
               badge={hideDiscussionBadges ? undefined : <DiscussionCountBadge courseId={courseId} />}
               collapsed={collapsed}
@@ -326,7 +326,7 @@ function TutorSidebarContent({
           <NavItem
             href="/tutor/discussions"
             icon={MessageSquareText}
-            label={tDiscussion("discussion")}
+            label={tDiscussion("title")}
             active={pathname === "/tutor/discussions" || pathname.startsWith("/tutor/discussions/")}
             badge={hideDiscussionBadges ? undefined : <DiscussionCountBadge />}
             collapsed={collapsed}
