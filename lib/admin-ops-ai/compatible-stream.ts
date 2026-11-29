@@ -154,8 +154,12 @@ export async function* streamCompatibleOpsModel(id: string, options: LanguageMod
   if (!settings) throw new Error("Gateway streaming belum tersedia.");
   const alias = await selectGatewayCredential(settings, process.env);
   const headers = buildAiGatewayHeaders({ requestId: randomUUID(), userCohort: "admin", feature: "admin-ops-ai", routeClass: "default", modelId: id, deadlineMs: timeoutMs });
-  const { fixedSampling, reasoningNone } = openAiRequestPolicy(id, settings.model);
+  const { fixedSampling, requiresReasoning, defaultReasoningEffort } = openAiRequestPolicy(id, settings.model);
   const requestedEffort = (options.providerOptions?.zyxgateway as { reasoningEffort?: string } | undefined)?.reasoningEffort;
+  const reasoningEffort = requestedEffort === undefined ||
+    (requiresReasoning && (requestedEffort === "none" || requestedEffort === "minimal"))
+    ? defaultReasoningEffort
+    : undefined;
   const provider = createOpenAICompatible({
     name: "zyxgateway",
     baseURL: settings.url.replace(/\/chat\/completions$/, ""),
@@ -180,8 +184,8 @@ export async function* streamCompatibleOpsModel(id: string, options: LanguageMod
   const result = await provider.chatModel(settings.model).doStream({
     ...options,
     abortSignal: options.abortSignal ? AbortSignal.any([options.abortSignal, deadline]) : deadline,
-    ...(reasoningNone && requestedEffort === undefined ? {
-      providerOptions: { ...options.providerOptions, zyxgateway: { ...options.providerOptions?.zyxgateway, reasoningEffort: "none" } },
+    ...(reasoningEffort ? {
+      providerOptions: { ...options.providerOptions, zyxgateway: { ...options.providerOptions?.zyxgateway, reasoningEffort } },
     } : {}),
   });
   yield* consumeCompatibleOpsStream(result.stream, {

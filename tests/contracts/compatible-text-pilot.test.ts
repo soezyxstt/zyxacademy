@@ -198,7 +198,7 @@ test("analytics honors model-specific sampling and preserves array responses", a
   } finally { fetchMock.mockRestore(); }
 });
 
-test("extended GPT 5.4 and 5.5 models disable reasoning, use max_completion_tokens, support images, and stream Ops AI safely", async () => {
+test("selected GPT models send supported reasoning effort, accept images, and stream Ops AI safely", async () => {
   const fetchMock = spyOn(globalThis, "fetch").mockImplementation(Object.assign(async (_url: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
     const body = JSON.parse(String(init?.body));
     if (body.stream) {
@@ -212,7 +212,7 @@ test("extended GPT 5.4 and 5.5 models disable reasoning, use max_completion_toke
     return Response.json({ choices: [{ message: { content: "OK" } }] });
   }, { preconnect: () => {} }));
   try {
-    for (const upstream of ["gpt-5.5", "gpt-5.5-mini", "gpt-5.4", "gpt-5.4-mini"] as const) {
+    for (const upstream of ["gpt-5.5", "gpt-5.5-mini", "gpt-5.4", "gpt-5.4-mini", "gpt-6.2-sol", "gpt-6.2-astra"] as const) {
       const modelId = `gateway:openai:${upstream}` as const;
       await (await prepareCompatibleText({
         ...input,
@@ -223,7 +223,7 @@ test("extended GPT 5.4 and 5.5 models disable reasoning, use max_completion_toke
       }, env))();
       const body = JSON.parse(String(fetchMock.mock.lastCall?.[1]?.body));
       expect(body.model).toBe(upstream);
-      expect(body.reasoning_effort).toBe("none");
+      expect(body.reasoning_effort).toBe(upstream.startsWith("gpt-6.2-") ? "low" : "none");
       expect(body.max_completion_tokens).toBe(512);
       expect(body.max_tokens).toBeUndefined();
       expect(body.temperature).toBeUndefined();
@@ -249,7 +249,8 @@ test("extended GPT 5.4 and 5.5 models disable reasoning, use max_completion_toke
     });
     try {
       const chunks = [];
-      for await (const chunk of streamCompatibleOpsModel("gateway:openai:gpt-5.5", {
+      for await (const chunk of streamCompatibleOpsModel("gateway:openai:gpt-6.2-astra", {
+        providerOptions: { zyxgateway: { reasoningEffort: "none" } },
         prompt: [{ role: "user", content: [{ type: "text", text: "Hi" }] }],
         maxOutputTokens: 256,
         temperature: 0.7,
@@ -258,8 +259,8 @@ test("extended GPT 5.4 and 5.5 models disable reasoning, use max_completion_toke
       }
       expect(chunks.some(chunk => chunk.type === "text-delta" && chunk.textDelta === "OK")).toBe(true);
       const streamBody = JSON.parse(String(fetchMock.mock.lastCall?.[1]?.body));
-      expect(streamBody.model).toBe("gpt-5.5");
-      expect(streamBody.reasoning_effort).toBe("none");
+      expect(streamBody.model).toBe("gpt-6.2-astra");
+      expect(streamBody.reasoning_effort).toBe("low");
       expect(streamBody.max_completion_tokens).toBe(256);
       expect(streamBody.max_tokens).toBeUndefined();
       expect(streamBody.temperature).toBeUndefined();
