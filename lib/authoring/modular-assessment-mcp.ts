@@ -497,6 +497,7 @@ export const modularInlineQuestionSchema = z.object({
   order: z.number().int().min(0).optional(),
   type: modularQuestionTypeSchema.optional(),
   questionType: modularQuestionTypeSchema.optional(),
+  acceptsFile: z.boolean().optional().describe("Tryout essays only: accept a PDF or image instead of or alongside text. Omit to preserve."),
   difficulty: z.enum(["easy", "medium", "hard"]).optional(),
   tags: z.array(z.string()).optional(),
   prompt: z.string().optional(),
@@ -550,6 +551,7 @@ export const upsertQuestionInputSchema = z.object({
   order: z.number().int().min(0).optional(),
   type: modularQuestionTypeSchema.optional(),
   questionType: modularQuestionTypeSchema.optional(),
+  acceptsFile: z.boolean().optional().describe("Tryout essays only: accept a PDF or image instead of or alongside text. Omit to preserve."),
   difficulty: z.enum(["easy", "medium", "hard"]).optional(),
   tags: z.array(z.string()).optional(),
   prompt: z.string().optional(),
@@ -1072,6 +1074,7 @@ export async function upsertModularAssessment(
             questionId: item.id,
             order: item.order ?? idx,
             type: item.type ?? item.questionType,
+            acceptsFile: item.acceptsFile,
             difficulty: item.difficulty,
             tags: item.tags,
             prompt: item.prompt,
@@ -1178,6 +1181,7 @@ export async function upsertModularAssessment(
           questionId: item.id,
           order: item.order ?? idx + 1,
           type: item.type ?? item.questionType,
+          acceptsFile: item.acceptsFile,
           difficulty: item.difficulty,
           tags: item.tags,
           prompt: item.prompt,
@@ -1289,6 +1293,7 @@ export async function listModularAssessmentQuestions(
           id: q.id,
           order: q.order,
           type: q.type,
+          acceptsFile: q.type === "essay" && content.acceptsFile === true,
           promptPreview: promptPreview(prompt),
           hasExplanation: explanation.trim().length > 0,
           hasExplanationUi: Boolean(explanationUi && explanationUi.blocks.length > 0),
@@ -1321,6 +1326,7 @@ export async function upsertModularQuestion(
   const input = upsertQuestionInputSchema.parse(rawInput);
 
   if (input.kind === "quiz") {
+    if (input.acceptsFile !== undefined) throw new Error("MODULAR_QUESTION_ATTACHMENT_TRYOUT_ESSAY_ONLY");
     const existing = input.questionId ? await store.getQuizQuestion(input.questionId) : null;
     const creating = !existing;
     const template = input.quizTemplateId ? await store.getQuizTemplate(input.quizTemplateId) : null;
@@ -1482,6 +1488,7 @@ export async function upsertModularQuestion(
         : existingExplanation;
 
   const questionType = input.questionType ?? input.type ?? existing?.type ?? "multiple_choice";
+  if (input.acceptsFile && questionType !== "essay") throw new Error("MODULAR_QUESTION_ATTACHMENT_TRYOUT_ESSAY_ONLY");
   const options = input.options ?? asStringArray(existingContent.options);
   const existingCorrectIndices = resolveCorrectIndices({
     correctIndices: Array.isArray(existingContent.correctIndices) ? asNumberArray(existingContent.correctIndices) : undefined,
@@ -1504,6 +1511,8 @@ export async function upsertModularQuestion(
   const id = input.questionId ?? `tq-${randomUUID().slice(0, 12)}`;
   const nextContent: Record<string, unknown> = {
     ...existingContent,
+    ...(input.acceptsFile !== undefined || (questionType !== "essay" && existingContent.acceptsFile === true)
+      ? { acceptsFile: questionType === "essay" && input.acceptsFile === true } : {}),
     prompt: nextPrompt,
     promptUi: nextPromptUi,
     options,
@@ -1533,6 +1542,7 @@ export async function upsertModularQuestion(
     assessmentId: examId,
     order: record.order,
     type: record.type,
+    acceptsFile: record.type === "essay" && record.content.acceptsFile === true,
     hasPromptUi: Boolean(nextPromptUi && nextPromptUi.blocks.length > 0),
     hasExplanation: nextExplanation.trim().length > 0,
     hasExplanationUi: Boolean(nextExplanationUi && nextExplanationUi.blocks.length > 0),

@@ -17,6 +17,7 @@ Jika akses kedaluwarsa atau izin kurang, ikuti [pemulihan koneksi](../zyx-operat
 
 Gunakan jalur modular ini untuk:
 - Membuat atau memperbarui kuis (`kind: "quiz"`) maupun tryout (`kind: "tryout"`) secara langsung.
+- Untuk esai tryout, atur `acceptsFile: true` agar siswa bisa menjawab dengan PDF, PNG, JPEG, atau WebP. Hilangkan properti itu pada perubahan lain agar pengaturan tetap sama.
 - Menambah atau mengubah **1 soal** tanpa mengirim ulang seluruh kuis atau tryout.
 - Memperbarui atau menambal (`patch`) **khusus pembahasan 1 soal** dengan blok Assessment UI-SDK.
 

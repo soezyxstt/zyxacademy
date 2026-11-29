@@ -18,6 +18,7 @@ import { Button } from "@ui-sdk/react/button";
 import { getPlaygroundBridge, openPlaygroundInline, subscribePlaygroundBridge } from "@/components/coding/playground-bridge";
 
 import { useStudentExperience } from "@/components/student-experience-provider";
+import { useAssessmentFocus } from "@/components/navigation/assessment-focus";
 import { useOnboardingTour } from "@/components/onboarding/tour-context";
 
 export type { TutorMode };
@@ -130,7 +131,9 @@ export function TutorProvider({ children }: { children: React.ReactNode }) {
     return () => { active = false; };
   }, [experience.mode, isCourseDiscussion, realPathname]);
   const [activeMode, setActiveMode] = React.useState<TutorMode>(null);
-  const [suppressPet, setSuppressPet] = React.useState(false);
+  const [pageSuppressesPet, setSuppressPet] = React.useState(false);
+  const focused = useAssessmentFocus();
+  const suppressPet = pageSuppressesPet || focused;
 
   const [koId, setKoId] = React.useState<string | null>(null);
   const [questionId, setQuestionId] = React.useState<string | null>(null);

@@ -291,6 +291,29 @@
   opacity: 0;
 }
 
+/* A departing SDK panel must never occupy a second row during the fade. */
+.assessment-step-stage {
+  display: grid;
+  align-items: start;
+  min-width: 0;
+  min-height: min(12rem, 35svh);
+}
+.assessment-step-stage > [data-slot="tabs-panel"] {
+  grid-area: 1 / 1;
+}
+.assessment-step-stage > [data-slot="tabs-panel"]:not([data-selected]) {
+  visibility: hidden;
+  pointer-events: none;
+  position: absolute;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .assessment-question-stage { animation: assessment-question-enter 160ms ease-out; }
+  @keyframes assessment-question-enter {
+    from { opacity: 0; transform: translateY(3px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
 [data-slot="popover-content"] {
   transform-origin: var(--transform-origin);
   transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -1422,14 +1445,19 @@ body:has([data-plain-canvas]) [data-page-ornaments] {
     --mobile-bottom-nav-height: calc(3.75rem + env(safe-area-inset-bottom, 0px));
   }
 
-  /* Keep application navigation out of active assessments before hydration. */
-  body:has([data-quiz-pending], [data-tryout-pending], [data-quiz-layout="mobile"], [data-tryout-layout="mobile"]) {
-    --mobile-bottom-nav-height: 0px;
+  /* Reserve the native status bar inset when the assessment owns the top bar. */
+  [data-assessment-focus] :is([data-quiz-mobile-topbar], [data-tryout-mobile-topbar]) {
+    padding-top: max(0.25rem, env(safe-area-inset-top, 0px));
   }
+}
 
-  body:has([data-quiz-pending], [data-tryout-pending], [data-quiz-layout="mobile"], [data-tryout-layout="mobile"]) [data-mobile-bottom-nav] {
-    display: none;
-  }
+/* Pending markup is server rendered; hide shell chrome even before React hydrates. */
+body:has([data-quiz-pending], [data-tryout-pending]) {
+  --mobile-navbar-height: 0px;
+  --mobile-bottom-nav-height: 0px;
+}
+body:has([data-quiz-pending], [data-tryout-pending]) :is([data-desktop-sidebar], [data-mobile-navbar], [data-mobile-bottom-nav], [data-primary-mobile-tabs]) {
+  display: none;
 }
 
 [data-mobile-navbar]:has(~ main [data-sticky-tabs-bar="flush"]) {

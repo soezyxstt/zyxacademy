@@ -22,6 +22,7 @@ export const modularAssessmentGuideResource: TextResourceContents = {
     "- `authoring.upsert_question` (`authoring:stage`, plus `authoring:publish` when setting `reviewStatus: \"published\"`): Create or update a single quiz or tryout question without resending the whole assessment.",
     "- `authoring.update_question_explanation` (`authoring:stage`): Update or patch ONLY one question's `explanation` / `explanationUi` by `questionId`.",
     "",
+    "Tryout essays accept image/PDF answers when acceptsFile is true. Omit it on unrelated edits to preserve the setting.",
     "Supported Assessment UI-SDK v1 blocks (`promptUi` and `explanationUi`):",
     "`markdown`, `steps`, `collapsible`, `callout`, `image`, `graph`, `scene_3d`, `interactive_visual`, `formula_card`.",
     "",

@@ -325,7 +325,7 @@ export function TryoutQuestionBody({
                   <input
                     type="file"
                     disabled={isSubmitting}
-                    accept=".pdf,image/*"
+                    accept=".pdf,.png,.jpg,.jpeg,.webp"
                     onChange={(e) => handleFileChange(q.id, e)}
                     className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                   />

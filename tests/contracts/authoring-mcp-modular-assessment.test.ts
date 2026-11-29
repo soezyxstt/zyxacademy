@@ -528,6 +528,20 @@ describe("modular tryout authoring and explanation patching via MCP transport", 
     });
   });
 
+  it("round-trips essay attachment settings and preserves them during partial updates", async () => {
+    const store = createMemoryStore();
+    const exam = await upsertModularAssessment({ kind: "tryout", courseId: "KI1101", title: "UAS",
+      questions: [{ id: "attachment-essay", type: "essay", prompt: "Jelaskan.", acceptsFile: true }] }, store);
+    const target = { kind: "tryout" as const, examId: exam.id, questionId: "attachment-essay" };
+    await upsertModularQuestion({ ...target, explanation: "Pembahasan." }, store);
+    const list = () => listModularAssessmentQuestions({ assessmentId: exam.id }, store);
+    expect((await list()).questions[0]).toMatchObject({ acceptsFile: true });
+    await upsertModularQuestion({ ...target, acceptsFile: false }, store);
+    expect((await list()).questions[0]).toMatchObject({ acceptsFile: false });
+    await expect(upsertModularQuestion({ ...target, type: "short_answer", acceptsFile: true }, store)).rejects.toThrow("ATTACHMENT_TRYOUT_ESSAY_ONLY");
+    expect(store.tryoutQuestions.get("attachment-essay")?.content.prompt).toBe("Jelaskan.");
+  });
+
   it("supports remove_step and all 9 Assessment UI-SDK block types in markdown extraction", () => {
     const spec = patchAssessmentUiSpec(
       null,

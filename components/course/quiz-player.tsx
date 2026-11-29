@@ -2,6 +2,7 @@
 
 import { StudentAccountBoundary } from "@/components/student-account-boundary";
 import { useHideMobileBottomNav } from "@/components/navigation/mobile-chrome-context";
+import { useActiveAssessment } from "@/components/navigation/assessment-focus";
 import { ViewportSwitch } from "@/components/navigation/viewport-switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useQuizPlayer } from "@/hooks/use-quiz-player";
@@ -25,7 +26,6 @@ function QuizPlayerLoading() {
 
 /** The demo adapter never mounts an authenticated query or mutation. */
 export function QuizPlayer(props: QuizPlayerProps) {
-  useHideMobileBottomNav();
 
   if (props.transport) {
     const transport = props.transport;
@@ -70,6 +70,9 @@ function QuizPlayerContent(
 ) {
   const controller = useQuizPlayer(props, props.submit);
   const q = controller.sorted[controller.index];
+  const active = Boolean(q) && !controller.isSubmitted;
+  useActiveAssessment(active);
+  useHideMobileBottomNav(active);
 
   if (!q) {
     return (

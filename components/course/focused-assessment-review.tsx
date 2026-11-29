@@ -21,7 +21,6 @@ import {
   Video,
   XCircle,
 } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   Collapsible,
   CollapsiblePanel,
@@ -224,7 +223,6 @@ export function FocusedAssessmentReview({
   renderUiSpec,
   renderExplanationHost,
 }: FocusedAssessmentReviewProps) {
-  const prefersReducedMotion = useReducedMotion();
   const safeInitial =
     questions.length > 0
       ? Math.max(0, Math.min(initialQuestionIndex, questions.length - 1))
@@ -917,21 +915,8 @@ export function FocusedAssessmentReview({
       {/* Main Question Area */}
       {questions.length === 0 ? null : viewMode === "focused" ? (
         <div className="space-y-4">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={questions[clampedActiveIndex].id}
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            >
-              {renderQuestionArticle(questions[clampedActiveIndex], clampedActiveIndex)}
-            </motion.div>
-          </AnimatePresence>
-
-          {/* Bottom Prev / Next bar */}
           {questions.length > 1 && (
-            <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-3">
+            <div role="group" aria-label="Navigasi soal" className="flex items-center justify-between gap-2 border-y border-border/60 py-2">
               <Button
                 type="button"
                 variant="outline"
@@ -943,7 +928,7 @@ export function FocusedAssessmentReview({
                 <ChevronLeft className="size-4" aria-hidden />
                 Sebelumnya
               </Button>
-              <span className="text-body-xs font-medium tabular-nums text-muted-foreground">
+              <span aria-live="polite" aria-atomic="true" className="text-body-xs font-medium tabular-nums text-muted-foreground">
                 Soal {clampedActiveIndex + 1} dari {questions.length}
               </span>
               <Button
@@ -959,6 +944,9 @@ export function FocusedAssessmentReview({
               </Button>
             </div>
           )}
+          <div key={questions[clampedActiveIndex].id} className="assessment-question-stage min-w-0">
+            {renderQuestionArticle(questions[clampedActiveIndex], clampedActiveIndex)}
+          </div>
         </div>
       ) : (
         <div className="space-y-6">
