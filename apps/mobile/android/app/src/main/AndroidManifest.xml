@@ -13,6 +13,8 @@
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@drawable/ic_stat_zyx" />
 
+        <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
+
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation"
             android:name=".MainActivity"
@@ -41,6 +43,9 @@
                 <data android:host="${zyxAppLinkPrimaryHost}" />
                 <data android:host="${zyxAppLinkAliasHostOne}" />
                 <data android:host="${zyxAppLinkAliasHostTwo}" />
+                <data android:path="/dashboard" />
+                <data android:path="/tutor" />
+                <data android:path="/admin" />
                 <data android:pathPrefix="/courses" />
                 <data android:pathPrefix="/discussions" />
                 <data android:pathPrefix="/dashboard/discussions" />

@@ -1,4 +1,5 @@
 {
+  "openInstalledApp": "Open app",
   "openDesktopNightly": "Open Zyx Nightly",
   "desktopBackgroundNotifications": {
     "label": "Background notifications",

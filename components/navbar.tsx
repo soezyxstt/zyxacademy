@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowDownToLine, ArrowUpRight, Menu, Search, X } from "lucide-react";
+import { ArrowDownToLine, ArrowUpRight, Menu, Search, SquareArrowOutUpRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { DesktopWebHandoff } from "@/components/native/desktop-web-handoff";
@@ -15,6 +15,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { useAppLocale, useTranslations } from "@/lib/i18n/client";
 import { LanguageMenu } from "@/components/language-menu";
 import { localizedPublicPath } from "@/lib/public-locale-routes";
+import { useOpenInstalledAppHref } from "@/hooks/use-open-installed-app";
 import { useSwipe } from "@/hooks/use-swipe";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +27,8 @@ const links = [
 export function Navbar() {
   const t = useTranslations("marketing");
   const pathname = usePathname();
+  const installedAppHref = useOpenInstalledAppHref();
+  const common = useTranslations("common");
   const { locale } = useAppLocale();
   const hrefFor = (path: string) => localizedPublicPath(locale, path) ?? path;
   const { setOpen: setSearchOpen } = useCommandMenu();
@@ -79,7 +82,9 @@ export function Navbar() {
   );
   const downloadButton = (
     <Button variant="marketingPrimary" asChild className="h-10 gap-2 px-4 no-underline! max-lg:mb-1 max-lg:h-14 max-lg:w-full max-lg:justify-between max-lg:px-5">
-      <Link href={hrefFor("/download")} onClick={() => setOpen(false)}>{t("nav.download")}<ArrowDownToLine aria-hidden /></Link>
+      {installedAppHref
+        ? <a href={installedAppHref} onClick={() => setOpen(false)}>{common("openInstalledApp")}<SquareArrowOutUpRight aria-hidden /></a>
+        : <Link href={hrefFor("/download")} onClick={() => setOpen(false)}>{t("nav.download")}<ArrowDownToLine aria-hidden /></Link>}
     </Button>
   );
 

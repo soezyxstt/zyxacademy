@@ -121,3 +121,7 @@ This catalog documents the active user-facing and operational capabilities of Zy
 
 - Marketing routes (`/`, `/about`, `/plans`, `/blog`, `/testimonial`, `/tautan`, `/privacy`, `/terms`, `/f/[slug]`, `/meet/[slug]`).
 - **Interactive Public Demo (`/demo`)**: Reuses the exact student shell, course catalog, dashboard, articles, read-only diktats, flashcards, quizzes, tryout, calendar, groups, achievements, leaderboard, and scripted Zyra with first-chapter Free policy and browser-persistent fictional state. See [operations/public-demo-seeding.md](operations/public-demo-seeding.md).
+
+### Opening the installed Android app from the browser
+- Chrome on Android can replace the marketing download action with **Open app** and show an icon in the signed-in student, tutor, and admin shells when it verifies the matching Zyx Capacitor package. Stable and nightly are checked only against their respective origins. Installing a build containing the app-to-site Android statement may be necessary.
+- Browsers without a verified signal, including browsers visiting from Windows with the current unpackaged Tauri installer, retain the existing download or web flow. No scheme probing or automatic app launch takes place.

@@ -36,6 +36,8 @@ export function isSupportedAppDeepLinkPath(pathname: string): boolean {
   }
   const normalized = pathname.replace(/\/+$/, "") || "/";
 
+  if (normalized === "/dashboard" || normalized === "/admin" || normalized === "/tutor") return true;
+
   // Materials and courses (includes /courses/[id]/material/[materialId], /courses/tutorial-pka/jadwal, etc.)
   if (normalized === "/courses" || normalized.startsWith("/courses/")) {
     return true;

@@ -30,6 +30,8 @@ import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { useAppReducedMotion } from "@/components/appearance-preferences";
 import { useMobileChrome } from "@/components/navigation/mobile-chrome-context";
+import { OpenInstalledAppLink } from "@/components/native/open-installed-app-action";
+import { useOpenInstalledAppHref } from "@/hooks/use-open-installed-app";
 import { usePullToRefreshContext } from "@/components/pull-to-refresh";
 
 const PTR_RING_RADIUS = 8;
@@ -186,6 +188,7 @@ export function MobileTopNavbar({
   const pull = usePullToRefreshContext();
   const reducedMotion = useAppReducedMotion();
   const pathname = usePathname();
+  const installedAppHref = useOpenInstalledAppHref();
 
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [lastActivePullStatus, setLastActivePullStatus] = useState<
@@ -484,8 +487,9 @@ export function MobileTopNavbar({
               ) : null}
             </div>
 
-            {resolvedPageActions || resolvedRightActions ? (
+            {resolvedPageActions || resolvedRightActions || installedAppHref ? (
               <div className="flex shrink-0 items-center gap-1.5">
+                {installedAppHref && <OpenInstalledAppLink href={installedAppHref} />}
                 {resolvedPageActions ? (
                   <div
                     data-mobile-navbar-page-actions=""
