@@ -520,10 +520,23 @@ describe("Item #7: Direct deep links, safe redirects, and .well-known config", (
     const emptyLinks = buildAndroidAssetLinks({ stableFingerprints: "", nightlyFingerprints: "" });
     expect(emptyLinks).toEqual([]);
 
-    const links = buildAndroidAssetLinks({ stableFingerprints: fp, nightlyFingerprints: fp });
+    const staging = "https://staging.zyxacademy.com";
+    const request = { configuredOrigin: staging, requestOrigin: staging, environment: "staging" };
+    const links = buildAndroidAssetLinks({ ...request, stableFingerprints: fp, nightlyFingerprints: fp, expoStagingFingerprints: "" });
     expect(links).toHaveLength(2);
     expect(links[0].target.package_name).toBe("com.zyx.academy");
     expect(links[1].target.package_name).toBe("com.zyx.academy.nightly");
+    expect(links[1].target.sha256_cert_fingerprints).toEqual([fp]);
+    for (const context of [
+      { ...request, requestOrigin: "https://www.zyxacademy.com" },
+      { ...request, requestOrigin: "http://staging.zyxacademy.com" },
+      { ...request, configuredOrigin: "https://www.zyxacademy.com" },
+      { ...request, environment: "production" },
+      { ...request, environment: undefined },
+    ]) {
+      expect(buildAndroidAssetLinks({ ...context, stableFingerprints: "", nightlyFingerprints: fp, expoStagingFingerprints: "" })
+        .every(link => link.target.package_name !== "com.zyx.academy.nightly")).toBe(true);
+    }
 
     const emptyAasa = buildAppleAppSiteAssociation({ teamId: "", appIds: "" });
     expect(emptyAasa.applinks.details).toEqual([]);
@@ -549,8 +562,11 @@ describe("Item #7: Direct deep links, safe redirects, and .well-known config", (
       "utf8",
     );
     expect(manifest).toContain('android:autoVerify="true"');
-    expect(manifest).toContain('android:host="www.zyxacademy.com"');
-    expect(manifest).toContain('android:host="staging.zyxacademy.com"');
+    expect(manifest).toContain('android:host="${zyxAppLinkPrimaryHost}"');
+    const gradleSource = readFileSync(join(root, "apps/mobile/android/app/build.gradle"), "utf8");
+    expect(gradleSource).toContain('zyxAppLinkPrimaryHost: "www.zyxacademy.com"');
+    expect(gradleSource).toContain('zyxAppLinkPrimaryHost: "staging.zyxacademy.com"');
+    expect(manifest).toContain('android:path="/dashboard/schedule"');
     expect(manifest).toContain('android:pathPrefix="/courses"');
     expect(manifest).toContain('android:pathPrefix="/discussions"');
     expect(manifest).toContain('android:pathPrefix="/calendar"');

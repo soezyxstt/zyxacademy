@@ -46,10 +46,16 @@ android {
         stable {
             dimension "channel"
             applicationId "com.zyx.academy"
+            manifestPlaceholders = [zyxAppLinkPrimaryHost: "www.zyxacademy.com",
+                                    zyxAppLinkAliasHostOne: "zyxacademy.com",
+                                    zyxAppLinkAliasHostTwo: "zyx.academy"]
         }
         nightly {
             dimension "channel"
             applicationIdSuffix ".nightly"
+            manifestPlaceholders = [zyxAppLinkPrimaryHost: "staging.zyxacademy.com",
+                                    zyxAppLinkAliasHostOne: "staging.zyxacademy.com",
+                                    zyxAppLinkAliasHostTwo: "staging.zyxacademy.com"]
             versionNameSuffix "-nightly"
         }
     }
