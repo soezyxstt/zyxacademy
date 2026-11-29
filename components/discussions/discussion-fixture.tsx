@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "@/lib/i18n/client";
 import Image from "next/image";
 import { Download, ImageOff, MessageSquareText } from "lucide-react";
-import { PullToRefresh, usePullToRefreshHandler } from "@/components/pull-to-refresh";
+import { PullToRefresh, usePullToRefreshContext, usePullToRefreshHandler } from "@/components/pull-to-refresh";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -19,14 +19,22 @@ import type { DiscussionAttachment, DiscussionChannel, DiscussionMessage, Discus
 
 const FIXTURE_IMAGE = "/visual-fixtures/discussion-problem.png";
 
-function FixturePullRefresh({ children }: { children: ReactNode }) {
+function FixturePullRefresh({ children, withNavbarHost = false }: { children: ReactNode; withNavbarHost?: boolean }) {
+  const registerHost = usePullToRefreshContext()?.registerNavbarHost;
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (withNavbarHost) return registerHost?.(host.current);
+  }, [registerHost, withNavbarHost]);
   const [attempts, setAttempts] = useState(0);
   usePullToRefreshHandler(async () => {
     setAttempts(attempts + 1);
     await new Promise(resolve => setTimeout(resolve, 1000));
     if (!attempts) throw new Error("Fixture refresh failure");
   });
-  return <div data-fixture-refresh-attempts={attempts}>{children}</div>;
+  return <div data-fixture-refresh-attempts={attempts}>
+    {withNavbarHost && <div ref={host} data-fixture-pull-host className="md:hidden" />}
+    {children}
+  </div>;
 }
 
 function FixtureAttachment({ attachment, fail = false, privateRoute = false, onOpen }: { attachment: DiscussionAttachment; fail?: boolean; privateRoute?: boolean; onOpen?: () => void }) {
@@ -274,6 +282,6 @@ export function DiscussionFixture({ query }: { query: { role?: string; question?
       {query.fail === "delay-forward" && <Button variant="outline" size="sm" onClick={() => delayedForward.current?.()}>Finish fixture forward</Button>}
     </div>}
     {query.state === "report-target-deep" && selectedQuestionId === "study" && <div className="flex flex-wrap items-center gap-2"><Button type="button" variant="outline" size="sm" disabled={fixturePageStart === 0} onClick={() => setFixturePaging(current => current.index === 0 ? { cursors: [String(Math.max(0, fixturePageStart - 30)), ...current.cursors], index: 0 } : { ...current, index: current.index - 1 })}>{t("previousMessages")}</Button><Button type="button" variant="outline" size="sm" disabled={!fixtureNext} onClick={() => setFixturePaging(current => ({ cursors: [...current.cursors.slice(0, current.index + 1), fixtureNext!], index: current.index + 1 }))}>{t("nextMessages")}</Button></div>}
-    {query.state === "session" || query.state === "session-prepare" || query.state === "session-forward" ? <DiscussionSessionGuard viewerId={viewer.id} sessionId={sessionMode === "expired" ? undefined : sessionMode === "other" ? "other-account" : viewer.id} pending={false}>{renderWorkspace}</DiscussionSessionGuard> : query.state === "pull-refresh" ? <PullToRefresh><FixturePullRefresh>{renderWorkspace()}</FixturePullRefresh></PullToRefresh> : renderWorkspace()}
+    {query.state === "session" || query.state === "session-prepare" || query.state === "session-forward" ? <DiscussionSessionGuard viewerId={viewer.id} sessionId={sessionMode === "expired" ? undefined : sessionMode === "other" ? "other-account" : viewer.id} pending={false}>{renderWorkspace}</DiscussionSessionGuard> : (query.state === "pull-refresh" || query.state === "pull-refresh-host") ? <PullToRefresh><FixturePullRefresh withNavbarHost={query.state === "pull-refresh-host"}>{renderWorkspace()}</FixturePullRefresh></PullToRefresh> : renderWorkspace()}
   </div></main>;
 }

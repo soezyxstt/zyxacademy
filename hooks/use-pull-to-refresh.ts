@@ -3,13 +3,14 @@
 /**
  * hooks/use-pull-to-refresh.ts
  *
- * Reusable smartphone pull-to-refresh gesture controller.
- * Activates only on smartphone viewports when scrollTop === 0 and pulling downward.
+ * Pull-to-refresh for narrow web viewports and Capacitor at any width.
+ * Starts only at the top of the scroll surface and on a downward pull.
  * Respects active pull-to-refresh locks (quizzes, uploads, in-flight submissions).
  */
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { hapticError, hapticSelection, hapticSuccess } from "@/lib/native/haptics";
+import { isCapacitorApp } from "@/lib/native/runtime";
 import { isPullToRefreshLocked } from "@/lib/pull-to-refresh-lock";
 import { useIsPullToRefreshLocked } from "@/hooks/use-pull-to-refresh-lock";
 import {
@@ -32,15 +33,15 @@ export {
   type PullToRefreshStatus,
 };
 
-const SMARTPHONE_MEDIA_QUERY = "(max-width: 767px)";
+const NARROW_NAV_MEDIA_QUERY = "(min-width: 768px)";
 const MAX_VISUAL_PULL_PX = 80;
 
-function isSmartphoneViewport(): boolean {
+function usesNarrowNavigation(): boolean {
   if (typeof window === "undefined") return false;
   if (typeof window.matchMedia === "function") {
-    return window.matchMedia(SMARTPHONE_MEDIA_QUERY).matches;
+    return !window.matchMedia(NARROW_NAV_MEDIA_QUERY).matches;
   }
-  return window.innerWidth <= 767;
+  return window.innerWidth < 768;
 }
 
 function isIgnoredPullTarget(target: EventTarget | null): boolean {
@@ -130,7 +131,9 @@ export function usePullToRefresh({
     (distance: number, progress: number) => {
       const visualDistance = Math.min(distance, MAX_VISUAL_PULL_PX);
       const opacity = String(Math.min(1, distance / 24));
-      const target = hostRef?.current ?? indicatorRef?.current;
+      // The mobile navbar can remain mounted but hidden in the tablet layout.
+      const narrowHost = usesNarrowNavigation() ? hostRef?.current : null;
+      const target = narrowHost ?? indicatorRef?.current;
       if (!target) return;
       target.style.setProperty("--pull-distance", `${visualDistance}px`);
       target.style.setProperty("--pull-progress", String(progress));
@@ -216,7 +219,7 @@ export function usePullToRefresh({
 
     const handleTouchStart = (event: TouchEvent) => {
       if (event.touches.length !== 1) { cancelPull(); return; }
-      if (!isSmartphoneViewport()) return;
+      if (!usesNarrowNavigation() && !isCapacitorApp()) return;
 
       const touch = event.touches[0];
       const windowScrollY = getClampedWindowScrollY();
