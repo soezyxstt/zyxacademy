@@ -50,3 +50,18 @@ test("a capture failure cannot cache a PDF as completed evidence", async () => {
   await expect(renderProductV4PrintArtifacts(ports)).rejects.toBe(failure);
   expect(renders).toBe(2);
 });
+
+test("exam print counts actual PDF bytes and allows up to fifteen physical pages only", async () => {
+  const pdf = Buffer.from("%PDF-1.7\nExam print fixture\n%%EOF");
+  const ports = (count: number) => ({
+    renderPdf: async () => pdf,
+    pageCount: async (bytes: Uint8Array) => { expect(bytes).toBe(pdf); return count; },
+  });
+  for (const count of [10, 12, 15]) {
+    const result = await renderProductV4PrintArtifacts({ ...ports(count), maxPages: 15 });
+    expect(result.pageCount).toBe(count);
+    expect(result.artifacts).toHaveLength(1);
+  }
+  await expect(renderProductV4PrintArtifacts({ ...ports(16), maxPages: 15 })).rejects.toThrow("VERIFICATION_PRINT_PAGE_COUNT_INVALID");
+  await expect(renderProductV4PrintArtifacts(ports(10))).rejects.toThrow("VERIFICATION_PRINT_PAGE_COUNT_INVALID");
+});

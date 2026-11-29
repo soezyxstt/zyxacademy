@@ -1,3 +1,4 @@
+import { readExamProductScope } from "@/lib/materials/exam-product-scope";
 import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -93,6 +94,14 @@ async function scopeFor(bundle: Bundle) {
   if (courses.length !== 1) throw new Error("REVISION_COURSE_SCOPE_AMBIGUOUS");
   const [course] = courses;
   if (!course || !course.legacyCourseId) throw new Error("REVISION_COURSE_NOT_FOUND");
+  if ("products" in bundle) {
+    const examScope = readExamProductScope(bundle.products, bundle.manifest.schemaVersion);
+    if (examScope) {
+      const chapters = await db.select({ id: bab.id }).from(bab).where(and(eq(bab.mataKuliahId, course.id), eq(bab.status, "active"), inArray(bab.id, examScope.chapterIds)));
+      if (chapters.length !== examScope.chapterIds.length) throw new Error("REVISION_CHAPTER_SCOPE_MISMATCH");
+      return { courseId: course.id, artifactCourseId: bundle.manifest.courseId, legacyCourseId: course.legacyCourseId, chapterId: examScope.chapterIds[0], courseTitle: course.title, chapterTitle: examScope.exam.toUpperCase(), examScope };
+    }
+  }
   const ids = new Set<string>();
   if ("entities" in bundle) {
     for (const entity of [...bundle.entities.ideas, ...bundle.entities.learningSections, ...bundle.entities.sourceMaterials]) if (entity.chapterId) ids.add(entity.chapterId);
@@ -196,7 +205,7 @@ async function persistDraft(input: { actorId: string; kind: RevisionKind; source
     const diktat = products.find(product => product.productType === "diktat");
     const titledProduct = products.find((product): product is ProductEntity & { title: string } => "title" in product && typeof product.title === "string");
     const bundleTitle = "title" in (bundle.manifest as object) ? String((bundle.manifest as unknown as { title: string }).title) : titledProduct?.title ?? ("entities" in bundle ? bundle.entities.learningSections[0]?.title : null) ?? scope.chapterTitle;
-    const report = { valid: true, chapterId: scope.chapterId, bundleTitle, publicationBlocked: "publicationBlocked" in bundle ? bundle.publicationBlocked : false, issues: "issues" in bundle ? bundle.issues : [], productCount: products.length, dependencyCount: "dependencies" in bundle ? bundle.dependencies.length : 0, articleId: article?.id ?? null, diktatId: diktat?.id ?? null, articleGenerationHash: article?.generationHash ?? null, diktatGenerationHash: diktat?.generationHash ?? null, contentFingerprint: productPedagogyFingerprint(products), revisionLineage: lineage };
+    const report = { valid: true, chapterId: scope.examScope ? null : scope.chapterId, examScope: scope.examScope, bundleTitle, publicationBlocked: "publicationBlocked" in bundle ? bundle.publicationBlocked : false, issues: "issues" in bundle ? bundle.issues : [], productCount: products.length, dependencyCount: "dependencies" in bundle ? bundle.dependencies.length : 0, articleId: article?.id ?? null, diktatId: diktat?.id ?? null, articleGenerationHash: article?.generationHash ?? null, diktatGenerationHash: diktat?.generationHash ?? null, contentFingerprint: productPedagogyFingerprint(products), revisionLineage: lineage };
     await tx.insert(imporBundle).values({ id: importId, bundleId, bundleType: input.kind, version: input.source.version, checksum: checksum(bundle), sourceUriOrKey: sourceKey, courseId: scope.legacyCourseId, requestedBy: input.actorId, status: input.kind === "idea" ? "validated" : "draft", validationReport: report });
     if (items.length) await tx.insert(itemImporBundle).values(items.map(item => ({ ...item, id: `revision-item-${randomUUID()}`, imporBundleId: importId, status: input.kind === "idea" ? "validated" as const : "draft" as const })));
     await tx.insert(auditMutasi).values({ id: `audit-stage-${randomUUID()}`, actorId: input.actorId, entityType: `${input.kind}_bundle`, entityId: importId, action: "draft_created", correlationId: stagingRunId, afterSnapshot: { checksum: checksum(bundle), bundleId, revisionLineage: lineage } });

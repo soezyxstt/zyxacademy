@@ -1003,6 +1003,7 @@ export const artikel = pgTable(
    .notNull()
    .references(() => mataKuliah.id, { onDelete: "restrict" }),
   babId: text("bab_id").references(() => bab.id, { onDelete: "set null" }),
+  examScope: jsonb("exam_scope").$type<{ exam: "uts" | "uas"; chapterIds: string[] }>(),
   slug: text("slug").notNull(),
   title: text("title").notNull(),
   contentMarkdown: text("content_markdown").notNull(),
@@ -1144,6 +1145,7 @@ export const diktatMateri = pgTable(
   id: text("id").primaryKey(),
   mataKuliahId: text("mata_kuliah_id").notNull().references(() => mataKuliah.id, { onDelete: "restrict" }),
   babId: text("bab_id").references(() => bab.id, { onDelete: "set null" }),
+  examScope: jsonb("exam_scope").$type<{ exam: "uts" | "uas"; chapterIds: string[] }>(),
   title: text("title").notNull(),
   contentMarkdown: text("content_markdown").notNull(),
   fileKey: text("file_key"),
@@ -1963,7 +1965,7 @@ export const buktiPdfBundle = pgTable(
     index("bukti_pdf_bundle_article_hash_idx").on(table.articleHash),
     check(
       "bukti_pdf_bundle_page_count_check",
-      sql`${table.pageCount} IS NULL OR (${table.pageCount} >= 1 AND ${table.pageCount} <= 4)`,
+      sql`${table.pageCount} IS NULL OR (${table.pageCount} >= 1 AND ${table.pageCount} <= CASE WHEN ${table.printProfile} = 'a4-exam-review-v1' THEN 15 ELSE 4 END)`,
     ),
     check(
       "bukti_pdf_bundle_status_check",

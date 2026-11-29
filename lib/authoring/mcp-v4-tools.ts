@@ -1,3 +1,4 @@
+import { readExamProductScope, sameExamProductScope } from "@/lib/materials/exam-product-scope";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
@@ -25,7 +26,9 @@ const defaults = {
     const row = await getProductBundleImport(importId);
     const bundle = await parseStagedProductBundle(importId);
     const [staging] = await db.select({ correlationId: auditMutasi.correlationId, afterSnapshot: auditMutasi.afterSnapshot }).from(auditMutasi).where(and(eq(auditMutasi.entityType, "product_bundle"), eq(auditMutasi.entityId, importId), inArray(auditMutasi.action, ["draft_created", "draft_replaced"]))).orderBy(desc(auditMutasi.createdAt), desc(auditMutasi.id)).limit(1);
-    if (!row || row.version !== 4 || !run.chapterId || bundle.checksum !== row.checksum || bundle.manifest.courseId !== run.courseId || bundle.products.some(product => product.chapterId !== run.chapterId) || staging?.correlationId !== run.runId || (staging.afterSnapshot as { checksum?: string } | null)?.checksum !== row.checksum) throw new Error("PRODUCT_V4_VERIFICATION_CONFLICT");
+    const examScope = readExamProductScope(bundle.products, bundle.manifest.schemaVersion);
+    const matchingScope = examScope || run.examScope ? sameExamProductScope(examScope, run.examScope) : bundle.products.every(product => product.chapterId === run.chapterId);
+    if (!row || row.version !== 4 || !run.chapterId || bundle.checksum !== row.checksum || bundle.manifest.courseId !== run.courseId || !matchingScope || staging?.correlationId !== run.runId || (staging.afterSnapshot as { checksum?: string } | null)?.checksum !== row.checksum) throw new Error("PRODUCT_V4_VERIFICATION_CONFLICT");
   },
   async courseAliases(courseId: string) {
     const rows = await db.select({ id: mataKuliah.id, legacyCourseId: mataKuliah.legacyCourseId }).from(mataKuliah).where(or(eq(mataKuliah.id, courseId), eq(mataKuliah.legacyCourseId, courseId)));
@@ -78,7 +81,7 @@ export function registerProductV4Tools(server: McpServer, principal: McpPrincipa
   }
   async function fileScope(fileKey: string, run: ReturnType<typeof readMcpRunToken>) {
     const { row, token } = await ports.resolveFile(fileKey);
-    if (token.courseId !== run.courseId || row.courseId !== token.legacyCourseId || (run.chapterId && token.chapterId !== run.chapterId)) throw new Error("SOURCE_FIGURE_NOT_IN_SCOPE");
+    if (token.courseId !== run.courseId || row.courseId !== token.legacyCourseId || (run.examScope ? (!token.chapterId || !run.examScope.chapterIds.includes(token.chapterId)) : run.chapterId && token.chapterId !== run.chapterId)) throw new Error("SOURCE_FIGURE_NOT_IN_SCOPE");
   }
   async function importScope(importId: string, run: ReturnType<typeof readMcpRunToken>) {
     const row = await ports.getImport(importId);

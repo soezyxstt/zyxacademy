@@ -1,3 +1,4 @@
+import { examWorkflowSelectionSchema, readExamProductScope, sameExamProductScope } from "@/lib/materials/exam-product-scope";
 import { currentPublisherProductReadiness } from "@/lib/bundle/product-readiness";
 import { validateProductBundleAdmission } from "@/lib/bundle/product-admission";
 import { mcpEnvironmentIdentity } from "./mcp-environment";
@@ -46,10 +47,10 @@ import { createHash } from "node:crypto";
 import { storage, type StorageProvider } from "@/lib/storage";
 import { buildSourcePageImageKey } from "@/lib/storage/keys";
 import { resolveAuthBaseUrl } from "@/lib/auth-site-url";
-import { and, asc, desc, eq, inArray, ilike, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ilike, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { recordAuthorizedGlobalDisclosures } from "@/lib/gamification/question-exposure";
-import { aiQuestionBank, asalIde, artikel, artikelIde, assessmentSources, auditMutasi, bab, bagianArtikel, blokArtikel, buktiPdfBundle, diktatIde, diktatMateri, flashcard, flashcardIde, ide, ketergantunganProduk, mataKuliah, pembahasanSoal, potonganSumber, questionReferenceLinks, relasiIde, reviewPedagogiBundle, setFlashcard, soal, soalIde, soalItbReferensi, sumberMateri } from "@/db/schema";
+import { aiQuestionBank, asalIde, artikel, artikelIde, assessmentSources, auditMutasi, bab, bagianArtikel, bagianPembelajaran, blokArtikel, buktiPdfBundle, diktatIde, diktatMateri, flashcard, flashcardIde, ide, ketergantunganProduk, mataKuliah, pembahasanSoal, potonganSumber, questionReferenceLinks, relasiIde, reviewPedagogiBundle, setFlashcard, soal, soalIde, soalItbReferensi, sumberMateri } from "@/db/schema";
 import { normalizeDate } from "@/lib/date-utils";
 import { serializeDeterministically, validateIdeaBundleZip, type ValidatedIdeaBundle } from "@/lib/bundle/idea-bundle-v2";
 import { previewIdeaBundle } from "@/lib/bundle/idea-preview";
@@ -317,7 +318,7 @@ function chunkValues<T>(values: readonly T[], size = 200): T[][] {
 }
 
 function runScope(run: ReturnType<typeof readMcpRunToken>) {
-  return run.chapterLabel ? { course: run.courseLabel, chapter: run.chapterLabel } : { course: run.courseLabel };
+  return run.examScope ? { course: run.courseLabel, examScope: run.examScope } : run.chapterLabel ? { course: run.courseLabel, chapter: run.chapterLabel } : { course: run.courseLabel };
 }
 
 function requireReferenceWorkflow(runToken: string) {
@@ -416,7 +417,7 @@ async function validateProductIdeaScope(run: ReturnType<typeof readMcpRunToken>,
   if (links.length === 0) return { valid: false, issues: [scopeIssue("PRODUCT_IDEA_LINK_MISSING", "Product Bundle must reference at least one Idea.", "entities/products.json")] };
   const rows = [];
   for (const chunk of chunkValues([...new Set(links.map(({ link }) => link.id))])) {
-    rows.push(...await db.select({ id: ide.id, courseId: ide.mataKuliahId, version: ide.version, semanticHash: ide.semanticHash, status: ide.status }).from(ide).where(inArray(ide.id, chunk)));
+    rows.push(...await db.select({ id: ide.id, courseId: ide.mataKuliahId, chapterId: ide.babId, version: ide.version, semanticHash: ide.semanticHash, status: ide.status }).from(ide).where(inArray(ide.id, chunk)));
   }
   const byId = new Map(rows.map((row) => [row.id, row]));
   const issues = [];
@@ -425,8 +426,13 @@ async function validateProductIdeaScope(run: ReturnType<typeof readMcpRunToken>,
     if (!row || row.status !== "published") issues.push(scopeIssue("PRODUCT_BUNDLE_IDEA_NOT_PUBLISHED", `Idea ${link.id} must be published before Product Bundle staging.`, `entities/products.json:${productId}.ideaLinks:${link.id}`));
     else {
       if (row.courseId !== run.courseId) issues.push(scopeIssue("PRODUCT_BUNDLE_IDEA_COURSE_MISMATCH", `Idea ${link.id} belongs to another course.`, `entities/products.json:${productId}.ideaLinks:${link.id}`));
+      if (run.examScope && (!row.chapterId || !run.examScope.chapterIds.includes(row.chapterId))) issues.push(scopeIssue("PRODUCT_EXAM_IDEA_CHAPTER_MISMATCH", "Idea must belong to a selected exam chapter.", `entities/products.json:${productId}.ideaLinks:${link.id}`));
       if (row.version !== link.version || row.semanticHash !== link.semanticHash) issues.push(scopeIssue("PRODUCT_BUNDLE_IDEA_VERSION_MISMATCH", `Product ${productId} references a stale version or semantic hash of Idea ${link.id}.`, `entities/products.json:${productId}.ideaLinks:${link.id}`));
     }
+  }
+  if (run.examScope) for (const product of bundle.products) {
+    const covered = new Set(product.ideaLinks.map(link => byId.get(link.id)?.chapterId));
+    if (run.examScope.chapterIds.some(chapter => !covered.has(chapter))) issues.push(scopeIssue("PRODUCT_EXAM_IDEA_COVERAGE_MISSING", "Each selected chapter must have at least one published Idea in every exam summary.", `entities/products.json:${product.id}`));
   }
   return { valid: issues.length === 0, issues };
 }
@@ -446,6 +452,11 @@ function validateIdeaChapterScope(run: ReturnType<typeof readMcpRunToken>, bundl
 }
 
 function validateProductChapterScope(run: ReturnType<typeof readMcpRunToken>, bundle: Extract<ReturnType<typeof validateProductBundle>, { success: true }>['data']) {
+  const actual = readExamProductScope(bundle.products, bundle.manifest.schemaVersion);
+  if (run.examScope || actual) {
+    const valid = sameExamProductScope(run.examScope, actual);
+    return { valid, issues: valid ? [] : [scopeIssue("PRODUCT_EXAM_SCOPE_MISMATCH", "The exam and ordered chapter IDs must match the signed run.", "entities/products.json")] };
+  }
   const issues = [];
   for (const product of bundle.products) {
     if (!product.chapterId) issues.push(scopeIssue("AUTHORING_MCP_CHAPTER_SCOPE_MISSING", `Product ${product.id} must declare the locked chapter.`, `entities/products.json:${product.id}`));
@@ -609,6 +620,31 @@ async function validateProductDbReferences(
   bundle: Extract<ReturnType<typeof validateProductBundle>, { success: true }>['data'],
 ): Promise<{ valid: boolean; issues: { code: string; message: string; path: string }[] }> {
   const issues: { code: string; message: string; path: string }[] = [];
+  if (run.examScope) {
+    const chapters = await db.select({ id: bab.id }).from(bab).where(and(eq(bab.mataKuliahId, run.courseId), eq(bab.status, "active"), inArray(bab.id, run.examScope.chapterIds)));
+    if (chapters.length !== run.examScope.chapterIds.length) issues.push(scopeIssue("PRODUCT_EXAM_CHAPTER_INACTIVE", "All selected chapters must still be active in this course.", "entities/products.json"));
+    const valid = new Set(run.examScope.chapterIds);
+    const refs = new Set<string>();
+    const sectionIds = new Set<string>();
+    for (const product of bundle.products) {
+      product.sourceRefs.forEach(ref => refs.add(ref.sourceId));
+      if (product.productType === "article") for (const section of product.sections) {
+        section.sourceRefs.forEach(ref => refs.add(ref.sourceId));
+        if (section.learningSectionId) sectionIds.add(section.learningSectionId);
+        for (const block of section.blocks) block.sourceRefs.forEach(ref => refs.add(ref.sourceId));
+      }
+    }
+    for (const chunk of chunkValues([...sectionIds])) {
+      const sections = await db.select({ id: bagianPembelajaran.id }).from(bagianPembelajaran).where(and(eq(bagianPembelajaran.mataKuliahId, run.courseId), eq(bagianPembelajaran.status, "published"), inArray(bagianPembelajaran.babId, run.examScope.chapterIds), inArray(bagianPembelajaran.id, chunk)));
+      const allowed = new Set(sections.map(row => row.id));
+      for (const id of chunk) if (!allowed.has(id)) issues.push(scopeIssue("PRODUCT_EXAM_SECTION_OUT_OF_SCOPE", "Learning section must be published within a selected exam chapter.", `sections:${id}`));
+    }
+    for (const chunk of chunkValues([...refs])) {
+      const rows = await db.select({ id: sumberMateri.id, chapterId: sumberMateri.babId }).from(sumberMateri).where(and(eq(sumberMateri.mataKuliahId, run.courseId), eq(sumberMateri.status, "active"), inArray(sumberMateri.id, chunk)));
+      const allowed = new Set(rows.filter(row => !row.chapterId || valid.has(row.chapterId)).map(row => row.id));
+      for (const id of chunk) if (!allowed.has(id)) issues.push(scopeIssue("PRODUCT_EXAM_SOURCE_OUT_OF_SCOPE", "Source must be active in this course and be course-wide or belong to a selected chapter.", `sources:${id}`));
+    }
+  }
   const questionProducts = bundle.products.filter((p) => p.productType === "question");
 
   if (questionProducts.length > 0) {
@@ -1970,12 +2006,23 @@ function registerWorkflowTools(server: McpServer, principal: McpPrincipal, trace
       sourcePackImportId: z.string().min(1).optional(),
       courseKey: z.string().min(1),
       chapterKey: z.string().min(1).optional(),
+      examScope: examWorkflowSelectionSchema.optional(),
       bootstrapToken: z.string().min(1).optional(),
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-  }, async ({ workflow, sourcePackToken, sourcePackId, sourcePackImportId, courseKey, chapterKey, bootstrapToken }: any) => safeTool(async () => {
+  }, async ({ workflow, sourcePackToken, sourcePackId, sourcePackImportId, courseKey, chapterKey, examScope, bootstrapToken }: any) => safeTool(async () => {
     requireMcpScope(principal, "authoring:read");
     if (workflow === "reference_question_ingest" && (chapterKey || sourcePackToken || sourcePackId || sourcePackImportId)) throw new Error("WORKFLOW_SCOPE_INVALID");
+    // Older installed hosts may still expose only chapterKey. It can carry the same
+    // selection without replacing any signed chapter tokens or relaxing its validation.
+    if (typeof chapterKey === "string" && chapterKey.startsWith("exam:")) {
+      if (examScope || chapterKey.length > 180_000) throw new Error("WORKFLOW_SCOPE_INVALID");
+      try {
+        examScope = examWorkflowSelectionSchema.parse(JSON.parse(Buffer.from(chapterKey.slice(5), "base64url").toString("utf8")));
+      } catch { throw new Error("PRODUCT_EXAM_SCOPE_INVALID"); }
+      chapterKey = undefined;
+    }
+    if (examScope && (sourcePackToken || sourcePackId || sourcePackImportId)) throw new Error("WORKFLOW_SCOPE_INVALID");
     let resolvedToken = sourcePackToken;
     if (resolvedToken) {
       const tokenPayload = readMcpSourcePackToken(resolvedToken);
@@ -2034,7 +2081,7 @@ function registerWorkflowTools(server: McpServer, principal: McpPrincipal, trace
     }
     return {
       ok: true,
-      ...(await startAuthoringWorkflow({ workflow, sourcePackToken: resolvedToken, courseKey, chapterKey, actorId: principal.actorId, sessionId: principal.sessionId, bootstrapToken })),
+      ...(await startAuthoringWorkflow({ workflow, sourcePackToken: resolvedToken, courseKey, chapterKey, examScope, actorId: principal.actorId, sessionId: principal.sessionId, bootstrapToken })),
     };
   }));
 
@@ -3563,7 +3610,7 @@ async function loadQuestionExplanationAndSolution(question: typeof soal.$inferSe
 function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): void {
   (server as any).registerTool("knowledge.search_course_ideas", {
     title: "Search course Ideas",
-    description: "Mencari Idea published lintas bab dalam course historical reference tanpa membuka ID internal.",
+    description: "Mencari Idea published lintas bab dalam course historical reference, atau dalam bab terpilih untuk ringkasan ujian.",
     inputSchema: {
       runToken: z.string().min(1),
       query: z.string().trim().min(1).max(200),
@@ -3577,7 +3624,8 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
   }, async ({ runToken, query, chapterKey, knowledgeKinds, instructionalRoles, difficultyLevels, limit, offset }: any) => safeTool(async () => {
     requireMcpScope(principal, "authoring:read");
-    const run = requireReferenceWorkflow(runToken);
+    const requestedRun = readMcpRunToken(runToken);
+    const run = requestedRun.examScope ? requestedRun : requireReferenceWorkflow(runToken);
     const rows = await db.select({
       id: ide.id,
       code: ide.code,
@@ -3592,7 +3640,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
       chapterId: ide.babId,
       chapterCode: bab.code,
       chapterLabel: bab.title,
-    }).from(ide).leftJoin(bab, eq(bab.id, ide.babId)).where(and(eq(ide.mataKuliahId, run.courseId), eq(ide.status, "published"))).orderBy(ide.code);
+    }).from(ide).leftJoin(bab, eq(bab.id, ide.babId)).where(and(eq(ide.mataKuliahId, run.courseId), eq(ide.status, "published"), run.examScope ? inArray(ide.babId, run.examScope.chapterIds) : undefined)).orderBy(ide.code);
     const records = rows.map((row) => ({
       id: row.id,
       code: row.code,
@@ -3650,7 +3698,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
         semanticHash: ide.semanticHash,
       })
       .from(ide)
-      .where(and(eq(ide.mataKuliahId, run.courseId), eq(ide.babId, run.chapterId), eq(ide.status, "published")))
+      .where(and(eq(ide.mataKuliahId, run.courseId), inArray(ide.babId, run.examScope?.chapterIds ?? [run.chapterId]), eq(ide.status, "published")))
       .orderBy(ide.code);
     const records = rows.map((row) => ({
       id: row.id,
@@ -3713,7 +3761,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
       .from(ide)
       .where(eq(ide.id, ideaId))
       .limit(1);
-    if (!idea || idea.courseId !== run.courseId || idea.status !== "published" || (run.workflow !== "reference_question_ingest" && idea.chapterId !== run.chapterId)) {
+    if (!idea || idea.courseId !== run.courseId || idea.status !== "published" || (run.workflow !== "reference_question_ingest" && !(run.examScope?.chapterIds ?? [run.chapterId]).includes(idea.chapterId ?? ""))) {
       throw new Error("AUTHORING_MCP_IDEA_NOT_IN_SCOPE");
     }
     const outgoingRows = await db
@@ -3784,7 +3832,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
         .select({ id: artikel.id, title: artikel.title, slug: artikel.slug, version: artikel.version, ideaCount: sql<number>`count(${artikelIde.ideId})` })
         .from(artikel)
         .leftJoin(artikelIde, eq(artikelIde.artikelId, artikel.id))
-        .where(and(eq(artikel.mataKuliahId, run.courseId), eq(artikel.babId, run.chapterId), eq(artikel.status, "published")))
+        .where(and(eq(artikel.mataKuliahId, run.courseId), inArray(artikel.babId, run.examScope?.chapterIds ?? [run.chapterId]), eq(artikel.status, "published")))
         .groupBy(artikel.id)
         .orderBy(asc(artikel.slug));
       result.articles = rows.map((row) => ({ id: row.id, title: row.title, slug: row.slug, version: row.version, ideaCount: Number(row.ideaCount) }));
@@ -3795,7 +3843,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
         .select({ id: diktatMateri.id, title: diktatMateri.title, version: diktatMateri.version, ideaCount: sql<number>`count(${diktatIde.ideId})` })
         .from(diktatMateri)
         .leftJoin(diktatIde, eq(diktatIde.diktatMateriId, diktatMateri.id))
-        .where(and(eq(diktatMateri.mataKuliahId, run.courseId), eq(diktatMateri.babId, run.chapterId), eq(diktatMateri.status, "published")))
+        .where(and(eq(diktatMateri.mataKuliahId, run.courseId), inArray(diktatMateri.babId, run.examScope?.chapterIds ?? [run.chapterId]), eq(diktatMateri.status, "published")))
         .groupBy(diktatMateri.id)
         .orderBy(asc(diktatMateri.title));
       result.diktat = rows.map((row) => ({ id: row.id, title: row.title, version: row.version, ideaCount: Number(row.ideaCount) }));
@@ -3826,11 +3874,11 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
       for (const id of ideaIds) ideaProductCounts[id] = { articles: 0, diktat: 0, flashcards: 0, questions: 0 };
 
       if (types.includes("article")) {
-        const articleLinks = await db.select({ ideId: artikelIde.ideId, count: sql<number>`count(*)` }).from(artikelIde).innerJoin(artikel, eq(artikel.id, artikelIde.artikelId)).where(and(eq(artikel.mataKuliahId, run.courseId), eq(artikel.babId, run.chapterId), eq(artikel.status, "published"), inArray(artikelIde.ideId, ideaIds))).groupBy(artikelIde.ideId);
+        const articleLinks = await db.select({ ideId: artikelIde.ideId, count: sql<number>`count(*)` }).from(artikelIde).innerJoin(artikel, eq(artikel.id, artikelIde.artikelId)).where(and(eq(artikel.mataKuliahId, run.courseId), inArray(artikel.babId, run.examScope?.chapterIds ?? [run.chapterId]), eq(artikel.status, "published"), inArray(artikelIde.ideId, ideaIds))).groupBy(artikelIde.ideId);
         for (const row of articleLinks) if (ideaProductCounts[row.ideId]) ideaProductCounts[row.ideId].articles = Number(row.count);
       }
       if (types.includes("diktat")) {
-        const diktatLinks = await db.select({ ideId: diktatIde.ideId, count: sql<number>`count(*)` }).from(diktatIde).innerJoin(diktatMateri, eq(diktatMateri.id, diktatIde.diktatMateriId)).where(and(eq(diktatMateri.mataKuliahId, run.courseId), eq(diktatMateri.babId, run.chapterId), eq(diktatMateri.status, "published"), inArray(diktatIde.ideId, ideaIds))).groupBy(diktatIde.ideId);
+        const diktatLinks = await db.select({ ideId: diktatIde.ideId, count: sql<number>`count(*)` }).from(diktatIde).innerJoin(diktatMateri, eq(diktatMateri.id, diktatIde.diktatMateriId)).where(and(eq(diktatMateri.mataKuliahId, run.courseId), inArray(diktatMateri.babId, run.examScope?.chapterIds ?? [run.chapterId]), eq(diktatMateri.status, "published"), inArray(diktatIde.ideId, ideaIds))).groupBy(diktatIde.ideId);
         for (const row of diktatLinks) if (ideaProductCounts[row.ideId]) ideaProductCounts[row.ideId].diktat = Number(row.count);
       }
       if (types.includes("flashcard_set")) {
@@ -3863,7 +3911,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
     const run = readMcpRunToken(runToken);
 
     if (productType === "article") {
-      const [row] = await db.select().from(artikel).where(and(eq(artikel.id, productId), eq(artikel.mataKuliahId, run.courseId), eq(artikel.babId, run.chapterId))).limit(1);
+      const [row] = await db.select().from(artikel).where(and(eq(artikel.id, productId), eq(artikel.mataKuliahId, run.courseId), inArray(artikel.babId, run.examScope?.chapterIds ?? [run.chapterId]), run.examScope ? eq(artikel.status, "published") : undefined)).limit(1);
       if (!row) throw new Error("AUTHORING_MCP_PRODUCT_NOT_IN_SCOPE");
       const links = await db.select({ ideId: artikelIde.ideId, code: ide.code, weight: artikelIde.weight, status: ide.status, version: ide.version, semanticHash: ide.semanticHash }).from(artikelIde).innerJoin(ide, eq(ide.id, artikelIde.ideId)).where(eq(artikelIde.artikelId, productId));
       const dependencies = await resolveProductDependencyState("article", row.id, links);
@@ -3960,7 +4008,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
       };
     }
     if (productType === "diktat") {
-      const [row] = await db.select().from(diktatMateri).where(and(eq(diktatMateri.id, productId), eq(diktatMateri.mataKuliahId, run.courseId), eq(diktatMateri.babId, run.chapterId))).limit(1);
+      const [row] = await db.select().from(diktatMateri).where(and(eq(diktatMateri.id, productId), eq(diktatMateri.mataKuliahId, run.courseId), inArray(diktatMateri.babId, run.examScope?.chapterIds ?? [run.chapterId]), run.examScope ? eq(diktatMateri.status, "published") : undefined)).limit(1);
       if (!row) throw new Error("AUTHORING_MCP_PRODUCT_NOT_IN_SCOPE");
       const links = await db.select({ ideId: diktatIde.ideId, code: ide.code, weight: diktatIde.weight, status: ide.status, version: ide.version, semanticHash: ide.semanticHash }).from(diktatIde).innerJoin(ide, eq(ide.id, diktatIde.ideId)).where(eq(diktatIde.diktatMateriId, productId));
       const dependencies = await resolveProductDependencyState("diktat", row.id, links);
@@ -4100,12 +4148,12 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
       })
       .from(sumberMateri)
       .leftJoin(potonganSumber, eq(potonganSumber.sumberMateriId, sumberMateri.id))
-      .where(and(eq(sumberMateri.mataKuliahId, run.courseId), eq(sumberMateri.babId, run.chapterId), eq(sumberMateri.status, "active")))
+      .where(and(eq(sumberMateri.mataKuliahId, run.courseId), (run.examScope ? or(inArray(sumberMateri.babId, run.examScope.chapterIds), isNull(sumberMateri.babId)) : eq(sumberMateri.babId, run.chapterId)), eq(sumberMateri.status, "active")))
       .groupBy(sumberMateri.id)
       .orderBy(asc(sumberMateri.title));
     return {
       ok: true,
-      scope: { course: run.courseLabel, chapter: run.chapterLabel },
+      scope: runScope(run),
       sources: rows.map((row) => ({
         id: row.id,
         title: row.title,
@@ -4128,7 +4176,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
   }, async ({ runToken, sourceId }: any) => safeTool(async () => {
     requireMcpScope(principal, "authoring:read");
     const run = readMcpRunToken(runToken);
-    const [source] = await db.select().from(sumberMateri).where(and(eq(sumberMateri.id, sourceId), eq(sumberMateri.mataKuliahId, run.courseId), eq(sumberMateri.babId, run.chapterId), eq(sumberMateri.status, "active"))).limit(1);
+    const [source] = await db.select().from(sumberMateri).where(and(eq(sumberMateri.id, sourceId), eq(sumberMateri.mataKuliahId, run.courseId), (run.examScope ? or(inArray(sumberMateri.babId, run.examScope.chapterIds), isNull(sumberMateri.babId)) : eq(sumberMateri.babId, run.chapterId)), eq(sumberMateri.status, "active"))).limit(1);
     if (!source) throw new Error("AUTHORING_MCP_SOURCE_NOT_IN_SCOPE");
     const chunks = await db
       .select({ id: potonganSumber.id, sourceVersion: potonganSumber.sourceVersion, startOffset: potonganSumber.startOffset, endOffset: potonganSumber.endOffset, pageNumber: potonganSumber.pageNumber, sectionLocator: potonganSumber.sectionLocator, checksum: potonganSumber.checksum })
@@ -4137,7 +4185,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
       .orderBy(asc(potonganSumber.startOffset));
     return {
       ok: true,
-      scope: { course: run.courseLabel, chapter: run.chapterLabel },
+      scope: runScope(run),
       source: { id: source.id, title: source.title, sourceType: source.sourceType, version: source.version, checksum: normalizeSha256Checksum(source.checksum) },
       chunks: chunks.map((chunk) => ({ id: chunk.id, sourceVersion: chunk.sourceVersion, startOffset: chunk.startOffset, endOffset: chunk.endOffset, pageNumber: chunk.pageNumber, sectionLocator: chunk.sectionLocator, checksum: normalizeSha256Checksum(chunk.checksum) })),
     };
@@ -4158,7 +4206,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
     const run = readMcpRunToken(runToken);
     const conditions = [
       eq(sumberMateri.mataKuliahId, run.courseId),
-      eq(sumberMateri.babId, run.chapterId),
+      (run.examScope ? or(inArray(sumberMateri.babId, run.examScope.chapterIds), isNull(sumberMateri.babId)) : eq(sumberMateri.babId, run.chapterId)),
       eq(sumberMateri.status, "active"),
       ilike(potonganSumber.content, `%${query}%`),
     ];
@@ -4180,7 +4228,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
       .limit(limit);
     return {
       ok: true,
-      scope: { course: run.courseLabel, chapter: run.chapterLabel },
+      scope: runScope(run),
       query,
       matchCount: rows.length,
       matches: rows.map((row) => ({

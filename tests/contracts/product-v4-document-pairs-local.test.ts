@@ -1,3 +1,4 @@
+import { renderedPdfFixture } from "../fixtures/product-learning/rendered-pdf";
 import { expect, mock, test } from "bun:test";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
@@ -125,7 +126,7 @@ test("admitted ZIP checks document bytes without browser and retains both final 
       expect(body.staticFigureAssets[`interactive_document:${specA.printSha256}`].base64).toBe(printA.toString("base64"));
       expect(body.staticFigureAssets[`interactive_document:${specB.printSha256}`].base64).toBe(printB.toString("base64"));
       expect(decodeProductV4DocumentWire(body.interactiveDocumentAssets)).toEqual({});
-      return Response.json({ checkId: body.requirement.id, status: "PASS", expected: "expected", observed: "observed", artifacts: [] });
+      return Response.json({ checkId: body.requirement.id, status: "PASS", expected: "expected", observed: "observed", pageCount: 1, artifacts: [{ id: "diktat.pdf", mediaType: "application/pdf", base64: renderedPdfFixture.toString("base64") }] });
     }) as typeof fetch;
     expect((await executeProductV4VerificationCheck({ bundle, plan: pdfPlan, requirement: printRequirement }, read, ports)).status).toBe("PASS");
   } finally {

@@ -1,3 +1,4 @@
+import { examWorkflowSelectionSchema, type ExamProductScope } from "@/lib/materials/exam-product-scope";
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { VISUAL_CAPABILITIES, UNSUPPORTED_VISUAL_CAPABILITIES } from "@/lib/materials/visual-capabilities";
@@ -142,6 +143,7 @@ type RunTokenPayload = SignedTokenPayload & {
   chapterId: string;
   courseLabel: string;
   chapterLabel: string;
+  examScope?: ExamProductScope;
   bootstrap?: McpBootstrapContext | null;
 } & RunSourceFields;
 
@@ -847,11 +849,12 @@ export function verifyMcpExecutionBootstrap(input: {
   actorId?: string;
   sessionId?: string;
   bootstrapToken?: string;
-  run?: Pick<RunTokenPayload, "workflow" | "bootstrap"> | null;
+  run?: Pick<RunTokenPayload, "workflow" | "bootstrap" | "examScope"> | null;
   requiredStage?: AuthoringPlaybookStage;
   expectedWorkflow?: AuthoringWorkflow;
   requireBoundRun?: boolean;
 }) {
+  if (input.run?.examScope && input.requiredStage !== "product") throw new Error("WORKFLOW_SCOPE_INVALID");
   const expectedWorkflow = input.expectedWorkflow ?? input.run?.workflow;
   let verifiedFromToken: ReturnType<typeof validateBootstrapContextAgainstActiveServer> | null = null;
 
@@ -1007,6 +1010,7 @@ export async function startAuthoringWorkflow(input: {
   sourcePackToken?: string;
   courseKey: string;
   chapterKey?: string;
+  examScope?: z.infer<typeof examWorkflowSelectionSchema>;
   bootstrapToken?: string;
   actorId?: string;
   sessionId?: string;
@@ -1017,8 +1021,26 @@ export async function startAuthoringWorkflow(input: {
     sessionId: input.sessionId,
     bootstrapToken: input.bootstrapToken,
     expectedWorkflow: workflow.key,
+    ...(input.examScope ? { requiredStage: "product" as const } : {}),
   });
   const courseChoice = verifyToken<SignedTokenPayload & { kind: "course_choice"; courseId: string }>(input.courseKey, "course_choice");
+  if (input.examScope) {
+    if (workflow.key !== "idea_product" || input.chapterKey || input.sourcePackToken || bootstrapCheck.mode !== "verified") throw new Error("WORKFLOW_SCOPE_INVALID");
+    const selection = examWorkflowSelectionSchema.parse(input.examScope);
+    const course = await getAuthoringCourseOption(courseChoice.courseId);
+    if (!course) throw new Error("AUTHORING_MCP_COURSE_NOT_FOUND");
+    const chapterIds = selection.chapterKeys.map(key => {
+      const option = verifyToken<SignedTokenPayload & { kind: "chapter_choice"; courseId: string; chapterId: string }>(key, "chapter_choice");
+      if (option.courseId !== course.id) throw new Error("AUTHORING_MCP_SCOPE_MISMATCH");
+      if (!course.chapters.some(chapter => chapter.id === option.chapterId)) throw new Error("AUTHORING_MCP_CHAPTER_NOT_FOUND");
+      return option.chapterId;
+    });
+    const examScope = { exam: selection.exam, chapterIds };
+    if (new Set(chapterIds).size !== chapterIds.length) throw new Error("PRODUCT_EXAM_SCOPE_INVALID");
+    const runId = `mcp-run-${randomUUID()}`;
+    const runToken = issueMcpRunToken({ runId, courseId: course.id, courseLabel: course.title, chapterId: chapterIds[0], examScope, bootstrap: bootstrapCheck.bootstrap });
+    return { runToken, runId, workflow: { ...workflow, sourcePackRequired: false }, source: null, scope: { course: course.title, examScope }, next: ["workflow.get_contract", "knowledge.search_course_ideas", "authoring.create_product_draft"] };
+  }
   if (workflow.key === "reference_question_ingest") {
     if (input.chapterKey || input.sourcePackToken) throw new Error("WORKFLOW_SCOPE_INVALID");
     const course = await getAuthoringCourseOption(courseChoice.courseId);
@@ -1148,6 +1170,7 @@ export function issueMcpRunToken(input: {
   workflow?: AuthoringWorkflow;
   courseId: string;
   chapterId?: string;
+  examScope?: ExamProductScope;
   courseLabel?: string;
   chapterLabel?: string;
   sourcePackChecksum?: string | null;
@@ -1159,6 +1182,7 @@ export function issueMcpRunToken(input: {
   ttlMs?: number;
 }): string {
   const workflow = input.workflow ?? "idea_product";
+  if (input.examScope && (workflow !== "idea_product" || input.examScope.chapterIds[0] !== input.chapterId || input.sourcePackId || input.sourcePackImportId)) throw new Error("WORKFLOW_SCOPE_INVALID");
   if (workflow !== "reference_question_ingest" && !input.chapterId) throw new Error("AUTHORING_MCP_CHAPTER_REQUIRED");
   if (workflow === "reference_question_ingest" && input.chapterId) throw new Error("WORKFLOW_SCOPE_INVALID");
   return issueToken({
@@ -1168,6 +1192,7 @@ export function issueMcpRunToken(input: {
     courseId: input.courseId,
     ...(input.chapterId ? { chapterId: input.chapterId } : {}),
     courseLabel: input.courseLabel ?? input.courseId,
+    ...(input.examScope ? { examScope: input.examScope } : {}),
     ...(input.chapterLabel || input.chapterId ? { chapterLabel: input.chapterLabel ?? input.chapterId } : {}),
     sourcePackChecksum: input.sourcePackChecksum ?? null,
     sourcePackId: input.sourcePackId ?? null,
@@ -1275,8 +1300,8 @@ export function publicMcpRun(runToken: string, principal: { actorId?: string; se
 
   return {
     runId: run.runId,
-    workflow: getAuthoringWorkflow(run.workflow),
-    scope: run.chapterLabel ? { course: run.courseLabel, chapter: run.chapterLabel } : { course: run.courseLabel },
+    workflow: run.examScope ? { ...getAuthoringWorkflow(run.workflow), sourcePackRequired: false } : getAuthoringWorkflow(run.workflow),
+    scope: run.examScope ? { course: run.courseLabel, examScope: run.examScope } : run.chapterLabel ? { course: run.courseLabel, chapter: run.chapterLabel } : { course: run.courseLabel },
     source: run.sourcePackId
       ? {
         ...(run.sourcePackImportId ? { importId: run.sourcePackImportId } : {}),
@@ -1498,6 +1523,12 @@ export function productBundleV3Contract() {
       retry: "Keep the same draftKey, run token and unchanged input for a lost-response retry. After staging, edit the exact returned revision with the revision tools. Reusing a key with changed content or refreshed run metadata cannot overwrite a draft; inspect its current context.",
       boundary: "Initial V4 Article/Diktat/flashcards or one standalone V5 solution collection. A derived Diktat can refer to an Article in the same request. Binary assets and external Article lineage retain the archive workflow. V5 retains all provenance and release rules and does not accept source figures or interactive-document assets. This tool stages only; profile-specific verification, independent review and explicit publication remain required.",
     },
+    examReview: {
+      start: { tool: "workflow.start", workflow: "idea_product", input: { examScope: { exam: ["uts", "uas"], chapterKeys: "2 to 32 distinct signed chapter keys from one course, in reading order" } }, omit: ["chapterKey", "sourcePackId", "sourcePackImportId", "sourcePackToken"], legacyHost: "If the host does not yet expose examScope, supply chapterKey equal to exam: followed by base64url of the UTF-8 JSON examScope selection. Never send both forms." },
+      products: ["article.v4", "diktat.v4"], flashcards: false, standaloneDiktat: true,
+      diktatPages: { recommendedMin: 10, recommendedMax: 12, maximum: 15, measuredOn: "canonical PDF" },
+      article: "Concise exam synthesis across the selected chapters, not a concatenation of full materials. Anchor each chapter in published Ideas and active sources.",
+    },
     localPreview: {
       optional: true, requiredForPublication: false, defaultAction: "preflightCommand",
       command: "bun run authoring:preview --input <draft-json> --out <preview-directory>",
@@ -1670,6 +1701,7 @@ function workflowContractInternal(runToken: string, options: WorkflowContractOpt
     bootstrapToken: options.bootstrapToken,
     run,
     expectedWorkflow: run.workflow,
+    ...(run.examScope ? { requiredStage: "product" as const } : {}),
   });
 
   if (options.bootstrapToken && !run.bootstrap) {
@@ -1698,7 +1730,7 @@ function workflowContractInternal(runToken: string, options: WorkflowContractOpt
     playbookRevision: activePlaybook.playbookRevision,
     playbookChecksum: activePlaybook.playbookChecksum,
     workflow: definition.workflow,
-    scope: run.chapterLabel ? { course: run.courseLabel, chapter: run.chapterLabel } : { course: run.courseLabel },
+    scope: run.examScope ? { course: run.courseLabel, examScope: run.examScope } : run.chapterLabel ? { course: run.courseLabel, chapter: run.chapterLabel } : { course: run.courseLabel },
     source: run.sourcePackId ? { packId: run.sourcePackId, checksum: run.sourcePackChecksum } : null,
     compatibility: {
       mode: bootstrapCheck.mode,

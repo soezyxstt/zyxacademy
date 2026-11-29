@@ -1,3 +1,4 @@
+import { examProductScopeSchema } from "@/lib/materials/exam-product-scope";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
@@ -106,7 +107,7 @@ export function registerRevisionTools(server: McpServer, principal: McpPrincipal
     const boundBootstrap = verify(inputKind, token);
     return { ...context, execution: {
       runId: context.stagingRunId,
-      runToken: issueMcpRunToken({ runId: context.stagingRunId, workflow: "idea_product", courseId: typeof scope.artifactCourseId === "string" ? scope.artifactCourseId : scope.courseId, chapterId: scope.chapterId, bootstrap: boundBootstrap }),
+      runToken: issueMcpRunToken({ runId: context.stagingRunId, workflow: "idea_product", courseId: typeof scope.artifactCourseId === "string" ? scope.artifactCourseId : scope.courseId, chapterId: scope.chapterId, examScope: scope.examScope ? examProductScopeSchema.parse(scope.examScope) : undefined, bootstrap: boundBootstrap }),
       sourcePackRequired: false, bootstrapTokenRequired: true,
       continuation: "Use the returned importId/revision for the next edit or review. Use this current-session runToken and the matching fresh bootstrapToken for trusted verification or the private operator. Renew via authoring.get_edit_context; no run adoption is required.",
     } };

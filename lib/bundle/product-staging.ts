@@ -1,3 +1,4 @@
+import { readExamProductScope } from "@/lib/materials/exam-product-scope";
 import { revisionPublicationConnection } from "@/lib/authoring/revision-publication-context";
 import { validateProductBundleAdmission } from "@/lib/bundle/product-admission";
 import { claimProductReviewSnapshot } from "./product-review-snapshot";
@@ -260,6 +261,7 @@ export async function stageProductBundle(input: ProductStageInput) {
           productCount: input.bundle.products.length,
           dependencyCount: input.bundle.dependencies.length,
           chapterId: firstChapterId,
+          examScope: readExamProductScope(input.bundle.products, input.bundle.manifest.schemaVersion),
           bundleTitle: firstTitle,
           articleId: articleProduct?.id ?? null,
           diktatId: diktatProduct?.id ?? null,
@@ -281,6 +283,7 @@ export async function stageProductBundle(input: ProductStageInput) {
           productCount: input.bundle.products.length,
           dependencyCount: input.bundle.dependencies.length,
           chapterId: firstChapterId,
+          examScope: readExamProductScope(input.bundle.products, input.bundle.manifest.schemaVersion),
           bundleTitle: firstTitle,
           articleId: articleProduct?.id ?? null,
           diktatId: diktatProduct?.id ?? null,

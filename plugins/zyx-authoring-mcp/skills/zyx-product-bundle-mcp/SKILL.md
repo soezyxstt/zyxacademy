@@ -22,6 +22,12 @@ Jika akses kedaluwarsa atau izin kurang, ikuti [pemulihan koneksi](../zyx-operat
 
 Gunakan V4 untuk Artikel/Diktat baru. Jika direct draft belum tersedia, ikuti jalur arsip V4 yang diiklankan. Jika preview lokal tidak tersedia, laporkan batas pemeriksaannya; hal itu tidak mengubah dukungan tool draft. Jika server belum mendukung V4, hentikan cabang V4. Jangan menganggap perubahan repositori sudah terpasang pada server atau host.
 
+## Ringkasan UTS/UAS lintas bab
+
+Jika kontrak live mengiklankan `productBundle.examReview`, pakai `workflow.start` dengan `workflow: "idea_product"`, bootstrap tahap product, `courseKey`, dan `examScope: { exam: "uts" | "uas", chapterKeys: [...] }`. Gunakan minimal dua kunci bab berbeda dari katalog mata kuliah yang sama, dalam urutan baca. Jangan kirim `chapterKey` tunggal atau satu Source Pack. Sumber dan Idea wajib aktif/published dalam cakupan terpilih; setiap bab perlu diwakili oleh Idea. Ringkasan tidak mengganti materi bab asal.
+
+Buat Artikel atau Diktat V4 sendiri, atau keduanya. Jangan sertakan flashcard atau koleksi V5. Artikel cukup memandu pilihan konsep dan kesalahan umum, bukan menyalin seluruh artikel. Diktat memuat peta topik, rumus beserta syarat, contoh singkat, dan cek akhir. Targetkan 10 sampai 12 halaman fisik; PDF kanonis tidak boleh lewat 15 halaman. Verifikasi jumlah halaman melalui `purpose: "pdf"`. Aturan Diktat bab biasa tetap berlaku.
+
 ## Susun draft, periksa isi, lalu stage
 
 Simpan JSON `{ "products": [...] }` sesuai `productDraftInput`. Isi jenis, isi belajar, `ideaIds` dan `sourceRefs: [{ sourceId, excerptIds }]`. Server mengisi creator, scope, versi, hash, proyeksi, dependensi dan ZIP. Baca `initialDraft.limits`; versi ini mendukung 256 produk, paling banyak 16 Artikel/Diktat, dalam 512 KiB. Pakai hanya jenis yang server live iklankan.

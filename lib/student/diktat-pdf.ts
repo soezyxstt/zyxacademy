@@ -7,7 +7,7 @@ export type DiktatPdfSource =
 
 export type DiktatPdfChapterScope =
   | { kind: "canonical"; chapterIds: readonly (string | null | undefined)[] }
-  | { kind: "legacy"; chapterIds: readonly (string | null | undefined)[] };
+  | { kind: "legacy" | "canonical-exam"; chapterIds: readonly (string | null | undefined)[] };
 
 const EXTERNAL_FILE_HOSTS = new Set(["utfs.io", "uploadthing.com"]);
 

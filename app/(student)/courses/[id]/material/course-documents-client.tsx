@@ -45,6 +45,7 @@ import { useUrlTab } from "@/hooks/use-url-tab";
 import { cn } from "@/lib/utils";
 import { courseListRowClass } from "@/components/course/course-surfaces";
 import { useTranslations } from "@/lib/i18n/client";
+import { prioritizeAuthoredDocuments } from "@/lib/document-order";
 import type { CourseMaterial } from "@/lib/student-course-fixtures";
 import { getSubcategoryLabel, type CourseMaterialSubcategory } from "@/lib/course-materials";
 
@@ -420,9 +421,9 @@ const HIERARCHY_TIER_RANK: Record<MaterialHierarchyTier, number> = {
   soal_pdf: 4,
 };
 
-/** Sorts materials by pedagogical hierarchy: artikel -> diktat -> materi pdf -> soal pdf. */
+/** Pins authored article/diktat, then preserves the pedagogical hierarchy and date order. */
 function sortMaterials(items: CourseMaterial[]): CourseMaterial[] {
-  return [...items].sort((a, b) => {
+  return prioritizeAuthoredDocuments([...items].sort((a, b) => {
     const tierA = HIERARCHY_TIER_RANK[getMaterialHierarchyTier(a)];
     const tierB = HIERARCHY_TIER_RANK[getMaterialHierarchyTier(b)];
     if (tierA !== tierB) {
@@ -434,7 +435,7 @@ function sortMaterials(items: CourseMaterial[]): CourseMaterial[] {
       return b.year - a.year;
     }
     return a.title.localeCompare(b.title, "id");
-  });
+  }));
 }
 
 /** Collapsible accordion row presenting a grouped document collection with uniform badge and title. */

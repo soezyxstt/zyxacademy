@@ -1,10 +1,11 @@
+import { CHAPTER_DIKTAT_MAX_PAGES, EXAM_DIKTAT_MAX_PAGES, isExamDiktat } from "@/lib/materials/diktat-renderer-policy";
 import { assertVerificationBrowserIdentity } from "./product-v4-browser-config";
 import { isHostedComputeRuntime } from "./runtime";
 import { chromium, type Page } from "playwright-core";
 import { randomBytes } from "node:crypto";
 import type { BrowserContext } from "playwright-core";
 import { parseStoredPdfPages } from "./pdf-pages";
-import { deriveProductV4VerificationPlan, assertProductV4VerificationCurrent, formativeDocumentFields, type ProductV4ObservedCheck, type ProductV4VerificationPlan, type ProductV4VerificationRequirement } from "@/lib/bundle/product-v4-verification";
+import { deriveProductV4VerificationPlan, assertProductV4VerificationCurrent, formativeDocumentFields, productV4PrintPageLimit, type ProductV4ObservedCheck, type ProductV4VerificationPlan, type ProductV4VerificationRequirement } from "@/lib/bundle/product-v4-verification";
 import { assertNoHiddenFormativeDocuments, documentInteractionSnapshot, executeFormativeDocumentCheck, waitForDocumentInteraction } from "./product-v4-formative-verification";
 import { productBundleManifestSchema, productEntitySchema, productDependencySchema, deterministicProductSerialization, type ProductEntity } from "@/lib/bundle/product-validator";
 import { verificationPreviewSchema } from "@/lib/materials/verification-preview";
@@ -534,11 +535,13 @@ export async function executeBrowserProductV4Check(input: {
       const diktat = bundle.products.find((product) => product.productType === "diktat" && product.id === requirement.target);
       const article = diktat?.productType === "diktat" ? bundle.products.find((product) => product.productType === "article" && product.id === diktat.sourceArticleId) : undefined;
       if (!diktat || diktat.productType !== "diktat") throw new Error("VERIFICATION_PRINT_SOURCE_MISSING");
+      if (productV4PrintPageLimit(requirement) !== (isExamDiktat(diktat) ? EXAM_DIKTAT_MAX_PAGES : CHAPTER_DIKTAT_MAX_PAGES)) throw new Error("VERIFICATION_PRINT_PAGE_POLICY_MISMATCH");
       await page.emulateMedia({ media: "print" });
       await page.setContent(compileProductDiktatHtml({ article: article?.productType === "article" ? article : undefined, diktat, staticFigureAssets: input.staticFigureAssets }), { waitUntil: "networkidle" });
       const failures = await page.evaluate(inspectDiktatPrintReadiness);
       if (failures.length || errors.length) throw new Error([...failures, ...errors].join(","));
       const print = await renderProductV4PrintArtifacts({
+        maxPages: productV4PrintPageLimit(requirement),
         renderPdf: () => page.pdf({ format: "A4", printBackground: true, displayHeaderFooter: true, headerTemplate: "<span></span>", footerTemplate: PRODUCT_DIKTAT_FOOTER_TEMPLATE, preferCSSPageSize: true }),
         pageCount: async pdf => (await parseStoredPdfPages(pdf, [], { representation: "text" })).totalPages,
       });

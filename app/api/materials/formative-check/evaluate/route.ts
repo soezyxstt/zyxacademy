@@ -59,7 +59,7 @@ export async function POST(request: Request) {
     }
 
     const access = await resolveCourseAccess({ courseId: resolved.context.article.courseId, userId: session.user.id });
-    if (!canAccessCourseContent(access, "article", [resolved.context.article.chapterId])) {
+    if (!canAccessCourseContent(access, "article", resolved.context.article.examScope?.chapterIds ?? [resolved.context.article.chapterId])) {
       return NextResponse.json({ error: "Anda belum terdaftar pada mata kuliah ini." }, { status: 403 });
     }
 

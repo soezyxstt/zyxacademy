@@ -1,7 +1,8 @@
+import { EXAM_DIKTAT_MAX_PAGES } from "@/lib/materials/diktat-renderer-policy";
 import { findUnmarkedScientificProse } from "@/lib/math/unmarked-scientific";
 import { z } from "zod";
 import type { ProductV4VerificationPorts } from "@/lib/bundle/product-v4-verification-core";
-import type { ProductV4ObservedCheck } from "@/lib/bundle/product-v4-verification";
+import { productV4PrintPageLimit, type ProductV4ObservedCheck } from "@/lib/bundle/product-v4-verification";
 import { loadProductV4StaticFigureAssets, loadProductV4InteractiveDocumentAssets, readProductV4ExecutorRuntime, assertProductV4RuntimeFingerprint, readProductV4LogicExecutorRuntime, assertProductV4LogicRuntimeFingerprint } from "./product-v4-runtime-binding";
 import { encodeProductV4DocumentWire } from "./product-v4-document-wire";
 import { articlePartsSchema, validateArticlePartReferences } from "@/lib/materials/article-parts";
@@ -23,7 +24,7 @@ const artifact = z.object({
 const responseSchema = z.object({
   checkId: z.string().regex(/^[a-f0-9]{64}$/), status: z.enum(["PASS", "FAIL", "NOT_TESTED"]),
   expected: z.string().min(1).max(500), observed: z.string().min(1).max(500),
-  pageCount: z.number().int().positive().max(4).optional(), artifacts: z.array(artifact).max(300),
+  pageCount: z.number().int().positive().max(EXAM_DIKTAT_MAX_PAGES).optional(), artifacts: z.array(artifact).max(300),
   captureTotal: z.number().int().positive().max(300).optional(),
 }).strict();
 
@@ -115,6 +116,7 @@ export const executeProductV4VerificationCheck = async (input: Parameters<Produc
   const bytes = await response.arrayBuffer();
   if (bytes.byteLength > 100 * 1024 * 1024) throw new Error("PRODUCT_V4_RENDERER_OUTPUT_TOO_LARGE");
   const result = responseSchema.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+  if (result.status === "PASS" && input.requirement.layer === "print" && (!result.pageCount || result.pageCount > productV4PrintPageLimit(input.requirement))) throw new Error("VERIFICATION_PRINT_PAGE_COUNT_INVALID");
   if (result.checkId !== input.requirement.id) throw new Error("PRODUCT_V4_RENDERER_CHECK_MISMATCH");
   return { ...result, artifacts: result.artifacts.map(({ base64, ...metadata }) => {
     if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64)) throw new Error("PRODUCT_V4_RENDERER_ARTIFACT_INVALID");

@@ -32,6 +32,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
           fileKey: diktatMateri.fileKey,
           title: diktatMateri.title,
           chapterId: diktatMateri.babId,
+          examScope: diktatMateri.examScope,
           legacyChapterId: bab.legacyChapterId,
         })
         .from(diktatMateri)
@@ -51,10 +52,9 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (row?.fileKey) {
     targetFileKey = row.fileKey;
     targetTitle = row.title;
-    targetScope = {
-      kind: "canonical",
-      chapterIds: [row.chapterId, row.legacyChapterId],
-    };
+    targetScope = row.examScope
+      ? { kind: "canonical-exam", chapterIds: row.examScope.chapterIds }
+      : { kind: "canonical", chapterIds: [row.chapterId, row.legacyChapterId] };
   } else {
     // 2. Fallback to compiled legacy diktat in diktats table
     const [legacyRow] = await db

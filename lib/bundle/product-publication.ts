@@ -1,3 +1,4 @@
+import { productExamScope } from "@/lib/materials/exam-product-scope";
 import { afterRevisionPublicationCommit, wasPublishedInPreviousRevision, revisionPublicationConnection, revisionPublicationTransaction, dispatchRevisionPublication, revisionPublicationVerification, inRevisionPublication, reusesRevisionProduct } from "@/lib/authoring/revision-publication-context";
 import { recordOfflineChange } from "@/lib/offline/server-events";
 import { assertAuthoringActor } from "@/lib/auth/authoring-actor";
@@ -201,6 +202,27 @@ async function resolveChapter(tx: Tx, chapterId: string | undefined, courseTarge
   return row.id;
 }
 
+async function resolvePublishedExamScope(
+  tx: Tx,
+  product: { examScope?: { exam: "uts" | "uas"; chapterIds: string[] }; chapterId?: string },
+  courseId: string,
+) {
+  if (!product.examScope) return null;
+  if (product.chapterId) throw new Error("PRODUCT_EXAM_SCOPE_CONFLICT");
+  const chapterIds: string[] = [];
+  for (const chapterId of product.examScope.chapterIds) {
+    const [chapter] = await tx.select({ id: bab.id }).from(bab).where(and(
+      eq(bab.mataKuliahId, courseId),
+      eq(bab.status, "active"),
+      or(eq(bab.id, chapterId), eq(bab.legacyChapterId, chapterId)),
+    )).limit(1).for("share");
+    if (!chapter) throw new Error("PRODUCT_EXAM_SCOPE_CHAPTER_INVALID");
+    chapterIds.push(chapter.id);
+  }
+  if (chapterIds.length < 2 || new Set(chapterIds).size !== chapterIds.length) throw new Error("PRODUCT_EXAM_SCOPE_CHAPTER_INVALID");
+  return { exam: product.examScope.exam, chapterIds };
+}
+
 async function verifyTraceability(tx: Tx, products: readonly ProductEntity[], courseId: string): Promise<void> {
   const ideaIds = [...new Set(products.flatMap((product) => product.ideaLinks.map((link) => link.id)))];
   const sourceRefs = products.flatMap((product) => product.sourceRefs);
@@ -209,22 +231,39 @@ async function verifyTraceability(tx: Tx, products: readonly ProductEntity[], co
   const ideaRows = [];
   const sourceRows = [];
   const excerptRows = [];
-  for (const batch of chunksOf(ideaIds)) ideaRows.push(...await tx.select({ id: ide.id, version: ide.version, semanticHash: ide.semanticHash, status: ide.status, courseId: ide.mataKuliahId }).from(ide).where(inArray(ide.id, batch)).for("share"));
-  for (const batch of chunksOf(sourceIds)) sourceRows.push(...await tx.select({ id: sumberMateri.id, version: sumberMateri.version, checksum: sumberMateri.checksum, status: sumberMateri.status, courseId: sumberMateri.mataKuliahId }).from(sumberMateri).where(inArray(sumberMateri.id, batch)).for("share"));
+  for (const batch of chunksOf(ideaIds)) ideaRows.push(...await tx.select({ id: ide.id, version: ide.version, semanticHash: ide.semanticHash, status: ide.status, courseId: ide.mataKuliahId, chapterId: ide.babId }).from(ide).where(inArray(ide.id, batch)).for("share"));
+  for (const batch of chunksOf(sourceIds)) sourceRows.push(...await tx.select({ id: sumberMateri.id, version: sumberMateri.version, checksum: sumberMateri.checksum, status: sumberMateri.status, courseId: sumberMateri.mataKuliahId, chapterId: sumberMateri.babId }).from(sumberMateri).where(inArray(sumberMateri.id, batch)).for("share"));
   for (const batch of chunksOf(excerptIds)) excerptRows.push(...await tx.select({ id: potonganSumber.id, sourceId: potonganSumber.sumberMateriId, sourceVersion: potonganSumber.sourceVersion }).from(potonganSumber).where(inArray(potonganSumber.id, batch)).for("share"));
   const ideasById = new Map(ideaRows.map((row) => [row.id, row]));
   const sourcesById = new Map(sourceRows.map((row) => [row.id, row]));
   const excerptsById = new Map(excerptRows.map((row) => [row.id, row]));
 
+  const examScope = products.map(productExamScope).find(scope => scope !== undefined);
+  if (examScope) {
+    const rows = await tx.select({ id: bab.id }).from(bab).where(and(eq(bab.mataKuliahId, courseId), eq(bab.status, "active"), inArray(bab.id, examScope.chapterIds))).orderBy(bab.id).for("share");
+    if (rows.length !== examScope.chapterIds.length) throw new Error("PRODUCT_EXAM_CHAPTER_INACTIVE");
+    const sectionIds = [...new Set(products.flatMap(product => product.productType === "article" ? product.sections.flatMap(section => section.learningSectionId ? [section.learningSectionId] : []) : []))];
+    for (const batch of chunksOf(sectionIds.sort())) {
+      const sections = await tx.select({ id: bagianPembelajaran.id }).from(bagianPembelajaran).where(and(inArray(bagianPembelajaran.id, batch), eq(bagianPembelajaran.mataKuliahId, courseId), eq(bagianPembelajaran.status, "published"), inArray(bagianPembelajaran.babId, examScope.chapterIds))).orderBy(bagianPembelajaran.id).for("share");
+      if (sections.length !== batch.length) throw new Error("PRODUCT_EXAM_SECTION_OUT_OF_SCOPE");
+    }
+  }
   for (const product of products) {
+    const covered = new Set<string>();
     for (const link of product.ideaLinks) {
       const row = ideasById.get(link.id);
       if (!row || row.status !== "published" || row.courseId !== courseId) throw new Error(`PRODUCT_BUNDLE_IDEA_NOT_PUBLISHED:${link.id}`);
+      if (examScope) {
+        if (!row.chapterId || !examScope.chapterIds.includes(row.chapterId)) throw new Error(`PRODUCT_EXAM_IDEA_CHAPTER_MISMATCH:${link.id}`);
+        covered.add(row.chapterId);
+      }
       if (row.version !== link.version || row.semanticHash !== link.semanticHash) throw new Error(`PRODUCT_BUNDLE_IDEA_VERSION_MISMATCH:${link.id}`);
     }
+    if (examScope && examScope.chapterIds.some(id => !covered.has(id))) throw new Error("PRODUCT_EXAM_IDEA_COVERAGE_MISSING");
     for (const source of product.sourceRefs) {
       const material = sourcesById.get(source.sourceId);
       if (!material || material.status !== "active" || material.version !== source.version || material.checksum !== source.checksum || material.courseId !== courseId) throw new Error(`PRODUCT_BUNDLE_SOURCE_MISMATCH:${source.sourceId}`);
+      if (examScope && material.chapterId && !examScope.chapterIds.includes(material.chapterId)) throw new Error("PRODUCT_EXAM_SOURCE_OUT_OF_SCOPE");
       if (new Set(source.excerptIds).size !== source.excerptIds.length || source.excerptIds.some((excerptId) => {
         const excerpt = excerptsById.get(excerptId);
         return !excerpt || excerpt.sourceId !== source.sourceId || excerpt.sourceVersion !== source.version;
@@ -341,8 +380,9 @@ async function insertArticle(tx: Tx, product: Extract<ProductEntity, { productTy
     if (!problem) throw new Error("PRODUCT_CODING_PROBLEM_UNAVAILABLE");
   }
   const articleId = targetId(product);
-  const chapterId = await resolveChapter(tx, product.chapterId, course.targetId);
-  const [existing] = await tx.select({ id: artikel.id, mataKuliahId: artikel.mataKuliahId, babId: artikel.babId, slug: artikel.slug, title: artikel.title, contentMarkdown: artikel.contentMarkdown, structureStatus: artikel.structureStatus, version: artikel.version, status: artikel.status, sourceHash: artikel.sourceHash, generationHash: artikel.generationHash, creatorId: artikel.creatorId, curatorId: artikel.curatorId }).from(artikel).where(eq(artikel.id, articleId)).limit(1);
+  const examScope = await resolvePublishedExamScope(tx, product, course.targetId);
+  const chapterId = examScope ? null : await resolveChapter(tx, product.chapterId, course.targetId);
+  const [existing] = await tx.select({ id: artikel.id, mataKuliahId: artikel.mataKuliahId, babId: artikel.babId, examScope: artikel.examScope, slug: artikel.slug, title: artikel.title, contentMarkdown: artikel.contentMarkdown, structureStatus: artikel.structureStatus, version: artikel.version, status: artikel.status, sourceHash: artikel.sourceHash, generationHash: artikel.generationHash, creatorId: artikel.creatorId, curatorId: artikel.curatorId }).from(artikel).where(eq(artikel.id, articleId)).limit(1);
   const baseSlug = product.version === 1 ? product.slug : `${product.slug}-v${product.version}`;
   const [slugOwner] = await tx.select({ id: artikel.id }).from(artikel).where(eq(artikel.slug, baseSlug)).limit(1);
   const slug = slugOwner && slugOwner.id !== articleId
@@ -352,7 +392,7 @@ async function insertArticle(tx: Tx, product: Extract<ProductEntity, { productTy
   const visualMeta = product.visuals && product.visuals.length > 0
     ? `\n\n<!--__ZYX_V3_ARTICLE_VISUALS__:${Buffer.from(JSON.stringify(product.visuals)).toString("base64url")}-->`
     : "";
-  const values = { id: articleId, mataKuliahId: course.targetId, babId: chapterId, slug, title: product.title, contentMarkdown: `${content}${visualMeta}`, structureStatus: product.sections.length > 0 ? "structured" as const : "legacy_unreviewed" as const, version: product.version, status: "published" as const, sourceHash: product.sourceHash, generationHash: product.generationHash, creatorId: product.creatorId, curatorId: product.curatorId ?? null, publishedAt: now, createdAt: now, updatedAt: now };
+  const values = { id: articleId, mataKuliahId: course.targetId, babId: chapterId, examScope, slug, title: product.title, contentMarkdown: `${content}${visualMeta}`, structureStatus: product.sections.length > 0 ? "structured" as const : "legacy_unreviewed" as const, version: product.version, status: "published" as const, sourceHash: product.sourceHash, generationHash: product.generationHash, creatorId: product.creatorId, curatorId: product.curatorId ?? null, publishedAt: now, createdAt: now, updatedAt: now };
   const articleIdeaValues = product.ideaLinks.map((link) => ({ id: id("artikel-ide", `${articleId}:${link.id}`), artikelId: articleId, ideId: link.id, weight: link.weight }));
 
   const sectionRowId = (sectionId: string) => id("artikel-section", `${articleId}:${sectionId}`);
@@ -489,9 +529,10 @@ async function insertArticle(tx: Tx, product: Extract<ProductEntity, { productTy
 
 async function insertDiktat(tx: Tx, product: Extract<ProductEntity, { productType: "diktat" }>, originalProduct: Extract<ProductEntity, { productType: "diktat" }>, course: { targetId: string }, now: Date, fileKey: string, verifiedCanonicalKey?: string): Promise<void> {
   const materialId = targetId(product);
-  const chapterId = await resolveChapter(tx, product.chapterId, course.targetId);
-  const [existing] = await tx.select({ id: diktatMateri.id, mataKuliahId: diktatMateri.mataKuliahId, babId: diktatMateri.babId, title: diktatMateri.title, contentMarkdown: diktatMateri.contentMarkdown, fileKey: diktatMateri.fileKey, version: diktatMateri.version, status: diktatMateri.status, sourceHash: diktatMateri.sourceHash, generationHash: diktatMateri.generationHash, creatorId: diktatMateri.creatorId, curatorId: diktatMateri.curatorId }).from(diktatMateri).where(eq(diktatMateri.id, materialId)).limit(1);
-  const values = { id: materialId, mataKuliahId: course.targetId, babId: chapterId, title: product.title, contentMarkdown: product.contentMarkdown, fileKey, version: product.version, status: "published" as const, sourceHash: product.sourceHash, generationHash: product.generationHash, creatorId: product.creatorId, curatorId: product.curatorId ?? null, publishedAt: now, createdAt: now, updatedAt: now };
+  const examScope = await resolvePublishedExamScope(tx, product, course.targetId);
+  const chapterId = examScope ? null : await resolveChapter(tx, product.chapterId, course.targetId);
+  const [existing] = await tx.select({ id: diktatMateri.id, mataKuliahId: diktatMateri.mataKuliahId, babId: diktatMateri.babId, examScope: diktatMateri.examScope, title: diktatMateri.title, contentMarkdown: diktatMateri.contentMarkdown, fileKey: diktatMateri.fileKey, version: diktatMateri.version, status: diktatMateri.status, sourceHash: diktatMateri.sourceHash, generationHash: diktatMateri.generationHash, creatorId: diktatMateri.creatorId, curatorId: diktatMateri.curatorId }).from(diktatMateri).where(eq(diktatMateri.id, materialId)).limit(1);
+  const values = { id: materialId, mataKuliahId: course.targetId, babId: chapterId, examScope, title: product.title, contentMarkdown: product.contentMarkdown, fileKey, version: product.version, status: "published" as const, sourceHash: product.sourceHash, generationHash: product.generationHash, creatorId: product.creatorId, curatorId: product.curatorId ?? null, publishedAt: now, createdAt: now, updatedAt: now };
   const ideaValues = product.ideaLinks.map((link) => ({ id: id("diktat-ide", `${materialId}:${link.id}`), diktatMateriId: materialId, ideId: link.id, weight: link.weight }));
   if (existing) {
     // An existing canonical version can only be reused with the reviewed PDF.

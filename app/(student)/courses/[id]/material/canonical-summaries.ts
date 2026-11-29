@@ -16,6 +16,7 @@ export async function getMaterialArticleSummaries(courseId: string, userId: stri
       id: artikel.id,
       title: artikel.title,
       babId: artikel.babId,
+      examScope: artikel.examScope,
       version: artikel.version,
     }).from(artikel).where(and(
       inArray(artikel.mataKuliahId, validCourseIds),
@@ -77,6 +78,7 @@ export async function getMaterialArticleSummaries(courseId: string, userId: stri
         id: article.id,
         title: article.title,
         babId: article.babId,
+        examScope: article.examScope,
         chapterId: legacyChapterId ?? article.babId ?? null,
         legacyChapterId,
         totalEstimatedReadingMinutes: Math.max(1, articleSections.reduce((total, section) => total + (section.estimatedReadingMinutes || 3), 0)),

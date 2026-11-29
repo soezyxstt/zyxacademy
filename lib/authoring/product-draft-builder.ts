@@ -1,3 +1,4 @@
+import { examProductScopeSchema } from "@/lib/materials/exam-product-scope";
 import { createHash } from "node:crypto";
 import { strToU8, zipSync } from "fflate";
 import { z } from "zod";
@@ -111,7 +112,7 @@ export type ProductDraftInput = z.input<typeof productDraftInputSchema>;
 
 /** Supplied by the authorized server, never from the author's tool arguments. */
 export const productDraftContextSchema = z.object({
-  bundleId: identifier, courseId: identifier, chapterId: identifier.optional(), creatorId: identifier,
+  bundleId: identifier, courseId: identifier, chapterId: identifier.optional(), examScope: examProductScopeSchema.optional(), creatorId: identifier,
   courseTitle: z.string().trim().min(1).max(20_000).optional(), chapterTitle: z.string().trim().min(1).max(20_000).optional(),
   createdAt: z.string().datetime({ offset: true }),
   // A scoped lookup may return no matches. Report those as bad author references,
@@ -163,6 +164,8 @@ export function buildProductDraft(rawInput: unknown, rawContext: ProductDraftCon
   const { products: inputs } = inputResult.data;
   const context = contextResult.data;
   const issues: ProductValidationIssue[] = [];
+  if (context.examScope && inputs.some(product => product.productType !== "article" && product.productType !== "diktat"))
+    return failed([{ code: "PRODUCT_EXAM_TYPE_INVALID", path: "products", message: "An exam review may contain an Article, a Diktat, or both. Flashcards and standalone solutions stay in their own workflows." }]);
   const ideas = new Map(context.ideas.map(idea => [idea.id, idea]));
   const sourceContext = new Map(context.sources.map(source => [source.sourceId, source]));
   if (ideas.size !== context.ideas.length || sourceContext.size !== context.sources.length) return failed([{ code: "PRODUCT_DRAFT_CONTEXT_AMBIGUOUS", message: "The bound context contains duplicate Idea or source identities", path: "context" }]);
@@ -195,7 +198,7 @@ export function buildProductDraft(rawInput: unknown, rawContext: ProductDraftCon
     const selectedVisuals = product.productType === "solution_collection" ? product.items.flatMap(item => item.visuals) : visuals;
     if (selectedVisuals?.some(item => item.kind === "interactive_document")) issues.push({ code: "PRODUCT_DRAFT_ASSET_ARCHIVE_REQUIRED", path: `products.${index}.visuals`, message: "Interactive documents require their admitted binary assets; use the existing archive workflow" });
     return {
-      id: product.id ?? generatedId(`${context.bundleId}:product:${index + 1}`, product.productType === "solution_collection" ? 100 : 256), courseId: context.courseId, chapterId: context.chapterId,
+      id: product.id ?? generatedId(`${context.bundleId}:product:${index + 1}`, product.productType === "solution_collection" ? 100 : 256), courseId: context.courseId, ...(context.examScope ? { examScope: context.examScope } : { chapterId: context.chapterId }),
       version: 1, status: "draft" as const, creatorId: context.creatorId,
       ideaLinks, sourceRefs, sourceHash: contentHash(sourceRefs), generationHash: "0".repeat(64),
       ...("title" in product ? { title: product.title } : {}), ai: product.ai, ...(visuals ? { visuals } : {}),
