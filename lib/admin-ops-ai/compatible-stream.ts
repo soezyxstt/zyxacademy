@@ -1,6 +1,7 @@
 import { logAiRequest } from "@/lib/ai/analytics";
 import { randomUUID } from "node:crypto";
 import type { LanguageModelV3CallOptions, LanguageModelV3StreamPart } from "@ai-sdk/provider";
+import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { buildAiGatewayHeaders } from "@/lib/ai/gateway-metadata";
 import { compatibleSettings, openAiRequestPolicy, selectGatewayCredential } from "@/lib/ai/provider/compatible-text";
@@ -154,12 +155,49 @@ export async function* streamCompatibleOpsModel(id: string, options: LanguageMod
   if (!settings) throw new Error("Gateway streaming belum tersedia.");
   const alias = await selectGatewayCredential(settings, process.env);
   const headers = buildAiGatewayHeaders({ requestId: randomUUID(), userCohort: "admin", feature: "admin-ops-ai", routeClass: "default", modelId: id, deadlineMs: timeoutMs });
-  const { fixedSampling, reasoningNone } = openAiRequestPolicy(id, settings.model);
+  const { fixedSampling, requiresReasoning, defaultReasoningEffort } = openAiRequestPolicy(id, settings.model);
   const requestedEffort = (options.providerOptions?.zyxgateway as { reasoningEffort?: string } | undefined)?.reasoningEffort;
+  const reasoningEffort = requestedEffort === undefined ||
+    (requiresReasoning && (requestedEffort === "none" || requestedEffort === "minimal"))
+    ? defaultReasoningEffort
+    : undefined;
+  const deadline = AbortSignal.timeout(timeoutMs);
+  const abortSignal = options.abortSignal ? AbortSignal.any([options.abortSignal, deadline]) : deadline;
+  const startedAt = Date.now();
+  const gatewayHeaders = { ...headers, "cf-aig-authorization": "Bearer " + settings.token, "cf-aig-byok-alias": alias, "cf-aig-no-wholesale": "true" };
+
+  // GPT 6.2 only supports function calling on Responses. Keep existing BYOK
+  // routing, request attribution, and cooldown behavior on both transports.
+  if (requiresReasoning && (options.tools?.length || options.prompt.some(message => message.role === "tool"))) {
+    const provider = createOpenAI({
+      baseURL: settings.url.replace(/\/chat\/completions$/, ""),
+      apiKey: "cloudflare-byok",
+      headers: gatewayHeaders,
+      fetch: Object.assign((url: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+        const forwarded = new Headers(init?.headers);
+        forwarded.delete("authorization");
+        return withGatewayAlias(process.env, settings.url, alias,
+          () => fetch(url, { ...init, headers: forwarded, redirect: "error" }), generationAliasOutcome, true);
+      }, { preconnect: fetch.preconnect }),
+    });
+    const result = await provider.responses(settings.model).doStream({
+      ...options,
+      abortSignal,
+      temperature: undefined,
+      topP: undefined,
+      providerOptions: {
+        ...options.providerOptions,
+        openai: { reasoningEffort: reasoningEffort ?? requestedEffort ?? "medium", store: false },
+      },
+    });
+    yield* consumeCompatibleOpsStream(result.stream, { model: settings.model, startedAt });
+    return;
+  }
+
   const provider = createOpenAICompatible({
     name: "zyxgateway",
     baseURL: settings.url.replace(/\/chat\/completions$/, ""),
-    headers: { ...headers, "cf-aig-authorization": "Bearer " + settings.token, "cf-aig-byok-alias": alias, "cf-aig-no-wholesale": "true" },
+    headers: gatewayHeaders,
     transformRequestBody: fixedSampling
       ? (args) => {
           const { max_tokens, temperature: _temperature, ...rest } = args;
@@ -175,13 +213,11 @@ export async function* streamCompatibleOpsModel(id: string, options: LanguageMod
         () => fetch(url, { ...init, redirect: "error" }), generationAliasOutcome, true);
     }, { preconnect: fetch.preconnect }),
   });
-  const deadline = AbortSignal.timeout(timeoutMs);
-  const startedAt = Date.now();
   const result = await provider.chatModel(settings.model).doStream({
     ...options,
-    abortSignal: options.abortSignal ? AbortSignal.any([options.abortSignal, deadline]) : deadline,
-    ...(reasoningNone && requestedEffort === undefined ? {
-      providerOptions: { ...options.providerOptions, zyxgateway: { ...options.providerOptions?.zyxgateway, reasoningEffort: "none" } },
+    abortSignal,
+    ...(reasoningEffort ? {
+      providerOptions: { ...options.providerOptions, zyxgateway: { ...options.providerOptions?.zyxgateway, reasoningEffort } },
     } : {}),
   });
   yield* consumeCompatibleOpsStream(result.stream, {
