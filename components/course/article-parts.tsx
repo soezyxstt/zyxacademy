@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { type ComponentProps } from "react";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { useAppLocale } from "@/lib/i18n/client";
 import idStudentCourseMessages from "@/messages/id/studentCourse.json";
 import enStudentCourseMessages from "@/messages/en/studentCourse.json";
@@ -34,19 +34,7 @@ function MathSymbolDefinitions({
   symbols: NonNullable<Extract<ArticlePart, { kind: "math_unit" }>["symbolDefinitions"]>;
   density?: MarkdownDensity;
 }) {
-  const [open, setOpen] = useState(symbols.length <= COMPACT_SYMBOL_LIMIT);
-  const contentRef = useRef<HTMLDivElement | null>(null);
   const label = useSymbolDefinitionsLabel(symbols.length);
-
-  useEffect(() => {
-    const element = contentRef.current;
-    if (!element) return;
-    if (!open) element.setAttribute("hidden", "until-found");
-    else element.removeAttribute("hidden");
-    const onBeforeMatch = () => setOpen(true);
-    element.addEventListener("beforematch", onBeforeMatch);
-    return () => element.removeEventListener("beforematch", onBeforeMatch);
-  }, [open]);
 
   const list = (
     <dl data-math-symbols className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
@@ -65,19 +53,16 @@ function MathSymbolDefinitions({
   if (symbols.length <= COMPACT_SYMBOL_LIMIT) return list;
 
   return (
-    <Collapsible open={open} onOpenChange={setOpen} data-math-symbols-disclosure className="pt-1">
-      <CollapsibleTrigger asChild>
-        <button
-          type="button"
-          className="group inline-flex items-center gap-1.5 rounded-sm py-1 text-body-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none" />
-          <span>{label}</span>
-        </button>
+    <Collapsible data-math-symbols-disclosure className="pt-1">
+      <CollapsibleTrigger
+        className="group inline-flex items-center gap-1.5 rounded-sm py-1 text-body-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 transition-transform group-data-open:rotate-90 motion-reduce:transition-none" />
+        <span>{label}</span>
       </CollapsibleTrigger>
-      <CollapsibleContent ref={contentRef} forceMount hidden={!open}>
+      <CollapsiblePanel hiddenUntilFound>
         <div className="pt-2">{list}</div>
-      </CollapsibleContent>
+      </CollapsiblePanel>
     </Collapsible>
   );
 }

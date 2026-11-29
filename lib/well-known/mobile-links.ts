@@ -6,15 +6,40 @@
  */
 
 import expoStagingAppLinks from "../../packages/native-session/expo-staging-app-links.json";
+import { ANDROID_NIGHTLY_PACKAGE, ANDROID_STABLE_PACKAGE, androidPackageForSite } from "../native/android-app-registration";
+
+const CAPACITOR_NIGHTLY_ORIGIN = "https://staging.zyxacademy.com";
+// Official 0.1.0-alpha.26 Nightly APK (528107a) signing certificate, not the APK digest.
+const RELEASED_CAPACITOR_NIGHTLY_FINGERPRINT =
+  "4A:7C:28:A4:21:6C:F5:B1:6C:BC:BE:54:25:30:06:4B:71:74:1C:2A:A3:A6:75:90:DA:20:4A:CE:E7:5C:09:4B";
 
 const SHA256_FINGERPRINT_RE = /^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/;
 const APPLE_TEAM_ID_RE = /^[A-Z0-9]{10}$/;
 const APPLE_APP_ID_RE = /^[A-Z0-9]{10}\.[A-Za-z0-9.-]+$/;
 
-export const ANDROID_STABLE_PACKAGE = "com.zyx.academy";
-export const ANDROID_NIGHTLY_PACKAGE = "com.zyx.academy.nightly";
+export { ANDROID_NIGHTLY_PACKAGE, ANDROID_STABLE_PACKAGE };
+
 export const IOS_STABLE_BUNDLE_ID = "com.zyx.academy";
 export const IOS_NIGHTLY_BUNDLE_ID = "com.zyx.academy.nightly";
+
+export function getRelatedAndroidApplication(input: {
+  requestOrigin: string;
+  configuredOrigin: string;
+  environment?: string;
+  stableFingerprints?: string;
+  nightlyFingerprints?: string;
+}): { platform: "play"; id: string } | undefined {
+  const id = androidPackageForSite(input.requestOrigin);
+  const expectedEnvironment = id === ANDROID_NIGHTLY_PACKAGE ? "staging" : "production";
+  if (!id || id !== androidPackageForSite(input.configuredOrigin) ||
+    (input.environment !== undefined && input.environment !== expectedEnvironment)) return undefined;
+  // The related-app manifest must match the exact package we actually publish
+  // in Digital Asset Links; host matching alone does not verify an association.
+  const matchingStatement = buildAndroidAssetLinks(input).some(statement => (
+    statement.target.package_name === id && statement.target.sha256_cert_fingerprints.length > 0
+  ));
+  return matchingStatement ? { platform: "play", id } : undefined;
+}
 
 export interface AndroidAssetLinkStatement {
   relation: string[];
@@ -84,9 +109,13 @@ export function buildAndroidAssetLinks(envInput: {
   const stable = parseSha256Fingerprints(
     envInput.stableFingerprints ?? process.env.ANDROID_APP_LINKS_SHA256_FINGERPRINTS,
   );
-  const nightly = parseSha256Fingerprints(
-    envInput.nightlyFingerprints ?? process.env.ANDROID_APP_LINKS_NIGHTLY_SHA256_FINGERPRINTS,
-  );
+  const isCapacitorStaging = envInput.environment === "staging" &&
+    envInput.configuredOrigin === CAPACITOR_NIGHTLY_ORIGIN &&
+    envInput.requestOrigin === CAPACITOR_NIGHTLY_ORIGIN;
+  const nightly = isCapacitorStaging ? parseSha256Fingerprints(
+    envInput.nightlyFingerprints ?? process.env.ANDROID_APP_LINKS_NIGHTLY_SHA256_FINGERPRINTS ??
+      RELEASED_CAPACITOR_NIGHTLY_FINGERPRINT,
+  ) : [];
 
   const statements: AndroidAssetLinkStatement[] = [];
   if (stable.length > 0) {

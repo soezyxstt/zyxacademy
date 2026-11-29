@@ -1,6 +1,7 @@
 name: Native Student evidence
 
 on:
+  # React Native development is paused. Keep device CI available on demand.
   workflow_dispatch:
     inputs:
       canvas_only:
@@ -11,10 +12,6 @@ on:
         description: Also capture iOS fixtures
         type: boolean
         default: false
-  pull_request:
-    branches:
-      - soezyxst/react-native-monorepo
-    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read

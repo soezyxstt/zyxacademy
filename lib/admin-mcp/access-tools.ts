@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { and, asc, eq, ne, or, exists } from "drizzle-orm";
+import { and, asc, eq, ne, or, exists, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { user, pengguna, penggunaPeran, peran, groups, groupCourses, groupMembers } from "@/db/schema";
@@ -26,9 +26,13 @@ async function guardAdmin(tx: AdminTransaction, actor: string, target: Awaited<R
 
 export function registerAccessTools(server: McpServer, principal: McpPrincipal): void {
   const { read, write } = adminToolkit(server, principal);
-  read("users.list", "users:read", z.object({ ...adminPagination, includeEmail: z.boolean().default(false) }), "List user metadata. Email requires users:pii:read.", async ({ limit, offset, includeEmail }) => {
+  read("users.list", "users:read", z.object({ ...adminPagination, id: adminId.optional(), search: z.string().trim().min(1).max(200).optional(), status: z.enum(["active", "suspended"]).optional(), includeEmail: z.boolean().default(false) }), "List user metadata; filter by exact id, literal name text or status before pagination. Email requires users:pii:read.", async ({ limit, offset, includeEmail, id, search, status }) => {
     if (includeEmail) requireMcpScope(principal, "users:pii:read");
-    const rows = await db.select({ id: user.id }).from(user).innerJoin(pengguna, eq(user.id, pengguna.id)).orderBy(asc(user.id)).limit(limit).offset(offset);
+    const rows = await db.select({ id: user.id }).from(user).innerJoin(pengguna, eq(user.id, pengguna.id)).where(and(
+      id ? eq(user.id, id) : undefined,
+      search ? sql`strpos(lower(${user.name}), lower(${search})) > 0` : undefined,
+      status ? eq(pengguna.status, status) : undefined,
+    )).orderBy(asc(user.id)).limit(limit).offset(offset);
     return Promise.all(rows.map(async ({ id }) => {
       const data = await identity(db, id);
       const email = includeEmail ? (await db.select({ email: user.email }).from(user).where(eq(user.id, id)).limit(1))[0]?.email : undefined;

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { resolveQueueProvider } from "./provider";
 
 export interface QueueEvent {
   name: string;
@@ -52,10 +53,11 @@ function isQueueEnvironment(value: unknown): value is keyof typeof workerBranche
 }
 
 export async function enqueueTask(event: QueueEvent) {
-  if (process.env.NODE_ENV === "test" || process.env.GITHUB_EVENT_NAME === "pull_request" || ["noop", "memory"].includes(process.env.QUEUE_PROVIDER ?? "")) {
+  const provider = resolveQueueProvider();
+  if (process.env.NODE_ENV === "test" || process.env.GITHUB_EVENT_NAME === "pull_request" || provider === "noop" || provider === "memory") {
     return event.id ?? randomUUID();
   }
-  if (process.env.QUEUE_PROVIDER !== "cloud-tasks") throw new Error("CLOUD_TASKS_PROVIDER_REQUIRED");
+  if (provider !== "cloud-tasks") throw new Error("CLOUD_TASKS_PROVIDER_REQUIRED");
   const environment = process.env.ZYX_ENVIRONMENT;
   if (!isQueueEnvironment(environment)) throw new Error("QUEUE_ENVIRONMENT_REQUIRED");
   if (process.env.ZYX_COMPUTE_RUNTIME === "neon") {

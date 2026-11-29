@@ -13,10 +13,11 @@ import { BadgeArtwork, RankArtwork } from "./artwork";
 import { rankLabels } from "@/lib/gamification/labels";
 import type { Celebration } from "@/lib/gamification/celebration-contracts";
 import { readShown, rememberShown, wasShown, type ShownCelebration } from "@/lib/gamification/celebration-client-policy";
+import { ZYX_ACTIVITY_UPDATED_EVENT } from "@/lib/activity-signal";
 
 const KEY = "zyx-celebrations-shown-v1";
 const ENDPOINT = "/api/student/gamification/celebrations";
-const INTERVAL = 60_000;
+const INTERVAL = 180_000;
 const memory: ShownCelebration[] = [];
 function readHistory() { try { return readShown(localStorage.getItem(KEY)); } catch { return memory; } }
 function saveHistory(history: ShownCelebration[]) { memory.splice(0, memory.length, ...history); try { localStorage.setItem(KEY, JSON.stringify(history)); } catch {} }
@@ -90,14 +91,14 @@ export function CelebrationListener() {
       finally { inFlight = false; schedule(); }
     }
     const trigger = () => { if (Date.now() - lastAttempt >= delay) void run(); };
+    const onActivity = () => { void run(); };
     refresh.current = trigger;
     const visibility = () => { if (document.hidden) { clearTimeout(timer); controller?.abort(); } else { trigger(); schedule(); } };
     document.addEventListener("visibilitychange", visibility);
     window.addEventListener("focus", trigger);
-    window.addEventListener("pointerdown", trigger, { passive: true });
-    window.addEventListener("keydown", trigger);
+    window.addEventListener(ZYX_ACTIVITY_UPDATED_EVENT, onActivity);
     void run();
-    return () => { active = false; clearTimeout(timer); controller?.abort(); for (const id of activeToasts) toast.dismiss(id); refresh.current = () => {}; document.removeEventListener("visibilitychange", visibility); window.removeEventListener("focus", trigger); window.removeEventListener("pointerdown", trigger); window.removeEventListener("keydown", trigger); };
+    return () => { active = false; clearTimeout(timer); controller?.abort(); for (const id of activeToasts) toast.dismiss(id); refresh.current = () => {}; document.removeEventListener("visibilitychange", visibility); window.removeEventListener("focus", trigger); window.removeEventListener(ZYX_ACTIVITY_UPDATED_EVENT, onActivity); };
   }, [eligible, user?.id]);
   useEffect(() => { refresh.current(); }, [pathname]);
   return null;

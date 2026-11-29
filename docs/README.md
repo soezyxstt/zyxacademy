@@ -17,7 +17,7 @@ docs/
 ├── data-fetching.md                          # Client Data Fetching and TanStack Query Standard
 ├── native-readiness.md                       # Expo readiness evidence and scope
 ├── mobile-native.md                          # Expo and Next.js Mobile Migration Roadmap
-├── coding-foundation.md                      # Python Learning, Playground, Live Quiz, and Zyra Coaching
+├── coding-foundation.md                      # Python Learning, Contextual Inline Zyra, Code Proposals, and Live Quiz
 ├── discussions.md                            # Bilingual Scoped Discussions Contract
 ├── gamification.md                           # Student Gamification, Pet Studio, Achievements, and Social Identity
 ├── notifications.md                          # Contextual Activity Notifications, Preferences, and Delivery
@@ -31,7 +31,7 @@ docs/
 │   ├── authoring-revisions.md                # Stable-ID Revisions, Purpose-Bound Evidence, Atomic Releases, and Restore
 │   ├── idea-bundle-v3.md                     # Idea Bundle V3 Contract
 │   ├── product-bundle-v3.md                  # Product Bundle V3 Compatibility Contract
-│   ├── product-bundle-v4.md                  # Product V4 Contract, Browser-Free Logic, and Final Diktat PDFs
+│   ├── product-bundle-v4.md                  # Product V4, Shared Learning UI, Browser-Free Logic, and Canonical PDFs
 │   └── product-bundle-v5.md                  # Product Bundle V5 Contract (Standalone Solution Collections)
 │
 └── operations/                               # Active Operational Runbooks and Checklists
@@ -40,7 +40,7 @@ docs/
     ├── cloud-run-staging.md                  # Cloud Run Bangkok Staging & Edge Worker Runbook
     ├── vercel-staging.md                     # Manual Vercel Staging Release & Recovery Runbook
     ├── offline-data-sync.md                  # Offline cache and native recovery
-    ├── admin-mcp.md                          # Admin MCP Operations, Scopes, and Tool Catalog
+    ├── admin-mcp.md                          # Admin MCP Operations, Scopes, Tool Catalog, and UI-Only Boundaries
     ├── agent-first-content.md                # Agent-First Content Operations (Blog, Forms, Media, Recovery)
     ├── authoring-mcp-skills.md               # Authoring MCP Skills, Purpose Contracts, Build, Pinning, and Distribution
     ├── mcp-host-compatibility.md             # MCP OAuth Consent, Tool Schemas, and Host Compatibility
@@ -63,11 +63,11 @@ docs/
 | Document | Category | Status | Purpose and Scope |
 | --- | --- | --- | --- |
 | [README.md](README.md) | Index | `ACTIVE` | Master documentation taxonomy and lifecycle status registry. |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Architecture | `ACTIVE` | Full-stack topology (Next.js 16.3, Neon PostgreSQL/Storage/Functions, Cloudflare AI Gateway/Vectorize/Workers, Capacitor 7, Tauri v2), separated mobile/desktop shells, saved account sessions, canonical authoring with separate V4 logic and final PDF plans, Zyra quota/retrieval, and bilingual routing. |
-| [features.md](features.md) | Product | `ACTIVE` | Authoritative catalog of Student, Tutor, Admin, Public, Native App, Zyra AI, Discussions, Calendar Sync, Form Studio, Gamification/Pet Studio, and MCP workflows with browser-free V4 logic and explicit final PDFs. |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Architecture | `ACTIVE` | Full-stack topology, platform and account boundaries, shared web UI SDK rendering, additive AI response/history contracts, canonical authoring with separate V4 logic/PDF plans, Zyra quota/retrieval, and bilingual routing. The revised anchored inline Zyra flow is marked pending staging rollout. |
+| [features.md](features.md) | Product | `ACTIVE` | Student, Tutor, Admin, Public, Native and MCP workflows, shared AI and learning UI, canonical Diktat PDFs, and custom session token creation. The revised web Article/Playground Zyra and token flows are marked pending staging rollout. |
 | [DATABASE.md](DATABASE.md) | Database | `ACTIVE` | Neon PostgreSQL staging/production targets, private Neon Object Storage, Drizzle migration workflow (`drizzle-postgres/`), and schema domain overview. |
 | [DB_SCHEMA.md](DB_SCHEMA.md) | Database | `ACTIVE` | PostgreSQL schema reference covering all 244 tables in `db/schema.ts` through migration `0041_discussion_search_indexes.sql`. |
-| [DEVELOPMENT.md](DEVELOPMENT.md) | Development | `ACTIVE` | Local setup, Bun commands, dependency-scoped CI planner, environment variables, 8 active feature flags, AI Gateway catalog/probes, bilingual catalogs, Google Calendar token rotation, and local V4 verification. |
+| [DEVELOPMENT.md](DEVELOPMENT.md) | Development | `ACTIVE` | Local setup, Bun commands, dependency-scoped CI planner, environment variables, 7 active feature flags, AI Gateway catalog/probes, bilingual catalogs, Google Calendar token rotation, and local V4 verification. |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Infrastructure | `ACTIVE` | Production Vercel (`sin1`), manual staging (Vercel & Cloud Run Bangkok), Neon Functions worker, `QUEUE_PROVIDER` (Inngest / Cloud Tasks), Cloudflare Workers, AI Gateway, Calendar sync, and Nightly/Stable mobile & desktop releases. |
 | [FILE_NAMING_CONVENTIONS.md](FILE_NAMING_CONVENTIONS.md) | Standards | `ACTIVE` | Standard file naming formula, taxonomy, and directory hierarchy for academic assets. |
 | [public-showcase.md](public-showcase.md) | Showcase | `ACTIVE` | Sanitized public-facing engineering case study. |
@@ -79,7 +79,7 @@ docs/
 | [data-fetching.md](data-fetching.md) | Architecture | `ACTIVE` | TanStack Query 5 standard: account-scoped keys, validated API functions, freshness/retry/invalidation policies, student return navigation, and RSC boundaries. |
 | [mobile-native.md](mobile-native.md) | Plan | `OPEN / IN PROGRESS` | Staged Expo and Next.js mobile migration, component inventory, shared transport, public form respondent checks and upload limits, offline reading verification and storage recovery, pixel parity gates, and native capability boundaries. |
 | [native-readiness.md](native-readiness.md) | Audit | `OPEN / IN PROGRESS` | Independent baseline and evidence for native component, page and backend readiness. |
-| [coding-foundation.md](coding-foundation.md) | Feature Contract | `ACTIVE` | Editable Python Markdown in Articles, viewport-aware Playground, Pyodide/WASI execution, Submit grading, Live Quiz, and Zyra Python coaching. |
+| [coding-foundation.md](coding-foundation.md) | Feature Contract | `ACTIVE` | Article Python, Playground execution and grading, deterministic contextual help, isolated AI snippets, code proposals with explicit Apply, owned replay and typed retry recovery. The revised inline web interaction section is `OPEN / IN PROGRESS` until staging rollout and live verification. |
 | [discussions.md](discussions.md) | Feature Contract | `ACTIVE` | Bilingual scoped Q&A discussions, compact composer, immutable retries, mention handles, full-text search, and single-dispatch `@Zyra` AI cooldowns. |
 | [gamification.md](gamification.md) | Feature Contract | `ACTIVE` | Student-only ranks, XP/LP ledgers, achievements, animated frames, 6 Zyra chat skins, Pet Studio (4 GLB pets + 15 fitted suits), leaderboards, and public profile privacy boundaries. |
 | [notifications.md](notifications.md) | Feature Contract | `ACTIVE` | Notification policy, preference controls, delivery, and the native Admin broadcast workflow. |
@@ -95,7 +95,7 @@ docs/
 | [bundle/authoring-revisions.md](bundle/authoring-revisions.md) | Bundle Contract | `ACTIVE` | Stable-ID edits, explicit derived-content review, immutable lineage, separate logic/PDF plans, unchanged PDF reuse and atomic V3+ releases. |
 | [bundle/idea-bundle-v3.md](bundle/idea-bundle-v3.md) | Bundle Contract | `ACTIVE` | Atomic Idea extraction, learning sections, provenance, and revision-bound MCP lifecycle. |
 | [bundle/product-bundle-v3.md](bundle/product-bundle-v3.md) | Bundle Contract | `TRANSITIONAL / LEGACY` | Read compatibility and legacy revision lifecycle for Product Bundle V3. |
-| [bundle/product-bundle-v4.md](bundle/product-bundle-v4.md) | Bundle Contract | `ACTIVE` | V4 Articles, Diktats and flashcards; browser-free logic and semantic review; explicit final canonical Diktat PDFs without screenshot or visual-review gates. |
+| [bundle/product-bundle-v4.md](bundle/product-bundle-v4.md) | Bundle Contract | `ACTIVE` | V4 Articles, Diktats and flashcards; bounded `learning_ui` text, units, line styles and static snapshots; browser-free logic/semantic review and canonical Diktat PDFs without visual-review gates. |
 | [bundle/product-bundle-v5.md](bundle/product-bundle-v5.md) | Bundle Contract | `ACTIVE` | Standalone reviewed solution collections, scoped headless review/publication, and learner access boundaries. |
 
 ### Operational Runbooks
@@ -107,13 +107,19 @@ docs/
 | [operations/cloud-run-staging.md](operations/cloud-run-staging.md) | Operations | `ACTIVE` | Cloud Run Bangkok staging container build, Secret Manager import, Cloudflare Edge Worker routing, and rollback. |
 | [operations/vercel-staging.md](operations/vercel-staging.md) | Operations | `ACTIVE` | Manual Vercel custom `staging` deployment, target guards, and recovery procedure. |
 | [operations/offline-data-sync.md](operations/offline-data-sync.md) | Operations | `ACTIVE` | Admin mutation coverage, account-scoped caches, reconnect and revocation checks, and native recovery. |
-| [operations/admin-mcp.md](operations/admin-mcp.md) | Operations | `ACTIVE` | Admin MCP endpoint (`/api/mcp/authoring`), OAuth scopes, native outbox isolation, mutation boundaries, and supported tool catalog. |
+| [operations/admin-mcp.md](operations/admin-mcp.md) | Operations | `ACTIVE` | Admin MCP endpoint, OAuth scopes, native outbox isolation, mutation boundaries, custom token quotas and Ops AI operation parity; internal Ops AI response rendering remains UI-only. |
 | [operations/agent-first-content.md](operations/agent-first-content.md) | Operations | `ACTIVE` | Agent-first MCP workflows for blog, forms, media, and committed-mutation receipt recovery. |
-| [operations/authoring-mcp-skills.md](operations/authoring-mcp-skills.md) | Operations | `ACTIVE` | Pinned skills catalog, source 0.5.6 logic/PDF purposes, optional PDF runtime diagnostics, distribution and separate host verification. |
+| [operations/authoring-mcp-skills.md](operations/authoring-mcp-skills.md) | Operations | `ACTIVE` | Pinned skills catalog, source 0.5.10 custom token guidance, retained logic/PDF purposes, distribution and separate server, mirror and host verification. |
 | [operations/mcp-host-compatibility.md](operations/mcp-host-compatibility.md) | Operations | `ACTIVE` | Streamable HTTP MCP OAuth consent (46 grouped permissions), tool schemas, and host compatibility boundaries. |
 | [operations/public-demo-seeding.md](operations/public-demo-seeding.md) | Operations | `ACTIVE` | First-chapter Free content policy, V2 JSONB snapshot validation, and guarded seeding for `/demo`. |
 
 ## 4. Plans Cross-Reference
+
+### Open operational audits
+
+| Document | Category | Status | Purpose and Scope |
+| --- | --- | --- | --- |
+| [audit/admin-operations-coverage-2026-11-29.md](audit/admin-operations-coverage-2026-11-29.md) | Audit | `OPEN / IN PROGRESS` | Source-based Admin, MCP and Ops AI coverage, token corrections, remaining workflow gaps and a staged implementation order. Counts describe source files and registered tools, not a percentage of operational parity. |
 
 Implementation plans reside in `plans/`:
 

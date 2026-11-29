@@ -57,6 +57,7 @@ export const FILES: ReadonlyArray<readonly [number, string, string]> = [
  [1795657920002, '0046_tutorial_reminder_preferences', 'ffbc6cda74db780044d3ae25a819f05a037626179d9b6b3dd7686a8dc5f08c2b'],
  [1795657920003, '0047_tutorial_email_schedule', '32fed38eb30f966fede7dd2b96734ccaf3fe8d980805ab20a8509e40cd1fa16c'],
  [1795661557560, '0048_offline_content_sync', '4554d8873bd05c491d7d57f83b572aea07fd9c56950c0e597f94ae398a685fac'],
+ [1795665157560, '0049_assessment_discussion_access', '80b8c2ceb880c8970b445e2918fdbcaf790ab3f2a553b644f7c3501f382e9a5f'],
 ];
 
 export const BASELINE: ReadonlyArray<readonly [number, string]> = [

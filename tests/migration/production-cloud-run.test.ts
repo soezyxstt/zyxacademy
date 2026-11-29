@@ -28,12 +28,12 @@ describe('production baseline and checked-in bytes', () => {
   expect(BASELINE[3][1]).toBe('b3fb00e1bae1ba8c2ab0257df60bd68651917283f4dc6cc05ff3257ff497c263');
   expect(classifyJournal(rows())).toBe('pending');
   expect(classifyJournal(rows(true))).toBe('complete');
-  for (const invalid of [rows().slice(0, 8), rows(true).slice(0, 11), rows(true).slice(0, 36), rows(true).slice(0, 37), rows(true).slice(0, 38), rows(true).slice(0, 41), rows(true).slice(0, 42), [...rows(true), rows()[0]],
+  for (const invalid of [rows().slice(0, 8), rows(true).slice(0, 11), rows(true).slice(0, 36), rows(true).slice(0, 37), rows(true).slice(0, 38), rows(true).slice(0, 41), rows(true).slice(0, 42), rows(true).slice(0, 49), [...rows(true), rows()[0]],
    rows().reverse(), rows().map((row, i) => i === 3 ? { ...row, hash: EXPECTED_JOURNAL[3][1] } : row),
    rows().map((row, i) => i === 4 ? rows()[3] : row)]) expect(() => classifyJournal(invalid)).toThrow('UNEXPECTED_MIGRATION_HISTORY');
  });
- test('pins all 49 Git SQL blobs and timestamps, independent of checkout line endings', () => {
-  expect(migrations).toHaveLength(49);
+ test('pins all 50 Git SQL blobs and timestamps, independent of checkout line endings', () => {
+  expect(migrations).toHaveLength(50);
   expect(migrations.slice(9).map(m => m.tag)).toEqual(FILES.slice(9).map(([, tag]) => tag));
   expect(migrations[35].sql).toContain('CREATE TABLE "queue_task_checkpoints"');
   expect(migrations[36].sql).toContain('"equipped_pet_suit_id"');
@@ -116,7 +116,7 @@ class OfflineClient implements SqlClient {
    return result(Object.entries(defs).map(([name, definition], i) => ({ name, definition, valid: !(this.invalidDefinition && i === 0) })));
   }
   if (text.includes('production:tables')) return result(this.complete ? (values![0] as string[]).map(name => ({ name })) : this.partialSchema ? [{ name: 'queue_task_checkpoints' }] : []);
-  if (text.includes('production:columns')) return result([{ valid: !this.invalidColumns }]);
+  if (text.includes('production:columns') || text.includes('production:assessment-access')) return result([{ valid: !this.invalidColumns }]);
   if (text.includes('production:prerequisites')) return result([{ valid: !this.invalidPrerequisites }]);
   if (text.includes('production:cutover-counts')) return result([{ ready: 0, projections: this.partialCutover ? 1 : 0, observations: 0, legacy: 0 }]);
   if (text.startsWith('select id, name, slot')) return result(this.cosmetics);
@@ -138,16 +138,16 @@ class OfflineClient implements SqlClient {
 describe('offline transaction protocol, not PostgreSQL execution', () => {
  test('check is read only, acquires share locks, and emits no SQL/seed/ledger writes', async () => {
   const client = new OfflineClient();
-  expect(await runMigration(client, 'check', migrations)).toMatchObject({ state: 'pending', migrations: 40 });
+  expect(await runMigration(client, 'check', migrations)).toMatchObject({ state: 'pending', migrations: 41 });
   expect(client.calls[0].text).toBe('begin isolation level repeatable read read only');
   expect(client.calls.some(c => c.text.startsWith('lock table') && c.text.includes('access share mode'))).toBe(true);
   expect(client.calls.some(c => /^(insert|update|alter|create|drop)/i.test(c.text))).toBe(false);
   expect(client.calls.at(-1)?.text).toBe('rollback');
  });
- test('apply executes unchanged 0009..0048, appends true timestamps/hashes, backfills, seeds, and preserves every historical row', async () => {
+ test('apply executes unchanged 0009..0049, appends true timestamps/hashes, backfills, seeds, and preserves every historical row', async () => {
   const client = new OfflineClient();
   const before = structuredClone(client.ledger);
-  expect(await runMigration(client, 'apply', migrations)).toMatchObject({ state: 'applied', migrations: 40 });
+  expect(await runMigration(client, 'apply', migrations)).toMatchObject({ state: 'applied', migrations: 41 });
   expect(client.ledger.slice(0, 9)).toEqual(before);
   expect(classifyJournal(client.ledger)).toBe('complete');
   const writes = client.calls.filter(c => c.text.startsWith('insert into drizzle.'));

@@ -16,6 +16,8 @@ import type {
   PublicWorkedExamplePayload,
 } from "@/lib/articles/structured-read-model";
 import { renderDiktatSceneSvg } from "@/lib/materials/diktat-scene-svg";
+import { renderLearningUiStatic } from "@/lib/materials/learning-ui-static";
+import { EMBEDDED_VISUAL_LANGUAGE, parseEmbeddedVisual } from "@/lib/materials/embedded-visuals";
 import { deriveEpsilonDelta, sampleEpsilonDeltaCurve } from "@/lib/materials/epsilon-delta";
 import { initialSceneState, sceneValue } from "@/lib/materials/interactive-scene";
 import type { FunctionPlotCanvas } from "@/lib/zyra/canvas/contracts";
@@ -223,6 +225,11 @@ export function renderOfflineMarkdownHtml(markdown: string, options?: OfflineRen
 
   function flushFence(lines: string[]) {
     const code = lines.join("\n");
+    if (codeLanguage === EMBEDDED_VISUAL_LANGUAGE) {
+      const visual = parseEmbeddedVisual(code);
+      out.push(visual ? renderOfflineVisualHtml(visual, options) : '<p class="offline-visual-note">Visual tidak dapat ditampilkan.</p>');
+      return;
+    }
     out.push(`<pre><code>${escapeHtml(code)}</code></pre>`);
     const action = options?.renderCodeAction?.(code, codeLanguage);
     if (action) out.push(action);
@@ -508,7 +515,15 @@ export function renderOfflineVisualHtml(visual: PublicVisualSpec, options?: Offl
   try {
     let body = "";
 
-    if (visual.kind === "epsilon_delta_graph") {
+    if (visual.kind === "learning_ui") {
+      body = renderLearningUiStatic(visual.ui, {
+        renderMarkdown: markdown => renderOfflineMarkdownHtml(markdown, options),
+        renderCanvas: (canvas, title) => renderOfflineVisualHtml({
+          id: `${visual.id}-canvas`, kind: "learning_canvas", label: title,
+          description: canvas.altText, interactive: false, canvas,
+        }, options),
+      }) + renderStaticFallbackHtml(visual.staticFallback);
+    } else if (visual.kind === "epsilon_delta_graph") {
       const delta = deriveEpsilonDelta(visual, visual.defaultEpsilon);
       const segments = sampleEpsilonDeltaCurve(visual);
       const band =

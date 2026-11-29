@@ -5,6 +5,7 @@ import { lockScheduleEntity } from "@/lib/schedule/transaction-lock";
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "node:crypto";
 import { db } from "@/db";
+import { relational, relationalTx } from "@/db/relational";
 import {
   user,
   courses,
@@ -119,7 +120,7 @@ export async function getAdminScheduleData(rawWeekOffset = 0) {
 
         if (tutorIds.size === 0) return [];
 
-        return db.query.user.findMany({
+        return relational(db).query.user.findMany({
           where: inArray(user.id, Array.from(tutorIds)),
           with: {
             tutorCourses: {
@@ -129,13 +130,13 @@ export async function getAdminScheduleData(rawWeekOffset = 0) {
         });
       })(),
       db.select().from(courses),
-      db.query.groups.findMany({
+      relational(db).query.groups.findMany({
         with: {
           courses: { with: { course: true } },
           members: { with: { user: true } },
         },
       }),
-      db.query.tutorSlots.findMany({
+      relational(db).query.tutorSlots.findMany({
         where: and(
           isNotNull(tutorSlots.sessionDate),
           gte(tutorSlots.sessionDate, weekRange.startIso),
@@ -161,7 +162,7 @@ export async function getAdminScheduleData(rawWeekOffset = 0) {
           },
         },
       }),
-      db.query.bookings.findMany({
+      relational(db).query.bookings.findMany({
         where: and(
           isNotNull(bookings.sessionDate),
           gte(bookings.sessionDate, weekRange.startIso),
@@ -191,7 +192,7 @@ export async function getAdminScheduleData(rawWeekOffset = 0) {
         },
         orderBy: [desc(bookings.bookedAt)],
       }),
-      db.query.academicSchedules.findMany({
+      relational(db).query.academicSchedules.findMany({
         where: and(
           eq(academicSchedules.status, "published"),
           lte(academicSchedules.startDate, rangeEnd),
@@ -225,7 +226,7 @@ export async function getAdminScheduleData(rawWeekOffset = 0) {
   );
 
   const [allTickets, allAuditLogs] = await Promise.all([
-    db.query.bookingRescheduleTickets.findMany({
+    relational(db).query.bookingRescheduleTickets.findMany({
       where: or(...ticketScope),
       with: {
         booking: { with: { course: true, group: true } },
@@ -240,7 +241,7 @@ export async function getAdminScheduleData(rawWeekOffset = 0) {
       orderBy: [desc(bookingRescheduleTickets.createdAt)],
     }),
     bookingIds.length > 0
-      ? db.query.bookingAuditLogs.findMany({
+      ? relational(db).query.bookingAuditLogs.findMany({
           where: inArray(bookingAuditLogs.bookingId, bookingIds),
           with: {
             actor: true,
@@ -584,7 +585,7 @@ export async function executeAdminAssignTutorialSession(
   const now = options?.now ?? new Date();
   try {
     const result = await actor.client.transaction(async (tx) => {
-      const slot = await tx.query.tutorSlots.findFirst({ where: eq(tutorSlots.id, slotId) });
+      const slot = await relationalTx(tx).query.tutorSlots.findFirst({ where: eq(tutorSlots.id, slotId) });
       if (!slot) throw new Error("SLOT_NOT_FOUND");
       if (!slot.sessionDate) throw new Error("LEGACY_SLOT_NO_DATE");
 
@@ -723,14 +724,14 @@ export async function executeAdminMoveTutorialSession(
   const now = options?.now ?? new Date();
   try {
     await actor.client.transaction(async (tx) => {
-      const booking = await tx.query.bookings.findFirst({
+      const booking = await relationalTx(tx).query.bookings.findFirst({
         where: eq(bookings.id, bookingId),
         with: { slot: true },
       });
       if (!booking || !booking.slot) throw new Error("BOOKING_NOT_FOUND");
       if (booking.status === "completed" || booking.status === "cancelled") throw new Error("BOOKING_TERMINAL_STATE");
 
-      const target = await tx.query.tutorSlots.findFirst({ where: eq(tutorSlots.id, targetSlotId) });
+      const target = await relationalTx(tx).query.tutorSlots.findFirst({ where: eq(tutorSlots.id, targetSlotId) });
       if (!target) throw new Error("TARGET_SLOT_NOT_FOUND");
       if (!target.sessionDate) throw new Error("LEGACY_SLOT_NO_DATE");
       if (targetSlotId === booking.slotId) throw new Error("TARGET_SLOT_SAME");
@@ -825,7 +826,7 @@ export async function executeAdminCancelTutorialSession(
   const now = options?.now ?? new Date();
   try {
     await actor.client.transaction(async (tx) => {
-      const booking = await tx.query.bookings.findFirst({ where: eq(bookings.id, bookingId) });
+      const booking = await relationalTx(tx).query.bookings.findFirst({ where: eq(bookings.id, bookingId) });
       if (!booking) throw new Error("BOOKING_NOT_FOUND");
       if (booking.status === "completed" || booking.status === "cancelled") throw new Error("BOOKING_TERMINAL_STATE");
       const before = { status: booking.status, sessionDate: booking.sessionDate, slotId: booking.slotId };
@@ -1046,7 +1047,7 @@ export async function adminBatchGenerateMeet() {
   await assertAdmin();
 
   try {
-    const onlineBookings = await db.query.bookings.findMany({
+    const onlineBookings = await relational(db).query.bookings.findMany({
       where: and(
         eq(bookings.mode, "online"),
         isNull(bookings.googleMeetUrl),

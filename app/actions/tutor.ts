@@ -2,7 +2,11 @@
 
 import { recordAttemptDisclosures } from "@/lib/gamification/question-exposure";
 
-import { finalizeTutorFollowups } from "@/lib/zyra/followup-safety";
+import { finalizeTutorFollowups, safeFollowups } from "@/lib/zyra/followup-safety";
+import { inlineConversationIdSchema, inlineTutorRequestKey, inlineTutorSessionId, inlineTurnFingerprint, inlineTutorReceiptSchema, type InlineTutorReceipt } from "@/lib/zyra/inline-turn";
+import { learningUiVisibleText } from "@/lib/assessment-ui-sdk/validated-spec";
+import { validateTutorOutput } from "@/lib/assessment-assistance-policy";
+import { pythonHistoryReply } from "@/lib/coding/python-reply";
 import { zyraLiveTextStream } from "@/lib/zyra/live-progress";
 
 import { resolveCodingTutorContext, CODING_TUTOR_INSTRUCTIONS } from "@/lib/coding/tutor-context-server";
@@ -98,9 +102,15 @@ async function requireOwnedChatSession(
   courseId: string,
   requestedSessionId: string | null | undefined,
   title: string,
-  options?: { createNewWhenLatestNonEmpty?: boolean },
+  options?: { createNewWhenLatestNonEmpty?: boolean; inlineConversationId?: string },
 ): Promise<string> {
-  const sessionId = typeof requestedSessionId === "string" ? requestedSessionId.trim() : "";
+  let sessionId = typeof requestedSessionId === "string" ? requestedSessionId.trim() : "";
+  if (options?.inlineConversationId !== undefined) {
+    const ownedId = inlineTutorSessionId(userId, courseId, options.inlineConversationId);
+    if (sessionId && sessionId !== ownedId) throw new Error(CHAT_SESSION_ACCESS_DENIED);
+    await db.insert(chatSessions).values({ id: ownedId, studentId: userId, courseId, title: title.trim() || "General Chat" }).onConflictDoNothing();
+    sessionId = ownedId;
+  }
   if (sessionId) {
     const [session] = await db
       .select({ id: chatSessions.id })
@@ -468,19 +478,26 @@ export async function askTutorRagAction(
   } | null,
   codingRequest?: unknown,
   responseLanguage?: "id" | "en",
+  inlineConversationId?: string,
 ) {
   const { user, access } = await requireCourseAccess(courseId);
   const normalizedQuestion = typeof question === "string" ? question.trim() : "";
   if (!normalizedQuestion && !(attachmentIds && attachmentIds.length > 0)) {
     throw new Error("QUESTION_REQUIRED");
   }
+  if (inlineConversationId !== undefined && (
+    !inlineConversationIdSchema.safeParse(inlineConversationId).success
+    || typeof requestId !== "string"
+    || !/^[A-Za-z0-9._:-]{1,96}$/.test(requestId)
+    || normalizedQuestion.length > 4_000
+  )) throw new Error("INVALID_ZYRA_TURN");
 
   const sid = await requireOwnedChatSession(
     user.id,
     courseId,
     sessionId,
     normalizedQuestion.slice(0, 100) || "General Chat",
-    { createNewWhenLatestNonEmpty: true },
+    { createNewWhenLatestNonEmpty: true, inlineConversationId },
   );
   const startTime = Date.now();
   const requestedAttachmentIds = attachmentIds ?? [];
@@ -491,16 +508,6 @@ export async function askTutorRagAction(
   if (requestedAttachmentIds.length > 0 && !isZyraImageFeatureEnabled(zyraRuntimeEnv.FEATURE_ZYRA_IMAGE_INPUT_V1)) {
     throw new Error("IMAGE_INPUT_DISABLED");
   }
-  const imageParts = requestedAttachmentIds.length > 0
-    ? await loadZyraImageParts({
-        ids: requestedAttachmentIds,
-        studentId: user.id,
-        courseId,
-        sessionId: sid,
-        promptBytes: new TextEncoder().encode(normalizedQuestion).byteLength,
-      })
-    : [];
-
   let resolvedChapterId = chapterId;
   if (access?.tier === "free" && resolvedChapterId) {
     const koChapterId = await chapterIdForKnowledgeObject(resolvedChapterId);
@@ -511,9 +518,16 @@ export async function askTutorRagAction(
   const normalizedRequestId = typeof requestId === "string" && /^[A-Za-z0-9._:-]{1,96}$/.test(requestId)
     ? requestId
     : randomUUID();
-  const idempotencyKey = access?.tier === "free"
+  const idempotencyKey = inlineConversationId !== undefined
+    ? inlineTutorRequestKey(user.id, courseId, inlineConversationId, normalizedRequestId, access?.tier === "free")
+    : access?.tier === "free"
     ? `${FREE_ALLOWANCE_IDEMPOTENCY_PREFIX}${normalizedRequestId.replace(/^zyra-free:/, "")}`
     : `zyra:${normalizedRequestId.replace(/^zyra:/, "")}`;
+  // History identity stays stable if the user's plan changes before a retry.
+  // The allowance key above retains its existing access-tier prefix.
+  const historyRequestKey = inlineConversationId !== undefined
+    ? inlineTutorRequestKey(user.id, courseId, inlineConversationId, normalizedRequestId, false)
+    : idempotencyKey;
 
   // Quiz templates still use the legacy course foreign key during the
   // compatibility window. Scope the guard to the fully resolved identity so
@@ -757,7 +771,7 @@ export async function askTutorRagAction(
       };
     } else {
       pageContext = {
-        id: `selection-${Date.now()}`,
+        id: inlineConversationId ? `selection-${sid}` : `selection-${Date.now()}`,
         label: selectionContext.sectionTitle || selectionContext.chapterTitle || "Kutipan Materi",
         href: pagePath ?? `/courses/${courseId}/material`,
         content: contextLines.join("\n\n"),
@@ -773,11 +787,13 @@ export async function askTutorRagAction(
   }
 
   let codingHintOnly = false;
+  let codingReplayContext: unknown;
   let codingPedagogyAction: "hint_request" | "follow_up" | undefined;
   if (codingRequest) {
     if ((codingRequest as { kind?: unknown }).kind === "exercise" && !access.hasFullContentAccess) throw new Error("NOT_ENROLLED");
     if (!access.canonicalCourseId) throw new Error("COURSE_SCOPE_REQUIRED");
     const coding = await resolveCodingTutorContext({ courseId: access.canonicalCourseId, userId: user.id, request: codingRequest });
+    codingReplayContext = coding.context;
     codingHintOnly = coding.assistance === "hints";
     codingPedagogyAction = codingHintOnly || (codingRequest as { intent?: unknown }).intent === "hint"
       ? "hint_request" : "follow_up";
@@ -794,6 +810,42 @@ export async function askTutorRagAction(
     await db.transaction(tx => recordAttemptDisclosures(tx, { userId: user.id, ...reviewDisclosure, occurredAt: new Date(), requestId: crypto.randomUUID() }));
   }
   const isCodingGenerate = Boolean(pageContext?.id.startsWith("coding:generate:"));
+  const inlineRequestFingerprint = inlineConversationId ? inlineTurnFingerprint({
+    chapterId, question: normalizedQuestion, attachmentIds: requestedAttachmentIds, pagePath: pagePath ?? null,
+    selectionContext: selectionContext ?? null, codingRequest: codingRequest ?? null, responseLanguage: responseLanguage ?? null,
+  }) : undefined;
+  const inlineContextFingerprint = inlineConversationId ? inlineTurnFingerprint({
+    accessTier: access.tier, resolvedChapterId, hasActiveAttempt, codingHintOnly,
+    protectedAnswers: protectedAnswers ?? null, pageContext: codingRequest ? codingReplayContext : pageContext,
+  }) : undefined;
+  if (inlineConversationId) {
+    const rows = await db.select().from(tutorChatMessages).where(and(
+      eq(tutorChatMessages.studentId, user.id), eq(tutorChatMessages.courseId, courseId),
+      inArray(tutorChatMessages.id, [0, 1].map(index => tutorHistoryMessageId(user.id, courseId, historyRequestKey, index))),
+    ));
+    if (rows.length) {
+      const student = rows.find(row => row.role === "student"), saved = rows.find(row => row.role === "ai");
+      const receipt = inlineTutorReceiptSchema.safeParse(student?.sources);
+      if (rows.length !== 2 || !student || !saved || student.sessionId !== sid || saved.sessionId !== sid || student.content !== normalizedQuestion || !receipt.success || receipt.data.requestFingerprint !== inlineRequestFingerprint) throw new Error("ZYRA_HISTORY_REPLAY_CONFLICT");
+      if (receipt.data.contextFingerprint !== inlineContextFingerprint) throw new Error("ZYRA_TURN_CONTEXT_CHANGED");
+      const metadata = deserializeTutorMessageSources(saved.sources);
+      const sources = access.tier === "free" ? [] : metadata.sources;
+      const uiSpec = access.tier === "free" ? undefined : metadata.uiSpec;
+      const canvasSpec = access.tier === "free" || !isZyraCanvasFeatureEnabled() ? undefined : metadata.canvasSpec;
+      const visible = [receipt.data.answer, uiSpec ? learningUiVisibleText(uiSpec) : "", canvasSpec ? learningUiVisibleText({ version: 1, blocks: [{ id: "canvas", type: "interactive_visual", kind: "canvas", spec: canvasSpec }] }) : ""].join("\n");
+      if ((hasActiveAttempt || codingHintOnly) && (!validateTutorOutput(visible, protectedAnswers ?? {}, "socratic_only").valid || /\b(?:jawaban akhir|final answer|solusi lengkap|kunci jawaban|correct option|pilih opsi|hasil akhirnya)\b/i.test(visible))) throw new Error("ZYRA_TURN_CONTEXT_CHANGED");
+      return {
+        answer: receipt.data.answer, responseLanguage: receipt.data.responseLanguage, sources, uiSpec, canvasSpec,
+        matchedConcepts: receipt.data.matchedConcepts, confidence: receipt.data.confidence, grounded: receipt.data.grounded,
+        followups: safeFollowups(receipt.data.followups, { sources, activeAssessment: hasActiveAttempt || codingHintOnly, protectedAnswers }),
+        cached: false, addendum: null, personalized: null, budgetExhausted: false, failureCode: undefined,
+        sessionId: sid, processingTimeMs: Date.now() - startTime, historySaved: true, replayed: true,
+      };
+    }
+  }
+  const imageParts = requestedAttachmentIds.length > 0
+    ? await loadZyraImageParts({ ids: requestedAttachmentIds, studentId: user.id, courseId, sessionId: sid, promptBytes: new TextEncoder().encode(normalizedQuestion).byteLength })
+    : [];
   if (hasActiveAttempt || codingHintOnly || isCodingGenerate) {
     zyraLiveTextStream.enterWith(null);
   }
@@ -827,23 +879,56 @@ export async function askTutorRagAction(
     await markZyraAttachmentsDispatched(requestedAttachmentIds, user.id);
   }
 
+  let historySaved: boolean | undefined;
+  if (inlineConversationId) {
+    historySaved = false;
+    if (finalizedAnswer.answer && !result.failureCode && !result.budgetExhausted) {
+      const receipt = inlineTutorReceiptSchema.parse({
+        version: "zyra-inline-turn-v1", requestFingerprint: inlineRequestFingerprint, contextFingerprint: inlineContextFingerprint,
+        answer: finalizedAnswer.answer, responseLanguage: result.responseLanguage, followups: finalizedAnswer.followups,
+        matchedConcepts: result.matchedConcepts, confidence: result.confidence, grounded: result.grounded,
+      });
+      try {
+        await persistTutorMessages({ user, access }, courseId, [
+          { role: "student", content: normalizedQuestion, attachmentIds: requestedAttachmentIds },
+          { role: "ai", content: isCodingGenerate ? pythonHistoryReply(finalizedAnswer.answer, result.responseLanguage) : finalizedAnswer.answer, sources: result.sources, canvasSpec: result.canvasSpec, uiSpec: result.uiSpec },
+        ], sid, historyRequestKey, receipt);
+        historySaved = true;
+      } catch {
+        // A retry uses the same owner/session/request identity and first checks the durable receipt.
+      }
+    }
+  }
+
   return {
     ...result,
     ...finalizedAnswer,
     sessionId: sid,
     processingTimeMs: Date.now() - startTime,
+    ...(inlineConversationId ? { historySaved } : {}),
   };
 }
 
 const CHAT_HISTORY_LIMIT = 100;
+type TutorHistoryInput = Array<{ role: "student" | "ai"; content: string; sources?: unknown; canvasSpec?: unknown; uiSpec?: unknown; attachmentIds?: readonly string[] }>;
 
 export async function saveTutorMessagesAction(
   courseId: string,
-  messages: Array<{ role: "student" | "ai"; content: string; sources?: unknown; canvasSpec?: unknown; attachmentIds?: readonly string[] }>,
+  messages: TutorHistoryInput,
   sessionId?: string | null,
   requestId?: string
 ) {
-  const { user, access } = await requireCourseAccess(courseId);
+  return persistTutorMessages(await requireCourseAccess(courseId), courseId, messages, sessionId, requestId);
+}
+
+async function persistTutorMessages(
+  { user, access }: TutorCourseAuthorization,
+  courseId: string,
+  messages: TutorHistoryInput,
+  sessionId?: string | null,
+  requestId?: string,
+  inlineReceipt?: InlineTutorReceipt,
+) {
 
   const providedSessionId = typeof sessionId === "string" ? sessionId.trim() : "";
   if (!messages.length) {
@@ -873,11 +958,12 @@ export async function saveTutorMessagesAction(
       sessionId: sid,
       role: m.role,
       content,
-      sources: access?.tier === "free"
+      sources: inlineReceipt && index === 0 && m.role === "student" ? inlineReceipt : access?.tier === "free"
         ? null
         : serializeTutorMessageSources(
-            m.sources,
+            m.sources == null ? undefined : rawSources,
             isZyraCanvasFeatureEnabled() ? m.canvasSpec : undefined,
+            m.role === "ai" ? m.uiSpec : undefined,
           ),
       attachmentIds: m.role === "student" ? [...(m.attachmentIds ?? [])] : [],
     };
@@ -893,7 +979,7 @@ export async function saveTutorMessagesAction(
         if (existing.length !== preparedRows.length || preparedRows.some((row) => {
           const saved = existing.find((message) => message.id === row.id);
           return !saved || saved.sessionId !== row.sessionId || saved.role !== row.role || saved.content !== row.content
-            || JSON.stringify(saved.sources) !== JSON.stringify(row.sources);
+            || inlineTurnFingerprint(saved.sources) !== inlineTurnFingerprint(row.sources);
         })) throw new Error("ZYRA_HISTORY_REPLAY_CONFLICT");
         const linked = await tx.select({ id: zyraMessageAttachments.id, messageId: zyraMessageAttachments.messageId })
           .from(zyraMessageAttachments).where(inArray(zyraMessageAttachments.messageId, preparedRows.map((row) => row.id)));
@@ -904,7 +990,14 @@ export async function saveTutorMessagesAction(
         return;
       }
     }
-    await tx.insert(tutorChatMessages).values(preparedRows.map(({ attachmentIds: _attachmentIds, ...row }) => row)).onConflictDoNothing();
+    const inserted = await tx.insert(tutorChatMessages).values(preparedRows.map(({ attachmentIds: _attachmentIds, ...row }) => row)).onConflictDoNothing().returning({ id: tutorChatMessages.id });
+    if (inserted.length !== preparedRows.length) {
+      const savedRows = await tx.select().from(tutorChatMessages).where(inArray(tutorChatMessages.id, preparedRows.map(row => row.id)));
+      if (savedRows.length !== preparedRows.length || preparedRows.some(row => {
+        const saved = savedRows.find(message => message.id === row.id);
+        return !saved || saved.studentId !== row.studentId || saved.courseId !== row.courseId || saved.sessionId !== row.sessionId || saved.role !== row.role || saved.content !== row.content || inlineTurnFingerprint(saved.sources) !== inlineTurnFingerprint(row.sources);
+      })) throw new Error("ZYRA_HISTORY_REPLAY_CONFLICT");
+    }
     for (const row of preparedRows) {
       if (row.attachmentIds.length === 0) continue;
       for (const attachmentId of row.attachmentIds) {
@@ -1033,6 +1126,7 @@ export async function loadTutorHistoryAction(
         canvasSpec: access?.tier === "free"
           ? undefined
           : isZyraCanvasFeatureEnabled() ? decoded.canvasSpec : undefined,
+        uiSpec: access?.tier === "free" ? undefined : decoded.uiSpec,
         attachments: attachmentsByMessage.get(r.id)?.map((attachment) => ({
           id: attachment.id,
           mimeType: attachment.mimeType as ZyraImageMime,

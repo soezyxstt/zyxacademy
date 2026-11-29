@@ -8,7 +8,6 @@ import {
 import {
   type CacheStatus,
   type CommitInput,
-  type LeaseSummary,
   type ProviderOutcomeClass,
   type QuotaRole,
   type ReserveInput,
@@ -237,9 +236,6 @@ export class ZyraQuotaCoordinator extends DurableObject<WorkerEnv> {
       };
       const result = ledger.reserve(input);
       await this.scheduleAlarm(ledger);
-      if (result.status === "reserved") {
-        await this.emitAnalytics("reserve", result.lease, result.lease.providerOutcomeCode ?? "RESERVED");
-      }
       return jsonResponse(result, responseStatus(result));
     }
 
@@ -248,9 +244,6 @@ export class ZyraQuotaCoordinator extends DurableObject<WorkerEnv> {
       if (!leaseId) return invalidRequest("invalid_dispatch_request");
       const result = ledger.dispatch(leaseId);
       await this.scheduleAlarm(ledger);
-      if (result.status === "updated") {
-        await this.emitAnalytics("dispatch", result.lease, result.lease.providerOutcomeCode ?? "DISPATCHED");
-      }
       return jsonResponse(result, responseStatus(result));
     }
 
@@ -280,9 +273,6 @@ export class ZyraQuotaCoordinator extends DurableObject<WorkerEnv> {
       };
       const result = ledger.commit(input);
       await this.scheduleAlarm(ledger);
-      if (result.status === "updated") {
-        await this.emitAnalytics("commit", result.lease, result.lease.providerOutcomeCode ?? outcomeCode);
-      }
       return jsonResponse(result, responseStatus(result));
     }
 
@@ -292,9 +282,6 @@ export class ZyraQuotaCoordinator extends DurableObject<WorkerEnv> {
       const reason = optionalStringField(body, "reason") ?? "REFUNDED_BEFORE_DISPATCH";
       const result = ledger.refund(leaseId, reason);
       await this.scheduleAlarm(ledger);
-      if (result.status === "updated") {
-        await this.emitAnalytics("refund", result.lease, result.lease.providerOutcomeCode ?? reason);
-      }
       return jsonResponse(result, responseStatus(result));
     }
 
@@ -316,18 +303,6 @@ export class ZyraQuotaCoordinator extends DurableObject<WorkerEnv> {
       return;
     }
     await this.ctx.storage.setAlarm(nextExpiry);
-  }
-
-  private async emitAnalytics(eventType: string, lease: LeaseSummary, outcomeCode: string): Promise<void> {
-    if (!this.env.ZYRA_ANALYTICS) return;
-    try {
-      this.env.ZYRA_ANALYTICS.writeDataPoint({
-        blobs: [eventType, lease.role, lease.feature, lease.modelId, lease.projectAlias, outcomeCode, lease.cacheStatus],
-        indexes: [lease.modelId, lease.projectAlias, lease.role, eventType]
-      });
-    } catch {
-      // Analytics failure must never roll back a valid quota transition.
-    }
   }
 }
 

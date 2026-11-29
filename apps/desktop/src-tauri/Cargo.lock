@@ -6031,6 +6031,7 @@ dependencies = [
  "futures-util",
  "minisign-verify",
  "notify-rust",
+ "png",
  "reqwest 0.12.28",
  "semver",
  "serde",
@@ -6044,4 +6045,5 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tempfile",
+ "windows",
 ]

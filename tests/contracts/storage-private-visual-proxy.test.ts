@@ -69,11 +69,17 @@ test("private document and binding keys never reach storage, for any session or 
   expect(sessions).toBe(0);
 });
 
-test("unrelated objects retain the ordinary proxy response", async () => {
+test("unrelated objects retain the ordinary proxy response without Diktat DB queries on non-PDF media", async () => {
   const response = await get("overhaul/interactive-documents-public/cover.png");
   expect(response.status).toBe(200);
   expect(await response.text()).toBe("ordinary content");
+  expect(response.headers.get("cache-control")).toContain("public");
   expect(fetches).toBe(1);
+  expect(queries).toBe(0);
+
+  const pdfResponse = await get("overhaul/interactive-documents-public/handout.pdf");
+  expect(pdfResponse.status).toBe(200);
+  expect(fetches).toBe(2);
   expect(queries).toBe(2);
 });
 

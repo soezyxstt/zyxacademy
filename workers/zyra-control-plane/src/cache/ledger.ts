@@ -159,6 +159,9 @@ export class CacheFlightLedger {
         next,
         now,
       );
+      const dayStartMs = Date.parse(`${providerDay}T00:00:00Z`);
+      const cutoffDay = new Date(dayStartMs - 14 * 24 * 60 * 60_000).toISOString().slice(0, 10);
+      this.sql.exec(`DELETE FROM zyra_cache_write_budget WHERE provider_day < ?`, cutoffDay);
     }
     return { accepted: true, claimed: next, remaining: CACHE_WRITE_LIMIT - next };
   }

@@ -15,9 +15,12 @@ import {
   type ZyraProposalDbStatus,
 } from "./contracts";
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import { auditMutasi, courses, mataKuliah, courseMaterials, zyraProposals } from "@/db/schema";
 import { inArray, eq, and, gt } from "drizzle-orm";
 import { generateEnrollmentToken } from "@/app/(admin)/admin/(academic)/tokens/actions";
+import { resolveGroupQuota } from "@/lib/groups/quota-policy";
+import type { PackageType } from "@/lib/group-constants";
 import {
   executeBatchCreateChapters,
   type BatchCreateChaptersInput,
@@ -128,11 +131,12 @@ export function computeProposalDiffHash(input: {
 // ============================================================================
 
 async function defaultCreateTokenExecutor(
-  payload: { courseIds: string[]; capacity: number; packageType?: string },
+  payload: { courseIds: string[]; capacity: number; packageType?: PackageType; totalQuotaSessions?: number; weeklyQuotaSessions?: number },
   _context: { actorId: string; proposalId: string }
 ): Promise<{ success: boolean; result?: Record<string, unknown>; error?: string }> {
-  const { courseIds, capacity, packageType = "reguler_15" } = payload;
-  const res = await generateEnrollmentToken(courseIds, capacity, packageType as any);
+  const { courseIds, capacity } = payload;
+  const quota = resolveGroupQuota(payload);
+  const res = await generateEnrollmentToken(courseIds, capacity, quota);
   if (!res.success) {
     return {
       success: false,
@@ -147,6 +151,9 @@ async function defaultCreateTokenExecutor(
       capacity: (res as any).capacity ?? capacity,
       groupId: (res as any).groupId,
       expiresAt: (res as any).expiresAt,
+      packageType: quota.packageType,
+      totalQuotaSessions: quota.totalQuotaSessions,
+      weeklyQuotaSessions: quota.weeklyQuotaSessions,
       message: "Token aktivasi berhasil dibuat.",
     },
   };
@@ -159,7 +166,7 @@ async function defaultCreateTokenPreconditionChecker(
   if (!Array.isArray(courseIds) || courseIds.length === 0) return false;
 
   try {
-    const courseRecords = await db.query.courses.findMany({
+    const courseRecords = await relational(db).query.courses.findMany({
       where: inArray(courses.id, courseIds),
     });
     return courseRecords.length === courseIds.length;
@@ -203,8 +210,8 @@ async function defaultBatchCreateChaptersPreconditionChecker(
   const courseId = String((proposal.payload as any)?.courseId || "").trim().toLowerCase();
   if (!courseId) return false;
   try {
-    const existing = await db.query.courses.findFirst({ where: eq(courses.id, courseId) });
-    const existingMk = await db.query.mataKuliah.findFirst({ where: eq(mataKuliah.id, courseId) });
+    const existing = await relational(db).query.courses.findFirst({ where: eq(courses.id, courseId) });
+    const existingMk = await relational(db).query.mataKuliah.findFirst({ where: eq(mataKuliah.id, courseId) });
     return Boolean(existing || existingMk);
   } catch (err) {
     console.error("[OpsAi Proposal Precondition] Database check failed for course:", err);

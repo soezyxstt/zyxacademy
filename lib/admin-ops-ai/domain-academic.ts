@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { relational, relationalTx } from "@/db/relational";
 import { recordOfflineChange } from "@/lib/offline/server-events";
 import {
   courses,
@@ -19,7 +20,7 @@ import { allowedCategories, type Category } from "@/app/(admin)/admin/(academic)
 
 async function resolvePenggunaActorId(actorId?: string): Promise<string | null> {
   if (!actorId) return null;
-  const p = await db.query.pengguna.findFirst({ where: eq(pengguna.id, actorId) });
+  const p = await relational(db).query.pengguna.findFirst({ where: eq(pengguna.id, actorId) });
   return p ? p.id : null;
 }
 
@@ -169,8 +170,8 @@ export async function executeUpdateCourse(input: UpdateCourseInput, actorId?: st
   const cleanId = input.id.trim().toLowerCase();
   if (!cleanId) throw new Error("ID Mata Kuliah wajib diisi.");
 
-  const existing = await db.query.courses.findFirst({ where: eq(courses.id, cleanId) });
-  const existingMk = await db.query.mataKuliah.findFirst({ where: eq(mataKuliah.id, cleanId) });
+  const existing = await relational(db).query.courses.findFirst({ where: eq(courses.id, cleanId) });
+  const existingMk = await relational(db).query.mataKuliah.findFirst({ where: eq(mataKuliah.id, cleanId) });
   if (!existing && !existingMk) {
     throw new Error(`Mata kuliah dengan ID '${cleanId}' tidak ditemukan.`);
   }
@@ -335,8 +336,8 @@ export async function executeBatchCreateChapters(input: BatchCreateChaptersInput
 
   return await db.transaction(async (tx) => {
     // Check course exists
-    const existing = await tx.query.courses.findFirst({ where: eq(courses.id, cleanCourseId) });
-    const existingMk = await tx.query.mataKuliah.findFirst({ where: eq(mataKuliah.id, cleanCourseId) });
+    const existing = await relationalTx(tx).query.courses.findFirst({ where: eq(courses.id, cleanCourseId) });
+    const existingMk = await relationalTx(tx).query.mataKuliah.findFirst({ where: eq(mataKuliah.id, cleanCourseId) });
     if (!existing && !existingMk) {
       throw new Error(`Mata kuliah '${cleanCourseId}' tidak ditemukan.`);
     }
@@ -373,8 +374,8 @@ export async function executeUpdateChapter(input: UpdateChapterInput, actorId?: 
   const chapterId = input.chapterId.trim();
   if (!chapterId) throw new Error("ID Bab wajib diisi.");
 
-  const existingBab = await db.query.bab.findFirst({ where: eq(bab.id, chapterId) });
-  const existingCh = await db.query.chapters.findFirst({ where: eq(chapters.id, existingBab?.legacyChapterId ?? chapterId) });
+  const existingBab = await relational(db).query.bab.findFirst({ where: eq(bab.id, chapterId) });
+  const existingCh = await relational(db).query.chapters.findFirst({ where: eq(chapters.id, existingBab?.legacyChapterId ?? chapterId) });
 
   if (!existingBab && !existingCh) {
     throw new Error(`Bab dengan ID '${chapterId}' tidak ditemukan.`);
@@ -436,8 +437,8 @@ export async function executeAuditCourseCompleteness(input: AuditCourseCompleten
   if (!cleanCourseId) throw new Error("ID Mata Kuliah wajib diisi.");
 
   const [courseRecord, chaptersList, materialsList] = await Promise.all([
-    db.query.mataKuliah.findFirst({ where: eq(mataKuliah.id, cleanCourseId) }) ||
-      db.query.courses.findFirst({ where: eq(courses.id, cleanCourseId) }),
+    relational(db).query.mataKuliah.findFirst({ where: eq(mataKuliah.id, cleanCourseId) }) ||
+      relational(db).query.courses.findFirst({ where: eq(courses.id, cleanCourseId) }),
     db.select().from(bab).where(eq(bab.mataKuliahId, cleanCourseId)).orderBy(asc(bab.orderIndex)),
     db.select().from(courseMaterials).where(eq(courseMaterials.courseId, cleanCourseId)),
   ]);

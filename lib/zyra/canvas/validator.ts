@@ -48,7 +48,7 @@ function normalizeCanvasInput(input: unknown): unknown {
     const min = typeof rawDomain.min === "number" && Number.isFinite(rawDomain.min) ? rawDomain.min : -10;
     const max = typeof rawDomain.max === "number" && Number.isFinite(rawDomain.max) && rawDomain.max > min ? rawDomain.max : 10;
     const sampleCount = typeof rawDomain.sampleCount === "number" && Number.isInteger(rawDomain.sampleCount) && rawDomain.sampleCount >= 2 && rawDomain.sampleCount <= 400 ? rawDomain.sampleCount : 240;
-    record.domain = { min, max, sampleCount };
+    record.domain = { min, max, sampleCount, ...(rawDomain.unit === undefined ? {} : { unit: rawDomain.unit }) };
 
     let seriesList = Array.isArray(record.series) ? record.series : [];
     if (typeof record.series === "string") {
@@ -69,6 +69,9 @@ function normalizeCanvasInput(input: unknown): unknown {
         label: typeof item.label === "string" && item.label ? item.label : `f${idx + 1}(x)`,
         expression: typeof item.expression === "string" ? normalizeLegacyGraphExpression(item.expression) : "",
         ...(item.excludedX === undefined ? {} : { excludedX: item.excludedX }),
+        ...(item.unit === undefined ? {} : { unit: item.unit }),
+        ...(item.lineStyle === undefined ? {} : { lineStyle: item.lineStyle }),
+        ...(item.role === undefined ? {} : { role: item.role }),
       };
     });
 

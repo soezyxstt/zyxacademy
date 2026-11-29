@@ -94,7 +94,7 @@ test("the schedule action scopes queries to the resolved course and the current 
   const module = { exports: {} as any };
   const predicate = (op: string) => (...args: any[]) => ({ op, args });
   runInNewContext(transformSync(section, { loader: "ts", format: "cjs" }).code, {
-    module, exports: module.exports, db, groupMembers, groupCourses, enrollmentTokens, enrollmentTokenCourses, tutorSlots, tutorSlotCourses, tutorCourses, penugasanTutor, mataKuliah: table("mataKuliah"), pengguna, penggunaPeran, peran, bookings,
+    module, exports: module.exports, db, relational: (value: unknown) => value, relationalTx: (value: unknown) => value, groupMembers, groupCourses, enrollmentTokens, enrollmentTokenCourses, tutorSlots, tutorSlotCourses, tutorCourses, penugasanTutor, mataKuliah: table("mataKuliah"), pengguna, penggunaPeran, peran, bookings,
     user: table("user"), bookingAuditLogs: table("bookingAuditLogs"), bookingRescheduleTickets: table("bookingRescheduleTickets"), bookingTicketMessages: table("bookingTicketMessages"),
     eq: (column: any, value: any) => ({ op: "eq", column, value }), inArray: (column: any, values: any) => ({ op: "in", column, values }), notInArray: (column: any, values: any) => ({ op: "notIn", column, values }), and: predicate("and"), or: predicate("or"),
     gte: () => ({}), lte: () => ({}), isNull: () => ({}), isNotNull: () => ({}), desc: () => ({}),

@@ -20,6 +20,7 @@ export function validateEnrollmentTokenIssue(input: EnrollmentTokenIssue) {
   if (![input.totalQuotaSessions, input.weeklyQuotaSessions].every((quota) => Number.isSafeInteger(quota) && quota >= 0 && quota <= 100000)) {
     return "Kuota pertemuan harus berupa bilangan bulat 0 sampai 100.000.";
   }
+  if (input.weeklyQuotaSessions > input.totalQuotaSessions) return "Batas sesi per minggu tidak boleh melebihi total kuota.";
 }
 
 function object(value: unknown): value is Record<string, unknown> {

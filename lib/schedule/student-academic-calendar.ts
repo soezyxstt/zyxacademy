@@ -1,5 +1,6 @@
 import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import { academicSchedules, courses } from "@/db/schema";
 import { createOnlineReadMemo } from "@/lib/online-read-memo";
 
@@ -30,7 +31,7 @@ export async function getStudentAcademicCalendar(weekStart: string, weekEnd: str
   const key = JSON.stringify([weekStart, weekEnd, courseIds?.slice().sort() ?? null, revision]);
   const courseByEvent = new Map(revision.map((entry) => [entry.id, entry.course]));
   return readCalendar(key, async () => {
-    const rows = await db.query.academicSchedules.findMany({
+    const rows = await relational(db).query.academicSchedules.findMany({
       columns: { id: true, type: true, title: true, courseId: true, description: true, startDate: true, endDate: true, location: true, status: true },
       where: and(where, inArray(academicSchedules.id, revision.map((entry) => entry.id))),
       orderBy: [desc(academicSchedules.startDate)],

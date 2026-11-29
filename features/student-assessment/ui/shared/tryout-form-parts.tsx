@@ -6,6 +6,8 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Button } from "@/components/ui/button";
 import { AssessmentSubmitDialog } from "./assessment-submit-dialog";
 import { ScientificInput } from "@/components/ui/scientific-input";
+import { TRYOUT_MAX_ATTACHMENTS } from "@/packages/academic/tryout-grade-attachment";
+import { tryoutDraftAttachments } from "@/features/student-assessment/model/tryout-draft-state";
 import { cn } from "@/lib/utils";
 import { FileText, Flag, Trash2, UploadCloud } from "lucide-react";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
@@ -125,6 +127,7 @@ export function TryoutQuestionBody({
   const ans = answers[q.id];
   if (!ans) return null;
   const currentFlagged = !!flags[q.id];
+  const attachments = ans.type === "essay" ? tryoutDraftAttachments(ans) : [];
 
   return (
     <div className="min-w-0 space-y-(--compact-gap)">
@@ -311,7 +314,10 @@ export function TryoutQuestionBody({
             <Textarea
               disabled={isSubmitting}
               value={ans.text}
-              onChange={(e) => setAnswerFor(q.id, { ...ans, text: e.target.value })}
+              onChange={(e) => {
+                const text = e.target.value;
+                setAnswerFor(q.id, (current) => current.type === "essay" ? { ...current, text } : current);
+              }}
               rows={4}
               className="w-full rounded-lg border border-input bg-background px-3 py-2 text-body-base text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               placeholder={t("tryout.essayPlaceholder")}
@@ -320,19 +326,20 @@ export function TryoutQuestionBody({
 
           {q.acceptsFile && !transport && (
             <div className="space-y-2">
-              {!ans.fileName && !uploadingFile[q.id] ? (
+              {attachments.length < TRYOUT_MAX_ATTACHMENTS && !uploadingFile[q.id] ? (
                 <label className="relative flex items-center gap-2.5 rounded-md border border-dashed border-border px-3 py-2 hover:bg-muted/40 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring">
                   <input
                     type="file"
+                    multiple
                     disabled={isSubmitting}
-                    accept=".pdf,image/*"
+                    accept=".pdf,.png,.jpg,.jpeg,.webp"
                     onChange={(e) => handleFileChange(q.id, e)}
                     className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                   />
                   <UploadCloud className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                   <span className="min-w-0">
                     <span className="block text-body-sm font-medium">{t("tryout.uploadAttachment")}</span>
-                    <span className="block text-body-xs text-muted-foreground">{t("tryout.fileTypes")}</span>
+                    <span className="block text-body-xs text-muted-foreground">{t("tryout.fileTypes", { count: TRYOUT_MAX_ATTACHMENTS })}</span>
                   </span>
                 </label>
               ) : null}
@@ -354,16 +361,16 @@ export function TryoutQuestionBody({
                 </div>
               ) : null}
 
-              {ans.fileName && (
-                <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2">
+              {attachments.map((attachment) => (
+                <div key={attachment.fileKey} className="flex items-center justify-between gap-2 border-t border-border/60 pt-2">
                   <div className="flex min-w-0 items-center gap-3">
                     <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                     <div className="min-w-0">
                       <p className="max-w-[200px] truncate text-body-xs font-bold text-foreground md:max-w-xs">
-                        {ans.fileName}
+                        {attachment.fileName}
                       </p>
                       <p className="text-body-2xs text-muted-foreground">
-                        {ans.fileSize || t("tryout.fileSizeUnavailable")}
+                        {attachment.fileSize || t("tryout.fileSizeUnavailable")}
                       </p>
                     </div>
                   </div>
@@ -372,14 +379,14 @@ export function TryoutQuestionBody({
                     variant="ghost"
                     size="icon"
                     disabled={isSubmitting}
-                    onClick={() => handleRemoveFile(q.id)}
+                    onClick={() => handleRemoveFile(q.id, attachment.fileKey)}
                     className="shrink-0 text-muted-foreground hover:text-destructive"
                     aria-label={t("tryout.removeAttachment")}
                   >
                     <Trash2 className="size-4" />
                   </Button>
                 </div>
-              )}
+              ))}
             </div>
           )}
         </div>
@@ -427,6 +434,7 @@ export function TryoutSubmitConfirmDialog({
     flaggedCount,
     timeLeft,
     isSubmitting,
+    hasPendingUploads,
     showConfirmModal,
     setShowConfirmModal,
     handleSubmit,
@@ -436,7 +444,7 @@ export function TryoutSubmitConfirmDialog({
     <AssessmentSubmitDialog
       open={showConfirmModal}
       onOpenChange={setShowConfirmModal}
-      submitting={isSubmitting}
+      submitting={isSubmitting || hasPendingUploads}
       onSubmit={() => { void handleSubmit(); }}
       title={t("tryout.confirmTitle")}
       description={t("tryout.confirmDescription")}

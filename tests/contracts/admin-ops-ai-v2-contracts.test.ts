@@ -268,6 +268,7 @@ describe("Ops AI v2 Contracts - Tool Security Classification and Approved Vocabu
       "get_system_metrics",
       "navigate_admin",
       "search_users",
+      "render_response_ui",
       "propose_create_token",
       "propose_batch_create_chapters",
       "propose_bulk_update_materials",

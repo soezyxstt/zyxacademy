@@ -1,0 +1,41 @@
+import { and, eq, inArray } from "drizzle-orm";
+import { db } from "@/db";
+import { imporBundle, itemImporBundle, publikasiBundle } from "@/db/schema";
+import { productEntityHash } from "@/lib/bundle/product-bundle-v2";
+import { readProductBundleForDiktat } from "@/lib/bundle/product-staged-worker";
+import { projectDiktatWebMarkdown, type CanonicalDiktatWebRecord } from "./diktat-web-projection";
+
+type Dependencies = { connection: Pick<typeof db, "selectDistinct">; readBundle: typeof readProductBundleForDiktat };
+
+/** Called after the existing published-course lookup; never changes canonical storage. */
+export async function publishedDiktatWebMarkdown(
+  canonical: CanonicalDiktatWebRecord,
+  course: { id: string; legacyCourseId?: string | null },
+  dependencies: Dependencies = { connection: db, readBundle: readProductBundleForDiktat },
+): Promise<string> {
+  if (canonical.mataKuliahId !== course.id) return canonical.contentMarkdown;
+  const suffix = `:v${canonical.version}`;
+  if (canonical.version > 1 && !canonical.id.endsWith(suffix)) return canonical.contentMarkdown;
+  const productId = canonical.version === 1 ? canonical.id : canonical.id.slice(0, -suffix.length);
+  const courseIds = [course.id, ...(course.legacyCourseId ? [course.legacyCourseId] : [])];
+  try {
+    const owners = await dependencies.connection.selectDistinct({ importId: imporBundle.id, entityHash: itemImporBundle.entityHash }).from(itemImporBundle)
+      .innerJoin(imporBundle, eq(itemImporBundle.imporBundleId, imporBundle.id))
+      .innerJoin(publikasiBundle, eq(publikasiBundle.imporBundleId, imporBundle.id))
+      .where(and(eq(itemImporBundle.entityType, "diktat"), eq(itemImporBundle.entityId, productId),
+        eq(itemImporBundle.entityVersion, canonical.version), eq(itemImporBundle.status, "published"),
+        eq(imporBundle.bundleType, "product"), eq(imporBundle.version, 4), eq(imporBundle.status, "published"),
+        inArray(imporBundle.courseId, courseIds), eq(publikasiBundle.status, "published"))).limit(2);
+    if (!owners.length || owners.some(owner => owner.entityHash !== owners[0].entityHash)) return canonical.contentMarkdown;
+    const bundle = await dependencies.readBundle(owners[0].importId);
+    if (bundle.manifest.schemaVersion !== "product-bundle.v4" || !courseIds.includes(bundle.manifest.courseId)) return canonical.contentMarkdown;
+    const matches = bundle.products.filter(product => product.productType === "diktat" && product.id === productId && product.version === canonical.version);
+    const product = matches[0];
+    if (matches.length !== 1 || !product || product.productType !== "diktat" || productEntityHash(product) !== owners[0].entityHash) return canonical.contentMarkdown;
+    const article = bundle.products.find(candidate => candidate.productType === "article" && candidate.id === product.sourceArticleId && candidate.version === product.sourceArticleVersion);
+    return projectDiktatWebMarkdown(canonical, product, article?.productType === "article" ? article : undefined);
+  } catch {
+    // Legacy or unavailable archives retain their existing readable authored text.
+    return canonical.contentMarkdown;
+  }
+}

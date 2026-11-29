@@ -136,7 +136,7 @@ bundle before packaging either native app.
 
 ## Android App Links
 
-`/.well-known/assetlinks.json` is built from `ANDROID_APP_LINKS_SHA256_FINGERPRINTS` (stable, `com.zyx.academy`) and `ANDROID_APP_LINKS_NIGHTLY_SHA256_FINGERPRINTS` (nightly, `com.zyx.academy.nightly`). Values are comma-separated SHA-256 signing-certificate fingerprints.
+`/.well-known/assetlinks.json` is built from `ANDROID_APP_LINKS_SHA256_FINGERPRINTS` (stable, `com.zyx.academy`) and `ANDROID_APP_LINKS_NIGHTLY_SHA256_FINGERPRINTS` (nightly, `com.zyx.academy.nightly`). Values are comma-separated SHA-256 signing-certificate fingerprints. The Capacitor Nightly association applies only to the canonical HTTPS staging request on a staging deployment. When the Nightly override is absent, staging uses the certificate verified against the official [0.1.0-alpha.26 Nightly APK](https://github.com/soezyxstt/zyxacademy/releases/tag/app-v0.1.0-alpha.26-nightly.20261126.528107a). Set the Nightly fingerprint override in staging Cloud Run public config when rotating the certificate. Use both valid fingerprints during rotation if both builds must continue opening links. These are public fingerprints, not signing material.
 
 - Staging: store the nightly value in GitHub Environment `staging`. `sync_vercel_staging.py` copies it to the Vercel staging environment during `deploy-web.yml`.
 - Production: store the stable value in GitHub Environment `production`. `deploy-web.yml` passes it to the production deployment when it is set.

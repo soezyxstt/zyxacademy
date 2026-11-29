@@ -19,7 +19,7 @@ export const operationsCatalog = [
     "actions": ["POST"],
     "tools": [],
     "status": "excluded",
-    "reason": "Course tutoring streams use the learner's own session, active course policy and usage limits. Native clients request history persistence with the verified Student identity. Native Article exercise help also checks the current Article, revision, section and exact exercise. Administrative Zyra tooling keeps its own authorization."
+    "reason": "Course tutoring streams use the learner's own session, active course policy and usage limits. Web inline threads select existing help intents from the explicit request and active source context; opening or closing the composer and applying a guarded local code proposal add no MCP operation. Native clients request history persistence with the verified Student identity. Native Article exercise help also checks the current Article, revision, section and exact exercise. Administrative Zyra tooling keeps its own authorization."
   },
   {
     "source": "app/api/zyra/attachments/route.ts",
@@ -1232,6 +1232,9 @@ export const operationsCatalog = [
       "videos.list",
       "videos.playlists.create",
       "videos.playlists.list",
+      "videos.playlists.get",
+      "videos.playlists.update",
+      "videos.playlists.delete",
       "videos.update"
     ],
     "status": "partial",
@@ -1579,7 +1582,7 @@ export const operationsCatalog = [
       "tokens.revoke"
     ],
     "status": "partial",
-    "reason": "Related MCP operations are implemented; this source may contain additional UI actions. See docs/operations/admin-mcp.md for exact supported boundaries."
+    "reason": "MCP and Ops AI share tokens.create with explicit custom total and weekly quotas, including zero, and capacities from 1 to 1000. Token strings require the separate access:secrets:read scope; browser Ops AI excludes reveal. tokens.revoke expires a token, while destructive token/group deletion remains an Admin action. Read groups.inspect for stored quota values. See docs/audit/admin-operations-coverage-2026-11-29.md for remaining gaps."
   },
   {
     "source": "app/(admin)/admin/(academic)/tokens/page.tsx",
@@ -1592,7 +1595,7 @@ export const operationsCatalog = [
       "tokens.revoke"
     ],
     "status": "partial",
-    "reason": "Related MCP operations are implemented; this source may contain additional UI actions. See docs/operations/admin-mcp.md for exact supported boundaries."
+    "reason": "MCP and Ops AI share tokens.create with explicit custom total and weekly quotas, including zero, and capacities from 1 to 1000. Token strings require the separate access:secrets:read scope; browser Ops AI excludes reveal. tokens.revoke expires a token, while destructive token/group deletion remains an Admin action. Read groups.inspect for stored quota values. See docs/audit/admin-operations-coverage-2026-11-29.md for remaining gaps."
   },
   {
     "source": "app/(admin)/admin/(academic)/tutorial-pka/actions.ts",
@@ -2154,6 +2157,13 @@ export const operationsCatalog = [
     "tools": [],
     "status": "excluded",
     "reason": "Ops AI local history and citation navigation stay in the interactive Admin app. Approval recovery uses the active Admin session and the existing proposal identity and signed receipt."
+  },
+  {
+    "source": "lib/admin-ops-ai/runtime-tools.ts",
+    "actions": ["render_response_ui"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "The internal Ops AI tool validates response UI for the interactive web renderer. It reads no domain data and executes no mutation. It adds no public MCP operation or scope and cannot approve or execute an action proposal."
   },
   {
     "source": "app/api/admin/ops-ai/execute/route.ts",

@@ -42,6 +42,32 @@ test("discovers a new gateway model without registry additions or generation cal
   expect([...saved.keys()].every(key => !key.includes("private-fixture-token"))).toBe(true);
 });
 
+test("discovers the selected OpenAI GPT 5.4, 5.5, and 6.2 models", async () => {
+  fetchMock.mockImplementation(Object.assign(async (_url: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) =>
+    new Headers(init?.headers).get("cf-aig-byok-alias") === "openai_1"
+      ? Response.json({
+          data: [
+            { id: "gpt-6.2-sol" },
+            { id: "gpt-6.2-astra" },
+            { id: "gpt-5.5" },
+            { id: "gpt-5.5-mini" },
+            { id: "gpt-5.4" },
+            { id: "gpt-5.4-mini" },
+            { id: "gpt-5.4-nano" },
+          ],
+        })
+      : Response.json({ internalCode: 2040, message: "Provider has no BYOK credential named this alias" }, { status: 400 }),
+  { preconnect: () => {} }));
+  const catalog = await selectorCatalog();
+  expect(catalog.has("gateway:openai:gpt-6.2-sol")).toBe(true);
+  expect(catalog.has("gateway:openai:gpt-6.2-astra")).toBe(true);
+  expect(catalog.has("gateway:openai:gpt-5.5")).toBe(true);
+  expect(catalog.has("gateway:openai:gpt-5.5-mini")).toBe(true);
+  expect(catalog.has("gateway:openai:gpt-5.4")).toBe(true);
+  expect(catalog.has("gateway:openai:gpt-5.4-mini")).toBe(true);
+  expect(catalog.has("gateway:openai:gpt-5.4-nano")).toBe(false);
+});
+
 test("uses the shared cache for twelve hours, including after process memory is cleared", async () => {
   await selectorCatalog(); resetSelectorMemoryForTests();
   clock += 12 * 60 * 60_000 - 1;
@@ -120,6 +146,9 @@ test("uses Gemini list metadata for new models and preserves native capability r
   process.env.AI_PROVIDERS = "gemini";
   const list = spyOn(google, "googleGatewayClient").mockReturnValue({ models: { list: async () => (async function* () {
     yield { name: "models/gemma-new-fixture", supportedActions: ["generateContent"] };
+    yield { name: "models/gemini-4-neon", supportedActions: ["generateContent"] };
+    yield { name: "models/gemini-4-hydrogen", supportedActions: ["generateContent"] };
+    yield { name: "models/gemini-4-carbon", supportedActions: ["generateContent"] };
     yield { name: "models/gemini-new-image", supportedActions: ["generateContent"] };
     yield { name: "models/gemini-embedding-fixture", supportedActions: ["embedContent"] };
     yield { name: "models/gemini-3.8-flash", supportedActions: ["generateContent"] };
@@ -127,7 +156,7 @@ test("uses Gemini list metadata for new models and preserves native capability r
     yield { name: "models/gemini-3-flash-preview", supportedActions: ["generateContent"] };
   })() } } as unknown as ReturnType<typeof google.googleGatewayClient>);
   const result = await selectorCatalog();
-  expect(result).toEqual(new Set(["gateway:gemini:gemma-new-fixture", "gemini-3-flash-preview", "gemini-3.8-flash", "gemini-2.5-flash"]));
+  expect(result).toEqual(new Set(["gateway:gemini:gemma-new-fixture", "gemini-4-neon", "gemini-4-hydrogen", "gemini-3-flash-preview", "gemini-3.8-flash", "gemini-2.5-flash"]));
   expect(list).toHaveBeenCalledTimes(5);
   expect(fetchMock).not.toHaveBeenCalled();
 });

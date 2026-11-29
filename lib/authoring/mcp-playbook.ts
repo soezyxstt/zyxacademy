@@ -6,7 +6,7 @@ import { z } from "zod";
 
 export const AUTHORING_MCP_BOOTSTRAP_PROTOCOL = 1;
 export const SUPPORTED_BOOTSTRAP_PROTOCOLS = [1] as const;
-export const RECOMMENDED_PLUGIN_VERSION = "0.5.6";
+export const RECOMMENDED_PLUGIN_VERSION = "0.5.10";
 export const MIN_COMPATIBLE_PLUGIN_VERSION = "0.2.0";
 
 export const AUTHORING_MCP_SKILLS = [
@@ -159,9 +159,9 @@ const PLAYBOOK_MODULE_ALLOWLIST: Record<AuthoringPlaybookModuleKey, PlaybookModu
   "quiz/workflow": {
     key: "quiz/workflow",
     filename: "quiz-workflow.md",
-    title: "Question Bank V2 and Quiz Assembly Workflow",
+    title: "Question Bank V2, Modular Assessment, and Quiz Assembly Workflow",
     stage: "quiz",
-    summary: "Scoped Idea catalog search, bounded historical reference gap analysis, question-bank-draft.v2 contract, and quiz assembly tools.",
+    summary: "Scoped Idea catalog search, question-bank-draft.v2 contract, quiz assembly, and fast modular quiz/tryout tools with Assessment UI-SDK.",
   },
   "quiz/quality": {
     key: "quiz/quality",

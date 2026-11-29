@@ -14,10 +14,12 @@ import {
   type SetStateAction,
   type RefObject,
 } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Button } from "@/components/ui-sdk/button";
+import { Button as SdkButton } from "@ui-sdk/react/button";
+import { Input } from "@ui-sdk/react/input";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack } from "@ui-sdk/react/slider";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui-sdk/tooltip";
 import { MathText } from "@/components/course/math-text";
 import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
@@ -529,7 +531,7 @@ function SeriesLegend({
         const isVisible = visibleSeriesIds.has(series.id);
         const color = getSeriesColor(idx);
         return (
-          <button
+          <SdkButton
             key={series.id}
             type="button"
             aria-label={t(isVisible ? "learningCanvas.hideSeries" : "learningCanvas.showSeries", { series: series.label })}
@@ -561,7 +563,7 @@ function SeriesLegend({
                 {`$y = ${latexFormatted}${series.unit ? `\\quad [\\pu{${series.unit}}]` : ""}$`}
               </MathText>
             </span>
-          </button>
+          </SdkButton>
         );
       })}
     </div>
@@ -604,7 +606,7 @@ function VariableControls({
                 {control.presets && control.presets.length > 0 && (
                   <div className="flex gap-1">
                     {control.presets.slice(0, 4).map((p) => (
-                      <button
+                      <SdkButton
                         key={p}
                         type="button"
                         aria-label={t("learningCanvas.setParameter", { parameter: parameterLabel, value: p })}
@@ -618,24 +620,30 @@ function VariableControls({
                         )}
                       >
                         <MathText>{mathNumber(p)}</MathText>
-                      </button>
+                      </SdkButton>
                     ))}
                   </div>
                 )}
               </div>
-              <input
-                type="range"
+              <Slider
                 min={control.min}
                 max={control.max}
                 step={control.step}
                 value={value}
                 aria-label={t("learningCanvas.changeValue", { parameter: parameterLabel })}
-                className="h-6 w-full cursor-pointer accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                onChange={(event) => setValues((current) => ({
-                  ...current,
-                  [variable.id]: Number(event.target.value),
-                }))}
-              />
+                className="flex w-full items-center"
+                onValueChange={(next) => {
+                  const value = Array.isArray(next) ? next[0] : next;
+                  if (typeof value === "number" && Number.isFinite(value)) setValues(current => ({ ...current, [variable.id]: value }));
+                }}
+              >
+                <SliderControl className="flex h-6 w-full cursor-pointer items-center">
+                  <SliderTrack className="relative h-1.5 w-full rounded-full bg-muted">
+                    <SliderIndicator className="h-full rounded-full bg-primary" />
+                    <SliderThumb aria-label={t("learningCanvas.changeValue", { parameter: parameterLabel })} className="top-1/2 size-3.5 -translate-y-1/2 rounded-full border border-primary bg-background shadow-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring" />
+                  </SliderTrack>
+                </SliderControl>
+              </Slider>
             </div>
           );
         })}
@@ -890,11 +898,9 @@ function FunctionPlot({ spec, embedded = false }: { spec: FunctionPlotCanvas; em
           </Button>
         )}
         {embedded && spec.controls.length > 0 && (
-          <CollapsibleTrigger asChild>
-            <Button variant="ghost" size="sm" className="h-8 text-body-sm text-muted-foreground hover:text-foreground data-[state=open]:bg-muted/40 data-[state=open]:text-foreground">
+          <CollapsibleTrigger render={<Button variant="ghost" size="sm" />} className="h-8 text-body-sm text-muted-foreground hover:text-foreground data-open:bg-muted/40 data-open:text-foreground">
               <ChevronDown className={cn("mr-1.5 h-3.5 w-3.5", showParameters && "rotate-180")} />
               {t("learningCanvas.parameters")}
-            </Button>
           </CollapsibleTrigger>
         )}
         <Button
@@ -942,11 +948,11 @@ function FunctionPlot({ spec, embedded = false }: { spec: FunctionPlotCanvas; em
               <Input
                 value={expressions[series.id] ?? ""}
                 aria-label={`Formula ${series.label}`}
-                onChange={(event) => setExpressions((current) => ({
+                onValueChange={(value) => setExpressions((current) => ({
                   ...current,
-                  [series.id]: event.target.value,
+                  [series.id]: value,
                 }))}
-                className="font-mono bg-background"
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-body-sm placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2"
                 placeholder="misal: a*x^2 + b*x + c"
               />
               {invalidSeries.some((item) => item.id === series.id) && (
@@ -1129,53 +1135,47 @@ function FunctionPlot({ spec, embedded = false }: { spec: FunctionPlotCanvas; em
       </div>
 
       {/* Keep navigation outside the plotted quantities and ticks. */}
-        {interactive && <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-body-xs text-muted-foreground">{t("learningCanvas.dragToExplore")}</p><TooltipProvider><div className="ml-auto flex w-fit items-center gap-0.5 rounded-lg border border-border/60 bg-background/95 p-1 shadow-xs">
+        {interactive && <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-body-xs text-muted-foreground">{t("learningCanvas.dragToExplore")}</p><div className="ml-auto flex w-fit items-center gap-0.5 rounded-lg border border-border/60 bg-background/95 p-1 shadow-xs">
           <Tooltip>
-          <TooltipTrigger asChild>
-          <button
+          <TooltipTrigger render={<SdkButton />}
             type="button"
             aria-label={t("learningCanvas.zoomIn")}
             onClick={() => zoomBy(0.8)}
             className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ZoomIn className="h-3.5 w-3.5" />
-          </button>
           </TooltipTrigger>
           <TooltipContent>{t("learningCanvas.zoomInShort")}</TooltipContent>
           </Tooltip>
           <Tooltip>
-          <TooltipTrigger asChild>
-          <button
+          <TooltipTrigger render={<SdkButton />}
             type="button"
             aria-label={t("learningCanvas.zoomOut")}
             onClick={() => zoomBy(1.25)}
             className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ZoomOut className="h-3.5 w-3.5" />
-          </button>
           </TooltipTrigger>
           <TooltipContent>{t("learningCanvas.zoomOutShort")}</TooltipContent>
           </Tooltip>
           <div className="mx-0.5 h-3.5 w-[1px] bg-border/60" />
           <Tooltip>
-          <TooltipTrigger asChild>
-          <button
+          <TooltipTrigger render={<SdkButton />}
             type="button"
             aria-label={t("learningCanvas.resetGraphView")}
             onClick={resetView}
             className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-          </button>
           </TooltipTrigger>
           <TooltipContent>{t("learningCanvas.resetView")}</TooltipContent>
           </Tooltip>
-        </div></TooltipProvider></div>}
+        </div></div>}
 
       {embedded && spec.controls.length > 0 && (
-        <CollapsibleContent>
+        <CollapsiblePanel hiddenUntilFound>
           <VariableControls spec={spec} values={values} setValues={setValues} compact onResetAll={() => setValues(valuesForSpec(spec))} />
-        </CollapsibleContent>
+        </CollapsiblePanel>
       )}
       {showValues ? (
         <div id={`graph-values-${uid}`} className="divide-y divide-border/40 rounded-xl border border-border/60 bg-muted/10 px-3 [&_table]:table-fixed [&_th]:px-3 [&_th]:text-right [&_td]:px-3 [&_td]:text-right [&_td]:tabular-nums [&_th:first-child]:text-left [&_td:first-child]:text-left">
@@ -1265,13 +1265,13 @@ function DataPlot({ spec }: { spec: DataPlotCanvas }) {
         <span className="min-w-0 text-body-sm font-semibold text-foreground">
           <MathText>{`${quantityLabel(spec.yLabel, spec.yUnit)} terhadap ${quantityLabel(spec.xLabel, spec.xUnit)}`}</MathText>
         </span>
-        <button
+        <SdkButton
           type="button"
           onClick={resetView}
           className="shrink-0 pl-3 text-body-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
           {t("learningCanvas.resetView")}
-        </button>
+        </SdkButton>
       </div>
       <div className="relative w-full bg-card overflow-hidden select-none">
         <svg
@@ -1324,10 +1324,10 @@ function DataPlot({ spec }: { spec: DataPlotCanvas }) {
       <div className="border-t border-border bg-muted/10 px-4 py-3">
         <Collapsible className="text-body-sm">
           <CollapsibleTrigger className="group inline-flex cursor-pointer items-center gap-1.5 font-medium text-muted-foreground hover:text-foreground transition-colors select-none">
-            <ChevronDown className="size-3.5 shrink-0 transition-transform duration-200 -rotate-90 group-data-[state=open]:rotate-0 motion-reduce:transition-none" aria-hidden="true" />
+            <ChevronDown className="size-3.5 shrink-0 transition-transform duration-200 -rotate-90 group-data-open:rotate-0 motion-reduce:transition-none" aria-hidden="true" />
             {t("learningCanvas.showDataTable", { count: spec.points.length })}
           </CollapsibleTrigger>
-          <CollapsibleContent>
+          <CollapsiblePanel hiddenUntilFound>
           <div className="mt-3 overflow-x-auto max-h-48">
             <table className="w-full border-collapse text-body-sm">
               <thead>
@@ -1346,7 +1346,7 @@ function DataPlot({ spec }: { spec: DataPlotCanvas }) {
               </tbody>
             </table>
           </div>
-          </CollapsibleContent>
+          </CollapsiblePanel>
         </Collapsible>
       </div>
     </div>

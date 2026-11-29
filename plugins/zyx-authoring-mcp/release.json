@@ -1,6 +1,6 @@
 {
   "schemaVersion": "authoring-plugin-release.v1",
-  "version": "0.5.6",
+  "version": "0.5.10",
   "bootstrapProtocol": 1,
   "minCompatibleVersion": "0.2.0",
   "skills": [
@@ -15,6 +15,9 @@
     "zyx-content-revisions",
     "zyx-forms-mcp",
     "zyx-media-mcp",
-    "zyx-operation-recovery"
+    "zyx-operation-recovery",
+    "zyx-modular-assessment-mcp",
+    "bahasa-ajar",
+    "instructional-language"
   ]
 }

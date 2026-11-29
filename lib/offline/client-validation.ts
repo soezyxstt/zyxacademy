@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { PublicArticleReadModel } from "@/lib/articles/structured-read-model";
 import { formativeCheckKindSchema } from "@/lib/materials/pedagogy-contract";
 import { articlePartsSchema } from "@/lib/materials/article-parts";
-import { epsilonDeltaGraphSpecSchema, learningCanvasVisualSpecSchema, geometry2dVisualSpecSchema, interactiveSceneVisualSpecSchema, visualStaticFallbackSchema } from "@/lib/materials/visual-contract";
+import { epsilonDeltaGraphSpecSchema, learningCanvasVisualSpecSchema, learningUiVisualSpecSchema, geometry2dVisualSpecSchema, interactiveSceneVisualSpecSchema, visualStaticFallbackSchema } from "@/lib/materials/visual-contract";
 import { interactiveDocumentSchema } from "@/lib/materials/interactive-document";
 import { offlineCursorSchema, offlineLocaleSchema, offlinePolicySchema, offlineResourceKindSchema, type OfflineManifestResponse, type OfflineResourceEnvelope, type OfflineSyncResponse } from "./sync-contract";
 
@@ -20,7 +20,7 @@ export const offlineSyncResponseSchema: z.ZodType<OfflineSyncResponse> = z.objec
 export const offlineManifestResponseSchema: z.ZodType<OfflineManifestResponse> = z.object({ ...identity, cursor: offlineCursorSchema, serverTime: timestamp, leaseExpiresAt: timestamp, resource: access, resources: z.array(offlineDescriptorSchema) });
 const timeEstimate = z.object({ readingMinutes: z.number(), examplesMinutes: z.number(), practiceMinutes: z.number(), totalMinutes: z.number() });
 const visual = z.union([
-  epsilonDeltaGraphSpecSchema, learningCanvasVisualSpecSchema, geometry2dVisualSpecSchema, interactiveSceneVisualSpecSchema, interactiveDocumentSchema,
+  epsilonDeltaGraphSpecSchema, learningCanvasVisualSpecSchema, learningUiVisualSpecSchema, geometry2dVisualSpecSchema, interactiveSceneVisualSpecSchema, interactiveDocumentSchema,
   z.object({ id, kind: z.literal("source_figure"), label: z.string(), description: z.string(), interactive: z.literal(false), assetId: id, captionMarkdown: z.string().optional(), staticFallback: visualStaticFallbackSchema, asset: z.object({ assetId: id, imageUrl: z.string(), attribution: z.string(), width: z.number(), height: z.number() }).optional() }),
 ]);
 const visuals = z.array(visual);

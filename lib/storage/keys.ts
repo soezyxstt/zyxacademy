@@ -411,6 +411,10 @@ export function buildScheduleAttachmentKey(params: {
  * Tryout essay attachment object key: `exams/{examId}/attachments/{leaf}`.
  * Uploaded by students while answering an essay question; downloaded by the grading tutor.
  */
+export function examAttachmentPrefix(examId: string): string {
+  return `exams/${slugifySegment(examId, "exam")}/attachments/`;
+}
+
 export function buildExamAttachmentKey(params: {
   examId: string;
   filename: string;

@@ -5,9 +5,15 @@ import { and, asc, eq, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { exams, mataKuliah, questions, submissions } from "@/db/schema";
 import { normalizeQuestionProvenance } from "@/lib/asesmen/question-provenance";
+import {
+  computeLeaderboardEligibility,
+  hasOpenedDiscussionBeforeCompletion,
+} from "@/lib/asesmen/discussion-access";
 import { checkCourseMatch, isSqliteBusyError, isUniqueConstraintError } from "@/lib/tutor/assessment-policy";
 import { lockTryoutExam } from "@/lib/tutor/tryout-authoring";
 import { resolveCourseAccess } from "@/lib/student/course-access";
+import { storage } from "@/lib/storage";
+import { canonicalizeWebTryoutAttachments, WebTryoutAttachmentError } from "./web-tryout-attachments";
 import { studentAssessmentRequestId } from "./assessment-idempotency";
 
 export class TryoutSubmissionError extends Error {
@@ -135,7 +141,16 @@ export async function submitStudentTryout({ courseId, examId, userId, answers, r
         const maxAttempts = settings?.maxAttempts;
         const dbQuestions = await tx.select().from(questions)
           .where(eq(questions.examId, examId)).orderBy(asc(questions.order));
-        const acceptedAnswers = validateAnswers ? validateAnswers(dbQuestions) : answers;
+        let acceptedAnswers: Record<string, unknown>;
+        try {
+          acceptedAnswers = validateAnswers ? validateAnswers(dbQuestions) : await canonicalizeWebTryoutAttachments({
+            userId, examId, questions: dbQuestions, answers,
+            inspectObject: storage.inspectUploadedObject?.bind(storage),
+          });
+        } catch (error) {
+          if (error instanceof WebTryoutAttachmentError) throw new TryoutSubmissionError(error.message, 422);
+          throw error;
+        }
         const graded = gradeTryoutAnswers(dbQuestions, acceptedAnswers);
         const [attemptsResult] = await tx
           .select({ count: sql<number>`count(*)` })
@@ -156,6 +171,16 @@ export async function submitStudentTryout({ courseId, examId, userId, answers, r
           throw new TryoutSubmissionError("Batas maksimum percobaan tryout telah tercapai.", 409);
         }
 
+        const openedDiscussionBeforeCompletion = await hasOpenedDiscussionBeforeCompletion({
+          userId,
+          assessmentKind: "tryout",
+          assessmentId: examId,
+          executor: tx,
+        });
+        const leaderboardEligible = computeLeaderboardEligibility({
+          openedDiscussionBeforeCompletion,
+        });
+
         await tx.insert(submissions).values({
           id: submissionId,
           userId,
@@ -164,6 +189,7 @@ export async function submitStudentTryout({ courseId, examId, userId, answers, r
           answersSnapshot: acceptedAnswers,
           submittedAt: new Date(),
           attemptNumber,
+          leaderboardEligible,
         });
       });
       break;

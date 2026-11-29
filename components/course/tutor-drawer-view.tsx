@@ -7,8 +7,9 @@ import { useHideMobileBottomNav } from "@/components/navigation/mobile-chrome-co
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Button } from "@/components/ui-sdk/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui-sdk/tooltip";
+import { Button as SdkButton } from "@ui-sdk/react/button";
 import { TutorAssistantSurface, TutorAssistantLabel, TutorStudentMessage } from "@/components/course/tutor-message-frame";
 import type { Followup } from "@/lib/zyra/followups";
 import {
@@ -69,12 +70,13 @@ import {
 import { ZyraAllowanceSummary } from "@/components/course/zyra-allowance-summary";
 import { ZyraMathPalette } from "@/components/course/zyra-math-palette";
 import { ZyraComposerInput, type ZyraComposerInputHandle } from "@/components/course/zyra-composer-input";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { getPlaygroundBridge, subscribePlaygroundBridge } from "@/components/coding/playground-bridge";
 import { PythonPresets, pythonPresets, type PythonPreset } from "@/components/coding/python-presets";
 import { pythonReply } from "@/lib/coding/python-reply";
 import { composerMathRanges } from "@/components/course/zyra-composer-math";
-import { LearningCanvasRenderer } from "@/components/course/learning-canvas/learning-canvas-renderer";
+import { AiMessageRenderer } from "@/components/course/ai-message-renderer";
+import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
 import type { CanvasSpec } from "@/lib/zyra/canvas";
 import { handleZyraImagePasteEvent } from "@/lib/zyra/images/composer";
 import type { ZyraMessageAttachment } from "@/lib/zyra/images/contracts";
@@ -103,6 +105,7 @@ interface ChatMessage {
   quotedContext?: ZyraQuotedContext | null;
   sources?: Array<{ type: string; id: string; label: string; href: string }>;
   canvasSpec?: CanvasSpec | null;
+  uiSpec?: AssessmentUiSpec | null;
   attachments?: ZyraMessageAttachment[];
   sessionId?: string | null;
   parts?: ArticlePart[];
@@ -178,28 +181,25 @@ function FollowUpChips({ followups, disabled, onSend }: {
 }) {
   const t = useTranslations("studentCourse");
   return (
-    <TooltipProvider>
     <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label={t("tutorDrawer.followUpActions")}>
       {followups.map((chip, index) => (
         <Tooltip key={`${chip.label}-${index}`}>
-          <TooltipTrigger asChild>
-            <Button
+          <TooltipTrigger render={<Button
               type="button"
               variant="ghost"
               size="sm"
               disabled={disabled}
+              focusableWhenDisabled
               onClick={() => onSend(chip)}
               className="h-auto max-w-full whitespace-normal rounded-full border border-border/70 bg-muted/35 px-2.5 py-1 text-left text-body-xs font-normal text-muted-foreground hover:border-border hover:bg-muted/80 hover:text-foreground transition-colors cursor-pointer"
-            >
+            />}>
               <FollowUpChipIcon name={chip.icon} />
               <span className="break-words">{chip.label}</span>
-            </Button>
           </TooltipTrigger>
           <TooltipContent>{chip.prompt}</TooltipContent>
         </Tooltip>
       ))}
     </div>
-    </TooltipProvider>
   );
 }
 
@@ -655,7 +655,7 @@ function TutorDrawerContent({
 
   // Smooth open/close presence state for both mobile overlay and desktop docked sheet
   const [shouldRender, setShouldRender] = React.useState(isOpen);
-  const [isVisible, setIsVisible] = React.useState(typeof window === "undefined" ? isOpen : false);
+  const [isVisible, setIsVisible] = React.useState(false);
   usePanelViewport(panelRef, isVisible);
   useHideMobileBottomNav(isVisible);
 
@@ -1079,6 +1079,7 @@ function TutorDrawerContent({
     let displayedLength = 0;
     let revealDoneResolve: (() => void) | null = null;
     let finalSources: any = undefined;
+    let finalUiSpec: AssessmentUiSpec | undefined;
     let finalCanvasSpec: CanvasSpec | null = null;
     let hasError = false;
     let completed = false;
@@ -1218,6 +1219,10 @@ function TutorDrawerContent({
                 m.id === aiMsgId ? { ...m, sources: part.sources } : m
               )
             );
+          } else if (part.type === "data-ui") {
+            if (requestConversationEpoch !== conversationEpochRef.current || abortController.signal.aborted) continue;
+            finalUiSpec = part.uiSpec;
+            setMessages((prev) => prev.map((m) => m.id === aiMsgId ? { ...m, uiSpec: part.uiSpec } : m));
           } else if (part.type === "data-canvas" && part.canvasSpec) {
             finalCanvasSpec = part.canvasSpec;
             setMessages((prev) =>
@@ -1331,7 +1336,7 @@ function TutorDrawerContent({
     ) {
       saveTutorMessagesAction(courseId, [
         { role: studentMsg.role, content: studentMsg.content || question, attachmentIds: requestedAttachmentIds },
-        { role: "ai", content: accumulatedContent, sources: finalSources, canvasSpec: finalCanvasSpec },
+        { role: "ai", content: accumulatedContent, sources: finalSources, canvasSpec: finalCanvasSpec, uiSpec: finalUiSpec },
       ], activeSid).then(() => {
         setMessages((prev) => prev.map((m) => m.id === studentMsg.id || m.id === aiMsgId ? { ...m, persisted: true } : m));
         return loadSessions();
@@ -1671,7 +1676,7 @@ function TutorDrawerContent({
         <ZyraChatHeader>
           {/* Left: Mode / Topic Dropdown Selector */}
           <div ref={menuRef} className="relative min-w-0 flex-1">
-            <button
+            <SdkButton
               type="button"
               onClick={() => setShowMenu((prev) => !prev)}
               aria-expanded={showMenu}
@@ -1682,7 +1687,7 @@ function TutorDrawerContent({
                 {currentTitle}
               </span>
               <ChevronDown className="size-3.5 text-muted-foreground group-hover:text-brand-primary transition-transform shrink-0" />
-            </button>
+            </SdkButton>
 
             {/* Dropdown Menu: Riwayat Percakapan (History) */}
             {showMenu && (
@@ -1691,7 +1696,7 @@ function TutorDrawerContent({
                   <span className="text-body-xs font-semibold text-muted-foreground uppercase tracking-wider">
                     {t("tutorDrawer.history")}
                   </span>
-                  <button
+                  <SdkButton
                     type="button"
                     onClick={() => {
                       handleNewChat();
@@ -1701,7 +1706,7 @@ function TutorDrawerContent({
                   >
                     <Plus className="size-3.5" />
                     <span>{t("tutorDrawer.newChat")}</span>
-                  </button>
+                  </SdkButton>
                 </div>
 
                 {/* Sessions list */}
@@ -1728,7 +1733,7 @@ function TutorDrawerContent({
                               : "hover:bg-muted text-foreground"
                           )}
                         >
-                          <button
+                          <SdkButton
                             type="button"
                             onClick={() => handleSelectSession(sess.id)}
                             className="min-w-0 flex-1 text-left"
@@ -1737,8 +1742,8 @@ function TutorDrawerContent({
                             <span className="text-[10px] text-muted-foreground">
                               {t("tutorDrawer.messageCount", { count: sess.id === sessionId ? Math.max(sess.messageCount, Math.min(100, messages.filter((message) => message.id !== "chat-welcome" && message.persisted !== false && (message.content.trim() || message.pythonStatus || message.attachments?.length) && !message.isError).length)) : sess.messageCount })}{sess.lastMessageAt ? ` • ${formatSessionDate(sess.lastMessageAt, locale, { justNow: t("tutorDrawer.justNow"), minutes: t("tutorDrawer.minutesAgo"), hours: t("tutorDrawer.hoursAgo"), days: t("tutorDrawer.daysAgo") })}` : ""}
                             </span>
-                          </button>
-                          <button
+                          </SdkButton>
+                          <SdkButton
                             type="button"
                             onClick={(e) => handleDeleteSession(sess.id, e)}
                             aria-label={t("tutorDrawer.deleteSession")}
@@ -1746,7 +1751,7 @@ function TutorDrawerContent({
                             className="opacity-0 group-hover:opacity-100 p-1 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-opacity"
                           >
                             <Trash2 className="size-3" />
-                          </button>
+                          </SdkButton>
                         </div>
                       );
                     })
@@ -1768,7 +1773,7 @@ function TutorDrawerContent({
 
                 {sessions.length > 0 && (
                   <div className="border-t border-border/60 pt-1 px-1">
-                    <button
+                    <SdkButton
                       type="button"
                       onClick={() => {
                         handleClearHistory();
@@ -1778,7 +1783,7 @@ function TutorDrawerContent({
                     >
                       <Trash2 className="size-3.5" />
                       <span>{t("tutorDrawer.clearHistory")}</span>
-                    </button>
+                    </SdkButton>
                   </div>
                 )}
               </div>
@@ -1787,7 +1792,7 @@ function TutorDrawerContent({
 
           {/* Window Controls */}
           <div className="flex items-center gap-1 shrink-0">
-            <button
+            <SdkButton
               type="button"
               onClick={handleNewChat}
               aria-label={t("tutorDrawer.newChat")}
@@ -1795,9 +1800,9 @@ function TutorDrawerContent({
               className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
             >
               <Plus className="size-4" />
-            </button>
+            </SdkButton>
 
-            <button
+            <SdkButton
               type="button"
               onClick={toggleExpand}
               aria-label={isExpanded ? t("tutorDrawer.shrinkSidebar") : t("tutorDrawer.expandSidebar")}
@@ -1806,9 +1811,9 @@ function TutorDrawerContent({
               className="hidden md:inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
             >
               {isExpanded ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
-            </button>
+            </SdkButton>
 
-            <button
+            <SdkButton
               type="button"
               data-tour="zyra-close"
               onClick={onClose}
@@ -1817,7 +1822,7 @@ function TutorDrawerContent({
               className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
             >
               <X className="size-4" />
-            </button>
+            </SdkButton>
           </div>
         </ZyraChatHeader>
 
@@ -1924,7 +1929,7 @@ function TutorDrawerContent({
                         {msg.parts && msg.parts.length > 0 ? (
                           <ArticleParts parts={msg.parts} visuals={msg.visuals} density="compact" />
                         ) : (
-                          <MarkdownRenderer content={sanitizeAnswer(msg.content, msg.sources)} density="compact" />
+                          <AiMessageRenderer content={sanitizeAnswer(msg.content, msg.sources)} uiSpec={msg.uiSpec} canvasSpec={msg.canvasSpec} courseId={courseIdFromPath ?? undefined} />
                         )}
                         {msg.pythonStatus ? <p role="status" className="text-body-xs text-muted-foreground">{msg.pythonStatus}</p> : null}
                       {msg.pendingPython ? <Button size="sm" variant="outline" onClick={() => {
@@ -1944,11 +1949,7 @@ function TutorDrawerContent({
                       </div>
                     )}
 
-                    {msg.canvasSpec && (
-                      <div className="mt-3">
-                        <LearningCanvasRenderer spec={msg.canvasSpec} />
-                      </div>
-                    )}
+                    {msg.parts?.length && (msg.uiSpec || msg.canvasSpec) ? <AiMessageRenderer content="" uiSpec={msg.uiSpec} canvasSpec={msg.canvasSpec} courseId={courseIdFromPath ?? undefined} /> : null}
 
                     {msg.sources && msg.sources.length > 0 && (
                       <div className="mt-2.5 pt-2 border-t border-border/40 flex flex-wrap gap-1.5 items-center">
@@ -1994,7 +1995,7 @@ function TutorDrawerContent({
                     {/* Copy message button */}
                     {msg.content && (
                       <div className="flex items-center gap-2 pt-1 text-muted-foreground">
-                        <button
+                        <SdkButton
                           type="button"
                           onClick={() => handleCopyText(msg.id, msg.content)}
                           aria-label={t("tutorDrawer.copyMessage")}
@@ -2012,7 +2013,7 @@ function TutorDrawerContent({
                               <span>{t("tutorDrawer.copy")}</span>
                             </>
                           )}
-                        </button>
+                        </SdkButton>
                       </div>
                     )}
                   </TutorAssistantSurface></div>
@@ -2151,12 +2152,10 @@ function TutorDrawerContent({
                   </>
                 )}
                 <ZyraMathPalette onInsert={handleInsertSnippet} disabled={chatLoading} />
-                <Tabs value={assistantMode} onValueChange={(mode) => { setAssistantMode(mode as "python" | "tutor"); setActiveMode("chat"); }} syncUrl={false}>
-                  <TabsList variant="inline" disableOverflow aria-label="Mode Zyra" className="w-auto gap-0 p-0.5">
-                    <TabsTrigger value="python" disabled={!codingBridge || chatLoading} className="px-2 py-1" title={!codingBridge ? "Buka Playground untuk menggunakan Python" : undefined}>Python</TabsTrigger>
-                    <TabsTrigger value="tutor" disabled={chatLoading} className="px-2 py-1">Tutor</TabsTrigger>
-                  </TabsList>
-                </Tabs>
+                <SegmentedControl aria-label="Mode Zyra" value={assistantMode} onValueChange={(mode) => { setAssistantMode(mode as "python" | "tutor"); setActiveMode("chat"); }} className="inline-flex items-center rounded-lg bg-muted/50 p-0.5">
+                  <SegmentedControlItem value="python" disabled={!codingBridge || chatLoading} className="rounded-md px-2 py-1 text-body-xs data-checked:bg-background data-checked:text-foreground data-checked:shadow-2xs focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50" title={!codingBridge ? "Buka Playground untuk menggunakan Python" : undefined}>Python</SegmentedControlItem>
+                  <SegmentedControlItem value="tutor" disabled={chatLoading} className="rounded-md px-2 py-1 text-body-xs data-checked:bg-background data-checked:text-foreground data-checked:shadow-2xs focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">Tutor</SegmentedControlItem>
+                </SegmentedControl>
               </div>
 
               <div className="flex items-center gap-2">
@@ -2226,7 +2225,7 @@ function TutorDrawerContent({
                   </div>
                   <div className="space-y-2">
                     {actionData[actionIndex]?.options?.map((opt: string, optIdx: number) => (
-                      <button
+                      <SdkButton
                         key={optIdx}
                         type="button"
                         onClick={() => setActionSelectedAnswer(optIdx)}
@@ -2238,7 +2237,7 @@ function TutorDrawerContent({
                         )}
                       >
                         <MathText>{normalizeTutorMathMarkdown(String(opt ?? ""))}</MathText>
-                      </button>
+                      </SdkButton>
                     ))}
                   </div>
                 </div>

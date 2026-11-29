@@ -10,7 +10,7 @@ test("shows Zyra's answer with the compact composer", async ({ page }, info) => 
   await page.goto("/visual-fixtures/coding?terminal=1");
   await expect(page.getByRole("textbox", { name: "Kode Python" })).toBeVisible();
   await page.getByRole("button", { name: "Buka Zyra" }).click();
-  await page.getByRole("complementary", { name: "Asisten belajar Zyra" }).getByRole("tab", { name: "Tutor", exact: true }).click();
+  await page.getByRole("complementary", { name: "Asisten belajar Zyra" }).getByRole("radio", { name: "Tutor", exact: true }).click();
   await page.getByRole("textbox", { name: "Tanyakan materi atau rumus..." }).fill("Beri petunjuk menghitung luas.");
   await page.getByRole("button", { name: "Kirim pesan", exact: true }).click();
   await expect(page.getByText("Mulai dengan menyimpan panjang dan lebar, lalu kalikan keduanya.")).toBeVisible();

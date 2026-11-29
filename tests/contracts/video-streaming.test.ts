@@ -13,7 +13,7 @@ import {
 const storageRouteSource = readFileSync("app/api/storage/file/[...key]/route.ts", "utf8");
 const playbackRouteSource = readFileSync("app/api/videos/[videoId]/playback-url/route.ts", "utf8");
 const proxySource = readFileSync("proxy.ts", "utf8");
-const schemaSource = readFileSync("db/schema.ts", "utf8");
+const schemaSource = readFileSync("db/schema/academic-content.ts", "utf8");
 const playerSource = readFileSync("components/course/video/zyx-video-player.tsx", "utf8");
 const modalSource = readFileSync("components/course/video/video-player-modal.tsx", "utf8");
 

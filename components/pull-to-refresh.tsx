@@ -3,7 +3,7 @@
 /**
  * components/pull-to-refresh.tsx
  *
- * Reusable, accessible smartphone pull-to-refresh wrapper.
+ * Accessible pull-to-refresh wrapper for web and Capacitor.
  * Refreshes active React Query queries and Next.js router data by default
  * while preserving URL params, active filters, drafts, and tab state.
  */
@@ -181,61 +181,64 @@ export function PullToRefresh({
       data-pull-to-refresh={status}
       className={cn("relative min-w-0 flex-1", className)}
     >
-      {!hasNavbarHost && (
-        <>
-          <div
-            ref={indicatorRef}
-            data-pull-indicator=""
-            role="status"
-            aria-live="polite"
-            className="pointer-events-none absolute inset-x-0 top-0 z-40 hidden h-10 items-center justify-center max-md:flex"
-            style={{
-              transform: `translate3d(0, calc(${distance} - 40px), 0)`,
-              opacity: dragging && !reducedMotion ? "var(--pull-opacity, 0)" : Number(isIndicatorVisible),
-              transition: reducedMotion || dragging ? "none" : "transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out",
-            }}
-          >
-            <span className="inline-flex items-center gap-2 rounded-md border border-border bg-background px-3 py-1.5 text-body-xs font-medium text-muted-foreground shadow-sm">
-              {status === "refreshing" ? (
-                <Loader2 className={cn("size-3.5 text-primary", !reducedMotion && "animate-spin")} aria-hidden="true" />
-              ) : (
-                <RefreshCw
-                  className="size-3.5 text-primary"
-                  aria-hidden="true"
-                  style={{ transform: reducedMotion ? undefined : "rotate(var(--pull-turn, 0deg))" }}
-                />
-              )}
-              <span>{statusText}</span>
-            </span>
-          </div>
-
-          {status === "error" && (
-            <div
-              role="alert"
-              className="flex items-center justify-between gap-2 border-b border-destructive/30 bg-destructive/10 px-3 py-2 text-body-xs text-destructive md:hidden"
-            >
-              <span className="inline-flex min-w-0 items-center gap-1.5">
-                <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">{labels.failed}</span>
-              </span>
-              <div className="flex shrink-0 items-center gap-1">
-                <Button type="button" variant="outline" size="sm" className="h-7 px-2" onClick={retry}>
-                  {labels.retry}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className="size-7 text-destructive hover:text-destructive"
-                  aria-label={labels.dismiss}
-                  onClick={dismissError}
-                >
-                  <X className="size-3.5" aria-hidden="true" />
-                </Button>
-              </div>
-            </div>
+      <div
+        ref={indicatorRef}
+        data-pull-indicator=""
+        role="status"
+        aria-live="polite"
+        className={cn(
+          "pointer-events-none absolute inset-x-0 top-0 z-40 hidden h-10 items-center justify-center",
+          !hasNavbarHost && "max-md:flex",
+          isIndicatorVisible && "md:flex",
+        )}
+        style={{
+          transform: `translate3d(0, calc(${distance} - 40px), 0)`,
+          opacity: dragging && !reducedMotion ? "var(--pull-opacity, 0)" : Number(isIndicatorVisible),
+          transition: reducedMotion || dragging ? "none" : "transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out",
+        }}
+      >
+        <span className="inline-flex items-center gap-2 rounded-md border border-border bg-background px-3 py-1.5 text-body-xs font-medium text-muted-foreground shadow-sm">
+          {status === "refreshing" ? (
+            <Loader2 className={cn("size-3.5 text-primary", !reducedMotion && "animate-spin")} aria-hidden="true" />
+          ) : (
+            <RefreshCw
+              className="size-3.5 text-primary"
+              aria-hidden="true"
+              style={{ transform: reducedMotion ? undefined : "rotate(var(--pull-turn, 0deg))" }}
+            />
           )}
-        </>
+          <span>{statusText}</span>
+        </span>
+      </div>
+
+      {status === "error" && (
+        <div
+          role="alert"
+          className={cn(
+            "flex items-center justify-between gap-2 border-b border-destructive/30 bg-destructive/10 px-3 py-2 text-body-xs text-destructive",
+            hasNavbarHost && "max-md:hidden",
+          )}
+        >
+          <span className="inline-flex min-w-0 items-center gap-1.5">
+            <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">{labels.failed}</span>
+          </span>
+          <div className="flex shrink-0 items-center gap-1">
+            <Button type="button" variant="outline" size="sm" className="h-7 px-2" onClick={retry}>
+              {labels.retry}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="size-7 text-destructive hover:text-destructive"
+              aria-label={labels.dismiss}
+              onClick={dismissError}
+            >
+              <X className="size-3.5" aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
       )}
 
       <PullToRefreshContext.Provider value={contextValue}>

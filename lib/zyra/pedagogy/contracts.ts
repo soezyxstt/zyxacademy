@@ -5,9 +5,9 @@ import { FollowupSchema } from "@/lib/zyra/followups";
 import { ZyraImageResponseFieldsSchema } from "@/lib/zyra/images/contracts";
 
 export const PEDAGOGY_VERSION = "zyra-pedagogy-v3";
-export const PEDAGOGY_PROMPT_VERSION = "3.2.1";
+export const PEDAGOGY_PROMPT_VERSION = "3.4.0";
 export const PEDAGOGY_POLICY_VERSION = "3.1.0";
-export const PEDAGOGY_RESPONSE_SCHEMA_VERSION = "3.0.0";
+export const PEDAGOGY_RESPONSE_SCHEMA_VERSION = "3.1.0";
 
 export const TeachingStateSchema = z.enum([
   "orient",
@@ -153,6 +153,8 @@ export const ZyraTeachingResponseSchema = z.object({
   citations: z.array(CitationSchema).max(12),
   visualSpec: VisualSpecSchema.nullable().optional(),
   canvasSpec: CanvasSpecSchema.nullable().optional(),
+  // Full structure and semantic checks run in validateTeachingResponse.
+  uiSpec: z.record(z.string(), z.unknown()).nullable().optional(),
   imageObservations: ZyraImageResponseFieldsSchema.shape.imageObservations,
   uncertainties: ZyraImageResponseFieldsSchema.shape.uncertainties,
   unreadableRegions: ZyraImageResponseFieldsSchema.shape.unreadableRegions,

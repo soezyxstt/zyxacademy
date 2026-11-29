@@ -1,22 +1,23 @@
 "use client";
-import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Play, Square, RotateCcw, ExternalLink, Loader2, CheckCircle2, AlertCircle, PanelRightClose, PanelRightOpen, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Textarea } from "@/components/ui/textarea";
-import { Input } from "@/components/ui/input";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Button } from "@/components/ui-sdk/button";
+import { Collapsible, CollapsiblePanel as CollapsibleContent, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { Textarea } from "@ui-sdk/react/textarea";
+import { Input } from "@ui-sdk/react/input";
+import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
+import { buttonVariants } from "@/components/ui/button";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
 import { StudentAccountBoundary, type StudentAccountState } from "@/components/student-account-boundary";
 import { useStudentExperience } from "@/components/student-experience-provider";
-import { useTutor } from "@/components/course/tutor-drawer";
-import { PythonPresets } from "./python-presets";
+import { prefersAppReducedMotion } from "@/components/appearance-preferences";
+import type { InlineZyraRequest } from "@/components/course/inline-zyra-conversation";
 import { PythonEditor } from "./python-editor";
 import { CodingHelp } from "./coding-help";
-import { registerPlaygroundBridge } from "./playground-bridge";
+import { registerPlaygroundBridge, type PlaygroundBridge } from "./playground-bridge";
 import { useCodingDraft } from "./use-coding-draft";
 import { createBrowserPythonRuntime, preloadPythonAssets } from "@/lib/coding/browser-runtime";
 import { createRemotePythonRuntime } from "@/lib/coding/remote-runtime";
@@ -34,23 +35,55 @@ const verdictLabels = { correct: "Semua kasus uji lolos", partial: "Sebagian kas
 const statusLabels: Record<ExecutionResult["status"], string> = { completed: "Eksekusi selesai", syntax_error: "Periksa penulisan kode", runtime_error: "Terjadi error saat menjalankan kode", timeout: "Eksekusi melewati batas waktu", stopped: "Eksekusi dihentikan", unavailable: "Python belum tersedia. Coba lagi." };
 const clampSplit = (value: number) => Math.min(75, Math.max(25, value));
 const useRemoteTerminal = ["https://staging.zyxacademy.com", "https://www.zyxacademy.com", "https://zyxacademy.com"].includes(process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "") ?? "");
+const subscribeHydration = () => () => {};
 
 export function CodingWorkspace(props: Omit<Parameters<typeof CodingWorkspaceContent>[0], "account">) {
-  return <StudentAccountBoundary>{({ data }) => <CodingWorkspaceContent {...props} account={data} />}</StudentAccountBoundary>;
+  const experience = useStudentExperience();
+  const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
+  if (!hydrated) return null;
+  return <StudentAccountBoundary>{({ data, isPending }) => {
+    if (experience.mode !== "demo" && (isPending || (props.learnerId && props.learnerId !== data?.user.id))) return null;
+    return <CodingWorkspaceContent
+      key={JSON.stringify([experience.mode, data?.user.id ?? "preview", props.courseId, props.draftKey, props.problem?.problemId, props.problem?.version])}
+      {...props} account={data}
+    />;
+  }}</StudentAccountBoundary>;
 }
 function CodingWorkspaceContent({ account, courseId, draftKey, initialCode = "", initialStdin = "", problem, surface, allowHelp = true, learnerId, playgroundLink = false, disabled = false, interactive = false, browserOnly = false }: {
   account: StudentAccountState["data"]; courseId: string; draftKey: string; initialCode?: string; initialStdin?: string; problem?: CodingProblemPublic;
   surface?: z.infer<typeof codingSurfaceSchema>; allowHelp?: boolean; learnerId?: string;
   playgroundLink?: boolean; disabled?: boolean; interactive?: boolean; browserOnly?: boolean;
 }) {
-  const { openChatWithQuestion } = useTutor();
-  const explainSelection = (snippet: string) => openChatWithQuestion("Jelaskan bagian kode Python ini.", { title: "Kode Python", snippet, blockType: "code", intent: "define" });
+  const [inlineRequest, setInlineRequest] = useState<InlineZyraRequest | null>(null);
+  const helpRef = useRef<HTMLDivElement>(null);
+  const openInlineHelp: NonNullable<PlaygroundBridge["openInline"]> = (question, quote) => {
+    const host = helpRef.current;
+    const conversation = host?.querySelector<HTMLElement>("[data-inline-zyra]");
+    if (!host?.isConnected || !conversation) return false;
+    setInlineRequest({ id: crypto.randomUUID(), ...(question?.trim() ? { question } : {}), ...(quote?.snippet ? { quote: {
+        snippet: quote.snippet.slice(0, 3000), chapterTitle: quote.title,
+        sectionTitle: quote.sectionTitle, surroundingText: quote.surroundingText,
+        blockType: quote.blockType, intent: quote.intent,
+      } } : {}) });
+    return true;
+  };
+  useEffect(() => {
+    if (!inlineRequest) return;
+    const frame = requestAnimationFrame(() => {
+      helpRef.current?.scrollIntoView({ block: "nearest", behavior: prefersAppReducedMotion() ? "auto" : "smooth" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [inlineRequest]);
+  const explainSelection = (snippet: string) => {
+    openInlineHelp("Jelaskan bagian kode Python ini.", { snippet: snippet.slice(0, 3000), blockType: "code", intent: "step_by_step" });
+  };
   const experience = useStudentExperience();
   const isDemo = experience.mode === "demo";
   const { localOnly, remote: useRemote } = selectPythonRuntime({ demo: isDemo, browserOnly, remoteAvailable: useRemoteTerminal });
   const session = account;
   const router = useRouter();
   const owner = learnerId ?? session?.user?.id;
+  const helpScopeKey = JSON.stringify([owner, courseId, draftKey]);
   const draft = useCodingDraft({ courseId, localOnly, draftKey: isDemo ? `demo:${experience.baseline.find(row => row.courseId === courseId)?.revision}:${draftKey}` : draftKey, learnerId: owner, initialCode: problem?.starterCode ?? initialCode, initialStdin });
   const [phase, setPhase] = useState<"idle" | "loading" | "running">("idle");
   const [executedInput, setExecutedInput] = useState<string | null>(null);
@@ -154,17 +187,17 @@ function CodingWorkspaceContent({ account, courseId, draftKey, initialCode = "",
     } catch { setError("Kode belum dapat dibuka di Playground. Salin kode terlebih dahulu."); }
   }
   const help = problem && surface ? { kind: "exercise" as const, problem: { problemId: problem.problemId, version: problem.version }, code: draft.code, stdin: draft.stdin, intent: "hint" as const, surface, ...(attemptId ? { attemptId } : {}), ...(executedCode === draft.code && executedInput === draft.stdin && execution ? { execution } : {}) } : { kind: "playground" as const, code: draft.code, stdin: interactive ? terminalHistory.join("\n") : draft.stdin, execution: executedCode === draft.code && (interactive || executedInput === draft.stdin) ? execution : null, intent: "review" as const };
-  const bridgeState = useRef({ help, setEditorCode });
+  const bridgeState = useRef({ help, setEditorCode, openInlineHelp });
   useEffect(() => {
-    bridgeState.current = { help, setEditorCode };
+    bridgeState.current = { help, setEditorCode, openInlineHelp };
   });
   useEffect(() => {
     if (!interactive || playgroundLink || !allowHelp || disabled || problem || surface) return;
     return registerPlaygroundBridge(courseId, () => {
       const context = bridgeState.current.help as Extract<typeof help, { kind: "playground" }>;
       return context.code === observedCode.current ? context : { ...context, code: observedCode.current, execution: null };
-    }, () => codeRevision.current, (code) => bridgeState.current.setEditorCode(code));
-  }, [interactive, playgroundLink, allowHelp, disabled, problem, surface, courseId, draftKey, owner]);
+    }, () => codeRevision.current, (code) => bridgeState.current.setEditorCode(code), (question, quote) => bridgeState.current.openInlineHelp(question, quote), helpScopeKey);
+  }, [interactive, playgroundLink, allowHelp, disabled, problem, surface, courseId, draftKey, owner, helpScopeKey]);
   const resetInteractive = () => {
     setEditorCode(initialCode);
     draft.setStdin("");
@@ -177,12 +210,10 @@ function CodingWorkspaceContent({ account, courseId, draftKey, initialCode = "",
   if (interactive) return <section className="@container/python w-full min-w-0 max-w-full space-y-(--related-gap) pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-0" aria-label="Playground Python">
     {/* Mobile segmented Code | Output switcher */}
     <div className="md:hidden">
-      <Tabs value={mobilePane} onValueChange={(value) => { const next = value as "code" | "output"; setMobilePane(next); if (next === "output") setTerminalOpen(true); }}>
-        <TabsList variant="inline" className="w-full">
-          <TabsTrigger value="code" className="flex-1">Kode</TabsTrigger>
-          <TabsTrigger value="output" className="flex-1">Output</TabsTrigger>
-        </TabsList>
-      </Tabs>
+      <ToggleGroup value={[mobilePane]} deselectable={false} onValueChange={(value) => { const next = value[0]; if (next !== "code" && next !== "output") return; setMobilePane(next); if (next === "output") setTerminalOpen(true); }} aria-label="Tampilan Playground" className="flex border-b border-border">
+        <Toggle value="code" className="min-h-11 flex-1 border-b-2 border-transparent text-body-sm font-medium data-pressed:border-primary data-pressed:text-primary focus-visible:outline-2 focus-visible:outline-ring">Kode</Toggle>
+        <Toggle value="output" className="min-h-11 flex-1 border-b-2 border-transparent text-body-sm font-medium data-pressed:border-primary data-pressed:text-primary focus-visible:outline-2 focus-visible:outline-ring">Output</Toggle>
+      </ToggleGroup>
     </div>
     <div ref={splitHost} style={{ "--split": `${split}%` } as CSSProperties} className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-background @min-[640px]/python:flex-row">
       <div className={cn("min-w-0 flex-col", mobilePane === "code" ? "flex" : "hidden md:flex", terminalOpen ? "@min-[640px]/python:w-(--split) @min-[640px]/python:shrink-0" : "flex-1")}>
@@ -192,8 +223,8 @@ function CodingWorkspaceContent({ account, courseId, draftKey, initialCode = "",
             {draft.saved && !draft.conflicted ? <span role="status" className="truncate text-body-xs text-muted-foreground">{draft.saved}</span> : null}
           </div>
           <div className="hidden shrink-0 items-center gap-1 md:flex">
-            <TooltipProvider><Tooltip><TooltipTrigger asChild><Button size="icon-sm" variant="ghost" aria-label="Reset" disabled={phase !== "idle"} onClick={resetInteractive}><RotateCcw className="size-3.5" /></Button></TooltipTrigger><TooltipContent>Reset</TooltipContent></Tooltip>
-            {playgroundLink && !browserOnly ? <Tooltip><TooltipTrigger asChild><Button size="icon-sm" variant="ghost" aria-label="Playground" onClick={handoff}><ExternalLink className="size-3.5" /></Button></TooltipTrigger><TooltipContent>Playground</TooltipContent></Tooltip> : null}</TooltipProvider>
+            <Tooltip><TooltipTrigger className={buttonVariants({ size: "icon-sm", variant: "ghost" })} aria-label="Reset" disabled={phase !== "idle"} onClick={resetInteractive}><RotateCcw className="size-3.5" /></TooltipTrigger><TooltipContent className="z-50 rounded-md border border-border bg-popover px-2 py-1 text-body-xs text-popover-foreground shadow-sm">Reset</TooltipContent></Tooltip>
+            {playgroundLink && !browserOnly ? <Tooltip><TooltipTrigger className={buttonVariants({ size: "icon-sm", variant: "ghost" })} aria-label="Playground" onClick={handoff}><ExternalLink className="size-3.5" /></TooltipTrigger><TooltipContent className="z-50 rounded-md border border-border bg-popover px-2 py-1 text-body-xs text-popover-foreground shadow-sm">Playground</TooltipContent></Tooltip> : null}
             <Button size="icon-sm" variant="ghost" aria-label={terminalOpen ? "Tutup terminal" : "Buka terminal"} aria-expanded={terminalOpen} aria-controls={inputId + "-terminal"} onClick={() => setTerminalOpen((open) => !open)}>{terminalOpen ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}</Button>
             {phase === "idle" ? <Button size="sm" className="min-w-[84px] bg-brand-secondary text-body-sm text-white hover:bg-brand-secondary/90 hover:shadow-none" onClick={run} disabled={draft.code.length > 64000}><Play className="size-3.5 fill-current" />Jalankan</Button> : <Button size="sm" className="min-w-[84px] text-body-sm" variant="outline" onClick={() => active.current?.abort()}><Square className="size-3.5 fill-current" />Stop</Button>}
           </div>
@@ -235,14 +266,13 @@ function CodingWorkspaceContent({ account, courseId, draftKey, initialCode = "",
         )}
       </div>
     </div>
-    {!playgroundLink && allowHelp ? <PythonPresets code={draft.code} hasError={executedCode === draft.code && ["syntax_error", "runtime_error", "timeout"].includes(execution?.status ?? "")} disabled={phase !== "idle"} onSelect={preset => openChatWithQuestion(preset.message)} /> : null}
     {draft.conflicted ? <div role="status" className="flex flex-wrap items-center gap-2 text-body-sm"><span>Kode di browser berbeda dari kode tersimpan. Simpan kode ini untuk mengganti kode tersimpan.</span><Button size="sm" className="text-body-sm" variant="outline" onClick={draft.keepLocal}>Simpan kode ini</Button></div> : null}
-    {playgroundLink && allowHelp ? <CodingHelp courseId={courseId} context={help} disabled={submitting} /> : null}
+    {allowHelp ? <div ref={helpRef} className="scroll-mt-16"><CodingHelp courseId={courseId} context={help} disabled={submitting || disabled} scopeKey={helpScopeKey} initialRequest={inlineRequest} /></div> : null}
   </section>;
   return <section className="min-w-0 max-w-full space-y-4" aria-label={problem ? `Latihan Python: ${problem.title}` : "Playground Python"}>
     {problem ? <div className="space-y-2"><h3 className="font-heading text-body-base font-bold">{problem.title}</h3><MarkdownRenderer content={problem.prompt} />{problem.publicTests.length ? <Collapsible className="text-body-sm"><CollapsibleTrigger className="group inline-flex cursor-pointer items-center gap-1.5 font-medium hover:text-foreground"><ChevronDown className="size-3.5 shrink-0 transition-transform duration-200 -rotate-90 group-data-[state=open]:rotate-0 motion-reduce:transition-none" aria-hidden="true" />Contoh input dan output</CollapsibleTrigger><CollapsibleContent><div className="mt-2 space-y-2">{problem.publicTests.map((test) => <div key={test.id} className="grid grid-cols-2 gap-2"><pre className="overflow-x-auto rounded-md bg-muted p-2"><span className="block text-body-xs text-muted-foreground">Input</span>{test.stdin}</pre><pre className="overflow-x-auto rounded-md bg-muted p-2"><span className="block text-body-xs text-muted-foreground">Output</span>{test.expectedStdout}</pre></div>)}</div></CollapsibleContent></Collapsible> : null}</div> : null}
     <PythonEditor value={draft.code} onChange={draft.setCode} onExplainSelection={allowHelp ? explainSelection : undefined} />
-    <div className="space-y-1.5"><label htmlFor={inputId} className="text-body-sm font-semibold">Input program</label><Textarea id={inputId} value={draft.stdin} onChange={(event) => draft.setStdin(event.target.value)} maxLength={8000} rows={2} className="font-mono text-code" placeholder="Satu nilai per baris untuk input()" /></div>
+    <div className="space-y-1.5"><label htmlFor={inputId} className="text-body-sm font-semibold">Input program</label><Textarea id={inputId} value={draft.stdin} onValueChange={draft.setStdin} maxLength={8000} rows={2} className="flex min-h-20 w-full resize-y rounded-lg border border-input bg-background px-3 py-2 font-mono text-code text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50" placeholder="Satu nilai per baris untuk input()" /></div>
     <div className="flex flex-wrap items-center gap-2">
       <Button size="sm" className="text-body-sm" onClick={run} disabled={phase !== "idle" || submitting || draft.code.length > 64000}><Play className="size-4" />Jalankan</Button>
       {phase !== "idle" ? <Button size="sm" className="text-body-sm" variant="outline" onClick={() => active.current?.abort()}><Square className="size-4" />Stop</Button> : null}
@@ -257,6 +287,6 @@ function CodingWorkspaceContent({ account, courseId, draftKey, initialCode = "",
     {feedback ? <div role="status" className="space-y-2 border-t border-border pt-3 text-body-sm"><p className="font-semibold">{verdictLabels[feedback.verdict]}</p><p>Percobaan {ordinal}. {feedback.passed} dari {feedback.total} kasus uji lolos.</p>{submittedCode !== draft.code ? <p className="text-body-xs text-muted-foreground">Pemeriksaan ini merujuk pada kode sebelum perubahan terakhir.</p> : null}{feedback.publicCases.filter((test) => !test.passed).map((test) => <div key={test.testId}><p>Kasus {test.testId}: {statusLabels[test.execution.status]}</p><pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-2">{test.execution.stderr || test.execution.stdout || "Tidak ada output"}</pre></div>)}</div> : null}
     {error ? <p role="alert" className="text-body-sm text-destructive">{error}</p> : null}
     {history.length ? <Collapsible className="text-body-sm"><CollapsibleTrigger className="group inline-flex cursor-pointer items-center gap-1.5 font-medium hover:text-foreground"><ChevronDown className="size-3.5 shrink-0 transition-transform duration-200 -rotate-90 group-data-[state=open]:rotate-0 motion-reduce:transition-none" aria-hidden="true" />Riwayat percobaan</CollapsibleTrigger><CollapsibleContent><ol className="mt-2 divide-y divide-border">{history.map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><span>Percobaan {item.ordinal}: {item.feedback ? verdictLabels[item.feedback.verdict] : "Masih diperiksa"}</span><Button size="sm" className="text-body-sm" variant="outline" disabled={submitting || phase !== "idle"} onClick={() => draft.setCode(item.code)}>Gunakan kode</Button></li>)}</ol></CollapsibleContent></Collapsible> : null}
-    {allowHelp ? <CodingHelp courseId={courseId} context={help} disabled={submitting} /> : null}
+    {allowHelp ? <div ref={helpRef} className="scroll-mt-16"><CodingHelp courseId={courseId} context={help} disabled={submitting || disabled} scopeKey={helpScopeKey} initialRequest={inlineRequest} /></div> : null}
   </section>;
 }

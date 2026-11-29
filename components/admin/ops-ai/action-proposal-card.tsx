@@ -1,7 +1,9 @@
 "use client";
 
+import { Button as SdkButton } from "@ui-sdk/react/button";
+
 import { useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/ui-sdk/button";
 import type {
   OpsAiActionProposalV2,
   OpsAiProposalStatus,
@@ -554,7 +556,7 @@ export function ActionProposalCard({
                   {tokenString}
                 </span>
               </div>
-              <button
+              <SdkButton
                 type="button"
                 onClick={() => handleCopyToken(tokenString)}
                 aria-label="Salin token aktivasi"
@@ -565,7 +567,7 @@ export function ActionProposalCard({
                 ) : (
                   <Copy className="size-3.5" />
                 )}
-              </button>
+              </SdkButton>
             </div>
           )}
         </div>
@@ -595,7 +597,7 @@ export function ActionProposalCard({
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-2">
           {rawJsonBlocks.length > 0 ? (
             <div className="flex items-center gap-1.5">
-              <button
+              <SdkButton
                 type="button"
                 onClick={() => setShowRawJson((prev) => !prev)}
                 aria-expanded={showRawJson}
@@ -607,10 +609,10 @@ export function ActionProposalCard({
                   <ChevronRight className="size-3.5" aria-hidden="true" />
                 )}
                 <span>Detail teknis</span>
-              </button>
+              </SdkButton>
 
               {showRawJson && (
-                <button
+                <SdkButton
                   type="button"
                   onClick={handleCopyJson}
                   aria-label="Salin detail JSON"
@@ -627,7 +629,7 @@ export function ActionProposalCard({
                       <span>Salin</span>
                     </>
                   )}
-                </button>
+                </SdkButton>
               )}
             </div>
           ) : (

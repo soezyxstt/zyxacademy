@@ -181,6 +181,7 @@ async function upload(request: Request, ctx: Context, section: "quiz" | "tryout"
   }
   if (!requestId) return invalid();
   form.set("examId", id);
+  form.set("questionId", questionId);
   const response = await uploadExamFile(new Request(request.url, { method: "POST", body: form }));
   if (!response.ok) return withoutCache(response);
   const result = uploadResultSchema.parse(await response.json());

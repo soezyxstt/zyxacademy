@@ -48,6 +48,15 @@ Client data ownership follows [data-fetching.md](data-fetching.md):
 - Server Components (RSC) handle initial page hydration and streaming boundaries; TanStack Query manages interactive client reads, optimistic updates, and mutation invalidation.
 - Request-scoped session and read deduplication avoid redundant database queries within a single request.
 
+### Shared Learning and AI UI (web)
+`@ui-sdk/react` primitives and the local `components/ui-sdk/` adapters provide controls for Zyra, Ops AI and inline learning conversations. `AiMessageRenderer` composes readable answer text, optional validated `uiSpec` and legacy canvas content through `AssessmentUiRenderer`, the renderer used by quizzes and solutions. `safeLearningUiSpecSchema` deeply validates the version 1 block-array subset: steps, disclosures, formulas, callouts, graphs, bounded 3D and supported simulation models. AI and Product `learning_ui` specs cannot carry raw HTML, JavaScript, image URLs or document assets; existing admitted visual families keep their own paths.
+
+Article selection opens a compact conversation after its source block; Playground selection and coaching use the same inline component beside the editor. Custom Ask only opens and focuses that local composer; selection presets send directly. Closing a thread stops its active request and retains its local messages under the same source anchor. Replies use the page's reading flow. A deterministic client rule selects the existing help intent from the explicit question and active host context, without a Tutor/Python selector. Generated code stays a proposal until the learner applies it through the guarded editor bridge. AI Markdown renders under a static code boundary so it cannot inherit or overwrite an Article example draft.
+
+Prompt execution propagates typed retry disposition through the Tutor harness, RAG result and inline stream. Pending requests keep their ID; confirmed failures permit a fresh ID only on an explicit retry. Unavailable receipts and uncertain outcomes do not invite a futile same-ID loop or an automatic redispatch. Context-change and quota errors retain distinct status and access checks.
+
+Requests bind the account, course and source context, preserve the request identity for recovery, and use owned server history. Server assessment, coding assistance, quota and replay policy remain authoritative. This web interaction contract is pending staging rollout; native clients retain their existing composer and reader flows. No new API, MCP tool, scope, consent or authoring schema is introduced by this interaction revision.
+
 ### Native Wrappers and Offline Reader
 - **Mobile (`apps/mobile`)**: Capacitor 7 shell loading the live origin with native bridges for FCM/APNs push notifications, local study reminders, camera restore recovery, OS share/files, haptics, pull-to-refresh, Android App Links (`/.well-known/assetlinks.json`), iOS Universal Links, and offline fallback (`/offline`).
 - **Desktop (`apps/desktop`)**: Tauri v2 shell with single-instance deep-link routing (`zyxacademy://`, `zyxacademy-nightly://`), persisted side-by-side window geometry, desktop push bridge, and signed `tauri-plugin-updater` / delta updates.
@@ -79,9 +88,11 @@ Source PDFs / Documents
   -> Flexible Revisions (stable-ID MCP edits, selective review reuse, atomic release, restore)
 ```
 
-- **Product V4 (default for Article & Diktat)**: Supports ordered scientific blocks, KaTeX math, typed `zyx-visual` Markdown embeds, sandboxed `interactive_document` widgets (with theme/resize/offscreen-pause messaging), source figure assets, and static 1 to 4 page Diktat PDFs.
+- **Product V4 (default for Article & Diktat)**: Supports ordered scientific blocks, KaTeX math, typed `zyx-visual` Markdown embeds, sandboxed `interactive_document` widgets (with theme/resize/offscreen-pause messaging), source figure assets, and static 1 to 4 page Diktat PDFs. The additive `learning_ui` visual uses `ui: { version: 1, blocks: [...] }`, a learning objective and a required text/table fallback, referenced through existing Article/Diktat `visual_ref` parts. Product and assessment versions remain unchanged; flashcards and V5 retain their schemas.
+- **Canonical learning UI print**: `learning-ui-static.ts` expands steps and disclosures, renders supported models at their default state, includes the complete model data and authored fallback, and binds the result to `zyx-learning-ui-static-v1` snapshots. Diktat `staticMarkdown`, lineage, hashes, canonical renderer identity and the A4 budget still apply. Oversized or invalid content fails the PDF request.
 - **V4 Verification and Review**: The default `logic` purpose checks structure, references, notation and supported models without a browser or PDF. Semantic review binds its exact receipt. An explicit `pdf` purpose prepares final Diktat artifacts through the configured renderer and reuses valid unchanged targets. Publication requires current logic and review plus exact canonical PDFs for included Diktats, with no screenshot, page-capture or visual-review gate. Legacy V2/V3 keep their separate policy.
 - **MCP Surface (`/api/mcp/authoring`)**: Streamable HTTP MCP server exposing authoring, assessment, and admin operations with OAuth PKCE consent, 4 default OAuth scopes plus explicit publication/admin grants, capability discovery, and operation receipts.
+- **Authoring distribution**: The live schema and playbooks describe the same `learning_ui` contract as canonical skill source 0.5.9. `authoring-skills.lock.json` binds server resources to an immutable mirror commit. Source changes, mirror publication, deployed server resources and installed host packages have separate release evidence.
 
 ## 5. Zyra AI Architecture and Multi-Provider Routing
 
@@ -104,11 +115,16 @@ All LLM requests route through Cloudflare AI Gateway (`CF_AI_GATEWAY_URL`, `CF_A
 - **Admin Ops Knowledge**: Separate `admin_ops_knowledge` Vectorize namespace and prebuilt `lib/admin-ops-ai/ops-docs-index.json` index curated documentation (`CURATED_ADMIN_KNOWLEDGE_ALLOWLIST`), never mixing with student tutoring namespaces.
 - **Zyra streaming & pedagogy**: Live SSE streaming with response progress indicators, KaTeX macro normalization, subtle follow-up quick actions, automatic AI thread titles, and in-memory per-session language overrides (bounded to 32 sessions).
 
+### Additive response and history contracts
+Optional `uiSpec` and SSE `data-ui` events extend the existing text/canvas flow. Clients validate UI before display and retain the text when a spec is absent or invalid. Tutor history writes `zyra-chat-sources-v3` when UI is present and still reads legacy source arrays and v2 canvas envelopes through the existing JSON field, without a database migration. Ops AI adds optional UI to `OpsAiMessageV2` and its account-scoped history. Tutor cache keys include the updated prompt/schema versions, and stored UI passes the same validation on read. Assessment safety checks cover structured UI as well as prose.
+
+Ops AI's internal `render_response_ui` tool returns a safe response spec to the web stream. It executes no domain mutation and adds no public MCP tool or scope. Citations, work traces and action proposals keep their existing authority and confirmation paths. This repository contract does not establish deployment or native renderer support.
+
 ## 6. Assessment, Coding, Discussions, and Scheduling
 
 - **Assessments**: Canonical `soal`, `asesmen`, `percobaan_asesmen`, and `jawaban_murid` with compatibility projections (`quiz_templates`, `student_quiz_attempts`). Timed quizzes accept timeout/late submissions and cap recorded duration at `timeLimitSeconds`; untimed quizzes omit deadlines.
 - **Live Classroom (`FEATURE_LIVE`)**: `workers/realtime` WebSocket sessions authenticated with `LIVE_HMAC_SECRET`.
-- **Python Learning**: Editable Python blocks in Articles, viewport-aware Playground editor, browser Pyodide runtime, staging WASI terminal via `workers/python-runtime`, explicit Submit grading (`CODING_BROWSER_PROVIDER`), and Zyra Python/Tutor coaching. See [coding-foundation.md](coding-foundation.md).
+- **Python Learning**: Editable Python blocks in Articles, viewport-aware Playground editor, browser Pyodide runtime, staging WASI terminal via `workers/python-runtime`, explicit Submit grading (`CODING_BROWSER_PROVIDER`), and contextual inline Zyra coaching. See [coding-foundation.md](coding-foundation.md) for the web interaction contract and rollout status.
 - **Discussions**: 13 PostgreSQL tables with GIN full-text search (`0041`), bilingual scoped channels, immutable retry keys, `@Zyra` AI dispatch with cooldowns, mention handles, and emoji status. See [discussions.md](discussions.md).
 - **Google Calendar Sync**: `google_calendar_sync` (`0040`) syncs personal offline OAuth calendars and the shared Zyx host primary calendar via daily queue dispatch and manual toolbar actions.
 

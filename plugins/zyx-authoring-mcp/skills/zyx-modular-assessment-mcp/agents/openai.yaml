@@ -1,0 +1,4 @@
+interface:
+  display_name: "Zyx Modular Assessment MCP"
+  short_description: "Author quiz and tryout steps, graphs and simulations"
+  default_prompt: "Use $zyx-modular-assessment-mcp to create or patch quiz and tryout questions with shared UI SDK steps, graphs and typed simulations. Check models, units and learner actions, and keep solution-only content in explanations. Use only the zyx-stg MCP connection; use advertised tool names and keep dotted operation arguments unchanged."

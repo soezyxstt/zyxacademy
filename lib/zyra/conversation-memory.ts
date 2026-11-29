@@ -43,14 +43,18 @@ export async function getConversationMemory(
   const activeTopic = reversed.length > 0 ? extractTopic(reversed) : null;
 
   return {
-    recentMessages: reversed.map((m) => ({
-      id: m.id,
-      role: m.role,
-      content: m.content,
-      sources: deserializeTutorMessageSources(m.sources).sources.filter((source): source is TutorSource =>
-        ["chapter", "ko", "question", "practice_question", "past_exam"].includes(source.type)),
-      createdAt: m.createdAt,
-    })),
+    recentMessages: reversed.map((m) => {
+      const metadata = deserializeTutorMessageSources(m.sources);
+      return {
+        id: m.id,
+        role: m.role,
+        content: m.content,
+        sources: metadata.sources.filter((source): source is TutorSource =>
+          ["chapter", "ko", "question", "practice_question", "past_exam"].includes(source.type)),
+        ...(m.role === "ai" && metadata.uiSpec ? { uiSpec: metadata.uiSpec } : {}),
+        createdAt: m.createdAt,
+      };
+    }),
     activeTopic,
     sessionId: input.sessionId,
     messageCount: messages.length,
