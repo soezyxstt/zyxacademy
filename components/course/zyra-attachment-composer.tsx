@@ -16,7 +16,8 @@ import {
 import type { ZyraMessageAttachment } from "@/lib/zyra/images/contracts";
 
 import { useStudentExperience } from "@/components/student-experience-provider";
-import { captureNativeQuestionPhoto, hasNativeCameraBridge, prepareQuestionImageFiles } from "@/lib/native/camera";
+import { DesktopCameraDialog } from "@/components/native/desktop-camera-dialog";
+import { canUseDesktopCamera, captureNativeQuestionPhoto, hasNativeCameraBridge, prepareQuestionImageFiles } from "@/lib/native/camera";
 import { usePullToRefreshLock } from "@/hooks/use-pull-to-refresh-lock";
 import { consumeRestoredCameraPayload, ZYX_CAMERA_RESTORED_EVENT } from "@/lib/native/camera-recovery";
 
@@ -205,6 +206,7 @@ export const ZyraAttachmentComposer = React.forwardRef<ZyraAttachmentComposerHan
     onRestoreDraftBodyRef.current = onRestoreDraftBody;
   }, [getDraftBody, onRestoreDraftBody]);
 
+  const [desktopCameraOpen, setDesktopCameraOpen] = React.useState(false);
   const openCameraDialog = React.useCallback(() => {
     if (disabled) return;
     if (hasNativeCameraBridge()) {
@@ -222,6 +224,7 @@ export const ZyraAttachmentComposer = React.forwardRef<ZyraAttachmentComposerHan
       });
       return;
     }
+    if (canUseDesktopCamera()) { setDesktopCameraOpen(true); return; }
     cameraInputRef.current?.click();
   }, [disabled, addPreparedFiles, courseId]);
 
@@ -290,6 +293,9 @@ export const ZyraAttachmentComposer = React.forwardRef<ZyraAttachmentComposerHan
       onDragOver={(event) => event.preventDefault()}
       onDrop={handleDrop}
     >
+      {desktopCameraOpen && <DesktopCameraDialog open onOpenChange={setDesktopCameraOpen} onPhoto={(photo) => {
+        if (!disabled) addPreparedFiles([photo]);
+      }} onPickFile={() => { if (!disabled) inputRef.current?.click(); }} />}
       <input
         ref={inputRef}
         type="file"

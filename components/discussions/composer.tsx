@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, type ChangeEvent, type ComponentType, type
 import Image from "next/image";
 import { useTranslations } from "@/lib/i18n/client";
 import { AlertCircle, AtSign, Bold, Camera, Check, CircleHelp, Code2, ImageOff, ImagePlus, Italic, Link2, List, Loader2, MoreHorizontal, RotateCcw, Send, Sigma, X } from "lucide-react";
-import { captureNativeQuestionPhoto, hasNativeCameraBridge, prepareQuestionImageFiles } from "@/lib/native/camera";
+import { DesktopCameraDialog } from "@/components/native/desktop-camera-dialog";
+import { canUseDesktopCamera, captureNativeQuestionPhoto, hasNativeCameraBridge, prepareQuestionImageFiles } from "@/lib/native/camera";
 import { hapticError, hapticSuccess } from "@/lib/native/haptics";
 import { usePullToRefreshLock } from "@/hooks/use-pull-to-refresh-lock";
 import { consumeRestoredCameraPayload, ZYX_CAMERA_RESTORED_EVENT } from "@/lib/native/camera-recovery";
@@ -314,6 +315,8 @@ export function DiscussionComposer({ draft, update, channelId, questionId, zyraU
     void addFiles(files);
   }
 
+  const [desktopCameraOpen, setDesktopCameraOpen] = useState(false);
+
   function openCamera() {
     if (editingDisabled || draft.images.length >= MAX_IMAGES) return;
     if (hasNativeCameraBridge()) {
@@ -345,6 +348,7 @@ export function DiscussionComposer({ draft, update, channelId, questionId, zyraU
       });
       return;
     }
+    if (canUseDesktopCamera()) { setDesktopCameraOpen(true); return; }
     cameraRef.current?.click();
   }
 
@@ -483,6 +487,9 @@ export function DiscussionComposer({ draft, update, channelId, questionId, zyraU
             {canAskZyra && zyraUnscoped !== undefined && <p>{t(viewer.role === "student" ? zyraUnscoped ? "zyraUnscopedFreeText" : "zyraFreeText" : "zyraImages")}</p>}
             {canAskZyra && viewer.role === "student" && <p>{t("zyraQuota")}</p>}
           </PopoverContent></Popover>
+          {desktopCameraOpen && <DesktopCameraDialog open onOpenChange={setDesktopCameraOpen} onPhoto={(photo) => {
+            if (!editingDisabled) void addFiles([photo]);
+          }} onPickFile={() => { if (!editingDisabled) fileRef.current?.click(); }} />}
           {onUpload && <><ToolButton label={t("takePhoto")} icon={Camera} disabled={editingDisabled || draft.images.length >= MAX_IMAGES} onClick={openCamera} />
           <input ref={cameraRef} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={editingDisabled} className="sr-only" tabIndex={-1} onChange={pickImages} />
           <ToolButton label={t("addImage")} icon={ImagePlus} disabled={editingDisabled || draft.images.length >= MAX_IMAGES} onClick={() => fileRef.current?.click()} />
