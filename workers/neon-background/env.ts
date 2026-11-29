@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { resolveQueueProvider } from "@/lib/queue/provider";
+import { resolveQueueProvider } from "../../lib/queue/provider.ts";
 
 const optionalString = z.preprocess(
   (value) => typeof value === "string" && value.trim().length === 0 ? undefined : value,
