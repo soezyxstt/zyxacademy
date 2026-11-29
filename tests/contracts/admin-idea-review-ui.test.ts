@@ -77,6 +77,6 @@ describe("Admin Idea review workspace contract", () => {
     expect(staging).toContain("tx.delete(reviewItemBundle)");
     expect(staging).toContain("tx.delete(imporBundle)");
     expect(staging.slice(staging.indexOf("export async function discardIdeaBundleDraft"))).toContain("return db.transaction");
-    expect(source("db/schema.ts")).toContain('"withdrawn" | "discarding"');
+    expect(source("db/schema/academic-content.ts")).toContain('"withdrawn" | "discarding"');
   });
 });

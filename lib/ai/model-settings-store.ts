@@ -39,9 +39,16 @@ export type ModelSettingsReader = (
 ) => Promise<StoredModelSettingRow | null>;
 
 let testReaderOverride: ModelSettingsReader | null = null;
+const MODEL_SETTING_CACHE_TTL_MS = 15_000;
+const modelSettingCache = new Map<ModelFeature, { row: StoredModelSettingRow | null; expiresAt: number }>();
 
 export function setModelSettingsReaderForTests(reader: ModelSettingsReader | null): void {
   testReaderOverride = reader;
+  modelSettingCache.clear();
+}
+
+export function clearModelSettingsCache(): void {
+  modelSettingCache.clear();
 }
 
 const PLACEHOLDER_DATABASE_URL =
@@ -75,6 +82,11 @@ async function readStoredModelSetting(
   if (testReaderOverride) {
     return await testReaderOverride(feature) ?? await testReaderOverride("global-default");
   }
+  const now = Date.now();
+  const cached = modelSettingCache.get(feature);
+  if (cached && cached.expiresAt > now) {
+    return cached.row;
+  }
   const handle = await resolveDatabaseHandle();
   if (!handle) {
     return null;
@@ -83,7 +95,11 @@ async function readStoredModelSetting(
     .select()
     .from(handle.aiModelSettings)
     .where(inArray(handle.aiModelSettings.feature, [feature, "global-default"]));
-  return rows.find(row => row.feature === feature) ?? rows.find(row => row.feature === "global-default") ?? null;
+  const resolved = rows.find(row => row.feature === feature) ?? rows.find(row => row.feature === "global-default") ?? null;
+  if (process.env.NODE_ENV !== "test") {
+    modelSettingCache.set(feature, { row: resolved, expiresAt: now + MODEL_SETTING_CACHE_TTL_MS });
+  }
+  return resolved;
 }
 
 /** Read on each new request so all instances see committed admin changes. */
@@ -192,7 +208,7 @@ export async function saveModelSetting(input: {
   if (new Set(identities).size !== 3) throw new Error("Pilih tiga model berbeda.");
   const available = await selectorCatalog();
 
-  return db.transaction(async (tx) => {
+  const saved = await db.transaction(async (tx) => {
     const [existing] = await tx
       .select()
       .from(aiModelSettings)
@@ -250,6 +266,8 @@ export async function saveModelSetting(input: {
     }
     return updated[0];
   });
+  modelSettingCache.clear();
+  return saved;
 }
 
 export async function resetModelSetting(input: {
@@ -299,4 +317,5 @@ export async function resetModelSetting(input: {
       throw new ModelSettingConflictError();
     }
   });
+  modelSettingCache.clear();
 }

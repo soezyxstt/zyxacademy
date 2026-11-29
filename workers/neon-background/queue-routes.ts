@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { queueTaskCheckpoints } from "@/db/schema";
 import { queueJobs } from "@/jobs/define-job";
 import { enqueueTask, prepareTask } from "@/lib/queue/cloud-tasks";
+import { resolveQueueProvider } from "@/lib/queue/provider";
 import { cronWindow, isCronJobName } from "@/lib/queue/cron";
 import { runQueueJob } from "@/lib/queue/run-job";
 import { logProductV4QueueFailure, PRODUCT_V4_QUEUE_EVENT } from "@/lib/compute/product-v4-diagnostics";
@@ -14,7 +15,7 @@ const verifier = new OAuth2Client();
 
 async function authorize(c: Context) {
   const environment = process.env.ZYX_ENVIRONMENT;
-  if ((environment !== "staging" && environment !== "production") || process.env.QUEUE_PROVIDER !== "cloud-tasks") return;
+  if ((environment !== "staging" && environment !== "production") || resolveQueueProvider() !== "cloud-tasks") return;
   const audience = process.env.WORKER_ORIGIN || process.env.INNGEST_SERVE_ORIGIN;
   const bearer = c.req.header("Authorization");
   if (!audience || !bearer?.startsWith("Bearer ") || process.env.NODE_ENV === "test") return;

@@ -44,7 +44,7 @@ const SOURCE_FILE_REGEX = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
 const MODULE_EXT_REGEX = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
 const DESKTOP_UI_PATH_REGEX = /^features\/[^/]+\/ui\/desktop(?:\/|$)/;
 const MOBILE_UI_PATH_REGEX = /^features\/[^/]+\/ui\/mobile(?:\/|$)/;
-const DB_PATH_REGEX = /^db(?:\/|$)/;
+const DB_PATH_REGEX = /^(?:db|lib\/db)(?:\/|$)/;
 
 interface ExtractedImport {
   specifier: string;

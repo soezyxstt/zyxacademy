@@ -6,6 +6,7 @@ import { hasPeran } from "@/lib/auth/authorization";
 import { syncGoogleSpreadsheet } from "@/lib/google-sheets";
 
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import { exportSpreadsheets } from "@/db/schema";
 import { eq } from "drizzle-orm";
 
@@ -20,7 +21,7 @@ export async function GET(req: Request) {
   if (!id || !type || !["form", "quiz", "pka"].includes(type)) {
     return NextResponse.json({ error: "Invalid entity" }, { status: 400 });
   }
-  const sheet = await db.query.exportSpreadsheets.findFirst({
+  const sheet = await relational(db).query.exportSpreadsheets.findFirst({
     columns: { spreadsheetUrl: true },
     where: eq(exportSpreadsheets.id, `${type}_${id}`),
   });

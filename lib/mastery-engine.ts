@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import {
   studentConceptMastery,
   studentChapterMastery,
@@ -67,7 +68,7 @@ export class MasteryEngine {
     for (const [conceptName, evidenceList] of conceptEvidenceMap.entries()) {
       const metrics = this.calculateConceptMetrics(evidenceList, now);
 
-      const existing = await db.query.studentConceptMastery.findFirst({
+      const existing = await relational(db).query.studentConceptMastery.findFirst({
         where: and(
           eq(studentConceptMastery.studentId, studentId),
           eq(studentConceptMastery.courseId, courseId),
@@ -188,7 +189,7 @@ export class MasteryEngine {
         chapterTrend = "declining";
       }
 
-      const existingChapter = await db.query.studentChapterMastery.findFirst({
+      const existingChapter = await relational(db).query.studentChapterMastery.findFirst({
         where: and(
           eq(studentChapterMastery.studentId, studentId),
           eq(studentChapterMastery.chapterId, chapterId)

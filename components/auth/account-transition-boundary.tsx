@@ -7,8 +7,11 @@ import { Loader2 } from "lucide-react";
 import { isRemoteAccountTransitionPending, subscribeRemoteAccountTransition } from "@/lib/auth/account-transition-state";
 import { installAccountTransitionInteractionGuard } from "@/lib/auth/account-transition-interaction";
 import { normalizeLocale } from "@/lib/i18n/locale";
-import commonId from "@/messages/id/common.json";
-import commonEn from "@/messages/en/common.json";
+
+const SWITCHING_LABELS = {
+  id: "Berganti akun...",
+  en: "Switching accounts...",
+} as const;
 
 const serverSnapshot = () => false;
 
@@ -27,8 +30,7 @@ export function AccountTransitionBoundary() {
   if (!pending) return null;
   // QueryProvider sits above LocaleProvider. Read the existing rendered locale
   // only for this client-only status, without changing the server provider tree.
-  const label = normalizeLocale(document.documentElement.lang) === "en"
-    ? commonEn.accounts.switching : commonId.accounts.switching;
+  const label = SWITCHING_LABELS[normalizeLocale(document.documentElement.lang) ?? "id"];
   return createPortal(
     <div
       role="status"

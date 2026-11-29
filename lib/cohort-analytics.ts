@@ -16,7 +16,7 @@ import {
   questionOptionStats,
   user,
 } from "@/db/schema";
-import { and, desc, eq, gt, gte, inArray, sql, count, avg } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, ne, sql, count, avg } from "drizzle-orm";
 import { QUESTION_TOTAL_INDEX } from "@/lib/option-stats";
 import { checkAnswerCorrectness, questionAnswerType } from "@/lib/gamification/question-grading";
 
@@ -510,7 +510,7 @@ export async function computeSnapshotPayload(courseId: string): Promise<Snapshot
     engagement: { quizParticipationPct, flashcardAdherencePct: 0 },
   };
 
-  // Upsert snapshot row
+  // Upsert today's snapshot and prune older daily rows (only the latest snapshot is read).
   await db
     .insert(courseAnalyticsSnapshots)
     .values({
@@ -524,6 +524,9 @@ export async function computeSnapshotPayload(courseId: string): Promise<Snapshot
       target: [courseAnalyticsSnapshots.courseId, courseAnalyticsSnapshots.date],
       set: { payload: payload as unknown as Record<string, unknown>, createdAt: now },
     });
+  await db
+    .delete(courseAnalyticsSnapshots)
+    .where(and(eq(courseAnalyticsSnapshots.courseId, courseId), ne(courseAnalyticsSnapshots.date, today)));
 
   return payload;
 }

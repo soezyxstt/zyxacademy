@@ -62,6 +62,25 @@ const catalogLoaders: Record<Locale, Record<string, CatalogLoader>> = {
   },
 };
 
+export const ROOT_SHARED_NAMESPACES = [
+  "core", "common", "auth", "ui", "notifications", "search", "publicForms", "consent",
+] as const;
+
+export const MARKETING_NAMESPACES = ["marketing"] as const;
+
+export const STUDENT_NAMESPACES = [
+  "student", "studentCourse", "studentExtras", "learning", "zyra", "discussions", "onboarding", "schedule",
+] as const;
+
+export const TUTOR_NAMESPACES = [
+  "tutor", "student", "studentCourse", "learning", "zyra", "discussions", "onboarding", "schedule", "adminAcademic", "adminEval",
+] as const;
+
+export const ADMIN_NAMESPACES = [
+  "admin", "adminAcademic", "adminReviewProduct", "adminOps", "adminEval", "adminForms", "adminMedia",
+  "schedule", "discussions", "learning", "zyra", "studentCourse", "tutor", "student", "studentExtras", "marketing",
+] as const;
+
 export const DEFAULT_NAMESPACES = [
   "core", "common", "auth", "student", "studentCourse", "studentExtras",
   "learning", "zyra", "admin", "adminAcademic", "adminReviewProduct", "adminOps", "adminEval",
@@ -75,7 +94,7 @@ export async function loadCatalog(locale: Locale, namespace: string): Promise<Me
   return (await load()).default;
 }
 
-export async function loadMessages(locale: Locale, namespaces?: string[]): Promise<Record<string, MessageCatalog>> {
+export async function loadMessages(locale: Locale, namespaces?: readonly string[]): Promise<Record<string, MessageCatalog>> {
   const selectedNamespaces = namespaces ?? DEFAULT_NAMESPACES;
   const entries = await Promise.all(selectedNamespaces.map(async (namespace) => {
     return [namespace, await loadCatalog(locale, namespace)] as const;

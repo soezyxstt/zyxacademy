@@ -17,4 +17,22 @@ test("authenticated compute can relay both the daily cron and manual calendar ev
   }
   expect(relayed).toEqual(["google-calendar-sync-cron", "google-calendar/sync.requested", "ai-model-catalog-cron"]);
   expect((await POST(new Request("https://fixture.test/api/internal/queue", { method: "POST" }))).status).toBe(401);
+
+  for (const provider of [undefined, "inngest"] as const) {
+    if (provider === undefined) delete process.env.QUEUE_PROVIDER;
+    else process.env.QUEUE_PROVIDER = provider;
+    const response = await POST(new Request("https://fixture.test/api/internal/queue", {
+      method: "POST",
+      headers: { Authorization: "Bearer fixture-relay-secret", "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "google-calendar-sync-cron", id: `fixture-compat-${provider ?? "unset"}`, data: {} }),
+    }));
+    expect(response.status).toBe(200);
+  }
+
+  process.env.QUEUE_PROVIDER = "noop";
+  expect((await POST(new Request("https://fixture.test/api/internal/queue", {
+    method: "POST",
+    headers: { Authorization: "Bearer fixture-relay-secret", "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "google-calendar-sync-cron", id: "fixture-noop", data: {} }),
+  }))).status).toBe(404);
 });

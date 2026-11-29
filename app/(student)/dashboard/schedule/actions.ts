@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "node:crypto";
 import { db } from "@/db";
+import { relational, relationalTx } from "@/db/relational";
 import {
   user,
   groups,
@@ -158,7 +159,7 @@ export async function getScheduleData(weekOffset = 0, courseId?: string) {
   }
   const courseIds = selectedCourse?.allIds;
 
-  const dbUser = await db.query.user.findFirst({
+  const dbUser = await relational(db).query.user.findFirst({
     where: eq(user.id, currentUser.id),
   });
 
@@ -181,7 +182,7 @@ export async function getScheduleData(weekOffset = 0, courseId?: string) {
 
   // ── STUDENT ROLE DATA ───────────────────────────────────────────────────────
   // 1. Get student study groups (including courses linked directly or via enrollment tokens)
-  const myMemberships = await db.query.groupMembers.findMany({
+  const myMemberships = await relational(db).query.groupMembers.findMany({
     where: and(
       eq(groupMembers.userId, dbUser.id),
       courseIds
@@ -314,7 +315,7 @@ export async function getScheduleData(weekOffset = 0, courseId?: string) {
       ),
     )
     : legacyTutorIds ? inArray(tutorSlots.tutorId, legacyTutorIds) : undefined;
-  const allTutorSlots = await db.query.tutorSlots.findMany({
+  const allTutorSlots = await relational(db).query.tutorSlots.findMany({
     where: and(
       isNotNull(tutorSlots.sessionDate),
       gte(tutorSlots.sessionDate, viewWeekStart),
@@ -395,7 +396,7 @@ export async function getScheduleData(weekOffset = 0, courseId?: string) {
 
   // 4. Get bookings made by the student's groups
   const groupBookings = myGroupIds.length
-    ? await db.query.bookings.findMany({
+    ? await relational(db).query.bookings.findMany({
         where: and(
           inArray(bookings.groupId, myGroupIds),
           courseIds ? inArray(bookings.courseId, courseIds) : undefined,
@@ -589,7 +590,7 @@ export async function collaborativeBookSlot(
   const client = (options?.executor ?? db) as typeof db;
 
   if (options?.executor && options?.actorId?.trim()) {
-    const dbUser = await client.query.user.findFirst({
+    const dbUser = await relational(client).query.user.findFirst({
       where: eq(user.id, options.actorId.trim()),
     });
     if (!dbUser) {
@@ -616,7 +617,7 @@ export async function collaborativeBookSlot(
 
     const { notification, ...result } = await client.transaction(async (tx) => {
       // 1. Verify student membership in group inside transaction (TOCTOU guard)
-      const membership = await tx.query.groupMembers.findFirst({
+      const membership = await relationalTx(tx).query.groupMembers.findFirst({
         where: and(
           eq(groupMembers.groupId, groupId),
           eq(groupMembers.userId, currentUser.id)
@@ -628,7 +629,7 @@ export async function collaborativeBookSlot(
       }
 
       // 2. Verify slot exists inside transaction (TOCTOU guard)
-      const slot = await tx.query.tutorSlots.findFirst({
+      const slot = await relationalTx(tx).query.tutorSlots.findFirst({
         where: eq(tutorSlots.id, slotId),
         with: {
           tutor: true,
@@ -735,7 +736,7 @@ export async function collaborativeBookSlot(
       // 8. Weekly quota restriction removed: groups may book multiple sessions per week up to their total package quota.
 
       // The partial unique index also guards concurrent claims.
-      const existingBooking = await tx.query.bookings.findFirst({
+      const existingBooking = await relationalTx(tx).query.bookings.findFirst({
         where: and(eq(bookings.slotId, slotId), occupiesTutorSlot()),
       });
 
@@ -943,7 +944,7 @@ export async function collaborativeMoveSlot(
   const client = (options?.executor ?? db) as typeof db;
 
   if (options?.executor && options?.actorId?.trim()) {
-    const dbUser = await client.query.user.findFirst({
+    const dbUser = await relational(client).query.user.findFirst({
       where: eq(user.id, options.actorId.trim()),
     });
     if (!dbUser) {
@@ -956,7 +957,7 @@ export async function collaborativeMoveSlot(
 
   try {
     const { notification, ...result } = await client.transaction(async (tx) => {
-      const booking = await tx.query.bookings.findFirst({
+      const booking = await relationalTx(tx).query.bookings.findFirst({
         where: eq(bookings.id, bookingId),
         with: {
           group: true,
@@ -974,7 +975,7 @@ export async function collaborativeMoveSlot(
       }
 
       // 1. Verify membership
-      const membership = await tx.query.groupMembers.findFirst({
+      const membership = await relationalTx(tx).query.groupMembers.findFirst({
         where: and(
           eq(groupMembers.groupId, booking.groupId),
           eq(groupMembers.userId, currentUser.id)
@@ -996,7 +997,7 @@ export async function collaborativeMoveSlot(
 
 
       // 4. Verify new slot
-      const newSlot = await tx.query.tutorSlots.findFirst({
+      const newSlot = await relationalTx(tx).query.tutorSlots.findFirst({
         where: eq(tutorSlots.id, newSlotId),
         with: {
           tutor: true,
@@ -1043,7 +1044,7 @@ export async function collaborativeMoveSlot(
       }
 
       // 7. Verify FCFS for new slot
-      const existing = await tx.query.bookings.findFirst({
+      const existing = await relationalTx(tx).query.bookings.findFirst({
         where: and(eq(bookings.slotId, newSlotId), occupiesTutorSlot()),
       });
 
@@ -1216,7 +1217,7 @@ export async function collaborativeCancelSlot(bookingId: string) {
 
   try {
     const { notification, ...result } = await db.transaction(async (tx) => {
-      const booking = await tx.query.bookings.findFirst({
+      const booking = await relationalTx(tx).query.bookings.findFirst({
         where: eq(bookings.id, bookingId),
         with: {
           group: true,
@@ -1229,7 +1230,7 @@ export async function collaborativeCancelSlot(bookingId: string) {
         return { success: false, error: "Jadwal tutorial tidak ditemukan" };
       }
 
-      const membership = await tx.query.groupMembers.findFirst({
+      const membership = await relationalTx(tx).query.groupMembers.findFirst({
         where: and(
           eq(groupMembers.groupId, booking.groupId),
           eq(groupMembers.userId, currentUser.id)
@@ -1411,14 +1412,14 @@ export async function updatePreSessionContextAction(
   }
 
   try {
-    const booking = await db.query.bookings.findFirst({
+    const booking = await relational(db).query.bookings.findFirst({
       where: eq(bookings.id, targetBookingId),
     });
     if (!booking) {
       return { success: false, error: "Jadwal tutorial tidak ditemukan." };
     }
 
-    const membership = await db.query.groupMembers.findFirst({
+    const membership = await relational(db).query.groupMembers.findFirst({
       where: and(
         eq(groupMembers.groupId, booking.groupId),
         eq(groupMembers.userId, currentUser.id),
@@ -1513,7 +1514,7 @@ export async function updatePreSessionData(
   const currentUser = await requireUser();
 
   try {
-    const booking = await db.query.bookings.findFirst({
+    const booking = await relational(db).query.bookings.findFirst({
       where: eq(bookings.id, bookingId),
     });
 
@@ -1521,7 +1522,7 @@ export async function updatePreSessionData(
       return { success: false, error: "Jadwal tutorial tidak ditemukan" };
     }
 
-    const membership = await db.query.groupMembers.findFirst({
+    const membership = await relational(db).query.groupMembers.findFirst({
       where: and(
         eq(groupMembers.groupId, booking.groupId),
         eq(groupMembers.userId, currentUser.id)
@@ -1626,7 +1627,7 @@ export async function submitRescheduleTicket(
   try {
     const { notification, ...result } = await db.transaction(async (tx) => {
       await lockScheduleEntity(tx, "ticket", bookingId);
-      const booking = await tx.query.bookings.findFirst({
+      const booking = await relationalTx(tx).query.bookings.findFirst({
         where: eq(bookings.id, bookingId),
         with: {
           slot: true,
@@ -1637,7 +1638,7 @@ export async function submitRescheduleTicket(
         return { success: false, error: "Jadwal tutorial tidak ditemukan" };
       }
 
-      const membership = await tx.query.groupMembers.findFirst({
+      const membership = await relationalTx(tx).query.groupMembers.findFirst({
         where: and(
           eq(groupMembers.groupId, booking.groupId),
           eq(groupMembers.userId, currentUser.id)
@@ -1783,7 +1784,7 @@ export async function sendTicketMessage(ticketId: string, message: string) {
   const currentUser = await requireUser();
 
   try {
-    const ticket = await db.query.bookingRescheduleTickets.findFirst({
+    const ticket = await relational(db).query.bookingRescheduleTickets.findFirst({
       where: eq(bookingRescheduleTickets.id, ticketId),
     });
 
@@ -1791,7 +1792,7 @@ export async function sendTicketMessage(ticketId: string, message: string) {
       return { success: false, error: "Tiket tidak ditemukan" };
     }
 
-    const booking = await db.query.bookings.findFirst({
+    const booking = await relational(db).query.bookings.findFirst({
       where: eq(bookings.id, ticket.bookingId),
       columns: { groupId: true, courseId: true },
       with: { slot: { columns: { tutorId: true } } },
@@ -1801,7 +1802,7 @@ export async function sendTicketMessage(ticketId: string, message: string) {
       return { success: false, error: "Jadwal tutorial tidak ditemukan" };
     }
 
-    const membership = await db.query.groupMembers.findFirst({
+    const membership = await relational(db).query.groupMembers.findFirst({
       where: and(
         eq(groupMembers.groupId, booking.groupId),
         eq(groupMembers.userId, currentUser.id)
@@ -1894,7 +1895,7 @@ export async function tutorCompleteSession(
   const currentUser = await requireUser();
 
   try {
-    const booking = await db.query.bookings.findFirst({
+    const booking = await relational(db).query.bookings.findFirst({
       where: eq(bookings.id, bookingId),
       with: {
         slot: true,
@@ -2044,7 +2045,7 @@ export async function completeTutorSessionAction(
   }
 
   try {
-    const booking = await db.query.bookings.findFirst({
+    const booking = await relational(db).query.bookings.findFirst({
       where: eq(bookings.id, targetBookingId),
       with: { slot: true },
     });

@@ -8,7 +8,9 @@ test("demo routes use the app transition, including localized routes and reduced
     expect(getTransitionConfig(route, false)).toEqual({ duration: 0.2, initialY: 6, isStudent: true });
     expect(getTransitionConfig(route, true)).toEqual({ duration: 0, initialY: 0, isStudent: true });
   }
-  expect(readFileSync("components/ui/page-transition.tsx", "utf8")).toContain("initial={reduceMotion || isAppSurface ? false");
+  const transitionSource = readFileSync("components/ui/page-transition.tsx", "utf8");
+  expect(transitionSource).toContain("if (reduceMotion || isAppSurface)");
+  expect(transitionSource).toContain('<div data-page-transition="" className="min-w-0">');
   for (const route of ["/demonstration", "/en/demonstration", "/en/demo-other"]) {
     expect(getTransitionConfig(route, false).isStudent).toBe(false);
   }

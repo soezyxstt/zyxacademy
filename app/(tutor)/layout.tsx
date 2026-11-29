@@ -19,6 +19,9 @@ import { CommandMenuProvider } from "@/components/command-menu";
 import { PushPermissionInit } from "@/components/notifications/push-permission-init";
 import { AppDownloadReminder } from "@/components/native/app-download-reminder";
 import { getDownloadChannel } from "@/lib/native/published-release";
+import { LocaleMessagesScope } from "@/components/providers/locale-provider";
+import { TUTOR_NAMESPACES } from "@/lib/i18n/catalogs";
+import { getAppLocale, getAppMessages } from "@/lib/i18n/server";
 
 export default async function TutorLayout({ children }: { children: ReactNode }) {
   const session = await getAuthSession();
@@ -28,7 +31,11 @@ export default async function TutorLayout({ children }: { children: ReactNode })
   const isAuthorized = await hasAnyPeran(session.user.id, ["tutor"], { allowAdmin: false });
   if (!isAuthorized) redirect("/");
 
-  const accessible = await listTutorAccessibleCourses(session.user.id, { allowAdmin: false });
+  const [locale, accessible] = await Promise.all([
+    getAppLocale(),
+    listTutorAccessibleCourses(session.user.id, { allowAdmin: false }),
+  ]);
+  const messagesPromise = getAppMessages(locale, TUTOR_NAMESPACES);
 
   let assignedCourses: AssignedTutorCourse[] = [];
   if (accessible.length > 0) {
@@ -37,26 +44,26 @@ export default async function TutorLayout({ children }: { children: ReactNode })
       .map((c) => c.legacyCourseId ?? c.courseId)
       .filter((id): id is string => Boolean(id));
 
-    const mkRows = await db
-      .select({
-        id: mataKuliah.id,
-        title: mataKuliah.title,
-        code: mataKuliah.code,
-        legacyCourseId: mataKuliah.legacyCourseId,
-      })
-      .from(mataKuliah)
-      .where(inArray(mataKuliah.id, canonicalIds));
-
-    const legacyRows =
+    const [mkRows, legacyRows] = await Promise.all([
+      db
+        .select({
+          id: mataKuliah.id,
+          title: mataKuliah.title,
+          code: mataKuliah.code,
+          legacyCourseId: mataKuliah.legacyCourseId,
+        })
+        .from(mataKuliah)
+        .where(inArray(mataKuliah.id, canonicalIds)),
       legacyIds.length > 0
-        ? await db
+        ? db
             .select({
               id: courses.id,
               title: courses.title,
             })
             .from(courses)
             .where(inArray(courses.id, legacyIds))
-        : [];
+        : Promise.resolve([]),
+    ]);
 
     const mkMap = new Map(mkRows.map((m) => [m.id, m]));
     const legacyMap = new Map(legacyRows.map((l) => [l.id, l]));
@@ -75,7 +82,10 @@ export default async function TutorLayout({ children }: { children: ReactNode })
     });
   }
 
+  const messages = await messagesPromise;
+
   return (
+    <LocaleMessagesScope initialLocale={locale} messages={messages}>
     <GuidedTourProvider role="tutor" courseId={assignedCourses[0]?.courseId ?? null}>
     <CommandMenuProvider>
       <ApplicationShell
@@ -90,5 +100,6 @@ export default async function TutorLayout({ children }: { children: ReactNode })
       </ApplicationShell>
     </CommandMenuProvider>
     </GuidedTourProvider>
+    </LocaleMessagesScope>
   );
 }

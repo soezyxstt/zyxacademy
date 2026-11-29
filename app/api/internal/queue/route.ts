@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { enqueueTask } from "@/lib/queue/cloud-tasks";
+import { resolveQueueProvider } from "@/lib/queue/provider";
 
 const childEvent = z.object({
   name: z.enum([
@@ -21,7 +22,7 @@ const childEvent = z.object({
 }).strict();
 
 export async function POST(request: Request) {
-  if (process.env.QUEUE_PROVIDER !== "cloud-tasks") return new Response(null, { status: 404 });
+  if (resolveQueueProvider() !== "cloud-tasks") return new Response(null, { status: 404 });
   const secret = process.env.COMPUTE_SERVICE_SECRET;
   const received = Buffer.from(request.headers.get("Authorization") ?? "");
   const expected = Buffer.from(`Bearer ${secret ?? ""}`);

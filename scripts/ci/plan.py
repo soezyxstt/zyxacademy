@@ -15,7 +15,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[2]
 CODE = {'.ts', '.tsx', '.js', '.jsx', '.mjs', '.mts', '.cts', '.cjs'}
 SCOPES = ('web', 'worker', 'cloud_run', 'v4', 'authoring', 'schedule', 'plugin', 'typecheck', 'test_typecheck', 'structured_typecheck', 'i18n', 'ci')
-LOCKS = {'package.json', 'bun.lock', 'package-lock.json', '.npmrc'}
+LOCKS = {'package.json', 'bun.lock', '.npmrc'}
 SCHEDULE_TESTS = {
     'tests/contracts/tutorial-week-policy.test.ts',
     'tests/contracts/group-name-policy.test.ts',

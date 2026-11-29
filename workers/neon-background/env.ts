@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { resolveQueueProvider } from "@/lib/queue/provider";
 
 const optionalString = z.preprocess(
   (value) => typeof value === "string" && value.trim().length === 0 ? undefined : value,
@@ -16,12 +17,9 @@ export const WorkerEnvSchema = z.object({
   DATABASE_URL: optionalString,
   ZYRA_CONTROL_PLANE_URL: optionalUrl,
   ZYRA_CONTROL_PLANE_TOKEN: optionalString,
-  TURSO_CONNECTION_URL: optionalString,
-  TURSO_DATABASE_URL: optionalString,
-  TURSO_AUTH_TOKEN: optionalString,
 
   QUEUE_PROVIDER: z.preprocess(
-    (value) => (value === "inngest" ? "cloud-tasks" : value),
+    (value) => (value === undefined || typeof value === "string" ? resolveQueueProvider(value) : value),
     z.enum(["cloud-tasks", "memory", "noop"]).default("cloud-tasks"),
   ),
 

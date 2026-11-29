@@ -1,4 +1,5 @@
 import { db } from "./index";
+import { relational } from "./relational";
 import {
   user,
   courses,
@@ -52,7 +53,7 @@ async function main() {
   ];
 
   for (const u of devUsers) {
-    const existing = await db.query.user.findFirst({
+    const existing = await relational(db).query.user.findFirst({
       where: eq(user.id, u.id),
     });
     if (!existing) {
@@ -87,7 +88,7 @@ async function main() {
   ];
 
   for (const c of devCourses) {
-    const existing = await db.query.courses.findFirst({
+    const existing = await relational(db).query.courses.findFirst({
       where: eq(courses.id, c.id),
     });
     if (!existing) {
@@ -121,7 +122,7 @@ async function main() {
   ];
 
   for (const e of devEnrollments) {
-    const existing = await db.query.enrollments.findFirst({
+    const existing = await relational(db).query.enrollments.findFirst({
       where: eq(enrollments.id, e.id),
     });
     if (!existing) {
@@ -150,7 +151,7 @@ async function main() {
   ];
 
   for (const tc of devTutorCourses) {
-    const existing = await db.query.tutorCourses.findFirst({
+    const existing = await relational(db).query.tutorCourses.findFirst({
       where: eq(tutorCourses.id, tc.id),
     });
     if (!existing) {
@@ -327,7 +328,7 @@ async function main() {
   ];
 
   for (const q of devQuestions) {
-    const existing = await db.query.aiQuestionBank.findFirst({
+    const existing = await relational(db).query.aiQuestionBank.findFirst({
       where: eq(aiQuestionBank.id, q.id),
     });
     if (!existing) {
@@ -380,7 +381,7 @@ async function main() {
   ];
 
   for (const t of devTemplates) {
-    const existing = await db.query.quizTemplates.findFirst({
+    const existing = await relational(db).query.quizTemplates.findFirst({
       where: eq(quizTemplates.id, t.id),
     });
     if (!existing) {
@@ -435,7 +436,7 @@ async function main() {
   ];
 
   for (const a of devAttempts) {
-    const existing = await db.query.studentQuizAttempts.findFirst({
+    const existing = await relational(db).query.studentQuizAttempts.findFirst({
       where: eq(studentQuizAttempts.id, a.id),
     });
     if (!existing) {

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import { shortLink } from "@/db/schema";
 import { desc } from "drizzle-orm";
 import { randomBytes } from "crypto";
@@ -19,7 +20,7 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized. Admin role required." }, { status: 403 });
     }
     
-    const links = await db.query.shortLink.findMany({
+    const links = await relational(db).query.shortLink.findMany({
       orderBy: [desc(shortLink.createdAt)],
     });
     

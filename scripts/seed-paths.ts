@@ -1,3 +1,4 @@
+import { relational } from "@/db/relational";
 /**
  * Seed and verification script for Phase 5 Study Paths.
  * Run with: bunx tsx scripts/seed-paths.ts
@@ -51,7 +52,7 @@ async function main() {
   ];
 
   for (const u of testUsers) {
-    const existing = await db.query.user.findFirst({ where: eq(userTable.id, u.id) });
+    const existing = await relational(db).query.user.findFirst({ where: eq(userTable.id, u.id) });
     if (!existing) {
       await db.insert(userTable).values({
         id: u.id,
@@ -64,7 +65,7 @@ async function main() {
   }
 
   // Ensure test course exists
-  const existingCourse = await db.query.courses.findFirst({ where: eq(courses.id, courseId) });
+  const existingCourse = await relational(db).query.courses.findFirst({ where: eq(courses.id, courseId) });
   if (!existingCourse) {
     await db.insert(courses).values({
       id: courseId,
@@ -79,7 +80,7 @@ async function main() {
   expiresAt.setFullYear(expiresAt.getFullYear() + 1);
 
   for (const u of testUsers) {
-    const existing = await db.query.enrollments.findFirst({
+    const existing = await relational(db).query.enrollments.findFirst({
       where: and(eq(enrollments.userId, u.id), eq(enrollments.courseId, courseId)),
     });
     if (!existing) {
@@ -233,7 +234,7 @@ async function main() {
 
   // Ensure test quiz template and website material exist for our course
   const quizId = "quiz-test-p5";
-  const existingQuiz = await db.query.quizTemplates.findFirst({ where: eq(quizTemplates.id, quizId) });
+  const existingQuiz = await relational(db).query.quizTemplates.findFirst({ where: eq(quizTemplates.id, quizId) });
   if (!existingQuiz) {
     await db.insert(quizTemplates).values({
       id: quizId,
@@ -251,7 +252,7 @@ async function main() {
   }
 
   const matId = "mat-test-p5";
-  const existingMat = await db.query.websiteMaterials.findFirst({ where: eq(websiteMaterials.id, matId) });
+  const existingMat = await relational(db).query.websiteMaterials.findFirst({ where: eq(websiteMaterials.id, matId) });
   if (!existingMat) {
     await db.insert(websiteMaterials).values({
       id: matId,

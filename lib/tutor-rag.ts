@@ -952,7 +952,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
     && zyraRuntimeEnv.FEATURE_ZYRA_SEMANTIC_CACHE_V1 === "1"
     && classification.action === "retrieve"
     && retrieved.length > 0
-    && !attemptState;
+    && attemptState === "none";
   const remoteCache = remoteCacheEnabled ? new ZyraRemoteCache() : null;
   const evidenceHash = sha256(retrieved
     .map((source) => `${source.id}:${source.content ?? ""}`)

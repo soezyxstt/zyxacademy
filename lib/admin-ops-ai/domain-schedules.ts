@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import { bookings, tutorSlots } from "@/db/schema";
 import { and, desc, eq, gte, inArray, lte } from "drizzle-orm";
 import { occupiesTutorSlot } from "@/lib/schedule/tutor-policy";
@@ -52,7 +53,7 @@ export async function executeListSchedules(input: ListSchedulesInput) {
   }
 
   const limit = Math.min(Math.max(input.limit ?? 25, 1), 100);
-  const rows = await db.query.bookings.findMany({
+  const rows = await relational(db).query.bookings.findMany({
     where: conditions.length > 0 ? and(...conditions) : undefined,
     with: {
       course: true,
@@ -174,7 +175,7 @@ export async function executeRescheduleOrCancelMeet(input: RescheduleOrCancelMee
   const bookingId = input.bookingId?.trim();
   if (!bookingId) throw new Error("ID Booking wajib diisi.");
 
-  const current = await db.query.bookings.findFirst({
+  const current = await relational(db).query.bookings.findFirst({
     where: eq(bookings.id, bookingId),
     with: { course: true, slot: { with: { tutor: true } } },
   });
@@ -200,7 +201,7 @@ export async function executeRescheduleOrCancelMeet(input: RescheduleOrCancelMee
     current.endTime || current.slot.endTime,
   );
 
-  const exactSlots = await db.query.tutorSlots.findMany({
+  const exactSlots = await relational(db).query.tutorSlots.findMany({
     where: and(
       eq(tutorSlots.tutorId, current.slot.tutorId),
       eq(tutorSlots.sessionDate, newDateIso),
@@ -266,7 +267,7 @@ export interface ListTutorAvailabilityInput {
 }
 
 export async function executeListTutorAvailability(input: ListTutorAvailabilityInput) {
-  const slots = await db.query.tutorSlots.findMany({
+  const slots = await relational(db).query.tutorSlots.findMany({
     where: input.tutorId ? eq(tutorSlots.tutorId, input.tutorId.trim()) : undefined,
     with: { tutor: true, bookings: { columns: { id: true }, where: occupiesTutorSlot() } },
     limit: 50,

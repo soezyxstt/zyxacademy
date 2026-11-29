@@ -92,24 +92,6 @@ export const keyDiagnosticsSchema = z.object({
   totalRequestsToday: databaseCount,
 });
 
-export const featureFlagsSchema = z.object({
-  checkedAt: timestamp,
-  posthogConfigured: z.boolean(),
-  total: count,
-  activeCount: count,
-  inactiveCount: count,
-  coveragePercent: percentage,
-  flags: z.array(z.object({
-    key: z.string(),
-    name: z.string(),
-    category: z.enum(["academic_student", "ai_v2_architecture", "quiz_live", "platform"]),
-    categoryLabel: z.string(),
-    description: z.string(),
-    enabled: z.boolean(),
-    rawValue: z.string().optional(),
-  })),
-});
-
 export type AiRequestLog = z.infer<typeof aiRequestLogSchema>;
 export type UsageRangeDays = 7 | 30 | 90;
 
@@ -132,10 +114,6 @@ export async function fetchUsageAnalytics(days: UsageRangeDays, signal?: AbortSi
 
 export function fetchKeyDiagnostics(signal?: AbortSignal) {
   return requestJson("/api/admin/key-diagnostics", keyDiagnosticsSchema, { signal });
-}
-
-export function fetchFeatureFlags(signal?: AbortSignal) {
-  return requestJson("/api/admin/feature-flags", featureFlagsSchema, { signal });
 }
 
 export function adminOpsQuery(userId: string) {
@@ -179,18 +157,6 @@ export function adminKeyDiagnosticsQuery(userId: string) {
     enabled: Boolean(userId),
     refetchInterval: 30_000,
     staleTime: 25_000,
-    refetchIntervalInBackground: false,
-    refetchOnWindowFocus: false,
-  });
-}
-
-export function adminFeatureFlagsQuery(userId: string) {
-  return queryOptions({
-    queryKey: queryKeys.admin.featureFlags(userId),
-    queryFn: ({ signal }) => fetchFeatureFlags(signal),
-    enabled: Boolean(userId),
-    refetchInterval: 30_000,
-    staleTime: 20_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: false,
   });

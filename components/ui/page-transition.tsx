@@ -33,12 +33,20 @@ export function PageTransition({ children }: { children: ReactNode }) {
   const { duration, initialY, isStudent } = getTransitionConfig(pathname, reduceMotion);
   const isAppSurface = isStudent || pathname?.startsWith("/admin") || pathname?.startsWith("/tutor");
 
+  if (reduceMotion || isAppSurface) {
+    return (
+      <div data-page-transition="" className="min-w-0">
+        {children}
+      </div>
+    );
+  }
+
   return (
     <motion.div
       key={pathname}
       data-page-transition=""
       suppressHydrationWarning
-      initial={reduceMotion || isAppSurface ? false : { opacity: 0, y: initialY }}
+      initial={{ opacity: 0, y: initialY }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration, ease: "easeOut" }}
       className="min-w-0"
