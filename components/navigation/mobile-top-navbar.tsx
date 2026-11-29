@@ -188,6 +188,7 @@ export function MobileTopNavbar({
   const pull = usePullToRefreshContext();
   const reducedMotion = useAppReducedMotion();
   const pathname = usePathname();
+  const installedAppHref = useOpenInstalledAppHref();
 
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [lastActivePullStatus, setLastActivePullStatus] = useState<
@@ -330,7 +331,6 @@ export function MobileTopNavbar({
   const resolvedFallbackBackLabel = topNav.fallbackBackLabel ?? backLabel;
   const resolvedPageActions = topNav.pageActions ?? pageActions;
   const resolvedRightActions = topNav.rightActions ?? rightActions;
-  const installedAppHref = useOpenInstalledAppHref();
 
   let leftContent: ReactNode = null;
   if (topNav.leftSlot) {
