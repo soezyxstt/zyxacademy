@@ -1,4 +1,4 @@
-import { and, inArray, isNotNull, lt } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, lt, or } from "drizzle-orm";
 import { db } from "@/db";
 import {
   aiAllowanceLeases,
@@ -13,6 +13,11 @@ import {
 } from "@/db/schema";
 import { daysAgo, formatIsoDateUtc } from "@/lib/date-utils";
 import { UsageBudgetService } from "@/lib/usage-budget-service";
+
+/** Matches the retry ceiling in jobs/vector-sync.ts (failed rows with attempts < 10 are still retried). */
+export const VECTOR_SYNC_MAX_ATTEMPTS = 10;
+/** Matches the retry ceiling in lib/mastery-recompute.ts (failed rows with retries >= 3 are terminal). */
+export const MASTERY_RECOMPUTE_MAX_RETRIES = 3;
 
 export interface TelemetryRetentionSummary {
   aiUsagePruned: boolean;
@@ -60,13 +65,19 @@ export async function pruneTelemetryTables(now = new Date()): Promise<TelemetryR
     db.delete(aiExtractionFailures).where(lt(aiExtractionFailures.createdAt, cutoff30d)),
     db.delete(vectorSyncQueue).where(
       and(
-        inArray(vectorSyncQueue.status, ["completed", "failed"]),
+        or(
+          eq(vectorSyncQueue.status, "completed"),
+          and(eq(vectorSyncQueue.status, "failed"), gte(vectorSyncQueue.attempts, VECTOR_SYNC_MAX_ATTEMPTS)),
+        ),
         lt(vectorSyncQueue.updatedAt, cutoff30d),
       ),
     ),
     db.delete(masteryRecomputeQueue).where(
       and(
-        inArray(masteryRecomputeQueue.status, ["completed", "failed"]),
+        or(
+          eq(masteryRecomputeQueue.status, "completed"),
+          and(eq(masteryRecomputeQueue.status, "failed"), gte(masteryRecomputeQueue.retries, MASTERY_RECOMPUTE_MAX_RETRIES)),
+        ),
         lt(masteryRecomputeQueue.updatedAt, cutoff30d),
       ),
     ),

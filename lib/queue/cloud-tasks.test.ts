@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { enqueueTask, prepareTask } from "./cloud-tasks";
+import { wakeOutbox, withQueueWakeups } from "./outbox";
+import { resolveQueueProvider } from "./provider";
 
 test("worker environment, PDF queue, delay and stable retry identity", () => {
   const event = { name: "source.pdf.page.requested", data: { pageNumber: 1 }, id: "page-one", delaySeconds: 15 };
@@ -36,6 +38,34 @@ test("test process exits before loading credentials even with Cloud Tasks select
   try {
     process.env.QUEUE_PROVIDER = "cloud-tasks";
     expect(await enqueueTask({ name: "test.event", data: {}, id: "offline" })).toBe("offline");
+  } finally {
+    if (before === undefined) delete process.env.QUEUE_PROVIDER;
+    else process.env.QUEUE_PROVIDER = before;
+  }
+});
+
+test("resolveQueueProvider aligns unset and legacy inngest values with cloud-tasks while preserving noop/memory", () => {
+  expect(resolveQueueProvider(undefined)).toBe("cloud-tasks");
+  expect(resolveQueueProvider("")).toBe("cloud-tasks");
+  expect(resolveQueueProvider("inngest")).toBe("cloud-tasks");
+  expect(resolveQueueProvider("cloud-tasks")).toBe("cloud-tasks");
+  expect(resolveQueueProvider("noop")).toBe("noop");
+  expect(resolveQueueProvider("memory")).toBe("memory");
+  expect(resolveQueueProvider("invalid")).toBe("invalid");
+});
+
+test("outbox wakeups follow resolved provider for legacy inngest and noop modes", async () => {
+  const before = process.env.QUEUE_PROVIDER;
+  try {
+    process.env.QUEUE_PROVIDER = "inngest";
+    expect(() => wakeOutbox("discussion/notifications.continue")).toThrow("QUEUE_WAKEUP_OUTSIDE_TRANSACTION");
+    await expect(withQueueWakeups(async () => {
+      wakeOutbox("discussion/notifications.continue");
+      return "ok";
+    })).resolves.toBe("ok");
+
+    process.env.QUEUE_PROVIDER = "noop";
+    expect(() => wakeOutbox("discussion/notifications.continue")).not.toThrow();
   } finally {
     if (before === undefined) delete process.env.QUEUE_PROVIDER;
     else process.env.QUEUE_PROVIDER = before;

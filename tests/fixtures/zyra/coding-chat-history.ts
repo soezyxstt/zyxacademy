@@ -1,5 +1,6 @@
 import { expect, mock, test } from "bun:test";
 
+import type { AiRetryDisposition } from "@/lib/ai/retry-disposition";
 import { zyraLiveProgress } from "@/lib/zyra/live-progress";
 
 const saves: unknown[][] = [];
@@ -8,6 +9,7 @@ let pendingGeneration: Promise<void> | undefined;
 let answer = "Penjelasan.\n```python\nprint(2)\n```";
 let failSave = false;
 let failureCode: "provider_unavailable" | undefined;
+let retryDisposition: AiRetryDisposition | undefined;
 let budgetExhausted = false;
 mock.module("server-only", () => ({}));
 mock.module("next/headers", () => ({ headers: async () => new Headers() }));
@@ -21,7 +23,7 @@ mock.module("@/app/actions/tutor", () => ({
       zyraLiveProgress.getStore()?.("receiving");
       await pendingGeneration;
     }
-    return { sessionId: "session", answer, sources: [], responseLanguage: "id", failureCode, budgetExhausted };
+    return { sessionId: "session", answer, sources: [], responseLanguage: "id", failureCode, retryDisposition, budgetExhausted };
   },
   saveTutorMessagesAction: async (...args: unknown[]) => { if (failSave) throw new Error("ZYRA_ATTACHMENT_LINK_FAILED"); saves.push(args); },
 }));
@@ -117,6 +119,7 @@ test("inline provider failure emits a retryable error and preserves the raw stab
   asks.length = 0;
   saves.length = 0;
   failureCode = "provider_unavailable";
+  retryDisposition = "same_request";
   try {
     const stream = await request("hint", undefined, conversationId);
     expect(stream).toContain('"type":"data-session","sessionId":"session"');
@@ -131,7 +134,10 @@ test("inline provider failure emits a retryable error and preserves the raw stab
     await request("hint", undefined, conversationId);
     expect(asks[1][6]).toBe(asks[0][6]);
     expect(asks[1][10]).toBe(asks[0][10]);
-  } finally { failureCode = undefined; }
+  } finally {
+    failureCode = undefined;
+    retryDisposition = undefined;
+  }
 });
 
 test("inline allowance limit emits a non-retryable limit while ordinary chat keeps its existing failure text", async () => {

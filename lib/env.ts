@@ -2,6 +2,7 @@ import { createEnv } from '@t3-oss/env-nextjs';
 import { z } from 'zod';
 import { resolveAuthBaseUrl } from '@/lib/auth-site-url';
 import { publicAppUrlSchema } from '@/lib/public-app-url';
+import { resolveQueueProvider } from '@/lib/queue/provider';
 
 export const env = createEnv({
   skipValidation:
@@ -45,7 +46,7 @@ export const env = createEnv({
  GEMINI_PROJECT_ALIAS_4: z.string().optional(),
  /** Background queue provider (defaults to Cloud Tasks; legacy "inngest" coerces to "cloud-tasks"). */
  QUEUE_PROVIDER: z.preprocess(
-   (value) => (value === "inngest" ? "cloud-tasks" : value),
+   (value) => (value === undefined || typeof value === "string" ? resolveQueueProvider(value) : value),
    z.enum(["cloud-tasks", "noop", "memory"]).default("cloud-tasks"),
  ),
  /** Legacy optional Inngest keys retained only for env compatibility. */
