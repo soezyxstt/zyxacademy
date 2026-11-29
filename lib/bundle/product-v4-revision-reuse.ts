@@ -49,7 +49,7 @@ export async function selectProductV4ReusableDiktatVersions(input: {
       const requirement = requirements.find(check => check.artifactType === "application/pdf")!;
       const scope = productV4ReuseScope(snapshot, plan, requirement, 0, null);
       const proof = scope ? await readProductV4ReuseProof({ scope, requirement, authority, read: key => ports.read(key) }) : null;
-      if (!hasCompleteProductV4PrintCapture(proof)) continue;
+      if (!hasCompleteProductV4PrintCapture(proof, requirement)) continue;
       const pdfs = proof.artifacts.filter(artifact => artifact.mediaType === "application/pdf");
       const canonical = await ports.canonicalPdf(product, binding.courseId);
       if (canonical.exists) {

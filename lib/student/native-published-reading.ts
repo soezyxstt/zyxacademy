@@ -19,8 +19,9 @@ async function authorizedReading(studentId: string, { courseId, materialId }: Ta
   const record = access.canonicalCourseId && await findCanonicalDetail(access.canonicalCourseId, materialId);
   if (record && "ambiguous" in record) throw new OfflineHttpError(404, "READING_UNAVAILABLE");
   if (record) {
-    if (!canAccessCourseContent(access, record.policyKind, [record.chapterId])) throw new OfflineHttpError(403, "READING_ACCESS_DENIED");
-    return { ...record, format: "canonical" as const, chapterIds: [record.chapterId], canRunCoding: access.hasFullContentAccess };
+    const chapterIds = record.examScope?.chapterIds ?? [record.chapterId];
+    if (!canAccessCourseContent(access, record.policyKind, chapterIds)) throw new OfflineHttpError(403, "READING_ACCESS_DENIED");
+    return { ...record, format: "canonical" as const, chapterIds, canRunCoding: access.hasFullContentAccess };
   }
   const legacyCourse = access.legacyCourseId ?? access.courseId ?? courseId;
   const legacy = await findLegacyMaterialDetail(legacyCourse, materialId);

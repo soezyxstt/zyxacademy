@@ -1,3 +1,4 @@
+import { PRODUCT_EXAM_DIKTAT_PRINT_PROFILE } from "@/lib/materials/diktat-renderer-policy";
 import { diktatPdfLineage, resolveProductV4PdfBinding, selectProductPdfEvidence, type ProductV4PdfBinding } from "./product-pdf-selection";
 import { listProcessingLegacyPdfRequests } from "./product-diktat-queue";
 import type { ProductV4VerificationPlan } from "./product-v4-verification";
@@ -847,6 +848,9 @@ export function evaluateProductBundleReviewAndPdfGate(
     }
 
     const pdfResult = validatePdfArtifactEvidence(evidence);
+    if (evidence.printProfile === PRODUCT_EXAM_DIKTAT_PRINT_PROFILE && input.v4PdfBinding?.printProfile !== PRODUCT_EXAM_DIKTAT_PRINT_PROFILE) {
+      issues.push({ code: "PDF_EXAM_PROFILE_REQUIRES_V4_RECEIPT", severity: "blocking", target: { targetType: "pdf", targetId: targetPdfProductId }, reason: "An exam print profile requires its current verified V4 receipt.", remediation: pdfRecovery });
+    }
     if (!pdfResult.valid) {
       issues.push(...pdfResult.issues);
     }

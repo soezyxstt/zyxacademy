@@ -26,7 +26,7 @@ export async function hydrateSourceFiguresForReader(
 ): Promise<PublicArticleReadModel> {
   const figures = rawVisuals.flatMap((raw) => { const parsed = sourceFigureVisualSpecSchema.safeParse(raw); return parsed.success ? [parsed.data] : []; });
   if (!figures.length || !scope.userId || !scope.legacyCourseId) return article;
-  if (!await deps.authorize(scope.courseId, scope.userId, article.chapterId ? [article.chapterId] : [])) return article;
+  if (!await deps.authorize(scope.courseId, scope.userId, article.examScope?.chapterIds ?? (article.chapterId ? [article.chapterId] : []))) return article;
   const resolved = new Map<string, PublicSourceFigureVisualSpec["asset"]>();
   await Promise.all(figures.map(async (figure) => {
     try {

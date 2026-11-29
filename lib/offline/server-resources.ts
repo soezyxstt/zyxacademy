@@ -62,11 +62,18 @@ async function courseManifestData(actor: OfflineActor, courseId: string, policy:
   const chapterMap = new Map(chapterRows.map(row => [row.id, row]));
   const scopesFor = (chapterId: string | null) => { const chapter = chapterId ? chapterMap.get(chapterId) : null; return [chapterId, chapter && "legacyId" in chapter ? chapter.legacyId : null].filter((id): id is string => typeof id === "string"); };
   const [articles, diktats] = course.canonicalId ? await Promise.all([
-    db.select({ id: artikel.id, title: artikel.title, version: artikel.version, generationHash: artikel.generationHash, contentDigest: sql<string>`encode(sha256(convert_to(${artikel.contentMarkdown}, 'UTF8')), 'hex')`, updatedAt: artikel.updatedAt, babId: artikel.babId, structureStatus: artikel.structureStatus }).from(artikel).where(and(eq(artikel.mataKuliahId, course.canonicalId), eq(artikel.status, "published"))).orderBy(asc(artikel.title)),
-    db.select({ id: diktatMateri.id, title: diktatMateri.title, version: diktatMateri.version, generationHash: diktatMateri.generationHash, contentDigest: sql<string>`encode(sha256(convert_to(${diktatMateri.contentMarkdown}, 'UTF8')), 'hex')`, updatedAt: diktatMateri.updatedAt, babId: diktatMateri.babId }).from(diktatMateri).where(and(eq(diktatMateri.mataKuliahId, course.canonicalId), eq(diktatMateri.status, "published"))).orderBy(asc(diktatMateri.title)),
+    db.select({ id: artikel.id, title: artikel.title, version: artikel.version, generationHash: artikel.generationHash, contentDigest: sql<string>`encode(sha256(convert_to(${artikel.contentMarkdown}, 'UTF8')), 'hex')`, updatedAt: artikel.updatedAt, babId: artikel.babId, examScope: artikel.examScope, structureStatus: artikel.structureStatus }).from(artikel).where(and(eq(artikel.mataKuliahId, course.canonicalId), eq(artikel.status, "published"))).orderBy(asc(artikel.title)),
+    db.select({ id: diktatMateri.id, title: diktatMateri.title, version: diktatMateri.version, generationHash: diktatMateri.generationHash, contentDigest: sql<string>`encode(sha256(convert_to(${diktatMateri.contentMarkdown}, 'UTF8')), 'hex')`, updatedAt: diktatMateri.updatedAt, babId: diktatMateri.babId, examScope: diktatMateri.examScope }).from(diktatMateri).where(and(eq(diktatMateri.mataKuliahId, course.canonicalId), eq(diktatMateri.status, "published"))).orderBy(asc(diktatMateri.title)),
   ]) : [[], []];
   const materialRows = [...articles.map(row => ({ kind: "article" as const, row })), ...diktats.map(row => ({ kind: "diktat" as const, row }))];
-  const resources = materialRows.filter(({ kind, row }) => (!row.babId || chapterMap.has(row.babId)) && canAccessCourseContent(access, kind, scopesFor(row.babId))).map(({ kind, row }) => materialDescriptor(kind, row, courseId, actor, course.title, row.babId ? chapterMap.get(row.babId)?.title ?? null : null, row.babId ? chapterMap.get(row.babId)?.orderIndex ?? null : null, scopesFor(row.babId)));
+  const resources = materialRows
+    .map(({ kind, row }) => ({ kind, row, chapterIds: row.examScope?.chapterIds ?? scopesFor(row.babId) }))
+    .filter(({ kind, row, chapterIds }) =>
+      (!row.babId || chapterMap.has(row.babId)) &&
+      (!row.examScope || chapterIds.every((chapterId) => chapterMap.has(chapterId))) &&
+      canAccessCourseContent(access, kind, chapterIds),
+    )
+    .map(({ kind, row, chapterIds }) => materialDescriptor(kind, row, courseId, actor, course.title, row.babId ? chapterMap.get(row.babId)?.title ?? null : null, row.babId ? chapterMap.get(row.babId)?.orderIndex ?? null : null, chapterIds));
   const versions = new Map(materialRows.map(({ kind, row }) => [offlineResourceKey(kind, row.id, courseId), row.version]));
   return { access, publicAccess, course, chapterRows, resources, versions };
 }

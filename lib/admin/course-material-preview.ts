@@ -59,6 +59,7 @@ export async function listAdminCourseMaterials(
               title: artikel.title,
               slug: artikel.slug,
               babId: artikel.babId,
+              examScope: artikel.examScope,
               legacyChapterId: bab.legacyChapterId,
               status: artikel.status,
             })
@@ -77,6 +78,7 @@ export async function listAdminCourseMaterials(
               id: diktatMateri.id,
               title: diktatMateri.title,
               babId: diktatMateri.babId,
+              examScope: diktatMateri.examScope,
               legacyChapterId: bab.legacyChapterId,
               status: diktatMateri.status,
             })
@@ -141,7 +143,8 @@ export async function listAdminCourseMaterials(
       status: (item.status === "published" ? "published" : "draft") as "draft" | "published",
       source: "canonical-article",
       chapterId: item.legacyChapterId ?? item.babId ?? undefined,
-      chapterIds: [item.legacyChapterId, item.babId].filter(
+      subcategory: item.examScope?.exam,
+      chapterIds: item.examScope?.chapterIds ?? [item.legacyChapterId, item.babId].filter(
         (id): id is string => Boolean(id),
       ),
       href: adminHref(item.id),
@@ -159,7 +162,8 @@ export async function listAdminCourseMaterials(
       status: (item.status === "published" ? "published" : "draft") as "draft" | "published",
       source: "canonical-diktat",
       chapterId: item.legacyChapterId ?? item.babId ?? undefined,
-      chapterIds: [item.legacyChapterId, item.babId].filter(
+      subcategory: item.examScope?.exam,
+      chapterIds: item.examScope?.chapterIds ?? [item.legacyChapterId, item.babId].filter(
         (id): id is string => Boolean(id),
       ),
       href: adminHref(item.id),

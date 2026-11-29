@@ -656,3 +656,21 @@ test("verification cannot complete while PDF attachment is pending or fails", as
   expect(result.state.failureCode).toBe("PRODUCT_V4_PDF_EVIDENCE_PERSIST_FAILED");
   expect(result.evaluation.ready).toBe(false);
 });
+
+test("signed PDF readiness binds the exam page budget to one exact Diktat, even in a mixed plan", async () => {
+  const regular = productEntitySchema.parse({ id: "regular", productType: "diktat", courseId: "course", version: 1, status: "draft", ideaLinks: article.ideaLinks, sourceRefs: article.sourceRefs, schemaVersion: "diktat.v4", sourceHash: hash, generationHash: hash, creatorId: "creator", title: "Ringkasan", contentMarkdown: "Ringkasan" });
+  if (regular.productType !== "diktat") throw new Error("DIKTAT_FIXTURE_REQUIRED");
+  const exam = { ...regular, id: "exam", examScope: { exam: "uts" as const, chapterIds: ["chapter-one", "chapter-two"] } };
+  const verify = deriveProductV4VerificationPlan({ bundle: { ...bundle, products: [regular, exam] }, binding: { ...binding, purpose: "pdf" } });
+  const normal = verify.requirements.find(check => check.target === regular.id)!;
+  const extended = verify.requirements.find(check => check.target === exam.id)!;
+  expect(normal.maxPages).toBeUndefined();
+  expect(extended.maxPages).toBe(15);
+  const signed = async (chapterCount: number, examCount: number) => runProductV4Verification(verify, authority, async requirement => {
+    const result = observe(requirement);
+    return requirement.layer === "print" ? { ...result, pageCount: requirement.target === exam.id ? examCount : chapterCount } : result;
+  });
+  expect(evaluateProductV4Verification(verify, [await signed(4, 15)], authority).ready).toBe(true);
+  expect(evaluateProductV4Verification(verify, [await signed(5, 15)], authority).missingCheckIds).toEqual([normal.id]);
+  await expect(signed(4, 16)).rejects.toThrow();
+});
