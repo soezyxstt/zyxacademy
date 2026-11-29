@@ -11,11 +11,16 @@ import {
   savePendingCameraCapture,
   type CameraRecoveryTargetInput,
 } from "./camera-recovery";
-import { getCapacitor } from "./runtime";
+import { getCapacitor, getTauri } from "./runtime";
 
 const DEFAULT_MAX_EDGE = 2048;
 const DEFAULT_MAX_BYTES = 7 * 1024 * 1024;
 const DEFAULT_QUALITY = 0.86;
+
+export function canUseDesktopCamera(): boolean {
+  return typeof window !== "undefined" && typeof navigator !== "undefined" &&
+    Boolean(getTauri() && typeof navigator.mediaDevices?.getUserMedia === "function" && window.isSecureContext);
+}
 
 export function hasNativeCameraBridge(): boolean {
   return Boolean(getCapacitor()?.Plugins?.Camera);
