@@ -7,6 +7,11 @@
 
 import expoStagingAppLinks from "../../packages/native-session/expo-staging-app-links.json";
 
+const CAPACITOR_NIGHTLY_ORIGIN = "https://staging.zyxacademy.com";
+// Official 0.1.0-alpha.26 Nightly APK (528107a) signing certificate, not the APK digest.
+const RELEASED_CAPACITOR_NIGHTLY_FINGERPRINT =
+  "4A:7C:28:A4:21:6C:F5:B1:6C:BC:BE:54:25:30:06:4B:71:74:1C:2A:A3:A6:75:90:DA:20:4A:CE:E7:5C:09:4B";
+
 const SHA256_FINGERPRINT_RE = /^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/;
 const APPLE_TEAM_ID_RE = /^[A-Z0-9]{10}$/;
 const APPLE_APP_ID_RE = /^[A-Z0-9]{10}\.[A-Za-z0-9.-]+$/;
@@ -84,9 +89,13 @@ export function buildAndroidAssetLinks(envInput: {
   const stable = parseSha256Fingerprints(
     envInput.stableFingerprints ?? process.env.ANDROID_APP_LINKS_SHA256_FINGERPRINTS,
   );
-  const nightly = parseSha256Fingerprints(
-    envInput.nightlyFingerprints ?? process.env.ANDROID_APP_LINKS_NIGHTLY_SHA256_FINGERPRINTS,
-  );
+  const isCapacitorStaging = envInput.environment === "staging" &&
+    envInput.configuredOrigin === CAPACITOR_NIGHTLY_ORIGIN &&
+    envInput.requestOrigin === CAPACITOR_NIGHTLY_ORIGIN;
+  const nightly = isCapacitorStaging ? parseSha256Fingerprints(
+    envInput.nightlyFingerprints ?? process.env.ANDROID_APP_LINKS_NIGHTLY_SHA256_FINGERPRINTS ??
+      RELEASED_CAPACITOR_NIGHTLY_FINGERPRINT,
+  ) : [];
 
   const statements: AndroidAssetLinkStatement[] = [];
   if (stable.length > 0) {
