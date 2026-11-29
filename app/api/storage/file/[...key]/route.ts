@@ -104,7 +104,7 @@ async function resolveDiktatAuthorization(key: string): Promise<DiktatAuthorizat
     const candidates = storageKeyCandidates(key);
     const [canonicalRows, legacyRows] = await Promise.all([
       db
-        .select({ key: diktatMateri.fileKey, courseId: mataKuliah.id, chapterId: diktatMateri.babId })
+        .select({ key: diktatMateri.fileKey, courseId: mataKuliah.id, chapterId: diktatMateri.babId, examScope: diktatMateri.examScope })
         .from(diktatMateri)
         .innerJoin(mataKuliah, eq(diktatMateri.mataKuliahId, mataKuliah.id))
         .where(and(
@@ -118,10 +118,10 @@ async function resolveDiktatAuthorization(key: string): Promise<DiktatAuthorizat
         .where(and(eq(diktats.status, "ready"), inArray(diktats.fileUrl, candidates))),
     ]);
     const matches = [
-      ...canonicalRows.map((row) => ({ key: row.key, courseId: row.courseId, chapterIds: row.chapterId ? [row.chapterId] : [], source: "canonical" as const })),
-      ...legacyRows.map((row) => ({ key: row.key, courseId: row.courseId, chapterIds: Array.isArray(row.chapterIds) ? row.chapterIds : [], source: "legacy" as const })),
+      ...canonicalRows.map((row) => ({ key: row.key, courseId: row.courseId, chapterIds: row.examScope?.chapterIds ?? (row.chapterId ? [row.chapterId] : []), exam: Boolean(row.examScope), source: "canonical" as const })),
+      ...legacyRows.map((row) => ({ key: row.key, courseId: row.courseId, chapterIds: Array.isArray(row.chapterIds) ? row.chapterIds : [], exam: false, source: "legacy" as const })),
     ].filter(
-      (row): row is { key: string; courseId: string; chapterIds: string[]; source: "canonical" | "legacy" } => normalizeStorageKey(row.key) === key,
+      (row): row is { key: string; courseId: string; chapterIds: string[]; exam: boolean; source: "canonical" | "legacy" } => normalizeStorageKey(row.key) === key,
     );
     if (matches.length === 0) {
       // Rollback artifacts must not become public when no active row references them.
@@ -152,7 +152,7 @@ async function resolveDiktatAuthorization(key: string): Promise<DiktatAuthorizat
     return {
       matched: true,
       allowed: access.hasCourseAccess && access.capabilities.canDownloadDiktat
-        && (access.tier !== "free" || matches.every((row) => canAccessCourseContent(access, "diktat-download", row.chapterIds))),
+        && matches.every((row) => (access.tier !== "free" && !row.exam) || canAccessCourseContent(access, "diktat-download", row.chapterIds)),
     };
   } catch {
     // A storage authorization failure must not turn into a downloadable file.

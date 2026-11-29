@@ -30,6 +30,7 @@ export interface CanonicalFormativeCheckContext {
     id: string;
     courseId: string;
     chapterId: string | null;
+    examScope?: { exam: "uts" | "uas"; chapterIds: string[] } | null;
     title: string;
     version: number;
   };
@@ -80,6 +81,7 @@ export async function resolvePublishedFormativeCheck(
       id: artikel.id,
       courseId: artikel.mataKuliahId,
       chapterId: artikel.babId,
+      examScope: artikel.examScope,
       title: artikel.title,
       version: artikel.version,
       structureStatus: artikel.structureStatus,
@@ -140,6 +142,7 @@ export async function resolvePublishedFormativeCheck(
         id: article.id,
         courseId: article.courseId,
         chapterId: article.chapterId,
+        examScope: article.examScope,
         title: article.title,
         version: article.version,
       },

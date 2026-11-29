@@ -114,7 +114,8 @@ async function fetchMaterial(
       isPastYear: false,
       isPreview: false,
       chapterId: canonicalProduct.chapterId ?? undefined,
-      chapterIds: canonicalProduct.chapterId ? [canonicalProduct.chapterId] : [],
+      subcategory: canonicalProduct.examScope?.exam,
+      chapterIds: canonicalProduct.examScope?.chapterIds ?? (canonicalProduct.chapterId ? [canonicalProduct.chapterId] : []),
     };
   }
 
@@ -339,13 +340,13 @@ async function MaterialDetailContent({
   const canonicalCourseId = access.policy.canonicalCourseId;
   if (canonicalCourseId) {
     const [articleRows, diktatRows] = await Promise.all([
-      db.select({ title: artikel.title, chapterId: artikel.babId }).from(artikel)
+      db.select({ title: artikel.title, chapterId: artikel.babId, examScope: artikel.examScope }).from(artikel)
         .where(and(eq(artikel.mataKuliahId, canonicalCourseId), eq(artikel.status, "published"), or(eq(artikel.id, materialId), eq(artikel.slug, materialId)))).limit(1),
-      db.select({ title: diktatMateri.title, chapterId: diktatMateri.babId }).from(diktatMateri)
+      db.select({ title: diktatMateri.title, chapterId: diktatMateri.babId, examScope: diktatMateri.examScope }).from(diktatMateri)
         .where(and(eq(diktatMateri.mataKuliahId, canonicalCourseId), eq(diktatMateri.status, "published"), eq(diktatMateri.id, materialId))).limit(1),
     ]);
     const product = articleRows[0] ?? diktatRows[0];
-    if (product && !canAccessCourseContent(access.policy, articleRows[0] ? "article" : "diktat", [product.chapterId])) {
+    if (product && !canAccessCourseContent(access.policy, articleRows[0] ? "article" : "diktat", product.examScope?.chapterIds ?? [product.chapterId])) {
       return <MaterialLocked id={id} course={course} title={product.title} />;
     }
   }
@@ -354,7 +355,7 @@ async function MaterialDetailContent({
   // 1. Canonical structured article first. Published V2 Article and Diktat
   // content falls through to the canonical text product reader below.
   if (canonicalArticle) {
-    const articleChapterIds = [
+    const articleChapterIds = canonicalArticle.examScope?.chapterIds ?? [
       canonicalArticle.chapterId,
     ].filter((ch): ch is string => Boolean(ch));
     const isFreeChapter = access?.tier === "free" && !access.hasFullContentAccess && isFreeChapterScoped(articleChapterIds, access.freeChapterIds);

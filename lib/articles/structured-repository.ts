@@ -34,6 +34,7 @@ export interface CanonicalArticleSummary {
 }
 
 export interface CanonicalTextProduct {
+  examScope?: { exam: "uts" | "uas"; chapterIds: string[] } | null;
   id: string;
   title: string;
   contentMarkdown: string;
@@ -326,7 +327,7 @@ export async function getCanonicalPublishedArticle(
         courseTitle: matchedCourse?.title ?? null,
       },
     );
-    return await hydrateSourceFiguresForReader(publicArticle, articleVisuals, {
+    return await hydrateSourceFiguresForReader({ ...publicArticle, ...(articleRecord.examScope && { examScope: articleRecord.examScope }) }, articleVisuals, {
       courseId: normalizedCourseId,
       legacyCourseId: matchedCourse?.legacyCourseId ?? null,
       userId,
@@ -360,6 +361,7 @@ export async function getCanonicalPublishedTextProduct(
             contentMarkdown: artikel.contentMarkdown,
             structureStatus: artikel.structureStatus,
             babId: artikel.babId,
+            examScope: artikel.examScope,
             legacyChapterId: bab.legacyChapterId,
           })
           .from(artikel)
@@ -383,6 +385,7 @@ export async function getCanonicalPublishedTextProduct(
             generationHash: diktatMateri.generationHash,
             fileKey: diktatMateri.fileKey,
             babId: diktatMateri.babId,
+            examScope: diktatMateri.examScope,
             legacyChapterId: bab.legacyChapterId,
           })
           .from(diktatMateri)
@@ -405,6 +408,7 @@ export async function getCanonicalPublishedTextProduct(
           productType: "article",
           chapterId: articleRecord.legacyChapterId ?? articleRecord.babId,
           babId: articleRecord.babId ?? null,
+          examScope: articleRecord.examScope,
         };
       }
       return diktatRecord
@@ -416,6 +420,7 @@ export async function getCanonicalPublishedTextProduct(
             productType: "diktat",
             chapterId: diktatRecord.legacyChapterId ?? diktatRecord.babId,
             babId: diktatRecord.babId ?? null,
+            examScope: diktatRecord.examScope,
           }
         : null;
     } catch (error) {

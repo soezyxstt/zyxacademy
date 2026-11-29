@@ -4,11 +4,11 @@ import { aiMaterialInstances, artikel, courseMaterials, diktatMateri, diktats, w
 
 export async function findCanonicalDetail(courseId: string, materialId: string) {
   const [articles, handbooks] = await Promise.all([
-    db.select({ id: artikel.id, title: artikel.title, chapterId: artikel.babId, version: artikel.version, updatedAt: artikel.updatedAt })
+    db.select({ id: artikel.id, title: artikel.title, chapterId: artikel.babId, examScope: artikel.examScope, version: artikel.version, updatedAt: artikel.updatedAt })
       .from(artikel)
       .where(and(eq(artikel.mataKuliahId, courseId), eq(artikel.status, "published"), or(eq(artikel.id, materialId), eq(artikel.slug, materialId))))
       .limit(2),
-    db.select({ id: diktatMateri.id, title: diktatMateri.title, chapterId: diktatMateri.babId, fileKey: diktatMateri.fileKey, version: diktatMateri.version, updatedAt: diktatMateri.updatedAt })
+    db.select({ id: diktatMateri.id, title: diktatMateri.title, chapterId: diktatMateri.babId, examScope: diktatMateri.examScope, fileKey: diktatMateri.fileKey, version: diktatMateri.version, updatedAt: diktatMateri.updatedAt })
       .from(diktatMateri)
       .where(and(eq(diktatMateri.mataKuliahId, courseId), eq(diktatMateri.status, "published"), eq(diktatMateri.id, materialId)))
       .limit(1),

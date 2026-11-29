@@ -1,3 +1,4 @@
+import { examProductScopeSchema, readExamProductScope } from "@/lib/materials/exam-product-scope";
 import { articlePartsSchema, collectArticleVisualIds, materializeArticleParts, validateArticlePartReferences } from "@/lib/materials/article-parts";
 import { authoredDiktatUnitsSchema, materializeAuthoredDiktat, prepareAuthoredDiktatVisuals, validateAuthoredDiktat } from "@/lib/materials/diktat-v4";
 import { createHash } from "node:crypto";
@@ -62,6 +63,7 @@ export const productIdeaLinkSchema = z.object({ id: id, version: positive, seman
 export const productSourceRefSchema = z.object({ sourceId: id, version: positive, checksum: hash, excerptIds: z.array(id).min(1) }).strict();
 
 const commonProduct = z.object({
+  examScope: z.never().optional(),
   id,
   productType: z.enum(["article", "diktat", "question", "solution", "flashcard_set", "flashcard", "assessment_blueprint", "solution_collection"]),
   courseId: id,
@@ -120,13 +122,14 @@ export type ProductArticleV3Section = z.infer<typeof productArticleV3SectionSche
 export const productEntitySchema = z.discriminatedUnion("productType", [
   commonProduct.extend({
     productType: z.literal("article"),
+    examScope: examProductScopeSchema.optional(),
     slug: id,
     title: z.string().min(1),
     blocks: z.array(productArticleV2BlockSchema).default([]),
     sections: z.array(productArticleV3SectionSchema).default([]),
     visuals: z.array(visualSpecSchema).default([]).optional(),
   }),
-  commonProduct.extend({ productType: z.literal("diktat"), title: z.string().min(1), contentMarkdown: z.string().min(1), sourceArticleId: id.optional(), sourceArticleVersion: positive.optional(), sourceArticleHash: hash.optional(), visuals: z.array(visualSpecSchema).optional(), units: authoredDiktatUnitsSchema.optional() }),
+  commonProduct.extend({ productType: z.literal("diktat"), examScope: examProductScopeSchema.optional(), title: z.string().min(1), contentMarkdown: z.string().min(1), sourceArticleId: id.optional(), sourceArticleVersion: positive.optional(), sourceArticleHash: hash.optional(), visuals: z.array(visualSpecSchema).optional(), units: authoredDiktatUnitsSchema.optional() }),
   commonProduct.extend({ productType: z.literal("question"), questionType: z.enum(["multiple_choice", "multiple_choices", "short_answer", "essay"]), prompt: z.string().min(1), options: z.array(productQuestionOptionSchema), difficulty: z.enum(["easy", "medium", "hard"]), cognitiveLevel: z.enum(["remember", "understand", "apply", "analyze", "evaluate", "create"]), reasoningPattern: id, relationTypes: z.array(questionRelationTypeSchema).default([]), ideaRelations: z.array(productIdeaRelationSchema).default([]), itbSource: productItbSourceSchema, itbCuration: z.array(productItbCurationSchema).min(1) }),
   commonProduct.extend({ productType: z.literal("solution"), questionId: id, content: z.string().min(1) }),
   commonProduct.extend({ productType: z.literal("flashcard_set"), title: z.string().min(1), cards: z.array(id) }),
@@ -285,9 +288,25 @@ export function parseProductBundle(input: SecureZipArchive | ProductBundleFiles)
     };
     const products = readEntities("products", productEntitySchema);
     const dependencies = readEntities("dependencies", productDependencySchema);
+    let examScope: ReturnType<typeof readExamProductScope>;
+    try { examScope = readExamProductScope(products, manifest.schemaVersion); }
+    catch { return { success: false, issues: [issue("PRODUCT_EXAM_SCOPE_INVALID", "A V4 exam bundle must contain only Article and/or Diktat, each with the same explicit cross-chapter scope and no single chapter.")] }; }
     if (manifest.schemaVersion === "product-bundle.v4" && !products.length) return { success: false, issues: [issue("PRODUCT_V4_EMPTY", "V4 requires at least one learning product")] };
     const isV5 = manifest.schemaVersion === "product-bundle.v5";
     if (isV5 ? products.length !== 1 || products[0]?.productType !== "solution_collection" : products.some(product => product.productType === "solution_collection") || dependencies.some(dependency => dependency.downstreamEntityType === "solution_collection")) return { success: false, issues: [issue("PRODUCT_V5_PROFILE_MISMATCH", "V5 contains exactly one standalone solution collection; earlier profiles cannot contain it")] };
+    if (examScope) {
+      const ids = new Map(products.map(product => [product.id, product]));
+      for (const dep of dependencies) {
+        const target = ids.get(dep.downstreamEntityId);
+        if (!target) continue; // Normal downstream validation reports the unknown ID.
+        const allowed = dep.upstreamEntityType === "idea" ? target.ideaLinks.some(link => link.id === dep.upstreamEntityId)
+          : dep.upstreamEntityType === "source_material" ? target.sourceRefs.some(ref => ref.sourceId === dep.upstreamEntityId)
+          : dep.upstreamEntityType === "source_chunk" ? target.sourceRefs.some(ref => ref.excerptIds.includes(dep.upstreamEntityId))
+          : target.productType === "diktat" && target.sourceArticleId === dep.upstreamEntityId
+            && ids.get(dep.upstreamEntityId)?.productType === "article";
+        if (!allowed) return { success: false, issues: [issue("PRODUCT_EXAM_DEPENDENCY_OUT_OF_SCOPE", "Exam dependencies must match the Idea and source references or the paired local Article.")] };
+      }
+    }
     const productKeys = new Set<string>();
     const bundleSectionIds = new Set<string>();
     const bundleV3BlockIds = new Set<string>();

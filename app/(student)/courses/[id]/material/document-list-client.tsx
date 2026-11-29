@@ -60,6 +60,7 @@ import { getSubcategoryLabel, type CourseMaterialSubcategory } from "@/lib/cours
 import { materialMatchesDocumentFilters, type DocumentFilterState } from "@/lib/document-filters";
 import { saveAuthorizedFile } from "@/lib/native/files";
 import { useTranslations } from "@/lib/i18n/client";
+import { prioritizeAuthoredDocuments } from "@/lib/document-order";
 
 type Chapter = {
   id: string;
@@ -578,10 +579,18 @@ export function DocumentListClient({
   }, [tabMaterials]);
 
   const filteredMaterials = useMemo(() => {
-    return tabMaterials.filter((material) =>
-      materialMatchesDocumentFilters(material, filters, searchQuery)
+    const chapterFilters = new Set(filters.chapters);
+    for (const chapter of chapters) {
+      if (filters.chapters.has(chapter.id) && chapter.canonicalId) {
+        chapterFilters.add(chapter.canonicalId);
+      }
+    }
+    return prioritizeAuthoredDocuments(
+      tabMaterials.filter((material) =>
+        materialMatchesDocumentFilters(material, { ...filters, chapters: chapterFilters }, searchQuery)
+      )
     );
-  }, [tabMaterials, filters, searchQuery]);
+  }, [chapters, tabMaterials, filters, searchQuery]);
 
   const activeFilterCount =
     filters.categories.size +

@@ -2,7 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { buildProductVerificationCheckpointKey, buildProductVerificationKey } from "@/lib/storage/keys";
 import { deterministicProductSerialization } from "./product-validator";
-import { parseProductV4VerificationResult, type ProductV4ObservedCheck, type ProductV4VerificationAuthority, type ProductV4VerificationRequirement, type ProductV4VerificationResult } from "./product-v4-verification";
+import { parseProductV4VerificationResult, productV4PrintPageLimit, type ProductV4ObservedCheck, type ProductV4VerificationAuthority, type ProductV4VerificationRequirement, type ProductV4VerificationResult } from "./product-v4-verification";
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const scopeSchema = z.object({
@@ -50,7 +50,7 @@ function reusable(body: CheckpointBody, requirement: ProductV4VerificationRequir
     if (captureTotal === undefined ? captureOffset !== 0 : result.artifacts.length > captureLimit || captureOffset + result.artifacts.length > captureTotal) return false;
   } else if (captureOffset !== 0 || captureLimit !== null || captureTotal !== undefined) return false;
   if (requirement.layer === "print") {
-    if (!result.pageCount) return false;
+    if (!result.pageCount || result.pageCount > productV4PrintPageLimit(requirement)) return false;
     const pages = result.artifacts.filter(artifact => artifact.mediaType === "image/png");
     if ((requirement.artifactType === "image/png" || pages.length > 0) &&
       (pages.length !== result.pageCount || !Array.from({ length: result.pageCount }, (_, index) => index + 1).every(page => pages.some(artifact => artifact.pageNumber === page)))) return false;

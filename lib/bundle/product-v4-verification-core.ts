@@ -213,7 +213,7 @@ export function createProductV4VerificationService(ports: ProductV4VerificationP
           const reuseScope = productV4ReuseScope(snapshot, plan, requirement, 0, null);
           const proof = await readProductV4VerificationCheckpoint({ scope: batchScope, requirement, authority: ports.authority(), read: key => ports.read(key) })
             ?? (reuseScope ? await readProductV4ReuseProof({ scope: reuseScope, requirement, authority: ports.authority(), read: key => ports.read(key) }) : null);
-          if (!hasCompleteProductV4PrintCapture(proof)) throw new Error("PRODUCT_V4_PRINT_REUSE_CHANGED");
+          if (!hasCompleteProductV4PrintCapture(proof, requirement)) throw new Error("PRODUCT_V4_PRINT_REUSE_CHANGED");
           precheckedPrint.set(requirement.id, proof);
         }
         const receipt = await runProductV4Verification(plan, ports.authority(), async (requirement) => {

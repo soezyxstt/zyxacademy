@@ -1,3 +1,4 @@
+import { diktatPdfPageLimit } from "./diktat-renderer-policy";
 import { z } from "zod";
 import type { DiagnosticIssue } from "./quality-policy";
 
@@ -53,10 +54,10 @@ export const pdfArtifactEvidenceSchema = z
           message: "Ready PDF artifact must specify pageCount",
           path: ["pageCount"],
         });
-      } else if (evidence.pageCount < 1 || evidence.pageCount > 4) {
+      } else if (evidence.pageCount < 1 || evidence.pageCount > diktatPdfPageLimit(evidence.printProfile)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: `Ready PDF artifact page count must be between 1 and 4, got ${evidence.pageCount}`,
+          message: `Ready PDF artifact page count must be between 1 and ${diktatPdfPageLimit(evidence.printProfile)}, got ${evidence.pageCount}`,
           path: ["pageCount"],
         });
       }
@@ -136,13 +137,13 @@ export function validatePdfArtifactEvidence(
         reason: "Ready PDF artifact must specify a verified page count",
         remediation: "Record the measured page count from the rendered PDF",
       });
-    } else if (evidence.pageCount < 1 || evidence.pageCount > 4) {
+    } else if (!Number.isInteger(evidence.pageCount) || evidence.pageCount < 1 || evidence.pageCount > diktatPdfPageLimit(evidence.printProfile)) {
       issues.push({
         code: "PDF_PAGE_COUNT_OUT_OF_BOUNDS",
         severity: "blocking",
         target,
-        reason: `Ready PDF artifact has ${evidence.pageCount} pages; required range is 1 to 4 pages`,
-        remediation: "Keep the complete diktat within 1 to 4 readable pages per chapter without filler or font shrinking",
+        reason: `Ready PDF artifact has ${evidence.pageCount} pages; required range is 1 to ${diktatPdfPageLimit(evidence.printProfile)} pages`,
+        remediation: `Keep the complete diktat within ${diktatPdfPageLimit(evidence.printProfile)} readable pages without filler or font shrinking`,
       });
     }
 

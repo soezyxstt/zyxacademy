@@ -1,3 +1,4 @@
+import { CHAPTER_DIKTAT_MAX_PAGES, EXAM_DIKTAT_MAX_PAGES, isExamDiktat } from "@/lib/materials/diktat-renderer-policy";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { deterministicProductSerialization, type ProductBundleManifest, type ProductDependency, type ProductEntity } from "./product-validator";
@@ -56,6 +57,7 @@ export interface ProductV4VerificationRequirement {
   state: string;
   viewport: { width: number; height: number } | null;
   artifactType: "application/json" | "image/png" | "application/pdf";
+  maxPages?: typeof EXAM_DIKTAT_MAX_PAGES;
 }
 export interface ProductV4VerificationPlan {
   schemaVersion: "product-v4-verification-plan.v1";
@@ -63,6 +65,10 @@ export interface ProductV4VerificationPlan {
   contentHash: string;
   requirements: ProductV4VerificationRequirement[];
   planHash: string;
+}
+
+export function productV4PrintPageLimit(check: Pick<ProductV4VerificationRequirement, "maxPages">): number {
+  return check.maxPages === EXAM_DIKTAT_MAX_PAGES ? EXAM_DIKTAT_MAX_PAGES : CHAPTER_DIKTAT_MAX_PAGES;
 }
 
 export function productV4VerificationRequirementId(check: Omit<ProductV4VerificationRequirement, "id">): string {
@@ -103,7 +109,12 @@ export function deriveProductV4VerificationPlan(input: {
     }
     if (product.productType === "diktat") {
       for (const visual of product.visuals ?? []) add(`${product.id}/${visual.id}`, "model", visual.kind === "interactive_document" ? "document-metadata-only-scientific-review-required" : "domain-units-and-model", null, "application/json");
-      if (binding.purpose === "pdf") add(product.id, "print", "pdf-fonts-assets-lineage-and-pages", null, "application/pdf");
+      if (binding.purpose === "pdf") {
+        if (isExamDiktat(product)) {
+          const check = { target: product.id, layer: "print", state: "pdf-fonts-assets-lineage-and-pages", viewport: null, artifactType: "application/pdf", maxPages: EXAM_DIKTAT_MAX_PAGES } as const;
+          requirements.push({ id: productV4VerificationRequirementId(check), ...check });
+        } else add(product.id, "print", "pdf-fonts-assets-lineage-and-pages", null, "application/pdf");
+      }
     }
   }
   const contentHash = computeProductV4VerificationContentHash(bundle);
@@ -111,8 +122,8 @@ export function deriveProductV4VerificationPlan(input: {
   return { ...body, planHash: digest(body) };
 }
 
-const artifactSchema = z.object({ id: name, checksum: sha256, mediaType: z.enum(["application/json", "image/png", "application/pdf"]), byteLength: z.number().int().positive(), pageNumber: z.number().int().min(1).max(4).optional() }).strict();
-const resultSchema = z.object({ checkId: sha256, status: z.enum(["PASS", "FAIL", "NOT_TESTED"]), expected: name, observed: name, artifacts: z.array(artifactSchema).max(300), pageCount: z.number().int().min(1).max(4).optional() }).strict();
+const artifactSchema = z.object({ id: name, checksum: sha256, mediaType: z.enum(["application/json", "image/png", "application/pdf"]), byteLength: z.number().int().positive(), pageNumber: z.number().int().min(1).max(EXAM_DIKTAT_MAX_PAGES).optional() }).strict();
+const resultSchema = z.object({ checkId: sha256, status: z.enum(["PASS", "FAIL", "NOT_TESTED"]), expected: name, observed: name, artifacts: z.array(artifactSchema).max(300), pageCount: z.number().int().min(1).max(EXAM_DIKTAT_MAX_PAGES).optional() }).strict();
 const receiptBodySchema = z.object({
   schemaVersion: z.literal("product-v4-verification-receipt.v1"),
   planHash: sha256,
@@ -271,7 +282,7 @@ export function evaluateProductV4Verification(plan: ProductV4VerificationPlan, r
     }
     for (const check of body.results) {
       const required = plan.requirements.find((requirement) => requirement.id === check.checkId)!;
-      const pdfCount = required.artifactType !== "application/pdf" || Boolean(check.pageCount);
+      const pdfCount = required.layer !== "print" || Boolean(check.pageCount && check.pageCount <= productV4PrintPageLimit(required) && check.artifacts.every(artifact => artifact.pageNumber === undefined || artifact.pageNumber <= productV4PrintPageLimit(required)));
       const allPages = required.state !== "every-page-rendering-and-overflow" || Boolean(check.pageCount && check.pageCount === printPageCounts.get(required.target) && Array.from({ length: check.pageCount }, (_, index) => index + 1).every((page) => check.artifacts.some((artifact) => artifact.mediaType === "image/png" && artifact.pageNumber === page)));
       if (check.status === "PASS" && pdfCount && allPages && check.artifacts.some((artifact) => artifact.mediaType === required.artifactType)) satisfied.add(check.checkId);
     }

@@ -1,3 +1,4 @@
+import { productExamScope } from "@/lib/materials/exam-product-scope";
 import { createHash } from "node:crypto";
 import { strToU8, zipSync } from "fflate";
 import { articlePartsSchema, collectArticleVisualIds, materializeArticleParts } from "@/lib/materials/article-parts";
@@ -321,8 +322,10 @@ function productArtifact(input: RevisionArtifactInput, original: ValidRevisionPr
     for (const value of [previous, next]) if (value) dependencyContextChanged.add(String(value.downstreamEntityId));
   }
   const oldById = new Map(original.products.map(product => [product.id, product]));
+  const examScope = original.products.map(productExamScope).find(scope => scope !== undefined);
   let products = current.products.map(value => {
     if (!supportedProducts.has(String(value.productType)) || value.courseId !== original.manifest.courseId || !original.products.some(old => old.chapterId === value.chapterId)) throw new Error("REVISION_SCOPE_CHANGED");
+    if (!same(examScope, value.examScope)) throw new Error("REVISION_SCOPE_CHANGED");
     const previous = oldById.get(String(value.id));
     if (!previous) { value.creatorId = original.manifest.creatorId; value.curatorId = original.manifest.curatorId; value.status = "draft"; }
     if (value.productType === "article") {

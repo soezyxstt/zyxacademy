@@ -18,11 +18,11 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   const { id: courseId, articleId, visualId } = await context.params;
   const course = await getCourse(courseId);
   if (!course?.canonicalId || !course.legacyId) return Response.json({ error: "Gambar tidak ditemukan." }, { status: 404 });
-  const [article] = await db.select({ content: artikel.contentMarkdown, chapterId: artikel.babId, legacyChapterId: bab.legacyChapterId })
+  const [article] = await db.select({ content: artikel.contentMarkdown, chapterId: artikel.babId, examScope: artikel.examScope, legacyChapterId: bab.legacyChapterId })
     .from(artikel).leftJoin(bab, eq(artikel.babId, bab.id)).where(and(eq(artikel.id, articleId), eq(artikel.mataKuliahId, course.canonicalId), eq(artikel.status, "published"))).limit(1);
   if (!article) return Response.json({ error: "Gambar tidak ditemukan." }, { status: 404 });
   const access = await resolveCourseAccess({ courseId, userId: session.user.id });
-  if (!canAccessCourseContent(access, "article", [article.chapterId, article.legacyChapterId].filter((id): id is string => Boolean(id)))) return Response.json({ error: "Aktifkan akses kelas untuk melihat gambar." }, { status: 403 });
+  if (!canAccessCourseContent(access, "article", article.examScope?.chapterIds ?? [article.chapterId, article.legacyChapterId].filter((id): id is string => Boolean(id)))) return Response.json({ error: "Aktifkan akses kelas untuk melihat gambar." }, { status: 403 });
   try {
     const encoded = article.content.match(/<!--__ZYX_V3_ARTICLE_VISUALS__:([A-Za-z0-9_-]+)-->/)?.[1];
     const visuals: unknown = encoded ? JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) : [];

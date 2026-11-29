@@ -1,6 +1,6 @@
-import { diktatPdfLineage } from "@/lib/bundle/product-pdf-selection";
+import { diktatPdfLineage, productV4PdfPrintProfile } from "@/lib/bundle/product-pdf-selection";
 import { createHash } from "node:crypto";
-import { assertProductV4VerificationCurrent, deriveProductV4VerificationPlan, evaluateProductV4Verification, parseProductV4VerificationReceipt, type ProductV4VerificationAuthority, type ProductV4VerificationPlan } from "@/lib/bundle/product-v4-verification";
+import { assertProductV4VerificationCurrent, deriveProductV4VerificationPlan, evaluateProductV4Verification, parseProductV4VerificationReceipt, productV4PrintPageLimit, type ProductV4VerificationAuthority, type ProductV4VerificationPlan } from "@/lib/bundle/product-v4-verification";
 import type { ProductV4VerificationSnapshot } from "@/lib/bundle/product-v4-verification-core";
 import { buildProductVerificationKey } from "@/lib/storage/keys";
 import { PRODUCT_DIKTAT_PRINT_PROFILE, PRODUCT_DIKTAT_RENDERER_VERSION } from "@/lib/bundle/product-diktat-pdf";
@@ -24,15 +24,17 @@ export function deriveProductV4PdfEvidence(input: {
       throw new Error("PRODUCT_V4_PDF_LINEAGE_MISMATCH");
     }
     const requirement = plan.requirements.find((check) => check.layer === "print" && check.artifactType === "application/pdf" && check.target === diktat.id);
-    const check = receipt.results.find((result) => result.checkId === requirement?.id);
+    if (!requirement) throw new Error("PRODUCT_V4_PDF_ARTIFACT_REQUIRED");
+    const check = receipt.results.find((result) => result.checkId === requirement.id);
+    const printProfile = productV4PdfPrintProfile(requirement, plan.binding.printProfile);
     const artifacts = check?.artifacts.filter((artifact) => artifact.mediaType === "application/pdf") ?? [];
-    if (!check || check.status !== "PASS" || !check.pageCount || check.pageCount < 1 || check.pageCount > 4 || artifacts.length !== 1) throw new Error("PRODUCT_V4_PDF_ARTIFACT_REQUIRED");
+    if (!check || check.status !== "PASS" || !check.pageCount || check.pageCount < 1 || check.pageCount > productV4PrintPageLimit(requirement) || artifacts.length !== 1) throw new Error("PRODUCT_V4_PDF_ARTIFACT_REQUIRED");
     const artifact = artifacts[0];
     const bytes = input.artifactBytes.get(artifact.id);
     if (!artifact.id.startsWith(`artifact-${attemptId}-`) || !bytes || bytes.length !== artifact.byteLength || Buffer.from(bytes.subarray(0, 5)).toString() !== "%PDF-" || createHash("sha256").update(bytes).digest("hex") !== artifact.checksum) throw new Error("PRODUCT_V4_PDF_ARTIFACT_MISMATCH");
-    rows.push({ id: `pdf-v4-${createHash("sha256").update(`${snapshot.importId}:${diktat.id}:${diktat.generationHash}:${PRODUCT_DIKTAT_PRINT_PROFILE}`).digest("hex").slice(0, 32)}`,
+    rows.push({ id: `pdf-v4-${createHash("sha256").update(`${snapshot.importId}:${diktat.id}:${diktat.generationHash}:${printProfile}`).digest("hex").slice(0, 32)}`,
       imporBundleId: snapshot.importId, productId: diktat.id, articleVersion, articleHash, diktatHash: diktat.generationHash,
-      rendererVersion: PRODUCT_DIKTAT_RENDERER_VERSION, printProfile: PRODUCT_DIKTAT_PRINT_PROFILE,
+      rendererVersion: PRODUCT_DIKTAT_RENDERER_VERSION, printProfile,
       storageKey: buildProductVerificationKey(plan.planHash, artifact.id), pageCount: check.pageCount, status: "ready" as const, failureCode: null });
   }
   if (!rows.length) throw new Error("PRODUCT_V4_PDF_ARTIFACT_REQUIRED");

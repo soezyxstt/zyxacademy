@@ -25,7 +25,7 @@ import { askTutorRag, type TutorPageContext } from "@/lib/tutor-rag";
 import { createChatSession, getOrCreateChatSession } from "@/lib/zyra/zyra-context-builder";
 import { getRecentSessions } from "@/lib/zyra/analytics-queries";
 import { isFreeChapterScoped } from "@/lib/course-utils";
-import { resolveCourseAccess, type CourseAccessResult } from "@/lib/student/course-access";
+import { canAccessCourseContent, resolveCourseAccess, type CourseAccessResult } from "@/lib/student/course-access";
 import { canAccessQuizSnapshot } from "@/lib/quiz/question-scope";
 import { canAccessStudentQuizTemplate } from "@/lib/quiz/student-access";
 import { canViewAttemptDiscussion } from "@/lib/quiz/review-release";
@@ -652,6 +652,7 @@ export async function askTutorRagAction(
     try {
       const canonicalArticle = await getCanonicalPublishedArticle(courseId, rawMaterialId, user.id);
       if (canonicalArticle) {
+        if (canonicalArticle.examScope && !canAccessCourseContent(access, "article", canonicalArticle.examScope.chapterIds)) throw new Error("EXAM_MATERIAL_ACCESS_DENIED");
         if (!resolvedChapterId && canonicalArticle.chapterId) {
           resolvedChapterId = canonicalArticle.chapterId;
         }
@@ -676,6 +677,7 @@ export async function askTutorRagAction(
       } else {
         const textProduct = await getCanonicalPublishedTextProduct(courseId, rawMaterialId);
         if (textProduct) {
+          if (textProduct.examScope && !canAccessCourseContent(access, textProduct.productType, textProduct.examScope.chapterIds)) throw new Error("EXAM_MATERIAL_ACCESS_DENIED");
           if (!resolvedChapterId && textProduct.chapterId) {
             resolvedChapterId = textProduct.chapterId;
           }

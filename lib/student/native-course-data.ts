@@ -247,7 +247,7 @@ export async function loadNativeCourseData(studentId: string, query: LearningQue
     const canonical = access.canonicalCourseId ? await findCanonicalDetail(access.canonicalCourseId, query.materialId) : null;
     if (canonical && "ambiguous" in canonical) return { status: 404 };
     if (canonical) {
-      const locked = !canAccessCourseContent(access.policy, canonical.policyKind, [canonical.chapterId]);
+      const locked = !canAccessCourseContent(access.policy, canonical.policyKind, canonical.examScope?.chapterIds ?? [canonical.chapterId]);
       const [summaries, legacyCompleted] = locked ? [[], false] as const : await Promise.all([
         canonical.group === "materi" ? getMaterialArticleSummaries(id, studentId, canonical.id) : [],
         hasCompletedMaterial(studentId, canonical.id),
