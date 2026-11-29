@@ -185,9 +185,7 @@ export function teachingResponseToTutorAnswer(
     // The harness renders exactly the validated canvasSpec emitted by the
     // model. It never synthesizes a visual from prose: no structured spec
     // means no interactive canvas, only the textual answer.
-    canvasSpec: parseCanvasSpec(response.canvasSpec, evidence.map((source) => source.id))
-      ?? (response.canvasSpec && typeof response.canvasSpec === "object" ? parseCanvasSpec({ ...response.canvasSpec, claimRefs: [] }) : null)
-      ?? null,
+    canvasSpec: parseCanvasSpec(response.canvasSpec, evidence.map((source) => source.id)),
   };
 }
 

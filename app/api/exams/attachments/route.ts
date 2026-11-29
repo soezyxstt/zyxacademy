@@ -2,12 +2,15 @@ import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { db } from "@/db";
-import { exams } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { exams, questions } from "@/db/schema";
+import { and, eq } from "drizzle-orm";
 import { storage } from "@/lib/storage";
 import { buildExamAttachmentKey, INVALID_OBJECT_KEY } from "@/lib/storage/keys";
 import { resolveCourseAccess } from "@/lib/student/course-access";
 import { tryoutGradeAttachmentPolicy } from "@/packages/academic/tryout-grade-attachment";
+
+import { signTryoutAttachment } from "@/lib/student/tryout-attachment-receipt";
+import { formatTryoutAttachmentSize, WEB_TRYOUT_ATTACHMENT_SCOPE } from "@/lib/student/web-tryout-attachments";
 
 const MAX_SIZE_BYTES = tryoutGradeAttachmentPolicy.maxBytes;
 
@@ -65,9 +68,27 @@ export async function POST(req: Request) {
   const access = await resolveCourseAccess({ courseId: examRecord.courseId, userId: user.id });
   if (!access.hasFullContentAccess) return NextResponse.json({ error: "Anda tidak berwenang mengunggah berkas untuk tryout ini." }, { status: 403 });
 
+  const questionIdRaw = formData.get("questionId");
+  const questionId = typeof questionIdRaw === "string" ? questionIdRaw.trim() : "";
+  let allowsPdf = true;
+  // Old clients can still finish a draft. All current clients supply a
+  // question and get a question-bound receipt for a new attachment.
+  if (questionId) {
+    if (questionId.length > 256) return NextResponse.json({ error: "Soal tidak valid." }, { status: 400 });
+    const [question] = await db.select({ type: questions.type, content: questions.content }).from(questions)
+      .where(and(eq(questions.examId, examId), eq(questions.id, questionId))).limit(1);
+    const content = (typeof question?.content === "string" ? JSON.parse(question.content) : question?.content) as { acceptsFile?: boolean; acceptsImage?: boolean } | undefined;
+    if (!question || (question.type !== "essay" && question.type !== "short_answer") || (!content?.acceptsFile && !content?.acceptsImage)) {
+      return NextResponse.json({ error: "Soal ini tidak menerima lampiran." }, { status: 403 });
+    }
+    allowsPdf = content.acceptsFile === true;
+  }
+  if (!file.name || file.name.length > 512 || /[\x00-\x1f\x7f]/.test(file.name) || file.size < 1) {
+    return NextResponse.json({ error: "Berkas tidak valid." }, { status: 400 });
+  }
   const ext = getExtension(file.name);
   const expectedMime = ALLOWED_TYPES[ext];
-  if (!expectedMime) {
+  if (!expectedMime || (!allowsPdf && expectedMime === "application/pdf")) {
     return NextResponse.json(
       { error: "Format berkas tidak didukung. Gunakan PDF, PNG, JPG, atau WebP." },
       { status: 415 }
@@ -101,14 +122,21 @@ export async function POST(req: Request) {
       metadata: {
         uploadedBy: user.id,
         domain: "exam-essay-attachment",
+        ...(questionId ? { questionId } : {}),
       },
     });
 
+    const fileSize = formatTryoutAttachmentSize(result.size);
+    const receipt = questionId ? signTryoutAttachment({
+      userId: user.id, examId, questionId, requestId: WEB_TRYOUT_ATTACHMENT_SCOPE,
+      fileKey: result.key, fileName: file.name, fileSize,
+    }) : undefined;
     return NextResponse.json({
       success: true,
       key: result.key,
       fileName: file.name,
-      fileSize: `${(result.size / (1024 * 1024)).toFixed(2)} MB`,
+      fileSize,
+      ...(receipt ? { receipt } : {}),
       size: result.size,
       type: expectedMime,
     });

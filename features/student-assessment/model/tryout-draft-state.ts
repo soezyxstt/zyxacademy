@@ -1,4 +1,18 @@
+import { TRYOUT_MAX_ATTACHMENTS } from "@/packages/academic/tryout-grade-attachment";
 import type { ExamFixture, QuestionSpec } from "@/lib/student-course-fixtures";
+
+export type TryoutDraftAttachment = { fileKey: string; fileName: string; fileSize?: string; receipt?: string };
+
+export function tryoutDraftAttachments(answer: {
+  attachments?: TryoutDraftAttachment[];
+  fileKey?: string | null;
+  fileName?: string | null;
+  fileSize?: string;
+}): TryoutDraftAttachment[] {
+  const legacy = answer.fileKey && answer.fileName
+    ? [{ fileKey: answer.fileKey, fileName: answer.fileName, fileSize: answer.fileSize }] : [];
+  return [...legacy, ...(answer.attachments ?? [])];
+}
 
 export type AnswerState =
   | { type: "short_answer"; text: string; fileName: string | null }
@@ -10,6 +24,7 @@ export type AnswerState =
       fileName: string | null;
       fileSize?: string;
       fileKey?: string | null;
+      attachments?: TryoutDraftAttachment[];
     };
 
 export type PublicQuestion<T = QuestionSpec> = T extends QuestionSpec
@@ -65,7 +80,8 @@ export function isTryoutQuestionAnswered(
   if (ans.type === "multiple_choices") return ans.indices.length > 0;
   if (ans.type === "short_answer" || ans.type === "essay") {
     const textDone = ans.text.trim() !== "";
-    const fileDone = ans.fileName !== null;
+    const fileDone = ans.type === "essay" && question.type === "essay" && question.acceptsFile
+      && tryoutDraftAttachments(ans).length > 0;
     return textDone || fileDone;
   }
   return false;
@@ -112,6 +128,15 @@ export function validateTryoutDraft(
           fileName: typeof stored.fileName === "string" ? stored.fileName : null,
           fileSize: typeof stored.fileSize === "string" ? stored.fileSize : "",
           fileKey: typeof stored.fileKey === "string" ? stored.fileKey : null,
+          ...(Array.isArray(stored.attachments) ? {
+            attachments: stored.attachments.slice(0, TRYOUT_MAX_ATTACHMENTS).flatMap((entry): TryoutDraftAttachment[] => {
+              if (!entry || typeof entry.fileKey !== "string" || !entry.fileKey
+                || typeof entry.fileName !== "string" || !entry.fileName) return [];
+              return [{ fileKey: entry.fileKey, fileName: entry.fileName,
+                fileSize: typeof entry.fileSize === "string" ? entry.fileSize : undefined,
+                receipt: typeof entry.receipt === "string" ? entry.receipt : undefined }];
+            }),
+          } : {}),
         };
       }
     }

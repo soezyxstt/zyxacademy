@@ -62,3 +62,5 @@ Saat memperbarui pembahasan yang sudah ada lewat `authoring.update_question_expl
 - Pecah solusi bertahap menurut keputusan dan alasannya. Lipat rincian tambahan tanpa menyembunyikan syarat yang perlu untuk memahami langkah utama.
 - Setiap visual harus menjawab tujuan belajar, memakai model dan rentang yang sah, serta menjelaskan tindakan dan hasil yang perlu diamati. Gunakan notasi matematika yang didukung pada label. Simulasi bukan bukti kebenaran hanya karena schema lolos.
 - Simpan jawaban, petunjuk yang membocorkan jawaban dan keadaan akhir solusi hanya dalam `explanationUi`; jangan memasukkannya ke `promptUi` atau aset prompt.
+
+Publikasi awal yang langsung dapat dikerjakan dapat memberi notifikasi kepada siswa dengan pendaftaran aktif pada mata kuliah tersebut. Simpan sebagai draf jika belum siap diumumkan. Edit soal atau pembahasan bukan publikasi baru. Jadwal buka sampai 30 hari ke depan baru dapat mengirim notifikasi ketika soal dibuka. Mengubah jadwal terbit yang sudah disimpan membatalkan notifikasi untuk waktu lama dan tidak menjadwalkan ulang.

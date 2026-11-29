@@ -40,6 +40,7 @@ export function TryoutFormMobile({
     flags,
     timeLeft,
     isSubmitting,
+    hasPendingUploads,
     progress,
     questionMapOpen,
     setQuestionMapOpen,
@@ -161,7 +162,7 @@ export function TryoutFormMobile({
 
           <Button
             type="button"
-            disabled={isSubmitting}
+            disabled={isSubmitting || (isLast && hasPendingUploads)}
             onClick={isLast ? () => setShowConfirmModal(true) : goNext}
             className="h-10 bg-foreground px-3 text-background hover:bg-foreground/85"
           >

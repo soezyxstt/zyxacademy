@@ -1,3 +1,4 @@
+import { isImmediatelyPublished, isQuizImmediatelyPublished, scheduledAssessmentOpening } from "./publication-policy";
 /**
  * lib/notifications/send.ts
  *
@@ -20,12 +21,15 @@ import {
  notifications,
  enrollments,
  courses,
+ quizTemplates,
+ exams,
+ questions,
  user,
 } from "@/db/schema";
 import { and, asc, eq, gt, gte, inArray, sql } from "drizzle-orm";
 import type { MulticastMessage } from "firebase-admin/messaging";
 import { adminMessaging } from "@/lib/firebase/admin";
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import { getUserLocalePreference } from "@/lib/i18n/preferences";
 import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locale";
 import type { NotificationPayload, NotificationType, SendResult } from "./types";
@@ -74,8 +78,9 @@ async function persistNotification(
  notificationId: string,
  userId: string,
  payload: NotificationPayload,
-): Promise<void> {
- await db.insert(notifications).values({
+ deduplicate = false,
+): Promise<boolean> {
+ const insert = db.insert(notifications).values({
   id: notificationId,
   userId,
   title: payload.title,
@@ -89,6 +94,8 @@ async function persistNotification(
   sentAt: null,
   createdAt: new Date(),
  });
+ if (!deduplicate) { await insert; return true; }
+ return (await insert.onConflictDoNothing({ target: notifications.id }).returning({ id: notifications.id })).length > 0;
 }
 
 // ─── Internal: send FCM multicast to a list of tokens ────────────────────────
@@ -208,6 +215,7 @@ export async function sendToUser(
  userId: string,
  payload: NotificationPayload,
  deliveryLocale?: Locale,
+ publicationKey?: string,
 ): Promise<SendResult> {
  if (payload.type === "flashcard_reminder") {
   const [preference] = await db.select({ enabled: activityNotificationPreferences.flashcardsEnabled })
@@ -216,7 +224,7 @@ export async function sendToUser(
  }
  const locale = deliveryLocale ?? (payload.systemTemplate ? (await getUserLocalePreference(userId)) ?? DEFAULT_LOCALE : undefined);
  const renderedPayload = locale ? renderNotificationPayload(payload, locale) : payload;
- const notificationId = renderedPayload.notificationId ?? randomUUID();
+ const notificationId = publicationKey ? "pub-" + createHash("sha256").update(JSON.stringify([publicationKey, userId])).digest("hex") : renderedPayload.notificationId ?? randomUUID();
  const payloadWithId: NotificationPayload = {
   ...renderedPayload,
   notificationId,
@@ -225,7 +233,9 @@ export async function sendToUser(
    notificationId,
   },
  };
- await persistNotification(notificationId, userId, payloadWithId);
+ if (!(await persistNotification(notificationId, userId, payloadWithId, Boolean(publicationKey)))) {
+  return { attempted: 0, succeeded: 0, failedTokens: [], errors: [] };
+ }
  const result = await sendPushToUser(userId, payloadWithId);
  if (result.attempted > 0) {
   const delivery: DeliveryStats = {
@@ -373,11 +383,12 @@ export async function sendToMany(
  userIds: string[],
  payload: NotificationPayload,
  deliveryLocales?: Record<string, Locale>,
+ publicationKey?: string,
 ): Promise<SendResult> {
  const total: SendResult = { attempted: 0, succeeded: 0, failedTokens: [], errors: [] };
  for (let offset = 0; offset < userIds.length; offset += SEND_CONCURRENCY) {
   const batch = userIds.slice(offset, offset + SEND_CONCURRENCY);
-  const results = await Promise.allSettled(batch.map(uid => sendToUser(uid, payload, deliveryLocales?.[uid])));
+  const results = await Promise.allSettled(batch.map(uid => sendToUser(uid, payload, deliveryLocales?.[uid], publicationKey)));
   for (const result of results) {
    if (result.status === "fulfilled") addDeliveryResult(total, result.value);
    else total.errors.push(result.reason instanceof Error ? result.reason.message : String(result.reason));
@@ -498,33 +509,69 @@ export async function notifyQuizPublishedBestEffort(input: {
  quizUrl: string;
  templateId?: string;
 }): Promise<void> {
- try {
-  const [courseRow] = await db
-   .select({ title: courses.title })
-   .from(courses)
-   .where(eq(courses.id, input.courseId))
-   .limit(1);
+ if (!input.templateId) return;
+ await notifyAssessmentPublicationBestEffort({ kind: "quiz", id: input.templateId, courseId: input.courseId });
+}
 
-  const result = await sendQuizPublished(
-   input.quizTitle,
-   input.courseId,
-   courseRow?.title ?? "mata kuliah",
-   input.quizUrl,
-  );
-
-  if (result.errors.length > 0) {
-   console.error("[FCM] Quiz publish notification completed with errors.", {
-    templateId: input.templateId,
-    courseId: input.courseId,
-    errorCount: result.errors.length,
-   });
-  }
- } catch (error) {
-  console.error("[FCM] Quiz publish notification failed.", {
-   templateId: input.templateId,
-   courseId: input.courseId,
-   error: error instanceof Error ? error.message : String(error),
+export async function processAssessmentPublication(input: { kind: "quiz" | "tryout"; id: string; courseId: string; expectedOpening?: number }): Promise<void> {
+ const [record] = input.kind === "quiz"
+  ? await db.select().from(quizTemplates).where(and(eq(quizTemplates.id, input.id), eq(quizTemplates.courseId, input.courseId))).limit(1)
+  : await db.select().from(exams).where(and(eq(exams.id, input.id), eq(exams.courseId, input.courseId), eq(exams.type, "tryout"))).limit(1);
+ if (!record || record.status !== "published") return;
+ if (input.expectedOpening !== undefined && record.openAt?.getTime() !== input.expectedOpening) return;
+ if (input.kind === "tryout") {
+  const [question] = await db.select({ id: questions.id }).from(questions).where(eq(questions.examId, input.id)).limit(1);
+  if (!question) return;
+ }
+ const now = new Date();
+ const available = input.kind === "quiz" ? isQuizImmediatelyPublished(record, now) : isImmediatelyPublished(record, now);
+ if (!available) {
+  if (input.expectedOpening !== undefined) return;
+  const opening = scheduledAssessmentOpening(input.kind, record, now);
+  if (opening === null) return;
+  const { queueClient } = await import("@/jobs/client");
+  await queueClient.send({
+   name: "notifications/assessment.opened",
+   id: JSON.stringify([input.kind, input.courseId, input.id, opening]),
+   ts: opening,
+   data: { kind: input.kind, id: input.id, courseId: input.courseId, expectedOpening: opening },
   });
+  return;
+ }
+ await notifyCoursePublicationBestEffort({
+  ...input, title: record.title,
+  url: `/courses/${encodeURIComponent(input.courseId)}/${input.kind}/${encodeURIComponent(input.id)}`,
+ });
+}
+
+export async function notifyAssessmentPublicationBestEffort(input: { kind: "quiz" | "tryout"; id: string; courseId: string }): Promise<void> {
+ try {
+  await processAssessmentPublication(input);
+ } catch (error) {
+  console.error("[FCM] Assessment publication notification failed.", { ...input, error });
+ }
+}
+
+export async function notifyCoursePublicationBestEffort(input: {
+ kind: "quiz" | "tryout" | "solution" | "learning_material";
+ id: string;
+ title: string;
+ courseId: string;
+ url: string;
+}): Promise<void> {
+ try {
+  const [course] = await db.select({ title: courses.title }).from(courses).where(eq(courses.id, input.courseId)).limit(1);
+  if (!course) return;
+  const now = new Date();
+  const recipients = await db.selectDistinct({ id: enrollments.userId }).from(enrollments)
+   .where(and(eq(enrollments.courseId, input.courseId), gt(enrollments.expiresAt, now)));
+  const payload: NotificationPayload = input.kind === "quiz"
+   ? quizPublishedPayload(input.title, course.title, input.url)
+   : { title: input.title, body: `Kini tersedia di ${course.title}.`, type: "announcement", link: input.url, metadata: { url: input.url, courseId: input.courseId } };
+  const result = await sendToMany(recipients.map(row => row.id), payload, undefined, JSON.stringify([input.courseId, input.kind, input.id]));
+  if (result.errors.length > 0) console.error("[FCM] Publication notification completed with errors.", { ...input, errorCount: result.errors.length });
+ } catch (error) {
+  console.error("[FCM] Publication notification failed.", { ...input, error });
  }
 }
 

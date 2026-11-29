@@ -1,4 +1,4 @@
-import { revisionPublicationConnection, revisionPublicationTransaction, dispatchRevisionPublication, revisionPublicationVerification, inRevisionPublication, reusesRevisionProduct } from "@/lib/authoring/revision-publication-context";
+import { afterRevisionPublicationCommit, wasPublishedInPreviousRevision, revisionPublicationConnection, revisionPublicationTransaction, dispatchRevisionPublication, revisionPublicationVerification, inRevisionPublication, reusesRevisionProduct } from "@/lib/authoring/revision-publication-context";
 import { recordOfflineChange } from "@/lib/offline/server-events";
 import { assertAuthoringActor } from "@/lib/auth/authoring-actor";
 import { assertSolutionImportScope, lockSolutionImportScope, type SolutionImportScope } from "@/lib/solutions/import-scope";
@@ -1007,6 +1007,23 @@ export async function publishProductBundle(input: { importId: string; publishedB
     }
     return { publicationId, importId: input.importId, published: true, productCount: bundle.products.length, vectorJobCount: insertedVectorJobCount };
   });
+  if (result.published && courseLegacyId) {
+    const courseId = courseLegacyId;
+    for (const product of bundle.products) {
+      if (product.productType !== "article" && product.productType !== "diktat" && product.productType !== "solution_collection" && product.productType !== "flashcard_set") continue;
+      if (wasPublishedInPreviousRevision(product.productType, product.id)) continue;
+      const root = `/courses/${encodeURIComponent(courseId)}`;
+      const entityId = targetId(product);
+      const kind = product.productType === "solution_collection" ? "solution" : "learning_material";
+      const url = kind === "solution" ? `${root}/solutions/${encodeURIComponent(entityId)}`
+        : product.productType === "flashcard_set" ? root : `${root}/material/${encodeURIComponent(entityId)}`;
+      await afterRevisionPublicationCommit(async () => {
+        await (await import("@/lib/notifications/send")).notifyCoursePublicationBestEffort({
+          kind, id: JSON.stringify([product.productType, product.id]), courseId, url, title: product.title,
+        });
+      });
+    }
+  }
   if (courseLegacyId && !isV5) {
     dispatchRevisionPublication(courseLegacyId);
   }

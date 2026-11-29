@@ -14,7 +14,7 @@ type Target = Extract<NativeDownloadTarget, { kind: "quiz-grade-attachment" | "t
 export function GradeAttachment({ target, fileName, theme }: { target: Target; fileName?: string; theme?: "light" | "dark" }) {
   const courseTheme = useContext(CourseTheme);
   const targetId = target.kind === "tryout-grade-attachment" ? target.submissionId : target.attemptId;
-  const targetKey = JSON.stringify([target.kind, target.courseId, targetId, target.questionId]);
+  const targetKey = JSON.stringify([target.kind, target.courseId, targetId, target.questionId, target.kind === "tryout-grade-attachment" ? target.attachmentIndex : undefined]);
   const policy = target.kind === "tryout-grade-attachment" ? tryoutGradeAttachmentPolicy : quizPolicy;
   const { transport, getSnapshot } = useNativeSession();
   const { canInteract } = useProtectedInteraction();

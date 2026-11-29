@@ -7,6 +7,7 @@ import { useSession } from "@/lib/auth-client";
 import { useTranslations } from "@/lib/i18n/client";
 import { closeDialogsThen } from "@/hooks/use-dialog-history";
 import { usePersistentDraft } from "@/hooks/use-persistent-draft";
+import { TRYOUT_MAX_ATTACHMENTS, tryoutGradeAttachmentPolicy } from "@/packages/academic/tryout-grade-attachment";
 import { submitTryoutAction } from "@/app/actions/tutor-management";
 import {
   TRYOUT_DRAFT_VERSION,
@@ -14,6 +15,7 @@ import {
   emptyTryoutAnswer,
   getTryoutDraftStorageKey,
   isTryoutQuestionAnswered,
+  tryoutDraftAttachments,
   validateTryoutDraft,
   type AnswerState,
   type PublicQuestion,
@@ -106,10 +108,10 @@ export function useTryoutForm({ courseId, exam, transport, userId }: TryoutFormP
   );
 
   const setAnswerFor = useCallback(
-    (id: string, next: AnswerState) => {
+    (id: string, next: AnswerState | ((current: AnswerState) => AnswerState)) => {
       setDraft((prev) => ({
         ...prev,
-        answers: { ...prev.answers, [id]: next },
+        answers: { ...prev.answers, [id]: typeof next === "function" ? next(prev.answers[id]) : next },
       }));
     },
     [setDraft]
@@ -138,8 +140,10 @@ export function useTryoutForm({ courseId, exam, transport, userId }: TryoutFormP
   const [uploadProgress, setUploadProgress] = useState<Record<string, number>>({});
   const [uploadingFile, setUploadingFile] = useState<Record<string, string>>({});
 
+  const activeUploads = useRef(new Set<string>());
+
   const handleSubmit = useCallback(async () => {
-    if (submissionInFlight.current || submitted) return;
+    if (submissionInFlight.current || submitted || activeUploads.current.size) return;
     submissionInFlight.current = true;
     setIsSubmitting(true);
     try {
@@ -186,109 +190,96 @@ export function useTryoutForm({ courseId, exam, transport, userId }: TryoutFormP
   }, [submitted, timeExpired]);
 
   useEffect(() => {
-    if (!timeExpired || submitted || expirationHandled.current) return;
+    if (!timeExpired || submitted || expirationHandled.current || Object.keys(uploadingFile).length > 0) return;
     expirationHandled.current = true;
     toast.warning(t("tryout.timeExpired"));
     void handleSubmit();
-  }, [timeExpired, submitted, handleSubmit, t]);
+  }, [timeExpired, submitted, handleSubmit, t, uploadingFile]);
 
-  const uploadEssayAttachment = useCallback(
-    (questionId: string, file: File) => {
-      if (transport) {
+  const handleFileChange = useCallback(
+    async (questionId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+      const chosen = Array.from(e.target.files ?? []);
+      e.target.value = "";
+      const answer = answers[questionId];
+      if (!chosen.length || transport || answer?.type !== "essay" || activeUploads.current.has(questionId)
+        || timeExpired || submissionInFlight.current) return;
+      const slots = TRYOUT_MAX_ATTACHMENTS - tryoutDraftAttachments(answer).length;
+      if (chosen.length > slots) {
+        toast.error(t("tryout.attachmentLimit", { count: TRYOUT_MAX_ATTACHMENTS }));
+        return;
+      }
+
+      if (chosen.some((file) => file.size === 0 || file.size > tryoutGradeAttachmentPolicy.maxBytes)) {
         toast.error(t("tryout.uploadFailed"));
         return;
       }
-      setUploadingFile((prev) => ({ ...prev, [questionId]: file.name }));
-      setUploadProgress((prev) => ({ ...prev, [questionId]: 0 }));
-
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("examId", exam.id);
-
-      const xhr = new XMLHttpRequest();
-      xhr.open("POST", "/api/exams/attachments");
-      xhr.upload.addEventListener("progress", (ev) => {
-        if (ev.lengthComputable) {
-          const pct = Math.round((ev.loaded / ev.total) * 100);
-          setUploadProgress((prev) => ({ ...prev, [questionId]: pct }));
-        }
-      });
-      xhr.addEventListener("load", () => {
-        try {
-          const data = JSON.parse(xhr.responseText);
-          if (xhr.status >= 200 && xhr.status < 300 && data.success) {
-            setDraft((prev) => ({
-              ...prev,
-              answers: {
-                ...prev.answers,
-                [questionId]: {
-                  ...prev.answers[questionId],
-                  fileName: data.fileName as string,
-                  fileSize: data.fileSize as string,
-                  fileKey: data.key as string,
-                } as AnswerState,
-              },
-            }));
+      activeUploads.current.add(questionId);
+      try {
+        for (const file of chosen) {
+          setUploadingFile((prev) => ({ ...prev, [questionId]: file.name }));
+          setUploadProgress((prev) => ({ ...prev, [questionId]: 0 }));
+          try {
+            const formData = new FormData();
+            formData.append("file", file);
+            formData.append("examId", exam.id);
+            formData.append("questionId", questionId);
+            const attachment = await new Promise<{ fileKey: string; fileName: string; fileSize: string; receipt: string }>((resolve, reject) => {
+              const xhr = new XMLHttpRequest();
+              xhr.open("POST", "/api/exams/attachments");
+              xhr.timeout = 60_000;
+              xhr.upload.addEventListener("progress", (event) => {
+                if (event.lengthComputable) {
+                  setUploadProgress((prev) => ({ ...prev, [questionId]: Math.round(event.loaded / event.total * 100) }));
+                }
+              });
+              xhr.addEventListener("load", () => {
+                try {
+                  const data = JSON.parse(xhr.responseText);
+                  if (xhr.status < 200 || xhr.status >= 300 || !data.success
+                    || typeof data.key !== "string" || typeof data.fileName !== "string"
+                    || typeof data.fileSize !== "string" || typeof data.receipt !== "string") return reject();
+                  resolve({ fileKey: data.key, fileName: data.fileName, fileSize: data.fileSize, receipt: data.receipt });
+                } catch {
+                  reject();
+                }
+              });
+              for (const event of ["error", "abort", "timeout"]) xhr.addEventListener(event, () => reject());
+              xhr.send(formData);
+            });
+            setDraft((prev) => {
+              const current = prev.answers[questionId];
+              if (current?.type !== "essay") return prev;
+              return { ...prev, answers: { ...prev.answers, [questionId]: { ...current,
+                attachments: [...(current.attachments ?? []), attachment],
+              } } };
+            });
             toast.success(t("tryout.fileUploaded", { fileName: file.name }));
-          } else {
+          } catch {
             toast.error(t("tryout.uploadFailed"));
           }
-        } catch {
-          toast.error(t("tryout.uploadFailed"));
         }
+      } finally {
+        activeUploads.current.delete(questionId);
         setUploadingFile((prev) => {
-          const copy = { ...prev };
-          delete copy[questionId];
-          return copy;
+          const next = { ...prev };
+          delete next[questionId];
+          return next;
         });
-      });
-      xhr.addEventListener("error", () => {
-        toast.error(t("tryout.uploadFailed"));
-        setUploadingFile((prev) => {
-          const copy = { ...prev };
-          delete copy[questionId];
-          return copy;
-        });
-      });
-      xhr.send(formData);
-    },
-    [exam.id, setDraft, t, transport]
-  );
-
-  const handleFileChange = useCallback(
-    (questionId: string, e: React.ChangeEvent<HTMLInputElement>) => {
-      const f = e.target.files?.[0];
-      if (f) {
-        uploadEssayAttachment(questionId, f);
-        e.target.value = "";
       }
     },
-    [uploadEssayAttachment]
+    [answers, exam.id, setDraft, t, timeExpired, transport]
   );
 
   const handleRemoveFile = useCallback(
-    (questionId: string) => {
-      setDraft((prev) => ({
-        ...prev,
-        answers: {
-          ...prev.answers,
-          [questionId]: {
-            ...prev.answers[questionId],
-            fileName: null,
-            fileSize: undefined,
-            fileKey: null,
-          } as AnswerState,
-        },
-      }));
-      setUploadProgress((prev) => {
-        const copy = { ...prev };
-        delete copy[questionId];
-        return copy;
-      });
-      setUploadingFile((prev) => {
-        const copy = { ...prev };
-        delete copy[questionId];
-        return copy;
+    (questionId: string, fileKey: string) => {
+      if (submissionInFlight.current) return;
+      setDraft((prev) => {
+        const current = prev.answers[questionId];
+        if (current?.type !== "essay") return prev;
+        return { ...prev, answers: { ...prev.answers, [questionId]: { ...current,
+          ...(current.fileKey === fileKey ? { fileKey: null, fileName: null, fileSize: undefined } : {}),
+          attachments: (current.attachments ?? []).filter((item) => item.fileKey !== fileKey),
+        } } };
       });
       toast.info(t("tryout.attachmentRemoved"));
     },
@@ -324,6 +315,7 @@ export function useTryoutForm({ courseId, exam, transport, userId }: TryoutFormP
     flags,
     timeLeft,
     isSubmitting,
+    hasPendingUploads: Object.keys(uploadingFile).length > 0,
     submitted,
     showConfirmModal,
     setShowConfirmModal,

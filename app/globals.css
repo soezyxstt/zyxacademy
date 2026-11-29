@@ -291,6 +291,18 @@
   opacity: 0;
 }
 
+/* Section-scoped sticky navigation; the mobile shell already accounts for its safe area. */
+.assessment-step-navigation {
+  position: sticky;
+  top: var(--mobile-navbar-height, 0px);
+  z-index: 10;
+  background-color: var(--background);
+}
+.assessment-step-anchor {
+  scroll-margin-top: var(--mobile-navbar-height, 0px);
+  margin-block-end: 0;
+}
+
 /* A departing SDK panel must never occupy a second row during the fade. */
 .assessment-step-stage {
   display: grid;

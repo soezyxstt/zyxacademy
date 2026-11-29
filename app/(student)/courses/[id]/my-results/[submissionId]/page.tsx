@@ -1,3 +1,4 @@
+import { readTryoutAttachments } from "@/lib/native/academic/grading-snapshot";
 import { ZyraAssessmentReview } from "@/components/course/zyra-assessment-review";
 import { reviewEvidence, essayReceipt } from "@/lib/student-assessment-review/evidence";
 import type { ExtendedReviewItem } from "./review-client";
@@ -192,6 +193,7 @@ export default async function SubmissionReviewPage({ params }: Props) {
             correctIndices,
             acceptableAnswers: Array.isArray(q.acceptableAnswers) ? q.acceptableAnswers : undefined,
             userAnswer: userAnswerLabel,
+            submittedAttachments: q.type === "essay" ? readTryoutAttachments({ ...ans, type: "essay" }, dbSub.examId) : [],
             submittedFileKey: ans?.fileKey ?? null,
             submittedFileName: ans?.fileName ?? null,
             submittedFileSize: ans?.fileSize ?? null,
@@ -224,7 +226,7 @@ export default async function SubmissionReviewPage({ params }: Props) {
         items={review.items.map((item: ExtendedReviewItem, i: number) =>
           ({
             ...reviewEvidence(i + 1, item.questionType, item.correct ?? null, { selected: item.userAnswer, expected: item.correctAnswerLabel }),
-            ...(item.questionType === "essay" ? { receipt: essayReceipt({ text: item.userAnswer, fileKey: item.submittedFileKey }) } : {}),
+            ...(item.questionType === "essay" ? { receipt: essayReceipt({ text: item.userAnswer, fileKey: item.submittedAttachments?.[0]?.fileKey }) } : {}),
           }))}
       />}
       listItem={listItem}

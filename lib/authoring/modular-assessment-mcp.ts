@@ -634,6 +634,7 @@ export interface StoredTryoutQuestion {
 }
 
 export interface ModularAssessmentStore {
+  notifyPublication?(input: { kind: "quiz" | "tryout"; id: string; title: string; courseId: string; url: string }): Promise<void>;
   resolveCourseId(courseIdOrKey: string): Promise<string>;
   getQuizTemplate(id: string): Promise<StoredQuizTemplate | null>;
   saveQuizTemplate(record: StoredQuizTemplate, creating: boolean): Promise<StoredQuizTemplate>;
@@ -694,6 +695,9 @@ const hasBankUiColumns = Boolean(bankTableColumns.promptUi && bankTableColumns.e
 
 export function createDrizzleModularAssessmentStore(): ModularAssessmentStore {
   return {
+    async notifyPublication(input) {
+      await (await import("@/lib/notifications/send")).notifyAssessmentPublicationBestEffort(input);
+    },
     async resolveCourseId(courseIdOrKey: string): Promise<string> {
       const trimmed = courseIdOrKey.trim();
       const candidate = trimmed.includes(".") ? readMcpCourseChoice(trimmed).courseId : trimmed;
@@ -1141,6 +1145,9 @@ export async function upsertModularAssessment(
     };
 
     await store.saveQuizTemplate(record, creating);
+    if (existing?.status !== "published" && questionIds.length > 0 && record.status === "published") {
+      await store.notifyPublication?.({ kind: "quiz", id, title, courseId: record.courseId, url: `/courses/${encodeURIComponent(record.courseId)}/quiz/${encodeURIComponent(id)}` });
+    }
     return {
       ok: true as const,
       id: record.id,
@@ -1218,6 +1225,9 @@ export async function upsertModularAssessment(
 
   const savedQuestions = await store.listTryoutQuestions(record.id);
   const questionIds = savedQuestions.map((q) => q.id);
+  if (existing?.status !== "published" && questionIds.length > 0 && record.status === "published") {
+    await store.notifyPublication?.({ kind: "tryout", id, title, courseId: record.courseId, url: `/courses/${encodeURIComponent(record.courseId)}/tryout/${encodeURIComponent(id)}` });
+  }
 
   return {
     ok: true as const,

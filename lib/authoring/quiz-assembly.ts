@@ -262,6 +262,12 @@ export async function createQuizWithQuestions(input: CreateQuizInput, actorId?: 
     creatorId: actorId ?? null,
   });
 
+  if (status === "published" && questionCount > 0) {
+    await (await import("@/lib/notifications/send")).notifyQuizPublishedBestEffort({
+      templateId: syncResult.id, quizTitle: input.title.trim(), courseId: legacyCourseId,
+      quizUrl: `/courses/${encodeURIComponent(legacyCourseId)}/quiz/${encodeURIComponent(syncResult.id)}`,
+    });
+  }
   return {
     ok: true,
     quizId: syncResult.id,
@@ -441,6 +447,12 @@ export async function updateQuizMeta(input: UpdateQuizInput, actorId?: string) {
   if (input.showDiscussion !== undefined) patch.showDiscussion = input.showDiscussion;
 
   await updateAssessmentWithLegacyProjection(trimmed, patch);
+  if (input.status === "published" && existing.status !== "published") {
+    await (await import("@/lib/notifications/send")).notifyQuizPublishedBestEffort({
+      templateId: trimmed, quizTitle: input.title?.trim() ?? existing.title, courseId: existing.courseId,
+      quizUrl: `/courses/${encodeURIComponent(existing.courseId)}/quiz/${encodeURIComponent(trimmed)}`,
+    });
+  }
 
   return {
     ok: true,

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { randomUUID } from "expo-crypto";
 import { ActivityIndicator, View } from "react-native";
 import { useProtectedInteraction } from "../../../routing/protected-interaction";
@@ -333,9 +333,14 @@ export function TutorGrading({ theme, back, data, onSave, editor, reload }: Navi
         ))}
         {answer.options.length === 0 && (answer.text || !(answer.fileName || answer.attachmentAvailable))
           ? <Label theme={theme} tone="muted">{answer.text || "Tidak dijawab"}</Label> : null}
-        {answer.fileName ? <Label theme={theme} tone="muted">{[answer.fileName, answer.fileSize].filter(Boolean).join(" · ")}</Label> : null}
-        {answer.attachmentAvailable ? <GradeAttachment key={active.id + ":" + answer.id} theme={theme} fileName={answer.fileName || undefined}
-          target={{ kind: "tryout-grade-attachment", courseId, submissionId: active.id, questionId: answer.id }} /> : null}
+        {!answer.attachmentAvailable && answer.fileName ? <Label theme={theme} tone="muted">{[answer.fileName, answer.fileSize].filter(Boolean).join(" · ")}</Label> : null}
+        {(answer.attachments?.length ? answer.attachments : answer.attachmentAvailable ? [{ fileName: answer.fileName, fileSize: answer.fileSize }] : []).map((file, attachmentIndex) => (
+          <Fragment key={active.id + ":" + answer.id + ":" + attachmentIndex}>
+            {file.fileName ? <Label theme={theme} tone="muted">{[file.fileName, file.fileSize].filter(Boolean).join(" · ")}</Label> : null}
+            <GradeAttachment theme={theme} fileName={file.fileName || undefined}
+              target={{ kind: "tryout-grade-attachment", courseId, submissionId: active.id, questionId: answer.id, attachmentIndex }} />
+          </Fragment>
+        ))}
         {answer.accepted.length ? <Label theme={theme} tone="muted">Kunci {answer.accepted.join(", ")}</Label> : null}
       </Row>)}
       {answers.length === 0 ? <Empty theme={theme} title="Jawaban tidak tersedia" /> : null}
