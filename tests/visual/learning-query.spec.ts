@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route, type TestInfo } from "@playwright/
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { buildLearningFixture } from "./fixtures/learning-query-build";
+import type {} from "./fixtures/learning-query";
 import { flashcardEvidence, flashcardEvidenceCards } from "../../packages/native-parity/student/learning/flashcard-fixture";
 
 const origin = "http://learning-query.invalid";
@@ -262,47 +263,57 @@ test("article receipts validate the revision and elapsed time flushes only once 
     if (input.completed !== true) await reply(true);
   });
   await expect(page.getByRole("heading", { name: "Mengukur perubahan", exact: true })).toBeVisible();
-  await expect(page.getByTitle("Progres membaca: 0%", { exact: true })).toHaveCount(1);
+  const readingContent = page.locator("#article-reading-content");
+  const finish = readingContent.getByRole("button", { name: "Tandai selesai", exact: true });
+  const completedAction = readingContent.getByRole("button", { name: "Selesai dibaca", exact: true });
+  async function expectCompletion(completed: boolean) {
+    // The header tracks scroll position. These controls and the section badge
+    // reflect completion, independently of the mobile dock's action label.
+    await expect(readingContent.getByRole("heading", { name: "Bab selesai", exact: true })).toHaveCount(completed ? 1 : 0);
+    await expect(readingContent.getByRole("heading", { name: "Akhir bab", exact: true })).toHaveCount(completed ? 0 : 1);
+    await expect(page.locator("#section-perubahan").getByText("Selesai dibaca", { exact: true })).toHaveCount(completed ? 1 : 0);
+    if (completed) await expect(completedAction).toBeDisabled();
+    else await expect(finish).toBeEnabled();
+  }
+  await expectCompletion(false);
   await capture(page, info, "article-reading", errors);
   await page.clock.runFor(12_000);
-  const finish = page.getByRole("button", { name: "Kembali ke daftar materi", exact: true });
-  await finish.click();
+  // Invoke the explicit action without scrolling into automatic completion first.
+  await finish.evaluate(button => (button as HTMLButtonElement).click());
   await expect.poll(() => posts.length).toBe(1);
   await page.clock.runFor(1);
   expect(posts[0]).toMatchObject({ sectionId: "section", articleVersion: 3, percent: 100, completed: true, timeSpentSeconds: 12 });
-  await expect(page.getByTitle("Progres membaca: 100%", { exact: true })).toHaveCount(1);
+  await expectCompletion(true);
+  await completedAction.evaluate(button => button.scrollIntoView({ block: "center", behavior: "instant" }));
+  await page.clock.runFor(32);
   await capture(page, info, "article-completion-pending", errors);
   await acknowledge[0](false);
   await page.clock.runFor(1);
-  await expect(page.getByTitle("Progres membaca: 0%", { exact: true })).toHaveCount(1);
-  await expect(page.getByText("Selesai dibaca", { exact: true })).toHaveCount(0);
+  await expectCompletion(false);
   // The section is still read through. Scroll and capture layout work must not
   // turn the rejected receipt into a second optimistic completion.
   await page.evaluate(() => { window.dispatchEvent(new Event("scroll")); window.dispatchEvent(new Event("scroll")); });
   await page.clock.runFor(32);
   expect(posts).toHaveLength(1);
-  await expect(page.getByTitle("Progres membaca: 0%", { exact: true })).toHaveCount(1);
-  await expect(page.getByText("Selesai dibaca", { exact: true })).toHaveCount(0);
+  await expectCompletion(false);
   await capture(page, info, "article-completion-unconfirmed", errors);
   await page.clock.runFor(32);
   expect(posts).toHaveLength(1);
-  await expect(page.getByTitle("Progres membaca: 0%", { exact: true })).toHaveCount(1);
-  await expect(page.getByText("Selesai dibaca", { exact: true })).toHaveCount(0);
+  await expectCompletion(false);
   await page.clock.runFor(4_000);
   await page.evaluate(() => { window.dispatchEvent(new Event("pagehide")); window.dispatchEvent(new Event("pagehide")); });
   await expect.poll(() => posts.length).toBe(2);
   await page.clock.runFor(1);
   expect(posts[1]).toMatchObject({ percent: 89, timeSpentSeconds: 4 });
   expect(posts[1].completed).toBeUndefined();
-  await expect(page.getByTitle("Progres membaca: 0%", { exact: true })).toHaveCount(1);
-  await expect(page.getByText("Selesai dibaca", { exact: true })).toHaveCount(0);
+  await expectCompletion(false);
   await capture(page, info, "article-unconfirmed-time-saved", errors);
-  await finish.click();
+  await finish.evaluate(button => (button as HTMLButtonElement).click());
   await expect.poll(() => posts.length).toBe(3);
   expect(posts[2]).toMatchObject({ percent: 100, completed: true, timeSpentSeconds: 0 });
   await acknowledge[2](true);
   await page.clock.runFor(1);
-  await expect(page.getByTitle("Progres membaca: 100%", { exact: true })).toHaveCount(1);
+  await expectCompletion(true);
   await capture(page, info, "article-completed", errors);
   await page.clock.runFor(4_000);
   await page.evaluate(() => { window.dispatchEvent(new Event("pagehide")); window.closeLearningFixture(); });

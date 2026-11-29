@@ -2,6 +2,7 @@ import { createEnv } from '@t3-oss/env-nextjs';
 import { z } from 'zod';
 import { resolveAuthBaseUrl } from '@/lib/auth-site-url';
 import { publicAppUrlSchema } from '@/lib/public-app-url';
+import { resolveQueueProvider } from '@/lib/queue/provider';
 
 export const env = createEnv({
   skipValidation:
@@ -9,8 +10,6 @@ export const env = createEnv({
     process.env.npm_lifecycle_event === 'lint',
  server: {
  DATABASE_URL: z.string().min(1),
- TURSO_CONNECTION_URL: z.string().optional(),
- TURSO_AUTH_TOKEN: z.string().optional(),
  /**
  * Public origin of this app (no trailing path). Used for OAuth callbacks.
  * Prefer `BETTER_AUTH_URL`; falls back to `NEXT_PUBLIC_APP_URL`, then localhost.
@@ -45,10 +44,13 @@ export const env = createEnv({
  GEMINI_PROJECT_ALIAS_3: z.string().optional(),
  /** Non-secret alias for Gemini project slot 4. */
  GEMINI_PROJECT_ALIAS_4: z.string().optional(),
- /** Inngest event key for sending events */
- QUEUE_PROVIDER: z.enum(["inngest", "cloud-tasks", "noop", "memory"]).default("inngest"),
- INNGEST_EVENT_KEY: process.env.QUEUE_PROVIDER === "cloud-tasks" ? z.string().optional() : z.string().min(1),
- /** Inngest signing key for production request verification */
+ /** Background queue provider (defaults to Cloud Tasks; legacy "inngest" coerces to "cloud-tasks"). */
+ QUEUE_PROVIDER: z.preprocess(
+   (value) => (value === undefined || typeof value === "string" ? resolveQueueProvider(value) : value),
+   z.enum(["cloud-tasks", "noop", "memory"]).default("cloud-tasks"),
+ ),
+ /** Legacy optional Inngest keys retained only for env compatibility. */
+ INNGEST_EVENT_KEY: z.string().optional(),
  INNGEST_SIGNING_KEY: z.string().optional(),
  // ── Cloudflare R2 Storage ──────────────────────────────────────────────
  /** Cloudflare R2 S3-compatible endpoint URL */
@@ -103,7 +105,7 @@ export const env = createEnv({
   FEATURE_REFLECTION_EMAIL: z.string().optional(),
   /** Profile-free exact and semantic cache. "1" enables the semantic gate. */
   FEATURE_ZYRA_SEMANTIC_CACHE_V1: z.string().optional(),
-  /** Authenticated private learner image input for Zyra. "1" enables the multimodal path. */
+  /** Authenticated private learner image input for Zyra. Enabled by default ("0" disables). */
   FEATURE_ZYRA_IMAGE_INPUT_V1: z.string().optional(),
   /** Dedicated staging-only user allowed to execute hidden pedagogy shadow comparisons. */
   STAGING_ZYRA_PEDAGOGY_USER_ID: z.string().optional(),
@@ -134,10 +136,6 @@ export const env = createEnv({
   SENTRY_PROJECT: z.string().optional(),
   /** Sentry public key */
   SENTRY_PUBLIC_KEY: z.string().optional(),
-  /** Sentry OTLP traces ingest endpoint */
-  SENTRY_OTLP_TRACES_URL: z.string().url().optional(),
-  /** Sentry Vercel log drain endpoint */
-  SENTRY_VERCEL_LOG_DRAIN_URL: z.string().url().optional(),
   // Mobile App Links / Universal Links
   /** Comma-separated SHA-256 certificate fingerprints for stable Android App Links */
   ANDROID_APP_LINKS_SHA256_FINGERPRINTS: z.string().optional(),
@@ -187,10 +185,6 @@ export const env = createEnv({
   NEXT_PUBLIC_BRAND_INSTAGRAM: z.string().url().optional().default("https://instagram.com/zyx_academy"),
   /** Akun TikTok resmi brand Zyx Academy. */
   NEXT_PUBLIC_BRAND_TIKTOK: z.string().url().optional().default("https://tiktok.com/@zyx_academy"),
-  /** PostHog Project API Key for feature flags and analytics */
-  NEXT_PUBLIC_POSTHOG_KEY: z.string().optional(),
-  /** PostHog API Host URL (default: https://us.i.posthog.com) */
-  NEXT_PUBLIC_POSTHOG_HOST: z.string().url().optional().default("https://us.i.posthog.com"),
   NEXT_PUBLIC_FEATURE_ZYRA_IMAGE_INPUT_V1: z.enum(["0", "1"]).optional(),
   },
   runtimeEnv: {
@@ -201,12 +195,8 @@ export const env = createEnv({
   NEXT_PUBLIC_BRAND_EMAIL: process.env.NEXT_PUBLIC_BRAND_EMAIL,
   NEXT_PUBLIC_BRAND_INSTAGRAM: process.env.NEXT_PUBLIC_BRAND_INSTAGRAM,
   NEXT_PUBLIC_BRAND_TIKTOK: process.env.NEXT_PUBLIC_BRAND_TIKTOK,
-  NEXT_PUBLIC_POSTHOG_KEY: process.env.NEXT_PUBLIC_POSTHOG_KEY,
-  NEXT_PUBLIC_POSTHOG_HOST: process.env.NEXT_PUBLIC_POSTHOG_HOST,
   NEXT_PUBLIC_FEATURE_ZYRA_IMAGE_INPUT_V1: process.env.NEXT_PUBLIC_FEATURE_ZYRA_IMAGE_INPUT_V1,
   DATABASE_URL: process.env.DATABASE_URL,
-  TURSO_CONNECTION_URL: process.env.TURSO_CONNECTION_URL,
-  TURSO_AUTH_TOKEN: process.env.TURSO_AUTH_TOKEN,
   BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
   BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
   GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
@@ -272,8 +262,6 @@ export const env = createEnv({
   SENTRY_ORG: process.env.SENTRY_ORG,
   SENTRY_PROJECT: process.env.SENTRY_PROJECT,
   SENTRY_PUBLIC_KEY: process.env.SENTRY_PUBLIC_KEY,
-  SENTRY_OTLP_TRACES_URL: process.env.SENTRY_OTLP_TRACES_URL,
-  SENTRY_VERCEL_LOG_DRAIN_URL: process.env.SENTRY_VERCEL_LOG_DRAIN_URL,
   // Mobile App Links / Universal Links
   ANDROID_APP_LINKS_SHA256_FINGERPRINTS: process.env.ANDROID_APP_LINKS_SHA256_FINGERPRINTS,
   ANDROID_APP_LINKS_NIGHTLY_SHA256_FINGERPRINTS: process.env.ANDROID_APP_LINKS_NIGHTLY_SHA256_FINGERPRINTS,

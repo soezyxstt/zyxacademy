@@ -1,23 +1,12 @@
 name: Operations device fixtures
 on:
+  # React Native development is paused. Keep device CI available on demand.
   workflow_dispatch:
     inputs:
       include_ios:
         description: Also capture iOS fixtures
         type: boolean
         default: false
-  pull_request:
-    branches: [soezyxst/react-native-monorepo]
-    paths:
-      - 'apps/mobile-native/features/operations/**'
-      - 'packages/native-parity/operations/**'
-      - 'app/api/native/operations/**'
-      - 'app/api/admin/native-monitoring/**'
-      - 'tests/integration/operations-*'
-      - 'tests/visual/native-parallel/operations/references/**'
-      - '.maestro/native-parallel/operations/**'
-      - 'scripts/native-parity/operations/**'
-      - '.github/workflows/native-operations.yml'
 permissions:
   contents: read
 jobs:

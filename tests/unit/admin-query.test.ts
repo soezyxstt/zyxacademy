@@ -2,11 +2,9 @@ import { afterEach, expect, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import {
   adminAnalyticsQuery,
-  adminFeatureFlagsQuery,
   adminKeyDiagnosticsQuery,
   adminOpsQuery,
   adminUsageQuery,
-  featureFlagsSchema,
   keyDiagnosticsSchema,
   usageAnalyticsSchema,
 } from "@/lib/admin/ops-query";
@@ -75,7 +73,6 @@ test("ops retain their polling cadence without background polling or focus refet
     [adminOpsQuery("admin"), 60_000, 55_000],
     [adminAnalyticsQuery("admin"), 30_000, 25_000],
     [adminKeyDiagnosticsQuery("admin"), 30_000, 25_000],
-    [adminFeatureFlagsQuery("admin"), 30_000, 20_000],
   ] as const) {
     expect(options.refetchInterval).toBe(interval);
     expect(options.staleTime).toBe(staleTime);
@@ -103,13 +100,7 @@ test("diagnostics accept PostgreSQL integer strings but reject unsafe coercions"
   }
 });
 
-test("flags and usage responses validate nested fields and success envelopes", () => {
-  const flags = {
-    checkedAt: now, posthogConfigured: false, total: 1, activeCount: 0, inactiveCount: 1, coveragePercent: 0,
-    flags: [{ key: "FEATURE_LIVE", name: "Live", category: "quiz_live", categoryLabel: "Quiz", description: "Live class", enabled: false }],
-  };
-  expect(featureFlagsSchema.parse(flags).flags[0].enabled).toBe(false);
-  expect(featureFlagsSchema.safeParse({ ...flags, flags: [{ ...flags.flags[0], enabled: "false" }] }).success).toBe(false);
+test("usage responses validate nested fields and success envelopes", () => {
   expect(usageAnalyticsSchema.safeParse({ success: false, data: { users: [], daily: [] } }).success).toBe(false);
   expect(usageAnalyticsSchema.safeParse({ success: true, data: { users: [], daily: [{ date: "invalid", requests: 0, inputTokens: 0, outputTokens: 0 }] } }).success).toBe(false);
 });

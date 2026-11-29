@@ -38,7 +38,7 @@ bun run build:authoring-skills
 | `bun run i18n:check` | Validate paired `messages/id/` and `messages/en/` catalogs and key usage |
 | `bun run audit:web-boundaries` | Verify client/server and worker import boundaries |
 | `bun run audit:ui-separation` | Verify mobile/desktop UI separation boundaries |
-| `bun run worker:deno:audit` | Audit background worker dependency graph |
+| `bun run worker:audit` | Audit background worker dependency graph |
 | `bun run build:ops-docs` | Rebuild `lib/admin-ops-ai/ops-docs-index.json` from `docs/` and `AGENTS.md` |
 | `bun run db:generate` | Generate Drizzle SQL migration in `drizzle-postgres/` |
 | `bun run db:migrate` | Apply PostgreSQL migrations via `db/postgres-migrate.ts` |
@@ -81,8 +81,8 @@ All environment variables are validated at startup by `lib/env.ts` (`@t3-oss/env
 | `GOOGLE_REFRESH_TOKEN` | Optional | Shared Google Workspace host token (Meet, Forms, Sheets, Drive, Calendar) |
 | `RESEND_API_KEY` | Yes | Transactional email API key |
 | `GEMINI_API_KEY` (`_2`, `_3`, `_4`) | Yes (primary) | Gemini API keys with optional 4-slot failover and `GEMINI_PROJECT_ALIAS_1..4` |
-| `QUEUE_PROVIDER` | Optional | `inngest` (default), `cloud-tasks`, `noop`, or `memory` |
-| `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY` | Unless `cloud-tasks` | Inngest Cloud event and request-signing keys |
+| `QUEUE_PROVIDER` | Optional | `cloud-tasks` (default), `noop`, or `memory` (legacy `inngest` coerces to `cloud-tasks`) |
+| `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY` | Optional | Legacy compatibility keys (unused by Cloud Tasks dispatch) |
 
 ### Storage Variables
 
@@ -115,15 +115,14 @@ The model registry in `/admin/ops/models` reads provider model lists through Clo
 | Python Coding Runtime | `CODING_BROWSER_PROVIDER` (`local`, `cloudflare`, `steel`; `local` forbidden in prod), `PYTHON_RUNTIME_TOKEN_SECRET` |
 | Live Classroom | `LIVE_HMAC_SECRET`, `NEXT_PUBLIC_REALTIME_URL` |
 | Native App Links & Push | `ANDROID_APP_LINKS_SHA256_FINGERPRINTS`, `ANDROID_APP_LINKS_NIGHTLY_SHA256_FINGERPRINTS`, `ANDROID_APP_LINKS_EXPO_STAGING_SHA256_FINGERPRINTS`, `APPLE_APP_SITE_ASSOCIATION_APP_IDS`, `APPLE_APP_SITE_ASSOCIATION_TEAM_ID`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY`, `APNS_BUNDLE_ID`, `APNS_USE_SANDBOX`, `APNS_EXPO_IOS_DEVELOPMENT_{KEY_ID,TEAM_ID,PRIVATE_KEY}`, `APNS_EXPO_IOS_PRODUCTION_{KEY_ID,TEAM_ID,PRIVATE_KEY}` |
-| Observability & Public Client | `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`, `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST`, `NEXT_PUBLIC_DESMOS_API_KEY`, `NEXT_PUBLIC_WHATSAPP_NUMBER` |
+| Observability & Public Client | `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`, `NEXT_PUBLIC_DESMOS_API_KEY`, `NEXT_PUBLIC_WHATSAPP_NUMBER` |
 
 ## Feature Flags
 
-Only 8 optional feature flags are retained in `lib/feature-flags.ts`. All other foundational capabilities (Zyra tutoring, AI Ops dashboard, gamification, discussions, V4 articles, embedded visuals, bilingual UI) are always-on. Flags activate when set to `"1"` or `"true"`.
+Only 7 optional feature flags are retained in `lib/feature-flags.ts`. All other foundational capabilities (Zyra tutoring, AI Ops dashboard, gamification, discussions, V4 articles, embedded visuals, bilingual UI) are always-on.
 
 | Flag Key | Category | Description |
 | --- | --- | --- |
-| `FEATURE_PKA` | Academic & Student | Free Tutorial PKA campaign, staged simulations, and admin announcements |
 | `FEATURE_REFLECTION_EMAIL` | Academic & Student | Weekly reflection reminder and summary emails |
 | `FEATURE_LIVE` | Quiz & Live | Real-time Live Classroom interactive quizzes (`workers/realtime`) |
 | `FEATURE_DIKTAT_AI` | AI & Architecture | AI-assisted audit suggestions during Diktat review |

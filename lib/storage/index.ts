@@ -12,6 +12,9 @@ export interface StorageProvider {
   
   exists(key: string): Promise<boolean>;
 
+  /** Server-only ownership metadata for authorized legacy uploads. */
+  inspectUploadedObject?(key: string): Promise<{ size: number; metadata: Record<string, string> } | null>;
+
   download?(key: string): Promise<Uint8Array>;
   
   copy(sourceKey: string, destKey: string): Promise<{ url: string; key: string }>;

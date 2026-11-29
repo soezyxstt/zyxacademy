@@ -16,7 +16,11 @@ mock.module("next/navigation", () => ({
 }));
 mock.module("@/components/auth/sign-in-form", () => ({ SignInForm: () => null }));
 mock.module("@/lib/site", () => ({ createMetadata: () => ({}) }));
-mock.module("@/lib/i18n/server", () => ({ getTranslations: async () => () => "" }));
+mock.module("@/lib/i18n/server", () => ({
+ getTranslations: async () => () => "",
+ getAppLocale: async () => "id",
+ getAppMessages: async () => ({}),
+}));
 mock.module("@/components/admin-sidebar", () => ({ AdminSidebar: () => null }));
 mock.module("@/components/tutor/tutor-sidebar", () => ({ TutorSidebar: () => null }));
 mock.module("@/components/application-shell", () => ({ ApplicationShell: () => null }));

@@ -1,4 +1,22 @@
 {
+  "openInstalledApp": "Buka aplikasi",
+  "openDesktopNightly": "Buka Zyx Nightly",
+  "desktopBackgroundNotifications": {
+    "label": "Notifikasi di latar belakang",
+    "description": "Saat jendela ditutup, Zyx tetap berjalan di area notifikasi Windows. Pilih Quit di sana untuk keluar sepenuhnya.",
+    "failed": "Pengaturan belum tersimpan. Coba lagi."
+  },
+  "desktopCamera": {
+    "title": "Ambil foto",
+    "description": "Foto dari kamera akan ditambahkan ke pesan.",
+    "preview": "Pratinjau kamera",
+    "starting": "Membuka kamera…",
+    "unavailable": "Kamera tidak tersedia. Anda tetap bisa memilih gambar.",
+    "captureFailed": "Foto belum diambil. Coba lagi.",
+    "cancel": "Batal",
+    "pickFile": "Pilih gambar",
+    "capture": "Ambil foto"
+  },
   "userFallback": "Pengguna",
   "accountNamed": "Akun ({name})",
   "preferences": "Preferensi",

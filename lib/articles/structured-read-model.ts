@@ -3,6 +3,8 @@ import {
   inspectPayloadSecurity,
   epsilonDeltaGraphSpecSchema,
   learningCanvasVisualSpecSchema,
+  learningUiVisualSpecSchema,
+  type LearningUiVisualSpec,
   geometry2dVisualSpecSchema,
   sourceFigureVisualSpecSchema,
   interactiveSceneVisualSpecSchema,
@@ -98,7 +100,7 @@ export type PublicGeometry2dVisualSpec = Geometry2dVisualSpec;
 export type PublicSourceFigureVisualSpec = Omit<SourceFigureVisualSpec, "materialId" | "sourceChecksum"> & {
   asset?: { assetId: string; imageUrl: string; attribution: string; width: number; height: number };
 };
-export type PublicVisualSpec = PublicEpsilonDeltaGraphSpec | PublicLearningCanvasVisualSpec | PublicGeometry2dVisualSpec | PublicSourceFigureVisualSpec | InteractiveSceneSpec | InteractiveDocumentSpec;
+export type PublicVisualSpec = PublicEpsilonDeltaGraphSpec | PublicLearningCanvasVisualSpec | LearningUiVisualSpec | PublicGeometry2dVisualSpec | PublicSourceFigureVisualSpec | InteractiveSceneSpec | InteractiveDocumentSpec;
 
 export interface PublicLearningTimeEstimate {
   readingMinutes: number;
@@ -462,8 +464,8 @@ export function sanitizeFormativeCheck(payload: unknown): PublicFormativeCheckPa
 }
 
 /**
- * Sanitizes a visual specification. Only the legacy epsilon graph and the
- * application-owned bounded Learning Canvas are exposed to learners.
+ * Sanitizes a visual specification. Only admitted, application-owned visual
+ * contracts are exposed to learners.
  */
 export function sanitizeVisualSpec(payload: unknown): PublicVisualSpec | null {
   if (!payload || typeof payload !== "object") return null;
@@ -471,6 +473,11 @@ export function sanitizeVisualSpec(payload: unknown): PublicVisualSpec | null {
 
   const secCheck = inspectPayloadSecurity(payload);
   if (!secCheck.safe) return null;
+
+  if (p.kind === "learning_ui") {
+    const visual = learningUiVisualSpecSchema.safeParse(payload);
+    return visual.success ? visual.data : null;
+  }
 
   if (p.kind === "interactive_document") {
     const document = interactiveDocumentSchema.safeParse(payload);

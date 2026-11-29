@@ -252,9 +252,9 @@ export function canAccessCourseContent(
   return access.hasFullContentAccess ?? (access.tier === "enrolled" || access.tier === "staff");
 }
 
-async function resolveCourseIdentity(
+export async function resolveCourseIdentity(
   requestedCourseId: string,
-  client: typeof db,
+  client: typeof db = db,
 ): Promise<CourseIdentity> {
   const [canonicalRows, legacyRows] = await Promise.all([
     client

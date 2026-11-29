@@ -57,10 +57,9 @@ export async function logAiRequest(entry: Omit<AiRequestLog, 'timestamp'>, recor
  }
  logBuffer.push(record);
  if (recordLatency && entry.success && process.env.DATABASE_URL) {
-   try {
-     const { recordRequestLatency } = await import("./provider/request-latency");
-     await recordRequestLatency(entry.model, entry.latencyMs);
-   } catch { console.warn("AI request latency could not be saved"); }
+   void import("./provider/request-latency")
+     .then(({ recordRequestLatency }) => recordRequestLatency(entry.model, entry.latencyMs))
+     .catch(() => { console.warn("AI request latency could not be saved"); });
  }
 
  // Development console output

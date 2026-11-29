@@ -12,10 +12,15 @@ export type OfflineActor = OfflineIdentity & { sessionExpiresAt: number };
 
 /** Cookie sessions can be cached; every payload and 304 must check live authority. */
 export async function assertOfflineActorCurrent(actor: Pick<OfflineActor, "accountId" | "sessionId" | "sessionExpiresAt">): Promise<void> {
-  const [active] = await db.select({ id: sessions.id }).from(sessions).where(and(eq(sessions.id, actor.sessionId), eq(sessions.userId, actor.accountId), gt(sessions.expiresAt, new Date()))).limit(1);
-  if (!active || actor.sessionExpiresAt <= Date.now()) throw new OfflineHttpError(401, "OFFLINE_SESSION_EXPIRED");
-  const [identity] = await db.select({ status: pengguna.status }).from(pengguna).where(eq(pengguna.id, actor.accountId)).limit(1);
-  if (identity?.status === "suspended") throw new OfflineHttpError(403, "OFFLINE_ACCESS_REVOKED");
+  if (actor.sessionExpiresAt <= Date.now()) throw new OfflineHttpError(401, "OFFLINE_SESSION_EXPIRED");
+  const [row] = await db
+    .select({ id: sessions.id, status: pengguna.status })
+    .from(sessions)
+    .leftJoin(pengguna, eq(pengguna.id, sessions.userId))
+    .where(and(eq(sessions.id, actor.sessionId), eq(sessions.userId, actor.accountId), gt(sessions.expiresAt, new Date())))
+    .limit(1);
+  if (!row) throw new OfflineHttpError(401, "OFFLINE_SESSION_EXPIRED");
+  if (row.status === "suspended") throw new OfflineHttpError(403, "OFFLINE_ACCESS_REVOKED");
 }
 
 export async function requireOfflineActor(request: Request, locale: OfflineLocale, admin = false): Promise<OfflineActor> {
@@ -25,12 +30,16 @@ export async function requireOfflineActor(request: Request, locale: OfflineLocal
   const expectedAccount = request.headers.get(OFFLINE_HEADERS.accountId) ?? request.headers.get("x-student-id");
   const expectedSession = request.headers.get(OFFLINE_HEADERS.sessionId);
   if ((expectedAccount && expectedAccount !== accountId) || (expectedSession && expectedSession !== auth.session.id)) throw new OfflineHttpError(409, "OFFLINE_ACCOUNT_CHANGED");
-  const [session] = await db.select({ id: sessions.id, expiresAt: sessions.expiresAt }).from(sessions).where(and(eq(sessions.id, auth.session.id), eq(sessions.userId, accountId), gt(sessions.expiresAt, new Date()))).limit(1);
-  if (!session) throw new OfflineHttpError(401, "OFFLINE_SESSION_EXPIRED");
-  const [identity] = await db.select({ status: pengguna.status }).from(pengguna).where(eq(pengguna.id, accountId)).limit(1);
-  if (identity?.status === "suspended") throw new OfflineHttpError(403, "OFFLINE_ACCESS_REVOKED");
+  const [row] = await db
+    .select({ id: sessions.id, expiresAt: sessions.expiresAt, status: pengguna.status })
+    .from(sessions)
+    .leftJoin(pengguna, eq(pengguna.id, sessions.userId))
+    .where(and(eq(sessions.id, auth.session.id), eq(sessions.userId, accountId), gt(sessions.expiresAt, new Date())))
+    .limit(1);
+  if (!row) throw new OfflineHttpError(401, "OFFLINE_SESSION_EXPIRED");
+  if (row.status === "suspended") throw new OfflineHttpError(403, "OFFLINE_ACCESS_REVOKED");
   if (admin && !(await hasAuthoringActor(accountId, ["admin"]))) throw new OfflineHttpError(403, "OFFLINE_ADMIN_REQUIRED");
-  return { protocolVersion: OFFLINE_PROTOCOL_VERSION, accountId, sessionId: session.id, environment: new URL(resolveAuthBaseUrl()).origin, locale, sessionExpiresAt: session.expiresAt.getTime() };
+  return { protocolVersion: OFFLINE_PROTOCOL_VERSION, accountId, sessionId: row.id, environment: new URL(resolveAuthBaseUrl()).origin, locale, sessionExpiresAt: row.expiresAt.getTime() };
 }
 
 export function offlineIdentity(actor: OfflineActor): OfflineIdentity {

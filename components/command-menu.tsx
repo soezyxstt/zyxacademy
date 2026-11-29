@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useAssessmentFocus } from "@/components/navigation/assessment-focus";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { StudentAccountBoundary, isStudentSocialAccount } from "@/components/student-account-boundary";
@@ -48,6 +49,7 @@ export function CommandMenuProvider({
   const [open, setOpenState] = useState(false);
   const [initialQuery, setInitialQuery] = useState("");
   const [studentId, setStudentId] = useState<string | null>(null);
+  const focused = useAssessmentFocus();
   const pathname = usePathname();
   const studentSurface = !pathname?.startsWith("/admin") && !pathname?.startsWith("/tutor");
 
@@ -65,6 +67,11 @@ export function CommandMenuProvider({
 
   // Global Ctrl+K / Cmd+K shortcut listener
   useEffect(() => {
+    if (focused) {
+      setOpenState(false);
+      setStudentId(null);
+      return;
+    }
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== "k" || !(e.metaKey || e.ctrlKey)) return;
       const t = e.target as HTMLElement | null;
@@ -77,12 +84,12 @@ export function CommandMenuProvider({
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, []);
+  }, [focused]);
 
   return (
     <CommandMenuContext.Provider value={{ open, setOpen, openWithQuery }}>
       {children}
-      {open && (
+      {!focused && open && (
         <CommandMenuDialog
           open={open}
           initialQuery={initialQuery}

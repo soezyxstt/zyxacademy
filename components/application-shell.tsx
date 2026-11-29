@@ -8,6 +8,7 @@ import { PullToRefresh } from "@/components/pull-to-refresh";
 import { NotificationRuntime } from "@/components/notifications/notification-runtime";
 
 export interface ApplicationShellProps {
+  assessmentFocus?: boolean;
   sidebar?: ReactNode;
   mobileNavigation?: ReactNode;
   desktopSidebar?: ReactNode;
@@ -23,6 +24,7 @@ export interface ApplicationShellProps {
 }
 
 export function ApplicationShell({
+  assessmentFocus = false,
   sidebar,
   mobileNavigation,
   desktopSidebar,
@@ -43,7 +45,7 @@ export function ApplicationShell({
 
   const contentColumn = (
     <>
-      {resolvedMobileTopNav}
+      {!assessmentFocus && resolvedMobileTopNav}
       <main
         id="main-content"
         tabIndex={-1}
@@ -55,8 +57,9 @@ export function ApplicationShell({
   );
 
   return (
-    <MobileChromeProvider hasTopNav={Boolean(resolvedMobileTopNav)}>
+    <MobileChromeProvider hasTopNav={!assessmentFocus && Boolean(resolvedMobileTopNav)}>
       <div
+        data-assessment-focus={assessmentFocus ? "" : undefined}
         data-personalized-surface={personalizeTypographyAndSpacing ? "" : undefined}
         className={cn(
           "relative flex min-h-screen flex-col overflow-x-clip bg-background [--workspace-tab-indicator:var(--foreground)] md:flex-row",
@@ -64,15 +67,16 @@ export function ApplicationShell({
         )}
       >
         {usesLegacyMobileDrawer && <MobileSidebarController />}
-        {showOrnaments && (
+        {!assessmentFocus && showOrnaments && (
           <div aria-hidden className="pointer-events-none absolute inset-0 opacity-30">
             <PageOrnaments variant={ornamentsVariant} />
           </div>
         )}
-        {resolvedSidebar}
+        {!assessmentFocus && resolvedSidebar}
         {resolvedMobileTopNav ? (
           <PullToRefresh
-            expectNavbarHost={Boolean(mobileTopNav)}
+            disabled={assessmentFocus}
+            expectNavbarHost={!assessmentFocus && Boolean(mobileTopNav)}
             className="relative z-10 flex min-w-0 flex-1 flex-col overflow-x-clip"
           >
             {contentColumn}
@@ -82,9 +86,9 @@ export function ApplicationShell({
             {contentColumn}
           </div>
         )}
-        {mobileBottomNav}
+        {!assessmentFocus && mobileBottomNav}
         <NotificationRuntime />
-        {overlays}
+        {!assessmentFocus && overlays}
       </div>
     </MobileChromeProvider>
   );

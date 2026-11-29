@@ -38,6 +38,10 @@ test("quiz keeps focus, selections, flags, progress and submit confirmation", as
   const mobile = info.project.name === "mobile-380";
   await expect(page.locator(`[data-quiz-layout="${mobile ? "mobile" : "desktop"}"]`)).toBeVisible();
   const appNavigation = page.locator("[data-mobile-bottom-nav]");
+  await expect(page.locator("[data-assessment-focus]")).toHaveCount(1);
+  await expect(page.locator("[data-desktop-sidebar], [data-mobile-navbar], [data-mobile-bottom-nav]")).toHaveCount(0);
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   const quizNavigation = page.locator("[data-quiz-mobile-bottombar]");
   if (mobile) {
     await expect(appNavigation).toBeHidden();
@@ -101,7 +105,8 @@ test("quiz keeps focus, selections, flags, progress and submit confirmation", as
   await capture(page, info, "quiz-confirmation");
   await page.getByRole("button", { name: "Yes, submit" }).click();
   await expect(page.getByText("Fixture answer submitted")).toBeVisible();
-  if (mobile) await expect(appNavigation).toBeHidden();
+  await expect(page.locator("[data-assessment-focus]")).toHaveCount(0);
+  if (mobile) await expect(appNavigation).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -119,7 +124,7 @@ test.describe("quiz first paint", () => {
     expect((await page.goto(quizFixture, { waitUntil: "domcontentloaded" }))?.status()).toBe(200);
     await expect(page.locator("[data-quiz-pending]")).toBeVisible();
     await expect(page.locator("[data-quiz-layout]")).toHaveCount(0);
-    await expect(page.locator("[data-mobile-bottom-nav]")).toBeHidden();
+    for (const selector of ["[data-mobile-bottom-nav]", "[data-mobile-navbar]", "[data-desktop-sidebar]"]) await expect(page.locator(selector)).toBeHidden();
     await page.screenshot({ path: info.outputPath("quiz-loading.png"), animations: "disabled" });
   });
 });

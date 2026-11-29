@@ -1,3 +1,4 @@
+import { relational } from "@/db/relational";
 /**
  * Seeds chapters, master teaching documents, flashcard sets, and flashcards
  * for the Tutorial PKA course directly into the production Turso database.
@@ -160,11 +161,11 @@ async function main() {
   console.log(`Found course: ${pkaCourse.title}`);
 
   // 2. Resolve or create a system user for MTDs
-  let systemUser = await db.query.user.findFirst({
+  let systemUser = await relational(db).query.user.findFirst({
     where: eq(user.role, "admin"),
   });
   if (!systemUser) {
-    systemUser = await db.query.user.findFirst();
+    systemUser = await relational(db).query.user.findFirst();
   }
   
   const systemUserId = systemUser?.id || "pka-system-user";

@@ -22,13 +22,17 @@ This catalog documents the active user-facing and operational capabilities of Zy
 
 ### Separated Mobile and Desktop Navigation
 - Dedicated desktop and mobile LMS shells (`features/`) with responsive sticky horizontal tabs (`More` / `Lebih` overflow popover), history-backed overlay dismissal, and global `cmdk` search.
-- Mobile surfaces include pull-to-refresh, navbar refresh actions, tab icons, meaningful haptics, and OS share/file integration in the Capacitor app.
+- Mobile surfaces include pull-to-refresh, navbar refresh actions, tab icons, meaningful haptics, and OS share/file integration in the Capacitor app. Pull-to-refresh works in Capacitor at tablet widths as well as phone widths, with a page indicator when the mobile navbar is hidden.
+- Supported Capacitor Android launchers and Tauri Windows can add a shortcut from the course overview. Each icon contains a compact course code over the Zyx watermark. Shortcuts open the app’s own channel and use its normal sign-in and course access rules.
+- On Windows Tauri, share links using Windows Share or fall back to the browser or clipboard. The Zyra and discussion composers can capture an image from a supported webcam, without recording audio, and fall back to picking an image when the camera is unavailable.
+- Windows background notifications are off by default. In the desktop app control, enable the setting to hide Zyx in the Windows notification area when closing its window. The running app can still check its notification inbox; choosing Quit actually stops it. This does not add automatic startup, closed-process push, or persistent local reminders.
 
 ### Courses, Articles, Diktats, and Videos
 - **Structured Articles (V4 default)**: Ordered scientific sections, catalogue-based headings, chapter numbering, decoded canonical product URLs, compact formula rows with KaTeX macros, and subsection navigation.
 - **Embedded Learning Visuals**: Always-on typed `zyx-visual` Markdown embeds (interactive function plots, 2D geometry, reading-first graphs with optional parameter controls and explicit interaction activation) plus sandboxed `interactive_document` widgets that preserve state while scrolling and pause offscreen playback.
-- **Article selection handoff**: Selecting text on desktop (popover) or mobile (selection action) sends a saved quote directly to Zyra for contextual explanation.
-- **Diktat**: Authored 1 to 4 page printable scientific PDFs with inline viewer and authorized download.
+- **Shared learning UI**: Article and Diktat `learning_ui` visuals use the quiz and solution UI SDK renderer for steps, disclosures, formula cards, callouts, graphs, bounded 3D and supported simulations. Authors keep the existing `visual_ref` placement and provide a meaningful text or table fallback.
+- **Inline Article Zyra (web)**: `Tanya Zyra` opens and focuses a compact composer after the selected source block without sending a request. Selection presets send directly. Replies stay in the reading flow, and each source block retains its own thread when closed. The shared UI SDK renders controls and structured answers. See the [inline web contract](coding-foundation.md#inline-web-interaction), pending staging rollout. The Expo reader keeps its existing excerpt-to-composer flow.
+- **Diktat**: Authored 1 to 4 page printable scientific PDFs with inline viewer and authorized download. Canonical export expands all learning UI steps and disclosures and prints supported model states plus the authored fallback; the A4 page budget remains enforced.
 - **Standalone Solution Collections (V5)**: Reviewed problem-and-solution collections under `/courses/[id]/solutions/[collectionId]`.
 - **Videos**: Course video playlists powered by Vidstack player, streaming via short-lived presigned storage URLs for optimized playback and proxy efficiency.
 - **Offline reader**: Android and desktop open the normal app automatically after the startup probe succeeds. Offline recovery opens to saved Article/Diktat readings, with course lists, video links, achievement definitions and storage under library management. Sync checks versions and access in the background. Readers stay open when connectivity returns. The library and reader show a single muted Offline label when disconnected. Online Article and Diktat readings can be saved automatically from the second distinct visit. The offline library manages explicit downloads and pins. Saved packages include required images and local math assets, with per-account limits and pinned downloads. Admins control schedules, access limits and targeted refresh at `/admin/ops/offline`. The [offline data contract](operations/offline-data-sync.md) defines version checks, missed-event recovery and the physical limit of revoking access on an offline device. These changes ship in the native installer; a web merge alone does not update an installed app.
@@ -40,16 +44,22 @@ This catalog documents the active user-facing and operational capabilities of Zy
 
 ### Python Learning and Playground
 - Editable Python blocks in Student Articles and a Playground (`/courses/[id]/playground`). The Expo reader can attach a selected Article or Diktat excerpt to the existing Zyra composer. The Expo Playground saves multiline program input with the learner draft, sends it when the protected terminal starts, and accepts more lines while the program runs.
+- Web Playground code selection and coaching use the same compact inline UI SDK conversation as Articles. One composer chooses the existing help intent from the explicit request and active coding context, without a Tutor/Python selector. Each request captures the code, input and matching execution result. Generated code remains a proposal until `Terapkan kode`; exercise help retains the server's assistance and answer-release rules. This revised web flow is pending staging rollout and does not replace the native Zyra composer.
 - Browser Pyodide execution, staging WASI terminal support, explicit Submit grading, guarded code insertion from Zyra, and beginner-friendly Python coaching. See [coding-foundation.md](coding-foundation.md).
 
 ## 3. Assessments, Quizzes, Tryouts, and Live Classroom
 
 ### Quizzes and Tryouts
+- **Automatic Zyra review (web)**: After submission the owner opens the exact attempt. A visual breakdown uses already-released item results, links to relevant questions, and presents a local next step immediately. Written responses and attachments remain under tutor assessment; before quiz discussion release only the receipt appears. The optional generated teaching strategy uses a reusable language-only prompt. No student, question, answer, score, or attachment data is sent for this card. The existing full quiz diagnosis remains separately release-gated.
+
 - **Reservation and timing**: Quiz attempts reserve canonical items at start. Untimed quizzes (`timeLimitSeconds: null`) omit countdown timers and expiry effects.
 - **Timeout and late submission invariant**: POST `/api/quiz/attempts/[id]` accepts timeout and late submissions and caps the recorded duration at `timeLimitSeconds` when configured, preventing zombie attempts. Drafts are preserved on failed submission and cleared only after server acknowledgement.
 - **Answer safety**: Active attempt GET endpoints redact `correct_indices` and stored explanations until submission.
 - **Provenance and grading**: Canonical Idea-linked questions record per-Idea mastery evidence; legacy unprovenanced snapshots remain gradeable without attributing Idea evidence. Essays support manual tutor grading.
 - **Tryouts**: Multi-chapter timed exams with recovery for interrupted submissions and detailed post-submission summaries.
+- **Taking an assessment**: An active quiz or tryout keeps the question controls and timer available without showing the student sidebar, bottom navigation, or helper overlays. Navigating to a result or leaving the attempt restores the normal layout. This does not lock operating-system or browser tabs.
+- **Reading a worked solution**: Question and step navigation stays above the changing content. Only the content transitions; the navigation retains its position and respects reduced-motion settings.
+- **Tryout essay attachments**: An essay can opt in to PDF, PNG, JPEG, or WebP answers through the modular assessment MCP question configuration, using `acceptsFile: true`. Omission preserves the current value. The checkbox is for tryout essays, not quiz items.
 
 ### Live Classroom (`FEATURE_LIVE`)
 - Real-time host and student quiz sessions (`/courses/[id]/live`, `/courses/[id]/live/host`) powered by `workers/realtime` with durable live answers.
@@ -61,6 +71,7 @@ This catalog documents the active user-facing and operational capabilities of Zy
 
 ### Student Tutoring Experience
 - **Conversational tutoring**: Live SSE streaming with response progress indicators, article-style KaTeX math rendering, proactive grounded visual exploration, and safe retry handling when generation fails.
+- **Shared response UI (web)**: Zyra and Ops AI use UI SDK controls and the shared assessment renderer for prose and validated structured responses. Optional UI specs supplement existing text and canvas messages; unsupported UI falls back to the readable answer. Legacy history remains readable.
 - **Contextual follow-ups**: Policy-validated subtle follow-up quick actions and automatic Zyra AI session titles.
 - **Multimodal input (`FEATURE_ZYRA_IMAGE_INPUT_V1`)**: Private authenticated learner image uploads with sanitizer validation and persistent thumbnails.
 - **Language override**: Temporary per-conversation language switching (in-memory, up to 32 sessions) without mutating account locale.
@@ -68,7 +79,7 @@ This catalog documents the active user-facing and operational capabilities of Zy
 ### Zyra Operations
 - **Model configuration (`/admin/ops/models`)**: Dynamic Cloudflare AI Gateway model discovery, 12-hour KV catalog cache, release/creation date sorting, 3-sample median latency probes (12-hour scheduled + manual refresh), global and per-feature model selection, and 5-minute alias cooldown after 3 consecutive failures.
 - **AI analytics (`/admin/ops/analytics`)**: Deduplicated usage, latency, error bucket, and allowance telemetry with Asia/Jakarta day boundaries and zero prompt/PII retention.
-- **Admin Ops AI Copilot**: Grounded in `admin_ops_knowledge` Vectorize namespace and curated docs; generates 30-minute expiring action proposals requiring explicit admin confirmation before any mutation.
+- **Admin Ops AI Copilot**: Grounded in `admin_ops_knowledge` Vectorize namespace and curated docs; generates 30-minute expiring action proposals requiring explicit admin confirmation before any mutation. Its internal `render_response_ui` tool supplies validated response layouts to the web client without granting an operation or bypassing proposal approval.
 
 ## 5. Discussions, Schedules, Groups, and Gamification
 
@@ -102,9 +113,15 @@ This catalog documents the active user-facing and operational capabilities of Zy
 - Streamable HTTP MCP endpoint supporting OAuth PKCE with 4 default scopes plus explicit publication and admin consent grants.
 - Full canonical workflow: Source Pack ingestion -> Idea Bundle V3 -> Product Bundle V4/V5 -> Flexible stable-ID revisions -> verification -> review -> atomic publication.
 - V4 verification defaults to browser-free logic checks and independent semantic review. Explicit final Diktat PDF generation uses a separate plan and reuses unchanged artifacts. Article-only V4 needs no PDF; screenshots, page captures and visual inspection are optional and cannot block publication. V2/V3 and V5 retain their own contracts.
+- Live visual contracts, playbooks and authoring skill source 0.5.9 guide `learning_ui` creation, source fidelity and print fallbacks. Quizzes keep `promptUi`/`explanationUi`; flashcards and V5 keep their product schemas. The server loads an immutable skill pin; publishing the mirror package and updating installed hosts are separate release steps.
 - Admin MCP tools for blog, forms, media, schedules, groups, tokens, notifications, and operation receipt recovery. See [operations/admin-mcp.md](operations/admin-mcp.md) and [operations/agent-first-content.md](operations/agent-first-content.md).
+- MCP and Ops AI token creation preserve custom tutorial session counts, including 0, 5 and 10, and token capacities from 1 to 1000. Custom totals require an explicit number; an omitted weekly quota follows that total. Zero sessions still allow the configured course access. This server change is pending staging rollout; other operational gaps are tracked in the [coverage audit](audit/admin-operations-coverage-2026-11-29.md).
 
 ## 7. Public Marketing and Interactive Demo
 
 - Marketing routes (`/`, `/about`, `/plans`, `/blog`, `/testimonial`, `/tautan`, `/privacy`, `/terms`, `/f/[slug]`, `/meet/[slug]`).
 - **Interactive Public Demo (`/demo`)**: Reuses the exact student shell, course catalog, dashboard, articles, read-only diktats, flashcards, quizzes, tryout, calendar, groups, achievements, leaderboard, and scripted Zyra with first-chapter Free policy and browser-persistent fictional state. See [operations/public-demo-seeding.md](operations/public-demo-seeding.md).
+
+### Opening the installed Android app from the browser
+- On production, Chrome on Android can replace the marketing download action with **Open app** and show an icon in the signed-in shells when it verifies the stable Zyx Capacitor package. Staging keeps the download action and does not display a browser control for opening the nightly app. This does not change OS-level App Links.
+- Browsers without a verified signal, including browsers visiting from Windows with the current unpackaged Tauri installer, retain the existing download or web flow. No scheme probing or automatic app launch takes place.

@@ -1871,7 +1871,7 @@ export async function executeMoveTutorSession(
         .where(eq(groups.id, booking.groupId))
         .limit(1)
         .for("no key update");
-      const weeklyQuota = groupQuotaRows[0]?.weeklyQuotaSessions || 2;
+      const weeklyQuota = groupQuotaRows[0]?.weeklyQuotaSessions ?? 2;
 
       const weekCountRows = await tx
         .select({ value: sql<number>`count(*)` })
@@ -2544,7 +2544,7 @@ export async function executeDecideTutorRescheduleTicket(
               .from(groups)
               .where(eq(groups.id, ticket.groupId))
               .limit(1);
-            const weeklyQuota = groupQuotaRows[0]?.weeklyQuotaSessions || 2;
+            const weeklyQuota = groupQuotaRows[0]?.weeklyQuotaSessions ?? 2;
 
             const weekCountRows = await tx
               .select({ value: sql<number>`count(*)` })

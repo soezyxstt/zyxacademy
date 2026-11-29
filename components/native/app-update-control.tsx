@@ -1,5 +1,6 @@
 "use client";
 
+import { DesktopBackgroundNotifications } from "@/components/native/desktop-background-notifications";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   AlertCircle,
@@ -467,6 +468,8 @@ export function AppUpdateControl({ variant }: AppUpdateControlProps) {
             {snapshot.error}
           </p>
         )}
+
+        {variant === "sidebar" && <DesktopBackgroundNotifications />}
 
         <div className="flex items-center justify-end gap-2">
           <Button

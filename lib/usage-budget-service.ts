@@ -730,8 +730,8 @@ export class UsageBudgetService {
     });
   }
 
-  static async pruneOldEvents(): Promise<void> {
-    await db.delete(aiUsageEvents).where(lt(aiUsageEvents.createdAt, daysAgo(30)));
+  static async pruneOldEvents(retentionDays = 95): Promise<void> {
+    await db.delete(aiUsageEvents).where(lt(aiUsageEvents.createdAt, daysAgo(retentionDays)));
   }
 }
 

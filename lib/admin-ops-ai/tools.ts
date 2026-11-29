@@ -6,6 +6,11 @@ import { user } from "@/db/schema";
 import { ilike, or } from "drizzle-orm";
 import { generateEnrollmentToken } from "@/app/(admin)/admin/(academic)/tokens/actions";
 import { type OpsAiActionProposal } from "./types";
+import { resolveGroupQuota } from "@/lib/groups/quota-policy";
+import { opsTokenProposalCapacity, opsTokenQuotaFields } from "./token-input";
+import { z } from "zod";
+
+const tokenQuotaInput = z.object(opsTokenQuotaFields);
 
 
 export interface ToolDefinition {
@@ -77,8 +82,10 @@ export const OPS_AI_TOOLS: ToolDefinition[] = [
       type: "object",
       properties: {
         courseIds: { type: "string", description: "Daftar ID mata kuliah dipisah koma (misal: kalkulus-1,fisika-dasar)" },
-        capacity: { type: "string", description: "Kapasitas kuota anggota kelompok (angka 1 sampai 5)" },
-        packageType: { type: "string", description: "Tipe paket (opsional, default: reguler_15)" },
+        capacity: { type: "string", description: "Kapasitas anggota kelompok, bilangan bulat 1 sampai 1000" },
+        packageType: { type: "string", enum: ["reguler_15", "intensif_30", "super_intensif_45", "custom"], description: "Preset atau custom. Tanpa paket, total sesi menentukan kuota custom." },
+        totalQuotaSessions: { type: "number", description: "Total sesi, termasuk 0, 5, 10 atau jumlah lain. Wajib untuk custom." },
+        weeklyQuotaSessions: { type: "number", description: "Batas sesi per minggu, dari 0 sampai total sesi. Jika tidak diisi, sama dengan total sesi." },
       },
       required: ["courseIds", "capacity"],
     },
@@ -176,8 +183,8 @@ export async function executeToolCall(name: string, args: Record<string, any>): 
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean);
-      const capacity = Math.max(1, Math.min(5, parseInt(String(args.capacity || "5"), 10) || 5));
-      const packageType = String(args.packageType || "reguler_15");
+      const capacity = opsTokenProposalCapacity.parse(args.capacity);
+      const quota = resolveGroupQuota(tokenQuotaInput.parse(args));
 
       const proposal: OpsAiActionProposal = {
         id: randomUUID(),
@@ -187,7 +194,9 @@ export async function executeToolCall(name: string, args: Record<string, any>): 
         params: {
           courseIds: rawCourses,
           capacity,
-          packageType,
+          packageType: quota.packageType,
+          totalQuotaSessions: quota.totalQuotaSessions,
+          weeklyQuotaSessions: quota.weeklyQuotaSessions,
         },
         status: "pending",
       };
@@ -215,10 +224,10 @@ export async function executeConfirmedProposal(proposal: OpsAiActionProposal): P
 }> {
   if (proposal.type === "create_token") {
     const courseIds = (proposal.params.courseIds as string[]) || [];
-    const capacity = Number(proposal.params.capacity) || 5;
-    const packageType = (proposal.params.packageType as any) || "reguler_15";
+    const capacity = opsTokenProposalCapacity.parse(proposal.params.capacity);
+    const quota = resolveGroupQuota(tokenQuotaInput.parse(proposal.params));
 
-    const res = await generateEnrollmentToken(courseIds, capacity, packageType);
+    const res = await generateEnrollmentToken(courseIds, capacity, quota);
     if (!res.success) {
       return { success: false, error: res.error || "Gagal membuat token" };
     }
@@ -228,6 +237,9 @@ export async function executeConfirmedProposal(proposal: OpsAiActionProposal): P
         token: (res as any).token,
         link: (res as any).link,
         capacity,
+        packageType: quota.packageType,
+        totalQuotaSessions: quota.totalQuotaSessions,
+        weeklyQuotaSessions: quota.weeklyQuotaSessions,
         message: "Token aktivasi berhasil dibuat.",
       },
     };

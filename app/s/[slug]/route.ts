@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import { shortLink } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { sql } from "drizzle-orm";
@@ -15,7 +16,7 @@ export async function GET(
   }
 
   // Find the short link
-  const link = await db.query.shortLink.findFirst({
+  const link = await relational(db).query.shortLink.findFirst({
     where: eq(shortLink.slug, slug),
   });
 

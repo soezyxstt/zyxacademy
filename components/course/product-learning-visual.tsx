@@ -2,7 +2,7 @@
 
 import React, { useState, useId, useMemo, useCallback } from "react";
 import { RotateCcw, Table as TableIcon, LineChart } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/ui-sdk/button";
 import dynamic from "next/dynamic";
 import type {
   PublicEpsilonDeltaGraphSpec,
@@ -21,6 +21,7 @@ import type { InteractiveSceneSpec } from "@/lib/materials/interactive-scene";
 import type { InteractiveDocumentSpec } from "@/lib/materials/interactive-document";
 import { useInteractiveDocumentUrl } from "@/components/course/interactive-document-context";
 import { InteractiveDocumentVisual } from "@/components/course/interactive-document-visual";
+import { ProductLearningUiVisual } from "@/components/course/product-learning-ui-visual";
 
 function ScopedInteractiveDocument({ spec }: { spec: InteractiveDocumentSpec }) {
   const assetUrl = useInteractiveDocumentUrl(spec);
@@ -501,6 +502,7 @@ function EpsilonDeltaVisual({ spec, className, engine }: { spec: PublicEpsilonDe
 export function ProductLearningVisual({ spec: specProp, visual, className, engine }: ProductLearningVisualProps) {
   const spec = specProp ?? visual;
   if (!spec) return null;
+  if (spec.kind === "learning_ui") return <ProductLearningUiVisual spec={spec} className={className} />;
   if (spec.kind === "interactive_document") return <ScopedInteractiveDocument spec={spec} />;
   if (spec.kind === "interactive_scene") return <InteractiveSceneVisual spec={spec} className={className} />;
   if (spec.kind === "geometry_2d") return <Geometry2dVisual spec={spec} className={className} />;

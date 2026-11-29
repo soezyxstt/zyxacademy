@@ -159,6 +159,17 @@ async function inspectCompletedSchema(client: SqlClient, newTables: string[]) {
      and pg_get_indexdef(indexrelid)='CREATE INDEX discussion_threads_title_tsv_idx ON public.discussion_threads USING gin (to_tsvector(''simple''::regconfig, title))')))
   as valid`, [newTables.map(table => `public.${table}`)]);
  if (schema.rows[0]?.valid !== true) throw new Error('COMPLETED_SCHEMA_INVALID');
+ const assessmentAccess = await client.query(`/* production:assessment-access */ select
+  (select count(*)=2 from information_schema.columns where table_schema='public' and table_name='ai_question_bank'
+   and column_name in ('prompt_ui','explanation_ui') and data_type='jsonb' and is_nullable='YES')
+  and (select count(*)=2 from information_schema.columns where table_schema='public' and table_name in ('submissions','student_quiz_attempts')
+   and column_name='leaderboard_eligible' and data_type='boolean' and is_nullable='NO' and column_default='true')
+  and has_table_privilege(current_user, 'public.assessment_discussion_access', 'SELECT')
+  and (select count(*)=2 from pg_index i join pg_class c on c.oid=i.indexrelid
+   where i.indrelid='public.assessment_discussion_access'::regclass and i.indisvalid and i.indisready
+   and ((c.relname='uq_assessment_discussion_access_user_assessment' and i.indisunique)
+    or c.relname='idx_assessment_discussion_access_course_user')) as valid`);
+ if (assessmentAccess.rows[0]?.valid !== true) throw new Error('ASSESSMENT_DISCUSSION_SCHEMA_INVALID');
 }
 
 async function readCatalog(client: SqlClient) {

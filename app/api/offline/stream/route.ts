@@ -29,7 +29,7 @@ export async function GET(request: Request) {
         let last = cursor.data;
         const deadline = Date.now() + 45_000;
         try {
-          controller.enqueue(encoder.encode("retry: 10000\n\n"));
+          controller.enqueue(encoder.encode("retry: 15000\n\n"));
           while (!stopped && Date.now() < deadline) {
             await assertOfflineActorCurrent(actor);
             const changes = await readOfflineChanges(actor.accountId, scopes, last, undefined, requested);
@@ -37,7 +37,7 @@ export async function GET(request: Request) {
             else controller.enqueue(encoder.encode(": keepalive\n\n"));
             last = changes.cursor;
             if (changes.hasMore) continue;
-            await new Promise<void>(resolve => { wake = resolve; timer = setTimeout(resolve, 10_000); });
+            await new Promise<void>(resolve => { wake = resolve; timer = setTimeout(resolve, 20_000); });
           }
         } catch (error) {
           if (!stopped && error instanceof OfflineHttpError && (error.status === 401 || error.status === 403)) {

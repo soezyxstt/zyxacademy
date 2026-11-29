@@ -96,6 +96,30 @@ describe("Item #10: OS Share, Save, and Open Files", () => {
     expect(resolveShareUrl("")).toBeNull();
   });
 
+  test("shareLink invokes Windows Share and keeps the browser fallback for older Tauri builds", async () => {
+    const calls: unknown[] = [];
+    let shown = true;
+    (globalThis as Record<string, unknown>).window = {
+      location: { origin: "https://www.zyxacademy.com" },
+      __TAURI_INTERNALS__: { invoke: async (command: string, payload: unknown) => {
+        calls.push([command, payload]);
+        if (!shown) throw new Error("missing command");
+        return true;
+      } },
+    };
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: { userAgent: "Windows", clipboard: { writeText: async (text: string) => { calls.push(text); } } },
+    });
+    expect(canUseNativeShare()).toBe(true);
+    const data = { title: "Matematika I", url: "/courses/math" };
+    expect(await shareLink(data)).toEqual({ ok: true, method: "tauri" });
+    expect(calls[0]).toEqual(["share_desktop_link", { title: "Matematika I", url: "https://www.zyxacademy.com/courses/math", text: undefined }]);
+    shown = false;
+    expect(await shareLink(data)).toEqual({ ok: true, method: "clipboard" });
+    expect(calls.at(-1)).toBe("https://www.zyxacademy.com/courses/math");
+  });
+
   test("shareLink uses Capacitor Share plugin when available", async () => {
     const calls: Array<Record<string, unknown>> = [];
     (globalThis as Record<string, unknown>).window = {

@@ -137,15 +137,6 @@ function asLeaseState(value: string): LeaseState {
   return value === "dispatched" ? "dispatched" : "reserved";
 }
 
-function latencyBucket(latencyMs: number | undefined): string | null {
-  if (latencyMs === undefined) return null;
-  if (latencyMs < 500) return "lt_500ms";
-  if (latencyMs < 2_000) return "500ms_2s";
-  if (latencyMs < 5_000) return "2s_5s";
-  if (latencyMs < 15_000) return "5s_15s";
-  return "gte_15s";
-}
-
 function buildLeaseSummary(row: LeaseRow): LeaseSummary {
   return {
     leaseId: row.lease_id,
@@ -327,7 +318,6 @@ export class QuotaLedger {
       row.project_alias
     );
     this.recordHealth(row.model_id, row.project_alias, providerAttemptId, input.outcomeClass, input.latencyMs, nowMs);
-    this.recordTelemetry(row, input.outcomeCode, input.latencyMs, nowMs);
 
     return {
       status: "updated",
@@ -355,7 +345,6 @@ export class QuotaLedger {
       leaseId
     );
     this.releaseReservation(row);
-    this.recordTelemetry(row, reason, undefined, nowMs);
     return {
       status: "updated",
       lease: buildLeaseSummary({ ...row, state: "refunded", terminal_at_ms: nowMs, provider_outcome_code: reason })
@@ -389,6 +378,7 @@ export class QuotaLedger {
       }
       expired += 1;
     }
+    this.pruneHistoricalRows(nowMs);
     return expired;
   }
 
@@ -602,6 +592,21 @@ export class QuotaLedger {
       latencyMs ?? null,
       nowMs
     );
+    this.sql.exec(
+      `DELETE FROM zyra_quota_health_samples
+       WHERE model_id = ? AND project_alias = ?
+         AND sample_id NOT IN (
+           SELECT sample_id FROM zyra_quota_health_samples
+           WHERE model_id = ? AND project_alias = ?
+           ORDER BY occurred_at_ms DESC, sample_id DESC
+           LIMIT ?
+         )`,
+      modelId,
+      projectAlias,
+      modelId,
+      projectAlias,
+      CIRCUIT_ROLLING_SAMPLE_SIZE
+    );
     const samples = this.sql.exec<SampleRow>(
       `SELECT outcome_class FROM zyra_quota_health_samples
        WHERE model_id = ? AND project_alias = ? ORDER BY occurred_at_ms DESC LIMIT ?`,
@@ -653,19 +658,18 @@ export class QuotaLedger {
     );
   }
 
-  private recordTelemetry(row: LeaseRow, outcomeCode: string, latencyMs: number | undefined, nowMs: number): void {
+  private pruneHistoricalRows(nowMs: number): void {
+    const leaseCutoffMs = nowMs - 24 * 60 * 60_000;
+    const minuteCutoff = providerMinuteBucket(new Date(nowMs - 2 * 60 * 60_000));
+    const dayCutoff = providerDayLabel(new Date(nowMs - 7 * 24 * 60 * 60_000));
     this.sql.exec(
-      `INSERT INTO zyra_quota_telemetry (event_type, model_id, project_alias, role, feature, outcome_code, latency_bucket, cache_status, occurred_at_ms)
-       VALUES ('lease_transition', ?, ?, ?, ?, ?, ?, ?, ?)`,
-      row.model_id,
-      row.project_alias,
-      row.role,
-      row.feature,
-      outcomeCode,
-      latencyBucket(latencyMs),
-      row.cache_status,
-      nowMs
+      `DELETE FROM zyra_quota_leases
+       WHERE state IN ('committed', 'refunded', 'expired_refunded', 'expired_committed')
+         AND COALESCE(terminal_at_ms, created_at_ms) < ?`,
+      leaseCutoffMs
     );
+    this.sql.exec(`DELETE FROM zyra_quota_minute_counters WHERE minute_bucket < ?`, minuteCutoff);
+    this.sql.exec(`DELETE FROM zyra_quota_daily_counters WHERE provider_day < ?`, dayCutoff);
   }
 }
 

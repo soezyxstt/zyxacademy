@@ -190,7 +190,8 @@ export async function buildOfflineResource(actor: OfflineActor, kind: OfflineRes
       } else {
         const [row] = await db.select().from(diktatMateri).where(and(eq(diktatMateri.id, id), eq(diktatMateri.mataKuliahId, manifest.course.canonicalId!), eq(diktatMateri.status, "published"))).limit(1);
         if (!row) throw new OfflineHttpError(404, "OFFLINE_MATERIAL_UNAVAILABLE");
-        data = { id, courseId, title: row.title, body: row.contentMarkdown, docCategory: "diktat", kind: "article", contentVersion: row.version } satisfies OfflineTextMaterial;
+        const body = await (await import("@/lib/materials/published-diktat-web")).publishedDiktatWebMarkdown(row, { id: manifest.course.canonicalId!, legacyCourseId: manifest.course.legacyId });
+        data = { id, courseId, title: row.title, body, docCategory: "diktat", kind: "article", contentVersion: row.version } satisfies OfflineTextMaterial;
       }
       // A publication racing the multi-query read must never create a mixed-version package.
       const current = await courseManifestData(actor, courseId, policy);

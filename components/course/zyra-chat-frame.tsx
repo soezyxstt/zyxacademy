@@ -2,8 +2,8 @@
 
 import type { ComponentProps, ReactNode, Ref } from "react";
 import { ArrowUp } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Button } from "@/components/ui-sdk/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui-sdk/tooltip";
 import { cn } from "@/lib/utils";
 
 export function ZyraChatHeader(props: ComponentProps<"header">) {
@@ -27,13 +27,11 @@ export function ZyraChatComposer({ children, onPasteCapture, footer }: Pick<Comp
 
 export function ZyraSendButton({ label, disabled, onClick }: { label: string; disabled: boolean; onClick: () => void }) {
   return (
-    <TooltipProvider><Tooltip>
-      <TooltipTrigger asChild>
-        <Button type="button" size="icon-xs" onClick={onClick} disabled={disabled} aria-label={label} className="size-8 rounded-lg bg-brand-primary text-primary-foreground transition-transform hover:bg-brand-primary/90 active:scale-95 disabled:opacity-40">
+    <Tooltip>
+      <TooltipTrigger render={<Button type="button" size="icon-xs" onClick={onClick} disabled={disabled} focusableWhenDisabled aria-label={label} className="size-8 rounded-lg bg-brand-primary text-primary-foreground transition-transform hover:bg-brand-primary/90 active:scale-95 aria-disabled:opacity-40" />}>
           <ArrowUp className="size-3.5" aria-hidden="true" />
-        </Button>
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
-    </Tooltip></TooltipProvider>
+    </Tooltip>
   );
 }

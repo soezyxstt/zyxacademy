@@ -115,3 +115,34 @@ describe("Plan 007 typed teaching response", () => {
     expect(result.violations.map((item) => item.code)).toContain("INVALID_VISUAL_CLAIM");
   });
 });
+
+describe("Zyra visual grounding and intent", () => {
+  function plotted(claimRefs: string[]) {
+    return { version: "zyra-learning-canvas-v1" as const, type: "function_plot" as const, title: "Garis dan kemiringan",
+      purpose: "Baca perubahan keluaran terhadap masukan.", claimRefs,
+      altText: "Garis naik dari kiri ke kanan.", domain: { min: -2, max: 2 },
+      series: [{ id: "line", label: "Garis", expression: "2*x" }],
+      fallback: { summary: "Ketika x bertambah, y bertambah.", columns: [{ id: "x", label: "x" }], rows: [["0"]] },
+    };
+  }
+  const allowed = new Map([[source.id, source.version]]);
+  it("accepts the same grounded useful plot on an explicit or implicit visual turn", () => {
+    for (const ctx of [context(), { ...context(), responseModifiers: ["graph" as const] }]) {
+      const plan = selectTeachingPlan(ctx);
+      const response = composeSafeTeachingResponse(ctx, plan, [source], "TEST_COMPOSITION");
+      expect(validateTeachingResponse({ ...response, canvasSpec: plotted([source.id]) }, ctx, plan, allowed).valid).toBe(true);
+    }
+  });
+  it("rejects a missing source, wrong requested renderer, or protected graphical reveal", () => {
+    for (const [ctx, refs, code] of [
+      [context(), [], "MISSING_CANVAS_SOURCE"],
+      [{ ...context(), responseModifiers: ["flowchart" as const] }, [source.id], "CANVAS_INTENT_MISMATCH"],
+      [{ ...context(), activeAssessment: true, allowDirectAnswerReveal: false }, [source.id], "PROTECTED_ASSESSMENT_VISUAL"],
+    ] satisfies [ReturnType<typeof context>, string[], string][]) {
+      const plan = selectTeachingPlan(ctx);
+      const response = composeSafeTeachingResponse(ctx, plan, [source], "TEST_COMPOSITION");
+      const result = validateTeachingResponse({ ...response, canvasSpec: plotted([...refs]) }, ctx, plan, allowed);
+      expect(result.violations.map(v => v.code)).toContain(code);
+    }
+  });
+});

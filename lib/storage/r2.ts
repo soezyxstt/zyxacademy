@@ -148,6 +148,19 @@ export class R2Provider implements StorageProvider {
     }
   }
 
+  async inspectUploadedObject(key: string): Promise<{ size: number; metadata: Record<string, string> } | null> {
+    assertSafeKey(key);
+    try {
+      const head = await this.s3.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
+      if (!Number.isSafeInteger(head.ContentLength) || (head.ContentLength ?? 0) < 1) return null;
+      return { size: head.ContentLength!, metadata: Object.fromEntries(Object.entries(head.Metadata ?? {}).map(([name, value]) => [name.toLowerCase(), value])) };
+    } catch (err) {
+      const error = err as { name?: string; $metadata?: { httpStatusCode?: number } };
+      if (error.name === "NotFound" || error.$metadata?.httpStatusCode === 404) return null;
+      throw err;
+    }
+  }
+
   async download(key: string): Promise<Uint8Array> {
     assertSafeKey(key);
 

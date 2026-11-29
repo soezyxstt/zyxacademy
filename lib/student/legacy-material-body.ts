@@ -1,5 +1,6 @@
 import { and, eq, notLike } from "drizzle-orm";
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import { aiMaterialInstances, websiteMaterials } from "@/db/schema";
 
 /** Read the learner-visible body only for the chapters the caller has authorized. */
@@ -12,7 +13,7 @@ export async function readLegacyMaterialBody(courseId: string, materialId: strin
     )).limit(1);
     return row?.body ?? null;
   }
-  const row = await db.query.aiMaterialInstances.findFirst({
+  const row = await relational(db).query.aiMaterialInstances.findFirst({
     columns: { chapterIds: true },
     where: and(eq(aiMaterialInstances.id, materialId), eq(aiMaterialInstances.courseId, courseId), notLike(aiMaterialInstances.title, "[DRAF]%")),
     with: { sections: { columns: { title: true }, orderBy: (section, { asc }) => [asc(section.orderIndex), asc(section.id)],

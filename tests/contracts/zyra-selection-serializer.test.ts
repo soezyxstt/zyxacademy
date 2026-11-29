@@ -3,9 +3,68 @@ import {
   sanitizeKatexInHtml,
   normalizeCleanMathText,
   determineSuggestedIntent,
+  extractContextFromContainer,
+  extractZyraSelection,
 } from "@/lib/zyra/selection-serializer";
 
 describe("Zyra Selection Serializer Contracts", () => {
+  test.each(["same block", "cross block", "reverse cross block"])("keeps the first source anchor for a %s selection", (kind) => {
+    const originalNode = Object.getOwnPropertyDescriptor(globalThis, "Node");
+    // The serializer only needs node constants and a cloned text fragment here.
+    // Keep range order separate from Selection.anchorNode to cover reverse drags.
+    Object.defineProperty(globalThis, "Node", { configurable: true, value: { TEXT_NODE: 3, ELEMENT_NODE: 1, DOCUMENT_FRAGMENT_NODE: 11 } });
+    try {
+      const heading = { innerHTML: "Bilangan real" };
+      const article = { closest: () => null, querySelector: () => heading, parentElement: null };
+      const anchor = { getAttribute: (key: string) => key === "data-article-block-id" ? "real-1" : null };
+      const source = {
+        getAttribute: (key: string) => key === "data-block-type" ? "explanation" : null,
+        closest: (selector: string): unknown => selector.includes("data-article-block-id") ? anchor
+          : selector.includes("data-block-type") ? source
+          : selector.includes("data-section-slug") ? article : null,
+        querySelector: () => null,
+        classList: { contains: () => false },
+        innerHTML: "Bilangan real mencakup bilangan rasional dan irasional.",
+        parentElement: article,
+      };
+      const start = { nodeType: 3, nodeValue: "Bilangan real", parentElement: source };
+      const end = { nodeType: 3, nodeValue: "Garis bilangan", parentElement: article };
+      const crossBlock = kind !== "same block";
+      const selectedText = crossBlock ? "Bilangan real mencakup dua jenis. Garis bilangan." : "Bilangan real mencakup dua jenis.";
+      const range = {
+        startContainer: start,
+        endContainer: crossBlock ? end : start,
+        commonAncestorContainer: crossBlock ? article : start,
+        cloneContents: () => ({ nodeType: 11, childNodes: [{ nodeType: 3, nodeValue: selectedText }] }),
+      };
+      const selection = { rangeCount: 1, isCollapsed: false, anchorNode: kind === "reverse cross block" ? end : start, getRangeAt: () => range };
+      const result = extractZyraSelection(selection as unknown as Selection, "Dasar bilangan");
+      expect(result).toMatchObject({
+        blockId: "real-1", cleanText: selectedText, blockType: "explanation",
+        surroundingText: "Bilangan real mencakup bilangan rasional dan irasional.",
+        sectionTitle: "Bilangan real", chapterTitle: "Dasar bilangan",
+      });
+    } finally {
+      if (originalNode) Object.defineProperty(globalThis, "Node", originalNode);
+      else Reflect.deleteProperty(globalThis, "Node");
+    }
+  });
+
+  test("anchors a nested additional example to its stable outer block", () => {
+    const outer = { getAttribute: (key: string) => key === "data-article-block-id" ? "second-example" : null };
+    const semantic = {
+      getAttribute: (key: string) => key === "data-block-type" ? "worked_example" : null,
+      querySelector: () => null, classList: { contains: () => false },
+      innerHTML: "Periksa contoh kedua.", parentElement: null,
+    };
+    const selected = {
+      getAttribute: () => null,
+      closest: (selector: string) => selector.includes("data-article-block-id") ? outer : selector.includes("data-block-type") ? semantic : null,
+    };
+    expect(extractContextFromContainer(selected as unknown as Node)).toMatchObject({
+      blockId: "second-example", blockType: "worked_example", surroundingText: "Periksa contoh kedua.",
+    });
+  });
   test("normalizes whitespace and LaTeX delimiters cleanly", () => {
     const raw = "  Untuk   $ P(x) = x^2 - 5x + 6 $ ,   tentukan akar   ";
     const cleaned = normalizeCleanMathText(raw);

@@ -70,7 +70,6 @@ export const queryKeys = {
     analytics: (userId: string) => [...admin(userId), "analytics"] as const,
     usage: (userId: string, days: number) => [...admin(userId), "analytics", "usage", { days }] as const,
     keyDiagnostics: (userId: string) => [...admin(userId), "key-diagnostics"] as const,
-    featureFlags: (userId: string) => [...admin(userId), "feature-flags"] as const,
     productsAll: (userId: string) => [...admin(userId), "products"] as const,
     products: (userId: string, filters: Filters) => [...admin(userId), "products", filters] as const,
     leaderboard: (userId: string, filters: Filters) => [...admin(userId), "leaderboard", filters] as const,

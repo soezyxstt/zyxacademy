@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import { groupNameChangeAudit } from "@/db/schedule-extras";
 import { groupMembers, groups } from "@/db/schema";
 import { auth } from "@/lib/auth";
@@ -23,7 +24,7 @@ async function requireStudentUser() {
 }
 
 async function getMembership(userId: string, groupId: string) {
-  return db.query.groupMembers.findFirst({
+  return relational(db).query.groupMembers.findFirst({
     where: and(eq(groupMembers.userId, userId), eq(groupMembers.groupId, groupId)),
     with: { group: true },
   });

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "node:crypto";
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import {
   groups,
   groupMembers,
@@ -64,7 +65,7 @@ export async function getAdminStudyGroups(input: AdminGroupsQuery = {}) {
     position: sql<number>`row_number() over (partition by ${groupMembers.groupId} order by ${groupMembers.joinedAt}, ${groupMembers.id})`.as("position"),
   }).from(groupMembers).where(inArray(groupMembers.groupId, groupIds)).as("ranked_members");
   const [relations, previews] = groupIds.length ? await Promise.all([
-    db.query.groups.findMany({ where: inArray(groups.id, groupIds), columns: { id: true }, with: {
+    relational(db).query.groups.findMany({ where: inArray(groups.id, groupIds), columns: { id: true }, with: {
       courses: { with: { course: { columns: { id: true, title: true, category: true } } } },
       tokens: { columns: { id: true }, with: { tokenCourses: { with: { course: { columns: { id: true, title: true, category: true } } } } } },
     } }),
@@ -100,7 +101,7 @@ export async function getAdminStudyGroups(input: AdminGroupsQuery = {}) {
 export async function getAdminGroupDetail(groupId: string) {
   await assertAdmin();
 
-  const g = await db.query.groups.findFirst({
+  const g = await relational(db).query.groups.findFirst({
     where: eq(groups.id, groupId),
     with: {
       courses: {
@@ -454,7 +455,7 @@ export async function adjustGroupQuota(
 ) {
   await assertAdmin();
 
-  const groupRecord = await db.query.groups.findFirst({
+  const groupRecord = await relational(db).query.groups.findFirst({
     where: eq(groups.id, groupId),
   });
 
@@ -491,7 +492,7 @@ export async function searchStudents(query: string) {
   const clean = query.trim();
   if (!clean) return [];
 
-  const found = await db.query.user.findMany({
+  const found = await relational(db).query.user.findMany({
     where: or(
       ilike(user.name, `%${clean}%`),
       ilike(user.email, `%${clean}%`)

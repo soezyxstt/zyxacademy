@@ -72,7 +72,7 @@ export type OpsAiUITools = {
     output: { summary: string; data?: unknown };
   };
   propose_create_token: {
-    input: { courseIds: string; capacity: string; packageType?: string };
+    input: { courseIds: string; capacity: string | number; packageType?: string; totalQuotaSessions?: number; weeklyQuotaSessions?: number };
     output: { summary: string; proposal?: OpsAiActionProposalV2 };
   };
 };
@@ -107,6 +107,11 @@ export interface OpsAiToolSecurityClassification {
 }
 
 export const OPS_AI_TOOL_SECURITY_REGISTRY: Record<string, OpsAiToolSecurityClassification> = {
+  render_response_ui: {
+    name: "render_response_ui", toolClass: "read-only", isModelCallable: true, requiredRole: "admin",
+    requiresHumanConfirmation: false, allowsMutation: false,
+    description: "Susun langkah, rumus, tabel, grafik, atau simulasi dari data terverifikasi dalam UI respons. Tidak mengubah data atau memberi persetujuan aksi.",
+  },
   // ─── 0. Baseline Tools ───────────────────────────────────────────────────────
   retrieve_admin_knowledge: {
     name: "retrieve_admin_knowledge",
@@ -160,7 +165,7 @@ export const OPS_AI_TOOL_SECURITY_REGISTRY: Record<string, OpsAiToolSecurityClas
     requiredRole: "admin",
     requiresHumanConfirmation: true,
     allowsMutation: false,
-    description: "Siapkan kartu proposal pembuatan token aktivasi; mutasi ditunda hingga konfirmasi admin.",
+    description: "Siapkan token dengan kuota sesi preset atau custom, termasuk 0, 5, dan 10 sesi. Mutasi menunggu konfirmasi admin.",
   },
   propose_batch_create_chapters: {
     name: "propose_batch_create_chapters",

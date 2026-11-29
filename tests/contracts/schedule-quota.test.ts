@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import {
   computeWeeklySessionStats,
   isNinetyMinuteSlot,
@@ -114,4 +115,10 @@ describe("PACKAGE_PRESETS flexible scheduling", () => {
       expect(preset.weeklySessions).toBeGreaterThanOrEqual(preset.quota);
     }
   });
+});
+
+test("both tutor reschedule paths preserve an explicit zero weekly quota", () => {
+  const source = readFileSync("app/(tutor)/tutor/schedule/actions.ts", "utf8");
+  expect(source.match(/groupQuotaRows\[0\]\?\.weeklyQuotaSessions \?\? 2/g)).toHaveLength(2);
+  expect(source).not.toContain("groupQuotaRows[0]?.weeklyQuotaSessions || 2");
 });

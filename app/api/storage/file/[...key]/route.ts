@@ -181,6 +181,15 @@ async function resolveQuizAttachmentAuthorization(key: string): Promise<QuizAtta
 
     if (role === "admin") return { matched: true, allowed: true };
 
+    const quizSegment = key.split("/")[1] ?? "";
+    const directTemplate = quizSegment
+      ? (await db
+          .select({ id: quizTemplates.id, courseId: quizTemplates.courseId })
+          .from(quizTemplates)
+          .where(eq(quizTemplates.id, quizSegment))
+          .limit(1))[0]
+      : undefined;
+
     // Check if current user is the student whose attempt contains this attachment
     const userAttempts = await db
       .select({
@@ -190,14 +199,18 @@ async function resolveQuizAttachmentAuthorization(key: string): Promise<QuizAtta
         answersSnapshot: studentQuizAttempts.answersSnapshot,
       })
       .from(studentQuizAttempts)
-      .where(eq(studentQuizAttempts.studentId, userId));
+      .where(
+        directTemplate
+          ? and(eq(studentQuizAttempts.studentId, userId), eq(studentQuizAttempts.templateId, directTemplate.id))
+          : eq(studentQuizAttempts.studentId, userId),
+      );
 
     for (const att of userAttempts) {
       const prefix = quizAttachmentPrefix(att.templateId);
       if (!key.startsWith(prefix)) continue;
 
-      const rawSnap = typeof att.answersSnapshot === "string" 
-        ? att.answersSnapshot 
+      const rawSnap = typeof att.answersSnapshot === "string"
+        ? att.answersSnapshot
         : JSON.stringify(att.answersSnapshot ?? {});
       if (rawSnap.includes(key)) {
         return { matched: true, allowed: true };
@@ -205,13 +218,12 @@ async function resolveQuizAttachmentAuthorization(key: string): Promise<QuizAtta
     }
 
     // Check if user is an authorized tutor for the course of this quiz
-    const allTemplates = await db
-      .select({ id: quizTemplates.id, courseId: quizTemplates.courseId })
-      .from(quizTemplates);
-
-    const matchedTemplate = allTemplates.find((t) =>
-      key.startsWith(quizAttachmentPrefix(t.id))
-    );
+    const matchedTemplate = directTemplate && key.startsWith(quizAttachmentPrefix(directTemplate.id))
+      ? directTemplate
+      : (await db
+          .select({ id: quizTemplates.id, courseId: quizTemplates.courseId })
+          .from(quizTemplates)
+        ).find((t) => key.startsWith(quizAttachmentPrefix(t.id)));
 
     if (matchedTemplate?.courseId) {
       const { requireTutorCourseAccess } = await import("@/lib/auth/tutor-access");
@@ -358,9 +370,8 @@ async function authorizeStorageRequest(
 
   // Authorize Diktat delivery before fetching the object. The disposition
   // query only changes a browser hint and must never decide authorization.
-  // Course video files and thumbnails cannot be Diktats, so skip the two
-  // Diktat lookups on those hot media paths.
-  const diktatAuthorization = isScopedFile || isCourseVideoAsset
+  // Diktats are always PDFs, so skip the two Diktat lookups on non-PDF media.
+  const diktatAuthorization = isScopedFile || isCourseVideoAsset || !key.toLowerCase().endsWith(".pdf")
     ? { matched: false, allowed: true }
     : await resolveDiktatAuthorization(key);
   if (diktatAuthorization.matched && !diktatAuthorization.allowed) {
@@ -441,6 +452,8 @@ function buildStorageResponseHeaders(
     headers.set("Cache-Control", "private, no-store");
   } else if (isVideoThumbnail) {
     headers.set("Cache-Control", "public, max-age=31536000, immutable");
+  } else {
+    headers.set("Cache-Control", "public, max-age=300, stale-while-revalidate=86400");
   }
   if (isScopedFile || isFormFile) {
     headers.set("Content-Security-Policy", "sandbox");

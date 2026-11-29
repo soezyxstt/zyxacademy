@@ -1,3 +1,5 @@
+import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
+
 export interface TutorSource {
   type: "chapter" | "ko" | "question" | "practice_question" | "past_exam";
   id: string;
@@ -11,6 +13,7 @@ export interface ConversationMemory {
     role: "student" | "ai";
     content: string;
     sources?: TutorSource[];
+    uiSpec?: AssessmentUiSpec;
     createdAt: Date;
   }>;
   activeTopic: string | null;

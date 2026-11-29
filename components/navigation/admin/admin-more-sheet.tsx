@@ -113,7 +113,7 @@ export function AdminMoreSheet({ open, onOpenChange }: AdminMoreSheetProps) {
   const tNav = useTranslations("admin.navigation");
   const tRoute = useTranslations("admin.routeTitles");
   const tMobile = useTranslations("admin.mobile");
-  const tDiscussion = useTranslations("tutor.schedule");
+  const tDiscussion = useTranslations("discussions");
 
   const [pinnedIds, setPinnedIds] = useState<string[]>([]);
   const [archivedOpen, setArchivedOpen] = useState(false);
@@ -150,7 +150,7 @@ export function AdminMoreSheet({ open, onOpenChange }: AdminMoreSheetProps) {
 
   const resolveLabel = (item: AdminMoreShortcutDef): string => {
     if (item.labelSource === "discussion") {
-      return tDiscussion(item.labelKey);
+      return tDiscussion("title");
     }
     if (item.labelSource === "routeTitles") {
       return tRoute(item.labelKey);

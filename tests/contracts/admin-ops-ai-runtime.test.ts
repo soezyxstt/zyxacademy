@@ -131,6 +131,26 @@ describe("Admin Ops AI Runtime - CP3 Native Streaming Agent & Contracts", () => 
   // Suite 2: UI Message Stream Response & Incremental Parts Delivery
   // ==========================================================================
   describe("Suite 2: UI Message Stream Response & Incremental Parts Delivery", () => {
+    it("emits validated response UI without exposing a raw tool payload or adding mutation authority", async () => {
+      let calls = 0;
+      setOpsAiModelStreamMock(async function* () {
+        if (calls++ === 0) {
+          yield { type: "tool-call", toolCall: { id: "ui-render-1", name: "render_response_ui", args: {
+            uiSpec: { version: 1, blocks: [{ id: "details", type: "collapsible", title: "Rincian", blocks: [{ id: "note", type: "markdown", content: "Langkah audit yang telah dibaca." }] }] },
+          } } };
+          yield { type: "finish", finishReason: "tool-calls" };
+        } else {
+          yield { type: "text-delta", textDelta: "Buka rincian untuk melihat langkah audit." };
+          yield { type: "finish", finishReason: "stop" };
+        }
+      });
+      const events = await parseSseEvents(createOpsAiRuntimeResponse({ messages: [{ role: "user", content: "Jelaskan audit" }] }));
+      expect(events.find((event) => event.type === "data-ui")?.uiSpec.blocks[0].type).toBe("collapsible");
+      expect(events.filter((event) => event.type === "tool-call" || event.type === "tool-result")).toHaveLength(0);
+      expect(events.filter((event) => event.type === "data-proposal")).toHaveLength(0);
+      expect(OPS_AI_TOOL_SECURITY_REGISTRY.render_response_ui).toMatchObject({ toolClass: "read-only", allowsMutation: false, requiresHumanConfirmation: false });
+    });
+
     it("delivers incremental text deltas and completes with [DONE]", async () => {
       setOpsAiModelStreamMock(async function* () {
         yield { type: "text-delta", textDelta: "Bagian 1 " };

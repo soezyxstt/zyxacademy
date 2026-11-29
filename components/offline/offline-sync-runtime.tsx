@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { subscribeAccountTransition } from "@/lib/auth/account-transition-state";
 import { useSession } from "@/lib/auth-client";
@@ -12,20 +13,45 @@ import { createOfflineSyncController, registerOfflineSyncController } from "@/li
 import { OFFLINE_RESOURCE_CHANGED_EVENT, OFFLINE_RESOURCE_CHANGE_CHANNEL, OFFLINE_SYNC_REQUEST_EVENT } from "@/lib/offline/library-contract";
 import { ZYX_LIFECYCLE_REFRESH_EVENT } from "@/lib/native/lifecycle-refresh";
 
+const OFFLINE_SYNC_ROUTE_PREFIXES = [
+  "/dashboard",
+  "/courses",
+  "/offline",
+  "/calendar",
+  "/discussions",
+  "/profile",
+  "/settings",
+  "/tutor",
+  "/achievements",
+  "/leaderboard",
+  "/pet",
+  "/feedback",
+  "/students",
+] as const;
+
+function isOfflineSyncRoute(pathname: string | null): boolean {
+  if (!pathname) return false;
+  return OFFLINE_SYNC_ROUTE_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
+
 /** Visible notifications never carry cache invalidation or control this runtime. */
 export function OfflineSyncRuntime() {
   const session = useSession();
+  const pathname = usePathname();
   const { locale } = useAppLocale();
   const client = useQueryClient();
   const userId = session.data?.user.id;
   const sessionId = session.data?.session.id;
   const user = session.data?.user;
   const role = user && "role" in user && typeof user.role === "string" ? user.role : undefined;
+  const syncRouteActive = isOfflineSyncRoute(pathname);
   useEffect(() => {
     // Pending or failed session probes are not a confirmed logout.
     if (session.isPending || session.error) return;
     syncQueryAccount(client, userId ?? null);
-    if (!userId || role === "admin") return;
+    if (!userId || role === "admin" || !syncRouteActive) return;
     setOfflineAccount(userId, locale);
     const scope = getOfflineScope(userId);
     if (!scope) return;
@@ -123,6 +149,6 @@ export function OfflineSyncRuntime() {
       window.removeEventListener(ZYX_LIFECYCLE_REFRESH_EVENT, sync); window.removeEventListener(OFFLINE_SYNC_REQUEST_EVENT, sync);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [client, userId, sessionId, role, session.isPending, session.error, locale]);
+  }, [client, userId, sessionId, role, session.isPending, session.error, locale, syncRouteActive]);
   return null;
 }

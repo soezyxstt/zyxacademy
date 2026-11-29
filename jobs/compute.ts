@@ -94,8 +94,9 @@ export {
 } from "./notification-intervals";
 
 /**
- * All background functions for Deno/compute Inngest execution.
+ * All background functions for Neon background worker execution.
  */
+import { assessmentOpeningNotificationWorker } from "./assessment-opening-notification";
 import { quietNotificationWorker } from "./notification-quiet";
 import { tutorAvailabilityReminderCron, tutorialSessionEmailCron, tutorialSessionEmailWorker } from "./tutorial-reminders";
 export { tutorAvailabilityReminderCron, tutorialSessionEmailCron, tutorialSessionEmailWorker } from "./tutorial-reminders";
@@ -106,6 +107,7 @@ export const computeFunctions = [
   tutorialSessionEmailWorker,
   offlineChangeRetentionCron,
   quietNotificationWorker,
+  assessmentOpeningNotificationWorker,
   aiModelCatalogCron,
   googleCalendarSyncCron,
   googleCalendarSyncWorker,

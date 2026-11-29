@@ -3,6 +3,7 @@ import { validateEnrollmentTokenIssue, type EnrollmentTokenWrite } from "../../.
 import type { NativeAdminViewer } from "./admin-transaction";
 import type { EnrollmentTokenWriteResult } from "./enrollment-token-service";
 import { nativeAdminIdSchema, readNativeAdminJson } from "./request-validation";
+import { GroupQuotaError } from "@/lib/groups/quota-policy";
 
 type Services = {
   session(): Promise<NativeAdminViewer | null>;
@@ -49,6 +50,7 @@ export async function handleEnrollmentTokenWrite(request: Request, parts: string
     if (result.status === "conflict") return reply(409, result);
     return reply(200, { ...result, requestId });
   } catch (error) {
+    if (error instanceof GroupQuotaError) return reply(400, { error: error.code });
     const code = error instanceof Error ? error.message : "";
     if (code === "UNAUTHENTICATED") return reply(401, { error: code });
     if (code === "FORBIDDEN") return reply(403, { error: code });

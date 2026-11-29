@@ -20,6 +20,7 @@ export interface TryoutSnapshotAnswer {
   index?: number;
   indices?: number[];
   text?: string;
+  attachments?: Array<{fileKey: string; fileName: string; fileSize?: string}>;
   fileName?: string;
   fileSize?: string;
   fileKey?: string;
@@ -173,20 +174,20 @@ export function TryoutQuestionCard({
             )}
           </div>
 
-          {ans?.fileName && (
-            <div className="flex flex-wrap items-center justify-between gap-(--related-gap) border-t border-border pt-3">
+          {(ans?.attachments ?? (ans?.fileName ? [ans] : [])).map((file) => (
+            <div key={file.fileKey ?? file.fileName} className="flex flex-wrap items-center justify-between gap-(--related-gap) border-t border-border pt-3">
               <div className="flex min-w-0 items-center gap-(--compact-gap)">
                 <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <div className="min-w-0">
                   <p className="max-w-[200px] truncate text-body-xs font-bold text-foreground md:max-w-xs">
-                    {ans.fileName}
+                    {file.fileName}
                   </p>
                   <p className="text-body-xs text-muted-foreground">
-                    {ans.fileSize || tr("pdfImage")}
+                    {file.fileSize || tr("pdfImage")}
                   </p>
                 </div>
               </div>
-              {ans.fileKey ? (
+              {file.fileKey ? (
                 <Button
                   variant="outline"
                   size="xs"
@@ -194,7 +195,7 @@ export function TryoutQuestionCard({
                   className="gap-1 rounded-lg border-border/80 text-muted-foreground hover:text-foreground"
                 >
                   <a
-                    href={`/api/storage/file/${ans.fileKey.split("/").map(encodeURIComponent).join("/")}?download=1&submissionId=${encodeURIComponent(submissionId)}`}
+                    href={`/api/storage/file/${file.fileKey.split("/").map(encodeURIComponent).join("/")}?download=1&submissionId=${encodeURIComponent(submissionId)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
@@ -208,7 +209,7 @@ export function TryoutQuestionCard({
                 </span>
               )}
             </div>
-          )}
+          ))}
         </div>
       )}
     </article>

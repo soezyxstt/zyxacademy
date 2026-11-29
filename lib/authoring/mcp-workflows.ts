@@ -637,6 +637,39 @@ function workflowStaticDefinition(workflowKey: AuthoringWorkflow) {
         publicationTarget: "question_bank",
         initialStatus: "generated",
       },
+      modularAssessment: {
+        tools: {
+          upsertAssessment: "authoring.upsert_assessment",
+          listQuestions: "authoring.list_assessment_questions",
+          upsertQuestion: "authoring.upsert_question",
+          updateExplanation: "authoring.update_question_explanation",
+        },
+        scopes: {
+          read: "authoring:read",
+          write: "authoring:stage",
+        },
+        supportedKinds: ["quiz", "tryout"],
+        uiSdkVersion: 1,
+        uiSdkBlocks: [
+          "markdown",
+          "steps",
+          "collapsible",
+          "callout",
+          "image",
+          "graph",
+          "scene_3d",
+          "interactive_visual",
+          "formula_card",
+        ],
+        explanationPatchOps: [
+          "replace_all",
+          "upsert_block",
+          "remove_block",
+          "upsert_step",
+          "remove_step",
+        ],
+        markdownFallback: "Auto-derived from promptUi or explanationUi when plain markdown is omitted.",
+      },
     } : {
       referenceQuestionDraft: {
         schemaVersion: "reference-question-draft.v1",
@@ -1553,7 +1586,7 @@ export function productBundleV3Contract() {
       supportedKinds: Object.keys(VISUAL_CAPABILITIES),
       specFields: {
         id: "Unique visual identifier within article registry.",
-        kind: "Use a kind declared in capabilities, including interactive_scene.",
+        kind: "Use a kind declared in capabilities, including learning_ui for shared advanced quiz/solution UI or interactive_scene for custom bounded 2D geometry.",
         label: "Accessible visual title or label.",
         description: "Detailed description for screen readers and search.",
         bounds: "For epsilon_delta_graph, numeric bounding box xMin, xMax, yMin, yMax with strict ordering.",
@@ -1565,6 +1598,8 @@ export function productBundleV3Contract() {
         staticFallback: "For epsilon_delta_graph, table (summary, headers, rows) or text (summary, content).",
         interactive: "For learning_canvas, whether the bounded canvas exposes controls; interactive plots require a static fallback.",
         canvas: "For learning_canvas, application-owned CanvasSpec with bounded function/data/derivation/diagram/vector/chemistry payload, controls, labels, domain, and fallback.",
+        ui: "For learning_ui, version 1 blocks rendered by the shared UI SDK. Use the exact bounded visual schema for steps, disclosures, formulas, graphs, 3D and engineering models; staticFallback is required.",
+        learningObjective: "For learning_ui, the concept or relationship this interaction helps the learner understand.",
       },
       securityRestrictions: "Visual metadata and Markdown contain no executable code, raw HTML or URLs. Only interactive_document permits reviewed self-contained HTML as a separately validated archive asset. External resources, eval, remote embeds and unreviewed executable documents are unsupported.",
       visualAuthoring: interactiveVisualGuidance(),

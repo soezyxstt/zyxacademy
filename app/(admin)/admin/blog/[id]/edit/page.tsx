@@ -1,5 +1,6 @@
 import { MarkdownEditor } from "@/components/admin/markdown-editor";
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import { blogArticles } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
@@ -10,7 +11,7 @@ import { revisionOf } from "@/lib/admin-mcp/revision";
 
 export default async function EditArticlePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const article = await db.query.blogArticles.findFirst({
+  const article = await relational(db).query.blogArticles.findFirst({
     where: eq(blogArticles.id, id)
   });
 

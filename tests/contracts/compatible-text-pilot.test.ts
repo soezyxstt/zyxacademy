@@ -209,3 +209,104 @@ test("analytics honors model-specific sampling and preserves array responses", a
     }
   } finally { fetchMock.mockRestore(); }
 });
+
+test("selected GPT models send supported reasoning effort, accept images, and stream Ops AI safely", async () => {
+  const fetchMock = spyOn(globalThis, "fetch").mockImplementation(Object.assign(async (url: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    const body = JSON.parse(String(init?.body));
+    if (String(url).endsWith("/openai/responses")) {
+      const item = { type: "function_call", id: "fc_fixture", call_id: "call_fixture", name: "render_helper_ui", arguments: '{"title":"Test"}', status: "completed" };
+      const events = [
+        { type: "response.created", response: { id: "resp_fixture", created_at: 1, model: body.model } },
+        { type: "response.output_item.added", output_index: 0, item: { ...item, arguments: "", status: "in_progress" } },
+        { type: "response.output_item.done", output_index: 0, item },
+        { type: "response.completed", response: { usage: { input_tokens: 7, output_tokens: 8 } } },
+      ];
+      return new Response(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
+    }
+    if (body.stream) {
+      const sse = [
+        `data: ${JSON.stringify({ choices: [{ delta: { content: "OK" } }] })}\n\n`,
+        `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 4, completion_tokens: 1 } })}\n\n`,
+        "data: [DONE]\n\n",
+      ].join("");
+      return new Response(sse, { headers: { "content-type": "text/event-stream" } });
+    }
+    return Response.json({ choices: [{ message: { content: "OK" } }] });
+  }, { preconnect: () => {} }));
+  try {
+    for (const upstream of ["gpt-5.5", "gpt-5.5-mini", "gpt-5.4", "gpt-5.4-mini", "gpt-6.2-sol", "gpt-6.2-astra"] as const) {
+      const modelId = `gateway:openai:${upstream}` as const;
+      await (await prepareCompatibleText({
+        ...input,
+        modelId,
+        projectAlias: "openai",
+        parts: [{ type: "text", text: "Inspect" }, { type: "image", mimeType: "image/png", data: "YQ==" }],
+        config: { maxOutputTokens: 512, temperature: 0.4 },
+      }, env))();
+      const body = JSON.parse(String(fetchMock.mock.lastCall?.[1]?.body));
+      expect(body.model).toBe(upstream);
+      expect(body.reasoning_effort).toBe(upstream.startsWith("gpt-6.2-") ? "medium" : "none");
+      expect(body.max_completion_tokens).toBe(512);
+      expect(body.max_tokens).toBeUndefined();
+      expect(body.temperature).toBeUndefined();
+      expect(body.messages.at(-1).content).toEqual([{ type: "text", text: "Inspect" }, { type: "image_url", image_url: { url: "data:image/png;base64,YQ==" } }]);
+    }
+
+    const { streamCompatibleOpsModel } = await import("@/lib/admin-ops-ai/compatible-stream");
+    const prev = {
+      BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
+      ZYRA_CONTROL_PLANE_URL: process.env.ZYRA_CONTROL_PLANE_URL,
+      ZYRA_CONTROL_PLANE_TOKEN: process.env.ZYRA_CONTROL_PLANE_TOKEN,
+      CF_AI_GATEWAY_URL: process.env.CF_AI_GATEWAY_URL,
+      CF_AI_GATEWAY_TOKEN: process.env.CF_AI_GATEWAY_TOKEN,
+      AI_OPENAI_BYOK_ALIASES: process.env.AI_OPENAI_BYOK_ALIASES,
+    };
+    Object.assign(process.env, {
+      BETTER_AUTH_URL: env.BETTER_AUTH_URL,
+      ZYRA_CONTROL_PLANE_URL: env.ZYRA_CONTROL_PLANE_URL,
+      ZYRA_CONTROL_PLANE_TOKEN: env.ZYRA_CONTROL_PLANE_TOKEN,
+      CF_AI_GATEWAY_URL: env.CF_AI_GATEWAY_URL,
+      CF_AI_GATEWAY_TOKEN: env.CF_AI_GATEWAY_TOKEN,
+      AI_OPENAI_BYOK_ALIASES: "openai_1",
+    });
+    try {
+      const chunks = [];
+      for await (const chunk of streamCompatibleOpsModel("gateway:openai:gpt-6.2-astra", {
+        providerOptions: { zyxgateway: { reasoningEffort: "none" } },
+        prompt: [{ role: "user", content: [{ type: "text", text: "Hi" }] }],
+        maxOutputTokens: 256,
+        temperature: 0.7,
+      }, 5000)) {
+        chunks.push(chunk);
+      }
+      expect(chunks.some(chunk => chunk.type === "text-delta" && chunk.textDelta === "OK")).toBe(true);
+      const streamBody = JSON.parse(String(fetchMock.mock.lastCall?.[1]?.body));
+      expect(streamBody.model).toBe("gpt-6.2-astra");
+      expect(streamBody.reasoning_effort).toBe("medium");
+      expect(streamBody.max_completion_tokens).toBe(256);
+      expect(streamBody.max_tokens).toBeUndefined();
+      expect(streamBody.temperature).toBeUndefined();
+
+      const toolChunks = [];
+      for await (const chunk of streamCompatibleOpsModel("gateway:openai:gpt-6.2-sol", {
+        prompt: [{ role: "user", content: [{ type: "text", text: "Show a visual" }] }],
+        tools: [{ type: "function", name: "render_helper_ui", inputSchema: { type: "object", properties: { title: { type: "string" } }, required: ["title"], additionalProperties: false } }],
+        maxOutputTokens: 512,
+      }, 5000)) toolChunks.push(chunk);
+      expect(toolChunks).toContainEqual({ type: "tool-call", toolCall: { id: "call_fixture", name: "render_helper_ui", args: { title: "Test" } } });
+      const [responseUrl, responseRequest] = fetchMock.mock.lastCall!;
+      const responseHeaders = new Headers(responseRequest?.headers);
+      const responseBody = JSON.parse(String(responseRequest?.body));
+      expect(String(responseUrl)).toEndWith("/openai/responses");
+      expect(responseHeaders.get("authorization")).toBeNull();
+      expect(responseHeaders.get("cf-aig-byok-alias")).toBe("openai_1");
+      expect(responseHeaders.get("cf-aig-no-wholesale")).toBe("true");
+      expect(responseBody).toMatchObject({ model: "gpt-6.2-sol", store: false, reasoning: { effort: "medium" }, max_output_tokens: 512 });
+      expect(responseBody.tools[0].name).toBe("render_helper_ui");
+    } finally {
+      for (const [k, v] of Object.entries(prev)) {
+        if (v === undefined) delete process.env[k]; else process.env[k] = v;
+      }
+    }
+  } finally { fetchMock.mockRestore(); }
+});

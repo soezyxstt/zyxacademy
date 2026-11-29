@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import {
   groupMembers,
   bookings,
@@ -36,7 +37,7 @@ export async function getStudentStudyGroups() {
   const currentUser = await requireUser();
 
   // Find all memberships of this student
-  const memberships = await db.query.groupMembers.findMany({
+  const memberships = await relational(db).query.groupMembers.findMany({
     where: eq(groupMembers.userId, currentUser.id),
     with: {
       group: {

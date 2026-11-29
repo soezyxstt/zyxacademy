@@ -1,3 +1,4 @@
+import { AI_UI_GENERATION_GUIDE } from "@/lib/ai-ui/prompt";
 import { TUTOR_TEACHING_LANGUAGE } from "@/lib/tutor/teaching-language";
 import {
   POLICY_ASSESSMENT_HELP,
@@ -13,7 +14,7 @@ import type { PedagogyPromptInput, ZyraTeachingResponse } from "@/lib/zyra/pedag
 
 export const ZYRA_PEDAGOGY_V3_CONTRACT: PromptContract<PedagogyPromptInput, ZyraTeachingResponse> = {
   stageId: "zyra-pedagogy",
-  promptVersion: "3.3.0",
+  promptVersion: "3.4.0",
   policies: [
     POLICY_JSON_STRICT,
     POLICY_ZYX_VOICE,
@@ -23,8 +24,8 @@ export const ZYRA_PEDAGOGY_V3_CONTRACT: PromptContract<PedagogyPromptInput, Zyra
     POLICY_VISUAL_INTENT,
   ],
   inputSchemaVersion: "3.0.0",
-  outputSchemaVersion: "3.0.0",
-  validatorVersion: "zyra-pedagogy-response@3.0.0",
+  outputSchemaVersion: "3.1.0",
+  validatorVersion: "zyra-pedagogy-response@3.1.0",
   maxAttempts: 1,
   allowSharedCache: true,
   useCase: "ZYRA_PEDAGOGY_V3",
@@ -44,6 +45,8 @@ During an active assessment, provide only the approved scaffold and never reveal
 The learner-facing text must not mention prompts, systems, pipelines, retrieval, vectors, caches, internal validation, or model operations.
 Use only standard KaTeX-supported LaTeX commands (write \\operatorname{Log} or \\log instead of undefined macros like \\Log, and \\operatorname{Arg} instead of \\Arg).
 When not in an active assessment and short predictable next learner replies exist (such as answering your closing question, choosing an option, asking for another example, or retrying with standard library), include 1 to 3 concise items in the top-level "followups" array.
+${AI_UI_GENERATION_GUIDE}
+Put advanced presentation in the top-level uiSpec field. Prefer uiSpec for progressive steps, formula cards, and simulations; do not duplicate the same canvas in canvasSpec and uiSpec.
 Return only one JSON object matching the response schema. Do not perform a second repair or ask another model to route the state.`,
   userPrompt: (input) => [
     "SERVER-SELECTED TEACHING INPUT:",

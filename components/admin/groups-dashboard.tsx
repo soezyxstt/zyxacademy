@@ -255,7 +255,7 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
         name: formName.trim(),
         packageType: formPackageType,
         totalQuotaSessions: quota,
-        weeklyQuotaSessions: Math.max(1, formWeeklyQuota),
+        weeklyQuotaSessions: formWeeklyQuota,
         academicYear: formAcademicYear,
         semester: formSemester,
         startDate: formStartDate || null,
@@ -310,7 +310,7 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
         name: formName.trim(),
         packageType: formPackageType,
         totalQuotaSessions: quota,
-        weeklyQuotaSessions: Math.max(1, formWeeklyQuota),
+        weeklyQuotaSessions: formWeeklyQuota,
         academicYear: formAcademicYear,
         semester: formSemester,
         startDate: formStartDate || null,
@@ -914,10 +914,10 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
                   </label>
                   <Input
                     type="number"
-                    min={1}
-                    max={100}
+                    min={0}
+                    max={100000}
                     value={formCustomQuota}
-                    onChange={(e) => setFormCustomQuota(parseInt(e.target.value, 10) || 1)}
+                    onChange={(e) => setFormCustomQuota(Number(e.target.value))}
                     className="w-28 h-9 rounded-lg text-body-sm"
                   />
                 </div>
@@ -929,10 +929,10 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
                 </label>
                 <Input
                   type="number"
-                  min={1}
-                  max={100}
+                  min={0}
+                  max={100000}
                   value={formWeeklyQuota}
-                  onChange={(e) => setFormWeeklyQuota(parseInt(e.target.value, 10) || 1)}
+                  onChange={(e) => setFormWeeklyQuota(Number(e.target.value))}
                   aria-label={translate("groupsUI.weeklyQuotaAria")}
                   className="w-20 h-9 rounded-lg text-body-sm"
                 />
@@ -1125,10 +1125,10 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
                   </label>
                   <Input
                     type="number"
-                    min={1}
-                    max={100}
+                    min={0}
+                    max={100000}
                     value={formCustomQuota}
-                    onChange={(e) => setFormCustomQuota(parseInt(e.target.value, 10) || 1)}
+                    onChange={(e) => setFormCustomQuota(Number(e.target.value))}
                     className="w-28 h-9 rounded-lg text-body-sm"
                   />
                 </div>
@@ -1140,10 +1140,10 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
                 </label>
                 <Input
                   type="number"
-                  min={1}
-                  max={100}
+                  min={0}
+                  max={100000}
                   value={formWeeklyQuota}
-                  onChange={(e) => setFormWeeklyQuota(parseInt(e.target.value, 10) || 1)}
+                  onChange={(e) => setFormWeeklyQuota(Number(e.target.value))}
                   aria-label={translate("groupsUI.weeklyQuotaAria")}
                   className="w-20 h-9 rounded-lg text-body-sm"
                 />

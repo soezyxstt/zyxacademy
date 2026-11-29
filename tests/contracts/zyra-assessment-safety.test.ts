@@ -68,4 +68,19 @@ describe("Plan 007 assessment safety", () => {
     });
     expect(response.nextAllowedAction).not.toBe("answer_checkpoint");
   });
+
+  it("rejects protected answers inside collapsed UI and chart data", () => {
+    const ctx = activeContext();
+    const plan = selectTeachingPlan(ctx);
+    const response = composeSafeTeachingResponse(ctx, plan, [questionSource], "ACTIVE_ASSESSMENT_SOCRATIC_ONLY");
+    for (const blocks of [
+      [{ type: "collapsible", title: "Petunjuk", blocks: [{ type: "markdown", content: "Jawaban akhir adalah opsi B." }] }],
+      [{ type: "interactive_visual", kind: "chart", spec: { chartType: "bar", data: [["Hasil", 42]], summary: "Nilai besaran" } }],
+    ]) {
+      const result = validateTeachingResponse({ ...response, uiSpec: { version: 1, blocks } }, ctx, plan,
+        new Map([[questionSource.id, questionSource.version]]), { correctOptions: ["B", "42"] });
+      expect(result.valid).toBe(false);
+      expect(result.violations.map((item) => item.code)).toContain("ACTIVE_ASSESSMENT_LEAK");
+    }
+  });
 });

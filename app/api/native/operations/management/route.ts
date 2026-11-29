@@ -1,6 +1,7 @@
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { type NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import { blogArticles, googleMeetSessions, session } from "@/db/schema";
 import { getDiscountVouchers } from "@/app/(admin)/admin/pricing/actions";
 import { getAuthSession } from "@/lib/auth-session";
@@ -73,7 +74,7 @@ export async function GET(request: NextRequest) {
       case "form-presets": return reply(await readFormPresets(cursor, params.get("settingsOnly") === "true"));
       case "form-preset": return id ? reply(await readFormPreset(id)) : reply({ error: "invalid" }, 400);
       case "articles": {
-        const items = await db.query.blogArticles.findMany({ orderBy: [desc(blogArticles.createdAt)], with: { author: { columns: { name: true } } } });
+        const items = await relational(db).query.blogArticles.findMany({ orderBy: [desc(blogArticles.createdAt)], with: { author: { columns: { name: true } } } });
         return reply(items.map(article => ({ id: article.id, title: article.title, slug: article.slug, category: article.category, status: article.status, author: article.author?.name ?? "Anonim" })));
       }
       case "article": {

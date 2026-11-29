@@ -1,4 +1,16 @@
 {
+  "courseShortcut": {
+    "trigger": "Tambah pintasan",
+    "title": "Tambah pintasan",
+    "androidDescription": "Buka mata kuliah ini langsung dari layar utama Android.",
+    "windowsDescription": "Buka mata kuliah ini langsung dari desktop Windows.",
+    "close": "Tutup",
+    "confirm": "Tambah pintasan",
+    "created": "Pintasan sudah ditambahkan ke desktop.",
+    "requested": "Konfirmasikan penambahan di layar utama jika perangkat memintanya.",
+    "unsupported": "Perangkat ini tidak mendukung pembuatan pintasan.",
+    "failed": "Pintasan belum dibuat. Coba lagi."
+  },
   "pdfPreview": {
     "document": "Pratinjau dokumen {title}",
     "pdf": "Pratinjau PDF {title}",

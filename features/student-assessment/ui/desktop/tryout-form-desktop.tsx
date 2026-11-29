@@ -42,6 +42,7 @@ export function TryoutFormDesktop({
     index,
     timeLeft,
     isSubmitting,
+    hasPendingUploads,
     progress,
     questionMapOpen,
     setQuestionMapOpen,
@@ -130,7 +131,7 @@ export function TryoutFormDesktop({
                 type="button"
                 variant="ghost"
                 className="mr-auto"
-                disabled={isSubmitting}
+                disabled={isSubmitting || hasPendingUploads}
                 onClick={() => setShowConfirmModal(true)}
               >
                 {t("tryout.submitExam")}
@@ -172,7 +173,7 @@ export function TryoutFormDesktop({
               ) : (
                 <Button
                   type="button"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || hasPendingUploads}
                   className="h-9 bg-foreground px-4 text-background hover:bg-foreground/85"
                   onClick={() => setShowConfirmModal(true)}
                 >

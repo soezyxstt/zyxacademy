@@ -101,7 +101,7 @@ describe("admin course workspace routes", () => {
     expect(importAction).toContain("buildTryoutBankSnapshot(exam.courseId, row)");
     expect(snapshot).toContain('acceptsFile: row.questionType === "essay"');
     expect(answerForm).toContain('placeholder={t("tryout.essayPlaceholder")}');
-    expect(answerForm).toContain('accept=".pdf,image/*"');
+    expect(answerForm).toContain('accept=".pdf,.png,.jpg,.jpeg,.webp"');
     expect(JSON.parse(source("messages/id/studentCourse.json")).tryout.essayPlaceholder).toBe("Tuliskan penjelasan, langkah matematika, atau esai Anda di sini...");
   });
 });

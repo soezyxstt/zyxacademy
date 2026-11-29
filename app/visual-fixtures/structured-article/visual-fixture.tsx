@@ -1,12 +1,15 @@
 "use client";
 
-import { IdeaBundleReviewDetail, ProductBundleReviewDetail } from "@/components/admin/material-review-detail";
+import dynamic from "next/dynamic";
 import { CourseDetailHeader } from "@/components/admin/course-detail/course-detail-header";
 import { StructuredArticleReader } from "@/components/course/structured-article-reader";
 import { TutorProvider } from "@/components/course/tutor-drawer";
 import type { PublicArticleReadModel, PublicLearningCanvasVisualSpec } from "@/lib/articles/structured-read-model";
 import { buildPublicArticleReadModel } from "@/lib/articles/structured-read-model";
 import { useEffect, useState } from "react";
+
+const IdeaBundleReviewDetail = dynamic(() => import("@/components/admin/material-review-detail").then(module => module.IdeaBundleReviewDetail));
+const ProductBundleReviewDetail = dynamic(() => import("@/components/admin/material-review-detail").then(module => module.ProductBundleReviewDetail));
 
 const lineShiftVisual: PublicLearningCanvasVisualSpec = {
   id: "visual-line-shift",
@@ -237,12 +240,20 @@ const orderedPartsArticle: PublicArticleReadModel = {
   }],
 };
 
-export function StructuredArticleVisualFixture({ mode, catalogueTitle = false, editorialArticle, orderedParts = false }: { mode: "student" | "idea" | "product"; catalogueTitle?: boolean; editorialArticle?: PublicArticleReadModel; orderedParts?: boolean }) {
+const inlineCodeArticle: PublicArticleReadModel = {
+  ...sourceArticle,
+  sections: sourceArticle.sections.map(section => section.id !== "sec-real" ? section : {
+    ...section,
+    blocks: [{ ...section.blocks[0], content: "Bilangan real mencakup bilangan rasional dan irasional. Periksa hasil pembagian dengan Python.\n\n```python\nsource_value = 1 / 4\nprint(source_value)\n```" }],
+  }),
+};
+
+export function StructuredArticleVisualFixture({ mode, catalogueTitle = false, editorialArticle, orderedParts = false, inlineCode = false }: { mode: "student" | "idea" | "product"; catalogueTitle?: boolean; editorialArticle?: PublicArticleReadModel; orderedParts?: boolean; inlineCode?: boolean }) {
   const [ready, setReady] = useState(false);
 
   useEffect(() => setReady(true), []);
 
-  const catalogueArticle = orderedParts ? orderedPartsArticle : editorialArticle ?? (catalogueTitle ? {
+  const catalogueArticle = inlineCode ? inlineCodeArticle : orderedParts ? orderedPartsArticle : editorialArticle ?? (catalogueTitle ? {
     ...sourceArticle,
     ...buildPublicArticleReadModel({ ...sourceArticle, title: "Matematika I Bab 3: Fungsi dan Limit, Grafik, dan Kekontinuan" }, [], [], [], { id: "bab-2", title: "Fungsi dan Limit", number: 2 }),
     sections: sourceArticle.sections,

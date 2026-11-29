@@ -11,7 +11,7 @@ function executor(save: (input: any, tx: unknown) => Promise<any>) {
   const code = transformSync(section, { loader: "ts", format: "cjs" }).code;
   const module = { exports: {} as any };
   const tx = { query: { courses: { findFirst: async () => ({ id: "course" }) }, mataKuliah: { findFirst: async () => null } } };
-  runInNewContext(code, { module, exports: module.exports, db: { transaction: (run: any) => run(tx) }, eq: () => {}, courses: {}, mataKuliah: {}, resolvePenggunaActorId: async () => "actor", saveChapterWithCanonicalProjection: save });
+  runInNewContext(code, { module, exports: module.exports, db: { transaction: (run: any) => run(tx) }, relational: (value: unknown) => value, relationalTx: (value: unknown) => value, eq: () => {}, courses: {}, mataKuliah: {}, resolvePenggunaActorId: async () => "actor", saveChapterWithCanonicalProjection: save });
   return { run: module.exports.executeBatchCreateChapters, tx };
 }
 
@@ -42,6 +42,8 @@ test("a canonical chapter update retains the linked legacy description when omit
       bab: { findFirst: async () => ({ id: "canonical", mataKuliahId: "course", legacyChapterId: "legacy", title: "Old", orderIndex: 1 }) },
       chapters: { findFirst: async ({ where }: any) => where === "legacy" ? { description: "Keep this" } : null },
     } },
+    relational: (value: unknown) => value,
+    relationalTx: (value: unknown) => value,
     bab: { id: "id" }, chapters: { id: "id" }, eq: (_column: unknown, id: string) => id,
     resolvePenggunaActorId: async () => "actor",
     saveChapterWithCanonicalProjection: async (input: unknown) => { saved = input; },

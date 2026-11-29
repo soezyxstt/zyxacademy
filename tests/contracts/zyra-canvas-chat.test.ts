@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
 import {
   deserializeTutorMessageSources,
   isZyraCanvasFeatureEnabled,
@@ -53,6 +54,22 @@ describe("Zyra canvas chat persistence", () => {
 
     expect(serialized).toEqual([source]);
     expect(deserializeTutorMessageSources(serialized).canvasSpec).toBeUndefined();
+  });
+
+  test("round-trips advanced UI, legacy canvas, and citations in the v3 envelope", () => {
+    const uiSpec: AssessmentUiSpec = { version: 1, blocks: [{ id: "derivation", type: "collapsible", title: "Langkah", blocks: [{ id: "formula", type: "formula_card", latex: "v = at" }] }] };
+    const serialized = serializeTutorMessageSources([source], canvas, uiSpec);
+    expect(serialized).toMatchObject({ version: "zyra-chat-sources-v3" });
+    expect(deserializeTutorMessageSources(serialized)).toEqual({ sources: [source], canvasSpec: canvas, uiSpec });
+  });
+
+  test("discards unsupported stored UI while preserving its valid citations and canvas", () => {
+    const decoded = deserializeTutorMessageSources({
+      version: "zyra-chat-sources-v3", sources: [source], canvasSpec: canvas,
+      uiSpec: { version: 1, blocks: [{ type: "interactive_visual", kind: "document", spec: { url: "https://example.test/private" } }] },
+    });
+    expect(decoded).toEqual({ sources: [source], canvasSpec: canvas });
+    expect(serializeTutorMessageSources([source], null, { version: 1, blocks: [{ type: "action", name: "execute" }] })).toEqual([source]);
   });
 
   test("keeps the learning canvas feature enabled by default", () => {

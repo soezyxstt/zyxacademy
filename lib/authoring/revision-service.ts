@@ -657,12 +657,16 @@ export async function publishRevisionRelease(input: RevisionReleaseInput & { exp
   if (prepared.planHash !== input.expectedPlanHash) throw new Error("REVISION_RELEASE_PLAN_STALE");
   if (prepared.manifest.blockers.length) throw new Error(`REVISION_RELEASE_BLOCKED:${prepared.manifest.blockers.map(blocker => blocker.code).join(",")}`);
   const dispatchCourses = new Set<string>();
+  const afterCommit: Array<() => Promise<void>> = [];
   const verifications = new Map(prepared.entries.filter(entry => entry.verification).map(entry => [entry.row.id, entry.verification]));
   const pdfVerifications = new Map(prepared.entries.map(entry => [entry.row.id, entry.pdfVerification]));
   const replacements = new Set(prepared.entries.filter(entry => entry.row.bundleType === "idea" && entry.base.status === "published").flatMap(entry => {
     const before = new Map(inventory(entry.baseBundle).map(item => [revisionEntityKey(item.entityType, item.entityId), item.entityHash]));
     return [...inventory(entry.bundle).filter(item => before.has(revisionEntityKey(item.entityType, item.entityId)) && before.get(revisionEntityKey(item.entityType, item.entityId)) !== item.entityHash).map(item => revisionEntityKey(item.entityType, item.entityId)), ...(entry.retiredReplacements??[])];
   }));
+  const previouslyPublishedProducts = new Set(prepared.entries
+    .filter(entry => entry.row.bundleType === "product" && entry.base.status === "published")
+    .flatMap(entry => inventory(entry.baseBundle).map(item => revisionEntityKey(item.entityType, item.entityId))));
   const unchangedProducts = new Set(prepared.entries.filter(entry => entry.row.bundleType === "product" && entry.base.status === "published").flatMap(entry => {
     const before = new Map(inventory(entry.baseBundle).map(item => [revisionEntityKey(item.entityType, item.entityId), item.entityHash]));
     return inventory(entry.bundle).filter(item => before.get(revisionEntityKey(item.entityType, item.entityId)) === item.entityHash).map(item => JSON.stringify([item.entityType, item.entityId, item.entityVersion]));
@@ -709,7 +713,7 @@ export async function publishRevisionRelease(input: RevisionReleaseInput & { exp
       await assertProspectiveReleaseDependencies({ productBundle: productBundle(entry.bundle), ideaDrafts, scope: entry.scope, connection: tx });
     }
     await assertRevisionVerificationReleaseContext({ entries: prepared.entries.map(({ row, bundle }) => ({ row, bundle })), connection: tx });
-    return withRevisionPublication({ tx, replacements, unchangedProducts, verifications, pdfVerifications, dispatchCourses }, async () => {
+    return withRevisionPublication({ tx, replacements, unchangedProducts, verifications, pdfVerifications, dispatchCourses, afterCommit, previouslyPublishedProducts }, async () => {
       // Provenance has no retired status and its semantic span is unique. Remove
       // only superseded, unshared rows before inserting replacement spans. The
       // immutable predecessor archive and its inventory retain the old evidence.
@@ -751,6 +755,7 @@ export async function publishRevisionRelease(input: RevisionReleaseInput & { exp
       return published;
     });
   });
+  for (const task of afterCommit) await task();
   for (const courseId of dispatchCourses) await dispatchVectorSync(courseId);
   return { releaseId: input.expectedPlanHash, published: true, entries: requested, results, nextActions: ["authoring.list_revisions"] };
 }

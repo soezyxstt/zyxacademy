@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { relational } from "@/db/relational";
 import { blogArticles } from "@/db/schema";
 import { desc } from "drizzle-orm";
 import { AdminIconAction } from "@/components/admin/icon-action";
@@ -20,7 +21,7 @@ export async function generateMetadata() {
 
 export default async function AdminBlogDashboard() {
   const t = await getTranslations("adminOps");
-  const articles = await db.query.blogArticles.findMany({
+  const articles = await relational(db).query.blogArticles.findMany({
     orderBy: [desc(blogArticles.createdAt)],
     with: {
       author: true,

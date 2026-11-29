@@ -1,3 +1,4 @@
+import { CourseShortcutAction } from "@/components/course/course-shortcut-action";
 import { CoursePricingLabel } from "@/components/course/course-pricing-label";
 import type { CoursePricing } from "@/lib/student/course-pricing";
 import type { ReactNode } from "react";
@@ -85,6 +86,7 @@ export function StudentCourseOverviewView({ href = (path: string) => path, cours
   return (
       <CoursePageShell title={course.title} description={course.description ?? ""} icon={BookOpen} maxWidth="7xl" hideMobileTitle>
         <Reveal>
+          <CourseShortcutAction courseId={course.id} title={course.title} />
           {course.pricing && <div className="mb-3"><CoursePricingLabel pricing={course.pricing} /></div>}
           {!hasFullContentAccess && (
             <div className="mb-6 rounded-lg border border-brand-secondary/25 bg-brand-secondary/5 p-4">

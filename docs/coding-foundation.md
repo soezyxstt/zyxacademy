@@ -1,6 +1,6 @@
 # Python learning
 
-Status: `ACTIVE`, local implementation contract. Updated: 2026-11-12.
+Status: `ACTIVE`, local implementation contract. Updated: 2026-11-29.
 
 ## Student surfaces
 
@@ -153,24 +153,70 @@ prior AI answers as well as the canonical solution. Short helper requests retain
 the current server-resolved coding evidence rather than falling back to general
 course retrieval. The coding response format is supplied through the existing
 provider schema contract; full application validation still checks the output.
-Ordinary coding explanations use text; explicit flowchart requests enable the
-structured diagram. Syntax and indentation inside code blocks survive answer
-cleanup. Current questions and code take priority over older conversation topics.
+Coding explanations use the shared UI SDK response renderer for prose and
+validated structured UI, including flowcharts. Syntax and indentation inside
+code blocks survive answer cleanup. Current questions and code take priority
+over older conversation topics.
 
-Playground uses the existing Zyra drawer and one compact composer with Python
-and Tutor modes. Python captures the current editor and revision before sending.
-One complete final Python block applies directly only while that editor remains
-active and unchanged. Concurrent edits require an explicit apply action. Final
-code is omitted from chat; Tutor explanations and snippets stay in the chat and
-do not alter the editor. Coding turns are saved once by the chat API, including
-image linkage. Python history retains explanation and regeneration guidance,
-without claiming that a pending result was applied. Article and exercise helpers
-retain their existing flows.
-The composer renders explicitly delimited math inline, exposing the source on
-selection. Ordinary prose, currency, code spans and incomplete formulas remain
-text. Enter sends, Shift+Enter inserts a line, and composition does not send.
-Session counts use persisted tutor messages scoped to the same user and course,
-with empty sessions retained and a refresh after successful saves.
+### Inline web interaction
+
+Status: `OPEN / IN PROGRESS`, awaiting staging rollout and live verification.
+
+Article, exercise and Playground help use one compact inline conversation built
+with the shared UI SDK. `Tanya Zyra` opens and focuses the local composer without
+sending a question or spending quota. Selection presets send their stated request
+directly. Article threads sit after their source blocks; Playground help stays
+with the active editor. Replies grow in the page's reading flow. Closing a thread
+stops the current request and retains its messages for reopening under the same
+anchor. Selecting another block opens that block's own thread.
+
+There is no Tutor/Python selector. The client chooses an existing help intent
+with deterministic rules using the explicit request and active host context.
+Only an explicit request to write or change code can request generation through
+an active Playground bridge. Presets keep their stated help intent. Article and
+exercise helpers retain the server's assistance and answer-release policy.
+
+A generation request captures the Playground context, editor and revision before
+sending. One complete final Python block becomes a code proposal. The learner
+must choose `Terapkan kode` before it can replace editor content. The bridge still
+checks the active editor against the original snapshot. If code has changed,
+that click leaves it intact, shows a warning, captures the current revision and
+offers `Ganti kode terbaru`. The next explicit click checks that fresh snapshot
+again; another edit requires another review instead of a forced overwrite.
+Prose and explanatory snippets remain readable without changing code. All AI
+Markdown, including structured UI Markdown and streamed Python fences, renders
+under a static code boundary. It cannot load or save the surrounding Article's
+example draft. Authored Article examples retain their own editable drafts.
+Retry retains the original intent, context and apply snapshot. History never
+claims a pending proposal was applied.
+
+Each inline Article, exercise or Playground conversation supplies a stable UUID.
+The server derives a separate owned session from the account, course and UUID,
+then saves the accepted turn with a history receipt. Interrupted or pending
+requests reuse their request identity to recover the saved response after
+checking the request and current context. A confirmed failure offers an explicit
+fresh-request retry. Unavailable results and uncertain outcomes show their own
+status without an automatic resend or an endless same-request retry. Each path
+keeps the conversation in its owned session. Changed course or
+assessment context requires a new question. Changing the account, Article
+revision, exercise or Playground draft clears the local conversation and aborts
+its active request.
+
+The inline host uses a text composer and the shared rich response renderer.
+Enter sends, Shift+Enter inserts a line, and composition does not send. Main Zyra
+elsewhere retains image upload/paste, the math palette and live math editing:
+explicitly delimited math renders inline and exposes its source on selection,
+while prose, currency, code spans and incomplete formulas stay text. Its session
+counts use persisted messages for the same user and course, retaining empty
+sessions and refreshing after saves. Native clients keep their existing composer
+and excerpt handoff; this inline change applies to web.
+
+This interaction revision reuses `/api/zyra/chat`, existing coding intents and
+owned conversation receipts. It adds no MCP tool, scope, consent, capability,
+authoring schema or environment binding. The operations coverage catalog keeps
+learner interaction outside administrative MCP. Authoring playbooks and packaged
+skills still use the existing learning UI contract; no package version change is
+needed for this web interaction revision.
 
 Helper actions cover hints, decomposition, error explanation, review and
 flowcharts. Zyra is instructed to separate observations from hypotheses, support
@@ -232,4 +278,4 @@ migration was performed as part of local implementation.
 
 Local checks cover contract tests, PostgreSQL/PGlite attempt persistence, Python runtime fixtures, room state transitions, and Article/Diktat schema regressions. Synthetic fixture responses are not proof of live AI, production grading, or remote database success.
 
-Playground editors measure their available viewport height, allowing long code to grow beyond 400 px while reserving 64 px for the quick actions and bottom spacing. Embedded Article editors retain their existing cap. Python help keeps contextual quick actions next to the editor and inside the existing Zyra drawer in Python mode. Presets send their specific coding intent without generating or applying replacement code. Code explanation and flowchart require code; error explanation requires a current failed execution. Generated response follow-ups are context-specific in either mode, while the stable Python entry actions remain separate. Ordinary Python messages request a review. Only the explicit `Buat kode` action requests replacement generation, and retries preserve the original intent. Prose-only generation replies remain visible without replacing code. Image paste is consumed once in the composer capture handler before CodeMirror handles it. Terminal input uses a native caret without a focus ring.
+Playground editors measure their available viewport height, allowing long code to grow beyond 400 px while reserving 64 px for quick actions and bottom spacing. Embedded Article editors retain their existing cap. Web Python help, presets and code selection stay in the inline conversation. Presets preserve their coding intent and do not generate or apply replacement code; error explanation requires a current failed execution. Main Zyra's image paste handler consumes a paste once before CodeMirror handles it. That image path belongs to the main composer. Terminal input uses a native caret without a focus ring.

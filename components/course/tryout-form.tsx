@@ -1,6 +1,7 @@
 "use client";
 
 import { useHideMobileBottomNav } from "@/components/navigation/mobile-chrome-context";
+import { useActiveAssessment } from "@/components/navigation/assessment-focus";
 import { ViewportSwitch } from "@/components/navigation/viewport-switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -21,7 +22,9 @@ export type { AnswerState, TryoutPresentationExam };
  */
 export function TryoutForm(props: TryoutFormProps) {
   const controller = useTryoutForm(props);
-  useHideMobileBottomNav(!controller.submitted && Boolean(controller.q));
+  const active = !controller.submitted && Boolean(controller.q);
+  useActiveAssessment(active);
+  useHideMobileBottomNav(active);
 
   if (controller.submitted || !controller.q) return null;
 
