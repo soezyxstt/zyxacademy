@@ -19,7 +19,6 @@ import {
  activityNotificationPreferences,
  notifications,
  enrollments,
- courses,
  user,
 } from "@/db/schema";
 import { and, asc, eq, gt, gte, inArray, sql } from "drizzle-orm";
@@ -526,15 +525,13 @@ export async function notifyCoursePublicationBestEffort(input: {
  url: string;
 }): Promise<void> {
  try {
-  const [course] = await db.select({ title: courses.title }).from(courses).where(eq(courses.id, input.courseId)).limit(1);
+  const { resolveCoursePublicationAudience } = await import("@/lib/notifications/publication-audience");
+  const course = await resolveCoursePublicationAudience(input.courseId);
   if (!course) return;
-  const now = new Date();
-  const recipients = await db.selectDistinct({ id: enrollments.userId }).from(enrollments)
-   .where(and(eq(enrollments.courseId, input.courseId), gt(enrollments.expiresAt, now)));
   const payload: NotificationPayload = input.kind === "quiz"
    ? quizPublishedPayload(input.title, course.title, input.url)
    : { title: input.title, body: `Kini tersedia di ${course.title}.`, type: "announcement", link: input.url, metadata: { url: input.url, courseId: input.courseId } };
-  const result = await sendToMany(recipients.map(row => row.id), payload, undefined, JSON.stringify([input.courseId, input.kind, input.id]));
+  const result = await sendToMany(course.recipientIds, payload, undefined, JSON.stringify([course.id, input.kind, input.id]));
   if (result.errors.length > 0) console.error("[FCM] Publication notification completed with errors.", { ...input, errorCount: result.errors.length });
  } catch (error) {
   console.error("[FCM] Publication notification failed.", { ...input, error });

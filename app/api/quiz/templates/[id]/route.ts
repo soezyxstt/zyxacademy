@@ -3,6 +3,7 @@
  * PATCH /api/quiz/templates/[id] ; Update quiz template status, manual override, and schedule dates
  */
 
+import { shouldReplanAssessmentPublication } from "@/lib/notifications/publication-replan";
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/db';
 import { quizTemplates } from '@/db/schema';
@@ -557,14 +558,8 @@ export async function PATCH(req: NextRequest, { params }: Context) {
   }
   updateData.actorId = session.user.id;
 
-  const previous = parsed.data.status
-    ? await db
-        .select({ status: quizTemplates.status, title: quizTemplates.title, courseId: quizTemplates.courseId })
-        .from(quizTemplates)
-        .where(eq(quizTemplates.id, id))
-        .limit(1)
-        .then((rows) => rows[0] ?? null)
-    : null;
+  const changesPublication = ["status", "openAt", "closeAt", "manualStatus"].some((key) => key in updateData);
+  const previous = changesPublication ? existingTemplate : null;
 
   const requestId = nativeKey ? nativeQuizAuditRequestId(session.user.id, `PATCH:/quiz/templates/${id}`, nativeKey) : `req-${randomUUID()}`;
   const audit = {
@@ -576,6 +571,7 @@ export async function PATCH(req: NextRequest, { params }: Context) {
   try {
     await db.transaction(async (tx) => {
       let fingerprint: string | undefined;
+      if (!expected && changesPublication) outcome.before = await lockQuizTemplate(tx, id);
       if (expected) {
         const locked = await lockQuizTemplate(tx, id);
         const current = await requireNativeQuizWriter(tx, {
@@ -657,7 +653,7 @@ export async function PATCH(req: NextRequest, { params }: Context) {
   }
 
   const before = outcome.before;
-  if (!outcome.replayed && parsed.data.status === 'published' && before && before.status !== 'published') {
+  if (!outcome.replayed && before && shouldReplanAssessmentPublication(before, updateData)) {
     const quizTitle = typeof parsed.data.title === 'string' ? parsed.data.title : before.title;
     await notifyQuizPublishedBestEffort({
       templateId: id,

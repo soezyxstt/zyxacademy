@@ -1,5 +1,6 @@
 "use server";
 
+import { shouldReplanAssessmentPublication } from "@/lib/notifications/publication-replan";
 import { recordStaffCourseDisclosures } from "@/lib/gamification/question-exposure";
 import { submitStudentTryout } from "@/lib/student/tryout-submit";
 
@@ -345,20 +346,13 @@ export async function saveQuizTemplateAction(
   const openDate = data.openAt ? new Date(data.openAt) : null;
   const closeDate = data.closeAt ? new Date(data.closeAt) : null;
 
+  const publicationPatch = {
+    status: data.status ?? (templateId ? "published" : "draft"),
+    openAt: openDate,
+    closeAt: closeDate,
+    manualStatus: data.manualStatus ?? "scheduled",
+  };
   let shouldNotify = false;
-  let existingStatus: "draft" | "published" | null = null;
-
-  if (templateId) {
-    const existing = await db
-      .select({ status: quizTemplates.status })
-      .from(quizTemplates)
-      .where(eq(quizTemplates.id, templateId))
-      .limit(1);
-    existingStatus = existing[0]?.status ?? null;
-    shouldNotify = data.status === "published" && existingStatus !== "published";
-  } else {
-    shouldNotify = data.status === "published";
-  }
 
   const requestId = newAuditRequestId();
   const auditBase = {
@@ -373,6 +367,11 @@ export async function saveQuizTemplateAction(
 
   try {
     await db.transaction(async (tx) => {
+      const [previous] = templateId ? await tx.select({
+        status: quizTemplates.status, openAt: quizTemplates.openAt,
+        closeAt: quizTemplates.closeAt, manualStatus: quizTemplates.manualStatus,
+      }).from(quizTemplates).where(eq(quizTemplates.id, templateId)).for("update").limit(1) : [];
+      shouldNotify = shouldReplanAssessmentPublication(previous, publicationPatch);
       if (templateId) {
         await updateAssessmentWithLegacyProjection(templateId, {
           title: data.title,
@@ -1014,7 +1013,7 @@ export async function saveTryoutAction(
       const previous = examId ? await lockTryoutExam(tx, legacyCourseId, examId) : null;
       if (examId && !previous) throw new Error("TRYOUT_NOT_FOUND");
       const saved = await saveTryoutRecord(tx, { id: targetId, legacyCourseId, previous }, data);
-      if (previous?.status !== "published" && saved.status === "published") {
+      if (shouldReplanAssessmentPublication(previous, saved)) {
         const [question] = await tx.select({ id: questions.id }).from(questions).where(eq(questions.examId, targetId)).limit(1);
         publishedNow = Boolean(question);
       }

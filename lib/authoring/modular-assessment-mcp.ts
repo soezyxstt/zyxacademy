@@ -1,3 +1,4 @@
+import { shouldReplanAssessmentPublication } from "@/lib/notifications/publication-replan";
 import { createHash, randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { and, asc, eq, inArray, or } from "drizzle-orm";
@@ -1145,7 +1146,7 @@ export async function upsertModularAssessment(
     };
 
     await store.saveQuizTemplate(record, creating);
-    if (existing?.status !== "published" && questionIds.length > 0 && record.status === "published") {
+    if (questionIds.length > 0 && shouldReplanAssessmentPublication(existing, record)) {
       await store.notifyPublication?.({ kind: "quiz", id, title, courseId: record.courseId, url: `/courses/${encodeURIComponent(record.courseId)}/quiz/${encodeURIComponent(id)}` });
     }
     return {
@@ -1225,7 +1226,7 @@ export async function upsertModularAssessment(
 
   const savedQuestions = await store.listTryoutQuestions(record.id);
   const questionIds = savedQuestions.map((q) => q.id);
-  if (existing?.status !== "published" && questionIds.length > 0 && record.status === "published") {
+  if (questionIds.length > 0 && shouldReplanAssessmentPublication(existing, record)) {
     await store.notifyPublication?.({ kind: "tryout", id, title, courseId: record.courseId, url: `/courses/${encodeURIComponent(record.courseId)}/tryout/${encodeURIComponent(id)}` });
   }
 
