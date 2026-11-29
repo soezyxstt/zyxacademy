@@ -12,7 +12,7 @@ import { opsOperationPolicy } from "./operation-policy";
 const controls = new Set(["expectedEnvironment", "expectedOrigin", "requestKey", "confirmationToken", "dryRun"]);
 const excludedScopes = new Set(["users:pii:read", "users:roles:admin", "access:secrets:read", "forms:responses:export", "notifications:send"]);
 const excludedOperations = new Set([
-  "admin.capabilities", "forms.responses.list", "forms.responses.get", "forms.responses.export_sheet", "tokens.create",
+  "admin.capabilities", "forms.responses.list", "forms.responses.get", "forms.responses.export_sheet",
 ]);
 
 export type OpsBrowserIdentity = { actorId: string; sessionId: string };

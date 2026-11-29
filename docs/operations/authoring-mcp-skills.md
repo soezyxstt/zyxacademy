@@ -8,6 +8,10 @@ The package keeps all 12 workflows and gives every rendered staging skill a `-st
 
 The staging entry in `authoring-skills.lock.json` is the authority for the external source commit used by the build. Read the matching release manifest for its version and payload digest. The production entry remains unchanged by this staging release. A normal pinned build, the deployed endpoint and the host's installed package each require their own verification.
 
+## Custom token quota guidance, source 0.5.10
+
+The workspace package source at `plugins/zyx-authoring-mcp` is version `0.5.10`. Its admin skill and host prompt preserve requested session counts, including zero, require a total for custom packages, explain the weekly default and keep token capacity separate from session quota. The server tool schema and Ops AI execution guide carry the same rules. Academic playbooks and existing grants remain compatible. This source update does not change the external skill pins, publish the mirror or update an installed host. Complete those release steps only after the matching server change is ready.
+
 ## Catalogs and more than five skills
 
 - `POST /api/mcp/authoring` defaults to the `chatgpt` catalog. It lists one environment-specific router, `zyx-authoring-stg` for staging or `zyx-authoring` for production, containing every rendered skill and supporting file under `references/<published-skill-name>/`. Original bytes and sibling-directory links are preserved. The router selects the matching published workflow. Its explicit bootstrap `skill` argument remains canonical and does not gain `-stg`; runtime playbooks remain authoritative.

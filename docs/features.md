@@ -107,6 +107,7 @@ This catalog documents the active user-facing and operational capabilities of Zy
 - V4 verification defaults to browser-free logic checks and independent semantic review. Explicit final Diktat PDF generation uses a separate plan and reuses unchanged artifacts. Article-only V4 needs no PDF; screenshots, page captures and visual inspection are optional and cannot block publication. V2/V3 and V5 retain their own contracts.
 - Live visual contracts, playbooks and authoring skill source 0.5.9 guide `learning_ui` creation, source fidelity and print fallbacks. Quizzes keep `promptUi`/`explanationUi`; flashcards and V5 keep their product schemas. The server loads an immutable skill pin; publishing the mirror package and updating installed hosts are separate release steps.
 - Admin MCP tools for blog, forms, media, schedules, groups, tokens, notifications, and operation receipt recovery. See [operations/admin-mcp.md](operations/admin-mcp.md) and [operations/agent-first-content.md](operations/agent-first-content.md).
+- MCP and Ops AI token creation preserve custom tutorial session counts, including 0, 5 and 10, and token capacities from 1 to 1000. Custom totals require an explicit number; an omitted weekly quota follows that total. Zero sessions still allow the configured course access. This server change is pending staging rollout; other operational gaps are tracked in the [coverage audit](audit/admin-operations-coverage-2026-11-29.md).
 
 ## 7. Public Marketing and Interactive Demo
 

@@ -6,7 +6,7 @@ description: Menjalankan operasi admin Zyx yang didukung MCP, menemukan izin dan
 # Operasi admin Zyx
 
 <!-- BEGIN:environment-connection -->
-Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.5.9"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
+Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.5.10"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
 
 Panggil nama tool dari `tools/list`. Nama bertitik di skill ini merujuk ke operasi; nama panggilan biasanya mengganti titik dengan `_`, seperti `admin_environment`. Pengecualian: `authoring.get_solution_collection_review_context` memakai `authoring_solution_review_context`. Pertahankan nama bertitik pada argumen `operation` serta identitas konfirmasi dan receipt.
 <!-- END:environment-connection -->
@@ -34,6 +34,8 @@ Untuk authoring awal, ambil stage playbook dan `workflow.get_contract`; katalog 
 ## Jalankan perubahan yang diizinkan
 
 Baca target dan revision terkini. Untuk `admin-plan`, kirim payload tepat dengan `dryRun: true` dan `requestKey` unik per perubahan. Periksa dampaknya, lalu jalankan payload/key identik dengan token konfirmasi dan `dryRun: false`. Jangan mengganti target atau isi di bawah token lama. Konflik revision memerlukan pembacaan serta rekonsiliasi; izin tugas tetap berlaku untuk langkah yang sama.
+
+Untuk token dengan jumlah sesi tertentu, gunakan `tokens.create`, `packageType: "custom"`, dan `totalQuotaSessions` sesuai permintaan, termasuk `0`, `5`, atau `10`. Jangan membulatkan jumlah sesi ke preset. Paket custom wajib menyebut total. Jika pengguna tidak membatasi sesi per minggu, biarkan `weeklyQuotaSessions` kosong agar mengikuti total; total `0` memakai kuota mingguan `0`. Nilai mingguan yang disebut harus bilangan bulat dari `0` sampai total. Kapasitas token menerima `1` sampai `1000`; jangan mengurangi angka yang diminta secara diam-diam. Paket bernama tetap memakai preset saat pengguna memang memilihnya. Baca hasil `groups.inspect` dengan `groupId` token untuk memeriksa kuota tersimpan; `tokens.get` tidak memuat kuota grup. Nilai total `0` berarti tanpa sesi tutorial, bukan akses tanpa batas. Penampilan string token tetap memakai `tokens.reveal` dengan izin terpisah.
 
 Perubahan role/status, pengungkapan credential, pencabutan akses, pengiriman notifikasi dan rekonsiliasi provider memerlukan izin eksplisit yang sesuai. Siapkan hasil/plan yang bisa diperiksa sebelum meminta izin yang belum ada. Untuk perubahan grup, gunakan revision dari `groups.inspect` yang mencakup anggota. Jangan mengatasi batas kapasitas atau dependensi arsip dengan menghapus data lain.
 

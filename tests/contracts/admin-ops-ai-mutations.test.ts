@@ -153,7 +153,7 @@ describe("Admin Ops AI Mutations - CP5 Server-Stored Proposal & Hardened Executo
       // 3. Preview checks
       expect(publicProposal.preview.summary).toContain("1 token pendaftaran");
       expect(publicProposal.preview.targetEntity).toBe("kalkulus-1, fisika-dasar");
-      expect(publicProposal.preview.fields?.length).toBe(3);
+      expect(publicProposal.preview.fields?.length).toBe(5);
 
       // 4. Server-side authoritative storage check
       const stored = await proposalStore.getProposal(publicProposal.id);
@@ -162,6 +162,8 @@ describe("Admin Ops AI Mutations - CP5 Server-Stored Proposal & Hardened Executo
         courseIds: ["kalkulus-1", "fisika-dasar"],
         capacity: 4,
         packageType: "reguler_15",
+        totalQuotaSessions: 15,
+        weeklyQuotaSessions: 15,
       });
 
       // 5. Zero mutation side-effect check: executor was NEVER called

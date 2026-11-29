@@ -2,7 +2,9 @@
 
 This package connects an MCP host to one explicitly named Zyx environment. Focused skills route academic authoring, content revisions, blogs, forms, media and recovery to the server's current capabilities.
 
-Release 0.5.9 adds authoring guidance for the shared UI SDK in Articles and Diktats: structured steps, formulas, graphs, 3D scenes and typed simulations through `learning_ui`, with a meaningful static fallback. Read the live visual contract before using a block; this Product wrapper has stricter limits than quiz UI. Quiz/tryout skills use the same block vocabulary through their existing fields, while flashcards and V5 keep their own schemas.
+Release 0.5.10 adds explicit custom token quota guidance, including zero sessions, and keeps the named package presets. Ops AI token creation uses the shared operation with once-only approval after the matching server update. The server, published package, immutable skill pin and installed host each need their own release verification.
+
+Release 0.5.9 added authoring guidance for the shared UI SDK in Articles and Diktats: structured steps, formulas, graphs, 3D scenes and typed simulations through `learning_ui`, with a meaningful static fallback. Read the live visual contract before using a block; this Product wrapper has stricter limits than quiz UI. Quiz/tryout skills use the same block vocabulary through their existing fields, while flashcards and V5 keep their own schemas.
 
 V4 separates content verification from final Diktat PDFs. Default `purpose: "logic"` checks structure, references, notation and supported models without a browser. Explicit `purpose: "pdf"` generates final artifacts and reuses unchanged current targets. Screenshots, page captures and visual inspection are optional. Semantic review remains required, and included Diktats still need canonical current PDF bytes before publication. Legacy V2/V3 retain their policy. Source changes do not publish a package or update an installed host.
 
@@ -17,7 +19,7 @@ For a local MCP snapshot, render an environment package with `scripts/configure_
 
 - Environment: `staging`
 - Plugin ID: `zyx-stg`
-- Release version: `0.5.9`
+- Release version: `0.5.10`
 - Bootstrap protocol: `1`
 - MCP server ID: `zyx-stg`
 - Endpoint: `https://staging.zyxacademy.com/api/mcp/authoring`

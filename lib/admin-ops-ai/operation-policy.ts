@@ -23,7 +23,7 @@ const approvals = new Set([
   "materials.update_metadata", "videos.playlists.create", "videos.create", "videos.update", "videos.delete",
   "groups.create", "groups.update", "groups.set_status", "groups.members.add", "groups.members.remove", "groups.adjust_quota",
   "schedules.create", "schedules.update", "schedules.delete",
-  "users.set_status", "users.set_roles", "tokens.revoke",
+  "users.set_status", "users.set_roles", "tokens.create", "tokens.revoke",
 ]);
 
 // Editing a template leaves existing forms intact. A grant covers one existing preset.

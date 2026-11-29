@@ -16,6 +16,7 @@ const { readGroupDeletion, writeGroupDeletion } = await import("@/lib/native/aca
 const { readNativeStudyGroupEditor, saveNativeStudyGroup } = await import("@/lib/native/academic/administration/study-group-service");
 const { readNativeStudyGroupMembers, writeNativeStudyGroupMember } = await import("@/lib/native/academic/administration/study-group-members-service");
 const { issueEnrollmentTokenWithGroup } = await import("@/lib/groups/enrollment-token-lifecycle");
+const { writeNativeEnrollmentToken } = await import("@/lib/native/academic/administration/enrollment-token-service");
 const { z } = await import("zod");
 
 const admin = "native-groups-admin";
@@ -107,4 +108,45 @@ test("direct group deletion is independently scoped and requires explicit confir
   expect(await readGroupDeletion({ kind: "token", id: issued.id }, viewer)).not.toBeNull();
   expect((await send(true)).status).toBe(200);
   expect(await readGroupDeletion({ kind: "token", id: issued.id }, viewer)).toBeNull();
+});
+
+test("native numeric token requests retain preset labels and accept exact custom quotas", async () => {
+  for (const [total, weekly, packageType] of [
+    [15, 1, "reguler_15"], [15, 15, "reguler_15"],
+    [30, 2, "intensif_30"], [30, 30, "intensif_30"],
+    [45, 3, "super_intensif_45"], [45, 45, "super_intensif_45"],
+    [0, 0, "custom"], [5, 5, "custom"], [10, 0, "custom"],
+  ] as const) {
+    const result = await writeNativeEnrollmentToken({ type: "issue", fields: {
+      courseIds: [first], capacity: 1, totalQuotaSessions: total, weeklyQuotaSessions: weekly,
+    } }, randomUUID(), viewer);
+    expect(result.status).toBe("saved");
+    if (result.status !== "saved") throw new Error("Unexpected native token conflict");
+    const [token] = await testDb.select().from(tables.enrollmentTokens).where(eq(tables.enrollmentTokens.id, result.id));
+    expect((await testDb.select().from(tables.groups).where(eq(tables.groups.id, token.groupId)))[0]).toMatchObject({
+      packageType, totalQuotaSessions: total, weeklyQuotaSessions: weekly,
+    });
+  }
+  const before = await testDb.select({ id: tables.enrollmentTokens.id }).from(tables.enrollmentTokens);
+  await expect(writeNativeEnrollmentToken({ type: "issue", fields: {
+    courseIds: [first], capacity: 1, totalQuotaSessions: 5, weeklyQuotaSessions: 15,
+  } }, randomUUID(), viewer)).rejects.toThrow("INVALID_TOKEN");
+  expect(await testDb.select({ id: tables.enrollmentTokens.id }).from(tables.enrollmentTokens)).toHaveLength(before.length);
+});
+
+test("native metadata saves keep legacy package labels when the editor repeats its unchanged package", async () => {
+  for (const [total, weekly, packageType] of [[15, 1, "reguler_15"], [30, 2, "intensif_30"], [45, 3, "super_intensif_45"], [37, 5, "custom"]] as const) {
+    const id = randomUUID();
+    const packageName = "Existing native package label";
+    await testDb.insert(tables.groups).values({ id, name: "Before native edit", packageType, packageName, totalQuotaSessions: total, weeklyQuotaSessions: weekly });
+    const editor = await readNativeStudyGroupEditor(id);
+    if (editor?.type !== "edit") throw new Error("Missing native group editor");
+    const result = await saveNativeStudyGroup({ type: "edit", id, fields: {
+      ...editor.record.fields, name: "After native edit", expectedRevision: editor.record.revision,
+    } }, randomUUID(), viewer);
+    expect(result).toMatchObject({ status: "saved", id });
+    expect((await testDb.select().from(tables.groups).where(eq(tables.groups.id, id)))[0]).toMatchObject({
+      name: "After native edit", packageType, packageName, totalQuotaSessions: total, weeklyQuotaSessions: weekly,
+    });
+  }
 });

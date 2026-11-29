@@ -44,7 +44,9 @@ export async function saveEnrollmentToken(transport: AcademicTransport, command:
   if (response.status === 400 || response.status === 415 || response.status === 422) return {
     status: "error",
     message: data && typeof data === "object" && "error" in data && data.error === "INVALID_COURSE"
-      ? "Periksa pilihan mata kuliah aktif." : "Periksa data token.",
+      ? "Periksa pilihan mata kuliah aktif."
+      : data && typeof data === "object" && "error" in data && data.error === "INVALID_WEEKLY_QUOTA"
+        ? "Batas sesi per minggu tidak boleh melebihi total kuota." : "Periksa data token.",
   };
   return { status: "uncertain" };
 }
