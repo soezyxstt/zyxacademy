@@ -187,7 +187,7 @@ export async function* streamCompatibleOpsModel(id: string, options: LanguageMod
       topP: undefined,
       providerOptions: {
         ...options.providerOptions,
-        openai: { reasoningEffort: reasoningEffort ?? requestedEffort ?? "low", store: false },
+        openai: { reasoningEffort: reasoningEffort ?? requestedEffort ?? "medium", store: false },
       },
     });
     yield* consumeCompatibleOpsStream(result.stream, { model: settings.model, startedAt });

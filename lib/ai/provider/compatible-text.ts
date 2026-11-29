@@ -63,7 +63,7 @@ export function openAiRequestPolicy(modelId: string, upstreamModel: string) {
   return {
     requiresReasoning,
     fixedSampling: isOpenAi && /^(?:gpt-[56]|o[1-9])/.test(upstreamModel),
-    defaultReasoningEffort: requiresReasoning ? "low" : isOpenAi && /^(?:gpt-5\.[1-9]|gpt-6)/.test(upstreamModel) ? "none" : undefined,
+    defaultReasoningEffort: requiresReasoning ? "medium" : isOpenAi && /^(?:gpt-5\.[1-9]|gpt-6)/.test(upstreamModel) ? "none" : undefined,
   };
 }
 

@@ -245,7 +245,7 @@ test("selected GPT models send supported reasoning effort, accept images, and st
       }, env))();
       const body = JSON.parse(String(fetchMock.mock.lastCall?.[1]?.body));
       expect(body.model).toBe(upstream);
-      expect(body.reasoning_effort).toBe(upstream.startsWith("gpt-6.2-") ? "low" : "none");
+      expect(body.reasoning_effort).toBe(upstream.startsWith("gpt-6.2-") ? "medium" : "none");
       expect(body.max_completion_tokens).toBe(512);
       expect(body.max_tokens).toBeUndefined();
       expect(body.temperature).toBeUndefined();
@@ -282,7 +282,7 @@ test("selected GPT models send supported reasoning effort, accept images, and st
       expect(chunks.some(chunk => chunk.type === "text-delta" && chunk.textDelta === "OK")).toBe(true);
       const streamBody = JSON.parse(String(fetchMock.mock.lastCall?.[1]?.body));
       expect(streamBody.model).toBe("gpt-6.2-astra");
-      expect(streamBody.reasoning_effort).toBe("low");
+      expect(streamBody.reasoning_effort).toBe("medium");
       expect(streamBody.max_completion_tokens).toBe(256);
       expect(streamBody.max_tokens).toBeUndefined();
       expect(streamBody.temperature).toBeUndefined();
@@ -301,7 +301,7 @@ test("selected GPT models send supported reasoning effort, accept images, and st
       expect(responseHeaders.get("authorization")).toBeNull();
       expect(responseHeaders.get("cf-aig-byok-alias")).toBe("openai_1");
       expect(responseHeaders.get("cf-aig-no-wholesale")).toBe("true");
-      expect(responseBody).toMatchObject({ model: "gpt-6.2-sol", store: false, reasoning: { effort: "low" }, max_output_tokens: 512 });
+      expect(responseBody).toMatchObject({ model: "gpt-6.2-sol", store: false, reasoning: { effort: "medium" }, max_output_tokens: 512 });
       expect(responseBody.tools[0].name).toBe("render_helper_ui");
     } finally {
       for (const [k, v] of Object.entries(prev)) {
