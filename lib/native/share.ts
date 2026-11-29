@@ -3,11 +3,11 @@
  *
  * Unified OS share integration for Zyx Academy:
  * 1. Capacitor Share plugin on Android/iOS
- * 2. Web Share API (navigator.share) on supported mobile/desktop browsers
- * 3. Clipboard fallback (navigator.clipboard.writeText)
+ * 2. Windows native share sheet through the Tauri bridge
+ * 3. Web Share API or clipboard fallback
  */
 
-import { getCapacitor } from "./runtime";
+import { getCapacitor, getTauri } from "./runtime";
 
 export interface ShareLinkInput {
   title: string;
@@ -17,7 +17,7 @@ export interface ShareLinkInput {
 }
 
 export type ShareLinkResult =
-  | { ok: true; method: "capacitor" | "web-share" | "clipboard" }
+  | { ok: true; method: "capacitor" | "tauri" | "web-share" | "clipboard" }
   | { ok: false; cancelled?: boolean; error?: string };
 
 const ALLOWED_SHARE_PROTOCOLS = new Set(["http:", "https:"]);
@@ -56,6 +56,7 @@ function isUserCancelError(error: unknown): boolean {
 
 export function canUseNativeShare(): boolean {
   if (getCapacitor()?.Plugins?.Share?.share) return true;
+  if (getTauri()?.core?.invoke && typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent)) return true;
   if (typeof navigator !== "undefined" && typeof navigator.share === "function") return true;
   return false;
 }
@@ -96,7 +97,15 @@ export async function shareLink(input: ShareLinkInput): Promise<ShareLinkResult>
     }
   }
 
-  // 2. Web Share API
+  // 2. Windows Tauri reports the panel being shown, not that content was sent.
+  try {
+    const shown = await getTauri()?.core?.invoke?.<boolean>("share_desktop_link", { url: resolvedUrl, title, text });
+    if (shown === true) return { ok: true, method: "tauri" };
+  } catch {
+    // Existing desktop installs may not yet include this command.
+  }
+
+  // 3. Web Share API
   if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
     try {
       await navigator.share({
@@ -113,7 +122,7 @@ export async function shareLink(input: ShareLinkInput): Promise<ShareLinkResult>
     }
   }
 
-  // 3. Clipboard fallback
+  // 4. Clipboard fallback
   if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(resolvedUrl);

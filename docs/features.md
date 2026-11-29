@@ -24,6 +24,8 @@ This catalog documents the active user-facing and operational capabilities of Zy
 - Dedicated desktop and mobile LMS shells (`features/`) with responsive sticky horizontal tabs (`More` / `Lebih` overflow popover), history-backed overlay dismissal, and global `cmdk` search.
 - Mobile surfaces include pull-to-refresh, navbar refresh actions, tab icons, meaningful haptics, and OS share/file integration in the Capacitor app. Pull-to-refresh works in Capacitor at tablet widths as well as phone widths, with a page indicator when the mobile navbar is hidden.
 - Supported Capacitor Android launchers and Tauri Windows can add a shortcut from the course overview. Each icon contains a compact course code over the Zyx watermark. Shortcuts open the app’s own channel and use its normal sign-in and course access rules.
+- On Windows Tauri, share links using Windows Share or fall back to the browser or clipboard. The Zyra and discussion composers can capture an image from a supported webcam, without recording audio, and fall back to picking an image when the camera is unavailable.
+- Windows background notifications are off by default. In the desktop app control, enable the setting to hide Zyx in the Windows notification area when closing its window. The running app can still check its notification inbox; choosing Quit actually stops it. This does not add automatic startup, closed-process push, or persistent local reminders.
 
 ### Courses, Articles, Diktats, and Videos
 - **Structured Articles (V4 default)**: Ordered scientific sections, catalogue-based headings, chapter numbering, decoded canonical product URLs, compact formula rows with KaTeX macros, and subsection navigation.

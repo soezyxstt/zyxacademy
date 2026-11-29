@@ -1,5 +1,21 @@
 {
   "openDesktopNightly": "Open Zyx Nightly",
+  "desktopBackgroundNotifications": {
+    "label": "Background notifications",
+    "description": "When you close the window, Zyx stays in the Windows notification area. Choose Quit there to exit completely.",
+    "failed": "This setting wasn’t saved. Try again."
+  },
+  "desktopCamera": {
+    "title": "Take a photo",
+    "description": "A photo from your camera will be attached to the message.",
+    "preview": "Camera preview",
+    "starting": "Starting camera…",
+    "unavailable": "Camera unavailable. You can still choose an image.",
+    "captureFailed": "The photo was not taken. Try again.",
+    "cancel": "Cancel",
+    "pickFile": "Choose an image",
+    "capture": "Take photo"
+  },
   "userFallback": "User",
   "accountNamed": "Account ({name})",
   "preferences": "Preferences",
