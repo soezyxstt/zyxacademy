@@ -534,7 +534,7 @@ describe("modular tryout authoring and explanation patching via MCP transport", 
       questions: [{ id: "attachment-essay", type: "essay", prompt: "Jelaskan.", acceptsFile: true }] }, store);
     const target = { kind: "tryout" as const, examId: exam.id, questionId: "attachment-essay" };
     await upsertModularQuestion({ ...target, explanation: "Pembahasan." }, store);
-    const list = () => listModularAssessmentQuestions({ assessmentId: exam.id }, store);
+    const list = () => listModularAssessmentQuestions({ assessmentId: exam.id, includeFull: false }, store);
     expect((await list()).questions[0]).toMatchObject({ acceptsFile: true });
     await upsertModularQuestion({ ...target, acceptsFile: false }, store);
     expect((await list()).questions[0]).toMatchObject({ acceptsFile: false });
