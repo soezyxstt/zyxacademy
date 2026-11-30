@@ -1,3 +1,4 @@
+import { currentCanonicalChapterEdition } from "@/lib/student/current-canonical-chapter-edition";
 import { db } from "@/db";
 import { artikel, bab, bagianArtikel, kemajuanBacaArtikel } from "@/db/schema";
 import { findCanonicalMataKuliah } from "@/lib/course-utils";
@@ -21,7 +22,7 @@ export async function getMaterialArticleSummaries(courseId: string, userId: stri
     }).from(artikel).where(and(
       inArray(artikel.mataKuliahId, validCourseIds),
       eq(artikel.status, "published"),
-      materialId ? eq(artikel.id, materialId) : undefined,
+      materialId ? eq(artikel.id, materialId) : currentCanonicalChapterEdition("article"),
     ));
     if (articles.length === 0) return [];
 
