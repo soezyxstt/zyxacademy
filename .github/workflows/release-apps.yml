@@ -76,6 +76,10 @@ jobs:
 
           VERSION="${VERSION#v}"
 
+          if [[ "$CHANNEL" == "stable" && "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "::error::Stable releases must be built from main."
+            exit 1
+          fi
           if [[ "$CHANNEL" == "nightly" && "$GITHUB_REF" != "refs/heads/staging" ]]; then
             echo "::error::Nightly releases must be built from staging."
             exit 1
@@ -163,6 +167,7 @@ jobs:
   build-desktop:
     if: inputs.android_candidate != true
     needs: [prepare, build-offline-shell]
+    environment: ${{ needs.prepare.outputs.channel == 'stable' && 'production-signing' || 'staging' }}
     strategy:
       fail-fast: false
       matrix:
@@ -178,6 +183,18 @@ jobs:
             arch: x64
     runs-on: ${{ matrix.os }}
     steps:
+      - name: Require stable Tauri updater keys
+        if: needs.prepare.outputs.channel == 'stable'
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${TAURI_SIGNING_PRIVATE_KEY//[[:space:]]/}" || -z "${TAURI_UPDATER_PUBKEY//[[:space:]]/}" ]]; then
+            echo "::error::Stable Tauri releases require the production-signing updater private and public keys."
+            exit 1
+          fi
       - name: Enable Git long paths before checkout
         if: matrix.platform == 'windows'
         shell: pwsh
@@ -422,6 +439,7 @@ jobs:
   publish-release:
     if: inputs.android_candidate != true
     needs: [prepare, build-desktop, build-android]
+    environment: ${{ needs.prepare.outputs.channel == 'stable' && 'production-signing' || 'staging' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -487,6 +505,7 @@ jobs:
           DEFAULT_URL="${{ needs.prepare.outputs.default_url }}"
           PRERELEASE="${{ needs.prepare.outputs.prerelease }}"
 
+          node --test tests/stable-updater-publication.test.mjs
           node apps/desktop/scripts/generate-updater-manifest.mjs \
             --dir dist-artifacts \
             --channel "$CHANNEL" \
