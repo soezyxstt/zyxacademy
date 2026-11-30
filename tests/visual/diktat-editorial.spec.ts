@@ -69,12 +69,14 @@ for (const {source, theme} of [{source:"layout",theme:"dark"}, {source:"layout",
   };
   await capture("start");
   if (source === "layout") {
-    const heading = paper.getByRole("heading", {name: /Taksir.*dengan empat potongan/});
+    const heading = paper.getByRole("heading", {name: /^Contoh:/});
     await expect(heading.locator(".katex")).toHaveCount(1);
+    await expect(heading.locator('annotation[encoding="application/x-tex"]')).toHaveText("f(x)=x^3-3x");
+    await expect(paper.locator("table th .katex").first()).toBeVisible();
     const isDesktop = page.viewportSize()!.width >= 1024;
     if (!isDesktop) await page.getByRole("button", {name: "Daftar isi", exact: true}).last().click();
     const nav = isDesktop ? page.getByRole("complementary", {name: "Daftar isi"}) : page.getByRole("dialog");
-    const link = nav.getByRole("button", {name: /Taksir.*dengan empat potongan/});
+    const link = nav.getByRole("button", {name: "Contoh: f(x)=x^3-3x", exact: true});
     await expect(link.locator(".katex")).toHaveCount(1);
     await capture("outline");
     await link.click();
@@ -86,6 +88,15 @@ for (const {source, theme} of [{source:"layout",theme:"dark"}, {source:"layout",
       await expectCenteredProse();
     }
     await capture("formula-heading");
+    if (!isDesktop) {
+      await page.getByRole("button", {name: "Cari dalam diktat", exact: true}).click();
+      await page.locator('input[placeholder="Cari dalam diktat"]').fill("keberadaan limit");
+      const match = page.getByRole("button", {name: "Contoh: f(x)=x^3-3x", exact: true});
+      await expect(match.locator(".katex")).toHaveCount(1);
+      await expect(match).toHaveAccessibleDescription(/keberadaan limit/i);
+      await match.click();
+      await expect(heading).toBeInViewport();
+    }
   }
   const canScroll = await paper.evaluate(el=>el.scrollHeight > el.clientHeight);
   await paper.evaluate(el=>el.scrollTo(0,el.scrollHeight));

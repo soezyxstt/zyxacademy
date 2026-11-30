@@ -5,7 +5,7 @@ import { prefersAppReducedMotion } from "@/components/appearance-preferences";
 
 import { useStudentExperience } from "@/components/student-experience-provider";
 
-import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback, useId } from "react";
 import Image from "next/image";
 import { useSearchParams, usePathname } from "next/navigation";
 import { 
@@ -70,7 +70,7 @@ import { useTutor } from "@/components/course/tutor-drawer";
 import { TermPopover } from "@/components/course/term-popover";
 import { matchTerm, type TermIndexEntry } from "@/lib/term-match";
 import { isZyraSelectionAskEnabled, normalizeZyraSelection } from "@/lib/zyra/murid";
-import { formatReaderTocTitle } from "@/lib/materials/reader-toc";
+import { formatReaderTocTitle, readerMathControlName } from "@/lib/materials/reader-toc";
 import { readerPersonalStorageKeys } from "@/lib/materials/reader-personal-storage";
 import { isLearnerReaderMode, type MaterialReaderMode } from "@/lib/materials/reader-mode";
 import { useTranslations } from "@/lib/i18n/client";
@@ -490,6 +490,7 @@ function MaterialViewerContent({
   const [isArticleTocOpen, setIsArticleTocOpen] = useState(true);
   const [articleTocSearchQuery, setArticleTocSearchQuery] = useState("");
   const [isArticleMobileSearchOpen, setIsArticleMobileSearchOpen] = useState(false);
+  const articleSearchSnippetPrefix = useId();
   const mobileArticleSearchInputRef = useRef<HTMLInputElement>(null);
   const mobileArticleSearchTriggerRef = useRef<HTMLButtonElement>(null);
 
@@ -1152,11 +1153,13 @@ function MaterialViewerContent({
         ) : (
           visibleArticleSections.map(({ section, index }) => {
             const isActive = index === activeSectionIdx;
+            const title = formatReaderTocTitle(section.title);
             return (
               <button
                 key={`${section.title}-${index}`}
                 type="button"
                 aria-current={isActive ? "location" : undefined}
+                aria-label={readerMathControlName(title)}
                 onClick={() => {
                   setShowOutlineSheet(false);
                   jumpToArticleSection(index);
@@ -1174,7 +1177,7 @@ function MaterialViewerContent({
                   <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground/50" />
                 )}
                 <span className="min-w-0 flex-1 break-words py-0.5 font-semibold leading-snug">
-                  <MathText labelOnly>{formatReaderTocTitle(section.title)}</MathText>
+                  <MathText labelOnly>{title}</MathText>
                 </span>
               </button>
             );
@@ -1236,10 +1239,15 @@ function MaterialViewerContent({
                           {visibleArticleSections.map(({ section, index }) => {
                             const isCurrent = index === activeSectionIdx;
                             const snippet = extractSectionSnippet(section.content, articleTocSearchQuery);
+                            const title = formatReaderTocTitle(section.title);
+                            const controlName = readerMathControlName(title);
+                            const snippetId = controlName && snippet ? `${articleSearchSnippetPrefix}-${index}` : undefined;
                             return (
                               <button
                                 key={`${section.title}-${index}`}
                                 type="button"
+                                aria-label={controlName}
+                                aria-describedby={snippetId}
                                 onClick={() => {
                                   jumpToArticleSection(index);
                                   closeArticleMobileSearch(false);
@@ -1252,10 +1260,10 @@ function MaterialViewerContent({
                                 )}
                               >
                                 <p className="line-clamp-1 font-semibold">
-                                  <MathText labelOnly>{formatReaderTocTitle(section.title)}</MathText>
+                                  <MathText labelOnly>{title}</MathText>
                                 </p>
                                 {snippet ? (
-                                  <p className="mt-0.5 line-clamp-2 text-body-xs font-normal text-muted-foreground">
+                                  <p id={snippetId} className="mt-0.5 line-clamp-2 text-body-xs font-normal text-muted-foreground">
                                     {snippet}
                                   </p>
                                 ) : null}
