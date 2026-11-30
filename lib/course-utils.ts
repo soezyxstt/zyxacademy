@@ -1,3 +1,4 @@
+import { currentCanonicalChapterEdition } from "@/lib/student/current-canonical-chapter-edition";
 import { cache } from "react";
 import { db } from "@/db";
 import {
@@ -633,7 +634,7 @@ export async function getCourseMaterials(courseId: string, studentId?: string, p
           })
           .from(diktatMateri)
           .innerJoin(bab, eq(diktatMateri.babId, bab.id))
-          .where(and(eq(diktatMateri.mataKuliahId, canonicalCourseId), eq(diktatMateri.status, "published")))
+          .where(and(eq(diktatMateri.mataKuliahId, canonicalCourseId), eq(diktatMateri.status, "published"), currentCanonicalChapterEdition("diktat")))
       : Promise.resolve([]),
   ]);
 
