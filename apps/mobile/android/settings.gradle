@@ -3,3 +3,17 @@ include ':capacitor-cordova-android-plugins'
 project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
 
 apply from: 'capacitor.settings.gradle'
+
+// Catch installs that skipped npm lifecycle scripts, including local Android Studio builds.
+def capacitorSource = new File(settingsDir, '../node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor')
+def scopedBridgeChecks = [
+    'Bridge.java': 'msgHandler.hasScopedBridge() ? getJSInjector() : null',
+    'MessageHandler.java': 'boolean hasScopedBridge()',
+    'WebViewLocalServer.java': 'bridge.getLocalUrl().equals(origin)',
+]
+scopedBridgeChecks.each { filename, marker ->
+    def source = new File(capacitorSource, filename)
+    if (!source.isFile() || !source.text.contains(marker)) {
+        throw new GradleException('Apply the Capacitor bridge patch with npm ci from apps/mobile before building Android.')
+    }
+}
