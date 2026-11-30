@@ -76,11 +76,15 @@ jobs:
 
           VERSION="${VERSION#v}"
 
+          if [[ "$CHANNEL" == "stable" && "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "::error::Stable releases must be built from main."
+            exit 1
+          fi
           if [[ "$CHANNEL" == "nightly" && "$GITHUB_REF" != "refs/heads/staging" ]]; then
             echo "::error::Nightly releases must be built from staging."
             exit 1
           fi
-          if [[ "$CHANNEL" == "nightly" && ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::Enter a valid release version."
             exit 1
           fi
@@ -163,6 +167,7 @@ jobs:
   build-desktop:
     if: inputs.android_candidate != true
     needs: [prepare, build-offline-shell]
+    environment: ${{ needs.prepare.outputs.channel == 'stable' && 'production-signing' || 'staging' }}
     strategy:
       fail-fast: false
       matrix:
@@ -178,6 +183,18 @@ jobs:
             arch: x64
     runs-on: ${{ matrix.os }}
     steps:
+      - name: Require stable Tauri updater keys
+        if: needs.prepare.outputs.channel == 'stable'
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${TAURI_SIGNING_PRIVATE_KEY//[[:space:]]/}" || -z "${TAURI_UPDATER_PUBKEY//[[:space:]]/}" ]]; then
+            echo "::error::Stable Tauri releases require the production-signing updater private and public keys."
+            exit 1
+          fi
       - name: Enable Git long paths before checkout
         if: matrix.platform == 'windows'
         shell: pwsh
@@ -422,6 +439,7 @@ jobs:
   publish-release:
     if: inputs.android_candidate != true
     needs: [prepare, build-desktop, build-android]
+    environment: ${{ needs.prepare.outputs.channel == 'stable' && 'production-signing' || 'staging' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -474,9 +492,14 @@ jobs:
             cp "${patches[@]}" dist-artifacts/
           fi
 
+      - name: Install desktop updater signature verifier
+        if: needs.prepare.outputs.channel == 'stable'
+        run: sudo apt-get install -y minisign
+
       - name: Generate updater manifest, checksums, and publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
         shell: bash
         run: |
           set -euo pipefail
@@ -487,12 +510,45 @@ jobs:
           DEFAULT_URL="${{ needs.prepare.outputs.default_url }}"
           PRERELEASE="${{ needs.prepare.outputs.prerelease }}"
 
+          node --test tests/stable-updater-publication.test.mjs
           node apps/desktop/scripts/generate-updater-manifest.mjs \
             --dir dist-artifacts \
             --channel "$CHANNEL" \
             --version "$VERSION" \
             --tag "$TAG" \
             --notes "$TITLE"
+
+          if [[ "$CHANNEL" == stable ]]; then
+            python3 - <<'PY'
+          import base64
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import tempfile
+          from urllib.parse import unquote, urlsplit
+
+          artifacts = Path("dist-artifacts")
+          manifest = json.loads((artifacts / "latest.json").read_text(encoding="utf-8"))
+          with tempfile.TemporaryDirectory() as tmp:
+              pubkey = Path(tmp) / "tauri.pub"
+              signature = Path(tmp) / "asset.minisig"
+              pubkey.write_bytes(base64.b64decode(os.environ["TAURI_UPDATER_PUBKEY"].strip(), validate=True))
+              for target, entry in manifest["platforms"].items():
+                  filename = unquote(urlsplit(entry["url"]).path.rsplit("/", 1)[-1])
+                  packaged = artifacts / filename
+                  if not filename or filename in {".", ".."} or packaged.name != filename or not packaged.is_file():
+                      raise SystemExit(f"Missing signed updater package for {target}")
+                  signature.write_bytes(base64.b64decode(entry["signature"], validate=True))
+                  result = subprocess.run(
+                      ["minisign", "-V", "-q", "-m", str(packaged), "-x", str(signature), "-p", str(pubkey)],
+                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+                  )
+                  if result.returncode:
+                      raise SystemExit(f"Updater signature does not verify with the configured public key for {target}")
+                  print(f"Verified stable updater signature for {target}")
+          PY
+          fi
 
           cd dist-artifacts
           sha256sum * > SHA256SUMS.txt
