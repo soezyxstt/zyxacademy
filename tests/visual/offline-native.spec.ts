@@ -58,13 +58,13 @@ async function launch(page: Page, platform: Platform, theme: "light" | "dark", l
     if (connection === "retry-once") {
       const originalFetch = window.fetch.bind(window);
       let failed = false;
-      window.fetch = (input, init) => {
+      Object.defineProperty(window, "fetch", { value: (input: RequestInfo | URL, init?: RequestInit) => {
         if (!failed && String(input).includes("zyx-connect=")) {
           failed = true;
           return Promise.reject(new Error("Cold network not ready"));
         }
         return originalFetch(input, init);
-      };
+      } });
     }
     Object.defineProperty(navigator, "userAgent", { configurable: true, get: () => platform === "desktop" ? "Mozilla/5.0 Windows WebView2" : "ZyxMobileApp/1 (nightly)" });
     const summary = (record: Record<string, unknown>) => { const { sections: _sections, ...meta } = record; return meta; };
