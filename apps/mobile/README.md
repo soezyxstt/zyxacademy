@@ -134,6 +134,21 @@ Changing this shell or its bridge requires a new APK or installer; a web deploy
 alone cannot update an installed native binary. Release Apps builds the shared
 bundle before packaging either native app.
 
+### Android bridge compatibility
+
+The pinned Capacitor Android patch scopes native plugin access to the bundled
+`https://localhost` shell and the canonical HTTPS origin for the APK's channel.
+Navigation rules are separate and never grant native access. Online plugin
+access requires an up-to-date Android System WebView with document-start scripts
+and origin-scoped messaging. Custom development URLs can serve web content but
+are not trusted as native origins.
+
+`npm ci` applies the patch; Android builds reject unpatched dependency sources.
+When updating Capacitor, review the upstream injection and message transport
+before rebasing or removing the patch. The Offline data checks workflow exercises
+both builds in real Android WebView. A signed-device Google sign-in and APK
+update still need release acceptance testing.
+
 ## Android App Links
 
 `/.well-known/assetlinks.json` is built from `ANDROID_APP_LINKS_SHA256_FINGERPRINTS` (stable, `com.zyx.academy`) and `ANDROID_APP_LINKS_NIGHTLY_SHA256_FINGERPRINTS` (nightly, `com.zyx.academy.nightly`). Values are comma-separated SHA-256 signing-certificate fingerprints. The Capacitor Nightly association applies only to the canonical HTTPS staging request on a staging deployment. When the Nightly override is absent, staging uses the certificate verified against the official [0.1.0-alpha.26 Nightly APK](https://github.com/soezyxstt/zyxacademy/releases/tag/app-v0.1.0-alpha.26-nightly.20261126.528107a). Set the Nightly fingerprint override in staging Cloud Run public config when rotating the certificate. Use both valid fingerprints during rotation if both builds must continue opening links. These are public fingerprints, not signing material.
