@@ -1,3 +1,4 @@
+import { currentCanonicalChapterEdition } from "@/lib/student/current-canonical-chapter-edition";
 import { and, desc, eq, ne, notLike } from "drizzle-orm";
 import { db } from "@/db";
 import { aiMaterialInstances, websiteMaterials, diktats, diktatMateri, bab, courseMaterials, progress, studentMaterialProgress, quizTemplates, studentQuizAttempts, exams } from "@/db/schema";
@@ -92,7 +93,7 @@ export async function loadCourseMaterialData({
           .select({ id: diktatMateri.id, title: diktatMateri.title, fileKey: diktatMateri.fileKey, babId: diktatMateri.babId, examScope: diktatMateri.examScope, legacyChapterId: bab.legacyChapterId })
           .from(diktatMateri)
           .leftJoin(bab, eq(diktatMateri.babId, bab.id))
-          .where(and(eq(diktatMateri.mataKuliahId, course.canonicalId), eq(diktatMateri.status, "published")))
+          .where(and(eq(diktatMateri.mataKuliahId, course.canonicalId), eq(diktatMateri.status, "published"), currentCanonicalChapterEdition("diktat")))
       : Promise.resolve([]),
     db
       .select({ id: websiteMaterials.id, title: websiteMaterials.title, chapterId: websiteMaterials.chapterId, thumbnailUrl: websiteMaterials.thumbnailUrl })
