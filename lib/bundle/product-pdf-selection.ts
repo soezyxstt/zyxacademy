@@ -173,7 +173,7 @@ export function evaluateProductPdfGate(input: ProductPdfGateInput): ProductPdfGa
       });
     }
   } else {
-    pdfEvidenceStatus = evidence.status as ProductReviewAndPdfGateResult["pdfEvidenceStatus"];
+    pdfEvidenceStatus = evidence.status;
     if (evidence.status === "pending") {
       issues.push({
         code: "PDF_EVIDENCE_PENDING",
