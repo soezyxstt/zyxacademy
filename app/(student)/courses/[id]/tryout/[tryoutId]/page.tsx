@@ -20,6 +20,7 @@ import { TranslatedText } from "@/components/i18n/translated-text";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { getTranslations } from "@/lib/i18n/server";
 import { recordAssessmentDiscussionAccess } from "@/lib/asesmen/discussion-access";
+import { readTryoutMode } from "@/lib/asesmen/tryout-archive";
 
 type Props = {
   params: Promise<{ id: string; tryoutId: string }>;
@@ -112,7 +113,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CourseTryoutTakePage({ params, searchParams }: Props) {
   const { id, tryoutId } = await params;
   const { view, viewDiscussion } = (await searchParams) ?? {};
-  const isDirectReview = view === "review" || viewDiscussion === "true";
+  const requestedReview = view === "review" || viewDiscussion === "true";
 
   const course = await getCourse(id);
   if (!course) notFound();
@@ -130,6 +131,10 @@ export default async function CourseTryoutTakePage({ params, searchParams }: Pro
     )
     .limit(1);
   if (!dbExam) notFound();
+
+  const mode = readTryoutMode(dbExam.settings);
+  const isArchive = mode !== "tryout";
+  const isDirectReview = isArchive ? mode === "archive_review" : requestedReview;
 
   // Enforce openAt unconditionally (cannot peek before open) and closeAt for taking (direct review still allowed after close)
   const now = new Date();
@@ -164,7 +169,7 @@ export default async function CourseTryoutTakePage({ params, searchParams }: Pro
     );
   }
 
-  if (!isDirectReview && closeDate && now > closeDate) {
+  if (!isArchive && !isDirectReview && closeDate && now > closeDate) {
     return (
       <CoursePageShell
         title={<TranslatedText namespace="learning" messageKey="tryoutTake.closed" />}
@@ -188,7 +193,7 @@ export default async function CourseTryoutTakePage({ params, searchParams }: Pro
             </p>
             <div className="mt-5 flex justify-center">
               <Button asChild size="sm" variant="outline" className="gap-1.5">
-                <Link href={`/courses/${id}/tryout/${tryoutId}?view=review`}>
+                <Link href={`/courses/${id}/tryout/${tryoutId}?view=review`} prefetch={false}>
                   <BookOpen className="size-4" aria-hidden />
                   Lihat Pembahasan
                 </Link>
@@ -205,7 +210,7 @@ export default async function CourseTryoutTakePage({ params, searchParams }: Pro
     getAuthSession(),
   ]);
 
-  if (!hasFullContentAccess) {
+  if (!hasFullContentAccess || (isArchive && !session?.user?.id)) {
     return (
       <CoursePageShell
         title={<TranslatedText namespace="learning" messageKey="tryoutTake.locked" />}
@@ -247,6 +252,8 @@ export default async function CourseTryoutTakePage({ params, searchParams }: Pro
     );
   }
 
+  if (mode === "archive_unavailable") notFound();
+
   const dbQuestions = await db
     .select()
     .from(questions)
@@ -258,7 +265,7 @@ export default async function CourseTryoutTakePage({ params, searchParams }: Pro
       "@/components/course/student-submission-review-view"
     );
     let openedBeforeCompletion = true;
-    if (session?.user?.id) {
+    if (!isArchive && session?.user?.id) {
       const accessRecord = await recordAssessmentDiscussionAccess({
         userId: session.user.id,
         courseId: course.canonicalId ?? course.id,
@@ -343,7 +350,12 @@ export default async function CourseTryoutTakePage({ params, searchParams }: Pro
         review={review}
         isDirectPreview={true}
         leaderboardEligible={!openedBeforeCompletion}
-        startActionHref={isStillOpen ? `/courses/${id}/tryout/${tryoutId}` : undefined}
+        startActionHref={!isArchive && isStillOpen ? `/courses/${id}/tryout/${tryoutId}` : undefined}
+        coaching={isArchive ? (
+          <p className="mb-3 text-body-sm text-muted-foreground">
+            <TranslatedText namespace="learning" messageKey="tryoutTake.archiveDescription" />
+          </p>
+        ) : undefined}
         defaultViewMode="focused"
       />
     );
@@ -385,7 +397,7 @@ export default async function CourseTryoutTakePage({ params, searchParams }: Pro
             Membuka pembahasan sebelum mengerjakan membuat nilai tidak masuk leaderboard, namun pengerjaan tetap tercatat.
           </span>
           <Button asChild variant="outline" size="xs" className="shrink-0 gap-1.5">
-            <Link href={`/courses/${id}/tryout/${tryoutId}?view=review`}>
+            <Link href={`/courses/${id}/tryout/${tryoutId}?view=review`} prefetch={false}>
               <BookOpen className="size-3.5" aria-hidden />
               Lihat Pembahasan
             </Link>

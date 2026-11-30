@@ -280,6 +280,10 @@
     "emptyDescription": "Kuis untuk mata kuliah ini belum tersedia."
   },
   "tryoutList": {
+    "archiveLabel": "Arsip ujian",
+    "archiveOpen": "Lihat Pembahasan",
+    "archiveOpenFor": "Lihat pembahasan {title}",
+    "archiveUnavailable": "Pembahasan belum tersedia",
     "emptyTitle": "Belum ada tryout terjadwal",
     "emptyDescription": "Simulasi ujian resmi UTS dan UAS akan dibuka menjelang pekan ujian semester.",
     "practiceWithQuiz": "Latihan dengan Kuis",
@@ -459,6 +463,7 @@
     "startQuiz": "Mulai kuis"
   },
   "tryoutTake": {
+    "archiveDescription": "Ini arsip ujian untuk belajar. Membuka pembahasan tidak memakai percobaan atau memengaruhi peringkat.",
     "notOpen": "Tryout belum dibuka",
     "opensOn": "Tryout ini dijadwalkan untuk dibuka pada tanggal",
     "backToList": "Kembali ke daftar tryout",
