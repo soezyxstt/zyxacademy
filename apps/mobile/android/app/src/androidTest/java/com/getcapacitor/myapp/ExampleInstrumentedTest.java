@@ -1,6 +1,6 @@
 package com.getcapacitor.myapp;
 
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -17,10 +17,10 @@ import org.junit.runner.RunWith;
 public class ExampleInstrumentedTest {
 
     @Test
-    public void useAppContext() throws Exception {
-        // Context of the app under test.
+    public void usesZyxAppContext() {
         Context appContext = InstrumentationRegistry.getInstrumentation().getTargetContext();
-
-        assertEquals("com.getcapacitor.app", appContext.getPackageName());
+        String packageName = appContext.getPackageName();
+        assertTrue("Unexpected Android package: " + packageName,
+            "com.zyx.academy".equals(packageName) || "com.zyx.academy.nightly".equals(packageName));
     }
 }
