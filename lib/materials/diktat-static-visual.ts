@@ -3,7 +3,7 @@ import katex from "@/lib/math/katex";
 import { splitScientificText } from "@/lib/math/text-segments";
 import { scientificNumberToLatex, scientificLiteralToLatex } from "@/lib/math/scientific-format";
 import { evaluateFunctionPlot, safeExpressionToLatex, type FunctionPlotCanvas } from "@/lib/zyra/canvas";
-import { fitNumericRange } from "@/lib/zyra/canvas/viewport";
+import { explicitFunctionPlotRanges, fitNumericRange } from "@/lib/zyra/canvas/viewport";
 import { deriveEpsilonDelta, sampleEpsilonDeltaCurve } from "./epsilon-delta";
 import { visualSpecSchema, type VisualSpec } from "./visual-contract";
 import { initialSceneState, sceneValue } from "./interactive-scene";
@@ -29,11 +29,13 @@ function label(x: number, y: number, text: string, width = 130, height = 48): st
 const svg = (content: string, height = 300) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 ${height}" role="img" style="width:100%;height:auto">${content}</svg>`;
 const colors = ["#164e87", "#af4510", "#146b43", "#7b3158", "#514900", "#334155"];
 function plot(groups: { label: string; points: { x: number; y: number | null }[] }[], xLabel = math("x"), yLabel = math("y"), bounds?: { xMin: number; xMax: number; yMin: number; yMax: number }, bands?: { c: number; l: number; delta: number; epsilon: number }, functionSpec?: FunctionPlotCanvas): string {
+  const fixed = functionSpec?.yRange ? explicitFunctionPlotRanges(functionSpec, { width: 350, height: 200 }) : null;
+  if (functionSpec?.yRange && !fixed) throw new Error("DIKTAT_VISUAL_DOMAIN_EMPTY");
   const points = [...groups.flatMap(group => group.points.filter((point): point is { x: number; y: number } => point.y !== null)), ...(functionSpec?.pointMarkers ?? [])];
-  const xr = bounds ? { min: bounds.xMin, max: bounds.xMax } : fitNumericRange(points.map(point => point.x));
-  const yr = bounds ? { min: bounds.yMin, max: bounds.yMax } : fitNumericRange(points.map(point => point.y));
+  const xr = fixed?.x ?? (bounds ? { min: bounds.xMin, max: bounds.xMax } : fitNumericRange(points.map(point => point.x)));
+  const yr = fixed?.y ?? (bounds ? { min: bounds.yMin, max: bounds.yMax } : fitNumericRange(points.map(point => point.y)));
   if (!xr || !yr) throw new Error("DIKTAT_VISUAL_DOMAIN_EMPTY");
-  if (functionSpec?.equalAxisScale) {
+  if (functionSpec?.equalAxisScale && !fixed) {
     const xSpan = xr.max - xr.min, ySpan = yr.max - yr.min;
     if (xSpan / ySpan < 350 / 200) { const mid = (xr.min + xr.max) / 2; xr.min = mid - ySpan * 350 / 400; xr.max = mid + ySpan * 350 / 400; }
     else { const mid = (yr.min + yr.max) / 2; yr.min = mid - xSpan * 200 / 700; yr.max = mid + xSpan * 200 / 700; }

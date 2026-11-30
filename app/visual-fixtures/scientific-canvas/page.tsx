@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { LearningCanvasRenderer } from "@/components/course/learning-canvas/learning-canvas-renderer";
 import { MathText } from "@/components/course/math-text";
 import { CanvasSpecSchema } from "@/lib/zyra/canvas/contracts";
+import { heatCapacityCanvas } from "./heat-capacity";
 
 const base = {
   version: "zyra-learning-canvas-v1",
@@ -42,5 +43,6 @@ export default function ScientificCanvasFixture() {
     {fixtures.map(fixture => <div key={fixture.type} data-scientific-kind={fixture.type}>
       <LearningCanvasRenderer spec={CanvasSpecSchema.parse(fixture)} />
     </div>)}
+    <LearningCanvasRenderer spec={heatCapacityCanvas} embedded />
   </main>;
 }
