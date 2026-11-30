@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useStudentExperience } from "@/components/student-experience-provider";
-import { Lock, GraduationCap } from "lucide-react";
+import { BookOpen, Lock, GraduationCap } from "lucide-react";
+import type { TryoutMode } from "@/lib/asesmen/tryout-archive";
 import { Button } from "@/components/ui/button";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { useTranslations } from "@/lib/i18n/client";
@@ -15,6 +16,7 @@ interface TryoutItem {
   type: "quiz" | "tryout";
   status: "draft" | "published" | "ended";
   settings: any;
+  mode?: TryoutMode;
   questions: any[];
   questionCount: number;
   isFree?: boolean;
@@ -37,6 +39,7 @@ function readAttempts(tryouts: TryoutItem[]) {
   }
 
   for (const tryout of tryouts) {
+    if (tryout.mode && tryout.mode !== "tryout") continue;
     try { const value = Number.parseInt(localStorage.getItem(`zyx-tryout-attempts-${tryout.id}`) || "0", 10); counts[tryout.id] = Number.isSafeInteger(value) && value >= 0 ? value : 0; } catch { counts[tryout.id] = 0; }
   }
 
@@ -81,11 +84,12 @@ export function TryoutListClient({ courseId, hasFullContentAccess, tryouts }: Tr
       ) : (
         <ul className="divide-y divide-border/30">
           {tryouts.map((tryout) => {
+          const isArchive = !!tryout.mode && tryout.mode !== "tryout";
           const attemptCount = attempts[tryout.id] || 0;
           const maxAttempts = tryout.settings?.maxAttempts ?? 2;
           const isBlocked = attemptCount >= maxAttempts;
           const isFree = tryout.isFree || tryout.isPreview;
-          const accessible = hasFullContentAccess || isFree;
+          const accessible = hasFullContentAccess || (!isArchive && isFree);
 
           const now = new Date();
           const openDate = tryout.openAt ? new Date(tryout.openAt) : null;
@@ -94,7 +98,9 @@ export function TryoutListClient({ courseId, hasFullContentAccess, tryouts }: Tr
           let isUpcoming = false;
           let isClosed = false;
 
-          if (closeDate && now > closeDate) {
+          if (isArchive) {
+            isUpcoming = Boolean(openDate && now < openDate);
+          } else if (closeDate && now > closeDate) {
             isClosed = true;
           } else if (openDate && now < openDate) {
             isUpcoming = true;
@@ -111,6 +117,27 @@ export function TryoutListClient({ courseId, hasFullContentAccess, tryouts }: Tr
                 >
                   <Link href={href(`/courses/${courseId}/tryout/${tryout.id}`)}>
                     {t("quizList.open")} <Lock className="size-3.5" aria-hidden />
+                  </Link>
+                </Button>
+              );
+            }
+            if (isArchive) {
+              if (isUpcoming || tryout.mode !== "archive_review") {
+                return (
+                  <Button disabled variant="outline" size="sm" className="justify-self-end">
+                    {t(isUpcoming ? "quizList.notOpen" : "tryoutList.archiveUnavailable")}
+                  </Button>
+                );
+              }
+              return (
+                <Button asChild variant="outline" size="sm" className="justify-self-end gap-1.5">
+                  <Link
+                    href={href(`/courses/${courseId}/tryout/${tryout.id}?view=review`)}
+                    prefetch={false}
+                    aria-label={t("tryoutList.archiveOpenFor", { title: tryout.title })}
+                  >
+                    <BookOpen className="size-3.5" aria-hidden />
+                    {t("tryoutList.archiveOpen")}
                   </Link>
                 </Button>
               );
@@ -175,6 +202,7 @@ export function TryoutListClient({ courseId, hasFullContentAccess, tryouts }: Tr
                     <h3 className="break-words font-heading text-body-sm font-semibold text-foreground">
                       {tryout.title}
                     </h3>
+                    {isArchive && <span className="text-body-xs text-muted-foreground">{t("tryoutList.archiveLabel")}</span>}
                     {!accessible && <span className="text-body-xs text-muted-foreground">{t("quizList.locked")}</span>}
                     {isUpcoming && openDate ? (
                       <span className="rounded-md bg-status-warning/12 px-2 py-0.5 text-body-xs font-semibold text-status-warning ring-1 ring-status-warning/20">
@@ -190,15 +218,18 @@ export function TryoutListClient({ courseId, hasFullContentAccess, tryouts }: Tr
                     ) : null}
                   </div>
                   <p className="mt-1 text-body-xs text-muted-foreground">
-                    {t("quizList.questions", { count: tryout.questionCount })} · {t("quizList.minutes", { count: tryout.settings?.timeLimitMinutes ?? 90 })}
+                    {t("quizList.questions", { count: tryout.questionCount })}
+                    {!isArchive && <> · {t("quizList.minutes", { count: tryout.settings?.timeLimitMinutes ?? 90 })}</>}
                     {isFree && <> · {t("quizList.free")}</>}
                   </p>
                 </div>
 
-                <div className="flex min-w-0 flex-wrap items-center gap-1 text-body-xs tabular-nums text-muted-foreground md:justify-center">
-                  <span className="font-semibold text-foreground">{attemptCount}</span>
-                  <span>/ {t("tryoutList.attempts", { count: maxAttempts })}</span>
-                </div>
+                {isArchive ? <div aria-hidden /> : (
+                  <div className="flex min-w-0 flex-wrap items-center gap-1 text-body-xs tabular-nums text-muted-foreground md:justify-center">
+                    <span className="font-semibold text-foreground">{attemptCount}</span>
+                    <span>/ {t("tryoutList.attempts", { count: maxAttempts })}</span>
+                  </div>
+                )}
 
                 {buttonContent}
               </div>

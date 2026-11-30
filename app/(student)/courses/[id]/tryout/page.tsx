@@ -8,6 +8,7 @@ import { getCourse } from "@/lib/course-utils";
 import { getAuthSession } from "@/lib/auth-session";
 import { checkFullCourseContentAccess } from "@/app/(student)/dashboard/actions";
 import { TryoutListClient } from "./tryout-list-client";
+import { readTryoutMode, readTryoutSettings } from "@/lib/asesmen/tryout-archive";
 import { EnrollmentForm } from "@/components/enrollment-form";
 import { Reveal } from "@/components/ui/reveal";
 import { db } from "@/db";
@@ -60,14 +61,15 @@ async function CourseTryoutListContent({
   const questionCountsByExam = new Map(questionCounts.map(({ examId, count }) => [examId, count]));
 
   const mappedDb = dbTryouts.map((t) => {
-    const settings = typeof t.settings === "string" ? JSON.parse(t.settings) : t.settings;
+    const settings = readTryoutSettings(t.settings);
     return {
       id: t.id,
       courseId: id,
       title: t.title,
       type: "tryout" as const,
       status: t.status,
-      settings: settings || { timeLimitMinutes: 90, maxAttempts: 2 },
+      settings: { timeLimitMinutes: settings.timeLimitMinutes, maxAttempts: settings.maxAttempts },
+      mode: readTryoutMode(settings),
       questionCount: questionCountsByExam.get(t.id) ?? 0,
       questions: [],
       openAt: t.openAt,
