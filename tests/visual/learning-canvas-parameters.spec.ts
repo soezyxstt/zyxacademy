@@ -30,6 +30,8 @@ for (const theme of ["light", "dark"] as const) {
     const atDefault = await curve.getAttribute("d");
     expect(atDefault).toBeTruthy();
     await page.evaluate(() => document.fonts.ready);
+    await expect(panel.locator(".katex-html").first()).toBeVisible();
+    await expect(panel.locator(".katex-mathml").first()).toHaveCSS("clip-path", "inset(50%)");
 
     async function expectUnclipped() {
       // Native focus and accessibility scroll-to-item must not silently pan an overflow-hidden panel.
