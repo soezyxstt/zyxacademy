@@ -492,9 +492,14 @@ jobs:
             cp "${patches[@]}" dist-artifacts/
           fi
 
+      - name: Install desktop updater signature verifier
+        if: needs.prepare.outputs.channel == 'stable'
+        run: sudo apt-get install -y minisign
+
       - name: Generate updater manifest, checksums, and publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
         shell: bash
         run: |
           set -euo pipefail
@@ -512,6 +517,38 @@ jobs:
             --version "$VERSION" \
             --tag "$TAG" \
             --notes "$TITLE"
+
+          if [[ "$CHANNEL" == stable ]]; then
+            python3 - <<'PY'
+          import base64
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import tempfile
+          from urllib.parse import unquote, urlsplit
+
+          artifacts = Path("dist-artifacts")
+          manifest = json.loads((artifacts / "latest.json").read_text(encoding="utf-8"))
+          with tempfile.TemporaryDirectory() as tmp:
+              pubkey = Path(tmp) / "tauri.pub"
+              signature = Path(tmp) / "asset.minisig"
+              pubkey.write_bytes(base64.b64decode(os.environ["TAURI_UPDATER_PUBKEY"].strip(), validate=True))
+              for target, entry in manifest["platforms"].items():
+                  filename = unquote(urlsplit(entry["url"]).path.rsplit("/", 1)[-1])
+                  packaged = artifacts / filename
+                  if not filename or filename in {".", ".."} or packaged.name != filename or not packaged.is_file():
+                      raise SystemExit(f"Missing signed updater package for {target}")
+                  signature.write_bytes(base64.b64decode(entry["signature"], validate=True))
+                  result = subprocess.run(
+                      ["minisign", "-V", "-q", "-m", str(packaged), "-x", str(signature), "-p", str(pubkey)],
+                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
+                  )
+                  if result.returncode:
+                      raise SystemExit(f"Updater signature does not verify with the configured public key for {target}")
+                  print(f"Verified stable updater signature for {target}")
+          PY
+          fi
 
           cd dist-artifacts
           sha256sum * > SHA256SUMS.txt
