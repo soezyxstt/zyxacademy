@@ -6,6 +6,7 @@ import { auditMutasi, buktiPdfBundle, imporBundle } from "@/db/schema";
 import { minutesAgo, normalizeDate } from "@/lib/date-utils";
 import { PRODUCT_DIKTAT_PRINT_PROFILE, PRODUCT_DIKTAT_RENDERER_VERSION } from "@/lib/materials/diktat-renderer-policy";
 import { claimProductReviewSnapshot } from "./product-review-snapshot";
+import { evaluateProductPdfGate } from "./product-pdf-selection";
 import type { PdfArtifactEvidence } from "@/lib/materials/pdf-artifact-contract";
 import type { parseStagedProductBundle } from "./product-staging";
 
@@ -80,13 +81,12 @@ async function retainedLegacyPdf(tx: Transaction, bundle: Bundle, importId: stri
   if (!diktat || diktat.productType !== "diktat" || !diktat.sourceArticleId || !diktat.sourceArticleVersion || !diktat.sourceArticleHash) return null;
   const rows = await tx.select().from(buktiPdfBundle).where(eq(buktiPdfBundle.imporBundleId, importId));
   const evidence = rows.map(row => ({ ...row, storageKey: row.storageKey ?? undefined, pageCount: row.pageCount ?? undefined, failureCode: row.failureCode ?? undefined })) as PdfArtifactEvidence[];
-  const { evaluateProductBundleReviewAndPdfGate } = await import("./product-review-gate");
-  const gate = evaluateProductBundleReviewAndPdfGate({
-    imporBundleId: importId, bundleStatus: "draft", hasArticle: true, requiresPedagogicReview: false, requiresPdf: true,
+  const gate = evaluateProductPdfGate({
+    imporBundleId: importId, bundleStatus: "draft", requiresPdf: true,
     articleId: diktat.sourceArticleId, articleVersion: diktat.sourceArticleVersion, articleGenerationHash: diktat.sourceArticleHash,
-    diktatId: diktat.id, diktatGenerationHash: diktat.generationHash, contentFingerprint: "", pdfEvidenceRows: evidence,
+    diktatId: diktat.id, diktatGenerationHash: diktat.generationHash, pdfEvidenceRows: evidence,
   });
-  return gate.pdfEvidenceStatus === "ready" && gate.issues.length === 0 ? gate.selectedPdfEvidence : null;
+  return gate.selectedPdfEvidence;
 }
 
 function matchesExpectedLegacyRoot(row: Snapshot | undefined, expectedRoot?: string) {

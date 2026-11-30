@@ -1,7 +1,8 @@
 import { buildProductVerificationKey } from "@/lib/storage/keys";
 import { createHash } from "node:crypto";
 import { EXAM_DIKTAT_MAX_PAGES, PRODUCT_EXAM_DIKTAT_PRINT_PROFILE, PRODUCT_DIKTAT_PRINT_PROFILE } from "@/lib/materials/diktat-renderer-policy";
-import type { PdfArtifactEvidence } from "@/lib/materials/pdf-artifact-contract";
+import { validatePdfArtifactEvidence, type PdfArtifactEvidence } from "@/lib/materials/pdf-artifact-contract";
+import type { DiagnosticIssue } from "@/lib/materials/quality-policy";
 import { parseProductV4VerificationReceipt, productV4PrintPageLimit, type ProductV4VerificationPlan, type ProductV4VerificationRequirement } from "./product-v4-verification";
 
 /** The legacy PDF columns store the Diktat's own revision when it has no Article. */
@@ -118,4 +119,139 @@ export function selectProductPdfEvidence(input: ProductPdfSelectionInput): PdfAr
     return (article && diktat && version ? 32 : 0) + (binding ? 16 : 0) + (row.status === "ready" ? 8 : 0) + (article ? 4 : 0) + (diktat ? 2 : 0) + (version ? 1 : 0);
   };
   return [...candidates].sort((left, right) => score(right) - score(left) || left.printProfile.localeCompare(right.printProfile) || left.id.localeCompare(right.id))[0] ?? null;
+}
+
+export interface ProductPdfGateInput {
+  imporBundleId: string;
+  bundleStatus?: string;
+  requiresPdf: boolean;
+  articleId: string;
+  diktatId?: string | null;
+  articleGenerationHash?: string | null;
+  articleVersion?: number | null;
+  v4PdfBinding?: ProductV4PdfBinding | null;
+  diktatGenerationHash?: string | null;
+  pdfEvidenceRows?: ReadonlyArray<PdfArtifactEvidence>;
+}
+
+export interface ProductPdfGateResult {
+  pdfEvidenceStatus: "not_required" | "missing" | "pending" | "ready" | "failed" | "stale" | "published";
+  selectedPdfEvidence: PdfArtifactEvidence | null;
+  issues: DiagnosticIssue[];
+}
+
+/** Canonical PDF gate shared by readiness/publication and locked legacy queue reuse. */
+export function evaluateProductPdfGate(input: ProductPdfGateInput): ProductPdfGateResult {
+  const issues: DiagnosticIssue[] = [];
+  if (!input.requiresPdf) return { pdfEvidenceStatus: "not_required", selectedPdfEvidence: null, issues };
+  const targetPdfProductId = input.diktatId || input.articleId;
+  const pdfRecovery = input.v4PdfBinding !== undefined
+    ? "Request authoring.verify_product_bundle with purpose:'pdf' for this exact revision before publication."
+    : "Generate the PDF for this exact revision before publication.";
+  const expectedArticleHash = input.articleGenerationHash ?? undefined;
+  const expectedDiktatHash = input.diktatId ? input.diktatGenerationHash ?? undefined : expectedArticleHash;
+  const evidence = selectProductPdfEvidence({
+    rows: input.pdfEvidenceRows ?? [], imporBundleId: input.imporBundleId,
+    articleId: input.articleId, diktatId: input.diktatId, articleVersion: input.articleVersion,
+    articleHash: expectedArticleHash, diktatHash: expectedDiktatHash, v4Binding: input.v4PdfBinding,
+  });
+
+  let pdfEvidenceStatus: ProductPdfGateResult["pdfEvidenceStatus"] = "missing";
+  if (!evidence) {
+    if (input.bundleStatus === "published") {
+      pdfEvidenceStatus = "published";
+    } else {
+      pdfEvidenceStatus = "missing";
+      issues.push({
+        code: "PDF_EVIDENCE_MISSING",
+        severity: "blocking",
+        target: { targetType: "pdf", targetId: targetPdfProductId },
+        reason: input.diktatId
+          ? `PDF artifact evidence is missing for diktat ${input.diktatId}`
+          : "PDF artifact evidence is missing for this article",
+        remediation: pdfRecovery,
+      });
+    }
+  } else {
+    pdfEvidenceStatus = evidence.status as ProductReviewAndPdfGateResult["pdfEvidenceStatus"];
+    if (evidence.status === "pending") {
+      issues.push({
+        code: "PDF_EVIDENCE_PENDING",
+        severity: "blocking",
+        target: { targetType: "pdf", targetId: targetPdfProductId },
+        reason: "PDF artifact rendering is still pending",
+        remediation: "Wait for PDF generation to complete before publication",
+      });
+    } else if (evidence.status === "failed") {
+      issues.push({
+        code: "PDF_EVIDENCE_FAILED",
+        severity: "blocking",
+        target: { targetType: "pdf", targetId: targetPdfProductId },
+        reason: `PDF rendering failed: ${evidence.failureCode ?? "unknown"}`,
+        remediation: `Resolve the reported PDF error. ${pdfRecovery}`,
+      });
+    } else if (evidence.status === "stale") {
+      issues.push({
+        code: "PDF_EVIDENCE_STALE",
+        severity: "blocking",
+        target: { targetType: "pdf", targetId: targetPdfProductId },
+        reason: "PDF artifact is stale because article or diktat lineage changed",
+        remediation: pdfRecovery,
+      });
+    } else if (evidence.status !== "ready") {
+      issues.push({
+        code: "PDF_EVIDENCE_NOT_READY",
+        severity: "blocking",
+        target: { targetType: "pdf", targetId: targetPdfProductId },
+        reason: `PDF evidence status is '${evidence.status}'`,
+        remediation: "PDF evidence must be in 'ready' status before publication",
+      });
+    }
+
+    if (expectedArticleHash && evidence.articleHash !== expectedArticleHash) {
+      pdfEvidenceStatus = "stale";
+      issues.push({
+        code: "PDF_LINEAGE_HASH_MISMATCH",
+        severity: "blocking",
+        target: { targetType: "pdf", targetId: targetPdfProductId },
+        reason: `PDF evidence articleHash '${evidence.articleHash}' does not match article '${expectedArticleHash}'`,
+        remediation: pdfRecovery,
+      });
+    }
+
+    if (expectedDiktatHash && evidence.diktatHash !== expectedDiktatHash) {
+      pdfEvidenceStatus = "stale";
+      issues.push({
+        code: "PDF_LINEAGE_HASH_MISMATCH",
+        severity: "blocking",
+        target: { targetType: "pdf", targetId: targetPdfProductId },
+        reason: `PDF evidence diktatHash '${evidence.diktatHash}' does not match diktat '${expectedDiktatHash}'`,
+        remediation: pdfRecovery,
+      });
+    }
+
+    if (input.articleVersion && evidence.articleVersion !== input.articleVersion) {
+      pdfEvidenceStatus = "stale";
+      issues.push({ code: "PDF_LINEAGE_VERSION_MISMATCH", severity: "blocking", target: { targetType: "pdf", targetId: targetPdfProductId }, reason: "PDF evidence does not match the current Article version.", remediation: pdfRecovery });
+    }
+
+    const pdfResult = validatePdfArtifactEvidence(evidence);
+    if (evidence.printProfile === PRODUCT_EXAM_DIKTAT_PRINT_PROFILE && input.v4PdfBinding?.printProfile !== PRODUCT_EXAM_DIKTAT_PRINT_PROFILE) {
+      issues.push({ code: "PDF_EXAM_PROFILE_REQUIRES_V4_RECEIPT", severity: "blocking", target: { targetType: "pdf", targetId: targetPdfProductId }, reason: "An exam print profile requires its current verified V4 receipt.", remediation: pdfRecovery });
+    }
+    if (!pdfResult.valid) {
+      issues.push(...pdfResult.issues);
+    }
+  }
+
+  if (input.v4PdfBinding !== undefined && evidence && (!input.v4PdfBinding || evidence.storageKey !== input.v4PdfBinding.storageKey || evidence.printProfile !== input.v4PdfBinding.printProfile || evidence.pageCount !== input.v4PdfBinding.pageCount)) {
+    pdfEvidenceStatus = "stale";
+    issues.push({ code: "PDF_V4_RECEIPT_MISMATCH", severity: "blocking", target: { targetType: "pdf", targetId: targetPdfProductId }, reason: "PDF evidence is not attached to the current PDF receipt.", remediation: pdfRecovery });
+  }
+
+  return {
+    pdfEvidenceStatus,
+    selectedPdfEvidence: evidence?.status === "ready" && !issues.some(issue => issue.severity === "blocking") ? evidence : null,
+    issues,
+  };
 }
