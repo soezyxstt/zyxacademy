@@ -64,6 +64,12 @@ Untuk rilis materi visual, render kandidat dengan checksum terakhir secara lokal
 
 Penulis tidak menandatangani pekerjaannya sendiri. Bila tugas menetapkan Astra High, gunakan GPT‑6.2 Astra High untuk penulis dan reviewer Astra High lain; ikuti peran Critic dan Student POV. Simpan scope, checksum, poin yang diuji, hasil dan tangkapan layar sebagai bukti editorial; setelah perubahan relevan, ulangi bagian terdampak pada checksum baru. Bila render lokal tidak bisa, laporkan gap dan jangan mengaku lolos. Untuk batch yang mewajibkan verifikasi visual, tahan rilis sampai jalur preview yang setara dapat diperiksa. Ini tidak mengubah syarat API: receipt logika V4 tetap tanpa browser; inspeksi visual tidak menggantikan PDF kanonis, review resmi, atau kesiapan rilis.
 
+### Visual yang mengajarkan proses, bukan hanya hasil
+
+Jika tujuan belajar adalah membangun sebuah besaran, visual dan pembahasannya harus memperlihatkan urutan yang sama: (1) tampilkan objek awal dan apa yang sedang dicari, (2) tunjukkan bagaimana objek dibagi atau keadaan dibangun, (3) beri kontrol pada parameter yang memang mengubah hasil dan jelaskan mana yang tetap, (4) hubungkan satu contoh terpilih dengan rumus dan satuannya, (5) gabungkan bagian-bagian menjadi hasil, perbandingan, atau limit. Kontrol putar atau zoom membantu pengamatan, tetapi tidak menggantikan kontrol yang mengubah model. Bedakan gambaran 2D pendamping dari model spasial 3D yang diperlukan.
+
+Contoh metode cakram pada daerah di bawah $y=\sqrt{x}$, $0\le x\le4$, diputar terhadap sumbu $x$: tampilkan daerah, sumbu dan satu persegi panjang yang diputar; pilih jumlah partisi $N$, rumus titik sampel (kiri/tengah/kanan), dan indeks $i$; sorot interval dan cakram yang sama, perlihatkan $r_i=\sqrt{x_i^*}$, $\Delta x=4/N$, dan $\Delta V_i=\pi r_i^2\Delta x$; akumulasikan $\sum_i\Delta V_i$ lalu baru bandingkan dengan $\int_0^4\pi x\,dx=8\pi$. Titik tengah kebetulan eksak untuk luas penampang linear pada contoh ini; gunakan kiri/kanan untuk menunjukkan galat mengecil, bukan mengklaim titik tengah selalu eksak. Padanan Diktat harus memperlihatkan satu cakram yang terpilih beserta radius, lebar, perhitungan dan jumlah, bukan hanya kurva 2D atau pesan “buka web”.
+
 ## Periksa dan simpan draft
 
 Untuk Artikel/Diktat, gunakan JSON yang sama untuk cek struktur tanpa browser bila checkout tersedia:
