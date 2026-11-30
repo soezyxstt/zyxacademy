@@ -1,3 +1,4 @@
+import { currentCanonicalChapterEdition } from "@/lib/student/current-canonical-chapter-edition";
 import { createOnlineReadMemo } from "@/lib/online-read-memo";
 import { db } from "@/db";
 import {
@@ -195,6 +196,7 @@ export async function getCourseCatalogStatsMap(
               and(
                 inArray(artikel.mataKuliahId, chunk),
                 eq(artikel.status, "published"),
+                currentCanonicalChapterEdition("article"),
               ),
             ),
         )
@@ -216,6 +218,7 @@ export async function getCourseCatalogStatsMap(
               and(
                 inArray(diktatMateri.mataKuliahId, chunk),
                 eq(diktatMateri.status, "published"),
+                currentCanonicalChapterEdition("diktat"),
               ),
             ),
         )
