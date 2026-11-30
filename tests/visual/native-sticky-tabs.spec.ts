@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import postcss from "postcss";
 import tailwind from "@tailwindcss/postcss";
 import { expect, test } from "@playwright/test";
-import { tabListStickyBarClassName } from "../../components/ui/tab-styles";
+import { tabListStickyBarClassName, tabTriggerActiveClassName, tabTriggerClassName } from "../../components/ui/tab-styles";
 
 let styles: string;
 test.beforeAll(async () => {
@@ -18,9 +18,9 @@ test("app page tabs sit flush under mobile chrome before and after scrolling", a
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   await page.setContent(`<meta name="viewport" content="width=device-width, initial-scale=1">
     <header data-mobile-navbar style="height:52px;position:sticky;top:0;z-index:30;padding:12px;background:var(--background)">Course</header>
-    <main><div data-application-page>
+    <main><div data-application-page style="padding-inline:var(--page-gutter)">
       <nav data-slot="tabs-list" data-sticky-tabs-bar="flush" data-tabs-sticky="true" class="${tabListStickyBarClassName}" style="height:44px">
-        <button style="padding:10px">All</button><button style="padding:10px">TPB</button>
+        <button class="${tabTriggerClassName} ${tabTriggerActiveClassName}">All</button><button class="${tabTriggerClassName}">TPB</button>
       </nav>
       <div style="min-height:1500px;padding-block:12px">Fisika Dasar I</div>
     </div></main>`);
@@ -34,6 +34,7 @@ test("app page tabs sit flush under mobile chrome before and after scrolling", a
     expect(Math.abs(gap)).toBeLessThan(1);
   };
   await expectFlush();
+  expect((await nav.getByRole("button", { name: "All" }).boundingBox())!.x).toBeGreaterThanOrEqual(0);
   await page.screenshot({ path: info.outputPath("native-sticky-tabs-dark.png") });
   await page.evaluate(() => window.scrollTo(0, 400));
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(200);
