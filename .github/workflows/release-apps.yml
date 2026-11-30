@@ -76,6 +76,10 @@ jobs:
 
           VERSION="${VERSION#v}"
 
+          if [[ "$CHANNEL" == "stable" && "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "::error::Stable releases must be built from main."
+            exit 1
+          fi
           if [[ "$CHANNEL" == "nightly" && "$GITHUB_REF" != "refs/heads/staging" ]]; then
             echo "::error::Nightly releases must be built from staging."
             exit 1
