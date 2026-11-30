@@ -18,6 +18,12 @@ import {
 } from "@ui-sdk/react/slider";
 import { Button } from "@/components/ui-sdk/button";
 import { MathText } from "@/components/course/math-text";
+import { DiskPartitionLesson } from "./disk-partition-lesson";
+import { diskTeachingOptionsSchema } from "@/lib/assessment-ui-sdk/validated-spec";
+import { compileSafeExpression } from "@/lib/zyra/canvas/expression";
+import {
+  buildDiskPartition, getDiskTeachingInitialSlice, type DiskSampleRule, type DiskTeachingOptions,
+} from "@/lib/assessment-ui-sdk/revolution-disk-teaching";
 import { interactiveSceneSchema } from "@/lib/materials/interactive-scene";
 
 const LazyInteractiveSceneRenderer = dynamic(
@@ -77,6 +83,7 @@ interface Scene3dRevolution {
   range: [number, number];
   method: RevolutionMethod;
   slices: number;
+  diskTeaching?: DiskTeachingOptions;
   label?: string;
   color?: string;
 }
@@ -237,8 +244,10 @@ function parseRevolutionSpec(rec: Record<string, unknown>): Scene3dRevolution | 
         : "disk";
   const rawSlices = Number(rec.slices ?? rec.partitions ?? rec.n ?? 8);
   const slices = Number.isFinite(rawSlices) ? Math.max(3, Math.min(24, Math.round(rawSlices))) : 8;
+  const diskOptions = diskTeachingOptionsSchema.safeParse(rec.diskTeaching);
   return {
     fn: fnRaw.trim(),
+    diskTeaching: diskOptions.success && method === "disk" && axis === "x" ? diskOptions.data : undefined,
     innerFn,
     axis,
     range,
@@ -492,6 +501,7 @@ function buildCylinderMesh(
   color: string,
   highlight: boolean,
   segments = RING_SEGMENTS,
+  minRadius = 0.001,
 ): RenderPolygon[] {
   const polys: RenderPolygon[] = [];
   const baseFillOpacity = highlight ? 0.34 : 0.16;
@@ -516,7 +526,7 @@ function buildCylinderMesh(
   }
 
   // Cap rings when radius > 0
-  if (rStart > 0.001) {
+  if (rStart > minRadius) {
     const capStart: Vec3[] = [];
     for (let i = 0; i < segments; i++) {
       capStart.push(ringPoint(axis, center, offsetStart, rStart, (i / segments) * Math.PI * 2));
@@ -530,7 +540,7 @@ function buildCylinderMesh(
       strokeWidth: highlight ? 1.4 : 0.9,
     });
   }
-  if (rEnd > 0.001) {
+  if (rEnd > minRadius) {
     const capEnd: Vec3[] = [];
     for (let i = 0; i < segments; i++) {
       capEnd.push(ringPoint(axis, center, offsetEnd, rEnd, (i / segments) * Math.PI * 2));
@@ -552,6 +562,7 @@ function buildRevolutionGeometry(
   rev: Scene3dRevolution,
   sliceCount: number,
   displayMode: "sliced" | "smooth",
+  diskState?: { partition: NonNullable<ReturnType<typeof buildDiskPartition>>; active: number; isolated: boolean },
 ): { polygons: RenderPolygon[]; polylines: RenderPolyline[]; sampleCoords: Vec3[] } {
   const outerEval = createSafe1dEvaluator(rev.fn);
   if (!outerEval) return { polygons: [], polylines: [], sampleCoords: [] };
@@ -621,7 +632,7 @@ function buildRevolutionGeometry(
 
   // Discrete slices (potongan cakram / cincin / kulit tabung)
   const dt = span / sliceCount;
-  const highlightIndex = Math.floor(sliceCount / 2);
+  const highlightIndex = diskState ? diskState.active - 1 : Math.floor(sliceCount / 2);
 
   if (rev.method === "shell") {
     // Cylindrical shells coaxial with rotation axis (for shell method around y-axis or x-axis)
@@ -653,10 +664,17 @@ function buildRevolutionGeometry(
     for (let i = 0; i < sliceCount; i++) {
       const t0 = a + i * dt + gap;
       const t1 = a + (i + 1) * dt - gap;
+      if (diskState?.isolated && i !== highlightIndex) continue;
       const tMid = a + (i + 0.5) * dt;
-      const rOuter = Math.abs(outerEval(tMid) ?? 0);
+      const rOuter = diskState?.partition.slices[i].radius ?? Math.abs(outerEval(tMid) ?? 0);
       const rInner = innerEval ? Math.abs(innerEval(tMid) ?? 0) : 0;
-      if (rOuter <= 0.001) continue;
+      if (rOuter <= (diskState ? 0 : 0.001)) {
+        if (diskState && i === highlightIndex) {
+          // Left sample at the origin has zero radius: show a dashed axial segment, not a fabricated solid.
+          polylines.push({ points: [[t0, 0, 0], [t1, 0, 0]], stroke: accentColor, strokeWidth: 3, dashed: true });
+        }
+        continue;
+      }
       const isHighlight = i === highlightIndex;
       polygons.push(
         ...buildCylinderMesh(
@@ -669,6 +687,7 @@ function buildRevolutionGeometry(
           isHighlight ? accentColor : primaryColor,
           isHighlight,
           24,
+          diskState ? 0 : undefined,
         ),
       );
       if (rInner > 0.001 && rInner < rOuter) {
@@ -771,6 +790,25 @@ export function Scene3dViewer({
 
   const initialSlices = primitives.revolutions[0]?.slices ?? 8;
   const [sliceCount, setSliceCount] = useState(initialSlices);
+  const diskRevolution = primitives.revolutions.length === 1 && primitives.revolutions[0]?.diskTeaching ? primitives.revolutions[0] : null;
+  const diskOptions = diskRevolution?.diskTeaching;
+  const [diskRule, setDiskRule] = useState<DiskSampleRule>(diskOptions?.sampleRule ?? "midpoint");
+  const [requestedDisk, setRequestedDisk] = useState(diskOptions ? getDiskTeachingInitialSlice(initialSlices, diskOptions) : 1);
+  const selectedDisk = Math.min(requestedDisk, sliceCount);
+  const [diskIsolated, setDiskIsolated] = useState(false);
+  const diskEvaluator = useMemo(() => {
+    if (!diskRevolution) return null;
+    try {
+      const compiled = compileSafeExpression(diskRevolution.fn, { variables: ["x", "y", "t"] });
+      return (x: number) => {
+        const value = compiled.evaluate({ x, y: x, t: x });
+        return Number.isFinite(value) && value >= 0 ? value : null;
+      };
+    } catch { return null; }
+  }, [diskRevolution]);
+  const diskPartition = useMemo(() =>
+    diskRevolution && diskEvaluator ? buildDiskPartition(diskRevolution.range, sliceCount, diskRule, diskEvaluator) : null,
+    [diskRevolution, diskEvaluator, sliceCount, diskRule]);
   const [revDisplayMode, setRevDisplayMode] = useState<"sliced" | "smooth">("sliced");
   const [yaw, setYaw] = useState(isPlanarXY ? 0 : DEFAULT_YAW);
   const [pitch, setPitch] = useState(isPlanarXY ? 0 : DEFAULT_PITCH);
@@ -784,7 +822,8 @@ export function Scene3dViewer({
     const sampleCoords: Vec3[] = [];
 
     for (const rev of primitives.revolutions) {
-      const res = buildRevolutionGeometry(rev, sliceCount, revDisplayMode);
+      const res = buildRevolutionGeometry(rev, sliceCount, revDisplayMode, rev === diskRevolution && diskPartition
+        ? { partition: diskPartition, active: selectedDisk, isolated: diskIsolated } : undefined);
       polygons.push(...res.polygons);
       polylines.push(...res.polylines);
       sampleCoords.push(...res.sampleCoords);
@@ -818,7 +857,7 @@ export function Scene3dViewer({
     }
 
     return { polygons, polylines, sampleCoords };
-  }, [primitives.cylinders, primitives.revolutions, primitives.surfaces, revDisplayMode, sliceCount]);
+  }, [primitives.cylinders, primitives.revolutions, primitives.surfaces, revDisplayMode, sliceCount, diskRevolution, diskPartition, selectedDisk, diskIsolated]);
 
   if (interactiveScene.success) {
     return <LazyInteractiveSceneRenderer spec={interactiveScene.data} />;
@@ -853,11 +892,12 @@ export function Scene3dViewer({
     ...primitives.boxes.flatMap((b) => boxEdges(b).flat()),
     ...generatedMeshes.sampleCoords,
   ];
+  const displayCenterX = diskRevolution ? diskRevolution.range[0] + (diskRevolution.range[1] - diskRevolution.range[0]) / 2 : 0;
   const maxExtent = Math.max(
     1,
-    ...allCoords.flatMap(([x, y, z]) => [Math.abs(x), Math.abs(y), Math.abs(z)]),
+    ...allCoords.flatMap(([x, y, z]) => [Math.abs(x - displayCenterX), Math.abs(y), Math.abs(z)]),
   );
-  const scale = (Math.min(SVG_WIDTH, SVG_HEIGHT) * 0.34 * zoom) / maxExtent;
+  const scale = (Math.min(SVG_WIDTH, SVG_HEIGHT) * (diskRevolution ? 0.38 : 0.34) * zoom) / maxExtent;
 
   const project = ([x, y, z]: Vec3): { x: number; y: number; depth: number } => {
     const cosY = Math.cos(yaw);
@@ -865,8 +905,9 @@ export function Scene3dViewer({
     const cosP = Math.cos(pitch);
     const sinP = Math.sin(pitch);
 
-    const x1 = x * cosY - z * sinY;
-    const z1 = x * sinY + z * cosY;
+    const centeredX = x - displayCenterX;
+    const x1 = centeredX * cosY - z * sinY;
+    const z1 = centeredX * sinY + z * cosY;
     const y2 = y * cosP - z1 * sinP;
     const z2 = y * sinP + z1 * cosP;
 
@@ -896,6 +937,10 @@ export function Scene3dViewer({
   const axisX = project([axisExtent, 0, 0]);
   const axisY = project([0, axisExtent, 0]);
   const axisZ = project([0, 0, axisExtent]);
+  const diskAxis = diskRevolution ? [
+    project([diskRevolution.range[0], 0, 0]),
+    project([diskRevolution.range[1] + (diskRevolution.range[1] - diskRevolution.range[0]) * 0.14, 0, 0]),
+  ] : null;
 
   const handlePointerDown = (event: React.PointerEvent<SVGSVGElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -954,6 +999,47 @@ export function Scene3dViewer({
     ...primitives.points.flatMap(({ position, label }) => label ? [{ ...project(position), label }] : []),
   ];
 
+  const cameraControls = (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-body-xs text-muted-foreground">
+          Seret atau gunakan tombol panah untuk memutar sudut pandang.
+        </span>
+        <div className="flex items-center gap-1">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-label="Perbesar visual 3D"
+            onClick={() => setZoom((prev) => Math.min(2, Number((prev + 0.2).toFixed(2))))}
+          >
+            <ZoomIn className="size-3.5" aria-hidden />
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-label="Perkecil visual 3D"
+            onClick={() => setZoom((prev) => Math.max(0.5, Number((prev - 0.2).toFixed(2))))}
+          >
+            <ZoomOut className="size-3.5" aria-hidden />
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-label="Reset sudut pandang 3D"
+            onClick={() => {
+              setYaw(isPlanarXY ? 0 : DEFAULT_YAW);
+              setPitch(isPlanarXY ? 0 : DEFAULT_PITCH);
+              setZoom(DEFAULT_ZOOM);
+            }}
+          >
+            <RotateCcw className="size-3.5" aria-hidden />
+          </Button>
+        </div>
+      </div>
+  );
+
   return (
     <div className="space-y-2.5" data-assessment-scene-3d="">
       <div className="overflow-hidden rounded-lg border border-border bg-background">
@@ -983,7 +1069,7 @@ export function Scene3dViewer({
             </marker>
           </defs>
 
-          {primitives.showAxes ? (
+          {primitives.showAxes && !diskAxis ? (
             <g className="stroke-muted-foreground/60" strokeWidth={1.2}>
               <line x1={origin.x} y1={origin.y} x2={axisX.x} y2={axisX.y} />
               <text x={axisX.x + 6} y={axisX.y + 4} className="fill-muted-foreground text-[11px] font-sans">
@@ -1081,6 +1167,16 @@ export function Scene3dViewer({
               </g>
             );
           })}
+          {diskAxis && primitives.showAxes && (
+            <g aria-hidden className="stroke-foreground" pointerEvents="none">
+              <line x1={diskAxis[0].x} y1={diskAxis[0].y} x2={diskAxis[1].x} y2={diskAxis[1].y}
+                strokeWidth={1.6} strokeDasharray="5 3" markerEnd={`url(#${arrowMarkerId})`} />
+              <text x={Math.max(12, Math.min(SVG_WIDTH - 64, diskAxis[1].x + 5))}
+                y={Math.max(14, Math.min(SVG_HEIGHT - 10, diskAxis[1].y + 5))}
+                className="fill-foreground stroke-background text-[12px] font-sans font-semibold"
+                strokeWidth={3} paintOrder="stroke fill">sumbu x</text>
+            </g>
+          )}
           <g data-scene-labels pointerEvents="none">
             {labels.map(({ x, y, label }, index) => {
               if (x < 0 || x > SVG_WIDTH || y < 0 || y > SVG_HEIGHT) return null;
@@ -1104,6 +1200,8 @@ export function Scene3dViewer({
         </svg>
       </div>
 
+      {diskOptions ? cameraControls : null}
+
       {hasRevolution ? (
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 pb-2">
           <div className="flex min-w-[180px] flex-1 items-center gap-3">
@@ -1122,6 +1220,7 @@ export function Scene3dViewer({
                   const val = Array.isArray(next) ? next[0] : next;
                   if (typeof val === "number" && Number.isFinite(val)) {
                     setSliceCount(val);
+                    if (diskOptions) setRequestedDisk(current => Math.min(current, val));
                   }
                 }}
                 aria-label="Jumlah potongan benda putar"
@@ -1167,44 +1266,21 @@ export function Scene3dViewer({
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-body-xs text-muted-foreground">
-          Seret atau gunakan tombol panah untuk memutar sudut pandang.
-        </span>
-        <div className="flex items-center gap-1">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-label="Perbesar visual 3D"
-            onClick={() => setZoom((prev) => Math.min(2, Number((prev + 0.2).toFixed(2))))}
-          >
-            <ZoomIn className="size-3.5" aria-hidden />
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-label="Perkecil visual 3D"
-            onClick={() => setZoom((prev) => Math.max(0.5, Number((prev - 0.2).toFixed(2))))}
-          >
-            <ZoomOut className="size-3.5" aria-hidden />
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-label="Reset sudut pandang 3D"
-            onClick={() => {
-              setYaw(isPlanarXY ? 0 : DEFAULT_YAW);
-              setPitch(isPlanarXY ? 0 : DEFAULT_PITCH);
-              setZoom(DEFAULT_ZOOM);
-            }}
-          >
-            <RotateCcw className="size-3.5" aria-hidden />
-          </Button>
-        </div>
-      </div>
+      {diskPartition && diskRevolution && diskEvaluator && revDisplayMode === "sliced" ? (
+        <DiskPartitionLesson range={diskRevolution.range} evaluateRadius={diskEvaluator} partition={diskPartition}
+          rule={diskRule} selectedSlice={selectedDisk} isolated={diskIsolated}
+          onRule={setDiskRule} onSelectSlice={setRequestedDisk} onIsolate={setDiskIsolated} />
+      ) : null}
+      {diskOptions && revDisplayMode === "smooth" ? (
+        <MathText as="p" className="text-body-xs text-muted-foreground">
+          {"Permukaan halus memperlihatkan bentuk benda putar. Pilih Potongan untuk membandingkan jumlah cakram dengan volume limitnya."}
+        </MathText>
+      ) : null}
+      {diskOptions && revDisplayMode === "sliced" && !diskPartition ? (
+        <p role="status" className="text-body-xs text-muted-foreground">Partisi tidak bisa dihitung pada pilihan ini.</p>
+      ) : null}
+
+      {!diskOptions ? cameraControls : null}
 
       {primitives.summary ? (
         <MathText as="p" className="text-body-xs text-muted-foreground">
