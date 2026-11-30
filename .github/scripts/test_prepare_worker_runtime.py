@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 from prepare_worker_runtime import CI_KEYS, TARGETS, prepare_worker_runtime
-from staging_authoring_browser import staging_browser_settings
+from staging_authoring_browser import authoring_browser_settings, staging_browser_settings
 
 
 def fixture(environment):
@@ -26,7 +26,7 @@ def fixture(environment):
         "COMPUTE_SERVICE_SECRET": "synthetic-compute", "DIKTAT_RENDERER_SECRET": "synthetic-renderer",
         "DIKTAT_RENDERER_URL": target["renderer"], "CF_ACCOUNT_ID": "synthetic-account",
         "CF_API_TOKEN": "synthetic-browser-token", "NEXT_PUBLIC_APP_URL": target["origin"],
-        **({"STEEL_API_KEY": "synthetic-steel-key"} if environment == "staging" else {}),
+        "STEEL_API_KEY": "synthetic-steel-key",
     }
 
 
@@ -68,11 +68,8 @@ class WorkerRuntimeTest(unittest.TestCase):
                 self.assertEqual(result["ZYX_ENVIRONMENT"], environment)
                 self.assertEqual(result["ZYX_MCP_ENVIRONMENT"], environment)
                 self.assertEqual(result["BETTER_AUTH_URL"], TARGETS[environment]["origin"])
-                if environment == "staging":
-                    for name, value in staging_browser_settings().items():
-                        self.assertEqual(result[name], value)
-                else:
-                    self.assertEqual(result["AUTHORING_VERIFICATION_BROWSER_PROVIDER"], "cloudflare")
+                for name, value in authoring_browser_settings(environment).items():
+                    self.assertEqual(result[name], value)
                 self.assertIn(TARGETS[environment]["branch"], result["COMPUTE_SERVICE_URL"])
 
     def test_staging_steel_requires_secret_and_overrides_stale_browser_settings(self):
@@ -88,6 +85,17 @@ class WorkerRuntimeTest(unittest.TestCase):
         for invalid in ("", " ", "[SENSITIVE]"):
             with self.assertRaisesRegex(ValueError, "WORKER_STEEL_API_KEY_REQUIRED"):
                 prepare_worker_runtime("staging", source | {"STEEL_API_KEY": invalid}, {})
+
+    def test_production_only_accepts_the_actions_secret_and_uses_the_reviewed_pin(self):
+        source = fixture("production")
+        variables = {"STEEL_API_KEY": "ignored", "AUTHORING_VERIFICATION_BROWSER_PROVIDER": "cloudflare",
+                     "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION": "1.2.3.4"}
+        result = prepare_worker_runtime("production", source, variables)
+        self.assertEqual(result["STEEL_API_KEY"], source["STEEL_API_KEY"])
+        for key, val in authoring_browser_settings("production").items():
+            self.assertEqual(result[key], val)
+        with self.assertRaisesRegex(ValueError, "WORKER_STEEL_API_KEY_REQUIRED"):
+            prepare_worker_runtime("production", source | {"STEEL_API_KEY": ""}, variables)
 
     def test_expo_apns_credentials_only_enter_staging_and_private_keys_use_secrets(self):
         private = "APNS_EXPO_IOS_DEVELOPMENT_PRIVATE_KEY"

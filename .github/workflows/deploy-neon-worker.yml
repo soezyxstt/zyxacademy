@@ -67,6 +67,11 @@ jobs:
           GITHUB_RUNTIME_SECRETS: ${{ toJSON(secrets) }}
           GITHUB_RUNTIME_VARS: ${{ toJSON(vars) }}
         run: python3 .github/scripts/prepare_worker_runtime.py artifacts/neon-worker/.env.runtime.json
+      - name: Verify production Steel credential and pinned Chromium
+        if: inputs.environment == 'production'
+        env:
+          STEEL_API_KEY: ${{ secrets.STEEL_API_KEY }}
+        run: node .github/scripts/probe-authoring-steel.mjs production
       - name: Deploy to the verified Neon branch
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}

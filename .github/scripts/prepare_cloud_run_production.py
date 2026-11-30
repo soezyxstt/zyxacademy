@@ -143,7 +143,7 @@ def main():
         return
     plain, refs = {}, {key: ref for key, ref in existing_refs.items() if key in RUNTIME_KEYS and key not in BLOCKED_KEYS}
     for key, value in sorted(values.items()):
-        if key in existing_refs:
+        if key in existing_refs and key != "STEEL_API_KEY":
             refs[key] = existing_refs[key]
         elif key in PLAIN_RUNTIME_KEYS or is_build_key(key) or key.startswith("FEATURE_"):
             plain[key] = value
@@ -153,7 +153,7 @@ def main():
                 refs[key] = secret_version(key, value)
             except ValueError as error:
                 raise ValueError(f"PRODUCTION_RUNTIME_SECRET_SYNC_FAILED:{key}") from error
-            print(f"Prepared missing Secret Manager reference: {key}", flush=True)
+            print(f"Prepared Secret Manager reference: {key}", flush=True)
     refs[ORIGIN_TOKEN] = existing_refs.get(ORIGIN_TOKEN) or secret_version(ORIGIN_TOKEN)
     env = [{"name": key, "value": value} for key, value in plain.items()] + [
         {"name": key, "valueFrom": {"secretKeyRef": ref}} for key, ref in refs.items()]
