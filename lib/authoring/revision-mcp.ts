@@ -49,7 +49,7 @@ type Ports = {
   assertActor(actorId: string): Promise<void>;
   verifyBootstrap: typeof verifyMcpExecutionBootstrap;
   invoke(method: RevisionServiceMethod, input: Record<string, unknown>): Promise<unknown>;
-  requestLegacyPdf(scope: LegacyPdfRequest): Promise<LegacyDiktatPdfDispatchResult>;
+  requestLegacyPdf(scope: LegacyPdfRequest, expectedStagingRunId: string, expectedRootImportId: string): Promise<LegacyDiktatPdfDispatchResult>;
 };
 const defaults: Ports = {
   async assertActor(actorId) {
@@ -57,9 +57,9 @@ const defaults: Ports = {
     await assertAuthoringActor(db, actorId, { roles: ["admin"], requireLegacyAdmin: true, error: "AUTHORING_MCP_ADMIN_REQUIRED" });
   },
   verifyBootstrap: verifyMcpExecutionBootstrap,
-  async requestLegacyPdf(scope) {
+  async requestLegacyPdf(scope, expectedStagingRunId, expectedRootImportId) {
     const { requestLegacyDiktatPdf } = await import("@/lib/bundle/product-diktat-request");
-    return requestLegacyDiktatPdf(scope, { preserveReady: true, requireLegacyAdmin: true });
+    return requestLegacyDiktatPdf(scope, { preserveReady: true, requireLegacyAdmin: true, expectedStagingRunId, expectedRootImportId });
   },
   async invoke(method, input) {
     const service = await import("./revision-service");
@@ -188,11 +188,13 @@ export function registerRevisionTools(server: McpServer, principal: McpPrincipal
     if ("version" in current && current.version === 4) throw new Error("PRODUCT_V4_TRUSTED_VERIFICATION_REQUIRED");
     if (!("version" in current) || current.version !== 3 || !("status" in current) || current.status !== "draft" || !("schemaVersion" in current) || current.schemaVersion !== "product-bundle.v3") throw new Error("PRODUCT_DIKTAT_RENDER_DRAFT_REQUIRED");
     if (!("draftLineage" in current) || !current.draftLineage || !("scope" in current) || !current.scope || typeof current.scope !== "object" || !("stagingRunId" in current) || current.stagingRunId !== run.runId) throw new Error("PRODUCT_DIKTAT_SCOPE_MISMATCH");
+    const root = typeof current.draftLineage === "object" && "rootImportId" in current.draftLineage ? current.draftLineage.rootImportId : undefined;
+    if (typeof root !== "string" || !root) throw new Error("PRODUCT_DIKTAT_SCOPE_MISMATCH");
     const scope = current.scope as Record<string, unknown>;
     if (!run.chapterId || run.examScope || scope.examScope || scope.chapterId !== run.chapterId || (scope.artifactCourseId ?? scope.courseId) !== run.courseId) throw new Error("PRODUCT_DIKTAT_SCOPE_MISMATCH");
     // Also require the selected entity to be in the observed immutable archive.
     projectRevisionResponse(current, { responseMode: "compact", target });
-    const result = await ports.requestLegacyPdf({ importId: input.importId, requestedBy: actorId, expectedRevision: input.expectedRevision, productId: input.productId, requestId: input.requestId });
+    const result = await ports.requestLegacyPdf({ importId: input.importId, requestedBy: actorId, expectedRevision: input.expectedRevision, productId: input.productId, requestId: input.requestId }, run.runId, root);
     if ("queueUnavailable" in result) throw new Error("PRODUCT_DIKTAT_PDF_QUEUE_UNAVAILABLE");
     if (result.outcome === "rejected") throw new Error(result.error);
     if (result.outcome !== "accepted") throw new Error("PRODUCT_DIKTAT_PDF_REQUEST_UNRESOLVED");

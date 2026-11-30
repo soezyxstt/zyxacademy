@@ -1,11 +1,12 @@
 import { assertAuthoringActor } from "@/lib/auth/authoring-actor";
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { auditMutasi, buktiPdfBundle, imporBundle } from "@/db/schema";
 import { minutesAgo, normalizeDate } from "@/lib/date-utils";
 import { PRODUCT_DIKTAT_PRINT_PROFILE, PRODUCT_DIKTAT_RENDERER_VERSION } from "@/lib/materials/diktat-renderer-policy";
 import { claimProductReviewSnapshot } from "./product-review-snapshot";
+import type { PdfArtifactEvidence } from "@/lib/materials/pdf-artifact-contract";
 import type { parseStagedProductBundle } from "./product-staging";
 
 // A fixed deadline from acceptance, including queue and worker retries.
@@ -23,6 +24,8 @@ export type LegacyPdfRequestOutcome =
   | { requestId: string; outcome: "unknown" | "processing" }
   | { requestId: string; outcome: "accepted"; attemptId: string; duplicate: boolean; supersededByAttemptId?: string }
   | { requestId: string; outcome: "rejected"; error: string };
+type LegacyPdfAdminBoundary = { requireLegacyAdmin?: boolean; expectedStagingRunId?: string; expectedRootImportId?: string };
+type LegacyPdfRegistrationBoundary = LegacyPdfAdminBoundary & { preserveReadyFrom?: { snapshot: Snapshot; bundle: Bundle } };
 const REQUEST_TYPE = "product_diktat_pdf_request";
 const requestAuditId = (requestId: string) => `pdf-request-${requestId}`;
 const outcomeAuditId = (requestId: string) => `pdf-request-outcome-${requestId}`;
@@ -62,13 +65,44 @@ async function lockImport(tx: Transaction, importId: string) {
   return (await tx.select().from(imporBundle).where(eq(imporBundle.id, importId)).limit(1).for("update"))[0];
 }
 
-/** Register before loading the staged ZIP. The UUID is globally bound to actor and target. */
-export async function registerLegacyPdfRequest(input: LegacyPdfRequest, now?: Date, requireLegacyAdmin = false): Promise<LegacyPdfRequestOutcome> {
-  await assertAuthoringActor(db, input.requestedBy, { roles: ["admin"], requireLegacyAdmin, error: "PRODUCT_DIKTAT_REQUEST_FORBIDDEN" });
+/** Call while holding the exact import lock. The worker checks this same attestation again. */
+async function matchesExpectedLegacyStage(tx: Transaction, importId: string, checksum: string, expectedRun?: string) {
+  if (!expectedRun) return true;
+  const [staging] = await tx.select({ correlationId: auditMutasi.correlationId, afterSnapshot: auditMutasi.afterSnapshot }).from(auditMutasi)
+    .where(and(eq(auditMutasi.entityType, "product_bundle"), eq(auditMutasi.entityId, importId), inArray(auditMutasi.action, ["draft_created", "draft_replaced"])))
+    .orderBy(desc(auditMutasi.createdAt), desc(auditMutasi.id)).limit(1);
+  return staging?.correlationId === expectedRun && staging.afterSnapshot?.checksum === checksum;
+}
+
+/** Use the actual release PDF gate, not a renderer-version preference or a different fallback order. */
+async function retainedLegacyPdf(tx: Transaction, bundle: Bundle, importId: string, productId: string) {
+  const diktat = bundle.products.find(value => value.productType === "diktat" && value.id === productId);
+  if (!diktat || diktat.productType !== "diktat" || !diktat.sourceArticleId || !diktat.sourceArticleVersion || !diktat.sourceArticleHash) return null;
+  const rows = await tx.select().from(buktiPdfBundle).where(eq(buktiPdfBundle.imporBundleId, importId));
+  const evidence = rows.map(row => ({ ...row, storageKey: row.storageKey ?? undefined, pageCount: row.pageCount ?? undefined, failureCode: row.failureCode ?? undefined })) as PdfArtifactEvidence[];
+  const { evaluateProductBundleReviewAndPdfGate } = await import("./product-review-gate");
+  const gate = evaluateProductBundleReviewAndPdfGate({
+    imporBundleId: importId, bundleStatus: "draft", hasArticle: true, requiresPedagogicReview: false, requiresPdf: true,
+    articleId: diktat.sourceArticleId, articleVersion: diktat.sourceArticleVersion, articleGenerationHash: diktat.sourceArticleHash,
+    diktatId: diktat.id, diktatGenerationHash: diktat.generationHash, contentFingerprint: "", pdfEvidenceRows: evidence,
+  });
+  return gate.pdfEvidenceStatus === "ready" && gate.issues.length === 0 ? gate.selectedPdfEvidence : null;
+}
+
+function matchesExpectedLegacyRoot(row: Snapshot | undefined, expectedRoot?: string) {
+  if (!expectedRoot) return true;
+  const lineage = row?.validationReport.revisionLineage;
+  return Boolean(lineage && typeof lineage === "object" && "rootImportId" in lineage && lineage.rootImportId === expectedRoot);
+}
+
+/** The UUID binds actor and target. MCP may reuse ready proof in the registration transaction. */
+export async function registerLegacyPdfRequest(input: LegacyPdfRequest, now?: Date, boundary: LegacyPdfRegistrationBoundary = {}): Promise<LegacyPdfRequestOutcome> {
+  await assertAuthoringActor(db, input.requestedBy, { roles: ["admin"], requireLegacyAdmin: boundary.requireLegacyAdmin, error: "PRODUCT_DIKTAT_REQUEST_FORBIDDEN" });
   assertRequestScope(input);
   return db.transaction(async tx => {
-    await assertAuthoringActor(tx, input.requestedBy, { roles: ["admin"], requireLegacyAdmin, error: "PRODUCT_DIKTAT_REQUEST_FORBIDDEN", lock: true });
+    await assertAuthoringActor(tx, input.requestedBy, { roles: ["admin"], requireLegacyAdmin: boundary.requireLegacyAdmin, error: "PRODUCT_DIKTAT_REQUEST_FORBIDDEN", lock: true });
     const row = await lockImport(tx, input.importId);
+    if (row?.checksum === input.expectedRevision && (!matchesExpectedLegacyRoot(row, boundary.expectedRootImportId) || !(await matchesExpectedLegacyStage(tx, input.importId, input.expectedRevision, boundary.expectedStagingRunId)))) throw new Error("PRODUCT_DIKTAT_SCOPE_MISMATCH");
     const at = now ?? new Date();
     await tx.insert(auditMutasi).values({ id: requestAuditId(input.requestId), actorId: input.requestedBy, entityType: REQUEST_TYPE, entityId: input.importId, action: "registered", correlationId: input.requestId, afterSnapshot: { productId: input.productId, revision: input.expectedRevision }, createdAt: at }).onConflictDoNothing();
     const state = await readRequestOutcome(tx, input);
@@ -78,7 +112,19 @@ export async function registerLegacyPdfRequest(input: LegacyPdfRequest, now?: Da
       : row.checksum !== input.expectedRevision ? "PRODUCT_BUNDLE_STALE_CONTEXT"
       : row.version === 4 ? "PRODUCT_V4_TRUSTED_VERIFICATION_REQUIRED"
       : ![2, 3].includes(row.version) || row.status !== "draft" ? "PRODUCT_DIKTAT_RENDER_DRAFT_REQUIRED" : null;
-    return error ? writeRequestOutcome(tx, input, { outcome: "rejected", error }, at) : state.result;
+    if (error) return writeRequestOutcome(tx, input, { outcome: "rejected", error }, at);
+    const loaded = boundary.preserveReadyFrom;
+    if (loaded) {
+      const { snapshot, bundle } = loaded;
+      if (!row || snapshot.id !== row.id || snapshot.version !== row.version || snapshot.status !== row.status
+        || snapshot.checksum !== row.checksum || bundle.checksum !== row.checksum || snapshot.sourceUriOrKey !== row.sourceUriOrKey
+        || snapshot.bundleId !== row.bundleId || snapshot.courseId !== row.courseId) {
+        return writeRequestOutcome(tx, input, { outcome: "rejected", error: "PRODUCT_DIKTAT_SNAPSHOT_CONFLICT" }, at);
+      }
+      const retained = await retainedLegacyPdf(tx, bundle, row.id, input.productId);
+      if (retained) return writeRequestOutcome(tx, input, { outcome: "accepted", attemptId: retained.id, duplicate: true }, at);
+    }
+    return state.result;
   });
 }
 
@@ -155,16 +201,28 @@ function evidenceMatches(row: typeof buktiPdfBundle.$inferSelect | undefined, bi
     && row.printProfile === PRODUCT_DIKTAT_PRINT_PROFILE && row.rendererVersion === PRODUCT_DIKTAT_RENDERER_VERSION;
 }
 
+async function queuedLegacyBoundaryMatches(tx: Transaction, binding: AttemptBinding, audit: typeof auditMutasi.$inferSelect | undefined) {
+  const expectedStage = audit?.afterSnapshot?.expectedStagingRunId;
+  const expectedRoot = audit?.afterSnapshot?.expectedRootImportId;
+  if (expectedStage !== undefined && (typeof expectedStage !== "string" || !expectedStage || !(await matchesExpectedLegacyStage(tx, binding.importId, binding.expectedRevision, expectedStage)))) return false;
+  if (expectedRoot !== undefined) {
+    const [current] = await tx.select().from(imporBundle).where(eq(imporBundle.id, binding.importId)).limit(1);
+    if (typeof expectedRoot !== "string" || !expectedRoot || !matchesExpectedLegacyRoot(current, expectedRoot)) return false;
+  }
+  return true;
+}
+
 /** Called only while the import snapshot is locked. A replay may observe its own terminal result. */
 export async function claimQueuedLegacyPdfAttempt(tx: Transaction, binding: AttemptBinding, now = new Date()) {
   const [row] = await tx.select().from(buktiPdfBundle).where(eq(buktiPdfBundle.id, binding.attemptId)).limit(1);
   const [audit] = await tx.select().from(auditMutasi).where(eq(auditMutasi.id, binding.attemptId)).limit(1);
   if (!evidenceMatches(row, binding) || !auditMatches(audit, binding) || !row || row.status === "stale" || isExpiredLegacyPdfAttempt(row, now)) throw new Error("PRODUCT_DIKTAT_SNAPSHOT_CONFLICT");
+  if (!(await queuedLegacyBoundaryMatches(tx, binding, audit))) throw new Error("PRODUCT_DIKTAT_SNAPSHOT_CONFLICT");
   return row;
 }
 
 /** Reserve the evidence and revision binding before any event is sent. */
-export async function reserveLegacyDiktatPdfAttempt(input: { snapshot: Snapshot; bundle: Bundle; productId: string; requestedBy: string; requestId: string; now?: Date; preserveReady?: boolean; requireLegacyAdmin?: boolean }) {
+export async function reserveLegacyDiktatPdfAttempt(input: { snapshot: Snapshot; bundle: Bundle; productId: string; requestedBy: string; requestId: string; now?: Date; preserveReady?: boolean } & LegacyPdfAdminBoundary) {
   const { snapshot, bundle, productId, requestedBy } = input;
   await assertAuthoringActor(db, requestedBy, { roles: ["admin"], requireLegacyAdmin: input.requireLegacyAdmin, error: "PRODUCT_DIKTAT_REQUEST_FORBIDDEN" });
   const diktat = bundle.products.find(product => product.productType === "diktat" && product.id === productId);
@@ -186,19 +244,17 @@ export async function reserveLegacyDiktatPdfAttempt(input: { snapshot: Snapshot;
     try { await claimProductReviewSnapshot(tx, snapshot, now); } catch { return writeRequestOutcome(tx, request, { outcome: "rejected", error: "PRODUCT_DIKTAT_SNAPSHOT_CONFLICT" }, now); }
     const [current] = await tx.select().from(imporBundle).where(eq(imporBundle.id, snapshot.id)).limit(1);
     if (!current || current.version !== snapshot.version || current.bundleType !== snapshot.bundleType || current.bundleId !== snapshot.bundleId || current.courseId !== snapshot.courseId) return writeRequestOutcome(tx, request, { outcome: "rejected", error: "PRODUCT_DIKTAT_SNAPSHOT_CONFLICT" }, now);
-    const [existing] = await tx.select().from(buktiPdfBundle).where(and(eq(buktiPdfBundle.imporBundleId, snapshot.id), eq(buktiPdfBundle.productId, productId), eq(buktiPdfBundle.diktatHash, diktat.generationHash), eq(buktiPdfBundle.printProfile, PRODUCT_DIKTAT_PRINT_PROFILE))).limit(1);
-    // Automatic MCP requests must not displace a fully bound, current print proof.
-    // The explicit Admin web rerender retains its existing behavior.
-    if (input.preserveReady && existing?.status === "ready" && existing.rendererVersion === PRODUCT_DIKTAT_RENDERER_VERSION
-      && existing.articleVersion === article.version && existing.articleHash === article.generationHash
-      && existing.storageKey && !existing.failureCode && existing.pageCount && existing.pageCount >= 1 && existing.pageCount <= 4) {
-      return writeRequestOutcome(tx, request, { outcome: "accepted", attemptId: existing.id, duplicate: true }, now);
+    if (!matchesExpectedLegacyRoot(current, input.expectedRootImportId) || !(await matchesExpectedLegacyStage(tx, snapshot.id, snapshot.checksum, input.expectedStagingRunId))) return writeRequestOutcome(tx, request, { outcome: "rejected", error: "PRODUCT_DIKTAT_SCOPE_MISMATCH" }, now);
+    if (input.preserveReady) {
+      const retained = await retainedLegacyPdf(tx, bundle, snapshot.id, productId);
+      if (retained) return writeRequestOutcome(tx, request, { outcome: "accepted", attemptId: retained.id, duplicate: true }, now);
     }
+    const [existing] = await tx.select().from(buktiPdfBundle).where(and(eq(buktiPdfBundle.imporBundleId, snapshot.id), eq(buktiPdfBundle.productId, productId), eq(buktiPdfBundle.diktatHash, diktat.generationHash), eq(buktiPdfBundle.printProfile, PRODUCT_DIKTAT_PRINT_PROFILE))).limit(1);
     if (existing?.status === "pending" && !isExpiredLegacyPdfAttempt(existing, now)) {
       const [audit] = await tx.select().from(auditMutasi).where(eq(auditMutasi.id, existing.id)).limit(1);
       // The original actor owns the event, but another admin can observe the same attempt.
       const binding = { attemptId: existing.id, importId: snapshot.id, requestedBy: audit?.actorId ?? "", productId, expectedRevision: snapshot.checksum, articleVersion: article.version, articleHash: article.generationHash, diktatHash: diktat.generationHash, sourceUriOrKey: snapshot.sourceUriOrKey, bundleId: snapshot.bundleId, courseId: snapshot.courseId, version: snapshot.version };
-      if (evidenceMatches(existing, binding) && auditMatches(audit, binding)) return writeRequestOutcome(tx, request, { outcome: "accepted", attemptId: existing.id, duplicate: true }, now);
+      if (evidenceMatches(existing, binding) && auditMatches(audit, binding) && await queuedLegacyBoundaryMatches(tx, binding, audit)) return writeRequestOutcome(tx, request, { outcome: "accepted", attemptId: existing.id, duplicate: true }, now);
     }
     const attemptId = `${ATTEMPT_PREFIX}${snapshot.checksum}-${randomUUID()}`;
     const base = { id: attemptId, imporBundleId: snapshot.id, productId, articleVersion: article.version, articleHash: article.generationHash, diktatHash: diktat.generationHash, rendererVersion: PRODUCT_DIKTAT_RENDERER_VERSION, printProfile: PRODUCT_DIKTAT_PRINT_PROFILE };
@@ -206,7 +262,7 @@ export async function reserveLegacyDiktatPdfAttempt(input: { snapshot: Snapshot;
       target: [buktiPdfBundle.imporBundleId, buktiPdfBundle.productId, buktiPdfBundle.diktatHash, buktiPdfBundle.printProfile],
       set: { ...base, status: "pending", storageKey: null, pageCount: null, failureCode: null, createdAt: now, updatedAt: now },
     });
-    await tx.insert(auditMutasi).values({ id: attemptId, actorId: requestedBy, entityType: "product_diktat_pdf_attempt", entityId: snapshot.id, action: "queued", correlationId: attemptId, afterSnapshot: { revision: snapshot.checksum, productId, articleVersion: article.version, articleHash: article.generationHash, diktatHash: diktat.generationHash, printProfile: PRODUCT_DIKTAT_PRINT_PROFILE, sourceUriOrKey: snapshot.sourceUriOrKey, bundleId: snapshot.bundleId, courseId: snapshot.courseId, version: snapshot.version }, createdAt: now });
+    await tx.insert(auditMutasi).values({ id: attemptId, actorId: requestedBy, entityType: "product_diktat_pdf_attempt", entityId: snapshot.id, action: "queued", correlationId: attemptId, afterSnapshot: { revision: snapshot.checksum, productId, articleVersion: article.version, articleHash: article.generationHash, diktatHash: diktat.generationHash, printProfile: PRODUCT_DIKTAT_PRINT_PROFILE, sourceUriOrKey: snapshot.sourceUriOrKey, bundleId: snapshot.bundleId, courseId: snapshot.courseId, version: snapshot.version, ...(input.expectedStagingRunId ? { expectedStagingRunId: input.expectedStagingRunId } : {}), ...(input.expectedRootImportId ? { expectedRootImportId: input.expectedRootImportId } : {}) }, createdAt: now });
     return writeRequestOutcome(tx, request, { outcome: "accepted", attemptId, duplicate: false }, now);
   });
   if (result.outcome !== "accepted") throw new Error(result.outcome === "rejected" ? result.error : "PRODUCT_DIKTAT_REQUEST_NOT_REGISTERED");

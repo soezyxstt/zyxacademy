@@ -21,8 +21,8 @@ function harness(options: { scopes?: string[]; inactive?: boolean; stale?: boole
   const server = { registerTool(name: string, config: { annotations: { readOnlyHint: boolean } }, execute: (input: Record<string, unknown>) => Promise<CallToolResult>) { tools.set(name, { config, execute }); } };
   registerRevisionTools(server as unknown as McpServer, { ...principal, scopes: options.scopes ?? principal.scopes }, {
     async assertActor(actorId) { expect(actorId).toBe("admin"); if (options.inactive) throw new Error("AUTHORING_MCP_ADMIN_REQUIRED"); },
-    async requestLegacyPdf(scope) {
-      pdfRequests.push(scope);
+    async requestLegacyPdf(scope, stagingRun, root) {
+      pdfRequests.push({ ...scope, stagingRun, root });
       return { requestId: scope.requestId, outcome: "accepted", attemptId: "trusted-attempt", duplicate: false };
     },
     async invoke(method, input) {
@@ -284,7 +284,7 @@ test("legacy PDF uses exact chapter execution and the server's active admin iden
   expect(data(answer)).toEqual({ ok: true, requestId: legacyRequestId, outcome: "accepted", attemptId: "trusted-attempt", duplicate: false, importId: "product", productId: "diktat", revision: hash });
   expect(h.calls.map(x => x.method)).toEqual(["getRevisionContext"]);
   expect(h.calls[0].input.target).toEqual({ entityType: "diktat", entityId: "diktat" });
-  expect(h.pdfRequests).toEqual([{ importId: "product", expectedRevision: hash, productId: "diktat", requestId: legacyRequestId, requestedBy: "admin" }]);
+  expect(h.pdfRequests).toEqual([{ importId: "product", expectedRevision: hash, productId: "diktat", requestId: legacyRequestId, requestedBy: "admin", stagingRun: runId, root: "live-root" }]);
 });
 
 test("legacy PDF rejects bad actors, scopes, stale and foreign revisions, scope and missing targets without requesting the worker", async () => {
