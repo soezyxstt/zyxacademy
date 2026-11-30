@@ -637,7 +637,8 @@ function VariableControls({
                   if (typeof value === "number" && Number.isFinite(value)) setValues(current => ({ ...current, [variable.id]: value }));
                 }}
               >
-                <SliderControl className="flex h-6 w-full cursor-pointer items-center">
+                {/* Keep the 14px thumb and focus ring inside the collapsible panel at both ends. */}
+                <SliderControl className="flex h-6 w-full cursor-pointer items-center px-2.5">
                   <SliderTrack className="relative h-1.5 w-full rounded-full bg-muted">
                     <SliderIndicator className="h-full rounded-full bg-primary" />
                     <SliderThumb aria-label={t("learningCanvas.changeValue", { parameter: parameterLabel })} className="top-1/2 size-3.5 -translate-y-1/2 rounded-full border border-primary bg-background shadow-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring" />
