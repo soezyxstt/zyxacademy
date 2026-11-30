@@ -321,6 +321,7 @@ jobs:
 
   build-android:
     needs: [prepare, build-offline-shell]
+    environment: ${{ needs.prepare.outputs.channel == 'stable' && 'Production' || 'staging' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -360,53 +361,49 @@ jobs:
           GOOGLE_SERVICES_JSON: ${{ needs.prepare.outputs.channel == 'nightly' && secrets.FIREBASE_NIGHTLY_GOOGLE_SERVICES_JSON || secrets.FIREBASE_STABLE_GOOGLE_SERVICES_JSON }}
         run: python3 apps/scripts/configure-android-firebase.py
 
-      - name: Decode Android signing keystore (if configured)
+      - name: Require the configured Android release signer
         id: signing
         shell: bash
         env:
           APP_CHANNEL: ${{ needs.prepare.outputs.channel }}
-          ANDROID_KEYSTORE_BASE64: ${{ secrets[format('ANDROID_{0}_KEYSTORE_BASE64', needs.prepare.outputs.channel == 'nightly' && 'NIGHTLY' || 'STABLE')] }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets[format('ANDROID_{0}_KEYSTORE_PASSWORD', needs.prepare.outputs.channel == 'nightly' && 'NIGHTLY' || 'STABLE')] }}
-          ANDROID_KEY_ALIAS: ${{ secrets[format('ANDROID_{0}_KEY_ALIAS', needs.prepare.outputs.channel == 'nightly' && 'NIGHTLY' || 'STABLE')] }}
-          ANDROID_KEY_PASSWORD: ${{ secrets[format('ANDROID_{0}_KEY_PASSWORD', needs.prepare.outputs.channel == 'nightly' && 'NIGHTLY' || 'STABLE')] }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets[needs.prepare.outputs.channel == 'stable' && 'ANDROID_KEYSTORE_BASE64' || 'ANDROID_NIGHTLY_KEYSTORE_BASE64'] }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets[needs.prepare.outputs.channel == 'stable' && 'ANDROID_KEYSTORE_PASSWORD' || 'ANDROID_NIGHTLY_KEYSTORE_PASSWORD'] }}
+          ANDROID_KEY_ALIAS: ${{ secrets[needs.prepare.outputs.channel == 'stable' && 'ANDROID_KEY_ALIAS' || 'ANDROID_NIGHTLY_KEY_ALIAS'] }}
+          ANDROID_KEY_PASSWORD: ${{ secrets[needs.prepare.outputs.channel == 'stable' && 'ANDROID_KEY_PASSWORD' || 'ANDROID_NIGHTLY_KEY_PASSWORD'] }}
         run: |
           set -euo pipefail
-          if [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$ANDROID_KEYSTORE_PASSWORD" && -n "$ANDROID_KEY_ALIAS" && -n "$ANDROID_KEY_PASSWORD" ]]; then
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$RUNNER_TEMP/zyx-release.jks"
-            echo "signed=true" >> "$GITHUB_OUTPUT"
-            echo "build_type=release" >> "$GITHUB_OUTPUT"
-          elif [[ "$APP_CHANNEL" == "nightly" ]]; then
-            echo "::error::Nightly Android updates require the existing release signing key."
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" || -z "$ANDROID_KEYSTORE_PASSWORD" || -z "$ANDROID_KEY_ALIAS" || -z "$ANDROID_KEY_PASSWORD" ]]; then
+            echo "::error::The selected Android channel requires its existing release signing key. Refusing a debug-signed release."
             exit 1
-          else
-            echo "::notice::Android release signing secrets are not configured; building with ephemeral debug keystore. Configure the selected channel ANDROID_NIGHTLY_* or ANDROID_STABLE_* signing secrets to enable seamless in-place APK updates."
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "build_type=debug" >> "$GITHUB_OUTPUT"
           fi
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$RUNNER_TEMP/zyx-release.jks"
+          if [[ "$APP_CHANNEL" == stable ]]; then
+            expected="e48a049a70396af8e77e8e284fdfcf3f6b7cea161f4e0e33d9287717a888854e"
+            actual=$(keytool -exportcert -keystore "$RUNNER_TEMP/zyx-release.jks" -alias "$ANDROID_KEY_ALIAS" -storepass:env ANDROID_KEYSTORE_PASSWORD | sha256sum | cut -d' ' -f1)
+            if [[ "$actual" != "$expected" ]]; then
+              echo "::error::Production environment signing certificate does not match published Stable APKs. Refusing release."
+              exit 1
+            fi
+            echo "Verified production signing certificate against Stable APKs 0.1.2 and 0.1.3."
+          fi
+          echo "build_type=release" >> "$GITHUB_OUTPUT"
 
       - name: Build Android APK (${{ needs.prepare.outputs.channel }})
         working-directory: apps/mobile/android
         env:
           ZYX_ANDROID_VERSION_CODE: ${{ github.run_number }}
           ZYX_APP_VERSION: ${{ needs.prepare.outputs.version }}
-          ZYX_ANDROID_KEYSTORE_PATH: ${{ steps.signing.outputs.signed == 'true' && format('{0}/zyx-release.jks', runner.temp) || '' }}
-          ZYX_ANDROID_KEYSTORE_PASSWORD: ${{ secrets[format('ANDROID_{0}_KEYSTORE_PASSWORD', needs.prepare.outputs.channel == 'nightly' && 'NIGHTLY' || 'STABLE')] }}
-          ZYX_ANDROID_KEY_ALIAS: ${{ secrets[format('ANDROID_{0}_KEY_ALIAS', needs.prepare.outputs.channel == 'nightly' && 'NIGHTLY' || 'STABLE')] }}
-          ZYX_ANDROID_KEY_PASSWORD: ${{ secrets[format('ANDROID_{0}_KEY_PASSWORD', needs.prepare.outputs.channel == 'nightly' && 'NIGHTLY' || 'STABLE')] }}
+          ZYX_ANDROID_KEYSTORE_PATH: ${{ format('{0}/zyx-release.jks', runner.temp) }}
+          ZYX_ANDROID_KEYSTORE_PASSWORD: ${{ secrets[needs.prepare.outputs.channel == 'stable' && 'ANDROID_KEYSTORE_PASSWORD' || 'ANDROID_NIGHTLY_KEYSTORE_PASSWORD'] }}
+          ZYX_ANDROID_KEY_ALIAS: ${{ secrets[needs.prepare.outputs.channel == 'stable' && 'ANDROID_KEY_ALIAS' || 'ANDROID_NIGHTLY_KEY_ALIAS'] }}
+          ZYX_ANDROID_KEY_PASSWORD: ${{ secrets[needs.prepare.outputs.channel == 'stable' && 'ANDROID_KEY_PASSWORD' || 'ANDROID_NIGHTLY_KEY_PASSWORD'] }}
         run: |
           chmod +x gradlew
-          if [[ "${{ steps.signing.outputs.signed }}" == "true" ]]; then
-            if [[ "${{ needs.prepare.outputs.channel }}" == "nightly" ]]; then
-              ./gradlew assembleNightlyRelease -PzyxVersionCode="${{ github.run_number }}" -PzyxVersionName="${{ needs.prepare.outputs.version }}"
-            else
-              ./gradlew assembleStableRelease -PzyxVersionCode="${{ github.run_number }}" -PzyxVersionName="${{ needs.prepare.outputs.version }}"
-            fi
+          if [[ "${{ needs.prepare.outputs.channel }}" == nightly ]]; then
+            ./gradlew assembleNightlyRelease -PzyxVersionCode="${{ github.run_number }}" -PzyxVersionName="${{ needs.prepare.outputs.version }}"
           else
-            if [[ "${{ needs.prepare.outputs.channel }}" == "nightly" ]]; then
-              ./gradlew assembleNightlyDebug -PzyxVersionCode="${{ github.run_number }}" -PzyxVersionName="${{ needs.prepare.outputs.version }}"
-            else
-              ./gradlew assembleStableDebug -PzyxVersionCode="${{ github.run_number }}" -PzyxVersionName="${{ needs.prepare.outputs.version }}"
-            fi
+            ./gradlew assembleStableRelease -PzyxVersionCode="${{ github.run_number }}" -PzyxVersionName="${{ needs.prepare.outputs.version }}"
           fi
 
       - name: Remove temporary Android keystore
