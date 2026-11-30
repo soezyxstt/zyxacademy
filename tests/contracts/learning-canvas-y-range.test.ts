@@ -7,7 +7,7 @@ import { FunctionPlotCanvasSchema, validateCanvasSpec } from "@/lib/zyra/canvas"
 import { evaluateFunctionPlot } from "@/lib/zyra/canvas/evaluator";
 import { explicitFunctionPlotRanges, fitNumericRange } from "@/lib/zyra/canvas/viewport";
 
-const { yRange, ...automaticCanvas } = heatCapacityCanvas;
+const { yRange: _yRange, ...automaticCanvas } = heatCapacityCanvas;
 const frame = { width: 498, height: 220 };
 const visual = {
   id: "calorimetry-range",
@@ -41,7 +41,7 @@ describe("opt-in function plot Y-axis range", () => {
     expect(fastestRise).toBeGreaterThan(oldWindow.max);
 
     const window = explicitFunctionPlotRanges(heatCapacityCanvas, frame)!;
-    expect(window.y).toEqual(yRange);
+    expect(window.y).toEqual({ min: 22, max: 24.5 });
     expect(window.x).toEqual({ min: -0.032, max: 0.672 });
     for (const C of [...heatCapacityCanvas.controls[0].presets, 4.2, 7.8]) {
       const series = evaluateFunctionPlot(heatCapacityCanvas, { C });
