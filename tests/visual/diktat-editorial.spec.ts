@@ -18,22 +18,23 @@ test.beforeAll(async () => {
     "next/navigation": "const params=new URLSearchParams();export const useSearchParams=()=>params;export const usePathname=()=>location.pathname;export const useRouter=()=>({push(){},replace(){}});",
   });
 });
-for (const source of ["layout", "bundle"]) test(`Diktat editorial ${source} preserves reading and navigation`, async ({page}, info) => {
+for (const {source, theme} of [{source:"layout",theme:"dark"}, {source:"layout",theme:"light"}, {source:"bundle",theme:"dark"}] as const) test(`Diktat editorial ${source} (${theme}) preserves reading and navigation`, async ({page}, info) => {
   const errors: string[]=[];
   page.on("pageerror", error=>errors.push(error.message));
   page.on("console", message=>{if(message.type()==="error")errors.push(message.text());});
-  await page.emulateMedia({reducedMotion:"reduce",colorScheme:"dark"});
+  await page.emulateMedia({reducedMotion:"reduce",colorScheme:theme});
   await page.route("http://diktat.test/**",route=>{
     const path=new URL(route.request().url()).pathname;
     if(path==="/fixture.js")return route.fulfill({contentType:"application/javascript",body:fixture.script});
     if(path==="/fixture.css")return route.fulfill({contentType:"text/css",body:fixture.styles});
-    return route.fulfill({contentType:"text/html",body:'<!doctype html><html lang="id" class="dark"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/fixture.css"></head><body><div id="root"></div><script src="/fixture.js"></script></body></html>'});
+    return route.fulfill({contentType:"text/html",body:`<!doctype html><html lang="id" class="${theme}"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/fixture.css"></head><body><div id="root"></div><script src="/fixture.js"></script></body></html>`});
   });
   await page.goto(`http://diktat.test/${source}`);
   const paper=page.locator("#article-paper-content");
   await expect(paper).toBeVisible();
-  await expect(paper.locator('.markdown-article p').first()).toHaveCSS('font-size',page.viewportSize()!.width<640?'15px':'16px');
-  await expect(paper.getByRole("heading",{name:"Bab 2: Fungsi dan Limit",exact:true})).toBeVisible();
+  const bodyParagraph = paper.locator('.markdown-article p').first();
+  expect(await bodyParagraph.evaluate(el => parseFloat(getComputedStyle(el).lineHeight) / parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(1.75);
+  await expect(page.getByRole("heading",{name:"Bab 2: Fungsi dan Limit",exact:true}).first()).toBeVisible();
   await expect(paper.getByText("Diktat materi",{exact:true})).toHaveCount(0);
   await expect(page.getByRole("progressbar",{name:"Posisi baca"})).toBeVisible();
   await expect(page.getByRole("button",{name:/Unduh/})).toHaveCount(0);
@@ -43,11 +44,17 @@ for (const source of ["layout", "bundle"]) test(`Diktat editorial ${source} pres
   const proseFont = await paper.locator("p").first().evaluate(el => getComputedStyle(el).fontFamily);
   expect(proseFont).toMatch(/sans-serif/i);
   expect(proseFont).not.toMatch(/(?<!-)serif|\btimes\b|katex/i);
-  if (page.viewportSize()!.width >= 1024) {
-    const navTitle = await page.locator("header:visible h1").first().boundingBox();
-    const docTitle = await paper.locator("h1").first().boundingBox();
-    expect(Math.abs(navTitle!.x - docTitle!.x)).toBeLessThanOrEqual(2);
-  }
+  const expectCenteredProse = async () => {
+    const gutters = await paper.evaluate(el => {
+      const column = el.querySelector<HTMLElement>(".editorial-reading-measure")!;
+      const outer = el.getBoundingClientRect();
+      const inner = column.getBoundingClientRect();
+      return {left: inner.left - outer.left, right: outer.right - inner.right, measure: inner.width};
+    });
+    expect(Math.abs(gutters.left - gutters.right)).toBeLessThanOrEqual(2);
+    return gutters.measure;
+  };
+  await expectCenteredProse();
   if(source==="bundle") {
     await expect(paper.getByRole("heading",{name:"Menghubungkan toleransi input dan keluaran",exact:true})).toBeVisible();
     await expect(paper).toContainText("Jarak keluaran selalu dua kali jarak input.");
@@ -61,14 +68,33 @@ for (const source of ["layout", "bundle"]) test(`Diktat editorial ${source} pres
     await page.screenshot({path:info.outputPath(`screenshots/diktat-${source}-${state}.png`),animations:"disabled"});
   };
   await capture("start");
+  if (source === "layout") {
+    const heading = paper.getByRole("heading", {name: /Taksir.*dengan empat potongan/});
+    await expect(heading.locator(".katex")).toHaveCount(1);
+    const isDesktop = page.viewportSize()!.width >= 1024;
+    if (!isDesktop) await page.getByRole("button", {name: "Daftar isi", exact: true}).last().click();
+    const nav = isDesktop ? page.getByRole("complementary", {name: "Daftar isi"}) : page.getByRole("dialog");
+    const link = nav.getByRole("button", {name: /Taksir.*dengan empat potongan/});
+    await expect(link.locator(".katex")).toHaveCount(1);
+    await capture("outline");
+    await link.click();
+    await expect(heading).toBeInViewport();
+    if (isDesktop) {
+      await expect(link).toHaveAttribute("aria-current", "location");
+      await page.getByRole("button", {name: "Sembunyikan menu"}).click();
+      await expect(nav).toHaveCount(0);
+      await expectCenteredProse();
+    }
+    await capture("formula-heading");
+  }
   const canScroll = await paper.evaluate(el=>el.scrollHeight > el.clientHeight);
   await paper.evaluate(el=>el.scrollTo(0,el.scrollHeight));
   await expect.poll(async()=>Number(await page.getByRole("progressbar").getAttribute("aria-valuenow"))).toBe(canScroll ? 100 : 0);
   if(source==="layout") {
     const heading=paper.locator("[data-section-idx]").last().locator("h2");
     const passed=await heading.evaluate(el=>el.getBoundingClientRect().bottom <= document.getElementById("article-paper-content")!.getBoundingClientRect().top);
-    if(passed) await expect(page.locator("header:visible").first()).toContainText("14. Ringkasan bab");
-    else await expect(page.locator("header:visible").first()).not.toContainText("14. Ringkasan bab");
+    if(passed) await expect(page.locator("header:visible").first()).toContainText("14 Ringkasan bab");
+    else await expect(page.locator("header:visible").first()).not.toContainText("14 Ringkasan bab");
   }
   await expect(paper.getByRole("link",{name:"Jelajahi materi berikutnya"})).toHaveAttribute("href","/courses/math/material");
   await expect(paper.getByRole("heading",{name:"Akhir bab",exact:true})).toBeVisible();

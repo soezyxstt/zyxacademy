@@ -65,6 +65,7 @@ import type { CourseMaterial } from "@/lib/student-course-fixtures";
 import { cn } from "@/lib/utils";
 import { getViewablePdfUrl } from "@/lib/pdf-utils";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
+import { MathText } from "@/components/course/math-text";
 import { useTutor } from "@/components/course/tutor-drawer";
 import { TermPopover } from "@/components/course/term-popover";
 import { matchTerm, type TermIndexEntry } from "@/lib/term-match";
@@ -528,15 +529,22 @@ function MaterialViewerContent({
     } catch {}
   }, []);
 
+  const scrollToArticleSection = useCallback((index: number) => {
+    const container = articleScrollRef.current;
+    const section = container?.querySelector<HTMLElement>(`[data-section-idx="${index}"]`);
+    if (!container || !section) return;
+    // Land just inside the reading edge so subpixel scroll rounding does not
+    // make the scroll observer reselect the previous outline row.
+    const top = container.scrollTop + section.getBoundingClientRect().top - container.getBoundingClientRect().top - 24;
+    container.scrollTo({ top, behavior: prefersAppReducedMotion() ? "auto" : "smooth" });
+  }, []);
+
   const jumpToArticleSection = useCallback((index: number) => {
     activeSectionIdxRef.current = index;
     setActiveSectionIdx(index);
     syncSectionUrl(index);
-    const el = document.getElementById(`diktat-section-${index}`);
-    if (el) {
-      el.scrollIntoView({ behavior: prefersAppReducedMotion() ? "auto" : "smooth", block: "start" });
-    }
-  }, [syncSectionUrl]);
+    scrollToArticleSection(index);
+  }, [scrollToArticleSection, syncSectionUrl]);
 
   const mobileTopNavConfig = useMemo(() => {
     if (!learnerMode || !isMobile || hideHeader) return null;
@@ -613,16 +621,11 @@ function MaterialViewerContent({
         initialScrolledRef.current = true;
         activeSectionIdxRef.current = targetIdx;
         setActiveSectionIdx(targetIdx);
-        const timer = setTimeout(() => {
-          const el = document.getElementById(`diktat-section-${targetIdx}`);
-          if (el) {
-            el.scrollIntoView({ behavior: prefersAppReducedMotion() ? "auto" : "smooth", block: "start" });
-          }
-        }, 80);
+        const timer = setTimeout(() => scrollToArticleSection(targetIdx), 80);
         return () => clearTimeout(timer);
       }
     }
-  }, [articleSections.length, material.kind, requestedSectionParam]);
+  }, [articleSections.length, material.kind, requestedSectionParam, scrollToArticleSection]);
 
   const visibleArticleSections = useMemo(() => {
     const query = articleTocSearchQuery.trim().toLocaleLowerCase("id");
@@ -1170,8 +1173,8 @@ function MaterialViewerContent({
                 ) : (
                   <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground/50" />
                 )}
-                <span className="min-w-0 break-words py-0.5 font-semibold leading-snug">
-                  {formatReaderTocTitle(section.title)}
+                <span className="min-w-0 flex-1 break-words py-0.5 font-semibold leading-snug">
+                  <MathText labelOnly>{formatReaderTocTitle(section.title)}</MathText>
                 </span>
               </button>
             );
@@ -1249,7 +1252,7 @@ function MaterialViewerContent({
                                 )}
                               >
                                 <p className="line-clamp-1 font-semibold">
-                                  {formatReaderTocTitle(section.title)}
+                                  <MathText labelOnly>{formatReaderTocTitle(section.title)}</MathText>
                                 </p>
                                 {snippet ? (
                                   <p className="mt-0.5 line-clamp-2 text-body-xs font-normal text-muted-foreground">
@@ -1266,13 +1269,13 @@ function MaterialViewerContent({
                 </div>
               ) : (
                 <TooltipProvider delayDuration={150}>
-                  <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
+                  <div className="editorial-reader-shell mx-auto flex w-full items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <div className="min-w-0">
                         <h1 className="truncate font-heading text-body-sm font-bold leading-tight text-foreground">
-                          {showSectionContext && articleSections[activeSectionIdx]
+                          <MathText labelOnly>{showSectionContext && articleSections[activeSectionIdx]
                             ? `${String(activeSectionIdx + 1).padStart(2, "0")} ${formatReaderTocTitle(articleSections[activeSectionIdx].title)}`
-                            : articleDisplayTitle}
+                            : articleDisplayTitle}</MathText>
                         </h1>
                       </div>
                     </div>
@@ -1376,7 +1379,7 @@ function MaterialViewerContent({
           </SheetContent>
         </Sheet>
 
-        <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1">
+        <div className="editorial-reader-shell mx-auto flex min-h-0 w-full flex-1">
           <div className="flex min-w-0 flex-1 flex-col">
             <div
               id="article-paper-content"
@@ -1384,7 +1387,7 @@ function MaterialViewerContent({
               data-theme={theme}
               className="w-full flex-1 overflow-y-auto bg-background text-foreground transition-colors duration-300"
             >
-              <div className={cn("article-editorial max-w-[66ch] px-3.5 sm:px-6 lg:px-8 pt-3.5 sm:pt-6 pb-8 space-y-4 sm:space-y-6", !isArticleTocOpen && "mx-auto")}>
+              <div className={cn("article-editorial editorial-reading-measure px-3.5 pt-3.5 pb-8 sm:px-6 sm:pt-6 lg:px-8", material.docCategory === "diktat" ? "diktat-editorial" : "space-y-4 sm:space-y-6")}>
                 {/* Continuous Sections */}
                 {articleSections.length > 0 ? (
                   articleSections.map((section, idx) => {
@@ -1400,7 +1403,7 @@ function MaterialViewerContent({
                               {String(idx + 1).padStart(2, "0")}
                             </span>
                             <h2 className="font-heading text-reading-major font-bold text-foreground">
-                              {section.title}
+                              <MathText labelOnly>{section.title}</MathText>
                             </h2>
                           </div>
 
@@ -1468,7 +1471,7 @@ function MaterialViewerContent({
             </div>
           </div>
           {isArticleTocOpen && !isMobile && (
-            <aside className="hidden w-64 shrink-0 overflow-hidden border-l border-border/60 md:flex md:flex-col lg:w-68">
+            <aside className="hidden w-64 shrink-0 overflow-hidden border-l border-border/60 md:flex md:flex-col lg:w-68" aria-label={t("reader.tableOfContents")}>
               <div className="group/toc flex items-center gap-2 border-b border-border/60 px-3 py-1.5">
                 <h2 className="min-w-0 flex-1 text-body-sm font-semibold group-has-[[data-search-expanded=true]]/toc:sr-only">{t("reader.tableOfContents")}</h2>
                 {articleTocPosition}
