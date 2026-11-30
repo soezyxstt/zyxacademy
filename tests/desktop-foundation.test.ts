@@ -540,7 +540,7 @@ describe("desktop Tauri configuration invariants", () => {
   test("desktop startup uses minimal splash and fast static edge probe before revealing offline shell", () => {
     const html = readFileSync(join(process.cwd(), "apps", "desktop", "dist", "index.html"), "utf8");
     expect(html).toContain('id="startup-splash"');
-    expect(html).toContain('id="offline-shell" class="offline-shell hidden"');
+    expect(html).toMatch(/id="offline-shell"[^>]+class="offline-shell hidden"/);
     expect(html).toContain("/favicon.ico?zyx-connect=");
     expect(html).not.toContain("/api/auth/get-session");
   });

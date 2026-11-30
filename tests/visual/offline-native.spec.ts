@@ -13,7 +13,7 @@ type Scenario = "populated" | "empty" | "expired" | "unsupported";
 
 test.beforeAll(() => { execFileSync(process.execPath, ["scripts/build-native-offline.mjs"], { cwd: process.cwd(), stdio: "pipe", env: { ...process.env, ZYX_APP_CHANNEL: "nightly" } }); });
 
-async function launch(page: Page, platform: Platform, theme: "light" | "dark", locale: "id" | "en" = "id", scenario: Scenario = "populated", connection: "offline" | "online" | "stalled" | "recovery" = "offline") {
+async function launch(page: Page, platform: Platform, theme: "light" | "dark", locale: "id" | "en" = "id", scenario: Scenario = "populated", connection: "offline" | "online" | "stalled" | "recovery" | "warming" | "retry-once" = "offline") {
   const stalledOnline = connection === "stalled";
   const now = Date.now(); const scopeKey = JSON.stringify([environment, "fixture-student", locale]);
   const library = {
@@ -53,8 +53,19 @@ async function launch(page: Page, platform: Platform, theme: "light" | "dark", l
   page.on("response", response => { if (response.status() >= 400) failures.push(`${response.status()} ${response.url()}`); });
   await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
   await page.addInitScript(({ platform, library, records, scenario, environment, connection }) => {
-    const state = { library: scenario === "empty" ? null : library, records: scenario === "empty" ? [] : records, online: connection !== "offline", requests: [] as unknown[], mode: connection === "stalled" || connection === "online" ? "stalled" : "network" };
+    const state = { library: scenario === "empty" ? null : library, records: scenario === "empty" ? [] : records, online: connection !== "offline" && connection !== "warming", requests: [] as unknown[], mode: connection === "stalled" || connection === "online" ? "stalled" : "network" };
     Object.defineProperty(navigator, "onLine", { configurable: true, get: () => state.online });
+    if (connection === "retry-once") {
+      const originalFetch = window.fetch.bind(window);
+      let failed = false;
+      window.fetch = (input, init) => {
+        if (!failed && String(input).includes("zyx-connect=")) {
+          failed = true;
+          return Promise.reject(new Error("Cold network not ready"));
+        }
+        return originalFetch(input, init);
+      };
+    }
     Object.defineProperty(navigator, "userAgent", { configurable: true, get: () => platform === "desktop" ? "Mozilla/5.0 Windows WebView2" : "ZyxMobileApp/1 (nightly)" });
     const summary = (record: Record<string, unknown>) => { const { sections: _sections, ...meta } = record; return meta; };
     const store = {
@@ -120,7 +131,7 @@ async function launch(page: Page, platform: Platform, theme: "light" | "dark", l
     await shell?.ready;
     return Boolean(shell);
   });
-  if (scenario !== "unsupported") await expect(page.locator("#offline-library-v2")).toBeVisible();
+  if (connection !== "warming" && connection !== "retry-once" && !(connection === "stalled" && platform === "android") && scenario !== "unsupported") await expect(page.locator("#offline-library-v2")).toBeVisible();
   return { failures, records, probes: () => probes, releaseProbe: async () => { await releaseProbe?.(); } };
 }
 
@@ -247,6 +258,7 @@ test("desktop opens cached readings after the startup probe times out", async ({
 test("Android startup probe completion does not redirect an open reader", async ({ page }, info) => {
   const { failures, probes, releaseProbe } = await launch(page, "android", "light", "id", "populated", "stalled");
   await expect.poll(probes).toBe(1);
+  await page.getByRole("button", { name: "Buka bacaan tersimpan", exact: true }).click();
   await page.locator("#reading-list .reading-open").filter({ hasText: "Limit fungsi" }).click();
   await expect(page.locator("#reader-body .katex")).toBeVisible();
   await releaseProbe();
@@ -296,5 +308,28 @@ for (const theme of ["light", "dark"] as const) {
     });
     await route.click();
     await expect(page).toHaveURL(`${environment}/dashboard/schedule`);
+  });
+}
+
+for (const platform of ["desktop", "android"] as const) {
+  test(`${platform} cold start does not flash the offline library during network initialization`, async ({ page }, info) => {
+    const { failures, probes } = await launch(page, platform, "dark", "en", "populated", "warming");
+    await expect(page.getByText("Connecting...", { exact: true })).toBeVisible();
+    await expect(page.locator("#offline-shell")).toBeHidden();
+    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(29, 29, 29)");
+    await capture(page, info, `native-${platform}-connecting-dark`, failures);
+    await page.evaluate(() => {
+      (window as unknown as { __offlineNativeFixture: { online: boolean } }).__offlineNativeFixture.online = true;
+      window.dispatchEvent(new Event("online"));
+    });
+    await expect(page.getByRole("heading", { name: "Zyx online app" })).toBeVisible();
+    expect(probes()).toBe(1);
+  });
+
+  test(`${platform} retries one cold-start request failure without entering offline mode`, async ({ page }) => {
+    const { probes } = await launch(page, platform, "light", "en", "populated", "retry-once");
+    await expect(page.locator("#offline-shell")).toBeHidden();
+    await expect(page.getByRole("heading", { name: "Zyx online app" })).toBeVisible();
+    expect(probes()).toBe(1);
   });
 }

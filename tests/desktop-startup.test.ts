@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { runNativeStartup } from "../lib/offline/native-startup";
 import { runInNewContext } from "node:vm";
 
 const shell = readFileSync(join(process.cwd(), "apps/desktop/dist/index.html"), "utf8");
@@ -56,7 +57,13 @@ function startShell(options: {
   }
   const navigator = { onLine: options.online ?? true, language: "en", userAgent: "ZyxDesktop nightly" };
   const listeners = new Map<string, () => unknown>();
-  const timers = new Map<number, { callback: () => void; delay: number }>();
+  const timers = new Map<number, { callback: () => void; delay: number; due: number }>();
+  let clockNow = 0;
+  const schedule = (callback: () => void, delay: number) => {
+    const id = ++nextTimer;
+    timers.set(id, { callback, delay, due: clockNow + delay });
+    return id;
+  };
   const requests: Array<{ url: string; init: RequestInit }> = [];
   const navigations: string[] = [];
   let nextTimer = 0;
@@ -66,12 +73,13 @@ function startShell(options: {
       return { items: [], totalBytes: 0 };
     } } },
     addEventListener: (name: string, callback: () => unknown) => listeners.set(name, callback),
-    setTimeout: (callback: () => void, delay: number) => {
-      const id = ++nextTimer;
-      timers.set(id, { callback, delay });
-      return id;
-    },
+    setTimeout: schedule,
     clearTimeout: (id: number) => timers.delete(id),
+    zyxNativeStartup: (options: Parameters<typeof runNativeStartup>[0]) => runNativeStartup(options, {
+      now: () => clockNow,
+      setTimeout: (callback, ms) => schedule(callback, ms) as unknown as ReturnType<typeof setTimeout>,
+      clearTimeout: (timer) => { timers.delete(timer as unknown as number); },
+    }),
     location: { replace: (url: string) => navigations.push(url) },
     localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
     scrollTo: () => {},
@@ -93,6 +101,18 @@ function startShell(options: {
   });
   return {
     navigator, timers, requests, navigations,
+    advance: async (ms: number) => {
+      const end = clockNow + ms;
+      for (;;) {
+        const entry = [...timers.entries()].sort(([, a], [, b]) => a.due - b.due)[0];
+        if (!entry || entry[1].due > end) break;
+        clockNow = entry[1].due;
+        timers.delete(entry[0]);
+        entry[1].callback();
+        await settle();
+      }
+      clockNow = end;
+    },
     element: (id: string) => elements.get(id)!,
     click: (id: string) => elements.get(id)!.handlers.get("click")?.(),
     event: (name: string) => listeners.get(name)?.(),
@@ -125,6 +145,8 @@ describe("desktop launch connection state", () => {
   test("a disconnected device opens saved readings without sending a probe", async () => {
     const app = startShell({ online: false });
     await settle();
+    expect(app.element("startup-splash").classList.contains("hidden")).toBe(false);
+    await app.advance(900);
     expect(app.requests).toEqual([]);
     expect(app.navigations).toEqual([]);
     expect(app.element("offline-indicator").textContent).toBe("Offline");
@@ -134,18 +156,23 @@ describe("desktop launch connection state", () => {
 
   test("an unavailable server does not claim the device is offline and allows retry", async () => {
     let attempts = 0;
+    let recovered = false;
     const app = startShell({ fetch: async () => {
       attempts += 1;
-      if (attempts === 1) throw new Error("Network request failed");
+      if (!recovered) throw new Error("Network request failed");
       return { type: "opaque", ok: false };
     } });
     await settle();
     expect(app.element("offline-indicator").textContent).toBe("");
+    await app.advance(2300);
     expect(app.element("title").textContent).toBe("Zyx could not be opened");
     expect(app.navigations).toEqual([]);
+    const startupAttempts = attempts;
+    expect(startupAttempts).toBeGreaterThan(1);
+    recovered = true;
     app.click("retry-button");
     await settle();
-    expect(attempts).toBe(2);
+    expect(attempts).toBe(startupAttempts + 1);
     expect(app.navigations).toEqual(["https://staging.zyxacademy.com/api/entry-redirect?native=1"]);
   });
 
@@ -156,8 +183,7 @@ describe("desktop launch connection state", () => {
     await settle();
     const timeout = [...app.timers.values()].find((timer) => timer.delay === 3500);
     expect(timeout).toBeDefined();
-    timeout!.callback();
-    await settle();
+    await app.advance(3500);
     expect(app.navigations).toEqual([]);
     expect(app.element("offline-indicator").textContent).toBe("");
     expect(app.element("library-section").classList.contains("hidden")).toBe(false);
@@ -172,8 +198,7 @@ describe("desktop launch connection state", () => {
     expect(app.requests).toHaveLength(0);
     const deadline = [...app.timers.values()].find(timer => timer.delay === 3500);
     expect(deadline).toBeDefined();
-    deadline!.callback();
-    await settle();
+    await app.advance(3500);
     expect(app.element("library-section").classList.contains("hidden")).toBe(false);
     origin.resolve("https://staging.zyxacademy.com");
     await settle();
@@ -184,7 +209,7 @@ describe("desktop launch connection state", () => {
   test("choosing saved readings during launch prevents automatic navigation", async () => {
     const probe = deferred<ProbeResponse>();
     const app = startShell({ fetch: () => probe.promise });
-    app.click("refresh-library-btn");
+    app.click("startup-open-library");
     await settle();
     expect(app.element("library-section").classList.contains("hidden")).toBe(false);
     probe.resolve({ type: "opaque", ok: false });
@@ -197,6 +222,7 @@ describe("desktop launch connection state", () => {
   test("reconnect checks the server and keeps saved readings open", async () => {
     const probe = deferred<ProbeResponse>();
     const app = startShell({ online: false, fetch: () => probe.promise });
+    await app.advance(900);
     app.navigator.onLine = true;
     app.event("online");
     await settle();
@@ -217,6 +243,7 @@ describe("desktop launch connection state", () => {
     app.event("offline");
     probe.resolve({ type: "opaque", ok: false });
     await settle();
+    await app.advance(2300);
     expect(app.navigations).toEqual([]);
     expect(app.element("offline-indicator").textContent).toBe("Offline");
   });
@@ -224,11 +251,14 @@ describe("desktop launch connection state", () => {
   test("reconnect aborts the old probe and ignores its late failure after the new probe succeeds", async () => {
     const staleProbe = deferred<ProbeResponse>();
     let attempts = 0;
-    const app = startShell({ fetch: async () => {
+    const app = startShell({ online: false, fetch: async () => {
       attempts += 1;
       if (attempts === 1) return staleProbe.promise;
       return { type: "opaque", ok: false };
     } });
+    await app.advance(900);
+    app.navigator.onLine = true;
+    app.event("online");
     await settle();
     app.navigator.onLine = false;
     app.event("offline");
@@ -249,7 +279,10 @@ describe("desktop launch connection state", () => {
     const staleProbe = deferred<ProbeResponse>();
     const freshProbe = deferred<ProbeResponse>();
     let attempts = 0;
-    const app = startShell({ fetch: () => ++attempts === 1 ? staleProbe.promise : freshProbe.promise });
+    const app = startShell({ online: false, fetch: () => ++attempts === 1 ? staleProbe.promise : freshProbe.promise });
+    await app.advance(900);
+    app.navigator.onLine = true;
+    app.event("online");
     await settle();
     app.navigator.onLine = false;
     app.event("offline");
