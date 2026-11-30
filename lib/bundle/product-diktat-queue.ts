@@ -63,11 +63,11 @@ async function lockImport(tx: Transaction, importId: string) {
 }
 
 /** Register before loading the staged ZIP. The UUID is globally bound to actor and target. */
-export async function registerLegacyPdfRequest(input: LegacyPdfRequest, now?: Date): Promise<LegacyPdfRequestOutcome> {
-  await assertAuthoringActor(db, input.requestedBy, { roles: ["admin"], error: "PRODUCT_DIKTAT_REQUEST_FORBIDDEN" });
+export async function registerLegacyPdfRequest(input: LegacyPdfRequest, now?: Date, requireLegacyAdmin = false): Promise<LegacyPdfRequestOutcome> {
+  await assertAuthoringActor(db, input.requestedBy, { roles: ["admin"], requireLegacyAdmin, error: "PRODUCT_DIKTAT_REQUEST_FORBIDDEN" });
   assertRequestScope(input);
   return db.transaction(async tx => {
-    await assertAuthoringActor(tx, input.requestedBy, { roles: ["admin"], error: "PRODUCT_DIKTAT_REQUEST_FORBIDDEN", lock: true });
+    await assertAuthoringActor(tx, input.requestedBy, { roles: ["admin"], requireLegacyAdmin, error: "PRODUCT_DIKTAT_REQUEST_FORBIDDEN", lock: true });
     const row = await lockImport(tx, input.importId);
     const at = now ?? new Date();
     await tx.insert(auditMutasi).values({ id: requestAuditId(input.requestId), actorId: input.requestedBy, entityType: REQUEST_TYPE, entityId: input.importId, action: "registered", correlationId: input.requestId, afterSnapshot: { productId: input.productId, revision: input.expectedRevision }, createdAt: at }).onConflictDoNothing();
@@ -164,9 +164,9 @@ export async function claimQueuedLegacyPdfAttempt(tx: Transaction, binding: Atte
 }
 
 /** Reserve the evidence and revision binding before any event is sent. */
-export async function reserveLegacyDiktatPdfAttempt(input: { snapshot: Snapshot; bundle: Bundle; productId: string; requestedBy: string; requestId: string; now?: Date }) {
+export async function reserveLegacyDiktatPdfAttempt(input: { snapshot: Snapshot; bundle: Bundle; productId: string; requestedBy: string; requestId: string; now?: Date; preserveReady?: boolean; requireLegacyAdmin?: boolean }) {
   const { snapshot, bundle, productId, requestedBy } = input;
-  await assertAuthoringActor(db, requestedBy, { roles: ["admin"], error: "PRODUCT_DIKTAT_REQUEST_FORBIDDEN" });
+  await assertAuthoringActor(db, requestedBy, { roles: ["admin"], requireLegacyAdmin: input.requireLegacyAdmin, error: "PRODUCT_DIKTAT_REQUEST_FORBIDDEN" });
   const diktat = bundle.products.find(product => product.productType === "diktat" && product.id === productId);
   if (!diktat || diktat.productType !== "diktat") throw new Error("PRODUCT_DIKTAT_NOT_FOUND");
   const article = bundle.products.find(product => product.productType === "article" && product.id === diktat.sourceArticleId);
@@ -175,7 +175,7 @@ export async function reserveLegacyDiktatPdfAttempt(input: { snapshot: Snapshot;
   const request: LegacyPdfRequest = { requestId: input.requestId, importId: snapshot.id, productId, requestedBy, expectedRevision: snapshot.checksum };
   assertRequestScope(request);
   const result = await db.transaction(async tx => {
-    await assertAuthoringActor(tx, requestedBy, { roles: ["admin"], error: "PRODUCT_DIKTAT_REQUEST_FORBIDDEN", lock: true });
+    await assertAuthoringActor(tx, requestedBy, { roles: ["admin"], requireLegacyAdmin: input.requireLegacyAdmin, error: "PRODUCT_DIKTAT_REQUEST_FORBIDDEN", lock: true });
     await lockImport(tx, snapshot.id);
     const now = input.now ?? new Date();
     const state = await readRequestOutcome(tx, request);
@@ -187,6 +187,13 @@ export async function reserveLegacyDiktatPdfAttempt(input: { snapshot: Snapshot;
     const [current] = await tx.select().from(imporBundle).where(eq(imporBundle.id, snapshot.id)).limit(1);
     if (!current || current.version !== snapshot.version || current.bundleType !== snapshot.bundleType || current.bundleId !== snapshot.bundleId || current.courseId !== snapshot.courseId) return writeRequestOutcome(tx, request, { outcome: "rejected", error: "PRODUCT_DIKTAT_SNAPSHOT_CONFLICT" }, now);
     const [existing] = await tx.select().from(buktiPdfBundle).where(and(eq(buktiPdfBundle.imporBundleId, snapshot.id), eq(buktiPdfBundle.productId, productId), eq(buktiPdfBundle.diktatHash, diktat.generationHash), eq(buktiPdfBundle.printProfile, PRODUCT_DIKTAT_PRINT_PROFILE))).limit(1);
+    // Automatic MCP requests must not displace a fully bound, current print proof.
+    // The explicit Admin web rerender retains its existing behavior.
+    if (input.preserveReady && existing?.status === "ready" && existing.rendererVersion === PRODUCT_DIKTAT_RENDERER_VERSION
+      && existing.articleVersion === article.version && existing.articleHash === article.generationHash
+      && existing.storageKey && !existing.failureCode && existing.pageCount && existing.pageCount >= 1 && existing.pageCount <= 4) {
+      return writeRequestOutcome(tx, request, { outcome: "accepted", attemptId: existing.id, duplicate: true }, now);
+    }
     if (existing?.status === "pending" && !isExpiredLegacyPdfAttempt(existing, now)) {
       const [audit] = await tx.select().from(auditMutasi).where(eq(auditMutasi.id, existing.id)).limit(1);
       // The original actor owns the event, but another admin can observe the same attempt.

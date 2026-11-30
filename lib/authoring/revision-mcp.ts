@@ -5,9 +5,11 @@ import { z } from "zod";
 import { registerOperationDescriptor } from "@/lib/admin-mcp/operation-contracts";
 import { requireMcpScope, type McpPrincipal } from "./mcp-auth";
 import { insufficientScopeChallenge } from "./mcp-oauth";
-import { issueMcpRunToken, verifyMcpExecutionBootstrap } from "./mcp-workflows";
+import { issueMcpRunToken, readMcpRunToken, verifyMcpExecutionBootstrap } from "./mcp-workflows";
 import { projectRevisionResponse, type RevisionContextOptions } from "./revision-response";
 import { authoringFailureDiagnostics } from "./diagnostics";
+import type { LegacyPdfRequest } from "@/lib/bundle/product-diktat-queue";
+import type { LegacyDiktatPdfDispatchResult } from "@/lib/bundle/product-diktat-request";
 
 export const REVISION_MCP_LIMITS = { operations: 128, releaseEntries: 16, entityIds: 256, requestBytes: 524_288 } as const;
 const identifier = z.string().trim().min(1).max(256).regex(/^[^\u0000-\u001f]+$/);
@@ -47,6 +49,7 @@ type Ports = {
   assertActor(actorId: string): Promise<void>;
   verifyBootstrap: typeof verifyMcpExecutionBootstrap;
   invoke(method: RevisionServiceMethod, input: Record<string, unknown>): Promise<unknown>;
+  requestLegacyPdf(scope: LegacyPdfRequest): Promise<LegacyDiktatPdfDispatchResult>;
 };
 const defaults: Ports = {
   async assertActor(actorId) {
@@ -54,6 +57,10 @@ const defaults: Ports = {
     await assertAuthoringActor(db, actorId, { roles: ["admin"], requireLegacyAdmin: true, error: "AUTHORING_MCP_ADMIN_REQUIRED" });
   },
   verifyBootstrap: verifyMcpExecutionBootstrap,
+  async requestLegacyPdf(scope) {
+    const { requestLegacyDiktatPdf } = await import("@/lib/bundle/product-diktat-request");
+    return requestLegacyDiktatPdf(scope, { preserveReady: true, requireLegacyAdmin: true });
+  },
   async invoke(method, input) {
     const service = await import("./revision-service");
     const execute = service[method] as unknown as (input: Record<string, unknown>) => Promise<unknown>;
@@ -67,11 +74,12 @@ function result(payload: Record<string, unknown>, isError = false): CallToolResu
 function failure(error: unknown): CallToolResult {
   const message = error instanceof Error ? error.message : "";
   const rawCode = message.split(":", 1)[0];
-  const code = error instanceof z.ZodError ? "REVISION_INPUT_INVALID" : /^(?:AUTHORING_MCP|REVISION|IDEA_BUNDLE|PRODUCT_BUNDLE|PRODUCT_REVIEW|PRODUCT_V[345]|SOLUTION_COLLECTION)_[A-Z0-9_]+$/.test(rawCode) ? rawCode : "REVISION_REQUEST_FAILED";
+  const code = error instanceof z.ZodError ? "REVISION_INPUT_INVALID" : /^(?:AUTHORING_MCP|REVISION|IDEA_BUNDLE|PRODUCT_BUNDLE|PRODUCT_DIKTAT|PRODUCT_REVIEW|PRODUCT_V[345]|SOLUTION_COLLECTION)_[A-Z0-9_]+$/.test(rawCode) ? rawCode : "REVISION_REQUEST_FAILED";
   const scope = code === "AUTHORING_MCP_SCOPE_REQUIRED" ? message.slice(message.indexOf(":") + 1).trim() : undefined;
   const requiredScope = scope && /^authoring:(read|stage|review|publish|withdraw)$/.test(scope) ? scope : undefined;
   const remediation = requiredScope ? "Reauthorize this client with the required scope and retry with fresh consent."
     : /BOOTSTRAP|TOKEN|SESSION/.test(code) ? "Read workflow.get_playbook for the matching Idea or Product stage and pass its fresh bootstrapToken from this account and session."
+    : /^PRODUCT_DIKTAT_/.test(code) ? "Read authoring.get_edit_context and plan_release for this exact Product and PDF status. After an uncertain outcome keep the same requestId; use a new requestId only after a terminal retryable failure."
     : /STALE|CONFLICT|PLAN_CHANGED/.test(code) ? "Read authoring.get_edit_context again, reconcile the returned revision, and rerun authoring.plan_release before retrying."
     : /LIMIT|TOO_LARGE/.test(code) ? "Split the change into requests within the advertised limits. After every accepted patch, use its returned successor importId and revision. A release supports at most 16 exact entries."
     : /VERSION|PROFILE/.test(code) ? "Use an Idea or learning Product Bundle V3 or newer. Revision editing does not support V1 or V2."
@@ -166,6 +174,29 @@ export function registerRevisionTools(server: McpServer, principal: McpPrincipal
   register("authoring.plan_release", z.object(release), "read", "Plan an atomic release manifest across Idea and Product V3+ draft revisions, including mixed V3/V4/V5 references. Returns exact blockers, affected evidence and a planHash; never publishes.", async ({ entries, bootstrapTokens }) => {
     for (const item of entries) { verify(item.kind, bootstrapTokens[item.kind]); await readContext(item); }
     return ports.invoke("planRevisionRelease", { actorId, entries: entries.map(({ importId, expectedRevision }) => ({ importId, expectedRevision })) });
+  });
+  register("authoring.request_legacy_diktat_pdf", z.object({
+    importId: identifier, expectedRevision: revision, productId: identifier, bootstrapToken: bootstrap, runToken: bootstrap,
+    requestId: z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/),
+  }), "stage", "Queue official PDF evidence for the exact linked Diktat of a staged V3 chapter revision. Bind the fresh Product bootstrap and current execution runToken from get_edit_context. Retry an uncertain request with the same UUID; inspect readiness separately. It neither approves nor publishes.", async input => {
+    const run = readMcpRunToken(input.runToken);
+    if (run.workflow !== "idea_product") throw new Error("AUTHORING_MCP_WORKFLOW_MISMATCH");
+    const checked = ports.verifyBootstrap({ actorId, sessionId: principal.sessionId, bootstrapToken: input.bootstrapToken, run, requiredStage: "product", expectedWorkflow: "idea_product", requireBoundRun: true });
+    if (checked.mode !== "verified") throw new Error("AUTHORING_MCP_BOOTSTRAP_REQUIRED");
+    const target = { entityType: "diktat", entityId: input.productId };
+    const current = await readContext({ kind: "product", importId: input.importId, expectedRevision: input.expectedRevision, responseMode: "compact", target });
+    if ("version" in current && current.version === 4) throw new Error("PRODUCT_V4_TRUSTED_VERIFICATION_REQUIRED");
+    if (!("version" in current) || current.version !== 3 || !("status" in current) || current.status !== "draft" || !("schemaVersion" in current) || current.schemaVersion !== "product-bundle.v3") throw new Error("PRODUCT_DIKTAT_RENDER_DRAFT_REQUIRED");
+    if (!("draftLineage" in current) || !current.draftLineage || !("scope" in current) || !current.scope || typeof current.scope !== "object" || !("stagingRunId" in current) || current.stagingRunId !== run.runId) throw new Error("PRODUCT_DIKTAT_SCOPE_MISMATCH");
+    const scope = current.scope as Record<string, unknown>;
+    if (!run.chapterId || run.examScope || scope.examScope || scope.chapterId !== run.chapterId || (scope.artifactCourseId ?? scope.courseId) !== run.courseId) throw new Error("PRODUCT_DIKTAT_SCOPE_MISMATCH");
+    // Also require the selected entity to be in the observed immutable archive.
+    projectRevisionResponse(current, { responseMode: "compact", target });
+    const result = await ports.requestLegacyPdf({ importId: input.importId, requestedBy: actorId, expectedRevision: input.expectedRevision, productId: input.productId, requestId: input.requestId });
+    if ("queueUnavailable" in result) throw new Error("PRODUCT_DIKTAT_PDF_QUEUE_UNAVAILABLE");
+    if (result.outcome === "rejected") throw new Error(result.error);
+    if (result.outcome !== "accepted") throw new Error("PRODUCT_DIKTAT_PDF_REQUEST_UNRESOLVED");
+    return { ...result, importId: input.importId, productId: input.productId, revision: input.expectedRevision };
   });
   register("authoring.prepare_revision_verification", z.object(release), "stage", "Explicitly prepare server-attested prospective Idea references for trusted V4 verification within an exact mixed release. This stage write binds candidate snapshots and reports invalidated evidence; it never reviews or publishes. Planning itself remains read-only.", async ({ entries, bootstrapTokens }) => {
     for (const item of entries) { verify(item.kind, bootstrapTokens[item.kind]); await readContext(item); }

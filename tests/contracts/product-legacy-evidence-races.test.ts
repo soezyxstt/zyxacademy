@@ -47,6 +47,7 @@ const { provisionPenggunaForNewUser } = await import("@/lib/auth/authorization")
 const { generateProductDiktatPdfEvidence } = await import("@/lib/compute/product-diktat-inspector");
 const { registerLegacyPdfRequest, getLegacyPdfRequestOutcome, rejectLegacyPdfRequest, listProcessingLegacyPdfRequests, reserveLegacyDiktatPdfAttempt, failLegacyDiktatPdfEnqueue, LEGACY_PDF_ATTEMPT_TIMEOUT_MINUTES, LEGACY_PDF_REQUEST_TIMEOUT_MINUTES } = await import("@/lib/bundle/product-diktat-queue");
 const { selectDiktatPdfStatus } = await import("@/lib/bundle/product-diktat-evidence");
+const { requestLegacyDiktatPdf } = await import("@/lib/bundle/product-diktat-request");
 const { evaluateProductBundleQualityPolicy, evaluateProductBundleReviewAndPdfGate } = await import("@/lib/bundle/product-review-gate");
 const pdf = new TextEncoder().encode("%PDF-1.7 synthetic parser fixture");
 const request = { importId, requestedBy: "admin-1", exactLegacyDraft: { runId, expectedChecksum: checksum }, verifyReadback: true, storageProvider: store };
@@ -462,4 +463,61 @@ test("worker retries and replays the same ID without replacing its evidence", as
   const replay = await generateProductDiktatPdfEvidence({ ...queuedRequest, attemptId, renderer: async () => { throw new Error("must not render"); } });
   expect(replay).toMatchObject({ status: "ready", evidenceId: attemptId });
   expect(objects.size).toBe(1);
+});
+
+test("the shared admin request path queues one exact worker, completes official evidence, and preserves it on retry", async () => {
+  const scope = requestScope();
+  const dispatched: Array<Omit<typeof scope, "requestId"> & { attemptId: string }> = [];
+  const send = async (event: (typeof dispatched)[number]) => { dispatched.push(event); };
+  const requestPdf = (input: typeof scope) => requestLegacyDiktatPdf(input, { preserveReady: true, requireLegacyAdmin: true, send });
+  const first = await requestPdf(scope);
+  if (first.outcome !== "accepted") throw new Error("QUEUE_FIXTURE_REQUIRED");
+  expect(first.duplicate).toBe(false);
+  expect(dispatched).toEqual([{ importId, productId: "diktat", requestedBy: "admin-1", expectedRevision: checksum, attemptId: first.attemptId }]);
+  const originalAudit = (await testDb.select().from(schema.auditMutasi)).filter(row => row.correlationId === scope.requestId || row.id === first.attemptId);
+  expect(originalAudit).toHaveLength(3);
+  expect(originalAudit.every(row => row.actorId === "admin-1" && row.entityId === importId)).toBe(true);
+
+  expect(await requestPdf(scope)).toEqual({ ...first, duplicate: true });
+  expect(dispatched).toHaveLength(1);
+  const rendered = await generateProductDiktatPdfEvidence({ ...dispatched[0], storageProvider: store, renderer: async () => pdf, verifyReadback: true });
+  expect(rendered.status).toBe("ready");
+  const written = await testDb.select().from(schema.buktiPdfBundle);
+  expect(written).toHaveLength(1);
+  expect(written[0]).toMatchObject({ id: first.attemptId, status: "ready", pageCount: 1, articleHash, diktatHash });
+  expect((await snapshot()).status).toBe("draft");
+
+  const fresh = requestScope();
+  expect(await requestPdf(fresh)).toEqual({ requestId: fresh.requestId, outcome: "accepted", attemptId: first.attemptId, duplicate: true });
+  expect(dispatched).toHaveLength(1);
+  expect(await testDb.select().from(schema.buktiPdfBundle)).toEqual(written);
+  const after = (await testDb.select().from(schema.auditMutasi)).filter(row => row.correlationId === scope.requestId || row.id === first.attemptId);
+  expect(after.sort((a, b) => a.id.localeCompare(b.id))).toEqual(originalAudit.sort((a, b) => a.id.localeCompare(b.id)));
+  expect((await snapshot()).status).toBe("draft");
+});
+
+test("the shared request path denies inactive and stale callers, V4, and nonexistent Product targets without queueing evidence", async () => {
+  const dispatched: unknown[] = [];
+  const send = async (input: unknown) => { dispatched.push(input); };
+  const legacy = requestScope();
+  await testDb.update(schema.pengguna).set({ status: "suspended" }).where(eq(schema.pengguna.id, "admin-1"));
+  await expect(requestLegacyDiktatPdf(legacy, { preserveReady: true, requireLegacyAdmin: true, send })).rejects.toThrow("PRODUCT_DIKTAT_REQUEST_FORBIDDEN");
+  await testDb.update(schema.pengguna).set({ status: "active" }).where(eq(schema.pengguna.id, "admin-1"));
+
+  // A canonical admin membership alone cannot request a trusted legacy worker.
+  await testDb.update(schema.user).set({ role: "tutor" }).where(eq(schema.user.id, "admin-1"));
+  await expect(requestLegacyDiktatPdf(legacy, { preserveReady: true, requireLegacyAdmin: true, send })).rejects.toThrow("PRODUCT_DIKTAT_REQUEST_FORBIDDEN");
+  await testDb.update(schema.user).set({ role: "admin" }).where(eq(schema.user.id, "admin-1"));
+
+  const stale = { ...requestScope(), expectedRevision: "f".repeat(64) };
+  expect(await requestLegacyDiktatPdf(stale, { preserveReady: true, requireLegacyAdmin: true, send })).toEqual({ requestId: stale.requestId, outcome: "rejected", error: "PRODUCT_BUNDLE_STALE_CONTEXT" });
+  const missing = { ...requestScope(), productId: "other-diktat" };
+  expect(await requestLegacyDiktatPdf(missing, { preserveReady: true, requireLegacyAdmin: true, send })).toEqual({ requestId: missing.requestId, outcome: "rejected", error: "PRODUCT_DIKTAT_NOT_FOUND" });
+  await testDb.update(schema.imporBundle).set({ version: 4 }).where(eq(schema.imporBundle.id, importId));
+  const v4 = requestScope();
+  expect(await requestLegacyDiktatPdf(v4, { preserveReady: true, requireLegacyAdmin: true, send })).toEqual({ requestId: v4.requestId, outcome: "rejected", error: "PRODUCT_V4_TRUSTED_VERIFICATION_REQUIRED" });
+
+  expect(dispatched).toHaveLength(0);
+  expect(await testDb.select().from(schema.buktiPdfBundle)).toHaveLength(0);
+  expect((await testDb.select().from(schema.auditMutasi)).filter(row => row.entityType === "product_diktat_pdf_attempt")).toHaveLength(0);
 });

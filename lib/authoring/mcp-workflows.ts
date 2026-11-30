@@ -1372,6 +1372,11 @@ export function flexibleRevisionContract(kind?: "idea" | "product") {
     createRequiredInputs: ["kind", "baseImportId", "expectedRevision", "bootstrapToken"],
     patchRequiredInputs: ["kind", "importId", "expectedRevision", "bootstrapToken", "operations"],
     ...(kind !== "idea" ? {
+      legacyDiktatPdf: {
+        tool: "authoring.request_legacy_diktat_pdf", scopes: ["authoring:read", "authoring:stage"],
+        input: ["importId", "expectedRevision", "productId", "bootstrapToken", "runToken", "requestId"],
+        boundary: "An active authorized admin can queue the official linked Diktat PDF only for an exact Product V3 chapter revision draft. get_edit_context supplies the current runToken; productId is the stable Diktat ID. Use the same UUID after an uncertain result. An accepted request is not proof or approval; read exact readiness and plan_release before publishing separately. V4 uses its trusted verifier.",
+      },
       derivedContentReviews: {
         input: "Optional derivedContentReviews on patch_revision: 1..100 entries {entityId, sourceArticleId, expectedArticleHash, unitIds, notes}. The hash is the current 64-character lowercase SHA-256; unitIds are 1..100 unique stable IDs; notes are 20..2000 trimmed characters. operations may be empty when reviews are present.",
         permission: "Requires authoring:review as well as authoring:stage. The actor explicitly confirms the selected derived units against the exact current Article hash; other stale units remain blocked. Normal verification and release review still apply.",
