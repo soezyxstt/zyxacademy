@@ -8,6 +8,7 @@ import { computeIdeaBundleChecksum, serializeDeterministically, validateIdeaBund
 import { computeProductBundleChecksum, parseProductBundle, productEntitySchema, type ProductEntity, type ProductDependency } from "@/lib/bundle/product-validator";
 import { buildLocalVerificationFixture } from "../../scripts/authoring/local-verification-fixture";
 import { assessDerivedContent } from "@/lib/authoring/revision-derived";
+import { requiredDocumentBlockTypes, requiredPerIdeaBlockTypes } from "@/lib/materials/article-contract";
 
 const encode = (value: unknown) => new TextEncoder().encode(`${serializeDeterministically(value)}\n`);
 const sha = (value: Uint8Array) => createHash("sha256").update(value).digest("hex");
@@ -82,6 +83,50 @@ test("metadata-only forks preserve all entity bytes, versions and hashes", () =>
   const result = buildRevisionArtifact({ kind: "idea", original, bundleId: "fork", operations: [] });
   expect((result.bundle as ValidatedIdeaBundle).entities).toEqual(original.entities);
   expect(result.impact.changed).toBe(false);
+});
+
+test("a V3 chapter cannot be converted by an ordinary schema, unit, or manifest patch", () => {
+  const chapterArticle = productEntitySchema.parse({
+    ...common, id: "article", productType: "article", schemaVersion: "article.v3", title: "Contoh", slug: "contoh",
+    blocks: [...requiredDocumentBlockTypes, ...requiredPerIdeaBlockTypes].map((blockType, orderIndex) => ({
+      id: blockType, blockType, orderIndex, content: "Teks ajar sebelumnya menjelaskan bagaimana perubahan kemiringan berhubungan dengan bentuk grafik.",
+    })),
+  });
+  const chapterDiktat = productEntitySchema.parse({
+    ...common, id: "diktat", productType: "diktat", schemaVersion: "diktat.v3", title: "Diktat",
+    contentMarkdown: "Teks cetak yang lama.", sourceArticleId: chapterArticle.id,
+    sourceArticleVersion: chapterArticle.version, sourceArticleHash: chapterArticle.generationHash,
+  });
+  const edge: ProductDependency = {
+    id: "lineage", upstreamEntityType: "product", upstreamEntityId: chapterArticle.id, upstreamVersion: chapterArticle.version,
+    upstreamHash: chapterArticle.generationHash, downstreamEntityType: "diktat", downstreamEntityId: chapterDiktat.id,
+    downstreamVersion: chapterDiktat.version, downstreamHash: chapterDiktat.generationHash, freshness: "UP_TO_DATE",
+  };
+  const original = products("product-bundle.v3", [chapterArticle, chapterDiktat, ...cards().products], [edge]);
+  const retainedBytes = original.files.get("products.json")!.slice();
+  const fork = buildRevisionArtifact({ kind: "product", original, bundleId: "legacy-fork", operations: [] }).bundle as ValidRevisionProductBundle;
+  expect(fork.manifest.schemaVersion).toBe("product-bundle.v3");
+  expect(fork.products).toEqual(original.products);
+  expect(fork.dependencies).toEqual(original.dependencies);
+  expect(fork.files.get("products.json")).toEqual(retainedBytes);
+
+  expect(() => buildRevisionArtifact({ kind: "product", original, bundleId: "bad-profile-patch", operations: [
+    { op: "set", target: { entityType: "article", entityId: chapterArticle.id }, field: "schemaVersion", value: "article.v4" },
+  ] })).toThrow("REVISION_MANAGED_FIELD");
+  let rejectedUnits: unknown;
+  try {
+    buildRevisionArtifact({ kind: "product", original, bundleId: "bad-units-patch", operations: [
+      { op: "set", target: { entityType: "diktat", entityId: chapterDiktat.id }, field: "units", value: [
+        { id: "new-unit", ideaIds: ["idea"], sourceElementRefs: ["explanation"], parts: [{ id: "new-part", kind: "markdown", markdown: "Isi typed." }] },
+      ] },
+    ] });
+  } catch (error) {
+    rejectedUnits = error;
+  }
+  expect(rejectedUnits).toMatchObject({ message: "REVISION_ARTIFACT_INVALID", issues: [
+    expect.objectContaining({ code: "DIKTAT_UNITS_REQUIRE_V4" }),
+  ] });
+  expect(original.files.get("products.json")).toEqual(retainedBytes);
 });
 
 test("Diktat unit patches rebuild projections and invalidate evidence for the changed unit", () => {

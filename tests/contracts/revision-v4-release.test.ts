@@ -100,6 +100,7 @@ const { publishProductBundle } = await import("@/lib/bundle/product-publication"
 const { createProductV4ApplicationService, getProductV4VerificationReadiness } = await import("@/lib/bundle/product-v4-verification-service");
 const { latestProductV4StagingAudit } = await import("@/lib/bundle/product-v4-staging-identity");
 const { executePedagogicReview } = await import("@/lib/bundle/product-pedagogic-review");
+const { findCanonicalDetail } = await import("@/lib/student/canonical-material-detail");
 checkpoint("imports ready");
 afterAll(async () => {
   mock.module("@/db", () => originalDb);
@@ -249,6 +250,8 @@ test("a cold card-only V4 revision advances its evidence version and publishes a
   const diktat = original.products.find(product => product.productType === "diktat")!;
   if (diktat.productType !== "diktat") throw new Error("FIXTURE_DIKTAT_REQUIRED");
   const [oldCanonicalDiktat] = await testDb.select().from(schema.diktatMateri).where(eq(schema.diktatMateri.id, productVersionId(diktat.id, diktat.version)));
+  const oldPdfBytes = objects.get(oldCanonicalDiktat.fileKey!)?.slice();
+  expect(oldPdfBytes).toBeDefined();
   const fork = await revisions.createRevisionDraft({ actorId, kind: "product", baseImportId: liveProductId, expectedRevision: original.checksum, entityIds: ["release-card"] });
   await expect(revisions.patchRevisionDraft({ actorId, kind: "product", importId: fork.importId, expectedRevision: fork.revision, operations: [{ op: "set", target: { entityType: "article", entityId: article.id }, field: "title", value: "Outside selection" }] })).rejects.toThrow("REVISION_PATCH_OUTSIDE_SELECTION");
   const patched = await revisions.patchRevisionDraft({ actorId, kind: "product", importId: fork.importId, expectedRevision: fork.revision, operations: [{ op: "set", target: { entityType: "flashcard", entityId: "release-card" }, field: "back", value: "Delta membatasi jarak masukan untuk menjamin toleransi keluaran epsilon." }] });
@@ -280,11 +283,97 @@ test("a cold card-only V4 revision advances its evidence version and publishes a
   const [historical] = await testDb.select().from(schema.diktatMateri).where(eq(schema.diktatMateri.id, productVersionId(diktat.id, diktat.version)));
   expect(historical.fileKey).toBe(oldCanonicalDiktat.fileKey);
   expect(historical.status).toBe("withdrawn");
+  // Blocker reproduction: the actual atomic release preserves the old bytes
+  // but not old student links. A same-ID conversion cannot ship until this
+  // assertion is replaced by a guarded, root-owned historical-link test.
+  const oldMaterialId = productVersionId(diktat.id, diktat.version);
+  const newMaterialId = productVersionId(nextDiktat.id, nextDiktat.version);
+  expect(nextDiktat.id).toBe(diktat.id);
+  expect(await findCanonicalDetail("course-physics", oldMaterialId)).toBeNull();
+  expect(await findCanonicalDetail("course-physics", newMaterialId)).toMatchObject({
+    id: newMaterialId, policyKind: "diktat", version: nextDiktat.version, fileKey: fresh.selectedKey,
+  });
+  expect(objects.get(oldCanonicalDiktat.fileKey!)).toEqual(oldPdfBytes);
+  expect(await findCanonicalDetail("foreign-course", newMaterialId)).toBeNull();
   const rows = await testDb.select().from(schema.ketergantunganProduk);
   for (const edge of changed.dependencies) expect(rows.find(row => row.upstreamEntityType === edge.upstreamEntityType && row.upstreamEntityId === edge.upstreamEntityId && row.upstreamVersion === edge.upstreamVersion && row.downstreamEntityType === edge.downstreamEntityType && row.downstreamEntityId === edge.downstreamEntityId && row.downstreamVersion === edge.downstreamVersion)).toMatchObject({ upstreamHash: edge.upstreamHash, downstreamHash: edge.downstreamHash, freshness: "UP_TO_DATE" });
   expect(rows.some(row => row.downstreamEntityType === "diktat" && row.downstreamEntityId === diktat.id && row.downstreamVersion === diktat.version)).toBe(false);
   expect(renders).toBeGreaterThan(0);
   expect(deliveries).toBeGreaterThanOrEqual(2);
+
+  // An already-versioned notification or bookmark also fails after another
+  // release. This is not a one-time v1 bare-ID quirk.
+  expect(newMaterialId).toBe(`${diktat.id}:v${nextDiktat.version}`);
+  const secondOldPdfBytes = objects.get(fresh.selectedKey)?.slice();
+  expect(secondOldPdfBytes).toBeDefined();
+  for (const key of objects.keys()) if (key.includes("product-verification-reuse")) objects.delete(key);
+  const secondFork = await revisions.createRevisionDraft({ actorId, kind: "product", baseImportId: patched.importId, expectedRevision: patched.revision, entityIds: ["release-card"] });
+  const secondPatch = await revisions.patchRevisionDraft({ actorId, kind: "product", importId: secondFork.importId, expectedRevision: secondFork.revision, operations: [{ op: "set", target: { entityType: "flashcard", entityId: "release-card" }, field: "back", value: "Untuk setiap epsilon positif, pilih delta yang membatasi jarak masukan." }] });
+  const secondFresh = await verify(secondPatch.importId);
+  await approveProduct(secondPatch.importId, secondFresh, true);
+  const secondEntries = [{ importId: secondPatch.importId, expectedRevision: secondPatch.revision }];
+  const secondPlan = await revisions.planRevisionRelease({ actorId, entries: secondEntries });
+  expect(secondPlan.blockers).toEqual([]);
+  expect((await revisions.publishRevisionRelease({ actorId, entries: secondEntries, expectedPlanHash: secondPlan.planHash })).published).toBe(true);
+  expect(await findCanonicalDetail("course-physics", newMaterialId)).toBeNull();
+  const latestMaterialId = productVersionId(diktat.id, nextDiktat.version + 1);
+  expect(await findCanonicalDetail("course-physics", latestMaterialId)).toMatchObject({ id: latestMaterialId, fileKey: secondFresh.selectedKey });
+  expect(secondFresh.selectedKey).not.toBe(fresh.selectedKey);
+  expect(objects.get(fresh.selectedKey)).toEqual(secondOldPdfBytes);
+  expect(objects.get(oldCanonicalDiktat.fileKey!)).toEqual(oldPdfBytes);
+
+  // A synthetic wrong row profile must not admit even the exact, known ZIP.
+  await testDb.update(schema.imporBundle).set({ version: 3 }).where(eq(schema.imporBundle.id, secondPatch.importId));
+  await expect(revisions.getRevisionContext({ actorId, kind: "product", importId: secondPatch.importId,
+    expectedRevision: secondPatch.revision, responseMode: "compact" })).rejects.toThrow("REVISION_SCHEMA_IDENTITY_MISMATCH");
+}, 30000);
+
+test("a stale Article link and a withdrawn staging draft are not alternate content sources", async () => {
+  const original = await storedBundle(liveProductId);
+  const initialArticle = original.products.find(product => product.productType === "article");
+  if (initialArticle?.productType !== "article") throw new Error("FIXTURE_ARTICLE_REQUIRED");
+  const course = "course-physics";
+  const oldId = productVersionId(initialArticle.id, initialArticle.version);
+  const before = await findCanonicalDetail(course, oldId);
+  if (!before || "ambiguous" in before || before.policyKind !== "article") throw new Error("FIXTURE_CANONICAL_REQUIRED");
+  expect(await findCanonicalDetail(course, initialArticle.slug)).toEqual(before);
+  expect(await findCanonicalDetail("foreign-course", initialArticle.slug)).toBeNull();
+  const fork = await revisions.createRevisionDraft({ actorId, kind: "product", baseImportId: liveProductId,
+    expectedRevision: original.checksum, entityIds: [initialArticle.id] });
+  const patched = await revisions.patchRevisionDraft({ actorId, kind: "product", importId: fork.importId, expectedRevision: fork.revision,
+    operations: [{ op: "set", target: { entityType: "article", entityId: initialArticle.id }, field: "title", value: "Definisi limit dan pembacaan grafik" }] });
+  const next = (await storedBundle(patched.importId)).products.find(product => product.id === initialArticle.id);
+  if (next?.productType !== "article") throw new Error("FIXTURE_ARTICLE_REQUIRED");
+  const nextId = productVersionId(next.id, next.version);
+  const nextSlug = `${next.slug}-v${next.version}`;
+  expect(next.id).toBe(initialArticle.id);
+  expect(nextId).not.toBe(oldId);
+  expect(await findCanonicalDetail(course, nextId)).toBeNull();
+  expect(await findCanonicalDetail(course, nextSlug)).toBeNull();
+  expect((await rowFor(fork.importId)).status).toBe("withdrawn");
+  expect(await testDb.select().from(schema.publikasiBundle).where(eq(schema.publikasiBundle.imporBundleId, fork.importId))).toHaveLength(0);
+  expect(await findCanonicalDetail(course, oldId)).toEqual(before);
+
+  const proof = await verify(patched.importId);
+  await approveProduct(patched.importId, proof, true);
+  const entries = [{ importId: patched.importId, expectedRevision: patched.revision }];
+  const plan = await revisions.planRevisionRelease({ actorId, entries });
+  expect(plan.blockers).toEqual([]);
+  expect((await revisions.publishRevisionRelease({ actorId, entries, expectedPlanHash: plan.planHash })).published).toBe(true);
+  const [oldPublication] = await testDb.select().from(schema.publikasiBundle).where(eq(schema.publikasiBundle.imporBundleId, liveProductId));
+  expect(oldPublication).toMatchObject({ status: "withdrawn", publishedAt: expect.any(Date) });
+  expect(await findCanonicalDetail(course, oldId)).toBeNull();
+  expect(await findCanonicalDetail(course, initialArticle.slug)).toBeNull();
+  const current = await findCanonicalDetail(course, nextId);
+  expect(current).toMatchObject({ id: nextId, group: "materi", version: next.version });
+  expect(await findCanonicalDetail(course, nextSlug)).toEqual(current);
+  expect(await findCanonicalDetail(course, productVersionId(next.id, next.version + 20))).toBeNull();
+
+  // An exact ID matching another Article's slug is already ambiguous. An
+  // alias must never be used to replace the normal ambiguity failure.
+  const [currentRow] = await testDb.select().from(schema.artikel).where(eq(schema.artikel.id, nextId));
+  await testDb.insert(schema.artikel).values({ ...currentRow, id: nextSlug, slug: `${nextSlug}-different` });
+  expect(await findCanonicalDetail(course, nextSlug)).toEqual({ ambiguous: true });
 }, 30000);
 
 test("a warm card-only revision reuses trusted print bytes and preserves the immutable canonical PDF", async () => {
