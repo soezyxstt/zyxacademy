@@ -1,0 +1,158 @@
+--- a/capacitor/src/main/java/com/getcapacitor/Bridge.java
++++ b/capacitor/src/main/java/com/getcapacitor/Bridge.java
+@@ -46,7 +46,6 @@
+ import java.net.URL;
+ import java.util.ArrayList;
+ import java.util.Arrays;
+-import java.util.Collections;
+ import java.util.HashMap;
+ import java.util.HashSet;
+ import java.util.LinkedList;
+@@ -235,20 +234,19 @@
+
+     private void setAllowedOriginRules() {
+         String[] appAllowNavigationConfig = this.config.getAllowNavigation();
+-        String authority = this.getHost();
+-        String scheme = this.getScheme();
+-        allowedOriginRules.add(scheme + "://" + authority);
+-        if (this.getServerUrl() != null) {
+-            allowedOriginRules.add(this.getServerUrl());
++        // Navigation permissions are not native bridge permissions.
++        allowedOriginRules.add("https://localhost");
++        switch (context.getPackageName()) {
++            case "com.zyx.academy":
++                allowedOriginRules.add("https://www.zyxacademy.com");
++                break;
++            case "com.zyx.academy.nightly":
++                allowedOriginRules.add("https://staging.zyxacademy.com");
++                break;
++            default:
++                break;
+         }
+         if (appAllowNavigationConfig != null) {
+-            for (String allowNavigation : appAllowNavigationConfig) {
+-                if (!allowNavigation.startsWith("http")) {
+-                    allowedOriginRules.add("https://" + allowNavigation);
+-                } else {
+-                    allowedOriginRules.add(allowNavigation);
+-                }
+-            }
+             authorities.addAll(Arrays.asList(appAllowNavigationConfig));
+         }
+         this.appAllowNavigationMask = HostMask.Parser.parse(appAllowNavigationConfig);
+@@ -262,11 +260,10 @@
+         final boolean html5mode = this.config.isHTML5Mode();
+
+         // Start the local web server
+-        JSInjector injector = getJSInjector();
+-        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+-            String allowedOrigin = Uri.parse(appUrl).buildUpon().path(null).fragment(null).clearQuery().build().toString();
++        JSInjector injector = msgHandler.hasScopedBridge() ? getJSInjector() : null;
++        if (injector != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+             try {
+-                WebViewCompat.addDocumentStartJavaScript(webView, injector.getScriptString(), Collections.singleton(allowedOrigin));
++                WebViewCompat.addDocumentStartJavaScript(webView, injector.getScriptString(), allowedOriginRules);
+                 injector = null;
+             } catch (IllegalArgumentException ex) {
+                 Logger.warn("Invalid url, using fallback");
+--- a/capacitor/src/main/java/com/getcapacitor/MessageHandler.java
++++ b/capacitor/src/main/java/com/getcapacitor/MessageHandler.java
+@@ -1,6 +1,5 @@
+ package com.getcapacitor;
+
+-import android.webkit.JavascriptInterface;
+ import android.webkit.WebView;
+ import androidx.webkit.JavaScriptReplyProxy;
+ import androidx.webkit.WebViewCompat;
+@@ -14,32 +13,35 @@
+ public class MessageHandler {
+
+     private Bridge bridge;
+-    private WebView webView;
+     private PluginManager cordovaPluginManager;
+     private JavaScriptReplyProxy javaScriptReplyProxy;
++    private boolean scopedBridge;
+
+     public MessageHandler(Bridge bridge, WebView webView, PluginManager cordovaPluginManager) {
+         this.bridge = bridge;
+-        this.webView = webView;
+         this.cordovaPluginManager = cordovaPluginManager;
+
+         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) && !bridge.getConfig().isUsingLegacyBridge()) {
+             WebViewCompat.WebMessageListener capListener = (view, message, sourceOrigin, isMainFrame, replyProxy) -> {
+                 if (isMainFrame) {
+-                    postMessage(message.getData());
+                     javaScriptReplyProxy = replyProxy;
++                    postMessage(message.getData());
+                 } else {
+                     Logger.warn("Plugin execution is allowed in Main Frame only");
+                 }
+             };
+             try {
+                 WebViewCompat.addWebMessageListener(webView, "androidBridge", bridge.getAllowedOriginRules(), capListener);
++                scopedBridge = true;
+             } catch (Exception ex) {
+-                webView.addJavascriptInterface(this, "androidBridge");
++                Logger.warn("Could not register the origin-scoped native bridge");
+             }
+-        } else {
+-            webView.addJavascriptInterface(this, "androidBridge");
+         }
++        // An unscoped JavaScript interface is not safe in a WebView that loads online pages.
++    }
++
++    boolean hasScopedBridge() {
++        return scopedBridge;
+     }
+
+     /**
+@@ -47,8 +49,6 @@
+      * to send a message to the native bridge.
+      * @param jsonStr
+      */
+-    @JavascriptInterface
+-    @SuppressWarnings("unused")
+     public void postMessage(String jsonStr) {
+         try {
+             JSObject postData = new JSObject(jsonStr);
+@@ -120,12 +120,8 @@
+
+             boolean isValidCallbackId = !call.getCallbackId().equals(PluginCall.CALLBACK_ID_DANGLING);
+             if (isValidCallbackId) {
+-                if (bridge.getConfig().isUsingLegacyBridge()) {
+-                    legacySendResponseMessage(data);
+-                } else if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) && javaScriptReplyProxy != null) {
++                if (javaScriptReplyProxy != null) {
+                     javaScriptReplyProxy.postMessage(data.toString());
+-                } else {
+-                    legacySendResponseMessage(data);
+                 }
+             } else {
+                 bridge.getApp().fireRestoredResult(data);
+@@ -138,12 +134,6 @@
+         }
+     }
+
+-    private void legacySendResponseMessage(PluginResult data) {
+-        final String runScript = "window.Capacitor.fromNative(" + data.toString() + ")";
+-        final WebView webView = this.webView;
+-        webView.post(() -> webView.evaluateJavascript(runScript, null));
+-    }
+-
+     private void callPluginMethod(String callbackId, String pluginId, String methodName, JSObject methodData) {
+         PluginCall call = new PluginCall(this, pluginId, callbackId, methodName, methodData);
+         bridge.callPluginMethod(pluginId, methodName, call);
+--- a/capacitor/src/main/java/com/getcapacitor/WebViewLocalServer.java
++++ b/capacitor/src/main/java/com/getcapacitor/WebViewLocalServer.java
+@@ -513,7 +513,10 @@
+      * @return
+      */
+     private WebResourceResponse handleProxyRequest(WebResourceRequest request, PathHandler handler) {
+-        if (jsInjector != null) {
++        // Do not inject plugin access into proxied remote HTML on older WebViews.
++        Uri uri = request.getUrl();
++        String origin = uri.getScheme() + "://" + uri.getEncodedAuthority();
++        if (jsInjector != null && bridge.getLocalUrl().equals(origin)) {
+             final String method = request.getMethod();
+             if (method.equals("GET")) {
+                 try {
