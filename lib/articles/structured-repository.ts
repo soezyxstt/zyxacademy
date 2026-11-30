@@ -1,3 +1,4 @@
+import { canonicalDiktatDisplayTitle } from "@/lib/student/diktat-display-title";
 import { hydrateSourceFiguresForReader } from "./source-figure-resolver";
 import { hasLegacyPrivateFormativeEnvelope } from "@/lib/materials/legacy-article-public";
 import { articlePartsSchema } from "@/lib/materials/article-parts";
@@ -39,6 +40,7 @@ export interface CanonicalTextProduct {
   title: string;
   contentMarkdown: string;
   fileKey?: string | null;
+  displayTitle?: string;
   productType: "article" | "diktat";
   chapterId: string | null;
   babId?: string | null;
@@ -387,6 +389,8 @@ export async function getCanonicalPublishedTextProduct(
             babId: diktatMateri.babId,
             examScope: diktatMateri.examScope,
             legacyChapterId: bab.legacyChapterId,
+            chapterTitle: bab.title,
+            chapterOrder: bab.orderIndex,
           })
           .from(diktatMateri)
           .leftJoin(bab, eq(diktatMateri.babId, bab.id))
@@ -415,6 +419,7 @@ export async function getCanonicalPublishedTextProduct(
         ? {
             id: diktatRecord.id,
             title: diktatRecord.title,
+            displayTitle: canonicalDiktatDisplayTitle(diktatRecord.title, { ...diktatRecord, courseId: matchedCourse.id }),
             contentMarkdown: await (await import("@/lib/materials/published-diktat-web")).publishedDiktatWebMarkdown(diktatRecord, matchedCourse),
             fileKey: diktatRecord.fileKey ?? null,
             productType: "diktat",

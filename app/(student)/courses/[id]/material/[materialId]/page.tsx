@@ -104,7 +104,7 @@ async function fetchMaterial(
     return {
       id: canonicalProduct.id,
       courseId,
-      title: sanitizeMaterialTitle(canonicalProduct.title),
+      title: sanitizeMaterialTitle(canonicalProduct.displayTitle ?? canonicalProduct.title),
       kind: "article",
       docCategory: isDiktat ? "diktat" : "materi",
       fileSize: isDiktat ? undefined : "Rangkuman Materi",

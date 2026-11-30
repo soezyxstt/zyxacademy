@@ -1,3 +1,4 @@
+import { canonicalDiktatDisplayTitle } from "@/lib/student/diktat-display-title";
 import { cache } from "react";
 import { db } from "@/db";
 import {
@@ -444,6 +445,10 @@ export type AssembleCourseMaterialsInput = {
   canonicalDiktats: ReadonlyArray<{
     id: string;
     title: string;
+    mataKuliahId?: string;
+    chapterTitle?: string | null;
+    chapterOrder?: number | null;
+    examScope?: object | null;
     fileKey: string | null;
     babId: string | null;
     legacyChapterId: string | null;
@@ -508,7 +513,7 @@ export function assembleCourseMaterialRows({
     id: diktat.id,
     courseId,
     chapterId: diktat.legacyChapterId ?? diktat.babId,
-    title: diktat.title,
+    title: canonicalDiktatDisplayTitle(diktat.title, { ...diktat, courseId: diktat.mataKuliahId }),
     kind: "article" as const,
     docCategory: "diktat" as const,
     completed: completedSet.has(diktat.id),
@@ -626,6 +631,10 @@ export async function getCourseMaterials(courseId: string, studentId?: string, p
           .select({
             id: diktatMateri.id,
             title: diktatMateri.title,
+            mataKuliahId: diktatMateri.mataKuliahId,
+            chapterTitle: bab.title,
+            chapterOrder: bab.orderIndex,
+            examScope: diktatMateri.examScope,
             fileKey: diktatMateri.fileKey,
             babId: diktatMateri.babId,
             legacyChapterId: bab.legacyChapterId,

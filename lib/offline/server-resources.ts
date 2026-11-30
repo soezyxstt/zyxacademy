@@ -1,3 +1,4 @@
+import { canonicalDiktatDisplayTitle } from "@/lib/student/diktat-display-title";
 import { createHash } from "node:crypto";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -65,7 +66,11 @@ async function courseManifestData(actor: OfflineActor, courseId: string, policy:
     db.select({ id: artikel.id, title: artikel.title, version: artikel.version, generationHash: artikel.generationHash, contentDigest: sql<string>`encode(sha256(convert_to(${artikel.contentMarkdown}, 'UTF8')), 'hex')`, updatedAt: artikel.updatedAt, babId: artikel.babId, examScope: artikel.examScope, structureStatus: artikel.structureStatus }).from(artikel).where(and(eq(artikel.mataKuliahId, course.canonicalId), eq(artikel.status, "published"))).orderBy(asc(artikel.title)),
     db.select({ id: diktatMateri.id, title: diktatMateri.title, version: diktatMateri.version, generationHash: diktatMateri.generationHash, contentDigest: sql<string>`encode(sha256(convert_to(${diktatMateri.contentMarkdown}, 'UTF8')), 'hex')`, updatedAt: diktatMateri.updatedAt, babId: diktatMateri.babId, examScope: diktatMateri.examScope }).from(diktatMateri).where(and(eq(diktatMateri.mataKuliahId, course.canonicalId), eq(diktatMateri.status, "published"))).orderBy(asc(diktatMateri.title)),
   ]) : [[], []];
-  const materialRows = [...articles.map(row => ({ kind: "article" as const, row })), ...diktats.map(row => ({ kind: "diktat" as const, row }))];
+  const materialRows = [...articles.map(row => ({ kind: "article" as const, row })), ...diktats.map(row => {
+    const chapter = row.babId ? chapterMap.get(row.babId) : undefined;
+    const title = canonicalDiktatDisplayTitle(row.title, { courseId: course.canonicalId, examScope: row.examScope, chapterTitle: chapter?.title, chapterOrder: chapter?.orderIndex });
+    return { kind: "diktat" as const, row: { ...row, title } };
+  })];
   const resources = materialRows
     .map(({ kind, row }) => ({ kind, row, chapterIds: row.examScope?.chapterIds ?? scopesFor(row.babId) }))
     .filter(({ kind, row, chapterIds }) =>
@@ -198,7 +203,7 @@ export async function buildOfflineResource(actor: OfflineActor, kind: OfflineRes
         const [row] = await db.select().from(diktatMateri).where(and(eq(diktatMateri.id, id), eq(diktatMateri.mataKuliahId, manifest.course.canonicalId!), eq(diktatMateri.status, "published"))).limit(1);
         if (!row) throw new OfflineHttpError(404, "OFFLINE_MATERIAL_UNAVAILABLE");
         const body = await (await import("@/lib/materials/published-diktat-web")).publishedDiktatWebMarkdown(row, { id: manifest.course.canonicalId!, legacyCourseId: manifest.course.legacyId });
-        data = { id, courseId, title: row.title, body, docCategory: "diktat", kind: "article", contentVersion: row.version } satisfies OfflineTextMaterial;
+        data = { id, courseId, title: descriptor.title, body, docCategory: "diktat", kind: "article", contentVersion: row.version } satisfies OfflineTextMaterial;
       }
       // A publication racing the multi-query read must never create a mixed-version package.
       const current = await courseManifestData(actor, courseId, policy);

@@ -1,3 +1,4 @@
+import { canonicalDiktatDisplayTitle } from "@/lib/student/diktat-display-title";
 import { headers } from "next/headers";
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
@@ -34,6 +35,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
           chapterId: diktatMateri.babId,
           examScope: diktatMateri.examScope,
           legacyChapterId: bab.legacyChapterId,
+          chapterTitle: bab.title,
+          chapterOrder: bab.orderIndex,
         })
         .from(diktatMateri)
         .leftJoin(bab, eq(diktatMateri.babId, bab.id))
@@ -51,7 +54,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
 
   if (row?.fileKey) {
     targetFileKey = row.fileKey;
-    targetTitle = row.title;
+    targetTitle = canonicalDiktatDisplayTitle(row.title, { ...row, courseId: course.canonicalId });
     targetScope = row.examScope
       ? { kind: "canonical-exam", chapterIds: row.examScope.chapterIds }
       : { kind: "canonical", chapterIds: [row.chapterId, row.legacyChapterId] };
