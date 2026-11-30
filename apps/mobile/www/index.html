@@ -11,51 +11,6 @@
     <link rel="stylesheet" href="vendor/katex/katex.min.css" />
     <link rel="stylesheet" href="offline-shell.css" />
     <style>
-      :root {
-        --background: #ffffff;
-        --foreground: #18181b;
-        --card: #ffffff;
-        --surface: #f4f5f7;
-        --surface-hover: #eceef2;
-        --muted-foreground: #64748b;
-        --border: #e4e4e7;
-        --border-strong: #d4d4d8;
-        --primary: #2a3c6a;
-        --primary-hover: #213056;
-        --primary-fg: #ffffff;
-        --zx-accent: #cc542b;
-        --zx-z-fill: #2a3c6a;
-        --zx-x-fill: #cc542b;
-        --nav-bg: rgba(255, 255, 255, 0.88);
-        --status-warning-bg: rgba(217, 119, 6, 0.11);
-        --status-warning-fg: #b45309;
-        --status-success-fg: #15803d;
-        --radius: 10px;
-      }
-
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --background: #121316;
-          --foreground: #f4f4f5;
-          --card: #191b20;
-          --surface: #20232a;
-          --surface-hover: #272b34;
-          --muted-foreground: #a1a1aa;
-          --border: #2b2f38;
-          --border-strong: #3b404d;
-          --primary: #6382e8;
-          --primary-hover: #7592ee;
-          --primary-fg: #0b1120;
-          --zx-accent: #e07850;
-          --zx-z-fill: #f3f4f5;
-          --zx-x-fill: #d96238;
-          --nav-bg: rgba(18, 19, 22, 0.88);
-          --status-warning-bg: rgba(245, 158, 11, 0.14);
-          --status-warning-fg: #fbbf24;
-          --status-success-fg: #4ade80;
-        }
-      }
-
       * {
         box-sizing: border-box;
       }
@@ -653,6 +608,28 @@
     </style>
   </head>
   <body>
+    <div id="startup-splash" class="startup-splash" aria-label="Zyx Academy">
+      <svg
+        class="startup-splash-mark"
+        viewBox="0 0 370 216"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
+      >
+        <path
+          d="M262.25 66.0576L309.5 0H369.5L292.25 108L369.5 216H309.5L268.486 158.661C275.133 144.348 279 126.43 279 104C279 56 293.001 32 302.001 26C274.001 37 270.21 75.5 263.5 92.5C259.39 102.914 253.201 114.236 244.281 124.821L155 0H215L262.25 66.0576Z"
+          fill="var(--zx-x-fill)"
+        />
+        <path
+          d="M139 0L176.75 52.7764L95.0488 167H133C206.5 167 239.65 125.559 252.5 93C259.21 76 273.5 37 301.5 26C292.5 32 278.786 43 270.5 105C256.067 213 172.5 216 114.5 216H0L119.451 49H0V0H139Z"
+          fill="var(--zx-z-fill)"
+        />
+      </svg>
+      <span class="startup-connection" role="status"><span class="startup-spinner" aria-hidden="true"></span><span id="startup-label">Menghubungkan...</span></span>
+      <button id="startup-open-library" class="startup-open-library" type="button">Buka bacaan tersimpan</button>
+    </div>
+
+    <div id="offline-shell" class="offline-shell hidden">
     <header id="student-navigation"></header>
 
     <main class="page">
@@ -727,6 +704,7 @@
     </main>
     <nav id="student-bottom-nav"></nav>
 
+    </div>
     <script src="offline-origin.js"></script>
     <script src="offline-shell.js"></script>
     <script>
@@ -810,6 +788,7 @@
         var cachedTotalBytes = 0;
         var activeReading = null;
         var stayInLibrary = false;
+        var serverUnavailable = false;
         var scrollSaveTimer = null;
 
         function getTargetOrigin() {
@@ -1082,6 +1061,7 @@
             if (onFailure) onFailure();
             return;
           }
+          serverUnavailable = false;
           openOnlineApp(path);
         }
 
@@ -1348,12 +1328,14 @@
           var offline = navigator.onLine === false;
           offlineIndicator.textContent = offline ? COPY[currentLang].offline : "";
           document.getElementById("reader-offline-indicator").textContent = offlineIndicator.textContent;
-          descEl.classList.toggle("hidden", !offline);
+          descEl.classList.toggle("hidden", !offline && !serverUnavailable);
         }
 
         function renderLang(lang) {
           currentLang = lang;
           document.documentElement.lang = lang;
+          document.getElementById("startup-label").textContent = lang === "id" ? "Menghubungkan..." : "Connecting...";
+          document.getElementById("startup-open-library").textContent = lang === "id" ? "Buka bacaan tersimpan" : "Open saved readings";
           var t = COPY[lang];
           titleEl.textContent = t.title;
           descEl.textContent = t.description;
@@ -1405,14 +1387,18 @@
           window.location.replace(getTargetOrigin() + (path || "/"));
         }
 
-        // Only the cold launch probes automatically. Capacitor's main-frame
-        // error URL loads the same document with the recovery marker.
+        // A failed main-frame navigation already has its own recovery path.
         var isRecovery = new URLSearchParams(window.location.search).has("zyx-recovery");
-        if (navigator.onLine !== false && !isRecovery) {
-          void probeServerReachable().then(function (reachable) {
-            if (reachable && navigator.onLine !== false && !stayInLibrary) openOnlineApp();
-          });
+        var bootPending = !isRecovery;
+        function showOfflineShell() {
+          bootPending = false;
+          stayInLibrary = true;
+          document.getElementById("startup-splash").classList.add("hidden");
+          document.getElementById("offline-shell").classList.remove("hidden");
+          updateConnectionUI();
+          void loadLibrary();
         }
+        document.getElementById("startup-open-library").addEventListener("click", showOfflineShell);
         window.addEventListener("zyx:offline-library-refreshed", function () { void loadLibrary(); });
         window.addEventListener("zyx:offline-lock-reader", function () {
           closeReadingView();
@@ -1438,12 +1424,25 @@
         });
 
         window.addEventListener("offline", function () {
+          if (bootPending) return;
           stayInLibrary = true;
           updateConnectionUI();
         });
 
         renderLang(currentLang);
-        void loadLibrary();
+        if (isRecovery || !window.zyxNativeStartup) showOfflineShell();
+        else void window.zyxNativeStartup({
+          isOnline: function () { return navigator.onLine !== false; },
+          probe: probeServerReachable,
+          isCurrent: function () { return bootPending && !stayInLibrary; },
+        }).then(function (status) {
+          if (!bootPending || status === "superseded") return;
+          if (status === "online") openOnlineApp();
+          else {
+            serverUnavailable = status === "unreachable";
+            showOfflineShell();
+          }
+        });
       })();
     </script>
   </body>
