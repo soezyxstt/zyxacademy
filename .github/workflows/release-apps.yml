@@ -84,7 +84,7 @@ jobs:
             echo "::error::Nightly releases must be built from staging."
             exit 1
           fi
-          if [[ "$CHANNEL" == "nightly" && ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::Enter a valid release version."
             exit 1
           fi
