@@ -49,6 +49,8 @@ Susun `blocks` sesuai kebutuhan soal; tidak ada komponen yang wajib dipakai jika
 
 `id` pada tiap blok dan langkah bersifat opsional; server membuat ID deterministik otomatis bila dikosongkan.
 
+Untuk review materi, gunakan [cakupan visual dan review hasil render](../zyx-product-bundle-mcp/SKILL.md#cakupan-visual-dan-review-hasil-render). Petakan langkah penting per soal dan letakkan visual penalaran di `explanationUi` tepat di langkah terkait; visual prompt dan visual pembahasan punya fungsi berbeda. Render kandidat yang sama dalam reader pembahasan sebenarnya dan cek HP/desktop serta keadaan alternatif sebelum menyatakan pekerjaan visual lolos.
+
 ## Patch Modular Per Soal
 
 Saat memperbarui pembahasan yang sudah ada lewat `authoring.update_question_explanation`, pilih mode paling hemat:
