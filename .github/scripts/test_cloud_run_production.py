@@ -67,6 +67,9 @@ assert values["VECTORIZE_WORKER_URL"] == "https://web.invalid"
 assert values["VECTORIZE_SHARED_SECRET"] == "web-key"
 assert values["FEATURE_EXISTING"] == "0"
 assert "DATABASE_URL" not in public
+assert "STEEL_API_KEY" not in public
+assert values["STEEL_API_KEY"] == source["STEEL_API_KEY"]
+assert values["AUTHORING_VERIFICATION_BROWSER_PROVIDER"] == public["AUTHORING_VERIFICATION_BROWSER_PROVIDER"] == "steel"
 assert "TURSO_AUTH_TOKEN" not in values and "TURSO_CONNECTION_URL" not in values
 assert values["UPLOADTHING_TOKEN"] == "synthetic-upload"
 assert public["NEXT_PUBLIC_APP_URL"] == "https://www.zyxacademy.com"

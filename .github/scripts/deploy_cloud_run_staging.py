@@ -151,6 +151,8 @@ def validate_template(spec, config, *, allow_browser_transition=False):
     for key, value in expected.items():
         require(plain.get(key) == value, "Cloud Run staging runtime does not match the expected " + key + ".")
     actual_build = {key: value for key, value in plain.items() if is_build_key(key)}
+    if ENVIRONMENT == "production" and plain.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER") == "steel":
+        require("STEEL_API_KEY" in refs, "Steel requires a versioned Secret Manager reference.")
     if allow_browser_transition:
         # Only the two reviewed browser settings may differ during candidate preparation
         # or rollback. All other existing runtime/build and secret checks still apply.

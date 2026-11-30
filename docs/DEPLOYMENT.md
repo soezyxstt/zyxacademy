@@ -101,6 +101,8 @@ Product Bundle V4 verification supports three browser providers configured via `
 - `cloudflare`: Uses Cloudflare Browser Rendering (`CF_ACCOUNT_ID`, `CF_API_TOKEN` or `CF_BROWSER_API_TOKEN`).
 - `steel`: Uses Steel CDP sessions (`STEEL_API_KEY`, pinned `AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION`).
 
+For hosted V4 verification, the Cloud Run web and Neon worker share the reviewed `.github/config/<environment>-authoring-browser.json` pin. Production uses the `STEEL_API_KEY` Actions secret available to the `production` environment. The Cloud Run candidate pins its Secret Manager version (`zyx-production-web-steel-api-key`); the Neon worker consumes the Actions secret directly. Both deployments run a pinned Steel session and synthetic A4 PDF preflight. Deploy a no-traffic web candidate, deploy the matching worker, then promote the exact web candidate and verify an actual draft PDF. Legacy PDF and coding browser settings are unchanged.
+
 Switching providers changes verification plan hashes and requires a fresh verification attempt and PDF receipt before publication.
 
 ## Google Calendar Schedule Sync

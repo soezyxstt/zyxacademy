@@ -6,7 +6,7 @@ import sys
 from urllib.parse import urlparse
 
 from cloud_run_runtime import ALIASES, REQUIRED, RUNTIME_KEYS, validate_database
-from staging_authoring_browser import staging_browser_settings
+from staging_authoring_browser import authoring_browser_settings
 
 
 TARGETS = {
@@ -98,8 +98,7 @@ def prepare_worker_runtime(environment, secrets, variables):
         settings.update(VECTORIZE_WORKER_URL=writer_url, VECTORIZE_SHARED_SECRET=writer_secret)
     settings.update(NODE_ENV="production", ZYX_ENVIRONMENT=environment, ZYX_MCP_ENVIRONMENT=environment,
                     NEXT_PUBLIC_APP_URL=target["origin"], BETTER_AUTH_URL=target["origin"],
-                    COMPUTE_SERVICE_URL=f"https://{target['branch']}-zyxcompute.compute.c-3.ap-southeast-1.aws.neon.tech",
-                    AUTHORING_VERIFICATION_BROWSER_PROVIDER="cloudflare")
+                    COMPUTE_SERVICE_URL=f"https://{target['branch']}-zyxcompute.compute.c-3.ap-southeast-1.aws.neon.tech")
     if environment == "staging":
         for key in EXPO_IOS_APNS_KEYS:
             value = secrets.get(key) if key.endswith("_PRIVATE_KEY") else variables.get(key) or secrets.get(key)
@@ -107,11 +106,11 @@ def prepare_worker_runtime(environment, secrets, variables):
                 if not isinstance(value, str):
                     raise ValueError("STAGING_EXPO_IOS_APNS_VALUE_INVALID")
                 settings[key] = value
-        steel_key = secrets.get("STEEL_API_KEY")
-        if not isinstance(steel_key, str) or not steel_key.strip() or steel_key == "[SENSITIVE]":
-            raise ValueError("WORKER_STEEL_API_KEY_REQUIRED")
-        settings["STEEL_API_KEY"] = steel_key
-        settings.update(staging_browser_settings())
+    steel_key = secrets.get("STEEL_API_KEY")
+    if not isinstance(steel_key, str) or not steel_key.strip() or steel_key == "[SENSITIVE]":
+        raise ValueError("WORKER_STEEL_API_KEY_REQUIRED")
+    settings["STEEL_API_KEY"] = steel_key
+    settings.update(authoring_browser_settings(environment))
     if settings.keys() & CI_KEYS:
         raise ValueError("WORKER_CI_CREDENTIAL_LEAK")
     return settings

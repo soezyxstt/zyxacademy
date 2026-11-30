@@ -123,6 +123,11 @@ jobs:
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
         with:
           version: '>= 520.0.0'
+      - name: Verify production Steel credential and pinned Chromium
+        if: inputs.operation == 'candidate'
+        env:
+          STEEL_API_KEY: ${{ secrets.STEEL_API_KEY }}
+        run: node .github/scripts/probe-authoring-steel.mjs production
       - name: Prepare production runtime and public build configuration
         if: inputs.operation == 'candidate' || inputs.operation == 'inspect-runtime'
         env:
