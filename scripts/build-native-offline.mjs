@@ -1,3 +1,4 @@
+import { nativeColors, nativeRadii } from "../packages/design-tokens/native-colors.ts";
 import { build } from "esbuild";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -39,7 +40,24 @@ const result = await build({
     NATIVE_MOBILE_DESTINATIONS: JSON.stringify(destinations),
   },
 });
-const css = await readFile(join(root, "lib/offline/native-shell.css"), "utf8");
+const palette = (colors, dark) => {
+  const tokens = {
+    background: colors.background, foreground: colors.foreground, card: colors.card,
+    surface: colors.muted, "surface-hover": `color-mix(in srgb, ${colors.muted} 85%, ${colors.foreground})`,
+    "muted-foreground": colors.mutedForeground, border: colors.border,
+    "border-strong": `color-mix(in srgb, ${colors.border} 70%, ${colors.foreground})`,
+    primary: colors.primary, "primary-hover": colors.primaryHover, "primary-fg": colors.primaryForeground,
+    "zx-accent": colors.accent, "zx-z-fill": dark ? colors.foreground : colors.brandPrimary, "zx-x-fill": colors.accent,
+    "nav-bg": `color-mix(in srgb, ${colors.background} 95%, transparent)`,
+    "status-warning-bg": dark ? "#f59e0b24" : "#d977061c",
+    "status-warning-fg": dark ? "#fbbf24" : "#b45309",
+    "status-success-fg": dark ? "#4ade80" : "#15803d",
+    ring: colors.ring, radius: `${nativeRadii.lg}px`,
+  };
+  return `:root{color-scheme:${dark ? "dark" : "light"};${Object.entries(tokens).map(([name, value]) => `--${name}:${value};`).join("")}}`;
+};
+const css = `${palette(nativeColors.light, false)}\n@media(prefers-color-scheme:dark){${palette(nativeColors.dark, true)}}\n`
+  + await readFile(join(root, "lib/offline/native-shell.css"), "utf8");
 const bundle = result.outputFiles.find(file => file.path.endsWith(".js"));
 if (!bundle) throw new Error("Native offline bundle was not generated");
 for (const destination of ["apps/mobile/www", "apps/desktop/dist"]) {

@@ -263,8 +263,12 @@
 }
 
 [data-slot="tabs-list"] {
-  position: relative;
   isolation: isolate;
+}
+
+/* Do not override the sticky utility while leaving its top inset active. */
+[data-slot="tabs-list"]:not([data-tabs-sticky="true"]) {
+  position: relative;
 }
 
 [data-slot="tabs-indicator"] {
