@@ -94,7 +94,9 @@ test("shared registrar, forms and actual revision registrations supply exact sco
     expect(denied._meta?.["mcp/www_authenticate"]).toBeArray();
   }
   const revision = (await noScopes.call("admin.capabilities", { domain: "authoring", limit: 20 })).data;
-  expect(revision.operations).toHaveLength(9);
+  expect(revision.operations).toHaveLength(10);
+  expect(revision.operations.find((item: any) => item.name === "authoring.request_legacy_diktat_pdf")).toMatchObject({ requiredScopes: ["authoring:read", "authoring:stage"], protocol: "authoring-revision", mode: "mutation" });
+  expect(revision.workflows[0].tools).toContain("authoring.request_legacy_diktat_pdf");
   expect(revision.operations.find((item: any) => item.name === "authoring.publish_release")).toMatchObject({ requiredScopes: ["authoring:read", "authoring:publish"], protocol: "authoring-revision", retry: { strategy: "exact_revision" } });
   expect(revision.workflows[0].tools).toContain("authoring.get_edit_context");
   expect(revision.workflows[0].callNames).toContain("authoring_get_edit_context");
