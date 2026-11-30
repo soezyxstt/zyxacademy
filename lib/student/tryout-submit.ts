@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { exams, mataKuliah, questions, submissions } from "@/db/schema";
+import { readTryoutMode } from "@/lib/asesmen/tryout-archive";
 import { normalizeQuestionProvenance } from "@/lib/asesmen/question-provenance";
 import {
   computeLeaderboardEligibility,
@@ -25,6 +26,10 @@ export class TryoutSubmissionError extends Error {
 function assertTryoutOpen(examRecord: typeof exams.$inferSelect) {
   if (examRecord.status !== "published") {
     throw new TryoutSubmissionError("Tryout belum dipublikasikan atau sudah ditutup.", 409);
+  }
+
+  if (readTryoutMode(examRecord.settings) !== "tryout") {
+    throw new TryoutSubmissionError("Arsip ujian tidak menerima pengerjaan.", 409);
   }
 
   const now = new Date();
