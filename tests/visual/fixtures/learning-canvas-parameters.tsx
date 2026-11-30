@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { LearningCanvasRenderer } from "@/components/course/learning-canvas/learning-canvas-renderer";
 import { CanvasSpecSchema } from "@/lib/zyra/canvas";
 import studentCourse from "@/messages/id/studentCourse.json";
+import "katex/dist/katex.min.css";
 
 const spec = CanvasSpecSchema.parse({
   version: "zyra-learning-canvas-v1",
