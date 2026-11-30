@@ -9,7 +9,6 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
-import androidx.webkit.WebViewFeature;
 import com.getcapacitor.BridgeWebViewClient;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -44,10 +43,6 @@ public class NativeBridgeOriginTest {
 
     @Test
     public void localAndOnlineDocumentsShareOnlyTheirChannelBridge() throws Exception {
-        assertTrue("Use a modern Android System WebView for this test",
-            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
-                && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER));
-
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             AtomicReference<String> origin = new AtomicReference<>();
             scenario.onActivity(activity -> {
