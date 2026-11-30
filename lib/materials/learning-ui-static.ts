@@ -5,6 +5,9 @@ import { compileSafeExpression, safeExpressionToLatex } from "@/lib/zyra/canvas/
 import { validateCanvasSpec } from "@/lib/zyra/canvas/validator";
 import { CanvasSpecSchema, type CanvasSpec } from "@/lib/zyra/canvas/contracts";
 import { parseSafeLearningUiSpec, scene3dSpecSchema } from "@/lib/assessment-ui-sdk/validated-spec";
+import {
+  buildDiskPartition, buildDiskPartitionProfile, DISK_SAMPLE_LABEL, formatDiskNumberLatex, getDiskTeachingInitialSlice,
+} from "@/lib/assessment-ui-sdk/revolution-disk-teaching";
 import type { AssessmentUiBlock } from "@/lib/assessment-ui-sdk/schema";
 import { kinematicsSimSpecSchema, staticsSimSpecSchema, thermoSimSpecSchema, vibrationSimSpecSchema } from "@/lib/assessment-ui-sdk/engineering-sim-schema";
 import { solveStaticsBeam, solveThermoCycle } from "@/lib/assessment-ui-sdk/statics-thermo-solver";
@@ -32,6 +35,41 @@ const ring = (axis: "x" | "y" | "z", center: Vec3, axial: number, radius: number
 /** Bounded wireframe at the same default viewing angles, without browser/GPU state. */
 export function renderLearningUiScene3d(input: unknown): string {
   const spec = scene3dSpecSchema.parse(input);
+  if (spec.revolution?.diskTeaching) {
+    const rev = spec.revolution, options = spec.revolution.diskTeaching;
+    const fn = compileSafeExpression(rev.fn, { variables: ["x", "y", "t"] });
+    const evaluate = (x: number) => fn.evaluate({ x, y: x, t: x });
+    const count = rev.slices ?? 8;
+    const partition = buildDiskPartition(rev.range, count, options.sampleRule, evaluate);
+    if (!partition) throw new Error("LEARNING_UI_PRINT_DOMAIN_INVALID");
+    const active = partition.slices[getDiskTeachingInitialSlice(count, options) - 1];
+    const profile = buildDiskPartitionProfile(rev.range, partition.slices, active, evaluate);
+    if (!profile) throw new Error("LEARNING_UI_PRINT_DOMAIN_INVALID");
+    const { x0, x1, y, widthLeft, widthRight, sampleX, sampleY, boundaries, points } = profile;
+    const n = formatDiskNumberLatex;
+    const ticks = boundaries.map(x => `<path d="M${x} ${y - 2}V${y + 4}" stroke="#334155"/>`).join("");
+    const r = Math.max(2, (y - sampleY) * 0.49);
+    const diskSketch = active.radius > 0 ? `<g fill="#e7ca98" stroke="#755024" stroke-width="1.35">
+      <path d="M374 ${56 - r}H399V${56 + r}H374Z"/>
+      <ellipse cx="374" cy="56" rx="8" ry="${r}"/>
+      <ellipse cx="399" cy="56" rx="8" ry="${r}" fill="#fbefd9"/>
+      <path d="M399 56V${56 - r}" stroke-dasharray="3 2"/><circle cx="399" cy="56" r="1.7"/>
+      </g>` : `<path d="M374 56H399" stroke="#755024" stroke-dasharray="3 2"/>`;
+    const diagram = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 438 104" role="img" aria-label="Profil, partisi dan radius cakram terpilih" style="width:100%;max-width:135mm;height:auto">
+      <polygon points="${x0},${y} ${points} ${x1},${y}" fill="#edf4fc"/>
+      <rect x="${widthLeft}" y="22" width="${widthRight - widthLeft}" height="${y - 22}" fill="#e7ca98" fill-opacity=".42"/>
+      <path d="M${x0} 17V${y}H${x1 + 12}" fill="none" stroke="#334155" stroke-width="1.3"/>
+      ${ticks}<polyline points="${points}" fill="none" stroke="#164e87" stroke-width="1.6"/>
+      <path d="M${sampleX} ${y}V${sampleY}" stroke="#202938" stroke-width="1.4" stroke-dasharray="3 2"/>
+      <circle cx="${sampleX}" cy="${sampleY}" r="3" fill="#202938"/>
+      <text x="333" y="91" fill="#202938" font-size="9">x</text>
+      ${diskSketch}<text x="388" y="98" text-anchor="middle" fill="#202938" font-size="10">Cakram ke-${active.index}</text>
+      </svg>`;
+    return diagram
+      + `<p>${prose(`Contoh tampilan awal: $${count}$ cakram, sampel ${DISK_SAMPLE_LABEL[options.sampleRule].toLowerCase()}. Arsiran menandai cakram ke-$${active.index}$ pada $[${n(active.from)};\\,${n(active.to)}]$.`)}</p>`
+      + `<p>${math(`\\Delta x\\approx${n(partition.dx)},\\quad x_i\\approx${n(active.sample)},\\quad r_i\\approx${n(active.radius)}`)}.</p>`
+      + `<p>${prose(`Volume cakram ini $\\approx${n(active.volume)}$; hingga cakram ini $\\approx${n(active.partialSum)}$; jumlah keseluruhan $\\approx${n(partition.sum)}$. Nilai desimal dibulatkan; jumlah berhingga adalah taksiran.`)}</p>`;
+  }
   const lines: Line3[] = [...spec.segments ?? [], ...(spec.vectors ?? []).map(vector => ({ ...vector, arrow: true }))];
   const points = spec.points ?? [];
   const annotations: string[] = [];

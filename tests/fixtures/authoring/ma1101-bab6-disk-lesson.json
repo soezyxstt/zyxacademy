@@ -1,0 +1,35 @@
+{
+  "source": {
+    "courseId": "ma1101",
+    "chapterId": "28d38ebe-daf8-455b-b0af-3041f5eefb44",
+    "articleId": "article-ma1101-bab6-v1",
+    "sectionId": "m6-disk",
+    "existingWorkedExampleId": "m6-disk-example",
+    "diktatId": "diktat-ma1101-bab6-v1"
+  },
+  "title": "Bentangkan daerah, pilih cakram, lalu jumlahkan",
+  "intro": "Putar daerah antara $y=\\sqrt{x}$ dan $y=0$ pada $[0,4]$ terhadap sumbu $x$. Potongan vertikal menyentuh sumbu putar, sehingga hasil putarnya cakram tanpa lubang.",
+  "prompt": "Mulai dengan $N=4$, sampel kanan, dan cakram ke-3. Cocokkan arsiran $[2,3]$ dan titik $x_3=3$ dengan cakram yang disorot. Coba sorot cakram itu saja dan putar kamera untuk melihat muka yang berbentuk lingkaran.",
+  "worked": [
+    "Bagilah interval $[0,4]$ sama lebar. Untuk $N=4$, $\\Delta x=4/4=1$. Cakram ke-3 berasal dari $[2,3]$. Sampel kanan adalah $x_3=3$, sehingga radiusnya $r(x_3)=\\sqrt3$.",
+    "Luas muka cakram ialah $\\pi r(x_3)^2=3\\pi$. Kali dengan tebal $\\Delta x=1$: volume cakram ke-3 adalah $3\\pi$ satuan kubik.",
+    "Sampai cakram ke-3 jumlahnya $\\pi+2\\pi+3\\pi=6\\pi$. Seluruh $4$ cakram kanan memberi $10\\pi$. Coba ubah sampel ke kiri: sekarang jumlah keseluruhan $6\\pi$. Radius cakram kiri pertama nol, bukan berarti intervalnya hilang.",
+    "Untuk sampel kanan umum, $x_i=4i/N$ dan $\\Delta x=4/N$. Maka $S_N=\\pi\\sum_{i=1}^{N}(4i/N)(4/N)=8\\pi(1+1/N)$.",
+    "Coba naikkan $N$ dari $4$ ke $8$ lalu $16$: jumlah kanan berturut-turut $10\\pi$, $9\\pi$, dan $8{,}5\\pi$. Lebar dan selisih terhadap volume tepat berkurang setengah tiap kali jumlah cakram dilipatgandakan.",
+    "Pada limit $N\\to\\infty$, $S_N\\to8\\pi$. Integral menghitung limit itu: $V=\\pi\\int_0^4 (\\sqrt{x})^2\\,dx=\\pi[x^2/2]_0^4=8\\pi$ satuan kubik.",
+    "Sampel tengah sudah memberi $8\\pi$ pada contoh ini karena luas penampang $A(x)=\\pi x$ linear: nilai tengah sama dengan luas rata-rata tiap interval. Ini tidak berlaku umum."
+  ],
+  "diktatSnapshot": "Sampel kanan $N=4$: $\\Delta x=1$ dan $[2,3]$ memakai $x_3=3$. Volume cakram ke-3 ialah $\\pi(\\sqrt3)^2\\cdot1=3\\pi$. Sampai cakram ke-3: $6\\pi$; jumlah keempatnya: $10\\pi$ (taksiran). Saat $N\\to\\infty$, hasilnya $V=\\pi\\int_0^4 x\\,dx=8\\pi$.",
+  "scene": {
+    "summary": "Cakram berurutan mendekati benda putar. Tanda pada profil membagi interval; titik sampel menentukan radius dan arsiran menentukan lebar. Angka di bawah model membedakan volume satu cakram, jumlah sebagian, dan jumlah keseluruhan.",
+    "showAxes": true,
+    "revolution": {
+      "fn": "sqrt(x)",
+      "range": [0, 4],
+      "axis": "x",
+      "method": "disk",
+      "slices": 4,
+      "diskTeaching": { "sampleRule": "right", "activeSlice": 3 }
+    }
+  }
+}
