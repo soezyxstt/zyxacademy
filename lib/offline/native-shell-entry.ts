@@ -1,3 +1,4 @@
+import { runNativeStartup } from "./native-startup";
 import { getCapacitor, getTauri } from "@/lib/native/runtime";
 import { createOfflineScope, setOfflineScope, type OfflineCacheScope } from "./cache-scope";
 import { createOfflineSyncController } from "./sync-client";
@@ -16,6 +17,7 @@ type ShellBridge = {
 };
 declare global {
   interface Window {
+    zyxNativeStartup?: typeof runNativeStartup;
     zyxOfflineShell?: { ready: Promise<void>; refresh: () => Promise<void> };
   }
 }
@@ -306,6 +308,7 @@ async function initialize(): Promise<void> {
 }
 
 let resolveReady!: () => void;
+window.zyxNativeStartup = runNativeStartup;
 window.zyxOfflineShell = { ready: new Promise(resolve => { resolveReady = resolve; }), refresh: refreshNative };
 // The inline shell installs its locale and reader handlers after this bundle.
 // Wait for those handlers, while keeping server work outside the launch gate.
