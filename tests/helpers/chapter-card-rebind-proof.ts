@@ -112,6 +112,17 @@ export async function runNinePinRebindProof(testDb: TestDb, objects: Map<string,
         await connection.insert(edge).values({...to,id:key(to)});
       }
     };
+    const [association] = await tx.select().from(t.flashcardIde).where(eq(t.flashcardIde.flashcardId,c.id));
+    await tx.update(t.flashcardIde).set({weight:association.weight === 0.5 ? 0.25 : 0.5}).where(eq(t.flashcardIde.id,association.id));
+    await expect(inspect()).rejects.toThrow("CARD_IDEA_DRIFT");
+    await tx.delete(t.flashcardIde).where(eq(t.flashcardIde.id,association.id));
+    await expect(inspect()).rejects.toThrow("CARD_IDEA_DRIFT");
+    await tx.insert(t.flashcardIde).values(association);
+    const [seedIdea] = await tx.select().from(t.ide).where(eq(t.ide.id,association.ideId));
+    await tx.insert(t.ide).values({...seedIdea,id:"unrelated-rebind-fixture-idea",stableKey:"unrelated-rebind-fixture-key",code:"unrelated-rebind-fixture-code"});
+    await tx.insert(t.flashcardIde).values({...association,id:"extra-fixture-association",ideId:"unrelated-rebind-fixture-idea"});
+    await expect(inspect()).rejects.toThrow("CARD_IDEA_DRIFT");
+    await tx.delete(t.flashcardIde).where(eq(t.flashcardIde.id,"extra-fixture-association"));
     const learnerBaseline = await snapshot(tx);
     const first = p.proposal.moves[0];
     const orphan = {...first.from,downstreamEntityId:"orphan"};

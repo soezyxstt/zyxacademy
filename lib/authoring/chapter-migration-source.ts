@@ -6,6 +6,7 @@ import {
   bab,
   diktatMateri,
   flashcard,
+  flashcardIde,
   setFlashcard,
   reviewBundle,
   imporBundle,
@@ -98,6 +99,19 @@ async function inspect(importId: string, checksum: string, candidateBytes: Uint8
           r.generationHash === c.generationHash && r.front === c.front && r.back === c.back &&
           r.explanation === (c.explanation ?? null)))) throw Error("CHAPTER_MIGRATION_CARD_MEMBERSHIP_DRIFT");
 
+        // Match the canonical publisher's card→Idea identity, membership and weight projection,
+        // not just flashcard.generationHash: relational rows can drift independently of the archive.
+        const declaredIdeas = cards.flatMap(card => {
+          const cardId = productVersionId(card.id,card.version);
+          return card.ideaLinks.map(link => ({id: "flashcard-ide-" + createHash("sha256")
+            .update("flashcard-ide:" + cardId + ":" + link.id).digest("hex").slice(0,32),
+            flashcardId:cardId, ideId:link.id, weight:link.weight}));
+        });
+        const liveIdeas = await tx.select({id:flashcardIde.id,flashcardId:flashcardIde.flashcardId,ideId:flashcardIde.ideId,
+          weight:flashcardIde.weight}).from(flashcardIde).where(inArray(flashcardIde.flashcardId,canonicalMembers.map(c=>c.id)));
+        const projectIdeas = (rows:typeof liveIdeas) => rows.map(row=>serialize(row)).sort();
+        if (serialize(projectIdeas(declaredIdeas)) !== serialize(projectIdeas(liveIdeas)))
+          throw Error("CHAPTER_MIGRATION_CARD_IDEA_DRIFT");
         const article = archive.data.products.find(p => p.productType === "article")!;
         const diktat = archive.data.products.find(p => p.productType === "diktat")!;
         const rawIncoming = await tx.select().from(edge).where(and(eq(edge.upstreamEntityType, "product"), or(
@@ -118,7 +132,7 @@ async function inspect(importId: string, checksum: string, candidateBytes: Uint8
         if (downstream.length) throw Error("CHAPTER_MIGRATION_CARD_FANOUT_UNSUPPORTED");
         const digest = (value: unknown) => createHash("sha256").update(serialize(value)).digest("hex");
         const witness = digest([attribution, set.cards, canonicalSet.id, canonicalSet.generationHash,
-          canonicalSet.creatorId, canonicalSet.curatorId, ...canonicalMembers.map(c => [c.id,c.generationHash]).sort((a,b) => a[0].localeCompare(b[0]))]);
+          canonicalSet.creatorId, canonicalSet.curatorId, projectIdeas(liveIdeas), ...canonicalMembers.map(c => [c.id,c.generationHash]).sort((a,b) => a[0].localeCompare(b[0]))]);
         return { ...plan, proposal: { ...plan.proposal, canonicalWitnessSha256: witness, sha256: digest([plan.proposal.sha256,witness]) } };
       }
       return candidate?.success
