@@ -7,6 +7,8 @@ import { buildProductDraft } from "@/lib/authoring/product-draft-builder";
 import { validateProductBundle } from "@/lib/bundle/product-validator";
 import { compileProductDiktatHtml, PRODUCT_DIKTAT_FOOTER_TEMPLATE } from "@/lib/bundle/product-diktat-pdf";
 import { inspectDiktatPrintReadiness } from "@/lib/materials/diktat-print-readiness";
+import { diktatPdfPageLimit, isExamDiktat, PRODUCT_DIKTAT_PRINT_PROFILE, PRODUCT_EXAM_DIKTAT_PRINT_PROFILE } from "@/lib/materials/diktat-renderer-policy";
+import { inspectAuthoringPdfPageCount, inspectAuthoringPdfText, inspectAuthoringTex, inspectPrintFormulaBounds } from "./render-regression-diagnostics";
 import { inspectPdfText } from "@/lib/compute/pdf-inspection";
 import { runDraftPreview } from "./preview-product-draft";
 import { buildLocalVerificationFixture } from "./local-verification-fixture";
@@ -25,7 +27,9 @@ assert.match(sourceSha, /^[a-f0-9]{40}$/);
 const input = await readFile(fixture);
 const source = buildLocalVerificationFixture().bundle.products.find(p => p.productType === "article");
 assert.ok(source);
-const built = buildProductDraft(JSON.parse(input.toString("utf8")), {
+const fixtureDraft: unknown = JSON.parse(input.toString("utf8"));
+assert.deepEqual(inspectAuthoringTex(fixtureDraft), [], "The original fixture contains malformed TeX");
+const built = buildProductDraft(fixtureDraft, {
   bundleId: "ci-article-v5-qa", courseId: source.courseId, chapterId: source.chapterId, creatorId: source.creatorId,
   createdAt: "2026-11-25T12:00:00Z", ideas: source.ideaLinks.map(({ id, version, semanticHash }) => ({ id, version, semanticHash })),
   sources: source.sourceRefs,
@@ -67,14 +71,52 @@ try {
   await page.setContent(html, { waitUntil: "networkidle" });
   assert.deepEqual(await page.evaluate(inspectDiktatPrintReadiness), []);
   assert.ok(await page.locator(".katex").count() > 0, "No real formula blocks");
-  const pdf = await page.pdf({ format: "A4", printBackground: true, displayHeaderFooter: true, headerTemplate: "<span></span>", footerTemplate: PRODUCT_DIKTAT_FOOTER_TEMPLATE, preferCSSPageSize: true });
-  assert.deepEqual(blocked, [], "Canonical print tried to fetch external resources");
+  const formulas = await page.evaluate(inspectPrintFormulaBounds);
+  assert.ok(formulas.inspected > 0, "No formula geometry was measured");
+  assert.deepEqual(formulas.clipped, [], "Canonical synthetic Diktat contains a clipped formula");
+  const pdfOptions = { format: "A4", printBackground: true, displayHeaderFooter: true, headerTemplate: "<span></span>", footerTemplate: PRODUCT_DIKTAT_FOOTER_TEMPLATE, preferCSSPageSize: true };
+  const pdf = await page.pdf(pdfOptions);
   assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
   const inspected = await inspectPdfText(pdf);
-  assert.ok(inspected.pageCount >= 1 && inspected.pageCount <= 4);
+  const profile = isExamDiktat(diktat) ? PRODUCT_EXAM_DIKTAT_PRINT_PROFILE : PRODUCT_DIKTAT_PRINT_PROFILE;
+  const maxPages = diktatPdfPageLimit(profile);
+  assert.deepEqual(inspectAuthoringPdfPageCount(inspected.pageCount, maxPages), []);
   const normalized = inspected.text.normalize("NFKC").replace(/\s+/g, " ");
   assert.match(normalized, /Menghubungkan toleransi input dan keluaran/);
-  assert.ok(!/\[object Object\]|\\undefined|\uFFFD|\\(?:frac|epsilon|delta)\b/.test(normalized), "Raw tokens or broken PDF text");
+  assert.deepEqual(inspectAuthoringPdfText(inspected.text), []);
+  // Reproduce left clipping without whole-document horizontal overflow on real KaTeX.
+  const overflow = await page.evaluate(() => {
+    const formula = document.querySelector<HTMLElement>(".formula-display");
+    const glyph = formula?.querySelector<HTMLElement>(".katex-html .base");
+    if (!formula || !glyph) throw Error("QA_DISPLAY_FORMULA_REQUIRED");
+    formula.style.overflow = "hidden";
+    const distance = glyph.getBoundingClientRect().left - formula.getBoundingClientRect().left;
+    glyph.style.transform = `translateX(-${distance + 24}px)`;
+    return document.documentElement.scrollWidth > document.documentElement.clientWidth;
+  });
+  assert.equal(overflow, false, "Negative case must not trip the old page-wide check");
+  const clippedProbe = await page.evaluate(inspectPrintFormulaBounds);
+  assert.ok(clippedProbe.clipped.some(item => item.leftPixels >= 20), "Inner KaTeX clip should be caught");
+  // Verify a raw escape actually survives Chromium → PDF → text, not just a fabricated parser string.
+  const raw = String.fromCharCode(92) + "u03b8";
+  await page.setContent(html, { waitUntil: "networkidle" });
+  await page.evaluate(({token,pageLimit}) => {
+    const paragraph = document.createElement("p");
+    paragraph.textContent = token;
+    const diktat = document.querySelector(".diktat")!;
+    diktat.prepend(paragraph);
+    for (let i = 0; i < pageLimit; i++) {
+      const forcedPage = document.createElement("p");
+      forcedPage.style.breakBefore = "page";
+      forcedPage.textContent = `Synthetic overflow page ${i + 1}`;
+      diktat.after(forcedPage);
+    }
+  }, {token:raw,pageLimit:maxPages});
+  const invalidTextPdf = await inspectPdfText(await page.pdf(pdfOptions));
+  const rawProbe = inspectAuthoringPdfText(invalidTextPdf.text);
+  assert.equal(inspectAuthoringPdfPageCount(invalidTextPdf.pageCount,maxPages)[0]?.code, "PREVIEW_DIKTAT_PAGE_BUDGET");
+  assert.ok(rawProbe.some(issue => issue.code === "PREVIEW_PDF_RAW_UNICODE_ESCAPE"));
+  assert.deepEqual(blocked, [], "Print probes tried to fetch external resources");
   await mkdir(out, { recursive: true });
   await writeFile(path.join(out, "canonical-synthetic-diktat.pdf"), pdf);
   await writeFile(path.join(out, "synthetic-v5-learning.zip"), built.bytes);
@@ -83,6 +125,7 @@ try {
     sourceSha, fixtureSha256: sha256(input), archiveSha256: sha256(built.bytes), bundleChecksum: admitted.data.checksum,
     article: { id: article.id, generationHash: article.generationHash, schemaVersion: article.schemaVersion },
     diktat: { id: diktat.id, generationHash: diktat.generationHash, schemaVersion: diktat.schemaVersion },
+    diagnosticChecks: { visualReview: "not_performed", profile, maxPages, formulas, probes: { clippedWithoutPageOverflow: clippedProbe.clipped, rawPdfText: rawProbe, overBudgetPdfPages: invalidTextPdf.pageCount } },
     outputs: { browser: browser.version(), printHtmlSha256: sha256(html), pdfSha256: sha256(pdf), pageCount: inspected.pageCount, byteLength: pdf.length },
   };
   await writeFile(path.join(out, "qa-manifest.json"), JSON.stringify(report, null, 2) + "\n");

@@ -6,6 +6,12 @@ on:
     paths:
       - ".github/workflows/synthetic-article-v5-pdf-qa.yml"
       - "scripts/authoring/ci-article-v5-pdf-qa.ts"
+      - "scripts/authoring/render-regression-diagnostics.ts"
+      - "scripts/authoring/preview-product-draft.ts"
+      - "lib/bundle/product-diktat-pdf.ts"
+      - "lib/materials/diktat-renderer-policy.ts"
+      - "lib/materials/diktat-print-readiness.ts"
+      - "tests/contracts/authoring-render-regression.test.ts"
       - "tests/fixtures/authoring/article-v5-mixed.json"
 
 permissions:
@@ -25,7 +31,9 @@ jobs:
       - run: bun install --frozen-lockfile --ignore-scripts
       - run: bunx --no-install playwright install --with-deps chromium
       - name: Render synthetic data with no application credentials
-        run: bun scripts/authoring/ci-article-v5-pdf-qa.ts
+        run: |
+          bun test tests/contracts/authoring-render-regression.test.ts
+          bun scripts/authoring/ci-article-v5-pdf-qa.ts
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
