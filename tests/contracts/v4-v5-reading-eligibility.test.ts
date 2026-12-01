@@ -30,9 +30,17 @@ type Settings = {
   stale?: boolean;
   articleOnly?: boolean;
   forgedGeneration?: boolean;
+  pinMutation?:
+    | "missing-idea"
+    | "forged-idea"
+    | "missing-source"
+    | "forged-source"
+    | "foreign-chunk"
+    | "declared-chunk";
 };
 async function archive(v: 4 | 5, options: Settings = {}) {
-  const { exam, conflictingDiktat, changedCard, readingPinOnCard, stale, articleOnly, forgedGeneration } = options;
+  const { exam, conflictingDiktat, changedCard, readingPinOnCard, stale, articleOnly, forgedGeneration, pinMutation } =
+    options;
   const entityVersion = v === 4 || stale ? 1 : 2;
   const article = rehash({
     ...plainArticle,
@@ -65,7 +73,15 @@ async function archive(v: 4 | 5, options: Settings = {}) {
   const products = [article, ...(!articleOnly ? [diktat] : []), ...retained];
   const byId = new Map(products.map((p) => [p.id, p]));
   const dependencies = candidate.dependencies
-    .filter((edge) => byId.has(edge.downstreamEntityId))
+    .filter(
+      (edge) =>
+        byId.has(edge.downstreamEntityId) &&
+        !(
+          edge.downstreamEntityId === article.id &&
+          ((pinMutation === "missing-idea" && edge.upstreamEntityType === "idea") ||
+            (pinMutation === "missing-source" && edge.upstreamEntityType === "source_material"))
+        ),
+    )
     .map((edge) => {
       const downstream = byId.get(edge.downstreamEntityId)!;
       return {
@@ -74,6 +90,11 @@ async function archive(v: 4 | 5, options: Settings = {}) {
         downstreamHash: downstream.generationHash,
         ...(edge.upstreamEntityType === "product"
           ? { upstreamVersion: article.version, upstreamHash: article.generationHash }
+          : {}),
+        ...(downstream.id === article.id &&
+        ((pinMutation === "forged-idea" && edge.upstreamEntityType === "idea") ||
+          (pinMutation === "forged-source" && edge.upstreamEntityType === "source_material"))
+          ? { upstreamHash: "c".repeat(64) }
           : {}),
         ...(readingPinOnCard && downstream.id === "fc-0"
           ? {
@@ -85,6 +106,21 @@ async function archive(v: 4 | 5, options: Settings = {}) {
           : {}),
       };
     });
+  if (pinMutation === "foreign-chunk" || pinMutation === "declared-chunk") {
+    const ref = article.sourceRefs[0];
+    dependencies.push({
+      id: "test-chunk-witness",
+      upstreamEntityType: "source_chunk",
+      upstreamEntityId: pinMutation === "declared-chunk" ? ref.excerptIds[0] : "foreign-chunk",
+      upstreamVersion: ref.version,
+      upstreamHash: "a".repeat(64),
+      downstreamEntityType: "article",
+      downstreamEntityId: article.id,
+      downstreamVersion: article.version,
+      downstreamHash: article.generationHash,
+      freshness: "UP_TO_DATE",
+    });
+  }
   const files = new Map([
     ["products.json", encode(products)],
     ["dependencies.json", encode(dependencies)],
@@ -174,4 +210,24 @@ test("exam-summary eligibility is explicit, exact and independent of chapter eli
   const splitRoot = await archive(4, { exam, articleOnly: true });
   expect(splitRoot.result.success).toBeTrue();
   await expect(inspect(splitRoot, next)).rejects.toThrow("ONE_PAIR_REQUIRED");
+});
+
+test("equally broken archives cannot attest their own missing, forged, or out-of-scope provenance pins", async () => {
+  for (const [pinMutation, code] of [
+    ["missing-idea", "DECLARED_IDEA_PIN_MISSING"],
+    ["forged-idea", "DECLARED_IDEA_PIN_MISSING"],
+    ["missing-source", "DECLARED_SOURCE_PIN_MISSING"],
+    ["forged-source", "DECLARED_SOURCE_PIN_MISSING"],
+    ["foreign-chunk", "UNDECLARED_READING_PIN"],
+  ] as const) {
+    const [old, next] = await Promise.all([archive(4, { pinMutation }), archive(5, { pinMutation })]);
+    expect(old.result.success && next.result.success).toBeTrue();
+    await expect(inspect(old, next)).rejects.toThrow(code);
+  }
+  const [old, next] = await Promise.all([
+    archive(4, { pinMutation: "declared-chunk" }),
+    archive(5, { pinMutation: "declared-chunk" }),
+  ]);
+  expect(old.result.success && next.result.success).toBeTrue();
+  expect(await inspect(old, next)).toMatchObject({ releaseAuthorized: false });
 });

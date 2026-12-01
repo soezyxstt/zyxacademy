@@ -99,13 +99,50 @@ function pins(b: Bundle, { article, diktat, retained }: ReturnType<typeof pair>)
       incoming[0].downstreamHash === diktat.generationHash,
     "PAIR_REBIND_REQUIRED",
   );
+  const readingEdges = b.dependencies.filter((edge) => docs.has(edge.downstreamEntityId) && edge !== incoming[0]);
+  for (const doc of [article, diktat]) {
+    const edges = readingEdges.filter((edge) => edge.downstreamEntityId === doc.id);
+    const ideaMatches = (edge: (typeof edges)[number], link: (typeof doc.ideaLinks)[number]) =>
+      edge.upstreamEntityType === "idea" &&
+      edge.upstreamEntityId === link.id &&
+      edge.upstreamVersion === link.version &&
+      edge.upstreamHash === link.semanticHash;
+    const sourceMatches = (edge: (typeof edges)[number], ref: (typeof doc.sourceRefs)[number]) =>
+      edge.upstreamEntityType === "source_material" &&
+      edge.upstreamEntityId === ref.sourceId &&
+      edge.upstreamVersion === ref.version &&
+      edge.upstreamHash === ref.checksum;
+    requireEvidence(
+      doc.ideaLinks.every((link) => edges.some((edge) => ideaMatches(edge, link))),
+      "DECLARED_IDEA_PIN_MISSING",
+    );
+    requireEvidence(
+      doc.sourceRefs.every((ref) => edges.some((edge) => sourceMatches(edge, ref))),
+      "DECLARED_SOURCE_PIN_MISSING",
+    );
+    // A chunk must be an explicitly declared excerpt of exactly one pinned
+    // source at that version. Only live provenance can verify its own hash.
+    const chunkInScope = (edge: (typeof edges)[number]) =>
+      edge.upstreamEntityType === "source_chunk" &&
+      doc.sourceRefs.filter(
+        (ref) => ref.version === edge.upstreamVersion && ref.excerptIds.includes(edge.upstreamEntityId),
+      ).length === 1;
+    requireEvidence(
+      edges.every(
+        (edge) =>
+          doc.ideaLinks.some((link) => ideaMatches(edge, link)) ||
+          doc.sourceRefs.some((ref) => sourceMatches(edge, ref)) ||
+          chunkInScope(edge),
+      ),
+      "UNDECLARED_READING_PIN",
+    );
+  }
   return {
     retained: b.dependencies
       .filter((edge) => kept.has(edge.downstreamEntityId))
       .map(sha)
       .sort(),
-    reading: b.dependencies
-      .filter((edge) => docs.has(edge.downstreamEntityId) && edge !== incoming[0])
+    reading: readingEdges
       .map((edge) =>
         sha([
           edge.upstreamEntityType,

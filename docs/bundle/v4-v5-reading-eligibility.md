@@ -15,6 +15,10 @@ an approval, a progress rewrite, or a publication action. It always reports
   remain separate from those for any single chapter.
 - Both archive profiles use official admission. Source or Idea changes,
   stale pins, and a requirement to rebind a non-Diktat product fail closed.
+  The two documents must individually have Idea and source-material pins
+  matching their own declared IDs, versions and hashes. A source-chunk pin
+  must name an explicitly scoped excerpt of one pinned source version; only a
+  live provenance lookup can prove the chunk bytes and current hash.
 
 This proof only accepts a *paired source archive*. Of the 19 newer targets,
 13 are chapters and six are exam summaries, but at least the two Fisika
