@@ -141,9 +141,27 @@ function checkSolutionItems(collection: { id?: string; items: z.infer<typeof sol
   if (new Set(allIds).size !== allIds.length) fail(["items"], "SOLUTION_ID_DUPLICATE");
 }
 
+/** The restricted archive overlay is text and typed geometry only: it has no asset transport.
+ * Scan leaf strings (including table fallbacks) rather than JSON-escaped text. Attribution
+ * stays in the private reviewed source; the projection never returns provenance URLs. */
+function containsArchiveMedia(value: unknown): boolean {
+  if (typeof value === "string") {
+    return /!\s*\[|\]\s*[([]|^\s*\[[^\]\n]+\]:|<\s*\/?(?:a|img|picture|audio|video|source|object|embed|iframe|svg|script|style)\b|(?:https?|data|blob|file|javascript|vbscript):|(?:^|\s)\/\/[^\s/]|\burl\s*\(|\\(?:includegraphics|htmlData|href|url)\b/im.test(value);
+  }
+  if (Array.isArray(value)) return value.some(containsArchiveMedia);
+  if (value === null || typeof value !== "object") return false;
+  return Object.entries(value).some(([key, v]) =>
+    /^(?:src(?:set)?|href|imageUrl|assetUrl|attachmentId|sourceFigureId)$/i.test(key) ||
+    (key === "type" && v === "image") || containsArchiveMedia(v));
+}
+
 /** A native full-course archive is NOT a released Product. This parser grants no entitlement. */
 export const archiveSolutionItemPresentationSchema = solutionCollectionItemSchema.superRefine((item, ctx) => {
   checkSolutionItems({ items: [item] }, ctx);
+  const { provenance: _provenance, ...displayed } = item;
+  if (containsArchiveMedia(displayed)) {
+    ctx.addIssue({ code: "custom", message: "ARCHIVE_PRESENTATION_INLINE_MEDIA_FORBIDDEN" });
+  }
   if (item.visuals.some(visual => visual.kind === "source_figure")) {
     ctx.addIssue({ code: "custom", path: ["visuals"], message: "ARCHIVE_PRESENTATION_KEEP_PROTECTED_FIGURES_NATIVE" });
   }
@@ -176,3 +194,4 @@ export function parseSolutionCollection(input: unknown): SolutionCollection {
 export function validateSolutionCollection(input: unknown) {
   return solutionCollectionSchema.safeParse(input);
 }
+
