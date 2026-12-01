@@ -4,7 +4,7 @@ import { renderDiktatStaticVisual } from "@/lib/materials/diktat-static-visual";
 import { parseCanonicalDiktatMarkdownToHtml } from "@/lib/bundle/product-diktat-pdf";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
 import { projectDiktatWebMarkdown } from "@/lib/materials/diktat-web-projection";
-import { LEARNING_UI_STATICS, LEARNING_UI_3D, LEARNING_UI_DIKTAT_CANONICAL, LEARNING_UI_DIKTAT_SOURCE } from "./fixture-data";
+import { LEARNING_UI_STATICS, LEARNING_UI_3D, LEARNING_UI_DISK, LEARNING_UI_DIKTAT_CANONICAL, LEARNING_UI_DIKTAT_SOURCE } from "./fixture-data";
 
 const visuals = [LEARNING_UI_STATICS, LEARNING_UI_3D];
 
@@ -23,6 +23,10 @@ export default function LearningUiFixture() {
       <section id="diktat-web" className="min-w-0 space-y-6" aria-labelledby="diktat-web-heading">
         <h2 id="diktat-web-heading" className="font-heading text-h6">Diktat web</h2>
         <MarkdownRenderer content={projectDiktatWebMarkdown(LEARNING_UI_DIKTAT_CANONICAL, LEARNING_UI_DIKTAT_SOURCE)} />
+      </section>
+      <section id="disk-reader" className="min-w-0 space-y-6" aria-labelledby="disk-reader-heading">
+        <h2 id="disk-reader-heading" className="font-heading text-h6">Partisi cakram</h2>
+        <ArticleParts visuals={[LEARNING_UI_DISK]} parts={[{ id: "part-disk", kind: "visual_ref", visualId: LEARNING_UI_DISK.id }]} />
       </section>
       <section id="diktat" className="min-w-0 space-y-6" aria-labelledby="diktat-heading">
         <h2 id="diktat-heading" className="font-heading text-h6">Diktat</h2>

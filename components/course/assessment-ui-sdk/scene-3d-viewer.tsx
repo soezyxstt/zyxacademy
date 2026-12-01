@@ -1004,7 +1004,8 @@ export function Scene3dViewer({
         <span className="text-body-xs text-muted-foreground">
           Seret atau gunakan tombol panah untuk memutar sudut pandang.
         </span>
-        <div className="flex items-center gap-1">
+        {/* Keep shared camera controls above positioned KaTeX in this scene. */}
+        <div className="relative z-10 flex items-center gap-1">
           <Button
             type="button"
             variant="outline"
@@ -1041,7 +1042,7 @@ export function Scene3dViewer({
   );
 
   return (
-    <div className="space-y-2.5" data-assessment-scene-3d="">
+    <div className="isolate space-y-2.5" data-assessment-scene-3d="">
       <div className="overflow-hidden rounded-lg border border-border bg-background">
         <svg
           viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
