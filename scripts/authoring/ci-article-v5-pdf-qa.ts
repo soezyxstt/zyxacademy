@@ -1,0 +1,90 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { chromium } from "playwright-core";
+import { buildProductDraft } from "@/lib/authoring/product-draft-builder";
+import { validateProductBundle } from "@/lib/bundle/product-validator";
+import { compileProductDiktatHtml, PRODUCT_DIKTAT_FOOTER_TEMPLATE } from "@/lib/bundle/product-diktat-pdf";
+import { inspectDiktatPrintReadiness } from "@/lib/materials/diktat-print-readiness";
+import { inspectPdfText } from "@/lib/compute/pdf-inspection";
+import { runDraftPreview } from "./preview-product-draft";
+import { buildLocalVerificationFixture } from "./local-verification-fixture";
+
+const fixture = "tests/fixtures/authoring/article-v5-mixed.json";
+const out = "artifacts/article-v5-runner-qa";
+const sha256 = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
+const executablePath = process.env.QA_CHROMIUM_PATH;
+for (const key of ["DATABASE_URL", "NEON_API_KEY", "BETTER_AUTH_SECRET", "COMPUTE_SERVICE_SECRET", "AWS_SECRET_ACCESS_KEY", "STEEL_API_KEY", "CF_BROWSER_API_TOKEN"]) {
+  assert.ok(!process.env[key], `Runner QA must not receive ${key}`);
+}
+assert.ok(!process.env.ZYX_COMPUTE_RUNTIME && !process.env.AUTHORING_VERIFICATION_BROWSER_PROVIDER, "Runner QA never selects a hosted renderer");
+const sourceSha = process.env.GITHUB_SHA ?? Bun.spawnSync(["git", "rev-parse", "HEAD"]).stdout.toString().trim();
+assert.match(sourceSha, /^[a-f0-9]{40}$/);
+
+const input = await readFile(fixture);
+const source = buildLocalVerificationFixture().bundle.products.find(p => p.productType === "article");
+assert.ok(source);
+const built = buildProductDraft(JSON.parse(input.toString("utf8")), {
+  bundleId: "ci-article-v5-qa", courseId: source.courseId, chapterId: source.chapterId, creatorId: source.creatorId,
+  createdAt: "2026-11-25T12:00:00Z", ideas: source.ideaLinks.map(({ id, version, semanticHash }) => ({ id, version, semanticHash })),
+  sources: source.sourceRefs,
+});
+assert.ok(built.success, JSON.stringify(built.success ? [] : built.issues));
+const admitted = validateProductBundle(built.bytes);
+assert.ok(admitted.success);
+assert.equal(admitted.data.manifest.schemaVersion, "product-bundle.v5");
+const article = admitted.data.products.find(p => p.productType === "article");
+const diktat = admitted.data.products.find(p => p.productType === "diktat");
+assert.ok(article?.schemaVersion === "article.v5" && diktat?.schemaVersion === "diktat.v4");
+assert.ok(article.sections.some(section => section.blocks.some(block => block.blockType === "guided_investigation")));
+assert.deepEqual([diktat.sourceArticleId, diktat.sourceArticleVersion, diktat.sourceArticleHash], [article.id, article.version, article.generationHash]);
+
+// Reuse the network-isolated reader preview for the synthetic asset + typed visual.
+await runDraftPreview(["--input", fixture, "--out", path.join(out, "preview"), ...(executablePath ? ["--executable-path", executablePath] : [])]);
+const preview = JSON.parse(await readFile(path.join(out, "preview/preview-report.json"), "utf8"));
+assert.equal(preview.status, "preview_ready");
+assert.equal(preview.checks.browser, "passed");
+assert.equal(preview.checks.print, "passed");
+function verifyScreenshots() {
+  const views = preview.captures.filter((capture: { kind: string }) => capture.kind === "screenshot");
+  for (const width of [380, 1536]) for (const theme of ["light", "dark"]) {
+    assert.ok(views.some((capture: { productId: string; viewport: { width: number }; theme: string }) => capture.productId === article?.id && capture.viewport.width === width && capture.theme === theme), `Missing ${width} ${theme}`);
+  }
+}
+verifyScreenshots();
+const html = compileProductDiktatHtml({ article, diktat });
+const browser = await chromium.launch({ executablePath, headless: true });
+try {
+  const context = await browser.newContext({ viewport: { width: 794, height: 1123 }, serviceWorkers: "block", colorScheme: "light" });
+  const blocked: string[] = [];
+  await context.route("**/*", route => {
+    blocked.push(route.request().resourceType());
+    return route.abort("blockedbyclient");
+  });
+  const page = await context.newPage();
+  await page.emulateMedia({ media: "print" });
+  await page.setContent(html, { waitUntil: "networkidle" });
+  assert.deepEqual(await page.evaluate(inspectDiktatPrintReadiness), []);
+  assert.ok(await page.locator(".katex").count() > 0, "No real formula blocks");
+  const pdf = await page.pdf({ format: "A4", printBackground: true, displayHeaderFooter: true, headerTemplate: "<span></span>", footerTemplate: PRODUCT_DIKTAT_FOOTER_TEMPLATE, preferCSSPageSize: true });
+  assert.deepEqual(blocked, [], "Canonical print tried to fetch external resources");
+  assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
+  const inspected = await inspectPdfText(pdf);
+  assert.ok(inspected.pageCount >= 1 && inspected.pageCount <= 4);
+  const normalized = inspected.text.normalize("NFKC").replace(/\s+/g, " ");
+  assert.match(normalized, /Menghubungkan toleransi input dan keluaran/);
+  assert.ok(!/\[object Object\]|\\undefined|\uFFFD|\\(?:frac|epsilon|delta)\b/.test(normalized), "Raw tokens or broken PDF text");
+  await mkdir(out, { recursive: true });
+  await writeFile(path.join(out, "canonical-synthetic-diktat.pdf"), pdf);
+  await writeFile(path.join(out, "synthetic-v5-learning.zip"), built.bytes);
+  const report = {
+    classification: "synthetic-runner-qa-only", officialEvidence: false, publicationPermitted: false,
+    sourceSha, fixtureSha256: sha256(input), archiveSha256: sha256(built.bytes), bundleChecksum: admitted.data.checksum,
+    article: { id: article.id, generationHash: article.generationHash, schemaVersion: article.schemaVersion },
+    diktat: { id: diktat.id, generationHash: diktat.generationHash, schemaVersion: diktat.schemaVersion },
+    outputs: { browser: browser.version(), printHtmlSha256: sha256(html), pdfSha256: sha256(pdf), pageCount: inspected.pageCount, byteLength: pdf.length },
+  };
+  await writeFile(path.join(out, "qa-manifest.json"), JSON.stringify(report, null, 2) + "\n");
+  console.log(JSON.stringify(report));
+} finally { await browser.close(); }
