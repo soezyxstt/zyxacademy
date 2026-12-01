@@ -11,7 +11,6 @@ import {
   type ProductBundleManifest,
   parseProductBundle,
 } from "@/lib/bundle/product-validator";
-import { requiredDocumentBlockTypes, requiredPerIdeaBlockTypes } from "@/lib/materials/article-contract";
 import { buildLocalVerificationFixture } from "../../scripts/authoring/local-verification-fixture";
 
 const h = (v: unknown) => createHash("sha256").update(serialize(v)).digest("hex");
@@ -70,15 +69,13 @@ export function chapterMigrationArchives() {
   const oldA = rehash(
     productEntitySchema.parse({
       ...rawA,
-      sections: [],
-      visuals: [],
-      schemaVersion: "article.v3",
-      blocks: [...requiredDocumentBlockTypes, ...requiredPerIdeaBlockTypes].map((blockType, orderIndex) => ({
-        id: blockType,
-        blockType,
-        orderIndex,
-        content: "Limit menilai nilai yang didekati fungsi, bukan hanya nilai tepat di titik tersebut.",
+      sections: nextA.sections.map((section) => ({
+        ...section,
+        blocks: section.blocks.filter((block) => block.blockType !== "guided_investigation").map(({parts: _parts, ...block}) => block),
       })),
+      visuals: nextA.visuals,
+      schemaVersion: "article.v3",
+      blocks: [],
     }),
   );
   const oldD = rehash(
