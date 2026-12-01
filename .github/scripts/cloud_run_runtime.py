@@ -52,15 +52,37 @@ REQUIRED = ("DATABASE_URL", "STORAGE_PROVIDER_MODE", "NEON_STORAGE_BUCKET", "AWS
             "GOOGLE_CLIENT_SECRET", "RESEND_API_KEY", "GEMINI_API_KEY", "INNGEST_EVENT_KEY")
 
 
+def database_target_issue(database, expected_host):
+    """Return a fixed safe code; never include any URL component in diagnostics."""
+    if not isinstance(database, str) or not database.strip() or database == "[SENSITIVE]":
+        return "MISSING"
+    try:
+        parsed = urlparse(database)
+        parameters = parse_qsl(parsed.query, keep_blank_values=True)
+        host, port = parsed.hostname, parsed.port
+    except ValueError:
+        return "FORMAT"
+    if parsed.scheme not in ("postgres", "postgresql"):
+        return "SCHEME"
+    if not expected_host or not expected_host.endswith(".neon.tech") or host != expected_host:
+        return "HOST"
+    if parsed.path != "/neondb":
+        return "DATABASE"
+    if parsed.fragment:
+        return "FRAGMENT"
+    if port not in (None, 5432):
+        return "PORT"
+    if len(parameters) != len(dict(parameters)):
+        return "DUPLICATE_QUERY"
+    if any(key not in ("sslmode", "channel_binding", "application_name", "connect_timeout") for key, _ in parameters):
+        return "QUERY"
+    if dict(parameters).get("sslmode") != "verify-full":
+        return "TLS"
+    return None
+
+
 def validate_database(database, expected_host):
-    parsed = urlparse(database)
-    parameters = parse_qsl(parsed.query, keep_blank_values=True)
-    if (parsed.scheme not in ("postgres", "postgresql") or not expected_host
-            or not expected_host.endswith(".neon.tech") or parsed.hostname != expected_host
-            or parsed.path != "/neondb" or parsed.fragment or parsed.port not in (None, 5432)
-            or len(parameters) != len(dict(parameters))
-            or any(key not in ("sslmode", "channel_binding", "application_name", "connect_timeout") for key, _ in parameters)
-            or dict(parameters).get("sslmode") != "verify-full"):
+    if database_target_issue(database, expected_host):
         raise ValueError("GitHub staging must provide the exact expected Neon PostgreSQL target.")
 
 
