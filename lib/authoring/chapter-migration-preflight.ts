@@ -69,6 +69,13 @@ const sorted = (v: string[]) => [...v].sort();
 
 /** A source compatibility report, never an approval, reservation, or authorization to publish. */
 export function planChapterSource(bundle: Bundle, s: ChapterSourceSnapshot) {
+  return planSource(bundle, s);
+}
+
+/** Only the standalone read-only operator supplies this additional ownership snapshot.
+ * Normal staging, rehearsal and publication call the strict, original comparator. */
+export type ArticleCardOwnership = { kind: string; cardId: string; version: number; owner: string; ownerStatus: string; itemStatus: string }[];
+function planSource(bundle: Bundle, s: ChapterSourceSnapshot, owners?: ArticleCardOwnership) {
   requireCondition(
     bundle.manifest.schemaVersion === "product-bundle.v3" && bundle.checksum === s.checksum,
     "SOURCE_IDENTITY",
@@ -168,11 +175,37 @@ export function planChapterSource(bundle: Bundle, s: ChapterSourceSnapshot) {
       e.downstreamHash === d.generationHash,
   );
   requireCondition(validPair.length === 1, "MISSING_LINEAGE_EDGE");
-  requireCondition(incoming.length === 1, "DEPENDENT_PRODUCT_REBIND_REQUIRED");
-  requireCondition(
-    s.incoming.length === 1 && s.incoming[0].owner === s.importId && pinKey(s.incoming[0]) === pinKey(validPair[0]),
-    "LIVE_DEPENDENT_PIN_DRIFT",
-  );
+  const cardPins = incoming.filter(e => e !== validPair[0]);
+  if (!owners) {
+    requireCondition(incoming.length === 1, "DEPENDENT_PRODUCT_REBIND_REQUIRED");
+    requireCondition(
+      s.incoming.length === 1 && s.incoming[0].owner === s.importId && pinKey(s.incoming[0]) === pinKey(validPair[0]),
+      "LIVE_DEPENDENT_PIN_DRIFT",
+    );
+  } else {
+    // First pilot: one same-import set and its nine unchanged cards. No external or Diktat fanout.
+    const sets = retained.filter(p => p.productType === "flashcard_set");
+    const cards = retained.filter(p => p.productType === "flashcard");
+    const set = sets[0];
+    requireCondition(cardPins.length === 10 && new Set(cardPins.map(e => e.downstreamEntityId)).size === 10 &&
+      sets.length === 1 && cards.length === 9 && set?.cards.length === 9 &&
+      serialize(sorted(set.cards)) === serialize(sorted(cards.map(c => c.id))) &&
+      cards.every(c => c.setId === set.id), "CARD_REBIND_TOPOLOGY");
+    for (const e of cardPins) {
+      const c = retained.find(p => p.id === e.downstreamEntityId);
+      requireCondition(c && (c.productType === "flashcard" || c.productType === "flashcard_set") && e.downstreamEntityType === c.productType &&
+        c.version === e.downstreamVersion && c.generationHash === e.downstreamHash &&
+        e.upstreamEntityId === a.id && e.upstreamVersion === a.version && e.upstreamHash === a.generationHash,
+        "CARD_REBIND_TOPOLOGY");
+      const hits = owners.filter(o => o.kind === c.productType && o.cardId === c.id);
+      requireCondition(hits.length === 1 && hits[0].version === c.version && hits[0].owner === s.importId && hits[0].ownerStatus === "published" &&
+        hits[0].itemStatus === "published", "CARD_REBIND_OWNERSHIP");
+    }
+    requireCondition(s.incoming.every(e => e.owner === s.importId) &&
+      serialize(sorted(s.incoming.map(pinKey))) === serialize(sorted(incoming.map(pinKey))),
+      "LIVE_DEPENDENT_PIN_DRIFT");
+    requireCondition(s.openDrafts.length === 0, "CARD_REBIND_OPEN_DRAFT");
+  }
   const next = (p: ProductEntity) => {
     const rows = s.history.filter((i) => i.entityType === p.productType && i.entityId === p.id);
     requireCondition(
@@ -203,6 +236,7 @@ export function planChapterSource(bundle: Bundle, s: ChapterSourceSnapshot) {
     retainedPins: sorted(
       bundle.dependencies.filter((e) => retained.some((p) => p.id === e.downstreamEntityId)).map((e) => hash(e)),
     ),
+    ...(owners ? { rebindSourcePins: sorted(cardPins.map(e => hash(e))), sourceReceipt: s.publicationHash } : {}),
     openDrafts: sorted(s.openDrafts),
     publicationAuthorized: false as const,
   };
@@ -211,7 +245,15 @@ export function planChapterSource(bundle: Bundle, s: ChapterSourceSnapshot) {
 
 /** Compare *admitted* archives. The staging operator admits the candidate before calling this. */
 export function compareChapterMigrationCandidate(source: Bundle, proposed: Bundle, snapshot: ChapterSourceSnapshot) {
-  const plan = planChapterSource(source, snapshot);
+  return compare(source, proposed, snapshot);
+}
+
+export function inspectArticleCardRebindPlan(source: Bundle, proposed: Bundle, snapshot: ChapterSourceSnapshot, owners: ArticleCardOwnership) {
+  return compare(source, proposed, snapshot, owners);
+}
+
+function compare(source: Bundle, proposed: Bundle, snapshot: ChapterSourceSnapshot, owners?: ArticleCardOwnership) {
+  const plan = planSource(source, snapshot, owners);
   requireCondition(
     proposed.manifest.schemaVersion === "product-bundle.v5" &&
       proposed.manifest.courseId === source.manifest.courseId &&
@@ -283,10 +325,13 @@ export function compareChapterMigrationCandidate(source: Bundle, proposed: Bundl
   );
   // No change to previously published cards or their dependency IDs, hashes or versions.
   const pins = proposed.dependencies.filter((e) => retained.some((p) => p.id === e.downstreamEntityId));
-  requireCondition(
-    serialize(sorted(pins.map((e) => hash(e)))) === serialize(plan.retainedPins),
-    "TARGET_PROTECTED_PIN_CHANGED",
-  );
+  const sourcePins = source.dependencies.filter(e => retained.some(p => p.id === e.downstreamEntityId));
+  const moves = owners ? sourcePins.filter(e => e.upstreamEntityType === "product" && e.upstreamEntityId === oldArticle.id)
+    .map(from => ({ from, to: { ...from, upstreamVersion: article.version, upstreamHash: article.generationHash } }))
+    .sort((l, r) => l.from.id < r.from.id ? -1 : 1) : [];
+  const projected = new Map(moves.map(m => [m.from.id, m.to]));
+  const expectedPins = owners ? sorted(sourcePins.map(e => hash(projected.get(e.id) ?? e))) : plan.retainedPins;
+  requireCondition(serialize(sorted(pins.map(e => hash(e)))) === serialize(expectedPins), "TARGET_PROTECTED_PIN_CHANGED");
   const bound = new Set([article.id, diktat.id]);
   const keys = (bundle: Bundle) =>
     sorted(
@@ -325,6 +370,9 @@ export function compareChapterMigrationCandidate(source: Bundle, proposed: Bundl
   requireCondition(serialize(keys(source)) === serialize(keys(proposed)), "TARGET_READING_PIN_TOPOLOGY");
   return {
     ...plan,
+    ...(owners ? { proposal: { schema: "chapter-article-card-rebind.v1" as const, moves,
+      sourceReceipt: snapshot.publicationHash, sha256: hash([snapshot.publicationHash, plan.planHash, proposed.checksum, moves]),
+      writeAuthorized: false as const } } : {}),
     candidateChecksum: proposed.checksum,
     comparisonHash: hash([plan.planHash, proposed.checksum]),
     publicationAuthorized: false as const,
