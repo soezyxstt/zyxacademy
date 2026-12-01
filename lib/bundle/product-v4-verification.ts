@@ -47,7 +47,7 @@ export interface ProductV4VerificationBinding {
   printProfile?: string;
   policyRevision: string;
   browserVersion?: string;
-  browserProvider?: "cloudflare" | "steel" | "local_playwright";
+  browserProvider?: "cloudflare" | "steel" | "fly" | "local_playwright";
   executionOrigin?: string;
   targetInputHashes?: Record<string, string>;
 }
@@ -93,7 +93,7 @@ export function deriveProductV4VerificationPlan(input: {
   const binding: ProductV4VerificationBinding & { purpose: ProductV4VerificationPurpose } = purpose === "logic" ? { ...logicBinding, purpose } : { ...input.binding, purpose };
   if (!isLearningBundle(bundle)) throw new Error("PRODUCT_V4_REQUIRED");
   if (bundle.manifest.courseId !== binding.courseId) throw new Error("PRODUCT_V4_VERIFICATION_SCOPE_MISMATCH");
-  z.object({ importId: name, courseId: name, runId: name, revision: z.number().int().positive(), purpose: z.enum(["logic", "pdf"]), logicChecksum: sha256.optional(), rendererChecksum: sha256.optional(), dependencyChecksum: sha256, contractChecksum: sha256, playbookChecksum: sha256, fontChecksum: sha256.optional(), assetChecksum: sha256, printProfile: name.optional(), policyRevision: name, browserProvider: z.enum(["cloudflare", "steel", "local_playwright"]).optional(), browserVersion: z.string().regex(/^\d+\.\d+\.\d+\.\d+$/).optional(), executionOrigin: z.string().url().optional(), targetInputHashes: z.record(name, sha256).optional() }).strict().parse(binding);
+  z.object({ importId: name, courseId: name, runId: name, revision: z.number().int().positive(), purpose: z.enum(["logic", "pdf"]), logicChecksum: sha256.optional(), rendererChecksum: sha256.optional(), dependencyChecksum: sha256, contractChecksum: sha256, playbookChecksum: sha256, fontChecksum: sha256.optional(), assetChecksum: sha256, printProfile: name.optional(), policyRevision: name, browserProvider: z.enum(["cloudflare", "steel", "fly", "local_playwright"]).optional(), browserVersion: z.string().regex(/^\d+\.\d+\.\d+\.\d+$/).optional(), executionOrigin: z.string().url().optional(), targetInputHashes: z.record(name, sha256).optional() }).strict().parse(binding);
   if (binding.purpose === "logic" && !binding.logicChecksum) throw new Error("PRODUCT_V4_LOGIC_FINGERPRINT_REQUIRED");
   if (binding.purpose === "pdf" && (!binding.rendererChecksum || !binding.fontChecksum || !binding.printProfile)) throw new Error("PRODUCT_V4_PRINT_FINGERPRINT_REQUIRED");
   const requirements: ProductV4VerificationRequirement[] = [];

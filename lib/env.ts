@@ -70,9 +70,14 @@ export const env = createEnv({
  /** Server-only bearer token for the Zyra control-plane Worker. */
  ZYRA_CONTROL_PLANE_TOKEN: z.string().optional(),
  /** Cloudflare account ID (used for KV REST API and Workers) */
- AUTHORING_VERIFICATION_BROWSER_PROVIDER: z.enum(["cloudflare", "steel", "local_playwright"]).optional(),
+ AUTHORING_VERIFICATION_BROWSER_PROVIDER: z.enum(["cloudflare", "steel", "fly", "local_playwright"]).optional(),
  AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION: z.string().regex(/^\d+\.\d+\.\d+\.\d+$/).optional(),
+ AUTHORING_VERIFICATION_FLY_BROWSER_VERSION: z.string().regex(/^\d+\.\d+\.\d+\.\d+$/).optional(),
  STEEL_API_KEY: z.string().optional(),
+ /** Base URL of the Fly.io Chromium and PDF service (e.g. https://zyx-browser.fly.dev). */
+ FLY_BROWSER_URL: z.string().url().optional(),
+ /** Shared secret matching SHARED_SECRET set on the Fly.io browser service. */
+ FLY_BROWSER_SECRET: z.string().optional(),
  /** Python Submit provider, independent of V4 authoring verification. Local is forbidden in production. */
  CODING_BROWSER_PROVIDER: z.enum(["local", "cloudflare", "steel"]).optional(),
  /** Server-only Python terminal ticket key, shared with the runtime worker. */
@@ -196,7 +201,10 @@ export const env = createEnv({
   CF_KV_NAMESPACE_ID: process.env.CF_KV_NAMESPACE_ID,
   AUTHORING_VERIFICATION_BROWSER_PROVIDER: process.env.AUTHORING_VERIFICATION_BROWSER_PROVIDER,
   AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION: process.env.AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION,
+  AUTHORING_VERIFICATION_FLY_BROWSER_VERSION: process.env.AUTHORING_VERIFICATION_FLY_BROWSER_VERSION,
   STEEL_API_KEY: process.env.STEEL_API_KEY,
+  FLY_BROWSER_URL: process.env.FLY_BROWSER_URL,
+  FLY_BROWSER_SECRET: process.env.FLY_BROWSER_SECRET,
   CODING_BROWSER_PROVIDER: process.env.CODING_BROWSER_PROVIDER,
   CF_ACCOUNT_ID: process.env.CF_ACCOUNT_ID,
   FEATURE_LIVE: process.env.FEATURE_LIVE,

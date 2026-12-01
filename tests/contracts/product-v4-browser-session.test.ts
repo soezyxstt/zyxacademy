@@ -168,3 +168,70 @@ test("Steel cleanup failures prevent success and still disconnect", async () => 
   await expect(session.close()).rejects.toThrow("VERIFICATION_STEEL_RELEASE_CAPACITY_UNAVAILABLE");
   expect(disconnected).toBe(true);
 });
+
+test("Fly uses reserved session, canonical CDP WebSocket with Bearer auth, and explicit release", async () => {
+  const { acquireFlyVerificationBrowser } = await import("@/lib/compute/product-v4-browser-session");
+  let id = "", disconnected = false;
+  const calls: string[] = [];
+  const ports = {
+    fetch: mockFetch(async (url, options) => {
+      expect((options?.headers as Record<string, string>).Authorization).toBe(`Bearer ${token}`);
+      calls.push(`${options?.method} ${url}`);
+      if (options?.method === "DELETE") return Response.json({ released: true });
+      const body = JSON.parse(String(options?.body));
+      id = body.sessionId;
+      expect(body).toEqual({ sessionId: id, timeoutMs: 120_000 });
+      return Response.json({ sessionId: id, cdpPath: "/evil-override" });
+    }),
+    connect: async (wsUrl: unknown, opts?: { headers?: Record<string, string> }) => {
+      expect(wsUrl).toBe(`wss://zyx-browser.fly.dev/v1/sessions/${id}/cdp`);
+      expect(opts?.headers?.Authorization).toBe(`Bearer ${token}`);
+      return { close: async () => { disconnected = true; } } as unknown as Browser;
+    },
+  };
+  const session = await acquireFlyVerificationBrowser("https://zyx-browser.fly.dev/", token, ports);
+  await session.close();
+  expect(calls).toEqual([`POST https://zyx-browser.fly.dev/v1/sessions`, `DELETE https://zyx-browser.fly.dev/v1/sessions/${id}`]);
+  expect(disconnected).toBe(true);
+});
+
+test("Fly classifies access denial, capacity retries, and sanitizes connect/transport failures", async () => {
+  const { acquireFlyVerificationBrowser } = await import("@/lib/compute/product-v4-browser-session");
+  await expect(acquireFlyVerificationBrowser("http://insecure.example", token)).rejects.toThrow("VERIFICATION_FLY_CONFIGURATION_REQUIRED");
+
+  for (const [status, code, terminal] of [
+    [401, "ACCESS_DENIED", true],
+    [403, "ACCESS_DENIED", true],
+    [503, "CAPACITY_UNAVAILABLE", false],
+    [429, "CAPACITY_UNAVAILABLE", false],
+  ] as const) {
+    try {
+      await acquireFlyVerificationBrowser("https://zyx-browser.fly.dev", token, {
+        fetch: mockFetch(async () => new Response(token, { status, headers: { "Retry-After": "12" } })),
+        connect: async () => { throw new Error("must not connect"); },
+      });
+      throw new Error("expected failure");
+    } catch (error) {
+      expect(error).toBeInstanceOf(terminal ? NonRetriableError : RetryAfterError);
+      expect((error as Error).message).toBe(`VERIFICATION_FLY_ACQUIRE_${code}`);
+      expect(String(error)).not.toContain(token);
+      if (!terminal) expect((error as RetryAfterError).retryAfter).toBe("12");
+    }
+  }
+
+  let released = false;
+  try {
+    await acquireFlyVerificationBrowser("https://zyx-browser.fly.dev", token, {
+      fetch: mockFetch(async (_url, options) => {
+        if (options?.method === "DELETE") { released = true; return Response.json({ released: true }); }
+        return Response.json({ sessionId: JSON.parse(String(options?.body)).sessionId });
+      }),
+      connect: async () => { throw new Error(`WebSocket failed Bearer ${token}`); },
+    });
+    throw new Error("expected failure");
+  } catch (error) {
+    expect((error as Error).message).toBe("VERIFICATION_FLY_CONNECT_FAILED");
+    expect(String(error)).not.toContain(token);
+  }
+  expect(released).toBe(true);
+});
