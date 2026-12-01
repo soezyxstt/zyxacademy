@@ -115,7 +115,7 @@ Canonical course catalog table storing course code, title, slug, access category
 | `academic_schedules`, `google_calendar_sync` | Academic calendar events and Google Calendar sync state (`0040_google_calendar_sync.sql`). |
 | `google_meet_sessions`, `google_forms`, `export_spreadsheets` | Google Workspace Meet, Forms, and Sheets integration records. |
 | `custom_forms`, `custom_form_responses`, `custom_form_presets` | Form Studio definitions, responses, and reusable presets. |
-| `pka_announcements`, `pka_schedules`, `pka_registrations`, `pka_simulation_stages`, `pka_stage_progress`, `pka_announcement_reads` | Tutorial PKA campaign tables (`FEATURE_PKA`). |
+| `pka_announcements`, `pka_schedules`, `pka_registrations`, `pka_simulation_stages`, `pka_stage_progress`, `pka_announcement_reads` | Tutorial PKA campaign tables. |
 | `blog_articles`, `short_link`, `important_links`, `page_analytics`, `search_documents` | Public blog, short links, external links, analytics, and cross-entity lexical search index. |
 | `public_demo_snapshots` | Validated V2 JSONB demo baselines (`free-first-chapter` policy) for `/demo`. |
 | `queue_task_checkpoints` | Durable step checkpoints for Cloud Tasks / queue provider execution (`0035_queue_task_checkpoints.sql`). |

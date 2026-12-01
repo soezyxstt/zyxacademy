@@ -30,19 +30,19 @@ Pause premium-tier experiments and verify that standard student tutoring retains
 
 ## Cache isolation
 
-Stop cache promotion and inspect only cache contract metadata and hashes. Disable `FEATURE_ZYRA_SEMANTIC_CACHE_V1` immediately if any learner, image, assessment, or profile field can enter a shared cache.
+Stop cache promotion and inspect only cache contract metadata and hashes. Roll back to the last verified application version immediately if any learner, image, assessment, or profile field can enter a shared cache. The semantic cache is always-on (`FEATURE_ZYRA_SEMANTIC_CACHE_V1` was retired).
 
 ## Semantic cache quality
 
-Freeze semantic writes, preserve calibration metadata, and compare scope and profile hashes. Disable `FEATURE_ZYRA_SEMANTIC_CACHE_V1` if false reuse or scope drift is observed.
+Freeze semantic writes by rolling back or pausing affected releases, preserve calibration metadata, and compare scope and profile hashes if false reuse or scope drift is observed.
 
 ## Attachment authorization
 
-Disable learner image input via `FEATURE_ZYRA_IMAGE_INPUT_V1` (and `NEXT_PUBLIC_FEATURE_ZYRA_IMAGE_INPUT_V1`), preserve private storage objects and database rows, and inspect only masked scope outcomes. Do not copy or expose attachment bytes.
+Roll back the affected deployment if learner image authorization regresses (for Discussion AI image processing, set `DISCUSSION_AI_IMAGE_ENABLED=0`), preserve private storage objects and database rows, and inspect only masked scope outcomes. Do not copy or expose attachment bytes. (`FEATURE_ZYRA_IMAGE_INPUT_V1` was retired.)
 
 ## Image sanitizer
 
-Disable `FEATURE_ZYRA_IMAGE_INPUT_V1` if sanitizer rejections exceed the accepted threshold. Keep text tutoring active, retain masked failure reason codes, and retest only with approved synthetic fixtures.
+Roll back the affected deployment if sanitizer rejections exceed the accepted threshold (for Discussion AI image processing, set `DISCUSSION_AI_IMAGE_ENABLED=0`). Keep text tutoring active, retain masked failure reason codes, and retest only with approved synthetic fixtures.
 
 ## Assessment safety
 

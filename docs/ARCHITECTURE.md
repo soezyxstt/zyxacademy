@@ -18,7 +18,7 @@ Web Tier: Next.js 16.3 App Router
   |      |-- Neon Object Storage (private S3-compatible buckets, STORAGE_PROVIDER_MODE=neon)
   |
   +--> Background Compute & Queues
-  |      |-- Queue Abstraction (QUEUE_PROVIDER): Inngest Cloud (default) | Google Cloud Tasks + Scheduler
+  |      |-- Queue Abstraction (QUEUE_PROVIDER): Google Cloud Tasks + Scheduler (default: cloud-tasks) | noop | memory
   |      |-- Worker Runtime: Neon Functions (workers/neon-background, function zyxcompute)
   |
   +--> Cloudflare Edge & AI Platform
@@ -30,9 +30,9 @@ Web Tier: Next.js 16.3 App Router
 
 ### Core Architectural Invariants
 - **PostgreSQL only**: `lib/db/index.ts` requires PostgreSQL (`DATABASE_URL`). Isolated contract tests use PGlite.
-- **Private object storage**: Serving staging and production use private Neon S3-compatible buckets (`STORAGE_PROVIDER_MODE=neon`). Authorized files are served through access-checked routes or short-lived signed URLs; no public asset proxy exposes private academic or user objects.
-- **Non-blocking heavy work**: Ingestion, vector sync, PDF rendering, mastery recomputation, calendar sync, and AI batch generation execute via the queue abstraction (`QUEUE_PROVIDER`) and `workers/neon-background`.
-- **Web vs Worker separation**: Modules consumed by `workers/neon-background` must remain framework-neutral (no Next.js or React imports). Verified by `bun run audit:web-boundaries` and `bun run worker:deno:audit`.
+- **Private object storage**: Neon private S3-compatible buckets (`STORAGE_PROVIDER_MODE=neon`) are the sole active storage backend. Authorized files are served through access-checked routes or short-lived signed URLs; no public asset proxy exposes private academic or user objects.
+- **Non-blocking heavy work**: Ingestion, vector sync, PDF rendering, mastery recomputation, calendar sync, and AI batch generation execute via the queue abstraction (`QUEUE_PROVIDER`, default `cloud-tasks`) and `workers/neon-background`.
+- **Web vs Worker separation**: Modules consumed by `workers/neon-background` must remain framework-neutral (no Next.js or React imports). Verified by `bun run audit:web-boundaries` and `bun run worker:audit`.
 
 ## 2. Multi-Platform UI and Client Data Architecture
 

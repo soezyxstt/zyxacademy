@@ -40,7 +40,7 @@ This catalog documents the active user-facing and operational capabilities of Zy
 ### Flashcards, Mastery, and Study Paths
 - **SM-2 Flashcards**: Idea-linked spaced-repetition flashcards with flip, grade (1 to 4), due queues, and mastery-based suppression.
 - **Chapter Mastery & Study Path**: Per-Idea mastery tracking, concept explorer (`/courses/[id]/concept/[slug]`), chapter-level mastery browsing, topic feedback, and adaptive study paths.
-- **Weekly Reflections**: Student reflection journal (`/profile/reflections`) with optional reminder emails (`FEATURE_REFLECTION_EMAIL`).
+- **Weekly Reflections**: Student reflection journal (`/profile/reflections`) with weekly reminder emails.
 
 ### Python Learning and Playground
 - Editable Python blocks in Student Articles and a Playground (`/courses/[id]/playground`). The Expo reader can attach a selected Article or Diktat excerpt to the existing Zyra composer. The Expo Playground saves multiline program input with the learner draft, sends it when the protected terminal starts, and accepts more lines while the program runs.
@@ -64,7 +64,7 @@ This catalog documents the active user-facing and operational capabilities of Zy
 ### Live Classroom (`FEATURE_LIVE`)
 - Real-time host and student quiz sessions (`/courses/[id]/live`, `/courses/[id]/live/host`) powered by `workers/realtime` with durable live answers.
 
-### Tutorial PKA (`FEATURE_PKA`)
+### Tutorial PKA
 - Free multi-stage PKA simulation campaign (`/courses/tutorial-pka`), registration, schedules, announcements, and progress reports.
 
 ## 4. Zyra AI Tutor and Operations
@@ -73,7 +73,7 @@ This catalog documents the active user-facing and operational capabilities of Zy
 - **Conversational tutoring**: Live SSE streaming with response progress indicators, article-style KaTeX math rendering, proactive grounded visual exploration, and safe retry handling when generation fails.
 - **Shared response UI (web)**: Zyra and Ops AI use UI SDK controls and the shared assessment renderer for prose and validated structured responses. Optional UI specs supplement existing text and canvas messages; unsupported UI falls back to the readable answer. Legacy history remains readable.
 - **Contextual follow-ups**: Policy-validated subtle follow-up quick actions and automatic Zyra AI session titles.
-- **Multimodal input (`FEATURE_ZYRA_IMAGE_INPUT_V1`)**: Private authenticated learner image uploads with sanitizer validation and persistent thumbnails.
+- **Multimodal input**: Private authenticated learner image uploads with sanitizer validation and persistent thumbnails.
 - **Language override**: Temporary per-conversation language switching (in-memory, up to 32 sessions) without mutating account locale.
 
 ### Zyra Operations

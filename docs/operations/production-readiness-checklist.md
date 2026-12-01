@@ -4,10 +4,10 @@ Pre-deployment validation gates and operational invariants for Zyx Academy relea
 
 ## 1. Code Quality and Architecture Gates
 
-- [ ] **Lint**: `bun run lint` passes with 0 errors.
-- [ ] **Typecheck**: `bun run typecheck` and `bun run typecheck:tests` pass with 0 errors.
+- [ ] **Lint**: `bun run lint` (Oxlint) passes with 0 errors.
+- [ ] **Typecheck**: `bun run typecheck` and `bun run typecheck:tests` (Bun `1.4.5` `bun check`) pass with 0 errors.
 - [ ] **Structured Articles Typecheck**: `bun run typecheck:structured-articles` passes when authoring or reader modules change.
-- [ ] **Boundary Audits**: `bun run audit:web-boundaries`, `bun run audit:ui-separation`, and `bun run worker:deno:audit` pass.
+- [ ] **Boundary Audits**: `bun run audit:web-boundaries`, `bun run audit:ui-separation`, and `bun run worker:audit` pass.
 - [ ] **Bilingual Catalogs**: `bun run i18n:check` passes with full parity between `messages/id/` and `messages/en/`.
 - [ ] **Ops Docs Index**: `bun run build:ops-docs` has been run if `docs/` or `AGENTS.md` changed.
 
@@ -29,7 +29,7 @@ Pre-deployment validation gates and operational invariants for Zyx Academy relea
 ## 4. Infrastructure, Workers, and AI Gateway Gates
 
 - [ ] **Matching Worker Revision**: `workers/neon-background` deployed via `.github/workflows/deploy-neon-worker.yml` with verified function count and archive checksum matching the web release.
-- [ ] **Queue Provider Alignment**: Verified `QUEUE_PROVIDER` (`inngest` or `cloud-tasks`), single active cron/scheduler owner, and migration `0035_queue_task_checkpoints.sql` when using Cloud Tasks.
+- [ ] **Queue Provider Alignment**: Verified `QUEUE_PROVIDER=cloud-tasks` (default; legacy `inngest` is rejected), single active cron/scheduler owner, and migration `0035_queue_task_checkpoints.sql`.
 - [ ] **AI Gateway & Model Registry**: Verified `CF_AI_GATEWAY_URL`, `CF_AI_GATEWAY_TOKEN`, `ZYRA_CONTROL_PLANE_URL`, and healthy model/alias configuration in `/admin/ops/models`.
 - [ ] **MCP Compatibility Review**: Checked affected workflows against MCP tools, scopes, consent, capability discovery, playbooks, and packaged skills; updated `authoring-skills.lock.json` or mirrored plugin if required.
 

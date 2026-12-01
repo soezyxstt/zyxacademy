@@ -4,7 +4,7 @@ This guide covers local setup, core commands, CI scope, environment variables, f
 
 ## Prerequisites and Quick Start
 
-- **Runtime**: Bun `1.3.14` (pinned in `package.json`), Node.js 22+
+- **Runtime**: Bun `1.4.5` (pinned in `package.json`), Node.js 22+
 - **Database**: PostgreSQL (`DATABASE_URL`); isolated contract tests use PGlite automatically
 - **Optional native wrappers**: Android Studio / Xcode for `apps/mobile`, Rust + Tauri v2 prerequisites for `apps/desktop`
 
@@ -28,11 +28,11 @@ bun run build:authoring-skills
 | `bun run dev` | Start Next.js 16.3 dev server (Turbopack) |
 | `bun run build` | Build authoring skills, prepare V4 verification fingerprint, and run `next build` |
 | `bun run start` | Start production server |
-| `bun run lint` | Run ESLint |
+| `bun run lint` | Run Oxlint (`.oxlintrc.json`) |
 | `bun run typegen` | Generate Next.js route types without building |
-| `bun run typecheck` | Incremental application TypeScript check (`.cache/typecheck/app.tsbuildinfo`) |
-| `bun run typecheck:tests` | TypeScript check for the full test project (`tsconfig.test.json`) |
-| `bun run typecheck:structured-articles` | Typecheck structured Article contracts and compiler core |
+| `bun run typecheck` | Application typecheck via Bun 1.4.5 `bun check` |
+| `bun run typecheck:tests` | Test project typecheck (`bun check -p tsconfig.test.json`) |
+| `bun run typecheck:structured-articles` | Structured Article contracts and compiler typecheck (`bun check -p tsconfig.structured-articles.json`) |
 | `bun run test` | Run Bun unit and contract tests |
 | `bun run test:ai-contracts` | Run deterministic zero-network contract tests (`scripts/test-contracts.ts`) |
 | `bun run i18n:check` | Validate paired `messages/id/` and `messages/en/` catalogs and key usage |
@@ -51,7 +51,7 @@ bun run build:authoring-skills
 
 | Changed Input | Selected CI Work |
 | --- | --- |
-| Frontend / API / `lib/` code | Application typecheck, ESLint on changed files, affected Bun tests and test compilation; web release on `main` push |
+| Frontend / API / `lib/` code | Application typecheck (`bun check`), Oxlint on changed files, affected Bun tests and test compilation; web release on `main` push |
 | Background worker modules (`workers/neon-background`, `jobs/`) | Worker dependency audit, typecheck, and asset checks; worker release on `main` push |
 | V4 renderer or fingerprinted CSS | V4 binding/verification contracts; coordinated web and worker release on `main` push |
 | Schedule or Authoring domains | Dedicated schedule or authoring contract suites and locked skills checks |
@@ -81,16 +81,16 @@ All environment variables are validated at startup by `lib/env.ts` (`@t3-oss/env
 | `GOOGLE_REFRESH_TOKEN` | Optional | Shared Google Workspace host token (Meet, Forms, Sheets, Drive, Calendar) |
 | `RESEND_API_KEY` | Yes | Transactional email API key |
 | `GEMINI_API_KEY` (`_2`, `_3`, `_4`) | Yes (primary) | Gemini API keys with optional 4-slot failover and `GEMINI_PROJECT_ALIAS_1..4` |
-| `QUEUE_PROVIDER` | Optional | `cloud-tasks` (default), `noop`, or `memory` (legacy `inngest` coerces to `cloud-tasks`) |
+| `QUEUE_PROVIDER` | Optional | `cloud-tasks` (default), `noop`, or `memory` (legacy `inngest` is rejected at startup and deploy preflight) |
 | `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY` | Optional | Legacy compatibility keys (unused by Cloud Tasks dispatch) |
 
 ### Storage Variables
 
 | Variable | Description |
 | --- | --- |
-| `STORAGE_PROVIDER_MODE` | `neon` (serving staging/production) or `r2` (adapter default when unset) |
-| `NEON_STORAGE_BUCKET`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Private Neon S3-compatible object storage |
-| `R2_ENDPOINT`, `R2_BUCKET`, `R2_PUBLIC_URL`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Cloudflare R2 storage (optional/legacy) |
+| `STORAGE_PROVIDER_MODE` | `neon` (Neon private S3-compatible object storage is the sole active storage backend) |
+| `NEON_STORAGE_BUCKET`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Private Neon S3-compatible object storage (required) |
+| `R2_PUBLIC_URL` | Optional legacy CDN origin used only to redirect stored legacy CDN URLs through `/api/storage/file/...` |
 
 ### AI Gateway
 
@@ -119,17 +119,13 @@ The model registry in `/admin/ops/models` reads provider model lists through Clo
 
 ## Feature Flags
 
-Only 7 optional feature flags are retained in `lib/feature-flags.ts`. All other foundational capabilities (Zyra tutoring, AI Ops dashboard, gamification, discussions, V4 articles, embedded visuals, bilingual UI) are always-on.
+Only 1 optional feature flag is retained in `lib/feature-flags.ts`. All other foundational capabilities (Zyra tutoring, multimodal image input, semantic cache, AI Ops dashboard, gamification, discussions, weekly reflections, Tutorial PKA, Diktat AI review, Drive editor sync, V3/V4/V5 structured authoring, embedded visuals, bilingual UI) are always-on.
 
 | Flag Key | Category | Description |
 | --- | --- | --- |
-| `FEATURE_REFLECTION_EMAIL` | Academic & Student | Weekly reflection reminder and summary emails |
 | `FEATURE_LIVE` | Quiz & Live | Real-time Live Classroom interactive quizzes (`workers/realtime`) |
-| `FEATURE_DIKTAT_AI` | AI & Architecture | AI-assisted audit suggestions during Diktat review |
-| `FEATURE_ZYRA_IMAGE_INPUT_V1` | AI & Architecture | Private learner image input for multimodal Zyra tutoring (mirror with `NEXT_PUBLIC_FEATURE_ZYRA_IMAGE_INPUT_V1`) |
-| `FEATURE_ZYRA_SEMANTIC_CACHE_V1` | AI & Architecture | Profile-free semantic cache with scope validation |
-| `FEATURE_DRIVE_EDITOR_SYNC` | Platform | Auto-grant Drive editor access to active admins on exported spreadsheets/folders |
-| `FEATURE_STRUCTURED_ARTICLE_READER_V1` | Platform | Transitional V3 subtopic Article authoring/review gate |
+
+Separate operational kill-switch: `DISCUSSION_AI_IMAGE_ENABLED` (default enabled; set `0` or `false` to disable Discussion AI image processing before reading bytes).
 
 Do not add or remove a `FEATURE_*` flag without documenting its key, rationale, default, scope, rollback path, owner, and removal condition.
 

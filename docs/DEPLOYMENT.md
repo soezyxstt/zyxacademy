@@ -13,7 +13,7 @@ Clients (Web Browser / Capacitor Mobile / Tauri Desktop)
  │    ├── Neon PostgreSQL (separate staging & production branches)
  │    └── Neon Object Storage (private buckets, STORAGE_PROVIDER_MODE=neon)
  ├── Background Execution
- │    ├── Queue Provider: Inngest Cloud (default) or Google Cloud Tasks + Scheduler
+ │    ├── Queue Provider: Google Cloud Tasks + Scheduler (default: cloud-tasks)
  │    └── Compute Worker: Neon Functions (workers/neon-background, function zyxcompute)
  └── Cloudflare Edge & AI Services
       ├── Cloudflare AI Gateway (dynamic multi-provider routing & BYOK)
@@ -65,15 +65,16 @@ Background jobs run on Neon Functions (`@neon/functions`), replacing the retired
 
 `QUEUE_PROVIDER` selects how background tasks are dispatched:
 
-- `inngest` (default): Uses Inngest Cloud with per-environment `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY`, and `INNGEST_ENV`.
-- `cloud-tasks`: Uses Google Cloud Tasks queues (default queue + concurrency-2 PDF queue in Singapore) and Cloud Scheduler (`POST /internal/cron/tick` authenticated via Google OIDC ID token). Requires migration `0035_queue_task_checkpoints.sql`.
+- `cloud-tasks` (default): Uses Google Cloud Tasks queues (default queue + concurrency-2 PDF queue in Singapore) and Cloud Scheduler (`POST /internal/cron/tick` authenticated via Google OIDC ID token). Requires migration `0035_queue_task_checkpoints.sql`.
 - `noop` / `memory`: Local test and development modes.
 
-**Cloud Tasks rollback procedure**:
+Legacy `QUEUE_PROVIDER=inngest` is retired and rejected by runtime env validation (`lib/env.ts`) and staging/worker deploy preflight scripts.
+
+**Cloud Tasks incident pause and recovery procedure**:
 1. Pause the Cloud Scheduler dispatcher and stop new Cloud Tasks enqueues.
-2. Record outstanding task identities and restore `QUEUE_PROVIDER=inngest` with verified Inngest function registration.
+2. Record outstanding task identities and inspect `queue_task_checkpoints` and pending outbox rows.
 3. Reconcile pending outbox, PDF, and verification rows against terminal states before replaying.
-4. Resume a single cron owner and confirm end-to-end delivery.
+4. Resume a single Cloud Scheduler owner and confirm end-to-end delivery.
 
 ## Cloudflare Workers and AI Gateway
 

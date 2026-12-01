@@ -16,7 +16,7 @@ The container image (`Dockerfile.cloud-run`) packages the Next.js 16.3 standalon
 | Scaling | Minimum 0, service maximum 1, concurrency 8 |
 | Billing | Request-based with CPU throttling |
 | Data | Existing pinned staging Neon PostgreSQL and private Neon Storage |
-| Background | Existing staging Neon Functions and Inngest. Follow the matching-worker release gate. |
+| Background | Existing staging Neon Functions and Google Cloud Tasks (`QUEUE_PROVIDER=cloud-tasks`). Follow the matching-worker release gate. |
 
 The Cloudflare Worker forwards dynamic requests to the Google service URL. The Cloud Run gateway rejects traffic without the shared origin credential before forwarding it to Next.js. Treat that credential as a bearer secret. Direct traffic can still reach the gateway and incur Cloud Run requests, so monitor rejected traffic. Configure separate Worker and Google secrets with the same value and coordinate their rotation. Keep origin credentials out of shell history, request logs and PRs. Use TLS across both hops.
 
@@ -71,7 +71,7 @@ Copy these variables from `staging` to `staging-cloud-run` before adopting the w
 | `CLOUD_RUN_STAGING_PUBLIC_CONFIG` | Flat JSON of allowed public build settings with exact `NEXT_PUBLIC_APP_URL` |
 | `CLOUD_RUN_STAGING_PREFLIGHT_DATABASE_VERSION` | Numeric Secret Manager version of `zyx-staging-web-preflight-database-url` |
 
-Re-enter the existing `SENTRY_AUTH_TOKEN` as an environment secret in `staging-cloud-run` to preserve source map uploads. If staging sets `QUEUE_PROVIDER` as an environment variable, configure the same value there. Verify the Workload Identity provider and deploy identity accept the OIDC subject for `staging-cloud-run` with the repository, ref, and workflow restrictions above intact.
+Re-enter the existing `SENTRY_AUTH_TOKEN` as an environment secret in `staging-cloud-run` to preserve source map uploads. `QUEUE_PROVIDER` defaults to `cloud-tasks` and legacy `inngest` is rejected during preflight. Verify the Workload Identity provider and deploy identity accept the OIDC subject for `staging-cloud-run` with the repository, ref, and workflow restrictions above intact.
 
 Use deploy identity `zyx-staging-web-ci@zyx-academy.iam.gserviceaccount.com`, runtime identity `zyx-staging-web-runtime@zyx-academy.iam.gserviceaccount.com`, and a Standard Docker repository named `zyx-staging-web` in Bangkok. CI publishes unique commit-and-run tags and deploys immutable digests. Bootstrap only the new service with an approved harmless placeholder image. Configure its single container with the runtime identity, ingress `all`, a default URL, and the invoker IAM check disabled so the Worker can reach the application-layer gate. Validate that the placeholder exposes no staging application or data. Set the runtime environment and Secret Manager bindings on that service before dispatch. Reserve a controlled window for changing the service template.
 

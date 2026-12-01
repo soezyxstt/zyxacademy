@@ -1,6 +1,6 @@
 # Idea Bundle V3 Contract
 
-Status: `ACTIVE` behind `FEATURE_STRUCTURED_ARTICLE_READER_V1` for new submission. V2 remains readable during transition.
+Status: `ACTIVE` (always-on for new submission; `FEATURE_STRUCTURED_ARTICLE_READER_V1` retired). V2 remains readable for legacy archive compatibility.
 
 ## Purpose
 
@@ -31,7 +31,7 @@ Admin draft editing accepts only safe textual and ordering fields with `expected
 
 ## MCP transition
 
-`workflow.get_contract`, validation, submission, Context Pack, and Job Pack advertise V3. Readers accept V2 and V3. When `FEATURE_STRUCTURED_ARTICLE_READER_V1=1`, new Idea Bundle submission must use V3. Disabling the flag restores V2 submission without deleting V3 artifacts.
+`workflow.get_contract`, validation, submission, Context Pack, and Job Pack advertise V3. New Idea Bundle submission requires V3; readers continue to accept V2 and V3 archives for legacy compatibility.
 
 ## Native Admin review
 
