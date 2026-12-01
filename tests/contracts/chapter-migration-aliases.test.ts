@@ -110,7 +110,7 @@ test("only an attested, authorized retired reader key follows the one live desce
         schema: "chapter-progress-evidence.v1",
         sourceChecksum: src,
         targetChecksum: dst,
-        sections: [{ key: "key0", semanticHash: old }],
+        sections: [{ key: "key0", semanticHash: old, sourceReviewedHash: old, targetReviewedHash: next }],
       },
       actorId: "person",
       rootId: "root",

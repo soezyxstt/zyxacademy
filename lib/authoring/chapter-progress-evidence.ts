@@ -14,29 +14,83 @@ export const chapterProgressEvidenceSchema = z
     schema: z.literal("chapter-progress-evidence.v1"),
     sourceChecksum: digest,
     targetChecksum: digest,
-    sections: z.array(z.object({ key: z.string().min(1), semanticHash: digest }).strict()).max(256),
+    sections: z
+      .array(
+        z
+          .object({
+            key: z.string().min(1),
+            semanticHash: digest,
+            sourceReviewedHash: digest,
+            targetReviewedHash: digest,
+          })
+          .strict(),
+      )
+      .max(256),
   })
   .strict();
 export type ChapterProgressEvidence = z.infer<typeof chapterProgressEvidenceSchema>;
 
+const digestContent = (content: string) => createHash("sha256").update(content).digest("hex");
+const proseBlockTypes = new Set([
+  "prior_knowledge_activation",
+  "explanation",
+  "summary",
+  "retrieval_close",
+  "markdown",
+]);
+const unboundMarkup = /https?:|!\[|<|\[(?:[^\]]*)\]\s*\(/iu;
+
+function comparisonPayload(a: Article, section: Article["sections"][number]) {
+  if (
+    !["article.v3", "article.v5"].includes(a.schemaVersion) ||
+    section.pedagogy?.visualRequirement?.status === "required" ||
+    !section.blocks.length
+  )
+    return;
+  const blocks = [];
+  for (const block of section.blocks) {
+    if (
+      !proseBlockTypes.has(block.blockType) ||
+      block.workedExamplePayload ||
+      block.formativeCheckPayload ||
+      block.visualIds?.length ||
+      !block.contentMarkdown.trim() ||
+      unboundMarkup.test(block.contentMarkdown)
+    )
+      return;
+    if (a.schemaVersion === "article.v3" && block.parts !== undefined) return;
+    if (a.schemaVersion === "article.v5") {
+      const part = block.parts?.[0];
+      if (block.parts?.length !== 1 || part?.kind !== "markdown" || part.markdown !== block.contentMarkdown) return;
+    }
+    // Only remove representation and an empty visual-list projection. Keep the
+    // stable IDs, roles, order, exact prose/TeX, block/section refs and pedagogy.
+    const { parts: _parts, visualIds: _visualIds, ...semantics } = block;
+    blocks.push(semantics);
+  }
+  return serialize({
+    profile: "chapter-plain-section-equivalence.v1",
+    courseId: a.courseId,
+    chapterId: a.chapterId,
+    section: { ...section, blocks },
+    ideaLinks: a.ideaLinks,
+    sourceRefs: a.sourceRefs,
+  });
+}
+
 export function chapterSectionSemanticHashes(a: Article) {
   const result = new Map<string, string>();
-  for (const s of a.sections) {
-    // Reviewed snapshot includes the exact section, authored math/answers and
-    // all of its own visual references. A visual elsewhere must not alter credit.
-    const fingerprint = sectionReviewFingerprint(s, a.visuals);
-    const payload = serialize({
-      fingerprint,
-      ideaLinks: a.ideaLinks,
-      sourceRefs: a.sourceRefs,
-    });
-    // Never assume bytes from a mutable external embed or an unbound markdown
-    // image are unchanged. This intentionally favors false negatives.
-    if (!/https?:|!\[|<\s*(?:img|iframe)\b/i.test(fingerprint)) {
-      result.set(s.id, createHash("sha256").update(payload).digest("hex"));
-    }
+  for (const section of a.sections) {
+    const payload = comparisonPayload(a, section);
+    if (payload) result.set(section.id, digestContent(payload));
   }
   return result;
+}
+
+function reviewedHash(article: Article, id: string) {
+  const section = article.sections.find((section) => section.id === id);
+  if (!section) throw new Error("CHAPTER_PROGRESS_EVIDENCE_SECTION");
+  return digestContent(sectionReviewFingerprint(section, article.visuals));
 }
 
 /** Run only for exact admitted artifacts in the completed review/publication transaction. */
@@ -52,6 +106,7 @@ export function computeChapterProgressEvidence(source: Bundle, target: Bundle): 
     after.length !== 1 ||
     !old ||
     !current ||
+    old.schemaVersion !== "article.v3" ||
     current.schemaVersion !== "article.v5" ||
     old.id !== current.id ||
     old.courseId !== current.courseId ||
@@ -69,7 +124,12 @@ export function computeChapterProgressEvidence(source: Bundle, target: Bundle): 
     targetChecksum: target.checksum,
     sections: [...oldHashes]
       .filter(([key, hash]) => currentHashes.get(key) === hash)
-      .map(([key, semanticHash]) => ({ key, semanticHash }))
+      .map(([key, semanticHash]) => ({
+        key,
+        semanticHash,
+        sourceReviewedHash: reviewedHash(old, key),
+        targetReviewedHash: reviewedHash(current, key),
+      }))
       .sort((a, b) => a.key.localeCompare(b.key)),
   });
 }

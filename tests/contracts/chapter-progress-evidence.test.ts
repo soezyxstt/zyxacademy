@@ -38,7 +38,20 @@ test("credit requires an exact reviewed semantic fingerprint; matching keys, tit
         ...b,
         manifest: { ...b.manifest, schemaVersion: "product-bundle.v5" },
         checksum: "2".repeat(64),
-        products: [{ ...copy, schemaVersion: "article.v5", version: 2 }],
+        products: [
+          {
+            ...copy,
+            schemaVersion: "article.v5",
+            version: 2,
+            sections: copy.sections.map((section) => ({
+              ...section,
+              blocks: section.blocks.map((block) => ({
+                ...block,
+                parts: [{ id: block.id + "-prose", kind: "markdown" as const, markdown: block.contentMarkdown }],
+              })),
+            })),
+          },
+        ],
       },
     );
   expect(work(original).sections).toHaveLength(1);
@@ -103,5 +116,6 @@ test("an unrelated added visual leaves other exact sections eligible; a changed 
   const prior = chapterSectionSemanticHashes(original),
     current = chapterSectionSemanticHashes(changed);
   expect(current.get("a")).toBe(prior.get("a"));
-  expect(current.get("b")).not.toBe(prior.get("b"));
+  expect(prior.get("b")).toBeUndefined();
+  expect(current.get("b")).toBeUndefined();
 });

@@ -2,10 +2,12 @@
 
 On an exact reviewed chapter release, the publisher computes section evidence from
 the two admitted archives and passes it to the alias writer in the publication
-transaction. The hash includes section content, calculations, formative answers,
-its referenced visuals, and pinned Ideas and sources. Matching labels or URLs
-are insufficient. Mutable embeds cannot qualify. Legacy rows without proof are
-readable history, never current edition credit.
+transaction. Cross-format credit is deliberately narrow: an exact V3 prose
+block and its single exact V5 Markdown part, with stable section/block IDs,
+order, metadata, and pinned Ideas and sources. The proof binds both original
+review hashes as well as the equivalence hash. Changed formulas, added visuals,
+formative or interactive parts, and unbound embeds cannot inherit completion.
+Legacy rows without proof remain readable history, not current edition credit.
 
 The reader shows unchanged, historically completed sections as complete for
 display. Changed or removed material appears in a separate previous edition
