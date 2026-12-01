@@ -49,12 +49,9 @@ class CheckCommandsTest(unittest.TestCase):
         commands, config = self.run_plan(typecheck=True, test_typecheck=True, compiler_tests=['tests/a.test.ts'])
         self.assertEqual(commands[0], ['run', 'typegen'])
         self.assertCountEqual(
-            [commands[1][0], commands[2][0]],
-            ['run', '--max-old-space-size=8192'],
+            commands[1:],
+            [['run', 'typecheck'], ['check', '-p', '.cache/typecheck/tests-selected.json']],
         )
-        self.assertIn(['run', 'typecheck'], commands[1:])
-        selected_cmd = next(cmd for cmd in commands[1:] if 'tests-selected.json' in ' '.join(cmd))
-        self.assertIn('tests-selected.json', selected_cmd[-3])
         self.assertTrue(config['include'][0].endswith('/tests/a.test.ts'))
         self.assertEqual(config['extends'], '../../tsconfig.test.json')
 

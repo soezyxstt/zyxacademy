@@ -85,17 +85,14 @@ if args.mode in ('all', 'static'):
             'include': [str(Path(p).resolve()) for p in plan['compiler_tests']] + [
                 str(Path('next-env.d.ts').resolve())],
         }, indent=2) + '\n')
-        static_commands.append(('node', '--max-old-space-size=8192', 'node_modules/typescript/bin/tsc',
-                                '--noEmit', '-p', str(config), '--tsBuildInfoFile', '.cache/typecheck/tests-selected.tsbuildinfo'))
+        static_commands.append(('bun', 'check', '-p', str(config)))
     if plan['structured_typecheck'] and not plan['typecheck']:
         static_commands.append(('bun', 'run', 'typecheck:structured-articles'))
     if plan['i18n']:
         static_commands.append(('bun', 'run', 'i18n:check'))
 
     for config in plan['worker_projects']:
-        name = Path(config).parent.name
-        static_commands.append(('node', '--max-old-space-size=4096', 'node_modules/typescript/bin/tsc',
-                                '-p', config, '--noEmit', '--incremental', '--tsBuildInfoFile', f'.cache/typecheck/worker-{name}.tsbuildinfo'))
+        static_commands.append(('bun', 'check', '-p', config))
 
     if plan['python_worker']:
         for source in sorted(Path('workers/python-runtime').glob('*.mjs')):
