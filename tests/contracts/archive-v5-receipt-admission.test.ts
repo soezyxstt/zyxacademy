@@ -16,7 +16,8 @@ function fixture() {
     prompt:[markdown("p","Proof fixture")],options:[],answer:{ parts:[markdown("a","The quantity is two.")],optionIds:[] },
     strategy:[markdown("s","Share equally.")],steps:[{ id:"step",operationMarkdown:"Divide into two identical groups.",reasonMarkdown:"A half is one of two equal parts." }],
     verification:[markdown("check","Two plus two gives four.")],visuals:[],provenance:{problem:provenance,solution:provenance} };
-  const nativeAssets = [{ immutableKey:"synthetic-squares-original-v1", contentDigest:hash("ORIGINAL FIGURE BYTES") }];
+  const contentDigest = hash("ORIGINAL FIGURE BYTES");
+  const nativeAssets = [{ immutableKey:`sha256:${contentDigest}`, contentDigest }];
   const version = 2;
   const binding = { revision:version, nativeExamDigest:hash(exam), nativeSlotDigest:hash(slot),
     candidateDigest:hash(candidate), nativeAssetManifestDigest:hash(nativeAssets) };
@@ -29,7 +30,8 @@ function fixture() {
     evidenceDigest:hash(evidence),notBefore:150,expiresAt:450 };
   return { now:200,caller,access:{requestedCourseId:key.courseId,legacyCourseId:key.courseId,isAuthenticated:true,
     hasCourseAccess:true,hasFullContentAccess:true},exam,slot,version,candidate,nativeAssets,evidence,receipt,
-    activeReceiptId:"receipt-2",revokedAt:null as number|null,activeGrantIds:["grant-p","grant-s","grant-f"],
+    activeReceiptId:"receipt-2",revokedAt:null as number|null,
+    currentGrants:(["problem","solution","figures"] as const).map(kind=>({...evidence[kind], key:{...key}, kind, audience, environment:"staging", expiresAt:600})),
     currentAcademicReviewerIds:["reviewer"],currentAdminIds:["admin"] };
 }
 type Fixture = ReturnType<typeof fixture>;
@@ -71,7 +73,17 @@ describe("disabled synthetic native archive receipt repository", () => {
       s => s.candidate.steps[0].reasonMarkdown="changed",
       s => s.receipt.binding.candidateDigest=hash("changed"),
       s => s.evidence.problem.ownerRef="unknown", s => s.evidence.figures.sourceDigest=hash("bad figure grant"),
-      s => s.activeGrantIds=s.activeGrantIds.filter(id=>id!=="grant-f"),
+      s => s.currentGrants=s.currentGrants.filter(g=>g.grantId!=="grant-f"),
+      s => { s.evidence.problem.ownerRef="spoofed"; s.evidence.problem.sourceDigest=hash("fake proof"); s.receipt.evidenceDigest=hash(s.evidence); },
+      s => { s.currentGrants[0].expiresAt=s.now; },
+      s => { s.currentGrants[0].kind="solution"; },
+      s => {
+        s.nativeAssets[0].immutableKey="mutable-alias";
+        const d=hash(s.nativeAssets);
+        s.evidence.binding.nativeAssetManifestDigest=d; s.receipt.binding.nativeAssetManifestDigest=d;
+        s.currentGrants[2].sourceDigest=d; s.evidence.figures.sourceDigest=d;
+        s.receipt.evidenceDigest=hash(s.evidence);
+      },
     ]);
   });
   test("requires authenticated full native entitlement, current independent authorizations and unrevoked active receipt", async () => {
