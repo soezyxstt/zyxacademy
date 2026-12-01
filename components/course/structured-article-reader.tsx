@@ -59,6 +59,7 @@ import { InteractiveDocumentArticle } from "@/components/course/interactive-docu
 import { formatReaderTocTitle } from "@/lib/materials/reader-toc";
 import { isLearnerReaderMode, type MaterialReaderMode } from "@/lib/materials/reader-mode";
 import { useTranslations } from "@/lib/i18n/client";
+import { hasDisplayedSectionCompletion } from "@/lib/articles/progress-contract";
 import { useArticleReadingProgress } from "@/hooks/use-article-reading-progress";
 import { useQueryAccountCurrent } from "@/hooks/use-query-account";
 import { OfflineReadingActions, useOfflineReadingActions } from "@/components/offline/offline-reading-actions";
@@ -263,13 +264,27 @@ function StructuredArticleReaderContent({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isFocusMode, exitFocusMode]);
 
-  const { sectionProgressMap, contentContainerRef, completeRemaining } = useArticleReadingProgress({
+  const { sectionProgressMap, contentContainerRef, completeRemaining, history, hydrated } = useArticleReadingProgress({
     article,
     studentId,
     courseId: course?.id,
     activeSection,
     enabled: learnerMode && !adapter,
   });
+
+  const historyResume = useRef<string | null>(null);
+  useEffect(() => {
+    if (!hydrated || !history || requestedSlug || historyResume.current === article.id) return;
+    historyResume.current = article.id;
+    const active = article.sections.find(section => section.slug === activeSectionSlugRef.current);
+    if (!active || !hasDisplayedSectionCompletion(sectionProgressMap[active.id], history.sections[active.id])) return;
+    const outstanding = article.sections.find(section => !hasDisplayedSectionCompletion(sectionProgressMap[section.id], history.sections[section.id]));
+    if (!outstanding) return;
+    setActiveSectionSlug(outstanding.slug);
+    window.requestAnimationFrame(() => {
+      document.getElementById(`section-${outstanding.slug}`)?.scrollIntoView({ behavior: "auto", block: "start" });
+    });
+  }, [article.id, article.sections, history, hydrated, requestedSlug, sectionProgressMap]);
 
   // Zyra selection hooks & state
   const { isOpen: isTutorOpen } = useTutor();
@@ -678,9 +693,9 @@ function StructuredArticleReaderContent({
     if (adapter?.completed) return article.sections.length;
     return article.sections.filter((s) => {
       const p = sectionProgressMap[s.id];
-      return p?.completed || (p?.maxReadPercent ?? 0) >= 90;
+      return hasDisplayedSectionCompletion(p, history?.sections[s.id]);
     }).length;
-  }, [article.sections, sectionProgressMap, adapter?.completed]);
+  }, [article.sections, sectionProgressMap, history, adapter?.completed]);
 
   const overallPercent = Math.min(100, Math.round((completedCount / totalSections) * 100));
 
@@ -693,14 +708,14 @@ function StructuredArticleReaderContent({
   };
 
   const handleNextMaterial = () => {
-    completeRemaining();
+    if (!history) completeRemaining();
     if (nextMaterial?.href) {
       router.push(nextMaterial.href);
     }
   };
 
   const handlePrevMaterial = () => {
-    completeRemaining();
+    if (!history) completeRemaining();
     if (prevMaterial?.href) {
       router.push(prevMaterial.href);
     }
@@ -775,7 +790,7 @@ function StructuredArticleReaderContent({
               {article.sections.map((section) => {
                 const isCurrent = activeSectionSlug === section.slug;
                 const prog = sectionProgressMap[section.id];
-                const isDone = adapter ? adapter.completed : prog?.completed || (prog?.maxReadPercent ?? 0) >= 90;
+                const isDone = adapter ? adapter.completed : hasDisplayedSectionCompletion(prog,history?.sections[section.id]);
                 const checks = section.blocks.filter(block => block.formativeCheck);
                 const checkpointsDone = checks.length > 0 && checks.every(block => checkpointResults[block.id]);
                 const subheadings = section.blocks.filter(block => block.blockType === "worked_example" || block.formativeCheck || block.parts?.some(part => part.kind === "worked_example" || part.kind === "coding_exercise")).map(block => ({ block, title: getBlockTitle(block, section.title, t) })).filter(item => item.title);
@@ -1100,11 +1115,17 @@ function StructuredArticleReaderContent({
                 </div>
               ) : null}
 
+              {history && <aside className="mb-6 rounded-lg border border-border px-4 py-3 text-body-sm text-muted-foreground" aria-label={t("articleReader.previousEditionTitle")}>
+                <p className="font-medium text-foreground">{t("articleReader.previousEditionTitle")}</p>
+                <p>{t("articleReader.previousEditionSummary", { count: history.completedSections, unchanged: history.unchangedCompletedSections })}</p>
+                {history.retiredSections?.length ? <details className="mt-2">
+                  <summary>{t("articleReader.previousEditionRetired")}</summary>
+                  <ul className="list-disc pl-5">{history.retiredSections.map(row=><li key={row.key}>{row.title} ({row.maxReadPercent}%)</li>)}</ul>
+                </details> : null}
+              </aside>}
               {article.sections.map((sec) => {
-                const isSecDone = Boolean(
-                  sectionProgressMap[sec.id]?.completed ||
-                  (sectionProgressMap[sec.id]?.maxReadPercent ?? 0) >= 90
-                );
+                const earlier = history?.sections[sec.id];
+                const isSecDone = hasDisplayedSectionCompletion(sectionProgressMap[sec.id], earlier);
                 return (
                   <article
                     key={sec.id}
@@ -1112,6 +1133,9 @@ function StructuredArticleReaderContent({
                     data-section-slug={sec.slug}
                     className="scroll-mt-16 space-y-3.5 sm:space-y-6 [&+article]:mt-7 [&+article]:border-t [&+article]:border-border/40 [&+article]:pt-4 md:[&+article]:mt-14 md:[&+article]:pt-5"
                   >
+                    {earlier?.completed && <p className="text-body-sm text-muted-foreground">
+                      {t(earlier.relation === "unchanged" ? "articleReader.previousEditionUnchanged" : "articleReader.previousEditionChanged")}
+                    </p>}
                     <StructuredArticleSectionContent
                       section={sec}
                       articleId={article.id}
@@ -1194,7 +1218,7 @@ function StructuredArticleReaderContent({
                       variant={learnerMode && (backHref || course?.id) ? "outline" : "default"}
                       size="default"
                       onClick={handleFinishArticle}
-                      disabled={adapter ? (!adapter.ready || adapter.completed) : overallPercent >= 100}
+                      disabled={adapter ? (!adapter.ready || adapter.completed) : (!hydrated || overallPercent >= 100)}
                       className="rounded-lg font-semibold gap-1.5"
                     >
                       <CheckCircle2 className="size-4" />
@@ -1268,7 +1292,7 @@ function StructuredArticleReaderContent({
               variant="default"
               size="sm"
               onClick={handleFinishArticle}
-              disabled={adapter ? !adapter.ready || adapter.completed : overallPercent >= 100}
+              disabled={adapter ? !adapter.ready || adapter.completed : (!hydrated || overallPercent >= 100)}
               className="min-h-10 gap-1.5 rounded-lg text-body-sm font-semibold"
             >
               <CheckCircle2 className="size-4" aria-hidden />

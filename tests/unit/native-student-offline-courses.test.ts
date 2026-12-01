@@ -46,6 +46,7 @@ test("canonicalizes the authorized article using the server's exact course and m
   const canonical = canonicalStudentArticleHref(route, data);
   expect(canonical).toBe("/courses/math/material/limits?section=theorem%20one&page=3&tag=a&tag=b#proof");
   expect(offlineCourseTarget(canonical!)).toEqual({ kind: "material", courseId: "math", materialId: "limits", section: "theorem one", page: 3 });
+  expect(canonicalStudentArticleHref(route, {...data,material:{...data.material,group:"diktat",nativeReading:"diktat"}})).toBe(canonical);
   expect(canonicalStudentArticleHref(matchStudentRoute(canonical!)!, data)).toBeUndefined();
   expect(canonicalStudentArticleHref(route, { ...data, course: { ...data.course, id: "other" } })).toBeUndefined();
   expect(canonicalStudentArticleHref(route, { ...data, material: { ...data.material, locked: true } })).toBeUndefined();

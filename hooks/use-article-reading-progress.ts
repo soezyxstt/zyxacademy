@@ -8,6 +8,7 @@ import { articleProgressMutation } from "@/lib/articles/progress-mutation";
 import {
   createArticleCompletions,
   createArticleVisit,
+  isHistoricalSectionWriteBlocked,
   type ArticleCompletionIntent,
   type ArticleProgressUpdate,
 } from "@/lib/articles/progress-contract";
@@ -31,12 +32,21 @@ export function useArticleReadingProgress({ article, studentId, courseId, active
   const query = useQuery({
     ...options,
     enabled: canSave,
+    initialDataUpdatedAt: 0,
+    refetchOnMount: "always",
+    // The write path needs a successful signed-in GET even when the display cache is fresh.
     initialData: canSave ? {
       articleId: article.id,
       articleVersion: article.version,
       sectionProgress: article.progress?.sectionProgress ?? {},
     } : undefined,
   });
+  // SSR/initial data deliberately contains no account-private history. Never let
+  // a write cancel the first GET or race a new permission/revision check.
+  const hydrated = canSave && query.isSuccess && query.isFetchedAfterMount && !query.isFetching;
+  const history = canSave && query.isSuccess ? query.data?.history : undefined;
+  const writeBoundary = useRef({ hydrated, history });
+  writeBoundary.current = { hydrated, history };
   const initialProgress = article.progress?.sectionProgress;
   const confirmedProgress = useMemo(
     () => canSave ? query.data?.sectionProgress ?? initialProgress ?? {} : initialProgress ?? {},
@@ -60,7 +70,8 @@ export function useArticleReadingProgress({ article, studentId, courseId, active
   const { mutateAsync } = useMutation(articleProgressMutation(client, studentId ?? "", article.id, article.version, courseId));
 
   const save = useCallback(async (update: ArticleProgressUpdate) => {
-    if (!canSave || !studentId || !isQueryAccountCurrent(client, studentId)) return;
+    if (!writeBoundary.current.hydrated || isHistoricalSectionWriteBlocked(writeBoundary.current.history, update.sectionId) ||
+      !canSave || !studentId || !isQueryAccountCurrent(client, studentId)) return;
     let accepted = false;
     try {
       await mutateAsync(update);
@@ -83,7 +94,8 @@ export function useArticleReadingProgress({ article, studentId, courseId, active
   }, [canSave, client, mutateAsync, studentId]);
 
   const completeSection = useCallback((sectionId: string, intent: ArticleCompletionIntent) => {
-    if (!canSave || !studentId || !isQueryAccountCurrent(client, studentId)) return;
+    if (!writeBoundary.current.hydrated || isHistoricalSectionWriteBlocked(writeBoundary.current.history, sectionId) ||
+      !canSave || !studentId || !isQueryAccountCurrent(client, studentId)) return;
     const update = completionsRef.current.request(sectionId, intent, visitRef.current);
     if (!update) return;
     setPendingCompletions((current) => new Set(current).add(sectionId));
@@ -91,7 +103,7 @@ export function useArticleReadingProgress({ article, studentId, courseId, active
   }, [canSave, client, save, studentId]);
 
   useEffect(() => {
-    if (!canSave || !activeSectionId) return;
+    if (!hydrated || !activeSectionId || isHistoricalSectionWriteBlocked(history, activeSectionId)) return;
     const visit = createArticleVisit(activeSectionId);
     visitRef.current = visit;
     const interval = window.setInterval(() => visit.tick(), 1000);
@@ -109,14 +121,20 @@ export function useArticleReadingProgress({ article, studentId, courseId, active
       flush();
       if (visitRef.current === visit) visitRef.current = null;
     };
-  }, [activeSectionId, canSave, save]);
+  }, [activeSectionId, hydrated, history, save]);
 
   useEffect(() => {
-    if (!canSave) return;
+    if (!hydrated) return;
+    let interactedAt = 0;
+    const indicate = () => { interactedAt = Date.now(); };
+    const keyboard = (event: KeyboardEvent) => {
+      if (["PageDown", "PageUp", "ArrowDown", "ArrowUp", "Home", "End", " "].includes(event.key)) indicate();
+    };
     const handleScroll = () => {
-      if (!contentContainerRef.current) return;
+      if (!contentContainerRef.current || Date.now() - interactedAt > 1500) return;
       const windowHeight = window.innerHeight;
       for (const section of article.sections) {
+        if (isHistoricalSectionWriteBlocked(writeBoundary.current.history, section.id)) continue;
         const element = document.getElementById(`section-${section.slug}`);
         if (!element) continue;
         const rect = element.getBoundingClientRect();
@@ -128,9 +146,16 @@ export function useArticleReadingProgress({ article, studentId, courseId, active
       }
     };
     window.addEventListener("scroll", handleScroll, { passive: true });
-    handleScroll();
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, [activeSectionId, article.sections, canSave, completeSection]);
+    window.addEventListener("wheel", indicate, { passive: true });
+    window.addEventListener("touchmove", indicate, { passive: true });
+    window.addEventListener("keydown", keyboard);
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("wheel", indicate);
+      window.removeEventListener("touchmove", indicate);
+      window.removeEventListener("keydown", keyboard);
+    };
+  }, [article.sections, hydrated, completeSection]);
 
   const sectionProgressMap = useMemo(() => {
     if (!pendingCompletions.size) return confirmedProgress;
@@ -146,5 +171,5 @@ export function useArticleReadingProgress({ article, studentId, courseId, active
     for (const section of article.sections) completeSection(section.id, "explicit");
   }, [article.sections, canSave, completeSection]);
 
-  return { sectionProgressMap, contentContainerRef, completeRemaining };
+  return { sectionProgressMap, contentContainerRef, completeRemaining, history, hydrated };
 }

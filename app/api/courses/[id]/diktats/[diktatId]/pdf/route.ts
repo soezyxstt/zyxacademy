@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { bab, diktatMateri, diktats } from "@/db/schema";
+import { resolveChapterReadingAlias } from "@/lib/authoring/chapter-migration-aliases";
 import { auth } from "@/lib/auth";
 import { getCourse } from "@/lib/course-utils";
 import { resolveCourseAccess } from "@/lib/student/course-access";
@@ -45,6 +46,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
         .limit(1)
     : [];
 
+  let exactLegacyRow = false;
   let targetFileKey: string | null = null;
   let targetTitle: string = "diktat";
   let targetScope: DiktatPdfChapterScope = { kind: "legacy", chapterIds: [] };
@@ -73,6 +75,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       .limit(1);
 
     if (legacyRow) {
+      exactLegacyRow = true;
       targetFileKey = legacyRow.fileUrl;
       targetTitle = legacyRow.title;
       targetScope = {
@@ -84,6 +87,21 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
 
   const pdfSource = resolveDiktatPdfSource(targetFileKey);
   if (!pdfSource) {
+    // Numeric grants, old keys and PDF bytes stay bound to their exact edition.
+    // A plain public reading link may redirect after the target's normal entitlement check.
+    const params = new URL(request.url).searchParams;
+    const plainRead = params.size === 0 || (params.size === 1 && ["0","1"].includes(params.get("download") ?? ""));
+    if (!row && !exactLegacyRow && plainRead && course.canonicalId) {
+      const access = await resolveCourseAccess({courseId,userId:session.user.id,roleHint:(session.user as {role?:string|null}).role});
+      const download = params.get("download") === "1";
+      const target = await resolveChapterReadingAlias(course.canonicalId, diktatId, ({kind,chapterId,legacyChapterId}) =>
+        kind === "diktat" && (!download || access.capabilities.canDownloadDiktat) &&
+        canAccessDiktatPdf(access, {kind:"canonical",chapterIds:[chapterId,legacyChapterId]}));
+      if (target) return new Response(null,{status:307,headers:{
+        Location:`/api/courses/${encodeURIComponent(courseId)}/diktats/${encodeURIComponent(target)}/pdf${download ? "?download=1" : ""}`,
+        "Cache-Control":"private, no-store",
+      }});
+    }
     return NextResponse.json({ error: "DIKTAT_PDF_NOT_FOUND" }, { status: 404 });
   }
 
