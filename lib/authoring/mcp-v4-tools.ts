@@ -1,3 +1,4 @@
+import { isLearningBundle } from "@/lib/materials/article-v5";
 import { readExamProductScope, sameExamProductScope } from "@/lib/materials/exam-product-scope";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -28,7 +29,7 @@ const defaults = {
     const [staging] = await db.select({ correlationId: auditMutasi.correlationId, afterSnapshot: auditMutasi.afterSnapshot }).from(auditMutasi).where(and(eq(auditMutasi.entityType, "product_bundle"), eq(auditMutasi.entityId, importId), inArray(auditMutasi.action, ["draft_created", "draft_replaced"]))).orderBy(desc(auditMutasi.createdAt), desc(auditMutasi.id)).limit(1);
     const examScope = readExamProductScope(bundle.products, bundle.manifest.schemaVersion);
     const matchingScope = examScope || run.examScope ? sameExamProductScope(examScope, run.examScope) : bundle.products.every(product => product.chapterId === run.chapterId);
-    if (!row || row.version !== 4 || !run.chapterId || bundle.checksum !== row.checksum || bundle.manifest.courseId !== run.courseId || !matchingScope || staging?.correlationId !== run.runId || (staging.afterSnapshot as { checksum?: string } | null)?.checksum !== row.checksum) throw new Error("PRODUCT_V4_VERIFICATION_CONFLICT");
+    if (!row || !isLearningBundle(bundle) || !run.chapterId || bundle.checksum !== row.checksum || bundle.manifest.courseId !== run.courseId || !matchingScope || staging?.correlationId !== run.runId || (staging.afterSnapshot as { checksum?: string } | null)?.checksum !== row.checksum) throw new Error("PRODUCT_V4_VERIFICATION_CONFLICT");
   },
   async courseAliases(courseId: string) {
     const rows = await db.select({ id: mataKuliah.id, legacyCourseId: mataKuliah.legacyCourseId }).from(mataKuliah).where(or(eq(mataKuliah.id, courseId), eq(mataKuliah.legacyCourseId, courseId)));

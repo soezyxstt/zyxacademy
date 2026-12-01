@@ -1,3 +1,4 @@
+import { isSolutionImport } from "@/lib/materials/article-v5";
 import { eq } from "drizzle-orm";
 import type { db } from "@/db";
 import { imporBundle } from "@/db/schema";
@@ -8,7 +9,7 @@ type Bundle = Awaited<ReturnType<typeof parseStagedProductBundle>>;
 export type SolutionImportScope = { revision: string; bundleId: string; sourceUriOrKey: string; storedCourseId: string | null; courseId: string; chapterId: string };
 
 export function assertSolutionImportScope(row: ImportRow, bundle: Bundle | null, scope: SolutionImportScope) {
-  if (row.bundleType !== "product" || row.version !== 5 || row.checksum !== scope.revision || row.bundleId !== scope.bundleId || row.sourceUriOrKey !== scope.sourceUriOrKey || row.courseId !== scope.storedCourseId) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
+  if (row.bundleType !== "product" || !isSolutionImport(row) || row.checksum !== scope.revision || row.bundleId !== scope.bundleId || row.sourceUriOrKey !== scope.sourceUriOrKey || row.courseId !== scope.storedCourseId) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
   if (bundle && (bundle.checksum !== scope.revision || bundle.manifest.bundleId !== scope.bundleId || bundle.manifest.schemaVersion !== "product-bundle.v5" || bundle.manifest.courseId !== scope.courseId || bundle.products.length !== 1 || bundle.products[0].productType !== "solution_collection" || bundle.products[0].chapterId !== scope.chapterId)) throw new Error("AUTHORING_MCP_IMPORT_SCOPE_MISMATCH");
 }
 

@@ -24,7 +24,7 @@ import { MathText } from "@/components/course/math-text";
 import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
 import { plotAnnotations } from "@/lib/zyra/canvas/plot-annotations";
-import { computeValueTableSampling, fitNumericRange, isRepresentableRange, niceStep, normalizedVectorComponent, zoomNumericRange } from "@/lib/zyra/canvas/viewport";
+import { computeValueTableSampling, explicitFunctionPlotRanges, fitNumericRange, isRepresentableRange, niceStep, normalizedVectorComponent, zoomNumericRange } from "@/lib/zyra/canvas/viewport";
 export { computeValueTableSampling };
 import { scientificNumberToLatex, scientificNumberToText, scientificValueToMathText } from "@/lib/math/scientific-format";
 import { Check, ChevronDown, RotateCcw, SlidersHorizontal, ZoomIn, ZoomOut } from "lucide-react";
@@ -351,6 +351,10 @@ function tickValues(min: number, max: number, step: number): number[] {
 }
 
 function fitFunctionViewport(spec: FunctionPlotCanvas): Viewport | null {
+  if (spec.yRange) {
+    const ranges = explicitFunctionPlotRanges(spec, { width: PLOT_W, height: PLOT_H });
+    return ranges && { xMin: ranges.x.min, xMax: ranges.x.max, yMin: ranges.y.min, yMax: ranges.y.max };
+  }
   const allY = evaluateFunctionPlot(spec).flatMap(series => series.points.flatMap(point => point.y === null ? [] : [point.y]));
   const x = fitNumericRange([spec.domain.min, spec.domain.max], 0.05);
   const y = fitNumericRange(allY, 0.12);
@@ -637,7 +641,8 @@ function VariableControls({
                   if (typeof value === "number" && Number.isFinite(value)) setValues(current => ({ ...current, [variable.id]: value }));
                 }}
               >
-                <SliderControl className="flex h-6 w-full cursor-pointer items-center">
+                {/* Keep the 14px thumb and focus ring inside the collapsible panel at both ends. */}
+                <SliderControl className="flex h-6 w-full cursor-pointer items-center px-2.5">
                   <SliderTrack className="relative h-1.5 w-full rounded-full bg-muted">
                     <SliderIndicator className="h-full rounded-full bg-primary" />
                     <SliderThumb aria-label={t("learningCanvas.changeValue", { parameter: parameterLabel })} className="top-1/2 size-3.5 -translate-y-1/2 rounded-full border border-primary bg-background shadow-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring" />

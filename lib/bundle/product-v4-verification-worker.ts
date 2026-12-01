@@ -1,3 +1,4 @@
+import { isLearningImport } from "@/lib/materials/article-v5";
 import { attachProductV4VerificationSnapshot, latestProductV4StagingAudit, currentProductV4VerificationRef, matchesProductV4StagingSnapshot } from "./product-v4-staging-identity";
 import { buktiPdfBundle } from "@/db/schema";
 import { diktatPdfLineage, resolveProductV4PdfBinding, selectProductPdfEvidence } from "./product-pdf-selection";
@@ -28,7 +29,7 @@ function applicationService(execute?: ProductV4VerificationPorts["execute"], pur
       if (!row.courseId) throw new Error("PRODUCT_V4_COURSE_MISMATCH");
       if (!storage.download) throw new Error("PRODUCT_BUNDLE_STORAGE_DOWNLOAD_UNAVAILABLE");
       const staging = await latestProductV4StagingAudit(db, importId);
-      if (row.version !== 4 || !staging || staging.correlationId !== runId || staging.afterSnapshot?.checksum !== row.checksum) throw new Error("PRODUCT_V4_VERIFICATION_CONFLICT");
+      if (!isLearningImport(row) || !staging || staging.correlationId !== runId || staging.afterSnapshot?.checksum !== row.checksum) throw new Error("PRODUCT_V4_VERIFICATION_CONFLICT");
       const bundle = parseAdmittedProductBundle(await storage.download(row.sourceUriOrKey), row);
       const binding = await buildProductV4RuntimeBinding({ row: { ...row, courseId: row.courseId }, bundle, runId, purpose });
       const previous = currentProductV4VerificationRef(row.validationReport, staging.id, runId, purpose);

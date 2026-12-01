@@ -1,3 +1,4 @@
+import { isLearningImport } from "@/lib/materials/article-v5";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { db } from "@/db";
 import { auditMutasi, imporBundle } from "@/db/schema";
@@ -32,7 +33,7 @@ function reportForPurpose(report: Record<string, unknown>, purpose?: ProductV4Ve
 
 export function matchesProductV4StagingSnapshot(row: ImportRow | undefined, audit: Awaited<ReturnType<typeof latestProductV4StagingAudit>>, snapshot: ProductV4StagingSnapshot, purpose?: ProductV4VerificationPurpose) {
   const original = snapshot.importState;
-  return Boolean(row && row.id === snapshot.importId && row.bundleType === "product" && row.bundleType === original.bundleType && row.bundleId === original.bundleId && row.courseId === original.courseId && row.version === 4 && row.version === original.version && row.status === original.status && row.checksum === snapshot.checksum && row.sourceUriOrKey === snapshot.sourceUriOrKey && deterministicProductSerialization(reportForPurpose(row.validationReport, purpose)) === deterministicProductSerialization(reportForPurpose(original.validationReport, purpose)) && audit?.id === snapshot.stagingAuditId && audit.correlationId === snapshot.stagingRunId && audit.afterSnapshot?.checksum === snapshot.checksum);
+  return Boolean(row && row.id === snapshot.importId && row.bundleType === "product" && row.bundleType === original.bundleType && row.bundleId === original.bundleId && row.courseId === original.courseId && isLearningImport(row) && row.version === original.version && row.status === original.status && row.checksum === snapshot.checksum && row.sourceUriOrKey === snapshot.sourceUriOrKey && deterministicProductSerialization(reportForPurpose(row.validationReport, purpose)) === deterministicProductSerialization(reportForPurpose(original.validationReport, purpose)) && audit?.id === snapshot.stagingAuditId && audit.correlationId === snapshot.stagingRunId && audit.afterSnapshot?.checksum === snapshot.checksum);
 }
 
 /** Old references without an audit identity must be verified again. */

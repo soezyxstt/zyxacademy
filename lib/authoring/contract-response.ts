@@ -15,7 +15,7 @@ type CompactContractView = {
 } & ({ contentStatus: "included"; rules: readonly string[]; outputs: Record<string, unknown> }
   | { contentStatus: "unchanged"; rules?: undefined; outputs?: undefined });
 const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
-const v5Common = new Set(["revisions", "discovery", "initialDraft", "localPreview", "compatibleReadVersions", "solutionCollection", "scopeBoundary", "assessmentWorkflowBoundary", "forbiddenAssessmentEntityTypes", "ideaPublicationRequired", "publicationPermitted", "publicationScope"]);
+const v5Common = new Set(["revisions", "discovery", "initialDraft", "localPreview", "compatibleReadVersions", "solutionCollection", "articleV5", "verification", "scopeBoundary", "assessmentWorkflowBoundary", "forbiddenAssessmentEntityTypes", "ideaPublicationRequired", "publicationPermitted", "publicationScope"]);
 
 /** A cached document never replaces fresh bootstrap/run or environment identity. */
 export function compactContractView<T>(input: ContractViewInput<T>, options: ContractResponseOptions & { responseMode: "compact" }): CompactContractView;
@@ -46,10 +46,11 @@ export function compactContractView<T>(input: ContractViewInput<T>, options: Con
         ...(Array.isArray(product.schemaDocuments) ? product.schemaDocuments.filter(document => record(document).name === "productDraftInput") : []),
       ];
       outputs.productBundle = { ...Object.fromEntries(Object.entries(product).filter(([key]) => v5Common.has(key))),
-        schemaVersion: "product-bundle.v5", writeEntityTypes: ["solution_collection"], schemaDocuments };
+        schemaVersion: "product-bundle.v5", writeEntityTypes: ["solution_collection", "article", "diktat", "flashcard_set", "flashcard"], schemaDocuments };
     } else {
       if (options.productProfile === "v4") {
         delete product.solutionCollection;
+        delete product.articleV5;
         product.writeEntityTypes = Array.isArray(product.writeEntityTypes) ? product.writeEntityTypes.filter(value => value !== "solution_collection") : product.writeEntityTypes;
       }
       outputs.productBundle = product;

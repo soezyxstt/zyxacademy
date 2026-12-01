@@ -2,6 +2,7 @@ import "server-only";
 
 import { and, asc, count, desc, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
+import { readTryoutMode } from "@/lib/asesmen/tryout-archive";
 import { aiQuestionBank, attemptFeedback, exams, questions, quizTemplates, studentQuizAttempts, submissions } from "@/db/schema";
 import { getCourse, getStudentVisibleCourseQuizzes } from "@/lib/course-utils";
 import { recordAttemptDisclosures, recordAuthorizedCourseDisclosures } from "@/lib/gamification/question-exposure";
@@ -64,8 +65,9 @@ function quizRows(template: Quiz, attempts: Pick<Attempt, "id" | "status" | "sco
 
 function examRow(exam: Exam, allowed: boolean, questionCount: number | null, attempts: number): AssessmentRow {
   const settings = objectRecord(exam.settings);
+  const availability = assessmentAvailability(allowed, exam);
   return {
-    id: exam.id, title: exam.title, availability: assessmentAvailability(allowed, exam), questionCount, attempts,
+    id: exam.id, title: exam.title, availability: readTryoutMode(settings) !== "tryout" && availability === "open" ? "closed" : availability, questionCount, attempts,
     durationSeconds: (positiveInt(settings.timeLimitMinutes) ?? 90) * 60,
     maxAttempts: positiveInt(settings.maxAttempts), openAt: iso(exam.openAt), closeAt: iso(exam.closeAt),
   };

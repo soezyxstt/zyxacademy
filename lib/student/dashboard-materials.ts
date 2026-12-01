@@ -1,3 +1,4 @@
+import { currentCanonicalChapterEdition } from "@/lib/student/current-canonical-chapter-edition";
 import { db } from "@/db";
 import {
   aiMaterialInstances,
@@ -108,7 +109,7 @@ export async function getDashboardCourseMaterialsBatch(
                 updatedAt: artikel.updatedAt,
               })
               .from(artikel)
-              .where(and(inArray(artikel.mataKuliahId, ids), eq(artikel.status, "published"))),
+              .where(and(inArray(artikel.mataKuliahId, ids), eq(artikel.status, "published"), currentCanonicalChapterEdition("article"))),
           ),
         ).then((rows) => rows.flat())
       : Promise.resolve([]),
@@ -174,7 +175,7 @@ export async function getDashboardCourseMaterialsBatch(
               })
               .from(diktatMateri)
               .innerJoin(bab, eq(diktatMateri.babId, bab.id))
-              .where(and(inArray(diktatMateri.mataKuliahId, ids), eq(diktatMateri.status, "published"))),
+              .where(and(inArray(diktatMateri.mataKuliahId, ids), eq(diktatMateri.status, "published"), currentCanonicalChapterEdition("diktat"))),
           ),
         ).then((rows) => rows.flat())
       : Promise.resolve([]),

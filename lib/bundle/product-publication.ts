@@ -1,3 +1,5 @@
+import {chapterReadingLocks} from "@/lib/bundle/chapter-reading-locks";
+import { isLearningBundle, isStandaloneSolutionBundle } from "@/lib/materials/article-v5";
 import { productExamScope } from "@/lib/materials/exam-product-scope";
 import { afterRevisionPublicationCommit, wasPublishedInPreviousRevision, revisionPublicationConnection, revisionPublicationTransaction, dispatchRevisionPublication, revisionPublicationVerification, inRevisionPublication, reusesRevisionProduct } from "@/lib/authoring/revision-publication-context";
 import { recordOfflineChange } from "@/lib/offline/server-events";
@@ -120,6 +122,7 @@ function sortedById<T extends { id: string }>(rows: readonly T[]): T[] {
 // publisher and withdrawer takes the complete set in the same order.
 export async function productPublicationLockIdentities(tx: Tx, products: readonly ProductEntity[], dependencies: readonly ProductDependency[] = []): Promise<CanonicalLock[]> {
   const locks: CanonicalLock[] = products.map(product => ({ domain: "product", entityType: product.productType, entityId: targetId(product) }));
+  locks.push(...chapterReadingLocks(products));
   const sourceIds = new Set(products.flatMap(product => product.sourceRefs.map(source => source.sourceId)));
   const chunkIds = new Set(products.flatMap(product => product.sourceRefs.flatMap(source => source.excerptIds)));
   for (const product of products) for (const link of product.ideaLinks) locks.push({ domain: "idea", entityType: "idea", entityId: link.id });
@@ -465,7 +468,7 @@ async function insertArticle(tx: Tx, product: Extract<ProductEntity, { productTy
       let blockContent = block.contentMarkdown;
       if (block.workedExamplePayload || block.formativeCheckPayload || block.visualIds?.length || block.parts) {
         const payloadMeta: Record<string, unknown> = {};
-        if (block.parts) { payloadMeta.parts = block.parts; payloadMeta.schemaVersion = "article.v4"; }
+        if (block.parts) { payloadMeta.parts = block.parts; payloadMeta.schemaVersion = product.schemaVersion; }
         if (block.workedExamplePayload) payloadMeta.workedExamplePayload = block.workedExamplePayload;
         if (block.formativeCheckPayload) payloadMeta.formativeCheckPayload = block.formativeCheckPayload;
         if (block.visualIds?.length) payloadMeta.visualIds = block.visualIds;
@@ -751,6 +754,7 @@ export async function publishProductBundle(input: { importId: string; publishedB
   await assertAuthoringActor(revisionPublicationConnection(), input.publishedBy, { roles: ["admin"], error: "PRODUCT_BUNDLE_PUBLISH_FORBIDDEN", requireLegacyAdmin: true });
   const snapshot = await getProductBundleImport(input.importId);
   if (!snapshot) throw new Error("PRODUCT_BUNDLE_NOT_FOUND");
+  if (snapshot.validationReport.chapterReadingMigration) throw new Error("CHAPTER_MIGRATION_RELEASE_NOT_ENABLED");
   if (!/^[a-f0-9]{64}$/.test(input.expectedRevision ?? "") || input.expectedRevision !== snapshot.checksum) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
   if (input.solutionScope) assertSolutionImportScope(snapshot, null, input.solutionScope);
   if (snapshot.status === "published") {
@@ -777,8 +781,8 @@ export async function publishProductBundle(input: { importId: string; publishedB
       await readInteractiveDocumentAsset(spec, "print");
     }
   }
-  const isV4 = bundle.manifest.schemaVersion === "product-bundle.v4";
-  const isV5 = bundle.manifest.schemaVersion === "product-bundle.v5";
+  const isV4 = isLearningBundle(bundle);
+  const isV5 = isStandaloneSolutionBundle(bundle);
   if (hasProductBundleDependencyBlock(bundle)) throw new Error("PRODUCT_BUNDLE_DEPENDENCY_NEEDS_REVIEW");
   let v4Verification: Awaited<ReturnType<typeof getProductV4VerificationReadiness>> | undefined;
   let v4PdfVerification: Awaited<ReturnType<typeof getProductV4VerificationReadiness>> | null = null;
@@ -1088,7 +1092,7 @@ export async function withdrawProductBundle(input: { importId: string; withdrawn
     });
     const bundle = await parseStagedProductBundle(input.importId);
     const course = await resolveCourse(revisionPublicationConnection(), bundle.manifest.courseId);
-    if (course.legacyId && bundle.manifest.schemaVersion !== "product-bundle.v5") {
+    if (course.legacyId && !isStandaloneSolutionBundle(bundle)) {
       await dispatchRevisionPublication(course.legacyId);
     }
     return { importId: input.importId, withdrawn: false, productCount: 0, vectorJobCount: 0 };
@@ -1166,7 +1170,7 @@ export async function withdrawProductBundle(input: { importId: string; withdrawn
     }
     return { importId: input.importId, withdrawn: true, productCount: productIds.length, vectorJobCount: vectorJobs.length };
   });
-  if (courseLegacyId && bundle.manifest.schemaVersion !== "product-bundle.v5") {
+  if (courseLegacyId && !isStandaloneSolutionBundle(bundle)) {
     await dispatchRevisionPublication(courseLegacyId);
   }
   return result;

@@ -37,7 +37,7 @@ export function offlineLibraryHref(locale: NativeOfflineLocale, target?: Offline
 
 export function canonicalStudentArticleHref(route: StudentRoute, { course, material }: MaterialDetailData): string | undefined {
   if (route.pattern !== "/courses/[id]/material/[materialId]" || route.params.id !== course.id
-    || material.locked || material.kind !== "article" || material.group !== "materi" || route.params.materialId === material.id) return;
+    || material.locked || material.kind !== "article" || (material.group !== "materi" && material.nativeReading !== "diktat") || route.params.materialId === material.id) return;
 
   try {
     const pathname = materialPath(course.id, material.id);

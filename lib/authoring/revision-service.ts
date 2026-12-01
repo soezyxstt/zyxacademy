@@ -1,3 +1,5 @@
+import {chapterReadingLocks} from "@/lib/bundle/chapter-reading-locks";
+import { admittedProductProfile, isLearningImport, isSolutionImport } from "@/lib/materials/article-v5";
 import { readExamProductScope } from "@/lib/materials/exam-product-scope";
 import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
@@ -139,6 +141,7 @@ async function latestLive(rootImportId: string, connection: typeof db | Tx = db)
 
 /** Persist a new immutable revision and close only its preceding unpublished draft. */
 async function persistDraft(input: { actorId: string; kind: RevisionKind; source: Row; original: Bundle; operations: RevisionPatchOperation[]; derivedContentReviews?: DerivedContentReview[]; refreshPrintEvidence?: boolean; previous?: Row; selectedEntityIds?: string[]; restoreFrom?: Row; base?: Row; versionOverrides?: Record<string, number>; responseMode?: RevisionResponseMode }) {
+  if (input.source.status !== "published" && input.source.validationReport.chapterReadingMigration || input.restoreFrom?.validationReport.chapterReadingMigration && input.restoreFrom.status !== "published") throw new Error("CHAPTER_MIGRATION_RESTAGE_REQUIRED");
   const previousLineage = lineageOf(input.previous ?? input.source);
   const base = input.base ?? (input.source.status === "published" ? input.source : previousLineage ? await rowFor(previousLineage.baseImportId, previousLineage.baseRevision, input.kind) : input.source);
   const importId = `impor-${input.kind}-revision-${randomUUID()}`;
@@ -147,7 +150,7 @@ async function persistDraft(input: { actorId: string; kind: RevisionKind; source
   const artifactInput = { kind: input.kind, original: input.original, bundleId, operations: input.operations,
     derivedContentReviews: input.derivedContentReviews, priorDerivedReviewRequirements: priorDerivedRequirements(previousLineage),
     incrementVersions: Boolean(input.operations.length || input.derivedContentReviews?.length || input.refreshPrintEvidence), versionOverrides: input.versionOverrides };
-  const mayReusePrint = !!input.previous && input.source.version === 4 && "products" in input.original;
+  const mayReusePrint = !!input.previous && isLearningImport(input.source) && "products" in input.original;
   const possibleDiktatIds = mayReusePrint ? productBundle(input.original).products.filter(product => product.productType === "diktat").map(product => product.id) : [];
   let built = buildRevisionArtifact({ ...artifactInput, preserveUnchangedDiktatIds: possibleDiktatIds });
   const printContextChanged = possibleDiktatIds.length > 0 && (serializeDeterministically(productBundle(input.original).products) !== serializeDeterministically(productBundle(built.bundle).products)
@@ -199,13 +202,14 @@ async function persistDraft(input: { actorId: string; kind: RevisionKind; source
     const source = await rowFor(input.source.id, input.source.checksum, input.kind, tx, true);
     if (identitySnapshot(source) !== identitySnapshot(input.source)) throw new Error("REVISION_STALE_CONTEXT");
     if (input.previous && !["draft", "validated", "approved", "rejected"].includes(source.status)) throw new Error("REVISION_DRAFT_REQUIRED");
+    if ("products" in bundle) await lockCanonicalIdentities(tx,chapterReadingLocks(bundle.products));
     const items = inventory(bundle);
     const products = "products" in bundle ? bundle.products : [];
     const article = products.find(product => product.productType === "article");
     const diktat = products.find(product => product.productType === "diktat");
     const titledProduct = products.find((product): product is ProductEntity & { title: string } => "title" in product && typeof product.title === "string");
     const bundleTitle = "title" in (bundle.manifest as object) ? String((bundle.manifest as unknown as { title: string }).title) : titledProduct?.title ?? ("entities" in bundle ? bundle.entities.learningSections[0]?.title : null) ?? scope.chapterTitle;
-    const report = { valid: true, chapterId: scope.examScope ? null : scope.chapterId, examScope: scope.examScope, bundleTitle, publicationBlocked: "publicationBlocked" in bundle ? bundle.publicationBlocked : false, issues: "issues" in bundle ? bundle.issues : [], productCount: products.length, dependencyCount: "dependencies" in bundle ? bundle.dependencies.length : 0, articleId: article?.id ?? null, diktatId: diktat?.id ?? null, articleGenerationHash: article?.generationHash ?? null, diktatGenerationHash: diktat?.generationHash ?? null, contentFingerprint: productPedagogyFingerprint(products), revisionLineage: lineage };
+    const report = { ...("products" in bundle ? admittedProductProfile(bundle) : {}), valid: true, chapterId: scope.examScope ? null : scope.chapterId, examScope: scope.examScope, bundleTitle, publicationBlocked: "publicationBlocked" in bundle ? bundle.publicationBlocked : false, issues: "issues" in bundle ? bundle.issues : [], productCount: products.length, dependencyCount: "dependencies" in bundle ? bundle.dependencies.length : 0, articleId: article?.id ?? null, diktatId: diktat?.id ?? null, articleGenerationHash: article?.generationHash ?? null, diktatGenerationHash: diktat?.generationHash ?? null, contentFingerprint: productPedagogyFingerprint(products), revisionLineage: lineage };
     await tx.insert(imporBundle).values({ id: importId, bundleId, bundleType: input.kind, version: input.source.version, checksum: checksum(bundle), sourceUriOrKey: sourceKey, courseId: scope.legacyCourseId, requestedBy: input.actorId, status: input.kind === "idea" ? "validated" : "draft", validationReport: report });
     if (items.length) await tx.insert(itemImporBundle).values(items.map(item => ({ ...item, id: `revision-item-${randomUUID()}`, imporBundleId: importId, status: input.kind === "idea" ? "validated" as const : "draft" as const })));
     await tx.insert(auditMutasi).values({ id: `audit-stage-${randomUUID()}`, actorId: input.actorId, entityType: `${input.kind}_bundle`, entityId: importId, action: "draft_created", correlationId: stagingRunId, afterSnapshot: { checksum: checksum(bundle), bundleId, revisionLineage: lineage } });
@@ -238,7 +242,7 @@ export async function patchRevisionDraft(input: RevisionSelector & { operations:
   if (input.refreshPrintEvidence && (input.operations.length || input.derivedContentReviews?.length)) throw new Error("REVISION_PRINT_REFRESH_CONTENT_PATCH_NOT_ALLOWED");
   const source = await rowFor(input.importId, input.expectedRevision, input.kind);
   const lineage = lineageOf(source);
-  if (input.refreshPrintEvidence && (input.kind !== "product" || source.version !== 4)) throw new Error("REVISION_PRINT_REFRESH_V4_REQUIRED");
+  if (input.refreshPrintEvidence && (input.kind !== "product" || !isLearningImport(source))) throw new Error("REVISION_PRINT_REFRESH_V4_REQUIRED");
   if (lineage && source.status === "withdrawn") {
     const fingerprint = patchFingerprint(input.actorId, source.id, source.checksum, input.operations, input.derivedContentReviews, input.refreshPrintEvidence);
     const [successor] = await db.select().from(imporBundle).where(and(sql`${imporBundle.validationReport}->'revisionLineage'->>'previousImportId' = ${source.id}`, sql`${imporBundle.validationReport}->'revisionLineage'->>'requestFingerprint' = ${fingerprint}`)).limit(1);
@@ -384,14 +388,14 @@ async function revisionContextFromArtifact(input: Pick<RevisionSelector, "actorI
   const includeReview = input.responseMode !== "compact" && !input.target;
   let reviewContext: unknown = null;
   if (includeReview && draft && input.kind === "idea") reviewContext = await getIdeaRevisionReviewContext({ importId: row.id, reviewerId: input.actorId, expectedRevision: row.checksum });
-  if (includeReview && draft && input.kind === "product" && row.version === 5) reviewContext = await getSolutionCollectionReviewContext({ importId: row.id, reviewerId: input.actorId, expectedRevision: row.checksum });
-  if (includeReview && draft && input.kind === "product" && row.version !== 5) {
+  if (includeReview && draft && input.kind === "product" && isSolutionImport(row)) reviewContext = await getSolutionCollectionReviewContext({ importId: row.id, reviewerId: input.actorId, expectedRevision: row.checksum });
+  if (includeReview && draft && input.kind === "product" && !isSolutionImport(row)) {
     const products = productBundle(bundle).products;
     reviewContext = { policyVersion: (await import("@/lib/materials/quality-policy")).QUALITY_POLICY_VERSION, contentFingerprint: productPedagogyFingerprint(products), sections: products.flatMap(product => product.productType === "article" ? product.sections.map(section => ({ productId: product.id, sectionId: section.id, semanticHash: computeProductV4SectionSemanticHash(product, section.id) })) : []), readiness: await currentPublisherProductReadiness(row.id, input.actorId) };
   }
   const nextActions = draft
     ? lineage
-      ? ["authoring.patch_revision", ...(row.version === 4 ? ["authoring.prepare_revision_verification"] : []), "authoring.review_revision", "authoring.plan_release"]
+      ? ["authoring.patch_revision", ...(isLearningImport(row) ? ["authoring.prepare_revision_verification"] : []), "authoring.review_revision", "authoring.plan_release"]
       : ["authoring.create_revision", "authoring.list_revisions"]
     : row.status === "published"
       ? ["authoring.create_revision", "authoring.list_revisions", "authoring.restore_revision"]
@@ -423,11 +427,11 @@ export async function reviewRevisionDraft(input: RevisionReviewInput) {
     const supplied = explicitItems as IdeaReviewItem[];
     const items = reuseRequested ? [...supplied, ...reuse.ideaItems.filter(item => !supplied.some(candidate => candidate.ideaId === item.ideaId))] : supplied;
     result = await reviewIdeaBundleRevision({ importId: row.id, reviewerId: input.actorId, expectedRevision: row.checksum, decision: evidence.decision as "approved" | "rejected", items, notes: typeof evidence.notes === "string" ? evidence.notes : undefined });
-  } else if (row.version === 5) {
+  } else if (isSolutionImport(row)) {
     const supplied = explicitItems as Parameters<typeof reviewSolutionCollection>[0]["items"];
     const items = reuseRequested ? [...supplied, ...reuse.solutionItems.filter(item => !supplied.some(candidate => candidate.itemId === item.itemId))] : supplied;
     result = await reviewSolutionCollection({ importId: row.id, reviewerId: input.actorId, expectedRevision: row.checksum, expectedReviewVersion: String(evidence.expectedReviewVersion ?? ""), decision: evidence.decision as "approved" | "rejected", items });
-  } else if (row.version === 4 || productBundle(bundle).products.some(product => product.productType === "article")) {
+  } else if (isLearningImport(row) || productBundle(bundle).products.some(product => product.productType === "article")) {
     const articles = productBundle(bundle).products.filter(product => product.productType === "article");
     const supplied = normalizeProductSectionDecisions(articles, Array.isArray(evidence.sectionDecisions) ? evidence.sectionDecisions as ProductV4SectionDecision[] : []);
     const sectionDecisions = reuseRequested ? [...supplied, ...reuse.sectionDecisions.filter(item => !supplied.some(candidate => productSectionReviewKey(candidate.productId, candidate.sectionId) === productSectionReviewKey(item.productId, item.sectionId)))] : supplied;
@@ -529,7 +533,7 @@ async function prepareRelease(input: RevisionReleaseInput) {
     const baseBundle = await bundleFor(base);
     let verification: LoadedReleaseEntry["verification"] = null;
     let pdfVerification: LoadedReleaseEntry["pdfVerification"] = null;
-    if (row.version === 4) {
+    if (isLearningImport(row)) {
       const ref = row.validationReport.productV4Verification as { runId?: string } | undefined;
       if (ref?.runId) verification = await getProductV4VerificationReadiness(row.id, ref.runId).catch(() => null);
       const pdfRef = row.validationReport.productV4PdfGeneration as { runId?: string } | undefined;
@@ -547,6 +551,7 @@ async function prepareRelease(input: RevisionReleaseInput) {
   const reviewsForHash: unknown[] = [];
   const canonicalForHash: unknown[] = [];
   for (const entry of entries) {
+    if (entry.row.validationReport.chapterReadingMigration) blockers.push({ code:"CHAPTER_MIGRATION_RELEASE_NOT_ENABLED", importId:entry.row.id, action:"This staged migration is quarantined pending route, learner progress, and exact verification proof." });
     const { row, base, bundle, baseBundle, lineage } = entry;
     const live = await latestLive(lineage.rootImportId);
     if (base.status === "published" ? live.length !== 1 || live[0].id !== base.id || live[0].checksum !== base.checksum : live.length > 0) blockers.push({ code: "REVISION_LIVE_HEAD_CHANGED", importId: row.id, action: "Refresh the live revision and create or restore a draft against that exact head." });
@@ -741,7 +746,7 @@ export async function publishRevisionRelease(input: RevisionReleaseInput & { exp
 
       const published: unknown[] = [];
       for (const entry of [...prepared.entries].sort((a, b) => (a.row.bundleType === "idea" ? 0 : 1) - (b.row.bundleType === "idea" ? 0 : 1))) {
-        if (entry.row.version === 5 && entry.base.status === "published") {
+        if (isSolutionImport(entry.row) && entry.base.status === "published") {
           await tx.update(solutionCollections).set({ status: "withdrawn", updatedAt: new Date() }).where(and(eq(solutionCollections.importId, entry.base.id), eq(solutionCollections.status, "published")));
         }
         published.push(entry.row.bundleType === "idea" ? await publishIdeaBundle({ importId: entry.row.id, expectedRevision: entry.row.checksum, publishedBy: input.actorId }) : await publishProductBundle({ importId: entry.row.id, expectedRevision: entry.row.checksum, publishedBy: input.actorId }));

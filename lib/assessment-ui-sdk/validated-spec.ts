@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DISK_SAMPLE_RULES } from "./revolution-disk-teaching";
 import { CanvasSpecSchema } from "@/lib/zyra/canvas/contracts";
 import { compileSafeExpression } from "@/lib/zyra/canvas/expression";
 import { validateCanvasSpec } from "@/lib/zyra/canvas/validator";
@@ -15,11 +16,20 @@ const annotation = { label: label.optional(), color };
 const expression = (variables: string[]) => z.string().min(1).max(180).refine((value) => {
   try { compileSafeExpression(value, { variables }); return true; } catch { return false; }
 }, "Use safe arithmetic and declared variables only");
+export const diskTeachingOptionsSchema = z.object({
+  sampleRule: z.enum(DISK_SAMPLE_RULES),
+  activeSlice: z.number().int().min(1).max(24),
+}).strict();
+
 const revolution = z.object({
   fn: expression(["x", "y", "t"]), innerFn: expression(["x", "y", "t"]).optional(),
   range, axis: z.enum(["x", "y"]), method: z.enum(["disk", "washer", "shell"]),
-  slices: z.number().int().min(3).max(24).optional(), ...annotation,
+  slices: z.number().int().min(3).max(24).optional(),
+  diskTeaching: diskTeachingOptionsSchema.optional(), ...annotation,
 }).strict().superRefine((value, ctx) => {
+  if (value.diskTeaching && (value.method !== "disk" || value.axis !== "x" || value.innerFn || value.diskTeaching.activeSlice > (value.slices ?? 8))) {
+    ctx.addIssue({ code: "custom", path: ["diskTeaching"], message: "Disk teaching requires one hollow-free disk about x and an active slice inside the initial partition" });
+  }
   try {
     const outer = compileSafeExpression(value.fn, { variables: ["x", "y", "t"] });
     const inner = value.innerFn ? compileSafeExpression(value.innerFn, { variables: ["x", "y", "t"] }) : null;
@@ -28,7 +38,9 @@ const revolution = z.object({
       for (let i = 0; i <= partitions * 2; i++) {
         const t = value.range[0] + (value.range[1] - value.range[0]) * i / (partitions * 2);
         const scope = { x: t, y: t, t };
-        const radius = Math.abs(outer.evaluate(scope));
+        const rawRadius = outer.evaluate(scope);
+        const radius = Math.abs(rawRadius);
+        if (value.diskTeaching && rawRadius < 0) throw new Error("Disk teaching needs a nonnegative generating profile");
         const innerRadius = Math.abs(inner?.evaluate(scope) ?? 0);
         if (!Number.isFinite(radius) || !Number.isFinite(innerRadius) || radius > 1e6 || innerRadius > radius) throw new Error("Unbounded radius");
       }
@@ -61,7 +73,12 @@ export const scene3dSpecSchema = z.object({
   ])).max(12).optional(),
   revolution: revolution.optional(), surface: surface.optional(), showAxes: z.boolean().optional(),
   summary: label,
-}).strict().refine((value) => Boolean(value.points?.length || value.vectors?.length || value.segments?.length || value.objects?.length || value.revolution || value.surface), "At least one 3D primitive is required");
+}).strict().superRefine((value, ctx) => {
+  if (value.objects?.some(object => object.type === "revolution" && object.diskTeaching) ||
+      (value.revolution?.diskTeaching && value.objects?.some(object => object.type === "revolution"))) {
+    ctx.addIssue({ code: "custom", path: ["revolution", "diskTeaching"], message: "Disk teaching applies to a single top-level revolution" });
+  }
+}).refine((value) => Boolean(value.points?.length || value.vectors?.length || value.segments?.length || value.objects?.length || value.revolution || value.surface), "At least one 3D primitive is required");
 export type Scene3dSpec = z.infer<typeof scene3dSpecSchema>;
 
 const chartSpecSchema = z.object({

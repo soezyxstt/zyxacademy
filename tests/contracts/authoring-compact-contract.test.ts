@@ -66,9 +66,10 @@ test("compact contract selects the bound stage/profile and skips only the exact 
   expect(cached.runToken).toBeString();
   const v5 = workflowContract(runToken, { ...options, responseMode: "compact", productProfile: "v5", knownViewChecksum: compact.viewChecksum });
   expect(v5.contentStatus).toBe("included");
-  expect((v5.outputs as Record<string, unknown>).productBundle).toMatchObject({ schemaVersion: "product-bundle.v5", writeEntityTypes: ["solution_collection"] });
+  expect((v5.outputs as Record<string, unknown>).productBundle).toMatchObject({ schemaVersion: "product-bundle.v5", writeEntityTypes: ["solution_collection", "article", "diktat", "flashcard_set", "flashcard"] });
   const v5Product = (v5.outputs as Record<string, Record<string, unknown>>).productBundle;
-  expect(v5Product).not.toHaveProperty("verification");
+  expect(v5Product).toHaveProperty("verification");
+  expect(v5Product).toHaveProperty("articleV5");
   expect(v5Product.schemaDocuments).toContainEqual(expect.objectContaining({ name: "productDraftInput", path: expect.stringContaining("/product-v4?schema=productDraftInput&sha256="), sha256: expect.stringMatching(/^[a-f0-9]{64}$/) }));
   expect(v5Product.schemaDocuments).toContainEqual(expect.objectContaining({ name: "solutionCollection", path: expect.stringContaining("/product-v5?") }));
   expect(bytes(compact)).toBeLessThan(bytes(full));

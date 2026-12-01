@@ -1,3 +1,4 @@
+import { isLearningImport } from "@/lib/materials/article-v5";
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -181,7 +182,7 @@ async function buildContext(actorId: string, entries: Loaded[], connection: Conn
   const courseId = courses[0].id;
   const ideaDrafts = entries.flatMap(entry => "entities" in entry.bundle ? [entry.bundle] : []);
   const products = entries.filter(entry => "products" in entry.bundle);
-  if (!ideaDrafts.length || !products.some(entry => entry.row.version === 4)) throw new Error("REVISION_VERIFICATION_MIXED_V4_REQUIRED");
+  if (!ideaDrafts.length || !products.some(entry => isLearningImport(entry.row))) throw new Error("REVISION_VERIFICATION_MIXED_V4_REQUIRED");
   const aliases = [courseId, courses[0].legacyCourseId!];
   const candidates = prospectiveHeads(ideaDrafts, courseId, aliases);
   const baseIdeaIds = entries.flatMap(entry => "entities" in entry.baseBundle ? entry.baseBundle.entities.ideas.map(idea => idea.id) : []);
@@ -222,7 +223,7 @@ export async function prepareRevisionVerification(input: { actorId: string; entr
     await lockCanonicalIdentities(tx, await lockIdentities(entries, tx));
     const context = await buildContext(input.actorId, entries, tx);
     const digest = hash(context);
-    const productEntries = entries.filter(entry => entry.row.version === 4 && entry.row.bundleType === "product");
+    const productEntries = entries.filter(entry => isLearningImport(entry.row) && entry.row.bundleType === "product");
     const existing = productEntries.map(entry => revisionVerificationPointerSchema.safeParse(entry.row.validationReport.revisionVerificationContext));
     if (existing.every(value => value.success && value.data.digest === digest) && new Set(existing.map(value => value.success ? value.data.auditId : "")).size === 1) {
       const pointer = (existing[0] as { success: true; data: Pointer }).data;
@@ -261,7 +262,7 @@ async function validateContext(pointer: Pointer, connection: Connection, expecte
   let committed = false;
   if (allowCommitted && entries.every(entry => entry.row.status === "published")) {
     const audits = await connection.select({ after: auditMutasi.afterSnapshot }).from(auditMutasi).where(and(eq(auditMutasi.entityType, "authoring_release"), eq(auditMutasi.action, "release_published"), sql`${auditMutasi.afterSnapshot}->'entries' = ${JSON.stringify(context.entries)}::jsonb`));
-    committed = audits.some(audit => Array.isArray(audit.after?.verificationContexts) && context.artifacts.filter(artifact => artifact.kind === "product" && artifact.version === 4).every(artifact => (audit.after!.verificationContexts as unknown[]).some(value => {
+    committed = audits.some(audit => Array.isArray(audit.after?.verificationContexts) && context.artifacts.filter(artifact => artifact.kind === "product" && entries.some(entry => entry.row.id === artifact.id && isLearningImport(entry.row))).every(artifact => (audit.after!.verificationContexts as unknown[]).some(value => {
       const record = value as { importId?: unknown; context?: unknown };
       return record.importId === artifact.id && hash(record.context) === hash(pointer);
     })));
@@ -303,7 +304,7 @@ async function validateContext(pointer: Pointer, connection: Connection, expecte
 /** Coordinator rechecks attestation while holding its exact import and canonical locks, before promotion. */
 export async function assertRevisionVerificationReleaseContext(input: { entries: Array<{ row: Row; bundle: Bundle }>; connection: Connection }) {
   const expectedEntries = input.entries.map(entry => ({ importId: entry.row.id, expectedRevision: entry.row.checksum }));
-  for (const entry of input.entries) if (entry.row.version === 4 && entry.row.bundleType === "product") {
+  for (const entry of input.entries) if (isLearningImport(entry.row) && entry.row.bundleType === "product") {
     const pointer = revisionVerificationPointerSchema.safeParse(entry.row.validationReport.revisionVerificationContext);
     if (pointer.success) await validateContext(pointer.data, input.connection, expectedEntries, false);
     else if (entry.row.validationReport.revisionVerificationContext) throw new Error("REVISION_VERIFICATION_CONTEXT_FORGED");
@@ -314,7 +315,7 @@ export async function assertRevisionVerificationReleaseContext(input: { entries:
 /** Resolve only prospective rows attested by the server; normal live verification remains unchanged. */
 export async function resolveRevisionVerificationContext(input: { row: { id: string; checksum: string; bundleId: string }; bundle: GraphBundle; rows: readonly ProductV4LiveDependency[] }, connection: Connection = db): Promise<{ rows: ProductV4LiveDependency[]; contextDigest?: string }> {
   const [current] = await connection.select().from(imporBundle).where(eq(imporBundle.id, input.row.id)).limit(1);
-  if (!current || current.checksum !== input.row.checksum || current.bundleId !== input.row.bundleId || current.bundleType !== "product" || current.version !== 4) throw new Error("REVISION_VERIFICATION_DRAFT_CHANGED");
+  if (!current || current.checksum !== input.row.checksum || current.bundleId !== input.row.bundleId || current.bundleType !== "product" || !isLearningImport(current)) throw new Error("REVISION_VERIFICATION_DRAFT_CHANGED");
   if (!current.validationReport.revisionVerificationContext) return { rows: [...input.rows] };
   const pointer = revisionVerificationPointerSchema.parse(current.validationReport.revisionVerificationContext);
   const { entries, dependencies } = await validateContext(pointer, connection);

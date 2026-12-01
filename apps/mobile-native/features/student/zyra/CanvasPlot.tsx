@@ -23,6 +23,8 @@ const labels = {
     invalid: "Masukkan rumus yang valid.", unavailable: "Grafik belum dapat ditampilkan untuk nilai ini." },
 } as const;
 
+const NO_FIT_SAMPLES = [] as const;
+
 export type CanvasDisplay = { locale: "en" | "id"; theme: keyof typeof nativeColors };
 export const quantityLabel = (label: string, unit?: string | null) => unit ? `${label} (${unit})` : label;
 
@@ -44,7 +46,8 @@ export function CanvasPlot({ spec, locale, theme, renderValues, interactive = tr
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [pane, setPane] = useState<"parameters" | "formulas" | "values" | null>(null);
   const initialSeries = useMemo(() => samplePlot(spec, values, formulas), [spec, values, formulas]);
-  const fitted = useMemo(() => plotBounds(spec, initialSeries, 1), [spec, initialSeries]);
+  const fitSamples = spec.type === "function_plot" && spec.yRange ? NO_FIT_SAMPLES : initialSeries;
+  const fitted = useMemo(() => plotBounds(spec, fitSamples, 1), [spec, fitSamples]);
   const bounds = view && view.fitted === fitted ? view.current : fitted;
   const series = useMemo(() => bounds && bounds !== fitted && spec.type === "function_plot"
     ? samplePlot(spec, values, formulas, bounds.x) : initialSeries, [bounds, fitted, spec, values, formulas, initialSeries]);

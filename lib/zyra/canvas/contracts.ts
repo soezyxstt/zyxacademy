@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { FlowchartNodeKindSchema } from "@/lib/flowchart";
+import { isRepresentableRange } from "./viewport";
 
 export const LEARNING_CANVAS_VERSION = "zyra-learning-canvas-v1";
 export const LEARNING_CANVAS_CAPABILITY_VERSION = "canvas-capabilities-v1";
@@ -83,6 +84,8 @@ const DomainSchema = z.object({
 export const FunctionPlotCanvasSchema = CanvasBaseSchema.extend({
   type: z.literal("function_plot"),
   domain: DomainSchema,
+  yRange: z.object({ min: FiniteNumberSchema, max: FiniteNumberSchema }).strict()
+    .refine(isRepresentableRange, "Y-axis range must be ordered and numerically representable.").optional(),
   equalAxisScale: z.boolean().optional(),
   pointMarkers: z.array(z.object({
     seriesId: IdentifierSchema,
@@ -101,6 +104,9 @@ export const FunctionPlotCanvasSchema = CanvasBaseSchema.extend({
     role: z.enum(["primary", "reference"]).default("primary"),
   }).strict()).min(1).max(6),
 }).strict().superRefine((plot, ctx) => {
+  if (plot.yRange && !isRepresentableRange(plot.domain)) {
+    ctx.addIssue({ code: "custom", path: ["domain"], message: "An explicit Y-axis range requires a numerically representable X domain." });
+  }
   for (const marker of plot.pointMarkers ?? []) {
     if (!plot.series.some(series => series.id === marker.seriesId)) {
       ctx.addIssue({ code: "custom", path: ["pointMarkers"], message: "Point marker must reference a plotted series." });

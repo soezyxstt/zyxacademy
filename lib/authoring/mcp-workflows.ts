@@ -1372,6 +1372,11 @@ export function flexibleRevisionContract(kind?: "idea" | "product") {
     createRequiredInputs: ["kind", "baseImportId", "expectedRevision", "bootstrapToken"],
     patchRequiredInputs: ["kind", "importId", "expectedRevision", "bootstrapToken", "operations"],
     ...(kind !== "idea" ? {
+      legacyDiktatPdf: {
+        tool: "authoring.request_legacy_diktat_pdf", scopes: ["authoring:read", "authoring:stage"],
+        input: ["importId", "expectedRevision", "productId", "bootstrapToken", "runToken", "requestId"],
+        boundary: "An active authorized admin can queue the official linked Diktat PDF only for an exact Product V3 chapter revision draft. get_edit_context supplies the current runToken; productId is the stable Diktat ID. Use the same UUID after an uncertain result. An accepted request is not proof or approval; read exact readiness and plan_release before publishing separately. V4 uses its trusted verifier.",
+      },
       derivedContentReviews: {
         input: "Optional derivedContentReviews on patch_revision: 1..100 entries {entityId, sourceArticleId, expectedArticleHash, unitIds, notes}. The hash is the current 64-character lowercase SHA-256; unitIds are 1..100 unique stable IDs; notes are 20..2000 trimmed characters. operations may be empty when reviews are present.",
         permission: "Requires authoring:review as well as authoring:stage. The actor explicitly confirms the selected derived units against the exact current Article hash; other stale units remain blocked. Normal verification and release review still apply.",
@@ -1471,6 +1476,13 @@ export function productBundleV3Contract() {
     compatibleReadVersions: ["product-bundle.v2", "product-bundle.v3", "product-bundle.v4", "product-bundle.v5"],
     pilot: v4,
     writeEntityTypes: ["article", "diktat", "flashcard_set", "flashcard", "solution_collection"],
+    articleV5: {
+      schemaVersion: "product-bundle.v5", articleSchemaVersion: "article.v5",
+      input: "Set schemaVersion: article.v5 on every Article in create_product_draft. Keep product and section IDs stable for revisions.",
+      shape: "Include at least one guided_investigation block with exactly four ordered parts: a markdown prediction/cue, visual_ref, distinct markdown interpretation accessible without the picture, and worked_example with source-linked reasoning and verification. Use typed math and an appropriate visual model, including 3D for spatial learning. Explain what changing a parameter demonstrates.",
+      siblings: ["article.v5", "diktat.v4", "flashcard_set", "flashcard"],
+      gates: "Use learning-product logic verification, anchored pedagogic review and publication tools; require current PDF verification for paired Diktats. Never use solution collection review or publication for Articles.",
+    },
     solutionCollection: {
       schemaVersion: "product-bundle.v5",
       productType: "solution_collection",
@@ -1517,7 +1529,7 @@ export function productBundleV3Contract() {
     initialDraft: {
       tool: "authoring.create_product_draft", scope: "authoring:stage",
       requiredInputs: ["runToken", "bootstrapToken", "draftKey", "draft"],
-      schemaDocument: "productDraftInput", products: ["article.v4", "diktat.v4", "flashcard_set", "flashcard", "solution_collection.v1"],
+      schemaDocument: "productDraftInput", products: ["article.v5", "article.v4", "diktat.v4", "flashcard_set", "flashcard", "solution_collection.v1"],
       limits: { products: 256, articleAndDiktatProducts: 16, solutionCollectionProducts: 1, requestBytes: 524288, ideas: 256, sources: 256, excerpts: 2048 },
       content: "Author requested content, published Idea IDs and active source/excerpt IDs. Article/Diktat use ordered parts/units. A flashcard supplies exactly one Idea, front/back, optional explanation and setId; a set may derive its cards from same-request setId links. A standalone V5 solution_collection supplies canonical items with complete problem/solution provenance and cannot mix with other products. Optional ideaLinks assigns weights and roles for exactly those ideaIds. The server owns creator, course/chapter, versions, hashes, generated IDs, Markdown projections, dependencies and ZIP bytes. Canonical semantic validation and staging policy still run.",
       retry: "Keep the same draftKey, run token and unchanged input for a lost-response retry. After staging, edit the exact returned revision with the revision tools. Reusing a key with changed content or refreshed run metadata cannot overwrite a draft; inspect its current context.",
@@ -1525,7 +1537,7 @@ export function productBundleV3Contract() {
     },
     examReview: {
       start: { tool: "workflow.start", workflow: "idea_product", input: { examScope: { exam: ["uts", "uas"], chapterKeys: "2 to 32 distinct signed chapter keys from one course, in reading order" } }, omit: ["chapterKey", "sourcePackId", "sourcePackImportId", "sourcePackToken"], legacyHost: "If the host does not yet expose examScope, supply chapterKey equal to exam: followed by base64url of the UTF-8 JSON examScope selection. Never send both forms." },
-      products: ["article.v4", "diktat.v4"], flashcards: false, standaloneDiktat: true,
+      products: ["article.v5", "article.v4", "diktat.v4"], flashcards: false, standaloneDiktat: true,
       diktatPages: { recommendedMin: 10, recommendedMax: 12, maximum: 15, measuredOn: "canonical PDF" },
       article: "Concise exam synthesis across the selected chapters, not a concatenation of full materials. Anchor each chapter in published Ideas and active sources.",
     },

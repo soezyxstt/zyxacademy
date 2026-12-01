@@ -73,7 +73,7 @@ const commonInput = {
   ...sharedInput, title: z.string().trim().min(1).max(1000),
   visuals: z.array(visualSpecSchema).max(64).optional(),
 };
-const articleInput = z.object({ ...commonInput, productType: z.literal("article"), slug: identifier.optional(), sections: z.array(authorSection).min(1).max(100) }).strict();
+const articleInput = z.object({ ...commonInput, productType: z.literal("article"), schemaVersion: z.enum(["article.v4", "article.v5"]).optional(), slug: identifier.optional(), sections: z.array(authorSection).min(1).max(100) }).strict();
 const diktatInput = z.object({ ...commonInput, productType: z.literal("diktat"), sourceArticleId: identifier.optional(),
   units: z.array(z.object({ id: identifier.optional(), ideaIds: ids, sourceElementRefs: z.array(identifier).max(256).optional(), parts: z.array(printPart).min(1).max(100) }).strict()).min(1).max(100),
 }).strict();
@@ -236,7 +236,7 @@ export function buildProductDraft(rawInput: unknown, rawContext: ProductDraftCon
         }),
       };
     });
-    const value = admit({ ...base, productType: "article", schemaVersion: "article.v4", slug: product.slug ?? `article-${contentHash(base.id).slice(0,16)}`, sections, blocks: [] }, `products.${index}`);
+    const value = admit({ ...base, productType: "article", schemaVersion: product.schemaVersion ?? "article.v4", slug: product.slug ?? `article-${contentHash(base.id).slice(0,16)}`, sections, blocks: [] }, `products.${index}`);
     if (value) products.push(value);
   }
   for (const [index, product] of inputs.entries()) {
@@ -308,7 +308,7 @@ export function buildProductDraft(rawInput: unknown, rawContext: ProductDraftCon
   }
   const encode = (value: unknown) => strToU8(`${deterministicProductSerialization(value)}\n`);
   const files = new Map([ ["entities/products.json", encode(products)], ["entities/dependencies.json", encode(dependencies)] ]);
-  const manifestBase = { bundleId: context.bundleId, bundleType: "product" as const, schemaVersion: products[0]?.productType === "solution_collection" ? "product-bundle.v5" as const : "product-bundle.v4" as const,
+  const manifestBase = { bundleId: context.bundleId, bundleType: "product" as const, schemaVersion: products[0]?.productType === "solution_collection" || products.some(p => p.schemaVersion === "article.v5") ? "product-bundle.v5" as const : "product-bundle.v4" as const,
     courseId: context.courseId, creatorId: context.creatorId, createdAt: context.createdAt, conflicts: [],
     entityFiles: [
       { path: "entities/products.json", entityType: "products" as const, checksum: sha256Bytes(files.get("entities/products.json")!), stableIds: products.map(product => product.id) },

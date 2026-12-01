@@ -9,9 +9,10 @@ import { z } from "zod";
 import { recordLearningEvidence } from "@/lib/pemahaman/evidence";
 import { startLearningRewards } from "@/lib/gamification/learning-start";
 import { recordGamificationEvidence } from "@/lib/gamification/receipts";
-import { resolveCourseAccess } from "@/lib/student/course-access";
+import { readChapterReadingHistory } from "@/lib/articles/chapter-reading-history";
+import { canAccessCourseContent, resolveCourseAccess } from "@/lib/student/course-access";
 import { getStudentCourseAccess, isFreeChapterScoped } from "@/lib/course-utils";
-import { articleProgressUpdateSchema } from "@/lib/articles/progress-contract";
+import { articleProgressUpdateSchema, isHistoricalSectionWriteBlocked } from "@/lib/articles/progress-contract";
 
 type RouteProps = {
   params: Promise<{ articleId: string }>;
@@ -19,7 +20,7 @@ type RouteProps = {
 
 async function resolveProgressArticle(userId: string, articleId: string) {
   const [articleRecord] = await db
-    .select({ id: artikel.id, version: artikel.version, courseId: artikel.mataKuliahId, chapterId: artikel.babId })
+    .select({ id: artikel.id, version: artikel.version, courseId: artikel.mataKuliahId, chapterId: artikel.babId, examScope: artikel.examScope })
     .from(artikel)
     .where(and(eq(artikel.status, "published"), or(eq(artikel.id, articleId), eq(artikel.slug, articleId))))
     .orderBy(sql`case when ${artikel.id} = ${articleId} then 0 else 1 end`)
@@ -69,9 +70,16 @@ export async function GET(req: NextRequest, { params }: RouteProps) {
       eq(kemajuanBacaArtikel.artikelId, articleRecord.id),
       eq(kemajuanBacaArtikel.artikelVersion, articleRecord.version),
     ));
+    const history = await readChapterReadingHistory(session.user.id,articleRecord,async()=>{
+      const current=await auth.api.getSession({headers:await headers()});
+      if (current?.user?.id!==session.user.id) return false;
+      const access=await getStudentCourseAccess(session.user.id,articleRecord.courseId);
+      return Boolean(access && canAccessCourseContent(access.policy,"article",[articleRecord.chapterId]));
+    }).catch(()=>undefined);
     return NextResponse.json({
       articleId: articleRecord.id,
       articleVersion: articleRecord.version,
+      ...(history?{history}:{}),
       sectionProgress: Object.fromEntries(rows.map((row) => [row.sectionId, {
         maxReadPercent: row.maxReadPercent,
         completed: Boolean(row.completedAt) || row.maxReadPercent >= 90,
@@ -136,6 +144,20 @@ export async function PUT(req: NextRequest, { params }: RouteProps) {
     if (!sectionRecord) {
       return NextResponse.json({ error: "Bagian artikel tidak ditemukan." }, { status: 404 });
     }
+
+    const canStillRead = async () => {
+      const activeSession = await auth.api.getSession({ headers: await headers() });
+      if (activeSession?.user?.id !== userId) return false;
+      const access = await getStudentCourseAccess(userId, articleRecord.courseId);
+      return Boolean(access && canAccessCourseContent(access.policy, "article", articleRecord.examScope?.chapterIds ?? [articleRecord.chapterId]));
+    };
+    if (!(await canStillRead())) return NextResponse.json({ error: "Akses materi tidak tersedia." }, { status: 403 });
+    // A stale client cannot convert display-only historical credit to a current
+    // progress row, elapsed time, mastery, or reward. Do not swallow read errors.
+    const history = await readChapterReadingHistory(userId, articleRecord, canStillRead);
+    if (!(await canStillRead())) return NextResponse.json({ error: "Akses materi tidak tersedia." }, { status: 403 });
+    if (isHistoricalSectionWriteBlocked(history, sectionId))
+      return NextResponse.json({ error: "INHERITED_COMPLETION_READ_ONLY" }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
 
     const clampedPercent = Math.max(0, Math.min(100, Math.round(percent)));
     const addedTimeSpent = Math.min(3_600, Math.max(0, Math.round(timeSpentSeconds)));

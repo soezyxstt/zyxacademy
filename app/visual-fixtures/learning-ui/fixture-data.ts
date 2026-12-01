@@ -34,6 +34,18 @@ export const LEARNING_UI_3D = learningUiVisualSpecSchema.parse({
   staticFallback: { type: "text", summary: "Penampang tegak lurus sumbu putar berupa cakram.", content: "Pada $0\\le x\\le4$, jari-jari bertambah dari $0$ ke $2$ dan luas penampang memenuhi $A(x)=\\pi x$." },
 });
 
+export const LEARNING_UI_DISK = learningUiVisualSpecSchema.parse({
+  ...LEARNING_UI_3D,
+  id: "disk-partition-visual",
+  ui: { version: 1, blocks: [
+    { id: "disk-partition-scene", type: "scene_3d", spec: {
+      revolution: { fn: "sqrt(x)", range: [0, 4], axis: "x", method: "disk", slices: 4, diskTeaching: { sampleRule: "right", activeSlice: 3 } },
+      showAxes: true,
+      summary: "Cakram bersumber dari kurva $y=\\sqrt{x}$.",
+    } },
+  ] },
+});
+
 export const LEARNING_UI_DIKTAT_VISUALS = [LEARNING_UI_STATICS, LEARNING_UI_3D].map(visual => ({ ...visual, id: `diktat-${visual.id}` }));
 
 export const LEARNING_UI_DIKTAT_UNITS: AuthoredDiktatUnits = [{

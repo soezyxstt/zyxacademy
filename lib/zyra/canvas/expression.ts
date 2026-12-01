@@ -318,6 +318,7 @@ function expressionNodeToLatex(node: SafeExpressionNode, parentPrecedence = 0): 
   }
   if (node.kind === "variable") return node.name;
   if (node.kind === "call") {
+    if (node.name === "abs") return `\\left|${expressionNodeToLatex(node.args[0])}\\right|`;
     const name = node.name === "log" ? "ln" : node.name;
     if (name === "sqrt") return `\\sqrt{${expressionNodeToLatex(node.args[0])}}`;
     return `\\${name}\\left(${node.args.map((arg) => expressionNodeToLatex(arg)).join(", ")}\\right)`;

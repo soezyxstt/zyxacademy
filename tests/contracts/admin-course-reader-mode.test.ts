@@ -37,7 +37,8 @@ describe("admin course reader mode contract", () => {
     expect(content).toContain("enabled: learnerMode && !adapter");
     const progress = source("hooks/use-article-reading-progress.ts");
     expect(progress).toContain("const canSave = enabled && Boolean(studentId) && currentAccount;");
-    expect(progress).toContain("if (!canSave || !activeSectionId) return;");
+    expect(progress).toContain("const hydrated = canSave && query.isSuccess && query.isFetchedAfterMount && !query.isFetching;");
+    expect(progress).toContain("if (!hydrated || !activeSectionId || isHistoricalSectionWriteBlocked(history, activeSectionId)) return;");
     expect(content).toContain('if (!learnerMode || !selectionAskEnabled || !isMobileSelection || isTutorOpen) return;\n');
     expect(content).toContain('if (!learnerMode || !selectionAskEnabled || isMobileSelection) return;\n');
     expect(content).toContain("learnerMode && selectionAskEnabled && isMobileSelection && !isTutorOpen && isSelectionToolbarOpen && selectionContext");

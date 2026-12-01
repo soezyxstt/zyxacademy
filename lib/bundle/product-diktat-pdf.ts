@@ -1,3 +1,4 @@
+import { isAuthoredArticle } from "@/lib/materials/article-v5";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -127,7 +128,7 @@ const WATERMARK_CSS = `
 export function compileProductDiktatHtml(source: ProductDiktatRenderSource): string {
   const { article, diktat } = source;
   const visuals = article?.visuals ?? diktat.visuals ?? [];
-  if ((article?.schemaVersion === "article.v4" || !article) && !diktat.units) throw new Error("DIKTAT_UNITS_REQUIRED");
+  if ((isAuthoredArticle(article?.schemaVersion) || !article) && !diktat.units) throw new Error("DIKTAT_UNITS_REQUIRED");
   if (diktat.sourceArticleId && (!article || diktat.sourceArticleId !== article.id || diktat.sourceArticleVersion !== article.version || diktat.sourceArticleHash !== article.generationHash)) {
     throw new Error("PRODUCT_DIKTAT_LINEAGE_MISMATCH");
   }

@@ -28,6 +28,7 @@ const row = { id: "import", bundleId: "bundle", bundleType: "product" as const, 
 
 test("runtime closure binds interactive guidance, scene and shared expression sources", () => {
   expect(PRODUCT_V4_RUNTIME_FILES).toContain("lib/materials/diktat-renderer-policy.ts");
+  expect(PRODUCT_V4_LOGIC_RUNTIME_FILES).toContain("lib/materials/article-v5.ts");
   for (const file of ["lib/authoring/interactive-visual-guidance.ts", "lib/authoring/question-visual-references.ts", "lib/authoring/question-visual-assets.ts", "lib/bundle/product-staged-worker.ts", "lib/bundle/product-v4-verification-core.ts", "lib/bundle/product-v4-verification-worker.ts", "lib/compute/product-diktat-worker-assets.ts", "lib/compute/product-v4-pdf-evidence-shared.ts", "lib/compute/product-v4-http-asset-validation.ts", "lib/materials/interactive-document-png-worker.cjs", "lib/materials/interactive-scene.ts", "lib/materials/diktat-scene-svg.ts", "lib/materials/interactive-document-verified.ts", "lib/materials/interactive-document-markdown.ts", "lib/compute/product-v4-document-wire.ts", "lib/zyra/canvas/expression.ts", "scripts/authoring/local-v4-bundle.ts"] as const) expect(PRODUCT_V4_RUNTIME_FILES).toContain(file);
 });
 
@@ -299,4 +300,55 @@ test("external Product version two resolves its canonical versioned identity", (
   expect(productV4DependencyChecksum(selected, [...rows, versioned])).toMatch(/^[a-f0-9]{64}$/);
   expect(() => productV4DependencyChecksum(selected, [...rows, { ...versioned, id: "external" }])).toThrow("DEPENDENCY_CHANGED");
   expect(() => productV4DependencyChecksum(selected, [...rows, { ...versioned, status: "retired" }])).toThrow("DEPENDENCY_CHANGED");
+});
+
+test("V5 Article rules bind exact web and worker logic and print; unrelated docs do not", async () => {
+  const envKeys = ["NEXT_PUBLIC_V4_WEB_RUNTIME", "ZYX_COMPUTE_RUNTIME", "ZYX_COMPUTE_BUILD_RUNTIME"] as const;
+  const saved = Object.fromEntries(envKeys.map(key => [key, process.env[key]]));
+  const original = fs.readFileSync;
+  const articleV5 = resolve("lib/materials/article-v5.ts");
+  const unrelated = resolve("README.md");
+  let changed: string | undefined;
+  let intercepted = false;
+  const mock = spyOn(fs, "readFileSync").mockImplementation(((...args: Parameters<typeof fs.readFileSync>) => {
+    const value = Reflect.apply(original, fs, args) as string | Buffer;
+    if (String(args[0]) !== changed) return value;
+    intercepted = true;
+    const updated = value.toString().replace('"predict", "explore"', '"explore", "predict"');
+    return typeof value === "string" ? updated : Buffer.from(updated);
+  }) as typeof fs.readFileSync);
+  const capture = async () => ({ ...await readProductV4RuntimeFingerprint(), logicFingerprint: await readProductV4LogicRuntimeFingerprint() });
+  try {
+    for (const key of envKeys) delete process.env[key];
+    const original = await capture();
+    changed = unrelated;
+    expect(await capture()).toEqual(original);
+    expect(intercepted).toBe(false);
+    changed = articleV5;
+    const updated = await capture();
+    expect(intercepted).toBe(true);
+    expect(updated.logicFingerprint.logicChecksum).not.toBe(original.logicFingerprint.logicChecksum);
+    expect(updated.logicFingerprint.contractChecksum).not.toBe(original.logicFingerprint.contractChecksum);
+    expect(updated.rendererChecksum).not.toBe(original.rendererChecksum);
+    expect(updated.contractChecksum).not.toBe(original.contractChecksum);
+    expect(updated.playbookChecksum).toBe(original.playbookChecksum);
+    expect(updated.fontChecksum).toBe(original.fontChecksum);
+
+    // The same build manifest feeds the hosted Next and Neon executor paths.
+    process.env.NEXT_PUBLIC_V4_WEB_RUNTIME = JSON.stringify(original);
+    const web = await capture();
+    process.env.ZYX_COMPUTE_RUNTIME = "neon";
+    process.env.ZYX_COMPUTE_BUILD_RUNTIME = JSON.stringify(original);
+    expect(await capture()).toEqual(web);
+    process.env.ZYX_COMPUTE_BUILD_RUNTIME = JSON.stringify(updated);
+    const worker = await capture();
+    expect(() => assertProductV4LogicRuntimeFingerprint(web.logicFingerprint, worker.logicFingerprint)).toThrow("LOGIC_RUNTIME_MISMATCH:logicChecksum");
+    expect(() => assertProductV4RuntimeFingerprint(web, worker)).toThrow("RUNTIME_MISMATCH:rendererChecksum");
+  } finally {
+    mock.mockRestore();
+    for (const key of envKeys) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+  }
 });

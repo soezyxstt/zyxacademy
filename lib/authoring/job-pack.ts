@@ -51,7 +51,7 @@ export const authoringJobSchema = z.object({
     if (products.size !== 1 || job.workflow.productBundleSchemaVersion !== "product-bundle.v5") context.addIssue({ code: "custom", message: "solution_collection requires a standalone product-bundle.v5", path: ["requestedProducts"] });
   } else {
     if (job.workflow.productBundleSchemaVersion === "product-bundle.v3" && !products.has("article")) context.addIssue({ code: "custom", message: "article is required", path: ["requestedProducts"] });
-    if (job.workflow.productBundleSchemaVersion === "product-bundle.v5") context.addIssue({ code: "custom", message: "product-bundle.v5 requires solution_collection", path: ["workflow", "productBundleSchemaVersion"] });
+    if (job.workflow.productBundleSchemaVersion === "product-bundle.v5" && (!products.has("article") || [...products].some(p => !["article", "diktat", "flashcard_set", "flashcard"].includes(p)))) context.addIssue({ code: "custom", message: "product-bundle.v5 requires an Article learning bundle or one solution collection", path: ["workflow", "productBundleSchemaVersion"] });
   }
   if (products.has("question") !== products.has("solution")) context.addIssue({ code: "custom", message: "question and solution must be requested together", path: ["requestedProducts"] });
   if (products.has("assessment_blueprint") && !products.has("question")) context.addIssue({ code: "custom", message: "assessment_blueprint requires question", path: ["requestedProducts"] });
