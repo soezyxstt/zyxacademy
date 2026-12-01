@@ -67,9 +67,9 @@ def select_shard(items, shard, shards, loads):
 if args.mode in ('all', 'static'):
     static_commands = []
     if plan['lint_all']:
-        static_commands.append(('bun', 'run', 'lint', '--cache', '--cache-strategy', 'content', '--cache-location', '.cache/eslint/'))
+        static_commands.append(('bun', 'run', 'lint'))
     elif plan['lint_files']:
-        static_commands.append(('bun', 'run', 'lint', '--no-warn-ignored', '--cache', '--cache-strategy', 'content', '--cache-location', '.cache/eslint/', '--', *plan['lint_files']))
+        static_commands.append(('bun', 'run', 'lint', '--no-error-on-unmatched-pattern', '--', *plan['lint_files']))
 
     if plan['typecheck'] or plan['test_typecheck'] or (plan['structured_typecheck'] and not plan['typecheck']):
         run('bun', 'run', 'typegen')

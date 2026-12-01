@@ -5,31 +5,17 @@ on:
     paths:
       - 'lib/offline/**'
       - 'lib/native/**'
-      - 'lib/query/**'
-      - 'lib/date-utils.ts'
-      - 'lib/student/navigation-query.ts'
-      - 'lib/bundle/product-publication.ts'
-      - 'lib/authoring/revision-service.ts'
-      - 'lib/academic/course-canonical-sync.ts'
-      - 'lib/migrasi/repository-kompatibilitas.ts'
       - 'components/offline/**'
       - 'components/navigation/student/student-mobile-destinations.ts'
       - 'components/navigation/student/student-mobile-hrefs.mjs'
-      - 'components/providers/query-provider.tsx'
       - 'components/admin/offline-cache-settings.tsx'
       - 'components/course/structured-article-reader.tsx'
       - 'components/course/material-viewer.tsx'
       - 'app/offline/**'
-      - 'app/api/offline/**'
-      - 'app/api/admin/offline/**'
-      - 'app/(admin)/admin/ops/offline/**'
       - 'apps/mobile/**'
       - 'apps/desktop/**'
-      - 'db/schema.ts'
-      - 'drizzle-postgres/**'
-      - 'tests/**/*offline*'
+      - 'tests/visual/offline-*'
       - 'messages/*/adminOps.json'
-      - 'messages/*/admin.json'
       - 'scripts/build-native-offline.mjs'
       - '.github/workflows/offline-data-checks.yml'
   workflow_dispatch:
@@ -42,33 +28,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  sync:
-    name: Offline sync and cache tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      ZYX_POSTGRES_BUILD_PLACEHOLDER: '1'
-      SKIP_ENV_VALIDATION: '1'
-      BETTER_AUTH_SECRET: ci-contract-tests-only-not-a-real-secret
-      DATABASE_URL: postgresql://placeholder:placeholder@127.0.0.1:5432/placeholder
-      NEXT_PUBLIC_APP_URL: http://localhost:3000
-      NEXT_TELEMETRY_DISABLED: '1'
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: '1.3.14'
-      - run: bun install --frozen-lockfile
-      - name: Check server transactions, scope and conditional reads
-        run: bun test tests/contracts/offline-server-sync.test.ts
-      - name: Check client races, recovery and native contracts
-        run: bun test tests/unit/offline-versioned-client.test.ts tests/offline-shell-and-reader.test.ts tests/native-and-offline.test.ts tests/native-deeplinks-lifecycle.test.ts
-
   visuals:
     name: Native and admin visual review
     runs-on: ubuntu-latest

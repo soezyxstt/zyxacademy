@@ -235,7 +235,7 @@ def plan(changed, head, base=None, force=False):
     if broad or 'tsconfig.test.json' in changed:
         compiler_tests = {p for p in head.under('tests/') if PurePosixPath(p).suffix in CODE}
     result['compiler_tests'] = sorted(compiler_tests & head.files)
-    result['lint_all'] = broad or 'eslint.config.mjs' in changed
+    result['lint_all'] = broad or '.oxlintrc.json' in changed
     result['lint_files'] = sorted(p for p in changed & head.files if PurePosixPath(p).suffix in CODE
                                   and not p.startswith(('tests/', 'workers/', 'plugins/', 'android/')))
     worker_tests = []

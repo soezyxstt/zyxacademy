@@ -79,7 +79,7 @@ class CheckCommandsTest(unittest.TestCase):
 
     def test_static_mode_skips_tests_and_tests_mode_skips_static(self):
         static_cmds, _ = self.run_plan(('--mode', 'static'), lint_all=True, tests=['tests/a.test.ts'])
-        self.assertEqual(static_cmds, [['run', 'lint', '--cache', '--cache-strategy', 'content', '--cache-location', '.cache/eslint/']])
+        self.assertEqual(static_cmds, [['run', 'lint']])
         test_cmds, _ = self.run_plan(('--mode', 'tests', '--shard', '0', '--shards', '1'), lint_all=True, typecheck=True, tests=['tests/a.test.ts'])
         self.assertEqual(test_cmds, [['test', '--timeout', '60000', 'tests/a.test.ts']])
 

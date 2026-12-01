@@ -55,5 +55,6 @@ export default async function AchievementsPage({ searchParams }: { searchParams:
     {tab === "missions" && (missions.length ? <MissionList missions={missions} locale={locale} labels={{ mission: kind => t(`achievementPage.mission.${["material", "question", "recall", "qualified_days"].includes(kind) ? kind : "unknown"}`), category: kind => t(`achievementPage.missionCategory.${["material", "question", "recall", "qualified_days"].includes(kind) ? kind : "unknown"}`), reward: lp => `${lp} LP`, ends: t("achievementPage.ends"), complete: t("achievementPage.complete"), progress: t("achievementPage.progress") }} /> : <AdminEmptyState icon={Inbox} title={t("achievementPage.noMissions")} />)}
     {tab === "rewards" && summary && appearance && <RewardList rewards={rewards} balance={summary.lpBalance} appearance={appearance} />}
   </ApplicationPage>;
+  // eslint-disable-next-line @next/next/no-html-link-for-pages -- intentional full reload retry
   } catch { return <ApplicationPage><PageHeader title={t("gamificationUi.achievements")} icon={Award} /><AdminEmptyState title={t("achievementPage.unavailable")} action={<Button variant="outline" size="sm" asChild><a href="/achievements">{t("achievementPage.retry")}</a></Button>} /></ApplicationPage>; }
 }

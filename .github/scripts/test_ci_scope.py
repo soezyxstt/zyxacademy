@@ -166,8 +166,11 @@ class ScopeTest(unittest.TestCase):
         self.assertTrue(self.plan('tsconfig.json')['typecheck'])
         self.assertTrue(self.plan('tsconfig.test.json')['test_typecheck'])
 
-    def test_deleted_file_is_not_sent_to_eslint(self):
+    def test_deleted_file_is_not_sent_to_linter(self):
         self.assertEqual(self.plan('components/does-not-exist.tsx')['lint_files'], [])
+
+    def test_oxlint_config_change_runs_full_lint(self):
+        self.assertTrue(self.plan('.oxlintrc.json')['lint_all'])
 
     def test_static_and_test_shards_scale_with_selected_tests(self):
         docs = self.plan('docs/features.md')
