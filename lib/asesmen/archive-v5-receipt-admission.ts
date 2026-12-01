@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { CourseAccessResult } from "@/lib/student/course-access";
-import { archiveCanaryDigest, projectArchiveCanary } from "./archive-v5-presentation";
+import { archiveCanaryDigest, isArchivePlainJson, projectArchiveCanary } from "./archive-v5-presentation";
 
 export const ARCHIVE_RECEIPT_CANARY = {
   courseId: "synthetic-archive-v5-course",
@@ -107,11 +107,14 @@ export async function readSyntheticArchiveReasoning(
   requested: unknown,
 ) {
   if (environmentFromServer !== "staging") return null;
-  const key = keySchema.safeParse(requested);
-  if (!key.success) return null;
   try {
+    if (!isArchivePlainJson(requested)) return null;
+    const key = keySchema.safeParse(requested);
+    if (!key.success) return null;
     // Authorization failures, broken fixture repository, or stale state all keep the native renderer.
-    const snapshot = snapshotSchema.safeParse(await repository.readCurrentForSession(key.data));
+    const value = await repository.readCurrentForSession(key.data);
+    if (!isArchivePlainJson(value)) return null;
+    const snapshot = snapshotSchema.safeParse(value);
     if (!snapshot.success) return null;
     return admission(snapshot.data, key.data);
   } catch {
