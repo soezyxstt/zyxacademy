@@ -378,7 +378,11 @@ export function extractStorageKey(value?: string | null): string | null {
       const url = new URL(raw);
       const marker = ["/api/storage/file/", "/f/"].find((item) => url.pathname.includes(item));
       if (marker) candidate = url.pathname.split(marker).pop() || "";
-      else return null;
+      else {
+        const publicBase = process.env.R2_PUBLIC_URL?.replace(/\/$/, "");
+        if (!publicBase || !raw.startsWith(`${publicBase}/`)) return null;
+        candidate = url.pathname.slice(new URL(publicBase).pathname.replace(/\/$/, "").length + 1);
+      }
     }
     return decodeURIComponent(candidate).replace(/^\/+/, "") || null;
   } catch {
