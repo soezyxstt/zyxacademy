@@ -57,7 +57,7 @@ afterAll(async () => {
   await client.close();
 });
 test("real MA3-shaped V3 to V5/V4 stage: exact draft selection, stale-after-upload rollback, unchanged routes, 15 completions and 14 card schedules", async () => {
-  const { old, next } = chapterMigrationArchives(),
+  const { old, next } = chapterMigrationArchives({ structuredLegacy:true }),
     src = old.bundle;
   const a = src.products.find((p) => p.productType === "article")!,
     d = src.products.find((p) => p.productType === "diktat")!;
