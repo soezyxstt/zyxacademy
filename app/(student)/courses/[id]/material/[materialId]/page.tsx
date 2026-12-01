@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { cache, Suspense } from "react";
+import { resolveChapterReadingAlias } from "@/lib/authoring/chapter-migration-aliases";
 import { notFound, redirect } from "next/navigation";
 import { Lock } from "lucide-react";
 import { CoursePageShell } from "@/components/course/course-page-shell";
@@ -369,7 +370,12 @@ async function MaterialDetailContent({
 
   // 2. Canonical text and legacy compatibility fallback
   const material = await fetchMaterial(id, materialId, studentId, course, Boolean(access.policy.capabilities.canDownloadDiktat), access);
-  if (!material) notFound();
+  if (!material) {
+    const target = canonicalCourseId && await resolveChapterReadingAlias(canonicalCourseId, materialId,
+      ({kind, chapterId}) => canAccessCourseContent(access.policy, kind, [chapterId]));
+    if (target) redirect(`/courses/${encodeURIComponent(id)}/material/${encodeURIComponent(target)}`);
+    notFound();
+  }
 
   const materialChapterIds = [
     ...(material.chapterIds ?? []),
