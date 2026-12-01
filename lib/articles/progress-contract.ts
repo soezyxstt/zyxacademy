@@ -11,6 +11,7 @@ export const articleReadingHistorySchema = z.object({
   sourceVersion: z.number().int().positive(),
   completedSections: z.number().int().nonnegative(),
   unchangedCompletedSections: z.number().int().nonnegative(),
+  blockedSectionIds: z.array(z.string()).max(256).optional(),
   retiredSections: z
     .array(articleSectionProgressSchema.extend({ key: z.string(), title: z.string() }))
     .max(256)
@@ -18,6 +19,12 @@ export const articleReadingHistorySchema = z.object({
   sections: z.record(z.string(), articleSectionProgressSchema.extend({ relation: z.enum(["unchanged", "historic"]) })),
 });
 export type ArticleReadingHistory = z.infer<typeof articleReadingHistorySchema>;
+
+/** Verified inherited credits and temporarily unverifiable prior credits are read-only. */
+export function isHistoricalSectionWriteBlocked(history: ArticleReadingHistory | undefined, id: string): boolean {
+  const earlier = history?.sections[id];
+  return Boolean((earlier?.relation === "unchanged" && earlier.completed) || history?.blockedSectionIds?.includes(id));
+}
 
 /** Reader display only. Never pass inherited completion into receipts or mutation state. */
 export function hasDisplayedSectionCompletion(

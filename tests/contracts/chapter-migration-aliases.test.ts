@@ -296,7 +296,7 @@ test("only an attested, authorized retired reader key follows the one live desce
     }));
     try {
       const { NextRequest } = await import("next/server");
-      const { GET } = await import("@/app/api/student/articles/[articleId]/progress/route");
+      const { GET, PUT } = await import("@/app/api/student/articles/[articleId]/progress/route");
       const { GET: nativeGET } = await import("@/app/api/native/student/reading/learning/route");
       const get = (id: string, expected = "person", version = 2) =>
         GET(
@@ -316,6 +316,16 @@ test("only an attested, authorized retired reader key follows the one live desce
         sectionProgress: { "current-1": { completed: true, timeSpentSeconds: 20 } },
       });
       expect(body.sectionProgress).not.toHaveProperty("current-0");
+      const beforeInherited = await testDb.select().from(t.kemajuanBacaArtikel);
+      const rejected = await PUT(new NextRequest("https://staging.zyxacademy.com/api/progress", {
+        method: "PUT",
+        body: JSON.stringify({ sectionId: "current-0", articleVersion: 2, completed: true, percent: 100, timeSpentSeconds: 180 }),
+        headers: { "Content-Type": "application/json", "x-student-id": "person" },
+      }), { params: Promise.resolve({ articleId: "article:v2" }) });
+      expect(rejected.status).toBe(409);
+      expect(await rejected.json()).toEqual({ error: "INHERITED_COMPLETION_READ_ONLY" });
+      expect(await testDb.select().from(t.kemajuanBacaArtikel)).toEqual(beforeInherited);
+      expect(await testDb.select().from(t.gamificationArticleCompletions)).toHaveLength(0);
       expect(await (await get("article:v2")).json()).toEqual(body);
       expect((await get("article:v2", "second")).status).toBe(409);
       expect((await get("article:v2", "person", 1)).status).toBe(409);

@@ -1,4 +1,4 @@
-import { hasDisplayedSectionCompletion } from "../../../../../lib/articles/progress-contract";
+import { hasDisplayedSectionCompletion, isHistoricalSectionWriteBlocked } from "../../../../../lib/articles/progress-contract";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Modal, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -145,7 +145,7 @@ export function ReadingStudy({ content, courseId, request, session, theme, draft
   }
 
   useEffect(() => {
-    if (!active || !progress || !("sectionProgress" in progress) || !canInteract()) return;
+    if (!active || !progress || !("sectionProgress" in progress) || !canInteract() || error || isHistoricalSectionWriteBlocked(history, active.id)) return;
     const current: Visit = { id: active.id, start: Date.now(), percent: 0, autoCompleted: false };
     visit.current = current;
     return () => {
@@ -157,10 +157,10 @@ export function ReadingStudy({ content, courseId, request, session, theme, draft
       void study.save({ sectionId: current.id, percent: Math.min(89, current.percent), timeSpentSeconds }).catch(() => {});
     };
     // Visit timers depend on the scope and selected section, not receipt renders.
-  }, [active?.id, Boolean(progress), canInteract, study]);
+  }, [active?.id, Boolean(progress), canInteract, study, error, history]);
 
   async function complete(ids?: string[]) {
-    if (!progress || completed || pending.current || !canInteract()) return;
+    if (!progress || completed || pending.current || !canInteract() || error) return;
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true); setError(undefined);
@@ -171,7 +171,7 @@ export function ReadingStudy({ content, courseId, request, session, theme, draft
       } else {
         for (const section of sections) {
           if (controller.signal.aborted || !canInteract()) return;
-          if (progress.sectionProgress[section.id]?.completed || (ids && !ids.includes(section.id))) continue;
+          if (progress.sectionProgress[section.id]?.completed || isHistoricalSectionWriteBlocked(progress.history, section.id) || (ids && !ids.includes(section.id))) continue;
           const current = visit.current;
           const receipt = await study.save({ sectionId: section.id, percent: 100, completed: true,
             timeSpentSeconds: current?.id === section.id ? takeVisit(current) : 0 }, controller.signal);
@@ -188,7 +188,7 @@ export function ReadingStudy({ content, courseId, request, session, theme, draft
 
   function scroll(percent: number) {
     const current = visit.current;
-    if (!current || !canInteract() || error || check || showCoding) return;
+    if (!current || !canInteract() || error || check || showCoding || isHistoricalSectionWriteBlocked(history, current.id)) return;
     current.percent = Math.max(current.percent, percent);
     if (percent >= 90 && !current.autoCompleted && Date.now() - current.start >= 2_000 &&
       !sectionProgress[current.id]?.completed && !pending.current) {

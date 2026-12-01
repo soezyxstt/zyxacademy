@@ -104,6 +104,7 @@ export async function readChapterReadingHistory(
     .limit(257);
   if (mapped.length > 256) return;
   let reviewed = new Map<string, string>();
+  const uncertain = new Set<string>();
   if (
     evidence &&
     evidence.sourceChecksum === provenance.sourceChecksum &&
@@ -119,17 +120,13 @@ export async function readChapterReadingHistory(
           bundle &&
           bundle.manifest.schemaVersion === "product-bundle.v5" &&
           bundle.products.filter((p) => p.productType === "article").find((p) => p.id === current.logicalId);
-        const hashes =
-          a &&
-          a.schemaVersion === "article.v5" &&
-          a.version === target.version &&
-          a.generationHash === current.generationHash &&
-          a.chapterId === chapterId &&
-          !a.examScope
-            ? chapterSectionSemanticHashes(a)
-            : new Map<string, string>();
+        if (!a || a.schemaVersion !== "article.v5" || a.version !== target.version ||
+          a.generationHash !== current.generationHash || a.chapterId !== chapterId || a.examScope)
+          throw new Error("ARTICLE_HISTORY_ARCHIVE_UNAVAILABLE");
+        const hashes = chapterSectionSemanticHashes(a);
         reviewed = new Map([...reviewed].filter(([key, hash]) => hashes.get(key) === hash));
       } catch {
+        for (const key of reviewed.keys()) uncertain.add(key);
         reviewed.clear();
       }
     }
@@ -139,6 +136,7 @@ export async function readChapterReadingHistory(
   const rows = old.map((row) => ({
     id: idsByKey.get(row.key),
     same: reviewed.has(row.key),
+    blocked: uncertain.has(row.key),
     key: row.key,
     title: row.title,
     completed: Boolean(row.completedAt) || row.percent >= 90,
@@ -150,6 +148,7 @@ export async function readChapterReadingHistory(
     sourceVersion: pair.oldVersion,
     completedSections: rows.filter((row) => row.completed).length,
     unchangedCompletedSections: rows.filter((row) => row.id && row.same && row.completed).length,
+    blockedSectionIds: rows.flatMap((row) => row.id && row.completed && row.blocked ? [row.id] : []),
     retiredSections: rows
       .filter((row) => !row.id)
       .map((row) => ({

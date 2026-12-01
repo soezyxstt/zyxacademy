@@ -264,13 +264,27 @@ function StructuredArticleReaderContent({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isFocusMode, exitFocusMode]);
 
-  const { sectionProgressMap, contentContainerRef, completeRemaining, history } = useArticleReadingProgress({
+  const { sectionProgressMap, contentContainerRef, completeRemaining, history, hydrated } = useArticleReadingProgress({
     article,
     studentId,
     courseId: course?.id,
     activeSection,
     enabled: learnerMode && !adapter,
   });
+
+  const historyResume = useRef<string | null>(null);
+  useEffect(() => {
+    if (!hydrated || !history || requestedSlug || historyResume.current === article.id) return;
+    historyResume.current = article.id;
+    const active = article.sections.find(section => section.slug === activeSectionSlugRef.current);
+    if (!active || !hasDisplayedSectionCompletion(sectionProgressMap[active.id], history.sections[active.id])) return;
+    const outstanding = article.sections.find(section => !hasDisplayedSectionCompletion(sectionProgressMap[section.id], history.sections[section.id]));
+    if (!outstanding) return;
+    setActiveSectionSlug(outstanding.slug);
+    window.requestAnimationFrame(() => {
+      document.getElementById(`section-${outstanding.slug}`)?.scrollIntoView({ behavior: "auto", block: "start" });
+    });
+  }, [article.id, article.sections, history, hydrated, requestedSlug, sectionProgressMap]);
 
   // Zyra selection hooks & state
   const { isOpen: isTutorOpen } = useTutor();
@@ -1204,7 +1218,7 @@ function StructuredArticleReaderContent({
                       variant={learnerMode && (backHref || course?.id) ? "outline" : "default"}
                       size="default"
                       onClick={handleFinishArticle}
-                      disabled={adapter ? (!adapter.ready || adapter.completed) : overallPercent >= 100}
+                      disabled={adapter ? (!adapter.ready || adapter.completed) : (!hydrated || overallPercent >= 100)}
                       className="rounded-lg font-semibold gap-1.5"
                     >
                       <CheckCircle2 className="size-4" />
@@ -1278,7 +1292,7 @@ function StructuredArticleReaderContent({
               variant="default"
               size="sm"
               onClick={handleFinishArticle}
-              disabled={adapter ? !adapter.ready || adapter.completed : overallPercent >= 100}
+              disabled={adapter ? !adapter.ready || adapter.completed : (!hydrated || overallPercent >= 100)}
               className="min-h-10 gap-1.5 rounded-lg text-body-sm font-semibold"
             >
               <CheckCircle2 className="size-4" aria-hidden />
