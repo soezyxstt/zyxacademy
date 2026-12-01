@@ -148,6 +148,29 @@ class WorkerRuntimeTest(unittest.TestCase):
         result = prepare_worker_runtime("production", source | {"VECTORIZE_WORKER_SECRET": "legacy-vector-secret"}, {})
         self.assertEqual(result["VECTORIZE_SHARED_SECRET"], "legacy-vector-secret")
 
+    def test_worker_database_diagnostics_are_specific_and_never_log_values(self):
+        source = fixture("staging")
+        valid = source["DATABASE_URL"]
+        cases = {
+            "MISSING": "",
+            "SCHEME": valid.replace("postgresql:", "postgres:"),
+            "HOST": valid.replace("-pooler.", "."),
+            "DATABASE": valid.replace("/neondb?", "/other?"),
+            "PORT": valid.replace(".tech/", ".tech:5433/"),
+            "DUPLICATE_QUERY": valid + "&sslmode=verify-full",
+            "QUERY": valid + "&schema=public",
+            "TLS": valid.replace("verify-full", "require"),
+            "FRAGMENT": valid + "#secret-canary",
+            "FORMAT": "postgresql://secret-canary@[invalid",
+        }
+        for reason, url in cases.items():
+            with self.subTest(reason=reason):
+                with self.assertRaises(ValueError) as caught:
+                    prepare_worker_runtime("staging", {**source, "DATABASE_URL": url}, {})
+                self.assertEqual(str(caught.exception), "WORKER_DATABASE_TARGET_MISMATCH:" + reason)
+                self.assertNotIn("synthetic", str(caught.exception))
+                self.assertNotIn("secret-canary", str(caught.exception))
+
     def test_cli_writes_private_envelope_without_printing_credentials(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / ".env.runtime.json"
