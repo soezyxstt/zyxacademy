@@ -5,6 +5,8 @@ import {
   artikel,
   bab,
   diktatMateri,
+  flashcard,
+  setFlashcard,
   imporBundle,
   itemImporBundle as item,
   ketergantunganProduk as edge,
@@ -57,18 +59,31 @@ async function inspect(importId: string, checksum: string, candidateBytes: Uint8
       const snapshot = await readChapterMigrationSnapshot(tx, initial, archive.data);
       if (cardDiagnostic) {
         if (!candidate?.success) throw new Error("CHAPTER_MIGRATION_CARD_CANDIDATE_REQUIRED");
-        const ids = archive.data.products.filter(p => p.productType === "flashcard").map(p => p.id);
+        const ids = archive.data.products.filter(p => p.productType === "flashcard" || p.productType === "flashcard_set").map(p => p.id);
         if (!ids.length) throw new Error("CHAPTER_MIGRATION_CARD_REBIND_TOPOLOGY");
-        const owners = await tx.select({ cardId: item.entityId, version: item.entityVersion, owner: imporBundle.id,
+        const owners = await tx.select({ kind:item.entityType, cardId: item.entityId, version: item.entityVersion, owner: imporBundle.id,
           ownerStatus: imporBundle.status, itemStatus: item.status }).from(item)
           .innerJoin(imporBundle, eq(imporBundle.id, item.imporBundleId)).where(and(
-            eq(item.entityType, "flashcard"), inArray(item.entityId, ids), eq(imporBundle.bundleType, "product"),
+            inArray(item.entityType, ["flashcard","flashcard_set"]), inArray(item.entityId, ids), eq(imporBundle.bundleType, "product"),
             // Historical owners remain immutable, but cannot be silently republished with different pins.
             sql`${imporBundle.status} NOT IN ('rejected', 'withdrawn')`,
           ));
         const plan = inspectArticleCardRebindPlan(archive.data, candidate.data, snapshot, owners);
         if (!plan.proposal) throw Error("CHAPTER_MIGRATION_CARD_PROPOSAL_REQUIRED");
         const moves = plan.proposal.moves;
+        const set = archive.data.products.find(p => p.productType === "flashcard_set")!;
+        const physicalSetId = productVersionId(set.id,set.version);
+        const [canonicalSet] = await tx.select().from(setFlashcard).where(eq(setFlashcard.id,physicalSetId));
+        if (canonicalSet?.generationHash !== set.generationHash || canonicalSet.version !== set.version ||
+          canonicalSet.status !== "published" || canonicalSet.title !== set.title || canonicalSet.babId !== snapshot.chapterId ||
+          canonicalSet.mataKuliahId !== snapshot.courseId) throw Error("CHAPTER_MIGRATION_CARD_SET_DRIFT");
+        const canonicalMembers = await tx.select().from(flashcard).where(eq(flashcard.setFlashcardId,physicalSetId));
+        const cards = archive.data.products.filter(p => p.productType === "flashcard");
+        if (canonicalMembers.length !== cards.length || !cards.every(c => canonicalMembers.some(r =>
+          r.id === productVersionId(c.id,c.version) && r.version === c.version && r.status === "published" &&
+          r.generationHash === c.generationHash && r.front === c.front && r.back === c.back &&
+          r.explanation === (c.explanation ?? null)))) throw Error("CHAPTER_MIGRATION_CARD_MEMBERSHIP_DRIFT");
+
         const article = archive.data.products.find(p => p.productType === "article")!;
         const diktat = archive.data.products.find(p => p.productType === "diktat")!;
         const rawIncoming = await tx.select().from(edge).where(and(eq(edge.upstreamEntityType, "product"), or(

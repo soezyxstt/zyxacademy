@@ -74,7 +74,7 @@ export function planChapterSource(bundle: Bundle, s: ChapterSourceSnapshot) {
 
 /** Only the standalone read-only operator supplies this additional ownership snapshot.
  * Normal staging, rehearsal and publication call the strict, original comparator. */
-export type ArticleCardOwnership = { cardId: string; version: number; owner: string; ownerStatus: string; itemStatus: string }[];
+export type ArticleCardOwnership = { kind: string; cardId: string; version: number; owner: string; ownerStatus: string; itemStatus: string }[];
 function planSource(bundle: Bundle, s: ChapterSourceSnapshot, owners?: ArticleCardOwnership) {
   requireCondition(
     bundle.manifest.schemaVersion === "product-bundle.v3" && bundle.checksum === s.checksum,
@@ -183,16 +183,21 @@ function planSource(bundle: Bundle, s: ChapterSourceSnapshot, owners?: ArticleCa
       "LIVE_DEPENDENT_PIN_DRIFT",
     );
   } else {
-    // First pilot: nine distinct same-import, unchanged cards. No external or Diktat fanout.
-    requireCondition(cardPins.length === 9 && new Set(cardPins.map(e => e.downstreamEntityId)).size === 9,
-      "CARD_REBIND_TOPOLOGY");
+    // First pilot: one same-import set and its nine unchanged cards. No external or Diktat fanout.
+    const sets = retained.filter(p => p.productType === "flashcard_set");
+    const cards = retained.filter(p => p.productType === "flashcard");
+    const set = sets[0];
+    requireCondition(cardPins.length === 10 && new Set(cardPins.map(e => e.downstreamEntityId)).size === 10 &&
+      sets.length === 1 && cards.length === 9 && set?.cards.length === 9 &&
+      serialize(sorted(set.cards)) === serialize(sorted(cards.map(c => c.id))) &&
+      cards.every(c => c.setId === set.id), "CARD_REBIND_TOPOLOGY");
     for (const e of cardPins) {
       const c = retained.find(p => p.id === e.downstreamEntityId);
-      requireCondition(c?.productType === "flashcard" && e.downstreamEntityType === "flashcard" &&
+      requireCondition(c && (c.productType === "flashcard" || c.productType === "flashcard_set") && e.downstreamEntityType === c.productType &&
         c.version === e.downstreamVersion && c.generationHash === e.downstreamHash &&
         e.upstreamEntityId === a.id && e.upstreamVersion === a.version && e.upstreamHash === a.generationHash,
         "CARD_REBIND_TOPOLOGY");
-      const hits = owners.filter(o => o.cardId === c.id && o.version === c.version);
+      const hits = owners.filter(o => o.kind === c.productType && o.cardId === c.id && o.version === c.version);
       requireCondition(hits.length === 1 && hits[0].owner === s.importId && hits[0].ownerStatus === "published" &&
         hits[0].itemStatus === "published", "CARD_REBIND_OWNERSHIP");
     }

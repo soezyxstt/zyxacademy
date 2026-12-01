@@ -17,7 +17,7 @@ type TestDb = Awaited<ReturnType<typeof createPostgresTestDb>>["testDb"];
 /** Test-only CAS. There is intentionally NO production caller, migration flag or public writer. */
 export async function runNinePinRebindProof(testDb: TestDb, objects: Map<string,Uint8Array>) {
   const {old, next} = chapterMigrationArchives({structuredLegacy:true,nineArticlePins:true});
-  const sourcePins = old.bundle.dependencies.filter(e => e.upstreamEntityType === "product" && e.downstreamEntityType === "flashcard");
+  const sourcePins = old.bundle.dependencies.filter(e => e.upstreamEntityType === "product" && (e.downstreamEntityType === "flashcard" || e.downstreamEntityType === "flashcard_set"));
   const snapshot = async (tx: Pick<TestDb,"select">) => Promise.all([
     tx.select().from(t.flashcard).orderBy(t.flashcard.id), tx.select().from(t.flashcards).orderBy(t.flashcards.id),
     tx.select().from(t.setFlashcard).orderBy(t.setFlashcard.id), tx.select().from(t.flashcardIde).orderBy(t.flashcardIde.id),
@@ -27,7 +27,7 @@ export async function runNinePinRebindProof(testDb: TestDb, objects: Map<string,
   const originalStudents = await snapshot(testDb);
   const originalEdges = await testDb.select().from(t.ketergantunganProduk).orderBy(t.ketergantunganProduk.id);
   const originalImport = await testDb.select().from(t.imporBundle).where(eq(t.imporBundle.id,"live"));
-  expect(sourcePins).toHaveLength(9);
+  expect(sourcePins).toHaveLength(10);
   // Seed a different actually admitted archive inside this disposable transaction, then roll everything back.
   const rollback = Error("NINE_PIN_REHEARSAL_ROLLBACK");
   await expect(testDb.transaction(async (tx) => {
@@ -35,15 +35,27 @@ export async function runNinePinRebindProof(testDb: TestDb, objects: Map<string,
     await tx.update(t.imporBundle).set({status:"withdrawn"}).where(eq(t.imporBundle.id,"prior"));
     const receipt = digest({bundleChecksum:old.bundle.checksum, productIds:old.bundle.products.map(p => p.id+":"+p.version).sort()});
     await tx.update(t.publikasiBundle).set({publicationHash:receipt}).where(eq(t.publikasiBundle.id,"receipt"));
-    await tx.insert(t.itemImporBundle).values(sourcePins.map((e,i)=>({id:"nine-item-"+i,imporBundleId:"live",entityType:"dependency",
-      entityId:e.id,entityVersion:e.downstreamVersion,entityHash:digest(e),status:"published" as const})));
-    await tx.insert(t.ketergantunganProduk).values(sourcePins.map(e => ({...e,id:key(e)})));
+    // The surrounding MA fixture has 14 scheduled cards; place five in a second synthetic set
+    // before taking the FI-shaped baseline. Their schedule rows remain exact throughout the rehearsal.
+    const set = old.bundle.products.find(p=>p.productType==="flashcard_set")!;
+    const [seedSet] = await tx.select().from(t.setFlashcard).where(eq(t.setFlashcard.id,set.id));
+    await tx.insert(t.setFlashcard).values({...seedSet,id:"other-container"});
+    const spare = await tx.select().from(t.flashcard).where(eq(t.flashcard.setFlashcardId,set.id));
+    for (const c of spare.filter(c=>!set.cards.includes(c.id))) await tx.update(t.flashcard).set({setFlashcardId:"other-container"}).where(eq(t.flashcard.id,c.id));
+    await tx.update(t.setFlashcard).set({generationHash:set.generationHash}).where(eq(t.setFlashcard.id,set.id));
+
+    await tx.delete(t.itemImporBundle).where(eq(t.itemImporBundle.imporBundleId,"live"));
+    const items = [...old.bundle.products.map(p=>({entityId:p.id,entityType:p.productType,entityVersion:p.version,entityHash:digest(p)})),
+      ...old.bundle.dependencies.map(e=>({entityId:e.id,entityType:"dependency",entityVersion:e.downstreamVersion,entityHash:digest(e)}))];
+    await tx.insert(t.itemImporBundle).values(items.map((v,i)=>({...v,id:"nine-item-"+i,imporBundleId:"live",status:"published" as const})));
+    await tx.delete(t.ketergantunganProduk);
+    await tx.insert(t.ketergantunganProduk).values(old.bundle.dependencies.map(e => ({...e,id:key(e)})));
     const ports = {database:tx as unknown as typeof db,store:{...storage,download:async (name:string) => {expect(name).toBe("nine.zip");return old.bytes;}}};
     const inspect = () => inspectChapterCardRebindSource("live",old.bundle.checksum,next.bytes,ports);
     const edgesBefore = await tx.select().from(t.ketergantunganProduk).orderBy(t.ketergantunganProduk.id);
     const p = await inspect();
     if (!("proposal" in p) || !p.proposal) throw Error("EXPECTED_NINE_PIN_PROPOSAL");
-    expect(p.proposal.moves).toHaveLength(9);
+    expect(p.proposal.moves).toHaveLength(10);
     expect(p.proposal).toMatchObject({writeAuthorized:false,sourceReceipt:receipt});
     expect(p.publicationAuthorized).toBe(false);
     expect(await inspect()).toEqual(p);
@@ -68,7 +80,14 @@ export async function runNinePinRebindProof(testDb: TestDb, objects: Map<string,
       requestedBy:old.bundle.manifest.creatorId,sourceUriOrKey:"other.zip",status:"draft",checksum:"8".repeat(64),validationReport:{valid:true}}).returning();
     await tx.insert(t.itemImporBundle).values({id:"alternate-card",imporBundleId:foreign.id,entityType:"flashcard",entityId:c.id,entityVersion:c.version,entityHash:digest(c),status:"draft"});
     await expect(inspect()).rejects.toThrow("CARD_REBIND_OWNERSHIP");
+    await tx.update(t.itemImporBundle).set({entityType:"flashcard_set",entityId:set.id,entityVersion:set.version,entityHash:digest(set)}).where(eq(t.itemImporBundle.id,"alternate-card"));
+    await expect(inspect()).rejects.toThrow("CARD_REBIND_OWNERSHIP");
     await tx.update(t.imporBundle).set({status:"withdrawn"}).where(eq(t.imporBundle.id,foreign.id));
+    await tx.update(t.flashcard).set({setFlashcardId:"other-container"}).where(eq(t.flashcard.id,c.id));
+    await expect(inspect()).rejects.toThrow("CARD_MEMBERSHIP_DRIFT");
+    await tx.update(t.flashcard).set({setFlashcardId:set.id}).where(eq(t.flashcard.id,c.id));
+    // The deliberate membership-drift probe changes updatedAt; establish the seeded post-probe baseline before CAS.
+
     await tx.update(t.publikasiBundle).set({publicationHash:"4".repeat(64)}).where(eq(t.publikasiBundle.id,"receipt"));
     await expect(inspect()).rejects.toThrow("PUBLICATION_RECEIPT");
     await tx.update(t.publikasiBundle).set({publicationHash:receipt}).where(eq(t.publikasiBundle.id,"receipt"));
@@ -86,6 +105,7 @@ export async function runNinePinRebindProof(testDb: TestDb, objects: Map<string,
         await connection.insert(edge).values({...to,id:key(to)});
       }
     };
+    const learnerBaseline = await snapshot(tx);
     const first = p.proposal.moves[0];
     const orphan = {...first.from,downstreamEntityId:"orphan"};
     await tx.insert(edge).values({...orphan,id:key(orphan)});
@@ -114,7 +134,7 @@ export async function runNinePinRebindProof(testDb: TestDb, objects: Map<string,
       expect(after.find(e=>e.id===key(m.to))).toMatchObject({...fields,reason:null});
       expect(after.some(e=>e.id===key(m.from))).toBe(false);
     }
-    expect(await snapshot(tx)).toEqual(originalStudents);
+    expect(await snapshot(tx)).toEqual(learnerBaseline);
     throw rollback;
   })).rejects.toBe(rollback);
   expect(await snapshot(testDb)).toEqual(originalStudents);

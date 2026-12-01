@@ -105,7 +105,7 @@ export function chapterMigrationArchives({ structuredLegacy = false, nineArticle
     sourceHash: rawA.sourceHash,
     generationHash: "1".repeat(64),
   };
-  const cards = Array.from({ length: 14 }, (_, i) =>
+  const cards = Array.from({ length: nineArticlePins ? 9 : 14 }, (_, i) =>
     rehash(
       productEntitySchema.parse({
         ...links,
@@ -154,9 +154,9 @@ export function chapterMigrationArchives({ structuredLegacy = false, nineArticle
         ...(e.upstreamEntityType === "product" ? { upstreamVersion: a.version, upstreamHash: a.generationHash } : {}),
       };
     });
-  const cardArticlePins = (a: ProductEntity): ProductDependency[] => !nineArticlePins ? [] : cards.slice(0,9).map(c => ({
+  const cardArticlePins = (a: ProductEntity): ProductDependency[] => !nineArticlePins ? [] : [set,...cards].map(c => ({
     id: "article-pin-" + c.id, upstreamEntityType: "product", upstreamEntityId: a.id, upstreamVersion: a.version,
-    upstreamHash: a.generationHash, downstreamEntityType: "flashcard", downstreamEntityId: c.id,
+    upstreamHash: a.generationHash, downstreamEntityType: c.productType, downstreamEntityId: c.id,
     downstreamVersion: c.version, downstreamHash: c.generationHash, freshness: "UP_TO_DATE",
   }));
   return {

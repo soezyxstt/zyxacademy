@@ -74,7 +74,7 @@ Do not remove quarantine based on this test. Before enabling a release caller: l
 ## Read-only diagnosis for the nine-card Article pilot
 
 A chapter like FI1 cannot use the ordinary migration writer: its nine unchanged
-flashcards still pin the old Article edition. Keeping the old pin fails archive
+flashcards **and their single set** still pin the old Article edition. Keeping the old pin fails archive
 admission; silently retargeting a pin violates the ordinary canonical publisher.
 Do not create new card IDs or schedules to work around this.
 
@@ -85,7 +85,9 @@ bun --conditions=react-server scripts/authoring/inspect-chapter-card-rebind.ts I
 ```
 
 The output binds the two admitted archives and exact source publication receipt
-to a one-to-one list of nine proposed Article→flashcard pin moves. The card,
+to exactly ten proposed pin moves: Article→nine flashcards and Article→their one set.
+The archived ordered membership must exactly match the nine retained cards, each
+pointing back to the set; the canonical DB set and all member rows are checked. The card,
 edition, content, set membership, downstream hash and all unrelated pins must stay
 unchanged. Orphaned, co-owned, ambiguous, stale or occupied edges, affected
 cards with further product fanout, and open same-root drafts are not eligible.
