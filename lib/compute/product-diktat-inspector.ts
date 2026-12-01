@@ -1,3 +1,4 @@
+import { isAuthoredArticle } from "@/lib/materials/article-v5";
 import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, gt, inArray } from "drizzle-orm";
 import { inspectPdfText } from "./pdf-inspection";
@@ -149,7 +150,7 @@ export async function generateProductDiktatPdfEvidence(input: {
   // The non-null legacy column is the Article's self-lineage for this target;
   // it is not a Diktat hash and does not imply a Diktat entity exists.
   const lineageHash = diktat?.generationHash ?? article.generationHash;
-  const staticFigureAssets = article.schemaVersion === "article.v4" ? await (await import("./product-diktat-worker-assets")).loadDiktatWorkerAssets(bundle) : undefined;
+  const staticFigureAssets = isAuthoredArticle(article.schemaVersion) ? await (await import("./product-diktat-worker-assets")).loadDiktatWorkerAssets(bundle) : undefined;
 
   // The attempt ID also prevents an earlier concurrent render from completing a newer attempt.
   const id = input.exactLegacyDraft ? `pdf-evidence-${randomUUID()}` : input.attemptId!;

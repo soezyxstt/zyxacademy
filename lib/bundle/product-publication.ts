@@ -1,3 +1,4 @@
+import { isLearningBundle, isStandaloneSolutionBundle } from "@/lib/materials/article-v5";
 import { productExamScope } from "@/lib/materials/exam-product-scope";
 import { afterRevisionPublicationCommit, wasPublishedInPreviousRevision, revisionPublicationConnection, revisionPublicationTransaction, dispatchRevisionPublication, revisionPublicationVerification, inRevisionPublication, reusesRevisionProduct } from "@/lib/authoring/revision-publication-context";
 import { recordOfflineChange } from "@/lib/offline/server-events";
@@ -465,7 +466,7 @@ async function insertArticle(tx: Tx, product: Extract<ProductEntity, { productTy
       let blockContent = block.contentMarkdown;
       if (block.workedExamplePayload || block.formativeCheckPayload || block.visualIds?.length || block.parts) {
         const payloadMeta: Record<string, unknown> = {};
-        if (block.parts) { payloadMeta.parts = block.parts; payloadMeta.schemaVersion = "article.v4"; }
+        if (block.parts) { payloadMeta.parts = block.parts; payloadMeta.schemaVersion = product.schemaVersion; }
         if (block.workedExamplePayload) payloadMeta.workedExamplePayload = block.workedExamplePayload;
         if (block.formativeCheckPayload) payloadMeta.formativeCheckPayload = block.formativeCheckPayload;
         if (block.visualIds?.length) payloadMeta.visualIds = block.visualIds;
@@ -777,8 +778,8 @@ export async function publishProductBundle(input: { importId: string; publishedB
       await readInteractiveDocumentAsset(spec, "print");
     }
   }
-  const isV4 = bundle.manifest.schemaVersion === "product-bundle.v4";
-  const isV5 = bundle.manifest.schemaVersion === "product-bundle.v5";
+  const isV4 = isLearningBundle(bundle);
+  const isV5 = isStandaloneSolutionBundle(bundle);
   if (hasProductBundleDependencyBlock(bundle)) throw new Error("PRODUCT_BUNDLE_DEPENDENCY_NEEDS_REVIEW");
   let v4Verification: Awaited<ReturnType<typeof getProductV4VerificationReadiness>> | undefined;
   let v4PdfVerification: Awaited<ReturnType<typeof getProductV4VerificationReadiness>> | null = null;
@@ -1088,7 +1089,7 @@ export async function withdrawProductBundle(input: { importId: string; withdrawn
     });
     const bundle = await parseStagedProductBundle(input.importId);
     const course = await resolveCourse(revisionPublicationConnection(), bundle.manifest.courseId);
-    if (course.legacyId && bundle.manifest.schemaVersion !== "product-bundle.v5") {
+    if (course.legacyId && !isStandaloneSolutionBundle(bundle)) {
       await dispatchRevisionPublication(course.legacyId);
     }
     return { importId: input.importId, withdrawn: false, productCount: 0, vectorJobCount: 0 };
@@ -1166,7 +1167,7 @@ export async function withdrawProductBundle(input: { importId: string; withdrawn
     }
     return { importId: input.importId, withdrawn: true, productCount: productIds.length, vectorJobCount: vectorJobs.length };
   });
-  if (courseLegacyId && bundle.manifest.schemaVersion !== "product-bundle.v5") {
+  if (courseLegacyId && !isStandaloneSolutionBundle(bundle)) {
     await dispatchRevisionPublication(courseLegacyId);
   }
   return result;

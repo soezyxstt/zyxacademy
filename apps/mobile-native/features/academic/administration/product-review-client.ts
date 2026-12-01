@@ -59,7 +59,7 @@ export async function readProductReview(transport: AcademicTransport, scope: Liv
   const data = schema.parse(await response.json());
   if (data.bundle.id !== scope.id || data.bundle.courseId !== scope.courseId) throw new ProductReviewError(404);
   if (data.bundle.checksum !== scope.checksum) throw new ProductReviewError(409);
-  if (data.manifest.schemaVersion === "product-bundle.v5") {
+  if (data.manifest.schemaVersion === "product-bundle.v5" && !data.draft.products.some(p => p.productType === "article")) {
     const [product] = data.draft.products;
     const collection = solutionCollectionSchema.safeParse(product?.collection);
     if (data.draft.products.length !== 1 || product?.productType !== "solution_collection" || !collection.success ||

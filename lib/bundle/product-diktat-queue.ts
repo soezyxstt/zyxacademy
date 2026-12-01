@@ -1,3 +1,4 @@
+import { isLearningImport } from "@/lib/materials/article-v5";
 import { assertAuthoringActor } from "@/lib/auth/authoring-actor";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray } from "drizzle-orm";
@@ -110,7 +111,7 @@ export async function registerLegacyPdfRequest(input: LegacyPdfRequest, now?: Da
     const error = isExpiredRequest(state.registration!, at) ? "PRODUCT_DIKTAT_REQUEST_TIMEOUT"
       : !row || row.bundleType !== "product" ? "PRODUCT_BUNDLE_NOT_FOUND"
       : row.checksum !== input.expectedRevision ? "PRODUCT_BUNDLE_STALE_CONTEXT"
-      : row.version === 4 ? "PRODUCT_V4_TRUSTED_VERIFICATION_REQUIRED"
+      : isLearningImport(row) ? "PRODUCT_V4_TRUSTED_VERIFICATION_REQUIRED"
       : ![2, 3].includes(row.version) || row.status !== "draft" ? "PRODUCT_DIKTAT_RENDER_DRAFT_REQUIRED" : null;
     if (error) return writeRequestOutcome(tx, input, { outcome: "rejected", error }, at);
     const loaded = boundary.preserveReadyFrom;

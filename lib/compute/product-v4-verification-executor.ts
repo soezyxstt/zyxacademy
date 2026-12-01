@@ -1,3 +1,4 @@
+import { isAuthoredArticle } from "@/lib/materials/article-v5";
 import { EXAM_DIKTAT_MAX_PAGES } from "@/lib/materials/diktat-renderer-policy";
 import { findUnmarkedScientificProse } from "@/lib/math/unmarked-scientific";
 import { z } from "zod";
@@ -48,7 +49,7 @@ export const executeProductV4VerificationCheck = async (input: Parameters<Produc
         }
       }
       for (const product of input.bundle.products) {
-        if (input.bundle.manifest.schemaVersion === "product-bundle.v4" || product.schemaVersion === "article.v4" || product.schemaVersion === "diktat.v4") findings.push(...findUnmarkedScientificProse(product).map((finding) => `UNMARKED_SCIENTIFIC_NOTATION:${product.id}:${finding.path}:${finding.notation}`));
+        if (input.bundle.manifest.schemaVersion === "product-bundle.v4" || isAuthoredArticle(product.schemaVersion) || product.schemaVersion === "diktat.v4") findings.push(...findUnmarkedScientificProse(product).map((finding) => `UNMARKED_SCIENTIFIC_NOTATION:${product.id}:${finding.path}:${finding.notation}`));
         if (product.productType === "article") {
           const parts = product.sections.flatMap(section => section.blocks.flatMap(block => articlePartsSchema.parse(block.parts)));
           findings.push(...validateArticlePartReferences(parts, (product.visuals ?? []).map(visual => visual.id)));

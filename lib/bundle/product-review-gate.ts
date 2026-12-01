@@ -1,3 +1,4 @@
+import { isAuthoredArticle, isV5Learning } from "@/lib/materials/article-v5";
 import { diktatPdfLineage, evaluateProductPdfGate, resolveProductV4PdfBinding, type ProductV4PdfBinding } from "./product-pdf-selection";
 import { listProcessingLegacyPdfRequests } from "./product-diktat-queue";
 import type { ProductV4VerificationPlan } from "./product-v4-verification";
@@ -115,7 +116,7 @@ export async function evaluateProductBundleQualityPolicy(
     : bundleInput?.bundle?.dependencies ?? bundleInput?.dependencies ?? [];
 
   const manifest = bundleInput?.bundle?.manifest ?? bundleInput?.manifest;
-  if (manifest?.schemaVersion === "product-bundle.v5") {
+  if (manifest?.schemaVersion === "product-bundle.v5" && !isV5Learning(products)) {
     const product = products[0];
     const valid = products.length === 1 && product?.productType === "solution_collection";
     const contentFingerprint = createHash("sha256").update(deterministicProductSerialization({ manifest, products, dependencies })).digest("hex");
@@ -147,7 +148,7 @@ export async function evaluateProductBundleQualityPolicy(
   const articles = products.filter((p): p is Extract<ProductEntity, { productType: "article" }> => p.productType === "article");
   const diktats = products.filter((p): p is Extract<ProductEntity, { productType: "diktat" }> => p.productType === "diktat");
   const article = articles[0];
-  const isV4 = manifest?.schemaVersion === "product-bundle.v4" || products.some(product => product.schemaVersion === "article.v4" || product.schemaVersion === "diktat.v4");
+  const isV4 = manifest?.schemaVersion === "product-bundle.v4" || products.some(product => isAuthoredArticle(product.schemaVersion) || product.schemaVersion === "diktat.v4");
   const contentFingerprint = productPedagogyFingerprint(products);
 
   for (const article of articles) {

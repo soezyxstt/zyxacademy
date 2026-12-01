@@ -1,4 +1,5 @@
 "use client";
+import { isAuthoredArticle } from "@/lib/materials/article-v5";
 
 import { useId } from "react";
 
@@ -29,7 +30,7 @@ export function ProductDraftEditor({ product, index, preview, onChange }: { prod
   const cognitiveLabels = { remember: t("editor.cognitive.remember"), understand: t("editor.cognitive.understand"), apply: t("editor.cognitive.apply"), analyze: t("editor.cognitive.analyze"), evaluate: t("editor.cognitive.evaluate"), create: t("editor.cognitive.create") };
   const ideaRoleLabels = { primary: t("editor.ideaRoles.primary"), supporting: t("editor.ideaRoles.supporting"), required: t("editor.ideaRoles.required") };
   const ideaRelationLabels = { required: t("editor.ideaRelations.required"), prerequisite: t("editor.ideaRelations.prerequisite"), related: t("editor.ideaRelations.related") };
-  if ((product.productType === "article" && product.schemaVersion === "article.v4") || (product.productType === "diktat" && product.units)) {
+  if ((product.productType === "article" && isAuthoredArticle(product.schemaVersion)) || (product.productType === "diktat" && product.units)) {
     const readOnlyPreview = preview ?? previewProduct(product);
     return (
       <article aria-label={t("editor.readOnlyV4", { type: humanProductLabel(product.productType) })} className="space-y-4">

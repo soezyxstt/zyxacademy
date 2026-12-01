@@ -11,6 +11,7 @@ import {
 import { visualSpecSchema, type VisualSpec } from "./visual-contract";
 
 export const articleBlockTypeSchema = z.enum([
+  "guided_investigation",
   "prior_knowledge_activation",
   "problem_introduction",
   "explanation",
@@ -172,6 +173,7 @@ export type ArticleBlockInput = Omit<ArticleBlock, "orderIndex"> & { orderIndex?
 
 export function normalizeArticleBlockType(value: string): ArticleBlockType | null {
   const aliases: Record<string, ArticleBlockType> = {
+    guided_investigation: "guided_investigation",
     prior_knowledge: "prior_knowledge_activation",
     prior_knowledge_activation: "prior_knowledge_activation",
     problem: "problem_introduction",

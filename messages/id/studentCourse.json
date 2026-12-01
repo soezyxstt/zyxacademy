@@ -316,6 +316,7 @@
       "verbalRepresentation": "Representasi konseptual",
       "workedExample": "Contoh dan pembahasan"
     },
+    "investigation": {"title":"Eksplorasi terpandu","predict":"Buat prediksi","explore":"Amati visual","explain":"Jelaskan hubungan","verify":"Hitung dan periksa"},
     "chapter": "Bab",
     "chapterEnd": "Akhir bab",
     "chapterComplete": "Bab selesai",
