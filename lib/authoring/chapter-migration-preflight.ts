@@ -197,8 +197,8 @@ function planSource(bundle: Bundle, s: ChapterSourceSnapshot, owners?: ArticleCa
         c.version === e.downstreamVersion && c.generationHash === e.downstreamHash &&
         e.upstreamEntityId === a.id && e.upstreamVersion === a.version && e.upstreamHash === a.generationHash,
         "CARD_REBIND_TOPOLOGY");
-      const hits = owners.filter(o => o.kind === c.productType && o.cardId === c.id && o.version === c.version);
-      requireCondition(hits.length === 1 && hits[0].owner === s.importId && hits[0].ownerStatus === "published" &&
+      const hits = owners.filter(o => o.kind === c.productType && o.cardId === c.id);
+      requireCondition(hits.length === 1 && hits[0].version === c.version && hits[0].owner === s.importId && hits[0].ownerStatus === "published" &&
         hits[0].itemStatus === "published", "CARD_REBIND_OWNERSHIP");
     }
     requireCondition(s.incoming.every(e => e.owner === s.importId) &&

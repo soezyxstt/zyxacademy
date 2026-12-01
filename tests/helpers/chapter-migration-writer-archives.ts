@@ -122,6 +122,7 @@ export function chapterMigrationArchives({ structuredLegacy = false, nineArticle
   const set = rehash(
     productEntitySchema.parse({
       ...links,
+      ...(nineArticlePins ? { curatorId:"$APPROVING_REVIEWER" } : {}),
       productType: "flashcard_set",
       schemaVersion: "flashcard_set.v1",
       id: "set",

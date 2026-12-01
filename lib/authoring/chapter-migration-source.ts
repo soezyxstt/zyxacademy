@@ -7,6 +7,7 @@ import {
   diktatMateri,
   flashcard,
   setFlashcard,
+  reviewBundle,
   imporBundle,
   itemImporBundle as item,
   ketergantunganProduk as edge,
@@ -14,6 +15,7 @@ import {
   publikasiBundle,
 } from "@/db/schema";
 import { deterministicProductSerialization as serialize, type ProductBundleValidation, type ProductDependency } from "@/lib/bundle/product-validator";
+import { resolveBundleIdentity } from "@/lib/bundle/attribution";
 import { productVersionId } from "@/lib/bundle/product-identity";
 import { validateProductBundleAdmission } from "@/lib/bundle/product-admission";
 import { currentCanonicalChapterEdition } from "@/lib/student/current-canonical-chapter-edition";
@@ -74,9 +76,21 @@ async function inspect(importId: string, checksum: string, candidateBytes: Uint8
         const set = archive.data.products.find(p => p.productType === "flashcard_set")!;
         const physicalSetId = productVersionId(set.id,set.version);
         const [canonicalSet] = await tx.select().from(setFlashcard).where(eq(setFlashcard.id,physicalSetId));
+        // Use the original receipt's reviewer/uploader, never the current operator. Legacy
+        // archives may legitimately contain $UPLOADER / $APPROVING_REVIEWER sentinels.
+        const witnessed = await tx.select({receiptId:publikasiBundle.id,reviewId:reviewBundle.id,uploaderId:imporBundle.requestedBy,
+          approvingReviewerId:reviewBundle.reviewerId}).from(publikasiBundle)
+          .innerJoin(imporBundle, eq(imporBundle.id, publikasiBundle.imporBundleId))
+          .innerJoin(reviewBundle, and(eq(reviewBundle.id, publikasiBundle.approvedReviewId),
+            eq(reviewBundle.imporBundleId, imporBundle.id), eq(reviewBundle.status,"approved")))
+          .where(and(eq(imporBundle.id,importId),eq(publikasiBundle.status,"published"),eq(publikasiBundle.publicationHash,snapshot.publicationHash)));
+        if (witnessed.length !== 1) throw Error("CHAPTER_MIGRATION_CARD_ATTRIBUTION_RECEIPT");
+        const attribution = witnessed[0];
         if (canonicalSet?.generationHash !== set.generationHash || canonicalSet.version !== set.version ||
           canonicalSet.status !== "published" || canonicalSet.title !== set.title || canonicalSet.babId !== snapshot.chapterId ||
-          canonicalSet.mataKuliahId !== snapshot.courseId) throw Error("CHAPTER_MIGRATION_CARD_SET_DRIFT");
+          canonicalSet.mataKuliahId !== snapshot.courseId ||
+          canonicalSet.creatorId !== resolveBundleIdentity(set.creatorId,attribution) ||
+          canonicalSet.curatorId !== (set.curatorId ? resolveBundleIdentity(set.curatorId,attribution) : null)) throw Error("CHAPTER_MIGRATION_CARD_SET_DRIFT");
         const canonicalMembers = await tx.select().from(flashcard).where(eq(flashcard.setFlashcardId,physicalSetId));
         const cards = archive.data.products.filter(p => p.productType === "flashcard");
         if (canonicalMembers.length !== cards.length || !cards.every(c => canonicalMembers.some(r =>
@@ -102,7 +116,10 @@ async function inspect(importId: string, checksum: string, candidateBytes: Uint8
         const downstream = await tx.select({id:edge.id}).from(edge).where(and(eq(edge.upstreamEntityType,"product"),
           or(...moves.map(m => and(eq(edge.upstreamEntityId,m.from.downstreamEntityId),eq(edge.upstreamVersion,m.from.downstreamVersion)))))).limit(1);
         if (downstream.length) throw Error("CHAPTER_MIGRATION_CARD_FANOUT_UNSUPPORTED");
-        return plan;
+        const digest = (value: unknown) => createHash("sha256").update(serialize(value)).digest("hex");
+        const witness = digest([attribution, set.cards, canonicalSet.id, canonicalSet.generationHash,
+          canonicalSet.creatorId, canonicalSet.curatorId, ...canonicalMembers.map(c => [c.id,c.generationHash]).sort((a,b) => a[0].localeCompare(b[0]))]);
+        return { ...plan, proposal: { ...plan.proposal, canonicalWitnessSha256: witness, sha256: digest([plan.proposal.sha256,witness]) } };
       }
       return candidate?.success
         ? compareChapterMigrationCandidate(archive.data, candidate.data, snapshot)

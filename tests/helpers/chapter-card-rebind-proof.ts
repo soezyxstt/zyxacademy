@@ -42,7 +42,7 @@ export async function runNinePinRebindProof(testDb: TestDb, objects: Map<string,
     await tx.insert(t.setFlashcard).values({...seedSet,id:"other-container"});
     const spare = await tx.select().from(t.flashcard).where(eq(t.flashcard.setFlashcardId,set.id));
     for (const c of spare.filter(c=>!set.cards.includes(c.id))) await tx.update(t.flashcard).set({setFlashcardId:"other-container"}).where(eq(t.flashcard.id,c.id));
-    await tx.update(t.setFlashcard).set({generationHash:set.generationHash}).where(eq(t.setFlashcard.id,set.id));
+    await tx.update(t.setFlashcard).set({generationHash:set.generationHash, curatorId: old.bundle.manifest.creatorId}).where(eq(t.setFlashcard.id,set.id));
 
     await tx.delete(t.itemImporBundle).where(eq(t.itemImporBundle.imporBundleId,"live"));
     const items = [...old.bundle.products.map(p=>({entityId:p.id,entityType:p.productType,entityVersion:p.version,entityHash:digest(p)})),
@@ -82,7 +82,14 @@ export async function runNinePinRebindProof(testDb: TestDb, objects: Map<string,
     await expect(inspect()).rejects.toThrow("CARD_REBIND_OWNERSHIP");
     await tx.update(t.itemImporBundle).set({entityType:"flashcard_set",entityId:set.id,entityVersion:set.version,entityHash:digest(set)}).where(eq(t.itemImporBundle.id,"alternate-card"));
     await expect(inspect()).rejects.toThrow("CARD_REBIND_OWNERSHIP");
+    await tx.update(t.itemImporBundle).set({entityVersion:set.version+1}).where(eq(t.itemImporBundle.id,"alternate-card"));
+    await expect(inspect()).rejects.toThrow("CARD_REBIND_OWNERSHIP");
     await tx.update(t.imporBundle).set({status:"withdrawn"}).where(eq(t.imporBundle.id,foreign.id));
+    await tx.update(t.setFlashcard).set({creatorId:"fixture-student"}).where(eq(t.setFlashcard.id,set.id));
+    await expect(inspect()).rejects.toThrow("CARD_SET_DRIFT");
+    await tx.update(t.setFlashcard).set({creatorId:seedSet.creatorId,curatorId:null}).where(eq(t.setFlashcard.id,set.id));
+    await expect(inspect()).rejects.toThrow("CARD_SET_DRIFT");
+    await tx.update(t.setFlashcard).set({curatorId:old.bundle.manifest.creatorId}).where(eq(t.setFlashcard.id,set.id));
     await tx.update(t.flashcard).set({setFlashcardId:"other-container"}).where(eq(t.flashcard.id,c.id));
     await expect(inspect()).rejects.toThrow("CARD_MEMBERSHIP_DRIFT");
     await tx.update(t.flashcard).set({setFlashcardId:set.id}).where(eq(t.flashcard.id,c.id));
