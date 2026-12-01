@@ -159,7 +159,7 @@ class WorkerRuntimeTest(unittest.TestCase):
             "PORT": valid.replace(".tech/", ".tech:5433/"),
             "DUPLICATE_QUERY": valid + "&sslmode=verify-full",
             "QUERY": valid + "&schema=public",
-            "TLS": valid.replace("verify-full", "require"),
+            "TLS": valid.replace("verify-full", "disable"),
             "FRAGMENT": valid + "#secret-canary",
             "FORMAT": "postgresql://secret-canary@[invalid",
         }
@@ -170,6 +170,28 @@ class WorkerRuntimeTest(unittest.TestCase):
                 self.assertEqual(str(caught.exception), "WORKER_DATABASE_TARGET_MISMATCH:" + reason)
                 self.assertNotIn("synthetic", str(caught.exception))
                 self.assertNotIn("secret-canary", str(caught.exception))
+
+    def test_staging_normalizes_neon_defaults_without_accepting_weaker_tls(self):
+        source = fixture("staging")
+        target = source["DATABASE_URL"].split("?")[0]
+        for suffix in ("", "?sslmode=require", "?sslmode=verify-full%20"):
+            with self.subTest(suffix=suffix):
+                supplied = target + suffix
+                result = prepare_worker_runtime("staging", {**source, "DATABASE_URL": supplied}, {})
+                self.assertEqual(result["DATABASE_URL"], target + "?sslmode=verify-full")
+        input_url = target + "?sslmode=require&channel_binding=require&application_name=staging+worker"
+        effective = prepare_worker_runtime("staging", {**source, "DATABASE_URL": input_url}, {})["DATABASE_URL"]
+        self.assertEqual(effective, target + "?sslmode=verify-full&channel_binding=require&application_name=staging+worker")
+        for mode in ("disable", "allow", "prefer", "verify-ca", ""):
+            with self.subTest(mode=mode), self.assertRaisesRegex(ValueError, "WORKER_DATABASE_TARGET_MISMATCH:TLS"):
+                prepare_worker_runtime("staging", {**source, "DATABASE_URL": target + "?sslmode=" + mode}, {})
+        with self.assertRaisesRegex(ValueError, "WORKER_DATABASE_TARGET_MISMATCH:HOST"):
+            prepare_worker_runtime("staging", {**source, "DATABASE_URL": input_url.replace("-pooler.", ".")}, {})
+        with self.assertRaisesRegex(ValueError, "WORKER_DATABASE_TARGET_MISMATCH:DUPLICATE_QUERY"):
+            prepare_worker_runtime("staging", {**source, "DATABASE_URL": input_url + "&sslmode=verify-full"}, {})
+        prod = fixture("production")
+        with self.assertRaisesRegex(ValueError, "WORKER_DATABASE_TARGET_MISMATCH:TLS"):
+            prepare_worker_runtime("production", {**prod, "DATABASE_URL": prod["DATABASE_URL"].replace("verify-full", "require")}, {})
 
     def test_cli_writes_private_envelope_without_printing_credentials(self):
         with tempfile.TemporaryDirectory() as directory:
