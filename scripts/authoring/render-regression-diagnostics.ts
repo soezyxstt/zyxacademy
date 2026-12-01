@@ -23,7 +23,7 @@ export function inspectAuthoringTex(input: unknown): AuthoringRenderIssue[] {
         if (/markdown$/i.test(key)) {
           // Only math spans, not tabs/line breaks in surrounding prose or tables.
           // Match a backslash-escaped dollar *within* a formula without ending the span.
-          const math = /(?<!\\)\$\$([\s\S]*?)\$\$|\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)|(?<![\\$])\$((?:\\.|[^$\n])+?)\$(?!\$)/g;
+          const math = /(?<!\\)\$\$([\s\S]*?)\$\$|\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)|(?<![\\$])\$((?:\\.|\n(?:abla|eq|ewline)\b|[^$\r\n])+?)\$(?!\$)/g;
           for (const [index, match] of [...field.matchAll(math)].entries())
             inspectFormula(match[1] ?? match[2] ?? match[3] ?? match[4], `${fieldPath}.math[${index}]`);
         }
@@ -66,8 +66,13 @@ export function inspectPrintFormulaBounds(): PrintFormulaObservation {
       const known = [".formula-display", ".diktat-unit", ".diktat-table", ".diktat"].find(selector => scope!.matches(selector));
       if ((!known && !/^(?:hidden|clip|scroll|auto)$/.test(styles.overflowX)) || scope.clientWidth < 1) continue;
       const frame = scope.getBoundingClientRect();
-      const low = frame.left + scope.clientLeft;
-      const high = low + scope.clientWidth;
+      // Glyph rects are viewport coordinates; client metrics are untransformed CSS pixels.
+      // Normalize axis-aligned CSS scale/zoom before comparing with getClientRects().
+      const scale = frame.width / scope.offsetWidth;
+      if (!Number.isFinite(scale) || scale <= 0) continue;
+      const low = frame.left + scope.clientLeft * scale;
+      const width = scope.clientWidth * scale;
+      const high = low + width;
       if (low - left > 1 || right - high > 1) {
         clipped.push({ index, container: known ?? styles.overflowX,
           leftPixels: Math.round(Math.max(0, low - left)), rightPixels: Math.round(Math.max(0, right - high)) });
@@ -92,13 +97,18 @@ export function inspectReaderFormulaReachability(): PrintFormulaObservation {
       const styles = getComputedStyle(scope);
       if (!/^(?:hidden|clip|scroll|auto)$/.test(styles.overflowX) || scope.clientWidth < 1) continue;
       const frame = scope.getBoundingClientRect();
-      const low = frame.left + scope.clientLeft;
-      const high = low + scope.clientWidth;
+      // Glyph rects are viewport coordinates; client metrics are untransformed CSS pixels.
+      // Normalize axis-aligned CSS scale/zoom before comparing with getClientRects().
+      const scale = frame.width / scope.offsetWidth;
+      if (!Number.isFinite(scale) || scale <= 0) continue;
+      const low = frame.left + scope.clientLeft * scale;
+      const width = scope.clientWidth * scale;
+      const high = low + width;
       const scrollable = /^(?:scroll|auto)$/.test(styles.overflowX);
-      const span = scrollable ? Math.max(0, scope.scrollWidth - scope.clientWidth) : 0;
+      const span = scrollable ? Math.max(0, scope.scrollWidth - scope.clientWidth) * scale : 0;
       // RTL scroll origins are at the right edge (scrollLeft runs from -span to zero).
       // The geometry is at current scrollLeft, so find both ends of the user's range.
-      const delta = scrollable ? scope.scrollLeft : 0;
+      const delta = scrollable ? scope.scrollLeft * scale : 0;
       const rtl = styles.direction === "rtl";
       const leftReach = low + (rtl ? -span : 0) - delta;
       const rightReach = high + (rtl ? 0 : span) - delta;
@@ -113,10 +123,40 @@ export function inspectReaderFormulaReachability(): PrintFormulaObservation {
         const reachableWidth = right - left;
         const logicalLeft = left + delta;
         const logicalRight = right + delta;
-        left = Math.max(low, Math.min(logicalLeft - (rtl ? 0 : span), high - Math.min(reachableWidth, scope.clientWidth)));
-        right = Math.min(high, Math.max(logicalRight + (rtl ? span : 0), left + Math.min(reachableWidth, scope.clientWidth)));
+        left = Math.max(low, Math.min(logicalLeft - (rtl ? 0 : span), high - Math.min(reachableWidth, width)));
+        right = Math.min(high, Math.max(logicalRight + (rtl ? span : 0), left + Math.min(reachableWidth, width)));
       }
     }
   });
   return { inspected: formulas.length, clipped };
+}
+
+/** Match MathRegion's data marker and the reader's actual CSS mask. A right fade
+ * while more scroll is available is expected; a fade at the terminal is not. */
+export async function inspectReaderMathFade(): Promise<{ checked: number; stale: number[] }> {
+  const regions = [...document.querySelectorAll<HTMLElement>("main [data-math-scroll]")];
+  const active = (region: HTMLElement) => region.dataset.mathOverflowRight === "true" &&
+    getComputedStyle(region).maskImage !== "none";
+  const candidates = regions.flatMap((region, index) => active(region) && region.clientWidth > 0
+    ? [{ region, index, before: region.scrollLeft, top: region.scrollTop }] : []);
+  if (!candidates.length) return { checked: 0, stale: [] };
+  // React updates MathRegion in a passive scroll listener. Give both browser
+  // and React multiple frames before checking or photographing the reader.
+  const settle = async () => {
+    for (let attempt = 0; attempt < 3; attempt++) await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+  };
+  try {
+    for (const { region, top } of candidates)
+      region.scrollTo({ left: getComputedStyle(region).direction === "rtl" ? 0 : region.scrollWidth, top, behavior: "instant" });
+    await settle();
+    const stale = candidates.flatMap(({ region, index }) => {
+      const remaining = getComputedStyle(region).direction === "rtl"
+        ? -region.scrollLeft : region.scrollWidth - region.clientWidth - region.scrollLeft;
+      return remaining <= 2 && active(region) ? [index] : [];
+    });
+    return { checked: candidates.length, stale };
+  } finally {
+    for (const { region, before, top } of candidates) region.scrollTo({ left: before, top, behavior: "instant" });
+    await settle();
+  }
 }

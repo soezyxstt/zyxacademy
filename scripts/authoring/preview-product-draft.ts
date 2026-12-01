@@ -10,7 +10,7 @@ import { PRODUCT_DRAFT_LIMITS } from "@/lib/authoring/product-draft-builder";
 import { compileProductDiktatHtml, PRODUCT_DIKTAT_FOOTER_TEMPLATE } from "@/lib/bundle/product-diktat-pdf";
 import { inspectDiktatPrintReadiness } from "@/lib/materials/diktat-print-readiness";
 import { diktatPdfPageLimit, PRODUCT_DIKTAT_PRINT_PROFILE } from "@/lib/materials/diktat-renderer-policy";
-import { inspectAuthoringPdfPageCount, inspectAuthoringPdfText, inspectAuthoringTex, inspectPrintFormulaBounds, inspectReaderFormulaReachability } from "./render-regression-diagnostics";
+import { inspectAuthoringPdfPageCount, inspectAuthoringPdfText, inspectAuthoringTex, inspectPrintFormulaBounds, inspectReaderFormulaReachability, inspectReaderMathFade } from "./render-regression-diagnostics";
 import { setupPdfWorker } from "@/lib/compute/pdf-worker";
 import { buildDraftPreviewBrowser } from "./preview-browser-build";
 import { createDraftPreviewExample } from "./preview-example";
@@ -247,7 +247,10 @@ export async function runDraftPreview(args = process.argv.slice(2)) {
             const formulas = await page.evaluate(inspectReaderFormulaReachability);
             if (formulas.clipped.length) problem("PREVIEW_READER_FORMULA_UNREACHABLE",
               `Formula indexes ${formulas.clipped.map(value => value.index).join(", ")} contain glyphs outside the reader's scroll range`);
-            const observation = { ...await page.evaluate(inspectPreviewDocument), visuals, formulas };
+            const mathFade = await page.evaluate(inspectReaderMathFade);
+            if (mathFade.stale.length) problem("PREVIEW_READER_FORMULA_STALE_RIGHT_FADE",
+              `Math regions ${mathFade.stale.join(", ")} still fade their right edges after reaching the end`);
+            const observation = { ...await page.evaluate(inspectPreviewDocument), visuals, formulas, mathFade };
             observation.errors.forEach(code => problem(code, code));
             if (observation.height > 30_000) { problem("PREVIEW_DOCUMENT_TOO_TALL", "Split this draft into shorter articles before capturing the full document"); continue; }
             const filename = `${stem}-${viewport.width}-${theme}.png`;

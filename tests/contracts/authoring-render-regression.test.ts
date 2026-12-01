@@ -16,6 +16,11 @@ test("Markdown inspects plain math fields/spans but allows actual Unicode and or
   expect(inspectAuthoringTex({ latex: "\n x^2=1\n", bodyMarkdown: "Prose\t\n\n$$\n x^2=1\n$$" })).toEqual([]);
   expect(inspectAuthoringTex({ bodyMarkdown: String.raw`Harga \$10, dan $x=\$5+\theta$.` })).toEqual([]);
   expect(inspectAuthoringTex({ bodyMarkdown: "$$\nabla x$$" })[0]?.code).toBe("PREVIEW_TEX_CONTROL_CHARACTER");
+  const unescapedInline = JSON.parse(String.raw`{"bodyMarkdown":"Arah $\nabla T$"}`);
+  expect(inspectAuthoringTex(unescapedInline)).toEqual([
+    { code: "PREVIEW_TEX_CONTROL_CHARACTER", path: "bodyMarkdown.math[0]" },
+  ]);
+  expect(inspectAuthoringTex({ bodyMarkdown: "Harga $12.\n\nRumusan berikutnya $x=2$." })).toEqual([]);
 });
 
 test("PDF output rejects text the renderer leaked rather than actual mathematical Unicode", () => {

@@ -8,7 +8,7 @@ import { validateProductBundle } from "@/lib/bundle/product-validator";
 import { compileProductDiktatHtml, PRODUCT_DIKTAT_FOOTER_TEMPLATE } from "@/lib/bundle/product-diktat-pdf";
 import { inspectDiktatPrintReadiness } from "@/lib/materials/diktat-print-readiness";
 import { diktatPdfPageLimit, isExamDiktat, PRODUCT_DIKTAT_PRINT_PROFILE, PRODUCT_EXAM_DIKTAT_PRINT_PROFILE } from "@/lib/materials/diktat-renderer-policy";
-import { inspectAuthoringPdfPageCount, inspectAuthoringPdfText, inspectAuthoringTex, inspectPrintFormulaBounds, inspectReaderFormulaReachability } from "./render-regression-diagnostics";
+import { inspectAuthoringPdfPageCount, inspectAuthoringPdfText, inspectAuthoringTex, inspectPrintFormulaBounds, inspectReaderFormulaReachability, inspectReaderMathFade } from "./render-regression-diagnostics";
 import { inspectPdfText } from "@/lib/compute/pdf-inspection";
 import { runDraftPreview } from "./preview-product-draft";
 import { buildLocalVerificationFixture } from "./local-verification-fixture";
@@ -120,6 +120,46 @@ try {
   await reader.locator(".katex-html .base").first().evaluate(element => { (element as HTMLElement).style.transform = "translateX(-24px)"; });
   const negativeReaderProbe = await reader.evaluate(inspectReaderFormulaReachability);
   assert.ok(negativeReaderProbe.clipped.some(clip => clip.leftPixels >= 20), "Pre-start glyphs remain unreachable even with auto scroll");
+  await reader.setContent(`<!doctype html><meta charset="utf-8"><main><div id="scaled" style="width:100px;overflow:hidden;transform:scaleX(2);transform-origin:left">${actualFormula}</div></main>`);
+  await reader.evaluate(() => {
+    const box = document.querySelector<HTMLElement>("#scaled .katex-html")!;
+    const glyph = box.querySelector<HTMLElement>(".base")!;
+    box.replaceChildren(glyph);
+    glyph.style.cssText = "display:block;width:80px;overflow:hidden";
+  });
+  const scaledReaderProbe = await reader.evaluate(inspectReaderFormulaReachability);
+  assert.ok(scaledReaderProbe.inspected > 0);
+  assert.deepEqual(scaledReaderProbe.clipped, [], "CSS scale is not clipping when both boxes scale together");
+  // Match MathRegion's actual data marker and CSS in a separate, bounded probe.
+  // A persistent gradient can hide physical glyphs even with zero bounds violations.
+  await reader.setContent(`<!doctype html><meta charset="utf-8">
+    <style>[data-math-overflow-right="true"] { mask-image: linear-gradient(to right, black calc(100% - 16px), transparent); }</style>
+    <main><div id="faded" data-math-scroll data-math-overflow-right="true" style="width:100px;overflow:auto">
+      <div style="width:99px">${actualFormula}</div></div>
+    <div id="real-scroll" data-math-scroll data-math-overflow-right="true" style="width:100px;overflow:auto"><div style="width:300px">Scrollable</div></div></main>`);
+  await reader.evaluate(() => {
+    const region = document.querySelector<HTMLElement>("#real-scroll")!;
+    // Simulate the same passive-scroll transition as MathRegion without credentials/fixtures.
+    region.addEventListener("scroll", () => {
+      if (region.scrollWidth - region.clientWidth - region.scrollLeft > 2) region.dataset.mathOverflowRight = "true";
+      else delete region.dataset.mathOverflowRight;
+    }, { passive: true });
+    // Put a renderable tail inside the region's border but under its right mask.
+    const math = document.querySelector<HTMLElement>("#faded .katex-html")!;
+    // Use only the terminal KaTeX box, so earlier boxes cannot add a real scrollbar.
+    const boxes = [...math.querySelectorAll<HTMLElement>(".base")];
+    const glyph = boxes.at(-1)!;
+    math.replaceChildren(glyph);
+    math.style.cssText = "display:block;width:95px";
+    glyph.style.cssText = "display:inline-block;width:95px;overflow:hidden";
+  });
+  assert.equal(await reader.locator("#faded").evaluate(element => element.scrollWidth - element.clientWidth), 0);
+  assert.deepEqual((await reader.evaluate(inspectReaderFormulaReachability)).clipped, [], "Stale fade fixture must fit geometrically");
+  const fadeProbe = await reader.evaluate(inspectReaderMathFade);
+  assert.deepEqual(fadeProbe, { checked: 2, stale: [0] }, "Terminal fade must fail only when mask persists");
+  const restored = await reader.locator("#real-scroll").evaluate(element =>
+    ({ left: element.scrollLeft, fade: (element as HTMLElement).dataset.mathOverflowRight }));
+  assert.deepEqual(restored, {left:0,fade:"true"}, "Reader probe must restore initial scroll and its legitimate fade");
   await reader.close();
   // Verify a raw escape actually survives Chromium → PDF → text, not just a fabricated parser string.
   const raw = String.fromCharCode(92) + "u03b8";
@@ -150,7 +190,7 @@ try {
     article: { id: article.id, generationHash: article.generationHash, schemaVersion: article.schemaVersion },
     diktat: { id: diktat.id, generationHash: diktat.generationHash, schemaVersion: diktat.schemaVersion },
     diagnosticChecks: { visualReview: "not_performed", profile, maxPages, formulas, probes: { clippedWithoutPageOverflow: clippedProbe.clipped, rawPdfText: rawProbe, overBudgetPdfPages: invalidTextPdf.pageCount,
-      mobileReader: { intentionalScroll: scrollReaderProbe, hiddenGlyphs: hiddenReaderProbe, beforeScrollOrigin: negativeReaderProbe } } },
+      mobileReader: { intentionalScroll: scrollReaderProbe, hiddenGlyphs: hiddenReaderProbe, beforeScrollOrigin: negativeReaderProbe, scaledWithoutClipping: scaledReaderProbe, terminalFade: fadeProbe } } },
     outputs: { browser: browser.version(), printHtmlSha256: sha256(html), pdfSha256: sha256(pdf), pageCount: inspected.pageCount, byteLength: pdf.length },
   };
   await writeFile(path.join(out, "qa-manifest.json"), JSON.stringify(report, null, 2) + "\n");
