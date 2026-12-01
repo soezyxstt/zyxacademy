@@ -48,7 +48,7 @@ function archive(manifest: ProductBundleManifest, items: ProductEntity[], deps: 
   if (!b.success) throw new Error("TEST_ARCHIVE_REJECTED:" + JSON.stringify(b.issues));
   return { bytes: zipSync(Object.fromEntries(files)), bundle: b.data };
 }
-export function chapterMigrationArchives() {
+export function chapterMigrationArchives({ structuredLegacy = false } = {}) {
   const original = buildLocalVerificationFixture().bundle.products.find((p) => p.productType === "article")!;
   const draft = JSON.parse(
     readFileSync(new URL("../fixtures/authoring/article-v5-mixed.json", import.meta.url), "utf8"),
@@ -70,10 +70,13 @@ export function chapterMigrationArchives() {
   const oldA = rehash(
     productEntitySchema.parse({
       ...rawA,
-      sections: [],
-      visuals: [],
+      sections: structuredLegacy ? nextA.sections.map((section) => ({
+        ...section,
+        blocks: section.blocks.filter((block) => block.blockType !== "guided_investigation").map(({parts: _parts, ...block}) => block),
+      })) : [],
+      visuals: structuredLegacy ? nextA.visuals : [],
       schemaVersion: "article.v3",
-      blocks: [...requiredDocumentBlockTypes, ...requiredPerIdeaBlockTypes].map((blockType, orderIndex) => ({
+      blocks: structuredLegacy ? [] : [...requiredDocumentBlockTypes, ...requiredPerIdeaBlockTypes].map((blockType, orderIndex) => ({
         id: blockType,
         blockType,
         orderIndex,

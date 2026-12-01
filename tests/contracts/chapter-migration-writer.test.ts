@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import * as t from "@/db/schema";
 import { deterministicProductSerialization as serialize } from "@/lib/bundle/product-validator";
+import { seedLiveDependencies, runSignedCutoverFixture } from "../helpers/chapter-migration-cutover-fixture";
 import { chapterMigrationArchives } from "../helpers/chapter-migration-writer-archives";
 import { createPostgresTestDb } from "../helpers/postgres";
 import { workerTarget } from "../../scripts/neon/worker-targets.mjs";
@@ -12,12 +13,14 @@ const originalDb = { ...(await import("@/db")) },
   originalStore = { ...(await import("@/lib/storage")) };
 const objects = new Map<string, Uint8Array>();
 let afterUpload: (() => Promise<void>) | undefined;
+let afterDownload: ((key:string) => Promise<void>) | undefined;
 mock.module("@/db", () => ({ db: testDb }));
 mock.module("@/lib/storage", () => ({
   storage: {
     download: async (key: string) => {
       const bytes = objects.get(key);
       if (!bytes) throw Error("Absent");
+      await afterDownload?.(key);
       return bytes;
     },
     upload: async (bytes: Uint8Array, _name: string, _mime: string, options: { key: string }) => {
@@ -54,7 +57,7 @@ afterAll(async () => {
   await client.close();
 });
 test("real MA3-shaped V3 to V5/V4 stage: exact draft selection, stale-after-upload rollback, unchanged routes, 15 completions and 14 card schedules", async () => {
-  const { old, next } = chapterMigrationArchives(),
+  const { old, next } = chapterMigrationArchives({ structuredLegacy:true }),
     src = old.bundle;
   const a = src.products.find((p) => p.productType === "article")!,
     d = src.products.find((p) => p.productType === "diktat")!;
@@ -82,6 +85,7 @@ test("real MA3-shaped V3 to V5/V4 stage: exact draft selection, stale-after-uplo
     title: "Kartu",
     status: "published",
   });
+  await seedLiveDependencies(testDb, src, actor, course, ch);
   const canon = { mataKuliahId: course, babId: ch, status: "published" as const, creatorId: actor, version: 1 };
   await testDb.insert(t.artikel).values({
     ...canon,
@@ -101,13 +105,16 @@ test("real MA3-shaped V3 to V5/V4 stage: exact draft selection, stale-after-uplo
     title: d.title,
     contentMarkdown: "Cetak",
   });
+  const student = "fixture-student";
+  await testDb.insert(t.user).values({ id: student, name: "Pembaca uji", email: "student@example.test", role: "student" });
+  await provisionPenggunaForNewUser({id: student, role: "student"});
   for (let n = 0; n < 15; n++) {
     await testDb.insert(t.bagianArtikel).values({
       id: "sec" + n,
       artikelId: a.id,
-      sectionKey: "key" + n,
+      sectionKey: a.sections[n]?.id ?? "key" + n,
       sectionKind: "topic",
-      slug: "s" + n,
+      slug: a.sections[n]?.slug ?? "s" + n,
       title: "T",
       learningObjective: "Tujuan",
       orderIndex: n,
@@ -115,7 +122,8 @@ test("real MA3-shaped V3 to V5/V4 stage: exact draft selection, stale-after-uplo
     });
     await testDb.insert(t.kemajuanBacaArtikel).values({
       id: "read" + n,
-      penggunaId: actor,
+      penggunaId: student,
+      timeSpentSeconds: 180,
       artikelId: a.id,
       artikelVersion: 1,
       bagianArtikelId: "sec" + n,
@@ -126,7 +134,7 @@ test("real MA3-shaped V3 to V5/V4 stage: exact draft selection, stale-after-uplo
       await testDb.insert(t.flashcards).values({ id: "fc-" + n, setId: "set", front: "F" + n, back: "B" + n });
       await testDb.insert(t.studentFlashcardProgress).values({
         id: "sched" + n,
-        studentId: actor,
+        studentId: student,
         flashcardId: "fc-" + n,
         repetitions: 5,
         intervalDays: 21,
@@ -154,13 +162,21 @@ test("real MA3-shaped V3 to V5/V4 stage: exact draft selection, stale-after-uplo
   };
   objects.set("source-zip", old.bytes);
   objects.set("old-pdf", new TextEncoder().encode("prior-pdf"));
+  const rootId = "retired-v3-root";
+  const rootChecksum = "6".repeat(64);
+  await testDb.insert(t.imporBundle).values({
+    id: rootId, bundleId:"retired-bundle", ...base, status:"withdrawn", checksum:rootChecksum, validationReport:{valid:true},
+  });
   await testDb.insert(t.imporBundle).values({
     id: "live",
     bundleId: src.manifest.bundleId,
     ...base,
     status: "published",
     checksum: src.checksum,
-    validationReport: { valid: true },
+    validationReport: { valid:true, revisionLineage:{
+      schema:"authoring-revision.v1", rootImportId:rootId, baseImportId:rootId, baseRevision:rootChecksum,
+      previousImportId:rootId, previousRevision:rootChecksum, requestFingerprint:"2".repeat(64),
+    }},
   });
   const oldDraftSha = "a".repeat(64);
   await testDb.insert(t.imporBundle).values({
@@ -173,9 +189,12 @@ test("real MA3-shaped V3 to V5/V4 stage: exact draft selection, stale-after-uplo
       valid: true,
       revisionLineage: {
         schema: "authoring-revision.v1",
-        rootImportId: "live",
+        rootImportId: rootId,
         baseImportId: "live",
         baseRevision: src.checksum,
+        previousImportId: "live",
+        previousRevision: src.checksum,
+        requestFingerprint: "7".repeat(64),
       },
     },
   });
@@ -210,7 +229,7 @@ test("real MA3-shaped V3 to V5/V4 stage: exact draft selection, stale-after-uplo
   await testDb
     .insert(t.itemImporBundle)
     .values(items.map((i, n) => ({ ...i, id: "inv" + n, imporBundleId: "live", status: "published" as const })));
-  await testDb.insert(t.ketergantunganProduk).values(src.dependencies.map((e) => ({ ...e })));
+  await testDb.insert(t.ketergantunganProduk).values(src.dependencies.map((e) => ({...e, id: "canonical-dependency-" + createHash("sha256").update("canonical-dependency:" + serialize([e.upstreamEntityType, e.upstreamEntityId, e.upstreamVersion, e.downstreamEntityType, e.downstreamEntityId, e.downstreamVersion])).digest("hex").slice(0,32) })));
   const before = await beforeData();
   const plan = await inspectChapterMigrationSource("live", src.checksum, next.bytes);
   if (!("comparisonHash" in plan)) throw Error("comparison missing");
@@ -235,7 +254,7 @@ test("real MA3-shaped V3 to V5/V4 stage: exact draft selection, stale-after-uplo
       .where(eq(t.itemImporBundle.entityId, card.entityId));
   };
   await expect(stageChapterReadingMigration(exact)).rejects.toThrow("INVENTORY_DRIFT");
-  expect(await testDb.select().from(t.imporBundle)).toHaveLength(2);
+  expect(await testDb.select().from(t.imporBundle)).toHaveLength(3);
   expect(await beforeData()).toEqual(before);
   expect(objects.size).toBeGreaterThan(2);
   await testDb
@@ -323,16 +342,82 @@ test("real MA3-shaped V3 to V5/V4 stage: exact draft selection, stale-after-uplo
   expect(await testDb.select().from(t.imporBundle).orderBy(t.imporBundle.id)).toEqual(unchanged);
   objects.set(created.sourceUriOrKey, good);
   expect(await stageChapterReadingMigration(exact)).toEqual({ ...staged, created: false });
+  const { rehearseChapterMigrationCutover } = await import("@/lib/authoring/chapter-migration-cutover");
+  const rehearsal = await rehearseChapterMigrationCutover(staged.importId, staged.checksum);
+  expect(rehearsal.publicationAuthorized).toBe(false);
+  expect(rehearsal.binding).toMatchObject({
+    sourceImportId: "live",
+    targetImportId: staged.importId,
+    rootId,
+    courseId: course,
+    chapterId: ch,
+    pairs: [
+      { kind: "article", oldId: a.id, newId: a.id + ":v2", oldSlug: a.slug },
+      { kind: "diktat", oldId: d.id, newId: d.id + ":v2" },
+    ],
+  });
+  const [targetItem] = await testDb
+    .select()
+    .from(t.itemImporBundle)
+    .where(eq(t.itemImporBundle.imporBundleId, staged.importId));
+  await testDb
+    .update(t.itemImporBundle)
+    .set({ entityHash: "e".repeat(64) })
+    .where(eq(t.itemImporBundle.id, targetItem.id));
+  await expect(rehearseChapterMigrationCutover(staged.importId, staged.checksum)).rejects.toThrow(
+    "CANDIDATE_INVENTORY",
+  );
+  await testDb
+    .update(t.itemImporBundle)
+    .set({ entityHash: targetItem.entityHash })
+    .where(eq(t.itemImporBundle.id, targetItem.id));
+  await testDb
+    .insert(t.imporBundle)
+    .values({
+      id: "competing",
+      bundleId: "new-draft",
+      ...base,
+      status: "draft",
+      checksum: "8".repeat(64),
+      validationReport: { revisionLineage: { rootImportId: rootId } },
+    });
+  await expect(rehearseChapterMigrationCutover(staged.importId, staged.checksum)).rejects.toThrow("COMPETING_DRAFT");
+  await testDb.delete(t.imporBundle).where(eq(t.imporBundle.id, "competing"));
+  afterDownload = async (key) => {
+    if (key !== created.sourceUriOrKey) return;
+    afterDownload = undefined;
+    const marker = created.validationReport.chapterReadingMigration as Record<string, unknown>;
+    await testDb.update(t.imporBundle).set({validationReport:{...created.validationReport,chapterReadingMigration:{...marker,archiveSha256:"2".repeat(64)}}}).where(eq(t.imporBundle.id,created.id));
+  };
+  await expect(rehearseChapterMigrationCutover(staged.importId, staged.checksum)).rejects.toThrow("STORED_ARCHIVE");
+  await testDb.update(t.imporBundle).set({validationReport:created.validationReport}).where(eq(t.imporBundle.id,created.id));
+  await testDb.insert(t.auditMutasi).values({id:"conflicting-proof", entityType:"authoring_revision",entityId:"prior",action:"draft_superseded",correlationId:rootId,afterSnapshot:{successorImportId:"other",successorRevision:"4".repeat(64)}});
+  await expect(rehearseChapterMigrationCutover(staged.importId, staged.checksum)).rejects.toThrow("PREDECESSOR_RECEIPT");
+  await testDb.delete(t.auditMutasi).where(eq(t.auditMutasi.id,"conflicting-proof"));
+  const [liveRow] = await testDb.select().from(t.imporBundle).where(eq(t.imporBundle.id,"live"));
+  const sourceHistory=liveRow.validationReport.revisionLineage as Record<string,unknown>;
+  await testDb.update(t.imporBundle).set({validationReport:{...liveRow.validationReport,revisionLineage:{...sourceHistory,previousRevision:"9".repeat(64)}}}).where(eq(t.imporBundle.id,liveRow.id));
+  await expect(rehearseChapterMigrationCutover(staged.importId, staged.checksum)).rejects.toThrow("PUBLISHED_ANCESTRY");
+  await testDb.update(t.imporBundle).set({validationReport:liveRow.validationReport}).where(eq(t.imporBundle.id,liveRow.id));
+  const [priorRow] = await testDb.select().from(t.imporBundle).where(eq(t.imporBundle.id, "prior"));
+  const predecessor = priorRow.validationReport.revisionLineage as Record<string,unknown>;
+  await testDb.update(t.imporBundle).set({validationReport:{...priorRow.validationReport,revisionLineage:{...predecessor,previousRevision:"1".repeat(64)}}}).where(eq(t.imporBundle.id,"prior"));
+  await expect(rehearseChapterMigrationCutover(staged.importId, staged.checksum)).rejects.toThrow("PREDECESSOR_CHAIN");
+  await testDb.update(t.imporBundle).set({validationReport:priorRow.validationReport}).where(eq(t.imporBundle.id,"prior"));
+  expect(await rehearseChapterMigrationCutover(staged.importId, staged.checksum)).toEqual(rehearsal);
   expect(created).toMatchObject({
     status: "draft",
     version: 5,
     checksum: next.bundle.checksum,
     validationReport: {
       chapterReadingMigration: { sourceImportId: "live" },
-      revisionLineage: { rootImportId: "live", previousImportId: "prior", baseRevision: src.checksum },
+      revisionLineage: { rootImportId: rootId, previousImportId: "prior", baseRevision: src.checksum },
     },
   });
   expect((await testDb.select().from(t.imporBundle).where(eq(t.imporBundle.id, "prior")))[0].status).toBe("withdrawn");
   expect(await beforeData()).toEqual(before);
   expect(objects.get("old-pdf")).toEqual(new TextEncoder().encode("prior-pdf"));
+  await runSignedCutoverFixture({ client, testDb, objects, old, next, actor, student, targetId: staged.importId, expectedBinding: rehearsal.binding });
+  expect(await beforeData()).toEqual(before);
+  await expect(publishProductBundle({ importId: staged.importId, expectedRevision: staged.checksum, publishedBy: actor })).rejects.toThrow("CHAPTER_MIGRATION_RELEASE_NOT_ENABLED");
 }, 60000);

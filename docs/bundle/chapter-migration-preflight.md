@@ -59,3 +59,14 @@ the same import identity. An operation does not publish, notify learners,
 copy progress, render an official PDF, or change a cached asset. The normal
 publish and generic restage paths reject the quarantined migration draft.
 There is no MCP, API or background batch writer for this staging-only pilot.
+
+
+## Rehearse an exact cutover without publishing
+
+The internal read-only helper `rehearseChapterMigrationCutover(importId, checksum)` is not a CLI, API, queue, or MCP tool. It requires the verified staging target and re-admits the archived source and the exact raw candidate ZIP. It checks the current source receipt, canonical edition, pinned dependencies, entire same-root predecessor chain, staged entity inventory and frozen plan. It returns an exact route binding and `publicationAuthorized: false`. An unavailable object, new draft, or disconnected predecessor chain fails closed. The helper does not get or write learner rows, render a PDF, or publish. No existing MCP capability, prompt or scope changes.
+
+The PGlite contract suite runs the real migration writer, publisher, withdrawal and alias/history functions on an isolated database, then deliberately throws so the full transaction rolls back. Both Product archives are actually admitted; logic uses the real browser-free executor. Its PDF is a deliberately synthetic, valid one-page PDF. The suite verifies separate logic and PDF plans, a genuine signed fixture receipt, exact attempt-bound byte digest, and rejection of changed bytes. It does not attest to the hosted renderer or to any external publication.
+
+The fixture checks old Article ID and slug and Diktat ID, explicit access denial, two offline removals and two exact replacements, 15 historic completions without new rows, and the existing 14 cards, schedules and pin bytes. One unchanged section retains display credit; a changed section is shown only as historic. A full rollback restores import state, canonical rows, jobs, offline events and audit rows, while all object bytes stay unchanged.
+
+Do not remove quarantine based on this test. Before enabling a release caller: load the isolated hosted revision under a distinct DB and storage identity; generate and independently review an official exact-asset PDF and the hosted logic receipt; verify entitled and denied web/native routes and signed-in progress on the same candidate. The final cutover must recheck the locked plan and exact evidence under the joint publish/withdraw/alias transaction. Never withdraw outside that transaction.
