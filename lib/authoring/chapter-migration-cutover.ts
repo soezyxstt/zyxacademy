@@ -46,7 +46,9 @@ function requireValue(value: unknown, code: string): asserts value {
 
 /** Nested in the eventual release transaction only AFTER acquiring the union of canonical locks;
  * for rehearsal use a read-only repeatable snapshot. Never grants permission to publish. */
-export async function checkChapterMigrationCutover(tx: Tx, source: Row, target: Row, old: Bundle, next: Bundle) {
+export async function checkChapterMigrationCutover(
+  tx: Tx, source: Row, target: Row, old: Bundle, next: Bundle, admittedCandidateArchiveSha256: string,
+) {
   const m = marker.parse(target.validationReport.chapterReadingMigration),
     l = lineage.parse(target.validationReport.revisionLineage);
   requireValue(
@@ -69,6 +71,7 @@ export async function checkChapterMigrationCutover(tx: Tx, source: Row, target: 
       admittedProductProfile(next).productProfile === "article-learning.v5",
     "TARGET_IDENTITY",
   );
+  requireValue(m.archiveSha256 === admittedCandidateArchiveSha256, "STORED_ARCHIVE");
   requireValue(
     m.sourceImportId === source.id &&
       m.sourceChecksum === source.checksum &&
@@ -112,8 +115,9 @@ export async function checkChapterMigrationCutover(tx: Tx, source: Row, target: 
         ),
       );
     requireValue(
-      events.filter((e) => e.after?.successorImportId === target.id && e.after?.successorRevision === target.checksum)
-        .length === 1,
+      events.length === 1 &&
+        events[0].after?.successorImportId === target.id &&
+        events[0].after?.successorRevision === target.checksum,
       "PREDECESSOR_RECEIPT",
     );
     // The route resolver follows all previousImportId/checksum links. A
@@ -149,6 +153,26 @@ export async function checkChapterMigrationCutover(tx: Tx, source: Row, target: 
     }
     previous.push(prior.id);
   } else requireValue(l.previousRevision === source.checksum, "PREDECESSOR");
+  // The alias reader requires the new receipt to reach the historical root,
+  // not just the immediate published source. Some sources are V3 revisions.
+  const historySeen = new Set([target.id]);
+  let revision = source;
+  while (revision.id !== snapshot.rootId) {
+    requireValue(!historySeen.has(revision.id) && historySeen.size < 100, "PUBLISHED_ANCESTRY");
+    historySeen.add(revision.id);
+    const link = lineage.safeParse(revision.validationReport.revisionLineage);
+    requireValue(link.success && link.data.rootImportId === snapshot.rootId, "PUBLISHED_ANCESTRY");
+    const [parent] = await tx.select().from(imporBundle).where(eq(imporBundle.id, link.data.previousImportId));
+    requireValue(
+      parent?.status === "withdrawn" &&
+        parent.bundleType === "product" &&
+        parent.version === 3 &&
+        parent.courseId === source.courseId &&
+        parent.checksum === link.data.previousRevision,
+      "PUBLISHED_ANCESTRY",
+    );
+    revision = parent;
+  }
   const match = compareChapterMigrationCandidate(old, next, { ...snapshot, openDrafts: previous });
   requireValue(
     match.planHash === m.sourcePlanHash && match.comparisonHash === m.expectedComparisonHash,
@@ -208,7 +232,8 @@ export async function rehearseChapterMigrationCutover(targetId: string, targetSh
     storage.download(base.sourceUriOrKey),
     storage.download(target.sourceUriOrKey),
   ]);
-  requireValue(createHash("sha256").update(nextBytes).digest("hex") === m.archiveSha256, "STORED_ARCHIVE");
+  const rawCandidateSha256 = createHash("sha256").update(nextBytes).digest("hex");
+  requireValue(rawCandidateSha256 === m.archiveSha256, "STORED_ARCHIVE");
   const [old, next] = await Promise.all([
     validateProductBundleAdmission(oldBytes),
     validateProductBundleAdmission(nextBytes),
@@ -220,7 +245,7 @@ export async function rehearseChapterMigrationCutover(targetId: string, targetSh
       const [live] = await tx.select().from(imporBundle).where(eq(imporBundle.id, base.id));
       requireValue(current?.sourceUriOrKey === target.sourceUriOrKey, "TARGET_IDENTITY");
       requireValue(live?.sourceUriOrKey === base.sourceUriOrKey && live.courseId === base.courseId, "LIVE_BASE");
-      return checkChapterMigrationCutover(tx, live, current, old.data, next.data);
+      return checkChapterMigrationCutover(tx, live, current, old.data, next.data, rawCandidateSha256);
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );

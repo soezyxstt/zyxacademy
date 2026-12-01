@@ -13,12 +13,14 @@ const originalDb = { ...(await import("@/db")) },
   originalStore = { ...(await import("@/lib/storage")) };
 const objects = new Map<string, Uint8Array>();
 let afterUpload: (() => Promise<void>) | undefined;
+let afterDownload: ((key:string) => Promise<void>) | undefined;
 mock.module("@/db", () => ({ db: testDb }));
 mock.module("@/lib/storage", () => ({
   storage: {
     download: async (key: string) => {
       const bytes = objects.get(key);
       if (!bytes) throw Error("Absent");
+      await afterDownload?.(key);
       return bytes;
     },
     upload: async (bytes: Uint8Array, _name: string, _mime: string, options: { key: string }) => {
@@ -160,13 +162,21 @@ test("real MA3-shaped V3 to V5/V4 stage: exact draft selection, stale-after-uplo
   };
   objects.set("source-zip", old.bytes);
   objects.set("old-pdf", new TextEncoder().encode("prior-pdf"));
+  const rootId = "retired-v3-root";
+  const rootChecksum = "6".repeat(64);
+  await testDb.insert(t.imporBundle).values({
+    id: rootId, bundleId:"retired-bundle", ...base, status:"withdrawn", checksum:rootChecksum, validationReport:{valid:true},
+  });
   await testDb.insert(t.imporBundle).values({
     id: "live",
     bundleId: src.manifest.bundleId,
     ...base,
     status: "published",
     checksum: src.checksum,
-    validationReport: { valid: true },
+    validationReport: { valid:true, revisionLineage:{
+      schema:"authoring-revision.v1", rootImportId:rootId, baseImportId:rootId, baseRevision:rootChecksum,
+      previousImportId:rootId, previousRevision:rootChecksum, requestFingerprint:"2".repeat(64),
+    }},
   });
   const oldDraftSha = "a".repeat(64);
   await testDb.insert(t.imporBundle).values({
@@ -179,7 +189,7 @@ test("real MA3-shaped V3 to V5/V4 stage: exact draft selection, stale-after-uplo
       valid: true,
       revisionLineage: {
         schema: "authoring-revision.v1",
-        rootImportId: "live",
+        rootImportId: rootId,
         baseImportId: "live",
         baseRevision: src.checksum,
         previousImportId: "live",
@@ -244,7 +254,7 @@ test("real MA3-shaped V3 to V5/V4 stage: exact draft selection, stale-after-uplo
       .where(eq(t.itemImporBundle.entityId, card.entityId));
   };
   await expect(stageChapterReadingMigration(exact)).rejects.toThrow("INVENTORY_DRIFT");
-  expect(await testDb.select().from(t.imporBundle)).toHaveLength(2);
+  expect(await testDb.select().from(t.imporBundle)).toHaveLength(3);
   expect(await beforeData()).toEqual(before);
   expect(objects.size).toBeGreaterThan(2);
   await testDb
@@ -338,7 +348,7 @@ test("real MA3-shaped V3 to V5/V4 stage: exact draft selection, stale-after-uplo
   expect(rehearsal.binding).toMatchObject({
     sourceImportId: "live",
     targetImportId: staged.importId,
-    rootId: "live",
+    rootId,
     courseId: course,
     chapterId: ch,
     pairs: [
@@ -369,10 +379,26 @@ test("real MA3-shaped V3 to V5/V4 stage: exact draft selection, stale-after-uplo
       ...base,
       status: "draft",
       checksum: "8".repeat(64),
-      validationReport: { revisionLineage: { rootImportId: "live" } },
+      validationReport: { revisionLineage: { rootImportId: rootId } },
     });
   await expect(rehearseChapterMigrationCutover(staged.importId, staged.checksum)).rejects.toThrow("COMPETING_DRAFT");
   await testDb.delete(t.imporBundle).where(eq(t.imporBundle.id, "competing"));
+  afterDownload = async (key) => {
+    if (key !== created.sourceUriOrKey) return;
+    afterDownload = undefined;
+    const marker = created.validationReport.chapterReadingMigration as Record<string, unknown>;
+    await testDb.update(t.imporBundle).set({validationReport:{...created.validationReport,chapterReadingMigration:{...marker,archiveSha256:"2".repeat(64)}}}).where(eq(t.imporBundle.id,created.id));
+  };
+  await expect(rehearseChapterMigrationCutover(staged.importId, staged.checksum)).rejects.toThrow("STORED_ARCHIVE");
+  await testDb.update(t.imporBundle).set({validationReport:created.validationReport}).where(eq(t.imporBundle.id,created.id));
+  await testDb.insert(t.auditMutasi).values({id:"conflicting-proof", entityType:"authoring_revision",entityId:"prior",action:"draft_superseded",correlationId:rootId,afterSnapshot:{successorImportId:"other",successorRevision:"4".repeat(64)}});
+  await expect(rehearseChapterMigrationCutover(staged.importId, staged.checksum)).rejects.toThrow("PREDECESSOR_RECEIPT");
+  await testDb.delete(t.auditMutasi).where(eq(t.auditMutasi.id,"conflicting-proof"));
+  const [liveRow] = await testDb.select().from(t.imporBundle).where(eq(t.imporBundle.id,"live"));
+  const sourceHistory=liveRow.validationReport.revisionLineage as Record<string,unknown>;
+  await testDb.update(t.imporBundle).set({validationReport:{...liveRow.validationReport,revisionLineage:{...sourceHistory,previousRevision:"9".repeat(64)}}}).where(eq(t.imporBundle.id,liveRow.id));
+  await expect(rehearseChapterMigrationCutover(staged.importId, staged.checksum)).rejects.toThrow("PUBLISHED_ANCESTRY");
+  await testDb.update(t.imporBundle).set({validationReport:liveRow.validationReport}).where(eq(t.imporBundle.id,liveRow.id));
   const [priorRow] = await testDb.select().from(t.imporBundle).where(eq(t.imporBundle.id, "prior"));
   const predecessor = priorRow.validationReport.revisionLineage as Record<string,unknown>;
   await testDb.update(t.imporBundle).set({validationReport:{...priorRow.validationReport,revisionLineage:{...predecessor,previousRevision:"1".repeat(64)}}}).where(eq(t.imporBundle.id,"prior"));
@@ -385,7 +411,7 @@ test("real MA3-shaped V3 to V5/V4 stage: exact draft selection, stale-after-uplo
     checksum: next.bundle.checksum,
     validationReport: {
       chapterReadingMigration: { sourceImportId: "live" },
-      revisionLineage: { rootImportId: "live", previousImportId: "prior", baseRevision: src.checksum },
+      revisionLineage: { rootImportId: rootId, previousImportId: "prior", baseRevision: src.checksum },
     },
   });
   expect((await testDb.select().from(t.imporBundle).where(eq(t.imporBundle.id, "prior")))[0].status).toBe("withdrawn");

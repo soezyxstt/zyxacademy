@@ -78,7 +78,7 @@ export async function runSignedCutoverFixture({testDb, objects, old, next, actor
       ...(await productPublicationLockIdentities(connection,before.products,before.dependencies)),
       ...(await productPublicationLockIdentities(connection,after.products,after.dependencies)),
     ]);
-    const binding = await checkChapterMigrationCutover(connection,source,candidate,before,after);
+    const binding = await checkChapterMigrationCutover(connection,source,candidate,before,after,createHash("sha256").update(next.bytes).digest("hex"));
     expect(binding).toEqual(expectedBinding);
     const proof = computeChapterProgressEvidence(before, after);
     expect(proof.sections.map((s) => s.key)).toContain("sec-overview");
