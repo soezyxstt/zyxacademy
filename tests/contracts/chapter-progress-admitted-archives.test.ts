@@ -17,12 +17,13 @@ function rehash<T extends { generationHash: string }>(x: T): T {
 test("A byte-for-byte same rendered markdown survives two real admitted v3/V5 ZIPs; changed B cannot inherit", async () => {
   const { old, next } = chapterMigrationArchives();
   const a = next.bundle.products.find((p) => p.productType === "article")!;
-  const archive = async (edit: "none" | "formula" | "diagram") => {
+  const archive = async (edit: "none" | "formula" | "diagram", schemaVersion = "article.v3", sectioned = true) => {
     const legacyA = rehash({
       ...a,
       version: 1,
-      schemaVersion: "article.v3",
-      sections: a.sections.map((s) => ({
+      schemaVersion,
+      ...(sectioned ? {} : { blocks: old.bundle.products.find((p) => p.productType === "article")!.blocks }),
+      sections: !sectioned ? [] : a.sections.map((s) => ({
         ...s,
         blocks: s.blocks
           .filter((b) => b.blockType !== "guided_investigation")
@@ -98,4 +99,23 @@ test("A byte-for-byte same rendered markdown survives two real admitted v3/V5 ZI
   }
   expect(proof.sections.map((s) => s.key)).toContain(ak);
   expect(proof.sections.map((s) => s.key)).not.toContain(bk);
+  for (const label of ["product-bundle.v3", "product.v3"]) {
+    const alternate = await archive("none", label);
+    if (!alternate.success) throw Error("historical marker archive rejected: " + JSON.stringify(alternate.issues));
+    const alternateProof = computeChapterProgressEvidence(alternate.data, validAfter.data);
+    expect(alternateProof.sourceChecksum).toBe(alternate.data.checksum);
+    expect(alternateProof.sourceChecksum).not.toBe(proof.sourceChecksum);
+    expect(alternateProof.sections).toEqual(proof.sections);
+    const unsectioned = await archive("none", label, false);
+    if (!unsectioned.success) throw Error("unsectioned baseline unexpectedly rejected");
+    expect(() => computeChapterProgressEvidence(unsectioned.data, validAfter.data)).toThrow("CHAPTER_PROGRESS_EVIDENCE_IDENTITY");
+  }
+  for (const label of ["article.v3.0", "product.v03", "anything.v3"]) {
+    const unknown = await archive("none", label);
+    if (!unknown.success) throw Error("unknown historical baseline unexpectedly rejected by general legacy parsing");
+    expect(() => computeChapterProgressEvidence(unknown.data, validAfter.data)).toThrow("CHAPTER_PROGRESS_EVIDENCE_IDENTITY");
+  }
+  expect(() => computeChapterProgressEvidence(validAfter.data, validAfter.data)).toThrow("CHAPTER_PROGRESS_EVIDENCE_IDENTITY");
+  expect(() => computeChapterProgressEvidence(validBefore.data, validBefore.data)).toThrow("CHAPTER_PROGRESS_EVIDENCE_IDENTITY");
+
 });

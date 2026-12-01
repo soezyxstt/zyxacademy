@@ -40,9 +40,18 @@ const proseBlockTypes = new Set([
 ]);
 const unboundMarkup = /https?:|!\[|<|\[(?:[^\]]*)\]\s*\(/iu;
 
+// The historical V3 authoring paths emitted these two marker strings on
+// real sectioned Articles. Never infer from a prefix or a suffix. The caller
+// still binds the source to an officially admitted Product Bundle V3 archive.
+const sectionedLegacyArticleMarkers = new Set(["product-bundle.v3", "product.v3"]);
+function compatibleV3Article(a: Article) {
+  return a.schemaVersion === "article.v3" ||
+    (sectionedLegacyArticleMarkers.has(a.schemaVersion) && a.blocks.length === 0 && a.sections.length > 0);
+}
+
 function comparisonPayload(a: Article, section: Article["sections"][number]) {
   if (
-    !["article.v3", "article.v5"].includes(a.schemaVersion) ||
+    (a.schemaVersion !== "article.v5" && !compatibleV3Article(a)) ||
     section.pedagogy?.visualRequirement?.status === "required" ||
     !section.blocks.length
   )
@@ -58,7 +67,7 @@ function comparisonPayload(a: Article, section: Article["sections"][number]) {
       unboundMarkup.test(block.contentMarkdown)
     )
       return;
-    if (a.schemaVersion === "article.v3" && block.parts !== undefined) return;
+    if (a.schemaVersion !== "article.v5" && block.parts !== undefined) return;
     if (a.schemaVersion === "article.v5") {
       const part = block.parts?.[0];
       if (block.parts?.length !== 1 || part?.kind !== "markdown" || part.markdown !== block.contentMarkdown) return;
@@ -106,7 +115,7 @@ export function computeChapterProgressEvidence(source: Bundle, target: Bundle): 
     after.length !== 1 ||
     !old ||
     !current ||
-    old.schemaVersion !== "article.v3" ||
+    !compatibleV3Article(old) ||
     current.schemaVersion !== "article.v5" ||
     old.id !== current.id ||
     old.courseId !== current.courseId ||
