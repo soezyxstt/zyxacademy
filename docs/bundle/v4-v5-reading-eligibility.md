@@ -16,7 +16,12 @@ an approval, a progress rewrite, or a publication action. It always reports
 - Both archive profiles use official admission. Source or Idea changes,
   stale pins, and a requirement to rebind a non-Diktat product fail closed.
 
-This is not the gate for 13 single-chapter and six cross-chapter live roots.
+This proof only accepts a *paired source archive*. Of the 19 newer targets,
+13 are chapters and six are exam summaries, but at least the two Fisika
+summaries have Article-only origins and independently published Diktat roots.
+Those are explicitly ineligible here, so this shape can cover at most 17 of
+19. Freeze each independent predecessor, receipt and scope separately; never
+stitch their archives into a fabricated shared root.
 A separate staging rollout must verify current canonical DB version, root and
 access, published dependents, version floors, prior progress and historic
 links, signed verification/render receipts and the release transaction.
