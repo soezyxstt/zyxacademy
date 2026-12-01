@@ -98,18 +98,9 @@ function itemParts(item: z.infer<typeof solutionCollectionItemSchema>): ArticleP
   ];
 }
 
-/** A released, independently authored learning product. It is not a question-bank snapshot. */
-export const solutionCollectionSchema = z.object({
-  schemaVersion: z.literal("solution_collection.v1"),
-  productType: z.literal("solution_collection"),
-  release: z.literal("released_learning_content"),
-  id,
-  title: text,
-  course: z.object({ id, title: text }).strict(),
-  chapter: z.object({ id, title: text }).strict(),
-  items: z.array(solutionCollectionItemSchema).max(500),
-}).strict().superRefine((collection, ctx) => {
-  const allIds: string[] = [collection.id];
+/** Shared structural checks; access and release decisions belong to the calling surface. */
+function checkSolutionItems(collection: { id?: string; items: z.infer<typeof solutionCollectionItemSchema>[] }, ctx: z.RefinementCtx) {
+  const allIds: string[] = collection.id === undefined ? [] : [collection.id];
   const fail = (path: (string | number)[], message: string) => ctx.addIssue({ code: "custom", path, message });
   // MarkdownRenderer also understands embedded Article payloads and visual fences.
   // They would bypass this contract's reference and private-coding checks.
@@ -148,7 +139,27 @@ export const solutionCollectionSchema = z.object({
     }
   });
   if (new Set(allIds).size !== allIds.length) fail(["items"], "SOLUTION_ID_DUPLICATE");
+}
+
+/** A native full-course archive is NOT a released Product. This parser grants no entitlement. */
+export const archiveSolutionItemPresentationSchema = solutionCollectionItemSchema.superRefine((item, ctx) => {
+  checkSolutionItems({ items: [item] }, ctx);
+  if (item.visuals.some(visual => visual.kind === "source_figure")) {
+    ctx.addIssue({ code: "custom", path: ["visuals"], message: "ARCHIVE_PRESENTATION_KEEP_PROTECTED_FIGURES_NATIVE" });
+  }
 });
+
+/** A released, independently authored learning product. It is not a question-bank snapshot. */
+export const solutionCollectionSchema = z.object({
+  schemaVersion: z.literal("solution_collection.v1"),
+  productType: z.literal("solution_collection"),
+  release: z.literal("released_learning_content"),
+  id,
+  title: text,
+  course: z.object({ id, title: text }).strict(),
+  chapter: z.object({ id, title: text }).strict(),
+  items: z.array(solutionCollectionItemSchema).max(500),
+}).strict().superRefine(checkSolutionItems);
 
 export type SolutionCollection = z.infer<typeof solutionCollectionSchema>;
 export type SolutionCollectionInput = z.input<typeof solutionCollectionSchema>;
