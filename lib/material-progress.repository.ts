@@ -4,7 +4,7 @@ import { studentMaterialProgress, websiteMaterials, progress as legacyProgress }
 import { and, eq } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { recordLearningEvent } from "@/lib/learning-events";
-import { inngest } from "@/lib/inngest";
+import { inngest } from "@/jobs/client";
 import { getStudentMaterialAccess, isFreeChapterScoped } from "@/lib/course-utils";
 
 export async function getStudentMaterialProgress(studentId: string, materialId: string) {

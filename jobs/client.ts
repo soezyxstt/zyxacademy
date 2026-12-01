@@ -32,11 +32,7 @@ class QueueClient {
 
   async send(
     payload: QueueEventPayload | QueueEventPayload[],
-    options?: QueueSendOptions,
   ): Promise<{ ids: string[] }> {
-    if (options?.env && options.env !== process.env.INNGEST_ENV) {
-      throw new Error("QUEUE_ENVIRONMENT_MISMATCH");
-    }
     const events = Array.isArray(payload) ? payload : [payload];
     const ids: string[] = [];
     for (const event of events) {

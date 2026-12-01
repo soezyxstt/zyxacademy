@@ -46,7 +46,7 @@ export async function GET(request: Request) {
     const sessions = (await listTutorSessionsAction(courseId)).filter(session => session.messageCount > 0);
     const sessionId = parsed.data.sessionId ?? sessions[0]?.id;
     const history = sessionId ? await loadTutorHistoryAction(courseId, sessionId) : null;
-    const imageInput = (access.tier === "enrolled" || access.tier === "staff") && isZyraImageFeatureEnabled(zyraRuntimeEnv.FEATURE_ZYRA_IMAGE_INPUT_V1);
+    const imageInput = (access.tier === "enrolled" || access.tier === "staff") && isZyraImageFeatureEnabled();
     return reply({ sessions, history, tier: access.tier === "free" ? "free" : "standard", imageInput });
   } catch (error) {
     const denied = error instanceof Error && ["Unauthorized", "NOT_ENROLLED", "COURSE_SCOPE_REQUIRED", "CHAT_SESSION_ACCESS_DENIED"].includes(error.message);

@@ -12,49 +12,44 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { StorageProvider } from "./index";
 import { assertSafeKey, extractStorageKey, INVALID_OBJECT_KEY } from "./keys";
 
-export function getS3StorageConfig(mode: "r2" | "neon" = "r2") {
-  if (mode === "neon") {
-    const { NEON_STORAGE_BUCKET, AWS_ENDPOINT_URL_S3, AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY } = process.env;
-    if (!NEON_STORAGE_BUCKET || !AWS_ENDPOINT_URL_S3 || !AWS_REGION || !AWS_ACCESS_KEY_ID || !AWS_SECRET_ACCESS_KEY) {
-      throw new Error("NEON_STORAGE_CONFIG_REQUIRED");
-    }
-    return {
-      bucket: NEON_STORAGE_BUCKET,
-      publicUrl: "",
-      client: {
-        region: AWS_REGION,
-        endpoint: AWS_ENDPOINT_URL_S3,
-        forcePathStyle: true,
-        credentials: { accessKeyId: AWS_ACCESS_KEY_ID, secretAccessKey: AWS_SECRET_ACCESS_KEY },
-      },
-    };
+export function getS3StorageConfig(_mode: "neon" = "neon") {
+  const { NEON_STORAGE_BUCKET, AWS_ENDPOINT_URL_S3, AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY } = process.env;
+  if (!NEON_STORAGE_BUCKET || !AWS_ENDPOINT_URL_S3 || !AWS_REGION || !AWS_ACCESS_KEY_ID || !AWS_SECRET_ACCESS_KEY) {
+    throw new Error("NEON_STORAGE_CONFIG_REQUIRED");
   }
   return {
-    bucket: process.env.R2_BUCKET || "zyx",
-    publicUrl: process.env.R2_PUBLIC_URL || "",
+    bucket: NEON_STORAGE_BUCKET,
+    publicUrl: "",
     client: {
-      region: "auto",
-      endpoint: process.env.R2_ENDPOINT,
-      credentials: {
-        accessKeyId: process.env.R2_ACCESS_KEY_ID || "",
-        secretAccessKey: process.env.R2_SECRET_ACCESS_KEY || "",
-      },
+      region: AWS_REGION,
+      endpoint: AWS_ENDPOINT_URL_S3,
+      forcePathStyle: true,
+      credentials: { accessKeyId: AWS_ACCESS_KEY_ID, secretAccessKey: AWS_SECRET_ACCESS_KEY },
     },
   };
 }
 
 export class R2Provider implements StorageProvider {
-  private s3: S3Client;
-  private bucket: string;
-  private publicUrl: string;
-  private mode: "r2" | "neon";
+  private _s3: S3Client | null = null;
+  private _bucket: string | null = null;
 
-  constructor(mode: "r2" | "neon" = "r2") {
-    this.mode = mode;
-    const config = getS3StorageConfig(mode);
-    this.bucket = config.bucket;
-    this.publicUrl = config.publicUrl;
-    this.s3 = new S3Client(config.client);
+  constructor(_mode: "neon" = "neon") {}
+
+  private ensureClient(): { s3: S3Client; bucket: string } {
+    if (!this._s3 || !this._bucket) {
+      const config = getS3StorageConfig("neon");
+      this._bucket = config.bucket;
+      this._s3 = new S3Client(config.client);
+    }
+    return { s3: this._s3, bucket: this._bucket };
+  }
+
+  private get s3(): S3Client {
+    return this.ensureClient().s3;
+  }
+
+  private get bucket(): string {
+    return this.ensureClient().bucket;
   }
 
   async upload(
@@ -114,17 +109,7 @@ export class R2Provider implements StorageProvider {
 
   getUrl(key: string): string {
     if (!key) return "";
-    // If it's already a full URL (starts with http), return it as-is (legacy compatibility)
     if (key.startsWith("http://") || key.startsWith("https://")) {
-      const legacyBase = process.env.R2_PUBLIC_URL?.replace(/\/+$/, "");
-      if (this.mode === "neon" && legacyBase && key.startsWith(`${legacyBase}/`)) {
-        const objectKey = extractStorageKey(key);
-        if (objectKey) {
-          assertSafeKey(objectKey);
-          const url = new URL(key);
-          return `/api/storage/file/${objectKey.split("/").map(encodeURIComponent).join("/")}${url.search}${url.hash}`;
-        }
-      }
       return key;
     }
     // Use relative path for Next.js to dynamically resolve to the active origin
@@ -173,28 +158,14 @@ export class R2Provider implements StorageProvider {
       if (!response.Body) throw new Error(`R2_DOWNLOAD_FAILED:${key}`);
       return response.Body.transformToByteArray();
     } catch (s3Error: any) {
-      const hasPublicUrl = Boolean(this.publicUrl);
-      console.error("[R2Provider.download] S3 GetObject failed:", {
+      console.error("[StorageProvider.download] S3 GetObject failed:", {
         key,
         bucket: this.bucket,
-        hasPublicUrl,
         code: s3Error?.name ?? s3Error?.Code,
         status: s3Error?.$metadata?.httpStatusCode,
         message: s3Error?.message,
       });
-
-      if (!this.publicUrl) {
-        throw new Error(`R2_DOWNLOAD_FAILED:${key}`, { cause: s3Error });
-      }
-
-      try {
-        const publicKey = key.split("/").map(encodeURIComponent).join("/");
-        const response = await fetch(`${this.publicUrl.replace(/\/+$/, "")}/${publicKey}`, { cache: "no-store" });
-        if (!response.ok) throw new Error(`R2_DOWNLOAD_FAILED:${key}:public:${response.status}`);
-        return new Uint8Array(await response.arrayBuffer());
-      } catch (publicError: any) {
-        throw new Error(`R2_DOWNLOAD_FAILED:${key}`, { cause: publicError ?? s3Error });
-      }
+      throw new Error(`STORAGE_DOWNLOAD_FAILED:${key}`, { cause: s3Error });
     }
   }
 

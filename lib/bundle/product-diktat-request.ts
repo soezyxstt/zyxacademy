@@ -25,7 +25,7 @@ async function loadLegacyContext(scope: LegacyPdfRequest) {
 }
 
 async function dispatch(data: Attempt) {
-  const { inngest } = await import("@/lib/inngest");
+  const { inngest } = await import("@/jobs/client");
   await inngest.send({ id: data.attemptId, name: "product.diktat.pdf.requested", data });
 }
 

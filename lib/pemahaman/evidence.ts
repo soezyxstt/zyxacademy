@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { inngest } from "@/lib/inngest";
+import { inngest } from "@/jobs/client";
 import {
   buktiIdeJawaban,
   buktiPembelajaran,

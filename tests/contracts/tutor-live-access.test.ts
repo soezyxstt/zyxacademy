@@ -81,7 +81,7 @@ globalThis.fetch = mock(async (input: RequestInfo | URL, init?: RequestInit) => 
 }) as any;
 
 const inngestSentEvents: any[] = [];
-mock.module("@/lib/inngest", () => ({
+mock.module("@/jobs/client", () => ({
   inngest: {
     send: mock(async (payload: any) => {
       inngestSentEvents.push(payload);
@@ -2246,7 +2246,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     };
 
     // 1. Simulate downstream Inngest outage: inngest.send throws an error
-    const inngestModule = await import("@/lib/inngest");
+    const inngestModule = await import("@/jobs/client");
     const originalSend = inngestModule.inngest.send;
     let shouldFailInngest = true;
     (inngestModule.inngest as any).send = mock(async (p: any) => {
@@ -2395,7 +2395,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     };
 
     // Part A: Deterministic interleaving - pause Handler 1 after it claims the lease
-    const inngestModule = await import("@/lib/inngest");
+    const inngestModule = await import("@/jobs/client");
     const originalSend = inngestModule.inngest.send;
 
     let resolveHandler1: (() => void) | null = null;
@@ -2614,7 +2614,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       ],
     };
 
-    const inngestModule = await import("@/lib/inngest");
+    const inngestModule = await import("@/jobs/client");
     const originalSend = inngestModule.inngest.send;
 
     // 1. First attempt: learning events succeed, but Inngest dispatch fails
@@ -2763,7 +2763,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       ],
     };
 
-    const inngestModule = await import("@/lib/inngest");
+    const inngestModule = await import("@/jobs/client");
     const originalSend = inngestModule.inngest.send;
 
     let resolveOwnerA: (() => void) | null = null;
@@ -2973,7 +2973,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       ],
     };
 
-    const inngestModule = await import("@/lib/inngest");
+    const inngestModule = await import("@/jobs/client");
     const originalSend = inngestModule.inngest.send;
 
     let inngestDispatchCount = 0;

@@ -588,7 +588,7 @@ function workflowStaticDefinition(workflowKey: AuthoringWorkflow) {
           retry: "Keep draftKey, run token and content unchanged for a lost-response retry. Use the exact returned import and revision for later edits; this tool cannot overwrite a staged draft.",
           boundary: "Requires a validated stored Source Pack bound to this course, chapter and run. Existing atomicity, coverage, provenance, relation, admission and review gates still apply. Archive input remains supported. This tool never reviews or publishes.",
         },
-        compatibleReadVersions: ["idea-bundle.v2", "idea-bundle.v3"],
+        compatibleReadVersions: ["idea-bundle.v3"],
         validationTool: "authoring.validate_idea_bundle",
         reviewContextTool: "authoring.get_idea_review_context",
         reviewTool: "authoring.review_idea_revision",
@@ -1473,7 +1473,7 @@ export function productBundleV3Contract() {
     revisions: flexibleRevisionContract("product"),
     discovery: importDiscoveryContract,
     diktatSchemaVersion: "diktat.v4",
-    compatibleReadVersions: ["product-bundle.v2", "product-bundle.v3", "product-bundle.v4", "product-bundle.v5"],
+    compatibleReadVersions: ["product-bundle.v4", "product-bundle.v5"],
     pilot: v4,
     writeEntityTypes: ["article", "diktat", "flashcard_set", "flashcard", "solution_collection"],
     articleV5: {

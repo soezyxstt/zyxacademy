@@ -357,7 +357,7 @@ function validateManifest(value: unknown): IdeaBundleManifest {
     throw new BundleValidationError({ code: "BUNDLE_INVALID_MANIFEST", message: parsed.error.issues.map((issue) => issue.message).join("; "), path: "manifest.json" });
   }
   assertCondition(
-    parsed.data.schemaVersion === "idea-bundle.v2" || parsed.data.schemaVersion === "idea-bundle.v3",
+    parsed.data.schemaVersion === "idea-bundle.v3",
     "BUNDLE_UNSUPPORTED_SCHEMA",
     "unsupported Idea Bundle schema version",
     "manifest.json"

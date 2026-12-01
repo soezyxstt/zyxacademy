@@ -295,13 +295,6 @@ export const operationsCatalog = [
     "reason": "Private tryout essay files require the verified Tutor session, active course assignment and exact stored answer in a reviewable submission. The web storage proxy verifies upload ownership and immutable delivery. MCP credentials grant no access to these learner files."
   },
   {
-    "source": "app/api/native/academic/tutor-support/courses/[courseId]/materials/legacy/route.ts",
-    "actions": ["GET", "POST"],
-    "tools": [],
-    "status": "excluded",
-    "reason": "The legacy Tutor materials editor uses the interactive Admin override with active Tutor membership. Its exact course, revision and session-bound receipt protect material, section and chunk writes. The registered materials tools retain their existing scopes and contracts."
-  },
-  {
     "source": "app/api/native/academic/tutor-support/courses/[courseId]/live/host/route.ts",
     "actions": ["GET", "POST"],
     "tools": [],
@@ -629,37 +622,6 @@ export const operationsCatalog = [
     "tools": [],
     "status": "excluded",
     "reason": "Browser-only reading presentation and session checkpoint indicators. Authoring content, assessment authorization, scopes and environment bindings are unchanged."
-  },
-  {
-    "source": "app/(admin)/admin/(academic)/authoring-context/page.tsx",
-    "actions": [],
-    "tools": [],
-    "status": "excluded",
-    "reason": "No operations tool implemented for this source; mutations require service invariants and concurrency review."
-  },
-  {
-    "source": "app/(admin)/admin/(academic)/bundles/idea/page.tsx",
-    "actions": [],
-    "tools": [
-      "authoring.list_imports",
-      "authoring.get_import",
-      "authoring.review_idea_bundle",
-      "authoring.review_product_bundle"
-    ],
-    "status": "existing-authoring",
-    "reason": "Existing authoring tools cover related workflows only, not necessarily every page action."
-  },
-  {
-    "source": "app/(admin)/admin/(academic)/bundles/product/page.tsx",
-    "actions": [],
-    "tools": [
-      "authoring.list_imports",
-      "authoring.get_import",
-      "authoring.review_idea_bundle",
-      "authoring.review_product_bundle"
-    ],
-    "status": "existing-authoring",
-    "reason": "Existing authoring tools cover related workflows only, not necessarily every page action."
   },
   {
     "source": "app/(admin)/admin/(academic)/courses/[slug]/analytics/[quizId]/page.tsx",
@@ -1334,41 +1296,6 @@ export const operationsCatalog = [
     "reason": "Manual flashcard CRUD uses the Admin session and shared course-scoped web and native service. Published bundle and generation tools retain their registered MCP contracts. There is no manual flashcard MCP mutation."
   },
   {
-    "source": "app/(admin)/admin/(academic)/courses/import-actions.ts",
-    "actions": [
-      "importCourseBundleAction",
-      "importAssessmentBundleAction"
-    ],
-    "tools": [
-      "chapters.archive",
-      "chapters.create",
-      "chapters.get",
-      "chapters.list",
-      "chapters.order",
-      "chapters.reorder",
-      "chapters.update",
-      "courses.archive",
-      "courses.create",
-      "courses.get",
-      "courses.list",
-      "courses.update",
-      "generation.scope",
-      "generation.start",
-      "materials.get",
-      "materials.list",
-      "materials.update_metadata",
-      "videos.create",
-      "videos.delete",
-      "videos.get",
-      "videos.list",
-      "videos.playlists.create",
-      "videos.playlists.list",
-      "videos.update"
-    ],
-    "status": "partial",
-    "reason": "Related MCP operations are implemented; this source may contain additional UI actions. See docs/operations/admin-mcp.md for exact supported boundaries."
-  },
-  {
     "source": "app/(admin)/admin/(academic)/courses/page.tsx",
     "actions": [],
     "tools": [
@@ -1445,58 +1372,6 @@ export const operationsCatalog = [
     ],
     "status": "partial",
     "reason": "Related MCP operations are implemented; this source may contain additional UI actions. See docs/operations/admin-mcp.md for exact supported boundaries."
-  },
-  {
-    "source": "app/(admin)/admin/(academic)/materials/manual/page.tsx",
-    "actions": [],
-    "tools": [],
-    "status": "excluded",
-    "reason": "No operations tool implemented for this source; mutations require service invariants and concurrency review."
-  },
-  {
-    "source": "app/(admin)/admin/(academic)/materials/page.tsx",
-    "actions": [],
-    "tools": [
-      "materials.list"
-    ],
-    "status": "implemented",
-    "reason": "Listed tools cover bounded metadata reads only; other actions remain excluded."
-  },
-  {
-    "source": "app/(admin)/admin/(academic)/materials/review/idea/[slug]/page.tsx",
-    "actions": [],
-    "tools": [
-      "authoring.list_imports",
-      "authoring.get_import",
-      "authoring.review_idea_bundle",
-      "authoring.review_product_bundle"
-    ],
-    "status": "existing-authoring",
-    "reason": "Existing authoring tools cover related workflows only, not necessarily every page action."
-  },
-  {
-    "source": "app/(admin)/admin/(academic)/materials/review/page.tsx",
-    "actions": [],
-    "tools": [
-      "authoring.list_imports",
-      "authoring.get_import",
-      "authoring.review_idea_bundle",
-      "authoring.review_product_bundle"
-    ],
-    "status": "existing-authoring",
-    "reason": "Existing authoring tools cover related workflows only, not necessarily every page action."
-  },
-  {
-    "source": "app/(admin)/admin/(academic)/materials/review/product/[slug]/page.tsx",
-    "actions": [],
-    "tools": [
-      "authoring.list_imports",
-      "authoring.get_import",
-      "authoring.review_idea_bundle",
-      "authoring.review_product_bundle"
-    ],
-    "status": "existing-authoring",
-    "reason": "Existing authoring tools cover related workflows only, not necessarily every page action."
   },
   {
     "source": "app/(admin)/admin/(academic)/notifications/actions.ts",
@@ -1672,43 +1547,11 @@ export const operationsCatalog = [
     "reason": "Related MCP operations are implemented; this source may contain additional UI actions. See docs/operations/admin-mcp.md for exact supported boundaries."
   },
   {
-    "source": "app/(admin)/admin/(content)/assessments/[id]/page.tsx",
-    "actions": [],
-    "tools": [],
-    "status": "excluded",
-    "reason": "No operations tool implemented for this source; mutations require service invariants and concurrency review."
-  },
-  {
-    "source": "app/(admin)/admin/(content)/assessments/page.tsx",
-    "actions": [],
-    "tools": [],
-    "status": "excluded",
-    "reason": "No operations tool implemented for this source; mutations require service invariants and concurrency review."
-  },
-  {
     "source": "app/(admin)/admin/(content)/ast-inspector/page.tsx",
     "actions": [],
     "tools": [],
     "status": "excluded",
     "reason": "Compiling and previewing draft Markdown, reading local JSON, and exporting or copying the compiled AST are interactive Admin actions."
-  },
-  {
-    "source": "app/(admin)/admin/(content)/diktats/actions.ts",
-    "actions": [
-      "createDiktatDraftAction",
-      "compileDiktatAction",
-      "deleteDiktatAction"
-    ],
-    "tools": [],
-    "status": "excluded",
-    "reason": "No operations tool implemented for this source; mutations require service invariants and concurrency review."
-  },
-  {
-    "source": "app/(admin)/admin/(content)/diktats/page.tsx",
-    "actions": [],
-    "tools": [],
-    "status": "excluded",
-    "reason": "No operations tool implemented for this source; mutations require service invariants and concurrency review."
   },
   {
     "source": "app/(admin)/admin/(eval)/distractors/page.tsx",
@@ -1727,72 +1570,12 @@ export const operationsCatalog = [
     "reason": "Bounded metadata read only; other actions remain excluded."
   },
   {
-    "source": "app/(admin)/admin/(eval)/leaderboard/page.tsx",
-    "actions": [],
-    "tools": [],
-    "status": "excluded",
-    "reason": "No operations tool implemented for this source; mutations require service invariants and concurrency review."
-  },
-  {
     "source": "app/(admin)/admin/(eval)/questions/page.tsx",
     "actions": [],
     "tools": [
       "assessment.list_questions",
       "assessment.get_question",
       "assessment.update_question"
-    ],
-    "status": "existing-authoring",
-    "reason": "Existing authoring tools cover related workflows only, not necessarily every page action."
-  },
-  {
-    "source": "app/(admin)/admin/(eval)/quiz-insights/[id]/page.tsx",
-    "actions": [],
-    "tools": [],
-    "status": "excluded",
-    "reason": "No operations tool implemented for this source; mutations require service invariants and concurrency review."
-  },
-  {
-    "source": "app/(admin)/admin/(eval)/quiz-insights/page.tsx",
-    "actions": [],
-    "tools": [],
-    "status": "excluded",
-    "reason": "No operations tool implemented for this source; mutations require service invariants and concurrency review."
-  },
-  {
-    "source": "app/(admin)/admin/(eval)/quizzes/[id]/edit/page.tsx",
-    "actions": [],
-    "tools": [
-      "quiz.list",
-      "quiz.get",
-      "quiz.create",
-      "quiz.update",
-      "quiz.set_questions"
-    ],
-    "status": "existing-authoring",
-    "reason": "Existing authoring tools cover related workflows only, not necessarily every page action."
-  },
-  {
-    "source": "app/(admin)/admin/(eval)/quizzes/new/page.tsx",
-    "actions": [],
-    "tools": [
-      "quiz.list",
-      "quiz.get",
-      "quiz.create",
-      "quiz.update",
-      "quiz.set_questions"
-    ],
-    "status": "existing-authoring",
-    "reason": "Existing authoring tools cover related workflows only, not necessarily every page action."
-  },
-  {
-    "source": "app/(admin)/admin/(eval)/quizzes/page.tsx",
-    "actions": [],
-    "tools": [
-      "quiz.list",
-      "quiz.get",
-      "quiz.create",
-      "quiz.update",
-      "quiz.set_questions"
     ],
     "status": "existing-authoring",
     "reason": "Existing authoring tools cover related workflows only, not necessarily every page action."
@@ -1964,15 +1747,6 @@ export const operationsCatalog = [
     "tools": [],
     "status": "excluded",
     "reason": "No operations tool implemented for this source; mutations require service invariants and concurrency review."
-  },
-  {
-    "source": "app/(admin)/admin/ops/flags/page.tsx",
-    "actions": [],
-    "tools": [
-      "settings.feature_flags"
-    ],
-    "status": "partial",
-    "reason": "Related MCP operations are implemented; this source may contain additional UI actions. See docs/operations/admin-mcp.md for exact supported boundaries."
   },
   {
     "source": "app/(admin)/admin/ops/keys/page.tsx",

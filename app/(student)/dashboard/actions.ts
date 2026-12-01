@@ -16,7 +16,7 @@ import {
 import { auth } from "@/lib/auth";
 import { eq, and, or, sql } from "drizzle-orm";
 import { recordLearningEvent } from "@/lib/learning-events";
-import { inngest } from "@/lib/inngest";
+import { inngest } from "@/jobs/client";
 import { redeemGroupToken } from "@/lib/groups/redeem-token";
 import { listStudentEnrollments, resolveStudentCourse } from "@/lib/student/course-catalog";
 import { getStudentMaterialAccess, isFreeChapterScoped } from "@/lib/course-utils";

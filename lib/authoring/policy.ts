@@ -32,7 +32,7 @@ export const AUTHORING_CONTEXT_CONTRACT = {
     productBundle: "product-bundle.v4",
     articleV5Bundle: "product-bundle.v5",
     solutionCollectionBundle: "product-bundle.v5",
-    compatibleReadVersions: ["idea-bundle.v2", "idea-bundle.v3", "product-bundle.v2", "product-bundle.v3", "product-bundle.v4", "product-bundle.v5"],
+    compatibleReadVersions: ["idea-bundle.v3", "product-bundle.v4", "product-bundle.v5"],
   },
   included: [
     "published current Ideas",

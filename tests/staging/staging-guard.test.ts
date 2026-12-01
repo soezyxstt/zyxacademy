@@ -35,13 +35,13 @@ describe("staging guard", () => {
   });
 
   test("rejects production-like identifiers without an allowlist", () => {
-    expect(() => fingerprintResources({ ...baseEnv, R2_BUCKET: "zyx-prod-assets" })).toThrow(
+    expect(() => fingerprintResources({ ...baseEnv, NEON_STORAGE_BUCKET: "zyx-prod-assets" })).toThrow(
       "PRODUCTION_LIKE_RESOURCE",
     );
   });
 
   test("allows the explicitly documented staging resource", () => {
-    const resources = fingerprintResources({ ...baseEnv, R2_BUCKET: "zyx-staging" });
+    const resources = fingerprintResources({ ...baseEnv, NEON_STORAGE_BUCKET: "zyx-staging" });
     expect(resources.some((resource) => resource.key === "r2Bucket")).toBe(true);
   });
 

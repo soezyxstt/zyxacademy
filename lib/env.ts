@@ -44,32 +44,17 @@ export const env = createEnv({
  GEMINI_PROJECT_ALIAS_3: z.string().optional(),
  /** Non-secret alias for Gemini project slot 4. */
  GEMINI_PROJECT_ALIAS_4: z.string().optional(),
- /** Background queue provider (defaults to Cloud Tasks; legacy "inngest" coerces to "cloud-tasks"). */
- QUEUE_PROVIDER: z.preprocess(
-   (value) => (value === undefined || typeof value === "string" ? resolveQueueProvider(value) : value),
-   z.enum(["cloud-tasks", "noop", "memory"]).default("cloud-tasks"),
- ),
- /** Legacy optional Inngest keys retained only for env compatibility. */
- INNGEST_EVENT_KEY: z.string().optional(),
- INNGEST_SIGNING_KEY: z.string().optional(),
- // ── Cloudflare R2 Storage ──────────────────────────────────────────────
- /** Cloudflare R2 S3-compatible endpoint URL */
- R2_ENDPOINT: z.string().url().optional(),
- /** Cloudflare R2 bucket name */
- R2_BUCKET: z.string().optional(),
- /** Cloudflare R2 public access URL (without trailing slash) */
- R2_PUBLIC_URL: z.string().optional(),
- /** Cloudflare R2 access key ID */
- R2_ACCESS_KEY_ID: z.string().optional(),
- /** Cloudflare R2 secret access key */
- R2_SECRET_ACCESS_KEY: z.string().optional(),
- /** Storage provider for this deployment. */
- STORAGE_PROVIDER_MODE: z.enum(['r2', 'neon']).optional(),
- NEON_STORAGE_BUCKET: z.string().optional(),
- AWS_ENDPOINT_URL_S3: z.string().url().optional(),
- AWS_REGION: z.string().optional(),
- AWS_ACCESS_KEY_ID: z.string().optional(),
- AWS_SECRET_ACCESS_KEY: z.string().optional(),
+  /** Background queue provider (defaults to Cloud Tasks). */
+  QUEUE_PROVIDER: z.preprocess(
+    (value) => (value === undefined || typeof value === "string" ? resolveQueueProvider(value) : value),
+    z.enum(["cloud-tasks", "noop", "memory"]).default("cloud-tasks"),
+  ),
+  // ── Neon Object Storage ────────────────────────────────────────────────
+  NEON_STORAGE_BUCKET: z.string().optional(),
+  AWS_ENDPOINT_URL_S3: z.string().url().optional(),
+  AWS_REGION: z.string().optional(),
+  AWS_ACCESS_KEY_ID: z.string().optional(),
+  AWS_SECRET_ACCESS_KEY: z.string().optional(),
  // ── Cloudflare AI Gateway ──────────────────────────────────────────────
  /**
  * Cloudflare AI Gateway base URL for Gemini requests.
@@ -101,20 +86,6 @@ export const env = createEnv({
   FEATURE_LIVE: z.string().optional(),
   /** Shared secret for HMAC token generation and Worker auth (P9). */
   LIVE_HMAC_SECRET: z.string().optional(),
-  /** Email pengingat dan ringkasan refleksi mingguan. */
-  FEATURE_REFLECTION_EMAIL: z.string().optional(),
-  /** Profile-free exact and semantic cache. "1" enables the semantic gate. */
-  FEATURE_ZYRA_SEMANTIC_CACHE_V1: z.string().optional(),
-  /** Authenticated private learner image input for Zyra. Enabled by default ("0" disables). */
-  FEATURE_ZYRA_IMAGE_INPUT_V1: z.string().optional(),
-  /** Dedicated staging-only user allowed to execute hidden pedagogy shadow comparisons. */
-  STAGING_ZYRA_PEDAGOGY_USER_ID: z.string().optional(),
-  /** Auto-grant editor access on every exported Google Spreadsheet and its Drive folder to all active admin emails. "1" enables. */
-  FEATURE_DRIVE_EDITOR_SYNC: z.string().optional(),
-  /** Optional AI-assisted Diktat audit suggestions. "1" enables. */
-  FEATURE_DIKTAT_AI: z.string().optional(),
-  /** Temporary rollout gate for structured Article V3 authoring, review, and student reading. */
-  FEATURE_STRUCTURED_ARTICLE_READER_V1: z.string().optional(),
  // ── P8 Vectorize Migration ─────────────────────────────────────────────
  /** Base URL of the deployed zyx-vector-api Cloudflare Worker (no trailing slash) */
  VECTORIZE_WORKER_URL: z.string().url().optional(),
@@ -134,8 +105,6 @@ export const env = createEnv({
   SENTRY_ORG: z.string().optional(),
   /** Sentry project slug */
   SENTRY_PROJECT: z.string().optional(),
-  /** Sentry public key */
-  SENTRY_PUBLIC_KEY: z.string().optional(),
   // Mobile App Links / Universal Links
   /** Comma-separated SHA-256 certificate fingerprints for stable Android App Links */
   ANDROID_APP_LINKS_SHA256_FINGERPRINTS: z.string().optional(),
@@ -185,7 +154,6 @@ export const env = createEnv({
   NEXT_PUBLIC_BRAND_INSTAGRAM: z.string().url().optional().default("https://instagram.com/zyx_academy"),
   /** Akun TikTok resmi brand Zyx Academy. */
   NEXT_PUBLIC_BRAND_TIKTOK: z.string().url().optional().default("https://tiktok.com/@zyx_academy"),
-  NEXT_PUBLIC_FEATURE_ZYRA_IMAGE_INPUT_V1: z.enum(["0", "1"]).optional(),
   },
   runtimeEnv: {
   NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
@@ -195,7 +163,6 @@ export const env = createEnv({
   NEXT_PUBLIC_BRAND_EMAIL: process.env.NEXT_PUBLIC_BRAND_EMAIL,
   NEXT_PUBLIC_BRAND_INSTAGRAM: process.env.NEXT_PUBLIC_BRAND_INSTAGRAM,
   NEXT_PUBLIC_BRAND_TIKTOK: process.env.NEXT_PUBLIC_BRAND_TIKTOK,
-  NEXT_PUBLIC_FEATURE_ZYRA_IMAGE_INPUT_V1: process.env.NEXT_PUBLIC_FEATURE_ZYRA_IMAGE_INPUT_V1,
   DATABASE_URL: process.env.DATABASE_URL,
   BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
   BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
@@ -213,16 +180,8 @@ export const env = createEnv({
   GEMINI_PROJECT_ALIAS_3: process.env.GEMINI_PROJECT_ALIAS_3,
   GEMINI_PROJECT_ALIAS_4: process.env.GEMINI_PROJECT_ALIAS_4,
   QUEUE_PROVIDER: process.env.QUEUE_PROVIDER,
-  INNGEST_EVENT_KEY: process.env.INNGEST_EVENT_KEY,
-  INNGEST_SIGNING_KEY: process.env.INNGEST_SIGNING_KEY,
   PYTHON_RUNTIME_TOKEN_SECRET: process.env.PYTHON_RUNTIME_TOKEN_SECRET,
-  // R2
-  R2_ENDPOINT: process.env.R2_ENDPOINT,
-  R2_BUCKET: process.env.R2_BUCKET,
-  R2_PUBLIC_URL: process.env.R2_PUBLIC_URL,
-  R2_ACCESS_KEY_ID: process.env.R2_ACCESS_KEY_ID,
-  R2_SECRET_ACCESS_KEY: process.env.R2_SECRET_ACCESS_KEY,
-  STORAGE_PROVIDER_MODE: process.env.STORAGE_PROVIDER_MODE,
+  // Neon Object Storage
   NEON_STORAGE_BUCKET: process.env.NEON_STORAGE_BUCKET,
   AWS_ENDPOINT_URL_S3: process.env.AWS_ENDPOINT_URL_S3,
   AWS_REGION: process.env.AWS_REGION,
@@ -242,13 +201,6 @@ export const env = createEnv({
   CF_ACCOUNT_ID: process.env.CF_ACCOUNT_ID,
   FEATURE_LIVE: process.env.FEATURE_LIVE,
   LIVE_HMAC_SECRET: process.env.LIVE_HMAC_SECRET,
-  FEATURE_REFLECTION_EMAIL: process.env.FEATURE_REFLECTION_EMAIL,
-  FEATURE_ZYRA_SEMANTIC_CACHE_V1: process.env.FEATURE_ZYRA_SEMANTIC_CACHE_V1,
-  FEATURE_ZYRA_IMAGE_INPUT_V1: process.env.FEATURE_ZYRA_IMAGE_INPUT_V1,
-  STAGING_ZYRA_PEDAGOGY_USER_ID: process.env.STAGING_ZYRA_PEDAGOGY_USER_ID,
-  FEATURE_DRIVE_EDITOR_SYNC: process.env.FEATURE_DRIVE_EDITOR_SYNC,
-  FEATURE_DIKTAT_AI: process.env.FEATURE_DIKTAT_AI,
-  FEATURE_STRUCTURED_ARTICLE_READER_V1: process.env.FEATURE_STRUCTURED_ARTICLE_READER_V1,
  NEXT_PUBLIC_REALTIME_URL: process.env.NEXT_PUBLIC_REALTIME_URL,
  VECTORIZE_WORKER_URL: process.env.VECTORIZE_WORKER_URL,
  VECTORIZE_SHARED_SECRET: process.env.VECTORIZE_SHARED_SECRET,
@@ -261,7 +213,6 @@ export const env = createEnv({
   SENTRY_AUTH_TOKEN: process.env.SENTRY_AUTH_TOKEN,
   SENTRY_ORG: process.env.SENTRY_ORG,
   SENTRY_PROJECT: process.env.SENTRY_PROJECT,
-  SENTRY_PUBLIC_KEY: process.env.SENTRY_PUBLIC_KEY,
   // Mobile App Links / Universal Links
   ANDROID_APP_LINKS_SHA256_FINGERPRINTS: process.env.ANDROID_APP_LINKS_SHA256_FINGERPRINTS,
   ANDROID_APP_LINKS_NIGHTLY_SHA256_FINGERPRINTS: process.env.ANDROID_APP_LINKS_NIGHTLY_SHA256_FINGERPRINTS,
