@@ -8,6 +8,7 @@ export const ARCHIVE_RECEIPT_CANARY = {
   examId: "synthetic-archive-v5-exam",
   questionId: "synthetic-archive-v5-question",
 } as const;
+export const ARCHIVE_RECEIPT_CANARY_STUDENT = "synthetic-archive-v5-student" as const;
 const scope = "native_archive_full_course_only" as const;
 const profile = "native_archive_v5_canary_receipt.v1" as const;
 const id = z.string().min(1).max(160);
@@ -45,11 +46,11 @@ const accessSchema = z.strictObject({
 });
 type NativeAccess = Pick<CourseAccessResult, "requestedCourseId" | "legacyCourseId" | "isAuthenticated" | "hasCourseAccess" | "hasFullContentAccess">;
 const snapshotSchema = z.strictObject({
-  now: time, caller: id, access: accessSchema,
+  now: time, caller: z.literal(ARCHIVE_RECEIPT_CANARY_STUDENT), access: accessSchema,
   exam: nativeExam, slot: nativeSlot, nativeAssets: z.array(asset).min(1).max(50),
   version: revision, candidate: z.json(),
   evidence: evidenceSchema, receipt: receiptSchema,
-  activeReceiptId: id, revokedAt: time.nullable(),
+  activeReceiptId: id, revokedAt: time.nullable(), activeGrantIds: z.array(id).max(150),
   currentAcademicReviewerIds: z.array(id).max(50), currentAdminIds: z.array(id).max(50),
 });
 
@@ -80,6 +81,7 @@ function admission(s: ConsistentArchiveSnapshot, key: ArchiveKey) {
       slot.examId !== key.examId || slot.courseId !== key.courseId) return null;
   // Require explicit immutable asset evidence; aliases, unsigned file identifiers or missing grants cannot opt a slot in.
   if (new Set(s.nativeAssets.map(a => a.immutableKey)).size !== s.nativeAssets.length ||
+      [e.problem.grantId, e.solution.grantId, e.figures.grantId].some(id => !s.activeGrantIds.includes(id)) ||
       new Set([e.problem.grantId, e.solution.grantId, e.figures.grantId]).size !== 3) return null;
   const actual = {
     revision: s.version,
