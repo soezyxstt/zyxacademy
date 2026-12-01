@@ -31,6 +31,7 @@ export function useArticleReadingProgress({ article, studentId, courseId, active
   const query = useQuery({
     ...options,
     enabled: canSave,
+    initialDataUpdatedAt: 0,
     initialData: canSave ? {
       articleId: article.id,
       articleVersion: article.version,
@@ -146,5 +147,5 @@ export function useArticleReadingProgress({ article, studentId, courseId, active
     for (const section of article.sections) completeSection(section.id, "explicit");
   }, [article.sections, canSave, completeSection]);
 
-  return { sectionProgressMap, contentContainerRef, completeRemaining };
+  return { sectionProgressMap, contentContainerRef, completeRemaining, history: canSave ? query.data?.history : undefined };
 }

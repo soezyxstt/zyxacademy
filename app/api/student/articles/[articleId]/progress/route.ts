@@ -9,7 +9,8 @@ import { z } from "zod";
 import { recordLearningEvidence } from "@/lib/pemahaman/evidence";
 import { startLearningRewards } from "@/lib/gamification/learning-start";
 import { recordGamificationEvidence } from "@/lib/gamification/receipts";
-import { resolveCourseAccess } from "@/lib/student/course-access";
+import { readChapterReadingHistory } from "@/lib/articles/chapter-reading-history";
+import { canAccessCourseContent, resolveCourseAccess } from "@/lib/student/course-access";
 import { getStudentCourseAccess, isFreeChapterScoped } from "@/lib/course-utils";
 import { articleProgressUpdateSchema } from "@/lib/articles/progress-contract";
 
@@ -69,9 +70,16 @@ export async function GET(req: NextRequest, { params }: RouteProps) {
       eq(kemajuanBacaArtikel.artikelId, articleRecord.id),
       eq(kemajuanBacaArtikel.artikelVersion, articleRecord.version),
     ));
+    const history = await readChapterReadingHistory(session.user.id,articleRecord,async()=>{
+      const current=await auth.api.getSession({headers:await headers()});
+      if (current?.user?.id!==session.user.id) return false;
+      const access=await getStudentCourseAccess(session.user.id,articleRecord.courseId);
+      return Boolean(access && canAccessCourseContent(access.policy,"article",[articleRecord.chapterId]));
+    }).catch(()=>undefined);
     return NextResponse.json({
       articleId: articleRecord.id,
       articleVersion: articleRecord.version,
+      ...(history?{history}:{}),
       sectionProgress: Object.fromEntries(rows.map((row) => [row.sectionId, {
         maxReadPercent: row.maxReadPercent,
         completed: Boolean(row.completedAt) || row.maxReadPercent >= 90,

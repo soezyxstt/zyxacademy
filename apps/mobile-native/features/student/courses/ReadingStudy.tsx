@@ -1,3 +1,4 @@
+import { hasDisplayedSectionCompletion } from "../../../../../lib/articles/progress-contract";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Modal, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -85,9 +86,14 @@ export function ReadingStudy({ content, courseId, request, session, theme, draft
     const selectedPart = codingParts.find(item => item.part.id === partId);
     if (selectedPart) { setCoding(selectedPart); setShowCoding(true); }
   }
+  const history = progress && "sectionProgress" in progress && canInteract() && !error ? progress.history : undefined;
+  const previous = active ? history?.sections[active.id] : undefined;
   const sectionProgress = progress && "sectionProgress" in progress ? progress.sectionProgress : {};
   const completed = progress && ("status" in progress ? progress.status === "completed"
     : sections.length > 0 && sections.every(section => sectionProgress[section.id]?.completed));
+  const displayCompleted = completed || !!history && sections.length > 0 &&
+    sections.every(section => hasDisplayedSectionCompletion(sectionProgress[section.id],history.sections[section.id]));
+  const [showRetired, setShowRetired] = useState(false);
   const completionReported = useRef(false);
   const checks = active?.checks ?? [];
   const requestedDiktatSection = Number(unstructuredSection ?? content.section ?? "0");
@@ -211,6 +217,25 @@ export function ReadingStudy({ content, courseId, request, session, theme, draft
       <Button theme={theme} variant="outline" disabled={busy || page >= pageCount - 1}
         onPress={() => move(page + 1)}>{id ? "Bagian berikutnya" : "Next section"}</Button>
     </View>}
+    {history && <View style={{ paddingHorizontal: 8, paddingVertical: 4 }}>
+      <Text accessibilityRole="header" style={{ color: colors.foreground }}>
+        {id ? "Riwayat edisi sebelumnya" : "Previous edition history"}
+      </Text>
+      <Text style={{ color: colors.mutedForeground }}>
+        {id ? `${history.completedSections} bagian selesai di edisi sebelumnya; ${history.unchangedCompletedSections} tidak berubah. Progres edisi ini dicatat terpisah.`
+          : `${history.completedSections} sections completed in the previous edition; ${history.unchangedCompletedSections} unchanged. Progress in this edition is tracked separately.`}
+      </Text>
+      {history.retiredSections?.length ? <Button theme={theme} variant="outline" onPress={()=>setShowRetired(value=>!value)}>
+        {id ? "Bagian yang tidak ada di edisi ini" : "Sections no longer in this edition"}
+      </Button> : null}
+      {showRetired && history.retiredSections?.map(row=><Text key={row.key} style={{color:colors.mutedForeground}}>
+        {row.title} ({row.maxReadPercent}%)
+      </Text>)}
+      {previous?.completed && <Text style={{ color: colors.mutedForeground }}>
+        {previous.relation === "unchanged" ? (id ? "Bagian ini selesai di edisi sebelumnya dan tidak berubah." : "This section was completed in the previous edition and is unchanged.")
+          : (id ? "Penyelesaian lama tidak berlaku untuk bagian ini." : "The previous completion does not apply to this section.")}
+      </Text>}
+    </View>}
     {searchNotice && error !== "stale" && <Text testID="student-reader-search-notice" accessibilityLiveRegion="polite" style={{ color: colors.foreground, paddingHorizontal: 8 }}>
       {id ? "Hasil untuk " : "Result for "}{searchNotice.query}
     </Text>}
@@ -248,9 +273,9 @@ export function ReadingStudy({ content, courseId, request, session, theme, draft
           {checks.length > 0 && <Button theme={theme} variant="outline" disabled={busy} onPress={() => setCheck(checks[0])}>
             {id ? "Cek pemahaman" : "Check understanding"}
           </Button>}
-          {progress && <Button theme={theme} variant="outline" isLoading={busy} disabled={Boolean(completed)}
+          {progress && <Button theme={theme} variant="outline" isLoading={busy} disabled={Boolean(displayCompleted)}
             testID="student-reading-mark-complete" onPress={() => void complete()}>
-            {completed ? id ? "Selesai dibaca" : "Reading complete" : id ? "Tandai selesai" : "Mark complete"}
+            {displayCompleted ? id ? "Selesai dibaca" : "Reading complete" : id ? "Tandai selesai" : "Mark complete"}
           </Button>}
         </>}
       </View>

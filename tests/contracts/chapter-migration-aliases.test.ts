@@ -7,6 +7,7 @@ import {
   resolveChapterReadingAlias as resolve,
   type ChapterReadingAliasInput,
 } from "@/lib/authoring/chapter-migration-aliases";
+import { readChapterReadingHistory } from "@/lib/articles/chapter-reading-history";
 import { createPostgresTestDb } from "../helpers/postgres";
 
 test("only an attested, authorized retired reader key follows the one live descendant; publication and aliases roll back together", async () => {
@@ -105,6 +106,12 @@ test("only an attested, authorized retired reader key follows the one live desce
     await episode("root", src, 3, 1, old);
     await episode("edition", dst, 5, 2, next, { id: "root", checksum: src });
     const input: ChapterReadingAliasInput = {
+      progressEvidence: {
+        schema: "chapter-progress-evidence.v1",
+        sourceChecksum: src,
+        targetChecksum: dst,
+        sections: [{ key: "key0", semanticHash: old }],
+      },
       actorId: "person",
       rootId: "root",
       sourceImportId: "root",
@@ -128,8 +135,10 @@ test("only an attested, authorized retired reader key follows the one live desce
     const read = (route: string, permit = true, course = "canon") =>
       resolve(course, route, (r) => permit && r.chapterId === "bab", connection);
     expect(await read("old-link-v1")).toBeNull();
+    await expect(connection.transaction((tx) => install(tx, { ...input, sourceChecksum: third }))).rejects.toThrow(
+      "CHAPTER_PROGRESS_EVIDENCE_IDENTITY",
+    );
     for (const invalid of [
-      { ...input, sourceChecksum: third },
       { ...input, rootId: "foreign" },
       { ...input, chapterId: "foreign" },
       { ...input, pairs: input.pairs.map((p) => ({ ...p, newHash: last })) },
@@ -165,13 +174,90 @@ test("only an attested, authorized retired reader key follows the one live desce
     await testDb.delete(t.artikel).where(eq(t.artikel.id, "another"));
     await connection.transaction((tx) => install(tx, input));
     await connection.transaction((tx) => install(tx, input));
-    expect(await testDb.select().from(t.auditMutasi)).toHaveLength(3);
+    expect(await testDb.select().from(t.auditMutasi)).toHaveLength(4);
     expect(await read("old-link-v1")).toBe("article:v2");
     expect(await read("article")).toBe("article:v2");
     expect(await read("diktat")).toBe("diktat:v2");
     expect(await read("old-link-v1", false)).toBeNull();
     expect(await read("old-link-v1", true, "other")).toBeNull();
     expect(await read("guessed:v1")).toBeNull();
+    await testDb.insert(t.user).values({ id: "second", name: "Other", email: "second@example.test" });
+    await testDb.insert(t.pengguna).values({ id: "second" });
+    for (let i = 0; i < 15; i++) {
+      const section = {
+        sectionKey: "key" + i,
+        sectionKind: "topic" as const,
+        slug: "section-" + i,
+        title: "Section",
+        learningObjective: "Learn",
+        orderIndex: i,
+        estimatedReadingMinutes: 1,
+      };
+      await testDb.insert(t.bagianArtikel).values([
+        { ...section, id: "previous-" + i, artikelId: "article", version: 1, status: "withdrawn" },
+        { ...section, id: "current-" + i, artikelId: "article:v2", version: 2, status: "published" },
+      ]);
+      await testDb
+        .insert(t.kemajuanBacaArtikel)
+        .values({
+          id: "progress-" + i,
+          penggunaId: "person",
+          artikelId: "article",
+          artikelVersion: 1,
+          bagianArtikelId: "previous-" + i,
+          maxReadPercent: 100,
+          timeSpentSeconds: 180,
+          completedAt: new Date("2026-01-01T00:00:00Z"),
+        });
+    }
+    const rowsBefore = await testDb.select().from(t.kemajuanBacaArtikel);
+    const hist = (
+      articleId: string,
+      version: number,
+      student = "person",
+      permissions: () => Promise<boolean> = async () => true,
+      courseId = "canon",
+    ) =>
+      readChapterReadingHistory(student, { id: articleId, version, courseId, chapterId: "bab" }, permissions, {
+        database: connection,
+        store: {},
+      });
+    const redirected = await read("old-link-v1");
+    expect(await hist(redirected!, 2)).toMatchObject({
+      sourceVersion: 1,
+      completedSections: 15,
+      unchangedCompletedSections: 1,
+      sections: {
+        "current-0": { relation: "unchanged", completed: true, timeSpentSeconds: 180 },
+        "current-1": { relation: "historic", completed: true, timeSpentSeconds: 180 },
+      },
+    });
+    expect(await hist("article:v2", 2)).toEqual(await hist(redirected!, 2));
+    expect(await hist("article", 1)).toBeUndefined();
+    expect(await hist("article:v2", 2, "second")).toBeUndefined();
+    expect(await hist("article:v2", 2, "person", async () => true, "foreign")).toBeUndefined();
+    let auth = 0;
+    expect(await hist("article:v2", 2, "person", async () => ++auth === 1)).toBeUndefined();
+    expect(await testDb.select().from(t.kemajuanBacaArtikel)).toEqual(rowsBefore);
+    await testDb
+      .insert(t.kemajuanBacaArtikel)
+      .values({
+        id: "new-completion",
+        penggunaId: "person",
+        artikelId: "article:v2",
+        artikelVersion: 2,
+        bagianArtikelId: "current-1",
+        maxReadPercent: 100,
+        timeSpentSeconds: 20,
+      });
+    expect(await hist("article:v2", 2)).toMatchObject({
+      sections: { "current-1": { relation: "historic", timeSpentSeconds: 180 } },
+    });
+    expect(
+      (await testDb.select().from(t.kemajuanBacaArtikel).where(eq(t.kemajuanBacaArtikel.artikelId, "article:v2")))[0]
+        .timeSpentSeconds,
+    ).toBe(20);
+
     await testDb.update(t.imporBundle).set({ status: "withdrawn" }).where(eq(t.imporBundle.id, "edition"));
     await testDb
       .update(t.publikasiBundle)
@@ -186,6 +272,12 @@ test("only an attested, authorized retired reader key follows the one live desce
     expect(await read("old-link-v1")).toBeNull();
     await episode("next", third, 5, 3, last, { id: "edition", checksum: dst });
     expect(await read("old-link-v1")).toBe("article:v3");
+    expect(await hist("article:v3", 3)).toMatchObject({
+      sourceVersion: 1,
+      completedSections: 15,
+      unchangedCompletedSections: 0,
+    });
+
     const [latestRow] = await testDb.select().from(t.imporBundle).where(eq(t.imporBundle.id, "next"));
     for (const badProfile of [undefined, "solution-collection.v5", "unknown"]) {
       await testDb

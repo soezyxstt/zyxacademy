@@ -1,3 +1,4 @@
+import { chapterProgressEvidenceSchema, type ChapterProgressEvidence } from "./chapter-progress-evidence";
 import { createHash } from "node:crypto";
 import { and, eq, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -40,9 +41,21 @@ const binding = z.object({
   courseId: text,
   chapterId: text,
 });
-const record = binding.extend({ schema: z.literal("chapter-reading-alias.v1"), pair }).strict();
+const record = binding
+  .extend({
+    schema: z.literal("chapter-reading-alias.v1"),
+    pair,
+    progressEvidence: chapterProgressEvidenceSchema.optional(),
+  })
+  .strict();
+const progressId = (course: string, logicalId: string) =>
+  aliasId(course, "progress-v1:" + logicalId).replace("chapter-route-", "chapter-progress-");
 type RecordV1 = z.infer<typeof record>;
-export type ChapterReadingAliasInput = z.infer<typeof binding> & { actorId: string; pairs: z.infer<typeof pair>[] };
+export type ChapterReadingAliasInput = z.infer<typeof binding> & {
+  actorId: string;
+  pairs: z.infer<typeof pair>[];
+  progressEvidence?: ChapterProgressEvidence;
+};
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Reader = Pick<Tx, "select" | "execute">;
 const entityType = "chapter_reading_alias";
@@ -196,11 +209,23 @@ async function verify(tx: Reader, b: RecordV1, install: boolean) {
 
 /** Call only from the same release transaction after successful publish AND withdrawal. */
 export async function installChapterReadingMigrationAliases(tx: Tx, input: ChapterReadingAliasInput) {
-  const { actorId, pairs, ...ids } = input;
+  const { actorId, pairs, progressEvidence, ...ids } = input;
   if (!actorId || pairs.length !== 2 || new Set(pairs.map((p) => p.kind)).size !== 2)
     throw new Error("CHAPTER_ALIAS_PAIR_REQUIRED");
   for (const p of pairs) {
-    const b = record.parse({ ...ids, schema: "chapter-reading-alias.v1", pair: p });
+    const b = record.parse({
+      ...ids,
+      schema: "chapter-reading-alias.v1",
+      pair: p,
+      ...(p.kind === "article" && progressEvidence ? { progressEvidence } : {}),
+    });
+    if (
+      b.progressEvidence &&
+      (b.progressEvidence.sourceChecksum !== b.sourceChecksum ||
+        b.progressEvidence.targetChecksum !== b.targetChecksum ||
+        new Set(b.progressEvidence.sections.map((s) => s.key)).size !== b.progressEvidence.sections.length)
+    )
+      throw new Error("CHAPTER_PROGRESS_EVIDENCE_IDENTITY");
     if (!(await verify(tx, b, true))) throw new Error("CHAPTER_ALIAS_INVALID_RELEASE");
     for (const route of new Set([p.oldId, ...(p.oldSlug ? [p.oldSlug] : [])])) {
       const id = aliasId(b.courseId, route);
@@ -244,6 +269,27 @@ export async function installChapterReadingMigrationAliases(tx: Tx, input: Chapt
       const stored = await entry(tx, b.courseId, route);
       if (!stored || JSON.stringify(stored) !== JSON.stringify(b)) throw new Error("CHAPTER_ALIAS_ROUTE_COLLISION");
     }
+    if (p.kind === "article") {
+      const id = progressId(b.courseId, p.logicalId),
+        provenanceType = "chapter_reading_progress";
+      await tx
+        .insert(auditMutasi)
+        .values({
+          id,
+          actorId,
+          entityType: provenanceType,
+          entityId: p.logicalId,
+          action,
+          afterSnapshot: b,
+          courseId: b.courseId,
+          correlationId: b.rootId,
+          outcome: "success",
+        })
+        .onConflictDoNothing({ target: auditMutasi.id });
+      const stored = await readChapterProgressBinding(tx, b.courseId, p.logicalId);
+      if (!stored || JSON.stringify(stored) !== JSON.stringify(b))
+        throw new Error("CHAPTER_PROGRESS_BINDING_COLLISION");
+    }
   }
 }
 
@@ -279,4 +325,35 @@ export async function resolveChapterReadingAlias(
   if (!b) return null;
   const target = await verify(tx, b, false);
   return target && allowed(target) ? target.id : null;
+}
+
+export async function readChapterProgressBinding(tx: Reader, courseId: string, logicalId: string) {
+  const [row] = await tx
+    .select({ binding: auditMutasi.afterSnapshot })
+    .from(auditMutasi)
+    .where(
+      and(
+        eq(auditMutasi.id, progressId(courseId, logicalId)),
+        eq(auditMutasi.entityType, "chapter_reading_progress"),
+        eq(auditMutasi.entityId, logicalId),
+        eq(auditMutasi.courseId, courseId),
+        eq(auditMutasi.action, action),
+        eq(auditMutasi.outcome, "success"),
+      ),
+    )
+    .limit(1);
+  const parsed = record.safeParse(row?.binding);
+  const b = parsed.success ? parsed.data : null;
+  if (!b || b.courseId !== courseId || b.pair.kind !== "article" || b.pair.logicalId !== logicalId) return null;
+  return b;
+}
+
+export async function verifyChapterProgressBinding(
+  tx: Reader,
+  b: NonNullable<Awaited<ReturnType<typeof readChapterProgressBinding>>>,
+  currentId: string,
+  chapterId: string,
+) {
+  const result = await verify(tx, b, false);
+  return result?.id === currentId && result.chapterId === chapterId;
 }

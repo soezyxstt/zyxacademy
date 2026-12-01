@@ -7,10 +7,35 @@ export const articleSectionProgressSchema = z.object({
   lastReadAt: z.iso.datetime({ offset: true }).nullable().optional(),
 });
 
+export const articleReadingHistorySchema = z.object({
+  sourceVersion: z.number().int().positive(),
+  completedSections: z.number().int().nonnegative(),
+  unchangedCompletedSections: z.number().int().nonnegative(),
+  retiredSections: z
+    .array(articleSectionProgressSchema.extend({ key: z.string(), title: z.string() }))
+    .max(256)
+    .optional(),
+  sections: z.record(z.string(), articleSectionProgressSchema.extend({ relation: z.enum(["unchanged", "historic"]) })),
+});
+export type ArticleReadingHistory = z.infer<typeof articleReadingHistorySchema>;
+
+/** Reader display only. Never pass inherited completion into receipts or mutation state. */
+export function hasDisplayedSectionCompletion(
+  current: z.infer<typeof articleSectionProgressSchema> | undefined,
+  historical: ArticleReadingHistory["sections"][string] | undefined,
+): boolean {
+  return Boolean(
+    current?.completed ||
+      (current?.maxReadPercent ?? 0) >= 90 ||
+      (historical?.relation === "unchanged" && historical.completed),
+  );
+}
+
 export const articleProgressSchema = z.object({
   articleId: z.string().min(1),
   articleVersion: z.number().int().positive(),
   sectionProgress: z.record(z.string(), articleSectionProgressSchema),
+  history: articleReadingHistorySchema.optional(),
 });
 
 export const articleProgressUpdateSchema = z.object({
@@ -53,10 +78,18 @@ export function createArticleVisit(sectionId: string) {
   let maxReadPercent = 0;
   return {
     sectionId,
-    tick() { elapsedSeconds += 1; },
-    observe(percent: number) { maxReadPercent = Math.max(maxReadPercent, percent); },
-    get elapsedSeconds() { return elapsedSeconds; },
-    get maxReadPercent() { return maxReadPercent; },
+    tick() {
+      elapsedSeconds += 1;
+    },
+    observe(percent: number) {
+      maxReadPercent = Math.max(maxReadPercent, percent);
+    },
+    get elapsedSeconds() {
+      return elapsedSeconds;
+    },
+    get maxReadPercent() {
+      return maxReadPercent;
+    },
     takeTime() {
       const elapsed = elapsedSeconds;
       elapsedSeconds = 0;
@@ -92,7 +125,11 @@ export function createArticleCompletions(initialProgress: Readonly<Record<string
         timeSpentSeconds: visit.takeTime(),
       };
     },
-    request(sectionId: string, intent: ArticleCompletionIntent, visit: ReturnType<typeof createArticleVisit> | null): ArticleProgressUpdate | null {
+    request(
+      sectionId: string,
+      intent: ArticleCompletionIntent,
+      visit: ReturnType<typeof createArticleVisit> | null,
+    ): ArticleProgressUpdate | null {
       const isRetry = attempted.has(sectionId);
       if (confirmed.has(sectionId) || pending.has(sectionId) || (intent === "scroll" && isRetry)) return null;
       pending.add(sectionId);
