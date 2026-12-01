@@ -1,3 +1,4 @@
+import {chapterReadingLocks} from "@/lib/bundle/chapter-reading-locks";
 import { isLearningBundle, isStandaloneSolutionBundle } from "@/lib/materials/article-v5";
 import { productExamScope } from "@/lib/materials/exam-product-scope";
 import { afterRevisionPublicationCommit, wasPublishedInPreviousRevision, revisionPublicationConnection, revisionPublicationTransaction, dispatchRevisionPublication, revisionPublicationVerification, inRevisionPublication, reusesRevisionProduct } from "@/lib/authoring/revision-publication-context";
@@ -121,6 +122,7 @@ function sortedById<T extends { id: string }>(rows: readonly T[]): T[] {
 // publisher and withdrawer takes the complete set in the same order.
 export async function productPublicationLockIdentities(tx: Tx, products: readonly ProductEntity[], dependencies: readonly ProductDependency[] = []): Promise<CanonicalLock[]> {
   const locks: CanonicalLock[] = products.map(product => ({ domain: "product", entityType: product.productType, entityId: targetId(product) }));
+  locks.push(...chapterReadingLocks(products));
   const sourceIds = new Set(products.flatMap(product => product.sourceRefs.map(source => source.sourceId)));
   const chunkIds = new Set(products.flatMap(product => product.sourceRefs.flatMap(source => source.excerptIds)));
   for (const product of products) for (const link of product.ideaLinks) locks.push({ domain: "idea", entityType: "idea", entityId: link.id });
@@ -752,6 +754,7 @@ export async function publishProductBundle(input: { importId: string; publishedB
   await assertAuthoringActor(revisionPublicationConnection(), input.publishedBy, { roles: ["admin"], error: "PRODUCT_BUNDLE_PUBLISH_FORBIDDEN", requireLegacyAdmin: true });
   const snapshot = await getProductBundleImport(input.importId);
   if (!snapshot) throw new Error("PRODUCT_BUNDLE_NOT_FOUND");
+  if (snapshot.validationReport.chapterReadingMigration) throw new Error("CHAPTER_MIGRATION_RELEASE_NOT_ENABLED");
   if (!/^[a-f0-9]{64}$/.test(input.expectedRevision ?? "") || input.expectedRevision !== snapshot.checksum) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
   if (input.solutionScope) assertSolutionImportScope(snapshot, null, input.solutionScope);
   if (snapshot.status === "published") {

@@ -1,3 +1,5 @@
+import {chapterReadingLocks} from "./chapter-reading-locks";
+import {lockCanonicalIdentities} from "@/lib/vectorize/canonical-locks";
 import { admittedProductProfile, assertProductImportProfile, isLearningBundle, isStandaloneSolutionBundle } from "@/lib/materials/article-v5";
 import { readExamProductScope } from "@/lib/materials/exam-product-scope";
 import { revisionPublicationConnection } from "@/lib/authoring/revision-publication-context";
@@ -209,9 +211,11 @@ export async function stageProductBundle(input: ProductStageInput) {
     await db.transaction(async (tx) => {
       await assertAuthoringActor(tx, input.requestedBy, { roles: ["admin"], error: "PRODUCT_BUNDLE_STAGE_FORBIDDEN", lock: true });
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.bundleId}))`);
-      const current = await tx.select({ id: imporBundle.id, checksum: imporBundle.checksum, status: imporBundle.status }).from(imporBundle).where(eq(imporBundle.bundleId, input.bundleId));
+      const current = await tx.select({ id: imporBundle.id, checksum: imporBundle.checksum, status: imporBundle.status }).from(imporBundle).where(eq(imporBundle.bundleId, input.bundleId)).orderBy(imporBundle.id).for("update");
       if (conflict ? current.length !== 1 || current[0].id !== conflict.id || current[0].checksum !== input.expectedPreviousChecksum || current[0].status !== "draft" : current.length !== 0) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
+      if (conflict?.validationReport.chapterReadingMigration) throw new Error("CHAPTER_MIGRATION_RESTAGE_REQUIRED");
       const targetImportId = conflict?.id ?? importId;
+      await lockCanonicalIdentities(tx,chapterReadingLocks(input.bundle.products));
       let preservedItemReviews: Array<typeof reviewItemBundle.$inferSelect> = [];
       const mutationAt = new Date();
       if (conflict) {

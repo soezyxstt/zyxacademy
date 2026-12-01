@@ -1,3 +1,4 @@
+import {chapterReadingLocks} from "@/lib/bundle/chapter-reading-locks";
 import { admittedProductProfile, isLearningImport, isSolutionImport } from "@/lib/materials/article-v5";
 import { readExamProductScope } from "@/lib/materials/exam-product-scope";
 import { createHash, randomUUID } from "node:crypto";
@@ -140,6 +141,7 @@ async function latestLive(rootImportId: string, connection: typeof db | Tx = db)
 
 /** Persist a new immutable revision and close only its preceding unpublished draft. */
 async function persistDraft(input: { actorId: string; kind: RevisionKind; source: Row; original: Bundle; operations: RevisionPatchOperation[]; derivedContentReviews?: DerivedContentReview[]; refreshPrintEvidence?: boolean; previous?: Row; selectedEntityIds?: string[]; restoreFrom?: Row; base?: Row; versionOverrides?: Record<string, number>; responseMode?: RevisionResponseMode }) {
+  if (input.source.status !== "published" && input.source.validationReport.chapterReadingMigration || input.restoreFrom?.validationReport.chapterReadingMigration && input.restoreFrom.status !== "published") throw new Error("CHAPTER_MIGRATION_RESTAGE_REQUIRED");
   const previousLineage = lineageOf(input.previous ?? input.source);
   const base = input.base ?? (input.source.status === "published" ? input.source : previousLineage ? await rowFor(previousLineage.baseImportId, previousLineage.baseRevision, input.kind) : input.source);
   const importId = `impor-${input.kind}-revision-${randomUUID()}`;
@@ -200,6 +202,7 @@ async function persistDraft(input: { actorId: string; kind: RevisionKind; source
     const source = await rowFor(input.source.id, input.source.checksum, input.kind, tx, true);
     if (identitySnapshot(source) !== identitySnapshot(input.source)) throw new Error("REVISION_STALE_CONTEXT");
     if (input.previous && !["draft", "validated", "approved", "rejected"].includes(source.status)) throw new Error("REVISION_DRAFT_REQUIRED");
+    if ("products" in bundle) await lockCanonicalIdentities(tx,chapterReadingLocks(bundle.products));
     const items = inventory(bundle);
     const products = "products" in bundle ? bundle.products : [];
     const article = products.find(product => product.productType === "article");
