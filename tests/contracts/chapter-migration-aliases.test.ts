@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import * as t from "@/db/schema";
@@ -197,18 +197,16 @@ test("only an attested, authorized retired reader key follows the one live desce
         { ...section, id: "previous-" + i, artikelId: "article", version: 1, status: "withdrawn" },
         { ...section, id: "current-" + i, artikelId: "article:v2", version: 2, status: "published" },
       ]);
-      await testDb
-        .insert(t.kemajuanBacaArtikel)
-        .values({
-          id: "progress-" + i,
-          penggunaId: "person",
-          artikelId: "article",
-          artikelVersion: 1,
-          bagianArtikelId: "previous-" + i,
-          maxReadPercent: 100,
-          timeSpentSeconds: 180,
-          completedAt: new Date("2026-01-01T00:00:00Z"),
-        });
+      await testDb.insert(t.kemajuanBacaArtikel).values({
+        id: "progress-" + i,
+        penggunaId: "person",
+        artikelId: "article",
+        artikelVersion: 1,
+        bagianArtikelId: "previous-" + i,
+        maxReadPercent: 100,
+        timeSpentSeconds: 180,
+        completedAt: new Date("2026-01-01T00:00:00Z"),
+      });
     }
     const rowsBefore = await testDb.select().from(t.kemajuanBacaArtikel);
     const hist = (
@@ -239,17 +237,15 @@ test("only an attested, authorized retired reader key follows the one live desce
     let auth = 0;
     expect(await hist("article:v2", 2, "person", async () => ++auth === 1)).toBeUndefined();
     expect(await testDb.select().from(t.kemajuanBacaArtikel)).toEqual(rowsBefore);
-    await testDb
-      .insert(t.kemajuanBacaArtikel)
-      .values({
-        id: "new-completion",
-        penggunaId: "person",
-        artikelId: "article:v2",
-        artikelVersion: 2,
-        bagianArtikelId: "current-1",
-        maxReadPercent: 100,
-        timeSpentSeconds: 20,
-      });
+    await testDb.insert(t.kemajuanBacaArtikel).values({
+      id: "new-completion",
+      penggunaId: "person",
+      artikelId: "article:v2",
+      artikelVersion: 2,
+      bagianArtikelId: "current-1",
+      maxReadPercent: 100,
+      timeSpentSeconds: 20,
+    });
     expect(await hist("article:v2", 2)).toMatchObject({
       sections: { "current-1": { relation: "historic", timeSpentSeconds: 180 } },
     });
@@ -258,6 +254,91 @@ test("only an attested, authorized retired reader key follows the one live desce
         .timeSpentSeconds,
     ).toBe(20);
 
+    const modules = {
+      db: { ...(await import("@/db")) },
+      auth: { ...(await import("@/lib/auth")) },
+      headers: { ...(await import("next/headers")) },
+      course: { ...(await import("@/lib/course-utils")) },
+      nativeSession: { ...(await import("@/app/api/native/student/_session")) },
+      read: { ...(await import("@/lib/student/native-published-reading")) },
+    };
+    let readSession = (): string | null => "person";
+    const resolveSession = () => {
+      const id = readSession();
+      return id ? { user: { id } } : null;
+    };
+    const policy = {
+      tier: "enrolled",
+      hasFullContentAccess: true,
+      hasCourseAccess: true,
+      capabilities: { canReadArticle: true },
+      scopedChapterIds: ["bab"],
+    };
+    mock.module("@/db", () => ({ ...modules.db, db: connection }));
+    mock.module("@/lib/auth", () => ({ ...modules.auth, auth: { api: { getSession: resolveSession } } }));
+    mock.module("next/headers", () => ({ ...modules.headers, headers: async () => new Headers() }));
+    mock.module("@/lib/course-utils", () => ({
+      ...modules.course,
+      getStudentCourseAccess: async () => ({ tier: "standard", policy }),
+    }));
+    mock.module("@/app/api/native/student/_session", () => ({
+      ...modules.nativeSession,
+      requireNativeStudent: async () => ({ userId: "person" }),
+    }));
+    mock.module("@/lib/student/native-published-reading", () => ({
+      ...modules.read,
+      loadNativePublishedReading: async (_: string, target: { materialId: string }) => ({
+        id: target.materialId,
+        revision: old,
+        structured: true,
+        data: { sections: [], version: 2 },
+      }),
+    }));
+    try {
+      const { NextRequest } = await import("next/server");
+      const { GET } = await import("@/app/api/student/articles/[articleId]/progress/route");
+      const { GET: nativeGET } = await import("@/app/api/native/student/reading/learning/route");
+      const get = (id: string, expected = "person", version = 2) =>
+        GET(
+          new NextRequest("https://staging.zyxacademy.com/api/progress?version=" + version, {
+            headers: { "x-student-id": expected },
+          }),
+          { params: Promise.resolve({ articleId: id }) },
+        );
+      expect((await get("old-link-v1")).status).toBe(404);
+      const fromOld = await get(redirected!);
+      expect(fromOld.status).toBe(200);
+      expect(fromOld.headers.get("cache-control")).toBe("private, no-store");
+      const body = await fromOld.json();
+      expect(body).toMatchObject({
+        articleId: "article:v2",
+        history: { completedSections: 15, unchangedCompletedSections: 1 },
+        sectionProgress: { "current-1": { completed: true, timeSpentSeconds: 20 } },
+      });
+      expect(body.sectionProgress).not.toHaveProperty("current-0");
+      expect(await (await get("article:v2")).json()).toEqual(body);
+      expect((await get("article:v2", "second")).status).toBe(409);
+      expect((await get("article:v2", "person", 1)).status).toBe(409);
+      const fromNative = await nativeGET(
+        new Request(
+          "https://staging.zyxacademy.com/api/native/student/reading/learning?" +
+            new URLSearchParams({ courseId: "canon", materialId: "article:v2", revision: old }),
+        ),
+      );
+      expect(await fromNative.json()).toEqual(body);
+      let authenticated = 0;
+      readSession = () => (++authenticated === 1 ? "person" : "second");
+      expect(await (await get("article:v2")).json()).not.toHaveProperty("history");
+      readSession = () => null;
+      expect((await get("article:v2")).status).toBe(401);
+    } finally {
+      mock.module("@/db", () => modules.db);
+      mock.module("@/lib/auth", () => modules.auth);
+      mock.module("next/headers", () => modules.headers);
+      mock.module("@/lib/course-utils", () => modules.course);
+      mock.module("@/app/api/native/student/_session", () => modules.nativeSession);
+      mock.module("@/lib/student/native-published-reading", () => modules.read);
+    }
     await testDb.update(t.imporBundle).set({ status: "withdrawn" }).where(eq(t.imporBundle.id, "edition"));
     await testDb
       .update(t.publikasiBundle)
