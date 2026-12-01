@@ -12,6 +12,7 @@ import { listStudentEnrollments, type StudentEnrollmentRecord } from "@/lib/stud
 import { loadStudentCourseCatalog } from "@/lib/student/course-catalog-view-data";
 import { getDashboardCourseMaterialsBatch } from "@/lib/student/dashboard-materials";
 import { loadCourseMaterialData } from "@/lib/student/course-material-list";
+import { resolveChapterReadingAlias } from "@/lib/authoring/chapter-migration-aliases";
 import { findCanonicalDetail, findLegacyMaterialDetail } from "@/lib/student/canonical-material-detail";
 import { resolveAuthBaseUrl } from "@/lib/auth-site-url";
 import { nativeMaterialPdfSource } from "@/lib/student/native-material-pdf-source";
@@ -244,7 +245,14 @@ export async function loadNativeCourseData(studentId: string, query: LearningQue
   }
 
   if (query.view === "material-detail") {
-    const canonical = access.canonicalCourseId ? await findCanonicalDetail(access.canonicalCourseId, query.materialId) : null;
+    let canonical = access.canonicalCourseId ? await findCanonicalDetail(access.canonicalCourseId, query.materialId) : null;
+    if (!canonical) {
+      const material = await findLegacyDetail(studentId, query.materialId, course, access);
+      if (material) return { view: "material-detail", course: courseCard, material };
+      const target = access.canonicalCourseId && await resolveChapterReadingAlias(access.canonicalCourseId,query.materialId,
+        ({kind,chapterId})=>canAccessCourseContent(access.policy,kind,[chapterId]));
+      if (target && access.canonicalCourseId) canonical = await findCanonicalDetail(access.canonicalCourseId,target);
+    }
     if (canonical && "ambiguous" in canonical) return { status: 404 };
     if (canonical) {
       const locked = !canAccessCourseContent(access.policy, canonical.policyKind, canonical.examScope?.chapterIds ?? [canonical.chapterId]);
@@ -268,8 +276,7 @@ export async function loadNativeCourseData(studentId: string, query: LearningQue
       };
     }
 
-    const material = await findLegacyDetail(studentId, query.materialId, course, access);
-    return material ? { view: "material-detail", course: courseCard, material } : { status: 404 };
+    return { status: 404 };
   }
 
   const data = await loadCourseMaterialData({ id, studentId, course });

@@ -94,18 +94,34 @@ mock.module("@/app/(student)/dashboard/dashboard-sections", () => ({
 mock.module("@/lib/env", () => ({ env: { FEATURE_LIVE: "0" } }));
 mock.module("@/lib/whatsapp-admin", () => ({ getWhatsAppAdminChatHref: () => null }));
 
+let aliasChapter: string | null = null;
+const aliasLookup = mock(async (_courseId:string, oldKey:string, allowed:(r:{kind:"article";chapterId:string;legacyChapterId:null})=>boolean) => {
+  if (oldKey!=="old-link" || !aliasChapter || !allowed({kind:"article",chapterId:aliasChapter,legacyChapterId:null})) return null;
+  rows.set(artikel,[{id:"article:v8",title:"Turunan",chapterId:aliasChapter,examScope:null,version:8}]);
+  return "article:v8";
+});
+mock.module("@/lib/authoring/chapter-migration-aliases",()=>({resolveChapterReadingAlias:aliasLookup}));
+
 const { loadNativeCourseData } = await import("@/lib/student/native-course-data");
 const detail = (materialId: string) => loadNativeCourseData(student, { view: "material-detail", courseId: course.id, materialId });
 
 beforeEach(() => {
   rows.clear();
   queries.clear();
+  aliasChapter=null; aliasLookup.mockClear();
   resolveAccess.mockClear();
   readSummary.mockClear();
   readList.mockClear();
 });
 
 describe("native Student material metadata", () => {
+  test("an authorized retired deep link supplies the current physical reading ID; rejected chapters expose no target",async()=>{
+    aliasChapter="free-chapter";
+    expect(await detail("old-link")).toMatchObject({view:"material-detail",material:{id:"article:v8",locked:false,nativeReading:"article"}});
+    expect(aliasLookup).toHaveBeenCalledWith(course.canonicalId,"old-link",expect.any(Function));
+    rows.clear();aliasChapter="paid-chapter";
+    expect(await detail("old-link")).toEqual({status:404});
+  });
   test("projects chapter numbers and canonical cover eligibility within the existing access grant", async () => {
     resolveAccess.mockResolvedValueOnce(previewAccess);
     const cover = (id: string) => `/api/courses/${course.id}/material/${id}/cover.svg`;
