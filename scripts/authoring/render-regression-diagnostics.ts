@@ -23,7 +23,7 @@ export function inspectAuthoringTex(input: unknown): AuthoringRenderIssue[] {
         if (/markdown$/i.test(key)) {
           // Only math spans, not tabs/line breaks in surrounding prose or tables.
           // Match a backslash-escaped dollar *within* a formula without ending the span.
-          const math = /(?<!\\)\$\$([\s\S]*?)\$\$|\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)|(?<![\\$])\$((?:\\.|\n(?:abla|eq|ewline)\b|[^$\r\n])+?)\$(?!\$)/g;
+          const math = /(?<!\\)\$\$([\s\S]*?)\$\$|\\\[([\s\S]*?)\\\]|\\\(([\s\S]*?)\\\)|(?<![\\$])\$((?:\\.|\n(?:abla|eq|ewline)\b|\r(?:ho|ight)\b|[^$\r\n])+?)\$(?!\$)/g;
           for (const [index, match] of [...field.matchAll(math)].entries())
             inspectFormula(match[1] ?? match[2] ?? match[3] ?? match[4], `${fieldPath}.math[${index}]`);
         }
@@ -64,14 +64,17 @@ export function inspectPrintFormulaBounds(): PrintFormulaObservation {
     for (let scope = formula.parentElement; scope && scope !== document.body; scope = scope.parentElement) {
       const styles = getComputedStyle(scope);
       const known = [".formula-display", ".diktat-unit", ".diktat-table", ".diktat"].find(selector => scope!.matches(selector));
-      if ((!known && !/^(?:hidden|clip|scroll|auto)$/.test(styles.overflowX)) || scope.clientWidth < 1) continue;
+      if ((!known && !/^(?:hidden|clip|scroll|auto)$/.test(styles.overflowX))) continue;
       const frame = scope.getBoundingClientRect();
       // Glyph rects are viewport coordinates; client metrics are untransformed CSS pixels.
       // Normalize axis-aligned CSS scale/zoom before comparing with getClientRects().
-      const scale = frame.width / scope.offsetWidth;
-      if (!Number.isFinite(scale) || scale <= 0) continue;
-      const low = frame.left + scope.clientLeft * scale;
-      const width = scope.clientWidth * scale;
+      const cssBox = scope.offsetWidth > 0 && scope.clientWidth > 0;
+      const scale = cssBox ? frame.width / scope.offsetWidth : 1;
+      // SVG/foreignObject clip ancestors have no offsetWidth. Their rendered
+      // bounding rect already expresses the viewport aperture.
+      const low = frame.left + (cssBox ? scope.clientLeft * scale : 0);
+      const width = cssBox ? scope.clientWidth * scale : frame.width;
+      if (width < 1) continue;
       const high = low + width;
       if (low - left > 1 || right - high > 1) {
         clipped.push({ index, container: known ?? styles.overflowX,
@@ -95,16 +98,19 @@ export function inspectReaderFormulaReachability(): PrintFormulaObservation {
     let right = Math.max(...glyphs.map(rect => rect.right));
     for (let scope = formula.parentElement; scope && scope !== document.body; scope = scope.parentElement) {
       const styles = getComputedStyle(scope);
-      if (!/^(?:hidden|clip|scroll|auto)$/.test(styles.overflowX) || scope.clientWidth < 1) continue;
+      if (!/^(?:hidden|clip|scroll|auto)$/.test(styles.overflowX)) continue;
       const frame = scope.getBoundingClientRect();
       // Glyph rects are viewport coordinates; client metrics are untransformed CSS pixels.
       // Normalize axis-aligned CSS scale/zoom before comparing with getClientRects().
-      const scale = frame.width / scope.offsetWidth;
-      if (!Number.isFinite(scale) || scale <= 0) continue;
-      const low = frame.left + scope.clientLeft * scale;
-      const width = scope.clientWidth * scale;
+      const cssBox = scope.offsetWidth > 0 && scope.clientWidth > 0;
+      const scale = cssBox ? frame.width / scope.offsetWidth : 1;
+      // SVG/foreignObject clip ancestors have no offsetWidth. Their rendered
+      // bounding rect already expresses the viewport aperture.
+      const low = frame.left + (cssBox ? scope.clientLeft * scale : 0);
+      const width = cssBox ? scope.clientWidth * scale : frame.width;
+      if (width < 1) continue;
       const high = low + width;
-      const scrollable = /^(?:scroll|auto)$/.test(styles.overflowX);
+      const scrollable = cssBox && /^(?:scroll|auto)$/.test(styles.overflowX);
       const span = scrollable ? Math.max(0, scope.scrollWidth - scope.clientWidth) * scale : 0;
       // RTL scroll origins are at the right edge (scrollLeft runs from -span to zero).
       // The geometry is at current scrollLeft, so find both ends of the user's range.

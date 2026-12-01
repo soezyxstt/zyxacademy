@@ -20,6 +20,8 @@ test("Markdown inspects plain math fields/spans but allows actual Unicode and or
   expect(inspectAuthoringTex(unescapedInline)).toEqual([
     { code: "PREVIEW_TEX_CONTROL_CHARACTER", path: "bodyMarkdown.math[0]" },
   ]);
+  const unescapedRho = JSON.parse(String.raw`{"bodyMarkdown":"$a+\rho$"}`);
+  expect(inspectAuthoringTex(unescapedRho)[0]?.code).toBe("PREVIEW_TEX_CONTROL_CHARACTER");
   expect(inspectAuthoringTex({ bodyMarkdown: "Harga $12.\n\nRumusan berikutnya $x=2$." })).toEqual([]);
 });
 

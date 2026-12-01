@@ -130,6 +130,18 @@ try {
   const scaledReaderProbe = await reader.evaluate(inspectReaderFormulaReachability);
   assert.ok(scaledReaderProbe.inspected > 0);
   assert.deepEqual(scaledReaderProbe.clipped, [], "CSS scale is not clipping when both boxes scale together");
+  await reader.setContent(`<!doctype html><meta charset="utf-8"><main>
+    <svg width="100" height="50" style="overflow:hidden"><foreignObject width="100" height="50" style="overflow:visible">
+      <div xmlns="http://www.w3.org/1999/xhtml">${actualFormula}</div>
+    </foreignObject></svg></main>`);
+  await reader.evaluate(() => {
+    const box = document.querySelector<HTMLElement>("foreignObject .katex-html")!;
+    const glyph = box.querySelector<HTMLElement>(".base")!;
+    box.replaceChildren(glyph);
+    glyph.style.cssText = "display:block;width:130px;overflow:hidden";
+  });
+  const svgReaderProbe = await reader.evaluate(inspectReaderFormulaReachability);
+  assert.ok(svgReaderProbe.clipped.some(clip => clip.rightPixels >= 29), "SVG viewport clipping must stay observable");
   // Match MathRegion's actual data marker and CSS in a separate, bounded probe.
   // A persistent gradient can hide physical glyphs even with zero bounds violations.
   await reader.setContent(`<!doctype html><meta charset="utf-8">
@@ -190,7 +202,7 @@ try {
     article: { id: article.id, generationHash: article.generationHash, schemaVersion: article.schemaVersion },
     diktat: { id: diktat.id, generationHash: diktat.generationHash, schemaVersion: diktat.schemaVersion },
     diagnosticChecks: { visualReview: "not_performed", profile, maxPages, formulas, probes: { clippedWithoutPageOverflow: clippedProbe.clipped, rawPdfText: rawProbe, overBudgetPdfPages: invalidTextPdf.pageCount,
-      mobileReader: { intentionalScroll: scrollReaderProbe, hiddenGlyphs: hiddenReaderProbe, beforeScrollOrigin: negativeReaderProbe, scaledWithoutClipping: scaledReaderProbe, terminalFade: fadeProbe } } },
+      mobileReader: { intentionalScroll: scrollReaderProbe, hiddenGlyphs: hiddenReaderProbe, beforeScrollOrigin: negativeReaderProbe, scaledWithoutClipping: scaledReaderProbe, svgClipping: svgReaderProbe, terminalFade: fadeProbe } } },
     outputs: { browser: browser.version(), printHtmlSha256: sha256(html), pdfSha256: sha256(pdf), pageCount: inspected.pageCount, byteLength: pdf.length },
   };
   await writeFile(path.join(out, "qa-manifest.json"), JSON.stringify(report, null, 2) + "\n");
