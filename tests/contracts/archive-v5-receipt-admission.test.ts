@@ -59,6 +59,7 @@ describe("disabled synthetic native archive receipt repository", () => {
     expect(await read(repo, "staging", {...key,questionId:"other"})).toBeNull();
     expect(await read(repo, "staging", {...key,courseId:"ma1101"})).toBeNull();
     expect(await read(repo, "staging", {...key,receipt:{active:true}})).toBeNull();
+    expect(await read(repo, "staging", Object.create(key))).toBeNull();
     expect(repo.readCurrentForSession).not.toHaveBeenCalled();
   });
   test("evidence and decisions bind exact source revisions, figure bytes and reasoning", async () => {
@@ -84,6 +85,16 @@ describe("disabled synthetic native archive receipt repository", () => {
       s => s.currentAdminIds.push(s.receipt.authorId) && (s.receipt.approvedBy.actorId=s.receipt.authorId),
       s => s.now=149, s => s.now=450, s => s.receipt.expiresAt=501,
     ]);
+  });
+  test("rejects unchecked prototypes and accessors without invoking them", async () => {
+    const seeded = fixture();
+    expect(await project({...seeded,receipt:Object.create(seeded.receipt)})).toBeNull();
+    expect(await project(Object.create(seeded))).toBeNull();
+    expect(await project({...seeded,access:Object.create(seeded.access)})).toBeNull();
+    let accessed = false;
+    const accessor = Object.defineProperty({...seeded}, "receipt", { enumerable:true, get() { accessed = true; return seeded.receipt; } });
+    expect(await project(accessor)).toBeNull();
+    expect(accessed).toBe(false);
   });
   test("reads the latest revocation state on every call and keeps legacy on repository failure", async () => {
     const seeded = fixture();
