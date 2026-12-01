@@ -1,0 +1,35 @@
+name: Synthetic Article V5 and Diktat PDF QA
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/synthetic-article-v5-pdf-qa.yml"
+      - "scripts/authoring/ci-article-v5-pdf-qa.ts"
+      - "tests/fixtures/authoring/article-v5-mixed.json"
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: '1.3.14'
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bunx --no-install playwright install --with-deps chromium
+      - name: Render synthetic data with no application credentials
+        run: bun scripts/authoring/ci-article-v5-pdf-qa.ts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: synthetic-article-v5-diktat-pdf-qa-not-publication-evidence
+          path: artifacts/article-v5-runner-qa/
+          if-no-files-found: warn
+          retention-days: 7

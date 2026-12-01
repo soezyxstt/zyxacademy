@@ -246,7 +246,8 @@ export async function runDraftPreview(args = process.argv.slice(2)) {
             observation.errors.forEach(code => problem(code, code));
             if (observation.height > 30_000) { problem("PREVIEW_DOCUMENT_TOO_TALL", "Split this draft into shorter articles before capturing the full document"); continue; }
             const filename = `${stem}-${viewport.width}-${theme}.png`;
-            await page.screenshot({ path: path.join(directory, filename), fullPage: true, animations: "disabled" });
+            // Full-height screenshots with multiple mounted diagrams can exceed the normal 15 s interaction budget on shared CPU.
+            await page.screenshot({ path: path.join(directory, filename), fullPage: true, animations: "disabled", timeout: 60_000 });
             report.captures.push({ productId: product.id, path: path.relative(output, path.join(directory, filename)), kind: "screenshot", viewport, theme });
             await writeFile(path.join(directory, `${stem}-${viewport.width}-${theme}.json`), JSON.stringify(observation, null, 2), { mode: 0o600 });
           }
