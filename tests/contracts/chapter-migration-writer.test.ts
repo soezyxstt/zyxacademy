@@ -63,7 +63,7 @@ test("real MA3-shaped V3 to V5/V4 stage: exact draft selection, stale-after-uplo
     ch = a.chapterId!;
   await testDb.insert(t.user).values({ id: actor, name: "Operator", email: "actor@example.test", role: "admin" });
   await provisionPenggunaForNewUser({ id: actor, role: "admin" });
-  await testDb.insert(t.courses).values({ id: "legacy", title: "MA", category: "MA" });
+  await testDb.insert(t.courses).values({ id: "legacy", title: "MA", category: "Matematika" });
   await testDb.insert(t.mataKuliah).values({ id: course, legacyCourseId: "legacy", title: "MA", code: "MA" });
   await testDb.insert(t.chapters).values({ id: "old-ch", courseId: "legacy", title: "Bab", orderIndex: 3 });
   await testDb
