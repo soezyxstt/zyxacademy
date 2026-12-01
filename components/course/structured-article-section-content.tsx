@@ -1,4 +1,5 @@
 "use client";
+import { investigationStages, validInvestigation } from "@/lib/materials/article-v5";
 
 import type React from "react";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
@@ -32,6 +33,8 @@ function getBlockMetadata(blockType: string, t: ReturnType<typeof useTranslation
         containerClass: "border-l-2 border-primary/40",
         badgeClass: "text-primary",
       };
+    case "guided_investigation":
+      return { label: t("articleReader.investigation.title"), icon: Layers, containerClass: "", badgeClass: "text-primary" };
     case "prior_knowledge_activation":
       return {
         label: t("articleReader.blockTypes.priorKnowledge"),
@@ -203,6 +206,17 @@ export function StructuredArticleSectionContent({
       <div className="space-y-4">
         {section.blocks.map((block, blockIndex) => {
           const renderBlock = () => {
+          if (block.blockType === "guided_investigation" && block.parts && validInvestigation(block.parts)) {
+            return <section id={`block-${block.id}`} aria-labelledby={`investigation-${block.id}`} data-block-type="guided_investigation" className="min-w-0 scroll-mt-24 space-y-5">
+              <h3 id={`investigation-${block.id}`} className="font-heading text-reading-major font-bold"><MathText>{block.title || t("articleReader.investigation.title")}</MathText></h3>
+              <ol className="min-w-0 space-y-5">
+                {block.parts.map((part, i) => <li key={part.id} className="min-w-0 space-y-2 border-s-2 border-border ps-3 sm:ps-5">
+                  <h4 className="font-semibold text-foreground">{t(`articleReader.investigation.${investigationStages[i]}`)}</h4>
+                  <ArticleParts parts={[part]} visuals={block.visuals} />
+                </li>)}
+              </ol>
+            </section>;
+          }
           if (block.blockType === "worked_example" && block.workedExample) {
             const additional = collapsedChecks && section.blocks.slice(0, blockIndex).some(previous => previous.blockType === "worked_example");
             const exampleContent = (

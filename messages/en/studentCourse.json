@@ -316,6 +316,7 @@
       "verbalRepresentation": "Conceptual representation",
       "workedExample": "Worked example"
     },
+    "investigation": {"title":"Guided investigation","predict":"Make a prediction","explore":"Explore the visual","explain":"Explain the relationship","verify":"Solve and verify"},
     "chapter": "Chapter",
     "chapterEnd": "End of chapter",
     "chapterComplete": "Chapter complete",

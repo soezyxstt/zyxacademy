@@ -4,9 +4,21 @@ Withdrawal uses `authoring.withdraw_product_bundle` with the observed checksum, 
 
 Status: `ACTIVE`, local source contract. V5 is an always-on, standalone learning profile. It does not alter V2 assessment solutions or V3/V4 Article and Diktat gates. Local implementation and generated migration do not establish deployment or live publication.
 
+## V5 Articles: author a real investigation
+
+When V5 is requested for Articles, select `schemaVersion: "article.v5"` on every Article in the typed draft. In a raw archive, use `product-bundle.v5`. A V5 learning bundle may include V4 Diktats and flashcards; a solution collection always has its own separate V5 bundle. Never relabel existing bytes.
+
+A `guided_investigation` block teaches a concept in four authored parts, in order:
+1. `markdown`: ask for a concrete prediction; identify the parameter or feature to inspect.
+2. `visual_ref`: link to an admitted, accessible model. Prefer manipulable 3D for a spatial relationship; never use 3D just for decoration.
+3. `markdown`: explain what changes and why, including a nonvisual way to infer the same result.
+4. `worked_example`: lead from the observation through sourced reasoning, typed math as applicable, and an independent check. Include units, a limiting case or a numerical countercheck where appropriate.
+
+Verify the exact learning revision; inspect the reader on mobile and desktop, test actual controls, math and fallback. Have a separate reviewer check the content before publication. For a paired Diktat retain PDF gates; for UTS/UAS retain explicit exam scope. The existing ordered-parts marker denotes its codec only; the stored payload retains the actual Article schema. Older profiles remain readable. Do not use solution collection approval tools for a V5 Article.
+
 ## Envelope and validation
 
-The manifest uses `product-bundle.v5`, the ordinary Product manifest and ZIP checksum rules, and exactly one product. Its `productType` is `solution_collection` and its `schemaVersion` is `solution_collection.v1`. The product has the existing Product identity, version, status, creator, Idea links, source references, source hash and generation hash, plus required `chapterId`, `title` and `collection`. The collection uses the strict schema in `lib/materials/solution-collection.ts`, including `release: released_learning_content`. Its ID, title, course ID and chapter ID must match the enclosing product. Course and chapter titles must also match the current canonical records at publication. The collection schema permits an empty reader state, but V5 rejects an empty collection.
+The manifest uses `product-bundle.v5`, the ordinary Product manifest and ZIP checksum rules, and exactly one product for the solution-collection profile. Its `productType` is `solution_collection` and its `schemaVersion` is `solution_collection.v1`. The product has the existing Product identity, version, status, creator, Idea links, source references, source hash and generation hash, plus required `chapterId`, `title` and `collection`. The collection uses the strict schema in `lib/materials/solution-collection.ts`, including `release: released_learning_content`. Its ID, title, course ID and chapter ID must match the enclosing product. Course and chapter titles must also match the current canonical records at publication. The collection schema permits an empty reader state, but V5 rejects an empty collection.
 
 `generationHash` is SHA-256 of `deterministicProductSerialization` of the parsed product without `generationHash`. Dependencies must all target that exact product ID, version and hash. Each declared Idea and source material requires a matching `UP_TO_DATE` dependency with its version and hash; unrelated or product dependencies are rejected. Each source reference contains the source version, checksum and excerpt IDs. Publication rechecks active source materials, excerpt ownership and version, published Idea versions and hashes, and course scope under transaction locks. The review of problem and solution provenance is separate from these machine references and does not establish rights automatically.
 
