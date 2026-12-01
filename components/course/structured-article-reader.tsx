@@ -708,14 +708,14 @@ function StructuredArticleReaderContent({
   };
 
   const handleNextMaterial = () => {
-    completeRemaining();
+    if (!history) completeRemaining();
     if (nextMaterial?.href) {
       router.push(nextMaterial.href);
     }
   };
 
   const handlePrevMaterial = () => {
-    completeRemaining();
+    if (!history) completeRemaining();
     if (prevMaterial?.href) {
       router.push(prevMaterial.href);
     }

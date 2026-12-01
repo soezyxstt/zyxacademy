@@ -33,6 +33,8 @@ export function useArticleReadingProgress({ article, studentId, courseId, active
     ...options,
     enabled: canSave,
     initialDataUpdatedAt: 0,
+    refetchOnMount: "always",
+    // The write path needs a successful signed-in GET even when the display cache is fresh.
     initialData: canSave ? {
       articleId: article.id,
       articleVersion: article.version,
