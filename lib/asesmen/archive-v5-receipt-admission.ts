@@ -34,6 +34,10 @@ const receiptSchema = z.strictObject({
   notBefore: time, expiresAt: time,
 });
 const asset = z.strictObject({ immutableKey: id, contentDigest: sha });
+const activeGrant = z.strictObject({
+  grantId: id, key: keySchema, kind: z.enum(["problem", "solution", "figures"]), audience: z.literal(scope),
+  environment: z.literal("staging"), ownerRef: id, sourceDigest: sha, expiresAt: time,
+});
 const sourceGrant = z.strictObject({ grantId: id, sourceDigest: sha, ownerRef: id });
 const evidenceSchema = z.strictObject({
   key: keySchema, binding, audience: z.literal(scope), environment: z.literal("staging"),
@@ -50,7 +54,7 @@ const snapshotSchema = z.strictObject({
   exam: nativeExam, slot: nativeSlot, nativeAssets: z.array(asset).min(1).max(50),
   version: revision, candidate: z.json(),
   evidence: evidenceSchema, receipt: receiptSchema,
-  activeReceiptId: id, revokedAt: time.nullable(), activeGrantIds: z.array(id).max(150),
+  activeReceiptId: id, revokedAt: time.nullable(), currentGrants: z.array(activeGrant).length(3),
   currentAcademicReviewerIds: z.array(id).max(50), currentAdminIds: z.array(id).max(50),
 });
 
@@ -79,10 +83,17 @@ function admission(s: ConsistentArchiveSnapshot, key: ArchiveKey) {
       digest(r.key) !== digest(key) || digest(e.key) !== digest(key) ||
       exam.id !== key.examId || exam.courseId !== key.courseId || slot.questionId !== key.questionId ||
       slot.examId !== key.examId || slot.courseId !== key.courseId) return null;
-  // Require explicit immutable asset evidence; aliases, unsigned file identifiers or missing grants cannot opt a slot in.
+  // Keep separate repository authorities for per-kind grants and content-addressed native media.
   if (new Set(s.nativeAssets.map(a => a.immutableKey)).size !== s.nativeAssets.length ||
-      [e.problem.grantId, e.solution.grantId, e.figures.grantId].some(id => !s.activeGrantIds.includes(id)) ||
-      new Set([e.problem.grantId, e.solution.grantId, e.figures.grantId]).size !== 3) return null;
+      s.nativeAssets.some(a => a.immutableKey !== `sha256:${a.contentDigest}`) ||
+      new Set(s.currentGrants.map(g => g.grantId)).size !== 3) return null;
+  for (const kind of ["problem", "solution", "figures"] as const) {
+    const asserted = e[kind];
+    const current = s.currentGrants.find(g => g.grantId === asserted.grantId);
+    if (!current || digest(current.key) !== digest(key) || current.kind !== kind ||
+        current.ownerRef !== asserted.ownerRef || current.sourceDigest !== asserted.sourceDigest ||
+        current.expiresAt <= now || current.expiresAt < r.expiresAt) return null;
+  }
   const actual = {
     revision: s.version,
     nativeExamDigest: digest(exam),
