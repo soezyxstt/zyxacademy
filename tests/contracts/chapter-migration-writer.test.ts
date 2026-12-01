@@ -323,6 +323,48 @@ test("real MA3-shaped V3 to V5/V4 stage: exact draft selection, stale-after-uplo
   expect(await testDb.select().from(t.imporBundle).orderBy(t.imporBundle.id)).toEqual(unchanged);
   objects.set(created.sourceUriOrKey, good);
   expect(await stageChapterReadingMigration(exact)).toEqual({ ...staged, created: false });
+  const { rehearseChapterMigrationCutover } = await import("@/lib/authoring/chapter-migration-cutover");
+  const rehearsal = await rehearseChapterMigrationCutover(staged.importId, staged.checksum);
+  expect(rehearsal.publicationAuthorized).toBe(false);
+  expect(rehearsal.binding).toMatchObject({
+    sourceImportId: "live",
+    targetImportId: staged.importId,
+    rootId: "live",
+    courseId: course,
+    chapterId: ch,
+    pairs: [
+      { kind: "article", oldId: a.id, newId: a.id + ":v2", oldSlug: a.slug },
+      { kind: "diktat", oldId: d.id, newId: d.id + ":v2" },
+    ],
+  });
+  const [targetItem] = await testDb
+    .select()
+    .from(t.itemImporBundle)
+    .where(eq(t.itemImporBundle.imporBundleId, staged.importId));
+  await testDb
+    .update(t.itemImporBundle)
+    .set({ entityHash: "e".repeat(64) })
+    .where(eq(t.itemImporBundle.id, targetItem.id));
+  await expect(rehearseChapterMigrationCutover(staged.importId, staged.checksum)).rejects.toThrow(
+    "CANDIDATE_INVENTORY",
+  );
+  await testDb
+    .update(t.itemImporBundle)
+    .set({ entityHash: targetItem.entityHash })
+    .where(eq(t.itemImporBundle.id, targetItem.id));
+  await testDb
+    .insert(t.imporBundle)
+    .values({
+      id: "competing",
+      bundleId: "new-draft",
+      ...base,
+      status: "draft",
+      checksum: "8".repeat(64),
+      validationReport: { revisionLineage: { rootImportId: "live" } },
+    });
+  await expect(rehearseChapterMigrationCutover(staged.importId, staged.checksum)).rejects.toThrow("COMPETING_DRAFT");
+  await testDb.delete(t.imporBundle).where(eq(t.imporBundle.id, "competing"));
+  expect(await rehearseChapterMigrationCutover(staged.importId, staged.checksum)).toEqual(rehearsal);
   expect(created).toMatchObject({
     status: "draft",
     version: 5,
