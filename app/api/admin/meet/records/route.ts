@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
-import { env } from "@/lib/env";
 import { hasPeran } from "@/lib/auth/authorization";
 import { listConferenceRecords, getCompleteMeetingAnalytics } from "@/lib/google-meet";
 import { db } from "@/db";
@@ -67,7 +66,7 @@ export async function GET(req: Request) {
       })
     );
 
-    if (env.FEATURE_DRIVE_EDITOR_SYNC === "1" && driveItems.size > 0) {
+    if (driveItems.size > 0) {
       await grantAdminEditorAccessToDriveItems([...driveItems]);
     }
 

@@ -693,7 +693,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
   const pedagogyMode = resolvePedagogyExecutionMode({
     requestedMode: params.pedagogyMode,
     environment: zyraRuntimeEnv.ZYX_ENVIRONMENT,
-    configuredShadowUserId: zyraRuntimeEnv.STAGING_ZYRA_PEDAGOGY_USER_ID,
+    configuredShadowUserId: undefined,
     userId: studentId,
   });
   if (pedagogyMode === "shadow" && (!params.pedagogyShadowRunId || !params.pedagogyShadowCaseId)) {
@@ -949,7 +949,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
   const remoteCacheEnabled = conversation.length === 0 && !hasImages
     && accessTier !== "free"
     && !hasPageContext
-    && zyraRuntimeEnv.FEATURE_ZYRA_SEMANTIC_CACHE_V1 === "1"
+    && Boolean(zyraRuntimeEnv.ZYRA_CONTROL_PLANE_URL)
     && classification.action === "retrieve"
     && retrieved.length > 0
     && attemptState === "none";

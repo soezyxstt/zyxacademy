@@ -145,41 +145,11 @@ describe("CP3B Admin Course Workspace Review Materi Contract", () => {
     });
   });
 
-  describe("Global review route compatibility redirects (CP6 cleanup)", () => {
-    test("converts global review route to compatibility redirect", () => {
-      const pagePath = `${globalReviewRoot}/page.tsx`;
-      expect(existsSync(pagePath)).toBe(true);
-
-      const content = source(pagePath);
-      expect(content).toContain("assertAdmin");
-      expect(content).toContain("resolveCourseIdentity");
-      expect(content).toContain('redirect("/admin/courses")');
-      expect(content).toContain("/review");
-      expect(content).not.toContain("<MaterialWorkspace");
-    });
-
-    test("converts global idea detail route to server-side resolving redirect", () => {
-      const pagePath = `${globalReviewRoot}/idea/[slug]/page.tsx`;
-      expect(existsSync(pagePath)).toBe(true);
-
-      const content = source(pagePath);
-      expect(content).toContain("assertAdmin");
-      expect(content).toContain("resolveBundleCourseIdentity");
-      expect(content).toContain("notFound()");
-      expect(content).toContain("/review/idea/");
-      expect(content).not.toContain("<MaterialWorkspace");
-    });
-
-    test("converts global product detail route to server-side resolving redirect", () => {
-      const pagePath = `${globalReviewRoot}/product/[slug]/page.tsx`;
-      expect(existsSync(pagePath)).toBe(true);
-
-      const content = source(pagePath);
-      expect(content).toContain("assertAdmin");
-      expect(content).toContain("resolveBundleCourseIdentity");
-      expect(content).toContain("notFound()");
-      expect(content).toContain("/review/product/");
-      expect(content).not.toContain("<MaterialWorkspace");
+  describe("Global review route cleanup", () => {
+    test("removes legacy global review redirect routes", () => {
+      expect(existsSync(`${globalReviewRoot}/page.tsx`)).toBe(false);
+      expect(existsSync(`${globalReviewRoot}/idea/[slug]/page.tsx`)).toBe(false);
+      expect(existsSync(`${globalReviewRoot}/product/[slug]/page.tsx`)).toBe(false);
     });
   });
 

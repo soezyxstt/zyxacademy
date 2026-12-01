@@ -30,7 +30,7 @@ jobs:
       contents: read
       id-token: write
     env:
-      QUEUE_PROVIDER: ${{ vars.QUEUE_PROVIDER || 'inngest' }}
+      QUEUE_PROVIDER: ${{ vars.QUEUE_PROVIDER || 'cloud-tasks' }}
       CLOUD_RUN_OPERATION: ${{ inputs.operation }}
       CLOUD_RUN_REVISION: ${{ inputs.revision }}
       CLOUD_RUN_PUBLIC_CONFIG: ${{ vars.CLOUD_RUN_STAGING_PUBLIC_CONFIG }}

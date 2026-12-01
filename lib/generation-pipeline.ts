@@ -13,7 +13,7 @@ import { db } from '@/db';
 import { aiGenerationJobs, knowledgeObjects } from '@/db/schema';
 import { eq, and } from 'drizzle-orm';
 import { generateQuestionsForKOBatch } from '@/lib/question-generator';
-import { inngest } from '@/lib/inngest';
+import { inngest } from '@/jobs/client';
 
 export interface GenerationJobParams {
  courseId: string;

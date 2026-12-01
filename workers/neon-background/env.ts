@@ -25,7 +25,6 @@ export const WorkerEnvSchema = z.object({
 
   // Worker public origin (used as Cloud Tasks OIDC audience)
   WORKER_ORIGIN: optionalUrl,
-  INNGEST_SERVE_ORIGIN: optionalUrl,
 
   // Diktat PDF renderer (Cloudflare Browser Run Quick Action Worker)
   DIKTAT_RENDERER_URL: optionalUrl,
@@ -70,12 +69,12 @@ export const WorkerEnvSchema = z.object({
   VECTORIZE_WORKER_URL: optionalUrl,
   VECTORIZE_SHARED_SECRET: optionalString,
 
-  // Storage
-  R2_ENDPOINT: optionalUrl,
-  R2_BUCKET: optionalString,
-  R2_PUBLIC_URL: optionalString,
-  R2_ACCESS_KEY_ID: optionalString,
-  R2_SECRET_ACCESS_KEY: optionalString,
+  // Storage (Neon Object Storage)
+  NEON_STORAGE_BUCKET: optionalString,
+  AWS_ENDPOINT_URL_S3: optionalUrl,
+  AWS_REGION: optionalString,
+  AWS_ACCESS_KEY_ID: optionalString,
+  AWS_SECRET_ACCESS_KEY: optionalString,
 
   // Admin external-operation providers
   GOOGLE_CLIENT_ID: optionalString,
@@ -83,7 +82,6 @@ export const WorkerEnvSchema = z.object({
   GOOGLE_REFRESH_TOKEN: optionalString,
   FIREBASE_SERVICE_ACCOUNT_JSON: optionalString,
   NEXT_PUBLIC_FIREBASE_PROJECT_ID: optionalString,
-  FEATURE_DRIVE_EDITOR_SYNC: optionalString,
   BETTER_AUTH_URL: optionalUrl,
 
   // Services

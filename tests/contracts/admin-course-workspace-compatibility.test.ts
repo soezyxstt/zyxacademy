@@ -14,119 +14,23 @@ function source(path: string): string {
 }
 
 describe("CP6 Admin Course Workspace Compatibility Routes & Reverse Resolvers Contract", () => {
-  describe("1. Compatibility redirect routes presence and server-side structure", () => {
-    test("/admin/quizzes converts to server-side redirect", () => {
-      const path = "app/(admin)/admin/(eval)/quizzes/page.tsx";
-      expect(existsSync(path)).toBe(true);
-      const content = source(path);
-      expect(content).toContain("assertTutorOrAdmin");
-      expect(content).toContain("resolveCourseIdentity");
-      expect(content).toContain("getCanonicalCourseSlug");
-      expect(content).toContain("/quizzes");
-      expect(content).toContain('redirect("/admin/courses")');
-      expect(content).not.toContain("<QuizzesCurationClient");
-    });
-
-    test("/admin/quizzes/new validates course identity server-side and redirects", () => {
-      const path = "app/(admin)/admin/(eval)/quizzes/new/page.tsx";
-      expect(existsSync(path)).toBe(true);
-      const content = source(path);
-      expect(content).toContain("assertTutorOrAdmin");
-      expect(content).toContain("resolveCourseIdentity");
-      expect(content).toContain("getCanonicalCourseSlug");
-      expect(content).toContain("/quizzes/new");
-      expect(content).toContain('redirect("/admin/courses")');
-      expect(content).not.toContain("<QuizForm");
-    });
-
-    test("/admin/quizzes/[id]/edit resolves quiz owner server-side without trusting params", () => {
-      const path = "app/(admin)/admin/(eval)/quizzes/[id]/edit/page.tsx";
-      expect(existsSync(path)).toBe(true);
-      const content = source(path);
-      expect(content).toContain("assertTutorOrAdmin");
-      expect(content).toContain("resolveQuizCourseIdentity");
-      expect(content).toContain("getCanonicalCourseSlug");
-      expect(content).toContain("notFound()");
-      expect(content).toContain("/quizzes/");
-      expect(content).toContain("/edit");
-      expect(content).not.toContain("<QuizForm");
-    });
-
-    test("/admin/leaderboard converts to server-side redirect", () => {
-      const path = "app/(admin)/admin/(eval)/leaderboard/page.tsx";
-      expect(existsSync(path)).toBe(true);
-      const content = source(path);
-      expect(content).toContain("assertAdmin");
-      expect(content).toContain("resolveCourseIdentity");
-      expect(content).toContain("getCanonicalCourseSlug");
-      expect(content).toContain("/leaderboard");
-      expect(content).toContain('redirect("/admin/courses")');
-      expect(content).not.toContain("<AdminLeaderboardClient");
-    });
-
-    test("/admin/quiz-insights converts to server-side redirect", () => {
-      const path = "app/(admin)/admin/(eval)/quiz-insights/page.tsx";
-      expect(existsSync(path)).toBe(true);
-      const content = source(path);
-      expect(content).toContain("assertAdmin");
-      expect(content).toContain("resolveCourseIdentity");
-      expect(content).toContain("getCanonicalCourseSlug");
-      expect(content).toContain("/analytics");
-      expect(content).toContain('redirect("/admin/courses")');
-      expect(content).not.toContain("<QuizInsightsListClient");
-    });
-
-    test("/admin/quiz-insights/[id] resolves quiz owner server-side and redirects to course analytics", () => {
-      const path = "app/(admin)/admin/(eval)/quiz-insights/[id]/page.tsx";
-      expect(existsSync(path)).toBe(true);
-      const content = source(path);
-      expect(content).toContain("assertAdmin");
-      expect(content).toContain("resolveQuizCourseIdentity");
-      expect(content).toContain("getCanonicalCourseSlug");
-      expect(content).toContain("notFound()");
-      expect(content).toContain("/analytics/");
-      expect(content).not.toContain("<QuizInsightDetailClient");
-    });
-
-    test("/admin/materials/review converts to server-side redirect", () => {
-      const path = "app/(admin)/admin/(academic)/materials/review/page.tsx";
-      expect(existsSync(path)).toBe(true);
-      const content = source(path);
-      expect(content).toContain("assertAdmin");
-      expect(content).toContain("resolveCourseIdentity");
-      expect(content).toContain("getCanonicalCourseSlug");
-      expect(content).toContain("/review");
-      expect(content).toContain('redirect("/admin/courses")');
-      expect(content).not.toContain("<MaterialWorkspace");
-    });
-
-    test("/admin/materials/review/idea/[slug] resolves bundle owner server-side and redirects", () => {
-      const path = "app/(admin)/admin/(academic)/materials/review/idea/[slug]/page.tsx";
-      expect(existsSync(path)).toBe(true);
-      const content = source(path);
-      expect(content).toContain("assertAdmin");
-      expect(content).toContain("resolveBundleCourseIdentity");
-      expect(content).toContain("notFound()");
-      expect(content).toContain("/review/idea/");
-      expect(content).not.toContain("<MaterialWorkspace");
-    });
-
-    test("/admin/materials/review/product/[slug] resolves bundle owner server-side and redirects", () => {
-      const path = "app/(admin)/admin/(academic)/materials/review/product/[slug]/page.tsx";
-      expect(existsSync(path)).toBe(true);
-      const content = source(path);
-      expect(content).toContain("assertAdmin");
-      expect(content).toContain("resolveBundleCourseIdentity");
-      expect(content).toContain("notFound()");
-      expect(content).toContain("/review/product/");
-      expect(content).not.toContain("<MaterialWorkspace");
-    });
-
-    test("/admin/materials/manual remains redirected to /admin/courses", () => {
-      const path = "app/(admin)/admin/(academic)/materials/manual/page.tsx";
-      expect(existsSync(path)).toBe(true);
-      const content = source(path);
-      expect(content).toContain('redirect("/admin/courses")');
+  describe("1. Legacy global redirect routes removed", () => {
+    test("removed legacy global redirect-only pages", () => {
+      const removed = [
+        "app/(admin)/admin/(eval)/quizzes/page.tsx",
+        "app/(admin)/admin/(eval)/quizzes/new/page.tsx",
+        "app/(admin)/admin/(eval)/quizzes/[id]/edit/page.tsx",
+        "app/(admin)/admin/(eval)/leaderboard/page.tsx",
+        "app/(admin)/admin/(eval)/quiz-insights/page.tsx",
+        "app/(admin)/admin/(eval)/quiz-insights/[id]/page.tsx",
+        "app/(admin)/admin/(academic)/materials/review/page.tsx",
+        "app/(admin)/admin/(academic)/materials/review/idea/[slug]/page.tsx",
+        "app/(admin)/admin/(academic)/materials/review/product/[slug]/page.tsx",
+        "app/(admin)/admin/(academic)/materials/manual/page.tsx",
+      ];
+      for (const path of removed) {
+        expect(existsSync(path)).toBe(false);
+      }
     });
   });
 

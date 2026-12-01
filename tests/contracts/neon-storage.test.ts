@@ -2,7 +2,7 @@ import { afterEach, describe, expect, mock, test } from "bun:test";
 import { PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getS3StorageConfig, R2Provider } from "@/lib/storage/r2";
 
-const names = ["NEON_STORAGE_BUCKET", "AWS_ENDPOINT_URL_S3", "AWS_REGION", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"] as const;
+const names = ["NEON_STORAGE_BUCKET", "AWS_ENDPOINT_URL_S3", "AWS_REGION", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "R2_PUBLIC_URL"] as const;
 const original = Object.fromEntries(names.map((name) => [name, process.env[name]]));
 
 afterEach(() => {
@@ -51,19 +51,13 @@ describe("Neon S3 storage", () => {
     expect(send.mock.calls[2][0]).toBeInstanceOf(DeleteObjectCommand);
   });
 
-  test("routes only legacy R2 public URLs through the Neon proxy", () => {
+  test("preserves external URLs and routes legacy R2_PUBLIC_URL and object keys through the storage proxy", () => {
     configureNeon();
-    const old = process.env.R2_PUBLIC_URL;
-    process.env.R2_PUBLIC_URL = "https://assets.example.test/base";
-    try {
-      const provider = new R2Provider("neon");
-      expect(provider.getUrl("https://assets.example.test/base/files/a%20b.pdf?download=1")).toBe("/api/storage/file/files/a%20b.pdf?download=1");
-      expect(provider.getUrl("https://assets.example.test/base-other/a.pdf")).toBe("https://assets.example.test/base-other/a.pdf");
-      expect(provider.getUrl("https://other.example.test/a.pdf")).toBe("https://other.example.test/a.pdf");
-      expect(new R2Provider().getUrl("https://assets.example.test/base/files/a.pdf")).toBe("https://assets.example.test/base/files/a.pdf");
-    } finally {
-      if (old === undefined) delete process.env.R2_PUBLIC_URL;
-      else process.env.R2_PUBLIC_URL = old;
-    }
+    process.env.R2_PUBLIC_URL = "https://cdn.example.test";
+    const provider = new R2Provider("neon");
+    expect(provider.getUrl("files/a.pdf")).toBe("/api/storage/file/files/a.pdf");
+    expect(provider.getUrl("https://cdn.example.test/courses/ma1101/diktats/bab%201.pdf?download=1#page=2"))
+      .toBe("/api/storage/file/courses/ma1101/diktats/bab%201.pdf?download=1#page=2");
+    expect(provider.getUrl("https://other.example.test/a.pdf")).toBe("https://other.example.test/a.pdf");
   });
 });

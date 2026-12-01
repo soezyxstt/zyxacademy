@@ -5,7 +5,6 @@ import { zyraMessageAttachments } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { resolveCourseAccess } from "@/lib/student/course-access";
 import { storage } from "@/lib/storage";
-import { zyraRuntimeEnv } from "@/lib/zyra/runtime-env";
 import {
   canAccessZyraAttachment,
   deleteZyraAttachment,
@@ -72,7 +71,7 @@ async function authorizedRow(
 }
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
-  if (!isZyraImageFeatureEnabled(zyraRuntimeEnv.FEATURE_ZYRA_IMAGE_INPUT_V1)) return notFound();
+  if (!isZyraImageFeatureEnabled()) return notFound();
   const { id } = await params;
   const authorized = await authorizedRow(id, requestedScope(request));
   if (!authorized || !storage.download) return notFound();
@@ -93,7 +92,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 }
 
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
-  if (!isZyraImageFeatureEnabled(zyraRuntimeEnv.FEATURE_ZYRA_IMAGE_INPUT_V1)) return notFound();
+  if (!isZyraImageFeatureEnabled()) return notFound();
   const { id } = await params;
   const authorized = await authorizedRow(id, requestedScope(request));
   if (!authorized) return notFound();

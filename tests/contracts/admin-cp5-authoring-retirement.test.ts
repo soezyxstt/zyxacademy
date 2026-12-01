@@ -151,13 +151,10 @@ describe("CP5: Retirement of browser manual authoring and clean global navigatio
     });
   });
 
-  describe("5. Manual page redirects and authenticated 410 APIs", () => {
-    it("redirects legacy manual pages to /admin/courses", () => {
-      const manualPage = source("app/(admin)/admin/(academic)/materials/manual/page.tsx");
-      expect(manualPage).toContain('redirect("/admin/courses")');
-
-      const contextPage = source("app/(admin)/admin/(academic)/authoring-context/page.tsx");
-      expect(contextPage).toContain('redirect("/admin/courses")');
+  describe("5. Manual page removal and authenticated 410 APIs", () => {
+    it("removes legacy manual pages", () => {
+      expect(existsSync("app/(admin)/admin/(academic)/materials/manual/page.tsx")).toBe(false);
+      expect(existsSync("app/(admin)/admin/(academic)/authoring-context/page.tsx")).toBe(false);
     });
 
     it("returns authenticated 410 responses from retired browser manual APIs", () => {

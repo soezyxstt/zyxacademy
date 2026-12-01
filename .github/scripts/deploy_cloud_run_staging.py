@@ -54,6 +54,16 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def resolve_candidate_queue_provider(raw=None):
+    value = os.environ.get("QUEUE_PROVIDER", "") if raw is None else raw
+    provider = value.strip() or "cloud-tasks"
+    require(
+        provider == "cloud-tasks",
+        f"Unsupported staging QUEUE_PROVIDER '{provider}'. Legacy 'inngest' was retired; use 'cloud-tasks' or unset vars.QUEUE_PROVIDER.",
+    )
+    return provider
+
+
 def is_build_key(key):
     return key in BUILD_KEYS or key.startswith("NEXT_PUBLIC_") and key in RUNTIME_KEYS
 
@@ -122,8 +132,9 @@ def validate_template(spec, config, *, allow_browser_transition=False):
                     "Cloud Run staging secret must use a local staging name and numeric version: " + key)
             refs[key] = ref
     require(plain.get("NODE_ENV", "production") == "production", "Cloud Run must run the production Next.js server.")
-    provider = plain.get("QUEUE_PROVIDER", "inngest")
-    require(provider in ("inngest", "cloud-tasks"), "Invalid staging queue provider.")
+    provider = plain.get("QUEUE_PROVIDER", "cloud-tasks")
+    allowed_providers = ("inngest", "cloud-tasks") if allow_browser_transition else ("cloud-tasks",)
+    require(provider in allowed_providers, "Invalid staging queue provider.")
     required_secrets = REQUIRED_SECRET_KEYS - ({"INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"} if provider == "cloud-tasks" else set())
     require(required_secrets <= refs.keys(), "Cloud Run staging runtime is missing required Secret Manager references.")
     require("ZYRA_CONTROL_PLANE_URL" in plain or "ZYRA_CONTROL_PLANE_URL" in refs,
@@ -190,6 +201,7 @@ def prepare():
     require(operation in ("candidate", "promote", "rollback"), "Unknown Cloud Run operation.")
     if operation == "candidate":
         require(not revision, "Candidate operation derives its own exact revision.")
+        resolve_candidate_queue_provider()
     else:
         require(REVISION.fullmatch(revision), "An exact revision is required for traffic changes.")
     require(re.fullmatch(r"projects/[1-9][0-9]*/locations/global/workloadIdentityPools/[a-z0-9-]+/providers/[a-z0-9-]+",
@@ -301,8 +313,7 @@ def candidate(config, before):
     command(["docker", "tag", f"zyx-staging-web:{sha}", tagged_image], "Tag staging image")
     push_output = command(["docker", "push", tagged_image], "Push staging image")
     image = pushed_image(tagged_image, push_output)
-    provider = os.environ.get("QUEUE_PROVIDER", "inngest")
-    require(provider in ("inngest", "cloud-tasks"), "Invalid candidate queue provider.")
+    provider = resolve_candidate_queue_provider()
     browser_settings = staging_browser_settings()
     require(all(config.get(key) == value for key, value in browser_settings.items()),
             "Cloud Run candidate browser configuration is not the reviewed staging identity.")

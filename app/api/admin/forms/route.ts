@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
-import { env } from "@/lib/env";
 import { hasPeran } from "@/lib/auth/authorization";
 import { createCustomGoogleForm } from "@/lib/google-forms";
 import { db } from "@/db";
@@ -49,7 +48,7 @@ export async function POST(req: Request) {
 
     const form = await createCustomGoogleForm(title, description, questions);
 
-    if (env.FEATURE_DRIVE_EDITOR_SYNC === "1" && form.formId) {
+    if (form.formId) {
       await grantAdminEditorAccessToDriveItems([form.formId]);
     }
 
