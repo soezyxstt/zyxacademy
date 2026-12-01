@@ -8,6 +8,11 @@ order, metadata, and pinned Ideas and sources. The proof binds both original
 review hashes as well as the equivalence hash. Changed formulas, added visuals,
 formative or interactive parts, and unbound embeds cannot inherit completion.
 Legacy rows without proof remain readable history, not current edition credit.
+A predecessor with the historical `product-bundle.v3` or `product.v3`
+Article marker is eligible for the same comparison only when it has actual
+sections, no top-level legacy blocks, and comes from an admitted V3 envelope.
+Other marker strings do not authorize transfer. The successor still requires
+the exact Article V5 profile.
 
 The reader shows unchanged, historically completed sections as complete for
 display. Changed or removed material appears in a separate previous edition
