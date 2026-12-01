@@ -77,3 +77,46 @@ export function inspectPrintFormulaBounds(): PrintFormulaObservation {
   });
   return { inspected: formulas.length, clipped };
 }
+
+/** Reader only: allow intentional horizontal scrolling, but every glyph edge must
+ * be reachable without programmatic scrolling of hidden/clip containers. */
+export function inspectReaderFormulaReachability(): PrintFormulaObservation {
+  const formulas = [...document.querySelectorAll<HTMLElement>("main .katex-html")];
+  const clipped: PrintFormulaObservation["clipped"] = [];
+  formulas.forEach((formula, index) => {
+    const glyphs = [...formula.querySelectorAll<HTMLElement>(".base")].flatMap(base => [...base.getClientRects()]);
+    if (!glyphs.length || !glyphs.some(rect => rect.width > 0 && rect.height > 0)) return;
+    let left = Math.min(...glyphs.map(rect => rect.left));
+    let right = Math.max(...glyphs.map(rect => rect.right));
+    for (let scope = formula.parentElement; scope && scope !== document.body; scope = scope.parentElement) {
+      const styles = getComputedStyle(scope);
+      if (!/^(?:hidden|clip|scroll|auto)$/.test(styles.overflowX) || scope.clientWidth < 1) continue;
+      const frame = scope.getBoundingClientRect();
+      const low = frame.left + scope.clientLeft;
+      const high = low + scope.clientWidth;
+      const scrollable = /^(?:scroll|auto)$/.test(styles.overflowX);
+      const span = scrollable ? Math.max(0, scope.scrollWidth - scope.clientWidth) : 0;
+      // RTL scroll origins are at the right edge (scrollLeft runs from -span to zero).
+      // The geometry is at current scrollLeft, so find both ends of the user's range.
+      const delta = scrollable ? scope.scrollLeft : 0;
+      const rtl = styles.direction === "rtl";
+      const leftReach = low + (rtl ? -span : 0) - delta;
+      const rightReach = high + (rtl ? 0 : span) - delta;
+      if (leftReach - left > 1 || right - rightReach > 1) {
+        clipped.push({ index, container: styles.overflowX, leftPixels: Math.round(Math.max(0, leftReach - left)),
+          rightPixels: Math.round(Math.max(0, right - rightReach)) });
+        break;
+      }
+      // Beyond this wrapper, only its aperture matters: intentionally offscreen
+      // content is revealed inside it, not projected into outer wrappers.
+      if (scrollable) {
+        const reachableWidth = right - left;
+        const logicalLeft = left + delta;
+        const logicalRight = right + delta;
+        left = Math.max(low, Math.min(logicalLeft - (rtl ? 0 : span), high - Math.min(reachableWidth, scope.clientWidth)));
+        right = Math.min(high, Math.max(logicalRight + (rtl ? span : 0), left + Math.min(reachableWidth, scope.clientWidth)));
+      }
+    }
+  });
+  return { inspected: formulas.length, clipped };
+}

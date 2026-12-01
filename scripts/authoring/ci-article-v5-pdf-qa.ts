@@ -8,7 +8,7 @@ import { validateProductBundle } from "@/lib/bundle/product-validator";
 import { compileProductDiktatHtml, PRODUCT_DIKTAT_FOOTER_TEMPLATE } from "@/lib/bundle/product-diktat-pdf";
 import { inspectDiktatPrintReadiness } from "@/lib/materials/diktat-print-readiness";
 import { diktatPdfPageLimit, isExamDiktat, PRODUCT_DIKTAT_PRINT_PROFILE, PRODUCT_EXAM_DIKTAT_PRINT_PROFILE } from "@/lib/materials/diktat-renderer-policy";
-import { inspectAuthoringPdfPageCount, inspectAuthoringPdfText, inspectAuthoringTex, inspectPrintFormulaBounds } from "./render-regression-diagnostics";
+import { inspectAuthoringPdfPageCount, inspectAuthoringPdfText, inspectAuthoringTex, inspectPrintFormulaBounds, inspectReaderFormulaReachability } from "./render-regression-diagnostics";
 import { inspectPdfText } from "@/lib/compute/pdf-inspection";
 import { runDraftPreview } from "./preview-product-draft";
 import { buildLocalVerificationFixture } from "./local-verification-fixture";
@@ -84,6 +84,7 @@ try {
   const normalized = inspected.text.normalize("NFKC").replace(/\s+/g, " ");
   assert.match(normalized, /Menghubungkan toleransi input dan keluaran/);
   assert.deepEqual(inspectAuthoringPdfText(inspected.text), []);
+  const actualFormula = await page.locator(".formula-display .katex-html").first().evaluate(element => element.outerHTML);
   // Reproduce left clipping without whole-document horizontal overflow on real KaTeX.
   const overflow = await page.evaluate(() => {
     const formula = document.querySelector<HTMLElement>(".formula-display");
@@ -97,6 +98,29 @@ try {
   assert.equal(overflow, false, "Negative case must not trip the old page-wide check");
   const clippedProbe = await page.evaluate(inspectPrintFormulaBounds);
   assert.ok(clippedProbe.clipped.some(item => item.leftPixels >= 20), "Inner KaTeX clip should be caught");
+  const reader = await context.newPage();
+  await reader.setViewportSize({ width: 380, height: 844 });
+  // Browser probe for the mobile reader policy: real KaTeX, real horizontal scroll.
+  await reader.setContent(`<!doctype html><meta charset="utf-8"><main><div id="scroll"
+    style="width:100px;overflow-x:auto;white-space:nowrap"><div id="math" style="width:300px">${actualFormula}</div></div></main>`);
+  await reader.evaluate(() => {
+    const glyph = document.querySelector<HTMLElement>(".katex-html .base")!;
+    glyph.style.display = "inline-block";
+    glyph.style.width = "260px";
+  });
+  const scrollReaderProbe = await reader.evaluate(inspectReaderFormulaReachability);
+  assert.equal(scrollReaderProbe.inspected, 1);
+  assert.deepEqual(scrollReaderProbe.clipped, [], "Reader must allow intentional horizontal scroll");
+  await reader.locator("#scroll").evaluate(element => { element.scrollLeft = element.scrollWidth; });
+  assert.deepEqual((await reader.evaluate(inspectReaderFormulaReachability)).clipped, [], "Reader must allow end-of-scroll");
+  await reader.locator("#scroll").evaluate(element => { element.scrollLeft = 0; element.style.overflowX = "hidden"; });
+  const hiddenReaderProbe = await reader.evaluate(inspectReaderFormulaReachability);
+  assert.ok(hiddenReaderProbe.clipped.some(clip => clip.rightPixels >= 100), "Hidden reader glyphs must be flagged");
+  await reader.locator("#scroll").evaluate(element => { element.style.overflowX = "auto"; });
+  await reader.locator(".katex-html .base").first().evaluate(element => { (element as HTMLElement).style.transform = "translateX(-24px)"; });
+  const negativeReaderProbe = await reader.evaluate(inspectReaderFormulaReachability);
+  assert.ok(negativeReaderProbe.clipped.some(clip => clip.leftPixels >= 20), "Pre-start glyphs remain unreachable even with auto scroll");
+  await reader.close();
   // Verify a raw escape actually survives Chromium → PDF → text, not just a fabricated parser string.
   const raw = String.fromCharCode(92) + "u03b8";
   await page.setContent(html, { waitUntil: "networkidle" });
@@ -125,7 +149,8 @@ try {
     sourceSha, fixtureSha256: sha256(input), archiveSha256: sha256(built.bytes), bundleChecksum: admitted.data.checksum,
     article: { id: article.id, generationHash: article.generationHash, schemaVersion: article.schemaVersion },
     diktat: { id: diktat.id, generationHash: diktat.generationHash, schemaVersion: diktat.schemaVersion },
-    diagnosticChecks: { visualReview: "not_performed", profile, maxPages, formulas, probes: { clippedWithoutPageOverflow: clippedProbe.clipped, rawPdfText: rawProbe, overBudgetPdfPages: invalidTextPdf.pageCount } },
+    diagnosticChecks: { visualReview: "not_performed", profile, maxPages, formulas, probes: { clippedWithoutPageOverflow: clippedProbe.clipped, rawPdfText: rawProbe, overBudgetPdfPages: invalidTextPdf.pageCount,
+      mobileReader: { intentionalScroll: scrollReaderProbe, hiddenGlyphs: hiddenReaderProbe, beforeScrollOrigin: negativeReaderProbe } } },
     outputs: { browser: browser.version(), printHtmlSha256: sha256(html), pdfSha256: sha256(pdf), pageCount: inspected.pageCount, byteLength: pdf.length },
   };
   await writeFile(path.join(out, "qa-manifest.json"), JSON.stringify(report, null, 2) + "\n");
