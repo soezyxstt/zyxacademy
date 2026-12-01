@@ -149,3 +149,15 @@ test("reader term lookup sends only the selected text with its course and readin
     expect(readingTermReviewPath("course", path)).toBe("/courses/course");
   }
 });
+
+test("online native migration resumes outstanding work but never overrides an explicit inherited section anchor", () => {
+  const inherited = { maxReadPercent: 100, timeSpentSeconds: 180, completed: true, relation: "unchanged" as const };
+  const current = { maxReadPercent: 15, timeSpentSeconds: 8, completed: false, lastReadAt: "2026-11-30T09:00:00.000Z" };
+  const state = { articleId:"article:v2",articleVersion:2,sectionProgress:{changed:current},
+    history:{sourceVersion:1,completedSections:2,unchangedCompletedSections:1,sections:{same:inherited,changed:{...inherited,relation:"historic" as const}}} };
+  const sections=[{id:"same",slug:"lama"},{id:"changed",slug:"baru"},{id:"new",slug:"belum"}];
+  expect(resumeReadingSection(state,sections)?.id).toBe("changed");
+  expect(resumeReadingSection(state,sections,"lama")?.id).toBe("same");
+  expect(resumeReadingSection(state,sections,"belum")?.id).toBe("new");
+  expect(state.sectionProgress).toEqual({changed:current});
+});
