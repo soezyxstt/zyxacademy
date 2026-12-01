@@ -551,6 +551,7 @@ async function prepareRelease(input: RevisionReleaseInput) {
   const reviewsForHash: unknown[] = [];
   const canonicalForHash: unknown[] = [];
   for (const entry of entries) {
+    if (entry.row.validationReport.chapterReadingMigration) blockers.push({ code:"CHAPTER_MIGRATION_RELEASE_NOT_ENABLED", importId:entry.row.id, action:"This staged migration is quarantined pending route, learner progress, and exact verification proof." });
     const { row, base, bundle, baseBundle, lineage } = entry;
     const live = await latestLive(lineage.rootImportId);
     if (base.status === "published" ? live.length !== 1 || live[0].id !== base.id || live[0].checksum !== base.checksum : live.length > 0) blockers.push({ code: "REVISION_LIVE_HEAD_CHANGED", importId: row.id, action: "Refresh the live revision and create or restore a draft against that exact head." });

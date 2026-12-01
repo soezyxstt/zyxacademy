@@ -310,6 +310,19 @@ test("real MA3-shaped V3 to V5/V4 stage: exact draft selection, stale-after-uplo
   expect(staged.publicationAuthorized).toBe(false);
   expect(await stageChapterReadingMigration(exact)).toEqual({ ...staged, created: false });
   const [created] = await testDb.select().from(t.imporBundle).where(eq(t.imporBundle.id, staged.importId));
+  const good = objects.get(created.sourceUriOrKey)!.slice();
+  const unchanged = await testDb.select().from(t.imporBundle).orderBy(t.imporBundle.id);
+  objects.delete(created.sourceUriOrKey);
+  await expect(stageChapterReadingMigration(exact)).rejects.toThrow("STORED_ARTIFACT_UNAVAILABLE");
+  expect(objects.has(created.sourceUriOrKey)).toBe(false);
+  for (const wrong of [new Uint8Array([0, 1, 2]), old.bytes]) {
+    objects.set(created.sourceUriOrKey, wrong);
+    await expect(stageChapterReadingMigration(exact)).rejects.toThrow("STORED_ARTIFACT_MISMATCH");
+    expect(objects.get(created.sourceUriOrKey)).toEqual(wrong);
+  }
+  expect(await testDb.select().from(t.imporBundle).orderBy(t.imporBundle.id)).toEqual(unchanged);
+  objects.set(created.sourceUriOrKey, good);
+  expect(await stageChapterReadingMigration(exact)).toEqual({ ...staged, created: false });
   expect(created).toMatchObject({
     status: "draft",
     version: 5,

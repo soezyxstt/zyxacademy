@@ -89,7 +89,9 @@ export async function stageChapterReadingMigration(input: Inputs) {
     throw new Error("CHAPTER_MIGRATION_TARGET_ADMISSION:" + proposed.issues.map((i) => i.code).join(","));
   const b = proposed.data,
     old = original.data;
+  const archiveSha256 = createHash("sha256").update(input.candidateBytes).digest("hex");
   const requestHash = hash([
+    archiveSha256,
     actorId,
     sourceImportId,
     sourceChecksum,
@@ -100,6 +102,24 @@ export async function stageChapterReadingMigration(input: Inputs) {
   const importId = "impor-chapter-migration-" + requestHash;
   const runId = "migration-" + requestHash;
   const key = buildProductBundleKey({ runId, bundleId: b.manifest.bundleId, checksum: b.checksum });
+  const verifyStored = async () => {
+    let storedBytes: Uint8Array;
+    try {
+      storedBytes = await storage.download!(key);
+    } catch {
+      throw new Error("CHAPTER_MIGRATION_STORED_ARTIFACT_UNAVAILABLE");
+    }
+    if (createHash("sha256").update(storedBytes).digest("hex") !== archiveSha256)
+      throw new Error("CHAPTER_MIGRATION_STORED_ARTIFACT_MISMATCH");
+    const admitted = await validateProductBundleAdmission(storedBytes);
+    if (
+      !admitted.success ||
+      admitted.data.checksum !== b.checksum ||
+      admitted.data.manifest.bundleId !== b.manifest.bundleId ||
+      admittedProductProfile(admitted.data).productProfile !== "article-learning.v5"
+    )
+      throw new Error("CHAPTER_MIGRATION_STORED_ARTIFACT_MISMATCH");
+  };
   const existing = await db.select().from(imporBundle).where(eq(imporBundle.id, importId)).limit(1);
   if (!existing.length) {
     const preflight = await db.transaction(
@@ -133,11 +153,9 @@ export async function stageChapterReadingMigration(input: Inputs) {
       key,
       metadata: { importId, checksum: b.checksum, rootImportId: preflight.root },
     });
-    const stored = await validateProductBundleAdmission(await storage.download!(key));
-    if (!stored.success || stored.data.checksum !== b.checksum || stored.data.manifest.bundleId !== b.manifest.bundleId)
-      throw new Error("CHAPTER_MIGRATION_STORED_ARTIFACT_MISMATCH");
+    await verifyStored();
   }
-  return db.transaction(
+  const result = await db.transaction(
     async (tx) => {
       await assertAuthoringActor(tx, actorId, { ...admin, lock: true });
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"chapter-migration:" + sourceImportId}))`);
@@ -160,11 +178,17 @@ export async function stageChapterReadingMigration(input: Inputs) {
         throw new Error("CHAPTER_MIGRATION_SOURCE_CHANGED");
       const [replay] = await tx.select().from(imporBundle).where(eq(imporBundle.id, importId));
       if (replay) {
-        const proof = replay.validationReport.chapterReadingMigration as { requestHash?: unknown } | undefined;
+        const proof = replay.validationReport.chapterReadingMigration as
+          | { requestHash?: unknown; archiveSha256?: unknown }
+          | undefined;
         if (
           replay.status !== "draft" ||
           replay.checksum !== b.checksum ||
           replay.version !== 5 ||
+          replay.sourceUriOrKey !== key ||
+          replay.bundleId !== b.manifest.bundleId ||
+          replay.validationReport.productProfile !== "article-learning.v5" ||
+          proof?.archiveSha256 !== archiveSha256 ||
           proof?.requestHash !== requestHash
         )
           throw new Error("CHAPTER_MIGRATION_REPLAY_CONFLICT");
@@ -201,6 +225,7 @@ export async function stageChapterReadingMigration(input: Inputs) {
       const article = b.products.find((p) => p.productType === "article")!,
         diktat = b.products.find((p) => p.productType === "diktat")!;
       const stageProof = {
+        archiveSha256,
         schema: "chapter-reading-migration.v1",
         sourceImportId,
         sourceChecksum,
@@ -315,4 +340,8 @@ export async function stageChapterReadingMigration(input: Inputs) {
     },
     { isolationLevel: "read committed" },
   );
+  // Do not hold database locks over a storage read. A replay never heals or
+  // rewrites immutable bytes, and never reports success for an unreadable draft.
+  if (!result.created) await verifyStored();
+  return result;
 }
