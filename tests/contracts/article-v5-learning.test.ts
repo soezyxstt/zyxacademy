@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { buildProductDraft } from "@/lib/authoring/product-draft-builder";
 import { prepareProductDraftPreview } from "@/lib/authoring/product-draft-preview";
-import { isLearningBundle, isStandaloneSolutionBundle } from "@/lib/materials/article-v5";
+import { admittedProductProfile, assertProductImportProfile, isLearningBundle, isLearningImport, isSolutionImport, isStandaloneSolutionBundle } from "@/lib/materials/article-v5";
 import { validateProductBundle, hasProductBundleDependencyBlock } from "@/lib/bundle/product-validator";
 import { createDraftPreviewExample } from "../../scripts/authoring/preview-example";
 import { buildLocalVerificationFixture } from "../../scripts/authoring/local-verification-fixture";
@@ -54,4 +54,20 @@ test("will not accept relabelled bytes, a reordered investigation, or unresolved
     if (invalid === "visual") Object.assign(block.parts[1], { visualId: "missing" });
     expect(buildProductDraft(draft, context).success).toBe(false);
   }
+});
+
+test("admitted V5 learning and standalone collection use disjoint review/verify profiles including historical V5 rows", () => {
+  const {draft,context}=example(), built=buildProductDraft(draft,context);
+  if (!built.success) throw new Error(JSON.stringify(built.issues));
+  const learning={version:5, validationReport:admittedProductProfile(built.bundle)};
+  const collection={manifest:{schemaVersion:"product-bundle.v5"},products:[{productType:"solution_collection"}]};
+  const historical={version:5,validationReport:{}}, current={version:5,validationReport:admittedProductProfile(collection)};
+  expect(isLearningImport(learning)).toBe(true); expect(isSolutionImport(learning)).toBe(false);
+  for (const solution of [current,historical]) {
+    expect(isLearningImport(solution)).toBe(false); expect(isSolutionImport(solution)).toBe(true);
+    expect(()=>assertProductImportProfile(solution,built.bundle)).toThrow("PRODUCT_V5_PROFILE_MISMATCH");
+    expect(()=>assertProductImportProfile(solution,collection)).not.toThrow();
+  }
+  expect(()=>assertProductImportProfile(learning,collection)).toThrow("PRODUCT_V5_PROFILE_MISMATCH");
+  expect(()=>assertProductImportProfile(learning,built.bundle)).not.toThrow();
 });
