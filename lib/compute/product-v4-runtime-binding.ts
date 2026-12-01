@@ -1,3 +1,4 @@
+import { isLearningBundle } from "@/lib/materials/article-v5";
 import { productVersionId } from "@/lib/bundle/product-identity";
 import { verificationBrowserIdentity } from "./product-v4-browser-config";
 import { productV4ExecutionCapability } from "./product-v4-execution";
@@ -286,7 +287,7 @@ export async function buildProductV4RuntimeBinding(input: { row: ImportRow; bund
   const { row, bundle, runId } = input;
   const purpose = input.purpose ?? "logic";
   if (!["logic", "pdf"].includes(purpose)) throw new Error("PRODUCT_V4_VERIFICATION_PURPOSE_INVALID");
-  if (bundle.manifest.schemaVersion !== "product-bundle.v4" || row.bundleType !== "product" || row.bundleId !== bundle.manifest.bundleId || !/^[a-f0-9]{64}$/i.test(row.checksum)) throw new Error("PRODUCT_V4_IMPORT_MISMATCH");
+  if (!isLearningBundle(bundle) || row.bundleType !== "product" || row.bundleId !== bundle.manifest.bundleId || !/^[a-f0-9]{64}$/i.test(row.checksum)) throw new Error("PRODUCT_V4_IMPORT_MISMATCH");
   const ports = injected ?? await defaultPorts(connection);
   const course = await ports.course(bundle.manifest.courseId);
   if (course.id !== bundle.manifest.courseId || row.courseId !== course.legacyCourseId) throw new Error("PRODUCT_V4_COURSE_MISMATCH");

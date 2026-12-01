@@ -1,3 +1,4 @@
+import { isAuthoredArticle } from "@/lib/materials/article-v5";
 import { articlePartsSchema, collectArticleVisualIds, materializeArticleParts } from "@/lib/materials/article-parts";
 import { authoredDiktatUnitsSchema, materializeAuthoredDiktat, prepareAuthoredDiktatVisuals } from "@/lib/materials/diktat-v4";
 import { createHash } from "node:crypto";
@@ -77,7 +78,7 @@ function mergeProduct(original: ProductEntity, submitted: ProductEntity): Produc
           }
           const mergedBlocks = originalSection.blocks.map((originalBlock) => {
             const submittedBlock = submittedBlocks.get(originalBlock.id)!;
-            const parts = original.schemaVersion === "article.v4" ? articlePartsSchema.parse(submittedBlock.parts) : undefined;
+            const parts = isAuthoredArticle(original.schemaVersion) ? articlePartsSchema.parse(submittedBlock.parts) : undefined;
             return {
               ...originalBlock,
               title: submittedBlock.title?.trim() || undefined,
@@ -103,7 +104,7 @@ function mergeProduct(original: ProductEntity, submitted: ProductEntity): Produc
           slug: original.slug,
           blocks: [],
           sections: mergedSections,
-          visuals: original.schemaVersion === "article.v4" ? submitted.visuals : original.visuals,
+          visuals: isAuthoredArticle(original.schemaVersion) ? submitted.visuals : original.visuals,
         });
       }
       throw new Error("PRODUCT_DRAFT_ARTICLE_INVALID");

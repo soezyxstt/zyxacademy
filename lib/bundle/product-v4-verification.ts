@@ -1,3 +1,4 @@
+import { isLearningBundle } from "@/lib/materials/article-v5";
 import { CHAPTER_DIKTAT_MAX_PAGES, EXAM_DIKTAT_MAX_PAGES, isExamDiktat } from "@/lib/materials/diktat-renderer-policy";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
@@ -90,7 +91,7 @@ export function deriveProductV4VerificationPlan(input: {
   const purpose = input.binding.purpose ?? "logic";
   const { rendererChecksum: _renderer, fontChecksum: _fonts, printProfile: _print, browserVersion: _browserVersion, browserProvider: _browserProvider, ...logicBinding } = input.binding;
   const binding: ProductV4VerificationBinding & { purpose: ProductV4VerificationPurpose } = purpose === "logic" ? { ...logicBinding, purpose } : { ...input.binding, purpose };
-  if (bundle.manifest.schemaVersion !== "product-bundle.v4") throw new Error("PRODUCT_V4_REQUIRED");
+  if (!isLearningBundle(bundle)) throw new Error("PRODUCT_V4_REQUIRED");
   if (bundle.manifest.courseId !== binding.courseId) throw new Error("PRODUCT_V4_VERIFICATION_SCOPE_MISMATCH");
   z.object({ importId: name, courseId: name, runId: name, revision: z.number().int().positive(), purpose: z.enum(["logic", "pdf"]), logicChecksum: sha256.optional(), rendererChecksum: sha256.optional(), dependencyChecksum: sha256, contractChecksum: sha256, playbookChecksum: sha256, fontChecksum: sha256.optional(), assetChecksum: sha256, printProfile: name.optional(), policyRevision: name, browserProvider: z.enum(["cloudflare", "steel", "local_playwright"]).optional(), browserVersion: z.string().regex(/^\d+\.\d+\.\d+\.\d+$/).optional(), executionOrigin: z.string().url().optional(), targetInputHashes: z.record(name, sha256).optional() }).strict().parse(binding);
   if (binding.purpose === "logic" && !binding.logicChecksum) throw new Error("PRODUCT_V4_LOGIC_FINGERPRINT_REQUIRED");

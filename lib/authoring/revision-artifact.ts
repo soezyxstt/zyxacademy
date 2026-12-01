@@ -1,3 +1,4 @@
+import { isAuthoredArticle } from "@/lib/materials/article-v5";
 import { productExamScope } from "@/lib/materials/exam-product-scope";
 import { createHash } from "node:crypto";
 import { strToU8, zipSync } from "fflate";
@@ -329,7 +330,7 @@ function productArtifact(input: RevisionArtifactInput, original: ValidRevisionPr
     const previous = oldById.get(String(value.id));
     if (!previous) { value.creatorId = original.manifest.creatorId; value.curatorId = original.manifest.curatorId; value.status = "draft"; }
     if (value.productType === "article") {
-      for (const section of list(value.sections)) for (const block of list(section.blocks)) if (value.schemaVersion === "article.v4") {
+      for (const section of list(value.sections)) for (const block of list(section.blocks)) if (isAuthoredArticle(value.schemaVersion)) {
         const oldSection = previous?.productType === "article" ? previous.sections.find(item => item.id === section.id) : undefined;
         const oldBlock = oldSection?.blocks.find(item => item.id === block.id);
         if (oldBlock && same(block.parts, oldBlock.parts)) {

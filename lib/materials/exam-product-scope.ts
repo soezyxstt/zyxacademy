@@ -1,3 +1,4 @@
+import { isV5Learning } from "@/lib/materials/article-v5";
 import { z } from "zod";
 
 const exam = z.enum(["uts", "uas"]);
@@ -24,7 +25,7 @@ export function productExamScope(product: { productType: string; examScope?: Exa
 export function readExamProductScope(products: readonly ({ productType: string; chapterId?: string; examScope?: ExamProductScope })[], schemaVersion: string): ExamProductScope | undefined {
   const selected = products.map(productExamScope).find(scope => scope !== undefined);
   if (!selected) return undefined;
-  if (schemaVersion !== "product-bundle.v4" || products.some(product => product.chapterId || !sameExamProductScope(productExamScope(product), selected))) {
+  if ((schemaVersion !== "product-bundle.v4" && !(schemaVersion === "product-bundle.v5" && isV5Learning(products))) || products.some(product => product.chapterId || !sameExamProductScope(productExamScope(product), selected))) {
     throw new Error("PRODUCT_EXAM_SCOPE_INVALID");
   }
   return selected;

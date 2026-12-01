@@ -1,3 +1,4 @@
+import { isLearningBundle } from "@/lib/materials/article-v5";
 import { assertRevisionReviewGuard } from "@/lib/authoring/revision-review-context";
 import crypto from "node:crypto";
 import { and, eq } from "drizzle-orm";
@@ -99,7 +100,7 @@ export async function executePedagogicReview(
 
   const stagedBundle = await parseStagedProductBundle(input.importId);
   if (stagedBundle.checksum !== row.checksum) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
-  const isV4 = stagedBundle.manifest.schemaVersion === "product-bundle.v4";
+  const isV4 = isLearningBundle(stagedBundle);
   const articles = stagedBundle.products.filter((p): p is Extract<ProductEntity, { productType: "article" }> => p.productType === "article");
   if (!isV4 && !articles.length) throw new Error("PRODUCT_BUNDLE_ARTICLE_MISSING");
   const freshFingerprint = productPedagogyFingerprint(stagedBundle.products);

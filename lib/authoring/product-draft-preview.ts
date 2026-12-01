@@ -1,3 +1,4 @@
+import { validInvestigation } from "@/lib/materials/article-v5";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { buildPublicArticleReadModel, type PublicArticleReadModel } from "@/lib/articles/structured-read-model";
@@ -87,12 +88,15 @@ export function prepareProductDraftPreview(raw: unknown): ProductDraftPreview {
           }),
         };
       });
+      const investigations = sections.flatMap(s => s.blocks.filter(b => b.blockType === "guided_investigation"));
+      if (product.schemaVersion === "article.v5" && (!investigations.length || investigations.some(b => !validInvestigation(b.parts)))) throw new Error("ARTICLE_V5_INVESTIGATION_REQUIRED");
+      if (product.schemaVersion !== "article.v5" && investigations.length) throw new Error("ARTICLE_V5_PROFILE_REQUIRED");
       const nodeIds = sections.flatMap(section => [section.id, ...section.blocks.flatMap(block => [block.id, ...collectArticlePartIds(block.parts)])]);
       if (new Set(nodeIds).size !== nodeIds.length) throw new Error("PREVIEW_CONTENT_ID_DUPLICATE");
       if (sections.some(section => section.ideaIds.some(ideaId => !product.ideaIds.includes(ideaId)) || section.blocks.some(block => block.ideaIds?.some(ideaId => !section.ideaIds.includes(ideaId))))) throw new Error("PREVIEW_IDEA_REFERENCE_OUTSIDE_PARENT");
       const article = buildPublicArticleReadModel({ id, slug: product.slug ?? `article-${index + 1}`, title: product.title, version: 1, visuals: product.visuals }, sections, sections.flatMap(section => section.blocks));
       const localContentHash = createHash("sha256").update(JSON.stringify(product)).digest("hex");
-      articles.set(id, { id, version: 1, generationHash: localContentHash, schemaVersion: "article.v4", sections, ideaLinks: product.ideaIds.map(id => ({ id })), visuals: product.visuals });
+      articles.set(id, { id, version: 1, generationHash: localContentHash, schemaVersion: product.schemaVersion ?? "article.v4", sections, ideaLinks: product.ideaIds.map(id => ({ id })), visuals: product.visuals });
       result.products.push({ id, productType: "article", article });
       result.outline.push({ id, title: product.title, productType: "article", ideaIds: product.ideaIds, units: sections.map(section => ({ id: section.id, title: section.title, kind: section.kind, learningObjective: section.learningObjective, ideaIds: section.ideaIds, parts: section.blocks.flatMap(block => flattenArticleParts(block.parts).map(part => ({ id: part.id, kind: part.kind }))) })) });
       if (sections.some(section => section.blocks.some(block => block.formativeCheckPayload || flattenArticleParts(block.parts).some(part => part.kind === "coding_exercise" || part.kind === "code_example" && part.runnable)))) {

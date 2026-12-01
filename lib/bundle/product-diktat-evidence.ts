@@ -1,3 +1,4 @@
+import { isLearningBundle } from "@/lib/materials/article-v5";
 import { EXAM_DIKTAT_MAX_PAGES, PRODUCT_DIKTAT_PRINT_PROFILE, diktatPdfPageLimit, isExamDiktat } from "@/lib/materials/diktat-renderer-policy";
 import { and, eq } from "drizzle-orm";
 import { createHash } from "node:crypto";
@@ -69,8 +70,8 @@ export function selectDiktatPdfStatus(input: { importId: string; revision: strin
   const diktat = input.bundle.products.find(product => product.productType === "diktat" && product.id === input.productId);
   if (!diktat || diktat.productType !== "diktat") throw new Error("PRODUCT_DIKTAT_NOT_FOUND");
   const lineage = diktatPdfLineage(diktat);
-  if (input.requestProcessing && input.bundle.manifest.schemaVersion !== "product-bundle.v4") return { productId: diktat.id, revision: input.revision, status: "pending" as const, evidence: undefined };
-  const v4Binding = input.bundle.manifest.schemaVersion === "product-bundle.v4"
+  if (input.requestProcessing && !isLearningBundle(input.bundle)) return { productId: diktat.id, revision: input.revision, status: "pending" as const, evidence: undefined };
+  const v4Binding = isLearningBundle(input.bundle)
     ? input.publishedPreviewBinding ?? resolveProductV4PdfBinding({ importId: input.importId, diktatId: diktat.id, validationReport: input.validationReport, verification: input.verification }) : undefined;
   const rows = input.rows.map(row => ({ ...row, storageKey: row.storageKey ?? undefined, pageCount: row.pageCount ?? undefined, failureCode: row.failureCode ?? undefined })) as PdfArtifactEvidence[];
   const selected = selectProductPdfEvidence({ rows, imporBundleId: input.importId, ...lineage, diktatId: diktat.id, diktatHash: diktat.generationHash, v4Binding });

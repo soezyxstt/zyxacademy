@@ -1,3 +1,4 @@
+import { isStandaloneSolutionBundle } from "@/lib/materials/article-v5";
 import { examWorkflowSelectionSchema, readExamProductScope, sameExamProductScope } from "@/lib/materials/exam-product-scope";
 import { currentPublisherProductReadiness } from "@/lib/bundle/product-readiness";
 import { validateProductBundleAdmission } from "@/lib/bundle/product-admission";
@@ -1393,7 +1394,7 @@ async function stageProductArtifact(input: {
         severity: "blocking",
         target: { targetType: "document", targetId: "manifest.json.schemaVersion" },
         reason: "Submission baru wajib memakai Product Bundle V3 saat structured reader aktif.",
-        remediation: "Use product-bundle.v4 for Article/Diktat or product-bundle.v5 for a standalone solution collection; preserve V3 for an explicit legacy revision.",
+        remediation: "Use product-bundle.v5 for Article V5 learning bundles or standalone solution collections; V4 remains available for legacy Articles and Diktats; preserve V3 for an explicit legacy revision.",
       }],
     };
   }
@@ -2255,7 +2256,7 @@ function registerValidationTools(server: McpServer, principal: McpPrincipal): vo
           severity: "blocking",
           target: { targetType: "document", targetId: "manifest.json.schemaVersion" },
           reason: "Submission baru wajib memakai Product Bundle V3 saat structured reader aktif.",
-          remediation: "Use product-bundle.v4 for Article/Diktat or product-bundle.v5 for a standalone solution collection; preserve V3 for an explicit legacy revision.",
+          remediation: "Use product-bundle.v5 for Article V5 learning bundles or standalone solution collections; V4 remains available for legacy Articles and Diktats; preserve V3 for an explicit legacy revision.",
         }],
         next: "agent_revision",
       };
@@ -3194,7 +3195,7 @@ function registerLifecycleTools(server: McpServer, principal: McpPrincipal): voi
     requireMcpScope(principal, "authoring:review");
 
     const { bundle } = await scopedLearningProductImport({ principal, ...input });
-    if (bundle.manifest.schemaVersion === "product-bundle.v5") throw new Error("PRODUCT_V5_EXPLICIT_REVIEW_REQUIRED");
+    if (isStandaloneSolutionBundle(bundle)) throw new Error("PRODUCT_V5_EXPLICIT_REVIEW_REQUIRED");
     if (bundle.manifest.schemaVersion !== "product-bundle.v4" && !bundle.products.some(product => product.productType === "article")) {
       if (input.decision === "changes_requested") throw new Error("PRODUCT_BUNDLE_REVIEW_DECISION_UNSUPPORTED");
       if (input.decision === "rejected" && !(input.reason ?? input.notes)?.trim()) throw new Error("PRODUCT_BUNDLE_REVIEW_REASON_REQUIRED");
