@@ -1,4 +1,4 @@
-import { isLearningBundle, isStandaloneSolutionBundle } from "@/lib/materials/article-v5";
+import { admittedProductProfile, assertProductImportProfile, isLearningBundle, isStandaloneSolutionBundle } from "@/lib/materials/article-v5";
 import { readExamProductScope } from "@/lib/materials/exam-product-scope";
 import { revisionPublicationConnection } from "@/lib/authoring/revision-publication-context";
 import { validateProductBundleAdmission } from "@/lib/bundle/product-admission";
@@ -257,6 +257,7 @@ export async function stageProductBundle(input: ProductStageInput) {
         const articleProduct = input.bundle.products.find((p) => p.productType === "article");
         const diktatProduct = input.bundle.products.find((p) => p.productType === "diktat");
         const validationReportData = {
+          ...admittedProductProfile(input.bundle),
           valid: true,
           publicationBlocked: input.bundle.publicationBlocked,
           issues: input.bundle.issues,
@@ -279,6 +280,7 @@ export async function stageProductBundle(input: ProductStageInput) {
         const articleProduct = input.bundle.products.find((p) => p.productType === "article");
         const diktatProduct = input.bundle.products.find((p) => p.productType === "diktat");
         const validationReportData = {
+          ...admittedProductProfile(input.bundle),
           valid: true,
           publicationBlocked: input.bundle.publicationBlocked,
           issues: input.bundle.issues,
@@ -583,6 +585,7 @@ export async function parseStagedProductBundle(importId: string, observed?: NonN
   if (row.id !== importId || row.bundleType !== "product") throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
   if (row.validationReport.valid !== true) throw new Error("PRODUCT_BUNDLE_ADMISSION_REQUIRED");
   const bundle = parseAdmittedProductBundle(await downloadProductBundleArtifact(importId, row), row);
+  assertProductImportProfile(row, bundle);
   const specs = productInteractiveDocuments(bundle.products);
   if (specs.length && !isLearningBundle(bundle)) throw new Error("PRODUCT_VISUAL_REQUIRES_V4");
   await verifyAdmittedInteractiveDocumentArchive(specs, bundle.manifest.visualAssets ?? [], bundle.files);

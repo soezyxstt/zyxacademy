@@ -1,3 +1,4 @@
+import { isLearningImport } from "@/lib/materials/article-v5";
 import { isLearningBundle } from "@/lib/materials/article-v5";
 import { EXAM_DIKTAT_MAX_PAGES, PRODUCT_DIKTAT_PRINT_PROFILE, diktatPdfPageLimit, isExamDiktat } from "@/lib/materials/diktat-renderer-policy";
 import { and, eq } from "drizzle-orm";
@@ -25,7 +26,7 @@ function historicalPdfRef(row: typeof imporBundle.$inferSelect) {
 
 export async function readPublishedDiktatReceipt(row: typeof imporBundle.$inferSelect) {
   const ref = historicalPdfRef(row);
-  if (row.status !== "published" || row.version !== 4 || typeof ref?.planHash !== "string" || !/^[a-f0-9]{64}$/.test(ref.planHash) || typeof ref.attemptId !== "string" || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(ref.attemptId)) return null;
+  if (row.status !== "published" || !isLearningImport(row) || typeof ref?.planHash !== "string" || !/^[a-f0-9]{64}$/.test(ref.planHash) || typeof ref.attemptId !== "string" || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(ref.attemptId)) return null;
   const [{ storage }, { resolveAuthSecret }] = await Promise.all([import("@/lib/storage"), import("@/lib/auth-secret")]);
   const bytes = await readProductVerificationObject(storage, buildProductVerificationKey(ref.planHash, `receipt-${ref.attemptId}.json`));
   if (!bytes || bytes.byteLength > 5 * 1024 * 1024 || !process.env.BETTER_AUTH_SECRET) return null;
@@ -39,7 +40,7 @@ export async function readPublishedDiktatReceipt(row: typeof imporBundle.$inferS
 export async function publishedDiktatPreviewBindings(connection: Pick<typeof db, "select">, row: typeof imporBundle.$inferSelect, bundle: Bundle, rows: EvidenceRow[], receipt: ProductV4VerificationReceipt | null) {
   const bindings = new Map<string, ProductV4PdfBinding>();
   const ref = historicalPdfRef(row);
-  if (row.status !== "published" || row.version !== 4 || !row.courseId || !receipt || receipt.planHash !== ref?.planHash || typeof ref.attemptId !== "string") return bindings;
+  if (row.status !== "published" || !isLearningImport(row) || !row.courseId || !receipt || receipt.planHash !== ref?.planHash || typeof ref.attemptId !== "string") return bindings;
   const [publication] = await connection.select({ id: publikasiBundle.id }).from(publikasiBundle).where(and(eq(publikasiBundle.imporBundleId, row.id), eq(publikasiBundle.status, "published"))).limit(1).for("share");
   if (!publication) return bindings;
   for (const product of bundle.products) {
@@ -97,7 +98,7 @@ export async function getDiktatPdfContext(importId: string, productId: string, e
   const bundle = await parseStagedProductBundle(importId);
   if (bundle.checksum !== expectedRevision) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
   const ref = row.validationReport.productV4PdfGeneration as { runId?: unknown } | undefined;
-  const verification = row.version === 4 && typeof ref?.runId === "string" ? await getProductV4VerificationReadiness(importId, ref.runId, "pdf").catch(() => null) : null;
+  const verification = isLearningImport(row) && typeof ref?.runId === "string" ? await getProductV4VerificationReadiness(importId, ref.runId, "pdf").catch(() => null) : null;
   const historicalReceipt = await readPublishedDiktatReceipt(row);
   const selected = await db.transaction(async tx => {
     const [locked] = await tx.select().from(imporBundle).where(eq(imporBundle.id, importId)).limit(1).for("update");
@@ -111,7 +112,7 @@ export async function getDiktatPdfContext(importId: string, productId: string, e
 }
 
 export function assertDiktatPdfBytes(context: Awaited<ReturnType<typeof getDiktatPdfContext>>, bytes: Uint8Array) {
-  if (context.row.version !== 4) return;
+  if (!isLearningImport(context.row)) return;
   const integrity = "pdfIntegrity" in context ? context.pdfIntegrity : undefined;
   if (!integrity?.checksum || bytes.byteLength !== integrity.byteLength || createHash("sha256").update(bytes).digest("hex") !== integrity.checksum) throw new Error("PRODUCT_DIKTAT_PDF_STALE");
 }

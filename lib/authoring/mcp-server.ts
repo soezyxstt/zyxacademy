@@ -1,4 +1,4 @@
-import { isStandaloneSolutionBundle } from "@/lib/materials/article-v5";
+import { isLearningImport, isSolutionImport, isStandaloneSolutionBundle } from "@/lib/materials/article-v5";
 import { examWorkflowSelectionSchema, readExamProductScope, sameExamProductScope } from "@/lib/materials/exam-product-scope";
 import { currentPublisherProductReadiness } from "@/lib/bundle/product-readiness";
 import { validateProductBundleAdmission } from "@/lib/bundle/product-admission";
@@ -1015,7 +1015,7 @@ async function scopedSolutionCollectionImport(input: { principal: McpPrincipal; 
   if (!row) throw new Error("PRODUCT_BUNDLE_NOT_FOUND");
   if (!/^[a-f0-9]{64}$/.test(input.expectedRevision ?? "") || row.checksum !== input.expectedRevision) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
   await assertImportRunScope(row.courseId, run.courseId);
-  if (row.version !== 5) throw new Error("PRODUCT_V5_PROFILE_REQUIRED");
+  if (!isSolutionImport(row)) throw new Error("PRODUCT_V5_PROFILE_REQUIRED");
   const { parseStagedProductBundle } = await import("@/lib/bundle/product-staging");
   const bundle = await parseStagedProductBundle(input.importId);
   const scope: SolutionImportScope = { revision: input.expectedRevision, bundleId: row.bundleId, sourceUriOrKey: row.sourceUriOrKey, storedCourseId: row.courseId, courseId: run.courseId, chapterId: run.chapterId };
@@ -2948,7 +2948,7 @@ function registerLifecycleTools(server: McpServer, principal: McpPrincipal): voi
     const row = bundleType === "idea" ? await getIdeaBundleImport(importId) : await getProductBundleImport(importId);
     if (!row) throw new Error(bundleType === "idea" ? "IDEA_BUNDLE_NOT_FOUND" : "PRODUCT_BUNDLE_NOT_FOUND");
     if (bundleType === "product") {
-      if (row.version === 5) {
+      if (isSolutionImport(row)) {
         const { parseStagedProductBundle } = await import("@/lib/bundle/product-staging");
         const bundle = await parseStagedProductBundle(importId, row);
         const quality = await evaluateProductBundleQualityPolicy({ bundle }, { imporBundleId: importId, publisherId: principal.actorId });
@@ -2980,7 +2980,7 @@ function registerLifecycleTools(server: McpServer, principal: McpPrincipal): voi
         .from(buktiPdfBundle)
         .where(eq(buktiPdfBundle.imporBundleId, importId))
         .orderBy(desc(buktiPdfBundle.createdAt), desc(buktiPdfBundle.id));
-      if (row.version === 4) {
+      if (isLearningImport(row)) {
         const { parseStagedProductBundle } = await import("@/lib/bundle/product-staging");
         const bundle = await parseStagedProductBundle(importId, row);
         const ref = row.validationReport.productV4Verification as { runId?: unknown; planHash?: unknown } | undefined;
@@ -3144,13 +3144,13 @@ function registerLifecycleTools(server: McpServer, principal: McpPrincipal): voi
     const { row, bundle, run } = await scopedLearningProductImport({ principal, ...input });
     const article = bundle.products.find(product => product.productType === "article");
     const ref = row.validationReport.productV4Verification as { runId?: unknown; planHash?: unknown } | undefined;
-    const verification = row.version === 4 && typeof ref?.runId === "string" && typeof ref.planHash === "string"
+    const verification = isLearningImport(row) && typeof ref?.runId === "string" && typeof ref.planHash === "string"
       ? await (await import("@/lib/bundle/product-v4-verification-service")).getProductV4VerificationReadiness(input.importId, ref.runId).catch(() => null) : null;
     const quality = await currentPublisherProductReadiness(input.importId, principal.actorId);
     const [staging] = await db.select({ runId: auditMutasi.correlationId, afterSnapshot: auditMutasi.afterSnapshot }).from(auditMutasi).where(and(eq(auditMutasi.entityType, "product_bundle"), eq(auditMutasi.entityId, row.id), inArray(auditMutasi.action, ["draft_created", "draft_replaced"]))).orderBy(desc(auditMutasi.createdAt), desc(auditMutasi.id)).limit(1);
     const latest = await getProductBundleImport(input.importId);
     if (!latest || latest.checksum !== row.checksum || latest.sourceUriOrKey !== row.sourceUriOrKey || latest.status !== row.status || latest.version !== row.version || JSON.stringify(latest.validationReport) !== JSON.stringify(row.validationReport) || latest.updatedAt.getTime() !== row.updatedAt.getTime()) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
-    if (row.version === 5) {
+    if (isSolutionImport(row)) {
       const { scope } = await scopedSolutionCollectionImport({ principal, ...input });
       if (scope.bundleId !== row.bundleId || scope.sourceUriOrKey !== row.sourceUriOrKey || scope.storedCourseId !== row.courseId) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
       await db.transaction(async tx => { await lockSolutionImportScope(tx, input.importId, scope); });
@@ -3161,13 +3161,13 @@ function registerLifecycleTools(server: McpServer, principal: McpPrincipal): voi
       manifest: bundle.manifest, products: bundle.products, dependencies: bundle.dependencies,
       items: row.items.map(item => ({ entityType: item.entityType, entityId: item.entityId, entityVersion: item.entityVersion, entityHash: item.entityHash })),
       policyVersion: quality.policyVersion, contentFingerprint: quality.contentFingerprint,
-      criterionIds: row.version === 4 || article ? PEDAGOGIC_CRITERION_IDS : [],
+      criterionIds: isLearningImport(row) || article ? PEDAGOGIC_CRITERION_IDS : [],
       sections: bundle.products.flatMap(product => product.productType === "article" ? product.sections.map(section => ({ articleId: product.id, productId: product.id, sectionId: section.id, semanticHash: computeProductV4SectionSemanticHash(product, section.id), blockIds: section.blocks.map(block => block.id) })) : []),
-      verificationContentHash: row.version === 4 ? computeProductV4VerificationContentHash(bundle) : null,
+      verificationContentHash: isLearningImport(row) ? computeProductV4VerificationContentHash(bundle) : null,
       stagingRunId, currentRunMatchesStaging: stagingRunId ? stagingRunId === run.runId : null,
       verification: verification ? { ready: verification.evaluation.ready && ref?.planHash === verification.plan.planHash, runId: ref?.runId, planHash: verification.plan.planHash, receiptSignature: getProductV4VerificationReceiptSignature(verification.receipt) } : null,
       quality: { valid: quality.valid, publicationReady: quality.publicationReady, issues: quality.issues, publisherReview: { reviewApproved: quality.reviewApproved, missingSections: quality.missingSections } },
-      reviewTool: row.version === 5 ? "authoring.review_solution_collection" : "authoring.review_product_bundle",
+      reviewTool: isSolutionImport(row) ? "authoring.review_solution_collection" : "authoring.review_product_bundle",
       note: "Quality readiness is advisory; publication repeats authorization, review, traceability and all profile-specific gates.",
     } };
   }));
@@ -3234,7 +3234,7 @@ function registerLifecycleTools(server: McpServer, principal: McpPrincipal): voi
   }, async (input: any) => safeTool(async () => {
     requireMcpScope(principal, "authoring:publish");
     const scoped = await scopedLearningProductImport({ principal, ...input });
-    const solutionScope = scoped.row.version === 5 ? (await scopedSolutionCollectionImport({ principal, ...input })).scope : undefined;
+    const solutionScope = isSolutionImport(scoped.row) ? (await scopedSolutionCollectionImport({ principal, ...input })).scope : undefined;
     return { ok: true, result: await publishProductBundle({ importId: input.importId, publishedBy: principal.actorId, expectedRevision: input.expectedRevision, solutionScope }) };
   }));
 

@@ -1,3 +1,4 @@
+import { isLearningImport } from "@/lib/materials/article-v5";
 import { db } from "@/db";
 import { assertAuthoringActor } from "@/lib/auth/authoring-actor";
 import {
@@ -18,7 +19,7 @@ const terminalErrors = new Set(["PRODUCT_BUNDLE_NOT_FOUND", "PRODUCT_BUNDLE_STAL
 
 async function loadLegacyContext(scope: LegacyPdfRequest) {
   const current = await getDiktatPdfContext(scope.importId, scope.productId, scope.expectedRevision);
-  if (current.row.version === 4) throw new Error("PRODUCT_V4_TRUSTED_VERIFICATION_REQUIRED");
+  if (isLearningImport(current.row)) throw new Error("PRODUCT_V4_TRUSTED_VERIFICATION_REQUIRED");
   if (![2, 3].includes(current.row.version) || current.row.status !== "draft") throw new Error("PRODUCT_DIKTAT_RENDER_DRAFT_REQUIRED");
   return current;
 }

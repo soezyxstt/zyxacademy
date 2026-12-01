@@ -185,7 +185,7 @@ export function registerRevisionTools(server: McpServer, principal: McpPrincipal
     if (checked.mode !== "verified") throw new Error("AUTHORING_MCP_BOOTSTRAP_REQUIRED");
     const target = { entityType: "diktat", entityId: input.productId };
     const current = await readContext({ kind: "product", importId: input.importId, expectedRevision: input.expectedRevision, responseMode: "compact", target });
-    if ("version" in current && current.version === 4) throw new Error("PRODUCT_V4_TRUSTED_VERIFICATION_REQUIRED");
+    if ("version" in current && (current.version === 4 || current.version === 5)) throw new Error("PRODUCT_V4_TRUSTED_VERIFICATION_REQUIRED");
     if (!("version" in current) || current.version !== 3 || !("status" in current) || current.status !== "draft" || !("schemaVersion" in current) || current.schemaVersion !== "product-bundle.v3") throw new Error("PRODUCT_DIKTAT_RENDER_DRAFT_REQUIRED");
     if (!("draftLineage" in current) || !current.draftLineage || !("scope" in current) || !current.scope || typeof current.scope !== "object" || !("stagingRunId" in current) || current.stagingRunId !== run.runId) throw new Error("PRODUCT_DIKTAT_SCOPE_MISMATCH");
     const root = typeof current.draftLineage === "object" && "rootImportId" in current.draftLineage ? current.draftLineage.rootImportId : undefined;

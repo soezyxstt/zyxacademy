@@ -25,7 +25,7 @@ export async function publishedDiktatWebMarkdown(
       .innerJoin(publikasiBundle, eq(publikasiBundle.imporBundleId, imporBundle.id))
       .where(and(eq(itemImporBundle.entityType, "diktat"), eq(itemImporBundle.entityId, productId),
         eq(itemImporBundle.entityVersion, canonical.version), eq(itemImporBundle.status, "published"),
-        eq(imporBundle.bundleType, "product"), eq(imporBundle.version, 4), eq(imporBundle.status, "published"),
+        eq(imporBundle.bundleType, "product"), inArray(imporBundle.version, [4, 5]), eq(imporBundle.status, "published"),
         inArray(imporBundle.courseId, courseIds), eq(publikasiBundle.status, "published"))).limit(2);
     if (!owners.length || owners.some(owner => owner.entityHash !== owners[0].entityHash)) return canonical.contentMarkdown;
     const bundle = await dependencies.readBundle(owners[0].importId);

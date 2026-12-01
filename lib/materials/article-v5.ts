@@ -17,3 +17,23 @@ export function validInvestigation(parts: readonly Part[] | undefined): boolean 
     parts[2].kind === "markdown" && Boolean(parts[0].markdown?.trim() && parts[2].markdown?.trim()) &&
     parts[0].markdown?.trim() !== parts[2].markdown?.trim() && parts[3].kind === "worked_example";
 }
+
+// The same integer (5) is stored for both V5 envelopes. On row-only paths the
+// profile comes exclusively from the server's admitted archive, never the caller.
+// Historic V5 rows predate this field and can only be standalone collections.
+type ImportProfileRow = { version?: number; validationReport?: unknown };
+function storedProfile(row: ImportProfileRow) {
+  const report = row.validationReport;
+  return report && typeof report === "object" && "productProfile" in report ? report.productProfile : undefined;
+}
+export function admittedProductProfile(bundle: Profile) {
+  return isStandaloneSolutionBundle(bundle) ? { productProfile: "solution-collection.v5" as const }
+    : bundle.manifest.schemaVersion === "product-bundle.v5" && isV5Learning(bundle.products) ? { productProfile: "article-learning.v5" as const } : {};
+}
+export const isLearningImport = (row: ImportProfileRow) => row.version === 4 ||
+  (row.version === 5 && storedProfile(row) === "article-learning.v5");
+export const isSolutionImport = (row: ImportProfileRow) => row.version === 5 &&
+  (storedProfile(row) === undefined || storedProfile(row) === "solution-collection.v5");
+export function assertProductImportProfile(row: ImportProfileRow, bundle: Profile) {
+  if (row.version === 5 && (isLearningImport(row) !== isLearningBundle(bundle) || isSolutionImport(row) !== isStandaloneSolutionBundle(bundle))) throw new Error("PRODUCT_V5_PROFILE_MISMATCH");
+}
