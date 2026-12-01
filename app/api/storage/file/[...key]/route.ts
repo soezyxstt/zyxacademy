@@ -39,7 +39,11 @@ function normalizeStorageKey(value: unknown): string | null {
       const pathname = url.pathname;
       const proxyMarker = proxyMarkers.find((marker) => pathname.includes(marker));
       if (proxyMarker) candidate = pathname.split(proxyMarker).pop() || "";
-      else return null;
+      else {
+        const publicBase = process.env.R2_PUBLIC_URL?.trim().replace(/\/+$/, "");
+        if (!publicBase || !raw.startsWith(`${publicBase}/`)) return null;
+        candidate = pathname.slice(new URL(publicBase).pathname.replace(/\/$/, "").length + 1);
+      }
     } catch {
       return null;
     }
@@ -88,11 +92,13 @@ async function canAccessFormFile(key: string, search: string): Promise<boolean> 
 function storageKeyCandidates(key: string): string[] {
   const candidates = new Set<string>();
   const keyVariants = new Set([key, encodeURI(key)]);
+  const publicBase = process.env.R2_PUBLIC_URL?.trim().replace(/\/+$/, "");
 
   for (const keyVariant of keyVariants) {
     candidates.add(keyVariant);
     candidates.add(`/api/storage/file/${keyVariant}`);
     candidates.add(`/f/${keyVariant}`);
+    if (publicBase) candidates.add(`${publicBase}/${keyVariant}`);
   }
 
   return [...candidates];

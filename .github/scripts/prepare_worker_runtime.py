@@ -59,7 +59,7 @@ def prepare_worker_runtime(environment, secrets, variables):
             if not isinstance(value, str):
                 raise ValueError("WORKER_SETTING_TYPE_INVALID")
             settings[name] = value
-    if settings.get("QUEUE_PROVIDER", "cloud-tasks") not in ("inngest", "cloud-tasks"):
+    if settings.get("QUEUE_PROVIDER", "cloud-tasks") != "cloud-tasks":
         raise ValueError("WORKER_QUEUE_PROVIDER_INVALID")
     settings["DATABASE_URL"] = secrets.get("DATABASE_URL", "")
     try:

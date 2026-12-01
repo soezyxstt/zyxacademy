@@ -110,6 +110,15 @@ export class R2Provider implements StorageProvider {
   getUrl(key: string): string {
     if (!key) return "";
     if (key.startsWith("http://") || key.startsWith("https://")) {
+      const legacyBase = process.env.R2_PUBLIC_URL?.trim().replace(/\/+$/, "");
+      if (legacyBase && key.startsWith(`${legacyBase}/`)) {
+        const objectKey = extractStorageKey(key);
+        if (objectKey) {
+          assertSafeKey(objectKey);
+          const url = new URL(key);
+          return `/api/storage/file/${objectKey.split("/").map(encodeURIComponent).join("/")}${url.search}${url.hash}`;
+        }
+      }
       return key;
     }
     // Use relative path for Next.js to dynamically resolve to the active origin

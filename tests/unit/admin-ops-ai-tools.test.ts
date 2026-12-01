@@ -315,10 +315,9 @@ describe("Zyx Ops AI - Expanded Autonomous & Query Tools", () => {
     it("reads retained feature flags without exposing a mutation", async () => {
       const flagsRes = await executeOpsAiTool("get_feature_flags", {}, adminContext);
       expect(flagsRes.summary).toContain("Feature Flags");
-      expect(flagsRes.data).toEqual(expect.arrayContaining([
-        expect.objectContaining({ key: "FEATURE_DRIVE_EDITOR_SYNC" }),
-        expect.objectContaining({ key: "FEATURE_STRUCTURED_ARTICLE_READER_V1" }),
-      ]));
+      expect(flagsRes.data).toEqual([
+        expect.objectContaining({ key: "FEATURE_LIVE" }),
+      ]);
       await expect(executeOpsAiTool("set_feature_flag", {}, adminContext)).rejects.toThrow("tidak terdaftar");
     });
 

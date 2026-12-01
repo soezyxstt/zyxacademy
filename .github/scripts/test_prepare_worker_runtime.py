@@ -137,7 +137,7 @@ class WorkerRuntimeTest(unittest.TestCase):
                     prepare_worker_runtime("production", fixture("production") | {key: value}, {})
         for changes in ({"AWS_REGION": "auto"}, {"STORAGE_PROVIDER_MODE": "r2"},
                         {"AWS_ENDPOINT_URL_S3": fixture("production")["AWS_ENDPOINT_URL_S3"] + "?other=1"},
-                        {"ZYX_ENVIRONMENT": "staging"}):
+                        {"ZYX_ENVIRONMENT": "staging"}, {"QUEUE_PROVIDER": "inngest"}):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 prepare_worker_runtime("production", fixture("production") | changes, {})
 

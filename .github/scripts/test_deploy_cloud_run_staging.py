@@ -8,7 +8,8 @@ from staging_authoring_browser import staging_browser_settings
 
 from deploy_cloud_run_staging import (
     REQUIRED_SECRET_KEYS, REVISION, RUNTIME_ACCOUNT, STAGING, change_traffic,
-    IMAGE, prepare, public_config, pushed_image, traffic, validate_template,
+    IMAGE, prepare, public_config, pushed_image, resolve_candidate_queue_provider,
+    traffic, validate_template,
 )
 
 
@@ -226,6 +227,38 @@ class CloudRunStagingTest(unittest.TestCase):
                 tag = candidate_tag("44681066182", "1")
                 self.assertEqual(tag, "c-44681066182-1")
                 self.assertLessEqual(len(tag) + len(service), 46)
+
+    def test_candidate_preflight_and_template_reject_legacy_inngest_queue_provider(self):
+        self.assertEqual(resolve_candidate_queue_provider(""), "cloud-tasks")
+        self.assertEqual(resolve_candidate_queue_provider("cloud-tasks"), "cloud-tasks")
+        for invalid in ("inngest", "noop", "memory", "unknown"):
+            with self.subTest(provider=invalid), self.assertRaisesRegex(ValueError, "Unsupported staging QUEUE_PROVIDER"):
+                resolve_candidate_queue_provider(invalid)
+
+        sha = "f" * 40
+        with tempfile.TemporaryDirectory() as temp:
+            env = {
+                "GITHUB_REPOSITORY": "soezyxstt/zyxacademy",
+                "GITHUB_REF": "refs/heads/staging",
+                "GITHUB_EVENT_NAME": "workflow_dispatch",
+                "GITHUB_SHA": sha,
+                "CLOUD_RUN_OPERATION": "candidate",
+                "CLOUD_RUN_REVISION": "",
+                "CLOUD_RUN_WORKLOAD_IDENTITY_PROVIDER": "projects/1/locations/global/workloadIdentityPools/staging/providers/github",
+                "CLOUD_RUN_PREFLIGHT_DATABASE_VERSION": "1",
+                "CLOUD_RUN_PUBLIC_CONFIG": '{"NEXT_PUBLIC_APP_URL":"https://staging.zyxacademy.com"}',
+                "RUNNER_TEMP": temp,
+                "QUEUE_PROVIDER": "inngest",
+            }
+            with patch.dict("os.environ", env, clear=True), patch("deploy_cloud_run_staging.command", return_value=sha):
+                with self.assertRaisesRegex(ValueError, "Unsupported staging QUEUE_PROVIDER 'inngest'"):
+                    prepare()
+
+        legacy_revision = spec()
+        legacy_revision["containers"][0]["env"].append({"name": "QUEUE_PROVIDER", "value": "inngest"})
+        with self.assertRaisesRegex(ValueError, "Invalid staging queue provider"):
+            validate_template(legacy_revision, CONFIG)
+        validate_template(legacy_revision, CONFIG, allow_browser_transition=True)
 
 
 if __name__ == "__main__":
