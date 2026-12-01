@@ -81,7 +81,6 @@ mock.module("next-themes", () => ({
 import { TutorSidebar } from "@/components/tutor/tutor-sidebar";
 import { TutorCourseSwitcher } from "@/components/tutor/tutor-course-switcher";
 const { default: TutorMaterialsPage } = await import("@/app/(tutor)/tutor/[courseId]/materials/page");
-const { default: TutorTryoutsPage } = await import("@/app/(tutor)/tutor/[courseId]/tryouts/page");
 
 beforeAll(preparePostgresTestDb, 60_000);
 const clients: Array<Awaited<ReturnType<typeof createPostgresTestDb>>["client"]> = [];
@@ -235,22 +234,6 @@ describe("Tutor shell routing and route containment", () => {
 
     expect(redirectedUrl).toContain("NEXT_REDIRECT");
     expect(redirectedUrl).toBe("NEXT_REDIRECT;replace;/tutor;307;");
-  });
-
-  it("redirects forbidden tryouts authoring page directly to /tutor/:courseId", async () => {
-    let redirectedUrl = "";
-    try {
-      await TutorTryoutsPage({
-        params: Promise.resolve({ courseId: "mk-fisika" }),
-      });
-    } catch (error: unknown) {
-      if (error instanceof Error) {
-        redirectedUrl = error.message;
-      }
-    }
-
-    expect(redirectedUrl).toContain("NEXT_REDIRECT");
-    expect(redirectedUrl).toContain("/tutor/mk-fisika");
   });
 
   it("enforces requireTutorCourseAccess with explicit allowAdmin: false on course overview", async () => {

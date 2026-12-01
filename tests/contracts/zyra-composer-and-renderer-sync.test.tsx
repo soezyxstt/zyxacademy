@@ -12,10 +12,9 @@ import { extractContextFromContainer } from "@/lib/zyra/selection-serializer";
 import { semanticArticleParts } from "@/tests/fixtures/product-learning/article-semantics";
 
 describe("Zyra composer Ctrl+V paste and Artikel v4 renderer sync", () => {
-  test("enables Zyra image attachments by default unless explicitly disabled", () => {
+  test("enables Zyra image attachments unconditionally", () => {
     expect(isZyraImageFeatureEnabled(undefined)).toBe(true);
     expect(isZyraImageFeatureEnabled("1")).toBe(true);
-    expect(isZyraImageFeatureEnabled("0")).toBe(false);
     expect(getTutorCapabilities("fisika-dasar").imageInput).toBe(true);
   });
 

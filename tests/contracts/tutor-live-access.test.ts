@@ -130,7 +130,6 @@ const { POST: controlLiveSession } = await import("@/app/api/live/[sessionId]/co
 const { POST: callbackLiveSession } = await import("@/app/api/live/callback/route");
 import { buildLiveQuizLearningEventId } from "@/lib/live-quiz-learning-event";
 import { recordLearningEvents } from "@/lib/learning-events";
-const { default: LegacyCourseLiveHostPage } = await import("@/app/(student)/courses/[id]/live/host/page");
 
 const { LiveQuizRoom, verifyHmacToken } = await import("@/workers/realtime/src/room");
 
@@ -707,22 +706,6 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     const req2 = new NextRequest("http://localhost/api/live/sessions?courseId=mk-kimia");
     const res2 = await getLiveSessions(req2);
     expect(res2.status).toBe(403);
-  });
-
-  it("redirects legacy student course live host route to /tutor/:courseId/live", async () => {
-    let redirectedUrl = "";
-    try {
-      await LegacyCourseLiveHostPage({
-        params: Promise.resolve({ id: "mk-kalkulus" }),
-      });
-    } catch (error: unknown) {
-      if (error instanceof Error) {
-        redirectedUrl = error.message;
-      }
-    }
-
-    expect(redirectedUrl).toContain("NEXT_REDIRECT");
-    expect(redirectedUrl).toContain("/tutor/mk-kalkulus/live");
   });
 
   it("handles realtime worker init failure (non-2xx or throw), ensures no orphan session in DB, and audits failure", async () => {

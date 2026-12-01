@@ -5,7 +5,6 @@ import { db } from "@/db";
 import { tutorChatMessages } from "@/db/schema";
 import { resolveCourseAccess } from "@/lib/student/course-access";
 import { isZyraImageFeatureEnabled } from "@/lib/zyra/images/contracts";
-import { zyraRuntimeEnv } from "@/lib/zyra/runtime-env";
 import { FREE_ALLOWANCE_IDEMPOTENCY_PREFIX } from "@/lib/usage-budget-service";
 import { tutorHistoryMessageId } from "@/lib/zyra/history-identity";
 import { requireNativeStudent } from "../_session";

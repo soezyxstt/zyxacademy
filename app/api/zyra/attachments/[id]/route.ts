@@ -5,7 +5,6 @@ import { zyraMessageAttachments } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { resolveCourseAccess } from "@/lib/student/course-access";
 import { storage } from "@/lib/storage";
-import { zyraRuntimeEnv } from "@/lib/zyra/runtime-env";
 import {
   canAccessZyraAttachment,
   deleteZyraAttachment,

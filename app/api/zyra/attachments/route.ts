@@ -6,7 +6,6 @@ import { chatSessions } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { resolveCourseAccess } from "@/lib/student/course-access";
 import { createChatSession } from "@/lib/zyra/zyra-context-builder";
-import { zyraRuntimeEnv } from "@/lib/zyra/runtime-env";
 import {
   createZyraImageAttachment,
   isZyraImageFeatureEnabled,

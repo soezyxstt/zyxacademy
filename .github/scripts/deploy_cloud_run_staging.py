@@ -122,7 +122,7 @@ def validate_template(spec, config, *, allow_browser_transition=False):
                     "Cloud Run staging secret must use a local staging name and numeric version: " + key)
             refs[key] = ref
     require(plain.get("NODE_ENV", "production") == "production", "Cloud Run must run the production Next.js server.")
-    provider = plain.get("QUEUE_PROVIDER", "inngest")
+    provider = plain.get("QUEUE_PROVIDER", "cloud-tasks")
     require(provider in ("inngest", "cloud-tasks"), "Invalid staging queue provider.")
     required_secrets = REQUIRED_SECRET_KEYS - ({"INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"} if provider == "cloud-tasks" else set())
     require(required_secrets <= refs.keys(), "Cloud Run staging runtime is missing required Secret Manager references.")
@@ -301,7 +301,7 @@ def candidate(config, before):
     command(["docker", "tag", f"zyx-staging-web:{sha}", tagged_image], "Tag staging image")
     push_output = command(["docker", "push", tagged_image], "Push staging image")
     image = pushed_image(tagged_image, push_output)
-    provider = os.environ.get("QUEUE_PROVIDER", "inngest")
+    provider = os.environ.get("QUEUE_PROVIDER", "cloud-tasks")
     require(provider in ("inngest", "cloud-tasks"), "Invalid candidate queue provider.")
     browser_settings = staging_browser_settings()
     require(all(config.get(key) == value for key, value in browser_settings.items()),
