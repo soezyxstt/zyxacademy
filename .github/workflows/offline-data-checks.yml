@@ -15,6 +15,11 @@ on:
       - 'apps/mobile/**'
       - 'apps/desktop/**'
       - 'tests/visual/offline-*'
+      - 'tests/visual/fixtures/offline-*'
+      - 'tests/visual/fixtures/interactive-document-build.ts'
+      - 'tests/visual/fixtures/fonts*'
+      - 'tests/visual/fixtures/fonts/**'
+      - 'playwright.config.ts'
       - 'messages/*/adminOps.json'
       - 'scripts/build-native-offline.mjs'
       - '.github/workflows/offline-data-checks.yml'
@@ -28,8 +33,62 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scope:
+    name: Select offline visual and Android checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      visuals: ${{ steps.detect.outputs.visuals }}
+      android: ${{ steps.detect.outputs.android }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          from pathlib import Path
+
+          out = Path(os.environ['GITHUB_OUTPUT'])
+          if os.environ.get('EVENT_NAME') != 'pull_request' or not os.environ.get('BASE_SHA'):
+              out.write_text('visuals=true\nandroid=true\n')
+              raise SystemExit(0)
+
+          files = subprocess.check_output(
+              ['git', 'diff', '--name-only', f"{os.environ['BASE_SHA']}...{os.environ['HEAD_SHA']}"],
+              text=True,
+          ).splitlines()
+
+          android_prefixes = (
+              'apps/mobile/',
+              'apps/desktop/',
+              'lib/offline/',
+              'lib/native/',
+              'app/offline/',
+              'components/navigation/student/student-mobile-',
+          )
+          android_exact = {
+              'scripts/build-native-offline.mjs',
+              '.github/workflows/offline-data-checks.yml',
+          }
+          run_android = any(
+              f in android_exact or f.startswith(android_prefixes)
+              for f in files
+          )
+          out.write_text(f"visuals=true\nandroid={'true' if run_android else 'false'}\n")
+          PY
+
   visuals:
     name: Native and admin visual review
+    needs: scope
+    if: needs.scope.outputs.visuals == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -66,6 +125,8 @@ jobs:
 
   android:
     name: Android WebView bridge (${{ matrix.channel }})
+    needs: scope
+    if: needs.scope.outputs.android == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy:

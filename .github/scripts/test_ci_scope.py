@@ -172,6 +172,11 @@ class ScopeTest(unittest.TestCase):
     def test_oxlint_config_change_runs_full_lint(self):
         self.assertTrue(self.plan('.oxlintrc.json')['lint_all'])
 
+    def test_postgres_migration_selects_offline_server_sync(self):
+        result = self.plan('drizzle-postgres/0048_offline_content_sync.sql')
+        self.assertIn('tests/contracts/offline-server-sync.test.ts', result['tests'])
+        self.assertTrue(result['has_tests'])
+
     def test_static_and_test_shards_scale_with_selected_tests(self):
         docs = self.plan('docs/features.md')
         self.assertFalse(docs['static'])

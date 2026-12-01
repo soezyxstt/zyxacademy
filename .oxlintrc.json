@@ -128,11 +128,11 @@
         "react/globals": "error",
         "react/set-state-in-render": "error",
         "react/unsupported-syntax": "warn",
-        "react/refs": "off",
-        "react/preserve-manual-memoization": "off",
-        "react/error-boundaries": "off",
-        "react/purity": "off",
-        "react/use-memo": "off"
+        "react/refs": "error",
+        "react/preserve-manual-memoization": "error",
+        "react/error-boundaries": "error",
+        "react/purity": "error",
+        "react/use-memo": "error"
       }
     },
     {
@@ -285,6 +285,73 @@
             ]
           }
         ]
+      }
+    },
+    {
+      "files": [
+        "app/(student)/achievements/page.tsx"
+      ],
+      "rules": {
+        "react/error-boundaries": "off"
+      }
+    },
+    {
+      "files": [
+        "app/(admin)/admin/meet/page.tsx",
+        "components/admin/material-review-detail.tsx",
+        "components/discussions/discussion-client.tsx"
+      ],
+      "rules": {
+        "react/preserve-manual-memoization": "off"
+      }
+    },
+    {
+      "files": [
+        "components/dashboard/streak-calendar-strip.tsx",
+        "components/pka/schedule-calendar.tsx",
+        "components/ui/file-upload-field.tsx"
+      ],
+      "rules": {
+        "react/purity": "off"
+      }
+    },
+    {
+      "files": [
+        "app/(admin)/admin/(eval)/questions/historical-questions-client.tsx",
+        "app/(admin)/admin/(eval)/questions/questions-client.tsx",
+        "components/admin/material-review-detail.tsx",
+        "components/admin/material-review-navigation.tsx",
+        "components/admin/media-library.tsx",
+        "components/admin/solution-collection-review.tsx",
+        "components/admin/storage-browser.tsx",
+        "components/coding/python-editor.tsx",
+        "components/course/inline-zyra-conversation.tsx",
+        "components/course/tutor-drawer-view.tsx",
+        "components/discussions/composer.tsx",
+        "components/discussions/discussion-client.tsx",
+        "components/forms/admin-forms-builder.tsx",
+        "components/forms/public-form-viewer.tsx",
+        "components/gamification/celebration-listener.tsx",
+        "components/gamification/zyra-mascot-3d.tsx",
+        "components/notifications/notification-bell.tsx",
+        "components/notifications/notification-runtime.tsx",
+        "components/notifications/push-permission-init.tsx",
+        "components/notifications/tour-notification-setup.tsx",
+        "components/onboarding/guided-tour.tsx",
+        "components/schedule/collaborative-booking-modal.tsx",
+        "components/ui/tabs.tsx",
+        "hooks/use-article-reading-progress.ts"
+      ],
+      "rules": {
+        "react/refs": "off"
+      }
+    },
+    {
+      "files": [
+        "hooks/use-quiz-player.ts"
+      ],
+      "rules": {
+        "react/use-memo": "off"
       }
     }
   ]

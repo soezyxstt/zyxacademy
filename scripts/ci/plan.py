@@ -231,6 +231,7 @@ def plan(changed, head, base=None, force=False):
         result.update(dict.fromkeys(SCOPES, True))
     selected = []
     v4_tests = {'tests/contracts/product-v4-runtime-binding.test.ts', 'tests/contracts/product-v4-verification.test.ts'}
+    postgres_migration_changed = any(p.startswith('drizzle-postgres/') for p in changed)
     # Select all Bun tests whose literal dependency closure is affected. Removed
     # files are considered through the base closure; only surviving tests run.
     for test in sorted(head.under('tests/')):
@@ -239,7 +240,9 @@ def plan(changed, head, base=None, force=False):
         if '@playwright/test' in head.read(test):
             continue
         dependencies = head.closure({test}) | (base.closure({test}) if base else set())
-        if broad or changed & dependencies or (result['v4'] and test in v4_tests):
+        if (broad or changed & dependencies
+                or (result['v4'] and test in v4_tests)
+                or (postgres_migration_changed and test == 'tests/contracts/offline-server-sync.test.ts')):
             selected.append(test)
     structured_inputs = set()
     for snapshot in (head, base):
