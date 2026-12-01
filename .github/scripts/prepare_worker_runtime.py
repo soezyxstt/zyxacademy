@@ -3,7 +3,7 @@ import json
 import os
 from pathlib import Path
 import sys
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from cloud_run_runtime import ALIASES, REQUIRED, RUNTIME_KEYS, database_target_issue
 from staging_authoring_browser import staging_browser_settings
@@ -32,6 +32,19 @@ EXPO_IOS_APNS_KEYS = tuple(f"APNS_EXPO_IOS_{environment}_{field}"
                           for field in ("KEY_ID", "TEAM_ID", "PRIVATE_KEY"))
 CI_KEYS = {"NEON_API_KEY", "GITHUB_TOKEN", "VERCEL_TOKEN", "GCP_SERVICE_ACCOUNT_KEY",
            "SKIP_ENV_VALIDATION"}
+
+
+def enforce_staging_tls(database):
+    """Upgrade the standard Neon URL or a missing TLS option, never lower TLS."""
+    parsed = urlparse(database)
+    pairs = parse_qsl(parsed.query, keep_blank_values=True)
+    mode = dict(pairs).get("sslmode")
+    if mode is not None and mode.strip() not in ("require", "verify-full"):
+        return database
+    query = [(key, "verify-full" if key == "sslmode" else value) for key, value in pairs]
+    if mode is None:
+        query.append(("sslmode", "verify-full"))
+    return urlunparse(parsed._replace(query=urlencode(query)))
 
 
 def prepare_worker_runtime(environment, secrets, variables):
@@ -63,6 +76,10 @@ def prepare_worker_runtime(environment, secrets, variables):
         raise ValueError("WORKER_QUEUE_PROVIDER_INVALID")
     settings["DATABASE_URL"] = secrets.get("DATABASE_URL", "")
     issue = database_target_issue(settings["DATABASE_URL"], target["host"])
+    if environment == "staging" and issue == "TLS":
+        # All non-TLS target checks already passed. Validate the final URI again.
+        settings["DATABASE_URL"] = enforce_staging_tls(settings["DATABASE_URL"])
+        issue = database_target_issue(settings["DATABASE_URL"], target["host"])
     if not issue and urlparse(settings["DATABASE_URL"]).scheme != "postgresql":
         issue = "SCHEME"
     if issue:
