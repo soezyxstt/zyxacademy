@@ -953,7 +953,7 @@ function StructuredArticleReaderContent({
               </div>
             ) : (
             <TooltipProvider delayDuration={150}>
-              <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
+              <div className="editorial-reader-shell mx-auto flex w-full items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
                 {/* Left: Chapter Title or Sticky Section Context */}
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="min-w-0">
@@ -1080,7 +1080,7 @@ function StructuredArticleReaderContent({
       </Sheet>
 
       {/* Main Layout Body */}
-      <div className={cn("mx-auto flex w-full flex-1", isFocusMode ? "max-w-3xl" : "max-w-6xl")}>
+      <div className={cn("mx-auto flex w-full flex-1", isFocusMode ? "max-w-3xl" : "editorial-reader-shell")}>
         {/* Main reading content */}
         <main className="flex-1 min-w-0 px-3.5 sm:px-6 lg:px-8 pt-3.5 sm:pt-6 pb-28 sm:pb-32">
           {article.sections.length > 0 ? (
@@ -1088,8 +1088,7 @@ function StructuredArticleReaderContent({
               ref={contentContainerRef}
               id="article-reading-content"
               className={cn(
-                "article-editorial max-w-[66ch]",
-                (isFocusMode || !isTocOpen) && "mx-auto",
+                "article-editorial editorial-reading-measure",
                 isV4 && isFocusMode && String.raw`[&_[data-article-exercise]]:hidden [&_[data-part-kind=coding\_exercise]]:hidden`,
                 temporaryHighlight && "ring-2 ring-status-warning/60 ring-offset-4 ring-offset-background",
               )}

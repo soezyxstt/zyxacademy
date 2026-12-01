@@ -1,4 +1,5 @@
 import { canonicalDiktatDisplayTitle } from "@/lib/student/diktat-display-title";
+import { currentCanonicalChapterEdition } from "@/lib/student/current-canonical-chapter-edition";
 import { hydrateSourceFiguresForReader } from "./source-figure-resolver";
 import { hasLegacyPrivateFormativeEnvelope } from "@/lib/materials/legacy-article-public";
 import { articlePartsSchema } from "@/lib/materials/article-parts";
@@ -495,6 +496,7 @@ export async function fetchSharedCourseArticlesData(
           and(
             inArray(artikel.mataKuliahId, validCourseIds),
             eq(artikel.status, "published"),
+            currentCanonicalChapterEdition("article"),
           ),
         );
 

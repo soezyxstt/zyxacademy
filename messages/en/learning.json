@@ -280,6 +280,10 @@
     "emptyDescription": "Quizzes for this course are not available yet."
   },
   "tryoutList": {
+    "archiveLabel": "Exam archive",
+    "archiveOpen": "View solutions",
+    "archiveOpenFor": "View solutions for {title}",
+    "archiveUnavailable": "Solutions not available",
     "emptyTitle": "No tryouts scheduled",
     "emptyDescription": "Official midterm and final exam simulations open near exam week.",
     "practiceWithQuiz": "Practice with quizzes",
@@ -459,6 +463,7 @@
     "startQuiz": "Start quiz"
   },
   "tryoutTake": {
+    "archiveDescription": "This exam archive is for study. Viewing solutions does not use an attempt or affect rankings.",
     "notOpen": "Tryout has not opened yet",
     "opensOn": "This tryout is scheduled to open on",
     "backToList": "Back to tryout list",
