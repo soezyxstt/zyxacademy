@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
-import type { SQL } from "drizzle-orm";
+import { eq, type SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
-import { artikel, courseMaterials, diktatMateri, diktats, progress, studentMaterialProgress, websiteMaterials } from "@/db/schema";
+import { artikel, bab, courseMaterials, diktatMateri, diktats, progress, studentMaterialProgress, websiteMaterials } from "@/db/schema";
 import type { StudentCourseAccess } from "@/lib/course-utils";
 
 const dialect = new PgDialect();
@@ -60,16 +60,31 @@ const readList = mock(async () => ({
 mock.module("@/db", () => ({
   db: {
     select: () => ({
-      from: (table: unknown) => ({
-        where: (filter: SQL) => ({
+      from: (table: unknown) => {
+        const where = (filter: SQL, joinChapter = false) => ({
           limit: async () => {
             const records = queries.get(table) ?? [];
             records.push(dialect.sqlToQuery(filter).params.map(String));
             queries.set(table, records);
-            return rows.get(table) ?? [];
+            const results = rows.get(table) ?? [];
+            if (!joinChapter) return results;
+            const chapters = (rows.get(bab) ?? []) as Array<{ id: string; title: string; orderIndex: number }>;
+            return (results as Array<{ chapterId?: string }>).map((row) => {
+              const chapter = chapters.find(({ id }) => id === row.chapterId);
+              return { ...row, chapterTitle: chapter?.title ?? null, chapterOrder: chapter?.orderIndex ?? null };
+            });
           },
-        }),
-      }),
+        });
+        return {
+          where,
+          leftJoin: (joinedTable: unknown, on: SQL) => {
+            expect(table).toBe(diktatMateri);
+            expect(joinedTable).toBe(bab);
+            expect(dialect.sqlToQuery(on)).toEqual(dialect.sqlToQuery(eq(diktatMateri.babId, bab.id)));
+            return { where: (filter: SQL) => where(filter, true) };
+          },
+        };
+      },
     }),
   },
 }));
@@ -193,6 +208,21 @@ describe("native Student material metadata", () => {
     const legacy = await detail("old-handbook");
     expect(legacy).toMatchObject({ view: "material-detail", material: { kind: "pdf", group: "diktat", canDownloadPdf: true } });
     expect(JSON.stringify(legacy)).not.toContain("https://files.ufs.sh");
+  });
+
+  test("uses the joined chapter for the native title of a legacy canonical Diktat", async () => {
+    const canonicalId = "fi1101";
+    resolveAccess.mockResolvedValueOnce({
+      ...enrolledAccess, courseId: canonicalId, canonicalCourseId: canonicalId,
+      policy: { ...enrolledAccess.policy, courseId: canonicalId, canonicalCourseId: canonicalId },
+    });
+    rows.set(bab, [{ id: "free-chapter", title: "Vektor", orderIndex: 1 }]);
+    rows.set(diktatMateri, [{ id: "handbook", title: "Vektor: lembar review", chapterId: "free-chapter", fileKey: "diktats/private.pdf" }]);
+    expect(await detail("handbook")).toMatchObject({
+      view: "material-detail",
+      material: { id: "handbook", title: "Diktat Bab 1: Vektor", group: "diktat", locked: false, canDownloadPdf: true },
+    });
+    expect(queries.get(diktatMateri)?.[0]).toEqual([canonicalId, "published", "handbook"]);
   });
 
   test("omits download eligibility for a locked handbook, a text-only Diktat or a general PDF", async () => {

@@ -1,3 +1,4 @@
+import { canonicalDiktatDisplayTitle } from "@/lib/student/diktat-display-title";
 import { currentCanonicalChapterEdition } from "@/lib/student/current-canonical-chapter-edition";
 import { and, desc, eq, ne, notLike } from "drizzle-orm";
 import { db } from "@/db";
@@ -90,7 +91,7 @@ export async function loadCourseMaterialData({
       .where(and(eq(diktats.courseId, compatibilityCourseId), eq(diktats.status, "ready"))),
     course.canonicalId
       ? db
-          .select({ id: diktatMateri.id, title: diktatMateri.title, fileKey: diktatMateri.fileKey, babId: diktatMateri.babId, examScope: diktatMateri.examScope, legacyChapterId: bab.legacyChapterId })
+          .select({ id: diktatMateri.id, title: diktatMateri.title, fileKey: diktatMateri.fileKey, babId: diktatMateri.babId, examScope: diktatMateri.examScope, legacyChapterId: bab.legacyChapterId, chapterTitle: bab.title, chapterOrder: bab.orderIndex })
           .from(diktatMateri)
           .leftJoin(bab, eq(diktatMateri.babId, bab.id))
           .where(and(eq(diktatMateri.mataKuliahId, course.canonicalId), eq(diktatMateri.status, "published"), currentCanonicalChapterEdition("diktat")))
@@ -172,7 +173,7 @@ export async function loadCourseMaterialData({
   const mappedCanonicalDiktats = canonicalDiktats.map((diktat) => ({
     id: diktat.id,
     courseId: id,
-    title: sanitizeMaterialTitle(diktat.title),
+    title: sanitizeMaterialTitle(canonicalDiktatDisplayTitle(diktat.title, { ...diktat, courseId: course.canonicalId })),
     kind: "article" as const,
     docCategory: "diktat" as const,
     tabGroup: "diktat" as const,
