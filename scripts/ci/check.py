@@ -100,6 +100,31 @@ if args.mode in ('all', 'static'):
 
     run_parallel(static_commands, max_workers=4)
 
+ISOLATED_TEST_MARKERS = (
+    'mock.module',
+    'PGlite',
+    'helpers/postgres',
+    'createPostgresTestDb',
+    'process.env',
+    'globalThis.',
+    'bun:sqlite',
+    'chromium',
+    'playwright',
+    'puppeteer',
+    'coding-python-runtime',
+    'sharp',
+)
+TEST_BATCH_SIZE = 20
+
+
+def needs_isolated_process(path):
+    file = Path(path)
+    if not file.is_file():
+        return True
+    text = file.read_text(errors='replace')
+    return any(marker in text for marker in ISOLATED_TEST_MARKERS)
+
+
 if args.mode in ('all', 'tests'):
     loads = [0] * args.shards
     contract_tests = select_shard(
@@ -114,8 +139,15 @@ if args.mode in ('all', 'tests'):
     other_tests = select_shard(raw_other_tests, args.shard, args.shards, loads)
 
     if contract_tests:
-        # Each file still gets its own isolated subprocess inside test-contracts.ts.
+        # Stateless contract tests are batched inside test-contracts.ts; stateful ones stay isolated.
         run('bun', 'scripts/test-contracts.ts', *contract_tests)
 
     if other_tests:
-        run_parallel([('bun', 'test', '--timeout', '60000', test) for test in other_tests], max_workers=4)
+        isolated = []
+        batchable = []
+        for test in other_tests:
+            (isolated if needs_isolated_process(test) else batchable).append(test)
+        commands = [('bun', 'test', '--timeout', '60000', test) for test in isolated]
+        for start in range(0, len(batchable), TEST_BATCH_SIZE):
+            commands.append(('bun', 'test', '--timeout', '60000', *batchable[start:start + TEST_BATCH_SIZE]))
+        run_parallel(commands, max_workers=4)

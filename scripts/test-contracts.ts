@@ -50,30 +50,65 @@ if (files.some((file) => {
     // Individual tests handle fallback initialization if prewarming fails.
   }
 }
+const isolatedMarkers = [
+  "mock.module", "PGlite", "helpers/postgres", "createPostgresTestDb",
+  "process.env", "globalThis.", "bun:sqlite", "chromium", "playwright",
+  "puppeteer", "coding-python-runtime", "sharp",
+];
+const batchSize = 20;
+const isolatedFiles: string[] = [];
+const batchableFiles: string[] = [];
+for (const file of files) {
+  const name = file.replaceAll("\\", "/").split("/").at(-1)!;
+  let isolate = databaseIntegrationFiles.has(name);
+  if (!isolate) {
+    try {
+      const text = readFileSync(file, "utf8");
+      isolate = isolatedMarkers.some((marker) => text.includes(marker));
+    } catch {
+      isolate = true;
+    }
+  }
+  (isolate ? isolatedFiles : batchableFiles).push(file);
+}
+const workItems: Array<{ label: string; batch: string[]; preload: string[] }> = [];
+for (const file of isolatedFiles) {
+  const preload = ["--preload", "./tests/helpers/server-only-preload.ts"];
+  if (databaseIntegrationFiles.has(file.replaceAll("\\", "/").split("/").at(-1)!)) preload.push("--preload", "./tests/helpers/postgres-preload.ts");
+  workItems.push({ label: file, batch: [file], preload });
+}
+for (let start = 0; start < batchableFiles.length; start += batchSize) {
+  const batch = batchableFiles.slice(start, start + batchSize);
+  workItems.push({
+    label: batch.length === 1 ? batch[0] : `batch[${start + 1}-${start + batch.length}] (${batch[0]})`,
+    batch,
+    preload: ["--preload", "./tests/helpers/server-only-preload.ts"],
+  });
+}
 const requestedConcurrency = Number(process.env.TEST_CONTRACTS_CONCURRENCY ?? 0);
 const defaultConcurrency = Math.min(4, Math.max(2, availableParallelism()));
-const concurrency = Math.max(1, Math.min(files.length, Number.isFinite(requestedConcurrency) && requestedConcurrency > 0 ? requestedConcurrency : defaultConcurrency));
+const concurrency = Math.max(1, Math.min(workItems.length, Number.isFinite(requestedConcurrency) && requestedConcurrency > 0 ? requestedConcurrency : defaultConcurrency));
 let cursor = 0;
+let completedFiles = 0;
 await Promise.all(Array.from({ length: concurrency }, async () => {
-  while (cursor < files.length) {
-    const index = cursor++, file = files[index];
-    const preload = ["--preload", "./tests/helpers/server-only-preload.ts"];
-    if (databaseIntegrationFiles.has(file.replaceAll("\\", "/").split("/").at(-1)!)) preload.push("--preload", "./tests/helpers/postgres-preload.ts");
-    const child = Bun.spawn([process.execPath, "test", ...preload, "--timeout", "60000", file], { env: environment, stdout: "pipe", stderr: "pipe" });
+  while (cursor < workItems.length) {
+    const index = cursor++, item = workItems[index];
+    const child = Bun.spawn([process.execPath, "test", ...item.preload, "--timeout", "60000", ...item.batch], { env: environment, stdout: "pipe", stderr: "pipe" });
     const timeout = setTimeout(() => child.kill(), 300000);
     const [stdout, stderr, exitCode] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
     clearTimeout(timeout);
     const output = `${stdout}${stderr}`;
-    if (exitCode !== 0) console.error(`Contract failure: ${file} (exit ${exitCode})\n${output}`);
+    if (exitCode !== 0) console.error(`Contract failure: ${item.label} (exit ${exitCode})\n${output}`);
     const log = `${directory}/${index}.log`;
     writeFileSync(log, output);
     const count = (label: string) => Number(output.match(new RegExp(`(?:^|\\n)\\s*(\\d+) ${label}\\b`))?.[1] || 0);
-    results.push({ file, exitCode, passed: count("pass"), failed: count("fail"), skipped: count("skip"), log });
-    if (results.length % 25 === 0) console.log(JSON.stringify({ completed: results.length, total: files.length }));
+    results.push({ file: item.label, exitCode, passed: count("pass"), failed: count("fail"), skipped: count("skip"), log });
+    completedFiles += item.batch.length;
+    if (completedFiles % 25 === 0 || completedFiles === files.length) console.log(JSON.stringify({ completed: completedFiles, total: files.length }));
   }
 }));
 results.sort((a,b)=>a.file.localeCompare(b.file));
 writeFileSync(`${directory}/results.json`, JSON.stringify(results,null,2));
-const summary = { files: results.length, passed: results.reduce((n,r)=>n+r.passed,0), failed: results.reduce((n,r)=>n+r.failed,0), skipped: results.reduce((n,r)=>n+r.skipped,0), failingFiles: results.filter(r=>r.exitCode!==0).map(r=>r.file), evidence: `${directory}/results.json` };
+const summary = { files: files.length, batches: results.length, passed: results.reduce((n,r)=>n+r.passed,0), failed: results.reduce((n,r)=>n+r.failed,0), skipped: results.reduce((n,r)=>n+r.skipped,0), failingFiles: results.filter(r=>r.exitCode!==0).map(r=>r.file), evidence: `${directory}/results.json` };
 console.log(JSON.stringify(summary));
 process.exitCode = summary.failingFiles.length ? 1 : 0;

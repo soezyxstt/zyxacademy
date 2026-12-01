@@ -176,12 +176,16 @@ jobs:
         run: |
           node --test deploy/cloud-run/origin-gateway.test.mjs workers/staging-web-edge/index.test.mjs
           node scripts/cloud-run/publish-public-media.mjs
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
       - name: Build and smoke-test the isolated Cloud Run image
         run: |
           set -euo pipefail
           printf '{"NEXT_PUBLIC_APP_URL":"https://zyx-academy-staging-edge.16922204.workers.dev"}\n' > "$RUNNER_TEMP/cloud-run-public.json"
           image="zyx-staging-web:pr-$GITHUB_SHA"
-          docker build --platform linux/amd64 --file Dockerfile.cloud-run \
+          docker buildx build --load --platform linux/amd64 --file Dockerfile.cloud-run \
+            --cache-from type=gha,scope=cloud-run-pr \
+            --cache-to type=gha,scope=cloud-run-pr,mode=max \
             --build-arg "SOURCE_REVISION=$GITHUB_SHA" \
             --build-arg "CLOUD_RUN_BUILD_ID=$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
             --secret "id=public_config,src=$RUNNER_TEMP/cloud-run-public.json" \
