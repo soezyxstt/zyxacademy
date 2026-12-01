@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import * as t from "@/db/schema";
 import { deterministicProductSerialization as serialize } from "@/lib/bundle/product-validator";
 import { seedLiveDependencies, runSignedCutoverFixture } from "../helpers/chapter-migration-cutover-fixture";
+import { runNinePinRebindProof } from "../helpers/chapter-card-rebind-proof";
 import { chapterMigrationArchives } from "../helpers/chapter-migration-writer-archives";
 import { createPostgresTestDb } from "../helpers/postgres";
 import { workerTarget } from "../../scripts/neon/worker-targets.mjs";
@@ -230,6 +231,7 @@ test("real MA3-shaped V3 to V5/V4 stage: exact draft selection, stale-after-uplo
     .insert(t.itemImporBundle)
     .values(items.map((i, n) => ({ ...i, id: "inv" + n, imporBundleId: "live", status: "published" as const })));
   await testDb.insert(t.ketergantunganProduk).values(src.dependencies.map((e) => ({...e, id: "canonical-dependency-" + createHash("sha256").update("canonical-dependency:" + serialize([e.upstreamEntityType, e.upstreamEntityId, e.upstreamVersion, e.downstreamEntityType, e.downstreamEntityId, e.downstreamVersion])).digest("hex").slice(0,32) })));
+  await runNinePinRebindProof(testDb, objects);
   const before = await beforeData();
   const plan = await inspectChapterMigrationSource("live", src.checksum, next.bytes);
   if (!("comparisonHash" in plan)) throw Error("comparison missing");

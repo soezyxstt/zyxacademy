@@ -48,7 +48,7 @@ function archive(manifest: ProductBundleManifest, items: ProductEntity[], deps: 
   if (!b.success) throw new Error("TEST_ARCHIVE_REJECTED:" + JSON.stringify(b.issues));
   return { bytes: zipSync(Object.fromEntries(files)), bundle: b.data };
 }
-export function chapterMigrationArchives({ structuredLegacy = false } = {}) {
+export function chapterMigrationArchives({ structuredLegacy = false, nineArticlePins = false } = {}) {
   const original = buildLocalVerificationFixture().bundle.products.find((p) => p.productType === "article")!;
   const draft = JSON.parse(
     readFileSync(new URL("../fixtures/authoring/article-v5-mixed.json", import.meta.url), "utf8"),
@@ -154,12 +154,17 @@ export function chapterMigrationArchives({ structuredLegacy = false } = {}) {
         ...(e.upstreamEntityType === "product" ? { upstreamVersion: a.version, upstreamHash: a.generationHash } : {}),
       };
     });
+  const cardArticlePins = (a: ProductEntity): ProductDependency[] => !nineArticlePins ? [] : cards.slice(0,9).map(c => ({
+    id: "article-pin-" + c.id, upstreamEntityType: "product", upstreamEntityId: a.id, upstreamVersion: a.version,
+    upstreamHash: a.generationHash, downstreamEntityType: "flashcard", downstreamEntityId: c.id,
+    downstreamVersion: c.version, downstreamHash: c.generationHash, freshness: "UP_TO_DATE",
+  }));
   return {
     old: archive(
       { ...result.bundle.manifest, schemaVersion: "product-bundle.v3", bundleId: "fixture-chapter-live" },
       [oldA, oldD, ...retained],
-      [...pins(oldA, oldD), ...cardEdges],
+      [...pins(oldA, oldD), ...cardEdges, ...cardArticlePins(oldA)],
     ),
-    next: archive(result.bundle.manifest, [nextA, nextD, ...retained], [...pins(nextA, nextD), ...cardEdges]),
+    next: archive(result.bundle.manifest, [nextA, nextD, ...retained], [...pins(nextA, nextD), ...cardEdges, ...cardArticlePins(nextA)]),
   };
 }

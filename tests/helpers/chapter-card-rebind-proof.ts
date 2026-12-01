@@ -1,0 +1,123 @@
+import { expect, mock } from "bun:test";
+import { createHash } from "node:crypto";
+import { and, eq, isNull } from "drizzle-orm";
+import { db } from "@/db";
+import * as t from "@/db/schema";
+import { storage } from "@/lib/storage";
+import { deterministicProductSerialization as serialize, type ProductDependency } from "@/lib/bundle/product-validator";
+import { inspectChapterCardRebindSource, inspectChapterMigrationSource } from "@/lib/authoring/chapter-migration-source";
+import { chapterMigrationArchives } from "./chapter-migration-writer-archives";
+import type { createPostgresTestDb } from "./postgres";
+
+const digest = (value: unknown) => createHash("sha256").update(serialize(value)).digest("hex");
+const key = (e: ProductDependency) => "canonical-dependency-" + createHash("sha256").update("canonical-dependency:" +
+  serialize([e.upstreamEntityType,e.upstreamEntityId,e.upstreamVersion,e.downstreamEntityType,e.downstreamEntityId,e.downstreamVersion])).digest("hex").slice(0,32);
+type TestDb = Awaited<ReturnType<typeof createPostgresTestDb>>["testDb"];
+
+/** Test-only CAS. There is intentionally NO production caller, migration flag or public writer. */
+export async function runNinePinRebindProof(testDb: TestDb, objects: Map<string,Uint8Array>) {
+  const {old, next} = chapterMigrationArchives({structuredLegacy:true,nineArticlePins:true});
+  const sourcePins = old.bundle.dependencies.filter(e => e.upstreamEntityType === "product" && e.downstreamEntityType === "flashcard");
+  const snapshot = async (tx: Pick<TestDb,"select">) => Promise.all([
+    tx.select().from(t.flashcard).orderBy(t.flashcard.id), tx.select().from(t.flashcards).orderBy(t.flashcards.id),
+    tx.select().from(t.setFlashcard).orderBy(t.setFlashcard.id), tx.select().from(t.flashcardIde).orderBy(t.flashcardIde.id),
+    tx.select().from(t.studentFlashcardProgress).orderBy(t.studentFlashcardProgress.id),
+    tx.select().from(t.kemajuanBacaArtikel).orderBy(t.kemajuanBacaArtikel.id),
+  ]);
+  const originalStudents = await snapshot(testDb);
+  const originalEdges = await testDb.select().from(t.ketergantunganProduk).orderBy(t.ketergantunganProduk.id);
+  const originalImport = await testDb.select().from(t.imporBundle).where(eq(t.imporBundle.id,"live"));
+  expect(sourcePins).toHaveLength(9);
+  // Seed a different actually admitted archive inside this disposable transaction, then roll everything back.
+  const rollback = Error("NINE_PIN_REHEARSAL_ROLLBACK");
+  await expect(testDb.transaction(async (tx) => {
+    await tx.update(t.imporBundle).set({checksum:old.bundle.checksum,sourceUriOrKey:"nine.zip"}).where(eq(t.imporBundle.id,"live"));
+    await tx.update(t.imporBundle).set({status:"withdrawn"}).where(eq(t.imporBundle.id,"prior"));
+    const receipt = digest({bundleChecksum:old.bundle.checksum, productIds:old.bundle.products.map(p => p.id+":"+p.version).sort()});
+    await tx.update(t.publikasiBundle).set({publicationHash:receipt}).where(eq(t.publikasiBundle.id,"receipt"));
+    await tx.insert(t.itemImporBundle).values(sourcePins.map((e,i)=>({id:"nine-item-"+i,imporBundleId:"live",entityType:"dependency",
+      entityId:e.id,entityVersion:e.downstreamVersion,entityHash:digest(e),status:"published" as const})));
+    await tx.insert(t.ketergantunganProduk).values(sourcePins.map(e => ({...e,id:key(e)})));
+    const ports = {database:tx as unknown as typeof db,store:{...storage,download:async (name:string) => {expect(name).toBe("nine.zip");return old.bytes;}}};
+    const inspect = () => inspectChapterCardRebindSource("live",old.bundle.checksum,next.bytes,ports);
+    const edgesBefore = await tx.select().from(t.ketergantunganProduk).orderBy(t.ketergantunganProduk.id);
+    const p = await inspect();
+    if (!("proposal" in p) || !p.proposal) throw Error("EXPECTED_NINE_PIN_PROPOSAL");
+    expect(p.proposal.moves).toHaveLength(9);
+    expect(p.proposal).toMatchObject({writeAuthorized:false,sourceReceipt:receipt});
+    expect(p.publicationAuthorized).toBe(false);
+    expect(await inspect()).toEqual(p);
+    expect(await tx.select().from(t.ketergantunganProduk).orderBy(t.ketergantunganProduk.id)).toEqual(edgesBefore);
+    await expect(inspectChapterMigrationSource("live",old.bundle.checksum,next.bytes,ports)).rejects.toThrow("DEPENDENT_PRODUCT_REBIND_REQUIRED");
+
+    // Exercise the real writer against the same disposable transaction; no staging store or DB is contacted.
+    objects.set("nine.zip",old.bytes);
+    mock.module("@/db", () => ({db: tx}));
+    try {
+      const { stageChapterReadingMigration } = await import("@/lib/authoring/chapter-migration-writer");
+      await expect(stageChapterReadingMigration({actorId:old.bundle.manifest.creatorId,sourceImportId:"live",
+        sourceChecksum:old.bundle.checksum,expectedComparisonHash:p.comparisonHash,candidateBytes:next.bytes}))
+        .rejects.toThrow("CHAPTER_MIGRATION_DEPENDENT_PRODUCT_REBIND_REQUIRED");
+    } finally {
+      mock.module("@/db", () => ({db:testDb}));
+      objects.delete("nine.zip");
+    }
+    // A second draft owning an unchanged physical card is a blocker even when its logical root differs.
+    const c = old.bundle.products.find(v=>v.productType==="flashcard")!;
+    const [foreign] = await tx.insert(t.imporBundle).values({id:"alternate",bundleId:"alternate",bundleType:"product",version:3,courseId:"legacy",
+      requestedBy:old.bundle.manifest.creatorId,sourceUriOrKey:"other.zip",status:"draft",checksum:"8".repeat(64),validationReport:{valid:true}}).returning();
+    await tx.insert(t.itemImporBundle).values({id:"alternate-card",imporBundleId:foreign.id,entityType:"flashcard",entityId:c.id,entityVersion:c.version,entityHash:digest(c),status:"draft"});
+    await expect(inspect()).rejects.toThrow("CARD_REBIND_OWNERSHIP");
+    await tx.update(t.imporBundle).set({status:"withdrawn"}).where(eq(t.imporBundle.id,foreign.id));
+    await tx.update(t.publikasiBundle).set({publicationHash:"4".repeat(64)}).where(eq(t.publikasiBundle.id,"receipt"));
+    await expect(inspect()).rejects.toThrow("PUBLICATION_RECEIPT");
+    await tx.update(t.publikasiBundle).set({publicationHash:receipt}).where(eq(t.publikasiBundle.id,"receipt"));
+    const edge = t.ketergantunganProduk;
+    const apply = async (connection: typeof tx) => {
+      for (const {from,to} of p.proposal!.moves) {
+        const deleted = await connection.delete(edge).where(and(eq(edge.id,key(from)),
+          eq(edge.upstreamEntityType,from.upstreamEntityType),eq(edge.upstreamEntityId,from.upstreamEntityId),
+          eq(edge.upstreamHash,from.upstreamHash),eq(edge.upstreamVersion,from.upstreamVersion),
+          eq(edge.downstreamEntityType,from.downstreamEntityType),eq(edge.downstreamEntityId,from.downstreamEntityId),
+          eq(edge.downstreamHash,from.downstreamHash),eq(edge.downstreamVersion,from.downstreamVersion),
+          eq(edge.freshness,from.freshness),isNull(edge.reason))).returning({id:edge.id});
+        if (deleted.length !== 1) throw Error("NINE_PIN_CAS_CONFLICT");
+        // PK + full canonical identity unique index reject a pre-existing new key.
+        await connection.insert(edge).values({...to,id:key(to)});
+      }
+    };
+    const first = p.proposal.moves[0];
+    const orphan = {...first.from,downstreamEntityId:"orphan"};
+    await tx.insert(edge).values({...orphan,id:key(orphan)});
+    await expect(inspect()).rejects.toThrow("CARD_CANONICAL_EDGE_DRIFT");
+    await tx.delete(edge).where(eq(edge.id,key(orphan)));
+    await tx.insert(edge).values({...first.to,id:key(first.to)});
+    await expect(inspect()).rejects.toThrow();
+    await tx.delete(edge).where(eq(edge.id,key(first.to)));
+    const fanout = {...first.from,upstreamEntityId:first.from.downstreamEntityId,downstreamEntityId:"external"};
+    await tx.insert(edge).values({...fanout,id:key(fanout)});
+    await expect(inspect()).rejects.toThrow("CARD_FANOUT_UNSUPPORTED");
+    await tx.delete(edge).where(eq(edge.id,key(fanout)));
+    const stale = p.proposal.moves[p.proposal.moves.length-1].from;
+    await tx.update(edge).set({upstreamHash:"3".repeat(64)}).where(eq(edge.id,key(stale)));
+    const withConflict = await tx.select().from(edge).orderBy(edge.id);
+    await expect(tx.transaction(async savepoint => apply(savepoint))).rejects.toThrow("NINE_PIN_CAS_CONFLICT");
+    expect(await tx.select().from(edge).orderBy(edge.id)).toEqual(withConflict);
+    await tx.update(edge).set({upstreamHash:stale.upstreamHash}).where(eq(edge.id,key(stale)));
+    expect((await inspect())).toEqual(p);
+    await apply(tx);
+    const after = await tx.select().from(edge).orderBy(edge.id);
+    const changedOld = new Set(p.proposal.moves.map(m=>key(m.from))), changedNew = new Set(p.proposal.moves.map(m=>key(m.to)));
+    expect(after.filter(e=>!changedNew.has(e.id))).toEqual(edgesBefore.filter(e=>!changedOld.has(e.id)));
+    for (const m of p.proposal.moves) {
+      const {id:_archiveId,...fields} = m.to;
+      expect(after.find(e=>e.id===key(m.to))).toMatchObject({...fields,reason:null});
+      expect(after.some(e=>e.id===key(m.from))).toBe(false);
+    }
+    expect(await snapshot(tx)).toEqual(originalStudents);
+    throw rollback;
+  })).rejects.toBe(rollback);
+  expect(await snapshot(testDb)).toEqual(originalStudents);
+  expect(await testDb.select().from(t.ketergantunganProduk).orderBy(t.ketergantunganProduk.id)).toEqual(originalEdges);
+  expect(await testDb.select().from(t.imporBundle).where(eq(t.imporBundle.id,"live"))).toEqual(originalImport);
+}
