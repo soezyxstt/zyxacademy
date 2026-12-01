@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 from urllib.parse import urlparse
 
-from cloud_run_runtime import ALIASES, REQUIRED, RUNTIME_KEYS, validate_database
+from cloud_run_runtime import ALIASES, REQUIRED, RUNTIME_KEYS, database_target_issue
 from staging_authoring_browser import staging_browser_settings
 
 
@@ -62,12 +62,11 @@ def prepare_worker_runtime(environment, secrets, variables):
     if settings.get("QUEUE_PROVIDER", "cloud-tasks") != "cloud-tasks":
         raise ValueError("WORKER_QUEUE_PROVIDER_INVALID")
     settings["DATABASE_URL"] = secrets.get("DATABASE_URL", "")
-    try:
-        validate_database(settings["DATABASE_URL"], target["host"])
-        if urlparse(settings["DATABASE_URL"]).scheme != "postgresql":
-            raise ValueError()
-    except (ValueError, TypeError):
-        raise ValueError("WORKER_DATABASE_TARGET_MISMATCH") from None
+    issue = database_target_issue(settings["DATABASE_URL"], target["host"])
+    if not issue and urlparse(settings["DATABASE_URL"]).scheme != "postgresql":
+        issue = "SCHEME"
+    if issue:
+        raise ValueError("WORKER_DATABASE_TARGET_MISMATCH:" + issue)
 
     endpoint = f"https://{target['branch']}.storage.c-3.ap-southeast-1.aws.neon.tech"
     if (settings.get("STORAGE_PROVIDER_MODE") != "neon"

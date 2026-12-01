@@ -1,0 +1,358 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "nextjs",
+    "typescript",
+    "react"
+  ],
+  "categories": {
+    "correctness": "off"
+  },
+  "env": {
+    "builtin": true
+  },
+  "ignorePatterns": [
+    ".next/**",
+    "out/**",
+    "build/**",
+    "next-env.d.ts",
+    "**/.next/**",
+    ".claude/**",
+    "artifacts/**",
+    ".temp/**",
+    "dist/**",
+    "tests/**",
+    "apps/**",
+    "**/*.test.*",
+    "**/*.spec.*"
+  ],
+  "rules": {
+    "no-array-constructor": "error",
+    "no-unused-expressions": "warn",
+    "no-unused-vars": [
+      "warn",
+      {
+        "argsIgnorePattern": "^_",
+        "varsIgnorePattern": "^_"
+      }
+    ],
+    "nextjs/google-font-display": "warn",
+    "nextjs/google-font-preconnect": "warn",
+    "nextjs/next-script-for-ga": "warn",
+    "nextjs/no-async-client-component": "warn",
+    "nextjs/no-before-interactive-script-outside-document": "warn",
+    "nextjs/no-css-tags": "warn",
+    "nextjs/no-head-element": "warn",
+    "nextjs/no-html-link-for-pages": "error",
+    "nextjs/no-img-element": "warn",
+    "nextjs/no-page-custom-font": "warn",
+    "nextjs/no-styled-jsx-in-document": "warn",
+    "nextjs/no-sync-scripts": "error",
+    "nextjs/no-title-in-document-head": "warn",
+    "nextjs/no-typos": "warn",
+    "nextjs/no-unwanted-polyfillio": "warn",
+    "nextjs/inline-script-id": "error",
+    "nextjs/no-assign-module-variable": "error",
+    "nextjs/no-document-import-in-page": "error",
+    "nextjs/no-duplicate-head": "error",
+    "nextjs/no-head-import-in-document": "error",
+    "nextjs/no-script-component-in-head": "error",
+    "typescript/no-duplicate-enum-values": "error",
+    "typescript/no-empty-object-type": "error",
+    "typescript/no-extra-non-null-assertion": "error",
+    "typescript/no-misused-new": "error",
+    "typescript/no-namespace": "error",
+    "typescript/no-non-null-asserted-optional-chain": "error",
+    "typescript/no-this-alias": "error",
+    "typescript/no-unnecessary-type-constraint": "error",
+    "typescript/no-unsafe-declaration-merging": "error",
+    "typescript/no-unsafe-function-type": "error",
+    "typescript/no-wrapper-object-types": "error",
+    "typescript/prefer-as-const": "error",
+    "typescript/prefer-namespace-keyword": "error",
+    "typescript/triple-slash-reference": "error"
+  },
+  "overrides": [
+    {
+      "files": [
+        "**/*.{js,jsx,mjs,ts,tsx,mts,cts}"
+      ],
+      "plugins": [
+        "import",
+        "jsx-a11y"
+      ],
+      "env": {
+        "browser": true,
+        "node": true
+      },
+      "rules": {
+        "react/display-name": "error",
+        "react/jsx-key": "error",
+        "react/jsx-no-comment-textnodes": "error",
+        "react/jsx-no-duplicate-props": "error",
+        "react/jsx-no-target-blank": "off",
+        "react/jsx-no-undef": "error",
+        "react/no-children-prop": "error",
+        "react/no-danger-with-children": "error",
+        "react/no-direct-mutation-state": "error",
+        "react/no-find-dom-node": "error",
+        "react/no-is-mounted": "error",
+        "react/no-render-return-value": "error",
+        "react/no-string-refs": "error",
+        "react/no-unescaped-entities": "error",
+        "react/no-unknown-property": "off",
+        "react/no-unsafe": "off",
+        "react/react-in-jsx-scope": "off",
+        "import/no-anonymous-default-export": "warn",
+        "jsx-a11y/alt-text": [
+          "warn",
+          {
+            "elements": [
+              "img"
+            ],
+            "img": [
+              "Image"
+            ]
+          }
+        ],
+        "jsx-a11y/aria-props": "warn",
+        "jsx-a11y/aria-proptypes": "warn",
+        "jsx-a11y/aria-unsupported-elements": "warn",
+        "jsx-a11y/role-has-required-aria-props": "warn",
+        "jsx-a11y/role-supports-aria-props": "warn",
+        "react/rules-of-hooks": "error",
+        "react/exhaustive-deps": "warn",
+        "react/static-components": "error",
+        "react/incompatible-library": "warn",
+        "react/immutability": "error",
+        "react/globals": "error",
+        "react/set-state-in-render": "error",
+        "react/unsupported-syntax": "warn",
+        "react/refs": "error",
+        "react/preserve-manual-memoization": "error",
+        "react/error-boundaries": "error",
+        "react/purity": "error",
+        "react/use-memo": "error"
+      }
+    },
+    {
+      "files": [
+        "**/*.ts",
+        "**/*.tsx",
+        "**/*.mts",
+        "**/*.cts"
+      ],
+      "rules": {
+        "constructor-super": "off",
+        "getter-return": "off",
+        "no-class-assign": "off",
+        "no-const-assign": "off",
+        "no-dupe-class-members": "off",
+        "no-dupe-keys": "off",
+        "no-func-assign": "off",
+        "no-import-assign": "off",
+        "no-new-native-nonconstructor": "off",
+        "no-obj-calls": "off",
+        "no-redeclare": "off",
+        "no-setter-return": "off",
+        "no-this-before-super": "off",
+        "no-unreachable": "off",
+        "no-unsafe-negation": "off",
+        "no-var": "error",
+        "no-with": "off",
+        "prefer-rest-params": "error",
+        "prefer-spread": "error"
+      }
+    },
+    {
+      "files": [
+        "features/*/ui/mobile/**/*.{ts,tsx,js,jsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@/db",
+                "message": "UI files must not import @/db directly. Move data access and types to features/*/data/ or features/*/model/."
+              },
+              {
+                "name": "@/lib/db",
+                "message": "UI files must not import @/lib/db directly. Move data access and types to features/*/data/ or features/*/model/."
+              },
+              {
+                "name": "@/components/admin/table",
+                "message": "Mobile UI must not import desktop-only table primitives."
+              },
+              {
+                "name": "@/components/ui/table",
+                "message": "Mobile UI must not import desktop-only table primitives."
+              },
+              {
+                "name": "@/components/sidebar-shell",
+                "message": "Mobile UI must not import desktop-only sidebar primitives."
+              },
+              {
+                "name": "@/components/navigation/desktop-sidebar-shell",
+                "message": "Mobile UI must not import desktop-only sidebar primitives."
+              },
+              {
+                "name": "@/components/student-sidebar",
+                "message": "Mobile UI must not import desktop-only sidebar primitives."
+              },
+              {
+                "name": "@/components/admin-sidebar",
+                "message": "Mobile UI must not import desktop-only sidebar primitives."
+              },
+              {
+                "name": "@/components/tutor/tutor-sidebar",
+                "message": "Mobile UI must not import desktop-only sidebar primitives."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "@/features/*/ui/desktop",
+                  "@/features/*/ui/desktop/*",
+                  "**/ui/desktop",
+                  "**/ui/desktop/*",
+                  "../desktop",
+                  "../desktop/*",
+                  "../../desktop",
+                  "../../desktop/*"
+                ],
+                "message": "Mobile UI must not import from desktop UI. Move shared UI to features/*/ui/shared/ or shared logic to model/ or data/."
+              },
+              {
+                "group": [
+                  "@/db/*",
+                  "@/lib/db/*",
+                  "@/components/admin/table/*",
+                  "@/components/ui/table/*",
+                  "@/components/sidebar-shell/*",
+                  "@/components/navigation/desktop-sidebar-shell/*",
+                  "@/components/student-sidebar/*",
+                  "@/components/admin-sidebar/*",
+                  "@/components/tutor/tutor-sidebar/*"
+                ],
+                "message": "Mobile UI must not import @/db or desktop-only primitives."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "features/*/ui/desktop/**/*.{ts,tsx,js,jsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@/db",
+                "message": "UI files must not import @/db directly. Move data access and types to features/*/data/ or features/*/model/."
+              },
+              {
+                "name": "@/lib/db",
+                "message": "UI files must not import @/lib/db directly. Move data access and types to features/*/data/ or features/*/model/."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "@/features/*/ui/mobile",
+                  "@/features/*/ui/mobile/*",
+                  "**/ui/mobile",
+                  "**/ui/mobile/*",
+                  "../mobile",
+                  "../mobile/*",
+                  "../../mobile",
+                  "../../mobile/*"
+                ],
+                "message": "Desktop UI must not import from mobile UI. Move shared UI to features/*/ui/shared/ or shared logic to model/ or data/."
+              },
+              {
+                "group": [
+                  "@/db/*",
+                  "@/lib/db/*"
+                ],
+                "message": "UI files must not import @/db directly. Move data access and types to features/*/data/ or features/*/model/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "app/(student)/achievements/page.tsx"
+      ],
+      "rules": {
+        "react/error-boundaries": "off"
+      }
+    },
+    {
+      "files": [
+        "app/(admin)/admin/meet/page.tsx",
+        "components/admin/material-review-detail.tsx",
+        "components/discussions/discussion-client.tsx"
+      ],
+      "rules": {
+        "react/preserve-manual-memoization": "off"
+      }
+    },
+    {
+      "files": [
+        "components/dashboard/streak-calendar-strip.tsx",
+        "components/pka/schedule-calendar.tsx",
+        "components/ui/file-upload-field.tsx"
+      ],
+      "rules": {
+        "react/purity": "off"
+      }
+    },
+    {
+      "files": [
+        "app/(admin)/admin/(eval)/questions/historical-questions-client.tsx",
+        "app/(admin)/admin/(eval)/questions/questions-client.tsx",
+        "components/admin/material-review-detail.tsx",
+        "components/admin/material-review-navigation.tsx",
+        "components/admin/media-library.tsx",
+        "components/admin/solution-collection-review.tsx",
+        "components/admin/storage-browser.tsx",
+        "components/coding/python-editor.tsx",
+        "components/course/inline-zyra-conversation.tsx",
+        "components/course/tutor-drawer-view.tsx",
+        "components/discussions/composer.tsx",
+        "components/discussions/discussion-client.tsx",
+        "components/forms/admin-forms-builder.tsx",
+        "components/forms/public-form-viewer.tsx",
+        "components/gamification/celebration-listener.tsx",
+        "components/gamification/zyra-mascot-3d.tsx",
+        "components/notifications/notification-bell.tsx",
+        "components/notifications/notification-runtime.tsx",
+        "components/notifications/push-permission-init.tsx",
+        "components/notifications/tour-notification-setup.tsx",
+        "components/onboarding/guided-tour.tsx",
+        "components/schedule/collaborative-booking-modal.tsx",
+        "components/ui/tabs.tsx",
+        "hooks/use-article-reading-progress.ts"
+      ],
+      "rules": {
+        "react/refs": "off"
+      }
+    },
+    {
+      "files": [
+        "hooks/use-quiz-player.ts"
+      ],
+      "rules": {
+        "react/use-memo": "off"
+      }
+    }
+  ]
+}
