@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { renderKatexToString } from "@/lib/math/katex-render";
 import {
   compileSafeExpression,
   normalizeLegacyGraphExpression,
@@ -83,6 +84,32 @@ describe("Learning Canvas safe expressions", () => {
       .toBe("ax^{2} + bx + c");
     expect(safeExpressionToLatex("(x^2 - 1)/(x - 1)", ["x"]))
       .toBe("\\frac{x^{2} - 1}{x - 1}");
+  });
+
+  test("formats absolute values with paired delimiters, including nested and composed terms", () => {
+    const cases = [
+      ["abs(x)", String.raw`\left|x\right|`],
+      [String.raw`$y=\left|x\right|$`, String.raw`\left|x\right|`],
+      ["abs(abs(x)-1)", String.raw`\left|\left|x\right| - 1\right|`],
+      ["abs((x-1)/(x+1))^2", String.raw`\left|\frac{x - 1}{x + 1}\right|^{2}`],
+      ["x*exp(-abs(x))", String.raw`x\exp\left(-\left|x\right|\right)`],
+      ["x^2*exp(-2*abs(x))", String.raw`x^{2}\exp\left(-2\left|x\right|\right)`],
+    ] as const;
+
+    for (const [source, expected] of cases) {
+      const latex = safeExpressionToLatex(source, ["x"]);
+      expect(latex).toBe(expected);
+      // Match the graph legend, including its optional unit. Throw instead of showing a silent error span.
+      const legend = String.raw`y = ${latex}\quad [\pu{m/s}]`;
+      expect(renderKatexToString(legend, { throwOnError: true })).toContain('class="katex"');
+    }
+  });
+
+  test("typesets all other supported canvas functions in KaTeX", () => {
+    for (const source of ["cos(x)", "exp(x)", "log(x)", "max(x,1)", "min(x,1)", "sin(x)", "sqrt(x)", "tan(x)"]) {
+      const latex = safeExpressionToLatex(source, ["x"]);
+      expect(renderKatexToString(latex, { throwOnError: true })).toContain('class="katex"');
+    }
   });
 });
 
