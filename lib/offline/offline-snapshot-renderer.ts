@@ -23,7 +23,7 @@ import { initialSceneState, sceneValue } from "@/lib/materials/interactive-scene
 import type { FunctionPlotCanvas } from "@/lib/zyra/canvas/contracts";
 import { evaluateFunctionPlot } from "@/lib/zyra/canvas/evaluator";
 import { safeExpressionToLatex } from "@/lib/zyra/canvas/expression";
-import { fitNumericRange } from "@/lib/zyra/canvas/viewport";
+import { explicitFunctionPlotRanges, fitNumericRange } from "@/lib/zyra/canvas/viewport";
 
 const PLOT_COLORS = ["#164e87", "#af4510", "#146b43", "#7b3158", "#514900", "#334155"];
 
@@ -399,17 +399,19 @@ function renderPlotSvg(
   bands?: { c: number; l: number; delta: number; epsilon: number },
   functionSpec?: FunctionPlotCanvas,
 ): string {
+  const fixed = functionSpec?.yRange ? explicitFunctionPlotRanges(functionSpec, { width: 370, height: 200 }) : null;
+  if (functionSpec?.yRange && !fixed) return "";
   const points = [
     ...groups.flatMap((group) =>
       group.points.filter((point): point is { x: number; y: number } => point.y !== null),
     ),
     ...(functionSpec?.pointMarkers ?? []),
   ];
-  const xr = bounds ? { min: bounds.xMin, max: bounds.xMax } : fitNumericRange(points.map((p) => p.x));
-  const yr = bounds ? { min: bounds.yMin, max: bounds.yMax } : fitNumericRange(points.map((p) => p.y));
+  const xr = fixed?.x ?? (bounds ? { min: bounds.xMin, max: bounds.xMax } : fitNumericRange(points.map((p) => p.x)));
+  const yr = fixed?.y ?? (bounds ? { min: bounds.yMin, max: bounds.yMax } : fitNumericRange(points.map((p) => p.y)));
   if (!xr || !yr || xr.max === xr.min || yr.max === yr.min) return "";
 
-  if (functionSpec?.equalAxisScale) {
+  if (functionSpec?.equalAxisScale && !fixed) {
     const xSpan = xr.max - xr.min;
     const ySpan = yr.max - yr.min;
     if (xSpan / ySpan < 350 / 200) {
@@ -644,6 +646,14 @@ export function renderOfflineVisualHtml(visual: PublicVisualSpec, options?: Offl
             undefined,
             spec,
           );
+          if (spec.yRange && !body) {
+            body = renderStaticFallbackHtml({
+              type: "table",
+              summary: spec.fallback.summary,
+              headers: spec.fallback.columns.map(column => column.unit ? `${column.label} ($\\pu{${column.unit}}$)` : column.label),
+              rows: spec.fallback.rows,
+            });
+          }
           break;
         }
         case "data_plot":

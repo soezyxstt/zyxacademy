@@ -1,6 +1,6 @@
 import type { CanvasControl, CanvasFallback, DataPlotCanvas, FunctionPlotCanvas } from "../../../../../lib/zyra/canvas/contracts";
 import { evaluateFunctionPlot, type PlotPoint } from "../../../../../lib/zyra/canvas/evaluator";
-import { computeValueTableSampling, fitNumericRange, isRepresentableRange, zoomNumericRange, type NumericRange } from "../../../../../lib/zyra/canvas/viewport";
+import { computeValueTableSampling, explicitFunctionPlotRanges, fitNumericRange, isRepresentableRange, zoomNumericRange, type NumericRange } from "../../../../../lib/zyra/canvas/viewport";
 
 export const plotWidth = 320;
 export const plotHeight = 205;
@@ -20,6 +20,12 @@ function shareAxisScale(bounds: PlotBounds): PlotBounds | null {
 }
 
 export function plotBounds(spec: FunctionPlotCanvas | DataPlotCanvas, series: readonly PlotSeries[], zoom: number): PlotBounds | null {
+  if (spec.type === "function_plot" && spec.yRange) {
+    const bounds = explicitFunctionPlotRanges(spec, plotFrame);
+    if (!bounds || zoom === 1) return bounds;
+    const x = zoomNumericRange(bounds.x, zoom, 0.5), y = zoomNumericRange(bounds.y, zoom, 0.5);
+    return x && y ? { x, y } : bounds;
+  }
   const points = series.flatMap(item => item.points);
   const x = fitNumericRange(spec.type === "function_plot" ? [spec.domain.min, spec.domain.max] : points.map(point => point.x), 0.06);
   const y = fitNumericRange(points.flatMap(point => point.y === null ? [] : [point.y]));
