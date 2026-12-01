@@ -751,6 +751,7 @@ export async function publishProductBundle(input: { importId: string; publishedB
   await assertAuthoringActor(revisionPublicationConnection(), input.publishedBy, { roles: ["admin"], error: "PRODUCT_BUNDLE_PUBLISH_FORBIDDEN", requireLegacyAdmin: true });
   const snapshot = await getProductBundleImport(input.importId);
   if (!snapshot) throw new Error("PRODUCT_BUNDLE_NOT_FOUND");
+  if (snapshot.validationReport.chapterReadingMigration) throw new Error("CHAPTER_MIGRATION_RELEASE_NOT_ENABLED");
   if (!/^[a-f0-9]{64}$/.test(input.expectedRevision ?? "") || input.expectedRevision !== snapshot.checksum) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
   if (input.solutionScope) assertSolutionImportScope(snapshot, null, input.solutionScope);
   if (snapshot.status === "published") {

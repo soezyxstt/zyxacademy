@@ -139,6 +139,7 @@ async function latestLive(rootImportId: string, connection: typeof db | Tx = db)
 
 /** Persist a new immutable revision and close only its preceding unpublished draft. */
 async function persistDraft(input: { actorId: string; kind: RevisionKind; source: Row; original: Bundle; operations: RevisionPatchOperation[]; derivedContentReviews?: DerivedContentReview[]; refreshPrintEvidence?: boolean; previous?: Row; selectedEntityIds?: string[]; restoreFrom?: Row; base?: Row; versionOverrides?: Record<string, number>; responseMode?: RevisionResponseMode }) {
+  if (input.source.validationReport.chapterReadingMigration || input.original.manifest.schemaVersion === "product-bundle.v5" && input.base?.version === 3 || input.restoreFrom?.validationReport.chapterReadingMigration) throw new Error("CHAPTER_MIGRATION_RESTAGE_REQUIRED");
   const previousLineage = lineageOf(input.previous ?? input.source);
   const base = input.base ?? (input.source.status === "published" ? input.source : previousLineage ? await rowFor(previousLineage.baseImportId, previousLineage.baseRevision, input.kind) : input.source);
   const importId = `impor-${input.kind}-revision-${randomUUID()}`;

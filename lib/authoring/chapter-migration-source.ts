@@ -1,4 +1,4 @@
-import { and, eq, getTableColumns, inArray, or, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   artikel,
@@ -10,6 +10,7 @@ import {
   mataKuliah,
   publikasiBundle,
 } from "@/db/schema";
+import type {ProductBundleValidation} from "@/lib/bundle/product-validator";
 import { productVersionId } from "@/lib/bundle/product-identity";
 import { validateProductBundleAdmission } from "@/lib/bundle/product-admission";
 import { currentCanonicalChapterEdition } from "@/lib/student/current-canonical-chapter-edition";
@@ -37,16 +38,24 @@ export async function inspectChapterMigrationSource(
   const archive = await validateProductBundleAdmission(await ports.store.download(initial.sourceUriOrKey));
   if (!archive.success || archive.data.checksum !== checksum || archive.data.manifest.bundleId !== initial.bundleId)
     throw new Error("CHAPTER_MIGRATION_SOURCE_ARTIFACT");
-  const b = archive.data,
-    a = b.products.find((p) => p.productType === "article"),
-    d = b.products.find((p) => p.productType === "diktat");
-  if (!a?.chapterId || !d) throw new Error("CHAPTER_MIGRATION_READING_PAIR_REQUIRED");
   const candidate = candidateBytes ? await validateProductBundleAdmission(candidateBytes) : null;
   if (candidate && !candidate.success)
     throw new Error("CHAPTER_MIGRATION_TARGET_ADMISSION:" + candidate.issues.map((issue) => issue.code).join(","));
-  const chapterId = a.chapterId;
-  return ports.database.transaction(
-    async (tx) => {
+  return ports.database.transaction(async tx => {
+    const snapshot = await readChapterMigrationSnapshot(tx,initial,archive.data);
+    return candidate?.success ? compareChapterMigrationCandidate(archive.data,candidate.data,snapshot) : planChapterSource(archive.data,snapshot);
+  },{isolationLevel:"repeatable read", accessMode:"read only"});
+}
+
+type Connection = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type Bundle = Extract<ProductBundleValidation,{success:true}>["data"];
+/** Caller must hold source and canonical locks when using this snapshot to mutate. */
+export async function readChapterMigrationSnapshot(tx:Connection,initial:typeof imporBundle.$inferSelect,b:Bundle,excludeCandidateImportId?:string){
+  const { id:importId,checksum }=initial;
+  if (b.checksum!==checksum || b.manifest.bundleId!==initial.bundleId) throw new Error("CHAPTER_MIGRATION_SOURCE_ARTIFACT");
+  const a=b.products.find(p=>p.productType==="article"), d=b.products.find(p=>p.productType==="diktat");
+  if (!a?.chapterId || !d) throw new Error("CHAPTER_MIGRATION_READING_PAIR_REQUIRED");
+  const chapterId=a.chapterId;
       const [source] = await tx.select().from(imporBundle).where(eq(imporBundle.id, importId));
       if (
         !source ||
@@ -140,7 +149,7 @@ export async function inspectChapterMigrationSource(
       const history = await tx
         .select({ entityId: item.entityId, entityType: item.entityType, entityVersion: item.entityVersion })
         .from(item)
-        .where(inArray(item.entityId, [a.id, d.id]));
+        .where(and(inArray(item.entityId, [a.id, d.id]),excludeCandidateImportId ? ne(item.imporBundleId,excludeCandidateImportId) : undefined));
       // An exact published downstream owned by any other root is a blocker, including
       // another owner of an identically named Diktat. Never infer ownership by slug.
       const incoming = await tx
@@ -189,7 +198,7 @@ export async function inspectChapterMigrationSource(
         chapterId,
         publicationHash: receipts[0].hash,
         publishedOwners: owners.filter((r) => r.status === "published").map((r) => r.id),
-        openDrafts: owners.filter((r) => !["published", "rejected", "withdrawn"].includes(r.status)).map((r) => r.id),
+        openDrafts: owners.filter((r) => r.id !== excludeCandidateImportId && !["published", "rejected", "withdrawn"].includes(r.status)).map((r) => r.id),
         article: article ?? null,
         diktat: diktat ?? null,
         items,
@@ -197,10 +206,5 @@ export async function inspectChapterMigrationSource(
         incoming,
         outgoing,
       };
-      return candidate?.success
-        ? compareChapterMigrationCandidate(b, candidate.data, snapshot)
-        : planChapterSource(b, snapshot);
-    },
-    { isolationLevel: "repeatable read", accessMode: "read only" },
-  );
+ return snapshot;
 }
