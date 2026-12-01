@@ -85,7 +85,8 @@ async function verifyOwners(tx: Reader, b: RecordV1) {
     select l.id, it.entity_version as version from live l
     join ${itemImporBundle} it on it.impor_bundle_id=l.id and it.status='published'
        and it.entity_type=${b.pair.kind} and it.entity_id=${b.pair.logicalId}
-    where (select count(*) from live)=1 and it.entity_version>=${b.pair.newVersion}
+    where l.version=5 and l.validation_report->>'productProfile'='article-learning.v5' and l.validation_report->'valid'='true'::jsonb
+      and (select count(*) from live)=1 and it.entity_version>=${b.pair.newVersion}
       and not exists(select 1 from ${itemImporBundle} other join ${imporBundle} o on o.id=other.impor_bundle_id
         where o.id<>l.id and o.status='published' and o.bundle_type='product' and other.status='published'
           and other.entity_type=it.entity_type and other.entity_id=it.entity_id and other.entity_version=it.entity_version)
@@ -102,6 +103,7 @@ async function verifyOwners(tx: Reader, b: RecordV1) {
       and exists(select 1 from ${imporBundle} target join ${mataKuliah} c on c.id=${b.courseId}
         join ${itemImporBundle} it on it.impor_bundle_id=target.id join ${publikasiBundle} r on r.impor_bundle_id=target.id
         where target.id=${b.targetImportId} and target.checksum=${b.targetChecksum} and target.version=5
+          and target.validation_report->>'productProfile'='article-learning.v5' and target.validation_report->'valid'='true'::jsonb
           and target.course_id in (c.id,c.legacy_course_id) and target.status in ('published','withdrawn')
           and it.status=target.status and r.status=target.status and it.entity_type=${b.pair.kind} and it.entity_id=${b.pair.logicalId}
           and it.entity_version=${b.pair.newVersion})

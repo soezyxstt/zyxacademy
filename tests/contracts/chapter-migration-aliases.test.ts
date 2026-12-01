@@ -44,6 +44,7 @@ test("only an attested, authorized retired reader key follows the one live desce
       const validationReport = previous
         ? {
             valid: true,
+            productProfile: "article-learning.v5",
             revisionLineage: {
               schema: "authoring-revision.v1",
               rootImportId: "root",
@@ -54,57 +55,49 @@ test("only an attested, authorized retired reader key follows the one live desce
             },
           }
         : { valid: true };
-      await testDb
-        .insert(t.imporBundle)
-        .values({
-          id,
-          bundleId: id,
-          bundleType: "product",
-          version,
-          checksum,
-          requestedBy: "person",
-          courseId: "course",
-          sourceUriOrKey: id,
-          status,
-          validationReport,
-        });
+      await testDb.insert(t.imporBundle).values({
+        id,
+        bundleId: id,
+        bundleType: "product",
+        version,
+        checksum,
+        requestedBy: "person",
+        courseId: "course",
+        sourceUriOrKey: id,
+        status,
+        validationReport,
+      });
       await testDb
         .insert(t.reviewBundle)
         .values({ id: "review-" + id, imporBundleId: id, reviewerId: "person", status: "approved" });
-      await testDb
-        .insert(t.publikasiBundle)
-        .values({
-          id: "receipt-" + id,
+      await testDb.insert(t.publikasiBundle).values({
+        id: "receipt-" + id,
+        imporBundleId: id,
+        approvedReviewId: "review-" + id,
+        publishedBy: "person",
+        status,
+        publicationHash: checksum,
+      });
+      await testDb.insert(t.itemImporBundle).values(
+        (["article", "diktat"] as const).map((kind) => ({
+          id: id + "-" + kind,
+          entityId: kind,
+          entityType: kind,
+          entityVersion: physical,
+          entityHash: generationHash,
+          status,
           imporBundleId: id,
-          approvedReviewId: "review-" + id,
-          publishedBy: "person",
-          status,
-          publicationHash: checksum,
-        });
-      await testDb
-        .insert(t.itemImporBundle)
-        .values(
-          (["article", "diktat"] as const).map((kind) => ({
-            id: id + "-" + kind,
-            entityId: kind,
-            entityType: kind,
-            entityVersion: physical,
-            entityHash: generationHash,
-            status,
-            imporBundleId: id,
-          })),
-        );
+        })),
+      );
       const suffix = physical === 1 ? "" : ":v" + physical;
-      await testDb
-        .insert(t.artikel)
-        .values({
-          ...live,
-          status,
-          version: physical,
-          id: "article" + suffix,
-          slug: "old-link-v" + physical,
-          generationHash,
-        });
+      await testDb.insert(t.artikel).values({
+        ...live,
+        status,
+        version: physical,
+        id: "article" + suffix,
+        slug: "old-link-v" + physical,
+        generationHash,
+      });
       await testDb
         .insert(t.diktatMateri)
         .values({ ...live, status, version: physical, id: "diktat" + suffix, fileKey: "pdf-" + id, generationHash });
@@ -145,6 +138,18 @@ test("only an attested, authorized retired reader key follows the one live desce
         "CHAPTER_ALIAS_INVALID_RELEASE",
       );
     }
+    const [editionRow] = await testDb.select().from(t.imporBundle).where(eq(t.imporBundle.id, "edition"));
+    for (const badProfile of [undefined, "solution-collection.v5", "unknown"]) {
+      await testDb
+        .update(t.imporBundle)
+        .set({ validationReport: { ...editionRow.validationReport, productProfile: badProfile } })
+        .where(eq(t.imporBundle.id, "edition"));
+      await expect(connection.transaction((tx) => install(tx, input))).rejects.toThrow("CHAPTER_ALIAS_INVALID_RELEASE");
+    }
+    await testDb
+      .update(t.imporBundle)
+      .set({ validationReport: editionRow.validationReport })
+      .where(eq(t.imporBundle.id, "edition"));
     await expect(
       connection.transaction(async (tx) => {
         await install(tx, input);
@@ -181,11 +186,27 @@ test("only an attested, authorized retired reader key follows the one live desce
     expect(await read("old-link-v1")).toBeNull();
     await episode("next", third, 5, 3, last, { id: "edition", checksum: dst });
     expect(await read("old-link-v1")).toBe("article:v3");
+    const [latestRow] = await testDb.select().from(t.imporBundle).where(eq(t.imporBundle.id, "next"));
+    for (const badProfile of [undefined, "solution-collection.v5", "unknown"]) {
+      await testDb
+        .update(t.imporBundle)
+        .set({ validationReport: { ...latestRow.validationReport, productProfile: badProfile } })
+        .where(eq(t.imporBundle.id, "next"));
+      expect(await read("old-link-v1")).toBeNull();
+    }
+    await testDb
+      .update(t.imporBundle)
+      .set({ version: 4, validationReport: latestRow.validationReport })
+      .where(eq(t.imporBundle.id, "next"));
+    expect(await read("old-link-v1")).toBeNull();
+    await testDb.update(t.imporBundle).set({ version: 5 }).where(eq(t.imporBundle.id, "next"));
+
     await testDb
       .update(t.imporBundle)
       .set({
         validationReport: {
           valid: true,
+          productProfile: "article-learning.v5",
           revisionLineage: {
             schema: "authoring-revision.v1",
             rootImportId: "root",
