@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { verificationBrowserProvider } from "../../lib/compute/product-v4-browser-config";
 import { resolveWorkerBrowserEnvironment } from "../../scripts/neon/worker-browser-config.mjs";
 import { WorkerEnvSchema } from "../../workers/neon-background/env";
 
@@ -64,5 +65,17 @@ describe("Neon worker browser provider deployment config", () => {
         FLY_BROWSER_URL: "https://zyx-browser.fly.dev",
       }),
     ).toThrow("COMPUTE_PRODUCTION_FLY_CONFIGURATION_REQUIRED");
+  });
+
+  test("production web and worker select Cloudflare when only Fly credentials are present", () => {
+    const environment: NodeJS.ProcessEnv = {
+      ZYX_ENVIRONMENT: "production",
+      NODE_ENV: "production",
+      FLY_BROWSER_URL: "https://zyx-browser.fly.dev",
+      FLY_BROWSER_SECRET: "prod-secret",
+    };
+    const worker = resolveWorkerBrowserEnvironment("production", environment);
+    expect(worker.AUTHORING_VERIFICATION_BROWSER_PROVIDER).toBe("cloudflare");
+    expect(verificationBrowserProvider(environment)).toBe(worker.AUTHORING_VERIFICATION_BROWSER_PROVIDER);
   });
 });

@@ -59,6 +59,16 @@ async function runChecks() {
       assert.equal(response.status, 401, path);
     }
   });
+  let rendered: Uint8Array;
+  await check("direct HTML to PDF renderer", async () => {
+    const renderer = diktatRendererConfig(config);
+    assert.ok(renderer, "Direct PDF renderer configuration missing");
+    const response = await fetch(renderer.url, { method: "POST", headers: { Authorization: `Bearer ${renderer.secret}`, "Content-Type": "application/json" }, redirect: "error",
+      body: JSON.stringify({ html: "<!doctype html><html><body><h1>Neon worker PDF smoke</h1><p>Synthetic fixture.</p></body></html>", printProfile: "legacy-a4" }), signal: AbortSignal.timeout(60_000) });
+    assert.equal(response.status, 200);
+    rendered = new Uint8Array(await response.arrayBuffer());
+    assert.ok(Buffer.from(rendered.subarray(0, 5)).toString() === "%PDF-", "Direct renderer response is missing the PDF signature");
+  });
   if (queuePilot && process.argv.includes("--preflight")) return;
   const key = joinKey("overhaul", "neon-worker-smoke", `${crypto.randomUUID()}.pdf`);
   objects.push(key);
@@ -144,14 +154,6 @@ async function runChecks() {
   await check("Browser PDF combined read and persistent cache", async () => {
     const first = await rpc(key, "both", 1280), cached = await rpc(key, "both", 1280);
     assert.equal(first.checksum, cached.checksum); assert.equal(first.pages[0].imageBase64, cached.pages[0].imageBase64); assert.match(first.pages[0].text, /Hello PDF/);
-  });
-  let rendered: Uint8Array;
-  await check("direct HTML to PDF renderer", async () => {
-    const renderer = diktatRendererConfig(config);
-    assert.ok(renderer, "Direct PDF renderer configuration missing");
-    const response = await fetch(renderer.url, { method: "POST", headers: { Authorization: `Bearer ${renderer.secret}`, "Content-Type": "application/json" }, redirect: "error",
-      body: JSON.stringify({ html: "<!doctype html><html><body><h1>Neon worker PDF smoke</h1><p>Synthetic fixture.</p></body></html>", printProfile: "legacy-a4" }), signal: AbortSignal.timeout(60_000) });
-    assert.equal(response.status, 200); rendered = new Uint8Array(await response.arrayBuffer()); assert.equal(Buffer.from(rendered.subarray(0, 5)).toString(), "%PDF-");
   });
   await check("read back generated PDF through Neon", async () => {
     const renderedKey = joinKey("overhaul", "neon-worker-smoke", `${crypto.randomUUID()}.pdf`); objects.push(renderedKey);

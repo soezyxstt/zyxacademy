@@ -8,7 +8,8 @@ function hasFlyBrowserConfig(env = process.env): boolean {
 }
 
 export function verificationBrowserProvider(env = process.env): VerificationBrowserProvider {
-  const provider = env.AUTHORING_VERIFICATION_BROWSER_PROVIDER?.trim() || (hasFlyBrowserConfig(env) ? "fly" : "cloudflare");
+  const provider = env.AUTHORING_VERIFICATION_BROWSER_PROVIDER?.trim()
+    || (env.ZYX_ENVIRONMENT === "staging" && hasFlyBrowserConfig(env) ? "fly" : "cloudflare");
   if (!["cloudflare", "steel", "fly", "local_playwright"].includes(provider)) throw new Error("VERIFICATION_BROWSER_PROVIDER_INVALID");
   return provider as VerificationBrowserProvider;
 }
