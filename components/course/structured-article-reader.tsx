@@ -43,6 +43,7 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useTutor } from "@/components/course/tutor-drawer";
+import { ZyraLauncher } from "@/components/course/zyra-launcher";
 import { isZyraSelectionAskEnabled } from "@/lib/zyra/murid";
 import { extractZyraSelection, type ZyraSelectionContext } from "@/lib/zyra/selection-serializer";
 import { ZyraSelectionToolbar } from "@/components/course/zyra-selection-toolbar";
@@ -1001,6 +1002,8 @@ function StructuredArticleReaderContent({
                   >
                     <Search className="size-4" aria-hidden />
                   </Button>
+
+                  <ZyraLauncher variant="reader-header" />
 
                   {/* Focus Mode Trigger (desktop only, icon with tooltip) */}
                   <Tooltip>

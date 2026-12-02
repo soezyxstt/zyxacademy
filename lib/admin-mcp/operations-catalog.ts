@@ -15,6 +15,13 @@ export const operationsCatalog = [
     "reason": "Learner Zyra history and receipts are bound to the verified Student account and course. The interactive chat reuses the existing course authorization, usage limits and private conversation history."
   },
   {
+    "source": "components/course/zyra-launcher.tsx",
+    "actions": ["toggleChat", "preloadDrawer"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "The Student and Demo launchers open or close the existing browser drawer. Course tutoring retains its existing learner session and policy. The launcher adds no MCP operation, consent, scope or environment binding."
+  },
+  {
     "source": "app/api/zyra/chat/route.ts",
     "actions": ["POST"],
     "tools": [],

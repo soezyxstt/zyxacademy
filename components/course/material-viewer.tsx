@@ -66,6 +66,7 @@ import { cn } from "@/lib/utils";
 import { getViewablePdfUrl } from "@/lib/pdf-utils";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
 import { useTutor } from "@/components/course/tutor-drawer";
+import { ZyraLauncher } from "@/components/course/zyra-launcher";
 import { TermPopover } from "@/components/course/term-popover";
 import { matchTerm, type TermIndexEntry } from "@/lib/term-match";
 import { isZyraSelectionAskEnabled, normalizeZyraSelection } from "@/lib/zyra/murid";
@@ -1318,6 +1319,7 @@ function MaterialViewerContent({
                       >
                         <Search className="size-4" aria-hidden />
                       </Button>
+                      <ZyraLauncher variant="reader-header" />
                       <SheetTrigger asChild>
                         <Button
                           variant="ghost"

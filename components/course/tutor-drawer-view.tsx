@@ -660,6 +660,12 @@ function TutorDrawerContent({
   useHideMobileBottomNav(isVisible);
 
   React.useEffect(() => {
+    if (isVisible && document.activeElement?.matches('[data-tour="zyra"]')) {
+      panelRef.current?.focus({ preventScroll: true });
+    }
+  }, [isVisible]);
+
+  React.useEffect(() => {
     if (isOpen) {
       setShouldRender(true);
       let frame1 = 0;
@@ -1619,7 +1625,10 @@ function TutorDrawerContent({
 
       {/* Non-blocking, Docked Learning Assistant Sidebar */}
       <aside
+        id="zyra-tutor-drawer"
         ref={panelRef}
+        tabIndex={-1}
+        inert={!isVisible}
         aria-label={t("tutorDrawer.accessibleName")}
         data-state={isVisible ? "open" : "closed"}
         data-full-width={isExpanded ? "true" : "false"}

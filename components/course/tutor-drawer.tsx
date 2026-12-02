@@ -5,16 +5,12 @@ import { TutorAppearanceContext } from "./tutor-message-frame";
 import * as React from "react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
-import { MessageSquareText } from "lucide-react";
-import { ZyraFloatingPet } from "@/components/course/zyra-floating-pet";
-import { getTutorCapabilities } from "@/lib/tutor-capabilities";
 import { peekRestoredCameraPayload, ZYX_CAMERA_RESTORED_EVENT } from "@/lib/native/camera-recovery";
 import {
   readPersistedZyraDrawerOpen,
   savePersistedZyraDrawerOpen,
 } from "@/lib/zyra/drawer-persistence";
 import type { TutorMode } from "./tutor-drawer-view";
-import { Button } from "@ui-sdk/react/button";
 import { getPlaygroundBridge, openPlaygroundInline, subscribePlaygroundBridge } from "@/components/coding/playground-bridge";
 
 import { useStudentExperience } from "@/components/student-experience-provider";
@@ -37,11 +33,15 @@ export interface TutorContextType {
   openMistake: (questionId: string, userAnswer: string) => void;
   openStudyPlan: () => void;
   openChat: () => void;
+  canOpenZyra: boolean;
+  toggleChat: () => void;
+  preloadDrawer: () => void;
+  avatarId: string | null;
   openChatWithQuestion: (question: string, quotedContext?: ZyraQuotedContext | null) => void;
   close: () => void;
   isOpen: boolean;
   activeMode: TutorMode;
-  /** When true the floating pet and drawer are suppressed (e.g. during an active quiz). */
+  /** When true the Zyra launcher and drawer are suppressed (e.g. during an active quiz). */
   suppressPet: boolean;
   setSuppressPet: (v: boolean) => void;
 }
@@ -53,6 +53,10 @@ const noopTutorContext: TutorContextType = {
   openMistake: () => {},
   openStudyPlan: () => {},
   openChat: () => {},
+  canOpenZyra: false,
+  toggleChat: () => {},
+  preloadDrawer: () => {},
+  avatarId: null,
   openChatWithQuestion: () => {},
   close: () => {},
   isOpen: false,
@@ -85,7 +89,6 @@ export function TutorProvider({ children }: { children: React.ReactNode }) {
   const pathname = experience.pathname ?? realPathname;
   const courseIdFromPath = pathname?.startsWith("/courses/") ? pathname.split("/")[2] : null;
   const isCourseDiscussion = Boolean(courseIdFromPath && pathname?.endsWith("/discussions"));
-  const caps = getTutorCapabilities(courseIdFromPath);
 
   const [isOpen, setIsOpen] = React.useState(false);
   const [hasOpened, setHasOpened] = React.useState(false);
@@ -103,6 +106,14 @@ export function TutorProvider({ children }: { children: React.ReactNode }) {
   const [pageSuppressesPet, setSuppressPet] = React.useState(false);
   const focused = useAssessmentFocus();
   const suppressPet = pageSuppressesPet || focused;
+  const canOpenZyra = Boolean(
+    courseIdFromPath &&
+    !isCourseDiscussion &&
+    !pathname?.includes("/live/host") &&
+    !pathname?.endsWith("/daftar") &&
+    !suppressPet,
+  );
+  const launcherRef = React.useRef<HTMLElement | null>(null);
 
   const [koId, setKoId] = React.useState<string | null>(null);
   const [questionId, setQuestionId] = React.useState<string | null>(null);
@@ -113,6 +124,7 @@ export function TutorProvider({ children }: { children: React.ReactNode }) {
   const playgroundBridge = React.useSyncExternalStore(subscribePlaygroundBridge, getPlaygroundBridge, () => null);
   const routeChatToPlayground = React.useCallback((question?: string, quote?: ZyraQuotedContext | null) => {
     if (!openPlaygroundInline(courseIdFromPath, question, quote)) return false;
+    launcherRef.current = null;
     setIsOpen(false);
     setActiveMode(null);
     setInitialQuestion(null);
@@ -195,7 +207,24 @@ export function TutorProvider({ children }: { children: React.ReactNode }) {
     setActiveMode(null);
     setInitialQuestion(null);
     setQuotedContext(null);
+    const launcher = launcherRef.current;
+    launcherRef.current = null;
+    if (!launcher?.isConnected || !launcher.getClientRects().length) return;
+    const active = document.activeElement;
+    if (active === document.body || active?.closest("#zyra-tutor-drawer")) {
+      launcher.focus({ preventScroll: true });
+    }
   }, []);
+
+  const toggleChat = React.useCallback(() => {
+    if (isOpen) {
+      close();
+    } else if (canOpenZyra) {
+      const active = document.activeElement;
+      launcherRef.current = active instanceof HTMLElement && active.matches('[data-tour="zyra"]') ? active : null;
+      openChat();
+    }
+  }, [canOpenZyra, close, isOpen, openChat]);
 
   React.useEffect(() => {
     if (tour.active) close();
@@ -210,17 +239,12 @@ export function TutorProvider({ children }: { children: React.ReactNode }) {
         pathname.includes("/tryout")),
   );
   const canPersistDrawerOpen = Boolean(
-    experience.mode !== "demo" &&
-      courseIdFromPath &&
-      !isCourseDiscussion &&
-      !isAssessmentRoute &&
-      !pathname?.includes("/live/host") &&
-      !pathname?.endsWith("/daftar") &&
-      !suppressPet,
+    experience.mode !== "demo" && canOpenZyra && !isAssessmentRoute,
   );
 
   React.useEffect(() => {
     if (suppressPet && isOpen) {
+      launcherRef.current = null;
       setIsOpen(false);
     }
   }, [isOpen, suppressPet]);
@@ -261,6 +285,10 @@ export function TutorProvider({ children }: { children: React.ReactNode }) {
         openMistake,
         openStudyPlan,
         openChat,
+        canOpenZyra,
+        toggleChat,
+        preloadDrawer: preloadTutorDrawer,
+        avatarId: appearance.avatarId,
         openChatWithQuestion,
         close,
         isOpen,
@@ -271,35 +299,6 @@ export function TutorProvider({ children }: { children: React.ReactNode }) {
     >
       <div className="relative flex min-h-screen w-full flex-row overflow-x-clip bg-background">
         <TutorAppearanceContext.Provider value={appearance}>{children}</TutorAppearanceContext.Provider>
-
-        {pathname?.startsWith("/courses/") &&
-          !isCourseDiscussion &&
-          !pathname.includes("/live/host") &&
-          !pathname.endsWith("/daftar") &&
-          !suppressPet &&
-          !isOpen &&
-          (caps.pet ? (
-            <div className="contents" onPointerEnter={preloadTutorDrawer} onPointerDownCapture={preloadTutorDrawer} onFocusCapture={preloadTutorDrawer}>
-              <ZyraFloatingPet cosmeticId={appearance.avatarId} state="idle" onOpen={openChat} />
-            </div>
-          ) : (
-            <Button
-              type="button"
-              data-tour="zyra"
-              onClick={openChat}
-              onPointerEnter={preloadTutorDrawer}
-              onPointerDown={preloadTutorDrawer}
-              onFocus={preloadTutorDrawer}
-              aria-label="Tanya Zyra"
-              title="Tanya Zyra"
-              className="group fixed bottom-6 right-6 z-40 flex size-14 items-center justify-center rounded-full bg-brand-primary text-primary-foreground shadow-lg shadow-brand-primary/30 transition-all hover:scale-105 hover:bg-brand-primary/95 active:scale-95 md:bottom-8 md:right-8"
-            >
-              <MessageSquareText className="size-6 transition-transform duration-150 group-hover:scale-105" />
-              <span className="pointer-events-none absolute right-full mr-3 hidden whitespace-nowrap rounded-lg bg-foreground px-2.5 py-1.5 text-body-xs font-semibold text-background opacity-0 shadow-md transition-opacity group-hover:opacity-100 md:block">
-                Tanya Zyra
-              </span>
-            </Button>
-          ))}
 
         {(isOpen || hasOpened) && (
           <TutorAppearanceContext.Provider value={appearance}>
