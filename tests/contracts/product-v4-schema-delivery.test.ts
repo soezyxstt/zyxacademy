@@ -22,8 +22,8 @@ test("MCP links complete validator schemas with exact-byte integrity", async () 
   expect(contract.pilot).toMatchObject({ schemaVersion: "product-bundle.v4", articleSchemaVersion: "article.v4" });
   expect(contract.toolSequence).toContain("authoring.verify_product_bundle");
   expect(contract.toolSequence).toContain("authoring.get_verification");
-  expect(AUTHORING_CONTEXT_CONTRACT.outputContracts.productBundle).toBe(contract.schemaVersion);
-  expect(EXTERNAL_AUTHORING_WORKFLOW.outputContracts.productBundle).toBe(contract.schemaVersion);
+  expect(contract.schemaVersion).toBe(AUTHORING_CONTEXT_CONTRACT.outputContracts.productBundle);
+  expect(contract.schemaVersion).toBe(EXTERNAL_AUTHORING_WORKFLOW.outputContracts.productBundle);
   expect(AUTHORING_CONTEXT_CONTRACT.outputContracts.compatibleReadVersions).toContain("product-bundle.v3");
   expect(AUTHORING_CONTEXT_CONTRACT.outputContracts.compatibleReadVersions).toContain("product-bundle.v4");
   for (const descriptor of contract.pilot.schemaDocuments) {
