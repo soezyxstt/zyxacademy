@@ -16,8 +16,10 @@ import {
   type ProductEntity,
 } from "@/lib/bundle/product-validator";
 import { provisionPenggunaForNewUser } from "@/lib/auth/authorization";
-import { stageProductBundle, reviewProductBundle } from "@/lib/bundle/product-staging";
+import { parseStagedProductBundle, stageProductBundle, reviewProductBundle } from "@/lib/bundle/product-staging";
 import { assertLiveProductBundleDependencies, publishProductBundle as publishProductBundleService, withdrawProductBundle } from "@/lib/bundle/product-publication";
+import { productVersionId } from "@/lib/bundle/product-identity";
+import { standaloneBlueprintEnglishTargets, updateStandaloneBlueprintEnglish } from "@/lib/bundle/standalone-blueprint-english";
 import { evaluateProductBundleQualityPolicy } from "@/lib/bundle/product-review-gate";
 import {
   QUALITY_POLICY_VERSION,
@@ -1557,6 +1559,75 @@ describe("CP2 Publication Integration Contract", () => {
     expect((await testDb.select().from(schema.vectorSyncQueue)).filter((row) => row.action === "delete")).toHaveLength(1);
     const third = await stageV2Products(products, "shared-owner-c");
     await expect(publishProductBundle({ importId: third, publishedBy: "user-admin-1" })).rejects.toThrow("PRODUCT_BUNDLE_VERSION_CONFLICT");
+  });
+
+  test("preserves a directly edited standalone V2 blueprint title for an exact second published owner", async () => {
+    const creatorId = "user-admin-1";
+    const chapterId = "bab-cp2-001";
+    const itbSource = { referenceId: "blueprint-reference", eventName: "UTS Matematika" };
+    const common = {
+      courseId: "course-cp2", chapterId, status: "draft" as const,
+      ideaLinks: [{ id: "idea-limit-cp2", version: 1, semanticHash: HASH_A, weight: 1, role: "primary" as const }],
+      sourceRefs: [{ sourceId: "source-cp2-001", version: 1, checksum: HASH_B, excerptIds: ["ex-cp2-1"] }],
+      schemaVersion: "1.0", sourceHash: HASH_B, generationHash: HASH_C, creatorId, curatorId: creatorId,
+    };
+    const question: Extract<ProductEntity, { productType: "question" }> = {
+      ...common, id: "blueprint-question", version: 1, productType: "question", questionType: "multiple_choice",
+      prompt: "Apa itu limit?", options: [{ id: "a", text: "Nilai pendekatan", isCorrect: true }, { id: "b", text: "Gradien", isCorrect: false }],
+      difficulty: "easy", cognitiveLevel: "understand", reasoningPattern: "definition", relationTypes: [], ideaRelations: [], itbSource,
+      itbCuration: [{ referenceId: itbSource.referenceId, dimensions: { difficulty: "similar", format: "similar", terminology: "similar", reasoningPattern: "similar" }, curatorNote: "Soal konsep limit" }],
+    };
+    const blueprint: Extract<ProductEntity, { productType: "assessment_blueprint" }> = {
+      ...common, id: "shared-blueprint", version: 2, productType: "assessment_blueprint", title: "Kisi-kisi limit",
+      assessmentType: "quiz", chapterIds: [chapterId], questionIds: [question.id],
+    };
+    const solution: Extract<ProductEntity, { productType: "solution" }> = {
+      ...common, id: "blueprint-solution", version: 1, productType: "solution", questionId: question.id,
+      content: "Limit menyatakan nilai yang didekati fungsi.",
+    };
+    const id = productVersionId(blueprint.id, blueprint.version);
+    const liveBlueprint = () => testDb.select().from(schema.blueprintAsesmen).where(eq(schema.blueprintAsesmen.id, id));
+    const conflict = `PRODUCT_BUNDLE_VERSION_CONFLICT:${blueprint.id}`;
+    const titleEn = "Limits blueprint";
+    await testDb.insert(schema.soalItbReferensi).values({ id: itbSource.referenceId, sourceLabel: itbSource.eventName,
+      authoringVisibility: "allowed", contentSnapshot: {}, checksum: HASH_C });
+
+    const first = await stageV2Products([question, solution, blueprint], "blueprint-owner-a");
+    await publishProductBundle({ importId: first, publishedBy: creatorId });
+    const [publishedImport] = await testDb.select().from(schema.imporBundle).where(eq(schema.imporBundle.id, first));
+    const archive = await parseStagedProductBundle(first, publishedImport);
+    await testDb.transaction(async tx => {
+      const [target] = await standaloneBlueprintEnglishTargets(tx, publishedImport, archive);
+      expect(target).toMatchObject({ id, titleEn: null });
+      await updateStandaloneBlueprintEnglish(tx, publishedImport, archive, { actorId: creatorId, product: blueprint, expectedRevision: target.revision, titleEn });
+    });
+    const [edited] = await liveBlueprint();
+    expect(edited.titleEn).toBe(titleEn);
+
+    // An authored English title equal to the live edit still changes the archived Product.
+    const different = await stageV2Products([question, solution, { ...blueprint, translations: { en: { title: titleEn } } }], "blueprint-different");
+    await expect(publishProductBundle({ importId: different, publishedBy: creatorId })).rejects.toThrow(conflict);
+
+    const second = await stageV2Products([question, solution, blueprint], "blueprint-owner-b");
+    const publishSecond = () => publishProductBundle({ importId: second, publishedBy: creatorId });
+    await testDb.update(schema.blueprintAsesmen).set({ blueprint: { ...edited.blueprint, questionIds: ["wrong-question"] } }).where(eq(schema.blueprintAsesmen.id, id));
+    await expect(publishSecond()).rejects.toThrow(conflict);
+    await testDb.update(schema.blueprintAsesmen).set({ blueprint: edited.blueprint }).where(eq(schema.blueprintAsesmen.id, id));
+
+    await testDb.insert(schema.courses).values({ id: "different-course", title: "Other course", category: "Matematika" });
+    await testDb.update(schema.imporBundle).set({ courseId: "different-course" }).where(eq(schema.imporBundle.id, first));
+    await expect(publishSecond()).rejects.toThrow(conflict);
+    await testDb.update(schema.imporBundle).set({ courseId: blueprint.courseId }).where(eq(schema.imporBundle.id, first));
+
+    await testDb.insert(schema.asesmen).values({ id: "blueprint-linked-quiz", blueprintAsesmenId: id, mataKuliahId: edited.mataKuliahId,
+      title: "Kuis limit", assessmentType: "quiz", generationHash: HASH_C, creatorId });
+    await expect(publishSecond()).rejects.toThrow(conflict);
+    await testDb.delete(schema.asesmen).where(eq(schema.asesmen.id, "blueprint-linked-quiz"));
+
+    const beforeReuse = await liveBlueprint();
+    expect((await publishSecond()).published).toBe(true);
+    expect(await liveBlueprint()).toEqual(beforeReuse);
+    expect(await testDb.select().from(schema.itemImporBundle).where(and(eq(schema.itemImporBundle.entityId, blueprint.id), eq(schema.itemImporBundle.status, "published")))).toHaveLength(2);
   });
 
   test("rejects a changed Article with the same declared hash and detects tampered stored sections", async () => {

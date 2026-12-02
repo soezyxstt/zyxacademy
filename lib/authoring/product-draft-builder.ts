@@ -18,7 +18,7 @@ import {
   type ProductValidationIssue,
 } from "@/lib/bundle/product-validator";
 import { sha256Bytes } from "@/lib/bundle/validator";
-import { articlePartSchema, articlePartsSchema, collectArticleVisualIds, materializeArticleParts } from "@/lib/materials/article-parts";
+import { articlePartSchema, articlePartsSchema, collectArticleVisualIds, materializeArticleParts, validateCodeCaption } from "@/lib/materials/article-parts";
 import { authoredDiktatUnitsSchema, materializeAuthoredDiktat, prepareAuthoredDiktatVisuals } from "@/lib/materials/diktat-v4";
 import { visualSpecSchema } from "@/lib/materials/visual-contract";
 import { solutionCollectionItemSchema } from "@/lib/materials/solution-collection";
@@ -50,7 +50,7 @@ const worked = articlePartSchema.options[3].omit({ id: true, steps: true }).exte
   }).array().min(1).max(30),
 });
 const part = z.discriminatedUnion("kind", [markdown, math, visual, worked,
-  articlePartSchema.options[4].omit({ id: true }).extend({ id: identifier.optional() }),
+  z.object({ ...articlePartSchema.options[4].shape, id: identifier.optional() }).strict().superRefine(validateCodeCaption),
   articlePartSchema.options[5].omit({ id: true }).extend({ id: identifier.optional() }),
 ]);
 const printVisual = z.object({ id: identifier.optional(), kind: z.literal("visual_ref"), visualId: identifier, staticMarkdown: z.string().trim().min(1), translations: englishPresentationSchema("staticMarkdown") }).strict();

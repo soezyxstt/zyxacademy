@@ -42,7 +42,7 @@ const articleReadingRuntimeFiles = [
 const articleReadingPackageManifests = [
   "node_modules/@tanstack/react-query/package.json", "node_modules/@tanstack/query-core/package.json",
 ] as const;
-const markdownValidationRuntimeFiles = ["lib/markdown-compiler.ts", "lib/ast-validator.ts"] as const;
+const markdownValidationRuntimeFiles = ["lib/study/presentation.ts", "lib/markdown-compiler.ts", "lib/ast-validator.ts"] as const;
 const learningUiValidationRuntimeFiles = [
   "lib/assessment-ui-sdk/schema.ts", "lib/assessment-ui-sdk/validated-spec.ts", "lib/assessment-ui-sdk/engineering-sim-schema.ts",
   "lib/assessment-ui-sdk/scene-3d-schema.ts", "lib/assessment-ui-sdk/scene-3d-model.ts", "lib/assessment-ui-sdk/revolution-disk-teaching.ts",

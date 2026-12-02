@@ -29,7 +29,7 @@ import {
   bookingTicketMessages,
 } from "@/db/schema";
 import { auth } from "@/lib/auth";
-import { eq, and, desc, inArray, notInArray, sql, gte, lte, lt, gt, isNotNull, isNull, or } from "drizzle-orm";
+import { eq, and, desc, inArray, notInArray, sql, gte, lte, lt, gt, isNotNull, or } from "drizzle-orm";
 import { getStudentAcademicCalendar } from "@/lib/schedule/student-academic-calendar";
 import { daysFrom } from "@/lib/date-utils";
 import { canBookTutorialSlot } from "@/lib/schedule/week-policy";

@@ -1,7 +1,8 @@
 import { localizeAssessmentQuestion, localizedAssessmentTitle, readQuestionEnglish } from "@/lib/asesmen/english";
 import { ZyraAssessmentReview } from "@/components/course/zyra-assessment-review";
 import { reviewEvidence, essayReceipt } from "@/lib/student-assessment-review/evidence";
-import { reviewQuizQuestion } from "@/lib/student/assessment-projection";
+import { projectQuestion, readQuizAnswers, records, reviewQuizQuestion } from "@/lib/student/assessment-projection";
+import { normalizeQuestionProvenance } from "@/lib/asesmen/question-provenance";
 import { StudentQuizReview } from "@/components/course/student-quiz-review";
 import { StudentQuizGateway } from "@/components/course/student-quiz-gateway";
 import type { Metadata } from "next";
@@ -499,6 +500,8 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
 
   // STATE B: Active player taking quiz
   if (targetAttempt?.status === "in_progress") {
+    const questions = records(targetAttemptSnapshot!.questionsSnapshot);
+    const initialAnswers = readQuizAnswers(targetAttemptSnapshot!.answersSnapshot, questions);
     const formattedExam = {
       id: template.id,
       courseId: template.courseId,
@@ -516,56 +519,12 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
         shuffleQuestions: parsedRules?.shuffleQuestions,
         shuffleOptions: parsedRules?.shuffleOptions,
       },
-      questions: (targetAttemptSnapshot!.questionsSnapshot as unknown as Array<{
-          id: string;
-          prompt: string;
-          question_type?: string;
-          options: string[];
-          english?: unknown;
-          origin?: "zyx_original" | "historical_reference" | "itb_example";
-          sourceEventName?: string | null;
-          sourceReferenceId?: string | null;
-        }>
-      ).map((raw, idx) => {
-        const q = localizeAssessmentQuestion(raw, locale);
-        const isMultiple = q.question_type === "multiple_choices";
-        return {
-          id: q.id,
-          order: idx + 1,
-          type: isMultiple ? "multiple_choices" : ((q.question_type as any) || "multiple_choice"),
-          prompt: q.prompt,
-          options: publicOptionTexts(q.options),
-          origin: q.origin,
-          sourceEventName: q.sourceEventName,
-          sourceReferenceId: q.sourceReferenceId,
-        };
+      questions: questions.map((raw, idx) => {
+        const { id, type, prompt, options } = projectQuestion(raw, locale);
+        return { id, order: idx + 1, type, prompt, options, ...normalizeQuestionProvenance(raw) };
       }),
     };
 
-    const initialAnswers: Record<string, any> = {};
-    if (
-      targetAttemptSnapshot!.answersSnapshot &&
-      typeof targetAttemptSnapshot!.answersSnapshot === "object"
-    ) {
-      const qSnapshot = (targetAttemptSnapshot!.questionsSnapshot as any[]) || [];
-      for (const [qId, sel] of Object.entries(
-        targetAttemptSnapshot!.answersSnapshot as Record<string, any>,
-      )) {
-        if (Array.isArray(sel)) {
-          const qObj = qSnapshot.find((x) => x.id === qId);
-          const isMultiple = qObj?.question_type === "multiple_choices";
-          if (isMultiple) {
-            initialAnswers[qId] = sel.filter((item) => typeof item === "number");
-          } else if (sel.length > 0 && typeof sel[0] === "number") {
-            initialAnswers[qId] = sel[0];
-          } else {
-            initialAnswers[qId] = sel;
-          }
-        } else {
-          initialAnswers[qId] = sel;
-        }
-      }
-    }
     const startedAtMs = targetAttempt.startedAt
       ? normalizeDate(targetAttempt.startedAt).getTime()
       : undefined;

@@ -69,8 +69,10 @@ function playgroundHarness(storage: Pick<Storage, "getItem">) {
 
 function workspace(element: Element): Element {
   expect(element.type).toBe("div");
-  expect(element.props.children.type).toBe("workspace");
-  return element.props.children;
+  const children = [element.props.children].flat() as Element[];
+  const editors = children.filter(child => child.type === "workspace");
+  expect(editors).toHaveLength(1);
+  return editors[0];
 }
 
 describe("Playground handoff ownership", () => {

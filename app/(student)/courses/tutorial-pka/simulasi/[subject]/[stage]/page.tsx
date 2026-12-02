@@ -27,7 +27,7 @@ import { QuestionSourceCitation } from "@/components/course/question-source-cita
 import { normalizeDate } from "@/lib/date-utils";
 import { projectQuestion, readQuizAnswers, records } from "@/lib/student/assessment-projection";
 import { resolveCourseAccess } from "@/lib/student/course-access";
-import { projectQuizReviewSnapshot } from "@/lib/quiz/review-release";
+import { canViewAttemptDiscussion, projectQuizReviewSnapshot } from "@/lib/quiz/review-release";
 import { canAccessStudentQuizTemplate } from "@/lib/quiz/student-access";
 import { canAccessQuizSnapshot } from "@/lib/quiz/question-scope";
 
@@ -120,7 +120,8 @@ export default async function PkaStagePage({ params, searchParams }: Props) {
     if (attempt.status === "completed") {
       await recordPkaStageResult(attempt.id);
       const passed = (attempt.score ?? 0) >= stageRow.passScoreThreshold;
-      const snapshot = projectQuizReviewSnapshot(attempt.questionsSnapshot, true, locale);
+      const discussionAvailable = canViewAttemptDiscussion(template, attempt.status);
+      const snapshot = projectQuizReviewSnapshot(attempt.questionsSnapshot, discussionAvailable, locale);
       const answers = (attempt.answersSnapshot ?? {}) as Record<string, unknown>;
 
       return (
@@ -147,7 +148,7 @@ export default async function PkaStagePage({ params, searchParams }: Props) {
               </div>
             </Reveal>
 
-            <Reveal>
+            {discussionAvailable ? <Reveal>
               <div className="space-y-(--related-gap)">
                 <h2 className="font-heading text-body-base font-bold text-foreground"><TranslatedText namespace="studentExtras.pka" messageKey="explanation" /></h2>
                 <div className="divide-y divide-border/60">
@@ -204,7 +205,11 @@ export default async function PkaStagePage({ params, searchParams }: Props) {
                 })}
                 </div>
               </div>
-            </Reveal>
+            </Reveal> : (
+              <p className="text-body-sm text-muted-foreground">
+                <TranslatedText namespace="learning" messageKey="quizTake.discussionUnavailable" />
+              </p>
+            )}
           </div>
         </CoursePageShell>
       );

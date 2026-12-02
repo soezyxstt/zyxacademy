@@ -144,7 +144,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
 }
 
 function MockPageContent({ pageNum, query }: { pageNum: number; query: string }) {
-  const t = useTranslations("learning.reader.paper");
+  const paper = useTranslations("learning.reader.paper");
   const highlight = (text: string) => <Highlight text={text} query={query} />;
 
   switch (pageNum) {
@@ -167,9 +167,9 @@ function MockPageContent({ pageNum, query }: { pageNum: number; query: string })
           </p>
           
           <div className="mt-8 rounded-2xl bg-muted/40 p-5 inline-block text-left text-body-xs font-mono border border-border/60 backdrop-blur-xs space-y-1">
-            <div><span className="text-muted-foreground">{highlight(t("academicYear"))}</span> {highlight("2024/2025")}</div>
-            <div><span className="text-muted-foreground">{highlight(t("examDuration"))}</span> {highlight("120 Menit")}</div>
-            <div><span className="text-muted-foreground">{highlight(t("examRules"))}</span> {highlight("Tutup Buku (Closed Book)")}</div>
+            <div><span className="text-muted-foreground">{highlight(paper("academicYear"))}</span> {highlight("2024/2025")}</div>
+            <div><span className="text-muted-foreground">{highlight(paper("examDuration"))}</span> {highlight("120 Menit")}</div>
+            <div><span className="text-muted-foreground">{highlight(paper("examRules"))}</span> {highlight("Tutup Buku (Closed Book)")}</div>
           </div>
         </div>
       );

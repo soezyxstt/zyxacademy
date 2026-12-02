@@ -240,6 +240,94 @@ describe("native Student assessment against PostgreSQL and legacy quiz/tryout ha
     userId = learner;
   });
 
+  test("completed PKA stages show their result while the template withholds solutions", async () => {
+    const { default: stagePage } = await import("@/app/(student)/courses/tutorial-pka/simulasi/[subject]/[stage]/page");
+    const pka = "tutorial-pka";
+    const templateId = "pka-release-stage";
+    const attemptId = "pka-release-completed";
+    const db = database.testDb;
+    await db.insert(schema.courses).values({ id: pka, title: "Tutorial PKA", category: "Matematika" }).onConflictDoNothing();
+    await db.insert(schema.enrollments).values({ id: "pka-release-enrollment", userId: denied, courseId: pka, expiresAt: new Date("2999-01-01") });
+    await db.insert(schema.quizTemplates).values({
+      id: templateId, courseId: pka, title: "Stage 1", category: "simulation", status: "published", showDiscussion: true,
+      selectionRules: { explanationRelease: "never" }, closeAt: new Date("2000-01-01"),
+    });
+    await db.insert(schema.pkaSimulationStages).values({
+      id: "pka-release-physics-1", subject: "fisika", stage: 1, quizTemplateId: templateId, passScoreThreshold: 75,
+    });
+    await db.insert(schema.studentQuizAttempts).values({
+      id: attemptId, studentId: denied, templateId, status: "completed", score: 80,
+      questionsSnapshot: [{ id: "pka-release-q", prompt: "Protected question", options: ["Protected correct choice", "Distractor"],
+        correct_indices: [0], stable_option_ids: ["right", "wrong"], explanation: "Protected explanation" }],
+      answersSnapshot: { "pka-release-q": ["right"] },
+    });
+    userId = denied;
+    try {
+      const display = async () => JSON.stringify(await stagePage({
+        params: Promise.resolve({ subject: "fisika", stage: "1" }),
+        searchParams: Promise.resolve({ attemptId }),
+      }));
+      const expectHidden = (page: string) => {
+        expect(page).toContain('"score":80');
+        expect(page).toContain("discussionUnavailable");
+        expect(page).not.toContain("Protected question");
+        expect(page).not.toContain("Protected correct choice");
+        expect(page).not.toContain("Protected explanation");
+      };
+      expectHidden(await display());
+      const [stage] = await db.select().from(schema.pkaStageProgress).where(and(
+        eq(schema.pkaStageProgress.studentId, denied), eq(schema.pkaStageProgress.subject, "fisika"), eq(schema.pkaStageProgress.stage, 1),
+      ));
+      expect(stage).toMatchObject({ status: "completed", passed: true, bestScore: 80, attemptId });
+
+      await db.update(schema.quizTemplates).set({ selectionRules: { explanationRelease: "after_close" }, closeAt: new Date("2999-01-01") })
+        .where(eq(schema.quizTemplates.id, templateId));
+      expectHidden(await display());
+
+      await db.update(schema.quizTemplates).set({ closeAt: new Date("2000-01-01") }).where(eq(schema.quizTemplates.id, templateId));
+      const released = await display();
+      expect(released).toContain("Protected correct choice");
+      expect(released).toContain("Protected explanation");
+      expect(released).not.toContain("discussionUnavailable");
+    } finally {
+      userId = learner;
+    }
+  });
+
+  test("web quiz resume restores stable and legacy choices, text and essay attachments without exposing answer keys", async () => {
+    const { default: quizPage } = await import("@/app/(student)/courses/[id]/quiz/[quizId]/page");
+    const templateId = "web-resume-quiz";
+    const attemptId = "web-resume-attempt";
+    const db = database.testDb;
+    await db.insert(schema.quizTemplates).values({
+      id: templateId, courseId, title: "Resume quiz", category: "chapter", status: "published", visibility: "paid", selectionRules: {},
+    });
+    const attachment = { text: "Show my work", fileKey: "answer.pdf", fileName: "Work.pdf", fileSize: "3 KB" };
+    await db.insert(schema.studentQuizAttempts).values({
+      id: attemptId, studentId: other, templateId, status: "in_progress",
+      questionsSnapshot: [
+        { id: "stable", prompt: "Choose two", options: [{ text: "One", isCorrect: true }, "Two", "Three"],
+          correct_indices: [0, 2], stable_option_ids: ["one", "two", "three"], explanation: "Private explanation" },
+        { id: "legacy", prompt: "Choose from the saved positions", options: ["A", "B", "C"], question_type: "multiple_choices", correctIndices: [0, 2] },
+        { id: "single", prompt: "Choose one", options: ["A", "B"], question_type: "multiple_choice", correct_indices: [1] },
+        { id: "short", prompt: "Write the result", options: [], question_type: "short_answer", acceptableAnswers: ["Private result"] },
+        { id: "essay", prompt: "Show your work", options: [], question_type: "essay" },
+      ],
+      answersSnapshot: { stable: ["three", "one"], legacy: [1, 0], single: [1], short: "2x", essay: attachment },
+    });
+    userId = other;
+    try {
+      const page = await quizPage({ params: Promise.resolve({ id: courseId, quizId: templateId }), searchParams: Promise.resolve({ attemptId }) });
+      const player = page.props.children.props;
+      expect(player.initialAnswers).toEqual({ stable: [2, 0], legacy: [1, 0], single: 1, short: "2x", essay: attachment });
+      expect(player.exam.questions[0]).toMatchObject({ id: "stable", type: "multiple_choices", options: ["One", "Two", "Three"] });
+      const payload = JSON.stringify(player);
+      expect(payload).not.toMatch(/correct_indices|correctIndices|isCorrect|acceptableAnswers|Private explanation|Private result/);
+    } finally {
+      userId = learner;
+    }
+  });
+
   test("a tryout image upload and its draft-bound receipt round trip through the original attachment handler", async () => {
     const exam = "assessment-tryout-photo";
     const question = "tryout-photo-q";

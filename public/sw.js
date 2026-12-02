@@ -20,8 +20,9 @@ function offlinePageUrl(locale) {
   return new URL(`${OFFLINE_PAGE_URL}?locale=${locale}`, self.location.origin).href;
 }
 
-function anonymousRequest(url) {
-  return new Request(new URL(url, self.location.origin), {
+function fetchAnonymous(url, cache = "default") {
+  return fetch(new URL(url, self.location.origin).href, {
+    cache,
     credentials: "omit",
     redirect: "error",
   });
@@ -74,7 +75,7 @@ function isCacheableStaticAsset(response) {
 
 async function cacheOfflinePage(cache, locale) {
   const url = offlinePageUrl(locale);
-  const response = await fetch(anonymousRequest(url), { cache: "reload" });
+  const response = await fetchAnonymous(url, "reload");
   if (!response.ok || response.redirected || !response.headers.get("Content-Type")?.includes("text/html")) return [];
 
   const html = await response.clone().text();
@@ -96,7 +97,7 @@ async function precacheOfflineShell(cache, locales) {
     Array.from(initialAssets, async (assetUrl) => {
       try {
         if (await cache.match(assetUrl)) return;
-        const assetResponse = await fetch(anonymousRequest(assetUrl));
+        const assetResponse = await fetchAnonymous(assetUrl);
         if (!isCacheableStaticAsset(assetResponse)) return;
         await cache.put(assetUrl, assetResponse.clone());
         // Pre-cache KaTeX and webfont assets referenced inside cached CSS bundles.
@@ -117,7 +118,7 @@ async function precacheOfflineShell(cache, locales) {
     await Promise.all(
       fontAndMediaAssets.map(async (assetUrl) => {
         try {
-          const response = await fetch(anonymousRequest(assetUrl));
+          const response = await fetchAnonymous(assetUrl);
           if (isCacheableStaticAsset(response)) await cache.put(assetUrl, response);
         } catch {
           // Best-effort precache

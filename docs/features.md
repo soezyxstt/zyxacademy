@@ -65,7 +65,7 @@ English mode uses the separately verified English PDF for structured Diktats whe
 
 - **Reservation and timing**: Quiz attempts reserve canonical items at start. Untimed quizzes (`timeLimitSeconds: null`) omit countdown timers and expiry effects.
 - **Timeout and late submission invariant**: POST `/api/quiz/attempts/[id]` accepts timeout and late submissions and caps the recorded duration at `timeLimitSeconds` when configured, preventing zombie attempts. Drafts are preserved on failed submission and cleared only after server acknowledgement.
-- **Answer safety**: Active attempt GET endpoints redact `correct_indices` and stored explanations until submission.
+- **Answer safety**: Active attempts withhold answer keys and explanations. Completed quiz attempts release them according to the template's discussion policy.
 - **Provenance and grading**: Canonical Idea-linked questions record per-Idea mastery evidence; legacy unprovenanced snapshots remain gradeable without attributing Idea evidence. Essays support manual tutor grading.
 - **Tryouts**: Multi-chapter timed exams with recovery for interrupted submissions and detailed post-submission summaries.
 - **Taking an assessment**: An active quiz or tryout keeps the question controls and timer available without showing the student sidebar, bottom navigation, or helper overlays. Navigating to a result or leaving the attempt restores the normal layout. This does not lock operating-system or browser tabs.
@@ -78,6 +78,7 @@ English mode uses the separately verified English PDF for structured Diktats whe
 
 ### Tutorial PKA (`FEATURE_PKA`)
 - Free multi-stage PKA simulation campaign (`/courses/tutorial-pka`), registration, schedules, announcements, and progress reports.
+- Completed stages show the score and pass status. The quiz template's discussion policy determines when solutions appear.
 
 ## 4. Zyra AI Tutor and Operations
 

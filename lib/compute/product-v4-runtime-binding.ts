@@ -61,6 +61,9 @@ async function readAdmittedDocumentAsset(spec: InteractiveDocumentSpec, kind: "d
 
 // Keep this closure in Next output tracing; missing source bytes must invalidate verification.
 export const PRODUCT_V4_RUNTIME_FILES = [
+  "lib/study/presentation.ts", "lib/i18n/locale.ts", "lib/i18n/client.ts", "components/i18n/translated-text.tsx",
+  "components/providers/locale-provider.tsx", "messages/id/learning.json", "messages/en/learning.json",
+  "messages/id/studentCourse.json", "messages/en/studentCourse.json", "messages/id/ui.json", "messages/en/ui.json",
   "next.config.ts", "scripts/authoring/prepare-web-verification.ts",
   "scripts/authoring/verify-product-v4-local.ts", "scripts/authoring/run-product-v4-local.mjs", "lib/compute/product-v4-local-operator.ts", "scripts/neon/validate-production-target.ts", "scripts/neon/import-core.ts",
   "lib/compute/runtime.ts", "lib/compute/pdf-pages.ts", "lib/compute/pdf-worker.ts",
@@ -113,7 +116,7 @@ const PRINT_ONLY_RUNTIME_FILES = new Set<string>([
 /** Keep authored Diktat validation and static snapshot hashes, excluding PDF creation and selection. */
 export const PRODUCT_V4_LOGIC_RUNTIME_FILES = PRODUCT_V4_RUNTIME_FILES.filter(path =>
   !PRINT_ONLY_RUNTIME_FILES.has(path) && (/^lib\/(authoring|materials|math|bundle|ide|sumber|zyra\/canvas)\//.test(path) ||
-  path === "lib/question-authoring-contract.ts" || path === "lib/coding/contracts.ts" || path === "lib/tutor/visual-contracts.ts" || path === "lib/flowchart.ts" ||
+  path === "lib/study/presentation.ts" || path === "lib/i18n/locale.ts" || path === "lib/question-authoring-contract.ts" || path === "lib/coding/contracts.ts" || path === "lib/tutor/visual-contracts.ts" || path === "lib/flowchart.ts" ||
   path === "lib/markdown-compiler.ts" || path === "lib/ast-validator.ts" ||
   ["lib/assessment-ui-sdk/schema.ts", "lib/assessment-ui-sdk/validated-spec.ts", "lib/assessment-ui-sdk/engineering-sim-schema.ts",
     "lib/assessment-ui-sdk/scene-3d-schema.ts", "lib/assessment-ui-sdk/scene-3d-model.ts", "lib/assessment-ui-sdk/revolution-disk-teaching.ts"].includes(path) ||
@@ -394,7 +397,7 @@ export async function readProductV4RuntimeFingerprint(): Promise<ProductV4Runtim
   // Git checkouts on Windows use CRLF; bind the same source text on Linux deployments.
   const files = PRODUCT_V4_RUNTIME_FILES.map(path => [path, bytesHash(Buffer.from(readFileSync(resolve(/* turbopackIgnore: true */ process.cwd(), path), "utf8").replace(/\r\n/g, "\n")))] as const);
   // Bun bundling expands Unicode regex escapes; bind contract source, not engine-specific JSON Schema spellings.
-  const contractFiles = files.filter(([path]) => /^lib\/(authoring|materials|bundle|ide|sumber|coding|assessment-ui-sdk|zyra\/canvas)\//.test(path) || path === "lib/question-authoring-contract.ts" || path === "lib/markdown-compiler.ts" || path === "lib/ast-validator.ts");
+  const contractFiles = files.filter(([path]) => /^lib\/(authoring|materials|bundle|ide|sumber|coding|assessment-ui-sdk|zyra\/canvas)\//.test(path) || path === "lib/study/presentation.ts" || path === "lib/i18n/locale.ts" || path === "lib/question-authoring-contract.ts" || path === "lib/markdown-compiler.ts" || path === "lib/ast-validator.ts");
   return { rendererChecksum: hash({ files, versions, browsers: bytesHash(browsers), chromium: expectedChromiumRuntime() }),
     fontChecksum: hash({ stylesheet: bytesHash(readFileSync(join(katexRoot, "dist/katex.min.css"))), fonts: fonts.map(name => [name, bytesHash(readFileSync(join(katexRoot, "dist/fonts", name)))]) }),
     contractChecksum: hash({ files: contractFiles, policy: PRODUCT_V4_VERIFICATION_POLICY }), playbookChecksum: getStagePlaybookManifest("product").playbookChecksum,
@@ -415,7 +418,7 @@ export async function readProductV4LogicRuntimeFingerprint(): Promise<ProductV4L
   const { getStagePlaybookManifest } = await import("@/lib/authoring/mcp-playbook");
   const versions = ["zod", "mathjs", "katex", "pngjs"].map(name => [name, JSON.parse(readFileSync(runtimePackageManifest(name), "utf8")).version]);
   const files = PRODUCT_V4_LOGIC_RUNTIME_FILES.map(path => [path, bytesHash(Buffer.from(readFileSync(resolve(/* turbopackIgnore: true */ process.cwd(), path), "utf8").replace(/\r\n/g, "\n")))] as const);
-  const contractFiles = files.filter(([path]) => /^lib\/(authoring|materials|bundle|ide|sumber|coding|assessment-ui-sdk|zyra\/canvas)\//.test(path) || path === "lib/question-authoring-contract.ts" || path === "lib/markdown-compiler.ts" || path === "lib/ast-validator.ts");
+  const contractFiles = files.filter(([path]) => /^lib\/(authoring|materials|bundle|ide|sumber|coding|assessment-ui-sdk|zyra\/canvas)\//.test(path) || path === "lib/study/presentation.ts" || path === "lib/i18n/locale.ts" || path === "lib/question-authoring-contract.ts" || path === "lib/markdown-compiler.ts" || path === "lib/ast-validator.ts");
   return { logicChecksum: hash({ schema: "product-v4-logic-runtime.v1", files, versions, policy: PRODUCT_V4_VERIFICATION_POLICY }),
     contractChecksum: hash({ schema: "product-v4-logic-contract.v1", files: contractFiles, policy: PRODUCT_V4_VERIFICATION_POLICY }),
     playbookChecksum: getStagePlaybookManifest("product").playbookChecksum };

@@ -31,17 +31,24 @@ const codeCaption = englishPresentationText.pipe(z.string().max(2_000)).refine(
   (caption) => !/(?:^|\n)\s*(?:```|~~~)|<\s*\/?[a-z][\w-]*(?=[\s/>])/i.test(caption),
   "Code captions must use prose and inline notation",
 );
-const codeExampleSchema = z.object({
+const codeExampleFields = z.object({
   id: text, kind: z.literal("code_example"), language: z.literal("python"), code: pythonSourceSchema,
   runnable: z.boolean().default(true), captionMarkdown: codeCaption.optional(),
   translations: englishPresentationSchema("captionMarkdown"),
-}).strict().superRefine(({ captionMarkdown, translations }, ctx) => {
+}).strict();
+
+export function validateCodeCaption(
+  { captionMarkdown, translations }: Pick<z.infer<typeof codeExampleFields>, "captionMarkdown" | "translations">,
+  ctx: z.RefinementCtx,
+) {
   const english = translations?.en.captionMarkdown;
   if (english && (!captionMarkdown || !codeCaption.safeParse(english).success ||
     !preservesPresentationNotation(captionMarkdown, english) || !validStudyMarkdownTranslation(captionMarkdown, english))) {
     ctx.addIssue({ code: "custom", path: ["translations", "en", "captionMarkdown"], message: "English captions must preserve source math, code and links." });
   }
-});
+}
+const codeExampleSchema = codeExampleFields.superRefine(validateCodeCaption);
+
 export const articlePartSchema = z.discriminatedUnion("kind", [
   markdownPartSchema, mathPartSchema, visualPartSchema,
   z.object({

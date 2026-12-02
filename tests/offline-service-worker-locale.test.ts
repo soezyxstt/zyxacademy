@@ -10,12 +10,13 @@ const offlinePath = "/offline";
 
 function fixture() {
   const stores = new Map<string, Map<string, Response>>();
-  const requests: Request[] = [];
+  const requests: { url: string; credentials?: RequestCredentials; redirect?: RequestRedirect }[] = [];
   const unavailable = new Set<string>();
   let connected = true;
   const absolute = (value: string | Request) => typeof value === "string" ? new URL(value, origin).href : value.url;
-  async function fetchPage(request: Request) {
-    requests.push(request);
+  async function fetchPage(input: string | Request, options?: RequestInit) {
+    const request = typeof input === "string" ? { url: input, mode: options?.mode, ...options } : input;
+    requests.push({ url: request.url, credentials: request.credentials, redirect: request.redirect });
     const url = new URL(request.url);
     if (!connected || unavailable.has(url.searchParams.get("locale") ?? "")) throw new Error("Unavailable");
     const contentType = { "Content-Type": "text/html; charset=utf-8" };

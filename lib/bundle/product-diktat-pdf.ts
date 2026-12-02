@@ -11,7 +11,7 @@ import type { ProductEntity } from "./product-validator";
 import { materializeAuthoredDiktat, validateAuthoredDiktat } from "@/lib/materials/diktat-v4";
 import { renderDiktatStaticVisual, type DiktatSourceFigureAssets } from "@/lib/materials/diktat-static-visual";
 import { localizeContentPresentation, preservesPresentationNotation } from "@/lib/materials/content-translations";
-import { hasEnglishDiktatPrint, type DiktatPrintLanguage } from "@/lib/materials/diktat-print-presentation";
+import { hasEnglishDiktatPrint, withoutRepeatedDocumentHeading, type DiktatPrintLanguage } from "@/lib/materials/diktat-print-presentation";
 
 
 import { PRODUCT_DIKTAT_RENDERER_VERSION, PRODUCT_DIKTAT_PRINT_PROFILE } from "@/lib/materials/diktat-renderer-policy";
@@ -357,11 +357,6 @@ export function compileProductArticleHtml(article: ArticleProduct): string {
     }).join("\n");
   } else throw new Error("PRODUCT_ARTICLE_LEGACY_SHAPE_INVALID");
   return productPrintShell(escapeHtml(article.title), content, "Artikel");
-}
-
-/** Removes the leading Markdown title already printed in the document header. */
-function withoutRepeatedDocumentHeading(markdown: string): string {
-  return markdown.replace(/^\s*#\s+[^\r\n]+\r?\n/, "").trimStart();
 }
 
 /**

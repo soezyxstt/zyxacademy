@@ -22,27 +22,27 @@ The scan targets presentation sites. Runtime authored fields, option IDs, routes
 
 ## Source snapshots
 
-The base is the shared branch starting commit `16d3019f0`. The worktree sample was captured at 12:32 UTC while implementation was in progress. Re-run the report for the current checkout.
+The base is the shared branch starting commit `16d3019f0`. The worktree sample was captured at 13:22 UTC while implementation was in progress. Re-run the report for the current checkout.
 
 | Source area | Files in sample | Base copy candidates | Sample copy candidates | Sample review-only |
 | --- | ---: | ---: | ---: | ---: |
 | Public web | 27 | 36 | 3 | 0 |
 | Auth web | 10 | 0 | 0 | 0 |
-| Student web | 244 | 568 | 194 | 87 |
-| Tutor web | 62 | 6 | 6 | 82 |
-| Admin web | 254 | 494 | 127 | 130 |
-| Shared web | 465 | 241 | 120 | 23 |
-| Expo | 732 | 2,490 | 276 | 0 |
+| Student web | 243 | 568 | 33 | 20 |
+| Tutor web | 62 | 6 | 2 | 0 |
+| Admin web | 255 | 494 | 30 | 125 |
+| Shared web | 465 | 241 | 70 | 23 |
+| Expo | 733 | 2,490 | 105 | 0 |
 | Desktop | 3 | 1 | 0 | 15 |
 | Capacitor | 3 | 1 | 0 | 13 |
 | Native shared | 94 | 0 | 0 | 0 |
-| API handlers | 225 | 0 | 0 | 717 |
-| Server and logic | 1,308 | 0 | 0 | 169 |
-| Total | 3,427 | 3,837 | 726 | 1,236 |
+| API handlers | 225 | 0 | 0 | 703 |
+| Server and logic | 1,319 | 0 | 0 | 176 |
+| Total | 3,439 | 3,837 | 243 | 1,075 |
 
-The sample identified 44 accessibility candidates, 127 button candidates, 37 selector candidates, and 39 alert, toast or displayed state candidates.
+The sample identified 5 accessibility candidates, 36 button candidates, 27 selector candidates, and 7 alert, toast or displayed state candidates.
 
-The checked-in baseline retained 722 matches from the starting source that still existed in the sample. The other four sample findings were introduced in the worktree and fail the gate. The focused locale and scanner suite passed 15 tests. A separate CLI mutation test added a select option, accessible name and button label to a temporary fixture. The scanner reported those three literals and exited 1.
+The checked-in baseline retains 243 existing matches. The sample added no new allowances. The focused locale and scanner suite passed 15 tests. A separate CLI mutation test added a select option, accessible name and button label to a temporary fixture. The scanner reported those three literals and exited 1.
 
 The current route tree contains 476 source modules. The inventory includes 146 pages, 226 handlers, 22 layouts, 78 loading modules and 4 other state modules.
 
@@ -55,7 +55,7 @@ Route counts measure filesystem modules, including page, layout, loading and han
 | Admin | ZIP intake, review and saved-artifact controls in the legacy Idea Bundle V2 panel now use paired messages. The standalone product catalog and pedagogic review form also use paired copy. These three components are reached by visual fixtures in the current route tree. Admin sidebar feedback and Ops AI trigger actions use the current locale on the application surface. [Idea Bundle panel](../../components/admin/idea-bundle-v2-panel.tsx), [catalog](../../components/admin/product-catalog-panel.tsx), [review form](../../components/admin/product-v4-review-form.tsx), [sidebar](../../components/admin-sidebar.tsx) and [Ops AI trigger](../../components/admin/ops-ai/ops-ai-trigger.tsx). |
 | Student and Tutor | The unused legacy Student groups component was removed after checking its tracked callers. Follow actions, the Tutor course switcher and the Article reader's missing-visual status are localized in source. Invalid kinematics, statics and thermodynamics specifications use the visual catalog. The historical exam facsimile keeps its Indonesian sample text. [Follow controls](../../components/gamification/social-controls.tsx), [Tutor switcher](../../components/tutor/tutor-course-switcher.tsx), [reader renderer](../../components/course/article-parts.tsx) and [material viewer](../../components/course/material-viewer.tsx). |
 | Forms | Form layout, published-form search and recovery, and question editing controls have paired application copy. Starter option, grid and Other labels remain canonical draft values. The English overlay supplies respondent-facing labels while retaining identifiers and submission values. [Forms builder](../../components/forms/admin-forms-builder.tsx), [question card](../../components/forms/question-card.tsx) and [form translations](../../lib/forms/translations.ts). |
-| Expo | Internal session, audio, files, photo and reminder diagnostics use the native UI locale for controls and feedback. Discussion mentions, reporting and spreadsheet export already use locale-specific branches in current source. The Idea Bundle review title and flashcard set edit actions also use the native UI locale. [Session](../../apps/mobile-native/app/internal/session.tsx), [audio](../../apps/mobile-native/app/internal/audio.tsx), [files](../../apps/mobile-native/app/internal/files.tsx), [photo](../../apps/mobile-native/app/internal/photo.tsx), [reminders](../../apps/mobile-native/app/internal/reminders.tsx), [mentions](../../apps/mobile-native/features/academic/tutor/discussion-mentions.tsx), [reporting](../../apps/mobile-native/features/academic/tutor/discussion-message-actions.tsx) and [spreadsheet export](../../apps/mobile-native/features/academic/spreadsheet-export.tsx). |
+| Expo | 733 | 2,490 | 105 | 0 |
 | Public and shared web | Marketing flashcard examples, the practice prompt and the example course notes title have English copy. The remaining flaggable literals include brands, common terms such as Beta, unit symbols, formulas and fixed examples. Existing bilingual branches can produce hits for each language. [Marketing flashcards](../../components/landing/landing-demo-flashcards.tsx), [practice prompt](../../components/landing/landing-learning-loop.tsx) and [shared badge](../../components/ui/badge.tsx). |
 
 ## Remaining verification boundaries

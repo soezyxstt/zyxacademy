@@ -39,7 +39,7 @@ export default function LiveStudentPage() {
   const t = useTranslations("studentExtras.live");
   const locale = normalizeLocale(useLocale()) ?? "id";
   const connectionLocale = useRef(locale);
-  connectionLocale.current = locale;
+  useEffect(() => { connectionLocale.current = locale; }, [locale]);
   const { id } = useParams<{ id: string }>();
   const courseId = experience.mode === "demo" ? experience.selectedCourseId! : id;
   const [course, setCourse] = useState<any>(undefined);

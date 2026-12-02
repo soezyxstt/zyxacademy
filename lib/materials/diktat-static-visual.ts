@@ -11,7 +11,7 @@ import { buildDiktatVisualSnapshot } from "./diktat-visual-snapshot";
 export { buildDiktatVisualSnapshot, DIKTAT_STATIC_VISUAL_RENDERER } from "./diktat-visual-snapshot";
 import { renderDiktatSceneSvg } from "./diktat-scene-svg";
 import { renderLearningUiStatic } from "./learning-ui-static";
-import type { DiktatPrintLanguage } from "./diktat-print-presentation";
+import { proseFieldKey, visualPrintProse, type DiktatPrintLanguage } from "./diktat-print-presentation";
 
 export interface DiktatSourceFigureAsset { bytes: Uint8Array; mimeType: "image/png" | "image/jpeg"; sourceChecksum: string; attribution?: string }
 export type DiktatSourceFigureAssets = Readonly<Record<string, DiktatSourceFigureAsset>>;
@@ -71,65 +71,6 @@ function plot(groups: { label: string; points: { x: number; y: number | null }[]
   }
   return svg(content, 345) + `<div style="font-size:14px;line-height:1.8">${groups.filter(group => group.label).map((group, index) => `<p style="color:${colors[index % colors.length]}">${prose(group.label)}</p>`).join("")}${(functionSpec?.pointMarkers ?? []).map(marker => `<p>${prose(marker.label)}: ${math(`(${scientificNumberToLatex(marker.x)},${scientificNumberToLatex(marker.y)})`)} (${marker.kind === "open" ? "terbuka" : "tertutup"})</p>`).join("")}</div>`;
 }
-const sentences = new Intl.Segmenter("id", { granularity: "sentence" });
-const collapseWhitespace = (text: string) => text.trim().replace(/\s+/g, " ");
-// Internal whitespace can carry Markdown structure.
-const proseFieldKey = (text: string) => text.trim().replace(/\r\n?/g, "\n");
-
-/** Compare prose within one figure and its pin, leaving structured Markdown intact. */
-function visualPrintProse(title: string) {
-  const titleKey = collapseWhitespace(title);
-  const renderedFields = new Set<string>();
-  const paragraphs = new Set<string>();
-  const renderedSentences = new Set<string>();
-  return (text: string, markdown = false) => {
-    const fieldKey = proseFieldKey(text);
-    if (!fieldKey || renderedFields.has(fieldKey)) return "";
-    renderedFields.add(fieldKey);
-    if (markdown && /(?:^|\n)\s{0,3}(?:```|~~~|\$\$|\\\[)/.test(text)) return text;
-    const fieldParagraphs = new Set<string>();
-    const fieldSentences = new Set<string>();
-    const counts = new Map<string, number>();
-    const candidates = text.split(/\n[ \t]*\n/).map(paragraph => {
-      const heading = paragraph.match(/^#{1,6}[ \t]+([^\n]+?)\s*$/)?.[1];
-      const key = collapseWhitespace(paragraph);
-      const label = heading ? collapseWhitespace(heading) : key;
-      if (!label || label === titleKey || (!heading && label.replace(/[.!?]+$/, "").trimEnd() === titleKey)) return null;
-      // Keep offsets so sentence boundaries never split inline math.
-      const proseForSegmentation = paragraph.replace(/(?<!\\)\$(?:\\.|[^$\\\r\n])+\$|\\\(.*?\\\)/g, formula => "X".repeat(formula.length));
-      if ((markdown && /(?:^|\n)\s*(?:[#>|]|[-+*]\s|\d+[.)]\s)|[\[\]_`*<>]/.test(proseForSegmentation))
-        || splitScientificText(proseForSegmentation).some(segment => segment.type !== "text")) {
-        return { paragraph, key, chunks: null };
-      }
-      const chunks = Array.from(sentences.segment(proseForSegmentation), ({ index, segment }) => {
-        const text = paragraph.slice(index, index + segment.length).trim();
-        const key = collapseWhitespace(text);
-        counts.set(key, (counts.get(key) ?? 0) + 1);
-        return { text, key };
-      });
-      return { paragraph, key, chunks };
-    });
-    const result = candidates.flatMap(candidate => {
-      if (!candidate || paragraphs.has(candidate.key)) return [];
-      const { paragraph, key, chunks } = candidate;
-      fieldParagraphs.add(key);
-      if (!chunks) return [paragraph];
-      const unique = chunks.filter(({ key }) => {
-        // Repeated answers can belong to different questions in the same field.
-        if (!key || (counts.get(key) === 1 && renderedSentences.has(key))) return false;
-        fieldSentences.add(key);
-        return true;
-      });
-      if (unique.length === chunks.length) return [paragraph];
-      return unique.length ? [unique.map(({ text }) => text).join(" ")] : [];
-    }).join("\n\n");
-    // Only later fields can reuse text from this passage.
-    for (const paragraph of fieldParagraphs) paragraphs.add(paragraph);
-    for (const sentence of fieldSentences) renderedSentences.add(sentence);
-    return result;
-  };
-}
-
 export function renderDiktatStaticVisual(input: VisualSpec, assets: DiktatSourceFigureAssets = {}, renderMarkdown?: (markdown: string) => string, options: {
   language?: DiktatPrintLanguage;
   staticMarkdown?: string;

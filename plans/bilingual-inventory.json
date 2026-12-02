@@ -8458,13 +8458,13 @@
   },
   "current_source_audit": {
     "date": "2026-12-02",
-    "worktree_sample_utc": "12:32",
+    "worktree_sample_utc": "13:22",
     "audit": "docs/audit/bilingual-localization-2026-12-02.md",
     "report_command": "bun scripts/check-i18n-coverage.ts --json",
     "snapshot_baseline_ref": "16d3019f006c9c86c82dca9f0d164572a6518421",
     "regression_baseline": "plans/bilingual-copy-baseline.json",
-    "regression_baseline_occurrences": 722,
-    "new_literal_candidates_in_worktree_sample": 4,
+    "regression_baseline_occurrences": 243,
+    "new_literal_candidates_in_worktree_sample": 0,
     "evidence_scope": "Static analysis of recognized presentation and review-only sinks. Runtime language, access, device, content and deployment states are unverified by this analysis.",
     "reviewed_source_disposition": {
       "source_resolved": [
@@ -8572,10 +8572,10 @@
     "worktree_sample": {
       "areas": {
         "admin-web": {
-          "files": 254,
-          "withFindings": 34,
-          "candidates": 127,
-          "needsConsumptionReview": 130
+          "files": 255,
+          "withFindings": 28,
+          "candidates": 30,
+          "needsConsumptionReview": 125
         },
         "auth-web": {
           "files": 10,
@@ -8596,9 +8596,9 @@
           "needsConsumptionReview": 15
         },
         "expo": {
-          "files": 732,
-          "withFindings": 70,
-          "candidates": 276,
+          "files": 733,
+          "withFindings": 55,
+          "candidates": 105,
           "needsConsumptionReview": 0
         },
         "native-shared": {
@@ -8614,43 +8614,43 @@
           "needsConsumptionReview": 0
         },
         "server-and-logic": {
-          "files": 1308,
-          "withFindings": 44,
+          "files": 1319,
+          "withFindings": 45,
           "candidates": 0,
-          "needsConsumptionReview": 169
+          "needsConsumptionReview": 176
         },
         "server-api": {
           "files": 225,
-          "withFindings": 137,
+          "withFindings": 135,
           "candidates": 0,
-          "needsConsumptionReview": 717
+          "needsConsumptionReview": 703
         },
         "shared-web": {
           "files": 465,
-          "withFindings": 38,
-          "candidates": 120,
+          "withFindings": 28,
+          "candidates": 70,
           "needsConsumptionReview": 23
         },
         "student-web": {
-          "files": 244,
-          "withFindings": 40,
-          "candidates": 194,
-          "needsConsumptionReview": 87
+          "files": 243,
+          "withFindings": 24,
+          "candidates": 33,
+          "needsConsumptionReview": 20
         },
         "tutor-web": {
           "files": 62,
-          "withFindings": 5,
-          "candidates": 6,
-          "needsConsumptionReview": 82
+          "withFindings": 2,
+          "candidates": 2,
+          "needsConsumptionReview": 0
         }
       },
       "sinks": {
-        "accessibility": 44,
-        "button": 127,
-        "feedback": 39,
-        "jsx": 479,
-        "review": 1236,
-        "select": 37
+        "accessibility": 5,
+        "button": 36,
+        "feedback": 7,
+        "jsx": 168,
+        "review": 1075,
+        "select": 27
       }
     },
     "route_inventory": {

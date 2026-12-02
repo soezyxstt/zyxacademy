@@ -37,6 +37,7 @@ export async function generateStudentQuizDiagnosis(
     prompt: string;
     options?: string[] | null;
     correct_indices?: number[];
+    correctIndices?: number[];
     stable_option_ids?: string[];
     stableOptionIds?: string[];
     explanation?: string;
@@ -48,14 +49,16 @@ export async function generateStudentQuizDiagnosis(
   const questionEvidence = snapshot.map(question => {
     const answer = answers[question.id];
     const type = questionAnswerType(question);
-    const isChoice = type !== "short_answer" && type !== "essay" && Boolean(question.correct_indices?.length);
+    const correct = Array.isArray(question.correct_indices) ? question.correct_indices
+      : Array.isArray(question.correctIndices) ? question.correctIndices : undefined;
+    const isChoice = type !== "short_answer" && type !== "essay" && Boolean(correct?.length);
     const submitted = isChoice ? optionAnswerIndices(answer, question.stable_option_ids ?? question.stableOptionIds) : [];
     return {
       question_id: question.id,
       prompt: question.prompt.slice(0, 150),
       options: question.options,
       submitted_indices: submitted,
-      correct_indices: question.correct_indices,
+      correct_indices: correct,
       ...(isChoice ? { is_correct: checkAnswerCorrectness(question, answer) } : {}),
       explanation: question.explanation,
     };

@@ -20,6 +20,8 @@ const V4_RUNTIME_TRACE_INCLUDES = [
   "./lib/bundle/product-import-id.mjs",
   "./lib/query/{client,http,keys,invalidation}.ts", "./lib/{activity-signal,auth-client}.ts",
   "./hooks/{use-article-reading-progress,use-query-account}.ts",
+  "./lib/study/presentation.ts", "./lib/i18n/{client,locale}.ts", "./components/i18n/translated-text.tsx", "./components/providers/locale-provider.tsx",
+  "./messages/{id,en}/{learning,studentCourse,ui}.json",
   "./lib/question-authoring-contract.ts", "./lib/authoring/playbooks/**/*",
   "./lib/tutor/visual-contracts.ts", "./lib/flowchart.ts",
   "./lib/markdown-compiler.ts", "./lib/ast-validator.ts",

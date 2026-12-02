@@ -9,6 +9,7 @@ const questionSchema = z.object({
   id: z.string(),
   prompt: z.string(),
   options: z.array(z.string()),
+  stable_option_ids: z.array(z.string()).optional(),
   correct_indices: z.array(z.number().int()).optional(),
   correctIndices: z.array(z.number().int()).optional(),
   acceptable_answers: z.array(z.string()).optional(),

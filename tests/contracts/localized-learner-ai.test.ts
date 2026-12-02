@@ -50,9 +50,10 @@ test("live diagnosis path requests one language and falls back wholly in the sam
       { id: "single", prompt: "Pertanyaan", options: ["a", "b"], correct_indices: [0], stable_option_ids: ["private-a", "private-b"] },
       { id: "multi", prompt: "Pertanyaan", options: ["a", "b", "c"], correct_indices: [0, 2], stable_option_ids: ["private-a", "private-b", "private-c"] },
       { id: "legacy", prompt: "Pertanyaan", options: ["a", "b"], correct_indices: [0] },
+      { id: "legacy-camel", prompt: "Pertanyaan", options: ["a", "b", "c"], correctIndices: [0, 2], stableOptionIds: ["private-a", "private-b", "private-c"] },
       { id: "essay", prompt: "Alasan?", question_type: "essay" },
     ],
-    answersSnapshot: { single: "private-a", multi: ["private-c", "private-a"], legacy: 1, essay: { text: "private essay" } },
+    answersSnapshot: { single: "private-a", multi: ["private-c", "private-a"], legacy: 1, "legacy-camel": ["private-c", "private-a"], essay: { text: "private essay" } },
   };
   const select = () => ({ from: () => ({ where: () => ({ limit: async () => [attempt] }) }) });
   spyOn(db, "select").mockImplementation(select as unknown as typeof db.select);
@@ -73,6 +74,7 @@ test("live diagnosis path requests one language and falls back wholly in the sam
     { question_id: "single", submitted_indices: [0], is_correct: true },
     { question_id: "multi", submitted_indices: [2, 0], is_correct: true },
     { question_id: "legacy", submitted_indices: [1], is_correct: false },
+    { question_id: "legacy-camel", submitted_indices: [2, 0], correct_indices: [0, 2], is_correct: true },
     { question_id: "essay", submitted_indices: [] },
   ]);
 });

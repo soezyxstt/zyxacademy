@@ -3,10 +3,8 @@
     "jsx:child canonical-markdown.md": 1
   },
   "app/(admin)/admin/(eval)/questions/questions-client.tsx": {
-    "button:child Set": 1,
     "button:value generated": 3,
-    "button:value published": 3,
-    "jsx:child Tuliskan rubrik atau kunci jawaban referensi pada kolom Penjelasan Solusi.": 1
+    "button:value published": 3
   },
   "app/(admin)/admin/(eval)/quiz-insights/[id]/_components/quiz-attempts-spreadsheet.tsx": {
     "jsx:child Q": 1
@@ -38,94 +36,14 @@
   "app/(student)/courses/tutorial-pka/_components/registration-form.tsx": {
     "jsx:placeholder FTMD": 1
   },
-  "app/(student)/pet/page.tsx": {
-    "jsx:title Pet": 1
-  },
   "app/layout.tsx": {
     "jsx:child window.dataLayer = window.dataLayer || []; function gtag(){dataLayer.push(arguments);} gtag('js', new Date()); gtag('config', 'G-ENY8EJ44WD');": 1
   },
-  "apps/mobile-native/app/internal/academic.tsx": {
-    "jsx:child Konteks akun belum tersedia.": 1,
-    "button:child Coba lagi": 1,
-    "jsx:child Masuk untuk membuka halaman akademik.": 1,
-    "button:child Buka sesi": 1,
-    "accessibility:accessibilityLabel Memuat akun": 1,
-    "jsx:child Akses ditolak.": 1
-  },
-  "apps/mobile-native/app/internal/audio.tsx": {
-    "jsx:child Pemutaran audio": 1,
-    "accessibility:accessibilityLabel Posisi audio": 1,
-    "button:child Batalkan": 1,
-    "button:child Jeda": 1,
-    "button:child Putar": 1,
-    "button:child Mundur 3 detik": 1,
-    "button:child Maju 3 detik": 1,
-    "jsx:child Pemutaran tersedia di Android dan iOS.": 1,
-    "jsx:child Memeriksa sesi…": 1,
-    "jsx:child Sedang keluar…": 1,
-    "jsx:child Sesi belum tersedia.": 1,
-    "button:child Periksa kembali sesi": 1,
-    "button:child Kembali ke galeri": 1
-  },
   "apps/mobile-native/app/internal/files.tsx": {
-    "jsx:child Berkas dan tautan": 1,
-    "button:child Pilih PDF": 1,
-    "button:child Bagikan PDF pilihan": 1,
-    "jsx:child KiB": 1,
-    "button:child Lepaskan berkas": 1,
-    "jsx:child ID mata kuliah": 1,
-    "accessibility:accessibilityLabel ID mata kuliah": 1,
-    "jsx:child ID diktat": 1,
-    "accessibility:accessibilityLabel ID diktat": 1,
-    "button:child Simpan atau bagikan diktat": 1,
-    "button:child Masuk ke akun staging": 1,
-    "button:child Bagikan tautan Zyx": 1,
-    "feedback:state Dibatalkan.": 1,
-    "button:child Batalkan": 1,
-    "button:child Kembali ke galeri": 1
+    "jsx:child KiB": 1
   },
   "apps/mobile-native/app/internal/parity-capture.tsx": {
-    "jsx:child Komponen": 1,
     "jsx:child WebView": 1
-  },
-  "apps/mobile-native/app/internal/photo.tsx": {
-    "jsx:child Kamera dan galeri": 1,
-    "button:child Ambil foto": 1,
-    "button:child Pilih foto": 1,
-    "button:child Pulihkan foto": 1,
-    "button:child Buka pengaturan": 1,
-    "accessibility:accessibilityLabel Pratinjau foto pilihan": 1,
-    "button:child Hapus foto": 1,
-    "button:child Masuk ke akun staging": 1,
-    "button:child Kembali ke galeri": 1
-  },
-  "apps/mobile-native/app/internal/reminders.tsx": {
-    "jsx:child Pengingat belajar": 1,
-    "button:child Izinkan notifikasi": 1,
-    "button:child Jadwalkan uji": 1,
-    "button:child Matikan pengingat": 1,
-    "button:child Buka pengaturan": 1,
-    "button:child Periksa kembali akses akun": 1,
-    "jsx:child Pengingat belajar tersedia untuk akun siswa.": 1,
-    "jsx:child Memeriksa akses akun.": 1,
-    "button:child Masuk ke akun staging": 1,
-    "button:child Kembali ke galeri": 1
-  },
-  "apps/mobile-native/app/internal/session.tsx": {
-    "jsx:child Akun staging": 1,
-    "button:child Masuk dengan Google": 1,
-    "jsx:child Untuk masuk, buka build internal Zyx Academy.": 1,
-    "button:child Batalkan": 1,
-    "jsx:child Peran akun:": 1,
-    "button:child Periksa kembali akses akun": 1,
-    "button:child Keluar": 1,
-    "jsx:child Memeriksa sesi…": 1,
-    "button:child Coba lagi": 1,
-    "jsx:child Sesi belum berhasil dicabut. Periksa koneksi lalu coba lagi.": 1,
-    "jsx:child Sedang keluar…": 1,
-    "jsx:child Sesi belum dapat diperiksa.": 1,
-    "jsx:child Gagal masuk. Coba lagi.": 1,
-    "button:child Kembali ke galeri": 1
   },
   "apps/mobile-native/app/mcp/connections.tsx": {
     "jsx:child Reload to check which connections are active.": 1,
@@ -141,13 +59,8 @@
     "jsx:label Edit": 1
   },
   "apps/mobile-native/features/academic/administration/idea-bundle-workspace.tsx": {
-    "jsx:title Review Idea Bundle": 1,
     "jsx:label LaTeX": 1,
-    "jsx:label Review Idea": 1,
     "jsx:label Edit Idea": 1
-  },
-  "apps/mobile-native/features/academic/administration/idea-review-editor.tsx": {
-    "jsx:title Review Idea": 1
   },
   "apps/mobile-native/features/academic/administration/live-screen.tsx": {
     "select:label Status": 2
@@ -177,7 +90,6 @@
   },
   "apps/mobile-native/features/academic/assessment/tryouts.tsx": {
     "jsx:label Edit": 2,
-    "jsx:title Edit tryout": 1,
     "select:label Status": 1
   },
   "apps/mobile-native/features/academic/courses/content.tsx": {
@@ -190,10 +102,6 @@
     "jsx:label Idea Bundle": 1,
     "jsx:label Product Bundle": 1
   },
-  "apps/mobile-native/features/academic/courses/live-flashcards.tsx": {
-    "select:label Filter status": 1,
-    "jsx:label Edit set": 1
-  },
   "apps/mobile-native/features/academic/courses/live-quiz-attempts.tsx": {
     "select:label Status": 1
   },
@@ -201,8 +109,7 @@
     "jsx:title Status": 1
   },
   "apps/mobile-native/features/academic/courses/media.tsx": {
-    "jsx:label Edit video": 1,
-    "jsx:label Edit set": 1
+    "jsx:label Edit video": 1
   },
   "apps/mobile-native/features/academic/tutor/connected.tsx": {
     "jsx:title Video": 1,
@@ -271,9 +178,6 @@
   "apps/mobile-native/features/operations/monitoring/tutor-activity.tsx": {
     "jsx:placeholder YYYY-MM-DD": 2
   },
-  "apps/mobile-native/features/operations/monitoring/ui.tsx": {
-    "jsx:child {…}k": 1
-  },
   "apps/mobile-native/features/operations/ops-ai/OpsAiWorkspace.tsx": {
     "jsx:title Zyx Ops AI": 1
   },
@@ -287,30 +191,14 @@
     "jsx:child 2. {…} [x²]₀¹ = 1 − 0 = 1.": 1,
     "jsx:child ∫₀¹ 2x dx = [x²]₀¹ = 1² − 0² = 1.": 1
   },
-  "apps/mobile-native/features/parity/WebViewReference.tsx": {
-    "jsx:child Fixture WebView gagal dimuat.": 1
-  },
   "apps/mobile-native/features/public-forms/fields.tsx": {
     "jsx:child MB": 1
   },
   "apps/mobile-native/features/public-forms/screen.tsx": {
     "jsx:title Google Meet": 1
   },
-  "apps/mobile-native/features/shared-ui/ControlCases.tsx": {
-    "feedback:state Siap membuat pertanyaan": 1,
-    "feedback:state Laporan siap diekspor": 1
-  },
   "apps/mobile-native/features/shared-ui/NavigationCases.tsx": {
-    "accessibility:accessibilityLabel Navigasi siswa": 1,
-    "accessibility:accessibilityLabel Navigasi pengajar": 1,
-    "accessibility:accessibilityLabel Navigasi admin": 1,
-    "jsx:title Semua modul admin": 1,
-    "jsx:label Web Analytics": 1,
-    "accessibility:accessibilityLabel Navigasi mata kuliah": 1,
-    "accessibility:accessibilityLabel Jenis peringkat": 1
-  },
-  "apps/mobile-native/features/shared-ui/SharedUiCase.tsx": {
-    "jsx:child Kasus shared-ui tidak ditemukan.": 1
+    "jsx:label Web Analytics": 1
   },
   "apps/mobile-native/features/solutions/epsilon-graph.tsx": {
     "jsx:child L": 1,
@@ -339,84 +227,6 @@
     "jsx:child Open the lesson on the web to view this video.": 1,
     "jsx:child Buka materi di web untuk melihat video ini.": 1
   },
-  "apps/mobile-native/features/student/courses/ArticleCoding.tsx": {
-    "feedback:state Kembali ke cek pemahaman, lalu buka pembahasan lagi.": 1,
-    "feedback:state Go back to the check and reveal the explanation again.": 1,
-    "feedback:state Ruang kerja belum dapat dibuka.": 1,
-    "feedback:state The workspace is unavailable.": 1,
-    "feedback:state Python belum tersedia.": 1,
-    "feedback:state Python is unavailable.": 1,
-    "feedback:state Selesai tanpa keluaran.": 1,
-    "feedback:state Finished without output.": 1,
-    "feedback:state Draf tersimpan.": 1,
-    "feedback:state Draft saved.": 1,
-    "feedback:state Hasil belum tersedia. Periksa lagi.": 1,
-    "feedback:state The result is pending. Check again.": 1,
-    "feedback:state Akses atau versi latihan berubah. Buka kembali bacaan.": 1,
-    "feedback:state Exercise access or version changed. Reopen the reading.": 1,
-    "feedback:state Hasil belum terkonfirmasi. Periksa lagi.": 1,
-    "feedback:state The result could not be confirmed. Check again.": 1,
-    "feedback:state Tindakan belum dapat diselesaikan.": 1,
-    "feedback:state Could not complete the action.": 1,
-    "button:child Kembali ke bacaan": 1,
-    "button:child Back to reading": 1,
-    "button:child Coba lagi": 1,
-    "button:child Try again": 1,
-    "accessibility:accessibilityLabel Memuat ruang kerja": 1,
-    "accessibility:accessibilityLabel Loading workspace": 1,
-    "jsx:child Masukan": 1,
-    "jsx:child Input": 1,
-    "jsx:child Keluaran": 1,
-    "jsx:child Output": 1,
-    "jsx:label Kode Python": 1,
-    "jsx:label Python code": 1,
-    "accessibility:accessibilityLabel Masukan awal": 1,
-    "accessibility:accessibilityLabel Initial input": 1,
-    "jsx:placeholder Masukan awal": 1,
-    "jsx:placeholder Initial input": 1,
-    "jsx:child Draf berubah di perangkat lain. Salin kode sebelum memuat ulang.": 1,
-    "jsx:child The draft changed on another device. Copy your code before reloading.": 1,
-    "button:child Hentikan": 1,
-    "button:child Stop": 1,
-    "button:child Jalankan": 1,
-    "button:child Run": 1,
-    "button:child Simpan draf": 1,
-    "button:child Save draft": 1,
-    "button:child Periksa hasil": 1,
-    "button:child Check result": 1,
-    "button:child Kirim jawaban": 1,
-    "button:child Submit answer": 1,
-    "button:child Sembunyikan riwayat": 1,
-    "button:child Hide history": 1,
-    "button:child Riwayat percobaan": 1,
-    "button:child Attempt history": 1,
-    "button:child Periksa bantuan Zyra": 1,
-    "button:child Check Zyra help": 1,
-    "button:child Tanya Zyra": 1,
-    "button:child Ask Zyra": 1,
-    "accessibility:accessibilityLabel Masukan terminal": 1,
-    "accessibility:accessibilityLabel Terminal input": 1,
-    "button:child Kirim masukan": 1,
-    "button:child Send input": 1,
-    "jsx:child Belum ada percobaan.": 1,
-    "jsx:child No attempts yet.": 1,
-    "jsx:child Percobaan": 1,
-    "jsx:child Attempt": 1,
-    "jsx:child Sedang diperiksa": 1,
-    "jsx:child Pending": 1,
-    "jsx:child Belum dinilai": 1,
-    "jsx:child Ungraded": 1,
-    "button:child Buka kode": 1,
-    "button:child Load code": 1,
-    "jsx:child Kode belum dapat dinilai.": 1,
-    "jsx:child The code could not be graded.": 1,
-    "jsx:child {…}/{…} uji lulus": 1,
-    "jsx:child {…}/{…} tests passed": 1,
-    "jsx:child Lulus": 1,
-    "jsx:child Passed": 1,
-    "jsx:child Gagal": 1,
-    "jsx:child Failed": 1
-  },
   "apps/mobile-native/features/student/courses/dashboard-extra.tsx": {
     "jsx:child {…} XP": 1,
     "jsx:child {…} LP": 1
@@ -429,22 +239,12 @@
     "button:child Pratinjau sebelumnya": 1,
     "button:child More previews": 1,
     "button:child Pratinjau berikutnya": 1,
-    "accessibility:accessibilityLabel Open page": 1,
-    "accessibility:accessibilityLabel Buka halaman": 1,
     "jsx:child Preview unavailable": 1,
     "jsx:child Pratinjau tidak tersedia": 1
   },
   "apps/mobile-native/features/student/zyra/CanvasPlot.tsx": {
     "jsx:child {…} · x = {…}, y = {…}": 1,
     "jsx:child / y": 1
-  },
-  "components/admin-sidebar.tsx": {
-    "feedback:toast Sematan tab \"{…}\" dilepas.": 1,
-    "feedback:toast Tab \"{…}\" disematkan ke atas.": 1,
-    "feedback:toast Tab \"{…}\" dipindahkan ke arsip.": 1,
-    "feedback:toast Tab \"{…}\" dipulihkan dari arsip.": 1,
-    "jsx:label Pilih mata kuliah: {…}": 1,
-    "accessibility:aria-label Pilih mata kuliah: {…}": 2
   },
   "components/admin/academic-schedules-dashboard.tsx": {
     "jsx:child Tutor": 1
@@ -455,74 +255,13 @@
     "select:option KBF": 1
   },
   "components/admin/course-detail/batch-upload-dialog.tsx": {
-    "jsx:child B": 1,
-    "jsx:child Asli:": 1
-  },
-  "components/admin/course-detail/questions-tab.tsx": {
-    "jsx:child Soal #": 1
+    "jsx:child B": 1
   },
   "components/admin/google-setup-help.tsx": {
     "jsx:child OAuth Playground": 1
   },
   "components/admin/idea-bundle-v2-panel.tsx": {
-    "feedback:state ZIP lolos pemeriksaan awal. Belum ada data yang disimpan.": 1,
-    "feedback:state Hasil review {…} {…}.": 1,
-    "jsx:title Source Pack + Idea": 1,
-    "jsx:title Upload ZIP": 1,
-    "jsx:description ZIP hanya dibaca untuk pemeriksaan awal. Belum ada data yang disimpan sampai Anda menekan tombol simpan.": 1,
-    "jsx:child Pilih ZIP hasil generasi MCP": 1,
-    "button:child Periksa ZIP": 1,
-    "jsx:title Review isi Idea": 1,
-    "jsx:description Identitas, sumber, dan bukti terkunci.": 1,
-    "jsx:child Belum disimpan": 1,
-    "jsx:label Mata kuliah": 1,
-    "jsx:label Isi": 1,
-    "jsx:label Sumber": 1,
-    "jsx:label Relasi": 1,
-    "jsx:child Idea": 1,
-    "jsx:child Peta relasi": 1,
-    "jsx:placeholder Cari kode atau isi Idea": 1,
-    "jsx:child Daftar Idea": 2,
-    "jsx:child Idea {…}": 2,
-    "jsx:child Idea tidak ditemukan.": 1,
-    "jsx:child Editor Idea": 1,
-    "jsx:child Idea tanpa kode": 1,
-    "jsx:child Bab": 1,
-    "jsx:child bukti sumber": 1,
-    "jsx:child Kode singkat": 1,
-    "jsx:child Jenis pengetahuan": 1,
-    "jsx:child Peran belajar": 1,
-    "jsx:child Pernyataan utama": 1,
-    "jsx:child Preview teks dan rumus": 1,
-    "jsx:child Penjelasan ringkas": 1,
-    "jsx:child Rumus LaTeX, jika ada": 1,
-    "jsx:placeholder Contoh: \\\\frac{1}{2}mv^2": 1,
-    "jsx:child Bukti sumber yang mendukung": 1,
-    "jsx:child Belum ada bukti sumber.": 1,
-    "jsx:child · halaman {…}": 1,
-    "jsx:placeholder Catatan reviewer, jika perlu": 1,
-    "jsx:title Peta hubungan antar-Idea": 1,
-    "jsx:child Tidak ada relasi eksplisit.": 1,
-    "jsx:placeholder Penjelasan hubungan": 1,
-    "jsx:child Lengkapi": 1,
-    "jsx:child bagian sebelum menyimpan": 1,
-    "jsx:title Artifact tersimpan": 1,
-    "jsx:child artifact": 1,
-    "jsx:child Belum ada hasil Source Pack + Idea.": 1,
-    "jsx:title Review artifact tersimpan": 1,
-    "button:child Tutup": 1,
-    "jsx:child · Bab": 1,
-    "jsx:child Bukti sumber": 1,
-    "jsx:child Lihat": 1,
-    "jsx:child relasi Idea": 1,
-    "jsx:child Review setiap Idea sebelum menyetujui atau menerbitkan.": 1,
-    "jsx:child Buka review Idea": 1
-  },
-  "components/admin/leaderboard/admin-leaderboard-client.tsx": {
-    "jsx:child kuis": 2
-  },
-  "components/admin/markdown-editor.tsx": {
-    "jsx:placeholder https://... atau unggah file": 1
+    "jsx:title Source Pack + Idea": 1
   },
   "components/admin/media-library.tsx": {
     "jsx:child : media/": 1
@@ -534,61 +273,10 @@
     "jsx:child Cmd+/": 1,
     "feedback:state Cmd+/": 1,
     "feedback:state Ctrl+/": 1,
-    "accessibility:aria-label Zyx Ops AI ({…})": 2,
-    "jsx:child Zyx Ops AI (": 2,
     "jsx:child Zyx Ops AI": 2
-  },
-  "components/admin/product-catalog-panel.tsx": {
-    "jsx:child Semua": 1,
-    "jsx:child Diktat": 1,
-    "jsx:child Artikel": 1,
-    "jsx:child Flashcard": 1,
-    "jsx:child Soal": 1,
-    "jsx:child Blueprint": 1,
-    "jsx:placeholder Cari judul produk...": 1,
-    "select:placeholder Semua mata kuliah": 1,
-    "select:option Semua mata kuliah": 1,
-    "button:child Segarkan": 1,
-    "jsx:title Belum ada produk": 1,
-    "jsx:description Terbitkan produk dari Review materi.": 1,
-    "jsx:child PDF Siap": 1,
-    "jsx:child Belum ada PDF": 1,
-    "button:child Pratinjau": 1
-  },
-  "components/admin/product-v4-review-form.tsx": {
-    "accessibility:aria-label Review pedagogi V4": 1,
-    "jsx:child Review pedagogi": 1,
-    "jsx:child Persetujuan memerlukan seluruh bagian dan 8 kriteria terpenuhi.": 1,
-    "jsx:child Verifikasi revisi ini belum lengkap. Persetujuan menunggu seluruh pemeriksaan selesai.": 1,
-    "jsx:child Keputusan per bagian": 1,
-    "jsx:child Setujui bagian": 1,
-    "accessibility:aria-label Penilaian {…}": 1,
-    "select:placeholder Pilih penilaian": 1,
-    "select:option Terpenuhi": 1,
-    "select:option Perlu revisi": 1,
-    "select:option Belum terpenuhi": 1,
-    "accessibility:aria-label Bukti {…}": 1,
-    "select:placeholder Pilih bagian bukti": 1,
-    "accessibility:aria-label Alasan {…}": 1,
-    "jsx:placeholder Alasan penilaian berdasarkan isi bagian": 1
-  },
-  "components/course/article-parts.tsx": {
-    "jsx:child Visual belum tersedia.": 1
-  },
-  "components/course/assessment-ui-sdk/kinematics-sim-viewer.tsx": {
-    "jsx:child Spesifikasi simulasi kinematika belum lengkap untuk ditampilkan.": 1
   },
   "components/course/assessment-ui-sdk/simulation-shell.tsx": {
     "jsx:child t =": 1
-  },
-  "components/course/assessment-ui-sdk/statics-sim-viewer.tsx": {
-    "jsx:child Spesifikasi diagram statika belum lengkap untuk ditampilkan.": 1
-  },
-  "components/course/assessment-ui-sdk/thermo-sim-viewer.tsx": {
-    "jsx:child Spesifikasi siklus termodinamika belum lengkap untuk ditampilkan.": 1
-  },
-  "components/course/concept-graph-view.tsx": {
-    "jsx:child Hijau kuasai, kuning sedang, merah lemah. Panah menunjuk dari prasyarat ke konsep lanjutan. Klik simpul untuk aksi cepat.": 1
   },
   "components/course/course-pricing-label.tsx": {
     "jsx:child {…} ({…} WIB)": 1,
@@ -600,189 +288,33 @@
   },
   "components/course/epsilon-delta-board.tsx": {
     "jsx:child ${…}$, $c={…}$, $L={…}$": 1,
-    "jsx:child Grafik belum dapat dimuat. Gunakan tabel nilai.": 1,
-    "jsx:child Memuat grafik interaktif...": 1,
-    "jsx:child Posisi": 1,
     "jsx:child $x={…}$": 1,
     "jsx:child $f(x)\\approx {…}$": 1,
     "jsx:child $|x-c|\\approx {…}$": 1,
-    "jsx:child $|f(x)-L|\\approx {…}$": 1,
-    "jsx:child $x=c$ dikecualikan dari syarat limit.": 1,
-    "jsx:child $0<|x-c|<\\delta$: input berada di dalam lingkungan delta.": 1,
-    "jsx:child $|x-c|\\ge\\delta$: input berada di luar lingkungan delta.": 1
-  },
-  "components/course/focused-assessment-review.tsx": {
-    "jsx:child Kunci": 1
-  },
-  "components/course/interactive-scene-svg.tsx": {
-    "jsx:child Gunakan tombol panah untuk menggeser.": 1,
-    "jsx:child Keadaan ini tidak dapat ditampilkan.": 1,
-    "jsx:child Ubah nilai atau reset.": 1
+    "jsx:child $|f(x)-L|\\approx {…}$": 1
   },
   "components/course/learning-canvas/learning-canvas-renderer.tsx": {
     "jsx:child $y = {…}{…}$": 1,
-    "accessibility:aria-label Formula {…}": 1,
-    "jsx:placeholder misal: a*x^2 + b*x + c": 1,
-    "jsx:child Rumus belum dapat dibaca. Gunakan angka, variabel yang tersedia, dan operasi matematika dasar.": 1,
     "jsx:child $x = {…},\\quad y = {…}$": 1,
-    "jsx:child {…} terhadap {…}": 1,
-    "jsx:child {…} menuju {…}: {…}": 1,
     "jsx:child {…}: $({…}, {…})\\,\\pu{{…}}$": 1,
-    "jsx:child $$\\ce{{…} -> {…}}$$": 1,
-    "accessibility:aria-label Langkah flowchart": 1
+    "jsx:child $$\\ce{{…} -> {…}}$$": 1
   },
   "components/course/markdown-renderer.tsx": {
-    "jsx:child Visual tidak dapat ditampilkan. Periksa format data visual.": 1,
     "jsx:child Visual [": 1,
-    "jsx:title Glosarium: {…}": 1,
-    "jsx:child Tersalin": 1,
-    "jsx:child Salin": 1,
-    "jsx:child $y = {…}$": 2,
-    "jsx:child Grafik tidak dapat dibaca. Periksa kembali rumus fungsi yang diberikan.": 1,
-    "jsx:alt Blog media": 1,
-    "jsx:child Sumber:": 1,
-    "jsx:child Formula": 1,
-    "jsx:child Simbol": 1,
-    "jsx:child Satuan": 1,
-    "jsx:child Keterangan": 1,
-    "jsx:child Formula Reference": 1,
-    "jsx:child Wawasan Teknik (": 1,
-    "jsx:child Contoh Soal (": 1,
-    "jsx:child Solusi:": 1,
-    "jsx:child Membongkar Mitos & Kesalahpahaman": 1,
-    "jsx:child Salah paham umum:": 1,
-    "jsx:child Koreksi ilmiah:": 1,
-    "jsx:child Rasionalisasi Fisika:": 1,
-    "jsx:child Latihan Mandiri": 1,
-    "jsx:child Ringkasan Bab:": 1,
-    "jsx:child Glosarium:": 1
-  },
-  "components/course/markdown/flowchart-diagram-renderer.tsx": {
-    "accessibility:aria-label Flowchart": 1
+    "jsx:child $y = {…}$": 2
   },
   "components/course/material-viewer.tsx": {
-    "jsx:child ITB": 1,
-    "button:child Tanya Zyra": 1,
-    "jsx:child Tidak ada bagian yang cocok.": 1,
-    "button:child Mode Interaktif": 1,
-    "button:child Mode Dokumen": 1,
-    "jsx:child Index & Dokumen": 1,
-    "jsx:child Struktur Materi": 1,
-    "jsx:child H": 1,
-    "jsx:child Halaman": 2,
-    "jsx:child Indeks Pencarian Kata": 1,
-    "jsx:child Ditemukan": 1,
-    "jsx:child halaman yang cocok:": 1,
-    "jsx:child Hal": 1,
-    "jsx:child Tidak ada kata pencarian yang cocok.": 1,
-    "jsx:child Masukkan kata kunci di atas untuk mencari istilah penting dalam dokumen secara instan.": 1,
-    "jsx:child Sorotan kata": 1,
-    "jsx:child aktif di halaman.": 1,
-    "button:child Hapus": 2,
-    "jsx:child Penanda Halaman (Bookmarks)": 1,
-    "button:child Hal": 1,
-    "jsx:child Belum ada halaman yang ditandai.": 1,
-    "jsx:child Catatan Halaman": 1,
-    "jsx:child Semua Catatan Anda (": 1,
-    "button:child Halaman": 1,
-    "jsx:child Belum ada catatan yang ditulis.": 1,
-    "jsx:child dari": 1,
-    "jsx:child Video tidak didukung untuk sematan langsung. Buka di tab baru.": 1,
-    "jsx:child Dokumen eksternal berada di luar platform Zyx.": 1,
-    "jsx:child Buka Tautan Sumber": 1
+    "jsx:child ITB": 1
   },
   "components/course/product-learning-visual.tsx": {
-    "jsx:child Delta belum dapat dijamin pada toleransi ini karena batas presisi numerik atau nilai target. Perbesar epsilon atau periksa model.": 1,
     "jsx:child $c-\\delta\\approx {…},\\quad c+\\delta\\approx {…}$": 1,
     "jsx:child $L-\\varepsilon\\approx {…},\\quad L+\\varepsilon\\approx {…}$": 1,
     "jsx:child $\\varepsilon={…}$": 1,
-    "jsx:child $\\delta$: belum tersedia": 1,
-    "jsx:child $\\delta\\approx {…}$": 1,
-    "jsx:child Untuk $0<|x-c|<\\delta$, model menjamin $|f(x)-L|<\\varepsilon$. Nilai $\\delta$ ini cukup dan tidak harus terbesar; nilainya diturunkan dari batas analitis fungsi.": 1
-  },
-  "components/course/solution-collection-reader.tsx": {
-    "button:child Selesai dibaca": 2,
-    "button:child Tandai selesai dibaca": 2
-  },
-  "components/course/structured-article-reader.tsx": {
-    "jsx:child Menampilkan hasil untuk": 1,
-    "jsx:child . Sorotan akan hilang otomatis.": 1
+    "jsx:child $\\delta\\approx {…}$": 1
   },
   "components/course/tutor-drawer-view.tsx": {
     "jsx:child Python": 1,
     "jsx:child Tutor": 1
-  },
-  "components/course/tutor-drawer.tsx": {
-    "jsx:child Tanya Zyra": 1
-  },
-  "components/dashboard/student-groups-client.tsx": {
-    "feedback:toast Silakan masukkan kode token": 1,
-    "feedback:toast Berhasil bergabung ke kelompok belajar!": 1,
-    "feedback:toast Gagal bergabung ke kelompok": 1,
-    "feedback:toast Terjadi kesalahan sistem": 1,
-    "feedback:toast Token kelompok disalin": 1,
-    "jsx:child Belum tergabung dalam kelompok belajar": 1,
-    "jsx:child Pembelajaran di Zyx Academy berbasis kelompok belajar terstruktur dengan kuota pertemuan berkala dan pendampingan tutor ahli setiap minggu.": 1,
-    "jsx:placeholder Masukkan kode token kelompok (contoh: Zyx-XXXX-3-2)": 1,
-    "button:child Memproses...": 2,
-    "button:child Gabung": 2,
-    "jsx:child Dapatkan token aktivasi kelompok dari admin atau ketua kelompok Anda.": 1,
-    "jsx:child Jadwal Sesi Terstruktur": 1,
-    "jsx:child Paket fleksibel mulai dari 15 sesi (1x/minggu) hingga 30 sesi (2x/minggu) untuk mendampingi persiapan ujian Anda.": 1,
-    "jsx:child Mata Kuliah Terintegrasi": 1,
-    "jsx:child Akses otomatis ke seluruh dokumen materi, bank soal terkurasi, kuis adaptif, dan pembahasan komprehensif.": 1,
-    "jsx:child Belajar Bersama Rekan": 1,
-    "jsx:child Diskusi materi dan jadwalkan sesi tatap muka interaktif bersama tutor dan teman sekelompok Anda.": 1,
-    "jsx:child Kelompok Aktif": 1,
-    "jsx:child Ketua Kelompok": 1,
-    "jsx:child Anggota": 2,
-    "jsx:child • Semester": 1,
-    "jsx:child Jadwalkan Sesi Tutorial": 1,
-    "jsx:child Kuota Sesi Paket": 1,
-    "jsx:child Sesi Terpakai": 1,
-    "jsx:child Sisa Kuota": 1,
-    "jsx:child Sesi": 1,
-    "jsx:child Jadwal sesi fleksibel": 1,
-    "jsx:child Minggu ini:": 1,
-    "jsx:child sesi dijadwalkan": 1,
-    "jsx:child Total": 1,
-    "jsx:child sesi terlaksana dari paket": 1,
-    "jsx:child sesi.": 1,
-    "jsx:child Paket belajar mandiri": 1,
-    "jsx:child Kelompok ini tidak mencakup kuota sesi tutorial tatap muka. Akses materi dan kuis tetap aktif.": 1,
-    "jsx:child Periode Masa Aktif": 1,
-    "jsx:child Hingga {…}": 1,
-    "jsx:child Satu Semester Penuh": 1,
-    "jsx:child Tergabung sejak": 1,
-    "jsx:child Ajak Teman Sekelompok (": 1,
-    "jsx:child Salin": 1,
-    "jsx:child Riwayat 4 Minggu Terakhir": 1,
-    "jsx:child hadir": 1,
-    "jsx:child batal/lewat": 1,
-    "jsx:child Mata Kuliah Kelompok (": 1,
-    "jsx:child Jelajahi Course": 1,
-    "jsx:child Belum ada mata kuliah yang terasosiasi dengan kelompok ini.": 1,
-    "jsx:child Kelas": 1,
-    "jsx:child Masuk Kelas": 1,
-    "jsx:child Materi": 1,
-    "jsx:child Kuis": 1,
-    "jsx:child Rekan Belajar (": 1,
-    "jsx:child Anda": 2,
-    "jsx:child Ketua": 1,
-    "jsx:child Riwayat Pertemuan & Jadwal Kelompok": 1,
-    "jsx:child Buka Kalender Jadwal": 1,
-    "jsx:child Belum ada sesi tutorial yang dijadwalkan untuk kelompok ini.": 1,
-    "jsx:child Pilih Jadwal Tutor": 1,
-    "jsx:child Mata Kuliah": 1,
-    "jsx:child Tutor Pengampu": 1,
-    "jsx:child Waktu Sesi": 1,
-    "jsx:child Dipesan Oleh": 1,
-    "jsx:child Tanggal Booking": 1,
-    "jsx:child Tutor Zyx": 1,
-    "jsx:child Selesai": 1,
-    "jsx:child Punya Token Kelompok Lain?": 1,
-    "jsx:child Masukkan token aktivasi untuk bergabung ke kelompok belajar tambahan.": 1,
-    "jsx:placeholder Zyx-XXXXXXXX-3-2": 1
   },
   "components/discussions/discussion-fixture.tsx": {
     "select:option Tutor": 1,
@@ -796,36 +328,9 @@
   },
   "components/docs/doc-diagrams.tsx": {
     "jsx:child Kalkulus IA": 1,
-    "jsx:child .pdf": 1,
-    "jsx:child Open": 1,
-    "jsx:child Trusted": 1,
-    "jsx:child Restricted": 1
-  },
-  "components/docs/docs-article-view.tsx": {
-    "accessibility:aria-label Breadcrumb": 1
-  },
-  "components/forms/admin-forms-builder.tsx": {
-    "jsx:child Tampilan formulir": 1,
-    "select:option Satu pertanyaan per halaman": 1,
-    "select:option Mengalir, satu bagian per halaman": 1,
-    "jsx:child Setiap bagian memulai halaman baru. Tanpa bagian, semua pertanyaan tampil dalam satu halaman.": 1,
-    "accessibility:aria-label Cari formulir": 1,
-    "jsx:placeholder Cari formulir...": 1,
-    "jsx:child Gagal memuat formulir. Muat ulang untuk mencoba lagi.": 1,
-    "jsx:title Tidak ada formulir yang cocok": 1
+    "jsx:child .pdf": 1
   },
   "components/forms/question-card.tsx": {
-    "jsx:child Gambar tidak tersedia": 1,
-    "jsx:child Opsi {…}": 1,
-    "jsx:child Lainnya": 2,
-    "jsx:child Maks.": 1,
-    "jsx:child MB": 1,
-    "jsx:child Memulai halaman baru": 1,
-    "jsx:child Pemisah visual": 1,
-    "jsx:placeholder Opsi {…}": 1,
-    "jsx:child atau": 1,
-    "button:child Tambahkan &quot;Lainnya&quot;": 1,
-    "accessibility:aria-label Maksimal ukuran berkas": 1,
     "select:option MB": 1
   },
   "components/gamification/celebration-listener.tsx": {
@@ -844,9 +349,6 @@
   "components/gamification/mission-list.tsx": {
     "jsx:child WIB": 1
   },
-  "components/gamification/profile-follow-list.tsx": {
-    "button:child Unfollow": 1
-  },
   "components/gamification/rank-promotion.tsx": {
     "jsx:child LP": 2
   },
@@ -856,8 +358,6 @@
   "components/gamification/social-controls.tsx": {
     "feedback:state Could not complete action. Try again.": 1,
     "feedback:state Tindakan belum berhasil. Coba lagi.": 1,
-    "button:child Unfollow": 1,
-    "button:child Follow": 1,
     "button:child Block": 2,
     "button:child Blokir": 2,
     "jsx:child Block student?": 1,
@@ -873,15 +373,8 @@
     "button:child Send report": 1,
     "button:child Kirim laporan": 1
   },
-  "components/gamification/student-identity.tsx": {
-    "button:child Unfollow": 1,
-    "button:child Follow": 1
-  },
   "components/gamification/student-pet-studio.tsx": {
     "jsx:child LP": 2
-  },
-  "components/gamification/zyra-mascot-3d-scene.tsx": {
-    "accessibility:aria-label Maskot 3D. Geser atau gunakan tombol panah untuk memutar. Home untuk mengatur ulang.": 1
   },
   "components/i18n/bilingual-switch-fixture.tsx": {
     "jsx:child Fixture reading text stays in its authored language.": 1,
@@ -893,23 +386,17 @@
     "jsx:child a =": 1
   },
   "components/landing/landing-demo-flashcards.tsx": {
-    "jsx:child Turunan dari $\\sin x$?": 1,
     "jsx:child $\\cos x$": 1,
-    "jsx:child Ingat siklusnya: $\\sin \\to \\cos \\to -\\sin \\to -\\cos$.": 1,
-    "jsx:child Aturan rantai: $(f \\circ g)'(x) = \\;?$": 1,
-    "jsx:child $f'(g(x)) \\cdot g'(x)$": 1,
-    "jsx:child Turunkan fungsi luar, lalu kalikan turunan fungsi dalam.": 1
+    "jsx:child $f'(g(x)) \\cdot g'(x)$": 1
   },
   "components/landing/landing-demo-quiz.tsx": {
     "jsx:child $\\int_0^1 2x\\,dx = \\left[x^2\\right]_0^1 = 1^2 - 0^2 = 1$.": 1,
     "jsx:child $\\left[x^2\\right]_0^1 = 1 - 0 = 1$.": 1
   },
   "components/landing/landing-for-tutors.tsx": {
-    "jsx:child X4K2P9": 1,
-    "jsx:child Diktat Kalkulus IA ; Bab 1-5": 1
+    "jsx:child X4K2P9": 1
   },
   "components/landing/landing-learning-loop.tsx": {
-    "jsx:child Turunan dari $f(x) = x^2 \\sin x$ adalah …": 1,
     "jsx:child A": 1,
     "jsx:child $2x \\sin x$": 1,
     "jsx:child B": 1,
@@ -918,9 +405,6 @@
   "components/mcp/mcp-authorize-view.tsx": {
     "button:value deny": 1,
     "button:value approve": 1
-  },
-  "components/navigation/admin/admin-mobile-course-sheet.tsx": {
-    "accessibility:aria-label Clear search": 1
   },
   "components/schedule/academic-schedule-detail-dialog.tsx": {
     "jsx:child WIB": 1
@@ -933,24 +417,13 @@
     "jsx:child GMT+7": 1
   },
   "components/student-leaderboard-controls.tsx": {
-    "select:option Global": 1,
-    "jsx:child Rank": 1
+    "select:option Global": 1
   },
   "components/student-profile-view.tsx": {
     "jsx:child LP": 1
   },
-  "components/student-sidebar.tsx": {
-    "jsx:label Pet": 1
-  },
-  "components/tutor/tutor-course-switcher.tsx": {
-    "accessibility:aria-label Pilih Kelas ({…})": 1,
-    "jsx:child Pilih Kelas": 1
-  },
   "components/ui/badge.tsx": {
     "jsx:child Beta": 1
-  },
-  "components/zyra/zyra-proposal-panel.tsx": {
-    "button:child Review": 1
   },
   "features/admin-home/ui/desktop/admin-home-desktop.tsx": {
     "jsx:title Admin": 1
@@ -971,11 +444,9 @@
     "jsx:child {…} - {…} WIB": 1
   },
   "features/tutor-schedule/ui/desktop/tutor-schedule-desktop.tsx": {
-    "jsx:child (90m)": 1,
     "select:option (Google Meet)": 1
   },
   "features/tutor-schedule/ui/mobile/tutor-schedule-mobile.tsx": {
-    "button:child OK": 1,
     "select:option (Google Meet)": 1
   }
 }

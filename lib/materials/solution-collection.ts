@@ -17,7 +17,7 @@ const id = z.string().trim().min(1).max(100);
 const [markdownPart, mathPart, visualPart, workedPart, codePart, codingPart] = articlePartSchema.options;
 const solutionPartSchema = z.discriminatedUnion("kind", [
   markdownPart, mathPart, visualPart, workedPart,
-  codePart.extend({ runnable: z.literal(false, { error: "SOLUTION_RUNNABLE_CODE_EXAMPLE_FORBIDDEN: solution collection code examples must set runnable to false" }) }),
+  codePart.safeExtend({ runnable: z.literal(false, { error: "SOLUTION_RUNNABLE_CODE_EXAMPLE_FORBIDDEN: solution collection code examples must set runnable to false" }) }),
   codingPart,
 ]);
 const content = z.array(solutionPartSchema).min(1).max(100).superRefine((parts, ctx) => {

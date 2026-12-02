@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { deriveProductV4PdfEvidence } from "@/lib/compute/product-v4-pdf-evidence";
 import { deriveProductV4VerificationPlan, PRODUCT_V4_ENGLISH_PRINT_STATE, recordProductV4VerificationReport, runProductV4Verification } from "@/lib/bundle/product-v4-verification";
 import { resolveProductV4PdfBinding } from "@/lib/bundle/product-pdf-selection";
+import { compileProductDiktatHtml } from "@/lib/bundle/product-diktat-pdf";
+import { computeProductBundleChecksum, parseProductBundle } from "@/lib/bundle/product-validator";
 import { fixture, hash, authority, attemptId } from "../fixtures/product-learning/pdf-verification-receipt";
 
 test("promotes the exact verified PDF artifact with existing lineage/profile metadata", async () => {
@@ -38,6 +40,70 @@ test("binds English and Indonesian artifacts separately and keeps the canonical 
   const swapped = new Map(input.artifactBytes);
   swapped.set(englishArtifact.id, input.artifactBytes.get(canonicalArtifact.id)!);
   expect(() => deriveProductV4PdfEvidence({ ...input, artifactBytes: swapped })).toThrow("ARTIFACT_MISMATCH");
+});
+
+test("plans and compiles an English Diktat only when a referenced visual prints translated text", async () => {
+  const { snapshot } = await fixture();
+  const draft = snapshot.bundle.products.find(product => product.productType === "diktat")!;
+  const fallback = { type: "text", summary: "Keadaan awal", content: "Periksa hasil di keadaan awal." };
+  const learningUi = {
+    id: "penjelasan", kind: "learning_ui", label: "Penjelasan", description: "Perhatikan contoh berikut.",
+    learningObjective: "Kenali keadaan awal.", translations: { en: { learningObjective: "Identify the initial state." } },
+    ui: { blocks: [{ type: "markdown", content: "Keadaan awal terlihat pada gambar." }] }, staticFallback: fallback,
+  };
+  const scene = {
+    id: "gerak", kind: "interactive_scene", label: "Gerak", description: "Perhatikan arah panah.",
+    viewBox: { x: 0, y: 0, width: 100, height: 100 },
+    parameters: [{ id: "mode", label: "Keadaan", min: 0, max: 1, step: 1, initial: 0, control: "range", translations: { en: { label: "Mode" } } }],
+    shapes: [
+      { type: "line", x1: 0, y1: 20, x2: 50, y2: 20, action: { type: "set", parameter: "mode", value: 1 }, actionLabel: "Ubah keadaan", translations: { en: { actionLabel: "Change the state" } } },
+      { type: "text", x: 10, y: 30, text: "Keadaan berikutnya", visibleWhen: { op: "eq", left: "mode", right: 1 }, translations: { en: { text: "Next state" } } },
+    ],
+    staticFallback: fallback,
+  };
+  const canvas = {
+    id: "tabel", kind: "learning_canvas", label: "Data awal", description: "Perhatikan data awal.", interactive: false,
+    canvas: {
+      type: "table", version: "zyra-learning-canvas-v1", title: "Tabel awal", purpose: "Membaca data awal", altText: "Tabel berisi data awal",
+      controls: [{ variableId: "mode", label: "Pilih keadaan", min: 0, max: 1, step: 1, translations: { en: { label: "Choose a state" } } }],
+      variables: [{ id: "mode", label: "Keadaan", min: 0, max: 1, defaultValue: 0 }],
+      rows: [["0"]], fallback: { summary: "Data keadaan awal", columns: [{ id: "mode", label: "Keadaan" }], rows: [["0"]] },
+    },
+  };
+  const source = (visual: { id: string } & Record<string, unknown>) => {
+    const staticMarkdown = "Amati keadaan awal.";
+    const authored = { ...draft, sourceArticleId: undefined, sourceArticleVersion: undefined, sourceArticleHash: undefined,
+      title: "Diktat gerak", contentMarkdown: staticMarkdown, visuals: [visual],
+      units: [{ id: "unit", ideaIds: ["idea"], parts: [{ id: "figure", kind: "visual_ref", visualId: visual.id, staticMarkdown }] }],
+    };
+    const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
+    const files = new Map([["products.json", encode([authored])], ["dependencies.json", encode([])]]);
+    const manifest = { ...snapshot.bundle.manifest, entityFiles: snapshot.bundle.manifest.entityFiles.map(file => {
+      const path = `${file.entityType}.json`;
+      return { ...file, path, checksum: Bun.CryptoHasher.hash("sha256", files.get(path)!, "hex"), stableIds: file.entityType === "products" ? [draft.id] : [] };
+    }) };
+    files.set("manifest.json", encode({ ...manifest, bundleChecksum: computeProductBundleChecksum(manifest, files) }));
+    const admitted = parseProductBundle(files);
+    if (!admitted.success) throw new Error(JSON.stringify(admitted.issues));
+    const [diktat] = admitted.data.products;
+    if (diktat.productType !== "diktat") throw new Error("Expected a Diktat fixture");
+    const plan = deriveProductV4VerificationPlan({ bundle: admitted.data, binding: snapshot.binding });
+    return { diktat, plan };
+  };
+
+  const repeatedHeading = { ...learningUi, staticFallback: { ...fallback, translations: { en: { summary: learningUi.label } } } };
+  for (const visual of [learningUi, repeatedHeading, scene, canvas]) {
+    const { diktat, plan } = source(visual);
+    expect(plan.requirements.filter(check => check.artifactType === "application/pdf")).toHaveLength(1);
+    expect(() => compileProductDiktatHtml({ diktat }, "en")).toThrow("DIKTAT_ENGLISH_EDITION_UNAVAILABLE");
+  }
+
+  const { diktat, plan } = source({ ...learningUi, translations: { en: { ...learningUi.translations.en, label: "Worked explanation" } } });
+  expect(plan.requirements.filter(check => check.artifactType === "application/pdf")).toHaveLength(2);
+  expect(plan.requirements.some(check => check.state === PRODUCT_V4_ENGLISH_PRINT_STATE)).toBe(true);
+  const english = compileProductDiktatHtml({ diktat }, "en");
+  expect(english).toContain("<figcaption>Worked explanation</figcaption>");
+  expect(english).not.toContain("Identify the initial state.");
 });
 
 test("rejects stale attempts, untrusted reports, failed checks, wrong targets and changed bytes", async () => {

@@ -18,6 +18,7 @@ import { db } from "@/db";
 import {
   aiQuestionBank,
   artikel,
+  asesmen,
   codingProblems,
   artikelIde,
   auditMutasi,
@@ -174,12 +175,15 @@ function productOwnershipKey(product: ProductEntity): string {
 
 // Some authored fields are not materialized in the canonical tables. The
 // staged item hash binds those fields to the complete original product.
-async function requireMatchingPublishedProduct(tx: Tx, product: ProductEntity): Promise<void> {
-  const owners = await tx.select({ hash: itemImporBundle.entityHash }).from(itemImporBundle)
+async function requireMatchingPublishedProduct(tx: Tx, product: ProductEntity, ownerScope?: { courseId: string; version: number }): Promise<void> {
+  const owners = await tx.select({ hash: itemImporBundle.entityHash, courseId: imporBundle.courseId, version: imporBundle.version, type: imporBundle.bundleType }).from(itemImporBundle)
     .innerJoin(imporBundle, eq(itemImporBundle.imporBundleId, imporBundle.id))
     .where(and(eq(itemImporBundle.entityType, product.productType), eq(itemImporBundle.entityId, product.id), eq(itemImporBundle.entityVersion, product.version), eq(itemImporBundle.status, "published"), eq(imporBundle.status, "published")));
   const expectedHash = productEntityHash(product);
-  if (owners.length === 0 || owners.some((owner) => owner.hash !== expectedHash)) throw new Error(`PRODUCT_BUNDLE_VERSION_CONFLICT:${product.id}`);
+  if (owners.length === 0 || owners.some(owner => owner.hash !== expectedHash || (ownerScope &&
+    (owner.courseId !== ownerScope.courseId || owner.version !== ownerScope.version || owner.type !== "product")))) {
+    throw new Error(`PRODUCT_BUNDLE_VERSION_CONFLICT:${product.id}`);
+  }
 }
 
 async function requireIdentity(tx: Tx, identityId: string, code: string): Promise<void> {
@@ -710,13 +714,23 @@ async function insertFlashcards(tx: Tx, products: readonly Extract<ProductEntity
   for (const batch of chunksOf(ideaValues)) await tx.insert(flashcardIde).values(batch);
 }
 
-async function insertBlueprint(tx: Tx, product: Extract<ProductEntity, { productType: "assessment_blueprint" }>, course: { targetId: string }, now: Date): Promise<void> {
+async function insertBlueprint(tx: Tx, product: Extract<ProductEntity, { productType: "assessment_blueprint" }>, originalProduct: ProductEntity, course: { targetId: string; legacyId: string }, now: Date): Promise<void> {
   const blueprintId = targetId(product);
   const values = { id: blueprintId, mataKuliahId: course.targetId, title: product.title, titleEn: product.translations?.en.title ?? null, assessmentType: product.assessmentType, blueprint: { chapterIds: product.chapterIds, questionIds: product.questionIds }, version: product.version, status: "approved" as const, generationHash: product.generationHash, creatorId: product.creatorId, curatorId: product.curatorId ?? null, createdAt: now, updatedAt: now };
-  const [existing] = await tx.select({ id: blueprintAsesmen.id, version: blueprintAsesmen.version, status: blueprintAsesmen.status, generationHash: blueprintAsesmen.generationHash, titleEn: blueprintAsesmen.titleEn }).from(blueprintAsesmen).where(eq(blueprintAsesmen.id, blueprintId)).limit(1);
-  if (existing) {
-    if (existing.status !== "approved" || existing.version !== values.version || existing.generationHash !== values.generationHash || existing.titleEn !== values.titleEn) throw new Error(`PRODUCT_BUNDLE_VERSION_CONFLICT:${product.id}`);
-  } else await tx.insert(blueprintAsesmen).values(values);
+  const [existing] = await tx.select().from(blueprintAsesmen).where(eq(blueprintAsesmen.id, blueprintId)).limit(1).for("update");
+  if (!existing) {
+    await tx.insert(blueprintAsesmen).values(values);
+    return;
+  }
+  await requireMatchingPublishedProduct(tx, originalProduct, { courseId: course.legacyId, version: 2 });
+  const projection = ({ titleEn: _titleEn, createdAt: _createdAt, updatedAt: _updatedAt, ...row }: typeof values | typeof existing) => row;
+  if (!equal(projection(existing), projection(values))) throw new Error(`PRODUCT_BUNDLE_VERSION_CONFLICT:${product.id}`);
+  if (existing.titleEn !== values.titleEn) {
+    // The direct editor can change the live English title of an unlinked V2 blueprint.
+    // Hold the blueprint row lock so an assessment cannot attach during this check.
+    const [linked] = await tx.select({ id: asesmen.id }).from(asesmen).where(eq(asesmen.blueprintAsesmenId, blueprintId)).limit(1);
+    if (linked) throw new Error(`PRODUCT_BUNDLE_VERSION_CONFLICT:${product.id}`);
+  }
 }
 
 /** Read-only readiness probe. Publication repeats these reads under transaction locks. */
@@ -1008,7 +1022,12 @@ export async function publishProductBundle(input: { importId: string; publishedB
           if (bankQuestion) await tx.update(aiQuestionBank).set({ explanation: product.content, english: resolveQuestionEnglish({ ...bankQuestion.english, explanation }, bankQuestion) }).where(eq(aiQuestionBank.id, questionId));
           break;
         }
-        case "assessment_blueprint": await insertBlueprint(tx, product, course, now); break;
+        case "assessment_blueprint": {
+          const original = bundle.products.find(candidate => candidate.productType === "assessment_blueprint" && candidate.id === product.id && candidate.version === product.version);
+          if (!original || row.version !== 2 || row.courseId !== course.legacyId) throw new Error(`PRODUCT_BUNDLE_VERSION_CONFLICT:${product.id}`);
+          await insertBlueprint(tx, product, original, course, now);
+          break;
+        }
       }
       maybeFail(input.testFailureAfter, product.productType);
     }
