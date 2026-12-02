@@ -478,7 +478,7 @@ describe("Diktat static scene", () => {
     const figure = html.match(/<svg\b[\s\S]*?<\/svg>/)![0];
     const sizes = [...figure.matchAll(/(?:font-size="|font-size:)([\d.]+)/g)].map(match => Number(match[1]));
     expect(sizes.length).toBeGreaterThanOrEqual(3);
-    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(9);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(12);
     expect(figure).toContain(">[1]</text>");
     expect(figure).toContain(">[2]</text>");
     expect(figure).not.toContain(text);

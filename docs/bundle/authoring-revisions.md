@@ -60,7 +60,7 @@ The Idea and Product injected-transport clients carry successor identity after s
 
 The common tools are `authoring.get_edit_context`, `authoring.create_revision`, `authoring.patch_revision`, `authoring.prepare_revision_verification`, `authoring.plan_release`, `authoring.review_revision`, `authoring.publish_release`, `authoring.list_revisions` and `authoring.restore_revision`. Runtime discovery supplies their schemas, requirements and bounded inputs.
 
-The `tools/list` schema for `authoring_patch_revision` requires a content operation, a derived content review, or a print evidence refresh. A refresh requires empty `operations` and omitted `derivedContentReviews`. Article upgrades require `kind: "product"`.
+The `tools/list` schema for `authoring_patch_revision` requires a content operation, a derived content review, or a print evidence refresh. Article upgrades, derived content reviews, and print evidence refreshes require `kind: "product"`. A refresh requires empty `operations` and omitted `derivedContentReviews`.
 
 Every meaningful content patch creates an immutable successor draft with a new import ID and checksum. An unchanged patch retains the current draft. The previous unpublished draft becomes superseded; its artifact and reviews remain historical records. Continue with the returned identity. A repeated identical patch against its superseded predecessor resolves to the existing successor instead of creating duplicate work.
 

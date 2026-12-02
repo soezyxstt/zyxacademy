@@ -127,8 +127,11 @@ describe("public MCP JSON Schema compatibility", () => {
     for (const { validator } of dialects) {
       const validate = validator.compile(patchSchema);
       for (const args of invalid) expect(validate(args)).toBe(false);
+      expect(validate({ ...input, kind: "idea", operations: [], refreshPrintEvidence: true })).toBe(false);
+      expect(validate({ ...input, kind: "idea", operations: [], derivedContentReviews: [review] })).toBe(false);
+      expect(validate({ ...input, kind: "idea", operations: [edit], derivedContentReviews: [review] })).toBe(false);
       expect(validate({ ...input, kind: "idea", operations: [edit] })).toBe(true);
-      expect(validate({ ...input, operations: [edit], refreshPrintEvidence: false })).toBe(true);
+      expect(validate({ ...input, kind: "idea", operations: [edit], refreshPrintEvidence: false })).toBe(true);
       expect(validate({ ...input, operations: [], derivedContentReviews: [review] })).toBe(true);
       expect(validate({ ...input, operations: [], refreshPrintEvidence: true })).toBe(true);
     }

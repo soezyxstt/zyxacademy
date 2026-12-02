@@ -65,8 +65,12 @@ const revisionPatchToolSchema = z.object({
     },
     {
       if: { required: ["refreshPrintEvidence"], properties: { refreshPrintEvidence: { const: true } } },
-      then: { properties: { operations: { maxItems: 0 } }, not: { required: ["derivedContentReviews"] } },
+      then: { properties: { kind: { const: "product" }, operations: { maxItems: 0 } }, not: { required: ["derivedContentReviews"] } },
       else: { anyOf: [{ properties: { operations: { minItems: 1 } } }, { required: ["derivedContentReviews"] }] },
+    },
+    {
+      if: { required: ["derivedContentReviews"] },
+      then: { properties: { kind: { const: "product" } } },
     },
   ],
 });
