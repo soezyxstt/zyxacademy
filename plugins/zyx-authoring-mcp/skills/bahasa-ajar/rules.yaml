@@ -113,11 +113,11 @@ rules:
   - rule_id: "ID.PARAGRAPH.FOCUSED_LENGTH"
     dimension: "Format"
     priority: "P1_STRONG"
-    operational_def: "Satu fokus ide per paragraf (target 50-120 kata; peringatan di atas 130 kata)."
+    operational_def: "Satu fokus ide per paragraf (target 25 sampai 65 kata; peringatan di atas 65 kata)."
     verifier:
       type: "python_metric"
-      paragraph_word_max: 130
-    repair: "Pecah paragraf > 130 kata menjadi dua paragraf yang lebih lega."
+      paragraph_word_max: 65
+    repair: "Pecah paragraf > 65 kata menjadi dua paragraf yang lebih lega."
 
   - rule_id: "ID.LEXICON.CONCEPTS_FIRST_BOLD_DEF"
     dimension: "Content"

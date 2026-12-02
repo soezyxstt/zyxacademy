@@ -35,7 +35,7 @@ class PluginDistributionTest(unittest.TestCase):
         focused = (
             "zyx-blog-mcp", "zyx-content-revisions", "zyx-forms-mcp",
             "zyx-media-mcp", "zyx-operation-recovery",
-            "zyx-modular-assessment-mcp", "bahasa-ajar", "instructional-language",
+            "zyx-modular-assessment-mcp", "bahasa-ajar", "instructional-language", "visual-teknik",
         )
         release = ce.load_release_metadata(self.source_copy)
         self.assertEqual(tuple(release["skills"]), original + focused)
@@ -99,7 +99,7 @@ class PluginDistributionTest(unittest.TestCase):
         ce.configure_plugin(self.source_copy, "production", output_dir=production)
         report = ce.verify_environment_coexistence(staging, production)
         self.assertTrue(report["ok"])
-        self.assertEqual(report["skillCount"], 30)
+        self.assertEqual(report["skillCount"], 32)
         self.assertEqual(set(report["staging"]), {skill + "-stg" for skill in report["production"]})
         self.assertFalse(set(report["staging"]) & set(report["production"]))
         self.assertEqual(set(report["production"]), set(ce.EXPECTED_SKILLS))
@@ -336,7 +336,7 @@ class PluginDistributionTest(unittest.TestCase):
 
         for rel in ("release.json", ".codex-plugin/plugin.json", ".claude-plugin/plugin.json"):
             data = ce.read_json(candidate / rel)
-            data["version"] = "0.6.0"
+            data["version"] = "0.6.1"
             ce.write_json(candidate / rel, data)
         advance_res = ce.verify_release_progression(candidate, baseline)
         self.assertTrue(advance_res["ok"])
@@ -350,19 +350,34 @@ class PluginDistributionTest(unittest.TestCase):
         self.assertFalse(reg_res["ok"])
         self.assertEqual(reg_res["status"], "version_regression")
 
-    def test_release_progression_accepts_the_previous_unsuffixed_staging_inventory(self) -> None:
-        baseline = self.temp_dir / "legacy-staging-release"
-        ce.copy_allowlisted_tree(self.source_copy, baseline)
-        for relative in ("release.json", ".codex-plugin/plugin.json", ".claude-plugin/plugin.json"):
-            value = ce.read_json(baseline / relative)
-            value["version"] = "0.5.3"
-            ce.write_json(baseline / relative, value)
-        candidate = self.temp_dir / "new-staging-release"
-        ce.configure_plugin(self.source_copy, "staging", output_dir=candidate)
-        result = ce.verify_release_progression(candidate, baseline)
-        self.assertEqual(result["status"], "advance")
-        self.assertEqual(result["baselineVersion"], "0.5.3")
-        self.assertTrue(result["baselinePayloadHash"])
+    def test_release_progression_and_managed_update_accept_previous_skill_inventory(self) -> None:
+        for suffix in ("", "-stg"):
+            with self.subTest(suffix=suffix):
+                baseline = self.temp_dir / f"legacy-staging{suffix}"
+                ce.configure_plugin(self.source_copy, "staging", output_dir=baseline)
+                if not suffix:
+                    for skill in ce.rendered_skill_ids("staging"):
+                        (baseline / "skills" / skill).rename(baseline / "skills" / skill.removesuffix("-stg"))
+                shutil.rmtree(baseline / "skills" / f"visual-teknik{suffix}")
+                for relative in ("release.json", ".codex-plugin/plugin.json", ".claude-plugin/plugin.json"):
+                    value = ce.read_json(baseline / relative)
+                    value["version"] = "0.5.11"
+                    if relative == "release.json":
+                        value["skills"] = [f"{skill}{suffix}" for skill in ce.PRE_VISUAL_TEKNIK_SKILLS]
+                    ce.write_json(baseline / relative, value)
+
+                with self.assertRaisesRegex(ValueError, "skills must match"):
+                    ce.inspect_source_tree(baseline)
+                candidate = self.temp_dir / f"new-staging{suffix}"
+                ce.configure_plugin(self.source_copy, "staging", output_dir=candidate)
+                result = ce.verify_release_progression(candidate, baseline)
+                self.assertEqual(result["status"], "advance")
+                self.assertEqual(result["baselineVersion"], "0.5.11")
+                self.assertTrue(result["baselinePayloadHash"])
+
+                ce.configure_plugin(self.source_copy, "staging", output_dir=baseline)
+                self.assertTrue((baseline / "skills/visual-teknik-stg/SKILL.md").is_file())
+                self.assertEqual(ce.validate_rendered_package(baseline, "staging")["version"], "0.6.0")
 
     def test_doctor_redacts_secrets_and_detects_healthy_legacy_and_drift(self) -> None:
         ag_plugins = self.temp_dir / "ag-plugins"

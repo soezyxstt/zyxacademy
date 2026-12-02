@@ -207,8 +207,8 @@ describe("authoring skills distribution", () => {
       kind: "local-candidate", repository: "workspace:plugins/zyx-authoring-mcp", baseCommit: "b".repeat(40),
       digest: localSkillSourceDigest(candidateSource), environment: "staging",
     });
-    expect(candidate.catalogs.all).toHaveLength(15);
-    for (const name of ["zyx-blog-mcp-stg", "zyx-content-revisions-stg", "zyx-forms-mcp-stg", "zyx-media-mcp-stg", "zyx-operation-recovery-stg"]) {
+    expect(candidate.catalogs.all).toHaveLength(16);
+    for (const name of ["zyx-blog-mcp-stg", "zyx-content-revisions-stg", "zyx-forms-mcp-stg", "zyx-media-mcp-stg", "zyx-operation-recovery-stg", "visual-teknik-stg"]) {
       expect(candidate.catalogs.all.some(entry => entry.frontmatter.name === name)).toBe(true);
     }
     expect(candidate.catalogs.all.every((entry) => entry.frontmatter.name.endsWith("-stg"))).toBe(true);
@@ -222,8 +222,12 @@ describe("authoring skills distribution", () => {
     const release = JSON.parse(readFileSync(resolve(candidateSource, "release.json"), "utf8"));
     for (const required of ["productDraftInput", "authoring.create_product_draft", "authoring:preview", "workflow.get_contract", "productBundle.verification.execution", release.version]) expect(product).toContain(required);
     expect(product).toContain('skill: "zyx-product-bundle-mcp"');
+    expect(product).toContain("../visual-teknik-stg/SKILL.md");
+    const router = loadSkillCatalog(candidateRoot, "chatgpt").resources.get("skill://zyx-authoring/chatgpt/zyx-authoring-stg/SKILL.md")!.text!;
+    expect(router).toContain("3D-by-default");
+    expect(router).toContain("references/visual-teknik-stg/SKILL.md");
     const productPlaybook = buildPlaybookResponse({ skill: "zyx-product-bundle-mcp" }).instructionsMarkdown;
-    for (const required of ["product-bundle.v4", "math_unit", "visual_ref"]) expect(productPlaybook).toContain(required);
+    for (const required of ["product-bundle.v5", "guided_investigation", "view2d", "math_unit", "visual_ref"]) expect(productPlaybook).toContain(required);
     expect(candidate.source).toHaveProperty("kind", "local-candidate");
     expect(evaluatePlaybookCompatibility({ bootstrapProtocol: release.bootstrapProtocol, pluginVersion: release.version, stage: "product", clientCapabilities: { independentSubagents: true, localArtifactFiles: true, pdfRendering: false } }).status).toBe("compatible");
     expect((await rpc("all", "skills/list", {}, candidateRoot, "staging")).error).toBeDefined();

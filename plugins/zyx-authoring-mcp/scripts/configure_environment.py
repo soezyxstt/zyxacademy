@@ -102,7 +102,7 @@ def render_skill_host_prompt(yaml_text: str, environment: str) -> str:
         raise ValueError("Skill host metadata must contain three quoted interface fields")
     return rendered
 
-EXPECTED_SKILLS = (
+PRE_VISUAL_TEKNIK_SKILLS = (
     "zyx-authoring-pipeline",
     "zyx-source-pack-mcp",
     "zyx-idea-bundle-mcp",
@@ -119,6 +119,7 @@ EXPECTED_SKILLS = (
     "bahasa-ajar",
     "instructional-language",
 )
+EXPECTED_SKILLS = (*PRE_VISUAL_TEKNIK_SKILLS, "visual-teknik")
 
 EXTRA_SKILL_FILES: dict[str, tuple[str, ...]] = {
     "bahasa-ajar": (
@@ -307,31 +308,39 @@ def write_text_lf(file_path: Path, content: str) -> None:
     file_path.write_text(normalized, encoding="utf-8", newline="\n")
 
 
-def load_release_metadata(plugin_root: Path) -> dict[str, Any]:
+def load_release_metadata(plugin_root: Path, *, allow_previous_inventory: bool = False) -> dict[str, Any]:
     """Load and validate canonical release.json metadata."""
     release_path = plugin_root / "release.json"
     if not release_path.is_file():
         raise ValueError(f"Missing canonical release metadata: {release_path}")
     release = read_json(release_path)
-    parse_semver(str(release.get("version", "")))
+    version = parse_semver(str(release.get("version", "")))
     parse_semver(str(release.get("minCompatibleVersion", "")))
     protocol = release.get("bootstrapProtocol")
     if not isinstance(protocol, int) or isinstance(protocol, bool) or protocol < 1:
         raise ValueError("release.json bootstrapProtocol must be a positive integer")
     skills = release.get("skills")
-    if not isinstance(skills, list) or tuple(skills) not in (EXPECTED_SKILLS, rendered_skill_ids("staging")):
+    inventories = (EXPECTED_SKILLS, rendered_skill_ids("staging"))
+    if allow_previous_inventory and version < (0, 6, 0):
+        inventories += (
+            PRE_VISUAL_TEKNIK_SKILLS,
+            tuple(f"{skill}{STAGING_SKILL_SUFFIX}" for skill in PRE_VISUAL_TEKNIK_SKILLS),
+        )
+    if not isinstance(skills, list) or tuple(skills) not in inventories:
         raise ValueError("release.json skills must match the complete canonical or staging skill list")
     return release
 
 
-def inspect_source_tree(plugin_root: Path, *, allow_source_only: bool = True) -> list[str]:
+def inspect_source_tree(
+    plugin_root: Path, *, allow_source_only: bool = True, allow_previous_inventory: bool = False
+) -> list[str]:
     """Validate the source plugin tree against the strict allowlist and return allowed relative paths."""
     if not plugin_root.is_dir():
         raise ValueError(f"Plugin root does not exist: {plugin_root}")
     if is_symlink_or_reparse(plugin_root):
         raise ValueError("Plugin root must not be a symlink or reparse point")
 
-    release = load_release_metadata(plugin_root)
+    release = load_release_metadata(plugin_root, allow_previous_inventory=allow_previous_inventory)
     allowed = allowed_package_files(tuple(release["skills"]))
     allowed_dirs = {parent.as_posix() for rel_path in allowed for parent in Path(rel_path).parents if parent != Path(".")}
     discovered_allowed: set[str] = set()
@@ -413,7 +422,7 @@ def copy_allowlisted_tree(plugin_root: Path, output_dir: Path) -> list[str]:
             marker = output_dir / OWNERSHIP_MARKER_FILENAME
             if not marker.is_file() or read_json(marker).get("managedBy") != "zyx-authoring-mcp-build":
                 raise ValueError("Refusing to overwrite unmanaged non-empty output directory")
-            existing_files = inspect_source_tree(output_dir, allow_source_only=False)
+            existing_files = inspect_source_tree(output_dir, allow_source_only=False, allow_previous_inventory=True)
             for rel_posix in existing_files:
                 (output_dir / rel_posix).unlink()
             # Only prune empty parents of the validated package files. This also
@@ -1100,7 +1109,7 @@ def replace_managed_directory(built_dir: Path, managed_target: Path, metadata: d
             if installed_environment != metadata["environment"] or marker.get("environment", installed_environment) != metadata["environment"]:
                 raise ValueError("Refusing to replace a managed plugin for another environment")
             # The marker establishes ownership, not permission to discard added files.
-            inspect_source_tree(resolved_target, allow_source_only=False)
+            inspect_source_tree(resolved_target, allow_source_only=False, allow_previous_inventory=True)
 
     parent_dir = resolved_target.parent
     parent_dir.mkdir(parents=True, exist_ok=True)
@@ -1245,7 +1254,8 @@ def verify_release_progression(candidate_dir: Path, baseline_dir: Path) -> dict[
 
     base_semver = parse_semver(base_version)
     try:
-        base_hash, _ = compute_package_payload_hash(baseline_dir)
+        baseline_files = inspect_source_tree(baseline_dir, allow_previous_inventory=True)
+        base_hash, _ = compute_package_payload_hash(baseline_dir, baseline_files)
     except Exception:
         base_hash = ""
 

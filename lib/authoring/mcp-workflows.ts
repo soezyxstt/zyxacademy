@@ -1495,7 +1495,7 @@ export function productBundleV3Contract() {
     articleV5: {
       schemaVersion: "product-bundle.v5", articleSchemaVersion: "article.v5", diktatSchemaVersion: "diktat.v4",
       input: "Set schemaVersion: article.v5 on every Article in create_product_draft. Keep product and section IDs stable for revisions.",
-      shape: "Include at least one guided_investigation block with exactly four ordered parts: a markdown prediction/cue, visual_ref, distinct markdown interpretation accessible without the picture, and worked_example with source-linked reasoning and verification. Use typed math and an appropriate visual model, including 3D for spatial learning. Explain what changing a parameter demonstrates.",
+      shape: "Include at least one guided_investigation block with exactly four ordered parts: a markdown prediction/cue, visual_ref, distinct markdown interpretation accessible without the picture, and worked_example with source-linked reasoning and verification. Use typed math and scene_3d by default with a meaningful linked view2d when the schema supports it. Use planar models when depth adds no value. Explain each investigation in short Indonesian peer-tutor paragraphs, naming the control and expected observation.",
       siblings: ["article.v5", "diktat.v4", "flashcard_set", "flashcard"],
       gates: "Use learning-product logic verification, anchored pedagogic review and publication tools; require current PDF verification for paired Diktats. Never use solution collection review or publication for Articles.",
     },
@@ -1555,7 +1555,7 @@ export function productBundleV3Contract() {
       start: { tool: "workflow.start", workflow: "idea_product", input: { examScope: { exam: ["uts", "uas"], chapterKeys: "2 to 32 distinct signed chapter keys from one course, in reading order" } }, omit: ["chapterKey", "sourcePackId", "sourcePackImportId", "sourcePackToken"], legacyHost: "If the host does not yet expose examScope, supply chapterKey equal to exam: followed by base64url of the UTF-8 JSON examScope selection. Never send both forms." },
       products: ["article.v5", "article.v4", "diktat.v4"], flashcards: false, standaloneDiktat: true,
       diktatPages: { recommendedMin: 10, recommendedMax: 12, maximum: 15, measuredOn: "canonical PDF" },
-      article: "Concise exam synthesis across the selected chapters, not a concatenation of full materials. Anchor each chapter in published Ideas and active sources.",
+      article: "Author a concise Article V5 synthesis with a guided investigation. Anchor each chapter in published Ideas and active sources. Existing Article V4 remains supported for compatibility.",
     },
     localPreview: {
       optional: true, requiredForPublication: false, defaultAction: "preflightCommand",
