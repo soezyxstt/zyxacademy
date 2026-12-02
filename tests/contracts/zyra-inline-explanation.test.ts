@@ -280,10 +280,6 @@ describe("inline explanation payload validation and tool execution", () => {
         assessmentKind: "quiz",
         assessmentId: "quiz-1",
         questionId: "q-1",
-        questionPrompt: "Hitung gaya pemulih pegas.",
-        studentAnswer: "F = kx",
-        correctAnswer: "F = -kx",
-        explanationMarkdown: "Gaya pemulih berlawanan dengan simpangan.",
         selectedSnippet: "berlawanan dengan simpangan",
         anchorBlockId: "exp-block-1",
         intent: "explain",
@@ -333,13 +329,15 @@ describe("inline explanation payload validation and tool execution", () => {
       assessmentKind: "tryout",
       assessmentId: "to-1",
       questionId: "q-9",
-      questionPrompt: "Tentukan limit fungsi saat x mendekati 0.",
-      studentAnswer: "0",
-      correctAnswer: "1",
-      explanationMarkdown: "Gunakan aturan L'Hopital.",
       selectedSnippet: "aturan L'Hopital",
       anchorBlockId: "block-3",
       intent: "step_by_step",
+    }, {
+      prompt: "Tentukan limit fungsi saat x mendekati 0.",
+      selected: "0",
+      expected: "1",
+      explanation: "Gunakan aturan L'Hopital.",
+      explanationSpec: null,
     });
 
     expect(prompt).toContain("tryout");
@@ -403,6 +401,46 @@ describe("interactive 3D helper UI tool and early rendering", () => {
       { ...heat, id: "zyra-append-scene_3d-1" },
       { type: "steps", steps: [{ id: "first" }, { id: "second", blocks: [molecule] }] },
     ]);
+  });
+
+  test("rejects stale block and step anchors without changing the server or early UI", async () => {
+    const { washer, heat } = examples();
+    const replace = renderHelperUiInputSchema.parse({
+      mode: "replace",
+      spec: { blocks: [washer, {
+        id: "steps", type: "steps", steps: [{ id: "first", title: "Mulai", blocks: [heat] }],
+      }] },
+    });
+    const tool = createRenderHelperUiTool();
+    const initial = await tool.execute!(replace, { toolCallId: "initial", messages: [] });
+    expect(initial).toMatchObject({ ok: true });
+    const prior = { type: toolType, state: "output-available", toolCallId: "initial", output: initial };
+    const baseline = deriveInlineUiFromMessages([{ role: "assistant", parts: [prior] }]);
+
+    for (const patch of [
+      { op: "upsert_block", afterBlockId: "missing", block: { ...washer, id: "new-block" } },
+      { op: "upsert_block", afterBlockId: "missing", block: washer },
+      { op: "upsert_step", afterStepId: "missing", stepsBlockId: "steps", step: {
+        id: "second", title: "Langkah baru", blocks: [washer],
+      } },
+      { op: "upsert_step", afterStepId: "missing", stepsBlockId: "steps", step: {
+        id: "first", title: "Pengganti", blocks: [washer],
+      } },
+    ]) {
+      const input = renderHelperUiInputSchema.parse({ mode: "patch", patch });
+      const early = { type: toolType, state: "input-available", toolCallId: "stale", input };
+      const output = await tool.execute!(input, { toolCallId: "stale", messages: [] });
+      expect(output).toMatchObject({ ok: false });
+      for (const part of [early, { ...early, state: "output-available", output }]) {
+        expect(deriveInlineUiFromMessages([{ role: "assistant", parts: [prior, part] }])).toEqual(baseline);
+      }
+    }
+
+    const input = renderHelperUiInputSchema.parse({
+      mode: "patch",
+      patch: { op: "upsert_block", afterBlockId: "washer", block: { ...heat, id: "heat-next" } },
+    });
+    expect(await tool.execute!(input, { toolCallId: "corrected", messages: [] })).toMatchObject({ ok: true });
   });
 
   test("keeps the previous UI across invalid specs and patch targets and can recover", async () => {

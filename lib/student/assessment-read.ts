@@ -13,7 +13,7 @@ import { isPkaStageAttemptAllowed } from "@/lib/pka-simulation";
 import { PKA_COURSE_ID } from "@/lib/pka-config";
 import { getPublishedSolutionCollection } from "@/lib/solutions/repository";
 import { resolveCourseAccess } from "@/lib/student/course-access";
-import { assessmentAvailability, objectRecord, projectQuestion, quizReviewAttachment, readQuizAnswers, records, reviewQuizQuestion, reviewTryoutQuestion } from "./assessment-projection";
+import { assessmentAvailability, objectRecord, projectQuestion, quizReviewAttachment, readQuizAnswers, records, reviewQuizQuestion, reviewTryoutQuestion, type InlineAssessmentReview } from "./assessment-projection";
 import type { AssessmentPage, AssessmentPlayer, AssessmentResult, AssessmentRow, Review } from "@/packages/native-parity/student/assessment/contract";
 
 type Quiz = typeof quizTemplates.$inferSelect;
@@ -100,8 +100,9 @@ export async function readQuizList(ctx: Context, filter: string | null): Promise
     rows: templates.map((template) => quizRows(template, grouped.get(template.id) ?? [], allowed.has(template.id))) };
 }
 
-export async function findQuiz(ctx: Context, quizId: string) {
-  const [quiz] = await db.select().from(quizTemplates).where(and(eq(quizTemplates.id, quizId), inArray(quizTemplates.courseId, ctx.ids), eq(quizTemplates.status, "published"))).limit(1);
+export async function findQuiz(ctx: Context, quizId: string, { includeDraft = false } = {}) {
+  const [quiz] = await db.select().from(quizTemplates).where(and(eq(quizTemplates.id, quizId), inArray(quizTemplates.courseId, ctx.ids),
+    includeDraft ? undefined : eq(quizTemplates.status, "published"))).limit(1);
   return quiz ?? null;
 }
 
@@ -132,17 +133,17 @@ async function quizQuestionFilters(ctx: Context, template: Quiz, excluded: strin
   return { where, fixedIds };
 }
 
-/** Authorize the same question scope as the web review without recording a new disclosure. */
-export async function canUseInlineAssessmentReview(input: {
+/** Load the released question for the same authorized scope as the web review without recording a new disclosure. */
+export async function loadInlineAssessmentReview(input: {
   courseId: string;
   userId: string;
   assessmentKind: "quiz" | "tryout";
   assessmentId: string;
   questionId: string;
   attemptId?: string;
-}): Promise<boolean> {
+}): Promise<InlineAssessmentReview | null> {
   const ctx = await loadAssessmentCourse(input.courseId, input.userId);
-  if (!ctx?.access.hasCourseAccess) return false;
+  if (!ctx?.access.hasCourseAccess) return null;
 
   const { userId, assessmentKind, assessmentId, questionId, attemptId } = input;
   const now = new Date();
@@ -159,31 +160,41 @@ export async function canUseInlineAssessmentReview(input: {
   const hasOpenedDiscussion = () => openedDiscussion ??= checkOpenedDiscussion();
 
   if (assessmentKind === "tryout") {
-    if (!ctx.access.hasFullContentAccess) return false;
+    if (!ctx.access.hasFullContentAccess) return null;
     const [exam] = await db.select().from(exams)
       .where(and(eq(exams.id, assessmentId), inArray(exams.courseId, ctx.ids), eq(exams.type, "tryout"))).limit(1);
-    if (!exam) return false;
+    if (!exam) return null;
 
-    const ownedSubmissions = await db.select({ snapshot: submissions.questionsSnapshot }).from(submissions)
+    const ownedSubmissions = await db.select({ snapshot: submissions.questionsSnapshot, answers: submissions.answersSnapshot }).from(submissions)
       .where(and(eq(submissions.examId, assessmentId), eq(submissions.userId, userId),
         inArray(submissions.status, ["completed", "pending_review", "graded", "late"]),
-        attemptId ? eq(submissions.id, attemptId) : undefined));
-    if (ownedSubmissions.some(({ snapshot }) => records(snapshot).some((question) => question.id === questionId))) return true;
-    if (attemptId || exam.status !== "published" || (exam.openAt && now < exam.openAt)) return false;
+        attemptId ? eq(submissions.id, attemptId) : undefined)).orderBy(desc(submissions.submittedAt));
+    for (const { snapshot, answers } of ownedSubmissions) {
+      const question = records(snapshot).find(({ id }) => id === questionId);
+      if (question) {
+        return { ...reviewTryoutQuestion(question, objectRecord(answers)[questionId]),
+          explanationSpec: question.explanationUi ?? question.explanation_ui };
+      }
+    }
+    if (attemptId || exam.status !== "published" || (exam.openAt && now < exam.openAt)) return null;
 
     const mode = readTryoutMode(exam.settings);
-    if (mode === "archive_unavailable" || (mode === "tryout" && !await hasOpenedDiscussion())) return false;
-    const [question] = await db.select({ id: questions.id }).from(questions)
+    if (mode === "archive_unavailable" || (mode === "tryout" && !await hasOpenedDiscussion())) return null;
+    const [row] = await db.select({ id: questions.id, type: questions.type, content: questions.content }).from(questions)
       .where(and(eq(questions.id, questionId), eq(questions.examId, assessmentId))).limit(1);
-    return Boolean(question);
+    if (!row) return null;
+    const content = objectRecord(row.content);
+    return { ...reviewTryoutQuestion({ ...content, id: row.id, type: row.type }, undefined),
+      explanationSpec: content.explanationUi ?? content.explanation_ui };
   }
 
-  const template = await findQuiz(ctx, assessmentId);
-  if (!template || !canAccessStudentQuizTemplate(ctx.access, template)) return false;
-  const attempts = await db.select({ snapshot: studentQuizAttempts.questionsSnapshot }).from(studentQuizAttempts)
+  const template = await findQuiz(ctx, assessmentId, { includeDraft: true });
+  if (!template || !canAccessStudentQuizTemplate(ctx.access, template)) return null;
+  const attempts = await db.select({ snapshot: studentQuizAttempts.questionsSnapshot, answers: studentQuizAttempts.answersSnapshot }).from(studentQuizAttempts)
     .where(and(eq(studentQuizAttempts.templateId, assessmentId), eq(studentQuizAttempts.studentId, userId),
-      eq(studentQuizAttempts.status, "completed"), attemptId ? eq(studentQuizAttempts.id, attemptId) : undefined));
-  if (attemptId && !attempts.length) return false;
+      eq(studentQuizAttempts.status, "completed"), attemptId ? eq(studentQuizAttempts.id, attemptId) : undefined))
+    .orderBy(desc(studentQuizAttempts.startedAt));
+  if (attemptId && !attempts.length) return null;
 
   const explanationRelease = objectRecord(template.selectionRules).explanationRelease;
   const released = canViewQuizDiscussion({
@@ -192,16 +203,26 @@ export async function canUseInlineAssessmentReview(input: {
     isQuizClosed: isQuizDiscussionClosed({ ...template, now }),
     hasCompletedAttempt: attempts.length > 0,
   });
-  if (!released && !(canOpenDirectQuizReview({ ...template, explanationRelease, now }) && await hasOpenedDiscussion())) return false;
+  if (!released && !(canOpenDirectQuizReview({ ...template, explanationRelease, now }) && await hasOpenedDiscussion())) return null;
 
-  for (const { snapshot } of attempts) {
-    if (records(snapshot).some((question) => question.id === questionId) && await canAccessQuizSnapshot(ctx.access, snapshot)) return true;
+  for (const { snapshot, answers } of attempts) {
+    const question = records(snapshot).find(({ id }) => id === questionId);
+    if (!question || !await canAccessQuizSnapshot(ctx.access, snapshot)) continue;
+
+    // The web review enriches the historical snapshot with the authored visual.
+    const [authored] = await db.select({ explanationUi: aiQuestionBank.explanationUi }).from(aiQuestionBank)
+      .where(and(eq(aiQuestionBank.id, questionId), inArray(aiQuestionBank.courseId, ctx.ids))).limit(1);
+    return { ...reviewQuizQuestion(question, objectRecord(answers)[questionId]),
+      explanationSpec: authored?.explanationUi ?? question.explanationUi ?? question.explanation_ui };
   }
-  if (!await hasOpenedDiscussion()) return false;
+  if (!await hasOpenedDiscussion()) return null;
   const { where } = await quizQuestionFilters(ctx, template);
-  const [question] = await db.select({ id: aiQuestionBank.id }).from(aiQuestionBank)
-    .where(and(where, eq(aiQuestionBank.id, questionId))).limit(1);
-  return Boolean(question);
+  const [question] = await db.select({
+    id: aiQuestionBank.id, prompt: aiQuestionBank.prompt, question_type: aiQuestionBank.questionType,
+    options: aiQuestionBank.options, correct_indices: aiQuestionBank.correctIndices, acceptable_answers: aiQuestionBank.acceptableAnswers,
+    explanation: aiQuestionBank.explanation, explanationUi: aiQuestionBank.explanationUi,
+  }).from(aiQuestionBank).where(and(where, eq(aiQuestionBank.id, questionId))).limit(1);
+  return question ? { ...reviewQuizQuestion(question, undefined), explanationSpec: question.explanationUi } : null;
 }
 
 async function quizQuestionCount(ctx: Context, template: Quiz) {

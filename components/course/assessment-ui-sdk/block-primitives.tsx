@@ -928,7 +928,6 @@ export function AssessmentStepItemView({
         <ZyraInlineAskButton
           anchorBlockId={stepId}
           snippet={`Langkah ${index + 1}: ${title}`}
-          surroundingText={summary}
           label="Tanya langkah ini"
         />
       </div>

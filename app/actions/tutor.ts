@@ -33,7 +33,6 @@ import { canViewAttemptDiscussion } from "@/lib/quiz/review-release";
 import { resolveCourseIdentity } from "@/lib/admin/course-identity";
 import { getCanonicalPublishedArticle, getCanonicalPublishedTextProduct } from "@/lib/articles/structured-repository";
 import { FREE_ALLOWANCE_IDEMPOTENCY_PREFIX } from "@/lib/usage-budget-service";
-import { zyraRuntimeEnv } from "@/lib/zyra/runtime-env";
 import {
   assertZyraImageCount,
   isZyraImageFeatureEnabled,

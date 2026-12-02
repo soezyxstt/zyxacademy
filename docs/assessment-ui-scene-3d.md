@@ -6,7 +6,7 @@ Use a `scene_3d` block when depth, an orbit, a cross-section, or spatial motion 
 
 Sheet Zyra and Article Inline Zyra use validated `scene_3d` blocks in `uiSpec`. The `data-ui` stream and eligible conversation history carry the complete spec. Planar plots use CanvasSpec. The existing text-only Free policy and protected assessment scaffolds still apply.
 
-Tryout and Kuis Pembahasan render authored `explanationUi` alongside the separate Inline Zyra helper. The server verifies access to the released question for each request. The helper uses the same scene and CanvasSpec validation before applying each update. An incomplete or rejected update leaves the last valid UI available.
+Tryout and Kuis Pembahasan render authored `explanationUi` alongside the separate Inline Zyra helper. The server loads the released question, answer key, explanation, and any submitted answer from the authorized review for each request. The selection and anchor identify the learner’s focus. The helper uses the same scene and CanvasSpec validation before applying each update. An incomplete or rejected update, including a patch with a missing anchor, leaves the last valid UI available.
 
 ## Spec fields
 

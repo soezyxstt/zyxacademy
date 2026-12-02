@@ -1,4 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { evaluateAssessmentAssistancePolicy } from "@/lib/assessment-assistance-policy";
+import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk";
 import { parseSafeLearningUiSpec } from "@/lib/assessment-ui-sdk/validated-spec";
 import { deserializeTutorMessageSources, serializeTutorMessageSources } from "@/lib/zyra/canvas/chat";
 import { buildPedagogyContext } from "@/lib/zyra/pedagogy/context";
@@ -19,17 +21,21 @@ const evidence = {
   href: "/courses/stem/material",
 };
 
-function context(protectedAttempt = false) {
+function context(attemptState: "none" | "in_progress" | "completed" = "none") {
+  const assessment = {
+    activityKind: attemptState === "none" ? "study" : "quiz",
+    attemptState,
+    answerReleaseState: attemptState === "none" ? "released" : "hidden",
+    matchState: attemptState === "none" ? "none" : "weak",
+  } as const;
+  const policy = evaluateAssessmentAssistancePolicy(assessment);
   return buildPedagogyContext({
+    ...assessment,
     courseId: "stem",
     question: "Buat visualisasi 3D",
     action: "follow_up",
-    activityKind: protectedAttempt ? "quiz" : "study",
-    attemptState: protectedAttempt ? "in_progress" : "none",
-    answerReleaseState: protectedAttempt ? "hidden" : "released",
-    matchState: "none",
-    allowDirectAnswerReveal: !protectedAttempt,
-    assessmentReasonCode: protectedAttempt ? "ACTIVE_ASSESSMENT_SOCRATIC_ONLY" : "STUDY_PRACTICE_ALLOWED",
+    allowDirectAnswerReveal: policy.allowDirectAnswerReveal,
+    assessmentReasonCode: policy.reasonCode,
     evidenceSufficiency: "sufficient",
     responseModifiers: ["graph"],
   });
@@ -42,9 +48,9 @@ describe("Zyra interactive 3D through the chat response contract", () => {
       const plan = selectTeachingPlan(ctx);
       const input = buildPedagogyPromptInput(ctx, plan, ctx.explicitTopic, [evidence]);
       expect(input.outputRules.join(" ")).toContain("For a spatial relationship, use an interactive scene_3d block");
-      const block = { id, type: "scene_3d", spec };
+      const block = { id, type: "scene_3d" as const, spec };
       expect(ZYRA_PEDAGOGY_V3_CONTRACT.systemInstruction).toContain(JSON.stringify({ type: "scene_3d", id, spec }));
-      const uiSpec = { version: 1, layout: "compact", blocks: [block] };
+      const uiSpec: AssessmentUiSpec = { version: 1, layout: "compact", blocks: [block] };
       const candidate = { ...composeSafeTeachingResponse(ctx, plan, [evidence], "TEST"), uiSpec };
       const result = validateTeachingResponse(candidate, ctx, plan, new Map([[evidence.id, evidence.version]]));
       expect(result.violations).toEqual([]);
@@ -74,7 +80,12 @@ describe("Zyra interactive 3D through the chat response contract", () => {
   }
 
   it("rejects even a valid scene inside a collapsed step in active or unreleased reviews", () => {
-    for (const ctx of [context(true), { ...context(true), assessmentReasonCode: "COMPLETED_ATTEMPT_HIDDEN" }]) {
+    for (const [attemptState, reason] of [
+      ["in_progress", "ACTIVE_ASSESSMENT_SOCRATIC_ONLY"],
+      ["completed", "COMPLETED_ATTEMPT_HIDDEN"],
+    ] as const) {
+      const ctx = context(attemptState);
+      expect(ctx.assessmentReasonCode).toBe(reason);
       const plan = selectTeachingPlan(ctx);
       const response = composeSafeTeachingResponse(ctx, plan, [evidence], "TEST");
       const uiSpec = { version: 1, blocks: [{

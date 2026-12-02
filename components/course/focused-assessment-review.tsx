@@ -42,7 +42,6 @@ import {
   ZyraInlineAskButton,
   ZyraInlineExplanationHost,
 } from "@/components/course/zyra-inline-explanation-host";
-import type { AssessmentUiSpec } from "@/lib/zyra/inline-explanation";
 import { deduplicateAcceptableAnswers } from "@/lib/quiz/short-answer";
 import { getYoutubeEmbedUrl } from "@/lib/youtube";
 import { cn } from "@/lib/utils";
@@ -721,28 +720,6 @@ export function FocusedAssessmentReview({
                 assessmentId={assessmentId}
                 attemptId={attemptId}
                 questionId={q.id}
-                questionPrompt={q.prompt}
-                studentAnswer={
-                  q.userAnswerLabel ??
-                  q.submittedText ??
-                  (studentSelected.length > 0
-                    ? studentSelected
-                        .map((i) => options[i])
-                        .filter(Boolean)
-                        .join("; ")
-                    : undefined)
-                }
-                correctAnswer={
-                  q.correctAnswerLabel ??
-                  (correctIndices.length > 0
-                    ? correctIndices
-                        .map((i) => options[i])
-                        .filter(Boolean)
-                        .join("; ")
-                    : q.acceptableAnswers?.join(" / "))
-                }
-                explanationSpec={(q.explanationUi as AssessmentUiSpec | null) ?? null}
-                explanationMarkdown={q.explanationMarkdown ?? null}
               >
                 {(renderBlockAfter) => (
                   <div className="space-y-3">
@@ -752,7 +729,6 @@ export function FocusedAssessmentReview({
                       </h4>
                       <ZyraInlineAskButton
                         snippet={`Pembahasan soal ${q.order ?? displayIndex + 1}`}
-                        surroundingText={q.prompt}
                       />
                     </div>
                     {explanationContent(renderBlockAfter)}

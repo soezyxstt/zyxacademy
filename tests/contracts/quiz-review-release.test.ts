@@ -180,11 +180,11 @@ test("direct quiz review preserves published previews and honors release restric
 
 test("Inline Zyra authorizes the exact review before dispatching the model", () => {
   const route = readFileSync("app/api/zyra/explanation-inline/route.ts", "utf8");
-  const check = route.indexOf("if (!await canUseInlineAssessmentReview({ ...context, userId }))");
+  const check = route.indexOf("const review = await loadInlineAssessmentReview({ ...context, userId })");
   expect(check).toBeGreaterThan(route.indexOf("const userId = session.user.id"));
   expect(check).toBeLessThan(route.indexOf("const result = streamText"));
   expect(route.slice(check, route.indexOf("const uiMessages"))).toContain("{ status: 403 }");
-  const read = readFileSync("lib/student/assessment-read.ts", "utf8").split("export async function canUseInlineAssessmentReview")[1].split("async function quizQuestionCount")[0];
+  const read = readFileSync("lib/student/assessment-read.ts", "utf8").split("export async function loadInlineAssessmentReview")[1].split("async function quizQuestionCount")[0];
   expect(read).toContain("eq(submissions.examId, assessmentId), eq(submissions.userId, userId)");
   expect(read).toContain("eq(questions.id, questionId), eq(questions.examId, assessmentId)");
   expect(read).toContain('eq(studentQuizAttempts.status, "completed")');

@@ -1,7 +1,7 @@
 import { convertToModelMessages, stepCountIs, streamText, type UIMessage } from "ai";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
-import { canUseInlineAssessmentReview } from "@/lib/student/assessment-read";
+import { loadInlineAssessmentReview } from "@/lib/student/assessment-read";
 import { ZyxLanguageModel } from "@/lib/admin-ops-ai/zyx-language-model-adapter";
 import {
   buildInlineExplanationSystemPrompt,
@@ -50,7 +50,8 @@ export async function POST(req: Request) {
   const { messages, context } = parsed.data;
 
   try {
-    if (!await canUseInlineAssessmentReview({ ...context, userId })) {
+    const review = await loadInlineAssessmentReview({ ...context, userId });
+    if (!review) {
       return Response.json({ error: "Pembahasan soal ini belum tersedia." }, { status: 403 });
     }
 
@@ -66,7 +67,7 @@ export async function POST(req: Request) {
     })) as UIMessage[];
 
     const derivedUi = deriveInlineUiFromMessages(uiMessages);
-    const systemPrompt = buildInlineExplanationSystemPrompt(context, derivedUi.spec);
+    const systemPrompt = buildInlineExplanationSystemPrompt(context, review, derivedUi.spec);
 
     const modelMessages = await convertToModelMessages(uiMessages, {
       ignoreIncompleteToolCalls: true,

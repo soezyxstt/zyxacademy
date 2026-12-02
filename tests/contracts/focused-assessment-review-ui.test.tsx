@@ -212,10 +212,15 @@ describe("quiz and tryout review UI rework contracts", () => {
       assessmentKind: "quiz",
       assessmentId: "quiz-vol",
       questionId: "q-vol-1",
-      questionPrompt: "Tentukan volume benda putar y = sqrt(x) dari x = 0 hingga x = 4.",
       selectedSnippet: "volume benda putar",
       anchorBlockId: "exp-1",
       intent: "visualize",
+    }, {
+      prompt: "Tentukan volume benda putar y = sqrt(x) dari x = 0 hingga x = 4.",
+      selected: null,
+      expected: null,
+      explanation: "",
+      explanationSpec: null,
     });
 
     expect(prompt).toContain("WAJIB memanggil tool render_helper_ui");

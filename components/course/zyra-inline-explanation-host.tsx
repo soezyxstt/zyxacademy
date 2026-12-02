@@ -43,7 +43,6 @@ import { cn } from "@/lib/utils";
 import { extractZyraSelection } from "@/lib/zyra/selection-serializer";
 import {
   deriveInlineUiFromMessages,
-  type AssessmentUiSpec,
   type InlineExplanationContext,
   type InlineExplanationIntent,
 } from "@/lib/zyra/inline-explanation";
@@ -51,7 +50,6 @@ import {
 export interface ZyraInlineAskRequest {
   anchorBlockId: string;
   snippet: string;
-  surroundingText?: string;
 }
 
 export interface ZyraInlineAskContextValue {
@@ -70,18 +68,12 @@ export interface ZyraInlineExplanationHostProps {
   assessmentId: string;
   attemptId?: string;
   questionId: string;
-  questionPrompt: string;
-  studentAnswer?: string;
-  correctAnswer?: string;
-  explanationSpec?: AssessmentUiSpec | null;
-  explanationMarkdown?: string | null;
   children: (renderBlockAfter: (blockId: string) => React.ReactNode) => React.ReactNode;
 }
 
 interface PendingSelection {
   anchorBlockId: string;
   snippet: string;
-  surroundingText?: string;
   coords: {
     top: number;
     left: number;
@@ -94,7 +86,6 @@ interface InlineThreadRecord {
   id: string;
   anchorBlockId: string;
   snippet: string;
-  surroundingText?: string;
   intent: InlineExplanationIntent;
   initialPrompt: string;
   collapsed: boolean;
@@ -247,7 +238,7 @@ interface ZyraInlineThreadCardProps {
   thread: InlineThreadRecord;
   baseContext: Omit<
     InlineExplanationContext,
-    "selectedSnippet" | "anchorBlockId" | "surroundingText" | "intent"
+    "selectedSnippet" | "anchorBlockId" | "intent"
   >;
   onSetCollapsed: (threadId: string, collapsed: boolean) => void;
   onClose: (threadId: string) => void;
@@ -267,10 +258,9 @@ function ZyraInlineThreadCard({
       ...baseContext,
       selectedSnippet: thread.snippet,
       anchorBlockId: thread.anchorBlockId,
-      surroundingText: thread.surroundingText,
       intent: thread.intent,
     }),
-    [baseContext, thread.anchorBlockId, thread.intent, thread.snippet, thread.surroundingText],
+    [baseContext, thread.anchorBlockId, thread.intent, thread.snippet],
   );
 
   const transport = useMemo(
@@ -496,13 +486,11 @@ function ZyraInlineThreadCard({
 export function ZyraInlineAskButton({
   anchorBlockId,
   snippet,
-  surroundingText,
   label = "Tanya Zyra",
   className,
 }: {
   anchorBlockId?: string;
   snippet: string;
-  surroundingText?: string;
   label?: string;
   className?: string;
 }) {
@@ -518,7 +506,6 @@ export function ZyraInlineAskButton({
         ctx.openAskSheet({
           anchorBlockId: anchorBlockId ?? "",
           snippet,
-          surroundingText,
         })
       }
       className={cn(
@@ -538,11 +525,6 @@ export function ZyraInlineExplanationHost({
   assessmentId,
   attemptId,
   questionId,
-  questionPrompt,
-  studentAnswer,
-  correctAnswer,
-  explanationSpec,
-  explanationMarkdown,
   children,
 }: ZyraInlineExplanationHostProps) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -589,7 +571,6 @@ export function ZyraInlineExplanationHost({
       setTouchSelection({
         anchorBlockId,
         snippet: serialized.cleanText,
-        surroundingText: serialized.surroundingText,
       });
       return;
     }
@@ -601,7 +582,6 @@ export function ZyraInlineExplanationHost({
     setPendingSelection({
       anchorBlockId,
       snippet: serialized.cleanText,
-      surroundingText: serialized.surroundingText,
       coords: {
         top: rect.top,
         left: rect.left,
@@ -656,7 +636,6 @@ export function ZyraInlineExplanationHost({
       setDrawerRequest({
         anchorBlockId,
         snippet: request.snippet.trim() || "Pembahasan soal ini",
-        surroundingText: request.surroundingText,
       });
     },
     [resolveAnchorBlockId],
@@ -675,7 +654,6 @@ export function ZyraInlineExplanationHost({
         id: `zyra-inline-${questionId}-${anchorBlockId}-${Date.now()}`,
         anchorBlockId,
         snippet: target.snippet,
-        surroundingText: target.surroundingText,
         intent,
         initialPrompt: prompt,
         collapsed: false,
@@ -710,23 +688,13 @@ export function ZyraInlineExplanationHost({
       assessmentId,
       attemptId,
       questionId,
-      questionPrompt,
-      studentAnswer,
-      correctAnswer,
-      explanationSpec: explanationSpec ?? null,
-      explanationMarkdown: explanationMarkdown ?? null,
     }),
     [
       assessmentId,
       assessmentKind,
       attemptId,
-      correctAnswer,
       courseId,
-      explanationMarkdown,
-      explanationSpec,
       questionId,
-      questionPrompt,
-      studentAnswer,
     ],
   );
 
