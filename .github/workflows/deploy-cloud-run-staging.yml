@@ -170,9 +170,13 @@ jobs:
 
           origin = "https://zyx-browser-staging.fly.dev"
           token = os.environ["FLY_BROWSER_SECRET"]
-          expected = os.environ["FLY_CHROMIUM_VERSION"]
-          if os.environ["FLY_BROWSER_URL"].rstrip("/") != origin or not token.strip() or not expected:
-              raise SystemExit("Staging Fly configuration is missing or points to an unexpected origin.")
+          expected = os.environ["FLY_CHROMIUM_VERSION"].strip()
+          if os.environ["FLY_BROWSER_URL"].strip().rstrip("/") != origin:
+              raise SystemExit("FLY_BROWSER_URL must point to the approved staging Fly origin.")
+          if not token.strip():
+              raise SystemExit("FLY_BROWSER_SECRET is missing.")
+          if not expected:
+              raise SystemExit("The staging Fly Chromium version pin is missing.")
 
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, *args, **kwargs):
@@ -212,7 +216,9 @@ jobs:
           AUTHORING_VERIFICATION_FLY_BROWSER_VERSION: ${{ vars.AUTHORING_VERIFICATION_FLY_BROWSER_VERSION }}
           FLY_BROWSER_URL: https://zyx-browser-staging.fly.dev
           FLY_BROWSER_SECRET: ${{ secrets.FLY_BROWSER_SECRET }}
-        run: bun scripts/authoring/probe-v4-browser.ts
+        run: |
+          export AUTHORING_VERIFICATION_FLY_BROWSER_VERSION="$(python3 -c 'import os; print(os.environ["AUTHORING_VERIFICATION_FLY_BROWSER_VERSION"].strip())')"
+          bun scripts/authoring/probe-v4-browser.ts
 
   fly-cloud-run-readiness:
     if: github.event_name == 'workflow_dispatch' && github.repository == 'soezyxstt/zyxacademy' && github.ref == 'refs/heads/staging' && inputs.operation == 'fly-preflight'
