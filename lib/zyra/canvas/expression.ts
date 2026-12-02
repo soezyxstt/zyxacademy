@@ -97,7 +97,7 @@ class ExpressionParser {
   constructor(private readonly tokens: readonly Token[], options: SafeExpressionOptions) {
     this.declaredVariables = new Set(options.variables);
     this.maxNodes = options.maxNodes ?? 64;
-    this.maxDepth = options.maxDepth ?? 20;
+    this.maxDepth = options.maxDepth ?? 32;
   }
 
   parse(): SafeExpressionNode {
@@ -166,6 +166,7 @@ class ExpressionParser {
   }
 
   private parseUnary(depth: number): SafeExpressionNode {
+    if (depth > this.maxDepth) fail("TOO_DEEP");
     const next = this.peek();
     if (next.kind === "operator" && (next.value === "+" || next.value === "-")) {
       const operator = this.consume();

@@ -211,8 +211,9 @@ async function verify(tx: Reader, b: RecordV1, install: boolean) {
 /** Call only from the same release transaction after successful publish AND withdrawal. */
 export async function installChapterReadingMigrationAliases(tx: Tx, input: ChapterReadingAliasInput) {
   const { actorId, pairs, progressEvidence, ...ids } = input;
-  const articleOnlyUpgrade = ids.sourceBundleVersion === 4 && pairs.length === 1 && pairs[0].kind === "article";
-  if (!actorId || (!articleOnlyUpgrade && (pairs.length !== 2 || new Set(pairs.map((p) => p.kind)).size !== 2)))
+  const oneArticle = pairs.filter(p => p.kind === "article").length === 1;
+  const uniqueProducts = new Set(pairs.map(p => p.logicalId)).size === pairs.length;
+  if (!actorId || !oneArticle || !uniqueProducts || (ids.sourceBundleVersion !== 4 && pairs.length !== 2))
     throw new Error("CHAPTER_ALIAS_PAIR_REQUIRED");
   for (const p of pairs) {
     const b = record.parse({

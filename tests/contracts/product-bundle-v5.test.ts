@@ -58,6 +58,20 @@ describe("Product Bundle V5", () => {
     expect(revised.bundle.checksum).not.toBe(result.data.checksum);
     expect(revised.bundle.dependencies.every(dep => dep.downstreamHash === revised.bundle.products[0].generationHash)).toBe(true);
   });
+  test("reports the exact scene spec path when archive validation fails", () => {
+    const value = product();
+    value.collection.items[0].visuals = [{
+      id: "visual", kind: "learning_ui", label: "Vektor", description: "Arah vektor", learningObjective: "Kenali arah.",
+      ui: { blocks: [{ type: "scene_3d", spec: {
+        defaultView: "front", points: [{ position: [0, 0, 0] }], summary: "Proyeksi",
+      } }] },
+      staticFallback: { type: "text", summary: "Proyeksi", content: "Pilih tampilan." },
+    }];
+    expect(parseProductBundle(files(rehash(value)))).toEqual({ success: false, issues: [{
+      code: "BUNDLE_ENTITY_INVALID", path: "products.json[0].collection.items.0.visuals.0.ui.blocks.0.spec.defaultView",
+      message: expect.stringContaining("3d"),
+    }] });
+  });
   test("isolates profiles and rejects mismatched identity, hash and unlocked sources", () => {
     expect(codes(parseProductBundle(files(product(), "product-bundle.v2")))).toContain("PRODUCT_V5_PROFILE_MISMATCH");
     expect(codes(parseProductBundle(files(product(), "product-bundle.v4")))).toContain("PRODUCT_V5_PROFILE_MISMATCH");

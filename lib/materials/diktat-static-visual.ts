@@ -10,6 +10,7 @@ import { initialSceneState, sceneValue } from "./interactive-scene";
 import { buildDiktatVisualSnapshot } from "./diktat-visual-snapshot";
 export { buildDiktatVisualSnapshot, DIKTAT_STATIC_VISUAL_RENDERER } from "./diktat-visual-snapshot";
 import { renderDiktatSceneSvg } from "./diktat-scene-svg";
+import { distinctVisualTitle } from "@/lib/assessment-ui-sdk/schema";
 import { renderLearningUiStatic } from "./learning-ui-static";
 
 export interface DiktatSourceFigureAsset { bytes: Uint8Array; mimeType: "image/png" | "image/jpeg"; sourceChecksum: string; attribution?: string }
@@ -70,16 +71,55 @@ function plot(groups: { label: string; points: { x: number; y: number | null }[]
   }
   return svg(content, 345) + `<div style="font-size:14px;line-height:1.8">${groups.filter(group => group.label).map((group, index) => `<p style="color:${colors[index % colors.length]}">${prose(group.label)}</p>`).join("")}${(functionSpec?.pointMarkers ?? []).map(marker => `<p>${prose(marker.label)}: ${math(`(${scientificNumberToLatex(marker.x)},${scientificNumberToLatex(marker.y)})`)} (${marker.kind === "open" ? "terbuka" : "tertutup"})</p>`).join("")}</div>`;
 }
-export function renderDiktatStaticVisual(input: VisualSpec, assets: DiktatSourceFigureAssets = {}, renderMarkdown?: (markdown: string) => string): string {
+const sentences = new Intl.Segmenter("id", { granularity: "sentence" });
+const collapseWhitespace = (text: string) => text.trim().replace(/\s+/g, " ");
+
+/** Compare prose within one figure and its pin, leaving structured Markdown intact. */
+function visualPrintProse(title: string) {
+  const paragraphs = new Set<string>();
+  const renderedSentences = new Set<string>();
+  return (text: string, markdown = false) => {
+    if (markdown && /(?:^|\n)\s{0,3}(?:```|~~~|\$\$|\\\[)/.test(text)) return text;
+    return text.split(/\n[ \t]*\n/).flatMap(paragraph => {
+      const heading = paragraph.match(/^#{1,6}[ \t]+([^\n]+?)\s*$/)?.[1];
+      const key = collapseWhitespace(paragraph);
+      if (!key || !distinctVisualTitle(heading ?? key, title) || paragraphs.has(key)) return [];
+      paragraphs.add(key);
+      // Keep offsets so sentence boundaries never split inline math.
+      const proseForSegmentation = paragraph.replace(/(?<!\\)\$(?:\\.|[^$\\\r\n])+\$|\\\(.*?\\\)/g, formula => "X".repeat(formula.length));
+      if (markdown && /(?:^|\n)\s*(?:[#>|]|[-+*]\s|\d+[.)]\s)|[\[\]_`*<>]/.test(proseForSegmentation)) return [paragraph];
+      if (splitScientificText(proseForSegmentation).some(segment => segment.type !== "text")) return [paragraph];
+      const chunks = Array.from(sentences.segment(proseForSegmentation));
+      const unique = chunks.map(({ index, segment }) => paragraph.slice(index, index + segment.length).trim()).filter(sentence => {
+        const key = collapseWhitespace(sentence);
+        if (!key || !distinctVisualTitle(key.replace(/[.!?]+$/, ""), title) || renderedSentences.has(key)) return false;
+        renderedSentences.add(key);
+        return true;
+      });
+      if (unique.length === chunks.length) return [paragraph];
+      return unique.length ? [unique.join(" ")] : [];
+    }).join("\n\n");
+  };
+}
+
+export function renderDiktatStaticVisual(input: VisualSpec, assets: DiktatSourceFigureAssets = {}, renderMarkdown?: (markdown: string) => string, options: {
+  staticMarkdown?: string;
+  hideTitle?: boolean;
+} = {}): string {
   const visual = visualSpecSchema.parse(input), snapshot = buildDiktatVisualSnapshot(visual);
+  const uniqueProse = visualPrintProse(visual.label);
+  const renderParagraphs = (text: string) => text.split("\n\n").filter(Boolean).map(paragraph => `<p>${prose(paragraph)}</p>`).join("");
+  const renderProse = (text: string) => renderParagraphs(uniqueProse(text));
   let content: string;
   if (visual.kind === "learning_ui") {
     content = renderLearningUiStatic(visual.ui, {
+      enclosingVisualTitle: visual.label,
       renderMarkdown,
-      renderCanvas: (canvas, title) => renderDiktatStaticVisual({ id: `${visual.id}-canvas`, kind: "learning_canvas", label: title, description: canvas.altText, interactive: false, canvas }, assets, renderMarkdown),
+      renderSummary: renderProse,
+      renderCanvas: (canvas, title, hideTitle) => renderDiktatStaticVisual({ id: `${visual.id}-canvas`, kind: "learning_canvas", label: title, description: canvas.altText, interactive: false, canvas }, assets, renderMarkdown, { hideTitle }),
     });
-    content += `<p>${prose(visual.staticFallback.summary)}</p>`;
-    content += visual.staticFallback.type === "text" ? `<p>${prose(visual.staticFallback.content)}</p>`
+    content += renderProse(visual.staticFallback.summary);
+    content += visual.staticFallback.type === "text" ? renderProse(visual.staticFallback.content)
       : `<table class="diktat-table"><thead><tr>${visual.staticFallback.headers.map(header => `<th>${prose(header)}</th>`).join("")}</tr></thead><tbody>${visual.staticFallback.rows.map(row => `<tr>${row.map(value => `<td>${prose(String(value))}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
   } else if (visual.kind === "epsilon_delta_graph") {
     const delta = deriveEpsilonDelta(visual, visual.defaultEpsilon);
@@ -104,12 +144,11 @@ export function renderDiktatStaticVisual(input: VisualSpec, assets: DiktatSource
     content = renderDiktatSceneSvg(visual, state) + visual.outputs.map(output => {
       let result: string; try { result = String(Number(sceneValue(output.value, state).toPrecision(6))); } catch { result = "tidak tersedia"; }
       return `<p>${prose(output.label)}: ${escape(result)}${output.unit ? ` ${escape(output.unit)}` : ""}</p>`;
-    }).join("") + `<p>${prose(visual.staticFallback.summary)}</p><p>${prose(visual.staticFallback.content)}</p>`;
+    }).join("") + renderProse(visual.staticFallback.summary) + renderProse(visual.staticFallback.content);
   } else if (visual.kind === "interactive_document") {
     const asset = assets[`interactive_document:${visual.printSha256}`];
     if (!asset || asset.mimeType !== "image/png" || asset.bytes.byteLength !== visual.printBytes || createHash("sha256").update(asset.bytes).digest("hex") !== visual.printSha256) throw new Error("DIKTAT_INTERACTIVE_DOCUMENT_ASSET_REQUIRED");
-    content = `<img src="data:image/png;base64,${Buffer.from(asset.bytes).toString("base64")}" alt="${escape(visual.description)}" style="width:100%;height:auto"/><p>${prose(visual.printCaption)}</p>`;
-    if (visual.staticFallback.content.trim() !== visual.printCaption.trim()) content += `<p>${prose(visual.staticFallback.content)}</p>`;
+    content = `<img src="data:image/png;base64,${Buffer.from(asset.bytes).toString("base64")}" alt="${escape(visual.description)}" style="width:100%;height:auto"/>` + renderProse(visual.printCaption) + renderProse(visual.staticFallback.content);
   } else if (visual.kind === "source_figure") {
     const asset = assets[visual.assetId];
     if (!asset || asset.sourceChecksum !== visual.sourceChecksum) throw new Error("DIKTAT_SOURCE_FIGURE_ASSET_REQUIRED");
@@ -155,5 +194,9 @@ export function renderDiktatStaticVisual(input: VisualSpec, assets: DiktatSource
     content += spec.variables.map(variable => `<p>${prose(variable.label)}: ${math(scientificNumberToLatex(variable.defaultValue))}${variable.unit ? math(`\\pu{${variable.unit}}`) : ""}</p>`).join("");
   }
   content = content.replaceAll('id="static-arrow"', `id="static-arrow-${snapshot.visualHash}"`).replaceAll('url(#static-arrow)', `url(#static-arrow-${snapshot.visualHash})`).replaceAll('id="vector-arrow"', `id="vector-arrow-${snapshot.visualHash}"`).replaceAll('url(#vector-arrow)', `url(#vector-arrow-${snapshot.visualHash})`);
-  return `<figure class="diktat-static-visual" data-visual-id="${escape(visual.id)}" data-renderer="${snapshot.rendererVersion}" data-visual-hash="${snapshot.visualHash}" data-state-hash="${snapshot.stateHash}"><figcaption>${prose(visual.label)}</figcaption>${content}<p>${prose(visual.description)}</p></figure>`;
+  const description = renderProse(visual.description);
+  const staticMarkdown = options.staticMarkdown && uniqueProse(options.staticMarkdown, true);
+  const caption = options.hideTitle ? "" : `<figcaption>${prose(visual.label)}</figcaption>`;
+  return `<figure class="diktat-static-visual" data-visual-id="${escape(visual.id)}" data-renderer="${snapshot.rendererVersion}" data-visual-hash="${snapshot.visualHash}" data-state-hash="${snapshot.stateHash}">${caption}${content}${description}</figure>`
+    + (staticMarkdown ? (renderMarkdown ?? renderParagraphs)(staticMarkdown) : "");
 }

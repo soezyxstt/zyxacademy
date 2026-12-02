@@ -103,7 +103,7 @@ const visualVariants = [
   z.object({ ...visualBase, type: z.literal("interactive_visual"), kind: z.literal("statics"), spec: staticsSchema }).strict(),
   z.object({ ...visualBase, type: z.literal("interactive_visual"), kind: z.literal("thermo"), spec: thermoSchema }).strict(),
 ] as const;
-const safeBlock: z.ZodType<AssessmentUiBlockInput> = z.lazy(() => z.union([
+const safeBlock: z.ZodType<AssessmentUiBlockInput> = z.lazy(() => z.discriminatedUnion("type", [
   z.object({ ...blockBase, type: z.literal("markdown"), content: prose }).strict(),
   z.object({ ...blockBase, type: z.literal("formula_card"), title: label.optional(), latex: z.string().trim().min(1).max(2000), note: prose.trim().min(1).optional() }).strict(),
   z.object({ ...blockBase, type: z.literal("callout"), title: label.optional(), tone: z.enum(["info", "tip", "warning", "formula", "mistake"]), content: prose }).strict(),
@@ -111,7 +111,7 @@ const safeBlock: z.ZodType<AssessmentUiBlockInput> = z.lazy(() => z.union([
   z.object({ ...blockBase, type: z.literal("steps"), title: label.optional(), collapsible: z.boolean().optional(), steps: z.array(z.object({ ...blockBase, title: label, summary: label.optional(), blocks: z.array(safeBlock).min(1).max(16) }).strict()).min(1).max(16) }).strict(),
   z.object({ ...visualBase, type: z.literal("graph"), spec: canvasSchema }).strict(),
   z.object({ ...visualBase, type: z.literal("scene_3d"), spec: scene3dSpecSchema }).strict(),
-  ...visualVariants,
+  z.discriminatedUnion("kind", visualVariants),
 ]));
 
 /** The authoring and AI surfaces share a data-only subset of the assessment renderer. */

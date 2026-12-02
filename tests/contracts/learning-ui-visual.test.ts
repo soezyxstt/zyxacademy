@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { parseCanonicalDiktatMarkdownToHtml } from "@/lib/bundle/product-diktat-pdf";
 import { z } from "zod";
 import * as planck from "planck";
 import { learningUiVisualSpecSchema, visualSpecSchema } from "@/lib/materials/visual-contract";
@@ -122,6 +123,32 @@ describe("Persistent learning UI visuals", () => {
     expect(html).toContain("Taksiran volume");
     expect(html).not.toContain("<canvas");
     expect(html).not.toContain("NaN");
+  });
+
+  test("print keeps one matching heading and only unique fallback and pin prose", () => {
+    const visual = learningUiVisualSpecSchema.parse({
+      ...LEARNING_UI_3D, label: "Diagram vektor", description: "Arah panah menunjukkan komponen.",
+      ui: { blocks: [{ type: "scene_3d", title: " DIAGRAM VEKTOR ", spec: {
+        points: [{ position: [1, 1, 0] }], defaultView: "2d", view2d: { title: "diagram vektor" },
+        summary: "Arah panah menunjukkan komponen.",
+      } }] },
+      staticFallback: { type: "text", summary: "Arah panah menunjukkan komponen.", content: "Komponen berubah saat arah berubah." },
+    });
+    const html = renderDiktatStaticVisual(visual, {}, text => parseCanonicalDiktatMarkdownToHtml(text, "Diktat"), {
+      staticMarkdown: "## diagram vektor\n\nKomponen berubah saat arah berubah. Panjang panah menunjukkan besar komponen.\n\n- Baca kedua sumbu.",
+    });
+    expect(html.match(/diagram vektor/gi)).toHaveLength(1);
+    expect(html.match(/>Arah panah menunjukkan komponen\.<\/p>/g)).toHaveLength(1);
+    expect(html.match(/Komponen berubah saat arah berubah\./g)).toHaveLength(1);
+    expect(html).toContain("Panjang panah menunjukkan besar komponen.");
+    expect(html).toContain("<li>Baca kedua sumbu.</li>");
+    const withMath = renderDiktatStaticVisual({
+      ...visual, staticFallback: { type: "text", summary: "Model", content: "Besarnya mengikuti $v_x$." },
+    }, {}, text => parseCanonicalDiktatMarkdownToHtml(text, "Diktat"), {
+      staticMarkdown: "Besarnya mengikuti $v_x$. Komponen vertikal mengikuti $v_y$.",
+    });
+    expect(withMath.match(/Besarnya mengikuti/g)).toHaveLength(1);
+    expect(withMath).toContain("Komponen vertikal mengikuti");
   });
 
   test("default-state changes invalidate exact Diktat snapshot pins", () => {

@@ -480,7 +480,12 @@ async function checkChapterUpgrade(entry: LoadedReleaseEntry, releaseEntries: re
   if (entry.base.status === "draft") return;
   if (entry.base.status !== "published") throw new Error("REVISION_ARTICLE_UPGRADE_BASE_NOT_LIVE");
   const { article, diktat } = pair.before;
-  const retiring = diktat ? [article, diktat] : [article];
+  const successorDiktats = new Map(pair.after.standaloneDiktats.map(product => [product.id, product]));
+  const supersededStandalone = pair.before.standaloneDiktats.flatMap(before => {
+    const after = successorDiktats.get(before.id);
+    return after && after.version > before.version ? [{ before, after }] : [];
+  });
+  const retiring = [article, ...(diktat ? [diktat] : []), ...supersededStandalone.map(({ before }) => before)];
   if (releaseEntries.some(({ bundle }) => "products" in bundle && bundle.dependencies.some(edge =>
     edge.upstreamEntityType === "product" && retiring.some(product => product.id === edge.upstreamEntityId && product.version === edge.upstreamVersion),
   ))) throw new Error("REVISION_ARTICLE_UPGRADE_LIVE_DEPENDENCY");
@@ -492,7 +497,7 @@ async function checkChapterUpgrade(entry: LoadedReleaseEntry, releaseEntries: re
     || edge.downstreamVersion !== diktat.version || edge.downstreamHash !== diktat.generationHash)) {
     throw new Error("REVISION_ARTICLE_UPGRADE_LIVE_DEPENDENCY");
   }
-  return { before: pair.before, after: pair.after };
+  return { before: pair.before, after: pair.after, supersededStandalone };
 }
 
 async function installChapterUpgradeAliases(tx: Tx, entry: LoadedReleaseEntry, upgrade: NonNullable<Awaited<ReturnType<typeof checkChapterUpgrade>>>, actorId: string) {
@@ -502,13 +507,17 @@ async function installChapterUpgradeAliases(tx: Tx, entry: LoadedReleaseEntry, u
     actorId, rootId: entry.lineage.rootImportId, courseId: entry.scope.courseId, chapterId: entry.scope.chapterId,
     sourceImportId: entry.base.id, sourceChecksum: entry.base.checksum, sourceBundleVersion: 4,
     targetImportId: entry.row.id, targetChecksum: entry.row.checksum,
-    pairs: (["article", "diktat"] as const).flatMap(kind => {
-      const before = upgrade.before[kind], after = upgrade.after[kind];
-      if (!before || !after) return [];
-      return [{ kind, logicalId: before.id, oldId: productVersionId(before.id, before.version), oldVersion: before.version, oldHash: before.generationHash,
-        ...(kind === "article" ? { oldSlug: old?.slug } : {}),
-        newId: productVersionId(after.id, after.version), newVersion: after.version, newHash: after.generationHash }];
-    }),
+    pairs: [
+      { kind: "article" as const, before: oldArticle, after: upgrade.after.article },
+      ...(upgrade.before.diktat && upgrade.after.diktat
+        ? [{ kind: "diktat" as const, before: upgrade.before.diktat, after: upgrade.after.diktat }]
+        : []),
+      ...upgrade.supersededStandalone.map(pair => ({ kind: "diktat" as const, ...pair })),
+    ].map(({ kind, before, after }) => ({
+      kind, logicalId: before.id, oldId: productVersionId(before.id, before.version), oldVersion: before.version, oldHash: before.generationHash,
+      ...(kind === "article" ? { oldSlug: old?.slug } : {}),
+      newId: productVersionId(after.id, after.version), newVersion: after.version, newHash: after.generationHash,
+    })),
     progressEvidence: computeChapterProgressEvidence(productBundle(entry.baseBundle), productBundle(entry.bundle)),
   });
 }

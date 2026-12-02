@@ -4,7 +4,7 @@ import { scene3dSpecSchema, parseSafeLearningUiSpec, type Scene3dSpec } from "@/
 import { buildSceneFrame, effectiveScenePlane, revolutionPoint } from "@/lib/assessment-ui-sdk/scene-3d-geometry";
 import { buildCollisionTimeline, sampleCollision } from "@/lib/assessment-ui-sdk/scene-3d-collision";
 import { defaultSceneParameters, kineticEnergy, resolveScene, revolutionSlices, sceneNumber } from "@/lib/assessment-ui-sdk/scene-3d-model";
-import { DEFAULT_SCENE_CAMERA, projectScene } from "@/lib/assessment-ui-sdk/scene-3d-projection";
+import { DEFAULT_SCENE_CAMERA, projectScene, SCENE_HEIGHT, SCENE_WIDTH } from "@/lib/assessment-ui-sdk/scene-3d-projection";
 import { renderLearningUiScene3d, renderLearningUiStatic } from "@/lib/materials/learning-ui-static";
 import { buildDiktatVisualSnapshot } from "@/lib/materials/diktat-visual-snapshot";
 import { parseLegacyScene3d } from "@/components/course/assessment-ui-sdk/legacy-scene-3d";
@@ -333,6 +333,42 @@ describe("shared geometry and simulations", () => {
     const sphere = (frame: ReturnType<typeof at>) => frame.drawing.find(mark => mark.kind === "ball");
     expect(sphere(middle)).not.toEqual(sphere(start));
     expect(middle.drawing.some(mark => mark.kind === "line" && mark.dashed)).toBe(true);
+  });
+
+  test("fits a wide vector into the default 3D viewport with room for annotations", () => {
+    const { spec, parameters, model, time } = initial({
+      vectors: [{ from: [-3, 0, 0], to: [3, 0, 0], label: "Vektor" }], summary: "Vektor mendatar",
+    });
+    const frame = buildSceneFrame(spec, model, parameters, time, { view: "3d" });
+    const vector = projectScene(frame, "3d", "xy", false).drawing.find(mark => mark.kind === "line");
+    if (vector?.kind !== "line") throw new Error("Expected vector");
+    const [from, to] = vector.points.split(" ").map(point => Number(point.split(",")[0]));
+    expect((to - from) / SCENE_WIDTH).toBeGreaterThan(0.65);
+    expect((to - from) / SCENE_WIDTH).toBeLessThanOrEqual(0.75);
+  });
+
+  test("deduplicates labels on the XZ plane and nudges distinct overlapping labels", () => {
+    const { spec, parameters, model, time } = initial({
+      points: [
+        { position: [1, 0, 1], label: "Vektor A" },
+        { position: [1, 1, 1], label: "Vektor A" },
+        { position: [1, 2, 1], label: "Vektor B" },
+        { position: [0, 0, 0] },
+      ],
+      summary: "Proyeksi pada bidang XZ",
+    });
+    const frame = buildSceneFrame(spec, model, parameters, time, { view: "2d", plane: "xz" });
+    const { labels } = projectScene(frame, "2d", "xz", false);
+    expect(labels.map(label => label.label)).toEqual(["Vektor A", "Vektor B"]);
+    expect(labels).toEqual(projectScene(frame, "2d", "xz", false).labels);
+    const [first, second] = labels;
+    expect(Math.abs(first.y - second.y)).toBeGreaterThanOrEqual(20);
+    for (const { x, y, width, height } of labels) {
+      expect(x - width / 2).toBeGreaterThanOrEqual(0);
+      expect(x + width / 2).toBeLessThanOrEqual(SCENE_WIDTH);
+      expect(y - 14).toBeGreaterThanOrEqual(0);
+      expect(y - 14 + height).toBeLessThanOrEqual(SCENE_HEIGHT);
+    }
   });
 
   test("orthographic planes are independent of orbit and reveal plane-dependent coordinates", () => {

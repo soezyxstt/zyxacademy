@@ -144,7 +144,7 @@ export function compileProductDiktatHtml(source: ProductDiktatRenderSource): str
       if (part.kind === "visual_ref") {
         const visual = visuals.find((visual) => visual.id === part.visualId);
         if (!visual) throw new Error("DIKTAT_VISUAL_SOURCE_MISSING");
-        return renderDiktatStaticVisual(visual, source.staticFigureAssets, text => parseCanonicalDiktatMarkdownToHtml(text, source.diktat.title)) + parseCanonicalDiktatMarkdownToHtml(part.staticMarkdown, source.diktat.title);
+        return renderDiktatStaticVisual(visual, source.staticFigureAssets, text => parseCanonicalDiktatMarkdownToHtml(text, source.diktat.title), { staticMarkdown: part.staticMarkdown });
       }
       const markerMap = new Map<string, string>();
       const markdown = withoutRepeatedDocumentHeading(materializeAuthoredDiktat([{ ...unit, parts: [part] }])).replace(/<!-- visual:([^>]+) -->/g, (_marker, id: string) => {
@@ -204,8 +204,12 @@ li { margin-bottom: 1mm; padding-left: .5mm; break-inside: avoid; }
 .diktat-table { width: 100%; border-collapse: collapse; font-size: 10pt; }
 .diktat-table th, .diktat-table td { border-bottom: 1px solid #cbd5e1; padding: 1.5mm 2mm; vertical-align: top; }
 .diktat-table th { background: #e8edf5; color: #002B49; text-align: left; }
-.diktat-static-visual { margin: 3mm 0; break-inside: avoid; }
-.diktat-static-visual figcaption { color: #002B49; font-weight: 700; margin-bottom: 1.5mm; }
+.diktat-static-visual { margin: 2mm 0; break-inside: avoid; }
+.diktat-static-visual .diktat-static-visual { margin: 1mm 0; }
+.diktat-static-visual p { margin-bottom: 1.4mm; }
+.diktat-static-visual > :last-child { margin-bottom: 0; }
+.diktat-static-visual h4 { margin: 1.5mm 0 1mm; font-size: 10.8pt; }
+.diktat-static-visual figcaption { color: #002B49; font-weight: 700; margin-bottom: 1mm; }
 .diktat-static-visual > svg, .diktat-static-visual img { display: block; max-width: 100%; height: auto; }
 .misconception-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm; margin: 2mm 0; break-inside: avoid; }
 .box-misconception, .box-correction { padding: 2mm; border-left: 2px solid #cf5127; }

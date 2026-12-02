@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -8,6 +8,7 @@ import * as schema from "@/db/schema";
 import { computeIdeaBundleChecksum, serializeDeterministically, validateIdeaBundle, type ValidatedIdeaBundle } from "@/lib/bundle/idea-bundle-v2";
 import { computeProductBundleChecksum, parseProductBundle, productEntitySchema, type ProductBundleValidation, type ProductEntity, type ProductDependency } from "@/lib/bundle/product-validator";
 import { finalizeProductBundleDraft } from "@/lib/bundle/product-draft";
+import { materializeAuthoredDiktat } from "@/lib/materials/diktat-v4";
 import { productVersionId } from "@/lib/bundle/product-identity";
 import { parseAdmittedProductBundle } from "@/lib/bundle/product-staged-worker";
 import { buildLocalVerificationFixture } from "../../scripts/authoring/local-verification-fixture";
@@ -234,18 +235,21 @@ beforeEach(async () => {
   await approveIdea("v4-idea-live", ideaArchive.bundle.canonicalChecksum);
   await publishIdeaBundle({ importId: "v4-idea-live", publishedBy: actorId, expectedRevision: ideaArchive.bundle.canonicalChecksum });
   checkpoint("Idea baseline published");
-  const article = initialProduct.bundle.products.find(product => product.productType === "article")!;
+}, 30000);
+
+async function publishBaseline(archive = initialProduct) {
+  const article = archive.bundle.products.find(product => product.productType === "article")!;
   if (article.productType !== "article") throw new Error("FIXTURE_ARTICLE_REQUIRED");
   for (const [index, section] of article.sections.entries()) if (section.learningSectionId) await testDb.insert(schema.bagianPembelajaran).values({ id: section.learningSectionId, mataKuliahId: "course-physics", babId: "chapter-kinematics", stableKey: section.learningSectionId, title: section.title, slug: section.slug, orderIndex: index + 1, learningObjective: section.learningObjective });
-  const staged = await stageProductBundle({ runId: "v4-initial-run", bundleId: initialProduct.bundle.manifest.bundleId, courseId: initialProduct.bundle.manifest.courseId, checksum: initialProduct.bundle.checksum, bytes: initialProduct.bytes, bundle: initialProduct.bundle, requestedBy: actorId });
+  const staged = await stageProductBundle({ runId: "v4-initial-run", bundleId: archive.bundle.manifest.bundleId, courseId: archive.bundle.manifest.courseId, checksum: archive.bundle.checksum, bytes: archive.bytes, bundle: archive.bundle, requestedBy: actorId });
   liveProductId = staged.importId;
   checkpoint("Product baseline staged");
   const verified = await verify(liveProductId);
   await approveProduct(liveProductId, verified, false);
   checkpoint("Product baseline reviewed");
-  expect((await publishProductBundle({ importId: liveProductId, publishedBy: actorId, expectedRevision: initialProduct.bundle.checksum })).published).toBe(true);
+  expect((await publishProductBundle({ importId: liveProductId, publishedBy: actorId, expectedRevision: archive.bundle.checksum })).published).toBe(true);
   checkpoint("Product baseline published");
-}, 30000);
+}
 
 async function forkChapterUpgrade(base: Awaited<ReturnType<typeof storedBundle>>) {
   const article = base.products.find(product => product.productType === "article")!;
@@ -254,6 +258,9 @@ async function forkChapterUpgrade(base: Awaited<ReturnType<typeof storedBundle>>
   const upgraded = await revisions.patchRevisionDraft({ actorId, kind: "product", importId: fork.importId, expectedRevision: fork.revision, operations: limitChapterUpgrade(article, diktat), responseMode: "compact" });
   return { article, diktat, upgraded };
 }
+
+describe("V4 release with a linked Diktat", () => {
+beforeEach(() => publishBaseline(), 30000);
 
 test("a released V4 chapter upgrade preserves routes, prior progress and independent cards", async () => {
   const base = await storedBundle(liveProductId);
@@ -526,4 +533,54 @@ test("a mixed Idea and V4 release verifies the exact prospective graph before at
   expect(current.plan.planHash).toBe(verified.plan.planHash);
   const next = await storedBundle(productPatch.importId), diktat = next.products.find(product => product.productType === "diktat")!;
   expect((await testDb.select().from(schema.diktatMateri).where(eq(schema.diktatMateri.id, productVersionId(diktat.id, diktat.version))))[0].fileKey).toBe(verified.selectedKey);
+}, 30000);
+
+});
+
+test.each([false, true])("published chapter upgrade preserves two standalone Diktats (linked Diktat: %s)", async (keepLinked) => {
+  const bundle = initialProduct.bundle;
+  const article = bundle.products.find(product => product.productType === "article")!;
+  const linked = bundle.products.find(product => product.productType === "diktat")!;
+  const { sourceArticleId, sourceArticleVersion, sourceArticleHash, generationHash: _hash, ...unlinked } = linked;
+  expect(sourceArticleId).toBe(article.id);
+  expect(sourceArticleVersion).toBe(article.version);
+  expect(sourceArticleHash).toBe(article.generationHash);
+  const standalone = ["notes-a", "notes-b"].map(id => {
+    const units = [{ id: `${id}-unit`, ideaIds: linked.ideaLinks.map(link => link.id),
+      parts: [{ id: `${id}-text`, kind: "markdown" as const, markdown: "Bandingkan hubungan kedua besaran pada grafik." }] }];
+    const body = { ...unlinked, id, units, contentMarkdown: materializeAuthoredDiktat(units) };
+    return productEntitySchema.parse({ ...body, generationHash: generationHash(body) });
+  });
+  const dependencies = bundle.dependencies.filter(edge => keepLinked || edge.downstreamEntityId !== linked.id);
+  const ideaPin = bundle.dependencies.find(edge => edge.downstreamEntityId === linked.id && edge.upstreamEntityType === "idea")!;
+  const archive = productArchive(bundle, "v4-release-multi-diktat",
+    [...bundle.products.filter(product => keepLinked || product.id !== linked.id), ...standalone],
+    [...dependencies, ...standalone.map(product => ({ ...ideaPin, id: `idea-${product.id}`, downstreamEntityId: product.id, downstreamHash: product.generationHash }))]);
+  await publishBaseline(archive);
+  const base = await storedBundle(liveProductId);
+  const fork = await revisions.createRevisionDraft({ actorId, kind: "product", baseImportId: liveProductId, expectedRevision: base.checksum,
+    entityIds: [article.id, ...(keepLinked ? [linked.id] : [])], responseMode: "compact" });
+  const upgraded = await revisions.patchRevisionDraft({ actorId, kind: "product", importId: fork.importId, expectedRevision: fork.revision,
+    operations: limitChapterUpgrade(article, keepLinked ? linked : undefined), responseMode: "compact" });
+  const candidate = await storedBundle(upgraded.importId);
+  expect(candidate.products.filter(product => product.productType === "diktat")).toHaveLength(keepLinked ? 3 : 2);
+  await approveProduct(upgraded.importId, await verify(upgraded.importId), true);
+  const release = { actorId, entries: [{ importId: upgraded.importId, expectedRevision: upgraded.revision }] };
+  const plan = await revisions.planRevisionRelease(release);
+  expect(plan.blockers).toEqual([]);
+  expect((await revisions.publishRevisionRelease({ ...release, expectedPlanHash: plan.planHash })).published).toBe(true);
+  expect((await rowFor(liveProductId)).status).toBe("withdrawn");
+  for (const previous of standalone) {
+    const current = candidate.products.find(product => product.id === previous.id);
+    expect(current).toMatchObject({ productType: "diktat", version: previous.version + 1 });
+    expect(current).not.toHaveProperty("sourceArticleId");
+    if (previous.productType !== "diktat" || !current) throw new Error("FIXTURE_DIKTAT_REQUIRED");
+    expect(current).toMatchObject({ units: previous.units, contentMarkdown: previous.contentMarkdown });
+    const oldId = productVersionId(previous.id, previous.version), newId = productVersionId(current.id, current.version);
+    expect(await resolveChapterReadingAlias(article.courseId, oldId, () => true)).toBe(newId);
+    const [row] = await testDb.select().from(schema.diktatMateri).where(eq(schema.diktatMateri.id, newId));
+    expect(row).toMatchObject({ status: "published", fileKey: expect.any(String) });
+  }
+  expect(await resolveChapterReadingAlias(article.courseId, productVersionId(article.id, article.version), () => true))
+    .toBe(productVersionId(article.id, article.version + 1));
 }, 30000);

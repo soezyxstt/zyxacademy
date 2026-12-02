@@ -1,3 +1,4 @@
+import { learningUiVisualSpecSchema } from "@/lib/materials/visual-contract";
 import { expect, test } from "bun:test";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -211,6 +212,24 @@ test("the Article upgrade patch accepts only a stable Article target and normal 
     expect(data(await h.call("patch_revision", { ...input(), operations: [invalid] })).error).toBe("REVISION_INPUT_INVALID");
   }
   expect(h.calls).toHaveLength(1);
+});
+
+test("revision MCP reports the concrete nested scene validation field", async () => {
+  const invalid = learningUiVisualSpecSchema.safeParse({
+    id: "vectors", kind: "learning_ui", label: "Vektor", description: "Dua vektor", learningObjective: "Bandingkan vektor",
+    ui: { blocks: [{ type: "collapsible", title: "Model", blocks: [{ type: "scene_3d", spec: {
+      defaultView: "front", points: [{ position: [0, 0, 0] }], summary: "Proyeksi",
+    } }] }] },
+    staticFallback: { type: "text", summary: "Proyeksi", content: "Pilih tampilan." },
+  });
+  if (invalid.success) throw new Error("Expected invalid scene fixture");
+  const h = harness({ failure: invalid.error });
+  const result = await h.call("patch_revision", { ...input(), operations: [operation] });
+  expect(result).toMatchObject({ isError: true, structuredContent: {
+    error: "REVISION_INPUT_INVALID",
+    issues: [{ path: ["ui", "blocks", 0, "blocks", 0, "spec", "defaultView"], message: expect.stringContaining("3d") }],
+    diagnostics: [{ path: "ui.blocks.0.blocks.0.spec.defaultView", reason: expect.stringContaining("2d") }],
+  } });
 });
 
 test("create, review, history and restore retain distinct draft and historical identities", async () => {
