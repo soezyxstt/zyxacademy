@@ -83,16 +83,19 @@ Jangan mengandalkan koreksi diri intuitif. Jalankan dua lapis verifikasi:
 
    Untuk gaya tutor dan panjang paragraf, audit prosa Artikel per bagian dengan `--scope prose`. Mode ini melewati tabel Markdown dan rumus display untuk analisis narasi. Pemeriksaan tanda pisah tetap mencakup teks masukan di luar pagar kode. Periksa caption cetak, flashcard dan label kontrol sesuai fungsinya, tanpa target rasio sapaan atau panjang prosa Artikel.
 
-   Dari JSON `productDraftInput`, ekstrak bagian Artikel yang dipilih. Ganti `tanda-fungsi` dengan ID bagian dari draft. Contoh memilih part narasi, makna dan syarat rumus, serta alasan dan langkah soal.
+   Dari JSON `productDraftInput`, ekstrak bagian Artikel yang dipilih. Ganti `tanda-fungsi` dengan ID bagian dari draft. Filter mengambil narasi, makna dan syarat untuk rumus, relasi, dan simbol, serta prosa soal termasuk alasan dan syarat tiap langkah.
 
    ```bash
    set -o pipefail
    jq -er --arg section tanda-fungsi '
      def prose:
        if .kind == "markdown" then .markdown
-       elif .kind == "math_unit" then .meaningMarkdown, .conditionsMarkdown
+       elif .kind == "math_unit" then
+         .meaningMarkdown, .conditionsMarkdown,
+         ((.relations[]?, .symbolDefinitions[]?) | .meaningMarkdown, .conditionsMarkdown)
        elif .kind == "worked_example" then
-         .problemMarkdown, (.steps[] | .operationMarkdown, .reasonMarkdown, (.parts[]? | prose)),
+         .problemMarkdown,
+         (.steps[] | .operationMarkdown, .reasonMarkdown, .conditionsMarkdown, (.parts[]? | prose)),
          .verificationMarkdown
        else empty end;
      [.products[] | select(.productType == "article") | .sections[] |

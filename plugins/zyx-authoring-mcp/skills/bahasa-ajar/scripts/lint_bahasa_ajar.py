@@ -58,11 +58,13 @@ LOCATIVE_LEAD_IN_RE = re.compile(
     r"(?:^[\s\"“‘'«(]*$|[:\"“‘«]\s*$|"
     r"\b(?:cari(?: tahu)?|lihat|amati|cek|periksa|pilih|tentukan|tebak|tanya|"
     r"bertanya|tahu|ketahui|ingat|jelaskan|tunjukkan|perhatikan|pikirkan|"
-    r"mencari(?: tahu)?|melihat|menentukan|mengetahui|diketahui)\s*$)",
+    r"mencari(?: tahu)?|melihat|menentukan|mengetahui|diketahui|"
+    r"tahukah(?:\s+(?:kamu|kalian|kita|anda))?)\s*$)",
     re.IGNORECASE,
 )
+# Batasi pengantar pertanyaan hingga koma pertama.
 LOCATIVE_QUESTION_FRAME_RE = re.compile(
-    r"^(?:dalam|dengan|jadi|jika|kalau|lalu|menurut|nah|pada|sekarang|setelah)\b.*?, $",
+    r"(?:dalam|dari|dengan|jadi|jika|kalau|lalu|menurut|nah|pada|sekarang|setelah)\b[^,]*,\s*",
     re.IGNORECASE,
 )
 
@@ -286,7 +288,7 @@ def lint_text(raw_text: str, *, scope: str = "document") -> dict[str, Any]:
                 after = sent[match.end():]
                 if LOCATIVE_LEAD_IN_RE.search(before) or (
                     sent.endswith("?") and (
-                        LOCATIVE_QUESTION_FRAME_RE.match(before) or after.strip() == "?"
+                        LOCATIVE_QUESTION_FRAME_RE.fullmatch(before) or after.strip() == "?"
                     )
                 ):
                     continue

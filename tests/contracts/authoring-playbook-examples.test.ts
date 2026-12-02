@@ -101,11 +101,12 @@ test("the documented flashcard patch builds a card with exact Idea and source pi
   });
   if (!("products" in result.bundle)) throw new Error("Expected Product bundle");
   const card = result.bundle.products.find(product => product.id === "kartu-gradien");
-  expect(card?.productType).toBe("flashcard");
-  const pins = result.bundle.dependencies.filter(pin => pin.downstreamEntityId === card?.id);
+  if (!card) throw new Error("Expected the kartu-gradien flashcard");
+  expect(card.productType).toBe("flashcard");
+  const pins = result.bundle.dependencies.filter(pin => pin.downstreamEntityId === card.id);
   expect(pins.map(pin => [pin.upstreamEntityType, pin.upstreamHash, pin.downstreamHash])).toEqual([
-    ["idea", "b".repeat(64), card?.generationHash],
-    ["source_material", "c".repeat(64), card?.generationHash],
+    ["idea", "b".repeat(64), card.generationHash],
+    ["source_material", "c".repeat(64), card.generationHash],
   ]);
 });
 
