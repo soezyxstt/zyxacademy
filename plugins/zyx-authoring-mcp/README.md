@@ -2,7 +2,9 @@
 
 This package connects an MCP host to one explicitly named Zyx environment. Focused skills route academic authoring, content revisions, blogs, forms, media and recovery to the server's current capabilities.
 
-Release 0.7.0 adds a chapter bundle blueprint, stable-ID revision examples, clearer STEM visual recipes and a prose-aware Indonesian linter. Check the server, published package, immutable skill pin and installed host separately.
+Release 0.7.1 adds placement rules for region, origin and tick labels on 2D plots and scene projections.
+
+Release 0.7.0 added a chapter bundle blueprint, stable-ID revision examples, clearer STEM visual recipes and a prose-aware Indonesian linter. Check the server, published package, immutable skill pin and installed host separately.
 
 Release 0.5.9 added authoring guidance for the shared UI SDK in Articles and Diktats: structured steps, formulas, graphs, 3D scenes and typed simulations through `learning_ui`, with a meaningful static fallback. Read the live visual contract before using a block; this Product wrapper has stricter limits than quiz UI. Quiz/tryout skills use the same block vocabulary through their existing fields, while flashcards and standalone V5 solution collections keep their own schemas.
 
@@ -19,7 +21,7 @@ For a local MCP snapshot, render an environment package with `scripts/configure_
 
 - Environment: `staging`
 - Plugin ID: `zyx-stg`
-- Release version: `0.7.0`
+- Release version: `0.7.1`
 - Bootstrap protocol: `1`
 - MCP server ID: `zyx-stg`
 - Endpoint: `https://staging.zyxacademy.com/api/mcp/authoring`

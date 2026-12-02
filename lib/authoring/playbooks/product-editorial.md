@@ -153,6 +153,12 @@ Default to `scene_3d` and author a meaningful built-in 3D/2D toggle on every sce
 
 Use a directly planar visual when depth adds no insight. Use a `graph` for a number line or changing scalar relationship, `geometry_2d` for planar constructions, `interactive_scene` for parameterized planar motion or state, and supported flowcharts and tables for abstract structure or comparison. Record why a nonvisual representation suffices where applicable.
 
+For `interactive_scene`, `geometry_2d` and plots in `scene_3d.view2d`, apply these label rules:
+
+- Center short region labels such as **Di atas** and **Di bawah** at the interior centroid of the shaded polygon. For a triangle use `((x1+x2+x3)/3, (y1+y2+y3)/3)`. Recompute from the current vertices when they move. Keep the entire label box inside the shaded region, clear of axes, curves, diagonals and boundaries. Use a legend or caption when the centroid is outside a concave polygon, the text will not fit, or automatic placement cannot meet the rule.
+- Keep the rendered boxes of the origin label `0` and tick labels such as `2` or `b` at least 12 `viewBox` units from the edge of the relevant axis stroke. Check both strokes near the origin. Set `textAnchor: "end"` on labels left of the y-axis where supported. If the schema has fixed alignment, account for the full text width in supported coordinates or use a caption for labels whose positions cannot be authored.
+- Place parameter labels `b`, `a` and `x_0` next to their actual tick. Bind each moving label and tick to the same position along the axis and offset the label perpendicular to it. Keep labels concise and check min/default/max parameter states, combinations prone to collisions and the default print snapshot. Require zero overlap between labels and axes, curves or other labels in those checks.
+
 Diktat uses the same registry, with `staticMarkdown` and the derived default-state snapshot. Print expands all reasoning steps, draws supported geometry and includes model data. Chart data and flowchart links become tables. Put default values and the teaching takeaway in the visual's `staticFallback`. Give the Diktat `staticMarkdown` a brief cue for reading the snapshot. Keep the two complementary and omit a repeated visual title or explanation. Use logic checks for edits and generate the canonical PDF when final content is ready. Review assumptions, units, motion and initial-state correspondence in the model itself.
 
 1. **`kind: "epsilon_delta_graph"`:**

@@ -216,6 +216,7 @@ describe("authoring skills distribution", () => {
     expect(candidate.catalogs.chatgpt[0].frontmatter.name).toBe("zyx-authoring-stg");
     const { resources } = loadSkillCatalog(candidateRoot, "all");
     const product = resources.get("skill://zyx-authoring/all/zyx-product-bundle-mcp-stg/SKILL.md")!.text!;
+    const visual = resources.get("skill://zyx-authoring/all/visual-teknik-stg/SKILL.md")!.text!;
     const revisions = resources.get("skill://zyx-authoring/all/zyx-content-revisions-stg/SKILL.md")!.text!;
     const idea = resources.get("skill://zyx-authoring/all/zyx-idea-bundle-mcp-stg/SKILL.md")!.text!;
     expect(idea).toContain("Source Pack bersama dapat dipakai");
@@ -230,6 +231,17 @@ describe("authoring skills distribution", () => {
     expect(router).toContain("references/visual-teknik-stg/SKILL.md");
     const productPlaybook = buildPlaybookResponse({ skill: "zyx-product-bundle-mcp" }).instructionsMarkdown;
     for (const required of ["product-bundle.v5", "guided_investigation", "view2d", "math_unit", "visual_ref"]) expect(productPlaybook).toContain(required);
+    for (const guidance of [product, visual, productPlaybook]) {
+      for (const required of [
+        "`interactive_scene`", "`geometry_2d`", "`scene_3d.view2d`", "centroid",
+        "((x1+x2+x3)/3, (y1+y2+y3)/3)",
+        '`textAnchor: "end"`', "`x_0`", "min/default/max",
+      ]) expect(guidance).toContain(required);
+      expect(guidance).toMatch(/12 (?:unit `viewBox`|`viewBox` units)/);
+    }
+    for (const control of ["**Tampilkan alternatif**", "**Reset**", "tombol ikon ringkas sebaris", "`Scene3DViewer`"]) {
+      expect(visual).toContain(control);
+    }
     expect(candidate.source).toHaveProperty("kind", "local-candidate");
     expect(evaluatePlaybookCompatibility({ bootstrapProtocol: release.bootstrapProtocol, pluginVersion: release.version, stage: "product", clientCapabilities: { independentSubagents: true, localArtifactFiles: true, pdfRendering: false } }).status).toBe("compatible");
     expect((await rpc("all", "skills/list", {}, candidateRoot, "staging")).error).toBeDefined();
