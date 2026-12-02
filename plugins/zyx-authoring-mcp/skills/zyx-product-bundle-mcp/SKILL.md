@@ -1,44 +1,45 @@
 ---
 name: zyx-product-bundle-mcp
-description: Membuat Artikel/Diktat V4 dengan visual UI SDK, flashcard dan Pembahasan V5 dari JSON bertipe melalui MCP Zyx. Gunakan setelah Source Pack valid dan Idea published; ikuti kontrak live, padanan cetak dan review revisi tepat. Soal asesmen memakai workflow terpisah.
+description: Membuat Artikel V5 dengan guided investigation, Diktat V4, flashcard dan Pembahasan mandiri V5 melalui MCP Zyx. Gunakan setelah Source Pack valid dan Idea published; ikuti kontrak live, padanan cetak dan review revisi tepat. Soal asesmen memakai workflow terpisah.
 ---
 
 # Zyx Product Bundle MCP
 
 <!-- BEGIN:environment-connection -->
-Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.5.10"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
+Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.6.0"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
 
 Panggil nama tool dari `tools/list`. Nama bertitik di skill ini merujuk ke operasi; nama panggilan biasanya mengganti titik dengan `_`, seperti `admin_environment`. Pengecualian: `authoring.get_solution_collection_review_context` memakai `authoring_solution_review_context`. Pertahankan nama bertitik pada argumen `operation` serta identitas konfirmasi dan receipt.
 <!-- END:environment-connection -->
 
 Jika akses kedaluwarsa atau izin kurang, ikuti [pemulihan koneksi](../zyx-operation-recovery/SKILL.md#koneksi-oauth) pada environment yang sama. Refresh OAuth tidak memperbarui bootstrap atau run authoring.
 
-## V5 Articles: author a real investigation
+## Artikel V5 dan Diktat V4
 
-When V5 is requested for Articles, select `schemaVersion: "article.v5"` on every Article in the typed draft. In a raw archive, use `product-bundle.v5`. A V5 learning bundle may include V4 Diktats and flashcards; a solution collection always has its own separate V5 bundle. Never relabel existing bytes.
+Gunakan `schemaVersion: "article.v5"` pada setiap Artikel baru. Arsip memakai `product-bundle.v5` dan boleh berisi `diktat.v4` serta flashcard atau set yang diminta. Diktat V4 dan flashcard tanpa Artikel memakai `product-bundle.v4`. Pembahasan soal `solution_collection` memakai profil V5 mandiri dengan review per item. `article.v4` tetap tersedia untuk kompatibilitas konten lama.
 
-A `guided_investigation` block teaches a concept in four authored parts, in order:
-1. `markdown`: ask for a concrete prediction; identify the parameter or feature to inspect.
-2. `visual_ref`: link to an admitted, accessible model. Prefer manipulable 3D for a spatial relationship; never use 3D just for decoration.
-3. `markdown`: explain what changes and why, including a nonvisual way to infer the same result.
-4. `worked_example`: lead from the observation through sourced reasoning, typed math as applicable, and an independent check. Include units, a limiting case or a numerical countercheck where appropriate.
+Sertakan minimal satu blok `guided_investigation` dengan tepat empat `parts`, berurutan:
 
-Verify the exact learning revision; inspect the reader on mobile and desktop, test actual controls, math and fallback. Have a separate reviewer check the content before publication. For a paired Diktat retain PDF gates; for UTS/UAS retain explicit exam scope. The existing ordered-parts marker denotes its codec only; the stored payload retains the actual Article schema. Older profiles remain readable. Do not use solution collection approval tools for a V5 Article.
+1. `markdown` meminta prediksi konkret. Sebut kontrol atau gejala yang akan diamati.
+2. `visual_ref` menunjuk model interaktif di registry. Utamakan 3D dengan tampilan 2D tertaut sesuai panduan di bawah.
+3. `markdown` menafsirkan hasil dan menjelaskan sebabnya. Beri cara menyimpulkan hubungan yang sama dari teks, rumus atau tabel.
+4. `worked_example` menghubungkan pengamatan dengan penalaran, langkah bersumber dan pemeriksaan independen, seperti substitusi balik atau kasus batas.
+
+Ikuti [bahasa-ajar](../bahasa-ajar/SKILL.md). Pakai suara tutor sebaya, `kamu` dan `kita`, intuisi konkret sebelum istilah atau rumus. Satu paragraf menangani satu ide dalam 2 sampai 4 kalimat, sekitar 25 sampai 65 kata. Pisahkan formula dan keputusan baru, sebut nama kontrol dan hasil yang perlu diamati, lalu jelaskan syarat dan satuan. Buang pengantar yang mengulang dan kalimat pengisi. Gunakan nol tanda pisah panjang atau sedang.
 
 ## Mulai dari kontrak aktif
 
-1. Panggil `workflow.get_playbook` pada awal tahap dan saat melanjutkan sesi: `skill: "zyx-product-bundle-mcp"`, `stage: "product"`, `bootstrapProtocol: 1`, `pluginVersion: "0.5.10"`. Isi `clientCapabilities.independentSubagents`, `localArtifactFiles` dan `pdfRendering` sesuai kemampuan nyata. Tahap Product memerlukan subagent independen; jangan menyatakan kemampuan yang tidak ada.
+1. Panggil `workflow.get_playbook` pada awal tahap dan saat melanjutkan sesi: `skill: "zyx-product-bundle-mcp"`, `stage: "product"`, `bootstrapProtocol: 1`, `pluginVersion: "0.6.0"`. Isi `clientCapabilities.independentSubagents`, `localArtifactFiles` dan `pdfRendering` sesuai kemampuan nyata. Tahap Product memerlukan subagent independen; jangan menyatakan kemampuan yang tidak ada.
 2. Baca modul `common/execution`, `product/workflow`, `product/editorial`, `product/quality-rubric`, `product/flashcards` dan `product/derivation-audit` yang dikembalikan. Jika bootstrap gagal atau `compatibility.status` adalah `incompatible`, hentikan authoring dan laporkan `remediation`; jangan menggantinya dengan panduan lokal lama.
 3. Untuk produk baru, pilih scope lewat katalog, lalu mulai atau lanjutkan `idea_product` dengan Source Pack valid dan `bootstrapToken`. Ambil `workflow.get_contract` dengan `runToken` dan bootstrap yang sama. Baca Idea dan learning section published serta sumber/kutipan aktif untuk scope tersebut; cek draft yang ada sebelum membuat yang baru.
 4. Gunakan `productBundle.initialDraft` hanya bila tool itu benar-benar tersedia pada koneksi. Ambil schema `productDraftInput` dari `productBundle.schemaDocuments`: GET `path` pada origin MCP yang sama, cocokkan SHA-256 byte respons dengan `sha256`, lalu simpan untuk revisi kontrak itu. Ambil schema lain hanya saat jenis isi memerlukannya. HTTP 409 atau drift mewajibkan playbook/kontrak segar dan validasi ulang. Katalog tool yang ringkas tidak menggantikan schema isi lengkap.
 
-Gunakan V4 untuk Artikel/Diktat baru. Jika direct draft belum tersedia, ikuti jalur arsip V4 yang diiklankan. Jika preview lokal tidak tersedia, laporkan batas pemeriksaannya; hal itu tidak mengubah dukungan tool draft. Jika server belum mendukung V4, hentikan cabang V4. Jangan menganggap perubahan repositori sudah terpasang pada server atau host.
+Jika direct draft belum tersedia, gunakan jalur arsip untuk profil yang sama jika diiklankan. Jika server belum mendukung Artikel V5 atau field visual yang diperlukan, laporkan batas dukungan pada koneksi aktif. Periksa kemampuan server, versi paket dan katalog host secara terpisah.
 
 ## Ringkasan UTS/UAS lintas bab
 
 Jika kontrak live mengiklankan `productBundle.examReview`, pakai `workflow.start` dengan `workflow: "idea_product"`, bootstrap tahap product, `courseKey`, dan `examScope: { exam: "uts" | "uas", chapterKeys: [...] }`. Gunakan minimal dua kunci bab berbeda dari katalog mata kuliah yang sama, dalam urutan baca. Jangan kirim `chapterKey` tunggal atau satu Source Pack. Sumber dan Idea wajib aktif/published dalam cakupan terpilih; setiap bab perlu diwakili oleh Idea. Ringkasan tidak mengganti materi bab asal.
 
-Buat Artikel atau Diktat V4 sendiri, atau keduanya. Jangan sertakan flashcard atau koleksi V5. Artikel cukup memandu pilihan konsep dan kesalahan umum, bukan menyalin seluruh artikel. Diktat memuat peta topik, rumus beserta syarat, contoh singkat, dan cek akhir. Targetkan 10 sampai 12 halaman fisik; PDF kanonis tidak boleh lewat 15 halaman. Verifikasi jumlah halaman melalui `purpose: "pdf"`. Aturan Diktat bab biasa tetap berlaku.
+Buat Artikel V5, Diktat V4, atau keduanya. Cakupan ujian mendukung kedua produk ini saja. Artikel cukup memandu pilihan konsep dan kesalahan umum, bukan menyalin seluruh artikel. Diktat memuat peta topik, rumus beserta syarat, contoh singkat, dan cek akhir. Targetkan 10 sampai 12 halaman fisik; PDF kanonis tidak boleh lewat 15 halaman. Verifikasi jumlah halaman melalui `purpose: "pdf"`. Aturan Diktat bab biasa tetap berlaku.
 
 ## Susun draft, periksa isi, lalu stage
 
@@ -48,21 +49,21 @@ Simpan JSON `{ "products": [...] }` sesuai `productDraftInput`. Isi jenis, isi b
 - `ideaLinks: [{ id, weight, role }]` opsional harus mencakup tepat seluruh `ideaIds` dan memenuhi aturan bobot. Tanpanya, server memberi bobot rata dan peran `supporting`. Versi serta hash Idea tetap milik server.
 - Artikel dan Diktat boleh berdiri sendiri. Untuk Diktat turunan, sertakan Artikel dalam request yang sama, beri Artikel ID eksplisit, lalu isi `sourceArticleId` dan `sourceElementRefs` unit yang tepat. Server mengikat versi/hash Artikel. Diktat mandiri tidak memerlukan lineage buatan.
 - Flashcard berisi `front`, `back`, satu Idea dan opsional `explanation`/`setId`. Set memberi judul; tanpa `cards`, server mengambil kartu dengan `setId` itu dalam request yang sama. Kartu mandiri dan set kosong tetap sah. Jangan kirim field `atomic` atau versi buatan.
-- Pembahasan V5 mengirim satu `solution_collection` dengan judul dan `items`. Server mengisi ID mekanis serta judul course/bab aktif; ID opsi jawaban tetap eksplisit. Isi provenance soal dan solusi, alasan tiap langkah serta cek jawaban. Jangan campur V5 dengan produk lain.
+- Pembahasan V5 mengirim satu `solution_collection` dengan judul dan `items`. Server mengisi ID mekanis serta judul course/bab aktif; ID opsi jawaban tetap eksplisit. Isi provenance soal dan solusi, alasan tiap langkah serta cek jawaban. Koleksi mandiri harus menjadi satu-satunya produk dalam bundlenya.
 - Susun Artikel dengan `parts` sesuai urutan belajar. Jelaskan makna, syarat, simbol, satuan dan alasan tiap langkah matematika. Diktat memuat ringkasan, rumus penting, syarat dan pilihan metode untuk review ujian. Setiap visual perlu tujuan belajar, domain, kontrol dan padanan cetak. Gunakan delimiter matematika dan `\times 10^{n}`, bukan notasi angka `e`.
 
 ## UI SDK dan visual belajar
 
-Untuk Artikel/Diktat baru, pakai katalog UI SDK bersama saat langkah bertahap, grafik, hubungan ruang atau perubahan parameter membantu tujuan belajar. Baca `typedVisuals` dan schema visual dari kontrak live sebelum memilih jenis. Jika `learning_ui` belum tersedia, laporkan batas itu; jangan mengirim field baru ke server lama.
+Petakan visual ke tujuan dan langkah penalaran sebelum menulis. Tandai `wajib`, `membantu` atau `tidak relevan` dengan alasan dan rujukan sumber. Tambahkan sebanyak yang diperlukan untuk setiap konsep nontrivial, mekanisme, hubungan ruang atau efek parameter. Catat alasan pedagogis jika sebuah konsep cukup disampaikan dalam teks atau rumus. Baca `typedVisuals.visualAuthoring.learningUi` dan schema visual berpinned checksum dari kontrak live. Rujuk [visual-teknik](../visual-teknik/SKILL.md) untuk resep Matematika, Fisika dan Kimia.
 
 - Daftarkan visual dengan `kind: "learning_ui"`, `id`, `label`, `description`, `learningObjective`, `ui` dan `staticFallback`. `ui` memakai `{ version: 1, blocks: [...] }`, sama dengan kuis dan pembahasan. Pertahankan `parts` Artikel serta unit Diktat; tempatkan visual melalui `visual_ref` yang menunjuk ID registry. Diktat tetap memerlukan `staticMarkdown` pada rujukan visual sesuai schema.
-- Pilih `steps` untuk urutan berpikir, `collapsible` untuk rincian tambahan, `formula_card` untuk relasi utama, serta `callout` untuk syarat atau kekeliruan yang nyata. Gunakan `graph`, `scene_3d` atau `interactive_visual` hanya dengan model, rentang dan field yang schema dukung. Pertahankan alasan langkah dan syarat penting agar pembaca tidak perlu membuka semua panel untuk memahami inti materi.
+- Pilih `steps` untuk urutan berpikir, `collapsible` untuk rincian tambahan, `formula_card` untuk relasi utama, serta `callout` untuk syarat atau kekeliruan yang nyata. Mulai dari `scene_3d` dengan `spec.summary`, `defaultView: "3d"` dan `view2d` eksplisit untuk tombol 3D/2D. Isi judul dan keterangan 2D, `plane: "profile"` untuk benda putar dan kalor, atau `xy`, `xz`, `yz` untuk proyeksi yang bermakna. Gunakan 2D langsung untuk konsep yang tidak mendapat manfaat dari kedalaman, seperti garis bilangan, grafik satu variabel, konstruksi planar, bagan alur atau tabel. Pertahankan alasan langkah dan syarat penting agar pembaca tidak perlu membuka semua panel untuk memahami inti materi.
 - `learning_ui` tidak menerima blok `image`, `interactive_visual` berjenis `document`, HTML, JavaScript, SVG mentah atau embed jarak jauh. Figure sumber dan dokumen interaktif tetap memakai jenis visual, aset serta admission khususnya. Jangan menyamakan katalog kuis yang lebih luas dengan izin visual Product.
-- Tulis tindakan pelajar dan hasil yang perlu diamati dekat kontrol. Cocokkan nilai awal, batas parameter, simbol, satuan, rumus serta asumsi dengan sumber. Gunakan notasi matematika yang didukung pada label dan penjelasan. Jumlah kontrol atau animasi bukan ukuran mutu.
-- Isi `staticFallback` sebagai teks (`type: "text"`, `summary`, `content`) atau tabel (`type: "table"`, `summary`, `headers`, `rows`). Padanan cetak harus mengajarkan hubungan dan hasil yang sama tanpa klik, gerak atau kontrol. Jangan hanya menulis ajakan membuka versi web. Tinjau padanan ini bersama `staticMarkdown` dan lineage Diktat yang terdampak.
+- Tulis tindakan pelajar dan hasil yang perlu diamati dekat kontrol. Ikat slider dan pembacaan langsung pada model, misalnya batas dan irisan terhadap volume, restitusi terhadap momentum dan energi, atau tebal batang terhadap laju kalor. Pakai jangkauan yang sah dan mulai animasi dalam keadaan jeda. Cocokkan nilai awal, batas parameter, simbol, satuan, rumus serta asumsi dengan sumber. Gunakan notasi matematika yang didukung pada label dan penjelasan. Jumlah kontrol atau animasi bukan ukuran mutu.
+- Isi `staticFallback` sebagai teks (`type: "text"`, `summary`, `content`) atau tabel (`type: "table"`, `summary`, `headers`, `rows`). Padanan cetak harus mengajarkan hubungan dan hasil yang sama tanpa klik, gerak atau kontrol. Sertakan nilai awal parameter, waktu awal jika ada gerak, pembacaan dengan satuan dan satu pembanding bila relevan. Diktat A4 maksimal 4 halaman bab atau 15 halaman UTS/UAS. Jangan hanya menulis ajakan membuka versi web. Tinjau padanan ini bersama `staticMarkdown` dan lineage Diktat yang terdampak.
 - Gunakan field setiap produk sesuai schema: kuis/tryout memakai `promptUi` dan `explanationUi` melalui [skill modular](../zyx-modular-assessment-mcp/SKILL.md); Pembahasan V5 dan flashcard tetap memakai formatnya sendiri. Jangan menambahkan `ui`, `promptUi` atau `explanationUi` ke entity yang tidak mendukungnya, atau merombak kartu recall menjadi penjelasan panjang.
 
-Periksa struktur dan isi UI bersama draft yang sama. Verifikasi logika V4 tetap tanpa browser; PDF akhir Diktat tetap jalur terpisah. Preview opsional tidak memberi bukti bahwa simulasi sudah berjalan atau hitungannya sudah benar.
+Periksa struktur dan isi UI dari draft yang sama. Verifikasi logika berjalan tanpa browser. PDF akhir Diktat memakai plan terpisah. Untuk review editorial, periksa interaksi di reader dan hitung pembanding secara independen.
 
 ## Periksa dan simpan draft
 
@@ -72,9 +73,9 @@ Untuk Artikel/Diktat, gunakan JSON yang sama untuk cek struktur tanpa browser bi
 bun run authoring:preview --input /absolute/path/draft.json --check
 ```
 
-`--check` memeriksa struktur dan outline, bukan semua makna atau sumber live. Render lokal dengan `--out artifacts/authoring-preview` atau `--watch` hanya bila pemeriksaan tampilan diminta. Cocokkan `inputHash` dengan draft terakhir. Screenshot, gambar halaman, inspeksi visual dan Chromium lokal tidak menjadi syarat review atau publikasi V4.
+`--check` memeriksa struktur dan outline, bukan semua makna atau sumber live. Render lokal dengan `--out artifacts/authoring-preview` atau `--watch` hanya bila pemeriksaan tampilan diminta. Cocokkan `inputHash` dengan draft terakhir. QA reader menggunakan revisi hasil stage. Screenshot dan Chromium lokal berada di luar gerbang MCP.
 
-Preview opsional memakai renderer bersama, tanpa login atau data live. `references: "not_checked"` dan `visualReview: "not_performed"` tetap berarti belum diperiksa; jangan mengaku telah menguji tampilan. Preview tidak menilai jawaban, menjalankan latihan kode, menyimpan progres atau memberi receipt. Aset tetap melalui admission. Browser yang tidak tersedia tidak menghalangi verifikasi logika V4.
+Preview opsional memakai renderer bersama, tanpa login atau data live. `references: "not_checked"` dan `visualReview: "not_performed"` tetap berarti belum diperiksa; jangan mengaku telah menguji tampilan. Preview tidak menilai jawaban, menjalankan latihan kode, menyimpan progres atau memberi receipt. Aset tetap melalui admission. Verifikasi logika tetap berjalan tanpa browser.
 
 Creator menyusun isi, Critic memeriksa kebenaran dan rubrik, Student POV membaca sebagai pelajar baru. Ketiganya memakai berkas dan scope yang sama; Critic dan Student POV harus berjalan sebagai subagent terpisah. Bagi pekerjaan menulis per bagian bila perlu, lalu tinjau hasil gabungan. Setelah perbaikan, kedua reviewer membaca versi akhir lagi. Simpan catatan review di luar bundle.
 
@@ -82,7 +83,7 @@ Panggil `authoring.create_product_draft` dengan `runToken`, `bootstrapToken`, `d
 
 ## Edit kecil dan pemulihan
 
-Untuk materi tersimpan, gunakan `zyx-content-revisions`: `authoring.get_edit_context`, `create_revision` dan `patch_revision`. Pertahankan versi V3/V4/V5 asal kecuali pengguna meminta konversi yang disusun serta direview ulang. Revisi tidak membutuhkan Source Pack baru atau run lama.
+Untuk materi tersimpan, gunakan `zyx-content-revisions`: `authoring.get_edit_context`, `create_revision` dan `patch_revision`. Pertahankan versi V3/V4/V5 asal kecuali pengguna meminta konversi yang disusun serta direview ulang. Revisi tidak membutuhkan Source Pack baru atau run lama. Untuk upgrade bab V4, kirim `upgrade_article_v5` dan `guided_investigation` lengkap dalam satu patch. Sertakan perubahan Diktat pasangan jika diperlukan. Pakai plan dan `authoring.publish_release` untuk rilis atomik setelah semua bukti siap dan rilis diizinkan.
 
 Jika tersedia, pilih `responseMode: "compact"` saat menulis dan `target` untuk satu unit. Untuk Diktat, gunakan `{ entityType: "diktat", entityId, unitId }` tanpa selector section/block/item. Lanjutkan hanya dengan import ID dan `revision` dari respons sukses; error tidak mengubah identitas yang terakhir diamati. Ambil konteks penuh tanpa `target` sebelum review dan `plan_release` untuk blocker rilis. Respons ringkas menandai review/readiness `not_requested`, bukan lolos.
 
@@ -92,12 +93,12 @@ Ikuti `category`, `diagnostics` dan `nextAction`: perbaiki field pada error isi;
 
 | Kebutuhan | Jalur |
 | --- | --- |
-| Source figure atau aset biner ZIP, lineage Artikel di luar request | Ikuti schema manifest/entity dan `authoring.validate_product_bundle`, lalu submit atau restage yang tepat. Gunakan helper checksum resmi. |
+| Source figure, aset biner atau Artikel sumber yang perlu dibundel lewat arsip | Ikuti schema manifest/entity dan `authoring.validate_product_bundle`, lalu submit atau restage yang tepat. Gunakan helper checksum resmi. |
 | `interactive_scene` | Pakai schema visual bertipe dan perilaku renderer. Referensi HTML harus menjadi geometri/state, bukan HTML, JavaScript atau SVG mentah. |
 | `interactive_document` | Ikuti `typedVisuals.visualAuthoring.interactiveDocument`: metadata, HTML offline dan PNG awal sebagai aset terpisah dengan hash manifest serta admission. Helper `scripts/authoring/package-interactive-document.ts` hanya menyiapkan pasangan aset. |
 | Pembahasan mandiri | Pilih typed draft V5 bila tersedia; jika tidak, gunakan arsip V5 dan schema `productBundle.solutionCollection.schemaDocuments`. Jangan tambahkan Artikel/Diktat yang tidak diminta. |
 
-Flashcard berfokus pada satu Idea published untuk recall. Pembahasan V5 mencatat provenance soal dan solusi secara terpisah, hak/rilis yang jelas, alasan dan verifikasi jawaban; `hintMarkdown` opsional harus singkat tanpa bocoran jawaban. Jangan merilis soal/jawaban asesmen terlindungi lewat Product. Entity `question`, `solution` dan `assessment_blueprint` tetap di workflow asesmen. V5 tidak masuk pencarian publik, kuis atau Zyra.
+Flashcard berfokus pada satu Idea published untuk recall. Pembahasan V5 mencatat provenance soal dan solusi secara terpisah, hak/rilis yang jelas, alasan dan verifikasi jawaban; `hintMarkdown` opsional harus singkat tanpa bocoran jawaban. Jangan merilis soal/jawaban asesmen terlindungi lewat Product. Entity `question`, `solution` dan `assessment_blueprint` tetap di workflow asesmen. Koleksi pembahasan mandiri tidak masuk pencarian publik, kuis atau Zyra.
 
 ## Source figure dari PDF
 
@@ -107,11 +108,17 @@ Isi `crop` dengan tepat empat angka `[x0, y0, x1, y1]` dalam rentang 0 sampai 1 
 
 ## Bukti, review dan publikasi
 
-Ambil `authoring.get_product_review_context` untuk run, bootstrap, import dan checksum tepat. Panggil `authoring.verify_product_bundle` dengan `purpose: "logic"`, nilai bawaan. Server memeriksa struktur, rujukan, notasi, schema dan model yang didukung tanpa browser, PNG atau PDF. Baca `productBundle.verification.execution`; jalur ini tidak memerlukan Steel. Cek mesin tidak membuktikan semua matematika. Reviewer tetap memeriksa sumber, alasan, hitungan, satuan, asumsi dan jawaban, lalu memberi rubrik serta keputusan `semanticHash` tiap section Artikel. Bundle tanpa Artikel memakai anchor dokumen. Approval mengikat receipt logika, bukan receipt PDF.
+Ambil `authoring.get_product_review_context` untuk run, bootstrap, import dan checksum tepat. Panggil `authoring.verify_product_bundle` dengan `purpose: "logic"`, nilai bawaan. Server memeriksa struktur, rujukan, notasi, schema dan model yang didukung tanpa browser, PNG atau PDF. Baca `productBundle.verification.execution`; Jalur logika tidak memerlukan provider browser. Cek mesin tidak membuktikan semua matematika. Reviewer tetap memeriksa sumber, alasan, hitungan, satuan, asumsi dan jawaban, lalu memberi rubrik serta keputusan `semanticHash` tiap section Artikel. Bundle tanpa Artikel memakai anchor dokumen. Approval mengikat receipt logika, bukan receipt PDF.
 
 Pantau `authoring.get_verification` dengan `purpose`, import/run dan `planHash` yang sama. Status `not_started` atau plan berubah perlu permintaan untuk tujuan itu pada plan kini, bukan polling terus atau penulisan ulang isi. Jangan menukar hash plan logika dan PDF. Job figure, PDF sumber dan admin memakai identitas sendiri; ikuti [panduan status job](../zyx-operation-recovery/SKILL.md#antrean-dan-status-job).
 
-Saat PDF akhir Diktat diperlukan, minta `purpose: "pdf"` dan ikuti `productBundle.verification.pdf.execution`. Server menyusun plan cetak terpisah, memakai ulang PDF tepercaya yang target/runtime-nya tetap cocok, dan membuat artefak baru untuk target yang berubah atau buktinya tidak lagi sah. Tidak ada syarat screenshot, gambar halaman atau inspeksi visual. Jangan render pada tiap edit. Publikasi Diktat tetap memerlukan byte PDF kanonis dan lineage yang tepat, selain receipt logika dan review isi. Artikel V4 atau V5 tanpa Diktat cukup memakai bukti logika dan review. V2/V3 tetap memakai kebijakan lama.
+Saat PDF akhir Diktat diperlukan, minta `purpose: "pdf"` dan ikuti `productBundle.verification.pdf.execution`. Server menyusun plan cetak terpisah, memakai ulang PDF tepercaya yang target/runtime-nya tetap cocok, dan membuat artefak baru untuk target yang berubah atau buktinya tidak lagi sah. Baca provider, status ketersediaan dan rencana eksekusi koneksi yang aktif. Pada staging yang sudah menjalankan cutover Fly, verifikasi PDF memakai provider `fly`; ketersediaan aktual tetap dibuktikan oleh job dengan identitas dan runtime yang tepat. Tunda permintaan PDF sampai isi final. Publikasi Diktat tetap memerlukan byte PDF kanonis dan lineage yang tepat, selain receipt logika dan review isi. Artikel V4 atau V5 tanpa Diktat cukup memakai bukti logika dan review. V2/V3 tetap memakai kebijakan lama.
+
+### QA editorial di reader
+
+Minta Critic dan Student POV memeriksa hash input final, lalu cocokkan reader dengan import dan checksum server yang akan direview. Uji 380 px dan 1536 px pada tema terang dan gelap. Periksa urutan prediksi, model, interpretasi dan contoh. Coba setiap kontrol dengan keyboard dan sentuhan bila sesuai, kedua tampilan 3D/2D, kontinuitas keadaan/waktu, reset, gerak tereduksi, rumus dan fallback. Untuk Diktat, cocokkan parameter, hasil awal, lineage dan jumlah halaman di PDF kanonis.
+
+Simpan catatan tujuan, sumber, revisi, viewport, keadaan, hasil yang diharapkan, hasil aktual dan lokasi bukti di luar ZIP. Gunakan `PASS`, `FAIL`, `NOT_APPLICABLE` atau `NOT_TESTED`. Catatan QA editorial, receipt logika, keputusan review dan receipt PDF punya identitas sendiri. Ulangi cek yang terdampak setelah perubahan isi atau model pada checksum penerus. Jika reader belum bisa diakses, laporkan `NOT_TESTED`. Tahan rilis untuk tugas yang memang mensyaratkan QA visual sampai bukti editorial tersedia.
 
 Pembahasan V5 mandiri (`solution_collection`) memakai `get_solution_collection_review_context`, `review_solution_collection` dan `publish_solution_collection` pada checksum tepat. Saat review, kirim `expectedReviewVersion` dari konteks terbaru serta keputusan `correctness`, `reasoning`, `problemProvenance`, `solutionProvenance` dan `release` tiap item.
 

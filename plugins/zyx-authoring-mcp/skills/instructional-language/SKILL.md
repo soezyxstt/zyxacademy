@@ -6,7 +6,7 @@ description: Write, edit, and audit English instructional language (concept expl
 # Instructional Language (English)
 
 <!-- BEGIN:environment-connection -->
-Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.5.10"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain.
+Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.6.0"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain.
 
 Panggil nama tool dari `tools/list`. Nama bertitik di skill ini merujuk ke operasi; nama panggilan biasanya mengganti titik dengan `_`, seperti `admin_environment`. Pengecualian: `authoring.get_solution_collection_review_context` memakai `authoring_solution_review_context`. Pertahankan nama bertitik pada argumen `operation` serta identitas konfirmasi dan receipt.
 <!-- END:environment-connection -->
@@ -28,7 +28,7 @@ This skill runs a four-stage pipeline (**PLAN → DRAFT → VERIFY → REVISE**)
 
 These rules override dense, stiff academic source texts (*Instruction Hierarchy*):
 
-1. **STRICTLY ZERO em dashes (`U+2014`) and en dashes (`U+2013`) anywhere in the output.** Never use an em dash or en dash in headings, body prose, lists, callouts, or number ranges. Always use commas, parentheses, colons, or the word `to` (e.g., `80 to 120 words`). Any single occurrence automatically fails the `P0_HARD` gate.
+1. **STRICTLY ZERO em dashes (`U+2014`) and en dashes (`U+2013`) anywhere in the output.** Never use an em dash or en dash in headings, body prose, lists, callouts, or number ranges. Always use commas, parentheses, colons, or the word `to` (e.g., `25 to 65 words`). Any single occurrence automatically fails the `P0_HARD` gate.
 2. **Warm peer-tutor voice (not stiff encyclopedia prose).**
    - Talk directly to the reader with `you` and `we`, and use natural contractions (`it's`, `don't`, `you'll`, `we're`, `that's`, `doesn't`) instead of rigid textbook phrasing.
    - Use natural conversational bridges and check-ins sparingly so the explanation flows: `Now, ...`, `So here's the catch...`, `What do you think happens next?`, `Once we get X, we can move straight to Y, which makes the solution much easier to find.`, `Watch out here, because it's easy to mix these two up.`, `In plain terms, ...`.
@@ -62,8 +62,10 @@ Draft one 300 to 500 word section at a time so the peer-tutor voice stays alive:
 2. Walk through each step as if pointing at a whiteboard together (`Now, once we have X, we can plug it straight into Y...`).
 3. Include a natural check-in (`What do you think happens if we assume all 5 mV came from the main axis?`) or pitfall warning (`Watch out here, because it's easy to mix these two up.`) and answer it clearly right away.
 4. For analytical or procedural topics, sequence **Worked Example** (Visible Author thinking aloud) → **Completion Problem** → "Try It" self-check with explained feedback.
-5. Keep paragraphs focused on one idea (80 to 120 words) and update your running glossary so core terms stay identical.
+5. Keep one idea per paragraph, usually 2 to 4 sentences or about 25 to 65 words. Break at a new reasoning step or formula; cut filler. Keep core terms consistent.
 6. Keep the entire draft strictly free of em dashes (`U+2014`) and en dashes (`U+2013`); use commas, parentheses, colons, or `to` instead.
+
+For an interactive visual, name the control and observation. For example, “Predict how the estimate will move. Drag **Slices** from 4 to 16 and compare the two volume readouts. Switch to 2D to see how much thinner the slices get.” Interpret the result in prose too. Use [visual-teknik](../visual-teknik/SKILL.md) for models and [bahasa-ajar](../bahasa-ajar/SKILL.md) for Indonesian writing.
 
 **Stage 2 completion criterion:** All planned sections are drafted in full in a consistent, natural peer-tutor voice.
 

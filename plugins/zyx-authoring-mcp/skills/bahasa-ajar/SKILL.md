@@ -6,7 +6,7 @@ description: Menulis, menyunting, dan mengaudit bahan ajar berbahasa Indonesia (
 # Bahasa Ajar (Indonesia)
 
 <!-- BEGIN:environment-connection -->
-Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.5.10"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain.
+Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.6.0"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain.
 
 Panggil nama tool dari `tools/list`. Nama bertitik di skill ini merujuk ke operasi; nama panggilan biasanya mengganti titik dengan `_`, seperti `admin_environment`. Pengecualian: `authoring.get_solution_collection_review_context` memakai `authoring_solution_review_context`. Pertahankan nama bertitik pada argumen `operation` serta identitas konfirmasi dan receipt.
 <!-- END:environment-connection -->
@@ -36,7 +36,7 @@ Aturan berikut mengalahkan gaya teks sumber referensi yang kaku dan padat (*Inst
 3. **Konsep dulu lewat intuisi sehari-hari, istilah resmi menyusul.** Buat pembaca kebayang dulu apa yang terjadi sebelum menempelkan jargon. Cetak **tebal** istilah resmi pada kemunculan pertama diikuti penjelasan singkat yang membumi.
 4. **Kalimat aktif, pendek, dan kongruen.** Definisi/instruksi 5 sampai 10 kata; uraian 10 sampai 16 kata (pecah kalimat di atas 22 kata). Urai nominalisasi abstrak menjadi kalimat aktif dengan pelaku yang jelas.
 5. **Konjungsi disiplin dan rujukan tegas.** Konjungsi intrakalimat (`sehingga`, `sedangkan`, `agar`, `serta`, `melainkan`) tidak mengawali kalimat; `karena` boleh di awal hanya jika diikuti koma + klausa induk (`Karena X, Y terjadi.`). Jangan menumpuk konjungsi (`selain itu juga`, `disebabkan karena`). Tulis `Hal ini` atau `Angka ini`, bukan `Ini` berdiri sendiri di awal kalimat. Ulangi istilah inti secara konsisten.
-6. **Paragraf fokus satu ide (60 sampai 120 kata).** Buka dengan poin utamanya (atau pertanyaan pemantik singkat yang langsung dijawab), jelaskan dengan contoh konkret/angka, lalu sambungkan ke langkah berikutnya.
+6. **Paragraf fokus satu ide.** Pakai 2 sampai 4 kalimat, sekitar 25 sampai 65 kata. Buka dengan gejala konkret, lalu sambungkan ke istilah atau rumus. Pecah uraian saat muncul keputusan baru; buang pengantar yang mengulang judul atau isi visual.
 7. **Hangat tanpa merendahkan, akurat tanpa kompromi.** Jangan memakai `gampang banget`, `tinggal gini doang`, atau `sudah jelas`. Pertahankan rumus, satuan, tanda positif/negatif, dan syarat berlakunya konsep 100% benar.
 
 ---
@@ -62,6 +62,8 @@ Tulis satu segmen (~300 sampai 500 kata) dalam satu kali jalan agar suara tutor 
 3. Selipkan pertanyaan pelibat alami (`Kalau menurut kamu, kenapa bisa begitu?`) atau peringatan titik rawan salah kaprah (`Hati-hati, angka 0,05 g di sini bukan berarti...`) lalu langsung jawab dengan jelas.
 4. Untuk konsep analitis atau hitungan, tampilkan **worked example** (ceritakan alasan tiap langkah) sebelum latihan mandiri.
 5. Pastikan sepanjang penulisan tidak ada satu pun em dash (`U+2014`) atau en dash (`U+2013`); gunakan koma, tanda kurung, titik dua, atau kata `sampai`.
+
+Untuk visual interaktif, tulis satu ajakan yang menyebut kontrol dan nilai atau gejala yang akan dilihat. Contoh: “Prediksi dulu apa yang terjadi kalau **Jumlah irisan** naik. Coba geser dari 4 ke 16, lalu bandingkan volume taksiran dengan hasil integral. Pindah ke 2D untuk melihat irisan yang makin tipis.” Ikuti [visual-teknik](../visual-teknik/SKILL.md) dan jelaskan hasilnya agar gagasan tetap bisa dipahami tanpa mengoperasikan scene.
 
 **Kriteria selesai Tahap 2:** Seluruh bagian sesuai rencana tertulis lengkap dengan nada tutor sebaya yang konsisten.
 

@@ -1,4 +1,4 @@
 interface:
   display_name: "Bahasa Ajar (Indonesia)"
   short_description: "Write and audit clear Indonesian instructional content"
-  default_prompt: "Use $bahasa-ajar to draft, revise, or audit Indonesian instructional modules, articles, and question explanations with controlled cognitive load and deterministic linting. Use only the zyx-stg MCP connection; use advertised tool names and keep dotted operation arguments unchanged."
+  default_prompt: "Use $bahasa-ajar for natural Indonesian peer-tutor writing with kamu and kita, concrete intuition first, 2 to 4 sentences per idea and zero em/en dashes. Name the visual control and what to observe. Use only the zyx-stg MCP connection; use advertised tool names and keep dotted operation arguments unchanged."

@@ -1,4 +1,4 @@
 interface:
   display_name: "Zyx Content Revisions"
   short_description: "Edit stable Zyx content, UI visuals and print fallbacks"
-  default_prompt: "Use $zyx-content-revisions to edit stable units and UI SDK visuals with matching print fallbacks. Retain successor identities and affected Diktat lineage. Verify V4 and V5 learning Article logic, review each section, and request final Diktat PDFs separately before authorized release. Read full context before release. Use only the zyx-stg MCP connection; use advertised tool names and keep dotted operation arguments unchanged."
+  default_prompt: "Use $zyx-content-revisions to edit stable Product units and their visual/print lineage. Use upgrade_article_v5 with a complete guided_investigation for eligible chapter upgrades. Review the exact reader revision and full release context. Use separate logic and final Diktat PDF evidence before authorized atomic release. Use only the zyx-stg MCP connection; use advertised tool names and keep dotted operation arguments unchanged."

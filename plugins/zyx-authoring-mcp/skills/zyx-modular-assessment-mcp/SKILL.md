@@ -6,7 +6,7 @@ description: Membuat atau memperbarui kuis, tryout, soal tunggal, serta pembahas
 # Kuis, Tryout, dan Pembahasan Modular via MCP
 
 <!-- BEGIN:environment-connection -->
-Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.5.10"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum melakukan perubahan.
+Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.6.0"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum melakukan perubahan.
 
 Panggil nama tool dari `tools/list`. Nama bertitik di skill ini merujuk ke operasi; nama panggilan biasanya mengganti titik dengan `_`, seperti `admin_environment`. Pengecualian: `authoring.get_solution_collection_review_context` memakai `authoring_solution_review_context`. Pertahankan nama bertitik pada argumen `operation` serta identitas konfirmasi dan receipt.
 <!-- END:environment-connection -->
@@ -34,7 +34,7 @@ Baca resource `ui://zyx-authoring/modular-assessment-sdk.md` bila butuh penginga
 
 ## Assessment UI-SDK v1 (`promptUi` & `explanationUi`)
 
-Gunakan `{ version: 1, layout: "standard" | "compact", blocks: [...] }`; `layout` opsional. Baca schema tiap visual pada kontrak live, jangan menebak isi `spec` dari nama blok. Artikel/Diktat memakai katalog bersama melalui visual `learning_ui` di [skill Product](../zyx-product-bundle-mcp/SKILL.md#ui-sdk-dan-visual-belajar), dengan batas jenis dan padanan cetak sendiri.
+Gunakan `{ version: 1, layout: "standard" | "compact", blocks: [...] }`; `layout` opsional. Baca schema tiap visual pada kontrak live, jangan menebak isi `spec` dari nama blok. Artikel V5 dan Diktat V4 memakai katalog bersama melalui visual `learning_ui` di [skill Product](../zyx-product-bundle-mcp/SKILL.md#ui-sdk-dan-visual-belajar), dengan batas jenis dan padanan cetak sendiri.
 
 Susun `blocks` sesuai kebutuhan soal; tidak ada komponen yang wajib dipakai jika soal sederhana (boleh 1 blok `markdown` saja):
 - `markdown`: narasi teks dan rumus KaTeX (`$...$`, `$$...$$`).
@@ -44,7 +44,7 @@ Susun `blocks` sesuai kebutuhan soal; tidak ada komponen yang wajib dipakai jika
 - `formula_card`: kartu rumus utama dengan `latex` dan `note` opsional.
 - `image`: gambar atau diagram dengan `src`, `alt`, `caption` opsional.
 - `graph`: grafik 2D interaktif (`spec` dengan `initialFormula` atau spesifikasi kanvas belajar).
-- `scene_3d`: visualisasi 3D interaktif (`revolution` benda putar dengan potongan `disk`/`washer`/`shell`, `surface`, `cylinder`, `box`, `vectors`).
+- `scene_3d`: pilihan awal untuk model interaktif yang terbantu kedalaman. Isi `spec.summary`, `defaultView: "3d"`, dan `view2d` dengan bidang, judul serta keterangan bermakna. Gunakan `profile` untuk benda putar dan kalor, atau `xy`, `xz`, `yz` untuk proyeksi ruang. Ikuti schema live dan [visual-teknik](../visual-teknik/SKILL.md).
 - `interactive_visual`: visual & simulasi interaktif (`kind`: `canvas`, `document`, `chart`, `flowchart`, `vibration`, `kinematics`, `statics`, `thermo`).
 
 `id` pada tiap blok dan langkah bersifat opsional; server membuat ID deterministik otomatis bila dikosongkan.
@@ -60,7 +60,7 @@ Saat memperbarui pembahasan yang sudah ada lewat `authoring.update_question_expl
 - Jangan memakai em dash atau en dash di mana pun dalam prompt, opsi, maupun pembahasan; gunakan koma, titik koma, tanda kurung, atau kata `sampai`.
 - Pastikan seluruh rumus, satuan, dan perhitungan diverifikasi sebelum disimpan.
 - Pecah solusi bertahap menurut keputusan dan alasannya. Lipat rincian tambahan tanpa menyembunyikan syarat yang perlu untuk memahami langkah utama.
-- Setiap visual harus menjawab tujuan belajar, memakai model dan rentang yang sah, serta menjelaskan tindakan dan hasil yang perlu diamati. Gunakan notasi matematika yang didukung pada label. Simulasi bukan bukti kebenaran hanya karena schema lolos.
+- Setiap visual harus menjawab tujuan belajar, memakai model dan rentang yang sah, serta menjelaskan tindakan dan hasil yang perlu diamati. Pakai 2D untuk konsep planar, bagan alur atau perbandingan data jika kedalaman tidak membantu. Gunakan notasi matematika yang didukung pada label. Tulis instruksi kontrol dan interpretasi dalam paragraf pendek dengan suara tutor sebaya. Simulasi bukan bukti kebenaran hanya karena schema lolos.
 - Simpan jawaban, petunjuk yang membocorkan jawaban dan keadaan akhir solusi hanya dalam `explanationUi`; jangan memasukkannya ke `promptUi` atau aset prompt.
 
 Publikasi awal yang langsung dapat dikerjakan dapat memberi notifikasi kepada siswa dengan pendaftaran aktif pada mata kuliah tersebut. Simpan sebagai draf jika belum siap diumumkan. Edit soal atau pembahasan bukan publikasi baru. Untuk publikasi awal yang dijadwalkan, notifikasi hanya dapat dikirim setelah waktu buka. Jadwal yang jauh diperiksa berkala. Jika jadwal terbit diedit, pekerjaan yang menyimpan waktu lama dibatalkan dan penjadwalan ulang tidak dijamin. Antrean awal dan pengiriman push diupayakan, tetapi keberhasilan publikasi tidak menjamin push diterima.

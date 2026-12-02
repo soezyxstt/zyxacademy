@@ -103,11 +103,11 @@ rules:
   - rule_id: "EN.PARAGRAPH.DEDUCTIVE_LENGTH"
     dimension: "Format"
     priority: "P1_STRONG"
-    operational_def: "One idea per focused paragraph (target 70-120 words; warn above 135 words)."
+    operational_def: "One idea per focused paragraph (target 25 to 65 words; warn above 65 words)."
     verifier:
       type: "python_metric"
-      paragraph_word_max: 135
-    repair: "Split paragraphs exceeding 135 words into two focused paragraphs."
+      paragraph_word_max: 65
+    repair: "Split paragraphs exceeding 65 words into two focused paragraphs."
 
   - rule_id: "EN.SYNTAX.ACTIVE_VOICE"
     dimension: "Style"

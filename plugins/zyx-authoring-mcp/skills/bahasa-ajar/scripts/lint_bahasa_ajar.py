@@ -179,7 +179,7 @@ def lint_text(raw_text: str) -> dict[str, Any]:
     global_sent_idx = 0
     for p_idx, para in enumerate(paragraphs, 1):
         para_words = tokenize_words(para)
-        if len(para_words) > 130:
+        if len(para_words) > 65:
             p1_warnings.append(
                 {
                     "rule_id": "ID.PARAGRAPH.FOCUSED_LENGTH",

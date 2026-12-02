@@ -2,11 +2,11 @@
 
 This package connects an MCP host to one explicitly named Zyx environment. Focused skills route academic authoring, content revisions, blogs, forms, media and recovery to the server's current capabilities.
 
-Release 0.5.11 documents cross-chapter UTS and UAS Article and Diktat V4 authoring on servers that advertise the exam review profile. The server, published package, immutable skill pin and installed host each need their own release verification.
+Release 0.6.0 standardizes Artikel V5 guided investigations, Diktat V4 print states, interactive STEM scenes with linked 2D views, and natural Indonesian peer-tutor prose. Check the server, published package, immutable skill pin and installed host separately.
 
-Release 0.5.9 added authoring guidance for the shared UI SDK in Articles and Diktats: structured steps, formulas, graphs, 3D scenes and typed simulations through `learning_ui`, with a meaningful static fallback. Read the live visual contract before using a block; this Product wrapper has stricter limits than quiz UI. Quiz/tryout skills use the same block vocabulary through their existing fields, while flashcards and V5 keep their own schemas.
+Release 0.5.9 added authoring guidance for the shared UI SDK in Articles and Diktats: structured steps, formulas, graphs, 3D scenes and typed simulations through `learning_ui`, with a meaningful static fallback. Read the live visual contract before using a block; this Product wrapper has stricter limits than quiz UI. Quiz/tryout skills use the same block vocabulary through their existing fields, while flashcards and standalone V5 solution collections keep their own schemas.
 
-V4 separates content verification from final Diktat PDFs. Default `purpose: "logic"` checks structure, references, notation and supported models without a browser. Explicit `purpose: "pdf"` generates final artifacts and reuses unchanged current targets. Screenshots, page captures and visual inspection are optional. Semantic review remains required, and included Diktats still need canonical current PDF bytes before publication. Legacy V2/V3 retain their policy. Source changes do not publish a package or update an installed host.
+V4 and V5 learning bundles separate content verification from final Diktat PDFs. Default `purpose: "logic"` checks structure, references, notation and supported models without a browser. Explicit `purpose: "pdf"` generates final artifacts and reuses unchanged current targets. Editorial reader QA and any captures are separate from the official receipts. Semantic review remains required, and included Diktats still need canonical current PDF bytes before publication. Legacy V2/V3 retain their policy. Source changes do not publish a package or update an installed host.
 
 Discover tools and contracts on the selected host before using a new capability. A newer package does not prove that the connected server has deployed it. Use a supported archive path when a direct-draft tool is absent; do not guess fields or substitute an environment. Fetch schema descriptors once per checksum and load only the playbook modules needed for the current work. Renew bootstrap at stage changes, resume or reported drift, then retain the replacement run token.
 
@@ -19,7 +19,7 @@ For a local MCP snapshot, render an environment package with `scripts/configure_
 
 - Environment: `staging`
 - Plugin ID: `zyx-stg`
-- Release version: `0.5.11`
+- Release version: `0.6.0`
 - Bootstrap protocol: `1`
 - MCP server ID: `zyx-stg`
 - Endpoint: `https://staging.zyxacademy.com/api/mcp/authoring`
@@ -76,14 +76,15 @@ This package exports 15 skills:
 - `zyx-modular-assessment-mcp`
 - `bahasa-ajar`
 - `instructional-language`
+- `visual-teknik`
 
 For admin workflows, call `admin.environment` on the intended connection, compare its environment and origin, then call `admin.capabilities` for the relevant domain. Use only advertised operations and granted scopes. Discovery metadata does not grant permission. Blog, forms, media and operation recovery do not require an academic Source Pack or an authoring run.
 
 Initial academic authoring uses thin stage entrypoints. Detailed editorial rubrics, schema contracts, reconciliation checklists and stage workflows come from `workflow.get_playbook` and `workflow.get_contract`. Before authoring a stage or resuming its checkpoint, request a fresh playbook using the canonical role from its explicit `skill` argument, `bootstrapProtocol: 1`, `pluginVersion` from the active `release.json`, and accurate `clientCapabilities`. Pass the returned bootstrap token to the applicable workflow and stage tools. If bootstrap fails or is incompatible, stop instead of using cached instructions.
 
-For V4 Article/Diktat drafts, use local `bun run authoring:preview --input draft.json --check` for browser-free structural preflight. Rendering and `--watch` are optional inspection tools, not release gates. Review content and calculations against sources, request purpose logic for the exact staged revision, and request purpose pdf separately when final Diktat artifacts are needed. Missing screenshots or an unavailable preview browser cannot block V4 publication.
+Author every new Article as `article.v5` with a `guided_investigation`. Use `diktat.v4` when requested. Read the active visual schema before using the `visual-teknik` recipes. Start spatial models in 3D with an explicit meaningful 2D view. Use `bahasa-ajar` for short, natural Indonesian spelling out what the learner should change and observe. Run `bun run authoring:preview --input draft.json --check` for browser-free structural preflight if a checkout is available. Check the exact staged checksum in the actual reader at 380 px and 1536 px and keep editorial findings separate from MCP receipts. Request purpose logic for the staged revision and purpose pdf separately for final Diktat artifacts. After the staging Fly cutover, check the live PDF execution provider and job rather than assuming that the service is ready.
 
-For existing Idea or learning Product content, use `zyx-content-revisions`: read edit context, create a revision, patch stable IDs, plan its release, review the exact revision and explicitly publish when authorized. The revision skill bootstraps with `skill: "zyx-idea-bundle-mcp"` or `skill: "zyx-product-bundle-mcp"`, never its own name. Existing-content revisions do not require a new Source Pack or an old authoring run. Restore creates a new draft rather than changing immutable history.
+For existing Idea or learning Product content, use `zyx-content-revisions`: read edit context, create a revision, patch stable IDs, plan its release, review the exact revision and explicitly publish when authorized. The revision skill bootstraps with `skill: "zyx-idea-bundle-mcp"` or `skill: "zyx-product-bundle-mcp"`, never its own name. Use `upgrade_article_v5` and atomic release for an eligible stored chapter, preserving stable IDs and Diktat lineage. Existing-content revisions use stored scope and a fresh bootstrap. Restore creates a new draft rather than changing immutable history.
 
 Blog creation always starts as a draft. Search and edit context provide revisions, validation derives a normalized draft and reading time, and explicit publication is separate. Media lookup returns the public serving path or URL for `thumbnailUrl`; raw storage keys are not thumbnail URLs. Scheduling is not implemented. Forms preview and simulation do not persist responses.
 
@@ -140,7 +141,8 @@ Package builds only replace files in an owned output directory. A non-empty unma
 | --- | --- | --- | --- |
 | Source Pack | `source.ingest` | `impor_bundle` (`status="validated"`) | Validated source archive; not learner-visible. |
 | Idea Bundle V3 | `authoring.create_idea_draft` when advertised; archive submit/restage otherwise | `impor_bundle` (reviewable import) | An authorized admin may explicitly publish through scoped MCP after exact-revision item review or use Admin UI. Published Ideas are required for Product authoring. |
-| Learning Product Bundle V3 to V5 | `authoring.create_product_draft` for advertised V4/V5 typed content; archive submit/restage for other supported content | `impor_bundle` (draft) | An authorized admin may explicitly publish through scoped MCP or Admin UI after the applicable review, dependency, PDF and verification gates. V5 uses its separate item review. |
+| Learning Product Bundle V3 to V5 | `authoring.create_product_draft` for advertised V4/V5 typed content; archive submit/restage for other supported content | `impor_bundle` (draft) | An authorized admin may explicitly publish through scoped MCP or Admin UI after the applicable learning review, verification and canonical Diktat PDF gates. |
+| Standalone V5 solution collection | Typed draft or V5 archive submit when advertised | `impor_bundle` (draft) | Exact-revision per-item review and explicit collection publication by the authorized admin. |
 | Original Quiz Bank (`quiz_bank`) | `assessment.submit_quiz_draft` / `assessment.update_question` | `question_bank` (`status="draft"`, `reviewStatus="generated"`) | Never publishes learner quiz questions via MCP. |
 | Historical Reference (`reference_question_ingest`) | `assessment.submit_reference_draft` | `reference_question_bank` (`status="published"`, `reviewStatus="published"`) | Directly persists immutable published historical reference records (`historical_reference`). |
 
@@ -148,7 +150,7 @@ Package builds only replace files in an owned output directory. A non-empty unma
 
 ## Repository release and mirror boundary
 
-The canonical source inventory in `release.json` and the generator's `EXPECTED_SKILLS` stay unsuffixed. Each rendered package writes its actual environment-specific inventory into `release.json`; the allowlist, directory names, frontmatter and host prompts must agree with it. Every skill exports its `SKILL.md` and matching `agents/openai.yaml`. Extra files, reference directories, secrets and archives remain rejected. Build metadata includes `skills`, `canonicalSkills` and `skillSuffix` for downstream catalog builders. The generator produces separate staging and production packages with distinct short plugin/MCP IDs and the existing transport formats.
+The canonical source inventory in `release.json` and the generator's `EXPECTED_SKILLS` stay unsuffixed. Each rendered package writes its actual environment-specific inventory into `release.json`; the allowlist, directory names, frontmatter and host prompts must agree with it. Every skill exports its `SKILL.md` and matching `agents/openai.yaml`; both language skills also export their allowlisted references and linter. Unknown files, secrets and archives are rejected. Build metadata includes `skills`, `canonicalSkills` and `skillSuffix` for downstream catalog builders. The generator produces separate staging and production packages with distinct short plugin/MCP IDs and the existing transport formats.
 
 The repository's `sync-plugin.yml` validates packages in its existing CI path. Updating the external plugin repository is a separate, explicit `workflow_dispatch` action; production mirroring remains restricted to `main`. Pushing application changes alone does not dispatch that mirror. Changed package contents need a higher release version. After the external release commit exists, update the server's separately pinned source through its normal review process. A local candidate build does not change that pin or prove marketplace distribution, deployment or installed-host refresh.
 

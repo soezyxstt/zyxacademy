@@ -4,21 +4,27 @@ Status: `ACTIVE`
 
 The server serves a build-time snapshot of the separate `soezyxstt/zyx-authoring-mcp` repository. `authoring-skills.lock.json` pins a full Git commit for each environment. Builds fetch that commit once, reject dirty checkouts, verify environment-specific connection instructions, and write `dist/skills/manifest.json`, resource files, and `chatgpt-skills.zip`. No request fetches GitHub. The existing plugin mirror still publishes from this repository; updating the mirror does not update the server pin automatically.
 
-The package keeps all 12 workflows and gives every rendered staging skill a `-stg` suffix; production skill names stay unsuffixed. The canonical source keeps unsuffixed role names and supports both renders. `authoring-skills.lock.json` records each reviewed external source commit. The staging and production pins remain separate. See [agent-first content operations](agent-first-content.md). `Sync Zyx Authoring MCP Plugin` validates both renders and their disjoint identities before a manually dispatched mirror; changing package content does not update a server pin or installed host automatically.
+The package keeps the inventory declared in its release manifest and gives every rendered staging skill a `-stg` suffix; production skill names stay unsuffixed. The canonical source keeps unsuffixed role names and supports both renders. `authoring-skills.lock.json` records each reviewed external source commit. The staging and production pins remain separate. See [agent-first content operations](agent-first-content.md). `Sync Zyx Authoring MCP Plugin` validates both renders and their disjoint identities before a manually dispatched mirror; changing package content does not update a server pin or installed host automatically.
 
 The staging entry in `authoring-skills.lock.json` is the authority for the external source commit used by the build. Read the matching release manifest for its version and payload digest. The production entry remains unchanged by this staging release. A normal pinned build, the deployed endpoint and the host's installed package each require their own verification.
 
+## Workspace release 0.6.0
+
+The workspace package contains 16 skills, including `visual-teknik` (`visual-teknik-stg` in the staging build). The Product playbook and skills recommend Artikel V5 guided investigations and Diktat V4. The linked 3D/2D recipes require the connected server's visual schema to advertise the fields added in PR #611. The supported-model check, learner-reader editorial QA and final Diktat PDF job each produce distinct evidence. Staging PDF execution uses Fly when observed in the active contract after cutover.
+
+Package validation covers both environment identities and managed updates from the prior inventory. The bootstrap protocol and grants are compatible with previous hosts. External mirror, immutable pin, deployed server and host refresh each follow their existing release process.
+
 ## Custom token quota guidance, source 0.5.10
 
-The workspace package source at `plugins/zyx-authoring-mcp` is version `0.5.10`. Its admin skill and host prompt preserve requested session counts, including zero, require a total for custom packages, explain the weekly default and keep token capacity separate from session quota. The server tool schema and Ops AI execution guide carry the same rules. Academic playbooks and existing grants remain compatible. This source update does not change the external skill pins, publish the mirror or update an installed host. Complete those release steps only after the matching server change is ready.
+Workspace version `0.5.10` introduced this guidance. Its admin skill and host prompt preserve requested session counts, including zero, require a total for custom packages, explain the weekly default and keep token capacity separate from session quota. The server tool schema and Ops AI execution guide carry the same rules. Academic playbooks and existing grants remain compatible. This source update does not change the external skill pins, publish the mirror or update an installed host. Complete those release steps only after the matching server change is ready.
 
 ## Catalogs and more than five skills
 
 - `POST /api/mcp/authoring` defaults to the `chatgpt` catalog. It lists one environment-specific router, `zyx-authoring-stg` for staging or `zyx-authoring` for production, containing every rendered skill and supporting file under `references/<published-skill-name>/`. Original bytes and sibling-directory links are preserved. The router selects the matching published workflow. Its explicit bootstrap `skill` argument remains canonical and does not gain `-stg`; runtime playbooks remain authoritative.
 - `POST /api/mcp/authoring?skills=all` lists every original skill separately, five per page. There is no five-skill server cap. Clients retain the query parameter for every request. Tools and authentication are identical in both profiles.
-- The native plugin package retains all 12 independent skills. Uploading bundled skills is a separate path from MCP Scan Tools.
+- The native plugin package retains each skill as its own entry. Uploading bundled skills is a separate path from MCP Scan Tools.
 
-OpenAI's MCP importer accepts at most five uniquely named skills across ten pages, not five per page. A plugin with many bundled skills does not establish that MCP scans can exceed that limit. The default router preserves all workflows within one imported skill; it does not create 12 independent imported entries. GPT loads the matching workflow reference on demand.
+OpenAI's MCP importer accepts at most five uniquely named skills across ten pages, not five per page. A plugin with many bundled skills does not establish that MCP scans can exceed that limit. The default router preserves all workflows within one imported skill; it imports as a single entry. GPT loads the matching workflow reference on demand.
 
 Build limits: 100 files per skill, 256 KiB for root `SKILL.md`, 1 MiB per supporting file, 5 MiB total per skill, and 8 MiB for the generated scan ZIP including packaging overhead. Both independent entries and the combined router are validated. Growth beyond the router limits fails the build; use the full native package instead of silently omitting workflows.
 
@@ -50,7 +56,7 @@ To update, inspect the external commit, update its matching lock entry, and revi
 
 ## Version 0.5.6 workflow packages
 
-The workspace source `plugins/zyx-authoring-mcp` contains version `0.5.6`, bootstrap protocol 1. All 12 skills carry the release version; Product, pipeline, revisions and recovery instructions now separate browser-free logic checks from final Diktat PDF generation. Initial authoring prefers advertised direct drafts and checksum-bound schemas. Revisions use compact target reads while final semantic review uses full current context. Local preview is optional and cannot supply verification or review approval. Admin workflows retain their domain discovery, signed plans, request identity and receipt/job recovery.
+Workspace release `0.5.6` used bootstrap protocol 1 and shipped 12 skills; Product, pipeline, revisions and recovery instructions now separate browser-free logic checks from final Diktat PDF generation. Initial authoring prefers advertised direct drafts and checksum-bound schemas. Revisions use compact target reads while final semantic review uses full current context. Local preview is optional and cannot supply verification or review approval. Admin workflows retain their domain discovery, signed plans, request identity and receipt/job recovery.
 
 The server contract specifies Artikel V5 with Diktat V4 for new Article-based learning bundles. Diktat and flashcards without an Article use the V4 envelope. Existing V4 chapters can use the stable-ID upgrade workflow when advertised by the connected server. Standalone solution collections use their own V5 profile. Read the exact server contract and playbook for the active environment. Installed package versions and server versions are tracked independently.
 
@@ -63,7 +69,7 @@ bun scripts/build-authoring-skills.ts --local-candidate --environment staging --
 
 Use matching `production` arguments for a separate production-identity candidate. This only writes local artifacts. The manifest records `kind: local-candidate`, workspace source, base commit and source digest instead of claiming an upstream commit contains uncommitted edits. Candidate builds require explicit source/output, reject CI/deployment execution and cannot replace `dist/skills`. A deployed server rejects candidate catalogs; local verification may serve them with environment `local`. Candidate builds never update the external lock entries; normal builds still require the clean locked source.
 
-The generated native package keeps 12 skills; each MCP compact ZIP imports one router containing all 12 workflows. Archive receipts and local logs live under ignored `artifacts/authoring-plugin/`. Updating source or creating these artifacts does not install a host package or publish an external Git commit.
+The generated native package keeps all released skills. Each MCP compact ZIP imports one router containing the same inventory. Archive receipts and local logs live under ignored `artifacts/authoring-plugin/`. Updating source or creating these artifacts does not install a host package or publish an external Git commit.
 
 ## V4 logic checks and final PDF artifacts
 

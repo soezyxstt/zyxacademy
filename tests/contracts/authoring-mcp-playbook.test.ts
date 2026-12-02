@@ -186,6 +186,10 @@ describe("authoring MCP bootstrap token, compatibility matrix, and drift checks 
     const textPayload = JSON.parse(textBlocks[0].text!);
     expect(textPayload).toEqual(structured);
     expect(textPayload.instructionsMarkdown).toContain("## Module: product/editorial");
+    for (const term of ["article.v5", "guided_investigation", "diktat.v4", "view2d", "380 px", "1536 px", "25 to 65 words", "upgrade_article_v5"]) {
+      expect(textPayload.instructionsMarkdown).toContain(term);
+    }
+    expect(textPayload.instructionsMarkdown).not.toContain("New Articles use `article.v4`");
     expect(readMcpBootstrapToken(textPayload.bootstrapToken).stage).toBe("product");
   });
 

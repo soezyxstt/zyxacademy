@@ -6,7 +6,7 @@ import { z } from "zod";
 
 export const AUTHORING_MCP_BOOTSTRAP_PROTOCOL = 1;
 export const SUPPORTED_BOOTSTRAP_PROTOCOLS = [1] as const;
-export const RECOMMENDED_PLUGIN_VERSION = "0.5.11";
+export const RECOMMENDED_PLUGIN_VERSION = "0.6.0";
 export const MIN_COMPATIBLE_PLUGIN_VERSION = "0.2.0";
 
 export const AUTHORING_MCP_SKILLS = [
@@ -133,7 +133,7 @@ const PLAYBOOK_MODULE_ALLOWLIST: Record<AuthoringPlaybookModuleKey, PlaybookModu
     filename: "product-editorial.md",
     title: "Structured Article, Diktat, and Typed Visuals Editorial Guide",
     stage: "product",
-    summary: "Section pedagogy fields, semantic block payloads, epsilon_delta_graph and learning_canvas visuals, and A4 Diktat budget.",
+    summary: "Artikel V5 guided investigations, Indonesian peer-tutor prose, linked 3D/2D scenes, Diktat V4 print defaults, and exact-revision reader QA.",
   },
   "product/quality-rubric": {
     key: "product/quality-rubric",

@@ -10,11 +10,11 @@ For new Articles, select `schemaVersion: "article.v5"` on every Article in the t
 
 A `guided_investigation` block teaches a concept in four authored parts, in order:
 1. `markdown`: ask for a concrete prediction; identify the parameter or feature to inspect.
-2. `visual_ref`: link to an admitted, accessible model. Prefer manipulable 3D for a spatial relationship; never use 3D just for decoration.
+2. `visual_ref`: link to an admitted, accessible model. Default to interactive 3D with an explicit meaningful 2D view when the pinned schema supports it. Use a planar visual when depth adds no insight.
 3. `markdown`: explain what changes and why, including a nonvisual way to infer the same result.
 4. `worked_example`: lead from the observation through sourced reasoning, typed math as applicable, and an independent check. Include units, a limiting case or a numerical countercheck where appropriate.
 
-Verify the exact learning revision; inspect the reader on mobile and desktop, test actual controls, math and fallback. Have a separate reviewer check the content before publication. For a paired Diktat retain PDF gates; for UTS/UAS retain explicit exam scope. The existing ordered-parts marker denotes its codec only; the stored payload retains the actual Article schema. Older profiles remain readable. Do not use solution collection approval tools for a V5 Article.
+Inspect the exact learning checksum in the reader at 380 px and 1536 px. Test controls, both views, math and fallback independently, and record that editorial evidence separately from API receipts. Have a separate reviewer check the content before publication. For a paired Diktat retain PDF gates; for UTS/UAS retain explicit exam scope. The existing ordered-parts marker denotes its codec only; the stored payload retains the actual Article schema. Older profiles remain readable. Do not use solution collection approval tools for a V5 Article.
 
 ## Envelope and validation
 

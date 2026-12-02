@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { GET } from "@/app/api/authoring/contracts/product-v4/route";
 import { authoringValidationSnapshot, productV4SchemaDocuments } from "@/lib/authoring/mcp-contract-revision";
 import { AUTHORING_CONTEXT_CONTRACT, EXTERNAL_AUTHORING_WORKFLOW } from "@/lib/authoring/policy";
@@ -136,6 +137,35 @@ test("full Product discovery retains logic when the PDF provider is misconfigure
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
+    }
+  }
+});
+
+test("packaged STEM examples use linked scenes and match the advertised renderer", () => {
+  const guide = readFileSync(new URL("../../plugins/zyx-authoring-mcp/skills/visual-teknik/SKILL.md", import.meta.url), "utf8");
+  const [registry, ...sceneBlocks] = [...guide.matchAll(/```json\n([\s\S]*?)\n```/g)].map(match => JSON.parse(match[1]));
+  const guidance = productBundleV3Contract().typedVisuals.visualAuthoring.learningUi;
+  const schema = JSON.stringify(authoringValidationSnapshot().schemas.visual);
+  expect(guidance.scene3d.linkedViewAvailable).toBe(schema.includes('"view2d"') && schema.includes('"defaultView"'));
+  const exampleHasLinkedView = guidance.example.ui.blocks.some(block =>
+    block.type === "scene_3d" && block.spec !== undefined && "view2d" in block.spec,
+  );
+  expect(exampleHasLinkedView).toBe(guidance.scene3d.linkedViewAvailable);
+  const blocks = [...registry.ui.blocks, ...sceneBlocks];
+  expect(blocks.length).toBeGreaterThanOrEqual(12);
+  for (const block of blocks) {
+    expect(block.type).toBe("scene_3d");
+    expect(block.id).toBeTruthy();
+    expect(block.title).toBeTruthy();
+    expect(block.spec.defaultView).toBe("3d");
+    expect(block.spec.summary?.trim()).toBeTruthy();
+    expect(block.spec.view2d?.title?.trim()).toBeTruthy();
+    expect(block.spec.view2d?.caption?.trim()).toBeTruthy();
+    expect(["profile", "xy", "xz", "yz"]).toContain(block.spec.view2d.plane);
+    if (block.spec.revolution || block.spec.thermalFields) expect(block.spec.view2d.plane).toBe("profile");
+    if (guidance.scene3d.linkedViewAvailable) {
+      const parsed = visualSpecSchema.safeParse({ ...registry, ui: { ...registry.ui, blocks: [block] } });
+      expect(parsed.success, `${block.id}: ${!parsed.success ? parsed.error.message : ""}`).toBe(true);
     }
   }
 });

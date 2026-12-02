@@ -71,6 +71,8 @@ Each spec has `{ version: 1, layout?: "standard" | "compact", blocks: [...] }`. 
 - `interactive_visual`: `{ id?, type: "interactive_visual", title?, caption?, kind: "canvas" | "document" | "chart" | "flowchart" | "vibration" | "kinematics" | "statics" | "thermo", spec }`
 - `formula_card`: `{ id?, type: "formula_card", title?, latex, note? }`
 
+Use the scene guidance in `quizDraft.visualAuthoring.learningUi`. Default to 3D with an explicit linked 2D view when depth helps; use planar visuals when it does not. Name the action and observation in concise peer-tutor prose. Keep protected answer state, labels and readouts entirely in the explanation. Artikel V5 and Diktat V4 use the Product workflow and its visual registry.
+
 ### Modular explanation patches (`authoring.update_question_explanation`)
 
 Pass `patch` (or `patches` array) to edit an existing `explanationUi` without resending the whole explanation:

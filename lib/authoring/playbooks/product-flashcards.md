@@ -1,4 +1,4 @@
-# Zyx Product Bundle V4: Atomic Flashcard Authoring Guide
+# Zyx atomic flashcard authoring guide
 
 ## 1. Purpose and Structure
 
