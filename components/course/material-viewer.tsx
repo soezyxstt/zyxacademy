@@ -539,6 +539,7 @@ function MaterialViewerContent({
     }
   }, [syncSectionUrl]);
 
+  const usesArticleReaderHeader = material.kind === "article" && Boolean(material.body);
   const mobileTopNavConfig = useMemo(() => {
     if (!learnerMode || !isMobile || hideHeader) return null;
     const resolvedBackHref =
@@ -547,11 +548,11 @@ function MaterialViewerContent({
         ? `/courses/${encodeURIComponent(material.courseId)}/material`
         : undefined);
     return {
-      hideTopNav: material.kind === "article",
+      hideTopNav: usesArticleReaderHeader,
       title: material.title,
       backHref: resolvedBackHref,
       rightActions:
-        material.kind === "article" ? (
+        usesArticleReaderHeader ? (
           <MobileTopNavActionButton
             label={t("reader.tableOfContents")}
             onClick={() => setShowOutlineSheet(true)}
@@ -560,7 +561,7 @@ function MaterialViewerContent({
           </MobileTopNavActionButton>
         ) : undefined,
     };
-  }, [backHref, hideHeader, isMobile, learnerMode, material.courseId, material.kind, material.title, t]);
+  }, [backHref, hideHeader, isMobile, learnerMode, material.courseId, material.title, t, usesArticleReaderHeader]);
   useMobileTopNav(mobileTopNavConfig);
 
   const { chapterTitle, sections: articleSections } = useMemo(() => {
@@ -1118,7 +1119,7 @@ function MaterialViewerContent({
 
   if (revokedReading === material) return null;
 
-  if (material.kind === "article" && material.body) {
+  if (usesArticleReaderHeader) {
     const summaryChapterId = !hideHeader && learnerMode && accessTier !== "free" && ragEnabled ? chapterId : undefined;
     const articleDisplayTitle = chapterTitle || material.title;
     const articleSearchLabel = material.docCategory === "diktat" ? t("reader.searchDiktat") : t("reader.searchArticle");

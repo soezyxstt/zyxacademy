@@ -34,6 +34,8 @@ export interface TutorContextType {
   openStudyPlan: () => void;
   openChat: () => void;
   canOpenZyra: boolean;
+  zyraTarget: "drawer" | "inline";
+  drawerControlsId: string | undefined;
   toggleChat: () => void;
   preloadDrawer: () => void;
   avatarId: string | null;
@@ -54,6 +56,8 @@ const noopTutorContext: TutorContextType = {
   openStudyPlan: () => {},
   openChat: () => {},
   canOpenZyra: false,
+  zyraTarget: "drawer",
+  drawerControlsId: undefined,
   toggleChat: () => {},
   preloadDrawer: () => {},
   avatarId: null,
@@ -92,6 +96,7 @@ export function TutorProvider({ children }: { children: React.ReactNode }) {
 
   const [isOpen, setIsOpen] = React.useState(false);
   const [hasOpened, setHasOpened] = React.useState(false);
+  const [isDrawerMounted, setIsDrawerMounted] = React.useState(false);
   React.useEffect(() => {
     if (isOpen) setHasOpened(true);
   }, [isOpen]);
@@ -122,6 +127,9 @@ export function TutorProvider({ children }: { children: React.ReactNode }) {
   const [initialQuestion, setInitialQuestion] = React.useState<string | null>(null);
   const [quotedContext, setQuotedContext] = React.useState<ZyraQuotedContext | null>(null);
   const playgroundBridge = React.useSyncExternalStore(subscribePlaygroundBridge, getPlaygroundBridge, () => null);
+  const zyraTarget = playgroundBridge?.openInline && playgroundBridge.courseId === courseIdFromPath ? "inline" : "drawer";
+  // The lazy drawer view stays loaded, but its panel unmounts after closing.
+  const drawerControlsId = zyraTarget === "drawer" && isDrawerMounted ? "zyra-tutor-drawer" : undefined;
   const routeChatToPlayground = React.useCallback((question?: string, quote?: ZyraQuotedContext | null) => {
     if (!openPlaygroundInline(courseIdFromPath, question, quote)) return false;
     launcherRef.current = null;
@@ -209,22 +217,24 @@ export function TutorProvider({ children }: { children: React.ReactNode }) {
     setQuotedContext(null);
     const launcher = launcherRef.current;
     launcherRef.current = null;
-    if (!launcher?.isConnected || !launcher.getClientRects().length) return;
-    const active = document.activeElement;
-    if (active === document.body || active?.closest("#zyra-tutor-drawer")) {
-      launcher.focus({ preventScroll: true });
-    }
+    if (!launcher && !document.activeElement?.closest("#zyra-tutor-drawer")) return;
+
+    const visibleLauncher = launcher?.isConnected && launcher.getClientRects().length > 0
+      ? launcher
+      : Array.from(document.querySelectorAll<HTMLButtonElement>('button[data-tour="zyra"]'))
+        .find((button) => button.isConnected && button.getClientRects().length > 0);
+    visibleLauncher?.focus({ preventScroll: true });
   }, []);
 
   const toggleChat = React.useCallback(() => {
-    if (isOpen) {
+    if (zyraTarget === "drawer" && isOpen) {
       close();
     } else if (canOpenZyra) {
       const active = document.activeElement;
       launcherRef.current = active instanceof HTMLElement && active.matches('[data-tour="zyra"]') ? active : null;
       openChat();
     }
-  }, [canOpenZyra, close, isOpen, openChat]);
+  }, [canOpenZyra, close, isOpen, openChat, zyraTarget]);
 
   React.useEffect(() => {
     if (tour.active) close();
@@ -286,6 +296,8 @@ export function TutorProvider({ children }: { children: React.ReactNode }) {
         openStudyPlan,
         openChat,
         canOpenZyra,
+        zyraTarget,
+        drawerControlsId,
         toggleChat,
         preloadDrawer: preloadTutorDrawer,
         avatarId: appearance.avatarId,
@@ -305,6 +317,7 @@ export function TutorProvider({ children }: { children: React.ReactNode }) {
             <TutorDrawerView
               isOpen={isOpen && !suppressPet}
               onClose={close}
+              onPanelMountChange={setIsDrawerMounted}
               activeMode={activeMode}
               setActiveMode={setActiveMode}
               koId={koId}

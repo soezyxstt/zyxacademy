@@ -418,7 +418,7 @@ test("closing inline cancels a queued code selection without reopening", async (
   await inline.getByRole("button", { name: "Tutup percakapan Zyra" }).click();
   release();
   await expect(composer).toBeHidden();
-  await page.getByRole("button", { name: "Buka Zyra", exact: true }).click();
+  await page.locator('[data-tour="zyra"]').click();
   await expect(composer).toBeFocused();
   await expect(inline.getByRole("button", { name: "Hentikan jawaban" })).toHaveCount(0);
   await expect(inline).not.toContainText("Jawaban yang dibatalkan");

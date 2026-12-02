@@ -22,8 +22,8 @@ describe("docked Zyra launcher", () => {
       't("askZyra")',
       't("closeAssistant")',
       '"data-tour": "zyra"',
-      '"aria-expanded": isOpen',
-      '"aria-controls": "zyra-tutor-drawer"',
+      '"aria-expanded": zyraTarget === "drawer" ? isOpen : undefined',
+      '"aria-controls": drawerControlsId',
       'aria-hidden="true"',
       "onPointerEnter: preloadDrawer",
       "onPointerDownCapture: preloadDrawer",
@@ -36,6 +36,33 @@ describe("docked Zyra launcher", () => {
     ]) {
       expect(launcher).toContain(text);
     }
+  });
+
+  it("uses the same label for the expanded sidebar text and accessible name", () => {
+    const launcher = source("components/course/zyra-launcher.tsx");
+    expect(launcher).toContain("aria-label={label}");
+    expect(launcher).toContain('<span className="truncate">{label}</span>');
+  });
+
+  it("uses action semantics for inline Playground help and only links to a mounted drawer panel", () => {
+    const launcher = source("components/course/zyra-launcher.tsx");
+    const provider = source("components/course/tutor-drawer.tsx");
+    const view = source("components/course/tutor-drawer-view.tsx");
+    expect(provider).toContain('playgroundBridge?.openInline && playgroundBridge.courseId === courseIdFromPath ? "inline" : "drawer"');
+    expect(provider).toContain('zyraTarget === "drawer" && isDrawerMounted ? "zyra-tutor-drawer" : undefined');
+    expect(provider).toContain("onPanelMountChange={setIsDrawerMounted}");
+    expect(view).toContain("onPanelMountChange?.(panel !== null)");
+    expect(view).toMatch(/id="zyra-tutor-drawer"\s+ref=\{setPanelRef\}/);
+    expect(launcher).toContain('const isDrawerOpen = zyraTarget === "drawer" && isOpen');
+    expect(launcher).toContain('const label = isDrawerOpen ? t("closeAssistant") : askLabel');
+  });
+
+  it("leaves the mobile course launcher in place when the article body is empty", () => {
+    const viewer = source("components/course/material-viewer.tsx");
+    expect(viewer).toContain('const usesArticleReaderHeader = material.kind === "article" && Boolean(material.body)');
+    expect(viewer).toContain("hideTopNav: usesArticleReaderHeader");
+    expect(viewer).toMatch(/rightActions:\s*usesArticleReaderHeader \?/);
+    expect(viewer).toMatch(/if \(usesArticleReaderHeader\) \{[\s\S]+<ZyraLauncher variant="reader-header"/);
   });
 
   it.each([
@@ -57,6 +84,7 @@ describe("docked Zyra launcher", () => {
       actions: ["toggleChat", "preloadDrawer"],
       status: "excluded",
       tools: [],
+      reason: expect.stringContaining("inline help in Playground"),
     });
   });
 });

@@ -19,7 +19,7 @@ export const operationsCatalog = [
     "actions": ["toggleChat", "preloadDrawer"],
     "tools": [],
     "status": "excluded",
-    "reason": "The Student and Demo launchers open or close the existing browser drawer. Course tutoring retains its existing learner session and policy. The launcher adds no MCP operation, consent, scope or environment binding."
+    "reason": "The Student and Demo launchers control the browser drawer or open inline help in Playground. Course tutoring retains its existing learner session and policy. The launcher adds no MCP operation, consent, scope or environment binding."
   },
   {
     "source": "app/api/zyra/chat/route.ts",

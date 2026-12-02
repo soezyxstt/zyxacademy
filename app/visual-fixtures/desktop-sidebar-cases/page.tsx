@@ -3,6 +3,7 @@
 import { Suspense, useMemo } from "react";
 import { useSearchParams } from "next/navigation";
 import { CommandMenuProvider } from "@/components/command-menu";
+import { MaterialViewer } from "@/components/course/material-viewer";
 import { TutorProvider } from "@/components/course/tutor-drawer";
 import { StudentExperienceProvider, type StudentExperienceAdapter } from "@/components/student-experience-provider";
 import { StudentSidebar } from "@/components/student-sidebar";
@@ -85,6 +86,7 @@ function SidebarCasesContent() {
   const activeCase = (searchParams.get("case") as SidebarCase) || "student-global";
   const meta = CASE_TITLES[activeCase] ?? CASE_TITLES["student-global"];
   const showMobileChrome = activeCase === "student-mobile" || activeCase === "student-course-mobile";
+  const showEmptyArticle = activeCase === "student-course-mobile" && searchParams.get("article") === "empty";
 
   const studentPathname = useMemo(() => {
     switch (activeCase) {
@@ -167,7 +169,12 @@ function SidebarCasesContent() {
             mobileTopNav={showMobileChrome ? <StudentMobileTopNav /> : undefined}
             mobileBottomNav={showMobileChrome ? <StudentMobileBottomNav /> : undefined}
           >
-            <div className="mx-auto max-w-4xl px-6 py-8">
+            {showEmptyArticle ? (
+              <MaterialViewer
+                course={{ title: "Matematika I" }}
+                material={{ id: "empty-article", courseId: "ma1101", title: "Artikel tanpa isi", kind: "article", body: "", completed: false }}
+              />
+            ) : <div className="mx-auto max-w-4xl px-6 py-8">
               <h1 className="font-heading text-h5 font-bold text-foreground">{meta.heading}</h1>
               <p className="mt-1 text-body-xs text-muted-foreground">{meta.subtitle}</p>
               <div className="mt-6 grid gap-4 sm:grid-cols-2">
@@ -184,7 +191,7 @@ function SidebarCasesContent() {
                   </p>
                 </div>
               </div>
-            </div>
+            </div>}
           </ApplicationShell>
         </TutorProvider>
       </StudentExperienceProvider>
