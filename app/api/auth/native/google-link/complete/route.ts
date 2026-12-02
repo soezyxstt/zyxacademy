@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSafeRedirectPath } from "@/lib/auth-redirect";
 import { isMobileAuthScheme, resolveNativeRequestOrigin } from "@/lib/native/auth-handoff";
+import { getNativeGoogleLinkMessages } from "@/lib/native/google-link-locale";
 import { EXPO_STAGING_SCHEME, normalizeCalendarLinkScheme, prefersExpoAndroidReturnPage } from "@/lib/native/expo-auth-config";
 import { studentCalendarPath } from "@/packages/student-community/calendar-link";
 
@@ -22,20 +23,23 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
-function buildHandoffHtml(deepLink: string, succeeded: boolean, automatic: boolean): string {
+type LinkMessages = Awaited<ReturnType<typeof getNativeGoogleLinkMessages>>;
+
+function buildHandoffHtml(deepLink: string, succeeded: boolean, automatic: boolean, messages: LinkMessages): string {
+  const { locale, copy, openApp, returnTitle } = messages;
   const escapedHref = escapeHtml(deepLink);
   const serializedUrl = JSON.stringify(deepLink).replace(/</g, "\\u003c");
-  const heading = succeeded ? "Akun Google terhubung" : "Gagal menghubungkan Google";
+  const heading = succeeded ? copy.connected : copy.failed;
   const subtitle = succeeded
-    ? automatic ? "Jika aplikasi belum terbuka, gunakan tombol di bawah." : "Buka Zyx Academy untuk memeriksa koneksi Kalender."
-    : "Kembali ke aplikasi Zyx Academy untuk mencoba lagi.";
+    ? automatic ? copy.reopening : copy.checkConnection
+    : copy.retry;
 
   return `<!doctype html>
-<html lang="id">
+<html lang="${locale}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Kembali ke Zyx Academy</title>
+    <title>${escapeHtml(returnTitle)}</title>
     <style>
       body {
         margin: 0;
@@ -79,7 +83,7 @@ function buildHandoffHtml(deepLink: string, succeeded: boolean, automatic: boole
     <div class="card">
       <h1>${escapeHtml(heading)}</h1>
       <p class="muted">${escapeHtml(subtitle)}</p>
-      <a class="btn" href="${escapedHref}">Buka Zyx Academy</a>
+      <a class="btn" href="${escapedHref}">${escapeHtml(openApp)}</a>
     </div>
     ${automatic ? `<script>window.location.href = ${serializedUrl};</script>` : ""}
   </body>
@@ -119,10 +123,12 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  return new NextResponse(buildHandoffHtml(deepLink, succeeded, !expo), {
+  const messages = await getNativeGoogleLinkMessages(request);
+  return new NextResponse(buildHandoffHtml(deepLink, succeeded, !expo, messages), {
     status: 200,
     headers: {
       "Content-Type": "text/html; charset=utf-8",
+      "Content-Language": messages.locale,
       "Cache-Control": "no-store",
       ...(expo && {
         "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",

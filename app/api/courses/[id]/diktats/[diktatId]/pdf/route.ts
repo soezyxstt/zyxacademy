@@ -26,6 +26,12 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const course = await getCourse(courseId);
   if (!course) return NextResponse.json({ error: "COURSE_NOT_FOUND" }, { status: 404 });
   const compatibilityCourseId = course?.legacyId ?? courseId;
+  const params = new URL(request.url).searchParams;
+  const languages = params.getAll("language");
+  const english = languages[0] === "en";
+  if (languages.length > 1 || languages.some(language => language !== "id" && language !== "en")) {
+    return NextResponse.json({ error: "DIKTAT_PDF_LANGUAGE_INVALID" }, { status: 400 });
+  }
 
   // 1. Try finding published canonical diktat in diktatMateri
   const [row] = course.canonicalId
@@ -33,6 +39,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
         .select({
           fileKey: diktatMateri.fileKey,
           title: diktatMateri.title,
+          version: diktatMateri.version,
+          generationHash: diktatMateri.generationHash,
           chapterId: diktatMateri.babId,
           examScope: diktatMateri.examScope,
           legacyChapterId: bab.legacyChapterId,
@@ -60,7 +68,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     targetScope = row.examScope
       ? { kind: "canonical-exam", chapterIds: row.examScope.chapterIds }
       : { kind: "canonical", chapterIds: [row.chapterId, row.legacyChapterId] };
-  } else {
+  } else if (!english) {
     // 2. Fallback to compiled legacy diktat in diktats table
     const [legacyRow] = await db
       .select({
@@ -92,7 +100,6 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (!pdfSource) {
     // Numeric grants, old keys and PDF bytes stay bound to their exact edition.
     // A plain public reading link may redirect after the target's normal entitlement check.
-    const params = new URL(request.url).searchParams;
     const plainRead = params.size === 0 || (params.size === 1 && ["0","1"].includes(params.get("download") ?? ""));
     if (!row && !exactLegacyRow && plainRead && course.canonicalId) {
       const access = await resolveCourseAccess({courseId,userId:session.user.id,roleHint:(session.user as {role?:string|null}).role});
@@ -116,9 +123,23 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (!canAccessDiktatPdf(access, targetScope)) {
     return NextResponse.json({ error: "Diktat ini tersedia setelah aktivasi kelas." }, { status: 403 });
   }
-  const wantsDownload = new URL(request.url).searchParams.get("download") === "1";
+  const wantsDownload = params.get("download") === "1";
   if (wantsDownload && !access.capabilities.canDownloadDiktat) {
     return NextResponse.json({ error: "Unduhan diktat tersedia setelah aktivasi kelas." }, { status: 403 });
+  }
+  if (english && course.canonicalId && row?.fileKey) {
+    const headers = { "Cache-Control": "private, no-store" };
+    try {
+      const { readPublishedEnglishDiktatPdf } = await import("@/lib/student/diktat-english-pdf");
+      const edition = await readPublishedEnglishDiktatPdf({
+        id: diktatId, courseId: course.canonicalId, courseIds: [course.canonicalId, compatibilityCourseId],
+        fileKey: row.fileKey, version: row.version, generationHash: row.generationHash,
+      });
+      if (!edition) return NextResponse.json({ error: "DIKTAT_PDF_NOT_FOUND" }, { status: 404, headers });
+      return buildDiktatPdfResponse(edition.bytes, edition.title, wantsDownload, "en");
+    } catch {
+      return NextResponse.json({ error: "DIKTAT_PDF_UNAVAILABLE" }, { status: 503, headers });
+    }
   }
   if (pdfSource.kind === "storage" && typeof storage.download !== "function") {
     return NextResponse.json({ error: "DIKTAT_PDF_UNAVAILABLE" }, { status: 503 });

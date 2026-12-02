@@ -97,6 +97,7 @@ type CourseIdentity = {
   canonicalCourseId: string | null;
   legacyCourseId: string | null;
   courseTitle: string;
+  courseTitleEn?: string;
   isDemo: boolean;
   pricing: CoursePricing;
   status: "active" | "inactive";
@@ -261,6 +262,7 @@ export async function resolveCourseIdentity(
       .select({
         id: mataKuliah.id,
         title: mataKuliah.title,
+        translations: mataKuliah.translations,
         status: mataKuliah.status,
         legacyCourseId: mataKuliah.legacyCourseId,
         isDemo: mataKuliah.isDemo,
@@ -272,7 +274,7 @@ export async function resolveCourseIdentity(
       .where(or(eq(mataKuliah.id, requestedCourseId), eq(mataKuliah.legacyCourseId, requestedCourseId)))
       .limit(2),
     client
-      .select({ id: courses.id, title: courses.title })
+      .select({ id: courses.id, title: courses.title, translations: courses.translations })
       .from(courses)
       .where(eq(courses.id, requestedCourseId))
       .limit(2),
@@ -283,8 +285,8 @@ export async function resolveCourseIdentity(
 
 function projectCourseIdentity(
   requestedCourseId: string,
-  canonicalRows: Array<{ id: string; title: string; status: string; legacyCourseId: string | null; isDemo: boolean; pricingCategory: CoursePricing["category"]; freeStartsAt: Date | null; freeEndsAt: Date | null }>,
-  legacyRows: Array<{ id: string; title: string }>,
+  canonicalRows: Array<{ id: string; title: string; translations?: { en: { title?: string } } | null; status: string; legacyCourseId: string | null; isDemo: boolean; pricingCategory: CoursePricing["category"]; freeStartsAt: Date | null; freeEndsAt: Date | null }>,
+  legacyRows: Array<{ id: string; title: string; translations?: { en: { title?: string } } | null }>,
 ): CourseIdentity {
   // A public course identifier is an authorization boundary. Do not choose
   // an arbitrary row when canonical aliases or legacy IDs collide.
@@ -326,6 +328,7 @@ function projectCourseIdentity(
       canonicalCourseId: canonical.id,
       legacyCourseId: canonical.legacyCourseId ?? null,
       courseTitle: canonical.title,
+      courseTitleEn: canonical.translations?.en?.title,
       isDemo: Boolean(canonical.isDemo),
       pricing: { category: canonical.pricingCategory, startsAt: canonical.freeStartsAt, endsAt: canonical.freeEndsAt },
       status: canonical.status === "active" ? "active" : "inactive",
@@ -352,6 +355,7 @@ function projectCourseIdentity(
     canonicalCourseId: null,
     legacyCourseId: legacy.id,
     courseTitle: legacy.title,
+    courseTitleEn: legacy.translations?.en?.title,
     isDemo: false,
     pricing: PREMIUM_PRICING,
     status: "active",
@@ -767,10 +771,10 @@ async function resolveCourseAccessBatchInternal(userId: string, courseIds: reado
   if (!ids.length) return new Map();
   const [actor, canonical, legacy] = await Promise.all([
     resolveActor(normalizeId(userId), client, provision),
-    client.select({ id: mataKuliah.id, title: mataKuliah.title, status: mataKuliah.status,
+    client.select({ id: mataKuliah.id, title: mataKuliah.title, translations: mataKuliah.translations, status: mataKuliah.status,
       legacyCourseId: mataKuliah.legacyCourseId, isDemo: mataKuliah.isDemo, pricingCategory: mataKuliah.pricingCategory, freeStartsAt: mataKuliah.freeStartsAt, freeEndsAt: mataKuliah.freeEndsAt }).from(mataKuliah)
       .where(or(inArray(mataKuliah.id, ids), inArray(mataKuliah.legacyCourseId, ids))),
-    client.select({ id: courses.id, title: courses.title }).from(courses).where(inArray(courses.id, ids)),
+    client.select({ id: courses.id, title: courses.title, translations: courses.translations }).from(courses).where(inArray(courses.id, ids)),
   ]);
   const identities = ids.map((id) => ({ id, identity: projectCourseIdentity(id,
     canonical.filter((row) => row.id === id || row.legacyCourseId === id), legacy.filter((row) => row.id === id)) }));

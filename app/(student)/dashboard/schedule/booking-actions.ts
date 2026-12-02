@@ -1,5 +1,6 @@
 "use server";
 
+import { getScheduleActionCopy } from "@/lib/schedule/action-feedback";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { tutorSlots } from "@/db/schema";
@@ -24,9 +25,10 @@ export async function bookTutorialSlot(input: BookTutorialSlotInput) {
   const groupId = input.groupId?.trim();
 
   if (!slotId || !courseId || !groupId) {
+    const copy = await getScheduleActionCopy();
     return {
       success: false as const,
-      error: "Slot, mata kuliah, dan kelompok wajib dipilih.",
+      error: copy.bookingSelectionRequired,
       reason: "BOOKING_INPUT_REQUIRED",
     };
   }
@@ -39,9 +41,10 @@ export async function bookTutorialSlot(input: BookTutorialSlotInput) {
   const sessionDate = slotRows[0]?.sessionDate?.trim() || "";
 
   if (!sessionDate) {
+    const copy = await getScheduleActionCopy();
     return {
       success: false as const,
-      error: "Slot jadwal tidak ditemukan atau belum memiliki tanggal sesi.",
+      error: copy.slotNotBookable,
       reason: "SLOT_NOT_BOOKABLE",
     };
   }

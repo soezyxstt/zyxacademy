@@ -2,6 +2,7 @@ import { relations, sql } from "drizzle-orm";
 import { pgTable, text, bigint, boolean, timestamp, jsonb, doublePrecision, check, index, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import { driveItem, migrationRuns, pengguna, user } from "./core-auth";
 import { courses, enrollments, exams, tutorCourses } from "./courses-schedules";
+import type { QuestionEnglish } from "@/lib/asesmen/english";
 
 // ───────────────────────────────────────────────────────────// Enums for AI domain
 
@@ -16,6 +17,7 @@ export const aiMaterialInstances = pgTable(
  .notNull()
  .references(() => courses.id, { onDelete: "cascade" }),
  title: text("title").notNull(),
+ translations: jsonb("translations").$type<import("@/lib/study/presentation").StudyTranslations<"title">>(),
  sourceType: text("source_type").$type<"markdown" | "json" | "pdf_extraction">().notNull(),
  summary: text("summary").notNull(),
  learningObjectives: jsonb("learning_objectives").$defaultFn(() => []).notNull(),
@@ -181,6 +183,7 @@ export const aiQuestionBank = pgTable(
       .$defaultFn(() => []),
     explanation: text("explanation").notNull(),
     explanationUi: jsonb("explanation_ui"),
+    english: jsonb("english").$type<QuestionEnglish>(),
     reviewStatus: text("review_status").$type<"generated" | "reviewed" | "published" | "flagged" | "retired">().default("generated").notNull(),
     qualityScore: doublePrecision("quality_score"),
     useCount: bigint("use_count", { mode: "number" }).default(0).notNull(),
@@ -266,6 +269,7 @@ export const quizTemplates = pgTable(
       .notNull()
       .references(() => courses.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
+    titleEn: text("title_en"),
     category: text("category").$type<"daily" | "weekly" | "chapter" | "premium" | "simulation">().notNull(),
     visibility: text("visibility").$type<"free" | "paid">().default("free").notNull(),
     status: text("status").$type<"draft" | "published">().default("draft").notNull(),
@@ -451,6 +455,7 @@ export const chapters = pgTable(
  .notNull()
  .references(() => courses.id, { onDelete: "cascade" }),
  title: text("title").notNull(),
+ translations: jsonb("translations").$type<import("@/lib/study/presentation").StudyTranslations<"title" | "description">>(),
  description: text("description"),
  orderIndex: bigint("order_index", { mode: "number" }).notNull(),
  status: text("status").default("draft").notNull(), // 'draft', 'published'
@@ -572,6 +577,7 @@ export const mataKuliah = pgTable(
   id: text("id").primaryKey(),
   code: text("code").notNull(),
   title: text("title").notNull(),
+  translations: jsonb("translations").$type<import("@/lib/study/presentation").StudyTranslations<"title" | "description">>(),
   status: text("status").$type<"draft" | "active" | "archived">().default("active").notNull(),
   isDemo: boolean("is_demo").default(false).notNull(),
   pricingCategory: text("pricing_category").$type<import("@/lib/student/course-pricing").CoursePricingCategory>().default("premium").notNull(),
@@ -611,6 +617,7 @@ export const bab = pgTable(
    .references(() => mataKuliah.id, { onDelete: "cascade" }),
   code: text("code").notNull(),
   title: text("title").notNull(),
+  translations: jsonb("translations").$type<import("@/lib/study/presentation").StudyTranslations<"title" | "description">>(),
   orderIndex: bigint("order_index", { mode: "number" }).notNull(),
   status: text("status").$type<"draft" | "active" | "archived">().default("active").notNull(),
   legacyChapterId: text("legacy_chapter_id").references(() => chapters.id, { onDelete: "set null" }),
@@ -779,6 +786,7 @@ export const ide = pgTable(
   code: text("code").notNull(),
   canonicalStatement: text("canonical_statement").notNull(),
   conciseExplanation: text("concise_explanation").notNull(),
+  translations: jsonb("translations").$type<import("@/lib/ide/contracts").Idea["translations"]>(),
   latex: text("latex"),
   knowledgeKind: text("knowledge_kind")
    .$type<"definition" | "principle" | "formula" | "procedure" | "example" | "constraint" | "misconception" | "other">()
@@ -868,6 +876,7 @@ export const relasiIde = pgTable(
    .$type<"prerequisite" | "related" | "extends" | "example_of" | "misconception_of">()
    .notNull(),
   explanation: text("explanation"),
+  translations: jsonb("translations").$type<import("@/lib/ide/contracts").IdeaRelation["translations"]>(),
   version: bigint("version", { mode: "number" }).default(1).notNull(),
   status: text("status").$type<"active" | "superseded" | "withdrawn">().default("active").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -898,6 +907,7 @@ export const bagianPembelajaran = pgTable(
   slug: text("slug").notNull(),
   orderIndex: bigint("order_index", { mode: "number" }).notNull(),
   learningObjective: text("learning_objective").notNull(),
+  translations: jsonb("translations").$type<import("@/lib/bundle/idea-bundle-v2").LearningSection["translations"]>(),
   sourceChunkIds: jsonb("source_chunk_ids").$type<string[]>().$defaultFn(() => []).notNull(),
   version: bigint("version", { mode: "number" }).default(1).notNull(),
   status: text("status").$type<"published" | "superseded" | "withdrawn">().default("published").notNull(),
@@ -1006,6 +1016,7 @@ export const artikel = pgTable(
   examScope: jsonb("exam_scope").$type<{ exam: "uts" | "uas"; chapterIds: string[] }>(),
   slug: text("slug").notNull(),
   title: text("title").notNull(),
+  translations: jsonb("translations").$type<import("@/lib/study/presentation").StudyTranslations<"title" | "contentMarkdown">>(),
   contentMarkdown: text("content_markdown").notNull(),
   structureStatus: text("structure_status")
    .$type<"legacy_unreviewed" | "structured" | "needs_reauthoring">()
@@ -1060,6 +1071,7 @@ export const bagianArtikel = pgTable(
   sectionKind: text("section_kind").$type<"overview" | "topic" | "summary">().notNull(),
   slug: text("slug").notNull(),
   title: text("title").notNull(),
+  translations: jsonb("translations").$type<import("@/lib/study/presentation").StudyTranslations<"title" | "learningObjective">>(),
   learningObjective: text("learning_objective").notNull(),
   orderIndex: bigint("order_index", { mode: "number" }).notNull(),
   estimatedReadingMinutes: bigint("estimated_reading_minutes", { mode: "number" }).notNull(),
@@ -1089,6 +1101,7 @@ export const blokArtikel = pgTable(
   blockKey: text("block_key").notNull(),
   blockType: text("block_type").notNull(),
   title: text("title"),
+  translations: jsonb("translations").$type<import("@/lib/study/presentation").StudyTranslations<"title" | "content">>(),
   orderIndex: bigint("order_index", { mode: "number" }).notNull(),
   content: text("content").notNull(),
   version: bigint("version", { mode: "number" }).default(1).notNull(),
@@ -1147,6 +1160,7 @@ export const diktatMateri = pgTable(
   babId: text("bab_id").references(() => bab.id, { onDelete: "set null" }),
   examScope: jsonb("exam_scope").$type<{ exam: "uts" | "uas"; chapterIds: string[] }>(),
   title: text("title").notNull(),
+  translations: jsonb("translations").$type<import("@/lib/study/presentation").StudyTranslations<"title" | "contentMarkdown">>(),
   contentMarkdown: text("content_markdown").notNull(),
   fileKey: text("file_key"),
   version: bigint("version", { mode: "number" }).default(1).notNull(),
@@ -1193,6 +1207,7 @@ export const soal = pgTable(
   questionType: text("question_type").$type<"multiple_choice" | "multiple_choices" | "short_answer" | "essay">().notNull(),
   prompt: text("prompt").notNull(),
   optionsSnapshot: jsonb("options_snapshot").$type<unknown[]>().$defaultFn(() => []).notNull(),
+  english: jsonb("english").$type<QuestionEnglish>(),
   origin: text("origin").$type<"zyx_original" | "historical_reference" | "itb_example">().default("zyx_original").notNull(),
   sourceEventName: text("source_event_name"),
   sourceReferenceId: text("source_reference_id"),
@@ -1289,6 +1304,7 @@ export const pembahasanSoal = pgTable(
   soalId: text("soal_id").notNull().references(() => soal.id, { onDelete: "cascade" }),
   version: bigint("version", { mode: "number" }).default(1).notNull(),
   content: text("content").notNull(),
+  english: jsonb("english").$type<Pick<QuestionEnglish, "explanation">>(),
   status: text("status").$type<"draft" | "in_review" | "published" | "retired">().default("draft").notNull(),
   generationHash: text("generation_hash").notNull(),
   creatorId: text("creator_id").notNull().references(() => pengguna.id, { onDelete: "restrict" }),
@@ -1393,6 +1409,7 @@ export const setFlashcard = pgTable(
   mataKuliahId: text("mata_kuliah_id").notNull().references(() => mataKuliah.id, { onDelete: "restrict" }),
   babId: text("bab_id").references(() => bab.id, { onDelete: "set null" }),
   title: text("title").notNull(),
+  translations: jsonb("translations").$type<import("@/lib/study/presentation").StudyTranslations<"title">>(),
   version: bigint("version", { mode: "number" }).default(1).notNull(),
   status: text("status").$type<"draft" | "in_review" | "published" | "retired">().default("draft").notNull(),
   generationHash: text("generation_hash").notNull(),
@@ -1417,6 +1434,7 @@ export const flashcard = pgTable(
   id: text("id").primaryKey(),
   setFlashcardId: text("set_flashcard_id").notNull().references(() => setFlashcard.id, { onDelete: "cascade" }),
   front: text("front").notNull(),
+  translations: jsonb("translations").$type<import("@/lib/study/presentation").StudyTranslations<"front" | "back" | "explanation">>(),
   back: text("back").notNull(),
   explanation: text("explanation"),
   version: bigint("version", { mode: "number" }).default(1).notNull(),
@@ -1496,6 +1514,7 @@ export const blueprintAsesmen = pgTable(
   id: text("id").primaryKey(),
   mataKuliahId: text("mata_kuliah_id").notNull().references(() => mataKuliah.id, { onDelete: "restrict" }),
   title: text("title").notNull(),
+  titleEn: text("title_en"),
   assessmentType: text("assessment_type").$type<"quiz" | "tryout">().notNull(),
   blueprint: jsonb("blueprint").$type<Record<string, unknown>>().notNull(),
   version: bigint("version", { mode: "number" }).default(1).notNull(),
@@ -1521,6 +1540,7 @@ export const asesmen = pgTable(
   blueprintAsesmenId: text("blueprint_asesmen_id").notNull().references(() => blueprintAsesmen.id, { onDelete: "restrict" }),
   mataKuliahId: text("mata_kuliah_id").notNull().references(() => mataKuliah.id, { onDelete: "restrict" }),
   title: text("title").notNull(),
+  titleEn: text("title_en"),
   assessmentType: text("assessment_type").$type<"quiz" | "tryout">().notNull(),
   version: bigint("version", { mode: "number" }).default(1).notNull(),
   status: text("status").$type<"draft" | "published" | "ended" | "retired">().default("draft").notNull(),
@@ -1855,6 +1875,7 @@ export const solutionCollections = pgTable("solution_collections", {
   chapterId: text("chapter_id").notNull().references(() => bab.id, { onDelete: "restrict" }),
   importId: text("import_id").notNull().references(() => imporBundle.id, { onDelete: "restrict" }),
   title: text("title").notNull(),
+  translations: jsonb("translations").$type<import("@/lib/study/presentation").StudyTranslations<"title">>(),
   content: jsonb("content").$type<unknown>().notNull(),
   trace: jsonb("trace").$type<unknown>().notNull(),
   generationHash: text("generation_hash").notNull(),
@@ -2179,6 +2200,7 @@ export const websiteMaterials = pgTable(
  isStale: boolean("is_stale").default(false).notNull(),
  generationHash: text("generation_hash").notNull(),
  title: text("title").notNull(),
+ translations: jsonb("translations").$type<import("@/lib/study/presentation").StudyTranslations<"title" | "contentMarkdown">>(),
  slug: text("slug").notNull(),
  canonicalMarkdown: text("canonical_markdown").notNull(), // Markdown = editable
  structuredContent: jsonb("structured_content").notNull(), // AST = executable
@@ -2292,6 +2314,7 @@ export const flashcardSets = pgTable(
  isStale: boolean("is_stale").default(false).notNull(),
  generationHash: text("generation_hash").notNull(),
  title: text("title").notNull(),
+ translations: jsonb("translations").$type<import("@/lib/study/presentation").StudyTranslations<"title">>(),
  status: text("status").default("draft").notNull(),
  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
  updatedAt: timestamp("updated_at", { withTimezone: true })
@@ -2316,6 +2339,7 @@ export const flashcards = pgTable(
  koId: text("ko_id")
  .references(() => knowledgeObjects.id, { onDelete: "set null" }),
  front: text("front").notNull(),
+ translations: jsonb("translations").$type<import("@/lib/study/presentation").StudyTranslations<"front" | "back" | "explanation">>(),
  back: text("back").notNull(),
  explanation: text("explanation"),
  status: text("status").$type<"active" | "retired">().default("active").notNull(),
@@ -2449,6 +2473,7 @@ export const diktats = pgTable(
  isStale: boolean("is_stale").default(false).notNull(),
  generationHash: text("generation_hash").notNull(),
  title: text("title").notNull(),
+ translations: jsonb("translations").$type<import("@/lib/study/presentation").StudyTranslations<"title">>(),
  fileUrl: text("file_url"),
  chapterIds: jsonb("chapter_ids").notNull(),
  settings: jsonb("settings").$defaultFn(() => ({})).notNull(),
@@ -2682,6 +2707,7 @@ export const courseMaterials = pgTable(
 			.notNull()
 			.references(() => courses.id, { onDelete: "cascade" }),
 		title: text("title").notNull(),
+		translations: jsonb("translations").$type<import("@/lib/study/presentation").StudyTranslations<"title">>(),
 		type: text("type").$type<"materi" | "soal" | "pembahasan_soal" | "materi_kelas" | "contoh_soal">().notNull(),
 		subcategory: text("subcategory").$type<
 			| "materi_dosen"

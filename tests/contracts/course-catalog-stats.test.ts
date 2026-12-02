@@ -21,6 +21,10 @@ const instrumentedDb = new Proxy(testDb, {
 });
 
 mock.module("@/db", () => ({ db: instrumentedDb }));
+mock.module("next/headers", () => ({
+  headers: async () => new Headers(),
+  cookies: async () => ({ get: () => undefined }),
+}));
 
 const {
   getCourseCatalogStatsMap,

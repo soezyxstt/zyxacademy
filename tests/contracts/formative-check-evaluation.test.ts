@@ -138,6 +138,22 @@ describe("deterministic formative evaluation", () => {
     expect(evaluateNumericResponse({ kind: "numeric", value: "NaN" }, config).verdict).toBe("ungradable");
     expect(evaluateNumericResponse({ kind: "numeric", value: "5+5" }, config).verdict).toBe("ungradable");
   });
+
+  test("localizes built-in feedback without changing the grading keys or numeric parsing", () => {
+    expect(evaluateChoiceResponse({ kind: "choice", optionId: "a" }, choiceOptions, "en"))
+      .toEqual({ verdict: "correct", feedback: "You chose the correct answer." });
+    expect(evaluateChoiceResponse({ kind: "choice", optionId: "missing" }, choiceOptions, "en"))
+      .toEqual({ verdict: "ungradable", feedback: "This response could not be graded." });
+    const text = { acceptableAnswers: ["Batas"], normalization: "trim_casefold" as const };
+    expect(evaluateTextExactResponse({ kind: "text", text: "BATAS" }, text, "en"))
+      .toEqual({ verdict: "correct", feedback: "Your answer is correct." });
+    expect(evaluateTextExactResponse({ kind: "text", text: "Limit" }, text, "en").verdict).toBe("incorrect");
+    const numeric = { target: 2.4, absoluteTolerance: 0, unit: "m/s" };
+    expect(evaluateNumericResponse({ kind: "numeric", value: "2,4" }, numeric, "en"))
+      .toEqual({ verdict: "correct", feedback: "Your answer is correct in m/s." });
+    expect(evaluateNumericResponse({ kind: "numeric", value: "2+0.4" }, numeric, "en"))
+      .toEqual({ verdict: "ungradable", feedback: "Enter a single valid number." });
+  });
 });
 
 describe("formative check route boundary", () => {
@@ -276,6 +292,11 @@ describe("AI formative evaluation boundary", () => {
       const result = await evaluateConceptualResponse("student-1", input);
       expect(result.verdict).toBe("ungradable");
       expect(result.feedback).toContain("belum tersedia");
+      const english = await evaluateConceptualResponse("student-1", input, "en");
+      expect(english.feedback).toBe("Automatic feedback is unavailable. Try again later or open the explanation.");
+      const prompt = runSpy.mock.calls[1]?.[0].prompt;
+      expect(prompt?.version).toBe("article-formative-check/1.2");
+      expect(prompt?.systemInstruction).toContain("Write all feedback in English");
     } finally {
       runSpy.mockRestore();
     }

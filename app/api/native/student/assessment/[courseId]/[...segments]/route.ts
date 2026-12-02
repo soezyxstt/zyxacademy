@@ -1,3 +1,4 @@
+import { resolveLocale } from "@/lib/i18n/locale";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { serveVerifiedQuizAttachment } from "@/lib/native/academic/assessment/grade-attachment";
@@ -71,7 +72,8 @@ async function getContext(request: Request, route: Route) {
   if (identity instanceof Response) return identity;
   const parsed = pathSchema.safeParse(await route.params);
   if (!parsed.success) return invalid();
-  const context = await loadAssessmentCourse(parsed.data.courseId, identity.userId);
+  const locale = resolveLocale({ acceptLanguage: request.headers.get("accept-language") });
+  const context = await loadAssessmentCourse(parsed.data.courseId, identity.userId, locale);
   return context ? { context, segments: parsed.data.segments } : missing();
 }
 
@@ -103,7 +105,9 @@ async function read(request: Request, route: Route) {
     const summary = await readSummary(context, selectedId, quizSummary ? id : undefined);
     if (!summary) return missing();
     if (!summary.discussionAvailable || summary.result.status === "pending_review") return page({ kind: "summary", courseTitle: context.courseTitle, ...summary, analytics: { status: "not_available", aiDiagnosis: null, computedMetrics: null } });
-    const response = await getAnalytics(new NextRequest(request.url, { headers: request.headers }), legacyParams(selectedId));
+    const analyticsUrl = new URL(request.url);
+    analyticsUrl.searchParams.set("locale", context.locale);
+    const response = await getAnalytics(new NextRequest(analyticsUrl, { headers: request.headers }), legacyParams(selectedId));
     if (!response.ok) return withoutCache(response);
     const analytics = quizAnalyticsSchema.safeParse(await response.json());
     if (!analytics.success || (analytics.data.attemptId && analytics.data.attemptId !== selectedId) ||
@@ -267,7 +271,7 @@ async function write(request: Request, route: Route) {
     if (!solution.canComplete) return forbidden();
     if (solution.version !== value.data.version) return json({ error: "Pembahasan sudah diperbarui. Muat ulang untuk melanjutkan." }, 409);
     try {
-      await completeGamificationExplanation(context.userId, id, value.data.itemIds, value.data.version);
+      await completeGamificationExplanation(context.userId, solution.id, value.data.itemIds, value.data.version);
       return json({ success: true });
     } catch (error) {
       if (error instanceof Error && error.message === "EXPLANATION_INCOMPLETE") return invalid();

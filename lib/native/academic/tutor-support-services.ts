@@ -172,14 +172,14 @@ export const tutorSupportServices = {
       })),
     };
   },
-  async live(userId, courseId) {
+  async live(userId, courseId, locale) {
     const access = await readCourse(userId, courseId);
     if (env.FEATURE_LIVE !== "1" || !env.NEXT_PUBLIC_REALTIME_URL || !env.LIVE_HMAC_SECRET) {
       return { configured: false, templates: [], active: null };
     }
     const courseIds = Array.from(new Set([access.courseId, access.legacyCourseId, courseId].filter((id): id is string => Boolean(id))));
     const [templates, sessions, problems] = await Promise.all([
-      db.select({ id: quizTemplates.id, title: quizTemplates.title, category: quizTemplates.category, rules: quizTemplates.selectionRules })
+      db.select({ id: quizTemplates.id, title: quizTemplates.title, titleEn: quizTemplates.titleEn, category: quizTemplates.category, rules: quizTemplates.selectionRules })
         .from(quizTemplates)
         .where(and(inArray(quizTemplates.courseId, courseIds), eq(quizTemplates.status, "published")))
         .orderBy(desc(quizTemplates.createdAt)),
@@ -187,13 +187,13 @@ export const tutorSupportServices = {
         .from(liveQuizSessions)
         .where(and(inArray(liveQuizSessions.courseId, courseIds), eq(liveQuizSessions.tutorId, userId)))
         .orderBy(desc(liveQuizSessions.createdAt)).limit(20),
-      access.courseId ? listPublishedCodingProblems(access.courseId) : [],
+      access.courseId ? listPublishedCodingProblems(access.courseId, locale) : [],
     ]);
     return {
       configured: true,
       codingProblems: problems.map(({ problemId, version, title }) => ({ problemId, version, title })),
       templates: templates.filter((template) => template.category !== "simulation" && !isTryout(template.rules))
-        .map(({ id, title }) => ({ id, title })),
+        .map(({ id, title, titleEn }) => ({ id, title, titleEn })),
       active: sessions.find((session) => session.state !== "ended") ?? null,
     };
   },

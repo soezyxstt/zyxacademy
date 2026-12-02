@@ -32,7 +32,7 @@ export function TestimonialSplitCard({
       <div className="relative min-h-[240px] overflow-hidden bg-black-2 md:min-h-full">
         <Image
           src={avatarSrc}
-          alt={`Foto ${name}`}
+          alt=""
           fill
           sizes="(max-width: 1024px) 100vw, 540px"
           className="object-cover"

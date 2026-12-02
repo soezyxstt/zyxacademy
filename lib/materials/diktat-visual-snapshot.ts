@@ -4,6 +4,7 @@ import { initialSceneState } from "./interactive-scene";
 import { parseSafeLearningUiSpec } from "@/lib/assessment-ui-sdk/validated-spec";
 import type { AssessmentUiBlock } from "@/lib/assessment-ui-sdk/schema";
 import { CanvasSpecSchema, type CanvasSpec } from "@/lib/zyra/canvas/contracts";
+import { canonicalContentPresentation } from "./content-translations";
 
 export const DIKTAT_STATIC_VISUAL_RENDERER = "zyx-static-visual-v1";
 const SCENE_PRINT_RENDERER = "zyx-learning-ui-static-v4";
@@ -25,7 +26,7 @@ function hasScene3d(block: AssessmentUiBlock): boolean {
   return block.type === "steps" && block.steps.some(step => step.blocks.some(hasScene3d));
 }
 export function buildDiktatVisualSnapshot(input: VisualSpec) {
-  const visual = visualSpecSchema.parse(input);
+  const visual = canonicalContentPresentation(visualSpecSchema.parse(input));
   if (visual.kind === "learning_ui") {
     const ui = parseSafeLearningUiSpec(visual.ui);
     if (!ui) throw new Error("LEARNING_UI_PRINT_SPEC_INVALID");

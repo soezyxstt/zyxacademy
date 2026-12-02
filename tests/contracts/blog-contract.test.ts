@@ -14,7 +14,7 @@ test("normalization removes only a genuine leading title and never a heading ins
 });
 
 test("server derives reading time, deduplicates tags and keeps a stored slug across title changes", () => {
-  const original = { id: "article", title: "Judul lama", slug: "alamat-tetap", summary: "Ringkas", content: "Isi awal", thumbnailUrl: null, category: "tips_kuliah", tags: [], status: "draft", readMinutes: 1, createdById: "admin", createdAt: new Date(0), updatedAt: new Date(0), publishedAt: null } satisfies BlogArticle;
+  const original = { id: "article", title: "Judul lama", slug: "alamat-tetap", summary: "Ringkas", content: "Isi awal", translations: null, thumbnailUrl: null, category: "tips_kuliah", tags: [], status: "draft", readMinutes: 1, createdById: "admin", createdAt: new Date(0), updatedAt: new Date(0), publishedAt: null } satisfies BlogArticle;
   const changed = normalizeBlogFields({ title: "Judul baru", content: Array(401).fill("kata").join(" "), readMinutes: 999, tags: ["belajar", "belajar", "kampus"] }, original);
   expect(changed.slug).toBe("alamat-tetap");
   expect(changed.readMinutes).toBe(3);

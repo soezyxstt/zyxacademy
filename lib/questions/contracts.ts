@@ -57,6 +57,31 @@ export type MappingMethod = z.infer<typeof MappingMethodSchema>;
 export const UncertaintyStateSchema = z.enum(["confident", "ambiguous", "unknown"]);
 export type UncertaintyState = z.infer<typeof UncertaintyStateSchema>;
 
+const generatedPrompt = z.string().trim().min(1).max(32_000);
+const generatedOption = z.string().trim().min(1).max(8_000);
+const generatedExplanation = z.string().trim().min(1).max(64_000);
+const generatedOptionId = z.enum(["opt_0", "opt_1", "opt_2", "opt_3"]);
+
+export const GeneratedQuestionSchema = z.object({
+  prompt: generatedPrompt,
+  options: z.array(z.object({
+    id: generatedOptionId,
+    text: generatedOption,
+    englishText: generatedOption,
+    isCorrect: z.boolean(),
+    misconceptionFamily: MisconceptionFamilySchema,
+  })).length(4),
+  explanation: generatedExplanation,
+  english: z.object({ prompt: generatedPrompt, explanation: generatedExplanation }),
+  bloomLevel: CognitiveProcessSchema,
+  pattern: ReasoningPatternSchema,
+  estimatedSteps: z.number().int().nonnegative(),
+}).refine(({ options }) => new Set(options.map(({ id }) => id)).size === options.length, {
+  path: ["options"], message: "Generated option IDs must be unique",
+}).refine(({ options }) => options.filter(({ isCorrect }) => isCorrect).length === 1, {
+  path: ["options"], message: "Single-choice generation requires one correct option",
+});
+
 export const BlueprintSlotSchema = z.object({
   slotId: z.string().min(1),
   learningObjectiveId: z.string().nullable().optional(),
@@ -107,6 +132,7 @@ export interface AssessmentBlueprint {
 export interface UnshuffledDraftOption {
   id: string; // e.g. "opt_0", "opt_1", "opt_2", "opt_3"
   text: string;
+  englishText?: string;
   isCorrect: boolean;
   misconceptionFamily?: MisconceptionFamily;
   targetMisconceptionKoId?: string | null;
@@ -120,6 +146,7 @@ export interface UnshuffledQuestionDraft {
   prompt: string;
   options: UnshuffledDraftOption[];
   explanation: string;
+  english?: { prompt: string; explanation: string };
   bloomLevel: CognitiveProcess;
   pattern: ReasoningPattern;
   applicationLevel?: number;
@@ -147,6 +174,7 @@ export interface ShuffledQuestion {
   options: string[];
   correctIndices: number[];
   explanation: string;
+  english?: { prompt: string; options: string[]; explanation: string };
   stableOptionIds: string[];
   distractorProvenances: DistractorProvenanceRecord[];
   shuffleSeed: number;

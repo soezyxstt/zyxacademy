@@ -1,3 +1,4 @@
+import search from "@/messages/id/search.json";
 import {MobileChromeProvider} from "@/components/navigation/mobile-chrome-context";
 import {MobileTopNavbar} from "@/components/navigation/mobile-top-navbar";
 import React from "react";
@@ -32,6 +33,6 @@ const article: PublicArticleReadModel = {
 };
 function Fixture() {
  const [completed,setCompleted]=React.useState(false);
- return <MobileChromeProvider><div className="md:hidden"><MobileTopNavbar /></div><NextIntlClientProvider locale="id" timeZone="Asia/Jakarta" messages={{ studentCourse, learning, ui, core, common }}><StructuredArticleReader article={article} course={{ id: "math", title: "Matematika" }} adapter={{ ready: true, completed, onComplete(){setCompleted(true);} }} /></NextIntlClientProvider></MobileChromeProvider>;
+ return <MobileChromeProvider><NextIntlClientProvider locale="id" timeZone="Asia/Jakarta" messages={{ search, studentCourse, learning, ui, core, common }}><div className="md:hidden"><MobileTopNavbar /></div><StructuredArticleReader article={article} course={{ id: "math", title: "Matematika" }} adapter={{ ready: true, completed, onComplete(){setCompleted(true);} }} /></NextIntlClientProvider></MobileChromeProvider>;
 }
 createRoot(document.getElementById("root")!).render(<Fixture />);

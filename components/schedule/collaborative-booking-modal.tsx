@@ -174,7 +174,7 @@ export function CollaborativeBookingModal({
     if (!resource.success) throw new Error(t("booking.errors.attach"));
   };
 
-  const mapBookingErrorMessage = (reason?: string): string => {
+  const mapBookingErrorMessage = (reason?: string, message?: string): string => {
     switch (reason) {
       case "SLOT_STARTED":
         return t("booking.errors.slotStarted");
@@ -193,7 +193,7 @@ export function CollaborativeBookingModal({
       case "GROUP_COURSE_NOT_ENROLLED":
         return t("booking.errors.groupCourseNotEnrolled");
       default:
-        return t("booking.errors.book");
+        return message || t("booking.errors.book");
     }
   };
 
@@ -248,7 +248,7 @@ export function CollaborativeBookingModal({
       });
 
       if (!result.success || !result.bookingId) {
-        toast.error(mapBookingErrorMessage(result.reason));
+        toast.error(mapBookingErrorMessage(result.reason, result.error));
         if (result.reason === "SLOT_TAKEN" || result.reason === "SLOT_STARTED") {
           onOpenChange(false);
           await onSlotTaken?.();

@@ -3,7 +3,7 @@
 import { MediaItemsSkeleton } from "@/components/admin/content-loading-skeletons";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   ChevronDown,
   ChevronRight,
@@ -197,6 +197,7 @@ function MenuButton({
 }
 
 export function StorageBrowser() {
+  const locale = useLocale();
   const t = useTranslations("adminMedia");
   const tRef = useRef(t);
   tRef.current = t;
@@ -380,7 +381,7 @@ export function StorageBrowser() {
           folder ? "text-muted-foreground hover:text-foreground" : "text-foreground"
         )}
       >
-        Storage R2
+        {t("storage.title")}
       </button>
       {crumbs.map((crumb, idx) => {
         const path = crumbs.slice(0, idx + 1).join("/");
@@ -638,7 +639,7 @@ export function StorageBrowser() {
                       </Popover>
                     </div>
                     <p className="mt-2 line-clamp-2 text-body-sm font-medium leading-snug text-foreground">{file.name}</p>
-                    <p className="text-muted-foreground mt-1 text-body-xs">{formatBytes(file.size)}</p>
+                    <p className="text-muted-foreground mt-1 text-body-xs">{formatBytes(file.size, locale)}</p>
                   </div>
                 );
               })}

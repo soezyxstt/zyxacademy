@@ -18,6 +18,7 @@ import { eq, and, or, sql } from "drizzle-orm";
 import { recordLearningEvent } from "@/lib/learning-events";
 import { inngest } from "@/jobs/client";
 import { redeemGroupToken } from "@/lib/groups/redeem-token";
+import { getAppLocale } from "@/lib/i18n/server";
 import { listStudentEnrollments, resolveStudentCourse } from "@/lib/student/course-catalog";
 import { getStudentMaterialAccess, isFreeChapterScoped } from "@/lib/course-utils";
 import { resolveCourseAccess } from "@/lib/student/course-access";
@@ -34,7 +35,7 @@ async function requireUser() {
 export async function getStudentEnrollments(expectedUserId?: string) {
   const user = await requireUser();
   if (expectedUserId && expectedUserId !== user.id) throw new Error("ACCOUNT_CHANGED");
-  return listStudentEnrollments(user.id);
+  return listStudentEnrollments(user.id, undefined, undefined, await getAppLocale());
 }
 
 /**

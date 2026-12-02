@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
 import { ArticleParts } from "@/components/course/article-parts";
 import { NextIntlClientProvider } from "next-intl";
-import learning from "@/messages/id/learning.json";
+import enLearningMessages from "@/messages/en/learning.json";
+import idLearningMessages from "@/messages/id/learning.json";
 import studentCourse from "@/messages/id/studentCourse.json";
 import ui from "@/messages/id/ui.json";
 import { ProductFormativeCheck } from "@/components/course/product-learning-blocks";
@@ -30,4 +31,6 @@ function App() {
     <section data-fixture="invalid"><h2>Data tidak sah</h2><MarkdownRenderer content={`Teks sebelum visual.\n\n${embed(bad)}\n\n${embed(badShape)}\n\nTeks setelah visual.`} /></section>
   </main>;
 }
-createRoot(document.getElementById("root")!).render(<QueryClientProvider client={new QueryClient()}><NextIntlClientProvider locale={document.documentElement.lang} timeZone="UTC" messages={{ learning, studentCourse, ui }}><App /></NextIntlClientProvider></QueryClientProvider>);
+const locale = document.documentElement.lang;
+const learning = locale === "en" ? enLearningMessages : idLearningMessages;
+createRoot(document.getElementById("root")!).render(<QueryClientProvider client={new QueryClient()}><NextIntlClientProvider locale={locale} timeZone="UTC" messages={{ learning, studentCourse, ui }}><App /></NextIntlClientProvider></QueryClientProvider>);

@@ -201,10 +201,10 @@ function StudyPathView({ courseId, state }: { courseId: string; state: StudyPath
                   <CollapsibleTrigger className="group flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 py-3 text-left select-none hover:bg-muted/30 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
-                      <h2 className="font-heading text-body-sm font-bold break-words">Bab {group.order}: {group.title}</h2>
+                      <h2 className="font-heading text-body-sm font-bold break-words">{t("course.studyPath.chapterTitle", { number: group.order, title: group.title })}</h2>
                     </div>
                     <span className="text-body-xs text-muted-foreground shrink-0 font-medium">
-                      {mastered.length}/{group.steps.length} konsep dikuasai
+                      {t("course.studyPath.masteredOf", { mastered: mastered.length, total: group.steps.length })}
                     </span>
                   </CollapsibleTrigger>
                   <CollapsibleContent>
@@ -213,7 +213,7 @@ function StudyPathView({ courseId, state }: { courseId: string; state: StudyPath
                       {locked.length > 0 ? (
                         <Collapsible className="border-t border-border/60">
                           <CollapsibleTrigger className="group/locked flex w-full cursor-pointer items-center justify-between px-4 py-2.5 text-left text-body-xs font-medium text-muted-foreground hover:bg-muted/20 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring">
-                            <span>{locked.length} konsep terkunci</span>
+                            <span>{t("course.studyPath.lockedCount", { count: locked.length })}</span>
                             <ChevronDown className="size-3.5 transition-transform duration-200 group-data-[state=open]/locked:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
                           </CollapsibleTrigger>
                           <CollapsibleContent>
@@ -226,7 +226,7 @@ function StudyPathView({ courseId, state }: { courseId: string; state: StudyPath
                       {mastered.length > 0 ? (
                         <Collapsible className="border-t border-border/60">
                           <CollapsibleTrigger className="group/mastered flex w-full cursor-pointer items-center justify-between px-4 py-2.5 text-left text-body-xs font-medium text-muted-foreground hover:bg-muted/20 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring">
-                            <span>{mastered.length} konsep sudah dikuasai</span>
+                            <span>{t("course.studyPath.masteredCount", { count: mastered.length })}</span>
                             <ChevronDown className="size-3.5 transition-transform duration-200 group-data-[state=open]/mastered:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
                           </CollapsibleTrigger>
                           <CollapsibleContent>

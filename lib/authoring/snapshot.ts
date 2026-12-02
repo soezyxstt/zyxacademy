@@ -83,6 +83,7 @@ export async function loadAuthoringContextInput(options: AuthoringSnapshotOption
     code: row.code,
     canonicalStatement: row.canonicalStatement,
     conciseExplanation: row.conciseExplanation,
+    ...(row.translations ? { translations: row.translations } : {}),
     latex: row.latex,
     knowledgeKind: row.knowledgeKind,
     instructionalRole: row.instructionalRole,
@@ -96,7 +97,7 @@ export async function loadAuthoringContextInput(options: AuthoringSnapshotOption
   }));
   const excerpts: AuthoringExcerpt[] = chunkRows.map((row) => ({ id: row.id, sourceId: row.sumberMateriId, sourceVersion: row.sourceVersion, content: row.content, startOffset: row.startOffset, endOffset: row.endOffset, sectionLocator: row.sectionLocator, pageNumber: row.pageNumber, checksum: row.checksum }));
   const provenance: AuthoringProvenance[] = provenanceRows.map((row) => ({ id: row.id, ideaId: row.ideId, excerptId: row.sourceChunkId, role: row.provenanceRole, startOffset: row.startOffset, endOffset: row.endOffset, sourceChecksum: row.sourceChecksum }));
-  const authoringRelations: AuthoringRelation[] = relations.map((row) => ({ id: row.id, sourceIdeaId: row.sourceIdeaId, targetIdeaId: row.targetIdeaId, relationType: row.relationType, explanation: row.explanation, version: row.version }));
+  const authoringRelations: AuthoringRelation[] = relations.map((row) => ({ id: row.id, sourceIdeaId: row.sourceIdeaId, targetIdeaId: row.targetIdeaId, relationType: row.relationType, explanation: row.explanation, version: row.version, ...(row.translations ? { translations: row.translations } : {}) }));
   const objectives: AuthoringObjective[] = objectiveRows.map((row) => ({ id: row.id, courseId: course.id, chapterId: chapterRows.find((chapter) => (chapter.legacyChapterId ?? chapter.id) === row.chapterId)?.id ?? row.chapterId, objectiveText: row.objectiveText, bloomLevel: row.bloomLevel, relatedIdeaIds: Array.isArray(row.relatedKoIds) ? row.relatedKoIds.map(String) : [] }));
   const requirements = objectives.map((objective) => ({ id: objective.id, kind: "learning_objective", text: objective.objectiveText, chapterId: objective.chapterId }));
   const benchmarks = benchmarkRows.map(({ benchmark, reference }) => {

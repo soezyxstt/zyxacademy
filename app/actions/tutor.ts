@@ -14,6 +14,8 @@ import { resolveCodingTutorContext, CODING_TUTOR_INSTRUCTIONS } from "@/lib/codi
 import { getConversationMemory } from "@/lib/zyra/conversation-memory";
 import { affectedRows } from "@/lib/mutation-result";
 import { headers } from "next/headers";
+import { getAppLocale } from "@/lib/i18n/server";
+import { localizeAssessmentQuestion } from "@/lib/asesmen/english";
 import { tutorHistoryMessageId } from "@/lib/zyra/history-identity";
 import { auth } from "@/lib/auth";
 import { TutorActionService } from "@/lib/tutor-actions";
@@ -257,7 +259,7 @@ export async function explainConceptAction(
   mode: "content" | "analogy" | "simplification"
 ) {
   const { user } = await requireEnrolledTutorAccess(await courseIdForKO(koId));
-  return TutorActionService.explainConcept(koId, user.id, mode);
+  return TutorActionService.explainConcept(koId, user.id, mode, await getAppLocale());
 }
 
 export async function analyzeMistakeAction(
@@ -306,7 +308,11 @@ export async function analyzeMistakeAction(
 
   const snapshotQuestion = snapshotQuestions(matchingAttempt.questionsSnapshot)
     .find((question) => question.id === questionId);
+  const locale = await getAppLocale();
   const snapshotOptions = publicSnapshotOptionTexts(snapshotQuestion?.options);
+  const localizedOptions = snapshotQuestion
+    ? publicSnapshotOptionTexts(localizeAssessmentQuestion({ options: snapshotQuestion.options, english: snapshotQuestion.english }, locale).options)
+    : [];
   let selectedIndex = -1;
 
   if (typeof userAnswerOrIndex === "number") {
@@ -347,9 +353,9 @@ export async function analyzeMistakeAction(
       if (options.length > 0) {
         // Find exact or trimmed match
         const cleanedAnswer = userAnswerOrIndex.trim().toLowerCase();
-        const idx = options.findIndex(
-          (opt) => opt.trim().toLowerCase() === cleanedAnswer
-        );
+        const matchesAnswer = (option: string) => option.trim().toLowerCase() === cleanedAnswer;
+        const localizedIndex = localizedOptions.findIndex(matchesAnswer);
+        const idx = localizedIndex !== -1 ? localizedIndex : options.findIndex(matchesAnswer);
         if (idx !== -1) {
           selectedIndex = idx;
         } else {
@@ -365,7 +371,7 @@ export async function analyzeMistakeAction(
     }
   }
 
-  return TutorActionService.analyzeMistake(questionId, selectedIndex, user.id);
+  return TutorActionService.analyzeMistake(questionId, selectedIndex, user.id, locale);
 }
 
 export async function buildStudyPlanAction() {

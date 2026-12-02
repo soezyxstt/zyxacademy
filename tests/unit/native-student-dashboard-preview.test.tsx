@@ -63,12 +63,13 @@ test("dashboard free previews render and open the allowed first material without
     const data: DashboardData = await response.json();
     expect(data.enrolled).toEqual([]);
     if (!data.preview) throw new Error("Expected a free dashboard preview");
-    return { ...data.preview, courses: data.preview.courses.map(course => ({ ...course, freeMaterialCount: 2 })) };
+    return { ...data.preview, courses: data.preview.courses.map(course => ({ ...course, freeMaterialCount: 1234,
+      pricing: { category: "free" as const, startsAt: null, endsAt: null } })) };
   }));
   for (const preview of previews) {
     for (const [locale, labels, cta] of [
-      ["id", ["1 bab gratis", "2 materi", "0 kuis"], "Mulai bab 1"],
-      ["en", ["1 free chapter", "2 materials", "0 quizzes"], "Start chapter 1"],
+      ["id", ["Gratis", "1 bab gratis", "1.234 materi", "0 kuis"], "Mulai bab 1"],
+      ["en", ["Free", "1 free chapter", "1,234 materials", "0 quizzes"], "Start chapter 1"],
     ] as const) {
       const destinations: string[] = [];
       const labelsRendered: string[] = [];

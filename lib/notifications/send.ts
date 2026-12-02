@@ -521,6 +521,7 @@ export async function notifyCoursePublicationBestEffort(input: {
  kind: "quiz" | "tryout" | "solution" | "learning_material";
  id: string;
  title: string;
+ titleEn?: string | null;
  courseId: string;
  url: string;
 }): Promise<void> {
@@ -528,9 +529,14 @@ export async function notifyCoursePublicationBestEffort(input: {
   const { resolveCoursePublicationAudience } = await import("@/lib/notifications/publication-audience");
   const course = await resolveCoursePublicationAudience(input.courseId);
   if (!course) return;
+  const english = { titleEn: input.titleEn ?? undefined, courseTitleEn: course.titleEn };
   const payload: NotificationPayload = input.kind === "quiz"
-   ? quizPublishedPayload(input.title, course.title, input.url)
-   : { title: input.title, body: `Kini tersedia di ${course.title}.`, type: "announcement", link: input.url, metadata: { url: input.url, courseId: input.courseId } };
+   ? quizPublishedPayload(input.title, course.title, input.url, english)
+   : renderNotificationPayload({
+      title: input.title, body: "", type: "announcement", link: input.url,
+      metadata: { url: input.url, courseId: input.courseId },
+      systemTemplate: { key: "course_publication", params: { title: input.title, courseTitle: course.title, ...english } },
+     }, DEFAULT_LOCALE);
   const result = await sendToMany(course.recipientIds, payload, undefined, JSON.stringify([course.id, input.kind, input.id]));
   if (result.errors.length > 0) console.error("[FCM] Publication notification completed with errors.", { ...input, errorCount: result.errors.length });
  } catch (error) {

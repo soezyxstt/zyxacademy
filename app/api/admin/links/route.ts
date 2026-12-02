@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { importantLinks } from "@/db/schema";
 import { isNull, asc, max } from "drizzle-orm";
 import { isValidHttpUrl, normalizeCategory, DEFAULT_ICON } from "@/lib/links";
+import { linkTranslationsSchema } from "@/lib/link-translations";
 
 export async function GET() {
   try {
@@ -36,6 +37,8 @@ export async function POST(req: Request) {
     createdById = session.user.id;
 
     const body = await req.json().catch(() => ({}));
+    const translations = linkTranslationsSchema.safeParse(body.translations);
+    if (!translations.success) return NextResponse.json({ error: "Invalid link translations" }, { status: 400 });
     const title = String(body.title ?? "").trim();
     const url = String(body.url ?? "").trim();
 
@@ -65,6 +68,7 @@ export async function POST(req: Request) {
         title,
         url,
         description,
+        translations: translations.data,
         category,
         icon,
         color,

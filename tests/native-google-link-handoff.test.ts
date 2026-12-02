@@ -38,10 +38,25 @@ describe("Native system-browser Google scope-link handoff", () => {
     expect(setCookie).not.toContain("do-not-leak");
 
     const replayRes = await startGoogleLink(
-      new NextRequest(`https://staging.zyxacademy.com/api/auth/native/google-link/start?token=${token}`),
+      new NextRequest(`https://staging.zyxacademy.com/api/auth/native/google-link/start?token=${token}&locale=en`, {
+        headers: { cookie: "zyx_locale=id" },
+      }),
     );
     expect(replayRes.status).toBe(410);
     expect(replayRes.headers.get("cache-control")).toBe("no-store");
+    expect(replayRes.headers.get("content-language")).toBe("en");
+    expect(await replayRes.text()).toContain("Return to Zyx Academy and connect Google Calendar again.");
+  });
+
+  test("legacy and invalid start requests receive localized recovery", async () => {
+    const path = "https://staging.zyxacademy.com/api/auth/native/google-link/start?token=invalid";
+    const legacy = await startGoogleLink(new NextRequest(path));
+    expect(legacy.status).toBe(410);
+    expect((await legacy.text())).toContain('<html lang="id">');
+    const browser = await startGoogleLink(new NextRequest(path + "&locale=fr", { headers: { "accept-language": "en-GB" } }));
+    expect(browser.status).toBe(410);
+    expect((await browser.text())).toContain('<html lang="en">');
+    expect(browser.headers.get("set-cookie")).toBeNull();
   });
 
   test("rejects non-Google OAuth URLs when issuing a handoff", async () => {
@@ -76,8 +91,16 @@ describe("Native system-browser Google scope-link handoff", () => {
     expect(desktopRes.status).toBe(200);
     expect(desktopRes.headers.get("cache-control")).toBe("no-store");
     const html = await desktopRes.text();
+    expect(html).toContain('<html lang="id">');
     expect(html).toContain("zyxacademy://tutor/schedule?calendarSync=1");
     expect(html).toContain("Akun Google terhubung");
+
+    const english = await completeGoogleLink(new NextRequest(
+      "https://www.zyxacademy.com/api/auth/native/google-link/complete?scheme=zyxacademy&next=/tutor/schedule&locale=en",
+      { headers: { cookie: "zyx_locale=id" } },
+    ));
+    expect(english.headers.get("content-language")).toBe("en");
+    expect(await english.text()).toContain("Google account connected");
   });
 
   test("complete route handles provider errors, rejects disallowed schemes, and constrains next paths and params", async () => {
@@ -112,7 +135,7 @@ test("Expo staging returns Calendar consent without issuing or transferring a lo
   try {
     process.env.BETTER_AUTH_URL = "https://staging.zyxacademy.com";
     const url = new URL("https://staging.zyxacademy.com/api/auth/native/google-link/complete");
-    url.search = new URLSearchParams({ scheme: "zyx-native-parity", next: "/dashboard/schedule", linkState: state, status: "ok" }).toString();
+    url.search = new URLSearchParams({ scheme: "zyx-native-parity", next: "/dashboard/schedule", linkState: state, status: "ok", locale: "en" }).toString();
     const appUrl = "zyx-native-parity://dashboard/schedule?calendarSync=1&linkState=" + state;
     const ios = await completeGoogleLink(new NextRequest(url, { headers: { "User-Agent": "iPhone", Accept: "text/html" } }));
     expect(ios.status).toBe(302);
@@ -125,12 +148,16 @@ test("Expo staging returns Calendar consent without issuing or transferring a lo
     expect(android.headers.get("set-cookie")).toBeNull();
     expect(android.headers.get("referrer-policy")).toBe("no-referrer");
     const html = await android.text();
+    expect(html).toContain('<html lang="en">');
+    expect(html).toContain("Google account connected");
     expect(html).toContain(appUrl.replace("&", "&amp;"));
     expect(html).not.toContain("<script>");
 
     url.searchParams.set("error", "access_denied");
     const denied = await completeGoogleLink(new NextRequest(url));
     expect(denied.headers.get("location")).toBe(appUrl.replace("calendarSync=1", "calendarSync=error"));
+    const androidDenied = await completeGoogleLink(new NextRequest(url, { headers: { "User-Agent": "Android", Accept: "text/html" } }));
+    expect(await androidDenied.text()).toContain("Return to Zyx Academy and try again.");
     url.searchParams.append("linkState", state);
     expect((await completeGoogleLink(new NextRequest(url))).status).toBe(400);
     url.searchParams.set("linkState", state);

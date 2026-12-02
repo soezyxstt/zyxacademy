@@ -10,7 +10,18 @@
     "loading": "Loading proposals...",
     "none": "No proposals in this scope yet.",
     "confirm": "Confirm",
-    "handoff": "Confirmation prepares the handoff. Applying the change requires the mutation service and a final audit."
+    "handoff": "Confirmation prepares the handoff. Applying the change requires the mutation service and a final audit.",
+    "review": "Review",
+    "status": {
+      "draft": "Draft",
+      "validated": "Validated",
+      "reviewed": "Reviewed",
+      "confirmed": "Confirmed",
+      "applied": "Applied",
+      "rejected": "Rejected",
+      "expired": "Expired",
+      "failed": "Failed"
+    }
   },
   "attachmentComposer": {
     "account": "Sign in to upload images.",
@@ -59,5 +70,62 @@
       "keyIdea": "The key idea is:",
       "moreDetail": "Let's unpack this in more detail."
     }
+  },
+  "allowanceSummary": {
+    "remaining": "{count, plural, one {# response left} other {# responses left}}",
+    "freeText": "5 text questions per day",
+    "textAndImages": "Includes text and image questions",
+    "interactions": "{count, plural, one {# interaction today} other {# interactions today}}",
+    "cache": "{count, plural, one {# cached answer} other {# cached answers}}",
+    "reset": "Resets {date}",
+    "capacity": "The AI service’s global capacity may change."
+  },
+  "messageAttachments": {
+    "count": "{count, plural, one {# attached image} other {# attached images}}",
+    "numberedImage": "Question image {number, number}",
+    "viewImage": "View question image {number, number}",
+    "title": "Question image",
+    "description": "Only the conversation owner can open images."
+  },
+  "inlineExplanation": {
+    "explain": "Explain this part",
+    "stepByStep": "Step by step",
+    "visualize": "Create a visual",
+    "customPlaceholder": "Ask about this part…",
+    "customQuestion": "Question for Zyra",
+    "send": "Send to Zyra",
+    "threadLabel": "Zyra explanation",
+    "updatingVisual": "Updating visual",
+    "explaining": "Explaining",
+    "closeThread": "Close Zyra explanation",
+    "history": "Discussion history ({count, number})",
+    "you": "You",
+    "loading": "Zyra is preparing an explanation…",
+    "failed": "Could not load Zyra’s explanation. Try again.",
+    "retry": "Try again",
+    "followUpPlaceholder": "Ask a follow-up or request a visual change…",
+    "followUpQuestion": "Follow-up question for Zyra",
+    "stop": "Stop Zyra’s response",
+    "sendFollowUp": "Send follow-up question",
+    "ask": "Ask Zyra",
+    "closeAskMenu": "Close Ask Zyra menu",
+    "closeAskBar": "Close Ask Zyra bar",
+    "closeAskPanel": "Close Ask Zyra panel",
+    "questionSolution": "Solution for this question"
+  },
+  "pet": {
+    "idle": "Zyra is ready to help",
+    "listening": "Zyra is listening",
+    "uploading": "Zyra is processing your image",
+    "thinking": "Zyra is thinking",
+    "explaining": "Zyra is explaining",
+    "checking": "Zyra is checking your understanding",
+    "success": "Zyra has finished responding",
+    "confused": "Zyra needs more information",
+    "quota_resting": "Zyra is waiting for the daily limit to reset",
+    "error": "Zyra ran into a problem",
+    "show": "Show Zyra mascot",
+    "hide": "Hide Zyra mascot",
+    "open": "{status}. Drag to a corner or click to open chat."
   }
 }

@@ -90,7 +90,7 @@ test("cross-site, unexpected controls and foreign rooms cannot dispatch writes",
 test("native requests are confined to the bound Tutor transport and control failures are not replayed", async () => {
   const calls: unknown[] = [];
   const host = createTutorLiveHost({
-    accountId: "tutor", origin, locale: "id",
+    accountId: "tutor", origin, locale: "en",
     async get(path) { calls.push(path); return response(room); },
     async command(path, command: AcademicCommand) {
       calls.push([path, command]);
@@ -101,8 +101,8 @@ test("native requests are confined to the bound Tutor transport and control fail
   expect(await host.resume("course-id", room.id, signal)).toEqual(room);
   expect(await host.create("course-id", "template-id", "open-id", signal)).toEqual(room);
   await expect(host.control("course-id", room.id, "next", "next-id", signal)).rejects.toBeInstanceOf(TutorDataError);
-  expect(calls).toEqual([path + "?sessionId=room-id",
-    [path, { method: "POST", body: { templateId: "template-id" }, requestId: "open-id" }],
+  expect(calls).toEqual([path + "?locale=en&sessionId=room-id",
+    [path + "?locale=en", { method: "POST", body: { templateId: "template-id" }, requestId: "open-id" }],
     [path, { method: "POST", body: { sessionId: "room-id", action: "next" }, requestId: "next-id" }],
   ]);
 });
@@ -167,7 +167,7 @@ test("the mobile coding command sends no untrusted policy and retains the web ad
   const signal = new AbortController().signal;
   expect(await host.create("course-id", { codingProblem }, "open-python", signal)).toEqual(codingRoom);
   expect(await host.resume("course-id", room.id, signal)).toEqual(codingRoom);
-  expect(seen).toEqual([[path, { method: "POST", body: { codingProblem }, requestId: "open-python" }]]);
+  expect(seen).toEqual([[path + "?locale=id", { method: "POST", body: { codingProblem }, requestId: "open-python" }]]);
 });
 
 test("standard Tutor live reconnect restores exact totals and published source provenance", () => {

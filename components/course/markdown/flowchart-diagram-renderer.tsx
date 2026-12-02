@@ -132,7 +132,7 @@ export function FlowchartDiagramRenderer({
   return (
     <div className={cn("text-center", !embedded && ["border border-border bg-card shadow-xs", isCompact ? "my-3 p-3.5 rounded-lg" : "my-6 p-5 rounded-xl"])}>
       {title && <h4 className={cn("font-heading text-body-base font-bold text-foreground", isCompact ? "mb-2" : "mb-4")}>{renderRichText(title)}</h4>}
-      <div ref={containerRef} style={{ height }} className="w-full border border-border/60 rounded-lg bg-background overflow-hidden relative" role="group" aria-label={data.altText ?? "Flowchart"} aria-busy={loading}>
+      <div ref={containerRef} style={{ height }} className="w-full border border-border/60 rounded-lg bg-background overflow-hidden relative" role="group" aria-label={data.altText ?? t("learningCanvas.flowchart")} aria-busy={loading}>
         {error ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center p-6 bg-destructive/5 text-destructive border border-destructive/20 rounded-lg">
             <AlertTriangle className="size-8 mb-2 text-destructive" />

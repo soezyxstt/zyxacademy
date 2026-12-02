@@ -1,3 +1,4 @@
+import { nativeFormatLocale } from "../../../ui-format";
 import { useState } from "react";
 import { View } from "react-native";
 import { cosmeticNameKeys } from "../../../../../packages/student-community/labels";
@@ -34,7 +35,7 @@ export function BadgeRows({ badges, collectedOnly = false }: { badges: Badge[]; 
 
 export function RankSummary({ summary }: { summary: GamificationSummary }) {
   const { tr, session } = useCommunity();
-  const format = new Intl.NumberFormat(session.locale, { maximumFractionDigits: 1 });
+  const format = new Intl.NumberFormat(nativeFormatLocale(session.locale), { maximumFractionDigits: 1 });
   return <Rows>
     <Row title={tr("Pangkat", "Rank")} aside={summary.rankKey.charAt(0).toUpperCase() + summary.rankKey.slice(1)} />
     <Row title="XP" aside={format.format(summary.baseXpMicro / 1e6)} />

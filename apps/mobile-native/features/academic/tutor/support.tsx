@@ -8,12 +8,14 @@ import type { AcademicScreenProps } from "../contracts";
 import { SharedDialog } from "../../shared-ui";
 import { TutorWeekCalendar } from "./schedule-calendar";
 import { Choices, Empty, Heading, Label, Row, TutorDetail, TutorPage, tutorLayout } from "./ui";
+import { type AcademicCopy, useAcademicCopy } from "../locale";
 
 type Props = Pick<AcademicScreenProps, "theme" | "navigate" | "back" | "query">;
 
 type ScheduleTab = "calendar" | "tickets" | "groups";
 
 export function TutorSchedule({ theme, back, query, populated, repository }: Props & { populated: boolean; repository: TutorFixtureRepository }) {
+  const localize = useAcademicCopy();
   const [week, setWeek] = useState(() => parseTutorWeek(query.week));
   const [tab, setTab] = useState<ScheduleTab>(query.tab === "tickets" ? "tickets" : "calendar");
   const [search, setSearch] = useState("");
@@ -34,9 +36,9 @@ export function TutorSchedule({ theme, back, query, populated, repository }: Pro
     const result = repository.saveSlot(draft);
     if (!result.ok) {
       setError({
-        invalid: "Periksa tanggal, waktu, dan lokasi untuk sesi tatap muka.",
-        conflict: "Waktu ini bertabrakan dengan slot lain.",
-        unavailable: "Slot ini sudah tidak tersedia.",
+        invalid: localize("Periksa tanggal, waktu, dan lokasi untuk sesi tatap muka.", "Check the date, time and location for this in-person session."),
+        conflict: localize("Waktu ini bertabrakan dengan slot lain.", "This time overlaps another slot."),
+        unavailable: localize("Slot ini sudah tidak tersedia.", "This slot is no longer available."),
       }[result.reason]);
       return;
     }
@@ -46,22 +48,22 @@ export function TutorSchedule({ theme, back, query, populated, repository }: Pro
   }
 
   return <>
-    <TutorPage title="Jadwal mengajar" theme={theme} onBack={back}>
-      <Choices<ScheduleTab> theme={theme} label="Bagian jadwal" value={tab} change={setTab}
-        options={[["calendar", "Kalender"], ["tickets", "Tiket"], ["groups", "Kelas dan kelompok"]]} />
+    <TutorPage title={localize("Jadwal mengajar", "Teaching schedule")} theme={theme} onBack={back}>
+      <Choices<ScheduleTab> theme={theme} label={localize("Bagian jadwal", "Schedule section")} value={tab} change={setTab}
+        options={[["calendar", localize("Kalender", "Calendar")], ["tickets", localize("Tiket", "Tickets")], ["groups", localize("Kelas dan kelompok", "Classes and groups")]]} />
       {tab === "calendar" ? <>
         <Button ref={addSlotRef} theme={theme} style={tutorLayout.action} onPress={() => {
           setError("");
           setDraft({ date: selectedDate ?? monday, time: "09:00", mode: "online", topic: "", location: "" });
-        }}>Tambah slot</Button>
-        <Input theme={theme} accessibilityLabel="Cari slot" placeholder="Cari slot, topik, kelompok" value={search}
+        }}>{localize("Tambah slot", "Add a slot")}</Button>
+        <Input theme={theme} accessibilityLabel={localize("Cari slot", "Search slots")} placeholder={localize("Cari slot, topik, kelompok", "Search slots, topics or groups")} value={search}
           onChangeText={(value) => { setSearch(value); setSelectedDate(undefined); }} style={tutorLayout.input} />
         <TutorWeekCalendar theme={theme} start={monday} week={week} today="2026-11-26" selectedDate={activeDate}
           events={visible.map((slot) => ({
             id: slot.id,
             dateId: slot.date,
-            title: slot.topic || "Slot ketersediaan",
-            caption: [`${slot.time} sampai ${slotEndTime(slot.time)}`, slot.mode === "online" ? "Daring" : slot.location, slot.booked ? "Terisi" : "Tersedia"].join(" · "),
+            title: slot.topic || localize("Slot ketersediaan", "Availability"),
+            caption: [localize(`${slot.time} sampai ${slotEndTime(slot.time)}`, `${slot.time} to ${slotEndTime(slot.time)}`), slot.mode === "online" ? localize("Daring", "Online") : slot.location, slot.booked ? localize("Terisi", "Booked") : localize("Tersedia", "Available")].join(" · "),
             disabled: slot.booked,
           }))}
           onDateChange={setSelectedDate}
@@ -75,37 +77,37 @@ export function TutorSchedule({ theme, back, query, populated, repository }: Pro
           }}
         />
       </> : null}
-      {tab === "tickets" ? (populated ? <Row theme={theme} title="Penjadwalan ulang" subtitle="Kelompok Sel · Biologi Dasar" meta="Menunggu keputusan">
-        <Label theme={theme}>Kelompok meminta waktu pengganti.</Label>
-      </Row> : <Empty theme={theme} title="Tidak ada tiket penjadwalan ulang atau pembatalan" />) : null}
-      {tab === "groups" ? (populated ? <Row theme={theme} title="Kelompok Sel" subtitle="Biologi Dasar · Tutorial reguler" meta="2/8 sesi" />
-        : <Empty theme={theme} title="Belum ada kelompok aktif" />) : null}
+      {tab === "tickets" ? (populated ? <Row theme={theme} title={localize("Penjadwalan ulang", "Rescheduling")} subtitle={localize("Kelompok Sel · Biologi Dasar", "Cell Group · Basic Biology")} meta={localize("Menunggu keputusan", "Awaiting decision")}>
+        <Label theme={theme}>{localize("Kelompok meminta waktu pengganti.", "The group requested a new time.")}</Label>
+      </Row> : <Empty theme={theme} title={localize("Tidak ada tiket penjadwalan ulang atau pembatalan", "No rescheduling or cancellation tickets")} />) : null}
+      {tab === "groups" ? (populated ? <Row theme={theme} title={localize("Kelompok Sel", "Cell Group")} subtitle={localize("Biologi Dasar · Tutorial reguler", "Basic Biology · Regular tutorial")} meta="2/8 sesi" />
+        : <Empty theme={theme} title={localize("Belum ada kelompok aktif", "No active groups yet")} />) : null}
     </TutorPage>
-    <SharedDialog open={Boolean(draft)} theme={theme} title={draft?.id ? "Edit slot ketersediaan" : "Tambah slot ketersediaan"}
-      description="90 menit" closeLabel="Kembali" onDismiss={() => setDraft(null)} dismissOnBackdrop={false}
+    <SharedDialog open={Boolean(draft)} theme={theme} title={draft?.id ? localize("Edit slot ketersediaan", "Edit availability slot") : localize("Tambah slot ketersediaan", "Add availability")}
+      description={localize("90 menit", "90 minutes")} closeLabel={localize("Kembali", "Back")} onDismiss={() => setDraft(null)} dismissOnBackdrop={false}
       initialFocusRef={dateInputRef} returnFocusRef={addSlotRef} testID="tutor-schedule-slot-dialog"
-      footer={<Button theme={theme} style={tutorLayout.action} onPress={saveSlot}>Simpan slot</Button>}>
+      footer={<Button theme={theme} style={tutorLayout.action} onPress={saveSlot}>{localize("Simpan slot", "Save slot")}</Button>}>
       {draft ? <>
-        <Label theme={theme} tone="strong">Tanggal (YYYY-MM-DD)</Label>
-        <Input ref={dateInputRef} theme={theme} accessibilityLabel="Tanggal" value={draft.date} onChangeText={(date) => setDraft({ ...draft, date })} />
-        <Label theme={theme} tone="strong">Mulai (HH:MM)</Label>
-        <Input theme={theme} accessibilityLabel="Waktu mulai" value={draft.time} onChangeText={(time) => setDraft({ ...draft, time })} />
-        <Choices<TutorSlotDraft["mode"]> theme={theme} label="Mode sesi" value={draft.mode} change={(mode) => setDraft({ ...draft, mode })}
-          options={[["online", "Daring"], ["offline", "Tatap muka"]]} />
-        {draft.mode === "offline" ? <Input theme={theme} accessibilityLabel="Lokasi" placeholder="Lokasi atau ruangan" value={draft.location}
+        <Label theme={theme} tone="strong">{localize("Tanggal (YYYY-MM-DD)", "Date (YYYY-MM-DD)")}</Label>
+        <Input ref={dateInputRef} theme={theme} accessibilityLabel={localize("Tanggal", "Date")} value={draft.date} onChangeText={(date) => setDraft({ ...draft, date })} />
+        <Label theme={theme} tone="strong">{localize("Mulai (HH:MM)", "Start (HH:MM)")}</Label>
+        <Input theme={theme} accessibilityLabel={localize("Waktu mulai", "Start time")} value={draft.time} onChangeText={(time) => setDraft({ ...draft, time })} />
+        <Choices<TutorSlotDraft["mode"]> theme={theme} label={localize("Mode sesi", "Session mode")} value={draft.mode} change={(mode) => setDraft({ ...draft, mode })}
+          options={[["online", localize("Daring", "Online")], ["offline", localize("Tatap muka", "In person")]]} />
+        {draft.mode === "offline" ? <Input theme={theme} accessibilityLabel={localize("Lokasi", "Location")} placeholder={localize("Lokasi atau ruangan", "Location or room")} value={draft.location}
           onChangeText={(location) => setDraft({ ...draft, location })} /> : null}
-        <Input theme={theme} accessibilityLabel="Topik sesi" placeholder="Topik sesi (opsional)" value={draft.topic} onChangeText={(topic) => setDraft({ ...draft, topic })} />
+        <Input theme={theme} accessibilityLabel={localize("Topik sesi", "Session topic")} placeholder={localize("Topik sesi (opsional)", "Session topic (optional)")} value={draft.topic} onChangeText={(topic) => setDraft({ ...draft, topic })} />
         {error ? <Label theme={theme} tone="error">{error}</Label> : null}
       </> : null}
     </SharedDialog>
   </>;
 }
 
-const thread = {
-  title: "Apa perbedaan difusi dan osmosis?",
-  body: "Kapan perpindahan zat melalui membran disebut osmosis?",
+const thread = (localize: AcademicCopy) => ({
+  title: localize("Apa perbedaan difusi dan osmosis?", "What's the difference between diffusion and osmosis?"),
+  body: localize("Kapan perpindahan zat melalui membran disebut osmosis?", "When is transport across a membrane called osmosis?"),
   student: "Nadia Lestari",
-};
+});
 
 export function TutorDiscussions({ courseTitle, courseId, populated, theme, back, repository }: Props & {
   courseTitle?: string;
@@ -113,27 +115,28 @@ export function TutorDiscussions({ courseTitle, courseId, populated, theme, back
   populated: boolean;
   repository: TutorFixtureRepository;
 }) {
+  const localize = useAcademicCopy();
   const [search, setSearch] = useState("");
   const [active, setActive] = useState(false);
   const [answer, setAnswer] = useState("");
   const { discussionReplies: responses } = useSyncExternalStore(repository.subscribe, repository.getSnapshot, repository.getSnapshot);
-  const visible = populated && `${thread.title} ${thread.body} ${thread.student}`.toLowerCase().includes(search.trim().toLowerCase());
+  const visible = populated && `${thread(localize).title} ${thread(localize).body} ${thread(localize).student}`.toLowerCase().includes(search.trim().toLowerCase());
   return <>
-    <TutorPage title="Diskusi" subtitle={courseTitle} theme={theme} onBack={back}>
-      <Input theme={theme} accessibilityLabel="Cari diskusi" placeholder="Cari diskusi" value={search} onChangeText={setSearch} style={tutorLayout.input} />
-      {visible ? <Row theme={theme} title={thread.title} subtitle={`${thread.student} · Biologi Dasar`} meta={`${responses.length} jawaban`} onPress={() => setActive(true)} />
-        : <Empty theme={theme} title={search.trim() ? "Diskusi tidak ditemukan" : "Belum ada diskusi"} />}
+    <TutorPage title={localize("Diskusi", "Discussions")} subtitle={courseTitle} theme={theme} onBack={back}>
+      <Input theme={theme} accessibilityLabel={localize("Cari diskusi", "Search discussions")} placeholder={localize("Cari diskusi", "Search discussions")} value={search} onChangeText={setSearch} style={tutorLayout.input} />
+      {visible ? <Row theme={theme} title={thread(localize).title} subtitle={localize(`${thread(localize).student} · Biologi Dasar`, `${thread(localize).student} · Basic Biology`)} meta={localize(`${responses.length} jawaban`, `${responses.length} answers`)} onPress={() => setActive(true)} />
+        : <Empty theme={theme} title={search.trim() ? localize("Diskusi tidak ditemukan", "Discussion not found") : localize("Belum ada diskusi", "No discussions yet")} />}
     </TutorPage>
-    {active ? <TutorDetail title={thread.title} subtitle={thread.student} theme={theme} onBack={() => setActive(false)}
+    {active ? <TutorDetail title={thread(localize).title} subtitle={thread(localize).student} theme={theme} onBack={() => setActive(false)}
       footer={<View style={tutorLayout.group}>
-        <Input theme={theme} accessibilityLabel="Jawaban" placeholder="Tulis jawaban" multiline value={answer} onChangeText={setAnswer} />
+        <Input theme={theme} accessibilityLabel={localize("Jawaban", "Answer")} placeholder={localize("Tulis jawaban", "Write an answer")} multiline value={answer} onChangeText={setAnswer} />
         <Button theme={theme} style={tutorLayout.action} disabled={!answer.trim()} onPress={() => {
           if (repository.replyToDiscussion(courseId, answer)) setAnswer("");
-        }}>Kirim jawaban</Button>
+        }}>{localize("Kirim jawaban", "Send answer")}</Button>
       </View>}>
-      <Label theme={theme}>{thread.body}</Label>
-      <Heading theme={theme} title="Jawaban" count={String(responses.length)} />
-      {responses.map((response) => <Row key={response.id} theme={theme} title="Anda" subtitle={response.body} />)}
+      <Label theme={theme}>{thread(localize).body}</Label>
+      <Heading theme={theme} title={localize("Jawaban", "Answer")} count={String(responses.length)} />
+      {responses.map((response) => <Row key={response.id} theme={theme} title={localize("Anda", "You")} subtitle={response.body} />)}
     </TutorDetail> : null}
   </>;
 }

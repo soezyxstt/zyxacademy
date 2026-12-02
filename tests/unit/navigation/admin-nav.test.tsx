@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import React from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderWithMessages } from "../../helpers/render-with-messages";
 import {
   Gauge,
   GraduationCap,
@@ -118,7 +118,7 @@ function buildBottomNavItems(pathname: string): MobileBottomNavItem[] {
 
 describe("Admin Mobile Bottom Nav (5 Hubs)", () => {
   test("renders 5 bottom nav items with More as a button trigger", () => {
-    const html = renderToStaticMarkup(
+    const html = renderWithMessages(
       <MobileBottomNav
         ariaLabel="Admin navigation"
         items={buildBottomNavItems("/admin/users")}
@@ -137,7 +137,7 @@ describe("Admin Mobile Bottom Nav (5 Hubs)", () => {
 
   test("unmounts bottom nav on focus-editor routes", () => {
     const pathname = "/admin/courses/calc-1/quizzes/new";
-    const html = renderToStaticMarkup(
+    const html = renderWithMessages(
       <MobileBottomNav
         ariaLabel="Admin navigation"
         items={buildBottomNavItems(pathname)}

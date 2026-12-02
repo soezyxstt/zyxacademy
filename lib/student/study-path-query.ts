@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
+import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locale";
 import { requestJson } from "@/lib/query/http";
 import { queryKeys } from "@/lib/query/keys";
 
@@ -16,11 +17,11 @@ export const studyPathSchema = z.object({ steps: z.array(studyPathStepSchema), d
 export type StudyPathStep = z.infer<typeof studyPathStepSchema>;
 export type StudyDayPlan = z.infer<typeof studyDayPlanSchema>;
 
-export function studyPathQuery(userId: string, courseId: string, days?: number) {
+export function studyPathQuery(userId: string, courseId: string, days?: number, locale: Locale = DEFAULT_LOCALE) {
   return queryOptions({
-    queryKey: queryKeys.student.studyPath(userId, courseId, days),
+    queryKey: [...queryKeys.student.studyPath(userId, courseId, days), locale] as const,
     queryFn: ({ signal }) => {
-      const params = new URLSearchParams({ courseId });
+      const params = new URLSearchParams({ courseId, locale });
       if (days !== undefined) params.set("days", String(days));
       return requestJson(`/api/student/study-path?${params}`, studyPathSchema, { signal, headers: { "x-student-id": userId } });
     },

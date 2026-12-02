@@ -10,24 +10,26 @@ import { canPublishProduct, productPath, ProductReviewError, readProductReview, 
 import { ProductDraftEditor } from "./product-draft-editor";
 import { ProductReviewRubric } from "./product-review-rubric";
 import { SolutionReviewPanel, type SolutionReviewGate } from "./solution-review-panel";
+import { useAcademicCopy, type AcademicCopy } from "../locale";
 
 type Confirmation = { label: string; suffix: string; method: AcademicCommand["method"]; body: object; success: "refresh" | "exit" | "list" };
-const itemChoices = [{ id: "pending", label: "Menunggu" }, { id: "changes_requested", label: "Perlu revisi" }, { id: "approved", label: "Disetujui" }] as const;
+const itemChoices = (localize: AcademicCopy) => [{ id: "pending", label: localize("Menunggu", "Pending") }, { id: "changes_requested", label: localize("Perlu revisi", "Needs revision") }, { id: "approved", label: localize("Disetujui", "Approved") }] as const;
 
 function ItemReview({ data, item, busy, confirm, dirty }: { data: ProductReviewData; item: ReviewTarget; busy: boolean;
   confirm(command: Confirmation): void; dirty(value: boolean): void }) {
+  const localize = useAcademicCopy();
   const existing = data.blockReviews.find(entry => entry.targetType === item.targetType && entry.productId === item.productId && entry.targetId === item.targetId);
   const [choice, setChoice] = useState(existing?.status ?? "pending");
   const [notes, setNotes] = useState(existing?.notes ?? "");
   useEffect(() => dirty((existing?.status ?? "pending") !== choice || (existing?.notes ?? "") !== notes.trim()), [choice, notes, existing, dirty]);
   return <View style={layout.group}>
     <Ink>{item.content}</Ink>
-    <Picker label="Keputusan" options={itemChoices} selected={choice} disabled={busy} onSelect={id => {
-      const next = itemChoices.find(e => e.id === id); if (next) setChoice(next.id);
+    <Picker label={localize("Keputusan", "Decision")} options={itemChoices(localize)} selected={choice} disabled={busy} onSelect={id => {
+      const next = itemChoices(localize).find(e => e.id === id); if (next) setChoice(next.id);
     }} />
-    <Field label="Catatan" value={notes} onChangeText={setNotes} maxLength={2000} multiline editable={!busy} />
-    <Action label="Simpan review item" disabled={busy || ((existing?.status ?? "pending") === choice && (existing?.notes ?? "") === notes.trim())}
-      onPress={() => confirm({ label: "Simpan review item", suffix: "/item-reviews", method: "PUT", success: "refresh",
+    <Field label={localize("Catatan", "Notes")} value={notes} onChangeText={setNotes} maxLength={2000} multiline editable={!busy} />
+    <Action label={localize("Simpan review item", "Save item review")} disabled={busy || ((existing?.status ?? "pending") === choice && (existing?.notes ?? "") === notes.trim())}
+      onPress={() => confirm({ label: localize("Simpan review item", "Save item review"), suffix: "/item-reviews", method: "PUT", success: "refresh",
         body: { expectedRevision: data.bundle.checksum, targetType: item.targetType, targetId: item.targetId, productId: item.productId,
           status: choice, notes: notes.trim() || undefined } })} />
   </View>;
@@ -35,6 +37,7 @@ function ItemReview({ data, item, busy, confirm, dirty }: { data: ProductReviewD
 
 export function ProductReviewWorkspace({ scope, transport, back, exit, listing }: { scope: LiveProductBundle; transport: AcademicTransport;
   back(): void; exit(): void; listing(): void }) {
+  const localize = useAcademicCopy();
   const [data, setData] = useState<ProductReviewData>();
   const [version, setVersion] = useState(0);
   const [issue, setIssue] = useState("");
@@ -64,8 +67,8 @@ export function ProductReviewWorkspace({ scope, transport, back, exit, listing }
     setData(undefined); setConfirm(undefined); setIssue(""); setBlocked(false); setSolutionGate(undefined);
     readProductReview(transport, scope, controller.signal).then(value => { if (!controller.signal.aborted) setData(value); }).catch(error => {
       if (controller.signal.aborted) return;
-      setIssue(error instanceof ProductReviewError && error.status === 409 ? "Revisi bundle berubah. Buka kembali dari daftar."
-        : error instanceof ProductReviewError && [401,403,404].includes(error.status) ? "Bundle tidak tersedia untuk akun ini." : "Detail bundle gagal dimuat.");
+      setIssue(error instanceof ProductReviewError && error.status === 409 ? localize("Revisi bundle berubah. Buka kembali dari daftar.", "The bundle revision has changed. Open it again from the list.")
+        : error instanceof ProductReviewError && [401,403,404].includes(error.status) ? localize("Bundle tidak tersedia untuk akun ini.", "The bundle is unavailable for this account.") : localize("Detail bundle gagal dimuat.", "Could not load bundle details."));
     });
     return () => { controller.abort(); active.current?.abort(); };
   }, [transport, scope.id, scope.courseId, scope.checksum, version]);
@@ -83,7 +86,7 @@ export function ProductReviewWorkspace({ scope, transport, back, exit, listing }
       if (!response.ok) {
         if ([401,403,404].includes(response.status)) setData(undefined);
         if (response.status === 409 || response.status >= 500) setBlocked(true);
-        setIssue(response.status >= 500 ? "Hasil perubahan belum diketahui. Periksa kembali bundle."
+        setIssue(response.status >= 500 ? localize("Hasil perubahan belum diketahui. Periksa kembali bundle.", "Changes have yet to be confirmed. Check the bundle again.")
           : explainBundleError(json && typeof json === "object" && "code" in json ? String(json.code)
             : json && typeof json === "object" && "error" in json ? String(json.error) : ""));
         return;
@@ -94,7 +97,7 @@ export function ProductReviewWorkspace({ scope, transport, back, exit, listing }
       else if (command.success === "exit") exit();
       else setVersion(v => v + 1);
     } catch {
-      if (!controller.signal.aborted) { setBlocked(true); setIssue("Hasil perubahan belum diketahui. Periksa kembali bundle."); }
+      if (!controller.signal.aborted) { setBlocked(true); setIssue(localize("Hasil perubahan belum diketahui. Periksa kembali bundle.", "Changes have yet to be confirmed. Check the bundle again.")); }
     } finally {
       if (active.current === controller) active.current = null;
       if (!controller.signal.aborted) setBusy(false);
@@ -112,24 +115,24 @@ export function ProductReviewWorkspace({ scope, transport, back, exit, listing }
   const solution = v5 ? data?.solutionCollection : undefined;
   const solutionBusy = Boolean(currentSolutionGate?.busy);
   const english = transport.locale === "en";
-  return <AdministrationPage title="Review produk" back={() => navigate(back)}>
-    {issue ? <><Ink tone="error">{issue}</Ink><Action label="Periksa kembali" onPress={() => navigate(exit)} /></> : null}
-    {leave ? <CourseDialog title="Buang perubahan yang belum disimpan?" onClose={() => setLeave(undefined)}>
-      <View style={layout.row}><Action label="Lanjut mengedit" onPress={() => setLeave(undefined)} />
-        <Action label="Buang perubahan" variation="destructive" onPress={() => { setLeave(undefined); setDirty(false); leave.next(); }} /></View>
+  return <AdministrationPage title={localize("Review produk", "Product review")} back={() => navigate(back)}>
+    {issue ? <><Ink tone="error">{issue}</Ink><Action label={localize("Periksa kembali", "Review again")} onPress={() => navigate(exit)} /></> : null}
+    {leave ? <CourseDialog title={localize("Buang perubahan yang belum disimpan?", "Discard unsaved changes?")} onClose={() => setLeave(undefined)}>
+      <View style={layout.row}><Action label={localize("Lanjut mengedit", "Keep editing")} onPress={() => setLeave(undefined)} />
+        <Action label={localize("Buang perubahan", "Discard changes")} variation="destructive" onPress={() => { setLeave(undefined); setDirty(false); leave.next(); }} /></View>
     </CourseDialog> : null}
-    {!data && !issue ? <Ink>Memuat bundle…</Ink> : null}
+    {!data && !issue ? <Ink>{localize("Memuat bundle…", "Loading bundle…")}</Ink> : null}
     {data && !blocked ? <>
       <Ink kind="heading">{data.bundle.bundleId}</Ink>
-      <Picker label="Tindakan" selected={panel} options={[{ id: "read", label: "Isi produk" },
-        ...(draft && !pendingPdf && !v5 ? [{ id: "edit", label: "Edit produk" }, { id: "review", label: "Keputusan bundle" }] : []),
+      <Picker label={localize("Tindakan", "Actions")} selected={panel} options={[{ id: "read", label: localize("Isi produk", "Product content") },
+        ...(draft && !pendingPdf && !v5 ? [{ id: "edit", label: localize("Edit produk", "Edit product") }, { id: "review", label: localize("Keputusan bundle", "Bundle decision") }] : []),
         ...(draft && solution ? [{ id: "review", label: english ? "Review every question" : "Review setiap soal" }] : []),
-        { id: "release", label: "Publikasi" }]} onSelect={id => { if (id !== panel) navigate(() => setPanel(id)); }} disabled={busy || solutionBusy} />
+        { id: "release", label: localize("Publikasi", "Publication") }]} onSelect={id => { if (id !== panel) navigate(() => setPanel(id)); }} disabled={busy || solutionBusy} />
       {solution ? <SolutionReviewPanel key={data.bundle.checksum} importId={scope.id} revision={scope.checksum} collection={solution}
         transport={transport} draft={Boolean(draft)} display={panel === "read" || panel === "review" ? panel : null}
         disabled={busy} onGate={setSolutionGate} onSaved={() => setVersion(version => version + 1)} onRefreshBundle={exit} /> : null}
       {!solution && (panel === "read" || panel === "edit") ? <>
-        <Picker label="Produk" selected={selected?.id ?? ""} options={data.previews.map(p => ({ id: p.id, label: p.title }))}
+        <Picker label={localize("Produk", "Product")} selected={selected?.id ?? ""} options={data.previews.map(p => ({ id: p.id, label: p.title }))}
           onSelect={id => { if (id !== selected?.id) navigate(() => { setSelect(id); setTargetId(""); }); }} disabled={busy} />
         {panel === "read" && selected?.productType === "diktat" && data.pdfStatuses?.some(p =>
           p.productId === selected.id && p.revision === scope.checksum && p.status === "ready") &&
@@ -137,13 +140,13 @@ export function ProductReviewWorkspace({ scope, transport, back, exit, listing }
             courseId={scope.courseId} materialId={selected.id} title={preview?.title ?? selected.id}
             bundle={{ importId: scope.id, expectedRevision: scope.checksum }} />}
         {panel === "read" && target ? <>
-          <Picker label={target.targetType === "article_section" ? "Bagian" : "Blok"} selected={target.targetId}
+          <Picker label={target.targetType === "article_section" ? localize("Bagian", "Section") : localize("Blok", "Block")} selected={target.targetId}
             options={targets.map(t => ({ id: t.targetId, label: t.label }))} onSelect={id => { if (id !== target.targetId) navigate(() => setTargetId(id)); }} disabled={busy} />
           {draft && !data.bundle.currentReview && !pendingPdf ? <ItemReview key={JSON.stringify([version,selected?.id,target.targetId])}
             item={target} data={data} busy={busy} dirty={setDirty} confirm={setConfirm} /> : <Ink>{target.content}</Ink>}
         </> : panel === "read" ? preview?.sections.map((s, i) => <View key={i} style={layout.compact}><Ink kind="strong">{s.label}</Ink><Ink>{s.content}</Ink></View>)
           : selected ? <ProductDraftEditor busy={busy} dirty={setDirty} key={selected.id} data={data} id={selected.id}
-            save={body => setConfirm({ label: "Simpan revisi", suffix: "", method: "PUT", success: "exit", body })} /> : null}
+            save={body => setConfirm({ label: localize("Simpan revisi", "Save revision"), suffix: "", method: "PUT", success: "exit", body })} /> : null}
       </> : panel === "review" && draft && !v5 && !pendingPdf ? <ProductReviewRubric data={data} busy={busy} dirty={setDirty}
         decide={(label, body) => setConfirm({ label, body, method: "POST", suffix: "/review", success: "refresh" })} />
         : panel === "release" ? <>
@@ -153,16 +156,16 @@ export function ProductReviewWorkspace({ scope, transport, back, exit, listing }
           {solution && draft && !currentSolutionGate?.publish ? <Action label={english ? "Open review decisions" : "Buka keputusan review"} onPress={() => setPanel("review")}
             disabled={busy || solutionBusy} /> : null}
           <View style={layout.row}>
-            {draft ? <Action label="Terbitkan" disabled={busy || !canPublishProduct(data) || Boolean(solution && !currentSolutionGate?.publish)}
-              onPress={() => lifecycle("Terbitkan bundle", "/publish", "POST")} /> : null}
-            {draft ? <Action label="Hapus draf" disabled={busy || pendingPdf || Boolean(solution && currentSolutionGate?.unsaved)}
-              onPress={() => lifecycle("Hapus draf", "", "DELETE")} /> : null}
-            {data.bundle.status === "published" ? <Action label="Tarik publikasi" disabled={busy} onPress={() => lifecycle("Tarik publikasi", "/withdraw", "POST")} /> : null}
+            {draft ? <Action label={localize("Terbitkan", "Publish")} disabled={busy || !canPublishProduct(data) || Boolean(solution && !currentSolutionGate?.publish)}
+              onPress={() => lifecycle(localize("Terbitkan bundle", "Publish bundle"), "/publish", "POST")} /> : null}
+            {draft ? <Action label={localize("Hapus draf", "Delete draft")} disabled={busy || pendingPdf || Boolean(solution && currentSolutionGate?.unsaved)}
+              onPress={() => lifecycle(localize("Hapus draf", "Delete draft"), "", "DELETE")} /> : null}
+            {data.bundle.status === "published" ? <Action label={localize("Tarik publikasi", "Withdraw publication")} disabled={busy} onPress={() => lifecycle(localize("Tarik publikasi", "Withdraw publication"), "/withdraw", "POST")} /> : null}
           </View>
         </> : null}
       {confirm ? <CourseDialog title={confirm.label} onClose={() => setConfirm(undefined)}>
         <Ink>{data.bundle.bundleId}</Ink>
-        <View style={layout.row}><Action label="Batal" onPress={() => setConfirm(undefined)} /><Action label={confirm.label} onPress={() => void submit(confirm)} /></View>
+        <View style={layout.row}><Action label={localize("Batal", "Cancel")} onPress={() => setConfirm(undefined)} /><Action label={confirm.label} onPress={() => void submit(confirm)} /></View>
       </CourseDialog> : null}
     </> : null}
   </AdministrationPage>;

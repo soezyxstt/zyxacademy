@@ -2,4 +2,4 @@ appId: com.zyx.academy.nativeparity
 name: Vertical separator accessibility label
 ---
 - launchApp
-- assertVisible: Pemisah bagian
+- assertVisible: 'Pemisah bagian|Section divider'

@@ -437,7 +437,7 @@ function AdminLeaderboardContent({
                           {student.avgScore}%
                         </span>
                         <span>{tx("bestScore")}: {student.bestScore}</span>
-                        <span>{student.attemptCount} kuis</span>
+                        <span>{tx("quizAttemptsCount", { count: student.attemptCount })}</span>
                       </div>
                       <span>
                         {student.lastAttemptAt ? (
@@ -529,7 +529,7 @@ function AdminLeaderboardContent({
                         </td>
 
                         <td className="px-4 py-3.5 text-center tabular-nums font-medium">
-                          {student.attemptCount} kuis
+                          {tx("quizAttemptsCount", { count: student.attemptCount })}
                         </td>
 
                         <td className="px-4 py-3.5 text-center tabular-nums font-semibold">

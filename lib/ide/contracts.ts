@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { englishPresentationSchema, validatePresentationNotation } from "../materials/content-translations";
 import type { SourceChunk } from "@/lib/sumber/contracts";
 
 const nonEmptyId = z.string().min(1);
@@ -37,8 +38,13 @@ export const ideaDifficultyMetadataSchema = z
   .object({
     level: z.enum(["introductory", "intermediate", "advanced"]),
     rationale: z.string().min(1).optional(),
+    translations: englishPresentationSchema("rationale"),
   })
   .strict();
+
+export const ideaTranslationsSchema = englishPresentationSchema("canonicalStatement", "conciseExplanation");
+export const ideaRelationTranslationsSchema = englishPresentationSchema("explanation");
+export const learningSectionTranslationsSchema = englishPresentationSchema("title", "learningObjective");
 
 /** Canonical learning atom. It intentionally has no provider-specific vector ID. */
 export const ideaSchema = z
@@ -51,6 +57,7 @@ export const ideaSchema = z
     code: nonEmptyId,
     canonicalStatement: z.string().min(1),
     conciseExplanation: z.string().min(1),
+    translations: ideaTranslationsSchema,
     latex: z.string().min(1).optional(),
     knowledgeKind: ideaKnowledgeKindSchema,
     instructionalRole: ideaInstructionalRoleSchema,
@@ -66,7 +73,8 @@ export const ideaSchema = z
     createdAt: isoTimestamp,
     updatedAt: isoTimestamp,
   })
-  .strict();
+  .strict()
+  .superRefine((idea, ctx) => validatePresentationNotation(idea, ctx));
 export type Idea = z.infer<typeof ideaSchema>;
 
 export const ideaProvenanceRoleSchema = z.enum([
@@ -152,6 +160,7 @@ export const ideaRelationSchema = z
     targetIdeaId: nonEmptyId,
     relationType: ideaRelationTypeSchema,
     explanation: z.string().min(1).optional(),
+    translations: ideaRelationTranslationsSchema,
     version: positiveVersion,
     status: ideaRelationStatusSchema,
     createdAt: isoTimestamp,
@@ -161,7 +170,8 @@ export const ideaRelationSchema = z
   .refine((relation) => relation.sourceIdeaId !== relation.targetIdeaId, {
     message: "an Idea cannot relate to itself",
     path: ["targetIdeaId"],
-  });
+  })
+  .superRefine((relation, ctx) => validatePresentationNotation(relation, ctx));
 export type IdeaRelation = z.infer<typeof ideaRelationSchema>;
 
 export const ideaRelationGraphSchema = z.array(ideaRelationSchema).superRefine((relations, ctx) => {

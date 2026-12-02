@@ -43,7 +43,8 @@ export async function getSolutionCollectionReviewContext(input: { importId: stri
       savedReview = { decision: stored.status, items: validated.items };
     } catch { /* A stale review never populates current decisions. */ }
   }
-  return { reviewerId: input.reviewerId, savedReview, reviewVersion: solutionReviewVersion(stored), revision: row.checksum, productId: product.id, collection: product.collection, itemHashes: product.collection.items.map(item => ({ itemId: item.id, itemHash: solutionItemHash(item) })) };
+  return { reviewerId: input.reviewerId, savedReview, reviewVersion: solutionReviewVersion(stored), revision: row.checksum, productId: product.id, collection: product.collection,
+    ...(product.translations ? { translations: product.translations } : {}), itemHashes: product.collection.items.map(item => ({ itemId: item.id, itemHash: solutionItemHash(item) })) };
 }
 
 /** Save a complete decision for the exact checksum; publication repeats validation. */

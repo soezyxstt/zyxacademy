@@ -7,6 +7,7 @@ test("empty, one category and interleaved categories preserve their published or
   expect(groupPublicLinks(directoryCases.empty.links)).toEqual([]);
   const single = directoryCases.single.links;
   expect(groupPublicLinks(single)).toEqual([{ label: "Umum", links: single }]);
+  expect(groupPublicLinks(single, "General")).toEqual([{ label: "General", links: single }]);
   const [first, second] = directoryCases.grouped.links;
   const third = { ...first, id: "third" };
   expect(groupPublicLinks([first, second, third])).toEqual([
@@ -21,8 +22,9 @@ test("native reads the anonymous public projection and handles failed or malform
     expect(url).toBe("https://staging.zyxacademy.com/api/tautan");
     expect(init.credentials).toBe("omit");
     expect(init.signal).toBe(signal);
+    expect(new Headers(init.headers).get("Accept-Language")).toBe("en");
     return Response.json({ links });
-  })).toEqual(links);
+  }, "en")).toEqual(links);
   await expect(loadPublicLinks(signal, async () => Response.json({ links: [{ id: 1 }] }))).rejects.toThrow();
   await expect(loadPublicLinks(signal, async () => new Response(null, { status: 503 }))).rejects.toThrow();
 });

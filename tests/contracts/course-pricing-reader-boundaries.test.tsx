@@ -30,7 +30,10 @@ mock.module("@/lib/course-utils", () => ({
   getCanonicalPublishedTextProduct: async () => { productReads++; return product; },
   getCourseTermIndex: async () => [],
 }));
-mock.module("@/lib/i18n/server", () => ({ getTranslations: async () => (key: string) => key }));
+mock.module("@/lib/i18n/server", () => ({
+  getAppLocale: async () => "id",
+  getTranslations: async () => (key: string) => key,
+}));
 mock.module("@/lib/site", () => ({ createMetadata: (value: unknown) => value }));
 mock.module("@/lib/student-course-fixtures", () => ({ getMaterial: () => undefined }));
 mock.module("@/app/(student)/courses/[id]/material/[materialId]/material-metadata", () => ({ getMaterialMetadataTitle: async () => null }));

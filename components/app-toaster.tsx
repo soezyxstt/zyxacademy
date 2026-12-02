@@ -19,6 +19,7 @@ export function AppToaster() {
         left: "12px",
       }}
       closeButton
+      containerAriaLabel={t("status.toastRegion")}
       toastOptions={{ closeButtonAriaLabel: t("close") }}
     />
   );

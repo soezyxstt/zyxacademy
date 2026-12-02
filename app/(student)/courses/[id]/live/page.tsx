@@ -4,6 +4,7 @@ import { LiveCodingExercise } from "@/components/coding/live-coding-exercise";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
+import { useLocale } from "next-intl";
 import { useTranslations } from "@/lib/i18n/client";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ import { QuestionSourceCitation } from "@/components/course/question-source-cita
 // Fixture import removed
 import { getCourseAction } from "@/app/(student)/dashboard/actions";
 import { cn } from "@/lib/utils";
+import { normalizeLocale } from "@/lib/i18n/locale";
 
 interface JoinResponse {
   sessionId: string;
@@ -35,6 +37,9 @@ export default function LiveStudentPage() {
   useHideMobileBottomNav(true);
   const experience = useStudentExperience();
   const t = useTranslations("studentExtras.live");
+  const locale = normalizeLocale(useLocale()) ?? "id";
+  const connectionLocale = useRef(locale);
+  useEffect(() => { connectionLocale.current = locale; }, [locale]);
   const { id } = useParams<{ id: string }>();
   const courseId = experience.mode === "demo" ? experience.selectedCourseId! : id;
   const [course, setCourse] = useState<any>(undefined);
@@ -60,7 +65,7 @@ export default function LiveStudentPage() {
       const res = await fetch("/api/live/join", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: code.trim().toUpperCase(), courseId }),
+        body: JSON.stringify({ code: code.trim().toUpperCase(), courseId, locale: connectionLocale.current }),
       });
       if (!res.ok) return null;
       const data: JoinResponse = await res.json();
@@ -87,7 +92,7 @@ export default function LiveStudentPage() {
       const res = await fetch("/api/live/join", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: trimmedCode, courseId }),
+        body: JSON.stringify({ code: trimmedCode, courseId, locale }),
       });
       if (!res.ok) throw new Error(t("joinFailed"));
       const data: JoinResponse = await res.json();
@@ -100,7 +105,7 @@ export default function LiveStudentPage() {
     } finally {
       setJoining(false);
     }
-  }, [code, courseId, t, experience.mode]);
+  }, [code, courseId, locale, t, experience.mode]);
 
   if (!process.env.NEXT_PUBLIC_REALTIME_URL) {
     return (

@@ -38,7 +38,7 @@ test("native Ops AI sends signed SSE and approvals to the bound origin with the 
     origin, accountId: "account", sessionId: "session", readCookie: () => "session=fake",
     canStartRequest: (method, role) => authorized && method === "POST" && role === "admin",
   });
-  const client = createOpsAiClient(transport);
+  const client = createOpsAiClient(transport, "en");
   const request = await client.request("/api/admin/ops-ai", { method: "POST", body: "{}" });
   expect(await request.text()).toBe("data: [DONE]\n\n");
   request.dispose();
@@ -48,6 +48,7 @@ test("native Ops AI sends signed SSE and approvals to the bound origin with the 
   for (const { init } of calls) {
     expect(new Headers(init.headers).get("Origin")).toBe(origin);
     expect(new Headers(init.headers).get("Cookie")).toBe("session=fake");
+    expect(new Headers(init.headers).get("Accept-Language")).toBe("en");
     expect(init.redirect).toBe("manual");
   }
   authorized = false;

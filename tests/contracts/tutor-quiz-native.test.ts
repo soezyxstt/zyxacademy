@@ -47,6 +47,7 @@ mock.module("@/lib/auth", () => ({
 }));
 
 mock.module("next/headers", () => ({
+  cookies: async () => ({ get: () => undefined }),
   headers: async () => new Headers(),
 }));
 

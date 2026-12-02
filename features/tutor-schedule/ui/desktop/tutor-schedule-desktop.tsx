@@ -434,7 +434,7 @@ export function TutorScheduleDesktop({
                         <div className="flex flex-wrap items-center gap-(--compact-gap) text-body-xs text-muted-foreground">
                           <span className="inline-flex items-center gap-1">
                             <Clock className="size-3.5" />
-                            {slot.startTime} - {slot.endTime} (90m)
+                            {slot.startTime} - {slot.endTime} ({t("durationMinutesShort", { count: 90 })})
                           </span>
                           {slot.location && (
                             <span className="inline-flex items-center gap-1">

@@ -101,7 +101,7 @@ export type TutorLiveSelection = { templateId: string } | { codingProblem: Omit<
 export type TutorLiveData = {
   configured: boolean;
   codingProblems?: TutorLiveProblem[];
-  templates: { id: string; title: string }[];
+  templates: { id: string; title: string; titleEn?: string | null }[];
   active: { id: string; code: string; state: string; participantCount: number } | null;
 };
 

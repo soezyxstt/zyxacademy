@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import React from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderWithMessages } from "../../helpers/render-with-messages";
 import {
   BookOpen,
   CalendarRange,
@@ -50,7 +50,7 @@ describe("Student Mobile Bottom Nav", () => {
     const active = getActiveStudentBottomTab("/courses/calc-1/material");
     expect(active).toBe("courses");
 
-    const html = renderToStaticMarkup(
+    const html = renderWithMessages(
       <MobileBottomNav
         ariaLabel="Navigasi siswa"
         items={[

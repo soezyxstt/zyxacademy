@@ -2,11 +2,10 @@ import { randomUUID } from "expo-crypto";
 import { useNavigation, useRouter } from "expo-router";
 import { openBrowserAsync } from "expo-web-browser";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { authLocale } from "../../auth/auth-copy";
 import { authEntryHref } from "../../auth/login-intent";
 import { NATIVE_STAGING_ORIGIN } from "../../auth/session-api";
 import { useNativeSession } from "../../auth/session-provider";
-import { useNativeAccountContext } from "../../auth/use-account-context";
+import { useNativeDeviceLocale, useNativeUiLocale } from "../../auth/use-account-context";
 import type { NativeSessionScope } from "../../network/transport";
 import { createFormSubmissionGate, loadPublicForm, submitPublicForm } from "./client";
 import { nativeFormCameraAvailable, pickAndUploadFormFile, requestPublicForm } from "./expo-client";
@@ -19,9 +18,10 @@ type WebStatus = "idle" | "opening" | "error";
 
 export function PublicFormRoute({ entry, identifier: raw, requestedLocale }: { entry: FormEntry; identifier: unknown; requestedLocale?: string }) {
   const id = formIdentifier(raw);
-  const { context } = useNativeAccountContext();
-  const locale: FormLocale = context?.locale ?? authLocale(requestedLocale);
-  return <PublicFormLocation key={JSON.stringify([entry, id])} entry={entry} id={id} locale={locale} />;
+  const requested = useNativeDeviceLocale(requestedLocale);
+  const effective = useNativeUiLocale();
+  const locale = requestedLocale === "id" || requestedLocale === "en" ? requested : effective;
+  return <PublicFormLocation key={JSON.stringify([entry, id, locale])} entry={entry} id={id} locale={locale} />;
 }
 
 function PublicFormLocation({ id, entry, locale }: { id: string | null; entry: FormEntry; locale: FormLocale }) {
@@ -48,7 +48,8 @@ function PublicFormLocation({ id, entry, locale }: { id: string | null; entry: F
     setCheckFailed(false);
     const controller = new AbortController();
     read.current = controller;
-    void loadPublicForm(requestPublicForm, entry, id, controller.signal).then(result => {
+    void loadPublicForm((path, init) => requestPublicForm(path, { ...init, headers: { "Accept-Language": locale } }),
+      entry, id, controller.signal).then(result => {
       if (controller.signal.aborted) return;
       setChecking(false);
       if (keepDraft && result.status === "error") {

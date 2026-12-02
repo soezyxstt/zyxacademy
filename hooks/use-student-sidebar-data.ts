@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useAppLocale } from "@/lib/i18n/client";
+import { useEffect, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { studentTodayQuery } from "@/lib/student/today-query";
 import { studentCourseQuery, studentEnrollmentsQuery } from "@/lib/student/navigation-query";
@@ -14,20 +15,25 @@ export function useStudentSidebarData({ userId, activeCourseId, pathname, enable
   userId?: string; activeCourseId?: string; pathname: string; enabled: boolean;
 }) {
   const client = useQueryClient();
+  const { locale } = useAppLocale();
   const live = enabled && !!userId;
   const today = useQuery({ ...studentTodayQuery(userId ?? ""), enabled: live });
-  const fallback = useQuery({ ...studentEnrollmentsQuery(userId ?? ""), enabled: live && today.isError });
+  const fallback = useQuery({ ...studentEnrollmentsQuery(userId ?? "", locale), enabled: live && today.isError });
   const { refetch: refreshFallback } = fallback;
   // A failed activity read must not revive enrollment data from an older scope.
   useEffect(() => {
     if (live && today.isError) void refreshFallback({ cancelRefetch: false });
   }, [live, today.isError, today.errorUpdatedAt, pathname, activeCourseId, refreshFallback]);
+  const enrollments = today.data?.enrollments;
+  const localizedEnrollments = useMemo(() => enrollments?.map(({ id, title, titleEn }) => ({
+    id, title: locale === "en" ? titleEn ?? title : title,
+  })) ?? EMPTY_COURSES, [enrollments, locale]);
   const courses = today.isError
     ? (!fallback.isError && !fallback.isFetching && fallback.dataUpdatedAt >= today.errorUpdatedAt ? fallback.data ?? EMPTY_COURSES : EMPTY_COURSES)
-    : today.data?.enrollments ?? EMPTY_COURSES;
+    : localizedEnrollments;
   const enrolled = courses.find(course => course.id === activeCourseId);
   const course = useQuery({
-    ...studentCourseQuery(userId ?? "", activeCourseId ?? ""),
+    ...studentCourseQuery(userId ?? "", activeCourseId ?? "", locale),
     enabled: live && !!activeCourseId && !enrolled,
   });
 

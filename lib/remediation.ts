@@ -10,6 +10,8 @@ import { db } from "@/db";
 import { attemptFeedback } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { getLearningContext } from "@/lib/learning-context";
+import { projectMistakeFeedback } from "@/lib/quiz/feedback-presentation";
+import type { Locale } from "@/lib/i18n/locale";
 
 const WEAK_THRESHOLD = 60;
 
@@ -53,6 +55,7 @@ interface AttemptLike {
 export async function buildRemediation(
   attempt: AttemptLike,
   courseId: string,
+  locale: Locale = "id",
 ): Promise<RemediationPayload> {
   const before = attempt.masteryBefore ?? {};
   const conceptNames = Object.keys(before);
@@ -96,7 +99,7 @@ export async function buildRemediation(
     .where(eq(attemptFeedback.attemptId, attempt.id));
   const misconceptions: MisconceptionCard[] = [];
   for (const row of feedbackRows) {
-    const payload = row.payload as { misconceptionName?: string | null; whyWrong?: string; reviewHref?: string };
+    const payload = projectMistakeFeedback(row.payload, locale);
     if (payload?.misconceptionName) {
       misconceptions.push({
         misconceptionName: payload.misconceptionName,

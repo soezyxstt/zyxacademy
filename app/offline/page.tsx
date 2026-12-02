@@ -1,12 +1,20 @@
 import type { Metadata } from "next";
 import { OfflineStudentShell } from "@/components/offline/offline-student-shell";
 import { env } from "@/lib/env";
+import { LocaleMessagesScope } from "@/components/providers/locale-provider";
+import { STUDENT_NAMESPACES } from "@/lib/i18n/catalogs";
+import { getAppLocale, getAppMessages, getTranslations } from "@/lib/i18n/server";
 
-export const metadata: Metadata = {
-  title: "Bacaan offline | Zyx Academy",
-  description: "Akses materi teks dan artikel Zyx Academy yang tersimpan di perangkat.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("core.offlineMetadata");
+  return { title: t("title"), description: t("description") };
+}
 
-export default function OfflinePage() {
-  return <OfflineStudentShell showLive={env.FEATURE_LIVE === "1"} />;
+export default async function OfflinePage() {
+  const locale = await getAppLocale();
+  return (
+    <LocaleMessagesScope initialLocale={locale} messages={await getAppMessages(locale, STUDENT_NAMESPACES)}>
+      <OfflineStudentShell showLive={env.FEATURE_LIVE === "1"} />
+    </LocaleMessagesScope>
+  );
 }

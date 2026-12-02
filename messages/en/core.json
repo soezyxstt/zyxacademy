@@ -20,5 +20,9 @@
     "notFoundDescription": "Check the page address or return home.",
     "back": "Go back",
     "home": "Home"
+  },
+  "offlineMetadata": {
+    "title": "Offline reading | Zyx Academy",
+    "description": "Open Zyx Academy readings and articles saved on this device."
   }
 }

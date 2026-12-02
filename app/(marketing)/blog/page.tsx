@@ -13,7 +13,7 @@ import { SectionHeading } from "@/components/ui/section-heading";
 import { Reveal } from "@/components/ui/reveal";
 import { cn } from "@/lib/utils";
 import { createLocalizedMetadata } from "@/lib/site-metadata";
-import { getTranslations } from "@/lib/i18n/server";
+import { getAppLocale, getTranslations } from "@/lib/i18n/server";
 import { LocalizedPublicLink } from "@/components/localized-public-link";
 import { BlogThumbnail } from "@/components/blog/blog-thumbnail";
 import { storage } from "@/lib/storage";
@@ -43,7 +43,7 @@ export default async function BlogPage({ searchParams }: BlogPageProps) {
       userRole === "admin" ||
       userRole === "teacher");
 
-  const { total, articles, sections } = await readMarketingBlogList(activeCategory, page, Boolean(isAdminOrTeacher));
+  const { total, articles, sections } = await readMarketingBlogList(activeCategory, page, Boolean(isAdminOrTeacher), await getAppLocale());
   const [leadArticle, ...recentArticles] = articles;
   const activeCategoryData = CATEGORIES.find((category) => category.id === activeCategory);
   const activeCategoryName = activeCategoryData ? t(`blog.categories.${activeCategoryData.key}`) : null;

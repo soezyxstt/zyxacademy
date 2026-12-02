@@ -20,6 +20,7 @@ export function bindStudentRequest(session: StudentSession, transport: StudentRe
     if (personal && session.sessionId) headers.set(personalAccountSessionHeader, session.sessionId);
     headers.set("x-student-id", session.userId);
     headers.set("x-app-locale", session.locale);
+    headers.set("Accept-Language", session.locale);
     return transport(url.pathname + url.search, { ...init, headers, redirect: "error", cache: "no-store" });
   };
 }

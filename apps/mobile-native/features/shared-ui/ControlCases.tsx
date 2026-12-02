@@ -1,3 +1,4 @@
+import { useNativeUiLocale } from "../../auth/use-account-context";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
@@ -136,6 +137,7 @@ function ToolbarCase({
 }: {
   fixture: Extract<ControlCase, { component: "toolbar" }>;
 }) {
+  const locale = useNativeUiLocale();
   const copy = sharedUiControlFixture.toolbar;
   const searchCopy = sharedUiControlFixture.search;
   const [value, setValue] = useState("");
@@ -147,13 +149,13 @@ function ToolbarCase({
 
   function handleAction(id: ToolbarAction) {
     if (id === "channel")
-      setChannel(channel === copy.channels ? "Kanal Fisika" : copy.channels);
-    if (id === "create") setResult("Siap membuat pertanyaan");
+      setChannel(channel === copy.channels ? (locale === "id" ? "Kanal Fisika" : "Physics channel") : copy.channels);
+    if (id === "create") setResult(locale === "id" ? "Siap membuat pertanyaan" : "Ready to create a question");
     if (id === "level")
-      setLevel(level === copy.level ? "Tingkat menengah" : copy.level);
+      setLevel(level === copy.level ? (locale === "id" ? "Tingkat menengah" : "Intermediate level") : copy.level);
     if (id === "size")
-      setSize(size === copy.size ? "50 soal per halaman" : copy.size);
-    if (id === "export") setResult("Laporan siap diekspor");
+      setSize(size === copy.size ? (locale === "id" ? "50 soal per halaman" : "50 questions per page") : copy.size);
+    if (id === "export") setResult(locale === "id" ? "Laporan siap diekspor" : "Report ready to export");
   }
 
   const channelAction = {

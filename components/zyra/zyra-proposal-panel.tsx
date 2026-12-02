@@ -70,10 +70,10 @@ function AccountProposalPanel({ userId, courseId, role }: { userId?: string; cou
                   <p className="font-mono text-body-xs text-muted-foreground">{tr("revision", { hash: proposal.diffHash.slice(0, 12), version: proposal.preconditionVersion })}</p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Badge variant="outline" className="rounded-md">{proposal.status}</Badge>
+                  <Badge variant="outline" className="rounded-md">{tr(`status.${proposal.status}`)}</Badge>
                   {proposal.status === "validated" && role === "admin" && (
                     <Button type="button" size="xs" variant="outline" onClick={() => void transition(proposal, "review")} disabled={busy}>
-                      <Check className="size-3.5" /> Review
+                      <Check className="size-3.5" /> {tr("review")}
                     </Button>
                   )}
                   {proposal.status === "reviewed" && (

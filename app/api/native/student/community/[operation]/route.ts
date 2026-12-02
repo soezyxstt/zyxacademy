@@ -164,7 +164,13 @@ export async function POST(request: Request, { params }: Context) {
         const { id, name } = z.strictObject({ id: identifier, name: z.string().trim().min(1).max(80) }).parse(body);
         return json(await renameStudentGroup(id, name));
       }
-      case "schedule": return json(await runNativeScheduleAction(body));
+      case "schedule": {
+        const result = await runNativeScheduleAction(body);
+        if (!result.success && "error" in result && result.error) {
+          return json({ ...result, localizedError: result.error });
+        }
+        return json(result);
+      }
       case "discussion":
         await requireLearnerDiscussionActor(userId);
         return json(await runNativeDiscussionAction(body));
@@ -180,7 +186,9 @@ export async function POST(request: Request, { params }: Context) {
         if (!nativeScheme || (nativeScheme === EXPO_STAGING_SCHEME && !studentCalendarPath(path))) {
           return json({ code: "invalid" }, 400);
         }
-        return json(await connectGoogleCalendar(path, { nativeScheme, linkState }));
+        const requestedLocale = request.headers.get("accept-language");
+        const locale = requestedLocale === "id" || requestedLocale === "en" ? requestedLocale : undefined;
+        return json(await connectGoogleCalendar(path, { nativeScheme, linkState, locale }));
       }
       case "reward": {
         await requireStudentGamificationAccess();

@@ -104,6 +104,7 @@ export const customForms = pgTable(
     description: text("description"),
     category: text("category").$type<"survey" | "quiz" | "feedback" | "registration">().default("survey").notNull(),
     questions: jsonb("questions").$type<any[]>().notNull(),
+    translations: jsonb("translations").$type<import("@/lib/forms/translations").FormTranslations>(),
     settings: jsonb("settings").$type<{
       acceptingResponses?: boolean;
       closedMessage?: string;
@@ -212,6 +213,7 @@ export const importantLinks = pgTable(
     title: text("title").notNull(),
     url: text("url").notNull(),
     description: text("description"),
+    translations: jsonb("translations").$type<import("@/lib/link-translations").LinkTranslations>(),
     icon: text("icon"),
     category: text("category"),
     color: text("color"),
@@ -255,6 +257,7 @@ export const blogArticles = pgTable(
     title: text("title").notNull(),
     summary: text("summary").notNull(),
     content: text("content").notNull(),
+    translations: jsonb("translations").$type<import("@/lib/blog/translations").BlogTranslations>(),
     thumbnailUrl: text("thumbnail_url"),
     category: text("category")
       .$type<"tips_kuliah" | "pojok_kampus" | "fakta_seru" | "kegiatan_zyx">()

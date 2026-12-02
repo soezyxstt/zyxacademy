@@ -1,9 +1,11 @@
 "use client";
 
+import { AssessmentEnglishTitleField, AssessmentQuestionEnglishFields, assessmentEnglishForEdit } from "@/components/course/assessment-english-fields";
+import type { QuestionEnglish } from "@/lib/asesmen/english";
 import { AdminEmptyState } from "@/components/admin/state-panels";
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { useAppLocale, useTranslations } from "@/lib/i18n/client";
+import { useTranslations } from "@/lib/i18n/client";
 import { useMobileTopNav } from "@/components/navigation/mobile-chrome-context";
 import { Plus, Edit2, Trash2, Trophy, Clock, Layers, ArrowLeft, Check, Library, MoreHorizontal, NotebookPen } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -39,6 +41,7 @@ interface TryoutExam {
   id: string;
   courseId: string;
   title: string;
+  titleEn?: string | null;
   type: "quiz" | "tryout";
   status: "draft" | "published" | "ended";
   settings: any; // { timeLimitMinutes?: number, maxAttempts?: number }
@@ -74,14 +77,16 @@ const QUESTION_PAGE_SIZE = 20;
 export function TryoutsClient({ courseId, initialTryouts, initialQuestions, questionBank }: Props) {
   const router = useRouter();
   const tr = useTranslations("tutor.tryouts");
+  const englishTr = useTranslations("adminEval.assessmentEnglish");
   const quizTr = useTranslations("tutor.quizList");
-  const { locale } = useAppLocale();
+  const pagination = useTranslations("tutor.pagination");
   const [isPending, startTransition] = useTransition();
 
   // Tryout Dialog State
   const [isTOpen, setIsTOpen] = useState(false);
   const [editingT, setEditingT] = useState<TryoutExam | null>(null);
   const [tTitle, setTTitle] = useState("");
+  const [tTitleEn, setTTitleEn] = useState("");
   const [tStatus, setTStatus] = useState<"draft" | "published" | "ended">("draft");
   const [tTimeLimit, setTTimeLimit] = useState("90");
   const [tMaxAttempts, setTMaxAttempts] = useState("2");
@@ -110,6 +115,8 @@ export function TryoutsClient({ courseId, initialTryouts, initialQuestions, ques
   const [isQOpen, setIsQOpen] = useState(false);
   const [editingQ, setEditingQ] = useState<TryoutQuestion | null>(null);
   const [qPrompt, setQPrompt] = useState("");
+  const [qExplanation, setQExplanation] = useState("");
+  const [qEnglish, setQEnglish] = useState<QuestionEnglish>({});
   const [qType, setQType] = useState<"multiple_choice" | "multiple_choices" | "short_answer" | "essay">("multiple_choice");
   const [qOrder, setQOrder] = useState("1");
   const [qOptions, setQOptions] = useState<string[]>(["", "", "", ""]);
@@ -135,6 +142,7 @@ export function TryoutsClient({ courseId, initialTryouts, initialQuestions, ques
   function handleOpenAddT() {
     setEditingT(null);
     setTTitle("");
+    setTTitleEn("");
     setTStatus("draft");
     setTTimeLimit("90");
     setTMaxAttempts("2");
@@ -146,6 +154,7 @@ export function TryoutsClient({ courseId, initialTryouts, initialQuestions, ques
   function handleOpenEditT(t: TryoutExam) {
     setEditingT(t);
     setTTitle(t.title);
+    setTTitleEn(t.titleEn ?? "");
     setTStatus(t.status);
     const settings = typeof t.settings === "string" ? JSON.parse(t.settings) : t.settings;
     setTTimeLimit((settings?.timeLimitMinutes || 90).toString());
@@ -165,6 +174,7 @@ export function TryoutsClient({ courseId, initialTryouts, initialQuestions, ques
       try {
         const res = await saveTryoutAction(courseId, editingT?.id || null, {
           title: tTitle,
+          titleEn: tTitleEn.trim() || null,
           status: tStatus,
           timeLimitMinutes: parseInt(tTimeLimit, 10) || 90,
           maxAttempts: parseInt(tMaxAttempts, 10) || 2,
@@ -212,6 +222,8 @@ export function TryoutsClient({ courseId, initialTryouts, initialQuestions, ques
     if (!activeExam) return;
     setEditingQ(null);
     setQPrompt("");
+    setQExplanation("");
+    setQEnglish({});
     setQType("multiple_choice");
     setQOrder((activeQuestions.length + 1).toString());
     setQOptions(["", "", "", ""]);
@@ -226,6 +238,8 @@ export function TryoutsClient({ courseId, initialTryouts, initialQuestions, ques
     setEditingQ(q);
     const content = typeof q.content === "string" ? JSON.parse(q.content) : q.content;
     setQPrompt(content.prompt || "");
+    setQExplanation(content.explanation ?? "");
+    setQEnglish(content.english ?? {});
     setQType(q.type as any);
     setQOrder(q.order.toString());
     setQOptions(Array.isArray(content.options) && content.options.length > 0 ? content.options : ["", "", "", ""]);
@@ -253,13 +267,16 @@ export function TryoutsClient({ courseId, initialTryouts, initialQuestions, ques
       return;
     }
 
+    const previousContent = typeof editingQ?.content === "string" ? JSON.parse(editingQ.content) : editingQ?.content;
     startTransition(async () => {
       try {
         const res = await saveTryoutQuestionAction(courseId, activeExam.id, editingQ?.id || null, {
           type: qType,
           order: parseInt(qOrder, 10) || 1,
           prompt: qPrompt,
-          options: qOptions,
+          options: qType === "multiple_choice" || qType === "multiple_choices" ? qOptions : [],
+          explanation: qExplanation,
+          english: assessmentEnglishForEdit(qEnglish, previousContent?.english, qType === "multiple_choice" || qType === "multiple_choices" ? qOptions.length : 0),
           correctIndex: qCorrectIndex,
           correctIndices: qCorrectIndices,
           acceptsFile: qAcceptsFile,
@@ -453,10 +470,10 @@ export function TryoutsClient({ courseId, initialTryouts, initialQuestions, ques
         )}
 
         {pageCount > 1 && (
-          <nav aria-label={locale === "id" ? "Halaman soal tryout" : "Tryout question pages"} className="flex flex-wrap items-center justify-end gap-2">
-            <Button variant="outline" size="sm" disabled={currentPage === 0} onClick={() => setQuestionPage(currentPage - 1)}>{locale === "id" ? "Sebelumnya" : "Previous"}</Button>
-            <span className="text-body-sm text-muted-foreground" aria-live="polite">{currentPage + 1} / {pageCount}</span>
-            <Button variant="outline" size="sm" disabled={currentPage === pageCount - 1} onClick={() => setQuestionPage(currentPage + 1)}>{locale === "id" ? "Berikutnya" : "Next"}</Button>
+          <nav aria-label={pagination("tryoutQuestions")} className="flex flex-wrap items-center justify-end gap-2">
+            <Button variant="outline" size="sm" disabled={currentPage === 0} onClick={() => setQuestionPage(currentPage - 1)}>{pagination("previous")}</Button>
+            <span className="text-body-sm text-muted-foreground" aria-live="polite">{pagination("pageCount", { current: currentPage + 1, total: pageCount })}</span>
+            <Button variant="outline" size="sm" disabled={currentPage === pageCount - 1} onClick={() => setQuestionPage(currentPage + 1)}>{pagination("next")}</Button>
           </nav>
         )}
 
@@ -503,10 +520,10 @@ export function TryoutsClient({ courseId, initialTryouts, initialQuestions, ques
               })}
             </div>
             {bankPageCount > 1 && (
-              <nav aria-label={locale === "id" ? "Halaman bank soal" : "Question bank pages"} className="flex flex-wrap items-center justify-end gap-2">
-                <Button variant="outline" size="sm" disabled={currentBankPage === 0} onClick={() => setBankPage(currentBankPage - 1)}>{locale === "id" ? "Sebelumnya" : "Previous"}</Button>
-                <span className="text-body-sm text-muted-foreground" aria-live="polite">{currentBankPage + 1} / {bankPageCount}</span>
-                <Button variant="outline" size="sm" disabled={currentBankPage === bankPageCount - 1} onClick={() => setBankPage(currentBankPage + 1)}>{locale === "id" ? "Berikutnya" : "Next"}</Button>
+              <nav aria-label={pagination("questionBank")} className="flex flex-wrap items-center justify-end gap-2">
+                <Button variant="outline" size="sm" disabled={currentBankPage === 0} onClick={() => setBankPage(currentBankPage - 1)}>{pagination("previous")}</Button>
+                <span className="text-body-sm text-muted-foreground" aria-live="polite">{pagination("pageCount", { current: currentBankPage + 1, total: bankPageCount })}</span>
+                <Button variant="outline" size="sm" disabled={currentBankPage === bankPageCount - 1} onClick={() => setBankPage(currentBankPage + 1)}>{pagination("next")}</Button>
               </nav>
             )}
             <DialogFooter className="gap-2">
@@ -653,6 +670,15 @@ export function TryoutsClient({ courseId, initialTryouts, initialQuestions, ques
                   />
                 </div>
               )}
+              <div className="grid gap-1.5">
+                <Label htmlFor="que-explanation">{englishTr("baseExplanation")}</Label>
+                <Textarea id="que-explanation" value={qExplanation} rows={3} maxLength={64_000} onChange={(event) => setQExplanation(event.target.value)} />
+              </div>
+              <AssessmentQuestionEnglishFields
+                value={qEnglish}
+                optionCount={qType === "multiple_choice" || qType === "multiple_choices" ? qOptions.length : 0}
+                onChange={setQEnglish}
+              />
             </div>
 
             <DialogFooter className="gap-2 pt-2">
@@ -773,6 +799,7 @@ export function TryoutsClient({ courseId, initialTryouts, initialQuestions, ques
                 className="rounded-lg border-input bg-background"
               />
             </div>
+            <AssessmentEnglishTitleField value={tTitleEn} onChange={setTTitleEn} />
 
             <div className="grid grid-cols-1 gap-(--related-gap) sm:grid-cols-2">
               <div className="grid gap-2">

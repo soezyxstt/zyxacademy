@@ -11,6 +11,7 @@ const exam = {
   id: "visual-tryout",
   courseId: course.id,
   title: "Tryout UTS Kimia Dasar I",
+  titleEn: "General Chemistry I midterm practice",
   type: "tryout" as const,
   status: "draft" as const,
   settings: { timeLimitMinutes: 90, maxAttempts: 2 },
@@ -24,6 +25,7 @@ const essay = {
   content: {
     prompt: "Hitung perubahan energi dalam reaksi, lalu jelaskan tanda kalor dan kerja.",
     acceptsFile: true,
+    english: { prompt: "Calculate the reaction energy change and explain the signs of heat and work.", explanation: "Use the first law of thermodynamics." },
     origin: "zyx_original",
   },
   order: 1,

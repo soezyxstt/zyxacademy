@@ -115,6 +115,7 @@ function SafeQuestionImage({
   removeLabel: string;
   enlargeLabel: string;
 }) {
+  const t = useTranslations("adminForms");
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -125,7 +126,7 @@ function SafeQuestionImage({
     return (
       <div className="inline-flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-body-xs text-muted-foreground">
         <ImageOff className="size-4 shrink-0" />
-        <span>Gambar tidak tersedia</span>
+        <span>{t("ui.imageUnavailable")}</span>
         {onRemove && (
           <Button
             type="button"
@@ -387,14 +388,14 @@ export function QuestionCard({
 
           {isChoice && (
             <div className="space-y-1.5">
-              {(q.options || ["Opsi 1"]).map((opt, oIdx) => (
+              {(q.options || [""]).map((opt, oIdx) => (
                 <div key={oIdx} className="flex items-center gap-2.5 text-body-sm text-muted-foreground">
                   {q.type === "RADIO" && <span className="size-4 rounded-full border border-border-strong shrink-0" />}
                   {q.type === "CHECKBOX" && <span className="size-4 rounded-sm border border-border-strong shrink-0" />}
                   {q.type === "DROP_DOWN" && (
                     <span className="w-4 text-body-xs font-mono text-muted-foreground shrink-0">{oIdx + 1}.</span>
                   )}
-                  <span className="truncate">{opt || `Opsi ${oIdx + 1}`}</span>
+                  <span className="truncate">{opt || t("ui.optionNumber", { number: oIdx + 1 })}</span>
                 </div>
               ))}
               {q.otherOption?.enabled && (
@@ -404,7 +405,7 @@ export function QuestionCard({
                   ) : (
                     <span className="size-4 rounded-sm border border-border-strong shrink-0" />
                   )}
-                  <span className="italic">{q.otherOption.label || "Lainnya"}...</span>
+                  <span className="italic">{q.otherOption.label || t("ui.otherOption")}...</span>
                 </div>
               )}
             </div>
@@ -413,7 +414,7 @@ export function QuestionCard({
           {q.type === "FILE_UPLOAD" && (
             <div className="inline-flex items-center gap-2 rounded-lg border border-dashed border-border bg-muted/20 px-3 py-1.5 text-body-xs text-muted-foreground">
               <UploadCloud className="size-3.5" />
-              <span>Maks. {q.maxFileSizeMb || 10} MB</span>
+              <span>{t("ui.maxFileSizePreview", { size: q.maxFileSizeMb || 10 })}</span>
             </div>
           )}
 
@@ -482,8 +483,8 @@ export function QuestionCard({
           </span>
           <span className="text-body-xs text-muted-foreground">
             {displayMode === "section"
-              ? "Memulai halaman baru"
-              : "Pemisah visual"}
+              ? t("ui.sectionPageBreak")
+              : t("ui.sectionDivider")}
           </span>
         </div>
       )}
@@ -656,7 +657,7 @@ export function QuestionCard({
                   type="text"
                   value={opt}
                   onChange={(e) => onOptionChange(oIdx, e.target.value)}
-                  placeholder={`Opsi ${oIdx + 1}`}
+                  placeholder={t("ui.optionNumber", { number: oIdx + 1 })}
                   className="h-9 flex-1 rounded-none border-0 border-b border-transparent bg-transparent px-1 text-body-sm shadow-none hover:border-border focus-visible:border-primary focus-visible:ring-0"
                 />
 
@@ -685,7 +686,7 @@ export function QuestionCard({
                   )}
                 </span>
                 <span className="flex-1 border-b border-dashed border-border py-1.5 text-body-sm text-muted-foreground">
-                  {q.otherOption.label || "Lainnya"}...
+                  {q.otherOption.label || t("ui.otherOption")}...
                 </span>
                 <Button
                   type="button"
@@ -712,13 +713,13 @@ export function QuestionCard({
 
               {(q.type === "RADIO" || q.type === "CHECKBOX") && !q.otherOption?.enabled && (
                 <>
-                  <span className="text-body-xs text-muted-foreground">atau</span>
+                  <span className="text-body-xs text-muted-foreground">{t("ui.or")}</span>
                   <button
                     type="button"
                     onClick={() => onChange({ otherOption: { enabled: true, label: "Lainnya" } })}
                     className="text-body-sm font-medium text-primary hover:underline cursor-pointer"
                   >
-                    Tambahkan &quot;Lainnya&quot;
+                    {t("ui.addOtherOption")}
                   </button>
                 </>
               )}
@@ -735,7 +736,7 @@ export function QuestionCard({
               value={String(q.maxFileSizeMb || 10)}
               onValueChange={(value) => onChange({ maxFileSizeMb: Number(value) })}
             >
-              <SelectTrigger id={`file-size-${qIdx}`} aria-label="Maksimal ukuran berkas" className="w-28 h-9 text-body-sm">
+              <SelectTrigger id={`file-size-${qIdx}`} aria-label={t("ui.maxFileSize")} className="w-28 h-9 text-body-sm">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

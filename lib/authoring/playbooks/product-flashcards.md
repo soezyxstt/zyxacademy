@@ -6,6 +6,8 @@ Flashcards in Zyx use spaced repetition (SM-2) to reinforce long-term retention 
 
 In `product-bundle.v4`, a standalone card omits `setId` and uses the default course/chapter collection when published. A standalone set uses `cards: []`. When authoring an explicit grouping, list the included cards in the set and reference that set from each card. Existing V3 revisions use their legacy membership contract. Typed creation accepts `flashcard` and `flashcard_set` when the active `productDraftInput` advertises them; the server fills canonical IDs, source versions and membership. Preserve the card's `front`, `back` and optional `explanation` fields. Article `learning_ui` envelopes are not flashcard fields.
 
+Translate supported text by default with `translations.en.title` on the set and `translations.en.{front,back,explanation}` on each card. Keep the same IDs, ordering, and Idea links so each learner reviews one card in their selected language.
+
 ## 2. Hard Invariants for Flashcards
 
 1. **Strictly One Idea per Flashcard:**

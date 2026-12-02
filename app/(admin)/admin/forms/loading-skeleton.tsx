@@ -1,8 +1,9 @@
+import { AdminLoadingStatus } from "@/components/admin/loading-status";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export function FormsBuilderSkeleton() {
   return (
-    <div role="status" aria-label="Memuat" className="space-y-4">
+    <AdminLoadingStatus className="space-y-4">
       <Skeleton className="h-10 w-full" />
       <div className="mx-auto max-w-3xl space-y-4 pt-2">
         <div className="flex items-center justify-between gap-2 md:pr-14">
@@ -36,6 +37,6 @@ export function FormsBuilderSkeleton() {
           </div>
         </div>
       </div>
-    </div>
+    </AdminLoadingStatus>
   );
 }

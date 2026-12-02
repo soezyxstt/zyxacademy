@@ -1,6 +1,8 @@
+import { localizeAssessmentQuestion, localizedAssessmentTitle, readQuestionEnglish } from "@/lib/asesmen/english";
 import { ZyraAssessmentReview } from "@/components/course/zyra-assessment-review";
 import { reviewEvidence, essayReceipt } from "@/lib/student-assessment-review/evidence";
-import { reviewQuizQuestion } from "@/lib/student/assessment-projection";
+import { projectQuestion, readQuizAnswers, records, reviewQuizQuestion } from "@/lib/student/assessment-projection";
+import { normalizeQuestionProvenance } from "@/lib/asesmen/question-provenance";
 import { StudentQuizReview } from "@/components/course/student-quiz-review";
 import { StudentQuizGateway } from "@/components/course/student-quiz-gateway";
 import type { Metadata } from "next";
@@ -26,7 +28,7 @@ import { and, or, eq, desc, sql, inArray, notInArray } from "drizzle-orm";
 import { Button } from "@/components/ui/button";
 import { QuizStartButton } from "./quiz-start-button";
 import { TranslatedText } from "@/components/i18n/translated-text";
-import { getTranslations } from "@/lib/i18n/server";
+import { getAppLocale, getTranslations } from "@/lib/i18n/server";
 import { normalizeDate } from "@/lib/date-utils";
 import { getCourse } from "@/lib/course-utils";
 import { getAuthSession } from "@/lib/auth-session";
@@ -48,7 +50,7 @@ type Props = {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id, quizId } = await params;
-  const [course, t] = await Promise.all([getCourse(id), getTranslations("learning")]);
+  const [course, t, locale] = await Promise.all([getCourse(id), getTranslations("learning"), getAppLocale()]);
 
   const courseIds = course
     ? [
@@ -62,21 +64,22 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const [template] =
     courseIds.length > 0
       ? await db
-          .select({ title: quizTemplates.title })
+          .select({ title: quizTemplates.title, titleEn: quizTemplates.titleEn })
           .from(quizTemplates)
           .where(and(eq(quizTemplates.id, quizId), inArray(quizTemplates.courseId, courseIds)))
           .limit(1)
       : [];
 
+  const templateTitle = template && localizedAssessmentTitle(template.title, template.titleEn, locale);
   const title =
-    course && template
-      ? `${template.title} (${course.title})`
-      : template
-        ? template.title
+    course && templateTitle
+      ? `${templateTitle} (${course.title})`
+      : templateTitle
+        ? templateTitle
         : t("metadata.quizTitleFallback");
   const description =
-    course && template
-      ? t("metadata.quizDetailDescription", { title: template.title, course: course.title })
+    course && templateTitle
+      ? t("metadata.quizDetailDescription", { title: templateTitle, course: course.title })
       : t("metadata.quizDescription");
 
   return createMetadata({
@@ -141,6 +144,8 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
   ]);
 
   if (!template) notFound();
+  const locale = await getAppLocale();
+  const templateTitle = localizedAssessmentTitle(template.title, template.titleEn, locale);
 
   const isStaff = access.tier === "staff";
   if (template.status === "draft" && !isStaff) {
@@ -233,7 +238,7 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
                   <TranslatedText namespace="learning" messageKey="courseAccess.needToken" />
                 </h3>
                 <p className="mt-1 text-body-sm text-muted-foreground">
-                  Aktifkan kelas untuk membuka &ldquo;{template.title}&rdquo;.
+                  <TranslatedText namespace="learning" messageKey="quizTake.activateToOpen" values={{ title: templateTitle }} />
                 </p>
               </div>
             </div>
@@ -352,7 +357,7 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
       return (
         <CoursePageShell
           title={<TranslatedText namespace="learning" messageKey="quizTake.closed" />}
-          description={template.title}
+          description={templateTitle}
           hideHeader
         >
           <Reveal>
@@ -361,7 +366,7 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
                 <TranslatedText namespace="learning" messageKey="quizTake.closed" />
               </h3>
               <p className="mt-2 text-body-sm text-muted-foreground">
-                Kuis ini telah ditutup secara manual oleh admin/tutor.
+                <TranslatedText namespace="learning" messageKey="quizTake.closedManually" />
               </p>
               {canViewDiscussion && (
                 <div className="mt-5 flex items-center justify-center gap-3">
@@ -384,10 +389,11 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
 
     if (!isOpenManually) {
       if (openDate && now < openDate) {
+        const tQuizAvailability = await getTranslations("learning.quizTake");
         return (
           <CoursePageShell
             title={<TranslatedText namespace="learning" messageKey="quizTake.notOpen" />}
-            description={template.title}
+            description={templateTitle}
             hideHeader
           >
             <Reveal>
@@ -396,11 +402,10 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
                   <TranslatedText namespace="learning" messageKey="quizTake.notOpen" />
                 </h3>
                 <p className="mt-2 text-body-sm text-muted-foreground">
-                  Kuis ini dijadwalkan untuk dibuka pada tanggal{" "}
-                  <strong className="text-foreground">
-                    {openDate.toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}
-                  </strong>
-                  .
+                  {tQuizAvailability.rich("opensAt", {
+                    date: openDate.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }),
+                    highlight: (chunks) => <strong className="text-foreground">{chunks}</strong>,
+                  })}
                 </p>
               </div>
             </Reveal>
@@ -409,10 +414,11 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
       }
 
       if (closeDate && now > closeDate) {
+        const tQuizAvailability = await getTranslations("learning.quizTake");
         return (
           <CoursePageShell
             title={<TranslatedText namespace="learning" messageKey="quizTake.closed" />}
-            description={template.title}
+            description={templateTitle}
             hideHeader
           >
             <Reveal>
@@ -421,11 +427,10 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
                   <TranslatedText namespace="learning" messageKey="quizTake.closed" />
                 </h3>
                 <p className="mt-2 text-body-sm text-muted-foreground">
-                  Akses kuis ini telah berakhir sejak tanggal{" "}
-                  <strong className="text-foreground">
-                    {closeDate.toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}
-                  </strong>
-                  .
+                  {tQuizAvailability.rich("closedAt", {
+                    date: closeDate.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }),
+                    highlight: (chunks) => <strong className="text-foreground">{chunks}</strong>,
+                  })}
                 </p>
                 {canViewDiscussion && (
                   <div className="mt-5 flex items-center justify-center gap-3">
@@ -495,10 +500,12 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
 
   // STATE B: Active player taking quiz
   if (targetAttempt?.status === "in_progress") {
+    const questions = records(targetAttemptSnapshot!.questionsSnapshot);
+    const initialAnswers = readQuizAnswers(targetAttemptSnapshot!.answersSnapshot, questions);
     const formattedExam = {
       id: template.id,
       courseId: template.courseId,
-      title: template.title,
+      title: templateTitle,
       type: "quiz" as const,
       status: "published" as const,
       settings: {
@@ -512,61 +519,19 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
         shuffleQuestions: parsedRules?.shuffleQuestions,
         shuffleOptions: parsedRules?.shuffleOptions,
       },
-      questions: (targetAttemptSnapshot!.questionsSnapshot as unknown as Array<{
-          id: string;
-          prompt: string;
-          question_type?: string;
-          options: string[];
-          origin?: "zyx_original" | "historical_reference" | "itb_example";
-          sourceEventName?: string | null;
-          sourceReferenceId?: string | null;
-        }>
-      ).map((q, idx) => {
-        const isMultiple = q.question_type === "multiple_choices";
-        return {
-          id: q.id,
-          order: idx + 1,
-          type: isMultiple ? "multiple_choices" : ((q.question_type as any) || "multiple_choice"),
-          prompt: q.prompt,
-          options: publicOptionTexts(q.options),
-          origin: q.origin,
-          sourceEventName: q.sourceEventName,
-          sourceReferenceId: q.sourceReferenceId,
-        };
+      questions: questions.map((raw, idx) => {
+        const { id, type, prompt, options } = projectQuestion(raw, locale);
+        return { id, order: idx + 1, type, prompt, options, ...normalizeQuestionProvenance(raw) };
       }),
     };
 
-    const initialAnswers: Record<string, any> = {};
-    if (
-      targetAttemptSnapshot!.answersSnapshot &&
-      typeof targetAttemptSnapshot!.answersSnapshot === "object"
-    ) {
-      const qSnapshot = (targetAttemptSnapshot!.questionsSnapshot as any[]) || [];
-      for (const [qId, sel] of Object.entries(
-        targetAttemptSnapshot!.answersSnapshot as Record<string, any>,
-      )) {
-        if (Array.isArray(sel)) {
-          const qObj = qSnapshot.find((x) => x.id === qId);
-          const isMultiple = qObj?.question_type === "multiple_choices";
-          if (isMultiple) {
-            initialAnswers[qId] = sel.filter((item) => typeof item === "number");
-          } else if (sel.length > 0 && typeof sel[0] === "number") {
-            initialAnswers[qId] = sel[0];
-          } else {
-            initialAnswers[qId] = sel;
-          }
-        } else {
-          initialAnswers[qId] = sel;
-        }
-      }
-    }
     const startedAtMs = targetAttempt.startedAt
       ? normalizeDate(targetAttempt.startedAt).getTime()
       : undefined;
     const closeAtMs = template.closeAt ? normalizeDate(template.closeAt).getTime() : undefined;
 
     return (
-      <CoursePageShell title={template.title} hideHeader>
+      <CoursePageShell title={templateTitle} hideHeader>
         <QuizPlayer
           courseId={id}
           expectedUserId={session.user.id}
@@ -583,7 +548,7 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
 
   // Unified State
   if (shouldShowUnifiedView) {
-    const rawSnapshot = projectQuizReviewSnapshot(targetAttemptSnapshot?.questionsSnapshot, isDiscussionOpen);
+    const rawSnapshot = projectQuizReviewSnapshot(targetAttemptSnapshot?.questionsSnapshot, isDiscussionOpen, locale);
     const answers = isDiscussionOpen
       ? ((targetAttemptSnapshot?.answersSnapshot as Record<string, number[]>) ?? {})
       : {};
@@ -626,12 +591,18 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
           .from(aiQuestionBank)
           .where(inArray(aiQuestionBank.id, answeredIds));
         const uiById = new Map(uiRows.map((row) => [row.id, row]));
+        const englishById = new Map(
+          locale === "en" && Array.isArray(targetAttemptSnapshot?.questionsSnapshot)
+            ? targetAttemptSnapshot.questionsSnapshot.map((question) => [question.id, readQuestionEnglish(question.english)])
+            : [],
+        );
         snapshot = snapshot.map((q) => {
           const ui = uiById.get(q.id);
+          const english = englishById.get(q.id);
           return {
             ...q,
-            promptUi: (ui?.promptUi as Record<string, unknown> | null) ?? null,
-            explanationUi: (ui?.explanationUi as Record<string, unknown> | null) ?? null,
+            promptUi: english?.prompt ? null : (ui?.promptUi as Record<string, unknown> | null) ?? null,
+            explanationUi: english?.explanation ? null : (ui?.explanationUi as Record<string, unknown> | null) ?? null,
           };
         });
       }
@@ -648,6 +619,7 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
         acceptableAnswers: aiQuestionBank.acceptableAnswers,
         difficulty: aiQuestionBank.difficulty,
         explanation: aiQuestionBank.explanation,
+        english: aiQuestionBank.english,
         explanationUi: aiQuestionBank.explanationUi,
         origin: aiQuestionBank.origin,
         sourceEventName: aiQuestionBank.sourceEventName,
@@ -665,6 +637,7 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
           | "acceptableAnswers"
           | "difficulty"
           | "explanation"
+          | "english"
           | "explanationUi"
           | "origin"
           | "sourceEventName"
@@ -704,7 +677,8 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
           .orderBy(desc(aiQuestionBank.createdAt));
       }
 
-      unseenSnapshot = selected.map((q) => {
+      unseenSnapshot = selected.map((raw) => {
+        const q = localizeAssessmentQuestion(raw, locale);
         let opts = q.options;
         if (typeof opts === "string") {
           try {
@@ -811,7 +785,7 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
         id={id}
         visualCourseId={template.courseId}
         quizId={quizId}
-        template={{ title: template.title }}
+        template={{ title: templateTitle }}
         targetAttempt={
           targetAttempt
             ? {
@@ -853,7 +827,7 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
       courseTitle={course.title}
       template={{
         id: template.id,
-        title: template.title,
+        title: templateTitle,
         selectionRules: { count: (template.selectionRules as { count?: number })?.count },
         timeLimitSeconds: template.timeLimitSeconds,
         maxAttempts: template.maxAttempts,

@@ -11,6 +11,9 @@ import { browserOperations, type OpsBrowserChat } from "./registered-operations"
 import { listOpsAiSkillsSummary, loadOpsAiSkillMarkdown } from "./skills";
 import { getOpsAiSkillMeta } from "./skills-catalog";
 
+import type { Locale } from "@/lib/i18n/locale";
+import { getOpsAiBridgeText } from "./localized-output";
+
 const maxModelChars = 16000;
 
 const BROWSER_MANAGED_MCP_CONTROL_KEYS = new Set([
@@ -46,7 +49,13 @@ function authoringTargets(input: Record<string, unknown>) {
   return target;
 }
 
-export function createBrowserOperationTools(chat: OpsBrowserChat, runId: string, allowWrites: boolean): Record<string, Tool> {
+export function createBrowserOperationTools(
+  chat: OpsBrowserChat,
+  runId: string,
+  allowWrites: boolean,
+  responseLanguage?: Locale,
+): Record<string, Tool> {
+  const t = getOpsAiBridgeText(responseLanguage);
   const registry = browserOperations(chat);
   return {
     read_admin_approval_result: tool({
@@ -54,9 +63,9 @@ export function createBrowserOperationTools(chat: OpsBrowserChat, runId: string,
       inputSchema: z.object({ proposalId: z.string().regex(/^prop-[a-f0-9-]{36}$/) }),
       execute: async ({ proposalId }) => {
         const result = await readApprovedOperation(chat, proposalId);
-        if (!result) return { summary: "Hasil persetujuan tidak tersedia." };
+        if (!result) return { summary: t("approvalUnavailable") };
         if (JSON.stringify(result).length > maxModelChars * 4) {
-          return { operation: result.operation, status: result.status, summary: "Hasil terlalu besar. Gunakan tool baca yang sesuai dengan target." };
+          return { operation: result.operation, status: result.status, summary: t("approvalTooLarge") };
         }
         return result;
       },
@@ -108,14 +117,14 @@ export function createBrowserOperationTools(chat: OpsBrowserChat, runId: string,
           }
           if (matched.length > 0) {
             return {
-              summary: "Ditemukan beberapa skill yang cocok. Panggil load_admin_skill dengan skillId yang tepat.",
+              summary: t("matchingSkills"),
               skills: matched,
             };
           }
         }
 
         return {
-          summary: "Daftar 12 skill Zyx tersedia. Panggil load_admin_skill dengan skillId yang sesuai.",
+          summary: t("availableSkills"),
           skills: allSkills,
         };
       },
@@ -128,10 +137,13 @@ export function createBrowserOperationTools(chat: OpsBrowserChat, runId: string,
         const exact = visible.find(([name]) => name === query);
         if (exact) {
           const [name, entry] = exact;
-          return { name, description: entry.description, approval: entry.policy, inputSchema: z.toJSONSchema(entry.input, { io: "input", unrepresentable: "any" }) };
+          return { name, summary: t("discoveryExact", { name }), description: entry.description, approval: entry.policy, inputSchema: z.toJSONSchema(entry.input, { io: "input", unrepresentable: "any" }) };
         }
         const normalizedDomainQuery = query.replace(/\.+$/, "");
         return {
+          summary: normalizedDomainQuery
+            ? t("discoveryDomain", { domain: normalizedDomainQuery })
+            : t("discoveryDomains"),
           domains: [...new Set(visible.map(([name]) => name.split(".")[0]))].sort(),
           operations: normalizedDomainQuery ? visible.filter(([name]) => name.startsWith(normalizedDomainQuery + ".")).map(([name, entry]) => ({ name, approval: entry.policy })) : [],
         };
@@ -142,10 +154,10 @@ export function createBrowserOperationTools(chat: OpsBrowserChat, runId: string,
       inputSchema: z.object({ operation: z.string().max(200), argumentsJson: z.string().max(1_000_000) }),
       execute: async ({ operation, argumentsJson }, options) => {
         const entry = registry.get(operation);
-        if (!entry || (!allowWrites && entry.policy !== "read")) return { summary: "Operasi tidak tersedia di chat ini." };
+        if (!entry || (!allowWrites && entry.policy !== "read")) return { summary: t("operationUnavailable") };
 
         let raw: unknown;
-        try { raw = argumentsJson.trim() ? JSON.parse(argumentsJson) : {}; } catch { return { summary: "Argumen harus berupa objek JSON yang valid." }; }
+        try { raw = argumentsJson.trim() ? JSON.parse(argumentsJson) : {}; } catch { return { summary: t("invalidJson") }; }
         const sanitizedRaw = stripBrowserManagedControlKeys(raw);
         const parsed = entry.input.safeParse(sanitizedRaw);
         if (!parsed.success) {
@@ -167,7 +179,7 @@ export function createBrowserOperationTools(chat: OpsBrowserChat, runId: string,
             .map((err) => `${err.path} (${err.message})`)
             .join("; ");
           return {
-            summary: `Argumen tidak valid: ${previewErrors}. Perbaiki argumen lalu panggil ulang use_admin_operation.`,
+            summary: t("invalidArguments", { issues: previewErrors }),
             issues: fieldErrors.map((err) => err.path),
             fieldErrors,
             inputSchema: z.toJSONSchema(entry.input, { io: "input", unrepresentable: "any" }),
@@ -179,9 +191,9 @@ export function createBrowserOperationTools(chat: OpsBrowserChat, runId: string,
         if (entry.policy === "read") {
           const response = await entry.invoke({ ...input, ...target });
           if (JSON.stringify(response.structuredContent ?? {}).length > maxModelChars * 4) {
-            return { summary: "Hasil terlalu besar. Perkecil halaman atau sempitkan target." };
+            return { summary: t("resultTooLarge") };
           }
-          return { summary: response.isError ? "Operasi baca gagal." : "Data tersedia.", data: response.structuredContent };
+          return { summary: response.isError ? t("readFailed") : t("readReady"), data: response.structuredContent };
         }
 
         const requestKey = `ops-${randomUUID()}`;
@@ -191,31 +203,31 @@ export function createBrowserOperationTools(chat: OpsBrowserChat, runId: string,
           const response = await entry.invoke({ ...input, ...target, dryRun: true, requestKey });
           const data = response.structuredContent?.data as { confirmationToken?: unknown; impact?: unknown } | undefined;
           if (response.isError || typeof data?.confirmationToken !== "string") {
-            return { summary: "Aksi belum dapat disiapkan.", data: response.structuredContent };
+            return { summary: t("prepareFailed"), data: response.structuredContent };
           }
           confirmationToken = data.confirmationToken;
           impact = data.impact;
         }
         const grantTarget = entry.protocol === "plan" ? opsGrantTarget(operation, input, impact) : undefined;
         const plan: OpsOperationPlan = { operation, input, environment, origin, requestKey, confirmationToken, protocol: entry.protocol, sessionId: chat.sessionId, chatId: chat.chatId, grantTarget };
-        if (options.abortSignal?.aborted) return { summary: "Permintaan dihentikan." };
+        if (options.abortSignal?.aborted) return { summary: t("stopped") };
         if (await hasChatOperationGrant(chat, operation, grantTarget)) {
-          if (options.abortSignal?.aborted) return { summary: "Permintaan dihentikan." };
+          if (options.abortSignal?.aborted) return { summary: t("stopped") };
           const guardedEntry = browserOperations(chat, async tx => {
             const active = await hasChatOperationGrant(chat, operation, grantTarget, tx);
             if (!active || options.abortSignal?.aborted) {
               throw new AdminMcpError("OPS_CHAT_GRANT_ENDED");
             }
           }).get(operation);
-          if (!guardedEntry) return { summary: "Operasi tidak tersedia di chat ini." };
+          if (!guardedEntry) return { summary: t("operationUnavailable") };
           const result = await invokeApprovedOperation(guardedEntry, plan);
           if (result.structuredContent?.error === "OPS_CHAT_GRANT_ENDED") {
-            return { summary: "Izin chat telah berakhir. Siapkan persetujuan baru sebelum menjalankan perubahan." };
+            return { summary: t("grantEnded") };
           }
           if (result.isError || result.structuredContent?.ok !== true) {
-            return { summary: "Aksi belum terverifikasi. Baca ulang target sebelum melanjutkan.", data: result.structuredContent, requestKey };
+            return { summary: t("unverified"), data: result.structuredContent, requestKey };
           }
-          return { summary: "Aksi selesai dengan izin chat.", targetId: grantTarget };
+          return { summary: t("completedWithGrant"), targetId: grantTarget };
         }
 
         const preview = (value: unknown) => JSON.stringify(value, (key, field) => {
@@ -232,7 +244,7 @@ export function createBrowserOperationTools(chat: OpsBrowserChat, runId: string,
           try {
             details = preview({ ...visibleInput, resolvedTarget: authoringTargets(input) });
           } catch {
-            return { summary: "Scope authoring sudah tidak berlaku. Ambil referensi target atau run terbaru." };
+            return { summary: t("expiredAuthoringScope") };
           }
         }
         const impactFields = impact && typeof impact === "object"
@@ -240,29 +252,31 @@ export function createBrowserOperationTools(chat: OpsBrowserChat, runId: string,
           : [];
         const impactPreview = impactFields.length ? preview(Object.fromEntries(impactFields)) : undefined;
         if (details.length + (impactPreview?.length ?? 0) > maxModelChars) {
-          return { summary: "Detail aksi terlalu besar untuk ditinjau. Perkecil perubahan dan siapkan kembali." };
+          return { summary: t("proposalTooLarge") };
         }
         const { publicProposal } = await proposalStore.createProposal({
           type: "admin_operation",
           actorId: chat.actorId,
           runId,
           stepId: `step-${options.toolCallId}`,
-          title: entry.description.split(/\.\s/)[0].replace(/\.$/, ""),
-          description: grantTarget ? "Izinkan perubahan ini?" : "Izinkan aksi ini sekali?",
+          title: responseLanguage === "en"
+            ? t("operationProposal", { name: operation })
+            : entry.description.split(/\.\s/)[0].replace(/\.$/, ""),
+          description: grantTarget ? t("allowChanges") : t("allowOnce"),
           approval: grantTarget ? "chat" : "once",
           preview: {
             summary: operation,
             targetEntity: grantTarget,
             fields: [
               { label: "Environment", value: `${environment} (${origin})` },
-              { label: "Detail perubahan", value: details },
-              ...(impactPreview ? [{ label: "Dampak", value: impactPreview }] : []),
+              { label: t("details"), value: details },
+              ...(impactPreview ? [{ label: t("impact"), value: impactPreview }] : []),
             ],
           },
           payload: plan,
           ttlMinutes: 10,
         });
-        return { summary: "Persetujuan diperlukan. Tanyakan persetujuan dalam chat. Aksi belum dijalankan.", proposal: publicProposal };
+        return { summary: t("approvalRequired"), proposal: publicProposal };
       },
     }),
   };

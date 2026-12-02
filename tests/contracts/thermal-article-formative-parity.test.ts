@@ -9,7 +9,8 @@ const article = createThermalArticle(spec);
 const locator = z.object({ articleId: z.string(), articleVersion: z.number(), sectionId: z.string(), blockId: z.string() }).strict();
 let overrideRetry: boolean | undefined;
 let useOverride = false;
-mock.module("next/headers", () => ({ headers: async () => new Headers() }));
+let acceptLanguage = "id";
+mock.module("next/headers", () => ({ headers: async () => new Headers({ "accept-language": acceptLanguage }), cookies: async () => ({ get: () => undefined }) }));
 mock.module("@/lib/auth", () => ({ auth: { api: { getSession: async () => ({ user: { id: "fixture", role: "admin" } }) } } }));
 const coursePolicy = await import("@/lib/student/course-access");
 mock.module("@/lib/student/course-access", () => ({ ...coursePolicy, resolveCourseAccess: async () => ({
@@ -22,6 +23,7 @@ mock.module("@/lib/materials/formative-check-server", () => ({
   formativeCheckEvaluationRequestSchema: locator.extend({ response: formativeLearnerResponseSchema }).strict(),
   responseKindForCheckKind: () => "choice",
   resolvePublishedFormativeCheck: async (input: z.infer<typeof locator>) => {
+    if (input.articleVersion !== article.version) return { ok: false, code: "VERSION_MISMATCH" } as const;
     const section = article.sections.find(item => item.id === input.sectionId)!;
     const block = section.blocks.find(item => item.id === input.blockId)!;
     const formativeCheck = block.formativeCheckPayload!;
@@ -60,5 +62,48 @@ test("thermal fixture responses match the real evaluate and reveal handlers", as
       expect(result.result.revealAllowed).toBe(true);
       useOverride = false;
     }
+  }
+});
+
+test("published formative checks use web locale and honor the native locale handoff", async () => {
+  const evaluate = await import("@/app/api/materials/formative-check/evaluate/route");
+  const reveal = await import("@/app/api/materials/formative-check/reveal/route");
+  const section = article.sections[0];
+  const block = section.blocks.find(item => item.formativeCheckPayload)!;
+  const check = block.formativeCheckPayload!;
+  const option = check.options!.find(item => item.isCorrect)!;
+  const location = { articleId: article.id, articleVersion: article.version, sectionId: section.id, blockId: block.id };
+  const request = (body: unknown, nativeLocale?: string) => new Request("http://fixture.local", {
+    method: "POST", body: JSON.stringify(body), headers: nativeLocale ? { "x-app-locale": nativeLocale } : undefined,
+  });
+  acceptLanguage = "en-US,en;q=0.9,id;q=0.5";
+  option.translations = { en: { text: "Conduction inside the brick." } };
+  check.translations = { en: { explanation: "Conduction transfers energy through the brick." } };
+  try {
+    const evaluated = await evaluate.POST(request({ ...location, response: { kind: "choice", optionId: option.id } }));
+    expect(evaluated.status).toBe(200);
+    expect(await evaluated.json()).toEqual({
+      ok: true, result: { verdict: "correct", feedback: "You chose the correct answer.", canRetry: true, revealAllowed: true },
+    });
+    const invalid = await evaluate.POST(request({ ...location, response: { kind: "choice" } }));
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toEqual({ error: "The response to this knowledge check is invalid." });
+
+    acceptLanguage = "id";
+    const revealed = await reveal.POST(request(location, "en"));
+    expect(revealed.status).toBe(200);
+    expect(await revealed.json()).toEqual({
+      answer: "A.\n\nConduction inside the brick.", explanation: "Conduction transfers energy through the brick.", visualAccess: {},
+    });
+    const unavailable = await reveal.POST(request({}, "en"));
+    expect(unavailable.status).toBe(400);
+    expect(await unavailable.json()).toEqual({ error: "The knowledge check location is invalid." });
+    const stale = await reveal.POST(request({ ...location, articleVersion: article.version + 1 }, "en"));
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toEqual({ error: "The material changed. Reload the article before trying again." });
+  } finally {
+    acceptLanguage = "id";
+    delete option.translations;
+    delete check.translations;
   }
 });

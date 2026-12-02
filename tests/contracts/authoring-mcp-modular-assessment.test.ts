@@ -83,6 +83,7 @@ function createMemoryStore(): ModularAssessmentStore & {
       quizQuestions.set(id, {
         ...existing,
         explanation: payload.explanation,
+        ...(payload.english !== undefined ? { english: structuredClone(payload.english) } : {}),
         explanationUi: payload.explanationUi ? structuredClone(payload.explanationUi) : null,
       });
     },
@@ -133,7 +134,7 @@ async function callJsonRpc(
     );
     return (await response.json()) as {
       result?: {
-        tools?: Array<{ name: string }>;
+        tools?: Array<{ name: string; inputSchema: { properties: Record<string, unknown>; required?: string[] } }>;
         resources?: Array<{ uri: string; name: string }>;
         contents?: Array<{ uri: string; text?: string }>;
         isError?: boolean;
@@ -177,6 +178,23 @@ describe("modular assessment MCP contract and capability discovery", () => {
       uri: modularAssessmentGuideResource.uri,
     });
     expect(readBody.result?.contents?.[0]?.text).toContain("authoring.update_question_explanation");
+  });
+
+  it("advertises optional assessment fields under both profiles, including canonical tools", async () => {
+    for (const profile of ["chatgpt", "all"] as const) {
+      const body = await callJsonRpc(createAuthoringMcpServer(adminPrincipal, undefined, profile), "tools/list");
+      const tools = new Map(body.result?.tools?.map(tool => [tool.name, tool.inputSchema]));
+      for (const name of ["authoring_upsert_assessment", "quiz_create", "quiz_update"]) {
+        expect(tools.get(name)?.properties).toHaveProperty("titleEn");
+        expect(tools.get(name)?.required ?? []).not.toContain("titleEn");
+      }
+      expect(tools.get("authoring_upsert_assessment")?.properties).toHaveProperty("questions.items.properties.english");
+      for (const name of ["authoring_upsert_question", "authoring_update_question_explanation"]) {
+        expect(tools.get(name)?.properties).toHaveProperty("english");
+        expect(tools.get(name)?.required ?? []).not.toContain("english");
+      }
+      expect(tools.get("assessment_update_question")?.properties).toHaveProperty("question.properties.english");
+    }
   });
 
   it("advertises modular tools, UI-SDK blocks, and patch ops in contract snapshot and quiz playbook", () => {
@@ -250,6 +268,54 @@ describe("modular assessment MCP contract and capability discovery", () => {
 });
 
 describe("modular quiz authoring and per-question explanation patching", () => {
+  for (const kind of ["quiz", "tryout"] as const) {
+    it(`round-trips both languages and edits the existing ${kind} question over MCP`, async () => {
+      const store = createMemoryStore();
+      async function call(name: string, args: Record<string, unknown>) {
+        const server = new PortableMcpServer({ name: "zyx-local", version: "1.0.0" }, { capabilities: { tools: {} } });
+        registerModularAssessmentTools(server, adminPrincipal, store);
+        return (await callJsonRpc(server, "tools/call", { name, arguments: args })).result?.structuredContent;
+      }
+      const english = { prompt: "Where is the object?", options: ["Above", null], explanation: "It is at the top." };
+      const original = { prompt: "Di mana bendanya?", options: ["Di atas", "Di bawah"], correctIndices: [0], explanation: "Benda di bagian atas." };
+      const created = await call("authoring_upsert_assessment", {
+        courseId: "course", kind, title: "Posisi", questions: [{ ...original, english }],
+      });
+      const assessmentId = created?.id;
+      const questionIds = created?.questionIds as string[];
+      expect(questionIds).toHaveLength(1);
+      const [questionId] = questionIds;
+      expect(await call("authoring.upsert_assessment", { courseId: "course", kind, id: assessmentId, titleEn: "Position" }))
+        .toMatchObject({ id: assessmentId, titleEn: "Position", questionIds });
+
+      expect(await call("authoring_list_assessment_questions", { assessmentId, kind, includeFull: true }))
+        .toMatchObject({ title: "Posisi", titleEn: "Position", questions: [{ id: questionId, ...original, english }] });
+      expect(await call("authoring_update_question_explanation", { kind, questionId, english: { explanation: "Look at the top." } }))
+        .toMatchObject({ ok: true, questionId });
+      expect(await call("authoring_list_assessment_questions", { assessmentId, kind, includeFull: true }))
+        .toMatchObject({ questions: [{ id: questionId, ...original, english: { ...english, explanation: "Look at the top." } }] });
+      expect(await call("authoring_upsert_question", { kind, questionId, prompt: "Di mana benda kecil itu?" }))
+        .toMatchObject({ ok: true, id: questionId, created: false });
+      expect(await call("authoring_list_assessment_questions", { assessmentId, kind, includeFull: true }))
+        .toMatchObject({ questions: [{ id: questionId, correctIndices: [0], english: { options: english.options, explanation: "Look at the top." } }] });
+
+      const rejected = await call("authoring_upsert_assessment", {
+        courseId: "course", kind, id: assessmentId, titleEn: "Should not be saved",
+        questions: [{ id: questionId, english: { options: ["Above"] } }],
+      });
+      expect(rejected).toMatchObject({ ok: false, error: "ASSESSMENT_ENGLISH_OPTION_COUNT_MISMATCH" });
+      expect(await call("authoring_update_question_explanation", { kind, questionId, english: null }))
+        .toMatchObject({ ok: true, questionId });
+      expect(await call("authoring_list_assessment_questions", { assessmentId, kind, includeFull: true }))
+        .toMatchObject({ titleEn: "Position", questions: [{ id: questionId, english: { options: english.options } }] });
+
+      expect(await call("authoring_upsert_question", { kind, questionId, english: null }))
+        .toMatchObject({ ok: true, id: questionId, created: false });
+      const read = await call("authoring_list_assessment_questions", { assessmentId, kind, includeFull: true });
+      expect((read?.questions as Record<string, unknown>[])[0]).not.toHaveProperty("english");
+    });
+  }
+
   it("creates a quiz in one call, adds a UI-SDK question with auto markdown fallback, and patches only one explanation", async () => {
     const store = createMemoryStore();
 

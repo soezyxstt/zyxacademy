@@ -5,7 +5,7 @@ import { queryKeys } from "@/lib/query/keys";
 
 export const todayDataSchema = z.object({
   streak: z.object({ current: z.number().int().nonnegative(), longest: z.number().int().nonnegative() }),
-  enrollments: z.array(z.object({ id: z.string().min(1), title: z.string() })).optional(),
+  enrollments: z.array(z.object({ id: z.string().min(1), title: z.string(), titleEn: z.string().optional() })).optional(),
   weeklyActivity: z.array(z.boolean()).optional(),
   items: z.array(z.object({
     id: z.string().min(1),

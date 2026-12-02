@@ -1,3 +1,4 @@
+import { assessmentTitleEnSchema, questionEnglishSchema } from "@/lib/asesmen/english";
 import { z } from "zod";
 import { questionTypes, questionValidationError } from "@/packages/native-parity/academic/assessment/model";
 import { maxTryoutBankImport, tryoutDraftValidationError, tryoutStatuses, type TryoutContentReceipt, type TryoutContentWrite, type TryoutDraftReceipt, type TryoutDraftWrite, type TryoutMetadataReceipt, type TryoutMetadataWrite, type TryoutQuestionSetReceipt, type TryoutQuestionSetWrite } from "@/packages/native-parity/academic/assessment/tryout-draft";
@@ -17,6 +18,7 @@ const revisionSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const draftSchema = z.object({
   courseId: idSchema,
   title: z.string().trim().min(1).max(255),
+  titleEn: assessmentTitleEnSchema,
   timeLimitMinutes: z.number().int().positive(),
   maxAttempts: z.number().int().positive(),
   openAt: z.string().max(48).nullable(),
@@ -38,11 +40,14 @@ const directQuestionSchema = z.object({
     prompt: z.string().trim().min(1).max(8000),
     type: z.enum(Object.keys(questionTypes) as [keyof typeof questionTypes, ...Array<keyof typeof questionTypes>]),
     options: z.array(z.string().max(4000)).max(30),
+    explanation: z.string().max(64_000).optional(),
+    english: questionEnglishSchema,
     correctIndices: z.array(z.number().int().nonnegative()).max(30),
     acceptableAnswers: z.array(z.string().max(4000)).max(30),
     order: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
     acceptsFile: z.boolean(),
   }).strict().refine(input => !questionValidationError(input)
+    && (!input.english?.options || input.english.options.length === input.options.length)
     && new Set(input.correctIndices).size === input.correctIndices.length
     && (!input.acceptsFile || input.type === "essay")),
 }).strict();

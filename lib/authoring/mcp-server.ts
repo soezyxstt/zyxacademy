@@ -44,6 +44,7 @@ import { computeProductV4VerificationContentHash, getProductV4VerificationReceip
 import { computeProductV4SectionSemanticHash, productV4ReviewContextShape, sectionDecisionsSchema } from "@/lib/bundle/product-v4-review";
 import type { SkillCatalogProfile } from "./skill-catalog";
 import { z } from "zod";
+import { assessmentTitleEnSchema } from "@/lib/asesmen/english";
 import { createHash } from "node:crypto";
 import { storage, type StorageProvider } from "@/lib/storage";
 import { buildSourcePageImageKey } from "@/lib/storage/keys";
@@ -51,7 +52,7 @@ import { resolveAuthBaseUrl } from "@/lib/auth-site-url";
 import { and, asc, desc, eq, inArray, ilike, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { recordAuthorizedGlobalDisclosures } from "@/lib/gamification/question-exposure";
-import { aiQuestionBank, asalIde, artikel, artikelIde, assessmentSources, auditMutasi, bab, bagianArtikel, bagianPembelajaran, blokArtikel, buktiPdfBundle, diktatIde, diktatMateri, flashcard, flashcardIde, ide, ketergantunganProduk, mataKuliah, pembahasanSoal, potonganSumber, questionReferenceLinks, relasiIde, reviewPedagogiBundle, setFlashcard, soal, soalIde, soalItbReferensi, sumberMateri } from "@/db/schema";
+import { aiQuestionBank, asalIde, artikel, artikelIde, assessmentSources, auditMutasi, bab, bagianArtikel, bagianPembelajaran, bagianPembelajaranIde, blokArtikel, buktiPdfBundle, diktatIde, diktatMateri, flashcard, flashcardIde, ide, ketergantunganProduk, mataKuliah, pembahasanSoal, potonganSumber, questionReferenceLinks, relasiIde, reviewPedagogiBundle, setFlashcard, soal, soalIde, soalItbReferensi, sumberMateri } from "@/db/schema";
 import { normalizeDate } from "@/lib/date-utils";
 import { serializeDeterministically, validateIdeaBundleZip, type ValidatedIdeaBundle } from "@/lib/bundle/idea-bundle-v2";
 import { previewIdeaBundle } from "@/lib/bundle/idea-preview";
@@ -2317,7 +2318,7 @@ function registerValidationTools(server: McpServer, principal: McpPrincipal): vo
 
   (server as any).registerTool("authoring.create_product_draft", {
     title: "Create learning Product draft",
-    description: "Create a chapter learning draft with article.v5 and optional diktat.v4 or flashcards, or one standalone V5 solution collection. Set article.v5 explicitly. Use stable-ID revision tools to edit an existing chapter. Fetch the current pinned productDraftInput schema on demand; this small catalog envelope does not replace strict validation. The server binds versions, IDs, projections, dependencies and ZIP, then applies existing admission and staging gates. Reuse draftKey only for an unchanged request/run token; use revisions for edits. No review or publication.",
+    description: "Create a chapter learning draft with article.v5 and optional diktat.v4 or flashcards, or one standalone V5 solution collection. Set article.v5 explicitly. Author both Indonesian and English using the optional node-local translations.en fields. Use stable-ID revision tools for a stored Product. Fetch the current pinned productDraftInput schema on demand; this small catalog envelope does not replace strict validation. The server binds versions, IDs, projections, dependencies and ZIP, then applies existing admission and staging gates. Reuse draftKey only for an unchanged request/run token; use revisions for edits. No review or publication.",
     inputSchema: createProductDraftToolSchema.shape,
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, async (input: z.infer<typeof createProductDraftToolSchema>) => safeTool(() => createProductDraft(input, principal, {
@@ -2361,6 +2362,7 @@ function registerValidationTools(server: McpServer, principal: McpPrincipal): vo
         code: ide.code,
         statement: ide.canonicalStatement,
         explanation: ide.conciseExplanation,
+        translations: ide.translations,
         latex: ide.latex,
         knowledgeKind: ide.knowledgeKind,
         instructionalRole: ide.instructionalRole,
@@ -2376,6 +2378,7 @@ function registerValidationTools(server: McpServer, principal: McpPrincipal): vo
       code: row.code,
       statement: row.statement,
       explanation: row.explanation,
+      ...(row.translations ? { translations: row.translations } : {}),
       latex: row.latex,
       knowledgeKind: normalizeIdeaKnowledgeKind(row.knowledgeKind),
       instructionalRole: normalizeIdeaInstructionalRole(row.instructionalRole),
@@ -2420,6 +2423,7 @@ function registerValidationTools(server: McpServer, principal: McpPrincipal): vo
         code: ide.code,
         statement: ide.canonicalStatement,
         explanation: ide.conciseExplanation,
+        translations: ide.translations,
         latex: ide.latex,
         knowledgeKind: ide.knowledgeKind,
         instructionalRole: ide.instructionalRole,
@@ -2442,6 +2446,7 @@ function registerValidationTools(server: McpServer, principal: McpPrincipal): vo
         counterpartId: relasiIde.targetIdeaId,
         counterpartCode: ide.code,
         explanation: relasiIde.explanation,
+        translations: relasiIde.translations,
       })
       .from(relasiIde)
       .innerJoin(ide, eq(ide.id, relasiIde.targetIdeaId))
@@ -2452,6 +2457,7 @@ function registerValidationTools(server: McpServer, principal: McpPrincipal): vo
         counterpartId: relasiIde.sourceIdeaId,
         counterpartCode: ide.code,
         explanation: relasiIde.explanation,
+        translations: relasiIde.translations,
       })
       .from(relasiIde)
       .innerJoin(ide, eq(ide.id, relasiIde.sourceIdeaId))
@@ -2469,6 +2475,7 @@ function registerValidationTools(server: McpServer, principal: McpPrincipal): vo
         code: idea.code,
         statement: idea.statement,
         explanation: idea.explanation,
+        ...(idea.translations ? { translations: idea.translations } : {}),
         latex: idea.latex,
         knowledgeKind: normalizeIdeaKnowledgeKind(idea.knowledgeKind),
         instructionalRole: normalizeIdeaInstructionalRole(idea.instructionalRole),
@@ -2477,8 +2484,8 @@ function registerValidationTools(server: McpServer, principal: McpPrincipal): vo
         semanticHash: idea.semanticHash,
       },
       relations: [
-        ...outgoingRows.map((row) => ({ relationType: row.relationType, direction: "outgoing", counterpart: { id: row.counterpartId, code: row.counterpartCode }, explanation: row.explanation })),
-        ...incomingRows.map((row) => ({ relationType: row.relationType, direction: "incoming", counterpart: { id: row.counterpartId, code: row.counterpartCode }, explanation: row.explanation })),
+        ...outgoingRows.map((row) => ({ relationType: row.relationType, direction: "outgoing", counterpart: { id: row.counterpartId, code: row.counterpartCode }, explanation: row.explanation, ...(row.translations ? { translations: row.translations } : {}) })),
+        ...incomingRows.map((row) => ({ relationType: row.relationType, direction: "incoming", counterpart: { id: row.counterpartId, code: row.counterpartCode }, explanation: row.explanation, ...(row.translations ? { translations: row.translations } : {}) })),
       ],
       provenance: { counts: provenanceCounts.map((row) => ({ role: row.role, count: Number(row.count) })) },
       linking: quizBankScopeGuidance().linkingPolicy,
@@ -3632,6 +3639,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
       code: ide.code,
       statement: ide.canonicalStatement,
       explanation: ide.conciseExplanation,
+      translations: ide.translations,
       latex: ide.latex,
       knowledgeKind: ide.knowledgeKind,
       instructionalRole: ide.instructionalRole,
@@ -3647,6 +3655,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
       code: row.code,
       statement: row.statement,
       explanation: row.explanation,
+      ...(row.translations ? { translations: row.translations } : {}),
       latex: row.latex,
       knowledgeKind: normalizeIdeaKnowledgeKind(row.knowledgeKind),
       instructionalRole: normalizeIdeaInstructionalRole(row.instructionalRole),
@@ -3664,7 +3673,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
       scope: runScope(run),
       totalIdeaCount: filtered.length,
       ideaCount: page.length,
-      ideas: page.map((record) => ({ ideaId: record.id, code: record.code, statement: record.statement, explanation: record.explanation, latex: record.latex, knowledgeKind: record.knowledgeKind, instructionalRole: record.instructionalRole, difficultyLevel: record.difficultyLevel, version: record.version, semanticHash: record.semanticHash, chapter: record.chapter })),
+      ideas: page.map((record) => ({ ideaId: record.id, code: record.code, statement: record.statement, explanation: record.explanation, ...(record.translations ? { translations: record.translations } : {}), latex: record.latex, knowledgeKind: record.knowledgeKind, instructionalRole: record.instructionalRole, difficultyLevel: record.difficultyLevel, version: record.version, semanticHash: record.semanticHash, chapter: record.chapter })),
       paging: { limit, offset, nextOffset: offset + limit < filtered.length ? offset + limit : null },
     };
   }));
@@ -3691,6 +3700,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
         code: ide.code,
         statement: ide.canonicalStatement,
         explanation: ide.conciseExplanation,
+        translations: ide.translations,
         latex: ide.latex,
         knowledgeKind: ide.knowledgeKind,
         instructionalRole: ide.instructionalRole,
@@ -3706,6 +3716,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
       code: row.code,
       statement: row.statement,
       explanation: row.explanation,
+      ...(row.translations ? { translations: row.translations } : {}),
       latex: row.latex,
       knowledgeKind: normalizeIdeaKnowledgeKind(row.knowledgeKind),
       instructionalRole: normalizeIdeaInstructionalRole(row.instructionalRole),
@@ -3749,6 +3760,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
         code: ide.code,
         statement: ide.canonicalStatement,
         explanation: ide.conciseExplanation,
+        translations: ide.translations,
         latex: ide.latex,
         knowledgeKind: ide.knowledgeKind,
         instructionalRole: ide.instructionalRole,
@@ -3765,12 +3777,20 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
     if (!idea || idea.courseId !== run.courseId || idea.status !== "published" || (run.workflow !== "reference_question_ingest" && !(run.examScope?.chapterIds ?? [run.chapterId]).includes(idea.chapterId ?? ""))) {
       throw new Error("AUTHORING_MCP_IDEA_NOT_IN_SCOPE");
     }
+    const learningSections = await db.select({
+      id: bagianPembelajaran.id, title: bagianPembelajaran.title, learningObjective: bagianPembelajaran.learningObjective,
+      role: bagianPembelajaranIde.role, translations: bagianPembelajaran.translations,
+    }).from(bagianPembelajaranIde).innerJoin(bagianPembelajaran, eq(bagianPembelajaran.id, bagianPembelajaranIde.bagianPembelajaranId))
+      .where(and(eq(bagianPembelajaranIde.ideId, ideaId), eq(bagianPembelajaran.mataKuliahId, idea.courseId),
+        eq(bagianPembelajaran.babId, idea.chapterId), eq(bagianPembelajaran.status, "published")))
+      .orderBy(asc(bagianPembelajaran.orderIndex), asc(bagianPembelajaran.id));
     const outgoingRows = await db
       .select({
         relationType: relasiIde.relationType,
         counterpartId: relasiIde.targetIdeaId,
         counterpartCode: ide.code,
         explanation: relasiIde.explanation,
+        translations: relasiIde.translations,
       })
       .from(relasiIde)
       .innerJoin(ide, eq(ide.id, relasiIde.targetIdeaId))
@@ -3781,6 +3801,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
         counterpartId: relasiIde.sourceIdeaId,
         counterpartCode: ide.code,
         explanation: relasiIde.explanation,
+        translations: relasiIde.translations,
       })
       .from(relasiIde)
       .innerJoin(ide, eq(ide.id, relasiIde.sourceIdeaId))
@@ -3798,6 +3819,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
         code: idea.code,
         statement: idea.statement,
         explanation: idea.explanation,
+        ...(idea.translations ? { translations: idea.translations } : {}),
         latex: idea.latex,
         knowledgeKind: normalizeIdeaKnowledgeKind(idea.knowledgeKind),
         instructionalRole: normalizeIdeaInstructionalRole(idea.instructionalRole),
@@ -3806,10 +3828,11 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
         semanticHash: idea.semanticHash,
       },
       relations: [
-        ...outgoingRows.map((row) => ({ relationType: row.relationType, direction: "outgoing" as const, counterpart: { id: row.counterpartId, code: row.counterpartCode }, explanation: row.explanation })),
-        ...incomingRows.map((row) => ({ relationType: row.relationType, direction: "incoming" as const, counterpart: { id: row.counterpartId, code: row.counterpartCode }, explanation: row.explanation })),
+        ...outgoingRows.map((row) => ({ relationType: row.relationType, direction: "outgoing" as const, counterpart: { id: row.counterpartId, code: row.counterpartCode }, explanation: row.explanation, ...(row.translations ? { translations: row.translations } : {}) })),
+        ...incomingRows.map((row) => ({ relationType: row.relationType, direction: "incoming" as const, counterpart: { id: row.counterpartId, code: row.counterpartCode }, explanation: row.explanation, ...(row.translations ? { translations: row.translations } : {}) })),
       ],
       provenance: { counts: provenanceCounts.map((row) => ({ role: row.role, count: Number(row.count) })) },
+      ...(learningSections.length ? { learningSections: learningSections.map(({ translations, ...section }) => ({ ...section, ...(translations ? { translations } : {}) })) } : {}),
     };
   }));
 
@@ -3940,6 +3963,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
           sectionId: blk.bagianArtikelId ? (sectionIdToKey.get(blk.bagianArtikelId) ?? blk.bagianArtikelId) : null,
           blockType: blk.blockType,
           title: blk.title,
+          ...(blk.translations ? { translations: blk.translations } : {}),
           orderIndex: blk.orderIndex,
           contentMarkdown: parsedBlk.contentMarkdown,
           workedExamplePayload: parsedBlk.workedExamplePayload,
@@ -3966,6 +3990,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
           kind: sec.sectionKind,
           slug: sec.slug,
           title: sec.title,
+          ...(sec.translations ? { translations: sec.translations } : {}),
           learningObjective: parsedSec.learningObjective,
           pedagogy: parsedSec.pedagogy,
           orderIndex: sec.orderIndex,
@@ -3982,6 +4007,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
         product: {
           id: row.id,
           title: row.title,
+          ...(includeContent && row.translations ? { translations: row.translations } : {}),
           slug: row.slug,
           version: row.version,
           status: row.status,
@@ -4021,6 +4047,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
         product: {
           id: row.id,
           title: row.title,
+          ...(includeContent && row.translations ? { translations: row.translations } : {}),
           version: row.version,
           status: row.status,
           sourceHash: row.sourceHash,
@@ -4042,7 +4069,8 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
       const [row] = await db.select().from(setFlashcard).where(and(eq(setFlashcard.id, productId), eq(setFlashcard.mataKuliahId, run.courseId), eq(setFlashcard.babId, run.chapterId))).limit(1);
       if (!row) throw new Error("AUTHORING_MCP_PRODUCT_NOT_IN_SCOPE");
       const cards = includeContent
-        ? await db.select({ id: flashcard.id, front: flashcard.front, back: flashcard.back, status: flashcard.status }).from(flashcard).where(eq(flashcard.setFlashcardId, productId))
+        ? (await db.select({ id: flashcard.id, front: flashcard.front, back: flashcard.back, status: flashcard.status, translations: flashcard.translations }).from(flashcard).where(eq(flashcard.setFlashcardId, productId)))
+          .map(({ translations, ...card }) => ({ ...card, ...(translations ? { translations } : {}) }))
         : [];
       const cardIdeaRows = await db
         .select({ ideId: flashcardIde.ideId, code: ide.code, weight: flashcardIde.weight, status: ide.status, version: ide.version, semanticHash: ide.semanticHash })
@@ -4063,6 +4091,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
         product: {
           id: row.id,
           title: row.title,
+          ...(includeContent && row.translations ? { translations: row.translations } : {}),
           version: row.version,
           status: row.status,
           sourceHash: null,
@@ -4095,6 +4124,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
           questionType: row.questionType,
           prompt: includeContent ? row.prompt : null,
           optionsSnapshot: includeContent ? row.optionsSnapshot : [],
+          ...(includeContent && row.english ? { english: row.english } : {}),
           difficulty: row.difficulty,
           cognitiveLevel: row.cognitiveLevel,
           reasoningPattern: row.reasoningPattern,
@@ -4402,6 +4432,7 @@ function registerAssessmentAnalysisTools(server: McpServer, principal: McpPrinci
         questionType: question.questionType,
         prompt: question.prompt,
         optionsSnapshot: question.optionsSnapshot,
+        ...(question.english ? { english: question.english } : {}),
         difficulty: question.difficulty,
         cognitiveLevel: question.cognitiveLevel,
         reasoningPattern: question.reasoningPattern,
@@ -4525,6 +4556,7 @@ function registerQuizAssemblyTools(server: McpServer, principal: McpPrincipal): 
     inputSchema: {
       courseKey: z.string().trim().min(1),
       title: z.string().trim().min(1).max(255),
+      titleEn: assessmentTitleEnSchema,
       questionIds: z.array(z.string().trim().min(1)).min(1),
       chapterKey: z.string().trim().min(1).optional(),
       category: z.enum(["chapter", "weekly", "daily", "simulation", "premium"]).default("chapter"),
@@ -4588,6 +4620,7 @@ function registerQuizAssemblyTools(server: McpServer, principal: McpPrincipal): 
     inputSchema: {
       quizId: z.string().trim().min(1),
       title: z.string().trim().min(1).max(255).optional(),
+      titleEn: assessmentTitleEnSchema,
       category: z.enum(["chapter", "weekly", "daily", "simulation", "premium"]).optional(),
       timeLimitSeconds: z.number().int().min(60).nullable().optional(),
       maxAttempts: z.number().int().min(1).nullable().optional(),
@@ -4671,13 +4704,13 @@ export function registerAuthoringMcpTools(server: McpServer, principal: McpPrinc
 export function createAuthoringMcpServer(principal: McpPrincipal, requestId?: string, skillsProfile: SkillCatalogProfile = "chatgpt"): McpServer {
   const identity = mcpEnvironmentIdentity();
   const server = new PortableMcpServer(
-    { name: MCP_SERVER_IDS[identity.environment], version: "1.3.0" },
+    { name: MCP_SERVER_IDS[identity.environment], version: "1.4.0" },
     {
       capabilities: { tools: {} },
       instructions:
         `Koneksi ini adalah ${identity.environment} di ${identity.origin}. ` +
-        `Panggil nama tool dari tools/list: titik menjadi garis bawah, misalnya ${portableMcpToolName(LEGACY_DIKTAT_PDF_TOOL)} untuk PDF Diktat V3. Panggil authoring_solution_review_context untuk review solution_collection. ID operasi pada parameter operation, receipt, dan token konfirmasi tetap memakai titik. Nama panggilan lama tetap diterima. Muat ulang tools/list jika schema klien belum memuat upgrade_article_v5 pada authoring_patch_revision. ` +
-        "Sebelum operasi admin, panggil admin.environment dan cocokkan dengan target yang diminta pengguna. Jika target belum disebutkan, pastikan target dahulu; jangan memilih production secara default. Jangan substitusi staging dan production. Operasi data wajib menyebut expectedEnvironment dan expectedOrigin. Baca admin.capabilities untuk menemukan operasi dan scope yang tersedia. Periksa admin.operation_receipt atau status job jika hasil operasi belum pasti. Untuk revisi konten tersimpan, gunakan alur authoring.get_edit_context. Operasi admin memakai scope eksplisit; baca revisi target dan siapkan dryRun sebelum mutasi. Untuk authoring, panggil workflow.get_playbook sebelum memulai authoring, setiap berpindah tahap, dan saat melanjutkan run untuk mengambil playbook terbaru serta bootstrapToken bertanda tangan.",
+        `Panggil nama tool dari tools/list: titik menjadi garis bawah, misalnya ${portableMcpToolName(LEGACY_DIKTAT_PDF_TOOL)} untuk PDF Diktat V3. Panggil authoring_solution_review_context untuk review solution_collection. ID operasi pada parameter operation, receipt, dan token konfirmasi tetap memakai titik. Nama panggilan lama tetap diterima. Muat ulang tools/list jika schema klien belum memuat field yang diperlukan. ` +
+        "Sebelum operasi admin, panggil admin.environment dan cocokkan dengan target yang diminta pengguna. Jika target belum disebutkan, pastikan target dahulu; jangan memilih production secara default. Jangan substitusi staging dan production. Operasi data wajib menyebut expectedEnvironment dan expectedOrigin. Baca admin.capabilities untuk menemukan operasi dan scope yang tersedia. Periksa admin.operation_receipt atau status job jika hasil operasi belum pasti. Tulis Product Bundle dan asesmen baru dalam Bahasa Indonesia dan Inggris secara bawaan. Gunakan translations.en untuk Product, titleEn dan english untuk asesmen. Untuk menambah bahasa pada Product tersimpan, gunakan authoring.get_edit_context dan patch revisi dengan ID yang sama. Operasi admin memakai scope eksplisit; baca revisi target dan siapkan dryRun sebelum mutasi. Untuk authoring bertahap, panggil workflow.get_playbook pada awal setiap tahap dan saat melanjutkan run untuk mengambil playbook terbaru serta bootstrapToken bertanda tangan. Untuk kuis atau tryout modular, baca schema pada tools/list.",
     },
   );
   registerAuthoringMcpTools(server, principal, requestId);

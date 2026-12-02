@@ -1,3 +1,5 @@
+import { publicQuizOptionTexts } from "../../../lib/asesmen/question-options";
+
 // --- Minimal Durable Object & Worker types (avoids requiring @cloudflare/workers-types locally) ---
 
 interface DurableObjectStorage {
@@ -35,6 +37,7 @@ export interface Question {
   coding?: { problemId: string; version: number; maxAttempts: number | null; assistance: "disabled" | "hints" | "full"; scoring: "best" | "latest"; durationSeconds: number };
   prompt: string;
   options: string[];
+  english?: { prompt?: string; options?: (string | null)[] };
   correctIndex: number;
   origin?: "zyx_original" | "historical_reference" | "itb_example";
   sourceEventName?: string | null;
@@ -67,6 +70,20 @@ export interface TokenPayload {
   sessionId: string;
   exp: number;
   isHost?: boolean;
+  locale?: "id" | "en";
+}
+
+function questionPresentation(question: Question, english: boolean) {
+  const translation = english ? question.english : undefined;
+  const translatedOptions = translation?.options?.length === question.options.length ? translation.options : undefined;
+  return {
+    prompt: translation?.prompt || question.prompt,
+    options: question.options.map((option, index) => translatedOptions?.[index] || publicQuizOptionTexts([option])[0] || ""),
+    coding: question.coding,
+    origin: question.origin,
+    sourceEventName: question.sourceEventName,
+    sourceReferenceId: question.sourceReferenceId,
+  };
 }
 
 const BASE_POINTS = 1000;
@@ -279,9 +296,8 @@ export class LiveQuizRoom {
     }
 
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
-    const tags = isHost
-      ? [`user:${payload.userId}`, "role:host"]
-      : [`user:${payload.userId}`, "role:student"];
+    const tags = [`user:${payload.userId}`, isHost ? "role:host" : "role:student"];
+    if (payload.locale === "en") tags.push("locale:en");
     this.ctx.acceptWebSocket(server, tags);
 
     if (!isHost) {
@@ -393,18 +409,7 @@ export class LiveQuizRoom {
     const q = this.questions[0];
     this.currentOptionCounts = new Array(q.options.length).fill(0);
     await this.persistState();
-    this.broadcast({
-      type: "question",
-      questionIndex: 0,
-      prompt: q.prompt,
-      options: q.options,
-      coding: q.coding,
-      origin: q.origin,
-      sourceEventName: q.sourceEventName,
-      sourceReferenceId: q.sourceReferenceId,
-      deadline: this.roomState.deadlineTs,
-      total: this.questions.length,
-    });
+    this.broadcastQuestion(q, 0);
 
     return Response.json({ ok: true });
   }
@@ -425,18 +430,7 @@ export class LiveQuizRoom {
     const q = this.questions[nextIndex];
     this.currentOptionCounts = new Array(q.options.length).fill(0);
     await this.persistState();
-    this.broadcast({
-      type: "question",
-      questionIndex: nextIndex,
-      prompt: q.prompt,
-      options: q.options,
-      coding: q.coding,
-      origin: q.origin,
-      sourceEventName: q.sourceEventName,
-      sourceReferenceId: q.sourceReferenceId,
-      deadline: this.roomState.deadlineTs,
-      total: this.questions.length,
-    });
+    this.broadcastQuestion(q, nextIndex);
 
     return Response.json({ ok: true });
   }
@@ -554,6 +548,24 @@ export class LiveQuizRoom {
     }
   }
 
+  private broadcastQuestion(question: Question, questionIndex: number): void {
+    const frame = {
+      type: "question",
+      questionIndex,
+      deadline: this.roomState.deadlineTs,
+      total: this.questions.length,
+    };
+    const base = JSON.stringify({ ...frame, ...questionPresentation(question, false) });
+    const english = JSON.stringify({ ...frame, ...questionPresentation(question, true) });
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        ws.send(this.ctx.getTags(ws).includes("locale:en") ? english : base);
+      } catch {
+        // skip closed
+      }
+    }
+  }
+
   private broadcastLobbyUpdate(): void {
     const participantCount = Object.values(this.roomState.participants).filter(
       (p) => p.connected
@@ -605,19 +617,14 @@ export class LiveQuizRoom {
 
     const q = this.questions[currentQuestionIndex];
     if (!q) return;
+    const presentation = questionPresentation(q, this.ctx.getTags(ws).includes("locale:en"));
+    const myAnswer = this.roomState.answersByQuestion[currentQuestionIndex]?.[userId]?.choice ?? null;
 
     if (sessionState === "question") {
-      const answersForQ = this.roomState.answersByQuestion[currentQuestionIndex] ?? {};
-      const myAnswer = answersForQ[userId]?.choice ?? null;
       ws.send(
         JSON.stringify({
           ...base,
-          prompt: q.prompt,
-          options: q.options,
-          coding: q.coding,
-          origin: q.origin,
-          sourceEventName: q.sourceEventName,
-          sourceReferenceId: q.sourceReferenceId,
+          ...presentation,
           deadline: deadlineTs,
           myAnswer,
           total: this.questions.length,
@@ -633,12 +640,9 @@ export class LiveQuizRoom {
       ws.send(
         JSON.stringify({
           ...base,
-          prompt: q.prompt,
-          options: q.options,
-          coding: q.coding,
-          origin: q.origin,
-          sourceEventName: q.sourceEventName,
-          sourceReferenceId: q.sourceReferenceId,
+          ...presentation,
+          myAnswer,
+          total: this.questions.length,
           correctIndex: q.correctIndex,
           top10: leaderboard.slice(0, 10),
           yourRank: myEntry?.rank ?? null,
@@ -742,7 +746,7 @@ export async function verifyHmacToken(
       return null;
     }
 
-    const { userId, sessionId, name, exp, isHost } = parsed as Record<string, unknown>;
+    const { userId, sessionId, name, exp, isHost, locale } = parsed as Record<string, unknown>;
 
     if (typeof userId !== "string" || userId.trim() === "") {
       return null;
@@ -769,6 +773,7 @@ export async function verifyHmacToken(
     if (typeof isHost === "boolean") {
       payload.isHost = isHost;
     }
+    if (locale === "en" || locale === "id") payload.locale = locale;
 
     return payload;
   } catch {

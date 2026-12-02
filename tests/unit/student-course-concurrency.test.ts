@@ -7,6 +7,10 @@ mock.module("next/headers", () => ({
   headers: async () => new Headers(),
   cookies: async () => ({ get: () => undefined }),
 }));
+mock.module("@/lib/i18n/server", () => ({
+  getAppLocale: async () => "id",
+  getTranslations: async () => (key: string) => key,
+}));
 
 class RedirectError extends Error {
   url: string;
@@ -81,6 +85,9 @@ mock.module("@/lib/course-utils", () => ({
 // Metadata-only list projection replaces the full article reader.
 mock.module("@/app/(student)/courses/[id]/material/canonical-summaries", () => ({
   getMaterialArticleSummaries: mockGetCanonicalPublishedArticlesForCourse,
+}));
+mock.module("@/lib/solutions/repository", () => ({
+  listPublishedSolutionCollections: async () => [],
 }));
 
 // Mock learning analytics
@@ -472,38 +479,27 @@ describe("student course navigation concurrency and streaming invariants", () =>
 
       const deferredOutline = createDeferred<any[]>();
 
-      let accessStarted = false;
-      let articlesStarted = false;
-
-      mockGetStudentCourseAccess.mockImplementation(async () => {
-        accessStarted = true;
-        return mockStudentAccess;
-      });
-      mockGetCanonicalPublishedArticlesForCourse.mockImplementation(async () => {
-        articlesStarted = true;
-        return [];
-      });
       mockGetCourseChapterOutline.mockImplementation(() => deferredOutline.promise);
 
       const pagePromise = CourseMaterialListPage({
         params: Promise.resolve({ id: "math-1" }),
       });
 
-      // Yield microtasks to allow session, course, and initial Promise.all to start
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-
-      // Verify that access, articles, and DB selects were initiated in parallel while chapter outline is unresolved
-      expect(accessStarted).toBe(true);
-      expect(articlesStarted).toBe(true);
-      expect(mockDb.select).toHaveBeenCalled();
-
-      // Now complete the deferred outline query
-      deferredOutline.resolve([]);
+      try {
+        // Let the mocked session, course and locale settle while the outline stays pending.
+        await new Promise<void>(resolve => setImmediate(resolve));
+        expect(mockGetStudentCourseAccess).toHaveBeenCalledWith("std_1", "math-1");
+        expect(mockGetCanonicalPublishedArticlesForCourse).toHaveBeenCalledWith("math-1", "std_1", undefined, "id");
+        expect(mockGetCourseChapterOutline).toHaveBeenCalledWith("math-1", undefined, "id");
+        expect(mockDb.select).toHaveBeenCalled();
+      } finally {
+        deferredOutline.resolve([]);
+      }
 
       const pageResult = await pagePromise;
-      expect(pageResult).toBeDefined();
+      const listContent = findElement(pageResult, (node) => node.props?.dataPromise);
+      expect(listContent).toBeDefined();
+      await expect(listContent.props.dataPromise).resolves.toMatchObject({ hasFullContentAccess: true });
     });
   });
 });

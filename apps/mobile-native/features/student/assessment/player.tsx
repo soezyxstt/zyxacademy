@@ -11,7 +11,7 @@ import type { Answer, AssessmentKind, AssessmentPlayer, AssessmentQuestion, Asse
 import { Input } from "../../../components/Input";
 import { hapticSelection } from "../../../device/haptics";
 import { assessmentAttachmentLimit, type AssessmentFile } from "./device-contract";
-import { assessmentCoursePath, assessmentRequest, AssessmentRequestError, answered, choice, draftKey, jsonBody, pkaReturnPath, playerDeadline, quizAttemptPath, remaining, restoreAssessmentDraft, toTryoutAnswers, type AssessmentDraft } from "./client";
+import { assessmentCoursePath, assessmentErrorText, assessmentRequest, AssessmentRequestError, answered, choice, draftKey, jsonBody, pkaReturnPath, playerDeadline, quizAttemptPath, remaining, restoreAssessmentDraft, toTryoutAnswers, type AssessmentDraft } from "./client";
 import { Body, Busy, Button, ButtonRow, fill, Frame, Heading, Message, Section, styles, useAssessment, useAssessmentColors, useAssessmentCopy } from "./ui";
 
 function secondsLabel(value: number) {
@@ -138,10 +138,10 @@ export function AssessmentPlay({ player, assessment, kind, attemptId }: {
         setAccessLost(true);
       } else if (error instanceof AssessmentRequestError && (error.status === 400 || error.status === 422)) {
         void update({ ...current, pending: false, frozenAnswers: undefined });
-        setSubmitError(error.message || tx("Periksa jawaban dan lampiran.", "Check your answers and attachments."));
+        setSubmitError(assessmentErrorText(error, tx) ?? tx("Periksa jawaban dan lampiran.", "Check your answers and attachments."));
       } else {
-        setSubmitError(error instanceof AssessmentRequestError && error.status < 500 && error.message
-          ? error.message : tx("Pengiriman belum terkonfirmasi. Coba lagi untuk memeriksa jawaban ini.", "Submission is unconfirmed. Retry to check these answers."));
+        setSubmitError(assessmentErrorText(error, tx)
+          ?? tx("Pengiriman belum terkonfirmasi. Coba lagi untuk memeriksa jawaban ini.", "Submission is unconfirmed. Retry to check these answers."));
       }
     } finally {
       pendingRequest.current = false;

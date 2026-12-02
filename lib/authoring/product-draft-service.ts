@@ -4,6 +4,7 @@ import { requireMcpScope, type McpPrincipal } from "./mcp-auth";
 import { readMcpRunToken, verifyMcpExecutionBootstrap } from "./mcp-workflows";
 import { authoringFailureDiagnostics } from "./diagnostics";
 import { buildProductDraft, PRODUCT_DRAFT_LIMITS, productDraftInputSchema, type ProductDraftContext, type ProductDraftInput } from "./product-draft-builder";
+import { productEnglishCoverage } from "./quality/product-bundle";
 
 const requestIdentity = {
   runToken: z.string().min(1),
@@ -55,6 +56,7 @@ export async function createProductDraft(input: unknown, principal: McpPrincipal
   return { ...staged, draftKey: parsed.draftKey,
     ...(staged.ok === false ? authoringFailureDiagnostics(staged, { code: typeof staged.error === "string" ? staged.error : "PRODUCT_DRAFT_INPUT_INVALID" }) : {}),
     ...(staged.ok === true ? { authoredProducts: built.bundle.products.map(product => ({ id: product.id, productType: product.productType, ...("title" in product ? { title: product.title } : {}) })),
+      englishCoverage: productEnglishCoverage(built.bundle.products),
       nextActions: ["authoring.get_edit_context", ...(isLearningBundle(built.bundle)
         ? ["authoring.verify_product_bundle", "authoring.get_product_review_context"]
         : ["authoring.get_solution_collection_review_context"])] } : {}),

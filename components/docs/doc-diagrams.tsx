@@ -337,7 +337,7 @@ export function DocDiagram({ id, locale }: { id: DocDiagramId; locale: DocLocale
             <div className="rounded-md border border-border bg-background p-3 space-y-1">
               <div className="flex items-center gap-1.5 text-foreground">
                 <Video className="size-3.5 text-brand-primary" aria-hidden />
-                <span className="text-body-xs font-semibold">Open</span>
+                <span className="text-body-xs font-semibold">{isEn ? "Open" : "Terbuka"}</span>
               </div>
               <p className="text-body-2xs text-muted-foreground">
                 {isEn ? "Anyone with the link can join." : "Siapa saja dengan tautan dapat bergabung."}
@@ -346,7 +346,7 @@ export function DocDiagram({ id, locale }: { id: DocDiagramId; locale: DocLocale
             <div className="rounded-md border border-border bg-background p-3 space-y-1">
               <div className="flex items-center gap-1.5 text-foreground">
                 <ShieldCheck className="size-3.5 text-brand-primary" aria-hidden />
-                <span className="text-body-xs font-semibold">Trusted</span>
+                <span className="text-body-xs font-semibold">{isEn ? "Trusted" : "Tepercaya"}</span>
               </div>
               <p className="text-body-2xs text-muted-foreground">
                 {isEn ? "Selected roles/courses join without knocking." : "Peran atau mata kuliah terpilih masuk tanpa mengetuk."}
@@ -355,7 +355,7 @@ export function DocDiagram({ id, locale }: { id: DocDiagramId; locale: DocLocale
             <div className="rounded-md border border-border bg-background p-3 space-y-1">
               <div className="flex items-center gap-1.5 text-foreground">
                 <Lock className="size-3.5 text-brand-primary" aria-hidden />
-                <span className="text-body-xs font-semibold">Restricted</span>
+                <span className="text-body-xs font-semibold">{isEn ? "Restricted" : "Terbatas"}</span>
               </div>
               <p className="text-body-2xs text-muted-foreground">
                 {isEn ? "Only explicitly invited members may enter." : "Hanya anggota yang ditambahkan yang dapat masuk."}

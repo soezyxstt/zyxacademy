@@ -55,7 +55,7 @@ export async function POST(req: Request) {
     const settings = form.settings || {};
     const closedReason = getFormClosedReason(settings);
     if (closedReason) {
-      return NextResponse.json({ error: closedReason }, { status: 403 });
+      return NextResponse.json({ error: closedReason, code: "FORM_CLOSED" }, { status: 403 });
     }
 
     if (settings.requireLogin || settings.collectEmail === "verified") {

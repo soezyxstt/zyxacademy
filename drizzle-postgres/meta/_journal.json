@@ -372,6 +372,41 @@
       "when": 1796205104391,
       "tag": "0052_username_credentials",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796205104392,
+      "tag": "0053_assessment_english",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796214081326,
+      "tag": "0054_study_product_translations",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796214157793,
+      "tag": "0055_public_content_translations",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796214191939,
+      "tag": "0056_idea_translations",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796214808427,
+      "tag": "0057_pka_announcement_translations",
+      "breakpoints": true
     }
   ]
 }

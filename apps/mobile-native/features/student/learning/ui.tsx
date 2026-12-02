@@ -5,6 +5,7 @@ import enMessages from "../../../../../packages/native-parity/student/learning/m
 import { nativeColors } from "../../../../../packages/design-tokens/native-colors";
 import { useNativeAppearance, readingDensityScales, readingFontScales, scaleReadingText } from "../../../device/appearance";
 import { Button } from "../../../components/Button";
+import { nativeFormatLocale } from "../../../ui-format";
 import { nativeTypography } from "../../../typography";
 import { useHasStudentCourseNavbar } from "../../../routing/student-course-chrome-context";
 import type { StudentScreenProps } from "../contracts";
@@ -17,18 +18,22 @@ export function english(locale: string) {
   return /^en(?:-|$)/i.test(locale);
 }
 
-export function translator(locale: string): Translate {
+export function translator(locale: string, namespace?: string): Translate {
   const bundle = bundles[english(locale) ? "en" : "id"];
+  const number = new Intl.NumberFormat(nativeFormatLocale(locale));
   return (key, values) => {
     let value: unknown = bundle;
-    for (const segment of key.split(".")) {
+    for (const segment of (namespace ? `${namespace}.${key}` : key).split(".")) {
       value = value && typeof value === "object" ? (value as Record<string, unknown>)[segment] : undefined;
     }
     if (typeof value !== "string") return key;
     return value.replace(/\{(\w+), plural, one \{([^{}]*)\} other \{([^{}]*)\}\}/g, (whole, name, one, other) => {
       const amount = values?.[name];
-      return typeof amount === "number" ? (amount === 1 ? one : other).replaceAll("#", String(amount)) : whole;
-    }).replace(/\{(\w+)\}/g, (whole, name) => String(values?.[name] ?? whole));
+      return typeof amount === "number" ? (amount === 1 ? one : other).replaceAll("#", number.format(amount)) : whole;
+    }).replace(/\{(\w+)\}/g, (whole, name) => {
+      const value = values?.[name];
+      return typeof value === "number" ? number.format(value) : value ?? whole;
+    });
   };
 }
 
@@ -142,7 +147,7 @@ export function postJson(body: unknown): RequestInit {
 export function formatDate(timestamp: string, locale: string) {
   const time = Date.parse(timestamp);
   return Number.isFinite(time)
-    ? new Intl.DateTimeFormat(english(locale) ? "en" : "id", { dateStyle: "medium", timeStyle: "short" }).format(time)
+    ? new Intl.DateTimeFormat(nativeFormatLocale(locale), { dateStyle: "medium", timeStyle: "short" }).format(time)
     : "";
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "@/lib/i18n/client";
@@ -10,6 +10,7 @@ import {
   Eye,
   FileText,
   Globe,
+  Languages,
   Loader2,
   Menu,
   PanelRight,
@@ -34,6 +35,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "@/components/ui/toast";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AdminConfirmDialog } from "@/components/admin/confirm-dialog";
 import { AdminIconAction } from "@/components/admin/icon-action";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -44,6 +46,7 @@ import {
   updateCourseMaterial,
   updateDocumentStatusAction,
   updateArticleContentAction,
+  updateDocumentTranslationAction,
   standardizeDocumentTitleAction,
 } from "@/app/(admin)/admin/(academic)/courses/actions";
 import {
@@ -56,6 +59,7 @@ import {
 import { standardizeDocumentTitle } from "@/lib/course-batch-upload";
 import type { CourseMaterial } from "@/lib/student-course-fixtures";
 import type { PublicArticleReadModel } from "@/lib/articles/structured-read-model";
+import type { readCourseDocumentTranslation } from "@/lib/academic/course-text-document";
 import type { AdminMaterialSource } from "@/lib/admin/course-material-preview";
 import { cn } from "@/lib/utils";
 
@@ -75,6 +79,7 @@ type Props = {
   source: AdminMaterialSource;
   material: CourseMaterial;
   article?: PublicArticleReadModel | null;
+  translationEdit?: Awaited<ReturnType<typeof readCourseDocumentTranslation>>;
   chapters: Chapter[];
   initialMode?: "preview" | "edit";
 };
@@ -88,6 +93,7 @@ export function AdminDocumentWorkspace({
   material,
   article,
   chapters,
+  translationEdit,
   initialMode = "preview",
 }: Props) {
   const t = useTranslations("adminAcademic");
@@ -101,6 +107,11 @@ export function AdminDocumentWorkspace({
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const translationTrigger = useRef<HTMLButtonElement>(null);
+  const [translationOpen, setTranslationOpen] = useState(false);
+  const [translationPending, setTranslationPending] = useState(false);
+  const [englishTitle, setEnglishTitle] = useState("");
+  const [englishBody, setEnglishBody] = useState("");
 
   // PDF Form State
   const [pdfTitle, setPdfTitle] = useState(material.title);
@@ -209,6 +220,40 @@ export function AdminDocumentWorkspace({
     } finally {
       setDeleting(false);
       setDeleteConfirmOpen(false);
+    }
+  };
+
+  const handleOpenTranslation = () => {
+    setEnglishTitle(translationEdit?.translations?.en.title ?? "");
+    setEnglishBody(translationEdit?.translations?.en.contentMarkdown ?? "");
+    setTranslationOpen(true);
+  };
+
+  const handleSaveTranslation = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!translationEdit) return;
+    const en = {
+      title: englishTitle.trim() || undefined,
+      contentMarkdown: translationEdit.canTranslateBody ? englishBody.trim() || undefined : undefined,
+    };
+
+    setTranslationPending(true);
+    try {
+      const result = await updateDocumentTranslationAction({
+        courseSlug, id: material.id, source, expectedRevision: translationEdit.revision,
+        translations: en.title || en.contentMarkdown ? { en } : null,
+      });
+      if (!result.success) {
+        toast.error(t("englishContent.invalid"));
+        return;
+      }
+      toast.success(t("englishContent.saved"));
+      setTranslationOpen(false);
+      router.refresh();
+    } catch {
+      toast.error(t("documents.errors.network"));
+    } finally {
+      setTranslationPending(false);
     }
   };
 
@@ -410,7 +455,7 @@ export function AdminDocumentWorkspace({
                     : "bg-muted text-muted-foreground border-border"
                 )}
               >
-                {status === "published" ? "Published" : "Draft"}
+                {t(status === "published" ? "courseDetail.flashcards.status.published" : "courseDetail.flashcards.status.draft")}
               </Badge>
             ) : null}
           </div>
@@ -442,6 +487,13 @@ export function AdminDocumentWorkspace({
               )}
             </Button>
           ) : null}
+
+          {translationEdit && (
+            <Button ref={translationTrigger} type="button" variant="outline" size="sm" onClick={handleOpenTranslation}>
+              <Languages aria-hidden />
+              {t("englishContent.edit")}
+            </Button>
+          )}
 
           {/* External PDF Link */}
           {material.url ? (
@@ -799,7 +851,7 @@ export function AdminDocumentWorkspace({
                     onClick={() => handleModeChange("preview")}
                     className="rounded-lg text-body-sm"
                   >
-                    Batal
+                    {t("common.cancel")}
                   </Button>
                   <Button
                     type="button"
@@ -808,7 +860,7 @@ export function AdminDocumentWorkspace({
                     className="gap-1.5 rounded-lg text-body-sm font-semibold"
                   >
                     {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-                    Simpan Perubahan
+                    {t("documents.saveChanges")}
                   </Button>
                 </div>
               </div>
@@ -895,6 +947,35 @@ export function AdminDocumentWorkspace({
           )
         )}
       </TabsContent>
+
+      <Dialog open={translationOpen} onOpenChange={setTranslationOpen}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl" onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          translationTrigger.current?.focus();
+        }}>
+          <DialogHeader>
+            <DialogTitle>{t("englishContent.edit")}</DialogTitle>
+            <DialogDescription>{material.title}</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSaveTranslation} className="space-y-(--related-gap)">
+            <div className="space-y-1.5">
+              <Label htmlFor="document-title-en">{t("englishContent.title")}</Label>
+              <Input id="document-title-en" value={englishTitle} maxLength={500} disabled={translationPending}
+                onChange={(event) => setEnglishTitle(event.target.value)} />
+            </div>
+            {translationEdit?.canTranslateBody && (
+              <div className="space-y-1.5">
+                <Label htmlFor="document-body-en">{t("englishContent.body")}</Label>
+                <Textarea id="document-body-en" value={englishBody} rows={12} className="font-mono text-body-sm"
+                  maxLength={300_000} disabled={translationPending} onChange={(event) => setEnglishBody(event.target.value)} />
+              </div>
+            )}
+            <DialogFooter>
+              <Button type="submit" disabled={translationPending}>{t("englishContent.save")}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <AdminConfirmDialog
         open={deleteConfirmOpen}

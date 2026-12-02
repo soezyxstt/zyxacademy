@@ -1,5 +1,5 @@
 import type { QuizInsightReport } from "../../../academic/quiz-insight";
-import type { AdminFlashcardStatus, AdminMaterialTitleEdit } from "./edit-contract";
+import type { AdminFlashcardDraft, AdminFlashcardSetDraft, AdminFlashcardStatus, AdminMaterialTitleEdit } from "./edit-contract";
 import type { AdminCourse } from "./model";
 
 export type CourseSectionHeader = Pick<AdminCourse, "id" | "slug" | "title" | "category">;
@@ -60,8 +60,10 @@ export type CourseSectionPayload =
       { id: string; title: string; description: string | null; playable: boolean; revision?: string | null }[] }[] }
   | { type: "flashcards"; chapters: (CourseChapterLabel & { legacyId?: string | null })[]; legacyChapters?: CourseChapterLabel[]; writable?: boolean; canCreateSet?: boolean;
       sets: { id: string; title: string; status: AdminFlashcardStatus | "in_review"; chapterId: string | null;
+        translations?: AdminFlashcardSetDraft["translations"];
         revision?: string; deleteRevision?: string; projection?: "canonical" | "legacy" | "mirrored";
-        cards: { id: string; front: string; back: string; explanation: string | null; status?: AdminFlashcardStatus; revision?: string; mirrored?: boolean }[] }[] }
+        cards: { id: string; front: string; back: string; explanation: string | null; translations?: AdminFlashcardDraft["translations"];
+          status?: AdminFlashcardStatus; revision?: string; mirrored?: boolean }[] }[] }
   | { type: "settings"; description: string | null; isDemo: boolean; revision: string; canonicalOnly: boolean;
       pricing: { category: string; startsAt: string | null; endsAt: string | null };
       demoSelection?: { current: { id: string; title: string } | null; eligible: boolean };

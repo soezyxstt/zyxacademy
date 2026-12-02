@@ -5,6 +5,8 @@ import { executePython, type PythonRuntime } from "@/lib/coding/runtime";
 import { deriveLiveCodingScore, liveCodingQuestionSchema } from "@/lib/coding/live";
 import { buildCodingTutorContext, buildPlaygroundTutorContext, codingTutorResponseSchema, serializeCodingTutorFlowchart } from "@/lib/coding/zyra";
 import { submitCodingAttempt, type CodingAttempt, type CodingAttemptRepository } from "@/lib/coding/submissions";
+import { articlePartSchema, materializeArticleParts } from "@/lib/materials/article-parts";
+import { localizeContentPresentation } from "@/lib/materials/content-translations";
 
 const problem: CodingProblemPrivate = {
   problemId: "sum-even", version: 1, courseId: "computational-thinking", language: "python",
@@ -28,6 +30,38 @@ describe("coding foundation", () => {
     expect(publicProblem).not.toHaveProperty("privateTests");
     expect(codingSubmissionRequestSchema.safeParse({ ...request, authority: "trusted_server" }).success).toBe(false);
     expect(codingBlockSchema.safeParse({ mode: "exercise", problem: request.problem }).success).toBe(true);
+  });
+  it("projects English exercise prose without changing the public DTO or scoring", async () => {
+    const localized = {
+      ...problem,
+      learningObjectives: [...problem.learningObjectives, "Cetak hasil."],
+      translations: { en: { title: "Sum even numbers", learningObjectives: ["Understand the loop bound", null] } },
+    };
+    const canonical = toPublicCodingProblem(localized);
+    expect(toPublicCodingProblem(localized, "en-US")).toEqual({
+      ...canonical, title: "Sum even numbers", learningObjectives: ["Understand the loop bound", "Cetak hasil."],
+    });
+    expect(canonical).not.toHaveProperty("translations");
+    expect(await evaluateCodingSubmission(localized, request, runtime))
+      .toEqual(await evaluateCodingSubmission(problem, request, runtime));
+    expect(codingProblemPrivateSchema.safeParse({
+      ...localized, translations: { en: { learningObjectives: ["Wrong count"] } },
+    }).success).toBe(false);
+    expect(codingProblemPrivateSchema.safeParse({
+      ...localized, prompt: "Jalankan `print(1)`.", translations: { en: { prompt: "Run `print(2)`." } },
+    }).success).toBe(false);
+  });
+  it("localizes typed example captions while keeping the Python source exact", () => {
+    const part = articlePartSchema.parse({
+      id: "example", kind: "code_example", language: "python", code: "print(2)",
+      captionMarkdown: "Ubah argumen pada `print(2)`.",
+      translations: { en: { captionMarkdown: "Change the argument in `print(2)`." } },
+    });
+    expect(materializeArticleParts([localizeContentPresentation(part, "en")]))
+      .toBe("Change the argument in `print(2)`.\n\n```python\nprint(2)\n```");
+    expect(articlePartSchema.safeParse({
+      ...part, translations: { en: { captionMarkdown: "Change the argument in `print(3)`." } },
+    }).success).toBe(false);
   });
   it("rejects missing tests, duplicate test IDs and stale versions", async () => {
     expect(codingProblemPrivateSchema.safeParse({ ...problem, publicTests: [], privateTests: [] }).success).toBe(false);

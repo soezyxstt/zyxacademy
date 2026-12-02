@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import type { AssessmentPage, AssessmentResult, AssessmentRow, Review, ReviewedQuestion } from "../../../../../packages/native-parity/student/assessment/contract";
-import { assessmentCoursePath, assessmentRequest, AssessmentRequestError, assessmentRoutePath, draftKey, isAssessmentRequestId, jsonBody, pkaReturnPath, quizAttemptPath } from "./client";
+import { assessmentCoursePath, assessmentErrorText, assessmentRequest, AssessmentRequestError, assessmentRoutePath, draftKey, isAssessmentRequestId, jsonBody, pkaReturnPath, quizAttemptPath } from "./client";
 import { AssessmentPlay } from "./player";
 import { ResultsHistory } from "./results-history";
 import { QuizGatewayHistory, QuizGatewayIcon, QuizGatewayInstructions, quizGatewayStyles } from "./quiz-gateway-layout";
@@ -21,22 +21,24 @@ function Activation({ detail }: { detail: string }) {
 }
 
 function useResultCopy() {
-  const { messages } = useAssessmentCopy();
+  const { messages, percentage, tx } = useAssessmentCopy();
   const statuses: Record<string, string> = { completed: messages.results.status.completed, pending_review: messages.results.status.pendingReview,
     graded: messages.results.status.graded, late: messages.results.status.late };
-  return { status: (item: AssessmentResult) => statuses[item.status] ?? item.status,
-    score: (item: AssessmentResult) => item.score === null ? statuses[item.status] ?? messages.results.pending : `${item.score}%` };
+  return { status: (item: AssessmentResult) => statuses[item.status] ?? tx("Status tidak tersedia", "Status unavailable"),
+    score: (item: AssessmentResult) => item.score === null ? statuses[item.status] ?? messages.results.pending : percentage(item.score) };
 }
 
-function rowMetadata(row: AssessmentRow, tx: ReturnType<typeof useAssessmentCopy>["tx"]) {
-  const duration = row.durationSeconds === null ? tx("Tanpa batas", "No time limit") : tx(`${Math.round(row.durationSeconds / 60)} menit`, `${Math.round(row.durationSeconds / 60)} min`);
-  return [row.questionCount === null ? "" : tx(`${row.questionCount} soal`, `${row.questionCount} ${row.questionCount === 1 ? "question" : "questions"}`), duration].filter(Boolean).join(" · ");
+function rowMetadata(row: AssessmentRow, { tx, number }: Pick<ReturnType<typeof useAssessmentCopy>, "tx" | "number">) {
+  const duration = row.durationSeconds === null ? tx("Tanpa batas", "No time limit")
+    : `${number.format(Math.round(row.durationSeconds / 60))} ${tx("menit", "min")}`;
+  const questions = row.questionCount === null ? "" : `${number.format(row.questionCount)} ${tx("soal", row.questionCount === 1 ? "question" : "questions")}`;
+  return [questions, duration].filter(Boolean).join(" · ");
 }
 
 export function AssessmentList({ data }: { data: Extract<AssessmentPage, { rows: AssessmentRow[] }> }) {
   const { route, navigate, replace } = useAssessment();
   const course = useCourse();
-  const { messages, tx, date } = useAssessmentCopy();
+  const { messages, tx, date, number } = useAssessmentCopy();
   const kind = data.kind === "quiz-list" ? "quiz" : "tryout";
   const activeFilter = route.query.access === "premium" || route.query.access === "free" ? route.query.access : "all";
   return <Frame title={fill(kind === "quiz" ? messages.quizPage.title : messages.tryoutPage.title, { course: data.courseTitle })}>
@@ -50,8 +52,8 @@ export function AssessmentList({ data }: { data: Extract<AssessmentPage, { rows:
       const trailing = row.availability === "locked" ? messages.quizList.locked : row.availability === "closed" ? (row.discussionAvailable ? messages.quizList.discussion : messages.quizList.closed)
         : row.availability === "upcoming" ? messages.quizList.notOpen : limitReached ? messages.tryoutList.attemptLimitReached : row.activeAttemptId ? messages.quizList.continue : messages.quizList.start;
       const schedule = row.availability === "upcoming" ? row.openAt : row.availability === "closed" ? row.closeAt : null;
-      const description = [rowMetadata(row, tx), row.visibility === "free" && row.availability !== "locked" ? messages.quizList.free : "",
-        row.bestScore !== undefined ? fill(messages.quizList.score, { score: row.bestScore }) : "", schedule ? date(schedule) : ""].filter(Boolean).join(" · ");
+      const description = [rowMetadata(row, { tx, number }), row.visibility === "free" && row.availability !== "locked" ? messages.quizList.free : "",
+        row.bestScore !== undefined ? fill(messages.quizList.score, { score: number.format(row.bestScore) }) : "", schedule ? date(schedule) : ""].filter(Boolean).join(" · ");
       const href = `${course}/${kind}/${encodeURIComponent(row.id)}${row.availability === "closed" && row.discussionAvailable ? "?viewDiscussion=true" : ""}`;
       return <Row key={row.id} testID={`student-assessment-${row.id}`} title={row.title} description={description} trailing={trailing} onPress={() => navigate(href)} />;
     })}</View>
@@ -133,7 +135,7 @@ function QuizGateway({ data }: { data: Extract<AssessmentPage, { kind: "quiz-det
         requestKey.current = null;
         if (mounted.current) setPending(false);
       }
-      if (mounted.current) setError(failure instanceof AssessmentRequestError && failure.status < 500 && failure.message ? failure.message : messages.quizStart.failed);
+      if (mounted.current) setError(assessmentErrorText(failure, tx) ?? messages.quizStart.failed);
     } finally {
       working.current = false;
       if (mounted.current) setBusy(false);
@@ -211,7 +213,7 @@ export function TryoutDetail({ data }: { data: Extract<AssessmentPage, { kind: "
       await drafts?.remove(key).catch(() => {});
       replace(`${course}/my-results/${encodeURIComponent(receipt.submissionId)}`);
     } catch (failure) {
-      setError(failure instanceof AssessmentRequestError && failure.status < 500 && failure.message ? failure.message : tx("Pengiriman belum terkonfirmasi. Coba lagi.", "Submission is unconfirmed. Try again."));
+      setError(assessmentErrorText(failure, tx) ?? tx("Pengiriman belum terkonfirmasi. Coba lagi.", "Submission is unconfirmed. Try again."));
     } finally { setBusy(false); }
   }
 
@@ -281,7 +283,7 @@ export function ReviewPage({ review, title, quizRoute = false }: { review: Revie
 export function SummaryPage({ data, reload }: { data: Extract<AssessmentPage, { kind: "summary" }>; reload: () => void }) {
   const { route, request, navigate } = useAssessment();
   const course = useCourse();
-  const { messages, tx } = useAssessmentCopy();
+  const { messages, tx, number, percentage } = useAssessmentCopy();
   const { result, analytics } = data;
   const quizPath = `${course}/quiz/${encodeURIComponent(result.assessmentId)}`;
   const reviewPath = route.params.quizId ? quizAttemptPath(quizPath, result.id) : `${course}/my-results/${encodeURIComponent(result.id)}`;
@@ -303,6 +305,14 @@ export function SummaryPage({ data, reload }: { data: Extract<AssessmentPage, { 
 
   const metrics = analytics.computedMetrics;
   const diagnosis = analytics.aiDiagnosis;
+  const skills: Record<string, string> = {
+    "Mengingat Konsep": tx("Mengingat konsep", "Recall concepts"),
+    "Memahami Hubungan": tx("Memahami hubungan", "Understand relationships"),
+    "Menerapkan Rumus": tx("Menerapkan rumus", "Apply formulas"),
+    "Menganalisis Situasi Baru": tx("Menganalisis situasi baru", "Analyse new situations"),
+    "Perhitungan Multilangkah": tx("Perhitungan multilangkah", "Multi-step calculations"),
+  };
+  const difficulty = { easy: messages.focusedReview.easy, medium: messages.focusedReview.medium, hard: messages.focusedReview.hard };
   return <Frame title={messages.summary.title} subtitle={result.assessmentTitle} onBack={() => navigate(reviewPath)}>
     <ButtonRow>
       <Button variant="ghost" size="sm" onPress={() => navigate(`${course}/my-results`)}>{messages.summary.examHistory}</Button>
@@ -315,18 +325,20 @@ export function SummaryPage({ data, reload }: { data: Extract<AssessmentPage, { 
           <Message title={tx("Diagnosis belum tersedia", "Diagnosis unavailable")} /> : null}
         {metrics ? <Section border>
           <Heading>{tx("Ringkasan hasil", "Results overview")}</Heading>
-          <Fact label={messages.quizTake.finalScore} value={`${metrics.score}%`} />
-          <Fact label={messages.review.correct} value={`${metrics.correctCount}/${metrics.totalQuestions}`} />
-          <Fact label={messages.review.incorrect} value={metrics.incorrectCount} />
-          <Fact label={messages.quiz.unanswered} value={metrics.unansweredCount} />
+          <Fact label={messages.quizTake.finalScore} value={percentage(metrics.score)} />
+          <Fact label={messages.review.correct} value={`${number.format(metrics.correctCount)}/${number.format(metrics.totalQuestions)}`} />
+          <Fact label={messages.review.incorrect} value={number.format(metrics.incorrectCount)} />
+          <Fact label={messages.quiz.unanswered} value={number.format(metrics.unansweredCount)} />
           {metrics.conceptMastery.length ? <Heading level={3}>{tx("Penguasaan konsep", "Concept mastery")}</Heading> : null}
-          {metrics.conceptMastery.map((item) => <Fact key={item.concept} label={item.concept} value={`${item.accuracyPercent}%`} />)}
+          {metrics.conceptMastery.map((item) => <Fact key={item.concept} label={item.concept} value={percentage(item.accuracyPercent)} />)}
           {metrics.cognitiveSkills.length ? <Heading level={3}>{tx("Keterampilan kognitif", "Cognitive skills")}</Heading> : null}
-          {metrics.cognitiveSkills.map((item) => <Fact key={item.skill} label={item.skill} value={`${item.accuracyPercent}%`} />)}
+          {metrics.cognitiveSkills.map((item) => <Fact key={item.skill} label={skills[item.skill] ?? item.skill} value={percentage(item.accuracyPercent)} />)}
           {metrics.difficultyBreakdown.length ? <Heading level={3}>{tx("Tingkat kesulitan", "Difficulty breakdown")}</Heading> : null}
-          {metrics.difficultyBreakdown.map((item) => <Fact key={item.difficulty} label={item.difficulty} value={`${item.accuracyPercent}%`} />)}
-          <Fact label={messages.quizTake.duration} value={tx(`${metrics.timeAnalysis.totalDurationSeconds} detik`, `${metrics.timeAnalysis.totalDurationSeconds} s`)} />
-          {metrics.historicalComparison.scoreTrend.length ? <Fact label={messages.quizTake.attemptHistory} value={metrics.historicalComparison.scoreTrend.map((score) => `${score}%`).join(" · ")} /> : null}
+          {metrics.difficultyBreakdown.map((item) => <Fact key={item.difficulty}
+            label={Object.hasOwn(difficulty, item.difficulty) ? difficulty[item.difficulty as keyof typeof difficulty] : tx("Lainnya", "Other")}
+            value={percentage(item.accuracyPercent)} />)}
+          <Fact label={messages.quizTake.duration} value={`${number.format(metrics.timeAnalysis.totalDurationSeconds)} ${tx("detik", "s")}`} />
+          {metrics.historicalComparison.scoreTrend.length ? <Fact label={messages.quizTake.attemptHistory} value={metrics.historicalComparison.scoreTrend.map(percentage).join(" · ")} /> : null}
         </Section> : null}
         {diagnosis ? <Section border>
           <Heading>{diagnosis.headline}</Heading><Markdown value={diagnosis.overall_summary} />

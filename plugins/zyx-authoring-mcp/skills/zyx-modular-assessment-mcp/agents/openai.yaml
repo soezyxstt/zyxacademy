@@ -1,4 +1,4 @@
 interface:
   display_name: "Zyx Modular Assessment MCP"
   short_description: "Author quiz and tryout steps, graphs and simulations"
-  default_prompt: "Use $zyx-modular-assessment-mcp for quiz and tryout UI. Use $visual-teknik for supported 3D scenes with a meaningful linked 2D view, or planar visuals where depth adds no value. Prompt the learner in a concise peer-tutor voice and keep all solution-only states in explanations. Use only the zyx-stg MCP connection; use advertised tool names and keep dotted operation arguments unchanged."
+  default_prompt: "Use $zyx-modular-assessment-mcp for quiz and tryout UI. Use $visual-teknik for supported 3D scenes with a meaningful linked 2D view, or planar visuals where depth adds no value. Prompt the learner in a concise peer-tutor voice and keep all solution-only states in explanations. Use titleEn and english for bilingual quiz and tryout content, and use existing IDs on edits. Use only the zyx-stg MCP connection; use advertised tool names and keep dotted operation arguments unchanged."

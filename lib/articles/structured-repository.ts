@@ -1,5 +1,9 @@
 import { canonicalDiktatDisplayTitle } from "@/lib/student/diktat-display-title";
+import { localizeContentPresentation } from "@/lib/materials/content-translations";
+import { studyMarkdown, studyText } from "@/lib/study/presentation";
+import type { Locale } from "@/lib/i18n/locale";
 import { currentCanonicalChapterEdition } from "@/lib/student/current-canonical-chapter-edition";
+import { hasPublishedEnglishDiktatPdf } from "@/lib/student/diktat-english-pdf";
 import { hydrateSourceFiguresForReader } from "./source-figure-resolver";
 import { hasLegacyPrivateFormativeEnvelope } from "@/lib/materials/legacy-article-public";
 import { articlePartsSchema } from "@/lib/materials/article-parts";
@@ -42,6 +46,7 @@ export interface CanonicalTextProduct {
   contentMarkdown: string;
   fileKey?: string | null;
   displayTitle?: string;
+  pdfLanguage?: "en";
   productType: "article" | "diktat";
   chapterId: string | null;
   babId?: string | null;
@@ -272,7 +277,7 @@ export async function getCanonicalPublishedArticle(
   articleIdOrSlug: string,
   userId?: string,
   fetchShared: (courseId: string, articleIdOrSlug: string) => Promise<SharedCanonicalArticle | null> = fetchSharedCanonicalArticle,
-  options: { includeProgress?: boolean } = {},
+  options: { includeProgress?: boolean; locale?: Locale } = {},
 ): Promise<PublicArticleReadModel | null> {
   try {
     const normalizedCourseId = courseId?.trim() ?? "";
@@ -308,27 +313,41 @@ export async function getCanonicalPublishedArticle(
         );
     }
 
+    const locale = options.locale ?? "id";
     const publicArticle = buildPublicArticleReadModel(
       {
         id: articleRecord.id,
         courseId: normalizedCourseId,
         babId: articleRecord.babId,
         slug: articleRecord.slug,
-        title: articleRecord.title,
+        title: studyText(locale, articleRecord.title, articleRecord.translations, "title"),
         version: articleRecord.version,
         status: articleRecord.status,
         visuals: articleVisuals,
         updatedAt: articleRecord.updatedAt,
       },
-      parsedSections,
-      parsedBlocks,
+      parsedSections.map((section) => ({
+        ...section,
+        title: studyText(locale, section.title, section.translations, "title"),
+        learningObjective: studyText(locale, section.learningObjective, section.translations, "learningObjective"),
+        pedagogy: localizeContentPresentation(section.pedagogy, locale),
+      })),
+      parsedBlocks.map((block) => ({
+        ...block,
+        title: studyText(locale, block.title, block.translations, "title"),
+        content: studyMarkdown(locale, block.content, block.translations, "content"),
+        parts: localizeContentPresentation(block.parts, locale),
+        workedExamplePayload: localizeContentPresentation(block.workedExamplePayload, locale),
+        formativeCheckPayload: localizeContentPresentation(block.formativeCheckPayload, locale),
+      })),
       progressRecords,
       {
         id: resolvedChapterId,
-        title: chapterRecord?.title ?? null,
+        title: studyText(locale, chapterRecord?.title ?? null, chapterRecord?.translations, "title"),
         number: chapterRecord ? chapterRecord.orderIndex : null,
-        courseTitle: matchedCourse?.title ?? null,
+        courseTitle: studyText(locale, matchedCourse?.title ?? null, matchedCourse?.translations, "title"),
       },
+      locale,
     );
     return await hydrateSourceFiguresForReader({ ...publicArticle, ...(articleRecord.examScope && { examScope: articleRecord.examScope }) }, articleVisuals, {
       courseId: normalizedCourseId,
@@ -347,6 +366,7 @@ export async function getCanonicalPublishedArticle(
 export async function getCanonicalPublishedTextProduct(
   courseId: string,
   productId: string,
+  locale: Locale = "id",
 ): Promise<CanonicalTextProduct | null> {
     try {
       const normalizedCourseId = courseId?.trim() ?? "";
@@ -361,6 +381,7 @@ export async function getCanonicalPublishedTextProduct(
           .select({
             id: artikel.id,
             title: artikel.title,
+            translations: artikel.translations,
             contentMarkdown: artikel.contentMarkdown,
             structureStatus: artikel.structureStatus,
             babId: artikel.babId,
@@ -381,12 +402,14 @@ export async function getCanonicalPublishedTextProduct(
           .select({
             id: diktatMateri.id,
             title: diktatMateri.title,
+            translations: diktatMateri.translations,
             contentMarkdown: diktatMateri.contentMarkdown,
             mataKuliahId: diktatMateri.mataKuliahId,
             version: diktatMateri.version,
             sourceHash: diktatMateri.sourceHash,
             generationHash: diktatMateri.generationHash,
             fileKey: diktatMateri.fileKey,
+            ...(locale === "en" && { englishPdf: hasPublishedEnglishDiktatPdf([matchedCourse.id, matchedCourse.legacyCourseId ?? normalizedCourseId]) }),
             babId: diktatMateri.babId,
             examScope: diktatMateri.examScope,
             legacyChapterId: bab.legacyChapterId,
@@ -408,8 +431,8 @@ export async function getCanonicalPublishedTextProduct(
         if (hasLegacyPrivateFormativeEnvelope(articleRecord.contentMarkdown)) return null;
         return {
           id: articleRecord.id,
-          title: articleRecord.title,
-          contentMarkdown: articleRecord.contentMarkdown,
+          title: studyText(locale, articleRecord.title, articleRecord.translations, "title"),
+          contentMarkdown: studyMarkdown(locale, articleRecord.contentMarkdown, articleRecord.translations, "contentMarkdown"),
           productType: "article",
           chapterId: articleRecord.legacyChapterId ?? articleRecord.babId,
           babId: articleRecord.babId ?? null,
@@ -419,10 +442,11 @@ export async function getCanonicalPublishedTextProduct(
       return diktatRecord
         ? {
             id: diktatRecord.id,
-            title: diktatRecord.title,
-            displayTitle: canonicalDiktatDisplayTitle(diktatRecord.title, { ...diktatRecord, courseId: matchedCourse.id }),
-            contentMarkdown: await (await import("@/lib/materials/published-diktat-web")).publishedDiktatWebMarkdown(diktatRecord, matchedCourse),
+            title: studyText(locale, diktatRecord.title, diktatRecord.translations, "title"),
+            displayTitle: studyText(locale, canonicalDiktatDisplayTitle(diktatRecord.title, { ...diktatRecord, courseId: matchedCourse.id }), diktatRecord.translations, "title"),
+            contentMarkdown: await (await import("@/lib/materials/published-diktat-web")).publishedDiktatWebMarkdown(diktatRecord, matchedCourse, undefined, locale),
             fileKey: diktatRecord.fileKey ?? null,
+            ...(diktatRecord.englishPdf && { pdfLanguage: "en" as const }),
             productType: "diktat",
             chapterId: diktatRecord.legacyChapterId ?? diktatRecord.babId,
             babId: diktatRecord.babId ?? null,
@@ -447,7 +471,7 @@ export type SharedCourseArticleRecord = Pick<
   | "structureStatus"
   | "publishedAt"
   | "updatedAt"
->;
+> & { translations?: typeof artikel.$inferSelect.translations };
 
 export type SharedCourseBabRecord = Pick<
   typeof bab.$inferSelect,
@@ -485,6 +509,7 @@ export async function fetchSharedCourseArticlesData(
           babId: artikel.babId,
           slug: artikel.slug,
           title: artikel.title,
+          translations: artikel.translations,
           version: artikel.version,
           status: artikel.status,
           structureStatus: artikel.structureStatus,
@@ -557,6 +582,7 @@ export async function getCanonicalPublishedArticlesForCourse(
   courseId: string,
   userId?: string,
   fetchShared: (courseId: string) => Promise<SharedCourseArticlesData | null> = fetchSharedCourseArticlesData,
+  locale: Locale = "id",
 ): Promise<CanonicalArticleSummary[]> {
   try {
     const normalizedCourseId = courseId?.trim() ?? "";
@@ -630,7 +656,7 @@ export async function getCanonicalPublishedArticlesForCourse(
       return {
         id: a.id,
         slug: a.slug,
-        title: a.title,
+        title: studyText(locale, a.title, a.translations, "title"),
         courseId: normalizedCourseId,
         babId: a.babId,
         chapterId,

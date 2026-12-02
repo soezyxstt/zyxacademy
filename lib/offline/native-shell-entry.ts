@@ -7,8 +7,9 @@ import { OFFLINE_CACHE_CHANGED_EVENT, OFFLINE_RESOURCE_CHANGED_EVENT, type Nativ
 import { OFFLINE_LIBRARY_COPY } from "./library-copy";
 import { mountNativeStudentNavigation } from "./native-student-navigation";
 import { visibleOfflineLibrary } from "./library-access";
+import { matchesNativeShellLocale, nativeShellLocale, savedNativeShellLocale, saveNativeShellLocale } from "./native-shell-locale";
 
-type Summary = { key: string; materialId?: string; courseId?: string; title: string; courseTitle?: string; sizeBytes: number; estimatedMinutes?: number; pinned?: boolean; contentVersion?: string; accessValidUntil?: number };
+type Summary = { key: string; scopeKey?: string; materialId?: string; courseId?: string; title: string; courseTitle?: string; sizeBytes: number; estimatedMinutes?: number; pinned?: boolean; contentVersion?: string; accessValidUntil?: number };
 type Section = "courses" | "videos" | "achievements" | "storage";
 type NativeResult = { snapshot?: NativeOfflineLibrarySnapshot | null; expired?: boolean; identity?: OfflineCacheScope };
 type ShellBridge = {
@@ -18,7 +19,8 @@ type ShellBridge = {
 declare global {
   interface Window {
     zyxNativeStartup?: typeof runNativeStartup;
-    zyxOfflineShell?: { ready: Promise<void>; refresh: () => Promise<void> };
+    zyxOfflineShell?: { ready: Promise<void>; refresh: () => Promise<void>;
+      locale: typeof nativeShellLocale; selectLocale: typeof saveNativeShellLocale; matchesLocale: typeof matchesNativeShellLocale };
   }
 }
 
@@ -61,7 +63,6 @@ let snapshot: NativeOfflineLibrarySnapshot | null = null;
 let items: Summary[] = [];
 let bytes = 0;
 let locale: "id" | "en" = document.documentElement.lang === "en" ? "en" : "id";
-let localeChosenByUser = false;
 let section: Section | null = null;
 let selectedCourse: string | null = null;
 let expired = false;
@@ -85,13 +86,19 @@ function node<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", tex
 function action(text: string, onClick: () => void | Promise<void>, className = "offline-v2-text-button"): HTMLButtonElement {
   const el = node("button", className, text); el.type = "button"; el.addEventListener("click", () => { void onClick(); }); return el;
 }
-function formatBytes(value: number): string { return value < 1024 * 1024 ? `${Math.max(1, Math.round(value / 1024))} KB` : `${(value / 1024 / 1024).toFixed(1)} MB`; }
+function number(value: number, maximumFractionDigits = 0): string {
+  return new Intl.NumberFormat(locale, { maximumFractionDigits }).format(value);
+}
+function formatBytes(value: number): string { return value < 1024 * 1024 ? `${number(Math.max(1, value / 1024))} KB` : `${number(value / 1024 / 1024, 1)} MB`; }
 function date(value: number): string { return new Intl.DateTimeFormat(locale === "id" ? "id-ID" : "en-GB", { dateStyle: "medium", timeStyle: "short" }).format(value); }
 function empty(title: string, description?: string): HTMLElement {
   const block = node("div", "offline-v2-empty"); block.append(node("strong", "", title)); if (description) block.append(node("p", "", description)); return block;
 }
-function readingFor(materialId: string): Summary | undefined { return items.find(item => item.materialId === materialId); }
+function readingFor(courseId: string, materialId: string): Summary | undefined {
+  return items.find(item => item.courseId === courseId && item.materialId === materialId);
+}
 function openReading(item: Summary): void {
+  if (!currentScope || currentScope.locale !== locale || item.scopeKey !== currentScope.scopeKey) return;
   activeKey = item.key; activeVersion = item.contentVersion ?? null;
   window.dispatchEvent(new CustomEvent("zyx:offline-open-reading", { detail: { key: item.key } }));
 }
@@ -102,9 +109,11 @@ async function refreshNative(): Promise<void> {
   isRendering = true;
   try {
     const [library, readings] = await Promise.all([bridge.getLibrary(), bridge.listReadings()]);
-    snapshot = visibleOfflineLibrary(library.snapshot ?? null); expired = Boolean(library.expired);
+    const current = library.snapshot?.scopeKey === currentScope?.scopeKey ? library.snapshot : null;
+    snapshot = visibleOfflineLibrary(current ?? null); expired = Boolean(library.expired);
     const courseIds = new Set(snapshot?.courses.map(course => course.id));
-    items = (readings.items ?? []).filter(item => courseIds.has(item.courseId ?? "") && (item.accessValidUntil ?? 0) > Date.now());
+    items = (readings.items ?? []).filter(item => item.scopeKey === currentScope?.scopeKey
+      && courseIds.has(item.courseId ?? "") && (item.accessValidUntil ?? 0) > Date.now());
     bytes = readings.totalBytes ?? 0;
     if (expiryTimer) clearTimeout(expiryTimer);
     if (snapshot) {
@@ -131,20 +140,22 @@ function showReaderUpdate(item: Summary): void {
 }
 async function sync(): Promise<void> {
   if (!controller || syncing) return;
+  const active = controller;
   if (navigator.onLine === false) { error = "network"; render(); return; }
   syncing = true; error = null; render();
-  try { await controller.sync(); lastCheck = Date.now(); await refreshNative(); }
-  catch { error = "network"; }
-  finally { syncing = false; render(); }
+  try { await active.sync(); if (active === controller) { lastCheck = Date.now(); await refreshNative(); } }
+  catch { if (active === controller) error = "network"; }
+  finally { if (active === controller) { syncing = false; render(); } }
 }
 async function saveMaterial(material: NativeOfflineLibrarySnapshot["materials"][number]): Promise<void> {
   if (!controller || navigator.onLine === false) return;
+  const active = controller;
   syncing = true; render();
   try {
-    await controller.refreshResource({ kind: material.kind === "diktat" ? "diktat" : "article", id: material.id, courseId: material.courseId }, { pinned: true });
-    await refreshNative();
-  } catch { error = "storage"; }
-  finally { syncing = false; render(); }
+    await active.refreshResource({ kind: material.kind === "diktat" ? "diktat" : "article", id: material.id, courseId: material.courseId }, { pinned: true });
+    if (active === controller) await refreshNative();
+  } catch { if (active === controller) error = "storage"; }
+  finally { if (active === controller) { syncing = false; render(); } }
 }
 function storageRow(item: Summary): HTMLElement {
   const copy = OFFLINE_LIBRARY_COPY[locale];
@@ -182,10 +193,14 @@ function clearDialog(): void {
 const desktopNavigation = matchMedia("(min-width: 768px)");
 let navigationState = "";
 function render(): void {
+  const matches = currentScope?.locale === locale;
+  renderLibrary(matches ? snapshot : null, matches ? items : [], matches ? bytes : 0, matches);
+}
+function renderLibrary(snapshot: NativeOfflineLibrarySnapshot | null, visibleItems: Summary[], bytes: number, matches: boolean): void {
   const nextNavigationState = JSON.stringify([locale, desktopNavigation.matches, snapshot?.courses.map(({ id, title }) => [id, title])]);
   if (nextNavigationState !== navigationState) {
     navigationState = nextNavigationState;
-    mountNativeStudentNavigation(locale, desktopNavigation.matches, snapshot, (query) => items
+    mountNativeStudentNavigation(locale, desktopNavigation.matches, snapshot, (query) => (currentScope?.locale === locale ? items : [])
       .filter(item => (item.accessValidUntil ?? 0) > Date.now() && item.title.toLocaleLowerCase(locale).includes(query.trim().toLocaleLowerCase(locale)))
       .map(item => ({ title: item.title, open: () => openReading(item) })));
   }
@@ -215,11 +230,11 @@ function render(): void {
   });
   controls.append(select);
   const syncButton = action(copy.sync, sync, "btn btn-outline");
-  syncButton.disabled = syncing || !controller || navigator.onLine === false;
+  syncButton.disabled = syncing || !controller || !matches || navigator.onLine === false;
   controls.append(syncButton);
   panel.append(controls);
   root.append(panel);
-  if (syncing || expired || error) {
+  if (matches && (syncing || expired || error)) {
     const status = node("p", "offline-v2-notice", syncing ? copy.syncing : expired ? copy.expired : error === "storage" ? copy.storageFailed : error === "access" ? copy.unavailable : copy.syncFailed);
     status.setAttribute("role", "status");
     root.prepend(status);
@@ -230,16 +245,16 @@ function render(): void {
   const chosen = snapshot?.courses.find(course => course.id === selectedCourse);
   contentHead.append(node("h2", "", chosen?.title ?? copy[section]));
   if (selectedCourse) contentHead.append(action(copy.allCourses, () => { selectedCourse = null; render(); }));
-  else contentHead.append(node("span", "offline-v2-count", section === "courses" ? String(snapshot?.courses.length ?? 0) : ""));
+  else contentHead.append(node("span", "offline-v2-count", section === "courses" ? number(snapshot?.courses.length ?? 0) : ""));
   content.append(contentHead);
-  if (!snapshot && section !== "storage") {
+  if (!matches || (!snapshot && section !== "storage")) {
     content.append(empty(copy.emptyTitle, copy.emptyBody));
   } else if (section === "courses") {
     const list = node("ul", "offline-v2-list");
     if (selectedCourse) {
       const materials = snapshot!.materials.filter(item => item.courseId === selectedCourse && item.kind !== "video");
       for (const material of materials) {
-        const saved = readingFor(material.id);
+        const saved = readingFor(material.courseId, material.id);
         const row = node("li", "offline-v2-row");
         row.append(node("span", "offline-v2-symbol", material.kind === "diktat" ? "D" : "Aa"));
         const main = node("div", "offline-v2-row-main");
@@ -254,7 +269,7 @@ function render(): void {
         const row = node("li", "offline-v2-row"); row.append(node("span", "offline-v2-symbol", course.code?.slice(0,2) ?? "M"));
         const button = action("", () => { selectedCourse = course.id; render(); }, "offline-v2-row-main");
         const count = snapshot!.materials.filter(item => item.courseId === course.id).length;
-        button.append(node("p", "offline-v2-row-title", course.title), node("p", "offline-v2-row-meta", `${count} ${copy.items} · ${items.filter(item => item.courseId === course.id).length} ${copy.saved.toLowerCase()}`));
+        button.append(node("p", "offline-v2-row-title", course.title), node("p", "offline-v2-row-meta", `${number(count)} ${copy.items} · ${number(visibleItems.filter(item => item.courseId === course.id).length)} ${copy.saved.toLocaleLowerCase(locale)}`));
         row.append(button, action(copy.open, () => { selectedCourse = course.id; render(); })); list.append(row);
       }
       if (!snapshot!.courses.length) content.append(empty(copy.noCourses, copy.emptyBody));
@@ -281,10 +296,29 @@ function render(): void {
     const storage = node("div", "offline-v2-storage"); const values = node("div", "offline-v2-storage-meta"); values.append(node("strong", "", formatBytes(bytes)), node("span", "", `${copy.of} ${formatBytes(snapshot?.policy.maxBytes ?? 100 * 1024 * 1024)}`)); storage.append(values);
     const meter = node("meter"); meter.min = 0; meter.max = snapshot?.policy.maxBytes ?? 100 * 1024 * 1024; meter.value = bytes; meter.setAttribute("aria-label", copy.usage); storage.append(meter, node("p", "offline-v2-meta", copy.pinnedHelp));
     if (snapshot?.accessValidUntil) storage.append(node("p", "offline-v2-meta", `${copy.accessUntil} ${date(snapshot.accessValidUntil)}`));
-    content.append(storage); const list = node("ul", "offline-v2-list"); for (const item of items) list.append(storageRow(item)); content.append(list);
-    if (snapshot || items.length) content.append(action(copy.clear, clearDialog)); else content.append(empty(copy.emptyReadings));
+    content.append(storage); const list = node("ul", "offline-v2-list"); for (const item of visibleItems) list.append(storageRow(item)); content.append(list);
+    if (snapshot || visibleItems.length) content.append(action(copy.clear, clearDialog)); else content.append(empty(copy.emptyReadings));
   }
   panel.append(content);
+}
+
+function configureSync(): void {
+  const scope = currentScope?.locale === locale ? currentScope : null;
+  if (scope && controller) return;
+  controller?.dispose();
+  controller = null;
+  syncing = false;
+  setOfflineScope(scope);
+  if (!scope) { render(); return; }
+  const ready = hydrateNativeOfflineReadings(scope).catch(() => { error = "storage"; render(); });
+  const next = createOfflineSyncController({
+    scope, fetcher: nativeFetcher(scope), initialSnapshot: snapshot ?? undefined,
+    ready,
+    onSnapshot: value => { if (controller === next) { error = value.syncError ?? null; void refreshNative(); } },
+  });
+  controller = next;
+  render();
+  if (navigator.onLine !== false) void sync();
 }
 
 async function initialize(): Promise<void> {
@@ -293,27 +327,23 @@ async function initialize(): Promise<void> {
     const initial = await bridge.getLibrary(); snapshot = initial.snapshot ?? null; expired = Boolean(initial.expired);
     const identity = snapshot ?? initial.identity;
     if (identity?.userId && identity.environment && (identity.locale === "id" || identity.locale === "en")) {
-      currentScope = createOfflineScope(identity.userId, identity.environment, identity.locale); setOfflineScope(currentScope);
-      if (!localeChosenByUser) {
-        locale = identity.locale;
-        document.getElementById(locale === "id" ? "lang-id" : "lang-en")?.click();
-      }
+      currentScope = createOfflineScope(identity.userId, identity.environment, identity.locale);
+      if (!savedNativeShellLocale(identity.environment)) document.getElementById(`lang-${identity.locale}`)?.click();
       await refreshNative();
-      await hydrateNativeOfflineReadings(currentScope);
-      controller = createOfflineSyncController({ scope: currentScope, fetcher: nativeFetcher(currentScope), initialSnapshot: snapshot ?? undefined, onSnapshot: next => { snapshot = next; error = next.syncError ?? null; void refreshNative(); } });
-      render();
-      if (navigator.onLine !== false) void sync();
+      configureSync();
     } else { await refreshNative(); }
   } catch { error = "storage"; render(); }
 }
 
 let resolveReady!: () => void;
 window.zyxNativeStartup = runNativeStartup;
-window.zyxOfflineShell = { ready: new Promise(resolve => { resolveReady = resolve; }), refresh: refreshNative };
+window.zyxOfflineShell = { ready: new Promise(resolve => { resolveReady = resolve; }), refresh: refreshNative,
+  locale: nativeShellLocale, selectLocale: saveNativeShellLocale,
+  matchesLocale: (record, origin, language) => record.scopeKey === currentScope?.scopeKey && matchesNativeShellLocale(record, origin, language) };
 // The inline shell installs its locale and reader handlers after this bundle.
 // Wait for those handlers, while keeping server work outside the launch gate.
 const start = () => {
-  if (!localeChosenByUser) locale = document.documentElement.lang === "en" ? "en" : "id";
+  locale = document.documentElement.lang === "en" ? "en" : "id";
   render();
   void initialize().finally(resolveReady);
 };
@@ -350,7 +380,14 @@ window.addEventListener("keydown", event => {
   search.click();
 });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { void refreshNative(); if (Date.now() - lastCheck > 15_000) void sync(); } });
-for (const lang of ["id", "en"] as const) document.getElementById(`lang-${lang}`)?.addEventListener("click", event => { if (event.isTrusted) localeChosenByUser = true; locale = lang; render(); });
+for (const lang of ["id", "en"] as const) document.getElementById(`lang-${lang}`)?.addEventListener("click", event => {
+  if (locale === lang) return;
+  locale = lang;
+  selectedCourse = null;
+  if (activeKey) window.dispatchEvent(new Event("zyx:offline-lock-reader"));
+  if (event.isTrusted) configureSync();
+  else render();
+});
 setInterval(() => {
   if (document.visibilityState !== "visible") return;
   if (snapshot && snapshot.accessValidUntil <= Date.now()) { void refreshNative(); }

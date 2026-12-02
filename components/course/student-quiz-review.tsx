@@ -33,11 +33,17 @@ export type StudentReviewQuestion = {
   gradedCorrect?: boolean;
 };
 
-function formatDuration(seconds: number | null) {
-  if (seconds == null) return "-";
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return m > 0 ? `${m} menit ${s} detik` : `${s} detik`;
+function formatDuration(durationSeconds: number | null) {
+  if (durationSeconds == null) return "-";
+  const minutes = Math.floor(durationSeconds / 60);
+  const seconds = durationSeconds % 60;
+  return (
+    <TranslatedText
+      namespace="learning"
+      messageKey={minutes > 0 ? "quizTake.durationMinutesSeconds" : "quizTake.durationSeconds"}
+      values={{ minutes, seconds }}
+    />
+  );
 }
 
 export function StudentQuizReview({
@@ -158,15 +164,6 @@ export function StudentQuizReview({
           ? "correct"
           : "incorrect";
 
-    const statusLabel =
-      qType === "essay"
-        ? isEssayPending
-          ? "Menunggu Koreksi"
-          : "Telah Dinilai"
-        : isCorrect
-          ? "Benar"
-          : "Salah";
-
     return {
       id: q.id,
       order: idx + 1,
@@ -176,7 +173,6 @@ export function StudentQuizReview({
       questionType: qType as FocusedReviewQuestion["questionType"],
       difficulty: q.difficulty,
       status,
-      statusLabel,
       options: q.options,
       studentSelectedIndices: studentSelected,
       correctIndices,
@@ -205,7 +201,7 @@ export function StudentQuizReview({
             studentSelected
               .map((i) => q.options[i])
               .filter(Boolean)
-              .join("; ") || "(tidak menjawab)"
+              .join("; ")
           }
         />
       ) : undefined,
@@ -223,7 +219,6 @@ export function StudentQuizReview({
       questionType: qType as FocusedReviewQuestion["questionType"],
       difficulty: q.difficulty,
       status: "study",
-      statusLabel: "Mode Belajar",
       options: q.options,
       correctIndices: q.correct_indices ?? [],
       acceptableAnswers: q.acceptable_answers,
@@ -278,7 +273,7 @@ export function StudentQuizReview({
     <>
       {targetAttempt && !discussionAvailable && (
         <p className="text-body-sm text-muted-foreground">
-          Pembahasan tidak tersedia saat ini.
+          <TranslatedText namespace="learning" messageKey="quizTake.discussionUnavailable" />
         </p>
       )}
       {!targetAttempt && !isDirectPreview && (
@@ -287,7 +282,7 @@ export function StudentQuizReview({
             <TranslatedText namespace="learning" messageKey="quizTake.fullDiscussion" />
           </h3>
           <p className="mt-1 text-body-sm text-brand-primary/80">
-            Anda tidak mengerjakan kuis ini. Berikut adalah seluruh kumpulan soal yang mungkin muncul pada kuis ini beserta penjelasannya.
+            <TranslatedText namespace="learning" messageKey="quizTake.unattemptedReview" />
           </p>
         </div>
       )}
@@ -343,9 +338,9 @@ export function StudentQuizReview({
           isDirectPreview={isDirectPreview}
           leaderboardEligible={resolvedLeaderboardEligible}
           startActionHref={startActionHref}
-          startActionLabel="Kerjakan Kuis"
-          answeredSectionTitle="Soal yang Anda Kerjakan"
-          unseenSectionTitle="Soal Lainnya dalam Bank Soal"
+          startActionLabel={<TranslatedText namespace="learning" messageKey="quizTake.takeQuiz" />}
+          answeredSectionTitle={<TranslatedText namespace="learning" messageKey="quizTake.answeredQuestions" />}
+          unseenSectionTitle={<TranslatedText namespace="learning" messageKey="quizTake.unseenQuestions" />}
         />
       </Reveal>
       </div>

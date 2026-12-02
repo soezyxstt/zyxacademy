@@ -19,6 +19,14 @@ The hierarchy is acyclic and limited to three levels. Sibling order and slug are
 
 Every Idea belongs to exactly one primary learning section. Supporting membership is optional. Every referenced Idea and source chunk must exist in the bundle. Review exposes both the pedagogical order and all source mappings, so authoring may reorder material without losing traceability.
 
+## Indonesian and English presentation
+
+Author both languages in new drafts. Ideas, difficulty metadata, learning sections and relations accept optional `translations.en` on the node that owns the text. Use `canonicalStatement` and `conciseExplanation` on an Idea, `rationale` on its `difficultyMetadata`, `title` and `learningObjective` on a learning section, and `explanation` on a relation. An omitted English field falls back to its Indonesian field. Keep one copy of LaTeX, classifications, source documents, exact quotes, offsets and provenance. Course, chapter and concept names use their existing catalog records.
+
+To add English to a stored V2 or V3 release, fork the stored artifact and set `translations` on its existing `idea`, `learning_section` or `relation` ID. For example, set `translations` to `{ "en": { "canonicalStatement": "Velocity is displacement per unit of time." } }`. For a rationale, set `difficultyMetadata.translations`. Idea V2 preserves its installed profile and allows English presentation edits through flexible revision. Existing Indonesian-only drafts and archives remain valid.
+
+The full artifact checksum and reviewed item evidence cover the English text. An English-only revision preserves the canonical Idea version, semantic hash and generation hash, so published Products retain their current Idea pins. Review both languages against the same source before publishing the exact revision. Published Idea discovery matches both languages and returns English overlays when stored. Concept Explorer, mastery and study paths read published Idea labels and explanations in the learner's locale.
+
 ## Validation and editing
 
 The ZIP, strict unknown field, deterministic checksum, source grounding, provenance, and relation cycle boundaries from V2 remain in force. V3 additionally validates learning section hierarchy, depth, slug, ordering, Idea coverage, and source chunk references.

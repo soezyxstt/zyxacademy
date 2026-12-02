@@ -19,6 +19,8 @@ Author `zyx_original` questions for a locked course and chapter using `question-
 
 Send one `draftJson` string shaped as `question-bank-draft.v2`, with a stable `draftId` and stable IDs in `questions`. Use the current `outputs.quizDraft.draftExample`; do not reconstruct Product manifests, hashes, draftKey or admin mutation controls. The server accepts at most 500 questions per draft and 8 MiB of draft JSON. Use smaller focused batches when easier to review.
 
+Write both Indonesian and English by default. Add `english: { prompt, options, explanation }` alongside Indonesian fields. Align English options with the same canonical option count and order. Use `null` for a fallback slot. Keep answers, accepted values, option positions, and sources stable. The English prompt follows the same answer-disclosure rules as Indonesian.
+
 Every question requires published Ideas in the locked course and chapter, without duplicate IDs, exactly one `primary`, and positive weights summing to 1 within `1e-6`. Other link roles are `supporting` and `required`. The server checks live scope and publication state again; drafts or unpublished Idea replacements cannot satisfy the link.
 
 | `questionType` | Answer fields |
@@ -42,9 +44,9 @@ For `interactive_document`, pass metadata in the fence and `visualAssets` separa
 
 Call `assessment.validate_quiz_draft` with `runToken`, `draftJson`, `bootstrapToken` and assets when required. Resolve blocking issues and inspect relevant warnings, then call `assessment.submit_quiz_draft` with the same reviewed content under `authoring:stage` and the existing task authorization. Record returned question IDs and actual counts/status.
 
-Submission uses stable question identity within the run. If its response is lost, read the bank before replaying the unchanged run, IDs and content; never change IDs to bypass a conflict. For an intended edit, call `assessment.update_question` with `questionId`, `question`, `ideaLinks`, active tokens and assets when needed. Only `zyx_original` questions in `draft` or `in_review` may be updated; review resets to `generated`. Published, retired and historical records remain immutable in this tool. Do not invent `expectedRevision` or admin `requestKey` fields for it.
+Submission uses stable question identity within the run. If its response is lost, read the bank before replaying the unchanged run, IDs and content; never change IDs to bypass a conflict. For an intended edit, call `assessment.update_question` with `questionId`, `question`, `ideaLinks`, active tokens and assets when needed. Omit `english` to retain translations of unchanged base text, send the full intended overlay to replace it, or send null to clear it. Only `zyx_original` questions in `draft` or `in_review` may be updated; review resets to `generated`. Published, retired and historical records remain immutable in this tool. Do not invent `expectedRevision` or admin `requestKey` fields for it.
 
-Validation and staging do not authorize publication. Original questions require the available Admin review/publication path. If quiz assembly is separately requested, use `quiz.list`/`quiz.get` before `quiz.create`, `quiz.update` or `quiz.set_questions`, with their actual schemas and bootstrap requirements. Explicit container status `draft` or `published` must match user authorization and does not bypass question eligibility.
+Validation and staging do not authorize publication. Original questions require the available Admin review/publication path. If quiz assembly is separately requested, use `quiz.list`/`quiz.get` before `quiz.create`, `quiz.update` or `quiz.set_questions`, with their actual schemas and bootstrap requirements. Use `titleEn` for bilingual quiz metadata. Explicit container status `draft` or `published` must match user authorization and does not bypass question eligibility.
 
 ## 6. Fast modular quiz and tryout workflow (Assessment UI-SDK)
 
@@ -56,6 +58,8 @@ For low-friction creation and per-question updates of quizzes (`quizTemplates` +
 | `authoring.list_assessment_questions` | `authoring:read` | Inspect concise question previews (`id`, `order`, `type`, `promptPreview`, `hasExplanation`, `hasExplanationUi`, `hasPromptUi`). Set `includeFull: true` only when full question payloads or UI blocks are needed. |
 | `authoring.upsert_question` | `authoring:stage` | Create or update a single quiz question (with optional `quizTemplateId` attachment) or tryout question (`examId`). Tryout essays optionally support `acceptsFile` (PDF or image); omit it to preserve the setting. Accepts plain markdown `prompt`/`explanation` and/or structured `promptUi`/`explanationUi`. If only UI spec is provided, plain markdown fallback is derived automatically. |
 | `authoring.update_question_explanation` | `authoring:stage` | Update or patch ONLY a single question's explanation by `questionId` (`kind` auto-detected if omitted). Never touches `prompt`, `options`, `correctIndices`, or other questions. |
+
+For new quizzes and tryouts, supply `titleEn` and each question’s `english` overlay. Read the existing assessment ID and `includeFull: true` before updating translations in place. Keep any other English question fields in an explicit replacement overlay. To edit only the English explanation use `authoring.update_question_explanation` with `english: { explanation }` or `english: null` to clear that field. Use the existing stage/read scopes and publication scope when explicitly publishing.
 
 ### Assessment UI-SDK v1 block catalog (`promptUi` and `explanationUi`)
 

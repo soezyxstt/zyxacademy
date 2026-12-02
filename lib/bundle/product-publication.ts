@@ -9,6 +9,8 @@ import { productVersionId, STANDALONE_FLASHCARD_SET_PREFIX } from "./product-ide
 import { productEntityHash } from "./product-bundle-v2";
 import { legacyArticlePublicMarkdown } from "@/lib/materials/legacy-article-public";
 import { articleIndexableMarkdown } from "@/lib/articles/structured-read-model";
+import { localizeContentPresentation } from "@/lib/materials/content-translations";
+import { resolveQuestionEnglish } from "@/lib/asesmen/english";
 import { createHash } from "node:crypto";
 import { flattenArticleParts } from "@/lib/materials/article-parts";
 import { and, eq, inArray, ne, or } from "drizzle-orm";
@@ -16,6 +18,7 @@ import { db } from "@/db";
 import {
   aiQuestionBank,
   artikel,
+  asesmen,
   codingProblems,
   artikelIde,
   auditMutasi,
@@ -59,7 +62,7 @@ import { canonicalNamespaceForProductType } from "@/lib/vectorize/outbox";
 import type { CanonicalEntityType, CanonicalNamespace } from "@/lib/vectorize/contracts";
 import { resolveBundleIdentity } from "./attribution";
 import { parseStagedProductBundle, getProductBundleImport, productBundleLifecycleStatus } from "./product-staging";
-import { deterministicProductSerialization, findInvalidProductDependency, hasProductBundleDependencyBlock, productInteractiveDocuments, type ProductDependency, type ProductEntity } from "./product-validator";
+import { deterministicProductSerialization, findInvalidProductDependency, hasProductBundleDependencyBlock, productInteractiveDocuments, productQuestionEnglish, type ProductDependency, type ProductEntity } from "./product-validator";
 import { z } from "zod";
 import { productV4ReviewContextShape, validateProductV4ReviewContext } from "./product-v4-review";
 import { QUALITY_POLICY_VERSION, pedagogicRubricItemSchema } from "@/lib/materials/quality-policy";
@@ -172,12 +175,15 @@ function productOwnershipKey(product: ProductEntity): string {
 
 // Some authored fields are not materialized in the canonical tables. The
 // staged item hash binds those fields to the complete original product.
-async function requireMatchingPublishedProduct(tx: Tx, product: ProductEntity): Promise<void> {
-  const owners = await tx.select({ hash: itemImporBundle.entityHash }).from(itemImporBundle)
+async function requireMatchingPublishedProduct(tx: Tx, product: ProductEntity, ownerScope?: { courseId: string; version: number }): Promise<void> {
+  const owners = await tx.select({ hash: itemImporBundle.entityHash, courseId: imporBundle.courseId, version: imporBundle.version, type: imporBundle.bundleType }).from(itemImporBundle)
     .innerJoin(imporBundle, eq(itemImporBundle.imporBundleId, imporBundle.id))
     .where(and(eq(itemImporBundle.entityType, product.productType), eq(itemImporBundle.entityId, product.id), eq(itemImporBundle.entityVersion, product.version), eq(itemImporBundle.status, "published"), eq(imporBundle.status, "published")));
   const expectedHash = productEntityHash(product);
-  if (owners.length === 0 || owners.some((owner) => owner.hash !== expectedHash)) throw new Error(`PRODUCT_BUNDLE_VERSION_CONFLICT:${product.id}`);
+  if (owners.length === 0 || owners.some(owner => owner.hash !== expectedHash || (ownerScope &&
+    (owner.courseId !== ownerScope.courseId || owner.version !== ownerScope.version || owner.type !== "product")))) {
+    throw new Error(`PRODUCT_BUNDLE_VERSION_CONFLICT:${product.id}`);
+  }
 }
 
 async function requireIdentity(tx: Tx, identityId: string, code: string): Promise<void> {
@@ -385,7 +391,7 @@ async function insertArticle(tx: Tx, product: Extract<ProductEntity, { productTy
   const articleId = targetId(product);
   const examScope = await resolvePublishedExamScope(tx, product, course.targetId);
   const chapterId = examScope ? null : await resolveChapter(tx, product.chapterId, course.targetId);
-  const [existing] = await tx.select({ id: artikel.id, mataKuliahId: artikel.mataKuliahId, babId: artikel.babId, examScope: artikel.examScope, slug: artikel.slug, title: artikel.title, contentMarkdown: artikel.contentMarkdown, structureStatus: artikel.structureStatus, version: artikel.version, status: artikel.status, sourceHash: artikel.sourceHash, generationHash: artikel.generationHash, creatorId: artikel.creatorId, curatorId: artikel.curatorId }).from(artikel).where(eq(artikel.id, articleId)).limit(1);
+  const [existing] = await tx.select({ id: artikel.id, mataKuliahId: artikel.mataKuliahId, babId: artikel.babId, examScope: artikel.examScope, slug: artikel.slug, title: artikel.title, translations: artikel.translations, contentMarkdown: artikel.contentMarkdown, structureStatus: artikel.structureStatus, version: artikel.version, status: artikel.status, sourceHash: artikel.sourceHash, generationHash: artikel.generationHash, creatorId: artikel.creatorId, curatorId: artikel.curatorId }).from(artikel).where(eq(artikel.id, articleId)).limit(1);
   const baseSlug = product.version === 1 ? product.slug : `${product.slug}-v${product.version}`;
   const [slugOwner] = await tx.select({ id: artikel.id }).from(artikel).where(eq(artikel.slug, baseSlug)).limit(1);
   const slug = slugOwner && slugOwner.id !== articleId
@@ -395,7 +401,10 @@ async function insertArticle(tx: Tx, product: Extract<ProductEntity, { productTy
   const visualMeta = product.visuals && product.visuals.length > 0
     ? `\n\n<!--__ZYX_V3_ARTICLE_VISUALS__:${Buffer.from(JSON.stringify(product.visuals)).toString("base64url")}-->`
     : "";
-  const values = { id: articleId, mataKuliahId: course.targetId, babId: chapterId, examScope, slug, title: product.title, contentMarkdown: `${content}${visualMeta}`, structureStatus: product.sections.length > 0 ? "structured" as const : "legacy_unreviewed" as const, version: product.version, status: "published" as const, sourceHash: product.sourceHash, generationHash: product.generationHash, creatorId: product.creatorId, curatorId: product.curatorId ?? null, publishedAt: now, createdAt: now, updatedAt: now };
+  const translations = !product.sections.length && product.blocks.some(block => block.translations)
+    ? { en: { ...product.translations?.en, contentMarkdown: articleMarkdown(localizeContentPresentation(product, "en")) } }
+    : product.translations ?? null;
+  const values = { id: articleId, mataKuliahId: course.targetId, babId: chapterId, examScope, slug, title: product.title, translations, contentMarkdown: `${content}${visualMeta}`, structureStatus: product.sections.length > 0 ? "structured" as const : "legacy_unreviewed" as const, version: product.version, status: "published" as const, sourceHash: product.sourceHash, generationHash: product.generationHash, creatorId: product.creatorId, curatorId: product.curatorId ?? null, publishedAt: now, createdAt: now, updatedAt: now };
   const articleIdeaValues = product.ideaLinks.map((link) => ({ id: id("artikel-ide", `${articleId}:${link.id}`), artikelId: articleId, ideId: link.id, weight: link.weight }));
 
   const sectionRowId = (sectionId: string) => id("artikel-section", `${articleId}:${sectionId}`);
@@ -428,6 +437,7 @@ async function insertArticle(tx: Tx, product: Extract<ProductEntity, { productTy
         sectionKind: section.kind,
         slug: section.slug,
         title: section.title,
+        translations: section.translations ?? null,
         learningObjective: `${section.learningObjective}${pedagogyMeta}`,
         orderIndex: section.orderIndex,
         estimatedReadingMinutes: Math.max(1, Math.ceil(wordCount / 180)),
@@ -454,6 +464,7 @@ async function insertArticle(tx: Tx, product: Extract<ProductEntity, { productTy
     title: null,
     orderIndex: block.orderIndex,
     content: block.content,
+    translations: block.translations ?? null,
     version: product.version,
     generationHash: product.generationHash,
     status: "published",
@@ -481,6 +492,7 @@ async function insertArticle(tx: Tx, product: Extract<ProductEntity, { productTy
           blockKey: block.id,
           blockType: block.blockType,
           title: block.title ?? null,
+          translations: block.translations ? { en: { title: block.translations.en.title, content: block.translations.en.contentMarkdown } } : null,
           orderIndex: block.orderIndex,
           content: blockContent,
           version: product.version,
@@ -506,10 +518,17 @@ async function insertArticle(tx: Tx, product: Extract<ProductEntity, { productTy
       values.creatorId = existing.creatorId;
       values.curatorId = existing.curatorId;
     }
-    const { publishedAt: _publishedAt, createdAt: _createdAt, updatedAt: _updatedAt, ...articleProjection } = values;
+    const { publishedAt: _publishedAt, createdAt: _createdAt, updatedAt: _updatedAt, translations: authoredTranslations, ...articleProjection } = values;
+    const { translations: liveTranslations, ...liveArticle } = existing;
+    const { title: _authoredTitle, ...authoredTranslatedFields } = authoredTranslations?.en ?? {};
+    const { title: _liveTitle, ...liveTranslatedFields } = liveTranslations?.en ?? {};
+    // The course editor can update the English title of this exact structured
+    // version. Its owners still attest the immutable authored Product above.
+    const matchingTranslations = values.structureStatus === "structured"
+      ? equal(liveTranslatedFields, authoredTranslatedFields) : equal(liveTranslations, authoredTranslations);
     const existingIdeas = await tx.select({ id: artikelIde.id, artikelId: artikelIde.artikelId, ideId: artikelIde.ideId, weight: artikelIde.weight }).from(artikelIde).where(eq(artikelIde.artikelId, articleId));
-    const existingSections = await tx.select({ id: bagianArtikel.id, artikelId: bagianArtikel.artikelId, bagianPembelajaranId: bagianArtikel.bagianPembelajaranId, parentSectionId: bagianArtikel.parentSectionId, sectionKey: bagianArtikel.sectionKey, sectionKind: bagianArtikel.sectionKind, slug: bagianArtikel.slug, title: bagianArtikel.title, learningObjective: bagianArtikel.learningObjective, orderIndex: bagianArtikel.orderIndex, estimatedReadingMinutes: bagianArtikel.estimatedReadingMinutes, version: bagianArtikel.version, status: bagianArtikel.status }).from(bagianArtikel).where(eq(bagianArtikel.artikelId, articleId));
-    const existingBlocks = await tx.select({ id: blokArtikel.id, artikelId: blokArtikel.artikelId, bagianArtikelId: blokArtikel.bagianArtikelId, blockKey: blokArtikel.blockKey, blockType: blokArtikel.blockType, title: blokArtikel.title, orderIndex: blokArtikel.orderIndex, content: blokArtikel.content, version: blokArtikel.version, generationHash: blokArtikel.generationHash, status: blokArtikel.status }).from(blokArtikel).where(eq(blokArtikel.artikelId, articleId));
+    const existingSections = await tx.select({ id: bagianArtikel.id, artikelId: bagianArtikel.artikelId, bagianPembelajaranId: bagianArtikel.bagianPembelajaranId, parentSectionId: bagianArtikel.parentSectionId, sectionKey: bagianArtikel.sectionKey, sectionKind: bagianArtikel.sectionKind, slug: bagianArtikel.slug, title: bagianArtikel.title, translations: bagianArtikel.translations, learningObjective: bagianArtikel.learningObjective, orderIndex: bagianArtikel.orderIndex, estimatedReadingMinutes: bagianArtikel.estimatedReadingMinutes, version: bagianArtikel.version, status: bagianArtikel.status }).from(bagianArtikel).where(eq(bagianArtikel.artikelId, articleId));
+    const existingBlocks = await tx.select({ id: blokArtikel.id, artikelId: blokArtikel.artikelId, bagianArtikelId: blokArtikel.bagianArtikelId, blockKey: blokArtikel.blockKey, blockType: blokArtikel.blockType, title: blokArtikel.title, translations: blokArtikel.translations, orderIndex: blokArtikel.orderIndex, content: blokArtikel.content, version: blokArtikel.version, generationHash: blokArtikel.generationHash, status: blokArtikel.status }).from(blokArtikel).where(eq(blokArtikel.artikelId, articleId));
     const existingBlockIdeas: { id: string; blokArtikelId: string; ideId: string }[] = [];
     const existingBlockSources: { id: string; blokArtikelId: string; sumberMateriId: string; sourceVersion: number; sourceChecksum: string; excerptIds: string[] }[] = [];
     for (const batch of chunksOf(existingBlocks.map((block) => block.id))) {
@@ -518,7 +537,7 @@ async function insertArticle(tx: Tx, product: Extract<ProductEntity, { productTy
     }
     const sections = allSectionValues.map(({ createdAt: _created, updatedAt: _updated, ...section }) => section);
     const blocks = blockValues.map(({ createdAt: _created, updatedAt: _updated, ...block }) => block);
-    if (!equal(existing, articleProjection) || !equal(sortedById(existingIdeas), sortedById(articleIdeaValues)) || !equal(sortedById(existingSections), sortedById(sections)) || !equal(sortedById(existingBlocks), sortedById(blocks)) || !equal(sortedById(existingBlockIdeas), sortedById(blockIdeaValues)) || !equal(sortedById(existingBlockSources), sortedById(blockSourceValues))) throw new Error(`PRODUCT_BUNDLE_VERSION_CONFLICT:${product.id}`);
+    if (!equal(liveArticle, articleProjection) || !matchingTranslations || !equal(sortedById(existingIdeas), sortedById(articleIdeaValues)) || !equal(sortedById(existingSections), sortedById(sections)) || !equal(sortedById(existingBlocks), sortedById(blocks)) || !equal(sortedById(existingBlockIdeas), sortedById(blockIdeaValues)) || !equal(sortedById(existingBlockSources), sortedById(blockSourceValues))) throw new Error(`PRODUCT_BUNDLE_VERSION_CONFLICT:${product.id}`);
     return;
   }
 
@@ -534,8 +553,8 @@ async function insertDiktat(tx: Tx, product: Extract<ProductEntity, { productTyp
   const materialId = targetId(product);
   const examScope = await resolvePublishedExamScope(tx, product, course.targetId);
   const chapterId = examScope ? null : await resolveChapter(tx, product.chapterId, course.targetId);
-  const [existing] = await tx.select({ id: diktatMateri.id, mataKuliahId: diktatMateri.mataKuliahId, babId: diktatMateri.babId, examScope: diktatMateri.examScope, title: diktatMateri.title, contentMarkdown: diktatMateri.contentMarkdown, fileKey: diktatMateri.fileKey, version: diktatMateri.version, status: diktatMateri.status, sourceHash: diktatMateri.sourceHash, generationHash: diktatMateri.generationHash, creatorId: diktatMateri.creatorId, curatorId: diktatMateri.curatorId }).from(diktatMateri).where(eq(diktatMateri.id, materialId)).limit(1);
-  const values = { id: materialId, mataKuliahId: course.targetId, babId: chapterId, examScope, title: product.title, contentMarkdown: product.contentMarkdown, fileKey, version: product.version, status: "published" as const, sourceHash: product.sourceHash, generationHash: product.generationHash, creatorId: product.creatorId, curatorId: product.curatorId ?? null, publishedAt: now, createdAt: now, updatedAt: now };
+  const [existing] = await tx.select({ id: diktatMateri.id, mataKuliahId: diktatMateri.mataKuliahId, babId: diktatMateri.babId, examScope: diktatMateri.examScope, title: diktatMateri.title, translations: diktatMateri.translations, contentMarkdown: diktatMateri.contentMarkdown, fileKey: diktatMateri.fileKey, version: diktatMateri.version, status: diktatMateri.status, sourceHash: diktatMateri.sourceHash, generationHash: diktatMateri.generationHash, creatorId: diktatMateri.creatorId, curatorId: diktatMateri.curatorId }).from(diktatMateri).where(eq(diktatMateri.id, materialId)).limit(1);
+  const values = { id: materialId, mataKuliahId: course.targetId, babId: chapterId, examScope, title: product.title, translations: product.translations ?? null, contentMarkdown: product.contentMarkdown, fileKey, version: product.version, status: "published" as const, sourceHash: product.sourceHash, generationHash: product.generationHash, creatorId: product.creatorId, curatorId: product.curatorId ?? null, publishedAt: now, createdAt: now, updatedAt: now };
   const ideaValues = product.ideaLinks.map((link) => ({ id: id("diktat-ide", `${materialId}:${link.id}`), diktatMateriId: materialId, ideId: link.id, weight: link.weight }));
   if (existing) {
     // An existing canonical version can only be reused with the reviewed PDF.
@@ -560,10 +579,12 @@ async function insertQuestion(tx: Tx, product: Extract<ProductEntity, { productT
   const chapterId = await resolveChapter(tx, product.chapterId, course.targetId);
   const sourceEventName = product.itbSource.eventName.trim();
   const sourceReferenceId = product.itbSource.referenceId;
-  const values = { id: questionId, mataKuliahId: course.targetId, babId: chapterId, questionType: product.questionType, prompt: product.prompt, optionsSnapshot: product.options, origin: "itb_example" as const, sourceEventName, sourceReferenceId, version: product.version, status: "published" as const, difficulty: product.difficulty, cognitiveLevel: product.cognitiveLevel, reasoningPattern: product.reasoningPattern, generationHash: product.generationHash, creatorId: product.creatorId, curatorId: product.curatorId ?? null, publishedAt: now, createdAt: now, updatedAt: now };
-  const [existing] = await tx.select({ id: soal.id, version: soal.version, status: soal.status, generationHash: soal.generationHash, origin: soal.origin, sourceEventName: soal.sourceEventName, sourceReferenceId: soal.sourceReferenceId }).from(soal).where(eq(soal.id, questionId)).limit(1);
+  const optionsSnapshot = product.options.map(({ id, text, isCorrect }) => ({ id, text, isCorrect }));
+  const english = productQuestionEnglish(product);
+  const values = { id: questionId, mataKuliahId: course.targetId, babId: chapterId, questionType: product.questionType, prompt: product.prompt, optionsSnapshot, english, origin: "itb_example" as const, sourceEventName, sourceReferenceId, version: product.version, status: "published" as const, difficulty: product.difficulty, cognitiveLevel: product.cognitiveLevel, reasoningPattern: product.reasoningPattern, generationHash: product.generationHash, creatorId: product.creatorId, curatorId: product.curatorId ?? null, publishedAt: now, createdAt: now, updatedAt: now };
+  const [existing] = await tx.select({ id: soal.id, version: soal.version, status: soal.status, generationHash: soal.generationHash, origin: soal.origin, sourceEventName: soal.sourceEventName, sourceReferenceId: soal.sourceReferenceId, english: soal.english }).from(soal).where(eq(soal.id, questionId)).limit(1);
   if (existing) {
-    if (existing.status !== "published" || existing.version !== values.version || existing.generationHash !== values.generationHash || existing.origin !== values.origin || existing.sourceEventName !== values.sourceEventName || existing.sourceReferenceId !== values.sourceReferenceId) throw new Error(`PRODUCT_BUNDLE_VERSION_CONFLICT:${product.id}`);
+    if (existing.status !== "published" || existing.version !== values.version || existing.generationHash !== values.generationHash || existing.origin !== values.origin || existing.sourceEventName !== values.sourceEventName || existing.sourceReferenceId !== values.sourceReferenceId || !equal(existing.english?.prompt, english?.prompt) || !equal(existing.english?.options, english?.options)) throw new Error(`PRODUCT_BUNDLE_VERSION_CONFLICT:${product.id}`);
   } else await tx.insert(soal).values(values);
   for (const link of product.ideaLinks) await tx.insert(soalIde).values({ id: id("soal-ide", `${questionId}:${link.id}`), soalId: questionId, ideId: link.id, weight: link.weight, role: link.role === "required" ? "required" : link.role === "primary" ? "primary" : "supporting" }).onConflictDoNothing();
   const relations = product.ideaRelations.length > 0
@@ -613,21 +634,22 @@ async function insertQuestion(tx: Tx, product: Extract<ProductEntity, { productT
     acceptableAnswers: [],
     distractorMap: [],
     explanation: "",
+    english,
     reviewStatus: "published" as const,
     reasoningType: product.reasoningPattern,
     createdAt: now,
   };
-  const [existingCompatibility] = await tx.select({ id: aiQuestionBank.id, status: aiQuestionBank.status, reviewStatus: aiQuestionBank.reviewStatus, generationHash: aiQuestionBank.generationHash, origin: aiQuestionBank.origin, sourceEventName: aiQuestionBank.sourceEventName, sourceReferenceId: aiQuestionBank.sourceReferenceId }).from(aiQuestionBank).where(eq(aiQuestionBank.id, questionId)).limit(1);
+  const [existingCompatibility] = await tx.select({ id: aiQuestionBank.id, status: aiQuestionBank.status, reviewStatus: aiQuestionBank.reviewStatus, generationHash: aiQuestionBank.generationHash, origin: aiQuestionBank.origin, sourceEventName: aiQuestionBank.sourceEventName, sourceReferenceId: aiQuestionBank.sourceReferenceId, english: aiQuestionBank.english }).from(aiQuestionBank).where(eq(aiQuestionBank.id, questionId)).limit(1);
   if (existingCompatibility) {
-    if (existingCompatibility.status !== "active" || existingCompatibility.reviewStatus !== "published" || existingCompatibility.generationHash !== compatibilityValues.generationHash || existingCompatibility.origin !== compatibilityValues.origin || existingCompatibility.sourceEventName !== compatibilityValues.sourceEventName || existingCompatibility.sourceReferenceId !== compatibilityValues.sourceReferenceId) throw new Error(`PRODUCT_BUNDLE_QUESTION_BANK_CONFLICT:${product.id}`);
+    if (existingCompatibility.status !== "active" || existingCompatibility.reviewStatus !== "published" || existingCompatibility.generationHash !== compatibilityValues.generationHash || existingCompatibility.origin !== compatibilityValues.origin || existingCompatibility.sourceEventName !== compatibilityValues.sourceEventName || existingCompatibility.sourceReferenceId !== compatibilityValues.sourceReferenceId || !equal(existingCompatibility.english?.prompt, english?.prompt) || !equal(existingCompatibility.english?.options, english?.options)) throw new Error(`PRODUCT_BUNDLE_QUESTION_BANK_CONFLICT:${product.id}`);
   } else await tx.insert(aiQuestionBank).values(compatibilityValues);
 }
 
 async function insertFlashcardSet(tx: Tx, product: Extract<ProductEntity, { productType: "flashcard_set" }>, originalProduct: Extract<ProductEntity, { productType: "flashcard_set" }>, course: { targetId: string }, now: Date): Promise<void> {
   const setId = targetId(product);
   const chapterId = await resolveChapter(tx, product.chapterId, course.targetId);
-  const values = { id: setId, mataKuliahId: course.targetId, babId: chapterId, title: product.title, version: product.version, status: "published" as const, generationHash: product.generationHash, creatorId: product.creatorId, curatorId: product.curatorId ?? null, publishedAt: now, createdAt: now, updatedAt: now };
-  const [existing] = await tx.select({ id: setFlashcard.id, mataKuliahId: setFlashcard.mataKuliahId, babId: setFlashcard.babId, title: setFlashcard.title, version: setFlashcard.version, status: setFlashcard.status, generationHash: setFlashcard.generationHash, creatorId: setFlashcard.creatorId, curatorId: setFlashcard.curatorId }).from(setFlashcard).where(eq(setFlashcard.id, setId)).limit(1);
+  const values = { id: setId, mataKuliahId: course.targetId, babId: chapterId, title: product.title, translations: product.translations ?? null, version: product.version, status: "published" as const, generationHash: product.generationHash, creatorId: product.creatorId, curatorId: product.curatorId ?? null, publishedAt: now, createdAt: now, updatedAt: now };
+  const [existing] = await tx.select({ id: setFlashcard.id, mataKuliahId: setFlashcard.mataKuliahId, babId: setFlashcard.babId, title: setFlashcard.title, translations: setFlashcard.translations, version: setFlashcard.version, status: setFlashcard.status, generationHash: setFlashcard.generationHash, creatorId: setFlashcard.creatorId, curatorId: setFlashcard.curatorId }).from(setFlashcard).where(eq(setFlashcard.id, setId)).limit(1);
   if (existing) {
     if (reusesRevisionProduct(product.productType, product.id, product.version)) {
       values.creatorId = existing.creatorId;
@@ -662,12 +684,12 @@ async function insertFlashcards(tx: Tx, products: readonly Extract<ProductEntity
     }
     cards.push({
       product,
-      values: { id: targetId(product), setFlashcardId: setId, front: product.front, back: product.back, explanation: product.explanation ?? null, version: product.version, status: "published", generationHash: product.generationHash, createdAt: now, updatedAt: now },
+      values: { id: targetId(product), setFlashcardId: setId, front: product.front, back: product.back, explanation: product.explanation ?? null, translations: product.translations ?? null, version: product.version, status: "published", generationHash: product.generationHash, createdAt: now, updatedAt: now },
     });
   }
   const existingRows = [];
   for (const batch of chunksOf(cards.map(({ values }) => values.id))) {
-    existingRows.push(...await tx.select({ id: flashcard.id, setFlashcardId: flashcard.setFlashcardId, front: flashcard.front, back: flashcard.back, explanation: flashcard.explanation, version: flashcard.version, status: flashcard.status, generationHash: flashcard.generationHash }).from(flashcard).where(inArray(flashcard.id, batch)));
+    existingRows.push(...await tx.select({ id: flashcard.id, setFlashcardId: flashcard.setFlashcardId, front: flashcard.front, back: flashcard.back, explanation: flashcard.explanation, translations: flashcard.translations, version: flashcard.version, status: flashcard.status, generationHash: flashcard.generationHash }).from(flashcard).where(inArray(flashcard.id, batch)));
   }
   const existingById = new Map(existingRows.map((row) => [row.id, row]));
   const existingIdeas: { id: string; flashcardId: string; ideId: string; weight: number }[] = [];
@@ -692,13 +714,23 @@ async function insertFlashcards(tx: Tx, products: readonly Extract<ProductEntity
   for (const batch of chunksOf(ideaValues)) await tx.insert(flashcardIde).values(batch);
 }
 
-async function insertBlueprint(tx: Tx, product: Extract<ProductEntity, { productType: "assessment_blueprint" }>, course: { targetId: string }, now: Date): Promise<void> {
+async function insertBlueprint(tx: Tx, product: Extract<ProductEntity, { productType: "assessment_blueprint" }>, originalProduct: ProductEntity, course: { targetId: string; legacyId: string }, now: Date): Promise<void> {
   const blueprintId = targetId(product);
-  const values = { id: blueprintId, mataKuliahId: course.targetId, title: product.title, assessmentType: product.assessmentType, blueprint: { chapterIds: product.chapterIds, questionIds: product.questionIds }, version: product.version, status: "approved" as const, generationHash: product.generationHash, creatorId: product.creatorId, curatorId: product.curatorId ?? null, createdAt: now, updatedAt: now };
-  const [existing] = await tx.select({ id: blueprintAsesmen.id, version: blueprintAsesmen.version, status: blueprintAsesmen.status, generationHash: blueprintAsesmen.generationHash }).from(blueprintAsesmen).where(eq(blueprintAsesmen.id, blueprintId)).limit(1);
-  if (existing) {
-    if (existing.status !== "approved" || existing.version !== values.version || existing.generationHash !== values.generationHash) throw new Error(`PRODUCT_BUNDLE_VERSION_CONFLICT:${product.id}`);
-  } else await tx.insert(blueprintAsesmen).values(values);
+  const values = { id: blueprintId, mataKuliahId: course.targetId, title: product.title, titleEn: product.translations?.en.title ?? null, assessmentType: product.assessmentType, blueprint: { chapterIds: product.chapterIds, questionIds: product.questionIds }, version: product.version, status: "approved" as const, generationHash: product.generationHash, creatorId: product.creatorId, curatorId: product.curatorId ?? null, createdAt: now, updatedAt: now };
+  const [existing] = await tx.select().from(blueprintAsesmen).where(eq(blueprintAsesmen.id, blueprintId)).limit(1).for("update");
+  if (!existing) {
+    await tx.insert(blueprintAsesmen).values(values);
+    return;
+  }
+  await requireMatchingPublishedProduct(tx, originalProduct, { courseId: course.legacyId, version: 2 });
+  const projection = ({ titleEn: _titleEn, createdAt: _createdAt, updatedAt: _updatedAt, ...row }: typeof values | typeof existing) => row;
+  if (!equal(projection(existing), projection(values))) throw new Error(`PRODUCT_BUNDLE_VERSION_CONFLICT:${product.id}`);
+  if (existing.titleEn !== values.titleEn) {
+    // The direct editor can change the live English title of an unlinked V2 blueprint.
+    // Hold the blueprint row lock so an assessment cannot attach during this check.
+    const [linked] = await tx.select({ id: asesmen.id }).from(asesmen).where(eq(asesmen.blueprintAsesmenId, blueprintId)).limit(1);
+    if (linked) throw new Error(`PRODUCT_BUNDLE_VERSION_CONFLICT:${product.id}`);
+  }
 }
 
 /** Read-only readiness probe. Publication repeats these reads under transaction locks. */
@@ -938,7 +970,7 @@ export async function publishProductBundle(input: { importId: string; publishedB
         case "solution_collection": {
           const chapterId = await resolveChapter(tx, product.chapterId, course.targetId);
           if (!chapterId) throw new Error("PRODUCT_V5_CHAPTER_REQUIRED");
-          await tx.insert(solutionCollections).values({ id: targetId(product), productId: product.id, version: product.version, courseId: course.targetId, chapterId, importId: input.importId, title: product.title, content: product.collection, trace: { ideaLinks: product.ideaLinks, sourceRefs: product.sourceRefs, sourceHash: product.sourceHash, dependencies: bundle.dependencies, creatorId: product.creatorId, curatorId: product.curatorId ?? null, bundleChecksum: bundle.checksum }, generationHash: product.generationHash, status: "published", publishedAt: now, updatedAt: now });
+          await tx.insert(solutionCollections).values({ id: targetId(product), productId: product.id, version: product.version, courseId: course.targetId, chapterId, importId: input.importId, title: product.title, translations: product.translations ?? null, content: product.collection, trace: { ideaLinks: product.ideaLinks, sourceRefs: product.sourceRefs, sourceHash: product.sourceHash, dependencies: bundle.dependencies, creatorId: product.creatorId, curatorId: product.curatorId ?? null, bundleChecksum: bundle.checksum }, generationHash: product.generationHash, status: "published", publishedAt: now, updatedAt: now });
           break;
         }
         case "flashcard_set": {
@@ -977,17 +1009,25 @@ export async function publishProductBundle(input: { importId: string; publishedB
           const solutionId = targetId(product);
           const question = products.find((candidate) => candidate.productType === "question" && candidate.id === product.questionId);
           const questionId = question ? targetId(question) : product.questionId;
-          const [existingQuestion] = await tx.select({ id: soal.id }).from(soal).where(eq(soal.id, questionId)).limit(1);
+          const [existingQuestion] = await tx.select({ id: soal.id, options: soal.optionsSnapshot, english: soal.english }).from(soal).where(eq(soal.id, questionId)).limit(1).for("update");
           if (!existingQuestion) throw new Error(`PRODUCT_BUNDLE_SOLUTION_QUESTION_MISSING:${product.id}`);
-          const solutionValues = { id: solutionId, soalId: questionId, version: product.version, content: product.content, status: "published" as const, generationHash: product.generationHash, creatorId: product.creatorId, curatorId: product.curatorId ?? null };
-          const [existingSolution] = await tx.select({ id: pembahasanSoal.id, soalId: pembahasanSoal.soalId, version: pembahasanSoal.version, content: pembahasanSoal.content, status: pembahasanSoal.status, generationHash: pembahasanSoal.generationHash, creatorId: pembahasanSoal.creatorId, curatorId: pembahasanSoal.curatorId }).from(pembahasanSoal).where(eq(pembahasanSoal.id, solutionId)).limit(1);
+          const explanation = product.translations?.en.content;
+          const solutionValues = { id: solutionId, soalId: questionId, version: product.version, content: product.content, english: explanation ? { explanation } : null, status: "published" as const, generationHash: product.generationHash, creatorId: product.creatorId, curatorId: product.curatorId ?? null };
+          const [existingSolution] = await tx.select({ id: pembahasanSoal.id, soalId: pembahasanSoal.soalId, version: pembahasanSoal.version, content: pembahasanSoal.content, english: pembahasanSoal.english, status: pembahasanSoal.status, generationHash: pembahasanSoal.generationHash, creatorId: pembahasanSoal.creatorId, curatorId: pembahasanSoal.curatorId }).from(pembahasanSoal).where(eq(pembahasanSoal.id, solutionId)).limit(1);
           if (existingSolution) {
             if (!equal(existingSolution, solutionValues)) throw new Error(`PRODUCT_BUNDLE_VERSION_CONFLICT:${product.id}`);
           } else await tx.insert(pembahasanSoal).values({ ...solutionValues, publishedAt: now, createdAt: now, updatedAt: now });
-          await tx.update(aiQuestionBank).set({ explanation: product.content }).where(eq(aiQuestionBank.id, questionId));
+          await tx.update(soal).set({ english: resolveQuestionEnglish({ ...existingQuestion.english, explanation }, existingQuestion) }).where(eq(soal.id, questionId));
+          const [bankQuestion] = await tx.select({ options: aiQuestionBank.options, english: aiQuestionBank.english }).from(aiQuestionBank).where(eq(aiQuestionBank.id, questionId)).limit(1).for("update");
+          if (bankQuestion) await tx.update(aiQuestionBank).set({ explanation: product.content, english: resolveQuestionEnglish({ ...bankQuestion.english, explanation }, bankQuestion) }).where(eq(aiQuestionBank.id, questionId));
           break;
         }
-        case "assessment_blueprint": await insertBlueprint(tx, product, course, now); break;
+        case "assessment_blueprint": {
+          const original = bundle.products.find(candidate => candidate.productType === "assessment_blueprint" && candidate.id === product.id && candidate.version === product.version);
+          if (!original || row.version !== 2 || row.courseId !== course.legacyId) throw new Error(`PRODUCT_BUNDLE_VERSION_CONFLICT:${product.id}`);
+          await insertBlueprint(tx, product, original, course, now);
+          break;
+        }
       }
       maybeFail(input.testFailureAfter, product.productType);
     }
@@ -1066,6 +1106,7 @@ export async function publishProductBundle(input: { importId: string; publishedB
       await afterRevisionPublicationCommit(async () => {
         await (await import("@/lib/notifications/send")).notifyCoursePublicationBestEffort({
           kind, id: JSON.stringify([product.productType, product.id]), courseId, url, title: product.title,
+          ...(product.translations?.en.title ? { titleEn: product.translations.en.title } : {}),
         });
       });
     }

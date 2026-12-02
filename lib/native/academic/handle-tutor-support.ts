@@ -2,6 +2,7 @@ import { DISCUSSION_REACTIONS, validDiscussionId, validDiscussionText } from "@/
 import type { DiscussionMention } from "@/lib/discussions/contracts";
 import { tutorMentionInput, validTutorMentionInput, type TutorDiscussionProfile } from "@/packages/academic/tutor-discussion-mentions";
 import { DISCUSSION_IMAGE_MAX_COUNT } from "@/lib/discussions/image-limits";
+import { normalizeLocale } from "@/lib/i18n/locale";
 import { z } from "zod";
 import type {
   TutorDiscussionDetail,
@@ -25,8 +26,9 @@ export type TutorSupportServices = {
   mentions?(userId: string, courseId: string | undefined, threadId: string, search: string): Promise<DiscussionMention[]>;
   profile?(userId: string, courseId: string | undefined, threadId: string, personId: string): Promise<TutorDiscussionProfile>;
   changeDiscussion?(userId: string, courseId: string | undefined, threadId: string, change: TutorDiscussionChange): Promise<void>;
+  live(userId: string, courseId: string, locale?: string): ReturnType<TutorSupportReads["live"]>;
 } & {
-  [Key in keyof Omit<TutorSupportReads, "discussion" | "discussions">]: (
+  [Key in keyof Omit<TutorSupportReads, "discussion" | "discussions" | "live">]: (
     userId: string,
     ...input: Parameters<TutorSupportReads[Key]> extends [...infer Args, AbortSignal] ? Args : never
   ) => ReturnType<TutorSupportReads[Key]>;
@@ -100,7 +102,7 @@ export async function handleTutorSupport(url: URL, parts: string[], services: Tu
       switch (operation) {
         case "materials": return reply(200, await services.materials(userId, id));
         case "videos": return reply(200, await services.videos(userId, id));
-        case "live": return reply(200, await services.live(userId, id));
+        case "live": return reply(200, await services.live(userId, id, normalizeLocale(searchParams.get("locale")) ?? undefined));
         case "discussions": return reply(200, thread
           ? await services.discussion(userId, id, thread, cursor, message)
           : await services.discussions(userId, id, search, cursor, filter));

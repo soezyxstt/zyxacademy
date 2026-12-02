@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
 import Link from "next/link";
 import { LayoutDashboard, Zap } from "lucide-react";
 import { RefreshAnalyticsButton } from "@/components/admin/refresh-analytics-button";
@@ -9,6 +10,7 @@ import type { AdminHomeViewProps } from "@/features/admin-home/model/types";
 import { AdminHomeItemIcon } from "@/features/admin-home/ui/shared/admin-home-icons";
 
 export function AdminHomeDesktop({ failedJobs, categories }: AdminHomeViewProps) {
+  const t = useTranslations("admin.dashboardStats");
   return (
     <div className="space-y-(--section-gap)">
       <AdminPageHeader
@@ -20,10 +22,10 @@ export function AdminHomeDesktop({ failedJobs, categories }: AdminHomeViewProps)
       {failedJobs > 0 && (
         <Alert variant="destructive">
           <Zap className="size-4" aria-hidden />
-          <AlertTitle>{failedJobs} generasi soal gagal</AlertTitle>
+          <AlertTitle>{t("failed", { count: failedJobs })}</AlertTitle>
           <AlertDescription>
             <Link href="/admin/jobs" className="underline underline-offset-4">
-              Tinjau generasi
+              {t("review")}
             </Link>
           </AlertDescription>
         </Alert>

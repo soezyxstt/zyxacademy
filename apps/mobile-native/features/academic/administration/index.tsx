@@ -9,11 +9,13 @@ import { AdministrationNotifications, AdministrationPka } from "./communications
 import { AdministrationGroups, AdministrationTokens, AdministrationUsers } from "./management";
 import { useAdministrationSnapshot, useAdministrationStore } from "./provider";
 import { AdministrationSchedules } from "./schedules";
-import { Action, AdministrationPage, CourseStatus } from "./ui";
+import { Action, AdministrationPage, CourseStatus, useAdministrationTitle } from "./ui";
+import { useAcademicCopy } from "../locale";
 
 export { AdministrationProvider, useAdministrationSnapshot } from "./provider";
 
 function ProtectedAdministrationScreen(props: AcademicScreenProps) {
+  const localize = useAcademicCopy();
   const { path, params, query, actor, scenario, navigate, replace, back } = props;
   const { records, readError, authorized } = useAdministrationSnapshot();
   const store = useAdministrationStore();
@@ -22,18 +24,18 @@ function ProtectedAdministrationScreen(props: AcademicScreenProps) {
   const target = authorized && !readError && redirect?.type === "redirect" ? redirect.target : undefined;
   useEffect(() => { if (target) replace(target); }, [target, replace]);
 
-  const title = route?.title ?? "Administrasi akademik";
+  const title = useAdministrationTitle(route);
   if (!authorized || actor.role !== "admin") return <AdministrationPage title={title} back={back}>
-    <CourseStatus label="Akses admin diperlukan." error />
+    <CourseStatus label={localize("Akses admin diperlukan.", "Admin access is required.")} error />
   </AdministrationPage>;
   if (readError) return <AdministrationPage title={title} back={back}>
-    <CourseStatus label="Data administrasi gagal dimuat." error retry={store.retryRead} />
+    <CourseStatus label={localize("Data administrasi gagal dimuat.", "Could not load administration data.")} error retry={store.retryRead} />
   </AdministrationPage>;
   if (redirect?.type === "redirect") return <AdministrationPage title={title} back={back}>
-    <CourseStatus label="Membuka halaman tujuan…" />
+    <CourseStatus label={localize("Membuka halaman tujuan…", "Opening destination…")} />
   </AdministrationPage>;
   if (!route || redirect?.type === "missing") return <AdministrationPage title={title} back={back}>
-    <CourseStatus label="Halaman atau bundle tidak ditemukan." error />
+    <CourseStatus label={localize("Halaman atau bundle tidak ditemukan.", "Page or bundle not found.")} error />
   </AdministrationPage>;
 
   function content(pattern: AdministrationPattern) {
@@ -53,8 +55,8 @@ function ProtectedAdministrationScreen(props: AcademicScreenProps) {
         const courseReview = params.slug ? `/admin/courses/${encodeURIComponent(params.slug)}/review?tab=${kind}` : "/admin/courses";
         return bundle ? <AdministrationBundleReview key={bundle.id} bundle={bundle} returnToReview={() => replace(courseReview)} /> :
           <>
-            <CourseStatus label={scenario === "empty" ? "Belum ada bundle yang ditinjau." : "Bundle tidak tersedia pada mata kuliah ini."} error={scenario !== "empty"} />
-            <Action label="Kembali ke review materi" onPress={() => replace(courseReview)} />
+            <CourseStatus label={scenario === "empty" ? localize("Belum ada bundle yang ditinjau.", "No bundles to review yet.") : localize("Bundle tidak tersedia pada mata kuliah ini.", "The bundle is unavailable in this course.")} error={scenario !== "empty"} />
+            <Action label={localize("Kembali ke review materi", "Back to material review")} onPress={() => replace(courseReview)} />
           </>;
       }
       default: return null;

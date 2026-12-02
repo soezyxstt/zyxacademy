@@ -1,7 +1,6 @@
 import { z } from "zod";
-import {
-  pkaAnnouncementBodyLimit, pkaAnnouncementTitleLimit, type PkaAnnouncementEdit,
-} from "../../../../packages/academic/pka-announcement-edit";
+import type { PkaAnnouncementEdit } from "../../../../packages/academic/pka-announcement-edit";
+import { pkaAnnouncementTitleSchema, pkaAnnouncementBodySchema, pkaAnnouncementTranslationsSchema } from "@/lib/pka/announcement-validation";
 import type { AnnouncementEditResult } from "./announcement-edit-transaction";
 
 type Viewer = { user: { id: string }; session: { id: string } };
@@ -12,8 +11,9 @@ type Services = {
 };
 
 const bodySchema = z.object({
-  title: z.string().trim().min(1).max(pkaAnnouncementTitleLimit),
-  body: z.string().trim().min(1).max(pkaAnnouncementBodyLimit),
+  title: pkaAnnouncementTitleSchema,
+  body: pkaAnnouncementBodySchema,
+  translations: pkaAnnouncementTranslationsSchema,
   expectedRevision: z.string().regex(/^[a-f0-9]{64}$/),
 }).strict();
 

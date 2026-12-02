@@ -1,3 +1,4 @@
+import type { Locale } from "@/lib/i18n/locale";
 import { db } from "@/db";
 import { user as userTable } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -30,6 +31,7 @@ function formatCategoryName(raw: string): string {
 export async function loadStudentCourseCatalog(
   studentId?: string,
   academicProfile?: { major: string | null; entryYear: number | null },
+  locale: Locale = "id",
 ) {
   let studentMajor = academicProfile?.major ?? null;
   let studentEntryYear = academicProfile?.entryYear ?? null;
@@ -52,7 +54,7 @@ export async function loadStudentCourseCatalog(
     }
   }
 
-  const dbCourses = await listStudentCourses();
+  const dbCourses = await listStudentCourses(locale);
   const TEST_COURSE_IDS = new Set([
     "embed-test-course",
     "miscon-test-course",

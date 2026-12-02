@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 export function useCodingDraft({ courseId, draftKey, learnerId, initialCode, initialStdin = "", localOnly = false }: { courseId: string; draftKey: string; learnerId?: string; initialCode: string; initialStdin?: string; localOnly?: boolean }) {
   const [code, setCode] = useState(initialCode), [stdin, setStdin] = useState(initialStdin);
-  const [saved, setSaved] = useState(""), [ready, setReady] = useState(false);
+  const [saved, setSaved] = useState<"draftConflict" | "savedLocal" | "storageUnavailable" | "saved" | "syncFailed" | null>(null), [ready, setReady] = useState(false);
   const latest = useRef({ code, stdin });
   const [conflicted, setConflicted] = useState(false), [syncTick, setSyncTick] = useState(0);
   const revision = useRef(0), changed = useRef(false), active = useRef(true), conflict = useRef(false);
@@ -22,7 +22,7 @@ export function useCodingDraft({ courseId, draftKey, learnerId, initialCode, ini
       identity.current = localKey;
       revision.current = 0; conflict.current = false; setConflicted(false); setReady(false);
       if (previousOwner !== null || !changed.current) { changed.current = false; setCode(initial.current.code); setStdin(initial.current.stdin); }
-      setSaved("");
+      setSaved(null);
     }
     let cancelled = false;
     let restored = false;
@@ -53,7 +53,7 @@ export function useCodingDraft({ courseId, draftKey, learnerId, initialCode, ini
               const candidate = changed.current ? { ...latest.current, revision: local?.revision ?? 0 } : local;
               const decision = reconcileCodingDraft(candidate, draft);
               revision.current = decision.revision;
-              if (decision.conflict) { conflict.current = true; setConflicted(true); setSaved("Kode di browser berbeda dari kode tersimpan."); }
+              if (decision.conflict) { conflict.current = true; setConflicted(true); setSaved("draftConflict"); }
               if (decision.source === "remote" && !changed.current) { setCode(draft.code); setStdin(draft.stdin); }
               if (local && !decision.conflict && (local.code !== draft?.code || local.stdin !== draft?.stdin)) changed.current = true;
             }
@@ -72,7 +72,7 @@ export function useCodingDraft({ courseId, draftKey, learnerId, initialCode, ini
   }, [courseId, draftKey, learnerId, localKey, localOnly]);
   useEffect(() => {
     if (!ready || !changed.current) return;
-    try { if (localKey) { localStorage.setItem(localKey, JSON.stringify({ code, stdin, revision: revision.current })); if (!conflict.current) setSaved("Tersimpan di perangkat"); } } catch { setSaved("Penyimpanan perangkat tidak tersedia"); }
+    try { if (localKey) { localStorage.setItem(localKey, JSON.stringify({ code, stdin, revision: revision.current })); if (!conflict.current) setSaved("savedLocal"); } } catch { setSaved("storageUnavailable"); }
     if (localOnly || !learnerId || conflict.current) return;
     const scope = requests.current;
     const timer = setTimeout(() => {
@@ -87,7 +87,7 @@ export function useCodingDraft({ courseId, draftKey, learnerId, initialCode, ini
             const failure = await response.json().catch(() => null);
             if (!request.isCurrent()) return;
             if (failure?.code === "ACCOUNT_CHANGED") { scope?.dispose(); return; }
-            conflict.current = true; setConflicted(true); setSaved("Kode di browser berbeda dari kode tersimpan."); return;
+            conflict.current = true; setConflicted(true); setSaved("draftConflict"); return;
           }
           if (!response.ok) return;
           const body = await response.json();
@@ -99,7 +99,7 @@ export function useCodingDraft({ courseId, draftKey, learnerId, initialCode, ini
               if (current) localStorage.setItem(localKey, JSON.stringify({ ...current, revision: revision.current }));
             }
           } catch { /* The remote revision is still authoritative. */ }
-          if (active.current) setSaved("Tersimpan");
+          if (active.current) setSaved("saved");
         } catch { /* Retain local draft while offline. */ }
         finally { request.finish(); }
       });
@@ -118,7 +118,7 @@ export function useCodingDraft({ courseId, draftKey, learnerId, initialCode, ini
       if (!request.isCurrent()) return;
       revision.current = body.draft?.revision ?? 0;
       conflict.current = false; setConflicted(false); changed.current = true; setSyncTick((tick) => tick + 1);
-    } catch { if (request.isCurrent()) setSaved("Draft belum dapat disinkronkan. Kode lokal tetap tersimpan."); }
+    } catch { if (request.isCurrent()) setSaved("syncFailed"); }
     finally { request.finish(); }
   }
   return { code, stdin, saved, conflicted, keepLocal, setCode: (value: string) => { changed.current = true; latest.current.code = value; setCode(value); }, setStdin: (value: string) => { changed.current = true; latest.current.stdin = value; setStdin(value); } };

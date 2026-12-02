@@ -38,6 +38,7 @@ test("admin can create a tryout from the empty state", async ({ page }, testInfo
   await page.getByRole("button", { name: "Tambah Tryout Baru" }).click();
   await expect(page.getByRole("dialog", { name: "Buat Tryout Baru" })).toBeVisible();
   await expect(page.getByLabel("Judul Tryout")).toHaveValue("");
+  await expect(page.getByLabel("Judul bahasa Inggris (opsional)")).toHaveValue("");
   await capture(page, testInfo, `${testInfo.project.name}-tryout-create-dialog`);
   expect(errors).toEqual([]);
 });
@@ -59,7 +60,8 @@ test("admin can manage UTS questions and the essay upload setting", async ({ pag
   await capture(page, testInfo, `${testInfo.project.name}-tryout-question-bank`);
   await page.getByRole("button", { name: "Batal" }).click();
 
-  await page.getByRole("button", { name: "Edit pertanyaan 1" }).click();
+  await page.getByRole("button", { name: "Edit pertanyaan nomor 1" }).click();
+    await page.getByRole("menuitem", { name: "Edit pertanyaan nomor 1" }).click();
   await expect(page.getByRole("switch", { name: "Izinkan siswa mengunggah berkas coretan pendukung (PDF/Gambar)" })).toBeChecked();
   await capture(page, testInfo, `${testInfo.project.name}-tryout-essay-upload-setting`);
 
@@ -93,3 +95,31 @@ test("students can type an essay and see the PDF or image upload control", async
   expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
   expect(errors).toEqual([]);
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`admin can edit the English text of an existing tryout question in ${theme} mode`, async ({ page }, testInfo) => {
+    const errors = watchErrors(page);
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+    const response = await page.goto(`${ROUTE}?view=admin`, { waitUntil: "domcontentloaded" });
+    expect(response?.status()).toBeLessThan(400);
+    await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), theme === "dark");
+
+    await page.getByRole("button", { name: "Kelola Soal" }).click();
+    await page.getByRole("button", { name: "Edit pertanyaan nomor 1" }).click();
+    await page.getByRole("menuitem", { name: "Edit pertanyaan nomor 1" }).click();
+    const trigger = page.getByRole("button", { name: "Terjemahan Inggris (opsional)" });
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await trigger.focus();
+    await trigger.press("Enter");
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    const prompt = page.getByLabel("Soal bahasa Inggris", { exact: true });
+    await expect(prompt).toHaveValue("Calculate the reaction energy change and explain the signs of heat and work.");
+    await expect(page.getByLabel("Penjelasan bahasa Inggris", { exact: true })).toHaveValue("Use the first law of thermodynamics.");
+    await prompt.fill("Calculate the reaction energy change.");
+    await expect(page.getByRole("button", { name: /^Simpan soal$/i })).toBeEnabled();
+    await capture(page, testInfo, `tryout-english-editor-${theme}`);
+    const horizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+    expect(horizontalOverflow).toBe(false);
+    expect(errors).toEqual([]);
+  });
+}

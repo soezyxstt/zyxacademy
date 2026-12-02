@@ -16,6 +16,7 @@ import { SharedDialog } from "../../shared-ui";
 import { Picker } from "../courses/ui";
 import { tutorLiveSocketUrl } from "./live-client";
 import { Empty, Heading, Label, Row, tutorLayout, type TutorTheme } from "./ui";
+import { type AcademicCopy, useAcademicCopy } from "../locale";
 
 const useLiveSocket = createLiveQuizSocketHook({ useCallback, useEffect, useRef, useState });
 const accessDenied = (error: unknown) => error instanceof TutorDataError && [401, 403].includes(error.status);
@@ -29,6 +30,7 @@ export function TutorLiveHostPanel({ data, refresh, ...props }: HostProps & { da
 }
 
 function HostPanel({ host, courseId, data, theme, refresh }: HostProps & { data: TutorLiveData; refresh(): void }) {
+  const localize = useAcademicCopy();
   const { canInteract } = useProtectedInteraction();
   const [room, setRoom] = useState<TutorLiveRoom | null>(null);
   const [status, setStatus] = useState<"checking" | "ready" | "opening" | "check-error" | "open-error" | "source-missing" | "denied">("checking");
@@ -91,30 +93,30 @@ function HostPanel({ host, courseId, data, theme, refresh }: HostProps & { data:
     }
   }
 
-  if (status === "denied") return <Empty theme={theme} title="Akses kuis langsung ditolak" />;
+  if (status === "denied") return <Empty theme={theme} title={localize("Akses kuis langsung ditolak", "Live quiz access denied")} />;
   if (room) return <HostRoom key={room.id} {...{ host, courseId, theme, room }}
     recheck={() => check(room.id)} lostAccess={() => { setRoom(null); setStatus("denied"); }}
     finished={() => check()} />;
-  if (status === "checking") return <Label theme={theme} tone="muted">Memeriksa sesi</Label>;
+  if (status === "checking") return <Label theme={theme} tone="muted">{localize("Memeriksa sesi", "Checking session")}</Label>;
   if (status === "check-error" || status === "open-error") return <>
-    <Label theme={theme} tone="error">{status === "open-error" ? "Status ruang tunggu belum terkonfirmasi." : "Status sesi gagal dimuat."}</Label>
-    <Button theme={theme} variant="outline" style={tutorLayout.action} onPress={() => { if (canInteract()) void check(); }}>Periksa sesi</Button>
+    <Label theme={theme} tone="error">{status === "open-error" ? localize("Status ruang tunggu belum terkonfirmasi.", "Lobby status has yet to be confirmed.") : localize("Status sesi gagal dimuat.", "Could not load session status.")}</Label>
+    <Button theme={theme} variant="outline" style={tutorLayout.action} onPress={() => { if (canInteract()) void check(); }}>{localize("Periksa sesi", "Check session")}</Button>
   </>;
   const ready = status === "ready" || status === "source-missing";
   return <>
-    {status === "source-missing" ? <Label theme={theme} tone="error">Versi soal Python tidak tersedia. Muat ulang daftar atau pilih soal lain.</Label> : null}
+    {status === "source-missing" ? <Label theme={theme} tone="error">{localize("Versi soal Python tidak tersedia. Muat ulang daftar atau pilih soal lain.", "The Python question version is unavailable. Reload the list or choose another question.")}</Label> : null}
     {data.templates.length ? <>
-      <Heading theme={theme} title="Kuis terbit" count={String(data.templates.length)} />
-      {data.templates.map((template) => <Row key={template.id} theme={theme} title={template.title}
-        meta={selectedTemplate?.id === template.id ? "Dipilih" : undefined} onPress={() => {
+      <Heading theme={theme} title={localize("Kuis terbit", "Published quizzes")} count={String(data.templates.length)} />
+      {data.templates.map((template) => <Row key={template.id} theme={theme} title={localize(template.title, template.titleEn?.trim() || template.title)}
+        meta={selectedTemplate?.id === template.id ? localize("Dipilih", "Selected") : undefined} onPress={() => {
           if (!canInteract() || !ready) return;
           setStatus("ready");
           setSelected({ templateId: template.id });
         }} />)}
     </> : null}
-    {problems.length ? <Picker label="Soal Python terbit" testID="tutor-live-coding-picker" disabled={!ready}
+    {problems.length ? <Picker label={localize("Soal Python terbit", "Published Python questions")} testID="tutor-live-coding-picker" disabled={!ready}
       selected={selectedProblem ? problemKey(selectedProblem) : ""}
-      options={problems.map(problem => ({ id: problemKey(problem), label: `${problem.title} · Versi ${problem.version}` }))}
+      options={problems.map(problem => ({ id: problemKey(problem), label: localize(`${problem.title} · Versi ${problem.version}`, `${problem.title} · Version ${problem.version}`) }))}
       onSelect={key => {
         if (!canInteract() || !ready) return;
         const problem = problems.find(item => problemKey(item) === key);
@@ -122,21 +124,21 @@ function HostPanel({ host, courseId, data, theme, refresh }: HostProps & { data:
         setStatus("ready");
         setSelected({ codingProblem: { problemId: problem.problemId, version: problem.version } });
       }} /> : null}
-    {selectedProblem ? <Label theme={theme} tone="muted">5 menit, tanpa batas percobaan. Petunjuk tersedia dan skor terbaik dipakai.</Label> : null}
+    {selectedProblem ? <Label theme={theme} tone="muted">{localize("5 menit, tanpa batas percobaan. Petunjuk tersedia dan skor terbaik dipakai.", "5 minutes, unlimited attempts. Hints are available and the best score counts.")}</Label> : null}
     {data.templates.length || problems.length ? <Button theme={theme} style={tutorLayout.action} testID="tutor-live-open-room" onPress={open}
-      disabled={!hasSelection || !ready} isLoading={status === "opening"}>Buka ruang tunggu</Button> : <Empty theme={theme} title="Belum ada kuis atau soal Python terbit" />}
+      disabled={!hasSelection || !ready} isLoading={status === "opening"}>{localize("Buka ruang tunggu", "Open lobby")}</Button> : <Empty theme={theme} title={localize("Belum ada kuis atau soal Python terbit", "No published quizzes or Python questions yet")} />}
     <Button theme={theme} variant="outline" style={tutorLayout.action} disabled={status === "opening"} onPress={() => {
       if (canInteract() && !request.current) refresh();
-    }}>Muat ulang</Button>
+    }}>{localize("Muat ulang", "Reload")}</Button>
   </>;
 }
 
-const commandLabel: Record<TutorLiveAction, string> = {
-  start: "Mulai kuis",
-  reveal: "Tampilkan jawaban",
-  next: "Soal berikutnya",
-  end: "Akhiri kuis",
-};
+const commandLabel = (localize: AcademicCopy): Record<TutorLiveAction, string> => ({
+  start: localize("Mulai kuis", "Start quiz"),
+  reveal: localize("Tampilkan jawaban", "Reveal answers"),
+  next: localize("Soal berikutnya", "Next question"),
+  end: localize("Akhiri kuis", "End quiz"),
+});
 
 function HostRoom({ host, courseId, theme, room, recheck, lostAccess, finished }: HostProps & {
   room: TutorLiveRoom;
@@ -144,6 +146,7 @@ function HostRoom({ host, courseId, theme, room, recheck, lostAccess, finished }
   lostAccess(): void;
   finished(): void;
 }) {
+  const localize = useAcademicCopy();
   const { canInteract } = useProtectedInteraction();
   const [pending, setPending] = useState<{ phase: string; index: number | undefined } | null>(null);
   const [checkNeeded, setCheckNeeded] = useState(false);
@@ -176,10 +179,10 @@ function HostRoom({ host, courseId, theme, room, recheck, lostAccess, finished }
   const round = state.currentQuestion;
   const coding = room.kind === "coding" || Boolean(round?.coding);
   const label = (action: TutorLiveAction) => {
-    if (coding && action === "start") return "Mulai sesi Python";
-    if (coding && action === "reveal") return "Tampilkan hasil";
-    if (coding && action === "end") return "Akhiri sesi";
-    return commandLabel[action];
+    if (coding && action === "start") return localize("Mulai sesi Python", "Start Python session");
+    if (coding && action === "reveal") return localize("Tampilkan hasil", "Show results");
+    if (coding && action === "end") return localize("Akhiri sesi", "End session");
+    return commandLabel(localize)[action];
   };
   const waiting = pending?.phase === phase && pending.index === round?.questionIndex;
   const connected = synchronized && state.connectionStatus === "connected";
@@ -220,25 +223,25 @@ function HostRoom({ host, courseId, theme, room, recheck, lostAccess, finished }
 
   const board = phase === "ended" ? state.finalBoard : state.top10;
   return <>
-    <Heading theme={theme} title={phase === "ended" ? coding ? "Sesi Python selesai" : "Kuis selesai" : phase === "lobby" ? coding ? "Ruang tunggu Python" : "Ruang tunggu" : "Sesi berlangsung"}
-      count={connected && phase === "lobby" ? `${state.participantCount} peserta` : undefined} />
-    {phase !== "ended" ? <Row theme={theme} title="Kode gabung" meta={room.code} /> : null}
-    {unavailable ? <Label theme={theme} tone="muted">Sesi tidak lagi aktif.</Label> : null}
-    {phase !== "ended" && !connected && !unavailable ? <Label theme={theme} tone="muted">Menghubungkan ke sesi</Label> : null}
+    <Heading theme={theme} title={phase === "ended" ? coding ? localize("Sesi Python selesai", "Python session ended") : localize("Kuis selesai", "Quiz completed") : phase === "lobby" ? coding ? localize("Ruang tunggu Python", "Python lobby") : localize("Ruang tunggu", "Lobby") : localize("Sesi berlangsung", "Session in progress")}
+      count={connected && phase === "lobby" ? localize(`${state.participantCount} peserta`, `${state.participantCount} participants`) : undefined} />
+    {phase !== "ended" ? <Row theme={theme} title={localize("Kode gabung", "Join code")} meta={room.code} /> : null}
+    {unavailable ? <Label theme={theme} tone="muted">{localize("Sesi tidak lagi aktif.", "The session is no longer active.")}</Label> : null}
+    {phase !== "ended" && !connected && !unavailable ? <Label theme={theme} tone="muted">{localize("Menghubungkan ke sesi", "Connecting to session")}</Label> : null}
     {round && phase !== "ended" && connected ? <HostRound theme={theme} locale={host.locale ?? "id"} round={round}
       questionCount={room.questionCount} coding={coding} state={state} /> : null}
     {(connected || phase === "ended") && board.length ? <View>
-      <Heading theme={theme} title="Peringkat" />
+      <Heading theme={theme} title={localize("Peringkat", "Rank")} />
       {board.map((entry) => <Row key={entry.userId} theme={theme} title={`${entry.rank}. ${entry.name}`} meta={String(entry.score)} />)}
     </View> : null}
-    {waiting && checkNeeded ? <Label theme={theme} tone="error">Perubahan sesi belum terkonfirmasi.</Label> : null}
+    {waiting && checkNeeded ? <Label theme={theme} tone="error">{localize("Perubahan sesi belum terkonfirmasi.", "Session changes have yet to be confirmed.")}</Label> : null}
     {phase !== "ended" && (!connected || (waiting && checkNeeded)) ? <Button theme={theme} variant="outline"
-      style={tutorLayout.action} disabled={busy} onPress={() => { if (canInteract()) recheck(); }}>{unavailable ? "Kembali ke kuis" : "Periksa koneksi"}</Button> : null}
+      style={tutorLayout.action} disabled={busy} onPress={() => { if (canInteract()) recheck(); }}>{unavailable ? localize("Kembali ke kuis", "Back to quizzes") : localize("Periksa koneksi", "Check connection")}</Button> : null}
     {nextAction ? <Button theme={theme} style={tutorLayout.action} disabled={!ready} onPress={() => run(nextAction)}>{label(nextAction)}</Button> : null}
     {phase !== "ended" ? <Button theme={theme} variant="outline" style={tutorLayout.action} disabled={!ready}
       onPress={() => { if (canInteract() && ready && !request.current) setConfirmEnd(true); }}>{label("end")}</Button>
-      : <Button theme={theme} style={tutorLayout.action} onPress={finished}>Kembali ke kuis</Button>}
-    <SharedDialog theme={theme} title={`${label("end")}?`} open={confirmEnd && ready} closeLabel="Batal" onDismiss={() => setConfirmEnd(false)}>
+      : <Button theme={theme} style={tutorLayout.action} onPress={finished}>{localize("Kembali ke kuis", "Back to quizzes")}</Button>}
+    <SharedDialog theme={theme} title={`${label("end")}?`} open={confirmEnd && ready} closeLabel={localize("Batal", "Cancel")} onDismiss={() => setConfirmEnd(false)}>
       <Button theme={theme} style={tutorLayout.action} testID="tutor-live-confirm-end" onPress={() => run("end")}>{label("end")}</Button>
     </SharedDialog>
   </>;

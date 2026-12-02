@@ -1,3 +1,4 @@
+import type { Locale } from "@/lib/i18n/locale";
 import { z } from "zod";
 import { requestJson } from "@/lib/query/http";
 import {
@@ -19,10 +20,10 @@ export function saveMaterialReadingProgress(studentId: string, input: MaterialPr
   });
 }
 
-export function generateChapterSummary(studentId: string, chapterId: string) {
+export function generateChapterSummary(studentId: string, chapterId: string, locale?: Locale) {
   return requestJson("/api/student/summarize-chapter", chapterSummaryResultSchema, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-student-id": studentId },
-    body: JSON.stringify({ chapterId: z.string().min(1).parse(chapterId) }),
+    body: JSON.stringify({ chapterId: z.string().min(1).parse(chapterId), locale }),
   });
 }

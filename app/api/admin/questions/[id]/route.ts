@@ -13,6 +13,11 @@ import { QuestionAuthoringError, updateCanonicalQuestion } from "@/lib/question-
 import { deleteAdminQuestionTx } from "@/lib/academic/admin-question-delete";
 import { dispatchVectorSync } from "@/lib/vector-sync-dispatch";
 
+import { z } from "zod";
+import { assertAdmin } from "@/lib/auth/admin-guards-server";
+import { questionEnglishSchema } from "@/lib/asesmen/english";
+import { updateAssessmentQuestionEnglish } from "@/lib/asesmen/question-english-write";
+
 type Context = { params: Promise<{ id: string }> };
 
 function authoringError(error: unknown): NextResponse {
@@ -21,6 +26,36 @@ function authoringError(error: unknown): NextResponse {
   }
   console.error("[Question Authoring] Failed to update question:", error);
   return NextResponse.json({ error: "Gagal memperbarui soal canonical." }, { status: 500 });
+}
+
+const updateEnglishBody = z.strictObject({ english: questionEnglishSchema, expectedRevision: z.string().regex(/^[a-f0-9]{64}$/) }).refine((body) => body.english !== undefined);
+
+export async function PATCH(req: NextRequest, { params }: Context) {
+  let actor: Awaited<ReturnType<typeof assertAdmin>>;
+  try {
+    actor = await assertAdmin();
+  } catch {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+  }
+  const parsed = updateEnglishBody.safeParse(await req.json().catch(() => null));
+  if (!parsed.success || parsed.data.english === undefined) {
+    return NextResponse.json({ error: "INVALID_QUESTION_ENGLISH" }, { status: 400 });
+  }
+  const { id } = await params;
+  const { english, expectedRevision } = parsed.data;
+  try {
+    const result = await db.transaction((tx) => updateAssessmentQuestionEnglish(tx, id, actor.user.id, english, expectedRevision));
+    return result ? NextResponse.json(result) : NextResponse.json({ error: "QUESTION_NOT_FOUND" }, { status: 404 });
+  } catch (error) {
+    if (error instanceof Error && error.message === "ASSESSMENT_ENGLISH_REVISION_CONFLICT") {
+      return NextResponse.json({ error: "REVISION_CONFLICT" }, { status: 409 });
+    }
+    if (error instanceof Error && (error.message === "ASSESSMENT_ENGLISH_OPTION_COUNT_MISMATCH" || error.message.startsWith("QUESTION_VISUAL_"))) {
+      return NextResponse.json({ error: "INVALID_QUESTION_ENGLISH" }, { status: 400 });
+    }
+    console.error("[Question Authoring] Failed to save English translation", error);
+    return NextResponse.json({ error: "SAVE_FAILED" }, { status: 500 });
+  }
 }
 
 export async function PUT(req: NextRequest, { params }: Context) {

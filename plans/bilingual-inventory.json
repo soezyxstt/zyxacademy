@@ -1,7 +1,7 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "date": "2026-10-24",
-  "source": "app/ route tree; detailed evidence in artifacts/bilingual/surface-inventory.json",
+  "source": "Historical October route inventory and the December source scan. Runtime statuses in routes and implementation_snapshot describe the October release candidate.",
   "baseline": {
     "typecheck": {
       "command": "TypeScript check in the archived original worktree",
@@ -8246,8 +8246,8 @@
     },
     {
       "source": "published and user-authored content fields across supported routes",
-      "status": "source_exempt",
-      "evidence": "The plan and route records identify authored academic content, user text, names, and machine contracts as preserved source data.",
+      "status": "catalog_exempt",
+      "evidence": "Canonical and user-authored records are excluded from the interface copy gate. Editable English presentation can be added on the original product or record.",
       "content_types": [
         "Article prose",
         "Diktat PDFs and exports",
@@ -8344,8 +8344,16 @@
     "metadata_browser_subset": {
       "status": "passed_metadata_only_not_full_route_workflows",
       "casesPassed": 8,
-      "viewports": ["mobile 380px", "laptop 1536px"],
-      "routeCandidates": ["/sign-out", "/admin/courses", "/admin/questions", "/manifest.webmanifest"],
+      "viewports": [
+        "mobile 380px",
+        "laptop 1536px"
+      ],
+      "routeCandidates": [
+        "/sign-out",
+        "/admin/courses",
+        "/admin/questions",
+        "/manifest.webmanifest"
+      ],
       "manifestChecks": "Both locales return locale-specific description while retaining id=/, scope=/, standalone display, and stable icon list; start_url is / for Indonesian and /en for English.",
       "evidence": "artifacts/bilingual/visual-production-metadata-final.log"
     },
@@ -8446,6 +8454,280 @@
       "subsequentSourceSnapshotBeforeDocsSha256": "4642103d78b6b6c35125854e2e1dc257e09ae4e2d30abbb3f182c444814959ed",
       "postBuildChanges": "The aggregate pre/post snapshot hashes differ only because `bun run build` runs `scripts/authoring/prepare-web-verification.ts`, regenerating `lib/compute/product-v4-build-runtime.json`; the exact generated-file delta is recorded. Documentation reconciliation followed the build; no app source edits followed it.",
       "evidence": "artifacts/bilingual/production-source-snapshot-final-release-candidate.before.json, artifacts/bilingual/production-source-snapshot-final-release-candidate.after.json, and artifacts/bilingual/production-build-final-release-candidate-delta.json"
+    }
+  },
+  "current_source_audit": {
+    "date": "2026-12-02",
+    "worktree_sample_utc": "14:04",
+    "audit": "docs/audit/bilingual-localization-2026-12-02.md",
+    "report_command": "bun scripts/check-i18n-coverage.ts --json",
+    "snapshot_baseline_ref": "16d3019f006c9c86c82dca9f0d164572a6518421",
+    "regression_baseline": "plans/bilingual-copy-baseline.json",
+    "regression_baseline_occurrences": 243,
+    "new_literal_candidates_in_worktree_sample": 0,
+    "evidence_scope": "Static analysis of recognized presentation and review-only sinks. Runtime language, access, device, content and deployment states are unverified by this analysis.",
+    "reviewed_source_disposition": {
+      "source_resolved": [
+        "Removed the unused legacy StudentGroupsClient after checking tracked callers.",
+        "Localized controls in the fixture-reached Idea Bundle V2, product catalog and V4 pedagogic review panels.",
+        "Localized admin sidebar and Ops AI actions, form editor controls, Tutor switcher, student follow actions, selected marketing examples and Expo internal device diagnostics.",
+        "Confirmed paired copy in current Article visual fallbacks and Expo discussions and spreadsheet export."
+      ],
+      "retained": [
+        "Product and protocol names, standard units, mathematical notation and historical source facsimiles.",
+        "Authored fields, stored form option and grid identities, fixture-only data and existing bilingual branches."
+      ],
+      "remaining_verification": [
+        "Role and account locale precedence, field-specific recovery, pending and retry states, edited content, keyboard and responsive behavior.",
+        "Consumption of Indonesian API and action prose, localized delivery with controlled transports, initial shell HTML, operating system surfaces and installed native packages.",
+        "Editorial completeness and populated runtime evidence in staging and production."
+      ]
+    },
+    "base": {
+      "areas": {
+        "admin-web": {
+          "files": 252,
+          "withFindings": 87,
+          "candidates": 494,
+          "needsConsumptionReview": 130
+        },
+        "auth-web": {
+          "files": 10,
+          "withFindings": 0,
+          "candidates": 0,
+          "needsConsumptionReview": 0
+        },
+        "capacitor": {
+          "files": 3,
+          "withFindings": 1,
+          "candidates": 1,
+          "needsConsumptionReview": 11
+        },
+        "desktop": {
+          "files": 3,
+          "withFindings": 1,
+          "candidates": 1,
+          "needsConsumptionReview": 13
+        },
+        "expo": {
+          "files": 727,
+          "withFindings": 140,
+          "candidates": 2490,
+          "needsConsumptionReview": 0
+        },
+        "native-shared": {
+          "files": 93,
+          "withFindings": 0,
+          "candidates": 0,
+          "needsConsumptionReview": 0
+        },
+        "public-web": {
+          "files": 27,
+          "withFindings": 3,
+          "candidates": 36,
+          "needsConsumptionReview": 0
+        },
+        "server-and-logic": {
+          "files": 1297,
+          "withFindings": 42,
+          "candidates": 0,
+          "needsConsumptionReview": 163
+        },
+        "server-api": {
+          "files": 225,
+          "withFindings": 137,
+          "candidates": 0,
+          "needsConsumptionReview": 709
+        },
+        "shared-web": {
+          "files": 463,
+          "withFindings": 58,
+          "candidates": 241,
+          "needsConsumptionReview": 23
+        },
+        "student-web": {
+          "files": 243,
+          "withFindings": 69,
+          "candidates": 568,
+          "needsConsumptionReview": 87
+        },
+        "tutor-web": {
+          "files": 62,
+          "withFindings": 5,
+          "candidates": 6,
+          "needsConsumptionReview": 82
+        }
+      },
+      "sinks": {
+        "accessibility": 265,
+        "button": 366,
+        "dom": 2,
+        "feedback": 287,
+        "jsx": 2613,
+        "metadata": 3,
+        "review": 1218,
+        "select": 301
+      }
+    },
+    "worktree_sample": {
+      "areas": {
+        "admin-web": {
+          "files": 255,
+          "withFindings": 28,
+          "candidates": 30,
+          "needsConsumptionReview": 125
+        },
+        "auth-web": {
+          "files": 10,
+          "withFindings": 0,
+          "candidates": 0,
+          "needsConsumptionReview": 0
+        },
+        "capacitor": {
+          "files": 3,
+          "withFindings": 1,
+          "candidates": 0,
+          "needsConsumptionReview": 13
+        },
+        "desktop": {
+          "files": 3,
+          "withFindings": 1,
+          "candidates": 0,
+          "needsConsumptionReview": 15
+        },
+        "expo": {
+          "files": 733,
+          "withFindings": 55,
+          "candidates": 105,
+          "needsConsumptionReview": 0
+        },
+        "native-shared": {
+          "files": 94,
+          "withFindings": 0,
+          "candidates": 0,
+          "needsConsumptionReview": 0
+        },
+        "public-web": {
+          "files": 27,
+          "withFindings": 1,
+          "candidates": 3,
+          "needsConsumptionReview": 0
+        },
+        "server-and-logic": {
+          "files": 1321,
+          "withFindings": 45,
+          "candidates": 0,
+          "needsConsumptionReview": 176
+        },
+        "server-api": {
+          "files": 225,
+          "withFindings": 135,
+          "candidates": 0,
+          "needsConsumptionReview": 703
+        },
+        "shared-web": {
+          "files": 467,
+          "withFindings": 28,
+          "candidates": 70,
+          "needsConsumptionReview": 23
+        },
+        "student-web": {
+          "files": 244,
+          "withFindings": 24,
+          "candidates": 33,
+          "needsConsumptionReview": 20
+        },
+        "tutor-web": {
+          "files": 62,
+          "withFindings": 2,
+          "candidates": 2,
+          "needsConsumptionReview": 0
+        }
+      },
+      "sinks": {
+        "accessibility": 5,
+        "button": 36,
+        "feedback": 7,
+        "jsx": 168,
+        "review": 1075,
+        "select": 27
+      }
+    },
+    "route_inventory": {
+      "count": 477,
+      "by_kind": {
+        "error": 1,
+        "global-error": 1,
+        "layout": 23,
+        "loading": 78,
+        "not-found": 1,
+        "page": 146,
+        "route": 226,
+        "template": 1
+      },
+      "by_area": {
+        "admin-web": {
+          "loading": 51,
+          "page": 55,
+          "layout": 9
+        },
+        "auth-web": {
+          "page": 2
+        },
+        "public-web": {
+          "page": 16,
+          "loading": 2,
+          "layout": 3
+        },
+        "server-api": {
+          "route": 217
+        },
+        "shared-web": {
+          "route": 9,
+          "layout": 3,
+          "page": 8,
+          "error": 1,
+          "global-error": 1,
+          "not-found": 1,
+          "template": 1
+        },
+        "student-web": {
+          "page": 48,
+          "loading": 8,
+          "layout": 5
+        },
+        "tutor-web": {
+          "layout": 3,
+          "loading": 17,
+          "page": 17
+        }
+      },
+      "historical_exact_source_matches": 276,
+      "historical_sources_absent": 31,
+      "current_sources_absent_from_historical_inventory": 201,
+      "status": "source_only"
+    },
+    "authored_presentation_contracts": {
+      "product_bundle": {
+        "fields": "Optional node-local translations.en",
+        "source": "docs/bundle/product-bundle-translations.md"
+      },
+      "study_products": {
+        "fields": "Optional translations.en on stable records",
+        "source": "lib/study/presentation.ts"
+      },
+      "assessments": {
+        "fields": "titleEn and question english overlay, ordered option text with fallback",
+        "source": "lib/asesmen/english.ts"
+      },
+      "idea": {
+        "fields": "Optional translations for Ideas, learning sections and relationships",
+        "source": "drizzle-postgres/0056_idea_translations.sql"
+      },
+      "public_publishing": {
+        "fields": "Optional translations for blog articles, forms and important links",
+        "source": "drizzle-postgres/0055_public_content_translations.sql"
+      }
     }
   }
 }

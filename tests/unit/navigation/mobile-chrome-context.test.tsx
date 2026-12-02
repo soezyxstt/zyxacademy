@@ -3,6 +3,11 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { NextIntlClientProvider } from "next-intl";
+import enCommon from "@/messages/en/common.json";
+import enSearch from "@/messages/en/search.json";
+import enUi from "@/messages/en/ui.json";
+import { renderWithMessages } from "../../helpers/render-with-messages";
 import { Home, BookOpen } from "lucide-react";
 import {
   MobileChromeProvider,
@@ -92,7 +97,7 @@ describe("MobileChromeContext state management", () => {
   });
 
   test("renders MobileTopNavbar and MobileBottomNav with required data attributes and aria-current", () => {
-    const html = renderToStaticMarkup(
+    const html = renderWithMessages(
       <MobileChromeProvider>
         <MobileTopNavbar title="Dashboard Siswa" backHref="/dashboard" />
         <MobileBottomNav
@@ -106,6 +111,8 @@ describe("MobileChromeContext state management", () => {
 
     expect(html).toContain("data-mobile-navbar");
     expect(html).toContain("Dashboard Siswa");
+    expect(html).toContain('aria-label="Kembali"');
+    expect(html).toContain('aria-label="Navigasi utama"');
     expect(html).toContain("data-mobile-bottom-nav");
     expect(html).toContain('aria-current="page"');
     expect(html).toContain("Beranda");
@@ -113,8 +120,23 @@ describe("MobileChromeContext state management", () => {
     expect(html).toContain(">3<");
   });
 
-  test("unmounts MobileBottomNav when hidden prop is true", () => {
+  test("localizes fallback navigation names in English", () => {
     const html = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={{ common: enCommon, search: enSearch, ui: enUi }} timeZone="UTC">
+        <MobileChromeProvider>
+          <MobileTopNavbar title="Courses" backHref="/dashboard" />
+          <MobileBottomNav items={[{ id: "home", label: "Home", href: "/dashboard", icon: Home }]} />
+        </MobileChromeProvider>
+      </NextIntlClientProvider>,
+    );
+
+    expect(html).toContain('aria-label="Back"');
+    expect(html).toContain('aria-label="Main navigation"');
+    expect(html).toContain("Search across Zyx");
+  });
+
+  test("unmounts MobileBottomNav when hidden prop is true", () => {
+    const html = renderWithMessages(
       <MobileChromeProvider>
         <MobileBottomNav
           hidden
@@ -129,7 +151,7 @@ describe("MobileChromeContext state management", () => {
   });
 
   test("renders a single authoritative back button on MobileTopNavbar when onBack is provided alongside backHref", () => {
-    const html = renderToStaticMarkup(
+    const html = renderWithMessages(
       <MobileChromeProvider>
         <MobileTopNavbar
           title="Tryout Tengah Semester"
@@ -168,7 +190,7 @@ describe("MobileChromeContext state management", () => {
     expect(resolved.onBack).toBe(onBack);
     expect(resolved.fallbackBackHref).toBe("/tutor/calc-1");
 
-    const pageHeaderHtml = renderToStaticMarkup(
+    const pageHeaderHtml = renderWithMessages(
       <MobileChromeProvider>
         <PageHeader title="Penilaian Tryout" backHref="/tutor/calc-1" backLabel="Kembali" />
       </MobileChromeProvider>
@@ -219,7 +241,7 @@ describe("MobileChromeContext state management", () => {
     expect(resolved.subtitle).toBe("Matematika I (MA1101)");
     expect(resolved.pageActions).toBe(shareNode);
 
-    const html = renderToStaticMarkup(
+    const html = renderWithMessages(
       <MobileChromeProvider>
         <MobileTopNavbar
           title="Cara memilih delta"
@@ -280,7 +302,7 @@ describe("MobileChromeContext state management", () => {
   });
 
   test("renders unified MobileTopNavSearchTrigger and global vector search prompt section", () => {
-    const html = renderToStaticMarkup(
+    const html = renderWithMessages(
       <MobileChromeProvider>
         <MobileTopNavbar
           title="Bank Soal"

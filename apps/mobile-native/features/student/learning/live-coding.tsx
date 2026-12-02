@@ -14,7 +14,7 @@ import {
   codingLocator, liveCodingHelp, liveCodingKey, LiveCodingError, loadLiveCodingHistory, loadLiveProblem, restoreLiveEditor,
   persistLiveEditor, submitLiveCoding, type CodingHistory, type LiveCodingProblem, type LiveCodingScope, type LiveEditor,
 } from "./live-coding-contract";
-import { Copy, Message, Section, english, styles } from "./ui";
+import { Copy, Message, Section, english, styles, translator } from "./ui";
 
 type Work = "run" | "submit" | "history" | "help";
 
@@ -24,6 +24,8 @@ export function NativeLiveCoding({ props, scope, deadline, open }: {
   const { request, session, drafts } = props;
   const { transport, getSnapshot, revalidating } = useNativeSession();
   const en = english(session.locale);
+  const locale = en ? "en" : "id";
+  const copy = translator(locale, "learning.coding");
   const word = (id: string, english: string) => en ? english : id;
   const [snapshot, setSnapshot] = useState<LiveCodingProblem>();
   const [attempt, reload] = useState(0);
@@ -57,7 +59,7 @@ export function NativeLiveCoding({ props, scope, deadline, open }: {
     lifetime.current = controller;
     setSnapshot(undefined); setHistory([]); setHelp(""); setOutput(""); setNotice(""); setWork(undefined);
     if (open && props.focused !== false && !revalidating) {
-      void Promise.all([loadLiveProblem(request, scope, controller.signal),
+      void Promise.all([loadLiveProblem(request, scope, controller.signal, locale),
         drafts?.get(key).catch(() => null) ?? null]).then(([data, local]) => {
         if (controller.signal.aborted || !verified()) return;
         draft.current = restoreLiveEditor(local, scope) ?? { code: data.problem.starterCode, stdin: "" };
@@ -73,7 +75,7 @@ export function NativeLiveCoding({ props, scope, deadline, open }: {
     return () => { controller.abort(); action.current?.controller.abort(); action.current = null; input.current = null; };
     // The room, question and locator are part of the key. Countdown renders
     // never replace the in-flight HTTP submission.
-  }, [key, request, drafts, transport, props.focused, revalidating, attempt]);
+  }, [key, request, drafts, transport, props.focused, revalidating, attempt, locale]);
 
   useEffect(() => {
     if (open) return;
@@ -137,7 +139,7 @@ export function NativeLiveCoding({ props, scope, deadline, open }: {
         const result = await executePython(runtime, { code, stdin, limits: snapshot.problem.limits, signal: controller.signal });
         if (timedOut && action.current?.controller === controller && verified()) setNotice(word("Batas waktu latihan tercapai.", "Practice time limit reached."));
         if (!current()) return;
-        setOutput([result.stdout, result.stderr].filter(Boolean).join("\n"));
+        setOutput([result.stdout, result.status === "unavailable" ? "" : result.stderr].filter(Boolean).join("\n"));
         if (result.status === "unavailable") setNotice(word("Python belum tersedia. Coba lagi.", "Python is unavailable. Try again."));
         else if (result.status === "completed" && !result.stdout && !result.stderr) setNotice(word("Selesai tanpa keluaran.", "Finished without output."));
         else if (result.truncated) setNotice(word("Keluaran dipotong.", "Output was truncated."));
@@ -231,6 +233,8 @@ export function NativeLiveCoding({ props, scope, deadline, open }: {
   };
   return <Section title={problem.title}>
     <CourseMarkdown source={problem.prompt} services={props} allowLinks={false} />
+    <Copy heading>{copy("objectives")}</Copy>
+    {problem.learningObjectives.map((objective, index) => <Copy key={index}>{objective}</Copy>)}
     {policy.maxAttempts !== null && <Copy muted>{word("Batas percobaan", "Attempt limit")} {policy.maxAttempts}</Copy>}
     {problem.publicTests.map((test, index) => <View key={test.id} style={styles.section}>
       <Copy heading>{word("Contoh", "Example")} {index + 1}</Copy>
@@ -266,7 +270,9 @@ export function NativeLiveCoding({ props, scope, deadline, open }: {
     </Button>
     {history.map(row => <View key={row.id} style={styles.section}>
       <Copy>{word("Percobaan", "Attempt")} {row.ordinal} · {row.feedback ? verdict[row.feedback.verdict] : word("Sedang diperiksa", "Grading in progress")}</Copy>
-      {row.feedback && <Copy muted>{row.feedback.passed}/{row.feedback.total} {word("kasus lulus", "tests passed")}</Copy>}
+      {row.feedback && <Copy muted>{copy(`verdict.${row.feedback.verdict}`)}</Copy>}
+      {row.feedback && row.feedback.verdict !== "ungradable" &&
+        <Copy muted>{copy("testsPassed", { passed: row.feedback.passed, total: row.feedback.total })}</Copy>}
       {row.feedback?.publicCases.filter(test => !test.passed).map(test => <PythonOutput key={test.testId}
         content={test.execution.stderr || test.execution.stdout || word("Tidak ada keluaran", "No output")} />)}
       <Button variant="outline" disabled={!editable} onPress={() => edit({ code: row.code })}>{word("Gunakan kode", "Use code")}</Button>

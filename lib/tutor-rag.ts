@@ -1553,13 +1553,16 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
 interface SummaryVars {
  chapterTitle: string;
  koBlock: string;
+ responseLanguage: "id" | "en";
 }
 
 const chapterSummaryPrompt: SystemPrompt<SummaryVars> = {
- version: "tutor_rag/chapter_summary/v1.0.0",
+ version: "tutor_rag/chapter_summary/v2.0.0",
  systemInstruction:
- "You summarize a course chapter from its knowledge objects. Be concise and factual; use the same language as the source content. Formulas in LaTeX.",
- userPrompt: (vars) => `CHAPTER: ${vars.chapterTitle}
+ "You summarize a course chapter from its knowledge objects. Be concise and factual. Use the requested output language for all prose, even when the evidence is in another language. Preserve scientific notation and write formulas in LaTeX.",
+ userPrompt: (vars) => `OUTPUT LANGUAGE: ${vars.responseLanguage === "en" ? "English" : "Indonesian"}
+
+CHAPTER: ${vars.chapterTitle}
 
 KNOWLEDGE OBJECTS:
 ${vars.koBlock}
@@ -1574,10 +1577,10 @@ Generate a single JSON object:
 };
 
 const SummarySchema = z.object({
- keyConcepts: z.array(z.string()).default([]),
- commonMistakes: z.array(z.string()).default([]),
- importantFormulas: z.array(z.string()).default([]),
- practiceRecommendations: z.array(z.string()).default([]),
+ keyConcepts: z.array(z.string().trim().min(1)),
+ commonMistakes: z.array(z.string().trim().min(1)),
+ importantFormulas: z.array(z.string().trim().min(1)),
+ practiceRecommendations: z.array(z.string().trim().min(1)),
 });
 
 export interface SummarizeChapterResult {
@@ -1589,7 +1592,8 @@ export interface SummarizeChapterResult {
 export async function summarizeChapterCached(
  userId: string,
  chapterId: string,
- chapterTitle: string
+ chapterTitle: string,
+ responseLanguage: "id" | "en" = "id",
 ): Promise<SummarizeChapterResult> {
  const kos = await db
  .select()
@@ -1606,12 +1610,12 @@ export async function summarizeChapterCached(
 
  // Material version: newest KO edit. Key embeds it, so edits invalidate naturally.
  const version = Math.max(...kos.map((k) => k.updatedAt.getTime()));
- const cacheKey = `summary:${chapterId}:${version}`;
+ const cacheKey = `summary:${chapterSummaryPrompt.version}:${responseLanguage}:${chapterId}:${version}`;
 
- const hit = await kvGet<ChapterSummary>(cacheKey);
- if (hit && Array.isArray(hit.keyConcepts)) {
+ const hit = SummarySchema.safeParse(await kvGet<unknown>(cacheKey));
+ if (hit.success) {
  await logCacheHit(userId, "tutor_summary");
- return { summary: hit, cached: true, budgetExhausted: false };
+ return { summary: hit.data, cached: true, budgetExhausted: false };
  }
 
  const koBlock = kos
@@ -1622,7 +1626,7 @@ export async function summarizeChapterCached(
   const result = await PromptExecutor.run({
   userId,
   prompt: chapterSummaryPrompt,
-  variables: { chapterTitle, koBlock },
+  variables: { chapterTitle, koBlock, responseLanguage },
   schema: SummarySchema,
   useCase: USE_CASES.CHAPTER_SUMMARY,
   });

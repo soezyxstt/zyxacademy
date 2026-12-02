@@ -5,6 +5,8 @@ import Svg, { Path } from "react-native-svg";
 
 import { getOAuthCallbackErrorKey } from "../../../packages/native-session/auth-redirect";
 import { Button } from "../components/Button";
+import { LanguageChoices } from "../components/LanguageChoices";
+import { useDevicePreferences } from "../device/preferences-provider";
 import { AuthContinuation, AuthSessionStatus } from "./auth-continuation";
 import { authCopy, authLocale } from "./auth-copy";
 import { AuthPage, AuthStatus } from "./auth-page";
@@ -24,18 +26,24 @@ function GoogleMark() {
 
 export function AuthEntry({ entry }: { entry: NativeAuthEntry }) {
   const params = useLocalSearchParams<{ returnTo?: string | string[]; locale?: string | string[]; error?: string | string[] }>();
-  const locale = authLocale(params.locale);
+  const { locale: deviceLocale, setLocale } = useDevicePreferences();
+  const router = useRouter();
+  const locale = authLocale(params.locale, deviceLocale);
   const intent: NativeLoginIntent = { entry, locale, next: readAuthReturnTo(params.returnTo) };
   const { state } = useNativeSession();
 
   if (state.status === "signed-in") return <AuthContinuation fallbackLocale={locale} next={intent.next} />;
   if (state.status !== "signed-out") return <AuthSessionStatus locale={locale} />;
-  return <GoogleEntryForm intent={intent} incomingError={getOAuthCallbackErrorKey(params.error)} />;
+  return <GoogleEntryForm intent={intent} incomingError={getOAuthCallbackErrorKey(params.error)} setLocale={next => {
+    setLocale(next);
+    router.setParams({ locale: next });
+  }} />;
 }
 
-function GoogleEntryForm({ intent, incomingError }: {
+function GoogleEntryForm({ intent, incomingError, setLocale }: {
   intent: NativeLoginIntent;
   incomingError: ReturnType<typeof getOAuthCallbackErrorKey>;
+  setLocale(locale: NativeLoginIntent["locale"]): void;
 }) {
   const router = useRouter();
   const login = useNativeBrowserLogin();
@@ -70,6 +78,7 @@ function GoogleEntryForm({ intent, incomingError }: {
   };
 
   return <AuthPage title={isSignUp ? copy.signUpTitle : copy.signIn}>
+    <LanguageChoices locale={intent.locale} onChange={setLocale} disabled={busy || savedBusy} />
     <AuthStatus center reference>{isSignUp ? copy.signUpDescription : copy.signInDescription}</AuthStatus>
     <SavedAccounts fromSessionId={null} loginIntent={intent} enabled={!busy} locale={intent.locale} theme={theme} onBusyChange={setSavedBusy} />
     {error && <AuthStatus error>{error}</AuthStatus>}

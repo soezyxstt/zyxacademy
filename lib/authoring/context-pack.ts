@@ -9,7 +9,7 @@ import {
   productDependencySchema,
   productEntitySchema,
 } from "@/lib/bundle/product-validator";
-import { ideaProvenanceSchema, ideaRelationSchema, ideaSchema } from "@/lib/ide/contracts";
+import { ideaProvenanceSchema, ideaRelationSchema, ideaSchema, type Idea, type IdeaRelation } from "@/lib/ide/contracts";
 import { sourceChunkSchema, sourceMaterialSchema } from "@/lib/sumber/contracts";
 import { AUTHORING_CONTEXT_CONTRACT, AUTHORING_CONTEXT_POLICY_VERSION, AUTHORING_CONTEXT_SCHEMA_VERSION, EXTERNAL_AUTHORING_WORKFLOW } from "./policy";
 import { assertAuthoringContextSafe, isSafeRelativeCitation, scanAuthoringContext, type RedactionFinding } from "./redaction";
@@ -24,6 +24,7 @@ export type AuthoringIdea = {
   code: string;
   canonicalStatement: string;
   conciseExplanation: string;
+  translations?: Idea["translations"];
   latex?: string | null;
   knowledgeKind: string;
   instructionalRole: string;
@@ -72,6 +73,7 @@ export type AuthoringRelation = {
   targetIdeaId: string;
   relationType: string;
   explanation?: string | null;
+  translations?: IdeaRelation["translations"];
   version: number;
 };
 export type AuthoringObjective = {
@@ -185,6 +187,7 @@ function project(input: AuthoringContextInput) {
       code: idea.code,
       canonicalStatement: idea.canonicalStatement,
       conciseExplanation: idea.conciseExplanation,
+      ...(idea.translations ? { translations: idea.translations } : {}),
       latex: idea.latex ?? null,
       knowledgeKind: idea.knowledgeKind,
       instructionalRole: idea.instructionalRole,

@@ -32,6 +32,16 @@ test("live coding question and grade operations stay in the verified learner exp
   }
 });
 
+test("coding problem translations use the interactive staff API", () => {
+  const entry = operationsCatalog.find(item => item.source === "app/api/coding/problems/route.ts");
+  expect(entry).toMatchObject({ status: "excluded", actions: ["GET", "POST", "PATCH"], tools: [] });
+});
+
+test("standalone V2 blueprint English title editing stays in the Admin review workspace", () => {
+  const entry = operationsCatalog.find(item => item.source === "app/api/admin/bundles/product/[id]/route.ts");
+  expect(entry).toMatchObject({ status: "excluded", actions: ["PATCH"], tools: [] });
+});
+
 test("native Admin discussion targets and report reads stay in the interactive workspace", () => {
   const entry = operationsCatalog.find(item => item.source === "app/api/native/operations/management/route.ts")!;
   expect(entry.status).toBe("excluded");
@@ -117,7 +127,19 @@ test("Expo download and storage recovery stay device-local", () => {
   const entry = operationsCatalog.find(item => item.source === "apps/mobile-native/app/offline.tsx");
   expect(entry?.status).toBe("excluded");
   expect(entry?.tools).toEqual([]);
-  expect(entry?.actions).toEqual(["download", "read", "forget", "revalidateSaved", "purgeUnavailable"]);
+  expect(entry?.actions).toEqual(["download", "read", "forget", "revalidateSaved", "purgeUnavailable", "selectLocale"]);
+});
+
+test("Browser offline shell and Calendar browser handoff are interactive app operations", () => {
+  for (const source of [
+    "public/sw.js",
+    "app/api/auth/native/google-link/start/route.ts",
+    "app/api/auth/native/google-link/complete/route.ts",
+  ]) {
+    const entry = operationsCatalog.find(item => item.source === source);
+    expect(entry?.status).toBe("excluded");
+    expect(entry?.tools).toEqual([]);
+  }
 });
 
 test("device sign-in, role context, photo recovery and OS permissions stay user-scoped", () => {
@@ -252,4 +274,20 @@ test("native Ops AI chat history and citations are interactive Admin affordances
     tools: [],
     status: "excluded",
   });
+});
+
+test("localized learner AI reads and generation stay behind the interactive session", () => {
+  for (const source of [
+    "app/api/quiz/attempts/[id]/analytics/route.ts",
+    "app/api/quiz/attempts/[id]/route.ts",
+    "app/api/student/summarize-chapter/route.ts",
+    "app/api/materials/formative-check/evaluate/route.ts",
+    "app/api/materials/formative-check/reveal/route.ts",
+  ]) {
+    expect(operationsCatalog.find(item => item.source === source)).toMatchObject({ status: "excluded", tools: [] });
+  }
+  const tool = readFileSync("lib/admin-mcp/external-tools.ts", "utf8");
+  expect(tool).toContain('write("generation.start", "jobs:write", generationPayload');
+  expect(tool).toContain("bahasa Indonesia dan Inggris pada soal yang sama");
+  expect(tool).toContain("Kunci Inggris yang belum terverifikasi ditandai flagged");
 });

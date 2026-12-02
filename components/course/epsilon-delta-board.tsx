@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
+
 import { useEffect, useId, useRef, useState } from "react";
 import type { Board } from "jsxgraph";
 import { Slider } from "@/components/ui/slider";
@@ -17,6 +19,8 @@ interface EpsilonDeltaBoardProps {
 }
 
 export function EpsilonDeltaBoard({ spec, epsilon, delta }: EpsilonDeltaBoardProps) {
+  const t = useTranslations("learning.epsilonDelta");
+  const visual = useTranslations("learning.visualControls");
   const container = useRef<HTMLDivElement>(null);
   const board = useRef<Board | null>(null);
   const [probeX, setProbeX] = useState(spec.limitPoint);
@@ -152,11 +156,11 @@ export function EpsilonDeltaBoard({ spec, epsilon, delta }: EpsilonDeltaBoardPro
       <p id={descriptionId} className="sr-only">{spec.description}</p>
       {status !== "ready" ? (
         <p role="status" className="text-body-sm text-muted-foreground">
-          {status === "error" ? "Grafik belum dapat dimuat. Gunakan tabel nilai." : "Memuat grafik interaktif..."}
+          {status === "error" ? t("failed") : visual("loadingInteractiveGraph")}
         </p>
       ) : null}
       <div className="space-y-3">
-        <p id={probeLabelId} className="text-body-sm">Posisi <MathText>{`$x=${scientificNumberToLatex(probeX)}$`}</MathText></p>
+        <p id={probeLabelId} className="text-body-sm">{t("position")} <MathText>{`$x=${scientificNumberToLatex(probeX)}$`}</MathText></p>
         <Slider
           aria-labelledby={probeLabelId}
           min={spec.bounds.xMin}
@@ -172,7 +176,7 @@ export function EpsilonDeltaBoard({ spec, epsilon, delta }: EpsilonDeltaBoardPro
             <MathText>{`$|x-c|\\approx ${scientificNumberToLatex(distanceX)}$`}</MathText>
             <MathText>{`$|f(x)-L|\\approx ${scientificNumberToLatex(distanceY)}$`}</MathText>
           </div>
-          <MathText className="text-muted-foreground">{distanceX === 0 ? "$x=c$ dikecualikan dari syarat limit." : inside ? "$0<|x-c|<\\delta$: input berada di dalam lingkungan delta." : "$|x-c|\\ge\\delta$: input berada di luar lingkungan delta."}</MathText>
+          <MathText className="text-muted-foreground">{distanceX === 0 ? t("limitPointExcluded") : inside ? t("insideDelta") : t("outsideDelta")}</MathText>
         </div>
       </div>
     </div>

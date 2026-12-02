@@ -2,7 +2,7 @@ import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 
 import { AuthContinuation, AuthSessionStatus } from "../../auth/auth-continuation";
-import { authCopy, authLocale } from "../../auth/auth-copy";
+import { authCopy } from "../../auth/auth-copy";
 import { AuthPage, AuthStatus } from "../../auth/auth-page";
 import { useNativeBrowserLogin } from "../../auth/browser-login";
 import { authEntryHref, type NativeLoginIntent } from "../../auth/login-intent";
@@ -29,7 +29,7 @@ export default function NativeLoginCallback() {
     return () => { mounted = false; };
   }, [completePending, getBrowserFailure, getRecoveryIntent, getRecoveryScope, state.status]);
 
-  const locale = state.status === "signed-in" ? uiLocale : result?.intent?.locale ?? authLocale();
+  const locale = state.status === "signed-in" ? uiLocale : result?.intent?.locale ?? uiLocale;
   if (state.status !== "signed-out" && state.status !== "signed-in") return <AuthSessionStatus locale={locale} />;
   const copy = authCopy[locale];
 

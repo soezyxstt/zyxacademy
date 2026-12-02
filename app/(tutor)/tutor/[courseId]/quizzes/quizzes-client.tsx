@@ -1,5 +1,8 @@
 "use client";
 
+import { AssessmentQuestionEnglishFields, assessmentEnglishForEdit } from "@/components/course/assessment-english-fields";
+import { publicQuizOptionTexts } from "@/lib/asesmen/question-options";
+import type { QuestionEnglish } from "@/lib/asesmen/english";
 import { AdminEmptyState } from "@/components/admin/state-panels";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -68,6 +71,7 @@ interface QuestionBankItem {
   difficulty: "easy" | "medium" | "hard";
   questionType: "multiple_choice" | "multiple_choices" | "short_answer" | "essay";
   explanation: string;
+  english?: QuestionEnglish | null;
   tags: any; // string[]
 }
 
@@ -93,6 +97,7 @@ export function QuizzesClient({ courseId, initialTemplates, initialQuestionBank 
   const router = useRouter();
   const tr = useTranslations("tutor.quizList");
   const { locale } = useAppLocale();
+  const pagination = useTranslations("tutor.pagination");
   const dateLocale = locale === "id" ? "id-ID" : "en-US";
   const [isPending, startTransition] = useTransition();
   const [questionPage, setQuestionPage] = useState(0);
@@ -138,6 +143,7 @@ export function QuizzesClient({ courseId, initialTemplates, initialQuestionBank 
   const [qCorrectIndices, setQCorrectIndices] = useState<number[]>([]);
   const [qAcceptableAnswers, setQAcceptableAnswers] = useState("");
   const [qExplanation, setQExplanation] = useState("");
+  const [qEnglish, setQEnglish] = useState<QuestionEnglish>({});
   const [qTags, setQTags] = useState("");
   const [deleteQId, setDeleteQId] = useState<string | null>(null);
 
@@ -193,6 +199,7 @@ export function QuizzesClient({ courseId, initialTemplates, initialQuestionBank 
     setQCorrectIndices([]);
     setQAcceptableAnswers("");
     setQExplanation("");
+    setQEnglish({});
     setQTags("");
     setIsQOpen(true);
   }
@@ -203,8 +210,8 @@ export function QuizzesClient({ courseId, initialTemplates, initialQuestionBank 
     setQType(q.questionType);
     setQDifficulty(q.difficulty);
     
-    const opts = typeof q.options === "string" ? JSON.parse(q.options) : q.options;
-    setQOptions(Array.isArray(opts) ? opts : ["", "", "", ""]);
+    const options = publicQuizOptionTexts(q.options);
+    setQOptions(options.length > 0 ? options : ["", "", "", ""]);
     
     const correct = typeof q.correctIndices === "string" ? JSON.parse(q.correctIndices) : q.correctIndices;
     setQCorrectIndices(Array.isArray(correct) ? correct : []);
@@ -213,6 +220,7 @@ export function QuizzesClient({ courseId, initialTemplates, initialQuestionBank 
     setQAcceptableAnswers(Array.isArray(accAnswers) ? accAnswers.join(", ") : "");
 
     setQExplanation(q.explanation || "");
+    setQEnglish(q.english ?? {});
     
     const tagsArr = typeof q.tags === "string" ? JSON.parse(q.tags) : q.tags;
     setQTags(Array.isArray(tagsArr) ? tagsArr.join(", ") : "");
@@ -263,6 +271,7 @@ export function QuizzesClient({ courseId, initialTemplates, initialQuestionBank 
           difficulty: qDifficulty,
           questionType: qType,
           explanation: qExplanation,
+          english: assessmentEnglishForEdit(qEnglish, editingQ?.english, qType === "multiple_choice" || qType === "multiple_choices" ? qOptions.length : 0),
           tags: qTags.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean),
         });
         if (res.success) {
@@ -415,7 +424,7 @@ export function QuizzesClient({ courseId, initialTemplates, initialQuestionBank 
                       </div>
 
                       <p className="text-body-xs text-muted-foreground">
-                        {tr("attemptLimit", { attempts: t.maxAttempts ? `${t.maxAttempts}x` : tr("unlimited"), duration: t.timeLimitSeconds ? `${t.timeLimitSeconds / 60} ${locale === "id" ? "menit" : "minutes"}` : tr("free") })}
+                        {tr("attemptLimit", { attempts: t.maxAttempts ? tr("maxAttempts", { count: t.maxAttempts }) : tr("unlimited"), duration: t.timeLimitSeconds ? tr("durationMinutes", { count: t.timeLimitSeconds / 60 }) : tr("free") })}
                       </p>
                     </div>
                     <div className="space-y-2">
@@ -623,26 +632,26 @@ export function QuizzesClient({ courseId, initialTemplates, initialQuestionBank 
               })}
             </div>
             {questionPageCount > 1 && (
-              <nav aria-label={locale === "id" ? "Halaman bank soal" : "Question bank pages"} className="flex flex-wrap items-center justify-end gap-2">
+              <nav aria-label={pagination("questionBank")} className="flex flex-wrap items-center justify-end gap-2">
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <Button type="button" size="icon-lg" variant="ghost" aria-label={locale === "id" ? "Sebelumnya" : "Previous"} disabled={currentQuestionPage === 0} onClick={() => setQuestionPage(currentQuestionPage - 1)}>
+                      <Button type="button" size="icon-lg" variant="ghost" aria-label={pagination("previous")} disabled={currentQuestionPage === 0} onClick={() => setQuestionPage(currentQuestionPage - 1)}>
                         <ChevronLeft aria-hidden />
                       </Button>
                     </TooltipTrigger>
-                    <TooltipContent>{locale === "id" ? "Sebelumnya" : "Previous"}</TooltipContent>
+                    <TooltipContent>{pagination("previous")}</TooltipContent>
                   </Tooltip>
                 </TooltipProvider>
-                <span className="text-body-sm text-muted-foreground" aria-live="polite">{currentQuestionPage + 1} / {questionPageCount}</span>
+                <span className="text-body-sm text-muted-foreground" aria-live="polite">{pagination("pageCount", { current: currentQuestionPage + 1, total: questionPageCount })}</span>
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <Button type="button" size="icon-lg" variant="ghost" aria-label={locale === "id" ? "Berikutnya" : "Next"} disabled={currentQuestionPage === questionPageCount - 1} onClick={() => setQuestionPage(currentQuestionPage + 1)}>
+                      <Button type="button" size="icon-lg" variant="ghost" aria-label={pagination("next")} disabled={currentQuestionPage === questionPageCount - 1} onClick={() => setQuestionPage(currentQuestionPage + 1)}>
                         <ChevronRight aria-hidden />
                       </Button>
                     </TooltipTrigger>
-                    <TooltipContent>{locale === "id" ? "Berikutnya" : "Next"}</TooltipContent>
+                    <TooltipContent>{pagination("next")}</TooltipContent>
                   </Tooltip>
                 </TooltipProvider>
               </nav>
@@ -786,6 +795,12 @@ export function QuizzesClient({ courseId, initialTemplates, initialQuestionBank 
                 className="rounded-lg border-input bg-background text-body-sm"
               />
             </div>
+
+            <AssessmentQuestionEnglishFields
+              value={qEnglish}
+              optionCount={qType === "multiple_choice" || qType === "multiple_choices" ? qOptions.length : 0}
+              onChange={setQEnglish}
+            />
 
             <div className="grid gap-2">
               <Label htmlFor="q-tags" className="text-body-sm font-semibold">{tr("tags")}</Label>

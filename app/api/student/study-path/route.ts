@@ -3,6 +3,8 @@ import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { resolveCourseAccess } from "@/lib/student/course-access";
 import { getOrComputeStudyPath, bucketStudyPathByDays } from "@/lib/study-path-service";
+import { normalizeLocale } from "@/lib/i18n/locale";
+import { getAppLocale } from "@/lib/i18n/server";
 
 export async function GET(req: NextRequest) {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -21,7 +23,8 @@ export async function GET(req: NextRequest) {
   if (!access.hasFullContentAccess) return NextResponse.json({ error: "Akses mata kuliah tidak tersedia." }, { status: 403 });
 
   try {
-    const steps = await getOrComputeStudyPath(session.user.id, courseId);
+    const locale = normalizeLocale(req.nextUrl.searchParams.get("locale")) ?? await getAppLocale();
+    const steps = await getOrComputeStudyPath(session.user.id, courseId, locale);
 
     // Optional deadline-driven day plan: ?days=N ("I have a midterm in N days").
     const daysParam = req.nextUrl.searchParams.get("days");

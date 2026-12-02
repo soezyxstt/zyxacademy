@@ -135,7 +135,7 @@ export function AiAnalyticsClient() {
           value={stats.totalRequests.toLocaleString(locale === "id" ? "id-ID" : "en-US")}
           caption={
             stats.failedRequests > 0
-              ? `${stats.failedRequests} ${t("analyticsUI.failed").toLowerCase()}`
+              ? t("analyticsUI.failedCaption", { count: stats.failedRequests })
               : undefined
           }
           icon={Activity}
@@ -143,7 +143,7 @@ export function AiAnalyticsClient() {
         <AdminStatStripItem
           label={t("analyticsUI.successRate")}
           value={`${successRatePct}%`}
-          caption={`${stats.successfulRequests} / ${stats.totalRequests}`}
+          caption={t("analyticsUI.successfulCaption", { successful: stats.successfulRequests, total: stats.totalRequests })}
           icon={CheckCircle2}
           iconClassName={stats.failedRequests > 0 ? "text-status-warning" : undefined}
         />
@@ -155,7 +155,7 @@ export function AiAnalyticsClient() {
         <AdminStatStripItem
           label="AI Gateway"
           value={`${gatewaySharePct}%`}
-          caption={`${stats.gatewayRequests} ${t("analyticsUI.gateway").toLowerCase()} / ${stats.directRequests} ${t("analyticsUI.direct").toLowerCase()}`}
+          caption={t("analyticsUI.routingCaption", { gateway: stats.gatewayRequests, direct: stats.directRequests })}
           icon={Globe}
         />
       </AdminStatStrip>

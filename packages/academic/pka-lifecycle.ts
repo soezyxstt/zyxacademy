@@ -1,9 +1,10 @@
 import type { PkaScheduleRevision } from "./pka-schedule-edit";
+import type { PkaAnnouncementText } from "./pka-announcement-edit";
 
 export type PkaAnnouncementState = { archived: boolean; pinned: boolean; revision: string };
 export type PkaLifecycleCommand =
   | { action: "create-schedule"; title: string; sessionAt: string; meetLink: string | null }
-  | { action: "send-announcement"; title: string; body: string }
+  | ({ action: "send-announcement" } & PkaAnnouncementText)
   | { action: "delete-schedule"; id: string; expectedRevision: string }
   | { action: "announcement-state"; id: string; expectedRevision: string; field: "archived" | "pinned"; value: boolean };
 

@@ -1,3 +1,5 @@
+import { ideaTranslationsSchema, type Idea } from "../../lib/ide/contracts";
+
 export const ideaReviewStatuses = { pending: "Menunggu review", approved: "Disetujui", changes_requested: "Perlu revisi" } as const;
 export type IdeaReviewStatus = keyof typeof ideaReviewStatuses;
 export const ideaReviewNoteLimit = 2000;
@@ -11,6 +13,7 @@ export type IdeaReviewDraft = {
 export type IdeaReviewTarget = {
   courseId: string; importId: string; ideaId: string; code: string;
   statement: string; explanation: string; editable: boolean;
+  translations?: Idea["translations"];
   latex: string | null;
   sources: { title: string; excerpt: string; locator: string | null }[];
   review: IdeaReviewDraft;
@@ -22,6 +25,7 @@ export function isIdeaReviewTarget(value: unknown): value is IdeaReviewTarget {
   const review = target.review;
   return [target.courseId, target.importId, target.ideaId, target.code, target.statement, target.explanation].every((text) => typeof text === "string")
     && typeof target.editable === "boolean" && !!review
+    && ideaTranslationsSchema.safeParse(target.translations).success
     && (target.latex === null || typeof target.latex === "string")
     && Array.isArray(target.sources) && target.sources.every((source) => source && typeof source.title === "string"
       && typeof source.excerpt === "string" && (source.locator === null || typeof source.locator === "string"))

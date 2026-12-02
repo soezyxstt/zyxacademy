@@ -43,9 +43,9 @@ beforeEach(() => {
   reveal.mockClear();
 });
 
-function request(fields: object = {}) {
+function request(fields: object = {}, language = "id") {
   return new Request(`${origin}/api/native/student/reading/learning`, {
-    method: "POST", headers: { Origin: origin, "Content-Type": "application/json" },
+    method: "POST", headers: { Origin: origin, "Content-Type": "application/json", "Accept-Language": language },
     body: JSON.stringify({ action: "reveal", ...target, ...fields }),
   });
 }
@@ -63,6 +63,21 @@ test("native reveal adds field-specific coding grants after the authorized canon
     }, secret);
     expect(claims).toMatchObject({ field, blockId: "check" });
   }
+});
+
+test("native evaluation and reveal forward the active locale and keep localized errors intact", async () => {
+  const error = { error: "The material changed. Reload the article before trying again." };
+  evaluate.mockImplementationOnce(async () => Response.json(error, { status: 409 }));
+  reveal.mockImplementationOnce(async () => Response.json(error, { status: 409 }));
+  const evaluated = await POST(request({ action: "evaluate", response: { kind: "choice", optionId: "a" } }, "en"));
+  const revealed = await POST(request({}, "en"));
+  for (const response of [evaluated, revealed]) {
+    expect(response.status).toBe(409);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(await response.json()).toEqual(error);
+  }
+  expect(evaluate.mock.calls[0][0].headers.get("x-app-locale")).toBe("en");
+  expect(reveal.mock.calls[0][0].headers.get("x-app-locale")).toBe("en");
 });
 
 test("evaluation, free preview, stale readings and rejected reveals cannot mint native Python grants", async () => {

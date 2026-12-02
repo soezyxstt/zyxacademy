@@ -111,5 +111,8 @@
       "title": "Articles & study guides",
       "subtitle": "Learning tips and insights"
     }
+  },
+  "resultGroups": {
+    "people": "People"
   }
 }

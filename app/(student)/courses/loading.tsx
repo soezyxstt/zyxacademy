@@ -1,9 +1,11 @@
+import { TranslatedText } from "@/components/i18n/translated-text";
 import { ApplicationPage } from "@/components/application-page";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function StudentCoursesLoading() {
   return (
-    <ApplicationPage role="status" aria-label="Memuat" spacing="space-y-4">
+    <ApplicationPage role="status" spacing="space-y-4">
+      <TranslatedText namespace="ui" messageKey="status.loading" className="sr-only" />
       <div aria-hidden="true">
         {[1, 2, 3, 4, 5].map((item) => (
           <div key={item} className="flex items-start gap-3 py-(--row-padding)">

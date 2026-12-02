@@ -1,4 +1,16 @@
 {
+  "englishContent": {
+    "title": "Judul bahasa Inggris",
+    "description": "Deskripsi bahasa Inggris",
+    "body": "Isi bahasa Inggris",
+    "front": "Sisi depan bahasa Inggris",
+    "back": "Sisi belakang bahasa Inggris",
+    "explanation": "Penjelasan bahasa Inggris",
+    "edit": "Terjemahan bahasa Inggris",
+    "save": "Simpan terjemahan",
+    "saved": "Terjemahan tersimpan",
+    "invalid": "Periksa terjemahan dan pertahankan tautan serta aset aslinya."
+  },
   "common": {
     "cancel": "Batal",
     "save": "Simpan",
@@ -59,7 +71,20 @@
     "errors": {
       "create": "Mata kuliah gagal ditambahkan.",
       "update": "Mata kuliah gagal diperbarui.",
-      "delete": "Mata kuliah gagal dihapus."
+      "delete": "Mata kuliah gagal dihapus.",
+      "lockedMetadata": "Kategori dan deskripsi belum dapat diubah untuk mata kuliah ini.",
+      "invalidCategory": "Kategori tidak valid. Pilih dari daftar yang tersedia.",
+      "alreadyExists": "ID mata kuliah sudah terdaftar."
+    },
+    "pricing": {
+      "label": "Kategori akses",
+      "free": "Gratis",
+      "limited_time_free": "Gratis sementara",
+      "premium": "Premium",
+      "start": "Mulai (WIB)",
+      "end": "Berakhir (WIB)",
+      "invalidDates": "Pastikan waktu mulai dan akhir WIB valid, dan waktu akhir setelah waktu mulai.",
+      "invalidAccess": "Pilih kategori akses yang valid. Untuk gratis sementara, waktu akhir harus setelah waktu mulai."
     }
   },
   "courseDetail": {
@@ -139,7 +164,8 @@
       "pageNumber": "Halaman {page}",
       "deleteTitle": "Hapus butir soal",
       "deleteDescription": "Apakah Anda yakin ingin menghapus butir soal ini? Tindakan ini tidak dapat dibatalkan.",
-      "deleting": "Menghapus..."
+      "deleting": "Menghapus...",
+      "questionIndex": "Soal {number, number}"
     },
     "settings": {
       "errors": {
@@ -258,7 +284,12 @@
       "explanationPlaceholder": "Contoh: Gunakan aturan L’Hôpital atau deret Taylor.",
       "deleteSetDescription": "Hapus set “{title}”? Semua kartu di dalam set ini juga akan dihapus.",
       "deleteCardDescription": "Hapus kartu ini? Tindakan ini tidak dapat dibatalkan.",
-      "confirmDelete": "Ya, hapus"
+      "confirmDelete": "Ya, hapus",
+      "setCardCount": "{count, number} kartu",
+      "updated": "Diperbarui <time></time>",
+      "noCards": "Belum ada kartu",
+      "addFirstCard": "Tambah kartu pertama",
+      "explanationLabel": "Penjelasan:"
     },
     "quizzes": {
       "errors": {
@@ -885,7 +916,10 @@
       },
       "unsupportedExtension": "Ekstensi tidak didukung",
       "fileTooLarge": "Melebihi batas 50 MB",
-      "batchLimit": "Melebihi batas {count} dokumen per batch"
+      "batchLimit": "Melebihi batas {count} dokumen per batch",
+      "sourceName": "Asli: {name}",
+      "duplicateInBatch": "Duplikat dalam batch",
+      "calculatingChecksum": "Menghitung checksum..."
     },
     "previewBar": {
       "backToDocuments": "Dokumen",
@@ -895,9 +929,39 @@
       "delete": "Hapus",
       "deleteTitle": "Hapus dokumen PDF",
       "deleteDescription": "Dokumen {title} akan dihapus dari mata kuliah ini."
+    },
+    "legacy": {
+      "uploadPdf": "Unggah PDF",
+      "filenameFormat": "Format nama berkas Zyx",
+      "automaticFilename": "Nama berkas disusun otomatis.",
+      "titleExample": "Contoh: Slide Perkuliahan Pertemuan 1",
+      "pdfFile": "Berkas PDF",
+      "standardFilename": "Nama Berkas Terstandar (Disimpan ke Storage)",
+      "resetFilename": "Reset ke Default",
+      "placeholderFilename": "nama_file_standar.pdf",
+      "filenameHelp": "Otomatis disusun mengikuti hierarki: kode MK, bab, kategori, deskripsi, role, dan tahun di akhir. Anda dapat mengedit nama ini sebelum mengunggah.",
+      "missingChapters": "Tambahkan bab di tab Bab sebelum mengunggah dokumen.",
+      "chapterTitle": "Bab {number, number}: {title}",
+      "unknownChapter": "Bab tidak diketahui",
+      "pdfList": "Daftar PDF terunggah ({count, number})",
+      "empty": "Belum ada dokumen PDF terunggah",
+      "emptyHelp": "Gunakan formulir di atas untuk mengunggah materi, soal, atau pembahasan soal PDF.",
+      "chapterColumn": "Kaitan Bab",
+      "uploaded": "Diunggah",
+      "actions": "Aksi"
+    },
+    "categories": {
+      "materi": "Materi",
+      "materi_kelas": "Materi",
+      "soal": "Soal",
+      "contoh_soal": "Soal",
+      "pembahasan_soal": "Pembahasan soal",
+      "solusi": "Pembahasan soal",
+      "diktat": "Diktat"
     }
   },
   "editor": {
+    "contentLanguage": "Bahasa konten",
     "productTypes": {
       "article": "Artikel",
       "diktat": "Diktat",

@@ -4,10 +4,11 @@ import { adminOperationJobs, pkaAnnouncements, pkaSchedules } from "@/db/schema"
 import { resolveAuthBaseUrl } from "@/lib/auth-site-url";
 import { assertNativeAdminTransaction, type NativeAdminViewer } from "@/lib/auth/native-admin-session";
 import { wakeOutbox } from "@/lib/queue/outbox";
-import { revisionOf } from "@/lib/admin-mcp/revision";
 import type { PkaDeliveryKind, PkaDeliveryStatus } from "@/packages/academic/pka-delivery";
 import type { PkaDelivery } from "./delivery";
 import { lockPkaSchedule, pkaScheduleRevision } from "./schedule-update";
+import { announcementRevision } from "./announcement-revision";
+import type { PkaAnnouncementTranslations } from "@/packages/academic/pka-announcement-edit";
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Job = typeof adminOperationJobs.$inferSelect;
@@ -31,7 +32,8 @@ function readPayload(job: Job): Payload | null {
   return { kind, entityId, revision };
 }
 
-export const pkaAnnouncementDeliveryRevision = (id: string, title: string, body: string) => revisionOf({ id, title, body });
+export const pkaAnnouncementDeliveryRevision = (id: string, title: string, body: string, translations?: PkaAnnouncementTranslations | null) =>
+  announcementRevision(id, { title, body, translations }).revision;
 
 export async function queueNativePkaDelivery(tx: Transaction, id: string, viewer: NativeAdminViewer, payload: Payload) {
   const now = new Date();
@@ -71,8 +73,8 @@ export async function collectNativePkaDelivery() {
 async function target(tx: Transaction, payload: Payload): Promise<PkaDelivery | null> {
   if (payload.kind === "announcement") {
     const [row] = await tx.select().from(pkaAnnouncements).where(eq(pkaAnnouncements.id, payload.entityId)).limit(1).for("update");
-    if (!row || row.isArchived || row.sentAt || pkaAnnouncementDeliveryRevision(row.id, row.title, row.body) !== payload.revision) return null;
-    return { kind: payload.kind, title: row.title, body: row.body };
+    if (!row || row.isArchived || row.sentAt || pkaAnnouncementDeliveryRevision(row.id, row.title, row.body, row.translations) !== payload.revision) return null;
+    return { kind: payload.kind, title: row.title, body: row.body, ...(row.translations && { translations: row.translations }) };
   }
   const row = await lockPkaSchedule(tx, payload.entityId);
   if (!row || row.sessionAt.getTime() <= Date.now() || pkaScheduleRevision(row.id, row).revision !== payload.revision ||

@@ -10,11 +10,14 @@ import { AdminTable } from "@/components/admin/table";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/components/ui/toast";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
 import { cn } from "@/lib/utils";
 import { normalizeDate } from "@/lib/date-utils";
+import { useLocale } from "next-intl";
 import { useTranslations } from "@/lib/i18n/client";
+import { pkaAnnouncementBodyLimit, pkaAnnouncementTitleLimit, pkaAnnouncementTranslationDraft, presentPkaAnnouncement } from "@/packages/academic/pka-announcement-edit";
 import {
   createAndSendPkaAnnouncementAction,
   archivePkaAnnouncementAction,
@@ -22,9 +25,6 @@ import {
   editPkaAnnouncementAction,
   type PkaAnnouncementRow,
 } from "../actions";
-
-const TITLE_MAX = 100;
-const BODY_MAX = 4000;
 
 function formatRelative(date: Date, t: ReturnType<typeof useTranslations<"adminOps">>): string {
   const normalized = normalizeDate(date);
@@ -41,10 +41,19 @@ function formatRelative(date: Date, t: ReturnType<typeof useTranslations<"adminO
 
 export function AnnouncementsTab({ history }: { history: PkaAnnouncementRow[] }) {
   const t = useTranslations("adminOps");
+  const locale = useLocale();
   const [isPending, startTransition] = useTransition();
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [revision, setRevision] = useState<string>();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [titleEn, setTitleEn] = useState("");
+  const [bodyEn, setBodyEn] = useState("");
+  const [language, setLanguage] = useState<"id" | "en">("id");
+  const translations = pkaAnnouncementTranslationDraft(titleEn, bodyEn);
+  const preview = presentPkaAnnouncement({ title, body, translations }, language);
+  const titleInput = language === "en" ? titleEn : title;
+  const bodyInput = language === "en" ? bodyEn : body;
   const [showPreview, setShowPreview] = useState(false);
   const router = useRouter();
 
@@ -74,15 +83,22 @@ export function AnnouncementsTab({ history }: { history: PkaAnnouncementRow[] })
 
   const handleEditClick = (row: PkaAnnouncementRow) => {
     setEditingId(row.id);
+    setRevision(row.revision);
     setTitle(row.title);
     setBody(row.body);
+    setTitleEn(row.translations?.en.title ?? "");
+    setBodyEn(row.translations?.en.body ?? "");
     window.scrollTo({ top: 0, behavior: getAppScrollBehavior() });
   };
 
   const handleCancelEdit = () => {
     setEditingId(null);
+    setRevision(undefined);
     setTitle("");
     setBody("");
+    setTitleEn("");
+    setBodyEn("");
+    setLanguage("id");
   };
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -94,30 +110,30 @@ export function AnnouncementsTab({ history }: { history: PkaAnnouncementRow[] })
 
     startTransition(async () => {
       if (editingId) {
-        const res = await editPkaAnnouncementAction(editingId, title, body);
+        const res = await editPkaAnnouncementAction(editingId, title, body, translations, revision);
         if (res.error) {
-          toast.error(t("pkaAnnouncementUI.updateFailure"), { description: res.error });
+          toast.error(t(res.code === "REVISION_CONFLICT" ? "pkaAnnouncementUI.revisionConflict"
+            : res.code === "INVALID_TRANSLATION" ? "pkaAnnouncementUI.invalidTranslation" : "pkaAnnouncementUI.updateFailure"));
         } else {
           toast.success(t("pkaAnnouncementUI.updateSuccess"));
-          setEditingId(null);
-          setTitle("");
-          setBody("");
+          handleCancelEdit();
           router.refresh();
         }
       } else {
         const formData = new FormData();
         formData.set("title", title);
         formData.set("body", body);
+        formData.set("titleEn", titleEn);
+        formData.set("bodyEn", bodyEn);
 
         const res = await createAndSendPkaAnnouncementAction({}, formData);
         if (res.error) {
-          toast.error(t("pkaAnnouncementUI.sendFailure"), { description: res.error });
+          toast.error(t(res.code === "INVALID_TRANSLATION" ? "pkaAnnouncementUI.invalidTranslation" : "pkaAnnouncementUI.sendFailure"));
         } else {
           toast.success(t("pkaAnnouncementUI.sentTo", { count: res.result?.recipientCount ?? 0 }), {
             description: t("pkaAnnouncementUI.sendResult", { push: res.result?.notificationsSucceeded ?? 0, email: res.result?.emailsSucceeded ?? 0 }),
           });
-          setTitle("");
-          setBody("");
+          handleCancelEdit();
           router.refresh();
         }
       }
@@ -126,7 +142,7 @@ export function AnnouncementsTab({ history }: { history: PkaAnnouncementRow[] })
 
   return (
     <div className="space-y-(--section-gap)">
-      <div className={cn("grid min-w-0 items-start gap-(--related-gap)", (title || body) && "lg:grid-cols-2")}>
+      <div className={cn("grid min-w-0 items-start gap-(--related-gap)", (preview.title || preview.body) && "lg:grid-cols-2")}>
         {/* Compose */}
         <section className="min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2">
@@ -143,19 +159,27 @@ export function AnnouncementsTab({ history }: { history: PkaAnnouncementRow[] })
             )}
           </div>
           <form onSubmit={handleSubmit} className="space-y-(--compact-gap) pt-(--compact-gap)">
+            <Select value={language} onValueChange={(value: "id" | "en") => setLanguage(value)}>
+              <SelectTrigger aria-label={t("pkaAnnouncementUI.contentLanguage")} className="w-fit"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="id">Bahasa Indonesia</SelectItem>
+                <SelectItem value="en">English</SelectItem>
+              </SelectContent>
+            </Select>
             <div className="space-y-1.5">
               <Label htmlFor="pka-ann-title" className="text-body-sm font-medium text-foreground">
                 {t("pkaAnnouncementUI.title")} {" "}
                 <span className="font-normal text-muted-foreground">
-                  ({title.length}/{TITLE_MAX})
+                  ({titleInput.length}/{pkaAnnouncementTitleLimit})
                 </span>
               </Label>
               <Input
                 id="pka-ann-title"
-                value={title}
-                onChange={(e) => setTitle(e.target.value.slice(0, TITLE_MAX))}
+                lang={language}
+                value={titleInput}
+                onChange={(e) => (language === "en" ? setTitleEn : setTitle)(e.target.value.slice(0, pkaAnnouncementTitleLimit))}
                 placeholder={t("pkaAnnouncementUI.titlePlaceholder")}
-                required
+                required={language === "id"}
                 className="rounded-md"
               />
             </div>
@@ -164,15 +188,16 @@ export function AnnouncementsTab({ history }: { history: PkaAnnouncementRow[] })
               <Label htmlFor="pka-ann-body" className="text-body-sm font-medium text-foreground">
                 {t("pkaAnnouncementUI.message")} {" "}
                 <span className="font-normal text-muted-foreground">
-                  ({t("pkaAnnouncementUI.markdown")}, {body.length}/{BODY_MAX})
+                  ({t("pkaAnnouncementUI.markdown")}, {bodyInput.length}/{pkaAnnouncementBodyLimit})
                 </span>
               </Label>
               <Textarea
                 id="pka-ann-body"
-                value={body}
-                onChange={(e) => setBody(e.target.value.slice(0, BODY_MAX))}
+                lang={language}
+                value={bodyInput}
+                onChange={(e) => (language === "en" ? setBodyEn : setBody)(e.target.value.slice(0, pkaAnnouncementBodyLimit))}
                 placeholder={t("pkaAnnouncementUI.bodyPlaceholder")}
-                required
+                required={language === "id"}
                 rows={4}
                 className="rounded-md font-mono"
               />
@@ -184,7 +209,7 @@ export function AnnouncementsTab({ history }: { history: PkaAnnouncementRow[] })
               </p>
             )}
             <div className="flex flex-wrap items-center justify-end gap-2">
-              {(title || body) && (
+              {(preview.title || preview.body) && (
                 <Button type="button" variant="ghost" onClick={() => setShowPreview((visible) => !visible)} aria-expanded={showPreview} aria-controls="pka-ann-preview" className="lg:hidden">
                   {t("pkaAnnouncementUI.preview")}
                 </Button>
@@ -198,11 +223,11 @@ export function AnnouncementsTab({ history }: { history: PkaAnnouncementRow[] })
         </section>
 
         {/* Live preview */}
-        {(title || body) && (
+        {(preview.title || preview.body) && (
           <section id="pka-ann-preview" className={cn("min-w-0 space-y-2 border-t border-border/60 pt-2 lg:sticky lg:top-6 lg:block", !showPreview && "hidden")}>
             <h2 className="font-heading text-body-sm font-semibold text-muted-foreground">{t("pkaAnnouncementUI.preview")}</h2>
-            {title && <h3 className="wrap-anywhere font-heading text-body-base font-bold text-foreground">{title}</h3>}
-            {body && <MarkdownRenderer content={body} />}
+            {preview.title && <h3 className="wrap-anywhere font-heading text-body-base font-bold text-foreground">{preview.title}</h3>}
+            {preview.body && <MarkdownRenderer content={preview.body} />}
           </section>
         )}
       </div>
@@ -294,7 +319,7 @@ export function AnnouncementsTab({ history }: { history: PkaAnnouncementRow[] })
                       </span>
                       <span
                         className="text-muted-foreground"
-                        title={normalizeDate(row.createdAt).toLocaleString("id-ID")}
+                        title={normalizeDate(row.createdAt).toLocaleString(locale)}
                       >
                         {formatRelative(row.createdAt, t)}
                       </span>
@@ -368,7 +393,7 @@ export function AnnouncementsTab({ history }: { history: PkaAnnouncementRow[] })
                     <div className="flex items-center">
                       <span
                         className="text-body-xs text-muted-foreground"
-                        title={normalizeDate(row.createdAt).toLocaleString("id-ID")}
+                        title={normalizeDate(row.createdAt).toLocaleString(locale)}
                       >
                         {formatRelative(row.createdAt, t)}
                       </span>

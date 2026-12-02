@@ -1,12 +1,12 @@
 ---
 name: zyx-question-authoring-mcp
-description: Menyusun atau merevisi soal zyx_original untuk gap bank soal, dengan Idea published dalam bab, solusi yang diperiksa, dan referensi historis hanya untuk analisis. Gunakan untuk workflow quiz_bank, bukan Product Bundle atau ingest soal historis verbatim.
+description: Menyusun atau merevisi soal zyx_original dalam Bahasa Indonesia dan Inggris untuk gap bank soal, dengan Idea published dalam bab, solusi yang diperiksa, dan referensi historis hanya untuk analisis. Gunakan untuk workflow quiz_bank, bukan Product Bundle atau ingest soal historis verbatim.
 ---
 
 # Soal original Zyx melalui MCP
 
 <!-- BEGIN:environment-connection -->
-Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.7.1"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
+Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.8.0"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
 
 Panggil nama tool dari `tools/list`. Nama bertitik di skill ini merujuk ke operasi; nama panggilan biasanya mengganti titik dengan `_`, seperti `admin_environment`. Pengecualian: `authoring.get_solution_collection_review_context` memakai `authoring_solution_review_context`. Pertahankan nama bertitik pada argumen `operation` serta identitas konfirmasi dan receipt.
 <!-- END:environment-connection -->
@@ -17,7 +17,7 @@ Jika tugas hanya membuat atau mengubah kuis/tryout modular dengan UI SDK, gunaka
 
 ## Mulai atau lanjutkan run
 
-1. Cocokkan identitas koneksi dengan target yang sudah ditetapkan pengguna. Sebelum authoring atau melanjutkan run, panggil `workflow.get_playbook` dengan `skill: "zyx-question-authoring-mcp"`, `stage: "quiz"`, `bootstrapProtocol: 1`, `pluginVersion: "0.7.1"`, dan `clientCapabilities` sesuai kemampuan host nyata. Jangan mengaku memiliki subagent atau renderer yang tidak tersedia.
+1. Cocokkan identitas koneksi dengan target yang sudah ditetapkan pengguna. Sebelum authoring atau melanjutkan run, panggil `workflow.get_playbook` dengan `skill: "zyx-question-authoring-mcp"`, `stage: "quiz"`, `bootstrapProtocol: 1`, `pluginVersion: "0.8.0"`, dan `clientCapabilities` sesuai kemampuan host nyata. Jangan mengaku memiliki subagent atau renderer yang tidak tersedia.
 2. Baca modul wajib `common/execution`, `quiz/workflow`, dan `quiz/quality`. Jika bootstrap gagal atau `compatibility.status` bernilai `incompatible`, hentikan authoring dan sampaikan `remediation`; jangan memakai aturan lama.
 3. Gunakan `catalog.list_courses` dan `catalog.list_chapters` untuk scope dari nama yang diberikan pengguna. Mulai `workflow.start` dengan `workflow: "quiz_bank"`, key scope dan `bootstrapToken`; baca `workflow.get_contract` dengan token run dan bootstrap. Jangan meminta ID internal atau membuat Source Pack baru jika tugas tidak memerlukannya.
 4. Saat kontrak/playbook berubah, ambil bootstrap baru lalu panggil `workflow.get_contract` dengan run lama. Pakai replacement `runToken` yang dikembalikan dan validasi ulang. Ikuti petunjuk server untuk run kedaluwarsa atau legacy; jangan diam-diam mengubah scope atau membuat identitas soal baru.
@@ -28,6 +28,12 @@ Jika tugas hanya membuat atau mengubah kuis/tryout modular dengan UI SDK, gunaka
 - Jika perlu, baca maksimal 10 hasil `assessment.list_reference_questions` dan 5 detail `assessment.get_reference_question` per Idea. Soal historis tetap read-only. Jangan menyalin teksnya sebagai `zyx_original`; catat `referenceLinks` yang tepat untuk inspirasi atau adaptasi. Untuk salinan verbatim, gunakan [reference-question-ingest](../reference-question-ingest/SKILL.md).
 - Susun JSON `question-bank-draft.v2` dari kontrak aktif. Tiap soal harus memiliki Idea published dari course dan bab terkunci, tanpa ID ganda, tepat satu `primary`, serta bobot positif berjumlah 1. Server memeriksa rujukan saat validasi dan simpan; jangan mengganti Idea dengan draft yang belum published.
 - Periksa sendiri jawaban, asumsi, satuan, langkah solusi dan alasan tiap distraktor. Gunakan review independen bila tersedia untuk soal rumit. Kecocokan schema tidak membuktikan jawaban benar.
+
+## Isi dua bahasa
+
+Tulis `prompt`, `options` dan `explanation` dalam Bahasa Indonesia serta padanannya dalam `english: { prompt, options, explanation }` secara bawaan. Urutan dan jumlah opsi harus sama. Gunakan `null` untuk slot yang tetap memakai Bahasa Indonesia. Pertahankan `correctIndices` dan `acceptableAnswers`, dan periksa bahwa kedua prompt tidak memberi bocoran. Gunakan [bahasa-ajar](../bahasa-ajar/SKILL.md) serta [instructional-language](../instructional-language/SKILL.md).
+
+Saat menambah bahasa pada draf lama, baca `assessment.get_question` dan pakai `assessment.update_question` dengan ID yang sama. Overlay eksplisit memuat semua terjemahan yang ingin disimpan. Omit `english` untuk mempertahankan terjemahan pada teks dasar yang tetap sama, atau kirim `null` untuk mengosongkan overlay.
 
 ## Validasi, simpan, dan revisi
 

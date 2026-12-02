@@ -102,7 +102,7 @@ export function RescheduleTicketModal({
         setReason("");
         onSuccess();
       } else {
-        toast.error(t("ticket.errors.submit"));
+        toast.error(res.error || t("ticket.errors.submit"));
       }
     } catch {
       toast.error(t("ticket.errors.connection"));
@@ -124,7 +124,7 @@ export function RescheduleTicketModal({
         setNewMessage("");
         onSuccess();
       } else {
-        toast.error(t("ticket.errors.message"));
+        toast.error(res.error || t("ticket.errors.message"));
       }
     } catch {
       toast.error(t("ticket.errors.connection"));
@@ -148,7 +148,7 @@ export function RescheduleTicketModal({
         onOpenChange(false);
         onSuccess();
       } else {
-        toast.error(t("ticket.errors.decision"));
+        toast.error(res.error || t("ticket.errors.decision"));
       }
     } catch {
       toast.error(t("ticket.errors.connection"));

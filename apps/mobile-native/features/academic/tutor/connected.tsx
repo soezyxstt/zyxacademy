@@ -45,23 +45,24 @@ import { TutorDiscussionImage, TutorDiscussionImages } from "./discussion-images
 import { TutorLiveHostPanel } from "./live-host";
 import { TutorWeekCalendar, tutorJakartaToday } from "./schedule-calendar";
 import { Choices, Empty, Heading, Label, Row, TutorDetail, TutorPage, tutorLayout } from "./ui";
+import { getAcademicCopy, academicDateFormat, type AcademicLocale, useAcademicLocale, type AcademicCopy, useAcademicCopy } from "../locale";
 
 type Navigation = Pick<AcademicScreenProps, "theme" | "back" | "navigate" | "replace" | "query">;
 
-const dateFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "Asia/Jakarta" });
+const dateFormat = academicDateFormat({ dateStyle: "medium", timeZone: "Asia/Jakarta" });
 
-function dated(date: string | null, fallback = "") {
-  if (!date) return fallback;
+function dated(date: string | null, locale: AcademicLocale) {
+  if (!date) return "";
   const parsed = new Date(date);
-  return Number.isNaN(parsed.valueOf()) ? fallback : dateFormat.format(parsed);
+  return Number.isNaN(parsed.valueOf()) ? "" : dateFormat(locale).format(parsed);
 }
 
-function times(start: string | null, end: string | null) {
-  return [start, end].flatMap((part) => part ? [part.slice(0, 5)] : []).join(" sampai ");
+function times(start: string | null, end: string | null, locale: AcademicLocale) {
+  return [start, end].flatMap((part) => part ? [part.slice(0, 5)] : []).join(getAcademicCopy(locale)(" sampai ", " to "));
 }
 
 type ScheduleTab = "calendar" | "tickets" | "groups";
-const ticketStatuses = { pending: "Menunggu keputusan", approved: "Disetujui", rejected: "Ditolak" };
+const ticketStatuses = (localize: AcademicCopy) => ({ pending: localize("Menunggu keputusan", "Awaiting decision"), approved: localize("Disetujui", "Approved"), rejected: localize("Ditolak", "Rejected") });
 
 import { useTourEvent } from "../../onboarding/tour-events";
 
@@ -74,6 +75,8 @@ export function ConnectedSchedule({ data: initial, week, theme, back, replace, q
   loadWeek?: TutorSupportClient["schedule"];
   reload(signal: AbortSignal): Promise<TutorScheduleData>;
 }) {
+  const academicLocale = useAcademicLocale();
+  const localize = useAcademicCopy();
   const { canInteract } = useProtectedInteraction();
   const tour = useTourEvent();
   const [scheduleState, setScheduleState] = useState<{ data: TutorScheduleData } | { error: string }>({ data: initial });
@@ -120,7 +123,7 @@ export function ConnectedSchedule({ data: initial, week, theme, back, replace, q
       if (!signal.aborted) { setScheduleState({ data: current }); setNeedsRefresh(false); }
     } catch (error: unknown) {
       if (signal.aborted) return;
-      if (accessEnded(error)) loseAccess("Jadwal tidak dapat diakses.");
+      if (accessEnded(error)) loseAccess(localize("Jadwal tidak dapat diakses.", "Schedule unavailable."));
       else setNeedsRefresh(true);
     }
   }
@@ -151,7 +154,7 @@ export function ConnectedSchedule({ data: initial, week, theme, back, replace, q
       if (result.status === "saved") {
         const date = result.receipt.date;
         setDraft(null);
-        setNotice(result.receipt.created ? `${result.receipt.created} slot ditambah, ${result.receipt.skipped} dilewati.` : "Slot tersimpan.");
+        setNotice(result.receipt.created ? localize(`${result.receipt.created} slot ditambah, ${result.receipt.skipped} dilewati.`, `${result.receipt.created} slots added, ${result.receipt.skipped} skipped.`) : localize("Slot tersimpan.", "Slot saved."));
         const targetWeek = week + Math.floor((Date.parse(date) - Date.parse(schedule.from)) / (7 * 86_400_000));
         if (targetWeek !== week && targetWeek >= -520 && targetWeek <= 520) replace(`/tutor/schedule?week=${targetWeek}&date=${date}`);
         else {
@@ -159,14 +162,14 @@ export function ConnectedSchedule({ data: initial, week, theme, back, replace, q
           await refresh(signal);
         }
       } else if (result.status === "denied" || result.status === "missing") {
-        loseAccess(result.status === "missing" ? "Slot tidak tersedia. Muat jadwal terbaru." : "Akses jadwal ditolak.");
+        loseAccess(result.status === "missing" ? localize("Slot tidak tersedia. Muat jadwal terbaru.", "The slot is unavailable. Reload the latest schedule.") : localize("Akses jadwal ditolak.", "Schedule access denied."));
       } else {
         setSlotError({
-          invalid: "Periksa tanggal, durasi dan lokasi slot.",
-          conflict: "Slot telah berubah. Muat jadwal terbaru.",
-          booked: "Slot dengan riwayat pemesanan tidak dapat diedit.",
-          overlap: "Waktu pilihan bertumpang tindih dengan slot lain.",
-          unknown: "Penyimpanan belum terkonfirmasi. Coba kirim lagi.",
+          invalid: localize("Periksa tanggal, durasi dan lokasi slot.", "Check the slot date, duration and location."),
+          conflict: localize("Slot telah berubah. Muat jadwal terbaru.", "The slot has changed. Reload the latest schedule."),
+          booked: localize("Slot dengan riwayat pemesanan tidak dapat diedit.", "Slots with previous bookings cannot be edited."),
+          overlap: localize("Waktu pilihan bertumpang tindih dengan slot lain.", "The selected time overlaps another slot."),
+          unknown: localize("Penyimpanan belum terkonfirmasi. Coba kirim lagi.", "The save has yet to be confirmed. Try again."),
         }[result.status]);
         if (result.status === "booked" || result.status === "conflict") {
           setBlocked(true);
@@ -174,14 +177,14 @@ export function ConnectedSchedule({ data: initial, week, theme, back, replace, q
         }
       }
     } catch {
-      if (!signal.aborted) setSlotError("Slot belum tersimpan. Coba simpan lagi.");
+      if (!signal.aborted) setSlotError(localize("Slot belum tersimpan. Coba simpan lagi.", "The slot has yet to be saved. Try saving again."));
     } finally {
       attempt.current = null;
       if (!signal.aborted) setSaving(false);
     }
   }
 
-  if ("error" in scheduleState) return <TutorPage title="Jadwal mengajar" theme={theme} onBack={back}>
+  if ("error" in scheduleState) return <TutorPage title={localize("Jadwal mengajar", "Teaching schedule")} theme={theme} onBack={back}>
     <LoadFailure theme={theme} error={scheduleState.error} retry={refreshSchedule} />
   </TutorPage>;
 
@@ -193,17 +196,17 @@ export function ConnectedSchedule({ data: initial, week, theme, back, replace, q
   const matches = (values: (string | null)[]) => values.some((value) => value?.toLowerCase().includes(term));
   const slots = data.slots.filter((slot) => !term || matches([slot.date, slot.start, slot.location]));
   const sessions = data.sessions.filter((session) => !term || matches([session.date, session.groupName, session.courseTitle, session.topic]));
-  const sessionStatus = (status: string) => status === "completed" ? "Selesai" : status === "cancelled" ? "Dibatalkan" : "Terjadwal";
+  const sessionStatus = (status: string) => status === "completed" ? localize("Selesai", "Completed") : status === "cancelled" ? localize("Dibatalkan", "Cancelled") : localize("Terjadwal", "Scheduled");
   const events = [
     ...slots.map((slot) => ({
-      id: `slot-${slot.id}`, dateId: slot.date, title: "Slot ketersediaan",
-      caption: [times(slot.start, slot.end), slot.mode === "online" ? "Daring" : slot.location ?? "Tatap muka",
-        slot.booked ? "Terisi" : slot.hasBookingHistory ? "Ada riwayat pemesanan" : "Tersedia"].join(" · "),
+      id: `slot-${slot.id}`, dateId: slot.date, title: localize("Slot ketersediaan", "Availability"),
+      caption: [times(slot.start, slot.end, academicLocale), slot.mode === "online" ? localize("Daring", "Online") : slot.location ?? localize("Tatap muka", "In person"),
+        slot.booked ? localize("Terisi", "Booked") : slot.hasBookingHistory ? localize("Ada riwayat pemesanan", "Has booking history") : localize("Tersedia", "Available")].join(" · "),
       disabled: Boolean(editor && !slot.revision),
     })),
     ...sessions.flatMap((session) => session.date ? [{
-      id: `session-${session.id}`, dateId: session.date, title: session.topic ?? session.courseTitle ?? "Sesi tutorial",
-      caption: [session.groupName, times(session.start, session.end), sessionStatus(session.status)].filter(Boolean).join(" · "),
+      id: `session-${session.id}`, dateId: session.date, title: session.topic ?? session.courseTitle ?? localize("Sesi tutorial", "Tutorial sessions"),
+      caption: [session.groupName, times(session.start, session.end, academicLocale), sessionStatus(session.status)].filter(Boolean).join(" · "),
       disabled: false,
     }] : []),
   ];
@@ -212,21 +215,21 @@ export function ConnectedSchedule({ data: initial, week, theme, back, replace, q
   const undated = sessions.filter((session) => !session.date);
   const selectedSession = data.sessions.find((session) => session.id === sessionId);
 
-  return <><TutorPage title="Jadwal mengajar" theme={theme} onBack={back}>
-    <Choices<ScheduleTab> theme={theme} label="Bagian jadwal" value={tab} change={value => { setTab(value); if (value === "calendar" || value === "tickets") tour?.(value === "calendar" ? "sessions" : "tickets"); }}
-      options={[["calendar", "Kalender"], ["tickets", "Tiket"], ["groups", "Kelas dan kelompok"]]} />
+  return <><TutorPage title={localize("Jadwal mengajar", "Teaching schedule")} theme={theme} onBack={back}>
+    <Choices<ScheduleTab> theme={theme} label={localize("Bagian jadwal", "Schedule section")} value={tab} change={value => { setTab(value); if (value === "calendar" || value === "tickets") tour?.(value === "calendar" ? "sessions" : "tickets"); }}
+      options={[["calendar", localize("Kalender", "Calendar")], ["tickets", localize("Tiket", "Tickets")], ["groups", localize("Kelas dan kelompok", "Classes and groups")]]} />
     {tab === "calendar" ? <>
       {notice ? <Label theme={theme} tone="strong">{notice}</Label> : null}
-      {needsRefresh ? <LoadFailure theme={theme} error="Jadwal perlu diperbarui." retry={refreshSchedule} /> : null}
+      {needsRefresh ? <LoadFailure theme={theme} error={localize("Jadwal perlu diperbarui.", "The schedule needs refreshing.")} retry={refreshSchedule} /> : null}
       {editor ? <Button ref={addSlotRef} theme={theme} style={tutorLayout.action} disabled={saving || needsRefresh}
         onPress={() => openSlot({ target: undefined, fields: { date: selectedDate ?? defaultDate, start: "09:00", mode: "online", location: "", notes: "" } })}>
-        Tambah slot
+        {localize("Tambah slot", "Add a slot")}
       </Button> : null}
       {calendarEditor && loadWeek ? <CalendarActions theme={theme} week={week} data={data} editor={calendarEditor} schedule={loadWeek}
-        refresh={refreshSchedule} denied={() => loseAccess("Akses jadwal berakhir.")} /> : null}
+        refresh={refreshSchedule} denied={() => loseAccess(localize("Akses jadwal berakhir.", "Schedule access has expired."))} /> : null}
       {pending.map((item) => <Button key={item.target?.slotId ?? "create"} theme={theme} variant="outline" style={tutorLayout.action}
-        disabled={saving} onPress={() => openSlot(item)}>{`Lanjutkan pengiriman slot ${dated(item.fields.date)}`}</Button>)}
-      <Input theme={theme} accessibilityLabel="Cari slot dan sesi" placeholder="Cari slot, topik, kelompok" value={search}
+        disabled={saving} onPress={() => openSlot(item)}>{localize(`Lanjutkan pengiriman slot ${dated(item.fields.date, academicLocale)}`, `Resume submitting slot ${dated(item.fields.date, academicLocale)}`)}</Button>)}
+      <Input theme={theme} accessibilityLabel={localize("Cari slot dan sesi", "Search slots and sessions")} placeholder={localize("Cari slot, topik, kelompok", "Search slots, topics or groups")} value={search}
         onChangeText={(value) => { setSearch(value); setSelectedDate(undefined); }} style={tutorLayout.input} />
       <TutorWeekCalendar theme={theme} start={data.from} week={week} today={today} selectedDate={selectedDate ?? defaultDate}
         events={events} onDateChange={setSelectedDate}
@@ -245,69 +248,69 @@ export function ConnectedSchedule({ data: initial, week, theme, back, replace, q
             fields: { date: slot.date, start: slot.start, mode: slot.mode, location: slot.location ?? "", notes: slot.notes ?? "" } });
         }} />
       {undated.length ? <View>
-        <Heading theme={theme} title="Sesi tanpa tanggal" count={String(undated.length)} />
+        <Heading theme={theme} title={localize("Sesi tanpa tanggal", "Undated sessions")} count={String(undated.length)} />
         {undated.map((session) => <Row key={session.id} theme={theme}
-          title={session.topic ?? session.courseTitle ?? "Sesi tutorial"}
-          subtitle={[session.groupName, times(session.start, session.end)].filter(Boolean).join(" · ")}
+          title={session.topic ?? session.courseTitle ?? localize("Sesi tutorial", "Tutorial sessions")}
+          subtitle={[session.groupName, times(session.start, session.end, academicLocale)].filter(Boolean).join(" · ")}
           meta={sessionStatus(session.status)} onPress={() => { if (canInteract()) setSessionId(session.id); }} />)}
       </View> : null}
     </> : null}
     {tab === "tickets" ? <View>
       {data.tickets.map((ticket) => <Row key={ticket.id} theme={theme}
-        title={ticket.type === "reschedule" ? "Penjadwalan ulang" : "Pembatalan"}
-        subtitle={ticket.reason} meta={ticketStatuses[ticket.status]}>
-        {ticket.proposedDate ? <Label theme={theme} tone="muted">Usulan {dated(ticket.proposedDate)}</Label> : null}
+        title={ticket.type === "reschedule" ? localize("Penjadwalan ulang", "Rescheduling") : localize("Pembatalan", "Cancellation")}
+        subtitle={ticket.reason} meta={ticketStatuses(localize)[ticket.status]}>
+        {ticket.proposedDate ? <Label theme={theme} tone="muted">{localize("Usulan ", "Proposals ")}{dated(ticket.proposedDate, academicLocale)}</Label> : null}
         {ticketEditor ? <TicketActions ticket={ticket} editor={ticketEditor} theme={theme} refresh={refreshSchedule}
-          denied={() => loseAccess("Akses tiket berakhir.")} /> : null}
+          denied={() => loseAccess(localize("Akses tiket berakhir.", "Ticket access has expired."))} /> : null}
       </Row>)}
-      {data.tickets.length === 0 ? <Empty theme={theme} title="Tidak ada tiket penjadwalan ulang atau pembatalan" /> : null}
+      {data.tickets.length === 0 ? <Empty theme={theme} title={localize("Tidak ada tiket penjadwalan ulang atau pembatalan", "No rescheduling or cancellation tickets")} /> : null}
     </View> : null}
     {tab === "groups" ? <View>
       {data.groups.map((group) => <Row key={group.id} theme={theme} title={group.name}
-        subtitle={group.packageName} meta={`${group.members} anggota`}>
-        <Label theme={theme} tone="muted">{group.used}/{group.total} sesi digunakan</Label>
+        subtitle={group.packageName} meta={localize(`${group.members} anggota`, `${group.members} members`)}>
+        <Label theme={theme} tone="muted">{group.used}/{group.total} {localize("sesi digunakan", "sessions used")}</Label>
       </Row>)}
-      {data.groups.length === 0 ? <Empty theme={theme} title="Belum ada kelompok aktif" /> : null}
+      {data.groups.length === 0 ? <Empty theme={theme} title={localize("Belum ada kelompok aktif", "No active groups yet")} /> : null}
     </View> : null}
   </TutorPage>
-  <SharedDialog open={Boolean(selectedSession)} theme={theme} title={selectedSession?.topic ?? selectedSession?.courseTitle ?? "Sesi tutorial"}
-    description={selectedSession ? [selectedSession.groupName, dated(selectedSession.date), times(selectedSession.start, selectedSession.end),
+  <SharedDialog open={Boolean(selectedSession)} theme={theme} title={selectedSession?.topic ?? selectedSession?.courseTitle ?? localize("Sesi tutorial", "Tutorial sessions")}
+    description={selectedSession ? [selectedSession.groupName, dated(selectedSession.date, academicLocale), times(selectedSession.start, selectedSession.end, academicLocale),
       sessionStatus(selectedSession.status)].filter(Boolean).join(" · ") : undefined}
-    closeLabel="Kembali" onDismiss={() => setSessionId(undefined)} testID="tutor-schedule-session-dialog">
+    closeLabel={localize("Kembali", "Back")} onDismiss={() => setSessionId(undefined)} testID="tutor-schedule-session-dialog">
     {selectedSession ? <ScheduleResources key={selectedSession.id} bookingId={selectedSession.id} role="tutor" theme={theme} onUpdated={refreshSchedule} /> : null}
   </SharedDialog>
-  <SharedDialog open={Boolean(draft)} theme={theme} title={draft?.target ? "Edit slot ketersediaan" : "Tambah slot ketersediaan"}
-    description="90 menit" closeLabel="Kembali" onDismiss={() => { setDraft(null); tour?.("cancelSlot"); }}
+  <SharedDialog open={Boolean(draft)} theme={theme} title={draft?.target ? localize("Edit slot ketersediaan", "Edit availability slot") : localize("Tambah slot ketersediaan", "Add availability")}
+    description={localize("90 menit", "90 minutes")} closeLabel={localize("Kembali", "Back")} onDismiss={() => { setDraft(null); tour?.("cancelSlot"); }}
     dismissOnBackdrop={false} dismissDisabled={saving} returnFocusRef={addSlotRef} testID="tutor-connected-slot-dialog"
     footer={<Button theme={theme} style={tutorLayout.action} onPress={save} isLoading={saving} disabled={blocked}>
-      {awaiting ? "Coba kirim lagi" : "Simpan slot"}
+      {awaiting ? localize("Coba kirim lagi", "Try sending again") : localize("Simpan slot", "Save slot")}
     </Button>}>
     {draft ? <>
-      <Label theme={theme} tone="strong">Tanggal (YYYY-MM-DD)</Label>
-      <Input theme={theme} accessibilityLabel="Tanggal" value={draft.fields.date} editable={!saving && !awaiting && !blocked}
+      <Label theme={theme} tone="strong">{localize("Tanggal (YYYY-MM-DD)", "Date (YYYY-MM-DD)")}</Label>
+      <Input theme={theme} accessibilityLabel={localize("Tanggal", "Date")} value={draft.fields.date} editable={!saving && !awaiting && !blocked}
         onChangeText={(date) => setDraft({ ...draft, fields: { ...draft.fields, date } })} />
-      <Label theme={theme} tone="strong">Mulai (HH:MM)</Label>
-      <Input theme={theme} accessibilityLabel="Waktu mulai" value={draft.fields.start} editable={!saving && !awaiting && !blocked}
+      <Label theme={theme} tone="strong">{localize("Mulai (HH:MM)", "Start (HH:MM)")}</Label>
+      <Input theme={theme} accessibilityLabel={localize("Waktu mulai", "Start time")} value={draft.fields.start} editable={!saving && !awaiting && !blocked}
         onChangeText={(start) => setDraft({ ...draft, fields: { ...draft.fields, start } })} />
-      <Choices<"online" | "offline"> theme={theme} label="Mode sesi" value={draft.fields.mode} disabled={saving || awaiting || blocked}
-        change={(mode) => setDraft({ ...draft, fields: { ...draft.fields, mode } })} options={[["online", "Daring"], ["offline", "Tatap muka"]]} />
-      {draft.fields.mode === "offline" ? <Input theme={theme} accessibilityLabel="Lokasi" placeholder="Lokasi atau ruangan" value={draft.fields.location}
+      <Choices<"online" | "offline"> theme={theme} label={localize("Mode sesi", "Session mode")} value={draft.fields.mode} disabled={saving || awaiting || blocked}
+        change={(mode) => setDraft({ ...draft, fields: { ...draft.fields, mode } })} options={[["online", localize("Daring", "Online")], ["offline", localize("Tatap muka", "In person")]]} />
+      {draft.fields.mode === "offline" ? <Input theme={theme} accessibilityLabel={localize("Lokasi", "Location")} placeholder={localize("Lokasi atau ruangan", "Location or room")} value={draft.fields.location}
         editable={!saving && !awaiting && !blocked} onChangeText={(location) => setDraft({ ...draft, fields: { ...draft.fields, location } })} /> : null}
-      {!draft.target ? <Choices theme={theme} label="Jumlah minggu" value={String(draft.fields.weeks ?? 1)}
-        options={[["1", "1 minggu"], ["2", "2 minggu"], ["3", "3 minggu"], ["4", "4 minggu"]]} disabled={saving || awaiting || blocked}
+      {!draft.target ? <Choices theme={theme} label={localize("Jumlah minggu", "Number of weeks")} value={String(draft.fields.weeks ?? 1)}
+        options={[["1", localize("1 minggu", "1 week")], ["2", localize("2 minggu", "2 weeks")], ["3", localize("3 minggu", "3 weeks")], ["4", localize("4 minggu", "4 weeks")]]} disabled={saving || awaiting || blocked}
         change={weeks => setDraft({ ...draft, fields: { ...draft.fields, weeks: Number(weeks) } })} /> : null}
       {assigned.length || existingIds.length ? <View style={tutorLayout.group}>
-        <Label theme={theme} tone="strong">Mata kuliah</Label>
+        <Label theme={theme} tone="strong">{localize("Mata kuliah", "Course")}</Label>
         <Button theme={theme} variant={selectedIds.length ? "ghost" : "outline"}
           accessibilityState={{ selected: !selectedIds.length }} disabled={saving || awaiting || blocked}
-          onPress={() => setDraft({ ...draft, fields: { ...draft.fields, courseIds: [] } })}>Semua mata kuliah yang diampu</Button>
+          onPress={() => setDraft({ ...draft, fields: { ...draft.fields, courseIds: [] } })}>{localize("Semua mata kuliah yang diampu", "All assigned courses")}</Button>
         {assigned.map(course => <Button key={course.id} theme={theme} variant={selectedIds.includes(course.id) ? "outline" : "ghost"}
           accessibilityState={{ selected: selectedIds.includes(course.id) }} disabled={saving || awaiting || blocked}
           onPress={() => setDraft({ ...draft, fields: { ...draft.fields, courseIds: toggleSlotCourseSelection(
             selectedIds.filter(id => assigned.some(option => option.id === id)), course.id, assigned.map(option => option.id)) } })}>{course.title}</Button>)}
         {selectedIds.filter(id => !assigned.some(course => course.id === id)).map(id => <Label key={id} theme={theme}>{id}</Label>)}
       </View> : null}
-      <Input theme={theme} accessibilityLabel="Catatan slot" placeholder="Catatan slot (opsional)" value={draft.fields.notes} multiline
+      <Input theme={theme} accessibilityLabel={localize("Catatan slot", "Slot notes")} placeholder={localize("Catatan slot (opsional)", "Slot notes (optional)")} value={draft.fields.notes} multiline
         maxLength={4000} editable={!saving && !awaiting && !blocked} onChangeText={(notes) => setDraft({ ...draft, fields: { ...draft.fields, notes } })} />
       {slotError ? <Label theme={theme} tone="error">{slotError}</Label> : null}
     </> : null}
@@ -315,9 +318,10 @@ export function ConnectedSchedule({ data: initial, week, theme, back, replace, q
 }
 
 function LoadFailure({ theme, error, retry }: { theme: Navigation["theme"]; error: string; retry: () => void }) {
+  const localize = useAcademicCopy();
   return <View style={tutorLayout.group}>
     <Label theme={theme} tone="error">{error}</Label>
-    <Button theme={theme} variant="outline" style={tutorLayout.action} onPress={retry}>Coba lagi</Button>
+    <Button theme={theme} variant="outline" style={tutorLayout.action} onPress={retry}>{localize("Coba lagi", "Try again")}</Button>
   </View>;
 }
 
@@ -342,6 +346,7 @@ export function ConnectedDiscussions({ theme, back, replace, query, courseId, se
   header?: ReactNode;
   service: TutorSupportClient;
 }) {
+  const localize = useAcademicCopy();
   const [search, setSearch] = useState("");
   const [term, setTerm] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -378,7 +383,7 @@ export function ConnectedDiscussions({ theme, back, replace, query, courseId, se
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         if (accessEnded(error)) setListUnavailable(true);
-        else setListError("Diskusi gagal dimuat.");
+        else setListError(localize("Diskusi gagal dimuat.", "Could not load discussions."));
       });
     return () => {
       controller.abort();
@@ -419,7 +424,7 @@ export function ConnectedDiscussions({ theme, back, replace, query, courseId, se
           setListWindow(undefined);
           setListUnavailable(true);
         } else {
-          setListError("Diskusi berikutnya gagal dimuat.");
+          setListError(localize("Diskusi berikutnya gagal dimuat.", "Could not load more discussions."));
         }
       }
     } finally {
@@ -431,30 +436,30 @@ export function ConnectedDiscussions({ theme, back, replace, query, courseId, se
   }
 
   return <>
-    <TutorPage title="Diskusi" subtitle={subtitle} theme={theme} onBack={back} header={header} scrollRef={listScroll}>
+    <TutorPage title={localize("Diskusi", "Discussions")} subtitle={subtitle} theme={theme} onBack={back} header={header} scrollRef={listScroll}>
       {service.discussionWorkspace ? <>
         <TutorDiscussionChannels client={service.discussionWorkspace} {...{ courseId, theme }} selected={channel}
           active={!active && !creating} choose={setChannel} create={setCreating} />
-        <Choices theme={theme} label="Status diskusi" value={discussionStatus} change={setDiscussionStatus} tabBar
-          options={[["open", "Terbuka"], ["resolved", "Selesai"]]} />
+        <Choices theme={theme} label={localize("Status diskusi", "Discussion status")} value={discussionStatus} change={setDiscussionStatus} tabBar
+          options={[["open", localize("Terbuka", "Open")], ["resolved", localize("Selesai", "Completed")]]} />
       </> : null}
-      <Input theme={theme} accessibilityLabel="Cari diskusi" placeholder="Cari diskusi"
+      <Input theme={theme} accessibilityLabel={localize("Cari diskusi", "Search discussions")} placeholder={localize("Cari diskusi", "Search discussions")}
         maxLength={160} returnKeyType="search" value={search}
         onChangeText={setSearch} onSubmitEditing={() => setTerm(search.trim())} style={tutorLayout.input} />
-      {(query.thread || query.message) && !target ? <Empty theme={theme} title="Tautan diskusi tidak valid." /> : null}
-      {search.trim() !== term ? <Button theme={theme} variant="outline" style={tutorLayout.action} onPress={() => setTerm(search.trim())}>Cari</Button> : null}
+      {(query.thread || query.message) && !target ? <Empty theme={theme} title={localize("Tautan diskusi tidak valid.", "Invalid discussion link.")} /> : null}
+      {search.trim() !== term ? <Button theme={theme} variant="outline" style={tutorLayout.action} onPress={() => setTerm(search.trim())}>{localize("Cari", "Search")}</Button> : null}
       {listError ? <LoadFailure theme={theme} error={listError} retry={page ? more : () => setAttempt((value) => value + 1)} /> : null}
-      {listUnavailable ? <Empty theme={theme} title="Diskusi tidak tersedia" /> : null}
-      {!page && !listError && !listUnavailable ? <ActivityIndicator accessibilityLabel="Memuat diskusi" /> : null}
+      {listUnavailable ? <Empty theme={theme} title={localize("Diskusi tidak tersedia", "Discussion unavailable")} /> : null}
+      {!page && !listError && !listUnavailable ? <ActivityIndicator accessibilityLabel={localize("Memuat diskusi", "Loading discussion")} /> : null}
       {page ? <View>
         {page.items.map((thread) => <Row key={thread.id} theme={theme} title={thread.title}
-          subtitle={[!courseId && thread.channelLabel, thread.status === "resolved" && "Terselesaikan"].filter(Boolean).join(" · ") || undefined} meta={`${thread.answerCount} jawaban`}
+          subtitle={[!courseId && thread.channelLabel, thread.status === "resolved" && localize("Terselesaikan", "Resolved")].filter(Boolean).join(" · ") || undefined} meta={localize(`${thread.answerCount} jawaban`, `${thread.answerCount} answers`)}
           onPress={() => setActive(thread.id)} />)}
-        {page.items.length === 0 ? <Empty theme={theme} title={term ? "Diskusi tidak ditemukan" : "Belum ada diskusi"} /> : null}
+        {page.items.length === 0 ? <Empty theme={theme} title={term ? localize("Diskusi tidak ditemukan", "Discussion not found") : localize("Belum ada diskusi", "No discussions yet")} /> : null}
         {listWindow?.start ? <Button theme={theme} variant="outline" style={tutorLayout.action}
-          disabled={loadingMore} onPress={() => setAttempt(value => value + 1)}>Diskusi terbaru</Button> : null}
+          disabled={loadingMore} onPress={() => setAttempt(value => value + 1)}>{localize("Diskusi terbaru", "Latest discussions")}</Button> : null}
         {page.nextCursor && !listError ? <Button theme={theme} variant="outline" style={tutorLayout.action}
-          isLoading={loadingMore} onPress={more}>Tampilkan lebih banyak</Button> : null}
+          isLoading={loadingMore} onPress={more}>{localize("Tampilkan lebih banyak", "Show more")}</Button> : null}
       </View> : null}
     </TutorPage>
     {creating ? <TutorDiscussionQuestion key={JSON.stringify([creating.id, discussionSessionKey(service)])} channel={creating}
@@ -493,6 +498,7 @@ function ConnectedDiscussionDetail({ theme, courseId, threadId, targetMessage, s
   onThread(thread: TutorDiscussThread): void;
   openTarget(target: { threadId: string; messageId: string }): void;
 }) {
+  const localize = useAcademicCopy();
   const { canInteract, suspended } = useProtectedInteraction();
   const foreground = useTutorDiscussionForeground();
   const imageActions = useContext(TutorDiscussionImages);
@@ -523,7 +529,7 @@ function ConnectedDiscussionDetail({ theme, courseId, threadId, targetMessage, s
         const handle = inFlight.mentionHandles?.[index];
         return handle ? [{ id, handle }] : [];
       }),
-      images: (inFlight.attachmentIds ?? []).map(id => ({ id, name: saved?.images.find(image => image.id === id)?.name ?? "Gambar" })),
+      images: (inFlight.attachmentIds ?? []).map(id => ({ id, name: saved?.images.find(image => image.id === id)?.name ?? localize("Gambar", "Images") })),
     };
   });
   const { body: draft, mentions, replyTo, images } = composer;
@@ -588,7 +594,7 @@ function ConnectedDiscussionDetail({ theme, courseId, threadId, targetMessage, s
       .catch((failure: unknown) => {
         if (signal.aborted) return;
         if (accessEnded(failure)) setUnavailable(true);
-        else setError("Pesan gagal dimuat.");
+        else setError(localize("Pesan gagal dimuat.", "Could not load messages."));
       });
     return () => {
       controller.abort();
@@ -614,7 +620,7 @@ function ConnectedDiscussionDetail({ theme, courseId, threadId, targetMessage, s
     } catch (error) {
       if (!controller.signal.aborted) {
         if (accessEnded(error)) { setWindow(undefined); setUnavailable(true); }
-        else setError(earlier ? "Pesan sebelumnya gagal dimuat." : "Pesan berikutnya gagal dimuat.");
+        else setError(earlier ? localize("Pesan sebelumnya gagal dimuat.", "Could not load earlier messages.") : localize("Pesan berikutnya gagal dimuat.", "Could not load newer messages."));
       }
     } finally {
       if (pageRequest.current === controller) {
@@ -663,30 +669,30 @@ function ConnectedDiscussionDetail({ theme, courseId, threadId, targetMessage, s
       if (result.ok) {
         setComposer({ body: "", mentions: [], images: [] });
         setMentionOpen(false);
-        setSendMessage(attempt.replyTo ? "Balasan terkirim." : "Jawaban terkirim.");
+        setSendMessage(attempt.replyTo ? localize("Balasan terkirim.", "Reply sent.") : localize("Jawaban terkirim.", "Answer sent."));
         await receiveMessage(result.value.messageId, signal);
       } else if (result.error === "replay_unverified") {
         setLegacyMessageId(result.value.messageId);
-        setSendMessage("Pengiriman belum terkonfirmasi. Periksa jawaban yang ditemukan.");
+        setSendMessage(localize("Pengiriman belum terkonfirmasi. Periksa jawaban yang ditemukan.", "Delivery has yet to be confirmed. Check the answer that was found."));
         await receiveMessage(result.value.messageId, signal);
       } else {
         setSendMessage({
-          invalid: "Periksa kembali isi jawaban.",
-          unavailable: "Diskusi tidak tersedia atau akses Anda telah berubah.",
-          rate_limited: "Terlalu banyak permintaan. Coba lagi nanti.",
-          conflict: "Data telah berubah. Muat ulang diskusi.",
-          resolved: "Diskusi sudah selesai.",
-          attachment_expired: "Lampiran sudah kedaluwarsa.",
-          unknown: "Pengiriman belum terkonfirmasi. Coba lagi.",
+          invalid: localize("Periksa kembali isi jawaban.", "Check the answer."),
+          unavailable: localize("Diskusi tidak tersedia atau akses Anda telah berubah.", "The discussion is unavailable or your access has changed."),
+          rate_limited: localize("Terlalu banyak permintaan. Coba lagi nanti.", "Too many requests. Try again later."),
+          conflict: localize("Data telah berubah. Muat ulang diskusi.", "The discussion has changed. Reload it."),
+          resolved: localize("Diskusi sudah selesai.", "The discussion is resolved."),
+          attachment_expired: localize("Lampiran sudah kedaluwarsa.", "The attachment has expired."),
+          unknown: localize("Pengiriman belum terkonfirmasi. Coba lagi.", "Delivery has yet to be confirmed. Try again."),
         }[result.error]);
       }
     } catch (error) {
       if (!signal.aborted) {
         setPending(Boolean(service.pendingAnswer?.(threadId)));
-        if (error instanceof NativeRequestNotDispatched && !service.pendingAnswer?.(threadId)) setSendMessage("Jawaban belum terkirim. Coba kirim lagi.");
+        if (error instanceof NativeRequestNotDispatched && !service.pendingAnswer?.(threadId)) setSendMessage(localize("Jawaban belum terkirim. Coba kirim lagi.", "The answer has yet to be sent. Try sending again."));
         else if (accessEnded(error)) setUnavailable(true);
-        else if (error instanceof TutorDataError && error.status === 409) setSendMessage("Data telah berubah. Muat ulang diskusi.");
-        else setSendMessage("Pengiriman belum terkonfirmasi. Coba lagi.");
+        else if (error instanceof TutorDataError && error.status === 409) setSendMessage(localize("Data telah berubah. Muat ulang diskusi.", "The discussion has changed. Reload it."));
+        else setSendMessage(localize("Pengiriman belum terkonfirmasi. Coba lagi.", "Delivery has yet to be confirmed. Try again."));
       }
     } finally {
       sendRequest.current = null;
@@ -703,7 +709,7 @@ function ConnectedDiscussionDetail({ theme, courseId, threadId, targetMessage, s
       const image = await imageActions.pick(data.thread.channelId, threadId, controller.signal);
       if (image && !controller.signal.aborted) setComposer(previous => ({ ...previous, images: [...previous.images, image] }));
     } catch (error) {
-      if (!controller.signal.aborted) setSendMessage(error instanceof Error && error.message === "size" ? "Gambar melebihi 8 MB." : "Gambar gagal dilampirkan.");
+      if (!controller.signal.aborted) setSendMessage(error instanceof Error && error.message === "size" ? localize("Gambar melebihi 8 MB.", "Image exceeds 8 MB.") : localize("Gambar gagal dilampirkan.", "Could not attach the image."));
     } finally {
       if (imageRequest.current === controller) imageRequest.current = null;
       if (!controller.signal.aborted) setPicking(false);
@@ -732,7 +738,7 @@ function ConnectedDiscussionDetail({ theme, courseId, threadId, targetMessage, s
     } catch (error) {
       if (!controller.signal.aborted && version === windowEpoch.current) {
         if (accessEnded(error)) { setWindow(undefined); setUnavailable(true); }
-        else setSendMessage("Perubahan belum dapat diperiksa. Muat ulang diskusi.");
+        else setSendMessage(localize("Perubahan belum dapat diperiksa. Muat ulang diskusi.", "Could not check changes. Reload the discussion."));
       }
     } finally {
       if (changeRequest.current === controller) changeRequest.current = null;
@@ -744,7 +750,7 @@ function ConnectedDiscussionDetail({ theme, courseId, threadId, targetMessage, s
     if (!canInteract() || sending || pending || !data?.thread.canReply) return;
     const result = insertTutorMention(draft, selection.current, mentions, candidate);
     if (!result) {
-      setSendMessage("Gunakan maksimal 10 sebutan dan 12.000 karakter.");
+      setSendMessage(localize("Gunakan maksimal 10 sebutan dan 12.000 karakter.", "Use up to 10 mentions and 12,000 characters."));
       return;
     }
     setComposer(previous => ({ ...previous, body: result.body, mentions: result.bindings }));
@@ -776,87 +782,87 @@ function ConnectedDiscussionDetail({ theme, courseId, threadId, targetMessage, s
     }
   }
 
-  return <TutorDetail viewport={viewport} title={data?.thread.title ?? "Diskusi"} theme={theme} onBack={() => { if (!sending) close(); }}
-    subtitle={data?.thread.status === "resolved" ? "Terselesaikan" : undefined}
+  return <TutorDetail viewport={viewport} title={data?.thread.title ?? localize("Diskusi", "Discussions")} theme={theme} onBack={() => { if (!sending) close(); }}
+    subtitle={data?.thread.status === "resolved" ? localize("Terselesaikan", "Resolved") : undefined}
     footer={service.answer && (data?.thread.canReply || pending) && !unavailable ? <View style={tutorLayout.group}>
       {replyTo ? <View style={tutorLayout.cluster}>
-        <Label theme={theme}>{`Balas ${data?.messages.items.find(item => item.id === replyTo)?.author ?? "pesan"}`}</Label>
-        <Button theme={theme} variant="outline" disabled={sending || pending} onPress={() => setComposer(previous => ({ ...previous, replyTo: undefined }))}>Batal balas</Button>
+        <Label theme={theme}>{localize(`Balas ${data?.messages.items.find(item => item.id === replyTo)?.author ?? "pesan"}`, `Reply to ${data?.messages.items.find(item => item.id === replyTo)?.author ?? "pesan"}`)}</Label>
+        <Button theme={theme} variant="outline" disabled={sending || pending} onPress={() => setComposer(previous => ({ ...previous, replyTo: undefined }))}>{localize("Batal balas", "Cancel reply")}</Button>
       </View> : null}
       {images.length ? <View style={tutorLayout.cluster}>{images.map(image => <Button key={image.id} theme={theme} variant="outline"
-        accessibilityLabel={`Lepas ${image.name}`} disabled={sending || pending} onPress={() => setComposer(previous => ({ ...previous, images: previous.images.filter(item => item.id !== image.id) }))}>{image.name}</Button>)}</View> : null}
-      <Input ref={editor} theme={theme} multiline maxLength={12000} accessibilityLabel={replyTo ? "Balasan" : "Jawaban"}
-        placeholder={replyTo ? "Tulis balasan" : "Tulis jawaban"} value={draft} selection={requestedSelection}
+        accessibilityLabel={localize(`Lepas ${image.name}`, `Remove ${image.name}`)} disabled={sending || pending} onPress={() => setComposer(previous => ({ ...previous, images: previous.images.filter(item => item.id !== image.id) }))}>{image.name}</Button>)}</View> : null}
+      <Input ref={editor} theme={theme} multiline maxLength={12000} accessibilityLabel={replyTo ? localize("Balasan", "Reply") : localize("Jawaban", "Answer")}
+        placeholder={replyTo ? localize("Tulis balasan", "Write a reply") : localize("Tulis jawaban", "Write an answer")} value={draft} selection={requestedSelection}
         onSelectionChange={event => { selection.current = event.nativeEvent.selection; if (requestedSelection) setRequestedSelection(undefined); }}
         onChangeText={body => setComposer(previous => ({ ...previous, body, mentions: activeTutorMentions(body, previous.mentions) }))}
         editable={!sending && !pending} />
       <View style={tutorLayout.cluster}>
         {imageActions && data?.thread.channelId && <Button theme={theme} variant="outline" style={tutorLayout.action}
-          disabled={sending || pending || images.length >= 4} isLoading={picking} onPress={() => void pickImage()}>Lampirkan gambar</Button>}
+          disabled={sending || pending || images.length >= 4} isLoading={picking} onPress={() => void pickImage()}>{localize("Lampirkan gambar", "Attach image")}</Button>}
         {service.discussionMentions && <Button theme={theme} variant="outline" disabled={sending || pending}
           accessibilityState={{ expanded: mentionOpen }} testID="tutor-discussion-mention-open"
-          onPress={() => { if (canInteract()) setMentionOpen(value => !value); }}>Sebut peserta</Button>}
-        <Button theme={theme} variant="outline" disabled={sending || pending || askingZyra} onPress={() => chooseMention()}>Tanya Zyra</Button>
+          onPress={() => { if (canInteract()) setMentionOpen(value => !value); }}>{localize("Sebut peserta", "Mention a participant")}</Button>}
+        <Button theme={theme} variant="outline" disabled={sending || pending || askingZyra} onPress={() => chooseMention()}>{localize("Tanya Zyra", "Ask Zyra")}</Button>
       </View>
       {mentionOpen && !sending && !pending ? <TutorDiscussionMentionPicker {...{ service, courseId, threadId, theme }}
         select={chooseMention} close={() => setMentionOpen(false)} /> : null}
       {legacyMessageId ? <View style={tutorLayout.group}>
-        <Label theme={theme} tone="muted">Isi kiriman lama belum terkonfirmasi.</Label>
+        <Label theme={theme} tone="muted">{localize("Isi kiriman lama belum terkonfirmasi.", "The previous post has yet to be confirmed.")}</Label>
         <View style={tutorLayout.cluster}>
-          <Button theme={theme} onPress={() => void retryReadback(legacyMessageId)}>Periksa kiriman</Button>
-          {!confirmDiscard ? <Button theme={theme} variant="outline" onPress={() => setConfirmDiscard(true)}>Tinggalkan percobaan</Button>
+          <Button theme={theme} onPress={() => void retryReadback(legacyMessageId)}>{localize("Periksa kiriman", "Check post")}</Button>
+          {!confirmDiscard ? <Button theme={theme} variant="outline" onPress={() => setConfirmDiscard(true)}>{localize("Tinggalkan percobaan", "Abandon attempt")}</Button>
             : <Button theme={theme} variant="destructive" onPress={() => {
               if (!canInteract() || !service.discardUnverifiedDiscussionAnswer?.(threadId, legacyMessageId)) return;
               setComposer({ body: "", mentions: [], images: [] }); setLegacyMessageId(undefined);
               setPending(false); setConfirmDiscard(false); setSendMessage("");
-            }}>Buang draf</Button>}
+            }}>{localize("Buang draf", "Discard draft")}</Button>}
         </View>
       </View> : <Button theme={theme} style={tutorLayout.action} disabled={(!draft.trim() && !images.length) || picking} isLoading={sending} onPress={sendAnswer}>
-        {pending ? "Coba kirim lagi" : replyTo ? "Kirim balasan" : "Kirim jawaban"}
+        {pending ? localize("Coba kirim lagi", "Try sending again") : replyTo ? localize("Kirim balasan", "Send reply") : localize("Kirim jawaban", "Send answer")}
       </Button>}
     </View> : undefined}>
-    {unavailable ? <Empty theme={theme} title="Diskusi tidak tersedia" /> : null}
-    {!data && !error && !unavailable ? <ActivityIndicator accessibilityLabel="Memuat pesan" /> : null}
+    {unavailable ? <Empty theme={theme} title={localize("Diskusi tidak tersedia", "Discussion unavailable")} /> : null}
+    {!data && !error && !unavailable ? <ActivityIndicator accessibilityLabel={localize("Memuat pesan", "Loading messages")} /> : null}
     {sendMessage && !unavailable ? <Label theme={theme}>{sendMessage}</Label> : null}
-    {liveError && !unavailable ? <Label theme={theme} tone="error">Pembaruan pesan belum dapat dimuat.</Label> : null}
+    {liveError && !unavailable ? <Label theme={theme} tone="error">{localize("Pembaruan pesan belum dapat dimuat.", "Could not load new messages.")}</Label> : null}
     {!unavailable && data && service.changeDiscussion ? <View style={tutorLayout.cluster}>
-      <Button theme={theme} variant="outline" disabled={changing} onPress={() => setAttempt(value => value + 1)}>Muat ulang diskusi</Button>
-      {visibleRead.failed ? <Button theme={theme} variant="outline" onPress={visibleRead.retry}>Coba perbarui status baca</Button> : null}
+      <Button theme={theme} variant="outline" disabled={changing} onPress={() => setAttempt(value => value + 1)}>{localize("Muat ulang diskusi", "Reload discussion")}</Button>
+      {visibleRead.failed ? <Button theme={theme} variant="outline" onPress={visibleRead.retry}>{localize("Coba perbarui status baca", "Retry updating read status")}</Button> : null}
       {data.thread.canResolve ? <Button theme={theme} variant="outline" disabled={changing}
         onPress={() => void change({ action: "resolve", resolved: data.thread.status !== "resolved" })}>
-        {data.thread.status === "resolved" ? "Buka kembali" : "Tandai selesai"}
+        {data.thread.status === "resolved" ? localize("Buka kembali", "Reopen") : localize("Tandai selesai", "Mark complete")}
       </Button> : null}
     </View> : null}
     {!unavailable && data?.messages.items.map((message) => <Row key={message.id} contentRef={visibleRead.bindRow(message.id)} theme={theme}
-      title={message.kind === "zyra" ? "Zyra" : message.author ?? "Pengguna"}
-      subtitle={message.body} meta={!imageActions && message.attachmentCount ? `${message.attachmentCount} lampiran` : undefined}>
+      title={message.kind === "zyra" ? "Zyra" : message.author ?? localize("Pengguna", "User")}
+      subtitle={message.body} meta={!imageActions && message.attachmentCount ? localize(`${message.attachmentCount} lampiran`, `${message.attachmentCount} attachments`) : undefined}>
       {data.aiStatuses?.filter(status => status.messageId === message.id).map(status => <Label key={status.messageId}
         theme={theme} tone={status.status === "failed" || status.status === "uncertain" ? "error" : "muted"}>
         {discussionAiMessage(status, service.locale ?? "id")}
       </Label>)}
       {service.discussionProfile && (message.authorId || message.mentionedPeople?.length) ? <View style={tutorLayout.cluster}>
         {message.authorId && message.bodyKind !== "deleted" ? <Button theme={theme} variant="outline" testID={`discussion-author-profile-${message.id}`}
-          accessibilityLabel={`Lihat profil ${message.author ?? "penulis"}`} onPress={() => {
+          accessibilityLabel={localize(`Lihat profil ${message.author ?? "penulis"}`, `View profile for ${message.author ?? "penulis"}`)} onPress={() => {
             if (message.authorId && canInteract()) setPerson({ id: message.authorId, messageId: message.id });
-          }}>Profil penulis</Button> : null}
+          }}>{localize("Profil penulis", "Author profile")}</Button> : null}
         {message.mentionedPeople?.map(recipient => <Button theme={theme} key={recipient.id} variant="outline"
-          accessibilityLabel={`Lihat profil ${recipient.name}`}
+          accessibilityLabel={localize(`Lihat profil ${recipient.name}`, `View profile for ${recipient.name}`)}
           onPress={() => { if (canInteract()) setPerson({ id: recipient.id, messageId: message.id }); }}>{`@${recipient.name}`}</Button>)}
       </View> : null}
       {person?.messageId === message.id ? <TutorDiscussionPerson key={person.id} {...{ service, courseId, threadId, theme }}
         personId={person.id} close={() => setPerson(undefined)} /> : null}
-      {message.id === targetMessage ? <Label theme={theme}>Pesan yang dibuka</Label> : null}
-      {message.replyTo ? <Label theme={theme} tone="muted">{message.replyTo.excerpt ?? "Balasan pada pesan sebelumnya"}</Label> : null}
+      {message.id === targetMessage ? <Label theme={theme}>{localize("Pesan yang dibuka", "Opened message")}</Label> : null}
+      {message.replyTo ? <Label theme={theme} tone="muted">{message.replyTo.excerpt ?? localize("Balasan pada pesan sebelumnya", "Reply to an earlier message")}</Label> : null}
       {message.attachments?.map(image => <TutorDiscussionImage key={image.id} theme={theme} image={image} />)}
       {service.discussionWorkspace ? <TutorDiscussionMessageActions
         {...{ theme, courseId, threadId, message }} client={service.discussionWorkspace} readback={receiveMessage} open={openTarget} /> : null}
       <View style={tutorLayout.cluster}>
-        {message.canReply && <Button theme={theme} variant="outline" disabled={pending || sending} onPress={() => setComposer(previous => ({ ...previous, replyTo: message.id }))}>Balas</Button>}
+        {message.canReply && <Button theme={theme} variant="outline" disabled={pending || sending} onPress={() => setComposer(previous => ({ ...previous, replyTo: message.id }))}>{localize("Balas", "Reply")}</Button>}
         {message.reactions?.map(reaction => <Button key={reaction.emoji} theme={theme} variant={reaction.selected ? "default" : "outline"}
           disabled={!message.canReact || changing} onPress={() => void change({ action: "reaction", messageId: message.id,
             emoji: reaction.emoji, selected: !reaction.selected })}>{`${reaction.emoji} ${reaction.count}`}</Button>)}
         {message.canReact && service.changeDiscussion && <Button theme={theme} variant="outline" disabled={changing}
-          onPress={() => setReactionMenu(reactionMenu === message.id ? undefined : message.id)}>Reaksi</Button>}
+          onPress={() => setReactionMenu(reactionMenu === message.id ? undefined : message.id)}>{localize("Reaksi", "Reactions")}</Button>}
       </View>
       {reactionMenu === message.id && <View style={tutorLayout.cluster}>{DISCUSSION_REACTIONS.filter(emoji =>
         !message.reactions?.some(reaction => reaction.emoji === emoji)).map(emoji => <Button theme={theme} key={emoji} variant="outline" disabled={changing}
@@ -864,18 +870,19 @@ function ConnectedDiscussionDetail({ theme, courseId, threadId, targetMessage, s
     </Row>)}
     {error ? <LoadFailure theme={theme} error={error} retry={data ? () => void more(earlierPage.current) : () => setAttempt((value) => value + 1)} /> : null}
     {data?.messages.previousCursor && !error && !unavailable ? <Button theme={theme} variant="outline" style={tutorLayout.action}
-      isLoading={loadingMore && earlierPage.current} disabled={loadingMore} onPress={() => void more(true)}>Pesan sebelumnya</Button> : null}
+      isLoading={loadingMore && earlierPage.current} disabled={loadingMore} onPress={() => void more(true)}>{localize("Pesan sebelumnya", "Previous messages")}</Button> : null}
     {data?.messages.nextCursor && !error && !unavailable ? <Button theme={theme} variant="outline" style={tutorLayout.action}
-      isLoading={loadingMore && !earlierPage.current} disabled={loadingMore} onPress={() => void more()}>Tampilkan lebih banyak</Button> : null}
-    {readback ? <LoadFailure theme={theme} error="Jawaban belum dapat ditampilkan." retry={() => void retryReadback()} /> : null}
+      isLoading={loadingMore && !earlierPage.current} disabled={loadingMore} onPress={() => void more()}>{localize("Tampilkan lebih banyak", "Show more")}</Button> : null}
+    {readback ? <LoadFailure theme={theme} error={localize("Jawaban belum dapat ditampilkan.", "The answer is unavailable.")} retry={() => void retryReadback()} /> : null}
   </TutorDetail>;
 }
 
 export function ConnectedMaterials({ data, theme, back }: Navigation & { data: TutorMaterialsData }) {
-  return <TutorPage title="Dokumen" subtitle={data.title} theme={theme} onBack={back}>
-    <Heading theme={theme} title="Materi pengajaran" count={`${data.items.length} dokumen`} />
+  const localize = useAcademicCopy();
+  return <TutorPage title={localize("Dokumen", "Documents")} subtitle={data.title} theme={theme} onBack={back}>
+    <Heading theme={theme} title={localize("Materi pengajaran", "Teaching materials")} count={localize(`${data.items.length} dokumen`, `${data.items.length} documents`)} />
     {data.items.map((item) => <Row key={item.id} theme={theme} title={item.title} subtitle={item.summary} />)}
-    {data.items.length === 0 ? <Empty theme={theme} title="Belum ada materi" /> : null}
+    {data.items.length === 0 ? <Empty theme={theme} title={localize("Belum ada materi", "No materials yet")} /> : null}
   </TutorPage>;
 }
 
@@ -890,6 +897,7 @@ export function ConnectedVideos({ data, theme, back, playback, videoPlayer, cour
   data: TutorVideosData; playback?: TutorSupportClient["playback"]; videoPlayer?: TutorSupportClient["videoPlayer"];
   courseId: string; refresh(): void;
 }) {
+  const localize = useAcademicCopy();
   const [expanded, setExpanded] = useState<string>();
   const [selected, setSelected] = useState<{ id: string; title: string } | null>(null);
   const trigger = useRef<ComponentRef<typeof Button> | null>(null);
@@ -941,7 +949,7 @@ export function ConnectedVideos({ data, theme, back, playback, videoPlayer, cour
       if (result.type !== "opened") restoreFocus();
     } catch (error) {
       if (!signal.aborted) {
-        setError(accessEnded(error) ? "Akses video tidak tersedia." : "Video gagal dibuka. Coba lagi.");
+        setError(accessEnded(error) ? localize("Akses video tidak tersedia.", "Video access unavailable.") : localize("Video gagal dibuka. Coba lagi.", "Could not open the video. Try again."));
         restoreFocus();
       }
     } finally {
@@ -952,15 +960,15 @@ export function ConnectedVideos({ data, theme, back, playback, videoPlayer, cour
 
   return <TutorPage title="Video" subtitle={data.title} theme={theme} onBack={back}>
     <CourseVideoManagement role="tutor" courseId={courseId} theme={theme} refresh={refresh} />
-    <Heading theme={theme} title="Playlist" count={`${data.playlists.length} playlist`} />
+    <Heading theme={theme} title="Playlist" count={localize(`${data.playlists.length} playlist`, `${data.playlists.length} playlists`)} />
     {error ? <Label theme={theme} tone="error">{error}</Label> : null}
     {data.playlists.map((playlist) => <View key={playlist.id}>
-      <Row theme={theme} title={playlist.title} subtitle={playlist.description ?? undefined} meta={`${playlist.videos.length} video`}
+      <Row theme={theme} title={playlist.title} subtitle={playlist.description ?? undefined} meta={localize(`${playlist.videos.length} video`, `${playlist.videos.length} videos`)}
         onPress={() => setExpanded((previous) => previous === playlist.id ? undefined : playlist.id)} />
       {expanded === playlist.id ? playlist.videos.map((video) => <Row key={video.id} theme={theme}
-        title={video.title} meta={video.locked ? "Terkunci" : formatDuration(video.duration)}>
+        title={video.title} meta={video.locked ? localize("Terkunci", "Locked") : formatDuration(video.duration)}>
         {!video.locked && (videoPlayer || playback) ? <Button theme={theme} variant="outline" style={tutorLayout.action}
-          accessibilityLabel={`Putar ${video.title}`}
+          accessibilityLabel={localize(`Putar ${video.title}`, `Play ${video.title}`)}
           ref={(node) => {
             if (node) buttons.current.set(video.id, node);
             else buttons.current.delete(video.id);
@@ -971,31 +979,32 @@ export function ConnectedVideos({ data, theme, back, playback, videoPlayer, cour
             if (!videoPlayer) { void play(video.id); return; }
             trigger.current = buttons.current.get(video.id) ?? null;
             setSelected({ id: video.id, title: video.title });
-          }}>Putar</Button> : null}
+          }}>{localize("Putar", "Play")}</Button> : null}
       </Row>) : null}
     </View>)}
     {selected && videoPlayer && <CourseVideoDialog key={selected.id} title={selected.title} locale={videoPlayer.locale}
       theme={theme} origin={videoPlayer.origin} load={load} close={() => setSelected(null)} returnFocusRef={trigger} />}
-    {data.playlists.length === 0 ? <Empty theme={theme} title="Belum ada playlist" /> : null}
+    {data.playlists.length === 0 ? <Empty theme={theme} title={localize("Belum ada playlist", "No playlists yet")} /> : null}
   </TutorPage>;
 }
 
 export function ConnectedLive({ data, theme, back, courseTitle, courseId, host, refresh }: Navigation & {
   data: TutorLiveData; courseTitle?: string; courseId: string; host?: TutorLiveHost; refresh(): void;
 }) {
+  const localize = useAcademicCopy();
   useStaffChromeVisibility({ hideBottom: !host && Boolean(data.active) });
-  return <TutorPage title="Kuis langsung" subtitle={courseTitle} theme={theme} onBack={back}>
-    {!data.configured ? <Empty theme={theme} title="Kuis langsung belum tersedia" />
+  return <TutorPage title={localize("Kuis langsung", "Live quiz")} subtitle={courseTitle} theme={theme} onBack={back}>
+    {!data.configured ? <Empty theme={theme} title={localize("Kuis langsung belum tersedia", "Live quiz unavailable")} />
       : host ? <TutorLiveHostPanel {...{ data, theme, courseId, host, refresh }} /> : <>
       {data.active ? <View>
-        <Heading theme={theme} title={data.active.state === "lobby" ? "Ruang tunggu" : "Sesi berlangsung"} count={`${data.active.participantCount} peserta`} />
-        <Row theme={theme} title="Kode gabung" meta={data.active.code} />
+        <Heading theme={theme} title={data.active.state === "lobby" ? localize("Ruang tunggu", "Lobby") : localize("Sesi berlangsung", "Session in progress")} count={localize(`${data.active.participantCount} peserta`, `${data.active.participantCount} participants`)} />
+        <Row theme={theme} title={localize("Kode gabung", "Join code")} meta={data.active.code} />
       </View> : <View>
-        <Heading theme={theme} title="Kuis terbit" count={String(data.templates.length)} />
+        <Heading theme={theme} title={localize("Kuis terbit", "Published quizzes")} count={String(data.templates.length)} />
         {data.templates.map((template) => <Row key={template.id} theme={theme} title={template.title} />)}
-        {data.templates.length === 0 ? <Empty theme={theme} title="Belum ada kuis terbit" /> : null}
+        {data.templates.length === 0 ? <Empty theme={theme} title={localize("Belum ada kuis terbit", "No published quizzes yet")} /> : null}
       </View>}
-      <Button theme={theme} variant="outline" style={tutorLayout.action} onPress={refresh}>Muat ulang</Button>
+      <Button theme={theme} variant="outline" style={tutorLayout.action} onPress={refresh}>{localize("Muat ulang", "Reload")}</Button>
     </>}
   </TutorPage>;
 }

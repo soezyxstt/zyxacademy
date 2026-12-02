@@ -24,7 +24,7 @@ export function MistakeFeedbackButton({
       variant="outline"
       size="sm"
       className="rounded-lg"
-      onClick={() => openMistake(questionId, selectedAnswer)}
+      onClick={() => openMistake(questionId, selectedAnswer || t("notAnswered"))}
     >
       {t("askZyra")}
     </Button>

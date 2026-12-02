@@ -6,7 +6,10 @@ const spec = { id: "visual", kind: "interactive_document", version: 1, label: "V
 const visual = `\`\`\`zyx-visual\n${JSON.stringify(spec)}\n\`\`\``;
 const locator = { articleId: "article", articleVersion: 2, sectionId: "section", blockId: "block" };
 let authorized = false;
-mock.module("next/headers", () => ({ headers: async () => new Headers() }));
+mock.module("next/headers", () => ({
+  headers: async () => new Headers(),
+  cookies: async () => ({ get: () => undefined }),
+}));
 mock.module("@/lib/auth", () => ({ auth: { api: { getSession: async () => ({ user: { id: "student", role: "student" } }) } } }));
 const coursePolicy = await import("@/lib/student/course-access");
 mock.module("@/lib/student/course-access", () => ({ ...coursePolicy, resolveCourseAccess: async () => ({

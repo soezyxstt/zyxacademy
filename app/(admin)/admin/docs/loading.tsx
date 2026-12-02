@@ -1,8 +1,9 @@
+import { AdminLoadingStatus } from "@/components/admin/loading-status";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function DocsLoading() {
   return (
-    <div role="status" aria-label="Memuat" className="max-w-3xl space-y-(--section-gap)">
+    <AdminLoadingStatus className="max-w-3xl space-y-(--section-gap)">
       <Skeleton className="h-9 w-full" />
       {[0, 1, 2].map((section) => (
         <div key={section} className="space-y-2.5">
@@ -17,6 +18,6 @@ export default function DocsLoading() {
           </div>
         </div>
       ))}
-    </div>
+    </AdminLoadingStatus>
   );
 }

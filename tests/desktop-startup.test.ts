@@ -14,7 +14,7 @@ class ElementStub {
   children: ElementStub[] = [];
   attributes = new Map<string, string>();
   classes = new Set<string>();
-  handlers = new Map<string, () => unknown>();
+  handlers = new Map<string, (event: { isTrusted: boolean }) => unknown>();
   classList = {
     add: (...values: string[]) => values.forEach((value) => this.classes.add(value)),
     remove: (...values: string[]) => values.forEach((value) => this.classes.delete(value)),
@@ -28,7 +28,7 @@ class ElementStub {
   };
   setAttribute(name: string, value: string) { this.attributes.set(name, value); }
   getAttribute(name: string) { return this.attributes.get(name) ?? null; }
-  addEventListener(name: string, callback: () => unknown) { this.handlers.set(name, callback); }
+  addEventListener(name: string, callback: (event: { isTrusted: boolean }) => unknown) { this.handlers.set(name, callback); }
   appendChild(child: ElementStub) { this.children.push(child); return child; }
   querySelectorAll() { return []; }
   scrollIntoView() {}
@@ -114,7 +114,7 @@ function startShell(options: {
       clockNow = end;
     },
     element: (id: string) => elements.get(id)!,
-    click: (id: string) => elements.get(id)!.handlers.get("click")?.(),
+    click: (id: string) => elements.get(id)!.handlers.get("click")?.({ isTrusted: true }),
     event: (name: string) => listeners.get(name)?.(),
   };
 }

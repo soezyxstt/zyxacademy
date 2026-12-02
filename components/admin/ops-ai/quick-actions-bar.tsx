@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
 import React from "react";
 import { ArrowRight, Check, Compass, RefreshCw, Search } from "lucide-react";
 import { Button } from "@/components/ui-sdk/button";
@@ -60,6 +61,7 @@ export function QuickActionsBar({
   onSelect,
   disabled = false,
 }: QuickActionsBarProps) {
+  const t = useTranslations("adminOps.opsAi");
   if (!followups || followups.length === 0) {
     return null;
   }
@@ -67,7 +69,7 @@ export function QuickActionsBar({
   return (
       <div
         role="group"
-        aria-label="Pilihan aksi cepat"
+        aria-label={t("quickActions")}
         className="mt-2 flex flex-wrap items-center gap-1.5"
       >
         {followups.map((chip, index) => {

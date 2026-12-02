@@ -8,6 +8,8 @@ Do not use this pipeline for standalone Question Bank authoring (`quiz_bank`) or
 
 For changes to existing Idea V3 or learning Product V3/V4/V5, prefer the flexible revision lifecycle in the Idea and Product stage playbooks. Obtain each relevant stage's fresh bootstrap, read `authoring.get_edit_context`, create a draft, patch stable IDs, plan the exact release, review and explicitly publish. This path uses stored admitted source evidence and does not require a new Source Pack, the original unexpired run or an Admin web visit. Use `authoring.prepare_revision_verification` before trusted learning Product verification when the release includes prospective Idea dependencies. The checkpoint sequence below is for initial source-grounded authoring; it must not force a complete rebuild merely to update existing content.
 
+Create new Products with Indonesian and English text in one bundle. Use the Product stage language contract for supported overlays. If the task adds English to stored content, enter the Existing-content revisions flow with the existing stable IDs and exact checksum.
+
 ## 2. Mandatory Checkpoint Sequence
 
 Execute the pipeline in strict checkpoint order. Never skip a gate or start a downstream stage before its upstream dependency satisfies the required state:

@@ -9,6 +9,7 @@ import { nativeTypography } from "../../../typography";
 import { NativeListRow, NativeStatusPanel } from "../../shared-ui";
 
 import { useNativeAppearance, readingDensityScales, readingFontScales } from "../../../device/appearance";
+import { useAcademicCopy } from "../locale";
 
 export type TutorTheme = keyof typeof nativeColors;
 
@@ -61,13 +62,14 @@ export function TutorPage({ theme, title, subtitle, onBack, children, dashboard 
 function Header({ theme, title, subtitle, onBack, compact = false }: {
   theme: TutorTheme; title: string; subtitle?: string; onBack?: () => void; compact?: boolean;
 }) {
+  const localize = useAcademicCopy();
   return <View style={styles.header}>
     {onBack ? (
       <Button
         theme={theme}
         variant="outline"
         size="icon-lg"
-        accessibilityLabel="Kembali"
+        accessibilityLabel={localize("Kembali", "Back")}
         testID="tutor-back"
         style={styles.back}
         onPress={onBack}
@@ -101,6 +103,7 @@ export function DashboardSection({ theme, icon, title, count, scheduleLink, chil
   theme: TutorTheme; icon: "sessions" | "teaching" | "attention"; title: string;
   count?: string; scheduleLink?: { label: string; onPress: () => void }; children: ReactNode;
 }) {
+  const localize = useAcademicCopy();
   const colors = nativeColors[theme];
   const [linkFocused, setLinkFocused] = useState(false);
   const warning = icon === "attention";
@@ -122,7 +125,7 @@ export function DashboardSection({ theme, icon, title, count, scheduleLink, chil
         onFocus={() => setLinkFocused(true)} onBlur={() => setLinkFocused(false)} onPress={scheduleLink.onPress}
         style={({ pressed }) => [styles.dashboardScheduleLink, pressed && { opacity: 0.7 },
           linkFocused && { outlineColor: colors.accent, outlineWidth: 2, outlineOffset: 2 }]}>
-        <Text style={[styles.dashboardMeta, nativeTypography.bodySemibold, { color: colors.mutedForeground }]}>Semua jadwal</Text>
+        <Text style={[styles.dashboardMeta, nativeTypography.bodySemibold, { color: colors.mutedForeground }]}>{localize("Semua jadwal", "All schedules")}</Text>
         <DashboardIcon name="arrow" color={colors.mutedForeground} size={14} />
       </Pressable> : null}
     </View>
@@ -160,6 +163,7 @@ export function DashboardRow({ theme, title, subtitle, date, time, courseCode, c
 export function DashboardEmpty({ theme, icon, title, description, onAddSlot }: {
   theme: TutorTheme; icon: "clock" | "teaching" | "check"; title: string; description?: string; onAddSlot?: () => void;
 }) {
+  const localize = useAcademicCopy();
   const colors = nativeColors[theme];
 
   return <View style={styles.dashboardEmpty}>
@@ -172,7 +176,7 @@ export function DashboardEmpty({ theme, icon, title, description, onAddSlot }: {
     </View>
     {onAddSlot ? <Button theme={theme} variant="outline" size="sm" style={styles.dashboardAddSlot}
       onPress={onAddSlot} renderIcon={(color, size) => <DashboardIcon name="plus" color={color} size={size} />}>
-      Tambah slot
+      {localize("Tambah slot", "Add a slot")}
     </Button> : null}
   </View>;
 }

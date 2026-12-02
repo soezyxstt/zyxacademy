@@ -50,10 +50,14 @@ export function formResponseDistribution(question: FormQuestion, index: number, 
   return { kind: "answers", answered: answers.length, responses: answers.map(({ response }) => response) } as const;
 }
 
-export function distributionValue(item: DistributionItem) {
-  return `${item.count} (${Math.round(item.percent * 10) / 10}%)`;
+export function distributionValue(item: DistributionItem, locale?: "id" | "en") {
+  const percent = Math.round(item.percent * 10) / 10;
+  if (!locale) return `${item.count} (${percent}%)`;
+  const count = new Intl.NumberFormat(locale).format(item.count);
+  const displayPercent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(percent / 100);
+  return `${count} (${displayPercent})`;
 }
 
-export function distributionClipboardText(title: string, items: readonly DistributionItem[]) {
-  return `${title}:\n${items.map(item => `- ${item.label}: ${distributionValue(item)}`).join("\n")}`;
+export function distributionClipboardText(title: string, items: readonly DistributionItem[], locale?: "id" | "en") {
+  return `${title}:\n${items.map(item => `- ${item.label}: ${distributionValue(item, locale)}`).join("\n")}`;
 }

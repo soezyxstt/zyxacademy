@@ -6,6 +6,7 @@ import studentEn from "../../../../../messages/en/student.json";
 import studentId from "../../../../../messages/id/student.json";
 import { useNativeAppearance, readingDensityScales, readingFontScales, scaleReadingText } from "../../../device/appearance";
 import { Button } from "../../../components/Button";
+import { nativeFormatLocale } from "../../../ui-format";
 import { nativeTypography } from "../../../typography";
 import { NavigationIcon, type NavigationIconName } from "../../shared-ui/navigation-icons";
 import type { StudentScreenProps } from "../contracts";
@@ -20,11 +21,12 @@ export function dashboardMessages(locale: string): DashboardMessages {
 }
 
 export function countLabel(pattern: string, count: number, locale: string) {
+  const number = new Intl.NumberFormat(nativeFormatLocale(locale)).format(count);
   const parts = pattern.match(/one \{([^}]+)\} other \{([^}]+)\}/u);
-  if (!parts) return String(count);
+  if (!parts) return number;
   // Student supports English and Indonesian. Indonesian uses the same form for every count.
   const singular = locale.startsWith("en") && count === 1;
-  return parts[singular ? 1 : 2].replace("#", new Intl.NumberFormat(locale).format(count));
+  return parts[singular ? 1 : 2].replace("#", number);
 }
 
 export function DashboardSectionHeading({ title, icon, theme, tone = "muted", meta }: { title: string; icon?: NavigationIconName; theme: Theme; tone?: "muted" | "primary"; meta?: ReactNode }) {
@@ -141,7 +143,7 @@ export function DashboardPreviewCourses({ preview, locale, theme, navigate, open
         </View>
         {offer ? <Text style={[styles.meta, scaleReadingText(scale, styles.meta), { color: colors.mutedForeground }]}>{offer}</Text> :
           <Text style={[styles.pill, styles.pricing, { color: colors.foreground, backgroundColor: colors.muted }]}>
-            {course.pricing?.category === "free" ? "Free" : "Premium"}
+            {course.pricing?.category === "free" ? t.free : "Premium"}
           </Text>}
         <View style={styles.inline}>
           {availableCounts.map(([message, count]) =>

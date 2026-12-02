@@ -54,16 +54,17 @@ export function MediaLibrary({ initialSpace }: { initialSpace?: string }) {
   const busy = working || action.busy;
   const isMedia = space === "media";
   const parent = folder.slice(0, folder.lastIndexOf("/"));
+  const number = new Intl.NumberFormat(locale);
   const copyText = locale === "en" ? mediaEn : mediaId;
   const searchLabel = isMedia ? copyText.media.search : copyText.storage.search;
   const closeSearchLabel = locale === "en" ? "Close search" : "Tutup pencarian";
   const files = useMemo(() => filterMediaNames(read.data?.files ?? [], query, item => item.name), [read.data, query]);
   const folders = useMemo(() => filterMediaNames(read.data?.folders ?? [], query, baseFolderName), [read.data, query]);
-  const targets = [["", "Pustaka media"], ...(read.data?.destinations ?? read.data?.folders ?? []).map(key => [key, key.slice(6)] as const)] as const;
+  const targets = [["", locale === "en" ? "Media library" : "Pustaka media"], ...(read.data?.destinations ?? read.data?.folders ?? []).map(key => [key, key.slice(6)] as const)] as const;
   const options = moving ? targets.filter(([key]) => mediaDestination(moving, key)) : [];
   const copyOptions = copying
     ? (isMedia ? targets.filter(([key]) => mediaDestination(copying.items, key))
-      : [["", "Pustaka media"], ...(library.data?.destinations ?? library.data?.folders ?? []).map(key => [key, key.slice(6)] as const)] as const) : [];
+      : [["", locale === "en" ? "Media library" : "Pustaka media"], ...(library.data?.destinations ?? library.data?.folders ?? []).map(key => [key, key.slice(6)] as const)] as const) : [];
 
   function browse(next: MediaLocation) {
     if (busy) return;
@@ -104,7 +105,11 @@ export function MediaLibrary({ initialSpace }: { initialSpace?: string }) {
       const result = await runMediaBatch(client, retries, commands, randomUUID, controller.signal);
       if (controller.signal.aborted) return;
       const count = result.failed.length;
-      setMessage(`${result.succeeded} selesai${count ? `, ${count} belum selesai` : ""}.`);
+      const complete = number.format(result.succeeded);
+      const incomplete = number.format(count);
+      setMessage(locale === "en"
+        ? `${complete} completed${count ? `, ${incomplete} incomplete` : ""}.`
+        : `${complete} selesai${count ? `, ${incomplete} belum selesai` : ""}.`);
       if (result.denied) setError(new ManagementFailure("forbidden"));
       else if (result.failed.some(entry => entry.uncertain)) setError(new ManagementFailure("uncertain"));
       const remaining = result.failed.map(({ item }) => item);
@@ -125,9 +130,9 @@ export function MediaLibrary({ initialSpace }: { initialSpace?: string }) {
   function remove(items: MediaItem[]) {
     discardUpload();
     const count = mediaSelection(items).length;
-    setConfirm({ title: count === 1 ? "Hapus dari media?" : `Hapus ${count} item?`,
-      description: items.some(item => item.folder) ? "Folder yang dipilih akan dihapus beserta isinya." : "Berkas yang dipilih akan dihapus dari pustaka media.",
-      label: "Hapus", danger: true, run: () => void batch(items, { type: "media.delete" }) });
+    setConfirm({ title: count === 1 ? (locale === "en" ? "Delete from media?" : "Hapus dari media?") : (locale === "en" ? `Delete selected items (${count})?` : `Hapus ${count} item?`),
+      description: items.some(item => item.folder) ? (locale === "en" ? "Selected folders and their contents will be deleted." : "Folder yang dipilih akan dihapus beserta isinya.") : (locale === "en" ? "Selected files will be removed from the media library." : "Berkas yang dipilih akan dihapus dari pustaka media."),
+      label: locale === "en" ? "Delete" : "Hapus", danger: true, run: () => void batch(items, { type: "media.delete" }) });
   }
 
   function copy(items: MediaItem[], bulk = false) {
@@ -150,7 +155,7 @@ export function MediaLibrary({ initialSpace }: { initialSpace?: string }) {
     void action.run({ type: "media.copy", ...copying.items[0], destination }, () => {
       setCopying(undefined);
       if (isMedia) read.reload();
-    }, "Media disalin.");
+    }, locale === "en" ? "Media copied." : "Media disalin.");
   }
 
   function discardUpload() {
@@ -195,7 +200,7 @@ export function MediaLibrary({ initialSpace }: { initialSpace?: string }) {
       await upload.file.send(controller.signal);
       if (controller.signal.aborted) return;
       discardUpload();
-      setMessage(upload.item ? "Berkas diganti." : "Berkas diunggah.");
+      setMessage(upload.item ? (locale === "en" ? "File replaced." : "Berkas diganti.") : (locale === "en" ? "File uploaded." : "Berkas diunggah."));
       read.reload();
     } catch (failure) {
       if (!controller.signal.aborted) {
@@ -209,20 +214,20 @@ export function MediaLibrary({ initialSpace }: { initialSpace?: string }) {
 
   function rowActions(item: MediaItem, title: string) {
     if (selected) return <Action disabled={busy || Boolean(copying)} onPress={() => toggle(item)}>
-      {selected.some(value => value.key === item.key) ? "Batal pilih" : "Pilih"}
+      {selected.some(value => value.key === item.key) ? (locale === "en" ? "Deselect" : "Batal pilih") : (locale === "en" ? "Select" : "Pilih")}
     </Action>;
-    if (!isMedia) return <Action disabled={busy} onPress={() => copy([item])}>Salin ke media</Action>;
+    if (!isMedia) return <Action disabled={busy} onPress={() => copy([item])}>{locale === "en" ? "Copy to media" : "Salin ke media"}</Action>;
     return <>
-      <Action disabled={busy} onPress={() => { discardUpload(); setEditor({ item, name: title }); }}>Ganti nama</Action>
-      <Action disabled={busy} onPress={() => move([item])}>Pindah</Action>
-      <Action disabled={busy} onPress={() => copy([item])}>Salin</Action>
-      {!item.folder && pickMediaFile && <Action disabled={busy || Boolean(upload)} onPress={() => void choose(item)}>Ganti berkas</Action>}
-      <Action disabled={busy} variant="destructive" onPress={() => remove([item])}>Hapus</Action>
+      <Action disabled={busy} onPress={() => { discardUpload(); setEditor({ item, name: title }); }}>{locale === "en" ? "Rename" : "Ganti nama"}</Action>
+      <Action disabled={busy} onPress={() => move([item])}>{locale === "en" ? "Move" : "Pindah"}</Action>
+      <Action disabled={busy} onPress={() => copy([item])}>{locale === "en" ? "Copy" : "Salin"}</Action>
+      {!item.folder && pickMediaFile && <Action disabled={busy || Boolean(upload)} onPress={() => void choose(item)}>{locale === "en" ? "Replace file" : "Ganti berkas"}</Action>}
+      <Action disabled={busy} variant="destructive" onPress={() => remove([item])}>{locale === "en" ? "Delete" : "Hapus"}</Action>
     </>;
   }
 
   return <Screen title="Media">
-    <Sections values={[["media", "Pustaka media"], ["storage", "Penyimpanan"]]} current={space} onChange={next => browse({ space: next, folder: "" })} />
+    <Sections values={[["media", locale === "en" ? "Media library" : "Pustaka media"], ["storage", locale === "en" ? "Storage" : "Penyimpanan"]]} current={space} onChange={next => browse({ space: next, folder: "" })} />
     {searchOpen ? <View style={[styles.row, { alignItems: "center", flexWrap: "nowrap" }]}>
       <Input testID="admin-media-search-query" autoFocus theme={theme} value={query} onChangeText={setQuery}
         accessibilityLabel={searchLabel} placeholder={searchLabel} autoCapitalize="none" returnKeyType="search" style={{ flex: 1 }}
@@ -234,58 +239,58 @@ export function MediaLibrary({ initialSpace }: { initialSpace?: string }) {
       <Button ref={searchTrigger} theme={theme} size="icon-lg" variant="outline" testID="admin-media-open-search" accessibilityLabel={searchLabel}
         renderIcon={(color, size) => <NavigationIcon name="search" color={color} size={size} />}
         onPress={() => { if (canInteract()) setSearchOpen(true); }} />
-      {folder && <Action disabled={busy} onPress={() => browse({ space, folder: isMedia && parent === "media" ? "" : parent })}>Folder induk</Action>}
-      <Action disabled={busy} onPress={read.reload}>Muat ulang</Action>
+      {folder && <Action disabled={busy} onPress={() => browse({ space, folder: isMedia && parent === "media" ? "" : parent })}>{locale === "en" ? "Parent folder" : "Folder induk"}</Action>}
+      <Action disabled={busy} onPress={read.reload}>{locale === "en" ? "Reload" : "Muat ulang"}</Action>
       {isMedia && <>
-        {pickMediaFile && <Action disabled={busy || Boolean(upload)} onPress={() => void choose()}>Unggah</Action>}
-        <Action disabled={busy} onPress={() => { discardUpload(); setEditor({ name: "" }); }}>Folder baru</Action>
+        {pickMediaFile && <Action disabled={busy || Boolean(upload)} onPress={() => void choose()}>{locale === "en" ? "Upload" : "Unggah"}</Action>}
+        <Action disabled={busy} onPress={() => { discardUpload(); setEditor({ name: "" }); }}>{locale === "en" ? "New folder" : "Folder baru"}</Action>
       </>}
-      <Action disabled={busy || Boolean(copying)} onPress={() => setSelected(selected ? null : [])}>{selected ? "Selesai memilih" : "Pilih item"}</Action>
+      <Action disabled={busy || Boolean(copying)} onPress={() => setSelected(selected ? null : [])}>{selected ? (locale === "en" ? "Done selecting" : "Selesai memilih") : (locale === "en" ? "Select items" : "Pilih item")}</Action>
     </View>}
     {folder && <Copy muted>{folder}</Copy>}
     <Feedback error={action.error} status={action.status} />
     {message && <Copy>{message}</Copy>}
     <Feedback error={error} />
-    {upload && <Section title={upload.item ? "Ganti berkas" : "Unggah berkas"}>
-      <Copy>{upload.item ? `${upload.file.name} menggantikan ${upload.item.key}.` : upload.file.name}</Copy>
+    {upload && <Section title={upload.item ? (locale === "en" ? "Replace file" : "Ganti berkas") : (locale === "en" ? "Upload file" : "Unggah berkas")}>
+      <Copy>{upload.item ? (locale === "en" ? `${upload.file.name} replaces ${upload.item.key}.` : `${upload.file.name} menggantikan ${upload.item.key}.`) : upload.file.name}</Copy>
       <View style={styles.row}>
-        <Action disabled={busy} onPress={discardUpload}>Batal</Action>
-        <Action variant="default" busy={working} onPress={() => void send()}>{error ? "Periksa unggahan" : upload.item ? "Ganti berkas" : "Unggah"}</Action>
+        <Action disabled={busy} onPress={discardUpload}>{locale === "en" ? "Cancel" : "Batal"}</Action>
+        <Action variant="default" busy={working} onPress={() => void send()}>{error ? (locale === "en" ? "Check upload" : "Periksa unggahan") : upload.item ? (locale === "en" ? "Replace file" : "Ganti berkas") : (locale === "en" ? "Upload" : "Unggah")}</Action>
       </View>
     </Section>}
-    {editor && <Section title={editor.item ? "Ganti nama" : "Folder baru"}>
-      <Field label="Nama" value={editor.name} onChangeText={name => setEditor({ ...editor, name })} />
-      <View style={styles.row}><Action onPress={() => setEditor(undefined)}>Batal</Action>
+    {editor && <Section title={editor.item ? (locale === "en" ? "Rename" : "Ganti nama") : (locale === "en" ? "New folder" : "Folder baru")}>
+      <Field label={locale === "en" ? "Name" : "Nama"} value={editor.name} onChangeText={name => setEditor({ ...editor, name })} />
+      <View style={styles.row}><Action onPress={() => setEditor(undefined)}>{locale === "en" ? "Cancel" : "Batal"}</Action>
         <Action variant="default" busy={action.busy} disabled={!editor.name.trim()} onPress={() => action.run(editor.item
           ? { type: "media.rename", ...editor.item, name: editor.name } : { type: "media.folder", folder, name: editor.name },
-          () => { setEditor(undefined); read.reload(); })}>Simpan</Action>
+          () => { setEditor(undefined); read.reload(); })}>{locale === "en" ? "Save" : "Simpan"}</Action>
       </View>
     </Section>}
     {selected && selected.length > 0 && <View style={styles.row}>
-      <Copy>{selected.length} dipilih</Copy>
+      <Copy>{number.format(selected.length)} {locale === "en" ? "selected" : "dipilih"}</Copy>
       {isMedia ? <>
-        <Action disabled={busy} onPress={() => move(selected)}>Pindah pilihan</Action>
-        <Action disabled={busy} variant="destructive" onPress={() => remove(selected)}>Hapus pilihan</Action>
-      </> : <Action disabled={busy || Boolean(copying)} onPress={() => copy(selected, true)} testID="admin-storage-copy-selection">Salin pilihan ke media</Action>}
+        <Action disabled={busy} onPress={() => move(selected)}>{locale === "en" ? "Move selected items" : "Pindah pilihan"}</Action>
+        <Action disabled={busy} variant="destructive" onPress={() => remove(selected)}>{locale === "en" ? "Delete selected items" : "Hapus pilihan"}</Action>
+      </> : <Action disabled={busy || Boolean(copying)} onPress={() => copy(selected, true)} testID="admin-storage-copy-selection">{locale === "en" ? "Copy selected items to media" : "Salin pilihan ke media"}</Action>}
     </View>}
-    {moving && <Section title="Folder tujuan">
-      {options.length ? <Choices current={destination} values={options} onChange={setDestination} /> : <Copy>Folder tujuan belum tersedia.</Copy>}
+    {moving && <Section title={locale === "en" ? "Destination folder" : "Folder tujuan"}>
+      {options.length ? <Choices current={destination} values={options} onChange={setDestination} /> : <Copy>{locale === "en" ? "Destination folder unavailable." : "Folder tujuan belum tersedia."}</Copy>}
       <View style={styles.row}>
-        <Action disabled={busy} onPress={() => setMoving(undefined)}>Batal</Action>
+        <Action disabled={busy} onPress={() => setMoving(undefined)}>{locale === "en" ? "Cancel" : "Batal"}</Action>
         <Action variant="default" busy={working} disabled={!options.some(([key]) => key === destination)}
-          onPress={() => void batch(moving, { type: "media.move", destination })}>Pindah</Action>
+          onPress={() => void batch(moving, { type: "media.move", destination })}>{locale === "en" ? "Move" : "Pindah"}</Action>
       </View>
     </Section>}
-    {copying && <Section title="Salin ke folder">
-      <Copy>{copying.bulk ? `${copying.items.length} item` : copying.items[0].key}</Copy>
+    {copying && <Section title={locale === "en" ? "Copy to folder" : "Salin ke folder"}>
+      <Copy>{copying.bulk ? (locale === "en" ? `Selected items: ${number.format(copying.items.length)}` : `${number.format(copying.items.length)} item`) : copying.items[0].key}</Copy>
       {!isMedia && <LoadState {...library} retry={library.reload} />}
       {copying.retry ? <Copy>{copyOptions.find(([key]) => key === destination)?.[1] ?? destination}</Copy>
         : copyOptions.length ? <Choices current={destination} values={copyOptions} onChange={value => { if (!busy) setDestination(value); }} />
-        : !library.loading && <Copy>Folder tujuan belum tersedia.</Copy>}
+        : !library.loading && <Copy>{locale === "en" ? "Destination folder unavailable." : "Folder tujuan belum tersedia."}</Copy>}
       <View style={styles.row}>
-        <Action disabled={busy} onPress={() => setCopying(undefined)}>Batal</Action>
+        <Action disabled={busy} onPress={() => setCopying(undefined)}>{locale === "en" ? "Cancel" : "Batal"}</Action>
         <Action variant="default" busy={busy} disabled={!copyOptions.some(([key]) => key === destination)}
-          onPress={submitCopy} testID="admin-storage-submit-copy">{copying.retry ? "Coba lagi" : "Salin"}</Action>
+          onPress={submitCopy} testID="admin-storage-submit-copy">{copying.retry ? (locale === "en" ? "Try again" : "Coba lagi") : (locale === "en" ? "Copy" : "Salin")}</Action>
       </View>
     </Section>}
     <LoadState {...read} retry={read.reload} />
@@ -295,7 +300,7 @@ export function MediaLibrary({ initialSpace }: { initialSpace?: string }) {
         const title = baseFolderName(key);
         return <Item key={key} title={title} meta="Folder" onPress={() => browse({ space, folder: key })} actions={rowActions({ key, folder: true }, title)} />;
       })}
-      {files.map(file => <Item key={file.key} title={file.name} meta={`${Math.ceil(file.size / 1024)} KB`}
+      {files.map(file => <Item key={file.key} title={file.name} meta={`${number.format(Math.ceil(file.size / 1024))} KB`}
         onPress={!busy && !selected ? () => { if (canInteract()) setPreview(file); } : undefined}
         actions={rowActions({ key: file.key, folder: false }, file.name)} />)}
     </Section>}

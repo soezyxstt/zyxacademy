@@ -10,6 +10,7 @@ import { blogFieldsSchema, createBlogArticle, getBlogArticle, normalizeBlogField
 import { generateBlogSummary } from "@/lib/blog/summary";
 import { nextMonotonicTimestamp } from "@/lib/date-utils";
 import { formDefinitionSchema, formQuestionSchema, formSettingsSchema } from "@/lib/forms/validation";
+import { formTranslationsMatch, formTranslationsSchema, withFormTranslations } from "@/lib/forms/translations";
 import { applyPreset, presetOperations } from "./presets";
 import { applyConfiguration, configurationOperations } from "./configuration";
 import { nativeProviderMutation } from "./provider";
@@ -34,6 +35,7 @@ const formFields = formDefinitionSchema.extend({
 const nativeAuthoring = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("article.save"), id: id.optional(), revision: articleRevision.optional(), fields: blogFieldsSchema.omit({ slug: true, readMinutes: true }).extend({ status: z.enum(["draft", "published"]) }) }),
   z.strictObject({ type: z.literal("form.save"), id: id.optional(), revision: z.iso.datetime().optional(), fields: formFields }),
+  z.strictObject({ type: z.literal("form.translations"), id, revision: z.iso.datetime(), translations: formTranslationsSchema }),
   z.strictObject({ type: z.literal("form.settings"), id, revision: z.iso.datetime(), settings: formSettingsSchema }),
   z.strictObject({ type: z.literal("form.delete"), id, revision: z.iso.datetime() }),
   ...presetOperations,
@@ -93,11 +95,14 @@ export async function nativeAuthoringMutation(actor: { id: string; sessionId: st
         const form = action.id ? await getFormForWrite(tx, action.id, action.revision) : undefined;
         const slug = fields.slug || form?.slug || crypto.randomUUID().replaceAll("-", "").slice(0, 7);
         await assertFormSlugAvailable(tx, slug, form?.id);
-        if (form && revisionOf(form.questions) !== revisionOf(fields.questions)) {
+        const questionsUnchanged = Boolean(form && revisionOf(form.questions) === revisionOf(fields.questions));
+        if (form && !questionsUnchanged) {
           const [response] = await tx.select({ id: customFormResponses.id }).from(customFormResponses).where(eq(customFormResponses.formId, form.id)).limit(1);
           if (response) throw new ManagementFailure("conflict", "Pertanyaan formulir dengan respons harus dipertahankan.");
         }
-        const definition = { ...fields, slug, updatedAt: nextMonotonicTimestamp(form?.updatedAt) };
+        const translations = withFormTranslations(fields.translations, form?.translations, questionsUnchanged);
+        if (!formTranslationsMatch(translations, fields.questions)) throw new ManagementFailure("invalid");
+        const definition = { ...fields, translations, slug, updatedAt: nextMonotonicTimestamp(form?.updatedAt) };
         const [saved] = form
           ? await tx.update(customForms).set(definition).where(eq(customForms.id, form.id)).returning()
           : await tx.insert(customForms).values({ ...definition, id: crypto.randomUUID(), createdById: actor.id }).returning();
@@ -105,11 +110,17 @@ export async function nativeAuthoringMutation(actor: { id: string; sessionId: st
         break;
       }
       case "form.settings":
+      case "form.translations":
       case "form.delete": {
         const form = await getFormForWrite(tx, action.id, action.revision);
         const updatedAt = nextMonotonicTimestamp(form.updatedAt);
+        if (action.type === "form.translations" && (action.translations === undefined || !formTranslationsMatch(action.translations, form.questions))) {
+          throw new ManagementFailure("invalid");
+        }
+        const fields = action.type === "form.settings" ? { settings: action.settings }
+          : action.type === "form.translations" ? { translations: action.translations } : { deletedAt: updatedAt };
         const [saved] = await tx.update(customForms)
-          .set(action.type === "form.settings" ? { settings: action.settings, updatedAt } : { deletedAt: updatedAt, updatedAt })
+          .set({ ...fields, updatedAt })
           .where(eq(customForms.id, form.id)).returning();
         receipt = { id: saved.id, revision: saved.updatedAt.toISOString(), slug: saved.slug };
         break;

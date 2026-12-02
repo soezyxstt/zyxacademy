@@ -1,6 +1,8 @@
 import { PlaygroundContent } from "./playground";
 import { useEffect, useState } from "react";
 import { ActivityIndicator } from "react-native";
+import studentCourseEn from "../../../../../messages/en/studentCourse.json";
+import studentCourseId from "../../../../../messages/id/studentCourse.json";
 import { courseHref, learningRequestPath, learningRouteViews, liveHostPattern, type LearningData, type LearningView } from "../../../../../packages/native-parity/student/learning/contracts";
 import type { StudentScreenProps } from "../contracts";
 import { tutorLiveDestination } from "../../../routing/live-host-alias";
@@ -90,7 +92,8 @@ function LearningRoute({ props, view }: { props: StudentScreenProps; view: Learn
   const title = data?.state === "ready" && data.view === "concept" ? data.concept.conceptName
     : data?.state === "ready" && data.view === "pka-stage" ? pkaStageTitle(route.params.subject, data.stage.stage, t)
     : titleKeys[view] && (courseTitle || view.startsWith("pka-")) ? t(titleKeys[view]!, { course: courseTitle })
-    : view === "playground" ? "Playground Python" : isEnglish ? "Learning" : "Pembelajaran";
+    : view === "playground" ? (isEnglish ? studentCourseEn : studentCourseId).playgroundRoute.title
+      : isEnglish ? "Learning" : "Pembelajaran";
   if (data?.state === "ready" && data.view === "flashcard") {
     return <FlashcardsPage cards={data.cards} props={props} title={title} t={t} reload={reload} />;
   }

@@ -1,3 +1,5 @@
+import type { Locale } from "@/lib/i18n/locale";
+
 const MAX_OPS_AI_TITLE_LENGTH = 64;
 const MAX_OPS_AI_TITLE_WORDS = 8;
 
@@ -8,10 +10,12 @@ const PLACEHOLDER_TITLES = new Set([
   "zyx ops ai",
 ]);
 
-const SYSTEM_INSTRUCTION =
-  "Kamu membuat judul singkat untuk sesi percakapan operasional admin Zyx Ops AI. " +
-  "Balas hanya satu baris judul singkat dan jelas dalam bahasa yang sama dengan pesan pengguna (maksimal 8 kata, maksimal 64 karakter), " +
-  "tanpa tanda kutip, tanpa format Markdown, tanpa em dash atau en dash, tanpa simbol LaTeX mentah seperti $, tanpa awalan seperti 'Judul:', dan tanpa titik di akhir.";
+function titleInstruction(locale?: Locale) {
+  const language = locale === "en" ? "bahasa Inggris" : locale === "id" ? "bahasa Indonesia" : "bahasa yang sama dengan pesan pengguna";
+  return "Kamu membuat judul singkat untuk sesi percakapan operasional admin Zyx Ops AI. " +
+    `Balas hanya satu baris judul singkat dan jelas dalam ${language} (maksimal 8 kata, maksimal 64 karakter), ` +
+    "tanpa tanda kutip, tanpa format Markdown, tanpa em dash atau en dash, tanpa simbol LaTeX mentah seperti $, tanpa awalan seperti 'Judul:', dan tanpa titik di akhir.";
+}
 
 function cleanBaseTitle(raw: string): string | null {
   if (typeof raw !== "string") return null;
@@ -93,6 +97,7 @@ function buildMockOpsAiTitle(userMessage: string): string {
 export async function generateOpsAiSessionTitle(input: {
   userMessage: string;
   assistantMessage?: string;
+  responseLanguage?: Locale;
   signal?: AbortSignal;
 }): Promise<string | null> {
   const userMessage = input.userMessage.trim();
@@ -124,6 +129,7 @@ export async function generateOpsAiSessionTitle(input: {
     ROUTE_POLICY.default,
   );
 
+  const systemInstruction = titleInstruction(input.responseLanguage);
   const assistantSnippet = (input.assistantMessage ?? "").trim().slice(0, 600);
   const prompt = assistantSnippet
     ? `Buatlah satu judul singkat dan jelas untuk sesi operasional admin berikut.\n\nPesan pengguna:\n${userMessage.slice(0, 1000)}\n\nRingkasan respons asisten:\n${assistantSnippet}`
@@ -156,7 +162,7 @@ export async function generateOpsAiSessionTitle(input: {
         modelId: model,
         parts: [{ type: "text", text: prompt }],
         config: {
-          systemInstruction: SYSTEM_INSTRUCTION,
+          systemInstruction,
           temperature: 0.2,
           maxOutputTokens: 64,
         },

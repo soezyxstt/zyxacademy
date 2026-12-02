@@ -9,12 +9,17 @@ import { requireTutorCourseAccess } from "@/lib/auth/request-cache";
 import { env } from "@/lib/env";
 import { adHocLiveCodingQuestion, liveCodingConfigSchema } from "@/lib/coding/live-config";
 import { makeHostToken } from "@/lib/live-host-token";
+import { resolveLocale } from "@/lib/i18n/locale";
 import { handleTutorLive } from "@/lib/native/academic/handle-tutor-live";
 import { tutorSupportServices } from "@/lib/native/academic/tutor-support-services";
 
 async function handle(request: Request, { params }: { params: Promise<{ courseId: string }> }) {
   const origin = new URL(resolveAuthBaseUrl()).origin;
   const { courseId } = await params;
+  const locale = resolveLocale({
+    explicitUrlLocale: new URL(request.url).searchParams.get("locale"),
+    acceptLanguage: request.headers.get("accept-language"),
+  });
   const baseUrl = env.NEXT_PUBLIC_REALTIME_URL;
   const secret = env.LIVE_HMAC_SECRET;
   const configured = env.FEATURE_LIVE === "1" && Boolean(baseUrl && secret);
@@ -48,13 +53,13 @@ async function handle(request: Request, { params }: { params: Promise<{ courseId
       return {
         ...(coding ? { kind: "coding" as const } : {}),
         id: row.id, code: row.code, questionCount: Array.isArray(questions) ? questions.length : 0,
-        wsUrl: `${baseUrl}/room/${row.id}/websocket`, hostToken: makeHostToken(accountId, row.name, row.id, secret),
+        wsUrl: `${baseUrl}/room/${row.id}/websocket`, hostToken: makeHostToken(accountId, row.name, row.id, secret, locale),
       };
     },
     async create(course, selection) {
       if (!configured) return new Response(null, { status: 503 });
       const source = "codingProblem" in selection ? { codingQuestions: [adHocLiveCodingQuestion(selection.codingProblem)] } : selection;
-      return createRoom(web("/api/live/sessions", { courseId: course, ...source }));
+      return createRoom(web("/api/live/sessions", { courseId: course, locale, ...source }));
     },
     async control(id, action) {
       if (!configured) return new Response(null, { status: 503 });

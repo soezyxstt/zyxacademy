@@ -2,10 +2,10 @@ import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Platform } from "react-native";
 import { OFFLINE_LIBRARY_COPY } from "../../../packages/offline/library-copy";
-import { authLocale } from "../auth/auth-copy";
+import { normalizeLocale } from "../../../lib/i18n/locale";
 import { authEntryHref } from "../auth/login-intent";
 import { useNativeSession } from "../auth/session-provider";
-import { useNativeAccountContext } from "../auth/use-account-context";
+import { useNativeAccountContext, useNativeDeviceLocale } from "../auth/use-account-context";
 import { NativeCompactShell, NativeStatusPanel } from "../features/shared-ui/layout";
 import { useOfflineLibraryData } from "../offline/library-data";
 import { OfflineCatalogView, type OfflineLibrarySection } from "../offline/catalog-view";
@@ -26,8 +26,10 @@ export default function OfflineRoute() {
   const router = useRouter();
   const { state, revalidating, refresh: refreshSession } = useNativeSession();
   const account = useNativeAccountContext();
+  const deviceLocale = useNativeDeviceLocale();
   const offlineLocale = state.status === "unavailable" ? state.offlineIdentity?.locale : undefined;
-  const locale = account.context?.locale ?? offlineLocale ?? authLocale(params.locale);
+  const requested = normalizeLocale(params.locale);
+  const locale = requested ?? account.context?.locale ?? offlineLocale ?? deviceLocale;
   const copy = offlineLibraryCopy[locale];
   const shared = OFFLINE_LIBRARY_COPY[locale];
   const readingSession = useOfflineReadingSession(locale);
@@ -174,6 +176,7 @@ export default function OfflineRoute() {
 
   return <OfflineLibraryView
     locale={locale} offline={supported && offline} loading={loading} blocked={blocked}
+    onLocaleChange={supported ? next => router.setParams({ locale: next }) : undefined}
     rows={scope ? rows : []} query={query} onQuery={value => setSearch({ observation, query: value })}
     onClearTarget={target ? () => {
       setSearch(null);

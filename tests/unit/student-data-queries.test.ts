@@ -34,6 +34,7 @@ test("study paths separate plan length and reject malformed steps before caching
   expect(await cache.query(options)).toEqual({ steps: [], dayPlan: [] });
   expect(new URL(requested, "https://example.test").searchParams.get("days")).toBe("7");
   expect(options.queryKey).not.toEqual(studyPathQuery("learner", "course", 14).queryKey);
+  expect(options.queryKey).not.toEqual(studyPathQuery("learner", "course", 7, "en").queryKey);
   expect(options.retry).toBe(false);
   globalThis.fetch = (async () => Response.json({ steps: [{ stepId: "missing-fields" }], dayPlan: null })) as unknown as typeof fetch;
   const invalid = studyPathQuery("learner", "other-course");

@@ -6,6 +6,7 @@ export interface TutorQuizWithAttribution {
   id: string;
   courseId: string;
   title: string;
+  titleEn?: string | null;
   category: "daily" | "weekly" | "chapter" | "premium" | "simulation";
   visibility: "free" | "paid";
   status: "draft" | "published";
@@ -60,6 +61,7 @@ export async function getTutorQuizzesWithAttribution(
       id: quizTemplates.id,
       courseId: quizTemplates.courseId,
       title: quizTemplates.title,
+      titleEn: quizTemplates.titleEn,
       category: quizTemplates.category,
       visibility: quizTemplates.visibility,
       status: quizTemplates.status,
@@ -106,6 +108,7 @@ export async function getTutorQuizWithAttribution(
       id: quizTemplates.id,
       courseId: quizTemplates.courseId,
       title: quizTemplates.title,
+      titleEn: quizTemplates.titleEn,
       category: quizTemplates.category,
       visibility: quizTemplates.visibility,
       status: quizTemplates.status,

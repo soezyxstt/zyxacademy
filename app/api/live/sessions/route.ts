@@ -23,6 +23,9 @@ import { headers } from "next/headers";
 import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { resolveTutorCourseAccess } from "@/lib/auth/tutor-access";
 import { resolveActorRoles, recordTutorMutationAuditSafe } from "@/lib/tutor/assessment-policy";
+import { readQuestionEnglish } from "@/lib/asesmen/english";
+import { publicQuizOptionTexts } from "@/lib/asesmen/question-options";
+import { normalizeLocale } from "@/lib/i18n/locale";
 
 function featureEnabled() {
   return env.FEATURE_LIVE === "1" || process.env.FEATURE_LIVE === "1";
@@ -47,6 +50,7 @@ function publishedQuizQuestionCondition() {
 const CreateSchema = z.object({
   courseId: z.string().min(1),
   templateId: z.string().min(1).optional(),
+  locale: z.enum(["id", "en"]).optional(),
   codingQuestions: z.array(liveCodingConfigSchema).min(1).max(20).optional(),
 }).refine((body) => Boolean(body.templateId || body.codingQuestions), { message: "Choose a template or coding questions" });
 
@@ -281,6 +285,7 @@ export async function POST(req: NextRequest) {
     coding?: zType.infer<typeof liveCodingConfigSchema>;
     prompt: string;
     options: string[];
+    english?: { prompt?: string; options?: (string | null)[] };
     correctIndex: number;
     origin: "zyx_original" | "historical_reference" | "itb_example";
     sourceEventName: string | null;
@@ -291,7 +296,9 @@ export async function POST(req: NextRequest) {
     for (const coding of body.data.codingQuestions) {
       try {
         const problem = await loadPublishedCodingProblem(effectiveCourseId, coding.problemId, coding.version);
-        questionsSnapshot.push({ prompt: problem.prompt, options: [], correctIndex: 0, origin: "zyx_original", sourceEventName: null, sourceReferenceId: null, coding });
+        const englishPrompt = problem.translations?.en.prompt;
+        questionsSnapshot.push({ prompt: problem.prompt, options: [], correctIndex: 0, origin: "zyx_original", sourceEventName: null, sourceReferenceId: null, coding,
+          ...(englishPrompt ? { english: { prompt: englishPrompt } } : {}) });
       } catch (error) {
         return codingErrorResponse(error);
       }
@@ -303,6 +310,7 @@ export async function POST(req: NextRequest) {
         courseId: aiQuestionBank.courseId,
         prompt: aiQuestionBank.prompt,
         options: aiQuestionBank.options,
+        english: aiQuestionBank.english,
         correctIndices: aiQuestionBank.correctIndices,
         origin: aiQuestionBank.origin,
         sourceEventName: aiQuestionBank.sourceEventName,
@@ -367,16 +375,24 @@ export async function POST(req: NextRequest) {
 
     questionsSnapshot = questionIds.map((qid) => {
       const r = rowMap.get(qid)!;
-      let opts: string[] = [];
+      let baseOptions: unknown[] = [];
       if (Array.isArray(r.options)) {
-        opts = r.options as string[];
+        baseOptions = r.options;
       } else if (typeof r.options === "string") {
         try {
-          opts = JSON.parse(r.options);
+          const parsed: unknown = JSON.parse(r.options);
+          if (Array.isArray(parsed)) baseOptions = parsed;
         } catch {
-          opts = [];
+          // Keep the existing empty-options fallback for unreadable snapshots.
         }
       }
+      // A malformed option still occupies its original answer index.
+      const options = baseOptions.map((option) => publicQuizOptionTexts([option])[0] ?? "");
+      const translation = readQuestionEnglish(r.english);
+      const english = {
+        ...(translation?.prompt ? { prompt: translation.prompt } : {}),
+        ...(translation?.options?.length === options.length ? { options: translation.options } : {}),
+      };
 
       let correct = 0;
       if (Array.isArray(r.correctIndices)) {
@@ -392,7 +408,8 @@ export async function POST(req: NextRequest) {
 
       return {
         prompt: r.prompt,
-        options: opts,
+        options,
+        ...(english.prompt || english.options ? { english } : {}),
         correctIndex: correct,
         origin: (r.origin ?? "zyx_original") as
           | "zyx_original"
@@ -558,7 +575,7 @@ export async function POST(req: NextRequest) {
   }
 
   const hostToken = secret
-    ? makeHostToken(session.user.id, session.user.name, sessionId, secret)
+    ? makeHostToken(session.user.id, session.user.name, sessionId, secret, body.data.locale)
     : null;
 
   // Audit successful live session creation
@@ -641,6 +658,7 @@ export async function GET(req: NextRequest) {
 
   const realtimeUrl = env.NEXT_PUBLIC_REALTIME_URL;
   const secret = env.LIVE_HMAC_SECRET ?? "";
+  const locale = normalizeLocale(req.nextUrl.searchParams.get("locale")) ?? undefined;
 
   const payload = rows.map((r) => {
     let questionCount = 0;
@@ -657,7 +675,7 @@ export async function GET(req: NextRequest) {
 
     const isOwnerOrAdmin = r.tutorId === session.user.id || isAdmin;
     const hostToken = isOwnerOrAdmin && secret
-      ? makeHostToken(session.user.id, session.user.name, r.id, secret)
+      ? makeHostToken(session.user.id, session.user.name, r.id, secret, locale)
       : null;
     const wsUrl = realtimeUrl ? `${realtimeUrl}/room/${r.id}/websocket` : null;
 

@@ -16,12 +16,13 @@ import { displayWib, formatWib } from "./course-pricing-fields";
 import type { AcademicActor } from "../contracts";
 import { MutationStatus, useCourseMutation } from "./scope";
 import { Action, CourseDialog, CourseStatus, CourseTheme, Field, Ink, Metrics, Panel, Picker, layout, useCourseColors } from "./ui";
+import { useAcademicCopy, type AcademicCopy } from "../locale";
 
 type Navigate = (path: string) => void;
-const pricingChoices = [
+const pricingChoices = (localize: AcademicCopy) => [
   { id: "premium", label: "Premium" },
-  { id: "free", label: "Gratis" },
-  { id: "limited_time_free", label: "Gratis sementara" },
+  { id: "free", label: localize("Gratis", "Free") },
+  { id: "limited_time_free", label: localize("Gratis sementara", "Free for a limited time") },
 ] as const;
 const courseCategoryChoices = allowedCategories.map((id) => ({ id, label: id }));
 const pageSize = 12;
@@ -46,10 +47,11 @@ function CourseIconAction({ label, onPress, testID, glyph = "+", primary = false
 }
 
 function CourseCatalogRow({ course, navigate }: { course: CourseListEntry; navigate: Navigate }) {
+  const localize = useAcademicCopy();
   const palette = useCourseColors();
   const [focused, setFocused] = useState(false);
-  const counts = `${course.chapterCount} bab · ${course.materialCount} dokumen · ${course.quizCount} kuis`;
-  const access = pricingChoices.find(({ id }) => id === course.pricing)?.label;
+  const counts = localize(`${course.chapterCount} bab · ${course.materialCount} dokumen · ${course.quizCount} kuis`, `${course.chapterCount} chapters · ${course.materialCount} documents · ${course.quizCount} quizzes`);
+  const access = pricingChoices(localize).find(({ id }) => id === course.pricing)?.label;
   return <Pressable accessibilityRole="link" accessibilityLabel={[course.title, course.id, course.category, access, counts].filter(Boolean).join(", ")}
     testID={`course-row-${course.slug}`} onPress={() => navigate(adminCoursePath(course.slug))} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
     style={({ pressed }) => [courseStyles.catalogRow, pressed && { backgroundColor: `${palette.primary}14` },
@@ -76,6 +78,7 @@ export function CourseList({ courses, actor, navigate, allowCreate, createCourse
   readError?: boolean;
   retry?(): void;
 }) {
+  const localize = useAcademicCopy();
   const theme = useContext(CourseTheme);
   const palette = useCourseColors();
   const [search, setSearch] = useState(initialSearch);
@@ -91,34 +94,34 @@ export function CourseList({ courses, actor, navigate, allowCreate, createCourse
   const reset = () => { setSearch(""); setCategory(""); setPage(0); };
   const filtersActive = Boolean(search || category);
   const searching = searchOpen || Boolean(search);
-  const emptyTitle = filtersActive ? "Tidak ada mata kuliah yang sesuai." : "Belum ada mata kuliah.";
+  const emptyTitle = filtersActive ? localize("Tidak ada mata kuliah yang sesuai.", "No courses match your filters.") : localize("Belum ada mata kuliah.", "No courses yet.");
   return (
     <>
       <View style={courseStyles.toolbar}>
         <View style={courseStyles.filter}>
-          <Picker compact label="Kategori mata kuliah" selected={category} onSelect={(value) => { setCategory(value); setPage(0); }} testID="course-category"
-            options={[{ id: "", label: pending || readError ? "Semua kategori" : `Semua (${courses.length})` }, ...categories.map((id) => ({ id, label: id }))]} />
+          <Picker compact label={localize("Kategori mata kuliah", "Course category")} selected={category} onSelect={(value) => { setCategory(value); setPage(0); }} testID="course-category"
+            options={[{ id: "", label: pending || readError ? localize("Semua kategori", "All categories") : localize(`Semua (${courses.length})`, `All (${courses.length})`) }, ...categories.map((id) => ({ id, label: id }))]} />
         </View>
-        {filtersActive ? <Action label="Atur ulang" onPress={reset} testID="course-clear-filters" variation="ghost" /> : null}
+        {filtersActive ? <Action label={localize("Atur ulang", "Reset")} onPress={reset} testID="course-clear-filters" variation="ghost" /> : null}
         <View style={searching ? courseStyles.expandedSearch : undefined}>
-          <SharedUiSearch label="Cari mata kuliah" clearLabel="Hapus pencarian" value={search} theme={theme}
+          <SharedUiSearch label={localize("Cari mata kuliah", "Explore courses")} clearLabel={localize("Hapus pencarian", "Clear search")} value={search} theme={theme}
             onValueChange={(value) => { setSearch(value); setPage(0); }} testID="course-search"
-            expansion={{ expanded: searchOpen, onExpandedChange: setSearchOpen, closeLabel: "Tutup pencarian" }} />
+            expansion={{ expanded: searchOpen, onExpandedChange: setSearchOpen, closeLabel: localize("Tutup pencarian", "Close search") }} />
         </View>
-        {allowCreate && !searching ? <CourseIconAction label={createCourse?.pending() ? "Periksa penyimpanan" : "Tambah mata kuliah"}
+        {allowCreate && !searching ? <CourseIconAction label={createCourse?.pending() ? localize("Periksa penyimpanan", "Check save status") : localize("Tambah mata kuliah", "Add course")}
           onPress={() => { setCreated(false); setCreating(true); }} testID="course-create" primary /> : null}
       </View>
-      {created ? <CourseStatus label="Mata kuliah dibuat." /> : null}
+      {created ? <CourseStatus label={localize("Mata kuliah dibuat.", "Course created.")} /> : null}
       {!pending && !readError && !visible.length ? <View style={courseStyles.empty} accessibilityLiveRegion="polite">
         <NavigationIcon name="book" size={22} color={palette.mutedForeground} />
         <Ink kind="strong">{emptyTitle}</Ink>
       </View> : <View style={[courseStyles.catalog, { borderColor: palette.border }]}><NativeResponsiveList
-        label="Daftar mata kuliah"
+        label={localize("Daftar mata kuliah", "Course list")}
         theme={theme}
-        state={pending ? { status: "loading", label: "Memuat mata kuliah" }
+        state={pending ? { status: "loading", label: localize("Memuat mata kuliah", "Loading courses") }
           : readError && retry ? {
-            status: "error", title: "Data mata kuliah gagal dimuat.",
-            action: { id: "retry", label: "Coba lagi" }, onAction: retry,
+            status: "error", title: localize("Data mata kuliah gagal dimuat.", "Could not load course data."),
+            action: { id: "retry", label: localize("Coba lagi", "Try again") }, onAction: retry,
           } : { status: "ready", rows: visible }}
         empty={{ title: emptyTitle }}
         getRowKey={(row) => row.id}
@@ -129,9 +132,9 @@ export function CourseList({ courses, actor, navigate, allowCreate, createCourse
             title={course.title}
             subtitle={`${course.id} · ${course.category}`}
             metadata={[
-              { id: "chapters", label: "Bab", value: String(course.chapterCount) },
-              { id: "materials", label: "Materi", value: String(course.materialCount) },
-              { id: "quizzes", label: "Kuis", value: String(course.quizCount) },
+              { id: "chapters", label: localize("Bab", "Chapter"), value: String(course.chapterCount) },
+              { id: "materials", label: localize("Materi", "Material"), value: String(course.materialCount) },
+              { id: "quizzes", label: localize("Kuis", "Quiz"), value: String(course.quizCount) },
             ]}
             primary={{ testID: `course-row-${course.slug}`, role: "link", onPress: () => navigate(adminCoursePath(course.slug)) }}
           />
@@ -139,15 +142,15 @@ export function CourseList({ courses, actor, navigate, allowCreate, createCourse
       /></View>}
       {filtered.length > pageSize ? (
         <View style={layout.row}>
-          <Action label="Sebelumnya" onPress={() => setPage(visiblePage - 1)} disabled={visiblePage === 0} />
+          <Action label={localize("Sebelumnya", "Previous")} onPress={() => setPage(visiblePage - 1)} disabled={visiblePage === 0} />
           <Ink kind="meta" tone="muted">{visiblePage + 1} / {Math.ceil(filtered.length / pageSize)}</Ink>
-          <Action label="Berikutnya" onPress={() => setPage(visiblePage + 1)} disabled={(visiblePage + 1) * pageSize >= filtered.length} />
+          <Action label={localize("Berikutnya", "Next")} onPress={() => setPage(visiblePage + 1)} disabled={(visiblePage + 1) * pageSize >= filtered.length} />
         </View>
       ) : null}
       {creating && createCourse ? <LiveCourseCreateForm target={createCourse} close={() => setCreating(false)}
         saved={() => { setCreating(false); setCreated(true); reset(); retry?.(); }}
         reload={() => { setCreating(false); retry?.(); }} /> : creating ? (
-        <CourseDialog title="Tambah mata kuliah" onClose={() => setCreating(false)}>
+        <CourseDialog title={localize("Tambah mata kuliah", "Add course")} onClose={() => setCreating(false)}>
           <CourseFields actor={actor} onCancel={() => setCreating(false)} onSaved={() => { setCreating(false); setCreated(true); reset(); }} />
         </CourseDialog>
       ) : null}
@@ -162,6 +165,7 @@ function CourseFields({ actor, data, onSaved, onCancel, onReload }: {
   onCancel(): void;
   onReload?(): void;
 }) {
+  const localize = useAcademicCopy();
   const course = data?.course;
   const [revision, setRevision] = useState(data?.revision ?? null);
   const [id, setId] = useState(course?.id ?? "");
@@ -194,19 +198,19 @@ function CourseFields({ actor, data, onSaved, onCancel, onReload }: {
     mutation.submit({
       slug: course?.slug ?? cleanId, operation: course ? "update" : "create", revision,
       apply(current) {
-        if (!/^[a-z0-9-]+$/.test(cleanId)) return "ID hanya boleh berisi huruf kecil, angka, dan tanda hubung.";
-        if (!cleanTitle) return "Nama mata kuliah wajib diisi.";
+        if (!/^[a-z0-9-]+$/.test(cleanId)) return localize("ID hanya boleh berisi huruf kecil, angka, dan tanda hubung.", "Use lowercase letters, numbers and hyphens in the ID.");
+        if (!cleanTitle) return localize("Nama mata kuliah wajib diisi.", "Course name is required.");
         if (!courseCategoryChoices.some((item) => item.id === category) && !(data?.canonicalOnly && category === "Umum")) {
-          return "Pilih kategori mata kuliah.";
+          return localize("Pilih kategori mata kuliah.", "Choose a course category.");
         }
         let pricing: CoursePricing;
         try {
           pricing = parseCoursePricingInput({ category: access, startsAt: formatWib(start), endsAt: formatWib(end) });
           if (access === "limited_time_free" && (start !== displayWib(pricing.startsAt) || end !== displayWib(pricing.endsAt))) {
-            return "Masukkan tanggal dan waktu WIB yang valid.";
+            return localize("Masukkan tanggal dan waktu WIB yang valid.", "Enter a valid date and time in WIB.");
           }
         } catch {
-          return "Masukkan waktu mulai dan akhir WIB yang valid. Waktu akhir harus setelah waktu mulai.";
+          return localize("Masukkan waktu mulai dan akhir WIB yang valid. Waktu akhir harus setelah waktu mulai.", "Enter valid start and end times in WIB. The end must follow the start.");
         }
         const initial = current ?? emptyCourseFixture({ id: cleanId, slug: cleanId, title: cleanTitle,
           category, description: cleanDescription, chapterCount: 0, materialCount: 0, quizCount: 0 });
@@ -220,26 +224,26 @@ function CourseFields({ actor, data, onSaved, onCancel, onReload }: {
   return (
     <View style={layout.group}>
       {course ? <Ink kind="meta" tone="muted">{course.id}</Ink> : (
-        <Field label="ID mata kuliah" value={id} onChangeText={change(setId)} autoCapitalize="none" autoCorrect={false} testID="course-field-id" />
+        <Field label={localize("ID mata kuliah", "Course ID")} value={id} onChangeText={change(setId)} autoCapitalize="none" autoCorrect={false} testID="course-field-id" />
       )}
-      <Field label="Nama mata kuliah" value={title} onChangeText={change(setTitle)} testID="course-field-title" />
+      <Field label={localize("Nama mata kuliah", "Course name")} value={title} onChangeText={change(setTitle)} testID="course-field-title" />
       {data?.canonicalOnly ? <Ink>{category}</Ink> : (
-        <Picker label="Kategori" selected={category} onSelect={change(setCategory)} options={courseCategoryChoices} testID="course-field-category" />
+        <Picker label={localize("Kategori", "Category")} selected={category} onSelect={change(setCategory)} options={courseCategoryChoices} testID="course-field-category" />
       )}
-      {!data?.canonicalOnly ? <Field label="Deskripsi" multiline value={description} onChangeText={change(setDescription)} /> : null}
-      <Picker label="Akses mata kuliah" selected={access} onSelect={(value) => { mutation.clear(); setAccess(value as CoursePricing["category"]); }}
-        options={pricingChoices} testID="course-field-access" />
+      {!data?.canonicalOnly ? <Field label={localize("Deskripsi", "Description")} multiline value={description} onChangeText={change(setDescription)} /> : null}
+      <Picker label={localize("Akses mata kuliah", "Course access")} selected={access} onSelect={(value) => { mutation.clear(); setAccess(value as CoursePricing["category"]); }}
+        options={pricingChoices(localize)} testID="course-field-access" />
       {access === "limited_time_free" ? (
         <View style={layout.group}>
-          <Ink kind="meta" tone="muted">Gunakan format YYYY-MM-DD JJ:MM dalam WIB.</Ink>
-          <Field label="Mulai gratis" value={start} onChangeText={change(setStart)} placeholder="2026-12-01 08:00" />
-          <Field label="Akhir gratis" value={end} onChangeText={change(setEnd)} placeholder="2026-12-07 23:59" />
+          <Ink kind="meta" tone="muted">{localize("Gunakan format YYYY-MM-DD JJ:MM dalam WIB.", "Use YYYY-MM-DD HH:MM in WIB.")}</Ink>
+          <Field label={localize("Mulai gratis", "Get started for free")} value={start} onChangeText={change(setStart)} placeholder="2026-12-01 08:00" />
+          <Field label={localize("Akhir gratis", "Free access ends")} value={end} onChangeText={change(setEnd)} placeholder="2026-12-07 23:59" />
         </View>
       ) : null}
-      <MutationStatus mutation={mutation} reload={onReload ?? reset} success="Perubahan tersimpan." />
+      <MutationStatus mutation={mutation} reload={onReload ?? reset} success={localize("Perubahan tersimpan.", "Changes saved.")} />
       <View style={layout.row}>
-        <Action label="Simpan" onPress={save} variation="default" testID="course-save" disabled={blocked} />
-        <Action label="Batal" onPress={onCancel} variation="ghost" />
+        <Action label={localize("Simpan", "Save")} onPress={save} variation="default" testID="course-save" disabled={blocked} />
+        <Action label={localize("Batal", "Cancel")} onPress={onCancel} variation="ghost" />
       </View>
     </View>
   );
@@ -252,6 +256,7 @@ export function CourseOverview({ data, fixture, liveChapterEditor, actor, naviga
   actor: AcademicActor;
   navigate: Navigate;
 }) {
+  const localize = useAcademicCopy();
   const palette = useCourseColors();
   const [expanded, setExpanded] = useState<string | null>(null);
   const [editing, setEditing] = useState<AdminChapter | "new" | null>(null);
@@ -274,7 +279,7 @@ export function CourseOverview({ data, fixture, liveChapterEditor, actor, naviga
     reorder.submit({
       slug: course.slug, operation: "update", revision: fixture.revision,
       apply: (current) => {
-        if (!current) return "Mata kuliah tidak ditemukan.";
+        if (!current) return localize("Mata kuliah tidak ditemukan.", "No courses found.");
         const byId = new Map(current.chapters.map((item) => [item.id, item]));
         return { ...current, chapters: order.map((id) => byId.get(id)!) };
       },
@@ -290,19 +295,19 @@ export function CourseOverview({ data, fixture, liveChapterEditor, actor, naviga
       <View style={[courseStyles.chapterHeader, { borderColor: palette.border }]}>
         <View style={courseStyles.metadata}>
           <NavigationIcon name="classes" color={palette.mutedForeground} size={18} />
-          <Ink kind="heading">{`${chapters.length} bab`}</Ink>
+          <Ink kind="heading">{localize(`${chapters.length} bab`, `${chapters.length} chapters`)}</Ink>
         </View>
         {(canReorder || canEdit) ? <View style={layout.row}>
-          {canReorder ? <Action label={pendingOrder ? "Periksa urutan" : "Susun bab"}
+          {canReorder ? <Action label={pendingOrder ? localize("Periksa urutan", "Check order") : localize("Susun bab", "Reorder chapters")}
             onPress={() => setOrdering(true)} testID="course-chapter-order" /> : null}
           {canEdit ? createPending
-            ? <Action label="Periksa bab baru" onPress={() => setEditing("new")} testID="course-chapter-create" />
-            : <CourseIconAction label="Tambah bab" onPress={() => setEditing("new")} testID="course-chapter-create" primary /> : null}
+            ? <Action label={localize("Periksa bab baru", "Check new chapter")} onPress={() => setEditing("new")} testID="course-chapter-create" />
+            : <CourseIconAction label={localize("Tambah bab", "Add chapter")} onPress={() => setEditing("new")} testID="course-chapter-create" primary /> : null}
         </View> : null}
       </View>
       <View>
-        <MutationStatus mutation={reorder} reload={reorder.clear} success="Urutan bab tersimpan." />
-        {chapters.length === 0 ? <CourseStatus label="Belum ada bab." /> : chapters.map((chapter, index) => {
+        <MutationStatus mutation={reorder} reload={reorder.clear} success={localize("Urutan bab tersimpan.", "Chapter order saved.")} />
+        {chapters.length === 0 ? <CourseStatus label={localize("Belum ada bab.", "No chapters yet.")} /> : chapters.map((chapter, index) => {
           const chapterNumber = index + 1;
           const isExpanded = expanded === chapter.id;
           const editPending = liveChapterEditor?.save(course.id, chapter.id).pending();
@@ -310,40 +315,40 @@ export function CourseOverview({ data, fixture, liveChapterEditor, actor, naviga
           const editTestId = `course-chapter-edit-${chapter.id}`;
           const summary = <>
             <View style={courseStyles.metadata}>
-              <CourseTag>{`Bab ${chapterNumber}`}</CourseTag>
+              <CourseTag>{localize(`Bab ${chapterNumber}`, `Chapter ${chapterNumber}`)}</CourseTag>
               <Ink kind="strong">{chapter.title}</Ink>
             </View>
             {chapter.description ? <Ink kind="meta" tone="muted">{chapter.description}</Ink> : null}
             <View style={courseStyles.metadata}>
-              <CourseTag>{`${chapter.materialCount} dokumen`}</CourseTag>
-              <CourseTag>{`${chapter.questionCount} soal`}</CourseTag>
+              <CourseTag>{localize(`${chapter.materialCount} dokumen`, `${chapter.materialCount} documents`)}</CourseTag>
+              <CourseTag>{localize(`${chapter.questionCount} soal`, `${chapter.questionCount} questions`)}</CourseTag>
             </View>
           </>;
           return (
             <View key={chapter.id} style={[courseStyles.chapterRow, { borderColor: palette.border }]}>
               <View style={courseStyles.chapterRowTop}>
                 {canEdit ? <Pressable accessibilityRole="button" accessibilityState={{ expanded: isExpanded }}
-                  accessibilityLabel={`${chapterNumber}. ${chapter.title}, ${chapter.materialCount} dokumen, ${chapter.questionCount} soal${chapter.description ? `. ${chapter.description}` : ""}`}
+                  accessibilityLabel={localize(`${chapterNumber}. ${chapter.title}, ${chapter.materialCount} dokumen, ${chapter.questionCount} soal${chapter.description ? `. ${chapter.description}` : ""}`, `${chapterNumber}. ${chapter.title}, ${chapter.materialCount} documents, ${chapter.questionCount} questions${chapter.description ? `. ${chapter.description}` : ""}`)}
                   onPress={() => setExpanded(isExpanded ? null : chapter.id)} testID={`course-chapter-${chapter.id}`}
                   style={({ pressed }) => [courseStyles.chapterSummary, pressed && { backgroundColor: `${palette.primary}14` }]}>
                   {summary}
                 </Pressable> : <View testID={`course-chapter-${chapter.id}`} style={courseStyles.chapterSummary}>{summary}</View>}
                 {canEdit ? editPending
-                  ? <Action label="Periksa edit bab" onPress={() => setEditing(chapter)} testID={editTestId} />
-                  : <CourseIconAction label={`Edit bab ${chapter.title}`} onPress={() => setEditing(chapter)} testID={editTestId} glyph="✎" /> : null}
+                  ? <Action label={localize("Periksa edit bab", "Check chapter changes")} onPress={() => setEditing(chapter)} testID={editTestId} />
+                  : <CourseIconAction label={localize(`Edit bab ${chapter.title}`, `Edit chapter ${chapter.title}`)} onPress={() => setEditing(chapter)} testID={editTestId} glyph="✎" /> : null}
               </View>
               {isExpanded && canEdit ? (
                 <View style={layout.group}>
                   <View style={layout.row}>
-                    <Action label="Dokumen" onPress={() => navigate(`${adminCoursePath(course.slug, "documents")}?chapter=${encodeURIComponent(chapter.id)}`)} />
-                    <Action label="Bank soal" onPress={() => navigate(`${adminCoursePath(course.slug, "questions")}?chapter=${encodeURIComponent(chapter.id)}`)} />
-                    {fixture || archiveTarget ? <Action label={archiveTarget?.pending() ? "Periksa penghapusan" : "Hapus bab"}
+                    <Action label={localize("Dokumen", "Documents")} onPress={() => navigate(`${adminCoursePath(course.slug, "documents")}?chapter=${encodeURIComponent(chapter.id)}`)} />
+                    <Action label={localize("Bank soal", "Question bank")} onPress={() => navigate(`${adminCoursePath(course.slug, "questions")}?chapter=${encodeURIComponent(chapter.id)}`)} />
+                    {fixture || archiveTarget ? <Action label={archiveTarget?.pending() ? localize("Periksa penghapusan", "Check deletion") : localize("Hapus bab", "Delete chapter")}
                       testID={`course-chapter-archive-${chapter.id}`} onPress={() => setDeleting(chapter)} variation="destructive" /> : null}
                   </View>
                   {fixture && chapters.length > 1 ? (
                     <View style={layout.row}>
-                      <Action label="Naikkan" onPress={() => move(chapter, -1)} disabled={index === 0} />
-                      <Action label="Turunkan" onPress={() => move(chapter, 1)} disabled={index === chapters.length - 1} />
+                      <Action label={localize("Naikkan", "Move up")} onPress={() => move(chapter, -1)} disabled={index === 0} />
+                      <Action label={localize("Turunkan", "Move down")} onPress={() => move(chapter, 1)} disabled={index === chapters.length - 1} />
                     </View>
                   ) : null}
                 </View>
@@ -366,11 +371,11 @@ export function CourseOverview({ data, fixture, liveChapterEditor, actor, naviga
         target={liveChapterEditor.archive(course.id, deleting.id)} close={() => setDeleting(null)} refresh={liveChapterEditor.refresh} /> : null}
       {fixture && deleting ? (
         <DeleteRecord title={deleting.title} actor={actor} data={fixture} close={() => setDeleting(null)}
-          impact="Bab akan dihapus. Periksa dokumen, soal, dan kartu yang menggunakan bab ini."
+          impact={localize("Bab akan dihapus. Periksa dokumen, soal, dan kartu yang menggunakan bab ini.", "The chapter will be deleted. Check which documents, questions and cards use it.")}
           apply={(current) => {
             if (current.documents.some((item) => item.chapterId === deleting.id) || current.questions.some((item) => item.chapterId === deleting.id) ||
               current.flashcards.some((item) => item.chapterId === deleting.id)) {
-              return "Pindahkan konten yang menggunakan bab ini sebelum menghapusnya.";
+              return localize("Pindahkan konten yang menggunakan bab ini sebelum menghapusnya.", "Move the content that uses this chapter before deleting it.");
             }
             return { ...current, chapters: current.chapters.filter((item) => item.id !== deleting.id) };
           }}
@@ -403,6 +408,7 @@ const courseStyles = StyleSheet.create({
 function ChapterEditor({ data, chapter, actor, onClose }: {
   data: CourseFixture; chapter?: AdminChapter; actor: AcademicActor; onClose(): void;
 }) {
+  const localize = useAcademicCopy();
   const [revision] = useState(data.revision);
   const [title, setTitle] = useState(chapter?.title ?? "");
   const [description, setDescription] = useState(chapter?.description ?? "");
@@ -411,10 +417,10 @@ function ChapterEditor({ data, chapter, actor, onClose }: {
     mutation.submit({
       slug: data.course.slug, operation: "update", revision,
       apply(current, id) {
-        if (!current) return "Mata kuliah tidak ditemukan.";
-        if (!title.trim()) return "Judul bab wajib diisi.";
+        if (!current) return localize("Mata kuliah tidak ditemukan.", "No courses found.");
+        if (!title.trim()) return localize("Judul bab wajib diisi.", "Chapter title is required.");
         const cleanDescription = description.trim() || null;
-        if (current.canonicalOnly && cleanDescription) return "Deskripsi bab belum didukung untuk mata kuliah ini.";
+        if (current.canonicalOnly && cleanDescription) return localize("Deskripsi bab belum didukung untuk mata kuliah ini.", "This course does not support chapter descriptions yet.");
         const chapters = chapter ? current.chapters.map((item) => item.id === chapter.id ? {
           ...item, title: title.trim(), description: cleanDescription,
         } : item) : [...current.chapters, {
@@ -425,13 +431,13 @@ function ChapterEditor({ data, chapter, actor, onClose }: {
     });
   }
   return (
-    <CourseDialog title={chapter ? "Edit bab" : "Tambah bab"} onClose={onClose} testID="course-chapter-dialog">
-      <Field label="Judul bab" value={title} onChangeText={(value) => { setTitle(value); mutation.clear(); }} testID="course-chapter-title" />
-      {!data.canonicalOnly ? <Field label="Deskripsi bab" value={description} multiline onChangeText={(value) => { setDescription(value); mutation.clear(); }} /> : null}
+    <CourseDialog title={chapter ? localize("Edit bab", "Edit chapter") : localize("Tambah bab", "Add chapter")} onClose={onClose} testID="course-chapter-dialog">
+      <Field label={localize("Judul bab", "Chapter title")} value={title} onChangeText={(value) => { setTitle(value); mutation.clear(); }} testID="course-chapter-title" />
+      {!data.canonicalOnly ? <Field label={localize("Deskripsi bab", "Chapter description")} value={description} multiline onChangeText={(value) => { setDescription(value); mutation.clear(); }} /> : null}
       <MutationStatus mutation={mutation} reload={onClose} />
       <View style={layout.row}>
-        <Action label="Simpan bab" onPress={save} variation="default" testID="course-chapter-save" disabled={mutation.result?.status === "retry" || mutation.result?.status === "conflict"} />
-        <Action label="Batal" onPress={onClose} variation="ghost" testID="course-chapter-cancel" />
+        <Action label={localize("Simpan bab", "Save chapter")} onPress={save} variation="default" testID="course-chapter-save" disabled={mutation.result?.status === "retry" || mutation.result?.status === "conflict"} />
+        <Action label={localize("Batal", "Cancel")} onPress={onClose} variation="ghost" testID="course-chapter-cancel" />
       </View>
     </CourseDialog>
   );
@@ -441,15 +447,16 @@ export function DeleteRecord({ title, impact, actor, data, close, onSaved, apply
   title: string; impact: string; actor: AcademicActor; data: CourseFixture; close(): void; onSaved?(): void;
   apply?(current: CourseFixture): CourseFixture | string;
 }) {
+  const localize = useAcademicCopy();
   const [revision] = useState(data.revision);
   const mutation = useCourseMutation(actor, () => { close(); onSaved?.(); });
   return (
-    <CourseDialog title={`Hapus ${title}?`} onClose={close}>
+    <CourseDialog title={localize(`Hapus ${title}?`, `Delete ${title}?`)} onClose={close}>
       <Ink>{impact}</Ink>
       <MutationStatus mutation={mutation} reload={close} />
       <View style={layout.row}>
-        <Action label="Batal" onPress={close} />
-        <Action label="Hapus" testID="course-delete-confirm" variation="destructive"
+        <Action label={localize("Batal", "Cancel")} onPress={close} />
+        <Action label={localize("Hapus", "Delete")} testID="course-delete-confirm" variation="destructive"
           disabled={mutation.result?.status === "retry" || mutation.result?.status === "conflict"}
           onPress={() => mutation.submit({
             slug: data.course.slug, operation: apply ? "update" : "delete", revision,
@@ -466,39 +473,40 @@ export function CourseSettings({ data, actor, navigate, back }: {
   navigate: Navigate;
   back(): void;
 }) {
+  const localize = useAcademicCopy();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [formKey, setFormKey] = useState(0);
   const demos = useCourseMutation(actor, () => undefined);
   const checks = [
-    { label: "Artikel", count: data.documents.filter((item) => item.status === "published" && item.type === "Artikel").length },
+    { label: localize("Artikel", "Article"), count: data.documents.filter((item) => item.status === "published" && item.type === "Artikel").length },
     { label: "Diktat", count: data.documents.filter((item) => item.status === "published" && item.type === "Diktat").length },
-    { label: "Set kartu", count: data.flashcards.filter((item) => item.status === "published" && item.cards.length).length },
-    { label: "Kuis", count: data.quizzes.filter((item) => item.status === "published").length },
+    { label: localize("Set kartu", "Flashcard set"), count: data.flashcards.filter((item) => item.status === "published" && item.cards.length).length },
+    { label: localize("Kuis", "Quiz"), count: data.quizzes.filter((item) => item.status === "published").length },
   ];
   const eligible = checks.every((item) => item.count > 0);
   return (
     <>
-      <Panel title="Informasi mata kuliah">
+      <Panel title={localize("Informasi mata kuliah", "Course information")}>
         <CourseFields key={formKey} data={data} actor={actor} onSaved={() => undefined} onCancel={back}
           onReload={() => setFormKey((key) => key + 1)} />
       </Panel>
-      <Panel title="Demo publik">
-        <Ink>{data.isDemo ? "Aktif untuk demo publik" : "Belum dipilih untuk demo publik"}</Ink>
+      <Panel title={localize("Demo publik", "Public demo")}>
+        <Ink>{data.isDemo ? localize("Aktif untuk demo publik", "Active in public demo") : localize("Belum dipilih untuk demo publik", "Available for public demo")}</Ink>
         <Metrics values={checks.map(({ label, count }) => ({ label, value: count }))} />
-        {!eligible && !data.isDemo ? <CourseStatus label="Terbitkan artikel, diktat, set kartu, dan kuis untuk mengaktifkan demo." /> : null}
+        {!eligible && !data.isDemo ? <CourseStatus label={localize("Terbitkan artikel, diktat, set kartu, dan kuis untuk mengaktifkan demo.", "Publish an article, study notes, a flashcard set and a quiz to enable the demo.")} /> : null}
         <MutationStatus mutation={demos} reload={demos.clear} />
-        <Action label={data.isDemo ? "Nonaktifkan demo" : "Jadikan demo publik"}
+        <Action label={data.isDemo ? localize("Nonaktifkan demo", "Disable demo") : localize("Jadikan demo publik", "Use as public demo")}
           disabled={(!eligible && !data.isDemo) || demos.result?.status === "retry"}
           onPress={() => demos.submit({
             slug: data.course.slug, revision: data.revision, operation: "update",
-            apply: (current) => current ? { ...current, isDemo: !current.isDemo } : "Mata kuliah tidak ditemukan.",
+            apply: (current) => current ? { ...current, isDemo: !current.isDemo } : localize("Mata kuliah tidak ditemukan.", "No courses found."),
           })} />
       </Panel>
-      <Panel title="Hapus mata kuliah">
-        <Action label="Hapus mata kuliah" onPress={() => setDeleteOpen(true)} variation="destructive" />
+      <Panel title={localize("Hapus mata kuliah", "Delete course")}>
+        <Action label={localize("Hapus mata kuliah", "Delete course")} onPress={() => setDeleteOpen(true)} variation="destructive" />
       </Panel>
       {deleteOpen ? <DeleteRecord title={data.course.title} data={data} actor={actor} close={() => setDeleteOpen(false)}
-        impact="Seluruh bab dan konten mata kuliah akan hilang dari daftar aktif."
+        impact={localize("Seluruh bab dan konten mata kuliah akan hilang dari daftar aktif.", "All chapters and course content will leave the active list.")}
         onSaved={() => navigate("/admin/courses")} /> : null}
     </>
   );

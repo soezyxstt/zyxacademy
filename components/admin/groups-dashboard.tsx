@@ -381,7 +381,7 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
     try {
       const res = await addGroupMember(groupId, userObj.id, "member");
       if (res.success) {
-        toast.success(`${userObj.name} berhasil ditambahkan`);
+        toast.success(translate("groupsUI.addedMember", { name: userObj.name }));
         refreshGroups();
         // Update local detailGroup state
         setDetailGroup((prev) =>
@@ -418,7 +418,7 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
     try {
       const res = await removeGroupMember(groupId, userId);
       if (res.success) {
-        toast.success(`${userName} telah dikeluarkan dari kelompok`);
+        toast.success(translate("groupsUI.removedMember", { name: userName }));
         refreshGroups();
         setDetailGroup((prev) =>
           prev?.id === groupId

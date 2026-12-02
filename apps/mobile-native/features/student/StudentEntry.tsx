@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { Text } from "react-native";
+import { nativeFormatLocale } from "../../ui-format";
 import type { StudentScreenProps, StudentServices } from "./contracts";
 import { CourseScreen } from "./courses";
 import { LearningScreen } from "./learning";
@@ -21,7 +22,9 @@ function SessionScreen({ path, entryKey, ...props }: StudentEntryProps) {
   const { session, request: transport } = props;
   const request = useMemo(() => bindStudentRequest(session, transport),
     [session.userId, session.sessionId, session.role, session.origin, session.locale, transport]);
-  if (!route) return <Text accessibilityRole="alert">Halaman tidak ditemukan.</Text>;
+  if (!route) return <Text accessibilityRole="alert">
+    {nativeFormatLocale(session.locale) === "en-GB" ? "Page not found." : "Halaman tidak ditemukan."}
+  </Text>;
   const Screen = screens[route.area];
   return <Screen key={entryKey} {...props} route={route} request={request} />;
 }
@@ -32,7 +35,9 @@ export function studentSessionKey(session: StudentServices["session"]): string {
 
 export function StudentEntry(props: StudentEntryProps) {
   if (props.session?.role !== "student" || !props.session.userId) {
-    return <Text accessibilityRole="alert">Masuk dengan akun peserta.</Text>;
+    return <Text accessibilityRole="alert">
+      {nativeFormatLocale(props.session?.locale ?? "id") === "en-GB" ? "Sign in with a student account." : "Masuk dengan akun peserta."}
+    </Text>;
   }
   return <SessionScreen key={studentSessionKey(props.session)} {...props} />;
 }

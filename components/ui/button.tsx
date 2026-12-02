@@ -70,8 +70,7 @@ function Button({
     console.warn("Button with asChild and isLoading is not supported for automatic spinners.");
   }
 
-  // To preserve button width and layout when loading, we wrap children in an invisible flex container
-  // that matches the button's native gap.
+  // Keep the label accessible and maintain the button width while the spinner is visible.
   let gapClass = "gap-1.5"
   if (size === "xs" || size === "sm") gapClass = "gap-1"
   if (size === "marketing") gapClass = "gap-2"
@@ -93,7 +92,7 @@ function Button({
           {isLoading && (
             <Loader2 className="absolute size-4 animate-spin text-inherit" aria-hidden="true" />
           )}
-          <span className={cn("inline-flex items-center justify-center w-full min-w-0 max-w-full", gapClass, isLoading && "opacity-0 invisible")}>
+          <span className={cn("inline-flex items-center justify-center w-full min-w-0 max-w-full", gapClass, isLoading && "opacity-0")}>
             {children}
           </span>
         </>

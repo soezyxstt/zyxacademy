@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
 import {
   createContext,
   useCallback,
@@ -156,14 +157,6 @@ export function MobileTopNavSearchTrigger({
   );
 }
 
-const DEFAULT_SEARCH_LABELS: Required<MobileTopNavSearchLabels> = {
-  placeholder: "Cari di halaman ini...",
-  searchGlobally: "Cari di seluruh Zyx",
-  searchGloballyQuery: (query) => `Cari "${query}" di seluruh Zyx`,
-  clear: "Bersihkan pencarian",
-  close: "Tutup pencarian",
-};
-
 /**
  * Shared mobile top navigation bar without hamburger menu triggers.
  * Supports declarative route overrides and unified animated page/global search
@@ -176,7 +169,7 @@ export function MobileTopNavbar({
   logoLabel = "Zyx",
   backHref,
   onBack,
-  backLabel = "Kembali",
+  backLabel,
   leftSlot,
   pageActions,
   rightActions,
@@ -184,6 +177,8 @@ export function MobileTopNavbar({
   onOpenGlobalSearch,
   className,
 }: MobileTopNavbarProps) {
+  const searchCopy = useTranslations("search");
+  const ui = useTranslations("ui");
   const { topNav, pageSearch } = useMobileChrome();
   const pull = usePullToRefreshContext();
   const reducedMotion = useAppReducedMotion();
@@ -236,14 +231,14 @@ export function MobileTopNavbar({
     pullLabels && isPullStripVisible ? pullDisplayText : "";
 
   const labels = {
-    placeholder: searchLabels?.placeholder ?? DEFAULT_SEARCH_LABELS.placeholder,
+    placeholder: searchLabels?.placeholder ?? searchCopy("searchPagePlaceholder"),
     searchGlobally:
-      searchLabels?.searchGlobally ?? DEFAULT_SEARCH_LABELS.searchGlobally,
+      searchLabels?.searchGlobally ?? searchCopy("searchGlobally"),
     searchGloballyQuery:
       searchLabels?.searchGloballyQuery ??
-      DEFAULT_SEARCH_LABELS.searchGloballyQuery,
-    clear: searchLabels?.clear ?? DEFAULT_SEARCH_LABELS.clear,
-    close: searchLabels?.close ?? DEFAULT_SEARCH_LABELS.close,
+      ((query: string) => searchCopy("searchGloballyQuery", { query })),
+    clear: searchLabels?.clear ?? searchCopy("clear"),
+    close: searchLabels?.close ?? searchCopy("closeSearch"),
   };
 
   const hasPageSearch = Boolean(pageSearch);
@@ -327,8 +322,8 @@ export function MobileTopNavbar({
 
   const resolvedTitle = topNav.title ?? title;
   const resolvedSubtitle = topNav.subtitle ?? subtitle;
-  const resolvedBackLabel = topNav.backLabel ?? backLabel;
-  const resolvedFallbackBackLabel = topNav.fallbackBackLabel ?? backLabel;
+  const resolvedBackLabel = topNav.backLabel ?? backLabel ?? ui("back");
+  const resolvedFallbackBackLabel = topNav.fallbackBackLabel ?? backLabel ?? ui("back");
   const resolvedPageActions = topNav.pageActions ?? pageActions;
   const resolvedRightActions = topNav.rightActions ?? rightActions;
 

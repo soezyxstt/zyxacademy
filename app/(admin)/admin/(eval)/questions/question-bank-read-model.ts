@@ -1,3 +1,4 @@
+import { assessmentQuestionEnglishRevision } from "@/lib/asesmen/question-english-write";
 import "server-only";
 import { db } from "@/db";
 import { recordAuthorizedGlobalDisclosures } from "@/lib/gamification/question-exposure";
@@ -164,6 +165,7 @@ export async function readQuestionBank(userId: string, searchParams: QuestionSea
             correctIndices: aiQuestionBank.correctIndices,
             acceptableAnswers: aiQuestionBank.acceptableAnswers,
             explanation: aiQuestionBank.explanation,
+            english: aiQuestionBank.english,
             reviewStatus: aiQuestionBank.reviewStatus,
             useCount: aiQuestionBank.useCount,
             createdAt: aiQuestionBank.createdAt,
@@ -181,6 +183,7 @@ export async function readQuestionBank(userId: string, searchParams: QuestionSea
             chapterId: soal.babId,
             questionType: soal.questionType,
             prompt: soal.prompt,
+            english: soal.english,
             optionsSnapshot: soal.optionsSnapshot,
             origin: soal.origin,
             sourceEventName: soal.sourceEventName,
@@ -202,6 +205,9 @@ export async function readQuestionBank(userId: string, searchParams: QuestionSea
             id: soal.id,
             difficulty: soal.difficulty,
             questionMarkdown: soal.prompt,
+            english: soal.english,
+            compatibilityOptions: aiQuestionBank.options,
+            compatibilityExplanation: aiQuestionBank.explanation,
             options: soal.optionsSnapshot,
             questionType: soal.questionType,
             sourceTitle: assessmentSources.title,
@@ -261,13 +267,18 @@ export async function readQuestionBank(userId: string, searchParams: QuestionSea
   }
 
   const historicalQuestions = historicalRows
-    .map((question) => ({
-      ...question,
-      sourceTitle: question.sourceTitle ?? "Sumber tidak diketahui",
-      sourceCategory: question.sourceCategory ?? "other",
-      answerMarkdown: latestSolutionByQuestionId.get(question.id) ?? null,
-      reviewStatus: question.reviewStatus ?? reviewStatusFromCanonical(question.canonicalStatus),
-    }))
+    .map(({ compatibilityOptions, compatibilityExplanation, ...question }) => {
+      const explanation = latestSolutionByQuestionId.get(question.id) ?? compatibilityExplanation ?? "";
+      const options = question.options?.length ? question.options : Array.isArray(compatibilityOptions) ? compatibilityOptions : [];
+      return {
+        ...question, options,
+        sourceTitle: question.sourceTitle ?? "Sumber tidak diketahui",
+        sourceCategory: question.sourceCategory ?? "other",
+        answerMarkdown: explanation || null,
+        reviewStatus: question.reviewStatus ?? reviewStatusFromCanonical(question.canonicalStatus),
+        englishRevision: assessmentQuestionEnglishRevision({ prompt: question.questionMarkdown, options, explanation, english: question.english }),
+      };
+    })
     .sort((a, b) => historicalPageIds.indexOf(a.id) - historicalPageIds.indexOf(b.id));
 
   const canonicalIdeaLinks = new Map<string, (typeof canonicalLinkRows)[number][]>();
@@ -295,6 +306,8 @@ export async function readQuestionBank(userId: string, searchParams: QuestionSea
     const courseId = canonical?.mataKuliahId ?? ai?.courseId ?? "";
     const reviewStatus = ai?.reviewStatus ?? (canonical ? reviewStatusFromCanonical(canonical.canonicalStatus) : "generated");
     const canonicalStatus = canonical?.canonicalStatus ?? (ai ? canonicalQuestionStatus(ai.reviewStatus) : "draft");
+    const explanation = latestSolutionByQuestionId.get(id) ?? ai?.explanation ?? "";
+    const english = canonical ? canonical.english : ai?.english ?? null;
 
     return {
       id,
@@ -309,7 +322,9 @@ export async function readQuestionBank(userId: string, searchParams: QuestionSea
       options,
       correctIndices,
       acceptableAnswers: ai?.acceptableAnswers ?? [],
-      explanation: ai?.explanation || latestSolutionByQuestionId.get(id) || "",
+      explanation,
+      english,
+      englishRevision: assessmentQuestionEnglishRevision({ prompt, options, explanation, english }),
       reviewStatus,
       useCount: ai?.useCount ?? 0,
       createdAt: ai?.createdAt ?? canonical?.createdAt ?? new Date(),

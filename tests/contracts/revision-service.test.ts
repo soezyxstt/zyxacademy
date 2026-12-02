@@ -478,6 +478,38 @@ test("a mixed Idea and V5 release validates exact future references and replaces
   expect(await testDb.select().from(schema.vectorSyncQueue)).toContainEqual(expect.objectContaining({ action: "delete", namespace: "canonical_ideas", payload: expect.objectContaining({ version: oldIdea.version }) }));
 });
 
+test("a bilingual Idea revision publishes against the existing live Product pins", async () => {
+  const initial = collectionArtifact("bilingual-idea-collection");
+  const staged = await stageProductBundle({ runId: "fixture-run", bundleId: initial.data.manifest.bundleId, courseId: initial.data.manifest.courseId, checksum: initial.data.checksum, bytes: initial.bytes, bundle: initial.data, requestedBy: "admin" });
+  await approveCollection(staged.importId, initial.data.checksum);
+  await publishProductBundle({ importId: staged.importId, expectedRevision: initial.data.checksum, publishedBy: "admin" });
+  const dependencies = await testDb.select().from(schema.ketergantunganProduk);
+  const original = idea.data.entities.ideas[0];
+  const section = idea.data.entities.learningSections[0];
+  const previous = await testDb.select().from(schema.asalIde);
+  const memberships = await testDb.select().from(schema.bagianPembelajaranIde);
+  const fork = await service.createRevisionDraft({ actorId: "admin", kind: "idea", baseImportId: "idea-live", expectedRevision: idea.data.canonicalChecksum });
+  const translations = { en: { conciseExplanation: "Velocity describes displacement over time." } };
+  const sectionTranslations = { en: { title: "Motion", learningObjective: "Explain the meaning of velocity." } };
+  const next = await service.patchRevisionDraft({ actorId: "admin", kind: "idea", importId: fork.importId, expectedRevision: fork.revision, operations: [
+    { op: "set", target: { entityType: "idea", entityId: original.id }, field: "translations", value: translations },
+    { op: "set", target: { entityType: "learning_section", entityId: section.id }, field: "translations", value: sectionTranslations },
+  ] });
+  expect(next.reviewReuse?.ideaItems).toEqual([]);
+  await approveIdea(next.importId, next.revision);
+  const entries = [{ importId: next.importId, expectedRevision: next.revision }];
+  const plan = await service.planRevisionRelease({ actorId: "admin", entries });
+  expect(plan.blockers).toEqual([]);
+  expect(plan.dependentProducts).toEqual([]);
+  await service.publishRevisionRelease({ actorId: "admin", entries, expectedPlanHash: plan.planHash });
+  expect((await testDb.select().from(schema.ide))[0]).toMatchObject({ id: original.id, version: original.version, semanticHash: original.semanticHash, generationHash: original.generationHash, translations });
+  expect((await testDb.select().from(schema.bagianPembelajaran))[0]).toMatchObject({ id: section.id, title: section.title, translations: sectionTranslations });
+  expect(await testDb.select().from(schema.asalIde)).toEqual(previous);
+  expect(await testDb.select().from(schema.bagianPembelajaranIde)).toEqual(memberships);
+  expect(await testDb.select().from(schema.ketergantunganProduk)).toEqual(dependencies);
+  expect((await testDb.select().from(schema.solutionCollections).where(eq(schema.solutionCollections.status, "published")))[0].importId).toBe(staged.importId);
+});
+
 test("a dependency-only revision advances its Product and coalesces equivalent authored edge identities", async () => {
   const initial = collectionArtifact("dependency-collection");
   const staged = await stageProductBundle({ runId: "fixture-run", bundleId: initial.data.manifest.bundleId, courseId: initial.data.manifest.courseId, checksum: initial.data.checksum, bytes: initial.bytes, bundle: initial.data, requestedBy: "admin" });

@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
+
 import React, { useEffect, useMemo, useState } from "react";
 import {
   CartesianGrid,
@@ -17,6 +19,7 @@ import { solveThermoCycle } from "@/lib/assessment-ui-sdk/statics-thermo-solver"
 import { SimulationShell, type SimulationReadout } from "./simulation-shell";
 
 export function ThermoSimViewer({ spec: rawSpec }: { spec: Record<string, unknown> }) {
+  const t = useTranslations("learning.physicsSimulation");
   const parsed = useMemo(() => thermoSimSpecSchema.safeParse(rawSpec), [rawSpec]);
   const spec = parsed.success ? parsed.data : null;
   const reduced = useAppReducedMotion();
@@ -49,7 +52,7 @@ export function ThermoSimViewer({ spec: rawSpec }: { spec: Record<string, unknow
         data-assessment-visual-fallback="thermo"
         className="border-l-2 border-border pl-3 py-1 text-body-xs text-muted-foreground"
       >
-        Spesifikasi siklus termodinamika belum lengkap untuk ditampilkan.
+        {t("thermoInvalid")}
       </div>
     );
   }
@@ -68,7 +71,7 @@ export function ThermoSimViewer({ spec: rawSpec }: { spec: Record<string, unknow
     { label: "$P$", value: `${activePt.P.toFixed(1)} ${spec.unitP}`, tone: "primary" },
     { label: "$V$", value: `${activePt.V.toFixed(2)} ${spec.unitV}`, tone: "secondary" },
     { label: "$W_{\\text{net}}$", value: `${solved.workNet.toFixed(2)} ${spec.unitP}·${spec.unitV}`, tone: "success" },
-    { label: "Proses", value: activePt.processType, tone: "warning" },
+    { label: t("thermoProcess"), value: t(activePt.processType), tone: "warning" },
   ];
 
   const gasColor =
@@ -153,7 +156,7 @@ export function ThermoSimViewer({ spec: rawSpec }: { spec: Record<string, unknow
           <svg
             viewBox="0 0 160 220"
             role="img"
-            aria-label="Ilustrasi silinder piston termodinamika"
+            aria-label={t("thermoIllustration")}
             className="mx-auto block h-auto w-[155px] select-none"
           >
             {/* Gas chamber fill */}

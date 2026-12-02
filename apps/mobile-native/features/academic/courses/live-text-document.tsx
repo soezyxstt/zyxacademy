@@ -27,6 +27,7 @@ import { TextDocumentTransport } from "./document-transport";
 import { useCourseWrite } from "./live-write";
 import { createTextDocumentClient } from "./text-document-client";
 import { Action, CourseDialog, CourseStatus, CourseTheme, Field, Ink, Picker, layout } from "./ui";
+import { useAcademicCopy } from "../locale";
 
 export { TextDocumentTransport } from "./document-transport";
 
@@ -36,14 +37,16 @@ type Load = { state: "ready"; value: Content } | { state: "unavailable" | "denie
 export function LiveTextCourseDocument({ slug, courseId, documentId, initialEdit, refresh }: {
   slug: string; courseId: string; documentId: string; initialEdit?: boolean; refresh(): void;
 }) {
+  const localize = useAcademicCopy();
   const transport = useContext(TextDocumentTransport);
-  if (!transport) return <CourseStatus label="Dokumen tidak dapat dimuat." error />;
+  if (!transport) return <CourseStatus label={localize("Dokumen tidak dapat dimuat.", "Could not load the document.")} error />;
   return <TextPreviewRoute transport={transport} slug={slug} courseId={courseId} id={documentId} initialEdit={initialEdit} refreshHost={refresh} />;
 }
 
 function TextPreviewRoute({ transport, slug, courseId, id, initialEdit, refreshHost }: {
   transport: AcademicTransport; slug: string; courseId: string; id: string; initialEdit?: boolean; refreshHost(): void;
 }) {
+  const localize = useAcademicCopy();
   const client = useMemo(() => createTextDocumentClient(transport), [transport]);
   const target = useMemo(() => client.edit(slug, id), [client, slug, id]);
   const [pendingRead, setPendingRead] = useState(0);
@@ -63,18 +66,18 @@ function TextPreviewRoute({ transport, slug, courseId, id, initialEdit, refreshH
       .catch(error => settle({ state: error instanceof Error && error.message === "DENIED" ? "denied" : "unavailable" }));
     return () => controller.abort();
   }, [client, scopeKey, slug, courseId, id]);
-  if (!result) return <CourseStatus label="Memuat dokumen…" />;
-  if (result.state === "denied") return <CourseStatus label="Akses ditolak." error />;
-  if (result.state !== "ready") return <CourseStatus label="Dokumen gagal dimuat." retry={reload} error />;
+  if (!result) return <CourseStatus label={localize("Memuat dokumen…", "Loading document…")} />;
+  if (result.state === "denied") return <CourseStatus label={localize("Akses ditolak.", "Access denied.")} error />;
+  if (result.state !== "ready") return <CourseStatus label={localize("Dokumen gagal dimuat.", "Could not load document.")} retry={reload} error />;
   const { edit, kind, data } = result.value;
   const pending = target?.pending();
   const activeDialog = pending?.draft.action ?? dialog;
   const locale = /^en(?:-|$)/i.test(transport.locale) ? "en" : "id";
   return <>
     {edit && target ? <View style={layout.row}>
-      {pending ? <Action label="Periksa perubahan" onPress={() => setDialog(pending.draft.action)} /> : <>
-        <Action label="Edit dokumen" onPress={() => setDialog("content")} testID="admin-text-document-edit" />
-        <Action label={edit.status === "published" ? "Jadikan draf" : "Terbitkan"}
+      {pending ? <Action label={localize("Periksa perubahan", "Check changes")} onPress={() => setDialog(pending.draft.action)} /> : <>
+        <Action label={localize("Edit dokumen", "Edit document")} onPress={() => setDialog("content")} testID="admin-text-document-edit" />
+        <Action label={edit.status === "published" ? localize("Jadikan draf", "Move to draft") : localize("Terbitkan", "Publish")}
           onPress={() => setDialog("status")} testID="admin-text-document-status" />
       </>}
     </View> : null}
@@ -205,6 +208,7 @@ function TextDocumentForm({ slug, documentId, initial, operation, target, locale
   slug: string; documentId: string; initial: TextDocumentEdit; operation: "content" | "status"; target: CourseWriteTarget<TextDocumentDraft>;
   locale: "id" | "en"; origin: string; accountId: string; close(): void; refresh(): void;
 }) {
+  const localize = useAcademicCopy();
   const theme = useContext(CourseTheme);
   const { transport } = useNativeSession();
   const session = transport?.scope.accountId === accountId && transport.scope.origin === origin ? transport : null;
@@ -219,10 +223,10 @@ function TextDocumentForm({ slug, documentId, initial, operation, target, locale
   const status = prior?.action === "status" ? prior.status : initial.status === "published" ? "draft" : "published";
   const command = useCourseWrite(target, refresh);
   const requireChapter = initial.source === "legacy-article";
-  const options = [...(!requireChapter ? [{ id: "", label: "Tanpa bab" }] : []),
+  const options = [...(!requireChapter ? [{ id: "", label: localize("Tanpa bab", "No chapter") }] : []),
     ...initial.chapters.map(chapter => ({ id: chapter.id, label: chapter.title })),
-    ...(chapterId && !initial.chapters.some(chapter => chapter.id === chapterId) ? [{ id: chapterId, label: "Bab saat ini" }] : [])];
-  const action = operation === "content" ? "Simpan" : status === "published" ? "Terbitkan" : "Jadikan draf";
+    ...(chapterId && !initial.chapters.some(chapter => chapter.id === chapterId) ? [{ id: chapterId, label: localize("Bab saat ini", "Current chapter") }] : [])];
+  const action = operation === "content" ? localize("Simpan", "Save") : status === "published" ? localize("Terbitkan", "Publish") : localize("Jadikan draf", "Move to draft");
   function submit() {
     const common = { source: initial.source, expectedRevision: revision };
     if (operation === "status") {
@@ -236,17 +240,17 @@ function TextDocumentForm({ slug, documentId, initial, operation, target, locale
     }
     command.submit({ ...common, action: "content", title: cleaned, markdown, chapterId });
   }
-  return <CourseDialog title={operation === "content" ? "Edit dokumen" : action} onClose={close} dismissDisabled={command.busy}
+  return <CourseDialog title={operation === "content" ? localize("Edit dokumen", "Edit document") : action} onClose={close} dismissDisabled={command.busy}
     testID="admin-text-document-edit-dialog">
     {operation === "content" ? <>
-      <Field label="Judul" value={title} onChangeText={setTitle} maxLength={500} disabled={!command.editable} />
+      <Field label={localize("Judul", "Title")} value={title} onChangeText={setTitle} maxLength={500} disabled={!command.editable} />
       <DocumentSuggestion slug={slug} id={documentId} source={initial.source} values={{ title, category: "materi", subcategory: "ebook", year: null }}
         disabled={!command.editable} onSuggested={value => {
           setTitle(value.title);
           const chapter = value.chapterIds[0];
           if (chapter && initial.chapters.some(option => option.id === chapter)) setChapter(chapter);
         }} />
-      <Picker label="Bab" options={options} selected={chapterId ?? ""} onSelect={id => setChapter(id || null)} disabled={!command.editable} />
+      <Picker label={localize("Bab", "Chapter")} options={options} selected={chapterId ?? ""} onSelect={id => setChapter(id || null)} disabled={!command.editable} />
       <NavigationTabs tabs={[{ id: "write", label: en ? "Write" : "Tulis" }, { id: "preview", label: en ? "Preview" : "Pratinjau" }]}
         activeId={preview ? "preview" : "write"} onTabPress={tab => setPreview(tab === "preview")}
         accessibilityLabel={en ? "Document content" : "Konten dokumen"} moreLabel={en ? "More" : "Lebih"}
@@ -254,18 +258,18 @@ function TextDocumentForm({ slug, documentId, initial, operation, target, locale
       {preview ? (markdown.trim() ? <AdminMarkdownPreview key={documentId} source={markdown} audience="course"
         session={session} origin={origin} theme={theme} locale={locale} />
         : <Ink>{en ? "The document is empty." : "Konten masih kosong."}</Ink>) :
-        <Field label="Konten Markdown" multiline value={markdown} onChangeText={setMarkdown}
+        <Field label={localize("Konten Markdown", "Markdown content")} multiline value={markdown} onChangeText={setMarkdown}
           maxLength={textDocumentMarkdownLimit} disabled={!command.editable} testID="admin-text-document-markdown" />}
-    </> : <Ink>{status === "published" ? `Terbitkan “${initial.title}” untuk peserta?`
-      : `Jadikan “${initial.title}” draf agar tidak lagi tampil untuk peserta?`}</Ink>}
-    {command.status === "invalid" ? <CourseStatus label="Periksa judul, bab, dan konten dokumen." error /> : null}
-    {command.status === "denied" ? <CourseStatus label="Akses ditolak." error /> : null}
-    {command.status === "retry" ? <CourseStatus label="Hasil perubahan belum diketahui." retry={command.retry} error /> : null}
-    {command.stale ? <CourseStatus label="Dokumen berubah atau tidak tersedia." retry={refresh} error /> : null}
-    {command.busy ? <CourseStatus label="Menyimpan…" /> : null}
+    </> : <Ink>{status === "published" ? localize(`Terbitkan “${initial.title}” untuk peserta?`, `Publish “${initial.title}” for participants?`)
+      : localize(`Jadikan “${initial.title}” draf agar tidak lagi tampil untuk peserta?`, `Move “${initial.title}” to draft to hide it from participants?`)}</Ink>}
+    {command.status === "invalid" ? <CourseStatus label={localize("Periksa judul, bab, dan konten dokumen.", "Check the document title, chapter and content.")} error /> : null}
+    {command.status === "denied" ? <CourseStatus label={localize("Akses ditolak.", "Access denied.")} error /> : null}
+    {command.status === "retry" ? <CourseStatus label={localize("Hasil perubahan belum diketahui.", "Changes have yet to be confirmed.")} retry={command.retry} error /> : null}
+    {command.stale ? <CourseStatus label={localize("Dokumen berubah atau tidak tersedia.", "The document has changed or is unavailable.")} retry={refresh} error /> : null}
+    {command.busy ? <CourseStatus label={localize("Menyimpan…", "Saving…")} /> : null}
     <View style={layout.row}>
       <Action label={action} onPress={submit} disabled={!command.editable} variation="default" />
-      <Action label="Batal" onPress={close} disabled={command.busy} variation="ghost" />
+      <Action label={localize("Batal", "Cancel")} onPress={close} disabled={command.busy} variation="ghost" />
     </View>
   </CourseDialog>;
 }

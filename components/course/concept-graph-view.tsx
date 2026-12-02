@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
+
 /**
  * EIF E5: navigable concept graph. Nodes colored by mastery, prerequisite edges
  * drawn left to right, node click opens the E0-backed term popover. No new
@@ -42,6 +44,7 @@ export function ConceptGraphView({
   edges: GraphEdge[];
   courseId: string;
 }) {
+  const t = useTranslations("learning.visualControls");
   const [selected, setSelected] = useState<string | null>(null);
   const router = useRouter();
   useDialogHistory(selected !== null, () => setSelected(null));
@@ -111,7 +114,7 @@ export function ConceptGraphView({
           viewBox={`0 0 ${layout.width} ${layout.height}`}
           className="max-w-none"
           role="img"
-          aria-label="Peta graf konsep"
+          aria-label={t("conceptGraph")}
         >
           <defs>
             <marker id="cg-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
@@ -164,7 +167,7 @@ export function ConceptGraphView({
                   {n.conceptName.length > 18 ? n.conceptName.slice(0, 17) + "…" : n.conceptName}
                 </text>
                 <text x={10} y={34} fontSize={11} fill="var(--color-muted-foreground)">
-                  {n.mastery === null ? "belum ada data" : `penguasaan ${n.mastery}`}
+                  {n.mastery === null ? t("noMastery") : t("mastery", { score: n.mastery })}
                 </text>
               </g>
             );
@@ -188,7 +191,7 @@ export function ConceptGraphView({
       )}
 
       <p className="mt-2 text-body-sm text-muted-foreground">
-        Hijau kuasai, kuning sedang, merah lemah. Panah menunjuk dari prasyarat ke konsep lanjutan. Klik simpul untuk aksi cepat.
+        {t("conceptLegend")}
       </p>
     </div>
   );

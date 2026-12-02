@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { FlowchartNodeKindSchema } from "@/lib/flowchart";
 import { isRepresentableRange } from "./viewport";
+import { englishVisualPresentationSchema } from "@/lib/materials/content-translations";
 
 export const LEARNING_CANVAS_VERSION = "zyra-learning-canvas-v1";
 export const LEARNING_CANVAS_CAPABILITY_VERSION = "canvas-capabilities-v1";
@@ -12,10 +13,12 @@ const IdentifierSchema = z.string().regex(
 const LabelSchema = z.string().trim().min(1).max(120);
 const UnitSchema = z.string().trim().min(1).max(32).regex(/^[A-Za-z%°Ωμ·/\-^0-9 ]+$/);
 const FiniteNumberSchema = z.number().finite();
+const labelTranslation = englishVisualPresentationSchema("label");
 
 export const CanvasVariableSchema = z.object({
   id: IdentifierSchema,
   label: LabelSchema,
+  translations: labelTranslation,
   unit: UnitSchema.nullable().optional(),
   min: FiniteNumberSchema,
   max: FiniteNumberSchema,
@@ -33,6 +36,7 @@ export type CanvasVariable = z.infer<typeof CanvasVariableSchema>;
 export const CanvasControlSchema = z.object({
   variableId: IdentifierSchema,
   label: LabelSchema,
+  translations: labelTranslation,
   min: FiniteNumberSchema,
   max: FiniteNumberSchema,
   step: z.number().finite().positive(),
@@ -50,9 +54,11 @@ export type CanvasControl = z.infer<typeof CanvasControlSchema>;
 
 export const CanvasFallbackSchema = z.object({
   summary: z.string().trim().min(5).max(1000),
+  translations: englishVisualPresentationSchema("summary"),
   columns: z.array(z.object({
     id: IdentifierSchema,
     label: LabelSchema,
+    translations: labelTranslation,
     unit: UnitSchema.nullable().optional(),
   }).strict()).min(1).max(12),
   rows: z.array(z.array(z.string().trim().max(240)).max(12)).min(1).max(100),
@@ -67,6 +73,7 @@ const CanvasBaseSchema = z.object({
   controls: z.array(CanvasControlSchema).max(8).default([]),
   claimRefs: z.array(z.string().trim().min(1).max(160)).max(12).default([]),
   altText: z.string().trim().min(5).max(500),
+  translations: englishVisualPresentationSchema("title", "purpose", "altText"),
   fallback: CanvasFallbackSchema,
 }).strict();
 
@@ -92,11 +99,13 @@ export const FunctionPlotCanvasSchema = CanvasBaseSchema.extend({
     x: FiniteNumberSchema,
     y: FiniteNumberSchema,
     label: LabelSchema,
+    translations: labelTranslation,
     kind: z.enum(["open", "closed"]),
   }).strict()).max(24).optional(),
   series: z.array(z.object({
     id: IdentifierSchema,
     label: LabelSchema,
+    translations: labelTranslation,
     expression: z.string().trim().min(1).max(180),
     excludedX: z.array(FiniteNumberSchema).max(16).optional(),
     unit: UnitSchema.nullable().optional(),

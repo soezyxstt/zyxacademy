@@ -190,7 +190,7 @@ export function buildFolderTree(paths: string[]): MediaTreeNode[] {
   return root;
 }
 
-export function formatBytes(bytes: number): string {
+export function formatBytes(bytes: number, locale?: string): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "-";
   if (bytes === 0) return "0 B";
   const units = ["B", "KB", "MB", "GB", "TB"];
@@ -200,5 +200,9 @@ export function formatBytes(bytes: number): string {
     v /= 1024;
     u += 1;
   }
-  return `${v < 10 && u > 0 ? v.toFixed(1) : Math.round(v)} ${units[u]}`;
+  const fractionDigits = v < 10 && u > 0 ? 1 : 0;
+  const value = locale
+    ? new Intl.NumberFormat(locale, { minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }).format(v)
+    : fractionDigits ? v.toFixed(1) : Math.round(v);
+  return `${value} ${units[u]}`;
 }

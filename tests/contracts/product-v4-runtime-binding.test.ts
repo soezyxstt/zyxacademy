@@ -35,6 +35,7 @@ test("runtime closure binds interactive guidance, scene and shared expression so
 });
 
 const articleReadingRuntimeFiles = [
+  "lib/i18n/server.ts", "lib/i18n/catalogs.ts",
   "components/course/structured-article-section-content.tsx",
   "hooks/use-article-reading-progress.ts", "hooks/use-query-account.ts", "hooks/use-reader-toc.ts",
   "lib/articles/progress-contract.ts", "lib/articles/progress-query.ts", "lib/articles/progress-mutation.ts",
@@ -44,7 +45,7 @@ const articleReadingRuntimeFiles = [
 const articleReadingPackageManifests = [
   "node_modules/@tanstack/react-query/package.json", "node_modules/@tanstack/query-core/package.json",
 ] as const;
-const markdownValidationRuntimeFiles = ["lib/markdown-compiler.ts", "lib/ast-validator.ts"] as const;
+const markdownValidationRuntimeFiles = ["lib/study/presentation.ts", "lib/markdown-compiler.ts", "lib/ast-validator.ts"] as const;
 const learningUiValidationRuntimeFiles = [
   "lib/assessment-ui-sdk/schema.ts", "lib/assessment-ui-sdk/validated-spec.ts", "lib/assessment-ui-sdk/engineering-sim-schema.ts",
   "lib/assessment-ui-sdk/scene-3d-schema.ts", "lib/assessment-ui-sdk/scene-3d-model.ts", "lib/assessment-ui-sdk/revolution-disk-teaching.ts",

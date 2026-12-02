@@ -15,17 +15,17 @@ type ResultLinkProps = {
 };
 
 function ResultLink({ result, status, divided, onPress }: ResultLinkProps) {
-  const { messages } = useAssessmentCopy();
+  const { messages, formatLocale, percentage } = useAssessmentCopy();
   const { session, resultsTimeZone } = useAssessment();
   const colors = useAssessmentColors();
   const [focused, setFocused] = useState(false);
   const pendingReview = result.status === "pending_review";
   const submittedAt = result.submittedAt ? resolveDateDisplay({
-    date: result.submittedAt, options: { dateStyle: "medium", timeStyle: "short", timeZone: resultsTimeZone },
+    date: result.submittedAt, locale: formatLocale, options: { dateStyle: "medium", timeStyle: "short", timeZone: resultsTimeZone },
   }, session.locale.toLowerCase().startsWith("en") ? "en" : "id")?.text : undefined;
   const submitted = [messages.results[result.kind], submittedAt].filter(Boolean).join(", ");
   const visibleStatus = result.score == null && pendingReview ? null : status;
-  const score = result.score != null ? `${result.score}%` : pendingReview ? status : messages.results.pending;
+  const score = result.score != null ? percentage(result.score) : pendingReview ? status : messages.results.pending;
 
   return <View style={divided && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: `${colors.border}4d` }}>
     <Pressable

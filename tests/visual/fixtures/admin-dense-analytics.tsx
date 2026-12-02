@@ -1,3 +1,4 @@
+import search from "@/messages/id/search.json";
 import { createRoot } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -57,7 +58,7 @@ function AnalyticsFixture() {
 }
 
 createRoot(document.getElementById("root")!).render(
-  <NextIntlClientProvider locale="id" timeZone="Asia/Jakarta" messages={{ admin, adminEval, adminOps, core, learning, ui }}>
+  <NextIntlClientProvider locale="id" timeZone="Asia/Jakarta" messages={{ search, admin, adminEval, adminOps, core, learning, ui }}>
     <QueryClientProvider client={client}>
       <MobileChromeProvider hasTopNav={params.get("view") === "course"}>
         {params.get("view") === "course" && <MobileTopNavbar title="Analitik kuis" />}
