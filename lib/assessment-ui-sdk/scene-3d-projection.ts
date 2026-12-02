@@ -19,7 +19,7 @@ const coordinate = (p: Pixel) => `${svgNumber(p.x)},${svgNumber(p.y)}`;
 const temperatureColor = (fraction: number) => {
   // The neutral midpoint lets two temperatures remain distinguishable in grayscale.
   const stop = fraction < 0.5 ? ["#2275b5", "#f4d8a0", fraction * 2] as const : ["#f4d8a0", "#b52a2d", 2 * fraction - 1] as const;
-  return `color-mix(in srgb, ${stop[0]} ${(1 - stop[2]) * 100}%, ${stop[1]})`;
+  return `color-mix(in srgb, ${stop[0]} ${svgNumber((1 - stop[2]) * 100)}%, ${stop[1]})`;
 };
 const uiColors = {
   foreground: "var(--foreground)", muted: "var(--muted-foreground)",
@@ -170,7 +170,8 @@ export function projectScene(frame: SceneFrame, view: SceneView, plane: ScenePla
     const x = clamp(label.x, width / 2 + 3, SCENE_WIDTH - width / 2 - 3);
     const clear = (y: number) => placed.every(other => Math.abs(other.x - x) > (other.axis ? 22 : 46) || Math.abs(other.y - y) >= 16);
     const y = [label.y, label.y - 17, label.y + 17, label.y - 34, label.y + 34].find(y => y >= 16 && y <= SCENE_HEIGHT - 8 && clear(y));
-    if (y !== undefined) placed.push({ ...label, x, y });
+    // Match the precision of path coordinates across server and browser math engines.
+    if (y !== undefined) placed.push({ ...label, x: svgNumber(x), y: svgNumber(y) });
   }
   return { grid, drawing: layers.map(layer => layer.item), labels: placed };
 }

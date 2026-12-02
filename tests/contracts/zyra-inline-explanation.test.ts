@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { zyraSceneExamples } from "@/prompts/zyra/scene-3d";
 import {
   buildInlineExplanationSystemPrompt,
   createRenderHelperUiTool,
   deriveInlineUiFromMessages,
   inlineExplanationRequestSchema,
+  inlineGraphExample,
   RENDER_HELPER_UI_TOOL_NAME,
   renderHelperUiInputSchema,
 } from "@/lib/zyra/inline-explanation";
@@ -88,7 +90,7 @@ describe("deriveInlineUiFromMessages", () => {
                     id: "graph-1",
                     type: "graph",
                     title: "Kurva integrand",
-                    spec: { fn: "2*x/(x^2+1)" },
+                    spec: inlineGraphExample,
                   },
                 ],
               },
@@ -322,7 +324,7 @@ describe("inline explanation payload validation and tool execution", () => {
     expect((okReplace as { ok: boolean; spec?: { blocks: Array<{ id: string }> } }).ok).toBe(true);
     expect(
       (okReplace as { spec?: { blocks: Array<{ id: string }> } }).spec?.blocks[0]?.id
-    ).toBe("zyra-ui-formula_card-1");
+    ).toBe("zyra-tc-2-formula_card-1");
   });
 
   test("system prompt includes question context, selected snippet, and avoids em/en dashes", () => {
@@ -354,5 +356,92 @@ describe("inline explanation payload validation and tool execution", () => {
       patch: { op: "remove_block", blockId: "b1" },
     });
     expect(parsedPatch.success).toBe(true);
+  });
+});
+
+describe("interactive 3D helper UI tool and early rendering", () => {
+  const toolType = `tool-${RENDER_HELPER_UI_TOOL_NAME}`;
+
+  function examples() {
+    return {
+      washer: { type: "scene_3d" as const, id: "washer", spec: zyraSceneExamples.washer },
+      heat: { type: "scene_3d" as const, id: "heat", spec: zyraSceneExamples.heat },
+      collision: { type: "scene_3d" as const, id: "washer", spec: zyraSceneExamples.collision },
+      molecule: { type: "scene_3d" as const, id: "molecule", spec: zyraSceneExamples.molecule },
+    };
+  }
+
+  test("uses stable IDs and identical scene data before and after server output", async () => {
+    const tool = createRenderHelperUiTool();
+    const { washer, heat, collision, molecule } = examples();
+    const parts: Array<{ type: string; state: string; toolCallId: string; input: unknown; output: unknown }> = [];
+    for (const [toolCallId, input] of [
+      ["replace", { mode: "replace", spec: { blocks: [washer] } }],
+      ["append", { mode: "append", spec: { blocks: [{ ...heat, id: undefined }] } }],
+      ["patch-block", { mode: "patch", patch: { op: "upsert_block", block: collision } }],
+      ["append-steps", { mode: "append", spec: { blocks: [{
+        id: "steps", type: "steps", steps: [{ id: "first", title: "Mulai", blocks: [{ type: "markdown", content: "Bandingkan bentuk." }] }],
+      }] } }],
+      ["patch-step", { mode: "patch", patch: { op: "upsert_step", stepsBlockId: "steps", step: {
+        id: "second", title: "Lihat model", blocks: [molecule],
+      } } }],
+    ] as const) {
+      const parsed = renderHelperUiInputSchema.parse(input);
+      const early = { type: toolType, state: "input-available", input, toolCallId };
+      const output = await tool.execute!(parsed, { toolCallId, messages: [] });
+      expect(output).toMatchObject({ ok: true });
+      const completed = { ...early, state: "output-available", output };
+      expect(deriveInlineUiFromMessages([{ role: "assistant", parts: [...parts, early] }]))
+        .toEqual(deriveInlineUiFromMessages([{ role: "assistant", parts: [...parts, completed] }]));
+      parts.push(completed);
+    }
+
+    const derived = deriveInlineUiFromMessages([{ role: "assistant", parts }]);
+    expect(derived.updateCount).toBe(5);
+    expect(derived.spec?.blocks).toMatchObject([
+      collision,
+      { ...heat, id: "zyra-append-scene_3d-1" },
+      { type: "steps", steps: [{ id: "first" }, { id: "second", blocks: [molecule] }] },
+    ]);
+  });
+
+  test("keeps the previous UI across invalid specs and patch targets and can recover", async () => {
+    const { washer, collision } = examples();
+    const tool = createRenderHelperUiTool();
+    const replace = { mode: "replace" as const, spec: { blocks: [washer] } };
+    const prior = { type: toolType, state: "input-available", toolCallId: "initial", input: replace };
+    const initial = await tool.execute!(replace, { toolCallId: "initial", messages: [] });
+    expect(initial).toMatchObject({ ok: true });
+    const baseline = deriveInlineUiFromMessages([{ role: "assistant", parts: [prior] }]);
+
+    const malformed = { ...collision, spec: { ...collision.spec, summary: undefined } };
+    for (const input of [
+      { mode: "replace", spec: { blocks: [malformed] } },
+      { mode: "append", spec: { blocks: [{ type: "graph", spec: { initialFormula: "x^2" } }] } },
+      { mode: "patch", patch: { op: "replace_all", spec: { blocks: [malformed] } } },
+      { mode: "patch", patch: { op: "upsert_block", block: malformed } },
+      { mode: "patch", patch: { op: "upsert_step", stepsBlockId: "missing", step: {
+        title: "Langkah baru", blocks: [collision],
+      } } },
+      { mode: "patch", patch: { op: "remove_step", stepsBlockId: "washer", stepId: "not-a-step" } },
+    ] as const) {
+      const parsed = renderHelperUiInputSchema.parse(input);
+      const output = await tool.execute!(parsed, { toolCallId: "invalid", messages: [] });
+      expect(output).toMatchObject({ ok: false });
+      const early = { type: toolType, state: "input-available", input };
+      for (const part of [early, { ...early, state: "output-available", output }]) {
+        expect(deriveInlineUiFromMessages([{ role: "assistant", parts: [prior, part] }])).toEqual(baseline);
+      }
+    }
+
+    const correction = { mode: "patch" as const, patch: { op: "upsert_block" as const, block: collision } };
+    const rejected = { type: toolType, state: "output-available", input: correction, output: { ok: false } };
+    expect(deriveInlineUiFromMessages([{ role: "assistant", parts: [prior, rejected] }])).toEqual(baseline);
+    const output = await tool.execute!(correction, { toolCallId: "fixed", messages: [] });
+    const recovered = deriveInlineUiFromMessages([{ role: "assistant", parts: [
+      prior, rejected, { ...rejected, toolCallId: "fixed", output },
+    ] }]);
+    expect(recovered.updateCount).toBe(2);
+    expect(recovered.spec?.blocks).toEqual([collision]);
   });
 });

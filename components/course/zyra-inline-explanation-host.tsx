@@ -31,26 +31,18 @@ import {
   PopoverContent,
   PopoverTitle,
 } from "@ui-sdk/react/popover";
-import {
-  Drawer,
-  DrawerBackdrop,
-  DrawerClose,
-  DrawerContent,
-  DrawerDescription,
-  DrawerTitle,
-} from "@ui-sdk/react/drawer";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import {
   Collapsible,
   CollapsiblePanel,
   CollapsibleTrigger,
 } from "@ui-sdk/react/collapsible";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
-import { MathText } from "@/components/course/math-text";
+import { AssessmentUiRenderer } from "@/components/course/assessment-ui-sdk";
 import { cn } from "@/lib/utils";
 import { extractZyraSelection } from "@/lib/zyra/selection-serializer";
 import {
   deriveInlineUiFromMessages,
-  type AssessmentUiBlock,
   type AssessmentUiSpec,
   type InlineExplanationContext,
   type InlineExplanationIntent,
@@ -76,13 +68,13 @@ export interface ZyraInlineExplanationHostProps {
   courseId: string;
   assessmentKind: "quiz" | "tryout";
   assessmentId: string;
+  attemptId?: string;
   questionId: string;
   questionPrompt: string;
   studentAnswer?: string;
   correctAnswer?: string;
   explanationSpec?: AssessmentUiSpec | null;
   explanationMarkdown?: string | null;
-  renderUiSpec?: (spec: AssessmentUiSpec) => React.ReactNode;
   children: (renderBlockAfter: (blockId: string) => React.ReactNode) => React.ReactNode;
 }
 
@@ -172,142 +164,6 @@ function extractMessageText(message: UIMessage): string {
     .trim();
 }
 
-function FallbackBlock({ block }: { block: AssessmentUiBlock }) {
-  if (block.type === "markdown") {
-    return <MarkdownRenderer content={block.content} density="compact" />;
-  }
-
-  if (block.type === "formula_card") {
-    return (
-      <div className="space-y-1 border-l-2 border-brand-primary/50 pl-3 py-0.5">
-        {block.title && (
-          <p className="font-heading text-body-xs font-semibold text-foreground">
-            {block.title}
-          </p>
-        )}
-        <div className="overflow-x-auto text-body-sm text-foreground [&_.katex-display]:my-0 [&_.katex-display]:py-0 [&_.katex-display]:text-left [&_.katex-display>.katex]:text-left [&_.math-text>span]:my-0 [&_.math-text>span]:py-0">
-          <MathText as="div" bareMath>
-            {block.latex}
-          </MathText>
-        </div>
-        {block.note && (
-          <p className="text-body-xs text-muted-foreground">{block.note}</p>
-        )}
-      </div>
-    );
-  }
-
-  if (block.type === "callout") {
-    const toneClass =
-      block.tone === "warning" || block.tone === "mistake"
-        ? "border-status-warning/60"
-        : block.tone === "tip"
-          ? "border-status-success/60"
-          : "border-border";
-    return (
-      <div className={cn("border-l-2 pl-3 py-0.5 space-y-1", toneClass)}>
-        {block.title && (
-          <p className="font-heading text-body-xs font-semibold text-foreground">
-            {block.title}
-          </p>
-        )}
-        <div className="text-body-sm text-foreground">
-          <MarkdownRenderer content={block.content} density="compact" />
-        </div>
-      </div>
-    );
-  }
-
-  if (block.type === "steps") {
-    return (
-      <div className="space-y-2">
-        {block.title && (
-          <p className="font-heading text-body-xs font-semibold text-foreground">
-            {block.title}
-          </p>
-        )}
-        <ol className="space-y-2 border-l border-border pl-3">
-          {block.steps.map((step, idx) => (
-            <li key={step.id} className="space-y-1">
-              <div className="flex items-baseline gap-2">
-                <span className="text-body-2xs font-semibold text-muted-foreground tabular-nums">
-                  {idx + 1}.
-                </span>
-                <span className="font-heading text-body-sm font-semibold text-foreground">
-                  {step.title}
-                </span>
-              </div>
-              {step.summary && (
-                <p className="text-body-xs text-muted-foreground">{step.summary}</p>
-              )}
-              <div className="space-y-1.5">
-                {step.blocks.map((child) => (
-                  <FallbackBlock key={child.id} block={child} />
-                ))}
-              </div>
-            </li>
-          ))}
-        </ol>
-      </div>
-    );
-  }
-
-  if (block.type === "collapsible") {
-    return (
-      <Collapsible defaultOpen={block.defaultOpen ?? false} className="border-y border-border/60">
-        <CollapsibleTrigger className="group flex w-full items-center justify-between py-2 text-left text-body-xs font-semibold text-foreground transition-colors hover:text-brand-primary">
-          <span>{block.title}</span>
-          <ChevronDown
-            className="size-3.5 text-muted-foreground transition-transform duration-200 group-data-open:rotate-180 motion-reduce:transition-none"
-            aria-hidden
-          />
-        </CollapsibleTrigger>
-        <CollapsiblePanel>
-          <div className="pb-2.5 pt-1 pl-2 space-y-1.5">
-            {block.blocks.map((child) => (
-              <FallbackBlock key={child.id} block={child} />
-            ))}
-          </div>
-        </CollapsiblePanel>
-      </Collapsible>
-    );
-  }
-
-  if (block.type === "image") {
-    return (
-      <figure className="space-y-1">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={block.src}
-          alt={block.alt}
-          className="max-w-full rounded-lg border border-border object-contain"
-        />
-        {block.caption && (
-          <figcaption className="text-body-xs text-muted-foreground">
-            {block.caption}
-          </figcaption>
-        )}
-      </figure>
-    );
-  }
-
-  return (
-    <div className="border-l-2 border-border pl-3 py-1 text-body-xs text-muted-foreground">
-      {block.title ? `${block.title} (${block.type})` : `Visual ${block.type}`}
-    </div>
-  );
-}
-
-function FallbackInlineUiRenderer({ spec }: { spec: AssessmentUiSpec }) {
-  return (
-    <div className="space-y-2.5">
-      {spec.blocks.map((block) => (
-        <FallbackBlock key={block.id} block={block} />
-      ))}
-    </div>
-  );
-}
-
 interface ZyraAskFormProps {
   customInput: string;
   onCustomInputChange: (val: string) => void;
@@ -393,7 +249,6 @@ interface ZyraInlineThreadCardProps {
     InlineExplanationContext,
     "selectedSnippet" | "anchorBlockId" | "surroundingText" | "intent"
   >;
-  renderUiSpec?: (spec: AssessmentUiSpec) => React.ReactNode;
   onSetCollapsed: (threadId: string, collapsed: boolean) => void;
   onClose: (threadId: string) => void;
 }
@@ -401,7 +256,6 @@ interface ZyraInlineThreadCardProps {
 function ZyraInlineThreadCard({
   thread,
   baseContext,
-  renderUiSpec,
   onSetCollapsed,
   onClose,
 }: ZyraInlineThreadCardProps) {
@@ -437,8 +291,12 @@ function ZyraInlineThreadCard({
 
   useEffect(() => {
     if (sentInitialRef.current) return;
-    sentInitialRef.current = true;
-    void sendMessage({ text: thread.initialPrompt });
+    // Let the chat SDK finish its mount cleanup before starting the first request.
+    const timer = window.setTimeout(() => {
+      sentInitialRef.current = true;
+      void sendMessage({ text: thread.initialPrompt });
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [sendMessage, thread.initialPrompt]);
 
   const derivedUi = useMemo(() => deriveInlineUiFromMessages(messages), [messages]);
@@ -480,7 +338,7 @@ function ZyraInlineThreadCard({
       data-zyra-inline-thread={thread.id}
       data-anchor-block-id={thread.anchorBlockId}
       aria-label="Penjelasan inline Zyra"
-      className="my-3 border-l-2 border-brand-primary/60 pl-4"
+      className="my-3 min-w-0 border-l-2 border-brand-primary/60 pl-3 sm:pl-4"
     >
       <Collapsible
         open={!thread.collapsed}
@@ -533,12 +391,8 @@ function ZyraInlineThreadCard({
             )}
 
             {derivedUi.spec && derivedUi.spec.blocks.length > 0 && (
-              <div data-zyra-inline-ui className="space-y-2.5 pt-1">
-                {renderUiSpec ? (
-                  renderUiSpec(derivedUi.spec)
-                ) : (
-                  <FallbackInlineUiRenderer spec={derivedUi.spec} />
-                )}
+              <div data-zyra-inline-ui className="min-w-0 pt-1">
+                <AssessmentUiRenderer spec={derivedUi.spec} courseId={baseContext.courseId} />
               </div>
             )}
 
@@ -682,13 +536,13 @@ export function ZyraInlineExplanationHost({
   courseId,
   assessmentKind,
   assessmentId,
+  attemptId,
   questionId,
   questionPrompt,
   studentAnswer,
   correctAnswer,
   explanationSpec,
   explanationMarkdown,
-  renderUiSpec,
   children,
 }: ZyraInlineExplanationHostProps) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -854,6 +708,7 @@ export function ZyraInlineExplanationHost({
       courseId,
       assessmentKind,
       assessmentId,
+      attemptId,
       questionId,
       questionPrompt,
       studentAnswer,
@@ -864,6 +719,7 @@ export function ZyraInlineExplanationHost({
     [
       assessmentId,
       assessmentKind,
+      attemptId,
       correctAnswer,
       courseId,
       explanationMarkdown,
@@ -906,7 +762,6 @@ export function ZyraInlineExplanationHost({
                 <ZyraInlineThreadCard
                   thread={thread}
                   baseContext={baseContext}
-                  renderUiSpec={renderUiSpec}
                   onSetCollapsed={handleSetCollapsed}
                   onClose={handleCloseThread}
                 />
@@ -921,8 +776,7 @@ export function ZyraInlineExplanationHost({
       handleCloseThread,
       handleSetCollapsed,
       prefersReducedMotion,
-      renderUiSpec,
-      threadsByBlockId,
+          threadsByBlockId,
     ],
   );
 
@@ -1043,36 +897,28 @@ export function ZyraInlineExplanationHost({
           )}
         </AnimatePresence>
 
-        {/* Bottom Drawer sheet for one-tap mobile/desktop "Tanya Zyra" */}
-        <Drawer
+        <Sheet
           open={Boolean(drawerRequest)}
-          side="bottom"
           onOpenChange={(open) => {
             if (!open) dismissDrawer();
           }}
         >
-          <DrawerBackdrop className="bg-black/40 backdrop-blur-[1px]" />
-          <DrawerContent className="mx-auto w-full max-w-lg rounded-t-2xl border-t border-x border-border bg-card px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 text-foreground shadow-xl">
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-muted-foreground/30" aria-hidden />
+          <SheetContent
+            side="bottom"
+            closeLabel="Tutup panel Tanya Zyra"
+            className="mx-auto w-full max-w-lg overflow-y-auto rounded-t-2xl border-border bg-card px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 text-foreground"
+          >
             <div className="space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 space-y-0.5">
-                  <DrawerTitle className="flex items-center gap-1.5 font-heading text-body-sm font-bold text-foreground">
-                    <MessageSquareText className="size-4 text-brand-primary" aria-hidden />
-                    <span>Tanya Zyra</span>
-                  </DrawerTitle>
-                  {drawerRequest && (
-                    <DrawerDescription className="line-clamp-2 text-body-xs text-muted-foreground">
-                      {drawerRequest.snippet}
-                    </DrawerDescription>
-                  )}
-                </div>
-                <DrawerClose
-                  aria-label="Tutup panel Tanya Zyra"
-                  className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  <X className="size-4" aria-hidden />
-                </DrawerClose>
+              <div className="min-w-0 space-y-0.5 pr-8">
+                <SheetTitle className="flex items-center gap-1.5 text-body-sm font-bold">
+                  <MessageSquareText className="size-4 shrink-0 text-brand-primary" aria-hidden />
+                  Tanya Zyra
+                </SheetTitle>
+                {drawerRequest && (
+                  <SheetDescription className="line-clamp-2 text-body-xs">
+                    {drawerRequest.snippet}
+                  </SheetDescription>
+                )}
               </div>
 
               {drawerRequest && (
@@ -1089,8 +935,8 @@ export function ZyraInlineExplanationHost({
                 />
               )}
             </div>
-          </DrawerContent>
-        </Drawer>
+          </SheetContent>
+        </Sheet>
       </div>
     </ZyraInlineAskContext.Provider>
   );

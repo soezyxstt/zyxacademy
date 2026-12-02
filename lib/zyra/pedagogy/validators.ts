@@ -1,3 +1,4 @@
+import type { AssessmentUiBlock } from "@/lib/assessment-ui-sdk/schema";
 import { learningUiVisibleText, mapLearningUiText, parseSafeLearningUiSpec } from "@/lib/assessment-ui-sdk/validated-spec";
 import { validateTutorOutput, type ProtectedItemPayload } from "@/lib/assessment-assistance-policy";
 import { validateVisualSpec } from "@/lib/tutor/visual-contracts";
@@ -45,6 +46,14 @@ function validateNoProtectedAnswer(
     ));
   }
   return violations;
+}
+
+export function containsLearningUiVisual(blocks: readonly AssessmentUiBlock[]): boolean {
+  return blocks.some((block) => {
+    if (block.type === "collapsible") return containsLearningUiVisual(block.blocks);
+    if (block.type === "steps") return block.steps.some((step) => containsLearningUiVisual(step.blocks));
+    return ["graph", "interactive_visual", "image", "scene_3d"].includes(block.type);
+  });
 }
 
 export function validateTeachingResponse(
@@ -125,11 +134,9 @@ export function validateTeachingResponse(
     } else {
       value.uiSpec = { ...mapLearningUiText(ui, (text) => sanitizeAnswer(text, evidenceList)) };
       if (PIPELINE_LANGUAGE.test(learningUiVisibleText(ui))) violations.push(violation("PIPELINE_LANGUAGE_LEAK", "uiSpec", "Internal terminology is not allowed in visible UI."));
+      if (protectedAssessment && containsLearningUiVisual(ui.blocks)) violations.push(protectedVisual("uiSpec"));
       const inspectCanvas = (blocks: typeof ui.blocks) => {
         for (const block of blocks) {
-          if (protectedAssessment && ["graph", "interactive_visual", "image", "scene_3d"].includes(block.type)) {
-            violations.push(protectedVisual("uiSpec"));
-          }
           if (block.type === "graph" || (block.type === "interactive_visual" && block.kind === "canvas")) {
             const result = validateCanvasSpec(block.spec, [...allowedSources.keys()]);
             for (const reason of result.reasonCodes) violations.push(violation("INVALID_UI_CLAIM", "uiSpec", reason));

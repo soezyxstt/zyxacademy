@@ -219,7 +219,7 @@ function ValidSceneViewer({ spec, title }: { spec: Scene3dSpec; title?: string }
   const readouts = diskPartition && showRevolutionControls ? frame.readouts.slice(1) : frame.readouts;
 
   return (
-    <div ref={region} className="isolate min-w-0 space-y-3" data-assessment-scene-3d="" data-scene-view={view}>
+    <div ref={region} className="@container isolate min-w-0 space-y-3" data-assessment-scene-3d="" data-scene-view={view}>
       <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
         <Choices label="Tampilan visual" value={view} options={viewOptions} onChange={chooseView} />
         {view === "2d" ? (
@@ -300,7 +300,7 @@ function ValidSceneViewer({ spec, title }: { spec: Scene3dSpec; title?: string }
       {showRevolutionControls && rev && (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-[11rem] flex-1 items-center gap-2">
+            <div className="flex min-w-[min(100%,11rem)] flex-1 items-center gap-2">
               <span className="shrink-0 text-body-sm tabular-nums">{sampleStart}</span>
               {!rev.dynamicSlices && <SceneSlider label="Jumlah potongan" value={count} min={3} max={24} step={1} onChange={setCountOverride} />}
             </div>
@@ -314,7 +314,7 @@ function ValidSceneViewer({ spec, title }: { spec: Scene3dSpec; title?: string }
               }} />
           ) : (
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex min-w-[11rem] flex-1 items-center gap-2">
+              <div className="flex min-w-[min(100%,11rem)] flex-1 items-center gap-2">
                 <span className="shrink-0 text-body-sm tabular-nums">Potongan {selected} dari {count}</span>
                 <SceneSlider label="Potongan terpilih" value={selected} min={1} max={count} step={1} onChange={setSliceOverride} />
               </div>
@@ -351,7 +351,7 @@ function ValidSceneViewer({ spec, title }: { spec: Scene3dSpec; title?: string }
         </div>
       )}
       {Boolean(spec.parameters?.length) && (
-        <div className="grid min-w-0 gap-x-4 gap-y-1 border-t border-border pt-2 sm:grid-cols-2">
+        <div className="grid min-w-0 gap-x-4 gap-y-1 border-t border-border pt-2 @sm:grid-cols-2">
           {spec.parameters?.map(parameter => {
             const value = parameters[parameter.id], displayValue = `${formatSceneValue(value)}${parameter.unit ? " " + parameter.unit : ""}`;
             return (
@@ -370,7 +370,7 @@ function ValidSceneViewer({ spec, title }: { spec: Scene3dSpec; title?: string }
       {readouts.length > 0 && (
         <dl className="flex flex-wrap gap-x-5 gap-y-2 border-t border-border pt-2" aria-label="Hasil perhitungan">
           {readouts.map((readout, i) => (
-            <div key={i}>
+            <div key={i} className="min-w-0 max-w-full [overflow-wrap:anywhere]">
               <dt className="text-body-xs text-muted-foreground"><MathText>{readout.label}</MathText></dt>
               <dd className="text-body-sm font-semibold tabular-nums">
                 {readout.value === null ? "Tidak terdefinisi" : `${formatSceneValue(readout.value, readout.format, readout.digits)}${readout.unit ? " " + readout.unit : ""}`}

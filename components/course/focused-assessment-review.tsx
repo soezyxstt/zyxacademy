@@ -97,6 +97,7 @@ export type FocusedAssessmentReviewProps = {
   courseId: string;
   assessmentKind: "quiz" | "tryout";
   assessmentId: string;
+  attemptId?: string;
   title?: string;
   questions: FocusedReviewQuestion[];
   defaultViewMode?: "focused" | "all";
@@ -209,6 +210,7 @@ export function FocusedAssessmentReview({
   courseId,
   assessmentKind,
   assessmentId,
+  attemptId,
   questions,
   defaultViewMode = "focused",
   initialQuestionIndex = 0,
@@ -717,6 +719,7 @@ export function FocusedAssessmentReview({
                 courseId={courseId}
                 assessmentKind={assessmentKind}
                 assessmentId={assessmentId}
+                attemptId={attemptId}
                 questionId={q.id}
                 questionPrompt={q.prompt}
                 studentAnswer={
@@ -740,9 +743,6 @@ export function FocusedAssessmentReview({
                 }
                 explanationSpec={(q.explanationUi as AssessmentUiSpec | null) ?? null}
                 explanationMarkdown={q.explanationMarkdown ?? null}
-                renderUiSpec={(spec) => (
-                  <AssessmentUiRenderer spec={spec} courseId={courseId} />
-                )}
               >
                 {(renderBlockAfter) => (
                   <div className="space-y-3">

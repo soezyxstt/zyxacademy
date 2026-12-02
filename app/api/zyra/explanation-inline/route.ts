@@ -1,7 +1,7 @@
 import { convertToModelMessages, stepCountIs, streamText, type UIMessage } from "ai";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
-import { resolveCourseAccess } from "@/lib/student/course-access";
+import { canUseInlineAssessmentReview } from "@/lib/student/assessment-read";
 import { ZyxLanguageModel } from "@/lib/admin-ops-ai/zyx-language-model-adapter";
 import {
   buildInlineExplanationSystemPrompt,
@@ -49,18 +49,11 @@ export async function POST(req: Request) {
 
   const { messages, context } = parsed.data;
 
-  const access = await resolveCourseAccess({
-    courseId: context.courseId,
-    userId,
-  });
-  if (!access.hasCourseAccess) {
-    return Response.json(
-      { error: "Akses Zyra untuk mata kuliah ini belum tersedia." },
-      { status: 403 }
-    );
-  }
-
   try {
+    if (!await canUseInlineAssessmentReview({ ...context, userId })) {
+      return Response.json({ error: "Pembahasan soal ini belum tersedia." }, { status: 403 });
+    }
+
     const uiMessages = messages.map((msg, idx) => ({
       id: msg.id || `msg-${idx}`,
       role: msg.role,
@@ -92,7 +85,7 @@ export async function POST(req: Request) {
       system: systemPrompt,
       messages: modelMessages,
       tools: {
-        [RENDER_HELPER_UI_TOOL_NAME]: createRenderHelperUiTool(),
+        [RENDER_HELPER_UI_TOOL_NAME]: createRenderHelperUiTool(derivedUi.spec),
       },
       prepareStep: forceVisualToolOnFirstStep
         ? ({ stepNumber }) =>

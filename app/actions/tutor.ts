@@ -1,5 +1,6 @@
 "use server";
 
+import { containsLearningUiVisual } from "@/lib/zyra/pedagogy/validators";
 import { recordAttemptDisclosures } from "@/lib/gamification/question-exposure";
 
 import { finalizeTutorFollowups, safeFollowups } from "@/lib/zyra/followup-safety";
@@ -832,10 +833,12 @@ export async function askTutorRagAction(
       if (receipt.data.contextFingerprint !== inlineContextFingerprint) throw new Error("ZYRA_TURN_CONTEXT_CHANGED");
       const metadata = deserializeTutorMessageSources(saved.sources);
       const sources = access.tier === "free" ? [] : metadata.sources;
-      const uiSpec = access.tier === "free" ? undefined : metadata.uiSpec;
-      const canvasSpec = access.tier === "free" || !isZyraCanvasFeatureEnabled() ? undefined : metadata.canvasSpec;
+      const protectedTurn = hasActiveAttempt || codingHintOnly;
+      const uiSpec = access.tier === "free" || (protectedTurn && metadata.uiSpec && containsLearningUiVisual(metadata.uiSpec.blocks))
+        ? undefined : metadata.uiSpec;
+      const canvasSpec = access.tier === "free" || protectedTurn || !isZyraCanvasFeatureEnabled() ? undefined : metadata.canvasSpec;
       const visible = [receipt.data.answer, uiSpec ? learningUiVisibleText(uiSpec) : "", canvasSpec ? learningUiVisibleText({ version: 1, blocks: [{ id: "canvas", type: "interactive_visual", kind: "canvas", spec: canvasSpec }] }) : ""].join("\n");
-      if ((hasActiveAttempt || codingHintOnly) && (!validateTutorOutput(visible, protectedAnswers ?? {}, "socratic_only").valid || /\b(?:jawaban akhir|final answer|solusi lengkap|kunci jawaban|correct option|pilih opsi|hasil akhirnya)\b/i.test(visible))) throw new Error("ZYRA_TURN_CONTEXT_CHANGED");
+      if (protectedTurn && (!validateTutorOutput(visible, protectedAnswers ?? {}, "socratic_only").valid || /\b(?:jawaban akhir|final answer|solusi lengkap|kunci jawaban|correct option|pilih opsi|hasil akhirnya)\b/i.test(visible))) throw new Error("ZYRA_TURN_CONTEXT_CHANGED");
       return {
         answer: receipt.data.answer, responseLanguage: receipt.data.responseLanguage, sources, uiSpec, canvasSpec,
         matchedConcepts: receipt.data.matchedConcepts, confidence: receipt.data.confidence, grounded: receipt.data.grounded,
