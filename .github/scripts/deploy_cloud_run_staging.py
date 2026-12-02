@@ -21,6 +21,8 @@ REGISTRY = f"{REGION}-docker.pkg.dev"
 IMAGE = f"{REGISTRY}/{PROJECT}/{REPOSITORY}/{SERVICE}"
 RUNTIME_ACCOUNT = f"zyx-staging-web-runtime@{PROJECT}.iam.gserviceaccount.com"
 SECRET_PREFIX = "zyx-staging-web-"
+FLY_STAGING_URL = "https://zyx-browser-staging.fly.dev"
+FLY_STAGING_SECRET = SECRET_PREFIX + "fly-browser-secret"
 STAGING = TARGETS["staging"]
 ORIGIN_TOKEN = "CLOUD_RUN_ORIGIN_TOKEN"
 BUILD_KEYS = {"AUTHORING_VERIFICATION_BROWSER_PROVIDER", "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION",
@@ -155,7 +157,8 @@ def validate_template(spec, config, *, allow_browser_transition=False):
         require(plain.get(key) == value, "Cloud Run staging runtime does not match the expected " + key + ".")
     actual_build = {key: value for key, value in plain.items() if is_build_key(key)}
     if not allow_browser_transition and actual_build.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER") == "fly":
-        require(("FLY_BROWSER_URL" in plain or "FLY_BROWSER_URL" in refs) and "FLY_BROWSER_SECRET" in refs,
+        require(plain.get("FLY_BROWSER_URL", "").rstrip("/") == FLY_STAGING_URL
+                and refs.get("FLY_BROWSER_SECRET", {}).get("name") == FLY_STAGING_SECRET,
                 "Cloud Run staging Fly browser settings are incomplete.")
     if allow_browser_transition:
         # Only reviewed browser identity keys may differ during candidate preparation
@@ -315,12 +318,31 @@ def candidate_env_flags(queue_provider, browser_settings):
     return flags
 
 
+def fly_candidate_binding_flags(provider, env_rows, supplied_version=""):
+    if provider != "fly":
+        require(not supplied_version, "A Fly credential version is only valid for a Fly candidate.")
+        return []
+    rows = {item["name"]: item for item in env_rows}
+    ref = rows.get("FLY_BROWSER_SECRET", {}).get("valueFrom", {}).get("secretKeyRef", {})
+    version = supplied_version or (ref.get("key", "") if ref.get("name") == FLY_STAGING_SECRET else "")
+    require(VERSION.fullmatch(version), "Fly candidate requires the numeric version of the staging Fly secret.")
+    require("valueFrom" not in rows.get("FLY_BROWSER_URL", {}),
+            "Replace the inherited staging Fly URL secret reference with the approved public URL before deploying.")
+    return ["--update-secrets", f"FLY_BROWSER_SECRET={FLY_STAGING_SECRET}:{version}"]
+
+
 def candidate(config, before):
     sha = os.environ["GITHUB_SHA"]
     run_id, attempt = os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"]
     revision = f"{SERVICE}-r{run_id}a{attempt}"
     require(REVISION.fullmatch(revision), "Invalid GitHub run identity.")
     tag = candidate_tag(run_id, attempt)
+    browser_settings = staging_browser_settings()
+    provider_name = browser_settings["AUTHORING_VERIFICATION_BROWSER_PROVIDER"]
+    fly_flags = fly_candidate_binding_flags(provider_name, before["spec"]["template"]["spec"]["containers"][0].get("env", []),
+                                           os.environ.get("CLOUD_RUN_FLY_SECRET_VERSION", ""))
+    if provider_name == "fly":
+        browser_settings = {**browser_settings, "FLY_BROWSER_URL": FLY_STAGING_URL}
     repository = json.loads(gcloud("artifacts", "repositories", "describe", REPOSITORY,
                                    "--location", REGION, "--format=json"))
     require(repository["format"] == "DOCKER", "Cloud Run staging requires a Docker repository.")
@@ -330,10 +352,9 @@ def candidate(config, before):
     push_output = command(["docker", "push", tagged_image], "Push staging image")
     image = pushed_image(tagged_image, push_output)
     provider = resolve_candidate_queue_provider()
-    browser_settings = staging_browser_settings()
-    require(all(config.get(key) == value for key, value in browser_settings.items()),
+    require(all(config.get(key) == value for key, value in browser_settings.items() if key in BROWSER_IDENTITY_KEYS),
             "Cloud Run candidate browser configuration is not the reviewed staging identity.")
-    run("deploy", SERVICE, "--image", image, *candidate_env_flags(provider, browser_settings), "--no-traffic", "--tag", tag, "--revision-suffix", f"r{run_id}a{attempt}",
+    run("deploy", SERVICE, "--image", image, *candidate_env_flags(provider, browser_settings), *fly_flags, "--no-traffic", "--tag", tag, "--revision-suffix", f"r{run_id}a{attempt}",
         "--labels", f"{SOURCE_LABEL}={sha},environment=staging",
         "--execution-environment=gen2", "--cpu=1", "--memory=1Gi", "--min=0", "--max=1",
         "--min-instances=0", "--max-instances=1", "--concurrency=8", "--cpu-throttling",
