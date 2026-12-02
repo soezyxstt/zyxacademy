@@ -13,6 +13,7 @@ test.beforeAll(async () => {
     "@/hooks/use-query-account": "export const useQueryAccountCurrent=()=>true;export const useSyncQueryAccount=()=>true;",
     "@/hooks/use-material-reading-progress": "import {useState} from 'react';export function useMaterialReadingProgress(){const [done,setDone]=useState(false);return {done,markDone:()=>setDone(true),markingDone:false};}",
     "@/components/course/tutor-drawer": "const tutor={openExplain(){},openChatWithQuestion(){}};export const useTutor=()=>tutor;",
+    "@/components/course/zyra-launcher": "export function ZyraLauncher(){return null;}",
     "@/app/actions/tutor": "export async function quickExplainSnippetAction(){throw new Error('Outside fixture');}",
     "@/lib/learning-context-actions": "export async function getConceptPopover(){throw new Error('Outside fixture');}",
     "next/navigation": "const params=new URLSearchParams();export const useSearchParams=()=>params;export const usePathname=()=>location.pathname;export const useRouter=()=>({push(){},replace(){}});",

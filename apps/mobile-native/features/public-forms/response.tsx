@@ -74,6 +74,7 @@ export function PublicFormResponse({ form, locale, signedIn, sessionStatus, onSe
   const step = steps[cursor];
   const { indices, email, cover } = fieldsOnStep(step);
   const numbers = useMemo(() => formQuestionNumbers(form.questions), [form.questions]);
+  const number = new Intl.NumberFormat(locale);
   const percent = Math.round(cursor / steps.length * 100);
   const section = step?.kind === "page";
   const finalStep = cursor === steps.length - 1;
@@ -278,10 +279,10 @@ export function PublicFormResponse({ form, locale, signedIn, sessionStatus, onSe
           renderIcon={(color, size) => <FormActionIcon kind="exit" color={color} size={size} />} />}
         <Text numberOfLines={1} style={[formStyles.meta, nativeTypography.bodyMedium, { flex: 1, color: colors.foreground }]}>{form.title}</Text>
         {section && <Text style={[formStyles.meta, nativeTypography.bodySemibold, { color: colors.mutedForeground }]}>
-          {locale === "id" ? "Bagian" : "Section"} {cursor + 1} / {steps.length}
+          {locale === "id" ? "Bagian" : "Section"} {number.format(cursor + 1)} / {number.format(steps.length)}
         </Text>}
         {step?.kind === "question" && <Text style={[styles.counter, { color: colors.mutedForeground }]}>{numbers.get(step.questionIndex)} / {numbers.size}</Text>}
-        <Text style={[styles.counter, { fontWeight: "700", color: colors.brandPrimary }]}>{percent}%</Text>
+        <Text style={[styles.counter, { fontWeight: "700", color: colors.brandPrimary }]}>{new Intl.NumberFormat(locale, { style: "percent" }).format(percent / 100)}</Text>
       </View>
     </View>
     <ScrollView ref={scroller} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.column, styles.content]}>

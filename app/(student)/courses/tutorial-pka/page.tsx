@@ -13,7 +13,8 @@ import {
 import { db } from "@/db";
 import { pkaAnnouncements, pkaAnnouncementReads, pkaSchedules, quizTemplates, studentQuizAttempts } from "@/db/schema";
 import { createMetadata } from "@/lib/site";
-import { getTranslations } from "@/lib/i18n/server";
+import { getAppLocale, getTranslations } from "@/lib/i18n/server";
+import { presentPkaAnnouncement } from "@/packages/academic/pka-announcement-edit";
 import { TranslatedText } from "@/components/i18n/translated-text";
 import {
   PKA_ASSUMED_TEST_DATE,
@@ -74,6 +75,7 @@ export default async function PkaCourseHomePage() {
         id: pkaAnnouncements.id,
         title: pkaAnnouncements.title,
         body: pkaAnnouncements.body,
+        translations: pkaAnnouncements.translations,
         createdAt: pkaAnnouncements.createdAt,
         isPinned: pkaAnnouncements.isPinned,
       })
@@ -98,6 +100,7 @@ export default async function PkaCourseHomePage() {
   ]);
 
   const t = await getTranslations("studentExtras.pka");
+  const locale = await getAppLocale();
   const nextSession = upcoming[0] ?? null;
   const completedAttempts = studentAttempts.filter((a) => a.status === "completed");
   const completedCount = completedAttempts.length;
@@ -126,7 +129,7 @@ export default async function PkaCourseHomePage() {
               </div>
               <div className="divide-y divide-border/60">
                 {announcements.map((announcement) => (
-                  <AnnouncementCard key={announcement.id} {...announcement} />
+                  <AnnouncementCard key={announcement.id} {...presentPkaAnnouncement(announcement, locale)} />
                 ))}
               </div>
             </section>

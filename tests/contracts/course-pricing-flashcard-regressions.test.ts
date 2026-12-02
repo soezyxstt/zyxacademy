@@ -82,6 +82,20 @@ test("pricing flashcard queues, dashboard counts and recommendations agree acros
   await parity("fc-student", "fc-fallback", ["fc-fallback-card"]);
   await parity("fc-suspended", "fc-course", []);
 
+  await client.exec(`
+    UPDATE flashcard SET translations = '{"en":{"front":"English canonical"}}' WHERE id = 'fc-second-card';
+    UPDATE flashcards SET translations = '{"en":{"back":"English legacy"}}' WHERE id = 'fc-fallback-card';
+  `);
+  const [canonicalEnglish] = await getReviewQueue("fc-student", "fc-course", "en");
+  const [canonicalIndonesian] = await getReviewQueue("fc-student", "fc-course", "id");
+  expect(canonicalEnglish.card.front).toBe("English canonical");
+  expect(canonicalEnglish.card.back).toBe(canonicalIndonesian.card.back);
+  expect(canonicalEnglish.card.id).toBe(canonicalIndonesian.card.id);
+  expect(canonicalEnglish.progress).toEqual(canonicalIndonesian.progress);
+  const [legacyEnglish] = await getReviewQueue("fc-student", "fc-fallback", "en");
+  expect(legacyEnglish.card.id).toBe("fc-fallback-card");
+  expect(legacyEnglish.card.back).toBe("English legacy");
+
   await client.exec("UPDATE flashcard SET status = 'retired' WHERE id = 'fc-second-card'");
   await parity("fc-student", "fc-course", []);
   const recommendation = await getOrBuildTodayRecommendation("fc-student", []);

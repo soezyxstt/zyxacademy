@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
 import { Button as SdkButton } from "@ui-sdk/react/button";
 
 import { useState } from "react";
@@ -12,30 +13,27 @@ import type {
   OpsAiCitation,
   OpsAiProvenanceSource,
 } from "@/lib/admin-ops-ai/contracts";
-import {
-  OPS_AI_CITATION_OFFICIAL_LABEL,
-  OPS_AI_CITATION_OFFICIAL_DISCLAIMER,
-} from "@/lib/admin-ops-ai/citations";
 import { cn } from "@/lib/utils";
 
 interface CitationCardsProps {
   citations?: OpsAiCitation[];
 }
 
-function getProvenanceLabel(source: OpsAiProvenanceSource) {
+function getProvenanceKey(source: OpsAiProvenanceSource) {
   switch (source) {
     case "semantic-rag":
-      return "Basis Pengetahuan";
+      return "knowledge";
     case "database-read":
-      return "Basis Data";
+      return "database";
     case "live-tool":
-      return "Navigasi";
+      return "navigation";
     default:
-      return "Dokumentasi";
+      return "documentation";
   }
 }
 
 export function CitationCards({ citations }: CitationCardsProps) {
+  const t = useTranslations("adminOps.opsAi.citations");
   const [isExpanded, setIsExpanded] = useState(false);
   const [expandedSnippets, setExpandedSnippets] = useState<Record<string, boolean>>({});
 
@@ -52,13 +50,13 @@ export function CitationCards({ citations }: CitationCardsProps) {
       {/* Collapsible toggle header (Cloudflare style: > Sumber referensi) */}
       <CollapsibleTrigger
         type="button"
-        aria-label={`Buka atau tutup daftar sumber referensi (${citations.length} sumber)`}
+        aria-label={t("toggle", { count: citations.length })}
         className="group flex items-start text-left gap-1.5 text-body-sm font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer py-0.5 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring w-full"
       >
         <ChevronDown className="size-3 text-muted-foreground group-hover:text-foreground transition-transform duration-200 -rotate-90 group-data-[open]:rotate-0 motion-reduce:transition-none mt-0.5 shrink-0" aria-hidden="true" />
 
         <span className="font-sans text-body-sm font-medium text-foreground block leading-snug break-words">
-          {OPS_AI_CITATION_OFFICIAL_LABEL} ({citations.length} referensi)
+          {t("heading", { count: citations.length })}
         </span>
       </CollapsibleTrigger>
 
@@ -66,12 +64,12 @@ export function CitationCards({ citations }: CitationCardsProps) {
       <CollapsiblePanel>
         <div className="mt-1.5 pl-2 border-l border-border/50 space-y-2 text-body-xs">
           <p className="text-body-xs text-muted-foreground italic leading-snug">
-            {OPS_AI_CITATION_OFFICIAL_DISCLAIMER}
+            {t("help")}
           </p>
 
           <div className="space-y-1.5 pt-0.5">
             {citations.map((cite) => {
-              const provLabel = getProvenanceLabel(cite.source);
+              const provLabel = t(getProvenanceKey(cite.source));
               const snippetOpen = expandedSnippets[cite.id];
 
               return (
@@ -102,7 +100,7 @@ export function CitationCards({ citations }: CitationCardsProps) {
 
                         {typeof cite.score === "number" && (
                           <span className="text-body-2xs font-mono text-muted-foreground/70">
-                            ({Math.round(cite.score * 100)}%)
+                            ({t("relevance", { score: cite.score })})
                           </span>
                         )}
                       </div>
@@ -119,7 +117,7 @@ export function CitationCards({ citations }: CitationCardsProps) {
                               onClick={() => toggleSnippet(cite.id)}
                               className="mt-0.5 rounded-md text-body-sm text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-pointer"
                             >
-                              {snippetOpen ? "Perkecil kutipan" : "Lihat kutipan lengkap"}
+                              {snippetOpen ? t("collapseExcerpt") : t("expandExcerpt")}
                             </SdkButton>
                           )}
                         </div>
@@ -132,7 +130,7 @@ export function CitationCards({ citations }: CitationCardsProps) {
                             href={cite.url}
                             className="inline-flex items-center gap-1 rounded-md text-body-sm text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring font-medium"
                           >
-                            <span>Buka halaman: {cite.url}</span>
+                            <span>{t("openPage", { url: cite.url })}</span>
                             <ExternalLink className="size-2.5" />
                           </a>
                         </div>

@@ -6,6 +6,8 @@ Status implementasi lokal. `LearningScreen` menerima sesi, transport, navigasi, 
 
 `L` menunjuk ke `/api/native/student/learning`. Handler baru memeriksa sesi dan peran Student, kecocokan akun, serta izin sumber daya melalui layanan yang tercantum. Respons privat memakai `Cache-Control: private, no-store`. [Handler](../../../../app/api/native/student/learning/route.ts) · [Pemeriksaan sesi](../../../../app/api/native/student/_session.ts)
 
+Permintaan GET memakai parameter `locale` atau header `Accept-Language` untuk proyeksi bahasa, termasuk judul kursus dan tahap PKA.
+
 | Rute Student | Operasi dari Expo | Pemilik kontrak dan perilaku |
 |---|---|---|
 | `/courses/[id]/concept/[slug]` | `GET L?view=concept&courseId&slug` | Student. Izin penuh kelas sebelum membaca konsep, prasyarat, dan penguasaan untuk akun aktif. |

@@ -1,6 +1,6 @@
 import { describe, expect, mock, test } from "bun:test";
 import { zipSync } from "fflate";
-import { computeProductBundleChecksum, deterministicProductSerialization, hasProductBundleDependencyBlock, validateProductBundle, type ProductDependency, type ProductEntity } from "@/lib/bundle/product-validator";
+import { computeProductBundleChecksum, deterministicProductSerialization, hasProductBundleDependencyBlock, productQuestionEnglish, validateProductBundle, type ProductDependency, type ProductEntity } from "@/lib/bundle/product-validator";
 import { createProductBundleDraft, finalizeProductBundleDraft } from "@/lib/bundle/product-draft";
 mock.module("server-only", () => ({}));
 mock.module("@/db", () => ({ db: {} }));
@@ -122,6 +122,26 @@ describe("Plan 008 Product Bundle V2", () => {
     expect(productBundleLifecycleStatus("validated")).toBe("draft");
     expect(productBundleLifecycleStatus("approved")).toBe("draft");
     expect(productBundleLifecycleStatus("rejected")).toBe("draft");
+  });
+
+  test("reads a V2 assessment overlay without altering option identity or grading", () => {
+    const products = validProducts();
+    products[2].translations = { en: { prompt: "Define velocity." } };
+    const options = products[2].options as Record<string, unknown>[];
+    options[1].translations = { en: { text: "Distance alone" } };
+    const solutionTranslations = { en: { content: "Velocity is displacement divided by time." } };
+    const blueprintTranslations = { en: { title: "Kinematics" } };
+    products[3].translations = solutionTranslations;
+    products[6].translations = blueprintTranslations;
+    const result = validateProductBundle(archive(buildFiles(products)));
+    if (!result.success) throw new Error(JSON.stringify(result.issues));
+    const question = result.data.products.find(product => product.productType === "question")!;
+    expect(productQuestionEnglish(question)).toEqual({ prompt: "Define velocity.", options: [null, "Distance alone"] });
+    expect(question.options.map(({ id, text, isCorrect }) => ({ id, text, isCorrect }))).toEqual([
+      { id: "a", text: "Displacement over time", isCorrect: true }, { id: "b", text: "Distance only", isCorrect: false },
+    ]);
+    expect(result.data.products.find(product => product.productType === "solution")?.translations).toEqual(solutionTranslations);
+    expect(result.data.products.find(product => product.productType === "assessment_blueprint")?.translations).toEqual(blueprintTranslations);
   });
 
   test("finalizes edited product content and refreshes Article to Diktat lineage", () => {

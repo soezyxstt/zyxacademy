@@ -1,5 +1,8 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
+import { createTranslator } from "next-intl";
+import { DEFAULT_LOCALE, normalizeLocale } from "@/lib/i18n/locale";
 import { DesktopBackgroundNotifications } from "@/components/native/desktop-background-notifications";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
@@ -49,7 +52,7 @@ interface AppUpdateState {
   downloading: boolean;
   restarting: boolean;
   progress: number | null;
-  error: string | null;
+  error: { key: "check" | "permission" | "manual" | "install" } | { key: "replace"; path: string } | null;
   permissionHint: boolean;
   manualUpdateRequired: boolean;
 }
@@ -127,7 +130,7 @@ async function triggerInstall() {
       downloading: false,
       progress: null,
       permissionHint: true,
-      error: "Izinkan pemasangan aplikasi dari Zyx Academy di setelan, lalu tekan Perbarui lagi.",
+      error: { key: "permission" },
     });
     return;
   }
@@ -136,7 +139,7 @@ async function triggerInstall() {
     setState({
       downloading: false,
       progress: null,
-      error: `Tutup Zyx Academy, lalu ganti AppImage lama dengan berkas di ${outcome.path}.`,
+      error: { key: "replace", path: outcome.path },
     });
     return;
   }
@@ -146,7 +149,7 @@ async function triggerInstall() {
       downloading: false,
       progress: null,
       manualUpdateRequired: true,
-      error: "Versi ini memerlukan pembaruan manual. Unduh dan jalankan installer terbaru.",
+      error: { key: "manual" },
     });
     return;
   }
@@ -155,12 +158,30 @@ async function triggerInstall() {
     setState({
       downloading: false,
       progress: null,
-      error: "Pembaruan gagal. Coba lagi.",
+      error: { key: "install" },
     });
     return;
   }
 
   setState({ downloading: false, progress: 100, error: null });
+}
+
+async function getUpdateTranslations() {
+  const locale = normalizeLocale(document.documentElement.lang) ?? DEFAULT_LOCALE;
+  const { default: common } = locale === "en"
+    ? await import("@/messages/en/common.json")
+    : await import("@/messages/id/common.json");
+  return createTranslator({ locale, messages: { common }, namespace: "common.appUpdate" });
+}
+
+function showUpdateFeedback(show: (copy: Awaited<ReturnType<typeof getUpdateTranslations>>) => void) {
+  void getUpdateTranslations().then(show).catch(() => {
+    // Feedback is optional. An unavailable catalog must not affect update state.
+  });
+}
+
+function notifyCheckFailure() {
+  showUpdateFeedback(copy => toast.error(copy("checkFailed"), { description: copy("connectionHint") }));
 }
 
 async function checkForUpdates(options?: { manual?: boolean }) {
@@ -187,7 +208,6 @@ async function checkForUpdates(options?: { manual?: boolean }) {
       const outcome = resolveUpdateCheckOutcome(meta, releaseResult, nativeUpdater);
 
       if (outcome.status === "error") {
-        const message = "Gagal memeriksa pembaruan. Periksa koneksi lalu coba lagi.";
         setState({
           supported: true,
           meta,
@@ -196,12 +216,10 @@ async function checkForUpdates(options?: { manual?: boolean }) {
           updateAvailable: false,
           nativeUpdaterReady: false,
           checking: false,
-          error: message,
+          error: { key: "check" },
         });
         if (options?.manual) {
-          toast.error("Gagal memeriksa pembaruan", {
-            description: "Periksa koneksi lalu coba lagi.",
-          });
+          notifyCheckFailure();
         }
         return;
       }
@@ -218,7 +236,7 @@ async function checkForUpdates(options?: { manual?: boolean }) {
           error: null,
         });
         if (options?.manual) {
-          toast("Belum ada rilis untuk kanal ini");
+          showUpdateFeedback(copy => toast(copy("noRelease")));
         }
         return;
       }
@@ -251,21 +269,18 @@ async function checkForUpdates(options?: { manual?: boolean }) {
             // Ignore storage errors
           }
           const label = `v${latest.version}`;
-          toast("Pembaruan aplikasi tersedia", {
-            description: `Zyx Academy ${label} siap dipasang.`,
-            action: {
-              label: "Perbarui",
-              onClick: () => {
-                void triggerInstall();
-              },
-            },
+          showUpdateFeedback(copy => {
+            toast(copy("availableAnnouncement"), {
+              description: copy("versionReady", { version: label }),
+              action: { label: copy("apply"), onClick: () => void triggerInstall() },
+            });
+            if (meta.runtime === "tauri") {
+              void sendDesktopNativeNotification(
+                copy("notificationTitle"),
+                copy("notificationBody", { version: label }),
+              );
+            }
           });
-          if (meta.runtime === "tauri") {
-            void sendDesktopNativeNotification(
-              "Pembaruan Zyx Academy tersedia",
-              `Versi ${label} siap dipasang.`,
-            );
-          }
         }
         return;
       }
@@ -281,20 +296,17 @@ async function checkForUpdates(options?: { manual?: boolean }) {
         error: null,
       });
       if (options?.manual) {
-        toast("Aplikasi sudah versi terbaru");
+        showUpdateFeedback(copy => toast(copy("alreadyCurrent")));
       }
     } catch {
-      const message = "Gagal memeriksa pembaruan. Periksa koneksi lalu coba lagi.";
       setState({
         checking: false,
         checkStatus: "error",
         updateAvailable: false,
-        error: message,
+        error: { key: "check" },
       });
       if (options?.manual) {
-        toast.error("Gagal memeriksa pembaruan", {
-          description: "Periksa koneksi lalu coba lagi.",
-        });
+        notifyCheckFailure();
       }
     } finally {
       checkPromise = null;
@@ -335,6 +347,7 @@ interface AppUpdateControlProps {
 }
 
 export function AppUpdateControl({ variant }: AppUpdateControlProps) {
+  const t = useTranslations("common.appUpdate");
   const [open, setOpen] = useState(false);
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
@@ -346,26 +359,10 @@ export function AppUpdateControl({ variant }: AppUpdateControlProps) {
   // On mobile top navbar, stay completely invisible unless an update is ready.
   if (variant === "mobile" && !snapshot.updateAvailable) return null;
 
-  const currentLabel = snapshot.meta?.version || "Versi tidak diketahui";
+  const currentLabel = snapshot.meta?.version || t("unknownVersion");
   const latestLabel = snapshot.latest?.version ?? "";
 
-  const statusHeading = (() => {
-    if (snapshot.restarting) return "Memasang pembaruan";
-    switch (snapshot.checkStatus) {
-      case "update_available":
-        return "Pembaruan tersedia";
-      case "up_to_date":
-        return "Aplikasi terbaru";
-      case "no_release":
-        return "Belum ada rilis";
-      case "error":
-        return "Gagal memeriksa pembaruan";
-      case "checking":
-        return "Memeriksa pembaruan...";
-      default:
-        return "Pembaruan aplikasi";
-    }
-  })();
+  const statusHeading = snapshot.restarting ? t("restartStatus") : t(`status.${snapshot.checkStatus}`);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -374,17 +371,17 @@ export function AppUpdateControl({ variant }: AppUpdateControlProps) {
           type="button"
           aria-label={
             snapshot.updateAvailable
-              ? "Pembaruan aplikasi tersedia"
+              ? t("availableAnnouncement")
               : snapshot.checkStatus === "error"
-                ? "Gagal memeriksa pembaruan aplikasi"
-                : "Status pembaruan aplikasi"
+                ? t("checkFailed")
+                : t("statusLabel")
           }
           title={
             snapshot.updateAvailable
-              ? "Pembaruan tersedia"
+              ? t("available")
               : snapshot.checkStatus === "error"
-                ? "Gagal memeriksa pembaruan"
-                : "Periksa pembaruan"
+                ? t("checkFailed")
+                : t("checkUpdates")
           }
           className={cn(
             "relative flex shrink-0 cursor-pointer items-center justify-center transition-colors",
@@ -419,7 +416,7 @@ export function AppUpdateControl({ variant }: AppUpdateControlProps) {
               {statusHeading}
             </p>
             <p className="text-body-xs text-muted-foreground">
-              {snapshot.meta?.channel === "nightly" ? "Nightly" : "Stable"}
+              {t(snapshot.meta?.channel === "nightly" ? "channels.nightly" : "channels.stable")}
               {currentLabel ? ` · ${currentLabel}` : ""}
             </p>
           </div>
@@ -433,13 +430,13 @@ export function AppUpdateControl({ variant }: AppUpdateControlProps) {
 
         {snapshot.updateAvailable && latestLabel && (
           <p className="text-body-xs text-foreground">
-            Versi baru: <span className="font-semibold">{latestLabel}</span>
+            {t.rich("newVersion", { version: latestLabel, strong: (chunks) => <span className="font-semibold">{chunks}</span> })}
           </p>
         )}
 
         {snapshot.checkStatus === "no_release" && (
           <p className="text-body-xs text-muted-foreground">
-            Belum ada paket rilis untuk kanal ini.
+            {t("noRelease")}
           </p>
         )}
 
@@ -452,20 +449,20 @@ export function AppUpdateControl({ variant }: AppUpdateControlProps) {
               />
             </div>
             <p className="text-body-xs text-muted-foreground">
-              Mengunduh pembaruan{snapshot.progress !== null ? ` (${snapshot.progress}%)` : "..."}
+              {snapshot.progress !== null ? t("downloadProgress", { percent: snapshot.progress }) : t("downloading")}
             </p>
           </div>
         )}
 
         {snapshot.restarting && (
           <p className="text-body-xs text-muted-foreground">
-            Memasang pembaruan dan memulai ulang aplikasi...
+            {t("restartDetail")}
           </p>
         )}
 
         {snapshot.error && (
           <p role="alert" className="break-words text-body-xs text-destructive">
-            {snapshot.error}
+            {snapshot.error.key === "replace" ? t("errors.replace", { path: snapshot.error.path }) : t(`errors.${snapshot.error.key}`)}
           </p>
         )}
 
@@ -480,11 +477,11 @@ export function AppUpdateControl({ variant }: AppUpdateControlProps) {
             onClick={() => void checkForUpdates({ manual: true })}
           >
             <RefreshCw className={cn("size-3.5", snapshot.checking && "animate-spin")} />
-            {snapshot.checkStatus === "error" ? "Coba lagi" : "Periksa"}
+            {t(snapshot.checkStatus === "error" ? "retry" : "check")}
           </Button>
           {snapshot.manualUpdateRequired ? (
             <Button asChild size="sm">
-              <a href="/download" target="_blank" rel="noopener noreferrer">Unduh installer</a>
+              <a href="/download" target="_blank" rel="noopener noreferrer">{t("installer")}</a>
             </Button>
           ) : snapshot.updateAvailable && (
             <Button
@@ -494,10 +491,10 @@ export function AppUpdateControl({ variant }: AppUpdateControlProps) {
               onClick={() => void triggerInstall()}
             >
               {snapshot.restarting
-                ? "Memulai ulang..."
+                ? t("restarting")
                 : snapshot.downloading
-                  ? "Mengunduh..."
-                  : "Perbarui"}
+                  ? t("downloading")
+                  : t("apply")}
             </Button>
           )}
         </div>

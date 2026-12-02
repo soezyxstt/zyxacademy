@@ -45,11 +45,11 @@ test("Playground stop and error states", async ({ page }, info) => {
   await editor.fill('print("mulai")\nwhile True: pass');
   await page.getByRole("button", { name: "Jalankan" }).click();
   await expect(page.locator('pre[aria-live="polite"]')).toContainText("mulai");
-  await page.getByRole("button", { name: "Stop" }).click();
+  await page.getByRole("button", { name: "Hentikan" }).click();
   await expect(page.getByText("Eksekusi dihentikan")).toBeVisible();
   await page.screenshot({ path: info.outputPath("screenshots/stopped.png"), fullPage: true });
   await editor.fill('raise ValueError("contoh")');
   await page.getByRole("button", { name: "Jalankan" }).click();
-  await expect(page.getByText("Terjadi error saat menjalankan kode", { exact: false })).toBeVisible();
+  await expect(page.getByText("Terjadi kesalahan saat menjalankan kode", { exact: false })).toBeVisible();
   await page.screenshot({ path: info.outputPath("screenshots/error.png"), fullPage: true });
 });

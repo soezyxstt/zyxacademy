@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
+
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -107,10 +109,10 @@ export type FocusedAssessmentReviewProps = {
   leaderboardEligible?: boolean;
   noticeSlot?: ReactNode;
   startActionHref?: string;
-  startActionLabel?: string;
+  startActionLabel?: ReactNode;
   isVideoUnlocked?: boolean;
-  answeredSectionTitle?: string;
-  unseenSectionTitle?: string;
+  answeredSectionTitle?: ReactNode;
+  unseenSectionTitle?: ReactNode;
   renderUiSpec?: (args: {
     spec: Record<string, unknown> | null | undefined;
     fallbackMarkdown?: string | null;
@@ -162,17 +164,18 @@ function statusBadgeNumberClass(status: FocusedReviewStatus): string {
   }
 }
 
-function defaultStatusLabel(q: FocusedReviewQuestion): string {
+function getStatusLabel(q: FocusedReviewQuestion, t: ReturnType<typeof useTranslations<"learning.focusedReview">>): string {
   if (q.statusLabel) return q.statusLabel;
-  if (q.status === "correct") return q.questionType === "essay" ? "Telah Dinilai" : "Benar";
-  if (q.status === "incorrect") return "Salah";
-  if (q.status === "pending") return "Menunggu Koreksi";
-  if (q.status === "unanswered") return "Belum Dikerjakan";
-  return "Mode Belajar";
+  if (q.status === "correct") return q.questionType === "essay" ? t("graded") : t("correct");
+  if (q.status === "incorrect") return t("incorrect");
+  if (q.status === "pending") return t("pending");
+  if (q.status === "unanswered") return t("unanswered");
+  return t("study");
 }
 
 function StatusInlineIndicator({ question }: { question: FocusedReviewQuestion }) {
-  const label = defaultStatusLabel(question);
+  const t = useTranslations("learning.focusedReview");
+  const label = getStatusLabel(question, t);
 
   if (question.status === "pending") {
     return (
@@ -225,6 +228,7 @@ export function FocusedAssessmentReview({
   renderUiSpec,
   renderExplanationHost,
 }: FocusedAssessmentReviewProps) {
+  const t = useTranslations("learning.focusedReview");
   const safeInitial =
     questions.length > 0
       ? Math.max(0, Math.min(initialQuestionIndex, questions.length - 1))
@@ -361,7 +365,7 @@ export function FocusedAssessmentReview({
             <Image
               src={q.explanationImage}
               unoptimized
-              alt={`Diagram pembahasan soal ${displayIndex + 1}`}
+              alt={t("diagram", { number: displayIndex + 1 })}
               fill
               className="object-cover"
             />
@@ -372,7 +376,7 @@ export function FocusedAssessmentReview({
           <div className="mt-4 space-y-2">
             <span className="flex items-center gap-1.5 text-body-xs font-bold text-foreground">
               <Video className="size-3.5 text-brand-primary" aria-hidden />
-              Video Pembahasan Tutor
+              {t("tutorVideo")}
             </span>
             <div className="relative aspect-video w-full max-w-xl overflow-hidden rounded-xl border border-border bg-black shadow-sm">
               {isVideoUnlocked ? (
@@ -381,14 +385,14 @@ export function FocusedAssessmentReview({
                     const embed = getYoutubeEmbedUrl(q.explanationVideoUrl);
                     return embed ? (
                       <iframe
-                        title={`Video pembahasan soal ${displayIndex + 1}`}
+                        title={t("numberedVideo", { number: displayIndex + 1 })}
                         src={embed}
                         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                         allowFullScreen
                         className="h-full w-full border-0"
                       />
                     ) : (
-                      <p className="p-4 text-body-sm text-white">Video tidak dapat dimuat.</p>
+                      <p className="p-4 text-body-sm text-white">{t("videoLoadFailed")}</p>
                     );
                   })()
                 ) : (
@@ -405,10 +409,10 @@ export function FocusedAssessmentReview({
                     <Lock className="size-5" aria-hidden />
                   </span>
                   <h5 className="font-heading text-body-sm font-bold text-white">
-                    Video Pembahasan Terkunci
+                    {t("videoLocked")}
                   </h5>
                   <p className="mt-1 max-w-sm text-body-xs leading-relaxed text-white/80">
-                    Aktifkan paket belajar untuk membuka video pembahasan tutor.
+                    {t("unlockVideo")}
                   </p>
                   <Button
                     asChild
@@ -416,7 +420,7 @@ export function FocusedAssessmentReview({
                     className="mt-4 h-9 bg-brand-secondary text-body-sm font-semibold text-white hover:bg-brand-secondary/95"
                   >
                     <Link href="/plans">
-                      Lihat Paket
+                      {t("viewPlans")}
                       <ExternalLink className="ml-1 size-3" aria-hidden />
                     </Link>
                   </Button>
@@ -451,7 +455,7 @@ export function FocusedAssessmentReview({
                       q.difficulty === "hard" && "text-status-error",
                     )}
                   >
-                    {q.difficulty}
+                    {q.difficulty === "easy" || q.difficulty === "medium" || q.difficulty === "hard" ? t(q.difficulty) : q.difficulty}
                   </span>
                 ) : null}
                 <StatusInlineIndicator question={q} />
@@ -485,7 +489,7 @@ export function FocusedAssessmentReview({
             {!isUnseen && (
               <div className="border-t border-border/60 pt-3">
                 <span className="mb-1 block text-body-2xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Jawaban Anda:
+                  {t("yourAnswer")}:
                 </span>
                 <div className="text-body-sm font-medium text-foreground">
                   {(q.submittedText ?? q.userAnswerLabel ?? "").trim() ? (
@@ -493,7 +497,7 @@ export function FocusedAssessmentReview({
                       {(q.submittedText ?? q.userAnswerLabel ?? "").trim()}
                     </MathText>
                   ) : (
-                    <span className="italic text-muted-foreground">(Tidak menjawab)</span>
+                    <span className="italic text-muted-foreground">{t("noAnswer")}</span>
                   )}
                 </div>
               </div>
@@ -506,11 +510,9 @@ export function FocusedAssessmentReview({
                 return (
                   <div className="space-y-2 border-t border-border/60 pt-3">
                     <span className="block text-body-2xs font-semibold uppercase tracking-wider text-status-success">
-                      Kunci Jawaban yang Diterima
                       {displayAnswers.length > 1
-                        ? ` (${displayAnswers.length} variasi format)`
-                        : ""}
-                      :
+                        ? t("acceptedAnswerFormats", { count: displayAnswers.length })
+                        : t("acceptedAnswers")}:
                     </span>
                     <div className="flex flex-wrap gap-2 pt-0.5">
                       {displayAnswers.map((ans, aIdx) => (
@@ -528,7 +530,7 @@ export function FocusedAssessmentReview({
               })()
             ) : q.correctAnswerLabel ? (
               <div className="border-t border-border/60 pt-3 text-body-sm">
-                <span className="font-semibold text-muted-foreground">Kunci Jawaban: </span>
+                <span className="font-semibold text-muted-foreground">{t("answerKey")}: </span>
                 <MathText as="span" className="font-semibold text-status-success">
                   {q.correctAnswerLabel}
                 </MathText>
@@ -540,12 +542,12 @@ export function FocusedAssessmentReview({
             {!isUnseen && (
               <div className="border-t border-border/60 pt-3">
                 <span className="mb-1 block text-body-2xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Jawaban Esai Anda:
+                  {t("essayAnswer")}:
                 </span>
                 <p className="whitespace-pre-wrap text-body-sm font-medium leading-relaxed text-foreground">
                   {(q.submittedText ?? q.userAnswerLabel ?? "").trim() || (
                     <span className="italic text-muted-foreground">
-                      (Tidak menuliskan esai teks)
+                      {t("noEssay")}
                     </span>
                   )}
                 </p>
@@ -563,7 +565,7 @@ export function FocusedAssessmentReview({
                       {file.fileName}
                     </p>
                     <p className="text-body-2xs text-muted-foreground">
-                      {file.fileSize || "Lampiran berkas"}
+                      {file.fileSize || t("fileAttachment")}
                     </p>
                   </div>
                 </div>
@@ -583,7 +585,7 @@ export function FocusedAssessmentReview({
                       rel="noopener noreferrer"
                     >
                       <Download className="size-3.5" aria-hidden />
-                      Unduh Lampiran
+                      {t("downloadAttachment")}
                     </a>
                   </Button>
                 ) : null}
@@ -593,7 +595,7 @@ export function FocusedAssessmentReview({
             {q.isEssayPending ? (
               <div className="flex items-center gap-2 rounded-lg border border-brand-secondary/30 bg-brand-secondary/5 p-3 text-body-xs text-brand-secondary">
                 <Clock className="size-4 shrink-0" aria-hidden />
-                <span>Menunggu penilaian pengajar.</span>
+                <span>{t("awaitingTutor")}</span>
               </div>
             ) : null}
           </div>
@@ -663,7 +665,7 @@ export function FocusedAssessmentReview({
                   {isUnseen && isCorrectChoice && (
                     <div className="ml-auto flex items-center gap-1 text-body-xs font-bold uppercase tracking-wider text-status-success">
                       <CheckCircle2 className="size-4" aria-hidden />
-                      Kunci
+                      {t("answerKey")}
                     </div>
                   )}
                 </li>
@@ -675,7 +677,7 @@ export function FocusedAssessmentReview({
           <div className="mt-4 space-y-1.5 border-l-2 border-border/60 pl-3 text-body-sm sm:ml-9">
             {!isUnseen && (
               <p>
-                <span className="font-semibold text-muted-foreground">Jawaban Anda: </span>
+                <span className="font-semibold text-muted-foreground">{t("yourAnswer")}: </span>
                 <MathText as="span" className="font-medium text-foreground">
                   {q.userAnswerLabel || "-"}
                 </MathText>
@@ -683,7 +685,7 @@ export function FocusedAssessmentReview({
             )}
             {q.correctAnswerLabel && (
               <p>
-                <span className="font-semibold text-muted-foreground">Kunci Jawaban: </span>
+                <span className="font-semibold text-muted-foreground">{t("answerKey")}: </span>
                 <MathText as="span" className="font-semibold text-status-success">
                   {q.correctAnswerLabel}
                 </MathText>
@@ -695,7 +697,7 @@ export function FocusedAssessmentReview({
         {/* Teacher note if present */}
         {q.teacherNote && (
           <div className="mt-3 border-l-2 border-border pl-3 text-body-xs leading-relaxed text-foreground sm:ml-9">
-            <span className="font-bold text-brand-secondary">Catatan Pengajar: </span>
+            <span className="font-bold text-brand-secondary">{t("tutorNote")}: </span>
             <MathText as="span">{q.teacherNote}</MathText>
           </div>
         )}
@@ -706,7 +708,7 @@ export function FocusedAssessmentReview({
             {renderExplanationHost ? (
               <>
                 <h4 className="font-heading text-body-xs font-bold uppercase tracking-wider text-foreground">
-                  Pembahasan
+                  {t("solution")}
                 </h4>
                 {renderExplanationHost({
                   question: q,
@@ -725,10 +727,10 @@ export function FocusedAssessmentReview({
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <h4 className="font-heading text-body-xs font-bold uppercase tracking-wider text-foreground">
-                        Pembahasan
+                        {t("solution")}
                       </h4>
                       <ZyraInlineAskButton
-                        snippet={`Pembahasan soal ${q.order ?? displayIndex + 1}`}
+                        snippet={t("numberedSolution", { number: q.order ?? displayIndex + 1 })}
                       />
                     </div>
                     {explanationContent(renderBlockAfter)}
@@ -760,12 +762,12 @@ export function FocusedAssessmentReview({
             <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
               <span className="inline-flex items-center gap-1.5 text-body-xs font-semibold text-foreground">
                 <BookOpen className="size-3.5 text-brand-primary" aria-hidden />
-                Mode Belajar Langsung
+                {t("directStudy")}
               </span>
               {startActionHref && (
                 <Button asChild size="sm" variant="outline">
                   <Link href={startActionHref}>
-                    {startActionLabel || "Kerjakan Sekarang"}
+                    {startActionLabel || t("startNow")}
                   </Link>
                 </Button>
               )}
@@ -780,7 +782,7 @@ export function FocusedAssessmentReview({
       {questions.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-y border-border/60 py-2.5">
           <Toolbar
-            aria-label="Navigasi nomor soal"
+            aria-label={t("questionNavigation")}
             className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5"
           >
             {questions.map((q, idx) => {
@@ -790,7 +792,7 @@ export function FocusedAssessmentReview({
                   key={q.id}
                   onClick={() => selectQuestion(idx, true)}
                   aria-current={isActive ? "step" : undefined}
-                  aria-label={`Soal ${q.order ?? idx + 1}, ${defaultStatusLabel(q)}`}
+                  aria-label={t("questionStatus", { number: q.order ?? idx + 1, status: getStatusLabel(q, t) })}
                   className={cn(
                     "inline-flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-md border px-2 text-body-xs font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     isActive
@@ -813,7 +815,7 @@ export function FocusedAssessmentReview({
 
           {questions.length > 1 && (
             <SegmentedControl
-              aria-label="Mode tampilan soal"
+              aria-label={t("viewMode")}
               value={viewMode}
               onValueChange={(next) => {
                 if (next === "focused" || next === "all") {
@@ -828,14 +830,14 @@ export function FocusedAssessmentReview({
                 className="inline-flex items-center gap-1 rounded px-2 py-1 text-body-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-checked:text-foreground"
               >
                 <Square className="size-3.5" aria-hidden />
-                Per Soal
+                {t("oneAtATime")}
               </SegmentedControlItem>
               <SegmentedControlItem
                 value="all"
                 className="inline-flex items-center gap-1 rounded px-2 py-1 text-body-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-checked:text-foreground"
               >
                 <LayoutList className="size-3.5" aria-hidden />
-                Semua
+                {t("allQuestions")}
               </SegmentedControlItem>
             </SegmentedControl>
           )}
@@ -846,7 +848,7 @@ export function FocusedAssessmentReview({
       {viewMode === "focused" && questions.length > 1 && (
         <Collapsible className="border-b border-border/60">
           <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 py-2 text-left text-body-xs font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <span>Daftar soal ({questions.length})</span>
+            <span>{t("questionList", { count: questions.length })}</span>
             <ChevronDown
               className="size-3.5 shrink-0 transition-transform duration-200 group-data-open:rotate-180 motion-reduce:transition-none"
               aria-hidden
@@ -878,7 +880,7 @@ export function FocusedAssessmentReview({
                         <span className="truncate text-foreground">{preview}</span>
                       </span>
                       <span className="shrink-0 text-body-2xs text-muted-foreground">
-                        {defaultStatusLabel(q)}
+                        {getStatusLabel(q, t)}
                       </span>
                     </button>
                   </li>
@@ -893,7 +895,7 @@ export function FocusedAssessmentReview({
       {questions.length === 0 ? null : viewMode === "focused" ? (
         <div className="space-y-4">
           {questions.length > 1 && (
-            <div role="group" aria-label="Navigasi soal" className="flex items-center justify-between gap-2 border-y border-border/60 py-2">
+            <div role="group" aria-label={t("questionNavigation")} className="flex items-center justify-between gap-2 border-y border-border/60 py-2">
               <Button
                 type="button"
                 variant="outline"
@@ -903,10 +905,10 @@ export function FocusedAssessmentReview({
                 className="gap-1.5"
               >
                 <ChevronLeft className="size-4" aria-hidden />
-                Sebelumnya
+                {t("previous")}
               </Button>
               <span aria-live="polite" aria-atomic="true" className="text-body-xs font-medium tabular-nums text-muted-foreground">
-                Soal {clampedActiveIndex + 1} dari {questions.length}
+                {t("questionProgress", { current: clampedActiveIndex + 1, total: questions.length })}
               </span>
               <Button
                 type="button"
@@ -916,7 +918,7 @@ export function FocusedAssessmentReview({
                 onClick={() => selectQuestion(clampedActiveIndex + 1)}
                 className="gap-1.5"
               >
-                Selanjutnya
+                {t("next")}
                 <ChevronRight className="size-4" aria-hidden />
               </Button>
             </div>

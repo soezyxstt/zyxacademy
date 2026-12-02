@@ -1,3 +1,4 @@
+import { resolveLocale } from "@/lib/i18n/locale";
 import { z } from "zod";
 import { resolveAuthBaseUrl } from "@/lib/auth-site-url";
 import { OfflineHttpError } from "@/lib/offline/server-auth";
@@ -34,9 +35,10 @@ export async function GET(request: Request) {
   const validated = query.safeParse(values);
   if (!validated.success || params.size !== Object.keys(values).length) return failure(400);
   const target = validated.data;
+  const locale = resolveLocale({ acceptLanguage: request.headers.get("accept-language") });
   try {
     const origin = new URL(resolveAuthBaseUrl()).origin;
-    const published = await loadNativePublishedReading(actor.userId, target, origin);
+    const published = await loadNativePublishedReading(actor.userId, target, origin, locale);
     if (!target.asset) {
       const body = JSON.stringify(published);
       const length = Buffer.byteLength(body);
@@ -57,7 +59,7 @@ export async function GET(request: Request) {
     const bytes = await readBoundedOfflineAsset(upstream);
     const current = await requireNativeStudent(request);
     if (current instanceof Response) return current;
-    const verified = await loadNativePublishedReading(current.userId, target, origin);
+    const verified = await loadNativePublishedReading(current.userId, target, origin, locale);
     if (published.revision !== verified.revision || !verified.assets.includes(target.asset)) return failure(409);
     return new Response(bytes as unknown as BodyInit, { headers: {
       ...privateHeaders, "Content-Type": upstream.headers.get("Content-Type")!, "Content-Length": String(bytes.byteLength),
@@ -80,8 +82,9 @@ export async function POST(request: Request) {
   const parsed = await readCourseCommandBody(request, termSelection, 8192);
   if (!parsed?.success) return failure(400);
   const target = parsed.data;
+  const locale = resolveLocale({ acceptLanguage: request.headers.get("accept-language") });
   try {
-    const reading = await loadNativePublishedReading(actor.userId, target, origin);
+    const reading = await loadNativePublishedReading(actor.userId, target, origin, locale);
     if (reading.revision !== target.revision) return failure(409);
     if (reading.structured) return failure(404);
     const [{ buildCourseTermIndex }, { matchTerm }, { loadConceptPopover }] = await Promise.all([
@@ -91,7 +94,7 @@ export async function POST(request: Request) {
     const concept = match ? await loadConceptPopover(actor.userId, target.courseId, match.conceptName) : null;
     const current = await requireNativeStudent(request);
     if (current instanceof Response) return current;
-    const verified = await loadNativePublishedReading(current.userId, target, origin);
+    const verified = await loadNativePublishedReading(current.userId, target, origin, locale);
     if (current.userId !== actor.userId || verified.revision !== target.revision || verified.structured) return failure(409);
     return Response.json({ concept }, { headers: privateHeaders });
   } catch (error) {

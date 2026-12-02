@@ -1,3 +1,4 @@
+import { AdminLoadingStatus } from "@/components/admin/loading-status";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -22,7 +23,7 @@ async function AdminHomeContent() {
 
 function AdminHomeLoading() {
   return (
-    <div role="status" aria-label="Memuat" className="space-y-5">
+    <AdminLoadingStatus className="space-y-5">
       <AdminPageHeader icon={LayoutDashboard} title="Admin" actions={<Skeleton className="size-9" />} />
       <div className="columns-1 gap-6 lg:columns-2 xl:columns-3">
         {[3, 2, 6, 2, 6].map((rows, section) => (
@@ -40,7 +41,7 @@ function AdminHomeLoading() {
           </div>
         ))}
       </div>
-    </div>
+    </AdminLoadingStatus>
   );
 }
 

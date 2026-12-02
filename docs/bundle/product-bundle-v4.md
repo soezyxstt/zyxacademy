@@ -29,6 +29,8 @@ The [draft agent workflow update](authoring-agent-workflow.md) adds `productDraf
 
 V4 separates content verification from final print artifacts. `authoring.verify_product_bundle` and `authoring.get_verification` accept `purpose: "logic"` by default or explicit `purpose: "pdf"`. Logic checks structure, references, notation, schemas and supported models without browser, PNG or PDF generation. PDF purpose produces final Diktat artifacts only when requested and reuses unchanged authenticated targets with matching runtime. Review binds the current logic receipt. Publication additionally requires exact canonical PDF bytes and current lineage for every included Diktat. Screenshots, page captures and visual inspection are optional and cannot block V4 publication. Legacy V2/V3 keep their existing policy.
 
+The PDF plan adds a separately verified English target for a structured Diktat with authored printable English text. It uses the same source and page budget with an English print profile and its own checksummed evidence key. The Indonesian edition supplies the canonical publication key. [English presentation in Product Bundles](product-bundle-translations.md)
+
 `workflow.get_contract` exposes primary `productBundle.schemaDocuments` and retains `productBundle.pilot.schemaDocuments` as a compatibility alias, with exact same-origin GET paths, SHA-256 checksums and byte lengths. `/api/authoring/contracts/product-v4` lists those documents. Each `?schema=<name>` returns the full JSON Schema generated from the running Zod validator, including Product envelopes, dependencies, ordered parts, Diktat units, visual controls and bindings, review context and PDF evidence. The public endpoint contains type definitions only; it does not return any run or course data and requires no credential.
 
 Use the checksum-pinned path returned by MCP and verify the response bytes. A stale pin returns HTTP 409; refresh the playbook and contract before continuing. `product` is the shared structural schema, so apply the explicit V4 `semanticRules` as well. JSON Schema cannot encode every cross-reference, lineage, security, model or readiness refinement. Complete validation still uses `authoring.validate_product_bundle`; validation success alone does not establish visual quality or publication readiness.
@@ -142,7 +144,8 @@ Implementation authorities: `lib/materials/article-parts.ts`, `diktat-v4.ts`, `d
 
 ## Python Article parts
 
-Article parts also accept `code_example` with Python source and a runnable boolean,
+Article parts also accept `code_example` with Python source, a runnable boolean and optional
+bilingual `captionMarkdown`,
 and `coding_exercise` with a canonical problem ID/version locator. They contain
 no reference solution or private test payload. Publishing resolves every exercise
 against a published coding problem in the same course. Diktat printable parts

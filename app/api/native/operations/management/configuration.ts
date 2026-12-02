@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { db } from "@/db";
 import { discountVouchers, importantLinks, pricingSettings } from "@/db/schema";
 import { DEFAULT_ICON, isValidHttpUrl, normalizeCategory } from "@/lib/links";
+import { linkTranslationsSchema } from "@/lib/link-translations";
 import { pricingDiscountsSchema } from "@/lib/pricing-discounts";
 import { ManagementFailure } from "@/packages/native-parity/operations/management-contract";
 
@@ -11,6 +12,7 @@ const linkFields = z.strictObject({
   title: z.string().trim().min(1).max(500), url: z.string().trim().max(2048).refine(isValidHttpUrl),
   description: z.string().trim().max(2000), category: z.string().trim().max(200), icon: z.string().trim().max(100),
   color: z.string().trim().max(100), isActive: z.boolean(),
+  translations: linkTranslationsSchema,
 });
 export const configurationOperations = [
   z.strictObject({ type: z.literal("link.save"), id: id.optional(), fields: linkFields }),

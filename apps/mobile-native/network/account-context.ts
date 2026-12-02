@@ -22,8 +22,10 @@ function isAccountContext(data: unknown, session: NativeSessionTransport): data 
   return "dashboard" in data && data.dashboard === dashboard;
 }
 
-export async function loadNativeAccountContext(session: NativeSessionTransport, signal?: AbortSignal): Promise<NativeAccountContext> {
-  const response = await session.request("/api/native/context", { signal, retry: "transient-read" });
+export async function loadNativeAccountContext(session: NativeSessionTransport, signal?: AbortSignal, fallback?: NativeAccountContext["locale"]): Promise<NativeAccountContext> {
+  const response = await session.request("/api/native/context", {
+    signal, retry: "transient-read", headers: fallback ? { "Accept-Language": fallback } : undefined,
+  });
   try {
     if (response.status === 401 || response.status === 403) throw new NativeAccountAccessDenied();
     if (!response.ok) throw new Error("Konteks akun belum tersedia.");

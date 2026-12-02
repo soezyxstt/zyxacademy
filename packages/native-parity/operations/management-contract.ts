@@ -1,4 +1,7 @@
 import type { FormQuestion as ValidatedFormQuestion, FormSettings as ValidatedFormSettings } from "../../../lib/forms/validation";
+import type { FormTranslations } from "../../../lib/forms/translations";
+import type { BlogTranslations } from "../../../lib/blog/translations";
+import type { LinkTranslations } from "../../../lib/link-translations";
 
 export const managementRoutes = [
   "/admin/blog", "/admin/blog/new", "/admin/blog/[id]/edit", "/admin/forms", "/admin/forms/[id]",
@@ -43,6 +46,7 @@ export const articleCategories = {
 export type ArticleFields = {
   title: string; summary: string; content: string; category: keyof typeof articleCategories;
   status: "draft" | "published" | "scheduled"; thumbnailUrl: string; tags: string[];
+  translations?: BlogTranslations | null;
 };
 export type Article = ArticleFields & { id: string; slug: string; author: string; revision: string };
 export type ArticleSummary = Pick<Article, "id" | "slug" | "title" | "category" | "status" | "author">;
@@ -60,6 +64,7 @@ export type FormQuestion = ValidatedFormQuestion;
 export type FormSettings = ValidatedFormSettings;
 export type FormFields = {
   title: string; description: string; category: keyof typeof formCategories; slug: string; questions: FormQuestion[]; settings: FormSettings;
+  translations?: FormTranslations | null;
 };
 export type FormDefinition = FormFields & { id: string; revision: string; totalResponses: number; spreadsheetUrl?: string | null };
 export type FormResponse = { id: string; responderEmail?: string; answers: Record<string, unknown>; submittedAt: string };
@@ -95,7 +100,7 @@ export type DiscussionPage = ManagementPage<DiscussionMessage> & {
 export type DiscussionReportSummary = {
   id: string; threadId: string; messageId: string; title: string; reason: string; reporterName?: string; createdAt?: string; status: "pending" | "resolved" | "dismissed";
 };
-export type LinkFields = { title: string; url: string; description: string; category: string; icon: string; color: string; isActive: boolean };
+export type LinkFields = { title: string; url: string; description: string; category: string; icon: string; color: string; isActive: boolean; translations?: LinkTranslations | null };
 export type PublicLink = LinkFields & { id: string; sortOrder: number };
 export type Voucher = { id: string; code: string; discountPercent: number; maxQuota: number; usedCount: number; expiresAt: string; description: string; isActive: boolean };
 export type PricingDiscounts = Record<"platform" | "tutorial", { percent: number; startsOn: string; endsOn: string }>;
@@ -112,6 +117,7 @@ export type ManagementReads = {
 export type ManagementAction =
   | { type: "article.save"; fields: ArticleFields; id?: string; revision?: string }
   | { type: "form.save"; fields: FormFields; id?: string; revision?: string }
+  | { type: "form.translations"; id: string; revision: string; translations: FormTranslations | null }
   | { type: "form.settings"; id: string; settings: FormSettings; revision: string }
   | { type: "form.delete"; id: string; revision: string }
   | { type: "form.export"; id: string; confirmedRevision?: string }
@@ -158,37 +164,37 @@ export function articleTitle(fields: ArticleFields) {
   return fields.title.trim() || /^#\s+(.+)/.exec(fields.content.trim())?.[1]?.trim() || "";
 }
 
-export function validateArticle(fields: ArticleFields): string | undefined {
-  if (fields.status === "scheduled") return "Publikasi terjadwal belum tersedia. Pilih draf atau terbit.";
-  if (!articleTitle(fields)) return "Isi judul atau awali konten dengan heading judul.";
+export function validateArticle(fields: ArticleFields, locale: "id" | "en" = "id"): string | undefined {
+  if (fields.status === "scheduled") return locale === "en" ? "Scheduled publishing is unavailable. Choose Draft or Published." : "Publikasi terjadwal belum tersedia. Pilih draf atau terbit.";
+  if (!articleTitle(fields)) return locale === "en" ? "Enter a title or start the article with a heading." : "Isi judul atau awali konten dengan heading judul.";
   const content = fields.content.trim();
   const heading = /^#\s+([^\r\n]+)(?:\r?\n|$)/.exec(content);
-  if (!content || (heading?.[1].trim() === articleTitle(fields) && !content.slice(heading[0].length).trim())) return "Isi artikel tidak boleh kosong.";
-  if (fields.thumbnailUrl && !/^(https:\/\/|\/(api\/storage\/file|images|assets)\/)/.test(fields.thumbnailUrl)) return "Gunakan gambar dari sumber yang didukung.";
+  if (!content || (heading?.[1].trim() === articleTitle(fields) && !content.slice(heading[0].length).trim())) return locale === "en" ? "Enter the article content." : "Isi artikel tidak boleh kosong.";
+  if (fields.thumbnailUrl && !/^(https:\/\/|\/(api\/storage\/file|images|assets)\/)/.test(fields.thumbnailUrl)) return locale === "en" ? "Use an image from a supported source." : "Gunakan gambar dari sumber yang didukung.";
 }
 
-export function validateFormSettings(settings: FormSettings): string | undefined {
+export function validateFormSettings(settings: FormSettings, locale: "id" | "en" = "id"): string | undefined {
   const open = settings.openAt ? Date.parse(settings.openAt) : undefined;
   const close = settings.closeAt ? Date.parse(settings.closeAt) : undefined;
-  if ([open, close].some(value => value !== undefined && !Number.isFinite(value))) return "Masukkan tanggal dan waktu yang valid.";
-  if (open !== undefined && close !== undefined && open >= close) return "Jadwal buka harus lebih awal dari jadwal tutup.";
+  if ([open, close].some(value => value !== undefined && !Number.isFinite(value))) return locale === "en" ? "Enter a valid date and time." : "Masukkan tanggal dan waktu yang valid.";
+  if (open !== undefined && close !== undefined && open >= close) return locale === "en" ? "Opening time must be before closing time." : "Jadwal buka harus lebih awal dari jadwal tutup.";
 }
 
-export function validateForm(fields: FormFields): string | undefined {
-  if (!fields.title.trim()) return "Nama formulir wajib diisi.";
-  if (fields.slug && !/^[a-z0-9][a-z0-9_-]*$/.test(fields.slug)) return "Gunakan huruf kecil, angka, garis bawah atau tanda hubung untuk slug.";
-  const settingsError = validateFormSettings(fields.settings);
+export function validateForm(fields: FormFields, locale: "id" | "en" = "id"): string | undefined {
+  if (!fields.title.trim()) return locale === "en" ? "Enter a form title." : "Nama formulir wajib diisi.";
+  if (fields.slug && !/^[a-z0-9][a-z0-9_-]*$/.test(fields.slug)) return locale === "en" ? "Use lowercase letters, numbers, underscores, or hyphens for the slug." : "Gunakan huruf kecil, angka, garis bawah atau tanda hubung untuk slug.";
+  const settingsError = validateFormSettings(fields.settings, locale);
   if (settingsError) return settingsError;
   let questionNumber = 0;
   for (const question of fields.questions) {
     if (question.type === "SECTION") continue;
     if (question.type === "STATEMENT") {
-      if (!question.title.trim() && !question.description?.trim() && !question.imageUrl) return "Isi pernyataan dengan judul, deskripsi, atau gambar.";
+      if (!question.title.trim() && !question.description?.trim() && !question.imageUrl) return locale === "en" ? "Add a title, description, or image to the statement." : "Isi pernyataan dengan judul, deskripsi, atau gambar.";
       continue;
     }
     questionNumber += 1;
-    if (!question.title.trim()) return `Isi teks pertanyaan ${questionNumber}.`;
-    if (["RADIO", "CHECKBOX", "DROP_DOWN"].includes(question.type) && !question.options?.some(option => option.trim())) return `Tambahkan pilihan untuk pertanyaan ${questionNumber}.`;
-    if (question.type.startsWith("GRID_") && (!question.gridRows?.some(row => row.trim()) || !question.gridColumns?.some(column => column.trim()))) return `Tambahkan baris dan kolom untuk pertanyaan ${questionNumber}.`;
+    if (!question.title.trim()) return locale === "en" ? `Enter the text for question ${questionNumber}.` : `Isi teks pertanyaan ${questionNumber}.`;
+    if (["RADIO", "CHECKBOX", "DROP_DOWN"].includes(question.type) && !question.options?.some(option => option.trim())) return locale === "en" ? `Add choices for question ${questionNumber}.` : `Tambahkan pilihan untuk pertanyaan ${questionNumber}.`;
+    if (question.type.startsWith("GRID_") && (!question.gridRows?.some(row => row.trim()) || !question.gridColumns?.some(column => column.trim()))) return locale === "en" ? `Add rows and columns for question ${questionNumber}.` : `Tambahkan baris dan kolom untuk pertanyaan ${questionNumber}.`;
   }
 }

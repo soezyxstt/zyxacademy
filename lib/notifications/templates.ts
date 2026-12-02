@@ -7,7 +7,9 @@
  */
 
 import type { NotificationPayload } from "./types";
+import { scheduleNotificationWeekday } from "./schedule-presentation";
 import type { Locale } from "@/lib/i18n/locale";
+import { presentPkaAnnouncement, type PkaAnnouncementTranslations } from "@/packages/academic/pka-announcement-edit";
 import idMessages from "../../messages/id/notifications.json" with { type: "json" };
 import enMessages from "../../messages/en/notifications.json" with { type: "json" };
 
@@ -38,6 +40,7 @@ export function quizPublishedPayload(
   quizTitle: string,
   courseTitle: string,
   quizUrl: string,
+  english: { titleEn?: string; courseTitleEn?: string } = {},
 ): NotificationPayload {
   return {
     title: shortNotificationText(interpolate(messages.id.push.quizPublished.title, { quizTitle }), 65),
@@ -49,7 +52,7 @@ export function quizPublishedPayload(
       courseTitle,
       url: quizUrl,
     },
-    systemTemplate: { key: "quiz_published", params: { quizTitle, courseTitle } },
+    systemTemplate: { key: "quiz_published", params: { quizTitle, courseTitle, ...english } },
   };
 }
 
@@ -241,6 +244,11 @@ export function renderNotificationPayload(payload: NotificationPayload, locale: 
       return { ...payload, title, body: shortNotificationText(preview, 180) || fallback, metadata: withLocale };
     }
 
+    case "pka_announcement": {
+      const text = presentPkaAnnouncement(payload.systemTemplate.params, locale);
+      return { ...payload, ...text, metadata: withLocale };
+    }
+
     case "pka_schedule": {
       const { scheduleTitle, sessionAt } = payload.systemTemplate.params;
       const sessionLabel = new Date(sessionAt).toLocaleString(locale === "en" ? "en-US" : "id-ID", {
@@ -275,10 +283,14 @@ export function renderNotificationPayload(payload: NotificationPayload, locale: 
 
     case "tutor_schedule_moved": {
       const template = pushMessages.tutorScheduleMoved;
+      const params = payload.systemTemplate.params;
       return {
         ...payload,
-        title: payload.systemTemplate.params.courseTitle ? shortNotificationText(interpolate(template.titleWithCourse, { courseTitle: payload.systemTemplate.params.courseTitle }), 65) : template.title,
-        body: interpolate(template.body, payload.systemTemplate.params),
+        title: params.courseTitle ? shortNotificationText(interpolate(template.titleWithCourse, { courseTitle: params.courseTitle }), 65) : template.title,
+        body: interpolate(template.body, {
+          ...params,
+          dayOfWeek: scheduleNotificationWeekday(params.sessionDate, params.dayOfWeek, locale),
+        }),
         metadata: withLocale,
       };
     }
@@ -315,8 +327,20 @@ export function renderNotificationPayload(payload: NotificationPayload, locale: 
         metadata: withLocale,
       };
 
+    case "course_publication": {
+      const params = payload.systemTemplate.params;
+      const title = (locale === "en" && params.titleEn) || params.title;
+      const courseTitle = (locale === "en" && params.courseTitleEn) || params.courseTitle;
+      return {
+        ...payload, title, body: interpolate(pushMessages.coursePublication.body, { courseTitle }),
+        metadata: withLocale,
+      };
+    }
+
     case "quiz_published": {
-      const { quizTitle, courseTitle } = payload.systemTemplate.params;
+      const params = payload.systemTemplate.params;
+      const quizTitle = (locale === "en" && params.titleEn) || params.quizTitle;
+      const courseTitle = (locale === "en" && params.courseTitleEn) || params.courseTitle;
       const text = pushMessages.quizPublished;
       return {
         ...payload,
@@ -539,6 +563,7 @@ export function pkaAnnouncementPayload(
   title: string,
   body: string,
   link: string = "/courses/tutorial-pka",
+  translations?: PkaAnnouncementTranslations | null,
 ): NotificationPayload {
   return {
     title,
@@ -548,6 +573,7 @@ export function pkaAnnouncementPayload(
     metadata: {
       url: link,
     },
+    ...(translations && { systemTemplate: { key: "pka_announcement", params: { title, body, translations } } }),
   };
 }
 

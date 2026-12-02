@@ -30,7 +30,7 @@ const users = [...ranked.map(row => row.id), ids.dual];
 const tokens = new Map<string, string>();
 let client: Client | undefined;
 
-async function request(path: string, actor?: string, payload?: unknown, account = actor): Promise<Response> {
+async function request(path: string, actor?: string, payload?: unknown, account = actor, language?: "id" | "en"): Promise<Response> {
   const secret = process.env.BETTER_AUTH_SECRET;
   const headers = new Headers();
   if (actor) {
@@ -42,6 +42,7 @@ async function request(path: string, actor?: string, payload?: unknown, account 
     headers.set("x-student-id", account!);
   }
   if (payload !== undefined) headers.set("Content-Type", "application/json");
+  if (language) headers.set("Accept-Language", language);
   return fetch(new URL(`/api/native/student/community/${path}`, http), {
     headers, redirect: "manual", method: payload === undefined ? "GET" : "POST",
     body: payload === undefined ? undefined : JSON.stringify(payload), signal: AbortSignal.timeout(150_000),
@@ -111,6 +112,17 @@ describe.skipIf(!http)("Next native community against disposable local PostgreSQ
     expect((await request("profile", ids.enrolled, undefined, ids.peer)).status).toBe(409);
     expect((await request("discussion-scope", ids.dual)).status).toBe(403);
     expect((await request("discussion", ids.dual, { action: "mute", channelId: "test", muted: true })).status).toBe(403);
+  }, 180_000);
+
+  test("schedule failures retain their code and follow the request language", async () => {
+    const input = { action: "add-resource", bookingId: key + "-missing", label: "Reference", url: "https://example.com" };
+    for (const [language, message] of [["id", "Jadwal tutorial tidak ditemukan."], ["en", "Scheduled tutorial not found."]] as const) {
+      const response = await request("schedule", ids.enrolled, input, ids.enrolled, language);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        success: false, reason: "BOOKING_NOT_FOUND", error: message, localizedError: message,
+      });
+    }
   }, 180_000);
 
   test("per-course academic access filters inactive and unenrolled courses, with privacy-safe score rows", async () => {

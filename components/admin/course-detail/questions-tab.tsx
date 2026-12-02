@@ -292,7 +292,7 @@ export function QuestionsTab({
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-heading font-bold text-body-sm text-foreground">
-                        Soal #{questionIndex}
+                        {t("courseDetail.questions.questionIndex", { number: questionIndex })}
                       </span>
                       {isReference ? (
                         <Badge variant="outline" className="rounded-md text-body-xs font-normal bg-muted/40 border-border text-foreground">

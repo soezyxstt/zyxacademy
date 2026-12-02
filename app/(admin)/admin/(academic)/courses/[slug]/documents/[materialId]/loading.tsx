@@ -1,8 +1,9 @@
+import { AdminLoadingStatus } from "@/components/admin/loading-status";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function DocumentWorkspaceLoading() {
   return (
-    <div role="status" aria-label="Memuat" className="min-w-0 space-y-(--section-gap)">
+    <AdminLoadingStatus className="min-w-0 space-y-(--section-gap)">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2">
         <Skeleton className="h-4 w-48 max-w-full" />
         <div className="ml-auto flex gap-1.5">
@@ -21,6 +22,6 @@ export default function DocumentWorkspaceLoading() {
           </div>
         ))}
       </div>
-    </div>
+    </AdminLoadingStatus>
   );
 }

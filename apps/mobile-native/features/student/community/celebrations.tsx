@@ -1,3 +1,4 @@
+import { nativeFormatLocale } from "../../../ui-format";
 import Storage from "expo-sqlite/kv-store";
 import { useCallback, useEffect, useState } from "react";
 import { Text, useColorScheme, View } from "react-native";
@@ -100,7 +101,7 @@ function ActiveCelebrations({ transport, locale, navigate }: Parameters<typeof S
     {banner.events.map(event => {
       const name = event.kind === "badge" && event.family ? strings.profileCustomization.families[event.family] : event.rank ? strings.celebration.ranks[event.rank] : "";
       const tier = strings.celebration.tiers[String(event.tier) as keyof typeof strings.celebration.tiers];
-      const detail = event.kind === "badge" ? `${name} · ${tier} · +${new Intl.NumberFormat(locale).format(event.lp ?? 0)} LP` : name;
+      const detail = event.kind === "badge" ? `${name} · ${tier} · +${new Intl.NumberFormat(nativeFormatLocale(locale)).format(event.lp ?? 0)} LP` : name;
       return <Text accessibilityLiveRegion="polite" key={event.id} onLayout={() => banner.shown(event)}
         style={[nativeTypography.bodyRegular, { color: colors.foreground }]}>
         {event.kind === "badge" ? strings.celebration.badgeUnlocked : strings.celebration.rankPromoted}{". "}{detail}

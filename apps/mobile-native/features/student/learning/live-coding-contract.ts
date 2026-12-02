@@ -109,9 +109,11 @@ async function read(request: StudentRequest, path: string, signal: AbortSignal, 
   } finally { response.dispose?.(); }
 }
 
-export async function loadLiveProblem(request: StudentRequest, scope: LiveCodingScope, signal: AbortSignal) {
+export async function loadLiveProblem(request: StudentRequest, scope: LiveCodingScope, signal: AbortSignal, locale?: string) {
+  const query = queryFor(scope);
+  if (locale) query.set("locale", locale);
   const response = problemResponse.parse(await read(request,
-    `/api/coding/problems/${encodeURIComponent(scope.config.problemId)}?${queryFor(scope)}`, signal));
+    `/api/coding/problems/${encodeURIComponent(scope.config.problemId)}?${query}`, signal));
   if (!sameProblem(response.problem, scope) || response.policy.surfaceId !== `live:${scope.roomId}:${scope.index}`) {
     throw new Error("Live problem scope mismatch.");
   }

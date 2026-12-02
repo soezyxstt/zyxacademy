@@ -1,5 +1,6 @@
 "use server";
 
+import type { StudyTranslations } from "@/lib/study/presentation";
 import { db } from "@/db";
 import {
   setFlashcard,
@@ -16,6 +17,7 @@ import { applyFlashcardAdminChange, requireFlashcardCourse, revalidateCourseFlas
 import { legacyFlashcardSetStatus, legacyFlashcardStatus } from "@/lib/academic/flashcard-admin-revisions";
 
 export type AdminFlashcardCard = {
+  translations?: StudyTranslations<"front" | "back" | "explanation"> | null;
   id: string;
   setId: string;
   front: string;
@@ -28,6 +30,7 @@ export type AdminFlashcardCard = {
 };
 
 export type AdminFlashcardSet = {
+  translations?: StudyTranslations<"title"> | null;
   id: string;
   title: string;
   courseId: string;
@@ -106,7 +109,7 @@ export async function getCourseFlashcardsData(
   const canonicalSets = await db
     .select({
       id: setFlashcard.id,
-      title: setFlashcard.title,
+      title: setFlashcard.title, translations: setFlashcard.translations,
       courseId: setFlashcard.mataKuliahId,
       chapterId: setFlashcard.babId,
       status: setFlashcard.status,
@@ -126,7 +129,7 @@ export async function getCourseFlashcardsData(
           .select({
             id: flashcard.id,
             setId: flashcard.setFlashcardId,
-            front: flashcard.front,
+            front: flashcard.front, translations: flashcard.translations,
             back: flashcard.back,
             explanation: flashcard.explanation,
             status: flashcard.status,
@@ -151,7 +154,7 @@ export async function getCourseFlashcardsData(
   const legacySets = await db
     .select({
       id: flashcardSets.id,
-      title: flashcardSets.title,
+      title: flashcardSets.title, translations: flashcardSets.translations,
       courseId: flashcardSets.courseId,
       chapterId: flashcardSets.chapterId,
       status: flashcardSets.status,
@@ -171,7 +174,7 @@ export async function getCourseFlashcardsData(
       .select({
         id: flashcards.id,
         setId: flashcards.setId,
-        front: flashcards.front,
+        front: flashcards.front, translations: flashcards.translations,
         back: flashcards.back,
         explanation: flashcards.explanation,
         status: flashcards.status,
@@ -194,6 +197,7 @@ export async function getCourseFlashcardsData(
         front: card.front,
         back: card.back,
         explanation: card.explanation,
+        translations: card.translations,
         status: legacyFlashcardStatus(card.status),
         createdAt: card.createdAt ?? new Date(),
         updatedAt: card.createdAt ?? new Date(),
@@ -215,6 +219,7 @@ export async function getCourseFlashcardsData(
   const sets: AdminFlashcardSet[] = allSetRows.map((s) => ({
     id: s.id,
     title: s.title,
+    translations: s.translations,
     courseId: s.courseId,
     chapterId: s.chapterId,
     chapterTitle: s.chapterId ? chapterMap.get(s.chapterId) ?? null : null,
@@ -261,13 +266,14 @@ function actionError(error: unknown, fallback: string) {
 }
 
 export async function createFlashcardSetAction(input: {
+  translations?: AdminFlashcardSet["translations"];
   courseSlug: string; courseId: string; babId?: string | null; title: string; status?: "draft" | "published";
 }): Promise<{ success: boolean; setId?: string; error?: string }> {
   const title = input.title.trim();
   if (!title) return { success: false, error: "Judul set flashcard tidak boleh kosong." };
   try {
     const setId = await mutate(input.courseSlug, { kind: "set", method: "create", draft: {
-      title, chapterId: input.babId || null, status: input.status ?? "published", expectedRevision: null,
+      title, translations: input.translations, chapterId: input.babId || null, status: input.status ?? "published", expectedRevision: null,
     } }, input.courseId);
     return { success: true, setId };
   } catch (error) {
@@ -276,13 +282,14 @@ export async function createFlashcardSetAction(input: {
 }
 
 export async function updateFlashcardSetAction(input: {
+  translations?: AdminFlashcardSet["translations"];
   courseSlug: string; setId: string; title: string; babId?: string | null; status: "draft" | "published" | "retired";
 }): Promise<{ success: boolean; error?: string }> {
   const title = input.title.trim();
   if (!title) return { success: false, error: "Judul set flashcard tidak boleh kosong." };
   try {
     await mutate(input.courseSlug, { kind: "set", method: "update", id: input.setId, draft: {
-      title, chapterId: input.babId || null, status: input.status, expectedRevision: null,
+      title, translations: input.translations, chapterId: input.babId || null, status: input.status, expectedRevision: null,
     } });
     return { success: true };
   } catch (error) {
@@ -300,6 +307,7 @@ export async function deleteFlashcardSetAction(input: { courseSlug: string; setI
 }
 
 export async function createFlashcardAction(input: {
+  translations?: AdminFlashcardCard["translations"];
   courseSlug: string; setId: string; front: string; back: string; explanation?: string | null; status?: "draft" | "published";
 }): Promise<{ success: boolean; cardId?: string; error?: string }> {
   const front = input.front.trim();
@@ -307,7 +315,7 @@ export async function createFlashcardAction(input: {
   if (!front || !back) return { success: false, error: "Sisi depan dan belakang kartu tidak boleh kosong." };
   try {
     const cardId = await mutate(input.courseSlug, { kind: "card", method: "create", parentId: input.setId, draft: {
-      targetSetId: input.setId, front, back, explanation: input.explanation?.trim() || null,
+      targetSetId: input.setId, front, back, explanation: input.explanation?.trim() || null, translations: input.translations,
       status: input.status ?? "published", expectedRevision: null,
     } });
     return { success: true, cardId };
@@ -317,6 +325,7 @@ export async function createFlashcardAction(input: {
 }
 
 export async function updateFlashcardAction(input: {
+  translations?: AdminFlashcardCard["translations"];
   courseSlug: string; id: string; setId?: string; front: string; back: string; explanation?: string | null;
   status: "draft" | "published" | "retired";
 }): Promise<{ success: boolean; error?: string }> {
@@ -325,7 +334,7 @@ export async function updateFlashcardAction(input: {
   if (!front || !back) return { success: false, error: "Sisi depan dan belakang kartu tidak boleh kosong." };
   try {
     await mutate(input.courseSlug, { kind: "card", method: "update", id: input.id, draft: {
-      targetSetId: input.setId || undefined, front, back, explanation: input.explanation?.trim() || null,
+      targetSetId: input.setId || undefined, front, back, explanation: input.explanation?.trim() || null, translations: input.translations,
       status: input.status, expectedRevision: null,
     } });
     return { success: true };

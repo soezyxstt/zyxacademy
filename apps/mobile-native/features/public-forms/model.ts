@@ -17,6 +17,7 @@ export type PublicQuestion = {
   imageUrl?: string;
   required?: boolean;
   options?: string[];
+  optionLabels?: Record<string, string>;
   otherOption?: { enabled: boolean; label: string };
   scaleLow?: number;
   scaleHigh?: number;
@@ -24,6 +25,8 @@ export type PublicQuestion = {
   scaleHighLabel?: string;
   gridRows?: string[];
   gridColumns?: string[];
+  gridRowLabels?: Record<string, string>;
+  gridColumnLabels?: Record<string, string>;
   maxFileSizeMb?: number;
   allowedFileTypes?: FormFileMime[];
 };
@@ -82,6 +85,14 @@ function text(input: unknown) {
   return typeof input === "string" ? input : undefined;
 }
 
+function labelMap(input: unknown): Record<string, string> | undefined {
+  const value = record(input);
+  if (!value) return undefined;
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] =>
+    typeof entry[1] === "string",
+  ));
+}
+
 function parseQuestion(input: unknown): PublicQuestion | null {
   const item = record(input);
   const type = item?.type as QuestionType | undefined;
@@ -91,10 +102,12 @@ function parseQuestion(input: unknown): PublicQuestion | null {
   return {
     type, title: item.title, description: text(item.description), imageUrl: text(item.imageUrl), required: item.required === true,
     options: stringSet(item.options), otherOption: other ? { enabled: other.enabled === true, label: text(other.label) ?? "" } : undefined,
+    optionLabels: labelMap(item.optionLabels),
     scaleLow: Number.isInteger(item.scaleLow) && Number(item.scaleLow) >= 0 && Number(item.scaleLow) <= 1 ? Number(item.scaleLow) : undefined,
     scaleHigh: Number.isInteger(item.scaleHigh) && Number(item.scaleHigh) >= 2 && Number(item.scaleHigh) <= 10 ? Number(item.scaleHigh) : undefined,
     scaleLowLabel: text(item.scaleLowLabel), scaleHighLabel: text(item.scaleHighLabel),
     gridRows: stringSet(item.gridRows), gridColumns: stringSet(item.gridColumns),
+    gridRowLabels: labelMap(item.gridRowLabels), gridColumnLabels: labelMap(item.gridColumnLabels),
     maxFileSizeMb: typeof item.maxFileSizeMb === "number" ? item.maxFileSizeMb : undefined,
     allowedFileTypes: item.allowedFileTypes === undefined ? undefined : FORM_FILE_MIMES.filter(mime => allowed?.includes(mime)),
   };

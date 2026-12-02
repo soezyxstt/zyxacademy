@@ -45,7 +45,7 @@ Keep review records outside the bundle ZIP with `PASS`, `FAIL`, `NOT_APPLICABLE`
 - **Task:**
   1. Audit all 8 criteria above with concrete block/section anchors (`targetType: "document" | "section" | "block" | "visual"`, `targetId`).
   2. Perform the full mathematical derivation audit (`product/derivation-audit`).
-  3. Scan all learner-visible strings for leaked internal IDs (`idea-`, `source-`, `ex-`, `ls-`, `blk-`, `sec-`), untranslated raw English fragments where Indonesian is expected, or broken LaTeX delimiters.
+  3. Scan all learner-visible strings for leaked internal IDs (`idea-`, `source-`, `ex-`, `ls-`, `blk-`, `sec-`), untranslated raw English fragments where Indonesian is expected, or broken LaTeX delimiters. Compare changed translations with the canonical source claims, notation, learner tasks and answers. Verify supported prose coverage for new bilingual work.
   4. Check authored formulas, graph models, axis quantities, annotations, diagram relations and table values against their meaning and source. Verify signs, powers of ten, chemistry coefficients, units, domain bounds and rounding. Recompute supported examples and boundary cases independently. Do not claim a general proof from sampled values. Record editorial reader results for the final checksum at 380 px and 1536 px, including both views, controls and fallback, outside the bundle. Mark unavailable runtime checks NOT_TESTED; the review tool has no browser gate.
 
 ### 2.2 Student POV Subagent Pass

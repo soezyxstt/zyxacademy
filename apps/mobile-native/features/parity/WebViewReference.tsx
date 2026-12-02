@@ -1,3 +1,4 @@
+import { useNativeUiLocale } from "../../auth/use-account-context";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { WebView, type WebViewProps } from "react-native-webview";
@@ -10,6 +11,7 @@ export function Reference({ uri, injectedJavaScript, onMessage, onFailed }: {
   onMessage?: WebViewProps["onMessage"];
   onFailed?: () => void;
 }) {
+  const locale = useNativeUiLocale();
   const [failed, setFailed] = useState(false);
   const fail = () => {
     setFailed(true);
@@ -17,7 +19,7 @@ export function Reference({ uri, injectedJavaScript, onMessage, onFailed }: {
   };
   return failed ? (
     <View style={styles.error}>
-      <Text testID="mobile-webview-reference-error">Fixture WebView gagal dimuat.</Text>
+      <Text testID="mobile-webview-reference-error">{locale === "id" ? "Referensi WebView gagal dimuat." : "Could not load the WebView reference."}</Text>
     </View>
   ) : (
     <WebView

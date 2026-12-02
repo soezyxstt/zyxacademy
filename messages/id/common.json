@@ -93,5 +93,65 @@
     "signOutFailed": "Gagal keluar. Coba lagi.",
     "browserFallback": "Lanjut lewat browser",
     "nativeUnavailable": "Login Google belum tersedia di aplikasi ini. Lanjut lewat browser."
+  },
+  "deviceSessions": {
+    "signedOut": "Perangkat telah keluar",
+    "signOutFailed": "Perangkat belum berhasil dikeluarkan",
+    "title": "Perangkat yang masuk",
+    "description": "Lihat sesi yang masih aktif dan keluarkan perangkat yang tidak lagi Anda gunakan.",
+    "loadFailed": "Daftar perangkat gagal dimuat.",
+    "retry": "Coba lagi",
+    "loading": "Memuat perangkat…",
+    "unknown": "Perangkat tidak dikenal",
+    "current": "Perangkat ini",
+    "signedInAt": "Masuk {date}",
+    "renewedAt": "Sesi diperbarui {date}",
+    "confirm": "Keluarkan perangkat ini?",
+    "cancel": "Batal",
+    "signOut": "Keluarkan",
+    "signOutDevice": "Keluarkan perangkat"
+  },
+  "appUpdate": {
+    "unknownVersion": "Versi tidak diketahui",
+    "available": "Pembaruan tersedia",
+    "availableAnnouncement": "Pembaruan aplikasi tersedia",
+    "statusLabel": "Status pembaruan aplikasi",
+    "checkFailed": "Gagal memeriksa pembaruan",
+    "connectionHint": "Periksa koneksi lalu coba lagi.",
+    "noRelease": "Belum ada paket rilis untuk kanal ini.",
+    "versionReady": "Zyx Academy {version} siap dipasang.",
+    "notificationTitle": "Pembaruan Zyx Academy tersedia",
+    "notificationBody": "Versi {version} siap dipasang.",
+    "alreadyCurrent": "Aplikasi sudah versi terbaru",
+    "restartStatus": "Memasang pembaruan",
+    "restartDetail": "Memasang pembaruan dan memulai ulang aplikasi…",
+    "newVersion": "Versi baru: <strong>{version}</strong>",
+    "downloadProgress": "Mengunduh pembaruan ({percent, number}%)",
+    "downloading": "Mengunduh pembaruan…",
+    "restarting": "Memulai ulang…",
+    "apply": "Perbarui",
+    "check": "Periksa",
+    "checkUpdates": "Periksa pembaruan",
+    "retry": "Coba lagi",
+    "installer": "Unduh installer",
+    "channels": {
+      "nightly": "Nightly",
+      "stable": "Stabil"
+    },
+    "status": {
+      "idle": "Pembaruan aplikasi",
+      "checking": "Memeriksa pembaruan…",
+      "update_available": "Pembaruan tersedia",
+      "up_to_date": "Aplikasi terbaru",
+      "no_release": "Belum ada rilis",
+      "error": "Gagal memeriksa pembaruan"
+    },
+    "errors": {
+      "check": "Gagal memeriksa pembaruan. Periksa koneksi lalu coba lagi.",
+      "permission": "Izinkan pemasangan aplikasi dari Zyx Academy di setelan, lalu tekan Perbarui lagi.",
+      "replace": "Tutup Zyx Academy, lalu ganti AppImage lama dengan berkas di {path}.",
+      "manual": "Versi ini memerlukan pembaruan manual. Unduh dan jalankan installer terbaru.",
+      "install": "Pembaruan gagal. Coba lagi."
+    }
   }
 }

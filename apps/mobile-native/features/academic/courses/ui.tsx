@@ -7,6 +7,7 @@ import { Skeleton } from "../../../components/Skeleton";
 import { nativeTypography } from "../../../typography";
 import { SharedDialog, type SharedDialogProps } from "../../shared-ui/overlays";
 import { NavigationIcon } from "../../shared-ui/navigation-icons";
+import { useAcademicCopy } from "../locale";
 
 type Theme = keyof typeof nativeColors;
 export const CourseTheme = createContext<Theme>("light");
@@ -108,6 +109,7 @@ export function Picker({ label, options, selected, onSelect, testID, compact = f
   selected: string; onSelect(id: string): void; testID?: string; compact?: boolean; disabled?: boolean;
 }) {
   const theme = useContext(CourseTheme);
+  const localize = useAcademicCopy();
   const [open, setOpen] = useState(false);
   const selection = options.find((item) => item.id === selected)?.label ?? label;
   return (
@@ -125,7 +127,7 @@ export function Picker({ label, options, selected, onSelect, testID, compact = f
       {open && !disabled ? (
         <View accessibilityLabel={label} style={layout.compact}>
           {options.map((item) => (
-            <DataRow key={item.id} title={item.label} detail={item.id === selected ? "Dipilih" : undefined}
+            <DataRow key={item.id} title={item.label} detail={item.id === selected ? localize("Dipilih", "Selected") : undefined}
               testID={testID && `${testID}-${item.id || "all"}`}
               onPress={() => { onSelect(item.id); setOpen(false); }} />
           ))}
@@ -142,8 +144,9 @@ type CourseDialogProps = Pick<SharedDialogProps, "title" | "children" | "dismiss
 
 export function CourseDialog({ title, open = true, onClose, children, dismissDisabled, testID }: CourseDialogProps) {
   const theme = useContext(CourseTheme);
+  const localize = useAcademicCopy();
   return (
-    <SharedDialog open={open} onDismiss={onClose} title={title} closeLabel="Tutup" theme={theme}
+    <SharedDialog open={open} onDismiss={onClose} title={title} closeLabel={localize("Tutup", "Close")} theme={theme}
       dismissOnBackdrop={false} dismissDisabled={dismissDisabled} testID={testID}>
       {children}
     </SharedDialog>
@@ -192,18 +195,20 @@ export function DataRow({ title, description, detail, onPress, testID, expanded 
 }
 
 export function CourseStatus({ label, retry, error = false }: { label: string; retry?(): void; error?: boolean }) {
+  const localize = useAcademicCopy();
   return (
     <View style={[layout.group, { alignItems: "flex-start", paddingVertical: 8 }]} accessibilityLiveRegion="polite">
       <Ink tone={error ? "error" : "muted"}>{label}</Ink>
-      {retry ? <Action label="Coba lagi" onPress={retry} testID="course-retry" /> : null}
+      {retry ? <Action label={localize("Coba lagi", "Try again")} onPress={retry} testID="course-retry" /> : null}
     </View>
   );
 }
 
 export function PendingCourses() {
+  const localize = useAcademicCopy();
   const theme = useContext(CourseTheme);
   return (
-    <View accessible accessibilityLabel="Memuat mata kuliah" accessibilityState={{ busy: true }} style={layout.group}>
+    <View accessible accessibilityLabel={localize("Memuat mata kuliah", "Loading courses")} accessibilityState={{ busy: true }} style={layout.group}>
       <Skeleton theme={theme} style={{ width: 168, height: 26 }} />
       <Skeleton theme={theme} style={{ width: "100%", height: 44 }} />
       <Skeleton theme={theme} style={{ width: "100%", height: 44 }} />

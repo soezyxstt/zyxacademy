@@ -1,5 +1,6 @@
 "use server";
 
+import { getScheduleActionCopy } from "@/lib/schedule/action-feedback";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { and, eq, inArray } from "drizzle-orm";
@@ -98,11 +99,12 @@ export async function addTutorSlotWithNotesAction(
     } catch (error) {
       console.error("Failed to persist tutor slot notes", error);
       await deleteTutorSlotAction({ slotId: result.slotId }).catch(() => undefined);
+      const copy = await getScheduleActionCopy();
       return {
         success: false as const,
         error: isMissingTutorSlotNotesTable(error)
-          ? "Schema catatan slot belum tersedia pada database. Slot dibatalkan agar data tidak tersimpan setengah."
-          : "Slot tidak disimpan karena catatan tutor gagal disimpan. Coba lagi.",
+          ? copy.slotNotesUnavailable
+          : copy.saveSlotNotesFailed,
         reason: isMissingTutorSlotNotesTable(error)
           ? "SCHEDULE_SCHEMA_NOT_READY"
           : "SLOT_NOTES_PERSIST_FAILED",
@@ -116,11 +118,12 @@ export async function addTutorSlotWithNotesAction(
     } catch (error) {
       console.error("Failed to persist tutor slot courses", error);
       await deleteTutorSlotAction({ slotId: result.slotId }).catch(() => undefined);
+      const copy = await getScheduleActionCopy();
       return {
         success: false as const,
         error: isMissingTutorSlotCoursesTable(error)
-          ? "Schema pilihan mata kuliah slot belum tersedia pada database. Slot dibatalkan agar pembatasan tidak terlewat."
-          : "Slot tidak disimpan karena pilihan mata kuliah gagal disimpan. Coba lagi.",
+          ? copy.slotCoursesUnavailableOnCreate
+          : copy.saveSlotCoursesFailed,
         reason: isMissingTutorSlotCoursesTable(error)
           ? "SCHEDULE_SCHEMA_NOT_READY"
           : "SLOT_COURSES_PERSIST_FAILED",
@@ -154,11 +157,12 @@ export async function updateTutorSlotWithNotesAction(
         return result;
       }
       console.error("Failed to update tutor slot courses", error);
+      const copy = await getScheduleActionCopy();
       return {
         success: false as const,
         error: isMissingTutorSlotCoursesTable(error)
-          ? "Schema pilihan mata kuliah slot belum tersedia pada database."
-          : "Pilihan mata kuliah slot gagal diperbarui. Coba lagi.",
+          ? copy.slotCoursesUnavailableOnUpdate
+          : copy.updateSlotCoursesFailed,
         reason: isMissingTutorSlotCoursesTable(error)
           ? "SCHEDULE_SCHEMA_NOT_READY"
           : "SLOT_COURSES_PERSIST_FAILED",

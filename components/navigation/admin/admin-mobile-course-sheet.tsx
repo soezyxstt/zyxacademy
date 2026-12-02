@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { useTranslations } from "@/lib/i18n/client";
 import { hapticMedium } from "@/lib/native/haptics";
 import { closeDialogsThen } from "@/hooks/use-dialog-history";
 import type { AdminCourseSummary } from "./admin-nav-model";
@@ -36,6 +37,7 @@ export function AdminMobileCourseSheet({
   activeCourseSlug,
   onSelectCourse,
 }: AdminMobileCourseSheetProps) {
+  const t = useTranslations("learning");
   const [query, setQuery] = useState("");
 
   const filteredCourses = useMemo(() => {
@@ -89,7 +91,7 @@ export function AdminMobileCourseSheet({
                 variant="ghost"
                 size="icon-sm"
                 onClick={() => setQuery("")}
-                aria-label="Clear search"
+                aria-label={t("catalog.clearSearch")}
                 className="absolute right-1 size-9 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
               >
                 <X className="size-4" aria-hidden="true" />

@@ -5,6 +5,9 @@ import { customForms, customFormResponses } from "@/db/schema";
 import { eq, or, isNull, and } from "drizzle-orm";
 import { findFullFormEntry, findShortFormEntry } from "@/lib/forms/short-entry";
 import { describeFormClosure, expectsFormWriteSession, formWriteSessionError, getFormClosure, getFormClosedReason, getFormRespondentError, matchesFormWriteSession } from "@/lib/forms/response-policy";
+import { getAppLocale } from "@/lib/i18n/server";
+import { normalizeLocale } from "@/lib/i18n/locale";
+import { presentPublicForm } from "@/lib/forms/translations";
 
 export async function GET(
   req: Request,
@@ -12,17 +15,20 @@ export async function GET(
 ) {
   try {
     const { idOrSlug } = await params;
-    const short = new URL(req.url).searchParams.get("entry") === "short";
+    const query = new URL(req.url).searchParams;
+    const short = query.get("entry") === "short";
     const entry = short ? await findShortFormEntry(idOrSlug) : null;
     if (entry?.kind === "meeting") {
       return NextResponse.json({ success: true, destination: "meeting", meetingUri: entry.meetingUri });
     }
-    const form = short ? entry?.form : await findFullFormEntry(idOrSlug);
+    const row = short ? entry?.form : await findFullFormEntry(idOrSlug);
 
-    if (!form) {
+    if (!row) {
       return NextResponse.json({ error: "Formulir tidak ditemukan atau telah dihapus." }, { status: 404 });
     }
 
+    const locale = normalizeLocale(query.get("locale")) ?? await getAppLocale();
+    const form = presentPublicForm(row, locale);
     const closure = getFormClosure(form.settings || {});
     if (closure) {
       return NextResponse.json({ success: false, form, isClosed: true, closure, closedReason: describeFormClosure(closure) });

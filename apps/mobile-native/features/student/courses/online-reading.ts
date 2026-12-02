@@ -5,7 +5,7 @@ import type { StudentRequest, StudentResponse } from "../contracts";
 type Target = { courseId: string; materialId: string; kind: ReadingContent["kind"]; section?: string };
 
 export class OnlineReadingError extends Error {
-  constructor(readonly status: number) { super("Unable to read this material."); }
+  constructor(readonly status: number, readonly feedback?: string) { super("Unable to read this material."); }
 }
 
 const path = "/api/native/student/reading";

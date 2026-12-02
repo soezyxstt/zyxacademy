@@ -9,13 +9,14 @@ test("session identity and locale come from the injected session even on retry",
     expect(path).toBe("/api/native/student/courses?view=catalog");
     const headers = new Headers(init?.headers);
     expect(headers.get("x-app-locale")).toBe("id");
+    expect(headers.get("Accept-Language")).toBe("id");
     expect(init?.redirect).toBe("error");
     expect(headers.get("content-type")).toBe("application/json");
     seen.push(headers.get("x-student-id")!);
     return new Response(null, { status: 204 });
   });
   for (let i = 0; i < 2; ++i) await request("/api/native/student/courses?view=catalog", {
-    headers: { "x-student-id": "different-learner", "content-type": "application/json" },
+    headers: { "x-student-id": "different-learner", "content-type": "application/json", "Accept-Language": "en" },
   });
   expect(seen).toEqual(["learner", "learner"]);
 });

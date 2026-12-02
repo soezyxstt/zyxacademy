@@ -48,15 +48,6 @@ import { queryKeys } from "@/lib/query/keys";
 import { useQueryAccountId } from "@/hooks/use-query-account";
 import type { LockedCourseInfo } from "@/lib/admin/course-identity";
 
-const TYPE_LABELS: Record<string, string> = {
-  all: "Semua",
-  diktat: "Diktat",
-  article: "Artikel",
-  flashcard: "Flashcard",
-  question: "Soal",
-  blueprint: "Blueprint",
-};
-
 const TYPE_ICONS: Record<string, typeof FileText> = {
   diktat: FileText,
   article: BookOpen,
@@ -117,27 +108,27 @@ function ProductCatalogContent({ courseLabels = {}, lockedCourse, userId }: Prop
         <Tabs value={activeType} onValueChange={setActiveType} className="basis-64 grow">
           <TabsList variant="inline">
             <TabsTrigger value="all">
-              Semua
+              {t("type.all")}
             </TabsTrigger>
             <TabsTrigger value="diktat">
               <FileText className="size-3.5" />
-              Diktat
+              {t("type.diktat")}
             </TabsTrigger>
             <TabsTrigger value="article">
               <BookOpen className="size-3.5" />
-              Artikel
+              {t("type.article")}
             </TabsTrigger>
             <TabsTrigger value="flashcard">
               <Layers className="size-3.5" />
-              Flashcard
+              {t("type.flashcard")}
             </TabsTrigger>
             <TabsTrigger value="question">
               <HelpCircle className="size-3.5" />
-              Soal
+              {t("type.question")}
             </TabsTrigger>
             <TabsTrigger value="blueprint">
               <FileCheck2 className="size-3.5" />
-              Blueprint
+              {t("type.blueprint")}
             </TabsTrigger>
           </TabsList>
         </Tabs>
@@ -150,7 +141,7 @@ function ProductCatalogContent({ courseLabels = {}, lockedCourse, userId }: Prop
               value={searchQuery}
               onSearch={setSearchQuery}
               onClear={() => setSearchQuery("")}
-              placeholder="Cari judul produk..."
+              placeholder={t("search")}
             />
           </div>
 
@@ -159,10 +150,10 @@ function ProductCatalogContent({ courseLabels = {}, lockedCourse, userId }: Prop
             <div className="min-w-[180px] shrink-0">
               <Select value={selectedCourse} onValueChange={setSelectedCourse}>
                 <SelectTrigger className="h-8 text-body-sm">
-                  <SelectValue placeholder="Semua mata kuliah" />
+                  <SelectValue placeholder={t("allCourses")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Semua mata kuliah</SelectItem>
+                  <SelectItem value="all">{t("allCourses")}</SelectItem>
                   {uniqueCourseIds.map((cid) => (
                     <SelectItem key={cid} value={cid}>
                       {courseLabels[cid] || cid}
@@ -182,7 +173,7 @@ function ProductCatalogContent({ courseLabels = {}, lockedCourse, userId }: Prop
             className="h-8 shrink-0 gap-1.5 text-body-xs"
           >
             <RefreshCw className={`size-3.5 ${isFetching ? "animate-spin" : ""}`} />
-            Segarkan
+            {t("refresh")}
           </Button>
         </div>
       </div>
@@ -195,8 +186,8 @@ function ProductCatalogContent({ courseLabels = {}, lockedCourse, userId }: Prop
       ) : items.length === 0 ? (
         <AdminEmptyState
           icon={LayoutGrid}
-          title="Belum ada produk"
-          description="Terbitkan produk dari Review materi."
+          title={t("empty")}
+          description={t("emptyHelp")}
         />
       ) : (
         <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
@@ -215,7 +206,7 @@ function ProductCatalogContent({ courseLabels = {}, lockedCourse, userId }: Prop
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="outline" className="gap-1 text-[11px]">
                       <IconComponent className="size-3" />
-                      {TYPE_LABELS[item.productType] || item.productType}
+                      {t(`type.${item.productType}`)}
                     </Badge>
                     <StatusBadge tone={item.status === "published" ? "success" : "muted"}>
                       {item.status}
@@ -227,7 +218,7 @@ function ProductCatalogContent({ courseLabels = {}, lockedCourse, userId }: Prop
                           item.fileKey ? "bg-status-success/15 text-status-success" : "text-muted-foreground"
                         }`}
                       >
-                        {item.fileKey ? "PDF Siap" : "Belum ada PDF"}
+                        {t(item.fileKey ? "pdfReady" : "noPdf")}
                       </Badge>
                     )}
                   </div>
@@ -262,7 +253,7 @@ function ProductCatalogContent({ courseLabels = {}, lockedCourse, userId }: Prop
                     className="h-8 gap-1.5 text-body-xs"
                   >
                     <Eye className="size-3.5" />
-                    Pratinjau
+                    {t("preview")}
                   </Button>
                 </div>
               </article>
@@ -279,7 +270,7 @@ function ProductCatalogContent({ courseLabels = {}, lockedCourse, userId }: Prop
               <SheetHeader className="border-b border-border pb-3 text-left">
                 <div className="flex items-center gap-2">
                   <Badge variant="outline" className="text-body-xs">
-                    {TYPE_LABELS[previewItem.productType] || previewItem.productType}
+                    {t(`type.${previewItem.productType}`)}
                   </Badge>
                   <span className="text-body-xs font-mono text-muted-foreground">{previewItem.id}</span>
                 </div>

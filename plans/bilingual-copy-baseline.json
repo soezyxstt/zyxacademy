@@ -1,0 +1,452 @@
+{
+  "app/(admin)/admin/(content)/ast-inspector/ast-inspector-client.tsx": {
+    "jsx:child canonical-markdown.md": 1
+  },
+  "app/(admin)/admin/(eval)/questions/questions-client.tsx": {
+    "button:value generated": 3,
+    "button:value published": 3
+  },
+  "app/(admin)/admin/(eval)/quiz-insights/[id]/_components/quiz-attempts-spreadsheet.tsx": {
+    "jsx:child Q": 1
+  },
+  "app/(admin)/admin/meet/page.tsx": {
+    "jsx:child {…}/f/{…}": 2
+  },
+  "app/(admin)/admin/ops/analytics/analytics-client.tsx": {
+    "jsx:label AI Gateway": 1
+  },
+  "app/(admin)/admin/ops/models/models-client.tsx": {
+    "jsx:child Ops AI": 1
+  },
+  "app/(admin)/admin/page.tsx": {
+    "jsx:title Admin": 1
+  },
+  "app/(marketing)/about/about-client.tsx": {
+    "jsx:child Adi Haditya Nursyam": 1,
+    "jsx:child LinkedIn": 1,
+    "jsx:child Instagram": 1
+  },
+  "app/(student)/calendar/calendar-agenda-client.tsx": {
+    "jsx:child Google Meet": 1
+  },
+  "app/(student)/courses/[id]/my-results/[submissionId]/review-client.tsx": {
+    "jsx:child essential": 1,
+    "feedback:state essential": 2
+  },
+  "app/(student)/courses/tutorial-pka/_components/registration-form.tsx": {
+    "jsx:placeholder FTMD": 1
+  },
+  "app/layout.tsx": {
+    "jsx:child window.dataLayer = window.dataLayer || []; function gtag(){dataLayer.push(arguments);} gtag('js', new Date()); gtag('config', 'G-ENY8EJ44WD');": 1
+  },
+  "apps/mobile-native/app/internal/files.tsx": {
+    "jsx:child KiB": 1
+  },
+  "apps/mobile-native/app/internal/parity-capture.tsx": {
+    "jsx:child WebView": 1
+  },
+  "apps/mobile-native/app/mcp/connections.tsx": {
+    "jsx:child Reload to check which connections are active.": 1,
+    "jsx:child Muat ulang untuk memeriksa koneksi yang masih aktif.": 1
+  },
+  "apps/mobile-native/components/Badge.tsx": {
+    "jsx:child Beta": 1
+  },
+  "apps/mobile-native/diagnostics/public-pages/meet/[caseId].tsx": {
+    "feedback:alert Browser": 1
+  },
+  "apps/mobile-native/features/academic/administration/communications.tsx": {
+    "jsx:label Edit": 1
+  },
+  "apps/mobile-native/features/academic/administration/idea-bundle-workspace.tsx": {
+    "jsx:label LaTeX": 1,
+    "jsx:label Edit Idea": 1
+  },
+  "apps/mobile-native/features/academic/administration/live-screen.tsx": {
+    "select:label Status": 2
+  },
+  "apps/mobile-native/features/academic/administration/management.tsx": {
+    "select:label Status": 3,
+    "select:label Semester": 1
+  },
+  "apps/mobile-native/features/academic/administration/schedules.tsx": {
+    "select:label Status": 1
+  },
+  "apps/mobile-native/features/academic/administration/study-group-editor.tsx": {
+    "select:label Status": 1,
+    "select:label Semester": 1
+  },
+  "apps/mobile-native/features/academic/administration/tutorial-operations-editor.tsx": {
+    "select:label Tutor": 1
+  },
+  "apps/mobile-native/features/academic/assessment/editor.tsx": {
+    "jsx:placeholder 2026-11-30T09:00+07:00": 1
+  },
+  "apps/mobile-native/features/academic/assessment/grading.tsx": {
+    "select:label Status": 1
+  },
+  "apps/mobile-native/features/academic/assessment/quizzes.tsx": {
+    "jsx:label Edit": 2
+  },
+  "apps/mobile-native/features/academic/assessment/tryouts.tsx": {
+    "jsx:label Edit": 2,
+    "select:label Status": 1
+  },
+  "apps/mobile-native/features/academic/courses/content.tsx": {
+    "jsx:label Edit": 1
+  },
+  "apps/mobile-native/features/academic/courses/leaderboard.tsx": {
+    "jsx:title Email": 1
+  },
+  "apps/mobile-native/features/academic/courses/live-bundle-intake.tsx": {
+    "jsx:label Idea Bundle": 1,
+    "jsx:label Product Bundle": 1
+  },
+  "apps/mobile-native/features/academic/courses/live-quiz-attempts.tsx": {
+    "select:label Status": 1
+  },
+  "apps/mobile-native/features/academic/courses/live-sections.tsx": {
+    "jsx:title Status": 1
+  },
+  "apps/mobile-native/features/academic/courses/media.tsx": {
+    "jsx:label Edit video": 1
+  },
+  "apps/mobile-native/features/academic/tutor/connected.tsx": {
+    "jsx:title Video": 1,
+    "jsx:title Playlist": 1
+  },
+  "apps/mobile-native/features/academic/tutor/content.tsx": {
+    "jsx:title Video": 1,
+    "jsx:title Playlist": 1
+  },
+  "apps/mobile-native/features/academic/tutor/discussion-mentions.tsx": {
+    "button:child @Zyra": 1
+  },
+  "apps/mobile-native/features/academic/tutor/discussion-message-actions.tsx": {
+    "button:child Edit": 1
+  },
+  "apps/mobile-native/features/academic/tutor/index.tsx": {
+    "jsx:title Video": 1
+  },
+  "apps/mobile-native/features/academic/tutor/legacy-materials.tsx": {
+    "accessibility:accessibilityLabel Edit {…}": 1,
+    "button:child Edit": 1
+  },
+  "apps/mobile-native/features/course-video/CourseVideoDialog.tsx": {
+    "jsx:child Could not play this video.": 1,
+    "jsx:child Video tidak dapat diputar.": 1,
+    "button:child Try again": 1,
+    "button:child Coba lagi": 1,
+    "button:child Use alternate source": 1,
+    "button:child Gunakan sumber cadangan": 1,
+    "accessibility:accessibilityLabel Loading video": 1,
+    "accessibility:accessibilityLabel Memuat video": 1,
+    "button:child Watch on YouTube": 1,
+    "button:child Tonton di YouTube": 1
+  },
+  "apps/mobile-native/features/operations/management/blog.tsx": {
+    "jsx:title Blog": 1,
+    "jsx:child Status": 1
+  },
+  "apps/mobile-native/features/operations/management/forms.tsx": {
+    "jsx:placeholder 2026-12-01T09:00:00+07:00": 1,
+    "jsx:placeholder 2026-12-01T16:00:00+07:00": 1
+  },
+  "apps/mobile-native/features/operations/management/media.tsx": {
+    "jsx:title Media": 1
+  },
+  "apps/mobile-native/features/operations/management/meet-setup-help.tsx": {
+    "jsx:child https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/meetings.space.created": 1,
+    "jsx:child OAuth Playground": 1
+  },
+  "apps/mobile-native/features/operations/management/pricing.tsx": {
+    "jsx:child Voucher": 1,
+    "jsx:placeholder 2026-12-31T23:59:59+07:00": 1,
+    "jsx:title Platform": 1,
+    "jsx:title Tutorial": 1
+  },
+  "apps/mobile-native/features/operations/management/tools.tsx": {
+    "jsx:title Meet": 1,
+    "jsx:child Status": 1
+  },
+  "apps/mobile-native/features/operations/monitoring/analytics.tsx": {
+    "jsx:label Gateway": 1
+  },
+  "apps/mobile-native/features/operations/monitoring/diagnostics.tsx": {
+    "jsx:child {…} · v{…}": 1
+  },
+  "apps/mobile-native/features/operations/monitoring/tutor-activity.tsx": {
+    "jsx:placeholder YYYY-MM-DD": 2
+  },
+  "apps/mobile-native/features/operations/ops-ai/OpsAiWorkspace.tsx": {
+    "jsx:title Zyx Ops AI": 1
+  },
+  "apps/mobile-native/features/operations/public/content.tsx": {
+    "accessibility:accessibilityLabel LinkedIn, {…}": 1,
+    "jsx:child LinkedIn": 1,
+    "accessibility:accessibilityLabel Instagram, {…}": 1,
+    "jsx:child Instagram": 1
+  },
+  "apps/mobile-native/features/operations/public/landing-learning.tsx": {
+    "jsx:child 2. {…} [x²]₀¹ = 1 − 0 = 1.": 1,
+    "jsx:child ∫₀¹ 2x dx = [x²]₀¹ = 1² − 0² = 1.": 1
+  },
+  "apps/mobile-native/features/public-forms/fields.tsx": {
+    "jsx:child MB": 1
+  },
+  "apps/mobile-native/features/public-forms/screen.tsx": {
+    "jsx:title Google Meet": 1
+  },
+  "apps/mobile-native/features/shared-ui/NavigationCases.tsx": {
+    "jsx:label Web Analytics": 1
+  },
+  "apps/mobile-native/features/solutions/epsilon-graph.tsx": {
+    "jsx:child L": 1,
+    "jsx:child ε = {…} · δ = {…}": 1,
+    "jsx:child x = {…} · f(x) = {…} |x − c| = {…} · |f(x) − L| = {…}": 1
+  },
+  "apps/mobile-native/features/student/community/achievements.tsx": {
+    "jsx:child LP": 3
+  },
+  "apps/mobile-native/features/student/community/calendar.tsx": {
+    "button:child Google Meet": 1
+  },
+  "apps/mobile-native/features/student/community/celebrations.tsx": {
+    "jsx:child {…} · {…} · +{…} LP": 1
+  },
+  "apps/mobile-native/features/student/community/ranking.tsx": {
+    "select:option Global": 1
+  },
+  "apps/mobile-native/features/student/community/settings.tsx": {
+    "select:option Bahasa Indonesia": 1,
+    "select:option English": 1
+  },
+  "apps/mobile-native/features/student/CourseMarkdown.tsx": {
+    "jsx:label Image unavailable": 1,
+    "jsx:label Gambar belum dapat dimuat": 1,
+    "jsx:child Open the lesson on the web to view this video.": 1,
+    "jsx:child Buka materi di web untuk melihat video ini.": 1
+  },
+  "apps/mobile-native/features/student/courses/dashboard-extra.tsx": {
+    "jsx:child {…} XP": 1,
+    "jsx:child {…} LP": 1
+  },
+  "apps/mobile-native/features/student/courses/dashboard-overview.tsx": {
+    "jsx:child Premium": 1
+  },
+  "apps/mobile-native/features/student/courses/PdfThumbnailGrid.tsx": {
+    "button:child Previous previews": 1,
+    "button:child Pratinjau sebelumnya": 1,
+    "button:child More previews": 1,
+    "button:child Pratinjau berikutnya": 1,
+    "jsx:child Preview unavailable": 1,
+    "jsx:child Pratinjau tidak tersedia": 1
+  },
+  "apps/mobile-native/features/student/zyra/CanvasPlot.tsx": {
+    "jsx:child {…} · x = {…}, y = {…}": 1,
+    "jsx:child / y": 1
+  },
+  "components/admin/academic-schedules-dashboard.tsx": {
+    "jsx:child Tutor": 1
+  },
+  "components/admin/course-detail/admin-upload-document-dialog.tsx": {
+    "select:option UP": 1,
+    "select:option LTM": 1,
+    "select:option KBF": 1
+  },
+  "components/admin/course-detail/batch-upload-dialog.tsx": {
+    "jsx:child B": 1
+  },
+  "components/admin/google-setup-help.tsx": {
+    "jsx:child OAuth Playground": 1
+  },
+  "components/admin/idea-bundle-v2-panel.tsx": {
+    "jsx:title Source Pack + Idea": 1
+  },
+  "components/admin/media-library.tsx": {
+    "jsx:child : media/": 1
+  },
+  "components/admin/ops-ai/ops-ai-panel.tsx": {
+    "jsx:child Zyx Ops AI": 2
+  },
+  "components/admin/ops-ai/ops-ai-trigger.tsx": {
+    "jsx:child Cmd+/": 1,
+    "feedback:state Cmd+/": 1,
+    "feedback:state Ctrl+/": 1,
+    "jsx:child Zyx Ops AI": 2
+  },
+  "components/course/assessment-ui-sdk/simulation-shell.tsx": {
+    "jsx:child t =": 1
+  },
+  "components/course/course-pricing-label.tsx": {
+    "jsx:child {…} ({…} WIB)": 1,
+    "jsx:child {…} {…} - {…} {…} WIB": 1,
+    "jsx:child {…} - {…} WIB": 1
+  },
+  "components/course/daily-quiz-popup.tsx": {
+    "jsx:child Trivia": 1
+  },
+  "components/course/epsilon-delta-board.tsx": {
+    "jsx:child ${…}$, $c={…}$, $L={…}$": 1,
+    "jsx:child $x={…}$": 1,
+    "jsx:child $f(x)\\approx {…}$": 1,
+    "jsx:child $|x-c|\\approx {…}$": 1,
+    "jsx:child $|f(x)-L|\\approx {…}$": 1
+  },
+  "components/course/learning-canvas/learning-canvas-renderer.tsx": {
+    "jsx:child $y = {…}{…}$": 1,
+    "jsx:child $x = {…},\\quad y = {…}$": 1,
+    "jsx:child {…}: $({…}, {…})\\,\\pu{{…}}$": 1,
+    "jsx:child $$\\ce{{…} -> {…}}$$": 1
+  },
+  "components/course/markdown-renderer.tsx": {
+    "jsx:child Visual [": 1,
+    "jsx:child $y = {…}$": 2
+  },
+  "components/course/material-viewer.tsx": {
+    "jsx:child ITB": 1
+  },
+  "components/course/product-learning-visual.tsx": {
+    "jsx:child $c-\\delta\\approx {…},\\quad c+\\delta\\approx {…}$": 1,
+    "jsx:child $L-\\varepsilon\\approx {…},\\quad L+\\varepsilon\\approx {…}$": 1,
+    "jsx:child $\\varepsilon={…}$": 1,
+    "jsx:child $\\delta\\approx {…}$": 1
+  },
+  "components/course/tutor-drawer-view.tsx": {
+    "jsx:child Python": 1,
+    "jsx:child Tutor": 1
+  },
+  "components/discussions/discussion-fixture.tsx": {
+    "select:option Tutor": 1,
+    "select:option Admin": 1,
+    "button:child Expire fixture session": 1,
+    "button:child Resume same account": 1,
+    "button:child Switch fixture account": 1,
+    "button:child Show fixture source": 1,
+    "button:child Hide fixture source": 1,
+    "button:child Finish fixture forward": 1
+  },
+  "components/docs/doc-diagrams.tsx": {
+    "jsx:child Kalkulus IA": 1,
+    "jsx:child .pdf": 1
+  },
+  "components/forms/question-card.tsx": {
+    "select:option MB": 1
+  },
+  "components/gamification/celebration-listener.tsx": {
+    "jsx:child · +{…} LP": 1
+  },
+  "components/gamification/cosmetic-preview.tsx": {
+    "jsx:child f′(x) = 2x": 1
+  },
+  "components/gamification/cosmetics-studio.tsx": {
+    "jsx:child LP": 3,
+    "jsx:child f′(x) = 2x": 1
+  },
+  "components/gamification/dashboard-summary-content.tsx": {
+    "jsx:child LP": 1
+  },
+  "components/gamification/mission-list.tsx": {
+    "jsx:child WIB": 1
+  },
+  "components/gamification/rank-promotion.tsx": {
+    "jsx:child LP": 2
+  },
+  "components/gamification/reward-list.tsx": {
+    "jsx:child LP": 4
+  },
+  "components/gamification/social-controls.tsx": {
+    "feedback:state Could not complete action. Try again.": 1,
+    "feedback:state Tindakan belum berhasil. Coba lagi.": 1,
+    "button:child Block": 2,
+    "button:child Blokir": 2,
+    "jsx:child Block student?": 1,
+    "jsx:child Blokir siswa?": 1,
+    "jsx:child Blocking removes follows in both directions.": 1,
+    "jsx:child Pemblokiran menghapus hubungan mengikuti kedua arah.": 1,
+    "button:child Report": 1,
+    "button:child Laporkan": 1,
+    "jsx:child Report student": 1,
+    "jsx:child Laporkan siswa": 1,
+    "select:label Reason": 1,
+    "select:label Alasan": 1,
+    "button:child Send report": 1,
+    "button:child Kirim laporan": 1
+  },
+  "components/gamification/student-pet-studio.tsx": {
+    "jsx:child LP": 2
+  },
+  "components/i18n/bilingual-switch-fixture.tsx": {
+    "jsx:child Fixture reading text stays in its authored language.": 1,
+    "jsx:child End of fixture reading text.": 1,
+    "jsx:child Indonesia route": 1,
+    "jsx:child English route": 1
+  },
+  "components/landing/demo/hero-graph-card.tsx": {
+    "jsx:child a =": 1
+  },
+  "components/landing/landing-demo-flashcards.tsx": {
+    "jsx:child $\\cos x$": 1,
+    "jsx:child $f'(g(x)) \\cdot g'(x)$": 1
+  },
+  "components/landing/landing-demo-quiz.tsx": {
+    "jsx:child $\\int_0^1 2x\\,dx = \\left[x^2\\right]_0^1 = 1^2 - 0^2 = 1$.": 1,
+    "jsx:child $\\left[x^2\\right]_0^1 = 1 - 0 = 1$.": 1
+  },
+  "components/landing/landing-for-tutors.tsx": {
+    "jsx:child X4K2P9": 1
+  },
+  "components/landing/landing-learning-loop.tsx": {
+    "jsx:child A": 1,
+    "jsx:child $2x \\sin x$": 1,
+    "jsx:child B": 1,
+    "jsx:child $2x \\sin x + x^2 \\cos x$": 1
+  },
+  "components/mcp/mcp-authorize-view.tsx": {
+    "button:value deny": 1,
+    "button:value approve": 1
+  },
+  "components/schedule/academic-schedule-detail-dialog.tsx": {
+    "jsx:child WIB": 1
+  },
+  "components/schedule/collaborative-booking-modal.tsx": {
+    "jsx:child WIB (": 1
+  },
+  "components/schedule/schedule-calendar-view.tsx": {
+    "jsx:child WIB": 2,
+    "jsx:child GMT+7": 1
+  },
+  "components/student-leaderboard-controls.tsx": {
+    "select:option Global": 1
+  },
+  "components/student-profile-view.tsx": {
+    "jsx:child LP": 1
+  },
+  "components/ui/badge.tsx": {
+    "jsx:child Beta": 1
+  },
+  "features/admin-home/ui/desktop/admin-home-desktop.tsx": {
+    "jsx:title Admin": 1
+  },
+  "features/admin-home/ui/mobile/admin-home-mobile.tsx": {
+    "jsx:title Admin": 1
+  },
+  "features/student-dashboard/ui/desktop/student-dashboard-desktop.tsx": {
+    "jsx:child TPB": 1
+  },
+  "features/student-dashboard/ui/mobile/student-dashboard-mobile.tsx": {
+    "jsx:child TPB": 1
+  },
+  "features/student-profile/ui/mobile/student-profile-mobile.tsx": {
+    "jsx:child LP": 1
+  },
+  "features/student-schedule/ui/mobile/student-schedule-mobile.tsx": {
+    "jsx:child {…} - {…} WIB": 1
+  },
+  "features/tutor-schedule/ui/desktop/tutor-schedule-desktop.tsx": {
+    "select:option (Google Meet)": 1
+  },
+  "features/tutor-schedule/ui/mobile/tutor-schedule-mobile.tsx": {
+    "select:option (Google Meet)": 1
+  }
+}

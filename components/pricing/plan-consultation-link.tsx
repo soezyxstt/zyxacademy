@@ -5,7 +5,7 @@ import { MessageCircle } from "lucide-react";
 import { usePricingDiscounts } from "@/hooks/use-pricing-discounts";
 import { getWhatsAppPlanUrl } from "@/lib/pricing-constants";
 import type { PlanKey } from "@/lib/plan-tiers";
-import { useTranslations } from "@/lib/i18n/client";
+import { useAppLocale, useTranslations } from "@/lib/i18n/client";
 
 type PlanConsultationLinkProps = {
   plan: PlanKey;
@@ -23,10 +23,11 @@ export function PlanConsultationLink({
   selectedCourses,
 }: PlanConsultationLinkProps) {
   const t = useTranslations("marketing");
+  const { locale } = useAppLocale();
   const { settings, now } = usePricingDiscounts();
   if (!settings || !now) return null;
 
-  const href = getWhatsAppPlanUrl(plan, planName, persons, courses, selectedCourses, undefined, settings);
+  const href = getWhatsAppPlanUrl(plan, planName, persons, courses, selectedCourses, undefined, settings, locale);
   if (!href) return null;
 
   return (
@@ -36,7 +37,7 @@ export function PlanConsultationLink({
       rel="noopener noreferrer"
       className="inline-flex items-center justify-center gap-1.5 text-body-xs font-semibold text-primary underline-offset-4 hover:underline"
       onClick={(event) => {
-        const refreshedHref = getWhatsAppPlanUrl(plan, planName, persons, courses, selectedCourses, undefined, settings);
+        const refreshedHref = getWhatsAppPlanUrl(plan, planName, persons, courses, selectedCourses, undefined, settings, locale);
         if (refreshedHref) event.currentTarget.href = refreshedHref;
       }}
     >

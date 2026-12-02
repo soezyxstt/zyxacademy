@@ -306,7 +306,7 @@ function ActiveItem({ item, index, total, onPrevious, onNext, headingRef, initia
           <div className="mt-3 space-y-3"><Provenance label={t("question")} provenance={item.provenance.problem} /><Provenance label={t("solution")} provenance={item.provenance.solution} /></div>
         </CollapsibleContent>
       </Collapsible>
-      {revealed && onCompleteItem ? <Button type="button" variant="outline" className="hidden md:inline-flex" onClick={onCompleteItem} disabled={itemCompleted}>{itemCompleted ? "Selesai dibaca" : "Tandai selesai dibaca"}</Button> : null}
+      {revealed && onCompleteItem ? <Button type="button" variant="outline" className="hidden md:inline-flex" onClick={onCompleteItem} disabled={itemCompleted}>{itemCompleted ? t("readComplete") : t("markRead")}</Button> : null}
       {renderItemReview?.(item)}
       <nav aria-label={t("navigation")} className="sticky bottom-0 z-20 -mx-4 flex items-center justify-between gap-2 border-t border-border bg-background/95 px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur-md md:static md:mx-0 md:bg-transparent md:px-0 md:pb-0 md:pt-2 md:backdrop-blur-none">
         <TooltipProvider>
@@ -318,7 +318,7 @@ function ActiveItem({ item, index, total, onPrevious, onNext, headingRef, initia
           </Tooltip>
           {revealed && onCompleteItem ? (
             <Button type="button" variant="outline" size="sm" className="min-h-10 text-body-sm md:hidden" onClick={onCompleteItem} disabled={itemCompleted}>
-              {itemCompleted ? "Selesai dibaca" : "Tandai selesai dibaca"}
+              {itemCompleted ? t("readComplete") : t("markRead")}
             </Button>
           ) : null}
           <Tooltip>
@@ -424,7 +424,7 @@ function ReaderContent({ collection, courseHref, backHref, initialRevealed, rend
             await completeExplanationAction(completion.collectionId, completion.version, completedItems);
             setCompletionState("saved");
           } catch { setCompletionState("error"); }
-        }}>{completionState === "saved" ? "Pembahasan selesai" : completionState === "saving" ? "Menyimpan" : "Selesaikan pembahasan"}</Button>{completionState === "error" ? <p role="alert" className="text-body-xs text-destructive">Belum dapat menyimpan. Coba lagi.</p> : null}</div> : null}
+        }}>{completionState === "saved" ? t("reviewComplete") : completionState === "saving" ? t("savingCompletion") : t("completeSolution")}</Button>{completionState === "error" ? <p role="alert" className="text-body-xs text-destructive">{t("completionFailed")}</p> : null}</div> : null}
       </div>
     </div> : <div role="status"><AdminEmptyState icon={BookOpen} title={t("emptyCollection")} /></div>}
   </div>;

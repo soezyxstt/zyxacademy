@@ -9,6 +9,8 @@ import { Action, CourseDialog, Ink, Field, SearchBox, layout } from "../courses/
 import { QuestionPicker, ScheduleFields } from "./editor";
 import { QuestionContent, QuestionEditor } from "./question-editor";
 import { AssessmentNotice, AssessmentPage, ConfirmAction, MutationProblem, Pagination, ReadState, SectionRow, SelectField, useMutation, useRead } from "./ui";
+import { type AcademicCopy, useAcademicCopy, useAcademicLocale } from "../locale";
+import { assessmentValidationMessage } from "./copy";
 
 type Props = AcademicScreenProps & { gateway: AssessmentGateway; context: AssessmentContext; base: string };
 type TryoutAction =
@@ -17,10 +19,13 @@ type TryoutAction =
   | { kind: "question"; exam: AssessmentTryout; question?: TryoutQuestion }
   | { kind: "deleteQuestion"; exam: AssessmentTryout; question: TryoutQuestion }
   | { kind: "import"; exam: AssessmentTryout };
-const statuses = { draft: "Draf", published: "Terbit", ended: "Berakhir" };
+const statuses = (localize: AcademicCopy) => ({ draft: localize("Draf", "Draft"), published: localize("Terbit", "Published"), ended: localize("Berakhir", "Ends") });
 const pageSize = 8;
 
 export function Tryouts({ gateway, context, back }: Props) {
+  const english = useAcademicLocale() === "en";
+  const examTitle = (exam: TryoutInput) => (english ? exam.titleEn : undefined) ?? exam.title;
+  const localize = useAcademicCopy();
   const { result, retry } = useRead(useCallback((signal: AbortSignal) => gateway.listTryouts(context, signal), [gateway, context]));
   const mutation = useMutation(gateway, context);
   const [activeId, setActiveId] = useState("");
@@ -85,22 +90,22 @@ export function Tryouts({ gateway, context, back }: Props) {
       const canEditQuestions = canAuthorContent && (gateway.canMutate || Boolean(active.authoringRevision));
       return <>
         {canEditQuestions || canManageBank ? <View style={layout.row}>
-          {canEditQuestions ? <Action label="Tambah soal" variation="default" disabled={Boolean(recovery)}
+          {canEditQuestions ? <Action label={localize("Tambah soal", "Add question")} variation="default" disabled={Boolean(recovery)}
             onPress={() => open({ kind: "question", exam: active })} testID="academic-tryout-add-question" /> : null}
           {gateway.canMutate || canManageBank
-            ? <Action label="Impor dari bank" disabled={Boolean(recovery)} onPress={() => open({ kind: "import", exam: active })} testID="academic-tryout-import" /> : null}
+            ? <Action label={localize("Impor dari bank", "Import from question bank")} disabled={Boolean(recovery)} onPress={() => open({ kind: "import", exam: active })} testID="academic-tryout-import" /> : null}
         </View> : null}
-        {!questions.length ? <AssessmentNotice message="Tryout belum memiliki soal." /> : null}
+        {!questions.length ? <AssessmentNotice message={localize("Tryout belum memiliki soal.", "This mock exam has no questions.")} /> : null}
         {questions.slice(shown * pageSize, (shown + 1) * pageSize).map((question) => (
           <SectionRow key={question.id}>
-            <Ink kind="meta" tone="muted">Soal {question.order}</Ink>
+            <Ink kind="meta" tone="muted">{localize("Soal ", "Question ")}{question.order}</Ink>
             <QuestionContent question={question} />
-            {question.acceptsFile ? <Ink kind="meta" tone="muted">Menerima lampiran</Ink> : null}
+            {question.acceptsFile ? <Ink kind="meta" tone="muted">{localize("Menerima lampiran", "Accepts attachments")}</Ink> : null}
             {canEditQuestions || (canManageBank && question.bankQuestionId) ? <View style={layout.row}>
               {canEditQuestions ? <Action label="Edit" disabled={Boolean(recovery)} testID={`academic-tryout-edit-question-${question.id}`}
                 onPress={() => open({ kind: "question", exam: active, question })} /> : null}
               {canEditQuestions || (canManageBank && question.bankQuestionId)
-                ? <Action label="Hapus" variation="ghost" disabled={Boolean(recovery)} onPress={() => open({ kind: "deleteQuestion", exam: active, question })}
+                ? <Action label={localize("Hapus", "Delete")} variation="ghost" disabled={Boolean(recovery)} onPress={() => open({ kind: "deleteQuestion", exam: active, question })}
                   testID={`academic-tryout-remove-${question.id}`} /> : null}
             </View> : null}
           </SectionRow>
@@ -108,24 +113,24 @@ export function Tryouts({ gateway, context, back }: Props) {
         <Pagination page={shown} count={questions.length} size={pageSize} change={setQuestionPage} />
       </>;
     }
-    const filtered = data.tryouts.filter((tryout) => tryout.title.toLowerCase().includes(search.trim().toLowerCase()));
+    const filtered = data.tryouts.filter((tryout) => [tryout.title, tryout.titleEn].some((title) => title?.toLowerCase().includes(search.trim().toLowerCase())));
     const shown = Math.min(listPage, Math.max(0, Math.ceil(filtered.length / pageSize) - 1));
     const canSaveDraft = gateway.canSaveTryoutDraft && data.canSaveDraft !== false;
     return <>
-      {canSaveDraft ? <View style={layout.row}><Action label={gateway.canMutate ? "Buat tryout" : "Buat draf tryout"} variation="default" disabled={Boolean(recovery)}
+      {canSaveDraft ? <View style={layout.row}><Action label={gateway.canMutate ? localize("Buat tryout", "Create mock exam") : localize("Buat draf tryout", "Create draft mock exam")} variation="default" disabled={Boolean(recovery)}
         onPress={() => open({ kind: "edit" })} testID="academic-tryout-new" /></View> : null}
-      <SearchBox label="Cari tryout" value={search} onChange={(value) => { setSearch(value); setListPage(0); }} />
-      {!filtered.length ? <AssessmentNotice message={search ? "Tryout yang cocok tidak ditemukan." : "Belum ada tryout."} /> : null}
+      <SearchBox label={localize("Cari tryout", "Search mock exams")} value={search} onChange={(value) => { setSearch(value); setListPage(0); }} />
+      {!filtered.length ? <AssessmentNotice message={search ? localize("Tryout yang cocok tidak ditemukan.", "No mock exams match your search.") : localize("Belum ada tryout.", "No mock exams yet.")} /> : null}
       {filtered.slice(shown * pageSize, (shown + 1) * pageSize).map((exam) => (
         <SectionRow key={exam.id} testID={`academic-tryout-row-${exam.id}`}>
-          <Ink kind="heading">{exam.title}</Ink>
-          <Ink kind="meta" tone="muted">{statuses[exam.status]} · {exam.questions.length} soal · {exam.timeLimitMinutes} menit · {exam.maxAttempts} percobaan</Ink>
+          <Ink kind="heading">{examTitle(exam)}</Ink>
+          <Ink kind="meta" tone="muted">{statuses(localize)[exam.status]} · {exam.questions.length} {localize("soal · ", "questions · ")}{exam.timeLimitMinutes} {localize("menit · ", "min · ")}{exam.maxAttempts} {localize("percobaan", "attempts")}</Ink>
           <View style={layout.row}>
-            <Action label={canAuthorContent || (gateway.canSaveTryoutDraft && exam.status === "draft" && exam.questionSetRevision) ? "Kelola soal" : "Lihat soal"} onPress={() => { setNotice(""); setQuestionPage(0); setActiveId(exam.id); }} testID={`academic-tryout-questions-${exam.id}`} />
+            <Action label={canAuthorContent || (gateway.canSaveTryoutDraft && exam.status === "draft" && exam.questionSetRevision) ? localize("Kelola soal", "Manage questions") : localize("Lihat soal", "View questions")} onPress={() => { setNotice(""); setQuestionPage(0); setActiveId(exam.id); }} testID={`academic-tryout-questions-${exam.id}`} />
             {canSaveDraft && (gateway.canMutate || (exam.metadataRevision && (canSaveMetadata || exam.status === "draft")))
               ? <Action label="Edit" disabled={Boolean(recovery)} onPress={() => open({ kind: "edit", exam })} testID={`academic-tryout-edit-${exam.id}`} /> : null}
             {canAuthorContent && (gateway.canMutate || (exam.canDelete && exam.authoringRevision))
-              ? <Action label="Hapus" variation="ghost" disabled={Boolean(recovery)} testID={`academic-tryout-delete-${exam.id}`}
+              ? <Action label={localize("Hapus", "Delete")} variation="ghost" disabled={Boolean(recovery)} testID={`academic-tryout-delete-${exam.id}`}
                 onPress={() => open({ kind: "delete", exam })} /> : null}
           </View>
         </SectionRow>
@@ -135,38 +140,38 @@ export function Tryouts({ gateway, context, back }: Props) {
   }
 
   if (denial) {
-    return <AssessmentPage title="Kelola tryout" back={back} backLabel="Kembali">
+    return <AssessmentPage title={localize("Kelola tryout", "Manage mock exam")} back={back} backLabel={localize("Kembali", "Back")}>
       <AssessmentNotice message={denial.message} error
-        action={<Action label="Muat ulang" onPress={() => { mutation.reset(); retry(); }} testID="academic-tryout-access-reload" />} />
+        action={<Action label={localize("Muat ulang", "Reload")} onPress={() => { mutation.reset(); retry(); }} testID="academic-tryout-access-reload" />} />
     </AssessmentPage>;
   }
 
   const feedback = <MutationProblem mutation={mutation} reload={reload} />;
-  return <AssessmentPage title={active?.title ?? "Kelola tryout"} subtitle={result?.ok ? result.value.course.title : undefined}
+  return <AssessmentPage title={active ? examTitle(active) : localize("Kelola tryout", "Manage mock exam")} subtitle={result?.ok ? result.value.course.title : undefined}
     back={active ? () => { setNotice(""); setActiveId(""); } : back}
-    backLabel={active ? "Kembali ke tryout" : "Kembali"}>
+    backLabel={active ? localize("Kembali ke tryout", "Back to mock exam") : localize("Kembali", "Back")}>
     {notice ? <AssessmentNotice message={notice} /> : null}
     <ReadState result={result} retry={retry}>{(data) => <>
       {recovery && !modal ? <AssessmentNotice
         error={!recovery.confirmed}
-        message={recovery.confirmed ? "Perubahan tryout tersimpan." : "Hasil penyimpanan tryout belum diketahui."}
-        action={<Action label={recovery.confirmed ? "Muat daftar" : "Coba lagi"} disabled={mutation.pending}
+        message={recovery.confirmed ? localize("Perubahan tryout tersimpan.", "Mock exam changes saved.") : localize("Hasil penyimpanan tryout belum diketahui.", "Mock exam changes have yet to be confirmed.")}
+        action={<Action label={recovery.confirmed ? localize("Muat daftar", "Reload list") : localize("Coba lagi", "Try again")} disabled={mutation.pending}
           onPress={() => mutation.resume(recovery.requestId, recovery.command, finished)} testID="academic-tryout-restore" />}
       /> : null}
       {!modal && !recovery && mutation.problem ? feedback : null}
       {render(data)}
-      {modal?.kind === "edit" ? <CourseDialog title={modal.exam ? "Edit tryout" : "Buat tryout"} onClose={close}>
+      {modal?.kind === "edit" ? <CourseDialog title={modal.exam ? localize("Edit tryout", "Edit mock exam") : localize("Buat tryout", "Create mock exam")} onClose={close}>
         <TryoutEditor initial={modal.exam} canChangeStatus={canChangeStatus} busy={mutation.pending || unknownDraft} feedback={feedback} cancel={close}
           save={(input) => mutation.send({
             kind: canSaveMetadata ? "tryout.metadata.save" : "tryout.save", target: modal.exam ? { ...targetVersion(modal.exam), metadataRevision: modal.exam.metadataRevision } : null,
             input, courseId: data.course.id,
           }, finished)} />
       </CourseDialog> : null}
-      {modal?.kind === "delete" ? <ConfirmAction title="Hapus tryout" message={`Hapus “${modal.exam.title}” beserta soalnya?`}
-        confirmLabel="Hapus tryout" destructive busy={mutation.pending || unknownDraft} cancel={close}
+      {modal?.kind === "delete" ? <ConfirmAction title={localize("Hapus tryout", "Delete mock exam")} message={localize(`Hapus “${examTitle(modal.exam)}” beserta soalnya?`, `Delete “${examTitle(modal.exam)}” and its questions?`)}
+        confirmLabel={localize("Hapus tryout", "Delete mock exam")} destructive busy={mutation.pending || unknownDraft} cancel={close}
         confirm={() => mutation.send({ kind: "tryout.delete", target: targetVersion(modal.exam),
           courseId: data.course.id, authoringRevision: modal.exam.authoringRevision }, finished)}>{feedback}</ConfirmAction> : null}
-      {modal?.kind === "question" ? <CourseDialog title={modal.question ? "Edit soal" : "Tambah soal"} onClose={close}>
+      {modal?.kind === "question" ? <CourseDialog title={modal.question ? localize("Edit soal", "Edit question") : localize("Tambah soal", "Add question")} onClose={close}>
         <QuestionEditor bank={false} initial={modal.question} busy={mutation.pending || unknownDraft} feedback={feedback} cancel={close}
           order={Math.max(0, ...modal.exam.questions.map((question) => question.order)) + 1}
           save={(input) => mutation.send({
@@ -175,8 +180,8 @@ export function Tryouts({ gateway, context, back }: Props) {
             courseId: data.course.id, authoringRevision: modal.exam.authoringRevision,
           }, finished)} />
       </CourseDialog> : null}
-      {modal?.kind === "deleteQuestion" ? <ConfirmAction title="Hapus soal tryout" message={modal.question.prompt}
-        confirmLabel="Hapus soal" destructive busy={mutation.pending || unknownDraft} cancel={close}
+      {modal?.kind === "deleteQuestion" ? <ConfirmAction title={localize("Hapus soal tryout", "Delete mock exam question")} message={modal.question.prompt}
+        confirmLabel={localize("Hapus soal", "Delete question")} destructive busy={mutation.pending || unknownDraft} cancel={close}
         confirm={() => mutation.send({
           kind: "tryout.question.delete", examId: modal.exam.id, target: targetVersion(modal.question),
           courseId: data.course.id, questionSetRevision: modal.exam.questionSetRevision,
@@ -184,20 +189,20 @@ export function Tryouts({ gateway, context, back }: Props) {
         }, finished)}>
         {feedback}
       </ConfirmAction> : null}
-      {modal?.kind === "import" ? <CourseDialog title="Impor dari bank soal" onClose={close}>
+      {modal?.kind === "import" ? <CourseDialog title={localize("Impor dari bank soal", "Import from question bank")} onClose={close}>
         <QuestionPicker bank={data.bank} ids={selected} change={(ids) => { if (!mutation.pending && !unknownDraft) setSelected(ids); }}
           disabledIds={modal.exam.questions.flatMap((question) => question.bankQuestionId ? [question.bankQuestionId] : [])} />
         {!gateway.canMutate && selected.length > maxTryoutBankImport
-          ? <AssessmentNotice message={`Pilih maksimal ${maxTryoutBankImport} soal per impor.`} error /> : null}
+          ? <AssessmentNotice message={localize(`Pilih maksimal ${maxTryoutBankImport} soal per impor.`, `Select up to ${maxTryoutBankImport} questions per import.`)} error /> : null}
         {feedback}
         <View style={layout.row}>
-          <Action label="Impor soal" onPress={() => mutation.send({
+          <Action label={localize("Impor soal", "Import questions")} onPress={() => mutation.send({
             kind: "tryout.question.import", exam: targetVersion(modal.exam), bankIds: selected,
             courseId: data.course.id, questionSetRevision: modal.exam.questionSetRevision,
           }, finished)}
             disabled={!selected.length || mutation.pending || unknownDraft || (!gateway.canMutate && selected.length > maxTryoutBankImport)}
             variation="default" testID="academic-tryout-import-confirm" />
-          <Action label="Batal" variation="ghost" onPress={close} disabled={mutation.pending || unknownDraft} />
+          <Action label={localize("Batal", "Cancel")} variation="ghost" onPress={close} disabled={mutation.pending || unknownDraft} />
         </View>
       </CourseDialog> : null}
     </>}</ReadState>
@@ -207,6 +212,8 @@ export function Tryouts({ gateway, context, back }: Props) {
 function TryoutEditor({ initial, busy, canChangeStatus, feedback, cancel, save }: {
   initial?: TryoutInput; busy: boolean; canChangeStatus: boolean; feedback: React.ReactNode; cancel(): void; save(value: TryoutInput): void;
 }) {
+  const locale = useAcademicLocale();
+  const localize = useAcademicCopy();
   const [input, setInput] = useState<TryoutInput>(initial ?? {
     title: "", status: "draft", openAt: null, closeAt: null, timeLimitMinutes: 90, maxAttempts: 2,
   });
@@ -214,32 +221,35 @@ function TryoutEditor({ initial, busy, canChangeStatus, feedback, cancel, save }
   const [maxAttempts, setMaxAttempts] = useState(String(input.maxAttempts));
   const [validation, setValidation] = useState("");
   const statusChanged = canChangeStatus && input.status !== (initial?.status ?? "draft");
-  const saveLabel = !canChangeStatus ? "Simpan draf" : !statusChanged ? "Simpan tryout"
-    : { draft: "Kembalikan ke draf", published: "Terbitkan tryout", ended: "Akhiri tryout" }[input.status];
+  const saveLabel = !canChangeStatus ? localize("Simpan draf", "Save draft") : !statusChanged ? localize("Simpan tryout", "Save mock exam")
+    : { draft: localize("Kembalikan ke draf", "Return to draft"), published: localize("Terbitkan tryout", "Publish mock exam"), ended: localize("Akhiri tryout", "End mock exam") }[input.status];
 
   function submit() {
     const value = {
-      ...input, title: input.title.trim(), timeLimitMinutes: Number(duration), maxAttempts: Number(maxAttempts),
+      ...input, title: input.title.trim(),
+      ...(input.titleEn === undefined ? {} : { titleEn: input.titleEn?.trim() || null }), timeLimitMinutes: Number(duration), maxAttempts: Number(maxAttempts),
       openAt: input.openAt?.trim() || null, closeAt: input.closeAt?.trim() || null,
     };
     const issue = tryoutDraftValidationError(value);
-    setValidation(issue ?? "");
+    setValidation(issue ? assessmentValidationMessage(issue, locale) : "");
     if (!issue) save(value);
   }
 
   return (
     <View style={layout.group}>
-      <Field label="Judul tryout" value={input.title} editable={!busy} onChangeText={(title) => setInput({ ...input, title })} testID="academic-tryout-title" />
-      {canChangeStatus ? <SelectField label="Status" options={statuses} value={input.status} disabled={busy} testID="academic-tryout-status" change={(status) => setInput({ ...input, status })} /> : null}
-      <Field label="Durasi dalam menit" keyboardType="number-pad" value={duration} editable={!busy} onChangeText={setDuration} />
-      <Field label="Batas percobaan" keyboardType="number-pad" value={maxAttempts} editable={!busy} onChangeText={setMaxAttempts} />
+      <Field label={localize("Judul tryout", "Mock exam title")} value={input.title} editable={!busy} onChangeText={(title) => setInput({ ...input, title })} testID="academic-tryout-title" />
+      <Field label={localize("Judul tryout (bahasa Inggris)", "Mock exam title (English)")} value={input.titleEn ?? ""}
+        onChangeText={(titleEn) => setInput({ ...input, titleEn })} maxLength={255} editable={!busy} testID="academic-tryout-title-en" />
+      {canChangeStatus ? <SelectField label="Status" options={statuses(localize)} value={input.status} disabled={busy} testID="academic-tryout-status" change={(status) => setInput({ ...input, status })} /> : null}
+      <Field label={localize("Durasi dalam menit", "Duration in minutes")} keyboardType="number-pad" value={duration} editable={!busy} onChangeText={setDuration} />
+      <Field label={localize("Batas percobaan", "Attempt limit")} keyboardType="number-pad" value={maxAttempts} editable={!busy} onChangeText={setMaxAttempts} />
       <ScheduleFields openAt={input.openAt} closeAt={input.closeAt} disabled={busy}
         setOpen={(openAt) => setInput({ ...input, openAt })} setClose={(closeAt) => setInput({ ...input, closeAt })} />
       {validation ? <AssessmentNotice message={validation} error /> : null}
       {feedback}
       <View style={layout.row}>
         <Action label={saveLabel} onPress={submit} disabled={busy} variation="default" testID="academic-tryout-save" />
-        <Action label="Batal" onPress={cancel} disabled={busy} variation="ghost" />
+        <Action label={localize("Batal", "Cancel")} onPress={cancel} disabled={busy} variation="ghost" />
       </View>
     </View>
   );

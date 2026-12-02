@@ -9,13 +9,15 @@ import { Input } from "../../../components/Input";
 import { useProtectedInteraction } from "../../../routing/protected-interaction";
 import { SharedDialog } from "../../shared-ui";
 import { Choices, Label, tutorLayout, type TutorTheme } from "./ui";
+import { type AcademicCopy, useAcademicCopy } from "../locale";
 
 type Mode = CalendarCommand["action"];
-const labels: Record<Mode, string> = { copy: "Salin minggu sebelumnya", move: "Pindahkan sesi", delete: "Hapus slot" };
+const labels = (localize: AcademicCopy): Record<Mode, string> => ({ copy: localize("Salin minggu sebelumnya", "Copy last week"), move: localize("Pindahkan sesi", "Move session"), delete: localize("Hapus slot", "Delete slot") });
 type Props = { data: TutorScheduleData; week: number; editor: CalendarEditor; schedule: TutorSupportClient["schedule"];
   theme: TutorTheme; refresh(): Promise<void>; denied(): void };
 
 export function CalendarActions({ data, week, editor, schedule, theme, refresh, denied }: Props) {
+  const localize = useAcademicCopy();
   const { canInteract } = useProtectedInteraction();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<Mode>("copy");
@@ -63,13 +65,13 @@ export function CalendarActions({ data, week, editor, schedule, theme, refresh, 
       if (controller.signal.aborted || !canInteract()) return;
       if (typeof result !== "string") {
         setOpen(false);
-        setNotice(result.action === "delete" ? "Slot dihapus." : result.action === "move" ?
-          (result.moved ? "Sesi dipindahkan." : "Jadwal terkunci. Tiket penjadwalan ulang diajukan.") :
-          `${result.created} slot disalin, ${result.skipped} dilewati.`);
+        setNotice(result.action === "delete" ? localize("Slot dihapus.", "Slot deleted.") : result.action === "move" ?
+          (result.moved ? localize("Sesi dipindahkan.", "Session moved.") : localize("Jadwal terkunci. Tiket penjadwalan ulang diajukan.", "The schedule is locked. A rescheduling ticket was submitted.")) :
+          localize(`${result.created} slot disalin, ${result.skipped} dilewati.`, `${result.created} slots copied, ${result.skipped} skipped.`));
         await refresh();
       } else if (result === "denied") denied();
-      else if (result === "conflict") { setOpen(false); setNotice("Jadwal berubah atau tindakan ini tidak tersedia. Periksa jadwal terbaru."); await refresh(); }
-      else setNotice(result === "invalid" ? "Periksa pilihan jadwal." : "Hasil pengiriman belum diketahui.");
+      else if (result === "conflict") { setOpen(false); setNotice(localize("Jadwal berubah atau tindakan ini tidak tersedia. Periksa jadwal terbaru.", "The schedule changed or this action is unavailable. Check the latest schedule.")); await refresh(); }
+      else setNotice(result === "invalid" ? localize("Periksa pilihan jadwal.", "Check the selected schedule.") : localize("Hasil pengiriman belum diketahui.", "The submission has yet to be confirmed."));
     } finally {
       current.current = null;
       if (!controller.signal.aborted) setBusy(false);
@@ -78,34 +80,34 @@ export function CalendarActions({ data, week, editor, schedule, theme, refresh, 
   function change(next: Mode) { setMode(next); setTarget(""); setSelected(""); setReason(""); setDestinationWeek(week); setNotice(""); }
   return <View style={tutorLayout.group}>
     <Button theme={theme} variant="outline" style={tutorLayout.action} onPress={() => { change(pending?.command.action ?? "copy"); setOpen(true); }}>
-      {pending ? "Periksa perubahan jadwal" : "Kelola jadwal"}</Button>
+      {pending ? localize("Periksa perubahan jadwal", "Check schedule changes") : localize("Kelola jadwal", "Manage schedule")}</Button>
     {!open && notice ? <Label theme={theme}>{notice}</Label> : null}
-    <SharedDialog open={open} title="Kelola jadwal" theme={theme} closeLabel="Kembali" onDismiss={() => setOpen(false)}
+    <SharedDialog open={open} title={localize("Kelola jadwal", "Manage schedule")} theme={theme} closeLabel={localize("Kembali", "Back")} onDismiss={() => setOpen(false)}
       dismissDisabled={busy} dismissOnBackdrop={false} testID="tutor-calendar-actions">
-      {pending ? <Label theme={theme}>{labels[pending.command.action]}</Label> : <>
-        <Choices<Mode> theme={theme} label="Tindakan jadwal" options={[["copy", labels.copy], ["delete", labels.delete], ["move", labels.move]]}
+      {pending ? <Label theme={theme}>{labels(localize)[pending.command.action]}</Label> : <>
+        <Choices<Mode> theme={theme} label={localize("Tindakan jadwal", "Schedule actions")} options={[["copy", labels(localize).copy], ["delete", labels(localize).delete], ["move", labels(localize).move]]}
           value={mode} change={change} disabled={busy} />
-        {mode === "copy" ? <Label theme={theme}>Salin slot ketersediaan minggu sebelumnya ke {data.from} sampai {data.to}.</Label> : null}
-        {mode === "delete" ? slots.length ? <Choices theme={theme} label="Slot yang akan dihapus" value={selected} change={setSelected}
+        {mode === "copy" ? <Label theme={theme}>{localize("Salin slot ketersediaan minggu sebelumnya ke ", "Copy last week's availability to ")}{data.from} {localize("sampai ", "to ")}{data.to}.</Label> : null}
+        {mode === "delete" ? slots.length ? <Choices theme={theme} label={localize("Slot yang akan dihapus", "Slot to delete")} value={selected} change={setSelected}
           disabled={busy} options={slots.map(item => [item.id, `${item.date} · ${item.start}`] as const)} /> :
-          <Label theme={theme}>Tidak ada slot yang dapat dihapus minggu ini.</Label> : null}
+          <Label theme={theme}>{localize("Tidak ada slot yang dapat dihapus minggu ini.", "No slots can be deleted this week.")}</Label> : null}
         {mode === "move" ? <>
-          {sessions.length ? <Choices theme={theme} label="Sesi yang akan dipindah" value={selected} change={setSelected} disabled={busy}
+          {sessions.length ? <Choices theme={theme} label={localize("Sesi yang akan dipindah", "Session to move")} value={selected} change={setSelected} disabled={busy}
             options={sessions.map(item => [item.id, [item.date, item.start, item.groupName, item.courseTitle].filter(Boolean).join(" · ")] as const)} /> :
-            <Label theme={theme}>Tidak ada sesi terjadwal minggu ini.</Label>}
+            <Label theme={theme}>{localize("Tidak ada sesi terjadwal minggu ini.", "No scheduled sessions this week.")}</Label>}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            <Button theme={theme} variant="outline" disabled={busy || destinationWeek <= -520} onPress={() => { setDestinationWeek(value => value - 1); setTarget(""); }}>Minggu sebelumnya</Button>
-            <Button theme={theme} variant="outline" disabled={busy || destinationWeek >= 520} onPress={() => { setDestinationWeek(value => value + 1); setTarget(""); }}>Minggu berikutnya</Button>
+            <Button theme={theme} variant="outline" disabled={busy || destinationWeek <= -520} onPress={() => { setDestinationWeek(value => value - 1); setTarget(""); }}>{localize("Minggu sebelumnya", "Previous week")}</Button>
+            <Button theme={theme} variant="outline" disabled={busy || destinationWeek >= 520} onPress={() => { setDestinationWeek(value => value + 1); setTarget(""); }}>{localize("Minggu berikutnya", "Next week")}</Button>
           </View>
-          {destination ? <><Label theme={theme}>{destination.from} sampai {destination.to}</Label>
-            {targets.length ? <Choices theme={theme} label="Slot tujuan" value={target} change={setTarget} disabled={busy}
-              options={targets.map(item => [item.id, `${item.date} · ${item.start}`] as const)} /> : <Label theme={theme}>Tidak ada slot tujuan minggu ini.</Label>}</> :
-            loaded?.week === destinationWeek ? <Button theme={theme} onPress={() => { setLoaded(undefined); setFetchAttempt(value => value + 1); }}>Muat ulang slot</Button> : <Label theme={theme}>Memuat slot…</Label>}
-          <Input theme={theme} value={reason} onChangeText={setReason} editable={!busy} maxLength={2000} accessibilityLabel="Alasan pindah sesi" placeholder="Alasan (opsional)" />
+          {destination ? <><Label theme={theme}>{destination.from} {localize("sampai ", "to ")}{destination.to}</Label>
+            {targets.length ? <Choices theme={theme} label={localize("Slot tujuan", "Target slot")} value={target} change={setTarget} disabled={busy}
+              options={targets.map(item => [item.id, `${item.date} · ${item.start}`] as const)} /> : <Label theme={theme}>{localize("Tidak ada slot tujuan minggu ini.", "No destination slots this week.")}</Label>}</> :
+            loaded?.week === destinationWeek ? <Button theme={theme} onPress={() => { setLoaded(undefined); setFetchAttempt(value => value + 1); }}>{localize("Muat ulang slot", "Reload slots")}</Button> : <Label theme={theme}>{localize("Memuat slot…", "Loading slots…")}</Label>}
+          <Input theme={theme} value={reason} onChangeText={setReason} editable={!busy} maxLength={2000} accessibilityLabel={localize("Alasan pindah sesi", "Reason for moving the session")} placeholder={localize("Alasan (opsional)", "Reason (optional)")} />
         </> : null}
       </>}
       {notice ? <Label theme={theme}>{notice}</Label> : null}
-      <Button theme={theme} disabled={busy || (!pending && !command)} onPress={() => void submit()}>{pending ? "Periksa pengiriman" : labels[mode]}</Button>
+      <Button theme={theme} disabled={busy || (!pending && !command)} onPress={() => void submit()}>{pending ? localize("Periksa pengiriman", "Check submission") : labels(localize)[mode]}</Button>
     </SharedDialog>
   </View>;
 }

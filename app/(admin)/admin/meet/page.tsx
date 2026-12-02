@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminLoadingStatus } from "@/components/admin/loading-status";
 import { filterMeetParticipants, toggleMeetParticipants } from "@/lib/meet/participant-selection";
 import { googleErrorKey } from "@/lib/google-operation-error";
 import { GoogleSetupHelp } from "@/components/admin/google-setup-help";
@@ -750,7 +751,7 @@ export default function AdminMeetPage() {
         </div>
 
         {loadingRecords ? (
-          <div role="status" aria-label="Memuat" className="divide-y divide-border border-y border-border">{[0, 1, 2, 3].map((i) => <div key={i} className="flex items-center gap-4 px-4 py-(--table-row-padding)"><div className="min-w-0 flex-1 space-y-2"><Skeleton className="h-4 w-40 max-w-full" /><Skeleton className="h-3 w-24" /></div><Skeleton className="hidden h-4 w-24 sm:block" /><Skeleton className="hidden h-4 w-16 md:block" /><Skeleton className="h-8 w-8" /></div>)}</div>
+          <AdminLoadingStatus className="divide-y divide-border border-y border-border">{[0, 1, 2, 3].map((i) => <div key={i} className="flex items-center gap-4 px-4 py-(--table-row-padding)"><div className="min-w-0 flex-1 space-y-2"><Skeleton className="h-4 w-40 max-w-full" /><Skeleton className="h-3 w-24" /></div><Skeleton className="hidden h-4 w-24 sm:block" /><Skeleton className="hidden h-4 w-16 md:block" /><Skeleton className="h-8 w-8" /></div>)}</AdminLoadingStatus>
         ) : records.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-6 text-center">
             <Clock className="size-10 text-muted-foreground/60" />

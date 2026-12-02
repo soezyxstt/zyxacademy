@@ -46,6 +46,7 @@ PLAIN_RUNTIME_KEYS = BUILD_KEYS | AI_PROVIDER_SETTINGS | {
     "ANDROID_APP_LINKS_EXPO_STAGING_SHA256_FINGERPRINTS",
     "ANDROID_APP_LINKS_NIGHTLY_SHA256_FINGERPRINTS",
 }
+PRODUCTION_FEATURE_FLAGS = {"FEATURE_LIVE", "FEATURE_ZYRA_IMAGE_INPUT_V1"}
 REQUIRED_SECRET_KEYS = set(REQUIRED) - PLAIN_RUNTIME_KEYS | {
     ORIGIN_TOKEN, "INNGEST_SIGNING_KEY", "COMPUTE_SERVICE_SECRET",
     "PYTHON_RUNTIME_TOKEN_SECRET", "CF_AI_GATEWAY_URL", "CF_AI_GATEWAY_TOKEN",
@@ -68,6 +69,9 @@ RETIRED_RUNTIME_KEYS = {
     "FEATURE_STRUCTURED_ARTICLE_READER_V1", "FEATURE_ZYRA_SEMANTIC_CACHE_V1",
     "SENTRY_PUBLIC_KEY", "STAGING_ZYRA_PEDAGOGY_USER_ID",
 }
+PRODUCTION_RETIRED_RUNTIME_KEYS = RETIRED_RUNTIME_KEYS | {
+    "FEATURE_GRAPH", "FEATURE_MATERIAL_LIVE", "FEATURE_PKA", "FEATURE_REFLECTION",
+}
 LEGACY_QUEUE_SECRETS = {"INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"}
 
 
@@ -88,6 +92,14 @@ def resolve_candidate_queue_provider(raw=None):
 
 def is_build_key(key):
     return key in BUILD_KEYS or key.startswith("NEXT_PUBLIC_") and key in RUNTIME_KEYS
+
+
+def is_plain_runtime_key(key):
+    if key in PLAIN_RUNTIME_KEYS or is_build_key(key):
+        return True
+    if ENVIRONMENT == "production":
+        return key in PRODUCTION_FEATURE_FLAGS
+    return key.startswith("FEATURE_") and key in RUNTIME_KEYS
 
 
 def public_config(raw):
@@ -141,21 +153,22 @@ def validate_template(spec, config, *, allow_browser_transition=False, existing_
     container = spec["containers"][0]
     require(not any(container.get(key) for key in ("command", "args", "volumeMounts")),
             "Cloud Run container entrypoint or filesystem was overridden.")
+    retired_keys = PRODUCTION_RETIRED_RUNTIME_KEYS if ENVIRONMENT == "production" else RETIRED_RUNTIME_KEYS
     env = {item["name"]: item for item in container.get("env", [])
-           if not existing_revision or item["name"] not in RETIRED_RUNTIME_KEYS}
+           if not existing_revision or item["name"] not in retired_keys}
     require(not (env.keys() & BLOCKED_KEYS), "Cloud Run service contains disallowed environment settings.")
     if not allow_browser_transition:
-        require(not (env.keys() & (RETIRED_RUNTIME_KEYS | LEGACY_QUEUE_SECRETS)),
+        require(not (env.keys() & (retired_keys | LEGACY_QUEUE_SECRETS)),
                 "Cloud Run candidate still contains retired environment settings.")
     plain, refs = {}, {}
     for key, item in env.items():
         if "value" in item:
-            require(key in PLAIN_RUNTIME_KEYS or is_build_key(key) or (key.startswith("FEATURE_") and key in RUNTIME_KEYS),
+            require(is_plain_runtime_key(key),
                     "A staging runtime setting requires a Secret Manager reference: " + key)
             require(key not in REQUIRED_SECRET_KEYS, "A required staging secret is configured in plaintext.")
             plain[key] = item["value"]
         else:
-            require(key in (RUNTIME_KEYS | {ORIGIN_TOKEN}) or (allow_browser_transition and key in RETIRED_RUNTIME_KEYS),
+            require(key in (RUNTIME_KEYS | {ORIGIN_TOKEN}) or (allow_browser_transition and key in retired_keys),
                     "Unsupported staging secret environment key: " + key)
             ref = item.get("valueFrom", {}).get("secretKeyRef", {})
             require(re.fullmatch(SECRET_PREFIX + r"[a-z0-9-]+", ref.get("name", ""))

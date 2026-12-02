@@ -262,6 +262,7 @@ function useDocumentThumbnail(baseUrl: string) {
 }
 
 function DocumentPreview({ material }: { material: CourseMaterial }) {
+  const t = useTranslations("learning");
   const [imageLoaded, setImageLoaded] = useState(false);
   const baseThumbnailUrl = material.thumbnailUrl ?? "";
   const thumbnail = useDocumentThumbnail(baseThumbnailUrl);
@@ -295,7 +296,7 @@ function DocumentPreview({ material }: { material: CourseMaterial }) {
             <Image
               key={thumbnail.src}
               src={thumbnail.src}
-              alt={`Pratinjau ${material.title}`}
+              alt={t("documents.previewNamed", { title: material.title })}
               fill
               unoptimized={thumbnail.isEndpoint}
               sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
@@ -916,7 +917,7 @@ export function DocumentListClient({
                           <DropdownMenuItem asChild>
                             <Link href={itemHref}>
                               <Eye className="size-3.5 mr-2" />
-                              Pratinjau
+                              {t("documents.preview")}
                             </Link>
                           </DropdownMenuItem>
                           {material.url ? (
@@ -958,7 +959,7 @@ export function DocumentListClient({
                       {material.locked ? (
                         <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-500/10 px-1.5 py-0.5 text-body-2xs font-semibold text-amber-600 dark:text-amber-400 ring-1 ring-amber-500/20">
                           <LockKeyhole className="size-2.5" />
-                          Terkunci
+                          {t("documents.locked")}
                         </span>
                       ) : material.completed ? (
                         <CheckCircle2
@@ -1101,7 +1102,7 @@ export function DocumentListClient({
                           <DropdownMenuItem asChild>
                             <Link href={itemHref}>
                               <Eye className="size-3.5 mr-2" />
-                              Pratinjau
+                              {t("documents.preview")}
                             </Link>
                           </DropdownMenuItem>
                           {material.url ? (
@@ -1143,7 +1144,7 @@ export function DocumentListClient({
                       {material.locked ? (
                         <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-500/10 px-1.5 py-0.5 text-body-2xs font-semibold text-amber-600 dark:text-amber-400 ring-1 ring-amber-500/20">
                           <LockKeyhole className="size-2.5" />
-                          Terkunci
+                          {t("documents.locked")}
                         </span>
                       ) : null}
                       <span className="flex w-5 shrink-0 items-center justify-center">

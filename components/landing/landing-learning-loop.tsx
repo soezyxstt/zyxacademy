@@ -151,7 +151,7 @@ async function PracticePane() {
  bodyClassName="flex h-[calc(100%-2.25rem)] flex-col justify-center"
  >
  <div className="font-heading text-body-sm font-bold text-foreground md:text-body-base">
- <MathText>{"Turunan dari $f(x) = x^2 \\sin x$ adalah …"}</MathText>
+ <MathText>{t("home.practiceDerivativePrompt")}</MathText>
  </div>
  <ul className="mt-4 space-y-2.5">
  <li>

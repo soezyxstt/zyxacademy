@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
 import * as React from "react";
 import useEmblaCarousel from "embla-carousel-react";
 import type { EmblaCarouselType, EmblaOptionsType } from "embla-carousel";
@@ -47,6 +48,7 @@ export function CarouselItem({ className, ...props }: React.ComponentProps<"div"
 }
 
 export function CarouselPrevious({ className, ...props }: React.ComponentProps<typeof Button>) {
+  const t = useTranslations("ui.carousel");
   const { api } = useCarousel();
   return (
     <Button
@@ -57,14 +59,16 @@ export function CarouselPrevious({ className, ...props }: React.ComponentProps<t
         className
       )}
       onClick={() => api?.scrollPrev()}
+      aria-label={props["aria-labelledby"] ? undefined : t("previous")}
       {...props}
     >
-      <ArrowLeft className="h-4 w-4" />
+      <ArrowLeft className="h-4 w-4" aria-hidden />
     </Button>
   );
 }
 
 export function CarouselNext({ className, ...props }: React.ComponentProps<typeof Button>) {
+  const t = useTranslations("ui.carousel");
   const { api } = useCarousel();
   return (
     <Button
@@ -75,9 +79,10 @@ export function CarouselNext({ className, ...props }: React.ComponentProps<typeo
         className
       )}
       onClick={() => api?.scrollNext()}
+      aria-label={props["aria-labelledby"] ? undefined : t("next")}
       {...props}
     >
-      <ArrowRight className="h-4 w-4" />
+      <ArrowRight className="h-4 w-4" aria-hidden />
     </Button>
   );
 }

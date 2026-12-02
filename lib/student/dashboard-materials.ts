@@ -1,3 +1,5 @@
+import type { Locale } from "@/lib/i18n/locale";
+import { studyText } from "@/lib/study/presentation";
 import { currentCanonicalChapterEdition } from "@/lib/student/current-canonical-chapter-edition";
 import { db } from "@/db";
 import {
@@ -48,9 +50,12 @@ export async function getDashboardCourseMaterialsBatch(
   courseIds: readonly string[],
   studentId?: string,
   preloadedCompletedSet?: Set<string>,
-  options?: { includeOutline?: boolean; preloaded?: ReadonlyMap<string, { course: StudentCourseRecord; access: StudentCourseAccess | null }> },
+  options?: { locale?: Locale; includeOutline?: boolean; preloaded?: ReadonlyMap<string, { course: StudentCourseRecord; access: StudentCourseAccess | null }> },
 ): Promise<DashboardCourseMaterialsEntry[]> {
   if (courseIds.length === 0) return [];
+  const locale = options?.locale ?? "id";
+  const present = <T extends { title: string; translations?: Parameters<typeof studyText>[2] }>({ translations, ...row }: T) =>
+    ({ ...row, title: studyText(locale, row.title, translations, "title") });
 
   const resolved = await Promise.all(
     courseIds.map(async (courseId) => {
@@ -103,7 +108,7 @@ export async function getDashboardCourseMaterialsBatch(
                 mataKuliahId: artikel.mataKuliahId,
                 babId: artikel.babId,
                 slug: artikel.slug,
-                title: artikel.title,
+                title: artikel.title, translations: artikel.translations,
                 version: artikel.version,
                 publishedAt: artikel.publishedAt,
                 updatedAt: artikel.updatedAt,
@@ -120,7 +125,7 @@ export async function getDashboardCourseMaterialsBatch(
               .select({
                 id: aiMaterialInstances.id,
                 courseId: aiMaterialInstances.courseId,
-                title: aiMaterialInstances.title,
+                title: aiMaterialInstances.title, translations: aiMaterialInstances.translations,
                 chapterIds: aiMaterialInstances.chapterIds,
               })
               .from(aiMaterialInstances)
@@ -135,7 +140,7 @@ export async function getDashboardCourseMaterialsBatch(
               .select({
                 id: websiteMaterials.id,
                 courseId: websiteMaterials.courseId,
-                title: websiteMaterials.title,
+                title: websiteMaterials.title, translations: websiteMaterials.translations,
                 chapterId: websiteMaterials.chapterId,
               })
               .from(websiteMaterials)
@@ -150,7 +155,7 @@ export async function getDashboardCourseMaterialsBatch(
               .select({
                 id: diktats.id,
                 courseId: diktats.courseId,
-                title: diktats.title,
+                title: diktats.title, translations: diktats.translations,
                 fileUrl: diktats.fileUrl,
                 updatedAt: diktats.updatedAt,
                 chapterIds: diktats.chapterIds,
@@ -168,6 +173,7 @@ export async function getDashboardCourseMaterialsBatch(
                 id: diktatMateri.id,
                 mataKuliahId: diktatMateri.mataKuliahId,
                 title: diktatMateri.title,
+                translations: diktatMateri.translations,
                 chapterTitle: bab.title,
                 chapterOrder: bab.orderIndex,
                 examScope: diktatMateri.examScope,
@@ -266,12 +272,12 @@ export async function getDashboardCourseMaterialsBatch(
     options?.includeOutline && allCanonicalCourseIds.length > 0
       ? Promise.all(chunks(allCanonicalCourseIds).map((ids) => db.select({
           id: bab.id, courseId: bab.mataKuliahId, legacyChapterId: bab.legacyChapterId,
-          title: bab.title, orderIndex: bab.orderIndex,
+          title: bab.title, translations: bab.translations, orderIndex: bab.orderIndex,
         }).from(bab).where(and(inArray(bab.mataKuliahId, ids), eq(bab.status, "active"))).orderBy(asc(bab.orderIndex)))).then((rows) => rows.flat())
       : Promise.resolve([]),
     options?.includeOutline && allLegacyCourseIds.length > 0
       ? Promise.all(chunks(allLegacyCourseIds).map((ids) => db.select({
-          id: chapters.id, courseId: chapters.courseId, title: chapters.title, orderIndex: chapters.orderIndex,
+          id: chapters.id, courseId: chapters.courseId, title: chapters.title, translations: chapters.translations, orderIndex: chapters.orderIndex,
         }).from(chapters).where(and(inArray(chapters.courseId, ids), eq(chapters.status, "published"))).orderBy(asc(chapters.orderIndex)))).then((rows) => rows.flat())
       : Promise.resolve([]),
     options?.includeOutline && studentId && webMaterials.length > 0
@@ -352,6 +358,7 @@ export async function getDashboardCourseMaterialsBatch(
             babMap,
             sectionsByArticle,
           }),
+          locale,
         );
         if (normalizedUserId) {
           canonicalArticles = baseSummaries.map((summary) => {
@@ -384,20 +391,21 @@ export async function getDashboardCourseMaterialsBatch(
 
       const materials = assembleCourseMaterialRows({
         courseId: entry.courseId,
+        locale,
         canonicalArticles,
         canonicalDiktats: entry.canonicalCourseId
           ? (canonicalDiktatsByCanonicalId.get(entry.canonicalCourseId) ?? [])
           : [],
-        courseDiktats: diktatsByLegacyId.get(entry.legacyCourseId) ?? [],
-        dbMaterials: dbByLegacyId.get(entry.legacyCourseId) ?? [],
-        webMaterials: webByLegacyId.get(entry.legacyCourseId) ?? [],
+        courseDiktats: (diktatsByLegacyId.get(entry.legacyCourseId) ?? []).map(present),
+        dbMaterials: (dbByLegacyId.get(entry.legacyCourseId) ?? []).map(present),
+        webMaterials: (webByLegacyId.get(entry.legacyCourseId) ?? []).map(present),
         completedSet: sharedCompletedSet,
         studentAccess: entry.access,
       });
       const canonicalRows = canonicalChapters.filter((row) => row.courseId === entry.canonicalCourseId);
       const chapterRows = canonicalRows.length > 0
-        ? canonicalRows.map((row) => ({ id: row.legacyChapterId ?? row.id, canonicalId: row.id, legacyChapterId: row.legacyChapterId, title: row.title, orderIndex: row.orderIndex }))
-        : legacyChapters.filter((row) => row.courseId === entry.legacyCourseId).map((row) => ({ ...row, canonicalId: null, legacyChapterId: row.id }));
+        ? canonicalRows.map((row) => ({ id: row.legacyChapterId ?? row.id, canonicalId: row.id, legacyChapterId: row.legacyChapterId, title: present(row).title, orderIndex: row.orderIndex }))
+        : legacyChapters.filter((row) => row.courseId === entry.legacyCourseId).map((row) => ({ ...present(row), canonicalId: null, legacyChapterId: row.id }));
       const canonicalByChapter = new Map<string, CanonicalArticleSummary>();
       for (const article of canonicalArticles) {
         for (const id of [article.babId, article.chapterId, article.legacyChapterId]) {

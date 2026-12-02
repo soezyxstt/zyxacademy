@@ -3,6 +3,8 @@
  * Guarantees active attempts never leak correct_indices, stored explanations, or grading feedback.
  */
 
+import { localizeAssessmentQuestion } from "./asesmen/english";
+import type { Locale } from "./i18n/locale";
 import { AnswerReleaseState } from './assessment-assistance-policy';
 import { normalizeQuestionProvenance, type QuestionOrigin } from './asesmen/question-provenance';
 
@@ -27,6 +29,7 @@ export interface QuestionClientView {
 
 export interface SerializeAttemptOptions {
   releaseState?: AnswerReleaseState;
+  locale?: Locale;
 }
 
 /**
@@ -35,13 +38,15 @@ export interface SerializeAttemptOptions {
 export function sanitizeQuestionsSnapshot(
   questions: Record<string, any>[] | null | undefined,
   attemptStatus: string,
-  releaseState: AnswerReleaseState = 'released'
+  releaseState: AnswerReleaseState = 'released',
+  locale: Locale = 'id'
 ): QuestionClientView[] {
   if (!Array.isArray(questions)) return [];
 
   const isInProgress = attemptStatus === 'in_progress' || attemptStatus === 'submitted';
 
-  return questions.map((q) => {
+  return questions.map((raw) => {
+    const q = localizeAssessmentQuestion(raw, locale);
     const qType = q.question_type || q.questionType;
     const clean: QuestionClientView = {
       id: String(q.id ?? ''),
@@ -101,7 +106,8 @@ export function serializeStudentQuizAttempt(
   const sanitizedQuestions = sanitizeQuestionsSnapshot(
     attempt.questionsSnapshot as Record<string, any>[],
     status,
-    releaseState
+    releaseState,
+    options?.locale
   );
 
   if (isInProgress) {

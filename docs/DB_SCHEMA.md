@@ -53,7 +53,13 @@ Canonical course catalog table storing course code, title, slug, access category
 | `review_bundle`, `review_item_bundle`, `review_pedagogi_bundle` | Revision-bound and product-scoped semantic/pedagogical review decisions. |
 | `publikasi_bundle`, `bukti_pdf_bundle`, `audit_mutasi`, `alur_konten` | Atomic publication receipts, verified PDF evidence (1 to 4 pages), and immutable mutation audit logs. |
 
+`ide`, `relasi_ide` and `bagian_pembelajaran` carry optional English prose in `translations.en`. English difficulty rationale belongs to the existing `ide.difficulty_metadata` object. The archive and review checksum cover both languages; Product links continue to use the canonical Idea version and semantic hash.
+
+Migration `0054_study_product_translations.sql` adds nullable `translations` JSONB to course and chapter records and learner-facing study product tables. The `en` object stores optional English presentation fields beside canonical Indonesian content. Structured Article parts and solution items keep their local overlays with the authored payload. Flashcard reviews and learner progress still reference existing product records.
+
 ## 4. Assessments, Question Bank, and Mastery
+
+Migration `0053_assessment_english.sql` adds nullable question and explanation overlays to `ai_question_bank`, `soal`, and `pembahasan_soal`, plus optional `title_en` on quiz templates, tryout exams, and their canonical assessment metadata. Tryout question content and new attempt snapshots carry the overlay in their existing JSON. The English option array uses the base option order and falls back per position. Translation updates preserve the stored answer keys, scoring, and option identities.
 
 | Table | Purpose |
 | --- | --- |
@@ -121,6 +127,8 @@ Canonical course catalog table storing course code, title, slug, access category
 | `queue_task_checkpoints` | Durable step checkpoints for Cloud Tasks / queue provider execution (`0035_queue_task_checkpoints.sql`). |
 | `admin_operation_jobs` | Async MCP admin operation receipts and media upload jobs. |
 | `migration_runs`, `migration_checkpoints`, `legacy_backfill_exceptions` | Guarded migration and backfill audit records. |
+
+Migrations `0055_public_content_translations.sql` and `0057_pka_announcement_translations.sql` add nullable JSONB `translations.en` overlays for public blog articles, Form Studio definitions, curated links, and PKA announcements. The original fields and stable record IDs remain the source for publication, authorization, and historical form submission keys. Store translated form options by original option, grid row, or grid column value within the existing question index. Existing rows fall back to their original wording.
 
 ## Offline data synchronization
 

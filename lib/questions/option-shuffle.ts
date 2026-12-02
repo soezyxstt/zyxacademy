@@ -49,6 +49,14 @@ export function shuffleQuestionOptions(
 
   // 1. Perform deterministic shuffle of UnshuffledDraftOption array
   const shuffledDraftOptions = seededShuffle<UnshuffledDraftOption>(draft.options, seed);
+  let english: ShuffledQuestion["english"];
+  if (draft.english) {
+    const options = shuffledDraftOptions.map(({ englishText }) => {
+      if (!englishText?.trim()) throw new Error("Missing English text for a shuffled option");
+      return englishText;
+    });
+    english = { ...draft.english, options };
+  }
 
   // 2. Derive new display options, correctIndices, and stableOptionIds
   const displayOptions: string[] = [];
@@ -110,6 +118,7 @@ export function shuffleQuestionOptions(
     options: displayOptions,
     correctIndices,
     explanation: draft.explanation,
+    ...(english ? { english } : {}),
     stableOptionIds,
     distractorProvenances: remappedProvenances,
     shuffleSeed: seed,

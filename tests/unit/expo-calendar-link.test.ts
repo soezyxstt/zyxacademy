@@ -33,6 +33,7 @@ test("Calendar consent is one active signed account and surface, with a separate
     expect(new Headers(request.headers).get("cookie")).toBe("session=fixture");
     expect(new Headers(request.headers).get("x-student-id")).toBe("student");
     if (operation === "calendar-connect") {
+      expect(new Headers(request.headers).get("accept-language")).toBe("en");
       expect(JSON.parse(request.body as string)).toEqual({ path: "/calendar", scheme: EXPO_STAGING_SCHEME, linkState: nonce });
       return Response.json({ nativeBrowser: true, url: path });
     }
@@ -41,9 +42,9 @@ test("Calendar consent is one active signed account and surface, with a separate
   } });
   const session = transport.setSession(credentials);
   const opened: string[] = [];
-  const bind = () => bindCalendarLink(session, { current: () => true, nonce: () => nonce, async open(url) { opened.push(url); } });
+  const bind = () => bindCalendarLink(session, { locale: "en", current: () => true, nonce: () => nonce, async open(url) { opened.push(url); } });
   await bind().connect("/calendar");
-  expect(opened).toEqual([origin + path]);
+  expect(opened).toEqual([origin + path + "&locale=en"]);
   expect(bind().takeReturn("/dashboard/schedule", nonce, "1")).toBeNull();
   expect(bind().takeReturn("/calendar", otherNonce, "1")).toBeNull();
   expect(bind().takeReturn("/calendar", nonce, "1")).toBe("linked");
@@ -61,7 +62,7 @@ test("cancelled, expired and switched recipient returns cannot acquire a signed 
   } });
   const session = transport.setSession(credentials);
   let now = 0;
-  const dependencies = { current: () => true, nonce: () => nonce, async open() {}, now: () => now };
+  const dependencies = { locale: "id" as const, current: () => true, nonce: () => nonce, async open() {}, now: () => now };
   const calendar = bindCalendarLink(session, dependencies);
   await calendar.connect("/dashboard/schedule");
   expect(calendar.takeReturn("/dashboard/schedule", nonce, "error")).toBe("cancelled");

@@ -20,6 +20,7 @@ import { CourseAnalytics } from "./analytics";
 import { Input } from "../../../components/Input";
 import type { AcademicScreenProps } from "../contracts";
 import { Choices, DashboardEmpty, DashboardRow, DashboardSection, Empty, Heading, Label, Row, TutorDetail, TutorPage, tutorLayout } from "./ui";
+import { academicDateFormat, useAcademicLocale, type AcademicCopy, useAcademicCopy } from "../locale";
 
 type Navigation = Pick<AcademicScreenProps, "theme" | "navigate" | "back">;
 
@@ -27,76 +28,79 @@ function courseRoute(course: TutorCourse) {
   return `/tutor/${encodeURIComponent(course.courseId)}`;
 }
 
-const sessionDateFormat = new Intl.DateTimeFormat("id-ID", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Jakarta" });
+const sessionDateFormat = academicDateFormat({ weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Jakarta" });
 
 export function TutorDashboard({ navigate, theme, data }: Navigation & { data: DashboardData }) {
+  const academicLocale = useAcademicLocale();
+  const localize = useAcademicCopy();
   const openSchedule = () => navigate("/tutor/schedule");
   const openTickets = () => navigate("/tutor/schedule?tab=tickets");
   const hasPendingTickets = data.counts.pendingTickets > 0;
 
-  return <TutorPage theme={theme} title="Dashboard pengajar" dashboard>
+  return <TutorPage theme={theme} title={localize("Dashboard pengajar", "Tutor dashboard")} dashboard>
     <View style={tutorLayout.dashboardSections}>
-      <DashboardSection theme={theme} icon="sessions" title="Sesi berikutnya"
-        count={`${data.counts.sessionsThisWeek} sesi pekan ini`}
-        scheduleLink={{ label: "Semua jadwal", onPress: openSchedule }}>
+      <DashboardSection theme={theme} icon="sessions" title={localize("Sesi berikutnya", "Next session")}
+        count={localize(`${data.counts.sessionsThisWeek} sesi pekan ini`, `${data.counts.sessionsThisWeek} sessions this week`)}
+        scheduleLink={{ label: localize("Semua jadwal", "All schedules"), onPress: openSchedule }}>
         {data.upcomingSessions.map((session, index) => {
-          const date = displayDate(session.sessionDate, "Tanggal belum ditentukan", sessionDateFormat);
+          const date = displayDate(session.sessionDate, localize("Tanggal belum ditentukan", "Date not set"), sessionDateFormat(academicLocale));
           const time = [session.startTime, session.endTime].flatMap((value) => value ? [value.slice(0, 5)] : []).join("-");
-          const mode = session.mode === "online" ? "Daring" : session.mode === "offline" ? "Tatap muka" : undefined;
+          const mode = session.mode === "online" ? localize("Daring", "Online") : session.mode === "offline" ? localize("Tatap muka", "In person") : undefined;
           return <DashboardRow key={session.id} theme={theme} divider={index > 0}
-            title={session.courseTitle || session.topic || "Sesi tutorial"}
-            subtitle={[session.groupName || "Kelompok", mode].filter(Boolean).join(" · ")}
+            title={session.courseTitle || session.topic || localize("Sesi tutorial", "Tutorial sessions")}
+            subtitle={[session.groupName || localize("Kelompok", "Group"), mode].filter(Boolean).join(" · ")}
             date={date} time={time} onPress={openSchedule}
           />;
         })}
-        {data.upcomingSessions.length === 0 ? <DashboardEmpty theme={theme} icon="clock" title="Belum ada sesi mendatang" onAddSlot={openSchedule} /> : null}
+        {data.upcomingSessions.length === 0 ? <DashboardEmpty theme={theme} icon="clock" title={localize("Belum ada sesi mendatang", "No upcoming sessions")} onAddSlot={openSchedule} /> : null}
       </DashboardSection>
-      <DashboardSection theme={theme} icon="teaching" title="Pengajaran"
-        count={`${data.counts.courses} mata kuliah · ${data.counts.activeGroups} kelompok aktif`}>
+      <DashboardSection theme={theme} icon="teaching" title={localize("Pengajaran", "Teaching")}
+        count={localize(`${data.counts.courses} mata kuliah · ${data.counts.activeGroups} kelompok aktif`, `${data.counts.courses} courses · ${data.counts.activeGroups} active groups`)}>
         {data.courses.map((course, index) => (
           <DashboardRow key={course.courseId} testID={`tutor-course-${course.courseId}`} theme={theme} title={course.title} divider={index > 0}
-            subtitle={`${course.groupCount} kelompok terkait`}
+            subtitle={localize(`${course.groupCount} kelompok terkait`, `${course.groupCount} related groups`)}
             courseCode={course.code && !course.code.toLowerCase().startsWith("legacy-") ? course.code : undefined}
             course
             onPress={() => navigate(courseRoute(course))}
           />
         ))}
-        {data.courses.length === 0 ? <DashboardEmpty theme={theme} icon="teaching" title="Belum ada mata kuliah" description="Penugasan mata kuliah tutor dikelola oleh admin." /> : null}
+        {data.courses.length === 0 ? <DashboardEmpty theme={theme} icon="teaching" title={localize("Belum ada mata kuliah", "No courses yet")} description={localize("Penugasan mata kuliah tutor dikelola oleh admin.", "Course assignments for tutors are managed by an admin.")} /> : null}
       </DashboardSection>
-      <DashboardSection theme={theme} icon="attention" title="Perlu perhatian"
-        count={hasPendingTickets ? `${data.counts.pendingTickets} tiket menunggu` : undefined}
-        scheduleLink={hasPendingTickets ? { label: "Semua tiket jadwal", onPress: openTickets } : undefined}>
+      <DashboardSection theme={theme} icon="attention" title={localize("Perlu perhatian", "Needs attention")}
+        count={hasPendingTickets ? localize(`${data.counts.pendingTickets} tiket menunggu`, `${data.counts.pendingTickets} pending tickets`) : undefined}
+        scheduleLink={hasPendingTickets ? { label: localize("Semua tiket jadwal", "All schedule tickets"), onPress: openTickets } : undefined}>
         {data.pendingTickets.slice(0, 5).map((ticket, index) => <DashboardRow key={ticket.id} theme={theme} divider={index > 0}
-          title={ticket.type === "cancellation" ? "Permintaan pembatalan" : "Permintaan penjadwalan ulang"}
+          title={ticket.type === "cancellation" ? localize("Permintaan pembatalan", "Cancellation request") : localize("Permintaan penjadwalan ulang", "Rescheduling request")}
           subtitle={ticket.reason} onPress={openTickets}
         />)}
-        {data.pendingTickets.length === 0 ? <DashboardEmpty theme={theme} icon="check" title="Tidak ada tiket menunggu" /> : null}
+        {data.pendingTickets.length === 0 ? <DashboardEmpty theme={theme} icon="check" title={localize("Tidak ada tiket menunggu", "No pending tickets")} /> : null}
       </DashboardSection>
     </View>
     <View style={tutorLayout.cluster}>
-      <Button theme={theme} variant="ghost" style={tutorLayout.sectionLink} onPress={() => navigate("/tutor/discussions")}>Diskusi</Button>
-      <Button theme={theme} variant="ghost" style={tutorLayout.sectionLink} onPress={() => navigate("/tutor/docs")}>Dokumentasi</Button>
+      <Button theme={theme} variant="ghost" style={tutorLayout.sectionLink} onPress={() => navigate("/tutor/discussions")}>{localize("Diskusi", "Discussions")}</Button>
+      <Button theme={theme} variant="ghost" style={tutorLayout.sectionLink} onPress={() => navigate("/tutor/docs")}>{localize("Dokumentasi", "Documentation")}</Button>
     </View>
   </TutorPage>;
 }
 
-const courseActions = [
-  ["participants", "Peserta dan kelompok"],
-  ["discussions", "Diskusi"],
-  ["materials", "Dokumen"],
+const courseActions = (localize: AcademicCopy) => [
+  ["participants", localize("Peserta dan kelompok", "Participants and groups")],
+  ["discussions", localize("Diskusi", "Discussions")],
+  ["materials", localize("Dokumen", "Documents")],
   ["videos", "Video"],
-  ["quizzes", "Kuis"],
-  ["quizzes/grading", "Penilaian kuis"],
-  ["live", "Kuis langsung"],
+  ["quizzes", localize("Kuis", "Quiz")],
+  ["quizzes/grading", localize("Penilaian kuis", "Quiz grading")],
+  ["live", localize("Kuis langsung", "Live quiz")],
   ["tryouts", "Tryout"],
-  ["grading", "Penilaian tryout"],
+  ["grading", localize("Penilaian tryout", "Tryout grading")],
 ] as const;
 
 export function TutorCourseOverview({ course, theme, back, navigate, source }: Navigation & { course: TutorCourse; source: TutorDataSource }) {
+  const localize = useAcademicCopy();
   return <TutorPage theme={theme} title={course.title} subtitle={course.code ?? undefined} onBack={back}>
     <View>
-      <Heading theme={theme} title="Kelas" count={`${course.groupCount} kelompok aktif`} />
-      {courseActions.map(([path, label]) => (
+      <Heading theme={theme} title={localize("Kelas", "Class")} count={localize(`${course.groupCount} kelompok aktif`, `${course.groupCount} active groups`)} />
+      {courseActions(localize).map(([path, label]) => (
         <Row key={path} testID={`tutor-course-action-${path.replaceAll("/", "-")}`} theme={theme} title={label} onPress={() => navigate(`${courseRoute(course)}/${path}`)} />
       ))}
     </View>
@@ -105,10 +109,9 @@ export function TutorCourseOverview({ course, theme, back, navigate, source }: N
   </TutorPage>;
 }
 
-const dateFormat = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Jakarta" });
-const submissionDateFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Jakarta" });
+const submissionDateFormat = academicDateFormat({ dateStyle: "short", timeStyle: "short", timeZone: "Asia/Jakarta" });
 
-function displayDate(value: string | null, fallback: string, format = dateFormat) {
+function displayDate(value: string | null, fallback: string, format: Intl.DateTimeFormat) {
   if (!value) return fallback;
   const date = new Date(value);
   return Number.isNaN(date.valueOf()) ? fallback : format.format(date);
@@ -116,8 +119,8 @@ function displayDate(value: string | null, fallback: string, format = dateFormat
 
 type GradeTab = "pending" | "graded" | "all";
 type GradeDraft = { score: string; notes: string };
-const gradingTypes: Record<string, string> = { multiple_choice: "Pilihan ganda", multiple_choices: "Pilihan ganda kompleks", short_answer: "Jawaban singkat", essay: "Esai" };
-const gradingStatus = { completed: "Selesai", pending_review: "Menunggu penilaian", graded: "Sudah dinilai", late: "Terlambat" };
+const gradingTypes = (localize: AcademicCopy): Record<string, string> => ({ multiple_choice: localize("Pilihan ganda", "Multiple choice"), multiple_choices: localize("Pilihan ganda kompleks", "Multiple choice"), short_answer: localize("Jawaban singkat", "Short answer"), essay: localize("Esai", "Essay") });
+const gradingStatus = (localize: AcademicCopy) => ({ completed: localize("Selesai", "Completed"), pending_review: localize("Menunggu penilaian", "Awaiting review"), graded: localize("Sudah dinilai", "Graded"), late: localize("Terlambat", "Late") });
 
 export function TutorGrading({ theme, back, data, onSave, editor, reload }: Navigation & {
   data: GradingData;
@@ -125,6 +128,8 @@ export function TutorGrading({ theme, back, data, onSave, editor, reload }: Navi
   editor?: TryoutGradeEditor;
   reload?: (signal: AbortSignal) => Promise<GradingData>;
 }) {
+  const academicLocale = useAcademicLocale();
+  const localize = useAcademicCopy();
   const { canInteract } = useProtectedInteraction();
   const [tab, setTab] = useState<GradeTab>("pending");
   const [active, setActive] = useState<TutorSubmission | null>(null);
@@ -201,10 +206,10 @@ export function TutorGrading({ theme, back, data, onSave, editor, reload }: Navi
         setActive(null);
         setRefreshed({ ...data, submissions: [] });
         setSaved({});
-        setNotice("Akses penilaian ditolak.");
+        setNotice(localize("Akses penilaian ditolak.", "Grading access denied."));
         return;
       }
-      if (activeId) setSaveError("Nilai terbaru gagal dimuat. Coba lagi.");
+      if (activeId) setSaveError(localize("Nilai terbaru gagal dimuat. Coba lagi.", "Could not load the latest scores. Try again."));
       else setRefreshError(true);
     }
   }
@@ -227,7 +232,7 @@ export function TutorGrading({ theme, back, data, onSave, editor, reload }: Navi
     if (!canInteract() || !active || !canSave || !draft || savingRef.current || blocked || outdated) return;
     const score = parseGrade(draft.score);
     if (score === null) {
-      setSaveError("Masukkan nilai 0 sampai 100.");
+      setSaveError(localize("Masukkan nilai 0 sampai 100.", "Enter a score from 0 to 100."));
       return;
     }
     savingRef.current = true;
@@ -247,14 +252,14 @@ export function TutorGrading({ theme, back, data, onSave, editor, reload }: Navi
             setActive(null);
             setRefreshed({ ...data, submissions: [] });
             setSaved({});
-            setNotice("Akses penilaian ditolak.");
+            setNotice(localize("Akses penilaian ditolak.", "Grading access denied."));
             return;
           }
           if (result.status === "conflict") setConflictedSubmission(active.id);
           setSaveError({
-            invalid: "Periksa nilai dan catatan tutor.",
-            conflict: "Penilaian telah berubah. Muat nilai terbaru.",
-            unknown: "Pengiriman nilai belum terkonfirmasi. Coba kirim lagi.",
+            invalid: localize("Periksa nilai dan catatan tutor.", "Check the grade and tutor feedback."),
+            conflict: localize("Penilaian telah berubah. Muat nilai terbaru.", "Grading has changed. Reload the latest scores."),
+            unknown: localize("Pengiriman nilai belum terkonfirmasi. Coba kirim lagi.", "The grade has yet to be confirmed. Try sending again."),
           }[result.status]);
           return;
         }
@@ -264,11 +269,11 @@ export function TutorGrading({ theme, back, data, onSave, editor, reload }: Navi
       }
       if (signal.aborted) return;
       clearDraft(active.id);
-      setNotice("Nilai berhasil disimpan.");
+      setNotice(localize("Nilai berhasil disimpan.", "Score saved."));
       setActive(null);
       if (editor) await refresh(signal);
     } catch {
-      if (!signal.aborted) setSaveError("Nilai belum tersimpan. Coba simpan lagi.");
+      if (!signal.aborted) setSaveError(localize("Nilai belum tersimpan. Coba simpan lagi.", "The score has yet to be saved. Try saving again."));
     } finally {
       savingRef.current = false;
       if (!signal.aborted) setSaving(false);
@@ -276,19 +281,19 @@ export function TutorGrading({ theme, back, data, onSave, editor, reload }: Navi
   }
 
   return <>
-    <TutorPage theme={theme} title="Penilaian tryout" subtitle={data.course.title} onBack={back}>
+    <TutorPage theme={theme} title={localize("Penilaian tryout", "Tryout grading")} subtitle={data.course.title} onBack={back}>
       {notice ? <Label theme={theme} tone="strong">{notice}</Label> : null}
       {refreshError ? <View style={tutorLayout.group}>
-        <Label theme={theme} tone="error">Antrean gagal diperbarui.</Label>
-        <Button theme={theme} variant="outline" style={tutorLayout.action} isLoading={saving} onPress={() => refreshQueue()}>Muat ulang antrean</Button>
+        <Label theme={theme} tone="error">{localize("Antrean gagal diperbarui.", "Could not refresh the queue.")}</Label>
+        <Button theme={theme} variant="outline" style={tutorLayout.action} isLoading={saving} onPress={() => refreshQueue()}>{localize("Muat ulang antrean", "Reload queue")}</Button>
       </View> : null}
-      <Choices theme={theme} label="Filter penilaian tryout" value={tab} change={setTab} tabBar
-        options={[["pending", `Perlu dinilai (${pending.length})`], ["graded", `Sudah dinilai (${graded.length})`], ["all", "Semua"]]} />
+      <Choices theme={theme} label={localize("Filter penilaian tryout", "Mock exam grading filter")} value={tab} change={setTab} tabBar
+        options={[["pending", localize(`Perlu dinilai (${pending.length})`, `To grade (${pending.length})`)], ["graded", localize(`Sudah dinilai (${graded.length})`, `Graded (${graded.length})`)], ["all", localize("Semua", "All")]]} />
       {items.length === 0
-        ? <Empty theme={theme} title={tab === "pending" && submissions.length ? "Semua pengumpulan sudah dinilai" : tab === "graded" ? "Belum ada nilai" : "Belum ada pengumpulan"} />
+        ? <Empty theme={theme} title={tab === "pending" && submissions.length ? localize("Semua pengumpulan sudah dinilai", "All submissions have been graded") : tab === "graded" ? localize("Belum ada nilai", "No score yet") : localize("Belum ada pengumpulan", "No submissions yet")} />
         : <View>{items.map((submission) => (
           <Row key={submission.id} testID={`tutor-submission-${submission.id}`} theme={theme} title={submission.examTitle}
-            subtitle={`${submission.studentName ?? "Siswa"} · ${displayDate(submission.submittedAt, "Tanggal belum tercatat", submissionDateFormat)}`}
+            subtitle={`${submission.studentName ?? localize("Siswa", "Student")} · ${displayDate(submission.submittedAt, localize("Tanggal belum tercatat", "Date unavailable"), submissionDateFormat(academicLocale))}`}
             meta={submission.score == null ? undefined : `${submission.score}%`}
             onPress={() => {
               if (savingRef.current) return;
@@ -297,42 +302,42 @@ export function TutorGrading({ theme, back, data, onSave, editor, reload }: Navi
               setActive(submission);
             }}
           >
-            <Label theme={theme} tone="muted">{editor?.pending(courseId, submission.id) ? "Pengiriman belum dikonfirmasi" : gradingStatus[submission.status]}</Label>
+            <Label theme={theme} tone="muted">{editor?.pending(courseId, submission.id) ? localize("Pengiriman belum dikonfirmasi", "Submission has yet to be confirmed") : gradingStatus(localize)[submission.status]}</Label>
           </Row>
         ))}</View>}
     </TutorPage>
     {active && draft ? <TutorDetail
-      theme={theme} title={active.examTitle} subtitle={active.studentName ?? "Siswa"} onBack={closeReview}
+      theme={theme} title={active.examTitle} subtitle={active.studentName ?? localize("Siswa", "Student")} onBack={closeReview}
       footer={canSave ? <>
         {saveError ? <Label theme={theme} tone="error">{saveError}</Label> : null}
-        {outdated || (blocked && !saveError) ? <Label theme={theme} tone="error">Penilaian telah berubah. Muat nilai terbaru.</Label> : null}
-        {feedbackExpanded ? <Input theme={theme} accessibilityLabel="Catatan tutor" placeholder="Catatan tutor"
+        {outdated || (blocked && !saveError) ? <Label theme={theme} tone="error">{localize("Penilaian telah berubah. Muat nilai terbaru.", "Grading has changed. Reload the latest scores.")}</Label> : null}
+        {feedbackExpanded ? <Input theme={theme} accessibilityLabel={localize("Catatan tutor", "Tutor feedback")} placeholder={localize("Catatan tutor", "Tutor feedback")}
           multiline maxLength={tryoutGradeNotesLimit} value={draft.notes} editable={!saving && !awaiting && !blocked && !outdated}
           onChangeText={(notes) => changeDraft({ ...draft, notes })} /> : null}
         <View style={tutorLayout.cluster}>
-          <Input theme={theme} accessibilityLabel="Nilai akhir" placeholder="0-100" inputMode="numeric" style={{ width: 76, minHeight: 44 }}
+          <Input theme={theme} accessibilityLabel={localize("Nilai akhir", "Final score")} placeholder="0-100" inputMode="numeric" style={{ width: 76, minHeight: 44 }}
             value={draft.score} editable={!saving && !awaiting && !blocked && !outdated} onChangeText={(score) => changeDraft({ ...draft, score })} />
           <Button theme={theme} variant="outline" style={tutorLayout.action}
-            accessibilityState={{ expanded: feedbackExpanded }} onPress={() => setFeedbackExpanded((value) => !value)}>Catatan tutor</Button>
+            accessibilityState={{ expanded: feedbackExpanded }} onPress={() => setFeedbackExpanded((value) => !value)}>{localize("Catatan tutor", "Tutor feedback")}</Button>
           {blocked || outdated
-            ? <Button theme={theme} style={tutorLayout.action} isLoading={saving} onPress={() => refreshQueue(active.id)}>Muat nilai terbaru</Button>
+            ? <Button theme={theme} style={tutorLayout.action} isLoading={saving} onPress={() => refreshQueue(active.id)}>{localize("Muat nilai terbaru", "Reload scores")}</Button>
             : <Button theme={theme} style={tutorLayout.action} isLoading={saving} onPress={publish}>
-              {awaiting ? "Coba kirim lagi" : "Simpan dan terbitkan"}
+              {awaiting ? localize("Coba kirim lagi", "Try sending again") : localize("Simpan dan terbitkan", "Save and publish")}
             </Button>}
         </View>
       </> : undefined}
     >
       {answers.map((answer, index) => <Row key={answer.id} theme={theme}
-        title={`${index + 1}. ${gradingTypes[answer.type] ?? "Soal"}`}
+        title={`${index + 1}. ${gradingTypes(localize)[answer.type] ?? localize("Soal", "Question")}`}
       >
         <Label theme={theme}>{answer.prompt}</Label>
         {answer.options.map((option, optionIndex) => (
           <Label key={optionIndex} theme={theme} tone={option.chosen || option.correct ? "strong" : "body"}>
-            {`${String.fromCharCode(65 + optionIndex)}. ${option.label}${option.chosen ? " · Dipilih" : ""}${option.correct ? " · Kunci" : ""}`}
+            {`${String.fromCharCode(65 + optionIndex)}. ${option.label}${option.chosen ? localize(" · Dipilih", " · Selected") : ""}${option.correct ? localize(" · Kunci", " · Answer key") : ""}`}
           </Label>
         ))}
         {answer.options.length === 0 && (answer.text || !(answer.fileName || answer.attachmentAvailable))
-          ? <Label theme={theme} tone="muted">{answer.text || "Tidak dijawab"}</Label> : null}
+          ? <Label theme={theme} tone="muted">{answer.text || localize("Tidak dijawab", "UNANSWERED")}</Label> : null}
         {!answer.attachmentAvailable && answer.fileName ? <Label theme={theme} tone="muted">{[answer.fileName, answer.fileSize].filter(Boolean).join(" · ")}</Label> : null}
         {(answer.attachments?.length ? answer.attachments : answer.attachmentAvailable ? [{ fileName: answer.fileName, fileSize: answer.fileSize }] : []).map((file, attachmentIndex) => (
           <Fragment key={active.id + ":" + answer.id + ":" + attachmentIndex}>
@@ -341,10 +346,10 @@ export function TutorGrading({ theme, back, data, onSave, editor, reload }: Navi
               target={{ kind: "tryout-grade-attachment", courseId, submissionId: active.id, questionId: answer.id, attachmentIndex }} />
           </Fragment>
         ))}
-        {answer.accepted.length ? <Label theme={theme} tone="muted">Kunci {answer.accepted.join(", ")}</Label> : null}
+        {answer.accepted.length ? <Label theme={theme} tone="muted">{localize("Kunci ", "Answer key ")}{answer.accepted.join(", ")}</Label> : null}
       </Row>)}
-      {answers.length === 0 ? <Empty theme={theme} title="Jawaban tidak tersedia" /> : null}
-      {!canSave && active.teacherNotes ? <Row theme={theme} title="Catatan tutor" subtitle={active.teacherNotes} /> : null}
+      {answers.length === 0 ? <Empty theme={theme} title={localize("Jawaban tidak tersedia", "Answer unavailable")} /> : null}
+      {!canSave && active.teacherNotes ? <Row theme={theme} title={localize("Catatan tutor", "Tutor feedback")} subtitle={active.teacherNotes} /> : null}
     </TutorDetail> : null}
   </>;
 }

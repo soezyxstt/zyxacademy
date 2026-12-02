@@ -44,7 +44,7 @@ async function capture(page: Page, info: TestInfo, state: string) {
 
 test("rank and academic filters follow URL state", async ({ page }, info) => {
   await page.goto("http://leaderboard.local/leaderboard");
-  await expect(page.getByRole("tab", { name: "Rank" })).toHaveAttribute("data-state", "active");
+  await expect(page.getByRole("tab", { name: "Peringkat" })).toHaveAttribute("data-state", "active");
   const filter = await page.getByRole("button", { name: "Filter", exact: true }).boundingBox();
   const tabs = await page.getByRole("tablist").boundingBox();
   const row = await page.getByRole("tablist").locator("..").boundingBox();
@@ -79,7 +79,7 @@ test("rank and academic filters follow URL state", async ({ page }, info) => {
   await expect(page.getByText("Belum ada hasil kuis.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Kalkulus I" })).toHaveCount(0);
   await capture(page, info, "academic-filter-selected-empty");
-  await page.getByRole("tab", { name: "Rank" }).click();
+  await page.getByRole("tab", { name: "Peringkat" }).click();
   await expect(page).toHaveURL(/period=week/);
   await expect(page).toHaveURL(/scope=following/);
   await expect(page.getByRole("button", { name: "Filter, aktif" })).toBeVisible();

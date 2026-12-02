@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ideaInstructionalRoleSchema, ideaKnowledgeKindSchema } from "../../../../../lib/ide/contracts";
+import { ideaDifficultyMetadataSchema, ideaInstructionalRoleSchema, ideaKnowledgeKindSchema, ideaRelationTranslationsSchema, ideaTranslationsSchema, learningSectionTranslationsSchema } from "../../../../../lib/ide/contracts";
 import type { LiveIdeaBundle } from "../../../../../packages/native-parity/academic/administration/live";
 import type { AcademicCommand, AcademicTransport } from "../client";
 
@@ -14,6 +14,7 @@ const draftSchema = z.object({ ideas: z.array(editableIdea), provenance: z.array
   relations: z.array(entity), learningSections: z.array(entity) }).passthrough();
 const previewIdea = z.object({
   id: z.string(), code: z.string(), chapterId: z.string(), canonicalStatement: z.string(), conciseExplanation: z.string(),
+  translations: ideaTranslationsSchema, difficultyMetadata: ideaDifficultyMetadataSchema.optional(),
   latex: z.string().nullable(), knowledgeKind: z.string(), instructionalRole: z.string(),
   learningSection: z.object({ title: z.string() }).nullable(),
   provenance: z.array(z.object({
@@ -35,9 +36,9 @@ const snapshotSchema = z.object({
   preview: z.object({
     ideas: z.array(previewIdea),
     relations: z.array(z.object({ id: z.string(), sourceIdeaId: z.string(), targetIdeaId: z.string(),
-      relationType: z.string(), explanation: z.string().nullable() })),
+      relationType: z.string(), explanation: z.string().nullable(), translations: ideaRelationTranslationsSchema })),
     learningSections: z.array(z.object({ id: z.string(), title: z.string(), learningObjective: z.string(), orderIndex: z.number(),
-      parentSectionId: z.string().nullable(), primaryIdeaIds: z.array(z.string()), supportingIdeaIds: z.array(z.string()) })),
+      parentSectionId: z.string().nullable(), primaryIdeaIds: z.array(z.string()), supportingIdeaIds: z.array(z.string()), translations: learningSectionTranslationsSchema })),
   }),
   itemReviews: z.array(z.object({ reviewerId: z.string(), imporBundleId: z.string(), targetId: z.string(), productId: z.null(), status: z.enum(["pending", "approved", "changes_requested"]), notes: z.string().nullable() })),
   reviewReset: resetSchema,

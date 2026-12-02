@@ -1,12 +1,12 @@
 ---
 name: zyx-modular-assessment-mcp
-description: Membuat atau memperbarui kuis, tryout, soal tunggal, serta pembahasan modular berbasis Assessment UI-SDK (multistep, collapsible, gambar, grafik 2D, scene 3D) via MCP secara ringkas dan hemat token tanpa verifikasi berlapis.
+description: Membuat atau memperbarui kuis, tryout, soal tunggal dan pembahasan modular dalam Bahasa Indonesia dan Inggris melalui MCP dan Assessment UI-SDK.
 ---
 
 # Kuis, Tryout, dan Pembahasan Modular via MCP
 
 <!-- BEGIN:environment-connection -->
-Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.7.1"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum melakukan perubahan.
+Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.8.0"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum melakukan perubahan.
 
 Panggil nama tool dari `tools/list`. Nama bertitik di skill ini merujuk ke operasi; nama panggilan biasanya mengganti titik dengan `_`, seperti `admin_environment`. Pengecualian: `authoring.get_solution_collection_review_context` memakai `authoring_solution_review_context`. Pertahankan nama bertitik pada argumen `operation` serta identitas konfirmasi dan receipt.
 <!-- END:environment-connection -->
@@ -31,6 +31,12 @@ Jangan jalankan `workflow.start`, `assessment.validate_quiz_draft`, atau seremon
 4. `authoring.update_question_explanation` (`authoring_update_question_explanation`, scope `authoring:stage`): perbarui **hanya pembahasan** 1 soal berdasarkan `questionId` tanpa menyentuh prompt, opsi, kunci jawaban, atau soal lain.
 
 Baca resource `ui://zyx-authoring/modular-assessment-sdk.md` bila butuh pengingat ringkas katalog blok dan operasi patch.
+
+## Judul dan soal dua bahasa
+
+Untuk konten baru, isi `title` dalam Bahasa Indonesia dan `titleEn` dalam Bahasa Inggris. Isi `english: { prompt, options, explanation }` pada tiap soal, termasuk soal inline. Isi `options` dengan jumlah dan urutan yang sama dengan opsi Indonesia. Gunakan `null` pada slot yang memakai teks Indonesia. Kunci dan nilai yang diterima tetap di field dasar. Seluruh isi yang membocorkan jawaban tetap berada di pembahasan kedua bahasa.
+
+Untuk kuis/tryout lama, baca soal dengan `includeFull: true` lalu kirim `id` yang sama untuk pembaruan judul dan `questionId` yang sama untuk satu soal. `english` pada upsert mengganti overlay yang dikirim. Jika field dihilangkan, terjemahan bertahan pada teks dasar yang tidak berubah. `english: null` pada upsert menghapus seluruh overlay. Untuk mengubah atau menghapus hanya pembahasan Inggris, pakai `authoring.update_question_explanation` dengan `english: { explanation }` atau `english: null`. Gunakan schema aktif dan periksa isi kedua bahasa setelah simpan.
 
 ## Assessment UI-SDK v1 (`promptUi` & `explanationUi`)
 

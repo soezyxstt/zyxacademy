@@ -192,6 +192,7 @@ def plan(changed, head, base=None, force=False):
     reasons = {key: sorted(changed & set.union(*(m[key] for m in maps))) for key in maps[0]}
     result = {key: bool(reasons.get(key)) for key in SCOPES}
     for path in changed:
+        suffix = PurePosixPath(path).suffix
         if path.startswith(('app/', 'components/', 'lib/', 'hooks/', 'i18n/', 'messages/', 'public/', 'styles/', 'types/', 'docs/')):
             result['web'] = True
         if path.startswith(('workers/neon-background/', 'jobs/', 'scripts/neon/')):
@@ -212,9 +213,11 @@ def plan(changed, head, base=None, force=False):
             result['ci'] = True
         if path.startswith('plugins/zyx-authoring-mcp/'):
             result['plugin'] = True
-        if path.startswith(('messages/', 'i18n/', 'lib/i18n/')) or path == 'scripts/check-i18n-catalogs.ts':
+        if (path.startswith(('messages/', 'i18n/', 'scripts/check-i18n-', 'tests/i18n/'))
+                or path in {'plans/bilingual-copy-baseline.json', 'apps/desktop/dist/index.html', 'apps/mobile/www/index.html'}
+                or (suffix in CODE and path.startswith(
+                    ('app/', 'apps/', 'components/', 'features/', 'hooks/', 'jobs/', 'lib/', 'packages/', 'workers/')))):
             result['i18n'] = True
-        suffix = PurePosixPath(path).suffix
         if (suffix in CODE and not path.startswith(('tests/', 'scripts/', 'workers/', 'plugins/', 'android/'))) or path in LOCKS | {'tsconfig.json', 'next.config.ts'}:
             result['typecheck'] = True
         if path.startswith('tests/') and suffix in CODE or path == 'tsconfig.test.json':

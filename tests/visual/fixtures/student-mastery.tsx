@@ -1,3 +1,5 @@
+import search from "@/messages/id/search.json";
+import ui from "@/messages/id/ui.json";
 import { createRoot } from "react-dom/client";
 import { Target } from "lucide-react";
 import { NextIntlClientProvider } from "next-intl";
@@ -23,7 +25,7 @@ async function render() {
   const map = <ConceptMap courseId={courseId} groups={data.groups} />;
 
   createRoot(document.getElementById("root")!).render(
-    <NextIntlClientProvider locale="id" timeZone="Asia/Jakarta" messages={{ learning }}>
+    <NextIntlClientProvider locale="id" timeZone="Asia/Jakarta" messages={{ search, ui, learning }}>
       <MobileChromeProvider>
         <MobileTopNavbar title={data.courseTitle} backHref={getStudentMobileBackHref(path)} />
         <main>

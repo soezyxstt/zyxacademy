@@ -6,7 +6,11 @@ import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { pkaSimulationStages, quizTemplates, studentQuizAttempts } from "@/db/schema";
 import { createMetadata } from "@/lib/site";
-import { getTranslations } from "@/lib/i18n/server";
+import { getAppLocale, getTranslations } from "@/lib/i18n/server";
+import { optionAnswerIndices } from "@/lib/asesmen/attempt";
+import { localizedAssessmentTitle } from "@/lib/asesmen/english";
+import { normalizeQuestionProvenance } from "@/lib/asesmen/question-provenance";
+import { checkAnswerCorrectness, questionAnswerType } from "@/lib/gamification/question-grading";
 import { TranslatedText } from "@/components/i18n/translated-text";
 import { cn } from "@/lib/utils";
 import { PKA_SUBJECTS, type PkaSubject } from "@/lib/pka-config";
@@ -20,10 +24,10 @@ import { quizOptionClasses, quizOptionLetterClasses } from "@/components/course/
 import { MistakeFeedbackButton } from "@/components/pka/mistake-feedback-button";
 import { Reveal } from "@/components/ui/reveal";
 import { QuestionSourceCitation } from "@/components/course/question-source-citation";
-import { isShortAnswerCorrect } from "@/lib/quiz/short-answer";
-
 import { normalizeDate } from "@/lib/date-utils";
+import { projectQuestion, readQuizAnswers, records } from "@/lib/student/assessment-projection";
 import { resolveCourseAccess } from "@/lib/student/course-access";
+import { canViewAttemptDiscussion, projectQuizReviewSnapshot } from "@/lib/quiz/review-release";
 import { canAccessStudentQuizTemplate } from "@/lib/quiz/student-access";
 import { canAccessQuizSnapshot } from "@/lib/quiz/question-scope";
 
@@ -64,7 +68,7 @@ export default async function PkaStagePage({ params, searchParams }: Props) {
   const { subject, stage: stageParam } = await params;
   const { attemptId } = await searchParams;
   const stage = Number(stageParam);
-  const t = await getTranslations("studentExtras.pka");
+  const [t, locale] = await Promise.all([getTranslations("studentExtras.pka"), getAppLocale()]);
   const subjectName = isPkaSubject(subject) ? t(subjectLabelKey(subject)) : t("pka");
 
   if (!isPkaSubject(subject) || !Number.isInteger(stage) || stage < 1 || stage > 3) notFound();
@@ -116,17 +120,9 @@ export default async function PkaStagePage({ params, searchParams }: Props) {
     if (attempt.status === "completed") {
       await recordPkaStageResult(attempt.id);
       const passed = (attempt.score ?? 0) >= stageRow.passScoreThreshold;
-      const snapshot = attempt.questionsSnapshot as Array<{
-        id: string;
-        prompt: string;
-        options: string[];
-        correct_indices: number[];
-        explanation: string;
-        origin?: "zyx_original" | "itb_example";
-        sourceEventName?: string | null;
-        sourceReferenceId?: string | null;
-      }>;
-      const answers = (attempt.answersSnapshot as Record<string, number[]>) ?? {};
+      const discussionAvailable = canViewAttemptDiscussion(template, attempt.status);
+      const snapshot = projectQuizReviewSnapshot(attempt.questionsSnapshot, discussionAvailable, locale);
+      const answers = (attempt.answersSnapshot ?? {}) as Record<string, unknown>;
 
       return (
         <CoursePageShell>
@@ -152,35 +148,20 @@ export default async function PkaStagePage({ params, searchParams }: Props) {
               </div>
             </Reveal>
 
-            <Reveal>
+            {discussionAvailable ? <Reveal>
               <div className="space-y-(--related-gap)">
                 <h2 className="font-heading text-body-base font-bold text-foreground"><TranslatedText namespace="studentExtras.pka" messageKey="explanation" /></h2>
                 <div className="divide-y divide-border/60">
                 {snapshot.map((q, idx) => {
                   const rawSel = answers[q.id];
-                  const qType = (q as any).question_type || (q as any).questionType || (q as any).type;
-                  const selected = Array.isArray(rawSel)
-                    ? rawSel
-                    : typeof rawSel === "number"
-                    ? [rawSel]
-                    : [];
-                  const correct = q.correct_indices ?? (q as any).correctIndices ?? [];
-
-                  const isMultiple = qType === "multiple_choices" || correct.length > 1;
-                  let isCorrect = false;
-                  if (qType === "short_answer" || (Array.isArray((q as any).acceptable_answers) && (q as any).acceptable_answers.length > 0)) {
-                    isCorrect = isShortAnswerCorrect(rawSel, (q as any).acceptable_answers);
-                  } else if (qType === "essay") {
-                    const text = typeof rawSel === "string" ? rawSel : Array.isArray(rawSel) ? String(rawSel[0] ?? "") : "";
-                    isCorrect = text.trim().length > 0;
-                  } else if (!isMultiple && (qType === "multiple_choice" || !qType)) {
-                    const firstIdx = selected[0];
-                    isCorrect = firstIdx !== undefined && correct.includes(firstIdx);
-                  } else {
-                    isCorrect = selected.length === correct.length && selected.every((v: number) => correct.includes(v));
-                  }
-
-                  const selectedText = typeof rawSel === "string" ? rawSel : selected.map((i: number) => q.options[i]).filter(Boolean).join("; ");
+                  const qType = questionAnswerType(q);
+                  const written = qType === "short_answer" || qType === "essay";
+                  const selected = written ? [] : optionAnswerIndices(rawSel, q.stable_option_ids);
+                  const correct = q.correct_indices;
+                  const selectedText = written
+                    ? typeof rawSel === "string" ? rawSel : Array.isArray(rawSel) ? String(rawSel[0] ?? "") : ""
+                    : selected.map(i => q.options[i]).filter(Boolean).join("; ");
+                  const isCorrect = qType === "essay" ? selectedText.trim().length > 0 : checkAnswerCorrectness(q, rawSel);
                   return (
                     <div key={q.id} className="p-(--panel-padding)">
                       <div className="flex items-start gap-2.5">
@@ -224,55 +205,30 @@ export default async function PkaStagePage({ params, searchParams }: Props) {
                 })}
                 </div>
               </div>
-            </Reveal>
+            </Reveal> : (
+              <p className="text-body-sm text-muted-foreground">
+                <TranslatedText namespace="learning" messageKey="quizTake.discussionUnavailable" />
+              </p>
+            )}
           </div>
         </CoursePageShell>
       );
     }
 
     if (attempt.status === "in_progress") {
-      const initialAnswers: Record<string, any> = {};
-      if (attempt.answersSnapshot && typeof attempt.answersSnapshot === "object") {
-        const qSnapshot = (attempt.questionsSnapshot as any[]) || [];
-        for (const [qId, sel] of Object.entries(attempt.answersSnapshot as Record<string, any>)) {
-          if (Array.isArray(sel)) {
-            const qObj = qSnapshot.find((x) => x.id === qId);
-            const isMultiple = qObj?.question_type === "multiple_choices" || (Array.isArray(qObj?.correct_indices) && qObj.correct_indices.length > 1);
-            if (isMultiple) {
-              initialAnswers[qId] = sel.filter((item) => typeof item === "number");
-            } else if (sel.length > 0 && typeof sel[0] === "number") {
-              initialAnswers[qId] = sel[0];
-            } else {
-              initialAnswers[qId] = sel;
-            }
-          } else {
-            initialAnswers[qId] = sel;
-          }
-        }
-      }
+      const questions = records(attempt.questionsSnapshot);
+      const initialAnswers = readQuizAnswers(attempt.answersSnapshot, questions);
       const startedAtMs = attempt.startedAt ? normalizeDate(attempt.startedAt).getTime() : undefined;
       const closeAtMs = template.closeAt ? normalizeDate(template.closeAt).getTime() : undefined;
 
       const formattedExam = {
         id: template.id,
         courseId: template.courseId,
-        title: template.title,
-        questions: (attempt.questionsSnapshot as unknown as Array<{ id: string; prompt: string; question_type?: string; options: string[]; correct_indices: number[]; origin?: "zyx_original" | "itb_example"; sourceEventName?: string | null; sourceReferenceId?: string | null }>).map(
-          (q, idx) => {
-            const isMultiple = q.question_type === "multiple_choices" || (Array.isArray(q.correct_indices) && q.correct_indices.length > 1);
-            return {
-              id: q.id,
-              order: idx + 1,
-              type: isMultiple ? "multiple_choices" : ((q.question_type as any) || "multiple_choice"),
-              prompt: q.prompt,
-              options: q.options,
-              correctIndex: q.correct_indices?.[0] ?? 0,
-              origin: q.origin,
-              sourceEventName: q.sourceEventName,
-              sourceReferenceId: q.sourceReferenceId,
-            };
-          },
-        ),
+        title: localizedAssessmentTitle(template.title, template.titleEn, locale),
+        questions: questions.map((raw, idx) => {
+          const { id, type, prompt, options } = projectQuestion(raw, locale);
+          return { id, order: idx + 1, type, prompt, options, ...normalizeQuestionProvenance(raw) };
+        }),
         settings: {
           timeLimitSeconds: template.timeLimitSeconds,
         },

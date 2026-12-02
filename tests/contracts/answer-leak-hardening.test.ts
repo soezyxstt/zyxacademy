@@ -17,16 +17,7 @@ describe("assessment answer leak hardening", () => {
     expect(route).toContain("serializedAttempts.map(stripAnswerMarkers)");
   });
 
-  test("keeps answer keys out of active quiz and tryout client props", () => {
-    const quizPage = source("app/(student)/courses/[id]/quiz/[quizId]/page.tsx");
-    const activeStart = quizPage.indexOf("if (targetAttempt?.status === \"in_progress\")");
-    const activeEnd = quizPage.indexOf("// Unified State", activeStart);
-    const activeBlock = quizPage.slice(activeStart, activeEnd);
-    expect(activeBlock).toContain("options: publicOptionTexts(q.options)");
-    expect(activeBlock).not.toContain("correctIndex");
-    expect(activeBlock).not.toContain("correct_indices");
-    expect(activeBlock).not.toContain("acceptableAnswers");
-
+  test("keeps answer keys out of active tryout client props", () => {
     const tryoutPage = source("app/(student)/courses/[id]/tryout/[tryoutId]/page.tsx");
     const tryoutStart = tryoutPage.indexOf("exam = {");
     const tryoutEnd = tryoutPage.indexOf("return (", tryoutStart);

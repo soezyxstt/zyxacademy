@@ -12,7 +12,7 @@ test("shows the Python error and describes Zyra's current task", async ({ page }
   await page.goto("/visual-fixtures/coding?terminal=1");
   await page.getByRole("textbox", { name: "Kode Python" }).fill('raise ValueError("contoh")');
   await page.getByRole("button", { name: "Jalankan" }).click();
-  await expect(page.getByText("Terjadi error saat menjalankan kode")).toBeVisible();
+  await expect(page.getByText("Terjadi kesalahan saat menjalankan kode")).toBeVisible();
   await expect(page.locator('pre[aria-live="polite"]')).toContainText("ValueError: contoh");
   await expect(page.getByText("Python belum tersedia. Coba lagi.")).toHaveCount(0);
   await page.getByRole("button", { name: "Buka Zyra" }).click();

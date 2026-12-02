@@ -44,18 +44,19 @@ export function approvalPayload(proposal: OpsAiActionProposalV2, chatId: string,
   return { proposalId: proposal.id };
 }
 
-export function createOpsAiClient(session: NativeSessionTransport) {
+export function createOpsAiClient(session: NativeSessionTransport, locale?: "id" | "en") {
   return {
     request(path: string, init: RequestInit) {
       const headers = new Headers(init.headers);
       headers.set("Origin", session.scope.origin);
       headers.set("Accept", "text/event-stream");
+      if (locale) headers.set("Accept-Language", locale);
       return session.request(path, { ...init, headers, requiredRole: "admin" });
     },
     async execute(payload: ReturnType<typeof approvalPayload> | { chatId: string; revokeGrantIds: string[] }, signal: AbortSignal) {
       const response = await session.request("/api/admin/ops-ai/execute", {
         method: "POST", signal, requiredRole: "admin",
-        headers: { "Content-Type": "application/json", Accept: "application/json", Origin: session.scope.origin },
+        headers: { "Content-Type": "application/json", Accept: "application/json", Origin: session.scope.origin, ...(locale && { "Accept-Language": locale }) },
         body: JSON.stringify(payload),
       });
       try {

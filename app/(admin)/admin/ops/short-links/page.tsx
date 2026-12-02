@@ -174,7 +174,7 @@ export default function ShortLinksPage() {
                       {link.url}
                     </p>
                     <div className="text-body-xs text-muted-foreground flex items-center gap-1.5">
-                      <span>{link.clicks} {t("shortLinksUI.clicks")},</span>
+                      <span>{t("shortLinksUI.clickCount", { count: link.clicks })},</span>
                       <FormattedDate
                         date={link.createdAt}
                         options={{ day: "numeric", month: "short", year: "numeric" }}

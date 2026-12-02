@@ -4,6 +4,8 @@ import { headers } from "next/headers";
 import { db } from "@/db";
 import { chapters, enrollments } from "@/db/schema";
 import { and, eq, gt } from "drizzle-orm";
+import { normalizeLocale } from "@/lib/i18n/locale";
+import { getAppLocale } from "@/lib/i18n/server";
 import { summarizeChapterCached } from "@/lib/tutor-rag";
 
 /**
@@ -48,7 +50,8 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const result = await summarizeChapterCached(session.user.id, chapter.id, chapter.title);
+    const locale = normalizeLocale(body?.locale) ?? await getAppLocale();
+    const result = await summarizeChapterCached(session.user.id, chapter.id, chapter.title, locale);
     return NextResponse.json(result);
   } catch (err) {
     console.error("[summarize-chapter] failed:", (err as Error)?.message);

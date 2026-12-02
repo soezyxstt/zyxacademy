@@ -1,5 +1,8 @@
 "use client";
 
+import { TranslatedText } from "@/components/i18n/translated-text";
+import { useTranslations } from "@/lib/i18n/client";
+
 import React, { useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
@@ -58,7 +61,7 @@ const LazyInteractiveGraphWidget = dynamic(
     ssr: false,
     loading: () => (
       <p role="status" className="py-6 text-center text-body-xs text-muted-foreground">
-        Memuat grafik interaktif...
+        <TranslatedText namespace="learning" messageKey="assessmentVisual.loadingGraph" />
       </p>
     ),
   },
@@ -73,7 +76,7 @@ const LazyLearningCanvasRenderer = dynamic(
     ssr: false,
     loading: () => (
       <p role="status" className="py-6 text-center text-body-xs text-muted-foreground">
-        Memuat kanvas visual...
+        <TranslatedText namespace="learning" messageKey="assessmentVisual.loadingCanvas" />
       </p>
     ),
   },
@@ -88,7 +91,7 @@ const LazyChartRenderer = dynamic(
     ssr: false,
     loading: () => (
       <p role="status" className="py-6 text-center text-body-xs text-muted-foreground">
-        Memuat grafik data...
+        <TranslatedText namespace="learning" messageKey="assessmentVisual.loadingDataChart" />
       </p>
     ),
   },
@@ -103,7 +106,7 @@ const LazyFlowchartDiagramRenderer = dynamic(
     ssr: false,
     loading: () => (
       <p role="status" className="py-6 text-center text-body-xs text-muted-foreground">
-        Memuat diagram alur...
+        <TranslatedText namespace="learning" messageKey="assessmentVisual.loadingFlowchart" />
       </p>
     ),
   },
@@ -115,7 +118,7 @@ const LazyVibrationSimViewer = dynamic(
     ssr: false,
     loading: () => (
       <p role="status" className="py-6 text-center text-body-xs text-muted-foreground">
-        Memuat simulasi getaran mekanik...
+        <TranslatedText namespace="learning" messageKey="assessmentVisual.loadingVibration" />
       </p>
     ),
   },
@@ -127,7 +130,7 @@ const LazyKinematicsSimViewer = dynamic(
     ssr: false,
     loading: () => (
       <p role="status" className="py-6 text-center text-body-xs text-muted-foreground">
-        Memuat simulasi kinematika...
+        <TranslatedText namespace="learning" messageKey="assessmentVisual.loadingKinematics" />
       </p>
     ),
   },
@@ -139,7 +142,7 @@ const LazyStaticsSimViewer = dynamic(
     ssr: false,
     loading: () => (
       <p role="status" className="py-6 text-center text-body-xs text-muted-foreground">
-        Memuat diagram statika...
+        <TranslatedText namespace="learning" messageKey="assessmentVisual.loadingStatics" />
       </p>
     ),
   },
@@ -151,7 +154,7 @@ const LazyThermoSimViewer = dynamic(
     ssr: false,
     loading: () => (
       <p role="status" className="py-6 text-center text-body-xs text-muted-foreground">
-        Memuat simulasi termodinamika...
+        <TranslatedText namespace="learning" messageKey="assessmentVisual.loadingThermo" />
       </p>
     ),
   },
@@ -163,46 +166,33 @@ export const CALLOUT_STYLES: Record<
     container: string;
     icon: React.ComponentType<{ className?: string }>;
     iconClass: string;
-    defaultLabel: string;
   }
 > = {
   info: {
     container: "border-status-info/60",
     icon: Info,
     iconClass: "text-status-info",
-    defaultLabel: "Info",
   },
   tip: {
     container: "border-status-success/60",
     icon: Lightbulb,
     iconClass: "text-status-success",
-    defaultLabel: "Tips",
   },
   warning: {
     container: "border-status-warning/60",
     icon: AlertTriangle,
     iconClass: "text-status-warning",
-    defaultLabel: "Perhatian",
   },
   formula: {
     container: "border-brand-primary/60",
     icon: Sigma,
     iconClass: "text-brand-primary",
-    defaultLabel: "Rumus",
   },
   mistake: {
     container: "border-status-error/60",
     icon: CircleAlert,
     iconClass: "text-status-error",
-    defaultLabel: "Kesalahan umum",
   },
-};
-
-export const COLLAPSIBLE_VARIANT_LABELS: Record<AssessmentUiCollapsibleVariant, string> = {
-  hint: "Petunjuk",
-  derivation: "Penurunan",
-  detail: "Detail",
-  note: "Catatan",
 };
 
 function readFallbackText(spec: Record<string, unknown>): string | null {
@@ -312,6 +302,7 @@ export function AssessmentCalloutView({
   content: string;
   isCompact: boolean;
 }) {
+  const t = useTranslations("learning.assessmentVisual");
   const style = CALLOUT_STYLES[tone];
   const Icon = style.icon;
   return (
@@ -319,7 +310,7 @@ export function AssessmentCalloutView({
       {!hideTitle && <div className="flex items-center gap-1.5">
         <Icon className={cn("size-3.5 shrink-0", style.iconClass)} />
         <span className="font-heading text-body-xs font-semibold text-foreground">
-          <MathText>{title ?? style.defaultLabel}</MathText>
+          <MathText>{title ?? t(tone)}</MathText>
         </span>
       </div>}
       <MarkdownRenderer
@@ -351,7 +342,7 @@ export function AssessmentImageView({
         className="flex items-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 p-3 text-body-xs text-muted-foreground"
       >
         <AlertCircle className="size-4 shrink-0 text-status-warning" />
-        <span>Gambar tidak dapat dimuat: {alt}</span>
+        <span><TranslatedText namespace="ui" messageKey="questionImage.loadNamedFailed" values={{ name: alt }} /></span>
       </div>
     );
   }
@@ -431,7 +422,7 @@ export function AssessmentGraphView({
           {fallbackText ? (
             <MathText as="p">{fallbackText}</MathText>
           ) : (
-            <p>Grafik belum dapat ditampilkan karena spesifikasi belum lengkap.</p>
+            <p><TranslatedText namespace="learning" messageKey="assessmentVisual.incompleteGraph" /></p>
           )}
         </div>
       )}
@@ -504,7 +495,7 @@ export function AssessmentInteractiveVisualView({
           {fallbackText ? (
             <MathText as="p">{fallbackText}</MathText>
           ) : (
-            <p>Kanvas interaktif belum lengkap untuk ditampilkan.</p>
+            <p><TranslatedText namespace="learning" messageKey="assessmentVisual.incompleteCanvas" /></p>
           )}
         </div>
       );
@@ -525,7 +516,7 @@ export function AssessmentInteractiveVisualView({
           {fallbackText ? (
             <MathText as="p">{fallbackText}</MathText>
           ) : (
-            <p>Dokumen visual interaktif belum lengkap untuk ditampilkan.</p>
+            <p><TranslatedText namespace="learning" messageKey="assessmentVisual.incompleteDocument" /></p>
           )}
         </div>
       );
@@ -549,7 +540,7 @@ export function AssessmentInteractiveVisualView({
           {fallbackText ? (
             <MathText as="p">{fallbackText}</MathText>
           ) : (
-            <p>Data grafik belum tersedia.</p>
+            <p><TranslatedText namespace="learning" messageKey="assessmentVisual.chartDataUnavailable" /></p>
           )}
         </div>
       );
@@ -579,7 +570,7 @@ export function AssessmentInteractiveVisualView({
           {fallbackText ? (
             <MathText as="p">{fallbackText}</MathText>
           ) : (
-            <p>Langkah diagram alur belum lengkap untuk ditampilkan.</p>
+            <p><TranslatedText namespace="learning" messageKey="assessmentVisual.incompleteFlowchart" /></p>
           )}
         </div>
       );
@@ -661,7 +652,8 @@ export function AssessmentCollapsibleView({
   isCompact: boolean;
   children: ReactNode;
 }) {
-  const variantLabel = variant ? COLLAPSIBLE_VARIANT_LABELS[variant] : null;
+  const t = useTranslations("learning.assessmentVisual");
+  const variantLabel = variant ? t(variant) : null;
 
   return (
     <Collapsible
@@ -676,7 +668,7 @@ export function AssessmentCollapsibleView({
             </span>
           ) : null}
           <span className={hideTitle && variantLabel ? "sr-only" : "min-w-0 break-words"}>
-            {hideTitle && !variantLabel ? <><span className="sr-only">{title}. </span>Detail</> : <MathText>{title}</MathText>}
+            {hideTitle && !variantLabel ? <><span className="sr-only">{title}. </span>{t("detail")}</> : <MathText>{title}</MathText>}
           </span>
         </span>
         <ChevronDown
@@ -704,6 +696,7 @@ export function AssessmentStepsContainerView({
   defaultOpenStepId?: string;
   children: ReactNode;
 }) {
+  const t = useTranslations("learning.assessmentVisual");
   const stepNodes = React.Children.toArray(children);
   const totalSteps = stepNodes.length;
   const [activeIndex, setActiveIndex] = useState(0);
@@ -739,7 +732,7 @@ export function AssessmentStepsContainerView({
                 </h3>
               ) : (
                 <span className="text-body-xs font-semibold text-muted-foreground tabular-nums">
-                  {totalSteps} langkah
+                  {t("stepCount", { count: totalSteps })}
                 </span>
               )}
               {totalSteps > 1 ? (
@@ -749,14 +742,14 @@ export function AssessmentStepsContainerView({
                     onClick={() => accordionController.openAll()}
                     className="text-body-xs font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
                   >
-                    Buka semua
+                    {t("openAll")}
                   </button>
                   <button
                     type="button"
                     onClick={() => accordionController.closeAll()}
                     className="text-body-xs font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
                   >
-                    Tutup semua
+                    {t("closeAll")}
                   </button>
                 </div>
               ) : null}
@@ -792,12 +785,12 @@ export function AssessmentStepsContainerView({
               </h3>
             ) : (
               <span className="text-body-xs font-semibold text-muted-foreground tabular-nums">
-                Langkah {clampedIndex + 1} dari {totalSteps}
+                {t("stepProgress", { current: clampedIndex + 1, total: totalSteps })}
               </span>
             )}
             <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
               <TabsList
-                aria-label="Pilih langkah"
+                aria-label={t("chooseStep")}
                 className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl bg-muted/40 p-0.5"
               >
                 <TabsIndicator className="rounded-full bg-brand-primary" />
@@ -805,7 +798,7 @@ export function AssessmentStepsContainerView({
                   <TabsTab
                     key={`step-tab-${idx}`}
                     value={String(idx)}
-                    aria-label={`Langkah ${idx + 1}`}
+                    aria-label={t("stepNumber", { number: idx + 1 })}
                     className="inline-flex size-6 items-center justify-center rounded-full text-body-xs font-semibold tabular-nums text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-selected:text-primary-foreground"
                   >
                     {idx + 1}
@@ -817,13 +810,13 @@ export function AssessmentStepsContainerView({
                 onClick={() => setShowAll(true)}
                 className="text-body-xs font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
               >
-                Lihat semua
+                {t("viewAll")}
               </button>
             </div>
           </div>
 
           <div ref={navigationAnchor} aria-hidden className="assessment-step-anchor" />
-          <div ref={navigationBar} role="group" aria-label="Navigasi langkah" className="assessment-step-navigation grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-y border-border/60 py-1">
+          <div ref={navigationBar} role="group" aria-label={t("stepNavigation")} className="assessment-step-navigation grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-y border-border/60 py-1">
             <button
               type="button"
               aria-disabled={clampedIndex <= 0}
@@ -831,7 +824,7 @@ export function AssessmentStepsContainerView({
               className="inline-flex min-h-10 items-center justify-self-start gap-1 text-body-xs font-medium text-muted-foreground transition-colors hover:text-foreground aria-disabled:cursor-default aria-disabled:opacity-40"
             >
               <ChevronLeft className="size-3.5" aria-hidden />
-              <span>Langkah sebelumnya</span>
+              <span>{t("previousStep")}</span>
             </button>
             <span aria-live="polite" aria-atomic="true" className="text-body-xs tabular-nums text-muted-foreground">
               {clampedIndex + 1} / {totalSteps}
@@ -842,7 +835,7 @@ export function AssessmentStepsContainerView({
               onClick={() => selectStep(clampedIndex + 1)}
               className="inline-flex min-h-10 items-center justify-self-end gap-1 text-body-xs font-medium text-brand-primary transition-colors hover:text-brand-primary/80 aria-disabled:cursor-default aria-disabled:opacity-40"
             >
-              <span>Langkah berikutnya</span>
+              <span>{t("nextStep")}</span>
               <ChevronRight className="size-3.5" aria-hidden />
             </button>
           </div>
@@ -865,7 +858,7 @@ export function AssessmentStepsContainerView({
                 </h3>
               ) : (
                 <span className="text-body-xs font-semibold text-muted-foreground tabular-nums">
-                  {totalSteps} langkah
+                  {t("stepCount", { count: totalSteps })}
                 </span>
               )}
               {totalSteps > 1 ? (
@@ -874,7 +867,7 @@ export function AssessmentStepsContainerView({
                   onClick={() => setShowAll(false)}
                   className="text-body-xs font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
                 >
-                  Per langkah
+                  {t("oneStepAtATime")}
                 </button>
               ) : null}
             </div>
@@ -905,6 +898,7 @@ export function AssessmentStepItemView({
   renderBlockAfter?: (blockId: string) => ReactNode;
   children: ReactNode;
 }) {
+  const t = useTranslations("learning.assessmentVisual");
   const headerContent = (
     <div className="flex min-w-0 items-start gap-2.5">
       <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-muted text-body-xs font-semibold tabular-nums text-foreground">
@@ -929,8 +923,8 @@ export function AssessmentStepItemView({
       <div className="flex justify-end pt-0.5">
         <ZyraInlineAskButton
           anchorBlockId={stepId}
-          snippet={`Langkah ${index + 1}: ${title}`}
-          label="Tanya langkah ini"
+          snippet={t("namedStep", { number: index + 1, title })}
+          label={t("askStep")}
         />
       </div>
     </div>

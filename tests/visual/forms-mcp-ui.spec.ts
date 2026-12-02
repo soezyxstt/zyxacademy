@@ -78,3 +78,21 @@ test("long labels wrap and dark mode remains readable", async ({ page }, testInf
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test("English preview shows translated labels with the original option values", async ({ page }) => {
+  await page.setContent(formsUiHtml);
+  await deliver(page, { locale: "en", form: { title: "Registration", questions: [
+    { type: "RADIO", title: "Session", options: ["Sabtu", "Minggu"], optionLabels: { Sabtu: "Saturday" }, required: true },
+    { type: "GRID_RADIO", title: "Review", gridRows: ["Bab 1"], gridColumns: ["Ya"], gridRowLabels: { "Bab 1": "Chapter 1" }, gridColumnLabels: { Ya: "Yes" } },
+  ] } });
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("heading", { name: "Registration" })).toBeVisible();
+  const saturday = page.getByRole("radio", { name: "Saturday" });
+  await expect(saturday).toHaveValue("Sabtu");
+  await expect(page.getByRole("radio", { name: "Minggu" })).toBeVisible();
+  await expect(page.getByText("Chapter 1")).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Yes" })).toHaveValue("Ya");
+  await saturday.check();
+  await page.getByRole("button", { name: "Check answers" }).click();
+  await expect(page.getByRole("status")).toHaveText("Preview complete. Answers were not submitted.");
+});

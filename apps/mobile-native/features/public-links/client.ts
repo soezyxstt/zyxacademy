@@ -10,9 +10,9 @@ function isPublicLink(value: unknown): value is PublicLink {
       .every(key => row[key] === null || typeof row[key] === "string");
 }
 
-export async function loadPublicLinks(signal: AbortSignal, send: (input: string, init: RequestInit) => Promise<Response> = fetch): Promise<PublicLink[]> {
+export async function loadPublicLinks(signal: AbortSignal, send: (input: string, init: RequestInit) => Promise<Response> = fetch, locale?: "id" | "en"): Promise<PublicLink[]> {
   const response = await send(NATIVE_STAGING_ORIGIN + "/api/tautan", {
-    signal, headers: { Accept: "application/json" }, credentials: "omit", redirect: "error",
+    signal, headers: { Accept: "application/json", ...(locale && { "Accept-Language": locale }) }, credentials: "omit", redirect: "error",
   });
   if (!response.ok) throw new Error("Public directory unavailable");
   const payload: unknown = await response.json();

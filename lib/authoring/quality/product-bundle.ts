@@ -1,5 +1,37 @@
 import type { ProductEntity } from "@/lib/bundle/product-validator";
+import { englishPresentationFields } from "@/lib/materials/content-translations";
 import { finishQualityReport, qualityIssue, type AuthoringQualityIssue, type AuthoringQualityReport } from "./types";
+
+const authoredChildren = ["sections", "blocks", "parts", "relations", "symbolDefinitions", "units", "steps", "items", "prompt", "options", "answer",
+  "strategy", "verification", "misconceptions", "pedagogy", "workedExamplePayload", "formativeCheckPayload", "objectives", "prerequisites", "symbols", "visualRequirement"];
+
+/** Advisory for new authoring. Imported and older drafts may fall back to Indonesian. */
+export function productEnglishCoverage(products: readonly ProductEntity[]) {
+  let missingCount = 0;
+  const examples: string[] = [];
+  function visit(value: unknown, path: string) {
+    if (Array.isArray(value)) {
+      value.forEach((child, index) => visit(child, `${path}.${index}`));
+      return;
+    }
+    if (!value || typeof value !== "object") return;
+    const node = value as Record<string, unknown>;
+    const english = (node.translations as { en?: Record<string, string> } | undefined)?.en;
+    for (const field of englishPresentationFields) {
+      if (field === "contentMarkdown" && (node.parts || node.units)) continue;
+      if (typeof node[field] !== "string" || !node[field].trim() || english?.[field]) continue;
+      missingCount++;
+      if (examples.length < 12) examples.push(`${path}.translations.en.${field}`);
+    }
+    for (const key of authoredChildren) visit(node[key], `${path}.${key}`);
+  }
+  products.forEach((product, index) => {
+    const path = `products.${index}`;
+    visit(product, path);
+    if (product.productType === "solution_collection") visit(product.collection.items, `${path}.collection.items`);
+  });
+  return { missingCount, examples };
+}
 
 type ArticleProduct = Extract<ProductEntity, { productType: "article" }>;
 type ArticleSection = ArticleProduct["sections"][number];

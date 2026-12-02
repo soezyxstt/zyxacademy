@@ -20,6 +20,12 @@ import { NotificationInboxCase } from "./NotificationInboxCases";
 import { SliderCase } from "./SliderCases";
 import { ToggleGroupCase } from "./ToggleGroupCases";
 import { Skeleton } from "./components/Skeleton";
+import type { NativeAuthLocale } from "./auth/login-intent";
+
+const copy = {
+  id: { divider: "Pemisah bagian", capture: "Ambil gambar" },
+  en: { divider: "Section divider", capture: "Capture" },
+};
 
 type ParityCaseFrameProps = { id: string; theme: keyof typeof nativeColors; height: number; children: ReactNode };
 
@@ -34,7 +40,7 @@ function ParityCaseFrame({ id, theme, height, children }: ParityCaseFrameProps) 
   );
 }
 
-function Specimen({ item }: { item: GalleryCase }) {
+function Specimen({ item, locale }: { item: GalleryCase; locale: NativeAuthLocale }) {
   switch (item.family) {
     case "control":
       return <ControlCase id={item.id} />;
@@ -45,9 +51,9 @@ function Specimen({ item }: { item: GalleryCase }) {
     case "avatar":
       return <AvatarCase item={item} />;
     case "badge":
-      return <BadgeCase item={item} />;
+      return <BadgeCase item={item} locale={locale} />;
     case "beta-badge":
-      return <BetaBadgeCase item={item} />;
+      return <BetaBadgeCase item={item} locale={locale} />;
     case "progress":
       return <ProgressCase item={item} />;
     case "formatted-date":
@@ -55,7 +61,7 @@ function Specimen({ item }: { item: GalleryCase }) {
     case "notification-inbox":
       return <NotificationInboxCase item={item} />;
     case "slider":
-      return <SliderCase item={item} />;
+      return <SliderCase item={item} locale={locale} />;
     case "toggle-group":
       return <ToggleGroupCase item={item} />;
     case "choice":
@@ -66,7 +72,7 @@ function Specimen({ item }: { item: GalleryCase }) {
       return (
         <View style={getSeparatorPosition(item.orientation)}>
           {item.orientation === "vertical" ? (
-            <Separator orientation={item.orientation} theme={item.theme} decorative={false} accessibilityLabel="Pemisah bagian" />
+            <Separator orientation={item.orientation} theme={item.theme} decorative={false} accessibilityLabel={copy[locale].divider} />
           ) : (
             <Separator orientation={item.orientation} theme={item.theme} />
           )}
@@ -77,17 +83,18 @@ function Specimen({ item }: { item: GalleryCase }) {
 
 type GalleryProps = {
   component: GalleryCase["component"];
+  locale: NativeAuthLocale;
   onSelect: (name: GalleryCase["component"]) => void;
   onOpenCaptureMenu?: () => void;
 };
 
-export default function ParityGallery({ component, onSelect, onOpenCaptureMenu }: GalleryProps) {
+export default function ParityGallery({ component, locale, onSelect, onOpenCaptureMenu }: GalleryProps) {
   return (
     <SafeAreaView style={styles.screen}>
       <View style={onOpenCaptureMenu && styles.toolbar}>
         {onOpenCaptureMenu && (
           <Pressable accessibilityRole="button" testID="parity-capture-menu" onPress={onOpenCaptureMenu} style={styles.tab}>
-            <Text style={styles.label}>Ambil gambar</Text>
+            <Text style={styles.label}>{copy[locale].capture}</Text>
           </Pressable>
         )}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={onOpenCaptureMenu && styles.tabs}>
@@ -103,7 +110,7 @@ export default function ParityGallery({ component, onSelect, onOpenCaptureMenu }
         <View style={[styles.marker, { width: 16 + componentNames.indexOf(component) }]} />
         {galleryCases.filter((item) => item.component === component).map((item) => (
           <ParityCaseFrame key={item.id} id={item.id} theme={item.theme} height={getParityFrameHeight(item.id)}>
-            <Specimen item={item} />
+            <Specimen item={item} locale={locale} />
           </ParityCaseFrame>
         ))}
       </ScrollView>

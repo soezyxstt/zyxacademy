@@ -112,18 +112,18 @@ export function KeysClient() {
                 {entries.map((d) => (
                   <tr key={`${d.keyId}:${d.modelId}`} className="border-b border-border last:border-0 hover:bg-muted/30">
                     <td className="px-5 py-2.5 font-medium text-foreground">{d.modelId}</td>
-                    <td className="px-3 py-2.5 tabular-nums font-semibold text-foreground">{d.requestsToday}</td>
+                    <td className="px-3 py-2.5 tabular-nums font-semibold text-foreground">{t("keysUI.count", { count: d.requestsToday })}</td>
                     <td className={`px-3 py-2.5 tabular-nums font-medium ${circuitColor(d.circuitState)}`}>
-                      {d.circuitState}
+                      {t(`keysUI.circuitStates.${d.circuitState}`)}
                     </td>
                     <td className="px-3 py-2.5 tabular-nums text-muted-foreground">
-                      {d.successes}/{d.failures}
+                      {t("keysUI.outcomes", { successful: d.successes, failed: d.failures })}
                     </td>
                     <td className="px-3 py-2.5 tabular-nums text-muted-foreground">
-                      {d.cooldownRemainingMs > 0 ? `${(d.cooldownRemainingMs / 1000).toFixed(0)}s` : "-"}
+                      {d.cooldownRemainingMs > 0 ? t("keysUI.cooldownSeconds", { count: Math.round(d.cooldownRemainingMs / 1000) }) : "-"}
                     </td>
                     <td className="px-3 py-2.5 tabular-nums text-muted-foreground">
-                      {d.activeRequestsCount}
+                      {t("keysUI.count", { count: d.activeRequestsCount })}
                     </td>
                   </tr>
                 ))}
@@ -139,19 +139,19 @@ export function KeysClient() {
                     {d.modelId}
                   </span>
                   <span className={`shrink-0 text-body-xs font-medium ${circuitColor(d.circuitState)}`}>
-                    {d.circuitState}
+                    {t(`keysUI.circuitStates.${d.circuitState}`)}
                   </span>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-body-xs tabular-nums text-muted-foreground">
                   <span>
-                    {d.requestsToday} {t("keysUI.requestsToday")}
+                    {t("keysUI.count", { count: d.requestsToday })} {t("keysUI.requestsToday")}
                   </span>
                   <span>
-                    {t("keysUI.successFailure")}: {d.successes}/{d.failures}
+                    {t("keysUI.successFailure")}: {t("keysUI.outcomes", { successful: d.successes, failed: d.failures })}
                   </span>
                   <span>
-                    {t("keysUI.active")}: {d.activeRequestsCount}
+                    {t("keysUI.active")}: {t("keysUI.count", { count: d.activeRequestsCount })}
                   </span>
                   {d.cooldownRemainingMs > 0 && (
                     <span>

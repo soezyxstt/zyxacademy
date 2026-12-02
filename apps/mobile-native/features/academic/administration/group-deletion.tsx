@@ -6,6 +6,7 @@ import { isGroupDeletionView, type GroupDeletion, type GroupDeletionTarget, type
 import { useProtectedInteraction } from "../../../routing/protected-interaction";
 import type { AcademicTransport } from "../client";
 import { Action, CourseStatus, Ink, layout } from "./ui";
+import { useAcademicCopy } from "../locale";
 
 const endpoint = "/api/native/academic-administration/group-deletion";
 type Pending = { command: GroupDeletion; requestId: string; view: GroupDeletionView };
@@ -14,6 +15,7 @@ const pendingBySession = new WeakMap<AcademicTransport, Map<string, Pending>>();
 export function GroupDeletionControl({ transport, target, deleted }: {
   transport: AcademicTransport; target: GroupDeletionTarget; deleted(): void;
 }) {
+  const localize = useAcademicCopy();
   const key = target.kind + ":" + target.id;
   const recovered = pendingBySession.get(transport)?.get(key);
   const [pending, setPending] = useState(recovered);
@@ -31,12 +33,12 @@ export function GroupDeletionControl({ transport, target, deleted }: {
     setBusy(true); setMessage("");
     try {
       const response = await transport.get(endpoint + "?" + new URLSearchParams(target), controller.signal);
-      if (!response.ok) { setMessage(response.status === 404 ? "Kelompok tidak ditemukan." : "Dampak penghapusan belum dapat diperiksa."); return; }
+      if (!response.ok) { setMessage(response.status === 404 ? localize("Kelompok tidak ditemukan.", "Group not found.") : localize("Dampak penghapusan belum dapat diperiksa.", "Could not check the impact of deletion.")); return; }
       const data: unknown = await response.json();
       if (!isGroupDeletionView(data) || data.id !== target.id || data.kind !== target.kind) throw new Error("Invalid group snapshot");
       if (!controller.signal.aborted) setView(data);
     } catch {
-      if (!controller.signal.aborted) setMessage("Dampak penghapusan belum dapat diperiksa.");
+      if (!controller.signal.aborted) setMessage(localize("Dampak penghapusan belum dapat diperiksa.", "Could not check the impact of deletion."));
     } finally {
       if (operation.current === controller) operation.current = null;
       if (!controller.signal.aborted) setBusy(false);
@@ -69,13 +71,13 @@ export function GroupDeletionControl({ transport, target, deleted }: {
         session.delete(key);
         setPending(undefined);
         setView(undefined);
-        setMessage(response.status === 409 ? "Kelompok berubah. Periksa dampaknya kembali."
-          : response.status === 401 || response.status === 403 ? "Akses admin diperlukan." : "Kelompok tidak tersedia untuk dihapus.");
+        setMessage(response.status === 409 ? localize("Kelompok berubah. Periksa dampaknya kembali.", "The group has changed. Check the impact again.")
+          : response.status === 401 || response.status === 403 ? localize("Akses admin diperlukan.", "Admin access is required.") : localize("Kelompok tidak tersedia untuk dihapus.", "The group is unavailable for deletion."));
       } else {
-        setMessage("Penghapusan belum terkonfirmasi.");
+        setMessage(localize("Penghapusan belum terkonfirmasi.", "Deletion has yet to be confirmed."));
       }
     } catch {
-      if (!controller.signal.aborted) setMessage("Penghapusan belum terkonfirmasi.");
+      if (!controller.signal.aborted) setMessage(localize("Penghapusan belum terkonfirmasi.", "Deletion has yet to be confirmed."));
     } finally {
       if (operation.current === controller) operation.current = null;
       if (!controller.signal.aborted) setBusy(false);
@@ -87,16 +89,16 @@ export function GroupDeletionControl({ transport, target, deleted }: {
     {message ? <CourseStatus label={message} error /> : null}
     {view ? <>
       <Ink kind="strong">{view.name}</Ink>
-      <Ink>{`${view.members} anggota · ${view.bookings} pemesanan · ${view.tokens} token`}</Ink>
-      <Ink>{token ? "Token dan kelompok tertaut akan dihapus." : "Kelompok dan token tertaut akan dihapus."}</Ink>
+      <Ink>{localize(`${view.members} anggota · ${view.bookings} pemesanan · ${view.tokens} token`, `${view.members} members · ${view.bookings} bookings · ${view.tokens} tokens`)}</Ink>
+      <Ink>{token ? localize("Token dan kelompok tertaut akan dihapus.", "The token and linked group will be deleted.") : localize("Kelompok dan token tertaut akan dihapus.", "The group and linked token will be deleted.")}</Ink>
       <View style={layout.row}>
-        <Action label={pending ? "Periksa penghapusan" : "Ya, hapus kelompok"} variation="destructive"
+        <Action label={pending ? localize("Periksa penghapusan", "Check deletion") : localize("Ya, hapus kelompok", "Yes, delete group")} variation="destructive"
           disabled={busy} onPress={() => void remove()} testID="admin-group-confirm-delete" />
-        {!pending ? <Action label="Batal" disabled={busy} onPress={() => { setView(undefined); setMessage(""); }} /> : null}
+        {!pending ? <Action label={localize("Batal", "Cancel")} disabled={busy} onPress={() => { setView(undefined); setMessage(""); }} /> : null}
       </View>
-    </> : <Action label={token ? "Hapus token dan kelompok" : "Hapus kelompok"} variation="destructive" disabled={busy}
+    </> : <Action label={token ? localize("Hapus token dan kelompok", "Delete token and group") : localize("Hapus kelompok", "Delete group")} variation="destructive" disabled={busy}
       onPress={() => void inspect()} testID="admin-group-review-delete" />}
-    {busy ? <CourseStatus label="Memeriksa…" /> : null}
+    {busy ? <CourseStatus label={localize("Memeriksa…", "Checking…")} /> : null}
   </View>;
 }
 

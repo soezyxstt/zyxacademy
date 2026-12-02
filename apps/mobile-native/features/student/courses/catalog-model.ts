@@ -1,3 +1,4 @@
+import { nativeFormatLocale } from "../../../ui-format";
 import en from "../../../../../messages/en/learning.json";
 import id from "../../../../../messages/id/learning.json";
 import { PKA_COURSE_ID } from "../../../../../lib/pka-config";
@@ -33,7 +34,7 @@ const indonesianCounts = { course: "mata kuliah", material: "materi", quiz: "kui
 export function catalogCopy(locale: string) {
   const english = locale.startsWith("en");
   const messages = english ? en : id;
-  const number = new Intl.NumberFormat(locale);
+  const number = new Intl.NumberFormat(nativeFormatLocale(locale));
   return {
     catalog: messages.catalog,
     row: messages.courseCatalog,
@@ -83,7 +84,7 @@ export function getCatalogOfferWindow(course: CourseCard) {
 export function getCatalogOffer(window: NonNullable<ReturnType<typeof getCatalogOfferWindow>>, locale: string, now: Date) {
   const { start, end } = window;
   const state = now < start ? "offerUpcoming" : now >= end ? "offerEnded" : "offerActive";
-  const date = new Intl.DateTimeFormat(locale, { timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric" });
+  const date = new Intl.DateTimeFormat(nativeFormatLocale(locale), { timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric" });
   const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const startClock = clock.format(start);
   const endClock = clock.format(end);

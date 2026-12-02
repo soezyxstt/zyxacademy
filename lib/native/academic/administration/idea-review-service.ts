@@ -17,7 +17,8 @@ function itemContent(artifact: ValidatedIdeaBundle, ideaId: string) {
     title: entry.sourceTitle, excerpt: entry.excerpt,
     locator: [entry.sectionLocator, entry.pageNumber == null ? null : `Halaman ${entry.pageNumber}`].filter(Boolean).join(" · ") || null,
   }));
-  return { code: idea.code, statement: idea.canonicalStatement, explanation: idea.conciseExplanation, latex: idea.latex, sources };
+  return { code: idea.code, statement: idea.canonicalStatement, explanation: idea.conciseExplanation, latex: idea.latex, sources,
+    ...(idea.translations ? { translations: idea.translations } : {}) };
 }
 
 export async function readNativeIdeaReview(slug: string, importId: string, ideaId: string, actorId: string): Promise<IdeaReviewTarget | null> {

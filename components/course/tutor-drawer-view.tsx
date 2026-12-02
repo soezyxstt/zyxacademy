@@ -1007,7 +1007,7 @@ function TutorDrawerContent({
     const displayStudentQuestion = rawQuestion ? normalizeTutorMathMarkdown(rawQuestion) : "";
 
     if (zyraAccessTier === "free" && requestedAttachmentIds.length > 0) {
-      toast.error(t("tutorDrawer.freeTextOnly") || "Paket Free hanya mendukung pertanyaan teks.");
+      toast.error(t("tutorDrawer.freeTextOnly"));
       return;
     }
     hasStartedConversationRef.current = true;
@@ -1330,7 +1330,7 @@ function TutorDrawerContent({
     if (pythonRequest && completed && !hasError && !abortController.signal.aborted && requestConversationEpoch === conversationEpochRef.current) {
       const result = pythonReply(accumulatedContent);
       const applied = result.code ? pythonRequest.apply(result.code) : "invalid";
-      const pythonStatus = !result.code && result.explanation ? undefined : applied === "applied" ? "Kode diterapkan ke editor." : applied === "changed" ? "Editor berubah saat Zyra menjawab. Terapkan hasil untuk mengganti kode terbaru." : applied === "inactive" ? "Buka Playground asal untuk meminta kode lagi." : "Program lengkap belum tersedia. Coba lagi atau gunakan mode Tutor untuk pembahasan.";
+      const pythonStatus = !result.code && result.explanation ? undefined : applied === "applied" ? t("tutorDrawer.pythonApplied") : applied === "changed" ? t("tutorDrawer.pythonEditorChanged") : applied === "inactive" ? t("tutorDrawer.pythonInactive") : t("tutorDrawer.pythonIncomplete");
       setMessages((prev) => prev.map((m) => m.id === aiMsgId ? {
         ...m, content: result.explanation, pythonStatus,
         pendingPython: applied === "changed" && result.code ? { code: result.code, apply: pythonRequest.apply } : undefined,
@@ -1352,9 +1352,7 @@ function TutorDrawerContent({
       ], activeSid).then(() => {
         setMessages((prev) => prev.map((m) => m.id === studentMsg.id || m.id === aiMsgId ? { ...m, persisted: true } : m));
         return loadSessions();
-      }).catch(() => toast.error(locale === "en"
-        ? "This answer could not be saved. Copy anything you need before closing this conversation."
-        : "Jawaban ini belum tersimpan. Salin bagian yang diperlukan sebelum menutup percakapan."));
+      }).catch(() => toast.error(t("tutorDrawer.answerNotSaved")));
     }
 
     if (
@@ -1775,12 +1773,12 @@ function TutorDrawerContent({
 
                 {zyraAccessTier === "free" && (
                   <div className="mt-2 border-t border-border/60 px-2 pt-2">
-                    <p className="text-body-xs text-muted-foreground">{t("tutorDrawer.freeTextOnly") || "Paket Free hanya mendukung pertanyaan teks."}</p>
+                    <p className="text-body-xs text-muted-foreground">{t("tutorDrawer.freeTextOnly")}</p>
                     <Link
                       href="/plans"
                       className="mt-1 inline-flex items-center gap-1 text-body-xs font-semibold text-brand-primary hover:underline"
                     >
-                      {t("tutorDrawer.fullFeatures") || "Buka fitur lengkap"}
+                      {t("tutorDrawer.fullFeatures")}
                       <ArrowRight className="size-3" />
                     </Link>
                   </div>
@@ -1949,8 +1947,8 @@ function TutorDrawerContent({
                         {msg.pythonStatus ? <p role="status" className="text-body-xs text-muted-foreground">{msg.pythonStatus}</p> : null}
                       {msg.pendingPython ? <Button size="sm" variant="outline" onClick={() => {
                         const result = msg.pendingPython!.apply(msg.pendingPython!.code, true);
-                        setMessages((prev) => prev.map((m) => m.id === msg.id ? { ...m, pendingPython: undefined, pythonStatus: result === "applied" ? "Kode diterapkan ke editor." : "Playground asal sudah ditutup. Minta kode kembali di Playground." } : m));
-                      }}>Terapkan ke editor</Button> : null}
+                        setMessages((prev) => prev.map((m) => m.id === msg.id ? { ...m, pendingPython: undefined, pythonStatus: result === "applied" ? t("tutorDrawer.pythonApplied") : t("tutorDrawer.pythonClosed") } : m));
+                      }}>{t("tutorDrawer.pythonApply")}</Button> : null}
                       {msg.workedExample && (
                           <ProductWorkedExample example={msg.workedExample} density="compact" />
                         )}
@@ -2146,8 +2144,8 @@ function TutorDrawerContent({
                       size="icon-xs"
                       disabled={chatLoading}
                       onClick={() => attachmentComposerRef.current?.openCameraDialog()}
-                      aria-label="Foto soal dengan kamera"
-                      title="Foto soal"
+                      aria-label={t("tutorDrawer.captureQuestion")}
+                      title={t("tutorDrawer.captureQuestionShort")}
                       className="size-7 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
                     >
                       <Camera className="size-3.5" />
@@ -2158,8 +2156,8 @@ function TutorDrawerContent({
                       size="icon-xs"
                       disabled={chatLoading}
                       onClick={() => attachmentComposerRef.current?.openFileDialog()}
-                      aria-label="Lampirkan gambar (atau tempel dengan Ctrl+V)"
-                      title="Lampirkan gambar (Ctrl+V)"
+                      aria-label={t("tutorDrawer.attachImagePaste")}
+                      title={t("tutorDrawer.attachImageShort")}
                       className="size-7 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
                     >
                       <Paperclip className="size-3.5" />
@@ -2167,8 +2165,8 @@ function TutorDrawerContent({
                   </>
                 )}
                 <ZyraMathPalette onInsert={handleInsertSnippet} disabled={chatLoading} />
-                <SegmentedControl aria-label="Mode Zyra" value={assistantMode} onValueChange={(mode) => { setAssistantMode(mode as "python" | "tutor"); setActiveMode("chat"); }} className="inline-flex items-center rounded-lg bg-muted/50 p-0.5">
-                  <SegmentedControlItem value="python" disabled={!codingBridge || chatLoading} className="rounded-md px-2 py-1 text-body-xs data-checked:bg-background data-checked:text-foreground data-checked:shadow-2xs focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50" title={!codingBridge ? "Buka Playground untuk menggunakan Python" : undefined}>Python</SegmentedControlItem>
+                <SegmentedControl aria-label={t("tutorDrawer.assistantMode")} value={assistantMode} onValueChange={(mode) => { setAssistantMode(mode as "python" | "tutor"); setActiveMode("chat"); }} className="inline-flex items-center rounded-lg bg-muted/50 p-0.5">
+                  <SegmentedControlItem value="python" disabled={!codingBridge || chatLoading} className="rounded-md px-2 py-1 text-body-xs data-checked:bg-background data-checked:text-foreground data-checked:shadow-2xs focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50" title={!codingBridge ? t("tutorDrawer.pythonOpen") : undefined}>Python</SegmentedControlItem>
                   <SegmentedControlItem value="tutor" disabled={chatLoading} className="rounded-md px-2 py-1 text-body-xs data-checked:bg-background data-checked:text-foreground data-checked:shadow-2xs focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">Tutor</SegmentedControlItem>
                 </SegmentedControl>
               </div>
@@ -2179,11 +2177,11 @@ function TutorDrawerContent({
                     href="/plans"
                     className="shrink-0 text-body-xs font-semibold text-brand-primary hover:underline"
                   >
-                    {t("tutorDrawer.fullFeatures") || "Buka fitur lengkap"}
+                    {t("tutorDrawer.fullFeatures")}
                   </Link>
                 )}
                 {assistantMode === "python" && codingBridge && !activeQuotedContext && (
-                  <Button type="button" variant="outline" size="sm" className="h-8 text-body-sm" disabled={chatLoading || !attachmentsReady || (!inputVal.trim() && attachmentIds.length === 0)} onClick={() => void handleSend(undefined, null, "generate")}>Buat kode</Button>
+                  <Button type="button" variant="outline" size="sm" className="h-8 text-body-sm" disabled={chatLoading || !attachmentsReady || (!inputVal.trim() && attachmentIds.length === 0)} onClick={() => void handleSend(undefined, null, "generate")}>{t("tutorDrawer.pythonGenerate")}</Button>
                 )}
                 <ZyraSendButton
                   onClick={() => void handleSend()}

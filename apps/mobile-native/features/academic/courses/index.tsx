@@ -21,37 +21,40 @@ import { isAdminCourseLiveSection } from "../../../../../packages/native-parity/
 import { CourseList, CourseOverview, CourseSettings } from "./overview";
 import { AdminCourseFixtureContext } from "./scope";
 import { Action, CourseStatus, DataRow, Ink, Metrics, PendingCourses, Tabs, CourseTheme, layout } from "./ui";
+import { type AcademicCopy, useAcademicCopy } from "../locale";
 
 export { AdminCourseFixtureProvider } from "./scope";
 export type { AdminCourse, AdminChapter, AdminCourseOverview, AdminCourseLiveRead, LiveCourseRead } from "../../../../../packages/native-parity/academic/courses/model";
 export type CourseScreenProps = AcademicScreenProps & { live?: AdminCourseLiveRead };
 
-const sections = [
-  { id: "documents", label: "Dokumen" },
+const sections = (localize: AcademicCopy) => [
+  { id: "documents", label: localize("Dokumen", "Documents") },
   { id: "videos", label: "Video" },
-  { id: "questions", label: "Bank soal" },
-  { id: "flashcards", label: "Kartu belajar" },
-  { id: "quizzes", label: "Kuis" },
+  { id: "questions", label: localize("Bank soal", "Question bank") },
+  { id: "flashcards", label: localize("Kartu belajar", "Flashcard") },
+  { id: "quizzes", label: localize("Kuis", "Quiz") },
   { id: "tryouts", label: "Tryout" },
-  { id: "results", label: "Hasil kuis" },
-  { id: "analytics", label: "Analitik kuis" },
-  { id: "leaderboard", label: "Peringkat" },
-  { id: "review", label: "Tinjau materi" },
-  { id: "settings", label: "Pengaturan" },
+  { id: "results", label: localize("Hasil kuis", "Quiz results") },
+  { id: "analytics", label: localize("Analitik kuis", "Quiz analytics") },
+  { id: "leaderboard", label: localize("Peringkat", "Rank") },
+  { id: "review", label: localize("Tinjau materi", "Review materials") },
+  { id: "settings", label: localize("Pengaturan", "Settings") },
 ] as const;
 const fixtureCourseIds = new Set(courseFixtures.map(({ course }) => course.id));
 
 export function CourseScreen(props: CourseScreenProps) {
+  const localize = useAcademicCopy();
   return (
     <CourseTheme.Provider value={props.theme}>
       {props.actor.role !== "admin" ? (
-        <CoursePage title="Mata kuliah" back={props.back}><CourseStatus label="Akses ditolak." error /></CoursePage>
+        <CoursePage title={localize("Mata kuliah", "Course")} back={props.back}><CourseStatus label={localize("Akses ditolak.", "Access denied.")} error /></CoursePage>
       ) : <CourseRoute {...props} />}
     </CourseTheme.Provider>
   );
 }
 
 function CourseRoute(props: CourseScreenProps) {
+  const localize = useAcademicCopy();
   const { path, params, query, replace } = props;
   const segments = path.split(/[?#]/, 1)[0].split("/").filter(Boolean);
   const section = segments[3];
@@ -61,7 +64,7 @@ function CourseRoute(props: CourseScreenProps) {
   useEffect(() => {
     if (alias) replace(alias);
   }, [alias, replace]);
-  if (alias) return <CoursePage title="Mata kuliah" back={props.back}><PendingCourses /></CoursePage>;
+  if (alias) return <CoursePage title={localize("Mata kuliah", "Course")} back={props.back}><PendingCourses /></CoursePage>;
   if (props.live) return <LiveCourseRoute {...props} live={props.live} isList={isList} section={section} />;
   return <FixtureCourseRoute {...props} isList={isList} section={section} />;
 }
@@ -69,6 +72,7 @@ function CourseRoute(props: CourseScreenProps) {
 function CoursePage({ title, subtitle, back, children, scroll = true }: {
   title: string; subtitle?: string; back(): void; children: ReactNode; scroll?: boolean;
 }) {
+  const localize = useAcademicCopy();
   const pageTitle = usePageTitle(title);
   const theme = useContext(CourseTheme);
   const content = (
@@ -82,7 +86,7 @@ function CoursePage({ title, subtitle, back, children, scroll = true }: {
       theme={theme}
       edges={[]}
       navigationTitle={pageTitle}
-      back={{ label: "Kembali", onPress: back }}
+      back={{ label: localize("Kembali", "Back"), onPress: back }}
     >
       {scroll ? (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={layout.scrollBody}>
@@ -115,26 +119,28 @@ function StudentViewLink({ courseId, navigate }: { courseId: string; navigate(pa
 function LiveStatus<T>({ read, retry, children }: {
   read: LiveCourseRead<T> | undefined; retry(): void; children(data: T): ReactNode;
 }) {
+  const localize = useAcademicCopy();
   if (read?.status === "ready") return children(read.data);
   if (!read || read.status === "loading") return <PendingCourses />;
-  if (read.status === "missing") return <CourseStatus label="Mata kuliah tidak ditemukan." error />;
-  if (read.status === "denied") return <CourseStatus label="Akses ditolak." error />;
-  return <CourseStatus label="Data mata kuliah gagal dimuat." retry={retry} error />;
+  if (read.status === "missing") return <CourseStatus label={localize("Mata kuliah tidak ditemukan.", "No courses found.")} error />;
+  if (read.status === "denied") return <CourseStatus label={localize("Akses ditolak.", "Access denied.")} error />;
+  return <CourseStatus label={localize("Data mata kuliah gagal dimuat.", "Could not load course data.")} retry={retry} error />;
 }
 
 function LiveCourseRoute({ live, isList, section, actor, navigate, replace, query, back }: CourseScreenProps & {
   live: AdminCourseLiveRead; isList: boolean; section?: string;
 }) {
+  const localize = useAcademicCopy();
   if (section) {
     const data = live.section?.status === "ready" ? live.section.data : null;
     return (
-      <CoursePage title={data?.course.title ?? "Mata kuliah"} back={back}
+      <CoursePage title={data?.course.title ?? localize("Mata kuliah", "Course")} back={back}
         subtitle={data ? `${data.course.category} · ${data.course.id}` : undefined}>
         {data && <StudentViewLink courseId={data.course.id} navigate={navigate} />}
         <LiveStatus read={live.section} retry={live.retry}>
           {(payload) => (
             <>
-              <Ink kind="heading">{sections.find((item) => item.id === section)?.label}</Ink>
+              <Ink kind="heading">{sections(localize).find((item) => item.id === section)?.label}</Ink>
               <LiveCourseSection data={payload} query={query} navigate={navigate} updateDemo={live.updateDemo} updateSettings={live.updateSettings} updateMaterial={live.updateMaterial}
                 removeVideo={live.removeVideo} removeQuestion={live.removeQuestion} flashcardEditor={live.flashcardEditor} videoPlayer={live.videoPlayer} archiveCourse={live.archiveCourse} onArchived={() => replace("/admin/courses")} refresh={live.retry} />
             </>
@@ -146,9 +152,9 @@ function LiveCourseRoute({ live, isList, section, actor, navigate, replace, quer
   if (isList) {
     const status = live.list?.status ?? "loading";
     return (
-      <CoursePage title="Mata kuliah" back={back} scroll={false}>
+      <CoursePage title={localize("Mata kuliah", "Course")} back={back} scroll={false}>
         {status === "denied" || status === "missing" ? <CourseStatus error
-          label={status === "denied" ? "Akses ditolak." : "Mata kuliah tidak ditemukan."} /> : (
+          label={status === "denied" ? localize("Akses ditolak.", "Access denied.") : localize("Mata kuliah tidak ditemukan.", "No courses found.")} /> : (
           <CourseList courses={live.list?.status === "ready" ? live.list.data : []} actor={actor}
             navigate={navigate} allowCreate={status === "ready" && !!live.createCourse} createCourse={live.createCourse}
             initialSearch={query.search ?? ""} initialCategory={query.category ?? ""}
@@ -159,7 +165,7 @@ function LiveCourseRoute({ live, isList, section, actor, navigate, replace, quer
   }
   const detail = live.detail?.status === "ready" ? live.detail.data : null;
   return (
-    <CoursePage title={detail?.course.title ?? "Mata kuliah"} back={back}>
+    <CoursePage title={detail?.course.title ?? localize("Mata kuliah", "Course")} back={back}>
       {detail && <StudentViewLink courseId={detail.course.id} navigate={navigate} />}
       <LiveStatus read={live.detail} retry={live.retry}>
         {(data) => <CourseOverview data={data} actor={actor} navigate={navigate}
@@ -176,30 +182,31 @@ const getEmptySnapshot = () => emptySnapshot;
 const ignoreSubscription = () => () => undefined;
 
 function FixtureCourseRoute({ isList, section, ...props }: AcademicScreenProps & { isList: boolean; section?: string }) {
+  const localize = useAcademicCopy();
   const { actor, scenario, params, query, navigate, back } = props;
   const store = useContext(AdminCourseFixtureContext);
   const snapshot = useSyncExternalStore(store?.subscribe ?? ignoreSubscription, store?.getSnapshot ?? getEmptySnapshot, store?.getSnapshot ?? getEmptySnapshot);
   const [failed, setFailed] = useState(scenario === "error");
-  if (!store) return <CoursePage title="Mata kuliah" back={back}><CourseStatus label="Sesi data lokal belum tersedia." error /></CoursePage>;
+  if (!store) return <CoursePage title={localize("Mata kuliah", "Course")} back={back}><CourseStatus label={localize("Sesi data lokal belum tersedia.", "Local data session unavailable.")} error /></CoursePage>;
   if (failed) return (
-    <CoursePage title="Mata kuliah" back={back}>
-      <CourseStatus label="Data mata kuliah gagal dimuat." retry={() => setFailed(false)} error />
+    <CoursePage title={localize("Mata kuliah", "Course")} back={back}>
+      <CourseStatus label={localize("Data mata kuliah gagal dimuat.", "Could not load course data.")} retry={() => setFailed(false)} error />
     </CoursePage>
   );
   if (isList) {
     const courses = snapshot.filter(({ course }) => scenario !== "empty" || !fixtureCourseIds.has(course.id))
       .map(({ course, pricing }) => ({ ...course, pricing: pricing.category }));
     return (
-      <CoursePage title="Mata kuliah" back={back} scroll={false}>
+      <CoursePage title={localize("Mata kuliah", "Course")} back={back} scroll={false}>
         <CourseList courses={courses} actor={actor} navigate={navigate} allowCreate
           initialSearch={query.search ?? ""} initialCategory={query.category ?? ""} />
       </CoursePage>
     );
   }
   const data = snapshot.find((entry) => entry.course.slug === params.slug);
-  if (!data) return <CoursePage title="Mata kuliah" back={back}><CourseStatus label="Mata kuliah tidak ditemukan." error /></CoursePage>;
+  if (!data) return <CoursePage title={localize("Mata kuliah", "Course")} back={back}><CourseStatus label={localize("Mata kuliah tidak ditemukan.", "No courses found.")} error /></CoursePage>;
 
-  const routeTitle = sections.find((item) => item.id === section)?.label;
+  const routeTitle = sections(localize).find((item) => item.id === section)?.label;
   const view = (() => {
     if (!section) return <CourseOverview data={data} fixture={data} actor={actor} navigate={navigate} />;
     switch (section) {
@@ -207,7 +214,7 @@ function FixtureCourseRoute({ isList, section, ...props }: AcademicScreenProps &
         if (!params.materialId) return <CourseDocuments data={data} actor={actor} initialTab={query.tab} initialChapter={query.chapter} navigate={navigate} />;
         const document = data.documents.find((item) => item.id === params.materialId);
         return document ? <CourseDocumentDetail actor={actor} data={data} document={document} initialMode={query.mode} />
-          : <CourseStatus label="Dokumen tidak ditemukan." error />;
+          : <CourseStatus label={localize("Dokumen tidak ditemukan.", "Document not found.")} error />;
       }
       case "videos": return <CourseVideos data={data} actor={actor} />;
       case "questions": return <CourseQuestions data={data} actor={actor} initialChapter={query.chapter} />;
@@ -217,15 +224,15 @@ function FixtureCourseRoute({ isList, section, ...props }: AcademicScreenProps &
         if (!params.quizId) return <CourseAnalytics data={data} navigate={navigate} />;
         const quiz = data.quizzes.find((item) => item.id === params.quizId);
         return quiz ? <QuizAnalyticsDetail data={data} actor={actor} quiz={quiz} initialTab={query.tab} />
-          : <CourseStatus label="Kuis tidak ditemukan pada mata kuliah ini." error />;
+          : <CourseStatus label={localize("Kuis tidak ditemukan pada mata kuliah ini.", "Quiz not found in this course.")} error />;
       }
       case "leaderboard": return <CourseLeaderboard attempts={completedCourseAttempts(data.attempts).map((item) => {
         const quiz = data.quizzes.find((entry) => entry.id === item.quizId);
-        return { ...item, title: quiz?.title ?? "Kuis", category: quiz?.category === "Simulasi" ? "simulation" : "quiz", submittedAt: item.date };
+        return { ...item, title: quiz?.title ?? localize("Kuis", "Quiz"), category: quiz?.category === "Simulasi" ? "simulation" : "quiz", submittedAt: item.date };
       })} />;
       case "review": return <CourseReview data={data} initialTab={query.tab ?? query.section} navigate={navigate} />;
       case "settings": return <CourseSettings data={data} actor={actor} back={back} navigate={navigate} />;
-      default: return <CourseStatus label="Bagian mata kuliah tidak ditemukan." error />;
+      default: return <CourseStatus label={localize("Bagian mata kuliah tidak ditemukan.", "Course section not found.")} error />;
     }
   })();
 
@@ -239,11 +246,12 @@ function FixtureCourseRoute({ isList, section, ...props }: AcademicScreenProps &
 }
 
 function CourseMenu({ course, navigate, live }: { course: AdminCourse; navigate(path: string): void; live?: boolean }) {
+  const localize = useAcademicCopy();
   const [open, setOpen] = useState(false);
   return <>
-    <DataRow title="Kelola mata kuliah" testID="course-menu" expanded={open} detail={open ? "⌃" : "⌄"} onPress={() => setOpen(!open)} />
+    <DataRow title={localize("Kelola mata kuliah", "Manage course")} testID="course-menu" expanded={open} detail={open ? "⌃" : "⌄"} onPress={() => setOpen(!open)} />
     {open ? <View style={layout.group}>
-      {sections.filter((section) => !live || isAdminCourseLiveSection(section.id)).map((section) => (
+      {sections(localize).filter((section) => !live || isAdminCourseLiveSection(section.id)).map((section) => (
         <DataRow key={section.id} title={section.label} testID={`course-link-${section.id}`} onPress={() => {
           setOpen(false);
           navigate(adminCoursePath(course.slug, section.id));
@@ -251,24 +259,25 @@ function CourseMenu({ course, navigate, live }: { course: AdminCourse; navigate(
       ))}
       {course.description ? <Ink>{course.description}</Ink> : null}
       <Metrics values={[
-        { label: "Bab", value: course.chapterCount }, { label: "Dokumen", value: course.materialCount }, { label: "Kuis", value: course.quizCount },
+        { label: localize("Bab", "Chapter"), value: course.chapterCount }, { label: localize("Dokumen", "Documents"), value: course.materialCount }, { label: localize("Kuis", "Quiz"), value: course.quizCount },
       ]} />
     </View> : null}
   </>;
 }
 
-const reviewStatuses = {
-  validated: "Menunggu tinjauan",
-  approved: "Disetujui",
-  rejected: "Ditolak",
-  changes_requested: "Perlu revisi",
-  published: "Terbit",
-  withdrawn: "Publikasi ditarik",
-};
+const reviewStatuses = (localize: AcademicCopy) => ({
+  validated: localize("Menunggu tinjauan", "Awaiting review"),
+  approved: localize("Disetujui", "Approved"),
+  rejected: localize("Ditolak", "Rejected"),
+  changes_requested: localize("Perlu revisi", "Needs revision"),
+  published: localize("Terbit", "Published"),
+  withdrawn: localize("Publikasi ditarik", "Unpublished"),
+});
 
 function CourseReview({ data, initialTab, navigate }: {
   data: CourseFixture; initialTab?: string; navigate(path: string): void;
 }) {
+  const localize = useAcademicCopy();
   const snapshot = useAdministrationSnapshot();
   const [tab, setTab] = useState<"idea" | "product">(initialTab === "product" ? "product" : "idea");
   const records = snapshot.records.bundles.filter((bundle) => bundle.courseId === data.course.id && bundle.kind === tab);
@@ -276,9 +285,9 @@ function CourseReview({ data, initialTab, navigate }: {
     <>
       <Tabs<"idea" | "product"> options={[{ id: "idea", label: "Idea Bundle" }, { id: "product", label: "Product Bundle" }]} selected={tab} onSelect={setTab} />
       {records.length ? records.map((bundle) => (
-        <DataRow key={bundle.id} title={bundle.title} description={bundle.source} detail={reviewStatuses[bundle.status]}
+        <DataRow key={bundle.id} title={bundle.title} description={bundle.source} detail={reviewStatuses(localize)[bundle.status]}
           testID={`course-review-${bundle.id}`} onPress={() => navigate(adminCoursePath(data.course.slug, `review/${tab}`, bundle.id))} />
-      )) : <CourseStatus label="Belum ada bundle untuk ditinjau." />}
+      )) : <CourseStatus label={localize("Belum ada bundle untuk ditinjau.", "No bundles to review yet.")} />}
     </>
   );
 }

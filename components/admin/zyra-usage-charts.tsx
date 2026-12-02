@@ -24,13 +24,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useTranslations } from "@/lib/i18n/client";
+import { useAppLocale, useTranslations } from "@/lib/i18n/client";
 import { useViewportMode } from "@/hooks/use-viewport-mode";
 
 const USERS_PER_PAGE = 15;
 
 export function ZyraUsageCharts() {
   const t = useTranslations("admin.usageCharts");
+  const { locale } = useAppLocale();
   const isMobile = useViewportMode() === "mobile";
   const [dateRange, setDateRange] = useState<UsageRangeDays>(30);
   const [userPage, setUserPage] = useState(1);
@@ -59,7 +60,7 @@ export function ZyraUsageCharts() {
     try {
       const [y, m, d] = value.split("-");
       const date = new Date(Number(y), Number(m) - 1, Number(d));
-      return date.toLocaleDateString("id-ID", { day: "numeric", month: "short" });
+      return date.toLocaleDateString(locale, { day: "numeric", month: "short" });
     } catch {
       return value;
     }
@@ -70,7 +71,7 @@ export function ZyraUsageCharts() {
     try {
       const [y, m, d] = label.split("-");
       const date = new Date(Number(y), Number(m) - 1, Number(d));
-      return date.toLocaleDateString("id-ID", {
+      return date.toLocaleDateString(locale, {
         weekday: "short",
         day: "numeric",
         month: "short",
@@ -86,7 +87,7 @@ export function ZyraUsageCharts() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-heading text-body-base font-semibold text-foreground">
-            Penggunaan Zyra (Token &amp; Request)
+            {t("heading")}
           </h2>
         </div>
         <Select
@@ -100,9 +101,9 @@ export function ZyraUsageCharts() {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="7">7 Hari Terakhir</SelectItem>
-            <SelectItem value="30">30 Hari Terakhir</SelectItem>
-            <SelectItem value="90">90 Hari Terakhir</SelectItem>
+            <SelectItem value="7">{t("days", { count: 7 })}</SelectItem>
+            <SelectItem value="30">{t("days", { count: 30 })}</SelectItem>
+            <SelectItem value="90">{t("days", { count: 90 })}</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -113,7 +114,7 @@ export function ZyraUsageCharts() {
         <>
           <div className="min-w-0 space-y-3">
             <h3 className="mb-4 text-body-sm font-semibold text-foreground">
-              Tren Penggunaan Harian
+              {t("daily")}
             </h3>
             <div className={daily.length ? "h-56 md:h-72 w-full" : "w-full"}>
               {daily.length > 0 ? (
@@ -170,7 +171,7 @@ export function ZyraUsageCharts() {
                         marginBottom: "4px",
                       }}
                       formatter={(value: unknown, name?: unknown) => [
-                        Number(value).toLocaleString("id-ID"),
+                        Number(value).toLocaleString(locale),
                         String(name ?? ""),
                       ]}
                       labelFormatter={formatTooltipLabel}
@@ -185,7 +186,7 @@ export function ZyraUsageCharts() {
                     <Bar
                       yAxisId="left"
                       dataKey="inputTokens"
-                      name="Input Tokens"
+                      name={t("input")}
                       stackId="tokens"
                       fill="var(--color-brand-primary)"
                       maxBarSize={isMobile ? 22 : 32}
@@ -193,7 +194,7 @@ export function ZyraUsageCharts() {
                     <Bar
                       yAxisId="left"
                       dataKey="outputTokens"
-                      name="Output Tokens"
+                      name={t("output")}
                       stackId="tokens"
                       fill="var(--color-brand-secondary)"
                       radius={[4, 4, 0, 0]}
@@ -202,7 +203,7 @@ export function ZyraUsageCharts() {
                     <Bar
                       yAxisId="right"
                       dataKey="requests"
-                      name="Total Request"
+                      name={t("requests")}
                       fill="var(--color-status-info)"
                       radius={[4, 4, 0, 0]}
                       maxBarSize={isMobile ? 22 : 32}
@@ -210,17 +211,17 @@ export function ZyraUsageCharts() {
                   </BarChart>
                 </ResponsiveContainer>
               ) : (
-                <AdminEmptyState title="Tidak ada data untuk rentang waktu ini" />
+                <AdminEmptyState title={t("emptyRange")} />
               )}
             </div>
           </div>
 
           <div className="space-y-3">
             <h3 className="font-heading text-body-base font-semibold text-foreground">
-              Penggunaan per User
+              {t("userHeading")}
             </h3>
             {users.length === 0 ? (
-              <AdminEmptyState title="Belum ada data penggunaan per pengguna" />
+              <AdminEmptyState title={t("emptyUsers")} />
             ) : (
               <>
                 <div className="hidden md:block overflow-x-auto rounded-lg border border-border">
@@ -228,19 +229,19 @@ export function ZyraUsageCharts() {
                     <thead>
                       <tr className="border-b border-border bg-muted/40">
                         <th className="px-4 py-3 text-left font-semibold text-muted-foreground">
-                          Pengguna
+                          {t("user")}
                         </th>
                         <th className="px-4 py-3 text-right font-semibold text-muted-foreground">
-                          Permintaan
+                          {t("requests")}
                         </th>
                         <th className="px-4 py-3 text-right font-semibold text-muted-foreground">
-                          Token input
+                          {t("input")}
                         </th>
                         <th className="px-4 py-3 text-right font-semibold text-muted-foreground">
-                          Token output
+                          {t("output")}
                         </th>
                         <th className="px-4 py-3 text-right font-semibold text-muted-foreground">
-                          Total token
+                          {t("tokens")}
                         </th>
                       </tr>
                     </thead>
@@ -252,7 +253,7 @@ export function ZyraUsageCharts() {
                             className="border-b border-border last:border-0 transition-colors hover:bg-muted/20"
                           >
                             <td className="px-4 py-3 font-medium text-foreground">
-                              {u.name || "Unknown"}
+                              {u.name || t("unknownUser")}
                               {u.email && (
                                 <span className="block text-body-xs font-normal text-muted-foreground">
                                   {u.email}
@@ -260,23 +261,23 @@ export function ZyraUsageCharts() {
                               )}
                             </td>
                             <td className="px-4 py-3 text-right text-foreground">
-                              {u.requests.toLocaleString("id-ID")}
+                              {u.requests.toLocaleString(locale)}
                             </td>
                             <td className="px-4 py-3 text-right text-muted-foreground">
-                              {u.inputTokens.toLocaleString("id-ID")}
+                              {u.inputTokens.toLocaleString(locale)}
                             </td>
                             <td className="px-4 py-3 text-right text-muted-foreground">
-                              {u.outputTokens.toLocaleString("id-ID")}
+                              {u.outputTokens.toLocaleString(locale)}
                             </td>
                             <td className="px-4 py-3 text-right font-medium text-foreground">
-                              {u.totalTokens.toLocaleString("id-ID")}
+                              {u.totalTokens.toLocaleString(locale)}
                             </td>
                           </tr>
                         ))
                       ) : (
                         <tr>
                           <td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">
-                            Belum ada data penggunaan per pengguna.
+                            {t("emptyUsers")}
                           </td>
                         </tr>
                       )}
@@ -290,7 +291,7 @@ export function ZyraUsageCharts() {
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0 flex-1">
                           <p className="m-0 wrap-anywhere text-body-sm font-medium text-foreground">
-                            {u.name || "Unknown"}
+                            {u.name || t("unknownUser")}
                           </p>
                           {u.email && (
                             <p className="m-0 mt-1 wrap-anywhere text-body-xs text-muted-foreground">
@@ -300,17 +301,17 @@ export function ZyraUsageCharts() {
                         </div>
                         <div className="shrink-0 text-right tabular-nums">
                           <p className="m-0 text-body-sm font-semibold text-foreground">
-                            {u.totalTokens.toLocaleString("id-ID")}
+                            {u.totalTokens.toLocaleString(locale)}
                           </p>
                           <p className="m-0 mt-1 text-body-xs text-muted-foreground">
-                            Total token
+                            {t("tokens")}
                           </p>
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2 text-body-xs tabular-nums text-muted-foreground">
-                        <span>{u.requests.toLocaleString("id-ID")} permintaan</span>
+                        <span>{t("requestCount", { count: u.requests })}</span>
                         <span>
-                          In {u.inputTokens.toLocaleString("id-ID")} / Out {u.outputTokens.toLocaleString("id-ID")}
+                          {t("tokenCounts", { input: u.inputTokens, output: u.outputTokens })}
                         </span>
                       </div>
                     </li>

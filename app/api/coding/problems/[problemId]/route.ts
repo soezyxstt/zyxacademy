@@ -16,7 +16,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ prob
     if (surface?.kind === "article" && !article) throw new Error("CODING_INVALID_SURFACE");
     const problem = await loadPublishedCodingProblem(actor.courseId, problemId, version);
     const policy = surface?.kind === "live_quiz" ? await resolveLiveCodingSurface(surface, problem, actor.userId) : null;
-    return Response.json({ problem: toPublicCodingProblem(problem), ...(policy ? { policy } : {}) },
+    return Response.json({ problem: toPublicCodingProblem(problem, url.searchParams.get("locale") ?? undefined), ...(policy ? { policy } : {}) },
       { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return codingErrorResponse(error); }
 }

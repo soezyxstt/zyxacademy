@@ -117,7 +117,7 @@ describe("quiz review release", () => {
     expect(snapshot).toContain("if (needsSnapshot && !targetAttemptSnapshot) notFound()");
 
     const review = page.slice(page.indexOf("// Unified State"), page.indexOf("// STATE D:"));
-    expect(review).toContain("projectQuizReviewSnapshot(targetAttemptSnapshot?.questionsSnapshot, isDiscussionOpen)");
+    expect(review).toContain("projectQuizReviewSnapshot(targetAttemptSnapshot?.questionsSnapshot, isDiscussionOpen, locale)");
     expect(review).toContain("if (isDiscussionOpen)");
     expect(review).toContain("discussionAvailable={isDiscussionOpen}");
 

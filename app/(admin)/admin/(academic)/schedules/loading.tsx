@@ -1,8 +1,9 @@
+import { AdminLoadingStatus } from "@/components/admin/loading-status";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function SchedulesLoading() {
   return (
-    <div role="status" aria-label="Memuat" className="space-y-3">
+    <AdminLoadingStatus className="space-y-3">
       <div className="space-y-3 md:hidden" aria-hidden="true">
         <div className="flex items-center justify-between gap-2">
           <Skeleton className="h-9 w-40" />
@@ -28,6 +29,6 @@ export default function SchedulesLoading() {
           </div>
         </div>
       </div>
-    </div>
+    </AdminLoadingStatus>
   );
 }

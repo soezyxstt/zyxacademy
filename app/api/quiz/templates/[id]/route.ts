@@ -1,3 +1,4 @@
+import { assessmentTitleEnSchema } from "@/lib/asesmen/english";
 /**
  * DELETE /api/quiz/templates/[id] ; Delete a single quiz template
  * PATCH /api/quiz/templates/[id] ; Update quiz template status, manual override, and schedule dates
@@ -403,6 +404,7 @@ export async function PATCH(req: NextRequest, { params }: Context) {
     openAt: z.string().nullable().optional(),
     closeAt: z.string().nullable().optional(),
     title: z.string().min(1).max(255).optional(),
+    titleEn: assessmentTitleEnSchema,
     category: z.enum(['daily', 'weekly', 'chapter', 'premium', 'simulation']).optional(),
     visibility: z.enum(['free', 'paid']).optional(),
     timeLimitSeconds: z.number().int().nullable().optional(),
@@ -500,6 +502,7 @@ export async function PATCH(req: NextRequest, { params }: Context) {
     updateData.closeAt = parsed.data.closeAt ? new Date(parsed.data.closeAt) : null;
   }
   if (parsed.data.title !== undefined) updateData.title = parsed.data.title;
+  if (parsed.data.titleEn !== undefined) updateData.titleEn = parsed.data.titleEn;
   if (parsed.data.category !== undefined) updateData.category = parsed.data.category;
   if (parsed.data.visibility !== undefined) updateData.visibility = parsed.data.visibility;
   if (parsed.data.timeLimitSeconds !== undefined) updateData.timeLimitSeconds = parsed.data.timeLimitSeconds;

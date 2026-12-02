@@ -1,3 +1,4 @@
+import { AdminLoadingStatus } from "@/components/admin/loading-status";
 import { CourseLoadingHeader } from "./course-loading-header";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -42,10 +43,10 @@ function Stats() {
 
 function Shell({ children, courseHeader = true }: { children: React.ReactNode; courseHeader?: boolean }) {
   return (
-    <div role="status" aria-label="Memuat" className="min-w-0 space-y-(--compact-gap)">
+    <AdminLoadingStatus className="min-w-0 space-y-(--compact-gap)">
       {courseHeader && <CourseLoadingHeader />}
       {children}
-    </div>
+    </AdminLoadingStatus>
   );
 }
 

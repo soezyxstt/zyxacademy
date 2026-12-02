@@ -3,6 +3,7 @@ import { petStateForTutorEvent } from "@/lib/zyra/murid";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ZyraCharacter } from "@/components/course/zyra-character";
 import { ZyraPet } from "@/components/course/zyra-pet";
+import { renderWithMessages } from "../helpers/render-with-messages";
 
 const base = { isOpen: true, activeMode: "chat", loading: false, chatLoading: false, attachmentsReady: true, hasAttachments: false, hasError: false, quotaExhausted: false };
 
@@ -34,10 +35,12 @@ describe("Zyra pet state", () => {
   });
 
   test("keeps the character state accessible through the pet label", () => {
-    const markup = renderToStaticMarkup(<ZyraPet state="thinking" />);
-
-    expect(markup).toContain("aria-label=\"Zyra sedang berpikir\"");
-    expect(markup).toContain("cat.webp");
-    expect(markup).not.toContain("cat-head.webp");
+    for (const [locale, label] of [["id", "Zyra sedang berpikir"], ["en", "Zyra is thinking"]] as const) {
+      const markup = renderWithMessages(<ZyraPet state="thinking" />, locale);
+      expect(markup).toContain(`role="img" aria-label="${label}"`);
+      expect(markup).toContain(`aria-live="polite">${label}</span>`);
+      expect(markup).toContain("cat.webp");
+      expect(markup).not.toContain("cat-head.webp");
+    }
   });
 });

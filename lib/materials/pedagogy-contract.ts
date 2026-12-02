@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { inspectPayloadSecurity } from "./visual-contract";
+import { englishPresentationSchema } from "./content-translations";
 
 export const workedExampleStepSchema = z
   .object({
@@ -7,6 +8,7 @@ export const workedExampleStepSchema = z
     label: z.string().trim().min(1),
     explanation: z.string().trim().min(1),
     reason: z.string().trim().min(1),
+    translations: englishPresentationSchema("label", "explanation", "reason"),
   })
   .strict();
 export type WorkedExampleStep = z.infer<typeof workedExampleStepSchema>;
@@ -15,6 +17,7 @@ export const workedExamplePayloadSchema = z
   .object({
     steps: z.array(workedExampleStepSchema).min(1),
     verification: z.string().trim().min(1),
+    translations: englishPresentationSchema("verification"),
   })
   .strict()
   .superRefine((payload, ctx) => {
@@ -53,6 +56,7 @@ export const formativeCheckOptionSchema = z
     id: z.string().trim().min(1),
     text: z.string().trim().min(1),
     isCorrect: z.boolean(),
+    translations: englishPresentationSchema("text"),
   })
   .strict();
 export type FormativeCheckOption = z.infer<typeof formativeCheckOptionSchema>;
@@ -158,6 +162,7 @@ export const formativeCheckPayloadSchema = z
     checkKind: formativeCheckKindSchema,
     answer: z.string().trim().min(1),
     explanation: z.string().trim().min(1),
+    translations: englishPresentationSchema("explanation"),
     options: z.array(formativeCheckOptionSchema).optional(),
     evaluation: formativeCheckEvaluationSchema.optional(),
     feedbackPolicy: formativeCheckFeedbackPolicySchema.optional(),
@@ -223,6 +228,7 @@ export const learningObjectiveRefSchema = z
     description: z.string().trim().min(1),
     explanationBlockIds: z.array(z.string().trim().min(1)).min(1),
     formativeCheckBlockIds: z.array(z.string().trim().min(1)).min(1),
+    translations: englishPresentationSchema("description"),
   })
   .strict();
 export type LearningObjectiveRef = z.infer<typeof learningObjectiveRefSchema>;
@@ -233,6 +239,7 @@ export const prerequisiteRefSchema = z
     type: z.enum(["section", "idea", "external"]),
     label: z.string().trim().min(1),
     supportBlockIds: z.array(z.string().trim().min(1)).min(1),
+    translations: englishPresentationSchema("label"),
   })
   .strict();
 export type PrerequisiteRef = z.infer<typeof prerequisiteRefSchema>;
@@ -243,6 +250,7 @@ export const symbolIntroductionSchema = z
     meaning: z.string().trim().min(1),
     condition: z.string().trim().min(1).optional(),
     introductionBlockId: z.string().trim().min(1),
+    translations: englishPresentationSchema("meaning", "condition"),
   })
   .strict();
 export type SymbolIntroduction = z.infer<typeof symbolIntroductionSchema>;
@@ -267,6 +275,7 @@ export const visualRequirementSchema = z.discriminatedUnion("status", [
     .object({
       status: z.literal("not_required"),
       reason: z.string().trim().min(1),
+      translations: englishPresentationSchema("reason"),
     })
     .strict(),
 ]);

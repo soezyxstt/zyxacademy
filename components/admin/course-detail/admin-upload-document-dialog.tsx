@@ -1,5 +1,6 @@
 "use client";
 
+import { formatBytes } from "@/lib/media";
 import { useState, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -22,6 +23,7 @@ import {
 } from "@/components/ui/select";
 import { toast } from "@/components/ui/toast";
 import { useTranslations } from "@/lib/i18n/client";
+import { useLocale } from "next-intl";
 import { saveCourseMaterial } from "@/app/(admin)/admin/(academic)/courses/actions";
 import { BatchUploadDialog } from "@/components/admin/course-detail/batch-upload-dialog";
 import { uploadAdminPdfFile } from "@/lib/storage/admin-upload-client";
@@ -34,7 +36,6 @@ import {
   detectMetadataFromFilename,
   buildCanonicalDocumentTitle,
   generateFileName,
-  formatBytes,
 } from "@/lib/course-batch-upload";
 import {
   FileText,
@@ -75,6 +76,7 @@ export function AdminUploadDocumentDialog({
   existingTitles = [],
 }: Props) {
   const router = useRouter();
+  const locale = useLocale();
   const t = useTranslations("adminAcademic");
   const [loading, setLoading] = useState(false);
   const [batchOpen, setBatchOpen] = useState(false);
@@ -468,7 +470,7 @@ export function AdminUploadDocumentDialog({
                       {selectedFile.name}
                     </p>
                     <p className="text-body-xs text-muted-foreground">
-                      {formatBytes(selectedFile.size)}
+                      {formatBytes(selectedFile.size, locale)}
                     </p>
                   </div>
                 </div>
@@ -594,7 +596,7 @@ export function AdminUploadDocumentDialog({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div className="space-y-1">
                     <Label htmlFor="upload-chapter" className="text-body-sm font-semibold text-foreground">
-                      Pilih Bab
+                      {t("documents.upload.selectChapterLabel")}
                     </Label>
                     <Select
                       value={selectedChapterId}
@@ -610,7 +612,7 @@ export function AdminUploadDocumentDialog({
                       <SelectContent>
                         {sortedChapters.map((ch) => (
                           <SelectItem key={ch.id} value={ch.id}>
-                            Bab {ch.orderIndex}: {ch.title}
+                            {t("documents.upload.chapterWithNumber", { number: ch.orderIndex })}: {ch.title}
                           </SelectItem>
                         ))}
                       </SelectContent>

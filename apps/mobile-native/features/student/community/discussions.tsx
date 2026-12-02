@@ -2,6 +2,7 @@ import { DISCUSSION_REACTIONS } from "../../../../../lib/discussions/policy";
 import { randomUUID } from "expo-crypto";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { AppState, Image, View } from "react-native";
+import { nativeFormatLocale } from "../../../ui-format";
 import { useProtectedInteraction } from "../../../routing/protected-interaction";
 import { useVisibleDiscussionRead } from "../../discussions/read-viewport";
 import { SharedUiComposer, type SharedUiAction } from "../../shared-ui";
@@ -18,7 +19,7 @@ import type {
 } from "../../../../../lib/discussions/contracts";
 import {
   Action, Actions, Choices, Copy, Field, Notice, Page, Remote, Row, Rows, Toggle, communityPath,
-  dateLabel, describeError, operationResult, post, readJson, styles, useCommunity, useOperation, useRemote,
+  dateLabel, operationResult, post, readJson, styles, useCommunity, useOperation, useRemote,
 } from "./ui";
 
 type Scope = { catalog: DiscussionPage<DiscussionChannelMetadata>; courseId: string | null; skinId: string | null };
@@ -381,6 +382,7 @@ function MessageItem({ message, thread, apply, pending, onReply, channels, visib
   onReply(id: string): void; channels: DiscussionChannelMetadata[]; visibleRef: ComponentProps<typeof View>["ref"];
 }) {
   const { request, tr, session, navigate } = useCommunity();
+  const number = new Intl.NumberFormat(nativeFormatLocale(session.locale));
   const op = useOperation();
   const [kind, setKind] = useState<"edit" | "delete" | "report" | "forward" | null>(null);
   const [body, setBody] = useState(message.body);
@@ -417,12 +419,14 @@ function MessageItem({ message, thread, apply, pending, onReply, channels, visib
     }
     if (result.error !== "unknown") setForwardDraft(undefined);
     if (result.error === "resolved") {
-      operationResult({ success: false, error: tr("Diskusi tujuan sudah selesai.", "The destination discussion is resolved.") });
+      operationResult({ success: false, errorCode: "destinationResolved" });
     }
     throw new Error(result.error);
   }, undefined, tr("Pengiriman belum terkonfirmasi. Coba lagi.", "Delivery is unconfirmed. Retry this forward."));
   return <Row title={name} meta={dateLabel(message.createdAt, session.locale, true)} onPress={message.author ? () => profile(message.author!.id) : undefined}>
-    {author && <Copy kind="muted">{author.name} · {author.role}</Copy>}
+    {author && <Copy kind="muted">{[author.name, author.role && ({
+      student: tr("Peserta", "Student"), tutor: "Tutor", admin: tr("Admin", "Administrator"),
+    })[author.role]].filter(Boolean).join(" · ")}</Copy>}
     <View ref={visibleRef} collapsable={false} style={styles.field}>
       {message.replyTo?.excerpt && <Copy kind="muted">{message.replyTo.authorName} · {message.replyTo.excerpt}</Copy>}
       {message.bodyKind === "deleted" || message.bodyKind === "source_unavailable"
@@ -431,7 +435,7 @@ function MessageItem({ message, thread, apply, pending, onReply, channels, visib
       {message.attachments.map(image => <ProtectedImage key={image.id} image={image} />)}
     </View>
     {message.reactions.length > 0 && <Actions>{message.reactions.map(reaction => <Action key={reaction.emoji}
-      label={`${reaction.emoji} ${reaction.count}`} disabled={pending || !message.canReact}
+      label={`${reaction.emoji} ${number.format(reaction.count)}`} disabled={pending || !message.canReact}
       mode={reaction.selected ? "default" : "outline"}
       onPress={() => apply({ action: "reaction", messageId: message.id, emoji: reaction.emoji, selected: !reaction.selected })} />)}</Actions>}
     <Actions>
@@ -556,6 +560,7 @@ function ThreadView({ scope, channels }: { scope: Scope; channels: DiscussionCha
 
 function Workspace({ scope }: { scope: Scope }) {
   const { route, tr, request, session } = useCommunity();
+  const number = new Intl.NumberFormat(nativeFormatLocale(session.locale));
   const navigate = useDiscussionNavigation();
   const [catalogCursor, setCatalogCursor] = useState<string>();
   const [cursor, setCursor] = useState<string>();
@@ -608,8 +613,8 @@ function Workspace({ scope }: { scope: Scope }) {
         : <Remote state={threads}>{data => <>
           {!data.items.length && <Copy kind="muted">{tr("Belum ada diskusi.", "No discussions yet.")}</Copy>}
           <Rows>{data.items.map(thread => <Row key={thread.id} title={thread.title}
-            meta={`${thread.answerCount} ${tr("jawaban", "answers")} · ${dateLabel(thread.lastActivityAt, session.locale)}`}
-            aside={thread.unreadCount ? `${thread.unreadCount} ${tr("belum dibaca", "unread")}` : undefined}
+            meta={`${number.format(thread.answerCount)} ${tr("jawaban", thread.answerCount === 1 ? "answer" : "answers")} · ${dateLabel(thread.lastActivityAt, session.locale)}`}
+            aside={thread.unreadCount ? `${number.format(thread.unreadCount)} ${tr("belum dibaca", "unread")}` : undefined}
             onPress={() => navigate({ channel: thread.channelId, thread: thread.id })} />)}</Rows>
           <Actions>
             {cursor && <Action label={tr("Halaman pertama", "First page")} onPress={() => setCursor(undefined)} />}

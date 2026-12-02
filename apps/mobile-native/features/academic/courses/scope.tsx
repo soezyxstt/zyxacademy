@@ -7,6 +7,7 @@ import {
 } from "../../../../../packages/native-parity/academic/courses/fixture-store";
 import type { AcademicActor } from "../contracts";
 import { Action, CourseStatus } from "./ui";
+import { useAcademicCopy } from "../locale";
 
 export const AdminCourseFixtureContext = createContext<CourseFixtureStore | null>(null);
 
@@ -50,19 +51,20 @@ export function MutationStatus({ mutation, reload, success }: {
   reload?(): void;
   success?: string;
 }) {
+  const localize = useAcademicCopy();
   const { result, retry } = mutation;
   switch (result?.status) {
     case "retry":
-      return <CourseStatus label="Penyimpanan terputus. Perubahan masih tersedia." retry={retry} error />;
+      return <CourseStatus label={localize("Penyimpanan terputus. Perubahan masih tersedia.", "Connection lost while saving. Your changes are still available.")} retry={retry} error />;
     case "denied":
-      return <CourseStatus label="Akses ditolak." error />;
+      return <CourseStatus label={localize("Akses ditolak.", "Access denied.")} error />;
     case "validation":
       return <CourseStatus label={result.message} error />;
     case "conflict":
       return (
         <>
-          <CourseStatus label="Data sudah berubah. Muat versi terbaru sebelum mengedit lagi." error />
-          {reload ? <Action label="Muat versi terbaru" onPress={reload} /> : null}
+          <CourseStatus label={localize("Data sudah berubah. Muat versi terbaru sebelum mengedit lagi.", "The data has changed. Reload the latest version before editing again.")} error />
+          {reload ? <Action label={localize("Muat versi terbaru", "Load latest version")} onPress={reload} /> : null}
         </>
       );
     case "saved":

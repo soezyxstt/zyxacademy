@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
 import { Button as SdkButton } from "@ui-sdk/react/button";
 
 import { useEffect, useState, useRef } from "react";
@@ -23,6 +24,7 @@ export function OpsAiTrigger({
   variant = "header",
   collapsed = false,
 }: OpsAiTriggerProps) {
+  const t = useTranslations("adminOps.opsAi");
   const [shortcutLabel, setShortcutLabel] = useState("Cmd+/");
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -49,6 +51,7 @@ export function OpsAiTrigger({
   };
 
   const isPanelOpen = ctx ? ctx.isOpen : false;
+  const toggleLabel = t(isPanelOpen ? "closeAssistant" : "openAssistant", { shortcut: shortcutLabel });
 
   if (variant === "sidebar") {
     const button = (
@@ -56,7 +59,7 @@ export function OpsAiTrigger({
         ref={buttonRef}
         type="button"
         onClick={handleToggle}
-        aria-label={`Zyx Ops AI (${shortcutLabel})`}
+        aria-label={toggleLabel}
         aria-expanded={isPanelOpen}
         aria-controls="ops-ai-panel"
         className={cn(
@@ -76,7 +79,7 @@ export function OpsAiTrigger({
         <Tooltip>
           <TooltipTrigger render={button} />
           <TooltipContent side={collapsed ? "right" : "bottom"} sideOffset={8}>
-            Zyx Ops AI ({shortcutLabel})
+            {toggleLabel}
           </TooltipContent>
         </Tooltip>
     );
@@ -89,7 +92,7 @@ export function OpsAiTrigger({
               ref={buttonRef}
               type="button"
               onClick={handleToggle}
-              aria-label={`Zyx Ops AI (${shortcutLabel})`}
+              aria-label={toggleLabel}
               aria-expanded={isPanelOpen}
               aria-controls="ops-ai-panel"
               className={cn(
@@ -100,7 +103,7 @@ export function OpsAiTrigger({
               <SquareTerminal className="size-4 text-primary" />
             </SdkButton>} />
           <TooltipContent side="bottom" sideOffset={6}>
-            Zyx Ops AI ({shortcutLabel})
+            {toggleLabel}
           </TooltipContent>
         </Tooltip>
     );
@@ -111,7 +114,7 @@ export function OpsAiTrigger({
 
     return (
       <aside
-        aria-label="Akses Cepat Zyx Ops AI"
+        aria-label={t("quickAccess")}
         className={cn("fixed bottom-5 right-5 z-40 pointer-events-auto", className)}
       >
         <Tooltip>
@@ -119,7 +122,7 @@ export function OpsAiTrigger({
                 ref={buttonRef}
                 type="button"
                 onClick={handleToggle}
-                aria-label={`Buka Zyx Ops AI (${shortcutLabel})`}
+                aria-label={toggleLabel}
                 aria-expanded={isPanelOpen}
                 aria-controls="ops-ai-panel"
                 className="group flex items-center gap-2 rounded-xl border border-border/80 bg-card/95 px-3 py-2 text-body-sm font-medium text-foreground shadow-lg backdrop-blur-md transition-all hover:border-primary/50 hover:bg-primary/10 hover:text-primary hover:shadow-xl active:scale-95 cursor-pointer"
@@ -133,7 +136,7 @@ export function OpsAiTrigger({
                 </span>
               </SdkButton>} />
             <TooltipContent side="top" sideOffset={8}>
-              Buka Asisten Zyx Ops AI ({shortcutLabel})
+              {toggleLabel}
             </TooltipContent>
           </Tooltip>
       </aside>
@@ -146,7 +149,7 @@ export function OpsAiTrigger({
       ref={buttonRef}
       type="button"
       onClick={handleToggle}
-      aria-label={`Buka Zyx Ops AI (${shortcutLabel})`}
+      aria-label={toggleLabel}
       aria-expanded={isPanelOpen}
       aria-controls="ops-ai-panel"
       className={cn(

@@ -44,7 +44,7 @@ import { MathText } from "@/components/course/math-text";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { toast } from "@/components/ui/toast";
 import { useSpreadsheetExport } from "@/components/admin/spreadsheet-export";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 export interface StudentAttemptItem {
   id: string;
@@ -91,6 +91,7 @@ function formatSnapshotAnswer(answer: unknown, options: string[] | undefined): s
 
 export function QuizAttemptsSpreadsheet({ templateId, quizTitle, translationNamespace = "adminEval" }: Props) {
   const t = useTranslations(translationNamespace);
+  const locale = useLocale();
   const [attempts, setAttempts] = useState<StudentAttemptItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -149,7 +150,7 @@ export function QuizAttemptsSpreadsheet({ templateId, quizTitle, translationName
             : [];
           map.set(q.id, {
             id: q.id,
-            prompt: q.prompt || q.content || `Soal ${map.size + 1}`,
+            prompt: q.prompt || q.content || t("quizAttempts.questionNumber", { number: map.size + 1 }),
             options: Array.isArray(q.options) ? q.options : [],
             correctIndices: correct,
           });
@@ -157,7 +158,7 @@ export function QuizAttemptsSpreadsheet({ templateId, quizTitle, translationName
       }
     }
     return Array.from(map.values());
-  }, [attempts]);
+  }, [attempts, t]);
 
   // Filtered & Searched Attempts
   const filteredAttempts = useMemo(() => {
@@ -189,7 +190,7 @@ export function QuizAttemptsSpreadsheet({ templateId, quizTitle, translationName
     let rowsMatrix: (string | number)[][] = [];
 
     if (type === "summary") {
-      headersRow = [t("quizAttempts.export.attemptId"), t("quizAttempts.export.studentName"), t("quizAttempts.export.studentEmail"), t("quizAttempts.export.status"), t("quizAttempts.export.score"), t("quizAttempts.export.duration"), t("quizAttempts.export.started"), t("quizAttempts.export.submitted")];
+      headersRow = [t("quizAttempts.exportColumns.attemptId"), t("quizAttempts.exportColumns.studentName"), t("quizAttempts.exportColumns.studentEmail"), t("quizAttempts.exportColumns.status"), t("quizAttempts.exportColumns.score"), t("quizAttempts.exportColumns.duration"), t("quizAttempts.exportColumns.started"), t("quizAttempts.exportColumns.submitted")];
       rowsMatrix = filteredAttempts.map((att) => [
         att.id,
         att.studentName,
@@ -197,14 +198,14 @@ export function QuizAttemptsSpreadsheet({ templateId, quizTitle, translationName
         att.status,
         att.score ?? 0,
         att.durationSeconds ?? 0,
-        att.startedAt ? new Date(att.startedAt).toLocaleString("id-ID") : "-",
-        att.submittedAt ? new Date(att.submittedAt).toLocaleString("id-ID") : "-",
+        att.startedAt ? new Date(att.startedAt).toLocaleString(locale) : "-",
+        att.submittedAt ? new Date(att.submittedAt).toLocaleString(locale) : "-",
       ]);
     } else {
       // Matrix export
       const allQuestions = questionsList;
       const qHeaders = allQuestions.map((q: any, idx: number) => `Q${idx + 1}: ${(q.prompt || q.content || "").slice(0, 30)}`);
-      headersRow = [t("quizAttempts.export.attemptId"), t("quizAttempts.export.studentName"), t("quizAttempts.export.studentEmail"), t("quizAttempts.export.score"), ...qHeaders];
+      headersRow = [t("quizAttempts.exportColumns.attemptId"), t("quizAttempts.exportColumns.studentName"), t("quizAttempts.exportColumns.studentEmail"), t("quizAttempts.exportColumns.score"), ...qHeaders];
 
       rowsMatrix = filteredAttempts.map((att) => {
         const itemAnswers = allQuestions.map((q: any) => {
@@ -501,15 +502,15 @@ export function QuizAttemptsSpreadsheet({ templateId, quizTitle, translationName
                       <td className="p-3 text-center">
                         {att.status === "completed" ? (
                           <Badge variant="outline" className="bg-status-success/10 text-status-success border-status-success/30 rounded-md text-body-xs">
-                            Selesai
+                            {t("quizAttempts.completed")}
                           </Badge>
                         ) : att.status === "in_progress" ? (
                           <Badge variant="outline" className="bg-status-warning/10 text-status-warning border-status-warning/30 rounded-md text-body-xs">
-                            In Progress
+                            {t("quizAttempts.inProgress")}
                           </Badge>
                         ) : (
                           <Badge variant="outline" className="bg-muted text-muted-foreground border-border rounded-md text-body-xs">
-                            Ditinggalkan
+                            {t("quizAttempts.abandoned")}
                           </Badge>
                         )}
                       </td>

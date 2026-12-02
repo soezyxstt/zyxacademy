@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
 import { useId, useMemo, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -108,6 +109,7 @@ export function CalculatorExpressionBar({
 }
 
 export function DesmosStyleGraph({ mode, a, b, c, className }: Props) {
+  const t = useTranslations("marketing.graph");
   const uid = useId().replace(/:/g, "");
   const padL = 46;
   const padR = 18;
@@ -187,7 +189,7 @@ export function DesmosStyleGraph({ mode, a, b, c, className }: Props) {
         viewBox={`0 0 ${svgW} ${svgH}`}
         className="h-[240px] w-full max-w-full md:h-[278px]"
         role="img"
-        aria-label={`Grafik fungsi: ${exprDisplay}`}
+        aria-label={t("functionLabel", { expression: exprDisplay })}
       >
         <rect x="0" y="0" width={svgW} height={svgH} fill={BG} />
         <g aria-hidden>{gridLines}</g>

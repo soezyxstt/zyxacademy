@@ -1,3 +1,5 @@
+import { publicQuizOptionTexts } from "@/lib/asesmen/question-options";
+import type { Locale } from "@/lib/i18n/locale";
 import { normalizeDate } from "@/lib/date-utils";
 import { sanitizeQuestionsSnapshot } from "@/lib/assessment-serialization";
 
@@ -55,35 +57,10 @@ export function canOpenDirectQuizReview({
 }
 
 /** Extract only display text from legacy option objects. */
-export function publicQuizOptionTexts(value: unknown): string[] {
-  const options = Array.isArray(value)
-    ? value
-    : typeof value === "string"
-      ? (() => {
-          try {
-            const parsed = JSON.parse(value);
-            return Array.isArray(parsed) ? parsed : [];
-          } catch {
-            return [];
-          }
-        })()
-      : [];
-
-  return options
-    .map((option) => {
-      if (typeof option === "string") return option;
-      if (!option || typeof option !== "object" || Array.isArray(option)) return null;
-      const record = option as Record<string, unknown>;
-      for (const key of ["text", "label", "value", "content"]) {
-        if (typeof record[key] === "string") return record[key];
-      }
-      return null;
-    })
-    .filter((option): option is string => option !== null);
-}
+export { publicQuizOptionTexts };
 
 /** Project only review fields, and never project questions before release. */
-export function projectQuizReviewSnapshot(snapshot: unknown, released: boolean) {
+export function projectQuizReviewSnapshot(snapshot: unknown, released: boolean, locale: Locale = "id") {
   if (!released || !Array.isArray(snapshot)) return [];
 
   return snapshot.flatMap((value) => {
@@ -102,7 +79,8 @@ export function projectQuizReviewSnapshot(snapshot: unknown, released: boolean) 
       stable_option_ids: question.stable_option_ids ?? question.stableOptionIds,
       acceptable_answers: question.acceptable_answers ?? question.acceptableAnswers,
       explanation: question.explanation,
-    }], "completed", "released");
+      english: question.english,
+    }], "completed", "released", locale);
 
     return [{
       id: clean.id,

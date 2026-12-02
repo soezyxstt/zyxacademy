@@ -3,6 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import Pdf from "react-native-pdf";
 import { nativeColors, nativeRadii } from "../../../../../packages/design-tokens/native-colors";
 import { Button } from "../../../components/Button";
+import { nativeFormatLocale } from "../../../ui-format";
 import { pdfThumbnailPageCount, pdfThumbnailPages } from "./pdf-reader-model";
 
 type Theme = keyof typeof nativeColors;
@@ -36,7 +37,9 @@ function PdfThumbnail({ source, page, selected, en, theme, onOpen }: {
 }) {
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   const colors = nativeColors[theme];
-  return <Pressable testID={`student-pdf-thumbnail-${status}-${page}`} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={(en ? "Open page " : "Buka halaman ") + page}
+  const pageLabel = new Intl.NumberFormat(nativeFormatLocale(en ? "en" : "id")).format(page);
+  return <Pressable testID={`student-pdf-thumbnail-${status}-${page}`} accessibilityRole="button" accessibilityState={{ selected }}
+    accessibilityLabel={`${en ? "Open page" : "Buka halaman"} ${pageLabel}`}
     onPress={() => onOpen(page)} style={({ pressed }) => ({ flexBasis: "47%", flexGrow: 1, padding: 6, gap: 5, borderWidth: 1,
       borderColor: selected ? colors.primary : colors.border, borderRadius: nativeRadii.md, backgroundColor: pressed ? colors.muted : colors.card })}>
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
@@ -45,6 +48,6 @@ function PdfThumbnail({ source, page, selected, en, theme, onOpen }: {
         : <Pdf source={source} page={page} singlePage scrollEnabled={false} enableDoubleTapZoom={false}
             fitPolicy={2} trustAllCerts={false} style={{ width: "100%", height: "100%" }} onLoadComplete={() => setStatus("ready")} onError={() => setStatus("failed")} />}
     </View>
-    <Text style={{ color: colors.foreground, textAlign: "center" }}>{page}</Text>
+    <Text style={{ color: colors.foreground, textAlign: "center" }}>{pageLabel}</Text>
   </Pressable>;
 }

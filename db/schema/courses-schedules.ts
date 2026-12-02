@@ -5,6 +5,7 @@ import { account, accountLocalePreferences, emailNotificationPreferences, penggu
 export const courses = pgTable("courses", {
  id: text("id").primaryKey(),
  title: text("title").notNull(),
+ translations: jsonb("translations").$type<import("@/lib/study/presentation").StudyTranslations<"title" | "description">>(),
  category: text("category", { enum: [
  "Matematika",
  "Fisika",
@@ -104,6 +105,7 @@ export const exams = pgTable(
     id: text("id").primaryKey(),
     courseId: text("course_id").references(() => courses.id).notNull(),
     title: text("title").notNull(),
+    titleEn: text("title_en"),
     type: text("type").$type<"quiz" | "tryout">().notNull(), // Specifies if it is a quiz or tryout
     status: text("status").$type<"draft" | "published" | "ended">().default("draft").notNull(), // Can be draft, published, or ended
     settings: jsonb("settings"), // Stores specific limits like "only three submissions" or "one time only"

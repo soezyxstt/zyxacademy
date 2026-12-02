@@ -29,15 +29,17 @@ async function readRoom(response: AcademicResponse, expected?: string) {
 export function createTutorLiveHost(transport: AcademicTransport): TutorLiveHost | undefined {
   const command = transport.command?.bind(transport);
   if (!command) return undefined;
+  const locale = transport.locale === "en" ? "en" : "id";
   return {
-    locale: transport.locale === "en" ? "en" : "id",
+    locale,
     async resume(courseId, sessionId, signal) {
-      const search = sessionId ? `?${new URLSearchParams({ sessionId })}` : "";
-      return readRoom(await transport.get(hostPath(courseId) + search, signal), sessionId);
+      const search = new URLSearchParams({ locale, ...(sessionId ? { sessionId } : {}) });
+      return readRoom(await transport.get(`${hostPath(courseId)}?${search}`, signal), sessionId);
     },
     async create(courseId, selection, requestId, signal) {
       const body = typeof selection === "string" ? { templateId: selection } : selection;
-      const room = await readRoom(await command(hostPath(courseId), { method: "POST", body, requestId }, signal));
+      const path = `${hostPath(courseId)}?${new URLSearchParams({ locale })}`;
+      const room = await readRoom(await command(path, { method: "POST", body, requestId }, signal));
       if (!room) throw new TutorDataError(502);
       return room;
     },

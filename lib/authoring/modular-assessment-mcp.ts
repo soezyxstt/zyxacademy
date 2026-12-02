@@ -4,6 +4,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { and, asc, eq, inArray, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { assessmentTitleEnSchema, questionEnglishSchema, resolveQuestionEnglish, type QuestionEnglish } from "@/lib/asesmen/english";
 import { aiQuestionBank, courses, exams, mataKuliah, questions, quizTemplates } from "@/db/schema";
 import { requireMcpScope, type McpPrincipal } from "@/lib/authoring/mcp-auth";
 import { insufficientScopeChallenge } from "@/lib/authoring/mcp-oauth";
@@ -509,6 +510,7 @@ export const modularInlineQuestionSchema = z.object({
   acceptableAnswers: z.array(z.string()).optional(),
   explanation: z.string().optional(),
   explanationUi: assessmentUiSpecSchema.nullable().optional(),
+  english: questionEnglishSchema.describe("Optional English prompt, same-order options, and explanation. Null clears the overlay."),
   reviewStatus: z.enum(["generated", "reviewed", "published", "flagged", "retired"]).optional(),
 });
 
@@ -519,6 +521,7 @@ export const upsertAssessmentInputSchema = z.object({
   kind: assessmentKindSchema,
   id: z.string().trim().min(1).optional(),
   title: z.string().trim().min(1).max(255).optional(),
+  titleEn: assessmentTitleEnSchema.describe("English title. Omit to preserve it or pass null to clear it."),
   status: z.enum(["draft", "published", "ended"]).optional(),
   category: z.enum(["chapter", "weekly", "daily", "simulation", "premium"]).optional(),
   visibility: z.enum(["free", "paid"]).optional(),
@@ -563,6 +566,7 @@ export const upsertQuestionInputSchema = z.object({
   acceptableAnswers: z.array(z.string()).optional(),
   explanation: z.string().optional(),
   explanationUi: assessmentUiSpecSchema.nullable().optional(),
+  english: questionEnglishSchema.describe("Optional English prompt, same-order options, and explanation. Null clears the overlay."),
   reviewStatus: z.enum(["generated", "reviewed", "published", "flagged", "retired"]).optional(),
 });
 
@@ -573,6 +577,8 @@ export const updateQuestionExplanationInputSchema = z.object({
   kind: assessmentKindSchema.optional(),
   explanation: z.string().optional(),
   explanationUi: assessmentUiSpecSchema.nullable().optional(),
+  english: z.strictObject({ explanation: z.string().trim().min(1).max(64_000) }).nullable().optional()
+    .describe("Set only the English explanation. Null clears only that field."),
   patch: assessmentUiPatchSchema.optional(),
   patches: z.array(assessmentUiPatchSchema).min(1).optional(),
 });
@@ -587,6 +593,7 @@ export interface StoredQuizTemplate {
   id: string;
   courseId: string;
   title: string;
+  titleEn?: string | null;
   category: "daily" | "weekly" | "chapter" | "premium" | "simulation";
   visibility: "free" | "paid";
   status: "draft" | "published";
@@ -612,6 +619,7 @@ export interface StoredQuizQuestion {
   acceptableAnswers: string[];
   explanation: string;
   explanationUi: AssessmentUiSpec | null;
+  english?: QuestionEnglish | null;
   reviewStatus: "generated" | "reviewed" | "published" | "flagged" | "retired";
 }
 
@@ -619,6 +627,7 @@ export interface StoredTryoutExam {
   id: string;
   courseId: string;
   title: string;
+  titleEn?: string | null;
   type: "tryout";
   status: "draft" | "published" | "ended";
   settings: Record<string, unknown>;
@@ -644,7 +653,7 @@ export interface ModularAssessmentStore {
   saveQuizQuestion(record: StoredQuizQuestion, creating: boolean): Promise<StoredQuizQuestion>;
   updateQuizQuestionExplanation(
     id: string,
-    payload: { explanation: string; explanationUi: AssessmentUiSpec | null },
+    payload: { explanation: string; explanationUi: AssessmentUiSpec | null; english?: QuestionEnglish | null },
   ): Promise<void>;
   getTryoutExam(id: string): Promise<StoredTryoutExam | null>;
   saveTryoutExam(record: StoredTryoutExam, creating: boolean): Promise<StoredTryoutExam>;
@@ -738,6 +747,7 @@ export function createDrizzleModularAssessmentStore(): ModularAssessmentStore {
         id: row.id,
         courseId: row.courseId,
         title: row.title,
+        titleEn: row.titleEn,
         category: row.category,
         visibility: row.visibility,
         status: row.status,
@@ -757,6 +767,7 @@ export function createDrizzleModularAssessmentStore(): ModularAssessmentStore {
           id: record.id,
           courseId: record.courseId,
           title: record.title,
+          titleEn: record.titleEn,
           category: record.category,
           visibility: record.visibility,
           status: record.status,
@@ -773,6 +784,7 @@ export function createDrizzleModularAssessmentStore(): ModularAssessmentStore {
           .update(quizTemplates)
           .set({
             title: record.title,
+            titleEn: record.titleEn,
             category: record.category,
             visibility: record.visibility,
             status: record.status,
@@ -807,6 +819,7 @@ export function createDrizzleModularAssessmentStore(): ModularAssessmentStore {
         acceptableAnswers: asStringArray(row.acceptableAnswers),
         explanation: row.explanation,
         explanationUi: asUiSpec(raw.explanationUi),
+        english: row.english,
         reviewStatus: row.reviewStatus,
       };
     },
@@ -829,6 +842,7 @@ export function createDrizzleModularAssessmentStore(): ModularAssessmentStore {
           acceptableAnswers: asStringArray(row.acceptableAnswers),
           explanation: row.explanation,
           explanationUi: asUiSpec(raw.explanationUi),
+          english: row.english,
           reviewStatus: row.reviewStatus,
         };
       });
@@ -853,6 +867,7 @@ export function createDrizzleModularAssessmentStore(): ModularAssessmentStore {
           correctIndices: record.correctIndices,
           acceptableAnswers: record.acceptableAnswers,
           explanation: record.explanation,
+          english: record.english,
           reviewStatus: record.reviewStatus,
           ...uiFields,
         } as typeof aiQuestionBank.$inferInsert);
@@ -868,6 +883,7 @@ export function createDrizzleModularAssessmentStore(): ModularAssessmentStore {
             correctIndices: record.correctIndices,
             acceptableAnswers: record.acceptableAnswers,
             explanation: record.explanation,
+            english: record.english,
             reviewStatus: record.reviewStatus,
             ...uiFields,
           } as Partial<typeof aiQuestionBank.$inferInsert>)
@@ -878,13 +894,14 @@ export function createDrizzleModularAssessmentStore(): ModularAssessmentStore {
 
     async updateQuizQuestionExplanation(
       id: string,
-      payload: { explanation: string; explanationUi: AssessmentUiSpec | null },
+      payload: { explanation: string; explanationUi: AssessmentUiSpec | null; english?: QuestionEnglish | null },
     ): Promise<void> {
       const uiFields = hasBankUiColumns ? { explanationUi: payload.explanationUi } : {};
       await db
         .update(aiQuestionBank)
         .set({
           explanation: payload.explanation,
+          english: payload.english,
           ...uiFields,
         } as Partial<typeof aiQuestionBank.$inferInsert>)
         .where(eq(aiQuestionBank.id, id));
@@ -901,6 +918,7 @@ export function createDrizzleModularAssessmentStore(): ModularAssessmentStore {
         id: row.id,
         courseId: row.courseId,
         title: row.title,
+        titleEn: row.titleEn,
         type: "tryout",
         status: row.status,
         settings: asRecord(row.settings),
@@ -915,6 +933,7 @@ export function createDrizzleModularAssessmentStore(): ModularAssessmentStore {
           id: record.id,
           courseId: record.courseId,
           title: record.title,
+          titleEn: record.titleEn,
           type: "tryout",
           status: record.status,
           settings: record.settings,
@@ -926,6 +945,7 @@ export function createDrizzleModularAssessmentStore(): ModularAssessmentStore {
           .update(exams)
           .set({
             title: record.title,
+            titleEn: record.titleEn,
             status: record.status,
             settings: record.settings,
             openAt: record.openAt,
@@ -1059,6 +1079,20 @@ export async function upsertModularAssessment(
       if (item.id) typesById.set(item.id, type);
     }
   }
+  // Validate English option alignment before persisting any item in a bulk request.
+  const optionsById = new Map<string, string[]>();
+  for (const item of items) {
+    if (item.id && item.options) optionsById.set(item.id, item.options);
+    if (!item.english?.options) continue;
+    let options = item.options ?? (item.id ? optionsById.get(item.id) : undefined);
+    if (!options && item.id) {
+      options = input.kind === "quiz"
+        ? (await store.getQuizQuestion(item.id))?.options
+        : asStringArray((await store.getTryoutQuestion(item.id))?.content.options);
+    }
+    resolveQuestionEnglish(item.english, { options: options ?? [] });
+  }
+
   const courseId = await store.resolveCourseId(input.courseId);
 
   if (input.kind === "quiz") {
@@ -1107,6 +1141,7 @@ export async function upsertModularAssessment(
             correctIndices: item.correctIndices,
             acceptableAnswers: item.acceptableAnswers,
             explanation: item.explanation,
+            english: item.english,
             explanationUi: item.explanationUi,
             reviewStatus: item.reviewStatus,
           },
@@ -1133,6 +1168,7 @@ export async function upsertModularAssessment(
       id,
       courseId: existing?.courseId ?? courseId,
       title,
+      titleEn: input.titleEn !== undefined ? input.titleEn : existing?.titleEn,
       category: input.category ?? existing?.category ?? "chapter",
       visibility: input.visibility ?? existing?.visibility ?? "free",
       status,
@@ -1154,6 +1190,7 @@ export async function upsertModularAssessment(
       id: record.id,
       kind: "quiz" as const,
       title: record.title,
+      ...(record.titleEn ? { titleEn: record.titleEn } : {}),
       status: record.status,
       questionCount: questionIds.length,
       questionIds,
@@ -1189,6 +1226,7 @@ export async function upsertModularAssessment(
     id,
     courseId: existing?.courseId ?? courseId,
     title,
+    titleEn: input.titleEn !== undefined ? input.titleEn : existing?.titleEn,
     type: "tryout",
     status: input.status ?? existing?.status ?? "draft",
     settings,
@@ -1217,6 +1255,7 @@ export async function upsertModularAssessment(
           correctIndices: item.correctIndices,
           acceptableAnswers: item.acceptableAnswers,
           explanation: item.explanation,
+          english: item.english,
           explanationUi: item.explanationUi,
         },
         store,
@@ -1235,6 +1274,7 @@ export async function upsertModularAssessment(
     id: record.id,
     kind: "tryout" as const,
     title: record.title,
+    ...(record.titleEn ? { titleEn: record.titleEn } : {}),
     status: record.status,
     questionCount: questionIds.length,
     questionIds,
@@ -1273,6 +1313,7 @@ export async function listModularAssessmentQuestions(
       assessmentId: quizTemplate.id,
       kind: "quiz" as const,
       title: quizTemplate.title,
+      ...(quizTemplate.titleEn ? { titleEn: quizTemplate.titleEn } : {}),
       questionCount: ordered.length,
       questions: ordered.map((q, index) => ({
         id: q.id,
@@ -1291,6 +1332,7 @@ export async function listModularAssessmentQuestions(
               acceptableAnswers: q.acceptableAnswers,
               explanation: q.explanation,
               explanationUi: q.explanationUi,
+              ...(q.english ? { english: q.english } : {}),
               difficulty: q.difficulty,
               tags: q.tags,
             }
@@ -1306,6 +1348,7 @@ export async function listModularAssessmentQuestions(
       assessmentId: tryoutExam.id,
       kind: "tryout" as const,
       title: tryoutExam.title,
+      ...(tryoutExam.titleEn ? { titleEn: tryoutExam.titleEn } : {}),
       questionCount: rows.length,
       questions: rows.map((q) => {
         const content = q.content;
@@ -1336,6 +1379,7 @@ export async function listModularAssessmentQuestions(
                 acceptableAnswers: asStringArray(content.acceptableAnswers),
                 explanation,
                 explanationUi,
+                ...(content.english ? { english: content.english } : {}),
                 difficulty: typeof content.difficulty === "string" ? content.difficulty : "medium",
                 tags: asStringArray(content.tags),
               }
@@ -1423,6 +1467,7 @@ export async function upsertModularQuestion(
       acceptableAnswers: input.acceptableAnswers ?? existing?.acceptableAnswers ?? [],
       explanation: nextExplanation,
       explanationUi: nextExplanationUi,
+      english: resolveQuestionEnglish(input.english, { prompt: nextPrompt, options, explanation: nextExplanation }, existing),
       reviewStatus: input.reviewStatus ?? existing?.reviewStatus ?? "reviewed",
     };
 
@@ -1550,6 +1595,7 @@ export async function upsertModularQuestion(
     acceptableAnswers: input.acceptableAnswers ?? asStringArray(existingContent.acceptableAnswers),
     explanation: nextExplanation,
     explanationUi: nextExplanationUi,
+    english: resolveQuestionEnglish(input.english, { prompt: nextPrompt, options, explanation: nextExplanation }, existingContent),
     ...(input.difficulty !== undefined ? { difficulty: input.difficulty } : {}),
     ...(input.tags !== undefined ? { tags: input.tags } : {}),
   };
@@ -1588,11 +1634,12 @@ export async function updateModularQuestionExplanation(
   if (
     input.explanation === undefined &&
     input.explanationUi === undefined &&
+    input.english === undefined &&
     input.patch === undefined &&
     input.patches === undefined
   ) {
     throw new Error(
-      "EXPLANATION_UPDATE_EMPTY: Provide explanation, explanationUi, patch, or patches.",
+      "EXPLANATION_UPDATE_EMPTY: Provide explanation, english, explanationUi, patch, or patches.",
     );
   }
 
@@ -1649,10 +1696,20 @@ export async function updateModularQuestionExplanation(
         ? extractPlainMarkdownFromUiSpec(nextExplanationUi)
         : existingExplanation;
 
+  const existingText = quizQuestion ?? tryoutQuestion!.content;
+  const nextEnglish = resolveQuestionEnglish(undefined, { ...existingText, explanation: nextExplanation }, existingText);
+  const english = input.english === undefined
+    ? nextEnglish
+    : resolveQuestionEnglish(
+        { ...nextEnglish, explanation: input.english?.explanation },
+        existingText,
+      );
+
   if (kind === "quiz") {
     await store.updateQuizQuestionExplanation(quizQuestion!.id, {
       explanation: nextExplanation,
       explanationUi: nextExplanationUi,
+      ...(english || existingText.english ? { english } : {}),
     });
   } else {
     // Preserve every non-explanation field (prompt, promptUi, options, correctIndices, etc.) untouched.
@@ -1660,6 +1717,7 @@ export async function updateModularQuestionExplanation(
       ...tryoutQuestion!.content,
       explanation: nextExplanation,
       explanationUi: nextExplanationUi,
+      ...(english || existingText.english ? { english } : {}),
     };
     await store.updateTryoutQuestionContent(tryoutQuestion!.id, nextContent);
   }
@@ -1735,7 +1793,7 @@ export function registerModularAssessmentTools(
     {
       title: "Upsert Quiz or Tryout Assessment",
       description:
-        "Create or update a quiz template or tryout exam in one concise call, with optional inline questions (plain markdown and/or Assessment UI-SDK promptUi and explanationUi).",
+        "Create or update a quiz template or tryout exam in one concise call, with titleEn and optional inline questions. Author English and Indonesian by default using english alongside canonical prompt, options and explanation.",
       inputSchema: upsertAssessmentInputSchema.shape,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
@@ -1758,7 +1816,7 @@ export function registerModularAssessmentTools(
     {
       title: "List Assessment Questions",
       description:
-        "List questions in a quiz or tryout with compact previews and UI-SDK flags. Pass includeFull: true to inspect full prompts, options, and explanationUi blocks.",
+        "List questions in a quiz or tryout with compact previews and UI-SDK flags. Pass includeFull: true to inspect both languages and explanationUi blocks.",
       inputSchema: listAssessmentQuestionsInputSchema.shape,
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
@@ -1774,7 +1832,7 @@ export function registerModularAssessmentTools(
     {
       title: "Upsert Single Assessment Question",
       description:
-        "Create or update one quiz or tryout question without resending the whole assessment. Accepts plain markdown and/or Assessment UI-SDK promptUi and explanationUi.",
+        "Create or update one quiz or tryout question without resending the whole assessment. Use english for English text and promptUi or explanationUi for canonical Assessment UI-SDK blocks.",
       inputSchema: upsertQuestionInputSchema.shape,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
@@ -1793,7 +1851,7 @@ export function registerModularAssessmentTools(
     {
       title: "Update Single Question Explanation",
       description:
-        "Update or modularly patch ONLY a single question's explanation or explanationUi blocks/steps by questionId without modifying its prompt, options, answers, or other questions.",
+        "Update or modularly patch ONLY a single question's explanation, english.explanation, or explanationUi blocks/steps by questionId without modifying its prompt, options, answers, or other questions.",
       inputSchema: updateQuestionExplanationInputSchema.shape,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },

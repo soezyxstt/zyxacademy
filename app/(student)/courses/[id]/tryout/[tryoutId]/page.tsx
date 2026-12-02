@@ -1,3 +1,4 @@
+import { localizeAssessmentQuestion, localizedAssessmentTitle } from "@/lib/asesmen/english";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -18,7 +19,7 @@ import type { ExamFixture, QuestionType } from "@/lib/student-course-fixtures";
 import type { ExtendedSubmissionReview } from "@/app/(student)/courses/[id]/my-results/[submissionId]/review-client";
 import { TranslatedText } from "@/components/i18n/translated-text";
 import { FormattedDate } from "@/components/ui/formatted-date";
-import { getTranslations } from "@/lib/i18n/server";
+import { getAppLocale, getTranslations } from "@/lib/i18n/server";
 import { recordAssessmentDiscussionAccess } from "@/lib/asesmen/discussion-access";
 import { readTryoutMode } from "@/lib/asesmen/tryout-archive";
 
@@ -87,7 +88,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   let examTitle = t("metadata.tryoutTitleFallback");
   const [dbExam] = course
     ? await db
-        .select({ title: exams.title })
+        .select({ title: exams.title, titleEn: exams.titleEn })
         .from(exams)
         .where(
           and(
@@ -99,7 +100,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         )
         .limit(1)
     : [];
-  if (dbExam) examTitle = dbExam.title;
+  if (dbExam) examTitle = localizedAssessmentTitle(dbExam.title, dbExam.titleEn, await getAppLocale());
 
   return createMetadata({
     title: course ? `${examTitle} (${course.title})` : examTitle,
@@ -131,6 +132,8 @@ export default async function CourseTryoutTakePage({ params, searchParams }: Pro
     )
     .limit(1);
   if (!dbExam) notFound();
+  const locale = await getAppLocale();
+  const examTitle = localizedAssessmentTitle(dbExam.title, dbExam.titleEn, locale);
 
   const mode = readTryoutMode(dbExam.settings);
   const isArchive = mode !== "tryout";
@@ -145,7 +148,7 @@ export default async function CourseTryoutTakePage({ params, searchParams }: Pro
     return (
       <CoursePageShell
         title={<TranslatedText namespace="learning" messageKey="tryoutTake.notOpen" />}
-        description={dbExam.title}
+        description={examTitle}
         hideHeader
       >
         <Reveal>
@@ -173,7 +176,7 @@ export default async function CourseTryoutTakePage({ params, searchParams }: Pro
     return (
       <CoursePageShell
         title={<TranslatedText namespace="learning" messageKey="tryoutTake.closed" />}
-        description={dbExam.title}
+        description={examTitle}
         hideHeader
       >
         <Reveal>
@@ -195,7 +198,7 @@ export default async function CourseTryoutTakePage({ params, searchParams }: Pro
               <Button asChild size="sm" variant="outline" className="gap-1.5">
                 <Link href={`/courses/${id}/tryout/${tryoutId}?view=review`} prefetch={false}>
                   <BookOpen className="size-4" aria-hidden />
-                  Lihat Pembahasan
+                  <TranslatedText namespace="learning" messageKey="quizTake.viewDiscussion" />
                 </Link>
               </Button>
             </div>
@@ -238,7 +241,7 @@ export default async function CourseTryoutTakePage({ params, searchParams }: Pro
                   <TranslatedText
                     namespace="learning"
                     messageKey="tryoutTake.activateToOpen"
-                    values={{ exam: dbExam.title }}
+                    values={{ exam: examTitle }}
                   />
                 </p>
               </div>
@@ -279,11 +282,14 @@ export default async function CourseTryoutTakePage({ params, searchParams }: Pro
       id: `direct-review-${dbExam.id}`,
       courseId: id,
       examId: dbExam.id,
-      examTitle: dbExam.title,
+      examTitle,
       examType: "tryout",
       leaderboardEligible: !openedBeforeCompletion,
       items: dbQuestions.map((q) => {
-        const content = typeof q.content === "string" ? JSON.parse(q.content) : q.content;
+        const content = localizeAssessmentQuestion<Record<string, any>>(
+          typeof q.content === "string" ? JSON.parse(q.content) : q.content,
+          locale,
+        );
         const options = publicOptionTexts(content.options);
         const qType = (q.type as QuestionType) || "multiple_choice";
 
@@ -341,7 +347,7 @@ export default async function CourseTryoutTakePage({ params, searchParams }: Pro
           id: review.id,
           courseId: id,
           examId: dbExam.id,
-          examTitle: dbExam.title,
+          examTitle,
           examType: "tryout",
           status: "completed",
           score: null,
@@ -364,12 +370,15 @@ export default async function CourseTryoutTakePage({ params, searchParams }: Pro
   const exam = {
     id: dbExam.id,
     courseId: id,
-    title: dbExam.title,
+    title: examTitle,
     type: "tryout" as const,
     status: dbExam.status,
     settings: publicExamSettings(dbExam.settings),
     questions: dbQuestions.map((q) => {
-      const content = typeof q.content === "string" ? JSON.parse(q.content) : q.content;
+      const content = localizeAssessmentQuestion<Record<string, any>>(
+        typeof q.content === "string" ? JSON.parse(q.content) : q.content,
+        locale,
+      );
       return {
         id: q.id,
         order: q.order,
@@ -394,12 +403,12 @@ export default async function CourseTryoutTakePage({ params, searchParams }: Pro
       {dbQuestions.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2.5 text-body-xs text-muted-foreground">
           <span>
-            Membuka pembahasan sebelum mengerjakan membuat nilai tidak masuk leaderboard, namun pengerjaan tetap tercatat.
+            <TranslatedText namespace="learning" messageKey="tryoutTake.discussionAffectsRanking" />
           </span>
           <Button asChild variant="outline" size="xs" className="shrink-0 gap-1.5">
             <Link href={`/courses/${id}/tryout/${tryoutId}?view=review`} prefetch={false}>
               <BookOpen className="size-3.5" aria-hidden />
-              Lihat Pembahasan
+              <TranslatedText namespace="learning" messageKey="quizTake.viewDiscussion" />
             </Link>
           </Button>
         </div>

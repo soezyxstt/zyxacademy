@@ -1,5 +1,11 @@
 import { canonicalDiktatDisplayTitle } from "@/lib/student/diktat-display-title";
+import { localizedAssessmentTitle } from "@/lib/asesmen/english";
+import { getAppLocale } from "@/lib/i18n/server";
+import type { Locale } from "@/lib/i18n/locale";
+import { studyText } from "@/lib/study/presentation";
 import { currentCanonicalChapterEdition } from "@/lib/student/current-canonical-chapter-edition";
+import { hasPublishedEnglishDiktatPdf } from "@/lib/student/diktat-english-pdf";
+import { courseDiktatPdfPath } from "@/lib/student/diktat-pdf";
 import { and, desc, eq, ne, notLike } from "drizzle-orm";
 import { db } from "@/db";
 import { aiMaterialInstances, websiteMaterials, diktats, diktatMateri, bab, courseMaterials, progress, studentMaterialProgress, quizTemplates, studentQuizAttempts, exams } from "@/db/schema";
@@ -13,12 +19,14 @@ export async function loadCourseMaterialData({
   id,
   studentId,
   course,
+  locale: requestedLocale,
 }: {
   id: string;
   studentId: string;
   course: NonNullable<Awaited<ReturnType<typeof getCourse>>>;
+  locale?: Locale;
 }) {
-  const compatibilityCourseId = course.legacyId ?? id;
+  const [compatibilityCourseId, locale] = [course.legacyId ?? id, requestedLocale ?? await getAppLocale()];
 
   // Progress loads with its own error boundary preserving existing error logging
   const progressPromise = (async () => {
@@ -79,35 +87,39 @@ export async function loadCourseMaterialData({
   ] = await Promise.all([
     getStudentCourseAccess(studentId, id),
     progressPromise,
-    getMaterialArticleSummaries(id, studentId),
-    getCourseChapterOutline(id),
+    getMaterialArticleSummaries(id, studentId, undefined, locale),
+    getCourseChapterOutline(id, undefined, locale),
     db
-      .select({ id: aiMaterialInstances.id, title: aiMaterialInstances.title, chapterIds: aiMaterialInstances.chapterIds, thumbnailUrl: aiMaterialInstances.thumbnailUrl })
+      .select({ id: aiMaterialInstances.id, title: aiMaterialInstances.title, translations: aiMaterialInstances.translations, chapterIds: aiMaterialInstances.chapterIds, thumbnailUrl: aiMaterialInstances.thumbnailUrl })
       .from(aiMaterialInstances)
       .where(and(eq(aiMaterialInstances.courseId, compatibilityCourseId), notLike(aiMaterialInstances.title, "[DRAF]%"))),
     db
-      .select({ id: diktats.id, title: diktats.title, fileUrl: diktats.fileUrl, updatedAt: diktats.updatedAt, chapterIds: diktats.chapterIds, thumbnailUrl: diktats.thumbnailUrl })
+      .select({ id: diktats.id, title: diktats.title, translations: diktats.translations, fileUrl: diktats.fileUrl, updatedAt: diktats.updatedAt, chapterIds: diktats.chapterIds, thumbnailUrl: diktats.thumbnailUrl })
       .from(diktats)
       .where(and(eq(diktats.courseId, compatibilityCourseId), eq(diktats.status, "ready"))),
     course.canonicalId
       ? db
-          .select({ id: diktatMateri.id, title: diktatMateri.title, fileKey: diktatMateri.fileKey, babId: diktatMateri.babId, examScope: diktatMateri.examScope, legacyChapterId: bab.legacyChapterId, chapterTitle: bab.title, chapterOrder: bab.orderIndex })
+          .select({ id: diktatMateri.id, title: diktatMateri.title, translations: diktatMateri.translations, fileKey: diktatMateri.fileKey, babId: diktatMateri.babId, examScope: diktatMateri.examScope, legacyChapterId: bab.legacyChapterId,
+            chapterTitle: bab.title, chapterOrder: bab.orderIndex,
+            ...(locale === "en" && { englishPdf: hasPublishedEnglishDiktatPdf([course.canonicalId, compatibilityCourseId]) }),
+          })
           .from(diktatMateri)
           .leftJoin(bab, eq(diktatMateri.babId, bab.id))
           .where(and(eq(diktatMateri.mataKuliahId, course.canonicalId), eq(diktatMateri.status, "published"), currentCanonicalChapterEdition("diktat")))
       : Promise.resolve([]),
     db
-      .select({ id: websiteMaterials.id, title: websiteMaterials.title, chapterId: websiteMaterials.chapterId, thumbnailUrl: websiteMaterials.thumbnailUrl })
+      .select({ id: websiteMaterials.id, title: websiteMaterials.title, translations: websiteMaterials.translations, chapterId: websiteMaterials.chapterId, thumbnailUrl: websiteMaterials.thumbnailUrl })
       .from(websiteMaterials)
       .where(and(eq(websiteMaterials.courseId, compatibilityCourseId), eq(websiteMaterials.status, "published"))),
     db
-      .select({ id: courseMaterials.id, title: courseMaterials.title, type: courseMaterials.type, subcategory: courseMaterials.subcategory, year: courseMaterials.year, fileUrl: courseMaterials.fileUrl, chapterIds: courseMaterials.chapterIds, updatedAt: courseMaterials.updatedAt, thumbnailUrl: courseMaterials.thumbnailUrl })
+      .select({ id: courseMaterials.id, title: courseMaterials.title, translations: courseMaterials.translations, type: courseMaterials.type, subcategory: courseMaterials.subcategory, year: courseMaterials.year, fileUrl: courseMaterials.fileUrl, chapterIds: courseMaterials.chapterIds, updatedAt: courseMaterials.updatedAt, thumbnailUrl: courseMaterials.thumbnailUrl })
       .from(courseMaterials)
       .where(eq(courseMaterials.courseId, compatibilityCourseId)),
     db
       .select({
         id: quizTemplates.id,
         title: quizTemplates.title,
+        titleEn: quizTemplates.titleEn,
         category: quizTemplates.category,
         visibility: quizTemplates.visibility,
         status: quizTemplates.status,
@@ -117,11 +129,11 @@ export async function loadCourseMaterialData({
       .where(and(eq(quizTemplates.courseId, compatibilityCourseId), eq(quizTemplates.status, "published"), ne(quizTemplates.category, "simulation")))
       .orderBy(desc(quizTemplates.createdAt)),
     db
-      .select({ id: exams.id, title: exams.title, settings: exams.settings })
+      .select({ id: exams.id, title: exams.title, titleEn: exams.titleEn, settings: exams.settings })
       .from(exams)
       .where(and(eq(exams.courseId, compatibilityCourseId), eq(exams.type, "tryout"), eq(exams.status, "published"))),
     attemptsPromise,
-    listPublishedSolutionCollections({ courseId: id, userId: studentId }),
+    listPublishedSolutionCollections({ courseId: id, userId: studentId, locale }),
   ]);
 
   const isFreeAccess = studentAccess?.tier === "free" && !studentAccess.hasFullContentAccess;
@@ -173,7 +185,7 @@ export async function loadCourseMaterialData({
   const mappedCanonicalDiktats = canonicalDiktats.map((diktat) => ({
     id: diktat.id,
     courseId: id,
-    title: sanitizeMaterialTitle(canonicalDiktatDisplayTitle(diktat.title, { ...diktat, courseId: course.canonicalId })),
+    title: studyText(locale, sanitizeMaterialTitle(canonicalDiktatDisplayTitle(diktat.title, { ...diktat, courseId: course.canonicalId })), diktat.translations, "title"),
     kind: "article" as const,
     docCategory: "diktat" as const,
     tabGroup: "diktat" as const,
@@ -185,7 +197,7 @@ export async function loadCourseMaterialData({
     subcategory: diktat.examScope?.exam,
     chapterIds: diktat.examScope?.chapterIds ?? [diktat.legacyChapterId, diktat.babId].filter((chapterId): chapterId is string => Boolean(chapterId)),
     url: diktat.fileKey
-      ? `/api/courses/${encodeURIComponent(id)}/diktats/${encodeURIComponent(diktat.id)}/pdf${canDownloadDiktat ? "?download=1" : ""}`
+      ? courseDiktatPdfPath(id, diktat.id, canDownloadDiktat, diktat.englishPdf ? "en" : "id")
       : undefined,
     href: `/courses/${id}/material/${diktat.id}`,
     source: "canonical-diktat" as const,
@@ -200,10 +212,10 @@ export async function loadCourseMaterialData({
   });
 
   const mappedDiktats = visibleCourseDiktats.map((d) => ({
-    id: d.id, courseId: id, title: sanitizeMaterialTitle(d.title), kind: "pdf" as const, docCategory: "diktat" as const, tabGroup: "diktat" as const,
+    id: d.id, courseId: id, title: studyText(locale, sanitizeMaterialTitle(d.title), d.translations, "title"), kind: "pdf" as const, docCategory: "diktat" as const, tabGroup: "diktat" as const,
     fileSize: "PDF Diktat", completed: completedMaterialIds.has(d.id), isPastYear: false, isPreview: true,
     url: d.fileUrl
-      ? `/api/courses/${encodeURIComponent(id)}/diktats/${encodeURIComponent(d.id)}/pdf${canDownloadDiktat ? "?download=1" : ""}`
+      ? courseDiktatPdfPath(id, d.id, canDownloadDiktat)
       : undefined,
     thumbnailUrl: d.thumbnailUrl ? storage.getUrl(d.thumbnailUrl) : d.fileUrl ? `/api/courses/${id}/material/${d.id}/thumbnail` : undefined,
     chapterIds: d.chapterIds as string[], href: `/courses/${id}/material/${d.id}`, source: "legacy-diktat" as const,
@@ -213,7 +225,7 @@ export async function loadCourseMaterialData({
     const chapterIds = Array.isArray(material.chapterIds) ? material.chapterIds : [];
     return !chapterIds.some((chapterId) => canonicalMappedChapterIds.has(chapterId));
   }).map((m) => ({
-    id: m.id, courseId: id, title: sanitizeMaterialTitle(m.title), kind: "article" as const, docCategory: "materi" as const, tabGroup: "materi" as const,
+    id: m.id, courseId: id, title: studyText(locale, sanitizeMaterialTitle(m.title), m.translations, "title"), kind: "article" as const, docCategory: "materi" as const, tabGroup: "materi" as const,
     fileSize: "Rangkuman Materi", completed: completedMaterialIds.has(m.id), isPastYear: false, isPreview: true,
     thumbnailUrl: m.thumbnailUrl ? storage.getUrl(m.thumbnailUrl) : undefined, chapterIds: m.chapterIds as string[], href: `/courses/${id}/material/${m.id}`,
   }));
@@ -233,7 +245,7 @@ export async function loadCourseMaterialData({
     const tabGroup = isAssessment ? ("bank_soal" as const) : ("pdf" as const);
     const fileSizeLabel = isAssessment ? m.type === "pembahasan_soal" ? "Pembahasan Soal" : "Lembar Soal" : "Berkas PDF ITB";
     return {
-      id: m.id, courseId: id, title: sanitizeMaterialTitle(m.title), kind: "pdf" as const, docCategory, tabGroup, subcategory: m.subcategory, year: m.year,
+      id: m.id, courseId: id, title: studyText(locale, sanitizeMaterialTitle(m.title), m.translations, "title"), kind: "pdf" as const, docCategory, tabGroup, subcategory: m.subcategory, year: m.year,
       fileSize: fileSizeLabel, completed: completedMaterialIds.has(m.id), isPastYear: Boolean(m.year), isPreview: true, url: storage.getUrl(m.fileUrl),
       thumbnailUrl: m.thumbnailUrl ? storage.getUrl(m.thumbnailUrl) : m.fileUrl ? `/api/courses/${id}/material/${m.id}/thumbnail` : undefined,
       chapterIds: m.chapterIds as string[], href: `/courses/${id}/material/${m.id}`,
@@ -241,7 +253,7 @@ export async function loadCourseMaterialData({
   });
 
   const mappedWeb = webMaterials.filter((m) => !canonicalMappedChapterIds.has(m.chapterId)).map((m) => ({
-    id: m.id, courseId: id, title: sanitizeMaterialTitle(m.title), kind: "article" as const, docCategory: "materi" as const, tabGroup: "materi" as const,
+    id: m.id, courseId: id, title: studyText(locale, sanitizeMaterialTitle(m.title), m.translations, "title"), kind: "article" as const, docCategory: "materi" as const, tabGroup: "materi" as const,
     fileSize: undefined, completed: completedMaterialIds.has(m.id), isPastYear: false, isPreview: true,
     thumbnailUrl: m.thumbnailUrl ? storage.getUrl(m.thumbnailUrl) : undefined, chapterId: m.chapterId, chapterIds: m.chapterId ? [m.chapterId] : [], href: `/courses/${id}/material/${m.id}`,
   }));
@@ -264,7 +276,7 @@ export async function loadCourseMaterialData({
     return {
       id: q.id,
       courseId: id,
-      title: q.title,
+      title: localizedAssessmentTitle(q.title, q.titleEn, locale),
       kind: "quiz" as const,
       docCategory: "soal" as const,
       tabGroup: "bank_soal" as const,
@@ -285,7 +297,7 @@ export async function loadCourseMaterialData({
       const parsed = typeof t.settings === "string" ? JSON.parse(t.settings) : t.settings;
       if (parsed?.timeLimitMinutes) duration = parsed.timeLimitMinutes;
     } catch {}
-    return { id: t.id, courseId: id, title: t.title, kind: "tryout" as const, docCategory: "soal" as const, tabGroup: "bank_soal" as const, subcategory: "tryout", fileSize: `${duration} Menit \u00b7 Tryout Ujian`, completed: false, isPastYear: false, isPreview: false, chapterIds: [], href: `/courses/${id}/tryout/${t.id}` };
+    return { id: t.id, courseId: id, title: localizedAssessmentTitle(t.title, t.titleEn, locale), kind: "tryout" as const, docCategory: "soal" as const, tabGroup: "bank_soal" as const, subcategory: "tryout", fileSize: `${duration} Menit \u00b7 Tryout Ujian`, completed: false, isPastYear: false, isPreview: false, chapterIds: [], href: `/courses/${id}/tryout/${t.id}` };
   });
 
   const mappedSolutions = solutionCollections.map((collection) => ({

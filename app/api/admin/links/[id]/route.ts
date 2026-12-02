@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { importantLinks } from "@/db/schema";
 import { eq, isNull, asc } from "drizzle-orm";
 import { isValidHttpUrl, normalizeCategory, DEFAULT_ICON } from "@/lib/links";
+import { linkTranslationsSchema } from "@/lib/link-translations";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -55,6 +56,9 @@ export async function PATCH(req: Request, { params }: RouteContext) {
     const updateData: Record<string, any> = {
       updatedAt: new Date(),
     };
+    const translations = linkTranslationsSchema.safeParse(body.translations);
+    if (!translations.success) return NextResponse.json({ error: "Invalid link translations" }, { status: 400 });
+    if (translations.data !== undefined) updateData.translations = translations.data;
 
     if (body.title !== undefined) {
       const title = String(body.title).trim();
@@ -70,7 +74,7 @@ export async function PATCH(req: Request, { params }: RouteContext) {
       }
       updateData.url = url;
     }
-    if (body.description !== undefined) updateData.description = String(body.description).trim() || null;
+    if (body.description !== undefined) updateData.description = String(body.description ?? "").trim() || null;
     if (body.category !== undefined) updateData.category = normalizeCategory(body.category);
     if (body.icon !== undefined) updateData.icon = String(body.icon).trim() || DEFAULT_ICON;
     if (body.color !== undefined) updateData.color = String(body.color).trim() || "neutral";

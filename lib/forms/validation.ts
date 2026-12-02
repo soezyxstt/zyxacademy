@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { FORM_FILE_MIMES } from "./file-types";
 import { isEmptyFormAnswer } from "./presentation";
+import { formTranslationsSchema } from "./translations";
 
 const labels = z.array(z.string().trim().min(1).max(2000)).min(1).max(100).refine(v => new Set(v).size === v.length, "Pilihan tidak boleh berulang.");
 export const formQuestionSchema = z.object({
@@ -34,6 +35,7 @@ export const formDefinitionSchema = z.object({
   slug: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,99}$/),
   category: z.enum(["survey", "quiz", "feedback", "registration"]).default("survey"),
   questions: z.array(formQuestionSchema).min(1).max(200), settings: formSettingsSchema.default({ acceptingResponses: true }),
+  translations: formTranslationsSchema,
 }).strict();
 export type FormQuestion = z.infer<typeof formQuestionSchema>;
 export type FormSettings = z.infer<typeof formSettingsSchema>;

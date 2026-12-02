@@ -35,6 +35,24 @@ test("creates and updates both course representations, rejects stale writes", as
   expect((await database.select().from(schema.mataKuliah).where(eq(schema.mataKuliah.legacyCourseId, course.id)))[0].title).toBe("Calculus 1");
   expect((await commit("courses.update", { id: course.id, title: "Stale", category: "Matematika", expectedRevision: course.revision })).error).toBe("REVISION_CONFLICT"); course = updated.data;
 });
+test("metadata translations update the same course and preserve the overlay on legacy calls", async () => {
+  const translations = { en: { title: "Calculus I" } };
+  const originalId = course.id;
+  const translated = await commit("courses.update", {
+    id: originalId, title: course.title, category: course.category, expectedRevision: course.revision, translations,
+  });
+  expect(translated.ok).toBe(true);
+  expect(translated.data.translations).toEqual(translations);
+  const preserved = await commit("courses.update", {
+    id: originalId, title: course.title, category: course.category, expectedRevision: translated.data.revision,
+  });
+  expect(preserved.ok).toBe(true);
+  expect(preserved.data.id).toBe(originalId);
+  expect(preserved.data.translations).toEqual(translations);
+  const [canonical] = await database.select().from(schema.mataKuliah).where(eq(schema.mataKuliah.legacyCourseId, originalId));
+  expect(canonical.translations).toEqual(translations);
+  course = preserved.data;
+});
 test("chapter projection and full-set reorder preserve canonical order", async () => {
   first = (await commit("chapters.create", { courseId: course.id, title: "Limits", orderIndex: 1 })).data;
   second = (await commit("chapters.create", { courseId: course.id, title: "Derivatives", orderIndex: 2 })).data;

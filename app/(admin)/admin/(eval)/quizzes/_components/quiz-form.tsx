@@ -1,5 +1,6 @@
 "use client";
 
+import { AssessmentEnglishTitleField } from "@/components/course/assessment-english-fields";
 import { QuestionPickerSkeleton } from "@/components/admin/content-loading-skeletons";
 
 import { useState, useEffect, useMemo } from "react";
@@ -68,6 +69,7 @@ export interface InitialQuizData {
   id?: string;
   courseId: string;
   title: string;
+  titleEn?: string | null;
   category: "daily" | "weekly" | "chapter" | "premium" | "simulation";
   visibility: "free" | "paid";
   status?: "draft" | "published";
@@ -139,6 +141,7 @@ export function QuizForm({
     initialData?.courseId || (courses.length > 0 ? courses[0].id : "")
   );
   const [title, setTitle] = useState(initialData?.title || "");
+  const [titleEn, setTitleEn] = useState(initialData?.titleEn ?? "");
   const [category, setCategory] = useState<InitialQuizData["category"]>(
     initialData?.category || "weekly"
   );
@@ -519,6 +522,7 @@ export function QuizForm({
       const payload = {
         courseId,
         title: title.trim(),
+        titleEn: titleEn.trim() || null,
         category,
         visibility,
         timeLimitSeconds: hasGlobalTimeLimit && timeLimitMinutes ? Number(timeLimitMinutes) * 60 : null,
@@ -722,6 +726,7 @@ export function QuizForm({
                       className="mt-1 rounded-lg border-border font-medium h-9 text-body-sm"
                     />
                   </div>
+                  <AssessmentEnglishTitleField value={titleEn} onChange={setTitleEn} />
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
@@ -930,13 +935,13 @@ export function QuizForm({
                 <div className="px-4 pt-3">
                   <h3 className="font-heading text-body-sm sm:text-body-base font-bold text-foreground flex items-center gap-2">
                     <BookOpenCheck className="size-4 text-brand-primary" />
-                    Pembahasan & Penilaian
+                    {tr("reviewAndGrading")}
                   </h3>
                 </div>
                 <div className="p-4 space-y-3.5">
                   <div>
                     <Label htmlFor="explanationRelease" className="text-body-sm font-semibold text-foreground">
-                      Waktu Rilis Pembahasan Kuis
+                      {tr("solutionRelease")}
                     </Label>
                     <Select
                       value={explanationRelease}
@@ -947,13 +952,13 @@ export function QuizForm({
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="after_close">
-                          Setelah Kuis Ditutup (Jadwal selesai / ditutup manual)
+                          {tr("solutionAfterClose")}
                         </SelectItem>
                         <SelectItem value="immediate">
-                          Langsung Setelah Murid Mengumpulkan Kuis
+                          {tr("solutionImmediate")}
                         </SelectItem>
                         <SelectItem value="never">
-                          Jangan Tampilkan Pembahasan (Hanya nilai)
+                          {tr("solutionNever")}
                         </SelectItem>
                       </SelectContent>
                     </Select>
@@ -963,10 +968,10 @@ export function QuizForm({
                     <div className="flex items-center justify-between rounded-lg border border-border p-3">
                       <div className="space-y-0.5 pr-2">
                         <Label htmlFor="showScoreImmediate" className="text-body-sm font-semibold text-foreground cursor-pointer">
-                          Tampilkan Skor Instan
+                          {tr("showScoreImmediate")}
                         </Label>
                         <p className="text-body-xs text-muted-foreground">
-                          Siswa langsung melihat nilai total setelah submit
+                          {tr("showScoreImmediateHelp")}
                         </p>
                       </div>
                       <Switch
@@ -978,7 +983,7 @@ export function QuizForm({
 
                     <div className="rounded-lg border border-border p-3 space-y-1">
                       <Label htmlFor="passingScore" className="text-body-sm font-semibold text-foreground">
-                        Passing Grade (%)
+                        {tr("passingScorePercent")}
                       </Label>
                       <Input
                         id="passingScore"
@@ -1004,7 +1009,7 @@ export function QuizForm({
                 <div className="px-4 pt-3">
                   <h3 className="font-heading text-body-sm sm:text-body-base font-bold text-foreground flex items-center gap-2">
                     <Timer className="size-4 text-brand-primary" />
-                    Durasi & Timer
+                    {tr("durationAndTimer")}
                   </h3>
                 </div>
                 <div className="p-4 space-y-3.5">
@@ -1012,7 +1017,7 @@ export function QuizForm({
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <Label htmlFor="hasGlobalTimeLimit" className="text-body-sm font-semibold text-foreground cursor-pointer">
-                        Batas Waktu Keseluruhan
+                        {tr("overallTimeLimit")}
                       </Label>
                       <Switch
                         id="hasGlobalTimeLimit"
@@ -1042,10 +1047,10 @@ export function QuizForm({
                     <div className="flex items-start justify-between gap-3">
                       <div className="space-y-0.5">
                         <Label htmlFor="perQuestionTimerEnabled" className="text-body-sm font-semibold text-foreground cursor-pointer">
-                          Timer Per Butir Soal
+                          {tr("perQuestionCountdown")}
                         </Label>
                         <p className="text-body-xs text-muted-foreground">
-                          Setiap soal memiliki timer mundur tersendiri
+                          {tr("perQuestionCountdownHelp")}
                         </p>
                       </div>
                       <Switch
@@ -1334,14 +1339,14 @@ export function QuizForm({
             <section className="border-y border-border">
               <div className="border-b border-border/80 py-3">
                 <h3 className="font-heading text-body-base font-bold text-foreground">
-                  Konfigurasi Distribusi Soal Otomatis
+                  {tr("autoDistribution")}
                 </h3>
               </div>
               <div className="space-y-3.5 py-4">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <Label htmlFor="count" className="text-body-sm font-semibold text-foreground">
-                      Jumlah Soal yang Ditarik
+                      {tr("questionsToSelect")}
                     </Label>
                     <Input
                       id="count"
@@ -1356,7 +1361,7 @@ export function QuizForm({
 
                   <div>
                     <Label htmlFor="tagsStr" className="text-body-sm font-semibold text-foreground">
-                      Filter Tag Bab (Opsional, pisahkan koma)
+                      {tr("chapterTagsFilter")}
                     </Label>
                     <Input
                       id="tagsStr"
@@ -1370,7 +1375,7 @@ export function QuizForm({
 
                 <div className="rounded-lg border border-border/80 bg-muted/20 p-3.5 space-y-3">
                   <Label className="text-body-sm font-semibold text-foreground">
-                    Proporsi Tingkat Kesulitan Soal
+                    {tr("difficultyDistribution")}
                   </Label>
                   <DifficultyProportionSlider
                     totalCount={Number(count) || 10}
@@ -1401,7 +1406,7 @@ export function QuizForm({
                 <AdminEmptyState
                   icon={HelpCircle}
                   title={tr("noMatchingQuestions")}
-                  description="Coba sesuaikan pencarian atau bersihkan filter."
+                  description={tr("noMatchingQuestionsHelp")}
                 />
               ) : (
                 <div className="divide-y divide-border border-y border-border">

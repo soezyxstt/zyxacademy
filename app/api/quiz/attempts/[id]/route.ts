@@ -1,3 +1,4 @@
+import { getAppLocale } from "@/lib/i18n/server";
 /**
  * POST /api/quiz/attempts/[id]/submit ; Submit answers and grade the attempt
  * GET /api/quiz/attempts/[id] ; Get attempt details (student's own)
@@ -16,6 +17,8 @@ import { recordLearningEvents } from '@/lib/learning-events';
 import { inngest } from '@/jobs/client';
 import { markRecommendationDone, buildPlanForConcepts } from '@/lib/recommendation-service';
 import { recordQuestionOptionStats } from '@/lib/option-stats';
+import { normalizeLocale } from "@/lib/i18n/locale";
+import { fallbackFeedbackText, projectMistakeFeedback } from "@/lib/quiz/feedback-presentation";
 import { buildRemediation } from '@/lib/remediation';
 import { PKA_COURSE_ID } from '@/lib/pka-config';
 import { normalizeDate } from '@/lib/date-utils';
@@ -102,7 +105,7 @@ async function loadCanonicalQuestionsForEvidence(executor: typeof db | Tx, quest
   }));
 }
 
-export async function GET(_req: NextRequest, { params }: Context) {
+export async function GET(req: NextRequest, { params }: Context) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
@@ -124,6 +127,7 @@ export async function GET(_req: NextRequest, { params }: Context) {
   const access = template && await resolveCourseAccess({ courseId: template.courseId, userId: session.user.id });
   if (!template || !access || !canAccessStudentQuizTemplate(access, template) || !await canAccessQuizSnapshot(access, attempt.questionsSnapshot)) return NextResponse.json({ error: "Akses kuis tidak tersedia." }, { status: 403 });
   const released = canViewAttemptDiscussion(template, attempt.status);
+  const locale = normalizeLocale(req.nextUrl.searchParams.get("locale")) ?? await getAppLocale();
   const feedbackRows = released
     ? await db.select().from(attemptFeedback).where(eq(attemptFeedback.attemptId, id))
     : [];
@@ -135,16 +139,22 @@ export async function GET(_req: NextRequest, { params }: Context) {
       studentId: attempt.studentId,
       masteryBefore: attempt.masteryBefore as Record<string, number> | null,
       weakAreas: attempt.weakAreas as string[] | null,
-    }, template.courseId).catch(() => null);
+    }, template.courseId, locale).catch(() => null);
   }
 
   const rawPayload = {
     ...attempt,
-    feedback: feedbackRows,
+    feedback: feedbackRows.map(row => ({
+      ...row,
+      payload: projectMistakeFeedback(row.payload, locale) ?? {
+        ...fallbackFeedbackText(locale),
+        reviewHref: `/courses/${template.courseId}`,
+      },
+    })),
     remediation,
   };
 
-  const payload = serializeStudentQuizAttempt(rawPayload, { releaseState: released ? 'released' : 'hidden' });
+  const payload = serializeStudentQuizAttempt(rawPayload, { releaseState: released ? 'released' : 'hidden', locale });
   if (released) {
     const questionIds = Array.isArray(payload.questionsSnapshot) ? payload.questionsSnapshot.flatMap(q => q && typeof q === 'object' && typeof q.id === 'string' ? [q.id] : []) : [];
     try {

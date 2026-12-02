@@ -21,14 +21,16 @@ import {
   MAX_COURSES,
   CORE_SUBJECTS,
   getWhatsAppPlanUrl,
+  planSubjectName,
 } from "@/lib/pricing-constants";
 import { planTiers } from "@/lib/plan-tiers";
-import { useTranslations } from "@/lib/i18n/client";
+import { useAppLocale, useTranslations } from "@/lib/i18n/client";
 import { LocalizedAuthLink } from "@/components/localized-auth-link";
 import { cn } from "@/lib/utils";
 
 export default function PlansClient() {
   const t = useTranslations("marketing");
+  const { locale } = useAppLocale();
   const { settings, now } = usePricingDiscounts();
   const pricingPhase = settings && now;
   const [persons, setPersons] = useState<number>(DEFAULT_PERSONS);
@@ -47,7 +49,7 @@ export default function PlansClient() {
 
   // Format list for WhatsApp and summary displays
   const selectedCoursesList = [
-    ...selectedStandardCourses,
+    ...selectedStandardCourses.map(subject => planSubjectName(subject, locale)),
     ...(otherCoursesCount > 0
       ? [
           otherCoursesCount === 1
@@ -264,7 +266,7 @@ export default function PlansClient() {
                       className={cn(isActive && "border-primary/45 bg-primary/8 dark:border-primary/45 dark:bg-primary/10")}
                     >
                       {isActive && <Check className="size-3.5 text-primary" aria-hidden="true" />}
-                      {subject}
+                      {planSubjectName(subject, locale)}
                     </Button>
                   );
                 })}
@@ -284,7 +286,7 @@ export default function PlansClient() {
               const isFree = tier.key === "free";
               const tierName = t(`pricing.tiers.${tier.key}.name`);
               const whatsAppUrl = pricingPhase
-                ? getWhatsAppPlanUrl(tier.key, tierName, persons, courses, selectedCoursesList, undefined, settings)
+                ? getWhatsAppPlanUrl(tier.key, tierName, persons, courses, selectedCoursesList, undefined, settings, locale)
                 : null;
               const planAction = isFree ? (
                 <LocalizedAuthLink href="/sign-up">{t("plans.startWithFree")}</LocalizedAuthLink>
@@ -302,6 +304,7 @@ export default function PlansClient() {
                       selectedCoursesList,
                       undefined,
                       settings,
+                      locale,
                     );
                     if (refreshedHref) event.currentTarget.href = refreshedHref;
                   }}

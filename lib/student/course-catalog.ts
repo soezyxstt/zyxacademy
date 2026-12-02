@@ -1,3 +1,5 @@
+import { studyText } from "@/lib/study/presentation";
+import type { Locale } from "@/lib/i18n/locale";
 import { and, asc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import { db } from "@/db";
 import { courses, enrollments, mataKuliah, pendaftaranMurid } from "@/db/schema";
@@ -8,6 +10,7 @@ export type StudentCourseRecord = {
   canonicalId: string | null;
   legacyId: string | null;
   title: string;
+  titleEn?: string;
   category: string;
   description: string;
   pricing: CoursePricing;
@@ -21,26 +24,31 @@ export type StudentEnrollmentRecord = StudentCourseRecord & {
 function projectCanonicalCourse(
   canonical: typeof mataKuliah.$inferSelect,
   legacy?: typeof courses.$inferSelect,
+  locale: Locale = "id",
 ): StudentCourseRecord {
+  const titleEn = studyText("en", studyText("en", undefined, legacy?.translations, "title"), canonical.translations, "title");
   return {
     id: canonical.legacyCourseId ?? canonical.id,
     canonicalId: canonical.id,
     legacyId: canonical.legacyCourseId ?? null,
-    title: canonical.title,
+    title: locale === "en" ? titleEn ?? canonical.title : canonical.title,
+    ...(titleEn && { titleEn }),
     category: legacy?.category ?? "Akademik",
-    description: legacy?.description ?? "",
+    description: studyText(locale, studyText(locale, legacy?.description ?? "", legacy?.translations, "description"), canonical.translations, "description"),
     pricing: { category: canonical.pricingCategory, startsAt: canonical.freeStartsAt, endsAt: canonical.freeEndsAt },
   };
 }
 
-function projectLegacyCourse(legacy: typeof courses.$inferSelect): StudentCourseRecord {
+function projectLegacyCourse(legacy: typeof courses.$inferSelect, locale: Locale = "id"): StudentCourseRecord {
+  const titleEn = studyText("en", undefined, legacy.translations, "title");
   return {
     id: legacy.id,
     canonicalId: null,
     legacyId: legacy.id,
-    title: legacy.title,
+    title: locale === "en" ? titleEn ?? legacy.title : legacy.title,
+    ...(titleEn && { titleEn }),
     category: legacy.category,
-    description: legacy.description ?? "",
+    description: studyText(locale, legacy.description ?? "", legacy.translations, "description"),
     pricing: { category: "premium", startsAt: null, endsAt: null },
   };
 }
@@ -63,6 +71,7 @@ async function findLegacyCourseCandidates(courseId: string) {
 
 export async function resolveStudentCourse(
   courseId: string,
+  locale: Locale = "id",
 ): Promise<StudentCourseRecord | null> {
   const cleanCourseId = typeof courseId === "string" ? courseId.trim() : "";
   if (!cleanCourseId) return null;
@@ -89,13 +98,13 @@ export async function resolveStudentCourse(
       if (linkedLegacyRows.length > 1) return null;
       legacy = linkedLegacyRows[0] ?? null;
     }
-    return projectCanonicalCourse(canonical, legacy ?? undefined);
+    return projectCanonicalCourse(canonical, legacy ?? undefined, locale);
   }
 
-  return directLegacy ? projectLegacyCourse(directLegacy) : null;
+  return directLegacy ? projectLegacyCourse(directLegacy, locale) : null;
 }
 
-export async function listStudentCourses(): Promise<StudentCourseRecord[]> {
+export async function listStudentCourses(locale: Locale = "id"): Promise<StudentCourseRecord[]> {
   const [allCanonicalRows, legacyRows] = await Promise.all([
     db.select().from(mataKuliah).orderBy(asc(mataKuliah.title)),
     db.select().from(courses).orderBy(asc(courses.title)),
@@ -132,7 +141,7 @@ export async function listStudentCourses(): Promise<StudentCourseRecord[]> {
         || (!ambiguousLegacyIds.has(course.legacyCourseId) && !collidingAliasIds.has(course.legacyCourseId))),
   );
   const projected = safeCanonicalRows.map((course) =>
-    projectCanonicalCourse(course, course.legacyCourseId ? legacyById.get(course.legacyCourseId) : undefined),
+    projectCanonicalCourse(course, course.legacyCourseId ? legacyById.get(course.legacyCourseId) : undefined, locale),
   );
   // Suppress every mapped legacy identity, including mappings that are
   // archived, ambiguous, or otherwise excluded from the active projection.
@@ -141,7 +150,7 @@ export async function listStudentCourses(): Promise<StudentCourseRecord[]> {
 
   for (const legacy of legacyRows) {
     if (representedLegacyIds.has(legacy.id) || collidingAliasIds.has(legacy.id)) continue;
-    projected.push(projectLegacyCourse(legacy));
+    projected.push(projectLegacyCourse(legacy, locale));
   }
 
   return projected.sort((left, right) => left.title.localeCompare(right.title, "id"));
@@ -192,6 +201,7 @@ export async function listStudentEnrollments(
   userId: string,
   executor: Pick<typeof db, "select"> = db,
   now = new Date(),
+  locale: Locale = "id",
 ): Promise<StudentEnrollmentRecord[]> {
   const [canonicalRows, legacyRows] = await Promise.all([
     executor
@@ -221,7 +231,7 @@ export async function listStudentEnrollments(
   const result = new Map<string, StudentEnrollmentRecord>();
   for (const row of canonicalRows) {
     const legacy = row.course.legacyCourseId ? legacyById.get(row.course.legacyCourseId) : undefined;
-    const projected = projectCanonicalCourse(row.course, legacy?.course);
+    const projected = projectCanonicalCourse(row.course, legacy?.course, locale);
     result.set(projected.id, {
       ...projected,
       enrolledAt: row.enrolledAt,
@@ -231,11 +241,11 @@ export async function listStudentEnrollments(
   for (const row of legacyRows) {
     if (result.has(row.course.id)) continue;
     result.set(row.course.id, {
-      ...projectLegacyCourse(row.course),
+      ...projectLegacyCourse(row.course, locale),
       enrolledAt: row.enrolledAt,
       expiresAt: row.expiresAt,
     });
   }
 
-  return [...result.values()].sort((left, right) => left.title.localeCompare(right.title, "id"));
+  return [...result.values()].sort((left, right) => left.title.localeCompare(right.title, locale));
 }

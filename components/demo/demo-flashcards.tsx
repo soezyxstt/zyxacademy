@@ -1,4 +1,5 @@
 "use client";
+import { useTranslations } from "@/lib/i18n/client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { StudentFlashcardsView } from "@/components/course/student-flashcards-view";
 import { Reveal } from "@/components/ui/reveal";
@@ -21,6 +22,7 @@ export function DemoFlashcards({ cards, course }: { cards: DemoFlashcard[]; cour
 }
 
 function LocalFlashcards({ courseId, queue, identity }: { courseId: string; queue: QueueItem[]; identity: string }) {
+  const t = useTranslations("marketing.demo.controls");
   const { record } = useDemoSession();
   const experience = useStudentExperience();
   const key = demoFlashcardResumeKey(identity);
@@ -40,7 +42,7 @@ function LocalFlashcards({ courseId, queue, identity }: { courseId: string; queu
     } catch { setStorageError(true); }
   }, [identity, key, queue]);
   return <>
-    {storageError && <p role="alert" className="mb-3 rounded-lg border border-status-error/30 bg-status-error/5 p-3 text-body-sm text-status-error">Progres flashcard belum tersimpan di browser. Kosongkan penyimpanan atau izinkan akses penyimpanan.</p>}
+    {storageError && <p role="alert" className="mb-3 rounded-lg border border-status-error/30 bg-status-error/5 p-3 text-body-sm text-status-error">{t("flashcardStorageError")}</p>}
     <FlashcardClient key={restart} courseId={courseId} studentId="fictional-demo-student" initialQueue={queue} adapter={{
       resume: restart === 0 ? loaded.resume : null,
       onStateChange: save,

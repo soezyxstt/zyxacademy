@@ -1,5 +1,6 @@
 "use server";
 
+import { getScheduleActionCopy, tutorScheduleAuthError } from "@/lib/schedule/action-feedback";
 import { affectedRows } from "@/lib/mutation-result";
 import { lockScheduleEntity } from "@/lib/schedule/transaction-lock";
 import { headers } from "next/headers";
@@ -183,6 +184,7 @@ export async function executeAddTutorSlot(
   input: AddTutorSlotInput,
   options?: AddTutorSlotOptions,
 ) {
+  const copy = await getScheduleActionCopy();
   const requestId = randomUUID();
   let authContext: TutorAuthContext;
 
@@ -202,7 +204,7 @@ export async function executeAddTutorSlot(
 
     return {
       success: false,
-      error: err?.message || "UNAUTHORIZED",
+      error: tutorScheduleAuthError(copy, err),
       reason: "AUTH_FAILED",
     };
   }
@@ -232,7 +234,7 @@ export async function executeAddTutorSlot(
 
     return {
       success: false,
-      error: "Tanggal sesi wajib diisi untuk slot baru.",
+      error: copy.newSlotDateRequired,
       reason: "SESSION_DATE_REQUIRED",
     };
   }
@@ -259,7 +261,7 @@ export async function executeAddTutorSlot(
 
     return {
       success: false,
-      error: "Durasi slot harus tepat 90 menit (HH:MM).",
+      error: copy.slotDuration,
       reason: durationCheck.reason,
     };
   }
@@ -284,7 +286,7 @@ export async function executeAddTutorSlot(
 
     return {
       success: false,
-      error: "Hari dalam seminggu tidak valid.",
+      error: copy.slotWeekday,
       reason: "INVALID_DAY_OF_WEEK",
     };
   }
@@ -309,7 +311,7 @@ export async function executeAddTutorSlot(
 
     return {
       success: false,
-      error: "Tanggal tidak cocok dengan hari yang ditentukan atau tanggal tidak valid.",
+      error: copy.slotWeekdayMismatch,
       reason: weekdayDateCheck.reason,
     };
   }
@@ -332,7 +334,7 @@ export async function executeAddTutorSlot(
 
     return {
       success: false,
-      error: "Tanggal sesi tidak boleh sebelum hari ini.",
+      error: copy.slotPastDate,
       reason: "SESSION_DATE_IN_PAST",
     };
   }
@@ -356,7 +358,7 @@ export async function executeAddTutorSlot(
 
     return {
       success: false,
-      error: "Mode sesi tidak valid.",
+      error: copy.slotMode,
       reason: "INVALID_MODE",
     };
   }
@@ -382,7 +384,7 @@ export async function executeAddTutorSlot(
 
     return {
       success: false,
-      error: "Lokasi wajib diisi untuk slot tatap muka.",
+      error: copy.slotLocationRequired,
       reason: "LOCATION_REQUIRED_FOR_OFFLINE",
     };
   }
@@ -491,8 +493,8 @@ export async function executeAddTutorSlot(
         success: false,
         error:
           reason === "DUPLICATE_TUTOR_SLOT"
-            ? "Slot dengan waktu yang sama sudah tersedia pada tanggal tersebut."
-            : "Waktu slot bertumpang tindih dengan slot tutor lain pada tanggal tersebut.",
+            ? copy.slotDuplicate
+            : copy.slotOverlap,
         reason,
       };
     }
@@ -514,7 +516,7 @@ export async function executeAddTutorSlot(
 
     return {
       success: false,
-      error: "Gagal menambahkan slot ketersediaan.",
+      error: copy.addSlotFailed,
       reason: "DATABASE_ERROR",
     };
   }
@@ -550,6 +552,7 @@ export async function executeUpdateTutorSlot(
   options?: UpdateTutorSlotOptions,
   notes?: string,
 ) {
+  const copy = await getScheduleActionCopy();
   const requestId = randomUUID();
   let authContext: TutorAuthContext;
   const targetSlotId = typeof input.slotId === "string" ? input.slotId.trim() : "";
@@ -570,7 +573,7 @@ export async function executeUpdateTutorSlot(
 
     return {
       success: false,
-      error: err?.message || "UNAUTHORIZED",
+      error: tutorScheduleAuthError(copy, err),
       reason: "AUTH_FAILED",
     };
   }
@@ -582,7 +585,7 @@ export async function executeUpdateTutorSlot(
   if (!targetSlotId) {
     return {
       success: false,
-      error: "Slot tidak ditemukan.",
+      error: copy.slotNotFound,
       reason: "SLOT_NOT_FOUND",
     };
   }
@@ -606,7 +609,7 @@ export async function executeUpdateTutorSlot(
 
     return {
       success: false,
-      error: "Tanggal sesi wajib diisi.",
+      error: copy.slotDateRequired,
       reason: "SESSION_DATE_REQUIRED",
     };
   }
@@ -632,7 +635,7 @@ export async function executeUpdateTutorSlot(
 
     return {
       success: false,
-      error: "Durasi slot harus tepat 90 menit (HH:MM).",
+      error: copy.slotDuration,
       reason: durationCheck.reason,
     };
   }
@@ -656,7 +659,7 @@ export async function executeUpdateTutorSlot(
 
     return {
       success: false,
-      error: "Hari dalam seminggu tidak valid.",
+      error: copy.slotWeekday,
       reason: "INVALID_DAY_OF_WEEK",
     };
   }
@@ -680,7 +683,7 @@ export async function executeUpdateTutorSlot(
 
     return {
       success: false,
-      error: "Tanggal tidak cocok dengan hari yang ditentukan atau tanggal tidak valid.",
+      error: copy.slotWeekdayMismatch,
       reason: weekdayDateCheck.reason,
     };
   }
@@ -703,7 +706,7 @@ export async function executeUpdateTutorSlot(
 
     return {
       success: false,
-      error: "Tanggal sesi tidak boleh sebelum hari ini.",
+      error: copy.slotPastDate,
       reason: "SESSION_DATE_IN_PAST",
     };
   }
@@ -726,7 +729,7 @@ export async function executeUpdateTutorSlot(
 
     return {
       success: false,
-      error: "Mode sesi tidak valid.",
+      error: copy.slotMode,
       reason: "INVALID_MODE",
     };
   }
@@ -751,7 +754,7 @@ export async function executeUpdateTutorSlot(
 
     return {
       success: false,
-      error: "Lokasi wajib diisi untuk slot tatap muka.",
+      error: copy.slotLocationRequired,
       reason: "LOCATION_REQUIRED_FOR_OFFLINE",
     };
   }
@@ -886,11 +889,11 @@ export async function executeUpdateTutorSlot(
       : err?.message;
 
     const knownErrors: Record<string, string> = {
-      SLOT_NOT_FOUND: "Slot tidak ditemukan.",
-      SLOT_NOT_OWNED_BY_TUTOR: "Anda tidak memiliki wewenang untuk mengubah slot ini.",
-      CANNOT_EDIT_BOOKED_SLOT: "Slot yang sudah dibooking atau memiliki riwayat sesi tidak dapat diedit.",
-      DUPLICATE_TUTOR_SLOT: "Slot dengan waktu yang sama sudah tersedia pada tanggal tersebut.",
-      TUTOR_SLOT_OVERLAP: "Waktu slot bertumpang tindih dengan slot tutor lain pada tanggal tersebut.",
+      SLOT_NOT_FOUND: copy.slotNotFound,
+      SLOT_NOT_OWNED_BY_TUTOR: copy.slotEditForbidden,
+      CANNOT_EDIT_BOOKED_SLOT: copy.slotBookedEdit,
+      DUPLICATE_TUTOR_SLOT: copy.slotDuplicate,
+      TUTOR_SLOT_OVERLAP: copy.slotOverlap,
     };
 
     if (knownReason && knownErrors[knownReason]) {
@@ -933,7 +936,7 @@ export async function executeUpdateTutorSlot(
 
     return {
       success: false,
-      error: "Gagal memperbarui slot ketersediaan.",
+      error: copy.updateSlotFailed,
       reason: "DATABASE_ERROR",
     };
   }
@@ -962,6 +965,7 @@ export async function executeDeleteTutorSlot(
   input: DeleteTutorSlotInput,
   options?: DeleteTutorSlotOptions,
 ) {
+  const copy = await getScheduleActionCopy();
   const requestId = randomUUID();
   let authContext: TutorAuthContext;
 
@@ -981,7 +985,7 @@ export async function executeDeleteTutorSlot(
 
     return {
       success: false,
-      error: err?.message || "UNAUTHORIZED",
+      error: tutorScheduleAuthError(copy, err),
       reason: "AUTH_FAILED",
     };
   }
@@ -1015,14 +1019,14 @@ export async function executeDeleteTutorSlot(
 
     const errorMessage =
       deletionCheck.reason === "CANNOT_DELETE_BOOKED_SLOT"
-        ? "Slot yang sudah dibooking tidak dapat dihapus."
+        ? copy.slotBookedDelete
           : deletionCheck.reason === "SLOT_NOT_OWNED_BY_TUTOR"
-            ? "Anda tidak memiliki wewenang untuk menghapus slot ini."
+            ? copy.slotDeleteForbidden
             : deletionCheck.reason === "TUTOR_AVAILABILITY_DEADLINE_PASSED"
-              ? "Perubahan ketersediaan tutor untuk minggu ini sudah ditutup."
+              ? copy.availabilityDeadlinePassed
               : deletionCheck.reason === "INVALID_SESSION_DATE"
-                ? "Tanggal slot tidak valid."
-            : "Slot tidak ditemukan.";
+                ? copy.slotInvalidDate
+            : copy.slotNotFound;
 
     return {
       success: false,
@@ -1137,14 +1141,14 @@ export async function executeDeleteTutorSlot(
 
       const errorMessage =
         deleteFailureReason === "CANNOT_DELETE_BOOKED_SLOT"
-          ? "Slot yang sudah dibooking tidak dapat dihapus."
+          ? copy.slotBookedDelete
           : deleteFailureReason === "SLOT_NOT_OWNED_BY_TUTOR"
-            ? "Anda tidak memiliki wewenang untuk menghapus slot ini."
+            ? copy.slotDeleteForbidden
             : deleteFailureReason === "TUTOR_AVAILABILITY_DEADLINE_PASSED"
-              ? "Perubahan ketersediaan tutor untuk minggu ini sudah ditutup."
+              ? copy.availabilityDeadlinePassed
               : deleteFailureReason === "INVALID_SESSION_DATE"
-                ? "Tanggal slot tidak valid."
-            : "Slot tidak ditemukan.";
+                ? copy.slotInvalidDate
+            : copy.slotNotFound;
 
       return {
         success: false,
@@ -1170,7 +1174,7 @@ export async function executeDeleteTutorSlot(
 
     return {
       success: false,
-      error: "Gagal menghapus slot.",
+      error: copy.deleteSlotFailed,
       reason: "DATABASE_ERROR",
     };
   }
@@ -1216,6 +1220,7 @@ export async function copyTutorAvailabilityFromPreviousWeek(
   targetWeekStart: string,
   options?: CopyTutorAvailabilityOptions,
 ): Promise<CopyTutorAvailabilityResult> {
+  const copy = await getScheduleActionCopy();
   const requestId = randomUUID();
   let authContext: TutorAuthContext;
 
@@ -1238,7 +1243,7 @@ export async function copyTutorAvailabilityFromPreviousWeek(
       createdCount: 0,
       skippedCount: 0,
       conflicts: [],
-      error: err?.message || "UNAUTHORIZED",
+      error: tutorScheduleAuthError(copy, err),
       reason: "AUTH_FAILED",
     };
   }
@@ -1254,7 +1259,7 @@ export async function copyTutorAvailabilityFromPreviousWeek(
       createdCount: 0,
       skippedCount: 0,
       conflicts: [],
-      error: "Minggu tujuan harus dimulai pada Senin dengan tanggal yang valid.",
+      error: copy.weekStartInvalid,
       reason: "TARGET_WEEK_MUST_START_MONDAY",
     };
   }
@@ -1444,7 +1449,7 @@ export async function copyTutorAvailabilityFromPreviousWeek(
       createdCount: 0,
       skippedCount: 0,
       conflicts: [],
-      error: "Gagal menyalin ketersediaan tutor.",
+      error: copy.copyAvailabilityFailed,
       reason: "DATABASE_ERROR",
     };
   }
@@ -1478,6 +1483,7 @@ export async function executeMoveTutorSession(
   input: MoveTutorSessionInput,
   options?: MoveTutorSessionOptions,
 ) {
+  const copy = await getScheduleActionCopy();
   const requestId = randomUUID();
   let authContext: TutorAuthContext;
 
@@ -1497,7 +1503,7 @@ export async function executeMoveTutorSession(
 
     return {
       success: false,
-      error: err?.message || "UNAUTHORIZED",
+      error: tutorScheduleAuthError(copy, err),
       reason: "AUTH_FAILED",
     };
   }
@@ -1532,7 +1538,7 @@ export async function executeMoveTutorSession(
 
     return {
       success: false,
-      error: "Jadwal sesi tidak ditemukan.",
+      error: copy.sessionNotFound,
       reason: "BOOKING_NOT_FOUND",
     };
   }
@@ -1558,7 +1564,7 @@ export async function executeMoveTutorSession(
 
     return {
       success: false,
-      error: "Sesi yang sudah selesai atau dibatalkan tidak dapat dipindahkan.",
+      error: copy.sessionTerminalMove,
       reason: "BOOKING_TERMINAL_STATE",
     };
   }
@@ -1588,7 +1594,7 @@ export async function executeMoveTutorSession(
 
     return {
       success: false,
-      error: "Anda tidak memiliki wewenang atas sesi ini.",
+      error: copy.sessionMoveForbidden,
       reason: "CURRENT_SLOT_NOT_OWNED_BY_TUTOR",
     };
   }
@@ -1618,7 +1624,7 @@ export async function executeMoveTutorSession(
 
     return {
       success: false,
-      error: "Slot tujuan tidak ditemukan atau bukan milik tutor.",
+      error: copy.destinationSlotUnavailable,
       reason: targetSlotOwnership.reason ?? "SLOT_NOT_OWNED_BY_TUTOR",
     };
   }
@@ -1646,7 +1652,7 @@ export async function executeMoveTutorSession(
 
     return {
       success: false,
-      error: "Tanggal tujuan harus sama dengan tanggal slot tujuan.",
+      error: copy.destinationDateMismatch,
       reason: "SLOT_DATE_MISMATCH",
     };
   }
@@ -1671,7 +1677,7 @@ export async function executeMoveTutorSession(
 
     return {
       success: false,
-      error: "Durasi slot tujuan harus tepat 90 menit.",
+      error: copy.destinationDuration,
       reason: targetDurationCheck.reason,
     };
   }
@@ -1701,7 +1707,7 @@ export async function executeMoveTutorSession(
 
     return {
       success: false,
-      error: "Slot tujuan sudah terisi.",
+      error: copy.destinationSlotTaken,
       reason: "TARGET_SLOT_OCCUPIED",
     };
   }
@@ -1729,7 +1735,7 @@ export async function executeMoveTutorSession(
 
     return {
       success: false,
-      error: "Tanggal tujuan tidak sesuai dengan hari slot atau tanggal tidak valid.",
+      error: copy.destinationWeekdayMismatch,
       reason: weekdayCheck.reason,
     };
   }
@@ -1774,7 +1780,7 @@ export async function executeMoveTutorSession(
           tutorId: authContext.userId,
           type: "reschedule",
           status: "pending",
-          reason: input.reason?.trim() || "Perubahan jadwal pasca-lock diajukan oleh pengajar.",
+          reason: input.reason?.trim() || copy.tutorMoveRequestReason,
           proposedSlotId: targetSlotId,
           proposedDate: targetSessionDateIso,
           createdAt: now,
@@ -1808,7 +1814,7 @@ export async function executeMoveTutorSession(
         movedDirectly: false,
         ticketId,
         requiresTicket: true,
-        message: "Jadwal telah terkunci. Tiket reschedule telah dibuat.",
+        message: copy.sessionMoveTicketCreated,
       };
     } catch (err: any) {
       const moveLockedReason = err?.message ?? "DATABASE_TRANSACTION_FAILED";
@@ -1831,7 +1837,7 @@ export async function executeMoveTutorSession(
 
         return {
           success: false,
-          error: "Masih terdapat permohonan tiket yang sedang menunggu keputusan untuk sesi ini.",
+          error: copy.pendingTicketExists,
           reason: "DUPLICATE_PENDING_TICKET",
         };
       }
@@ -1853,7 +1859,7 @@ export async function executeMoveTutorSession(
 
       return {
         success: false,
-        error: "Gagal membuat tiket reschedule.",
+        error: copy.moveTicketFailed,
         reason: "DATABASE_ERROR",
       };
     }
@@ -1978,7 +1984,7 @@ export async function executeMoveTutorSession(
 
       return {
         success: false,
-        error: "Kuota sesi mingguan kelompok telah tercapai.",
+        error: copy.weeklyQuotaExhausted,
         reason: "WEEKLY_QUOTA_EXCEEDED",
       };
     }
@@ -2001,7 +2007,7 @@ export async function executeMoveTutorSession(
 
       return {
         success: false,
-        error: "Status sesi berubah sebelum pemindahan; tidak ada perubahan yang disimpan.",
+        error: copy.sessionChangedBeforeMove,
         reason: "BOOKING_TERMINAL_STATE",
       };
     }
@@ -2023,7 +2029,7 @@ export async function executeMoveTutorSession(
 
     return {
       success: false,
-      error: "Gagal memindahkan sesi.",
+      error: copy.moveSessionFailed,
       reason: "DATABASE_ERROR",
     };
   }
@@ -2070,6 +2076,7 @@ export async function executeDecideTutorRescheduleTicket(
   input: DecideTutorRescheduleTicketInput,
   options?: DecideTutorRescheduleTicketOptions,
 ) {
+  const copy = await getScheduleActionCopy();
   const requestId = randomUUID();
   let authContext: TutorAuthContext;
 
@@ -2089,7 +2096,7 @@ export async function executeDecideTutorRescheduleTicket(
 
     return {
       success: false,
-      error: err?.message || "UNAUTHORIZED",
+      error: tutorScheduleAuthError(copy, err),
       reason: "AUTH_FAILED",
     };
   }
@@ -2122,7 +2129,7 @@ export async function executeDecideTutorRescheduleTicket(
 
     return {
       success: false,
-      error: "Tiket tidak ditemukan.",
+      error: copy.ticketNotFound,
       reason: "TICKET_NOT_FOUND",
     };
   }
@@ -2151,7 +2158,7 @@ export async function executeDecideTutorRescheduleTicket(
 
     return {
       success: false,
-      error: "Tiket sudah diproses sebelumnya.",
+      error: copy.ticketAlreadyDecided,
       reason: "TICKET_ALREADY_DECIDED",
     };
   }
@@ -2181,7 +2188,7 @@ export async function executeDecideTutorRescheduleTicket(
 
     return {
       success: false,
-      error: "Sesi terkait tiket tidak ditemukan.",
+      error: copy.ticketSessionNotFound,
       reason: "BOOKING_NOT_FOUND",
     };
   }
@@ -2207,7 +2214,7 @@ export async function executeDecideTutorRescheduleTicket(
 
     return {
       success: false,
-      error: "Data tiket tidak konsisten dengan kelompok sesi.",
+      error: copy.ticketGroupMismatch,
       reason: "TICKET_GROUP_MISMATCH",
     };
   }
@@ -2231,7 +2238,7 @@ export async function executeDecideTutorRescheduleTicket(
 
     return {
       success: false,
-      error: "Sesi sudah selesai atau dibatalkan; tiket tidak dapat disetujui.",
+      error: copy.sessionTerminalApproval,
       reason: "BOOKING_TERMINAL_STATE",
     };
   }
@@ -2264,7 +2271,7 @@ export async function executeDecideTutorRescheduleTicket(
 
     return {
       success: false,
-      error: "Anda tidak berwenang memutuskan tiket ini.",
+      error: copy.ticketDecisionForbidden,
       reason: "FORBIDDEN_TICKET_OWNER_MISMATCH",
     };
   }
@@ -2290,7 +2297,7 @@ export async function executeDecideTutorRescheduleTicket(
 
         return {
           success: false,
-          error: "Slot usulan tiket tidak valid.",
+          error: copy.proposedSlotInvalid,
           reason: "PROPOSED_SLOT_EMPTY",
         };
       }
@@ -2320,7 +2327,7 @@ export async function executeDecideTutorRescheduleTicket(
 
         return {
           success: false,
-          error: "Slot usulan tidak ditemukan atau bukan milik pengajar.",
+          error: copy.proposedSlotUnavailable,
           reason: proposedSlotOwnership.reason ?? "PROPOSED_SLOT_NOT_OWNED_BY_TUTOR",
         };
       }
@@ -2345,7 +2352,7 @@ export async function executeDecideTutorRescheduleTicket(
 
         return {
           success: false,
-          error: "Tanggal usulan harus sama dengan tanggal slot tujuan.",
+          error: copy.proposedDateMismatch,
           reason: "SLOT_DATE_MISMATCH",
         };
       }
@@ -2370,7 +2377,7 @@ export async function executeDecideTutorRescheduleTicket(
 
         return {
           success: false,
-          error: "Durasi slot usulan harus tepat 90 menit.",
+          error: copy.proposedSlotDuration,
           reason: durationCheck.reason,
         };
       }
@@ -2401,7 +2408,7 @@ export async function executeDecideTutorRescheduleTicket(
 
         return {
           success: false,
-          error: "Tanggal usulan tidak sesuai dengan hari slot atau tanggal tidak valid.",
+          error: copy.proposedWeekdayMismatch,
           reason: weekdayDateCheck.reason,
         };
       }
@@ -2431,7 +2438,7 @@ export async function executeDecideTutorRescheduleTicket(
 
         return {
           success: false,
-          error: "Kelompok belajar tidak aktif atau belum terdaftar pada mata kuliah ini.",
+          error: copy.groupIneligible,
           reason: groupEligibility.reason,
         };
       }
@@ -2464,7 +2471,7 @@ export async function executeDecideTutorRescheduleTicket(
 
         return {
           success: false,
-          error: "Pengajar tidak memiliki penugasan aktif untuk mata kuliah ini.",
+          error: copy.tutorAssignmentMissing,
           reason: "TUTOR_NOT_ASSIGNED_TO_COURSE",
         };
       }
@@ -2494,7 +2501,7 @@ export async function executeDecideTutorRescheduleTicket(
 
         return {
           success: false,
-          error: "Slot usulan sudah terisi oleh sesi lain.",
+          error: copy.proposedSlotTaken,
           reason: "TARGET_SLOT_OCCUPIED",
         };
       }
@@ -2711,7 +2718,7 @@ export async function executeDecideTutorRescheduleTicket(
 
       return {
         success: false,
-        error: "Kuota sesi mingguan kelompok pada minggu tujuan telah tercapai.",
+        error: copy.destinationWeeklyQuotaExhausted,
         reason: "WEEKLY_QUOTA_EXCEEDED",
       };
     }
@@ -2734,7 +2741,7 @@ export async function executeDecideTutorRescheduleTicket(
 
       return {
         success: false,
-        error: "Tiket sudah diproses sebelumnya.",
+        error: copy.ticketAlreadyDecided,
         reason: "TICKET_ALREADY_DECIDED",
       };
     }
@@ -2757,7 +2764,7 @@ export async function executeDecideTutorRescheduleTicket(
 
       return {
         success: false,
-        error: "Status sesi berubah sebelum keputusan disimpan; tiket tetap tertunda.",
+        error: copy.sessionChangedBeforeDecision,
         reason: "BOOKING_TERMINAL_STATE",
       };
     }
@@ -2779,7 +2786,7 @@ export async function executeDecideTutorRescheduleTicket(
 
     return {
       success: false,
-      error: "Gagal memproses keputusan tiket.",
+      error: copy.decideTicketFailed,
       reason: "DATABASE_ERROR",
     };
   }
@@ -2828,6 +2835,7 @@ export async function executeReplyTutorTicketMessage(
   input: ReplyTutorTicketMessageInput,
   options?: ReplyTutorTicketMessageOptions,
 ) {
+  const copy = await getScheduleActionCopy();
   const requestId = randomUUID();
   let authContext: TutorAuthContext;
 
@@ -2847,7 +2855,7 @@ export async function executeReplyTutorTicketMessage(
 
     return {
       success: false,
-      error: err?.message || "UNAUTHORIZED",
+      error: tutorScheduleAuthError(copy, err),
       reason: "AUTH_FAILED",
     };
   }
@@ -2874,7 +2882,7 @@ export async function executeReplyTutorTicketMessage(
 
     return {
       success: false,
-      error: "Pesan wajib diisi dan maksimal 2000 karakter.",
+      error: copy.ticketReplyLength,
       reason: "INVALID_MESSAGE",
     };
   }
@@ -2904,7 +2912,7 @@ export async function executeReplyTutorTicketMessage(
 
     return {
       success: false,
-      error: "Tiket tidak ditemukan.",
+      error: copy.ticketNotFound,
       reason: "TICKET_NOT_FOUND",
     };
   }
@@ -2936,7 +2944,7 @@ export async function executeReplyTutorTicketMessage(
 
     return {
       success: false,
-      error: "Sesi terkait tiket tidak ditemukan.",
+      error: copy.ticketSessionNotFound,
       reason: "BOOKING_NOT_FOUND",
     };
   }
@@ -2971,7 +2979,7 @@ export async function executeReplyTutorTicketMessage(
 
     return {
       success: false,
-      error: "Hanya tutor pengampu yang dapat membalas diskusi tiket ini.",
+      error: copy.ticketTutorReplyForbidden,
       reason: "NOT_ASSIGNED_TUTOR",
     };
   }
@@ -3028,7 +3036,7 @@ export async function executeReplyTutorTicketMessage(
 
     return {
       success: false,
-      error: "Gagal mengirim pesan diskusi.",
+      error: copy.ticketReplyFailed,
       reason: "DATABASE_ERROR",
     };
   }

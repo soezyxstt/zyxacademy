@@ -2,12 +2,14 @@ import React from "react";
 import { sceneValue, sceneVisible, type InteractiveSceneSpec, type SceneShape, type SceneState } from "@/lib/materials/interactive-scene";
 import { layoutInteractiveSceneLabels, type SceneLabelPosition } from "@/lib/materials/interactive-scene-label-layout";
 import { renderKatexToString } from "@/lib/math/katex-render";
+import idLearningMessages from "@/messages/id/learning.json";
 
 const colors = { foreground: "var(--foreground)", primary: "var(--primary)", muted: "var(--muted-foreground)", success: "var(--color-status-success)", warning: "var(--color-status-warning)", destructive: "var(--destructive)" };
 const printColors = { foreground: "#1e293b", primary: "#164e87", muted: "#475569", success: "#146b43", warning: "#854d0e", destructive: "#991b1b" };
 
-export function SceneSvg({ spec, state, onAction, onDrag, printable = false }: {
+export function SceneSvg({ spec, state, onAction, onDrag, printable = false, labels = idLearningMessages.visualControls }: {
   spec: InteractiveSceneSpec; state: SceneState; printable?: boolean;
+  labels?: Pick<typeof idLearningMessages.visualControls, "dragWithKeys" | "geometryUnavailable" | "resetGeometry">;
   onAction?: (shape: SceneShape, direction?: string) => void;
   onDrag?: (shape: SceneShape, event: React.PointerEvent<SVGGElement>) => void;
 }) {
@@ -50,13 +52,13 @@ export function SceneSvg({ spec, state, onAction, onDrag, printable = false }: {
   };
   let rendered: React.ReactNode[];
   try {
-    const labels = layoutInteractiveSceneLabels(spec, state, unitsPerPixel * 13);
-    rendered = spec.shapes.map((shape, index) => { const drawing = draw(shape, labels.get(index)); if (!drawing) return null; const drag = shape.action?.type === "drag" ? shape.action : undefined; const descriptionId = `${prefix}-drag-${index}`; return <g key={index} pointerEvents={shape.action && !printable ? "all" : "none"} role={shape.action && !printable ? drag ? "group" : "button" : undefined} tabIndex={shape.action && !printable ? 0 : undefined} aria-label={shape.action && !printable ? shape.actionLabel : undefined} aria-describedby={drag && !printable ? descriptionId : undefined} aria-keyshortcuts={drag && !printable ? "ArrowLeft ArrowRight ArrowUp ArrowDown" : undefined} className={shape.action && !printable ? "cursor-pointer focus-visible:outline focus-visible:outline-primary" : undefined} style={shape.action && !printable ? { outlineWidth: 2 * unitsPerPixel, outlineOffset: 4 * unitsPerPixel } : undefined}
+    const positionedLabels = layoutInteractiveSceneLabels(spec, state, unitsPerPixel * 13);
+    rendered = spec.shapes.map((shape, index) => { const drawing = draw(shape, positionedLabels.get(index)); if (!drawing) return null; const drag = shape.action?.type === "drag" ? shape.action : undefined; const descriptionId = `${prefix}-drag-${index}`; return <g key={index} pointerEvents={shape.action && !printable ? "all" : "none"} role={shape.action && !printable ? drag ? "group" : "button" : undefined} tabIndex={shape.action && !printable ? 0 : undefined} aria-label={shape.action && !printable ? shape.actionLabel : undefined} aria-describedby={drag && !printable ? descriptionId : undefined} aria-keyshortcuts={drag && !printable ? "ArrowLeft ArrowRight ArrowUp ArrowDown" : undefined} className={shape.action && !printable ? "cursor-pointer focus-visible:outline focus-visible:outline-primary" : undefined} style={shape.action && !printable ? { outlineWidth: 2 * unitsPerPixel, outlineOffset: 4 * unitsPerPixel } : undefined}
       onClick={shape.action?.type !== "drag" ? () => onAction?.(shape) : undefined}
       onKeyDown={shape.action ? event => { if (shape.action?.type !== "drag" && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onAction?.(shape); } else if (shape.action?.type === "drag" && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) { event.preventDefault(); onAction?.(shape, event.key); } } : undefined}
       onPointerDown={shape.action?.type === "drag" ? event => { event.currentTarget.setPointerCapture(event.pointerId); onDrag?.(shape, event); } : undefined}
-      onPointerMove={shape.action?.type === "drag" ? event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) onDrag?.(shape, event); } : undefined}>{drag && !printable ? <desc id={descriptionId}>Gunakan tombol panah untuk menggeser. {spec.parameters.filter(p => p.id === drag.xParameter || p.id === drag.yParameter).map(p => `${p.label}: ${state[p.id]}${p.unit ? ` ${p.unit}` : ""}`).join(", ")}</desc> : null}{drawing}</g>; }); }
-  catch { return <p role="status" className="text-body-sm text-muted-foreground">Keadaan ini tidak dapat ditampilkan. {spec.description} Ubah nilai atau reset.</p>; }
+      onPointerMove={shape.action?.type === "drag" ? event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) onDrag?.(shape, event); } : undefined}>{drag && !printable ? <desc id={descriptionId}>{labels.dragWithKeys} {spec.parameters.filter(p => p.id === drag.xParameter || p.id === drag.yParameter).map(p => `${p.label}: ${state[p.id]}${p.unit ? ` ${p.unit}` : ""}`).join(", ")}</desc> : null}{drawing}</g>; }); }
+  catch { return <p role="status" className="text-body-sm text-muted-foreground">{labels.geometryUnavailable} {spec.description} {labels.resetGeometry}</p>; }
   return <svg ref={printable ? undefined : setSvg} viewBox={`${spec.viewBox.x} ${spec.viewBox.y} ${spec.viewBox.width} ${spec.viewBox.height}`} className="block h-auto w-full" style={printable ? { width: "100%", height: "auto", overflow: "hidden" } : { overflow: "hidden", maxWidth: Math.max(480, 480 * spec.viewBox.width / spec.viewBox.height) }} role="group" aria-label={spec.label}>
     <title>{spec.label}</title><desc>{spec.description}</desc>
     {rendered}

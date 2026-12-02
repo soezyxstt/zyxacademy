@@ -19,5 +19,5 @@ export async function resolveCoursePublicationAudience(courseId: string, now = n
         gt(enrollments.expiresAt, now),
         or(isNull(pengguna.id), eq(pengguna.status, "active")))),
   ]);
-  return { id: course.publicCourseId, title: course.courseTitle, recipientIds: [...new Set([...canonical, ...legacy].map(row => row.id))] };
+  return { id: course.publicCourseId, title: course.courseTitle, ...(course.courseTitleEn && { titleEn: course.courseTitleEn }), recipientIds: [...new Set([...canonical, ...legacy].map(row => row.id))] };
 }

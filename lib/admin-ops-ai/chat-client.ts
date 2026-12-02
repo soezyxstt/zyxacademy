@@ -1,3 +1,4 @@
+import type { Locale } from "@/lib/i18n/locale";
 import { parseSafeLearningUiSpec } from "@/lib/assessment-ui-sdk/validated-spec";
 import { appendAiUiContext } from "@/lib/ai-ui/context";
 import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
@@ -36,7 +37,20 @@ export type OpsAiChatResponse = {
   dispose?(): void;
 };
 
+type OpsAiClientMessage = "connectFailed" | "streamUnavailable" | "interrupted" | "cancelled" | "unauthorized" | "forbidden";
+
+const defaultClientMessages: Record<OpsAiClientMessage, string> = {
+  connectFailed: "Gagal menghubungi layanan Zyx Ops AI.",
+  streamUnavailable: "Respons stream tidak tersedia.",
+  interrupted: "Koneksi terputus saat menerima respons.",
+  cancelled: "Permintaan dibatalkan.",
+  unauthorized: "Unauthorized",
+  forbidden: "Buka chat dari halaman admin Zyx.",
+};
+
 export interface UseOpsAiChatOptions {
+  responseLanguage?: Locale;
+  clientMessages?: Record<OpsAiClientMessage, string>;
   request?: (path: string, init: RequestInit) => Promise<OpsAiChatResponse>;
   api?: string;
   initialMessages?: OpsAiMessageV2[];
@@ -166,6 +180,8 @@ export function useOpsAiChat({
   api = "/api/admin/ops-ai",
   request = fetch,
   initialMessages = [],
+  responseLanguage,
+  clientMessages = defaultClientMessages,
   context,
   needsTitle,
   onFinish,
@@ -254,16 +270,22 @@ export function useOpsAiChat({
           body: JSON.stringify({
             messages: history,
             context: requestContext,
+            ...(responseLanguage ? { responseLanguage } : {}),
             ...(chat ? { chatId: chat.chatId, grantIds: chat.grantIds } : {}),
             ...(effectiveNeedsTitle !== undefined ? { needsTitle: effectiveNeedsTitle } : {}),
           }),
-        });
+        }).catch(() => { throw new Error(clientMessages.connectFailed); });
 
         if (!res.ok) {
-          let errText = "Gagal menghubungi layanan Zyx Ops AI.";
+          let errText = clientMessages.connectFailed;
           try {
             const errJson = await res.json();
-            if (errJson && typeof errJson === "object" && "error" in errJson && typeof errJson.error === "string") errText = errJson.error;
+            if (errJson && typeof errJson === "object" && "error" in errJson && typeof errJson.error === "string") {
+              const code = "code" in errJson ? errJson.code : undefined;
+              errText = code === "UNAUTHORIZED"
+                ? clientMessages.unauthorized
+                : code === "FORBIDDEN" ? clientMessages.forbidden : errJson.error;
+            }
           } catch {
             // Ignore parse errors
           }
@@ -271,7 +293,7 @@ export function useOpsAiChat({
         }
 
         if (!res.body) {
-          throw new Error("Respons stream tidak tersedia.");
+          throw new Error(clientMessages.streamUnavailable);
         }
 
         let completed = false;
@@ -350,7 +372,7 @@ export function useOpsAiChat({
                       ...m,
                       error: errData,
                       followups: undefined,
-                      content: m.content || `Terjadi kendala: ${errData.message}`,
+                      content: m.content || (responseLanguage ? errData.message : `Terjadi kendala: ${errData.message}`),
                     }
                   : m
               )
@@ -359,7 +381,7 @@ export function useOpsAiChat({
         }
 
         if (abortController.signal.aborted) throw new Error("Permintaan dihentikan.");
-        if (!completed && chat) throw new Error("Koneksi terputus saat menerima respons.");
+        if (!completed && chat) throw new Error(clientMessages.interrupted);
 
         setMessages((prev: OpsAiMessageV2[]) => {
           const finalAssistantMsg = prev.find((m: OpsAiMessageV2) => m.id === assistantMsgId);
@@ -380,7 +402,7 @@ export function useOpsAiChat({
                 ...m,
                 workSteps: updatedSteps,
                 followups: undefined,
-                content: m.content || "Permintaan dibatalkan.",
+                content: m.content || clientMessages.cancelled,
               };
             })
           );
@@ -411,6 +433,8 @@ export function useOpsAiChat({
       api,
       request,
       context,
+      responseLanguage,
+      clientMessages,
       needsTitle,
       input,
       messages,

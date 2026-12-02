@@ -64,7 +64,7 @@ mock.module("@/components/enrollment-form", () => ({ EnrollmentForm: () => <div 
 mock.module("@/components/ui/reveal", () => ({ Reveal: ({ children }: { children: ReactNode }) => <>{children}</> }));
 mock.module("@/components/ui/formatted-date", () => ({ FormattedDate: () => <time>1 Jan</time> }));
 mock.module("@/components/i18n/translated-text", () => ({ TranslatedText: ({ messageKey }: { messageKey: string }) => <span>{messageKey}</span> }));
-mock.module("@/lib/i18n/server", () => ({ getTranslations: async () => (key: string) => key }));
+mock.module("@/lib/i18n/server", () => ({ getAppLocale: async () => "id", getTranslations: async () => (key: string) => key }));
 mock.module("@/lib/i18n/client", () => ({ useTranslations: () => (key: string) => key }));
 mock.module("@/components/student-experience-provider", () => ({ useStudentExperience: () => ({ mode: "full" }) }));
 mock.module("@/components/ui/button", () => ({ Button: ({ children, asChild, disabled, className }: { children: ReactNode; asChild?: boolean; disabled?: boolean; className?: string }) =>

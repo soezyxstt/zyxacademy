@@ -85,7 +85,7 @@ function ProductRoute({ href, pattern, owner, StudentScreen }: {
   const devicePreferences = useDevicePreferences();
   const scheme = useColorScheme();
   const theme = devicePreferences.theme === "system" ? (scheme === "dark" ? "dark" : "light") : devicePreferences.theme;
-  const locale = nativeUiLocale(state, context, authLocale());
+  const locale = nativeUiLocale(state, context, authLocale(undefined, devicePreferences.locale));
   const navigationStatus = useCallback(() => {
     if (!screenNavigation.isFocused()) return "blocked";
     return nativeSessionNavigationStatus(state, transport, getSnapshot());

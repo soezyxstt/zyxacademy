@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { BookOpen, ChevronsUpDown, Check } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { cn } from "@/lib/utils";
+import { useTranslations } from "@/lib/i18n/client";
 import { hapticMedium } from "@/lib/native/haptics";
 import { SidebarTooltip } from "@/components/sidebar-shell";
 
@@ -30,6 +31,7 @@ export function TutorCourseSwitcher({
   collapsed = false,
   className,
 }: TutorCourseSwitcherProps) {
+  const t = useTranslations("tutor.navigation");
   const router = useRouter();
   const pathname = usePathname();
 
@@ -39,7 +41,7 @@ export function TutorCourseSwitcher({
 
   const currentCourse = courses.find(
     (c) => c.courseId === activeCourseId || c.legacyCourseId === activeCourseId,
-  ) ?? (activeCourseId ? { courseId: activeCourseId, title: "Kelas", code: null } : courses[0]);
+  ) ?? (activeCourseId ? { courseId: activeCourseId, title: t("courseSwitchFallback"), code: null } : courses[0]);
 
   const handleSelectCourse = (targetCourseId: string) => {
     void hapticMedium();
@@ -113,7 +115,7 @@ export function TutorCourseSwitcher({
         "flex size-10 items-center justify-center rounded-xl hover:bg-muted text-foreground transition-colors cursor-pointer mx-auto shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         activeCourseId ? "bg-brand-primary/10 text-brand-primary" : "text-muted-foreground",
       )}
-      aria-label={`Pilih Kelas (${currentCourse.title})`}
+      aria-label={t("courseSwitchCurrent", { title: currentCourse.title })}
     >
       <BookOpen className="size-4.5 shrink-0" />
     </button>
@@ -154,7 +156,7 @@ export function TutorCourseSwitcher({
         >
           <div className="px-2.5 py-1.5 border-b border-border/60 mb-1">
             <p className="text-body-xs font-semibold text-muted-foreground font-sans">
-              Pilih Kelas
+              {t("courseSwitchTitle")}
             </p>
           </div>
           <div className="flex flex-col gap-0.5 max-h-64 overflow-y-auto ds-scrollbar">

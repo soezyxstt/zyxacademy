@@ -61,6 +61,11 @@ export const FILES: ReadonlyArray<readonly [number, string, string]> = [
  [1795992652750, '0050_exam_diktat_page_limits', '0aec89e83e65c1600d186232712b58b258dcaf627578f58a557b768732389f0f'],
  [1795992653750, '0051_exam_product_document_scope', '45a5b5d5905f7dc30fdf7f046cbdffc1d3f5ecd3ef423fd95ff79f465479a6c4'],
  [1796205104391, '0052_username_credentials', 'f32ce94445e4037427cf76259424e345e79b48b06bff39d2c8b577d709fa9223'],
+ [1796205104392, '0053_assessment_english', '8ca1edf80dd15afc5c1931941241b43b67f01fe8d2ccd49fa3b8c92d83aa4b26'],
+ [1796214081326, '0054_study_product_translations', 'e85545f64457eedd6738e6f3f8e0f1dafca0c5afd1f586dff9fca0be018b8d2f'],
+ [1796214157793, '0055_public_content_translations', 'f25aff3b6aa34fb015498b9430367744aac0319c29fdeadc680689f08cdfef4e'],
+ [1796214191939, '0056_idea_translations', '0c79fa50af5c47ee0050098219df9fe8897c0b50123f5dcec2a0a38f9a3571e5'],
+ [1796214808427, '0057_pka_announcement_translations', '84490dfaf678df91592a09773967be13e6b4c1efefdafa0b6f3dc286bf8d5d70'],
 ];
 
 export const BASELINE: ReadonlyArray<readonly [number, string]> = [
@@ -76,15 +81,17 @@ export const BASELINE: ReadonlyArray<readonly [number, string]> = [
 ];
 
 export const USERNAME_MIGRATION_INDEX = 52;
+export const BILINGUAL_MIGRATION_INDEX = 53;
 const PRODUCTION_JOURNAL = [...BASELINE, ...FILES.slice(BASELINE.length).map(([time, , hash]) => [time, hash] as const)];
 
 export function classifyJournal(rows: ReadonlyArray<{ created_at: unknown; hash: unknown }>) {
  const length = rows.length;
- if (![BASELINE.length, USERNAME_MIGRATION_INDEX, FILES.length].includes(length) ||
+ if (![BASELINE.length, USERNAME_MIGRATION_INDEX, BILINGUAL_MIGRATION_INDEX, FILES.length].includes(length) ||
      rows.some((row, i) => String(row.created_at) !== String(PRODUCTION_JOURNAL[i][0]) || row.hash !== PRODUCTION_JOURNAL[i][1])) {
   throw new Error('UNEXPECTED_MIGRATION_HISTORY');
  }
  if (length === FILES.length) return 'complete';
+ if (length === BILINGUAL_MIGRATION_INDEX) return 'bilingual pending';
  return length === USERNAME_MIGRATION_INDEX ? 'username pending' : 'pending';
 }
 

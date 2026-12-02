@@ -46,6 +46,7 @@ function playgroundHarness(storage: Pick<Storage, "getItem">) {
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "next/navigation": { useSearchParams: () => ({ get: () => handoff }) },
     "@/components/navigation": { useHideMobileBottomNav: () => {} },
+    "@/lib/i18n/client": { useTranslations: () => () => "Memuat Playground..." },
     "./coding-workspace": { CodingWorkspace: "workspace" },
     "@/lib/coding/playground-handoff": { readPlaygroundHandoff },
   };
@@ -68,8 +69,10 @@ function playgroundHarness(storage: Pick<Storage, "getItem">) {
 
 function workspace(element: Element): Element {
   expect(element.type).toBe("div");
-  expect(element.props.children.type).toBe("workspace");
-  return element.props.children;
+  const children = [element.props.children].flat() as Element[];
+  const editors = children.filter(child => child.type === "workspace");
+  expect(editors).toHaveLength(1);
+  return editors[0];
 }
 
 describe("Playground handoff ownership", () => {

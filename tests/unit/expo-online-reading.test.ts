@@ -85,15 +85,34 @@ test("Article progress resumes its newest section and sends formative responses 
 test("the study controls accept only the public formative projection", async () => {
   const valid = { id: "q", blockType: "retrieval_close", title: "Cek", content: "Pertanyaan",
     formativeCheck: { checkKind: "multiple_choice", evaluationMode: "choice", answer: "private",
-      options: [{ id: "choice-a", text: "Pilihan", isCorrect: true }] } };
+      options: [{ id: "choice-a", text: "An authored English choice", isCorrect: true }] } };
   const content = await readOnlineMaterial(async () => Response.json({
     ...data, structured: true, assets: [], data: { ...article, sections: [{ ...article.sections[0], blocks: [
       valid, { ...valid, id: "invalid", formativeCheck: { checkKind: "missing" } },
     ] }] },
-  }), target, "id", controller().signal);
+  }), target, "en", controller().signal);
   expect(readingStudySections(content)[0].checks).toEqual([{ id: "q", title: "Cek", content: "Pertanyaan",
-    formativeCheck: { checkKind: "multiple_choice", evaluationMode: "choice", options: [{ id: "choice-a", text: "Pilihan" }] },
+    formativeCheck: { checkKind: "multiple_choice", evaluationMode: "choice", options: [{ id: "choice-a", text: "An authored English choice" }] },
   }]);
+});
+
+test("formative controls receive localized server errors from the enrolled Student transport", async () => {
+  const feedback = "The response type does not match this knowledge check.";
+  const origin = "https://student.example";
+  let disposed = 0;
+  const request = bindStudentRequest({ origin, userId: "student", role: "student", locale: "en" }, async (_, init) => {
+    expect(new Headers(init?.headers).get("accept-language")).toBe("en");
+    const { action } = JSON.parse(String(init?.body));
+    return Object.assign(Response.json({ error: action === "evaluate" ? feedback : "LEARNING_UNAVAILABLE" }, { status: 422 }),
+      { dispose: () => { disposed++; } });
+  });
+  const study = readingLearning(request, target.courseId, {
+    kind: "article", locale: "en", data: article, title: article.title, structured: true, revision, resolveImage: () => undefined,
+  });
+  const { signal } = new AbortController();
+  await expect(study.evaluate("section", "q", { kind: "choice", optionId: "choice-a" }, signal)).rejects.toMatchObject({ status: 422, feedback });
+  await expect(study.reveal("section", "q", signal)).rejects.toMatchObject({ status: 422, feedback: undefined });
+  expect(disposed).toBe(2);
 });
 
 test("resource mismatch and authorization errors never expose a partially loaded document", async () => {

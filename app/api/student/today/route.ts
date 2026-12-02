@@ -28,7 +28,7 @@ export async function GET(request: Request) {
 
   return NextResponse.json({
     streak: { current: streak.current, longest: streak.longest },
-    enrollments: enrollments.map(({ id, title }) => ({ id, title })),
+    enrollments: enrollments.map(({ id, title, titleEn }) => ({ id, title, titleEn })),
     items: recommendation.items,
     weeklyActivity,
   }, { headers: { "Cache-Control": "private, no-store" } });

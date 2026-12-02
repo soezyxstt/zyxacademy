@@ -40,7 +40,7 @@ afterEach(() => {
   for (const dispose of cleanup.splice(0)) dispose();
 });
 
-test("retains only the matching course-attempt draft across database reopen and scopes locales", async () => {
+test("retains the matching course-attempt draft and retry ID across locale changes and database reopen", async () => {
   const disk = sqlite();
   const first = disk.create();
   const draft = JSON.stringify({ answers: { q1: 2 }, requestId: "attempt-retry" });
@@ -49,11 +49,29 @@ test("retains only the matching course-attempt draft across database reopen and 
 
   expect(await reopened.bind(primary, valid).drafts.get(key)).toBe(draft);
   const english = reopened.bind({ ...primary, locale: "en" }, valid).drafts;
-  expect(await english.get(key)).toBeNull();
-  await english.set(key, "separate language");
+  expect(await english.get(key)).toBe(draft);
+  await english.set(key, JSON.stringify({ answers: { q1: 1 }, requestId: "attempt-retry" }));
+  expect(await reopened.bind(primary, valid).drafts.get(key))
+    .toBe(JSON.stringify({ answers: { q1: 1 }, requestId: "attempt-retry" }));
   await english.remove(key);
-  expect(await reopened.bind(primary, valid).drafts.get(key)).toBe(draft);
+  expect(await reopened.bind(primary, valid).drafts.get(key)).toBeNull();
   await expect(english.set("device:preference", "invalid")).rejects.toThrow("Invalid assessment draft key");
+});
+
+test("adopts the first locale-specific legacy assessment draft and removes obsolete rows on submission", async () => {
+  const disk = sqlite();
+  const repository = disk.create();
+  await repository.bind(primary, valid).reconcile();
+  const old = disk.open();
+  const insert = "INSERT INTO assessment_drafts (origin, account_id, session_id, locale, draft_key, value) VALUES (?, ?, ?, ?, ?, ?)";
+  await old.runAsync(insert, primary.origin, primary.accountId, primary.sessionId, "en", key, "old English answer");
+  await old.runAsync(insert, primary.origin, primary.accountId, primary.sessionId, "id", key, "old Indonesian answer");
+  const indonesian = repository.bind(primary, valid).drafts;
+  const english = repository.bind({ ...primary, locale: "en" }, valid).drafts;
+  expect(await english.get(key)).toBe("old English answer");
+  expect(await indonesian.get(key)).toBe("old English answer");
+  await indonesian.remove(key);
+  expect(await english.get(key)).toBeNull();
 });
 
 test("reconciles orphan account and session rows for the active origin while keeping another origin isolated", async () => {

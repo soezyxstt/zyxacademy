@@ -1,6 +1,7 @@
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRoute, useRouter } from "expo-router";
 import { openBrowserAsync } from "expo-web-browser";
 import { useCallback, useState } from "react";
+import { localizedPublicPath, stripPublicLocalePrefix } from "../../../lib/public-locale-routes";
 import { useNativeUiLocale } from "../auth/use-account-context";
 import { AuthPage, AuthStatus } from "../auth/auth-page";
 import { Button } from "../components/Button";
@@ -41,8 +42,11 @@ export function publicWebRoute(pattern: string) {
   return function PublicWebRoute() {
     const local = useLocalSearchParams();
     const route = useRoute();
+    const locale = useNativeUiLocale();
     const path = productLocation(pattern, { ...local, ...route.params, "#": local["#"] });
-    const url = path && publicWebsiteUrl(path);
+    const pathname = path?.split(/[?#]/, 1)[0];
+    const localized = pathname && !stripPublicLocalePrefix(pathname) && localizedPublicPath(locale, pathname);
+    const url = path && publicWebsiteUrl(localized ? localized + path.slice(pathname!.length) : path);
     return <WebsiteHandoff key={url} url={url} />;
   };
 }

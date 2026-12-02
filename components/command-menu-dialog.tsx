@@ -55,7 +55,7 @@ import {
 } from "@/lib/search/parser";
 import { rankSearchDocuments } from "@/lib/search/ranking";
 import Fuse from "fuse.js";
-import { useAppLocale, useTranslations } from "@/lib/i18n/client";
+import { useTranslations } from "@/lib/i18n/client";
 import type { StudentIdentity } from "@/lib/gamification/social-contracts";
 import { StudentIdentityContent } from "@/components/gamification/student-identity";
 
@@ -432,7 +432,6 @@ function CommandMenuDialogContent({ open, initialQuery = "", onOpenChange, onSel
   const tour = useOnboardingTour();
   const router = useRouter();
   const t = useTranslations("search");
-  const { locale } = useAppLocale();
   const { data: session } = account;
   const experience = useStudentExperience();
   const social = useStudentSocial();
@@ -1303,7 +1302,7 @@ function CommandMenuDialogContent({ open, initialQuery = "", onOpenChange, onSel
                 {/* People Results */}
                 {trimmed && !isHelpMode && people.length > 0 ? (
                   <Command.Group
-                    heading={locale === "en" ? "People" : "Orang"}
+                    heading={t("resultGroups.people")}
                     className={groupClass}
                   >
                     {people.map((person) => (

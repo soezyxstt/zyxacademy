@@ -5,7 +5,10 @@ process.env.BETTER_AUTH_SECRET = "test-only-secret";
 const hidden = { id: "hidden", kind: "interactive_document", version: 1, label: "SECRET label", description: "Visual", documentSha256: "a".repeat(64), documentBytes: 1, printSha256: "b".repeat(64), printBytes: 1, height: 400, staticFallback: { type: "text", summary: "Visual", content: "SECRET fallback" }, printCaption: "Awal" };
 const text = `\`\`\`zyx-visual\n${JSON.stringify(hidden)}\n\`\`\``;
 const formativeCheck = { checkKind: "short_answer", answer: text, explanation: "Penjelasan" };
-mock.module("next/headers", () => ({ headers: async () => new Headers() }));
+mock.module("next/headers", () => ({
+  headers: async () => new Headers(),
+  cookies: async () => ({ get: () => undefined }),
+}));
 mock.module("@/lib/auth", () => ({ auth: { api: { getSession: async () => ({ user: { id: "user", role: "student" } }) } } }));
 const coursePolicy = await import("@/lib/student/course-access");
 let hasCourseAccess = true;

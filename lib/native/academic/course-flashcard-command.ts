@@ -1,3 +1,4 @@
+import { flashcardTranslationsSchema, titleTranslationsSchema } from "@/lib/study/presentation";
 import { z } from "zod";
 import type { FlashcardAdminChange } from "@/lib/academic/flashcard-admin-writes";
 import { courseCommandReply, handleCourseCommand, validCourseCommandId, type CourseCommandAuth, type CourseCommandViewer } from "./course-command";
@@ -12,10 +13,10 @@ const statuses = z.enum(["draft", "published", "retired"]);
 const initialStatuses = z.enum(["draft", "published"]);
 const text = (max: number) => z.string().trim().min(1).max(max).refine(value => !value.includes("\0"));
 const deleteSchema = z.object({ expectedRevision: revision, confirmed: z.literal(true) }).strict();
-const setFields = { title: text(500), chapterId: id.nullable() };
+const setFields = { title: text(500), chapterId: id.nullable(), translations: titleTranslationsSchema };
 const cardFields = {
   front: text(10_000), back: text(10_000),
-  explanation: text(20_000).nullable(), targetSetId: id,
+  explanation: text(20_000).nullable(), targetSetId: id, translations: flashcardTranslationsSchema,
 };
 
 export function handleAdminCourseFlashcardCommand(request: Request, parts: string[], origin: string, services: Services) {

@@ -8,6 +8,12 @@ The package keeps the inventory declared in its release manifest and gives every
 
 The staging entry in `authoring-skills.lock.json` is the authority for the external source commit used by the build. Read the matching release manifest for its version and payload digest. The production entry remains unchanged by this staging release. A normal pinned build, the deployed endpoint and the host's installed package each require their own verification.
 
+## Workspace release 0.8.0
+
+Create new Product Bundles and assessments with Indonesian and English by default. Product nodes use optional `translations.en`. Quiz and tryout tools use optional `titleEn` and `english`. To add English to a stored Product, read its current edit context, patch its stable IDs, and validate and review the returned checksum. Existing grants and bootstrap protocol 1 apply. Read the active contract and tool schemas before using the fields.
+
+The staging lock pins the published 0.8.0 mirror and the production lock pins 0.5.11. The workspace package renders both environment variants at 0.8.0. MCP contract tests cover bilingual discovery and the existing authorization checks, and both pinned catalogs build against their configured endpoint. Production mirror publication, server deployment and installed-host refresh are separate release steps.
+
 ## Workspace release 0.6.0
 
 The workspace package contains 16 skills, including `visual-teknik` (`visual-teknik-stg` in the staging build). The Product playbook and skills recommend Artikel V5 guided investigations and Diktat V4. The linked 3D/2D recipes require the connected server's visual schema to advertise the fields added in PR #611. The supported-model check, learner-reader editorial QA and final Diktat PDF job each produce distinct evidence. Staging PDF execution uses Fly when observed in the active contract after cutover.
@@ -76,6 +82,10 @@ The generated native package keeps all released skills. Each MCP compact ZIP imp
 `authoring.verify_product_bundle` and `authoring.get_verification` accept `purpose: "logic" | "pdf"`; omission selects `logic`. The default verifies structure, references, notation, schemas and supported models without a browser, screenshots, page images or PDF generation. These checks cover their stated rules; they do not prove arbitrary mathematics. An independent authored review still checks source claims, reasoning, calculations, units, assumptions, domain bounds and answers, and binds the current logic receipt.
 
 Use `purpose: "pdf"` only when a bundle contains Diktats and the final files are needed. It uses a separate server-computed print plan, reuses valid unchanged targets and generates the remaining PDFs. It does not require screenshots, page captures or visual inspection. Publication requires exact current canonical PDF bytes and lineage for each included Diktat, in addition to logic readiness and semantic review. Article-only V4 bundles need no PDF. The API does not make local or manual previews a V4 gate. For an editorial task requiring new or revised visuals, independently inspect the exact learner rendering and print proof before calling the material ready; neither preview nor a screenshot serves as an API receipt. V2/V3 retain their separate existing evidence policy.
+
+The same purpose derives a separate English print target when a structured Diktat supplies authored printable English text. Each edition has separate signed evidence and uses the same scoped provider and page budget. Visual captions and accessibility text use only the `translations.en` fields advertised by the connected visual schema.
+
+For a typed Article Python example, set `translations.en.captionMarkdown` on the existing part through a Product revision. A linked coding problem's English title, prompt and objectives are edited through the course-authorized staff endpoint documented in the [coding contract](../coding-foundation.md#problems-drafts-and-submissions).
 
 Request, poll, retry, cancel and inspect the same purpose and exact current plan. A logic receipt cannot satisfy a PDF gate, and a PDF receipt cannot approve semantic review. Missing PDF evidence calls for final PDF generation, not a prose change or a default logic retry.
 

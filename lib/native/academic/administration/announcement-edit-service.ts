@@ -2,10 +2,10 @@ import "server-only";
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { auditMutasi, pkaAnnouncements, session } from "@/db/schema";
+import { auditMutasi, session } from "@/db/schema";
 import { revisionOf } from "@/lib/admin-mcp/revision";
 import { assertAuthoringActor } from "@/lib/auth/authoring-actor";
-import { updatePkaAnnouncementText } from "@/lib/pka/announcement-text";
+import { lockPkaAnnouncementText, updatePkaAnnouncementText } from "@/lib/pka/announcement-text";
 import { isPkaAnnouncementRevision, type PkaAnnouncementEdit } from "@/packages/academic/pka-announcement-edit";
 import { editAnnouncementInTransaction } from "./announcement-edit-transaction";
 
@@ -33,11 +33,7 @@ export async function updateNativePkaAnnouncement(id: string, draft: PkaAnnounce
     return db.transaction(async (tx) => {
       await assertAuthority(tx, viewer);
       return editAnnouncementInTransaction(id, draft, {
-        async lockCurrent() {
-          const [entry] = await tx.select({ title: pkaAnnouncements.title, body: pkaAnnouncements.body }).from(pkaAnnouncements)
-            .where(eq(pkaAnnouncements.id, id)).limit(1).for("update");
-          return entry ?? null;
-        },
+        lockCurrent: () => lockPkaAnnouncementText(tx, id),
         async receipt() {
           const [entry] = await tx.select().from(auditMutasi).where(eq(auditMutasi.id, receiptId)).limit(1);
           if (!entry) return null;

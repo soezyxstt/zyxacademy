@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
 import { useTranslations } from "@/lib/i18n/client";
 import { useHideMobileBottomNav } from "@/components/navigation";
+import type { BlogTranslations } from "@/lib/blog/translations";
 
 interface MarkdownEditorProps {
   initialData?: any;
@@ -34,6 +35,7 @@ function BlogThumbnailPreview({
   className?: string;
   onRemove?: () => void;
 }) {
+  const blogCopy = useTranslations("adminOps.blogEditorUI");
   const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
@@ -45,8 +47,8 @@ function BlogThumbnailPreview({
       {hasError ? (
         <div className="flex flex-col items-center justify-center p-4 text-center text-muted-foreground">
           <ImageIcon className="size-6 text-muted-foreground/60 mb-1" />
-          <p className="text-body-xs font-medium text-foreground">Thumbnail gagal dimuat</p>
-          <p className="text-body-2xs text-muted-foreground">Periksa URL atau unggah berkas baru</p>
+          <p className="text-body-xs font-medium text-foreground">{blogCopy("thumbnailError")}</p>
+          <p className="text-body-2xs text-muted-foreground">{blogCopy("thumbnailRecovery")}</p>
         </div>
       ) : (
         <Image
@@ -63,7 +65,7 @@ function BlogThumbnailPreview({
           onClick={onRemove}
           className="absolute top-2 right-2 bg-black/60 hover:bg-black/80 text-white rounded-md p-1.5 transition-colors text-body-xs font-semibold cursor-pointer z-10"
         >
-          Hapus
+          {blogCopy("remove")}
         </button>
       )}
     </div>
@@ -71,6 +73,8 @@ function BlogThumbnailPreview({
 }
 
 export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorProps) {
+  const blogList = useTranslations("adminOps.blogList");
+  const blogCopy = useTranslations("adminOps.blogEditorUI");
   useHideMobileBottomNav(true);
   const router = useRouter();
   const t = useTranslations("adminAcademic");
@@ -85,6 +89,14 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
     thumbnailUrl: initialData?.thumbnailUrl || "",
     tags: initialData?.tags || [],
   });
+  const [contentLocale, setContentLocale] = useState<"id" | "en">("id");
+  const [english, setEnglish] = useState<BlogTranslations["en"]>(initialData?.translations?.en ?? {});
+  const activeContent = contentLocale === "en" ? english : formData;
+  const previewContent = contentLocale === "en" ? {
+    title: english.title || formData.title,
+    summary: english.summary || formData.summary,
+    content: english.content || formData.content,
+  } : formData;
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -147,7 +159,12 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    if (contentLocale === "en" && (name === "title" || name === "summary" || name === "content")) {
+      setEnglish(prev => ({ ...prev, [name]: value }));
+    } else {
+      setFormData(prev => ({ ...prev, [name]: value }));
+    }
   };
 
   const insertTextAtCursor = (text: string) => {
@@ -156,10 +173,11 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
     
     const start = textarea.selectionStart;
     const end = textarea.selectionEnd;
-    const currentContent = formData.content;
+    const currentContent = activeContent.content ?? "";
     
     const newContent = currentContent.substring(0, start) + text + currentContent.substring(end);
-    setFormData({ ...formData, content: newContent });
+    if (contentLocale === "en") setEnglish(prev => ({ ...prev, content: newContent }));
+    else setFormData(prev => ({ ...prev, content: newContent }));
     
     // Reset cursor position
     setTimeout(() => {
@@ -231,7 +249,14 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
     e.preventDefault();
     setIsSubmitting(true);
     
-    const res = await saveArticle({ ...formData, ...(formData.id ? { expectedRevision: initialRevision } : {}) });
+    const en = {
+      title: english.title?.trim() || undefined,
+      summary: english.summary?.trim() || undefined,
+      content: english.content?.trim() || undefined,
+      tags: english.tags?.length ? english.tags : undefined,
+    };
+    const translations = Object.values(en).some(Boolean) ? { en } : null;
+    const res = await saveArticle({ ...formData, translations, ...(formData.id ? { expectedRevision: initialRevision } : {}) });
     setIsSubmitting(false);
     
     if (res.success) {
@@ -247,18 +272,19 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
     if (e.key === "Enter") {
       e.preventDefault();
       const newTag = e.currentTarget.value.trim();
-      if (newTag && !formData.tags.includes(newTag)) {
-        setFormData({ ...formData, tags: [...formData.tags, newTag] });
+      const tags = activeContent.tags ?? [];
+      if (newTag && !tags.includes(newTag)) {
+        if (contentLocale === "en") setEnglish(prev => ({ ...prev, tags: [...tags, newTag] }));
+        else setFormData(prev => ({ ...prev, tags: [...tags, newTag] }));
       }
       e.currentTarget.value = "";
     }
   };
 
   const removeTag = (tagToRemove: string) => {
-    setFormData({
-      ...formData,
-      tags: formData.tags.filter((tag: string) => tag !== tagToRemove)
-    });
+    const tags = (activeContent.tags ?? []).filter((tag: string) => tag !== tagToRemove);
+    if (contentLocale === "en") setEnglish(prev => ({ ...prev, tags }));
+    else setFormData(prev => ({ ...prev, tags }));
   };
 
   return (
@@ -266,36 +292,47 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
       <div className="flex justify-end">
         <div className="flex flex-wrap gap-3">
           <Button variant="outline" type="button" onClick={() => router.push("/admin/blog")}>
-            Batal
+            {blogCopy("cancel")}
           </Button>
           <Button type="submit" disabled={isSubmitting}>
             {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-            Simpan Artikel
+            {blogCopy("save")}
           </Button>
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-(--section-gap) lg:grid-cols-3">
         <div className="min-w-0 space-y-(--related-gap) lg:col-span-2">
+          <Select value={contentLocale} onValueChange={(value: "id" | "en") => setContentLocale(value)}>
+            <SelectTrigger aria-label={t("editor.contentLanguage")} className="w-fit">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="id">Bahasa Indonesia</SelectItem>
+              <SelectItem value="en">English</SelectItem>
+            </SelectContent>
+          </Select>
           <div className="space-y-2">
-            <Label htmlFor="title">Judul Artikel (Opsional)</Label>
+            <Label htmlFor="title">{blogCopy("articleTitle")}</Label>
             <Input
               id="title"
               name="title"
-              value={formData.title}
+              lang={contentLocale}
+              value={activeContent.title ?? ""}
               onChange={handleInputChange}
-              placeholder="Dapat dikosongkan jika baris pertama konten menggunakan '# Judul'..."
+              placeholder={contentLocale === "id" ? blogCopy("titlePlaceholder") : undefined}
             />
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="summary">Ringkasan / Summary (Opsional)</Label>
+            <Label htmlFor="summary">{blogCopy("summary")}</Label>
             <Textarea
               id="summary"
               name="summary"
-              value={formData.summary}
+              lang={contentLocale}
+              value={activeContent.summary ?? ""}
               onChange={handleInputChange}
-              placeholder="Dapat dikosongkan untuk menghasilkan ringkasan otomatis..."
+              placeholder={contentLocale === "id" ? blogCopy("summaryPlaceholder") : undefined}
               rows={3}
             />
           </div>
@@ -303,7 +340,7 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <Label htmlFor="content">Konten (Markdown)</Label>
+                <Label htmlFor="content">{blogCopy("content")}</Label>
                 
                 {/* Toggle Group */}
                 <div className="inline-flex items-center gap-0.5 rounded-md bg-muted/40">
@@ -319,7 +356,7 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
                     )}
                   >
                     <Code className="w-3.5 h-3.5" />
-                    Tulis
+                    {blogCopy("write")}
                   </button>
                   <button
                     type="button"
@@ -333,7 +370,7 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
                     )}
                   >
                     <Eye className="w-3.5 h-3.5" />
-                    Pratinjau
+                    {blogCopy("preview")}
                   </button>
                 </div>
               </div>
@@ -343,12 +380,12 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
                   <DialogTrigger asChild>
                     <Button type="button" variant="outline" size="sm" className="cursor-pointer">
                       <ImagePlus className="w-4 h-4 mr-2" />
-                      Sisipkan Media
+                      {blogCopy("insertMedia")}
                     </Button>
                   </DialogTrigger>
                   <DialogContent>
                     <DialogHeader>
-                      <DialogTitle>Sisipkan Media (Gambar/Video/YouTube)</DialogTitle>
+                      <DialogTitle>{blogCopy("insertMediaTitle")}</DialogTitle>
                     </DialogHeader>
                     <div className="space-y-4 py-4">
                       <div className="flex gap-4">
@@ -358,7 +395,7 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
                           onClick={() => setMediaType("upload")}
                           className="flex-1 cursor-pointer"
                         >
-                          Unggah Berkas
+                          {blogCopy("uploadFile")}
                         </Button>
                         <Button 
                           type="button" 
@@ -366,13 +403,13 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
                           onClick={() => setMediaType("youtube")}
                           className="flex-1 cursor-pointer"
                         >
-                          YouTube Link
+                          {blogCopy("youtubeLink")}
                         </Button>
                       </div>
 
                       {mediaType === "upload" ? (
                         <div className="space-y-2">
-                          <Label>Pilih Berkas</Label>
+                          <Label>{blogCopy("chooseFile")}</Label>
                           <Input 
                             type="file" 
                             accept="image/*,video/mp4,video/webm" 
@@ -380,17 +417,17 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
                             onChange={handleFileUpload}
                             disabled={isUploading}
                           />
-                          {isUploading && <p className="text-body-sm text-muted-foreground flex items-center"><Loader2 className="w-4 h-4 mr-2 animate-spin"/> Mengunggah...</p>}
+                          {isUploading && <p className="text-body-sm text-muted-foreground flex items-center"><Loader2 className="w-4 h-4 mr-2 animate-spin"/> {blogCopy("uploading")}</p>}
                           {mediaUrl && (
                             <div className="mt-2">
-                              <Label>URL Berkas (Otomatis)</Label>
+                              <Label>{blogCopy("fileUrl")}</Label>
                               <Input value={mediaUrl} readOnly />
                             </div>
                           )}
                         </div>
                       ) : (
                         <div className="space-y-2">
-                          <Label>Tautan YouTube</Label>
+                          <Label>{blogCopy("youtubeUrl")}</Label>
                           <Input 
                             placeholder="https://youtube.com/watch?v=..." 
                             value={mediaUrl}
@@ -400,9 +437,9 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
                       )}
 
                       <div className="space-y-2">
-                        <Label>Keterangan (Caption) - Opsional</Label>
+                        <Label>{blogCopy("caption")}</Label>
                         <Input 
-                          placeholder="Deskripsi media..." 
+                          placeholder={blogCopy("captionPlaceholder")}
                           value={mediaCaption}
                           onChange={(e) => setMediaCaption(e.target.value)}
                         />
@@ -410,15 +447,15 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
                       
                       <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
-                          <Label>Label Sumber - Opsional</Label>
+                          <Label>{blogCopy("sourceLabel")}</Label>
                           <Input 
-                            placeholder="Contoh: ITB Official" 
+                            placeholder={blogCopy("sourcePlaceholder")}
                             value={mediaSourceLabel}
                             onChange={(e) => setMediaSourceLabel(e.target.value)}
                           />
                         </div>
                         <div className="space-y-2">
-                          <Label>Tautan Sumber - Opsional</Label>
+                          <Label>{blogCopy("sourceLink")}</Label>
                           <Input 
                             placeholder="https://..." 
                             value={mediaSourceUrl}
@@ -428,7 +465,7 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
                       </div>
 
                       <Button type="button" onClick={handleInsertMedia} className="w-full cursor-pointer">
-                        Sisipkan ke Editor
+                        {blogCopy("insert")}
                       </Button>
                     </div>
                   </DialogContent>
@@ -441,11 +478,12 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
                 ref={textareaRef}
                 id="content"
                 name="content"
-                value={formData.content}
+                lang={contentLocale}
+                value={activeContent.content ?? ""}
                 onChange={handleInputChange}
                 className="font-mono min-h-[500px] resize-y"
-                placeholder="Tulis konten artikel di sini. Gunakan Markdown..."
-                required
+                placeholder={blogCopy("contentPlaceholder")}
+                required={contentLocale === "id"}
               />
             ) : (
               <div className="min-h-80 space-y-(--section-gap) border-y border-border/60 py-(--related-gap)">
@@ -453,36 +491,36 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
                   {formData.thumbnailUrl && (
                       <BlogThumbnailPreview
                         url={formData.thumbnailUrl}
-                        alt={formData.title || "Preview thumbnail"}
+                        alt={previewContent.title || blogCopy("thumbnailPreview")}
                         className="aspect-[16/9] w-full rounded-xl mt-0"
                       />
                   )}
                   <div className="space-y-2">
                     <div className="flex items-center gap-2 flex-wrap">
                       <Badge className="rounded-md capitalize">
-                        {formData.category.replace("_", " ")}
+                        {blogList.has(`categories.${formData.category}`) ? blogList(`categories.${formData.category}`) : formData.category}
                       </Badge>
                       <span className="text-body-sm text-muted-foreground capitalize">
-                        Status: {formData.status}
+                        {blogCopy("previewStatus", { status: formData.status === "scheduled" ? blogCopy("scheduled") : blogList(formData.status === "published" ? "published" : "draft") })}
                       </span>
                     </div>
                     <h2 className="text-body-base font-heading font-bold text-foreground">
-                      {formData.title || "Judul Artikel (Akan diekstrak dari baris pertama jika kosong)"}
+                      {previewContent.title || blogCopy("previewTitle")}
                     </h2>
-                    {formData.summary && (
+                    {previewContent.summary && (
                       <p className="text-body-base text-muted-foreground italic font-sans border-l-2 border-border/80 pl-4 py-1">
-                        {formData.summary}
+                        {previewContent.summary}
                       </p>
                     )}
                   </div>
                 </div>
                 
                 <div className="font-sans text-foreground leading-relaxed">
-                  {formData.content ? (
-                    <MarkdownRenderer content={formData.content} />
+                  {previewContent.content ? (
+                    <MarkdownRenderer content={previewContent.content} />
                   ) : (
                     <p className="text-muted-foreground italic text-body-sm">
-                      Konten masih kosong. Tulis sesuatu di tab &quot;Tulis&quot; untuk melihat pratinjaunya di sini.
+                      {blogCopy("emptyContent")}
                     </p>
                   )}
                 </div>
@@ -493,51 +531,51 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
 
         <div className="min-w-0 space-y-(--section-gap)">
           <div className="space-y-(--related-gap) border-t border-border/60 pt-(--compact-gap)">
-            <h3 className="font-heading text-body-base font-bold">Pengaturan publikasi</h3>
+            <h3 className="font-heading text-body-base font-bold">{blogCopy("publication")}</h3>
             
             <div className="space-y-2">
-              <Label htmlFor="article-status">Status</Label>
+              <Label htmlFor="article-status">{blogList("status")}</Label>
               <Select 
                 value={formData.status} 
                 onValueChange={(val) => setFormData({ ...formData, status: val })}
               >
                 <SelectTrigger id="article-status">
-                  <SelectValue placeholder="Pilih status" />
+                  <SelectValue placeholder={blogCopy("selectStatus")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="draft">Draf</SelectItem>
-                  <SelectItem value="published">Terbit</SelectItem>
-                  <SelectItem value="scheduled">Terjadwal (Akan Datang)</SelectItem>
+                  <SelectItem value="draft">{blogList("draft")}</SelectItem>
+                  <SelectItem value="published">{blogList("published")}</SelectItem>
+                  <SelectItem value="scheduled">{blogCopy("scheduled")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="article-category">Kategori</Label>
+              <Label htmlFor="article-category">{blogList("category")}</Label>
               <Select 
                 value={formData.category} 
                 onValueChange={(val) => setFormData({ ...formData, category: val })}
               >
                 <SelectTrigger id="article-category">
-                  <SelectValue placeholder="Pilih kategori" />
+                  <SelectValue placeholder={blogCopy("selectCategory")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="tips_kuliah">Tips Kuliah</SelectItem>
-                  <SelectItem value="pojok_kampus">Pojok Kampus</SelectItem>
-                  <SelectItem value="fakta_seru">Fakta Seru</SelectItem>
-                  <SelectItem value="kegiatan_zyx">Kegiatan Zyx</SelectItem>
+                  <SelectItem value="tips_kuliah">{blogList("categories.tips_kuliah")}</SelectItem>
+                  <SelectItem value="pojok_kampus">{blogList("categories.pojok_kampus")}</SelectItem>
+                  <SelectItem value="fakta_seru">{blogList("categories.fakta_seru")}</SelectItem>
+                  <SelectItem value="kegiatan_zyx">{blogList("categories.kegiatan_zyx")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
             <div className="space-y-2">
-              <Label>Thumbnail Utama</Label>
+              <Label>{blogCopy("mainThumbnail")}</Label>
               <div className="flex gap-2">
                 <Input
                   name="thumbnailUrl"
                   value={formData.thumbnailUrl}
                   onChange={handleInputChange}
-                  placeholder="https://... atau unggah file"
+                  placeholder={blogCopy("thumbnailUrlPlaceholder")}
                   className="flex-1"
                 />
                 <Button
@@ -552,7 +590,7 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
                   ) : (
                     <ImagePlus className="w-4 h-4 mr-2" />
                   )}
-                  Unggah
+                  {blogCopy("upload")}
                 </Button>
                 <input
                   type="file"
@@ -565,21 +603,21 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
               {formData.thumbnailUrl && (
                 <BlogThumbnailPreview
                   url={formData.thumbnailUrl}
-                  alt="Thumbnail preview"
+                  alt={blogCopy("thumbnailPreview")}
                   onRemove={() => setFormData({ ...formData, thumbnailUrl: "" })}
                 />
               )}
             </div>
 
             <div className="space-y-2">
-              <Label>Tag (Tekan Enter)</Label>
+              <Label>{blogCopy("tag")}</Label>
               <Input
                 onKeyDown={addTag}
-                placeholder="Tambahkan tag..."
+                placeholder={blogCopy("tagPlaceholder")}
               />
-              {formData.tags.length > 0 && (
+              {!!activeContent.tags?.length && (
                 <div className="flex flex-wrap gap-2 mt-3">
-                  {formData.tags.map((tag: string, idx: number) => (
+                  {activeContent.tags.map((tag: string, idx: number) => (
                     <Badge key={idx} variant="secondary" className="rounded-md">
                       {tag}
                       <button 

@@ -41,9 +41,14 @@ const db = drizzle(client, {
 });
 
 let currentAuthUser: { id: string; role?: string } | null = { id: "student-1", role: "student" };
+let requestHeaders = new Headers();
 const courseAccessMap = new Map<string, any>();
 
 mock.module("server-only", () => ({}));
+mock.module("next/headers", () => ({
+  cookies: async () => ({ get: () => undefined }),
+  headers: async () => requestHeaders,
+}));
 mock.module("@/db", () => ({ db }));
 mock.module("@/lib/db", () => ({ db }));
 mock.module("@/lib/auth-session", () => ({
@@ -128,6 +133,7 @@ beforeEach(async () => {
   queries.length = 0;
   courseAccessMap.clear();
   currentAuthUser = { id: "student-1", role: "student" };
+  requestHeaders = new Headers();
 });
 
 afterAll(async () => {
@@ -217,6 +223,7 @@ async function seedFiveCourseFixture() {
     babId: "bab-c1-1",
     slug: "art-c1-1",
     title: "Artikel Kinematika",
+    translations: { en: { title: "Kinematics article" } },
     contentMarkdown: "LARGE_MARKDOWN_CONTENT_SHOULD_NOT_BE_SELECTED",
     structureStatus: "structured",
     version: 2,
@@ -645,6 +652,7 @@ describe("WP4 dashboard materials and assessments batch parity", () => {
       "ai-c1-keep",
       "web-c1-keep",
     ]);
+    expect(c1Materials[0]?.title).toBe("Artikel Kinematika");
     expect(c1Materials[0] && "fileSize" in c1Materials[0] ? c1Materials[0].fileSize : undefined).toBe("10 menit baca");
 
     // Verify no large content projections in batch SQL
@@ -777,6 +785,7 @@ describe("WP4 dashboard materials and assessments batch parity", () => {
 
   test("wires loadPrimaryLearningData to batch materials by default while preserving progress and in-progress merging", async () => {
     const { enrollments } = await seedFiveCourseFixture();
+    requestHeaders.set("x-app-locale", "en");
     await insert(schema.studentMaterialProgress, {
       id: "smp-1",
       studentId: "student-1",
@@ -802,6 +811,7 @@ describe("WP4 dashboard materials and assessments batch parity", () => {
       "ai-c1-keep",
       "web-c1-keep",
     ]);
+    expect(primary.materialsByCourseId.get("c1")?.[0]?.title).toBe("Kinematics article");
     expect(primary.inProgressDocuments.map((d) => [d?.id, d?.completionPercent, d?.lastSectionId])).toEqual([
       ["web-c1-keep", 55, "sec-dinamika-2"],
     ]);

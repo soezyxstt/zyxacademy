@@ -56,7 +56,7 @@ export function PublicDirectory({ state, retry, locale, theme: preference, insid
   const copy = (locale === "en" ? marketingEn : marketingId).tautan;
   const muted = { color: colors.mutedForeground };
   const fg = { color: colors.foreground };
-  const groups = state.status === "ready" ? groupPublicLinks(state.links) : [];
+  const groups = state.status === "ready" ? groupPublicLinks(state.links, locale === "id" ? "Umum" : "General") : [];
 
   return <SafeAreaView edges={insideSafeArea ? [] : undefined} style={{ flex: 1, backgroundColor: colors.background }}>
     <ScrollView contentContainerStyle={styles.scroll}>
@@ -69,7 +69,7 @@ export function PublicDirectory({ state, retry, locale, theme: preference, insid
           <Text accessibilityRole="header" style={[styles.title, fg]}>{copy.title}</Text>
           <Text style={[styles.intro, muted]}>{copy.description}</Text>
         </View>
-        {state.status === "loading" && <ActivityIndicator style={styles.section} color={colors.mutedForeground} />}
+        {state.status === "loading" && <ActivityIndicator accessibilityLabel={locale === "id" ? "Memuat tautan" : "Loading links"} style={styles.section} color={colors.mutedForeground} />}
         {state.status === "error" && <View style={styles.empty}>
           <Text accessibilityRole="alert" style={[styles.text, fg]}>{recovery[locale].load}</Text>
           <Button onPress={retry} theme={theme}>{recovery[locale].retry}</Button>

@@ -17,4 +17,12 @@ describe("student dashboard plan preview", () => {
     expect(markup).not.toContain("Estimasi untuk 3 orang dan 3 mata kuliah.");
     expect(markup).not.toContain("Bandingkan akses belajar mandiri, tutorial, dan konsultasi dalam satu semester.");
   });
+
+  test("uses English for the preview heading and comparison link", () => {
+    const markup = renderWithMessages(<QueryProvider><DashboardPlanPreview /></QueryProvider>, "en");
+
+    expect(markup).toContain("Learning plans");
+    expect(markup).toContain("View all plans");
+    expect(markup).toContain('href="/plans"');
+  });
 });

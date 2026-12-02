@@ -8,6 +8,7 @@ import { OnlineReadingError, type OnlineReadingContent } from "./online-reading"
 
 const root = "/api/native/student/reading/learning";
 const materialStatus = z.object({ materialId: z.string(), status: z.enum(["unopened", "in_progress", "completed"]) });
+const checkFailure = z.object({ error: z.string().trim().min(1) });
 const checked = z.object({ ok: z.literal(true), result: z.object({
   verdict: z.enum(["correct", "partial", "incorrect", "ungradable"]),
   feedback: z.string(), canRetry: z.boolean(), revealAllowed: z.boolean(),
@@ -49,13 +50,22 @@ export function readingLearning(request: StudentRequest, courseId: string, conte
   const materialId = content.data.id;
   const scope = { courseId, materialId, revision: content.revision };
   const articleVersion = "version" in content.data ? content.data.version : null;
-  async function result<T>(path: string, schema: z.ZodType<T>, signal?: AbortSignal, body?: object) {
+  async function result<T>(path: string, schema: z.ZodType<T>, signal?: AbortSignal, body?: { action: string } & Record<string, unknown>) {
     const response = await request(path, body ? {
       method: "POST", body: JSON.stringify({ ...scope, ...body }), signal,
       headers: { "Content-Type": "application/json", Origin: NATIVE_STAGING_ORIGIN },
     } : { method: "GET", signal });
     try {
-      if (!response.ok) throw new OnlineReadingError(response.status);
+      if (!response.ok) {
+        let feedback: string | undefined;
+        if (body?.action === "evaluate" || body?.action === "reveal") {
+          const failure = checkFailure.safeParse(await response.json().catch(() => null));
+          if (failure.success && failure.data.error !== "LEARNING_UNAVAILABLE") {
+            feedback = failure.data.error;
+          }
+        }
+        throw new OnlineReadingError(response.status, feedback);
+      }
       const parsed = schema.safeParse(await response.json());
       if (!parsed.success) throw new OnlineReadingError(502);
       return parsed.data;

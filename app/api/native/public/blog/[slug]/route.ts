@@ -1,4 +1,5 @@
 import { projectPublicBlogCard, readPublishedBlogArticle, readRelatedPublishedBlogArticles } from "@/lib/blog/marketing-repository";
+import { getAppLocale } from "@/lib/i18n/server";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const headers = { "Cache-Control": "no-store" };
@@ -7,9 +8,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
     return Response.json({ error: "missing" }, { status: 404, headers });
   }
   try {
-    const article = await readPublishedBlogArticle(slug);
+    const locale = await getAppLocale();
+    const article = await readPublishedBlogArticle(slug, locale);
     if (!article) return Response.json({ error: "missing" }, { status: 404, headers });
-    const related = await readRelatedPublishedBlogArticles(article.id);
+    const related = await readRelatedPublishedBlogArticles(article.id, locale);
     return Response.json({
       article: { ...projectPublicBlogCard(article), author: article.author?.name ?? null, content: article.content },
       related: related.map(projectPublicBlogCard),

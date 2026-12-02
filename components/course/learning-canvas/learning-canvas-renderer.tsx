@@ -952,17 +952,17 @@ function FunctionPlot({ spec, embedded = false }: { spec: FunctionPlotCanvas; em
               <span>{series.label}</span>
               <Input
                 value={expressions[series.id] ?? ""}
-                aria-label={`Formula ${series.label}`}
+                aria-label={t("learningCanvas.namedFormula", { name: series.label })}
                 onValueChange={(value) => setExpressions((current) => ({
                   ...current,
                   [series.id]: value,
                 }))}
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-body-sm placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2"
-                placeholder="misal: a*x^2 + b*x + c"
+                placeholder={t("learningCanvas.formulaExample")}
               />
               {invalidSeries.some((item) => item.id === series.id) && (
                 <span role="alert" className="block text-body-xs font-normal text-status-error">
-                  Rumus belum dapat dibaca. Gunakan angka, variabel yang tersedia, dan operasi matematika dasar.
+                  {t("learningCanvas.invalidFormula")}
                 </span>
               )}
             </label>
@@ -1268,7 +1268,7 @@ function DataPlot({ spec }: { spec: DataPlotCanvas }) {
     <div className="relative mx-auto w-full max-w-full overflow-hidden rounded-xl border border-border bg-card shadow-md ring-1 ring-black/5">
       <div className="flex max-w-full min-w-0 items-center justify-between gap-2 border-b border-border bg-muted/40 px-3.5 py-2.5">
         <span className="min-w-0 text-body-sm font-semibold text-foreground">
-          <MathText>{`${quantityLabel(spec.yLabel, spec.yUnit)} terhadap ${quantityLabel(spec.xLabel, spec.xUnit)}`}</MathText>
+          <MathText>{t("learningCanvas.variablePlot", { x: quantityLabel(spec.xLabel, spec.xUnit), y: quantityLabel(spec.yLabel, spec.yUnit) })}</MathText>
         </span>
         <SdkButton
           type="button"
@@ -1439,7 +1439,11 @@ function Diagram({ spec }: { spec: DiagramCanvas }) {
       </div>
       <ul className="space-y-1 text-body-sm">
         {spec.edges.filter(edge => edge.label).map((edge, index) => <li key={`${edge.source}-${edge.target}-${index}`}>
-          <MathText as="div" className="overflow-x-auto">{`${spec.nodes.find(node => node.id === edge.source)?.label ?? edge.source} menuju ${spec.nodes.find(node => node.id === edge.target)?.label ?? edge.target}: ${edge.label}`}</MathText>
+          <MathText as="div" className="overflow-x-auto">{t("learningCanvas.edgeDescription", {
+            source: spec.nodes.find(node => node.id === edge.source)?.label ?? edge.source,
+            target: spec.nodes.find(node => node.id === edge.target)?.label ?? edge.target,
+            label: edge.label ?? "",
+          })}</MathText>
         </li>)}
       </ul>
       <FallbackTable spec={spec} />
@@ -1499,6 +1503,7 @@ function ChemistryReaction({ spec }: { spec: ChemistryCanvas }) {
 }
 
 export function LearningCanvasRenderer({ spec, embedded = false }: { spec: CanvasSpec; embedded?: boolean }) {
+  const t = useTranslations("studentCourse");
   const titleId = useId();
   const isFunctionPlot = spec.type === "function_plot";
   const compactPlot = embedded && isFunctionPlot;
@@ -1523,7 +1528,7 @@ export function LearningCanvasRenderer({ spec, embedded = false }: { spec: Canva
         <Derivation spec={spec} />
       ) : spec.type === "flowchart" ? (
         <div className="space-y-3">
-          <ol className="sr-only" aria-label="Langkah flowchart">{spec.nodes.map(node => <li key={node.id}><MathText>{node.label}</MathText></li>)}</ol>
+          <ol className="sr-only" aria-label={t("learningCanvas.flowchartSteps")}>{spec.nodes.map(node => <li key={node.id}><MathText>{node.label}</MathText></li>)}</ol>
           <FlowchartDiagramRenderer data={spec} embedded />
           <FallbackTable spec={spec} />
         </div>

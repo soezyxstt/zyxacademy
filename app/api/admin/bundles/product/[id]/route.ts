@@ -1,6 +1,6 @@
 import { isLearningBundle } from "@/lib/materials/article-v5";
 import { productPedagogyFingerprint } from "@/lib/bundle/product-review-gate";
-import { hasAuthoringActor } from "@/lib/auth/authoring-actor";
+import { assertAuthoringActor, hasAuthoringActor } from "@/lib/auth/authoring-actor";
 import { computeProductV4SectionSemanticHash } from "@/lib/bundle/product-v4-review";
 import { getProductV4VerificationReadiness } from "@/lib/bundle/product-v4-verification-service";
 import { getProductV4VerificationReceiptSignature } from "@/lib/bundle/product-v4-verification";
@@ -19,6 +19,9 @@ import { hasProductBundleDependencyBlock } from "@/lib/bundle/product-validator"
 import { QUALITY_POLICY_VERSION } from "@/lib/materials/quality-policy";
 import { publishedDiktatPreviewBindings, readPublishedDiktatReceipt, selectDiktatPdfStatus } from "@/lib/bundle/product-diktat-evidence";
 import { listProcessingLegacyPdfRequests } from "@/lib/bundle/product-diktat-queue";
+import { standaloneBlueprintEnglishTargets, updateStandaloneBlueprintEnglish } from "@/lib/bundle/standalone-blueprint-english";
+import { assessmentTitleEnSchema } from "@/lib/asesmen/english";
+import { z } from "zod";
 
 export const runtime = "nodejs";
 
@@ -82,13 +85,14 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     }
 
     const historicalReceipt = await readPublishedDiktatReceipt(row);
-    const { pdfRows, processing, publishedBindings } = await db.transaction(async tx => {
+    const { pdfRows, processing, publishedBindings, blueprintEnglish } = await db.transaction(async tx => {
       const [locked] = await tx.select().from(imporBundle).where(eq(imporBundle.id, id)).limit(1).for("update");
       if (!locked || locked.checksum !== row.checksum || locked.sourceUriOrKey !== row.sourceUriOrKey || locked.status !== row.status || locked.version !== row.version || JSON.stringify(locked.validationReport) !== JSON.stringify(row.validationReport)) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
       const pdfRows = await tx.select().from(buktiPdfBundle).where(eq(buktiPdfBundle.imporBundleId, id));
       const processing = row.version === 2 || row.version === 3 ? await listProcessingLegacyPdfRequests({ importId: id, expectedRevision: row.checksum, connection: tx }) : [];
       const publishedBindings = await publishedDiktatPreviewBindings(tx, locked, bundle, pdfRows, historicalReceipt);
-      return { pdfRows, processing, publishedBindings };
+      const blueprintEnglish = await standaloneBlueprintEnglishTargets(tx, locked, bundle);
+      return { pdfRows, processing, publishedBindings, blueprintEnglish };
     });
     if (processing.length && !qualityEvaluation.issues.some(issue => issue.code === "PDF_REQUEST_PROCESSING")) {
       const issues = [...qualityEvaluation.issues, ...processing.map(request => ({ code: "PDF_REQUEST_PROCESSING", severity: "blocking" as const, target: { targetType: "pdf" as const, targetId: request.productId }, reason: "A PDF request for this revision is still being processed.", remediation: "Recover the request outcome or wait for its deadline before publication." }))];
@@ -164,6 +168,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       blockReviewSummary: { total: articleBlockCount, pending: Math.max(0, articleBlockCount - approved - changesRequested), approved, changesRequested },
       previews: previewProducts(bundle.products),
       draft: createProductBundleDraft(bundle),
+      blueprintEnglish: blueprintEnglish.map(({ productId, productVersion, titleEn, revision }) => ({ productId, productVersion, titleEn, revision })),
       structuredReaderEnabled: isStructuredArticleReaderEnabled(),
       qualityEvaluation,
       pedagogicReview,
@@ -177,6 +182,53 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     const code = error instanceof Error ? error.message.split(":", 1)[0] : "PRODUCT_BUNDLE_DETAIL_FAILED";
     const status = code.endsWith("FORBIDDEN") ? 403 : code === "PRODUCT_BUNDLE_NOT_FOUND" ? 404 : 422;
     return NextResponse.json({ error: code }, { status });
+  }
+}
+
+const blueprintEnglishPatch = z.strictObject({
+  productId: z.string().trim().min(1).max(256),
+  productVersion: z.number().int().positive(),
+  expectedRevision: z.string().regex(/^[a-f0-9]{64}$/),
+  titleEn: assessmentTitleEnSchema,
+});
+
+export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const actorId = session.user.id;
+  try {
+    const authorization = { roles: ["admin"] as const, error: "BLUEPRINT_ENGLISH_FORBIDDEN" };
+    await assertAuthoringActor(db, actorId, authorization);
+    const input = blueprintEnglishPatch.safeParse(await request.json().catch(() => null));
+    if (!input.success || input.data.titleEn === undefined) {
+      return NextResponse.json({ error: "BLUEPRINT_ENGLISH_INVALID" }, { status: 400 });
+    }
+    const { titleEn, expectedRevision, productId, productVersion } = input.data;
+    const { id } = await context.params;
+    const stored = await getProductBundleImport(id);
+    if (!stored || stored.version !== 2 || (stored.status !== "published" && stored.status !== "withdrawn")) {
+      return NextResponse.json({ error: "BLUEPRINT_ENGLISH_NOT_FOUND" }, { status: 404 });
+    }
+    const bundle = await parseStagedProductBundle(id, stored);
+    await db.transaction(async tx => {
+      await assertAuthoringActor(tx, actorId, { ...authorization, lock: true });
+      const [current] = await tx.select().from(imporBundle).where(eq(imporBundle.id, id)).limit(1).for("update");
+      if (!current || current.bundleType !== "product" || current.checksum !== stored.checksum ||
+        current.courseId !== stored.courseId || current.sourceUriOrKey !== stored.sourceUriOrKey || current.version !== stored.version ||
+        current.status !== stored.status || JSON.stringify(current.validationReport) !== JSON.stringify(stored.validationReport)) {
+        throw new Error("BLUEPRINT_ENGLISH_CONFLICT");
+      }
+      await updateStandaloneBlueprintEnglish(tx, current, bundle, {
+        actorId, product: { id: productId, version: productVersion }, expectedRevision, titleEn,
+      });
+    });
+    return NextResponse.json({ titleEn });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "";
+    const status = code === "BLUEPRINT_ENGLISH_FORBIDDEN" ? 403
+      : code === "BLUEPRINT_ENGLISH_NOT_FOUND" ? 404
+      : code === "BLUEPRINT_ENGLISH_CONFLICT" ? 409 : 422;
+    return NextResponse.json({ error: status === 422 ? "BLUEPRINT_ENGLISH_SAVE_FAILED" : code }, { status });
   }
 }
 

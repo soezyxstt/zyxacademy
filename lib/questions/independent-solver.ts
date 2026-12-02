@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { generateContentWithFallback } from "@/lib/gemini";
 import { USE_CASES } from "@/lib/ai-router";
+import { parseCompleteJson } from "@/lib/ai/complete-json";
 
 /**
  * Plan 011: Independent Question Solver
@@ -30,12 +31,13 @@ export type SolverResult = z.infer<typeof SolverResultSchema>;
 export async function solveQuestionIndependently(
   input: SolverInput,
   userId?: string,
+  mock = process.env.MOCK_GEMINI === "true",
 ): Promise<SolverResult> {
   const parsed = SolverInputSchema.parse(input);
 
-  if (process.env.MOCK_GEMINI === "true") {
+  if (mock) {
     // In contract unit test mode, derive choice from option content without leaks
-    const bestIndex = parsed.options.findIndex((opt) => opt.includes("correct") || opt.includes("benar") || opt.length > 5);
+    const bestIndex = parsed.options.findIndex((opt) => /\b(?:correct|benar)\b|menjelaskan makna konsep|describes what the concept means/i.test(opt));
     const solvedOptionIndex = bestIndex >= 0 ? bestIndex : 0;
     return {
       solvedOptionIndex,
@@ -49,7 +51,7 @@ export async function solveQuestionIndependently(
   const prompt = `You are an independent exam question solver for Engineering Physics.
 Read the question stem and options below. Independently solve the question and select the single best option index.
 
-Do NOT guess randomly. Evaluate the math/physics principles.
+Do NOT guess randomly. Evaluate the relevant principles. If no option is correct or several options are equally defensible, report confidence below 0.5 and explain why.
 
 QUESTION STEM:
 ${parsed.promptStem}
@@ -70,26 +72,13 @@ Return a single JSON object with this exact schema:
       useCase: USE_CASES.PRACTICE_QUESTION_GEN,
       userId,
       contents: prompt,
+      config: { responseMimeType: "application/json" },
     });
 
     const text = typeof response.text === "function" ? response.text() : response.text;
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
-      throw new Error("Invalid solver JSON response");
-    }
-
-    const parsedJson = JSON.parse(jsonMatch[0]);
-    const solvedOptionIndex = Math.min(
-      Math.max(0, Number(parsedJson.solvedOptionIndex) || 0),
-      parsed.options.length - 1
-    );
-    const solverConfidence = Math.min(1.0, Math.max(0.0, Number(parsedJson.solverConfidence) || 0.8));
-
-    return {
-      solvedOptionIndex,
-      solverConfidence,
-      reasoningSummary: parsedJson.reasoningSummary || "Derived independently from physical principles.",
-    };
+    const result = SolverResultSchema.parse(parseCompleteJson({ text, finishReason: response.finishReason }));
+    if (result.solvedOptionIndex >= parsed.options.length) throw new Error("Solver selected an unknown option");
+    return result;
   } catch (err: any) {
     console.warn("[IndependentSolver] Fallback during independent solve:", err?.message || err);
     return {

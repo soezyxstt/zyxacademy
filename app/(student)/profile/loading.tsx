@@ -1,9 +1,11 @@
+import { TranslatedText } from "@/components/i18n/translated-text";
 import { ApplicationPage } from "@/components/application-page";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function StudentProfileLoading() {
   return (
-    <ApplicationPage role="status" aria-label="Memuat" spacing="space-y-4">
+    <ApplicationPage role="status" spacing="space-y-4">
+      <TranslatedText namespace="ui" messageKey="status.loading" className="sr-only" />
       {/* Mobile hub skeleton matching StudentProfileMobile */}
       <div className="space-y-4 md:hidden" aria-hidden="true">
         <div className="flex flex-col items-center gap-3 py-2">

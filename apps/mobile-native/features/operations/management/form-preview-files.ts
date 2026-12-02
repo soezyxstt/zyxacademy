@@ -58,7 +58,7 @@ export function useFormPreviewFiles(locale: "id" | "en") {
     setBusy(index);
     setError(undefined);
     try { await task(signal); }
-    catch { if (current(signal)) setError({ index, message: "Berkas belum dapat dibuka. Coba lagi." }); }
+    catch { if (current(signal)) setError({ index, message: locale === "en" ? "Could not open the file. Try again." : "Berkas belum dapat dibuka. Coba lagi." }); }
     finally {
       if (pending.current === signal) pending.current = null;
       if (scope.current?.signal === signal) setBusy(undefined);
@@ -81,9 +81,9 @@ export function useFormPreviewFiles(locale: "id" | "en") {
         owned.current[index] = { document: result.document, request };
         setFiles({ ...owned.current });
       } else if (current(signal) && result.status !== "cancelled" && result.status !== "stale") {
-        const message = result.status === "error" && result.issue === "size" ? "Berkas melebihi batas ukuran."
-          : result.status === "error" && result.issue === "type" ? "Format berkas tidak diizinkan."
-            : "Berkas belum dapat dipilih. Coba lagi.";
+        const message = result.status === "error" && result.issue === "size" ? (locale === "en" ? "The file exceeds the size limit." : "Berkas melebihi batas ukuran.")
+          : result.status === "error" && result.issue === "type" ? (locale === "en" ? "This file type is not allowed." : "Format berkas tidak diizinkan.")
+            : (locale === "en" ? "Could not select the file. Try again." : "Berkas belum dapat dipilih. Coba lagi.");
         setError({ index, message });
       }
     });

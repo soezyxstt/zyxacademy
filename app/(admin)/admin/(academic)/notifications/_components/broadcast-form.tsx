@@ -103,13 +103,13 @@ export function NotificationBroadcastForm({ courses }: Props) {
  {target === "user" && (
  <div className="space-y-1.5">
  <Label htmlFor="notif-userid" className="text-body-sm font-medium text-foreground">
- User ID
+ {t("notificationUI.userId")}
  </Label>
  <Input
  id="notif-userid"
  value={targetId}
  onChange={(e) => setTargetId(e.target.value)}
- placeholder="e.g. abc123-def456..."
+ placeholder={t("notificationUI.userIdPlaceholder")}
  className="rounded-md font-mono text-body-sm"
  />
  </div>
@@ -153,13 +153,13 @@ export function NotificationBroadcastForm({ courses }: Props) {
  {/* Link */}
  <div className="space-y-1.5">
  <Label htmlFor="notif-link" className="text-body-sm font-medium text-foreground">
- Link <span className="text-muted-foreground font-normal">({t("notificationUI.optional")})</span>
+ {t("notificationUI.link")} <span className="text-muted-foreground font-normal">({t("notificationUI.optional")})</span>
  </Label>
  <Input
  id="notif-link"
  name="link"
  type="text"
- placeholder="/dashboard atau https://..."
+ placeholder={t("notificationUI.linkPlaceholder")}
  className="rounded-md"
  />
  </div>

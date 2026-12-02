@@ -4,8 +4,7 @@ import { Alert, Linking, Platform, Text, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { fetch } from "expo/fetch";
 import { openBrowserAsync } from "expo-web-browser";
-import { authLocale } from "../../auth/auth-copy";
-import { useNativeAccountContext } from "../../auth/use-account-context";
+import { useNativeAccountContext, useNativeDeviceLocale } from "../../auth/use-account-context";
 import { useNativeSession } from "../../auth/session-provider";
 import { Button } from "../../components/Button";
 import { sharePublicLink } from "../../device/share";
@@ -46,7 +45,8 @@ export function VerifiedStudentEntry({ offlineLocale, openOfflineMaterial, ...pr
   const navigation = useNavigation();
   const focused = useIsFocused();
   const { state, transport, getSnapshot, refresh, revalidating } = useNativeSession();
-  const { context, failed, retry } = useNativeAccountContext();
+  const { context, failed, retry, localeSaved } = useNativeAccountContext();
+  const deviceLocale = useNativeDeviceLocale();
   const push = useDeviceNotificationSettings();
   const courseIds = useMemo(() => {
     const route = matchStudentRoute(props.path);
@@ -54,7 +54,7 @@ export function VerifiedStudentEntry({ offlineLocale, openOfflineMaterial, ...pr
     return route?.pattern.startsWith("/courses/tutorial-pka") ? ["tutorial-pka"] : [];
   }, [props.path]);
   const storedLocale = state.status === "unavailable" ? state.offlineIdentity?.locale : undefined;
-  const locale = context?.locale ?? storedLocale ?? offlineLocale ?? authLocale();
+  const locale = context?.locale ?? storedLocale ?? offlineLocale ?? deviceLocale;
   const metadata = useOfflineCourseMetadata(courseIds, locale);
   const reading = useOfflineReadingSession(locale);
   const packages = useOfflineReadingPackages(locale);
@@ -120,10 +120,13 @@ export function VerifiedStudentEntry({ offlineLocale, openOfflineMaterial, ...pr
     />;
   }
   if (state.status !== "signed-in" || !transport?.isCurrent()) {
-    return <Text accessibilityLiveRegion="polite">{state.status === "loading" ? "Memeriksa sesi…" : "Masuk untuk membuka kursus."}</Text>;
+    return <Text accessibilityLiveRegion="polite">{state.status === "loading"
+      ? locale === "en" ? "Checking session…" : "Memeriksa sesi…"
+      : locale === "en" ? "Sign in to open courses." : "Masuk untuk membuka kursus."}</Text>;
   }
-  if (failed) return <View><Text accessibilityRole="alert">Akses belum dapat diperiksa.</Text><Button onPress={retry}>Coba lagi</Button></View>;
-  if (!context) return <Text accessibilityRole="progressbar">Memeriksa akses…</Text>;
+  if (failed) return <View><Text accessibilityRole="alert">{locale === "en" ? "Could not check access." : "Akses belum dapat diperiksa."}</Text>
+    <Button onPress={retry}>{locale === "en" ? "Try again" : "Coba lagi"}</Button></View>;
+  if (!context) return <Text accessibilityRole="progressbar">{locale === "en" ? "Checking access…" : "Memeriksa akses…"}</Text>;
   if (!context.roles.includes("murid")) return <Text accessibilityRole="alert">
     {context.locale === "en" ? "Sign in with a student account." : "Masuk dengan akun peserta."}
   </Text>;
@@ -141,8 +144,8 @@ export function VerifiedStudentEntry({ offlineLocale, openOfflineMaterial, ...pr
     await metadata.retry();
     if (isTargetCurrent()) await packages.downloadAutomatically(target);
   };
-  const saveDiktatPdf: StudentEntryProps["saveDiktatPdf"] = (courseId, diktatId, signal) => scopedFiles.shareAuthorizedDownload({
-    session: transport, target: { kind: "diktat-pdf", courseId, diktatId }, policy: diktatPdfPolicy, signal, isTargetCurrent,
+  const saveDiktatPdf: StudentEntryProps["saveDiktatPdf"] = (courseId, diktatId, signal, language) => scopedFiles.shareAuthorizedDownload({
+    session: transport, target: { kind: "diktat-pdf", courseId, diktatId, language }, policy: diktatPdfPolicy, signal, isTargetCurrent,
   });
   const saveCourseMaterialPdf: StudentEntryProps["saveCourseMaterialPdf"] = (courseId, materialId, title, signal) => scopedFiles.shareAuthorizedDownload({
     session: transport, target: { kind: "course-material-pdf", courseId, materialId }, policy: diktatPdfPolicy, fileName: title,
@@ -172,7 +175,7 @@ export function VerifiedStudentEntry({ offlineLocale, openOfflineMaterial, ...pr
     } catch { showExternalError(); }
   }
   const calendarLink = (Platform.OS === "android" || Platform.OS === "ios") && ["/calendar", "/dashboard/schedule"].includes(props.path.split(/[?#]/, 1)[0])
-    ? bindCalendarLink(transport, { current: isTargetCurrent, nonce: randomUUID, open: openBrowserAsync }) : undefined;
+    ? bindCalendarLink(transport, { current: isTargetCurrent, nonce: randomUUID, open: openBrowserAsync, locale }) : undefined;
   const openBrowserNotifications = studentBrowserNotificationsAction({
     origin,
     platform: Platform.OS,
@@ -196,6 +199,6 @@ export function VerifiedStudentEntry({ offlineLocale, openOfflineMaterial, ...pr
     renderScheduleResources={(bookingId, theme) => <ScheduleResources key={bookingId} bookingId={bookingId} theme={theme} role="murid" />}
     offlineCourse={{ status: revoked ? "revoked" : metadata.status, course: revoked ? null : metadata.snapshot?.courses.find(course => course.id === courseIds[0]) ?? null, retry: metadata.retry }}
     session={{ role: "student", userId: accountId, origin, sessionId, locale: context.locale }}
-    onLocaleChanged={locale => { props.onLocaleChanged?.(locale); retry(); }} />
+    onLocaleChanged={locale => { props.onLocaleChanged?.(locale); localeSaved(locale); }} />
   </>;
 }

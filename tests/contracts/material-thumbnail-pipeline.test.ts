@@ -16,7 +16,7 @@ describe("student sidebar course context", () => {
     expect(sidebar).not.toContain("courseIdFromSchedule");
     expect(sidebar).toContain("if (activeCourseId)");
     expect(sidebar).toContain("useStudentSidebarData({ userId, activeCourseId, pathname, enabled: !demo })");
-    expect(data).toContain('studentCourseQuery(userId ?? "", activeCourseId ?? "")');
+    expect(data).toContain('studentCourseQuery(userId ?? "", activeCourseId ?? "", locale)');
     expect(data).toContain("courses.find(course => course.id === activeCourseId)");
     expect(sidebar).toContain("const base = `/courses/${activeCourseId}`");
     expect(sidebar).not.toContain("if (activeCourse) {");
@@ -29,6 +29,7 @@ describe("student sidebar course context", () => {
     const first = studentCourseQuery("student-a", "course-a");
     const second = studentCourseQuery("student-a", "course-b");
     const otherAccount = studentCourseQuery("student-b", "course-b");
+    expect(first.queryKey).not.toEqual(studentCourseQuery("student-a", "course-a", "en").queryKey);
     expect(first.queryKey).not.toEqual(second.queryKey);
     expect(second.queryKey).not.toEqual(otherAccount.queryKey);
     const calls: Array<{ courseId: string | null; userId: string | null }> = [];

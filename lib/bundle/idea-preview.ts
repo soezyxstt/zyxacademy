@@ -1,4 +1,5 @@
-import type { ValidatedIdeaBundle } from "./idea-bundle-v2";
+import type { Idea, IdeaRelation } from "@/lib/ide/contracts";
+import type { LearningSection, ValidatedIdeaBundle } from "./idea-bundle-v2";
 
 export type IdeaBundlePreview = {
   summary: {
@@ -17,6 +18,7 @@ export type IdeaBundlePreview = {
     slug: string;
     orderIndex: number;
     learningObjective: string;
+    translations?: LearningSection["translations"];
     primaryIdeaIds: readonly string[];
     supportingIdeaIds: readonly string[];
     sourceChunkIds: readonly string[];
@@ -27,12 +29,15 @@ export type IdeaBundlePreview = {
     chapterId: string;
     canonicalStatement: string;
     conciseExplanation: string;
+    translations?: Idea["translations"];
+    difficultyMetadata?: Idea["difficultyMetadata"];
     latex: string | null;
     knowledgeKind: string;
     instructionalRole: string;
     learningSection: {
       id: string;
       title: string;
+      translations?: LearningSection["translations"];
       slug: string;
     } | null;
     provenance: readonly {
@@ -51,6 +56,7 @@ export type IdeaBundlePreview = {
     targetIdeaId: string;
     relationType: string;
     explanation: string | null;
+    translations?: IdeaRelation["translations"];
   }[];
 };
 
@@ -86,6 +92,7 @@ export function previewIdeaBundle(bundle: ValidatedIdeaBundle): IdeaBundlePrevie
       slug: section.slug,
       orderIndex: section.orderIndex,
       learningObjective: section.learningObjective,
+      ...(section.translations ? { translations: section.translations } : {}),
       primaryIdeaIds: section.primaryIdeaIds,
       supportingIdeaIds: section.supportingIdeaIds,
       sourceChunkIds: section.sourceChunkIds,
@@ -98,6 +105,8 @@ export function previewIdeaBundle(bundle: ValidatedIdeaBundle): IdeaBundlePrevie
         chapterId: idea.chapterId,
         canonicalStatement: idea.canonicalStatement,
         conciseExplanation: idea.conciseExplanation,
+        ...(idea.translations ? { translations: idea.translations } : {}),
+        ...(idea.difficultyMetadata?.translations ? { difficultyMetadata: idea.difficultyMetadata } : {}),
         latex: idea.latex ?? null,
         knowledgeKind: idea.knowledgeKind,
         instructionalRole: idea.instructionalRole,
@@ -105,6 +114,7 @@ export function previewIdeaBundle(bundle: ValidatedIdeaBundle): IdeaBundlePrevie
           ? {
               id: section.id,
               title: section.title,
+              ...(section.translations ? { translations: section.translations } : {}),
               slug: section.slug,
             }
           : null,
@@ -129,6 +139,7 @@ export function previewIdeaBundle(bundle: ValidatedIdeaBundle): IdeaBundlePrevie
       targetIdeaId: relation.targetIdeaId,
       relationType: relation.relationType,
       explanation: relation.explanation ?? null,
+      ...(relation.translations ? { translations: relation.translations } : {}),
     })),
   };
 }

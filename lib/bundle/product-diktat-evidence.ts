@@ -1,16 +1,17 @@
 import { isLearningImport } from "@/lib/materials/article-v5";
 import { isLearningBundle } from "@/lib/materials/article-v5";
-import { EXAM_DIKTAT_MAX_PAGES, PRODUCT_DIKTAT_PRINT_PROFILE, diktatPdfPageLimit, isExamDiktat } from "@/lib/materials/diktat-renderer-policy";
+import { PRODUCT_DIKTAT_PRINT_PROFILE, diktatPdfPageLimit, isExamDiktat } from "@/lib/materials/diktat-renderer-policy";
+import { hasEnglishDiktatPrint, type DiktatPrintLanguage } from "@/lib/materials/diktat-print-presentation";
 import { and, eq } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { db } from "@/db";
 import { buktiPdfBundle, diktatMateri, imporBundle, itemImporBundle, mataKuliah, publikasiBundle } from "@/db/schema";
 import type { PdfArtifactEvidence } from "@/lib/materials/pdf-artifact-contract";
 import { getProductBundleImport, parseStagedProductBundle } from "./product-staging";
-import { diktatPdfLineage, productV4PdfPrintProfile, resolveProductV4PdfBinding, selectProductPdfEvidence, type ProductV4PdfBinding } from "./product-pdf-selection";
+import { diktatPdfLineage, isCurrentProductV4PdfAttachment, productV4PdfPrintProfile, resolveProductV4PdfBinding, selectProductPdfEvidence, type ProductV4PdfBinding } from "./product-pdf-selection";
 import { productVersionId } from "./product-identity";
 import { productEntityHash } from "./product-bundle-v2";
-import { authenticProductV4VerificationReceipt, productV4VerificationRequirementId, type ProductV4VerificationReceipt } from "./product-v4-verification";
+import { authenticProductV4VerificationReceipt, productV4DiktatPrintRequirement, type ProductV4VerificationReceipt } from "./product-v4-verification";
 import { buildProductVerificationKey } from "@/lib/storage/keys";
 import { getProductV4VerificationReadiness, readProductVerificationObject } from "./product-v4-verification-service";
 import { isExpiredLegacyPdfAttempt, isSupersededLegacyPdfAttempt, listProcessingLegacyPdfRequests } from "./product-diktat-queue";
@@ -37,31 +38,47 @@ export async function readPublishedDiktatReceipt(row: typeof imporBundle.$inferS
 }
 
 /** Historical preview only. This identity never supplies publication evidence. */
-export async function publishedDiktatPreviewBindings(connection: Pick<typeof db, "select">, row: typeof imporBundle.$inferSelect, bundle: Bundle, rows: EvidenceRow[], receipt: ProductV4VerificationReceipt | null) {
+export async function publishedDiktatPreviewBindings(connection: Pick<typeof db, "select">, row: typeof imporBundle.$inferSelect, bundle: Bundle, rows: EvidenceRow[], receipt: ProductV4VerificationReceipt | null, edition?: { productId: string; language: DiktatPrintLanguage; courseId: string; fileKey: string; version: number; generationHash: string }) {
   const bindings = new Map<string, ProductV4PdfBinding>();
   const ref = historicalPdfRef(row);
   if (row.status !== "published" || !isLearningImport(row) || !row.courseId || !receipt || receipt.planHash !== ref?.planHash || typeof ref.attemptId !== "string") return bindings;
+  const language = edition?.language ?? "id";
+  if (language === "en" && !isCurrentProductV4PdfAttachment(row.validationReport.productV4PdfEvidence, receipt.planHash, ref.attemptId, receipt.signature)) return bindings;
   const [publication] = await connection.select({ id: publikasiBundle.id }).from(publikasiBundle).where(and(eq(publikasiBundle.imporBundleId, row.id), eq(publikasiBundle.status, "published"))).limit(1).for("share");
   if (!publication) return bindings;
   for (const product of bundle.products) {
     if (product.productType !== "diktat") continue;
+    if (edition && product.id !== edition.productId) continue;
+    if (language === "en") {
+      const article = bundle.products.find(candidate => candidate.productType === "article" && candidate.id === product.sourceArticleId
+        && candidate.version === product.sourceArticleVersion && candidate.generationHash === product.sourceArticleHash);
+      if (!hasEnglishDiktatPrint(product, article?.productType === "article" ? article : undefined)) continue;
+    }
     const [inventory] = await connection.select({ id: itemImporBundle.id }).from(itemImporBundle).where(and(eq(itemImporBundle.imporBundleId, row.id), eq(itemImporBundle.entityType, "diktat"), eq(itemImporBundle.entityId, product.id), eq(itemImporBundle.entityVersion, product.version), eq(itemImporBundle.entityHash, productEntityHash(product)), eq(itemImporBundle.status, "published"))).limit(1).for("share");
     if (!inventory) continue;
     const [canonical] = await connection.select().from(diktatMateri).where(eq(diktatMateri.id, productVersionId(product.id, product.version))).limit(1).for("share");
     if (!canonical || canonical.status !== "published" || canonical.version !== product.version || canonical.generationHash !== product.generationHash || canonical.sourceHash !== product.sourceHash || !canonical.fileKey) continue;
+    if (edition && (canonical.mataKuliahId !== edition.courseId || canonical.fileKey !== edition.fileKey || canonical.version !== edition.version || canonical.generationHash !== edition.generationHash)) continue;
     const [course] = await connection.select({ id: mataKuliah.id, legacyCourseId: mataKuliah.legacyCourseId }).from(mataKuliah).where(eq(mataKuliah.id, canonical.mataKuliahId)).limit(1).for("share");
     if (!course || ![course.id, course.legacyCourseId].includes(row.courseId) || ![course.id, course.legacyCourseId].includes(bundle.manifest.courseId)) continue;
     const { articleVersion, articleHash } = diktatPdfLineage(product);
     const exam = isExamDiktat(product);
-    const requirement = exam ? { maxPages: EXAM_DIKTAT_MAX_PAGES } as const : {};
+    const requirement = productV4DiktatPrintRequirement(product, language);
     const printProfile = productV4PdfPrintProfile(requirement, PRODUCT_DIKTAT_PRINT_PROFILE);
-    const evidence = rows.find(evidence => evidence.imporBundleId === row.id && evidence.productId === product.id && evidence.status === "ready" && evidence.storageKey === canonical.fileKey && evidence.articleVersion === articleVersion && evidence.articleHash === articleHash && evidence.diktatHash === product.generationHash && !evidence.failureCode && evidence.pageCount && evidence.pageCount >= 1 && evidence.pageCount <= diktatPdfPageLimit(printProfile) && (!exam || evidence.printProfile === printProfile));
-    const checkId = productV4VerificationRequirementId({ target: product.id, layer: "print", state: "pdf-fonts-assets-lineage-and-pages", viewport: null, artifactType: "application/pdf", ...requirement });
-    const results = receipt.results.filter(result => result.checkId === checkId);
+    const results = receipt.results.filter(result => result.checkId === requirement.id);
     const result = results[0];
     const artifacts = result?.artifacts.filter(artifact => artifact.mediaType === "application/pdf") ?? [];
     const artifact = artifacts[0];
-    if (evidence?.pageCount && results.length === 1 && result.status === "PASS" && result.pageCount === evidence.pageCount && artifacts.length === 1 && artifact.id.startsWith(`artifact-${ref.attemptId}-`) && buildProductVerificationKey(receipt.planHash, artifact.id) === canonical.fileKey) bindings.set(product.id, { storageKey: canonical.fileKey, printProfile: evidence.printProfile, pageCount: evidence.pageCount, checksum: artifact.checksum, byteLength: artifact.byteLength });
+    if (results.length !== 1 || result.status !== "PASS" || artifacts.length !== 1 || !artifact.id.startsWith(`artifact-${ref.attemptId}-`)) continue;
+    const key = buildProductVerificationKey(receipt.planHash, artifact.id);
+    if ((language === "id") !== (key === canonical.fileKey)) continue;
+    const evidence = rows.find(evidence => evidence.imporBundleId === row.id && evidence.productId === product.id && evidence.status === "ready"
+      && evidence.storageKey === key && evidence.articleVersion === articleVersion && evidence.articleHash === articleHash
+      && evidence.diktatHash === product.generationHash && !evidence.failureCode && evidence.pageCount === result.pageCount
+      && (!exam && language === "id" || evidence.printProfile === printProfile));
+    if (evidence?.pageCount && evidence.pageCount >= 1 && evidence.pageCount <= diktatPdfPageLimit(printProfile)) {
+      bindings.set(product.id, { storageKey: key, printProfile: evidence.printProfile, pageCount: evidence.pageCount, checksum: artifact.checksum, byteLength: artifact.byteLength });
+    }
   }
   return bindings;
 }

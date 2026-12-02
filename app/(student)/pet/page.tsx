@@ -21,5 +21,5 @@ async function loadPetStudio() {
 
 export default async function PetPage() {
   const [data, t] = await Promise.all([loadPetStudio(), getTranslations("student")]);
-  return <ApplicationPage><PageHeader title="Pet" icon={PawPrint} />{data.error ? <AdminEmptyState title={t(data.error)} /> : <StudentPetStudio rewards={data.rewards} balance={data.balance} />}</ApplicationPage>;
+  return <ApplicationPage><PageHeader title={t("petStudio.open")} icon={PawPrint} />{data.error ? <AdminEmptyState title={t(data.error)} /> : <StudentPetStudio rewards={data.rewards} balance={data.balance} />}</ApplicationPage>;
 }

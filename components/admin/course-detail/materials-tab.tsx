@@ -43,8 +43,6 @@ import { FormattedDate } from "@/components/ui/formatted-date";
 import {
   LEVEL1_CATEGORIES,
   getSubcategoriesForLevel1,
-  LEVEL1_LABELS,
-  getSubcategoryLabel,
   type MaterialLevel1Category,
   type CourseMaterialSubcategory,
 } from "@/lib/course-materials";
@@ -107,6 +105,14 @@ export function MaterialsTab({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [customFilename, setCustomFilename] = useState<string>("");
   const [isCustomFilenameEdited, setIsCustomFilenameEdited] = useState(false);
+
+  const categoryLabel = (value: string) => t.has(`categories.${value}`) ? t(`categories.${value}`) : value;
+  const subcategoryLabel = (value: string | null | undefined) =>
+    value && (t.has(`batch.subcategories.${value}`) ? t(`batch.subcategories.${value}`) : value);
+  const chapterLabel = (chapter: Chapter) => t("legacy.chapterTitle", {
+    number: chapter.orderIndex,
+    title: chapter.title,
+  });
 
   const availableSubcategories = getSubcategoriesForLevel1(type);
 
@@ -238,25 +244,25 @@ export function MaterialsTab({
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
-      toast.error("Judul dokumen wajib diisi.");
+      toast.error(t("errors.titleRequired"));
       return;
     }
     if (selectedChapters.size === 0) {
-      toast.error("Pilih minimal satu bab yang terkait dengan dokumen ini.");
+      toast.error(t("errors.chapterRequired"));
       return;
     }
     if (!selectedFile) {
-      toast.error("Silakan pilih berkas PDF yang akan diunggah.");
+      toast.error(t("upload.selectFile"));
       return;
     }
     if (selectedFile.size > MAX_PDF_SIZE_BYTES) {
-      toast.error("Ukuran berkas PDF maksimal 50 MB.");
+      toast.error(t("upload.maxSize"));
       return;
     }
 
     const parsedYear = year.trim() ? parseInt(year.trim(), 10) : null;
     if (year.trim() && (isNaN(parsedYear!) || parsedYear! < 1900 || parsedYear! > 2100)) {
-      toast.error("Format tahun tidak valid (contoh: 2024).");
+      toast.error(t("errors.invalidYear"));
       return;
     }
 
@@ -278,7 +284,7 @@ export function MaterialsTab({
       );
 
       if (res.success) {
-        toast.success("Dokumen PDF berhasil diunggah.");
+        toast.success(t("upload.saved"));
         setTitle("");
         setYear("");
         setSelectedChapters(new Set());
@@ -289,11 +295,11 @@ export function MaterialsTab({
         if (fileInput) fileInput.value = "";
         router.refresh();
       } else {
-        toast.error(res.error || "Gagal menyimpan data materi.");
+        toast.error(t("upload.saveError"));
       }
     } catch (err: any) {
       console.error(err);
-      toast.error("Terjadi kesalahan jaringan saat mengunggah.");
+      toast.error(t("upload.uploadError"));
     } finally {
       setLoading(false);
     }
@@ -305,14 +311,14 @@ export function MaterialsTab({
     try {
       const res = await deleteCourseMaterial(id);
       if (res.success) {
-        toast.success("Materi berhasil dihapus.");
+        toast.success(t("success.delete"));
         router.refresh();
       } else {
-        toast.error(res.error || "Gagal menghapus materi.");
+        toast.error(t("errors.delete"));
       }
     } catch (err) {
       console.error(err);
-      toast.error("Gagal menghapus materi.");
+      toast.error(t("errors.delete"));
     } finally {
       setDeleteLoadingId(null);
     }
@@ -328,7 +334,7 @@ export function MaterialsTab({
     return ids
       .map((id) => {
         const chap = chapters.find((c) => c.id === id);
-        return chap ? `Bab ${chap.orderIndex}: ${chap.title}` : "Bab tidak diketahui";
+        return chap ? chapterLabel(chap) : t("legacy.unknownChapter");
       })
       .join(", ");
   };
@@ -340,7 +346,7 @@ export function MaterialsTab({
         <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
           <h3 className="font-heading text-body-sm font-semibold text-foreground flex items-center gap-2">
             <Upload className="size-4 text-brand-secondary" />
-            Unggah PDF
+            {t("legacy.uploadPdf")}
           </h3>
           <Button
             type="button"
@@ -350,19 +356,19 @@ export function MaterialsTab({
             onClick={() => setBatchOpen(true)}
           >
             <Layers className="size-3.5" />
-            Unggah Batch
+            {t("upload.batch")}
           </Button>
         </div>
 
         <div className="mb-3 flex items-center gap-2 rounded-lg border border-status-warning/30 bg-status-warning/10 px-3 py-2 text-body-xs text-foreground">
           <AlertCircle className="size-3.5 text-status-warning shrink-0" />
           <div className="min-w-0">
-            <span className="font-semibold text-status-warning">Format Standar Zyx:</span>{" "}
+            <span className="font-semibold text-status-warning">{t("legacy.filenameFormat")}</span>{" "}
             <code className="font-mono text-[11px] bg-background/80 px-1 py-0.5 rounded border border-status-warning/30 text-foreground">
               {courseId.toLowerCase()}_[bab]_[kategori]_[topik]_[role]_[tahun].pdf
             </code>
             <span className="text-muted-foreground ml-1">
-              Nama berkas disusun otomatis.
+              {t("legacy.automaticFilename")}
             </span>
           </div>
         </div>
@@ -371,11 +377,11 @@ export function MaterialsTab({
           <div className="flex flex-wrap items-end gap-2.5">
             <div className="space-y-1.5 min-w-[140px] flex-1">
               <Label htmlFor="material-title" className="text-body-sm font-semibold text-foreground h-5 flex items-center">
-                Judul Dokumen
+                {t("documentTitle")}
               </Label>
               <Input
                 id="material-title"
-                placeholder="Contoh: Slide Perkuliahan Pertemuan 1"
+                placeholder={t("legacy.titleExample")}
                 value={title}
                 onChange={(e) => handleTitleChange(e.target.value)}
                 disabled={loading}
@@ -385,7 +391,7 @@ export function MaterialsTab({
 
             <div className="space-y-1.5 w-full sm:w-36 shrink-0">
               <Label htmlFor="material-category" className="text-body-sm font-semibold text-foreground h-5 flex items-center">
-                Kategori
+                {t("category")}
               </Label>
               <Select
                 value={type}
@@ -393,12 +399,12 @@ export function MaterialsTab({
                 disabled={loading}
               >
                 <SelectTrigger id="material-category" className="h-9 text-body-sm rounded-lg">
-                  <SelectValue placeholder="Pilih Kategori" />
+                  <SelectValue placeholder={t("selectCategory")} />
                 </SelectTrigger>
                 <SelectContent>
                   {LEVEL1_CATEGORIES.map((c) => (
                     <SelectItem key={c.value} value={c.value}>
-                      {c.label}
+                      {categoryLabel(c.value)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -407,7 +413,7 @@ export function MaterialsTab({
 
             <div className="space-y-1.5 w-full sm:w-40 shrink-0">
               <Label htmlFor="material-subcategory" className="text-body-sm font-semibold text-foreground h-5 flex items-center">
-                Sub-kategori
+                {t("subcategory")}
               </Label>
               <Select
                 value={subcategory}
@@ -415,12 +421,12 @@ export function MaterialsTab({
                 disabled={loading}
               >
                 <SelectTrigger id="material-subcategory" className="h-9 text-body-sm rounded-lg">
-                  <SelectValue placeholder="Pilih Sub-kategori" />
+                  <SelectValue placeholder={t("selectSubcategory")} />
                 </SelectTrigger>
                 <SelectContent>
                   {availableSubcategories.map((s) => (
                     <SelectItem key={s.value} value={s.value}>
-                      {s.label}
+                      {subcategoryLabel(s.value)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -429,7 +435,7 @@ export function MaterialsTab({
 
             <div className="space-y-1.5 w-full sm:w-32 shrink-0">
               <Label htmlFor="material-year" className="text-body-sm font-semibold text-foreground h-5 flex items-center gap-1 whitespace-nowrap">
-                Tahun <span className="text-muted-foreground font-normal text-body-xs">(opsional)</span>
+                {t("year")} <span className="text-muted-foreground font-normal text-body-xs">({t("optional")})</span>
               </Label>
               <Input
                 id="material-year"
@@ -446,7 +452,7 @@ export function MaterialsTab({
 
             <div className="space-y-1.5 w-full sm:w-56 shrink-0">
               <Label htmlFor="course-pdf-input" className="text-body-sm font-semibold text-foreground h-5 flex items-center">
-                Berkas PDF
+                {t("legacy.pdfFile")}
               </Label>
               <Input
                 id="course-pdf-input"
@@ -467,7 +473,7 @@ export function MaterialsTab({
                       size="icon"
                       disabled={loading || !title.trim() || selectedChapters.size === 0 || !selectedFile}
                       className="size-9 rounded-lg font-semibold shrink-0"
-                      aria-label="Unggah Dokumen PDF"
+                      aria-label={t("upload.title")}
                     >
                       {loading ? (
                         <Loader2 className="size-4 animate-spin" />
@@ -477,7 +483,7 @@ export function MaterialsTab({
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent side="top">
-                    Unggah Dokumen PDF
+                    {t("upload.title")}
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>
@@ -489,7 +495,7 @@ export function MaterialsTab({
             <div className="border-t border-border pt-3 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <Label htmlFor="material-filename" className="text-body-sm font-semibold text-foreground">
-                  Nama Berkas Terstandar (Disimpan ke Storage)
+                  {t("legacy.standardFilename")}
                 </Label>
                 {isCustomFilenameEdited && (
                   <button
@@ -501,7 +507,7 @@ export function MaterialsTab({
                     className="flex items-center gap-1 text-body-xs text-brand-primary hover:underline cursor-pointer"
                   >
                     <RotateCcw className="size-3" />
-                    Reset ke Default
+                    {t("legacy.resetFilename")}
                   </button>
                 )}
               </div>
@@ -514,10 +520,10 @@ export function MaterialsTab({
                 }}
                 disabled={loading}
                 className="h-8 font-mono text-body-sm rounded-lg bg-background"
-                placeholder="nama_file_standar.pdf"
+                placeholder={t("legacy.placeholderFilename")}
               />
               <p className="text-body-xs text-muted-foreground">
-                Otomatis disusun mengikuti hierarki: kode MK, bab, kategori, deskripsi, role, dan tahun di akhir. Anda dapat mengedit nama ini sebelum mengunggah.
+                {t("legacy.filenameHelp")}
               </p>
             </div>
           )}
@@ -526,7 +532,7 @@ export function MaterialsTab({
           <div className="border-t border-border pt-3 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-body-xs font-bold text-muted-foreground uppercase tracking-wider">
-                Kaitkan dengan Bab ({selectedChapters.size} dipilih)
+                {t("chapterLinks", { count: selectedChapters.size })}
               </span>
               {chapters.length > 0 && (
                 <button
@@ -534,14 +540,14 @@ export function MaterialsTab({
                   onClick={handleSelectAllChapters}
                   className="text-body-xs text-brand-primary font-medium hover:underline cursor-pointer"
                 >
-                  {selectedChapters.size === chapters.length ? "Batalkan Semua" : "Pilih Semua Bab"}
+                  {t(selectedChapters.size === chapters.length ? "clearAll" : "selectAllChapters")}
                 </button>
               )}
             </div>
 
             {chapters.length === 0 ? (
               <p className="text-body-xs text-status-warning py-1">
-                Mata kuliah ini belum memiliki bab. Silakan tambahkan bab terlebih dahulu di tab <strong>Bab</strong>.
+                {t("legacy.missingChapters")}
               </p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 max-h-48 overflow-y-auto pr-1">
@@ -564,7 +570,7 @@ export function MaterialsTab({
                         className="mt-0.5 rounded border-border"
                       />
                       <span className="min-w-0">
-                        Bab {ch.orderIndex}: {ch.title}
+                        {chapterLabel(ch)}
                       </span>
                     </label>
                   );
@@ -579,15 +585,15 @@ export function MaterialsTab({
       {showList && <div className="border-y border-border py-3">
         <h3 className="font-heading text-body-sm font-bold text-foreground mb-3 flex items-center gap-2">
           <FileText className="size-4 text-brand-primary" />
-          Daftar PDF Terunggah ({materials.length})
+          {t("legacy.pdfList", { count: materials.length })}
         </h3>
 
         {materials.length === 0 ? (
           <div className="text-center py-8 border border-dashed border-border rounded-xl">
             <FileText className="size-6 text-muted-foreground/40 mx-auto mb-1.5" />
-            <p className="text-body-xs font-medium text-foreground">Belum ada dokumen PDF terunggah</p>
+            <p className="text-body-xs font-medium text-foreground">{t("legacy.empty")}</p>
             <p className="text-body-xs text-muted-foreground mt-0.5">
-              Gunakan formulir di atas untuk mengunggah materi, soal, atau pembahasan soal PDF.
+              {t("legacy.emptyHelp")}
             </p>
           </div>
         ) : (
@@ -599,8 +605,8 @@ export function MaterialsTab({
                   ? m.fileUrl
                   : `/api/storage/file/${m.fileUrl}`;
 
-                const categoryLabel = LEVEL1_LABELS[m.type] || m.type;
-                const subcategoryLabel = getSubcategoryLabel(m.subcategory);
+                const category = categoryLabel(m.type);
+                const subcategoryName = subcategoryLabel(m.subcategory);
                 const chapterLabels = getChapterLabels(m.chapterIds);
 
                 return (
@@ -615,11 +621,11 @@ export function MaterialsTab({
                             variant={m.type === "soal" || m.type === "contoh_soal" ? "secondary" : m.type === "pembahasan_soal" ? "outline" : "default"}
                             className="rounded-md px-1.5 py-0.5 text-body-2xs"
                           >
-                            {categoryLabel}
+                            {category}
                           </Badge>
-                          {subcategoryLabel && (
+                          {subcategoryName && (
                             <span className="rounded-md bg-muted/60 px-1.5 py-0.5 text-body-2xs font-medium text-foreground">
-                              {subcategoryLabel}
+                              {subcategoryName}
                             </span>
                           )}
                           {m.year && (
@@ -648,8 +654,8 @@ export function MaterialsTab({
                             setDeleteTarget(m);
                           }}
                           disabled={deleteLoadingId === m.id}
-                          aria-label="Hapus Dokumen"
-                          title="Hapus Dokumen"
+                          aria-label={t("deleteTitle")}
+                          title={t("deleteTitle")}
                         >
                           {deleteLoadingId === m.id ? (
                             <Loader2 className="size-3.5 animate-spin" />
@@ -676,13 +682,13 @@ export function MaterialsTab({
               <table className="w-full min-w-[760px] text-left text-body-xs">
                 <thead className="bg-muted text-body-xs font-semibold text-muted-foreground">
                   <tr>
-                    <th className="px-3 py-2">Judul Dokumen</th>
-                    <th className="px-3 py-2">Kategori</th>
-                    <th className="px-3 py-2">Sub-kategori</th>
-                    <th className="px-3 py-2">Tahun</th>
-                    <th className="px-3 py-2">Kaitan Bab</th>
-                    <th className="px-3 py-2">Diunggah</th>
-                    <th className="px-3 py-2 text-right">Aksi</th>
+                    <th className="px-3 py-2">{t("documentTitle")}</th>
+                    <th className="px-3 py-2">{t("category")}</th>
+                    <th className="px-3 py-2">{t("subcategory")}</th>
+                    <th className="px-3 py-2">{t("year")}</th>
+                    <th className="px-3 py-2">{t("legacy.chapterColumn")}</th>
+                    <th className="px-3 py-2">{t("legacy.uploaded")}</th>
+                    <th className="px-3 py-2 text-right">{t("legacy.actions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/50">
@@ -691,8 +697,8 @@ export function MaterialsTab({
                       ? m.fileUrl
                       : `/api/storage/file/${m.fileUrl}`;
 
-                    const categoryLabel = LEVEL1_LABELS[m.type] || m.type;
-                    const subcategoryLabel = getSubcategoryLabel(m.subcategory);
+                    const category = categoryLabel(m.type);
+                    const subcategoryName = subcategoryLabel(m.subcategory);
 
                     return (
                       <tr key={m.id} className="hover:bg-muted/20 transition-colors">
@@ -706,13 +712,13 @@ export function MaterialsTab({
                             variant={m.type === "soal" || m.type === "contoh_soal" ? "secondary" : m.type === "pembahasan_soal" ? "outline" : "default"}
                             className="rounded-md text-[10px] px-1.5 py-0.5"
                           >
-                            {categoryLabel}
+                            {category}
                           </Badge>
                         </td>
                         <td className="px-3 py-2.5">
-                          {subcategoryLabel ? (
+                          {subcategoryName ? (
                             <span className="font-medium text-foreground bg-muted/60 px-1.5 py-0.5 rounded-md text-[10px]">
-                              {subcategoryLabel}
+                              {subcategoryName}
                             </span>
                           ) : (
                             <span className="text-muted-foreground">-</span>
@@ -744,7 +750,7 @@ export function MaterialsTab({
                               className="size-7 rounded-md text-destructive hover:text-destructive hover:bg-destructive/10"
                               onClick={() => handleDelete(m.id)}
                               disabled={deleteLoadingId === m.id}
-                              title="Hapus Dokumen"
+                              title={t("deleteTitle")}
                             >
                               {deleteLoadingId === m.id ? (
                                 <Loader2 className="size-3 animate-spin" />

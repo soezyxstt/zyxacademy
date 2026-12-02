@@ -6,15 +6,15 @@ import { Body, Button, fill, Heading, useAssessment, useAssessmentColors, useAss
 
 export function QuizGatewayInstructions({ assessment, completedCount }: { assessment: AssessmentRow; completedCount: number }) {
   const { drafts } = useAssessment();
-  const { messages, tx } = useAssessmentCopy();
+  const { messages, tx, number } = useAssessmentCopy();
   const { border, mutedForeground } = useAssessmentColors();
   const copy = messages.quizTake;
   const minutes = assessment.durationSeconds === null ? null : Math.round(assessment.durationSeconds / 60);
   const facts = [
-    { label: copy.questionCount, value: assessment.questionCount ?? "-" },
-    { label: copy.duration, value: minutes === null ? messages.quizList.noLimit : tx(`${minutes} menit`, `${minutes} min`) },
+    { label: copy.questionCount, value: assessment.questionCount === null ? "-" : number.format(assessment.questionCount) },
+    { label: copy.duration, value: minutes === null ? messages.quizList.noLimit : `${number.format(minutes)} ${tx("menit", "min")}` },
     { label: copy.attemptsRemaining, value: assessment.maxAttempts === null ? copy.unlimitedAttempts : fill(copy.attemptsLeft, {
-      remaining: Math.max(0, assessment.maxAttempts - completedCount), total: assessment.maxAttempts,
+      remaining: number.format(Math.max(0, assessment.maxAttempts - completedCount)), total: number.format(assessment.maxAttempts),
     }) },
   ];
   const instructions = [
@@ -42,7 +42,7 @@ export function QuizGatewayInstructions({ assessment, completedCount }: { assess
 }
 
 export function QuizGatewayHistory({ history, onReview }: { history: AssessmentResult[]; onReview(id: string): void }) {
-  const { messages, tx } = useAssessmentCopy();
+  const { messages, tx, formatLocale, number, percentage } = useAssessmentCopy();
   const { border, mutedForeground } = useAssessmentColors();
   const copy = messages.quizTake;
   return <View style={quizGatewayStyles.history}>
@@ -50,8 +50,8 @@ export function QuizGatewayHistory({ history, onReview }: { history: AssessmentR
     {history.length === 0 ? <View style={[quizGatewayStyles.historyEntry, { borderTopColor: border }]}>
       <Body tone="muted" style={quizGatewayStyles.caption}>{copy.noCompletedAttempts}</Body>
     </View> : history.map((attempt, index) => {
-      const title = fill(copy.attemptNumber, { number: history.length - index });
-      const date = attempt.submittedAt ? new Date(attempt.submittedAt).toLocaleDateString(tx("id-ID", "en"), { dateStyle: "medium" }) : null;
+      const title = fill(copy.attemptNumber, { number: number.format(history.length - index) });
+      const date = attempt.submittedAt ? new Date(attempt.submittedAt).toLocaleDateString(formatLocale, { dateStyle: "medium" }) : null;
       const seconds = attempt.durationSeconds ?? 0;
       const minutes = Math.floor(seconds / 60);
       const remainder = seconds % 60;
@@ -59,7 +59,7 @@ export function QuizGatewayHistory({ history, onReview }: { history: AssessmentR
       return <View key={attempt.id} style={[quizGatewayStyles.historyEntry, { borderTopColor: border }]}>
         <View style={quizGatewayStyles.historyTop}>
           <Body style={quizGatewayStyles.attemptTitle}>{title}</Body>
-          <Body style={quizGatewayStyles.metric}>{attempt.score === null ? messages.results.pending : `${attempt.score}%`}</Body>
+          <Body style={quizGatewayStyles.metric}>{attempt.score === null ? messages.results.pending : percentage(attempt.score)}</Body>
         </View>
         <View style={quizGatewayStyles.historyMeta}>
           {date ? <View style={quizGatewayStyles.historyFact}>

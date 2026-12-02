@@ -1,9 +1,9 @@
 import { buildProductVerificationKey } from "@/lib/storage/keys";
 import { createHash } from "node:crypto";
-import { EXAM_DIKTAT_MAX_PAGES, PRODUCT_EXAM_DIKTAT_PRINT_PROFILE, PRODUCT_DIKTAT_PRINT_PROFILE } from "@/lib/materials/diktat-renderer-policy";
+import { EXAM_DIKTAT_MAX_PAGES, PRODUCT_EXAM_DIKTAT_PRINT_PROFILE, PRODUCT_DIKTAT_PRINT_PROFILE, PRODUCT_DIKTAT_ENGLISH_PROFILE, PRODUCT_EXAM_DIKTAT_ENGLISH_PROFILE } from "@/lib/materials/diktat-renderer-policy";
 import { validatePdfArtifactEvidence, type PdfArtifactEvidence } from "@/lib/materials/pdf-artifact-contract";
 import type { DiagnosticIssue } from "@/lib/materials/quality-policy";
-import { parseProductV4VerificationReceipt, productV4PrintPageLimit, type ProductV4VerificationPlan, type ProductV4VerificationRequirement } from "./product-v4-verification";
+import { parseProductV4VerificationReceipt, PRODUCT_V4_ENGLISH_PRINT_STATE, productV4PrintPageLimit, type ProductV4VerificationPlan, type ProductV4VerificationRequirement } from "./product-v4-verification";
 
 /** The legacy PDF columns store the Diktat's own revision when it has no Article. */
 export function diktatPdfLineage(diktat: { id: string; version: number; generationHash: string; sourceArticleId?: string; sourceArticleVersion?: number; sourceArticleHash?: string }) {
@@ -47,7 +47,10 @@ export function isCurrentProductV4PdfAttachment(attachment: unknown, planHash: s
   return value.planHash === planHash && value.attemptId === attemptId && value.receiptSignature === receiptSignature;
 }
 
-export function productV4PdfPrintProfile(requirement: Pick<ProductV4VerificationRequirement, "maxPages">, defaultProfile: string): string {
+export function productV4PdfPrintProfile(requirement: Pick<ProductV4VerificationRequirement, "maxPages"> & Partial<Pick<ProductV4VerificationRequirement, "state">>, defaultProfile: string): string {
+  if (requirement.state === PRODUCT_V4_ENGLISH_PRINT_STATE) {
+    return requirement.maxPages === EXAM_DIKTAT_MAX_PAGES ? PRODUCT_EXAM_DIKTAT_ENGLISH_PROFILE : PRODUCT_DIKTAT_ENGLISH_PROFILE;
+  }
   return requirement.maxPages === EXAM_DIKTAT_MAX_PAGES ? PRODUCT_EXAM_DIKTAT_PRINT_PROFILE : defaultProfile;
 }
 
@@ -66,7 +69,7 @@ export function resolveProductV4PdfBinding(input: {
   try {
     const receipt = parseProductV4VerificationReceipt(verification.receipt);
     if (receipt.planHash !== plan.planHash || !isCurrentProductV4PdfAttachment(input.validationReport?.productV4PdfEvidence, plan.planHash, attemptId, receipt.signature)) return null;
-    const requirements = plan.requirements.filter(check => check.layer === "print" && check.artifactType === "application/pdf" && check.target === input.diktatId);
+    const requirements = plan.requirements.filter(check => check.layer === "print" && check.artifactType === "application/pdf" && check.target === input.diktatId && check.state !== PRODUCT_V4_ENGLISH_PRINT_STATE);
     if (requirements.length !== 1) return null;
     const results = receipt.results.filter(result => result.checkId === requirements[0].id);
     const result = results[0];
@@ -94,7 +97,8 @@ export interface ProductPdfSelectionInput {
 export function selectProductPdfEvidence(input: ProductPdfSelectionInput): PdfArtifactEvidence | null {
   const expectedDiktatHash = input.diktatId ? input.diktatHash : input.articleHash;
   const target = input.diktatId || input.articleId;
-  const rows = input.rows.filter(row => (!input.imporBundleId || row.imporBundleId === input.imporBundleId));
+  const rows = input.rows.filter(row => row.printProfile !== PRODUCT_DIKTAT_ENGLISH_PROFILE && row.printProfile !== PRODUCT_EXAM_DIKTAT_ENGLISH_PROFILE
+    && (!input.imporBundleId || row.imporBundleId === input.imporBundleId));
   const owned = rows.filter(row => row.productId === target);
   // Legacy Article-owned evidence is allowed only if no Diktat-owned row exists.
   let candidates = owned.length || !input.diktatId || input.v4Binding !== undefined

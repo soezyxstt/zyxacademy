@@ -12,6 +12,8 @@ import { minutesFrom } from "@/lib/date-utils";
 import { centralCalendarConfigured, personalCalendarAccount } from "@/lib/google-calendar/sync";
 import { CALENDAR_SCOPE, type CalendarSyncStatus } from "@/lib/google-calendar/shared";
 import { resolveAuthBaseUrl } from "@/lib/auth-site-url";
+import { normalizeLocale, type Locale } from "@/lib/i18n/locale";
+import { getAppLocale } from "@/lib/i18n/server";
 import { EXPO_STAGING_SCHEME, normalizeCalendarLinkScheme } from "@/lib/native/expo-auth-config";
 import { studentCalendarPath } from "@/packages/student-community/calendar-link";
 import {
@@ -57,7 +59,7 @@ export async function requestGoogleCalendarSync(central = false) {
 }
 export async function connectGoogleCalendar(
   callbackPath: string,
-  options?: { nativeScheme?: string | null; linkState?: string },
+  options?: { nativeScheme?: string | null; linkState?: string; locale?: Locale },
 ) {
   const { email } = await authorizedTarget(false);
   // Keep OAuth callbacks on the existing schedule surfaces.
@@ -67,13 +69,14 @@ export async function connectGoogleCalendar(
   const expo = options?.nativeScheme === EXPO_STAGING_SCHEME;
   if (expo && (!nativeScheme || !studentCalendarPath(callbackURL))) throw new Error("Invalid calendar callback");
   const linkState: Record<string, string> = expo && options?.linkState ? { linkState: options.linkState } : {};
-
+  const locale = nativeScheme ? normalizeLocale(options?.locale) ?? await getAppLocale() : "";
   const successCallbackURL = nativeScheme
     ? `/api/auth/native/google-link/complete?${new URLSearchParams({
         scheme: nativeScheme,
         next: callbackURL,
         param: "calendarSync",
         status: "ok",
+        locale,
         ...linkState,
       }).toString()}`
     : `${callbackURL}?calendarSync=1`;
@@ -83,6 +86,7 @@ export async function connectGoogleCalendar(
         next: callbackURL,
         param: "calendarSync",
         status: "error",
+        locale,
         ...linkState,
       }).toString()}`
     : `${callbackURL}?calendarSync=error`;

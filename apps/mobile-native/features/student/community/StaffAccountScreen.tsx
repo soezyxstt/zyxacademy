@@ -20,7 +20,7 @@ export function StaffAccountScreen({ href, theme, role, session, context, canInt
   canInteract(): boolean;
   focused: boolean;
 }) {
-  const { retry } = useNativeAccountContext();
+  const { localeSaved } = useNativeAccountContext();
   const push = useDeviceNotificationSettings();
   const route = matchStudentRoute(href);
   const account = useMemo(() => ({
@@ -40,7 +40,7 @@ export function StaffAccountScreen({ href, theme, role, session, context, canInt
   return <StudentAlerts theme={theme}>
     <CommunityScreen route={route} session={account} request={request} focused={focused}
       initialScrollY={0} onScrollY={() => {}} devicePreferences={devicePreferences}
-      navigate={navigate} replace={replace} back={() => back(context.dashboard)} onLocaleChanged={retry}
+      navigate={navigate} replace={replace} back={() => back(context.dashboard)} onLocaleChanged={localeSaved}
       openBrowserNotifications={openBrowserNotifications}
       devicePush={role === "tutor" ? {
         status: push.status, requestPermission: () => push.requestPermission(canInteract),

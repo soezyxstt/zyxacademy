@@ -1,3 +1,4 @@
+import type { Locale } from "@/lib/i18n/locale";
 export type OpsAiRole = "user" | "assistant" | "system";
 
 export interface OpsAiMessage {
@@ -50,6 +51,7 @@ export interface OpsAiContextPayload {
 }
 
 export interface OpsAiChatRequest {
+  responseLanguage?: Locale;
   messages: Array<{
     role: "user" | "assistant";
     content: string;

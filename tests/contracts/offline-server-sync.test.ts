@@ -49,17 +49,17 @@ await db.insert(schema.peran).values({ id: "offline-admin-role", code: "admin" }
 await db.insert(schema.penggunaPeran).values({ id: "offline-admin-membership", penggunaId: "offline-admin", peranId: "offline-admin-role", source: "test" });
 await db.insert(schema.session).values({ id: "offline-admin-session", userId: "offline-admin", token: "offline-admin-token", expiresAt: new Date(Date.now() + 7 * 86_400_000) });
 await db.insert(schema.courses).values({ id: "offline-course", title: "Matematika", category: "Matematika" });
-await db.insert(schema.mataKuliah).values({ id: "offline-mk", code: "OFFLINE", title: "Matematika", legacyCourseId: "offline-course", status: "active" });
+await db.insert(schema.mataKuliah).values({ id: "offline-mk", code: "OFFLINE", title: "Matematika", translations: { en: { title: "Mathematics" } }, legacyCourseId: "offline-course", status: "active" });
 await db.insert(schema.bab).values([
   { id: "offline-first", mataKuliahId: "offline-mk", code: "FIRST", title: "Dasar", orderIndex: 1, status: "active" },
-  { id: "offline-second", mataKuliahId: "offline-mk", code: "SECOND", title: "Lanjut", orderIndex: 2, status: "active" },
+  { id: "offline-second", mataKuliahId: "offline-mk", code: "SECOND", title: "Lanjut", translations: { en: { title: "Advanced" } }, orderIndex: 2, status: "active" },
 ]);
 await db.insert(schema.pendaftaranMurid).values({ id: "offline-enrollment", penggunaId: "offline-user", mataKuliahId: "offline-mk", status: "active", endAt: new Date(Date.now() + 2 * 86_400_000) });
-await db.insert(schema.artikel).values({ id: "offline-article", mataKuliahId: "offline-mk", babId: "offline-second", slug: "offline-article", title: "Artikel", contentMarkdown: "Public reading", version: 3, structureStatus: "structured", status: "published", sourceHash: "source", generationHash: "hash-v3", creatorId: "offline-user" });
-await db.insert(schema.bagianArtikel).values({ id: "offline-section", artikelId: "offline-article", sectionKey: "section", sectionKind: "topic", slug: "section", title: "Bagian", learningObjective: "Belajar", orderIndex: 0, estimatedReadingMinutes: 1, version: 3 });
+await db.insert(schema.artikel).values({ id: "offline-article", mataKuliahId: "offline-mk", babId: "offline-second", slug: "offline-article", title: "Artikel", translations: { en: { title: "Article" } }, contentMarkdown: "Public reading", version: 3, structureStatus: "structured", status: "published", sourceHash: "source", generationHash: "hash-v3", creatorId: "offline-user" });
+await db.insert(schema.bagianArtikel).values({ id: "offline-section", artikelId: "offline-article", sectionKey: "section", sectionKind: "topic", slug: "section", title: "Bagian", translations: { en: { title: "Section" } }, learningObjective: "Belajar", orderIndex: 0, estimatedReadingMinutes: 1, version: 3 });
 const privatePayload = Buffer.from(JSON.stringify({ formativeCheckPayload: { checkKind: "short_answer", answer: "SECRET_ANSWER", explanation: "SECRET_RATIONALE", evaluation: { mode: "text_exact", acceptedAnswers: ["SECRET_ANSWER"], caseSensitive: false } } })).toString("base64url");
 await db.insert(schema.blokArtikel).values({ id: "offline-block", artikelId: "offline-article", bagianArtikelId: "offline-section", blockKey: "block", blockType: "formative_check", orderIndex: 0, content: `Bacaan ![gambar](/images/example.png)\n<!--__ZYX_V3_BLOCK_PAYLOAD__:${privatePayload}-->`, version: 3, generationHash: "private-block-hash", status: "published" });
-await db.insert(schema.diktatMateri).values({ id: "offline-diktat", mataKuliahId: "offline-mk", babId: "offline-second", title: "Diktat", contentMarkdown: "Ringkasan", version: 7, status: "published", sourceHash: "source", generationHash: "diktat-v7", creatorId: "offline-user" });
+await db.insert(schema.diktatMateri).values({ id: "offline-diktat", mataKuliahId: "offline-mk", babId: "offline-second", title: "Diktat", contentMarkdown: "Ringkasan", translations: { en: { title: "Handbook", contentMarkdown: "Summary" } }, version: 7, status: "published", sourceHash: "source", generationHash: "diktat-v7", creatorId: "offline-user" });
 
 beforeEach(async () => {
   signedIn = true; signedInAdmin = false; articleReads = 0; afterArticleRead = undefined; mismatchedArticleVersion = false;
@@ -173,6 +173,28 @@ describe("offline committed change log", () => {
 });
 
 describe("offline authorized immutable reading packages", () => {
+  it("projects English package text and metadata under the same resource IDs and rejects an Indonesian ETag", async () => {
+    const indonesian = await getResource(request());
+    const url = new URL(request().url);
+    url.searchParams.set("locale", "en");
+    const english = await getResource(new Request(url, { headers: { "If-None-Match": indonesian.headers.get("etag")! } }));
+    expect(english.status).toBe(200);
+    expect(english.headers.get(OFFLINE_HEADERS.locale)).toBe("en");
+    expect(english.headers.get("etag")).not.toBe(indonesian.headers.get("etag"));
+    const article = await english.json();
+    expect(article).toMatchObject({
+      locale: "en", resource: { id: "offline-article", title: "Article", chapterIds: ["offline-second"] },
+      data: { id: "offline-article", title: "Advanced", courseTitle: "Mathematics", chapterTitle: "Advanced",
+        version: 3, sections: [{ id: "offline-section", title: "Section", learningObjective: "Belajar" }] },
+    });
+    expect(JSON.stringify(article)).not.toContain("SECRET_");
+    const actorEn = await requireOfflineActor(request(), "en");
+    const outline = await buildOfflineResource(actorEn, "course_outline", "offline-course", "offline-course");
+    expect(outline.data).toMatchObject({ title: "Mathematics", chapters: expect.arrayContaining([{ id: "offline-second", title: "Advanced", orderIndex: 2 }]) });
+    const diktat = await buildOfflineResource(actorEn, "diktat", "offline-diktat", "offline-course");
+    expect(diktat.data).toMatchObject({ id: "offline-diktat", title: "Handbook", body: "Summary", contentVersion: 7 });
+  });
+
   it("exports public article content and explicit diktat versions without progress or evaluation secrets", async () => {
     const article = await buildOfflineResource(await actor(), "article", "offline-article", "offline-course");
     const serialized = JSON.stringify(article);

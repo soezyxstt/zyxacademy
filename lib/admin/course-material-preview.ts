@@ -23,6 +23,7 @@ export type AdminMaterialSource =
   | "canonical-article"
   | "canonical-diktat"
   | "legacy-article"
+  | "legacy-generated"
   | "legacy-diktat"
   | "legacy-pdf";
 
@@ -439,7 +440,7 @@ export async function getAdminCourseMaterialPreview(
   }
   if (generated) {
     const body = generated.sections.map((section) => `${section.title ? `## ${section.title}\n\n` : ""}${section.chunks.map((chunk) => chunk.chunkText).join("\n\n")}`).join("\n\n");
-    return { renderer: "material", source: "legacy-article", material: { id: generated.id, courseId: identity.primaryId, title: sanitizeMaterialTitle(generated.title), kind: "article", docCategory: "materi", fileSize: "Rangkuman Materi", body, status: "published", source: "legacy-article", completed: false, isPastYear: false, isPreview: true } };
+    return { renderer: "material", source: "legacy-generated", material: { id: generated.id, courseId: identity.primaryId, title: sanitizeMaterialTitle(generated.title), kind: "article", docCategory: "materi", fileSize: "Rangkuman Materi", body, status: "published", source: "legacy-article", completed: false, isPastYear: false, isPreview: true } };
   }
   return null;
 }

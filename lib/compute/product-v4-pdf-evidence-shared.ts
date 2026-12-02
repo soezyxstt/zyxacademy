@@ -23,19 +23,21 @@ export function deriveProductV4PdfEvidence(input: {
     if (diktat.sourceArticleId && !snapshot.bundle.products.some(product => product.productType === "article" && product.id === articleId && product.version === articleVersion && product.generationHash === articleHash)) {
       throw new Error("PRODUCT_V4_PDF_LINEAGE_MISMATCH");
     }
-    const requirement = plan.requirements.find((check) => check.layer === "print" && check.artifactType === "application/pdf" && check.target === diktat.id);
-    if (!requirement) throw new Error("PRODUCT_V4_PDF_ARTIFACT_REQUIRED");
-    const check = receipt.results.find((result) => result.checkId === requirement.id);
-    const printProfile = productV4PdfPrintProfile(requirement, plan.binding.printProfile);
-    const artifacts = check?.artifacts.filter((artifact) => artifact.mediaType === "application/pdf") ?? [];
-    if (!check || check.status !== "PASS" || !check.pageCount || check.pageCount < 1 || check.pageCount > productV4PrintPageLimit(requirement) || artifacts.length !== 1) throw new Error("PRODUCT_V4_PDF_ARTIFACT_REQUIRED");
-    const artifact = artifacts[0];
-    const bytes = input.artifactBytes.get(artifact.id);
-    if (!artifact.id.startsWith(`artifact-${attemptId}-`) || !bytes || bytes.length !== artifact.byteLength || Buffer.from(bytes.subarray(0, 5)).toString() !== "%PDF-" || createHash("sha256").update(bytes).digest("hex") !== artifact.checksum) throw new Error("PRODUCT_V4_PDF_ARTIFACT_MISMATCH");
-    rows.push({ id: `pdf-v4-${createHash("sha256").update(`${snapshot.importId}:${diktat.id}:${diktat.generationHash}:${printProfile}`).digest("hex").slice(0, 32)}`,
-      imporBundleId: snapshot.importId, productId: diktat.id, articleVersion, articleHash, diktatHash: diktat.generationHash,
-      rendererVersion: PRODUCT_DIKTAT_RENDERER_VERSION, printProfile,
-      storageKey: buildProductVerificationKey(plan.planHash, artifact.id), pageCount: check.pageCount, status: "ready" as const, failureCode: null });
+    const requirements = plan.requirements.filter(check => check.layer === "print" && check.artifactType === "application/pdf" && check.target === diktat.id);
+    if (!requirements.length) throw new Error("PRODUCT_V4_PDF_ARTIFACT_REQUIRED");
+    for (const requirement of requirements) {
+      const check = receipt.results.find(result => result.checkId === requirement.id);
+      const printProfile = productV4PdfPrintProfile(requirement, plan.binding.printProfile);
+      const artifacts = check?.artifacts.filter(artifact => artifact.mediaType === "application/pdf") ?? [];
+      if (!check || check.status !== "PASS" || !check.pageCount || check.pageCount < 1 || check.pageCount > productV4PrintPageLimit(requirement) || artifacts.length !== 1) throw new Error("PRODUCT_V4_PDF_ARTIFACT_REQUIRED");
+      const artifact = artifacts[0];
+      const bytes = input.artifactBytes.get(artifact.id);
+      if (!artifact.id.startsWith(`artifact-${attemptId}-`) || !bytes || bytes.length !== artifact.byteLength || Buffer.from(bytes.subarray(0, 5)).toString() !== "%PDF-" || createHash("sha256").update(bytes).digest("hex") !== artifact.checksum) throw new Error("PRODUCT_V4_PDF_ARTIFACT_MISMATCH");
+      rows.push({ id: `pdf-v4-${createHash("sha256").update(`${snapshot.importId}:${diktat.id}:${diktat.generationHash}:${printProfile}`).digest("hex").slice(0, 32)}`,
+        imporBundleId: snapshot.importId, productId: diktat.id, articleVersion, articleHash, diktatHash: diktat.generationHash,
+        rendererVersion: PRODUCT_DIKTAT_RENDERER_VERSION, printProfile,
+        storageKey: buildProductVerificationKey(plan.planHash, artifact.id), pageCount: check.pageCount, status: "ready" as const, failureCode: null });
+    }
   }
   if (!rows.length) throw new Error("PRODUCT_V4_PDF_ARTIFACT_REQUIRED");
   return rows;

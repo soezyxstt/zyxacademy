@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
+import { useAppLocale } from "@/lib/i18n/client";
 import { planLocalStudyDays } from "@/lib/demo/learning-path";
 import { studyPathQuery, type StudyDayPlan, type StudyPathStep } from "@/lib/student/study-path-query";
 
@@ -18,7 +19,9 @@ export type StudyPathState = {
 
 export function useStudyPath(userId: string, courseId: string): StudyPathState {
   const [days, setDays] = useState<number>();
-  const query = useQuery({ ...studyPathQuery(userId, courseId, days), placeholderData: keepPreviousData });
+  const { locale } = useAppLocale();
+  const query = useQuery({ ...studyPathQuery(userId, courseId, days, locale),
+    placeholderData: (previous, query) => query?.queryKey.at(-1) === locale ? previous : undefined });
   return {
     steps: query.data?.steps ?? [], dayPlan: query.data?.dayPlan ?? null,
     loading: query.isPending, planning: days !== undefined && query.isFetching,

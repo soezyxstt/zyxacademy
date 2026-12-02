@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
+
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import {
@@ -57,6 +59,7 @@ function formatTick(value: number): string {
 }
 
 export function InteractiveGraphWidget({ initialFormula }: { initialFormula: string }) {
+  const t = useTranslations("learning.visualControls");
   const initialEntries = useMemo<GraphEntry[]>(() => markdownGraphEntries(initialFormula).map(raw => ({
     id: nextEntryId(),
     raw,
@@ -214,11 +217,11 @@ export function InteractiveGraphWidget({ initialFormula }: { initialFormula: str
     <div className="my-6 overflow-hidden rounded-2xl border border-border bg-card shadow-md">
       <div className="border-b border-border bg-muted/30 px-3 py-1.5 flex items-center gap-2">
         <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-brand-primary text-primary-foreground text-[10px] font-bold font-mono">f</span>
-        <span className="text-body-xs font-semibold text-muted-foreground">Grafik Interaktif</span>
-        <span className="text-body-xs text-muted-foreground/60 select-none">seret titik untuk mengubah nilai</span>
+        <span className="text-body-xs font-semibold text-muted-foreground">{t("interactiveGraph")}</span>
+        <span className="text-body-xs text-muted-foreground/60 select-none">{t("dragPoint")}</span>
       </div>
 
-      <div className="px-3 pt-2 pb-1 max-h-44 overflow-y-auto space-y-1" role="listbox" aria-label="Daftar ekspresi">
+      <div className="px-3 pt-2 pb-1 max-h-44 overflow-y-auto space-y-1" role="listbox" aria-label={t("expressionList")}>
         {entries.map((entry, index) => (
           <div key={entry.id} className="flex items-center gap-2 group/row">
             <span
@@ -243,8 +246,8 @@ export function InteractiveGraphWidget({ initialFormula }: { initialFormula: str
                   addEntry();
                 }
               }}
-              placeholder={index === entries.length - 1 ? "y = x^2 atau A = (1, 2)" : ""}
-              aria-label={`Ekspresi ${index + 1}`}
+              placeholder={index === entries.length - 1 ? t("expressionExample") : ""}
+              aria-label={t("numberedExpression", { number: index + 1 })}
               spellCheck={false}
               className={`min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 py-1 font-mono text-body-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:border-brand-primary/40 focus:bg-background transition-colors ${
                 invalidRows.some((row) => row.id === entry.id) ? "text-status-error" : ""
@@ -253,7 +256,7 @@ export function InteractiveGraphWidget({ initialFormula }: { initialFormula: str
             <button
               type="button"
               onClick={() => setEntries((prev) => prev.filter((e) => e.id !== entry.id))}
-              aria-label={`Hapus baris ${index + 1}`}
+              aria-label={t("removeRow", { number: index + 1 })}
               className="shrink-0 rounded-md p-1 text-muted-foreground/0 group-hover/row:text-muted-foreground hover:!text-status-error hover:bg-muted transition-colors"
             >
               <X className="size-3.5" />
@@ -266,7 +269,7 @@ export function InteractiveGraphWidget({ initialFormula }: { initialFormula: str
           className="flex w-full items-center gap-2 rounded-md px-1 py-1.5 text-left text-body-sm text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors"
         >
           <Plus className="size-3.5 shrink-0" />
-          <span>Tambah ekspresi atau titik</span>
+          <span>{t("addExpression")}</span>
         </button>
       </div>
 

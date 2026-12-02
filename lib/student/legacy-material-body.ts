@@ -1,17 +1,19 @@
+import { studyMarkdown } from "@/lib/study/presentation";
+import type { Locale } from "@/lib/i18n/locale";
 import { and, eq, notLike } from "drizzle-orm";
 import { db } from "@/db";
 import { relational } from "@/db/relational";
 import { aiMaterialInstances, websiteMaterials } from "@/db/schema";
 
 /** Read the learner-visible body only for the chapters the caller has authorized. */
-export async function readLegacyMaterialBody(courseId: string, materialId: string, format: "website" | "generated", chapterIds: readonly string[]) {
+export async function readLegacyMaterialBody(courseId: string, materialId: string, format: "website" | "generated", chapterIds: readonly string[], locale: Locale = "id") {
   if (!chapterIds.length) return null;
   if (format === "website") {
-    const [row] = await db.select({ body: websiteMaterials.canonicalMarkdown }).from(websiteMaterials).where(and(
+    const [row] = await db.select({ body: websiteMaterials.canonicalMarkdown, translations: websiteMaterials.translations }).from(websiteMaterials).where(and(
       eq(websiteMaterials.id, materialId), eq(websiteMaterials.courseId, courseId),
       eq(websiteMaterials.status, "published"), eq(websiteMaterials.chapterId, chapterIds[0]),
     )).limit(1);
-    return row?.body ?? null;
+    return row ? studyMarkdown(locale, row.body, row.translations, "contentMarkdown") : null;
   }
   const row = await relational(db).query.aiMaterialInstances.findFirst({
     columns: { chapterIds: true },

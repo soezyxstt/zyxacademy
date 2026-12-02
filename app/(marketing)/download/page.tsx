@@ -15,11 +15,11 @@ export function generateMetadata() {
 
 export default async function DownloadPage() {
   const channel = getDownloadChannel();
-  const [t, { release, error }] = await Promise.all([
-    getTranslations("marketing.download"), readPublishedRelease(channel),
+  const [t, channels, { release, error }] = await Promise.all([
+    getTranslations("marketing.download"), getTranslations("common.appUpdate.channels"), readPublishedRelease(channel),
   ]);
   const assets = release?.downloads;
-  const channelName = channel === "nightly" ? "Nightly" : "Stable";
+  const channelName = channels(channel === "nightly" ? "nightly" : "stable");
   const platforms = [
     { name: "Windows", icon: "windows11", format: "EXE · x64", url: assets?.windows },
     { name: "Android", icon: "android", format: "APK", url: assets?.android },

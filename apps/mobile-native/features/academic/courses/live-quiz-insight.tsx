@@ -5,10 +5,12 @@ import { courseQuizApi, type QuizInsightReport } from "../../../../../packages/a
 import { useProtectedInteraction } from "../../../routing/protected-interaction";
 import { TextDocumentTransport } from "./document-transport";
 import { Action, DataRow, Ink, layout } from "./ui";
+import { useAcademicCopy } from "../locale";
 
 export function QuizAnalysisAction({ quizId, courseId, totalCompleted, refresh }: {
   quizId: string; courseId: string; totalCompleted: number; refresh(): void;
 }) {
+  const localize = useAcademicCopy();
   const transport = useContext(TextDocumentTransport);
   const { canInteract, suspended } = useProtectedInteraction();
   const flight = useRef<AbortController | null>(null);
@@ -36,30 +38,31 @@ export function QuizAnalysisAction({ quizId, courseId, totalCompleted, refresh }
   }
   if (!transport?.command) return null;
   if (status === "unknown" || status === "denied") return <View style={layout.group}>
-    <Ink>{status === "denied" ? "Akses analisis tidak tersedia." : "Hasil analisis belum terkonfirmasi. Periksa analisis tersimpan."}</Ink>
-    <Action label="Muat ulang analisis" disabled={suspended} onPress={() => { if (canInteract()) { setStatus("idle"); refresh(); } }} />
+    <Ink>{status === "denied" ? localize("Akses analisis tidak tersedia.", "Analysis access is unavailable.") : localize("Hasil analisis belum terkonfirmasi. Periksa analisis tersimpan.", "Analysis results have yet to be confirmed. Check the saved analysis.")}</Ink>
+    <Action label={localize("Muat ulang analisis", "Reload analysis")} disabled={suspended} onPress={() => { if (canInteract()) { setStatus("idle"); refresh(); } }} />
   </View>;
   return <View style={layout.group}>
-    {status === "empty" ? <Ink>Belum ada pengerjaan selesai.</Ink> : null}
-    <Action label={status === "busy" ? "Menganalisis…" : "Analisis performa kuis"} disabled={suspended || !totalCompleted || status === "busy"}
+    {status === "empty" ? <Ink>{localize("Belum ada pengerjaan selesai.", "No completed attempts yet.")}</Ink> : null}
+    <Action label={status === "busy" ? localize("Menganalisis…", "Analysing…") : localize("Analisis performa kuis", "Quiz performance analysis")} disabled={suspended || !totalCompleted || status === "busy"}
       onPress={() => void analyze()} />
   </View>;
 }
 
 export function QuizInsightDetails({ report }: { report: QuizInsightReport }) {
-  const ranges: Record<string,string> = { high: "Tinggi", medium: "Sedang", low: "Rendah" };
+  const localize = useAcademicCopy();
+  const ranges: Record<string,string> = { high: localize("Tinggi", "High"), medium: localize("Sedang", "Medium"), low: localize("Rendah", "Low") };
   return <>
-    {report.misconceptions?.length ? <View style={layout.group}><Ink kind="strong">Miskonsepsi</Ink>
+    {report.misconceptions?.length ? <View style={layout.group}><Ink kind="strong">{localize("Miskonsepsi", "Misconceptions")}</Ink>
       {report.misconceptions.map((item, index) => <DataRow key={index} title={item.concept} detail={ranges[item.frequency ?? ""]}
         description={[item.description, item.targetedQuestions?.join(", ")].filter(Boolean).join("\n")} />)}</View> : null}
-    {report.teachingRecommendations?.length ? <View style={layout.group}><Ink kind="strong">Rekomendasi pengajaran</Ink>
+    {report.teachingRecommendations?.length ? <View style={layout.group}><Ink kind="strong">{localize("Rekomendasi pengajaran", "Teaching recommendations")}</Ink>
       {report.teachingRecommendations.map((item, index) => <DataRow key={index} title={item.topic} description={[item.actionItem, item.rationale].join("\n")} />)}</View> : null}
-    {report.hardestQuestionsAnalysis?.length ? <View style={layout.group}><Ink kind="strong">Soal tersulit</Ink>
+    {report.hardestQuestionsAnalysis?.length ? <View style={layout.group}><Ink kind="strong">{localize("Soal tersulit", "Hardest questions")}</Ink>
       {report.hardestQuestionsAnalysis.map((item, index) => <DataRow key={index} title={item.promptSnippet}
         detail={item.accuracyRate + "%"} description={[item.diagnosis, item.distractorTrap].join("\n")} />)}</View> : null}
-    {report.easiestQuestionsAnalysis?.length ? <View style={layout.group}><Ink kind="strong">Soal termudah</Ink>
+    {report.easiestQuestionsAnalysis?.length ? <View style={layout.group}><Ink kind="strong">{localize("Soal termudah", "Easiest questions")}</Ink>
       {report.easiestQuestionsAnalysis.map((item, index) => <DataRow key={index} title={item.promptSnippet} detail={item.accuracyRate + "%"} description={item.reason} />)}</View> : null}
-    {report.actionableNextSteps?.length ? <View style={layout.group}><Ink kind="strong">Langkah berikutnya</Ink>
+    {report.actionableNextSteps?.length ? <View style={layout.group}><Ink kind="strong">{localize("Langkah berikutnya", "Next steps")}</Ink>
       {report.actionableNextSteps.map((step, index) => <Ink key={index}>{step}</Ink>)}</View> : null}
   </>;
 }

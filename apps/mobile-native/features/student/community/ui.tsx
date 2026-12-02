@@ -10,6 +10,7 @@ import { Button } from "../../../components/Button";
 import { Input } from "../../../components/Input";
 import { Switch } from "../../../components/Switch";
 import { nativeTypography } from "../../../typography";
+import { nativeFormatLocale } from "../../../ui-format";
 import type { StudentScreenProps, StudentRequest } from "../contracts";
 
 import { useNativeAppearance, readingDensityScales, readingFontScales } from "../../../device/appearance";
@@ -36,7 +37,9 @@ export function useCommunity() {
 class CommunityError extends Error {
   constructor(readonly status: number, readonly code?: string) { super(code ?? "unavailable"); }
 }
-class OperationError extends Error {}
+class OperationError extends Error {
+  constructor(code?: string, readonly localizedMessage?: string) { super(code); }
+}
 
 export async function readJson<T>(request: StudentRequest, path: string, init?: RequestInit): Promise<T> {
   const res = await request(path, init);
@@ -55,8 +58,10 @@ export function communityPath(operation: string, query: Record<string, string | 
 export function post<T>(request: StudentRequest, operation: string, body: unknown, signal?: AbortSignal): Promise<T> {
   return readJson<T>(request, communityPath(operation), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
 }
-export function operationResult(result: { success?: boolean; ok?: boolean; message?: string; error?: string; errorCode?: string }) {
-  if (!(result.success ?? result.ok)) throw new OperationError(result.errorCode ?? result.error ?? result.message);
+export function operationResult(result: { success?: boolean; ok?: boolean; message?: string; error?: string; errorCode?: string; reason?: string; localizedError?: string }) {
+  if (!(result.success ?? result.ok)) {
+    throw new OperationError(result.errorCode ?? result.reason ?? result.error ?? result.message, result.localizedError);
+  }
 }
 
 export function useRemote<T>(path: string | null, init?: RequestInit, pollAfter?: (data: T) => number) {
@@ -122,9 +127,27 @@ export function describeError(error: unknown, tr: Translation) {
       entryYearInvalid: tr("Periksa tahun masuk.", "Check your entry year."),
       sessionExpired: tr("Sesi berakhir. Masuk kembali.", "Your session expired. Sign in again."),
       saveFailed: tr("Perubahan belum tersimpan. Coba lagi.", "Changes could not be saved. Try again."),
+      destinationResolved: tr("Diskusi tujuan sudah selesai.", "The destination discussion is resolved."),
+      LEGACY_SLOT_NO_DATE: tr("Slot tidak memiliki tanggal. Pilih slot lain.", "This slot has no date. Choose another slot."),
+      SLOT_DATE_MISMATCH: tr("Tanggal slot berubah. Perbarui jadwal.", "The slot date changed. Refresh the schedule."),
+      TUTOR_NOT_ASSIGNED: tr("Tutor tidak mengampu mata kuliah ini. Pilih slot lain.", "This tutor is not assigned to the course. Choose another slot."),
+      SLOT_COURSE_NOT_ALLOWED: tr("Slot tidak tersedia untuk mata kuliah ini. Pilih slot lain.", "This slot is unavailable for the course. Choose another slot."),
+      SLOT_TAKEN: tr("Slot sudah dipesan. Pilih slot lain.", "This slot has been booked. Choose another slot."),
+      SLOT_STARTED: tr("Slot sudah dimulai. Pilih slot lain.", "This slot has started. Choose another slot."),
+      GROUP_NO_MEETING_QUOTA: tr("Paket kelompok ini tidak mencakup sesi tutorial.", "This group's plan does not include tutorial sessions."),
+      GROUP_QUOTA_EXHAUSTED: tr("Kuota sesi kelompok sudah habis.", "This group has used all its sessions."),
+      DUPLICATE_PENDING_TICKET: tr("Tiket untuk sesi ini masih menunggu keputusan.", "A ticket for this session is awaiting a decision."),
+      "Token kelompok tidak valid": tr("Token kelompok tidak valid.", "This group token is invalid."),
+      "Anda sudah terdaftar di kelompok ini": tr("Anda sudah menjadi anggota kelompok ini.", "You already belong to this group."),
+      "Kapasitas anggota kelompok ini sudah penuh": tr("Kelompok ini sudah penuh.", "This group is full."),
+      "Masa berlaku token telah berakhir": tr("Token kelompok sudah kedaluwarsa.", "This group token has expired."),
+      "Token tidak memiliki course yang terasosiasi": tr("Token ini tidak terhubung ke mata kuliah.", "This token is not linked to a course."),
+      "Anda sudah terdaftar di semua course yang diaktifkan oleh token ini": tr("Anda sudah terdaftar di semua mata kuliah dari token ini.", "You are already enrolled in every course covered by this token."),
+      "Nama kelompok hanya dapat diganti satu kali setiap 30 hari.": tr("Nama kelompok hanya dapat diubah sekali setiap 30 hari.", "The group name can be changed once every 30 days."),
+      "Slot baru sudah diambil oleh kelompok lain": tr("Slot sudah dipesan. Pilih slot lain.", "This slot has been booked. Choose another slot."),
     };
-    return error.message && Object.hasOwn(validation, error.message)
-      ? validation[error.message as keyof typeof validation] : error.message || tr("Tindakan belum berhasil. Coba lagi.", "The action failed. Try again.");
+    if (error.message && Object.hasOwn(validation, error.message)) return validation[error.message as keyof typeof validation];
+    return error.localizedMessage ?? tr("Tindakan belum berhasil. Periksa kembali data dan akses Anda.", "Could not complete the action. Check the details and your access.");
   }
   if (error instanceof CommunityError) {
     if (error.status === 401) return tr("Sesi berakhir. Masuk kembali.", "Your session expired. Sign in again.");
@@ -293,7 +316,7 @@ export function isHttps(url: string) {
 export function dateLabel(value: string, locale: string, includeTime = false) {
   const date = new Date(value.length === 10 ? `${value}T00:00:00+07:00` : value);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "id-ID", {
+  return new Intl.DateTimeFormat(nativeFormatLocale(locale), {
     dateStyle: "medium", ...(includeTime ? { timeStyle: "short" } : {}), timeZone: "Asia/Jakarta",
   }).format(date);
 }

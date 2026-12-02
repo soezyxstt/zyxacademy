@@ -1,9 +1,10 @@
+import { AdminLoadingStatus } from "@/components/admin/loading-status";
 import { CourseLoadingHeader } from "@/components/admin/course-detail/course-loading-header";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function CourseFlashcardsLoading() {
   return (
-    <div role="status" aria-label="Memuat" className="min-w-0 space-y-(--compact-gap)">
+    <AdminLoadingStatus className="min-w-0 space-y-(--compact-gap)">
       <CourseLoadingHeader />
       <div className="flex flex-wrap items-center gap-2">
         <Skeleton className="size-9" />
@@ -21,6 +22,6 @@ export default function CourseFlashcardsLoading() {
           </div>
         ))}
       </div>
-    </div>
+    </AdminLoadingStatus>
   );
 }

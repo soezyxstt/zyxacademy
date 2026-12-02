@@ -120,6 +120,8 @@ Optional `uiSpec` and SSE `data-ui` events extend the existing text/canvas flow.
 
 Ops AI's internal `render_response_ui` tool returns a safe response spec to the web stream. It executes no domain mutation and adds no public MCP tool or scope. Citations, work traces and action proposals keep their existing authority and confirmation paths. This repository contract does not establish deployment or native renderer support.
 
+Authenticated web and native admin chat requests send the selected interface language as an optional `responseLanguage` of `id` or `en`. Ops AI uses it for generated responses, follow-ups, session titles, work traces, and browser bridge summaries. The default for requests without a language is Indonesian. Exact operation IDs, schemas, source text, and approval bindings keep their original values.
+
 ## 6. Assessment, Coding, Discussions, and Scheduling
 
 - **Assessments**: Canonical `soal`, `asesmen`, `percobaan_asesmen`, and `jawaban_murid` with compatibility projections (`quiz_templates`, `student_quiz_attempts`). Timed quizzes accept timeout/late submissions and cap recorded duration at `timeLimitSeconds`; untimed quizzes omit deadlines.

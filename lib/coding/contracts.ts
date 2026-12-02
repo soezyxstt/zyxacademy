@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { normalizeLocale } from "../i18n/locale";
+import { englishPresentationText, preservesPresentationNotation } from "../materials/content-translations";
+import { validStudyMarkdownTranslation } from "../study/presentation";
 
 const id = z.string().trim().min(1).max(160);
 export const pythonSourceSchema = z.string().max(64_000);
@@ -25,7 +28,23 @@ export const codingProblemPublicSchema = codingLocatorSchema.extend({
   publicTests: z.array(codingTestSchema).max(50),
   limits: runtimeLimitsSchema,
 }).strict();
+export const codingProblemTranslationsSchema = z.object({
+  en: z.object({
+    title: englishPresentationText.pipe(z.string().max(300)).optional(),
+    prompt: englishPresentationText.pipe(z.string().max(16_000)).optional(),
+    learningObjectives: z.array(englishPresentationText.pipe(z.string().max(1_000)).nullable()).min(1).max(20).optional(),
+  }).strict().refine(
+    ({ title, prompt, learningObjectives }) => Boolean(title || prompt || learningObjectives?.some(Boolean)),
+    "Supply at least one English field",
+  ),
+}).strict();
+
+function promptFences(value: string) {
+  return value.match(/^[ \t]*(?:`{3,}|~{3,})[^\r\n]*/gm) ?? [];
+}
+
 export const codingProblemPrivateSchema = codingProblemPublicSchema.extend({
+  translations: codingProblemTranslationsSchema.optional(),
   referenceSolution: pythonSourceSchema.min(1),
   solutionExplanation: z.string().min(1).max(16_000),
   privateTests: z.array(codingTestSchema).max(50),
@@ -35,6 +54,20 @@ export const codingProblemPrivateSchema = codingProblemPublicSchema.extend({
     diagnosticQuestion: z.string().min(1).max(1_000),
   }).strict()).max(30),
 }).superRefine((problem, ctx) => {
+  const english = problem.translations?.en;
+  if (english?.title && !preservesPresentationNotation(problem.title, english.title)) {
+    ctx.addIssue({ code: "custom", path: ["translations", "en", "title"], message: "English title must preserve source math and code." });
+  }
+  if (english?.prompt && (!preservesPresentationNotation(problem.prompt, english.prompt)
+    || JSON.stringify(promptFences(problem.prompt)) !== JSON.stringify(promptFences(english.prompt))
+    || !validStudyMarkdownTranslation(problem.prompt, english.prompt))) {
+    ctx.addIssue({ code: "custom", path: ["translations", "en", "prompt"], message: "English prompt must preserve source math, code and links." });
+  }
+  const objectives = english?.learningObjectives;
+  if (objectives && (objectives.length !== problem.learningObjectives.length || objectives.some((objective, index) =>
+    objective !== null && !preservesPresentationNotation(problem.learningObjectives[index], objective)))) {
+    ctx.addIssue({ code: "custom", path: ["translations", "en", "learningObjectives"], message: "English objectives must match source order and preserve math and code." });
+  }
   const tests = [...problem.publicTests, ...problem.privateTests];
   if (tests.length > 20 || tests.length * problem.limits.timeoutMs > 25_000) ctx.addIssue({ code: "custom", message: "Total test execution budget exceeds 25 seconds" });
   if (!tests.length) ctx.addIssue({ code: "custom", message: "At least one test is required" });
@@ -84,12 +117,14 @@ export type CodingEvaluation = z.infer<typeof codingEvaluationSchema>;
 export type RuntimeLimits = z.infer<typeof runtimeLimitsSchema>;
 
 // Explicit projection prevents reference solutions and private tests reaching a client.
-export function toPublicCodingProblem(input: CodingProblemPrivate): CodingProblemPublic {
+export function toPublicCodingProblem(input: CodingProblemPrivate, locale?: string): CodingProblemPublic {
   const problem = codingProblemPrivateSchema.parse(input);
+  const english = normalizeLocale(locale) === "en" ? problem.translations?.en : undefined;
   return codingProblemPublicSchema.parse({
     problemId: problem.problemId, version: problem.version, courseId: problem.courseId,
-    language: problem.language, title: problem.title, prompt: problem.prompt,
-    learningObjectives: problem.learningObjectives, starterCode: problem.starterCode,
+    language: problem.language, title: english?.title ?? problem.title, prompt: english?.prompt ?? problem.prompt,
+    learningObjectives: problem.learningObjectives.map((objective, index) => english?.learningObjectives?.[index] ?? objective),
+    starterCode: problem.starterCode,
     publicTests: problem.publicTests, limits: problem.limits,
   });
 }

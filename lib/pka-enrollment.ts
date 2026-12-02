@@ -9,7 +9,7 @@ import { getSemesterEndDate } from "@/lib/utils";
 import { PKA_COURSE_ID } from "@/lib/pka-config";
 import { sendToUser } from "@/lib/notifications/send";
 import { pkaAnnouncementPayload, pkaSchedulePayload } from "@/lib/notifications/templates";
-import { pkaAnnouncementEmailHtml, pkaAnnouncementEmailSubject, pkaScheduleEmailSubject, scheduleEmailHtml } from "@/lib/pka-email-template";
+import { renderPkaAnnouncementEmail, pkaScheduleEmailSubject, scheduleEmailHtml } from "@/lib/pka-email-template";
 import { dualWriteEnrollment } from "@/lib/migrasi/repository-kompatibilitas";
 import { sendOptionalEmail } from "@/lib/email-preferences/send";
 
@@ -103,12 +103,9 @@ export async function ensurePkaEnrollment(userId: string, notify = true): Promis
       sendOptionalEmail({
         userId,
         category: "course_updates",
-        render: (locale) => ({
-          subject: pkaAnnouncementEmailSubject(ann.title, locale),
-          html: pkaAnnouncementEmailHtml(ann.title, ann.body, locale),
-        }),
+        render: locale => renderPkaAnnouncementEmail(ann, locale),
       }),
-      sendToUser(userId, pkaAnnouncementPayload(ann.title, ann.body, `/courses/${PKA_COURSE_ID}`)),
+      sendToUser(userId, pkaAnnouncementPayload(ann.title, ann.body, `/courses/${PKA_COURSE_ID}`, ann.translations)),
     );
   }
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
+
 import { useState } from "react";
 import { AlertCircle, ZoomIn } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -18,6 +20,7 @@ type QuestionImageProps = {
  * Includes defensive fallback on load failure and click-to-zoom dialog.
  */
 export function QuestionImage({ src, alt, className, showCaption = true }: QuestionImageProps) {
+  const t = useTranslations("ui.questionImage");
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [isZoomOpen, setIsZoomOpen] = useState(false);
 
@@ -34,7 +37,7 @@ export function QuestionImage({ src, alt, className, showCaption = true }: Quest
         )}
       >
         <AlertCircle className="size-4 shrink-0 text-status-warning" />
-        <span>Gambar tidak dapat dimuat{alt ? `: ${alt}` : ""}</span>
+        <span>{alt ? t("loadNamedFailed", { name: alt }) : t("loadFailed")}</span>
       </div>
     );
   }
@@ -46,7 +49,7 @@ export function QuestionImage({ src, alt, className, showCaption = true }: Quest
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={cleanSrc}
-            alt={alt || "Diagram soal"}
+            alt={alt || t("diagram")}
             ref={(image) => { if (image?.complete && image.naturalWidth === 0) setFailedSrc(cleanSrc); }}
             loading="lazy"
             decoding="async"
@@ -57,7 +60,7 @@ export function QuestionImage({ src, alt, className, showCaption = true }: Quest
           <button
             type="button"
             onClick={() => setIsZoomOpen(true)}
-            aria-label="Perbesar gambar diagram"
+            aria-label={t("zoom")}
             className="absolute bottom-2 right-2 flex size-7 items-center justify-center rounded-lg bg-background/80 text-foreground shadow-xs opacity-0 backdrop-blur-xs transition-opacity group-hover:opacity-100 hover:bg-background focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ZoomIn className="size-3.5" />
@@ -73,13 +76,13 @@ export function QuestionImage({ src, alt, className, showCaption = true }: Quest
       <Dialog open={isZoomOpen} onOpenChange={setIsZoomOpen}>
         <DialogContent className="max-w-4xl p-2 sm:p-4 bg-card border-border overflow-hidden">
           <DialogTitle className="sr-only">
-            {alt && alt.trim() ? alt.trim() : "Diagram soal diperbesar"}
+            {alt && alt.trim() ? alt.trim() : t("zoomed")}
           </DialogTitle>
           <div className="flex flex-col items-center justify-center p-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={cleanSrc}
-              alt={alt || "Diagram soal diperbesar"}
+              alt={alt || t("zoomed")}
               onError={() => setFailedSrc(cleanSrc)}
               className="max-h-[80vh] w-auto max-w-full rounded-lg object-contain"
             />

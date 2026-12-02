@@ -28,7 +28,7 @@ export async function processAssessmentPublication(input: { kind: "quiz" | "tryo
   return;
  }
  await notifyCoursePublicationBestEffort({
-  ...input, title: record.title,
+  ...input, title: record.title, titleEn: record.titleEn,
   url: `/courses/${encodeURIComponent(input.courseId)}/${input.kind}/${encodeURIComponent(input.id)}`,
  });
 }

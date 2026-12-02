@@ -1,3 +1,4 @@
+import { nativeFormatLocale } from "../../../ui-format";
 import { useEffect, useRef, useState } from "react";
 import type { ExpoAndroidRelease } from "../../../../../packages/native-session/expo-android-update";
 import { getAndroidUpdateDevice, type AndroidUpdateResult } from "../../../device/android-update";
@@ -74,7 +75,7 @@ export function AppUpdatePanel() {
     }
   }
 
-  const size = release ? new Intl.NumberFormat(session.locale, { maximumFractionDigits: 1 }).format(release.bytes / (1024 * 1024)) : "";
+  const size = release ? new Intl.NumberFormat(nativeFormatLocale(session.locale), { maximumFractionDigits: 1 }).format(release.bytes / (1024 * 1024)) : "";
   return <>
     <Copy kind="heading">{tr("Versi aplikasi", "App version")}</Copy>
     <Copy kind="muted">{device.installed.version} ({device.installed.versionCode})</Copy>

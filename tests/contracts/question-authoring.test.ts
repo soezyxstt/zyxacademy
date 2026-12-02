@@ -10,7 +10,29 @@ const {
 } = await import("@/lib/question-authoring-contract");
 const { parseQuestionsMarkdown, validateExtractedQuestion } = await import("@/lib/question-markdown");
 
+const { normalizeQuestionBankDraft, parseQuestionBankDraftJson } = await import("@/lib/authoring/question-bank-draft");
+const { validateCanonicalQuestionBatch } = await import("@/lib/question-authoring");
+
 describe("canonical question authoring contract", () => {
+  it("keeps the English overlay through draft normalization and rejects misaligned options in validation", async () => {
+    const draft = parseQuestionBankDraftJson(JSON.stringify({
+      schemaVersion: "question-bank-draft.v2", draftId: "draft",
+      questions: [{
+        id: "question", difficulty: "easy", questionType: "multiple_choice",
+        prompt: "Di mana bendanya?", options: ["Di atas", "Di bawah"], correctIndices: [0],
+        explanation: "Benda ada di bagian atas.",
+        english: { prompt: "Where is the object?", options: ["Above"] },
+        ideaLinks: [{ ideaId: "idea", weight: 1, role: "primary" }],
+      }],
+    }));
+    if (!draft.success) throw new Error(JSON.stringify(draft.issues));
+    const normalized = normalizeQuestionBankDraft(draft.data);
+    expect(normalized.items[0].question.english).toEqual({ prompt: "Where is the object?", options: ["Above"] });
+    await expect(validateCanonicalQuestionBatch({
+      courseId: "course", items: normalized.items, reviewStatus: "generated",
+    })).rejects.toMatchObject({ code: "QUESTION_AUTHORING_INVALID_ENGLISH" });
+  });
+
   it("parses the current Markdown sample with an explicit question type", () => {
     const questions = parseQuestionsMarkdown(`
 ## Soal 1

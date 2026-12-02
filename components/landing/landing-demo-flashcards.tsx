@@ -8,21 +8,6 @@ import { LandingVisible } from "@/components/landing/landing-visible";
 import { FlashcardDemo, type FlashcardDemoCard } from "@/components/landing/demo/flashcard-demo";
 import { getTranslations } from "@/lib/i18n/server";
 
-const cards: FlashcardDemoCard[] = [
- {
- id: "sinx",
- front: <MathText>{"Turunan dari $\\sin x$?"}</MathText>,
- back: <MathText>{"$\\cos x$"}</MathText>,
- note: <MathText>{"Ingat siklusnya: $\\sin \\to \\cos \\to -\\sin \\to -\\cos$."}</MathText>,
- },
- {
- id: "chain",
- front: <MathText>{"Aturan rantai: $(f \\circ g)'(x) = \\;?$"}</MathText>,
- back: <MathText>{"$f'(g(x)) \\cdot g'(x)$"}</MathText>,
- note: <>Turunkan fungsi luar, lalu kalikan turunan fungsi dalam.</>,
- },
-];
-
 async function StreakStrip() {
  const t = await getTranslations("marketing");
  const week = [
@@ -66,6 +51,20 @@ async function StreakStrip() {
 
 export async function LandingDemoFlashcards() {
  const t = await getTranslations("marketing");
+ const cards: FlashcardDemoCard[] = [
+  {
+   id: "sinx",
+   front: <MathText>{t("home.flashcardSineFront")}</MathText>,
+   back: <MathText>{"$\\cos x$"}</MathText>,
+   note: <MathText>{t("home.flashcardSineNote")}</MathText>,
+  },
+  {
+   id: "chain",
+   front: <MathText>{t("home.flashcardChainFront")}</MathText>,
+   back: <MathText>{"$f'(g(x)) \\cdot g'(x)$"}</MathText>,
+   note: t("home.flashcardChainNote"),
+  },
+ ];
  return (
  <SectionContainer className="bg-background" aria-labelledby="landing-flashcards-heading">
  <div className="grid min-w-0 items-center gap-section-sm lg:grid-cols-2 lg:gap-marketing-section">

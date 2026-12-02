@@ -25,6 +25,7 @@ describe("student course access surface contract", () => {
     const list = source("app/(student)/courses/[id]/material/page.tsx");
     const detail = source("app/(student)/courses/[id]/material/[materialId]/page.tsx");
     const route = source("app/api/courses/[id]/diktats/[diktatId]/pdf/route.ts");
+    const pdfPath = source("lib/student/diktat-pdf.ts");
 
     expect(utils).toContain('eq(diktats.status, "ready")');
     expect(utils).toContain("/api/courses/${encodeURIComponent(courseId)}/diktats/${encodeURIComponent(d.id)}/pdf");
@@ -32,10 +33,14 @@ describe("student course access surface contract", () => {
     const listReadModel = source("lib/student/course-material-list.ts");
     expect(list).toContain('import { loadCourseMaterialData } from "@/lib/student/course-material-list"');
     expect(listReadModel).toContain('eq(diktats.status, "ready")');
-    expect(listReadModel).toContain("/api/courses/${encodeURIComponent(id)}/diktats/${encodeURIComponent(d.id)}/pdf");
+    expect(listReadModel).toContain("courseDiktatPdfPath(id, d.id, canDownloadDiktat)");
+    expect(listReadModel).toContain('courseDiktatPdfPath(id, diktat.id, canDownloadDiktat, diktat.englishPdf ? "en" : "id")');
+    expect(pdfPath).toContain("/api/courses/${encodeURIComponent(courseId)}/diktats/${encodeURIComponent(diktatId)}/pdf");
+    expect(pdfPath).toContain('if (language === "en") params.set("language", "en")');
     expect(detail).toContain('eq(diktats.status, "ready")');
     expect(route).toContain('eq(diktats.status, "ready")');
     expect(route).toContain('eq(diktats.courseId, compatibilityCourseId)');
+    expect(route).toContain('eq(diktatMateri.mataKuliahId, course.canonicalId)');
   });
 
   test("uses the same server-approved Free quiz IDs at the client boundary", () => {
@@ -79,7 +84,9 @@ describe("student course access surface contract", () => {
   test("does not serialize answer keys into an active quiz player", () => {
     const page = source("app/(student)/courses/[id]/quiz/[quizId]/page.tsx");
     const activeBlock = page.slice(page.indexOf("if (targetAttempt?.status === \"in_progress\")"), page.indexOf("// Unified State"));
-    expect(activeBlock).toContain("questions: (targetAttemptSnapshot!.questionsSnapshot");
+    expect(activeBlock).toContain("const questions = records(targetAttemptSnapshot!.questionsSnapshot)");
+    expect(activeBlock).toContain("const { id, type, prompt, options } = projectQuestion(raw, locale)");
+    expect(activeBlock).toContain("return { id, order: idx + 1, type, prompt, options, ...normalizeQuestionProvenance(raw) }");
     expect(activeBlock).not.toContain("correct_indices");
     expect(activeBlock).not.toContain("correctIndex");
   });

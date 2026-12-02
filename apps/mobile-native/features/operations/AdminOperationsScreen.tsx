@@ -38,7 +38,7 @@ export function AdminOperationsScreen(props: AdminOperationsScreenProps) {
     openFormAttachment: connectFormAttachment(session),
     pickFormImage: connectFormImagePicker(session),
     pickMediaFile: connectMediaFilePicker(session),
-    evaluation: createEvaluationRequest(session),
+    evaluation: createEvaluationRequest(session, context.locale),
     astFiles: connectAstFiles(session, context.locale),
     monitoring: createSessionMonitoringReader(session, context.locale),
     actions: createSessionMonitoringActions(session),

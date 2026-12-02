@@ -10,7 +10,7 @@ export default function NotFound() {
   const t = useTranslations("core");
   return (
     <>
-      <title>Waduh, Halaman Nggak Ketemu! · Zyx Academy</title>
+      <title>{`${t("error.notFound")} · Zyx Academy`}</title>
       <div className="relative min-h-[calc(100vh-3.5rem)] md:min-h-[calc(100vh-4rem)] flex flex-col items-center justify-center text-center px-4 py-12 overflow-hidden">
         {/* Background Ornaments */}
         <PageOrnaments variant="plans" />

@@ -11,7 +11,7 @@ export function operationsAccountKey(session: NativeSessionTransport, context: N
   return JSON.stringify([session.scope.origin, context.accountId, context.sessionId, context.locale]);
 }
 
-export function createEvaluationRequest(session: NativeSessionTransport): EvaluationRequest {
+export function createEvaluationRequest(session: NativeSessionTransport, locale: "id" | "en" = "id"): EvaluationRequest {
   return async <Data>(path: string, options: Parameters<EvaluationRequest>[1] = {}) => {
     const method = options.method ?? "GET";
     const response = await session.request(path, {
@@ -23,7 +23,7 @@ export function createEvaluationRequest(session: NativeSessionTransport): Evalua
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     });
     try {
-      if (!response.ok) throw Object.assign(new Error("Permintaan evaluasi gagal."), { status: response.status });
+      if (!response.ok) throw Object.assign(new Error(locale === "en" ? "The evaluation request failed." : "Permintaan evaluasi gagal."), { status: response.status });
       const data = response.status === 204 ? undefined : await response.json();
       session.assertCurrent();
       return data as Data;

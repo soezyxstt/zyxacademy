@@ -1,5 +1,9 @@
+import { studyMarkdown, studyText } from "@/lib/study/presentation";
+import { courseDiktatPdfPath } from "@/lib/student/diktat-pdf";
+import type { Locale } from "@/lib/i18n/locale";
 import type { Metadata } from "next";
 import { cache, Suspense } from "react";
+import { resolveCanonicalReadingRevision } from "@/lib/student/canonical-reading-revision";
 import { resolveChapterReadingAlias } from "@/lib/authoring/chapter-migration-aliases";
 import { notFound, redirect } from "next/navigation";
 import { Lock } from "lucide-react";
@@ -8,7 +12,7 @@ import { MaterialViewer } from "@/components/course/material-viewer";
 import { MaterialReaderContentSkeleton } from "@/components/course/course-skeletons";
 import { Reveal } from "@/components/ui/reveal";
 import { TranslatedText } from "@/components/i18n/translated-text";
-import { getTranslations } from "@/lib/i18n/server";
+import { getAppLocale, getTranslations } from "@/lib/i18n/server";
 import { StructuredArticleReader } from "@/components/course/structured-article-reader";
 import { EnrollmentForm } from "@/components/enrollment-form";
 import { createMetadata } from "@/lib/site";
@@ -41,6 +45,7 @@ async function fetchMaterial(
   course: NonNullable<Awaited<ReturnType<typeof getCourse>>>,
   canDownloadDiktat: boolean,
   access: NonNullable<Awaited<ReturnType<typeof getStudentCourseAccess>>>,
+  locale: Locale,
 ): Promise<CourseMaterial | undefined> {
   const staticMat = getMaterial(courseId, materialId);
   if (staticMat) return staticMat;
@@ -95,11 +100,11 @@ async function fetchMaterial(
     return trimmed;
   }
 
-  const canonicalProduct = await getCanonicalPublishedTextProduct(courseId, materialId);
+  const canonicalProduct = await getCanonicalPublishedTextProduct(courseId, materialId, locale);
   if (canonicalProduct) {
     const isDiktat = canonicalProduct.productType === "diktat";
     const downloadUrl = (isDiktat && canonicalProduct.fileKey)
-      ? `/api/courses/${encodeURIComponent(courseId)}/diktats/${encodeURIComponent(canonicalProduct.id)}/pdf${canDownloadDiktat ? "?download=1" : ""}`
+      ? courseDiktatPdfPath(courseId, canonicalProduct.id, canDownloadDiktat, canonicalProduct.pdfLanguage)
       : undefined;
 
     return {
@@ -123,13 +128,13 @@ async function fetchMaterial(
   // Resolve independent compatibility sources together, but consume them in
   // their existing priority order. AI sections are loaded only as a last resort.
   const [diktatResult, webMaterialResult, courseMaterialResult] = await Promise.allSettled([
-    db.select({ id: diktats.id, title: diktats.title, fileUrl: diktats.fileUrl, chapterIds: diktats.chapterIds })
+    db.select({ id: diktats.id, title: diktats.title, translations: diktats.translations, fileUrl: diktats.fileUrl, chapterIds: diktats.chapterIds })
       .from(diktats)
       .where(and(eq(diktats.id, materialId), eq(diktats.courseId, compatibilityCourseId), eq(diktats.status, "ready")))
       .limit(1),
     db.select({
       id: websiteMaterials.id,
-      title: websiteMaterials.title,
+      title: websiteMaterials.title, translations: websiteMaterials.translations,
       status: websiteMaterials.status,
       chapterId: websiteMaterials.chapterId,
     }).from(websiteMaterials)
@@ -137,7 +142,7 @@ async function fetchMaterial(
       .limit(1),
     db.select({
       id: courseMaterials.id,
-      title: courseMaterials.title,
+      title: courseMaterials.title, translations: courseMaterials.translations,
       type: courseMaterials.type,
       subcategory: courseMaterials.subcategory,
       year: courseMaterials.year,
@@ -157,7 +162,7 @@ async function fetchMaterial(
       return {
         id: diktatRecord.id,
         courseId,
-        title: diktatRecord.title,
+        title: studyText(locale, diktatRecord.title, diktatRecord.translations, "title"),
         kind: "pdf",
         docCategory: "diktat",
         fileSize: "PDF File",
@@ -182,18 +187,18 @@ async function fetchMaterial(
     // Drafts must never be reachable by direct URL ; fall through to 404.
     if (webMatRecord && webMatRecord.status === "published") {
       const [body] = canAccessCourseContent(access.policy, "article", [webMatRecord.chapterId])
-        ? await db.select({ canonicalMarkdown: websiteMaterials.canonicalMarkdown }).from(websiteMaterials)
+        ? await db.select({ canonicalMarkdown: websiteMaterials.canonicalMarkdown, translations: websiteMaterials.translations }).from(websiteMaterials)
             .where(and(eq(websiteMaterials.id, materialId), eq(websiteMaterials.courseId, compatibilityCourseId), eq(websiteMaterials.status, "published"), eq(websiteMaterials.chapterId, webMatRecord.chapterId))).limit(1)
         : [];
       return {
         id: webMatRecord.id,
         source: "website_material",
         courseId,
-        title: webMatRecord.title,
+        title: studyText(locale, webMatRecord.title, webMatRecord.translations, "title"),
         kind: "article" as const,
         docCategory: "materi" as const,
         fileSize: "Disusun otomatis",
-        body: body?.canonicalMarkdown,
+        body: body ? studyMarkdown(locale, body.canonicalMarkdown, body.translations, "contentMarkdown") : undefined,
         completed: await completionPromise,
         isPastYear: false,
         isPreview: true,
@@ -221,7 +226,7 @@ async function fetchMaterial(
       return {
         id: matRecord.id,
         courseId,
-        title: matRecord.title,
+        title: studyText(locale, matRecord.title, matRecord.translations, "title"),
         kind: "pdf",
         docCategory,
         subcategory: matRecord.subcategory,
@@ -245,7 +250,7 @@ async function fetchMaterial(
         eq(aiMaterialInstances.courseId, compatibilityCourseId),
         notLike(aiMaterialInstances.title, "[DRAF]%"),
       ),
-      columns: { id: true, title: true, chapterIds: true },
+      columns: { id: true, title: true, translations: true, chapterIds: true },
     });
 
     if (dbMaterial) {
@@ -269,7 +274,7 @@ async function fetchMaterial(
       return {
         id: dbMaterial.id,
         courseId,
-        title: dbMaterial.title.replace(/^\[DRAF\]\s*/, ""),
+        title: studyText(locale, dbMaterial.title.replace(/^\[DRAF\]\s*/, ""), dbMaterial.translations, "title"),
         kind: "article",
         docCategory: "materi",
         fileSize: "Disusun otomatis",
@@ -336,21 +341,21 @@ async function MaterialDetailContent({
   searchParams?: Props["searchParams"];
   course: NonNullable<Awaited<ReturnType<typeof getCourse>>>;
 }) {
-  const access = await getStudentCourseAccess(studentId, id);
+  const [access, locale] = await Promise.all([getStudentCourseAccess(studentId, id), getAppLocale()]);
   if (!access) notFound();
 
   // Check the canonical association before loading article blocks or markdown.
   const canonicalCourseId = access.policy.canonicalCourseId;
   if (canonicalCourseId) {
     const [articleRows, diktatRows] = await Promise.all([
-      db.select({ title: artikel.title, chapterId: artikel.babId, examScope: artikel.examScope }).from(artikel)
+      db.select({ title: artikel.title, translations: artikel.translations, chapterId: artikel.babId, examScope: artikel.examScope }).from(artikel)
         .where(and(eq(artikel.mataKuliahId, canonicalCourseId), eq(artikel.status, "published"), or(eq(artikel.id, materialId), eq(artikel.slug, materialId)))).limit(1),
-      db.select({ title: diktatMateri.title, chapterId: diktatMateri.babId, examScope: diktatMateri.examScope }).from(diktatMateri)
+      db.select({ title: diktatMateri.title, translations: diktatMateri.translations, chapterId: diktatMateri.babId, examScope: diktatMateri.examScope }).from(diktatMateri)
         .where(and(eq(diktatMateri.mataKuliahId, canonicalCourseId), eq(diktatMateri.status, "published"), eq(diktatMateri.id, materialId))).limit(1),
     ]);
     const product = articleRows[0] ?? diktatRows[0];
     if (product && !canAccessCourseContent(access.policy, articleRows[0] ? "article" : "diktat", product.examScope?.chapterIds ?? [product.chapterId])) {
-      return <MaterialLocked id={id} course={course} title={product.title} />;
+      return <MaterialLocked id={id} course={course} title={studyText(locale, product.title, product.translations, "title")} />;
     }
   }
   const canonicalArticle = await getReaderArticle(id, materialId, studentId);
@@ -371,10 +376,14 @@ async function MaterialDetailContent({
   }
 
   // 2. Canonical text and legacy compatibility fallback
-  const material = await fetchMaterial(id, materialId, studentId, course, Boolean(access.policy.capabilities.canDownloadDiktat), access);
+  const material = await fetchMaterial(id, materialId, studentId, course, Boolean(access.policy.capabilities.canDownloadDiktat), access, locale);
   if (!material) {
-    const target = canonicalCourseId && await resolveChapterReadingAlias(canonicalCourseId, materialId,
-      ({kind, chapterId}) => canAccessCourseContent(access.policy, kind, [chapterId]));
+    const target = canonicalCourseId && (
+      await resolveChapterReadingAlias(canonicalCourseId, materialId,
+        ({ kind, chapterId }) => canAccessCourseContent(access.policy, kind, [chapterId]))
+      ?? await resolveCanonicalReadingRevision(canonicalCourseId, materialId,
+        (kind, chapterIds) => canAccessCourseContent(access.policy, kind, chapterIds))
+    );
     if (target) {
       const section = (await searchParams)?.section;
       const suffix = typeof section === "string" && section.length > 0 && section.length <= 256

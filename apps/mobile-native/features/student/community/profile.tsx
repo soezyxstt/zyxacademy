@@ -1,3 +1,4 @@
+import { nativeFormatLocale } from "../../../ui-format";
 import { useState } from "react";
 import { View } from "react-native";
 import { getMajorsForFaculty, ITB_FACULTIES } from "../../../../../packages/student-community/itb-academic-data";
@@ -65,7 +66,8 @@ export function ProfileScreen() {
 }
 
 function ProfileOverview({ profile }: { profile: Profile }) {
-  const { tr, navigate } = useCommunity();
+  const { tr, navigate, session } = useCommunity();
+  const number = new Intl.NumberFormat(nativeFormatLocale(session.locale));
   const name = profile.customization?.settings.displayName || profile.account.name;
   const academic = [profile.account.faculty, profile.account.major, profile.account.entryYear].filter(Boolean).join(" · ");
   return <>
@@ -75,10 +77,10 @@ function ProfileOverview({ profile }: { profile: Profile }) {
     </View></View>
     {profile.summary && <RankSummary summary={profile.summary} />}
     {profile.stats && <Rows>
-      <Row title={tr("Kelas aktif", "Active classes")} aside={String(profile.courses.length)} />
-      <Row title={tr("Materi selesai", "Completed materials")} aside={String(profile.stats.completedMaterials)} />
-      <Row title={tr("Ujian selesai", "Completed exams")} aside={String(profile.stats.completedExams)} />
-      {profile.stats.averageScore !== null && <Row title={tr("Nilai rata-rata", "Average score")} aside={String(profile.stats.averageScore)} />}
+      <Row title={tr("Kelas aktif", "Active classes")} aside={number.format(profile.courses.length)} />
+      <Row title={tr("Materi selesai", "Completed materials")} aside={number.format(profile.stats.completedMaterials)} />
+      <Row title={tr("Ujian selesai", "Completed exams")} aside={number.format(profile.stats.completedExams)} />
+      {profile.stats.averageScore !== null && <Row title={tr("Nilai rata-rata", "Average score")} aside={number.format(profile.stats.averageScore)} />}
     </Rows>}
     {profile.customization && <>
       <Copy kind="heading">{tr("Papan lencana", "Badge board")}</Copy>
@@ -169,7 +171,8 @@ export function ProfileEditorScreen() {
 }
 
 function PublicProfile({ profile, reload }: { profile: PublicStudentProfile; reload(): void }) {
-  const { tr, request } = useCommunity();
+  const { tr, request, session } = useCommunity();
+  const number = new Intl.NumberFormat(nativeFormatLocale(session.locale));
   const [confirmation, setConfirmation] = useState<"block" | "report" | null>(null);
   const [reason, setReason] = useState<"harassment" | "impersonation" | "inappropriate" | "other">("other");
   const action = useOperation();
@@ -182,9 +185,9 @@ function PublicProfile({ profile, reload }: { profile: PublicStudentProfile; rel
     <View style={styles.actions}><Avatar name={profile.displayName} uri={profile.avatarUrl} /><View style={styles.rowBody}>
       <Copy kind="heading">{profile.displayName}</Copy>
       <Copy kind="muted">{[profile.faculty, profile.major, profile.rankKey].filter(Boolean).join(" · ")}</Copy>
-      {profile.baseXpMicro !== null && <Copy>{profile.baseXpMicro / 1e6} XP</Copy>}
+      {profile.baseXpMicro !== null && <Copy>{number.format(profile.baseXpMicro / 1e6)} XP</Copy>}
     </View></View>
-    <Copy kind="muted">{profile.followerCount} {tr("pengikut", "followers")} · {profile.followingCount} {tr("mengikuti", "following")}</Copy>
+    <Copy kind="muted">{number.format(profile.followerCount)} {tr("pengikut", profile.followerCount === 1 ? "follower" : "followers")} · {number.format(profile.followingCount)} {tr("mengikuti", "following")}</Copy>
     <BadgeRows collectedOnly badges={profile.earnedBadges.filter(badge => profile.featuredBadgeIds.includes(badge.family)).map(badge => ({
       family: badge.family as Parameters<typeof BadgeRows>[0]["badges"][number]["family"], tier: badge.tier, count: badge.tier, nextThreshold: null,
     }))} />

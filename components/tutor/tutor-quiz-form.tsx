@@ -1,5 +1,6 @@
 "use client";
 
+import { AssessmentEnglishTitleField } from "@/components/course/assessment-english-fields";
 import { useState, useMemo, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -40,7 +41,7 @@ import { MathText } from "@/components/course/math-text";
 import { formatDatetimeLocal } from "@/lib/date-utils";
 import { cn } from "@/lib/utils";
 import { saveQuizTemplateAction } from "@/app/actions/tutor-management";
-import { useAppLocale, useTranslations } from "@/lib/i18n/client";
+import { useTranslations } from "@/lib/i18n/client";
 import {
   useHideMobileBottomNav,
   useMobileTopNav,
@@ -66,6 +67,7 @@ export interface InitialQuizData {
   id?: string;
   courseId: string;
   title: string;
+  titleEn?: string | null;
   category: "daily" | "weekly" | "chapter" | "premium";
   visibility: "free" | "paid";
   status?: "draft" | "published";
@@ -114,7 +116,7 @@ export function TutorQuizForm({
   isEdit = false,
 }: TutorQuizFormProps) {
   const t = useTranslations("tutor.quizForm");
-  const { locale } = useAppLocale();
+  const pagination = useTranslations("tutor.pagination");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [publishPending, setPublishPending] = useState(false);
@@ -124,6 +126,7 @@ export function TutorQuizForm({
 
   // Basic Form States
   const [title, setTitle] = useState(initialData?.title || "");
+  const [titleEn, setTitleEn] = useState(initialData?.titleEn ?? "");
   const [category, setCategory] = useState<"daily" | "weekly" | "chapter" | "premium">(
     initialData?.category || "weekly"
   );
@@ -318,6 +321,7 @@ export function TutorQuizForm({
 
     const payload = {
       title: title.trim(),
+      titleEn: titleEn.trim() || null,
       category,
       visibility,
       timeLimitSeconds: hasGlobalTimeLimit && timeLimitMinutes ? Number(timeLimitMinutes) * 60 : null,
@@ -525,6 +529,7 @@ export function TutorQuizForm({
                       className="mt-1 rounded-lg border-border font-medium text-body-sm"
                     />
                   </div>
+                  <AssessmentEnglishTitleField value={titleEn} onChange={setTitleEn} />
 
                   <div className="grid grid-cols-1 gap-(--compact-gap) md:grid-cols-2">
                     <div>
@@ -992,26 +997,26 @@ export function TutorQuizForm({
                 })}
               </div>
               {questionPageCount > 1 && (
-                <nav aria-label={locale === "id" ? "Halaman bank soal" : "Question bank pages"} className="flex flex-wrap items-center justify-end gap-2">
+                <nav aria-label={pagination("questionBank")} className="flex flex-wrap items-center justify-end gap-2">
                   <TooltipProvider>
                     <Tooltip>
                       <TooltipTrigger asChild>
-                        <Button type="button" variant="ghost" size="icon-lg" aria-label={locale === "id" ? "Sebelumnya" : "Previous"} disabled={currentQuestionPage === 0} onClick={() => setQuestionPage(currentQuestionPage - 1)}>
+                        <Button type="button" variant="ghost" size="icon-lg" aria-label={pagination("previous")} disabled={currentQuestionPage === 0} onClick={() => setQuestionPage(currentQuestionPage - 1)}>
                           <ChevronLeft aria-hidden />
                         </Button>
                       </TooltipTrigger>
-                      <TooltipContent>{locale === "id" ? "Sebelumnya" : "Previous"}</TooltipContent>
+                      <TooltipContent>{pagination("previous")}</TooltipContent>
                     </Tooltip>
                   </TooltipProvider>
-                  <span className="text-body-sm text-muted-foreground" aria-live="polite">{currentQuestionPage + 1} / {questionPageCount}</span>
+                  <span className="text-body-sm text-muted-foreground" aria-live="polite">{pagination("pageCount", { current: currentQuestionPage + 1, total: questionPageCount })}</span>
                   <TooltipProvider>
                     <Tooltip>
                       <TooltipTrigger asChild>
-                        <Button type="button" variant="ghost" size="icon-lg" aria-label={locale === "id" ? "Berikutnya" : "Next"} disabled={currentQuestionPage === questionPageCount - 1} onClick={() => setQuestionPage(currentQuestionPage + 1)}>
+                        <Button type="button" variant="ghost" size="icon-lg" aria-label={pagination("next")} disabled={currentQuestionPage === questionPageCount - 1} onClick={() => setQuestionPage(currentQuestionPage + 1)}>
                           <ChevronRight aria-hidden />
                         </Button>
                       </TooltipTrigger>
-                      <TooltipContent>{locale === "id" ? "Berikutnya" : "Next"}</TooltipContent>
+                      <TooltipContent>{pagination("next")}</TooltipContent>
                     </Tooltip>
                   </TooltipProvider>
                 </nav>
