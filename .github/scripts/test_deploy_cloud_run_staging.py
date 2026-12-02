@@ -259,6 +259,50 @@ class CloudRunStagingTest(unittest.TestCase):
         self.assertTrue(REVISION.fullmatch(CANDIDATE))
         self.assertEqual(traffic(service_with_traffic(PREVIOUS)), {PREVIOUS: 100})
 
+    def test_rollback_accepts_only_known_retired_bindings_on_previous_revision(self):
+        previous_spec = spec()
+        entries = previous_spec["containers"][0]["env"]
+        entries.extend([
+            {"name": "AUTHORING_VERIFICATION_BROWSER_PROVIDER", "value": "steel"},
+            {"name": "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION", "value": "158.0.8127.88"},
+            {"name": "UPLOADTHING_TOKEN", "value": "fixture-token"},
+            {"name": "GEMINI_API_KEY", "valueFrom": {"secretKeyRef": {
+                "name": "zyx-staging-web-gemini-api-key", "key": "1"}}},
+            {"name": "STEEL_API_KEY", "valueFrom": {"secretKeyRef": {
+                "name": "zyx-staging-web-steel-api-key", "key": "1"}}},
+            {"name": "TURSO_AUTH_TOKEN", "valueFrom": {"secretKeyRef": {
+                "name": "zyx-staging-web-turso-auth-token", "key": "1"}}},
+        ])
+        before, after = service_with_traffic(CANDIDATE), service_with_traffic(PREVIOUS)
+        rollback_url = "https://rollback.run.app"
+        before["status"]["traffic"].append({"revisionName": PREVIOUS, "tag": "rollback", "url": rollback_url})
+        with (
+            patch.dict("os.environ", {"CLOUD_RUN_REVISION": PREVIOUS}),
+            patch("deploy_cloud_run_staging.check_revision", return_value=({"spec": previous_spec}, "verified-digest")),
+            patch("deploy_cloud_run_staging.verify_database") as verify_database,
+            patch("deploy_cloud_run_staging.smoke") as smoke,
+            patch("deploy_cloud_run_staging.describe_service", side_effect=[before, after]),
+            patch("deploy_cloud_run_staging.run") as cli,
+            patch("deploy_cloud_run_staging.summarize"),
+        ):
+            for unknown in ({"name": "UPLOADTHING_UNRECOGNIZED", "value": "unexpected"},
+                            {"name": "GEMINI_API_KEY_5", "valueFrom": {"secretKeyRef": {
+                                "name": "zyx-staging-web-gemini-api-key-5", "key": "1"}}}):
+                entries.append(unknown)
+                with self.subTest(key=unknown["name"]), self.assertRaisesRegex(ValueError, unknown["name"]):
+                    change_traffic(CONFIG, before, "rollback")
+                entries.pop()
+            cli.assert_not_called()
+            verify_database.assert_not_called()
+            smoke.assert_not_called()
+
+            change_traffic(CONFIG, before, "rollback")
+
+        self.assertEqual(cli.call_count, 1)
+        self.assertIn(f"--to-revisions={PREVIOUS}=100", cli.call_args.args)
+        self.assertIn(f"--update-tags=rollback={CANDIDATE}", cli.call_args.args)
+        self.assertEqual([call.args[0] for call in smoke.call_args_list], [rollback_url, after["status"]["url"]])
+
     def test_post_switch_smoke_failure_restores_previous_traffic(self):
         before, after = service_with_traffic(PREVIOUS), service_with_traffic(CANDIDATE)
         with (
@@ -413,7 +457,7 @@ class CloudRunStagingTest(unittest.TestCase):
             "name": "zyx-staging-web-" + key.lower().replace("_", "-"), "key": "1"}}}
                         for key in retired_secrets - {row["name"] for row in env_rows})
         original = copy.deepcopy(steel_live)
-        validate_template(steel_live, CONFIG | fly_settings, allow_browser_transition=True, candidate_source=True)
+        validate_template(steel_live, CONFIG | fly_settings, allow_browser_transition=True, existing_revision=True)
         to_fly_flags = candidate_env_flags("cloud-tasks", {**fly_settings, "DIKTAT_RENDERER_URL": FLY_STAGING_URL,
                                                             "CODING_BROWSER_PROVIDER": "fly"}, env_rows)
         self.assertEqual(to_fly_flags[to_fly_flags.index("--remove-env-vars") + 1], ",".join(sorted(retired_plain)))

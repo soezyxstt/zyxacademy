@@ -53,7 +53,7 @@ BLOCKED_KEYS = {"SKIP_ENV_VALIDATION", "ZYX_POSTGRES_BUILD_PLACEHOLDER", "TURSO_
                 "TURSO_CONNECTION_URL", "TURSO_AUTH_TOKEN", "GCP_SERVICE_ACCOUNT_KEY",
                 "GITHUB_TOKEN", "VERCEL_TOKEN", "VERCEL_URL", "VERCEL_ENV", "VERCEL"}
 # These settings can still be attached to an older staging revision. Keep the
-# list explicit so unexpected settings still fail the staging preflight.
+# list explicit so unexpected settings still fail staging preflight and rollback.
 RETIRED_RUNTIME_KEYS = {
     "GEMINI_API_KEY", "GEMINI_API_KEY_1", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEY_4",
     "UPLOADTHING_TOKEN", "TURSO_DATABASE_URL", "TURSO_CONNECTION_URL", "TURSO_AUTH_TOKEN",
@@ -124,14 +124,14 @@ def describe_service():
     return service
 
 
-def validate_template(spec, config, *, allow_browser_transition=False, candidate_source=False):
+def validate_template(spec, config, *, allow_browser_transition=False, existing_revision=False):
     require(spec.get("serviceAccountName") == RUNTIME_ACCOUNT and len(spec["containers"]) == 1,
             "Cloud Run staging runtime identity or container count mismatch.")
     container = spec["containers"][0]
     require(not any(container.get(key) for key in ("command", "args", "volumeMounts")),
             "Cloud Run container entrypoint or filesystem was overridden.")
     env = {item["name"]: item for item in container.get("env", [])
-           if not candidate_source or item["name"] not in RETIRED_RUNTIME_KEYS}
+           if not existing_revision or item["name"] not in RETIRED_RUNTIME_KEYS}
     require(not (env.keys() & BLOCKED_KEYS), "Cloud Run service contains disallowed environment settings.")
     if not allow_browser_transition:
         require(not (env.keys() & (RETIRED_RUNTIME_KEYS | LEGACY_QUEUE_SECRETS)),
@@ -167,7 +167,7 @@ def validate_template(spec, config, *, allow_browser_transition=False, candidate
                 and plain.get("FLY_BROWSER_URL") == FLY_STAGING_URL
                 and refs.get("FLY_BROWSER_SECRET", {}).get("name") == FLY_STAGING_SECRET
                 and BROWSER_VERSION.fullmatch(plain.get("AUTHORING_VERIFICATION_FLY_BROWSER_VERSION", ""))
-                and (candidate_source or not (LEGACY_BROWSER_SECRETS & env.keys())),
+                and (existing_revision or not (LEGACY_BROWSER_SECRETS & env.keys())),
                 "Cloud Run staging Fly browser and direct renderer bindings are incomplete.")
     else:
         require(plain.get("DIKTAT_RENDERER_URL") == LEGACY_STAGING_RENDERER
@@ -426,7 +426,8 @@ def change_traffic(config, before, operation):
     if operation == "promote":
         require(data["metadata"]["labels"][SOURCE_LABEL] == os.environ["GITHUB_SHA"],
                 "Promotion requires a candidate built from the dispatched SHA.")
-    refs = validate_template(data["spec"], config, allow_browser_transition=(operation == "rollback"))
+    rollback = operation == "rollback"
+    refs = validate_template(data["spec"], config, allow_browser_transition=rollback, existing_revision=rollback)
     verify_database(refs)
     smoke(read_tag(before, tag, revision), refs)
     previous = traffic(before)
@@ -459,7 +460,7 @@ def release():
     operation = os.environ["CLOUD_RUN_OPERATION"]
     if operation == "candidate":
         refs = validate_template(before["spec"]["template"]["spec"], config, allow_browser_transition=True,
-                                 candidate_source=True)
+                                 existing_revision=True)
         verify_database(refs)
         candidate(config, before)
     else:
