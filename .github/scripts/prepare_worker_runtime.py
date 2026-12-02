@@ -1,8 +1,8 @@
 """Prepare private Neon worker settings from one explicit GitHub environment."""
+import argparse
 import json
 import os
 from pathlib import Path
-import sys
 from urllib.parse import urlparse
 
 from cloud_run_runtime import (ALIASES, LEGACY_BROWSER_SECRETS, REQUIRED, RUNTIME_KEYS,
@@ -39,6 +39,7 @@ EXPO_IOS_APNS_KEYS = tuple(f"APNS_EXPO_IOS_{environment}_{field}"
                           for field in ("KEY_ID", "TEAM_ID", "PRIVATE_KEY"))
 CI_KEYS = {"NEON_API_KEY", "GITHUB_TOKEN", "VERCEL_TOKEN", "GCP_SERVICE_ACCOUNT_KEY",
            "SKIP_ENV_VALIDATION"}
+SECRET_ENV_PREFIX = "NEON_RUNTIME_SECRET_"
 
 
 def prepare_worker_runtime(environment, secrets, variables):
@@ -163,15 +164,26 @@ def prepare_worker_runtime(environment, secrets, variables):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--explicit-secrets", action="store_true",
+                        help="Read individual NEON_RUNTIME_SECRET_* environment variables.")
+    args = parser.parse_args()
     try:
-        settings = prepare_worker_runtime(os.environ.get("GITHUB_ENVIRONMENT_NAME"),
-            json.loads(os.environ["GITHUB_RUNTIME_SECRETS"]), json.loads(os.environ["GITHUB_RUNTIME_VARS"]))
-        path = Path(sys.argv[1])
+        if args.explicit_secrets:
+            secrets = {name.removeprefix(SECRET_ENV_PREFIX): value for name, value in os.environ.items()
+                       if name.startswith(SECRET_ENV_PREFIX) and value}
+        else:
+            # Maintenance and acceptance workflows still use the JSON input.
+            secrets = json.loads(os.environ["GITHUB_RUNTIME_SECRETS"])
+        variables = json.loads(os.environ["GITHUB_RUNTIME_VARS"])
+        settings = prepare_worker_runtime(os.environ.get("GITHUB_ENVIRONMENT_NAME"), secrets, variables)
+        path = args.output
         path.parent.mkdir(parents=True, exist_ok=True)
         with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as output:
             json.dump({"environment": settings, "sourceRevision": os.environ.get("GITHUB_SHA")}, output)
         print("Verified worker settings prepared; values were not printed.")
-    except (KeyError, ValueError, IndexError) as error:
+    except (KeyError, ValueError) as error:
         message = str(error) if isinstance(error, ValueError) and str(error).startswith("WORKER_") else "WORKER_SETTINGS_INVALID"
         raise SystemExit(message) from None
 
