@@ -305,6 +305,16 @@ def candidate_tag(run_id, attempt):
     return tag
 
 
+def candidate_env_flags(queue_provider, browser_settings):
+    """Build --update-env-vars and --remove-env-vars flags so switching providers drops the abandoned pin."""
+    updates = ",".join(f"{key}={value}" for key, value in {"QUEUE_PROVIDER": queue_provider, **browser_settings}.items())
+    stale_pins = sorted(BROWSER_IDENTITY_KEYS - set(browser_settings))
+    flags = ["--update-env-vars", updates]
+    if stale_pins:
+        flags.extend(["--remove-env-vars", ",".join(stale_pins)])
+    return flags
+
+
 def candidate(config, before):
     sha = os.environ["GITHUB_SHA"]
     run_id, attempt = os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"]
@@ -323,8 +333,7 @@ def candidate(config, before):
     browser_settings = staging_browser_settings()
     require(all(config.get(key) == value for key, value in browser_settings.items()),
             "Cloud Run candidate browser configuration is not the reviewed staging identity.")
-    updates = ",".join(f"{key}={value}" for key, value in {"QUEUE_PROVIDER": provider, **browser_settings}.items())
-    run("deploy", SERVICE, "--image", image, "--update-env-vars", updates, "--no-traffic", "--tag", tag, "--revision-suffix", f"r{run_id}a{attempt}",
+    run("deploy", SERVICE, "--image", image, *candidate_env_flags(provider, browser_settings), "--no-traffic", "--tag", tag, "--revision-suffix", f"r{run_id}a{attempt}",
         "--labels", f"{SOURCE_LABEL}={sha},environment=staging",
         "--execution-environment=gen2", "--cpu=1", "--memory=1Gi", "--min=0", "--max=1",
         "--min-instances=0", "--max-instances=1", "--concurrency=8", "--cpu-throttling",
