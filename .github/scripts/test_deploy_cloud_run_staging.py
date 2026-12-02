@@ -260,6 +260,36 @@ class CloudRunStagingTest(unittest.TestCase):
             validate_template(legacy_revision, CONFIG)
         validate_template(legacy_revision, CONFIG, allow_browser_transition=True)
 
+    def test_fly_browser_identity_and_steel_to_fly_transition(self):
+        fly_config = public_config(
+            '{"NEXT_PUBLIC_APP_URL":"https://staging.zyxacademy.com","AUTHORING_VERIFICATION_BROWSER_PROVIDER":"fly","AUTHORING_VERIFICATION_FLY_BROWSER_VERSION":"151.0.7922.34"}'
+        )
+        self.assertEqual(fly_config["AUTHORING_VERIFICATION_BROWSER_PROVIDER"], "fly")
+        self.assertEqual(fly_config["AUTHORING_VERIFICATION_FLY_BROWSER_VERSION"], "151.0.7922.34")
+
+        # Transition from live Steel revision to Fly candidate succeeds with allow_browser_transition=True.
+        steel_live = spec()
+        steel_live["containers"][0]["env"].extend([
+            {"name": "AUTHORING_VERIFICATION_BROWSER_PROVIDER", "value": "steel"},
+            {"name": "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION", "value": "158.0.8127.88"},
+        ])
+        validate_template(steel_live, fly_config, allow_browser_transition=True)
+
+        # Fly candidate without FLY_BROWSER_URL / FLY_BROWSER_SECRET is rejected; with both it passes.
+        fly_candidate = spec()
+        fly_candidate["containers"][0]["env"].extend([
+            {"name": "AUTHORING_VERIFICATION_BROWSER_PROVIDER", "value": "fly"},
+            {"name": "AUTHORING_VERIFICATION_FLY_BROWSER_VERSION", "value": "151.0.7922.34"},
+        ])
+        with self.assertRaisesRegex(ValueError, "Cloud Run staging Fly browser settings are incomplete"):
+            validate_template(fly_candidate, fly_config)
+
+        fly_candidate["containers"][0]["env"].extend([
+            {"name": "FLY_BROWSER_URL", "value": "https://zyx-browser-staging.fly.dev"},
+            {"name": "FLY_BROWSER_SECRET", "valueFrom": {"secretKeyRef": {"name": "zyx-staging-web-fly-browser-secret", "key": "1"}}},
+        ])
+        validate_template(fly_candidate, fly_config)
+
 
 if __name__ == "__main__":
     unittest.main()
