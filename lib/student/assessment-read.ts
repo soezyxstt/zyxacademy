@@ -3,17 +3,17 @@ import "server-only";
 import { and, asc, count, desc, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { readTryoutMode } from "@/lib/asesmen/tryout-archive";
-import { aiQuestionBank, attemptFeedback, exams, questions, quizTemplates, studentQuizAttempts, submissions } from "@/db/schema";
+import { aiQuestionBank, assessmentDiscussionAccess, attemptFeedback, exams, questions, quizTemplates, studentQuizAttempts, submissions } from "@/db/schema";
 import { getCourse, getStudentVisibleCourseQuizzes } from "@/lib/course-utils";
 import { recordAttemptDisclosures, recordAuthorizedCourseDisclosures } from "@/lib/gamification/question-exposure";
 import { canAccessQuizSnapshot, freeQuizQuestionScope } from "@/lib/quiz/question-scope";
-import { canViewAttemptDiscussion, canViewQuizDiscussion, isQuizDiscussionClosed } from "@/lib/quiz/review-release";
+import { canOpenDirectQuizReview, canViewAttemptDiscussion, canViewQuizDiscussion, isQuizDiscussionClosed } from "@/lib/quiz/review-release";
 import { canAccessStudentQuizTemplate, validatedQuizScope } from "@/lib/quiz/student-access";
 import { isPkaStageAttemptAllowed } from "@/lib/pka-simulation";
 import { PKA_COURSE_ID } from "@/lib/pka-config";
 import { getPublishedSolutionCollection } from "@/lib/solutions/repository";
 import { resolveCourseAccess } from "@/lib/student/course-access";
-import { assessmentAvailability, objectRecord, projectQuestion, quizReviewAttachment, readQuizAnswers, records, reviewQuizQuestion, reviewTryoutQuestion } from "./assessment-projection";
+import { assessmentAvailability, objectRecord, projectQuestion, quizReviewAttachment, readQuizAnswers, records, reviewQuizQuestion, reviewTryoutQuestion, type InlineAssessmentReview } from "./assessment-projection";
 import type { AssessmentPage, AssessmentPlayer, AssessmentResult, AssessmentRow, Review } from "@/packages/native-parity/student/assessment/contract";
 
 type Quiz = typeof quizTemplates.$inferSelect;
@@ -100,8 +100,9 @@ export async function readQuizList(ctx: Context, filter: string | null): Promise
     rows: templates.map((template) => quizRows(template, grouped.get(template.id) ?? [], allowed.has(template.id))) };
 }
 
-export async function findQuiz(ctx: Context, quizId: string) {
-  const [quiz] = await db.select().from(quizTemplates).where(and(eq(quizTemplates.id, quizId), inArray(quizTemplates.courseId, ctx.ids), eq(quizTemplates.status, "published"))).limit(1);
+export async function findQuiz(ctx: Context, quizId: string, { includeDraft = false } = {}) {
+  const [quiz] = await db.select().from(quizTemplates).where(and(eq(quizTemplates.id, quizId), inArray(quizTemplates.courseId, ctx.ids),
+    includeDraft ? undefined : eq(quizTemplates.status, "published"))).limit(1);
   return quiz ?? null;
 }
 
@@ -130,6 +131,99 @@ async function quizQuestionFilters(ctx: Context, template: Quiz, excluded: strin
     excluded.length ? notInArray(aiQuestionBank.id, excluded) : undefined,
   );
   return { where, fixedIds };
+}
+
+/** Load the released question for the same authorized scope as the web review without recording a new disclosure. */
+export async function loadInlineAssessmentReview(input: {
+  courseId: string;
+  userId: string;
+  assessmentKind: "quiz" | "tryout";
+  assessmentId: string;
+  questionId: string;
+  attemptId?: string;
+}): Promise<InlineAssessmentReview | null> {
+  const ctx = await loadAssessmentCourse(input.courseId, input.userId);
+  if (!ctx?.access.hasCourseAccess) return null;
+
+  const { userId, assessmentKind, assessmentId, questionId, attemptId } = input;
+  const now = new Date();
+  const checkOpenedDiscussion = async () => {
+    const [row] = await db.select({ id: assessmentDiscussionAccess.id }).from(assessmentDiscussionAccess)
+      .where(and(eq(assessmentDiscussionAccess.userId, userId),
+        eq(assessmentDiscussionAccess.assessmentKind, assessmentKind),
+        eq(assessmentDiscussionAccess.assessmentId, assessmentId),
+        inArray(assessmentDiscussionAccess.courseId, ctx.ids))).limit(1);
+    return Boolean(row);
+  };
+
+  let openedDiscussion: Promise<boolean> | undefined;
+  const hasOpenedDiscussion = () => openedDiscussion ??= checkOpenedDiscussion();
+
+  if (assessmentKind === "tryout") {
+    if (!ctx.access.hasFullContentAccess) return null;
+    const [exam] = await db.select().from(exams)
+      .where(and(eq(exams.id, assessmentId), inArray(exams.courseId, ctx.ids), eq(exams.type, "tryout"))).limit(1);
+    if (!exam) return null;
+
+    if (attemptId !== undefined) {
+      const [submission] = await db.select({ snapshot: submissions.questionsSnapshot, answers: submissions.answersSnapshot }).from(submissions)
+        .where(and(eq(submissions.examId, assessmentId), eq(submissions.userId, userId),
+          inArray(submissions.status, ["completed", "pending_review", "graded", "late"]),
+          eq(submissions.id, attemptId))).limit(1);
+      if (!submission) return null;
+      const { snapshot, answers } = submission;
+      const question = records(snapshot).find(({ id }) => id === questionId);
+      if (!question) return null;
+      return { ...reviewTryoutQuestion(question, objectRecord(answers)[questionId]),
+        explanationSpec: question.explanationUi ?? question.explanation_ui };
+    }
+    if (exam.status !== "published" || (exam.openAt && now < exam.openAt)) return null;
+
+    const mode = readTryoutMode(exam.settings);
+    if (mode === "archive_unavailable" || (mode === "tryout" && !await hasOpenedDiscussion())) return null;
+    const [row] = await db.select({ id: questions.id, type: questions.type, content: questions.content }).from(questions)
+      .where(and(eq(questions.id, questionId), eq(questions.examId, assessmentId))).limit(1);
+    if (!row) return null;
+    const content = objectRecord(row.content);
+    return { ...reviewTryoutQuestion({ ...content, id: row.id, type: row.type }, undefined),
+      explanationSpec: content.explanationUi ?? content.explanation_ui };
+  }
+
+  const template = await findQuiz(ctx, assessmentId, { includeDraft: true });
+  if (!template || !canAccessStudentQuizTemplate(ctx.access, template)) return null;
+  const attempts = await db.select({ snapshot: studentQuizAttempts.questionsSnapshot, answers: studentQuizAttempts.answersSnapshot }).from(studentQuizAttempts)
+    .where(and(eq(studentQuizAttempts.templateId, assessmentId), eq(studentQuizAttempts.studentId, userId),
+      eq(studentQuizAttempts.status, "completed"), attemptId ? eq(studentQuizAttempts.id, attemptId) : undefined))
+    .orderBy(desc(studentQuizAttempts.startedAt));
+  if (attemptId && !attempts.length) return null;
+
+  const explanationRelease = objectRecord(template.selectionRules).explanationRelease;
+  const released = canViewQuizDiscussion({
+    explanationRelease,
+    showDiscussion: template.showDiscussion,
+    isQuizClosed: isQuizDiscussionClosed({ ...template, now }),
+    hasCompletedAttempt: attempts.length > 0,
+  });
+  if (!released && !(canOpenDirectQuizReview({ ...template, explanationRelease, now }) && await hasOpenedDiscussion())) return null;
+
+  for (const { snapshot, answers } of attempts) {
+    const question = records(snapshot).find(({ id }) => id === questionId);
+    if (!question || !await canAccessQuizSnapshot(ctx.access, snapshot)) continue;
+
+    // The web review enriches the historical snapshot with the authored visual.
+    const [authored] = await db.select({ explanationUi: aiQuestionBank.explanationUi }).from(aiQuestionBank)
+      .where(and(eq(aiQuestionBank.id, questionId), inArray(aiQuestionBank.courseId, ctx.ids))).limit(1);
+    return { ...reviewQuizQuestion(question, objectRecord(answers)[questionId]),
+      explanationSpec: authored?.explanationUi ?? question.explanationUi ?? question.explanation_ui };
+  }
+  if (!await hasOpenedDiscussion()) return null;
+  const { where } = await quizQuestionFilters(ctx, template);
+  const [question] = await db.select({
+    id: aiQuestionBank.id, prompt: aiQuestionBank.prompt, question_type: aiQuestionBank.questionType,
+    options: aiQuestionBank.options, correct_indices: aiQuestionBank.correctIndices, acceptable_answers: aiQuestionBank.acceptableAnswers,
+    explanation: aiQuestionBank.explanation, explanationUi: aiQuestionBank.explanationUi,
+  }).from(aiQuestionBank).where(and(where, eq(aiQuestionBank.id, questionId))).limit(1);
+  return question ? { ...reviewQuizQuestion(question, undefined), explanationSpec: question.explanationUi } : null;
 }
 
 async function quizQuestionCount(ctx: Context, template: Quiz) {

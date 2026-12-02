@@ -2,6 +2,10 @@ import type { Answer, Answers, AssessmentQuestion, Availability, ReviewedQuestio
 import { checkAnswerCorrectness, questionAnswerType } from "@/lib/gamification/question-grading";
 import { publicQuizOptionTexts } from "@/lib/quiz/review-release";
 
+export type InlineAssessmentReview = Pick<ReviewedQuestion, "prompt" | "selected" | "expected" | "explanation"> & {
+  explanationSpec: unknown;
+};
+
 export function decoded(value: unknown): unknown {
   if (typeof value !== "string") return value;
   try { return JSON.parse(value); } catch { return null; }

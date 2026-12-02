@@ -36,6 +36,24 @@ export function canViewQuizDiscussion({
   return false;
 }
 
+export function canOpenDirectQuizReview({
+  status, manualStatus, openAt, closeAt, showDiscussion, explanationRelease, now,
+}: {
+  status: string;
+  manualStatus: string | null;
+  openAt: Date | null;
+  closeAt: Date | null;
+  showDiscussion: boolean | null;
+  explanationRelease: unknown;
+  now: Date;
+}): boolean {
+  return status === "published" &&
+    (manualStatus === "open" || !openAt || now >= openAt) &&
+    showDiscussion !== false &&
+    (explanationRelease == null || explanationRelease === "" || explanationRelease === "immediate" || explanationRelease === "after_close") &&
+    (explanationRelease !== "after_close" || isQuizDiscussionClosed({ manualStatus, closeAt, now }));
+}
+
 /** Extract only display text from legacy option objects. */
 export function publicQuizOptionTexts(value: unknown): string[] {
   const options = Array.isArray(value)

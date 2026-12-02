@@ -42,7 +42,6 @@ import {
   ZyraInlineAskButton,
   ZyraInlineExplanationHost,
 } from "@/components/course/zyra-inline-explanation-host";
-import type { AssessmentUiSpec } from "@/lib/zyra/inline-explanation";
 import { deduplicateAcceptableAnswers } from "@/lib/quiz/short-answer";
 import { getYoutubeEmbedUrl } from "@/lib/youtube";
 import { cn } from "@/lib/utils";
@@ -97,6 +96,7 @@ export type FocusedAssessmentReviewProps = {
   courseId: string;
   assessmentKind: "quiz" | "tryout";
   assessmentId: string;
+  attemptId?: string;
   title?: string;
   questions: FocusedReviewQuestion[];
   defaultViewMode?: "focused" | "all";
@@ -209,6 +209,7 @@ export function FocusedAssessmentReview({
   courseId,
   assessmentKind,
   assessmentId,
+  attemptId,
   questions,
   defaultViewMode = "focused",
   initialQuestionIndex = 0,
@@ -717,32 +718,8 @@ export function FocusedAssessmentReview({
                 courseId={courseId}
                 assessmentKind={assessmentKind}
                 assessmentId={assessmentId}
+                attemptId={attemptId}
                 questionId={q.id}
-                questionPrompt={q.prompt}
-                studentAnswer={
-                  q.userAnswerLabel ??
-                  q.submittedText ??
-                  (studentSelected.length > 0
-                    ? studentSelected
-                        .map((i) => options[i])
-                        .filter(Boolean)
-                        .join("; ")
-                    : undefined)
-                }
-                correctAnswer={
-                  q.correctAnswerLabel ??
-                  (correctIndices.length > 0
-                    ? correctIndices
-                        .map((i) => options[i])
-                        .filter(Boolean)
-                        .join("; ")
-                    : q.acceptableAnswers?.join(" / "))
-                }
-                explanationSpec={(q.explanationUi as AssessmentUiSpec | null) ?? null}
-                explanationMarkdown={q.explanationMarkdown ?? null}
-                renderUiSpec={(spec) => (
-                  <AssessmentUiRenderer spec={spec} courseId={courseId} />
-                )}
               >
                 {(renderBlockAfter) => (
                   <div className="space-y-3">
@@ -752,7 +729,6 @@ export function FocusedAssessmentReview({
                       </h4>
                       <ZyraInlineAskButton
                         snippet={`Pembahasan soal ${q.order ?? displayIndex + 1}`}
-                        surroundingText={q.prompt}
                       />
                     </div>
                     {explanationContent(renderBlockAfter)}

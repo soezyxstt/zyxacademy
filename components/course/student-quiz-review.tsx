@@ -334,6 +334,7 @@ export function StudentQuizReview({
           courseId={visualCourseId}
           assessmentKind="quiz"
           assessmentId={quizId}
+          attemptId={targetAttempt?.id}
           title={template.title}
           questions={allQuestions}
           defaultViewMode={defaultViewMode}

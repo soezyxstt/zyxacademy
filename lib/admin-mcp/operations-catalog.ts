@@ -22,6 +22,13 @@ export const operationsCatalog = [
     "reason": "Course tutoring streams use the learner's own session, active course policy and usage limits. Web inline threads select existing help intents from the explicit request and active source context; opening or closing the composer and applying a guarded local code proposal add no MCP operation. Native clients request history persistence with the verified Student identity. Native Article exercise help also checks the current Article, revision, section and exact exercise. Administrative Zyra tooling keeps its own authorization."
   },
   {
+    "source": "app/api/zyra/explanation-inline/route.ts",
+    "actions": ["POST"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "Inline Zyra generates interactive help from the authorized quiz or tryout review loaded from the server for the learner session. The tool updates the learner's current chat UI. Authored question explanations retain their separate MCP scopes and consent."
+  },
+  {
     "source": "app/api/zyra/attachments/route.ts",
     "actions": ["POST"],
     "tools": [],
