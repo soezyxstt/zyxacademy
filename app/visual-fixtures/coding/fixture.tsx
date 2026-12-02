@@ -6,16 +6,12 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { ArticleParts } from "@/components/course/article-parts";
 import { ArticleCodingProvider } from "@/components/coding/article-coding";
-import { TutorProvider, useTutor } from "@/components/course/tutor-drawer";
+import { TutorProvider } from "@/components/course/tutor-drawer";
+import { ZyraLauncher } from "@/components/course/zyra-launcher";
 import { StudentExperienceProvider, useStudentExperience } from "@/components/student-experience-provider";
 import { TutorDrawerView } from "@/components/course/tutor-drawer-view";
 import { CodingWorkspace } from "@/components/coding/coding-workspace";
 import { LiveCodingExercise } from "@/components/coding/live-coding-exercise";
-
-function InlineLauncher() {
-  const { openChat } = useTutor();
-  return <Button onClick={openChat}>Buka Zyra</Button>;
-}
 
 export function CodingFixture() {
   const experience = useStudentExperience();
@@ -26,7 +22,7 @@ export function CodingFixture() {
   const selectionFixture = params.get("selection") === "1";
   const content = <div className="flex min-h-screen w-full"><main className="min-w-0 flex-1">
     <div className="mx-auto w-full max-w-4xl space-y-5 p-4 text-foreground">
-    <div className="flex items-center justify-between gap-2"><h1 className="font-heading text-h5">Berpikir komputasi</h1>{selectionFixture ? <InlineLauncher /> : <Button onClick={() => setZyraOpen(true)}>Buka Zyra</Button>}</div>
+    <div className="flex items-center justify-between gap-2"><h1 className="font-heading text-h5">Berpikir komputasi</h1>{selectionFixture ? <ZyraLauncher variant="mobile-top-nav" /> : <Button onClick={() => setZyraOpen(true)}>Buka Zyra</Button>}</div>
     <Tabs defaultValue="playground">
       <TabsList variant="inline"><TabsTrigger value="article">Artikel</TabsTrigger><TabsTrigger value="playground">Playground</TabsTrigger><TabsTrigger value="live">Live Quiz</TabsTrigger><TabsTrigger value="host">Tutor</TabsTrigger></TabsList>
       <TabsContent value="playground"><CodingWorkspace courseId="coding-course" learnerId="coding-student" draftKey="playground" interactive={interactive} initialCode={'nama = input("Nama: ")\nprint("Halo,", nama)'} /></TabsContent>
