@@ -6,6 +6,12 @@ import { ZyraCosmeticAvatar } from "@/components/gamification/zyra-cosmetic-avat
 import { MobileTopNavActionButton } from "@/components/navigation/mobile-top-navbar";
 import { SidebarTooltip } from "@/components/sidebar-shell";
 import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useTranslations } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 
@@ -43,30 +49,44 @@ export function ZyraLauncher({ variant, collapsed }: ZyraLauncherProps) {
 
   if (variant === "mobile-top-nav") {
     return (
-      <MobileTopNavActionButton
-        {...buttonProps}
-        label={label}
-        className={isDrawerOpen ? "border-primary/40 bg-primary/10 text-primary aria-expanded:bg-primary/10 aria-expanded:text-primary dark:border-primary/40 dark:bg-primary/10" : undefined}
-      >
-        {avatar}
-      </MobileTopNavActionButton>
+      <TooltipProvider delayDuration={150}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <MobileTopNavActionButton
+              {...buttonProps}
+              label={label}
+              className={isDrawerOpen ? "border-primary/40 bg-primary/10 text-primary aria-expanded:bg-primary/10 aria-expanded:text-primary dark:border-primary/40 dark:bg-primary/10" : undefined}
+            >
+              {avatar}
+            </MobileTopNavActionButton>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{label}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
     );
   }
 
   if (variant === "reader-header") {
     return (
-      <Button
-        {...buttonProps}
-        aria-label={label}
-        variant="ghost"
-        size="icon-sm"
-        className={cn(
-          "rounded-lg md:hidden",
-          isDrawerOpen && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary aria-expanded:bg-primary/10 aria-expanded:text-primary dark:hover:bg-primary/15",
-        )}
-      >
-        {avatar}
-      </Button>
+      <TooltipProvider delayDuration={150}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              {...buttonProps}
+              aria-label={label}
+              variant="ghost"
+              size="icon-sm"
+              className={cn(
+                "rounded-lg md:hidden",
+                isDrawerOpen && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary aria-expanded:bg-primary/10 aria-expanded:text-primary dark:hover:bg-primary/15",
+              )}
+            >
+              {avatar}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{label}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
     );
   }
 

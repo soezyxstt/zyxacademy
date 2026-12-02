@@ -217,7 +217,14 @@ export function TutorProvider({ children }: { children: React.ReactNode }) {
     setQuotedContext(null);
     const launcher = launcherRef.current;
     launcherRef.current = null;
-    if (!launcher && !document.activeElement?.closest("#zyra-tutor-drawer")) return;
+    const active = document.activeElement;
+    const focusWasInDrawerOrLost =
+      !active ||
+      active === document.body ||
+      active === document.documentElement ||
+      Boolean(active.closest("#zyra-tutor-drawer"));
+    if (!focusWasInDrawerOrLost) return;
+    if (!launcher && !active?.closest("#zyra-tutor-drawer")) return;
 
     const visibleLauncher = launcher?.isConnected && launcher.getClientRects().length > 0
       ? launcher

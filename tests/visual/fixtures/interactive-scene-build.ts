@@ -13,7 +13,7 @@ const boundary: Plugin = {
       "next/navigation": `export const useRouter=()=>({push(){},replace(){},refresh(){},back(){}}); export const usePathname=()=>'/fixture'; export const useSearchParams=()=>new URLSearchParams();`,
       "next/link": `import React from 'react'; export default function Link({href,children,...props}) { return React.createElement('a',{href,...props},children); }`,
       "next/image": `import React from 'react'; export default function Image({src,alt,...props}) { return React.createElement('img',{src:typeof src==='string'?src:src.src,alt,...props}); }`,
-      "@/components/providers/locale-provider": `export const useAppLocale=()=>({locale:'id'});`,
+      "@/components/providers/locale-provider": `export const useAppLocale=()=>({locale:document.documentElement.lang});`,
       "@/components/student-experience-provider": `export const useStudentExperience=()=>({mode:"full"});`,
       "@/components/course/tutor-drawer": `const setSuppressPet=()=>{}; export const useTutor=()=>({setSuppressPet,openTutor(){}});`,
       "@/components/coding/coding-workspace": `export function CodingWorkspace(){ throw new Error('Coding workspace is outside this fixture'); }`,

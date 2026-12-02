@@ -157,7 +157,7 @@ export function CourseMaterialListSkeleton() {
 
 /**
  * Tailored skeleton for the Material / Structured Article Reader (`StructuredArticleReader` / `MaterialViewer`):
- * Sticky reader header with course title (when available) + 2-column 75ch article canvas & right TOC sidebar.
+ * Sticky reader header, centered reading column and right TOC sidebar.
  */
 export function MaterialReaderContentSkeleton({
   courseTitle,
@@ -215,8 +215,8 @@ export function MaterialReaderContentSkeleton({
 
       {/* 2-Column Reader Body matching StructuredArticleReader */}
       <div className="flex-1 flex w-full">
-        <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-8 pb-32">
-          <div className="max-w-[75ch] mx-auto space-y-8">
+        <main className="min-w-0 flex-1 py-8 pb-32">
+          <div className="mx-auto w-full max-w-4xl space-y-8 px-4 sm:px-8 lg:px-10">
             {/* Section heading + reading time badge */}
             <div className="space-y-3 border-b border-border/60 pb-4">
               <div className="flex items-center gap-2">
@@ -267,7 +267,7 @@ export function MaterialReaderContentSkeleton({
         </main>
 
         {/* Desktop Right TOC Sidebar matching StructuredArticleReader */}
-        <aside className="hidden md:block w-72 lg:w-80 shrink-0 border-l border-border/80 h-[calc(100vh-53px)] sticky top-[53px] overflow-hidden bg-card/40">
+        <aside className="sticky top-[49px] hidden h-[calc(100vh-49px)] w-64 shrink-0 overflow-hidden border-l border-border/80 bg-card/40 md:block lg:w-68">
           <div className="flex flex-col h-full">
             <div className="p-3 border-b border-border/70">
               <div className="relative flex items-center h-9 rounded-md border border-input bg-background px-2.5 gap-2">
