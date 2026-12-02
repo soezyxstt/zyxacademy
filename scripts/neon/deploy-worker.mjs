@@ -4,6 +4,7 @@ import { parseEnv } from "node:util";
 import { createHash } from "node:crypto";
 import { WorkerEnvSchema } from "../../workers/neon-background/env.ts";
 import { workerTarget, assertWorkerEnvironment } from "./worker-targets.mjs";
+import { resolveWorkerBrowserEnvironment } from "./worker-browser-config.mjs";
 
 const [sourceFile, credentialsFile, targetName] = process.argv.slice(2);
 if (!sourceFile || !credentialsFile) throw new Error("Usage: node scripts/neon/deploy-worker.mjs <private-runtime-json> <private-neon-env> <staging|production>");
@@ -39,18 +40,10 @@ const allowed = new Set([...Object.keys(WorkerEnvSchema.shape), "AWS_ACCESS_KEY_
 const environment = Object.fromEntries(Object.entries(raw).filter(([name]) => allowed.has(name) || name.startsWith("FEATURE_") || name === "VECTOR_SYNC_BATCH_SIZE"));
 environment.ZYX_COMPUTE_RUNTIME = "neon";
 environment.ZYX_COMPUTE_BUILD_RUNTIME = await readFile("artifacts/authoring-verification/web-runtime.json", "utf8");
-if (target.name === "staging") {
-  const expected = JSON.parse(await readFile(".github/config/staging-authoring-browser.json", "utf8"));
-  if (expected.AUTHORING_VERIFICATION_BROWSER_PROVIDER !== "steel" ||
-      !/^\d+\.\d+\.\d+\.\d+$/.test(expected.AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION ?? "") ||
-      environment.AUTHORING_VERIFICATION_BROWSER_PROVIDER !== expected.AUTHORING_VERIFICATION_BROWSER_PROVIDER ||
-      environment.AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION !== expected.AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION ||
-      !environment.STEEL_API_KEY?.trim() || environment.STEEL_API_KEY === "[SENSITIVE]") {
-    throw new Error("COMPUTE_STAGING_STEEL_CONFIGURATION_REQUIRED");
-  }
-} else {
-  environment.AUTHORING_VERIFICATION_BROWSER_PROVIDER = "cloudflare";
-}
+const expectedStagingConfig = target.name === "staging"
+  ? JSON.parse(await readFile(".github/config/staging-authoring-browser.json", "utf8"))
+  : null;
+Object.assign(environment, resolveWorkerBrowserEnvironment(target.name, environment, expectedStagingConfig));
 // No scheduler is registered until the returned URL is independently read back and tested.
 environment.INNGEST_SERVE_ORIGIN = target.origin;
 environment.INNGEST_SERVE_PATH = "/api/inngest";

@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from prepare_worker_runtime import CI_KEYS, TARGETS, prepare_worker_runtime
 from staging_authoring_browser import staging_browser_settings
@@ -184,6 +185,47 @@ class WorkerRuntimeTest(unittest.TestCase):
             self.assertNotIn("synthetic-storage-secret", result.stdout + result.stderr)
             if os.name != "nt":
                 self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_staging_and_production_fly_browser_settings(self):
+        fly_identity = {
+            "AUTHORING_VERIFICATION_BROWSER_PROVIDER": "fly",
+            "AUTHORING_VERIFICATION_FLY_BROWSER_VERSION": "151.0.7922.34",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            cfg = Path(directory) / "fly.json"
+            cfg.write_text(json.dumps(fly_identity), encoding="utf-8")
+            self.assertEqual(staging_browser_settings(cfg), fly_identity)
+            cfg.write_text(json.dumps({"AUTHORING_VERIFICATION_BROWSER_PROVIDER": "fly", "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION": "151.0.7922.34"}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Invalid reviewed staging browser identity"):
+                staging_browser_settings(cfg)
+
+        source = fixture("staging")
+        source.pop("STEEL_API_KEY", None)
+        with patch("prepare_worker_runtime.staging_browser_settings", return_value=fly_identity):
+            result = prepare_worker_runtime(
+                "staging",
+                source | {"FLY_BROWSER_SECRET": "synthetic-fly-secret"},
+                {"FLY_BROWSER_URL": "https://zyx-browser-staging.fly.dev"},
+            )
+            self.assertEqual(result["AUTHORING_VERIFICATION_BROWSER_PROVIDER"], "fly")
+            self.assertEqual(result["AUTHORING_VERIFICATION_FLY_BROWSER_VERSION"], "151.0.7922.34")
+            self.assertEqual(result["FLY_BROWSER_URL"], "https://zyx-browser-staging.fly.dev")
+            self.assertEqual(result["FLY_BROWSER_SECRET"], "synthetic-fly-secret")
+
+            with self.assertRaisesRegex(ValueError, "WORKER_FLY_BROWSER_URL_REQUIRED"):
+                prepare_worker_runtime("staging", source | {"FLY_BROWSER_SECRET": "synthetic-fly-secret"}, {"FLY_BROWSER_URL": "http://insecure.fly.dev"})
+            with self.assertRaisesRegex(ValueError, "WORKER_FLY_BROWSER_SECRET_REQUIRED"):
+                prepare_worker_runtime("staging", source, {"FLY_BROWSER_URL": "https://zyx-browser-staging.fly.dev"})
+
+        prod = prepare_worker_runtime(
+            "production",
+            fixture("production") | {"FLY_BROWSER_SECRET": "synthetic-prod-fly"},
+            {"AUTHORING_VERIFICATION_BROWSER_PROVIDER": "fly", "FLY_BROWSER_URL": "https://zyx-browser.fly.dev", "AUTHORING_VERIFICATION_FLY_BROWSER_VERSION": "151.0.7922.34"},
+        )
+        self.assertEqual(prod["AUTHORING_VERIFICATION_BROWSER_PROVIDER"], "fly")
+        self.assertEqual(prod["FLY_BROWSER_URL"], "https://zyx-browser.fly.dev")
+        self.assertEqual(prod["FLY_BROWSER_SECRET"], "synthetic-prod-fly")
+        self.assertEqual(prod["AUTHORING_VERIFICATION_FLY_BROWSER_VERSION"], "151.0.7922.34")
 
 
 if __name__ == "__main__":

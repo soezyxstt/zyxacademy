@@ -6,13 +6,29 @@ import re
 import sys
 
 
-def staging_browser_settings():
-    settings = json.loads((Path(__file__).resolve().parents[1] / "config/staging-authoring-browser.json").read_text())
-    if (not isinstance(settings, dict)
-            or set(settings) != {"AUTHORING_VERIFICATION_BROWSER_PROVIDER", "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION"}
-            or settings["AUTHORING_VERIFICATION_BROWSER_PROVIDER"] != "steel"
-            or not isinstance(settings["AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION"], str)
-            or not re.fullmatch(r"\d+\.\d+\.\d+\.\d+", settings["AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION"])):
+VERSION_RE = re.compile(r"\d+\.\d+\.\d+\.\d+")
+BROWSER_IDENTITY_KEYS = {
+    "AUTHORING_VERIFICATION_BROWSER_PROVIDER",
+    "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION",
+    "AUTHORING_VERIFICATION_FLY_BROWSER_VERSION",
+}
+PROVIDER_VERSION_KEY = {
+    "steel": "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION",
+    "fly": "AUTHORING_VERIFICATION_FLY_BROWSER_VERSION",
+}
+
+
+def staging_browser_settings(config_path=None):
+    path = Path(config_path) if config_path else Path(__file__).resolve().parents[1] / "config/staging-authoring-browser.json"
+    settings = json.loads(path.read_text())
+    if not isinstance(settings, dict):
+        raise ValueError("Invalid reviewed staging browser identity.")
+    provider = settings.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER")
+    version_key = PROVIDER_VERSION_KEY.get(provider)
+    if (not version_key
+            or set(settings) != {"AUTHORING_VERIFICATION_BROWSER_PROVIDER", version_key}
+            or not isinstance(settings[version_key], str)
+            or not VERSION_RE.fullmatch(settings[version_key])):
         raise ValueError("Invalid reviewed staging browser identity.")
     return settings
 

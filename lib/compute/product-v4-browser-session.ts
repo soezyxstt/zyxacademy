@@ -79,10 +79,104 @@ export async function acquireVerificationBrowser(account: string, token: string,
 
 /** Select explicitly; credentials for one provider never fall back to another. */
 export async function acquireConfiguredVerificationBrowser(env = process.env, ports?: Ports): Promise<VerificationBrowserSession> {
-  if (verificationBrowserProvider(env) === "local_playwright") throw new NonRetriableError("VERIFICATION_BROWSER_LOCAL_OPERATOR_REQUIRED");
-  return verificationBrowserProvider(env) === "steel"
-    ? acquireSteelVerificationBrowser(env.STEEL_API_KEY ?? "", ports)
-    : acquireVerificationBrowser(env.CF_ACCOUNT_ID ?? "", env.CF_BROWSER_API_TOKEN ?? env.CF_API_TOKEN ?? "", ports);
+  const provider = verificationBrowserProvider(env);
+  if (provider === "local_playwright") throw new NonRetriableError("VERIFICATION_BROWSER_LOCAL_OPERATOR_REQUIRED");
+  if (provider === "steel") return acquireSteelVerificationBrowser(env.STEEL_API_KEY ?? "", ports);
+  if (provider === "fly") return acquireFlyVerificationBrowser(env.FLY_BROWSER_URL ?? "", env.FLY_BROWSER_SECRET ?? "", ports);
+  return acquireVerificationBrowser(env.CF_ACCOUNT_ID ?? "", env.CF_BROWSER_API_TOKEN ?? env.CF_API_TOKEN ?? "", ports);
+}
+
+function parseFlyBaseUrl(baseUrl: string): URL {
+  if (!baseUrl) throw new NonRetriableError("VERIFICATION_FLY_CONFIGURATION_REQUIRED");
+  let url: URL;
+  try {
+    url = new URL(baseUrl);
+  } catch {
+    throw new NonRetriableError("VERIFICATION_FLY_CONFIGURATION_REQUIRED");
+  }
+  const isLoopback = url.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
+  if ((url.protocol !== "https:" && !isLoopback) || url.username || url.password || url.search || url.hash) {
+    throw new NonRetriableError("VERIFICATION_FLY_CONFIGURATION_REQUIRED");
+  }
+  return url;
+}
+
+function flyFailure(response: Response, phase: "ACQUIRE" | "RELEASE"): Error {
+  const prefix = `VERIFICATION_FLY_${phase}`;
+  if (response.status === 401 || response.status === 403) return new NonRetriableError(`${prefix}_ACCESS_DENIED`);
+  if ([429, 409, 503].includes(response.status)) {
+    const retry = response.headers.get("Retry-After");
+    const delay = retry && /^\d+(?:\.\d+)?$/.test(retry) ? Number(retry) * 1000 : retry ? Date.parse(retry) - Date.now() : NaN;
+    return new RetryAfterError(`${prefix}_CAPACITY_UNAVAILABLE`, Number.isFinite(delay) && delay > 0 ? Math.max(1000, delay) : 5_000);
+  }
+  if (response.status >= 400 && response.status < 500) return new NonRetriableError(`${prefix}_REJECTED:${response.status}`);
+  return new Error(`${prefix}_FAILED:${response.status}`);
+}
+
+/** REST + CDP WebSocket lifecycle for the self-hosted Fly.io browser service. */
+export async function acquireFlyVerificationBrowser(baseUrl: string, secret: string, ports: Ports = { fetch, connect: chromium.connectOverCDP.bind(chromium) }): Promise<VerificationBrowserSession> {
+  if (!secret) throw new NonRetriableError("VERIFICATION_FLY_CONFIGURATION_REQUIRED");
+  const originUrl = parseFlyBaseUrl(baseUrl);
+  const origin = originUrl.origin;
+  const id = randomUUID();
+  const authHeader = { Authorization: `Bearer ${secret}` };
+  const request = async (url: string, init: RequestInit, phase: "ACQUIRE" | "RELEASE") => {
+    try { return await ports.fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(phase === "ACQUIRE" ? 30_000 : 10_000) }); }
+    catch { throw new Error(`VERIFICATION_FLY_${phase}_TRANSPORT_FAILED`); }
+  };
+  let affinityHeaders: Record<string, string> = authHeader;
+  const release = async () => {
+    const response = await request(`${origin}/v1/sessions/${id}`, { method: "DELETE", headers: affinityHeaders }, "RELEASE");
+    if (response.status === 404) return;
+    if (!response.ok) throw flyFailure(response, "RELEASE");
+  };
+  let response: Response;
+  try {
+    response = await request(
+      `${origin}/v1/sessions`,
+      { method: "POST", headers: { ...authHeader, "Content-Type": "application/json" }, body: JSON.stringify({ sessionId: id, timeoutMs: 120_000 }) },
+      "ACQUIRE",
+    );
+  } catch {
+    try { await release(); } catch { throw new Error("VERIFICATION_FLY_ACQUIRE_TRANSPORT_FAILED_CLEANUP_FAILED"); }
+    throw new Error("VERIFICATION_FLY_ACQUIRE_TRANSPORT_FAILED");
+  }
+  if (!response.ok) throw flyFailure(response, "ACQUIRE");
+  try {
+    let session: { sessionId?: unknown; machineId?: unknown };
+    try { session = await response.json(); } catch { throw new NonRetriableError("VERIFICATION_FLY_SESSION_INVALID"); }
+    if (session?.sessionId !== id) throw new NonRetriableError("VERIFICATION_FLY_SESSION_INVALID");
+    if (typeof session.machineId === "string" && /^[a-z0-9_-]{1,64}$/i.test(session.machineId)) {
+      affinityHeaders = { ...authHeader, "fly-force-instance-id": session.machineId };
+    }
+    // Construct the canonical CDP WebSocket endpoint ourselves. Never forward a returned URL.
+    const wsOrigin = origin.replace(/^http/, "ws");
+    const wsEndpoint = `${wsOrigin}/v1/sessions/${id}/cdp`;
+    let browser: Browser;
+    try { browser = await ports.connect(wsEndpoint, { headers: affinityHeaders, timeout: 30_000 }); }
+    catch { throw new Error("VERIFICATION_FLY_CONNECT_FAILED"); }
+    return { browser, async close() {
+      // Terminate the remote Fly session first so capacity is guaranteed released,
+      // then best-effort close the local Playwright CDP client (Fly's raw TCP proxy
+      // does not synthesize an RFC 6455 close frame on remote teardown).
+      try {
+        await release();
+      } finally {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            browser.close().catch(() => {}),
+            new Promise<void>((resolve) => { timer = setTimeout(resolve, 2_000); }),
+          ]);
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+    } };
+  } catch (error) {
+    try { await release(); } catch { throw new Error("VERIFICATION_FLY_CONNECT_OR_METADATA_FAILED_CLEANUP_FAILED"); }
+    throw error;
+  }
 }
 
 function steelFailure(response: Response, body: string, phase: "ACQUIRE" | "RELEASE"): Error {

@@ -106,11 +106,42 @@ def prepare_worker_runtime(environment, secrets, variables):
                 if not isinstance(value, str):
                     raise ValueError("STAGING_EXPO_IOS_APNS_VALUE_INVALID")
                 settings[key] = value
-        steel_key = secrets.get("STEEL_API_KEY")
-        if not isinstance(steel_key, str) or not steel_key.strip() or steel_key == "[SENSITIVE]":
-            raise ValueError("WORKER_STEEL_API_KEY_REQUIRED")
-        settings["STEEL_API_KEY"] = steel_key
-        settings.update(staging_browser_settings())
+        browser_settings = staging_browser_settings()
+        provider = browser_settings["AUTHORING_VERIFICATION_BROWSER_PROVIDER"]
+        if provider == "steel":
+            steel_key = secrets.get("STEEL_API_KEY")
+            if not isinstance(steel_key, str) or not steel_key.strip() or steel_key == "[SENSITIVE]":
+                raise ValueError("WORKER_STEEL_API_KEY_REQUIRED")
+            settings["STEEL_API_KEY"] = steel_key
+        elif provider == "fly":
+            fly_url = variables.get("FLY_BROWSER_URL") or secrets.get("FLY_BROWSER_URL")
+            parsed_fly = urlparse(fly_url) if isinstance(fly_url, str) else None
+            if (not parsed_fly or parsed_fly.scheme != "https" or not parsed_fly.hostname
+                    or parsed_fly.username or parsed_fly.password or parsed_fly.query or parsed_fly.fragment):
+                raise ValueError("WORKER_FLY_BROWSER_URL_REQUIRED")
+            fly_secret = secrets.get("FLY_BROWSER_SECRET")
+            if not isinstance(fly_secret, str) or not fly_secret.strip() or fly_secret == "[SENSITIVE]":
+                raise ValueError("WORKER_FLY_BROWSER_SECRET_REQUIRED")
+            settings["FLY_BROWSER_URL"] = fly_url.strip()
+            settings["FLY_BROWSER_SECRET"] = fly_secret
+        settings.update(browser_settings)
+    else:
+        prod_provider = variables.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER") or secrets.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER")
+        if prod_provider == "fly":
+            fly_url = variables.get("FLY_BROWSER_URL") or secrets.get("FLY_BROWSER_URL")
+            parsed_fly = urlparse(fly_url) if isinstance(fly_url, str) else None
+            if (not parsed_fly or parsed_fly.scheme != "https" or not parsed_fly.hostname
+                    or parsed_fly.username or parsed_fly.password or parsed_fly.query or parsed_fly.fragment):
+                raise ValueError("WORKER_FLY_BROWSER_URL_REQUIRED")
+            fly_secret = secrets.get("FLY_BROWSER_SECRET")
+            if not isinstance(fly_secret, str) or not fly_secret.strip() or fly_secret == "[SENSITIVE]":
+                raise ValueError("WORKER_FLY_BROWSER_SECRET_REQUIRED")
+            settings["AUTHORING_VERIFICATION_BROWSER_PROVIDER"] = "fly"
+            settings["FLY_BROWSER_URL"] = fly_url.strip()
+            settings["FLY_BROWSER_SECRET"] = fly_secret
+            fly_version = variables.get("AUTHORING_VERIFICATION_FLY_BROWSER_VERSION") or secrets.get("AUTHORING_VERIFICATION_FLY_BROWSER_VERSION")
+            if fly_version:
+                settings["AUTHORING_VERIFICATION_FLY_BROWSER_VERSION"] = fly_version
     if settings.keys() & CI_KEYS:
         raise ValueError("WORKER_CI_CREDENTIAL_LEAK")
     return settings

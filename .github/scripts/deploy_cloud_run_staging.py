@@ -11,7 +11,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from cloud_run_runtime import AI_PROVIDER_SETTINGS, REQUIRED, RUNTIME_KEYS, validate_database
 from prepare_worker_runtime import TARGETS
-from staging_authoring_browser import staging_browser_settings
+from staging_authoring_browser import BROWSER_IDENTITY_KEYS, staging_browser_settings
 
 PROJECT = "zyx-academy"
 REGION = "asia-southeast3"
@@ -24,6 +24,7 @@ SECRET_PREFIX = "zyx-staging-web-"
 STAGING = TARGETS["staging"]
 ORIGIN_TOKEN = "CLOUD_RUN_ORIGIN_TOKEN"
 BUILD_KEYS = {"AUTHORING_VERIFICATION_BROWSER_PROVIDER", "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION",
+              "AUTHORING_VERIFICATION_FLY_BROWSER_VERSION",
               "SENTRY_ORG", "SENTRY_PROJECT", "NEXT_PUBLIC_STAGING_MEDIA_ORIGIN"}
 PLAIN_RUNTIME_KEYS = BUILD_KEYS | AI_PROVIDER_SETTINGS | {
     "ZYX_ENVIRONMENT", "ZYX_MCP_ENVIRONMENT", "NODE_ENV", "BETTER_AUTH_URL",
@@ -31,6 +32,7 @@ PLAIN_RUNTIME_KEYS = BUILD_KEYS | AI_PROVIDER_SETTINGS | {
     "QUEUE_PROVIDER", "INNGEST_ENV", "DIKTAT_RENDERER_URL", "COMPUTE_SERVICE_URL", "R2_ENDPOINT", "R2_BUCKET", "R2_PUBLIC_URL",
     "CF_ACCOUNT_ID", "CF_KV_NAMESPACE_ID", "VECTORIZE_WORKER_URL", "VECTOR_SYNC_BATCH_SIZE",
     "AUTHORING_VERIFICATION_RENDERER_URL", "AUTHORING_VERIFICATION_ACCESS_URL", "CODING_BROWSER_PROVIDER",
+    "FLY_BROWSER_URL",
     "ZYRA_CONTROL_PLANE_URL", "ANDROID_APP_LINKS_EXPO_STAGING_SHA256_FINGERPRINTS",
     "ANDROID_APP_LINKS_NIGHTLY_SHA256_FINGERPRINTS",
 }
@@ -152,17 +154,21 @@ def validate_template(spec, config, *, allow_browser_transition=False):
     for key, value in expected.items():
         require(plain.get(key) == value, "Cloud Run staging runtime does not match the expected " + key + ".")
     actual_build = {key: value for key, value in plain.items() if is_build_key(key)}
+    if not allow_browser_transition and actual_build.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER") == "fly":
+        require(("FLY_BROWSER_URL" in plain or "FLY_BROWSER_URL" in refs) and "FLY_BROWSER_SECRET" in refs,
+                "Cloud Run staging Fly browser settings are incomplete.")
     if allow_browser_transition:
-        # Only the two reviewed browser settings may differ during candidate preparation
+        # Only reviewed browser identity keys may differ during candidate preparation
         # or rollback. All other existing runtime/build and secret checks still apply.
-        browser_keys = staging_browser_settings().keys()
         previous_provider = actual_build.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER", "cloudflare")
-        require(previous_provider in ("cloudflare", "steel")
+        require(previous_provider in ("cloudflare", "steel", "fly")
                 and (previous_provider != "steel" or re.fullmatch(r"\d+\.\d+\.\d+\.\d+$",
-                     actual_build.get("AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION", ""))),
+                     actual_build.get("AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION", "")))
+                and (previous_provider != "fly" or re.fullmatch(r"\d+\.\d+\.\d+\.\d+$",
+                     actual_build.get("AUTHORING_VERIFICATION_FLY_BROWSER_VERSION", ""))),
                 "Cloud Run previous browser identity is invalid.")
-        actual_build = {key: value for key, value in actual_build.items() if key not in browser_keys}
-        config = {key: value for key, value in config.items() if key not in browser_keys}
+        actual_build = {key: value for key, value in actual_build.items() if key not in BROWSER_IDENTITY_KEYS}
+        config = {key: value for key, value in config.items() if key not in BROWSER_IDENTITY_KEYS}
     require(actual_build == config,
             "Cloud Run staging runtime public settings do not match the image build configuration.")
     return refs
@@ -299,6 +305,16 @@ def candidate_tag(run_id, attempt):
     return tag
 
 
+def candidate_env_flags(queue_provider, browser_settings):
+    """Build --update-env-vars and --remove-env-vars flags so switching providers drops the abandoned pin."""
+    updates = ",".join(f"{key}={value}" for key, value in {"QUEUE_PROVIDER": queue_provider, **browser_settings}.items())
+    stale_pins = sorted(BROWSER_IDENTITY_KEYS - set(browser_settings))
+    flags = ["--update-env-vars", updates]
+    if stale_pins:
+        flags.extend(["--remove-env-vars", ",".join(stale_pins)])
+    return flags
+
+
 def candidate(config, before):
     sha = os.environ["GITHUB_SHA"]
     run_id, attempt = os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"]
@@ -317,8 +333,7 @@ def candidate(config, before):
     browser_settings = staging_browser_settings()
     require(all(config.get(key) == value for key, value in browser_settings.items()),
             "Cloud Run candidate browser configuration is not the reviewed staging identity.")
-    updates = ",".join(f"{key}={value}" for key, value in {"QUEUE_PROVIDER": provider, **browser_settings}.items())
-    run("deploy", SERVICE, "--image", image, "--update-env-vars", updates, "--no-traffic", "--tag", tag, "--revision-suffix", f"r{run_id}a{attempt}",
+    run("deploy", SERVICE, "--image", image, *candidate_env_flags(provider, browser_settings), "--no-traffic", "--tag", tag, "--revision-suffix", f"r{run_id}a{attempt}",
         "--labels", f"{SOURCE_LABEL}={sha},environment=staging",
         "--execution-environment=gen2", "--cpu=1", "--memory=1Gi", "--min=0", "--max=1",
         "--min-instances=0", "--max-instances=1", "--concurrency=8", "--cpu-throttling",
