@@ -6,7 +6,7 @@ description: Rancang visual belajar interaktif Matematika, Fisika dan Kimia untu
 # Visual teknik
 
 <!-- BEGIN:environment-connection -->
-Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.6.0"`, `bootstrapProtocol: 1`). Cocokkan identitas koneksi dan schema dengan target.
+Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.7.0"`, `bootstrapProtocol: 1`). Cocokkan identitas koneksi dan schema dengan target.
 
 Panggil nama tool dari `tools/list`. Nama bertitik di sini merujuk ke operasi. Pertahankan nama bertitik pada argumen `operation`, konfirmasi dan receipt.
 <!-- END:environment-connection -->
@@ -14,14 +14,14 @@ Panggil nama tool dari `tools/list`. Nama bertitik di sini merujuk ke operasi. P
 ## Pilih visual dari tujuan belajar
 
 1. Petakan setiap konsep, mekanisme, relasi geometri, perubahan parameter, dan langkah penalaran yang perlu dilihat. Hindari satu demo pembuka yang membiarkan langkah lain tanpa visual. Catat tujuan, asumsi, visual, tindakan, hasil yang diprediksi, pertanyaan formatif, serta sumber atau deduksi yang mendukungnya. Buat sebanyak yang diperlukan untuk mengajar semua hubungan tersebut. Pecah model ketika beberapa kontrol bersaing untuk satu perhatian.
-2. Utamakan `scene_3d`. Setiap scene dimulai dengan `defaultView: "3d"` dan punya `view2d` eksplisit untuk tombol bawaan 3D/2D. Gunakan `plane: "profile"` untuk benda putar dan perpindahan kalor. Pilih `xy`, `xz`, atau `yz` untuk relasi ruang yang paling jelas saat diproyeksikan. Isi `title`, `caption`, dan bila perlu `annotations` atau kontrol irisan. Kedua tampilan berbagi nilai parameter dan waktu yang sama.
+2. Utamakan `scene_3d` untuk relasi ruang. Mulai dengan `defaultView: "3d"` dan isi `view2d.title` serta `view2d.caption`. `view2d.plane` memilih bidang awal saat siswa membuka **2D**. Viewer menyediakan pilihan **XY**, **XZ**, **YZ** dan **Profil** untuk benda putar atau medan kalor. Pilih bidang awal yang paling jelas untuk pengamatan pertama. Kedua tampilan berbagi parameter dan waktu.
 3. Gunakan 2D langsung jika kedalaman tidak membantu. Untuk garis bilangan, kurva satu variabel atau data eksperimen, pilih `graph` dengan sumbu dan satuan. Untuk kategori `geometry_diagram` seperti konstruksi segitiga atau FBD pada satu bidang, pilih `geometry_2d` atau kanvas `free_body` sesuai schema. Untuk kategori `parameterized_2d` seperti pita epsilon-delta atau rangkaian saklar planar, pilih `epsilon_delta_graph` atau `interactive_scene`. Pohon konsep dan bagan alur memakai model `flowchart` atau `concept_map`. Perbandingan nilai murni memakai tabel. Kedua nama kategori itu menjelaskan pilihan desain. Kirim kind atau blok yang benar-benar diiklankan schema.
 4. Tempatkan `visual_ref` tepat di langkah yang membutuhkannya. Dengan [bahasa-ajar](../bahasa-ajar/SKILL.md), ajak siswa memprediksi, mencoba satu kontrol, lalu membandingkan hasil. Contoh: "Geser **Tebal** dari 2 ke 4 m. Bandingkan label tebal pada profil 2D dan angka **Laju kalor**. Berapa laju kalor setelah tebalnya menjadi dua kali lipat dengan beda suhu dan konduktivitas tetap?" Beri penjelasan tertulis yang tetap bisa diikuti saat visual tidak termuat.
 5. Uji nilai awal, kedua ujung setiap slider, kombinasi yang rawan, reset, dan titik ketika peristiwa terjadi. Periksa satuan, tanda, penampang, arah gaya, dan kondisi batas secara independen dari renderer. Untuk FBD, isolasi benda dan gambar hanya gaya nyata yang bekerja padanya. Sajikan suku inersia D'Alembert dalam diagram terpisah jika pendekatan itu memang diajarkan.
 
 ## Kontrak scene dan penempatan
 
-Baca `workflow.get_playbook` untuk tahap authoring yang berlaku dan ambil schema visual dari kontrak live. Verifikasi SHA-256 schema pada origin yang sama. Gunakan resep di bawah setelah schema aktif mendukung `defaultView`, `view2d` dan field modelnya. Jika belum tersedia, catat keterbatasan renderer dan tunda scene yang membutuhkan fitur tersebut. Pertahankan jawaban yang terlindungi di UI pembahasan asesmen.
+Baca `workflow.get_playbook` untuk kompatibilitas protokol. Periksa fitur yang dilayani koneksi lewat `workflow.get_contract`, pada `typedVisuals.visualAuthoring` dan schema visual berpinned SHA-256 dari origin yang sama. Gunakan resep 3D jika schema aktif mendukung `defaultView`, `view2d` dan field modelnya. Jika belum tersedia, catat batas dukungan. Pertahankan jawaban yang terlindungi di UI pembahasan asesmen.
 
 Di Artikel V5, daftarkan visual seperti contoh berikut. Ganti seluruh blok di `ui.blocks` dengan resep yang diperlukan dan tulis ulang `learningObjective` serta `staticFallback` untuk model itu. Gunakan ID visual yang stabil pada `visual_ref.visualId`. Dalam Diktat V4, gunakan registry yang sesuai dengan lineage dan isi `staticMarkdown` pada rujukan visual.
 
@@ -73,15 +73,55 @@ Di Artikel V5, daftarkan visual seperti contoh berikut. Ganti seluruh blok di `u
 }
 ```
 
-Angka satuan di ekspresi mengikuti konvensi model. Untuk contoh cakram, $x$ dan $b$ dinyatakan dalam meter, dan luasnya dalam meter persegi. `diskTeaching` berlaku untuk satu disk top-level terhadap sumbu x. Pilih irisan awal satu berbasis indeks. Jika aturan sampling menjadi tujuan, minta siswa membandingkan metode kiri, titik tengah, atau kanan lewat kontrol yang disediakan renderer dan jelaskan bahwa jumlah berhingga memberi taksiran.
+Angka satuan di ekspresi mengikuti konvensi model. Untuk contoh cakram, $x$ dan $b$ dinyatakan dalam meter, dan luasnya dalam meter persegi. `diskTeaching` berlaku untuk satu disk top-level terhadap sumbu x. Nomor irisan awal dihitung dari 1.
+
+Kutip label renderer persis pada arahan siswa. **3D** / **2D** memilih tampilan. Pada benda putar, **Potongan** / **Halus** memilih bentuk 3D dan **Kiri** / **Tengah** / **Kanan** memilih titik sampel. Untuk memusatkan perhatian pada irisan yang dipilih, gunakan **Sorot satu potongan**, atau **Sorot cakram saja** pada panel khusus `diskTeaching`. Contoh untuk panel khusus, “Pilih **Potongan**, aktifkan **Sorot cakram saja**, lalu bandingkan hasil **Kiri** dan **Tengah**.”
 
 - `spec.summary` wajib. `Vec3` adalah tiga scalar. Scalar berupa angka hingga atau ekspresi maksimal 180 karakter dengan operasi aritmetika, `pi`, `e`, `abs`, `cos`, `exp`, `log`, `max`, `min`, `sin`, `sqrt`, `tan`. Tulis `2*x`. Hindari ID terlarang seperti `x`, `y`, `z`, `t`, `time`, dan nama metrik bawaan.
 - Maksimal 12 `parameters` dengan ID unik, `label`, opsional `symbol` dan `unit`, serta `min`, `max`, `step`, `defaultValue`. Kontrol harus mengubah geometri atau pembacaan yang terkait langsung dengan tujuan. Mulai animasi dalam keadaan jeda. `animation` memakai `min`, `max`, `durationSec` dan opsional `loop`. `t` dan `time` merujuk waktu; kondisi awal tumbukan hanya memakai parameter.
 - Maksimal 12 `readouts` dengan `label`, `expression`, opsional `unit`, `format` (`decimal`, `integer`, `scientific`), dan `digits` (0 sampai 6). Metrik bawaan `volume` berasal dari benda putar pertama; `heatRate` dan `heatFlux` dari medan kalor pertama. Tumbukan menyediakan `px`, `py`, `pz`, `momentum`, `kineticEnergy`, `initialKineticEnergy`, dan `energyLost`. Parameter deklaratif juga bisa dipakai.
+- Tulis ekspresi readout singkat dan uji seluruh rentang parameter, termasuk penyebut nol, akar negatif dan nilai ekstrem. Batas 180 karakter tetap tunduk pada batas kompleksitas parser. Gunakan `digits` seperlunya dan `format: "scientific"` untuk nilai sangat kecil atau besar.
 - Renderer otomatis menampilkan **Laju kalor** dan **Fluks kalor** untuk setiap `thermalFields`, serta **Momentum total**, **Energi kinetik**, dan **Energi hilang** untuk `collision`. Tambahkan `readouts` hanya untuk besaran tambahan, seperti beda suhu atau komponen momentum pada satu sumbu.
 - Gunakan token warna `primary`, `secondary`, `success`, `warning`, `error`, `muted`. Bedakan seri dengan label, posisi, atau bentuk juga. Pakai `$...$` untuk matematika dalam label dan ringkasan. Gunakan data bertipe tanpa HTML, JavaScript, SVG mentah atau embed dalam `learning_ui`.
+- Beri satu label singkat per posisi proyeksi. Cek 3D, XY, XZ, YZ dan Profil yang tersedia pada nilai awal dan ujung slider. Hindari label atom, ujung vektor dan anotasi 2D yang mendarat pada titik sama. Taruh definisi panjang di caption atau readout, lalu periksa ruang di sekitar sumbu dan atom.
+- Isi `staticFallback` dengan pengamatan mandiri berupa teks atau tabel yang menjelaskan nilai awal dan hasil pembanding jika perlu. Isi `visual_ref.staticMarkdown` di Diktat dengan satu petunjuk membaca cuplikan cetak. Contoh untuk cakram, “Bandingkan lebar potongan yang disorot dengan jari-jarinya.” Hindari mengulang judul, angka atau paragraf fallback di caption. Periksa hasil gabungan dalam PDF kanonis A4, 1 sampai 4 halaman untuk satu bab pada 10,5 pt.
 
 ## Matematika
+
+### Pertaksamaan rasional pada garis bilangan 2D
+
+Gunakan model planar untuk menguji $\frac{x+1}{x-2}\le 0$. Geser **Nilai uji** dalam jendela $[-4,5]$. Bandingkan tanda pembilang dan penyebut, lalu coba $x=-1$ dan $x=2$. Hasilnya $[-1,2)$ di domain $\mathbb{R}\setminus\{2\}$. Titik penuh berarti batas masuk. Lingkaran kosong menandai penyebut nol. Readout memisahkan kedua faktor agar tetap terdefinisi saat slider mencapai $2$.
+
+```json
+{
+  "id": "rational_sign", "kind": "interactive_scene",
+  "label": "Tanda pada garis bilangan",
+  "description": "Geser titik uji dan baca tanda kedua faktor.",
+  "viewBox": { "x": 0, "y": 0, "width": 120, "height": 54 },
+  "parameters": [
+    { "id": "u", "label": "Nilai uji", "min": -4, "max": 5, "step": 0.5, "initial": 0, "control": "range" }
+  ],
+  "shapes": [
+    { "type": "line", "x1": 12, "y1": 27, "x2": 68, "y2": 27 },
+    { "type": "line", "x1": 76, "y1": 27, "x2": 102, "y2": 27 },
+    { "type": "line", "x1": 42, "y1": 27, "x2": 68, "y2": 27, "color": "primary" },
+    { "type": "circle", "cx": 42, "cy": 27, "r": 4, "fill": true, "color": "primary" },
+    { "type": "circle", "cx": 72, "cy": 27, "r": 4, "fill": false, "color": "primary" },
+    { "type": "text", "x": 42, "y": 44, "text": "$-1$" },
+    { "type": "text", "x": 72, "y": 44, "text": "$2$" },
+    { "type": "line", "x1": "52+10*u", "y1": 12, "x2": "52+10*u", "y2": 20, "color": "warning" }
+  ],
+  "outputs": [
+    { "label": "Pembilang", "value": "u+1" },
+    { "label": "Penyebut", "value": "u-2" }
+  ],
+  "staticFallback": {
+    "type": "text",
+    "summary": "Solusinya $[-1,2)$.",
+    "content": "Pada setelan awal $x=0$, hasil baginya $-1/2$. Di $x=-1$ pembilang nol dan hasil baginya nol. Di $x=2$ penyebut nol dan hasil baginya tak terdefinisi."
+  }
+}
+```
 
 ### Washer. Ubah jari-jari dalam
 
@@ -135,7 +175,7 @@ Geser kelengkungan arah y dari negatif ke positif. Pandangan XZ menunjukkan bagi
   "spec": {
     "summary": "Bandingkan kelengkungan pada arah x dan y.",
     "defaultView": "3d",
-    "view2d": { "plane": "xz", "title": "Permukaan dari arah y", "caption": "Titik P berada pada irisan y = 0. Proyeksi juga memuat titik di luar irisan itu.", "annotations": [{ "position": [1, 0, 1], "label": "P pada y = 0" }] },
+    "view2d": { "plane": "xz", "title": "Permukaan dari arah y", "caption": "Titik P berada pada irisan y = 0. Proyeksi juga memuat titik di luar irisan itu." },
     "parameters": [{ "id": "a", "label": "Kelengkungan arah y", "min": -1, "max": 1, "step": 0.25, "defaultValue": -1 }],
     "surface": { "fn": "x^2+a*y^2", "xRange": [-2, 2], "yRange": [-2, 2], "steps": 12 },
     "points": [{ "position": [1, 0, 1], "label": "P" }],
@@ -201,7 +241,9 @@ Mulai dengan dua bola yang terpisah dan tanpa gaya eksternal. Geser offset verti
 
 ### Perpindahan kalor. Bandingkan tiga mekanisme
 
-Gunakan scene terpisah agar `heatRate` dan `heatFlux` merujuk medan yang tepat. Aktifkan play untuk melihat arah fluks. Konduksi homogen tunak memakai $kA(T_h-T_c)/L$; profilnya linier. Konveksi memakai $hA(T_s-T_\infty)$ dengan koefisien efektif. Radiasi memakai $\sigma\epsilon A(T_s^4-T_{ling}^4)$ untuk model permukaan yang bertukar energi dengan lingkungan efektif, dengan suhu mutlak. Profil konveksi/radiasi menunjukkan temperatur batas dan tidak mengandaikan profil dalam bahan.
+Gunakan scene terpisah agar `heatRate` dan `heatFlux` merujuk medan yang tepat. Pada konduksi, **Profil** menggambar posisi relatif dari 0 sampai 1 untuk tebal $L$ dan menyesuaikan skala vertikal dengan kedua suhu batas. Bandingkan label tebal, suhu dan readout bersatuan saat slider berubah. Kemiringan pada layar memakai skala normalisasi. Panah 3D menunjukkan arah fluks tunak dari panas ke dingin dan hilang saat beda suhu nol. Animasi menggeser penanda arah, sementara suhu dan laju tetap pada setelan yang sama.
+
+Konduksi homogen tunak memakai $kA(T_h-T_c)/L$ dengan profil linier. Konveksi memakai $hA(T_s-T_\infty)$ dengan koefisien efektif. Radiasi memakai $\sigma\epsilon A(T_s^4-T_{ling}^4)$ dengan suhu mutlak untuk permukaan yang bertukar energi dengan lingkungan efektif. Profil konveksi dan radiasi menunjukkan temperatur batas.
 
 ```json
 {
@@ -281,6 +323,45 @@ Uji lintasan heliks dan bandingkan proyeksi XZ dengan XY. Panah dari pusat menun
 ```
 
 ## Kimia
+
+### Sudut ikatan dan resultan dipol pada model AX3
+
+Model ideal ini memakai tiga ikatan identik. Setiap ikatan miring sebesar $\beta$ terhadap bidang XY, dengan selisih azimut $120^\circ$. Sudut antarikatan $\alpha=\angle XAX$ memenuhi $\cos\alpha=\tfrac32\sin^2\beta-\tfrac12$. Saat **Kemiringan** $0^\circ$, sudut antarikatan $120^\circ$ dan resultan nol. Pada $22^\circ$, sudut antarikatan sekitar $107^\circ$.
+
+Gunakan konvensi panah polaritas kimia dari A ke X, dengan X lebih elektronegatif. Ketiga panah ikatan berukuran satu dalam skala relatif. Baca **Resultan sumbu z** untuk jumlahnya. Pada **2D** lalu **XY**, komponen horizontal tetap saling meniadakan. Pindah ke **XZ** atau **3D** untuk melihat tiga komponen sumbu z searah, dengan resultan $3\sin\beta$. Panah resultan lebih panjang pada kemiringan yang lebih besar. Geometri yang berubah di slider adalah model pembanding ideal.
+
+```json
+{
+  "type": "scene_3d", "id": "ax3-dipoles", "title": "Resultan tiga dipol ikatan",
+  "spec": {
+    "summary": "Ubah kemiringan ikatan dan bandingkan resultan XY dengan resultan sumbu z.",
+    "defaultView": "3d",
+    "view2d": {
+      "plane": "xy", "title": "Proyeksi dipol",
+      "caption": "Tiga panah ikatan berwarna sama. Cari panah resultan pada XZ saat kemiringan lebih dari nol."
+    },
+    "parameters": [
+      { "id": "tilt", "label": "Kemiringan", "unit": "°", "min": 0, "max": 40, "step": 1, "defaultValue": 22 }
+    ],
+    "spheres": [
+      { "position": [0, 0, 0], "radius": 0.16, "label": "A" },
+      { "position": ["cos(tilt*pi/180)", 0, "sin(tilt*pi/180)"], "radius": 0.11, "color": "muted" },
+      { "position": ["-0.5*cos(tilt*pi/180)", "sqrt(3)/2*cos(tilt*pi/180)", "sin(tilt*pi/180)"], "radius": 0.11, "color": "muted" },
+      { "position": ["-0.5*cos(tilt*pi/180)", "-sqrt(3)/2*cos(tilt*pi/180)", "sin(tilt*pi/180)"], "radius": 0.11, "color": "muted" }
+    ],
+    "vectors": [
+      { "from": [0, 0, 0], "to": ["cos(tilt*pi/180)", 0, "sin(tilt*pi/180)"], "color": "secondary" },
+      { "from": [0, 0, 0], "to": ["-0.5*cos(tilt*pi/180)", "sqrt(3)/2*cos(tilt*pi/180)", "sin(tilt*pi/180)"], "color": "secondary" },
+      { "from": [0, 0, 0], "to": ["-0.5*cos(tilt*pi/180)", "-sqrt(3)/2*cos(tilt*pi/180)", "sin(tilt*pi/180)"], "color": "secondary" },
+      { "from": [0, 0, 0], "to": [0, 0, "3*sin(tilt*pi/180)"], "color": "primary" }
+    ],
+    "readouts": [
+      { "label": "Kosinus sudut antarikatan", "expression": "1.5*sin(tilt*pi/180)^2-0.5", "digits": 3 },
+      { "label": "Resultan sumbu z", "expression": "3*sin(tilt*pi/180)", "digits": 2 }
+    ]
+  }
+}
+```
 
 ### VSEPR dan ikatan. Putar tetrahedron
 

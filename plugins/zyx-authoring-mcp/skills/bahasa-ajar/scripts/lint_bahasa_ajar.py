@@ -5,7 +5,7 @@ Memeriksa aturan P0_HARD dan metrik P1_STRONG dari rules.yaml tanpa dependensi e
 
 Penggunaan:
     python scripts/lint_bahasa_ajar.py path/to/draft.md
-    python scripts/lint_bahasa_ajar.py --stdin < draft.md
+    python scripts/lint_bahasa_ajar.py --scope prose --stdin < article-prose.md
 
 Exit codes:
     0 : Nol pelanggaran P0_HARD (warning P1_STRONG tetap dilaporkan di JSON).
@@ -51,8 +51,22 @@ PLEONASM_PHRASES = [
     "hanya sekadar",
     "sangat sekali",
     "dimana",
-    "di mana",
 ]
+
+LOCATIVE_RE = re.compile(r"\bdi mana\b", re.IGNORECASE)
+LOCATIVE_LEAD_IN_RE = re.compile(
+    r"(?:^[\s\"“‘'«(]*$|[:\"“‘«]\s*$|"
+    r"\b(?:cari(?: tahu)?|lihat|amati|cek|periksa|pilih|tentukan|tebak|tanya|"
+    r"bertanya|tahu|ketahui|ingat|jelaskan|tunjukkan|perhatikan|pikirkan|"
+    r"mencari(?: tahu)?|melihat|menentukan|mengetahui|diketahui|"
+    r"tahukah(?:\s+(?:kamu|kalian|kita|anda))?)\s*$)",
+    re.IGNORECASE,
+)
+# Setiap pengantar berurutan harus dimulai dengan kata pengantar yang dikenal.
+LOCATIVE_QUESTION_FRAME_RE = re.compile(
+    r"(?:(?:dalam|dari|dengan|jadi|jika|kalau|lalu|menurut|nah|pada|sekarang|setelah)\b[^,]*,\s*)+",
+    re.IGNORECASE,
+)
 
 STIFF_TEXTBOOK_PHRASES = [
     "ialah",
@@ -95,10 +109,29 @@ CONVERSATIONAL_BRIDGES = {
 VOWELS = set("aiueoAIUEO")
 
 
-def strip_non_prose(markdown: str) -> str:
+def skip_prose_blocks(markdown: str) -> str:
+    """Keluarkan tabel Markdown dan persamaan display dari metrik prosa."""
+    markdown = re.sub(r"(?ms)^[ \t]*\$\$[ \t]*$.*?^[ \t]*\$\$[ \t]*$", "\n\n", markdown)
+    lines = markdown.splitlines()
+    table_row = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$")
+    table = False
+    for index, line in enumerate(lines):
+        if index > 0 and table_row.fullmatch(line) and "|" in lines[index - 1]:
+            lines[index - 1] = lines[index] = ""
+            table = True
+        elif table and line.strip() and "|" in line:
+            lines[index] = ""
+        else:
+            table = False
+    return "\n".join(lines)
+
+
+def strip_non_prose(markdown: str, *, scope: str) -> str:
     """Hapus blok kode berpagar, inline code, dan heading/tabel dekoratif untuk analisis prosa."""
     text = re.sub(r"```[\s\S]*?```", "\n", markdown)
     text = re.sub(r"`[^`\n]+`", "CODE", text)
+    if scope == "prose":
+        text = skip_prose_blocks(text)
     lines = []
     for raw_line in text.splitlines():
         line = raw_line.strip()
@@ -146,7 +179,7 @@ def estimate_indonesian_syllables(word: str) -> int:
     return max(1, len(groups))
 
 
-def lint_text(raw_text: str) -> dict[str, Any]:
+def lint_text(raw_text: str, *, scope: str = "document") -> dict[str, Any]:
     p0_issues: list[dict[str, Any]] = []
     p1_warnings: list[dict[str, Any]] = []
 
@@ -165,7 +198,7 @@ def lint_text(raw_text: str) -> dict[str, Any]:
             }
         )
 
-    prose = strip_non_prose(raw_text)
+    prose = strip_non_prose(raw_text, scope=scope)
     paragraphs = split_paragraphs(prose)
 
     all_sentences: list[str] = []
@@ -186,7 +219,7 @@ def lint_text(raw_text: str) -> dict[str, Any]:
                     "severity": "P1_STRONG",
                     "paragraph_idx": p_idx,
                     "word_count": len(para_words),
-                    "msg": f"Paragraf {p_idx} sepanjang {len(para_words)} kata (target 50-120 kata).",
+                    "msg": f"Paragraf {p_idx} sepanjang {len(para_words)} kata (target 25 sampai 65 kata).",
                     "repair": "Pecah menjadi dua paragraf agar lebih lega dibaca.",
                 }
             )
@@ -250,6 +283,25 @@ def lint_text(raw_text: str) -> dict[str, Any]:
                     )
 
             # 4. P0: Pleonasme & diksi terlarang
+            for match in LOCATIVE_RE.finditer(sent):
+                before = sent[:match.start()]
+                after = sent[match.end():]
+                if LOCATIVE_LEAD_IN_RE.search(before) or (
+                    sent.endswith("?") and (
+                        LOCATIVE_QUESTION_FRAME_RE.fullmatch(before) or after.strip() == "?"
+                    )
+                ):
+                    continue
+                p0_issues.append(
+                    {
+                        "rule_id": "ID.LEXICON.NO_PLEONASM",
+                        "severity": "P0_HARD",
+                        "sentence_idx": global_sent_idx,
+                        "match": "di mana",
+                        "excerpt": sent[:100],
+                        "repair": "Gunakan 'di mana' untuk menanyakan lokasi. Jika dipakai sebagai penghubung, tulis 'tempat', 'yang', atau pisahkan kalimat.",
+                    }
+                )
             for phrase in PLEONASM_PHRASES:
                 if re.search(rf"\b{re.escape(phrase)}\b", lower_sent):
                     p0_issues.append(
@@ -380,6 +432,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="CRITIC linter untuk skill bahasa-ajar (Indonesia - Gaya Tutor Sebaya).")
     parser.add_argument("file", nargs="?", help="Path ke berkas teks/Markdown yang diaudit.")
     parser.add_argument("--stdin", action="store_true", help="Baca teks dari stdin.")
+    parser.add_argument(
+        "--scope", choices=("document", "prose"), default="document",
+        help="Pilih prose untuk narasi Markdown, dengan tabel dan rumus display di luar metrik.",
+    )
     args = parser.parse_args()
 
     if args.stdin:
@@ -394,7 +450,7 @@ def main() -> int:
         parser.print_help(sys.stderr)
         return 2
 
-    report = lint_text(raw_text)
+    report = lint_text(raw_text, scope=args.scope)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report["p0_issue_count"] == 0 else 1
 

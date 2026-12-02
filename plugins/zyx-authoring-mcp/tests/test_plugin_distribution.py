@@ -44,7 +44,11 @@ class PluginDistributionTest(unittest.TestCase):
         self.assertEqual(release["bootstrapProtocol"], 1)
         self.assertEqual(release["minCompatibleVersion"], "0.2.0")
         server_source = (self.repo_plugin_root.parent.parent / "lib/authoring/mcp-playbook.ts").read_text(encoding="utf-8")
-        self.assertRegex(server_source, rf'RECOMMENDED_PLUGIN_VERSION\s*=\s*["\']{re.escape(release["version"])}["\']')
+        self.assertIn(f"AUTHORING_MCP_BOOTSTRAP_PROTOCOL = {release['bootstrapProtocol']};", server_source)
+        minimum = re.search(r'MIN_COMPATIBLE_PLUGIN_VERSION = "([^"]+)"', server_source)
+        self.assertIsNotNone(minimum)
+        self.assertEqual(release["minCompatibleVersion"], minimum.group(1))
+        self.assertGreaterEqual(ce.parse_semver(release["version"]), ce.parse_semver(minimum.group(1)))
 
         for env_name in ("staging", "production"):
             with self.subTest(environment=env_name):
@@ -336,7 +340,7 @@ class PluginDistributionTest(unittest.TestCase):
 
         for rel in ("release.json", ".codex-plugin/plugin.json", ".claude-plugin/plugin.json"):
             data = ce.read_json(candidate / rel)
-            data["version"] = "0.6.1"
+            data["version"] = "0.7.1"
             ce.write_json(candidate / rel, data)
         advance_res = ce.verify_release_progression(candidate, baseline)
         self.assertTrue(advance_res["ok"])
@@ -377,7 +381,7 @@ class PluginDistributionTest(unittest.TestCase):
 
                 ce.configure_plugin(self.source_copy, "staging", output_dir=baseline)
                 self.assertTrue((baseline / "skills/visual-teknik-stg/SKILL.md").is_file())
-                self.assertEqual(ce.validate_rendered_package(baseline, "staging")["version"], "0.6.0")
+                self.assertEqual(ce.validate_rendered_package(baseline, "staging")["version"], "0.7.0")
 
     def test_doctor_redacts_secrets_and_detects_healthy_legacy_and_drift(self) -> None:
         ag_plugins = self.temp_dir / "ag-plugins"

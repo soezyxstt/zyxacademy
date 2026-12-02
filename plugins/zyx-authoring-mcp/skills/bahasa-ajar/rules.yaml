@@ -1,7 +1,7 @@
 # Machine-Readable Rulebook: Bahasa Ajar (Indonesia - Gaya Tutor Sebaya)
 # Single Source of Truth untuk prompt penulisan dan validator deterministik (scripts/lint_bahasa_ajar.py)
 
-version: "1.1"
+version: "1.2"
 language: "id"
 target_audience: "Mahasiswa menengah ke bawah / pemula (gaya tutor sebaya yang santai, mengalir, tetap akurat)"
 
@@ -58,8 +58,8 @@ rules:
         - "hanya sekadar"
         - "sangat sekali"
         - "dimana"
-        - "di mana"
-    repair: "Ganti 'bertujuan untuk' -> 'bertujuan', 'dikarenakan' -> 'karena'/'disebabkan oleh', 'adalah merupakan' -> 'adalah'/'itu', 'di mana' -> 'tempat'/'yang'."
+      targeted_check: "'di mana' boleh untuk pertanyaan lokasi langsung atau tak langsung. Tandai pemakaian sebagai penghubung relatif; tinjau konteks yang ambigu."
+    repair: "Ganti 'bertujuan untuk' dengan 'bertujuan', 'dikarenakan' dengan 'karena' atau 'disebabkan oleh', dan 'adalah merupakan' dengan 'adalah' atau 'itu'. Untuk penghubung relatif 'di mana', pilih 'tempat', 'yang', atau pecah kalimat."
 
   - rule_id: "ID.COHESION.NO_DANGLING_INI"
     dimension: "Style"

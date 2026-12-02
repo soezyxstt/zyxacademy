@@ -6,7 +6,7 @@ description: Menulis, menyunting, dan mengaudit bahan ajar berbahasa Indonesia (
 # Bahasa Ajar (Indonesia)
 
 <!-- BEGIN:environment-connection -->
-Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.6.0"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain.
+Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.7.0"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain.
 
 Panggil nama tool dari `tools/list`. Nama bertitik di skill ini merujuk ke operasi; nama panggilan biasanya mengganti titik dengan `_`, seperti `admin_environment`. Pengecualian: `authoring.get_solution_collection_review_context` memakai `authoring_solution_review_context`. Pertahankan nama bertitik pada argumen `operation` serta identitas konfirmasi dan receipt.
 <!-- END:environment-connection -->
@@ -79,7 +79,31 @@ Jangan mengandalkan koreksi diri intuitif. Jalankan dua lapis verifikasi:
    ```bash
    python scripts/lint_bahasa_ajar.py --stdin < draft.md
    ```
-   Skrip mengembalikan laporan JSON berisi pelanggaran `P0_HARD` (em/en dash, konjungsi intrakalimat ilegal di awal kalimat, konjungsi bertumpuk, pleonasme terlarang, `Ini` menggantung) dan metrik `P1_STRONG` (diksi diktat kaku seperti `ialah`/`yakni`, panjang kalimat/paragraf, rasio sapaan `kamu`/`kalian`/`kita`, jumlah jembatan percakapan, estimasi Fry `× 0,6`). Exit code `1` berarti ada `P0_HARD` yang wajib diperbaiki.
+   Skrip mengembalikan pelanggaran `P0_HARD` dan metrik `P1_STRONG` dalam JSON. Exit code `1` berarti ada P0. “Di mana titik yang sesuai?” dan “Coba tentukan di mana garis memotong sumbu.” sah sebagai pertanyaan lokasi. Untuk penghubung seperti “Ada dua interval di mana tandanya sama.”, tulis “Tandanya sama pada kedua interval.” Tinjau hasil heuristik yang konteksnya ambigu.
+
+   Untuk gaya tutor dan panjang paragraf, audit prosa Artikel per bagian dengan `--scope prose`. Mode ini melewati tabel Markdown dan rumus display untuk analisis narasi. Pemeriksaan tanda pisah tetap mencakup teks masukan di luar pagar kode. Periksa caption cetak, flashcard dan label kontrol sesuai fungsinya, tanpa target rasio sapaan atau panjang prosa Artikel.
+
+   Dari JSON `productDraftInput`, ekstrak bagian Artikel yang dipilih. Ganti `tanda-fungsi` dengan ID bagian dari draft. Filter mengambil narasi, makna dan syarat untuk rumus, relasi, dan simbol, serta prosa soal termasuk alasan dan syarat tiap langkah.
+
+   ```bash
+   set -o pipefail
+   jq -er --arg section tanda-fungsi '
+     def prose:
+       if .kind == "markdown" then .markdown
+       elif .kind == "math_unit" then
+         .meaningMarkdown, .conditionsMarkdown,
+         ((.relations[]?, .symbolDefinitions[]?) | .meaningMarkdown, .conditionsMarkdown)
+       elif .kind == "worked_example" then
+         .problemMarkdown,
+         (.steps[] | .operationMarkdown, .reasonMarkdown, .conditionsMarkdown, (.parts[]? | prose)),
+         .verificationMarkdown
+       else empty end;
+     [.products[] | select(.productType == "article") | .sections[] |
+       select(.id == $section) | .blocks[].parts[] | prose |
+       select(type == "string" and length > 0)] |
+     if length > 0 then join("\n\n") else error("Tidak ada prosa untuk ID bagian ini") end
+   ' draft.json | python3 scripts/lint_bahasa_ajar.py --scope prose --stdin
+   ```
 
 2. **Rubrik Semantik Terisolasi (LLM Judge):**
    Buka [references/rubric-judge.md](references/rubric-judge.md) dan nilai tiap dimensi biner `YA/TIDAK`, terutama **tes baca keras**: apakah naskah ini benar-benar enak diucapkan saat mengajari teman sebaya, bukan terasa seperti buku diktat kaku?

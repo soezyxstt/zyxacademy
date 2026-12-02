@@ -7,6 +7,8 @@ import { AUTHORING_CONTEXT_CONTRACT, EXTERNAL_AUTHORING_WORKFLOW } from "@/lib/a
 import { authoringContractSnapshot, issueMcpRunToken, productBundleV3Contract, workflowContract } from "@/lib/authoring/mcp-workflows";
 import { loadPlaybookModule } from "@/lib/authoring/mcp-playbook";
 import { visualSpecSchema } from "@/lib/materials/visual-contract";
+import { resolveScene } from "@/lib/assessment-ui-sdk/scene-3d-model";
+import { sceneValue } from "@/lib/materials/interactive-scene";
 
 test("MCP links complete validator schemas with exact-byte integrity", async () => {
   const contract = productBundleV3Contract();
@@ -143,7 +145,7 @@ test("full Product discovery retains logic when the PDF provider is misconfigure
 
 test("packaged STEM examples use linked scenes and match the advertised renderer", () => {
   const guide = readFileSync(new URL("../../plugins/zyx-authoring-mcp/skills/visual-teknik/SKILL.md", import.meta.url), "utf8");
-  const [registry, ...sceneBlocks] = [...guide.matchAll(/```json\n([\s\S]*?)\n```/g)].map(match => JSON.parse(match[1]));
+  const [registry, ...recipes] = [...guide.matchAll(/```json\n([\s\S]*?)\n```/g)].map(match => JSON.parse(match[1]));
   const guidance = productBundleV3Contract().typedVisuals.visualAuthoring.learningUi;
   const schema = JSON.stringify(authoringValidationSnapshot().schemas.visual);
   expect(guidance.scene3d.linkedViewAvailable).toBe(schema.includes('"view2d"') && schema.includes('"defaultView"'));
@@ -151,7 +153,12 @@ test("packaged STEM examples use linked scenes and match the advertised renderer
     block.type === "scene_3d" && block.spec !== undefined && "view2d" in block.spec,
   );
   expect(exampleHasLinkedView).toBe(guidance.scene3d.linkedViewAvailable);
-  const blocks = [...registry.ui.blocks, ...sceneBlocks];
+  const planar = visualSpecSchema.parse(recipes.find(recipe => recipe.id === "rational_sign"));
+  if (planar.kind !== "interactive_scene") throw new Error("Expected planar number line");
+  expect(planar.shapes.filter(shape => shape.type === "circle").map(shape => shape.fill)).toEqual([true, false]);
+  expect(planar.outputs.map(output => sceneValue(output.value, { u: -1 }))).toEqual([0, -3]);
+  expect(planar.outputs.map(output => sceneValue(output.value, { u: 2 }))).toEqual([3, 0]);
+  const blocks = [...registry.ui.blocks, ...recipes.filter(recipe => recipe.id !== "rational_sign")];
   expect(blocks.length).toBeGreaterThanOrEqual(12);
   for (const block of blocks) {
     expect(block.type).toBe("scene_3d");
@@ -167,6 +174,16 @@ test("packaged STEM examples use linked scenes and match the advertised renderer
       const parsed = visualSpecSchema.safeParse({ ...registry, ui: { ...registry.ui, blocks: [block] } });
       expect(parsed.success, `${block.id}: ${!parsed.success ? parsed.error.message : ""}`).toBe(true);
     }
+  }
+  const dipoles = blocks.find(block => block.id === "ax3-dipoles");
+  for (const tilt of [0, 22, 40]) {
+    const model = resolveScene(dipoles.spec, { tilt }, 0, true);
+    expect(model.errors).toEqual([]);
+    const [first, second, third, net] = model.lines;
+    for (const axis of [0, 1, 2] as const) {
+      expect(first.to[axis] + second.to[axis] + third.to[axis]).toBeCloseTo(net.to[axis], 10);
+    }
+    expect(net.to[2]).toBeCloseTo(3 * Math.sin(tilt * Math.PI / 180), 10);
   }
 });
 
