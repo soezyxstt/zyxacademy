@@ -213,6 +213,11 @@ jobs:
         with:
           bun-version: '1.3.14'
       - run: bun install --frozen-lockfile --ignore-scripts
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Bundle the Fly CDP probe for the Neon Node runtime
+        run: bun build scripts/authoring/probe-v4-browser.ts --target=node --format=esm --packages=external --outfile=artifacts/fly-preflight/probe.mjs
       - name: Verify the staging authoring preview through Fly CDP
         env:
           NEXT_PUBLIC_APP_URL: https://staging.zyxacademy.com
@@ -222,7 +227,7 @@ jobs:
           FLY_BROWSER_SECRET: ${{ secrets.FLY_BROWSER_SECRET }}
         run: |
           export AUTHORING_VERIFICATION_FLY_BROWSER_VERSION="$(python3 -c 'import os; print(os.environ["AUTHORING_VERIFICATION_FLY_BROWSER_VERSION"].strip().removeprefix("\uFEFF").strip())')"
-          bun scripts/authoring/probe-v4-browser.ts
+          node artifacts/fly-preflight/probe.mjs
 
   fly-cloud-run-readiness:
     if: github.event_name == 'workflow_dispatch' && github.repository == 'soezyxstt/zyxacademy' && github.ref == 'refs/heads/staging' && inputs.operation == 'fly-preflight'
