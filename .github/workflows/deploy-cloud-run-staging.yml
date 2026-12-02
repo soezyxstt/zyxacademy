@@ -168,10 +168,14 @@ jobs:
           import urllib.error
           import urllib.request
 
+          def public_setting(name):
+              # A UTF-8 BOM can be imported with GitHub environment variables.
+              return os.environ[name].strip().removeprefix("\uFEFF").strip()
+
           origin = "https://zyx-browser-staging.fly.dev"
           token = os.environ["FLY_BROWSER_SECRET"]
-          expected = os.environ["FLY_CHROMIUM_VERSION"].strip()
-          if os.environ["FLY_BROWSER_URL"].strip().rstrip("/") != origin:
+          expected = public_setting("FLY_CHROMIUM_VERSION")
+          if public_setting("FLY_BROWSER_URL").rstrip("/") != origin:
               raise SystemExit("FLY_BROWSER_URL must point to the approved staging Fly origin.")
           if not token.strip():
               raise SystemExit("FLY_BROWSER_SECRET is missing.")
@@ -217,7 +221,7 @@ jobs:
           FLY_BROWSER_URL: https://zyx-browser-staging.fly.dev
           FLY_BROWSER_SECRET: ${{ secrets.FLY_BROWSER_SECRET }}
         run: |
-          export AUTHORING_VERIFICATION_FLY_BROWSER_VERSION="$(python3 -c 'import os; print(os.environ["AUTHORING_VERIFICATION_FLY_BROWSER_VERSION"].strip())')"
+          export AUTHORING_VERIFICATION_FLY_BROWSER_VERSION="$(python3 -c 'import os; print(os.environ["AUTHORING_VERIFICATION_FLY_BROWSER_VERSION"].strip().removeprefix("\uFEFF").strip())')"
           bun scripts/authoring/probe-v4-browser.ts
 
   fly-cloud-run-readiness:
