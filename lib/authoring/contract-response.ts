@@ -15,7 +15,7 @@ type CompactContractView = {
 } & ({ contentStatus: "included"; rules: readonly string[]; outputs: Record<string, unknown> }
   | { contentStatus: "unchanged"; rules?: undefined; outputs?: undefined });
 const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
-const v5Common = new Set(["revisions", "discovery", "initialDraft", "localPreview", "compatibleReadVersions", "solutionCollection", "articleV5", "verification", "scopeBoundary", "assessmentWorkflowBoundary", "forbiddenAssessmentEntityTypes", "ideaPublicationRequired", "publicationPermitted", "publicationScope"]);
+const v4Only = ["legacyV2ValidationRecovery", "legacyLocalOperator"];
 
 /** A cached document never replaces fresh bootstrap/run or environment identity. */
 export function compactContractView<T>(input: ContractViewInput<T>, options: ContractResponseOptions & { responseMode: "compact" }): CompactContractView;
@@ -32,7 +32,13 @@ export function compactContractView<T>(input: ContractViewInput<T>, options: Con
     : input.stage === "idea" ? { ideaBundle: all.ideaBundle } : all;
   const outputs = { ...selected } as Record<string, unknown>;
   if (outputs.productBundle) {
-    const { pilot: _pilot, ...product } = record(outputs.productBundle);
+    const { pilot, ...product } = record(outputs.productBundle);
+    if (options.productProfile === "v4") {
+      Object.assign(product, record(pilot));
+      delete product.solutionCollection;
+      delete product.articleV5;
+      product.writeEntityTypes = Array.isArray(product.writeEntityTypes) ? product.writeEntityTypes.filter(value => value !== "solution_collection") : product.writeEntityTypes;
+    }
     const verification = record(product.verification);
     const execution = record(record(verification.pdf).execution ?? verification.execution);
     if (execution.mode !== "local_operator" || execution.available !== true) {
@@ -41,20 +47,12 @@ export function compactContractView<T>(input: ContractViewInput<T>, options: Con
     }
     if (options.productProfile === "v5") {
       const solution = record(product.solutionCollection);
-      const schemaDocuments = [
-        ...(Array.isArray(solution.schemaDocuments) ? solution.schemaDocuments : []),
-        ...(Array.isArray(product.schemaDocuments) ? product.schemaDocuments.filter(document => record(document).name === "productDraftInput") : []),
-      ];
-      outputs.productBundle = { ...Object.fromEntries(Object.entries(product).filter(([key]) => v5Common.has(key))),
-        schemaVersion: "product-bundle.v5", writeEntityTypes: ["solution_collection", "article", "diktat", "flashcard_set", "flashcard"], schemaDocuments };
-    } else {
-      if (options.productProfile === "v4") {
-        delete product.solutionCollection;
-        delete product.articleV5;
-        product.writeEntityTypes = Array.isArray(product.writeEntityTypes) ? product.writeEntityTypes.filter(value => value !== "solution_collection") : product.writeEntityTypes;
-      }
-      outputs.productBundle = product;
+      product.writeEntityTypes = ["solution_collection", "article", "diktat", "flashcard_set", "flashcard"];
+      const documents = [...(Array.isArray(product.schemaDocuments) ? product.schemaDocuments : []), ...(Array.isArray(solution.schemaDocuments) ? solution.schemaDocuments : [])];
+      product.schemaDocuments = [...new Map(documents.map(document => [record(document).name, document])).values()];
+      for (const key of v4Only) delete product[key];
     }
+    outputs.productBundle = product;
   }
   const document = { stage: input.stage, productProfile: input.stage === "product" ? options.productProfile ?? "all" : null, rules: input.rules, outputs };
   const viewChecksum = createHash("sha256").update(JSON.stringify(document)).digest("hex");

@@ -12,6 +12,14 @@ export type AppliedDerivedContentReview = DerivedContentReview & { previousArtic
 const same = (a: unknown, b: unknown) => serializeDeterministically(a) === serializeDeterministically(b);
 const hash = (value: unknown) => createHash("sha256").update(serializeDeterministically(value)).digest("hex");
 
+export function withoutPrintSnapshots(units: NonNullable<Diktat["units"]>) {
+  return units.map(unit => ({ ...unit, parts: unit.parts.map(part => {
+    if (part.kind !== "visual_ref") return part;
+    const { staticSnapshot: _snapshot, ...authoredPart } = part;
+    return authoredPart;
+  }) }));
+}
+
 /** A referenced formula also depends on its explanations, conditions and local source context. */
 function referencedContext(article: Article, unit: Unit): string | null {
   if (!unit.sourceElementRefs?.length) return null;
@@ -53,8 +61,8 @@ export function assessDerivedContent(input: {
   wasStale: boolean; priorRequirement?: DerivedReviewRequirement; review?: DerivedContentReview;
 }) {
   const { previous, current, previousArticle, article, review } = input;
-  const units = current.units ?? [];
-  const oldUnits = new Map(previous?.units?.map(unit => [unit.id, unit]) ?? []);
+  const units = withoutPrintSnapshots(current.units ?? []);
+  const oldUnits = new Map(withoutPrintSnapshots(previous?.units ?? []).map(unit => [unit.id, unit]));
   const trustedPrior = input.priorRequirement?.entityId === current.id
     && input.priorRequirement.sourceArticleId === current.sourceArticleId
     && input.priorRequirement.sourceArticleHash === previous?.sourceArticleHash;

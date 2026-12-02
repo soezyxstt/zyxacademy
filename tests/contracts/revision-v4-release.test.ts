@@ -11,6 +11,7 @@ import { finalizeProductBundleDraft } from "@/lib/bundle/product-draft";
 import { productVersionId } from "@/lib/bundle/product-identity";
 import { parseAdmittedProductBundle } from "@/lib/bundle/product-staged-worker";
 import { buildLocalVerificationFixture } from "../../scripts/authoring/local-verification-fixture";
+import { limitChapterUpgrade } from "../fixtures/authoring/chapter-article-upgrade";
 import * as realRuntime from "@/lib/compute/product-v4-runtime-binding";
 import { parseProductV4VerificationReceipt, type ProductV4ObservedCheck, type ProductV4VerificationRequirement } from "@/lib/bundle/product-v4-verification";
 import { computeProductV4SectionSemanticHash } from "@/lib/bundle/product-v4-review";
@@ -100,6 +101,9 @@ const { publishProductBundle } = await import("@/lib/bundle/product-publication"
 const { createProductV4ApplicationService, getProductV4VerificationReadiness } = await import("@/lib/bundle/product-v4-verification-service");
 const { latestProductV4StagingAudit } = await import("@/lib/bundle/product-v4-staging-identity");
 const { executePedagogicReview } = await import("@/lib/bundle/product-pedagogic-review");
+const { resolveChapterReadingAlias } = await import("@/lib/authoring/chapter-migration-aliases");
+const { readChapterReadingHistory } = await import("@/lib/articles/chapter-reading-history");
+const { chapterSectionSemanticHashes } = await import("@/lib/authoring/chapter-progress-evidence");
 checkpoint("imports ready");
 afterAll(async () => {
   mock.module("@/db", () => originalDb);
@@ -237,6 +241,59 @@ beforeEach(async () => {
   checkpoint("Product baseline reviewed");
   expect((await publishProductBundle({ importId: liveProductId, publishedBy: actorId, expectedRevision: initialProduct.bundle.checksum })).published).toBe(true);
   checkpoint("Product baseline published");
+}, 30000);
+
+test("a released V4 chapter upgrade preserves routes, prior progress and independent cards", async () => {
+  const base = await storedBundle(liveProductId);
+  const article = base.products.find(product => product.productType === "article")!;
+  const diktat = base.products.find(product => product.productType === "diktat")!;
+  const oldArticleId = productVersionId(article.id, article.version);
+  const oldDiktatId = productVersionId(diktat.id, diktat.version);
+  const [oldArticle] = await testDb.select().from(schema.artikel).where(eq(schema.artikel.id, oldArticleId));
+  const sections = await testDb.select().from(schema.bagianArtikel).where(eq(schema.bagianArtikel.artikelId, oldArticleId));
+  const unchanged = sections.find(section => chapterSectionSemanticHashes(article).has(section.sectionKey))!;
+  const topic = sections.find(section => section.sectionKind === "topic")!;
+  for (const [index, section] of [unchanged, topic].entries()) {
+    await testDb.insert(schema.kemajuanBacaArtikel).values({ id: `progress-${index}`, penggunaId: actorId,
+      artikelId: oldArticleId, artikelVersion: article.version, bagianArtikelId: section.id,
+      maxReadPercent: 100, completedAt: new Date("2026-10-01"), timeSpentSeconds: 120 });
+  }
+  const progress = await testDb.select().from(schema.kemajuanBacaArtikel).orderBy(schema.kemajuanBacaArtikel.id);
+  const cards = await testDb.select().from(schema.flashcard);
+  const fork = await revisions.createRevisionDraft({ actorId, kind: "product", baseImportId: liveProductId, expectedRevision: base.checksum, entityIds: [article.id, diktat.id], responseMode: "compact" });
+  const upgraded = await revisions.patchRevisionDraft({ actorId, kind: "product", importId: fork.importId, expectedRevision: fork.revision, operations: limitChapterUpgrade(article, diktat), responseMode: "compact" });
+  expect(upgraded).toMatchObject({ version: 5, schemaVersion: "product-bundle.v5", draftLineage: { rootImportId: liveProductId, baseImportId: liveProductId } });
+  expect((await rowFor(upgraded.importId)).validationReport).toMatchObject({ productProfile: "article-learning.v5", chapterArticleUpgrade: true });
+  const release = { actorId, entries: [{ importId: upgraded.importId, expectedRevision: upgraded.revision }] };
+  const context = await revisions.getRevisionContext({ actorId, kind: "product", ...release.entries[0] });
+  expect(context.reviewContext).toMatchObject({ verificationContentHash: expect.stringMatching(/^[a-f0-9]{64}$/) });
+  expect(context.nextActions).toContain("authoring.verify_product_bundle");
+  expect((await revisions.planRevisionRelease(release)).publicationReady).toBe(false);
+  expect((await rowFor(liveProductId)).status).toBe("published");
+  await expect(publishProductBundle({ importId: upgraded.importId, publishedBy: actorId, expectedRevision: upgraded.revision })).rejects.toThrow("REVISION_ARTICLE_UPGRADE_RELEASE_REQUIRED");
+  const verified = await verify(upgraded.importId);
+  await approveProduct(upgraded.importId, verified, true);
+  await testDb.insert(schema.ketergantunganProduk).values({ id: "unsafe-external-pin", upstreamEntityType: "product", upstreamEntityId: article.id,
+    upstreamVersion: article.version, upstreamHash: article.generationHash, downstreamEntityType: "flashcard", downstreamEntityId: "release-card",
+    downstreamVersion: cards[0].version, downstreamHash: cards[0].generationHash, freshness: "UP_TO_DATE" });
+  expect((await revisions.planRevisionRelease(release)).blockers).toContainEqual(expect.objectContaining({ code: "REVISION_ARTICLE_UPGRADE_LIVE_DEPENDENCY" }));
+  expect((await rowFor(liveProductId)).status).toBe("published");
+  await testDb.delete(schema.ketergantunganProduk).where(eq(schema.ketergantunganProduk.id, "unsafe-external-pin"));
+  const plan = await revisions.planRevisionRelease(release);
+  expect(plan.blockers).toEqual([]);
+  expect((await revisions.publishRevisionRelease({ ...release, expectedPlanHash: plan.planHash })).published).toBe(true);
+  expect((await rowFor(liveProductId)).status).toBe("withdrawn");
+  const newArticleId = productVersionId(article.id, article.version + 1);
+  const newDiktatId = productVersionId(diktat.id, diktat.version + 1);
+  for (const [route, target] of [[oldArticleId, newArticleId], [oldArticle.slug, newArticleId], [oldDiktatId, newDiktatId]]) {
+    expect(await resolveChapterReadingAlias(article.courseId, route, () => true)).toBe(target);
+  }
+  const history = await readChapterReadingHistory(actorId,
+    { id: newArticleId, version: article.version + 1, courseId: article.courseId, chapterId: article.chapterId! }, async () => true);
+  expect(history).toMatchObject({ sourceVersion: article.version, completedSections: 2, unchangedCompletedSections: 1 });
+  expect(await testDb.select().from(schema.kemajuanBacaArtikel).orderBy(schema.kemajuanBacaArtikel.id)).toEqual(progress);
+  expect(await testDb.select().from(schema.flashcard)).toEqual(cards);
+  await expect(revisions.restoreRevisionDraft({ actorId, kind: "product", historicalImportId: liveProductId, expectedRevision: base.checksum, currentImportId: upgraded.importId, currentRevision: upgraded.revision })).rejects.toThrow("REVISION_RESTORE_PROFILE_MISMATCH");
 }, 30000);
 
 test("a cold card-only V4 revision advances its evidence version and publishes a fresh immutable PDF", async () => {

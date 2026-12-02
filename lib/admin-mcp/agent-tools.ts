@@ -3,7 +3,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { assertMcpTarget, mcpEnvironmentIdentity } from "@/lib/authoring/mcp-environment";
 import { requireMcpScope, resolveMcpAdmin, type McpPrincipal } from "@/lib/authoring/mcp-auth";
-import { MCP_TOOL_NAMING, portableMcpToolName } from "@/lib/authoring/mcp-tool-names";
+import { LEGACY_DIKTAT_PDF_TOOL, MCP_TOOL_NAMING, portableMcpToolName } from "@/lib/authoring/mcp-tool-names";
 import { AdminMcpError, readAdminMutationReceipt } from "./mutations";
 import { adminMcpFailure } from "./errors";
 import { registerOperationDescriptor, registeredOperation, registeredOperations, sanitizeAdminOperationResult, type AdminOperationDescriptor } from "./operation-contracts";
@@ -14,7 +14,7 @@ const guides = [
   { domain: "blog", workflow: "blog_authoring", tools: ["blog.search", "blog.get_edit_context", "blog.validate", "blog.create", "blog.update", "blog.set_publication"], boundary: "Create as draft. Inspect public-page impact and explicitly authorize publication or edits to live content." },
   { domain: "forms", workflow: "forms_and_responses", tools: ["forms.get", "forms.preview", "forms.simulate_submission", "forms.create", "forms.update", "forms.set_acceptance", "forms.responses.summarize", "forms.responses.sheet_state", "forms.responses.export_sheet"], boundary: "Preview and simulation do not submit. Response data has separate permissions; manual spreadsheet conflicts require the user's exact overwrite consent." },
   { domain: "media", workflow: "media_for_content", tools: ["media.list", "media.get", "media.upload", "adminjobs.get"], boundary: "Use only served media paths. Small uploads are queued; await actual job completion. Do not infer a public URL from a private storage key." },
-  { domain: "authoring", workflow: "existing_content_revisions", tools: ["authoring.get_edit_context", "authoring.create_revision", "authoring.patch_revision", "authoring.prepare_revision_verification", "authoring.request_legacy_diktat_pdf", "authoring.review_revision", "authoring.plan_release", "authoring.publish_release", "authoring.list_revisions", "authoring.restore_revision"], boundary: "V3+ only. Current exact revisions, applicable evidence and explicit publication grants remain required; the Admin website is optional." },
+  { domain: "authoring", workflow: "existing_content_revisions", tools: ["authoring.get_edit_context", "authoring.create_revision", "authoring.patch_revision", "authoring.prepare_revision_verification", "authoring.verify_product_bundle", "authoring.get_verification", LEGACY_DIKTAT_PDF_TOOL, "authoring.review_revision", "authoring.plan_release", "authoring.publish_release", "authoring.list_revisions", "authoring.restore_revision"], boundary: "V3+ revisions. New chapter Articles use article.v5 with paired diktat.v4 in product-bundle.v5. Use patch_revision to edit content by stable IDs or upgrade an eligible V4 pair. Use the exact revision, applicable evidence and explicit publication grant." },
   { domain: "adminjobs", workflow: "external_operation_recovery", tools: ["admin.operation_receipt", "adminjobs.get", "adminjobs.cancel", "adminjobs.reconcile"], boundary: "A database receipt does not attest provider delivery. Unknown provider outcomes require inspection and reconciliation, never automatic replay with a new key." },
 ] as const;
 
@@ -58,7 +58,7 @@ export function registerAgentTools(server: McpServer, principal: McpPrincipal): 
       websiteRequiredForAdvertisedOperations: false,
       sensitiveActions: "Role/status changes, credential disclosure, access revocation, broadcasts and reconciliation require explicit user authorization. Existing authorized tools retain their checks; the Admin surface remains an option for simple sensitive actions.",
       notAddedByThisExpansion: ["provider credential management", "OAuth account connection approval", "billing and pricing", "production deployment", "destructive bulk data contraction", "PKA"],
-      authoringDiscovery: "Use workflow.get_contract and the current stage playbook for source-grounded authoring. Only explicitly registered revision operations appear in this discovery page.",
+      authoringDiscovery: "Use workflow.get_contract and the current stage playbook for source-grounded authoring. This page includes registered content revision and verification operations.",
     } };
   });
   register("admin.operation_receipt", z.object({ ...target, operation: z.string().regex(/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/).max(200), requestKey: z.string().min(8).max(100), includeResult: z.boolean().default(false) }), "Recover this actor's committed database mutation by its original operation and request key. A missing receipt is not proof of rejection. External provider success is not attested by this receipt.", async input => {

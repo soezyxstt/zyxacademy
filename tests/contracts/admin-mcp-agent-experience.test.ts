@@ -21,6 +21,7 @@ const { registerAgentTools } = await import("@/lib/admin-mcp/agent-tools");
 const { registerOperationsTools } = await import("@/lib/admin-mcp/operations-tools");
 const { registerFormsTools } = await import("@/lib/admin-mcp/forms-tools");
 const { registerRevisionTools } = await import("@/lib/authoring/revision-mcp");
+const { registerProductV4Tools } = await import("@/lib/authoring/mcp-v4-tools");
 const { adminMcpFailure } = await import("@/lib/admin-mcp/errors");
 const { registeredOperation } = await import("@/lib/admin-mcp/operation-contracts");
 const { auditedMutation, AdminMcpError } = await import("@/lib/admin-mcp/mutations");
@@ -88,18 +89,23 @@ test("shared registrar, forms and actual revision registrations supply exact sco
   registerOperationsTools(noScopes.server, { ...principal, scopes: [] });
   registerFormsTools(noScopes.server, { ...principal, scopes: [] });
   registerRevisionTools(noScopes.server, { ...principal, scopes: [] });
+  registerProductV4Tools(noScopes.server, { ...principal, scopes: [] });
   for (const [operation, requiredScope] of [["blog.create", "blog:write"], ["courses.list", "courses:read"], ["forms.get", "forms:read"]]) {
     const denied = await noScopes.raw(operation);
     expect(denied.structuredContent).toMatchObject({ ok: false, error: "AUTHORING_MCP_SCOPE_REQUIRED", requiredScope, action: "reauthorize" });
     expect(denied._meta?.["mcp/www_authenticate"]).toBeArray();
   }
   const revision = (await noScopes.call("admin.capabilities", { domain: "authoring", limit: 20 })).data;
-  expect(revision.operations).toHaveLength(10);
-  expect(revision.operations.find((item: any) => item.name === "authoring.request_legacy_diktat_pdf")).toMatchObject({ requiredScopes: ["authoring:read", "authoring:stage"], protocol: "authoring-revision", mode: "mutation" });
+  expect(revision.operations).toHaveLength(12);
+  expect(revision.operations.find((item: any) => item.name === "authoring.request_legacy_diktat_pdf")).toMatchObject({ callName: "authoring_request_legacy_diktat_pdf", requiredScopes: ["authoring:read", "authoring:stage"], protocol: "authoring-revision", mode: "mutation" });
   expect(revision.workflows[0].tools).toContain("authoring.request_legacy_diktat_pdf");
+  expect(revision.workflows[0].boundary).toContain("article.v5 with paired diktat.v4");
+  for (const operation of revision.operations) expect(noScopes.configurations.has(operation.name)).toBe(true);
   expect(revision.operations.find((item: any) => item.name === "authoring.publish_release")).toMatchObject({ requiredScopes: ["authoring:read", "authoring:publish"], protocol: "authoring-revision", retry: { strategy: "exact_revision" } });
   expect(revision.workflows[0].tools).toContain("authoring.get_edit_context");
   expect(revision.workflows[0].callNames).toContain("authoring_get_edit_context");
+  expect(revision.operations.find((item: any) => item.name === "authoring.verify_product_bundle")).toMatchObject({ callName: "authoring_verify_product_bundle", requiredScopes: ["authoring:read", "authoring:stage"] });
+  expect(revision.operations.find((item: any) => item.name === "authoring.get_verification")).toMatchObject({ callName: "authoring_get_verification", requiredScopes: ["authoring:read"] });
   expect(registeredOperation(noScopes.server, "forms.responses.export")?.requiredScopes).toEqual(["forms:responses:export", "forms:responses:read"]);
 });
 

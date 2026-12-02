@@ -91,7 +91,7 @@ const PLAYBOOK_MODULE_ALLOWLIST: Record<AuthoringPlaybookModuleKey, PlaybookModu
     filename: "pipeline-orchestration.md",
     title: "End-to-End Authoring Pipeline Orchestration",
     stage: "pipeline",
-    summary: "Checkpoint sequence from Source Pack to Idea Bundle V3, admin Idea publication gate, V4 learning materials and V5 standalone solution collections.",
+    summary: "Checkpoint sequence from Source Pack to Idea Bundle V3, the admin Idea publication gate, Artikel V5 and Diktat V4 learning materials, or a standalone solution collection.",
   },
   "source/workflow": {
     key: "source/workflow",
@@ -126,7 +126,7 @@ const PLAYBOOK_MODULE_ALLOWLIST: Record<AuthoringPlaybookModuleKey, PlaybookModu
     filename: "product-workflow.md",
     title: "Product Bundle Workflow and Archive Contract",
     stage: "product",
-    summary: "V4 Article/Diktat and V5 standalone solution collection authoring, provenance, exact-revision review and publication boundaries.",
+    summary: "Artikel V5 and Diktat V4 authoring, stable-ID edits and chapter upgrades, standalone collections, and exact-revision review and publication.",
   },
   "product/editorial": {
     key: "product/editorial",

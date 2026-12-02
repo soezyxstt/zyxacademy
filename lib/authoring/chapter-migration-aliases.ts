@@ -36,6 +36,7 @@ const binding = z.object({
   rootId: text,
   sourceImportId: text,
   sourceChecksum: digest,
+  sourceBundleVersion: z.literal(4).optional(),
   targetImportId: text,
   targetChecksum: digest,
   courseId: text,
@@ -110,7 +111,7 @@ async function verifyOwners(tx: Reader, b: RecordV1) {
       and exists(select 1 from chain where id=${b.rootId})
       and exists(select 1 from ${imporBundle} src join ${mataKuliah} c on c.id=${b.courseId}
         join ${itemImporBundle} it on it.impor_bundle_id=src.id join ${publikasiBundle} r on r.impor_bundle_id=src.id
-        where src.id=${b.sourceImportId} and src.checksum=${b.sourceChecksum} and src.version=3 and src.status='withdrawn'
+        where src.id=${b.sourceImportId} and src.checksum=${b.sourceChecksum} and src.version=${b.sourceBundleVersion ?? 3} and src.status='withdrawn'
           and src.course_id in (c.id,c.legacy_course_id) and it.status='withdrawn' and r.status='withdrawn'
           and it.entity_type=${b.pair.kind} and it.entity_id=${b.pair.logicalId} and it.entity_version=${b.pair.oldVersion})
       and exists(select 1 from ${imporBundle} target join ${mataKuliah} c on c.id=${b.courseId}
@@ -210,7 +211,8 @@ async function verify(tx: Reader, b: RecordV1, install: boolean) {
 /** Call only from the same release transaction after successful publish AND withdrawal. */
 export async function installChapterReadingMigrationAliases(tx: Tx, input: ChapterReadingAliasInput) {
   const { actorId, pairs, progressEvidence, ...ids } = input;
-  if (!actorId || pairs.length !== 2 || new Set(pairs.map((p) => p.kind)).size !== 2)
+  const articleOnlyUpgrade = ids.sourceBundleVersion === 4 && pairs.length === 1 && pairs[0].kind === "article";
+  if (!actorId || (!articleOnlyUpgrade && (pairs.length !== 2 || new Set(pairs.map((p) => p.kind)).size !== 2)))
     throw new Error("CHAPTER_ALIAS_PAIR_REQUIRED");
   for (const p of pairs) {
     const b = record.parse({

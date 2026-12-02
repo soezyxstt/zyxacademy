@@ -8,6 +8,8 @@ import { insufficientScopeChallenge } from "./mcp-oauth";
 import { issueMcpRunToken, readMcpRunToken, verifyMcpExecutionBootstrap } from "./mcp-workflows";
 import { projectRevisionResponse, type RevisionContextOptions } from "./revision-response";
 import { authoringFailureDiagnostics } from "./diagnostics";
+import { LEGACY_DIKTAT_PDF_TOOL } from "./mcp-tool-names";
+import { productV4ExecutionCapability } from "@/lib/compute/product-v4-execution";
 import type { LegacyPdfRequest } from "@/lib/bundle/product-diktat-queue";
 import type { LegacyDiktatPdfDispatchResult } from "@/lib/bundle/product-diktat-request";
 
@@ -28,11 +30,17 @@ const field = z.string().max(256).refine(value => {
     return !match[2] || (!/^\d+$/.test(match[2]) && !["__proto__", "constructor", "prototype"].includes(match[2]));
   });
 }, "Use stable-ID object fields, never numeric array positions or prototype paths");
-export const revisionPatchOperationSchema = z.object({
+const stablePatchOperation = z.object({
   op: z.enum(["set", "add", "remove", "move"]),
   target: revisionReadTargetSchema,
-  field: field.optional(), value: z.unknown().optional(), beforeId: identifier.nullable().optional(),
+  field: field.optional().describe("Stable selectors such as visuals[scene-id], parts[part-id].markdown or parts[pin-id].visualId. Replace sections, units or parts with a typed array when needed."),
+  value: z.unknown().optional(), beforeId: identifier.nullable().optional(),
 }).strict();
+const articleUpgradeOperation = z.object({
+  op: z.literal("upgrade_article_v5"),
+  target: z.object({ entityType: z.literal("article"), entityId: identifier }).strict(),
+}).strict().describe("Upgrade a V4 chapter Article to the V5 learning envelope and keep any paired Diktat V4. Add a valid guided_investigation in the same patch. Keeps stable product IDs.");
+export const revisionPatchOperationSchema = z.discriminatedUnion("op", [stablePatchOperation, articleUpgradeOperation]);
 const derivedContentReviewSchema = z.object({ entityId: identifier, sourceArticleId: identifier, expectedArticleHash: revision,
   unitIds: z.array(identifier).min(1).max(100).refine(ids => new Set(ids).size === ids.length, "Duplicate Diktat unit"),
   notes: z.string().trim().min(20).max(2000),
@@ -74,11 +82,13 @@ function result(payload: Record<string, unknown>, isError = false): CallToolResu
 function failure(error: unknown): CallToolResult {
   const message = error instanceof Error ? error.message : "";
   const rawCode = message.split(":", 1)[0];
-  const code = error instanceof z.ZodError ? "REVISION_INPUT_INVALID" : /^(?:AUTHORING_MCP|REVISION|IDEA_BUNDLE|PRODUCT_BUNDLE|PRODUCT_DIKTAT|PRODUCT_REVIEW|PRODUCT_V[345]|SOLUTION_COLLECTION)_[A-Z0-9_]+$/.test(rawCode) ? rawCode : "REVISION_REQUEST_FAILED";
+  const code = error instanceof z.ZodError ? "REVISION_INPUT_INVALID" : /^(?:AUTHORING_MCP|REVISION|IDEA_BUNDLE|PRODUCT_BUNDLE|PRODUCT_DIKTAT|PRODUCT_REVIEW|PRODUCT_V[345]|DIKTAT_VISUAL|SOLUTION_COLLECTION)_[A-Z0-9_]+$/.test(rawCode) ? rawCode : "REVISION_REQUEST_FAILED";
   const scope = code === "AUTHORING_MCP_SCOPE_REQUIRED" ? message.slice(message.indexOf(":") + 1).trim() : undefined;
   const requiredScope = scope && /^authoring:(read|stage|review|publish|withdraw)$/.test(scope) ? scope : undefined;
   const remediation = requiredScope ? "Reauthorize this client with the required scope and retry with fresh consent."
     : /BOOTSTRAP|TOKEN|SESSION/.test(code) ? "Read workflow.get_playbook for the matching Idea or Product stage and pass its fresh bootstrapToken from this account and session."
+    : code.startsWith("REVISION_ARTICLE_UPGRADE_") ? "Read productBundle.revisions.chapterArticleUpgrade for the required pair, stable IDs and release workflow."
+    : code.startsWith("DIKTAT_VISUAL_") ? "Check the pin against the final Article visual registry for linked Diktats or the Diktat registry for standalone ones. Update the registry and affected pins together."
     : /^PRODUCT_DIKTAT_/.test(code) ? "Read authoring.get_edit_context and plan_release for this exact Product and PDF status. After an uncertain outcome keep the same requestId; use a new requestId only after a terminal retryable failure."
     : /STALE|CONFLICT|PLAN_CHANGED/.test(code) ? "Read authoring.get_edit_context again, reconcile the returned revision, and rerun authoring.plan_release before retrying."
     : /LIMIT|TOO_LARGE/.test(code) ? "Split the change into requests within the advertised limits. After every accepted patch, use its returned successor importId and revision. A release supports at most 16 exact entries."
@@ -161,8 +171,9 @@ export function registerRevisionTools(server: McpServer, principal: McpPrincipal
     return draftResult("createRevisionDraft", { actorId, ...input }, input.kind, bootstrapToken);
   });
   register("authoring.patch_revision", z.object({ ...identity, operations: z.array(revisionPatchOperationSchema).max(REVISION_MCP_LIMITS.operations), derivedContentReviews: z.array(derivedContentReviewSchema).min(1).max(100).optional(), refreshPrintEvidence: z.boolean().optional(), responseMode })
+    .refine(input => input.kind === "product" || !input.operations.some(operation => operation.op === "upgrade_article_v5"), "Article upgrades require kind product")
     .refine(input => input.operations.length > 0 || !!input.derivedContentReviews?.length || input.refreshPrintEvidence === true, "Provide a content patch, an explicit derived-content review, or print evidence refresh")
-    .refine(input => !input.refreshPrintEvidence || !input.operations.length && !input.derivedContentReviews?.length, "Print evidence refresh must not include content patches or derived reviews"), "stage", "Patch a draft by stable entity, section, block, Diktat unit or item IDs. Supports set/add/remove/move. Exact revision protects other edits; the server rebuilds hashes and returns a successor importId/revision plus impact. Use the returned identity on every next call. responseMode compact omits the full bundle and defers review/readiness. derivedContentReviews needs authoring:review and confirms unchanged Diktat units against the exact current source Article hash. For V4 print-proof recovery, use operations:[] with refreshPrintEvidence:true alone; the server retains proven versions or creates new evidence versions without editing prose. Release review and verification still apply.", async ({ bootstrapToken, ...input }) => {
+    .refine(input => !input.refreshPrintEvidence || !input.operations.length && !input.derivedContentReviews?.length, "Print evidence refresh must not include content patches or derived reviews"), "stage", "Patch a draft by stable entity, section, block, Diktat unit or item IDs. Supports set/add/remove/move, including visual registry entries and Diktat pins. For eligible V4 chapter bundles, use upgrade_article_v5 together with the guided investigation edits. Exact revision protects other edits; the server rebuilds hashes and returns a successor importId/revision plus impact. Use the returned identity on every next call. responseMode compact omits the full bundle and defers review/readiness. derivedContentReviews needs authoring:review and confirms unchanged Diktat units against the exact current source Article hash. For V4 and V5 learning print-proof recovery, use operations:[] with refreshPrintEvidence:true alone; the server retains proven versions or creates new evidence versions without editing prose. Release review and verification still apply.", async ({ bootstrapToken, ...input }) => {
     verify(input.kind, bootstrapToken);
     if (input.derivedContentReviews?.length) {
       requireMcpScope(principal, "authoring:review");
@@ -175,7 +186,7 @@ export function registerRevisionTools(server: McpServer, principal: McpPrincipal
     for (const item of entries) { verify(item.kind, bootstrapTokens[item.kind]); await readContext(item); }
     return ports.invoke("planRevisionRelease", { actorId, entries: entries.map(({ importId, expectedRevision }) => ({ importId, expectedRevision })) });
   });
-  register("authoring.request_legacy_diktat_pdf", z.object({
+  register(LEGACY_DIKTAT_PDF_TOOL, z.object({
     importId: identifier, expectedRevision: revision, productId: identifier, bootstrapToken: bootstrap, runToken: bootstrap,
     requestId: z.string().regex(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/),
   }), "stage", "Queue official PDF evidence for the exact linked Diktat of a staged V3 chapter revision. Bind the fresh Product bootstrap and current execution runToken from get_edit_context. Retry an uncertain request with the same UUID; inspect readiness separately. It neither approves nor publishes.", async input => {
@@ -200,9 +211,11 @@ export function registerRevisionTools(server: McpServer, principal: McpPrincipal
     if (result.outcome !== "accepted") throw new Error("PRODUCT_DIKTAT_PDF_REQUEST_UNRESOLVED");
     return { ...result, importId: input.importId, productId: input.productId, revision: input.expectedRevision };
   });
-  register("authoring.prepare_revision_verification", z.object(release), "stage", "Explicitly prepare server-attested prospective Idea references for trusted V4 verification within an exact mixed release. This stage write binds candidate snapshots and reports invalidated evidence; it never reviews or publishes. Planning itself remains read-only.", async ({ entries, bootstrapTokens }) => {
+  register("authoring.prepare_revision_verification", z.object(release), "stage", "Bind prospective Idea references to the exact learning Product revisions in a mixed release. Returns separate logic and PDF execution capabilities. Run verification separately for each applicable purpose.", async ({ entries, bootstrapTokens }) => {
     for (const item of entries) { verify(item.kind, bootstrapTokens[item.kind]); await readContext(item); }
-    return ports.invoke("prepareRevisionVerification", { actorId, entries: entries.map(({ importId, expectedRevision }) => ({ importId, expectedRevision })) });
+    const prepared = await ports.invoke("prepareRevisionVerification", { actorId, entries: entries.map(({ importId, expectedRevision }) => ({ importId, expectedRevision })) });
+    if (!prepared || typeof prepared !== "object" || "ok" in prepared && prepared.ok === false) throw new Error("REVISION_SERVICE_REJECTED");
+    return { ...prepared, execution: { logic: productV4ExecutionCapability("logic"), pdf: productV4ExecutionCapability("pdf") } };
   });
   register("authoring.review_revision", z.object({ ...identity, evidence }), "review", "Submit explicit profile-specific Idea, Article or solution-collection review against this exact revision. Read reviewContext first. Actor, identity and revision are server-derived; no automatic approval.", async ({ bootstrapToken, ...input }) => {
     verify(input.kind, bootstrapToken);

@@ -8,6 +8,54 @@ import { computeIdeaBundleChecksum, serializeDeterministically, validateIdeaBund
 import { computeProductBundleChecksum, parseProductBundle, productEntitySchema, type ProductEntity, type ProductDependency } from "@/lib/bundle/product-validator";
 import { buildLocalVerificationFixture } from "../../scripts/authoring/local-verification-fixture";
 import { assessDerivedContent } from "@/lib/authoring/revision-derived";
+import { limitChapterUpgrade, limitScene } from "../fixtures/authoring/chapter-article-upgrade";
+
+test("upgrades a V4 chapter pair atomically in the archive and edits its V5 content by stable IDs", () => {
+  const original = buildLocalVerificationFixture().bundle;
+  const article = original.products.find(product => product.productType === "article")!;
+  const diktat = original.products.find(product => product.productType === "diktat")!;
+  const operations = limitChapterUpgrade(article, diktat);
+  const build = (bundle: ValidRevisionProductBundle, edits: RevisionPatchOperation[]) =>
+    buildRevisionArtifact({ kind: "product", original: bundle, bundleId: "limit-chapter-edit", operations: edits });
+  expect(() => build(original, [operations[0]])).toThrow("REVISION_ARTIFACT_INVALID");
+  expect(() => build(original, [...operations, { op: "set", target: { entityType: "article", entityId: article.id }, field: "schemaVersion", value: "article.v5" }])).toThrow("REVISION_MANAGED_FIELD");
+  const upgraded = build(original, operations).bundle as ValidRevisionProductBundle;
+  const next = upgraded.products.find(product => product.productType === "article")!;
+  const print = upgraded.products.find(product => product.productType === "diktat")!;
+  expect(upgraded.manifest.schemaVersion).toBe("product-bundle.v5");
+  expect(next).toMatchObject({ id: article.id, version: article.version + 1, schemaVersion: "article.v5" });
+  expect(print).toMatchObject({ id: diktat.id, version: diktat.version + 1, schemaVersion: "diktat.v4", sourceArticleHash: next.generationHash });
+  expect(print.units![0].parts.find(part => part.kind === "visual_ref")).toMatchObject({ visualId: limitScene.id, staticSnapshot: expect.any(Object) });
+  expect(upgraded.dependencies).toContainEqual(expect.objectContaining({ upstreamEntityId: article.id, upstreamVersion: next.version, downstreamEntityId: diktat.id, downstreamVersion: print.version, freshness: "UP_TO_DATE" }));
+  expect(() => build(upgraded, operations)).toThrow();
+
+  const section = next.sections.find(item => item.kind === "topic")!;
+  const nextProse = "Prediksi perubahan keluaran saat masukan naik dua satuan.";
+  const edited = build(upgraded, [
+    { op: "set", target: { entityType: "article", entityId: next.id, sectionId: section.id }, field: "learningObjective", value: "Jelaskan pengaruh gradien pada perubahan keluaran." },
+    { op: "set", target: { entityType: "article", entityId: next.id, sectionId: section.id, blockId: "guided-limit" }, field: "parts[guide-predict].markdown", value: nextProse },
+    { op: "set", target: { entityType: "article", entityId: next.id }, field: `visuals[${limitScene.id}]`, value: { ...limitScene, label: "Perubahan koordinat" } },
+    { op: "set", target: { entityType: "diktat", entityId: print.id, unitId: print.units![0].id }, field: "parts[summary-graph].staticMarkdown", value: "Gradien dua menggandakan perubahan koordinat masukan." },
+  ]);
+  const changed = (edited.bundle as ValidRevisionProductBundle).products.find(product => product.productType === "article")!;
+  expect(changed.sections.find(item => item.id === section.id)).toMatchObject({ learningObjective: "Jelaskan pengaruh gradien pada perubahan keluaran." });
+  expect(changed.sections.flatMap(item => item.blocks).find(item => item.id === "guided-limit")?.contentMarkdown).toContain(nextProse);
+  expect(changed.visuals).toContainEqual(expect.objectContaining({ id: limitScene.id, label: "Perubahan koordinat", ui: expect.objectContaining({ blocks: [expect.objectContaining({ type: "scene_3d" })] }) }));
+  expect(edited.impact.derivedVisualChanges).toContainEqual(expect.objectContaining({ entityId: diktat.id, visualId: limitScene.id }));
+  expect(edited.impact.derivedReviewRequirements).toEqual([]);
+});
+
+test("an Article-only V4 chapter can be upgraded without manufacturing a Diktat", () => {
+  const fixture = buildLocalVerificationFixture().bundle;
+  const article = fixture.products.find(product => product.productType === "article")!;
+  const diktat = fixture.products.find(product => product.productType === "diktat")!;
+  const original = products("product-bundle.v4", [article], fixture.dependencies.filter(edge => edge.downstreamEntityId === article.id));
+  const operations = limitChapterUpgrade(article, diktat).filter(operation => operation.target.entityId === article.id);
+  const result = buildRevisionArtifact({ kind: "product", original, bundleId: "article-only-upgrade", operations }).bundle as ValidRevisionProductBundle;
+  expect(result.manifest.schemaVersion).toBe("product-bundle.v5");
+  expect(result.products).toHaveLength(1);
+  expect(result.products[0]).toMatchObject({ id: article.id, version: article.version + 1, schemaVersion: "article.v5" });
+});
 
 const encode = (value: unknown) => new TextEncoder().encode(`${serializeDeterministically(value)}\n`);
 const sha = (value: Uint8Array) => createHash("sha256").update(value).digest("hex");
@@ -34,9 +82,9 @@ function ideas(): ValidatedIdeaBundle {
   return parsed.data;
 }
 
-function products(profile: "product-bundle.v3" | "product-bundle.v5", entities: ProductEntity[], dependencies: ProductDependency[] = []): ValidRevisionProductBundle {
+function products(profile: "product-bundle.v3" | "product-bundle.v4" | "product-bundle.v5", entities: ProductEntity[], dependencies: ProductDependency[] = []): ValidRevisionProductBundle {
   const files = new Map([["products.json", encode(entities)], ["dependencies.json", encode(dependencies)]]);
-  const manifest = { bundleId: "revision-fixture", bundleType: "product" as const, schemaVersion: profile, courseId: "course", creatorId: "author", createdAt: "2026-11-01T00:00:00.000Z", conflicts: [], entityFiles: [
+  const manifest = { bundleId: "revision-fixture", bundleType: "product" as const, schemaVersion: profile, courseId: entities[0]?.courseId ?? "course", creatorId: entities[0]?.creatorId ?? "author", createdAt: "2026-11-01T00:00:00.000Z", conflicts: [], entityFiles: [
     { path: "products.json", entityType: "products" as const, checksum: sha(files.get("products.json")!), stableIds: entities.map(value => value.id) },
     { path: "dependencies.json", entityType: "dependencies" as const, checksum: sha(files.get("dependencies.json")!), stableIds: dependencies.map(value => value.id) },
   ] };

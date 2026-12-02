@@ -14,7 +14,7 @@ A product or Idea retains its logical identity while its content evolves through
 
 Creating a draft from an existing published import leaves the current publication live. Each draft carries its source import, observed checksum and immutable lineage. Editing and restoration require an exact observed draft revision. A stale revision is a conflict, never permission to overwrite newer work.
 
-A release manifest refers to exact Idea and Product draft imports. It can combine independently validated profiles, including Article/Diktat V4 and standalone Pembahasan V5. Each artifact keeps its own strict schema and required gates. A release does not turn a collection into an Article or remove V4 trusted verification.
+A release manifest refers to exact Idea and Product draft imports. It can combine independently validated profiles, including Artikel V5 with Diktat V4, legacy learning products, and standalone Pembahasan V5. Each artifact keeps its own strict schema and required gates.
 
 Prospective dependency resolution currently covers incoming Ideas and dependencies between Products inside one admitted artifact. A dependency on a not-yet-published Product in another import remains a blocker; the planner must not claim that graph is ready. Existing cross-import dependencies continue to require exact published upstream content.
 
@@ -25,6 +25,14 @@ Publication validates the release manifest and repeats its snapshot and dependen
 For a single-product correction, call `authoring.create_revision` with `entityIds: [productId]` from the observed edit context. Direct patches must target that ID. Check the reported derived-product and print evidence changes before approving the successor bundle.
 
 Operations address entities, sections, blocks, Diktat units and collection items by stable ID. Diktat reads and patches use `unitId` with the exact product parent, without section/block/item selectors. Stable part selectors such as `parts[part-id].markdown` support a small edit; the server refreshes projections and invalidates affected evidence. Array offsets are not stable identities. Scope, stored identity, lineage and computed hashes are server-controlled. Structural edits and explicit provenance changes must pass the complete original validators, including graph and source references. A source change cannot be justified by copying the previous provenance.
+
+Use `visuals[visual-id]` to add, replace or remove a typed visual, including `learning_ui` with a `scene_3d` block. Patch guided investigations through their section/block and ordered `parts`. Linked Diktats use the Article registry. Send related registry changes and Diktat edits such as `parts[pin-id].visualId` and `sourceElementRefs` in the same patch. The server recomputes print snapshots and identifies any derived units still requiring content review.
+
+### Upgrade one chapter to Article V5
+
+Fork the exact V4 import with `authoring.create_revision`. Use `upgrade_article_v5` with a stable Article target in the same patch as a complete `guided_investigation` and any paired Diktat changes. The scope allows one Article and at most one locally linked Diktat V4. Existing paired products keep their IDs and advance their versions. Existing flashcards, sets and their pins must remain identical. A published external dependency on the prior Article or Diktat blocks release.
+
+Request trusted logic and, when Diktat is included, final PDF verification. Review and publish through `plan_release` and `publish_release`. For a published predecessor, the release transaction promotes the new head, retires the old head, and installs scoped aliases for the prior Article ID and slug and any prior Diktat ID. Existing completion remains on the previous edition and is shown as history. Exact unchanged plain sections can retain display credit. Restoring historical content across profiles is blocked.
 
 The source documents and excerpt archives themselves remain immutable in this editing workflow. Provenance changes must reference admitted active sources. Ingesting a new source follows the source-grounded authoring workflow. Existing V3 rules for unique section and block IDs within an artifact remain enforced; the review persistence also records the owning Product ID.
 

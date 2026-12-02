@@ -32,7 +32,7 @@ docs/
 │   ├── idea-bundle-v3.md                     # Idea Bundle V3 Contract
 │   ├── product-bundle-v3.md                  # Product Bundle V3 Compatibility Contract
 │   ├── product-bundle-v4.md                  # Product V4, Shared Learning UI, Browser-Free Logic, and Canonical PDFs
-│   └── product-bundle-v5.md                  # Product Bundle V5 Contract (Standalone Solution Collections)
+│   └── product-bundle-v5.md                  # Product Bundle V5 Contract (Artikel V5 and Standalone Solution Collections)
 │
 └── operations/                               # Active Operational Runbooks and Checklists
     ├── zyra-ops-runbooks.md                  # Zyra AI, AI Gateway, Vector Recovery, and Admin Ops Runbooks
@@ -96,7 +96,7 @@ docs/
 | [bundle/idea-bundle-v3.md](bundle/idea-bundle-v3.md) | Bundle Contract | `ACTIVE` | Atomic Idea extraction, learning sections, provenance, and revision-bound MCP lifecycle. |
 | [bundle/product-bundle-v3.md](bundle/product-bundle-v3.md) | Bundle Contract | `TRANSITIONAL / LEGACY` | Read compatibility and legacy revision lifecycle for Product Bundle V3. |
 | [bundle/product-bundle-v4.md](bundle/product-bundle-v4.md) | Bundle Contract | `ACTIVE` | V4 Articles, Diktats and flashcards; bounded `learning_ui` text, units, line styles, function plot windows and static snapshots; browser-free logic/semantic review and canonical Diktat PDFs without visual-review gates. |
-| [bundle/product-bundle-v5.md](bundle/product-bundle-v5.md) | Bundle Contract | `ACTIVE` | Standalone reviewed solution collections, scoped headless review/publication, and learner access boundaries. |
+| [bundle/product-bundle-v5.md](bundle/product-bundle-v5.md) | Bundle Contract | `ACTIVE` | Article V5 learning bundles, guided investigations, and standalone reviewed solution collections. |
 
 ### Operational Runbooks
 
