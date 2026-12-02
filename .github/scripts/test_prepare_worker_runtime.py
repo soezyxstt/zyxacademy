@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from prepare_worker_runtime import CI_KEYS, TARGETS, prepare_worker_runtime
+from prepare_worker_runtime import CI_KEYS, SECRET_ENV_PREFIX, TARGETS, prepare_worker_runtime
 from staging_authoring_browser import staging_browser_settings
 
 
@@ -170,18 +170,37 @@ class WorkerRuntimeTest(unittest.TestCase):
                 self.assertNotIn("secret-canary", str(caught.exception))
 
     def test_cli_writes_private_envelope_without_printing_credentials(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / ".env.runtime.json"
-            env = os.environ | {"GITHUB_ENVIRONMENT_NAME": "production", "GITHUB_RUNTIME_SECRETS": json.dumps(fixture("production")),
-                                "GITHUB_RUNTIME_VARS": "{}", "GITHUB_SHA": "a" * 40}
-            result = subprocess.run([sys.executable, str(Path(__file__).with_name("prepare_worker_runtime.py")), str(path)], env=env, capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            saved = json.loads(path.read_text())
-            self.assertEqual(saved["sourceRevision"], "a" * 40)
-            self.assertEqual(saved["environment"]["NEON_STORAGE_BUCKET"], "zyx-production")
-            self.assertNotIn("synthetic-storage-secret", result.stdout + result.stderr)
-            if os.name != "nt":
-                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        script = Path(__file__).with_name("prepare_worker_runtime.py")
+        for environment in TARGETS:
+            secrets = fixture(environment) | {"GA_PRIVATE_KEY": 'line one\nline two,="literal"', "GOOGLE_REFRESH_TOKEN": ""}
+            variables = {key: secrets.pop(key) for key in (
+                "STORAGE_PROVIDER_MODE", "AWS_REGION", "NEON_STORAGE_BUCKET", "AWS_ENDPOINT_URL_S3",
+                "INNGEST_ENV", "DIKTAT_RENDERER_URL", "NEXT_PUBLIC_APP_URL",
+            )}
+            if environment == "staging":
+                variables["FLY_BROWSER_URL"] = secrets.pop("FLY_BROWSER_URL")
+            variables["FEATURE_REFLECTION_EMAIL"] = "0"
+            env = {
+                "GITHUB_ENVIRONMENT_NAME": environment, "GITHUB_RUNTIME_VARS": json.dumps(variables),
+                "GITHUB_SHA": "a" * 40,
+            }
+            for explicit in (False, True):
+                with self.subTest(environment=environment, explicit=explicit), tempfile.TemporaryDirectory() as directory:
+                    path = Path(directory) / ".env.runtime.json"
+                    args = [sys.executable, str(script), str(path)]
+                    if explicit:
+                        args.append("--explicit-secrets")
+                        inputs = {SECRET_ENV_PREFIX + name: value for name, value in secrets.items()}
+                        inputs["GITHUB_RUNTIME_SECRETS"] = "ignored legacy input"
+                    else:
+                        inputs = {"GITHUB_RUNTIME_SECRETS": json.dumps(secrets)}
+                    result = subprocess.run(args, env=env | inputs, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    expected = prepare_worker_runtime(environment, secrets, variables)
+                    self.assertEqual(json.loads(path.read_text()), {"sourceRevision": "a" * 40, "environment": expected})
+                    self.assertNotIn("synthetic-storage-secret", result.stdout + result.stderr)
+                    if os.name != "nt":
+                        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
     def test_staging_fly_normalizes_only_public_target_settings(self):
         source = fixture("staging")
