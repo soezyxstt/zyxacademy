@@ -147,7 +147,10 @@ test("packaged STEM examples use linked scenes and match the advertised renderer
   const guidance = productBundleV3Contract().typedVisuals.visualAuthoring.learningUi;
   const schema = JSON.stringify(authoringValidationSnapshot().schemas.visual);
   expect(guidance.scene3d.linkedViewAvailable).toBe(schema.includes('"view2d"') && schema.includes('"defaultView"'));
-  expect(Boolean(guidance.example.ui.blocks.some(block => block.type === "scene_3d" && "view2d" in block.spec))).toBe(guidance.scene3d.linkedViewAvailable);
+  const exampleHasLinkedView = guidance.example.ui.blocks.some(block =>
+    block.type === "scene_3d" && block.spec !== undefined && "view2d" in block.spec,
+  );
+  expect(exampleHasLinkedView).toBe(guidance.scene3d.linkedViewAvailable);
   const blocks = [...registry.ui.blocks, ...sceneBlocks];
   expect(blocks.length).toBeGreaterThanOrEqual(12);
   for (const block of blocks) {

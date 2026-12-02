@@ -16,7 +16,7 @@ Panggil nama tool dari `tools/list`. Nama bertitik di sini merujuk ke operasi. P
 1. Petakan setiap konsep, mekanisme, relasi geometri, perubahan parameter, dan langkah penalaran yang perlu dilihat. Hindari satu demo pembuka yang membiarkan langkah lain tanpa visual. Catat tujuan, asumsi, visual, tindakan, hasil yang diprediksi, pertanyaan formatif, serta sumber atau deduksi yang mendukungnya. Buat sebanyak yang diperlukan untuk mengajar semua hubungan tersebut. Pecah model ketika beberapa kontrol bersaing untuk satu perhatian.
 2. Utamakan `scene_3d`. Setiap scene dimulai dengan `defaultView: "3d"` dan punya `view2d` eksplisit untuk tombol bawaan 3D/2D. Gunakan `plane: "profile"` untuk benda putar dan perpindahan kalor. Pilih `xy`, `xz`, atau `yz` untuk relasi ruang yang paling jelas saat diproyeksikan. Isi `title`, `caption`, dan bila perlu `annotations` atau kontrol irisan. Kedua tampilan berbagi nilai parameter dan waktu yang sama.
 3. Gunakan 2D langsung jika kedalaman tidak membantu. Untuk garis bilangan, kurva satu variabel atau data eksperimen, pilih `graph` dengan sumbu dan satuan. Untuk kategori `geometry_diagram` seperti konstruksi segitiga atau FBD pada satu bidang, pilih `geometry_2d` atau kanvas `free_body` sesuai schema. Untuk kategori `parameterized_2d` seperti pita epsilon-delta atau rangkaian saklar planar, pilih `epsilon_delta_graph` atau `interactive_scene`. Pohon konsep dan bagan alur memakai model `flowchart` atau `concept_map`. Perbandingan nilai murni memakai tabel. Kedua nama kategori itu menjelaskan pilihan desain. Kirim kind atau blok yang benar-benar diiklankan schema.
-4. Tempatkan `visual_ref` tepat di langkah yang membutuhkannya. Dengan [bahasa-ajar](../bahasa-ajar/SKILL.md), ajak siswa memprediksi, mencoba satu kontrol, lalu membandingkan hasil. Contoh: "Geser **Tebal** dari 2 ke 4 m. Coba bandingkan kecuraman garis di tampilan 2D dan angka **Laju kalor**. Apa yang terjadi ketika beda suhunya tetap?" Beri penjelasan tertulis yang tetap bisa diikuti saat visual tidak termuat.
+4. Tempatkan `visual_ref` tepat di langkah yang membutuhkannya. Dengan [bahasa-ajar](../bahasa-ajar/SKILL.md), ajak siswa memprediksi, mencoba satu kontrol, lalu membandingkan hasil. Contoh: "Geser **Tebal** dari 2 ke 4 m. Bandingkan label tebal pada profil 2D dan angka **Laju kalor**. Berapa laju kalor setelah tebalnya menjadi dua kali lipat dengan beda suhu dan konduktivitas tetap?" Beri penjelasan tertulis yang tetap bisa diikuti saat visual tidak termuat.
 5. Uji nilai awal, kedua ujung setiap slider, kombinasi yang rawan, reset, dan titik ketika peristiwa terjadi. Periksa satuan, tanda, penampang, arah gaya, dan kondisi batas secara independen dari renderer. Untuk FBD, isolasi benda dan gambar hanya gaya nyata yang bekerja padanya. Sajikan suku inersia D'Alembert dalam diagram terpisah jika pendekatan itu memang diajarkan.
 
 ## Kontrak scene dan penempatan
@@ -78,6 +78,7 @@ Angka satuan di ekspresi mengikuti konvensi model. Untuk contoh cakram, $x$ dan 
 - `spec.summary` wajib. `Vec3` adalah tiga scalar. Scalar berupa angka hingga atau ekspresi maksimal 180 karakter dengan operasi aritmetika, `pi`, `e`, `abs`, `cos`, `exp`, `log`, `max`, `min`, `sin`, `sqrt`, `tan`. Tulis `2*x`. Hindari ID terlarang seperti `x`, `y`, `z`, `t`, `time`, dan nama metrik bawaan.
 - Maksimal 12 `parameters` dengan ID unik, `label`, opsional `symbol` dan `unit`, serta `min`, `max`, `step`, `defaultValue`. Kontrol harus mengubah geometri atau pembacaan yang terkait langsung dengan tujuan. Mulai animasi dalam keadaan jeda. `animation` memakai `min`, `max`, `durationSec` dan opsional `loop`. `t` dan `time` merujuk waktu; kondisi awal tumbukan hanya memakai parameter.
 - Maksimal 12 `readouts` dengan `label`, `expression`, opsional `unit`, `format` (`decimal`, `integer`, `scientific`), dan `digits` (0 sampai 6). Metrik bawaan `volume` berasal dari benda putar pertama; `heatRate` dan `heatFlux` dari medan kalor pertama. Tumbukan menyediakan `px`, `py`, `pz`, `momentum`, `kineticEnergy`, `initialKineticEnergy`, dan `energyLost`. Parameter deklaratif juga bisa dipakai.
+- Renderer otomatis menampilkan **Laju kalor** dan **Fluks kalor** untuk setiap `thermalFields`, serta **Momentum total**, **Energi kinetik**, dan **Energi hilang** untuk `collision`. Tambahkan `readouts` hanya untuk besaran tambahan, seperti beda suhu atau komponen momentum pada satu sumbu.
 - Gunakan token warna `primary`, `secondary`, `success`, `warning`, `error`, `muted`. Bedakan seri dengan label, posisi, atau bentuk juga. Pakai `$...$` untuk matematika dalam label dan ringkasan. Gunakan data bertipe tanpa HTML, JavaScript, SVG mentah atau embed dalam `learning_ui`.
 
 ## Matematika
@@ -193,12 +194,7 @@ Mulai dengan dua bola yang terpisah dan tanpa gaya eksternal. Geser offset verti
         { "label": "B", "position": [2, 0, 0], "velocity": [-1, 0, 0], "radius": 0.5, "mass": 1, "color": "secondary" }
       ]
     },
-    "readouts": [
-      { "label": "Momentum total sumbu x", "expression": "px", "unit": "kg·m/s", "digits": 2 },
-      { "label": "Momentum total", "expression": "momentum", "unit": "kg·m/s", "digits": 2 },
-      { "label": "Energi kinetik", "expression": "kineticEnergy", "unit": "J", "digits": 2 },
-      { "label": "Energi kinetik berkurang", "expression": "energyLost", "unit": "J", "digits": 2 }
-    ]
+    "readouts": [{ "label": "Momentum total sumbu x", "expression": "px", "unit": "kg·m/s", "digits": 2 }]
   }
 }
 ```
@@ -213,15 +209,15 @@ Gunakan scene terpisah agar `heatRate` dan `heatFlux` merujuk medan yang tepat. 
   "spec": {
     "summary": "Tebal, beda suhu dan konduktivitas menentukan laju kalor tunak.",
     "defaultView": "3d",
-    "view2d": { "plane": "profile", "title": "Suhu sepanjang batang", "caption": "Beda suhu tetap. Batang lebih tebal membuat profil lebih landai." },
+    "view2d": { "plane": "profile", "title": "Suhu sepanjang batang", "caption": "Bandingkan label tebal dan angka laju kalor. Dengan suhu dan konduktivitas awal, laju turun dari 100 W ke 50 W saat tebal naik dari 2 m ke 4 m." },
     "parameters": [
       { "id": "L", "label": "Tebal", "unit": "m", "min": 1, "max": 4, "step": 0.25, "defaultValue": 2 },
-      { "id": "Th", "label": "Suhu panas", "unit": "K", "min": 300, "max": 400, "step": 5, "defaultValue": 373 },
+      { "id": "Th", "label": "Suhu panas", "unit": "K", "min": 300, "max": 400, "step": 1, "defaultValue": 373 },
       { "id": "k", "label": "Konduktivitas", "unit": "W/(m·K)", "min": 1, "max": 8, "step": 0.5, "defaultValue": 4 }
     ],
     "animation": { "min": 0, "max": 4, "durationSec": 4, "loop": true },
     "thermalFields": [{ "mode": "conduction", "shape": "rod", "axis": "x", "hot": "Th", "cold": 273, "thickness": "L", "conductivity": "k", "area": 0.5, "temperatureUnit": "K" }],
-    "readouts": [{ "label": "Laju kalor", "expression": "heatRate", "unit": "W" }, { "label": "Fluks kalor", "expression": "heatFlux", "unit": "W/m²" }]
+    "readouts": [{ "label": "Beda suhu", "expression": "Th-273", "unit": "K" }]
   }
 }
 ```
@@ -238,8 +234,7 @@ Gunakan scene terpisah agar `heatRate` dan `heatFlux` merujuk medan yang tepat. 
       { "id": "h", "label": "Koefisien konveksi", "unit": "W/(m²·K)", "min": 5, "max": 25, "step": 1, "defaultValue": 10 }
     ],
     "animation": { "min": 0, "max": 4, "durationSec": 4, "loop": true },
-    "thermalFields": [{ "mode": "convection", "shape": "surface", "hot": "Ts", "cold": 295, "thickness": 1, "coefficient": "h", "area": 0.5, "temperatureUnit": "K" }],
-    "readouts": [{ "label": "Laju kalor", "expression": "heatRate", "unit": "W" }, { "label": "Fluks kalor", "expression": "heatFlux", "unit": "W/m²" }]
+    "thermalFields": [{ "mode": "convection", "shape": "surface", "hot": "Ts", "cold": 295, "thickness": 1, "coefficient": "h", "area": 0.5, "temperatureUnit": "K" }]
   }
 }
 ```
@@ -256,8 +251,7 @@ Gunakan scene terpisah agar `heatRate` dan `heatFlux` merujuk medan yang tepat. 
       { "id": "eps", "label": "Emisivitas", "min": 0, "max": 1, "step": 0.05, "defaultValue": 0.8 }
     ],
     "animation": { "min": 0, "max": 4, "durationSec": 4, "loop": true },
-    "thermalFields": [{ "mode": "radiation", "shape": "surface", "hot": "Ts", "cold": 295, "thickness": 1, "emissivity": "eps", "area": 0.5, "temperatureUnit": "K" }],
-    "readouts": [{ "label": "Laju kalor", "expression": "heatRate", "unit": "W", "digits": 2 }, { "label": "Fluks kalor", "expression": "heatFlux", "unit": "W/m²", "digits": 2 }]
+    "thermalFields": [{ "mode": "radiation", "shape": "surface", "hot": "Ts", "cold": 295, "thickness": 1, "emissivity": "eps", "area": 0.5, "temperatureUnit": "K" }]
   }
 }
 ```
@@ -290,7 +284,7 @@ Uji lintasan heliks dan bandingkan proyeksi XZ dengan XY. Panah dari pusat menun
 
 ### VSEPR dan ikatan. Putar tetrahedron
 
-Pusat berada pada karbon. Empat arah ikatan membentuk sudut sekitar 109,47°. Ubah skala panjang ikatan model, lalu cek bahwa sudut tetap. Proyeksi XY menerangkan posisi yang saling menumpuk karena kedalaman. Pertahankan satuan panjang dan jelaskan bahwa slider menunjukkan kesebangunan model.
+Karbon berada di pusat. Pada proyeksi XY, keempat hidrogen terlihat di kuadran yang berbeda. Dua hidrogen mana yang berada di belakang bidang ($z < 0$)? Putar model 3D atau pilih XZ atau YZ untuk memeriksa posisi kedua atom itu. Di 3D, bandingkan arah ikatan dengan angka sudut ruang H-C-H, sekitar $109{,}5^\circ$. Ubah panjang ikatan dalam Å untuk melihat kesebangunan model dengan sudut tetap.
 
 ```json
 {
@@ -298,14 +292,14 @@ Pusat berada pada karbon. Empat arah ikatan membentuk sudut sekitar 109,47°. Ub
   "spec": {
     "summary": "Empat ikatan metana mengarah ke sudut tetrahedron.",
     "defaultView": "3d",
-    "view2d": { "plane": "xy", "title": "Proyeksi arah ikatan", "caption": "Dua hidrogen berada di depan bidang dan dua di belakang. Putar model untuk memeriksa sudut ruang." },
+    "view2d": { "plane": "xy", "title": "Proyeksi arah ikatan", "caption": "Dua hidrogen mana yang memiliki $z < 0$? Cek di XZ atau YZ, lalu putar model 3D untuk melihat arah ikatan dengan sudut ruang sekitar $109{,}5^\\circ$." },
     "parameters": [{ "id": "d", "label": "Panjang ikatan model", "unit": "Å", "min": 0.8, "max": 1.4, "step": 0.05, "defaultValue": 1.1 }],
     "spheres": [
       { "id": "C", "position": [0, 0, 0], "radius": 0.23, "label": "C", "color": "muted" },
-      { "id": "H1", "position": ["d/sqrt(3)", "d/sqrt(3)", "d/sqrt(3)"], "radius": 0.12, "label": "H", "color": "primary" },
-      { "id": "H2", "position": ["d/sqrt(3)", "-d/sqrt(3)", "-d/sqrt(3)"], "radius": 0.12, "label": "H", "color": "secondary" },
-      { "id": "H3", "position": ["-d/sqrt(3)", "d/sqrt(3)", "-d/sqrt(3)"], "radius": 0.12, "label": "H", "color": "secondary" },
-      { "id": "H4", "position": ["-d/sqrt(3)", "-d/sqrt(3)", "d/sqrt(3)"], "radius": 0.12, "label": "H", "color": "primary" }
+      { "id": "H1", "position": ["d/sqrt(3)", "d/sqrt(3)", "d/sqrt(3)"], "radius": 0.12, "label": "H1", "color": "primary" },
+      { "id": "H2", "position": ["d/sqrt(3)", "-d/sqrt(3)", "-d/sqrt(3)"], "radius": 0.12, "label": "H2", "color": "secondary" },
+      { "id": "H3", "position": ["-d/sqrt(3)", "d/sqrt(3)", "-d/sqrt(3)"], "radius": 0.12, "label": "H3", "color": "secondary" },
+      { "id": "H4", "position": ["-d/sqrt(3)", "-d/sqrt(3)", "d/sqrt(3)"], "radius": 0.12, "label": "H4", "color": "primary" }
     ],
     "bonds": [{ "from": "C", "to": "H1" }, { "from": "C", "to": "H2" }, { "from": "C", "to": "H3" }, { "from": "C", "to": "H4" }],
     "readouts": [{ "label": "Panjang C-H", "expression": "d", "unit": "Å", "digits": 2 }, { "label": "Sudut H-C-H ideal", "expression": "109.471", "unit": "°", "digits": 2 }]
