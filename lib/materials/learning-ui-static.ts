@@ -28,6 +28,7 @@ const table = (headers: string[], rows: Array<Array<string | number>>) => `<tabl
 
 // Reserve space for glyphs, descenders and the white halo in viewBox units.
 const PRINT_LABEL_INSET = 12;
+const SCENE_PRINT_LABEL_SIZE = 13;
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
 function svgText(value: string, x: number, y: number, width: number, height: number, fontSize: number, anchor: "start" | "middle" = "middle") {
   const text = value.replace(/\s+/g, " ").trim();
@@ -42,19 +43,27 @@ function svgText(value: string, x: number, y: number, width: number, height: num
   return `<text x="${safeX}" y="${baseline}" text-anchor="${anchor}" font-family="Arial, sans-serif" font-size="${fontSize}" fill="#1f2937" stroke="#fff" stroke-width="2" paint-order="stroke"${fit}>${escape(text)}</text>`;
 }
 
-function sceneLabel(item: ReturnType<typeof projectScene>["labels"][number]) {
+function sceneLabel(item: ReturnType<typeof projectScene>["labels"][number], legend: string[]) {
   const top = item.y - SCENE_LABEL_TOP_OFFSET;
-  if (!splitScientificText(item.label).some(segment => segment.type === "math")) {
-    return svgText(item.label, item.x, item.axis ? item.y : top + 15, SCENE_WIDTH, SCENE_HEIGHT, 13);
+  const baseline = item.axis ? item.y : top + 15;
+  const hasMath = splitScientificText(item.label).some(segment => segment.type === "math");
+  const maxWidth = SCENE_WIDTH - 2 * PRINT_LABEL_INSET;
+  const neededWidth = hasMath ? item.label.length * (SCENE_PRINT_LABEL_SIZE + 1) + 8 : [...item.label].length * SCENE_PRINT_LABEL_SIZE;
+  if (neededWidth > maxWidth) {
+    const marker = `[${legend.length + 1}]`;
+    legend.push(`<li><strong>${marker}</strong> ${prose(item.label)}</li>`);
+    return svgText(marker, item.x, baseline, SCENE_WIDTH, SCENE_HEIGHT, SCENE_PRINT_LABEL_SIZE);
+  }
+  if (!hasMath) {
+    return svgText(item.label, item.x, baseline, SCENE_WIDTH, SCENE_HEIGHT, SCENE_PRINT_LABEL_SIZE);
   }
 
   // Math spans need more room than the interactive label's plain-text estimate.
-  const width = Math.min(SCENE_WIDTH - 2 * PRINT_LABEL_INSET, Math.max(item.width, item.label.length * 14 + 8));
+  const width = Math.max(item.width, neededWidth);
   const height = 44;
-  const fontSize = Math.min(13, (width - 8) / item.label.length);
   const x = clamp(item.x - width / 2, PRINT_LABEL_INSET, SCENE_WIDTH - PRINT_LABEL_INSET - width);
   const y = clamp(top, PRINT_LABEL_INSET, SCENE_HEIGHT - PRINT_LABEL_INSET - height);
-  return `<foreignObject x="${x}" y="${y}" width="${width}" height="${height}"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:${fontSize}px;line-height:1.1;text-align:center;overflow-wrap:anywhere">${prose(item.label)}</div></foreignObject>`;
+  return `<foreignObject x="${x}" y="${y}" width="${width}" height="${height}"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:${SCENE_PRINT_LABEL_SIZE}px;line-height:1.1;text-align:center;overflow-wrap:anywhere">${prose(item.label)}</div></foreignObject>`;
 }
 
 function renderDiskTeaching(rev: Revolution) {
@@ -104,8 +113,10 @@ function renderSceneFigure(projection: ReturnType<typeof projectScene>, summary:
     }
     return `<g opacity="${mark.opacity ?? 1}"><polyline points="${mark.points}" fill="none" stroke="${color}" stroke-width="${mark.width}" stroke-linecap="round" stroke-linejoin="round"${mark.dashed ? ' stroke-dasharray="5 4"' : ""}/>${mark.arrow ? `<polygon points="${mark.arrow}" fill="${color}"/>` : ""}</g>`;
   }).join("");
-  const annotations = projection.labels.map(sceneLabel).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SCENE_WIDTH} ${SCENE_HEIGHT}" role="img" aria-label="${escape(summary)}" style="width:100%;max-width:${compact ? 86 : 145}mm;height:auto">${marks}${annotations}</svg>`;
+  const legend: string[] = [];
+  const annotations = projection.labels.map(item => sceneLabel(item, legend)).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SCENE_WIDTH} ${SCENE_HEIGHT}" role="img" aria-label="${escape(summary)}" style="width:100%;max-width:${compact ? 86 : 145}mm;height:auto">${marks}${annotations}</svg>`
+    + (legend.length ? `<ul class="diktat-scene-legend" role="list" style="list-style:none;padding:0;overflow-wrap:anywhere">${legend.join("")}</ul>` : "");
 }
 
 /** Print the authored initial view with default parameters and the initial simulation time. */

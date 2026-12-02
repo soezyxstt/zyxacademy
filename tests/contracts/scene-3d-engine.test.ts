@@ -462,6 +462,33 @@ describe("Diktat static scene", () => {
     }
   });
 
+  test("prints readable markers and their full math annotations immediately below the SVG", () => {
+    const text = "Titik ini menunjukkan posisi benda saat gaya bekerja. ".repeat(4).trim();
+    const html = renderLearningUiScene3d({
+      summary: "Posisi benda.",
+      defaultView: "2d",
+      showAxes: false,
+      points: [{ position: [-1, -1, 0], label: "$x$" }, { position: [1, 1, 0] }],
+      view2d: { annotations: [
+        { position: [-1, 1, 0], label: `${text} $F=ma$` },
+        { position: [1, -1, 0], label: "Titik kedua menunjukkan tempat gaya reaksi diukur." },
+      ] },
+    });
+
+    const figure = html.match(/<svg\b[\s\S]*?<\/svg>/)![0];
+    const sizes = [...figure.matchAll(/(?:font-size="|font-size:)([\d.]+)/g)].map(match => Number(match[1]));
+    expect(sizes.length).toBeGreaterThanOrEqual(3);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(9);
+    expect(figure).toContain(">[1]</text>");
+    expect(figure).toContain(">[2]</text>");
+    expect(figure).not.toContain(text);
+    expect(figure).toContain('<annotation encoding="application/x-tex">x</annotation>');
+    const legend = html.match(/<\/svg>(<ul class="diktat-scene-legend"[^>]*>[\s\S]*?<\/ul>)/)![1];
+    expect(legend).toContain(`<li><strong>[1]</strong> ${text} `);
+    expect(legend).toContain('<annotation encoding="application/x-tex">F=ma</annotation>');
+    expect(legend).toContain("<li><strong>[2]</strong> Titik kedua menunjukkan tempat gaya reaksi diukur.</li>");
+  });
+
   test("the A4 shell places thermal diagrams side by side above a compact parameter table", () => {
     const spec = {
       ...heat,

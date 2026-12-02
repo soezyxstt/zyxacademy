@@ -137,7 +137,7 @@ function ideas(): ValidatedIdeaBundle {
   return parsed.data;
 }
 
-function productFiles(profile: "product-bundle.v3" | "product-bundle.v4" | "product-bundle.v5", entities: ProductEntity[], dependencies: ProductDependency[]) {
+function productFiles(profile: "product-bundle.v3" | "product-bundle.v4" | "product-bundle.v5", entities: readonly ProductEntity[], dependencies: readonly ProductDependency[]) {
   const files = new Map([["products.json", encode(entities)], ["dependencies.json", encode(dependencies)]]);
   const base = { bundleId: "revision-fixture", bundleType: "product" as const, schemaVersion: profile, courseId: entities[0]?.courseId ?? "course", creatorId: entities[0]?.creatorId ?? "author", createdAt: "2026-11-01T00:00:00.000Z", conflicts: [], entityFiles: [
     { path: "products.json", entityType: "products" as const, checksum: sha(files.get("products.json")!), stableIds: entities.map(value => value.id) },

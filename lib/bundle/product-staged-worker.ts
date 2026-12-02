@@ -5,7 +5,7 @@ import { storage } from "@/lib/storage";
 import { parseProductBundle, type ProductBundleValidation, type ProductValidationIssue } from "./product-validator";
 import { readSecureZip, ZipSecurityError } from "./zip-reader";
 
-function stagedProductValidationError(issues: ProductValidationIssue[]) {
+function stagedProductValidationError(issues: readonly ProductValidationIssue[]) {
   return Object.assign(new Error(`PRODUCT_BUNDLE_VALIDATION_FAILED:${issues.map(item => item.code).join(",")}`), { issues });
 }
 

@@ -4,12 +4,13 @@ import { inspectPayloadSecurity, type VisualSpec } from "./visual-contract";
 import { buildDiktatVisualSnapshot, matchesDiktatVisualSnapshot } from "./diktat-visual-snapshot";
 
 const text = z.string().trim().min(1);
+const staticSnapshotSchema = z.object({ rendererVersion: text, visualHash: text, stateHash: text }).strict();
 const printablePartSchema = z.union([
   articlePartSchema.options[0],
   articlePartSchema.options[1],
   articlePartSchema.options[3],
   z.object({ id: text, kind: z.literal("visual_ref"), visualId: text, staticMarkdown: text,
-    staticSnapshot: z.object({ rendererVersion: text, visualHash: text, stateHash: text }).strict().optional(),
+    staticSnapshot: staticSnapshotSchema.optional(),
   }).strict(),
 ]);
 export const authoredDiktatUnitsSchema = z.array(z.object({
@@ -87,8 +88,14 @@ export function validateAuthoredDiktat(article: SourceArticle | undefined, dikta
   for (const part of flattenArticleParts(summary)) {
     if (part.kind !== "visual_ref") continue;
     const visual = visuals.find(visual => visual.id === part.visualId);
-    if (!visual) errors.push("DIKTAT_VISUAL_SOURCE_MISSING");
-    else if ("staticSnapshot" in part && part.staticSnapshot && !matchesDiktatVisualSnapshot(part.staticSnapshot, buildDiktatVisualSnapshot(visual), options.allowHistoricalRenderer)) errors.push("DIKTAT_VISUAL_SNAPSHOT_STALE");
+    if (!visual) {
+      errors.push("DIKTAT_VISUAL_SOURCE_MISSING");
+    } else if ("staticSnapshot" in part && part.staticSnapshot !== undefined) {
+      const snapshot = staticSnapshotSchema.safeParse(part.staticSnapshot);
+      if (!snapshot.success || !matchesDiktatVisualSnapshot(snapshot.data, buildDiktatVisualSnapshot(visual), options.allowHistoricalRenderer)) {
+        errors.push("DIKTAT_VISUAL_SNAPSHOT_STALE");
+      }
+    }
   }
   if (!article) {
     if (units.some(unit => unit.sourceElementRefs?.length)) errors.push("DIKTAT_SOURCE_ELEMENT_MISSING");

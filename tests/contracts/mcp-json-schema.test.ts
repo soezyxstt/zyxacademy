@@ -110,4 +110,31 @@ describe("public MCP JSON Schema compatibility", () => {
       expect(response.result.structuredContent).toMatchObject({ error: "AUTHORING_MCP_SCOPE_REQUIRED", requiredScope: "authoring:stage" });
     }
   });
+
+  test("patch discovery and calls reject invalid cross-field combinations", async () => {
+    const tool = tools.find(tool => tool.name === "authoring_patch_revision")!;
+    const input = { kind: "product", importId: "draft", expectedRevision: "a".repeat(64), bootstrapToken: "fixture" };
+    const target = { entityType: "article", entityId: "article" };
+    const edit = { op: "set", target, field: "title", value: "Revised title" };
+    const review = { entityId: "diktat", sourceArticleId: "article", expectedArticleHash: "b".repeat(64), unitIds: ["unit"], notes: "The formula still matches the source." };
+    const invalid = [
+      { ...input, kind: "idea", operations: [{ op: "upgrade_article_v5", target }] },
+      { ...input, operations: [] },
+      { ...input, operations: [edit], refreshPrintEvidence: true },
+      { ...input, operations: [], derivedContentReviews: [review], refreshPrintEvidence: true },
+    ];
+    const { $schema: _dialect, ...patchSchema } = tool.inputSchema;
+    for (const { validator } of dialects) {
+      const validate = validator.compile(patchSchema);
+      for (const args of invalid) expect(validate(args)).toBe(false);
+      expect(validate({ ...input, kind: "idea", operations: [edit] })).toBe(true);
+      expect(validate({ ...input, operations: [edit], refreshPrintEvidence: false })).toBe(true);
+      expect(validate({ ...input, operations: [], derivedContentReviews: [review] })).toBe(true);
+      expect(validate({ ...input, operations: [], refreshPrintEvidence: true })).toBe(true);
+    }
+    for (const args of invalid) {
+      const response = await rpc("tools/call", { name: tool.name, arguments: args });
+      expect(response.result).toMatchObject({ isError: true, structuredContent: { error: "REVISION_INPUT_INVALID" } });
+    }
+  });
 });
