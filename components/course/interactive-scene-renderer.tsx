@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useEffect, useId, useRef, useState } from "react";
+import { List, RotateCcw } from "lucide-react";
 import { useAppReducedMotion } from "@/components/appearance-preferences";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MathText } from "@/components/course/math-text";
 import { SceneSvg } from "@/components/course/interactive-scene-svg";
@@ -14,7 +16,7 @@ export function stopSceneKey(event: React.KeyboardEvent) {
   event.stopPropagation();
 }
 
-export function InteractiveSceneRenderer({ spec }: { spec: InteractiveSceneSpec }) {
+export function InteractiveSceneRenderer({ spec, heading }: { spec: InteractiveSceneSpec; heading?: React.ReactNode }) {
   const [state, setState] = useState(() => initialSceneState(spec));
   const [playing, setPlaying] = useState(false);
   const reduced = useAppReducedMotion();
@@ -73,15 +75,38 @@ export function InteractiveSceneRenderer({ spec }: { spec: InteractiveSceneSpec 
       setState(current => setSceneParameter(spec, setSceneParameter(spec, current, xParameter, point.x), yParameter, point.y));
     } catch { /* A detached or singular SVG cannot map pointer coordinates. */ }
   };
-  return <div ref={root} data-interactive-scene className="space-y-3" onClick={event => event.stopPropagation()} onKeyDown={stopSceneKey}>
-    <Button type="button" size="sm" variant="outline" aria-pressed={showFallback} onClick={() => { setPlaying(false); setShowFallback(value => !value); }}>{showFallback ? "Tampilkan visual" : "Tampilkan alternatif"}</Button>
+  const alternativeLabel = showFallback ? "Tutup alternatif" : "Tampilkan alternatif";
+  const canReset = playing || spec.parameters.some(parameter => state[parameter.id] !== parameter.initial);
+  return <div ref={root} data-interactive-scene className="min-w-0 space-y-3" onClick={event => event.stopPropagation()} onKeyDown={stopSceneKey}>
+    <div className="flex min-h-8 items-center justify-between gap-2">
+      <div className="min-w-0 break-words">{heading ?? <MathText className="font-heading text-body-base font-bold">{spec.label}</MathText>}</div>
+      <TooltipProvider>
+        <div className="flex shrink-0 items-center gap-1">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button type="button" size="icon-sm" variant="ghost" aria-label={alternativeLabel} aria-pressed={showFallback} onClick={() => { setPlaying(false); setShowFallback(value => !value); }}>
+                <List aria-hidden />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{alternativeLabel}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button type="button" size="icon-sm" variant="ghost" aria-label="Reset" disabled={!canReset} onClick={() => { setPlaying(false); setState(initialSceneState(spec)); }}>
+                <RotateCcw aria-hidden />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Reset</TooltipContent>
+          </Tooltip>
+        </div>
+      </TooltipProvider>
+    </div>
     {showFallback ? <div data-visual-fallback className="space-y-1 text-body-sm"><MathText as="p">{spec.staticFallback.summary}</MathText><MathText as="p">{spec.staticFallback.content}</MathText></div> : <>
     <SceneSvg spec={spec} state={state} onAction={action} onDrag={drag} />
-    <div className="flex flex-wrap items-center gap-3">
+    {spec.time || spec.outputs.length > 0 ? <div className="flex flex-wrap items-center gap-3">
       {spec.time ? <Button type="button" size="sm" variant="outline" disabled={reduced} onClick={() => { const p = spec.parameters.find(item => item.id === spec.time!.parameter)!; if (state[p.id] >= p.max) setState(current => ({ ...current, [p.id]: p.min })); setPlaying(value => !value); }}>{playing ? "Jeda" : "Putar"}</Button> : null}
-      <Button type="button" size="sm" variant="outline" onClick={() => { setPlaying(false); setState(initialSceneState(spec)); }}>Reset</Button>
       {spec.outputs.map((output, index) => { let result: string; try { result = String(Number(sceneValue(output.value, state).toPrecision(6))); } catch { result = "tidak tersedia"; } return <span key={index} className="text-body-sm"><MathText>{output.label}</MathText>: {result}{output.unit ? ` ${output.unit}` : ""}</span>; })}
-    </div>
+    </div> : null}
     {reduced && spec.time ? <p className="text-body-xs text-muted-foreground">Animasi dijeda sesuai pengaturan gerakan. Waktu tetap dapat diubah.</p> : null}
     <div className="flex flex-wrap items-end gap-3">
       {spec.parameters.map(p => <div key={p.id} className="min-w-[140px] max-w-full flex-1 space-y-1">

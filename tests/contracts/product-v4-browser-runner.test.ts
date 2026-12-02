@@ -5,12 +5,16 @@ import { verificationPreviewSchema } from "@/lib/materials/verification-preview"
 import { visualSpecSchema } from "@/lib/materials/visual-contract";
 
 test("scene verification waits for the mounted SVG and controls before capture or actions", async () => {
-  const visual = visualSpecSchema.parse({ id: "scene", kind: "interactive_scene", label: "Scene", description: "Scene", viewBox: { x: 0, y: 0, width: 20, height: 20 }, parameters: [{ id: "x", label: "X", min: 0, max: 1, step: 1, initial: 0, control: "range" }], shapes: [{ type: "circle", cx: "x", cy: 1, r: 1 }], staticFallback: { type: "text", summary: "Fallback", content: "Fallback" } });
+  const visual = visualSpecSchema.parse({ id: "scene", kind: "interactive_scene", label: "Scene", description: "Scene", viewBox: { x: 0, y: 0, width: 20, height: 20 }, parameters: [{ id: "x", label: "X", min: 0, max: 1, step: 1, initial: 0, control: "range" }], time: { parameter: "x", rate: 1 }, shapes: [{ type: "circle", cx: "x", cy: 1, r: 1 }], staticFallback: { type: "text", summary: "Fallback", content: "Fallback" } });
   let release!: () => void;
   let mounted = false, controls = false, scrolled = false, completed = false;
   const gate = new Promise<void>(resolve => { release = resolve; });
   const original = Object.getOwnPropertyDescriptor(globalThis, "document");
-  const buttons = [{ textContent: "Reset" }, { textContent: "Tampilkan alternatif" }];
+  const buttons = [
+    { getAttribute: () => "Reset", textContent: "" },
+    { getAttribute: () => "Tampilkan alternatif", textContent: "" },
+    { getAttribute: () => null, textContent: " Putar " },
+  ];
   const root = { querySelector: (selector: string) => { expect(selector).toBe(":scope > svg[role='group']"); return mounted ? {} : null; }, querySelectorAll: (selector: string) => selector === "button" ? buttons : controls ? [{}] : [] };
   Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelectorAll: () => [{ id: "scene", querySelector: () => root }] } });
   try {
@@ -34,6 +38,36 @@ test("scene verification waits for the mounted SVG and controls before capture o
     await expect(waitForProductV4Visuals({ locator: () => ({ all: async () => [] }) } as unknown as Page, [visual], false)).resolves.toBeUndefined();
   } finally {
     if (original) Object.defineProperty(globalThis, "document", original); else Reflect.deleteProperty(globalThis, "document");
+  }
+});
+
+test("browser verification flags overlapping scene labels and line strokes", () => {
+  const value = (coordinate: number) => ({ baseVal: { value: coordinate } });
+  const line = { getScreenCTM: () => ({ a: 1, b: 0 }), x1: value(45), y1: value(27), x2: value(45), y2: value(204) };
+  const label = (left: number) => ({ getBoundingClientRect: () => ({ left, right: left + 9, top: 137, bottom: 152, width: 9, height: 15 }) });
+  let labels = [label(43), label(47)];
+  const scene = { getClientRects: () => [true], querySelectorAll: (selector: string) => selector === "line" ? [line] : labels };
+  const globals = {
+    document: {
+      documentElement: { scrollWidth: 380, clientWidth: 380 },
+      querySelector: () => null,
+      querySelectorAll: (selector: string) => selector === "[data-interactive-scene] > svg" ? [scene] : [],
+      images: [],
+    },
+    DOMPoint: class { constructor(public x: number, public y: number) {} matrixTransform() { return this; } },
+    getComputedStyle: () => ({ strokeWidth: "1.68px" }),
+  };
+  const originals = Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const);
+  try {
+    for (const [key, global] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, value: global });
+    expect(inspectProductV4WebDocument().issues).toEqual(["INTERACTIVE_SCENE_LABEL_OVERLAP", "INTERACTIVE_SCENE_LABEL_LINE_OVERLAP"]);
+    labels = [label(34), label(47)];
+    expect(inspectProductV4WebDocument().issues).toEqual([]);
+  } finally {
+    for (const [key, descriptor] of originals) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    }
   }
 });
 
@@ -214,7 +248,7 @@ test("bounded screenshots do not limit DOM checks to visible or sampled content"
     documentElement: { scrollWidth: 380, clientWidth: 380 },
     images: [{ complete: true, naturalWidth: 0 }],
     querySelector: () => null,
-    querySelectorAll: (selector: string) => selector.includes("main p") ? paragraphs : selector.includes("data-part-id") ? Array(1000).fill({}) : Array(20).fill({}),
+    querySelectorAll: (selector: string) => selector.includes("main p") ? paragraphs : selector.includes("data-part-id") ? Array(1000).fill({}) : selector.includes("[data-interactive-scene]") ? [] : Array(20).fill({}),
   } });
   try {
     const result = inspectProductV4WebDocument();

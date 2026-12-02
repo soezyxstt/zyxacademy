@@ -28,13 +28,15 @@ const row = { id: "import", bundleId: "bundle", bundleType: "product" as const, 
 
 test("runtime closure binds interactive guidance, scene and shared expression sources", () => {
   expect(PRODUCT_V4_RUNTIME_FILES).toContain("lib/materials/diktat-renderer-policy.ts");
+  expect(PRODUCT_V4_RUNTIME_FILES).toContain("lib/materials/interactive-scene-label-layout.ts");
+  expect(PRODUCT_V4_LOGIC_RUNTIME_FILES as readonly string[]).not.toContain("lib/materials/interactive-scene-label-layout.ts");
   expect(PRODUCT_V4_LOGIC_RUNTIME_FILES).toContain("lib/materials/article-v5.ts");
   for (const file of ["lib/authoring/interactive-visual-guidance.ts", "lib/authoring/question-visual-references.ts", "lib/authoring/question-visual-assets.ts", "lib/bundle/product-staged-worker.ts", "lib/bundle/product-v4-verification-core.ts", "lib/bundle/product-v4-verification-worker.ts", "lib/compute/product-diktat-worker-assets.ts", "lib/compute/product-v4-pdf-evidence-shared.ts", "lib/compute/product-v4-http-asset-validation.ts", "lib/materials/interactive-document-png-worker.cjs", "lib/materials/interactive-scene.ts", "lib/materials/diktat-scene-svg.ts", "lib/materials/interactive-document-verified.ts", "lib/materials/interactive-document-markdown.ts", "lib/compute/product-v4-document-wire.ts", "lib/zyra/canvas/expression.ts", "scripts/authoring/local-v4-bundle.ts"] as const) expect(PRODUCT_V4_RUNTIME_FILES).toContain(file);
 });
 
 const articleReadingRuntimeFiles = [
   "components/course/structured-article-section-content.tsx",
-  "hooks/use-article-reading-progress.ts", "hooks/use-query-account.ts",
+  "hooks/use-article-reading-progress.ts", "hooks/use-query-account.ts", "hooks/use-reader-toc.ts",
   "lib/articles/progress-contract.ts", "lib/articles/progress-query.ts", "lib/articles/progress-mutation.ts",
   "lib/query/client.ts", "lib/query/http.ts", "lib/query/keys.ts", "lib/query/invalidation.ts",
   "lib/activity-signal.ts", "lib/auth-client.ts", "components/providers/query-provider.tsx",

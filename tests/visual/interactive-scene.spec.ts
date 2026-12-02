@@ -75,6 +75,16 @@ test("article, structured reference and quiz keep scene controls independent", a
   const articleScene = article.getByRole("figure", { name: "Diagram artikel", exact: true });
   await expect(articleScene.locator("svg rect")).toHaveCount(1);
   await expect(articleScene.locator("svg .katex")).toBeVisible();
+  const reset = articleScene.getByRole("button", { name: "Reset", exact: true });
+  const alternative = articleScene.getByRole("button", { name: "Tampilkan alternatif", exact: true });
+  await expect(reset).toBeDisabled();
+  await expect(alternative).toHaveAttribute("aria-pressed", "false");
+  await expect(alternative).toHaveText("");
+  const heading = await articleScene.locator("[data-interactive-scene] > div").first()
+    .getByText("Diagram artikel", { exact: true }).boundingBox();
+  const control = await alternative.boundingBox();
+  expect(control!.x).toBeGreaterThanOrEqual(heading!.x + heading!.width);
+  expect(control!.y).toBeLessThan(heading!.y + heading!.height);
   await expectReadableLabels(articleScene);
   await expect(page.locator('[data-fixture="singular"] [data-interactive-scene]')).toHaveCount(0);
   await expect(article.locator(".katex").first()).toBeVisible();
@@ -117,11 +127,16 @@ test("article, structured reference and quiz keep scene controls independent", a
   await option.getByRole("button", { name: "Cabang", exact: true }).click();
   await expect(answer).toHaveAttribute("aria-checked", "true");
   await capture(page, info, quiz, "quiz-selected");
-  await articleScene.getByRole("button", { name: "Reset", exact: true }).click();
+  await reset.click();
   await expect(articleScene.locator("svg rect")).toHaveCount(1);
+  await expect(reset).toBeDisabled();
   await expect(option.getByRole("button", { name: "Cabang", exact: true })).toHaveAttribute("aria-pressed", "false");
-  await articleScene.getByRole("button", { name: "Tampilkan alternatif" }).click();
+  await alternative.press("Enter");
+  const closeAlternative = articleScene.getByRole("button", { name: "Tutup alternatif", exact: true });
+  await expect(closeAlternative).toHaveAttribute("aria-pressed", "true");
   await capture(page, info, article, "article-fallback");
+  await closeAlternative.press("Enter");
+  await expect(articleScene.locator("svg rect")).toHaveCount(1);
   expect(failures).toEqual([]);
 });
 
@@ -183,7 +198,7 @@ test("motion, manipulation, singular recovery and formative explanation", async 
   expect(Math.abs(focus.offset - 4)).toBeLessThanOrEqual(focus.scale);
   await expect(point.locator("circle")).toHaveAttribute("cx", "21");
   await capture(page, info, pointSection, "drag-keyboard-focus");
-  const svg = pointSection.locator("svg");
+  const svg = pointSection.getByRole("group", { name: "Titik yang dapat dipindahkan" });
   const box = (await svg.boundingBox())!;
   const dot = (await point.boundingBox())!;
   await page.mouse.move(dot.x + dot.width / 2, dot.y + dot.height / 2);

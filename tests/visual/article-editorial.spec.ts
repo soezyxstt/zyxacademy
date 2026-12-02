@@ -41,7 +41,8 @@ test("editorial reader preserves answers across disclosure and reading focus", a
     finishEvaluation = () => route.fulfill({ json: { ok: true, result: { verdict: "correct", feedback: "Klasifikasi tepat.", canRetry: true, revealAllowed: true } } });
   });
   await page.goto("http://reader.test/");
-  await expect(page.locator('.article-editorial .markdown-article p').first()).toHaveCSS('font-size',page.viewportSize()!.width<640?'15px':'16px');
+  await expect(page.locator('.article-editorial .markdown-article p').first())
+    .toHaveCSS("font-size", page.viewportSize()!.width < 768 ? "14px" : "16px");
   const check = page.locator("#block-real-4");
   await expect(check.getByRole("button", { name: "Kerjakan" })).toBeVisible();
   await expect(check.getByRole("textbox")).toBeHidden();
@@ -64,9 +65,18 @@ test("editorial reader preserves answers across disclosure and reading focus", a
   expect(proseFont).not.toMatch(/(?<!-)serif|\btimes\b|katex/i);
   if (page.viewportSize()!.width >= 1024) {
     const navTitle = await page.locator("header:visible h1").first().boundingBox();
-    const content = await page.locator("#article-reading-content").boundingBox();
+    const content = await page.locator("#article-reading-content article header h2").first().boundingBox();
     expect(Math.abs(navTitle!.x - content!.x)).toBeLessThanOrEqual(2);
+    const rail = page.locator("aside").filter({ has: page.getByRole("heading", { name: "Bab ini", exact: true }) });
+    const bounds = (await rail.boundingBox())!;
+    expect(bounds.x + bounds.width).toBeCloseTo(page.viewportSize()!.width, 0);
+    await page.getByRole("button", { name: "Sembunyikan daftar isi", exact: true }).click();
+    await expect(rail).toHaveCount(0);
+    await page.getByRole("button", { name: "Buka daftar isi", exact: true }).click();
+    await expect(rail).toBeVisible();
   }
+  await expect(page.locator("#article-reading-content [data-display-formula] .katex-display > .katex").first())
+    .toHaveCSS("padding-inline-start", page.viewportSize()!.width < 768 ? "16px" : "24px");
   await expect(page.getByRole("button", { name: "Tampilkan tabel nilai", exact: true })).toHaveCount(0);
   const tableToggle = page.getByRole("button", { name: "Tabel nilai", exact: true });
   const plot = page.locator("[data-part-kind=visual_ref] svg[role=img]");
@@ -120,7 +130,7 @@ test("editorial reader preserves answers across disclosure and reading focus", a
   await expect(page.locator("#block-example-1 ol")).toBeVisible();
   await expect(extra).toHaveAccessibleName("Sembunyikan contoh tambahan");
   await expect(extra).toHaveCSS("padding-right", "12px");
-  await expect(page.locator("#block-example-1 [data-slot=collapsible-content]")).toHaveCSS("border-left-width", "0px");
+  await expect(page.locator("#block-example-1 [data-slot=collapsible-panel]")).toHaveCSS("border-left-width", "0px");
   await capture("editorial-extra");
   await tableToggle.click();
   await expect(page.locator("[id^=graph-values-] table").first()).toBeVisible();
@@ -135,11 +145,14 @@ test("editorial reader preserves answers across disclosure and reading focus", a
   await check.getByRole("button", { name: "Tutup latihan" }).click();
   await check.getByRole("button", { name: "Kerjakan" }).click();
   await expect(check.getByRole("textbox")).toHaveValue("Rasional dan irasional");
-  await page.getByRole("button", { name: "Fokus baca", exact: true }).click();
-  await expect(check).toBeHidden();
-  await capture("editorial-focus");
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "Fokus baca", exact: true })).toBeFocused();
+  if (page.viewportSize()!.width >= 768) {
+    const focus = page.getByRole("button", { name: "Fokus baca", exact: true });
+    await focus.click();
+    await expect(check).toBeHidden();
+    await capture("editorial-focus");
+    await page.keyboard.press("Escape");
+    await expect(focus).toBeFocused();
+  }
   await expect(check.getByRole("textbox")).toHaveValue("Rasional dan irasional");
   await check.getByRole("button", { name: /Periksa|Kirim/ }).click();
   await expect(check.getByRole("alert")).toContainText("Coba lagi.");

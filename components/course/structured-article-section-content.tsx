@@ -210,10 +210,14 @@ export function StructuredArticleSectionContent({
             return <section id={`block-${block.id}`} aria-labelledby={`investigation-${block.id}`} data-block-type="guided_investigation" className="min-w-0 scroll-mt-24 space-y-5">
               <h3 id={`investigation-${block.id}`} className="font-heading text-reading-major font-bold"><MathText>{block.title || t("articleReader.investigation.title")}</MathText></h3>
               <ol className="min-w-0 space-y-5">
-                {block.parts.map((part, i) => <li key={part.id} className="min-w-0 space-y-2 border-s-2 border-border ps-3 sm:ps-5">
-                  <h4 className="font-semibold text-foreground">{t(`articleReader.investigation.${investigationStages[i]}`)}</h4>
-                  <ArticleParts parts={[part]} visuals={block.visuals} />
-                </li>)}
+                {block.parts.map((part, i) => {
+                  const heading = <h4 className="font-semibold text-foreground">{t(`articleReader.investigation.${investigationStages[i]}`)}</h4>;
+                  const scene = part.kind === "visual_ref" && block.visuals?.some(visual => visual.id === part.visualId && visual.kind === "interactive_scene");
+                  return <li key={part.id} className="min-w-0 space-y-2 border-s-2 border-border ps-3 sm:ps-5">
+                    {scene ? null : heading}
+                    <ArticleParts parts={[part]} visuals={block.visuals} sceneHeading={scene ? heading : undefined} />
+                  </li>;
+                })}
               </ol>
             </section>;
           }

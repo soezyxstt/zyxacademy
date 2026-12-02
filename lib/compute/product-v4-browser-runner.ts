@@ -106,7 +106,10 @@ export async function waitForProductV4Visuals(page: Page, visuals: readonly Visu
       await page.waitForFunction(({ id, controls, playback }) => {
         const figure = [...document.querySelectorAll("main figure")].find(element => element.id === id);
         const root = figure?.querySelector("[data-interactive-scene]");
-        return Boolean(root?.querySelector(":scope > svg[role='group']") && root.querySelectorAll("[role='slider'], [data-scene-control]").length === controls && [...root.querySelectorAll("button")].some(button => button.textContent === "Reset") && [...root.querySelectorAll("button")].some(button => button.textContent === "Tampilkan alternatif") && (!playback || [...root.querySelectorAll("button")].some(button => button.textContent === "Putar")));
+        if (!root?.querySelector(":scope > svg[role='group']")) return false;
+        const names = [...root.querySelectorAll("button")].map(button => button.getAttribute("aria-label") || button.textContent?.trim());
+        return root.querySelectorAll("[role='slider'], [data-scene-control]").length === controls &&
+          names.includes("Reset") && names.includes("Tampilkan alternatif") && (!playback || names.includes("Putar"));
       }, { id: scene.id, controls: scene.parameters.length, playback: Boolean(scene.time) }, { timeout: 15000 });
     } catch {
       throw new Error(`VERIFICATION_INTERACTIVE_SCENE_NOT_READY:${scene.id}`);
@@ -237,6 +240,33 @@ export function inspectProductV4WebDocument() {
     return box.width > 0 && (box.left < -1 || box.right > width + 1);
   })) issues.push("CONTENT_CLIPPED_BY_VIEWPORT");
   if ([...document.images].some(image => !image.complete || image.naturalWidth === 0)) issues.push("IMAGE_NOT_READY");
+  for (const scene of document.querySelectorAll<SVGSVGElement>("[data-interactive-scene] > svg")) {
+    if (!scene.getClientRects().length) continue;
+    const labels = [...scene.querySelectorAll("[data-scene-label]")]
+      .map(label => label.getBoundingClientRect())
+      .filter(box => box.width > 0 && box.height > 0);
+    const lines = [...scene.querySelectorAll("line")].flatMap(line => {
+      const matrix = line.getScreenCTM();
+      if (!matrix) return [];
+      const start = new DOMPoint(line.x1.baseVal.value, line.y1.baseVal.value).matrixTransform(matrix);
+      const end = new DOMPoint(line.x2.baseVal.value, line.y2.baseVal.value).matrixTransform(matrix);
+      const radius = parseFloat(getComputedStyle(line).strokeWidth) * Math.hypot(matrix.a, matrix.b) / 2;
+      return [{ start, end, radius }];
+    });
+    if (labels.some((box, index) => labels.slice(0, index).some(other =>
+      box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top))) {
+      issues.push("INTERACTIVE_SCENE_LABEL_OVERLAP");
+    }
+    if (labels.some(box => lines.some(({ start, end, radius }) => {
+      const left = box.left - radius, right = box.right + radius;
+      const top = box.top - radius, bottom = box.bottom + radius;
+      if (Math.max(start.x, end.x) < left || Math.min(start.x, end.x) > right ||
+          Math.max(start.y, end.y) < top || Math.min(start.y, end.y) > bottom) return false;
+      const dx = end.x - start.x, dy = end.y - start.y;
+      const sides = [left, right].flatMap(x => [top, bottom].map(y => dx * (y - start.y) - dy * (x - start.x)));
+      return Math.min(...sides) <= 0 && Math.max(...sides) >= 0;
+    }))) issues.push("INTERACTIVE_SCENE_LABEL_LINE_OVERLAP");
+  }
   return { issues, inspectedElements: elements.length, partCount: document.querySelectorAll("main [data-part-id]").length, mathCount: document.querySelectorAll("main .katex").length, imageCount: document.images.length };
 }
 

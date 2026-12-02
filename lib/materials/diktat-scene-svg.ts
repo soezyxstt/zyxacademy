@@ -1,6 +1,6 @@
 import { renderKatexToString } from "@/lib/math/katex-render";
-import { splitScientificText } from "@/lib/math/text-segments";
 import { sceneValue, sceneVisible, type InteractiveSceneSpec, type SceneShape, type SceneState } from "./interactive-scene";
+import { layoutInteractiveSceneLabels, type SceneLabelPosition } from "./interactive-scene-label-layout";
 
 const colors = { foreground: "#1e293b", primary: "#164e87", muted: "#475569", success: "#146b43", warning: "#854d0e", destructive: "#991b1b" };
 const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#x27;");
@@ -9,7 +9,7 @@ export function renderDiktatSceneSvg(spec: InteractiveSceneSpec, state: SceneSta
   const n = (value: number | string) => sceneValue(value, state);
   const width = spec.viewBox.width / 250;
   const fontSize = spec.viewBox.width / 455 * 13;
-  const draw = (shape: SceneShape): string => {
+  const draw = (shape: SceneShape, label?: SceneLabelPosition): string => {
     if (!sceneVisible(shape, state)) return "";
     const color = colors[shape.color];
     const style = `stroke="${color}" stroke-width="${width}" fill="${shape.fill ? color : "none"}"`;
@@ -34,19 +34,21 @@ export function renderDiktatSceneSvg(spec: InteractiveSceneSpec, state: SceneSta
       const d = shape.commands.map(command => command.op === "Z" ? "Z" : command.op === "C" ? `C ${n(command.x1)} ${n(command.y1)} ${n(command.x2)} ${n(command.y2)} ${n(command.x)} ${n(command.y)}` : command.op === "Q" ? `Q ${n(command.x1)} ${n(command.y1)} ${n(command.x)} ${n(command.y)}` : `${command.op} ${n(command.x)} ${n(command.y)}`).join(" ");
       content = `<path d="${escape(d)}" ${style}></path>`;
     } else {
-      const suffix = shape.value === undefined ? "" : ` ${Number(n(shape.value).toPrecision(6))}`;
-      const segments = splitScientificText(shape.text);
-      if (!segments.some(segment => segment.type === "math")) content = `<text x="${n(shape.x)}" y="${n(shape.y)}" fill="${color}" font-size="${fontSize}">${escape(shape.text)}${suffix}</text>`;
+      if (!label) return "";
+      const { box, baseline, fontSize, textLength, math, segments, suffix } = label;
+      const length = textLength === undefined ? "" : ` textLength="${textLength}" lengthAdjust="spacingAndGlyphs"`;
+      if (!math) content = `<text data-scene-label="" x="${box.x}" y="${box.y + baseline}" fill="${color}" font-size="${fontSize}"${length} style="paint-order:stroke;stroke:#fff;stroke-width:${Math.min(4, fontSize * 0.4)};stroke-linejoin:round">${escape(shape.text)}${suffix}</text>`;
       else {
         const text = segments.map(segment => segment.type === "math" ? `<span>${renderKatexToString(segment.value, { throwOnError: false, strict: false, trust: false, maxSize: 4, maxExpand: 1000 })}</span>` : escape(segment.value)).join("");
-        content = `<foreignObject x="${n(shape.x)}" y="${n(shape.y) - fontSize * 1.2}" width="${fontSize * 20}" height="${fontSize * 3}" style="overflow:hidden;pointer-events:none"><div xmlns="http://www.w3.org/1999/xhtml" style="color:${color};display:inline-block;font-size:20px;line-height:1.2;white-space:nowrap;transform:scale(${fontSize / 20});transform-origin:top left;pointer-events:none">${text}${suffix}</div></foreignObject>`;
+        content = `<foreignObject data-scene-label="" x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" style="overflow:hidden;pointer-events:none"><div xmlns="http://www.w3.org/1999/xhtml" style="color:${color};display:inline-block;font-size:20px;line-height:1.2;white-space:nowrap;transform:scale(${fontSize / 20});transform-origin:top left;pointer-events:none;background:#fff;border-radius:4px">${text}${suffix}</div></foreignObject>`;
       }
     }
     return `<g pointer-events="none">${content}</g>`;
   };
   try {
     const viewBox = [spec.viewBox.x, spec.viewBox.y, spec.viewBox.width, spec.viewBox.height].map(Number).join(" ");
-    return `<svg viewBox="${viewBox}" class="block h-auto w-full" style="width:100%;height:auto;overflow:hidden" role="group" aria-label="${escape(spec.label)}"><title>${escape(spec.label)}</title><desc>${escape(spec.description)}</desc>${spec.shapes.map(draw).join("")}</svg>`;
+    const labels = layoutInteractiveSceneLabels(spec, state, fontSize);
+    return `<svg viewBox="${viewBox}" class="block h-auto w-full" style="width:100%;height:auto;overflow:hidden" role="group" aria-label="${escape(spec.label)}"><title>${escape(spec.label)}</title><desc>${escape(spec.description)}</desc>${spec.shapes.map((shape, index) => draw(shape, labels.get(index))).join("")}</svg>`;
   } catch {
     return `<p role="status" class="text-body-sm text-muted-foreground">Keadaan ini tidak dapat ditampilkan. ${escape(spec.description)} Ubah nilai atau reset.</p>`;
   }

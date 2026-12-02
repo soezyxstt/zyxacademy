@@ -43,3 +43,32 @@ export const singular = {
   shapes: [{ type: "circle", cx: "50+10/(p-1)", cy: 15, r: 3 }], outputs: [], staticFallback: { type: "text", summary: "Pembagi awal.", content: "Titik berada di x 40." },
 };
 export function embed(spec: unknown) { return `\`\`\`zyx-visual\n${JSON.stringify(spec)}\n\`\`\``; }
+
+export const integralAreaScene = {
+  id: "int_area", kind: "interactive_scene", label: "Dua luasan, satu integral",
+  description: "Lihat luas bertanda untuk $y=x-2$ dari $0$ sampai $b$.",
+  viewBox: { x: 0, y: 0, width: 420, height: 255 },
+  parameters: [{ id: "b", label: "Batas atas", min: 2, max: 5, step: 0.25, initial: 4, control: "range" }],
+  shapes: [
+    { type: "polygon", points: [{ x: 45, y: 135 }, { x: 45, y: 195 }, { x: 165, y: 135 }], color: "warning", fill: true },
+    { type: "polygon", points: [{ x: 165, y: 135 }, { x: "45+60*b", y: "135-30*(b-2)" }, { x: "45+60*b", y: 135 }], color: "success", fill: true },
+    { type: "line", x1: 32, y1: 135, x2: 374, y2: 135 },
+    { type: "line", x1: 45, y1: 204, x2: 45, y2: 27 },
+    { type: "line", x1: 45, y1: 195, x2: 345, y2: 45, color: "primary" },
+    { type: "line", x1: "45+60*b", y1: 135, x2: "45+60*b", y2: "135-30*(b-2)", color: "primary" },
+    { type: "text", x: 381, y: 141, text: "$x$" },
+    { type: "text", x: 48, y: 29, text: "$y$" },
+    { type: "text", x: 43, y: 151, text: "$0$" },
+    { type: "text", x: 160, y: 151, text: "$2$" },
+    { type: "text", x: "45+60*b", y: 174, text: "$b$", visibleWhen: { left: "b", op: "gt", right: 2 } },
+    { type: "text", x: 68, y: 174, text: "Di bawah" },
+    { type: "text", x: 196, y: 111, text: "Di atas", visibleWhen: { left: "b", op: "gt", right: 2 } },
+    { type: "text", x: 58, y: 223, text: "Integral bertanda", value: "(b-2)^2/2-2" },
+    { type: "text", x: 250, y: 223, text: "Luas total", value: "(b-2)^2/2+2" },
+  ],
+  staticFallback: {
+    type: "text",
+    summary: "Lihat luas bertanda untuk $y=x-2$ dari $0$ sampai $b$.",
+    content: "Untuk $b=4$, kedua segitiga punya luas $2$ satuan luas.",
+  },
+};
