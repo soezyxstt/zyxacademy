@@ -8,7 +8,7 @@ on:
         required: true
         type: choice
         default: candidate
-        options: [import-secrets, candidate, promote, rollback]
+        options: [import-secrets, candidate, promote, rollback, fly-preflight]
       revision:
         description: Exact revision from the workflow summary (promote or rollback)
         type: string
@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   release:
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'soezyxstt/zyxacademy' && github.ref == 'refs/heads/staging' && inputs.operation != 'import-secrets'
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'soezyxstt/zyxacademy' && github.ref == 'refs/heads/staging' && inputs.operation != 'import-secrets' && inputs.operation != 'fly-preflight'
     environment: staging-cloud-run
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -149,3 +149,52 @@ jobs:
           GA_PRIVATE_KEY: ${{ secrets.GA_PRIVATE_KEY }}
           WHATSAPP_ADMIN_NUMBER: ${{ vars.WHATSAPP_ADMIN_NUMBER || secrets.WHATSAPP_ADMIN_NUMBER }}
         run: python3 .github/scripts/import_cloud_run_staging_secrets.py
+
+  fly-preflight:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'soezyxstt/zyxacademy' && github.ref == 'refs/heads/staging' && inputs.operation == 'fly-preflight'
+    environment: staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify Fly Chromium identity and authenticated PDF rendering
+        env:
+          FLY_BROWSER_URL: ${{ vars.FLY_BROWSER_URL || secrets.FLY_BROWSER_URL }}
+          FLY_BROWSER_SECRET: ${{ secrets.FLY_BROWSER_SECRET }}
+          FLY_CHROMIUM_VERSION: ${{ vars.AUTHORING_VERIFICATION_FLY_BROWSER_VERSION }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+
+          origin = "https://zyx-browser-staging.fly.dev"
+          token = os.environ["FLY_BROWSER_SECRET"]
+          expected = os.environ["FLY_CHROMIUM_VERSION"]
+          if os.environ["FLY_BROWSER_URL"].rstrip("/") != origin or not token.strip() or not expected:
+              raise SystemExit("Staging Fly configuration is missing or points to an unexpected origin.")
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          client = urllib.request.build_opener(NoRedirect())
+          try:
+              with client.open(origin + "/health", timeout=45) as response:
+                  health = json.load(response)
+              if health.get("ok") is not True or health.get("browserVersion") != expected:
+                  raise SystemExit("Staging Fly Chromium version mismatch.")
+              request = urllib.request.Request(
+                  origin + "/render", method="POST",
+                  data=json.dumps({"html": "<p>Zyx staging Fly smoke test</p>"}).encode("utf-8"),
+                  headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+              )
+              with client.open(request, timeout=65) as response:
+                  if response.headers.get_content_type() != "application/pdf" or response.read(5) != b"%PDF-":
+                      raise SystemExit("Fly did not return a PDF.")
+          except urllib.error.HTTPError as exc:
+              raise SystemExit(f"Fly preflight failed: HTTP {exc.code}.") from None
+          except (OSError, ValueError):
+              raise SystemExit("Fly preflight did not receive a usable response.") from None
+          print("Staging Fly: pinned Chromium and authenticated sample PDF verified.")
+          PY
