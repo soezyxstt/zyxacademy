@@ -1,11 +1,10 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { z } from "zod";
 
-const envKeys = ["DATABASE_URL", "GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEY_4", "CF_AI_GATEWAY_URL", "CF_AI_GATEWAY_TOKEN", "ZYRA_CONTROL_PLANE_URL", "ZYRA_CONTROL_PLANE_TOKEN", "MOCK_GEMINI", "SKIP_ENV_VALIDATION"];
+const envKeys = ["DATABASE_URL", "AI_GEMINI_BYOK_ALIASES", "CF_AI_GATEWAY_URL", "CF_AI_GATEWAY_TOKEN", "ZYRA_CONTROL_PLANE_URL", "ZYRA_CONTROL_PLANE_TOKEN", "MOCK_GEMINI", "SKIP_ENV_VALIDATION"];
 const originalEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
 for (const key of envKeys) delete process.env[key];
 process.env.DATABASE_URL = "postgresql://local:local@127.0.0.1:5432/dummy";
-process.env.GEMINI_API_KEY = "fake-local-key";
 process.env.CF_AI_GATEWAY_URL = "https://gateway.ai.cloudflare.com/v1/test-account/test-gateway/google-ai-studio";
 process.env.CF_AI_GATEWAY_TOKEN = "fake-local-gateway-token";
 process.env.SKIP_ENV_VALIDATION = "1";
@@ -109,7 +108,7 @@ beforeEach(() => {
     return new Response(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason: "STOP" }] }), { status: 200, headers: { "content-type": "application/json" } });
   }) as unknown as typeof fetch);
   // The SDK captures fetch, so each test needs its own client after installing its transport mock.
-  const client = googleGatewayClient(key.key);
+  const client = googleGatewayClient(key.byokAlias);
   key = { ...key, client, clientGateway: client };
   spyOn(geminiKeyPool, "getBestKey").mockReturnValue(key);
 });

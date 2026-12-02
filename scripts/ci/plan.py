@@ -160,7 +160,7 @@ def scope_paths(snapshot):
     # Keep lib/ conservative: server actions may discover modules dynamically.
     # Other workers are excluded unless explicitly fingerprinted or imported.
     web = snapshot.under('app/', 'components/', 'lib/', 'hooks/', 'i18n/', 'messages/', 'public/', 'styles/', 'types/', 'docs/')
-    web |= snapshot.closure(web | {'scripts/build-authoring-skills.ts', 'scripts/authoring/prepare-web-verification.ts'})
+    web |= snapshot.closure(web | {'scripts/prebuild.ts', 'scripts/build-authoring-skills.ts', 'scripts/authoring/prepare-web-verification.ts'})
     web |= runtime | snapshot.under('lib/authoring/playbooks/')
     web |= {f for f in snapshot.files if '/' not in f and PurePosixPath(f).suffix in CODE}
     web |= LOCKS | {'tsconfig.json', 'authoring-skills.lock.json', 'vercel.json', 'AGENTS.md'}

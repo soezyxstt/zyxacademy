@@ -208,7 +208,7 @@ async function prepareProviderThroughControlPlane(input: {
   ];
   for (const candidate of candidateKeys) {
     try {
-      const prepared = await prepareGoogleGatewayClient(candidate.key, zyraRuntimeEnv, deadlineMs, headers, { modelId: input.modelId, preferByokAlias: candidate.byokAlias });
+      const prepared = await prepareGoogleGatewayClient(candidate.byokAlias, zyraRuntimeEnv, deadlineMs, headers, { modelId: input.modelId });
       if (prepared) {
         key = candidate;
         client = prepared;
@@ -402,7 +402,7 @@ export async function generateContentWithFallback(
         try {
           const providerClient = params.singleDispatch
             ? singleDispatchClient(
-                googleGatewayClient(key.key, zyraRuntimeEnv, entry.deadlineMs, {}, { preferByokAlias: key.byokAlias }),
+                googleGatewayClient(key.byokAlias, zyraRuntimeEnv, entry.deadlineMs),
                 viaGateway,
               )
             : client;

@@ -7,7 +7,7 @@
     "dev": "next dev --turbo",
     "dev:staging": "bun --env-file=.env.staging run dev",
     "cs:dev": "rm -rf .next node_modules && bun install && next dev --turbo",
-    "build": "bun run build:authoring-skills && bun scripts/authoring/prepare-web-verification.ts && next build",
+    "build": "bun scripts/prebuild.ts && next build",
     "build:authoring-skills": "bun scripts/build-authoring-skills.ts",
     "authoring:preview": "bun scripts/authoring/preview-product-draft.ts",
     "worker:audit": "bun scripts/audit-worker-dependencies.ts",

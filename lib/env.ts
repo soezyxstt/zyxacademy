@@ -28,14 +28,8 @@ export const env = createEnv({
  RESEND_API_KEY: z.string().min(1),
  /** Nomor WhatsApp admin (digits; `+`/spaces allowed). Contoh: `6281234567890`. */
  WHATSAPP_ADMIN_NUMBER: z.string().optional(),
- /** Gemini API Key for AI operations (primary) */
- GEMINI_API_KEY: z.string().min(1),
- /** Gemini API Key #2 for failover/load balancing */
- GEMINI_API_KEY_2: z.string().optional(),
- /** Gemini API Key #3 for failover/load balancing */
- GEMINI_API_KEY_3: z.string().optional(),
- /** Gemini API Key #4 for failover/load balancing */
- GEMINI_API_KEY_4: z.string().optional(),
+ /** Optional comma list restricting Gemini to these AI Gateway BYOK aliases (gemini_1..gemini_4). */
+ AI_GEMINI_BYOK_ALIASES: z.string().optional(),
  /** Non-secret alias for Gemini project slot 1. */
  GEMINI_PROJECT_ALIAS_1: z.string().optional(),
  /** Non-secret alias for Gemini project slot 2. */
@@ -176,10 +170,7 @@ export const env = createEnv({
   GOOGLE_REFRESH_TOKEN: process.env.GOOGLE_REFRESH_TOKEN,
   RESEND_API_KEY: process.env.RESEND_API_KEY,
   WHATSAPP_ADMIN_NUMBER: process.env.WHATSAPP_ADMIN_NUMBER,
-  GEMINI_API_KEY: process.env.GEMINI_API_KEY,
-  GEMINI_API_KEY_2: process.env.GEMINI_API_KEY_2,
-  GEMINI_API_KEY_3: process.env.GEMINI_API_KEY_3,
-  GEMINI_API_KEY_4: process.env.GEMINI_API_KEY_4,
+  AI_GEMINI_BYOK_ALIASES: process.env.AI_GEMINI_BYOK_ALIASES,
   GEMINI_PROJECT_ALIAS_1: process.env.GEMINI_PROJECT_ALIAS_1,
   GEMINI_PROJECT_ALIAS_2: process.env.GEMINI_PROJECT_ALIAS_2,
   GEMINI_PROJECT_ALIAS_3: process.env.GEMINI_PROJECT_ALIAS_3,

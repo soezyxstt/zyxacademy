@@ -109,10 +109,18 @@ if (import.meta.main) {
   const commit = lock[environment];
   const source = resolve(values.source ?? `artifacts/skills-source-${environment}-${commit}`);
   if (!values.source) {
-    mkdirSync(source, { recursive: true });
-    git(["init"], source);
-    git(["fetch", "--depth=1", lock.repository, commit], source);
-    git(["checkout", "--detach", "FETCH_HEAD"], source);
+    const isCachedAtCommit = existsSync(resolve(source, ".git")) && (() => {
+      const head = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: source, stdout: "pipe", stderr: "pipe" });
+      if (head.exitCode !== 0 || head.stdout.toString().trim() !== commit) return false;
+      const status = Bun.spawnSync(["git", "status", "--porcelain", "--untracked-files=all"], { cwd: source, stdout: "pipe", stderr: "pipe" });
+      return status.exitCode === 0 && status.stdout.toString().trim() === "";
+    })();
+    if (!isCachedAtCommit) {
+      mkdirSync(source, { recursive: true });
+      git(["init"], source);
+      git(["fetch", "--depth=1", lock.repository, commit], source);
+      git(["checkout", "--detach", "FETCH_HEAD"], source);
+    }
   }
   if (!values["local-candidate"] && (git(["rev-parse", "HEAD"], source) !== commit || git(["status", "--porcelain", "--untracked-files=all"], source))) throw new Error("Skills source must be clean at locked commit");
   const output = resolve(values.output ?? "dist/skills");

@@ -22,7 +22,7 @@ def fixture(environment):
         "AWS_ACCESS_KEY_ID": "synthetic-access", "AWS_SECRET_ACCESS_KEY": "synthetic-storage-secret",
         "BETTER_AUTH_SECRET": "synthetic-auth-secret", "GOOGLE_CLIENT_ID": "synthetic-google-id",
         "GOOGLE_CLIENT_SECRET": "synthetic-google-secret", "RESEND_API_KEY": "synthetic-resend",
-        "GEMINI_API_KEY": "synthetic-gemini", "INNGEST_EVENT_KEY": "synthetic-event",
+        "INNGEST_EVENT_KEY": "synthetic-event",
         "INNGEST_SIGNING_KEY": "synthetic-signing", "INNGEST_ENV": target["inngest"],
         "COMPUTE_SERVICE_SECRET": "synthetic-compute", "DIKTAT_RENDERER_SECRET": "synthetic-renderer",
         "DIKTAT_RENDERER_URL": target["renderer"], "CF_ACCOUNT_ID": "synthetic-account",

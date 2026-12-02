@@ -5,7 +5,7 @@ import { googleGatewayClient } from "@/lib/ai/provider/google-gateway-client";
 
 config({ path: '.env' });
 
-const ai = googleGatewayClient(process.env.GEMINI_API_KEY!);
+const ai = googleGatewayClient("gemini_1");
 
 const TEST_PROMPT = "Say 'OK' if you can respond.";
 

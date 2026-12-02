@@ -10,10 +10,7 @@ const optionalUrl = z.preprocess(
 );
 export const ZyraRuntimeEnvSchema = z.object({
   ZYX_ENVIRONMENT: optionalString,
-  GEMINI_API_KEY: optionalString,
-  GEMINI_API_KEY_2: optionalString,
-  GEMINI_API_KEY_3: optionalString,
-  GEMINI_API_KEY_4: optionalString,
+  AI_GEMINI_BYOK_ALIASES: optionalString,
   GEMINI_PROJECT_ALIAS_1: optionalString,
   GEMINI_PROJECT_ALIAS_2: optionalString,
   GEMINI_PROJECT_ALIAS_3: optionalString,
@@ -36,10 +33,7 @@ export function createZyraRuntimeEnv(
 ): ZyraRuntimeEnv {
   return ZyraRuntimeEnvSchema.parse({
     ZYX_ENVIRONMENT: source.ZYX_ENVIRONMENT,
-    GEMINI_API_KEY: source.GEMINI_API_KEY,
-    GEMINI_API_KEY_2: source.GEMINI_API_KEY_2,
-    GEMINI_API_KEY_3: source.GEMINI_API_KEY_3,
-    GEMINI_API_KEY_4: source.GEMINI_API_KEY_4,
+    AI_GEMINI_BYOK_ALIASES: source.AI_GEMINI_BYOK_ALIASES,
     GEMINI_PROJECT_ALIAS_1: source.GEMINI_PROJECT_ALIAS_1,
     GEMINI_PROJECT_ALIAS_2: source.GEMINI_PROJECT_ALIAS_2,
     GEMINI_PROJECT_ALIAS_3: source.GEMINI_PROJECT_ALIAS_3,

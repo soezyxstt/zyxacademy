@@ -118,7 +118,6 @@ jobs:
           COMPUTE_SERVICE_SECRET: ${{ secrets.COMPUTE_SERVICE_SECRET }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DIKTAT_RENDERER_SECRET: ${{ secrets.DIKTAT_RENDERER_SECRET }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           INNGEST_EVENT_KEY: ${{ secrets.INNGEST_EVENT_KEY }}
@@ -126,9 +125,6 @@ jobs:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           PYTHON_RUNTIME_TOKEN_SECRET: ${{ secrets.PYTHON_RUNTIME_TOKEN_SECRET }}
           GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
-          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
-          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
-          GEMINI_API_KEY_4: ${{ secrets.GEMINI_API_KEY_4 }}
           GEMINI_PROJECT_ALIAS_1: ${{ vars.GEMINI_PROJECT_ALIAS_1 || secrets.GEMINI_PROJECT_ALIAS_1 }}
           GEMINI_PROJECT_ALIAS_2: ${{ vars.GEMINI_PROJECT_ALIAS_2 || secrets.GEMINI_PROJECT_ALIAS_2 }}
           GEMINI_PROJECT_ALIAS_3: ${{ vars.GEMINI_PROJECT_ALIAS_3 || secrets.GEMINI_PROJECT_ALIAS_3 }}

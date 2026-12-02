@@ -51,7 +51,7 @@ test("the projected Gemini web environment checks shared cooldown before prepari
   const projected = createZyraRuntimeEnv({ ...env, CF_AI_GATEWAY_TOKEN: "fixture", ZYRA_CONTROL_PLANE_URL: "https://control.fixture", ZYRA_CONTROL_PLANE_TOKEN: "fixture" });
   const health = spyOn(ControlPlaneClient.prototype, "aliasHealth").mockResolvedValue({ failures: 3, cooldownUntil: Date.now() + 5 * 60_000 });
   const request = spyOn(globalThis, "fetch");
-  await expect(prepareGoogleGatewayClient("fixture", projected, undefined, {}, { preferByokAlias: "gemini_1" })).rejects.toBeInstanceOf(GatewayAliasCooldownError);
+  await expect(prepareGoogleGatewayClient("gemini_1", projected)).rejects.toBeInstanceOf(GatewayAliasCooldownError);
   expect(health).toHaveBeenCalledTimes(1); expect(request).not.toHaveBeenCalled();
 });
 
