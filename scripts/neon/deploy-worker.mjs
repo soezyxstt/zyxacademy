@@ -45,6 +45,8 @@ const expectedStagingConfig = target.name === "staging"
   : null;
 Object.assign(environment, resolveWorkerBrowserEnvironment(target.name, environment, expectedStagingConfig));
 // No scheduler is registered until the returned URL is independently read back and tested.
+// The worker uses this exact Neon invocation origin as its Cloud Tasks audience.
+environment.WORKER_ORIGIN = target.origin;
 environment.INNGEST_SERVE_ORIGIN = target.origin;
 environment.INNGEST_SERVE_PATH = "/api/inngest";
 environment.ZYX_COMPUTE_REVISION = createHash("sha256").update(await readFile("artifacts/neon-worker/worker.zip")).digest("hex");
@@ -62,8 +64,8 @@ for (let attempt = 0; attempt < 90; attempt++) {
   const current = result.function ?? result;
   if (current.current_deployment?.status === "failed") throw new Error("NEON_DEPLOYMENT_FAILED");
   if (current.current_deployment?.status === "completed" && current.active_deployment?.id === current.current_deployment.id) {
-    if (new URL(current.invocation_url).origin !== environment.INNGEST_SERVE_ORIGIN) throw new Error("NEON_INVOCATION_URL_MISMATCH");
-    const response = await fetch(`${environment.INNGEST_SERVE_ORIGIN}/health?probe=${crypto.randomUUID()}`, { cache: "no-store", signal: AbortSignal.timeout(30_000) });
+    if (new URL(current.invocation_url).origin !== environment.WORKER_ORIGIN) throw new Error("NEON_INVOCATION_URL_MISMATCH");
+    const response = await fetch(`${environment.WORKER_ORIGIN}/health?probe=${crypto.randomUUID()}`, { cache: "no-store", signal: AbortSignal.timeout(30_000) });
     if (!response.ok) throw new Error(`NEON_HEALTH_FAILED:${response.status}:${(await response.text()).slice(0, 300)}`);
     const health = await response.json();
     healthyProbes = health.version === environment.ZYX_COMPUTE_REVISION && health.functions === expectedComputeFunctionCount ? healthyProbes + 1 : 0;
