@@ -31,6 +31,7 @@ import { DropdownMenu } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
+import { AssessmentEnglishTitleField } from "@/components/course/assessment-english-fields";
 import { SearchBar } from "@/components/ui/search-bar";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -183,6 +184,7 @@ export type ProductDetailPayload = {
   };
   previews: ProductPreview[];
   draft: { products: ProductEntity[] };
+  blueprintEnglish?: { productId: string; productVersion: number; titleEn: string | null; revision: string }[];
   publicationBlocked?: boolean;
   dependencies?: ProductDependency[];
   blockReviews?: ProductBlockReview[];
@@ -2188,6 +2190,59 @@ export function AssessmentBlueprintProductView({ product }: { product: Extract<P
   );
 }
 
+function StandaloneBlueprintEnglishEditor({ importId, target, refresh }: {
+  importId: string;
+  target: NonNullable<ProductDetailPayload["blueprintEnglish"]>[number];
+  refresh: () => Promise<unknown>;
+}) {
+  const blueprintTitleT = useTranslations("adminReviewProduct");
+  const blueprintActionsT = useTranslations("adminAcademic.documents");
+  const [title, setTitle] = useState(target.titleEn ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<"blueprintTitleConflict" | "blueprintTitleSaveFailed" | null>(null);
+  const titleEn = title.trim() || null;
+
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving || titleEn === target.titleEn) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/admin/bundles/product/${encodeURIComponent(importId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId: target.productId, productVersion: target.productVersion, expectedRevision: target.revision, titleEn }),
+      });
+      if (response.status === 409 || response.status === 404) {
+        setError("blueprintTitleConflict");
+      } else if (!response.ok) {
+        setError("blueprintTitleSaveFailed");
+      } else {
+        await refresh();
+        toast.success(blueprintTitleT("saved"));
+      }
+    } catch {
+      setError("blueprintTitleSaveFailed");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="max-w-lg space-y-2 border-t border-border pt-3" onSubmit={save}>
+      <fieldset className="space-y-2" disabled={saving}>
+        <AssessmentEnglishTitleField value={title} onChange={setTitle} />
+        {error && <p role="alert" className="text-body-xs text-status-error">{blueprintTitleT(error)}</p>}
+        {error === "blueprintTitleConflict" ? (
+          <Button type="button" size="sm" variant="outline" onClick={() => void refresh()}>{blueprintTitleT("reloadBlueprintTitle")}</Button>
+        ) : (
+          <Button type="submit" size="sm" isLoading={saving} disabled={titleEn === target.titleEn}>{blueprintActionsT("saveChanges")}</Button>
+        )}
+      </fieldset>
+    </form>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Product Bundle Main Detail Component (Ultra Space-Efficient & Compact)
 // ---------------------------------------------------------------------------
@@ -2933,6 +2988,9 @@ export function ProductBundleReviewDetail({ detailId, courseLabels = {}, backHre
   if (error && !payload) return <AdminErrorState message={error} onRetry={() => void load()} />;
   if (!payload) return <AdminEmptyState title={t("materials.artifactNotFound")} description={t("materials.artifactUnavailable")} />;
 
+  const blueprintEnglish = activeDraftProduct?.productType === "assessment_blueprint"
+    ? payload.blueprintEnglish?.find(target => target.productId === activeDraftProduct.id && target.productVersion === activeDraftProduct.version)
+    : undefined;
   const collectionProduct = draftProducts.find((product) => product.productType === "solution_collection");
   if (collectionProduct?.productType === "solution_collection") {
     return <div className="space-y-3">
@@ -3133,7 +3191,11 @@ export function ProductBundleReviewDetail({ detailId, courseLabels = {}, backHre
                     <SolutionProductView product={activeDraftProduct} />
                   )}
                   {activeDraftProduct.productType === "assessment_blueprint" && (
-                    <AssessmentBlueprintProductView product={activeDraftProduct} />
+                    <>
+                      <AssessmentBlueprintProductView product={activeDraftProduct} />
+                      {blueprintEnglish && <StandaloneBlueprintEnglishEditor key={blueprintEnglish.revision} importId={payload.bundle.id}
+                        target={blueprintEnglish} refresh={() => load({ preserveReviewDraft: true, preserveContentDraft: true })} />}
+                    </>
                   )}
 
                 </div>

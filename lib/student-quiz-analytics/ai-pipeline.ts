@@ -8,6 +8,8 @@ import { parseCompleteJson } from "@/lib/ai/complete-json";
 import type { Locale } from "@/lib/i18n/locale";
 import { quizDiagnosisSchema, QUIZ_DIAGNOSIS_VERSION } from "./diagnosis-schema";
 import { buildFallbackDiagnosis, projectQuizMetrics } from "./presentation";
+import { optionAnswerIndices } from "@/lib/asesmen/attempt";
+import { checkAnswerCorrectness, questionAnswerType } from "@/lib/gamification/question-grading";
 
 export async function generateStudentQuizDiagnosis(
   attemptId: string,
@@ -35,6 +37,8 @@ export async function generateStudentQuizDiagnosis(
     prompt: string;
     options?: string[] | null;
     correct_indices?: number[];
+    stable_option_ids?: string[];
+    stableOptionIds?: string[];
     explanation?: string;
   }>;
   const answers = (attempt.answersSnapshot ?? {}) as Record<string, unknown>;
@@ -43,13 +47,16 @@ export async function generateStudentQuizDiagnosis(
   // free-text student answers or attachments.
   const questionEvidence = snapshot.map(question => {
     const answer = answers[question.id];
-    const submitted = (Array.isArray(answer) ? answer : [answer]).filter(index => Number.isInteger(index));
+    const type = questionAnswerType(question);
+    const isChoice = type !== "short_answer" && type !== "essay" && Boolean(question.correct_indices?.length);
+    const submitted = isChoice ? optionAnswerIndices(answer, question.stable_option_ids ?? question.stableOptionIds) : [];
     return {
       question_id: question.id,
       prompt: question.prompt.slice(0, 150),
       options: question.options,
       submitted_indices: submitted,
       correct_indices: question.correct_indices,
+      ...(isChoice ? { is_correct: checkAnswerCorrectness(question, answer) } : {}),
       explanation: question.explanation,
     };
   });
@@ -79,6 +86,7 @@ export async function generateStudentQuizDiagnosis(
   const language = locale === "en" ? "English" : "Indonesian";
   const systemInstructions = `You are the Zyx Academy learning analytics assistant (diagnosis contract v${QUIZ_DIAGNOSIS_VERSION}).
 Use only the supplied evidence. Preserve all metrics, statuses and IDs. Distinguish observations from tentative interpretations.
+Use is_correct as the recorded grading result for each choice question.
 Write all learner-facing values in ${language} even when the input is in another language. Paraphrase evidence rather than copying prose in another language. Preserve exact mathematical notation and official titles where needed.
 Use supportive, objective language. Give up to 3 strengths, 3 focus areas, 4 error patterns, and 3 specific study priorities with success checks.
 Output a single JSON object with all the following fields. Use empty arrays when the evidence is insufficient. Omit optional question_id and resource_id when unknown.

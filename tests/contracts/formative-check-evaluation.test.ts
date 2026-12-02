@@ -278,8 +278,9 @@ describe("AI formative evaluation boundary", () => {
       expect(result.feedback).toContain("belum tersedia");
       const english = await evaluateConceptualResponse("student-1", input, "en");
       expect(english.feedback).toBe("Automatic feedback is unavailable. Try again later or open the explanation.");
-      expect(runSpy.mock.calls[1]?.[0].prompt.version).toBe("article-formative-check/1.2");
-      expect(runSpy.mock.calls[1]?.[0].prompt.systemInstruction).toContain("Write all feedback in English");
+      const prompt = runSpy.mock.calls[1]?.[0].prompt;
+      expect(prompt?.version).toBe("article-formative-check/1.2");
+      expect(prompt?.systemInstruction).toContain("Write all feedback in English");
     } finally {
       runSpy.mockRestore();
     }

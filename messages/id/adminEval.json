@@ -264,6 +264,7 @@
     }
   },
   "historicalQuestions": {
+    "sourceQuestionNumber": "Soal {number}",
     "search": "Cari isi soal atau sumber...",
     "category": {
       "tutorial": "Tutorial",

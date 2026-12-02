@@ -1,5 +1,6 @@
 "use server";
 
+import { getScheduleActionCopy } from "@/lib/schedule/action-feedback";
 import { affectedRows } from "@/lib/mutation-result";
 import { lockScheduleEntity } from "@/lib/schedule/transaction-lock";
 import { headers } from "next/headers";
@@ -586,6 +587,7 @@ export async function collaborativeBookSlot(
   targetDateIso: string,
   options?: CollaborativeBookSlotOptions
 ): Promise<CollaborativeBookSlotResult> {
+  const copy = await getScheduleActionCopy();
   let currentUser: { id: string; name?: string | null };
   const client = (options?.executor ?? db) as typeof db;
 
@@ -594,7 +596,7 @@ export async function collaborativeBookSlot(
       where: eq(user.id, options.actorId.trim()),
     });
     if (!dbUser) {
-      return { success: false, error: "Pengguna tidak ditemukan" };
+      return { success: false, error: copy.userNotFoundLegacy };
     }
     currentUser = dbUser;
   } else {
@@ -625,7 +627,7 @@ export async function collaborativeBookSlot(
       });
 
       if (!membership) {
-        return { success: false, error: "Anda bukan anggota dari kelompok belajar ini" };
+        return { success: false, error: copy.bookGroupMembershipRequired };
       }
 
       // 2. Verify slot exists inside transaction (TOCTOU guard)
@@ -637,7 +639,7 @@ export async function collaborativeBookSlot(
       });
 
       if (!slot) {
-        return { success: false, error: "Slot jadwal tutor tidak ditemukan" };
+        return { success: false, error: copy.tutorSlotNotFound };
       }
 
       // The slot is the only canonical source of the session date. A null-date
@@ -646,7 +648,7 @@ export async function collaborativeBookSlot(
       if (!sessionDateIso) {
         return {
           success: false,
-          error: "Slot lama tanpa tanggal tidak dapat dipesan.",
+          error: copy.legacySlotNotBookable,
           reason: "LEGACY_SLOT_NO_DATE",
         };
       }
@@ -654,7 +656,7 @@ export async function collaborativeBookSlot(
       if (typeof targetDateIso !== "string" || targetDateIso.trim() !== sessionDateIso) {
         return {
           success: false,
-          error: "Tanggal permintaan tidak cocok dengan tanggal slot.",
+          error: copy.bookingDateMismatch,
           reason: "SLOT_DATE_MISMATCH",
         };
       }
@@ -664,7 +666,7 @@ export async function collaborativeBookSlot(
       if (!durationCheck.isValid) {
         return {
           success: false,
-          error: "Durasi slot harus tepat 90 menit (HH:MM).",
+          error: copy.slotDuration,
         };
       }
 
@@ -673,7 +675,7 @@ export async function collaborativeBookSlot(
       if (!weekdayCheck.isValid) {
         return {
           success: false,
-          error: "Tanggal sesi tidak sesuai dengan hari slot atau tanggal tidak valid.",
+          error: copy.bookingWeekdayMismatch,
         };
       }
 
@@ -688,7 +690,7 @@ export async function collaborativeBookSlot(
       if (!tutorAssignment.isAssigned) {
         return {
           success: false,
-          error: "Tutor ini tidak bersertifikasi untuk mata kuliah ini",
+          error: copy.tutorNotAssigned,
           reason: "TUTOR_NOT_ASSIGNED",
         };
       }
@@ -702,7 +704,7 @@ export async function collaborativeBookSlot(
       ) {
         return {
           success: false,
-          error: "Slot ini tidak dibuka untuk mata kuliah yang dipilih.",
+          error: copy.courseSlotUnavailable,
           reason: "SLOT_COURSE_NOT_ALLOWED",
         };
       }
@@ -715,11 +717,17 @@ export async function collaborativeBookSlot(
       );
 
       if (!groupEligibility.isEligible) {
+        const groupEligibilityMessages: Record<string, string> = {
+          GROUP_NOT_FOUND: copy.groupNotFound,
+          GROUP_NOT_ACTIVE: copy.groupInactive,
+          GROUP_COURSE_NOT_ENROLLED: copy.groupCourseNotEnrolled,
+          GROUP_HAS_NO_MEMBERS: copy.groupHasNoMembers,
+          COURSE_NOT_FOUND: copy.courseUnavailable,
+          COURSE_INACTIVE: copy.courseUnavailable,
+        };
         return {
           success: false,
-          error:
-            groupEligibility.reason ??
-            "Kelompok belajar tidak aktif atau belum terdaftar pada mata kuliah ini",
+          error: groupEligibilityMessages[groupEligibility.reason ?? ""] ?? copy.groupIneligible,
           reason: groupEligibility.reason,
         };
       }
@@ -728,7 +736,7 @@ export async function collaborativeBookSlot(
       if (groupEligibility.totalQuotaSessions <= 0) {
         return {
           success: false,
-          error: "Kelompok ini tidak memiliki kuota pertemuan tutorial (paket belajar mandiri).",
+          error: copy.groupNoMeetingQuota,
           reason: "GROUP_NO_MEETING_QUOTA",
         };
       }
@@ -743,14 +751,14 @@ export async function collaborativeBookSlot(
       if (existingBooking) {
         return {
           success: false,
-          error: "Slot ini baru saja diambil oleh kelompok lain (First-Come First-Served)",
+          error: copy.slotTakenFirstCome,
           reason: "SLOT_TAKEN",
         };
       }
 
       const now = options?.executor && options.now ? options.now : new Date();
       if (!canBookTutorialSlot(sessionDateIso, slot.startTime, now)) {
-        return { success: false, error: "Slot tutorial sudah dimulai.", reason: "SLOT_STARTED" };
+        return { success: false, error: copy.slotStarted, reason: "SLOT_STARTED" };
       }
 
       const bookingId = randomUUID();
@@ -780,7 +788,7 @@ export async function collaborativeBookSlot(
       if (affectedRows(quotaClaim) === 0) {
         return {
           success: false,
-          error: "Kuota total sesi kelompok telah tercapai.",
+          error: copy.groupQuotaExhausted,
           reason: "GROUP_QUOTA_EXHAUSTED",
         };
       }
@@ -911,18 +919,18 @@ export async function collaborativeBookSlot(
     if (err?.message === "WEEKLY_QUOTA_EXCEEDED") {
       return {
         success: false,
-        error: "Kuota sesi minggu ini sudah habis. Beralihlah ke pekan berikutnya.",
+        error: copy.weeklyQuotaTryNextWeek,
       };
     }
     if (isBookingSlotUniqueViolation(err)) {
       return {
         success: false,
-        error: "Slot ini baru saja diambil oleh kelompok lain.",
+        error: copy.slotTaken,
         reason: "SLOT_TAKEN",
       };
     }
     console.error("Collaborative booking error:", err);
-    return { success: false, error: "Gagal memesan slot tutorial" };
+    return { success: false, error: copy.bookSlotFailed };
   }
 }
 
@@ -940,6 +948,7 @@ export async function collaborativeMoveSlot(
   newTargetDateIso: string,
   options?: CollaborativeMoveSlotOptions
 ): Promise<{ success: boolean; error?: string; reason?: string }> {
+  const copy = await getScheduleActionCopy();
   let currentUser: { id: string; name?: string | null };
   const client = (options?.executor ?? db) as typeof db;
 
@@ -948,7 +957,7 @@ export async function collaborativeMoveSlot(
       where: eq(user.id, options.actorId.trim()),
     });
     if (!dbUser) {
-      return { success: false, error: "Pengguna tidak ditemukan" };
+      return { success: false, error: copy.userNotFoundLegacy };
     }
     currentUser = dbUser;
   } else {
@@ -971,7 +980,7 @@ export async function collaborativeMoveSlot(
       });
 
       if (!booking) {
-        return { success: false, error: "Jadwal tutorial tidak ditemukan" };
+        return { success: false, error: copy.bookingNotFoundLegacy };
       }
 
       // 1. Verify membership
@@ -983,14 +992,14 @@ export async function collaborativeMoveSlot(
       });
 
       if (!membership) {
-        return { success: false, error: "Anda tidak berwenang mengubah jadwal kelompok ini" };
+        return { success: false, error: copy.groupMoveForbidden };
       }
 
       // 2. Reject terminal states
       if (isTerminalBookingStatus(booking.status)) {
         return {
           success: false,
-          error: "Sesi yang sudah selesai atau dibatalkan tidak dapat dipindahkan.",
+          error: copy.sessionTerminalMove,
         };
       }
 
@@ -1005,13 +1014,13 @@ export async function collaborativeMoveSlot(
       });
 
       if (!newSlot) {
-        return { success: false, error: "Slot baru tidak ditemukan" };
+        return { success: false, error: copy.newSlotNotFound };
       }
 
       if (!newSlot.sessionDate) {
         return {
           success: false,
-          error: "Slot tujuan lama tanpa tanggal tidak dapat digunakan.",
+          error: copy.legacyDestinationUnavailable,
           reason: "LEGACY_SLOT_NO_DATE",
         };
       }
@@ -1019,7 +1028,7 @@ export async function collaborativeMoveSlot(
       if (newTargetDateIso.trim() !== newSlot.sessionDate) {
         return {
           success: false,
-          error: "Tanggal tujuan harus sama dengan tanggal slot baru.",
+          error: copy.newSlotDateMismatch,
           reason: "SLOT_DATE_MISMATCH",
         };
       }
@@ -1030,7 +1039,7 @@ export async function collaborativeMoveSlot(
       if (!durationCheck.isValid) {
         return {
           success: false,
-          error: "Durasi slot baru harus tepat 90 menit.",
+          error: copy.newSlotDuration,
         };
       }
 
@@ -1039,7 +1048,7 @@ export async function collaborativeMoveSlot(
       if (!weekdayCheck.isValid) {
         return {
           success: false,
-          error: "Tanggal tujuan tidak sesuai dengan hari slot baru atau tanggal tidak valid.",
+          error: copy.newSlotWeekdayMismatch,
         };
       }
 
@@ -1049,14 +1058,14 @@ export async function collaborativeMoveSlot(
       });
 
       if (existing && existing.id !== bookingId) {
-        return { success: false, error: "Slot baru sudah diambil oleh kelompok lain" };
+        return { success: false, error: copy.newSlotTaken };
       }
 
       // 7.5 Weekly quota restriction removed: groups may move bookings freely into any target week within package quota.
 
       const now = options?.executor && options.now ? options.now : new Date();
       if (!canBookTutorialSlot(newSlot.sessionDate, newSlot.startTime, now)) {
-        return { success: false, error: "Slot tutorial sudah dimulai.", reason: "SLOT_STARTED" };
+        return { success: false, error: copy.slotStarted, reason: "SLOT_STARTED" };
       }
 
       // 8. Guarded update on booking
@@ -1083,7 +1092,7 @@ export async function collaborativeMoveSlot(
       if (affectedRows(updateRes) === 0) {
         return {
           success: false,
-          error: "Status sesi berubah sebelum pemindahan; tidak ada perubahan yang disimpan.",
+          error: copy.sessionChangedBeforeMove,
         };
       }
 
@@ -1201,18 +1210,19 @@ export async function collaborativeMoveSlot(
     if (err?.message === "WEEKLY_QUOTA_EXCEEDED") {
       return {
         success: false,
-        error: "Kuota sesi mingguan kelompok telah tercapai.",
+        error: copy.weeklyQuotaExhausted,
         reason: "WEEKLY_QUOTA_EXCEEDED",
       };
     }
     console.error("Collaborative move slot error:", err);
-    return { success: false, error: err?.message || "Gagal memindahkan jadwal" };
+    return { success: false, error: copy.moveBookingFailed };
   }
 }
 
 // ── COLLABORATIVE CANCEL (Before Weekly Lock) ─────────────────────────────────
 
 export async function collaborativeCancelSlot(bookingId: string) {
+  const copy = await getScheduleActionCopy();
   const currentUser = await requireUser();
 
   try {
@@ -1227,7 +1237,7 @@ export async function collaborativeCancelSlot(bookingId: string) {
       });
 
       if (!booking) {
-        return { success: false, error: "Jadwal tutorial tidak ditemukan" };
+        return { success: false, error: copy.bookingNotFoundLegacy };
       }
 
       const membership = await relationalTx(tx).query.groupMembers.findFirst({
@@ -1238,13 +1248,13 @@ export async function collaborativeCancelSlot(bookingId: string) {
       });
 
       if (!membership) {
-        return { success: false, error: "Anda tidak berwenang membatalkan jadwal ini" };
+        return { success: false, error: copy.cancelBookingForbidden };
       }
 
       if (isTerminalBookingStatus(booking.status)) {
         return {
           success: false,
-          error: "Sesi sudah dalam status selesai atau dibatalkan.",
+          error: copy.sessionAlreadyTerminal,
         };
       }
 
@@ -1269,7 +1279,7 @@ export async function collaborativeCancelSlot(bookingId: string) {
         );
 
       if (affectedRows(cancelRes) === 0) {
-        return { success: false, error: "Status sesi sudah berubah." };
+        return { success: false, error: copy.sessionStatusChanged };
       }
 
       // Pre-lock cancellation refunds 1 package session
@@ -1391,9 +1401,9 @@ export async function collaborativeCancelSlot(bookingId: string) {
     }
     const { calendarSync: _calendarSync, ...publicResult } = result;
     return publicResult;
-  } catch (err: any) {
+  } catch (err) {
     console.error("Collaborative cancel slot error:", err);
-    return { success: false, error: err?.message || "Gagal membatalkan jadwal" };
+    return { success: false, error: copy.cancelBookingFailed };
   }
 }
 
@@ -1405,10 +1415,11 @@ export async function updatePreSessionContextAction(
   topic: string,
   preSessionNotes?: string,
 ) {
+  const copy = await getScheduleActionCopy();
   const currentUser = await requireUser();
   const targetBookingId = typeof bookingId === "string" ? bookingId.trim() : "";
   if (!targetBookingId) {
-    return { success: false, error: "Jadwal tutorial tidak ditemukan." };
+    return { success: false, error: copy.bookingNotFound };
   }
 
   try {
@@ -1416,7 +1427,7 @@ export async function updatePreSessionContextAction(
       where: eq(bookings.id, targetBookingId),
     });
     if (!booking) {
-      return { success: false, error: "Jadwal tutorial tidak ditemukan." };
+      return { success: false, error: copy.bookingNotFound };
     }
 
     const membership = await relational(db).query.groupMembers.findFirst({
@@ -1426,10 +1437,10 @@ export async function updatePreSessionContextAction(
       ),
     });
     if (!membership) {
-      return { success: false, error: "Anda bukan anggota kelompok sesi ini." };
+      return { success: false, error: copy.sessionGroupMembershipRequired };
     }
     if (isTerminalBookingStatus(booking.status)) {
-      return { success: false, error: "Sesi yang sudah selesai atau dibatalkan tidak dapat diubah." };
+      return { success: false, error: copy.sessionTerminalEdit };
     }
 
     const now = new Date();
@@ -1470,7 +1481,7 @@ export async function updatePreSessionContextAction(
     return { success: true };
   } catch (error) {
     console.error("Update pre-session context error:", error);
-    return { success: false, error: "Konteks sebelum sesi gagal disimpan." };
+    return { success: false, error: copy.saveContextFailed };
   }
 }
 
@@ -1511,6 +1522,7 @@ export async function updatePreSessionData(
     type?: string;
   }>
 ) {
+  const copy = await getScheduleActionCopy();
   const currentUser = await requireUser();
 
   try {
@@ -1519,7 +1531,7 @@ export async function updatePreSessionData(
     });
 
     if (!booking) {
-      return { success: false, error: "Jadwal tutorial tidak ditemukan" };
+      return { success: false, error: copy.bookingNotFoundLegacy };
     }
 
     const membership = await relational(db).query.groupMembers.findFirst({
@@ -1530,7 +1542,7 @@ export async function updatePreSessionData(
     });
 
     if (!membership) {
-      return { success: false, error: "Anda bukan anggota kelompok belajar ini" };
+      return { success: false, error: copy.groupMembershipRequiredLegacy };
     }
 
     const now = new Date();
@@ -1607,9 +1619,9 @@ export async function updatePreSessionData(
 
     revalidatePath("/dashboard/schedule");
     return { success: true };
-  } catch (err: any) {
+  } catch (err) {
     console.error("Update pre-session data error:", err);
-    return { success: false, error: err?.message || "Gagal menyimpan persiapan sesi" };
+    return { success: false, error: copy.savePreparationFailed };
   }
 }
 
@@ -1622,6 +1634,7 @@ export async function submitRescheduleTicket(
   proposedSlotId?: string,
   proposedDate?: string
 ) {
+  const copy = await getScheduleActionCopy();
   const currentUser = await requireUser();
 
   try {
@@ -1635,7 +1648,7 @@ export async function submitRescheduleTicket(
       });
 
       if (!booking) {
-        return { success: false, error: "Jadwal tutorial tidak ditemukan" };
+        return { success: false, error: copy.bookingNotFoundLegacy };
       }
 
       const membership = await relationalTx(tx).query.groupMembers.findFirst({
@@ -1646,13 +1659,13 @@ export async function submitRescheduleTicket(
       });
 
       if (!membership) {
-        return { success: false, error: "Anda bukan anggota kelompok belajar ini" };
+        return { success: false, error: copy.groupMembershipRequiredLegacy };
       }
 
       if (isTerminalBookingStatus(booking.status)) {
         return {
           success: false,
-          error: "Sesi sudah dalam status selesai atau dibatalkan; tiket tidak dapat diajukan.",
+          error: copy.sessionTerminalTicket,
         };
       }
 
@@ -1671,7 +1684,7 @@ export async function submitRescheduleTicket(
       if (existingPending.length > 0) {
         return {
           success: false,
-          error: "Masih terdapat permohonan tiket yang sedang menunggu keputusan untuk sesi ini.",
+          error: copy.pendingTicketExists,
           reason: "DUPLICATE_PENDING_TICKET",
         };
       }
@@ -1700,7 +1713,7 @@ export async function submitRescheduleTicket(
         id: randomUUID(),
         ticketId,
         senderId: currentUser.id,
-        message: `[Permohonan ${type === "reschedule" ? "Reschedule" : "Pembatalan"}]\nAlasan: ${reason}`,
+        message: reason,
         createdAt: now,
       });
 
@@ -1774,13 +1787,14 @@ export async function submitRescheduleTicket(
     });
     if (notification) await notifyTutorScheduleEventBestEffort(notification);
     return result;
-  } catch (err: any) {
+  } catch (err) {
     console.error("Submit reschedule ticket error:", err);
-    return { success: false, error: err?.message || "Gagal mengajukan tiket" };
+    return { success: false, error: copy.submitTicketFailed };
   }
 }
 
 export async function sendTicketMessage(ticketId: string, message: string) {
+  const copy = await getScheduleActionCopy();
   const currentUser = await requireUser();
 
   try {
@@ -1789,7 +1803,7 @@ export async function sendTicketMessage(ticketId: string, message: string) {
     });
 
     if (!ticket) {
-      return { success: false, error: "Tiket tidak ditemukan" };
+      return { success: false, error: copy.ticketNotFoundLegacy };
     }
 
     const booking = await relational(db).query.bookings.findFirst({
@@ -1799,7 +1813,7 @@ export async function sendTicketMessage(ticketId: string, message: string) {
     });
 
     if (!booking) {
-      return { success: false, error: "Jadwal tutorial tidak ditemukan" };
+      return { success: false, error: copy.bookingNotFoundLegacy };
     }
 
     const membership = await relational(db).query.groupMembers.findFirst({
@@ -1812,7 +1826,7 @@ export async function sendTicketMessage(ticketId: string, message: string) {
     if (!membership && booking.slot?.tutorId !== currentUser.id) {
       return {
         success: false,
-        error: "Hanya anggota kelompok atau tutor pengampu yang dapat mengirim pesan",
+        error: copy.ticketMessageForbidden,
       };
     }
 
@@ -1852,9 +1866,9 @@ export async function sendTicketMessage(ticketId: string, message: string) {
 
     revalidatePath("/dashboard/schedule");
     return { success: true };
-  } catch (err: any) {
+  } catch (err) {
     console.error("Send ticket message error:", err);
-    return { success: false, error: err?.message || "Gagal mengirim pesan" };
+    return { success: false, error: copy.sendTicketMessageFailed };
   }
 }
 
@@ -1892,6 +1906,7 @@ export async function tutorCompleteSession(
   }>,
   linkUrl?: string
 ) {
+  const copy = await getScheduleActionCopy();
   const currentUser = await requireUser();
 
   try {
@@ -1903,15 +1918,15 @@ export async function tutorCompleteSession(
     });
 
     if (!booking) {
-      return { success: false, error: "Jadwal tutorial tidak ditemukan" };
+      return { success: false, error: copy.bookingNotFoundLegacy };
     }
 
     if (booking.slot.tutorId !== currentUser.id) {
-      return { success: false, error: "Hanya tutor pengampu yang dapat menandai sesi selesai" };
+      return { success: false, error: copy.markCompleteForbidden };
     }
 
     if (booking.status === "cancelled") {
-      return { success: false, error: "Sesi yang dibatalkan tidak dapat diselesaikan." };
+      return { success: false, error: copy.cancelledSessionCannotComplete };
     }
 
     const now = new Date();
@@ -1956,7 +1971,7 @@ export async function tutorCompleteSession(
       })
       .where(and(eq(bookings.id, bookingId), eq(bookings.slotId, booking.slotId), occupiesTutorSlot()));
     if (affectedRows(updated) === 0) {
-      return { success: false, error: "Status atau jadwal sesi sudah berubah." };
+      return { success: false, error: copy.sessionStatusOrScheduleChanged };
     }
 
     await db
@@ -2023,9 +2038,9 @@ export async function tutorCompleteSession(
 
     revalidatePath("/dashboard/schedule");
     return { success: true };
-  } catch (err: any) {
+  } catch (err) {
     console.error("Tutor complete session error:", err);
-    return { success: false, error: err?.message || "Gagal menyelesaikan sesi" };
+    return { success: false, error: copy.completeBookingFailed };
   }
 }
 
@@ -2038,10 +2053,11 @@ export async function completeTutorSessionAction(
   bookingId: string,
   postSessionNotes: string,
 ) {
+  const copy = await getScheduleActionCopy();
   const currentUser = await requireUser();
   const targetBookingId = typeof bookingId === "string" ? bookingId.trim() : "";
   if (!targetBookingId) {
-    return { success: false, error: "Jadwal tutorial tidak ditemukan." };
+    return { success: false, error: copy.bookingNotFound };
   }
 
   try {
@@ -2050,20 +2066,20 @@ export async function completeTutorSessionAction(
       with: { slot: true },
     });
     if (!booking) {
-      return { success: false, error: "Jadwal tutorial tidak ditemukan." };
+      return { success: false, error: copy.bookingNotFound };
     }
     if (booking.slot.tutorId !== currentUser.id) {
-      return { success: false, error: "Hanya tutor pengampu yang dapat menyelesaikan sesi." };
+      return { success: false, error: copy.completeSessionForbidden };
     }
     if (booking.status === "cancelled") {
-      return { success: false, error: "Sesi yang dibatalkan tidak dapat diselesaikan." };
+      return { success: false, error: copy.cancelledSessionCannotComplete };
     }
 
     const notes = typeof postSessionNotes === "string"
       ? postSessionNotes.trim().slice(0, 10000)
       : "";
     if (!notes) {
-      return { success: false, error: "Ringkasan sesi wajib diisi." };
+      return { success: false, error: copy.sessionSummaryRequired };
     }
 
     const now = new Date();
@@ -2093,13 +2109,13 @@ export async function completeTutorSessionAction(
       });
       return true;
     });
-    if (!saved) return { success: false, error: "Status atau jadwal sesi sudah berubah." };
+    if (!saved) return { success: false, error: copy.sessionStatusOrScheduleChanged };
 
     revalidatePath("/dashboard/schedule");
     revalidatePath("/tutor/schedule");
     return { success: true };
   } catch (error) {
     console.error("Complete tutor session error:", error);
-    return { success: false, error: "Ringkasan sesi gagal disimpan." };
+    return { success: false, error: copy.saveSessionSummaryFailed };
   }
 }

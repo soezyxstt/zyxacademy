@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderWithMessages } from "../helpers/render-with-messages";
 import { LearningCanvasRenderer } from "@/components/course/learning-canvas/learning-canvas-renderer";
+import type { Locale } from "@/lib/i18n/locale";
 import { CanvasSpecSchema } from "@/lib/zyra/canvas/contracts";
 
 const base = {
@@ -8,7 +9,7 @@ const base = {
   variables: [], controls: [], claimRefs: ["science"], altText: "Data ilmiah.",
   fallback: { summary: "Besaran $x$.", columns: [{ id: "x", label: "$x$", unit: "m" }], rows: [["$1$"]] },
 };
-const render = (value: object) => renderWithMessages(<LearningCanvasRenderer spec={CanvasSpecSchema.parse({ ...base, ...value })} />);
+const render = (value: object, locale?: Locale) => renderWithMessages(<LearningCanvasRenderer spec={CanvasSpecSchema.parse({ ...base, ...value })} />, locale);
 
 describe("Scientific canvas rendering", () => {
   test("typesets chemical subscripts through mhchem", () => {
@@ -66,10 +67,14 @@ describe("Scientific canvas rendering", () => {
     }
   });
   test("retains flowchart labels as accessible typeset text before the interactive graph loads", () => {
-    const html = render({ type: "flowchart", nodes: [{ id: "source", label: "Periksa $n>0$", kind: "decision" }, { id: "target", label: "$a=\\frac{F}{m}$", kind: "process" }], edges: [{ source: "source", target: "target", label: "Ya" }] });
-    expect(html).toContain('aria-label="Langkah flowchart"');
-    expect(html).toContain("Periksa");
-    expect(html).toContain('class="katex"');
-    expect(html).not.toContain('class="katex-error"');
+    const spec = { type: "flowchart", nodes: [{ id: "source", label: "Periksa $n>0$", kind: "decision" }, { id: "target", label: "$a=\\frac{F}{m}$", kind: "process" }], edges: [{ source: "source", target: "target", label: "Ya" }] };
+    for (const [locale, label] of [["id", "Langkah diagram alur"], ["en", "Flowchart steps"]] as const) {
+      const html = render(spec, locale);
+      const steps = html.match(/<ol\b[^>]*>.*?<\/ol>/s)?.[0] ?? "";
+      expect(steps).toContain(`aria-label="${label}"`);
+      expect(steps).toContain("Periksa");
+      expect(steps).toContain("<mfrac>");
+      expect(steps).not.toContain('class="katex-error"');
+    }
   });
 });

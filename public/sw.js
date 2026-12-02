@@ -6,12 +6,26 @@
  * push notification permission is denied, ignored, or unsupported.
  */
 
-const OFFLINE_SHELL_CACHE = "zyx-offline-shell-v3";
+const OFFLINE_SHELL_CACHE = "zyx-offline-shell-v4";
 const OFFLINE_PAGE_URL = "/offline";
+const OFFLINE_LOCALES = ["id", "en"];
+const OFFLINE_PREFERENCES_CACHE = "zyx-offline-preferences";
+const OFFLINE_LOCALE_KEY = "/offline-active-locale";
 const OFFLINE_CHROME_ASSETS = [
   "/brand/zyx-logo-symbol-color.svg",
   "/brand/zyx-logo-symbol-reversed.svg",
 ];
+
+function offlinePageUrl(locale) {
+  return new URL(`${OFFLINE_PAGE_URL}?locale=${locale}`, self.location.origin).href;
+}
+
+function anonymousRequest(url) {
+  return new Request(new URL(url, self.location.origin), {
+    credentials: "omit",
+    redirect: "error",
+  });
+}
 
 function extractStaticAssetUrls(text) {
   const matches = text.match(/\/_next\/static\/[^"'\s<>)]+/g) || [];
@@ -54,21 +68,32 @@ function isCssAssetUrl(assetUrl) {
   }
 }
 
-async function precacheOfflineShell() {
-  const cache = await caches.open(OFFLINE_SHELL_CACHE);
-  const response = await fetch(new Request(OFFLINE_PAGE_URL, { cache: "reload" }));
-  if (!response || !response.ok) return;
+async function cacheOfflinePage(cache, locale) {
+  const url = offlinePageUrl(locale);
+  const response = await fetch(anonymousRequest(url), { cache: "reload" });
+  if (!response.ok || !response.headers.get("Content-Type")?.includes("text/html")) return [];
 
-  await cache.put(OFFLINE_PAGE_URL, response.clone());
-  const html = await response.text();
-  const initialAssets = [...OFFLINE_CHROME_ASSETS, ...extractStaticAssetUrls(html).slice(0, 80)];
+  const html = await response.clone().text();
+  const language = html.match(/<html\b[^>]*\slang="(id|en)"/i)?.[1];
+  if (language !== locale) return [];
+
+  await cache.put(url, response);
+  return extractStaticAssetUrls(html).slice(0, 80);
+}
+
+async function precacheOfflineShell(cache, locales) {
+  const pageAssets = await Promise.all(locales.map((locale) =>
+    cacheOfflinePage(cache, locale).catch(() => [])
+  ));
+  const initialAssets = new Set([...OFFLINE_CHROME_ASSETS, ...pageAssets.flat()]);
 
   const nestedAssets = new Set();
   await Promise.all(
-    initialAssets.map(async (assetUrl) => {
+    Array.from(initialAssets, async (assetUrl) => {
       try {
-        const assetResponse = await fetch(assetUrl);
-        if (!assetResponse || !assetResponse.ok) return;
+        if (await cache.match(assetUrl)) return;
+        const assetResponse = await fetch(anonymousRequest(assetUrl));
+        if (!assetResponse.ok) return;
         await cache.put(assetUrl, assetResponse.clone());
         // Pre-cache KaTeX and webfont assets referenced inside cached CSS bundles.
         if (isCssAssetUrl(assetUrl)) {
@@ -86,14 +111,15 @@ async function precacheOfflineShell() {
   if (nestedAssets.size > 0) {
     const fontAndMediaAssets = Array.from(nestedAssets).slice(0, 80);
     await Promise.all(
-      fontAndMediaAssets.map((assetUrl) => cache.add(assetUrl).catch(() => undefined))
+      fontAndMediaAssets.map((assetUrl) => cache.add(anonymousRequest(assetUrl)).catch(() => undefined))
     );
   }
 }
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    precacheOfflineShell()
+    caches.open(OFFLINE_SHELL_CACHE)
+      .then((cache) => precacheOfflineShell(cache, OFFLINE_LOCALES))
       .catch(() => undefined)
       .then(() => self.skipWaiting())
   );
@@ -114,6 +140,52 @@ self.addEventListener("activate", (event) => {
       .then(() => self.clients.claim())
   );
 });
+
+let activeLocale;
+let localeWrite = Promise.resolve();
+
+self.addEventListener("message", (event) => {
+  const { type, locale } = event.data || {};
+  if (type !== "zyx-offline-locale" || !OFFLINE_LOCALES.includes(locale)) return;
+
+  activeLocale = locale;
+  localeWrite = localeWrite.then(async () => {
+    const preferences = await caches.open(OFFLINE_PREFERENCES_CACHE);
+    await preferences.put(OFFLINE_LOCALE_KEY, new Response(locale));
+  }).catch(() => undefined);
+  event.waitUntil(localeWrite.then(async () => {
+    const cache = await caches.open(OFFLINE_SHELL_CACHE);
+    if (!await cache.match(offlinePageUrl(locale))) {
+      await precacheOfflineShell(cache, [locale]);
+    }
+  }).catch(() => undefined));
+});
+
+async function offlineFallback(url) {
+  const explicit = url.pathname === OFFLINE_PAGE_URL ? url.searchParams.get("locale") : null;
+  let locale = OFFLINE_LOCALES.includes(explicit) ? explicit : activeLocale;
+
+  try {
+    if (!locale) {
+      const preferences = await caches.open(OFFLINE_PREFERENCES_CACHE);
+      const remembered = await (await preferences.match(OFFLINE_LOCALE_KEY))?.text();
+      locale = activeLocale ?? (OFFLINE_LOCALES.includes(remembered) ? remembered : "id");
+    }
+    const cache = await caches.open(OFFLINE_SHELL_CACHE);
+    const page = await cache.match(offlinePageUrl(locale));
+    if (page) return page;
+  } catch {
+    // Cache Storage can be unavailable.
+  }
+
+  return new Response(locale === "en" ? "You are offline." : "Anda sedang offline.", {
+    status: 503,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Content-Language": locale ?? "id",
+    },
+  });
+}
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;
@@ -142,29 +214,8 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // For page navigations: network first, fallback to /offline when offline.
+  // Only the anonymous, fixed-locale precache can supply navigation HTML.
   if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (url.pathname === OFFLINE_PAGE_URL && response && response.ok) {
-            const copy = response.clone();
-            caches
-              .open(OFFLINE_SHELL_CACHE)
-              .then((cache) => cache.put(OFFLINE_PAGE_URL, copy))
-              .catch(() => undefined);
-          }
-          return response;
-        })
-        .catch(async () => {
-          const cache = await caches.open(OFFLINE_SHELL_CACHE);
-          const offlinePage = await cache.match(OFFLINE_PAGE_URL);
-          if (offlinePage) return offlinePage;
-          return new Response("Offline", {
-            status: 503,
-            headers: { "Content-Type": "text/plain; charset=utf-8" },
-          });
-        })
-    );
+    event.respondWith(fetch(request).catch(() => offlineFallback(url)));
   }
 });

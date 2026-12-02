@@ -9,6 +9,8 @@ import { validateTutorOutput } from "@/lib/assessment-assistance-policy";
 
 import { parseCompleteJson } from "@/lib/ai/complete-json";
 import { questionEnglishSchema } from "@/lib/asesmen/english";
+import { optionAnswerIndices } from "@/lib/asesmen/attempt";
+import { checkAnswerCorrectness } from "@/lib/gamification/question-grading";
 import {
   FEEDBACK_VERSION, fallbackFeedbackText, generatedFeedbackSchema, localizedFeedbackSchema, type LocalizedFeedback,
 } from "@/lib/quiz/feedback-presentation";
@@ -81,6 +83,8 @@ export async function generateMistakeFeedback(attemptId: string): Promise<void> 
     prompt: string;
     options?: string[] | null;
     correct_indices?: number[];
+    stable_option_ids?: string[];
+    stableOptionIds?: string[];
     explanation?: string;
     english?: unknown;
   }[];
@@ -91,11 +95,12 @@ export async function generateMistakeFeedback(attemptId: string): Promise<void> 
 
   const mistakes = snapshot.flatMap((question, index) => {
     if (completed.has(index) || !Array.isArray(question.options) || !question.correct_indices?.length) return [];
+    const { options } = question;
     const answer = answers[question.id];
-    const submitted = (Array.isArray(answer) ? answer : typeof answer === "number" ? [answer] : [])
-      .filter((value): value is number => Number.isInteger(value) && value >= 0 && value < question.options!.length);
-    if (submitted.length === question.correct_indices.length && submitted.every(value => question.correct_indices?.includes(value))) return [];
-    return [{ index, id: question.id, prompt: question.prompt, options: question.options, correct: question.correct_indices, submitted,
+    if (checkAnswerCorrectness(question, answer)) return [];
+    const submitted = optionAnswerIndices(answer, question.stable_option_ids ?? question.stableOptionIds)
+      .filter(value => value < options.length);
+    return [{ index, id: question.id, prompt: question.prompt, options, correct: question.correct_indices, submitted,
       explanation: question.explanation ?? "", english: questionEnglishSchema.safeParse(question.english).data }];
   });
   if (mistakes.length === 0) return;

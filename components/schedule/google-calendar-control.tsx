@@ -81,11 +81,12 @@ export function GoogleCalendarControl({ central = false, className }: { central?
         setStatus(await getGoogleCalendarStatus(central));
       } else if (!central && (!status.connected || status.error === "reconnect")) {
         const nativeScheme = isNativeSystemBrowserSupported() ? getNativeAuthScheme() : null;
-        const result = await connectGoogleCalendar(window.location.pathname, { nativeScheme });
+        const result = await connectGoogleCalendar(window.location.pathname, { nativeScheme, locale });
         if (!result.url) throw new Error("Connection failed");
         if (result.nativeBrowser) {
-          const handoffUrl = new URL(result.url, window.location.origin).toString();
-          const opened = await openNativeSystemBrowser(handoffUrl, {
+          const handoffUrl = new URL(result.url, window.location.origin);
+          handoffUrl.searchParams.set("locale", locale);
+          const opened = await openNativeSystemBrowser(handoffUrl.href, {
             onBrowserClosed: () => {
               if (!mountedRef.current) return;
               setBusy(false);

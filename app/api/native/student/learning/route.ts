@@ -6,7 +6,7 @@ import { getCourse, getStudentCourseAccess } from "@/lib/course-utils";
 import { env } from "@/lib/env";
 import { getReviewQueue, submitReview } from "@/lib/flashcard-actions";
 import { getCourseLearningSummary } from "@/lib/learning-analytics";
-import { DEFAULT_LOCALE, normalizeLocale, resolveLocale } from "@/lib/i18n/locale";
+import { resolveLocale, type Locale } from "@/lib/i18n/locale";
 import { PKA_COURSE_ID, PKA_SUBJECTS } from "@/lib/pka-config";
 import { resolveCourseAccess } from "@/lib/student/course-access";
 import { getStudentIdeaMasteryReadModel } from "@/lib/student/idea-mastery-read";
@@ -41,10 +41,10 @@ async function readCourse(options: {
   courseId: string;
   slug?: string;
   userId: string;
-  locale: ReturnType<typeof normalizeLocale>;
+  locale: Locale;
 }): Promise<LearningData | null> {
   const { view, courseId, slug, userId, locale } = options;
-  const course = await getCourse(courseId, locale ?? DEFAULT_LOCALE);
+  const course = await getCourse(courseId, locale);
   if (!course) return null;
   const courseTitle = course.title;
   const base = { state: "ready" as const, courseTitle };
@@ -65,7 +65,7 @@ async function readCourse(options: {
   if (view === "flashcard") {
     const access = await getStudentCourseAccess(userId, courseId);
     if (!access?.policy.capabilities.canReviewFlashcard) return { view, state: "locked", courseTitle };
-    const queue = await getReviewQueue(userId, courseId, locale ?? DEFAULT_LOCALE);
+    const queue = await getReviewQueue(userId, courseId, locale);
     return { ...base, view, cards: queue.map(({ card, dueStatus, priorityReason }) => {
       const difficulty = card.metadata && typeof card.metadata === "object" && "recallDifficulty" in card.metadata
         ? card.metadata.recallDifficulty : null;
@@ -80,11 +80,11 @@ async function readCourse(options: {
     case "path":
       return { ...base, view };
     case "concept": {
-      const concept = slug && await getConceptExplorerData(courseId, slug, userId, locale ?? DEFAULT_LOCALE);
+      const concept = slug && await getConceptExplorerData(courseId, slug, userId, locale);
       return concept ? { ...base, view, concept } : null;
     }
     case "mastery": {
-      const model = (await getStudentIdeaMasteryReadModel(userId, courseId, locale ?? DEFAULT_LOCALE))
+      const model = (await getStudentIdeaMasteryReadModel(userId, courseId, locale))
         ?? (await getLegacyMasteryReadModel(userId, course.legacyId ?? courseId));
       return { ...base, view, groups: model?.groups ?? [] };
     }
@@ -104,17 +104,18 @@ export async function GET(request: Request) {
   const parsed = querySchema.safeParse(values);
   if (!parsed.success) return json({ error: "Invalid learning request" }, 400);
   const query = parsed.data;
+  const locale = resolveLocale({ explicitUrlLocale: query.locale, acceptLanguage: request.headers.get("accept-language") });
   try {
     if ("courseId" in query) {
-      const data = await readCourse({ ...query, userId: session.userId, locale: resolveLocale({ explicitUrlLocale: query.locale, acceptLanguage: request.headers.get("accept-language") }) });
+      const data = await readCourse({ ...query, userId: session.userId, locale });
       return data ? json(data) : json({ error: "Not found" }, 404);
     }
-    const course = await getCourse(PKA_COURSE_ID);
+    const course = await getCourse(PKA_COURSE_ID, locale);
     if (!course) return json({ error: "Not found" }, 404);
     const stage = query.view === "pka-stage"
       ? { subject: query.subject, number: Number(query.stage) as 1 | 2 | 3, attemptId: query.attemptId }
       : undefined;
-    const data = await readNativePkaLearning({ view: query.view, userId: session.userId, courseTitle: course.title, stage, locale: resolveLocale({ acceptLanguage: request.headers.get("accept-language") }) });
+    const data = await readNativePkaLearning({ view: query.view, userId: session.userId, courseTitle: course.title, stage, locale });
     return data ? json(data) : json({ error: "Not found" }, 404);
   } catch (error) {
     console.error("Native student learning read failed", query.view, error instanceof Error ? error.name : "UnknownError");

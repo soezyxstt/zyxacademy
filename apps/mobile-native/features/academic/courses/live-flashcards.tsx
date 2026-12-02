@@ -167,8 +167,8 @@ function SetForm({ title, initial, target, close, refresh, chapterOptions, chapt
 function CardForm({ title, initial, target, close, refresh, setOptions, legacy }: FormProps<AdminFlashcardDraft> & { setOptions: FlashcardSet[]; legacy: boolean }) {
   const localize = useAcademicCopy();
   const english = useAcademicLocale() === "en";
-  const [showEnglish, setShowEnglish] = useState(Boolean(initial.translations));
   const [draft, setDraft] = useState(() => target.pending()?.draft ?? initial);
+  const [showEnglish, setShowEnglish] = useState(Boolean(draft.translations));
   const reload = () => { close(); refresh(); };
   const mutation = useCourseWrite(target, reload);
   const update = (change: Partial<AdminFlashcardDraft>) => { setDraft(previous => ({ ...previous, ...change })); mutation.setStatus(null); };

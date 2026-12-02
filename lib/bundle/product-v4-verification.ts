@@ -72,8 +72,14 @@ export interface ProductV4VerificationPlan {
 export const PRODUCT_V4_ENGLISH_PRINT_STATE = "pdf-en-fonts-assets-lineage-and-pages";
 
 export function productV4DiktatPrintRequirement(product: { id: string; productType: string; schemaVersion: string }, language: DiktatPrintLanguage) {
-  const check = { target: product.id, layer: "print", state: language === "en" ? PRODUCT_V4_ENGLISH_PRINT_STATE : "pdf-fonts-assets-lineage-and-pages",
-    viewport: null, artifactType: "application/pdf", ...(isExamDiktat(product) ? { maxPages: EXAM_DIKTAT_MAX_PAGES } : {}) } as const;
+  const check: Omit<ProductV4VerificationRequirement, "id"> = {
+    target: product.id,
+    layer: "print",
+    state: language === "en" ? PRODUCT_V4_ENGLISH_PRINT_STATE : "pdf-fonts-assets-lineage-and-pages",
+    viewport: null,
+    artifactType: "application/pdf",
+    ...(isExamDiktat(product) ? { maxPages: EXAM_DIKTAT_MAX_PAGES } : {}),
+  };
   return { id: productV4VerificationRequirementId(check), ...check };
 }
 

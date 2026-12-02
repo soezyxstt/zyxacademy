@@ -7,6 +7,7 @@
  */
 
 import type { NotificationPayload } from "./types";
+import { scheduleNotificationWeekday } from "./schedule-presentation";
 import type { Locale } from "@/lib/i18n/locale";
 import { presentPkaAnnouncement, type PkaAnnouncementTranslations } from "@/packages/academic/pka-announcement-edit";
 import idMessages from "../../messages/id/notifications.json" with { type: "json" };
@@ -282,10 +283,14 @@ export function renderNotificationPayload(payload: NotificationPayload, locale: 
 
     case "tutor_schedule_moved": {
       const template = pushMessages.tutorScheduleMoved;
+      const params = payload.systemTemplate.params;
       return {
         ...payload,
-        title: payload.systemTemplate.params.courseTitle ? shortNotificationText(interpolate(template.titleWithCourse, { courseTitle: payload.systemTemplate.params.courseTitle }), 65) : template.title,
-        body: interpolate(template.body, payload.systemTemplate.params),
+        title: params.courseTitle ? shortNotificationText(interpolate(template.titleWithCourse, { courseTitle: params.courseTitle }), 65) : template.title,
+        body: interpolate(template.body, {
+          ...params,
+          dayOfWeek: scheduleNotificationWeekday(params.sessionDate, params.dayOfWeek, locale),
+        }),
         metadata: withLocale,
       };
     }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "@/lib/i18n/client";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -30,31 +31,28 @@ export function buildProductV4AdminReviewInput(context: ProductV4AdminReviewCont
   };
 }
 
-const criterionLabels: Record<typeof PEDAGOGIC_CRITERION_IDS[number], string> = {
-  concept_accuracy: "Ketepatan konsep", prerequisite_completeness: "Kelengkapan prasyarat", explanation_sequence: "Urutan penjelasan", symbol_and_condition_clarity: "Simbol dan syarat", example_reasoning: "Alasan pada contoh", representation_or_visual: "Representasi dan visual", misconceptions_and_limits: "Miskonsepsi dan batasan", formative_check_and_explanation: "Cek pemahaman dan pembahasan",
-};
-
 export function ProductV4ReviewForm({ context, onChange }: { context: ProductV4AdminReviewContext; onChange: (input: ProductV4AdminReviewInput) => void }) {
+  const t = useTranslations("adminReviewProduct.pedagogicReview");
   const [draft, setDraft] = useState<ProductV4AdminReviewDraft>({ approvedSectionIds: [], criteria: {} });
   useEffect(() => { onChange(buildProductV4AdminReviewInput(context, draft)); }, [context, draft, onChange]);
   function update(criterionId: typeof PEDAGOGIC_CRITERION_IDS[number], patch: CriterionDraft) {
     setDraft((current) => ({ ...current, criteria: { ...current.criteria, [criterionId]: { ...current.criteria[criterionId], ...patch } } }));
   }
-  return <section className="space-y-4 border-t border-border pt-4" aria-label="Review pedagogi V4">
-    <h3 className="font-heading text-body-base font-bold">Review pedagogi</h3>
-    <p className="text-body-sm text-muted-foreground">Persetujuan memerlukan seluruh bagian dan 8 kriteria terpenuhi.</p>
-    {!context.verificationReady ? <p role="status" className="text-body-sm text-status-warning">Verifikasi revisi ini belum lengkap. Persetujuan menunggu seluruh pemeriksaan selesai.</p> : null}
-    <fieldset className="space-y-3"><legend className="mb-2 text-body-sm font-semibold">Keputusan per bagian</legend>{context.sections.map((section) => <div key={section.sectionId} className="flex items-start gap-2">
+  return <section className="space-y-4 border-t border-border pt-4" aria-label={t("region")}>
+    <h3 className="font-heading text-body-base font-bold">{t("title")}</h3>
+    <p className="text-body-sm text-muted-foreground">{t("requirements", { count: PEDAGOGIC_CRITERION_IDS.length })}</p>
+    {!context.verificationReady ? <p role="status" className="text-body-sm text-status-warning">{t("verificationPending")}</p> : null}
+    <fieldset className="space-y-3"><legend className="mb-2 text-body-sm font-semibold">{t("sectionDecisions")}</legend>{context.sections.map((section) => <div key={section.sectionId} className="flex items-start gap-2">
       <Checkbox id={`review-section-${section.sectionId}`} checked={draft.approvedSectionIds.includes(section.sectionId)} onCheckedChange={(checked) => setDraft((current) => ({ ...current, approvedSectionIds: checked === true ? [...current.approvedSectionIds, section.sectionId] : current.approvedSectionIds.filter((id) => id !== section.sectionId) }))} />
-      <Label htmlFor={`review-section-${section.sectionId}`} className="text-body-sm font-normal">Setujui bagian {section.title}</Label>
+      <Label htmlFor={`review-section-${section.sectionId}`} className="text-body-sm font-normal">{t("approveSection", { title: section.title })}</Label>
     </div>)}</fieldset>
     <div className="divide-y divide-border">{PEDAGOGIC_CRITERION_IDS.map((criterionId) => <fieldset key={criterionId} className="space-y-2 py-3">
-      <legend className="text-body-sm font-semibold">{criterionLabels[criterionId]}</legend>
+      <legend className="text-body-sm font-semibold">{t(`criteria.${criterionId}`)}</legend>
       <div className="flex flex-wrap gap-2">
-        <Select value={draft.criteria[criterionId]?.status ?? ""} onValueChange={(status) => update(criterionId, { status: status as PedagogicRubricItem["status"] })}><SelectTrigger className="w-44 text-body-sm" aria-label={`Penilaian ${criterionLabels[criterionId]}`}><SelectValue placeholder="Pilih penilaian" /></SelectTrigger><SelectContent><SelectItem value="met">Terpenuhi</SelectItem><SelectItem value="needs_revision">Perlu revisi</SelectItem><SelectItem value="not_met">Belum terpenuhi</SelectItem></SelectContent></Select>
-        <Select value={draft.criteria[criterionId]?.sectionId ?? ""} onValueChange={(sectionId) => update(criterionId, { sectionId })}><SelectTrigger className="min-w-36 flex-1 text-body-sm" aria-label={`Bukti ${criterionLabels[criterionId]}`}><SelectValue placeholder="Pilih bagian bukti" /></SelectTrigger><SelectContent>{context.sections.map((section) => <SelectItem key={section.sectionId} value={section.sectionId}>{section.title}</SelectItem>)}</SelectContent></Select>
+        <Select value={draft.criteria[criterionId]?.status ?? ""} onValueChange={(status) => update(criterionId, { status: status as PedagogicRubricItem["status"] })}><SelectTrigger className="w-44 text-body-sm" aria-label={t("rating", { criterion: t(`criteria.${criterionId}`) })}><SelectValue placeholder={t("chooseRating")} /></SelectTrigger><SelectContent><SelectItem value="met">{t("met")}</SelectItem><SelectItem value="needs_revision">{t("needsRevision")}</SelectItem><SelectItem value="not_met">{t("notMet")}</SelectItem></SelectContent></Select>
+        <Select value={draft.criteria[criterionId]?.sectionId ?? ""} onValueChange={(sectionId) => update(criterionId, { sectionId })}><SelectTrigger className="min-w-36 flex-1 text-body-sm" aria-label={t("evidence", { criterion: t(`criteria.${criterionId}`) })}><SelectValue placeholder={t("chooseEvidence")} /></SelectTrigger><SelectContent>{context.sections.map((section) => <SelectItem key={section.sectionId} value={section.sectionId}>{section.title}</SelectItem>)}</SelectContent></Select>
       </div>
-      <Textarea aria-label={`Alasan ${criterionLabels[criterionId]}`} value={draft.criteria[criterionId]?.reason ?? ""} onChange={(event) => update(criterionId, { reason: event.target.value })} placeholder="Alasan penilaian berdasarkan isi bagian" className="min-h-16 text-body-sm" />
+      <Textarea aria-label={t("reason", { criterion: t(`criteria.${criterionId}`) })} value={draft.criteria[criterionId]?.reason ?? ""} onChange={(event) => update(criterionId, { reason: event.target.value })} placeholder={t("reasonPlaceholder")} className="min-h-16 text-body-sm" />
     </fieldset>)}</div>
   </section>;
 }

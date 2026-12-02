@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { artikel, diktatMateri, imporBundle, itemImporBundle, mataKuliah, publikasiBundle } from "@/db/schema";
 
@@ -9,7 +9,11 @@ type Successor = {
   examScope: { exam: "uts" | "uas"; chapterIds: string[] } | null;
 };
 
-async function publishedSuccessor(kind: Kind, courseId: string, route: string, connection: Pick<typeof db, "execute">) {
+type ReadingRevisionConnection = {
+  execute<Row extends Record<string, unknown>>(query: SQL): PromiseLike<{ rows: Row[] }>;
+};
+
+async function publishedSuccessor(kind: Kind, courseId: string, route: string, connection: ReadingRevisionConnection) {
   const table = kind === "article" ? artikel : diktatMateri;
   const locator = kind === "article" ? sql`(p.id = ${route} or p.slug = ${route})` : sql`p.id = ${route}`;
   // Compute physical IDs from the stored Product inventory. A similar ID,
@@ -66,7 +70,7 @@ export async function resolveCanonicalReadingRevision(
   courseId: string,
   route: string,
   allowed: (kind: Kind, chapterIds: (string | null)[]) => boolean,
-  connection: Pick<typeof db, "execute"> = db,
+  connection: ReadingRevisionConnection = db,
 ) {
   const candidates = (await Promise.all([
     publishedSuccessor("article", courseId, route, connection),

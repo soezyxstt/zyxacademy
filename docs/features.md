@@ -45,6 +45,8 @@ This catalog documents the active user-facing and operational capabilities of Zy
 
 English mode uses authored translations of course and chapter metadata and published Articles, web Diktats, solution collections and flashcards. Omitted text falls back to Indonesian. Admins can add English to existing records in the document and flashcard workspaces and course settings or chapter editor. Structured product revisions follow the [bundle translation workflow](bundle/product-bundle-translations.md). Previous reading links resolve to the current released edition when the revision chain and course access both match.
 
+English mode uses the separately verified English PDF for structured Diktats when available. Legacy and uploaded PDFs retain their published bytes.
+
 ### Flashcards, Mastery, and Study Paths
 - **SM-2 Flashcards**: Idea-linked spaced-repetition flashcards with flip, grade (1 to 4), due queues, and mastery-based suppression.
 - **Chapter Mastery & Study Path**: Per-Idea mastery tracking, concept explorer (`/courses/[id]/concept/[slug]`), chapter-level mastery browsing, topic feedback, and adaptive study paths.
@@ -71,7 +73,8 @@ English mode uses authored translations of course and chapter metadata and publi
 - **Tryout essay attachments**: An essay can opt in to PDF, PNG, JPEG, or WebP answers through the modular assessment MCP question configuration, using `acceptsFile: true`. Omission preserves the current value. The checkbox is for tryout essays, not quiz items.
 
 ### Live Classroom (`FEATURE_LIVE`)
-- Real-time host and student quiz sessions (`/courses/[id]/live`, `/courses/[id]/live/host`) powered by `workers/realtime` with durable live answers.
+- Real-time quiz sessions powered by `workers/realtime` with durable live answers. Students join at `/courses/[id]/live`. Tutors host at `/tutor/[courseId]/live` on the web and `/courses/[id]/live/host` in Expo.
+- The signed Live Classroom connection carries the participant's interface language. Each participant receives the corresponding question text with Indonesian fallback, using the same option positions, deadline and grading. Existing connections and stored questions without language data use Indonesian.
 
 ### Tutorial PKA (`FEATURE_PKA`)
 - Free multi-stage PKA simulation campaign (`/courses/tutorial-pka`), registration, schedules, announcements, and progress reports.

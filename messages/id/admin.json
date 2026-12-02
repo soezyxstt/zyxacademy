@@ -39,6 +39,11 @@
     "quickLinks": "Akses cepat"
   },
   "navigation": {
+    "tabUnpinned": "Sematan tab \"{name}\" dilepas.",
+    "tabPinned": "Tab \"{name}\" disematkan ke atas.",
+    "tabArchived": "Tab \"{name}\" dipindahkan ke arsip.",
+    "tabRestored": "Tab \"{name}\" dipulihkan dari arsip.",
+    "chooseCurrentCourse": "Pilih mata kuliah: {name}",
     "docs": "Dokumentasi",
     "dashboard": "Panel admin",
     "blog": "Blog",
@@ -443,6 +448,15 @@
     }
   },
   "products": {
+    "type": {"all": "Semua", "diktat": "Diktat", "article": "Artikel", "flashcard": "Flashcard", "question": "Soal", "blueprint": "Blueprint"},
+    "search": "Cari judul produk...",
+    "allCourses": "Semua mata kuliah",
+    "refresh": "Segarkan",
+    "empty": "Belum ada produk",
+    "emptyHelp": "Terbitkan produk dari Review materi.",
+    "pdfReady": "PDF siap",
+    "noPdf": "Belum ada PDF",
+    "preview": "Pratinjau",
     "loadFailed": "Gagal memuat katalog produk."
   },
   "usageCharts": {

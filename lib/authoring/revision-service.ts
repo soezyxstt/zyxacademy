@@ -3,7 +3,8 @@ import { admittedProductProfile, isLearningImport, isSolutionImport } from "@/li
 import { readExamProductScope } from "@/lib/materials/exam-product-scope";
 import { canonicalContentPresentation } from "@/lib/materials/content-translations";
 import { createHash, randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, notExists, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { asalIde, artikel, artikelIde, auditMutasi, bab, bagianPembelajaran, bagianPembelajaranIde, relasiIde, diktatIde, flashcard, flashcardIde, ide, imporBundle, itemImporBundle, kemajuanFlashcardMurid, ketergantunganProduk, mataKuliah, reviewBundle, reviewItemBundle, solutionCollections, vectorSyncQueue } from "@/db/schema";
 import { assertAuthoringActor } from "@/lib/auth/authoring-actor";
@@ -758,26 +759,47 @@ export async function planRevisionRelease(input: RevisionReleaseInput) {
   return { ...prepared.manifest, planHash: prepared.planHash, publicationReady: prepared.manifest.blockers.length === 0, atomic: true, nextActions: !prepared.manifest.capacity.fits ? [] : prepared.manifest.blockers.length ? ["authoring.get_edit_context", "authoring.review_revision", "authoring.plan_release"] : ["authoring.publish_release"] };
 }
 
-async function carryFlashcardSchedules(tx: Tx, sourceImportId: string, before: readonly ProductEntity[], next: readonly ProductEntity[]) {
-  const oldCards = new Map(before.flatMap(product => product.productType === "flashcard" ? [[product.id, product] as const] : []));
-  for (const card of next) {
-    if (card.productType !== "flashcard") continue;
-    const old = oldCards.get(card.id);
-    if (!old || old.version === card.version || old.front !== card.front || old.back !== card.back || old.explanation !== card.explanation) continue;
-    const oldId = productVersionId(old.id, old.version);
-    const newId = productVersionId(card.id, card.version);
-    // A version can have more than one published owner. Its own study schedule
-    // still serves those learners while that version remains live.
-    const owners = await tx.select({ id: itemImporBundle.imporBundleId }).from(itemImporBundle)
-      .innerJoin(imporBundle, eq(imporBundle.id, itemImporBundle.imporBundleId))
-      .where(and(eq(imporBundle.status, "published"), eq(itemImporBundle.entityType, "flashcard"), eq(itemImporBundle.entityId, old.id), eq(itemImporBundle.entityVersion, old.version)));
-    if (owners.some(owner => owner.id !== sourceImportId)) continue;
-    const [previous] = await tx.select({ front: flashcard.front, back: flashcard.back, explanation: flashcard.explanation }).from(flashcard)
-      .where(and(eq(flashcard.id, oldId), eq(flashcard.status, "published"))).limit(1).for("update");
+async function carryFlashcardSchedules(tx: Tx, entries: readonly LoadedReleaseEntry[]) {
+  type Card = Extract<ProductEntity, { productType: "flashcard" }>;
+  const transitions = new Map<string, { old: Card; successors: Map<string, Card> }>();
+  for (const { base, baseBundle, bundle } of entries) {
+    if (base.status !== "published" || !("products" in baseBundle) || !("products" in bundle)) continue;
+    const oldCards = new Map(baseBundle.products.flatMap(product => product.productType === "flashcard" ? [[product.id, product] as const] : []));
+    for (const card of bundle.products) {
+      if (card.productType !== "flashcard") continue;
+      const old = oldCards.get(card.id);
+      if (!old || old.version === card.version) continue;
+      const oldId = productVersionId(old.id, old.version);
+      const transition = transitions.get(oldId) ?? { old, successors: new Map<string, Card>() };
+      transition.successors.set(productVersionId(card.id, card.version), card);
+      transitions.set(oldId, transition);
+    }
+  }
+
+  const successorProgress = alias(kemajuanFlashcardMurid, "successor_progress");
+  for (const [oldId, { old, successors }] of [...transitions].sort((a, b) => b[1].old.version - a[1].old.version)) {
+    if (successors.size !== 1) continue;
+    const [[newId, card]] = successors;
+    if (old.front !== card.front || old.back !== card.back || old.explanation !== card.explanation) continue;
+    const [previous] = await tx.select({ front: flashcard.front, back: flashcard.back, explanation: flashcard.explanation, status: flashcard.status }).from(flashcard)
+      .where(eq(flashcard.id, oldId)).limit(1);
     if (!previous) throw new Error("REVISION_FLASHCARD_HEAD_CHANGED");
+    // Withdrawal checks every published owner. Keep serving the old schedule
+    // if any owner, including an incoming release entry, still uses this version.
+    if (previous.status !== "retired") continue;
     if (previous.front !== card.front || previous.back !== card.back || previous.explanation !== (card.explanation ?? null)) continue;
-    // Keep the progress row ID so its review history follows the successor.
-    await tx.update(kemajuanFlashcardMurid).set({ flashcardId: newId }).where(eq(kemajuanFlashcardMurid.flashcardId, oldId));
+    // Withdrawal already locked the retired card. Lock the successor against
+    // study writes, and keep any existing successor schedule and both histories.
+    const [next] = await tx.select({ id: flashcard.id }).from(flashcard)
+      .where(and(eq(flashcard.id, newId), eq(flashcard.status, "published"))).limit(1).for("update");
+    if (!next) throw new Error("REVISION_FLASHCARD_HEAD_CHANGED");
+    await tx.update(kemajuanFlashcardMurid).set({ flashcardId: newId }).where(and(
+      eq(kemajuanFlashcardMurid.flashcardId, oldId),
+      notExists(tx.select({ id: successorProgress.id }).from(successorProgress).where(and(
+        eq(successorProgress.flashcardId, newId),
+        eq(successorProgress.penggunaId, kemajuanFlashcardMurid.penggunaId),
+      ))),
+    ));
   }
 }
 
@@ -875,14 +897,12 @@ export async function publishRevisionRelease(input: RevisionReleaseInput & { exp
           await tx.update(solutionCollections).set({ status: "withdrawn", updatedAt: new Date() }).where(and(eq(solutionCollections.importId, entry.base.id), eq(solutionCollections.status, "published")));
         }
         published.push(entry.row.bundleType === "idea" ? await publishIdeaBundle({ importId: entry.row.id, expectedRevision: entry.row.checksum, publishedBy: input.actorId }) : await publishProductBundle({ importId: entry.row.id, expectedRevision: entry.row.checksum, publishedBy: input.actorId }));
-        if (entry.base.status === "published" && "products" in entry.baseBundle && "products" in entry.bundle) {
-          await carryFlashcardSchedules(tx, entry.base.id, entry.baseBundle.products, entry.bundle.products);
-        }
       }
       for (const entry of [...prepared.entries].sort((a, b) => (a.base.bundleType === "product" ? 0 : 1) - (b.base.bundleType === "product" ? 0 : 1))) if (entry.base.status === "published") {
         if (entry.base.bundleType === "idea") await withdrawIdeaBundle({ importId: entry.base.id, expectedRevision: entry.base.checksum, withdrawnBy: input.actorId });
         else await withdrawProductBundle({ importId: entry.base.id, expectedRevision: entry.base.checksum, withdrawnBy: input.actorId });
       }
+      await carryFlashcardSchedules(tx, prepared.entries);
       for (const entry of prepared.entries) {
         const upgrade = chapterUpgrades.get(entry.row.id);
         if (upgrade) await installChapterUpgradeAliases(tx, entry, upgrade, input.actorId);

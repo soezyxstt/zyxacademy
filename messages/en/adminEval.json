@@ -264,6 +264,7 @@
     }
   },
   "historicalQuestions": {
+    "sourceQuestionNumber": "Question {number}",
     "search": "Search question text or source...",
     "category": {
       "tutorial": "Tutorial",

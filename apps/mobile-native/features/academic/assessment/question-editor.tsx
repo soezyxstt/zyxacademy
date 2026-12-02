@@ -32,10 +32,12 @@ export function QuestionEditor(props: QuestionEditorProps) {
   const [validation, setValidation] = useState("");
   const [showEnglish, setShowEnglish] = useState(Boolean(initial?.english));
   const [english, setEnglish] = useState<QuestionEnglish | null | undefined>(initial?.english);
+  const [englishChanged, setEnglishChanged] = useState(false);
   const choice = fields.type === "multiple_choice" || fields.type === "multiple_choices";
   const visibleOptions = fields.options.length ? fields.options : ["", "", "", ""];
 
   function updateEnglish(patch: Partial<QuestionEnglish>) {
+    setEnglishChanged(true);
     setEnglish((current) => ({ ...current, ...patch }));
   }
 
@@ -56,14 +58,14 @@ export function QuestionEditor(props: QuestionEditorProps) {
       options: choice ? fields.options : [],
       correctIndices: choice ? fields.correctIndices : [],
       acceptableAnswers: fields.type === "short_answer" ? commaList(accepted) : [],
-      ...(english === undefined ? {} : { english: translated }),
+      english: englishChanged ? translated : undefined,
     };
     const issue = questionValidationError(input);
     setValidation(issue ? assessmentValidationMessage(issue, locale) : "");
     if (issue) return;
     if (props.bank) props.save({ ...input, explanation: explanation.trim(), difficulty, tags: commaList(tags) });
     else props.save({ ...input, order: Number(order), acceptsFile: fields.type === "essay" && acceptsFile,
-      ...(explanation ? { explanation: explanation.trim() } : {}) });
+      ...(explanation || initial?.explanation ? { explanation: explanation.trim() } : {}) });
   }
 
   return (
@@ -106,12 +108,12 @@ export function QuestionEditor(props: QuestionEditorProps) {
         onPress={() => setShowEnglish(true)} />}
       {bank ? <>
         <SelectField<Difficulty> label={localize("Tingkat kesulitan", "Difficulty")} value={difficulty} options={difficulties} disabled={busy} change={setDifficulty} />
-        <Field label={localize("Pembahasan", "Explanation")} value={explanation} editable={!busy} onChangeText={setExplanation} multiline />
         <Field label={localize("Tag, pisahkan dengan koma", "Tags, separated by commas")} value={tags} editable={!busy} onChangeText={setTags} />
       </> : <>
         <Field label={localize("Urutan soal", "Question order")} value={order} onChangeText={setOrder} keyboardType="number-pad" />
         {fields.type === "essay" ? <FlagField label={localize("Izinkan lampiran", "Allow attachments")} value={acceptsFile} change={setAcceptsFile} /> : null}
       </>}
+      <Field label={localize("Pembahasan", "Explanation")} value={explanation} editable={!busy} onChangeText={setExplanation} multiline />
       {validation ? <AssessmentNotice error message={validation} /> : null}
       {feedback}
       <View style={layout.row}>

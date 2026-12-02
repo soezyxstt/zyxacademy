@@ -39,6 +39,11 @@
     "quickLinks": "Quick access"
   },
   "navigation": {
+    "tabUnpinned": "Unpinned \"{name}\".",
+    "tabPinned": "Pinned \"{name}\" to the top.",
+    "tabArchived": "Moved \"{name}\" to the archive.",
+    "tabRestored": "Restored \"{name}\" from the archive.",
+    "chooseCurrentCourse": "Choose a course: {name}",
     "docs": "Documentation",
     "dashboard": "Admin dashboard",
     "blog": "Blog",
@@ -443,6 +448,15 @@
     }
   },
   "products": {
+    "type": {"all": "All", "diktat": "Course notes", "article": "Article", "flashcard": "Flashcards", "question": "Question", "blueprint": "Blueprint"},
+    "search": "Search product titles...",
+    "allCourses": "All courses",
+    "refresh": "Refresh",
+    "empty": "No products yet",
+    "emptyHelp": "Publish a product from Material review.",
+    "pdfReady": "PDF ready",
+    "noPdf": "No PDF yet",
+    "preview": "Preview",
     "loadFailed": "Could not load the product catalog."
   },
   "usageCharts": {

@@ -89,8 +89,9 @@ test("revises one standalone solution prompt and retains source and answer ident
 });
 
 test("projection ignores unsafe historical overlays and preserves typed grading fields", () => {
-  const incoming = { id: "option", text: "Benar", isCorrect: true, answer: { optionIds: ["option"] }, prompt: [{ id: "part" }],
+  const canonical = { id: "option", text: "Benar", isCorrect: true, answer: { optionIds: ["option"] }, prompt: [{ id: "part" }] };
+  const incoming = { ...canonical,
     translations: { en: { id: "foreign", text: "Correct", isCorrect: "false", answer: "fake", prompt: "wrong shape", content: "<!--__ZYX_V4_FAKE-->" } },
   };
-  expect(localizeContentPresentation(incoming, "en")).toEqual({ id: "option", text: "Correct", isCorrect: true, answer: { optionIds: ["option"] }, prompt: [{ id: "part" }] });
+  expect<typeof canonical>(localizeContentPresentation(incoming, "en")).toEqual({ ...canonical, text: "Correct" });
 });

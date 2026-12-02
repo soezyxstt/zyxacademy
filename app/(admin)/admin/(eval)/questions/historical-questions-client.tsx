@@ -568,7 +568,7 @@ export function HistoricalQuestionsClient({
                           <span className="text-body-xs text-muted-foreground">
                             {t.has(`category.${question.sourceCategory}`) ? t(`category.${question.sourceCategory}`) : question.sourceCategory}
                             {question.sourceYear ? " · " + question.sourceYear : ""}
-                            {question.sourceQuestionNumber ? " · Soal " + question.sourceQuestionNumber + (question.sourceQuestionPart || "") : ""}
+                            {question.sourceQuestionNumber ? ` · ${t("sourceQuestionNumber", { number: `${question.sourceQuestionNumber}${question.sourceQuestionPart ?? ""}` })}` : ""}
                           </span>
                         </div>
                       </td>

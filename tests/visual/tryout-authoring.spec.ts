@@ -60,7 +60,8 @@ test("admin can manage UTS questions and the essay upload setting", async ({ pag
   await capture(page, testInfo, `${testInfo.project.name}-tryout-question-bank`);
   await page.getByRole("button", { name: "Batal" }).click();
 
-  await page.getByRole("button", { name: "Edit pertanyaan 1" }).click();
+  await page.getByRole("button", { name: "Edit pertanyaan nomor 1" }).click();
+    await page.getByRole("menuitem", { name: "Edit pertanyaan nomor 1" }).click();
   await expect(page.getByRole("switch", { name: "Izinkan siswa mengunggah berkas coretan pendukung (PDF/Gambar)" })).toBeChecked();
   await capture(page, testInfo, `${testInfo.project.name}-tryout-essay-upload-setting`);
 
@@ -99,12 +100,13 @@ for (const theme of ["light", "dark"] as const) {
   test(`admin can edit the English text of an existing tryout question in ${theme} mode`, async ({ page }, testInfo) => {
     const errors = watchErrors(page);
     await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
-    const response = await page.goto(`${ROUTE}?view=admin`);
+    const response = await page.goto(`${ROUTE}?view=admin`, { waitUntil: "domcontentloaded" });
     expect(response?.status()).toBeLessThan(400);
     await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), theme === "dark");
 
     await page.getByRole("button", { name: "Kelola Soal" }).click();
-    await page.getByRole("button", { name: "Edit pertanyaan 1" }).click();
+    await page.getByRole("button", { name: "Edit pertanyaan nomor 1" }).click();
+    await page.getByRole("menuitem", { name: "Edit pertanyaan nomor 1" }).click();
     const trigger = page.getByRole("button", { name: "Terjemahan Inggris (opsional)" });
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
     await trigger.focus();

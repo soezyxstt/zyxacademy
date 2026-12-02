@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
-import { createTranslator, NextIntlClientProvider } from "next-intl";
+import { createTranslator, NextIntlClientProvider, type Messages } from "next-intl";
 import { renderToStaticMarkup as renderMarkup } from "react-dom/server";
 import { loadMessages } from "@/lib/i18n/catalogs";
 import { AdminLoadingStatus } from "@/components/admin/loading-status";
@@ -1337,7 +1337,7 @@ describe("Admin Ops AI UI Benchmark - CP6 Implementation Tests", () => {
       const parsed = extractReadableProposalSummary([
         { label: "Environment", value: "staging (https://staging.zyxacademy.com)" },
         { label: "Detail perubahan", value: detailJson },
-      ], createTranslator({
+      ], createTranslator<Messages, "adminOps.opsAi.proposal">({
         locale: "id",
         namespace: "adminOps.opsAi.proposal",
         messages: { adminOps: adminOpsId },

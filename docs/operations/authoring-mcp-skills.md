@@ -83,6 +83,8 @@ The generated native package keeps all released skills. Each MCP compact ZIP imp
 
 Use `purpose: "pdf"` only when a bundle contains Diktats and the final files are needed. It uses a separate server-computed print plan, reuses valid unchanged targets and generates the remaining PDFs. It does not require screenshots, page captures or visual inspection. Publication requires exact current canonical PDF bytes and lineage for each included Diktat, in addition to logic readiness and semantic review. Article-only V4 bundles need no PDF. Optional local or manual previews do not block V4 review or publication. V2/V3 retain their separate existing evidence policy.
 
+The same purpose derives a separate English print target when a structured Diktat supplies authored printable English text. Each edition has separate signed evidence and uses the same scoped provider and page budget. Visual captions and accessibility text use only the `translations.en` fields advertised by the connected visual schema.
+
 Request, poll, retry, cancel and inspect the same purpose and exact current plan. A logic receipt cannot satisfy a PDF gate, and a PDF receipt cannot approve semantic review. Missing PDF evidence calls for final PDF generation, not a prose change or a default logic retry.
 
 ## Background jobs and connection recovery

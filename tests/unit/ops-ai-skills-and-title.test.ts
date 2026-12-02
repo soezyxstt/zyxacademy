@@ -32,7 +32,7 @@ afterEach(() => {
 
 describe("Ops AI output language", () => {
   it("sets the requested language for final text, discovery, and follow-ups", () => {
-    const prompt = buildOpsAiSystemPrompt({ mode: "ask" }, { browserToolsEnabled: true, responseLanguage: "en" });
+    const prompt = buildOpsAiSystemPrompt({ mode: "ask", currentPath: "/admin" }, { browserToolsEnabled: true, responseLanguage: "en" });
     expect(prompt).toContain("label dan prompt tindak lanjut, serta teks UI yang dihasilkan dalam English");
     expect(prompt).toContain("jawab secara ringkas dalam English");
     expect(prompt).toContain("kartu persetujuan");

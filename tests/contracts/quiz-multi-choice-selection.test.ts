@@ -71,10 +71,14 @@ describe("Quiz Multi-Choice and Option Indicator Invariants", () => {
     expect(attemptReviewCode).toContain('if (!isMultiple && (qType === "multiple_choice" || !qType)) {');
   });
 
-  it("ensures attempt review labels Pilihan Jamak when question has multiple correct indices", () => {
+  it("uses localized choice labels in attempt review when a question has multiple correct indices", () => {
     expect(attemptReviewCode).toContain("const isQuestionMultiple = qType === \"multiple_choices\" || (Array.isArray(q.correct_indices) && q.correct_indices.length > 1)");
-    expect(attemptReviewCode).toContain("Pilihan Jamak");
-    expect(attemptReviewCode).toContain("Pilihan Tunggal");
+    expect(attemptReviewCode).toContain('t("attemptReview.multipleAnswer")');
+    expect(attemptReviewCode).toContain('t("attemptReview.singleAnswer")');
+    const indonesian = JSON.parse(readFileSync("messages/id/studentCourse.json", "utf8")).attemptReview;
+    const english = JSON.parse(readFileSync("messages/en/studentCourse.json", "utf8")).attemptReview;
+    expect(indonesian).toMatchObject({ multipleAnswer: "Pilihan jamak", singleAnswer: "Pilihan tunggal" });
+    expect(english).toMatchObject({ multipleAnswer: "Multiple answer", singleAnswer: "Single answer" });
   });
 
   it("ensures JSDoc docstrings exist on touched functions", () => {

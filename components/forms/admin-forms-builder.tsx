@@ -1238,7 +1238,7 @@ export default function AdminFormsBuilder({
                 {/* Display Mode */}
                 <div className="py-5 space-y-2">
                   <Label htmlFor="form-display-mode" className="text-body-sm font-semibold">
-                    Tampilan formulir
+                    {t("ui.formDisplay")}
                   </Label>
                   <Select
                     value={settings.displayMode}
@@ -1248,12 +1248,12 @@ export default function AdminFormsBuilder({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="question">Satu pertanyaan per halaman</SelectItem>
-                      <SelectItem value="section">Mengalir, satu bagian per halaman</SelectItem>
+                      <SelectItem value="question">{t("ui.displayQuestion")}</SelectItem>
+                      <SelectItem value="section">{t("ui.displaySection")}</SelectItem>
                     </SelectContent>
                   </Select>
                   <p className="text-body-xs text-muted-foreground">
-                    Setiap bagian memulai halaman baru. Tanpa bagian, semua pertanyaan tampil dalam satu halaman.
+                    {t("ui.displaySectionHelp")}
                   </p>
                 </div>
 
@@ -1432,8 +1432,8 @@ export default function AdminFormsBuilder({
                 <SearchBar
                   size="sm"
                   expandable={false}
-                  aria-label="Cari formulir"
-                  placeholder="Cari formulir..."
+                  aria-label={t("ui.searchForms")}
+                  placeholder={t("ui.searchForms")}
                   value={formsQuery}
                   onSearch={setFormsQuery}
                   containerClassName="min-w-[140px] flex-1 sm:max-w-xs"
@@ -1461,7 +1461,7 @@ export default function AdminFormsBuilder({
                 <FormListSkeleton />
               ) : formsLoadError ? (
                 <div role="alert" className="rounded-xl border border-status-error/30 bg-status-error/10 p-4 text-body-sm text-status-error">
-                  Gagal memuat formulir. Muat ulang untuk mencoba lagi.
+                  {t("ui.formsLoadError")}
                 </div>
               ) : forms.length === 0 ? (
                 <AdminEmptyState
@@ -1472,7 +1472,7 @@ export default function AdminFormsBuilder({
               ) : filteredForms.length === 0 ? (
                 <AdminEmptyState
                   icon={Search}
-                  title="Tidak ada formulir yang cocok"
+                  title={t("ui.noMatchingForms")}
                 />
               ) : (
                 <div className="divide-y divide-border border-y border-border">

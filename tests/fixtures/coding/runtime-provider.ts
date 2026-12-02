@@ -9,6 +9,7 @@ const browser = { close: async () => { calls.push("disconnect"); } };
 mock.module("playwright-core", () => ({ chromium: { launch: async (options: { chromiumSandbox?: boolean }) => { sandbox = options.chromiumSandbox; calls.push("launch"); return browser; } } }));
 const session = () => ({ browser, close: async () => { calls.push("release"); if (failRelease) throw new Error("synthetic-private-url"); } });
 mock.module("@/lib/compute/product-v4-browser-session", () => ({
+  acquireFlyVerificationBrowser: async () => { calls.push("fly"); return session(); },
   acquireSteelVerificationBrowser: async () => { calls.push("steel"); if (failAcquire) throw new Error("synthetic-private-url"); return session(); },
   acquireVerificationBrowser: async () => { calls.push("cloudflare"); return session(); },
 }));
@@ -17,7 +18,7 @@ const { createTrustedPythonRuntime, createIsolatedBrowserPythonRuntime } = await
 test("Submit selects only its provider and retains session release", async () => {
   const original = { NODE_ENV: process.env.NODE_ENV, CODING_BROWSER_PROVIDER: process.env.CODING_BROWSER_PROVIDER };
   try {
-    for (const provider of ["steel", "cloudflare"]) {
+    for (const provider of ["fly", "steel", "cloudflare"]) {
       calls.length = 0; process.env.CODING_BROWSER_PROVIDER = provider;
       const runtime = await createTrustedPythonRuntime(); await runtime.close();
       expect(calls).toEqual([provider, "release"]);

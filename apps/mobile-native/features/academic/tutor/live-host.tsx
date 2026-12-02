@@ -107,7 +107,7 @@ function HostPanel({ host, courseId, data, theme, refresh }: HostProps & { data:
     {status === "source-missing" ? <Label theme={theme} tone="error">{localize("Versi soal Python tidak tersedia. Muat ulang daftar atau pilih soal lain.", "The Python question version is unavailable. Reload the list or choose another question.")}</Label> : null}
     {data.templates.length ? <>
       <Heading theme={theme} title={localize("Kuis terbit", "Published quizzes")} count={String(data.templates.length)} />
-      {data.templates.map((template) => <Row key={template.id} theme={theme} title={template.title}
+      {data.templates.map((template) => <Row key={template.id} theme={theme} title={localize(template.title, template.titleEn?.trim() || template.title)}
         meta={selectedTemplate?.id === template.id ? localize("Dipilih", "Selected") : undefined} onPress={() => {
           if (!canInteract() || !ready) return;
           setStatus("ready");

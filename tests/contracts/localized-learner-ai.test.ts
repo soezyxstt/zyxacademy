@@ -54,7 +54,7 @@ test("live diagnosis path requests one language and falls back wholly in the sam
     const text = JSON.stringify(request.contents);
     expect(text).toContain("Write all learner-facing values in English");
     expect(text).not.toContain("private essay");
-    return { response: { finishReason: "STOP", text: JSON.stringify({ headline: "Incomplete" }) }, modelUsed: "fixture" };
+    return { response: { finishReason: "STOP", text: JSON.stringify({ headline: "Incomplete" }) }, modelUsed: "fixture", viaGateway: true };
   });
   const warning = spyOn(console, "error").mockImplementation(() => {});
   expect(await generateStudentQuizDiagnosis("attempt", metrics, "en")).toEqual(buildFallbackDiagnosis(metrics, "en"));
@@ -104,7 +104,7 @@ test("mistake feedback bypasses old cache entries, persists both languages and s
   const idText = { whyWrong: "Periksa hubungan kedua besaran.", correctApproach: ["Bandingkan dimensi yang terlibat."] };
   const enText = { whyWrong: "Check the relationship between the quantities.", correctApproach: ["Compare the dimensions involved."] };
   const fake = spyOn(provider, "generateContentWithFallback").mockResolvedValue({
-    modelUsed: "fixture", response: { finishReason: "STOP", text: JSON.stringify([{
+    modelUsed: "fixture", viaGateway: true, response: { finishReason: "STOP", text: JSON.stringify([{
       questionId: "question", ...idText, translations: { en: enText },
     }]) },
   });
@@ -133,10 +133,17 @@ test("chapter summary versions its shared cache by locale and material revision"
   const cacheValues = new Map<string, unknown>();
   const read = spyOn(cache, "kvGet").mockImplementation(async key => cacheValues.get(key) as never ?? null);
   const write = spyOn(cache, "kvPut").mockImplementation(async (key, data) => { cacheValues.set(key, data); });
-  const generate = spyOn(PromptExecutor, "run").mockImplementation(async ({ variables }) => ({
+  const generate = spyOn(PromptExecutor, "run").mockImplementation(async ({ variables, schema }) => ({
     success: true,
-    data: { keyConcepts: [(variables as { responseLanguage: string }).responseLanguage === "en" ? "Density" : "Massa jenis"], commonMistakes: [], importantFormulas: [], practiceRecommendations: [] },
-  }) as never);
+    outcome: "success",
+    data: schema.parse({
+      keyConcepts: [typeof variables === "object" && variables !== null && "responseLanguage" in variables && variables.responseLanguage === "en" ? "Density" : "Massa jenis"],
+      commonMistakes: [], importantFormulas: [], practiceRecommendations: [],
+    }),
+    errors: [],
+    violationCodes: [],
+    retryCount: 0,
+  }));
   expect((await summarizeChapterCached("student", "chapter", "Fluida", "id")).summary.keyConcepts).toEqual(["Massa jenis"]);
   expect((await summarizeChapterCached("student", "chapter", "Fluida", "en")).summary.keyConcepts).toEqual(["Density"]);
   expect(read.mock.calls.map(([key]) => key)).toEqual([
@@ -156,13 +163,26 @@ test("direct tutor mistake help uses locale, prompt version, and learner-scoped 
     conceptTitle: "Massa jenis", conceptContent: "Massa per volume.",
   };
   spyOn(ContextAssembly, "analyzeMistake").mockResolvedValue(context);
-  const generate = spyOn(PromptExecutor, "run").mockImplementation(async ({ prompt, variables }) => {
-    const input = variables as typeof context & { responseLanguage: "id" | "en" };
-    const format = prompt.userPrompt as (value: typeof input) => string;
+  const generate = spyOn(PromptExecutor, "run").mockImplementation(async ({ prompt, variables, schema }) => {
+    if (!prompt) throw new Error("Expected the tutor mistake prompt");
+    if (typeof variables !== "object" || variables === null || !("responseLanguage" in variables)) {
+      throw new Error("Expected a locale in the tutor mistake prompt variables");
+    }
     expect(prompt.version).toBe("tutor/analyze_mistake/v2.0.0");
-    const label = input.responseLanguage === "en" ? "English" : "Indonesian";
-    expect(format(input)).toContain(`RESPONSE LANGUAGE: ${label}`);
-    return { success: true, data: { socraticGuidance: label } } as never;
+    const label = variables.responseLanguage === "en" ? "English" : "Indonesian";
+    expect(prompt.userPrompt(variables)).toContain(`RESPONSE LANGUAGE: ${label}`);
+    return {
+      success: true,
+      outcome: "success",
+      data: schema.parse({
+        detectedMisconception: "Confused mass and volume.",
+        mathematicalError: "Reversed the numerator and denominator.",
+        socraticGuidance: label,
+      }),
+      errors: [],
+      violationCodes: [],
+      retryCount: 0,
+    };
   });
   expect((await TutorActionService.analyzeMistake("problem", 1, "student-a", "en")).data.socraticGuidance).toBe("English");
   expect((await TutorActionService.analyzeMistake("problem", 1, "student-a", "id")).data.socraticGuidance).toBe("Indonesian");

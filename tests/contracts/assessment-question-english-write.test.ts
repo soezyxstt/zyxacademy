@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { aiQuestionBank, auditMutasi, courses, mataKuliah, pembahasanSoal, pengguna, soal, user } from "@/db/schema";
 import { assessmentQuestionEnglishRevision, updateAssessmentQuestionEnglish } from "@/lib/asesmen/question-english-write";
-import { createPostgresTestDb } from "../helpers/postgres";
+import { asAppTestTransaction, createPostgresTestDb } from "../helpers/postgres";
 
 test("translates a reference question and its existing solution without changing the source or grading identity", async () => {
   const { client, testDb } = await createPostgresTestDb();
@@ -31,7 +31,7 @@ test("translates a reference question and its existing solution without changing
     });
 
     const original = assessmentQuestionEnglishRevision(base);
-    const saved = await testDb.transaction((tx) => updateAssessmentQuestionEnglish(tx, id, actorId, english, original));
+    const saved = await testDb.transaction((tx) => updateAssessmentQuestionEnglish(asAppTestTransaction(tx), id, actorId, english, original));
     expect(saved).toEqual({ id, english });
     const [canonical] = await testDb.select().from(soal).where(eq(soal.id, id));
     const [compatibility] = await testDb.select().from(aiQuestionBank).where(eq(aiQuestionBank.id, id));
@@ -41,10 +41,10 @@ test("translates a reference question and its existing solution without changing
     expect(solution).toMatchObject({ id: solutionId, version: 4, content: base.explanation, generationHash: "solution-hash", english: { explanation: english.explanation } });
     expect(await testDb.select().from(auditMutasi).where(eq(auditMutasi.entityId, id))).toHaveLength(1);
 
-    await expect(testDb.transaction((tx) => updateAssessmentQuestionEnglish(tx, id, actorId, null, original)))
+    await expect(testDb.transaction((tx) => updateAssessmentQuestionEnglish(asAppTestTransaction(tx), id, actorId, null, original)))
       .rejects.toThrow("ASSESSMENT_ENGLISH_REVISION_CONFLICT");
     const revised = assessmentQuestionEnglishRevision({ ...base, english });
-    expect(await testDb.transaction((tx) => updateAssessmentQuestionEnglish(tx, id, actorId, null, revised)))
+    expect(await testDb.transaction((tx) => updateAssessmentQuestionEnglish(asAppTestTransaction(tx), id, actorId, null, revised)))
       .toEqual({ id, english: null });
     const [cleared] = await testDb.select({ id: soal.id, english: soal.english }).from(soal).where(eq(soal.id, id));
     expect(cleared).toEqual({ id, english: null });

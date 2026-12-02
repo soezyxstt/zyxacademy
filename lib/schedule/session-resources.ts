@@ -1,3 +1,4 @@
+import { getScheduleActionCopy, type ScheduleActionCopy } from "@/lib/schedule/action-feedback";
 import { affectedRows } from "@/lib/mutation-result";
 import { headers } from "next/headers";
 import { randomUUID } from "node:crypto";
@@ -126,6 +127,7 @@ function toSessionResource(row: typeof bookingResources.$inferSelect): SessionRe
 async function resolveResourceActor(
   options: BookingResourceOptions,
   client: typeof db,
+  copy: ScheduleActionCopy,
 ): Promise<ResourceActor | ResourceMutationFailure> {
   let actorId: string | undefined;
 
@@ -144,14 +146,14 @@ async function resolveResourceActor(
     actorId = session?.user?.id;
   }
 
-  if (!actorId) return failure("Anda harus masuk untuk mengakses resource sesi.", "AUTH_REQUIRED");
+  if (!actorId) return failure(copy.resourceAuthRequired, "AUTH_REQUIRED");
 
   const userRows = await client
     .select({ id: user.id, role: user.role })
     .from(user)
     .where(eq(user.id, actorId))
     .limit(1);
-  if (userRows.length === 0) return failure("Pengguna tidak ditemukan.", "USER_NOT_FOUND");
+  if (userRows.length === 0) return failure(copy.userNotFound, "USER_NOT_FOUND");
 
   const identityRows = await client
     .select({ status: pengguna.status })
@@ -159,7 +161,7 @@ async function resolveResourceActor(
     .where(eq(pengguna.id, actorId))
     .limit(1);
   if (identityRows[0]?.status && identityRows[0].status !== "active") {
-    return failure("Akun pengguna tidak aktif.", "USER_INACTIVE");
+    return failure(copy.userInactive, "USER_INACTIVE");
   }
 
   const roleRows = await client
@@ -236,28 +238,28 @@ async function canWriteResource(
   return isActiveGroupMember(actor.id, access.groupId, client);
 }
 
-function validateResourceInput(input: AddBookingResourceInput): ResourceMutationFailure | null {
+function validateResourceInput(input: AddBookingResourceInput, copy: ScheduleActionCopy): ResourceMutationFailure | null {
   if (!input || typeof input.bookingId !== "string" || !input.bookingId.trim()) {
-    return failure("Sesi tutorial tidak valid.", "BOOKING_ID_REQUIRED");
+    return failure(copy.resourceBookingInvalid, "BOOKING_ID_REQUIRED");
   }
   if (!isResourcePhase(input.phase)) {
-    return failure("Fase resource tidak valid.", "INVALID_PHASE");
+    return failure(copy.resourcePhaseInvalid, "INVALID_PHASE");
   }
   if (!isResourceKind(input.kind)) {
-    return failure("Jenis resource tidak valid.", "INVALID_KIND");
+    return failure(copy.resourceKindInvalid, "INVALID_KIND");
   }
   if (typeof input.label !== "string" || !input.label.trim()) {
-    return failure("Label resource wajib diisi.", "LABEL_REQUIRED");
+    return failure(copy.resourceLabelRequired, "LABEL_REQUIRED");
   }
   if (typeof input.url !== "string" || !input.url.trim()) {
-    return failure("URL resource wajib diisi.", "URL_REQUIRED");
+    return failure(copy.resourceUrlRequired, "URL_REQUIRED");
   }
   if (
     input.sizeBytes !== undefined &&
     input.sizeBytes !== null &&
     (!Number.isInteger(input.sizeBytes) || input.sizeBytes < 0)
   ) {
-    return failure("Ukuran resource tidak valid.", "INVALID_SIZE");
+    return failure(copy.resourceSizeInvalid, "INVALID_SIZE");
   }
   return null;
 }
@@ -267,17 +269,18 @@ export async function addBookingResource(
   input: AddBookingResourceInput,
   options: BookingResourceOptions = {},
 ): Promise<AddBookingResourceResult> {
+  const copy = await getScheduleActionCopy();
   const client = (options.executor ?? db) as typeof db;
-  const inputFailure = validateResourceInput(input);
+  const inputFailure = validateResourceInput(input, copy);
   if (inputFailure) return inputFailure;
 
-  const actor = await resolveResourceActor(options, client);
+  const actor = await resolveResourceActor(options, client, copy);
   if (isResourceFailure(actor)) return actor;
 
   const access = await getBookingAccess(input.bookingId.trim(), client);
-  if (!access) return failure("Jadwal tutorial tidak ditemukan.", "BOOKING_NOT_FOUND");
+  if (!access) return failure(copy.bookingNotFound, "BOOKING_NOT_FOUND");
   if (!(await canWriteResource(actor, input.phase, access, client))) {
-    return failure("Anda tidak berwenang menambahkan resource ini.", "RESOURCE_WRITE_FORBIDDEN");
+    return failure(copy.resourceWriteForbidden, "RESOURCE_WRITE_FORBIDDEN");
   }
 
   const now = options.now ?? new Date();
@@ -302,7 +305,7 @@ export async function addBookingResource(
     return { success: true, resource: toSessionResource(row as typeof bookingResources.$inferSelect) };
   } catch (error) {
     console.error("Add booking resource error:", error);
-    return failure("Resource sesi gagal disimpan.", "RESOURCE_WRITE_FAILED");
+    return failure(copy.resourceWriteFailed, "RESOURCE_WRITE_FAILED");
   }
 }
 
@@ -311,11 +314,12 @@ export async function deleteBookingResource(
   resourceId: string,
   options: BookingResourceOptions = {},
 ): Promise<DeleteBookingResourceResult> {
+  const copy = await getScheduleActionCopy();
   const client = (options.executor ?? db) as typeof db;
   const targetResourceId = typeof resourceId === "string" ? resourceId.trim() : "";
-  if (!targetResourceId) return failure("Resource tidak ditemukan.", "RESOURCE_ID_REQUIRED");
+  if (!targetResourceId) return failure(copy.resourceNotFound, "RESOURCE_ID_REQUIRED");
 
-  const actor = await resolveResourceActor(options, client);
+  const actor = await resolveResourceActor(options, client, copy);
   if (isResourceFailure(actor)) return actor;
 
   const rows = await client
@@ -335,7 +339,7 @@ export async function deleteBookingResource(
     .where(eq(bookingResources.id, targetResourceId))
     .limit(1);
   const resource = rows[0];
-  if (!resource) return failure("Resource tidak ditemukan.", "RESOURCE_NOT_FOUND");
+  if (!resource) return failure(copy.resourceNotFound, "RESOURCE_NOT_FOUND");
 
   const access: BookingAccess = {
     bookingId: resource.bookingId,
@@ -343,7 +347,7 @@ export async function deleteBookingResource(
     tutorId: resource.tutorId,
   };
   if (!(await canWriteResource(actor, resource.phase, access, client))) {
-    return failure("Anda tidak berwenang menghapus resource ini.", "RESOURCE_DELETE_FORBIDDEN");
+    return failure(copy.resourceDeleteForbidden, "RESOURCE_DELETE_FORBIDDEN");
   }
 
   try {
@@ -373,12 +377,12 @@ export async function deleteBookingResource(
       return true;
     });
     if (!deleted) {
-      return failure("Resource tidak ditemukan.", "RESOURCE_NOT_FOUND");
+      return failure(copy.resourceNotFound, "RESOURCE_NOT_FOUND");
     }
     return { success: true, resourceId: targetResourceId };
   } catch (error) {
     console.error("Delete booking resource error:", error);
-    return failure("Resource sesi gagal dihapus.", "RESOURCE_DELETE_FAILED");
+    return failure(copy.resourceDeleteFailed, "RESOURCE_DELETE_FAILED");
   }
 }
 
@@ -387,17 +391,18 @@ export async function getBookingResources(
   bookingId: string,
   options: BookingResourceOptions = {},
 ): Promise<GetBookingResourcesResult> {
+  const copy = await getScheduleActionCopy();
   const client = (options.executor ?? db) as typeof db;
   const targetBookingId = typeof bookingId === "string" ? bookingId.trim() : "";
-  if (!targetBookingId) return failure("Sesi tutorial tidak valid.", "BOOKING_ID_REQUIRED");
+  if (!targetBookingId) return failure(copy.resourceBookingInvalid, "BOOKING_ID_REQUIRED");
 
-  const actor = await resolveResourceActor(options, client);
+  const actor = await resolveResourceActor(options, client, copy);
   if (isResourceFailure(actor)) return actor;
 
   const access = await getBookingAccess(targetBookingId, client);
-  if (!access) return failure("Jadwal tutorial tidak ditemukan.", "BOOKING_NOT_FOUND");
+  if (!access) return failure(copy.bookingNotFound, "BOOKING_NOT_FOUND");
   if (!(await canReadResource(actor, access, client))) {
-    return failure("Anda tidak berwenang membaca resource ini.", "RESOURCE_READ_FORBIDDEN");
+    return failure(copy.resourceReadForbidden, "RESOURCE_READ_FORBIDDEN");
   }
 
   try {
@@ -410,6 +415,6 @@ export async function getBookingResources(
     return { success: true, resources: rows.map(toSessionResource) };
   } catch (error) {
     console.error("Get booking resources error:", error);
-    return failure("Resource sesi gagal dimuat.", "RESOURCE_READ_FAILED");
+    return failure(copy.resourceReadFailed, "RESOURCE_READ_FAILED");
   }
 }

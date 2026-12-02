@@ -141,7 +141,7 @@ export function useRead<T>(load: (signal: AbortSignal) => Promise<AssessmentResu
       () => { if (!controller.signal.aborted) setResult({ ok: false, code: "unavailable", message: localize("Data penilaian gagal dimuat.", "Could not load assessment data.") }); },
     );
     return () => controller.abort();
-  }, [load, version]);
+  }, [load, version, localize]);
   return { result, retry: () => { setResult(null); setVersion((value) => value + 1); } };
 }
 

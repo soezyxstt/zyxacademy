@@ -20,7 +20,9 @@ test("binds English and Indonesian artifacts separately and keeps the canonical 
   const input = await fixture(true);
   const rows = deriveProductV4PdfEvidence(input);
   expect(rows.map(row => row.printProfile)).toEqual(["a4-self-study-readable-v3", "a4-self-study-readable-v3-en"]);
-  expect(rows[0].storageKey).not.toBe(rows[1].storageKey);
+  const [canonicalRow, englishRow] = rows;
+  if (!canonicalRow.storageKey || !englishRow.storageKey) throw new Error("Expected both localized PDF storage keys");
+  expect(canonicalRow.storageKey).not.toBe(englishRow.storageKey);
   const { plan, attemptId, receipt } = input;
   expect(resolveProductV4PdfBinding({
     importId: "import", diktatId: "diktat",
@@ -29,7 +31,7 @@ test("binds English and Indonesian artifacts separately and keeps the canonical 
       productV4PdfEvidence: { planHash: plan.planHash, attemptId, receiptSignature: receipt.signature },
     },
     verification: { plan, attemptId, receipt, evaluation: { ready: true }, stagingAuditId: "stage-a" },
-  })?.storageKey).toBe(rows[0].storageKey);
+  })?.storageKey).toBe(canonicalRow.storageKey);
   const english = plan.requirements.find(check => check.state === PRODUCT_V4_ENGLISH_PRINT_STATE)!;
   const englishArtifact = receipt.results.find(result => result.checkId === english.id)!.artifacts[0];
   const canonicalArtifact = receipt.results.find(result => result.checkId !== english.id && result.artifacts.some(artifact => artifact.mediaType === "application/pdf"))!.artifacts[0];

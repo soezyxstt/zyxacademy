@@ -1493,7 +1493,8 @@ export function productBundleV3Contract() {
         pdf: {
           purpose: "pdf", execution: pdfExecution, products: ["diktat"], requiredForPublication: true,
           screenshotsRequired: false, pageImagesRequired: false, visualInspectionRequired: false,
-          boundary: "Request explicitly when final Diktat PDFs are needed. The server derives the print plan, checks exact canonical bytes and lineage, and reuses unchanged targets with matching runtime. Changed targets require new artifacts. Article-only bundles need no PDF. Publication still requires current canonical PDFs for every included Diktat.",
+          editions: { canonical: "id", optionalAuthored: "en", independentEvidence: true },
+          boundary: "Request explicitly when final Diktat PDFs are needed. The server checks exact bytes and lineage, and reuses unchanged targets with matching runtime. The plan includes a separate English target when a structured Diktat supplies printable English text. Both editions retain distinct proof. Current Indonesian canonical PDFs are required for every included Diktat. Article-only bundles need no PDF.",
         },
         localOperator: {
           purpose: "pdf",
@@ -1537,6 +1538,7 @@ export function productBundleV3Contract() {
       writeRule: "Author both languages on each supported prose node in the same bundle. Use the advertised schema fields and place the overlay on the node that owns the Indonesian prose. Missing translations fall back to Indonesian.",
       editRule: "Use authoring.get_edit_context and the revision workflow for the existing stable IDs. Set translations.en.<field> for a single field, or set translations to replace the complete overlay. Validate and review both languages against the new checksum.",
       identityRule: "The overlay holds presentation text. Stable IDs, ordered membership, answers, sources and dependencies use the existing canonical fields.",
+      visualRule: "Check the checksum-pinned visual schema for node-local English labels, captions and accessible alternatives. Preserve visual configuration, asset identity, written math and code.",
     },
     diktatSchemaVersion: "diktat.v4",
     compatibleReadVersions: ["product-bundle.v2", "product-bundle.v3", "product-bundle.v4", "product-bundle.v5"],
@@ -1675,7 +1677,7 @@ export function productBundleV3Contract() {
       deterministicValid: "Pure content validity checking pedagogy references, payloads, and typed visuals. Independent from admin review and PDF evidence.",
       adminReview: "Pedagogic quality assessment across eight criteria with content anchors and approved exceptions.",
       logicVerification: "Learning verification purpose logic checks structure, references, notation and supported models without rendering. Semantic approval binds this current plan and receipt.",
-      pdfEvidence: "Learning verification purpose pdf separately prepares final Diktat artifacts. States: pending, ready, failed, stale; ready requires exact canonical bytes, current lineage and 1-4 pages, without screenshot or page-image requirements.",
+      pdfEvidence: "Learning verification purpose pdf separately prepares final Diktat artifacts. States: pending, ready, failed, stale; ready requires exact artifact bytes, current lineage and the applicable page limit (4 pages for chapter Diktats, 15 for exam Diktats), without screenshot or page-image requirements.",
       publicationReady: "The V4 and V5 Article learning profiles require valid content, current logic receipt and approved semantic review with matching fingerprint/policy; included Diktats also require their current canonical PDFs. V2/V3 retain their legacy PDF policy.",
     },
     pedagogyFields: {

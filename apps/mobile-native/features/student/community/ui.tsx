@@ -37,7 +37,9 @@ export function useCommunity() {
 class CommunityError extends Error {
   constructor(readonly status: number, readonly code?: string) { super(code ?? "unavailable"); }
 }
-class OperationError extends Error {}
+class OperationError extends Error {
+  constructor(code?: string, readonly localizedMessage?: string) { super(code); }
+}
 
 export async function readJson<T>(request: StudentRequest, path: string, init?: RequestInit): Promise<T> {
   const res = await request(path, init);
@@ -56,8 +58,10 @@ export function communityPath(operation: string, query: Record<string, string | 
 export function post<T>(request: StudentRequest, operation: string, body: unknown, signal?: AbortSignal): Promise<T> {
   return readJson<T>(request, communityPath(operation), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
 }
-export function operationResult(result: { success?: boolean; ok?: boolean; message?: string; error?: string; errorCode?: string; reason?: string }) {
-  if (!(result.success ?? result.ok)) throw new OperationError(result.errorCode ?? result.reason ?? result.error ?? result.message);
+export function operationResult(result: { success?: boolean; ok?: boolean; message?: string; error?: string; errorCode?: string; reason?: string; localizedError?: string }) {
+  if (!(result.success ?? result.ok)) {
+    throw new OperationError(result.errorCode ?? result.reason ?? result.error ?? result.message, result.localizedError);
+  }
 }
 
 export function useRemote<T>(path: string | null, init?: RequestInit, pollAfter?: (data: T) => number) {
@@ -142,8 +146,8 @@ export function describeError(error: unknown, tr: Translation) {
       "Nama kelompok hanya dapat diganti satu kali setiap 30 hari.": tr("Nama kelompok hanya dapat diubah sekali setiap 30 hari.", "The group name can be changed once every 30 days."),
       "Slot baru sudah diambil oleh kelompok lain": tr("Slot sudah dipesan. Pilih slot lain.", "This slot has been booked. Choose another slot."),
     };
-    return error.message && Object.hasOwn(validation, error.message)
-      ? validation[error.message as keyof typeof validation] : tr("Tindakan belum berhasil. Periksa kembali data dan akses Anda.", "Could not complete the action. Check the details and your access.");
+    if (error.message && Object.hasOwn(validation, error.message)) return validation[error.message as keyof typeof validation];
+    return error.localizedMessage ?? tr("Tindakan belum berhasil. Periksa kembali data dan akses Anda.", "Could not complete the action. Check the details and your access.");
   }
   if (error instanceof CommunityError) {
     if (error.status === 401) return tr("Sesi berakhir. Masuk kembali.", "Your session expired. Sign in again.");

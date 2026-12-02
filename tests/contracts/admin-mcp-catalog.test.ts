@@ -32,6 +32,11 @@ test("live coding question and grade operations stay in the verified learner exp
   }
 });
 
+test("standalone V2 blueprint English title editing stays in the Admin review workspace", () => {
+  const entry = operationsCatalog.find(item => item.source === "app/api/admin/bundles/product/[id]/route.ts");
+  expect(entry).toMatchObject({ status: "excluded", actions: ["PATCH"], tools: [] });
+});
+
 test("native Admin discussion targets and report reads stay in the interactive workspace", () => {
   const entry = operationsCatalog.find(item => item.source === "app/api/native/operations/management/route.ts")!;
   expect(entry.status).toBe("excluded");

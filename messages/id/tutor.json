@@ -13,6 +13,9 @@
     "quickLinks": "Akses cepat"
   },
   "navigation": {
+    "courseSwitchTitle": "Pilih kelas",
+    "courseSwitchCurrent": "Pilih kelas ({title})",
+    "courseSwitchFallback": "Kelas",
     "dashboard": "Dashboard",
     "schedule": "Jadwal",
     "docs": "Dokumentasi",
@@ -100,6 +103,7 @@
     "tryoutGradingDescription": "Nilai dan tinjau jawaban tryout siswa.",
     "tryoutGradingDescriptionWithCourse": "Nilai dan tinjau jawaban tryout siswa untuk {course}.",
     "liveQuizDescription": "Selenggarakan kuis langsung untuk kelas {courseId}.",
+    "courseLiveQuiz": "Kuis langsung untuk {course}",
     "studentAttempts": "Percobaan siswa",
     "editQuiz": "Edit kuis",
     "createQuiz": "Buat kuis baru",

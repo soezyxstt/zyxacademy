@@ -67,13 +67,13 @@ export function studyMarkdown(
 }
 
 export function presentFlashcard<T extends { front: string; back: string; explanation: string | null; translations?: StudyTranslations<"front" | "back" | "explanation"> | null }>(
-  { translations, ...card }: T,
+  { translations, front, back, explanation, ...card }: T,
   locale: Locale,
 ) {
   return {
     ...card,
-    front: studyMarkdown(locale, card.front, translations, "front"),
-    back: studyMarkdown(locale, card.back, translations, "back"),
-    explanation: studyMarkdown(locale, card.explanation ?? "", translations, "explanation") || card.explanation,
+    front: studyMarkdown(locale, front, translations, "front"),
+    back: studyMarkdown(locale, back, translations, "back"),
+    explanation: studyMarkdown(locale, explanation ?? "", translations, "explanation") || explanation,
   };
 }

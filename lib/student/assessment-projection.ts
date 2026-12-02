@@ -1,4 +1,5 @@
 import { localizeAssessmentQuestion } from "@/lib/asesmen/english";
+import { optionAnswerIndices } from "@/lib/asesmen/attempt";
 import type { Locale } from "@/lib/i18n/locale";
 import type { Answer, Answers, AssessmentQuestion, Availability, ReviewedQuestion, TryoutAnswer } from "@/packages/native-parity/student/assessment/contract";
 import { checkAnswerCorrectness, questionAnswerType } from "@/lib/gamification/question-grading";
@@ -53,15 +54,6 @@ function numberArray(value: unknown): number[] {
   return Array.isArray(parsed) ? parsed.filter((entry): entry is number => typeof entry === "number" && Number.isSafeInteger(entry) && entry >= 0) : [];
 }
 
-function optionIndices(value: unknown, stableIds: unknown): number[] {
-  if (typeof value === "number") return numberArray([value]);
-  if (typeof value === "string" && Array.isArray(stableIds)) return numberArray([stableIds.indexOf(value)]);
-  if (Array.isArray(value) && Array.isArray(stableIds) && value.every((id) => typeof id === "string")) {
-    return numberArray(value.map((id) => stableIds.indexOf(id)));
-  }
-  return numberArray(value);
-}
-
 export function readQuizAnswers(snapshot: unknown, rows: readonly Record<string, unknown>[]): Answers {
   const answers = objectRecord(snapshot);
   return Object.fromEntries(rows.flatMap((row): [string, Answer][] => {
@@ -81,7 +73,7 @@ export function readQuizAnswers(snapshot: unknown, rows: readonly Record<string,
     }
     if (question.type === "short_answer" && typeof value === "string") return [[question.id, value]];
     if (question.type === "multiple_choice" || question.type === "multiple_choices") {
-      const indices = optionIndices(value, row.stable_option_ids ?? row.stableOptionIds).filter((i) => i < question.options.length);
+      const indices = optionAnswerIndices(value, row.stable_option_ids ?? row.stableOptionIds).filter((i) => i < question.options.length);
       if (indices.length) return [[question.id, question.type === "multiple_choice" ? indices[0] : indices]];
     }
     return [];
@@ -115,10 +107,10 @@ export function reviewQuizQuestion(source: Record<string, unknown>, submitted: u
   const question = projectQuestion(raw);
   const choice = question.type === "multiple_choice" || question.type === "multiple_choices";
   const file = quizReviewAttachment(question, submitted);
-  const selected = choice ? optionLabels(question.options, optionIndices(submitted, raw.stable_option_ids ?? raw.stableOptionIds))
+  const selected = choice ? optionLabels(question.options, optionAnswerIndices(submitted, raw.stable_option_ids ?? raw.stableOptionIds))
     : file ? textLabel(objectRecord(submitted).text) : textLabel(submitted);
   const expected = choice
-    ? optionLabels(question.options, optionIndices(raw.correct_indices ?? raw.correctIndices ?? raw.correctIndex, undefined))
+    ? optionLabels(question.options, optionAnswerIndices(decoded(raw.correct_indices ?? raw.correctIndices ?? raw.correctIndex)))
     : textAnswers(raw.acceptable_answers ?? raw.acceptableAnswers);
   return {
     ...question, selected, expected,
@@ -132,8 +124,8 @@ export function reviewTryoutQuestion(source: Record<string, unknown>, submitted:
   const raw = localizeAssessmentQuestion(source, locale);
   const ans = objectRecord(submitted);
   const question = projectQuestion(raw);
-  const submittedIndices = optionIndices(ans.index ?? ans.indices, undefined);
-  const expectedIndices = optionIndices(raw.correctIndex ?? raw.correctIndices, undefined);
+  const submittedIndices = optionAnswerIndices(decoded(ans.index ?? ans.indices));
+  const expectedIndices = optionAnswerIndices(decoded(raw.correctIndex ?? raw.correctIndices));
   const choice = question.type === "multiple_choice" || question.type === "multiple_choices";
   const accepted = decoded(raw.acceptableAnswers);
   const value = typeof ans.text === "string" ? ans.text.trim().toLowerCase() : "";

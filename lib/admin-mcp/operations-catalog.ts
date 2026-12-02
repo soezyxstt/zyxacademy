@@ -106,11 +106,25 @@ export const operationsCatalog = [
     "reason": "The native Admin document editor requests a course-scoped metadata suggestion through the existing academic document standardizer. An explicit save applies the draft under the existing revision and session checks. MCP materials.update_metadata retains its registered scope and consent."
   },
   {
+    "source": "app/api/live/join/route.ts",
+    "actions": ["POST"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "Web learners join an enrolled course room with a session code and receive a signed participant token carrying their presentation language."
+  },
+  {
+    "source": "app/api/live/sessions/route.ts",
+    "actions": ["GET", "POST"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "Web tutor hosting uses an active course assignment, a published quiz or coding problem and a signed room token with the Tutor's presentation language."
+  },
+  {
     "source": "app/api/native/student/learning/live/route.ts",
     "actions": ["POST"],
     "tools": [],
     "status": "excluded",
-    "reason": "Joining a live room requires an interactive Student session, an active course enrollment and a valid room code. The short-lived token is specific to the learner and room. Tutor hosting remains independently authorized."
+    "reason": "Joining a live room requires an interactive Student session, an active course enrollment and a valid room code. The short-lived token binds the learner, room and presentation language. Tutor hosting remains independently authorized."
   },
   {
     "source": "app/api/admin/course-materials/batch/check-duplicates/route.ts",
@@ -334,7 +348,7 @@ export const operationsCatalog = [
     "actions": ["GET", "POST"],
     "tools": [],
     "status": "excluded",
-    "reason": "Live quiz hosting requires a verified Tutor session, active course assignment and current room ownership. HTTPS commands use the web live room service and host state uses its signed realtime socket. Ad hoc Python sessions use a published course problem version and the same web timing, hints and scoring. These are interactive Tutor operations outside MCP."
+    "reason": "Live quiz hosting requires a verified Tutor session, active course assignment and current room ownership. HTTPS commands use the web live room service and host state uses its signed realtime socket with the Tutor's presentation language. Ad hoc Python sessions use a published course problem version and the same web timing, hints and scoring. These are interactive Tutor operations outside MCP."
   },
   {
     "source": "app/api/native/course-videos/[role]/[courseId]/route.ts",
@@ -398,6 +412,13 @@ export const operationsCatalog = [
     "tools": [],
     "status": "excluded",
     "reason": "Admin hard deletion checks the live session, exact group or token association, observed revision and confirmed impact. Enrollment access keeps its existing independent lifecycle. MCP tokens.revoke retains expiry semantics and group or token hard deletion remains an administrative app operation."
+  },
+  {
+    "source": "app/api/admin/bundles/product/[id]/route.ts",
+    "actions": ["PATCH"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "The interactive Product review editor changes the English title of an admitted standalone V2 assessment blueprint under the active Admin session and exact target revision. Published archive intake and revision tools retain their registered contracts."
   },
   {
     "source": "app/api/admin/bundles/product/[id]/solution-review/route.ts",
@@ -628,7 +649,7 @@ export const operationsCatalog = [
     "actions": ["pickDocument", "shareDocument", "shareAuthorizedDownload"],
     "tools": [],
     "status": "excluded",
-    "reason": "The signed-in user selects a local document or downloads using an existing authorized route. Student Diktat PDF downloads use the learner's verified session and the existing download permission. The OS sheet controls sharing on the device. MCP authorization and publication are independent."
+    "reason": "The signed-in user selects a local document or downloads using an existing authorized route. Student Diktat PDF downloads use the learner's verified session and the existing download permission. English downloads check the specific published artifact and signed evidence. The OS sheet controls sharing on the device. MCP authorization and publication are independent."
   },
   {
     "source": "apps/mobile-native/device/audio-controller.ts",
@@ -1296,7 +1317,7 @@ export const operationsCatalog = [
       "videos.update"
     ],
     "status": "partial",
-    "reason": "Course and chapter metadata and uploaded PDF titles share English fields with the existing MCP tools. Direct legacy document translation uses the signed-in Admin workspace. Reviewed product translations use the authoring revision workflow."
+    "reason": "Course and chapter metadata and uploaded PDF titles share English fields with the existing MCP tools. Direct document translation in the signed-in Admin workspace includes the English title of a structured Article's current record. Archived Product translations use the authoring revision workflow."
   },
   {
     "source": "app/(admin)/admin/(academic)/courses/flashcard-actions.ts",

@@ -1,11 +1,14 @@
 import { renderKatexToString } from "@/lib/math/katex-render";
 import { splitScientificText } from "@/lib/math/text-segments";
+import enLearningMessages from "../../messages/en/learning.json" with { type: "json" };
+import idLearningMessages from "../../messages/id/learning.json" with { type: "json" };
+import type { DiktatPrintLanguage } from "./diktat-print-presentation";
 import { sceneValue, sceneVisible, type InteractiveSceneSpec, type SceneShape, type SceneState } from "./interactive-scene";
 
 const colors = { foreground: "#1e293b", primary: "#164e87", muted: "#475569", success: "#146b43", warning: "#854d0e", destructive: "#991b1b" };
 const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#x27;");
 
-export function renderDiktatSceneSvg(spec: InteractiveSceneSpec, state: SceneState): string {
+export function renderDiktatSceneSvg(spec: InteractiveSceneSpec, state: SceneState, language: DiktatPrintLanguage = "id"): string {
   const n = (value: number | string) => sceneValue(value, state);
   const width = spec.viewBox.width / 250;
   const fontSize = spec.viewBox.width / 455 * 13;
@@ -48,6 +51,7 @@ export function renderDiktatSceneSvg(spec: InteractiveSceneSpec, state: SceneSta
     const viewBox = [spec.viewBox.x, spec.viewBox.y, spec.viewBox.width, spec.viewBox.height].map(Number).join(" ");
     return `<svg viewBox="${viewBox}" class="block h-auto w-full" style="width:100%;height:auto;overflow:hidden" role="group" aria-label="${escape(spec.label)}"><title>${escape(spec.label)}</title><desc>${escape(spec.description)}</desc>${spec.shapes.map(draw).join("")}</svg>`;
   } catch {
-    return `<p role="status" class="text-body-sm text-muted-foreground">Keadaan ini tidak dapat ditampilkan. ${escape(spec.description)} Ubah nilai atau reset.</p>`;
+    const { geometryUnavailable, resetGeometry } = (language === "en" ? enLearningMessages : idLearningMessages).visualControls;
+    return `<p role="status" class="text-body-sm text-muted-foreground">${escape(geometryUnavailable)} ${escape(spec.description)} ${escape(resetGeometry)}</p>`;
   }
 }

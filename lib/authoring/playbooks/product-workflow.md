@@ -15,6 +15,8 @@ Organize each example according to its problem type and discipline: preserve rel
 
 Author new learning Products in Indonesian and English by default. Keep Indonesian in the canonical fields and put English under `translations.en` on the node that owns the corresponding prose. Inspect `productBundle.languageAuthoring` and the exact checksum-pinned Product schemas for supported nodes. Translate the title, instructional content, captions where supported, and flashcard or solution prose. Each omitted field falls back to Indonesian. After typed staging, inspect the advisory englishCoverage result and patch missing text on the returned draft. Use one identity and release for both languages, preserving formulas, labels that bind interactions, answer keys, source references and dependencies.
 
+Translate visual labels, captions and accessible fallbacks only where the live visual schema allows `translations.en`. Keep mathematical notation and code unchanged. The `pdf` plan creates a separate English target for a structured Diktat with authored printable English text. Check both editions in the same signed plan before publication.
+
 ## Existing-content revisions, V3 and later
 
 Use the flexible revision tools advertised by the current workflow contract for existing learning Product V3/V4/V5 and Idea V3. Idea V2 supports English presentation edits through the same tools and keeps its profile.

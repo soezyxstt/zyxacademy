@@ -514,7 +514,14 @@ async function insertArticle(tx: Tx, product: Extract<ProductEntity, { productTy
       values.creatorId = existing.creatorId;
       values.curatorId = existing.curatorId;
     }
-    const { publishedAt: _publishedAt, createdAt: _createdAt, updatedAt: _updatedAt, ...articleProjection } = values;
+    const { publishedAt: _publishedAt, createdAt: _createdAt, updatedAt: _updatedAt, translations: authoredTranslations, ...articleProjection } = values;
+    const { translations: liveTranslations, ...liveArticle } = existing;
+    const { title: _authoredTitle, ...authoredTranslatedFields } = authoredTranslations?.en ?? {};
+    const { title: _liveTitle, ...liveTranslatedFields } = liveTranslations?.en ?? {};
+    // The course editor can update the English title of this exact structured
+    // version. Its owners still attest the immutable authored Product above.
+    const matchingTranslations = values.structureStatus === "structured"
+      ? equal(liveTranslatedFields, authoredTranslatedFields) : equal(liveTranslations, authoredTranslations);
     const existingIdeas = await tx.select({ id: artikelIde.id, artikelId: artikelIde.artikelId, ideId: artikelIde.ideId, weight: artikelIde.weight }).from(artikelIde).where(eq(artikelIde.artikelId, articleId));
     const existingSections = await tx.select({ id: bagianArtikel.id, artikelId: bagianArtikel.artikelId, bagianPembelajaranId: bagianArtikel.bagianPembelajaranId, parentSectionId: bagianArtikel.parentSectionId, sectionKey: bagianArtikel.sectionKey, sectionKind: bagianArtikel.sectionKind, slug: bagianArtikel.slug, title: bagianArtikel.title, translations: bagianArtikel.translations, learningObjective: bagianArtikel.learningObjective, orderIndex: bagianArtikel.orderIndex, estimatedReadingMinutes: bagianArtikel.estimatedReadingMinutes, version: bagianArtikel.version, status: bagianArtikel.status }).from(bagianArtikel).where(eq(bagianArtikel.artikelId, articleId));
     const existingBlocks = await tx.select({ id: blokArtikel.id, artikelId: blokArtikel.artikelId, bagianArtikelId: blokArtikel.bagianArtikelId, blockKey: blokArtikel.blockKey, blockType: blokArtikel.blockType, title: blokArtikel.title, translations: blokArtikel.translations, orderIndex: blokArtikel.orderIndex, content: blokArtikel.content, version: blokArtikel.version, generationHash: blokArtikel.generationHash, status: blokArtikel.status }).from(blokArtikel).where(eq(blokArtikel.artikelId, articleId));
@@ -526,7 +533,7 @@ async function insertArticle(tx: Tx, product: Extract<ProductEntity, { productTy
     }
     const sections = allSectionValues.map(({ createdAt: _created, updatedAt: _updated, ...section }) => section);
     const blocks = blockValues.map(({ createdAt: _created, updatedAt: _updated, ...block }) => block);
-    if (!equal(existing, articleProjection) || !equal(sortedById(existingIdeas), sortedById(articleIdeaValues)) || !equal(sortedById(existingSections), sortedById(sections)) || !equal(sortedById(existingBlocks), sortedById(blocks)) || !equal(sortedById(existingBlockIdeas), sortedById(blockIdeaValues)) || !equal(sortedById(existingBlockSources), sortedById(blockSourceValues))) throw new Error(`PRODUCT_BUNDLE_VERSION_CONFLICT:${product.id}`);
+    if (!equal(liveArticle, articleProjection) || !matchingTranslations || !equal(sortedById(existingIdeas), sortedById(articleIdeaValues)) || !equal(sortedById(existingSections), sortedById(sections)) || !equal(sortedById(existingBlocks), sortedById(blocks)) || !equal(sortedById(existingBlockIdeas), sortedById(blockIdeaValues)) || !equal(sortedById(existingBlockSources), sortedById(blockSourceValues))) throw new Error(`PRODUCT_BUNDLE_VERSION_CONFLICT:${product.id}`);
     return;
   }
 

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { splitScientificText } from "../math/text-segments";
 import { inspectPayloadSecurity } from "./visual-payload-security";
 
-const presentationText = z.string().trim().min(1).refine((value) =>
+export const englishPresentationText = z.string().trim().min(1).refine((value) =>
   inspectPayloadSecurity(value).safe
   && !/<!--\s*(?:__ZYX_|visual:)|(?:`{3,}|~{3,})\s*zyx-visual\b|!\s*\[|data:|<\s*\/?(?:img|picture|audio|video|source|style)\b/i.test(value),
   "English presentation must use safe text or Markdown without embedded assets or payloads");
@@ -19,7 +19,7 @@ export type EnglishPresentationField = (typeof englishPresentationFields)[number
 const presentationFieldSet = new Set<string>(englishPresentationFields);
 
 export function englishPresentationSchema<const Field extends EnglishPresentationField>(...fields: Field[]) {
-  const shape = Object.fromEntries(fields.map((field) => [field, presentationText.optional()])) as Record<Field, z.ZodOptional<typeof presentationText>>;
+  const shape = Object.fromEntries(fields.map((field) => [field, englishPresentationText.optional()])) as Record<Field, z.ZodOptional<typeof englishPresentationText>>;
   return z.object({ en: z.object(shape).strict().refine((value) => Object.values(value).some((text) => text !== undefined), "Supply at least one English field") }).strict().optional();
 }
 
@@ -70,7 +70,7 @@ export function localizeContentPresentation<T>(value: T, locale: string): T {
   if (locale === "en" && english) {
     for (const [key, field] of Object.entries(english)) {
       if (!presentationFieldSet.has(key) || (canonical[key] != null && typeof canonical[key] !== "string")) continue;
-      const parsed = presentationText.safeParse(field);
+      const parsed = englishPresentationText.safeParse(field);
       if (parsed.success) localized[key] = parsed.data;
     }
   }

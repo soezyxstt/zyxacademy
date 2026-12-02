@@ -10,6 +10,7 @@ import { buildDiktatVisualSnapshot, renderDiktatStaticVisual } from "@/lib/mater
 import { renderDiktatSceneSvg } from "@/lib/materials/diktat-scene-svg";
 import { sanitizeDemoArticle, sanitizeDemoMarkdown } from "@/lib/demo/public-content-sanitizer";
 import type { PublicArticleReadModel } from "@/lib/articles/structured-read-model";
+import enLearningMessages from "@/messages/en/learning.json";
 import { machine, motion } from "../visual/fixtures/interactive-scene-data";
 
 const payload = {
@@ -49,12 +50,13 @@ describe("bounded interactive scenes", () => {
         { type: "text", x: 1, y: 2, text: String.raw`A & $\theta$ < ${"`code`"} $\rule{1000000em}{1000000em}$`, value: "t" },
         { type: "text", x: 1, y: 2, text: "hidden", visibleWhen: { left: "t", op: "gt", right: 1 } },
       ],
-    }, { ...payload, shapes: [{ type: "circle", cx: "1/(t-1)", cy: 10, r: 3 }] }];
+    }, { ...payload, description: `A & B < C`, shapes: [{ type: "circle", cx: "1/(t-1)", cy: 10, r: 3 }] }];
     for (const input of specimens) {
       const spec = visualSpecSchema.parse(input);
       if (spec.kind !== "interactive_scene") throw new Error("kind");
       for (const state of [initialSceneState(spec), setSceneParameter(spec, initialSceneState(spec), "t", 1)]) {
         expect(renderDiktatSceneSvg(spec, state)).toBe(renderToStaticMarkup(<SceneSvg spec={spec} state={state} printable />));
+        expect(renderDiktatSceneSvg(spec, state, "en")).toBe(renderToStaticMarkup(<SceneSvg spec={spec} state={state} printable labels={enLearningMessages.visualControls} />));
       }
     }
   });

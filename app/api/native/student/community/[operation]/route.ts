@@ -12,6 +12,7 @@ import { getEquippedZyraAppearance } from "@/lib/gamification/queries";
 import { resolveAuthBaseUrl } from "@/lib/auth-site-url";
 import { EXPO_STAGING_SCHEME, normalizeCalendarLinkScheme } from "@/lib/native/expo-auth-config";
 import { studentCalendarPath } from "@/packages/student-community/calendar-link";
+import { normalizeLocale } from "@/lib/i18n/locale";
 import { saveUserLocalePreference } from "@/lib/i18n/preferences";
 import { changeReward } from "@/app/(student)/achievements/actions";
 import { submitStudentFeedbackAction } from "@/app/(student)/feedback/actions";
@@ -164,7 +165,13 @@ export async function POST(request: Request, { params }: Context) {
         const { id, name } = z.strictObject({ id: identifier, name: z.string().trim().min(1).max(80) }).parse(body);
         return json(await renameStudentGroup(id, name));
       }
-      case "schedule": return json(await runNativeScheduleAction(body));
+      case "schedule": {
+        const result = await runNativeScheduleAction(body);
+        if (!result.success && "error" in result && result.error) {
+          return json({ ...result, localizedError: result.error });
+        }
+        return json(result);
+      }
       case "discussion":
         await requireLearnerDiscussionActor(userId);
         return json(await runNativeDiscussionAction(body));
@@ -180,7 +187,8 @@ export async function POST(request: Request, { params }: Context) {
         if (!nativeScheme || (nativeScheme === EXPO_STAGING_SCHEME && !studentCalendarPath(path))) {
           return json({ code: "invalid" }, 400);
         }
-        return json(await connectGoogleCalendar(path, { nativeScheme, linkState }));
+        const locale = normalizeLocale(request.headers.get("accept-language")) ?? undefined;
+        return json(await connectGoogleCalendar(path, { nativeScheme, linkState, locale }));
       }
       case "reward": {
         await requireStudentGamificationAccess();

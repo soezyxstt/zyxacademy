@@ -5,6 +5,7 @@ mock.module("server-only", () => ({}));
 
 mock.module("next/headers", () => ({
   headers: async () => new Headers(),
+  cookies: async () => ({ get: () => undefined }),
 }));
 
 const { resolveCourseAccess } = await import("@/lib/student/course-access");

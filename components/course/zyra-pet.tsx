@@ -11,14 +11,14 @@ export function ZyraPet({ state, className }: { state: ZyraPetState; className?:
   const safeState = ZyraPetStateSchema.parse(state);
   const status = t(safeState);
   return (
-    <div className={cn("relative flex items-center justify-center", className)} aria-label={status}>
+    <div className={cn("relative flex items-center justify-center", className)}>
       <div className={cn(
         "relative flex size-20 items-center justify-center",
         safeState === "quota_resting" && "text-status-warning",
         safeState === "error" && "text-status-error",
         safeState === "success" && "text-status-success",
       )}>
-        <ZyraCosmeticAvatar size={80} />
+        <ZyraCosmeticAvatar size={80} name={status} />
       </div>
       <span className="sr-only" aria-live="polite">{status}</span>
     </div>

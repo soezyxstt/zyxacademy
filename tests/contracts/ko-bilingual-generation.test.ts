@@ -68,7 +68,7 @@ test("real KO generator validates the provider shape and keeps English options a
       expect(Number.isInteger(correct)).toBe(true);
       text = JSON.stringify({ solvedOptionIndex: calls.length === 2 ? (correct + 1) % 4 : correct, solverConfidence: 0.99, reasoningSummary: "Checked the possible definitions." });
     }
-    return { response: { text, finishReason: "STOP" }, modelUsed: "fixture" };
+    return { response: { text, finishReason: "STOP" }, modelUsed: "fixture", viaGateway: true };
   });
 
   const result = await generateQuestionsForKO(ko.id, false, "tutor");
@@ -115,7 +115,7 @@ test("invalid or truncated question responses never touch the question transacti
     { text: JSON.stringify({ ...bilingualQuestion, options: bilingualQuestion.options.map(option => ({ ...option, englishText: "Duplicate" })) }), finishReason: "STOP" },
     { text: JSON.stringify({ ...bilingualQuestion, options: bilingualQuestion.options.map(option => ({ ...option, id: "opt_0" })) }), finishReason: "STOP" },
   ]) {
-    fake.mockResolvedValue({ response, modelUsed: "fixture" });
+    fake.mockResolvedValue({ response, modelUsed: "fixture", viaGateway: true });
     expect((await generateQuestionsForKO(ko.id, false, "tutor")).insertedCount).toBe(0);
   }
   expect(transaction).not.toHaveBeenCalled();
@@ -124,7 +124,7 @@ test("invalid or truncated question responses never touch the question transacti
 test("real and mock flashcard generation persist one localized row per card and retire old cards", async () => {
   const { writes } = setupDatabase();
   const cards = buildMockGeneratedFlashcards(ko);
-  const fake = spyOn(provider, "generateContentWithFallback").mockResolvedValue({ response: { text: JSON.stringify(cards), finishReason: "STOP" }, modelUsed: "fixture" });
+  const fake = spyOn(provider, "generateContentWithFallback").mockResolvedValue({ response: { text: JSON.stringify(cards), finishReason: "STOP" }, modelUsed: "fixture", viaGateway: true });
   delete process.env.MOCK_GEMINI;
   expect(await generateFlashcardsForChapter(ko.chapterId, "tutor")).toBe(cards.length);
   expect(fake).toHaveBeenCalledWith(expect.objectContaining({ config: expect.objectContaining({ responseSchema: generatedFlashcardResponseSchema }) }));
@@ -150,7 +150,7 @@ test("incomplete flashcard payloads leave the existing set untouched", async () 
     { text: JSON.stringify([{ ...card, explanation: "Petunjuk." }]), finishReason: "STOP" },
     { text: JSON.stringify([{ ...card, koId: "another-ko" }]), finishReason: "STOP" },
   ]) {
-    fake.mockResolvedValue({ response, modelUsed: "fixture" });
+    fake.mockResolvedValue({ response, modelUsed: "fixture", viaGateway: true });
     await expect(generateFlashcardsForChapter(ko.chapterId, "tutor")).rejects.toThrow();
   }
   expect(transaction).not.toHaveBeenCalled();
@@ -162,8 +162,8 @@ test("a failed later flashcard batch leaves all prior cards active", async () =>
   const kos = Array.from({ length: 5 }, (_, index) => ({ ...ko, id: `ko-${index}` }));
   const { transaction } = setupDatabase(kos);
   const fake = spyOn(provider, "generateContentWithFallback")
-    .mockResolvedValueOnce({ modelUsed: "fixture", response: { text: JSON.stringify(kos.slice(0, 4).flatMap(buildMockGeneratedFlashcards)), finishReason: "STOP" } })
-    .mockResolvedValueOnce({ modelUsed: "fixture", response: { text: JSON.stringify(buildMockGeneratedFlashcards(kos[4])), finishReason: "MAX_TOKENS" } });
+    .mockResolvedValueOnce({ modelUsed: "fixture", viaGateway: true, response: { text: JSON.stringify(kos.slice(0, 4).flatMap(buildMockGeneratedFlashcards)), finishReason: "STOP" } })
+    .mockResolvedValueOnce({ modelUsed: "fixture", viaGateway: true, response: { text: JSON.stringify(buildMockGeneratedFlashcards(kos[4])), finishReason: "MAX_TOKENS" } });
   await expect(generateFlashcardsForChapter(ko.chapterId, "tutor")).rejects.toThrow("did not complete");
   expect(fake).toHaveBeenCalledTimes(2);
   expect(transaction).not.toHaveBeenCalled();

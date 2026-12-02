@@ -36,8 +36,14 @@ describe("Free dashboard and Zyra surface contract", () => {
     expect(drawer).toContain("caps.imageInput && activeMode === \"chat\" && advancedModesEnabled");
     expect(drawer).toContain("if (!advancedModesEnabled) return;");
     expect(drawer).toContain("advancedModesEnabled && caps.explain");
-    expect(drawer).toContain("Paket Free hanya mendukung pertanyaan teks.");
-    expect(drawer).toContain("Buka fitur lengkap");
+    expect(drawer).toContain('t("tutorDrawer.freeTextOnly")');
+    expect(drawer).toContain('t("tutorDrawer.fullFeatures")');
+    const id = JSON.parse(source("messages/id/studentCourse.json")).tutorDrawer;
+    const en = JSON.parse(source("messages/en/studentCourse.json")).tutorDrawer;
+    expect(id.freeTextOnly).toBe("Paket Free hanya mendukung pertanyaan teks.");
+    expect(id.fullFeatures).toBe("Buka semua fitur");
+    expect(en.freeTextOnly).toBe("The Free plan supports text questions only.");
+    expect(en.fullFeatures).toBe("View all features");
   });
 
   test("preserves the original query when redirecting to sign in", () => {

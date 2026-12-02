@@ -4,6 +4,7 @@ import { groupMembers } from "@/db/schema";
 import { resolveCourseIdentity } from "@/lib/admin/course-identity";
 import { sendOptionalEmail } from "@/lib/email-preferences/send";
 import { renderScheduleEventEmail } from "@/lib/notifications/email-templates";
+import { scheduleNotificationWeekday } from "@/lib/notifications/schedule-presentation";
 import { sendToMany } from "@/lib/notifications/send";
 import { tutorScheduleMovedPayload, tutorTicketDecisionPayload, tutorTicketMessagePayload } from "@/lib/notifications/templates";
 
@@ -33,7 +34,7 @@ export async function notifyTutorTicketDecision(ticket: Ticket & { type: "resche
               render: (locale) => {
                 const isEn = locale === "en";
                 const typeLabel = ticket.type === "reschedule"
-                  ? "Reschedule"
+                  ? isEn ? "Reschedule" : "Perubahan jadwal"
                   : isEn ? "Cancellation" : "Pembatalan";
                 const decisionLabel = decision === "approved"
                   ? isEn ? "approved" : "disetujui"
@@ -118,7 +119,7 @@ export async function notifyTutorSessionMove(booking: Ticket, targetSlot: { dayO
                       ? "Your tutor moved a scheduled tutorial session to a new slot."
                       : "Pengajar memindahkan sesi tutorial ke slot baru.",
                   details: [
-                    { label: locale === "en" ? "Day" : "Hari", value: targetSlot.dayOfWeek },
+                    { label: locale === "en" ? "Day" : "Hari", value: scheduleNotificationWeekday(targetSessionDateIso, targetSlot.dayOfWeek, locale) },
                     { label: locale === "en" ? "Date" : "Tanggal", value: targetSessionDateIso },
                     { label: locale === "en" ? "Time" : "Waktu", value: `${targetSlot.startTime} - ${targetSlot.endTime} WIB` },
                   ],

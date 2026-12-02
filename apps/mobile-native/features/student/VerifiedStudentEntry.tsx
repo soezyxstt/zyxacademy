@@ -175,7 +175,7 @@ export function VerifiedStudentEntry({ offlineLocale, openOfflineMaterial, ...pr
     } catch { showExternalError(); }
   }
   const calendarLink = (Platform.OS === "android" || Platform.OS === "ios") && ["/calendar", "/dashboard/schedule"].includes(props.path.split(/[?#]/, 1)[0])
-    ? bindCalendarLink(transport, { current: isTargetCurrent, nonce: randomUUID, open: openBrowserAsync }) : undefined;
+    ? bindCalendarLink(transport, { current: isTargetCurrent, nonce: randomUUID, open: openBrowserAsync, locale }) : undefined;
   const openBrowserNotifications = studentBrowserNotificationsAction({
     origin,
     platform: Platform.OS,

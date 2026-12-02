@@ -180,7 +180,7 @@ export function renderDiktatStaticVisual(input: VisualSpec, assets: DiktatSource
     content = svg(drawing, 330) + [...geometry.segments, ...geometry.circles, ...geometry.polygons].filter(shape => shape.labelLatex).map(shape => `<p>${escape(shape.id)}: ${math(shape.labelLatex!)}</p>`).join("");
   } else if (visual.kind === "interactive_scene") {
     const state = initialSceneState(visual);
-    content = renderDiktatSceneSvg(visual, state) + visual.outputs.map(output => {
+    content = renderDiktatSceneSvg(visual, state, options.language) + visual.outputs.map(output => {
       let result: string; try { result = String(Number(sceneValue(output.value, state).toPrecision(6))); } catch { result = options.language === "en" ? "Unavailable" : "tidak tersedia"; }
       return `<p>${prose(output.label)}: ${escape(result)}${output.unit ? ` ${escape(output.unit)}` : ""}</p>`;
     }).join("") + renderProse(visual.staticFallback.summary) + renderProse(visual.staticFallback.content);

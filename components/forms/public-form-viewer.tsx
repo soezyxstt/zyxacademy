@@ -80,7 +80,6 @@ interface FormPayload {
   questions: QuestionItem[];
   settings?: {
     customSuccessMessage?: string;
-    closedMessage?: string;
     collectEmail?: "none" | "input" | "verified";
     requireLogin?: boolean;
     displayMode?: FormDisplayMode;
@@ -155,6 +154,7 @@ export function PublicFormViewer({
   const [zoomImageUri, setZoomImageUri] = useState<{ url: string; title: string } | null>(null);
 
   const [isClosed, setIsClosed] = useState(false);
+  const [formRefresh, setFormRefresh] = useState(0);
   const [closure, setClosure] = useState<FormClosure | null>(null);
   const [closedReason, setClosedReason] = useState<string | null>(null);
   const [loginRequired, setLoginRequired] = useState(false);
@@ -232,7 +232,7 @@ export function PublicFormViewer({
     const controller = new AbortController();
     void fetchForm(controller.signal);
     return () => controller.abort();
-  }, [isPreview, previewForm, fetchForm]);
+  }, [isPreview, previewForm, fetchForm, formRefresh]);
 
   const collectEmail = form?.settings?.collectEmail || "none";
 
@@ -375,11 +375,11 @@ export function PublicFormViewer({
         setLoginRequired(true);
       } else if (res.status === 415) {
         toast.error(t("publicForm.fileInvalidFormat"));
+      } else if (res.status === 403 && data.code === "FORM_CLOSED") {
+        setIsClosed(true);
+        setFormRefresh((version) => version + 1);
       } else {
-        const authoredClosure = customFormMessage("closedMessage", form?.settings?.closedMessage);
-        toast.error(res.status === 403 && authoredClosure && data.error === authoredClosure
-          ? authoredClosure
-          : t("publicForm.uploadFailed"));
+        toast.error(t("publicForm.uploadFailed"));
       }
     } catch {
       toast.error(t("publicForm.uploadError"));

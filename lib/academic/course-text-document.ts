@@ -112,13 +112,19 @@ export async function writeCourseDocumentTranslation(tx: Tx, target: Translation
   if (!row || revisionOf(row) !== expectedRevision) return false;
   const body = translatableBody(row);
   const englishBody = translations?.en.contentMarkdown;
-  if (englishBody && (body === null || !validStudyMarkdownTranslation(body, englishBody))) return false;
+  if (englishBody !== undefined && (body === null || !validStudyMarkdownTranslation(body, englishBody))) return false;
 
   const { id, source, courseIds } = target;
   const now = new Date();
   if (source === "canonical-article" || source === "canonical-diktat") {
     const table = source === "canonical-article" ? artikel : diktatMateri;
-    const [result] = await tx.update(table).set({ translations, updatedAt: now })
+    let nextTranslations = translations;
+    if (source === "canonical-article" && "structured" in row && row.structured === "structured") {
+      const { title: _title, ...existingFields } = row.translations?.en ?? {};
+      const en = { ...existingFields, ...translations?.en };
+      nextTranslations = Object.keys(en).length ? { en } : null;
+    }
+    const [result] = await tx.update(table).set({ translations: nextTranslations, updatedAt: now })
       .where(and(eq(table.id, id), inArray(table.mataKuliahId, courseIds))).returning({ courseId: table.mataKuliahId });
     if (!result) return false;
     await recordOfflineChange(tx, { kind: source === "canonical-article" ? "article" : "diktat", courseId: result.courseId, resourceId: id, action: "upsert" });

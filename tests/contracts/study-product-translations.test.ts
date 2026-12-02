@@ -5,7 +5,7 @@ import {
 } from "@/db/schema";
 import { readCourseDocumentTranslation, writeCourseDocumentTranslation } from "@/lib/academic/course-text-document";
 import { resolveCanonicalReadingRevision } from "@/lib/student/canonical-reading-revision";
-import { createPostgresTestDb } from "../helpers/postgres";
+import { asAppTestTransaction, createPostgresTestDb } from "../helpers/postgres";
 
 const { testDb, client } = await createPostgresTestDb();
 afterAll(() => client.close());
@@ -37,11 +37,11 @@ test("direct translation keeps Indonesian body, exact ID, version and publicatio
   const edit = await readCourseDocumentTranslation(testDb, target);
   expect(edit?.canTranslateBody).toBe(true);
   const en = { en: { title: "Notes", contentMarkdown: "See the ![figure](/api/courses/study-course/figure)." } };
-  expect(await testDb.transaction(tx => writeCourseDocumentTranslation(tx, target, {
+  expect(await testDb.transaction(tx => writeCourseDocumentTranslation(asAppTestTransaction(tx), target, {
     en: { contentMarkdown: "See ![a different figure](/api/courses/foreign/figure)." },
   }, edit!.revision))).toBe(false);
-  expect(await testDb.transaction(tx => writeCourseDocumentTranslation(tx, target, en, edit!.revision))).toBe(true);
-  expect(await testDb.transaction(tx => writeCourseDocumentTranslation(tx, target, null, edit!.revision))).toBe(false);
+  expect(await testDb.transaction(tx => writeCourseDocumentTranslation(asAppTestTransaction(tx), target, en, edit!.revision))).toBe(true);
+  expect(await testDb.transaction(tx => writeCourseDocumentTranslation(asAppTestTransaction(tx), target, null, edit!.revision))).toBe(false);
   const [record] = await testDb.select().from(artikel).where(eq(artikel.id, legacy.id));
   expect(record.title).toBe(legacy.title);
   expect(record.contentMarkdown).toBe(canonicalMarkdown);

@@ -13,6 +13,9 @@
     "quickLinks": "Quick access"
   },
   "navigation": {
+    "courseSwitchTitle": "Choose a course",
+    "courseSwitchCurrent": "Choose a course ({title})",
+    "courseSwitchFallback": "Course",
     "dashboard": "Dashboard",
     "schedule": "Schedule",
     "docs": "Documentation",
@@ -100,6 +103,7 @@
     "tryoutGradingDescription": "Grade and review students' tryout answers.",
     "tryoutGradingDescriptionWithCourse": "Grade and review students' tryout answers for {course}.",
     "liveQuizDescription": "Host a live quiz for course {courseId}.",
+    "courseLiveQuiz": "Live quiz for {course}",
     "studentAttempts": "Student attempts",
     "editQuiz": "Edit quiz",
     "createQuiz": "Create a quiz",

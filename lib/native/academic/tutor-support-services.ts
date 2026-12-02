@@ -179,7 +179,7 @@ export const tutorSupportServices = {
     }
     const courseIds = Array.from(new Set([access.courseId, access.legacyCourseId, courseId].filter((id): id is string => Boolean(id))));
     const [templates, sessions, problems] = await Promise.all([
-      db.select({ id: quizTemplates.id, title: quizTemplates.title, category: quizTemplates.category, rules: quizTemplates.selectionRules })
+      db.select({ id: quizTemplates.id, title: quizTemplates.title, titleEn: quizTemplates.titleEn, category: quizTemplates.category, rules: quizTemplates.selectionRules })
         .from(quizTemplates)
         .where(and(inArray(quizTemplates.courseId, courseIds), eq(quizTemplates.status, "published")))
         .orderBy(desc(quizTemplates.createdAt)),
@@ -193,7 +193,7 @@ export const tutorSupportServices = {
       configured: true,
       codingProblems: problems.map(({ problemId, version, title }) => ({ problemId, version, title })),
       templates: templates.filter((template) => template.category !== "simulation" && !isTryout(template.rules))
-        .map(({ id, title }) => ({ id, title })),
+        .map(({ id, title, titleEn }) => ({ id, title, titleEn })),
       active: sessions.find((session) => session.state !== "ended") ?? null,
     };
   },
