@@ -172,30 +172,42 @@ export function inspectProductV4WebDocument() {
         const wrapper = label.localName === "foreignObject" ? label.firstElementChild : null;
         const box = (wrapper ?? label).getBoundingClientRect();
         if (wrapper) {
+          type Edges = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
           const edges = { left: box.left, top: box.top, right: box.right, bottom: box.bottom };
-          const include = (rect: DOMRect) => {
-            if (rect.width <= 0 || rect.height <= 0) return;
-            edges.left = Math.min(edges.left, rect.left);
-            edges.top = Math.min(edges.top, rect.top);
-            edges.right = Math.max(edges.right, rect.right);
-            edges.bottom = Math.max(edges.bottom, rect.bottom);
+          const include = (rect: DOMRect, clip: Edges) => {
+            const left = Math.max(rect.left, clip.left), right = Math.min(rect.right, clip.right);
+            const top = Math.max(rect.top, clip.top), bottom = Math.min(rect.bottom, clip.bottom);
+            if (left >= right || top >= bottom) return;
+            edges.left = Math.min(edges.left, left);
+            edges.top = Math.min(edges.top, top);
+            edges.right = Math.max(edges.right, right);
+            edges.bottom = Math.max(edges.bottom, bottom);
           };
-          // KaTeX lap commands can paint outside zero-width parents.
+          // Measure visible paint after KaTeX's inner clips, before the scene or label frame can clip it.
+          const clipsOverflow = /^(hidden|clip|scroll|auto)$/;
           const range = document.createRange();
-          const measure = (element: Element) => {
+          const measure = (element: Element, clip: Edges) => {
             if (element.matches(".katex-mathml, .sr-only, [hidden]")) return;
             const style = getComputedStyle(element);
             if (style.display === "none" || style.visibility !== "visible" || Number(style.opacity) === 0) return;
-            include(element.getBoundingClientRect());
+            const rect = element.getBoundingClientRect();
+            include(rect, clip);
+            const clipX = clipsOverflow.test(style.overflowX), clipY = clipsOverflow.test(style.overflowY);
+            const childClip = {
+              left: clipX ? Math.max(clip.left, rect.left) : clip.left,
+              right: clipX ? Math.min(clip.right, rect.right) : clip.right,
+              top: clipY ? Math.max(clip.top, rect.top) : clip.top,
+              bottom: clipY ? Math.min(clip.bottom, rect.bottom) : clip.bottom,
+            };
             for (const child of element.childNodes) {
-              if (child instanceof Element) measure(child);
+              if (child instanceof Element) measure(child, childClip);
               else if (child.nodeType === Node.TEXT_NODE && child.textContent?.trim()) {
                 range.selectNodeContents(child);
-                for (const rect of range.getClientRects()) include(rect);
+                for (const textRect of range.getClientRects()) include(textRect, childClip);
               }
             }
           };
-          measure(wrapper);
+          measure(wrapper, { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity });
           box.x = edges.left;
           box.y = edges.top;
           box.width = edges.right - edges.left;
@@ -209,6 +221,7 @@ export function inspectProductV4WebDocument() {
     if (clipped) issues.push("INTERACTIVE_SCENE_LABEL_CLIPPED");
     if (!labels.length) continue;
     const strokes = [...scene.querySelectorAll<SVGGeometryElement>("line, polyline, path")].flatMap(stroke => {
+      if (stroke.closest("[data-scene-label]")) return [];
       const style = getComputedStyle(stroke);
       const matrix = stroke.getScreenCTM();
       if (!matrix || !stroke.getClientRects().length || style.visibility !== "visible" ||

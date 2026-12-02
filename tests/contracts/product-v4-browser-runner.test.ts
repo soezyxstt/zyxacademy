@@ -50,7 +50,7 @@ test("scene verification waits for the mounted SVG and controls before capture o
 
 test("browser verification flags overlapping scene labels and line strokes", () => {
   const value = (coordinate: number) => ({ baseVal: { value: coordinate } });
-  const line = { localName: "line", getClientRects: () => [true], getScreenCTM: () => ({ a: 1, b: 0 }), x1: value(45), y1: value(27), x2: value(45), y2: value(204) };
+  const line = { localName: "line", closest: () => null, getClientRects: () => [true], getScreenCTM: () => ({ a: 1, b: 0 }), x1: value(45), y1: value(27), x2: value(45), y2: value(204) };
   const label = (left: number) => ({ getBoundingClientRect: () => ({ left, right: left + 9, top: 137, bottom: 152, width: 9, height: 15 }) });
   let labels = [label(43), label(47)];
   const scene = {

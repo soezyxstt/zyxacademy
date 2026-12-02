@@ -399,3 +399,23 @@ test("verifier detects left-edge KaTeX overhang outside an in-bounds wrapper", a
   expect((await page.evaluate(inspectProductV4WebDocument)).issues).toEqual(["INTERACTIVE_SCENE_LABEL_CLIPPED"]);
   expect(failures).toEqual([]);
 });
+
+for (const { latex, glyph, primitive } of [
+  { latex: String.raw`\sqrt{x}`, glyph: "square root", primitive: "path" },
+  { latex: String.raw`\overrightarrow{v}`, glyph: "vector arrow", primitive: "path" },
+  { latex: String.raw`\cancel{x}`, glyph: "cancellation stroke", primitive: "line" },
+]) {
+  test(`in-bounds KaTeX ${glyph} passes scene verification`, async ({ page }) => {
+    const failures = await boot(page, "en", true);
+    await waitForProductV4Visuals(page, [interactiveSceneSchema.parse(spacedScene)]);
+    const frame = page.locator("figure#spaced_scene foreignObject");
+    await frame.evaluate((element, html) => {
+      element.firstElementChild!.innerHTML = html;
+      element.setAttribute("x", "360");
+    }, renderKatexToString(latex, { trust: false }));
+    await page.evaluate(() => document.fonts.ready);
+    await expect(frame.locator(`.katex-html svg ${primitive}`).first()).toBeAttached();
+    expect((await page.evaluate(inspectProductV4WebDocument)).issues).toEqual([]);
+    expect(failures).toEqual([]);
+  });
+}
