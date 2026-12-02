@@ -22,31 +22,31 @@ The scan targets presentation sites. Runtime authored fields, option IDs, routes
 
 ## Source snapshots
 
-The base is the shared branch starting commit `16d3019f0`. The worktree sample was captured at 13:22 UTC while implementation was in progress. Re-run the report for the current checkout.
+The base is the shared branch starting commit `16d3019f0`. The worktree sample was captured at 14:04 UTC while implementation was in progress. Re-run the report for the current checkout.
 
 | Source area | Files in sample | Base copy candidates | Sample copy candidates | Sample review-only |
 | --- | ---: | ---: | ---: | ---: |
 | Public web | 27 | 36 | 3 | 0 |
 | Auth web | 10 | 0 | 0 | 0 |
-| Student web | 243 | 568 | 33 | 20 |
+| Student web | 244 | 568 | 33 | 20 |
 | Tutor web | 62 | 6 | 2 | 0 |
 | Admin web | 255 | 494 | 30 | 125 |
-| Shared web | 465 | 241 | 70 | 23 |
+| Shared web | 467 | 241 | 70 | 23 |
 | Expo | 733 | 2,490 | 105 | 0 |
 | Desktop | 3 | 1 | 0 | 15 |
 | Capacitor | 3 | 1 | 0 | 13 |
 | Native shared | 94 | 0 | 0 | 0 |
 | API handlers | 225 | 0 | 0 | 703 |
-| Server and logic | 1,319 | 0 | 0 | 176 |
-| Total | 3,439 | 3,837 | 243 | 1,075 |
+| Server and logic | 1,321 | 0 | 0 | 176 |
+| Total | 3,444 | 3,837 | 243 | 1,075 |
 
 The sample identified 5 accessibility candidates, 36 button candidates, 27 selector candidates, and 7 alert, toast or displayed state candidates.
 
 The checked-in baseline retains 243 existing matches. The sample added no new allowances. The focused locale and scanner suite passed 15 tests. A separate CLI mutation test added a select option, accessible name and button label to a temporary fixture. The scanner reported those three literals and exited 1.
 
-The current route tree contains 476 source modules. The inventory includes 146 pages, 226 handlers, 22 layouts, 78 loading modules and 4 other state modules.
+The current route tree contains 477 source modules. The inventory includes 146 pages, 226 handlers, 23 layouts, 78 loading modules and 4 other state modules.
 
-Route counts measure filesystem modules, including page, layout, loading and handler files for a single URL. They also include internal or alias routes and say nothing about which data makes a branch reachable. The old and new route inventories share 276 exact source paths. The 31 historical paths absent from the current list include moved routes such as Admin course-scoped Products. The 200 current paths absent from the historical list include 77 additional loading modules, native/server handlers, and routes outside the original selection.
+Route counts measure filesystem modules, including page, layout, loading and handler files for a single URL. They also include internal or alias routes and say nothing about which data makes a branch reachable. The old and new route inventories share 276 exact source paths. The 31 historical paths absent from the current list include moved routes such as Admin course-scoped Products. The 201 current paths absent from the historical list include 77 additional loading modules, native/server handlers, and routes outside the original selection.
 
 ## Reviewed source findings
 

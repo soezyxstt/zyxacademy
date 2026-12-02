@@ -8458,7 +8458,7 @@
   },
   "current_source_audit": {
     "date": "2026-12-02",
-    "worktree_sample_utc": "13:22",
+    "worktree_sample_utc": "14:04",
     "audit": "docs/audit/bilingual-localization-2026-12-02.md",
     "report_command": "bun scripts/check-i18n-coverage.ts --json",
     "snapshot_baseline_ref": "16d3019f006c9c86c82dca9f0d164572a6518421",
@@ -8614,7 +8614,7 @@
           "needsConsumptionReview": 0
         },
         "server-and-logic": {
-          "files": 1319,
+          "files": 1321,
           "withFindings": 45,
           "candidates": 0,
           "needsConsumptionReview": 176
@@ -8626,13 +8626,13 @@
           "needsConsumptionReview": 703
         },
         "shared-web": {
-          "files": 465,
+          "files": 467,
           "withFindings": 28,
           "candidates": 70,
           "needsConsumptionReview": 23
         },
         "student-web": {
-          "files": 243,
+          "files": 244,
           "withFindings": 24,
           "candidates": 33,
           "needsConsumptionReview": 20
@@ -8654,11 +8654,11 @@
       }
     },
     "route_inventory": {
-      "count": 476,
+      "count": 477,
       "by_kind": {
         "error": 1,
         "global-error": 1,
-        "layout": 22,
+        "layout": 23,
         "loading": 78,
         "not-found": 1,
         "page": 146,
@@ -8684,10 +8684,10 @@
         },
         "shared-web": {
           "route": 9,
+          "layout": 3,
           "page": 8,
           "error": 1,
           "global-error": 1,
-          "layout": 2,
           "not-found": 1,
           "template": 1
         },
@@ -8704,7 +8704,7 @@
       },
       "historical_exact_source_matches": 276,
       "historical_sources_absent": 31,
-      "current_sources_absent_from_historical_inventory": 200,
+      "current_sources_absent_from_historical_inventory": 201,
       "status": "source_only"
     },
     "authored_presentation_contracts": {
