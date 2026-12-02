@@ -52,7 +52,7 @@ if (files.some((file) => {
 }
 const isolatedMarkers = [
   "mock.module", "PGlite", "helpers/postgres", "createPostgresTestDb",
-  "process.env", "globalThis.", "bun:sqlite", "chromium", "playwright",
+  "process.env", "globalThis", "bun:sqlite", "chromium", "playwright",
   "puppeteer", "coding-python-runtime", "sharp",
 ];
 const batchSize = 20;

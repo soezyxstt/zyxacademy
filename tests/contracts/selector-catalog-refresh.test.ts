@@ -163,8 +163,8 @@ test("uses Gemini list metadata for new models and preserves native capability r
 
 test("discovers 3.8 Flash through its default credential alone", async () => {
   process.env.AI_PROVIDERS = "gemini";
-  spyOn(google, "googleGatewayClient").mockImplementation((_key, _env, _timeout, _meta, options) => {
-    if (options?.byokAlias !== "default") throw new Error("Missing fixture credential");
+  spyOn(google, "googleGatewayClient").mockImplementation((byokAlias) => {
+    if (byokAlias !== "default") throw new Error("Missing fixture credential");
     return { models: { list: async () => (async function* () {
       for (const id of ["gemini-3.8-flash", "gemini-2.5-flash"]) {
         yield { name: "models/" + id, supportedActions: ["generateContent"] };
