@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Import required staging secrets, build a candidate, promote, or roll back
+        description: Import secrets, build a candidate, change traffic, or perform an isolated Fly preflight
         required: true
         type: choice
         default: candidate
@@ -198,3 +198,35 @@ jobs:
               raise SystemExit("Fly preflight did not receive a usable response.") from None
           print("Staging Fly: pinned Chromium and authenticated sample PDF verified.")
           PY
+
+  fly-cloud-run-readiness:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'soezyxstt/zyxacademy' && github.ref == 'refs/heads/staging' && inputs.operation == 'fly-preflight'
+    environment: staging-cloud-run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          project_id: zyx-academy
+          workload_identity_provider: ${{ vars.CLOUD_RUN_STAGING_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: zyx-staging-web-ci@zyx-academy.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
+        with:
+          version: '>= 520.0.0'
+      - name: Check staging Cloud Run Fly bindings without reading secret values
+        run: |
+          set -euo pipefail
+          gcloud run services describe zyx-academy-staging-web --project=zyx-academy --region=asia-southeast3 --format=json |
+            python3 -c '
+          import json, re, sys
+          rows = json.load(sys.stdin)["spec"]["template"]["spec"]["containers"][0].get("env", [])
+          cfg = {item["name"]: item for item in rows}
+          url = cfg.get("FLY_BROWSER_URL", {})
+          secret = cfg.get("FLY_BROWSER_SECRET", {}).get("valueFrom", {}).get("secretKeyRef", {})
+          url_configured = url.get("value", "").rstrip("/") == "https://zyx-browser-staging.fly.dev" or bool(url.get("valueFrom", {}).get("secretKeyRef"))
+          secret_bound = secret.get("name") == "zyx-staging-web-fly-browser-secret" and bool(re.fullmatch(r"[0-9]+", secret.get("key", "")))
+          print(f"Staging Cloud Run Fly URL configured: {url_configured}. Numeric staging Fly secret reference bound: {secret_bound}.")
+          '
