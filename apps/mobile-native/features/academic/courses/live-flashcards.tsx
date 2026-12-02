@@ -71,7 +71,7 @@ export function LiveFlashcards({ data, editor, refresh }: { data: Flashcards; ed
         {writable ? <View style={layout.row}>
           <Action label={writable.saveCard(courseId, set.id).pending() ? localize("Periksa kartu baru", "Check new card") : localize("Tambah kartu", "Add card")}
             onPress={() => setEditing({ kind: "card", set })} />
-          {set.revision ? <Action label={writable.saveSet(courseId, set.id).pending() ? localize("Periksa perubahan set", "Check set changes") : "Edit set"}
+          {set.revision ? <Action label={writable.saveSet(courseId, set.id).pending() ? localize("Periksa perubahan set", "Check set changes") : localize("Edit set kartu", "Edit flashcard set")}
             onPress={() => setEditing({ kind: "set", set })} /> : null}
           {set.deleteRevision ? <LiveCourseDelete label={localize("Hapus set", "Delete set")} name={set.title}
             detail={localize(`Penghapusan juga menghapus ${set.cards.length} kartu.`, `This will also delete ${set.cards.length} cards.`)}

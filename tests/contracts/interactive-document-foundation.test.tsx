@@ -3,7 +3,10 @@ import { createHash } from "node:crypto";
 import { runInNewContext } from "node:vm";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { NextIntlClientProvider } from "next-intl";
 import sharp from "sharp";
+import enLearningMessages from "@/messages/en/learning.json";
+import idLearningMessages from "@/messages/id/learning.json";
 // Bun has no Next server bundler to interpret this marker. SSR still runs the real React components.
 mock.module("server-only", () => ({}));
 const { InteractiveDocumentVisual } = await import("@/components/course/interactive-document-visual");
@@ -23,6 +26,15 @@ const metadata = {
   documentSha256: digest(html), documentBytes: html.length, printSha256: digest(png), printBytes: png.length,
   height: 400, staticFallback: { type: "text", summary: "Grafik", content: "Nilai awal." }, printCaption: "Keadaan awal.",
 } as const;
+
+function renderVisual(element: React.ReactNode, locale: "id" | "en" = "id") {
+  const messages = { learning: locale === "en" ? enLearningMessages : idLearningMessages };
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
+      {element}
+    </NextIntlClientProvider>,
+  );
+}
 
 describe("interactive document foundation", () => {
   test("keeps registered metadata strict and rejects inline source", () => {
@@ -55,11 +67,14 @@ describe("interactive document foundation", () => {
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.headers.get("permissions-policy")).toContain("camera=()");
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
-    const markup = renderToStaticMarkup(<InteractiveDocumentVisual spec={interactiveDocumentSchema.parse(metadata)} assetUrl="/api/fixture/demo" />);
-    expect(markup).not.toContain("<iframe");
-    expect(markup).not.toContain("<script");
-    expect(markup).toContain("Buka visual");
-    const fallback = renderToStaticMarkup(<InteractiveDocumentVisual spec={interactiveDocumentSchema.parse(metadata)} />);
+    const spec = interactiveDocumentSchema.parse(metadata);
+    for (const [locale, openLabel] of [["id", "Buka visual"], ["en", "Open visual"]] as const) {
+      const markup = renderVisual(<InteractiveDocumentVisual spec={spec} assetUrl="/api/fixture/demo" />, locale);
+      expect(markup).not.toContain("<iframe");
+      expect(markup).not.toContain("<script");
+      expect(markup).toContain(openLabel);
+    }
+    const fallback = renderVisual(<InteractiveDocumentVisual spec={spec} />);
     expect(fallback).toContain("Nilai awal.");
     expect(fallback).not.toContain("Buka visual");
   });
@@ -84,13 +99,13 @@ describe("interactive document foundation", () => {
 
   test("the visual dispatcher only enables a scoped article field", () => {
     const spec = interactiveDocumentSchema.parse(metadata);
-    const unscoped = renderToStaticMarkup(<ProductLearningVisual spec={spec} />);
+    const unscoped = renderVisual(<ProductLearningVisual spec={spec} />);
     expect(unscoped).toContain("Nilai awal.");
     expect(unscoped).not.toContain("Buka visual");
-    const scoped = renderToStaticMarkup(<InteractiveDocumentArticle value={{ courseId: "course", articleId: "article", articleVersion: 1 }}><InteractiveDocumentArticleLocation sectionId="section" blockId="block" field="visual_ref" partId="part"><ProductLearningVisual spec={spec} /></InteractiveDocumentArticleLocation></InteractiveDocumentArticle>);
+    const scoped = renderVisual(<InteractiveDocumentArticle value={{ courseId: "course", articleId: "article", articleVersion: 1 }}><InteractiveDocumentArticleLocation sectionId="section" blockId="block" field="visual_ref" partId="part"><ProductLearningVisual spec={spec} /></InteractiveDocumentArticleLocation></InteractiveDocumentArticle>);
     expect(scoped).toContain("Buka visual");
     expect(scoped).not.toContain("<iframe");
-    const actualPart = renderToStaticMarkup(<InteractiveDocumentArticle value={{ courseId: "course", articleId: "article", articleVersion: 1 }}><InteractiveDocumentArticleLocation sectionId="section" blockId="block" field="content"><ArticleParts parts={[{ id: "part", kind: "visual_ref", visualId: spec.id }]} visuals={[spec]} /></InteractiveDocumentArticleLocation></InteractiveDocumentArticle>);
+    const actualPart = renderVisual(<InteractiveDocumentArticle value={{ courseId: "course", articleId: "article", articleVersion: 1 }}><InteractiveDocumentArticleLocation sectionId="section" blockId="block" field="content"><ArticleParts parts={[{ id: "part", kind: "visual_ref", visualId: spec.id }]} visuals={[spec]} /></InteractiveDocumentArticleLocation></InteractiveDocumentArticle>);
     expect(actualPart).toContain("Buka visual");
     function UrlProbe() { return <span data-url={useInteractiveDocumentUrl(spec)} />; }
     const urlMarkup = renderToStaticMarkup(<InteractiveDocumentArticle value={{ courseId: "course", articleId: "article", articleVersion: 1 }}><InteractiveDocumentArticleLocation sectionId="section" blockId="block" field="visual_ref" partId="part"><UrlProbe /></InteractiveDocumentArticleLocation></InteractiveDocumentArticle>);

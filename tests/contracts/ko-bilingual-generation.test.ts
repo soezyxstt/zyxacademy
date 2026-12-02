@@ -64,7 +64,7 @@ test("real KO generator validates the provider shape and keeps English options a
     let text: string;
     if (calls.length === 1) text = JSON.stringify(bilingualQuestion);
     else {
-      const correct = Number(String(params.contents).match(/\[Option (\d)\]: Pernyataan yang menjelaskan makna konsep/)?.[1]);
+      const correct = Number(String(params.contents).match(/\[Option (\d)\]: (?:Pernyataan yang menjelaskan makna konsep|A statement that describes what the concept means)/)?.[1]);
       expect(Number.isInteger(correct)).toBe(true);
       text = JSON.stringify({ solvedOptionIndex: calls.length === 2 ? (correct + 1) % 4 : correct, solverConfidence: 0.99, reasoningSummary: "Checked the possible definitions." });
     }
@@ -73,12 +73,14 @@ test("real KO generator validates the provider shape and keeps English options a
 
   const result = await generateQuestionsForKO(ko.id, false, "tutor");
   expect(result).toEqual({ success: true, insertedCount: 1, errors: [] });
-  expect(fake).toHaveBeenCalledTimes(3);
-  expect(calls[0].config.responseSchema).toEqual(generatedQuestionResponseSchema);
+  expect(fake).toHaveBeenCalledTimes(4);
+  expect(calls[0].config?.responseSchema).toEqual(generatedQuestionResponseSchema);
+  expect(calls[3].contents).toContain(bilingualQuestion.english.prompt);
   expect(writes.find(write => write.table === questionGenerationRuns)?.value.promptVersion).toBe("3.0");
 
   const rows = writes.filter(write => write.table === aiQuestionBank);
   expect(rows).toHaveLength(1);
+  expect(rows[0].value.reviewStatus).toBe("generated");
   const record = rows[0].value as { prompt: string; options: string[]; correctIndices: number[]; english: { prompt: string; options: string[]; explanation: string }; explanation: string };
   const english = localizeAssessmentQuestion(record, "en");
   const order = record.options.map(text => bilingualQuestion.options.find(option => option.text === text)!);
@@ -89,6 +91,46 @@ test("real KO generator validates the provider shape and keeps English options a
   for (const { value } of provenance) {
     expect(value.stableOptionId).toBe(order[Number(value.optionIndex)].id);
   }
+});
+
+test.each([false, true])("flags a shuffled English answer mismatch after bounded repair (Indonesian repair: %s)", async (repairBase) => {
+  delete process.env.MOCK_GEMINI;
+  const { writes } = setupDatabase();
+  const [correct, distractor] = bilingualQuestion.options;
+  const mistranslated = {
+    ...bilingualQuestion,
+    options: [
+      { ...correct, englishText: distractor.englishText },
+      { ...distractor, englishText: correct.englishText },
+      ...bilingualQuestion.options.slice(2),
+    ],
+  };
+  let idChecks = 0;
+  let enChecks = 0;
+  const fake = spyOn(provider, "generateContentWithFallback").mockImplementation(async request => {
+    const prompt = String(request.contents);
+    let answer: unknown = mistranslated;
+    if (prompt.includes("QUESTION STEM:")) {
+      const english = prompt.includes(mistranslated.english.prompt);
+      expect(prompt).not.toContain(mistranslated.english.explanation);
+      expect(prompt).not.toContain(mistranslated.explanation);
+      const solvedIndex = Number(prompt.match(/\[Option (\d)\]: (?:Pernyataan yang menjelaskan makna konsep|A statement that describes what the concept means)/)?.[1]);
+      expect(Number.isInteger(solvedIndex)).toBe(true);
+      if (english) enChecks++;
+      else idChecks++;
+      const solvedOptionIndex = !english && repairBase && idChecks === 1 ? (solvedIndex + 1) % 4 : solvedIndex;
+      answer = { solvedOptionIndex, solverConfidence: 0.99, reasoningSummary: "Checked the possible definitions." };
+    }
+    return { response: { text: JSON.stringify(answer), finishReason: "STOP" }, modelUsed: "fixture", viaGateway: true };
+  });
+
+  expect((await generateQuestionsForKO(ko.id, false, "tutor")).insertedCount).toBe(1);
+  expect(fake).toHaveBeenCalledTimes(4);
+  expect(idChecks).toBe(repairBase ? 2 : 1);
+  expect(enChecks).toBe(repairBase ? 1 : 2);
+  expect(writes.find(write => write.table === aiQuestionBank)?.value).toMatchObject({
+    reviewStatus: "flagged", qualityScore: 0,
+  });
 });
 
 test("KO generator mock never dispatches the provider and saves both languages", async () => {

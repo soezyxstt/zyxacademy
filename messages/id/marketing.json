@@ -96,6 +96,11 @@
     }
   },
   "home": {
+    "flashcardSineFront": "Turunan dari $\\sin x$?",
+    "flashcardSineNote": "Ingat siklusnya: $\\sin \\to \\cos \\to -\\sin \\to -\\cos$.",
+    "flashcardChainFront": "Aturan rantai: $(f \\circ g)'(x) = \\;?$",
+    "flashcardChainNote": "Turunkan fungsi luar, lalu kalikan turunan fungsi dalam.",
+    "practiceDerivativePrompt": "Turunan dari $f(x) = x^2 \\sin x$ adalah …",
     "coursesTitle": "Selaras silabus ITB.",
     "coursesDescription": "Kalkulus, Fisika Dasar, Kimia Dasar, sampai mata kuliah jurusan; materi mengikuti urutan kuliahmu, bukan urutan buku teks.",
     "coursesCta": "Lihat katalog",
@@ -803,6 +808,7 @@
     "catalogLink": "Lihat katalog lengkap"
   },
   "tutors": {
+    "calculusNotes": "Diktat Kalkulus IA, bab 1-5",
     "liveQuizTitle": "Kuis Langsung",
     "joinCode": "Kode gabung",
     "start": "Mulai",

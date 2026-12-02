@@ -68,10 +68,14 @@ function isCssAssetUrl(assetUrl) {
   }
 }
 
+function isCacheableStaticAsset(response) {
+  return response.ok && !response.redirected && !response.headers.get("Content-Type")?.includes("text/html");
+}
+
 async function cacheOfflinePage(cache, locale) {
   const url = offlinePageUrl(locale);
   const response = await fetch(anonymousRequest(url), { cache: "reload" });
-  if (!response.ok || !response.headers.get("Content-Type")?.includes("text/html")) return [];
+  if (!response.ok || response.redirected || !response.headers.get("Content-Type")?.includes("text/html")) return [];
 
   const html = await response.clone().text();
   const language = html.match(/<html\b[^>]*\slang="(id|en)"/i)?.[1];
@@ -93,7 +97,7 @@ async function precacheOfflineShell(cache, locales) {
       try {
         if (await cache.match(assetUrl)) return;
         const assetResponse = await fetch(anonymousRequest(assetUrl));
-        if (!assetResponse.ok) return;
+        if (!isCacheableStaticAsset(assetResponse)) return;
         await cache.put(assetUrl, assetResponse.clone());
         // Pre-cache KaTeX and webfont assets referenced inside cached CSS bundles.
         if (isCssAssetUrl(assetUrl)) {
@@ -111,7 +115,14 @@ async function precacheOfflineShell(cache, locales) {
   if (nestedAssets.size > 0) {
     const fontAndMediaAssets = Array.from(nestedAssets).slice(0, 80);
     await Promise.all(
-      fontAndMediaAssets.map((assetUrl) => cache.add(anonymousRequest(assetUrl)).catch(() => undefined))
+      fontAndMediaAssets.map(async (assetUrl) => {
+        try {
+          const response = await fetch(anonymousRequest(assetUrl));
+          if (isCacheableStaticAsset(response)) await cache.put(assetUrl, response);
+        } catch {
+          // Best-effort precache
+        }
+      })
     );
   }
 }
@@ -203,7 +214,7 @@ self.addEventListener("fetch", (event) => {
         cache.match(request).then((cached) => {
           if (cached) return cached;
           return fetch(request).then((response) => {
-            if (response && response.ok) {
+            if (isCacheableStaticAsset(response)) {
               cache.put(request, response.clone()).catch(() => undefined);
             }
             return response;

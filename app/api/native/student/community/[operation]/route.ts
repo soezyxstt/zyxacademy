@@ -12,7 +12,6 @@ import { getEquippedZyraAppearance } from "@/lib/gamification/queries";
 import { resolveAuthBaseUrl } from "@/lib/auth-site-url";
 import { EXPO_STAGING_SCHEME, normalizeCalendarLinkScheme } from "@/lib/native/expo-auth-config";
 import { studentCalendarPath } from "@/packages/student-community/calendar-link";
-import { normalizeLocale } from "@/lib/i18n/locale";
 import { saveUserLocalePreference } from "@/lib/i18n/preferences";
 import { changeReward } from "@/app/(student)/achievements/actions";
 import { submitStudentFeedbackAction } from "@/app/(student)/feedback/actions";
@@ -187,7 +186,8 @@ export async function POST(request: Request, { params }: Context) {
         if (!nativeScheme || (nativeScheme === EXPO_STAGING_SCHEME && !studentCalendarPath(path))) {
           return json({ code: "invalid" }, 400);
         }
-        const locale = normalizeLocale(request.headers.get("accept-language")) ?? undefined;
+        const requestedLocale = request.headers.get("accept-language");
+        const locale = requestedLocale === "id" || requestedLocale === "en" ? requestedLocale : undefined;
         return json(await connectGoogleCalendar(path, { nativeScheme, linkState, locale }));
       }
       case "reward": {

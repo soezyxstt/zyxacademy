@@ -7,19 +7,19 @@ name: Beta label on the AI evaluation tab
       COMPONENT: beta-badge
 - assertVisible:
     id: beta-badge-active-light-ai-insights
-    text: Evaluasi AI Beta
+    text: 'Evaluasi AI Beta|AI evaluation Beta'
     selected: true
 - assertVisible:
     id: beta-badge-inactive-light-ai-insights
-    text: Evaluasi AI Beta
+    text: 'Evaluasi AI Beta|AI evaluation Beta'
     selected: false
 - assertVisible:
     id: beta-badge-active-dark-ai-insights
-    text: Evaluasi AI Beta
+    text: 'Evaluasi AI Beta|AI evaluation Beta'
     selected: true
 - tapOn:
     id: beta-badge-inactive-light-ai-insights
 - assertVisible:
     id: beta-badge-inactive-light-ai-insights
-    text: Evaluasi AI Beta
+    text: 'Evaluasi AI Beta|AI evaluation Beta'
     selected: true

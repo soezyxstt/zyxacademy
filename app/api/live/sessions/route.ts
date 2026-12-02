@@ -296,7 +296,9 @@ export async function POST(req: NextRequest) {
     for (const coding of body.data.codingQuestions) {
       try {
         const problem = await loadPublishedCodingProblem(effectiveCourseId, coding.problemId, coding.version);
-        questionsSnapshot.push({ prompt: problem.prompt, options: [], correctIndex: 0, origin: "zyx_original", sourceEventName: null, sourceReferenceId: null, coding });
+        const englishPrompt = problem.translations?.en.prompt;
+        questionsSnapshot.push({ prompt: problem.prompt, options: [], correctIndex: 0, origin: "zyx_original", sourceEventName: null, sourceReferenceId: null, coding,
+          ...(englishPrompt ? { english: { prompt: englishPrompt } } : {}) });
       } catch (error) {
         return codingErrorResponse(error);
       }

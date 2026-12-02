@@ -2,12 +2,8 @@
   "app/(admin)/admin/(content)/ast-inspector/ast-inspector-client.tsx": {
     "jsx:child canonical-markdown.md": 1
   },
-  "app/(admin)/admin/(eval)/questions/historical-questions-client.tsx": {
-    "jsx:child · Soal": 1
-  },
   "app/(admin)/admin/(eval)/questions/questions-client.tsx": {
     "button:child Set": 1,
-    "jsx:child Daftar soal (": 2,
     "button:value generated": 3,
     "button:value published": 3,
     "jsx:child Tuliskan rubrik atau kunci jawaban referensi pada kolom Penjelasan Solusi.": 1
@@ -134,9 +130,6 @@
   "apps/mobile-native/app/mcp/connections.tsx": {
     "jsx:child Reload to check which connections are active.": 1,
     "jsx:child Muat ulang untuk memeriksa koneksi yang masih aktif.": 1
-  },
-  "apps/mobile-native/BadgeCases.tsx": {
-    "accessibility:accessibilityLabel Analisis kuis": 1
   },
   "apps/mobile-native/components/Badge.tsx": {
     "jsx:child Beta": 1
@@ -445,18 +438,6 @@
     "jsx:child {…} · x = {…}, y = {…}": 1,
     "jsx:child / y": 1
   },
-  "apps/mobile-native/ParityGallery.tsx": {
-    "accessibility:accessibilityLabel Pemisah bagian": 1,
-    "jsx:child Ambil gambar": 1
-  },
-  "apps/mobile-native/SliderCases.tsx": {
-    "jsx:child Nilai": 1
-  },
-  "components/admin-navbar.tsx": {
-    "accessibility:aria-label Admin": 1,
-    "accessibility:aria-label Cari situs": 1,
-    "jsx:child Beranda": 1
-  },
   "components/admin-sidebar.tsx": {
     "feedback:toast Sematan tab \"{…}\" dilepas.": 1,
     "feedback:toast Tab \"{…}\" disematkan ke atas.": 1,
@@ -681,9 +662,6 @@
   },
   "components/course/material-viewer.tsx": {
     "jsx:child ITB": 1,
-    "jsx:child Tahun Akademik:": 1,
-    "jsx:child Durasi Ujian:": 1,
-    "jsx:child Sifat Ujian:": 1,
     "button:child Tanya Zyra": 1,
     "jsx:child Tidak ada bagian yang cocok.": 1,
     "button:child Mode Interaktif": 1,
@@ -736,10 +714,6 @@
   },
   "components/course/tutor-drawer.tsx": {
     "jsx:child Tanya Zyra": 1
-  },
-  "components/dashboard/plan-preview.tsx": {
-    "jsx:child Paket belajar": 1,
-    "jsx:child Lihat semua paket": 1
   },
   "components/dashboard/student-groups-client.tsx": {
     "feedback:toast Silakan masukkan kode token": 1,

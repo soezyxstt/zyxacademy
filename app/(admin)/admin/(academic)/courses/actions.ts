@@ -43,6 +43,7 @@ import { revalidateChapterPaths } from "@/lib/academic/revalidate-chapter-paths"
 import { catalogTranslationsSchema, documentTranslationsSchema, type StudyTranslations } from "@/lib/study/presentation";
 import { isTextDocumentSource, writeCourseTextDocument, writeCourseDocumentTranslation } from "@/lib/academic/course-text-document";
 import { resolveCourseIdentity } from "@/lib/admin/course-identity";
+import { courseSaveErrors } from "./save-errors";
 
 export async function getCourses() {
   await assertAdmin();
@@ -171,13 +172,13 @@ export async function saveCourse(
   const cleanDesc = description?.trim() || null;
 
   if (!cleanId || !/^[a-z0-9-]+$/.test(cleanId)) {
-    return { success: false, error: "ID Mata Kuliah harus alfanumerik huruf kecil dan strip (slug)" };
+    return { success: false, error: courseSaveErrors.invalidSlug };
   }
   if (!cleanTitle) {
-    return { success: false, error: "Nama mata kuliah tidak boleh kosong" };
+    return { success: false, error: courseSaveErrors.missingTitle };
   }
   if (!cleanCategory) {
-    return { success: false, error: "Kategori tidak boleh kosong" };
+    return { success: false, error: courseSaveErrors.missingCategory };
   }
   // Canonical-only records have no stored legacy category; loaders display Umum.
   const [canonicalOnly] = !isNew
@@ -186,10 +187,10 @@ export async function saveCourse(
         .where(and(eq(mataKuliah.id, cleanId), sql`${courses.id} IS NULL`)).limit(1)
     : [];
   if (canonicalOnly && (cleanCategory !== "Umum" || cleanDesc)) {
-    return { success: false, error: "Kategori dan deskripsi belum dapat diubah untuk mata kuliah ini." };
+    return { success: false, error: courseSaveErrors.lockedMetadata };
   }
   if (!(allowedCategories as readonly string[]).includes(cleanCategory) && !(canonicalOnly && cleanCategory === "Umum")) {
-    return { success: false, error: "Kategori tidak valid. Pilih dari daftar yang tersedia." };
+    return { success: false, error: courseSaveErrors.invalidCategory };
   }
 
   let validatedPricing: CoursePricing | undefined;
@@ -197,7 +198,7 @@ export async function saveCourse(
     try {
       validatedPricing = parseCoursePricingInput(pricing);
     } catch {
-      return { success: false, error: "Pilih kategori akses yang valid dan pastikan waktu akhir setelah waktu mulai." };
+      return { success: false, error: courseSaveErrors.invalidPricing };
     }
   }
 
@@ -222,9 +223,9 @@ export async function saveCourse(
   } catch (err: any) {
     console.error("Failed to save course:", err);
     if (err instanceof Error && err.message === "COURSE_ALREADY_EXISTS") {
-      return { success: false, error: "ID Mata Kuliah sudah terdaftar" };
+      return { success: false, error: courseSaveErrors.alreadyExists };
     }
-    return { success: false, error: "Terjadi kesalahan saat menyimpan mata kuliah" };
+    return { success: false, error: courseSaveErrors.saveFailed };
   }
 }
 

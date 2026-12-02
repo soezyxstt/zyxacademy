@@ -38,6 +38,11 @@ export const codingProblemTranslationsSchema = z.object({
     "Supply at least one English field",
   ),
 }).strict();
+
+function promptFences(value: string) {
+  return value.match(/^[ \t]*(?:`{3,}|~{3,})[^\r\n]*/gm) ?? [];
+}
+
 export const codingProblemPrivateSchema = codingProblemPublicSchema.extend({
   translations: codingProblemTranslationsSchema.optional(),
   referenceSolution: pythonSourceSchema.min(1),
@@ -54,6 +59,7 @@ export const codingProblemPrivateSchema = codingProblemPublicSchema.extend({
     ctx.addIssue({ code: "custom", path: ["translations", "en", "title"], message: "English title must preserve source math and code." });
   }
   if (english?.prompt && (!preservesPresentationNotation(problem.prompt, english.prompt)
+    || JSON.stringify(promptFences(problem.prompt)) !== JSON.stringify(promptFences(english.prompt))
     || !validStudyMarkdownTranslation(problem.prompt, english.prompt))) {
     ctx.addIssue({ code: "custom", path: ["translations", "en", "prompt"], message: "English prompt must preserve source math, code and links." });
   }

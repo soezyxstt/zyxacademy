@@ -1,5 +1,6 @@
 "use client";
 import { useTranslations } from "@/lib/i18n/client";
+import { useLocale } from "next-intl";
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Copy, Check } from "lucide-react";
 import { CodingWorkspace } from "./coding-workspace";
@@ -100,19 +101,20 @@ export function ArticleCodeExample({ part, draftNamespace = "example", staticCod
 }
 export function ArticleCodingExercise({ part }: { part: Extract<ArticlePart, { kind: "coding_exercise" }> }) {
   const t = useTranslations("ui.coding");
+  const locale = useLocale();
   const context = useContext(Context);
   const [problem, setProblem] = useState<CodingProblemPublic | null>(null), [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     if (!context?.enabled) return;
     const abort = new AbortController(); setError(false);
-    void fetch(`/api/coding/problems/${encodeURIComponent(part.problem.problemId)}?${new URLSearchParams({ courseId: context.courseId, version: String(part.problem.version) })}`, { signal: abort.signal }).then(async (response) => {
+    void fetch(`/api/coding/problems/${encodeURIComponent(part.problem.problemId)}?${new URLSearchParams({ courseId: context.courseId, version: String(part.problem.version), locale })}`, { signal: abort.signal }).then(async (response) => {
       const body = await response.json();
       if (!response.ok) throw new Error("EXERCISE_UNAVAILABLE");
-      setProblem(codingProblemPublicSchema.parse(body.problem));
+      if (!abort.signal.aborted) setProblem(codingProblemPublicSchema.parse(body.problem));
     }).catch(() => { if (!abort.signal.aborted) setError(true); });
     return () => abort.abort();
-  }, [context, part.problem.problemId, part.problem.version, retry]);
+  }, [context, part.problem.problemId, part.problem.version, retry, locale]);
   if (!context?.enabled) return <p className="text-body-sm text-muted-foreground">{t("exerciseReference", { id: part.problem.problemId, version: part.problem.version })}</p>;
   if (error) return <div role="alert" className="space-y-2 rounded-lg border border-border p-3 text-body-sm"><p>{t("exerciseUnavailable")}</p><Button variant="outline" className="text-body-sm" onClick={() => setRetry((value) => value + 1)}>{t("retry")}</Button></div>;
   if (!problem) return <p role="status" className="text-body-sm text-muted-foreground">{t("exerciseLoading")}</p>;

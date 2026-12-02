@@ -1,3 +1,4 @@
+import "../helpers/server-only-preload";
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";

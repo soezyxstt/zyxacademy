@@ -71,11 +71,18 @@ export const operationsCatalog = [
     "reason": "Interactive playback mints a temporary source after the existing course and chapter access checks. Expo plays the source within the signed-in session. Administrative video tools continue to manage course content under their own scopes and consent. Native resume position and playlist navigation are scoped to the interactive learner and reuse the same playback decision for each opened video."
   },
   {
+    "source": "app/api/coding/problems/route.ts",
+    "actions": ["GET", "POST", "PATCH"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "Coding problem authoring uses an active Admin or course-authorized Tutor session. The translation edit targets one stored course and problem version, validates English prose against canonical content and writes an audit record. Product revisions can edit Python example captions through existing authoring scopes."
+  },
+  {
     "source": "app/api/coding/problems/[problemId]/route.ts",
     "actions": ["GET"],
     "tools": [],
     "status": "excluded",
-    "reason": "Student Python exercise reads provide the published public problem snapshot. Live reads also require current participant membership, room and question. Expo Article reads verify the current signed learner, published reading revision, section and exercise. Only public problem fields are returned."
+    "reason": "Student Python exercise reads project public problem prose to the requested locale with Indonesian fallback. Live reads also require current participant membership, room and question. Expo Article reads verify the current signed learner, published reading revision, section and exercise. Only public problem fields are returned."
   },
   {
     "source": "app/api/coding/submissions/route.ts",
@@ -264,14 +271,14 @@ export const operationsCatalog = [
     "actions": ["GET"],
     "tools": [],
     "status": "excluded",
-    "reason": "The interactive Calendar handoff sends only one-time Google OAuth state to the system browser for an account that explicitly chose to link. Better Auth owns scope consent."
+    "reason": "The interactive Calendar handoff sends only one-time Google OAuth state to the system browser for an account that explicitly chose to link. The active display locale localizes expired-link recovery. Better Auth owns scope consent."
   },
   {
     "source": "app/api/auth/native/google-link/complete/route.ts",
     "actions": ["GET"],
     "tools": [],
     "status": "excluded",
-    "reason": "The Calendar browser return only delivers a scoped UI callback. Expo verifies the original session and current Calendar connection before using the existing personal sync operation."
+    "reason": "The Calendar browser return delivers a scoped UI callback and a localized browser outcome. Expo verifies the original session and current Calendar connection before using the existing personal sync operation."
   },
   {
     "source": "app/api/native/student/community/[operation]/route.ts",
@@ -313,7 +320,14 @@ export const operationsCatalog = [
     "actions": ["POST"],
     "tools": [],
     "status": "excluded",
-    "reason": "Localized formative feedback evaluates the learner's current answer against the authorized Article rubric through the learner session."
+    "reason": "Localized formative feedback evaluates the learner's current answer against the authorized published Article check through the learner session."
+  },
+  {
+    "source": "app/api/materials/formative-check/reveal/route.ts",
+    "actions": ["POST"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "Localized formative reveal is a learner interaction authorized by the signed session and course and chapter access to the published Article. Any short-lived visual grant is bound to the exact revealed field."
   },
   {
     "source": "app/api/tutor/analytics/refresh/route.ts",
@@ -482,6 +496,13 @@ export const operationsCatalog = [
     "tools": [],
     "status": "excluded",
     "reason": "Offline cache policy and manual invalidation currently use the authenticated admin UI with origin checks and revision conflicts. Existing publication, revision, withdrawal, enrollment, course and video services record durable offline changes for their existing Admin and MCP callers. This adds no MCP tools or changes to scopes, consent, discovery, skills, host prompts or staging/production bindings. Device download and storage choices remain local to the signed-in user."
+  },
+  {
+    "source": "public/sw.js",
+    "actions": ["precacheOfflineShell", "rememberLocale"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "The browser caches anonymous localized shell documents and remembers the active display language on device. Offline library data uses the existing scoped browser storage."
   },
   {
     "source": "apps/mobile-native/offline/lifecycle-provider.tsx",

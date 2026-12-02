@@ -62,8 +62,8 @@ const getNamespaceTranslator = cache(async (locale: Locale, namespace: string) =
   }) as unknown as Awaited<ReturnType<typeof nextGetTranslations>>;
 });
 
-export async function getTranslations(namespace: string) {
-  return getNamespaceTranslator(await getAppLocale(), namespace);
+export async function getTranslations(namespace: string, locale?: Locale) {
+  return getNamespaceTranslator(locale ?? await getAppLocale(), namespace);
 }
 
 const getRequestMessages = cache(async (locale: Locale, key: string) => {

@@ -1,5 +1,6 @@
 {
   "navigation": {
+    "pet": "Pet",
     "dashboard": "Dashboard",
     "schedule": "Jadwal",
     "tutorialSchedule": "Jadwal Tutorial",
@@ -428,6 +429,10 @@
     "closeReflection": "Tutup refleksi mingguan",
     "startLearning": "Mulai belajar, {name}",
     "plans": "Lihat paket",
+    "planPreview": {
+      "title": "Paket belajar",
+      "viewAll": "Lihat semua paket"
+    },
     "exploreAllCourses": "Jelajahi semua course",
     "coursesForYou": "Course untukmu",
     "recommendedTpb": "Rekomendasi TPB",
@@ -637,6 +642,7 @@
     "quizzes": "Kuis"
   },
   "profileCustomization": {
+    "follow": "Ikuti",
     "academicTab": "Akademis",
     "privacyTab": "Privasi",
     "appearanceTab": "Tampilan",

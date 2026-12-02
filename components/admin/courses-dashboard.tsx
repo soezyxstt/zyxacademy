@@ -35,6 +35,7 @@ import {
 import { CoursePricingFields, pricingFields, pricingFromFields } from "@/components/admin/course-pricing-fields";
 import type { CoursePricing } from "@/lib/student/course-pricing";
 import { allowedCategories } from "@/app/(admin)/admin/(academic)/courses/constants";
+import { courseSaveErrorKeys } from "@/app/(admin)/admin/(academic)/courses/save-errors";
 import {
   Plus,
   ArrowRight,
@@ -77,17 +78,6 @@ export type CourseWithStats = {
 type Props = {
   initialCourses: CourseWithStats[];
 };
-
-// Some deployed action clients still return prose without an error code.
-const COURSE_SAVE_ERROR_KEYS = new Map([
-  ["ID Mata Kuliah harus alfanumerik huruf kecil dan strip (slug)", "courses.validation.id"],
-  ["Nama mata kuliah tidak boleh kosong", "courses.validation.title"],
-  ["Kategori tidak boleh kosong", "courses.validation.category"],
-  ["Kategori dan deskripsi belum dapat diubah untuk mata kuliah ini.", "courses.errors.lockedMetadata"],
-  ["Kategori tidak valid. Pilih dari daftar yang tersedia.", "courses.errors.invalidCategory"],
-  ["Pilih kategori akses yang valid dan pastikan waktu akhir setelah waktu mulai.", "courses.pricing.invalidDates"],
-  ["ID Mata Kuliah sudah terdaftar", "courses.errors.alreadyExists"],
-]);
 
 export function CoursesDashboard({ initialCourses }: Props) {
   const t = useTranslations("adminAcademic");
@@ -177,7 +167,7 @@ export function CoursesDashboard({ initialCourses }: Props) {
       setNewPricing(pricingFields());
       router.refresh();
     } else {
-      toast.error(t(COURSE_SAVE_ERROR_KEYS.get(res.error ?? "") ?? "courses.errors.create"));
+      toast.error(t(courseSaveErrorKeys.get(res.error ?? "") ?? "courses.errors.create"));
     }
   };
 
@@ -216,7 +206,7 @@ export function CoursesDashboard({ initialCourses }: Props) {
       setEditingCourse(null);
       router.refresh();
     } else {
-      toast.error(t(COURSE_SAVE_ERROR_KEYS.get(res.error ?? "") ?? "courses.errors.update"));
+      toast.error(t(courseSaveErrorKeys.get(res.error ?? "") ?? "courses.errors.update"));
     }
   };
 

@@ -175,7 +175,7 @@ Media listing uses bounded provider pagination. Small media uploads support at m
 | `videos.playlists.delete` | `videos:write` |
 | `videos.update` | `videos:write` |
 
-`generation.start` uses the KO question-generation job. New questions store Indonesian text and an English overlay on the same question ID, with one answer key and option order. `generation.scope`, the signed plan, the consent scope, and `jobs.get` keep their existing request and response shapes. Chapter bulk generation also writes bilingual flashcards. Learner quiz diagnosis, mistake feedback, and chapter summaries are served by the application and have no MCP operation.
+`generation.start` uses the KO question-generation job. New questions store Indonesian text and an English overlay on the same question ID, with one answer key and option order. The generator checks the shuffled English question independently and marks it `flagged` if the English key remains unverified after at most one shared repair. Check the question's review status in Admin after the job completes. `generation.scope`, the signed plan, the consent scope, and `jobs.get` keep their existing request and response shapes. Chapter bulk generation also writes bilingual flashcards. Learner quiz diagnosis, mistake feedback, and chapter summaries are served by the application and have no MCP operation.
 
 ## Remaining parity and rollout work
 

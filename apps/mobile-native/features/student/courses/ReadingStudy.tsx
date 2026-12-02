@@ -19,6 +19,7 @@ import { SolutionVisualPreview } from "../../solutions/SolutionVisualPreview";
 import { ReadingContentDocument } from "../../../offline/ReadingDocument";
 import { useProtectedInteraction } from "../../../routing/protected-interaction";
 import { CourseMarkdown } from "../CourseMarkdown";
+import { translator } from "../learning/ui";
 import type { StudentRequest, StudentServices, StudentSession } from "../contracts";
 import { formativeMarkdownCodingParts, sectionCodingParts } from "../../../../../lib/coding/native-article-parts";
 import { ArticleCoding, type CodingItem } from "./ArticleCoding";
@@ -296,7 +297,7 @@ export function ReadingStudy({ content, courseId, request, session, theme, draft
       {showCoding && <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
         <ArticleCoding key={coding.part.id} item={coding} courseId={courseId} articleId={content.data.id}
           version={content.data.version} scope={{ materialId: content.data.id, sectionId: codingSection.id,
-            partId: coding.part.id, revision: content.revision }} request={request} session={session} drafts={drafts} theme={theme}
+            partId: coding.part.id, revision: content.revision }} request={request} session={session} language={locale} drafts={drafts} theme={theme}
           close={() => { setCoding(undefined); setShowCoding(false); }} />
       </SafeAreaView>}
     </Modal>}
@@ -330,7 +331,7 @@ function ReadingCheck({ block, blocks, sectionId, study, request, article, sessi
   const [result, setResult] = useState<CheckResult>();
   const [reveal, setReveal] = useState<CheckReveal>();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<boolean | "stale">(false);
+  const [error, setError] = useState<{ stale: boolean; feedback: string }>();
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const check = block.formativeCheck;
@@ -354,7 +355,7 @@ function ReadingCheck({ block, blocks, sectionId, study, request, article, sessi
     return grant ? { grant } : null;
   };
   const runActions = (items: CodingItem[], revealGrant?: string) => coding && items.map((item, index) =>
-    <Button key={item.part.id} theme={theme} variant="outline" disabled={busy || error === "stale"}
+    <Button key={item.part.id} theme={theme} variant="outline" disabled={busy || error?.stale}
       testID="student-formative-run-python" onPress={() => {
         if (canInteract() && !pending.current) coding.open({ item, revealGrant });
       }}>{(id ? "Jalankan contoh Python" : "Run Python example") + (items.length > 1 ? ` ${index + 1}` : "")}</Button>,
@@ -369,10 +370,10 @@ function ReadingCheck({ block, blocks, sectionId, study, request, article, sessi
     }}>{id ? "Buka Python di web" : "Open Python on the web"}</Button> : null;
   };
   const report = async (operation: "evaluate" | "reveal") => {
-    if (!canInteract() || pending.current || error === "stale" || (operation === "evaluate" && !response)) return;
+    if (!canInteract() || pending.current || error?.stale || (operation === "evaluate" && !response)) return;
     const controller = new AbortController();
     pending.current = controller;
-    setBusy(true); setError(false);
+    setBusy(true); setError(undefined);
     try {
       if (operation === "evaluate" && response) {
         const result = await study.evaluate(sectionId, block.id, response, controller.signal);
@@ -382,14 +383,19 @@ function ReadingCheck({ block, blocks, sectionId, study, request, article, sessi
         if (!controller.signal.aborted && canInteract()) setReveal(result);
       }
     } catch (failure) {
-      if (!controller.signal.aborted) setError(stale(failure) ? "stale" : true);
+      if (!controller.signal.aborted) {
+        const isStale = stale(failure);
+        const feedback = failure instanceof OnlineReadingError ? failure.feedback : undefined;
+        const copy = translator(locale, "learning.formative");
+        setError({ stale: isStale, feedback: feedback ?? copy(isStale ? "stale" : operation) });
+      }
     } finally {
       pending.current = null;
       if (!controller.signal.aborted) setBusy(false);
     }
   };
   const hints = check.feedbackPolicy?.hints ?? [];
-  const locked = busy || Boolean(result) || error === "stale";
+  const locked = busy || Boolean(result) || Boolean(error?.stale);
   const index = blocks.indexOf(block);
   const verdicts = id ? { correct: "Benar", partial: "Sebagian benar", incorrect: "Belum tepat", ungradable: "Perlu diperiksa" }
     : { correct: "Correct", partial: "Partly correct", incorrect: "Incorrect", ungradable: "Needs review" };
@@ -398,7 +404,7 @@ function ReadingCheck({ block, blocks, sectionId, study, request, article, sessi
     <ArticleCoding key={target.item.part.id} item={target.item} courseId={coding.courseId} articleId={article.articleId}
       version={article.articleVersion} scope={{ materialId: article.articleId, sectionId, partId: target.item.part.id,
         revision: coding.revision, revealGrant: target.revealGrant }}
-      request={request} session={session} drafts={coding.drafts} theme={theme} close={coding.close}
+      request={request} session={session} language={locale} drafts={coding.drafts} theme={theme} close={coding.close}
       closeLabel={id ? "Kembali ke cek pemahaman" : "Back to understanding check"} />
   </SafeAreaView>;
   return <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
@@ -432,19 +438,17 @@ function ReadingCheck({ block, blocks, sectionId, study, request, article, sessi
         {markdown(reveal.explanation, grantScope("explanation"))}
         {revealActions("explanation")}
       </>}
-      {error && <Text accessibilityRole="alert" style={{ color: colors.destructive }}>{error === "stale"
-        ? id ? "Bacaan atau akses berubah." : "The reading or access changed."
-        : id ? "Cek belum berhasil. Coba lagi." : "Could not check. Try again."}</Text>}
+      {error && <Text accessibilityRole="alert" style={{ color: colors.destructive }}>{error.feedback}</Text>}
       <View style={toolbar}>
         {hint < hints.length && <Button theme={theme} variant="outline" disabled={busy} onPress={() => setHint(value => value + 1)}>
           {id ? "Petunjuk" : "Hint"}
         </Button>}
-        {!result && check.evaluationMode && <Button theme={theme} disabled={!response || error === "stale"} isLoading={busy}
+        {!result && check.evaluationMode && <Button theme={theme} disabled={!response || error?.stale} isLoading={busy}
           testID="student-formative-submit" onPress={() => void report("evaluate")}>{id ? "Periksa jawaban" : "Check answer"}</Button>}
-        {result?.canRetry && <Button theme={theme} variant="outline" disabled={busy} onPress={() => { setResult(undefined); setReveal(undefined); setError(false); }}>
+        {result?.canRetry && <Button theme={theme} variant="outline" disabled={busy} onPress={() => { setResult(undefined); setReveal(undefined); setError(undefined); }}>
           {id ? "Coba jawaban lain" : "Try another answer"}
         </Button>}
-        {(!check.evaluationMode || result?.revealAllowed || !result) && <Button theme={theme} variant="outline" disabled={busy || error === "stale"}
+        {(!check.evaluationMode || result?.revealAllowed || !result) && <Button theme={theme} variant="outline" disabled={busy || error?.stale}
           onPress={() => reveal ? setReveal(undefined) : void report("reveal")}>{reveal ? id ? "Sembunyikan pembahasan" : "Hide explanation"
             : id ? "Lihat pembahasan" : "Show explanation"}</Button>}
       </View>

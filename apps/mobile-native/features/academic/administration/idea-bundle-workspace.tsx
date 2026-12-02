@@ -192,7 +192,7 @@ export function IdeaBundleWorkspace({ scope, slug, transport, back, reload, list
     setConfirm({ command: ideaLifecycleCommand(data, action), message });
   }
   const paused = loading || busy || blocked;
-  return <AdministrationPage title="Review Idea Bundle" back={close}>
+  return <AdministrationPage title={localize("Tinjau Idea Bundle", "Review Idea Bundle")} back={close}>
     {loading || busy ? <CourseStatus label={loading ? localize("Memuat bundle…", "Loading bundle…") : localize("Menyimpan perubahan…", "Saving changes…")} /> : null}
     {issue ? <CourseStatus label={issue} error /> : null}
     {checking ? <Action label={localize("Periksa hasil perubahan", "Check changes")} onPress={() => navigate(() => { setEdit(undefined); setChecking(false); setRefresh(value => value + 1); })} />

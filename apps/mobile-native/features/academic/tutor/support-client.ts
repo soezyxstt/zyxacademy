@@ -1,4 +1,5 @@
 import { createCalendarEditor } from "./calendar-client";
+import { normalizeLocale } from "../../../../../lib/i18n/locale";
 import type { TutorDiscussionComposerDraft, TutorDiscussionDraft, TutorDiscussionSendResult, TutorDiscussionTarget, TutorSupportClient } from "../../../../../packages/academic/tutor-support";
 import { z } from "zod";
 import { tutorDiscussionProfile, tutorMentionCandidate } from "../../../../../packages/academic/tutor-discussion-mentions";
@@ -98,7 +99,8 @@ export function createTutorSupportClient(transport: AcademicTransport): TutorSup
     },
     materials: (courseId, signal) => read(coursePath(courseId, "materials"), signal),
     videos: (courseId, signal) => read(coursePath(courseId, "videos"), signal),
-    live: (courseId, signal) => read(coursePath(courseId, "live"), signal),
+    live: (courseId, signal) => read(coursePath(courseId, "live"), signal,
+      normalizeLocale(transport.locale) === "en" ? new URLSearchParams({ locale: "en" }) : undefined),
     async playback(videoId, signal) {
       const body = await loadVideo(videoId, signal);
       const url = tutorPlaybackUrl(body.url);

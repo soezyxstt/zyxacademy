@@ -91,7 +91,7 @@ export function AdminMobileCourseSheet({
                 variant="ghost"
                 size="icon-sm"
                 onClick={() => setQuery("")}
-                aria-label={t("offline.clearSearch")}
+                aria-label={t("catalog.clearSearch")}
                 className="absolute right-1 size-9 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
               >
                 <X className="size-4" aria-hidden="true" />

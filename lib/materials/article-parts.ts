@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { codingLocatorSchema, pythonSourceSchema } from "@/lib/coding/contracts";
 import { inspectPayloadSecurity } from "./visual-contract";
-import { englishPresentationSchema } from "./content-translations";
+import { englishPresentationSchema, englishPresentationText, preservesPresentationNotation } from "./content-translations";
+import { validStudyMarkdownTranslation } from "../study/presentation";
 
 const text = z.string().trim().min(1);
 const refs = z.array(text).max(100);
@@ -26,6 +27,21 @@ const mathPartSchema = z.object({
 });
 const visualPartSchema = z.object({ id: text, kind: z.literal("visual_ref"), visualId: text, focusRefs: refs.optional() }).strict();
 const leafPartSchema = z.discriminatedUnion("kind", [markdownPartSchema, mathPartSchema, visualPartSchema]);
+const codeCaption = englishPresentationText.pipe(z.string().max(2_000)).refine(
+  (caption) => !/(?:^|\n)\s*(?:```|~~~)|<\s*\/?[a-z][\w-]*(?=[\s/>])/i.test(caption),
+  "Code captions must use prose and inline notation",
+);
+const codeExampleSchema = z.object({
+  id: text, kind: z.literal("code_example"), language: z.literal("python"), code: pythonSourceSchema,
+  runnable: z.boolean().default(true), captionMarkdown: codeCaption.optional(),
+  translations: englishPresentationSchema("captionMarkdown"),
+}).strict().superRefine(({ captionMarkdown, translations }, ctx) => {
+  const english = translations?.en.captionMarkdown;
+  if (english && (!captionMarkdown || !codeCaption.safeParse(english).success ||
+    !preservesPresentationNotation(captionMarkdown, english) || !validStudyMarkdownTranslation(captionMarkdown, english))) {
+    ctx.addIssue({ code: "custom", path: ["translations", "en", "captionMarkdown"], message: "English captions must preserve source math, code and links." });
+  }
+});
 export const articlePartSchema = z.discriminatedUnion("kind", [
   markdownPartSchema, mathPartSchema, visualPartSchema,
   z.object({
@@ -37,7 +53,7 @@ export const articlePartSchema = z.discriminatedUnion("kind", [
       sourceElementRefs: refs.min(1), parts: z.array(leafPartSchema).min(1).max(30),
     }).strict()).min(1).max(30), verificationMarkdown: text,
   }).strict(),
-  z.object({ id: text, kind: z.literal("code_example"), language: z.literal("python"), code: pythonSourceSchema, runnable: z.boolean().default(true) }).strict(),
+  codeExampleSchema,
   z.object({ id: text, kind: z.literal("coding_exercise"), problem: codingLocatorSchema }).strict(),
 ]);
 export type ArticlePart = z.infer<typeof articlePartSchema>;
@@ -86,7 +102,10 @@ export const articlePartsSchema = z.array(articlePartSchema).min(1).max(100).sup
 export function materializeArticleParts(parts: readonly ArticlePart[]): string {
   return parts.map((part): string => {
     if (part.kind === "markdown") return part.markdown;
-    if (part.kind === "code_example") return ["```python", part.code, "```"].join("\n");
+    if (part.kind === "code_example") {
+      const code = ["```python", part.code, "```"].join("\n");
+      return part.captionMarkdown ? [part.captionMarkdown, code].join("\n\n") : code;
+    }
     if (part.kind === "coding_exercise") return `<!-- coding-exercise:${part.problem.problemId}:${part.problem.version} -->`;
     if (part.kind === "visual_ref") return `<!-- visual:${part.visualId} -->`;
     if (part.kind === "worked_example") return [part.title, part.problemMarkdown, ...part.steps.map((step, index) => [

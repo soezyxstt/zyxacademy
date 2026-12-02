@@ -98,7 +98,7 @@ test("gates canonical text on native session, chapter scope and Tutorial PKA enr
   const result = await response.json();
   expect(result.data).not.toHaveProperty("progress");
   expect(result.assets).toEqual([source, publicThumbnail]);
-  expect(canonical).toHaveBeenCalledWith("course", "material", "learner", undefined, { includeProgress: false });
+  expect(canonical).toHaveBeenCalledWith("course", "material", "learner", undefined, { includeProgress: false, locale: "id" });
 });
 
 test("Diktat content obeys its read policy and publishes Markdown, independent of PDF permission", async () => {
@@ -151,7 +151,7 @@ test("published compatibility articles and generated sections use the same chapt
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ id: "material", structured: false,
       data: { sections: [{ blocks: [{ content: "Bacaan lama" }] }] } });
-    expect(legacyBody).toHaveBeenCalledWith("old-course", "material", format, ["chapter"]);
+    expect(legacyBody).toHaveBeenCalledWith("old-course", "material", format, ["chapter"], "id");
   }
   legacyBody.mockClear();
   allowedChapter = "other";

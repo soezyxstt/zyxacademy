@@ -83,7 +83,8 @@
       "premium": "Premium",
       "start": "Starts (WIB)",
       "end": "Ends (WIB)",
-      "invalidDates": "Enter valid start and end times in WIB. The end must be after the start."
+      "invalidDates": "Enter valid start and end times in WIB. The end must be after the start.",
+      "invalidAccess": "Choose a valid access category. For limited-time free access, the end must be after the start."
     }
   },
   "courseDetail": {

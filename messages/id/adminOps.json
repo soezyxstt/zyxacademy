@@ -1742,6 +1742,7 @@
     "retry": "Coba lagi"
   },
   "opsAi": {
+    "closeAssistant": "Tutup Zyx Ops AI ({shortcut})",
     "newSessionToast": "Sesi percakapan baru telah dimulai.",
     "deletedSession": "Sesi percakapan berhasil dihapus.",
     "clearedChat": "Riwayat percakapan sesi ini telah dibersihkan.",
@@ -2459,6 +2460,7 @@
     }
   },
   "blogEditorUI": {
+    "thumbnailUrlPlaceholder": "https://... atau unggah berkas",
     "thumbnailError": "Thumbnail gagal dimuat",
     "thumbnailRecovery": "Periksa URL atau unggah berkas baru",
     "remove": "Hapus",

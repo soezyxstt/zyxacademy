@@ -501,7 +501,7 @@ function StudentSidebarContent({
             <NavItem
               href={href("/pet")}
               icon={PawPrint}
-              label="Pet"
+              label={t("navigation.pet")}
               active={pathname === "/pet"}
               collapsed={c}
             />

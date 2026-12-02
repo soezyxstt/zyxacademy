@@ -144,7 +144,8 @@ Implementation authorities: `lib/materials/article-parts.ts`, `diktat-v4.ts`, `d
 
 ## Python Article parts
 
-Article parts also accept `code_example` with Python source and a runnable boolean,
+Article parts also accept `code_example` with Python source, a runnable boolean and optional
+bilingual `captionMarkdown`,
 and `coding_exercise` with a canonical problem ID/version locator. They contain
 no reference solution or private test payload. Publishing resolves every exercise
 against a published coding problem in the same course. Diktat printable parts

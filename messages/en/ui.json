@@ -202,6 +202,8 @@
     "resize": "Resize panels",
     "terminal": "Terminal",
     "terminalInput": "Terminal input",
+    "terminalInputHelp": "Your program is waiting for input. Enter a value and press Enter.",
+    "playgroundCaption": "Use Python's standard library. The terminal accepts input while your code runs.",
     "starting": "Starting Python…",
     "running": "Running code…",
     "draftConflict": "The code in this browser differs from the saved code.",
@@ -209,6 +211,7 @@
     "exercise": "Python exercise: {title}",
     "exerciseReference": "Python exercise: {id}, version {version, number}.",
     "examples": "Example input and output",
+    "objectives": "Learning objectives",
     "input": "Input",
     "programInput": "Program input",
     "inputPlaceholder": "One value per line for input()",
@@ -219,6 +222,8 @@
     "noOutputHint": "No output. Use print() to display a result.",
     "outputTruncated": "Output was truncated at the size limit.",
     "attemptResult": "Attempt {attempt, number}. {passed, number} of {total, number} test cases passed.",
+    "compareExampleOutput": "Run an example and compare your output with the expected result.",
+    "gradingRetry": "You can submit again.",
     "oldFeedback": "This result uses code from before your last change.",
     "caseResult": "Case {id}: {status}",
     "noOutput": "No output",
@@ -245,8 +250,8 @@
     "verdict": {
       "correct": "All test cases passed",
       "partial": "Some test cases failed",
-      "incorrect": "The answer is incorrect",
-      "ungradable": "Scoring is unavailable. Try submitting again."
+      "incorrect": "No tests passed yet",
+      "ungradable": "Grading could not finish."
     },
     "status": {
       "completed": "Execution complete",

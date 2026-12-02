@@ -8,7 +8,7 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react
 import { useAppLocale } from "@/lib/i18n/client";
 import idStudentCourseMessages from "@/messages/id/studentCourse.json";
 import enStudentCourseMessages from "@/messages/en/studentCourse.json";
-import { ArticleCodeExample, ArticleCodingExercise, ArticleMarkdownScope, type StaticCodeLabels } from "@/components/coding/article-coding";
+import { ArticleCodeExample, ArticleCodingExercise, ArticleMarkdownScope, StaticCodeBoundary, type StaticCodeLabels } from "@/components/coding/article-coding";
 import { articleCaseLatex, type ArticlePart } from "@/lib/materials/article-parts";
 import type { PublicVisualSpec } from "@/lib/articles/structured-read-model";
 import { MathText } from "@/components/course/math-text";
@@ -100,7 +100,10 @@ export function ArticleParts({
     <div className={cn("w-full min-w-0 max-w-full", density === "compact" ? "space-y-3" : "space-y-(--paragraph-gap)")} data-article-parts>
       {parts.map((part) => {
         const renderPart = () => {
-        if (part.kind === "code_example") return <div key={part.id} id={part.id} data-part-id={part.id} data-part-kind="code_example"><ArticleCodeExample part={part} staticCodeLabels={staticCodeLabels} /></div>;
+        if (part.kind === "code_example") return <div key={part.id} id={part.id} data-part-id={part.id} data-part-kind="code_example" className="space-y-2">
+          {part.captionMarkdown ? <StaticCodeBoundary><MarkdownRenderer content={part.captionMarkdown} density={density} /></StaticCodeBoundary> : null}
+          <ArticleCodeExample part={part} staticCodeLabels={staticCodeLabels} />
+        </div>;
         if (part.kind === "coding_exercise") return <div key={part.id} id={part.id} data-part-id={part.id} data-part-kind="coding_exercise"><ArticleCodingExercise part={part} /></div>;
         if (part.kind === "markdown") return <div key={part.id} id={part.id} data-part-id={part.id}><InteractiveDocumentArticleLocation partId={part.id} field="markdown"><ScopedMarkdown scope="markdown" content={part.markdown} density={density} /></InteractiveDocumentArticleLocation></div>;
         if (part.kind === "worked_example") return (

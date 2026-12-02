@@ -50,9 +50,9 @@ export function TutorLiveConsole({ courseId, courseTitle }: TutorLiveConsoleProp
   const [codingChoice, setCodingChoice] = useState("none");
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(`/api/coding/problems?${new URLSearchParams({ courseId })}`, { signal: controller.signal }).then(async (response) => { if (response.ok) setCodingProblems((await response.json()).problems); }).catch(() => {});
+    void fetch(`/api/coding/problems?${new URLSearchParams({ courseId, locale })}`, { signal: controller.signal }).then(async (response) => { if (response.ok) setCodingProblems((await response.json()).problems); }).catch(() => {});
     return () => controller.abort();
-  }, [courseId]);
+  }, [courseId, locale]);
   const [phase, setPhase] = useState<Phase>("setup");
   useHideMobileBottomNav(phase === "session");
   const [templates, setTemplates] = useState<Template[]>([]);

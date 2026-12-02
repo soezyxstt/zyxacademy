@@ -143,8 +143,8 @@ function Highlight({ text, query }: { text: string; query: string }) {
   );
 }
 
-// Full page contents for Calculus exam with highlighting hooks
-const getMockPageContent = (pageNum: number, query: string) => {
+function MockPageContent({ pageNum, query }: { pageNum: number; query: string }) {
+  const t = useTranslations("learning.reader.paper");
   const highlight = (text: string) => <Highlight text={text} query={query} />;
 
   switch (pageNum) {
@@ -167,9 +167,9 @@ const getMockPageContent = (pageNum: number, query: string) => {
           </p>
           
           <div className="mt-8 rounded-2xl bg-muted/40 p-5 inline-block text-left text-body-xs font-mono border border-border/60 backdrop-blur-xs space-y-1">
-            <div><span className="text-muted-foreground">Tahun Akademik:</span> {highlight("2024/2025")}</div>
-            <div><span className="text-muted-foreground">Durasi Ujian:</span> {highlight("120 Menit")}</div>
-            <div><span className="text-muted-foreground">Sifat Ujian:</span> {highlight("Tutup Buku (Closed Book)")}</div>
+            <div><span className="text-muted-foreground">{highlight(t("academicYear"))}</span> {highlight("2024/2025")}</div>
+            <div><span className="text-muted-foreground">{highlight(t("examDuration"))}</span> {highlight("120 Menit")}</div>
+            <div><span className="text-muted-foreground">{highlight(t("examRules"))}</span> {highlight("Tutup Buku (Closed Book)")}</div>
           </div>
         </div>
       );
@@ -278,30 +278,34 @@ const getMockPageContent = (pageNum: number, query: string) => {
     default:
       return null;
   }
-};
+}
 
 const MOCK_PAGES_META = [
   {
     pageNum: 1,
-    title: "Informasi Umum & Judul",
+    titleKey: "reader.paper.outline.cover",
+    sourceTitle: "Informasi Umum & Judul",
     searchText: "ujian tengah semester uts ii ma1101 kalkulus i fakultas matematika dan ilmu pengetahuan alam fmipa institut teknologi bandung tahun akademik 2024/2025 durasi ujian 120 menit sifat ujian tutup buku closed book fmipa itb",
     icon: FileText
   },
   {
     pageNum: 2,
-    title: "1. Limit Fungsi Secara Intuitif & Teorema",
+    titleKey: "reader.paper.outline.limits",
+    sourceTitle: "1. Limit Fungsi Secara Intuitif & Teorema",
     searchText: "limit fungsi secara intuitif teorema limit utama definisi presisi limit epsilon delta lim x c f x l 0 x c epsilon delta",
     icon: BookOpen
   },
   {
     pageNum: 3,
-    title: "2. Aturan Turunan & Turunan Trigonometri",
+    titleKey: "reader.paper.outline.derivatives",
+    sourceTitle: "2. Aturan Turunan & Turunan Trigonometri",
     searchText: "turunan fungsi diferensial laju perubahan nilai aturan pangkat perkalian pembagian aturan rantai d/dx x n u v u v u/v f g x sin x cos x tan x sec",
     icon: BookOpen
   },
   {
     pageNum: 4,
-    title: "3. Latihan Soal Evaluatif UTS",
+    titleKey: "reader.paper.outline.practice",
+    sourceTitle: "3. Latihan Soal Evaluatif UTS",
     searchText: "latihan soal evaluatif soal 1 limit cos 4x 1 x tan 2x soal 2 f x x3 3x2 9x 5 interval naik turun soal 3 definisi epsilon delta limit x 2 3x 1 adalah 5",
     icon: FileText
   }
@@ -932,13 +936,17 @@ function MaterialViewerContent({
   };
 
   // Search filter
+  const paperPages = useMemo(() => MOCK_PAGES_META.map((paperPage) => ({
+    ...paperPage,
+    title: t(paperPage.titleKey),
+  })), [t]);
   const searchResults = useMemo(() => {
     if (!searchQuery.trim()) return [];
     const query = searchQuery.toLowerCase().trim();
-    return MOCK_PAGES_META.filter(
-      (p) => p.title.toLowerCase().includes(query) || p.searchText.toLowerCase().includes(query)
+    return paperPages.filter(
+      (p) => [p.title, p.sourceTitle, p.searchText].some((text) => text.toLowerCase().includes(query)),
     );
-  }, [searchQuery]);
+  }, [paperPages, searchQuery]);
 
   // Color specs mapped to state theme mode
   const currentThemeStyle = useMemo(() => {
@@ -1774,7 +1782,7 @@ function MaterialViewerContent({
                             {t("reader.outline")}
                           </span>
                           <TooltipProvider>
-                            {MOCK_PAGES_META.map((p) => {
+                            {paperPages.map((p) => {
                               const IconComp = p.icon;
                               const hasNote = notes[p.pageNum];
                               const hasBookmark = bookmarks.includes(p.pageNum);
@@ -2122,7 +2130,7 @@ function MaterialViewerContent({
                         <div className="h-full flex flex-col justify-between min-h-[400px]">
                           {/* Render customized page body */}
                           <div className="flex-1">
-                            {getMockPageContent(page, activeHighlightQuery)}
+                            <MockPageContent pageNum={page} query={activeHighlightQuery} />
                           </div>
                           
                           {/* Elegant minimalist academic footer */}

@@ -96,6 +96,11 @@
     }
   },
   "home": {
+    "flashcardSineFront": "What is the derivative of $\\sin x$?",
+    "flashcardSineNote": "Recall the cycle: $\\sin \\to \\cos \\to -\\sin \\to -\\cos$.",
+    "flashcardChainFront": "Chain rule: $(f \\circ g)'(x) = \\;?$",
+    "flashcardChainNote": "Differentiate the outer function, then multiply by the derivative of the inner function.",
+    "practiceDerivativePrompt": "What is the derivative of $f(x) = x^2 \\sin x$?",
     "coursesTitle": "Aligned with the ITB syllabus.",
     "coursesDescription": "From Calculus, Basic Physics, and Basic Chemistry to major courses, materials follow your course sequence rather than a textbook's order.",
     "coursesCta": "View catalog",
@@ -803,6 +808,7 @@
     "catalogLink": "View full catalog"
   },
   "tutors": {
+    "calculusNotes": "Calculus IA notes, chapters 1-5",
     "liveQuizTitle": "Live quiz",
     "joinCode": "Join code",
     "start": "Start",

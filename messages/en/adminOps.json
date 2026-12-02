@@ -1742,6 +1742,7 @@
     "retry": "Try again"
   },
   "opsAi": {
+    "closeAssistant": "Close Zyx Ops AI ({shortcut})",
     "newSessionToast": "New conversation started.",
     "deletedSession": "Conversation deleted.",
     "clearedChat": "Conversation history cleared.",
@@ -2459,6 +2460,7 @@
     }
   },
   "blogEditorUI": {
+    "thumbnailUrlPlaceholder": "https://... or upload a file",
     "thumbnailError": "Thumbnail could not be loaded",
     "thumbnailRecovery": "Check the URL or upload a new file",
     "remove": "Remove",

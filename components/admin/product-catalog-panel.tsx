@@ -108,32 +108,26 @@ function ProductCatalogContent({ courseLabels = {}, lockedCourse, userId }: Prop
         <Tabs value={activeType} onValueChange={setActiveType} className="basis-64 grow">
           <TabsList variant="inline">
             <TabsTrigger value="all">
-
               {t("type.all")}
             </TabsTrigger>
             <TabsTrigger value="diktat">
               <FileText className="size-3.5" />
-
               {t("type.diktat")}
             </TabsTrigger>
             <TabsTrigger value="article">
               <BookOpen className="size-3.5" />
-
               {t("type.article")}
             </TabsTrigger>
             <TabsTrigger value="flashcard">
               <Layers className="size-3.5" />
-
               {t("type.flashcard")}
             </TabsTrigger>
             <TabsTrigger value="question">
               <HelpCircle className="size-3.5" />
-
               {t("type.question")}
             </TabsTrigger>
             <TabsTrigger value="blueprint">
               <FileCheck2 className="size-3.5" />
-
               {t("type.blueprint")}
             </TabsTrigger>
           </TabsList>

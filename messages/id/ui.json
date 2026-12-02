@@ -202,6 +202,8 @@
     "resize": "Ubah lebar panel",
     "terminal": "Terminal",
     "terminalInput": "Input terminal",
+    "terminalInputHelp": "Program menunggu masukan. Isi nilainya lalu tekan Enter.",
+    "playgroundCaption": "Gunakan pustaka standar Python. Terminal menerima masukan saat kode berjalan.",
     "starting": "Menyiapkan Python…",
     "running": "Menjalankan kode…",
     "draftConflict": "Kode di browser berbeda dari kode tersimpan.",
@@ -209,6 +211,7 @@
     "exercise": "Latihan Python: {title}",
     "exerciseReference": "Latihan Python: {id}, versi {version, number}.",
     "examples": "Contoh input dan output",
+    "objectives": "Tujuan belajar",
     "input": "Input",
     "programInput": "Input program",
     "inputPlaceholder": "Satu nilai per baris untuk input()",
@@ -219,6 +222,8 @@
     "noOutputHint": "Tidak ada output. Gunakan print() untuk menampilkan hasil.",
     "outputTruncated": "Output dipotong karena melewati batas ukuran.",
     "attemptResult": "Percobaan {attempt, number}. {passed, number} dari {total, number} kasus uji lolos.",
+    "compareExampleOutput": "Jalankan satu contoh dan bandingkan keluaran kodemu dengan hasil yang diharapkan.",
+    "gradingRetry": "Kamu bisa mengirim jawaban lagi.",
     "oldFeedback": "Pemeriksaan ini merujuk pada kode sebelum perubahan terakhir.",
     "caseResult": "Kasus {id}: {status}",
     "noOutput": "Tidak ada output",
@@ -245,8 +250,8 @@
     "verdict": {
       "correct": "Semua kasus uji lolos",
       "partial": "Sebagian kasus uji belum lolos",
-      "incorrect": "Jawaban belum sesuai",
-      "ungradable": "Pemeriksaan belum tersedia. Coba kirim lagi."
+      "incorrect": "Belum ada uji yang lolos",
+      "ungradable": "Pemeriksaan kode belum selesai."
     },
     "status": {
       "completed": "Eksekusi selesai",

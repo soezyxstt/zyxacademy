@@ -575,7 +575,7 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
                   name="thumbnailUrl"
                   value={formData.thumbnailUrl}
                   onChange={handleInputChange}
-                  placeholder="https://... atau unggah file"
+                  placeholder={blogCopy("thumbnailUrlPlaceholder")}
                   className="flex-1"
                 />
                 <Button

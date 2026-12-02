@@ -2,6 +2,7 @@ import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { db } from "@/db";
 import * as provider from "@/lib/gemini";
 import { generateStudentQuizDiagnosis } from "@/lib/student-quiz-analytics/ai-pipeline";
+import { computeQuizAnalyticsFacts } from "@/lib/student-quiz-analytics/calculator";
 import { projectQuizDiagnosis, QUIZ_DIAGNOSIS_VERSION } from "@/lib/student-quiz-analytics/diagnosis-schema";
 import { buildFallbackDiagnosis, projectQuizMetrics } from "@/lib/student-quiz-analytics/presentation";
 import type { ComputedQuizMetrics } from "@/lib/student-quiz-analytics/types";
@@ -45,21 +46,35 @@ test("live diagnosis path requests one language and falls back wholly in the sam
   const attempt = {
     status: "completed",
     studentId: "student",
-    questionsSnapshot: [{ id: "choice", prompt: "Pertanyaan", options: ["a", "b"], correct_indices: [0] }, { id: "essay", prompt: "Alasan?" }],
-    answersSnapshot: { choice: 1, essay: { text: "private essay" } },
+    questionsSnapshot: [
+      { id: "single", prompt: "Pertanyaan", options: ["a", "b"], correct_indices: [0], stable_option_ids: ["private-a", "private-b"] },
+      { id: "multi", prompt: "Pertanyaan", options: ["a", "b", "c"], correct_indices: [0, 2], stable_option_ids: ["private-a", "private-b", "private-c"] },
+      { id: "legacy", prompt: "Pertanyaan", options: ["a", "b"], correct_indices: [0] },
+      { id: "essay", prompt: "Alasan?", question_type: "essay" },
+    ],
+    answersSnapshot: { single: "private-a", multi: ["private-c", "private-a"], legacy: 1, essay: { text: "private essay" } },
   };
   const select = () => ({ from: () => ({ where: () => ({ limit: async () => [attempt] }) }) });
   spyOn(db, "select").mockImplementation(select as unknown as typeof db.select);
-  const fake = spyOn(provider, "generateContentWithFallback").mockImplementation(async request => {
-    const text = JSON.stringify(request.contents);
-    expect(text).toContain("Write all learner-facing values in English");
-    expect(text).not.toContain("private essay");
-    return { response: { finishReason: "STOP", text: JSON.stringify({ headline: "Incomplete" }) }, modelUsed: "fixture", viaGateway: true };
+  const fake = spyOn(provider, "generateContentWithFallback").mockResolvedValue({
+    response: { finishReason: "STOP", text: JSON.stringify({ headline: "Incomplete" }) }, modelUsed: "fixture", viaGateway: true,
   });
   const warning = spyOn(console, "error").mockImplementation(() => {});
   expect(await generateStudentQuizDiagnosis("attempt", metrics, "en")).toEqual(buildFallbackDiagnosis(metrics, "en"));
   expect(fake).toHaveBeenCalledTimes(1);
   expect(warning).toHaveBeenCalledTimes(1);
+  const contents = fake.mock.calls[0][0].contents as Array<{ parts: Array<{ text: string }> }>;
+  const text = contents[0].parts[0].text;
+  expect(text).toContain("Write all learner-facing values in English");
+  expect(text).not.toContain("private essay");
+  expect(text).not.toContain("private-a");
+  const payload = JSON.parse(text.split("\n\nDATA INPUT:\n")[1]);
+  expect(payload.question_evidence).toMatchObject([
+    { question_id: "single", submitted_indices: [0], is_correct: true },
+    { question_id: "multi", submitted_indices: [2, 0], is_correct: true },
+    { question_id: "legacy", submitted_indices: [1], is_correct: false },
+    { question_id: "essay", submitted_indices: [] },
+  ]);
 });
 
 test("mistake feedback projects a bilingual row and keeps legacy records available in Indonesian", () => {
@@ -73,6 +88,29 @@ test("mistake feedback projects a bilingual row and keeps legacy records availab
   expect(projectMistakeFeedback(id, "id")).toEqual(id);
 });
 
+test("quiz metrics grade scalar and multi-select snapshots in current and historical attempts", async () => {
+  const questionsSnapshot = [
+    { id: "single", correct_indices: [0], stable_option_ids: ["a", "b"] },
+    { id: "multi", correct_indices: [0, 2], stable_option_ids: ["a", "b", "c"] },
+    { id: "legacy", correct_indices: [0] },
+    { id: "blank", correct_indices: [0] },
+  ];
+  const attempt = {
+    studentId: "student", templateId: "quiz", questionsSnapshot,
+    answersSnapshot: { single: "a", multi: ["c", "a"], legacy: 0 },
+  };
+  const earlierAttempt = { ...attempt, answersSnapshot: { single: [0], multi: [0, 2], legacy: [0] } };
+  const select = () => ({ from: () => ({
+    where: () => ({ limit: async () => [attempt], orderBy: () => ({ limit: async () => [earlierAttempt] }) }),
+    leftJoin: () => ({ where: async () => [] }),
+  }) });
+  spyOn(db, "select").mockImplementation(select as unknown as typeof db.select);
+  expect(await computeQuizAnalyticsFacts("attempt")).toMatchObject({
+    correctCount: 3, incorrectCount: 0, unansweredCount: 1,
+    conceptMastery: [{ correctCount: 3, previousAccuracyPercent: 75 }],
+  });
+});
+
 test("mistake feedback bypasses old cache entries, persists both languages and skips existing history", async () => {
   const { generateMistakeFeedback } = await import("@/lib/mistake-feedback");
   const cache = await import("@/lib/kv-cache");
@@ -81,10 +119,17 @@ test("mistake feedback bypasses old cache entries, persists both languages and s
   const snapshot = {
     id: "question", prompt: "Manakah definisi massa jenis?",
     options: ["Massa per volume", "Volume per massa"], correct_indices: [0],
+    stable_option_ids: ["opt-density", "opt-inverse"],
     english: { prompt: "What is density?", options: ["Mass per volume", "Volume per mass"] },
   };
   const attempt = { status: "completed", studentId: "student", templateId: "quiz",
-    questionsSnapshot: [snapshot], answersSnapshot: { question: [1] },
+    questionsSnapshot: [
+      snapshot,
+      { ...snapshot, id: "single" },
+      { ...snapshot, id: "multi", correct_indices: [0, 1] },
+      { ...snapshot, id: "legacy", stable_option_ids: undefined },
+    ],
+    answersSnapshot: { question: "opt-inverse", single: "opt-density", multi: ["opt-inverse", "opt-density"], legacy: [0] },
   };
   const tables = new Map<unknown, unknown[]>([
     [studentQuizAttempts, [attempt]], [quizTemplates, [{ courseId: "course" }]], [attemptFeedback, []],
@@ -110,6 +155,7 @@ test("mistake feedback bypasses old cache entries, persists both languages and s
   });
 
   await generateMistakeFeedback("attempt");
+  expect(fake.mock.calls[0][0].contents).toContain('"submittedIndices":[1]');
   const key = kvRead.mock.calls[0][0];
   expect(key).toMatch(/^feedback:v2:[a-f0-9]{64}$/);
   const [write] = writes as [{ payload: unknown }];

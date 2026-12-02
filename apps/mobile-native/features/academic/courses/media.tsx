@@ -205,7 +205,7 @@ export function CourseFlashcards({ data, actor }: { data: CourseFixture; actor: 
               <>
                 <View style={layout.row}>
                   <Action label={localize("Tambah kartu", "Add card")} onPress={() => editCard(set)} />
-                  <Action label="Edit set" onPress={() => editSet(set)} variation="ghost" />
+                  <Action label={localize("Edit set kartu", "Edit flashcard set")} onPress={() => editSet(set)} variation="ghost" />
                   <Action label={localize("Hapus set", "Delete set")} onPress={() => setDeleting({
                     title: set.title, impact: localize(`Set dan ${set.cards.length} kartu akan dihapus.`, `The set and its ${set.cards.length} cards will be deleted.`),
                     apply: (current) => ({ ...current, flashcards: current.flashcards.filter((item) => item.id !== set.id) }),

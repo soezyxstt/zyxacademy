@@ -80,7 +80,7 @@ export function DocsArticleView({
     <div className="min-w-0 max-w-3xl">
       <header className="space-y-2">
         <nav
-          aria-label="Breadcrumb"
+          aria-label={locale === "en" ? "Breadcrumb" : "Jejak navigasi"}
           className="flex flex-wrap items-center gap-1.5 text-metadata text-muted-foreground"
         >
           <Link

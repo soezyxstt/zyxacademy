@@ -99,7 +99,7 @@ export function StudentLeaderboardControls({ tab, period, scope, courseId, cours
           </Popover>
         }
       >
-        <TabsTrigger value="rank">Rank</TabsTrigger>
+        <TabsTrigger value="rank">{en ? "Rank" : "Peringkat"}</TabsTrigger>
         <TabsTrigger value="academic">{en ? "Academic" : "Akademik"}</TabsTrigger>
       </TabsList>
       <TabsContent value={tab}>{children}</TabsContent>

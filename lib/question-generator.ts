@@ -30,6 +30,7 @@ import {
   MisconceptionFamilySchema,
   ReasoningPatternSchema,
   type BlueprintSlot,
+  type ShuffledQuestion,
   type UnshuffledQuestionDraft,
 } from "@/lib/questions/contracts";
 import { solveQuestionIndependently } from "@/lib/questions/independent-solver";
@@ -37,6 +38,7 @@ import { evaluateQuestionWithCritic } from "@/lib/questions/pedagogical-critic";
 import { rejectQuestionVisualReferences } from "@/lib/authoring/question-visual-references";
 
 const QUESTION_GENERATION_VERSION = "3.0";
+const QUESTION_VALIDATOR_VERSION = "3.1";
 const textSchema = { type: "STRING" } as const;
 
 export const generatedQuestionResponseSchema = {
@@ -311,7 +313,7 @@ export async function generateQuestionsForKOBatch(
       promptVersion: QUESTION_GENERATION_VERSION,
       sourceVersion: "1.0",
       shuffleSeed,
-      validatorVersion: QUESTION_GENERATION_VERSION,
+      validatorVersion: QUESTION_VALIDATOR_VERSION,
       slotCount: kos.length,
       acceptedCount: 0,
       status: "processing",
@@ -468,36 +470,23 @@ export async function generateQuestionsForKOBatch(
       continue;
     }
 
-    const solveResult = await solveQuestionIndependently({
-      promptStem: shuffled.prompt,
-      options: shuffled.options,
-    }, userId, isMock);
-    let criticEval = evaluateQuestionWithCritic({
-      promptStem: shuffled.prompt,
-      options: shuffled.options,
-      candidateCorrectIndices: shuffled.correctIndices,
-      explanation: shuffled.explanation,
-      solverResult: solveResult,
-    });
-    if (criticEval.status === "rejected") {
-      // 1-iteration bounded repair attempt
-      const repairedShuffled = shuffleQuestionOptions(candidateDraft, 100, distractorProvenances);
-      const repairedSolveResult = await solveQuestionIndependently({
-        promptStem: repairedShuffled.prompt,
-        options: repairedShuffled.options,
-      }, userId, isMock);
-      const repairedCriticEval = evaluateQuestionWithCritic({
-        promptStem: repairedShuffled.prompt,
-        options: repairedShuffled.options,
-        candidateCorrectIndices: repairedShuffled.correctIndices,
-        explanation: repairedShuffled.explanation,
-        solverResult: repairedSolveResult,
+    const verify = async (
+      question: Pick<ShuffledQuestion, "prompt" | "options" | "explanation">,
+      correctIndices: number[],
+    ) => {
+      const input = { promptStem: question.prompt, options: question.options };
+      const solverResult = await solveQuestionIndependently(input, userId, isMock);
+      return evaluateQuestionWithCritic({
+        ...input, explanation: question.explanation, candidateCorrectIndices: correctIndices, solverResult,
       });
+    };
 
-      if (repairedCriticEval.status === "accepted") {
-        criticEval = repairedCriticEval;
-        shuffled = repairedShuffled;
-      } else {
+    let criticEval = await verify(shuffled, shuffled.correctIndices);
+    const repairedBase = criticEval.status === "rejected";
+    if (repairedBase) {
+      shuffled = shuffleQuestionOptions(candidateDraft, 100, distractorProvenances);
+      criticEval = await verify(shuffled, shuffled.correctIndices);
+      if (criticEval.status !== "accepted") {
         resultsMap.set(ko.id, {
           koId: ko.id,
           success: false,
@@ -507,6 +496,20 @@ export async function generateQuestionsForKOBatch(
         continue;
       }
     }
+
+    const verifyEnglish = (question: ShuffledQuestion) => {
+      const { english, prompt, options, correctIndices } = question;
+      if (!english) return undefined;
+      if (english.prompt === prompt && english.options.every((option, index) => option === options[index])) return criticEval;
+      return verify(english, correctIndices);
+    };
+    let englishEval = await verifyEnglish(shuffled);
+    if (!repairedBase && englishEval?.status === "rejected") {
+      // The repair only reorders options and preserves the Indonesian result by stable option ID.
+      shuffled = shuffleQuestionOptions(candidateDraft, 100, distractorProvenances);
+      englishEval = await verifyEnglish(shuffled);
+    }
+    const needsReview = criticEval.status !== "accepted" || englishEval?.status !== "accepted";
 
     // EIF E1 legacy distractor map summary
     const distractorMap = buildDistractorMap({
@@ -543,8 +546,8 @@ export async function generateQuestionsForKOBatch(
           distractorMap,
           explanation: shuffled.explanation,
           english: shuffled.english,
-          reviewStatus: criticEval.status === "needs_review" ? "flagged" : "generated",
-          qualityScore: criticEval.qualityScore,
+          reviewStatus: needsReview ? "flagged" : "generated",
+          qualityScore: Math.min(criticEval.qualityScore, englishEval?.qualityScore ?? 0),
           pattern: shuffled.pattern,
           reasoningType: slot.reasoningPattern,
           applicationLevel:

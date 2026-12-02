@@ -14,6 +14,8 @@ The browser library uses the student application shell. The native recovery docu
 
 Browser pages also persist approved small account queries and complete reading packages. Next.js server-rendered navigation still needs the server unless the service worker serves its offline entry page. Browser persistence does not make every route fully offline.
 
+The service worker precaches anonymous Indonesian and English app shells under separate keys. It remembers only the active display language for navigation fallback. Account data is loaded through the scoped offline library after the generic shell opens.
+
 ## Identity and authorization
 
 Each cache scope includes the configured server origin, account ID and language. Resource identity adds course, kind, ID and representation version. Responses include the current server session. Login, logout, account and language changes invalidate the previous writer generation so late responses cannot repopulate a previous account's cache.

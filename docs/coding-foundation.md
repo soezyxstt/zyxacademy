@@ -39,6 +39,10 @@ and mark results or feedback as stale when code changes. Publishing an Article
 rejects unavailable, wrong-course or unpublished coding problem references.
 Other Markdown code blocks and existing V4 part kinds retain their behavior.
 Authoring contract schema delivery derives the new kinds from the same V4 Zod contract.
+An optional `captionMarkdown` explains what to try in a typed example. Add
+`translations.en.captionMarkdown` in the same part through the existing Product
+revision. The web and Expo readers show the selected caption above the code.
+The standalone Python playgrounds explain how to supply input to the terminal.
 
 Course access remains enforced. The Playground follows the existing course gate;
 examples in a free chapter run in the browser and keep drafts on the device. Full Playground access,
@@ -102,14 +106,23 @@ Staff authoring API: POST `/api/coding/problems` with `{problem, status}`. The
 problem uses `codingProblemPrivateSchema`: stable problem ID/version/course ID,
 language, title, prompt, objectives, starter code, public tests, runtime limits,
 reference solution/explanation, private tests and optional misconception entries.
-All currently defined fields are required; arrays can be empty where permitted.
-Publishing runs the reference solution through all tests first. Snapshots are
-immutable; corrections use a new version. Roles and tutor course assignments are
-checked, and creation is audited. No student-facing response contains the private
-snapshot. The authoring UI can use this API when course content is supplied.
+Publishing runs the reference solution through all tests first. Canonical
+corrections use a new version. The optional `translations.en` object supports
+`title`, `prompt`, and `learningObjectives`. When supplied, the objective list
+has the same length and order as the original. Use `null` for each objective
+that should fall back to Indonesian. Omitting a field also uses its Indonesian
+text. Keep code, math and link destinations intact.
 
-- GET `/api/coding/problems?courseId=...`: published public snapshots.
-- GET `/api/coding/problems/[id]?courseId=...&version=...`: exact public snapshot.
+Staff can add or replace English on an existing draft or published version
+through `PATCH /api/coding/problems` with
+`{courseId, problem: {problemId, version}, translations}`. Send
+`translations: null` to clear the overlay. The route verifies the staff
+session, course assignment and exact problem version, then saves the overlay
+and audit entry in one transaction. Article references, existing submissions,
+examples and grades retain their identities. This staff endpoint has no MCP tool.
+
+- GET `/api/coding/problems?courseId=...` returns published public snapshots.
+- GET `/api/coding/problems/[id]?courseId=...&version=...` returns the exact public snapshot. Both problem reads accept optional `locale=en` and keep the public response shape.
 - GET/PUT `/api/coding/drafts`: owner-scoped draft with optimistic revision.
 - GET `/api/coding/submissions`: owner-only history for a problem/version.
 - POST `/api/coding/submissions`: course ID, surface locator and submission DTO.
@@ -122,7 +135,7 @@ Identity, ordinal, policies, deadline and evaluation authority never come from
 the learner DTO.
 
 `coding_problems`, `coding_drafts` and `coding_attempts` use the existing Drizzle
-and Turso/SQLite stack. Atomic reservation enforces unique request identity,
+and PostgreSQL stack. Atomic reservation enforces unique request identity,
 payload equality on replay, server deadlines, attempt limits and one in-flight
 job per surface. Leases recover abandoned work. Completion compares the lease,
 problem/version and status; an expired worker cannot overwrite recovered work.

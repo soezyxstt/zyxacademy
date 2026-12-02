@@ -5,20 +5,61 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { nativeColors } from "../../../../packages/design-tokens/native-colors";
 import { useNativeSession } from "../../auth/session-provider";
+import { useNativeUiLocale } from "../../auth/use-account-context";
 import { Button } from "../../components/Button";
 import { Slider } from "../../components/Slider";
 import { createExpoAudioPlayback, localAudioAvailable } from "../../device/audio";
-import { audioCheckSources } from "../../device/audio-source";
 import { nativeTypography } from "../../typography";
 
 const labels = {
-  idle: "Siap diputar",
-  starting: "Menyiapkan audio…",
-  playing: "Sedang diputar",
-  paused: "Dijeda",
-  interrupted: "Pemutaran terputus. Tekan Putar untuk lanjut.",
-  ended: "Pemutaran selesai",
-  error: "Audio belum dapat diputar. Coba lagi.",
+  id: {
+    title: "Pemutaran audio",
+    low: "Nada rendah",
+    high: "Nada tinggi",
+    position: "Posisi audio",
+    pause: "Jeda",
+    play: "Putar",
+    seekBack: "Mundur 3 detik",
+    seekForward: "Maju 3 detik",
+    unavailable: "Pemutaran tersedia di Android dan iOS.",
+    sessionUnavailable: "Sesi belum tersedia.",
+    retrySession: "Periksa kembali sesi",
+    idle: "Siap diputar",
+    starting: "Menyiapkan audio…",
+    playing: "Sedang diputar",
+    paused: "Dijeda",
+    interrupted: "Pemutaran terputus. Tekan Putar untuk lanjut.",
+    ended: "Pemutaran selesai",
+    error: "Audio belum dapat diputar. Coba lagi.",
+    back: "Kembali ke galeri",
+    cancel: "Batalkan",
+    checkingSession: "Memeriksa sesi…",
+    signingOut: "Sedang keluar…",
+  },
+  en: {
+    title: "Audio playback",
+    low: "Low tone",
+    high: "High tone",
+    position: "Audio position",
+    pause: "Pause",
+    play: "Play",
+    seekBack: "Back 3 seconds",
+    seekForward: "Forward 3 seconds",
+    unavailable: "Playback is available on Android and iOS.",
+    sessionUnavailable: "Session unavailable.",
+    retrySession: "Check session again",
+    idle: "Ready to play",
+    starting: "Preparing audio…",
+    playing: "Playing",
+    paused: "Paused",
+    interrupted: "Playback was interrupted. Press Play to resume.",
+    ended: "Playback finished",
+    error: "Could not play audio. Try again.",
+    back: "Back to gallery",
+    cancel: "Cancel",
+    checkingSession: "Checking session…",
+    signingOut: "Signing out…",
+  },
 };
 
 function formatTime(seconds: number) {
@@ -28,6 +69,8 @@ function formatTime(seconds: number) {
 
 export default function InternalAudioRoute() {
   const router = useRouter();
+  const locale = useNativeUiLocale();
+  const copy = labels[locale];
   const { state, transport, revalidating, refresh } = useNativeSession();
   const [audio] = useState(createExpoAudioPlayback);
   const playback = useSyncExternalStore(audio.subscribe, audio.getSnapshot, audio.getSnapshot);
@@ -69,7 +112,7 @@ export default function InternalAudioRoute() {
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text accessibilityRole="header" style={[styles.heading, { color: colors.foreground }]}>Pemutaran audio</Text>
+        <Text accessibilityRole="header" style={[styles.heading, { color: colors.foreground }]}>{copy.title}</Text>
         {canAttach ? (
           <>
             <View style={styles.actions}>
@@ -77,41 +120,41 @@ export default function InternalAudioRoute() {
                 <Button key={source} variant={playback.source === source ? "secondary" : "outline"}
                   accessibilityState={{ selected: playback.source === source }} disabled={disabled}
                   onPress={() => audio.select(source)}>
-                  {audioCheckSources[source].label}
+                  {copy[source]}
                 </Button>
               ))}
             </View>
             <Slider key={playback.source} value={playback.position} max={playback.duration} step={0.1}
-              disabled={seekDisabled} accessibilityLabel="Posisi audio" accessibilityValueText={formatTime}
+              disabled={seekDisabled} accessibilityLabel={copy.position} accessibilityValueText={formatTime}
               onValueCommit={position => void audio.seekTo(position)} />
             <Text style={[styles.metadata, { color: colors.mutedForeground }]}>
               {formatTime(playback.position)} / {formatTime(playback.duration)}
             </Text>
             <Text accessibilityLiveRegion="polite" style={[styles.body, { color: colors.foreground }]}>
-              {labels[playback.phase]}
+              {copy[playback.phase]}
             </Text>
             <View style={styles.actions}>
               <Button disabled={disabled} onPress={stopping ? audio.pause : () => void audio.play()}>
-                {playback.phase === "starting" ? "Batalkan" : playback.phase === "playing" ? "Jeda" : "Putar"}
+                {playback.phase === "starting" ? copy.cancel : playback.phase === "playing" ? copy.pause : copy.play}
               </Button>
               <Button variant="outline" disabled={seekDisabled || playback.position <= 0}
-                onPress={() => void audio.seekBy(-3)}>Mundur 3 detik</Button>
+                onPress={() => void audio.seekBy(-3)}>{copy.seekBack}</Button>
               <Button variant="outline" disabled={seekDisabled || playback.position >= playback.duration}
-                onPress={() => void audio.seekBy(3)}>Maju 3 detik</Button>
+                onPress={() => void audio.seekBy(3)}>{copy.seekForward}</Button>
             </View>
           </>
         ) : (
           <>
             <Text accessibilityLiveRegion="polite" style={[styles.body, { color: colors.foreground }]}>
-              {!localAudioAvailable ? "Pemutaran tersedia di Android dan iOS."
-                : state.status === "loading" ? "Memeriksa sesi…"
-                  : state.status === "logout-pending" && !state.retry ? "Sedang keluar…" : "Sesi belum tersedia."}
+              {!localAudioAvailable ? copy.unavailable
+                : state.status === "loading" ? copy.checkingSession
+                  : state.status === "logout-pending" && !state.retry ? copy.signingOut : copy.sessionUnavailable}
             </Text>
             {localAudioAvailable && state.status === "logout-pending" && state.retry &&
-              <Button variant="outline" onPress={() => void refresh()}>Periksa kembali sesi</Button>}
+              <Button variant="outline" onPress={() => void refresh()}>{copy.retrySession}</Button>}
           </>
         )}
-        <Button variant="ghost" onPress={() => router.replace("/")}>Kembali ke galeri</Button>
+        <Button variant="ghost" onPress={() => router.replace("/")}>{copy.back}</Button>
       </ScrollView>
     </SafeAreaView>
   );

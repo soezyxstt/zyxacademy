@@ -18,12 +18,12 @@ export function english(locale: string) {
   return /^en(?:-|$)/i.test(locale);
 }
 
-export function translator(locale: string): Translate {
+export function translator(locale: string, namespace?: string): Translate {
   const bundle = bundles[english(locale) ? "en" : "id"];
   const number = new Intl.NumberFormat(nativeFormatLocale(locale));
   return (key, values) => {
     let value: unknown = bundle;
-    for (const segment of key.split(".")) {
+    for (const segment of (namespace ? `${namespace}.${key}` : key).split(".")) {
       value = value && typeof value === "object" ? (value as Record<string, unknown>)[segment] : undefined;
     }
     if (typeof value !== "string") return key;

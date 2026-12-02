@@ -16,11 +16,19 @@ export function OfflineShellRegister() {
     const worker = navigator.serviceWorker;
     if (!worker) return;
     const rememberLocale = () => {
-      worker.controller?.postMessage({ type: "zyx-offline-locale", locale });
+      if (document.visibilityState === "visible") {
+        worker.controller?.postMessage({ type: "zyx-offline-locale", locale });
+      }
     };
     worker.addEventListener("controllerchange", rememberLocale);
+    document.addEventListener("visibilitychange", rememberLocale);
+    window.addEventListener("focus", rememberLocale);
     rememberLocale();
-    return () => worker.removeEventListener("controllerchange", rememberLocale);
+    return () => {
+      worker.removeEventListener("controllerchange", rememberLocale);
+      document.removeEventListener("visibilitychange", rememberLocale);
+      window.removeEventListener("focus", rememberLocale);
+    };
   }, [locale]);
 
   return <OfflineSyncRuntime />;

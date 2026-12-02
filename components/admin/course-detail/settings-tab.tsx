@@ -25,6 +25,7 @@ import { CoursePricingFields, pricingFields, pricingFromFields } from "@/compone
 import { AdminConfirmDialog } from "@/components/admin/confirm-dialog";
 import type { CoursePricing } from "@/lib/student/course-pricing";
 import { allowedCategories } from "@/app/(admin)/admin/(academic)/courses/constants";
+import { courseSaveErrorKeys } from "@/app/(admin)/admin/(academic)/courses/save-errors";
 import {
   Settings,
   Trash2,
@@ -106,7 +107,7 @@ export function SettingsTab({ course }: Props) {
       toast.success(t("courseDetail.settings.success.saved"));
       router.refresh();
     } else {
-      toast.error(res.error || t("courseDetail.settings.errors.save"));
+      toast.error(t(courseSaveErrorKeys.get(res.error ?? "") ?? "courseDetail.settings.errors.save"));
     }
   };
 

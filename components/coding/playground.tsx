@@ -21,5 +21,8 @@ export function Playground({ courseId, learnerId }: { courseId: string; learnerI
   // Server props can change before effects run. Never pass the previous owner's
   // initial code into the new account's draft, even for that first render.
   if (!restored || restored.learnerId !== learnerId || restored.courseId !== courseId || restored.handoff !== handoff) return <p role="status" className="text-body-sm text-muted-foreground">{t("playgroundLoading")}</p>;
-  return <div className="space-y-4"><CodingWorkspace key={JSON.stringify([learnerId, courseId, handoff])} courseId={courseId} learnerId={learnerId} draftKey={`playground:${handoff ?? "default"}`} initialCode={restored.code} initialStdin={restored.stdin} interactive /></div>;
+  return <div className="space-y-4">
+    <p className="text-body-xs text-muted-foreground">{t("playgroundCaption")}</p>
+    <CodingWorkspace key={JSON.stringify([learnerId, courseId, handoff])} courseId={courseId} learnerId={learnerId} draftKey={`playground:${handoff ?? "default"}`} initialCode={restored.code} initialStdin={restored.stdin} interactive />
+  </div>;
 }

@@ -8466,6 +8466,23 @@
     "regression_baseline_occurrences": 722,
     "new_literal_candidates_in_worktree_sample": 4,
     "evidence_scope": "Static analysis of recognized presentation and review-only sinks. Runtime language, access, device, content and deployment states are unverified by this analysis.",
+    "reviewed_source_disposition": {
+      "source_resolved": [
+        "Removed the unused legacy StudentGroupsClient after checking tracked callers.",
+        "Localized controls in the fixture-reached Idea Bundle V2, product catalog and V4 pedagogic review panels.",
+        "Localized admin sidebar and Ops AI actions, form editor controls, Tutor switcher, student follow actions, selected marketing examples and Expo internal device diagnostics.",
+        "Confirmed paired copy in current Article visual fallbacks and Expo discussions and spreadsheet export."
+      ],
+      "retained": [
+        "Product and protocol names, standard units, mathematical notation and historical source facsimiles.",
+        "Authored fields, stored form option and grid identities, fixture-only data and existing bilingual branches."
+      ],
+      "remaining_verification": [
+        "Role and account locale precedence, field-specific recovery, pending and retry states, edited content, keyboard and responsive behavior.",
+        "Consumption of Indonesian API and action prose, localized delivery with controlled transports, initial shell HTML, operating system surfaces and installed native packages.",
+        "Editorial completeness and populated runtime evidence in staging and production."
+      ]
+    },
     "base": {
       "areas": {
         "admin-web": {

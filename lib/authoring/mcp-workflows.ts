@@ -1539,6 +1539,7 @@ export function productBundleV3Contract() {
       editRule: "Use authoring.get_edit_context and the revision workflow for the existing stable IDs. Set translations.en.<field> for a single field, or set translations to replace the complete overlay. Validate and review both languages against the new checksum.",
       identityRule: "The overlay holds presentation text. Stable IDs, ordered membership, answers, sources and dependencies use the existing canonical fields.",
       visualRule: "Check the checksum-pinned visual schema for node-local English labels, captions and accessible alternatives. Preserve visual configuration, asset identity, written math and code.",
+      codingRule: "Use the existing Product revision to set translations.en.captionMarkdown on a code_example part. Keep its Python source and identity. A coding_exercise points to an independently managed problem version. Its title, prompt and objectives are translated through the course-authorized staff API.",
     },
     diktatSchemaVersion: "diktat.v4",
     compatibleReadVersions: ["product-bundle.v2", "product-bundle.v3", "product-bundle.v4", "product-bundle.v5"],

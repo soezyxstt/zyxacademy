@@ -652,7 +652,7 @@ describe("Admin Ops AI UI Benchmark - CP6 Implementation Tests", () => {
           <OpsAiTrigger variant="sidebar" />
         </OpsAiProvider>
       );
-      expect(sidebarHtml).toContain('aria-label="Zyx Ops AI (Cmd+/)"');
+      expect(sidebarHtml).toContain('aria-label="Buka Zyx Ops AI (Cmd+/)"');
     });
   });
 

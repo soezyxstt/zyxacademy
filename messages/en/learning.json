@@ -217,6 +217,17 @@
     "interactiveMode": "Interactive mode",
     "documentMode": "Document mode",
     "documentIndex": "Document index",
+    "paper": {
+      "academicYear": "Academic year:",
+      "examDuration": "Exam duration:",
+      "examRules": "Exam rules:",
+      "outline": {
+        "cover": "Cover and exam information",
+        "limits": "1. Intuitive limits and limit laws",
+        "derivatives": "2. Derivative rules and trigonometric derivatives",
+        "practice": "3. Midterm practice questions"
+      }
+    },
     "outlinePage": "P{page, number}",
     "pageNumber": "Page {page, number}",
     "matchingPages": "{count, plural, one {# matching page} other {# matching pages}}",
@@ -882,6 +893,26 @@
     "diskSumHelp": "For a continuous profile, the sum of the disk volumes approaches the integral as $N$ increases. Gaps in the 3D view distinguish the disks."
   },
   "formative": {
+    "api": {
+      "sessionRequired": "Sign in to continue.",
+      "invalidRequest": "Invalid request.",
+      "invalidResponse": "The response to this knowledge check is invalid.",
+      "invalidLocator": "The knowledge check location is invalid.",
+      "articleNotFound": "Article not found.",
+      "versionMismatch": "The material changed. Reload the article before trying again.",
+      "sectionNotFound": "Article section not found.",
+      "blockNotFound": "Knowledge check not found.",
+      "blockNotFormative": "This article block is not a knowledge check.",
+      "payloadInvalid": "The knowledge check configuration is unavailable.",
+      "evaluateUnavailable": "Could not process this knowledge check.",
+      "revealUnavailable": "Could not open the explanation.",
+      "accessDenied": "You are not enrolled in this course.",
+      "wrongResponseKind": "The response type does not match this knowledge check.",
+      "revealOnly": "This knowledge check only provides an explanation.",
+      "unsupportedMode": "This evaluation mode is unsupported.",
+      "evaluateFailed": "Could not process this knowledge check right now.",
+      "revealFailed": "Could not open the explanation right now."
+    },
     "workedExample": "Worked example",
     "verification": "Conclusion and verification",
     "answer": "Answer",

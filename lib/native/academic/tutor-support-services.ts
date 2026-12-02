@@ -172,7 +172,7 @@ export const tutorSupportServices = {
       })),
     };
   },
-  async live(userId, courseId) {
+  async live(userId, courseId, locale) {
     const access = await readCourse(userId, courseId);
     if (env.FEATURE_LIVE !== "1" || !env.NEXT_PUBLIC_REALTIME_URL || !env.LIVE_HMAC_SECRET) {
       return { configured: false, templates: [], active: null };
@@ -187,7 +187,7 @@ export const tutorSupportServices = {
         .from(liveQuizSessions)
         .where(and(inArray(liveQuizSessions.courseId, courseIds), eq(liveQuizSessions.tutorId, userId)))
         .orderBy(desc(liveQuizSessions.createdAt)).limit(20),
-      access.courseId ? listPublishedCodingProblems(access.courseId) : [],
+      access.courseId ? listPublishedCodingProblems(access.courseId, locale) : [],
     ]);
     return {
       configured: true,

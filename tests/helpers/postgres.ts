@@ -112,6 +112,11 @@ type FixtureDatabase = Awaited<ReturnType<typeof createPostgresTestDb>>["testDb"
 type FixtureTransaction = Parameters<Parameters<FixtureDatabase["transaction"]>[0]>[0];
 type AppTransaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
 
+/** Adapt the fixture for application queries that consume only the returned PostgreSQL rows. */
+export function asAppTestExecutor(testDb: FixtureDatabase): Pick<AppDatabase, "execute"> {
+  return testDb as unknown as Pick<AppDatabase, "execute">;
+}
+
 /** Pass a real fixture transaction to application code that uses Drizzle's shared PostgreSQL builders. */
 export function asAppTestTransaction(tx: FixtureTransaction): AppTransaction {
   return tx as unknown as AppTransaction;

@@ -1,3 +1,4 @@
+import "../helpers/server-only-preload";
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { NextRequest } from "next/server";

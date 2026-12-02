@@ -85,6 +85,8 @@ Use `purpose: "pdf"` only when a bundle contains Diktats and the final files are
 
 The same purpose derives a separate English print target when a structured Diktat supplies authored printable English text. Each edition has separate signed evidence and uses the same scoped provider and page budget. Visual captions and accessibility text use only the `translations.en` fields advertised by the connected visual schema.
 
+For a typed Article Python example, set `translations.en.captionMarkdown` on the existing part through a Product revision. A linked coding problem's English title, prompt and objectives are edited through the course-authorized staff endpoint documented in the [coding contract](../coding-foundation.md#problems-drafts-and-submissions).
+
 Request, poll, retry, cancel and inspect the same purpose and exact current plan. A logic receipt cannot satisfy a PDF gate, and a PDF receipt cannot approve semantic review. Missing PDF evidence calls for final PDF generation, not a prose change or a default logic retry.
 
 ## Background jobs and connection recovery

@@ -6,7 +6,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, notExists, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { asalIde, artikel, artikelIde, auditMutasi, bab, bagianPembelajaran, bagianPembelajaranIde, relasiIde, diktatIde, flashcard, flashcardIde, ide, imporBundle, itemImporBundle, kemajuanFlashcardMurid, ketergantunganProduk, mataKuliah, reviewBundle, reviewItemBundle, solutionCollections, vectorSyncQueue } from "@/db/schema";
+import { asalIde, artikel, artikelIde, auditMutasi, bab, bagianPembelajaran, bagianPembelajaranIde, relasiIde, diktatIde, flashcard, flashcardIde, ide, imporBundle, itemImporBundle, kemajuanFlashcardMurid, ketergantunganProduk, mataKuliah, reviewBundle, reviewItemBundle, setFlashcard, solutionCollections, vectorSyncQueue } from "@/db/schema";
 import { assertAuthoringActor } from "@/lib/auth/authoring-actor";
 import { storage } from "@/lib/storage";
 import { buildIdeaBundleKey, buildProductBundleKey } from "@/lib/storage/keys";
@@ -781,7 +781,10 @@ async function carryFlashcardSchedules(tx: Tx, entries: readonly LoadedReleaseEn
     if (successors.size !== 1) continue;
     const [[newId, card]] = successors;
     if (old.front !== card.front || old.back !== card.back || old.explanation !== card.explanation) continue;
-    const [previous] = await tx.select({ front: flashcard.front, back: flashcard.back, explanation: flashcard.explanation, status: flashcard.status }).from(flashcard)
+    const [previous] = await tx.select({
+      front: flashcard.front, back: flashcard.back, explanation: flashcard.explanation, status: flashcard.status,
+      courseId: setFlashcard.mataKuliahId, chapterId: setFlashcard.babId,
+    }).from(flashcard).innerJoin(setFlashcard, eq(flashcard.setFlashcardId, setFlashcard.id))
       .where(eq(flashcard.id, oldId)).limit(1);
     if (!previous) throw new Error("REVISION_FLASHCARD_HEAD_CHANGED");
     // Withdrawal checks every published owner. Keep serving the old schedule
@@ -790,9 +793,11 @@ async function carryFlashcardSchedules(tx: Tx, entries: readonly LoadedReleaseEn
     if (previous.front !== card.front || previous.back !== card.back || previous.explanation !== (card.explanation ?? null)) continue;
     // Withdrawal already locked the retired card. Lock the successor against
     // study writes, and keep any existing successor schedule and both histories.
-    const [next] = await tx.select({ id: flashcard.id }).from(flashcard)
-      .where(and(eq(flashcard.id, newId), eq(flashcard.status, "published"))).limit(1).for("update");
+    const [next] = await tx.select({ courseId: setFlashcard.mataKuliahId, chapterId: setFlashcard.babId, setStatus: setFlashcard.status })
+      .from(flashcard).innerJoin(setFlashcard, eq(flashcard.setFlashcardId, setFlashcard.id))
+      .where(and(eq(flashcard.id, newId), eq(flashcard.status, "published"))).limit(1).for("update", { of: flashcard });
     if (!next) throw new Error("REVISION_FLASHCARD_HEAD_CHANGED");
+    if (next.setStatus !== "published" || next.courseId !== previous.courseId || next.chapterId !== previous.chapterId) continue;
     await tx.update(kemajuanFlashcardMurid).set({ flashcardId: newId }).where(and(
       eq(kemajuanFlashcardMurid.flashcardId, oldId),
       notExists(tx.select({ id: successorProgress.id }).from(successorProgress).where(and(

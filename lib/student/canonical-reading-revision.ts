@@ -1,4 +1,4 @@
-import { sql, type SQL } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { artikel, diktatMateri, imporBundle, itemImporBundle, mataKuliah, publikasiBundle } from "@/db/schema";
 
@@ -9,9 +9,7 @@ type Successor = {
   examScope: { exam: "uts" | "uas"; chapterIds: string[] } | null;
 };
 
-type ReadingRevisionConnection = {
-  execute<Row extends Record<string, unknown>>(query: SQL): PromiseLike<{ rows: Row[] }>;
-};
+type ReadingRevisionConnection = Pick<typeof db, "execute">;
 
 async function publishedSuccessor(kind: Kind, courseId: string, route: string, connection: ReadingRevisionConnection) {
   const table = kind === "article" ? artikel : diktatMateri;

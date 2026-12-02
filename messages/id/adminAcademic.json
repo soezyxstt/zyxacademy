@@ -83,7 +83,8 @@
       "premium": "Premium",
       "start": "Mulai (WIB)",
       "end": "Berakhir (WIB)",
-      "invalidDates": "Pastikan waktu mulai dan akhir WIB valid, dan waktu akhir setelah waktu mulai."
+      "invalidDates": "Pastikan waktu mulai dan akhir WIB valid, dan waktu akhir setelah waktu mulai.",
+      "invalidAccess": "Pilih kategori akses yang valid. Untuk gratis sementara, waktu akhir harus setelah waktu mulai."
     }
   },
   "courseDetail": {

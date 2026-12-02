@@ -19,6 +19,8 @@ Tulis kedua bahasa secara bawaan, kecuali pengguna menentukan cakupan bahasa ber
 
 Terjemahkan label, keterangan, dan alternatif aksesibel visual di node yang didukung schema. Pertahankan ID, model numerik, notasi matematika, kode, dan aset sumber. Jika Diktat terstruktur memiliki teks cetak bahasa Inggris, rencana `purpose: "pdf"` memverifikasi edisi Indonesia dan Inggris dengan bukti terpisah.
 
+Untuk `code_example`, simpan terjemahan keterangan di `translations.en.captionMarkdown` pada part yang sama. Pada `coding_exercise`, pertahankan ID dan versi soal. Staf dengan akses mata kuliah menyunting judul, instruksi, dan tujuan belajar bahasa Inggris melalui API soal coding.
+
 Gunakan [bahasa-ajar](../bahasa-ajar/SKILL.md) dan [instructional-language](../instructional-language/SKILL.md). Periksa kesetaraan rumus, makna, contoh dan instruksi saat review. Pakai satu ID, satu arsip dan satu siklus rilis untuk kedua bahasa. Jika Product sudah tersimpan, gunakan [revisi konten](../zyx-content-revisions/SKILL.md) pada ID yang ada.
 
 ## Cetak biru bab lengkap

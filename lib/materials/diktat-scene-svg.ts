@@ -2,13 +2,13 @@ import { renderKatexToString } from "@/lib/math/katex-render";
 import { splitScientificText } from "@/lib/math/text-segments";
 import enLearningMessages from "../../messages/en/learning.json" with { type: "json" };
 import idLearningMessages from "../../messages/id/learning.json" with { type: "json" };
-import type { DiktatPrintLanguage } from "./diktat-print-presentation";
+import type { Locale } from "../i18n/locale";
 import { sceneValue, sceneVisible, type InteractiveSceneSpec, type SceneShape, type SceneState } from "./interactive-scene";
 
 const colors = { foreground: "#1e293b", primary: "#164e87", muted: "#475569", success: "#146b43", warning: "#854d0e", destructive: "#991b1b" };
 const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#x27;");
 
-export function renderDiktatSceneSvg(spec: InteractiveSceneSpec, state: SceneState, language: DiktatPrintLanguage = "id"): string {
+export function renderDiktatSceneSvg(spec: InteractiveSceneSpec, state: SceneState, language: Locale = "id"): string {
   const n = (value: number | string) => sceneValue(value, state);
   const width = spec.viewBox.width / 250;
   const fontSize = spec.viewBox.width / 455 * 13;

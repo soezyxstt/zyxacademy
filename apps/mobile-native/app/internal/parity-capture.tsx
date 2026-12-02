@@ -27,7 +27,9 @@ export default function ParityCaptureMenu() {
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.menu}>
         <Text accessibilityRole="header" style={styles.heading}>{locale === "id" ? "Komponen" : "Components"}</Text>
-        {componentNames.map(component => option("gallery", component, { pathname: "/gallery/[component]", params: { component } }))}
+        {componentNames.map(component => option("gallery", component, {
+          pathname: "/gallery/[component]", params: { component, locale: "id" },
+        }))}
         {publicCaptureSections.map(section => <Fragment key={section.group}>
           <Text accessibilityRole="header" style={styles.heading}>{section.title}</Text>
           {section.items.map(item => option(section.group, item.name, item.href))}

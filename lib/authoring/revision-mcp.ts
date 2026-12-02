@@ -34,7 +34,7 @@ const field = z.string().max(256).refine(value => {
 const stablePatchOperation = z.object({
   op: z.enum(["set", "add", "remove", "move"]),
   target: revisionReadTargetSchema,
-  field: field.optional().describe("Stable selectors such as visuals[scene-id] or parts[part-id].markdown. Set translations.en.<field> to add or edit English text, or set translations to replace the complete overlay. Use the active Product schema for the allowed fields."),
+  field: field.optional().describe("Stable selectors such as visuals[scene-id], parts[part-id].markdown or parts[pin-id].visualId. Replace sections, units or parts with a typed array when needed. Set translations.en.<field> to add or edit English text, or set translations to replace the complete overlay. Use the active Product schema for the allowed fields."),
   value: z.unknown().optional(), beforeId: identifier.nullable().optional(),
 }).strict();
 const articleUpgradeOperation = z.object({

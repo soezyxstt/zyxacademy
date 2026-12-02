@@ -3,7 +3,10 @@ import { expect, mock, test } from "bun:test";
 const written: Array<{ name: string; value: string; options: any }> = [];
 mock.module("next/headers", () => ({
   headers: async () => new Headers(),
-  cookies: async () => ({ set: (name: string, value: string, options: unknown) => written.push({ name, value, options }) }),
+  cookies: async () => ({
+    get: (name: string) => name === "zyx_locale" ? { value: "id" } : undefined,
+    set: (name: string, value: string, options: unknown) => written.push({ name, value, options }),
+  }),
 }));
 let roles = ["murid"];
 mock.module("@/lib/auth/authorization", () => ({ getPeranCodes: async () => roles }));
@@ -58,6 +61,7 @@ test("native personal consent issues a single-use system-browser handoff and str
   expect(nativeBrowser).toBe(true);
   expect(written).toEqual([]);
   expect(url).toBe("/api/auth/native/google-link/start?token=fixture_handoff_token_123456789012345678901");
+  expect(new URL(callbacks.at(-1)!.success, "https://www.zyxacademy.com").searchParams.get("locale")).toBe("id");
   expect(issuedHandoffs).toHaveLength(1);
   const googleUrl = new URL(issuedHandoffs[0].googleUrl);
   expect(googleUrl.searchParams.get("prompt")).toBe("consent");
@@ -78,13 +82,15 @@ test("Expo scope linking uses exact same-account handoff state for provider succ
   const previous = process.env.BETTER_AUTH_URL;
   try {
     process.env.BETTER_AUTH_URL = "https://staging.zyxacademy.com";
-    const exposed = await connectGoogleCalendar("/dashboard/schedule", { nativeScheme: "zyx-native-parity", linkState: state });
+    const exposed = await connectGoogleCalendar("/dashboard/schedule", { nativeScheme: "zyx-native-parity", linkState: state, locale: "en" });
     expect(exposed.nativeBrowser).toBe(true);
+    expect(exposed.url).toBe("/api/auth/native/google-link/start?token=fixture_handoff_token_123456789012345678901");
     for (const [key, value] of Object.entries(callbacks.at(-1)!)) {
       const target = new URL(value, process.env.BETTER_AUTH_URL);
       expect(target.pathname).toBe("/api/auth/native/google-link/complete");
       expect(target.searchParams.get("next")).toBe("/dashboard/schedule");
       expect(target.searchParams.get("linkState")).toBe(state);
+      expect(target.searchParams.get("locale")).toBe("en");
       expect(target.searchParams.get("status")).toBe(key === "success" ? "ok" : "error");
     }
     await expect(connectGoogleCalendar("/calendar", { nativeScheme: "zyx-native-parity" })).rejects.toThrow("Invalid calendar callback");

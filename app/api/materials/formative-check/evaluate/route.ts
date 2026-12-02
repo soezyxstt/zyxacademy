@@ -1,7 +1,8 @@
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { getAppLocale } from "@/lib/i18n/server";
+import { getTranslations } from "@/lib/i18n/server";
+import { formativeCheckResolutionErrors, getFormativeCheckLocale } from "@/lib/materials/formative-check-messages";
 import { canAccessCourseContent, resolveCourseAccess } from "@/lib/student/course-access";
 import {
   evaluateChoiceResponse,
@@ -19,76 +20,59 @@ import {
 
 export const dynamic = "force-dynamic";
 
-function resolutionError(code: string): { status: number; error: string } {
-  switch (code) {
-    case "ARTICLE_NOT_FOUND":
-      return { status: 404, error: "Materi artikel tidak ditemukan." };
-    case "VERSION_MISMATCH":
-      return { status: 409, error: "Versi materi sudah berubah. Muat ulang artikel sebelum mencoba lagi." };
-    case "SECTION_NOT_FOUND":
-      return { status: 404, error: "Bagian artikel tidak ditemukan." };
-    case "BLOCK_NOT_FOUND":
-      return { status: 404, error: "Cek pemahaman tidak ditemukan." };
-    case "BLOCK_NOT_FORMATIVE":
-      return { status: 422, error: "Blok artikel ini bukan cek pemahaman." };
-    case "PAYLOAD_INVALID":
-      return { status: 422, error: "Konfigurasi cek pemahaman tidak tersedia." };
-    default:
-      return { status: 500, error: "Cek pemahaman tidak dapat diproses." };
-  }
-}
-
 export async function POST(request: Request) {
+  const locale = await getFormativeCheckLocale(request);
+  const t = await getTranslations("learning.formative.api", locale);
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session?.user) return NextResponse.json({ error: "Sesi masuk diperlukan." }, { status: 401 });
+  if (!session?.user) return NextResponse.json({ error: t("sessionRequired") }, { status: 401 });
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Permintaan tidak valid." }, { status: 400 });
+    return NextResponse.json({ error: t("invalidRequest") }, { status: 400 });
   }
 
   const parsed = formativeCheckEvaluationRequestSchema.safeParse(body);
-  if (!parsed.success) return NextResponse.json({ error: "Respons cek pemahaman tidak valid." }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ error: t("invalidResponse") }, { status: 400 });
 
   try {
     const resolved = await resolvePublishedFormativeCheck(parsed.data);
     if (!resolved.ok) {
-      const failure = resolutionError(resolved.code);
-      return NextResponse.json({ error: failure.error }, { status: failure.status });
+      const failure = formativeCheckResolutionErrors[resolved.code];
+      return NextResponse.json({ error: t(failure?.message ?? "evaluateUnavailable") }, { status: failure?.status ?? 500 });
     }
 
     const access = await resolveCourseAccess({ courseId: resolved.context.article.courseId, userId: session.user.id });
     if (!canAccessCourseContent(access, "article", resolved.context.article.examScope?.chapterIds ?? [resolved.context.article.chapterId])) {
-      return NextResponse.json({ error: "Anda belum terdaftar pada mata kuliah ini." }, { status: 403 });
+      return NextResponse.json({ error: t("accessDenied") }, { status: 403 });
     }
 
     const { formativeCheck, block, section } = resolved.context;
     const expectedKind = responseKindForCheckKind(formativeCheck.checkKind);
     if (parsed.data.response.kind !== expectedKind) {
-      return NextResponse.json({ error: "Jenis respons tidak sesuai dengan cek pemahaman." }, { status: 422 });
+      return NextResponse.json({ error: t("wrongResponseKind") }, { status: 422 });
     }
 
     const evaluationConfig = formativeCheck.evaluation;
     if (!evaluationConfig) {
-      return NextResponse.json({ error: "Cek pemahaman ini hanya menyediakan pembahasan." }, { status: 422 });
+      return NextResponse.json({ error: t("revealOnly") }, { status: 422 });
     }
 
     let evaluation: FormativeEvaluationResult | FormativeAiEvaluationResult;
     switch (evaluationConfig.mode) {
       case "choice":
-        evaluation = evaluateChoiceResponse(parsed.data.response, formativeCheck.options ?? []);
+        evaluation = evaluateChoiceResponse(parsed.data.response, formativeCheck.options ?? [], locale);
         break;
       case "text_exact":
-        evaluation = evaluateTextExactResponse(parsed.data.response, evaluationConfig);
+        evaluation = evaluateTextExactResponse(parsed.data.response, evaluationConfig, locale);
         break;
       case "numeric":
-        evaluation = evaluateNumericResponse(parsed.data.response, evaluationConfig);
+        evaluation = evaluateNumericResponse(parsed.data.response, evaluationConfig, locale);
         break;
       case "ai_rubric":
         if (parsed.data.response.kind !== "conceptual") {
-          return NextResponse.json({ error: "Jenis respons tidak sesuai dengan cek pemahaman." }, { status: 422 });
+          return NextResponse.json({ error: t("wrongResponseKind") }, { status: 422 });
         }
         evaluation = await evaluateConceptualResponse(session.user.id, {
           question: block.content,
@@ -97,10 +81,10 @@ export async function POST(request: Request) {
           studentResponse: parsed.data.response.text,
           learningObjective: section.learningObjective,
           sectionTitle: section.title,
-        }, await getAppLocale());
+        }, locale);
         break;
       default:
-        return NextResponse.json({ error: "Mode evaluasi tidak didukung." }, { status: 422 });
+        return NextResponse.json({ error: t("unsupportedMode") }, { status: 422 });
     }
 
     const response: {
@@ -130,6 +114,6 @@ export async function POST(request: Request) {
       "POST /api/materials/formative-check/evaluate failed:",
       error instanceof Error ? error.message : "unknown error",
     );
-    return NextResponse.json({ error: "Cek pemahaman tidak dapat diproses sekarang." }, { status: 500 });
+    return NextResponse.json({ error: t("evaluateFailed") }, { status: 500 });
   }
 }

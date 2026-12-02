@@ -5,7 +5,7 @@ import {
 } from "@/db/schema";
 import { readCourseDocumentTranslation, writeCourseDocumentTranslation } from "@/lib/academic/course-text-document";
 import { resolveCanonicalReadingRevision } from "@/lib/student/canonical-reading-revision";
-import { asAppTestTransaction, createPostgresTestDb } from "../helpers/postgres";
+import { asAppTestExecutor, asAppTestTransaction, createPostgresTestDb } from "../helpers/postgres";
 
 const { testDb, client } = await createPostgresTestDb();
 afterAll(() => client.close());
@@ -77,10 +77,11 @@ test("a historical reading link resolves to the exact released revision within i
       publishedBy: "author", publicationHash: checksum, status: entry.status,
     });
   }
+  const readingDb = asAppTestExecutor(testDb);
   expect(await resolveCanonicalReadingRevision(courseId, "edition-notes",
-    (kind, chapters) => kind === "article" && chapters[0] === chapterId, testDb)).toBe("edition:v2");
-  expect(await resolveCanonicalReadingRevision(courseId, "edition", () => false, testDb)).toBeNull();
-  expect(await resolveCanonicalReadingRevision("foreign", "edition", () => true, testDb)).toBeNull();
+    (kind, chapters) => kind === "article" && chapters[0] === chapterId, readingDb)).toBe("edition:v2");
+  expect(await resolveCanonicalReadingRevision(courseId, "edition", () => false, readingDb)).toBeNull();
+  expect(await resolveCanonicalReadingRevision("foreign", "edition", () => true, readingDb)).toBeNull();
   await testDb.update(imporBundle).set({ validationReport: {} }).where(eq(imporBundle.id, "active"));
-  expect(await resolveCanonicalReadingRevision(courseId, "edition", () => true, testDb)).toBeNull();
+  expect(await resolveCanonicalReadingRevision(courseId, "edition", () => true, readingDb)).toBeNull();
 });

@@ -90,7 +90,7 @@ async function DiktatVignette() {
  </span>
  <div>
  <p className="font-heading text-body-base font-semibold text-white">
- Diktat Kalkulus IA ; Bab 1-5
+ {t("tutors.calculusNotes")}
  </p>
   <p className="mt-1 text-body-xs text-white/60">{t("tutors.pageCount", { count: 48 })}</p>
  </div>

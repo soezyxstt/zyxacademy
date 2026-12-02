@@ -217,6 +217,17 @@
     "interactiveMode": "Mode interaktif",
     "documentMode": "Mode dokumen",
     "documentIndex": "Indeks dokumen",
+    "paper": {
+      "academicYear": "Tahun akademik:",
+      "examDuration": "Durasi ujian:",
+      "examRules": "Sifat ujian:",
+      "outline": {
+        "cover": "Informasi umum dan judul",
+        "limits": "1. Limit fungsi secara intuitif dan teorema",
+        "derivatives": "2. Aturan turunan dan turunan trigonometri",
+        "practice": "3. Latihan soal UTS"
+      }
+    },
     "outlinePage": "H{page, number}",
     "pageNumber": "Halaman {page, number}",
     "matchingPages": "{count, number} halaman cocok",
@@ -882,6 +893,26 @@
     "diskSumHelp": "Untuk profil kontinu, jumlah volume cakram mendekati integral saat $N$ bertambah. Celah di gambar 3D memisahkan cakram."
   },
   "formative": {
+    "api": {
+      "sessionRequired": "Sesi masuk diperlukan.",
+      "invalidRequest": "Permintaan tidak valid.",
+      "invalidResponse": "Respons cek pemahaman tidak valid.",
+      "invalidLocator": "Lokasi cek pemahaman tidak valid.",
+      "articleNotFound": "Materi artikel tidak ditemukan.",
+      "versionMismatch": "Versi materi sudah berubah. Muat ulang artikel sebelum mencoba lagi.",
+      "sectionNotFound": "Bagian artikel tidak ditemukan.",
+      "blockNotFound": "Cek pemahaman tidak ditemukan.",
+      "blockNotFormative": "Blok artikel ini bukan cek pemahaman.",
+      "payloadInvalid": "Konfigurasi cek pemahaman tidak tersedia.",
+      "evaluateUnavailable": "Cek pemahaman tidak dapat diproses.",
+      "revealUnavailable": "Pembahasan tidak dapat dibuka.",
+      "accessDenied": "Anda belum terdaftar pada mata kuliah ini.",
+      "wrongResponseKind": "Jenis respons tidak sesuai dengan cek pemahaman.",
+      "revealOnly": "Cek pemahaman ini hanya menyediakan pembahasan.",
+      "unsupportedMode": "Mode evaluasi tidak didukung.",
+      "evaluateFailed": "Cek pemahaman tidak dapat diproses sekarang.",
+      "revealFailed": "Pembahasan tidak dapat dibuka sekarang."
+    },
     "workedExample": "Contoh dan pembahasan bertahap",
     "verification": "Kesimpulan dan verifikasi",
     "answer": "Jawaban",

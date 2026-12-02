@@ -11,7 +11,7 @@ import { useProtectedInteraction } from "../../../routing/protected-interaction"
 import { useStudentChromeVisibility } from "../../../routing/student-course-chrome-context";
 import type { StudentScreenProps } from "../contracts";
 import { PlaygroundAccessError, emptyPlayground, loadPlaygroundDraft, playgroundStorageKey, restoreLocalPlayground, savePlaygroundDraft, type PlaygroundDraft } from "./playground-draft";
-import { Copy, Message, Section, english, styles } from "./ui";
+import { Copy, Message, Section, english, styles, translator } from "./ui";
 import { PythonCodeField, PythonOutput } from "./python-editor";
 
 export function PlaygroundContent({ props }: { props: StudentScreenProps }) {
@@ -27,6 +27,7 @@ function Playground({ props, draftKey }: { props: StudentScreenProps; draftKey: 
   const owner = useMemo(() => ({ courseId: route.params.id, userId: session.userId, draftKey }), [route.params.id, session.userId, draftKey]);
   const localKey = playgroundStorageKey(owner.courseId, draftKey);
   const en = english(session.locale);
+  const copy = translator(session.locale, "learning.coding");
   const openZyra = useOpenCourseZyra();
   const [lastResult, setLastResult] = useState<ExecutionResult | null>(null);
   const { suspended, canInteract } = useProtectedInteraction();
@@ -130,7 +131,7 @@ function Playground({ props, draftKey }: { props: StudentScreenProps; draftKey: 
       setLastResult(result);
       setOutput([result.stdout, result.status === "unavailable" ? "" : result.stderr].filter(Boolean).join("\n"));
       if (result.status === "unavailable") setNotice(en ? "Python is unavailable. Try again." : "Python belum tersedia. Coba lagi.");
-      else if (result.status === "completed" && !result.stdout && !result.stderr) setNotice(en ? "Finished without output." : "Selesai tanpa keluaran.");
+      else if (result.status === "completed" && !result.stdout && !result.stderr) setNotice(copy("noRunOutput"));
       else if (result.truncated) setNotice(en ? "Output limit reached." : "Keluaran mencapai batas.");
     } catch {
       if (active()) setNotice(en ? "Could not run this code." : "Kode belum dapat dijalankan.");
@@ -152,6 +153,7 @@ function Playground({ props, draftKey }: { props: StudentScreenProps; draftKey: 
       testID="student-python-program-input" value={draft.stdin} maxLength={8000} multiline
       autoCapitalize="none" autoCorrect={false} spellCheck={false} editable={!saving && !running}
       onChangeText={stdin => edit({ stdin })} style={local.programInput} />
+    <Copy muted>{copy("playgroundInputHelp")}</Copy>
     {conflictRevision !== null && <Copy>{en ? "Another device saved a different draft. Saving your copy will replace it." : "Perangkat lain menyimpan draf berbeda. Menyimpan salinan ini akan menggantikannya."}</Copy>}
     <View style={styles.wrap}>
       <Button disabled={!running && !draft.code.trim()} onPress={running ? () => execution.current?.abort() : run}>

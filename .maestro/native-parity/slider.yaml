@@ -18,11 +18,11 @@ name: Slider bounds and commit
     id: slider-start-rtl-light-control
 - assertVisible:
     id: slider-start-rtl-light-commit
-    text: Nilai 5
+    text: '(Nilai|Value) 5'
 - swipe:
     from:
       id: slider-start-rtl-light-control
     direction: LEFT
 - assertVisible:
     id: slider-start-rtl-light-commit
-    text: Nilai 10
+    text: '(Nilai|Value) 10'

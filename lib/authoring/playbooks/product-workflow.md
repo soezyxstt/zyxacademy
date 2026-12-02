@@ -17,6 +17,8 @@ Author new learning Products in Indonesian and English by default. Keep Indonesi
 
 Translate visual labels, captions and accessible fallbacks only where the live visual schema allows `translations.en`. Keep mathematical notation and code unchanged. The `pdf` plan creates a separate English target for a structured Diktat with authored printable English text. Check both editions in the same signed plan before publication.
 
+For a Python `code_example`, translate its existing `captionMarkdown` with `translations.en.captionMarkdown` on the same part. A `coding_exercise` keeps its exact problem locator. Course-authorized staff edit the linked problem's English title, prompt and objectives through the coding problems endpoint.
+
 ## Existing-content revisions, V3 and later
 
 Use the flexible revision tools advertised by the current workflow contract for existing learning Product V3/V4/V5 and Idea V3. Idea V2 supports English presentation edits through the same tools and keeps its profile.
