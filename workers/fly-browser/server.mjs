@@ -11,8 +11,9 @@ import { chromium } from "playwright-core";
 
 const PORT = Number(process.env.PORT ?? 8080);
 const SHARED_SECRET = process.env.SHARED_SECRET ?? "";
+const FLY_MACHINE_ID = process.env.FLY_MACHINE_ID?.trim() || undefined;
 const MAX_CONCURRENT_SESSIONS = Math.max(1, Number(process.env.MAX_CONCURRENT_SESSIONS ?? 4));
-const MAX_CONCURRENT_RENDERS = Math.max(1, Number(process.env.MAX_CONCURRENT_RENDERS ?? 4));
+const MAX_CONCURRENT_RENDERS = Math.max(1, Number(process.env.MAX_CONCURRENT_RENDERS ?? 1));
 const MAX_JSON_BODY_BYTES = 25 * 1024 * 1024;
 const DEFAULT_SESSION_TIMEOUT_MS = 120_000;
 const MAX_SESSION_TIMEOUT_MS = 300_000;
@@ -137,7 +138,7 @@ function allocateLoopbackPort() {
   });
 }
 
-async function waitForDevToolsVersion(port, child, timeoutMs = 15_000) {
+async function waitForDevToolsVersion(port, child, timeoutMs = 25_000) {
   const deadline = Date.now() + timeoutMs;
   let exited = false;
   let exitCode = null;
@@ -378,7 +379,15 @@ async function renderHtmlToPdf({ html, printProfile, footerTemplate }) {
   }
 }
 
-export function createBrowserServer(secret = SHARED_SECRET) {
+export function createBrowserServer(secret = SHARED_SECRET, options = {}) {
+  const maxConcurrentSessions = Math.max(1, Number(options.maxConcurrentSessions ?? MAX_CONCURRENT_SESSIONS));
+  const maxConcurrentRenders = Math.max(1, Number(options.maxConcurrentRenders ?? MAX_CONCURRENT_RENDERS));
+  const machineId = options.machineId !== undefined ? options.machineId : FLY_MACHINE_ID;
+  const renderPdf = options.renderHtmlToPdf ?? renderHtmlToPdf;
+  const launchSession = options.createCdpSession ?? createCdpSession;
+  let pendingSessions = 0;
+  const pendingSessionIds = new Set();
+
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
 
@@ -386,8 +395,10 @@ export function createBrowserServer(secret = SHARED_SECRET) {
       return sendJson(res, 200, {
         ok: true,
         activeSessions: sessions.size,
+        pendingSessions,
         activeRenders,
         browserVersion: BUNDLED_BROWSER_VERSION,
+        ...(machineId ? { machineId } : {}),
       });
     }
 
@@ -396,23 +407,24 @@ export function createBrowserServer(secret = SHARED_SECRET) {
     }
 
     if (url.pathname === "/render" && req.method === "POST") {
-      if (activeRenders >= MAX_CONCURRENT_RENDERS) {
+      // Reserve capacity synchronously before any async I/O so concurrent bursts cannot bypass the limit.
+      if (activeRenders >= maxConcurrentRenders) {
         return sendJson(res, 503, { error: "Renderer busy" }, { "Retry-After": "5" });
       }
-      let payload;
-      try {
-        payload = await readJsonBody(req);
-      } catch (err) {
-        return sendText(res, err.status ?? 400, err.message === "PAYLOAD_TOO_LARGE" ? "Payload too large" : "Invalid JSON body");
-      }
-      const { html, printProfile, footerTemplate } = payload;
-      if (!html || typeof html !== "string") {
-        return sendText(res, 400, "Missing html");
-      }
-
       activeRenders += 1;
       try {
-        const { pdfBytes, elapsedMs, profileKey } = await renderHtmlToPdf({ html, printProfile, footerTemplate });
+        let payload;
+        try {
+          payload = await readJsonBody(req);
+        } catch (err) {
+          return sendText(res, err.status ?? 400, err.message === "PAYLOAD_TOO_LARGE" ? "Payload too large" : "Invalid JSON body");
+        }
+        const { html, printProfile, footerTemplate } = payload;
+        if (!html || typeof html !== "string") {
+          return sendText(res, 400, "Missing html");
+        }
+
+        const { pdfBytes, elapsedMs, profileKey } = await renderPdf({ html, printProfile, footerTemplate });
         console.log(
           JSON.stringify({
             event: "diktat_pdf_rendered",
@@ -438,33 +450,45 @@ export function createBrowserServer(secret = SHARED_SECRET) {
     }
 
     if (url.pathname === "/v1/sessions" && req.method === "POST") {
-      if (sessions.size >= MAX_CONCURRENT_SESSIONS) {
+      // Reserve capacity synchronously before any async I/O or Chromium launch.
+      if (sessions.size + pendingSessions >= maxConcurrentSessions) {
         return sendJson(res, 503, { error: "Session capacity reached" }, { "Retry-After": "5" });
       }
-      let payload;
+      pendingSessions += 1;
+      let reservedSessionId = null;
       try {
-        payload = await readJsonBody(req);
-      } catch (err) {
-        return sendText(res, err.status ?? 400, "Invalid JSON body");
-      }
-      const sessionId = typeof payload.sessionId === "string" ? payload.sessionId : randomUUID();
-      if (!UUID_RE.test(sessionId)) {
-        return sendJson(res, 400, { error: "Invalid sessionId" });
-      }
-      if (sessions.has(sessionId)) {
-        return sendJson(res, 409, { error: "Session already exists" }, { "Retry-After": "5" });
-      }
-      try {
-        const session = await createCdpSession(sessionId, payload.timeoutMs);
+        let payload;
+        try {
+          payload = await readJsonBody(req);
+        } catch (err) {
+          return sendText(res, err.status ?? 400, "Invalid JSON body");
+        }
+        const sessionId = typeof payload.sessionId === "string" ? payload.sessionId : randomUUID();
+        if (!UUID_RE.test(sessionId)) {
+          return sendJson(res, 400, { error: "Invalid sessionId" });
+        }
+        if (sessions.has(sessionId) || pendingSessionIds.has(sessionId)) {
+          return sendJson(res, 409, { error: "Session already exists" }, { "Retry-After": "5" });
+        }
+        pendingSessionIds.add(sessionId);
+        reservedSessionId = sessionId;
+
+        const session = await launchSession(sessionId, payload.timeoutMs);
         console.log(JSON.stringify({ event: "cdp_session_created", sessionId, activeSessions: sessions.size }));
         return sendJson(res, 200, {
           sessionId: session.sessionId,
           browserVersion: session.browserVersion,
           cdpPath: `/v1/sessions/${session.sessionId}/cdp`,
+          ...(machineId ? { machineId } : {}),
         });
       } catch (err) {
         console.error(JSON.stringify({ event: "cdp_session_create_failed", message: err instanceof Error ? err.message : "LAUNCH_FAILED" }));
         return sendJson(res, 500, { error: "Failed to launch browser session" });
+      } finally {
+        if (reservedSessionId) {
+          pendingSessionIds.delete(reservedSessionId);
+        }
+        pendingSessions -= 1;
       }
     }
 
@@ -542,6 +566,8 @@ export function createBrowserServer(secret = SHARED_SECRET) {
 
     upstream.on("error", cleanup);
     socket.on("error", cleanup);
+    upstream.on("end", cleanup);
+    socket.on("end", cleanup);
     upstream.on("close", cleanup);
     socket.on("close", cleanup);
   });

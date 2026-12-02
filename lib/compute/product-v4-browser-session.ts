@@ -124,8 +124,9 @@ export async function acquireFlyVerificationBrowser(baseUrl: string, secret: str
     try { return await ports.fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(phase === "ACQUIRE" ? 30_000 : 10_000) }); }
     catch { throw new Error(`VERIFICATION_FLY_${phase}_TRANSPORT_FAILED`); }
   };
+  let affinityHeaders: Record<string, string> = authHeader;
   const release = async () => {
-    const response = await request(`${origin}/v1/sessions/${id}`, { method: "DELETE", headers: authHeader }, "RELEASE");
+    const response = await request(`${origin}/v1/sessions/${id}`, { method: "DELETE", headers: affinityHeaders }, "RELEASE");
     if (response.status === 404) return;
     if (!response.ok) throw flyFailure(response, "RELEASE");
   };
@@ -142,21 +143,34 @@ export async function acquireFlyVerificationBrowser(baseUrl: string, secret: str
   }
   if (!response.ok) throw flyFailure(response, "ACQUIRE");
   try {
-    let session: { sessionId?: unknown };
+    let session: { sessionId?: unknown; machineId?: unknown };
     try { session = await response.json(); } catch { throw new NonRetriableError("VERIFICATION_FLY_SESSION_INVALID"); }
     if (session?.sessionId !== id) throw new NonRetriableError("VERIFICATION_FLY_SESSION_INVALID");
+    if (typeof session.machineId === "string" && /^[a-z0-9_-]{1,64}$/i.test(session.machineId)) {
+      affinityHeaders = { ...authHeader, "fly-force-instance-id": session.machineId };
+    }
     // Construct the canonical CDP WebSocket endpoint ourselves. Never forward a returned URL.
     const wsOrigin = origin.replace(/^http/, "ws");
     const wsEndpoint = `${wsOrigin}/v1/sessions/${id}/cdp`;
     let browser: Browser;
-    try { browser = await ports.connect(wsEndpoint, { headers: authHeader, timeout: 30_000 }); }
+    try { browser = await ports.connect(wsEndpoint, { headers: affinityHeaders, timeout: 30_000 }); }
     catch { throw new Error("VERIFICATION_FLY_CONNECT_FAILED"); }
     return { browser, async close() {
-      try { await release(); }
-      finally {
+      // Terminate the remote Fly session first so capacity is guaranteed released,
+      // then best-effort close the local Playwright CDP client (Fly's raw TCP proxy
+      // does not synthesize an RFC 6455 close frame on remote teardown).
+      try {
+        await release();
+      } finally {
         let timer: ReturnType<typeof setTimeout> | undefined;
-        try { await Promise.race([browser.close().catch(() => { throw new Error("VERIFICATION_FLY_DISCONNECT_FAILED"); }), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("VERIFICATION_FLY_DISCONNECT_TIMEOUT")), 5000); })]); }
-        finally { clearTimeout(timer); }
+        try {
+          await Promise.race([
+            browser.close().catch(() => {}),
+            new Promise<void>((resolve) => { timer = setTimeout(resolve, 2_000); }),
+          ]);
+        } finally {
+          clearTimeout(timer);
+        }
       }
     } };
   } catch (error) {

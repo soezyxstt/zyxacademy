@@ -10,7 +10,7 @@ primary_region = "sin"
   NODE_ENV = "production"
   PORT = "8080"
   MAX_CONCURRENT_SESSIONS = "4"
-  MAX_CONCURRENT_RENDERS = "4"
+  MAX_CONCURRENT_RENDERS = "1"
 
 [http_service]
   internal_port = 8080

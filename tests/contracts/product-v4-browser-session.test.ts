@@ -169,30 +169,39 @@ test("Steel cleanup failures prevent success and still disconnect", async () => 
   expect(disconnected).toBe(true);
 });
 
-test("Fly uses reserved session, canonical CDP WebSocket with Bearer auth, and explicit release", async () => {
+test("Fly uses reserved session, canonical CDP WebSocket with Bearer auth, machine affinity, and explicit release", async () => {
   const { acquireFlyVerificationBrowser } = await import("@/lib/compute/product-v4-browser-session");
-  let id = "", disconnected = false;
-  const calls: string[] = [];
+  let id = "";
+  const events: string[] = [];
   const ports = {
     fetch: mockFetch(async (url, options) => {
-      expect((options?.headers as Record<string, string>).Authorization).toBe(`Bearer ${token}`);
-      calls.push(`${options?.method} ${url}`);
-      if (options?.method === "DELETE") return Response.json({ released: true });
+      const headers = options?.headers as Record<string, string>;
+      expect(headers.Authorization).toBe(`Bearer ${token}`);
+      if (options?.method === "DELETE") {
+        expect(headers["fly-force-instance-id"]).toBe("80eed26a619308");
+        events.push(`DELETE ${url}`);
+        return Response.json({ released: true });
+      }
+      events.push(`POST ${url}`);
       const body = JSON.parse(String(options?.body));
       id = body.sessionId;
       expect(body).toEqual({ sessionId: id, timeoutMs: 120_000 });
-      return Response.json({ sessionId: id, cdpPath: "/evil-override" });
+      return Response.json({ sessionId: id, cdpPath: "/evil-override", machineId: "80eed26a619308" });
     }),
     connect: async (wsUrl: unknown, opts?: { headers?: Record<string, string> }) => {
       expect(wsUrl).toBe(`wss://zyx-browser.fly.dev/v1/sessions/${id}/cdp`);
       expect(opts?.headers?.Authorization).toBe(`Bearer ${token}`);
-      return { close: async () => { disconnected = true; } } as unknown as Browser;
+      expect(opts?.headers?.["fly-force-instance-id"]).toBe("80eed26a619308");
+      return { close: async () => { events.push("browser.close"); } } as unknown as Browser;
     },
   };
   const session = await acquireFlyVerificationBrowser("https://zyx-browser.fly.dev/", token, ports);
   await session.close();
-  expect(calls).toEqual([`POST https://zyx-browser.fly.dev/v1/sessions`, `DELETE https://zyx-browser.fly.dev/v1/sessions/${id}`]);
-  expect(disconnected).toBe(true);
+  expect(events).toEqual([
+    `POST https://zyx-browser.fly.dev/v1/sessions`,
+    `DELETE https://zyx-browser.fly.dev/v1/sessions/${id}`,
+    "browser.close",
+  ]);
 });
 
 test("Fly classifies access denial, capacity retries, and sanitizes connect/transport failures", async () => {

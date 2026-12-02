@@ -38,9 +38,13 @@ Save `$SECRET` for your Next.js / worker environment variables (`DIKTAT_RENDERER
 
 ### 4. Deploy from `workers/fly-browser`
 
+Deploy with `--ha=false` for the single-machine pilot (or run `fly scale count 1 --yes -a <app>` after first deploy):
+
 ```bash
-fly deploy workers/fly-browser --config workers/fly-browser/fly.toml --app zyx-browser
+fly deploy workers/fly-browser --config fly.toml --app zyx-browser --ha=false
 ```
+
+When scaling beyond one Machine, `POST /v1/sessions` returns `machineId` (`FLY_MACHINE_ID`) and the Zyx client forwards `fly-force-instance-id` on the CDP WebSocket upgrade and `DELETE /v1/sessions/:id` so all session calls route to the owning Machine.
 
 ### 5. Verify health and PDF rendering
 

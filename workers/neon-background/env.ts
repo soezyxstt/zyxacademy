@@ -33,9 +33,12 @@ export const WorkerEnvSchema = z.object({
   CF_API_TOKEN: optionalString,
   CF_ACCOUNT_ID: optionalString,
   CF_KV_NAMESPACE_ID: optionalString,
-  AUTHORING_VERIFICATION_BROWSER_PROVIDER: z.enum(["cloudflare", "steel", "local_playwright"]).optional(),
+  AUTHORING_VERIFICATION_BROWSER_PROVIDER: z.enum(["cloudflare", "steel", "fly", "local_playwright"]).optional(),
   AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION: z.string().regex(/^\d+\.\d+\.\d+\.\d+$/).optional(),
+  AUTHORING_VERIFICATION_FLY_BROWSER_VERSION: z.string().regex(/^\d+\.\d+\.\d+\.\d+$/).optional(),
   STEEL_API_KEY: optionalString,
+  FLY_BROWSER_URL: optionalUrl,
+  FLY_BROWSER_SECRET: optionalString,
   NEXT_PUBLIC_APP_URL: optionalUrl,
 
   // AI & Vector
