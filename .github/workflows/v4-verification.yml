@@ -76,42 +76,9 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
         run: |
           if [ "$ZYX_ENVIRONMENT" = staging ]; then
-            export AWS_ENDPOINT_URL_S3="${AWS_ENDPOINT_URL_S3#
-            python3 .github/scripts/staging_authoring_browser.py bun --conditions=react-server scripts/authoring/operate-v4-verification.ts
-          else
-            bun --conditions=react-server scripts/authoring/operate-v4-verification.ts
-          fi
-      - uses: actions/upload-artifact@v4
-        if: success() && inputs.action == 'evidence'
-        with:
-          name: v4-verification-evidence
-          path: artifacts/v4-operations/
-          retention-days: 3
-\uFEFF'}"
-            export NEON_STORAGE_BUCKET="${NEON_STORAGE_BUCKET#
-            python3 .github/scripts/staging_authoring_browser.py bun --conditions=react-server scripts/authoring/operate-v4-verification.ts
-          else
-            bun --conditions=react-server scripts/authoring/operate-v4-verification.ts
-          fi
-      - uses: actions/upload-artifact@v4
-        if: success() && inputs.action == 'evidence'
-        with:
-          name: v4-verification-evidence
-          path: artifacts/v4-operations/
-          retention-days: 3
-\uFEFF'}"
-            export AWS_REGION="${AWS_REGION#
-            python3 .github/scripts/staging_authoring_browser.py bun --conditions=react-server scripts/authoring/operate-v4-verification.ts
-          else
-            bun --conditions=react-server scripts/authoring/operate-v4-verification.ts
-          fi
-      - uses: actions/upload-artifact@v4
-        if: success() && inputs.action == 'evidence'
-        with:
-          name: v4-verification-evidence
-          path: artifacts/v4-operations/
-          retention-days: 3
-\uFEFF'}"
+            export AWS_ENDPOINT_URL_S3="${AWS_ENDPOINT_URL_S3#$'\uFEFF'}"
+            export NEON_STORAGE_BUCKET="${NEON_STORAGE_BUCKET#$'\uFEFF'}"
+            export AWS_REGION="${AWS_REGION#$'\uFEFF'}"
           fi
           if [ "$ZYX_ENVIRONMENT" = staging ] && [ "$V4_PURPOSE" = pdf ]; then
             python3 .github/scripts/staging_authoring_browser.py bun --conditions=react-server scripts/authoring/operate-v4-verification.ts
