@@ -1,3 +1,4 @@
+import { isLearningBundle } from "@/lib/materials/article-v5";
 import { productPedagogyFingerprint } from "@/lib/bundle/product-review-gate";
 import { hasAuthoringActor } from "@/lib/auth/authoring-actor";
 import { computeProductV4SectionSemanticHash } from "@/lib/bundle/product-v4-review";
@@ -38,11 +39,11 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     const currentReview = row.reviews.find((review) => review.reviewerId === session.user.id) ?? null;
 
     const verificationRef = row.validationReport.productV4Verification as { runId?: unknown } | undefined;
-    const v4Verification = bundle.manifest.schemaVersion === "product-bundle.v4" && typeof verificationRef?.runId === "string"
+    const v4Verification = isLearningBundle(bundle) && typeof verificationRef?.runId === "string"
       ? await getProductV4VerificationReadiness(id, verificationRef.runId).catch(() => null)
       : null;
     const pdfRef = row.validationReport.productV4PdfGeneration as { runId?: unknown } | undefined;
-    const v4PdfVerification = bundle.manifest.schemaVersion === "product-bundle.v4" && bundle.products.some(product => product.productType === "diktat") && typeof pdfRef?.runId === "string"
+    const v4PdfVerification = isLearningBundle(bundle) && bundle.products.some(product => product.productType === "diktat") && typeof pdfRef?.runId === "string"
       ? await getProductV4VerificationReadiness(id, pdfRef.runId, "pdf").catch(() => null)
       : null;
     let qualityEvaluation = await currentPublisherProductReadiness(id, session.user.id, { v4Verification, v4PdfVerification, admittedContext: { row, bundle } });
@@ -102,7 +103,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       qualityEvaluation = { ...qualityEvaluation, pdfEvidenceStatus: "pending", issues, blockingIssueCodes: issues.filter(issue => issue.severity === "blocking").map(issue => issue.code), publicationReady: false };
     }
     // The singular field remains available only when the target is unambiguous.
-    const pdfStatus = pdfStatuses.length === 1 ? pdfStatuses[0] : { status: pdfStatuses.length ? "select_product" : bundle.manifest.schemaVersion !== "product-bundle.v4" && bundle.products.some(product => product.productType === "article") ? "source_missing" : "not_required" };
+    const pdfStatus = pdfStatuses.length === 1 ? pdfStatuses[0] : { status: pdfStatuses.length ? "select_product" : !isLearningBundle(bundle) && bundle.products.some(product => product.productType === "article") ? "source_missing" : "not_required" };
 
     const currentFingerprint = productPedagogyFingerprint(bundle.products);
 
@@ -127,7 +128,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     };
 
     let v4ReviewContext = null;
-    if (bundle.manifest.schemaVersion === "product-bundle.v4") {
+    if (isLearningBundle(bundle)) {
       const ref = row.validationReport.productV4Verification as { runId?: unknown; planHash?: unknown } | undefined;
       const verification = v4Verification;
       v4ReviewContext = {

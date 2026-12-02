@@ -1,16 +1,16 @@
 "use client";
 
 import React from "react";
-import { vec2 } from "math";
 
 function unitAndNormal(x1: number, y1: number, x2: number, y2: number) {
-  const delta = vec2.sub([0, 0], [x2, y2], [x1, y1]);
-  const len = vec2.length(delta);
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy);
   if (len < 1e-4) {
     return { len: 0, ux: 1, uy: 0, nx: 0, ny: 1 };
   }
-  const ux = delta[0] / len;
-  const uy = delta[1] / len;
+  const ux = dx / len;
+  const uy = dy / len;
   return { len, ux, uy, nx: -uy, ny: ux };
 }
 

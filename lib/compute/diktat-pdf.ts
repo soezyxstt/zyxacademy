@@ -1,3 +1,4 @@
+import { diktatRendererConfig } from "./diktat-renderer-config";
 import { db } from "@/db";
 import { diktats, knowledgeObjects, knowledgeRelationships } from "@/db/schema";
 import { DiktatStructure } from "@/lib/diktat-generator";
@@ -13,7 +14,7 @@ import { leafFilename } from "@/lib/storage/keys";
 import { buildDiktatPdfStorageKey, enqueuePdfThumbnail } from "@/lib/thumbnail";
 
 /**
- * Compiles HTML to PDF using Puppeteer and uploads it to storage.
+ * Renders HTML through the PDF service and uploads it to storage.
  * Handles PDF quality gates, versioned storage, and thumbnail event dispatch.
  */
 export async function executeDiktatPDFGeneration(
@@ -70,7 +71,7 @@ export async function executeDiktatPDFGeneration(
 
   // 3. Apply safe AI revisions (gated)
   let revisionsApplied = 0;
-  if (process.env.FEATURE_DIKTAT_AI === "1" && auditResult.proposedRevisions.length > 0) {
+  if (auditResult.proposedRevisions.length > 0) {
     auditedStructure = await applyDiktatRevisions(structure, auditResult.proposedRevisions, sourceKOs);
     revisionsApplied = auditResult.proposedRevisions.length;
   }
@@ -100,23 +101,23 @@ export async function executeDiktatPDFGeneration(
   const compiledHTML = renderDiktatToHTML(enrichedStructure, overrides);
 
   let pdfBuffer: Buffer;
-  const rendererUrl = process.env.DIKTAT_RENDERER_URL;
-  const rendererSecret = process.env.DIKTAT_RENDERER_SECRET;
+  const renderer = diktatRendererConfig();
 
-  if (rendererUrl && rendererSecret) {
-    const res = await fetch(`${rendererUrl}/render`, {
+  if (renderer) {
+    const res = await fetch(renderer.url, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${rendererSecret}`,
+        Authorization: `Bearer ${renderer.secret}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ html: compiledHTML }),
+      redirect: "error",
+      signal: AbortSignal.timeout(45_000),
     });
     if (!res.ok) {
-      const text = await res.text();
       return {
         success: false,
-        errors: [`PDF renderer worker failed (${res.status}): ${text}`],
+        errors: [`PDF renderer failed (${res.status})`],
       };
     }
     // Parse response defensively - deployed renderer might return JSON-serialized byte object
@@ -136,6 +137,8 @@ export async function executeDiktatPDFGeneration(
     } catch {
       pdfBuffer = Buffer.from(await res.arrayBuffer());
     }
+  } else if (process.env.NODE_ENV === "production" || process.env.DIKTAT_RENDERER_URL) {
+    return { success: false, errors: ["PDF renderer configuration missing"] };
   } else {
     // Fallback to mock PDF for local dev
     pdfBuffer = Buffer.from(

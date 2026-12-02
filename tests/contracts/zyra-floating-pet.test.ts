@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from "bun:test";
+import { describe, expect, it, beforeEach, afterEach } from "bun:test";
 import { clampZyraPetPosition, nearestZyraPetAnchor, zyraPetAnchorPositions } from "@/components/course/zyra-floating-pet";
 import {
   ZYRA_PET_VISIBILITY_KEY,
@@ -18,6 +18,9 @@ describe("Zyra floating pet", () => {
     get length() { return store.size; },
   };
 
+  const originalLocalStorage = (globalThis as any).localStorage;
+  const originalWindow = (globalThis as any).window;
+
   beforeEach(() => {
     store.clear();
     (globalThis as any).localStorage = mockStorage;
@@ -25,6 +28,13 @@ describe("Zyra floating pet", () => {
       localStorage: mockStorage,
       dispatchEvent: () => true,
     };
+  });
+
+  afterEach(() => {
+    if (originalLocalStorage === undefined) delete (globalThis as any).localStorage;
+    else (globalThis as any).localStorage = originalLocalStorage;
+    if (originalWindow === undefined) delete (globalThis as any).window;
+    else (globalThis as any).window = originalWindow;
   });
 
   it("keeps a dragged pet inside the visible viewport", () => {

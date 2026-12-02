@@ -34,6 +34,7 @@ import { resolveCourseAccess } from "@/lib/student/course-access";
 import { canAccessQuizSnapshot, freeQuizQuestionScope } from "@/lib/quiz/question-scope";
 import { canAccessStudentQuizTemplate, validatedQuizScope } from "@/lib/quiz/student-access";
 import {
+  canOpenDirectQuizReview,
   canViewQuizDiscussion,
   isQuizDiscussionClosed,
   projectQuizReviewSnapshot,
@@ -329,13 +330,13 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
         })()
       : (template.selectionRules as Record<string, any>) || {};
 
-  const isNotYetOpen = !isOpenManually && Boolean(openDate && now < openDate);
-  const canOpenDirectReview =
-    template.status === "published" &&
-    !isNotYetOpen &&
-    template.showDiscussion !== false &&
-    parsedRules?.explanationRelease !== "never" &&
-    (parsedRules?.explanationRelease !== "after_close" || isQuizClosed);
+  const canOpenDirectReview = canOpenDirectQuizReview({
+    ...template,
+    openAt: openDate,
+    closeAt: closeDate,
+    explanationRelease: parsedRules?.explanationRelease,
+    now,
+  });
 
   const canViewDiscussion = canViewQuizDiscussion({
     explanationRelease: parsedRules?.explanationRelease,

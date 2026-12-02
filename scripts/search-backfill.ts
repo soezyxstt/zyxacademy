@@ -22,7 +22,7 @@ import {
   academicSchedules,
 } from "@/db/schema";
 import { STATIC_PAGES, LANDING_SUBJECTS } from "@/lib/site-search-index";
-import { inngest } from "@/lib/inngest";
+import { inngest } from "@/jobs/client";
 
 type SearchDocInsert = typeof searchDocuments.$inferInsert;
 

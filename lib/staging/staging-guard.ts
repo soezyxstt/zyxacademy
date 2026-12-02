@@ -46,36 +46,31 @@ export class StagingGuardError extends Error {
 const PRODUCTION_LABEL_PATTERN = /(^|[/:._-])(prod|production|live)(?=$|[/:._-])/i;
 
 const RESOURCE_ALIASES: Record<StagingResourceKey, string[]> = {
-  database: ["TURSO_DATABASE_URL", "TURSO_CONNECTION_URL", "DATABASE_URL"],
+  database: ["DATABASE_URL"],
   authUrl: ["BETTER_AUTH_URL"],
   workerName: ["WORKER_NAME", "VECTORIZE_WORKER_NAME"],
-  r2Bucket: ["R2_BUCKET"],
-  r2Prefix: ["R2_PREFIX", "R2_PUBLIC_PREFIX"],
+  r2Bucket: ["NEON_STORAGE_BUCKET"],
+  r2Prefix: ["STORAGE_PREFIX"],
   vectorizeWorker: ["VECTORIZE_WORKER_URL"],
   vectorizeIndex: ["VECTORIZE_INDEX_NAME", "VECTORIZE_INDEX"],
-  inngestEnvironment: ["INNGEST_ENVIRONMENT", "INNGEST_ENV"],
+  inngestEnvironment: ["QUEUE_ENVIRONMENT"],
 };
 
 const PRODUCTION_ALIASES: Record<StagingResourceKey, string[]> = {
   database: [
-    "PRODUCTION_TURSO_DATABASE_URL",
-    "PRODUCTION_TURSO_CONNECTION_URL",
     "PRODUCTION_DATABASE_URL",
-    "PROD_TURSO_DATABASE_URL",
-    "PROD_TURSO_CONNECTION_URL",
     "PROD_DATABASE_URL",
   ],
   authUrl: ["PRODUCTION_BETTER_AUTH_URL", "PROD_BETTER_AUTH_URL"],
   workerName: ["PRODUCTION_WORKER_NAME", "PROD_WORKER_NAME"],
-  r2Bucket: ["PRODUCTION_R2_BUCKET", "PROD_R2_BUCKET"],
-  r2Prefix: ["PRODUCTION_R2_PREFIX", "PROD_R2_PREFIX"],
+  r2Bucket: ["PRODUCTION_NEON_STORAGE_BUCKET", "PROD_NEON_STORAGE_BUCKET"],
+  r2Prefix: ["PRODUCTION_STORAGE_PREFIX", "PROD_STORAGE_PREFIX"],
   vectorizeWorker: ["PRODUCTION_VECTORIZE_WORKER_URL", "PROD_VECTORIZE_WORKER_URL"],
   vectorizeIndex: ["PRODUCTION_VECTORIZE_INDEX_NAME", "PROD_VECTORIZE_INDEX_NAME"],
-  inngestEnvironment: ["PRODUCTION_INNGEST_ENVIRONMENT", "PROD_INNGEST_ENVIRONMENT"],
+  inngestEnvironment: ["PRODUCTION_QUEUE_ENVIRONMENT", "PROD_QUEUE_ENVIRONMENT"],
 };
 
 const STAGING_ALLOWLIST: Partial<Record<StagingResourceKey, string[]>> = {
-  database: ["libsql://zyx-staging-soezyxstt.aws-ap-south-1.turso.io"],
   authUrl: ["https://staging.zyxacademy.com", "http://localhost:3000"],
   r2Bucket: ["zyx-staging"],
   vectorizeWorker: ["https://zyx-vector-api-staging.16922204.workers.dev"],
@@ -183,14 +178,12 @@ export function fingerprintResources(
 
 export function resolveDatabaseConnection(env: StagingEnvironment = process.env): {
   url: string;
-  authToken?: string;
 } {
   const url = resourceValue(env, "database");
   if (!url) {
     throw new StagingGuardError("MISSING_STAGING_RESOURCE", "A staging database URL is required");
   }
-  const authToken = env.TURSO_AUTH_TOKEN?.trim() || undefined;
-  return { url, authToken };
+  return { url };
 }
 
 export function assertStagingEnvironment(options: StagingGuardOptions = {}): StagingGuardResult {

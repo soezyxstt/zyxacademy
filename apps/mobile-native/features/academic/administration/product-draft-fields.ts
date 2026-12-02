@@ -11,7 +11,7 @@ const difficulty = choices({ easy: "Mudah", medium: "Sedang", hard: "Sulit" });
 const cognitive = choices({ remember: "Mengingat", understand: "Memahami", apply: "Menerapkan", analyze: "Menganalisis", evaluate: "Mengevaluasi", create: "Mencipta" });
 const relations = choices({ required: "Wajib", prerequisite: "Prasyarat", related: "Terkait" });
 const roles = choices({ primary: "Utama", supporting: "Pendukung", required: "Wajib" });
-export const authoredElsewhere = (product: Product) => product.schemaVersion === "article.v4" || (product.productType === "diktat" && Array.isArray(product.units));
+export const authoredElsewhere = (product: Product) => (product.schemaVersion === "article.v4" || product.schemaVersion === "article.v5") || (product.productType === "diktat" && Array.isArray(product.units));
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);

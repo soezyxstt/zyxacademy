@@ -25,6 +25,7 @@ const publicNames = new Set([
   "NEXT_PUBLIC_WHATSAPP_NUMBER",
   "AUTHORING_VERIFICATION_BROWSER_PROVIDER",
   "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION",
+  "AUTHORING_VERIFICATION_FLY_BROWSER_VERSION",
   "SENTRY_ORG",
   "SENTRY_PROJECT",
 ]);
@@ -41,7 +42,6 @@ const buildEnv = {
   GOOGLE_CLIENT_ID: "disabled-build",
   GOOGLE_CLIENT_SECRET: "disabled-build",
   RESEND_API_KEY: "disabled-build",
-  GEMINI_API_KEY: "disabled-build",
   INNGEST_EVENT_KEY: "disabled-build",
 };
 for (const [name, value] of Object.entries(settings)) {

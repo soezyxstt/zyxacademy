@@ -1,7 +1,8 @@
 import { googleGatewayClient } from "@/lib/ai/provider/google-gateway-client";
 import type { GoogleGenAI } from '@google/genai';
-import { zyraRuntimeEnv } from '@/lib/zyra/runtime-env';
+import { zyraRuntimeEnv, type ZyraRuntimeEnv } from '@/lib/zyra/runtime-env';
 import { getRpdLimit, getRpmLimit, getProjectAliases } from '@/lib/ai/provider/model-registry';
+import { geminiByokSlots } from '@/lib/ai/provider/gateway';
 import { ProviderAdapterError } from '@/lib/ai/provider/errors';
 import { todayUtc } from '@/lib/date-utils';
 
@@ -9,7 +10,6 @@ export interface GeminiKey {
   id: string;
   projectAlias: string;
   byokAlias: string;
-  key: string;
   client: GoogleGenAI;
   clientGateway: GoogleGenAI | null;
   errorCount: number;
@@ -61,43 +61,24 @@ export class GeminiKeyPool {
   private keys: GeminiKey[] = [];
   private schedulerStates = new Map<string, KeyModelSchedulerState>();
 
-  constructor() {
+  private readonly env: ZyraRuntimeEnv;
 
-
-    const keyConfigs = [
-      { id: 'key1', alias: zyraRuntimeEnv.GEMINI_PROJECT_ALIAS_1, key: zyraRuntimeEnv.GEMINI_API_KEY },
-      { id: 'key2', alias: zyraRuntimeEnv.GEMINI_PROJECT_ALIAS_2, key: zyraRuntimeEnv.GEMINI_API_KEY_2 },
-      { id: 'key3', alias: zyraRuntimeEnv.GEMINI_PROJECT_ALIAS_3, key: zyraRuntimeEnv.GEMINI_API_KEY_3 },
-      { id: 'key4', alias: zyraRuntimeEnv.GEMINI_PROJECT_ALIAS_4, key: zyraRuntimeEnv.GEMINI_API_KEY_4 },
-    ].filter((k): k is { id: string; alias: string | undefined; key: string } => !!k.key);
-
-    const aliases = getProjectAliases({
-      GEMINI_PROJECT_ALIAS_1: zyraRuntimeEnv.GEMINI_PROJECT_ALIAS_1,
-      GEMINI_PROJECT_ALIAS_2: zyraRuntimeEnv.GEMINI_PROJECT_ALIAS_2,
-      GEMINI_PROJECT_ALIAS_3: zyraRuntimeEnv.GEMINI_PROJECT_ALIAS_3,
-      GEMINI_PROJECT_ALIAS_4: zyraRuntimeEnv.GEMINI_PROJECT_ALIAS_4,
-    });
-
-    if (keyConfigs.length === 0) {
-      if (process.env.SKIP_ENV_VALIDATION || process.env.npm_lifecycle_event === 'build') {
-        keyConfigs.push({ id: 'key1', alias: 'build-placeholder', key: 'build-placeholder-gemini-key' });
-      } else {
-        throw new Error('At least GEMINI_API_KEY must be set');
-      }
+  constructor(env: ZyraRuntimeEnv = zyraRuntimeEnv) {
+    this.env = env;
+    const aliases = getProjectAliases(env);
+    const slots = geminiByokSlots(env);
+    if (slots.length === 0) {
+      throw new Error('AI_GEMINI_BYOK_ALIASES must include at least one of gemini_1..gemini_4');
     }
 
-    this.keys = keyConfigs.map(({ id, alias, key }) => {
-      const slotIndex = Number(id.replace("key", "")) - 1;
-      const byokAlias = `gemini_${slotIndex + 1}`;
+    // Each slot is a Cloudflare AI Gateway BYOK alias; provider keys never enter the application.
+    this.keys = slots.map(({ id, slotIndex, byokAlias }) => {
       let gateway: GoogleGenAI | undefined;
-      const getClient = () => gateway ??= googleGatewayClient(key, zyraRuntimeEnv, undefined, {}, {
-        preferByokAlias: byokAlias,
-      });
+      const getClient = () => gateway ??= googleGatewayClient(byokAlias, env);
       return {
         id,
-        projectAlias: alias ?? aliases[slotIndex],
+        projectAlias: aliases[slotIndex],
         byokAlias,
-        key,
         get client() { return getClient(); },
         get clientGateway() { return getClient(); },
         errorCount: 0,
@@ -105,8 +86,6 @@ export class GeminiKeyPool {
         isHealthy: true,
       };
     });
-
-    console.log(`[GeminiKeyPool] Initialized with ${this.keys.length} key(s): ${this.keys.map(k => k.id).join(', ')}`);
   }
 
   private getSchedulerState(keyId: string, modelId: string): KeyModelSchedulerState {
@@ -431,7 +410,7 @@ export class GeminiKeyPool {
     return this.keys;
   }
 
-  /** Returns only the selected project slot; key material never leaves this class. */
+  /** Returns only the selected project slot. */
   getKeyByProjectAlias(projectAlias: string): GeminiKey | null {
     const candidates = this.getHealthyKeys().filter(key => key.projectAlias === projectAlias);
     return candidates[Math.floor(Math.random() * candidates.length)] ?? null;
@@ -441,7 +420,7 @@ export class GeminiKeyPool {
   createRequestClient(projectAlias: string, options: GeminiRequestClientOptions): GoogleGenAI | null {
     const key = this.getKeyByProjectAlias(projectAlias);
     if (!key) return null;
-    return googleGatewayClient(key.key, zyraRuntimeEnv, options.timeoutMs, options.headers);
+    return googleGatewayClient(key.byokAlias, this.env, options.timeoutMs, options.headers);
   }
 
   getHealthyKeys(): GeminiKey[] {

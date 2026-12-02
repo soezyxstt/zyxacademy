@@ -1342,6 +1342,16 @@
 }
 
 /* One named, keyboard-accessible scrollport keeps wide mathematics reachable. */
+[data-display-formula] .katex-display > .katex {
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 100%;
+  padding-inline-start: 1rem;
+  text-align: start;
+}
+@media (min-width: 768px) {
+  [data-display-formula] .katex-display > .katex { padding-inline-start: 1.5rem; }
+}
 [data-math-scroll] {
   overflow-y: hidden;
 }
@@ -1575,6 +1585,25 @@ body:has([data-quiz-pending], [data-tryout-pending]) :is([data-desktop-sidebar],
 .article-editorial [data-article-callout="caution"] .font-heading,
 .article-editorial [data-article-callout="important"] .font-heading {
   color: var(--color-status-warning);
+}
+
+.reader-header-row {
+  --reader-gutter: 1rem;
+  --reader-rail: 0px;
+  padding-inline: var(--reader-gutter);
+}
+@media (min-width: 640px) {
+  .reader-header-row { --reader-gutter: 2rem; }
+}
+@media (min-width: 768px) {
+  .reader-header-row[data-reader-toc-open] { --reader-rail: calc(var(--spacing) * 64); }
+  .reader-header-row {
+    padding-inline-start: max(var(--reader-gutter), calc((100% - var(--container-4xl) - var(--reader-rail)) / 2 + var(--reader-gutter)));
+  }
+}
+@media (min-width: 1024px) {
+  .reader-header-row { --reader-gutter: 2.5rem; }
+  .reader-header-row[data-reader-toc-open] { --reader-rail: calc(var(--spacing) * 68); }
 }
 
 .article-editorial .formula-focus,

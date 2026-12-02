@@ -1,6 +1,7 @@
+import { isV5Learning, validInvestigation } from "@/lib/materials/article-v5";
 import { examProductScopeSchema, readExamProductScope } from "@/lib/materials/exam-product-scope";
 import { articlePartsSchema, collectArticleVisualIds, materializeArticleParts, validateArticlePartReferences } from "@/lib/materials/article-parts";
-import { authoredDiktatUnitsSchema, materializeAuthoredDiktat, prepareAuthoredDiktatVisuals, validateAuthoredDiktat } from "@/lib/materials/diktat-v4";
+import { authoredDiktatUnitsSchema, DiktatVisualReferenceError, materializeAuthoredDiktat, prepareAuthoredDiktatVisuals, validateAuthoredDiktat } from "@/lib/materials/diktat-v4";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { BundleValidationError, parseSchema, parseStrictJson, sha256Bytes } from "@/lib/bundle/validator";
@@ -190,8 +191,8 @@ export type ProductValidationIssue = { code: string; message: string; path?: str
 export type ProductBundleFiles = ReadonlyMap<string, Uint8Array>;
 export type ProductBundleValidation = { success: true; data: { manifest: ProductBundleManifest; products: readonly ProductEntity[]; dependencies: readonly ProductDependency[]; files: ProductBundleFiles; checksum: string; publicationBlocked: boolean; issues: readonly ProductValidationIssue[] } } | { success: false; issues: readonly ProductValidationIssue[] };
 
-export function hasProductBundleDependencyBlock(bundle: Pick<Extract<ProductBundleValidation, { success: true }>["data"], "manifest" | "dependencies" | "publicationBlocked">): boolean {
-  return bundle.publicationBlocked && (bundle.manifest.schemaVersion !== "product-bundle.v4" || bundle.dependencies.some((dependency) => dependency.freshness !== "UP_TO_DATE"));
+export function hasProductBundleDependencyBlock(bundle: Pick<Extract<ProductBundleValidation, { success: true }>["data"], "manifest" | "products" | "dependencies" | "publicationBlocked">): boolean {
+  return bundle.publicationBlocked && ((bundle.manifest.schemaVersion !== "product-bundle.v4" && !(bundle.manifest.schemaVersion === "product-bundle.v5" && isV5Learning(bundle.products))) || bundle.dependencies.some((dependency) => dependency.freshness !== "UP_TO_DATE"));
 }
 
 class ProductValidationError extends Error {
@@ -200,6 +201,32 @@ class ProductValidationError extends Error {
   constructor(value: ProductValidationIssue) {
     super(value.message);
     this.issue = value;
+  }
+}
+
+type ProductSchemaIssue = Pick<z.ZodIssue, "code" | "path" | "message">;
+
+export function productSchemaIssues(error: z.ZodError) {
+  return error.issues.flatMap((issue): ProductSchemaIssue[] => {
+    if (issue.code === "unrecognized_keys") {
+      return issue.keys.map(key => ({ code: issue.code, path: [...issue.path, key], message: "Unrecognized field" }));
+    }
+    let message = issue.message;
+    if (issue.code === "invalid_union") {
+      if ("options" in issue && issue.options?.length) {
+        message = `Expected one of: ${issue.options.join(", ")}`;
+      } else if (issue.errors.length && issue.errors.every(branch => branch.length === 1 && !branch[0].path.length)) {
+        const alternatives = new Set(issue.errors.map(([branch]) => branch.message));
+        message = [...alternatives].join(" or ");
+      }
+    }
+    return [{ code: issue.code, path: issue.path, message }];
+  });
+}
+
+class ProductSchemaError extends Error {
+  constructor(readonly issues: ProductValidationIssue[]) {
+    super("BUNDLE_ENTITY_INVALID");
   }
 }
 
@@ -265,7 +292,7 @@ function matchesLegacyProductBundleChecksum(manifest: ProductBundleManifest, fil
   return checksum === manifest.bundleChecksum;
 }
 
-export function parseProductBundle(input: SecureZipArchive | ProductBundleFiles): ProductBundleValidation {
+export function parseProductBundle(input: SecureZipArchive | ProductBundleFiles, options: { allowHistoricalRenderer?: boolean } = {}): ProductBundleValidation {
   try {
     const files = "files" in input && input.files instanceof Map ? input.files : input instanceof Map ? input : new Map<string, Uint8Array>();
     const manifestBytes = files.get("manifest.json");
@@ -281,7 +308,14 @@ export function parseProductBundle(input: SecureZipArchive | ProductBundleFiles)
       if (sha256Bytes(content) !== file.checksum) throw new ProductValidationError(issue("PRODUCT_ENTITY_CHECKSUM_MISMATCH", `${file.path} checksum does not match`, file.path));
       const parsed = parseStrictJson<unknown>(content, file.path);
       if (!Array.isArray(parsed)) throw new ProductValidationError(issue("PRODUCT_ENTITY_INVALID", `${file.path} must contain an array`, file.path));
-      const values = parsed.map((value, index) => parseSchema(schema, value, `${file.path}[${index}]`));
+      const values = parsed.map((value, index) => {
+        const path = `${file.path}[${index}]`;
+        if (type !== "products") return parseSchema(schema, value, path);
+        const result = schema.safeParse(value);
+        if (!result.success) throw new ProductSchemaError(productSchemaIssues(result.error).slice(0, 50)
+          .map(item => issue("BUNDLE_ENTITY_INVALID", item.message, [path, ...item.path].join("."))));
+        return result.data;
+      });
       const ids = values.map((value) => String((value as { id: string }).id));
       if (new Set(ids).size !== ids.length || JSON.stringify([...ids].sort()) !== JSON.stringify([...file.stableIds].sort())) throw new ProductValidationError(issue("PRODUCT_STABLE_ID_MISMATCH", `${file.path} stable IDs do not match`, file.path));
       return values;
@@ -293,7 +327,8 @@ export function parseProductBundle(input: SecureZipArchive | ProductBundleFiles)
     catch { return { success: false, issues: [issue("PRODUCT_EXAM_SCOPE_INVALID", "A V4 exam bundle must contain only Article and/or Diktat, each with the same explicit cross-chapter scope and no single chapter.")] }; }
     if (manifest.schemaVersion === "product-bundle.v4" && !products.length) return { success: false, issues: [issue("PRODUCT_V4_EMPTY", "V4 requires at least one learning product")] };
     const isV5 = manifest.schemaVersion === "product-bundle.v5";
-    if (isV5 ? products.length !== 1 || products[0]?.productType !== "solution_collection" : products.some(product => product.productType === "solution_collection") || dependencies.some(dependency => dependency.downstreamEntityType === "solution_collection")) return { success: false, issues: [issue("PRODUCT_V5_PROFILE_MISMATCH", "V5 contains exactly one standalone solution collection; earlier profiles cannot contain it")] };
+    const learningV5 = isV5 && isV5Learning(products);
+    if (isV5 ? !learningV5 && (products.length !== 1 || products[0]?.productType !== "solution_collection") : products.some(product => product.productType === "solution_collection") || dependencies.some(dependency => dependency.downstreamEntityType === "solution_collection")) return { success: false, issues: [issue("PRODUCT_V5_PROFILE_MISMATCH", "V5 requires a V5 Article learning bundle or exactly one standalone solution collection")] };
     if (examScope) {
       const ids = new Map(products.map(product => [product.id, product]));
       for (const dep of dependencies) {
@@ -349,7 +384,7 @@ export function parseProductBundle(input: SecureZipArchive | ProductBundleFiles)
         if (product.ideaLinks.some(link => !matches("idea", link.id, link.version, link.semanticHash)) || product.sourceRefs.some(ref => !matches("source_material", ref.sourceId, ref.version, ref.checksum))) return { success: false, issues: [issue("PRODUCT_V5_DEPENDENCY_MISSING", "Every linked Idea and source must have a locked dependency")] };
       }
       if (product.productType === "article") {
-        const isV4 = manifest.schemaVersion === "product-bundle.v4";
+        const isV4 = manifest.schemaVersion === "product-bundle.v4" || learningV5;
         if (product.blocks.some(block => parseInteractiveDocumentsInMarkdown(block.content).length || block.content.includes("<!--__ZYX_V4_"))) return { success: false, issues: [issue("PRODUCT_EMBEDDED_INTERACTIVE_DOCUMENT_UNBOUND", "Legacy Article blocks cannot bind interactive documents")] };
         if (JSON.stringify(product.sections).includes("<!--__ZYX_V4_")) return { success: false, issues: [issue("PRODUCT_EMBEDDED_INTERACTIVE_DOCUMENT_UNBOUND", "Embedded Article payloads are not allowed")] };
         const visible: InteractiveDocumentSpec[] = (product.visuals ?? []).filter((visual): visual is InteractiveDocumentSpec => visual.kind === "interactive_document");
@@ -375,7 +410,10 @@ export function parseProductBundle(input: SecureZipArchive | ProductBundleFiles)
         for (const spec of hidden) { hiddenDocumentHashes.add(spec.documentSha256); hiddenDocumentHashes.add(spec.printSha256); }
         if (!isV4 && product.visuals?.some(visual => visual.kind === "geometry_2d" || visual.kind === "source_figure" || visual.kind === "interactive_scene" || visual.kind === "interactive_document" || visual.kind === "learning_ui")) return { success: false, issues: [issue("PRODUCT_VISUAL_REQUIRES_V4", "This visual requires an explicit V4 bundle")] };
         if (isV4 && (product.blocks.length > 0 || !product.sections.length)) return { success: false, issues: [issue("PRODUCT_ARTICLE_V4_SHAPE_INVALID", "V4 requires sections and ordered parts")] };
-        if (isV4 !== (product.schemaVersion === "article.v4")) return { success: false, issues: [issue("PRODUCT_ARTICLE_VERSION_MISMATCH", "V4 Articles require the V4 manifest and article.v4 schema")] };
+        if (learningV5 ? product.schemaVersion !== "article.v5" : product.schemaVersion === "article.v5" || isV4 !== (product.schemaVersion === "article.v4")) return { success: false, issues: [issue("PRODUCT_ARTICLE_VERSION_MISMATCH", "Each Article must explicitly match its learning envelope (article.v4 in V4; article.v5 in V5)")] };
+        const investigations = product.sections.flatMap(section => section.blocks.filter(block => block.blockType === "guided_investigation"));
+        if (learningV5 && (!investigations.length || investigations.some(b => !validInvestigation(b.parts)))) return { success: false, issues: [issue("ARTICLE_V5_INVESTIGATION_REQUIRED", "Supply a guided_investigation with ordered prediction Markdown, visual_ref, nonvisual interpretation Markdown, and a worked_example with verification.")] };
+        if (!learningV5 && investigations.length) return { success: false, issues: [issue("ARTICLE_V5_PROFILE_REQUIRED", "Guided investigations require an article.v5 in a V5 learning bundle.")] };
         const articleParts = product.sections.flatMap((section) => section.blocks.flatMap((block) => block.parts ?? []));
         const partErrors = isV4 ? validateArticlePartReferences(articleParts, (product.visuals ?? []).map(visual => visual.id)) : [];
         if (partErrors.length) return { success: false, issues: partErrors.map(code => issue(code, "V4 Article references must resolve in authoring order")) };
@@ -625,7 +663,7 @@ export function parseProductBundle(input: SecureZipArchive | ProductBundleFiles)
     }
     const invalidDependency = findInvalidProductDependency(dependencies, products);
     if (invalidDependency) return { success: false, issues: [issue(invalidDependency.code, `dependency ${invalidDependency.dependency.id} does not match its bundled product revision`, declared.get("dependencies")?.path)] };
-    const v4Pilot = manifest.schemaVersion === "product-bundle.v4";
+    const v4Pilot = manifest.schemaVersion === "product-bundle.v4" || learningV5;
     if (v4Pilot) {
       const articleIds = new Set(products.filter(product => product.productType === "article").map(product => product.id));
       const visualTargets = new Set<string>();
@@ -652,10 +690,20 @@ export function parseProductBundle(input: SecureZipArchive | ProductBundleFiles)
         visibleDocumentHashes.add(visual.printSha256);
       }
       const sourceArticle = products.find((candidate): candidate is Extract<ProductEntity, { productType: "article" }> => candidate.productType === "article" && candidate.id === product.sourceArticleId && candidate.version === product.sourceArticleVersion);
-      if (manifest.schemaVersion === "product-bundle.v4") {
+      if (v4Pilot) {
         if (lineageCount && !sourceArticle) return { success: false, issues: [issue("DIKTAT_SOURCE_ARTICLE_REQUIRED", "V4 Diktat requires its source Article in the same bundle")] };
-        if (product.units) product.units = prepareAuthoredDiktatVisuals(product.units, sourceArticle?.visuals ?? product.visuals ?? []);
-        const errors = validateAuthoredDiktat(sourceArticle, product);
+        if (product.units) {
+          try {
+            product.units = prepareAuthoredDiktatVisuals(product.units, sourceArticle?.visuals ?? product.visuals ?? [], options);
+          } catch (error) {
+            if (!(error instanceof DiktatVisualReferenceError)) throw error;
+            const missing = error.code === "DIKTAT_VISUAL_SOURCE_MISSING";
+            const path = `${declared.get("products")!.path}[${products.indexOf(product)}].units[${error.unitIndex}].parts[${error.partIndex}].${missing ? "visualId" : "staticSnapshot"}`;
+            const message = missing ? "This Diktat visual reference is absent from its visual registry." : "This Diktat print pin does not match the referenced visual, initial state, or renderer.";
+            return { success: false, issues: [issue(error.code, message, path)] };
+          }
+        }
+        const errors = validateAuthoredDiktat(sourceArticle, product, options);
         if (errors.length) return { success: false, issues: errors.map((code) => issue(code, `V4 Diktat ${product.id} fails structural coverage`)) };
         if (product.contentMarkdown !== materializeAuthoredDiktat(product.units!)) return { success: false, issues: [issue("DIKTAT_CONTENT_MISMATCH", "V4 Diktat Markdown must match its authored units")] };
       } else if (product.units) return { success: false, issues: [issue("DIKTAT_UNITS_REQUIRE_V4", "Authored Diktat units require Product Bundle V4")] };
@@ -706,6 +754,7 @@ export function parseProductBundle(input: SecureZipArchive | ProductBundleFiles)
     if (computeProductBundleChecksum(manifest, files) !== checksum && !matchesLegacyProductBundleChecksum(manifest, files)) return { success: false, issues: [issue("PRODUCT_BUNDLE_CHECKSUM_MISMATCH", "bundle checksum does not match", "manifest.json")] };
     return { success: true, data: { manifest, products, dependencies, files, checksum, publicationBlocked: blocked, issues: v4Pilot ? [issue("PRODUCT_V4_VERIFICATION_REQUIRED", "V4 drafts require trusted verification for the products present before publication")] : blocked ? [issue("PRODUCT_DEPENDENCY_NEEDS_REVIEW", "one or more product dependencies need review")] : [] } };
   } catch (error) {
+    if (error instanceof ProductSchemaError) return { success: false, issues: error.issues };
     const issueValue = error instanceof ProductValidationError ? error.issue : error instanceof BundleValidationError ? issue(error.code, error.message, error.path) : issue("PRODUCT_INVALID", error instanceof Error ? error.message : String(error));
     return { success: false, issues: [issueValue] };
   }

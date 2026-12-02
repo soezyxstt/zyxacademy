@@ -1,12 +1,10 @@
 import "server-only";
-import { env } from "@/lib/env";
 import { getAllAdminEmails } from "@/lib/google-drive-permissions";
 import { getConferenceRecord, getGoogleMeetAccessToken, listMeetingRecordings, listMeetingTranscripts } from "@/lib/google-meet";
 import { ManagementFailure, type MeetDriveSyncReceipt } from "@/packages/native-parity/operations/management-contract";
 import { ensureMeetDriveEditors, meetDriveArtifactId } from "./drive-artifacts";
 
 export async function syncMeetDriveEditors(id: string): Promise<MeetDriveSyncReceipt> {
-  if (env.FEATURE_DRIVE_EDITOR_SYNC !== "1") throw new ManagementFailure("forbidden");
   try {
     const record = await getConferenceRecord(id);
     if (record.name !== `conferenceRecords/${id}`) throw new ManagementFailure("not-found");

@@ -11,8 +11,8 @@ describe("student learning cleanup", () => {
     expect(source("app/(student)/courses/[id]/tryout/tryout-list-client.tsx")).not.toContain("Maksimal 2 kali pengumpulan");
   });
 
-  it("keeps Zyra out of the student sidebar and thumbnails free of iframes", () => {
-    expect(source("components/student-sidebar.tsx")).not.toContain("Tanya Zyra");
+  it("docks Zyra in the student course sidebar and keeps thumbnails free of iframes", () => {
+    expect(source("components/student-sidebar.tsx")).toContain('<ZyraLauncher variant="sidebar"');
     expect(source("app/(student)/courses/[id]/material/document-list-client.tsx")).not.toContain("<iframe");
   });
 

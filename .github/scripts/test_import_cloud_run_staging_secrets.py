@@ -24,7 +24,7 @@ def staging_environment():
 class ImportSecretsTest(unittest.TestCase):
     def test_workflow_supplies_every_supported_import(self):
         workflow = (Path(__file__).resolve().parents[1] / "workflows/deploy-cloud-run-staging.yml").read_text()
-        imports = workflow.split("- name: Import allowlisted staging credentials", 1)[1]
+        imports = workflow.split("- name: Import allowlisted staging credentials", 1)[1].split("\n        run:", 1)[0]
         keys = set(re.findall(r"^          ([A-Z][A-Z0-9_]*):", imports, re.MULTILINE))
         self.assertEqual(keys, IMPORT_KEYS | OPTIONAL_IMPORT_KEYS)
         self.assertTrue(IMPORT_KEYS.isdisjoint(OPTIONAL_IMPORT_KEYS))

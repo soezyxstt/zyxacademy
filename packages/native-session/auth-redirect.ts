@@ -1,4 +1,4 @@
-/** Default landing path after a successful OAuth callback when `next` is missing or unsafe. */
+/** Default landing path after sign-in when `next` is missing or unsafe. */
 export const DEFAULT_AUTH_CALLBACK_PATH = "/dashboard";
 
 const MAX_NEXT_LENGTH = 2048;
@@ -7,7 +7,7 @@ const MAX_NEXT_LENGTH = 2048;
 const RELATIVE_URL_BASE = "https://zyx-auth-redirect.invalid";
 
 /**
- * Returns a same-site relative path safe to pass as OAuth `callbackURL`.
+ * Returns a same-site relative path safe to use after sign-in.
  *
  * Mitigates open redirects: rejects absolute URLs, protocol-relative URLs (`//evil.com`),
  * and other values that `new URL` would resolve away from our dummy base origin.
@@ -38,7 +38,7 @@ export function getSafeRedirectPath(
       return DEFAULT_AUTH_CALLBACK_PATH;
     }
     const path = `${resolved.pathname}${resolved.search}${resolved.hash}`;
-    return path.length > 0 ? path : DEFAULT_AUTH_CALLBACK_PATH;
+    return path.startsWith("//") ? DEFAULT_AUTH_CALLBACK_PATH : path;
   } catch {
     return DEFAULT_AUTH_CALLBACK_PATH;
   }

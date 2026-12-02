@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { AuthMarketingCard } from "@/components/auth/auth-marketing-card";
 import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
-import { useTranslations } from "@/lib/i18n/client";
-import { useAppLocale } from "@/lib/i18n/client";
+import { UsernameSignInForm } from "@/components/auth/username-sign-in-form";
+import { useAppLocale, useTranslations } from "@/lib/i18n/client";
 import type { Locale } from "@/lib/i18n/locale";
 
 type SignInFormProps = {
@@ -23,7 +23,6 @@ export function SignInForm({ callbackURL, urlErrorCode, requestedLocale }: SignI
   return (
     <AuthMarketingCard
       title={t("signIn")}
-      description={t("signInDescription")}
       urlErrorMessage={urlErrorCode ? t(`oauthErrors.${urlErrorCode}`) : null}
       footer={
         <p className="mt-(--related-gap) text-center text-body-sm text-muted-foreground">
@@ -37,13 +36,15 @@ export function SignInForm({ callbackURL, urlErrorCode, requestedLocale }: SignI
         </p>
       }
     >
-      <div className="mt-(--section-gap) flex flex-col gap-(--compact-gap)">
+      <div className="mt-(--section-gap) space-y-(--related-gap)">
+        <UsernameSignInForm callbackURL={callbackURL} locale={locale} />
         <GoogleSignInButton
           label={t("signInWithGoogle")}
+          variant="outline"
           callbackURL={callbackURL}
           locale={locale}
           containerClassName="w-full"
-          className="h-11 w-full gap-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary-hover"
+          className="h-11 w-full gap-2 rounded-lg"
         />
       </div>
     </AuthMarketingCard>

@@ -6,7 +6,6 @@ import { chatSessions } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { resolveCourseAccess } from "@/lib/student/course-access";
 import { createChatSession } from "@/lib/zyra/zyra-context-builder";
-import { zyraRuntimeEnv } from "@/lib/zyra/runtime-env";
 import {
   createZyraImageAttachment,
   isZyraImageFeatureEnabled,
@@ -21,7 +20,7 @@ function errorResponse(code: string, status: number): NextResponse {
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
-  if (!isZyraImageFeatureEnabled(zyraRuntimeEnv.FEATURE_ZYRA_IMAGE_INPUT_V1)) {
+  if (!isZyraImageFeatureEnabled()) {
     return errorResponse("NOT_FOUND", 404);
   }
   const session = await auth.api.getSession({ headers: await headers() });

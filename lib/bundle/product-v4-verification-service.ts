@@ -1,3 +1,4 @@
+import { isLearningImport } from "@/lib/materials/article-v5";
 import { z } from "zod";
 import { assertProductV4VerificationCurrent, type ProductV4VerificationPurpose } from "./product-v4-verification";
 import { createProductV4VerificationService, readProductVerificationObject, type ProductV4VerificationPorts, type ProductV4VerificationCheckpoint } from "./product-v4-verification-core";
@@ -16,7 +17,7 @@ export async function createProductV4ApplicationService(execute?: ProductV4Verif
       const row = await staged.getProductBundleImport(importId);
       if (!row || row.bundleType !== "product") throw new Error("PRODUCT_BUNDLE_NOT_FOUND");
       const staging = await latestProductV4StagingAudit(db, importId);
-      if (row.version !== 4 || !["draft", "published"].includes(row.status) || !staging || staging.correlationId !== runId || staging.afterSnapshot?.checksum !== row.checksum) throw new Error("PRODUCT_V4_VERIFICATION_CONFLICT");
+      if (!isLearningImport(row) || !["draft", "published"].includes(row.status) || !staging || staging.correlationId !== runId || staging.afterSnapshot?.checksum !== row.checksum) throw new Error("PRODUCT_V4_VERIFICATION_CONFLICT");
       if (localScope) {
         const { assertProductV4LocalDraft } = await import("@/lib/compute/product-v4-local-operator");
         if (importId !== localScope.importId || runId !== localScope.runId) throw new Error("PRODUCT_V4_LOCAL_EXACT_DRAFT_REQUIRED");

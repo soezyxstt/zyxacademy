@@ -10,7 +10,7 @@ import { ZipSecurityError } from "@/lib/bundle/zip-reader";
 import { resolveAuthSecret } from "@/lib/auth-secret";
 import { authoringValidationSnapshot, ideaV3SchemaDocuments, productV4SchemaDocuments, productV5SchemaDocuments } from "@/lib/authoring/mcp-contract-revision";
 import { interactiveVisualGuidance } from "@/lib/authoring/interactive-visual-guidance";
-import { MCP_TOOL_NAMING } from "@/lib/authoring/mcp-tool-names";
+import { LEGACY_DIKTAT_PDF_TOOL, MCP_TOOL_NAMING, portableMcpToolName } from "@/lib/authoring/mcp-tool-names";
 import { importDiscoveryContract } from "./import-discovery-contract";
 import { compactContractView, type ContractResponseOptions } from "./contract-response";
 import { productV4ExecutionCapability } from "@/lib/compute/product-v4-execution";
@@ -514,11 +514,19 @@ export function readMcpSourcePackBinding(sourcePackToken: string): { courseId?: 
   return { courseId: source.courseId, chapterId: source.chapterId };
 }
 
-export function assertMcpSourceScopeBinding(
+export function matchesMcpSourceScope(
   source: { courseId?: string; chapterId?: string },
   selected: { courseId: string; chapterId: string },
+): boolean {
+  return (!source.courseId || source.courseId === selected.courseId)
+    && (!source.chapterId || source.chapterId === selected.chapterId);
+}
+
+export function assertMcpSourceScopeBinding(
+  source: Parameters<typeof matchesMcpSourceScope>[0],
+  selected: Parameters<typeof matchesMcpSourceScope>[1],
 ): void {
-  if ((source.courseId && source.courseId !== selected.courseId) || (source.chapterId && source.chapterId !== selected.chapterId)) {
+  if (!matchesMcpSourceScope(source, selected)) {
     throw new Error("AUTHORING_MCP_SOURCE_SCOPE_MISMATCH");
   }
 }
@@ -548,8 +556,8 @@ function workflowStaticDefinition(workflowKey: AuthoringWorkflow) {
       "Compatibility check harus selesai sebelum hasil dikirim untuk review.",
       "Technical quality dan content quality report harus valid tanpa issue blocking.",
       "Jika quality report gagal, revisi artifact lalu jalankan validator ulang; jangan mengubah checksum secara manual.",
-      "Product Bundle V4 berisi article, diktat, flashcard_set, dan flashcard; V5 berisi satu solution_collection mandiri. Entity question, solution, dan assessment_blueprint memakai workflow asesmen.",
-      "Setiap contoh V5 harus ditinjau untuk kebenaran, penalaran, provenance soal dan solusi, serta kelayakan rilis pada checksum terbaru; jawaban asesmen terlindungi tidak boleh dirilis secara implisit.",
+      "Gunakan product-bundle.v5 untuk Artikel V5 dan Diktat V4 yang dipasangkan; flashcard_set dan flashcard dapat disertakan. Diktat V4 dan flashcard tanpa Artikel memakai product-bundle.v4. solution_collection memakai profil V5 mandiri. Entity question, solution, dan assessment_blueprint memakai workflow asesmen.",
+      "Setiap contoh dalam solution_collection harus ditinjau untuk kebenaran, penalaran, provenance soal dan solusi, serta kelayakan rilis pada checksum terbaru; jawaban asesmen terlindungi tidak boleh dirilis secara implisit.",
       "Jangan membuat soal kuis Zyx atau soal referensi historis dalam Product Bundle; gunakan workflow asesmen yang sesuai.",
       "Publikasi Product belajar memerlukan admin, review dan bukti sesuai profil, serta scope publish dan checksum tepat pada tool MCP; asesmen tidak boleh dirilis lewat tool Product.",
     ]
@@ -1356,7 +1364,7 @@ export function flexibleRevisionContract(kind?: "idea" | "product") {
     minimumBundleVersion: 3,
     sourcePackRequired: false,
     runTokenRequired: false,
-    verificationExecution: "Context and draft responses issue a fresh principal/session-bound runToken for the persisted stagingRunId and artifact scope. Use it with trusted verification or the private operator; renewing it does not adopt a run or clear evidence.",
+    verificationExecution: "Context and draft responses issue a fresh principal/session-bound runToken for the persisted stagingRunId and artifact scope. Full learning draft context supplies reviewContext.verificationContentHash for verify_product_bundle. Use purpose logic first and purpose pdf separately when the draft includes a Diktat. Renewing the run token preserves current evidence.",
     bootstrapRequired: true,
     bootstrapScope: "Fresh matching Idea/Product stage, bound to the current principal, session, environment and server contract. Mixed releases supply bootstrapTokens for every referenced kind.",
     tools: {
@@ -1364,20 +1372,41 @@ export function flexibleRevisionContract(kind?: "idea" | "product") {
       plan: "authoring.plan_release", prepareVerification: "authoring.prepare_revision_verification", review: "authoring.review_revision", publish: "authoring.publish_release",
       history: "authoring.list_revisions", restore: "authoring.restore_revision",
     },
-    prospectiveVerification: "When a mixed release changes Idea references needed by V4 verification, call authoring.prepare_revision_verification explicitly with stage scope and exact entries. Its server attestation binds those immutable candidates; authoring.plan_release does not write attestations. Then use the returned context execution runToken for trusted verification and inspect its actual evidence before review.",
+    prospectiveVerification: "When a mixed release changes Idea references needed by learning Product verification, call authoring.prepare_revision_verification explicitly with stage scope and exact entries. Its server attestation binds those immutable candidates; authoring.plan_release does not write attestations. Then use the runToken from get_edit_context for that exact draft. Preparation reports logic and PDF execution configuration; read actual attempt evidence before review.",
     toolSequence: ["authoring.get_edit_context", "authoring.create_revision", "authoring.patch_revision", "authoring.plan_release", "authoring.review_revision", "authoring.plan_release", "authoring.publish_release"],
     scopes: { read: "authoring:read", edit: "authoring:stage", review: "authoring:review", publish: "authoring:publish" },
-    patch: { operations: ["set", "add", "remove", "move"], target: ["entityType", "entityId", "sectionId", "blockId", "itemId", "unitId"], stableIdsOnly: true, numericArrayPaths: false, nestedSelectors: "steps[step-id].reasonMarkdown selects a stable nested item; selectors are never numeric offsets. Nested IDs use letters, digits, underscore, colon or hyphen. Replace the enclosing typed array for other valid IDs.", identityAndHashes: "Server managed. Actor IDs, scope, checksum and generation hashes cannot be supplied as edits." },
+    patch: { operations: ["set", "add", "remove", "move", ...(kind !== "idea" ? ["upgrade_article_v5"] : [])], target: ["entityType", "entityId", "sectionId", "blockId", "itemId", "unitId"], stableIdsOnly: true, numericArrayPaths: false, nestedSelectors: "steps[step-id].reasonMarkdown selects a stable nested item; selectors are never numeric offsets. Nested IDs use letters, digits, underscore, colon or hyphen. Replace the enclosing typed array for other valid IDs.", identityAndHashes: "Server managed. Actor IDs, scope, checksum and generation hashes cannot be supplied as edits." },
     limits: { operations: 128, releaseEntries: 16, entityIds: 256, requestBytes: 524288 },
     createRequiredInputs: ["kind", "baseImportId", "expectedRevision", "bootstrapToken"],
     patchRequiredInputs: ["kind", "importId", "expectedRevision", "bootstrapToken", "operations"],
     ...(kind !== "idea" ? {
+      productEdits: {
+        discovery: "Use authoring.list_imports with bundleType product, responseMode compact, courseId, chapterId and headsOnly true. Get the exact import/revision and target contents with authoring.get_edit_context before forking.",
+        paths: [
+          { target: { entityType: "article", entityId: "article-id", sectionId: "section-id" }, field: "learningObjective", op: "set", value: "Explain the role of the parameter." },
+          { target: { entityType: "article", entityId: "article-id", sectionId: "section-id", blockId: "investigation-id" }, field: "parts[prediction-id].markdown", op: "set", value: "Predict the effect of increasing the parameter." },
+          { target: { entityType: "article", entityId: "article-id" }, field: "visuals[scene-id].label", op: "set", value: "Changes in the 3D model" },
+          { target: { entityType: "diktat", entityId: "diktat-id", unitId: "unit-id" }, field: "parts[pin-id].visualId", op: "set", value: "scene-id" },
+        ],
+        boundary: "Add, replace or remove a typed visual at visuals[visual-id], including learning_ui with scene_3d. Read capabilities.learning_ui.scene_3d and the visual schema for supported fields. Linked Diktats use the Article registry; standalone Diktats can own visuals. Apply registry and pin changes in one patch. The server generates staticSnapshot, projections, and dependency hashes. Use set with sections, units or parts for a whole typed array, preserving existing stable IDs. Keep a guided investigation's four parts in order.",
+      },
+      chapterArticleUpgrade: {
+        operation: { op: "upgrade_article_v5", target: { entityType: "article", entityId: "article-id" } },
+        eligible: "Start from the live Product V4 head or a never-published V4 draft with one Article V4, zero or one linked Diktat V4, and any number of standalone Diktats V4 in the same chapter. Existing standalone Diktats retain their stable IDs and remain standalone. Existing cards, sets and their dependency pins must stay identical. A withdrawn base blocks the upgrade. External dependency pins to any retiring edition block release, including pins in other candidates in the same release.",
+        staging: "Fork the exact import. When using entityIds, include the Article and any Diktat you plan to edit. Send the upgrade operation and a valid guided_investigation in the same patch, along with any Diktat unit or visual changes. The server changes the envelope and Article schema, advances the existing reading editions, and preserves the revision root and stable product IDs.",
+        release: "Verify current logic and request PDF separately when a Diktat is present. Review the successor, then use plan_release and publish_release. The transaction retires the V4 publication, preserves reader links for the Article and every superseded Diktat, and keeps older Article progress as history. Only exact unchanged prose earns section display credit. Cross-profile restoration is blocked.",
+      },
+      legacyDiktatPdf: {
+        tool: LEGACY_DIKTAT_PDF_TOOL, callName: portableMcpToolName(LEGACY_DIKTAT_PDF_TOOL), scopes: ["authoring:read", "authoring:stage"],
+        input: ["importId", "expectedRevision", "productId", "bootstrapToken", "runToken", "requestId"],
+        boundary: "An active authorized admin can queue the official linked Diktat PDF only for an exact Product V3 chapter revision draft. get_edit_context supplies the current runToken; productId is the stable Diktat ID. Use the same UUID after an uncertain result. An accepted request is not proof or approval; read exact readiness and plan_release before publishing separately. V4 and V5 learning profiles use trusted PDF verification.",
+      },
       derivedContentReviews: {
         input: "Optional derivedContentReviews on patch_revision: 1..100 entries {entityId, sourceArticleId, expectedArticleHash, unitIds, notes}. The hash is the current 64-character lowercase SHA-256; unitIds are 1..100 unique stable IDs; notes are 20..2000 trimmed characters. operations may be empty when reviews are present.",
         permission: "Requires authoring:review as well as authoring:stage. The actor explicitly confirms the selected derived units against the exact current Article hash; other stale units remain blocked. Normal verification and release review still apply.",
       },
       refreshPrintEvidence: {
-        input: "For V4 Product revisions only, patch_revision accepts refreshPrintEvidence:true with operations:[] and no derivedContentReviews. Do not combine this recovery with content edits.",
+        input: "For V4 and V5 learning Product revisions, patch_revision accepts refreshPrintEvidence:true with operations:[] and no derivedContentReviews. Do not combine this recovery with content edits.",
         behavior: "The server rechecks reusable print proof in the selected or derived scope. Proven unchanged Diktats keep their version; missing or invalid proof advances only the affected print versions, without changing prose. Valid proof can return a no-op with the same import/revision. A successor still needs current verification and release review.",
         result: "impact.printVersionReuse reports preservedEntityIds, advancedEntityIds and reason verified/proof_missing/runtime_unavailable. Continue only with the identity returned by the successful operation.",
       },
@@ -1385,8 +1414,8 @@ export function flexibleRevisionContract(kind?: "idea" | "product") {
     releaseRequiredInputs: ["entries", "bootstrapTokens"],
     publishRequiredInputs: ["entries", "bootstrapTokens", "expectedPlanHash"],
     releaseManifest: "References exact Idea/Product imports and revisions, including V3/V4/V5 together. Per-profile ZIP validation and evidence remain intact; this is not a mixed-schema archive.",
-    review: "Read each current reviewContext. Supply its explicit profile-specific evidence. To reuse unchanged units explicitly, send evidence.reuseUnchanged=true and evidence.reuseToken from the last-read context.reviewReuse alongside the final decision and new decisions for changed units. The service recomputes same-reviewer applicability and rejects a stale reuse token; changed parent, source or provenance context can require broader review. Article rubric and current V4 receipt remain explicit. Approval is never inferred from a successful edit.",
-    publication: "An explicit authorized admin release rechecks the observed plan, revisions, dependencies, own review, trusted V4 verification and V5 item decisions in one transaction. Any blocker preserves the previous live content.",
+    review: "Read each current reviewContext. Supply its explicit profile-specific evidence. To reuse unchanged units explicitly, send evidence.reuseUnchanged=true and evidence.reuseToken from the last-read context.reviewReuse alongside the final decision and new decisions for changed units. The service recomputes same-reviewer applicability and rejects a stale reuse token; changed parent, source or provenance context can require broader review. The Article rubric and current learning logic receipt remain explicit. Approval is never inferred from a successful edit.",
+    publication: "An explicit authorized admin release rechecks the observed plan, revisions, dependencies, own review, trusted learning verification and standalone collection item decisions in one transaction. Any blocker preserves the previous live content.",
     restore: "Read history and the current live context, then supply historicalImportId/expectedRevision and currentImportId/currentRevision. Restoration creates a new reviewable draft, never rewrites history or implicitly publishes.",
     immutableDrafts: "Each accepted patch returns a successor importId and revision. Continue with that returned identity; earlier draft snapshots and their review audit remain immutable.",
     responseModes: {
@@ -1404,11 +1433,11 @@ export function flexibleRevisionContract(kind?: "idea" | "product") {
 export function productBundleV3Contract() {
   const execution = productV4ExecutionCapability("logic");
   const pdfExecution = productV4ExecutionCapability("pdf");
-  const v4 = { schemaVersion: "product-bundle.v4", articleSchemaVersion: "article.v4", orderedPartKinds: ["markdown", "math_unit", "visual_ref", "worked_example"], publicationReady: "requires the current logic receipt, anchored semantic review, explicit decisions for present Article sections, and exact canonical PDF bytes with current lineage only for present Diktats; screenshots and visual inspection are not publication gates", scopedSymbolDefinitions: true,
+  const learning = { schemaVersion: "product-bundle.v5", articleSchemaVersion: "article.v5", orderedPartKinds: ["markdown", "math_unit", "visual_ref", "worked_example"], publicationReady: "requires the current logic receipt, anchored semantic review, explicit decisions for present Article sections, and exact canonical PDF bytes with current lineage only for present Diktats; screenshots and visual inspection are not publication gates", scopedSymbolDefinitions: true,
       schemaDocuments: productV4SchemaDocuments().map(({ body: _body, ...document }) => document),
-      schemaRetrieval: "GET each path on the same origin as this MCP endpoint. Public type definitions only, no credentials required. Verify the SHA-256 of the response bytes; on 409 refresh the playbook and contract. product is the shared structural entity schema; apply all V4 semantic rules below and use authoring.validate_product_bundle for final validation.",
+      schemaRetrieval: "GET each path on the same origin as this MCP endpoint. Public type definitions only, no credentials required. Verify the SHA-256 of the response bytes; on 409 refresh the playbook and contract. product is the shared structural entity schema; apply the selected learning profile and semantic rules below and use authoring.validate_product_bundle for final validation.",
       semanticRules: {
-        envelope: "Use product-bundle.v4, article.v4 and diktat.v4 explicitly. Include one or more requested products from article, diktat, flashcard_set and flashcard. Each type can be authored alone or in combination.",
+        envelope: "Use product-bundle.v5 with article.v5. Include diktat.v4, flashcard_set and flashcard when requested. Diktat V4 and flashcards without an Article use product-bundle.v4. Keep article.v4 and product-bundle.v4 together for compatibility.",
         article: "Require nonempty sections, empty top-level blocks, and nonempty ordered parts in every section block. Part, relation and worked-step IDs are unique across the Article. A supplied contentMarkdown must equal the projection derived from parts; omit it to let the server derive it.",
         mathematics: "Each math_unit has meaningMarkdown and exactly one of latex or relations. Cases require conditionLatex for each relation. symbolRefs resolve within that math_unit. Use explicit math delimiters in prose and scientific multiplication by powers of ten, never numeric e notation.",
         references: "visual_ref.visualId resolves in the Article visuals registry. focusRefs resolve to Article elements. Worked-step sourceElementRefs resolve to previously available elements, not forward references.",
@@ -1429,7 +1458,7 @@ export function productBundleV3Contract() {
           boundary: "Use during content iteration and before semantic review. The exact logic receipt is separate from PDF readiness and does not prove arbitrary mathematics or observed visual behavior.",
         },
         pdf: {
-          purpose: "pdf", execution: pdfExecution, products: ["diktat"],
+          purpose: "pdf", execution: pdfExecution, products: ["diktat"], requiredForPublication: true,
           screenshotsRequired: false, pageImagesRequired: false, visualInspectionRequired: false,
           boundary: "Request explicitly when final Diktat PDFs are needed. The server derives the print plan, checks exact canonical bytes and lineage, and reuses unchanged targets with matching runtime. Changed targets require new artifacts. Article-only bundles need no PDF. Publication still requires current canonical PDFs for every included Diktat.",
         },
@@ -1464,13 +1493,20 @@ export function productBundleV3Contract() {
       sourceFigures: { extractTool: "source.extract_figure", getTool: "source.get_figure", provenanceRequired: true },
     };
   return {
-    ...v4,
+    ...learning,
     revisions: flexibleRevisionContract("product"),
     discovery: importDiscoveryContract,
     diktatSchemaVersion: "diktat.v4",
     compatibleReadVersions: ["product-bundle.v2", "product-bundle.v3", "product-bundle.v4", "product-bundle.v5"],
-    pilot: v4,
+    pilot: { ...learning, schemaVersion: "product-bundle.v4", articleSchemaVersion: "article.v4", semanticRules: { ...learning.semanticRules, envelope: "Compatibility profile: product-bundle.v4 with article.v4, diktat.v4, flashcard_set and flashcard." } },
     writeEntityTypes: ["article", "diktat", "flashcard_set", "flashcard", "solution_collection"],
+    articleV5: {
+      schemaVersion: "product-bundle.v5", articleSchemaVersion: "article.v5", diktatSchemaVersion: "diktat.v4",
+      input: "Set schemaVersion: article.v5 on every Article in create_product_draft. Keep product and section IDs stable for revisions.",
+      shape: "Include at least one guided_investigation block with exactly four ordered parts: a markdown prediction/cue, visual_ref, distinct markdown interpretation accessible without the picture, and worked_example with source-linked reasoning and verification. Use typed math and scene_3d by default with a meaningful linked view2d when the schema supports it. Use planar models when depth adds no value. Explain each investigation in short Indonesian peer-tutor paragraphs, naming the control and expected observation.",
+      siblings: ["article.v5", "diktat.v4", "flashcard_set", "flashcard"],
+      gates: "Use learning-product logic verification, anchored pedagogic review and publication tools; require current PDF verification for paired Diktats. Never use solution collection review or publication for Articles.",
+    },
     solutionCollection: {
       schemaVersion: "product-bundle.v5",
       productType: "solution_collection",
@@ -1478,7 +1514,7 @@ export function productBundleV3Contract() {
       collectionSchemaVersion: "solution_collection.v1",
       schemaDocuments: productV5SchemaDocuments().map(({ body: _body, ...document }) => document),
       semanticRules: {
-        envelope: "V5 contains exactly one standalone solution_collection. Its identity, title, course and chapter match its collection. Do not create unrelated Article or Diktat products.",
+        envelope: "The standalone solution-collection V5 profile contains exactly one solution_collection. Its identity, title, course and chapter match its collection. Articles and Diktats use the learning profile.",
         content: "Use the declared question type, discipline and compatible template. Include prompt, appropriate options and answer, strategy, justified steps, verification, and any relevant misconceptions. Optional hintMarkdown is a separately authored short starting clue, never a copy of the strategy, final answer or full solution. Use validated Article parts and typed visuals; source figures are not supported in V5.",
         provenance: "Provide separate problem and solution provenance with attribution, and source titles and locators when adapted or reproduced. Unknown rights or release eligibility prevent approval.",
         review: "A reviewer must explicitly decide correctness, reasoning, problemProvenance, solutionProvenance and release for every item against the exact current bundle checksum. Read reviewVersion from authoring.get_solution_collection_review_context and send it as expectedReviewVersion to authoring.review_solution_collection; stale concurrent decisions are rejected, while identical retries are idempotent. Reasoning review includes checking that any hintMarkdown does not reveal the answer or full solution. Any restaging requires current decisions; validation or staging does not publish.",
@@ -1517,11 +1553,17 @@ export function productBundleV3Contract() {
     initialDraft: {
       tool: "authoring.create_product_draft", scope: "authoring:stage",
       requiredInputs: ["runToken", "bootstrapToken", "draftKey", "draft"],
-      schemaDocument: "productDraftInput", products: ["article.v4", "diktat.v4", "flashcard_set", "flashcard", "solution_collection.v1"],
+      schemaDocument: "productDraftInput", products: ["article.v5", "article.v4", "diktat.v4", "flashcard_set", "flashcard", "solution_collection.v1"],
       limits: { products: 256, articleAndDiktatProducts: 16, solutionCollectionProducts: 1, requestBytes: 524288, ideas: 256, sources: 256, excerpts: 2048 },
       content: "Author requested content, published Idea IDs and active source/excerpt IDs. Article/Diktat use ordered parts/units. A flashcard supplies exactly one Idea, front/back, optional explanation and setId; a set may derive its cards from same-request setId links. A standalone V5 solution_collection supplies canonical items with complete problem/solution provenance and cannot mix with other products. Optional ideaLinks assigns weights and roles for exactly those ideaIds. The server owns creator, course/chapter, versions, hashes, generated IDs, Markdown projections, dependencies and ZIP bytes. Canonical semantic validation and staging policy still run.",
       retry: "Keep the same draftKey, run token and unchanged input for a lost-response retry. After staging, edit the exact returned revision with the revision tools. Reusing a key with changed content or refreshed run metadata cannot overwrite a draft; inspect its current context.",
-      boundary: "Initial V4 Article/Diktat/flashcards or one standalone V5 solution collection. A derived Diktat can refer to an Article in the same request. Binary assets and external Article lineage retain the archive workflow. V5 retains all provenance and release rules and does not accept source figures or interactive-document assets. This tool stages only; profile-specific verification, independent review and explicit publication remain required.",
+      boundary: "For new Articles set schemaVersion: article.v5 and use ordered parts with a guided investigation. A paired Diktat uses diktat.v4 and can refer to the Article in the same request. Diktat and flashcards without an Article use the V4 envelope. A standalone V5 solution_collection uses its own typed input and review. Use archive admission for supported binary assets. Stage only, then verify, review and publish explicitly.",
+    },
+    examReview: {
+      start: { tool: "workflow.start", workflow: "idea_product", input: { examScope: { exam: ["uts", "uas"], chapterKeys: "2 to 32 distinct signed chapter keys from one course, in reading order" } }, omit: ["chapterKey", "sourcePackId", "sourcePackImportId", "sourcePackToken"], legacyHost: "If the host does not yet expose examScope, supply chapterKey equal to exam: followed by base64url of the UTF-8 JSON examScope selection. Never send both forms." },
+      products: ["article.v5", "article.v4", "diktat.v4"], flashcards: false, standaloneDiktat: true,
+      diktatPages: { recommendedMin: 10, recommendedMax: 12, maximum: 15, measuredOn: "canonical PDF" },
+      article: "Author a concise Article V5 synthesis with a guided investigation. Anchor each chapter in published Ideas and active sources. Existing Article V4 remains supported for compatibility.",
     },
     examReview: {
       start: { tool: "workflow.start", workflow: "idea_product", input: { examScope: { exam: ["uts", "uas"], chapterKeys: "2 to 32 distinct signed chapter keys from one course, in reading order" } }, omit: ["chapterKey", "sourcePackId", "sourcePackImportId", "sourcePackToken"], legacyHost: "If the host does not yet expose examScope, supply chapterKey equal to exam: followed by base64url of the UTF-8 JSON examScope selection. Never send both forms." },
@@ -1539,7 +1581,7 @@ export function productBundleV3Contract() {
       viewports: [380, 1536], themes: ["light", "dark"],
       outputs: ["Article screenshots", "Diktat PDF and page images", "outline", "bounded diagnostics", "input hash"],
       supportedProducts: ["article", "diktat"],
-      boundary: "Use --check for browser-free structural preflight during iteration. Rendering and --watch are optional, explicitly requested inspection tools for Article/Diktat, requiring a local checkout and Chromium. Flashcards and V5 use their staged readers and profile review. Preview uses shared renderers without login, database or network; it cannot check live references, grade answers, execute coding exercises, persist progress or issue trusted evidence. Missing preview setup, screenshots or visual inspection never blocks V4 publication. Binary figures and HTML documents retain admitted-asset checks; final canonical Diktat PDFs come from purpose pdf.",
+      boundary: "Use --check for browser-free structural preflight during iteration. Rendering and --watch are optional, explicitly requested inspection tools for Article/Diktat, requiring a local checkout and Chromium. Flashcards and standalone solution collections use their staged readers and profile review. Preview uses shared renderers without login, database or network; it cannot check live references, grade answers, execute coding exercises, persist progress or issue trusted evidence. Missing preview setup, screenshots or visual inspection never blocks V4 publication. Binary figures and HTML documents retain admitted-asset checks; final canonical Diktat PDFs come from purpose pdf.",
     },
     legacyV2ValidationRecovery: { optionalInputs: ["replaceImportId", "expectedRevision"], boundary: "Pass the exact existing V2 learning-only draft and caller-observed checksum with its verified run/bootstrap when validating a restage under the structured-reader flag. New V2 submissions remain blocked." },
     submitTool: "authoring.submit_product_bundle",
@@ -1555,7 +1597,7 @@ export function productBundleV3Contract() {
     reviewRequired: true,
     ideaPublicationRequired: true,
     publicationPermitted: true,
-    publicationScope: "Explicit admin action with authoring:publish, a verified product bootstrap, course/chapter run and exact checksum; learning products only. V4 requires content validity, logic verification, semantic review and traceability, plus current canonical PDF evidence when Diktat is present. Optional preview and visual inspection cannot block V4 publication. Legacy V2/V3 and V5 retain their separate profile gates.",
+    publicationScope: "Explicit admin action with authoring:publish, a verified product bootstrap, course/chapter run and exact checksum; For Artikel V5 and Article V4 learning profiles, require valid content, current logic verification, semantic review and traceability, plus the canonical PDF for every included Diktat. Upgraded chapter revisions use authoring.publish_release. Legacy V2/V3 and standalone solution collections retain their profile gates.",
     legacyReview: "V2/V3 learning-only imports use exact-revision pedagogic review with explicit section decisions when an Article is present, or a whole-bundle decision for non-Article products. Every Article requires current PDF evidence through its linked Diktat or its direct Article-only export. V2 assessment entities are excluded.",
     legacyLocalOperator: {
       articleOnlyRecovery: "Render the current unlinked Article directly with the private local operator. Supply articleId when there is more than one export target; never create a Diktat or placeholder solely for evidence.",
@@ -1595,9 +1637,9 @@ export function productBundleV3Contract() {
       authorPreflight: "Local AST compilation, schema validation, and quality policy gate checking prior to submission.",
       deterministicValid: "Pure content validity checking pedagogy references, payloads, and typed visuals. Independent from admin review and PDF evidence.",
       adminReview: "Pedagogic quality assessment across eight criteria with content anchors and approved exceptions.",
-      logicVerification: "V4 purpose logic checks structure, references, notation and supported models without rendering. Semantic approval binds this current plan and receipt.",
-      pdfEvidence: "V4 purpose pdf separately prepares final Diktat artifacts. States: pending, ready, failed, stale; ready requires exact canonical bytes, current lineage and 1-4 pages, without screenshot or page-image requirements.",
-      publicationReady: "V4 requires valid content, current logic receipt and approved semantic review with matching fingerprint/policy; included Diktats also require their current canonical PDFs. V2/V3 retain their legacy PDF policy.",
+      logicVerification: "Learning verification purpose logic checks structure, references, notation and supported models without rendering. Semantic approval binds this current plan and receipt.",
+      pdfEvidence: "Learning verification purpose pdf separately prepares final Diktat artifacts. States: pending, ready, failed, stale; ready requires exact canonical bytes, current lineage and 1-4 pages, without screenshot or page-image requirements.",
+      publicationReady: "The V4 and V5 Article learning profiles require valid content, current logic receipt and approved semantic review with matching fingerprint/policy; included Diktats also require their current canonical PDFs. V2/V3 retain their legacy PDF policy.",
     },
     pedagogyFields: {
       section: {
@@ -1608,7 +1650,7 @@ export function productBundleV3Contract() {
         visualRequirement: "Required with visualIds or not_required with justification reason.",
       },
       blocks: {
-        parts: "Every V4 block has ordered parts: markdown, math_unit, visual_ref or worked_example. Read articleParts in schemaDocuments for complete fields.",
+        parts: "Every authored Article block has ordered parts such as markdown, math_unit, visual_ref and worked_example. Read articleParts in schemaDocuments for complete fields.",
         workedExample: "Use a worked_example part with title, problemMarkdown, ordered steps (id, operationMarkdown, reasonMarkdown, sourceElementRefs, parts) and verificationMarkdown.",
         formativeCheckPayload: "Use the block formativeCheckPayload for learning checks, with answer, explanation and a matching typed evaluator when needed.",
       },
@@ -1667,7 +1709,7 @@ export function productBundleV3Contract() {
     remediationWorkflow: {
       deterministicIssues: "Resolve reported diagnostic issues pointing to specific section, block, or visual targets.",
       staleReview: "Resubmit modified draft and record fresh review matching the updated content fingerprint.",
-      stalePdfEvidence: "For V4, request purpose pdf for final Diktat artifacts after content is settled; the server reuses unchanged current targets and generates changed ones. Do not render during every edit. V2/V3 retain their legacy PDF recovery.",
+      stalePdfEvidence: "For V4 and V5 learning drafts, request purpose pdf for final Diktat artifacts after content is settled; the server reuses unchanged current targets and generates changed ones. Do not render during every edit. V2/V3 retain their legacy PDF recovery.",
     },
   };
 }

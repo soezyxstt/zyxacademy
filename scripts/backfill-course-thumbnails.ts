@@ -2,7 +2,7 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { courseMaterials, diktats } from "@/db/schema";
 import { storage } from "@/lib/storage";
-import { inngest } from "@/lib/inngest";
+import { inngest } from "@/jobs/client";
 import { buildCourseThumbnailKey } from "@/lib/storage/keys";
 
 const apply = process.argv.includes("--apply");

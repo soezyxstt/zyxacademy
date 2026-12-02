@@ -4,6 +4,7 @@ import { parseEnv } from "node:util";
 import { createHash } from "node:crypto";
 import { WorkerEnvSchema } from "../../workers/neon-background/env.ts";
 import { workerTarget, assertWorkerEnvironment } from "./worker-targets.mjs";
+import { resolveWorkerBrowserEnvironment } from "./worker-browser-config.mjs";
 
 const [sourceFile, credentialsFile, targetName] = process.argv.slice(2);
 if (!sourceFile || !credentialsFile) throw new Error("Usage: node scripts/neon/deploy-worker.mjs <private-runtime-json> <private-neon-env> <staging|production>");
@@ -36,22 +37,18 @@ const previous = await api(`/projects/${project}/branches/${branch}/functions`);
 await mkdir(target.output, { recursive: true });
 await writeFile(`${target.output}/before.json`, JSON.stringify({ project, branch, functions: previous.functions?.map(fn => ({ slug: fn.slug, invocation_url: fn.invocation_url, deployment: fn.latest_deployment?.id })) ?? [], sourceRevision: source.sourceRevision }, null, 2), { flag: "wx" }).catch(error => { if (error.code !== "EEXIST") throw error; });
 const allowed = new Set([...Object.keys(WorkerEnvSchema.shape), "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_ENDPOINT_URL_S3", "AWS_REGION", "NEON_STORAGE_BUCKET", "STORAGE_PROVIDER_MODE", "INNGEST_ENV", "CF_BROWSER_API_TOKEN", "AUTHORING_VERIFICATION_ACCESS_URL", "ZYX_ENVIRONMENT", "ZYX_MCP_ENVIRONMENT"]);
-const environment = Object.fromEntries(Object.entries(raw).filter(([name]) => allowed.has(name) || name.startsWith("FEATURE_") || name === "VECTOR_SYNC_BATCH_SIZE"));
+const runtimeEnvironment = Object.fromEntries(Object.entries(raw).filter(([name]) => allowed.has(name) || name.startsWith("FEATURE_") || name === "VECTOR_SYNC_BATCH_SIZE"));
+const reviewedBrowser = JSON.parse(await readFile(`.github/config/${target.name}-authoring-browser.json`, "utf8"));
+const environment = resolveWorkerBrowserEnvironment(target.name, runtimeEnvironment, reviewedBrowser);
 environment.ZYX_COMPUTE_RUNTIME = "neon";
 environment.ZYX_COMPUTE_BUILD_RUNTIME = await readFile("artifacts/authoring-verification/web-runtime.json", "utf8");
-const expected = JSON.parse(await readFile(`.github/config/${target.name}-authoring-browser.json`, "utf8"));
-if (expected.AUTHORING_VERIFICATION_BROWSER_PROVIDER !== "steel" ||
-    !/^\d+\.\d+\.\d+\.\d+$/.test(expected.AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION ?? "") ||
-    environment.AUTHORING_VERIFICATION_BROWSER_PROVIDER !== expected.AUTHORING_VERIFICATION_BROWSER_PROVIDER ||
-    environment.AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION !== expected.AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION ||
-    !environment.STEEL_API_KEY?.trim() || environment.STEEL_API_KEY === "[SENSITIVE]") {
-  throw new Error("COMPUTE_STEEL_CONFIGURATION_REQUIRED");
-}
 // No scheduler is registered until the returned URL is independently read back and tested.
+// The worker uses this exact Neon invocation origin as its Cloud Tasks audience.
+environment.WORKER_ORIGIN = target.origin;
 environment.INNGEST_SERVE_ORIGIN = target.origin;
 environment.INNGEST_SERVE_PATH = "/api/inngest";
 environment.ZYX_COMPUTE_REVISION = createHash("sha256").update(await readFile("artifacts/neon-worker/worker.zip")).digest("hex");
-for (const name of [...(raw.QUEUE_PROVIDER === "cloud-tasks" ? [] : ["INNGEST_SIGNING_KEY"]), "COMPUTE_SERVICE_SECRET", "DIKTAT_RENDERER_SECRET", "AWS_SECRET_ACCESS_KEY"]) if (!environment[name]) throw new Error(`COMPUTE_ENV_REQUIRED:${name}`);
+for (const name of [...(raw.QUEUE_PROVIDER === "cloud-tasks" ? [] : ["INNGEST_SIGNING_KEY"]), "COMPUTE_SERVICE_SECRET", "FLY_BROWSER_SECRET", "AWS_SECRET_ACCESS_KEY"]) if (!environment[name]) throw new Error(`COMPUTE_ENV_REQUIRED:${name}`);
 await writeFile(`${target.output}/.env.${target.name}.json`, JSON.stringify(environment));
 const form = new FormData();
 form.set("zip", new Blob([await readFile("artifacts/neon-worker/worker.zip")], { type: "application/zip" }), "worker.zip");
@@ -65,8 +62,8 @@ for (let attempt = 0; attempt < 90; attempt++) {
   const current = result.function ?? result;
   if (current.current_deployment?.status === "failed") throw new Error("NEON_DEPLOYMENT_FAILED");
   if (current.current_deployment?.status === "completed" && current.active_deployment?.id === current.current_deployment.id) {
-    if (new URL(current.invocation_url).origin !== environment.INNGEST_SERVE_ORIGIN) throw new Error("NEON_INVOCATION_URL_MISMATCH");
-    const response = await fetch(`${environment.INNGEST_SERVE_ORIGIN}/health?probe=${crypto.randomUUID()}`, { cache: "no-store", signal: AbortSignal.timeout(30_000) });
+    if (new URL(current.invocation_url).origin !== environment.WORKER_ORIGIN) throw new Error("NEON_INVOCATION_URL_MISMATCH");
+    const response = await fetch(`${environment.WORKER_ORIGIN}/health?probe=${crypto.randomUUID()}`, { cache: "no-store", signal: AbortSignal.timeout(30_000) });
     if (!response.ok) throw new Error(`NEON_HEALTH_FAILED:${response.status}:${(await response.text()).slice(0, 300)}`);
     const health = await response.json();
     healthyProbes = health.version === environment.ZYX_COMPUTE_REVISION && health.functions === expectedComputeFunctionCount ? healthyProbes + 1 : 0;

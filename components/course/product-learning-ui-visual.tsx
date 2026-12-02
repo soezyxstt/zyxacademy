@@ -20,7 +20,7 @@ export function ProductLearningUiVisual({ spec, className }: { spec: LearningUiV
   return (
     <figure id={spec.id} aria-label={spec.label} data-learning-ui-visual className={cn("min-w-0 space-y-3", className)}>
       <figcaption className="font-heading text-body-base font-semibold"><MathText>{spec.label}</MathText></figcaption>
-      <SharedLearningUi spec={spec.ui} />
+      <SharedLearningUi spec={spec.ui} enclosingVisualTitle={spec.label} />
       <Collapsible className="border-y border-border/60">
         <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 py-2 text-left text-body-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {locale === "en" ? "Visual summary" : "Ringkasan visual"}

@@ -1,3 +1,4 @@
+import { isLearningBundle } from "@/lib/materials/article-v5";
 import { z } from "zod";
 import { requireMcpScope, type McpPrincipal } from "./mcp-auth";
 import { readMcpRunToken, verifyMcpExecutionBootstrap } from "./mcp-workflows";
@@ -54,7 +55,7 @@ export async function createProductDraft(input: unknown, principal: McpPrincipal
   return { ...staged, draftKey: parsed.draftKey,
     ...(staged.ok === false ? authoringFailureDiagnostics(staged, { code: typeof staged.error === "string" ? staged.error : "PRODUCT_DRAFT_INPUT_INVALID" }) : {}),
     ...(staged.ok === true ? { authoredProducts: built.bundle.products.map(product => ({ id: product.id, productType: product.productType, ...("title" in product ? { title: product.title } : {}) })),
-      nextActions: ["authoring.get_edit_context", ...(built.bundle.manifest.schemaVersion === "product-bundle.v4"
+      nextActions: ["authoring.get_edit_context", ...(isLearningBundle(built.bundle)
         ? ["authoring.verify_product_bundle", "authoring.get_product_review_context"]
         : ["authoring.get_solution_collection_review_context"])] } : {}),
   };

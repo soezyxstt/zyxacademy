@@ -302,11 +302,13 @@ export function AssessmentFormulaCardView({
 export function AssessmentCalloutView({
   tone,
   title,
+  hideTitle = false,
   content,
   isCompact,
 }: {
   tone: AssessmentUiCalloutTone;
   title?: string;
+  hideTitle?: boolean;
   content: string;
   isCompact: boolean;
 }) {
@@ -314,12 +316,12 @@ export function AssessmentCalloutView({
   const Icon = style.icon;
   return (
     <div role="note" className={cn("space-y-1 border-l-2 pl-3.5 py-0.5", style.container)}>
-      <div className="flex items-center gap-1.5">
+      {!hideTitle && <div className="flex items-center gap-1.5">
         <Icon className={cn("size-3.5 shrink-0", style.iconClass)} />
         <span className="font-heading text-body-xs font-semibold text-foreground">
           <MathText>{title ?? style.defaultLabel}</MathText>
         </span>
-      </div>
+      </div>}
       <MarkdownRenderer
         content={content}
         density={isCompact ? "compact" : "default"}
@@ -445,10 +447,12 @@ export function AssessmentGraphView({
 
 export function AssessmentScene3dView({
   title,
+  enclosingVisualTitle,
   caption,
   spec,
 }: {
   title?: string;
+  enclosingVisualTitle?: string;
   caption?: string;
   spec: Record<string, unknown>;
 }) {
@@ -459,7 +463,7 @@ export function AssessmentScene3dView({
           <MathText>{title}</MathText>
         </figcaption>
       ) : null}
-      <Scene3dViewer spec={spec} title={title} />
+      <Scene3dViewer spec={spec} title={title} enclosingVisualTitle={enclosingVisualTitle} />
       {caption ? (
         <p className="text-body-xs text-muted-foreground">
           <MathText>{caption}</MathText>
@@ -532,8 +536,6 @@ export function AssessmentInteractiveVisualView({
         return (
           <LazyChartRenderer
             data={spec}
-            title={title}
-            caption={caption}
             density={density}
           />
         );
@@ -563,8 +565,6 @@ export function AssessmentInteractiveVisualView({
         return (
           <LazyFlowchartDiagramRenderer
             data={spec}
-            title={title}
-            caption={caption}
             density={density}
             embedded
           />
@@ -648,12 +648,14 @@ export function AssessmentInteractiveVisualView({
 
 export function AssessmentCollapsibleView({
   title,
+  hideTitle = false,
   defaultOpen,
   variant,
   isCompact,
   children,
 }: {
   title: string;
+  hideTitle?: boolean;
   defaultOpen?: boolean;
   variant?: AssessmentUiCollapsibleVariant;
   isCompact: boolean;
@@ -673,8 +675,8 @@ export function AssessmentCollapsibleView({
               {variantLabel}
             </span>
           ) : null}
-          <span className="min-w-0 break-words">
-            <MathText>{title}</MathText>
+          <span className={hideTitle && variantLabel ? "sr-only" : "min-w-0 break-words"}>
+            {hideTitle && !variantLabel ? <><span className="sr-only">{title}. </span>Detail</> : <MathText>{title}</MathText>}
           </span>
         </span>
         <ChevronDown
@@ -928,7 +930,6 @@ export function AssessmentStepItemView({
         <ZyraInlineAskButton
           anchorBlockId={stepId}
           snippet={`Langkah ${index + 1}: ${title}`}
-          surroundingText={summary}
           label="Tanya langkah ini"
         />
       </div>

@@ -123,18 +123,13 @@ jobs:
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
         with:
           version: '>= 520.0.0'
-      - name: Verify production Steel credential and pinned Chromium
-        if: inputs.operation == 'candidate'
-        env:
-          STEEL_API_KEY: ${{ secrets.STEEL_API_KEY }}
-        run: node .github/scripts/probe-authoring-steel.mjs production
       - name: Prepare production runtime and public build configuration
         if: inputs.operation == 'candidate' || inputs.operation == 'inspect-runtime'
         env:
           GITHUB_RUNTIME_SECRETS: ${{ toJSON(secrets) }}
           GITHUB_RUNTIME_VARS: ${{ toJSON(vars) }}
         run: python3 .github/scripts/prepare_cloud_run_production.py
-      - name: Validate dispatch and production origin
+      - name: Validate production origin and Fly browser health
         if: inputs.operation == 'candidate'
         run: |
           export CLOUD_RUN_PUBLIC_CONFIG="$(cat "$RUNNER_TEMP/cloud-run-public.json")"

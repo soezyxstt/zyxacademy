@@ -67,6 +67,8 @@ import { getViewablePdfUrl } from "@/lib/pdf-utils";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
 import { MathText } from "@/components/course/math-text";
 import { useTutor } from "@/components/course/tutor-drawer";
+import { ZyraLauncher } from "@/components/course/zyra-launcher";
+import { useReaderToc } from "@/hooks/use-reader-toc";
 import { TermPopover } from "@/components/course/term-popover";
 import { matchTerm, type TermIndexEntry } from "@/lib/term-match";
 import { isZyraSelectionAskEnabled, normalizeZyraSelection } from "@/lib/zyra/murid";
@@ -487,7 +489,8 @@ function MaterialViewerContent({
   // Article states
   const [showSectionContext, setShowSectionContext] = useState(false);
   const [showOutlineSheet, setShowOutlineSheet] = useState(false);
-  const [isArticleTocOpen, setIsArticleTocOpen] = useState(true);
+  const { openExplain, openChatWithQuestion, isOpen: isTutorOpen } = useTutor();
+  const [isArticleTocOpen, setIsArticleTocOpen] = useReaderToc(isTutorOpen);
   const [articleTocSearchQuery, setArticleTocSearchQuery] = useState("");
   const [isArticleMobileSearchOpen, setIsArticleMobileSearchOpen] = useState(false);
   const articleSearchSnippetPrefix = useId();
@@ -547,6 +550,7 @@ function MaterialViewerContent({
     scrollToArticleSection(index);
   }, [scrollToArticleSection, syncSectionUrl]);
 
+  const usesArticleReaderHeader = material.kind === "article" && Boolean(material.body);
   const mobileTopNavConfig = useMemo(() => {
     if (!learnerMode || !isMobile || hideHeader) return null;
     const resolvedBackHref =
@@ -555,11 +559,11 @@ function MaterialViewerContent({
         ? `/courses/${encodeURIComponent(material.courseId)}/material`
         : undefined);
     return {
-      hideTopNav: material.kind === "article",
+      hideTopNav: usesArticleReaderHeader,
       title: material.title,
       backHref: resolvedBackHref,
       rightActions:
-        material.kind === "article" ? (
+        usesArticleReaderHeader ? (
           <MobileTopNavActionButton
             label={t("reader.tableOfContents")}
             onClick={() => setShowOutlineSheet(true)}
@@ -568,7 +572,7 @@ function MaterialViewerContent({
           </MobileTopNavActionButton>
         ) : undefined,
     };
-  }, [backHref, hideHeader, isMobile, learnerMode, material.courseId, material.kind, material.title, t]);
+  }, [backHref, hideHeader, isMobile, learnerMode, material.courseId, material.title, t, usesArticleReaderHeader]);
   useMobileTopNav(mobileTopNavConfig);
 
   const { chapterTitle, sections: articleSections } = useMemo(() => {
@@ -691,7 +695,6 @@ function MaterialViewerContent({
     return done ? 100 : 0;
   }, [material.kind, articleProgress, done]);
 
-  const { openExplain, openChatWithQuestion } = useTutor();
   const selectionAskEnabled = isZyraSelectionAskEnabled();
   const [selectedText, setSelectedText] = useState("");
   const [selectionCoords, setSelectionCoords] = useState<{ top: number; left: number } | null>(null);
@@ -1121,7 +1124,7 @@ function MaterialViewerContent({
 
   if (revokedReading === material) return null;
 
-  if (material.kind === "article" && material.body) {
+  if (usesArticleReaderHeader) {
     const summaryChapterId = !hideHeader && learnerMode && accessTier !== "free" && ragEnabled ? chapterId : undefined;
     const articleDisplayTitle = chapterTitle || material.title;
     const articleSearchLabel = material.docCategory === "diktat" ? t("reader.searchDiktat") : t("reader.searchArticle");
@@ -1277,7 +1280,7 @@ function MaterialViewerContent({
                 </div>
               ) : (
                 <TooltipProvider delayDuration={150}>
-                  <div className="editorial-reader-shell mx-auto flex w-full items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
+                  <div className="reader-header-row flex w-full items-center justify-between gap-3 py-2" data-reader-toc-open={isArticleTocOpen || undefined}>
                     <div className="flex min-w-0 items-center gap-2.5">
                       <div className="min-w-0">
                         <h1 className="truncate font-heading text-body-sm font-bold leading-tight text-foreground">
@@ -1329,6 +1332,7 @@ function MaterialViewerContent({
                       >
                         <Search className="size-4" aria-hidden />
                       </Button>
+                      <ZyraLauncher variant="reader-header" />
                       <SheetTrigger asChild>
                         <Button
                           variant="ghost"
@@ -1387,7 +1391,7 @@ function MaterialViewerContent({
           </SheetContent>
         </Sheet>
 
-        <div className="editorial-reader-shell mx-auto flex min-h-0 w-full flex-1">
+        <div className="flex min-h-0 w-full flex-1">
           <div className="flex min-w-0 flex-1 flex-col">
             <div
               id="article-paper-content"
@@ -1395,7 +1399,7 @@ function MaterialViewerContent({
               data-theme={theme}
               className="w-full flex-1 overflow-y-auto bg-background text-foreground transition-colors duration-300"
             >
-              <div className={cn("article-editorial editorial-reading-measure px-3.5 pt-3.5 pb-8 sm:px-6 sm:pt-6 lg:px-8", material.docCategory === "diktat" ? "diktat-editorial" : "space-y-4 sm:space-y-6")}>
+              <div className="article-editorial mx-auto w-full max-w-4xl space-y-4 px-4 pt-3.5 pb-8 sm:space-y-6 sm:px-8 sm:pt-6 lg:px-10">
                 {/* Continuous Sections */}
                 {articleSections.length > 0 ? (
                   articleSections.map((section, idx) => {

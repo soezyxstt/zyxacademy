@@ -18,7 +18,7 @@ test("authenticated compute can relay both the daily cron and manual calendar ev
   expect(relayed).toEqual(["google-calendar-sync-cron", "google-calendar/sync.requested", "ai-model-catalog-cron"]);
   expect((await POST(new Request("https://fixture.test/api/internal/queue", { method: "POST" }))).status).toBe(401);
 
-  for (const provider of [undefined, "inngest"] as const) {
+  for (const provider of [undefined, "cloud-tasks"] as const) {
     if (provider === undefined) delete process.env.QUEUE_PROVIDER;
     else process.env.QUEUE_PROVIDER = provider;
     const response = await POST(new Request("https://fixture.test/api/internal/queue", {

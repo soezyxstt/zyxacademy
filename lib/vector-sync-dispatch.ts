@@ -1,4 +1,4 @@
-import { inngest } from "@/lib/inngest";
+import { inngest } from "@/jobs/client";
 
 /**
  * Dispatches an event to trigger vector synchronization in the background.

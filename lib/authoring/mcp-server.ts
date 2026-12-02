@@ -1,3 +1,4 @@
+import { isLearningImport, isSolutionImport, isStandaloneSolutionBundle } from "@/lib/materials/article-v5";
 import { examWorkflowSelectionSchema, readExamProductScope, sameExamProductScope } from "@/lib/materials/exam-product-scope";
 import { currentPublisherProductReadiness } from "@/lib/bundle/product-readiness";
 import { validateProductBundleAdmission } from "@/lib/bundle/product-admission";
@@ -26,7 +27,7 @@ import { resolveStoredSourceFile } from "@/lib/authoring/mcp-source-files";
 import { isSourceReadTimeout, timePdfStage } from "@/lib/compute/pdf-read-options";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { PortableMcpServer } from "./mcp-portable-server";
-import { MCP_SERVER_IDS } from "./mcp-tool-names";
+import { LEGACY_DIKTAT_PDF_TOOL, MCP_SERVER_IDS, portableMcpToolName } from "./mcp-tool-names";
 import { registerAuthoringSkills, modularAssessmentGuideResource } from "./mcp-skills";
 import { registerModularAssessmentTools } from "./modular-assessment-mcp";
 import { registerProductV4Tools } from "./mcp-v4-tools";
@@ -221,7 +222,7 @@ function toolError(error: unknown) {
     return toolResult({ ok: false, error: code, ...diagnostics, remediation: "Read authoring.get_import for the current Idea revision and reviewReset counts and fingerprint. Explicitly acknowledge the reset, then retry restaging with that fingerprint and revision." }, true);
   }
   const issues = (error as any)?.issues;
-  const safeIssues = Array.isArray(issues) ? issues.map((iss: any) => ({
+  const safeIssues = code === "PRODUCT_BUNDLE_VALIDATION_FAILED" ? diagnostics.diagnostics : Array.isArray(issues) ? issues.map((iss: any) => ({
     code: redactSensitiveDetails(String(iss.code ?? "")),
     severity: iss.severity === "warning" ? "warning" : "blocking",
     target: {
@@ -1014,7 +1015,7 @@ async function scopedSolutionCollectionImport(input: { principal: McpPrincipal; 
   if (!row) throw new Error("PRODUCT_BUNDLE_NOT_FOUND");
   if (!/^[a-f0-9]{64}$/.test(input.expectedRevision ?? "") || row.checksum !== input.expectedRevision) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
   await assertImportRunScope(row.courseId, run.courseId);
-  if (row.version !== 5) throw new Error("PRODUCT_V5_PROFILE_REQUIRED");
+  if (!isSolutionImport(row)) throw new Error("PRODUCT_V5_PROFILE_REQUIRED");
   const { parseStagedProductBundle } = await import("@/lib/bundle/product-staging");
   const bundle = await parseStagedProductBundle(input.importId);
   const scope: SolutionImportScope = { revision: input.expectedRevision, bundleId: row.bundleId, sourceUriOrKey: row.sourceUriOrKey, storedCourseId: row.courseId, courseId: run.courseId, chapterId: run.chapterId };
@@ -1393,7 +1394,7 @@ async function stageProductArtifact(input: {
         severity: "blocking",
         target: { targetType: "document", targetId: "manifest.json.schemaVersion" },
         reason: "Submission baru wajib memakai Product Bundle V3 saat structured reader aktif.",
-        remediation: "Use product-bundle.v4 for Article/Diktat or product-bundle.v5 for a standalone solution collection; preserve V3 for an explicit legacy revision.",
+        remediation: "Use product-bundle.v5 for Article V5 learning bundles or standalone solution collections; V4 remains available for legacy Articles and Diktats; preserve V3 for an explicit legacy revision.",
       }],
     };
   }
@@ -1506,7 +1507,7 @@ function productValidationIssueToDiagnostic(
 ): DiagnosticIssue {
   const visualValidationMessage =
     issue.code === "BUNDLE_ENTITY_INVALID" &&
-    /(?:xMin must be strictly less than xMax|yMin must be strictly less than yMax|limitPoint .* x bounds|limitValue .* y bounds|delta neighborhood|epsilon band|Forbidden executable or markup pattern)/i.test(
+    /(?:xMin must be strictly less than xMax|yMin must be strictly less than yMax|limitPoint .* x bounds|limitValue .* y bounds|(?:delta|epsilon) neighborhood|epsilon band|Forbidden executable or markup pattern)/i.test(
       issue.message,
     );
 
@@ -2255,7 +2256,7 @@ function registerValidationTools(server: McpServer, principal: McpPrincipal): vo
           severity: "blocking",
           target: { targetType: "document", targetId: "manifest.json.schemaVersion" },
           reason: "Submission baru wajib memakai Product Bundle V3 saat structured reader aktif.",
-          remediation: "Use product-bundle.v4 for Article/Diktat or product-bundle.v5 for a standalone solution collection; preserve V3 for an explicit legacy revision.",
+          remediation: "Use product-bundle.v5 for Article V5 learning bundles or standalone solution collections; V4 remains available for legacy Articles and Diktats; preserve V3 for an explicit legacy revision.",
         }],
         next: "agent_revision",
       };
@@ -2316,7 +2317,7 @@ function registerValidationTools(server: McpServer, principal: McpPrincipal): vo
 
   (server as any).registerTool("authoring.create_product_draft", {
     title: "Create learning Product draft",
-    description: "Create initial V4 Article/Diktat/flashcard/set drafts or one standalone V5 solution collection from typed content and published Idea/source IDs. Fetch the current pinned productDraftInput schema on demand; this small catalog envelope does not replace strict validation. The server binds versions, IDs, projections, dependencies and ZIP, then applies existing admission and staging gates. Reuse draftKey only for an unchanged request/run token; use revisions for edits. No review or publication.",
+    description: "Create a chapter learning draft with article.v5 and optional diktat.v4 or flashcards, or one standalone V5 solution collection. Set article.v5 explicitly. Use stable-ID revision tools to edit an existing chapter. Fetch the current pinned productDraftInput schema on demand; this small catalog envelope does not replace strict validation. The server binds versions, IDs, projections, dependencies and ZIP, then applies existing admission and staging gates. Reuse draftKey only for an unchanged request/run token; use revisions for edits. No review or publication.",
     inputSchema: createProductDraftToolSchema.shape,
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, async (input: z.infer<typeof createProductDraftToolSchema>) => safeTool(() => createProductDraft(input, principal, {
@@ -2947,7 +2948,7 @@ function registerLifecycleTools(server: McpServer, principal: McpPrincipal): voi
     const row = bundleType === "idea" ? await getIdeaBundleImport(importId) : await getProductBundleImport(importId);
     if (!row) throw new Error(bundleType === "idea" ? "IDEA_BUNDLE_NOT_FOUND" : "PRODUCT_BUNDLE_NOT_FOUND");
     if (bundleType === "product") {
-      if (row.version === 5) {
+      if (isSolutionImport(row)) {
         const { parseStagedProductBundle } = await import("@/lib/bundle/product-staging");
         const bundle = await parseStagedProductBundle(importId, row);
         const quality = await evaluateProductBundleQualityPolicy({ bundle }, { imporBundleId: importId, publisherId: principal.actorId });
@@ -2979,7 +2980,7 @@ function registerLifecycleTools(server: McpServer, principal: McpPrincipal): voi
         .from(buktiPdfBundle)
         .where(eq(buktiPdfBundle.imporBundleId, importId))
         .orderBy(desc(buktiPdfBundle.createdAt), desc(buktiPdfBundle.id));
-      if (row.version === 4) {
+      if (isLearningImport(row)) {
         const { parseStagedProductBundle } = await import("@/lib/bundle/product-staging");
         const bundle = await parseStagedProductBundle(importId, row);
         const ref = row.validationReport.productV4Verification as { runId?: unknown; planHash?: unknown } | undefined;
@@ -3143,13 +3144,13 @@ function registerLifecycleTools(server: McpServer, principal: McpPrincipal): voi
     const { row, bundle, run } = await scopedLearningProductImport({ principal, ...input });
     const article = bundle.products.find(product => product.productType === "article");
     const ref = row.validationReport.productV4Verification as { runId?: unknown; planHash?: unknown } | undefined;
-    const verification = row.version === 4 && typeof ref?.runId === "string" && typeof ref.planHash === "string"
+    const verification = isLearningImport(row) && typeof ref?.runId === "string" && typeof ref.planHash === "string"
       ? await (await import("@/lib/bundle/product-v4-verification-service")).getProductV4VerificationReadiness(input.importId, ref.runId).catch(() => null) : null;
     const quality = await currentPublisherProductReadiness(input.importId, principal.actorId);
     const [staging] = await db.select({ runId: auditMutasi.correlationId, afterSnapshot: auditMutasi.afterSnapshot }).from(auditMutasi).where(and(eq(auditMutasi.entityType, "product_bundle"), eq(auditMutasi.entityId, row.id), inArray(auditMutasi.action, ["draft_created", "draft_replaced"]))).orderBy(desc(auditMutasi.createdAt), desc(auditMutasi.id)).limit(1);
     const latest = await getProductBundleImport(input.importId);
     if (!latest || latest.checksum !== row.checksum || latest.sourceUriOrKey !== row.sourceUriOrKey || latest.status !== row.status || latest.version !== row.version || JSON.stringify(latest.validationReport) !== JSON.stringify(row.validationReport) || latest.updatedAt.getTime() !== row.updatedAt.getTime()) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
-    if (row.version === 5) {
+    if (isSolutionImport(row)) {
       const { scope } = await scopedSolutionCollectionImport({ principal, ...input });
       if (scope.bundleId !== row.bundleId || scope.sourceUriOrKey !== row.sourceUriOrKey || scope.storedCourseId !== row.courseId) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
       await db.transaction(async tx => { await lockSolutionImportScope(tx, input.importId, scope); });
@@ -3160,13 +3161,13 @@ function registerLifecycleTools(server: McpServer, principal: McpPrincipal): voi
       manifest: bundle.manifest, products: bundle.products, dependencies: bundle.dependencies,
       items: row.items.map(item => ({ entityType: item.entityType, entityId: item.entityId, entityVersion: item.entityVersion, entityHash: item.entityHash })),
       policyVersion: quality.policyVersion, contentFingerprint: quality.contentFingerprint,
-      criterionIds: row.version === 4 || article ? PEDAGOGIC_CRITERION_IDS : [],
+      criterionIds: isLearningImport(row) || article ? PEDAGOGIC_CRITERION_IDS : [],
       sections: bundle.products.flatMap(product => product.productType === "article" ? product.sections.map(section => ({ articleId: product.id, productId: product.id, sectionId: section.id, semanticHash: computeProductV4SectionSemanticHash(product, section.id), blockIds: section.blocks.map(block => block.id) })) : []),
-      verificationContentHash: row.version === 4 ? computeProductV4VerificationContentHash(bundle) : null,
+      verificationContentHash: isLearningImport(row) ? computeProductV4VerificationContentHash(bundle) : null,
       stagingRunId, currentRunMatchesStaging: stagingRunId ? stagingRunId === run.runId : null,
       verification: verification ? { ready: verification.evaluation.ready && ref?.planHash === verification.plan.planHash, runId: ref?.runId, planHash: verification.plan.planHash, receiptSignature: getProductV4VerificationReceiptSignature(verification.receipt) } : null,
       quality: { valid: quality.valid, publicationReady: quality.publicationReady, issues: quality.issues, publisherReview: { reviewApproved: quality.reviewApproved, missingSections: quality.missingSections } },
-      reviewTool: row.version === 5 ? "authoring.review_solution_collection" : "authoring.review_product_bundle",
+      reviewTool: isSolutionImport(row) ? "authoring.review_solution_collection" : "authoring.review_product_bundle",
       note: "Quality readiness is advisory; publication repeats authorization, review, traceability and all profile-specific gates.",
     } };
   }));
@@ -3194,7 +3195,7 @@ function registerLifecycleTools(server: McpServer, principal: McpPrincipal): voi
     requireMcpScope(principal, "authoring:review");
 
     const { bundle } = await scopedLearningProductImport({ principal, ...input });
-    if (bundle.manifest.schemaVersion === "product-bundle.v5") throw new Error("PRODUCT_V5_EXPLICIT_REVIEW_REQUIRED");
+    if (isStandaloneSolutionBundle(bundle)) throw new Error("PRODUCT_V5_EXPLICIT_REVIEW_REQUIRED");
     if (bundle.manifest.schemaVersion !== "product-bundle.v4" && !bundle.products.some(product => product.productType === "article")) {
       if (input.decision === "changes_requested") throw new Error("PRODUCT_BUNDLE_REVIEW_DECISION_UNSUPPORTED");
       if (input.decision === "rejected" && !(input.reason ?? input.notes)?.trim()) throw new Error("PRODUCT_BUNDLE_REVIEW_REASON_REQUIRED");
@@ -3227,13 +3228,13 @@ function registerLifecycleTools(server: McpServer, principal: McpPrincipal): voi
 
   (server as any).registerTool("authoring.publish_product_bundle", {
     title: "Publish learning Product Bundle",
-    description: "Mempublikasikan produk belajar pada checksum dan scope run yang tepat setelah semua gate lifecycle lulus; produk asesmen ditolak.",
+    description: "Publikasikan bundle belajar pada checksum dan scope run yang tepat setelah verifikasi dan review. Upgrade bab Artikel V4 ke V5 memakai authoring.publish_release.",
     inputSchema: { runToken: z.string().min(1), bootstrapToken: z.string().min(1), importId: z.string().trim().min(1), expectedRevision: z.string().regex(/^[a-f0-9]{64}$/) },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, async (input: any) => safeTool(async () => {
     requireMcpScope(principal, "authoring:publish");
     const scoped = await scopedLearningProductImport({ principal, ...input });
-    const solutionScope = scoped.row.version === 5 ? (await scopedSolutionCollectionImport({ principal, ...input })).scope : undefined;
+    const solutionScope = isSolutionImport(scoped.row) ? (await scopedSolutionCollectionImport({ principal, ...input })).scope : undefined;
     return { ok: true, result: await publishProductBundle({ importId: input.importId, publishedBy: principal.actorId, expectedRevision: input.expectedRevision, solutionScope }) };
   }));
 
@@ -3264,7 +3265,7 @@ function registerLifecycleTools(server: McpServer, principal: McpPrincipal): voi
 
   (server as any).registerTool("authoring.publish_solution_collection", {
     title: "Publish solution collection",
-    description: "Mempublikasikan hanya Product V5 pada checksum tepat setelah review lengkap oleh admin yang sama. Aman untuk dicoba ulang pada revisi yang sama.",
+    description: "Publikasikan solution_collection mandiri pada checksum tepat setelah review lengkap oleh admin yang sama. Aman untuk dicoba ulang pada revisi yang sama.",
     inputSchema: { runToken: z.string().min(1), bootstrapToken: z.string().min(1), importId: z.string().trim().min(1), expectedRevision: z.string().regex(/^[a-f0-9]{64}$/) },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, async (input: any) => safeTool(async () => {
@@ -3814,7 +3815,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
 
   (server as any).registerTool("knowledge.list_products", {
     title: "List products in chapter scope",
-    description: "Mengembalikan ringkasan produk (artikel, diktat, flashcard set, soal) yang sudah ada dalam scope run, dihitung per tipe dan per Idea.",
+    description: "Baca ringkasan produk terbit di scope run. Untuk memilih draft atau revisi yang akan diedit, gunakan authoring.list_imports dan authoring.get_edit_context.",
     inputSchema: {
       runToken: z.string().min(1),
       ideaIds: z.array(z.string().min(1)).max(50).optional(),
@@ -3898,7 +3899,7 @@ function registerKnowledgeTools(server: McpServer, principal: McpPrincipal): voi
 
   (server as any).registerTool("knowledge.get_product", {
     title: "Get product detail",
-    description: "Mengembalikan detail satu produk (artikel, diktat, flashcard set, atau soal) beserta isi konten, Idea links, dan status dependency.",
+    description: "Baca proyeksi terbit produk beserta Idea dan status dependensi. Gunakan authoring.get_edit_context untuk sumber Artikel V5, bagian penyelidikan, registry visual, dan unit Diktat yang bisa diedit.",
     inputSchema: {
       runToken: z.string().min(1),
       productType: z.enum(["article", "diktat", "flashcard_set", "question"]),
@@ -4670,12 +4671,12 @@ export function registerAuthoringMcpTools(server: McpServer, principal: McpPrinc
 export function createAuthoringMcpServer(principal: McpPrincipal, requestId?: string, skillsProfile: SkillCatalogProfile = "chatgpt"): McpServer {
   const identity = mcpEnvironmentIdentity();
   const server = new PortableMcpServer(
-    { name: MCP_SERVER_IDS[identity.environment], version: "1.2.0" },
+    { name: MCP_SERVER_IDS[identity.environment], version: "1.3.0" },
     {
       capabilities: { tools: {} },
       instructions:
         `Koneksi ini adalah ${identity.environment} di ${identity.origin}. ` +
-        "Panggil nama tool dari tools/list: titik menjadi garis bawah, kecuali authoring.get_solution_collection_review_context menjadi authoring_solution_review_context. ID operasi pada parameter operation, receipt, dan token konfirmasi tetap memakai titik. Nama panggilan lama tetap diterima. " +
+        `Panggil nama tool dari tools/list: titik menjadi garis bawah, misalnya ${portableMcpToolName(LEGACY_DIKTAT_PDF_TOOL)} untuk PDF Diktat V3. Panggil authoring_solution_review_context untuk review solution_collection. ID operasi pada parameter operation, receipt, dan token konfirmasi tetap memakai titik. Nama panggilan lama tetap diterima. Muat ulang tools/list jika schema klien belum memuat upgrade_article_v5 pada authoring_patch_revision. ` +
         "Sebelum operasi admin, panggil admin.environment dan cocokkan dengan target yang diminta pengguna. Jika target belum disebutkan, pastikan target dahulu; jangan memilih production secara default. Jangan substitusi staging dan production. Operasi data wajib menyebut expectedEnvironment dan expectedOrigin. Baca admin.capabilities untuk menemukan operasi dan scope yang tersedia. Periksa admin.operation_receipt atau status job jika hasil operasi belum pasti. Untuk revisi konten tersimpan, gunakan alur authoring.get_edit_context. Operasi admin memakai scope eksplisit; baca revisi target dan siapkan dryRun sebelum mutasi. Untuk authoring, panggil workflow.get_playbook sebelum memulai authoring, setiap berpindah tahap, dan saat melanjutkan run untuk mengambil playbook terbaru serta bootstrapToken bertanda tangan.",
     },
   );

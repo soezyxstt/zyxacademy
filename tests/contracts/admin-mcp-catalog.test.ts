@@ -3,6 +3,20 @@ import { readFileSync, readdirSync } from "node:fs";
 import { ADMIN_MCP_SCOPES } from "@/lib/admin-mcp/registry";
 import { operationsCatalog } from "@/lib/admin-mcp/operations-catalog";
 
+test("password sign-in and credential management require the interactive account", () => {
+  for (const [source, actions] of [
+    ["components/auth/username-sign-in-form.tsx", ["signIn.username"]],
+    ["components/settings/username-credentials.tsx", ["setUsernameCredential", "changePassword"]],
+  ] as const) {
+    expect(operationsCatalog.find(item => item.source === source)).toMatchObject({ status: "excluded", actions, tools: [] });
+  }
+});
+
+test("released assessment Inline Zyra remains interactive and session scoped", () => {
+  const entry = operationsCatalog.find(item => item.source === "app/api/zyra/explanation-inline/route.ts");
+  expect(entry).toMatchObject({ status: "excluded", actions: ["POST"], tools: [] });
+});
+
 test("Admin PDF viewing uses the interactive Admin session and grants no MCP scope", () => {
   const entry = operationsCatalog.find(item => item.source === "app/api/native/academic/material-pdf/route.ts");
   expect(entry?.status).toBe("excluded");

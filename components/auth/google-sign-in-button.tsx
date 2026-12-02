@@ -15,6 +15,7 @@ import { GoogleMark } from "./google-mark";
 
 type GoogleSignInButtonProps = {
   label?: string;
+  variant?: "default" | "outline";
   callbackURL?: string;
   /** Applied to the primary control (e.g. height, colors). */
   className?: string;
@@ -41,6 +42,7 @@ function mapSignInError(err: unknown, t: (key: string) => string): string {
 
 export function GoogleSignInButton({
   label,
+  variant,
   callbackURL = "/dashboard",
   className,
   containerClassName,
@@ -95,6 +97,7 @@ export function GoogleSignInButton({
     <div className={cn(containerClassName)}>
       <Button
         type="button"
+        variant={variant}
         className={cn("gap-2", className)}
         onClick={() => void handleClick()}
         disabled={disabled}

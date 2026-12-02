@@ -3,7 +3,7 @@ import { diktats, masterTeachingDocuments, knowledgeObjects } from "@/db/schema"
 import { generateDiktatStructure } from "./diktat-generator";
 import { eq, and, inArray } from "drizzle-orm";
 import { randomUUID } from "crypto";
-import { inngest } from "@/lib/inngest";
+import { inngest } from "@/jobs/client";
 
 /**
  * Extracts the unique file key from an UploadThing CDN URL.

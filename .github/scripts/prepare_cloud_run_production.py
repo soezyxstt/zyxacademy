@@ -7,13 +7,18 @@ import subprocess
 import sys
 from urllib.error import HTTPError
 
-from cloud_run_runtime import ALIASES, RUNTIME_KEYS, validate_database
+from cloud_run_runtime import ALIASES, LEGACY_BROWSER_SECRETS, RUNTIME_KEYS, validate_database
 from prepare_worker_runtime import prepare_worker_runtime
+from staging_authoring_browser import BROWSER_IDENTITY_KEYS, authoring_browser_settings
 from deploy_cloud_run_staging import (
-    BLOCKED_KEYS, ENVIRONMENT, ORIGIN_TOKEN, PLAIN_RUNTIME_KEYS, PROJECT, RUNTIME_ACCOUNT,
+    BLOCKED_KEYS, ENVIRONMENT, LEGACY_QUEUE_SECRETS, ORIGIN_TOKEN, PLAIN_RUNTIME_KEYS, PROJECT, RETIRED_RUNTIME_KEYS, RUNTIME_ACCOUNT,
     SECRET_PREFIX, SERVICE, TARGET, VERSION, describe_service, is_build_key, is_ready,
     public_config, read_secret, require, run, traffic,
 )
+
+
+CANDIDATE_RETIRED_KEYS = (BLOCKED_KEYS | RETIRED_RUNTIME_KEYS | LEGACY_QUEUE_SECRETS | LEGACY_BROWSER_SECRETS
+                          | (BROWSER_IDENTITY_KEYS - authoring_browser_settings("production").keys()))
 
 
 def settings(secrets, variables, database_url=None, queue_provider="cloud-tasks"):
@@ -23,12 +28,13 @@ def settings(secrets, variables, database_url=None, queue_provider="cloud-tasks"
     source = {**secrets, **{key: value for key, value in variables.items() if value}}
     validated = prepare_worker_runtime("production", secrets, {**variables, "QUEUE_PROVIDER": queue_provider})
     # Worker-only Vectorize writer credentials must not replace web retrieval settings.
-    values = {key: value for key, value in validated.items() if key not in BLOCKED_KEYS | {"VECTORIZE_WORKER_URL", "VECTORIZE_SHARED_SECRET"}}
+    values = {key: value for key, value in validated.items() if key not in CANDIDATE_RETIRED_KEYS | {"VECTORIZE_WORKER_URL", "VECTORIZE_SHARED_SECRET"}}
     for key in ("VECTORIZE_WORKER_URL", "VECTORIZE_SHARED_SECRET"):
         value = source.get(key) or source.get(ALIASES.get(key, ""))
         if value:
             values[key] = value
     values.pop("NEXT_PUBLIC_STAGING_MEDIA_ORIGIN", None)
+    values["CODING_BROWSER_PROVIDER"] = "fly"
     public = public_config(json.dumps({key: value for key, value in values.items() if is_build_key(key)}))
     return values, public
 
@@ -141,13 +147,12 @@ def main():
     print("Verified both production Vectorize indexes (768 dimensions, cosine).")
     if os.environ["CLOUD_RUN_OPERATION"] == "inspect-runtime":
         return
-    plain, refs = {}, {key: ref for key, ref in existing_refs.items() if key in RUNTIME_KEYS and key not in BLOCKED_KEYS}
+    plain, refs = {}, {key: ref for key, ref in existing_refs.items() if key in RUNTIME_KEYS and key not in CANDIDATE_RETIRED_KEYS
+                       and key not in PLAIN_RUNTIME_KEYS and not is_build_key(key) and not key.startswith("FEATURE_")}
     for key, value in sorted(values.items()):
-        if key in existing_refs and key != "STEEL_API_KEY":
-            refs[key] = existing_refs[key]
-        elif key in PLAIN_RUNTIME_KEYS or is_build_key(key) or key.startswith("FEATURE_"):
+        if key in PLAIN_RUNTIME_KEYS or is_build_key(key) or key.startswith("FEATURE_"):
             plain[key] = value
-        else:
+        elif key not in refs or key == "FLY_BROWSER_SECRET":
             require(key in RUNTIME_KEYS, "Unsupported production runtime key.")
             try:
                 refs[key] = secret_version(key, value)

@@ -165,6 +165,7 @@ export function ReviewClient({
       courseId={courseId}
       assessmentKind={review.examType === "quiz" ? "quiz" : "tryout"}
       assessmentId={review.examId}
+      attemptId={isDirectPreview ? undefined : review.id}
       title={review.examTitle}
       questions={questions}
       defaultViewMode={defaultViewMode}

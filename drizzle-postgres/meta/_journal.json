@@ -365,6 +365,13 @@
       "when": 1795992653750,
       "tag": "0051_exam_product_document_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796205104391,
+      "tag": "0052_username_credentials",
+      "breakpoints": true
     }
   ]
 }

@@ -16,3 +16,17 @@ test("production deployment rejects staging resources before any API mutation", 
   expect(() => workerTarget(undefined)).toThrow("COMPUTE_ENVIRONMENT_REQUIRED");
   expect(() => workerTarget("production ")).toThrow("COMPUTE_ENVIRONMENT_REQUIRED");
 });
+
+test("staging requires its Fly renderer origin before any Neon API mutation", () => {
+  const target = workerTarget("staging");
+  const valid = {
+    ZYX_ENVIRONMENT: "staging", ZYX_MCP_ENVIRONMENT: "staging", INNGEST_ENV: target.inngestEnvironment,
+    DATABASE_URL: `postgresql://fixture:fixture@${target.databaseHost}/neondb?sslmode=verify-full`,
+    AWS_ENDPOINT_URL_S3: `https://${target.branch}.storage.c-3.ap-southeast-1.aws.neon.tech`,
+    AWS_REGION: "ap-southeast-1", STORAGE_PROVIDER_MODE: "neon", NEON_STORAGE_BUCKET: target.bucket,
+    NEXT_PUBLIC_APP_URL: target.appOrigin, DIKTAT_RENDERER_URL: "https://zyx-browser-staging.fly.dev/",
+  };
+  expect(() => assertWorkerEnvironment(target, valid)).not.toThrow();
+  expect(() => assertWorkerEnvironment(target, { ...valid, DIKTAT_RENDERER_URL: "https://zyx-diktat-renderer-staging.16922204.workers.dev" }))
+    .toThrow("COMPUTE_SERVICE_TARGET_MISMATCH");
+});

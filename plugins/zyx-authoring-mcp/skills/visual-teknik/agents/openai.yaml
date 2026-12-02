@@ -1,0 +1,4 @@
+interface:
+  display_name: "Visual teknik"
+  short_description: "Rancang simulasi 3D dengan tampilan 2D dan padanan cetak"
+  default_prompt: "Use $visual-teknik for supported learning_ui STEM models. Start in 3D, author a meaningful linked 2D view, bind sliders and readouts to the concept, and check the exact learner revision and Diktat default-state evidence. Use only the zyx-stg MCP connection; use advertised tool names and keep dotted operation arguments unchanged."

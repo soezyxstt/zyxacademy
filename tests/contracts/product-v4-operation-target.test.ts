@@ -160,6 +160,11 @@ test("the manual verify job keeps branch isolation and uses the deployed Bun run
   expect(verify.steps.find(step => step.uses === "oven-sh/setup-bun@v2")?.with?.["bun-version"]).toBe(runtimeVersion);
   const operation = verify.steps.find(step => step.run?.includes("operate-v4-verification.ts"));
   expect(operation?.run).toBe([
+    'if [ "$ZYX_ENVIRONMENT" = staging ]; then',
+    `  export AWS_ENDPOINT_URL_S3="\${AWS_ENDPOINT_URL_S3#$'\\uFEFF'}"`,
+    `  export NEON_STORAGE_BUCKET="\${NEON_STORAGE_BUCKET#$'\\uFEFF'}"`,
+    `  export AWS_REGION="\${AWS_REGION#$'\\uFEFF'}"`,
+    "fi",
     'if [ "$ZYX_ENVIRONMENT" = staging ] && [ "$V4_PURPOSE" = pdf ]; then',
     "  python3 .github/scripts/staging_authoring_browser.py bun --conditions=react-server scripts/authoring/operate-v4-verification.ts",
     "else",
@@ -173,4 +178,37 @@ test("the manual verify job keeps branch isolation and uses the deployed Bun run
   expect(workflow.permissions).toEqual({ contents: "read" });
   expect(verify.steps.find(step => step.uses === "actions/checkout@v4")?.with?.["persist-credentials"]).toBe(false);
   expect(verify.steps.find(step => step.uses === "actions/upload-artifact@v4")?.with?.["retention-days"]).toBe(3);
+});
+
+test("the operator reaches exact Article V5 drafts but not V5 solution collections", () => {
+  const directory = mkdtempSync(join(tmpdir(), "v4-operation-learning-profile-"));
+  const preload = join(directory, "preload.ts");
+  const revision = "a".repeat(64);
+  try {
+    writeFileSync(preload, [
+      'import { mock } from "bun:test";',
+      'import { Socket } from "node:net";',
+      `import { PgDialect } from ${JSON.stringify(resolve("node_modules/drizzle-orm/pg-core/index.js"))};`,
+      'globalThis.fetch = () => { throw new Error("TEST_NETWORK_FORBIDDEN"); };',
+      'Socket.prototype.connect = () => { throw new Error("TEST_NETWORK_FORBIDDEN"); };',
+      'const versions = [[4, undefined], [5, "article-learning.v5"], [5, "solution-collection.v5"], [5, undefined]];',
+      'const entries = versions.map(([version, productProfile], i) => ({ row: { id: i, version, checksum: process.env.V4_REVISION || "a".repeat(64), status: "draft", validationReport: { bundleTitle: String(i), productProfile } }, course: "Test" }));',
+      `mock.module(${JSON.stringify(resolve("db/index.ts"))}, () => ({ db: { select() { return {from() {return this},leftJoin() {return this}, where(value) { const params = new PgDialect().sqlToQuery(value).params; if (JSON.stringify(params) !== JSON.stringify(["product",4,5,"draft",...(process.env.V4_REVISION?[process.env.V4_REVISION]:[])])) throw new Error("TEST_WRONG_FILTERS"); return process.env.V4_REVISION ? (process.env.PROFILE_TEST === "solutions" ? entries.slice(2) : process.env.PROFILE_TEST === "duplicate" ? [entries[1], entries[1]] : entries.slice(1)) : entries; }}; } }}));`,
+      `mock.module(${JSON.stringify(resolve("lib/bundle/product-v4-staging-identity.ts"))}, () => ({ attachProductV4VerificationSnapshot(){}, currentProductV4VerificationRef(){}, matchesProductV4StagingSnapshot(){}, latestProductV4StagingAudit(_db, id) { throw new Error(id===1 ? "TEST_LEARNING_V5_REACHED" : "TEST_WRONG_PROFILE"); } }));`,
+    ].join("\n"));
+    const run = (V4_REVISION: string, PROFILE_TEST?: string) => spawnSync(process.execPath, ["--conditions=react-server", "--preload", preload, "scripts/authoring/operate-v4-verification.ts"], {
+      cwd: process.cwd(),
+      env: { ...staging, NODE_ENV: "production", V4_OPERATION: "inspect", V4_REVISION, PROFILE_TEST, SKIP_ENV_VALIDATION: "1" },
+      encoding: "utf8", timeout: 15_000,
+    });
+    const list = run("");
+    expect(list.status).toBe(0);
+    expect(list.stdout.trim().split("\n").slice(1).map(line => JSON.parse(line).title)).toEqual(["0", "1"]);
+    expect(run(revision).stderr.trim()).toBe("TEST_LEARNING_V5_REACHED");
+    expect(run(revision, "solutions").stderr.trim()).toBe("V4_OPERATION_REVISION_NOT_UNIQUE_OR_NOT_DRAFT");
+    expect(run(revision, "duplicate").stderr.trim()).toBe("V4_OPERATION_REVISION_NOT_UNIQUE_OR_NOT_DRAFT");
+    expect(run("not a checksum").stderr.trim()).toBe("V4_OPERATION_EXACT_REVISION_REQUIRED");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

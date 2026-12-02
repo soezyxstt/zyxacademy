@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
+  canOpenDirectQuizReview,
   canViewAttemptDiscussion,
   canViewQuizDiscussion,
   isQuizDiscussionClosed,
@@ -155,4 +156,39 @@ describe("direct attempt API release", () => {
     expect(analytics.indexOf("canViewAttemptDiscussion(template, attempt.status)")).toBeLessThan(analytics.indexOf("if (analytics)"));
     expect(analytics.match(/!isAdminOrTeacher && !canViewAttemptDiscussion/g)).toHaveLength(2);
   });
+});
+
+
+test("direct quiz review preserves published previews and honors release restrictions", () => {
+  const template = {
+    status: "published", manualStatus: "scheduled", openAt: past, closeAt: future,
+    showDiscussion: true, explanationRelease: "immediate", now,
+  };
+  expect(canOpenDirectQuizReview(template)).toBe(true);
+  expect(canOpenDirectQuizReview({ ...template, explanationRelease: undefined })).toBe(true);
+  expect(canOpenDirectQuizReview({ ...template, explanationRelease: "after_close", closeAt: past })).toBe(true);
+  for (const change of [
+    { status: "draft" },
+    { openAt: future },
+    { showDiscussion: false },
+    { explanationRelease: "never" },
+    { explanationRelease: "unknown" },
+    { explanationRelease: "after_close" },
+    { explanationRelease: "after_close", closeAt: past, manualStatus: "open" },
+  ]) expect(canOpenDirectQuizReview({ ...template, ...change })).toBe(false);
+});
+
+test("Inline Zyra authorizes the exact review before dispatching the model", () => {
+  const route = readFileSync("app/api/zyra/explanation-inline/route.ts", "utf8");
+  const check = route.indexOf("const review = await loadInlineAssessmentReview({ ...context, userId })");
+  expect(check).toBeGreaterThan(route.indexOf("const userId = session.user.id"));
+  expect(check).toBeLessThan(route.indexOf("const result = streamText"));
+  expect(route.slice(check, route.indexOf("const uiMessages"))).toContain("{ status: 403 }");
+  const read = readFileSync("lib/student/assessment-read.ts", "utf8").split("export async function loadInlineAssessmentReview")[1].split("async function quizQuestionCount")[0];
+  expect(read).toContain("eq(submissions.examId, assessmentId), eq(submissions.userId, userId)");
+  expect(read).toContain("eq(questions.id, questionId), eq(questions.examId, assessmentId)");
+  expect(read).toContain('eq(studentQuizAttempts.status, "completed")');
+  expect(read).toContain("canAccessQuizSnapshot(ctx.access, snapshot)");
+  expect(read).toContain("quizQuestionFilters(ctx, template)");
+  expect(read).toContain("hasOpenedDiscussion()");
 });

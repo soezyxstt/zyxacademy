@@ -92,32 +92,11 @@ describe("admin course workspace metrics contract (CP3A)", () => {
     });
   });
 
-  describe("Global Route Compatibility Redirects (CP6 cleanup)", () => {
-    test("converts global leaderboard page to compatibility redirect", () => {
-      const page = source(`${globalEvalRoot}/leaderboard/page.tsx`);
-      expect(page).toContain("assertAdmin");
-      expect(page).toContain("resolveCourseIdentity");
-      expect(page).toContain('redirect("/admin/courses")');
-      expect(page).toContain("/leaderboard");
-      expect(page).not.toContain("<AdminLeaderboardClient");
-    });
-
-    test("converts global quiz insights list page to compatibility redirect", () => {
-      const page = source(`${globalEvalRoot}/quiz-insights/page.tsx`);
-      expect(page).toContain("assertAdmin");
-      expect(page).toContain("resolveCourseIdentity");
-      expect(page).toContain('redirect("/admin/courses")');
-      expect(page).toContain("/analytics");
-      expect(page).not.toContain("<QuizInsightsListClient");
-    });
-
-    test("converts global quiz insights detail page to server-side resolving redirect", () => {
-      const page = source(`${globalEvalRoot}/quiz-insights/[id]/page.tsx`);
-      expect(page).toContain("assertAdmin");
-      expect(page).toContain("resolveQuizCourseIdentity");
-      expect(page).toContain("notFound()");
-      expect(page).toContain("/analytics/");
-      expect(page).not.toContain("<QuizInsightDetailClient");
+  describe("Global Route Cleanup", () => {
+    test("removes legacy global leaderboard and quiz insights redirect pages", () => {
+      expect(existsSync(`${globalEvalRoot}/leaderboard/page.tsx`)).toBe(false);
+      expect(existsSync(`${globalEvalRoot}/quiz-insights/page.tsx`)).toBe(false);
+      expect(existsSync(`${globalEvalRoot}/quiz-insights/[id]/page.tsx`)).toBe(false);
     });
   });
 

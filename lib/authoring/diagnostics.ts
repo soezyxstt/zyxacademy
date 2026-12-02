@@ -2,8 +2,8 @@ import type { DiagnosticIssue } from "@/lib/materials/quality-policy";
 
 export type AuthoringFailureCategory = "content" | "conflict" | "runtime" | "permission";
 export type AuthoringNextAction = {
-  kind: "edit_content" | "read_context" | "refresh_bootstrap" | "request_access" | "check_status" | "inspect_runtime" | "request_verification" | "refresh_verification";
-  tool?: "authoring.get_edit_context" | "authoring.get_import" | "authoring.patch_revision" | "workflow.get_playbook" | "authoring.verify_product_bundle";
+  kind: "edit_content" | "read_context" | "refresh_bootstrap" | "request_access" | "check_status" | "inspect_runtime" | "request_verification" | "refresh_verification" | "prepare_source_pack";
+  tool?: "authoring.get_edit_context" | "authoring.get_import" | "authoring.patch_revision" | "workflow.get_playbook" | "authoring.verify_product_bundle" | "source.ingest";
   purpose?: "logic" | "pdf";
   instruction: string;
 };
@@ -40,6 +40,10 @@ function safeText(value: unknown, limit = 600): string {
 
 function recovery(code: string, selectedPurpose?: "logic" | "pdf"): { category: AuthoringFailureCategory; retryable: boolean; nextAction: AuthoringNextAction } {
   const purpose = selectedPurpose ?? "logic";
+  if (code === "AUTHORING_MCP_SOURCE_PACK_REQUIRED") return { category: "content", retryable: false, nextAction: {
+    kind: "prepare_source_pack", tool: "source.ingest",
+    instruction: "Stage a Source Pack for this course and chapter first. Use the Source stage bootstrap with source.ingest, or use source.get_pack for a stored validated pack. Start the authoring workflow with the returned sourcePackToken.",
+  } };
   if (code === "PRODUCT_V4_VERIFICATION_JOB_NOT_FOUND") return { category: "runtime", retryable: false, nextAction: { kind: "request_verification", tool: "authoring.verify_product_bundle", purpose, instruction: `No attempt is attached to the current ${purpose} plan. Keep the content unchanged and request verification with purpose:'${purpose}' and the current content and plan hashes. Polling alone cannot start it.` } };
   if (code === "PRODUCT_V4_VERIFICATION_CONFLICT") return { category: "conflict", retryable: false, nextAction: { kind: "read_context", tool: "authoring.get_import", instruction: `Read the current import readiness and compare its content and ${purpose} plan hashes. Review any changed content before requesting verification for that exact purpose and plan.` } };
   if (code === "PRODUCT_V4_PRINT_REUSE_CHANGED") return { category: "conflict", retryable: false, nextAction: { kind: "refresh_verification", tool: "authoring.patch_revision", instruction: "The preserved PDF proof no longer matches the current runtime or artifacts. Create a new revision with refreshPrintEvidence:true and operations:[] so the server can advance its evidence version. Keep authored text unchanged, then run logic verification and semantic review. Request purpose:'pdf' for the final Diktat artifacts before publication." } };

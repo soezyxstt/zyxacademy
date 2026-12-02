@@ -42,7 +42,7 @@ function cleanTopic(value: string): string {
 }
 
 export function isActiveAssessment(attemptState: AttemptState, activityKind: ActivityKind): boolean {
-  return activityKind === "quiz" || activityKind === "exam" || attemptState === "in_progress";
+  return activityKind === "quiz" || activityKind === "exam" || activityKind === "simulation" || attemptState === "in_progress";
 }
 
 export function buildPedagogyContext(input: BuildPedagogyContextInput): PedagogyContext {

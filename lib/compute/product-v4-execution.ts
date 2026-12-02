@@ -1,16 +1,20 @@
-import { verificationBrowserProvider } from "./product-v4-browser-config";
+import { verificationBrowserIdentity, verificationBrowserProvider } from "./product-v4-browser-config";
 import type { ProductV4VerificationPurpose } from "@/lib/bundle/product-v4-verification";
 
 /** Logic runs on the server. Only final PDF generation selects a browser provider. */
 export function productV4ExecutionCapability(purpose: ProductV4VerificationPurpose = "logic", env: Record<string, string | undefined> = process.env) {
   if (!["logic", "pdf"].includes(purpose)) throw new Error("PRODUCT_V4_VERIFICATION_PURPOSE_INVALID");
   let provider: ReturnType<typeof verificationBrowserProvider> | null = null;
-  let configurationFailure: "VERIFICATION_BROWSER_PROVIDER_INVALID" | undefined;
+  let browserVersion: string | undefined;
+  let configurationFailure: "VERIFICATION_BROWSER_PROVIDER_INVALID" | "VERIFICATION_BROWSER_VERSION_CONFIGURATION_REQUIRED" | undefined;
   if (purpose === "pdf") {
-    try { provider = verificationBrowserProvider(env as NodeJS.ProcessEnv); }
+    try {
+      provider = verificationBrowserProvider(env as NodeJS.ProcessEnv);
+      if (provider === "fly") browserVersion = verificationBrowserIdentity(env as NodeJS.ProcessEnv).browserVersion;
+    }
     catch (error) {
-      if (!(error instanceof Error) || error.message !== "VERIFICATION_BROWSER_PROVIDER_INVALID") throw error;
-      configurationFailure = "VERIFICATION_BROWSER_PROVIDER_INVALID";
+      if (!(error instanceof Error) || (error.message !== "VERIFICATION_BROWSER_PROVIDER_INVALID" && error.message !== "VERIFICATION_BROWSER_VERSION_CONFIGURATION_REQUIRED")) throw error;
+      configurationFailure = error.message;
     }
   }
   let origin: string | null = null;
@@ -31,6 +35,7 @@ export function productV4ExecutionCapability(purpose: ProductV4VerificationPurpo
   return {
     purpose, provider, environment, origin, mode: local ? "local_operator" as const : "server_job" as const,
     supportedEnvironments, available, health: "not_checked" as const,
+    ...(browserVersion ? { browserVersion } : {}),
     ...(configurationFailure ? { configurationFailure } : {}),
     availabilityMeaning: purpose === "logic"
       ? "The server supports logic verification for this target. No browser, screenshot or PDF is required. Queue and service health require execution."

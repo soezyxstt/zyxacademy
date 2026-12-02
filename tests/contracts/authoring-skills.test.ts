@@ -197,7 +197,7 @@ describe("authoring skills distribution", () => {
     expect(loadSkillCatalog(resolve("dist/skills"), "chatgpt").entries.length).toBeLessThanOrEqual(5);
   });
 
-  it("builds and serves the real local V4 skills, rejecting candidate serving in deployed environments", async () => {
+  it("builds and serves the local Product and revision skills, rejecting candidate serving in deployed environments", async () => {
     const canonicalSource = resolve("plugins/zyx-authoring-mcp");
     const candidateSource = resolve(temporary, "rendered-staging-source");
     const render = Bun.spawnSync(["python3", resolve(canonicalSource, "scripts/configure_environment.py"), "build", "--plugin-root", canonicalSource, "--environment", "staging", "--output-dir", candidateSource, "--json"], { stdout: "pipe", stderr: "pipe" });
@@ -207,19 +207,47 @@ describe("authoring skills distribution", () => {
       kind: "local-candidate", repository: "workspace:plugins/zyx-authoring-mcp", baseCommit: "b".repeat(40),
       digest: localSkillSourceDigest(candidateSource), environment: "staging",
     });
-    expect(candidate.catalogs.all).toHaveLength(15);
-    for (const name of ["zyx-blog-mcp-stg", "zyx-content-revisions-stg", "zyx-forms-mcp-stg", "zyx-media-mcp-stg", "zyx-operation-recovery-stg"]) {
+    expect(candidate.catalogs.all).toHaveLength(16);
+    for (const name of ["zyx-blog-mcp-stg", "zyx-content-revisions-stg", "zyx-forms-mcp-stg", "zyx-media-mcp-stg", "zyx-operation-recovery-stg", "visual-teknik-stg"]) {
       expect(candidate.catalogs.all.some(entry => entry.frontmatter.name === name)).toBe(true);
     }
     expect(candidate.catalogs.all.every((entry) => entry.frontmatter.name.endsWith("-stg"))).toBe(true);
     expect(candidate.catalogs.all.some((entry) => entry.frontmatter.name === "zyx-admin-operations-stg")).toBe(true);
     expect(candidate.catalogs.chatgpt[0].frontmatter.name).toBe("zyx-authoring-stg");
-    const product = loadSkillCatalog(candidateRoot, "all").resources.get("skill://zyx-authoring/all/zyx-product-bundle-mcp-stg/SKILL.md")!.text!;
+    const { resources } = loadSkillCatalog(candidateRoot, "all");
+    const product = resources.get("skill://zyx-authoring/all/zyx-product-bundle-mcp-stg/SKILL.md")!.text!;
+    const visual = resources.get("skill://zyx-authoring/all/visual-teknik-stg/SKILL.md")!.text!;
+    const revisions = resources.get("skill://zyx-authoring/all/zyx-content-revisions-stg/SKILL.md")!.text!;
+    const idea = resources.get("skill://zyx-authoring/all/zyx-idea-bundle-mcp-stg/SKILL.md")!.text!;
+    expect(idea).toContain("Source Pack bersama dapat dipakai");
+    for (const required of ["upgrade_article_v5", "Muat ulang `tools/list`", 'purpose: "logic"', "sectionDecisions", 'purpose: "pdf"', "receipt PDF terpisah"]) expect(revisions).toContain(required);
+    expect(revisions.match(/[^.]*expectedReviewVersion[^.]*\./g)).toEqual([expect.stringContaining("hanya berlaku untuk Pembahasan V5 mandiri")]);
     const release = JSON.parse(readFileSync(resolve(candidateSource, "release.json"), "utf8"));
     for (const required of ["productDraftInput", "authoring.create_product_draft", "authoring:preview", "workflow.get_contract", "productBundle.verification.execution", release.version]) expect(product).toContain(required);
     expect(product).toContain('skill: "zyx-product-bundle-mcp"');
+    expect(product).toContain("../visual-teknik-stg/SKILL.md");
+    const router = loadSkillCatalog(candidateRoot, "chatgpt").resources.get("skill://zyx-authoring/chatgpt/zyx-authoring-stg/SKILL.md")!.text!;
+    expect(router).toContain("3D-by-default");
+    expect(router).toContain("references/visual-teknik-stg/SKILL.md");
     const productPlaybook = buildPlaybookResponse({ skill: "zyx-product-bundle-mcp" }).instructionsMarkdown;
-    for (const required of ["product-bundle.v4", "math_unit", "visual_ref"]) expect(productPlaybook).toContain(required);
+    for (const required of ["product-bundle.v5", "guided_investigation", "view2d", "math_unit", "visual_ref"]) expect(productPlaybook).toContain(required);
+    for (const guidance of [product, visual, productPlaybook]) {
+      for (const required of [
+        "`interactive_scene`", "`geometry_2d`", "`scene_3d.view2d`", "centroid",
+        "((x1+x2+x3)/3, (y1+y2+y3)/3)",
+        '`textAnchor: "end"`', "`x_0`", "min/default/max",
+      ]) expect(guidance).toContain(required);
+      expect(guidance).toMatch(/12 (?:unit `viewBox`|`viewBox` units)/);
+    }
+    for (const detail of [
+      "tombol ikon tanpa teks tampil sebaris di samping judul visual",
+      "Nama aksesibel dan tooltip mengikuti bahasa pembaca",
+      "**Tampilkan alternatif**", "**Tutup alternatif**", "**Show alternative**", "**Hide alternative**",
+      "**Atur ulang** (**Reset** dalam bahasa Inggris)",
+      "nonaktif saat semua parameter bernilai awal dan animasi tidak berjalan",
+    ]) {
+      expect(visual).toContain(detail);
+    }
     expect(candidate.source).toHaveProperty("kind", "local-candidate");
     expect(evaluatePlaybookCompatibility({ bootstrapProtocol: release.bootstrapProtocol, pluginVersion: release.version, stage: "product", clientCapabilities: { independentSubagents: true, localArtifactFiles: true, pdfRendering: false } }).status).toBe("compatible");
     expect((await rpc("all", "skills/list", {}, candidateRoot, "staging")).error).toBeDefined();

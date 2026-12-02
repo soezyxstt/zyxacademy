@@ -31,6 +31,24 @@ export function conventionByokAliases(
   return Array.from({ length: slots }, (_, index) => `${provider}_${index + 1}`);
 }
 
+export type GeminiByokSlot = { readonly id: string; readonly slotIndex: number; readonly byokAlias: string };
+
+/**
+ * Gemini runs only through Cloudflare AI Gateway BYOK aliases gemini_1..gemini_4.
+ * AI_GEMINI_BYOK_ALIASES optionally restricts the active slots to the aliases stored in the gateway.
+ */
+export function geminiByokSlots(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): readonly GeminiByokSlot[] {
+  const convention = conventionByokAliases("gemini");
+  const explicit = (env.AI_GEMINI_BYOK_ALIASES ?? "").split(",").map((value) => value.trim()).filter(Boolean);
+  const selected = explicit.length ? convention.filter((alias) => explicit.includes(alias)) : convention;
+  return selected.map((byokAlias) => {
+    const slotIndex = convention.indexOf(byokAlias);
+    return { id: `key${slotIndex + 1}`, slotIndex, byokAlias };
+  });
+}
+
 function isMissingByokMessage(message: unknown): boolean {
   return typeof message === "string" && (
     message.includes("Customer-provided provider credentials are required") ||

@@ -12,9 +12,14 @@ import { canAccessCourseContent, resolveCourseAccess } from "@/lib/student/cours
 import { isCourseVideoKey, isCourseVideoThumbnailKey, isPrivateAttachmentKey, isProtectedCourseDiktatPdfKey, isProtectedProductDiktatPdfKey, isSafeKey, leafFilename, quizAttachmentPrefix, scopedStorageFileKind } from "@/lib/storage/keys";
 import { getS3StorageConfig } from "@/lib/storage/r2";
 
-const config = getS3StorageConfig(process.env.STORAGE_PROVIDER_MODE === "neon" ? "neon" : "r2");
-const bucket = config.bucket;
-const s3 = new S3Client(config.client);
+let cachedS3: { client: S3Client; bucket: string } | null = null;
+function getNeonS3() {
+  if (!cachedS3) {
+    const config = getS3StorageConfig("neon");
+    cachedS3 = { client: new S3Client(config.client), bucket: config.bucket };
+  }
+  return cachedS3;
+}
 
 function privateFileNotFound() {
   return new Response("File not found", { status: 404, headers: { "Cache-Control": "private, no-store" } });
@@ -35,7 +40,7 @@ function normalizeStorageKey(value: unknown): string | null {
       const proxyMarker = proxyMarkers.find((marker) => pathname.includes(marker));
       if (proxyMarker) candidate = pathname.split(proxyMarker).pop() || "";
       else {
-        const publicBase = process.env.R2_PUBLIC_URL?.replace(/\/$/, "");
+        const publicBase = process.env.R2_PUBLIC_URL?.trim().replace(/\/+$/, "");
         if (!publicBase || !raw.startsWith(`${publicBase}/`)) return null;
         candidate = pathname.slice(new URL(publicBase).pathname.replace(/\/$/, "").length + 1);
       }
@@ -348,6 +353,7 @@ async function authorizeStorageRequest(
     if (!authorization.allowed) return { ok: false, response: privateFileNotFound(), isScopedFile };
     if (authorization.owners) {
       // Submission snapshots come from the client. Confirm the uploader at the object boundary.
+      const { client: s3, bucket } = getNeonS3();
       const object = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
       if (!object.Metadata?.uploadedby || !authorization.owners.has(object.Metadata.uploadedby) || !object.ETag) {
         return { ok: false, response: privateFileNotFound(), isScopedFile };
@@ -514,6 +520,7 @@ export async function GET(
 
     const rangeHeader = req.headers.get("range");
 
+    const { client: s3, bucket } = getNeonS3();
     const command = new GetObjectCommand({
       Bucket: bucket,
       Key: authResult.key,
@@ -560,6 +567,7 @@ export async function HEAD(
     isScopedFile = authResult.isScopedFile;
     if (!authResult.ok) return authResult.response;
 
+    const { client: s3, bucket } = getNeonS3();
     const command = new HeadObjectCommand({
       Bucket: bucket,
       Key: authResult.key,

@@ -14,6 +14,7 @@ import { normalizeLocale } from "@/lib/i18n/locale";
 import { accountSwitchPlugin } from "@/lib/auth/account-switch-plugin";
 import { MAX_SAVED_ACCOUNTS } from "@/lib/auth/account-switch-contract";
 import { nativeGoogleSignInGuard } from "@/lib/native/google-auth-plugin";
+import { usernameCredentialOptions, usernameCredentialPlugin } from "@/lib/auth/username-credential-plugin";
 
 function requiredEnv(name: string): string {
   const v = process.env[name];
@@ -27,6 +28,7 @@ function requiredEnv(name: string): string {
 }
 
 export const auth = betterAuth({
+ ...usernameCredentialOptions,
  // Explicit baseURL avoids "Base URL could not be determined" at runtime.
  // Do not import `@/lib/env` here ; that runs full env validation on every API route load.
  baseURL: resolveAuthBaseUrl(),
@@ -40,6 +42,7 @@ export const auth = betterAuth({
    "https://www.zyxacademy.com",
  ],
  plugins: [
+   usernameCredentialPlugin(),
    multiSession({ maximumSessions: MAX_SAVED_ACCOUNTS }),
    nativeGoogleSignInGuard(),
    accountSwitchPlugin({

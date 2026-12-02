@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       browser_diagnostics:
-        description: "Probe Browser Run only, without deploying or changing application data"
+        description: "Probe the configured browser without deploying"
         type: boolean
         default: false
       diagnostic_environment:
@@ -92,7 +92,7 @@ jobs:
           node-version: '24'
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.3.14'
+          bun-version: '1.4.5'
       - run: bun install --frozen-lockfile --ignore-scripts
       - uses: actions/download-artifact@v4
         with:
@@ -159,36 +159,30 @@ jobs:
           retention-days: 7
 
   browser-diagnostics:
-    if: github.event_name == 'workflow_dispatch' && (!inputs.maintenance || inputs.maintenance == 'none') && inputs.browser_diagnostics
+    if: github.event_name == 'workflow_dispatch' && (!inputs.maintenance || inputs.maintenance == 'none') && inputs.browser_diagnostics && ((inputs.diagnostic_environment == 'production' && github.ref == 'refs/heads/main') || (inputs.diagnostic_environment == 'staging' && github.ref == 'refs/heads/staging'))
     runs-on: ubuntu-latest
     environment: ${{ inputs.diagnostic_environment }}
     env:
-      AUTHORING_VERIFICATION_BROWSER_PROVIDER: ${{ vars.AUTHORING_VERIFICATION_BROWSER_PROVIDER || secrets.AUTHORING_VERIFICATION_BROWSER_PROVIDER || 'cloudflare' }}
+      ZYX_ENVIRONMENT: ${{ inputs.diagnostic_environment }}
     permissions:
       contents: read
-    timeout-minutes: 3
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Inspect Browser Run capacity and session cleanup
-        if: env.AUTHORING_VERIFICATION_BROWSER_PROVIDER != 'steel'
-        env:
-          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
-          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-        run: python .github/scripts/browser_run_diagnostics.py
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: '1.3.14'
+          bun-version: '1.4.5'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Exercise Playwright CDP and the deployed preview
         env:
-          AUTHORING_VERIFICATION_BROWSER_PROVIDER: ${{ vars.AUTHORING_VERIFICATION_BROWSER_PROVIDER || secrets.AUTHORING_VERIFICATION_BROWSER_PROVIDER || 'cloudflare' }}
-          AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION: ${{ vars.AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION || secrets.AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION }}
-          STEEL_API_KEY: ${{ secrets.STEEL_API_KEY }}
-          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
-          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          FLY_BROWSER_URL: ${{ inputs.diagnostic_environment == 'staging' && 'https://zyx-browser-staging.fly.dev' || 'https://zyx-browser.fly.dev' }}
+          FLY_BROWSER_SECRET: ${{ secrets.FLY_BROWSER_SECRET }}
           NEXT_PUBLIC_APP_URL: ${{ inputs.diagnostic_environment == 'production' && 'https://www.zyxacademy.com' || 'https://staging.zyxacademy.com' }}
         run: |
           bun build scripts/authoring/probe-v4-browser.ts --target=node --packages=external --outfile=artifacts/authoring-verification/browser-probe.mjs
-          node artifacts/authoring-verification/browser-probe.mjs
+          python3 .github/scripts/staging_authoring_browser.py node artifacts/authoring-verification/browser-probe.mjs

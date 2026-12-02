@@ -76,10 +76,11 @@ An outage or cancellation is ungradable, not an incorrect answer.
 `CODING_BROWSER_PROVIDER` selects the Submit provider independently of V4 authoring
 verification. Production defaults to Cloudflare Browser Run using existing
 `CF_ACCOUNT_ID` and `CF_API_TOKEN`; development defaults to Chromium with its
-kernel sandbox enabled. Explicit `steel` reuses the V4 session adapter and
-server-only `STEEL_API_KEY`. `local` is rejected in production. There is no
-credential-based fallback or new feature flag. Both remote providers acquire a
-session through REST and explicitly release it before accepting a grade.
+kernel sandbox enabled. The staging Cloud Run candidate selects `fly` with
+`FLY_BROWSER_URL` and `FLY_BROWSER_SECRET`. Fly and Steel share the V4 session
+adapters. Explicit `steel` requires the server-only `STEEL_API_KEY`.
+`local` is rejected in production. Remote providers acquire a session through
+REST and explicitly release it before accepting a grade.
 A release failure makes the submission ungradable. Real Steel Python grading has
 passed against the local application with synthetic SQLite accounts. Browser Run
 also passes through the actual authenticated local Playground in Steel, plus a

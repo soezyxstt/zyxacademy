@@ -7,9 +7,35 @@ import { learningActivityDescription } from "@/lib/learning-activity";
 import { CanvasSpecSchema } from "@/lib/zyra/canvas/contracts";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HydratedFixture } from "./hydrated-fixture";
+import { FocusedAssessmentReview } from "@/components/course/focused-assessment-review";
+import { zyraSceneExamples } from "@/prompts/zyra/scene-3d";
 
-export default function ZyraLearningFixture() {
+export default async function ZyraLearningFixture({ searchParams }: { searchParams: Promise<{ assessment?: string }> }) {
   if (process.env.NODE_ENV !== "development") notFound();
+  const { assessment } = await searchParams;
+  if (assessment === "quiz" || assessment === "tryout") {
+    return <HydratedFixture><main className="mx-auto w-full max-w-5xl px-4 py-6">
+      <FocusedAssessmentReview
+        courseId="fixture-course"
+        assessmentKind={assessment}
+        assessmentId="fixture-assessment"
+        attemptId="fixture-attempt"
+        syncQueryParam={false}
+        questions={[{
+          id: "q1",
+          prompt: "Bagaimana perubahan volume jika batas integral digeser?",
+          questionType: "short_answer",
+          status: "correct",
+          acceptableAnswers: ["Volume bertambah."],
+          explanationMarkdown: "Bandingkan luas tiap cincin pada batas yang berbeda.",
+          explanationUi: {
+            version: 1,
+            blocks: [{ type: "scene_3d", id: "volume", title: "Volume cincin", spec: zyraSceneExamples.washer }],
+          },
+        }]}
+      />
+    </main></HydratedFixture>;
+  }
   const title = "Bab 1: Sistem bilangan, pertaksamaan, dan koordinat Kartesius";
   const titles = new Map([["article-ma101-bab1-foundations-v1:v3", title]]);
   const canvas = CanvasSpecSchema.parse({

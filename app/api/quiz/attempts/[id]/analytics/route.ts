@@ -11,7 +11,7 @@ import { canAccessQuizSnapshot } from "@/lib/quiz/question-scope";
 import { canViewAttemptDiscussion } from "@/lib/quiz/review-release";
 import { hasDisclosurePayload } from "@/lib/gamification/question-exposure-policy";
 import { recordAttemptDisclosures, recordAuthorizedStaffAttemptDisclosures } from "@/lib/gamification/question-exposure";
-import { inngest } from "@/lib/inngest";
+import { inngest } from "@/jobs/client";
 
 type Context = { params: Promise<{ id: string }> };
 

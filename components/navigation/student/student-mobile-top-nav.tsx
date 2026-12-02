@@ -10,6 +10,7 @@ import {
   useMobileChrome,
 } from "@/components/navigation";
 import { Button } from "@/components/ui/button";
+import { ZyraLauncher } from "@/components/course/zyra-launcher";
 import { useCommandMenu } from "@/components/command-menu";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { AppUpdateControl } from "@/components/native/app-update-control";
@@ -219,6 +220,7 @@ function StudentMobileTopNavContent({
   const rightActions = (
     <>
       <AppUpdateControl variant="mobile" />
+      <ZyraLauncher variant="mobile-top-nav" />
 
       {isDashboard && streakCurrent !== null ? (
         <Link

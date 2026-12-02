@@ -1,3 +1,5 @@
+import { diktatRendererConfig } from "@/lib/compute/diktat-renderer-config";
+import { isAuthoredArticle } from "@/lib/materials/article-v5";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -123,16 +125,24 @@ const WATERMARK_CSS = `
 .diktat-watermark svg { width: 100%; height: auto; display: block; }
 `;
 
+const THERMAL_PRINT_CSS = `
+.diktat-thermal-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1mm 2mm; max-width: 174mm; }
+.diktat-thermal-figures svg { display: block; }
+.diktat-static-visual .diktat-thermal-figures p { margin: 0 0 .7mm; }
+.diktat-thermal-scene > .diktat-table { margin: 1mm 0; }
+.diktat-thermal-scene > .diktat-table :is(th, td) { padding-block: .65mm; }
+`;
+
 /** Compiles the authored Diktat into a compact print layout. */
 export function compileProductDiktatHtml(source: ProductDiktatRenderSource): string {
   const { article, diktat } = source;
   const visuals = article?.visuals ?? diktat.visuals ?? [];
-  if ((article?.schemaVersion === "article.v4" || !article) && !diktat.units) throw new Error("DIKTAT_UNITS_REQUIRED");
+  if ((isAuthoredArticle(article?.schemaVersion) || !article) && !diktat.units) throw new Error("DIKTAT_UNITS_REQUIRED");
   if (diktat.sourceArticleId && (!article || diktat.sourceArticleId !== article.id || diktat.sourceArticleVersion !== article.version || diktat.sourceArticleHash !== article.generationHash)) {
     throw new Error("PRODUCT_DIKTAT_LINEAGE_MISMATCH");
   }
   if (diktat.units) {
-    const errors = validateAuthoredDiktat(article, diktat);
+    const errors = validateAuthoredDiktat(article, diktat, { allowHistoricalRenderer: true });
     if (errors.length) throw new Error(errors.join(":"));
   }
   const title = escapeHtml(source.diktat.title);
@@ -142,7 +152,7 @@ export function compileProductDiktatHtml(source: ProductDiktatRenderSource): str
       if (part.kind === "visual_ref") {
         const visual = visuals.find((visual) => visual.id === part.visualId);
         if (!visual) throw new Error("DIKTAT_VISUAL_SOURCE_MISSING");
-        return renderDiktatStaticVisual(visual, source.staticFigureAssets, text => parseCanonicalDiktatMarkdownToHtml(text, source.diktat.title)) + parseCanonicalDiktatMarkdownToHtml(part.staticMarkdown, source.diktat.title);
+        return renderDiktatStaticVisual(visual, source.staticFigureAssets, text => parseCanonicalDiktatMarkdownToHtml(text, source.diktat.title), { staticMarkdown: part.staticMarkdown });
       }
       const markerMap = new Map<string, string>();
       const markdown = withoutRepeatedDocumentHeading(materializeAuthoredDiktat([{ ...unit, parts: [part] }])).replace(/<!-- visual:([^>]+) -->/g, (_marker, id: string) => {
@@ -202,9 +212,14 @@ li { margin-bottom: 1mm; padding-left: .5mm; break-inside: avoid; }
 .diktat-table { width: 100%; border-collapse: collapse; font-size: 10pt; }
 .diktat-table th, .diktat-table td { border-bottom: 1px solid #cbd5e1; padding: 1.5mm 2mm; vertical-align: top; }
 .diktat-table th { background: #e8edf5; color: #002B49; text-align: left; }
-.diktat-static-visual { margin: 3mm 0; break-inside: avoid; }
-.diktat-static-visual figcaption { color: #002B49; font-weight: 700; margin-bottom: 1.5mm; }
+.diktat-static-visual { margin: 2mm 0; break-inside: avoid; }
+.diktat-static-visual .diktat-static-visual { margin: 1mm 0; }
+.diktat-static-visual p { margin-bottom: 1.4mm; }
+.diktat-static-visual > :last-child { margin-bottom: 0; }
+.diktat-static-visual h4 { margin: 1.5mm 0 1mm; font-size: 10.8pt; }
+.diktat-static-visual figcaption { color: #002B49; font-weight: 700; margin-bottom: 1mm; }
 .diktat-static-visual > svg, .diktat-static-visual img { display: block; max-width: 100%; height: auto; }
+${THERMAL_PRINT_CSS}
 .misconception-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm; margin: 2mm 0; break-inside: avoid; }
 .box-misconception, .box-correction { padding: 2mm; border-left: 2px solid #cf5127; }
 .box-correction { border-color: #26704b; }
@@ -270,6 +285,7 @@ li { margin-bottom: .8mm; padding-left: .5mm; }
 .table-container { break-inside: avoid; margin: 1.5mm 0; }
 .diktat-table { width: 100%; border-collapse: collapse; font-size: 10pt; }
 .diktat-table th, .diktat-table td { border: 1px solid #d9dee8; padding: 1mm; }
+${THERMAL_PRINT_CSS}
 .misconception-grid { margin: 1.5mm 0; }
 .label-wrong, .label-correct, .solution-header, .example-badge, .step-badge { font-weight: 700; }
 .example-header, .solution-header { margin: 1.5mm 0 .5mm; }
@@ -756,17 +772,17 @@ export async function renderProductDiktatPdf(
   html: string,
   options: { fetchImpl?: typeof fetch; timeoutMs?: number } = {},
 ): Promise<Uint8Array> {
-  const rendererUrl = process.env.DIKTAT_RENDERER_URL;
-  const rendererSecret = process.env.DIKTAT_RENDERER_SECRET;
-  if (!rendererUrl || !rendererSecret) {
+  const renderer = diktatRendererConfig();
+  if (!renderer) {
     throw new Error("PRODUCT_DIKTAT_RENDERER_CONFIG_MISSING");
   }
   let response: Response;
   try {
-    response = await (options.fetchImpl ?? fetch)(`${rendererUrl}/render`, {
+    response = await (options.fetchImpl ?? fetch)(renderer.url, {
       method: "POST",
-      headers: { Authorization: `Bearer ${rendererSecret}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${renderer.secret}`, "Content-Type": "application/json" },
       body: JSON.stringify({ html, printProfile: PRODUCT_DIKTAT_PRINT_PROFILE, footerTemplate: PRODUCT_DIKTAT_FOOTER_TEMPLATE }),
+      redirect: "error",
       signal: AbortSignal.timeout(options.timeoutMs ?? 45_000),
     });
   } catch (error) {

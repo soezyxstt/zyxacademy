@@ -18,6 +18,12 @@ test("PDF execution discovery describes the selected provider without claiming w
   expect(productV4ExecutionCapability("pdf", invalid)).toMatchObject({ purpose: "pdf", available: false, provider: null, configurationFailure: "VERIFICATION_BROWSER_PROVIDER_INVALID", nextAction: { kind: "inspect_runtime", purpose: "pdf" } });
   expect(() => assertProductV4ExecutionTarget("pdf", invalid)).toThrow("EXECUTOR_UNAVAILABLE");
 });
+test("Fly PDF discovery includes its configured Chromium identity without claiming live readiness", () => {
+  const env = { ...staging, AUTHORING_VERIFICATION_BROWSER_PROVIDER: "fly", AUTHORING_VERIFICATION_FLY_BROWSER_VERSION: "151.0.7922.34" };
+  expect(productV4ExecutionCapability("pdf", env)).toMatchObject({ provider: "fly", browserVersion: "151.0.7922.34", available: true, health: "not_checked" });
+  expect(productV4ExecutionCapability("logic", env)).not.toHaveProperty("browserVersion");
+  expect(productV4ExecutionCapability("pdf", { ...env, AUTHORING_VERIFICATION_FLY_BROWSER_VERSION: "invalid" })).toMatchObject({ provider: "fly", available: false, configurationFailure: "VERIFICATION_BROWSER_VERSION_CONFIGURATION_REQUIRED" });
+});
 test("unsupported local staging and mixed targets fail before an attempt can be created", () => {
   const local = { ...staging, AUTHORING_VERIFICATION_BROWSER_PROVIDER: "local_playwright" };
   expect(productV4ExecutionCapability("pdf", local)).toMatchObject({ mode: "local_operator", available: false, supportedEnvironments: ["production"], nextAction: { kind: "inspect_runtime" } });

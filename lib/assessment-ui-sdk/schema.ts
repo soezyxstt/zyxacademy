@@ -723,6 +723,10 @@ export function patchAssessmentUiSpec(
 
     case "upsert_block": {
       const { block, afterBlockId } = parsedPatch;
+      const anchorIndex = afterBlockId === undefined ? -1 : base.blocks.findIndex((item) => item.id === afterBlockId);
+      if (afterBlockId !== undefined && anchorIndex === -1) {
+        throw new Error(`Block anchor "${afterBlockId}" not found.`);
+      }
       const existingTopIndex = base.blocks.findIndex((item) => item.id === block.id);
       if (existingTopIndex !== -1) {
         const nextBlocks = [...base.blocks];
@@ -738,14 +742,7 @@ export function patchAssessmentUiSpec(
       }
 
       const nextBlocks = [...base.blocks];
-      if (afterBlockId) {
-        const anchorIndex = nextBlocks.findIndex((item) => item.id === afterBlockId);
-        if (anchorIndex !== -1) {
-          nextBlocks.splice(anchorIndex + 1, 0, block);
-          return { ...base, blocks: nextBlocks };
-        }
-      }
-      nextBlocks.push(block);
+      nextBlocks.splice(anchorIndex === -1 ? nextBlocks.length : anchorIndex + 1, 0, block);
       return { ...base, blocks: nextBlocks };
     }
 
@@ -758,6 +755,10 @@ export function patchAssessmentUiSpec(
     case "upsert_step": {
       const { stepsBlockId, step, afterStepId } = parsedPatch;
       const updated = updateStepsBlockRecursive(base.blocks, stepsBlockId, (steps) => {
+        const anchorIndex = afterStepId === undefined ? -1 : steps.findIndex((item) => item.id === afterStepId);
+        if (afterStepId !== undefined && anchorIndex === -1) {
+          throw new Error(`Step anchor "${afterStepId}" not found in "${stepsBlockId}".`);
+        }
         const existingIndex = steps.findIndex((item) => item.id === step.id);
         if (existingIndex !== -1) {
           const nextSteps = [...steps];
@@ -765,14 +766,7 @@ export function patchAssessmentUiSpec(
           return nextSteps;
         }
         const nextSteps = [...steps];
-        if (afterStepId) {
-          const anchorIndex = nextSteps.findIndex((item) => item.id === afterStepId);
-          if (anchorIndex !== -1) {
-            nextSteps.splice(anchorIndex + 1, 0, step);
-            return nextSteps;
-          }
-        }
-        nextSteps.push(step);
+        nextSteps.splice(anchorIndex === -1 ? nextSteps.length : anchorIndex + 1, 0, step);
         return nextSteps;
       });
 
@@ -794,4 +788,11 @@ export function patchAssessmentUiSpec(
       return { ...base, blocks: updated.blocks };
     }
   }
+}
+
+/** Suppress repeated visual headings while keeping the enclosing name available. */
+export function distinctVisualTitle(title: string | undefined, ...visibleTitles: (string | undefined)[]): string | undefined {
+  const normalize = (value: string | undefined) => value?.trim().replace(/\s+/g, " ");
+  const normalized = normalize(title);
+  return normalized && !visibleTitles.some(visible => normalize(visible) === normalized) ? title : undefined;
 }

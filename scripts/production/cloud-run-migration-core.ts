@@ -60,6 +60,7 @@ export const FILES: ReadonlyArray<readonly [number, string, string]> = [
  [1795665157560, '0049_assessment_discussion_access', '80b8c2ceb880c8970b445e2918fdbcaf790ab3f2a553b644f7c3501f382e9a5f'],
  [1795992652750, '0050_exam_diktat_page_limits', '0aec89e83e65c1600d186232712b58b258dcaf627578f58a557b768732389f0f'],
  [1795992653750, '0051_exam_product_document_scope', '45a5b5d5905f7dc30fdf7f046cbdffc1d3f5ecd3ef423fd95ff79f465479a6c4'],
+ [1796205104391, '0052_username_credentials', 'f32ce94445e4037427cf76259424e345e79b48b06bff39d2c8b577d709fa9223'],
 ];
 
 export const BASELINE: ReadonlyArray<readonly [number, string]> = [
@@ -74,10 +75,17 @@ export const BASELINE: ReadonlyArray<readonly [number, string]> = [
  [1794585056992, '88e249b4ad08b38abce42f9f1efa1d3178b67bc85cd3727356ceb0d8fc91aff3'],
 ];
 
+export const USERNAME_MIGRATION_INDEX = 52;
+const PRODUCTION_JOURNAL = [...BASELINE, ...FILES.slice(BASELINE.length).map(([time, , hash]) => [time, hash] as const)];
+
 export function classifyJournal(rows: ReadonlyArray<{ created_at: unknown; hash: unknown }>) {
- const expected = rows.length === 9 ? BASELINE : rows.length === FILES.length ? [...BASELINE, ...FILES.slice(9).map(([time, , hash]) => [time, hash] as const)] : null;
- if (!expected || rows.some((row, i) => String(row.created_at) !== String(expected[i][0]) || row.hash !== expected[i][1])) throw new Error('UNEXPECTED_MIGRATION_HISTORY');
- return rows.length === 9 ? 'pending' : 'complete';
+ const length = rows.length;
+ if (![BASELINE.length, USERNAME_MIGRATION_INDEX, FILES.length].includes(length) ||
+     rows.some((row, i) => String(row.created_at) !== String(PRODUCTION_JOURNAL[i][0]) || row.hash !== PRODUCTION_JOURNAL[i][1])) {
+  throw new Error('UNEXPECTED_MIGRATION_HISTORY');
+ }
+ if (length === FILES.length) return 'complete';
+ return length === USERNAME_MIGRATION_INDEX ? 'username pending' : 'pending';
 }
 
 export function assertFiles(entries: ReadonlyArray<{ idx: number; when: number; tag: string; version: string; breakpoints: boolean }>, hashes: readonly string[], names: readonly string[]) {

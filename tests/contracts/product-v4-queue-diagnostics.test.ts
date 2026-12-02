@@ -20,7 +20,7 @@ mock.module("../../workers/neon-background/app", () => ({ default: { async fetch
   return app.fetch(request);
 } } }));
 
-const settings = { ZYX_ENVIRONMENT: "staging", QUEUE_PROVIDER: "cloud-tasks", NODE_ENV: "production", COMPUTE_SERVICE_SECRET: "synthetic-only", INNGEST_SERVE_ORIGIN: "https://worker.invalid", ZYX_COMPUTE_BUILD_RUNTIME: "synthetic-only" };
+const settings = { ZYX_ENVIRONMENT: "staging", QUEUE_PROVIDER: "cloud-tasks", NODE_ENV: "production", COMPUTE_SERVICE_SECRET: "synthetic-only", WORKER_ORIGIN: "https://worker.invalid", ZYX_COMPUTE_BUILD_RUNTIME: "synthetic-only" };
 const original = Object.fromEntries([...Object.keys(settings), "ZYX_COMPUTE_RUNTIME"].map(key => [key, process.env[key]]));
 Object.assign(process.env, settings);
 const { default: worker } = await import("../../workers/neon-background/main");

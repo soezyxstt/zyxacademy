@@ -2,15 +2,9 @@
 
 import type { ReactNode } from "react";
 
-/**
- * Shared shell for /sign-in and /sign-up.
- *
- * Both routes use the same Google OAuth flow; only copy and default `callbackURL`
- * differ. Interactive state (loading, OAuth errors) lives in GoogleSignInButton.
- */
 type AuthMarketingCardProps = {
  title: string;
- description: ReactNode;
+ description?: ReactNode;
  /** From `?error=` after a failed OAuth round-trip ; server-resolved message. */
  urlErrorMessage: string | null;
  children: ReactNode;
@@ -30,9 +24,7 @@ export function AuthMarketingCard({
  <h1 className="text-center font-heading text-h5 font-bold text-foreground">
  {title}
  </h1>
- <div className="mt-2 text-center text-body-sm text-muted-foreground">
- {description}
- </div>
+ {description && <div className="mt-2 text-center text-body-sm text-muted-foreground">{description}</div>}
  {urlErrorMessage ? (
  <p
  role="alert"

@@ -1,3 +1,4 @@
+import { isLearningBundle } from "@/lib/materials/article-v5";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { imporBundle, itemImporBundle, publikasiBundle } from "@/db/schema";
@@ -24,11 +25,11 @@ export async function publishedDiktatWebMarkdown(
       .innerJoin(publikasiBundle, eq(publikasiBundle.imporBundleId, imporBundle.id))
       .where(and(eq(itemImporBundle.entityType, "diktat"), eq(itemImporBundle.entityId, productId),
         eq(itemImporBundle.entityVersion, canonical.version), eq(itemImporBundle.status, "published"),
-        eq(imporBundle.bundleType, "product"), eq(imporBundle.version, 4), eq(imporBundle.status, "published"),
+        eq(imporBundle.bundleType, "product"), inArray(imporBundle.version, [4, 5]), eq(imporBundle.status, "published"),
         inArray(imporBundle.courseId, courseIds), eq(publikasiBundle.status, "published"))).limit(2);
     if (!owners.length || owners.some(owner => owner.entityHash !== owners[0].entityHash)) return canonical.contentMarkdown;
     const bundle = await dependencies.readBundle(owners[0].importId);
-    if (bundle.manifest.schemaVersion !== "product-bundle.v4" || !courseIds.includes(bundle.manifest.courseId)) return canonical.contentMarkdown;
+    if (!isLearningBundle(bundle) || !courseIds.includes(bundle.manifest.courseId)) return canonical.contentMarkdown;
     const matches = bundle.products.filter(product => product.productType === "diktat" && product.id === productId && product.version === canonical.version);
     const product = matches[0];
     if (matches.length !== 1 || !product || product.productType !== "diktat" || productEntityHash(product) !== owners[0].entityHash) return canonical.contentMarkdown;

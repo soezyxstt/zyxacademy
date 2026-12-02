@@ -2,19 +2,24 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { imporBundle } from "@/db/schema";
 import { storage } from "@/lib/storage";
-import { parseProductBundle, type ProductBundleValidation } from "./product-validator";
-import { readSecureZip } from "./zip-reader";
+import { parseProductBundle, type ProductBundleValidation, type ProductValidationIssue } from "./product-validator";
+import { readSecureZip, ZipSecurityError } from "./zip-reader";
+
+function stagedProductValidationError(issues: readonly ProductValidationIssue[]) {
+  return Object.assign(new Error(`PRODUCT_BUNDLE_VALIDATION_FAILED:${issues.map(item => item.code).join(",")}`), { issues });
+}
 
 // Staging fully admits assets before writing; the stored checksum binds every archive member.
 export function parseAdmittedProductBundle(bytes: Uint8Array, row: { bundleId: string; checksum: string }): Extract<ProductBundleValidation, { success: true }>["data"] {
   let result: ProductBundleValidation;
   try {
-    result = parseProductBundle(readSecureZip(bytes, {}, { allowInteractiveDocuments: true }));
+    result = parseProductBundle(readSecureZip(bytes, {}, { allowInteractiveDocuments: true }), { allowHistoricalRenderer: true });
   } catch (error) {
-    const code = error instanceof Error && "code" in error ? String((error as { code: unknown }).code) : "PRODUCT_ZIP_INVALID";
-    throw new Error(`PRODUCT_BUNDLE_VALIDATION_FAILED:${code}`);
+    throw stagedProductValidationError([error instanceof ZipSecurityError
+      ? { code: error.code, message: error.message, path: error.path }
+      : { code: "PRODUCT_ZIP_INVALID", message: "The stored Product ZIP could not be read." }]);
   }
-  if (!result.success) throw new Error(`PRODUCT_BUNDLE_VALIDATION_FAILED:${result.issues.map(item => item.code).join(",")}`);
+  if (!result.success) throw stagedProductValidationError(result.issues);
   if (result.data.manifest.bundleId !== row.bundleId || result.data.checksum !== row.checksum) throw new Error("PRODUCT_BUNDLE_CHECKSUM_MISMATCH");
   return result.data;
 }

@@ -10,6 +10,7 @@ import type { MarkdownDensity } from "@/components/course/markdown-renderer";
 import { renderRichText } from "@/components/course/markdown-renderer";
 import { useTranslations } from "@/lib/i18n/client";
 import { flowchartNodeSize, resolveFlowchartKind } from "@/lib/flowchart";
+import { MathText } from "@/components/course/math-text";
 import { FlowchartNode } from "./flowchart-node";
 
 function RoutedEdge({ id, data, label, markerEnd, sourceX, sourceY, targetX, targetY }: EdgeProps) {
@@ -19,7 +20,7 @@ function RoutedEdge({ id, data, label, markerEnd, sourceX, sourceY, targetX, tar
   const a = points[0], b = points[1] ?? points[0];
   return <>
     <BaseEdge id={id} path={path} markerEnd={markerEnd} style={{ stroke: "var(--color-muted-foreground)", strokeWidth: 1.5 }} />
-    {label ? <EdgeLabelRenderer><div className="nodrag nopan absolute rounded-md bg-card px-1 text-body-sm text-foreground" style={{ transform: `translate(-50%, -50%) translate(${(a.x + b.x) / 2 + (a.x === b.x ? 22 : 0)}px, ${(a.y + b.y) / 2 - (a.y === b.y ? 14 : 0)}px)` }}>{label}</div></EdgeLabelRenderer> : null}
+    {label ? <EdgeLabelRenderer><div className="nodrag nopan absolute rounded-md bg-card px-1 text-body-sm text-foreground" style={{ transform: `translate(-50%, -50%) translate(${(a.x + b.x) / 2 + (a.x === b.x ? 22 : 0)}px, ${(a.y + b.y) / 2 - (a.y === b.y ? 14 : 0)}px)` }}>{typeof label === "string" ? <MathText>{label}</MathText> : label}</div></EdgeLabelRenderer> : null}
   </>;
 }
 const nodeTypes = { flowchartSymbol: FlowchartNode };

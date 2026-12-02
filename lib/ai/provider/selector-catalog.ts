@@ -4,7 +4,7 @@ import { z } from "zod";
 import { kvGet, kvPut } from "@/lib/kv-cache";
 import { googleGatewayClient } from "./google-gateway-client";
 import { textGatewaySettings, setDiscoveredByokAliases } from "./compatible-text";
-import { conventionByokAliases, enabledGatewayProviders, isGatewayCredentialsRequiredBody, isGatewayCredentialsRequiredError } from "./gateway";
+import { conventionByokAliases, enabledGatewayProviders, geminiByokSlots, isGatewayCredentialsRequiredBody, isGatewayCredentialsRequiredError } from "./gateway";
 import { discoveredModelId, getModelEntry, getTextProfile, MODEL_IDS, normalizeModelId, type GatewayModelProvider, type ModelId } from "./model-registry";
 import { modelDate, modelDateSchema, sortModelsByDate, type ModelDate } from "./model-observations";
 
@@ -32,12 +32,9 @@ async function googleModels(): Promise<Pick<Snapshot, "ids" | "aliases" | "dates
   const ids = new Set<ModelId>();
   const dates: Record<string, ModelDate> = {};
   let listed = false, failure: unknown;
-  for (const [index, alias] of [...conventionByokAliases("gemini"), "default"].entries()) {
-    const key = process.env[index ? "GEMINI_API_KEY_" + (index + 1) : "GEMINI_API_KEY"] ?? "";
+  for (const alias of [...geminiByokSlots(process.env).map(slot => slot.byokAlias), "default"]) {
     try {
-      const client = alias === "default"
-        ? googleGatewayClient("", process.env, 8000, {}, { byokAlias: alias })
-        : googleGatewayClient(key, process.env, 8000, {}, { preferByokAlias: alias });
+      const client = googleGatewayClient(alias, process.env, 8000);
       const pager = await client.models.list({ config: { pageSize: 1000 } });
       let count = 0;
       for await (const model of pager) {
@@ -92,7 +89,7 @@ export async function discoverTextModels(provider: Exclude<GatewayModelProvider,
 function scopedSelectorCacheKey(version: "v7" | "v9", provider: GatewayModelProvider, env: Readonly<Record<string, string | undefined>> = process.env) {
   const configuration = Object.entries(env).filter(([key]) =>
     ["ZYX_ENVIRONMENT", "BETTER_AUTH_URL", "CF_AI_GATEWAY_URL", "CF_AI_GATEWAY_TOKEN", "AI_PROVIDERS"].includes(key) ||
-    /^GEMINI_API_KEY(?:_[2-4])?$/.test(key) || /^AI_(?:OPENAI|META|DEEPSEEK)_(?:MODEL(?:_[2-5])?|BYOK_ALIASES|GATEWAY_ROUTE)$/.test(key),
+    /^AI_(?:GEMINI_BYOK_ALIASES|(?:OPENAI|META|DEEPSEEK)_(?:MODEL(?:_[2-5])?|BYOK_ALIASES|GATEWAY_ROUTE))$/.test(key),
   ).sort(([a], [b]) => a.localeCompare(b));
   return `ai:selector:${version}:` + createHash("sha256").update(JSON.stringify([provider, configuration])).digest("hex");
 }

@@ -1,8 +1,9 @@
+import { learningUiVisualSpecSchema } from "@/lib/materials/visual-contract";
 import { expect, test } from "bun:test";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { registerRevisionTools, REVISION_MCP_LIMITS, type RevisionServiceMethod } from "@/lib/authoring/revision-mcp";
-import { flexibleRevisionContract, issueMcpBootstrapToken, readMcpRunToken } from "@/lib/authoring/mcp-workflows";
+import { flexibleRevisionContract, issueMcpBootstrapToken, issueMcpRunToken, readMcpRunToken, verifyMcpExecutionBootstrap } from "@/lib/authoring/mcp-workflows";
 import { RECOMMENDED_PLUGIN_VERSION } from "@/lib/authoring/mcp-playbook";
 
 process.env.BETTER_AUTH_SECRET ||= "revision-contract-test-secret-no-external-service";
@@ -13,13 +14,18 @@ function bootstrap(stage: "idea" | "product", actorId = "admin", sessionId = "se
   return issueMcpBootstrapToken({ actorId, sessionId, stage, bootstrapProtocol: 1, pluginVersion: RECOMMENDED_PLUGIN_VERSION,
     clientCapabilities: { independentSubagents: true, localArtifactFiles: true, pdfRendering: true } });
 }
-function harness(options: { scopes?: string[]; inactive?: boolean; stale?: boolean; wrongKind?: boolean; rejected?: boolean; failure?: Error } = {}) {
+function harness(options: { scopes?: string[]; inactive?: boolean; stale?: boolean; wrongKind?: boolean; rejected?: boolean; failure?: Error; version?: number; status?: string; missingTarget?: boolean; draftLineage?: boolean } = {}) {
   const tools = new Map<string, { config: { annotations: { readOnlyHint: boolean } }; execute: (input: Record<string, unknown>) => Promise<CallToolResult> }>();
   const calls: Array<{ method: RevisionServiceMethod; input: Record<string, unknown> }> = [];
-  const context = (input: Record<string, unknown>) => ({ kind: options.wrongKind ? "idea" : input.kind ?? "product", importId: input.importId ?? "draft", revision: options.stale ? nextHash : input.expectedRevision ?? nextHash, version: 4, schemaVersion: "product-bundle.v4", status: "draft", scope: { courseId: "course", artifactCourseId: "artifact-course", chapterId: "chapter" }, stagingRunId: runId, bundle: { products: [{ id: "article", content: "Full content" }] }, reviewContext: { publicationReady: true }, ...(input.target ? { selection: { target: input.target, content: { id: "block", content: "Selected content" } } } : {}) });
+  const pdfRequests: unknown[] = [];
+  const context = (input: Record<string, unknown>) => ({ kind: options.wrongKind ? "idea" : input.kind ?? "product", importId: input.importId ?? "draft", revision: options.stale ? nextHash : input.expectedRevision ?? nextHash, version: options.version ?? 4, schemaVersion: `product-bundle.v${options.version ?? 4}`, status: options.status ?? "draft", draftLineage: options.draftLineage === false ? null : { rootImportId: "live-root" }, scope: { courseId: "course", artifactCourseId: "artifact-course", chapterId: "chapter" }, stagingRunId: runId, bundle: { products: [{ id: "article", content: "Full content" }] }, reviewContext: { publicationReady: true }, ...(input.target && !options.missingTarget ? { selection: { target: input.target, content: { id: "block", content: "Selected content" } } } : {}) });
   const server = { registerTool(name: string, config: { annotations: { readOnlyHint: boolean } }, execute: (input: Record<string, unknown>) => Promise<CallToolResult>) { tools.set(name, { config, execute }); } };
   registerRevisionTools(server as unknown as McpServer, { ...principal, scopes: options.scopes ?? principal.scopes }, {
     async assertActor(actorId) { expect(actorId).toBe("admin"); if (options.inactive) throw new Error("AUTHORING_MCP_ADMIN_REQUIRED"); },
+    async requestLegacyPdf(scope, stagingRun, root) {
+      pdfRequests.push({ ...scope, stagingRun, root });
+      return { requestId: scope.requestId, outcome: "accepted", attemptId: "trusted-attempt", duplicate: false };
+    },
     async invoke(method, input) {
       calls.push({ method, input });
       if (method === "getRevisionContext") return context(input);
@@ -30,7 +36,7 @@ function harness(options: { scopes?: string[]; inactive?: boolean; stale?: boole
       return { method, publicationReady: false };
     },
   });
-  return { tools, calls, async call(name: string, input: Record<string, unknown>) { const tool = tools.get(`authoring.${name}`); if (!tool) throw new Error("TOOL_MISSING"); return tool.execute(input); } };
+  return { tools, calls, pdfRequests, async call(name: string, input: Record<string, unknown>) { const tool = tools.get(`authoring.${name}`); if (!tool) throw new Error("TOOL_MISSING"); return tool.execute(input); } };
 }
 const operation = { op: "set", target: { entityType: "article", entityId: "article", sectionId: "section", blockId: "block" }, field: "workedExamplePayload.steps[step-2].reasonMarkdown", value: "Check the result." };
 const input = () => ({ kind: "product", importId: "product", expectedRevision: hash, bootstrapToken: bootstrap("product") });
@@ -39,7 +45,10 @@ function data(result: CallToolResult) { return result.structuredContent as Recor
 
 test("revision MCP exposes all bounded V3+ tools and explicit headless discovery", () => {
   const h = harness();
-  expect(h.tools.size).toBe(9);
+  expect(h.tools.size).toBe(10);
+  expect(h.tools.get("authoring.request_legacy_diktat_pdf")?.config.annotations.readOnlyHint).toBe(false);
+  expect(flexibleRevisionContract("product").legacyDiktatPdf?.tool).toBe("authoring.request_legacy_diktat_pdf");
+  expect(flexibleRevisionContract("idea").legacyDiktatPdf).toBeUndefined();
   expect(h.tools.get("authoring.plan_release")?.config.annotations.readOnlyHint).toBe(true);
   expect(h.tools.get("authoring.publish_release")?.config.annotations.readOnlyHint).toBe(false);
   const contract = flexibleRevisionContract();
@@ -150,8 +159,10 @@ test("unchanged derived content needs explicit reviewer scope and exact bounded 
   const empty = harness();
   expect(data(await empty.call("patch_revision", { ...input(), operations: [] })).error).toBe("REVISION_INPUT_INVALID");
   expect(empty.calls).toHaveLength(0);
-  expect(data(await empty.call("patch_revision", { kind: "idea", bootstrapToken: bootstrap("idea"), importId: "idea", expectedRevision: hash, operations: [], derivedContentReviews: [review] })).error).toBe("REVISION_DERIVED_REVIEW_TARGET_INVALID");
-  expect(empty.calls).toHaveLength(0);
+  const wrong = harness();
+  const ideaReview = await wrong.call("patch_revision", { kind: "idea", bootstrapToken: bootstrap("idea"), importId: "idea", expectedRevision: hash, operations: [], derivedContentReviews: [review] });
+  expect(ideaReview).toMatchObject({ isError: true, structuredContent: { ok: false, error: "REVISION_DERIVED_REVIEW_TARGET_INVALID" } });
+  expect(wrong.calls).toHaveLength(0);
 });
 
 test("print-proof refresh is an explicit stage action without a content patch or caller versions", async () => {
@@ -169,7 +180,8 @@ test("print-proof refresh is an explicit stage action without a content patch or
     expect(denied.calls).toHaveLength(0);
   }
   const wrong = harness();
-  expect(data(await wrong.call("patch_revision", { kind: "idea", importId: "idea", expectedRevision: hash, bootstrapToken: bootstrap("idea"), operations: [], refreshPrintEvidence: true })).error).toBe("REVISION_PRINT_REFRESH_V4_REQUIRED");
+  const ideaRefresh = await wrong.call("patch_revision", { kind: "idea", importId: "idea", expectedRevision: hash, bootstrapToken: bootstrap("idea"), operations: [], refreshPrintEvidence: true });
+  expect(ideaRefresh).toMatchObject({ isError: true, structuredContent: { ok: false, error: "REVISION_PRINT_REFRESH_V4_REQUIRED" } });
   expect(wrong.calls).toHaveLength(0);
 });
 
@@ -179,7 +191,9 @@ test("mixed release verifies both kind bootstraps and forwards only exact manife
   const tokens = { idea: bootstrap("idea"), product: bootstrap("product") };
   expect((await h.call("plan_release", { entries, bootstrapTokens: tokens })).isError).not.toBe(true);
   expect(h.calls.some(call => call.method === "prepareRevisionVerification")).toBe(false);
-  expect((await h.call("prepare_revision_verification", { entries, bootstrapTokens: tokens })).isError).not.toBe(true);
+  expect(data(await h.call("prepare_revision_verification", { entries, bootstrapTokens: tokens }))).toMatchObject({
+    ok: true, execution: { logic: { purpose: "logic", provider: null }, pdf: { purpose: "pdf", health: "not_checked" } },
+  });
   const prepared = h.calls.find(call => call.method === "prepareRevisionVerification")!;
   expect(prepared.input).toEqual({ actorId: "admin", entries: entries.map(({ importId, expectedRevision }) => ({ importId, expectedRevision })) });
   expect((await h.call("publish_release", { entries, bootstrapTokens: tokens, expectedPlanHash: hash })).isError).not.toBe(true);
@@ -190,6 +204,35 @@ test("mixed release verifies both kind bootstraps and forwards only exact manife
   expect(data(await missing.call("publish_release", { entries, bootstrapTokens: { product: tokens.product }, expectedPlanHash: hash })).error).toBe("AUTHORING_MCP_BOOTSTRAP_REQUIRED");
   expect(missing.calls).toHaveLength(0);
   expect(data(await missing.call("plan_release", { entries: [entries[0], entries[0]], bootstrapTokens: tokens })).error).toBe("REVISION_INPUT_INVALID");
+});
+
+test("the Article upgrade patch accepts only a stable Article target and normal stage scope", async () => {
+  const h = harness({ scopes: ["authoring:read", "authoring:stage"] });
+  const upgrade = { op: "upgrade_article_v5", target: { entityType: "article", entityId: "article" } };
+  expect(data(await h.call("patch_revision", { ...input(), operations: [upgrade] })).ok).toBe(true);
+  expect(h.calls[0].input.operations).toEqual([upgrade]);
+  for (const invalid of [{ ...upgrade, value: "article.v4" }, { ...upgrade, target: { ...upgrade.target, sectionId: "section" } }]) {
+    expect(data(await h.call("patch_revision", { ...input(), operations: [invalid] })).error).toBe("REVISION_INPUT_INVALID");
+  }
+  expect(h.calls).toHaveLength(1);
+});
+
+test("revision MCP reports the concrete nested scene validation field", async () => {
+  const invalid = learningUiVisualSpecSchema.safeParse({
+    id: "vectors", kind: "learning_ui", label: "Vektor", description: "Dua vektor", learningObjective: "Bandingkan vektor",
+    ui: { blocks: [{ type: "collapsible", title: "Model", blocks: [{ type: "scene_3d", spec: {
+      defaultView: "front", points: [{ position: [0, 0, 0] }], summary: "Proyeksi",
+    } }] }] },
+    staticFallback: { type: "text", summary: "Proyeksi", content: "Pilih tampilan." },
+  });
+  if (invalid.success) throw new Error("Expected invalid scene fixture");
+  const h = harness({ failure: invalid.error });
+  const result = await h.call("patch_revision", { ...input(), operations: [operation] });
+  expect(result).toMatchObject({ isError: true, structuredContent: {
+    error: "REVISION_INPUT_INVALID",
+    issues: [{ path: ["ui", "blocks", 0, "blocks", 0, "spec", "defaultView"], message: expect.stringContaining("3d") }],
+    diagnostics: [{ path: "ui.blocks.0.blocks.0.spec.defaultView", reason: expect.stringContaining("2d") }],
+  } });
 });
 
 test("create, review, history and restore retain distinct draft and historical identities", async () => {
@@ -253,5 +296,60 @@ test("target reads forward stable parent IDs and reject invalid selectors before
     const failure = data(await invalidHarness.call("get_edit_context", { ...input(), target: invalid }));
     expect(failure).toMatchObject({ ok: false, error: "REVISION_INPUT_INVALID", category: "content", retryable: false });
     expect(invalidHarness.calls).toHaveLength(0);
+  }
+});
+
+const legacyRequestId = "00000000-0000-4000-8000-000000000042";
+
+function legacyPdfInput(options: { course?: string; chapter?: string; run?: string; tokenActor?: string; tokenSession?: string } = {}) {
+  const bootstrapToken = bootstrap("product", options.tokenActor, options.tokenSession);
+  const checked = verifyMcpExecutionBootstrap({ actorId: options.tokenActor ?? "admin", sessionId: options.tokenSession ?? "session", bootstrapToken, requiredStage: "product", expectedWorkflow: "idea_product" });
+  if (checked.mode !== "verified") throw new Error("BOOTSTRAP_FIXTURE_INVALID");
+  const runToken = issueMcpRunToken({
+    workflow: "idea_product", runId: options.run ?? runId, bootstrap: checked.bootstrap,
+    courseId: options.course ?? "artifact-course", chapterId: options.chapter ?? "chapter",
+  });
+  return { importId: "product", expectedRevision: hash, productId: "diktat", requestId: legacyRequestId, bootstrapToken, runToken };
+}
+
+test("legacy PDF uses exact chapter execution and the server's active admin identity, without review or publication changes", async () => {
+  const h = harness({ version: 3, scopes: ["authoring:read", "authoring:stage"] });
+  const request = legacyPdfInput();
+  const answer = await h.call("request_legacy_diktat_pdf", request);
+  expect(data(answer)).toEqual({ ok: true, requestId: legacyRequestId, outcome: "accepted", attemptId: "trusted-attempt", duplicate: false, importId: "product", productId: "diktat", revision: hash });
+  expect(h.calls.map(x => x.method)).toEqual(["getRevisionContext"]);
+  expect(h.calls[0].input.target).toEqual({ entityType: "diktat", entityId: "diktat" });
+  expect(h.pdfRequests).toEqual([{ importId: "product", expectedRevision: hash, productId: "diktat", requestId: legacyRequestId, requestedBy: "admin", stagingRun: runId, root: "live-root" }]);
+});
+
+test("legacy PDF rejects bad actors, scopes, stale and foreign revisions, scope and missing targets without requesting the worker", async () => {
+  const request = legacyPdfInput();
+  const denied = [
+    [harness({ version: 3, scopes: ["authoring:read"] }), request, "AUTHORING_MCP_SCOPE_REQUIRED"],
+    [harness({ version: 3, inactive: true }), request, "AUTHORING_MCP_ADMIN_REQUIRED"],
+    [harness({ version: 3, stale: true }), request, "REVISION_STALE_CONTEXT"],
+    [harness({ version: 3, status: "published" }), request, "PRODUCT_DIKTAT_RENDER_DRAFT_REQUIRED"],
+    [harness({ version: 4 }), request, "PRODUCT_V4_TRUSTED_VERIFICATION_REQUIRED"],
+    [harness({ version: 3, missingTarget: true }), request, "REVISION_TARGET_NOT_FOUND"],
+    [harness({ version: 3, draftLineage: false }), request, "PRODUCT_DIKTAT_SCOPE_MISMATCH"],
+    [harness({ version: 3 }), legacyPdfInput({ course: "elsewhere" }), "PRODUCT_DIKTAT_SCOPE_MISMATCH"],
+    [harness({ version: 3 }), legacyPdfInput({ chapter: "not-this-chapter" }), "PRODUCT_DIKTAT_SCOPE_MISMATCH"],
+    [harness({ version: 3 }), legacyPdfInput({ run: "another-run" }), "PRODUCT_DIKTAT_SCOPE_MISMATCH"],
+    [harness({ version: 3 }), { ...request, requestedBy: "someone-else" }, "REVISION_INPUT_INVALID"],
+    [harness({ version: 3 }), { ...request, pdfEvidence: "forged" }, "REVISION_INPUT_INVALID"],
+    [harness({ version: 3 }), { ...request, publish: true }, "REVISION_INPUT_INVALID"],
+  ] as const;
+  for (const [h, value, error] of denied) {
+    const answer = await h.call("request_legacy_diktat_pdf", value);
+    expect(answer.isError).toBe(true);
+    expect(data(answer).error).toBe(error);
+    expect(h.pdfRequests).toHaveLength(0);
+  }
+  for (const scope of [{ tokenSession: "other-session" }, { tokenActor: "different-actor" }]) {
+    const h = harness({ version: 3 });
+    const answer = await h.call("request_legacy_diktat_pdf", legacyPdfInput(scope));
+    expect(answer.isError).toBe(true);
+    expect(h.calls).toHaveLength(0);
+    expect(h.pdfRequests).toHaveLength(0);
   }
 });

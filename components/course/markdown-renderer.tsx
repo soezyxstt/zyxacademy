@@ -106,7 +106,7 @@ function MathRegion({ as: Element = "div", primary = false, ...props }: React.HT
     update();
     return () => { observer.disconnect(); element.removeEventListener("scroll", update); };
   }, [props.dangerouslySetInnerHTML?.__html, props.children]);
-  return <Element {...props} ref={ref as React.Ref<HTMLDivElement & HTMLSpanElement>} data-math-overflow-right={overflowRight || undefined} aria-label={labels[primary ? "primaryFormula" : "mathFormula"]} />;
+  return <Element {...props} ref={ref as React.Ref<HTMLDivElement & HTMLSpanElement>} data-display-formula="" data-math-overflow-right={overflowRight || undefined} aria-label={labels[primary ? "primaryFormula" : "mathFormula"]} />;
 }
 
 export interface MarkdownRendererProps {
@@ -1496,6 +1496,7 @@ function VisualCompilerErrorFallback() {
   let title = "Kesalahan Kompilator Visual";
   let description = "Kompilator visual tidak tersedia untuk merender bagian ini.";
   try {
+    // eslint-disable-next-line react-hooks/rules-of-hooks -- intentional fallback when rendered outside NextIntlClientProvider
     const t = useTranslations("studentCourse");
     title = t("learningCanvas.visualCompilerError");
     description = t("learningCanvas.visualCompilerUnavailable");

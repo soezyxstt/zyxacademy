@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { NextIntlClientProvider } from "next-intl";
 
 mock.module("server-only", () => ({}));
 mock.module("@/lib/db", () => ({ db: {} }));
@@ -55,35 +56,37 @@ describe("quiz and tryout review UI rework contracts", () => {
 
   test("omits pre-attempt leaderboard notice and renders ui-sdk Toolbar, SegmentedControl, Collapsible, and one-tap Tanya Zyra", () => {
     const html = renderToStaticMarkup(
-      React.createElement(FocusedAssessmentReview, {
-        courseId: "math-1",
-        assessmentKind: "quiz",
-        assessmentId: "quiz-1",
-        isDirectPreview: true,
-        leaderboardEligible: false,
-        questions: [
-          {
-            id: "q1",
-            order: 1,
-            prompt: "Tentukan nilai integral tentu\n\n$$I = \\int_0^1 2x(x^2+1)^2\\,dx$$",
-            questionType: "multiple_choice",
-            difficulty: "easy",
-            status: "study",
-            options: ["$$\\frac{1}{3}$$", "$$\\frac{7}{6}$$"],
-            correctIndices: [1],
-            explanationMarkdown: "Gunakan substitusi $u = x^2 + 1$.",
-          },
-          {
-            id: "q2",
-            order: 2,
-            prompt: "Soal kedua",
-            questionType: "short_answer",
-            status: "study",
-            acceptableAnswers: ["42"],
-            explanationMarkdown: "Hasilnya 42.",
-          },
-        ],
-      }),
+      <NextIntlClientProvider locale="id" timeZone="Asia/Jakarta" messages={{ ui: { close: "Tutup" } }}>
+        {React.createElement(FocusedAssessmentReview, {
+          courseId: "math-1",
+          assessmentKind: "quiz",
+          assessmentId: "quiz-1",
+          isDirectPreview: true,
+          leaderboardEligible: false,
+          questions: [
+            {
+              id: "q1",
+              order: 1,
+              prompt: "Tentukan nilai integral tentu\n\n$$I = \\int_0^1 2x(x^2+1)^2\\,dx$$",
+              questionType: "multiple_choice",
+              difficulty: "easy",
+              status: "study",
+              options: ["$$\\frac{1}{3}$$", "$$\\frac{7}{6}$$"],
+              correctIndices: [1],
+              explanationMarkdown: "Gunakan substitusi $u = x^2 + 1$.",
+            },
+            {
+              id: "q2",
+              order: 2,
+              prompt: "Soal kedua",
+              questionType: "short_answer",
+              status: "study",
+              acceptableAnswers: ["42"],
+              explanationMarkdown: "Hasilnya 42.",
+            },
+          ],
+        })}
+      </NextIntlClientProvider>,
     );
 
     expect(html).not.toContain("Pembahasan dibuka sebelum mengerjakan");
@@ -209,10 +212,15 @@ describe("quiz and tryout review UI rework contracts", () => {
       assessmentKind: "quiz",
       assessmentId: "quiz-vol",
       questionId: "q-vol-1",
-      questionPrompt: "Tentukan volume benda putar y = sqrt(x) dari x = 0 hingga x = 4.",
       selectedSnippet: "volume benda putar",
       anchorBlockId: "exp-1",
       intent: "visualize",
+    }, {
+      prompt: "Tentukan volume benda putar y = sqrt(x) dari x = 0 hingga x = 4.",
+      selected: null,
+      expected: null,
+      explanation: "",
+      explanationSpec: null,
     });
 
     expect(prompt).toContain("WAJIB memanggil tool render_helper_ui");
@@ -220,7 +228,9 @@ describe("quiz and tryout review UI rework contracts", () => {
     expect(prompt).toContain('"disk"');
     expect(prompt).toContain('"washer"');
     expect(prompt).toContain('"shell"');
-    expect(prompt).toContain("initialFormula");
+    expect(prompt).toContain("zyra-learning-canvas-v1");
+    expect(prompt).toContain('"defaultView":"3d"');
+    expect(prompt).toContain('"view2d"');
     expect(prompt).not.toMatch(/[\u2013\u2014]/);
   });
 });

@@ -65,7 +65,7 @@ Requests bind the account, course and source context, preserve the request ident
 ## 3. Identity, RBAC, and Saved Account Sessions
 
 ### Better Auth + Canonical RBAC
-- Authentication is powered by Better Auth (`user`, `session`, `account`, `verification`) with Google OAuth and PKCE.
+- Better Auth (`user`, `session`, `account`, `verification`) uses Google OAuth with PKCE and supports username and password on web for existing verified accounts. PostgreSQL stores a unique lowercase username and a Better Auth password hash under the account's `credential` provider. Credential setup requires a recent session and commits both fields and the hash together.
 - Canonical domain authorization uses `pengguna`, `peran` (`admin`, `tutor`, `murid`), and `pengguna_peran` (many-to-many role assignments), allowing multi-role users.
 - Active sessions visiting marketing entry routes redirect to their role dashboard using the canonical public origin.
 

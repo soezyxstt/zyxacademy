@@ -21,7 +21,9 @@ mock.module("@/lib/course-utils", () => ({
 mock.module("@/lib/pemahaman/evidence", () => ({ recordLearningEvidence: async () => {} }));
 mock.module("@/lib/gamification/learning-start", () => ({ startLearningRewards: async () => null }));
 mock.module("@/lib/gamification/receipts", () => ({ recordGamificationEvidence: async () => {} }));
-mock.module("@/lib/student/course-access", () => ({ resolveCourseAccess: async () => null }));
+mock.module("@/lib/student/course-access", () => ({ resolveCourseAccess: async () => null, canAccessCourseContent: () => allowAccess }));
+// This fixture covers ordinary lessons. Same-root archives and their server write guard have an independent PGlite contract.
+mock.module("@/lib/articles/chapter-reading-history", () => ({ readChapterReadingHistory: async () => undefined }));
 mock.module("@/lib/flashcard-actions", () => ({
   submitReview: async (...args: unknown[]) => {
     reviewCalls.push(args);

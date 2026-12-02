@@ -1,5 +1,7 @@
 export interface NumericRange { min: number; max: number }
 
+export interface PlotAxisRanges { x: NumericRange; y: NumericRange }
+
 export function isRepresentableRange(range: NumericRange): boolean {
   const span = range.max - range.min;
   return Number.isFinite(range.min) && Number.isFinite(range.max) && Number.isFinite(span)
@@ -19,6 +21,27 @@ export function fitNumericRange(values: readonly number[], padding = 0.15): Nume
   const upper = Number.isFinite(max + radius) ? max + radius : max;
   const range = { min: lower, max: upper };
   return isRepresentableRange(range) ? range : null;
+}
+
+/** Shared initial/reset window for an opt-in function plot; does not sample its curves. */
+export function explicitFunctionPlotRanges(
+  spec: { domain: NumericRange; yRange?: NumericRange; equalAxisScale?: boolean },
+  frame: { width: number; height: number },
+): PlotAxisRanges | null {
+  if (!spec.yRange || !isRepresentableRange(spec.yRange) || !isRepresentableRange(spec.domain)) return null;
+  const x = fitNumericRange([spec.domain.min, spec.domain.max], 0.05);
+  if (!x) return null;
+  const y = { ...spec.yRange };
+  if (!spec.equalAxisScale) return { x, y };
+
+  const scale = Math.max((x.max - x.min) / frame.width, (y.max - y.min) / frame.height);
+  const expand = (range: NumericRange, length: number): NumericRange => {
+    const center = range.min + (range.max - range.min) / 2;
+    const radius = (scale / 2) * length;
+    return { min: Math.min(range.min, center - radius), max: Math.max(range.max, center + radius) };
+  };
+  const equalX = expand(x, frame.width), equalY = expand(y, frame.height);
+  return isRepresentableRange(equalX) && isRepresentableRange(equalY) ? { x: equalX, y: equalY } : null;
 }
 
 export function zoomNumericRange(range: NumericRange, factor: number, fraction: number): NumericRange | null {

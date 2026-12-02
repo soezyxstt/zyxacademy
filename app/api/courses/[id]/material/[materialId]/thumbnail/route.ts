@@ -4,7 +4,7 @@ import { courseMaterials, diktats } from "@/db/schema";
 import { resolveCourseIdentity } from "@/lib/admin/course-identity";
 import { storage } from "@/lib/storage";
 import { buildCourseThumbnailKey, extractStorageKey } from "@/lib/storage/keys";
-import { inngest } from "@/lib/inngest";
+import { inngest } from "@/jobs/client";
 import { buildThumbnailEventId, buildVersionedThumbnailKey, canUseLegacyThumbnail, thumbnailRecoveryAttemptId, type PdfThumbnailRequest } from "@/lib/thumbnail";
 
 function legacyThumbnailKeys(courseIds: readonly string[], materialId: string): string[] {

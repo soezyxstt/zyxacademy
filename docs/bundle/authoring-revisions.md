@@ -14,7 +14,7 @@ A product or Idea retains its logical identity while its content evolves through
 
 Creating a draft from an existing published import leaves the current publication live. Each draft carries its source import, observed checksum and immutable lineage. Editing and restoration require an exact observed draft revision. A stale revision is a conflict, never permission to overwrite newer work.
 
-A release manifest refers to exact Idea and Product draft imports. It can combine independently validated profiles, including Article/Diktat V4 and standalone Pembahasan V5. Each artifact keeps its own strict schema and required gates. A release does not turn a collection into an Article or remove V4 trusted verification.
+A release manifest refers to exact Idea and Product draft imports. It can combine independently validated profiles, including Artikel V5 with Diktat V4, legacy learning products, and standalone Pembahasan V5. Each artifact keeps its own strict schema and required gates.
 
 Prospective dependency resolution currently covers incoming Ideas and dependencies between Products inside one admitted artifact. A dependency on a not-yet-published Product in another import remains a blocker; the planner must not claim that graph is ready. Existing cross-import dependencies continue to require exact published upstream content.
 
@@ -25,6 +25,14 @@ Publication validates the release manifest and repeats its snapshot and dependen
 For a single-product correction, call `authoring.create_revision` with `entityIds: [productId]` from the observed edit context. Direct patches must target that ID. Check the reported derived-product and print evidence changes before approving the successor bundle.
 
 Operations address entities, sections, blocks, Diktat units and collection items by stable ID. Diktat reads and patches use `unitId` with the exact product parent, without section/block/item selectors. Stable part selectors such as `parts[part-id].markdown` support a small edit; the server refreshes projections and invalidates affected evidence. Array offsets are not stable identities. Scope, stored identity, lineage and computed hashes are server-controlled. Structural edits and explicit provenance changes must pass the complete original validators, including graph and source references. A source change cannot be justified by copying the previous provenance.
+
+Use `visuals[visual-id]` to add, replace or remove a typed visual, including `learning_ui` with a `scene_3d` block. Patch guided investigations through their section/block and ordered `parts`. Linked Diktats use the Article registry. Send related registry changes and Diktat edits such as `parts[pin-id].visualId` and `sourceElementRefs` in the same patch. The server recomputes print snapshots and identifies any derived units still requiring content review.
+
+### Upgrade one chapter to Article V5
+
+Fork the live V4 head or a never-published V4 draft with `authoring.create_revision`. Use `upgrade_article_v5` with a stable Article target in the same patch as a complete `guided_investigation` and any paired Diktat changes. The scope allows one Article, at most one locally linked Diktat V4 and any number of standalone Diktats V4 in the same chapter. The Article and its linked Diktat keep their IDs and advance their versions. Existing standalone Diktats keep their IDs and standalone scope. If print proof requires a standalone Diktat to advance its version, its previous reader link resolves to the new edition after release. Existing flashcards, sets and their pins must remain identical. Planning and publication reject a withdrawn base and external pins to any retiring edition, including pins in another candidate in the same release.
+
+Request trusted logic and, when Diktat is included, final PDF verification. Review and publish through `plan_release` and `publish_release`. For a published predecessor, the release transaction promotes the new head, retires the old head, and installs scoped aliases for the prior Article ID and slug and any prior Diktat ID. Existing completion remains on the previous edition and is shown as history. Exact unchanged plain sections can retain display credit. Restoring historical content across profiles is blocked.
 
 The source documents and excerpt archives themselves remain immutable in this editing workflow. Provenance changes must reference admitted active sources. Ingesting a new source follows the source-grounded authoring workflow. Existing V3 rules for unique section and block IDs within an artifact remain enforced; the review persistence also records the owning Product ID.
 
@@ -51,6 +59,8 @@ The [draft agent workflow update](authoring-agent-workflow.md) adds optional `re
 The Idea and Product injected-transport clients carry successor identity after successful calls and refuse overlapping edits. They reject mismatched exact reads, expose `readFull()` for review, and never replace stale checksums or retry writes. Additive diagnostics distinguish content, conflict, permission and runtime failures while preserving existing error codes and OAuth challenges.
 
 The common tools are `authoring.get_edit_context`, `authoring.create_revision`, `authoring.patch_revision`, `authoring.prepare_revision_verification`, `authoring.plan_release`, `authoring.review_revision`, `authoring.publish_release`, `authoring.list_revisions` and `authoring.restore_revision`. Runtime discovery supplies their schemas, requirements and bounded inputs.
+
+The `tools/list` schema for `authoring_patch_revision` requires a content operation, a derived content review, or a print evidence refresh. Article upgrades, derived content reviews, and print evidence refreshes require `kind: "product"`. A refresh requires empty `operations` and omitted `derivedContentReviews`.
 
 Every meaningful content patch creates an immutable successor draft with a new import ID and checksum. An unchanged patch retains the current draft. The previous unpublished draft becomes superseded; its artifact and reviews remain historical records. Continue with the returned identity. A repeated identical patch against its superseded predecessor resolves to the existing successor instead of creating duplicate work.
 

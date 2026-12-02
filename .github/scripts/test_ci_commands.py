@@ -49,12 +49,9 @@ class CheckCommandsTest(unittest.TestCase):
         commands, config = self.run_plan(typecheck=True, test_typecheck=True, compiler_tests=['tests/a.test.ts'])
         self.assertEqual(commands[0], ['run', 'typegen'])
         self.assertCountEqual(
-            [commands[1][0], commands[2][0]],
-            ['run', '--max-old-space-size=8192'],
+            commands[1:],
+            [['run', 'typecheck'], ['check', '-p', '.cache/typecheck/tests-selected.json']],
         )
-        self.assertIn(['run', 'typecheck'], commands[1:])
-        selected_cmd = next(cmd for cmd in commands[1:] if 'tests-selected.json' in ' '.join(cmd))
-        self.assertIn('tests-selected.json', selected_cmd[-3])
         self.assertTrue(config['include'][0].endswith('/tests/a.test.ts'))
         self.assertEqual(config['extends'], '../../tsconfig.test.json')
 
@@ -70,16 +67,31 @@ class CheckCommandsTest(unittest.TestCase):
         commands, _ = self.run_plan(tests=['tests/contracts/a.test.ts', 'tests/contracts/db.test.ts'])
         self.assertEqual(commands, [['scripts/test-contracts.ts', 'tests/contracts/a.test.ts', 'tests/contracts/db.test.ts']])
 
-    def test_bun_test_files_run_in_separate_processes(self):
+    def test_bun_test_files_isolate_stateful_and_batch_stateless(self):
+        # Missing/unreadable files fail closed into isolated processes.
         commands, _ = self.run_plan(tests=['tests/a.test.ts', 'tests/b.test.ts'])
         self.assertCountEqual(
             commands,
             [['test', '--timeout', '60000', 'tests/a.test.ts'], ['test', '--timeout', '60000', 'tests/b.test.ts']],
         )
+        # Stateless unit tests batch together; mock.module tests stay isolated.
+        files = {
+            'tests/unit/pure-a.test.ts': 'export const a = 1;\n',
+            'tests/unit/pure-b.test.ts': 'export const b = 2;\n',
+            'tests/unit/mocked.test.ts': 'import { mock } from "bun:test"; mock.module("x", () => ({}));\n',
+        }
+        mixed, _ = self.run_plan(files=files, tests=list(files))
+        self.assertCountEqual(
+            mixed,
+            [
+                ['test', '--timeout', '60000', 'tests/unit/mocked.test.ts'],
+                ['test', '--timeout', '60000', 'tests/unit/pure-a.test.ts', 'tests/unit/pure-b.test.ts'],
+            ],
+        )
 
     def test_static_mode_skips_tests_and_tests_mode_skips_static(self):
         static_cmds, _ = self.run_plan(('--mode', 'static'), lint_all=True, tests=['tests/a.test.ts'])
-        self.assertEqual(static_cmds, [['run', 'lint', '--cache', '--cache-strategy', 'content', '--cache-location', '.cache/eslint/']])
+        self.assertEqual(static_cmds, [['run', 'lint']])
         test_cmds, _ = self.run_plan(('--mode', 'tests', '--shard', '0', '--shards', '1'), lint_all=True, typecheck=True, tests=['tests/a.test.ts'])
         self.assertEqual(test_cmds, [['test', '--timeout', '60000', 'tests/a.test.ts']])
 
@@ -103,7 +115,7 @@ class CheckCommandsTest(unittest.TestCase):
                 if cmd[0] == 'scripts/test-contracts.ts':
                     seen.extend(cmd[1:])
                 elif cmd[0] == 'test':
-                    seen.append(cmd[-1])
+                    seen.extend(cmd[3:])
         self.assertCountEqual(seen, all_tests)
         # Single-shard order puts heavy contract tests before light ones.
         single, _ = self.run_plan(('--mode', 'tests'), files=files, tests=all_tests)

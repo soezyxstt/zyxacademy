@@ -12,6 +12,13 @@ test("authoring recovery separates stale content, access and transient runtime w
   expect(authoringFailureDiagnostics(new Error("PRODUCT_V4_VERIFICATION_JOB_NOT_FOUND"))).toMatchObject({ category: "runtime", retryable: false, nextAction: { kind: "request_verification", tool: "authoring.verify_product_bundle" }, diagnostics: [] });
 });
 
+test("a missing Source Pack directs the caller to stage or reuse it before authoring", () => {
+  expect(authoringFailureDiagnostics(new Error("AUTHORING_MCP_SOURCE_PACK_REQUIRED"))).toMatchObject({
+    retryable: false,
+    nextAction: { kind: "prepare_source_pack", tool: "source.ingest", instruction: expect.stringContaining("Stage a Source Pack") },
+  });
+});
+
 test("already bounded validation errors retain the original issue count", () => {
   const error = Object.assign(new Error("REVISION_ARTIFACT_INVALID"), { issues: [{ code: "ARTICLE_INVALID", path: "parts", message: "Invalid part." }], issueCount: 120 });
   expect(authoringFailureDiagnostics(error)).toMatchObject({ diagnosticCount: 120, diagnosticsTruncated: true });

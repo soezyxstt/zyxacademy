@@ -1,12 +1,19 @@
 """Prepare private Neon worker settings from one explicit GitHub environment."""
+import argparse
 import json
 import os
 from pathlib import Path
-import sys
 from urllib.parse import urlparse
 
-from cloud_run_runtime import ALIASES, REQUIRED, RUNTIME_KEYS, validate_database
-from staging_authoring_browser import authoring_browser_settings
+from cloud_run_runtime import (ALIASES, LEGACY_BROWSER_SECRETS, PRODUCTION_FLY_ORIGIN, REQUIRED, RUNTIME_KEYS,
+                               STAGING_FLY_ORIGIN, database_target_issue)
+from staging_authoring_browser import BROWSER_IDENTITY_KEYS, authoring_browser_settings
+
+STAGING_PUBLIC_TARGET_KEYS = {
+    "ZYX_ENVIRONMENT", "ZYX_MCP_ENVIRONMENT", "NEXT_PUBLIC_APP_URL", "QUEUE_PROVIDER",
+    "STORAGE_PROVIDER_MODE", "AWS_REGION", "AWS_ENDPOINT_URL_S3", "NEON_STORAGE_BUCKET",
+    "INNGEST_ENV", "DIKTAT_RENDERER_URL", "FLY_BROWSER_URL",
+}
 
 
 TARGETS = {
@@ -16,7 +23,7 @@ TARGETS = {
         "bucket": "zyx-production",
         "origin": "https://www.zyxacademy.com",
         "inngest": "production-1bedaa8a",
-        "renderer": "https://zyx-diktat-renderer.16922204.workers.dev",
+        "renderer": PRODUCTION_FLY_ORIGIN,
     },
     "staging": {
         "host": "ep-sparkling-lab-azrp3ymj-pooler.c-3.ap-southeast-1.aws.neon.tech",
@@ -24,7 +31,7 @@ TARGETS = {
         "bucket": "zyx-staging",
         "origin": "https://staging.zyxacademy.com",
         "inngest": "staging-40f1da25",
-        "renderer": "https://zyx-diktat-renderer-staging.16922204.workers.dev",
+        "renderer": STAGING_FLY_ORIGIN,
     },
 }
 EXPO_IOS_APNS_KEYS = tuple(f"APNS_EXPO_IOS_{environment}_{field}"
@@ -32,6 +39,7 @@ EXPO_IOS_APNS_KEYS = tuple(f"APNS_EXPO_IOS_{environment}_{field}"
                           for field in ("KEY_ID", "TEAM_ID", "PRIVATE_KEY"))
 CI_KEYS = {"NEON_API_KEY", "GITHUB_TOKEN", "VERCEL_TOKEN", "GCP_SERVICE_ACCOUNT_KEY",
            "SKIP_ENV_VALIDATION"}
+SECRET_ENV_PREFIX = "NEON_RUNTIME_SECRET_"
 
 
 def prepare_worker_runtime(environment, secrets, variables):
@@ -40,6 +48,18 @@ def prepare_worker_runtime(environment, secrets, variables):
     if not isinstance(secrets, dict) or not isinstance(variables, dict):
         raise ValueError("WORKER_SETTINGS_INVALID")
     target = TARGETS[environment]
+    browser_settings = authoring_browser_settings(environment)
+    if browser_settings["AUTHORING_VERIFICATION_BROWSER_PROVIDER"] != "fly":
+        raise ValueError("WORKER_FLY_PROVIDER_REQUIRED")
+    if environment == "staging":
+        variables = {name: (value.strip().removeprefix("\uFEFF").strip()
+                            if name in STAGING_PUBLIC_TARGET_KEYS and isinstance(value, str) else value)
+                     for name, value in variables.items()}
+        # The running staging worker already uses Neon. Retire the legacy R2
+        # selector only here; the exact branch, endpoint, region and bucket are
+        # still verified below. Never normalize credentials or production inputs.
+        if variables.get("STORAGE_PROVIDER_MODE") == "r2":
+            variables["STORAGE_PROVIDER_MODE"] = "neon"
     for source in (secrets, variables):
         for marker in ("ZYX_ENVIRONMENT", "ZYX_MCP_ENVIRONMENT"):
             if source.get(marker) not in (None, "", environment):
@@ -59,15 +79,14 @@ def prepare_worker_runtime(environment, secrets, variables):
             if not isinstance(value, str):
                 raise ValueError("WORKER_SETTING_TYPE_INVALID")
             settings[name] = value
-    if settings.get("QUEUE_PROVIDER", "inngest") not in ("inngest", "cloud-tasks"):
+    if settings.get("QUEUE_PROVIDER", "cloud-tasks") != "cloud-tasks":
         raise ValueError("WORKER_QUEUE_PROVIDER_INVALID")
     settings["DATABASE_URL"] = secrets.get("DATABASE_URL", "")
-    try:
-        validate_database(settings["DATABASE_URL"], target["host"])
-        if urlparse(settings["DATABASE_URL"]).scheme != "postgresql":
-            raise ValueError()
-    except (ValueError, TypeError):
-        raise ValueError("WORKER_DATABASE_TARGET_MISMATCH") from None
+    issue = database_target_issue(settings["DATABASE_URL"], target["host"])
+    if not issue and urlparse(settings["DATABASE_URL"]).scheme != "postgresql":
+        issue = "SCHEME"
+    if issue:
+        raise ValueError("WORKER_DATABASE_TARGET_MISMATCH:" + issue)
 
     endpoint = f"https://{target['branch']}.storage.c-3.ap-southeast-1.aws.neon.tech"
     if (settings.get("STORAGE_PROVIDER_MODE") != "neon"
@@ -80,14 +99,13 @@ def prepare_worker_runtime(environment, secrets, variables):
         raise ValueError("WORKER_INNGEST_ENV_MISMATCH")
     if settings.get("DIKTAT_RENDERER_URL") not in (target["renderer"], target["renderer"] + "/"):
         raise ValueError("WORKER_PDF_RENDERER_MISMATCH")
-    for name in (*REQUIRED, "INNGEST_SIGNING_KEY", "COMPUTE_SERVICE_SECRET", "DIKTAT_RENDERER_SECRET", "CF_ACCOUNT_ID"):
-        if settings.get("QUEUE_PROVIDER") == "cloud-tasks" and name in ("INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"):
+    required = (*REQUIRED, "INNGEST_SIGNING_KEY", "COMPUTE_SERVICE_SECRET")
+    for name in required:
+        if name in ("INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"):
             continue
         value = settings.get(name)
         if not value or not value.strip() or value == "[SENSITIVE]":
             raise ValueError("WORKER_SETTING_REQUIRED:" + name)
-    if not settings.get("CF_BROWSER_API_TOKEN") and not settings.get("CF_API_TOKEN"):
-        raise ValueError("WORKER_BROWSER_TOKEN_REQUIRED")
     writer_url = variables.get("BACKGROUND_VECTORIZE_WORKER_URL") or secrets.get("BACKGROUND_VECTORIZE_WORKER_URL")
     writer_secret = secrets.get("BACKGROUND_VECTORIZE_SHARED_SECRET")
     if writer_url or writer_secret:
@@ -106,21 +124,36 @@ def prepare_worker_runtime(environment, secrets, variables):
                 if not isinstance(value, str):
                     raise ValueError("STAGING_EXPO_IOS_APNS_VALUE_INVALID")
                 settings[key] = value
-    steel_key = secrets.get("STEEL_API_KEY")
-    if not isinstance(steel_key, str) or not steel_key.strip() or steel_key == "[SENSITIVE]":
-        raise ValueError("WORKER_STEEL_API_KEY_REQUIRED")
-    settings["STEEL_API_KEY"] = steel_key
-    settings.update(authoring_browser_settings(environment))
+    fly_origin = target["renderer"]
+    if settings.get("FLY_BROWSER_URL") not in (fly_origin, fly_origin + "/"):
+        raise ValueError("WORKER_FLY_BROWSER_URL_REQUIRED")
+    fly_secret = secrets.get("FLY_BROWSER_SECRET")
+    if not isinstance(fly_secret, str) or not fly_secret.strip() or fly_secret == "[SENSITIVE]":
+        raise ValueError("WORKER_FLY_BROWSER_SECRET_REQUIRED")
+    for key in LEGACY_BROWSER_SECRETS | BROWSER_IDENTITY_KEYS:
+        settings.pop(key, None)
+    settings.update(browser_settings, FLY_BROWSER_URL=fly_origin, DIKTAT_RENDERER_URL=fly_origin,
+                    FLY_BROWSER_SECRET=fly_secret, QUEUE_PROVIDER="cloud-tasks")
     if settings.keys() & CI_KEYS:
         raise ValueError("WORKER_CI_CREDENTIAL_LEAK")
     return settings
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--explicit-secrets", action="store_true",
+                        help="Read individual NEON_RUNTIME_SECRET_* environment variables.")
+    args = parser.parse_args()
     try:
-        environment = os.environ.get("GITHUB_ENVIRONMENT_NAME")
-        secrets = json.loads(os.environ["GITHUB_RUNTIME_SECRETS"])
+        if args.explicit_secrets:
+            secrets = {name.removeprefix(SECRET_ENV_PREFIX): value for name, value in os.environ.items()
+                       if name.startswith(SECRET_ENV_PREFIX) and value}
+        else:
+            # Maintenance and acceptance workflows still use the JSON input.
+            secrets = json.loads(os.environ["GITHUB_RUNTIME_SECRETS"])
         variables = json.loads(os.environ["GITHUB_RUNTIME_VARS"])
+        environment = os.environ.get("GITHUB_ENVIRONMENT_NAME")
         if environment == "production" and os.environ.get("REUSE_PRODUCTION_WEB_RUNTIME") == "1":
             from prepare_cloud_run_production import current_runtime
             from deploy_cloud_run_staging import read_secret
@@ -134,7 +167,7 @@ def main():
                     raise ValueError("WORKER_PRODUCTION_WEB_SECRET_REQUIRED:" + name)
                 secrets[name] = read_secret(refs[name])
         settings = prepare_worker_runtime(environment, secrets, variables)
-        path = Path(sys.argv[1])
+        path = args.output
         path.parent.mkdir(parents=True, exist_ok=True)
         with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as output:
             json.dump({"environment": settings, "sourceRevision": os.environ.get("GITHUB_SHA")}, output)
@@ -142,7 +175,7 @@ def main():
             with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
                 output.write(f"queue_provider={settings.get('QUEUE_PROVIDER', 'inngest')}\n")
         print("Verified worker settings prepared; values were not printed.")
-    except (KeyError, ValueError, IndexError) as error:
+    except (KeyError, ValueError) as error:
         message = str(error) if isinstance(error, ValueError) and str(error).startswith("WORKER_") else "WORKER_SETTINGS_INVALID"
         raise SystemExit(message) from None
 
