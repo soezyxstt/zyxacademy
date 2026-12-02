@@ -4,6 +4,7 @@ import { embed, machine, spacedScene } from "./fixtures/interactive-scene-data";
 import { exerciseProductV4GraphSmoke, inspectProductV4WebDocument, waitForProductV4Visuals } from "@/lib/compute/product-v4-browser-interactions";
 import { interactiveSceneSchema, initialSceneState } from "@/lib/materials/interactive-scene";
 import { renderDiktatSceneSvg } from "@/lib/materials/diktat-scene-svg";
+import { renderKatexToString } from "@/lib/math/katex-render";
 
 let fixture: Awaited<ReturnType<typeof buildFixture>>;
 test.beforeAll(async () => { fixture = await buildFixture(); });
@@ -342,5 +343,59 @@ test("wide math stays visible in web and print, and the verifier measures its re
     }, tag);
     expect(await inspect()).toEqual(tag === "path" || tag === "polyline" ? ["INTERACTIVE_SCENE_LABEL_LINE_OVERLAP"] : []);
   }
+  expect(failures).toEqual([]);
+});
+
+test("filled path outlines detect a crossing and allow an interior label", async ({ page }) => {
+  const failures = await boot(page, "en", true);
+  await waitForProductV4Visuals(page, [interactiveSceneSchema.parse(spacedScene)]);
+  await page.evaluate(() => document.fonts.ready);
+  const svg = page.locator('figure#spaced_scene svg[role="group"]');
+  await svg.evaluate(element => {
+    const path = document.createElementNS(element.namespaceURI, "path");
+    path.setAttribute("d", "M 145 20 H 405 V 230 H 145 Z");
+    path.setAttribute("fill", "yellow");
+    path.setAttribute("stroke", "black");
+    element.prepend(path);
+  });
+  const inspect = async () => (await page.evaluate(inspectProductV4WebDocument)).issues;
+  await test.step("label wholly inside the filled path passes", async () => {
+    expect(await inspect()).toEqual([]);
+  });
+  await test.step("label crosses the same filled path outline", async () => {
+    await svg.locator("foreignObject").evaluate(frame => {
+      const svg = (frame as SVGForeignObjectElement).ownerSVGElement!;
+      const glyph = frame.querySelector(".katex-html .mathnormal")!.getBoundingClientRect();
+      const center = new DOMPoint((glyph.left + glyph.right) / 2, glyph.top).matrixTransform(svg.getScreenCTM()!.inverse());
+      frame.setAttribute("x", String(Number(frame.getAttribute("x")) + 405 - center.x));
+    });
+    expect(await inspect()).toEqual(["INTERACTIVE_SCENE_LABEL_LINE_OVERLAP"]);
+  });
+  expect(failures).toEqual([]);
+});
+
+test("verifier detects left-edge KaTeX overhang outside an in-bounds wrapper", async ({ page }) => {
+  const failures = await boot(page, "en", true);
+  await waitForProductV4Visuals(page, [interactiveSceneSchema.parse(spacedScene)]);
+  const frame = page.locator("figure#spaced_scene foreignObject");
+  const markup = renderKatexToString(String.raw`\llap{xxxx}y`, { trust: false });
+  await frame.evaluate((element, html) => {
+    element.firstElementChild!.innerHTML = html;
+    element.setAttribute("x", "80");
+  }, markup);
+  await page.evaluate(() => document.fonts.ready);
+  expect((await page.evaluate(inspectProductV4WebDocument)).issues).toEqual([]);
+  const bounds = await frame.evaluate(element => {
+    element.setAttribute("x", "3");
+    const svg = element.closest("svg")!.getBoundingClientRect();
+    const wrapper = element.firstElementChild!.getBoundingClientRect();
+    const lap = element.querySelector(".katex-html .llap")!;
+    const text = document.createRange();
+    text.selectNodeContents(lap);
+    return { svgLeft: svg.left, wrapperLeft: wrapper.left, glyphLeft: text.getBoundingClientRect().left };
+  });
+  expect(bounds.wrapperLeft).toBeGreaterThan(bounds.svgLeft);
+  expect(bounds.glyphLeft).toBeLessThan(bounds.svgLeft - 1);
+  expect((await page.evaluate(inspectProductV4WebDocument)).issues).toEqual(["INTERACTIVE_SCENE_LABEL_CLIPPED"]);
   expect(failures).toEqual([]);
 });

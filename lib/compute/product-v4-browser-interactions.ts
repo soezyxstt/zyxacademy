@@ -169,7 +169,38 @@ export function inspectProductV4WebDocument() {
     let clipped = false;
     const labels = [...scene.querySelectorAll("[data-scene-label]")]
       .map(label => {
-        const box = (label.firstElementChild && label.localName === "foreignObject" ? label.firstElementChild : label).getBoundingClientRect();
+        const wrapper = label.localName === "foreignObject" ? label.firstElementChild : null;
+        const box = (wrapper ?? label).getBoundingClientRect();
+        if (wrapper) {
+          const edges = { left: box.left, top: box.top, right: box.right, bottom: box.bottom };
+          const include = (rect: DOMRect) => {
+            if (rect.width <= 0 || rect.height <= 0) return;
+            edges.left = Math.min(edges.left, rect.left);
+            edges.top = Math.min(edges.top, rect.top);
+            edges.right = Math.max(edges.right, rect.right);
+            edges.bottom = Math.max(edges.bottom, rect.bottom);
+          };
+          // KaTeX lap commands can paint outside zero-width parents.
+          const range = document.createRange();
+          const measure = (element: Element) => {
+            if (element.matches(".katex-mathml, .sr-only, [hidden]")) return;
+            const style = getComputedStyle(element);
+            if (style.display === "none" || style.visibility !== "visible" || Number(style.opacity) === 0) return;
+            include(element.getBoundingClientRect());
+            for (const child of element.childNodes) {
+              if (child instanceof Element) measure(child);
+              else if (child.nodeType === Node.TEXT_NODE && child.textContent?.trim()) {
+                range.selectNodeContents(child);
+                for (const rect of range.getClientRects()) include(rect);
+              }
+            }
+          };
+          measure(wrapper);
+          box.x = edges.left;
+          box.y = edges.top;
+          box.width = edges.right - edges.left;
+          box.height = edges.bottom - edges.top;
+        }
         if (box.width > 0 && box.height > 0 && (outside(box, viewport) ||
           (label.localName === "foreignObject" && getComputedStyle(label).overflow !== "visible" && outside(box, label.getBoundingClientRect())))) clipped = true;
         return box;
@@ -181,8 +212,7 @@ export function inspectProductV4WebDocument() {
       const style = getComputedStyle(stroke);
       const matrix = stroke.getScreenCTM();
       if (!matrix || !stroke.getClientRects().length || style.visibility !== "visible" ||
-        style.stroke === "none" || Number(style.strokeOpacity) === 0 || Number(style.opacity) === 0 ||
-        (stroke.localName === "path" && style.fill !== "none")) return [];
+        style.stroke === "none" || Number(style.strokeOpacity) === 0 || Number(style.opacity) === 0) return [];
       const scale = Math.hypot(matrix.a, matrix.b);
       const radius = parseFloat(style.strokeWidth) * scale / 2;
       if (!(radius > 0)) return [];
