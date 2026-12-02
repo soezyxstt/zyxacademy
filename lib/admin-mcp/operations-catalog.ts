@@ -1954,6 +1954,20 @@ export const operationsCatalog = [
     "reason": "Ops AI chat approvals require the active interactive Admin session and specific chat in the web or native client. Shared domain operations retain the MCP signed-plan and consent contracts."
   },
   {
+    "source": "components/auth/username-sign-in-form.tsx",
+    "actions": ["signIn.username"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "Password sign-in establishes an interactive Better Auth session on this origin. MCP clients obtain their own consented OAuth grants."
+  },
+  {
+    "source": "components/settings/username-credentials.tsx",
+    "actions": ["setUsernameCredential", "changePassword"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "Credential management is restricted to the active interactive account on its current application origin. MCP grants cannot manage login credentials."
+  },
+  {
     "source": "components/auth/sidebar-account-menu.tsx",
     "actions": ["switchAccount", "addAccount", "removeAccount", "logout"],
     "tools": [],

@@ -445,6 +445,7 @@ describe("Item #7: Direct deep links, safe redirects, and .well-known config", (
     expect(getSafeRedirectPath("https://evil.com/phish")).toBe(DEFAULT_AUTH_CALLBACK_PATH);
     expect(getSafeRedirectPath("//evil.com/phish")).toBe(DEFAULT_AUTH_CALLBACK_PATH);
     expect(getSafeRedirectPath("/\\evil.com/phish")).toBe(DEFAULT_AUTH_CALLBACK_PATH);
+    expect(getSafeRedirectPath("/courses/..//example.invalid/")).toBe(DEFAULT_AUTH_CALLBACK_PATH);
     expect(getSafeRedirectPath("evil.com/courses")).toBe(DEFAULT_AUTH_CALLBACK_PATH);
     expect(getSafeRedirectPath("/courses/math\r\nSet-Cookie: a=1")).toBe(DEFAULT_AUTH_CALLBACK_PATH);
     expect(getSafeRedirectPath("/courses/math/material/1?tab=notes")).toBe(

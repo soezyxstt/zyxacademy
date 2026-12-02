@@ -1,6 +1,6 @@
 # Zyx Database Schema Reference
 
-Authoritative overview of the PostgreSQL schema defined in `db/schema.ts` (244 `pgTable` definitions) and managed via Drizzle migrations in `drizzle-postgres/` (42 migrations through `0041_discussion_search_indexes.sql`).
+Authoritative overview of the PostgreSQL schema defined in `db/schema.ts` and managed via Drizzle migrations in `drizzle-postgres/`.
 
 For exact column types, foreign keys, and indexes, always inspect [db/schema.ts](../db/schema.ts) directly. For environment setup and migration commands, see [DATABASE.md](DATABASE.md).
 
@@ -8,9 +8,9 @@ For exact column types, foreign keys, and indexes, always inspect [db/schema.ts]
 
 | Table | Purpose |
 | --- | --- |
-| `user` | Primary Better Auth user record (`id`, `name`, `email`, `emailVerified`, `image`, `role`, `lastActivityAt`). |
+| `user` | Primary Better Auth user record. Migration `0052_username_credentials.sql` adds an optional unique normalized `username` and optional `display_username`. Google accounts can leave both empty. |
 | `session` | Better Auth active sessions (supports multi-account saved sessions). |
-| `account` | OAuth provider accounts (Google) and tokens. |
+| `account` | Linked provider accounts. Google rows hold OAuth tokens. The `credential` row for a password-enabled user holds a Better Auth password hash. |
 | `verification` | Email/OAuth verification tokens. |
 | `account_locale_preferences` | Persistent UI locale (`id` or `en`) per user. |
 | `pengguna` | Canonical domain user identity (`active` / `suspended`) linked to `user.id`. |
