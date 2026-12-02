@@ -156,6 +156,27 @@
     "copyShortLink": "Salin tautan pendek",
     "copyFullLink": "Salin tautan lengkap"
   },
+  "translation": {
+    "fallback": "Kolom bahasa Inggris yang kosong memakai teks asli.",
+    "title": "Judul formulir",
+    "description": "Deskripsi formulir",
+    "closedMessage": "Pesan saat ditutup",
+    "customSuccessMessage": "Konfirmasi pengiriman",
+    "prompt": "Pertanyaan atau bagian",
+    "promptNumber": "{number}. {title}",
+    "promptDescription": "Deskripsi",
+    "options": "Label pilihan",
+    "gridRows": "Label baris kisi",
+    "gridColumns": "Label kolom kisi",
+    "otherOptionLabel": "Label pilihan lainnya",
+    "scaleLowLabel": "Label skala terendah",
+    "scaleHighLabel": "Label skala tertinggi",
+    "previewLanguage": "Bahasa pratinjau",
+    "save": "Simpan formulir",
+    "saveOriginal": "Simpan perubahan pada pertanyaan asli sebelum menyimpan terjemahan.",
+    "revisionConflict": "Formulir sudah berubah. Muat ulang sebelum menyimpan perubahan.",
+    "hasResponses": "Formulir sudah memiliki respons. Pulihkan pertanyaan asli sebelum menyimpan terjemahan."
+  },
   "messages": {
     "uploadFailedTitle": "Gagal Mengunggah Gambar",
     "uploadFailed": "Gagal mengunggah berkas gambar ke penyimpan media.",

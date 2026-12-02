@@ -1,9 +1,21 @@
 import { useState } from "react";
 import { View, Share } from "react-native";
+import { JAKARTA_TIME_ZONE } from "../../../../../lib/date-utils/jakarta-calendar";
+import tutorEn from "../../../../../messages/en/tutor.json";
+import tutorId from "../../../../../messages/id/tutor.json";
+import { nativeFormatLocale } from "../../../ui-format";
 import { CalendarSync } from "./calendar";
 import { Calendar, type CalendarDay, type CalendarEvent } from "../../shared-ui";
 import type { AgendaData, Booking, Group, NativeOperationResult, Schedule, Slot } from "../../../../../packages/native-parity/student/community/contracts";
 import { Action, Actions, Choices, Copy, Field, Notice, Page, Remote, Row, Rows, communityPath, dateLabel, isHttps, operationResult, post, readJson, styles, useCommunity, useOperation, useRemote } from "./ui";
+
+function scheduleTime(locale: string) {
+  const clock = new Intl.DateTimeFormat(nativeFormatLocale(locale), { timeStyle: "short", timeZone: JAKARTA_TIME_ZONE });
+  return (day: string, time: string) => {
+    const date = new Date(`${day}T${time.length === 5 ? time + ":00" : time}+07:00`);
+    return Number.isNaN(date.getTime()) ? time : clock.format(date);
+  };
+}
 
 function GroupDetails({ group, reload }: { group: Group; reload(): void }) {
   const { request, tr, navigate, session } = useCommunity();
@@ -11,6 +23,7 @@ function GroupDetails({ group, reload }: { group: Group; reload(): void }) {
   const [editing, setEditing] = useState(false);
   const [renameStatus, setRenameStatus] = useState<{ canRename: boolean; nextRenameAt?: string | null }>();
   const [name, setName] = useState(group.name);
+  const number = new Intl.NumberFormat(nativeFormatLocale(session.locale));
   const start = () => void operation.run(async () => {
     const result = await readJson<NativeOperationResult & { canRename: boolean; nextRenameAt?: string | null }>(request, communityPath("group-rename", { id: group.id }));
     operationResult(result);
@@ -21,12 +34,12 @@ function GroupDetails({ group, reload }: { group: Group; reload(): void }) {
     <Copy kind="heading">{group.name}</Copy>
     {group.packageName && <Copy kind="muted">{group.packageName}</Copy>}
     <Rows>
-      <Row title={tr("Sisa sesi", "Sessions remaining")} aside={String(group.remainingQuota)} />
-      <Row title={tr("Sisa sesi minggu ini", "Sessions remaining this week")} aside={String(group.weeklyRemainingQuota)} />
+      <Row title={tr("Sisa sesi", "Sessions remaining")} aside={number.format(group.remainingQuota)} />
+      <Row title={tr("Sisa sesi minggu ini", "Sessions remaining this week")} aside={number.format(group.weeklyRemainingQuota)} />
     </Rows>
     <Copy kind="heading">{tr("Anggota", "Members")}</Copy>
     <Rows>{group.members.map(member => <Row key={member.id} title={member.identity?.displayName ?? member.name}
-      meta={member.isMe ? tr("Anda", "You") : member.role}
+      meta={member.isMe ? tr("Anda", "You") : member.role === "leader" ? tr("Ketua", "Leader") : tr("Anggota", "Member")}
       onPress={member.identity ? () => navigate(`/students/${encodeURIComponent(member.identity!.publicId)}`) : undefined} />)}</Rows>
     {group.courses.length > 0 && <><Copy kind="heading">{tr("Kursus", "Courses")}</Copy>
       <Rows>{group.courses.map(course => <Row key={course.id} title={course.title} onPress={() => navigate(`/courses/${encodeURIComponent(course.id)}`)} />)}</Rows></>}
@@ -111,9 +124,12 @@ function SlotBooking({ slot, schedule, apply, pending }: { slot: Slot; schedule:
 }
 
 function TicketDetails({ ticket, apply, pending }: { ticket: Booking["tickets"][number]; apply: ScheduleAction; pending: boolean }) {
-  const { tr } = useCommunity();
+  const { tr, session } = useCommunity();
   const [message, setMessage] = useState("");
-  return <Row title={`${tr("Tiket", "Ticket")} · ${ticket.status}`} meta={ticket.reason ?? undefined}>
+  const copy = (session.locale === "en" ? tutorEn : tutorId).schedule;
+  const status = { pending: copy.awaitingDecision, approved: copy.approved, rejected: copy.rejected };
+  const title = Object.hasOwn(status, ticket.status) ? `${copy.ticket} · ${status[ticket.status as keyof typeof status]}` : copy.ticket;
+  return <Row title={title} meta={ticket.reason ?? undefined}>
     {ticket.messages.map(item => <Copy key={item.id}>{item.sender} · {item.body}</Copy>)}
     <Field label={tr("Pesan tiket", "Ticket message")} value={message} onChangeText={setMessage} maxLength={1000} multiline />
     <Actions><Action label={tr("Kirim pesan", "Send message")} busy={pending} disabled={!message.trim()}
@@ -137,7 +153,8 @@ function BookingDetails({ booking, schedule, apply, pending }: {
   const active = booking.status === "scheduled" || booking.status === "rescheduled";
   const choices = schedule.slots.filter(slot => !slot.occupied && slot.courseIds.includes(booking.courseId) && slot.bookable);
   const slot = choices.find(item => item.id === newSlotId);
-  const selectSlot = choices.length ? <Choices options={choices.map(item => ({ value: item.id, label: `${dateLabel(item.date, session.locale)} · ${item.startTime} · ${item.tutor}` }))}
+  const time = scheduleTime(session.locale);
+  const selectSlot = choices.length ? <Choices options={choices.map(item => ({ value: item.id, label: `${dateLabel(item.date, session.locale)} · ${time(item.date, item.startTime)} · ${item.tutor}` }))}
     value={newSlotId} onSelect={setNewSlot} /> : <Copy kind="muted">{tr("Tidak ada slot alternatif.", "No alternative slots.")}</Copy>;
   const closed = () => setDraft(null);
   return <View style={styles.block}>
@@ -198,9 +215,17 @@ function WeekCalendar({ schedule, pending, offset, onPeriodChange, apply }: {
   const { tr, session, theme } = useCommunity();
   const [selectedDate, setDate] = useState<string>();
   const [selectedEvent, setEvent] = useState<string>();
-  const shortDay = new Intl.DateTimeFormat(session.locale, { weekday: "short", timeZone: "Asia/Jakarta" });
-  const dateNumber = new Intl.DateTimeFormat(session.locale, { day: "numeric", timeZone: "Asia/Jakarta" });
-  const clock = new Intl.DateTimeFormat(session.locale, { timeStyle: "short", timeZone: "Asia/Jakarta" });
+  const formatLocale = nativeFormatLocale(session.locale);
+  const shortDay = new Intl.DateTimeFormat(formatLocale, { weekday: "short", timeZone: JAKARTA_TIME_ZONE });
+  const dateNumber = new Intl.DateTimeFormat(formatLocale, { day: "numeric", timeZone: JAKARTA_TIME_ZONE });
+  const clock = new Intl.DateTimeFormat(formatLocale, { timeStyle: "short", timeZone: JAKARTA_TIME_ZONE });
+  const number = new Intl.NumberFormat(formatLocale);
+  const time = scheduleTime(session.locale);
+  const copy = (session.locale === "en" ? tutorEn : tutorId).schedule;
+  const status = {
+    scheduled: copy.scheduled, completed: copy.completed,
+    cancelled: tr("Dibatalkan", "Cancelled"), rescheduled: tr("Dijadwalkan ulang", "Rescheduled"),
+  };
   const days: CalendarDay[] = schedule.dates.map(id => {
     const date = new Date(`${id}T00:00:00+07:00`);
     return { id, weekday: shortDay.format(date), day: dateNumber.format(date), label: dateLabel(id, session.locale), today: id === schedule.todayDate };
@@ -208,11 +233,12 @@ function WeekCalendar({ schedule, pending, offset, onPeriodChange, apply }: {
   const events: CalendarEvent[] = [
     ...schedule.bookings.map(booking => ({
       id: `booking-${booking.id}`, dateId: booking.date, title: booking.topic || booking.course,
-      caption: `${booking.startTime}–${booking.endTime} · ${booking.tutor} · ${booking.status}`,
+      caption: [`${time(booking.date, booking.startTime)} - ${time(booking.date, booking.endTime)}`, booking.tutor,
+        Object.hasOwn(status, booking.status) ? status[booking.status as keyof typeof status] : null].filter(Boolean).join(" · "),
     })),
     ...schedule.slots.map(slot => ({
       id: `slot-${slot.id}`, dateId: slot.date, title: slot.tutor,
-      caption: `${slot.startTime}–${slot.endTime} · ${!schedule.locked && !slot.occupied && slot.bookable ? tr("Tersedia", "Available") : tr("Tidak tersedia", "Unavailable")}`,
+      caption: `${time(slot.date, slot.startTime)} - ${time(slot.date, slot.endTime)} · ${!schedule.locked && !slot.occupied && slot.bookable ? tr("Tersedia", "Available") : tr("Tidak tersedia", "Unavailable")}`,
       disabled: schedule.locked || slot.occupied || !slot.bookable,
     })),
     ...schedule.academic.map(event => ({
@@ -236,7 +262,7 @@ function WeekCalendar({ schedule, pending, offset, onPeriodChange, apply }: {
       labels={{
         previous: tr("Minggu lalu", "Previous week"), next: tr("Minggu depan", "Next week"),
         today: tr("Hari ini", "Today"), empty: tr("Belum ada jadwal pada tanggal ini.", "No events on this date."),
-        getEventCountLabel: count => `${count} ${tr("agenda", "events")}`,
+        getEventCountLabel: count => `${number.format(count)} ${tr("agenda", count === 1 ? "event" : "events")}`,
       }}
       previousDisabled={offset <= -104 || pending}
       nextDisabled={offset >= 104 || pending}

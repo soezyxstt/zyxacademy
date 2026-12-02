@@ -47,6 +47,20 @@
     "questionsGenerated": "{generated}/{target} soal",
     "jobCreatedWithId": "Job {id} berhasil dibuat. Pipeline berjalan di latar belakang."
   },
+  "assessmentEnglish": {
+    "heading": "Terjemahan Inggris (opsional)",
+    "title": "Judul bahasa Inggris (opsional)",
+    "prompt": "Soal bahasa Inggris",
+    "option": "Pilihan {letter} bahasa Inggris",
+    "explanation": "Penjelasan bahasa Inggris",
+    "baseExplanation": "Penjelasan bahasa Indonesia (opsional)",
+    "edit": "Edit terjemahan Inggris",
+    "save": "Simpan",
+    "cancel": "Batal",
+    "saved": "Terjemahan tersimpan.",
+    "saveFailed": "Terjemahan belum tersimpan.",
+    "conflict": "Soal sudah berubah. Buka kembali dari bank soal yang sudah diperbarui."
+  },
   "questionBank": {
     "search": "Cari isi soal, tag, sumber...",
     "status": "Status",
@@ -239,7 +253,15 @@
     "clearAll": "Batalkan pilihan",
     "selectedCountLabel": "soal dipilih",
     "solutionExplanation": "Penjelasan solusi",
-    "pageSize": "Jumlah soal per halaman"
+    "pageSize": "Jumlah soal per halaman",
+    "questionListCount": "Daftar soal ({count, number})",
+    "essayRubricHelp": "Tuliskan rubrik atau kunci jawaban referensi pada kolom Penjelasan Solusi.",
+    "bulkReviewAction": {
+      "reviewed": "Tandai ditinjau",
+      "published": "Terbitkan",
+      "flagged": "Tandai perlu ditinjau",
+      "retired": "Arsipkan"
+    }
   },
   "historicalQuestions": {
     "search": "Cari isi soal atau sumber...",
@@ -320,7 +342,8 @@
       "source_solution": "Dokumen pembahasan sumber",
       "zyx_generated": "Dibuat oleh Zyx",
       "unavailable": "Belum tersedia"
-    }
+    },
+    "pageRange": "Menampilkan {start, number} sampai {end, number} dari {total, number} soal"
   },
   "quizAttempts": {
     "loadFailed": "Gagal memuat daftar pengerjaan kuis.",
@@ -367,7 +390,17 @@
     "cancel": "Batal",
     "exporting": "Mengekspor...",
     "exportGoogleSheets": "Ekspor ke Google Sheets",
-    "downloadCsv": "Unduh CSV"
+    "downloadCsv": "Unduh CSV",
+    "exportColumns": {
+      "attemptId": "ID pengerjaan",
+      "studentName": "Nama siswa",
+      "studentEmail": "Email siswa",
+      "status": "Status",
+      "score": "Skor",
+      "duration": "Durasi (detik)",
+      "started": "Dimulai",
+      "submitted": "Dikumpulkan"
+    }
   },
   "quizzes": {
     "previewFailed": "Gagal memuat pratinjau kuis.",
@@ -567,7 +600,24 @@
     "requireAllQuestions": "Wajib jawab semua soal",
     "allAnswersRequired": "Semua soal harus dijawab sebelum dikirim",
     "answersOptional": "Boleh mengirim meski ada soal kosong",
-    "maxAttemptsLabel": "Batas maksimal percobaan"
+    "maxAttemptsLabel": "Batas maksimal percobaan",
+    "reviewAndGrading": "Pembahasan & Penilaian",
+    "solutionRelease": "Waktu Rilis Pembahasan Kuis",
+    "solutionAfterClose": "Setelah Kuis Ditutup (Jadwal selesai / ditutup manual)",
+    "solutionImmediate": "Langsung Setelah Murid Mengumpulkan Kuis",
+    "solutionNever": "Jangan Tampilkan Pembahasan (Hanya nilai)",
+    "showScoreImmediate": "Tampilkan Skor Instan",
+    "showScoreImmediateHelp": "Siswa langsung melihat nilai total setelah submit",
+    "passingScorePercent": "Passing Grade (%)",
+    "durationAndTimer": "Durasi & Timer",
+    "overallTimeLimit": "Batas Waktu Keseluruhan",
+    "perQuestionCountdown": "Timer Per Butir Soal",
+    "perQuestionCountdownHelp": "Setiap soal memiliki timer mundur tersendiri",
+    "autoDistribution": "Konfigurasi Distribusi Soal Otomatis",
+    "questionsToSelect": "Jumlah Soal yang Ditarik",
+    "chapterTagsFilter": "Filter Tag Bab (Opsional, pisahkan koma)",
+    "difficultyDistribution": "Proporsi Tingkat Kesulitan Soal",
+    "noMatchingQuestionsHelp": "Coba sesuaikan pencarian atau bersihkan filter."
   },
   "quizInsights": {
     "courseQuizAnalytics": "Analitik kuis mata kuliah",
@@ -726,7 +776,8 @@
       "chapter": "Bab",
       "premium": "Premium",
       "simulation": "Simulasi"
-    }
+    },
+    "quizAttemptsCount": "{count, number} kuis"
   },
   "assessments": {
     "deleteSucceeded": "Dokumen asesmen berhasil dihapus.",

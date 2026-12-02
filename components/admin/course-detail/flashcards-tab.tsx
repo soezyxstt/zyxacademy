@@ -95,6 +95,7 @@ export function FlashcardsTab({
   const [setDialogOpen, setSetDialogOpen] = useState(false);
   const [editingSet, setEditingSet] = useState<AdminFlashcardSet | null>(null);
   const [setTitle, setSetTitle] = useState("");
+  const [setEnglishTitle, setSetEnglishTitle] = useState("");
   const [setChapterId, setSetChapterId] = useState<string>("none");
   const [setStatus, setSetStatus] = useState<"draft" | "published">("published");
 
@@ -108,6 +109,7 @@ export function FlashcardsTab({
   const [cardFront, setCardFront] = useState("");
   const [cardBack, setCardBack] = useState("");
   const [cardExplanation, setCardExplanation] = useState("");
+  const [cardEnglish, setCardEnglish] = useState({ front: "", back: "", explanation: "" });
   const [cardStatus, setCardStatus] = useState<"draft" | "published" | "retired">("published");
 
   // Delete Confirm Dialog state
@@ -171,6 +173,7 @@ export function FlashcardsTab({
   const handleOpenNewSet = () => {
     setEditingSet(null);
     setSetTitle("");
+    setSetEnglishTitle("");
     setSetChapterId(chapters[0]?.id ?? "none");
     setSetStatus("published");
     setSetDialogOpen(true);
@@ -179,6 +182,7 @@ export function FlashcardsTab({
   const handleOpenEditSet = (set: AdminFlashcardSet) => {
     setEditingSet(set);
     setSetTitle(set.title);
+    setSetEnglishTitle(set.translations?.en.title ?? "");
     setSetChapterId(set.chapterId ?? "none");
     setSetStatus(set.status === "retired" ? "draft" : set.status === "in_review" ? "draft" : set.status);
     setSetDialogOpen(true);
@@ -192,6 +196,7 @@ export function FlashcardsTab({
       return;
     }
     const babId = setChapterId === "none" ? null : setChapterId;
+    const translations = setEnglishTitle.trim() ? { en: { title: setEnglishTitle.trim() } } : null;
 
     startTransition(async () => {
       if (editingSet) {
@@ -199,6 +204,7 @@ export function FlashcardsTab({
           courseSlug,
           setId: editingSet.id,
           title,
+          translations,
           babId,
           status: setStatus,
         });
@@ -210,6 +216,7 @@ export function FlashcardsTab({
                 ? {
                     ...s,
                     title,
+                    translations,
                     chapterId: babId,
                     chapterTitle: babId
                       ? chapters.find((c) => c.id === babId)?.title ?? null
@@ -230,6 +237,7 @@ export function FlashcardsTab({
           courseId,
           babId,
           title,
+          translations,
           status: setStatus,
         });
         if (res.success && res.setId) {
@@ -237,6 +245,7 @@ export function FlashcardsTab({
           const newSet: AdminFlashcardSet = {
             id: res.setId,
             title,
+            translations,
             courseId,
             chapterId: babId,
             chapterTitle: babId
@@ -269,6 +278,7 @@ export function FlashcardsTab({
     setCardFront("");
     setCardBack("");
     setCardExplanation("");
+    setCardEnglish({ front: "", back: "", explanation: "" });
     setCardStatus("published");
     setCardDialogOpen(true);
   };
@@ -279,6 +289,11 @@ export function FlashcardsTab({
     setCardFront(card.front);
     setCardBack(card.back);
     setCardExplanation(card.explanation ?? "");
+    setCardEnglish({
+      front: card.translations?.en.front ?? "",
+      back: card.translations?.en.back ?? "",
+      explanation: card.translations?.en.explanation ?? "",
+    });
     setCardStatus(card.status);
     setCardDialogOpen(true);
   };
@@ -287,6 +302,12 @@ export function FlashcardsTab({
   const handleSaveCard = () => {
     const front = cardFront.trim();
     const back = cardBack.trim();
+    const en = {
+      front: cardEnglish.front.trim() || undefined,
+      back: cardEnglish.back.trim() || undefined,
+      explanation: cardEnglish.explanation.trim() || undefined,
+    };
+    const translations = en.front || en.back || en.explanation ? { en } : null;
     if (!front || !back) {
       toast.error(t("courseDetail.flashcards.errors.cardSidesRequired"));
       return;
@@ -305,6 +326,7 @@ export function FlashcardsTab({
           front,
           back,
           explanation: cardExplanation.trim() || null,
+          translations,
           status: cardStatus,
         });
         if (res.success) {
@@ -318,6 +340,7 @@ export function FlashcardsTab({
               front,
               back,
               explanation: cardExplanation.trim() || null,
+              translations,
               status: cardStatus,
               updatedAt: new Date(),
             };
@@ -362,6 +385,7 @@ export function FlashcardsTab({
           front,
           back,
           explanation: cardExplanation.trim() || null,
+          translations,
           status: cardStatus === "retired" ? "published" : cardStatus,
         });
         if (res.success && res.cardId) {
@@ -372,6 +396,7 @@ export function FlashcardsTab({
             front,
             back,
             explanation: cardExplanation.trim() || null,
+            translations,
             status: cardStatus === "retired" ? "published" : cardStatus,
             createdAt: new Date(),
             updatedAt: new Date(),
@@ -522,6 +547,7 @@ export function FlashcardsTab({
       ) : (
         <div className="divide-y divide-border/60 border-y border-border/60">
           {filteredSets.map((set) => {
+            const updatedAt = set.updatedAt;
             const isExpanded = expandedSets.has(set.id);
             return (
               <section key={set.id}>
@@ -560,12 +586,13 @@ export function FlashcardsTab({
                         )}
                       </span>
                       <span className="mt-0.5 block text-body-xs text-muted-foreground">
-                        {set.cards.length} kartu
-                        {set.updatedAt && (
+                        {t("courseDetail.flashcards.setCardCount", { count: set.cards.length })}
+                        {updatedAt && (
                           <>
                             {" "}
-                            · diperbarui{" "}
-                            <FormattedDate date={set.updatedAt} />
+                            · {t.rich("courseDetail.flashcards.updated", {
+                              time: () => <FormattedDate date={updatedAt} />,
+                            })}
                           </>
                         )}
                       </span>
@@ -601,12 +628,12 @@ export function FlashcardsTab({
                     {set.cards.length === 0 ? (
                       <AdminEmptyState
                         icon={Layers}
-                        title="Belum ada kartu"
+                        title={t("courseDetail.flashcards.noCards")}
                         className="py-4"
                         action={
                           <Button variant="outline" size="sm" onClick={() => handleOpenNewCard(set.id)}>
                             <Plus className="size-4" />
-                            Tambah kartu pertama
+                            {t("courseDetail.flashcards.addFirstCard")}
                           </Button>
                         }
                       />
@@ -667,7 +694,7 @@ export function FlashcardsTab({
                               {/* Front */}
                               <div>
                                 <span className="mb-1 block text-body-xs font-semibold text-muted-foreground">
-                                  Sisi depan (konsep atau pertanyaan)
+                                  {t("courseDetail.flashcards.frontSide")}
                                 </span>
                                 <div className="text-body-sm font-medium text-foreground">
                                   <MathText>{card.front}</MathText>
@@ -677,7 +704,7 @@ export function FlashcardsTab({
                               {/* Back */}
                               <div className="border-t border-border/50 pt-2">
                                 <span className="mb-1 block text-body-xs font-semibold text-muted-foreground">
-                                  Sisi belakang (jawaban)
+                                  {t("courseDetail.flashcards.backSide")}
                                 </span>
                                 <div className="text-body-sm text-foreground">
                                   <MathText>{card.back}</MathText>
@@ -688,7 +715,7 @@ export function FlashcardsTab({
                               {card.explanation && (
                                 <div className="text-body-xs text-muted-foreground pt-1 border-t border-border/40">
                                   <span className="font-medium text-foreground">
-                                    Penjelasan:{" "}
+                                    {t("courseDetail.flashcards.explanationLabel")}{" "}
                                   </span>
                                   <MathText as="span">{card.explanation}</MathText>
                                 </div>
@@ -729,6 +756,10 @@ export function FlashcardsTab({
               />
             </div>
 
+            <div className="space-y-1.5">
+              <Label htmlFor="flashcard-set-title-en">{t("englishContent.title")}</Label>
+              <Input id="flashcard-set-title-en" value={setEnglishTitle} onChange={(event) => setSetEnglishTitle(event.target.value)} disabled={isPending} />
+            </div>
             <div className="space-y-1.5">
               <Label htmlFor="flashcard-set-chapter" className="text-body-sm font-semibold">{t("courseDetail.flashcards.linkChapter")}</Label>
               <Select value={setChapterId} onValueChange={setSetChapterId}>
@@ -863,6 +894,13 @@ export function FlashcardsTab({
               />
             </div>
 
+            {(["front", "back", "explanation"] as const).map((field) => (
+              <div className="space-y-1.5" key={field}>
+                <Label htmlFor={`flashcard-${field}-en`}>{t(`englishContent.${field}`)}</Label>
+                <Textarea id={`flashcard-${field}-en`} value={cardEnglish[field]} disabled={isPending} rows={2}
+                  onChange={(event) => setCardEnglish((current) => ({ ...current, [field]: event.target.value }))} />
+              </div>
+            ))}
             <div className="space-y-1.5">
               <Label htmlFor="flashcard-card-status" className="text-body-sm font-semibold">{t("courseDetail.flashcards.statusLabel")}</Label>
               <Select

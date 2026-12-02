@@ -1,3 +1,4 @@
+import { resolveQuestionEnglish } from "@/lib/asesmen/english";
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { db } from "@/db";
@@ -66,6 +67,7 @@ export type PersistResult = {
   reviewStatus: QuestionReviewStatus;
   created: boolean;
   unchanged: boolean;
+  presentationUpdated?: true;
 };
 
 export type QuestionAuthoringBatchItem = {
@@ -166,12 +168,19 @@ function hashQuestion(input: {
   version: number;
   referenceLinks?: QuestionReferenceLink[];
 }): string {
+  const { english: _english, ...questionBase } = input.question;
   return createHash("sha256")
-    .update(deterministicQuestionSerialization(input), "utf8")
+    .update(deterministicQuestionSerialization({ ...input, question: questionBase }), "utf8")
     .digest("hex");
 }
 
 function validateQuestion(question: QuestionAuthoringQuestion, index: number): void {
+  try {
+    resolveQuestionEnglish(question.english, question);
+  } catch {
+    fail("QUESTION_AUTHORING_INVALID_ENGLISH", "Periksa teks terjemahan dan jumlah pilihan dalam bahasa Inggris.");
+  }
+
   const extracted: ExtractedQuestion = { ...question, sourceIndex: index };
   const error = validateExtractedQuestion(extracted, index);
   if (error) fail("QUESTION_AUTHORING_INVALID_QUESTION", error);
@@ -344,6 +353,10 @@ async function persistQuestion(
       generationHash: aiQuestionBank.generationHash,
       reviewStatus: aiQuestionBank.reviewStatus,
       createdAt: aiQuestionBank.createdAt,
+      english: aiQuestionBank.english,
+      prompt: aiQuestionBank.prompt,
+      options: aiQuestionBank.options,
+      explanation: aiQuestionBank.explanation,
     })
     .from(aiQuestionBank)
     .where(eq(aiQuestionBank.id, canonicalId))
@@ -352,6 +365,10 @@ async function persistQuestion(
   if (existingCompatibility && existingCompatibility.courseId !== context.legacyCourseId) fail("QUESTION_AUTHORING_COURSE_CHANGE_FORBIDDEN", "Soal tidak dapat dipindahkan ke course lain saat diedit.");
 
   const canonicalStatus = canonicalQuestionStatus(reviewStatus);
+  const english = resolveQuestionEnglish(question.english, {
+    ...question, options: question.options.map((option) => option.trim()),
+  }, existingCompatibility);
+  const solutionEnglish = english?.explanation ? { explanation: english.explanation } : null;
   if (existingCanonical && existingCompatibility) {
     const existingInputHash = hashQuestion({
       courseId: context.canonicalCourseId,
@@ -367,6 +384,26 @@ async function persistQuestion(
       && existingCanonical.status === canonicalStatus
       && existingCompatibility.reviewStatus === reviewStatus
     ) {
+      const presentationUpdated = question.english !== undefined
+        && deterministicQuestionSerialization(english) !== deterministicQuestionSerialization(existingCompatibility.english);
+      if (presentationUpdated) {
+        if (createOnly) fail("QUESTION_AUTHORING_CONFLICT", `Soal ${canonicalId} sudah ada dengan terjemahan yang berbeda.`);
+        const now = new Date();
+        await tx.update(soal).set({ english, updatedAt: now }).where(eq(soal.id, canonicalId));
+        await tx.update(aiQuestionBank).set({ english }).where(eq(aiQuestionBank.id, canonicalId));
+        await tx.update(pembahasanSoal).set({ english: solutionEnglish, updatedAt: now })
+          .where(and(eq(pembahasanSoal.soalId, canonicalId), eq(pembahasanSoal.version, existingCanonical.version)));
+        await tx.insert(auditMutasi).values({
+          id: `audit-question-${canonicalId}-${randomUUID()}`,
+          actorId: creatorId,
+          entityType: "question",
+          entityId: canonicalId,
+          action: "english_translation_updated",
+          afterSnapshot: { version: existingCanonical.version, english },
+          correlationId: canonicalId,
+          createdAt: now,
+        });
+      }
       return {
         id: canonicalId,
         canonicalCourseId: context.canonicalCourseId,
@@ -376,6 +413,7 @@ async function persistQuestion(
         reviewStatus,
         created: false,
         unchanged: true,
+        ...(presentationUpdated ? { presentationUpdated: true as const } : {}),
       };
     }
     if (createOnly) fail("QUESTION_AUTHORING_CONFLICT", `Soal ${canonicalId} sudah ada dengan isi yang berbeda.`);
@@ -405,6 +443,7 @@ async function persistQuestion(
         questionType: question.questionType,
         prompt: question.prompt,
         optionsSnapshot: options,
+        english,
         difficulty: question.difficulty,
         cognitiveLevel: question.cognitiveLevel,
         reasoningPattern: question.reasoningPattern,
@@ -425,6 +464,7 @@ async function persistQuestion(
       questionType: question.questionType,
       prompt: question.prompt,
       optionsSnapshot: options,
+      english,
       origin: "zyx_original",
       sourceEventName: null,
       sourceReferenceId: null,
@@ -449,6 +489,7 @@ async function persistQuestion(
     soalId: canonicalId,
     version,
     content: question.explanation,
+    english: solutionEnglish,
     status: canonicalStatus,
     generationHash,
     creatorId: existingCanonical?.creatorId ?? creatorId,
@@ -478,6 +519,7 @@ async function persistQuestion(
     acceptableAnswers: question.acceptableAnswers,
     distractorMap: [],
     explanation: question.explanation,
+    english,
     reviewStatus,
     pattern: question.reasoningPattern,
     reasoningType: question.reasoningPattern,

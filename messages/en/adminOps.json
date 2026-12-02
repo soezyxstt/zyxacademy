@@ -19,7 +19,12 @@
     "saved": "Turns saved by cache",
     "failures": "Image failures",
     "slots": "{count} project slots",
-    "violations": "{count} validation violations"
+    "violations": "{count} validation violations",
+    "rollbackFlag": "Rollback flag {flag}",
+    "runbook": "Runbook {runbook}",
+    "model": "Model",
+    "noNumber": "Unavailable",
+    "number": "{value, number}"
   },
   "analyticsSync": {
     "success": "{count, plural, one {Synced # popular page.} other {Synced # popular pages.}}",
@@ -110,7 +115,11 @@
       "payment_success": "Payment",
       "admin_broadcast": "Broadcast",
       "announcement": "Announcement"
-    }
+    },
+    "userId": "User ID",
+    "userIdPlaceholder": "Example: abc123-def456",
+    "link": "Link",
+    "linkPlaceholder": "/dashboard or https://..."
   },
   "pka": {
     "title": "Tutorial PKA",
@@ -269,7 +278,15 @@
     "relativeNow": "just now",
     "minutes": "{count} min ago",
     "hours": "{count} hr ago",
-    "days": "{count} days ago"
+    "days": "{count} days ago",
+    "count": "{count, number}",
+    "outcomes": "{successful, number}/{failed, number}",
+    "cooldownSeconds": "{count, number} s",
+    "circuitStates": {
+      "CLOSED": "Closed",
+      "HALF_OPEN": "Half-open",
+      "OPEN": "Open"
+    }
   },
   "shortLinks": {
     "title": "Short links",
@@ -412,9 +429,13 @@
     "downloadPng": "Download PNG",
     "created": "Short link created",
     "copied": "Link copied",
-    "createFailed": "Could not create short link"
+    "createFailed": "Could not create short link",
+    "clickCount": "{count, plural, one {# click} other {# clicks}}"
   },
   "pkaAnnouncementUI": {
+    "contentLanguage": "Content language",
+    "revisionConflict": "The announcement has changed. Reload it before saving your changes.",
+    "invalidTranslation": "Check the English title and message.",
     "edit": "Edit announcement",
     "create": "Create announcement",
     "cancelEdit": "Cancel edit",
@@ -704,7 +725,10 @@
     "next": "Next",
     "logPageSummary": "Showing {start} to {end} of {total} requests",
     "activeModels": "Active models",
-    "filterAll": "All"
+    "filterAll": "All",
+    "failedCaption": "{count, number} failed",
+    "successfulCaption": "{successful, number} / {total, number}",
+    "routingCaption": "{gateway, number} via gateway / {direct, number} direct"
   },
   "models": {
     "title": "AI models",
@@ -787,7 +811,101 @@
       "documents": "Diktat and document audits"
     },
     "actions": "Actions",
-    "groupFilter": "Groups"
+    "groupFilter": "Groups",
+    "latencyScheduleFailed": "Could not schedule latency measurements. Check the service and try again.",
+    "writeFailed": "Changes could not be saved. Check the connection and model selection, then try again.",
+    "conflict": "The configuration changed. Check the latest settings before editing.",
+    "embedding": "Embedding",
+    "featureCopy": {
+      "global-default": {
+        "label": "Global models",
+        "description": "Model order for features without a custom setting."
+      },
+      "zyra": {
+        "label": "Zyra",
+        "description": "Course tutoring, chapter discussions, guided practice, and help with images."
+      },
+      "playground": {
+        "label": "Playground",
+        "description": "Interactive coding help, error analysis, and code execution workflows."
+      },
+      "admin-ops-ai": {
+        "label": "Ops AI",
+        "description": "Admin operations assistant with streaming responses and tool calls."
+      },
+      "explain-concept": {
+        "label": "Concept explanations",
+        "description": "Structured concept explanations and answer-choice analysis."
+      },
+      "chapter-summary": {
+        "label": "Chapter summaries",
+        "description": "Summaries of core concepts, common mistakes, and important formulas for each chapter."
+      },
+      "mistake-feedback": {
+        "label": "Feedback",
+        "description": "Feedback on student answers and formative assessment for articles."
+      },
+      "weak-concept-guidance": {
+        "label": "Study diagnosis",
+        "description": "Diagnosis of challenging concepts and personalized study guidance."
+      },
+      "admin-quiz-insights": {
+        "label": "Quiz insights",
+        "description": "Pedagogical analysis of question and distractor performance."
+      },
+      "material-gen": {
+        "label": "Material generation",
+        "description": "Create structured course materials from knowledge objects."
+      },
+      "flashcard-gen": {
+        "label": "Flashcard generation",
+        "description": "Create flashcards from active chapter materials."
+      },
+      "practice-question-gen": {
+        "label": "Question generation",
+        "description": "Create practice questions from knowledge objects."
+      },
+      "question-review": {
+        "label": "Question review",
+        "description": "Verify answers using an independent solver."
+      },
+      "ko-extraction": {
+        "label": "Knowledge extraction",
+        "description": "Extract knowledge objects and assessment items from source documents."
+      },
+      "ko-validation": {
+        "label": "Knowledge validation",
+        "description": "Standardize knowledge objects and validate their consistency."
+      },
+      "blog-summary": {
+        "label": "Blog summaries",
+        "description": "Generate short summaries for blog drafts."
+      },
+      "diktat-audit": {
+        "label": "Diktat audit",
+        "description": "Audit content coverage and instructional structure in a Diktat."
+      },
+      "diktat-pdf-audit": {
+        "label": "Diktat PDF audit",
+        "description": "Check text quality in rendered Diktat PDFs."
+      },
+      "diktat-exam-patterns": {
+        "label": "Exam patterns",
+        "description": "Analyze exam question patterns from academic archives."
+      },
+      "diktat-quick-methods": {
+        "label": "Quick methods",
+        "description": "Develop and verify approaches for solving questions quickly."
+      },
+      "academic-document-standardizer": {
+        "label": "Document standardization",
+        "description": "Standardize a document's name and map it to chapters."
+      },
+      "academic-batch-document-standardizer": {
+        "label": "Batch document standardization",
+        "description": "Standardize names and map chapters for a group of academic files."
+      }
+    }
   },
   "groupsUI": {
     "missingName": "Study group name is required.",
@@ -896,7 +1014,9 @@
     "saveChanges": "Save changes",
     "detailCourses": "Group courses",
     "detailMembers": "Group members",
-    "groupCapacityLabel": "Capacity: {capacity} people"
+    "groupCapacityLabel": "Capacity: {capacity} people",
+    "addedMember": "Added {name}",
+    "removedMember": "Removed {name} from the group"
   },
   "academicScheduleUI": {
     "invalidSlot": "The session time is invalid.",
@@ -1393,7 +1513,8 @@
     "fileSizeLimit": "File size limit",
     "successMessageLabel": "Confirmation message after submission",
     "spreadsheetError": "Could not create Google Spreadsheet.",
-    "attachmentUnavailable": "Attachment unavailable."
+    "attachmentUnavailable": "Attachment unavailable.",
+    "untitledQuestion": "Question {number, number}"
   },
   "contentSection": {
     "title": "Content and dictation",
@@ -1619,5 +1740,763 @@
     "chooseResource": "Choose a material",
     "catalogFailed": "Could not load the list. Try again.",
     "retry": "Try again"
+  },
+  "opsAi": {
+    "newSessionToast": "New conversation started.",
+    "deletedSession": "Conversation deleted.",
+    "clearedChat": "Conversation history cleared.",
+    "clearedSessions": "All conversations cleared.",
+    "copiedAnswer": "Answer copied to clipboard.",
+    "revokeFailed": "Could not revoke chat permission. Try again.",
+    "assistant": "Zyx Ops AI assistant",
+    "resizePanel": "Resize the Ops AI panel",
+    "sessionList": "Conversation list",
+    "newConversation": "New conversation",
+    "newSession": "+ New chat",
+    "emptySessions": "No conversations yet.",
+    "clearAllSessions": "Delete all conversations",
+    "clearHistory": "Clear conversation history",
+    "clearChat": "Clear this chat",
+    "help": "Zyx Ops AI help",
+    "howToUse": "Using Zyx Ops AI",
+    "helpApproval": "Any data change requires approval before it runs.",
+    "restorePanel": "Restore panel width",
+    "maximizePanel": "Maximize panel",
+    "collapsePanel": "Collapse panel",
+    "closePanel": "Close panel",
+    "close": "Close",
+    "history": "Conversation history",
+    "browsePresets": "Browse available questions and actions",
+    "presetFilter": "Filter preset categories",
+    "all": "All",
+    "ask": "Ask",
+    "action": "Action",
+    "preparing": "Preparing response",
+    "retry": "Try again",
+    "copyAnswer": "Copy answer",
+    "copied": "Copied",
+    "copy": "Copy",
+    "askPlaceholder": "Ask about data, procedures, or this page",
+    "editPlaceholder": "Ask a question or request an admin action",
+    "composer": "Enter a message for Zyx Ops AI",
+    "conversationMode": "Conversation mode",
+    "openPresets": "Open question and action presets",
+    "presets": {
+      "items": {
+        "capabilities": {
+          "label": "What can Ops AI help with?",
+          "prompt": "What can Zyx Ops AI help with in the admin panel?"
+        },
+        "cm-ask-audit": {
+          "label": "Audit materials and chapters for {slugLabel}",
+          "prompt": "Audit the materials, Diktat, videos, and chapter mapping for course ''{slug}''."
+        },
+        "cm-ask-unassigned": {
+          "label": "Find files without chapters",
+          "prompt": "List material files in course ''{slug}'' that lack chapters or complete metadata."
+        },
+        "cm-ask-rag": {
+          "label": "Check RAG sync status",
+          "prompt": "Check the latest material sync job and RAG index for course ''{slug}''."
+        },
+        "cm-ask-page": {
+          "label": "Explain how to manage materials",
+          "prompt": "Explain file management, categories, and synchronization on this page."
+        },
+        "cm-edit-metadata": {
+          "label": "Clean up material metadata for {slugLabel}",
+          "prompt": "Review material files in course ''{slug}'' and prepare metadata updates where titles, categories, or chapter assignments need attention."
+        },
+        "cm-edit-chapters": {
+          "label": "Add a chapter to {slugLabel}",
+          "prompt": "Review the chapters in course ''{slug}'' and prepare a proposal to add the next chapter based on its curriculum."
+        },
+        "cm-edit-audit": {
+          "label": "Audit coverage for {slugLabel}",
+          "prompt": "Audit chapter, material, and question coverage for course ''{slug}'', then recommend which gaps to address first."
+        },
+        "cm-edit-authoring": {
+          "label": "Plan material authoring",
+          "prompt": "Consult the Zyx authoring playbook and prepare steps for creating structured materials for course ''{slug}''."
+        },
+        "cq-ask-list": {
+          "label": "Summarize quizzes for {slugLabel}",
+          "prompt": "List the quizzes in course ''{slug}'', including question counts and publication status."
+        },
+        "cq-ask-audit": {
+          "label": "Check question coverage by chapter",
+          "prompt": "Audit quiz coverage and question distribution by chapter for course ''{slug}''."
+        },
+        "cq-ask-jobs": {
+          "label": "Check question generation jobs",
+          "prompt": "Check background jobs for question generation and quiz synchronization for course ''{slug}''."
+        },
+        "cq-ask-sop": {
+          "label": "Check quiz publishing rules",
+          "prompt": "Explain Zyx admin procedures and rules for publishing quizzes and question-bank items."
+        },
+        "cq-edit-review": {
+          "label": "Prepare quiz updates for {slugLabel}",
+          "prompt": "Review the quizzes in course ''{slug}'' and available operations to prepare quiz status or settings updates."
+        },
+        "cq-edit-chapters": {
+          "label": "Add a chapter for the question bank",
+          "prompt": "Review the chapters in course ''{slug}'' and prepare a proposal to add a missing chapter."
+        },
+        "cq-edit-audit": {
+          "label": "Audit quiz readiness by chapter",
+          "prompt": "Audit chapters, materials, and quizzes for course ''{slug}'' to find chapters without questions."
+        },
+        "cd-ask-audit": {
+          "label": "Audit coverage for {slugLabel}",
+          "prompt": "Audit chapter, material, and question coverage for course ''{slug}''."
+        },
+        "cd-ask-quizzes": {
+          "label": "List quizzes for {slugLabel}",
+          "prompt": "List the quizzes in course ''{slug}'' with their statuses."
+        },
+        "cd-ask-jobs": {
+          "label": "Check jobs for this course",
+          "prompt": "Check the latest background jobs for course ''{slug}''."
+        },
+        "cd-ask-page": {
+          "label": "Explain this course page",
+          "prompt": "Explain the management features and tabs on this course detail page."
+        },
+        "cd-edit-chapters": {
+          "label": "Add a chapter to {slugLabel}",
+          "prompt": "Review existing chapters in course ''{slug}'' and prepare a proposal to add a chapter."
+        },
+        "cd-edit-materials": {
+          "label": "Clean up material metadata for {slugLabel}",
+          "prompt": "Review material files in course ''{slug}'' and prepare updates for incomplete metadata."
+        },
+        "cd-edit-token": {
+          "label": "Create a token for {slugLabel}",
+          "prompt": "Prepare a proposal for a new group activation token that includes course ''{slug}''."
+        },
+        "cd-edit-audit": {
+          "label": "Audit coverage for {slugLabel}",
+          "prompt": "Audit chapter, material, and question coverage for course ''{slug}''."
+        },
+        "courses-ask-summary": {
+          "label": "Summarize active courses",
+          "prompt": "Summarize the active courses and their basic content coverage."
+        },
+        "courses-ask-gaps": {
+          "label": "Find courses with content gaps",
+          "prompt": "Identify courses with few chapters, materials, or question-bank items."
+        },
+        "courses-ask-jobs": {
+          "label": "Check ingestion and sync jobs",
+          "prompt": "Check the latest background jobs for material or quiz ingestion."
+        },
+        "courses-ask-page": {
+          "label": "Explain the course list",
+          "prompt": "Explain the course-list features in the Zyx admin panel."
+        },
+        "courses-edit-create": {
+          "label": "Create a course",
+          "prompt": "Review the course creation operation and help prepare a draft for a new course."
+        },
+        "courses-edit-chapters": {
+          "label": "Add chapters in bulk",
+          "prompt": "List active courses and prepare a proposal to add chapters in bulk."
+        },
+        "courses-edit-token": {
+          "label": "Create a course activation token",
+          "prompt": "List active courses and prepare a proposal for a new group activation token."
+        },
+        "courses-edit-audit": {
+          "label": "Audit active course readiness",
+          "prompt": "Summarize the content coverage for active courses and recommend which gaps to address first."
+        },
+        "forms-ask-list": {
+          "label": "List forms and response counts",
+          "prompt": "List existing forms, their publication statuses, and response counts."
+        },
+        "forms-ask-presets": {
+          "label": "List form presets",
+          "prompt": "Show the form presets currently available in Zyx."
+        },
+        "forms-ask-recent": {
+          "label": "Summarize recent form responses",
+          "prompt": "Find the form that received the most recent response and summarize its latest submissions."
+        },
+        "forms-ask-sop": {
+          "label": "Explain the form workflow",
+          "prompt": "Explain form features, presets, and publishing in the Zyx admin panel."
+        },
+        "forms-edit-create": {
+          "label": "Create a registration form",
+          "prompt": "Review the form operation schema and prepare a proposal for a new registration form."
+        },
+        "forms-edit-preset": {
+          "label": "Create or update a form preset",
+          "prompt": "Show the existing form presets and help prepare a new preset or an update."
+        },
+        "forms-edit-publish": {
+          "label": "Review form drafts for publication",
+          "prompt": "List draft forms and prepare steps to review or publish them."
+        },
+        "forms-edit-summary": {
+          "label": "Summarize responses to active forms",
+          "prompt": "List active forms and summarize their latest responses."
+        },
+        "users-ask-pending": {
+          "label": "Find pending students or access issues",
+          "prompt": "Check for students with pending status, missing verification, or recent access issues."
+        },
+        "users-ask-summary": {
+          "label": "Count users by role",
+          "prompt": "Summarize active users by admin, tutor, and student role."
+        },
+        "users-ask-recent": {
+          "label": "List recent registrations",
+          "prompt": "List the most recently registered users and their enrollment statuses."
+        },
+        "users-ask-sop": {
+          "label": "Explain how to troubleshoot student access",
+          "prompt": "Explain Zyx procedures for student access, enrollment, and user roles."
+        },
+        "users-edit-pending": {
+          "label": "Review pending students",
+          "prompt": "Check for recent pending students or enrollment issues and suggest available remedies."
+        },
+        "users-edit-token": {
+          "label": "Create a student activation token",
+          "prompt": "Check active courses and prepare a proposal for a new enrollment activation token."
+        },
+        "users-edit-group": {
+          "label": "Find study groups with space",
+          "prompt": "List study groups with available places for students."
+        },
+        "users-edit-summary": {
+          "label": "Summarize active-user statistics",
+          "prompt": "Summarize users by role and show current system status."
+        },
+        "tokens-ask-quota": {
+          "label": "Check remaining active-token capacity",
+          "prompt": "List active activation tokens with capacity, usage, and remaining places."
+        },
+        "tokens-ask-low": {
+          "label": "Find activation tokens low on capacity",
+          "prompt": "Check which activation tokens have little or no remaining capacity."
+        },
+        "tokens-ask-sop": {
+          "label": "Explain Zyx token format and rules",
+          "prompt": "Explain the Zyx token prefix format, capacity limits, and student activation rules."
+        },
+        "tokens-edit-create": {
+          "label": "Create a group activation token",
+          "prompt": "List active courses and prepare a proposal for a new group activation token."
+        },
+        "tokens-edit-audit": {
+          "label": "Review tokens that need replacing",
+          "prompt": "Review activation tokens that are nearly at capacity so replacements can be prepared."
+        },
+        "tokens-edit-groups": {
+          "label": "Check against group capacity",
+          "prompt": "Review active study groups to confirm capacity matches their activation tokens."
+        },
+        "groups-ask-list": {
+          "label": "Summarize study groups and capacities",
+          "prompt": "List active study groups with member counts and capacity."
+        },
+        "groups-ask-capacity": {
+          "label": "Find full or empty study groups",
+          "prompt": "Identify study groups that are full or empty."
+        },
+        "groups-ask-sop": {
+          "label": "Explain study group management",
+          "prompt": "Explain study group management, capacity, and tutor assignments in Zyx."
+        },
+        "groups-edit-create": {
+          "label": "Create a study group",
+          "prompt": "Review the study group operation and prepare a proposal for a new study group."
+        },
+        "groups-edit-quota": {
+          "label": "Review groups that need more capacity",
+          "prompt": "Find study groups that are nearly full and prepare options to adjust capacity."
+        },
+        "groups-edit-schedule": {
+          "label": "Check study group schedules",
+          "prompt": "List upcoming tutorial sessions linked to active study groups."
+        },
+        "schedules-ask-upcoming": {
+          "label": "Check upcoming tutorial sessions",
+          "prompt": "List upcoming tutorial sessions with their tutors and groups."
+        },
+        "schedules-ask-conflicts": {
+          "label": "Check for schedule conflicts",
+          "prompt": "Review active sessions for overlapping times or missing links."
+        },
+        "schedules-ask-sop": {
+          "label": "Explain the schedule page",
+          "prompt": "Explain tutorial scheduling and session links in the Zyx admin panel."
+        },
+        "schedules-edit-create": {
+          "label": "Schedule a tutorial session",
+          "prompt": "Review the scheduling operation and prepare a proposal for a new tutorial session."
+        },
+        "schedules-edit-shortlink": {
+          "label": "Create a short link for a tutorial session",
+          "prompt": "Review the short link operation and prepare a proposal for a new session link."
+        },
+        "schedules-edit-upcoming": {
+          "label": "Review upcoming sessions",
+          "prompt": "List upcoming tutorial sessions that may need updates."
+        },
+        "blog-ask-list": {
+          "label": "List blog posts and drafts",
+          "prompt": "List recent blog posts and their publication or draft statuses."
+        },
+        "blog-ask-drafts": {
+          "label": "Review unpublished blog drafts",
+          "prompt": "List draft blog posts that need review."
+        },
+        "blog-ask-sop": {
+          "label": "Explain Zyx blog guidelines",
+          "prompt": "Explain blog metadata and publishing in the Zyx admin panel."
+        },
+        "blog-edit-create": {
+          "label": "Create a blog draft",
+          "prompt": "Review the blog operation schema and prepare a proposal for a new draft."
+        },
+        "blog-edit-update": {
+          "label": "Find blog drafts to edit",
+          "prompt": "List available blog drafts so I can choose which to update."
+        },
+        "blog-edit-shortlink": {
+          "label": "Create a short link for a blog post",
+          "prompt": "Review the short link operation and help prepare a short link for the latest blog post."
+        },
+        "analytics-ask-overview": {
+          "label": "Summarize user and course metrics",
+          "prompt": "Summarize current user, enrollment, and course performance metrics."
+        },
+        "analytics-ask-jobs": {
+          "label": "Check jobs and feature flags",
+          "prompt": "Check the latest background jobs and list active feature flags."
+        },
+        "analytics-ask-courses": {
+          "label": "Find courses that need attention",
+          "prompt": "Identify courses with content gaps or unusual activity."
+        },
+        "analytics-edit-overview": {
+          "label": "Summarize metrics and suggest next steps",
+          "prompt": "Summarize user and course analytics, then recommend which operational actions to take first."
+        },
+        "analytics-edit-token": {
+          "label": "Create a group activation token",
+          "prompt": "Check active courses and prepare a proposal for a new group activation token."
+        },
+        "analytics-edit-form": {
+          "label": "Create a survey or registration form",
+          "prompt": "Review the form operation and prepare a proposal for a new form."
+        },
+        "ota-ask-24h": {
+          "label": "Summarize tutor changes over the past 24 hours",
+          "prompt": "Summarize tutor changes over the past 24 hours by course and type of change."
+        },
+        "ota-ask-risky": {
+          "label": "Check major tutor changes and deletions",
+          "prompt": "Review recent tutor activity logs for deletions or major curriculum changes."
+        },
+        "ota-ask-sop": {
+          "label": "Explain the tutor activity audit trail",
+          "prompt": "Explain which tutor actions are logged and how to review their details on the Tutor activity page."
+        },
+        "ota-edit-24h": {
+          "label": "Summarize tutor changes over the past 24 hours",
+          "prompt": "Summarize tutor changes over the past 24 hours and highlight any that need admin review."
+        },
+        "ota-edit-audit-course": {
+          "label": "Audit courses recently edited by tutors",
+          "prompt": "Review recent tutor activity and audit content coverage for the most recently changed courses."
+        },
+        "ota-edit-ops-status": {
+          "label": "Check background jobs after tutor edits",
+          "prompt": "Check the latest background jobs after tutors changed materials or quizzes."
+        },
+        "oaa-ask-summary": {
+          "label": "Summarize service status and AI jobs",
+          "prompt": "Check recent AI background jobs, active AI feature flags, and system status."
+        },
+        "oaa-ask-errors": {
+          "label": "Check failed or delayed AI jobs",
+          "prompt": "Check for failed or delayed AI and ingestion background jobs."
+        },
+        "oaa-ask-sop": {
+          "label": "Explain Zyx AI Gateway telemetry",
+          "prompt": "Explain how Zyx uses AI Gateway analytics to monitor model usage."
+        },
+        "oaa-edit-jobs": {
+          "label": "Review failed AI jobs for recovery",
+          "prompt": "Review recent failed AI or ingestion jobs and suggest recovery steps."
+        },
+        "oaa-edit-flags": {
+          "label": "Check operational AI feature flags",
+          "prompt": "List active operational AI feature flags and explain their effects."
+        },
+        "oaa-edit-audit": {
+          "label": "Check admin system health",
+          "prompt": "Summarize users, courses, feature flags, and active jobs."
+        },
+        "ops-ask-status": {
+          "label": "Check jobs and active feature flags",
+          "prompt": "Check the latest background jobs and list active feature flags."
+        },
+        "ops-ask-tutor": {
+          "label": "Summarize tutor changes over the past 24 hours",
+          "prompt": "Summarize tutor changes over the past 24 hours."
+        },
+        "ops-ask-system": {
+          "label": "Check system health and key data",
+          "prompt": "Summarize users, courses, feature flags, and active jobs."
+        },
+        "ops-ask-runbook": {
+          "label": "Check the Zyx operations runbook",
+          "prompt": "Find and summarize important Zyx procedures in the operations runbook."
+        },
+        "ops-edit-status": {
+          "label": "Check job failures and recovery steps",
+          "prompt": "Check recent background jobs and recommend recovery steps for any failures."
+        },
+        "ops-edit-token": {
+          "label": "Create a group activation token",
+          "prompt": "List active courses and prepare a proposal for a new group activation token."
+        },
+        "ops-edit-form": {
+          "label": "Create an operations form",
+          "prompt": "Review the form operation schema and prepare a proposal for a new form."
+        },
+        "ops-edit-schedule": {
+          "label": "Manage schedules or short links",
+          "prompt": "List upcoming sessions and help prepare a new schedule or an operations short link."
+        },
+        "dash-ask-overview": {
+          "label": "Summarize key data and system status",
+          "prompt": "Summarize users, courses, feature flags, and active jobs."
+        },
+        "dash-ask-pending-users": {
+          "label": "Check recent pending students",
+          "prompt": "Check for students with pending status or recent access issues."
+        },
+        "dash-ask-tutor-activity": {
+          "label": "Summarize tutor changes over the past 24 hours",
+          "prompt": "Summarize tutor changes over the past 24 hours."
+        },
+        "dash-ask-page": {
+          "label": "Explain this page",
+          "prompt": "Explain the features and functions of the admin page I currently have open."
+        },
+        "dash-edit-token": {
+          "label": "Create a group activation token",
+          "prompt": "List active courses and prepare a proposal for a new group activation token."
+        },
+        "dash-edit-form": {
+          "label": "Create a registration form",
+          "prompt": "Review the form operation schema and prepare a proposal for a new registration form."
+        },
+        "dash-edit-chapters": {
+          "label": "Add a chapter to a course",
+          "prompt": "List active courses and prepare a proposal to add a new chapter."
+        },
+        "dash-edit-blog": {
+          "label": "Create a blog draft",
+          "prompt": "Review the blog operation schema and prepare a proposal for a new draft."
+        },
+        "dash-edit-overview": {
+          "label": "Summarize key data and system status",
+          "prompt": "Summarize users, courses, feature flags, and active jobs."
+        }
+      },
+      "pages": {
+        "course-materials": "Materials for {slugLabel}",
+        "course-quizzes": "Quizzes for {slugLabel}",
+        "course-detail": "Course {slugLabel}",
+        "courses": "Courses",
+        "forms": "Forms",
+        "users": "Users",
+        "tokens": "Activation tokens",
+        "groups": "Study groups",
+        "schedules": "Schedules",
+        "blog": "Blog",
+        "analytics": "Analytics",
+        "ops-tutor-activity": "Tutor activity",
+        "ops-ai-analytics": "AI analytics",
+        "ops": "Operations",
+        "dashboard": "Admin dashboard"
+      }
+    },
+    "presetsTitle": "Question and action presets",
+    "revoke": "Revoke chat permission",
+    "stop": "Stop response",
+    "send": "Send message",
+    "sessionHistory": "Conversation history ({count, number})",
+    "messageCount": "{count, number}",
+    "deleteSession": "Delete conversation {title}",
+    "helpAsk": "Use Ask to inspect data, procedures, and features without making changes.",
+    "helpAction": "Use Action to prepare changes to tokens, chapters, forms, schedules, or blog posts.",
+    "characterLimit": "Messages can contain up to {count, number} characters.",
+    "requestCancelled": "Request canceled.",
+    "errors": {
+      "UNAUTHORIZED": "Sign in again with your admin account.",
+      "FORBIDDEN": "This account does not have permission to run the action.",
+      "SESSION_EXPIRED": "Your session expired. Sign in again.",
+      "INVALID_REQUEST": "Check your request and send it again.",
+      "CONTEXT_TOO_LARGE": "Shorten your message or start a new conversation.",
+      "TOOL_EXECUTION_FAILED": "The action failed. Check its target and try again.",
+      "PROMPT_INJECTION_DETECTED": "The request was blocked. Check the instructions in your message and its sources.",
+      "PII_LEAK_DETECTED": "The response was withheld because it contained sensitive data.",
+      "STALE_PRECONDITION": "The target changed. Ask Ops AI to prepare the action again.",
+      "PROPOSAL_REPLAY_DETECTED": "This approval was already used. Check the action result.",
+      "FORGED_CITATION_DETECTED": "The response sources could not be verified.",
+      "RATE_LIMITED": "The request limit was reached. Try again later.",
+      "TIMEOUT": "The response timed out. Try again.",
+      "PROVIDER_UNAVAILABLE": "The model provider is unavailable. Try again later.",
+      "INTERNAL_ERROR": "A system error occurred. Try again.",
+      "REQUEST_CANCELLED": "Request canceled.",
+      "NOT_FOUND": "Proposal not found. Ask Ops AI to prepare the action again.",
+      "EXECUTION_FAILED": "The action could not be processed."
+    },
+    "quickAccess": "Zyx Ops AI quick access",
+    "openAssistant": "Open Zyx Ops AI ({shortcut})",
+    "quickActions": "Quick actions",
+    "proposal": {
+      "fields": {
+        "title": "Title",
+        "name": "Name",
+        "slug": "Link",
+        "category": "Category",
+        "status": "Status",
+        "mode": "Mode",
+        "description": "Description",
+        "excerpt": "Summary",
+        "questions": "Questions",
+        "fields": "Fields",
+        "items": "Item",
+        "chapters": "Chapter",
+        "materials": "Materials",
+        "courseIds": "Course",
+        "tags": "Tags",
+        "acceptingResponses": "Accept responses",
+        "collectEmail": "Collect email",
+        "showProgressBar": "Progress indicator",
+        "customSuccessMessage": "Completion message",
+        "requireLogin": "Require sign-in",
+        "isPublished": "Publication",
+        "isActive": "Active",
+        "capacity": "Capacity",
+        "maxResponses": "Response limit",
+        "target": "Target",
+        "operation": "Operation",
+        "type": "Type",
+        "id": "ID",
+        "formId": "Form ID",
+        "postId": "Post ID",
+        "Environment": "Environment"
+      },
+      "values": {
+        "none": "None",
+        "required": "Required",
+        "optional": "Optional",
+        "verified": "Verified",
+        "feedback": "Feedback",
+        "registration": "Registration",
+        "survey": "Survey",
+        "quiz": "Quiz",
+        "draft": "Draft",
+        "published": "Published",
+        "archived": "Archived",
+        "active": "Active",
+        "inactive": "Inactive",
+        "open": "Open",
+        "closed": "Closed",
+        "public": "Public",
+        "private": "Private",
+        "student": "Student",
+        "tutor": "Tutor",
+        "admin": "Admin",
+        "staging": "Staging",
+        "production": "Production"
+      },
+      "pending": "Awaiting confirmation",
+      "executing": "Executing...",
+      "jobPending": "Job in progress",
+      "jobAttention": "Check job",
+      "executed": "Completed",
+      "failed": "Failed",
+      "cancelled": "Canceled",
+      "expired": "Expired",
+      "jsonCopied": "JSON details copied.",
+      "actionSuccess": "Action completed.",
+      "tokenCopied": "Token copied to clipboard.",
+      "proposalSuccess": "Proposal completed.",
+      "tokenCreated": "Token created",
+      "copyToken": "Copy activation token",
+      "allowOnce": "Allow this action once?",
+      "requestAgain": "Ask Ops AI to prepare the action again.",
+      "permissionDuration": "Chat permission applies to the same target for 10 minutes.",
+      "details": "Technical details",
+      "copyJson": "Copy JSON details",
+      "copied": "Copied",
+      "copy": "Copy",
+      "allowChat": "Allow in chat",
+      "confirm": "Confirm and run action",
+      "retry": "Try again",
+      "allow": "Allow",
+      "processing": "Processing",
+      "unknownStatus": "Unknown status",
+      "unverified": "The result is unverified. Try again with the same permission.",
+      "yes": "Yes",
+      "no": "No",
+      "number": "{value, number}",
+      "counts": {
+        "questions": "{count, plural, one {# question} other {# questions}}",
+        "chapters": "{count, plural, one {# chapter} other {# chapters}}",
+        "materials": "{count, plural, one {# material} other {# materials}}",
+        "courses": "{count, plural, one {# course} other {# courses}}",
+        "fields": "{count, plural, one {# field} other {# fields}}",
+        "items": "{count, plural, one {# item} other {# items}}"
+      }
+    },
+    "citations": {
+      "toggle": "Toggle references ({count, plural, one {# source} other {# sources}})",
+      "heading": "Sources supplied to the model ({count, plural, one {# reference} other {# references}})",
+      "help": "These sources were supplied as context and may be quoted in the response.",
+      "knowledge": "Knowledge base",
+      "database": "Database",
+      "navigation": "Navigation",
+      "documentation": "Documentation",
+      "relevance": "{score, number, percent}",
+      "collapseExcerpt": "Collapse excerpt",
+      "expandExcerpt": "Show full excerpt",
+      "openPage": "Open page: {url}"
+    },
+    "trace": {
+      "queued": "Queued",
+      "running": "Running",
+      "completed": "Completed",
+      "failed": "Failed",
+      "cancelled": "Canceled",
+      "toggle": "Toggle audit trail",
+      "heading": "Audit trail ({count, plural, one {# step} other {# steps}})",
+      "unknown": "Unknown status",
+      "milliseconds": "{count, number} ms",
+      "seconds": "{count, number} s"
+    },
+    "presetButton": "Presets",
+    "system": {
+      "unauthorized": "Sign in again with your admin account.",
+      "wrongOrigin": "Open the chat from the Zyx admin page.",
+      "invalidInput": "Check your message and try again.",
+      "internalError": "A system error occurred while processing your request.",
+      "requestFailure": "A system error occurred while processing the AI request.",
+      "prepareUi": "Preparing the response display",
+      "knowledgeSearch": "Searching admin knowledge for ''{query}''",
+      "discover": "Checking admin capabilities",
+      "loadSkill": "Loading the admin skill guide",
+      "reviewOperation": "Checking the admin operation",
+      "tokenProposal": "Preparing a proposal for an activation token",
+      "runOperation": "Running action: {name}",
+      "runRead": "Running read-only tool: {name}",
+      "cancelledOrTimedOut": "The request was canceled or timed out.",
+      "cancelled": "The request was canceled.",
+      "emptyMessages": "Enter at least one message.",
+      "historyTooLong": "This conversation contains {count} messages. The limit is {max}.",
+      "messageTooLong": "A message exceeds the {max}-character limit.",
+      "promptTooLong": "This conversation has {count} characters. The limit is {max}.",
+      "analyze": "Analyzing the admin request",
+      "toolBudget": "The tool step limit was reached.",
+      "operationError": "The operation could not be processed.",
+      "failedTool": "Could not run tool {name}.",
+      "finishedTool": "Finished running tool {name}.",
+      "providerError": "The AI service is unavailable. Try again.",
+      "consecutiveToolLimit": "The limit for consecutive tool calls was reached.",
+      "investigationLimit": "The investigation step limit was reached.",
+      "retryEmptyResponse": "The previous response was empty. Answer the last admin request with clear, nonempty text. Explain any discrepancy with earlier findings and search again only if needed.",
+      "synthesis": "Preparing the final answer",
+      "emptyAfterRetry": "The model returned no text after one retry.",
+      "emptyUserText": "Could not prepare an answer. Try sending your last request again.",
+      "emptyResponseError": "The model returned no answer. Try your request again.",
+      "invalidCitation": "Unverified citation: {reference}",
+      "invalidCitationDetail": "Inline marker ''{marker}'' ({reason}) was not found in the sources supplied for run ''{runId}''.",
+      "groundedSynthesis": "{count, plural, one {The answer used # source supplied to the model.} other {The answer used # sources supplied to the model.}}",
+      "clientConnectFailed": "Could not connect to Zyx Ops AI.",
+      "clientStreamUnavailable": "The response stream is unavailable.",
+      "clientInterrupted": "The connection dropped while receiving the response.",
+      "clientCancelled": "Request canceled."
+    },
+    "bridge": {
+      "approvalUnavailable": "The approval result is unavailable.",
+      "approvalTooLarge": "The result is too large. Use a read tool scoped to the target.",
+      "matchingSkills": "Several skills matched. Call load_admin_skill with the exact skillId.",
+      "availableSkills": "Zyx skills are available. Call load_admin_skill with the appropriate skillId.",
+      "discoveryExact": "Schema available for {name}.",
+      "discoveryDomains": "Operation domains available in this session.",
+      "discoveryDomain": "Operations available for the {domain} domain.",
+      "operationUnavailable": "This operation is unavailable in this chat.",
+      "invalidJson": "Arguments must be a valid JSON object.",
+      "invalidArguments": "Invalid arguments: {issues}. Correct the arguments and call use_admin_operation again.",
+      "resultTooLarge": "The result is too large. Request a smaller page or narrow the target.",
+      "readFailed": "The read operation failed.",
+      "readReady": "Data is available.",
+      "prepareFailed": "The action could not be prepared.",
+      "stopped": "The request stopped.",
+      "grantEnded": "Chat permission expired. Prepare a new approval before making changes.",
+      "unverified": "The action is unverified. Read the target again before continuing.",
+      "completedWithGrant": "The action completed with chat permission.",
+      "expiredAuthoringScope": "The authoring scope expired. Retrieve the latest target or run reference.",
+      "proposalTooLarge": "The action details are too large to review. Narrow the changes and prepare the action again.",
+      "operationProposal": "Operation {name}",
+      "allowChanges": "Allow these changes?",
+      "allowOnce": "Allow this action once?",
+      "details": "Change details",
+      "impact": "Impact",
+      "approvalRequired": "Ask the admin to approve the action in chat. The action awaits approval."
+    }
+  },
+  "blogEditorUI": {
+    "thumbnailError": "Thumbnail could not be loaded",
+    "thumbnailRecovery": "Check the URL or upload a new file",
+    "remove": "Remove",
+    "cancel": "Cancel",
+    "save": "Save article",
+    "articleTitle": "Article title (optional)",
+    "titlePlaceholder": "Leave blank if the first line uses '# Title'",
+    "summary": "Summary (optional)",
+    "summaryPlaceholder": "Leave blank to generate a summary",
+    "content": "Content (Markdown)",
+    "write": "Write",
+    "preview": "Preview",
+    "insertMedia": "Insert media",
+    "insertMediaTitle": "Insert an image or video",
+    "uploadFile": "Upload file",
+    "youtubeLink": "YouTube link",
+    "chooseFile": "Choose file",
+    "uploading": "Uploading...",
+    "fileUrl": "File URL (automatic)",
+    "youtubeUrl": "YouTube URL",
+    "caption": "Caption (optional)",
+    "captionPlaceholder": "Media description",
+    "sourceLabel": "Source name (optional)",
+    "sourcePlaceholder": "Example: ITB Official",
+    "sourceLink": "Source link (optional)",
+    "insert": "Insert into editor",
+    "contentPlaceholder": "Write the article in Markdown",
+    "thumbnailPreview": "Thumbnail preview",
+    "previewTitle": "Article title (taken from the first line if blank)",
+    "emptyContent": "Write something in the Write tab to preview it here.",
+    "publication": "Publication settings",
+    "selectStatus": "Select a status",
+    "scheduled": "Scheduled (coming soon)",
+    "selectCategory": "Select a category",
+    "mainThumbnail": "Main thumbnail",
+    "upload": "Upload",
+    "tag": "Tags (press Enter)",
+    "tagPlaceholder": "Add a tag",
+    "previewStatus": "Status {status}"
   }
 }

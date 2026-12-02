@@ -1,4 +1,5 @@
 import { isAuthoredArticle } from "@/lib/materials/article-v5";
+import { canonicalContentPresentation } from "@/lib/materials/content-translations";
 import { articlePartsSchema, collectArticleVisualIds, materializeArticleParts } from "@/lib/materials/article-parts";
 import { authoredDiktatUnitsSchema, materializeAuthoredDiktat, prepareAuthoredDiktatVisuals } from "@/lib/materials/diktat-v4";
 import { createHash } from "node:crypto";
@@ -40,7 +41,7 @@ function mergeIdeaLinks(original: ProductEntity, submitted: ProductEntity) {
 
 function mergeProduct(original: ProductEntity, submitted: ProductEntity): ProductEntity {
   if (original.productType !== submitted.productType) throw new Error("PRODUCT_DRAFT_IDENTITY_CHANGED");
-  const common = { ...original, ideaLinks: mergeIdeaLinks(original, submitted) };
+  const common = { ...original, ideaLinks: mergeIdeaLinks(original, submitted), translations: submitted.translations ?? original.translations };
   switch (original.productType) {
     case "solution_collection":
       if (submitted.productType !== "solution_collection") throw new Error("PRODUCT_DRAFT_IDENTITY_CHANGED");
@@ -59,7 +60,10 @@ function mergeProduct(original: ProductEntity, submitted: ProductEntity): Produc
           ...common,
           title: submitted.title.trim(),
           slug: submitted.slug.trim(),
-          blocks: original.blocks.map((block) => ({ ...block, content: blocks.get(block.id)!.content.trim() })),
+          blocks: original.blocks.map((block) => {
+            const edited = blocks.get(block.id)!;
+            return { ...block, content: edited.content.trim(), translations: edited.translations ?? block.translations };
+          }),
           sections: [],
         });
       }
@@ -82,6 +86,7 @@ function mergeProduct(original: ProductEntity, submitted: ProductEntity): Produc
             return {
               ...originalBlock,
               title: submittedBlock.title?.trim() || undefined,
+              translations: submittedBlock.translations ?? originalBlock.translations,
               blockType: submittedBlock.blockType,
               orderIndex: submittedBlock.orderIndex,
               parts,
@@ -93,6 +98,7 @@ function mergeProduct(original: ProductEntity, submitted: ProductEntity): Produc
             ...originalSection,
             title: submittedSection.title.trim(),
             learningObjective: submittedSection.learningObjective.trim(),
+            translations: submittedSection.translations ?? originalSection.translations,
             parentSectionId: submittedSection.parentSectionId,
             orderIndex: submittedSection.orderIndex,
             blocks: mergedBlocks,
@@ -121,7 +127,10 @@ function mergeProduct(original: ProductEntity, submitted: ProductEntity): Produc
       return productEntitySchema.parse({
         ...common,
         prompt: submitted.prompt.trim(),
-        options: original.options.map((option) => ({ ...option, text: options.get(option.id)!.text.trim(), isCorrect: options.get(option.id)!.isCorrect })),
+        options: original.options.map((option) => {
+          const edited = options.get(option.id)!;
+          return { ...option, text: edited.text.trim(), isCorrect: edited.isCorrect, translations: edited.translations ?? option.translations };
+        }),
         difficulty: submitted.difficulty,
         cognitiveLevel: submitted.cognitiveLevel,
         reasoningPattern: submitted.reasoningPattern.trim(),
@@ -226,5 +235,5 @@ export function finalizeProductBundleDraft(original: ValidProductBundle, draft: 
 }
 
 function productEntityHashForDraft(product: ProductEntity): string {
-  return hash(product);
+  return hash(canonicalContentPresentation(product));
 }

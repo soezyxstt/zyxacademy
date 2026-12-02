@@ -14,8 +14,8 @@ export interface SwipeableDiscussionRowProps {
   onShare: () => void;
   canToggleResolve?: boolean;
   isResolved?: boolean;
-  resolveLabel?: string;
-  reopenLabel?: string;
+  resolveLabel: string;
+  reopenLabel: string;
   onToggleResolve?: () => void;
 }
 
@@ -32,8 +32,8 @@ export function SwipeableDiscussionRow({
   onShare,
   canToggleResolve = false,
   isResolved = false,
-  resolveLabel = "Selesaikan",
-  reopenLabel = "Buka lagi",
+  resolveLabel,
+  reopenLabel,
   onToggleResolve,
 }: SwipeableDiscussionRowProps) {
   const contentRef = useRef<HTMLDivElement>(null);

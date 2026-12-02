@@ -1,3 +1,4 @@
+import { catalogTranslationsSchema, titleTranslationsSchema } from "@/lib/study/presentation";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { recordOfflineChange } from "@/lib/offline/server-events";
 import { z } from "zod";
@@ -22,11 +23,11 @@ async function chapter(id: string, source: Source = db) {
   const [row] = await source.select().from(chapters).where(eq(chapters.id, id)).limit(1);
   if (!row) throw new AdminMcpError("NOT_FOUND"); return row;
 }
-const courseView = (row: typeof courses.$inferSelect) => ({ id: row.id, title: row.title, category: row.category, description: row.description, revision: revisionOf(row) });
-const chapterView = (row: typeof chapters.$inferSelect) => ({ id: row.id, courseId: row.courseId, title: row.title, description: row.description, orderIndex: row.orderIndex, status: row.status, revision: revisionOf(row) });
+const courseView = (row: typeof courses.$inferSelect) => ({ id: row.id, title: row.title, translations: row.translations, category: row.category, description: row.description, revision: revisionOf(row) });
+const chapterView = (row: typeof chapters.$inferSelect) => ({ id: row.id, courseId: row.courseId, title: row.title, translations: row.translations, description: row.description, orderIndex: row.orderIndex, status: row.status, revision: revisionOf(row) });
 function expectRevision(row: unknown, expected: string) { if (revisionOf(row) !== expected) throw new AdminMcpError("REVISION_CONFLICT"); }
-const courseDefinition = z.object({ id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,99}$/), title: z.string().trim().min(1).max(500), category: z.enum(allowedCategories), description: z.string().max(20000).nullable().default(null) }).strict();
-const chapterDefinition = z.object({ title: z.string().trim().min(1).max(500), description: z.string().max(20000).nullable().default(null), orderIndex: z.number().int().min(1).max(100000) }).strict();
+const courseDefinition = z.object({ id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,99}$/), title: z.string().trim().min(1).max(500), category: z.enum(allowedCategories), translations: catalogTranslationsSchema, description: z.string().max(20000).nullable().default(null) }).strict();
+const chapterDefinition = z.object({ translations: catalogTranslationsSchema, title: z.string().trim().min(1).max(500), description: z.string().max(20000).nullable().default(null), orderIndex: z.number().int().min(1).max(100000) }).strict();
 const videoDefinition = z.object({ courseId: adminId, playlistId: adminId, chapterId: adminId.nullable().default(null), title: z.string().trim().min(1).max(500), description: z.string().max(20000).nullable().default(null), videoUrl: z.url().max(2048).refine(v => new URL(v).protocol === "https:"), duration: z.number().int().nonnegative().nullable().default(null), orderIndex: z.number().int().nonnegative().default(0) }).strict();
 export function registerAcademicTools(server: McpServer, principal: McpPrincipal) {
   const { read, write } = adminToolkit(server, principal);
@@ -145,9 +146,9 @@ export function registerAcademicTools(server: McpServer, principal: McpPrincipal
   async function material(id: string, source: Source = db) {
     const [row] = await source.select().from(courseMaterials).where(eq(courseMaterials.id, id)).limit(1); if (!row) throw new AdminMcpError("NOT_FOUND"); return row;
   }
-  const materialView = (row: typeof courseMaterials.$inferSelect) => ({ id: row.id, courseId: row.courseId, title: row.title, type: row.type, subcategory: row.subcategory, year: row.year, chapterIds: row.chapterIds, revision: revisionOf(row) });
+  const materialView = (row: typeof courseMaterials.$inferSelect) => ({ id: row.id, courseId: row.courseId, title: row.title, translations: row.translations, type: row.type, subcategory: row.subcategory, year: row.year, chapterIds: row.chapterIds, revision: revisionOf(row) });
   read("materials.get", "materials:read", z.object({ id: adminId }), "Lihat metadata materi dan revisinya tanpa URL penyimpanan.", async ({ id }) => materialView(await material(id)));
-  write("materials.update_metadata", "materials:write", z.object({ id: adminId, expectedRevision: adminRevision, title: z.string().trim().min(1).max(500), type: z.enum(["materi", "soal", "pembahasan_soal", "materi_kelas", "contoh_soal"]).optional(), subcategory: z.enum(["materi_dosen", "scl", "modul", "ebook", "kuis", "kbf", "tutorial", "uts", "uas", "up", "ltm", "lainnya"]).nullable().optional(), year: z.number().int().min(1900).max(2100).nullable(), chapterIds: z.array(adminId).min(1).max(200) }), "Ubah judul, tahun, dan pengaitan bab tanpa mengubah sumber atau provenance.", async (tx, { id, expectedRevision, ...input }) => {
+  write("materials.update_metadata", "materials:write", z.object({ id: adminId, expectedRevision: adminRevision, translations: titleTranslationsSchema, title: z.string().trim().min(1).max(500), type: z.enum(["materi", "soal", "pembahasan_soal", "materi_kelas", "contoh_soal"]).optional(), subcategory: z.enum(["materi_dosen", "scl", "modul", "ebook", "kuis", "kbf", "tutorial", "uts", "uas", "up", "ltm", "lainnya"]).nullable().optional(), year: z.number().int().min(1900).max(2100).nullable(), chapterIds: z.array(adminId).min(1).max(200) }), "Ubah judul, tahun, dan pengaitan bab tanpa mengubah sumber atau provenance.", async (tx, { id, expectedRevision, ...input }) => {
     const old = await material(id, tx); expectRevision(old, expectedRevision);
     if (new Set(input.chapterIds).size !== input.chapterIds.length) throw new AdminMcpError("DUPLICATE_CHAPTER");
     for (const chapterId of input.chapterIds) if ((await chapter(chapterId, tx)).courseId !== old.courseId) throw new AdminMcpError("CHAPTER_COURSE_MISMATCH");

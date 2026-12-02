@@ -40,7 +40,8 @@ import { PREMIUM_PRICING, parseCoursePricingInput, type CoursePricing } from "@/
 import { getDemoCourseEligibility } from "@/app/(marketing)/demo/demo-data";
 import { courseChapterRevision } from "@/lib/academic/course-chapter-revision";
 import { revalidateChapterPaths } from "@/lib/academic/revalidate-chapter-paths";
-import { isTextDocumentSource, writeCourseTextDocument } from "@/lib/academic/course-text-document";
+import { catalogTranslationsSchema, documentTranslationsSchema, type StudyTranslations } from "@/lib/study/presentation";
+import { isTextDocumentSource, writeCourseTextDocument, writeCourseDocumentTranslation } from "@/lib/academic/course-text-document";
 import { resolveCourseIdentity } from "@/lib/admin/course-identity";
 
 export async function getCourses() {
@@ -159,7 +160,8 @@ export async function saveCourse(
   category: string,
   description: string | null,
   isNew: boolean,
-  pricing?: CoursePricing
+  pricing?: CoursePricing,
+  translations?: StudyTranslations<"title" | "description"> | null,
 ) {
   const { user: admin } = await assertAdmin();
 
@@ -207,6 +209,7 @@ export async function saveCourse(
       description: cleanDesc,
       isNew,
       pricing: validatedPricing,
+      translations: catalogTranslationsSchema.parse(translations),
       actorId: admin.id,
     });
 
@@ -275,13 +278,13 @@ export async function getCourseSettingsData(courseId: string) {
 
   const cleanCourseId = courseId.trim().toLowerCase();
   const canonicalCourse = await db
-      .select({ id: mataKuliah.id, legacyCourseId: mataKuliah.legacyCourseId, title: mataKuliah.title, isDemo: mataKuliah.isDemo, pricingCategory: mataKuliah.pricingCategory, freeStartsAt: mataKuliah.freeStartsAt, freeEndsAt: mataKuliah.freeEndsAt })
+      .select({ id: mataKuliah.id, legacyCourseId: mataKuliah.legacyCourseId, title: mataKuliah.title, translations: mataKuliah.translations, isDemo: mataKuliah.isDemo, pricingCategory: mataKuliah.pricingCategory, freeStartsAt: mataKuliah.freeStartsAt, freeEndsAt: mataKuliah.freeEndsAt })
       .from(mataKuliah)
       .where(and(eq(mataKuliah.status, "active"), or(eq(mataKuliah.id, cleanCourseId), eq(mataKuliah.legacyCourseId, cleanCourseId))))
       .limit(1)
       .then((rows) => rows[0] ?? null);
   const legacyCourse = await db
-      .select({ id: courses.id, title: courses.title, category: courses.category, description: courses.description })
+      .select({ id: courses.id, title: courses.title, translations: courses.translations, category: courses.category, description: courses.description })
       .from(courses)
       .where(eq(courses.id, canonicalCourse?.legacyCourseId ?? canonicalCourse?.id ?? cleanCourseId))
       .limit(1)
@@ -292,6 +295,7 @@ export async function getCourseSettingsData(courseId: string) {
   return {
     id: canonicalCourse?.id ?? legacyCourse!.id,
     title: canonicalCourse?.title ?? legacyCourse!.title,
+    translations: canonicalCourse?.translations ?? legacyCourse?.translations ?? null,
     category: legacyCourse?.category ?? "Umum",
     description: legacyCourse?.description ?? null,
     isDemo: canonicalCourse?.isDemo ?? false,
@@ -393,6 +397,7 @@ export async function getCourseDetailData(courseId: string, includeQuestions = f
     id: string;
     courseId: string;
     title: string;
+    translations?: StudyTranslations<"title" | "description"> | null;
     orderIndex: number;
     description: string | null;
     status: string;
@@ -409,6 +414,7 @@ export async function getCourseDetailData(courseId: string, includeQuestions = f
         id: b.id,
         courseId: canonicalCourseId,
         title: b.title,
+        translations: b.translations ?? legacy?.translations,
         orderIndex: b.orderIndex,
         description: legacy?.description ?? null,
         status: b.status,
@@ -418,7 +424,7 @@ export async function getCourseDetailData(courseId: string, includeQuestions = f
       };
     }), ...unprojectedLegacy.map((ch) => ({
       id: ch.id, courseId: canonicalCourseId, title: ch.title, orderIndex: ch.orderIndex,
-      description: ch.description, status: ch.status, createdAt: ch.createdAt,
+      description: ch.description, translations: ch.translations, status: ch.status, createdAt: ch.createdAt,
       updatedAt: ch.updatedAt, legacyChapterId: ch.id,
     }))];
     chaptersList.sort((a, b) => a.orderIndex - b.orderIndex || a.id.localeCompare(b.id));
@@ -428,7 +434,7 @@ export async function getCourseDetailData(courseId: string, includeQuestions = f
       courseId: canonicalCourseId,
       title: ch.title,
       orderIndex: ch.orderIndex,
-      description: ch.description,
+      description: ch.description, translations: ch.translations,
       status: ch.status,
       createdAt: ch.createdAt,
       updatedAt: ch.updatedAt,
@@ -596,7 +602,8 @@ export async function saveChapter(
   courseId: string,
   title: string,
   orderIndex: number,
-  description?: string | null
+  description?: string | null,
+  translations?: StudyTranslations<"title" | "description"> | null,
 ) {
   const { user: admin } = await assertAdmin();
 
@@ -616,6 +623,7 @@ export async function saveChapter(
       title: cleanTitle,
       orderIndex,
       description: cleanDesc,
+      translations: catalogTranslationsSchema.parse(translations),
       actorId: admin.id,
       append: !id,
     });
@@ -976,6 +984,36 @@ export async function updateArticleContentAction(input: {
   } catch (err: any) {
     console.error("Failed to update article content:", err);
     return { success: false, error: err.message || "Gagal menyimpan konten dokumen" };
+  }
+}
+
+export async function updateDocumentTranslationAction(input: {
+  courseSlug: string;
+  id: string;
+  source: string;
+  translations: StudyTranslations<"title" | "contentMarkdown"> | null;
+  expectedRevision: string;
+}) {
+  await assertAdmin();
+  const parsed = documentTranslationsSchema.safeParse(input.translations);
+  if (!parsed.success || parsed.data === undefined) return { success: false };
+  const identity = await resolveCourseIdentity(input.courseSlug);
+  if (!identity || identity.status !== "active") return { success: false };
+
+  try {
+    const updated = await db.transaction(tx => writeCourseDocumentTranslation(tx, {
+      id: input.id, source: input.source, courseIds: identity.allIds,
+    }, parsed.data ?? null, input.expectedRevision));
+    if (!updated) return { success: false };
+    revalidatePath("/admin/courses");
+    for (const courseId of identity.allIds) {
+      revalidatePath(`/courses/${encodeURIComponent(courseId)}/material`);
+      revalidatePath(`/courses/${encodeURIComponent(courseId)}/material/${encodeURIComponent(input.id)}`);
+    }
+    return { success: true };
+  } catch (error) {
+    console.error("Failed to update document translation:", error);
+    return { success: false };
   }
 }
 

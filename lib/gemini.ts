@@ -154,6 +154,7 @@ function toProviderParts(contents: GenerateContentParams["contents"]): ProviderI
 
 function makeCompatibilityResponse(result: {
   text: string;
+  finishReason: string;
   rawResponse?: unknown;
   usage?: { promptTokens?: number; outputTokens?: number; totalTokens?: number };
 }): any {
@@ -163,6 +164,7 @@ function makeCompatibilityResponse(result: {
   return {
     ...raw,
     text: result.text,
+    finishReason: result.finishReason,
     usageMetadata: {
       ...(raw.usageMetadata && typeof raw.usageMetadata === "object" ? raw.usageMetadata : {}),
       promptTokenCount: result.usage?.promptTokens ?? 0,
@@ -289,15 +291,24 @@ export async function generateContentWithFallback(
 }> {
   if (process.env.MOCK_GEMINI === "true") {
     const contentsString = typeof params.contents === "string" ? params.contents : JSON.stringify(params.contents);
+    const useIndonesian = contentsString.includes("RESPONSE LANGUAGE: Indonesian");
     let mockText = "";
     if (contentsString.includes("Please explain the following concept:")) {
-      mockText = JSON.stringify({
+      mockText = JSON.stringify(useIndonesian ? {
+        analogy: "Bayangkan mobil bergerak lurus dengan kelajuan tetap.",
+        simplification: "Kecepatan menyatakan seberapa cepat dan ke arah mana posisi berubah.",
+        commonMisconception: "Kelajuan hanya menyatakan besar kecepatan.",
+      } : {
         analogy: "Imagine a car driving down the street at a steady pace...",
         simplification: "Velocity is speed with a specific direction.",
         commonMisconception: "Students often confuse velocity with speed, which does not have a direction.",
       });
     } else if (contentsString.includes("Review the student")) {
-      mockText = JSON.stringify({
+      mockText = JSON.stringify(useIndonesian ? {
+        detectedMisconception: "Gaya normal dianggap selalu sama dengan berat.",
+        mathematicalError: "Komponen berat yang tegak lurus bidang belum dihitung.",
+        socraticGuidance: "Ke arah mana gaya normal bekerja? Bagaimana kemiringan bidang memengaruhi komponen berat yang tegak lurus bidang?",
+      } : {
         detectedMisconception: "The student incorrectly assumed that normal force is always equal to gravity, even on an inclined plane.",
         mathematicalError: "Forgot to multiply by cos(theta) in the force balance equation.",
         socraticGuidance: "1. What direction does the normal force act relative to the surface?\n2. How does the weight component perpendicular to the surface change as the angle increases?",

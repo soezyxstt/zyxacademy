@@ -1,4 +1,5 @@
 "use client";
+import { useTranslations } from "@/lib/i18n/client";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useHideMobileBottomNav } from "@/components/navigation";
@@ -6,6 +7,7 @@ import { readPlaygroundHandoff } from "@/lib/coding/playground-handoff";
 import { CodingWorkspace } from "./coding-workspace";
 
 export function Playground({ courseId, learnerId }: { courseId: string; learnerId: string }) {
+  const t = useTranslations("ui.coding");
   useHideMobileBottomNav(true);
   const params = useSearchParams(), handoff = params.get("handoff");
   const [restored, setRestored] = useState<{ learnerId: string; courseId: string; handoff: string | null; code: string; stdin: string } | null>(null);
@@ -18,6 +20,6 @@ export function Playground({ courseId, learnerId }: { courseId: string; learnerI
   }, [courseId, handoff, learnerId]);
   // Server props can change before effects run. Never pass the previous owner's
   // initial code into the new account's draft, even for that first render.
-  if (!restored || restored.learnerId !== learnerId || restored.courseId !== courseId || restored.handoff !== handoff) return <p role="status" className="text-body-sm text-muted-foreground">Memuat Playground...</p>;
+  if (!restored || restored.learnerId !== learnerId || restored.courseId !== courseId || restored.handoff !== handoff) return <p role="status" className="text-body-sm text-muted-foreground">{t("playgroundLoading")}</p>;
   return <div className="space-y-4"><CodingWorkspace key={JSON.stringify([learnerId, courseId, handoff])} courseId={courseId} learnerId={learnerId} draftKey={`playground:${handoff ?? "default"}`} initialCode={restored.code} initialStdin={restored.stdin} interactive /></div>;
 }

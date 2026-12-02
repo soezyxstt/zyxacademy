@@ -9,7 +9,7 @@ let session: { user: { id: string; role: string } } | null = { user: { id: "dail
 mock.module("@/db", () => ({ db: testDb }));
 mock.module("@/lib/db", () => ({ db: testDb }));
 mock.module("@/lib/auth", () => ({ auth: { api: { getSession: async () => session } } }));
-mock.module("next/headers", () => ({ headers: async () => new Headers() }));
+mock.module("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }));
 mock.module("@/lib/auth-secret", () => ({ resolveAuthSecret: () => "daily-test-only-signing-secret-32-characters" }));
 const { GET, POST } = await import("@/app/api/quiz/daily/route");
 afterAll(() => client.close());

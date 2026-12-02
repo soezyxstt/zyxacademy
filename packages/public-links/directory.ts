@@ -8,11 +8,11 @@ export type PublicLink = {
   color: string | null;
 };
 
-export function groupPublicLinks(links: readonly PublicLink[]) {
+export function groupPublicLinks(links: readonly PublicLink[], uncategorizedLabel = "Umum") {
   const groups: { label: string; links: PublicLink[] }[] = [];
   const groupMap = new Map<string, PublicLink[]>();
   for (const link of links) {
-    const label = link.category || "Umum";
+    const label = link.category || uncategorizedLabel;
     const bucket = groupMap.get(label);
     if (bucket) {
       bucket.push(link);

@@ -2,9 +2,11 @@
 
 Status: `ACTIVE`. Implemented and verified with focused local contracts. Remote migrations, deployment and live-service acceptance remain separate.
 
+Use the same workflow to add English to a stored Product. The node-local [Product translation contract](product-bundle-translations.md) shows where to set `translations` or patch `translations.en.<field>` on existing stable IDs. Review the changed text at the returned checksum.
+
 ## Scope
 
-The revision workflow supports Idea V3 and learning Product V3, V4 and V5. It rejects bundles below V3. Assessment authoring remains in its separate workflow. Existing historical records are not deleted or converted by this feature.
+The revision workflow supports Idea V3 and learning Product V3, V4 and V5. Idea V2 supports [English presentation edits](idea-bundle-v3.md#indonesian-and-english-presentation) and keeps its existing profile. Assessment authoring remains in its separate workflow. Existing historical records are not deleted or converted by this feature.
 
 Each editable artifact retains its existing single-chapter scope. A release can combine scoped artifacts within the same canonical course. It does not move content between courses or silently reinterpret a multi-chapter archive as one chapter.
 

@@ -27,6 +27,7 @@ export function useMonitoringUi() {
     theme,
     colors: nativeColors[theme],
     t: (id: string, en: string) => locale === "id" ? id : en,
+    compactNumber: (value: number) => new Intl.NumberFormat(language, { notation: "compact", maximumFractionDigits: 1 }).format(value),
     n: (value: number) => new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(value),
     date: (value: string | number, short = false) => {
       const timestamp = new Date(value);
@@ -314,7 +315,7 @@ export function TrendChart({ points, series, empty, stacked, secondary, seriesCo
   points: ChartPoint[]; series: string[]; empty: string; stacked?: boolean; secondary?: boolean;
   seriesColors?: string[]; webAnalytics?: boolean;
 }) {
-  const { colors, n, t } = useMonitoringUi();
+  const { colors, n, t, compactNumber } = useMonitoringUi();
   const [selected, setSelected] = useState<number>();
   const [measuredWidth, setMeasuredWidth] = useState(340);
   const palette = seriesColors ?? (webAnalytics
@@ -365,7 +366,7 @@ export function TrendChart({ points, series, empty, stacked, secondary, seriesCo
           stroke={colors.border} opacity={webAnalytics ? 0.5 : 1} strokeDasharray="3 3" />)}
         {numericTicks.map(value => <SvgText key={value} x={left - 5} y={y(value) + 4} textAnchor="end"
           fill={colors.mutedForeground} fontSize={webAnalytics ? 12 : 10}>
-          {value >= 1000 ? `${webAnalytics ? (value / 1000).toFixed(1) : n(value / 1000)}k` : webAnalytics ? value : n(value)}
+          {compactNumber(value)}
         </SvgText>)}
         {dateTicks.map(({ index, x }) => <SvgText key={index} x={x} y={webAnalytics ? 194 : 188}
           textAnchor={webAnalytics || points.length === 1 ? "middle" : index === 0 ? "start" : index === points.length - 1 ? "end" : "middle"}

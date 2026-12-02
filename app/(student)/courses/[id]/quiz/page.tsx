@@ -1,3 +1,4 @@
+import { localizedAssessmentTitle } from "@/lib/asesmen/english";
 import { StudentQuizListView } from "@/components/course/student-quiz-list-view";
 import { Suspense } from "react";
 import type { Metadata } from "next";
@@ -15,7 +16,7 @@ import { getCourse, getStudentCourseAccess, getStudentVisibleCourseQuizzes, isFr
 import { validatedQuizScope, canAccessStudentQuizTemplate } from "@/lib/quiz/student-access";
 import { getAuthSession } from "@/lib/auth-session";
 import { TranslatedText } from "@/components/i18n/translated-text";
-import { getTranslations } from "@/lib/i18n/server";
+import { getAppLocale, getTranslations } from "@/lib/i18n/server";
 
 type QuizAccessFilter = "all" | "free" | "premium";
 
@@ -47,13 +48,14 @@ async function CourseQuizListContent({
   // The server-side catalog returns all published course quizzes so students can see
   // the full curriculum. Templates outside free chapters are marked locked on the client.
   // Calls getStudentVisibleCourseQuizzes(id) with studentId scoping.
-  const [studentAccess, templates, attempts] = await Promise.all([
+  const [studentAccess, templates, attempts, locale] = await Promise.all([
     getStudentCourseAccess(studentId, id),
     getStudentVisibleCourseQuizzes(id, studentId),
     db
       .select({ id: studentQuizAttempts.id, templateId: studentQuizAttempts.templateId, status: studentQuizAttempts.status, score: studentQuizAttempts.score })
       .from(studentQuizAttempts)
       .where(eq(studentQuizAttempts.studentId, studentId)),
+    getAppLocale(),
   ]);
 
   const accessTier = studentAccess?.hasFullContentAccess ? "standard" : studentAccess ? studentAccess.tier : ("anonymous" as const);
@@ -94,7 +96,9 @@ async function CourseQuizListContent({
         hasFullContentAccess={hasFullContentAccess}
         accessTier={accessTier}
         freeEligibleTemplateIds={freeEligibleTemplateIds}
-        templates={filteredTemplates}
+        templates={filteredTemplates.map(({ titleEn, ...template }) => ({
+          ...template, title: localizedAssessmentTitle(template.title, titleEn, locale),
+        }))}
         attempts={attempts.map(({id,templateId,status,score}) => ({id,templateId,status,score}))}
       />
     </Reveal>

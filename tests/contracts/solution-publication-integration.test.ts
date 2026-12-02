@@ -8,6 +8,8 @@ import * as schema from "@/db/schema";
 import { solutionCollectionFixture as collection } from "@/app/visual-fixtures/solution-collection/fixture";
 import { computeProductBundleChecksum, deterministicProductSerialization, parseProductBundle } from "@/lib/bundle/product-validator";
 import { solutionItemHash } from "@/lib/solutions/review-contract";
+import { localizeContentPresentation } from "@/lib/materials/content-translations";
+import { solutionCollectionSchema } from "@/lib/materials/solution-collection";
 
 // Isolated in-process PostgreSQL and memory objects. No application credentials are used.
 const { client } = await createPostgresTestDb();
@@ -40,6 +42,8 @@ mock.module("@/lib/auth", () => ({ auth: { api: { getSession: async () => ({ use
 const { stageProductBundle, getProductBundleImport, discardProductBundleDraft } = await import("@/lib/bundle/product-staging");
 const { publishProductBundle, withdrawProductBundle } = await import("@/lib/bundle/product-publication");
 const { getSolutionCollectionReviewContext, reviewSolutionCollection } = await import("@/lib/solutions/review");
+const { getPublishedSolutionCollection } = await import("@/lib/solutions/repository");
+const revisions = await import("@/lib/authoring/revision-service");
 const { evaluateProductBundleQualityPolicy } = await import("@/lib/bundle/product-review-gate");
 const { provisionPenggunaForNewUser } = await import("@/lib/auth/authorization");
 const solutionRoute = await import("@/app/api/admin/bundles/product/[id]/solution-review/route");
@@ -195,10 +199,36 @@ test("V5 authorization and lifecycle: active session, revocation, transaction bo
   expect((await testDb.select().from(schema.solutionCollections))[0].status).toBe("published");
   await testDb.update(schema.imporBundle).set({ sourceUriOrKey: scope.sourceUriOrKey }).where(eq(schema.imporBundle.id, staged.importId));
   expect((await withdrawalRoute.POST(new Request("https://example.test/withdraw", { method: "POST" }), routeContext)).status).toBe(409);
-  const withdrawn = await withdrawalRoute.POST(new Request("https://example.test/withdraw", { method: "POST", body: JSON.stringify({ expectedRevision: context.revision }) }), routeContext);
+
+  const fork = await revisions.createRevisionDraft({ actorId: "admin", kind: "product", baseImportId: staged.importId, expectedRevision: context.revision });
+  const item = context.collection.items[0];
+  const patched = await revisions.patchRevisionDraft({ actorId: "admin", kind: "product", importId: fork.importId, expectedRevision: fork.revision, operations: [
+    { op: "set", target: { entityType: "solution_collection", entityId: context.productId }, field: "translations.en.title", value: "Triangle problems" },
+    { op: "set", target: { entityType: "solution_collection", entityId: context.productId, itemId: item.id }, field: `steps[${item.steps[0].id}].translations.en.reasonMarkdown`, value: "Use the base and perpendicular height." },
+  ] });
+  const candidate = await getSolutionCollectionReviewContext({ importId: patched.importId, reviewerId: "admin", expectedRevision: patched.revision });
+  expect(candidate.translations).toEqual({ en: { title: "Triangle problems" } });
+  expect(candidate.itemHashes[0].itemHash).not.toBe(approvedItems[0].itemHash);
+  const approval = { decision: "approved", expectedReviewVersion: candidate.reviewVersion, items: approvedItems };
+  const reviewTarget = { actorId: "admin", kind: "product" as const, importId: patched.importId, expectedRevision: patched.revision };
+  await expect(revisions.reviewRevisionDraft({ ...reviewTarget, evidence: approval })).rejects.toThrow("PRODUCT_V5_REVIEW_STALE");
+  await revisions.reviewRevisionDraft({ ...reviewTarget, evidence: { ...approval, items: approvedItems.map((decision, index) => ({ ...decision, itemHash: candidate.itemHashes[index].itemHash })) } });
+  const release = { actorId: "admin", entries: [{ importId: patched.importId, expectedRevision: patched.revision }] };
+  const plan = await revisions.planRevisionRelease(release);
+  expect(plan.blockers).toEqual([]);
+  expect((await revisions.publishRevisionRelease({ ...release, expectedPlanHash: plan.planHash })).published).toBe(true);
+  const rows = await testDb.select().from(schema.solutionCollections);
+  expect(rows).toContainEqual(expect.objectContaining({ productId: context.productId, version: 1, status: "withdrawn" }));
+  const translatedRow = rows.find(row => row.status === "published")!;
+  expect(translatedRow).toMatchObject({ productId: context.productId, version: 2, title: collection.title, translations: { en: { title: "Triangle problems" } } });
+  expect(localizeContentPresentation(solutionCollectionSchema.parse(translatedRow.content), "en").items[0].steps[0]).toMatchObject({ id: item.steps[0].id, reasonMarkdown: "Use the base and perpendicular height." });
+  const learnerRead = await getPublishedSolutionCollection({ courseId: collection.course.id, collectionId: context.productId, userId: "admin", locale: "en" });
+  expect(learnerRead).toMatchObject({ id: translatedRow.id, version: 2, collection: { id: context.productId, title: "Triangle problems" } });
+
+  const withdrawn = await withdrawalRoute.POST(new Request("https://example.test/withdraw", { method: "POST", body: JSON.stringify({ expectedRevision: patched.revision }) }), { params: Promise.resolve({ id: patched.importId }) });
   expect(withdrawn.status).toBe(200);
   expect((await withdrawn.json()).result.vectorJobCount).toBe(0);
-  expect((await testDb.select().from(schema.solutionCollections))[0].status).toBe("withdrawn");
+  expect((await testDb.select().from(schema.solutionCollections)).every(row => row.status === "withdrawn")).toBe(true);
   expect((await withdrawProductBundle({ importId: staged.importId, withdrawnBy: "admin", expectedRevision: context.revision })).withdrawn).toBe(false);
   await expect(discardProductBundleDraft({ importId: staged.importId, actorId: "admin" })).rejects.toThrow("PRODUCT_BUNDLE_DRAFT_REQUIRED");
   expect((await testDb.select().from(schema.auditMutasi)).some(row => (row.afterSnapshot as any)?.review?.items?.length === 1)).toBe(true);

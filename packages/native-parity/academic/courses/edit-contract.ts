@@ -1,3 +1,4 @@
+import type { StudyTranslations } from "@/lib/study/presentation";
 import type { CourseMaterialSubcategory, MaterialLevel1Category } from "../../../../lib/course-materials";
 import type { CoursePricingCategory } from "../../../academic/course-pricing";
 
@@ -66,12 +67,14 @@ export type AdminVideoRemover = (courseId: string, playlistId: string, videoId?:
 
 export type AdminFlashcardStatus = "draft" | "published" | "retired";
 export type AdminFlashcardSetDraft = {
+  translations?: StudyTranslations<"title"> | null;
   title: string;
   chapterId: string | null;
   status: AdminFlashcardStatus;
   expectedRevision: string | null;
 };
 export type AdminFlashcardDraft = {
+  translations?: StudyTranslations<"front" | "back" | "explanation"> | null;
   front: string;
   back: string;
   explanation: string | null;

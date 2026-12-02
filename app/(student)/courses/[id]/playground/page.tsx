@@ -5,6 +5,7 @@ import { Code2 } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { resolveCourseAccess } from "@/lib/student/course-access";
 import { CoursePageShell } from "@/components/course/course-page-shell";
+import { TranslatedText } from "@/components/i18n/translated-text";
 import { Playground } from "@/components/coding/playground";
 
 export default async function PlaygroundPage({ params }: { params: Promise<{ id: string }> }) {
@@ -13,5 +14,5 @@ export default async function PlaygroundPage({ params }: { params: Promise<{ id:
   if (!session?.user?.id) redirect(`/sign-in?next=${encodeURIComponent(`/courses/${id}/playground`)}`);
   const access = await resolveCourseAccess({ courseId: id, userId: session.user.id });
   if (!access.hasCourseAccess) notFound();
-  return <CoursePageShell title="Playground Python" icon={Code2}><div data-plain-canvas><Suspense fallback={<p role="status">Memuat Playground...</p>}><Playground courseId={access.canonicalCourseId ?? id} learnerId={session.user.id} /></Suspense></div></CoursePageShell>;
+  return <CoursePageShell title={<TranslatedText namespace="studentCourse" messageKey="playgroundRoute.title" />} icon={Code2}><div data-plain-canvas><Suspense fallback={<p role="status"><TranslatedText namespace="studentCourse" messageKey="playgroundRoute.loading" /></p>}><Playground courseId={access.canonicalCourseId ?? id} learnerId={session.user.id} /></Suspense></div></CoursePageShell>;
 }

@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, mock } from "bun:test";
+import { createTranslator } from "next-intl";
+import adminOpsEn from "@/messages/en/adminOps.json";
 mock.module("server-only", () => ({}));
 import {
   OPS_FOLLOWUPS_CLOSE,
@@ -152,6 +154,19 @@ describe("Ops AI deterministic follow-ups parser and validator", () => {
 });
 
 describe("Dynamic deterministic Ops AI presets", () => {
+  it("localizes course labels and prompts while preserving preset IDs and modes", () => {
+    const t = createTranslator({ locale: "en", namespace: "adminOps.opsAi.presets", messages: { adminOps: adminOpsEn } });
+    const input = { pathname: "/admin/courses/ma1101/materials", mode: "ask" } as const;
+    const original = resolveDynamicOpsPresets(input);
+    const localized = resolveDynamicOpsPresets(input, t);
+
+    expect(localized.presets.map(({ id, category, recommendedMode }) => ({ id, category, recommendedMode })))
+      .toEqual(original.presets.map(({ id, category, recommendedMode }) => ({ id, category, recommendedMode })));
+    expect(localized.pageLabel).toBe("Materials for ma1101");
+    expect(localized.presets[0]?.label).toBe("Audit materials and chapters for ma1101");
+    expect(localized.presets[0]?.prompt).toContain("course 'ma1101'");
+  });
+
   const routes = [
     "/admin/forms",
     "/admin/courses/matematika-1a",

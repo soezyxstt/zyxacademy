@@ -1372,6 +1372,7 @@ export const pkaAnnouncements = pgTable("pka_announcements", {
   id: text("id").primaryKey(),
   title: text("title").notNull(),
   body: text("body").notNull(),
+  translations: jsonb("translations").$type<import("@/packages/academic/pka-announcement-edit").PkaAnnouncementTranslations>(),
   createdBy: text("created_by")
     .notNull()
     .references(() => user.id),

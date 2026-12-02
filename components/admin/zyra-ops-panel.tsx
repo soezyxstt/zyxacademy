@@ -23,6 +23,10 @@ export function ZyraOpsPanel() {
   }
   if (!metrics) return <ZyraOpsSkeleton />;
 
+  const formatCount = (value: number | null) => value === null
+    ? t("zyraOps.noNumber")
+    : t("zyraOps.number", { value });
+
   return (
     <section className="space-y-4 border-y border-border py-6" aria-labelledby="zyra-ops-title">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -44,8 +48,8 @@ export function ZyraOpsPanel() {
             {metrics.alerts.map((alert) => (
               <li key={alert.dedupKey} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-l-2 border-status-warning pl-3 text-body-sm">
                 <span className={alert.severity === "critical" ? "font-semibold text-status-error" : "font-semibold text-status-warning"}>{alert.code}</span>
-                <span className="text-muted-foreground">rollback: {alert.rollbackFlag}</span>
-                <span className="text-body-xs text-muted-foreground">runbook: {alert.runbook}</span>
+                {alert.rollbackFlag && <span className="text-muted-foreground">{t("zyraOps.rollbackFlag", { flag: alert.rollbackFlag })}</span>}
+                <span className="text-body-xs text-muted-foreground">{t("zyraOps.runbook", { runbook: alert.runbook })}</span>
               </li>
             ))}
           </ul>
@@ -84,7 +88,7 @@ export function ZyraOpsPanel() {
             <caption className="sr-only">{t("zyraOps.table")}</caption>
             <thead>
               <tr className="border-b border-border text-left">
-                <th className="px-3 py-1.5 font-semibold">Model</th>
+                <th className="px-3 py-1.5 font-semibold">{t("zyraOps.model")}</th>
                 <th className="px-3 py-1.5 font-semibold">{t("zyraOps.perProject")}</th>
                 <th className="px-3 py-1.5 font-semibold">{t("zyraOps.ceiling")}</th>
                 <th className="px-3 py-1.5 font-semibold">{t("zyraOps.committed")}</th>
@@ -98,12 +102,12 @@ export function ZyraOpsPanel() {
               {metrics.capacity.modelPools.map((pool) => (
                 <tr key={pool.model} className="border-b border-border/60">
                   <td className="px-3 py-1.5 font-mono text-body-xs">{pool.model}</td>
-                  <td className="px-3 py-1.5 tabular-nums">{pool.configuredPerProjectRpd ?? "N/A"}</td>
-                  <td className="px-3 py-1.5 tabular-nums">{pool.configuredUsableRpd ?? "N/A"}</td>
-                  <td className="px-3 py-1.5 tabular-nums">{pool.zyxCommittedRequests}</td>
-                  <td className="px-3 py-1.5 tabular-nums">{pool.activeReservations}</td>
-                  <td className="px-3 py-1.5 tabular-nums">{pool.safetyReserveRpd ?? "N/A"}</td>
-                  <td className="px-3 py-1.5 tabular-nums">{pool.usableRemainingRpd ?? "N/A"}</td>
+                  <td className="px-3 py-1.5 tabular-nums">{formatCount(pool.configuredPerProjectRpd)}</td>
+                  <td className="px-3 py-1.5 tabular-nums">{formatCount(pool.configuredUsableRpd)}</td>
+                  <td className="px-3 py-1.5 tabular-nums">{formatCount(pool.zyxCommittedRequests)}</td>
+                  <td className="px-3 py-1.5 tabular-nums">{formatCount(pool.activeReservations)}</td>
+                  <td className="px-3 py-1.5 tabular-nums">{formatCount(pool.safetyReserveRpd)}</td>
+                  <td className="px-3 py-1.5 tabular-nums">{formatCount(pool.usableRemainingRpd)}</td>
                 </tr>
               ))}
             </tbody>
@@ -125,19 +129,19 @@ export function ZyraOpsPanel() {
                     </span>
                     <div className="shrink-0 text-right tabular-nums">
                       <span className="block text-body-sm font-semibold text-foreground">
-                        {pool.usableRemainingRpd}
+                        {formatCount(pool.usableRemainingRpd)}
                       </span>
                       <span className="block text-body-2xs text-muted-foreground">
-                        Usable remaining
+                        {t("zyraOps.remaining")}
                       </span>
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-body-xs tabular-nums text-muted-foreground">
-                    <span>Per project: {pool.configuredPerProjectRpd}</span>
-                    <span>Zyx usable ceiling: {pool.configuredUsableRpd}</span>
-                    <span>Committed: {pool.zyxCommittedRequests}</span>
-                    <span>Active: {pool.activeReservations}</span>
-                    <span>Reserve: {pool.safetyReserveRpd}</span>
+                    <span>{t("zyraOps.perProject")}: {formatCount(pool.configuredPerProjectRpd)}</span>
+                    <span>{t("zyraOps.ceiling")}: {formatCount(pool.configuredUsableRpd)}</span>
+                    <span>{t("zyraOps.committed")}: {formatCount(pool.zyxCommittedRequests)}</span>
+                    <span>{t("zyraOps.active")}: {formatCount(pool.activeReservations)}</span>
+                    <span>{t("zyraOps.reserve")}: {formatCount(pool.safetyReserveRpd)}</span>
                   </div>
                 </li>
               ))}

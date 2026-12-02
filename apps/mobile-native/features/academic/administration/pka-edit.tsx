@@ -3,11 +3,13 @@ import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import {
   pkaAnnouncementBodyLimit, pkaAnnouncementTitleLimit, validatePkaAnnouncementText,
+  pkaAnnouncementLanguages, pkaAnnouncementTranslationDraft, presentPkaAnnouncement,
   type PkaAnnouncementEdit, type PkaAnnouncementRevision,
 } from "../../../../../packages/academic/pka-announcement-edit";
 import type { AcademicTransport } from "../client";
 import { savePkaAnnouncement } from "./pka-edit-client";
-import { Action, CourseDialog, Field, Ink, SaveButtons, layout } from "./ui";
+import { Action, CourseDialog, Field, Ink, Picker, SaveButtons, layout } from "./ui";
+import { useAcademicCopy } from "../locale";
 
 type Pending = { draft: PkaAnnouncementEdit; requestId: string };
 
@@ -19,9 +21,14 @@ export function PkaAnnouncementEditor({ id, initial, transport, cancel, saved }:
   id: string; initial: PkaAnnouncementRevision; transport: AcademicTransport;
   cancel(): void; saved(): void;
 }) {
+  const localize = useAcademicCopy();
   const recovered = pendingEdits.get(transport)?.get(id);
+  const translations = recovered?.draft.translations === undefined ? initial.translations : recovered.draft.translations;
   const [title, setTitle] = useState(recovered?.draft.title ?? initial.title);
   const [body, setBody] = useState(recovered?.draft.body ?? initial.body);
+  const [titleEn, setTitleEn] = useState(translations?.en.title ?? "");
+  const [bodyEn, setBodyEn] = useState(translations?.en.body ?? "");
+  const [language, setLanguage] = useState<"id" | "en">("id");
   const [revision, setRevision] = useState(recovered?.draft.expectedRevision ?? initial.revision);
   const [conflict, setConflict] = useState<PkaAnnouncementRevision>();
   const [uncertain, setUncertain] = useState<Pending | undefined>(recovered);
@@ -58,10 +65,10 @@ export function PkaAnnouncementEditor({ id, initial, transport, cancel, saved }:
       switch (result.status) {
         case "saved": saved(); break;
         case "conflict": setConflict(result.announcement); break;
-        case "invalid": setError("Periksa judul dan isi pengumuman."); break;
-        case "missing": setError("Pengumuman tidak ditemukan."); break;
-        case "denied": setError("Akses admin diperlukan. Periksa sesi Anda."); break;
-        case "request_conflict": setError("Identitas permintaan telah digunakan. Muat ulang pengumuman."); break;
+        case "invalid": setError(localize("Periksa judul dan isi pengumuman.", "Check the announcement title and message.")); break;
+        case "missing": setError(localize("Pengumuman tidak ditemukan.", "Announcement not found.")); break;
+        case "denied": setError(localize("Akses admin diperlukan. Periksa sesi Anda.", "Admin access is required. Check your session.")); break;
+        case "request_conflict": setError(localize("Identitas permintaan telah digunakan. Muat ulang pengumuman.", "This request ID has already been used. Reload the announcement.")); break;
       }
     }).catch(() => {
       if (!active.signal.aborted) setUncertain(pending);
@@ -72,32 +79,36 @@ export function PkaAnnouncementEditor({ id, initial, transport, cancel, saved }:
   }
 
   function start() {
-    const draft = { title: title.trim(), body: body.trim(), expectedRevision: revision };
+    const draft = { title: title.trim(), body: body.trim(), translations: pkaAnnouncementTranslationDraft(titleEn, bodyEn), expectedRevision: revision };
     const errorMessage = validatePkaAnnouncementText(draft);
     if (errorMessage) { setError(errorMessage); return; }
     submit({ draft, requestId: randomUUID() });
   }
 
-  return <CourseDialog title="Edit pengumuman PKA" onClose={cancel} dismissDisabled={busy}>
-    <Field label="Judul pengumuman" value={title} maxLength={pkaAnnouncementTitleLimit} editable={!busy && !uncertain}
-      onChangeText={(value) => { setTitle(value); setError(""); }} testID="academic-live-pka-edit-title" />
-    <Field label="Isi pengumuman" value={body} maxLength={pkaAnnouncementBodyLimit} multiline editable={!busy && !uncertain}
-      onChangeText={(value) => { setBody(value); setError(""); }} />
+  return <CourseDialog title={localize("Edit pengumuman PKA", "Edit PKA announcement")} onClose={cancel} dismissDisabled={busy}>
+    <Picker label={localize("Bahasa konten", "Content language")} options={pkaAnnouncementLanguages} selected={language}
+      onSelect={value => setLanguage(value === "en" ? "en" : "id")} disabled={busy || Boolean(uncertain)} compact />
+    <Field label={localize("Judul pengumuman", "Announcement title")} value={language === "en" ? titleEn : title}
+      maxLength={pkaAnnouncementTitleLimit} editable={!busy && !uncertain}
+      onChangeText={value => { (language === "en" ? setTitleEn : setTitle)(value); setError(""); }} testID="academic-live-pka-edit-title" />
+    <Field label={localize("Isi pengumuman", "Announcement message")} value={language === "en" ? bodyEn : body}
+      maxLength={pkaAnnouncementBodyLimit} multiline editable={!busy && !uncertain}
+      onChangeText={value => { (language === "en" ? setBodyEn : setBody)(value); setError(""); }} />
     {error ? <View accessibilityLiveRegion="assertive"><Ink tone="error">{error}</Ink></View> : null}
     {conflict ? <View style={layout.group} accessibilityLiveRegion="assertive">
-      <Ink tone="error">Pengumuman sudah diubah. Tinjau teks terbaru sebelum menyimpan.</Ink>
-      <Ink kind="strong">{conflict.title}</Ink>
-      <Ink>{conflict.body}</Ink>
+      <Ink tone="error">{localize("Pengumuman sudah diubah. Tinjau teks terbaru sebelum menyimpan.", "The announcement has changed. Review the latest text before saving.")}</Ink>
+      <Ink kind="strong">{presentPkaAnnouncement(conflict, language).title}</Ink>
+      <Ink>{presentPkaAnnouncement(conflict, language).body}</Ink>
       <View style={layout.row}>
-        <Action label="Gunakan revisi terbaru" onPress={() => { setRevision(conflict.revision); setConflict(undefined); }} />
-        <Action label="Batal" onPress={cancel} />
+        <Action label={localize("Gunakan revisi terbaru", "Use latest revision")} onPress={() => { setRevision(conflict.revision); setConflict(undefined); }} />
+        <Action label={localize("Batal", "Cancel")} onPress={cancel} />
       </View>
     </View> : null}
     {uncertain ? <View style={layout.group} accessibilityLiveRegion="assertive">
-      <Ink>Hasil penyimpanan belum diketahui.</Ink>
+      <Ink>{localize("Hasil penyimpanan belum diketahui.", "The save has yet to be confirmed.")}</Ink>
       <View style={layout.row}>
-        <Action label="Periksa dengan percobaan ulang" onPress={() => submit(uncertain)} disabled={busy} />
-        <Action label="Tutup" onPress={cancel} disabled={busy} />
+        <Action label={localize("Periksa dengan percobaan ulang", "Retry to check status")} onPress={() => submit(uncertain)} disabled={busy} />
+        <Action label={localize("Tutup", "Close")} onPress={cancel} disabled={busy} />
       </View>
     </View> : null}
     {!conflict && !uncertain ? <SaveButtons onSave={start} onCancel={cancel} busy={busy} /> : null}

@@ -25,13 +25,13 @@ test("restores a device theme and controls the same haptic preference across she
   preferences.setTheme("system");
   preferences.setHaptics(false);
   preferences.setHaptics(false);
-  expect(preferences.getSnapshot()).toEqual({ theme: "system", haptics: false, appearance: DEFAULT_APPEARANCE_PREFERENCES });
+  expect(preferences.getSnapshot()).toEqual({ theme: "system", haptics: false, appearance: DEFAULT_APPEARANCE_PREFERENCES, locale: null });
   expect(updates).toBe(2);
   expect(applied).toEqual(["dark", "auto"]);
   stop();
   preferences.setTheme("light");
   expect(updates).toBe(2);
-  expect(createDevicePreferences(adapters).getSnapshot()).toEqual({ theme: "light", haptics: false, appearance: DEFAULT_APPEARANCE_PREFERENCES });
+  expect(createDevicePreferences(adapters).getSnapshot()).toEqual({ theme: "light", haptics: false, appearance: DEFAULT_APPEARANCE_PREFERENCES, locale: null });
 });
 
 test("falls back to system appearance for unreadable or invalid storage and still honors current changes", () => {
@@ -46,7 +46,7 @@ test("falls back to system appearance for unreadable or invalid storage and stil
   const preferences = createDevicePreferences(adapters);
   preferences.applyTheme();
   preferences.setTheme("dark");
-  expect(preferences.getSnapshot()).toEqual({ theme: "dark", haptics: true, appearance: DEFAULT_APPEARANCE_PREFERENCES });
+  expect(preferences.getSnapshot()).toEqual({ theme: "dark", haptics: true, appearance: DEFAULT_APPEARANCE_PREFERENCES, locale: null });
   expect(applied).toEqual(["auto", "dark"]);
   const unreadable = createDevicePreferences({ ...adapters, readTheme: () => { throw new Error("unreadable"); } });
   expect(unreadable.getSnapshot().theme).toBe("system");
@@ -65,10 +65,10 @@ test("uses only the active account and session locale, then the offline or devic
   expect(nativeUiLocale({ status: "unavailable" }, context, "id")).toBe("id");
 });
 
-test("device theme and haptics are local operations", () => {
+test("device language, theme and haptics are local operations", () => {
   const entry = operationsCatalog.find(item => item.source === "apps/mobile-native/device/preferences.ts");
   expect(entry?.status).toBe("excluded");
-  expect(entry?.actions).toEqual(["setTheme", "setHaptics", "setAppearance", "restoreDisplay"]);
+  expect(entry?.actions).toEqual(["setLocale", "setTheme", "setHaptics", "setAppearance", "restoreDisplay"]);
   expect(entry?.tools).toEqual([]);
 });
 
@@ -84,7 +84,22 @@ test("device appearance survives a remount and display reset preserves alerts an
   const restored = createDevicePreferences(adapters);
   expect(restored.getSnapshot().appearance).toEqual(initial.getSnapshot().appearance);
   restored.restoreDisplay();
-  expect(restored.getSnapshot()).toEqual({ theme: "system", haptics: false, appearance: { ...DEFAULT_APPEARANCE_PREFERENCES, toastPosition: "bottom-left" } });
+  expect(restored.getSnapshot()).toEqual({ theme: "system", haptics: false, locale: null,
+    appearance: { ...DEFAULT_APPEARANCE_PREFERENCES, toastPosition: "bottom-left" } });
+});
+
+test("guest language survives a new device preferences instance and display reset", () => {
+  let locale: string | null = null;
+  const preferences = () => createDevicePreferences({
+    readTheme: () => "system", saveTheme() {}, applyAppearance() {}, readHaptics: () => true, saveHaptics() {},
+    readLocale: () => locale, saveLocale: next => { locale = next; },
+  });
+  preferences().setLocale("en");
+  const restored = preferences();
+  restored.restoreDisplay();
+  expect(restored.getSnapshot().locale).toBe("en");
+  locale = "unsupported";
+  expect(preferences().getSnapshot().locale).toBeNull();
 });
 
 test("native reading type and spacing use the exact web preference scales and reset semantics", async () => {

@@ -1,3 +1,5 @@
+import { studyMarkdown } from "@/lib/study/presentation";
+import { getAppLocale } from "@/lib/i18n/server";
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
@@ -57,8 +59,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Anda belum terdaftar pada mata kuliah ini." }, { status: 403 });
     }
 
-    const answer = formativeAnswerForReveal(resolved.context.formativeCheck);
-    const explanation = resolved.context.formativeCheck.explanation;
+    const locale = await getAppLocale();
+    const formativeCheck = resolved.context.formativeCheck;
+    const answer = formativeAnswerForReveal({
+      ...formativeCheck,
+      options: formativeCheck.options?.map(option => ({
+        ...option,
+        text: studyMarkdown(locale, option.text, option.translations, "text"),
+      })),
+    });
+    const explanation = studyMarkdown(locale, formativeCheck.explanation, formativeCheck.translations, "explanation");
     const visualAccess = Object.fromEntries(([ ["answer", answer], ["explanation", explanation] ] as const).flatMap(([field, text]) => interactiveDocumentsInMarkdown(text).length ? [[field, mintInteractiveDocumentGrant({ userId: session.user.id, ...parsed.data, field }, process.env.BETTER_AUTH_SECRET ?? "")]] : []));
     return NextResponse.json({ answer, explanation, visualAccess }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {

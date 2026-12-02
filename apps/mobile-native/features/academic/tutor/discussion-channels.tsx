@@ -8,6 +8,7 @@ import { Button } from "../../../components/Button";
 import { Input } from "../../../components/Input";
 import { useProtectedInteraction } from "../../../routing/protected-interaction";
 import { Label, Row, tutorLayout, type TutorTheme } from "./ui";
+import { useAcademicCopy } from "../locale";
 
 type Props = {
   active: boolean; client: TutorDiscussionWorkspaceClient; courseId?: string; theme: TutorTheme; selected?: DiscussionChannelMetadata;
@@ -15,6 +16,7 @@ type Props = {
 };
 
 export function TutorDiscussionChannels({ active, client, courseId, theme, selected, choose, create }: Props) {
+  const localize = useAcademicCopy();
   const { canInteract, suspended } = useProtectedInteraction();
   const [page, setPage] = useState<DiscussionPage<DiscussionChannelMetadata>>();
   const [open, setOpen] = useState(false);
@@ -76,23 +78,23 @@ export function TutorDiscussionChannels({ active, client, courseId, theme, selec
       setPage(current => current && { ...current, items: current.items.map(item => item.id === channel.id ? updated : item) });
       apply.current(updated);
     } catch {
-      if (!controller.signal.aborted) setMuteError("Pengaturan kanal belum terkonfirmasi. Muat ulang kanal.");
+      if (!controller.signal.aborted) setMuteError(localize("Pengaturan kanal belum terkonfirmasi. Muat ulang kanal.", "Channel settings have yet to be confirmed. Reload channels."));
     } finally {
       if (write.current === controller) write.current = null;
       if (!controller.signal.aborted) setMuting(false);
     }
   }
 
-  const label = selected ? selected.courseTitle ?? selected.title : courseId ? "Kanal mata kuliah" : "Semua kanal";
+  const label = selected ? selected.courseTitle ?? selected.title : courseId ? localize("Kanal mata kuliah", "Course channels") : localize("Semua kanal", "All channels");
   return <View style={tutorLayout.group}>
     <View style={tutorLayout.cluster}>
-      {!courseId ? <Button theme={theme} variant="outline" accessibilityLabel={`Pilih kanal, ${label}`}
+      {!courseId ? <Button theme={theme} variant="outline" accessibilityLabel={localize(`Pilih kanal, ${label}`, `Select channel, ${label}`)}
         accessibilityState={{ expanded: open }} testID="tutor-discussion-channel-picker" onPress={() => setOpen(value => !value)}>{label}</Button> : null}
       {selected ? <>
         <Button theme={theme} variant="outline" isLoading={muting} disabled={Boolean(muteError)}
-          testID="tutor-discussion-mute" onPress={() => void mute(selected)}>{selected.muted ? "Aktifkan notifikasi" : "Bisukan kanal"}</Button>
+          testID="tutor-discussion-mute" onPress={() => void mute(selected)}>{selected.muted ? localize("Aktifkan notifikasi", "Turn on notifications") : localize("Bisukan kanal", "Mute channel")}</Button>
         {selected.kind === "course" || selected.kind === "global" ? <Button theme={theme} testID="tutor-discussion-create"
-          onPress={() => { if (canInteract()) create(selected); }}>Pertanyaan baru</Button> : null}
+          onPress={() => { if (canInteract()) create(selected); }}>{localize("Pertanyaan baru", "New question")}</Button> : null}
       </> : null}
     </View>
     {muteError ? <View style={tutorLayout.group}>
@@ -101,22 +103,22 @@ export function TutorDiscussionChannels({ active, client, courseId, theme, selec
         apply.current(undefined);
         setSearch(""); setTerm(""); setCursor(undefined); setAttempt(value => value + 1); setMuteError("");
         if (!courseId) setOpen(true);
-      }}>Muat ulang kanal</Button>
+      }}>{localize("Muat ulang kanal", "Reload channels")}</Button>
     </View> : null}
     {readError && (open || courseId) ? <Button theme={theme} variant="outline"
-      onPress={() => setAttempt(value => value + 1)}>Coba muat kanal lagi</Button> : null}
+      onPress={() => setAttempt(value => value + 1)}>{localize("Coba muat kanal lagi", "Retry loading channels")}</Button> : null}
     {open ? <View style={tutorLayout.group}>
-      <Input theme={theme} accessibilityLabel="Cari kanal" placeholder="Cari kanal" maxLength={160}
+      <Input theme={theme} accessibilityLabel={localize("Cari kanal", "Search channels")} placeholder={localize("Cari kanal", "Search channels")} maxLength={160}
         value={search} onChangeText={setSearch} onSubmitEditing={() => { setCursor(undefined); setTerm(search.trim()); }} />
-      {search.trim() !== term ? <Button theme={theme} variant="outline" onPress={() => { setCursor(undefined); setTerm(search.trim()); }}>Cari kanal</Button> : null}
+      {search.trim() !== term ? <Button theme={theme} variant="outline" onPress={() => { setCursor(undefined); setTerm(search.trim()); }}>{localize("Cari kanal", "Search channels")}</Button> : null}
       {!loading && !readError ? <>
-        <Row theme={theme} title="Semua kanal" onPress={() => { choose(undefined); setOpen(false); }} />
+        <Row theme={theme} title={localize("Semua kanal", "All channels")} onPress={() => { choose(undefined); setOpen(false); }} />
         {page?.items.map(channel => <Row key={channel.id} theme={theme} title={channel.courseTitle ?? channel.title}
-          meta={channel.muted ? "Dibisukan" : undefined} onPress={() => { choose(channel); setOpen(false); }} />)}
-        {cursor ? <Button theme={theme} variant="outline" onPress={() => setCursor(undefined)}>Kanal pertama</Button> : null}
-        {page?.nextCursor ? <Button theme={theme} variant="outline" onPress={() => setCursor(page.nextCursor ?? undefined)}>Kanal berikutnya</Button> : null}
+          meta={channel.muted ? localize("Dibisukan", "Muted") : undefined} onPress={() => { choose(channel); setOpen(false); }} />)}
+        {cursor ? <Button theme={theme} variant="outline" onPress={() => setCursor(undefined)}>{localize("Kanal pertama", "First channel")}</Button> : null}
+        {page?.nextCursor ? <Button theme={theme} variant="outline" onPress={() => setCursor(page.nextCursor ?? undefined)}>{localize("Kanal berikutnya", "Next channel")}</Button> : null}
       </> : null}
     </View> : null}
-    {loading && (open || courseId) ? <ActivityIndicator accessibilityLabel="Memuat kanal" /> : null}
+    {loading && (open || courseId) ? <ActivityIndicator accessibilityLabel={localize("Memuat kanal", "Loading channels")} /> : null}
   </View>;
 }

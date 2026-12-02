@@ -74,6 +74,7 @@ export default async function EditTutorQuizPage({ params }: Props) {
     id: template.id,
     courseId: template.courseId,
     title: template.title,
+    titleEn: template.titleEn,
     category: template.category as "daily" | "weekly" | "chapter" | "premium",
     visibility: template.visibility,
     status: template.status,

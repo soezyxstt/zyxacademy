@@ -4,6 +4,8 @@ import { resolve } from "node:path";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
+import { loadMessages } from "@/lib/i18n/catalogs";
+import { renderWithMessages } from "../helpers/render-with-messages";
 
 mock.module("server-only", () => ({}));
 mock.module("@/lib/db", () => ({ db: {} }));
@@ -54,38 +56,40 @@ describe("quiz and tryout review UI rework contracts", () => {
     expect(html).not.toContain("rounded-lg");
   });
 
-  test("omits pre-attempt leaderboard notice and renders ui-sdk Toolbar, SegmentedControl, Collapsible, and one-tap Tanya Zyra", () => {
-    const html = renderToStaticMarkup(
-      <NextIntlClientProvider locale="id" timeZone="Asia/Jakarta" messages={{ ui: { close: "Tutup" } }}>
-        {React.createElement(FocusedAssessmentReview, {
-          courseId: "math-1",
-          assessmentKind: "quiz",
-          assessmentId: "quiz-1",
-          isDirectPreview: true,
-          leaderboardEligible: false,
-          questions: [
-            {
-              id: "q1",
-              order: 1,
-              prompt: "Tentukan nilai integral tentu\n\n$$I = \\int_0^1 2x(x^2+1)^2\\,dx$$",
-              questionType: "multiple_choice",
-              difficulty: "easy",
-              status: "study",
-              options: ["$$\\frac{1}{3}$$", "$$\\frac{7}{6}$$"],
-              correctIndices: [1],
-              explanationMarkdown: "Gunakan substitusi $u = x^2 + 1$.",
-            },
-            {
-              id: "q2",
-              order: 2,
-              prompt: "Soal kedua",
-              questionType: "short_answer",
-              status: "study",
-              acceptableAnswers: ["42"],
-              explanationMarkdown: "Hasilnya 42.",
-            },
-          ],
-        })}
+  test("localizes focused review controls while preserving the question", async () => {
+    const review = React.createElement(FocusedAssessmentReview, {
+      courseId: "math-1",
+      assessmentKind: "quiz",
+      assessmentId: "quiz-1",
+      isDirectPreview: true,
+      leaderboardEligible: false,
+      questions: [
+        {
+          id: "q1",
+          order: 1,
+          prompt: "Tentukan nilai integral tentu\n\n$$I = \\int_0^1 2x(x^2+1)^2\\,dx$$",
+          questionType: "multiple_choice",
+          difficulty: "easy",
+          status: "study",
+          options: ["$$\\frac{1}{3}$$", "$$\\frac{7}{6}$$"],
+          correctIndices: [1],
+          explanationMarkdown: "Gunakan substitusi $u = x^2 + 1$.",
+        },
+        {
+          id: "q2",
+          order: 2,
+          prompt: "Soal kedua",
+          questionType: "short_answer",
+          status: "study",
+          acceptableAnswers: ["42"],
+          explanationMarkdown: "Hasilnya 42.",
+        },
+      ],
+    });
+    const html = renderWithMessages(review);
+    const english = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" timeZone="Asia/Jakarta" messages={await loadMessages("en", ["learning", "zyra", "ui", "studentCourse"])}>
+        {review}
       </NextIntlClientProvider>,
     );
 
@@ -97,6 +101,10 @@ describe("quiz and tryout review UI rework contracts", () => {
     expect(html).toContain('data-slot="segmented-control-indicator"');
     expect(html).toContain('data-slot="collapsible"');
     expect(html).toContain("Tanya Zyra");
+    expect(english).toContain('aria-label="Question navigation"');
+    expect(english).toContain('aria-label="Question 1, Study mode"');
+    expect(english).toContain("Ask Zyra");
+    expect(english).toContain("Tentukan nilai integral tentu");
     expect(html).not.toContain("bg-primary/[0.03]");
     expect(html).not.toMatch(/[\u2013\u2014]/);
   });
@@ -118,7 +126,7 @@ describe("quiz and tryout review UI rework contracts", () => {
       ],
     });
 
-    const paginatedHtml = renderToStaticMarkup(
+    const paginatedHtml = renderWithMessages(
       React.createElement(AssessmentUiRenderer, { spec: paginatedSpec, courseId: "math-1" }),
     );
     expect(paginatedHtml.indexOf('aria-label="Navigasi langkah"')).toBeGreaterThan(0);
@@ -143,7 +151,7 @@ describe("quiz and tryout review UI rework contracts", () => {
       ],
     });
 
-    const accordionHtml = renderToStaticMarkup(
+    const accordionHtml = renderWithMessages(
       React.createElement(AssessmentUiRenderer, { spec: collapsibleSpec, courseId: "math-1" }),
     );
     expect(accordionHtml).toContain('data-slot="accordion"');
@@ -192,7 +200,7 @@ describe("quiz and tryout review UI rework contracts", () => {
       ],
     });
 
-    const html = renderToStaticMarkup(
+    const html = renderWithMessages(
       React.createElement(AssessmentUiRenderer, { spec: revSpec, courseId: "math-1" }),
     );
 

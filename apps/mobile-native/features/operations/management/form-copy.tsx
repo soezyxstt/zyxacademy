@@ -7,6 +7,7 @@ import { publishedFormLinks, respondentLink } from "./links";
 import { Action, Copy, styles, useManagement } from "./ui";
 
 export function FormClipboardActions({ actions }: { actions: ReadonlyArray<{ label: string; text: string }> }) {
+  const { locale } = useManagement();
   const { canInteract } = useProtectedInteraction();
   const scope = useRef<symbol | null>(null);
   const inProgress = useRef(false);
@@ -40,21 +41,21 @@ export function FormClipboardActions({ actions }: { actions: ReadonlyArray<{ lab
     <View style={styles.row}>{actions.map(action => (
       <Action key={action.label} busy={busy === action.label} disabled={busy !== null} onPress={() => void copy(action)}>{action.label}</Action>
     ))}</View>
-    {feedback && <Copy status={feedback}>{feedback === "success" ? "Disalin." : "Belum dapat disalin. Coba lagi."}</Copy>}
+    {feedback && <Copy status={feedback}>{feedback === "success" ? (locale === "en" ? "Copied." : "Disalin.") : (locale === "en" ? "Could not copy. Try again." : "Belum dapat disalin. Coba lagi.")}</Copy>}
   </View>;
 }
 
 export function PublishedFormActions({ id, slug }: { id: string; slug: string }) {
-  const { navigate, origin } = useManagement();
+  const { locale, navigate, origin } = useManagement();
   const { canInteract } = useProtectedInteraction();
   const respondent = respondentLink(slug);
   const links = publishedFormLinks(id, slug, origin);
   const actions = [
-    ...(links.short ? [{ label: "Salin tautan pendek", text: links.short }] : []),
-    ...(links.full ? [{ label: "Salin tautan lengkap", text: links.full }] : []),
+    ...(links.short ? [{ label: locale === "en" ? "Copy short link" : "Salin tautan pendek", text: links.short }] : []),
+    ...(links.full ? [{ label: locale === "en" ? "Copy full link" : "Salin tautan lengkap", text: links.full }] : []),
   ];
   return <View style={styles.field}>
-    {respondent && <Action onPress={() => { if (canInteract()) navigate(respondent); }}>Buka formulir</Action>}
+    {respondent && <Action onPress={() => { if (canInteract()) navigate(respondent); }}>{locale === "en" ? "Open form" : "Buka formulir"}</Action>}
     <FormClipboardActions actions={actions} />
   </View>;
 }

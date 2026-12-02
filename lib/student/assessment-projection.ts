@@ -1,3 +1,5 @@
+import { localizeAssessmentQuestion } from "@/lib/asesmen/english";
+import type { Locale } from "@/lib/i18n/locale";
 import type { Answer, Answers, AssessmentQuestion, Availability, ReviewedQuestion, TryoutAnswer } from "@/packages/native-parity/student/assessment/contract";
 import { checkAnswerCorrectness, questionAnswerType } from "@/lib/gamification/question-grading";
 import { publicQuizOptionTexts } from "@/lib/quiz/review-release";
@@ -30,7 +32,8 @@ export function assessmentAvailability(allowed: boolean, dates: { openAt: Date |
   return "open";
 }
 
-export function projectQuestion(raw: Record<string, unknown>): AssessmentQuestion {
+export function projectQuestion(source: Record<string, unknown>, locale: Locale = "id"): AssessmentQuestion {
+  const raw = localizeAssessmentQuestion(source, locale);
   const type = questionAnswerType(raw);
   const correctOptionCount = numberArray(raw.correct_indices ?? raw.correctIndices).length;
   return {
@@ -52,6 +55,7 @@ function numberArray(value: unknown): number[] {
 
 function optionIndices(value: unknown, stableIds: unknown): number[] {
   if (typeof value === "number") return numberArray([value]);
+  if (typeof value === "string" && Array.isArray(stableIds)) return numberArray([stableIds.indexOf(value)]);
   if (Array.isArray(value) && Array.isArray(stableIds) && value.every((id) => typeof id === "string")) {
     return numberArray(value.map((id) => stableIds.indexOf(id)));
   }
@@ -106,7 +110,8 @@ export function quizReviewAttachment(question: AssessmentQuestion, submitted: un
   return { fileKey, fileName, fileSize: typeof fileSize === "string" ? fileSize : undefined };
 }
 
-export function reviewQuizQuestion(raw: Record<string, unknown>, submitted: unknown, feedback?: string): ReviewedQuestion {
+export function reviewQuizQuestion(source: Record<string, unknown>, submitted: unknown, feedback?: string, locale: Locale = "id"): ReviewedQuestion {
+  const raw = localizeAssessmentQuestion(source, locale);
   const question = projectQuestion(raw);
   const choice = question.type === "multiple_choice" || question.type === "multiple_choices";
   const file = quizReviewAttachment(question, submitted);
@@ -118,12 +123,13 @@ export function reviewQuizQuestion(raw: Record<string, unknown>, submitted: unkn
   return {
     ...question, selected, expected,
     ...(file ? { attachment: { fileName: file.fileName, fileSize: file.fileSize } } : {}),
-    correct: typeof raw.gradedCorrect === "boolean" ? raw.gradedCorrect : question.type === "essay" ? null : checkAnswerCorrectness(raw, submitted),
+    correct: typeof raw.gradedCorrect === "boolean" ? raw.gradedCorrect : question.type === "essay" ? null : checkAnswerCorrectness(source, submitted),
     explanation: typeof raw.explanation === "string" ? raw.explanation : "", feedback,
   };
 }
 
-export function reviewTryoutQuestion(raw: Record<string, unknown>, submitted: unknown): ReviewedQuestion {
+export function reviewTryoutQuestion(source: Record<string, unknown>, submitted: unknown, locale: Locale = "id"): ReviewedQuestion {
+  const raw = localizeAssessmentQuestion(source, locale);
   const ans = objectRecord(submitted);
   const question = projectQuestion(raw);
   const submittedIndices = optionIndices(ans.index ?? ans.indices, undefined);

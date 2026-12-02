@@ -60,6 +60,8 @@ import {
   getCourseTryouts,
   getStudentCourses,
 } from "@/lib/course-utils";
+import { getAppLocale } from "@/lib/i18n/server";
+import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locale";
 import { getReviewQueue } from "@/lib/flashcard-actions";
 import { getDashboardReviewSummary } from "@/lib/student/dashboard-review-summary";
 import { getMastery } from "@/lib/mastery-store";
@@ -183,7 +185,8 @@ const defaultDeps = {
   getDashboardStudentSubmissionSummaries,
   getCourseChapterOutline,
   getCourseMaterials,
-  getDashboardCourseMaterialsBatch,
+  getDashboardCourseMaterialsBatch: async (ids: readonly string[], userId?: string, completed?: Set<string>, options?: Parameters<typeof getDashboardCourseMaterialsBatch>[3]) =>
+    getDashboardCourseMaterialsBatch(ids, userId, completed, { ...options, locale: await getAppLocale() }),
   getCourseQuizzes,
   getCourseTryouts,
   getDashboardCourseExamsBatch,
@@ -368,6 +371,7 @@ export async function loadPrimaryLearningData(
   userId: string | null | undefined,
   enrollments: ReadonlyArray<StudentEnrollmentRecord>,
   deps?: Partial<DashboardSectionDeps>,
+  locale: Locale = DEFAULT_LOCALE,
 ) {
   const d = withDeps(deps);
   const loadNextConcepts = async (): Promise<Record<string, string>> => {
@@ -376,12 +380,12 @@ export async function loadPrimaryLearningData(
     try {
       if (deps?.getOrComputeStudyPath && !deps.getNextConceptsForCourses) {
         await Promise.all(enrollments.map(async (course) => {
-          const path = await d.getOrComputeStudyPath(userId, course.id);
+          const path = await d.getOrComputeStudyPath(userId, course.id, locale);
           const active = path.find((step) => step.status === "available" || step.status === "in_progress");
           if (active) nextConcepts[course.id] = active.conceptName;
         }));
       } else {
-        Object.assign(nextConcepts, await d.getNextConceptsForCourses(userId, enrollments.map((course) => course.id)));
+        Object.assign(nextConcepts, await d.getNextConceptsForCourses(userId, enrollments.map((course) => course.id), locale));
       }
     } catch (error) {
       unstable_rethrow(error);
@@ -675,7 +679,7 @@ export async function PrimaryLearningSection({
   deps?: Partial<DashboardSectionDeps>;
 }) {
   const { materialsByCourseId, completedIds, inProgressDocuments, nextConcepts } =
-    await loadPrimaryLearningData(userId, enrollments, deps);
+    await loadPrimaryLearningData(userId, enrollments, deps, deps ? DEFAULT_LOCALE : await getAppLocale());
 
   return (
     <div className="space-y-10">

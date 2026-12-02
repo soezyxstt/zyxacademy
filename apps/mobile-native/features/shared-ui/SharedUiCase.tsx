@@ -1,3 +1,4 @@
+import { useNativeUiLocale } from "../../auth/use-account-context";
 import { useState } from "react";
 import {
   Dimensions,
@@ -21,6 +22,7 @@ import { NavigationCase } from "./NavigationCases";
 
 /** The host resolves the route and loads fonts and SafeAreaProvider before mounting this entry. */
 export function SharedUiCase({ id }: { id: string }) {
+  const locale = useNativeUiLocale();
   const item = sharedUiCases.find((candidate) => candidate.id === id);
   const [frame, setFrame] = useState<{ width: number; height: number }>();
   const insets = useSafeAreaInsets();
@@ -28,7 +30,7 @@ export function SharedUiCase({ id }: { id: string }) {
 
   if (!item)
     return (
-      <Text accessibilityRole="alert">Kasus shared-ui tidak ditemukan.</Text>
+      <Text accessibilityRole="alert">{locale === "id" ? "Kasus UI tidak ditemukan." : "UI case not found."}</Text>
     );
 
   const screen = Dimensions.get("screen");

@@ -1,3 +1,5 @@
+import { assessmentTitleEnSchema, localizedAssessmentTitle } from "@/lib/asesmen/english";
+import { getAppLocale } from "@/lib/i18n/server";
 /**
  * POST /api/quiz/templates ; Create a new quiz template (tutor/admin only)
  * GET /api/quiz/templates ; List templates for a course
@@ -40,6 +42,7 @@ import { recordTutorMutationAudit } from '@/lib/audit/mutasi';
 const CreateTemplateSchema = z.object({
   courseId: z.string().trim().min(1),
   title: z.string().min(1).max(255),
+  titleEn: assessmentTitleEnSchema,
   category: z.enum(['daily', 'weekly', 'chapter', 'premium', 'simulation']),
   visibility: z.enum(['free', 'paid']).default('free'),
   status: z.enum(['draft', 'published']).default('draft'),
@@ -152,6 +155,7 @@ export async function POST(req: NextRequest) {
   const {
     courseId,
     title,
+    titleEn,
     category,
     visibility,
     status,
@@ -307,6 +311,7 @@ export async function POST(req: NextRequest) {
         id,
         courseId,
         title,
+        titleEn,
         category,
         visibility,
         timeLimitSeconds: timeLimitSeconds ?? null,
@@ -439,6 +444,7 @@ export async function GET(req: NextRequest) {
       id: quizTemplates.id,
       courseId: quizTemplates.courseId,
       title: quizTemplates.title,
+      titleEn: quizTemplates.titleEn,
       category: quizTemplates.category,
       visibility: quizTemplates.visibility,
       status: quizTemplates.status,
@@ -463,5 +469,9 @@ export async function GET(req: NextRequest) {
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(quizTemplates.createdAt));
 
-  return NextResponse.json(studentAccess ? rows.filter((row) => canAccessStudentQuizTemplate(studentAccess!, row)) : rows);
+  if (!studentAccess) return NextResponse.json(rows);
+  const locale = await getAppLocale();
+  return NextResponse.json(rows.filter((row) => canAccessStudentQuizTemplate(studentAccess, row)).map(({ titleEn, ...row }) => ({
+    ...row, title: localizedAssessmentTitle(row.title, titleEn, locale),
+  })));
 }

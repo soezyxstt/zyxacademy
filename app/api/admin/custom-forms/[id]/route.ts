@@ -5,6 +5,9 @@ import { hasPeran } from "@/lib/auth/authorization";
 import { db } from "@/db";
 import { customForms, customFormResponses, googleMeetSessions } from "@/db/schema";
 import { eq, desc, and, isNull, ne } from "drizzle-orm";
+import { formTranslationsMatch, formTranslationsSchema, withFormTranslations } from "@/lib/forms/translations";
+import { revisionOf } from "@/lib/admin-mcp/revision";
+import { nextMonotonicTimestamp } from "@/lib/date-utils";
 
 export async function GET(
   _req: Request,
@@ -58,9 +61,11 @@ export async function PATCH(
     }
 
     const body = await req.json().catch(() => ({}));
-    const updateData: Record<string, any> = {
-      updatedAt: new Date(),
-    };
+    const updateData: Partial<typeof customForms.$inferInsert> = {};
+    const translations = formTranslationsSchema.safeParse(body.translations);
+    if (!translations.success) {
+      return NextResponse.json({ error: "Invalid form translations" }, { status: 400 });
+    }
 
     if (body.title !== undefined) {
       const title = String(body.title).trim();
@@ -69,7 +74,7 @@ export async function PATCH(
       }
       updateData.title = title;
     }
-    if (body.description !== undefined) updateData.description = String(body.description).trim() || null;
+    if (body.description !== undefined) updateData.description = body.description === null ? null : String(body.description).trim() || null;
     if (body.category !== undefined) updateData.category = body.category;
     if (body.questions !== undefined) {
       if (!Array.isArray(body.questions)) {
@@ -114,17 +119,27 @@ export async function PATCH(
       updateData.settings = settings;
     }
 
-    const [updated] = await db
-      .update(customForms)
-      .set(updateData)
-      .where(eq(customForms.id, id))
-      .returning();
-
-    if (!updated) {
-      return NextResponse.json({ error: "Form not found" }, { status: 404 });
-    }
-
-    return NextResponse.json({ success: true, form: updated });
+    return await db.transaction(async tx => {
+      const [current] = await tx.select().from(customForms).where(and(eq(customForms.id, id), isNull(customForms.deletedAt))).for("update");
+      if (!current) return NextResponse.json({ error: "Form not found" }, { status: 404 });
+      if (body.expectedRevision !== undefined && body.expectedRevision !== current.updatedAt.toISOString()) {
+        return NextResponse.json({ error: "Form has changed", code: "REVISION_CONFLICT" }, { status: 409 });
+      }
+      const questions = updateData.questions ?? current.questions;
+      const questionsUnchanged = revisionOf(questions) === revisionOf(current.questions);
+      if (!questionsUnchanged) {
+        const [response] = await tx.select({ id: customFormResponses.id }).from(customFormResponses).where(eq(customFormResponses.formId, id)).limit(1);
+        if (response) return NextResponse.json({ error: "Form has responses", code: "FORM_HAS_RESPONSES" }, { status: 409 });
+      }
+      const nextTranslations = withFormTranslations(translations.data, current.translations, questionsUnchanged);
+      if (!formTranslationsMatch(nextTranslations, questions)) {
+        return NextResponse.json({ error: "Invalid form translations" }, { status: 400 });
+      }
+      const [updated] = await tx.update(customForms).set({
+        ...updateData, translations: nextTranslations, updatedAt: nextMonotonicTimestamp(current.updatedAt),
+      }).where(eq(customForms.id, id)).returning();
+      return NextResponse.json({ success: true, form: updated });
+    });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || "Failed to update form settings" }, { status: 500 });
   }

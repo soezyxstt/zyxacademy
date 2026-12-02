@@ -10,6 +10,8 @@ import { legacyArticlePublicBlocks } from "@/lib/materials/legacy-article-public
 import type { ProductEntity } from "./product-validator";
 import { materializeAuthoredDiktat, validateAuthoredDiktat } from "@/lib/materials/diktat-v4";
 import { renderDiktatStaticVisual, type DiktatSourceFigureAssets } from "@/lib/materials/diktat-static-visual";
+import { localizeContentPresentation, preservesPresentationNotation } from "@/lib/materials/content-translations";
+import { hasEnglishDiktatPrint, type DiktatPrintLanguage } from "@/lib/materials/diktat-print-presentation";
 
 
 import { PRODUCT_DIKTAT_RENDERER_VERSION, PRODUCT_DIKTAT_PRINT_PROFILE } from "@/lib/materials/diktat-renderer-policy";
@@ -60,7 +62,7 @@ export interface ProductDiktatRenderSource {
   // Rendering needs content and local lineage, not authenticated source records.
   // Admission remains the caller's responsibility, including for offline previews.
   article?: NonNullable<Parameters<typeof validateAuthoredDiktat>[0]> & { schemaVersion: string };
-  diktat: Parameters<typeof validateAuthoredDiktat>[1] & { title: string; contentMarkdown: string };
+  diktat: Parameters<typeof validateAuthoredDiktat>[1] & { title: string; contentMarkdown: string; translations?: { en: { title?: string } } };
   staticFigureAssets?: DiktatSourceFigureAssets;
 }
 
@@ -82,19 +84,16 @@ function escapeHtml(value: string): string {
 }
 
 const SEMANTIC_EMPHASIS_LABELS = {
-  remember: "Ingat",
-  avoid: "Hindari",
-  caution: "Hati-hati",
-  definition: "Definisi",
-  formula: "Rumus",
+  id: { remember: "Ingat", avoid: "Hindari", caution: "Hati-hati", definition: "Definisi", formula: "Rumus" },
+  en: { remember: "Remember", avoid: "Avoid", caution: "Caution", definition: "Definition", formula: "Formula" },
 } as const;
 
 /** Replaces semantic emphasis markers with labeled, print-ready HTML spans. */
-function applySemanticEmphasis(html: string): string {
+function applySemanticEmphasis(html: string, language: DiktatPrintLanguage): string {
   return html.replace(
     /\[\[emphasis:(remember|avoid|caution|definition|formula)\]\]([\s\S]*?)\[\[\/emphasis\]\]/gi,
-    (_match, tone: keyof typeof SEMANTIC_EMPHASIS_LABELS, content: string) => {
-      const label = SEMANTIC_EMPHASIS_LABELS[tone.toLowerCase() as keyof typeof SEMANTIC_EMPHASIS_LABELS];
+    (_match, tone: string, content: string) => {
+      const label = SEMANTIC_EMPHASIS_LABELS[language][tone.toLowerCase() as keyof typeof SEMANTIC_EMPHASIS_LABELS.id];
       const withoutDuplicateLabel = content.replace(new RegExp(`^${label}:?\\s*`, "i"), "");
       return `<span class="semantic-emphasis semantic-${tone.toLowerCase()}"><span class="semantic-label">${label}</span>${withoutDuplicateLabel}</span>`;
     },
@@ -134,9 +133,8 @@ const THERMAL_PRINT_CSS = `
 `;
 
 /** Compiles the authored Diktat into a compact print layout. */
-export function compileProductDiktatHtml(source: ProductDiktatRenderSource): string {
+export function compileProductDiktatHtml(source: ProductDiktatRenderSource, language: DiktatPrintLanguage = "id"): string {
   const { article, diktat } = source;
-  const visuals = article?.visuals ?? diktat.visuals ?? [];
   if ((isAuthoredArticle(article?.schemaVersion) || !article) && !diktat.units) throw new Error("DIKTAT_UNITS_REQUIRED");
   if (diktat.sourceArticleId && (!article || diktat.sourceArticleId !== article.id || diktat.sourceArticleVersion !== article.version || diktat.sourceArticleHash !== article.generationHash)) {
     throw new Error("PRODUCT_DIKTAT_LINEAGE_MISMATCH");
@@ -145,37 +143,42 @@ export function compileProductDiktatHtml(source: ProductDiktatRenderSource): str
     const errors = validateAuthoredDiktat(article, diktat, { allowHistoricalRenderer: true });
     if (errors.length) throw new Error(errors.join(":"));
   }
-  const title = escapeHtml(source.diktat.title);
-  const markdown = source.diktat.units ? materializeAuthoredDiktat(source.diktat.units) : source.diktat.contentMarkdown;
-  const content = source.diktat.units
-    ? source.diktat.units.map((unit) => `<section class="diktat-unit">${unit.parts.map((part) => {
+  if (language === "en" && !hasEnglishDiktatPrint(diktat, article)) throw new Error("DIKTAT_ENGLISH_EDITION_UNAVAILABLE");
+  const show = localizeContentPresentation(diktat, language);
+  if (!preservesPresentationNotation(diktat.title, show.title)) throw new Error("DIKTAT_ENGLISH_TITLE_NOTATION_INVALID");
+  const visuals = localizeContentPresentation(article?.visuals ?? diktat.visuals ?? [], language);
+  const title = escapeHtml(show.title);
+  const markdown = show.units ? materializeAuthoredDiktat(show.units) : show.contentMarkdown;
+  const renderMarkdown = (text: string) => parseCanonicalDiktatMarkdownToHtml(text, show.title, { language });
+  const content = show.units
+    ? show.units.map((unit) => `<section class="diktat-unit">${unit.parts.map((part) => {
       if (part.kind === "visual_ref") {
         const visual = visuals.find((visual) => visual.id === part.visualId);
         if (!visual) throw new Error("DIKTAT_VISUAL_SOURCE_MISSING");
-        return renderDiktatStaticVisual(visual, source.staticFigureAssets, text => parseCanonicalDiktatMarkdownToHtml(text, source.diktat.title), { staticMarkdown: part.staticMarkdown });
+        return renderDiktatStaticVisual(visual, source.staticFigureAssets, renderMarkdown, { staticMarkdown: part.staticMarkdown, language });
       }
       const markerMap = new Map<string, string>();
       const markdown = withoutRepeatedDocumentHeading(materializeAuthoredDiktat([{ ...unit, parts: [part] }])).replace(/<!-- visual:([^>]+) -->/g, (_marker, id: string) => {
         const visual = visuals.find((visual) => visual.id === id);
         if (!visual) throw new Error("DIKTAT_VISUAL_SOURCE_MISSING");
         const token = `ZYXSTATICVISUAL${markerMap.size}TOKEN`;
-        markerMap.set(token, renderDiktatStaticVisual(visual, source.staticFigureAssets, text => parseCanonicalDiktatMarkdownToHtml(text, source.diktat.title)));
+        markerMap.set(token, renderDiktatStaticVisual(visual, source.staticFigureAssets, renderMarkdown, { language }));
         return `\n\n${token}\n\n`;
       });
-      let html = parseCanonicalDiktatMarkdownToHtml(markdown, source.diktat.title);
+      let html = renderMarkdown(markdown);
       for (const [token, visualHtml] of markerMap) html = html.replace(`<p>${token}</p>`, visualHtml);
       return html;
     }).join("\n")}</section>`).join("\n")
-    : parseCanonicalDiktatMarkdownToHtml(withoutRepeatedDocumentHeading(markdown), source.diktat.title);
-  if (source.diktat.units && content.includes('class="katex-error"')) throw new Error("DIKTAT_MATH_RENDER_INVALID");
+    : renderMarkdown(withoutRepeatedDocumentHeading(markdown));
+  if (show.units && content.includes('class="katex-error"')) throw new Error("DIKTAT_MATH_RENDER_INVALID");
 
-  return diktatPrintShell(title, content);
+  return diktatPrintShell(title, content, language);
 }
 
 /** Shared Diktat presentation for authored bundles and Admin PDF regeneration. */
-function diktatPrintShell(title: string, content: string): string {
+function diktatPrintShell(title: string, content: string, language: DiktatPrintLanguage = "id"): string {
   return `<!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title>
+<html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title>
 <style>${getKatexCss()}
 ${WATERMARK_CSS}
 @page { size: A4; margin: 9mm 12mm 15mm; }
@@ -365,7 +368,7 @@ function withoutRepeatedDocumentHeading(markdown: string): string {
  * Parses canonical Markdown text into semantic HTML with KaTeX equations,
  * styled pedagogical cards, tables, and formatted lists.
  */
-export function parseCanonicalDiktatMarkdownToHtml(markdown: string, documentTitle: string, options: { preserveText?: boolean } = {}): string {
+export function parseCanonicalDiktatMarkdownToHtml(markdown: string, documentTitle: string, options: { preserveText?: boolean; language?: DiktatPrintLanguage } = {}): string {
   const mathMap = new Map<string, string>();
   const printDestinations = new Map<string, string>();
   const printUrls = new Map<string, string>();
@@ -486,7 +489,7 @@ export function parseCanonicalDiktatMarkdownToHtml(markdown: string, documentTit
       .replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, "<em>$1</em>")
       .replace(/(?<!_)_([^_]+)_(?!_)/g, "<em>$1</em>")
       .replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
-    let formatted = applySemanticEmphasis(html);
+    let formatted = applySemanticEmphasis(html, options.language ?? "id");
     for (const [token, value] of links) formatted = formatted.replaceAll(token, value);
     return formatted;
   }

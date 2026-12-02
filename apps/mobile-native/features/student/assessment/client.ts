@@ -5,6 +5,37 @@ export class AssessmentRequestError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
 
+export function assessmentErrorText(error: unknown, tx: (id: string, en: string) => string): string | undefined {
+  if (!(error instanceof AssessmentRequestError)) return undefined;
+  // Older native endpoints return prose. Match known responses and keep unknown details out of the UI.
+  switch (error.message) {
+    case "Max attempts reached":
+    case "Batas maksimum percobaan tryout telah tercapai.":
+      return tx("Batas percobaan tercapai.", "Attempt limit reached.");
+    case "Kuis belum dibuka.":
+    case "Tryout belum dibuka.":
+      return tx("Asesmen belum dibuka.", "This assessment has not opened yet.");
+    case "Kuis telah ditutup secara manual oleh admin.":
+    case "Kuis telah ditutup.":
+    case "Tryout sudah ditutup.":
+      return tx("Asesmen sudah ditutup.", "This assessment has closed.");
+    case "Arsip ujian tidak menerima pengerjaan.":
+      return tx("Arsip ujian tidak menerima pengerjaan.", "Archived assessments do not accept submissions.");
+    case "Soal tryout tidak tersedia.":
+    case "No published questions available for this template":
+      return tx("Soal belum tersedia.", "Questions are unavailable.");
+    case "Lampiran tryout tidak valid.":
+    case "Lampiran tryout tidak valid. Hapus lampiran yang bermasalah, lalu unggah kembali.":
+      return tx("Hapus lampiran yang bermasalah, lalu unggah kembali.", "Remove the affected attachment and upload it again.");
+    case "Sesi kuis berubah. Coba kirim lagi.":
+      return tx("Sesi kuis berubah. Coba kirim lagi.", "The quiz session changed. Try submitting again.");
+  }
+  if (error.status === 401) return tx("Sesi berakhir. Masuk kembali.", "Your session expired. Sign in again.");
+  if (error.status === 403 || error.status === 404) return tx("Asesmen tidak dapat diakses.", "This assessment is unavailable.");
+  if (error.status === 413) return tx("Ukuran data melebihi batas.", "The submission exceeds the size limit.");
+  if (error.status === 429) return tx("Terlalu banyak percobaan. Coba lagi nanti.", "Too many requests. Try again later.");
+}
+
 export async function assessmentRequest<T>(request: StudentRequest, path: string, init?: RequestInit): Promise<T> {
   const scoped = init && { ...init, requiredRole: "murid" as const };
   const response = await request(assessmentApiPath(path), scoped);

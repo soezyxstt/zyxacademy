@@ -173,6 +173,13 @@ export function createManagementFixture({ mode = "populated", admin = true }: Ma
         detail.form.revision = nextId("revision");
         return { id: action.id, revision: detail.form.revision };
       }
+      case "form.translations": {
+        const detail = reads.form(action.id);
+        checkRevision(action.revision, detail.form.revision);
+        detail.form.translations = clone(action.translations);
+        detail.form.revision = nextId("revision");
+        return { id: action.id, revision: detail.form.revision };
+      }
       case "form.delete": {
         const detail = reads.form(action.id);
         checkRevision(action.revision, detail.form.revision);

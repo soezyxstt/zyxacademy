@@ -119,11 +119,16 @@ const contentHash = (product: ProductEntity) => {
   return sha(new TextEncoder().encode(serializeDeterministically(content)));
 };
 
-function ideas(): ValidatedIdeaBundle {
+function ideas(version: 2 | 3 = 3): ValidatedIdeaBundle {
   const root = join(process.cwd(), "tests/fixtures/bundles/idea-v2");
   const paths = ["manifest.json", "sources/kinematika.md", "entities/source-materials.json", "entities/source-chunks.json", "entities/ideas.json", "entities/provenance.json", "entities/relations.json"];
   const files = new Map(paths.map(path => [path, new Uint8Array(readFileSync(join(root, path)))]));
   const manifest = JSON.parse(new TextDecoder().decode(files.get("manifest.json")!));
+  if (version === 2) {
+    const parsed = validateIdeaBundle(files);
+    if (!parsed.success) throw new Error(JSON.stringify(parsed.issues));
+    return parsed.data;
+  }
   const first = JSON.parse(new TextDecoder().decode(files.get("entities/ideas.json")!))[0];
   const proof = JSON.parse(new TextDecoder().decode(files.get("entities/provenance.json")!))[0];
   const section = { id: "section-motion", courseId: first.courseId, chapterId: first.chapterId, stableKey: "section-motion", title: "Gerak", slug: "gerak", orderIndex: 0, learningObjective: "Memahami gerak", primaryIdeaIds: [first.id], supportingIdeaIds: [], sourceChunkIds: [proof.sourceChunkId] };
@@ -515,6 +520,27 @@ test("provenance-only changes invalidate the associated Idea while preserving it
   expect(revised.entities.ideas[0].version).toBe(2);
   expect(revised.entities.ideas[0].semanticHash).toBe(original.entities.ideas[0].semanticHash);
   expect(result.impact.provenanceChanged).toBe(true);
+});
+
+test("V2 and V3 Idea English overlays keep dependency pins and exact source evidence", () => {
+  for (const version of [2, 3] as const) {
+    const original = ideas(version);
+    const first = original.entities.ideas[0];
+    const target = { entityType: "idea", entityId: first.id };
+    const translations = { en: { canonicalStatement: "Velocity is displacement per unit of time." } };
+    const build = (operations: RevisionPatchOperation[]) =>
+      buildRevisionArtifact({ kind: "idea", original, bundleId: original.manifest.bundleId, operations });
+    const result = build([{ op: "set", target, field: "translations", value: translations }]);
+    const revised = result.bundle as ValidatedIdeaBundle;
+    expect(revised.manifest.schemaVersion).toBe(original.manifest.schemaVersion);
+    expect(revised.canonicalChecksum).not.toBe(original.canonicalChecksum);
+    expect(revised.entities.ideas[0]).toEqual({ ...first, translations });
+    expect(revised.entities.provenance).toEqual(original.entities.provenance);
+    expect(revised.files.get("sources/kinematika.md")).toEqual(original.files.get("sources/kinematika.md"));
+    expect(result.impact.changedEntities).toContainEqual(expect.objectContaining({ entityId: first.id, version: first.version }));
+    expect(() => build([{ op: "set", target, field: "translations", value: { en: { latex: "x" } } }])).toThrow("REVISION_ARTIFACT_INVALID");
+    if (version === 2) expect(() => build([{ op: "set", target, field: "canonicalStatement", value: "Makna baru." }])).toThrow("REVISION_IDEA_V2_TRANSLATIONS_ONLY");
+  }
 });
 
 test("a new Idea, its provenance and section membership are validated as one structural patch", () => {

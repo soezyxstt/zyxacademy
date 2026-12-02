@@ -41,7 +41,7 @@ test("Playground runs Python, handles errors, Stop, timeout, empty output and re
   await capture(page, info, "playground-idle");
   await page.getByLabel("Input program").fill("Ayu");
   await page.getByRole("button", { name: "Jalankan", exact: true }).click();
-  await expect(page.getByText("Menyiapkan Python...", { exact: true })).toBeVisible();
+  await expect(page.getByText("Menyiapkan Python…", { exact: true })).toBeVisible();
   await capture(page, info, "playground-loading");
   await expect(page.getByText("Eksekusi selesai", { exact: true })).toBeVisible({ timeout: 60000 });
   await expect(page.getByText("Halo, Ayu", { exact: false })).toBeVisible();
@@ -51,7 +51,7 @@ test("Playground runs Python, handles errors, Stop, timeout, empty output and re
   await capture(page, info, "playground-input-changed");
   await editor.fill("print(1 / 0)");
   await page.getByRole("button", { name: "Jalankan", exact: true }).click();
-  await expect(page.getByText("Terjadi error saat menjalankan kode", { exact: true })).toBeVisible({ timeout: 60000 });
+  await expect(page.getByText("Terjadi kesalahan saat menjalankan kode", { exact: true })).toBeVisible({ timeout: 60000 });
   await expect(page.getByText(/ZeroDivisionError/)).toBeVisible();
   await capture(page, info, "playground-error");
   await editor.fill("for :");
@@ -60,8 +60,8 @@ test("Playground runs Python, handles errors, Stop, timeout, empty output and re
   await capture(page, info, "playground-syntax");
   await editor.fill("while True: pass");
   await page.getByRole("button", { name: "Jalankan", exact: true }).click();
-  await expect(page.getByText("Menjalankan kode...", { exact: true })).toBeVisible({ timeout: 60000 });
-  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(page.getByText("Menjalankan kode…", { exact: true })).toBeVisible({ timeout: 60000 });
+  await page.getByRole("button", { name: "Hentikan", exact: true }).click();
   await expect(page.getByText("Eksekusi dihentikan", { exact: true })).toBeVisible();
   await capture(page, info, "playground-stopped");
   await page.getByRole("button", { name: "Jalankan", exact: true }).click();
@@ -71,7 +71,7 @@ test("Playground runs Python, handles errors, Stop, timeout, empty output and re
   await page.getByRole("button", { name: "Jalankan", exact: true }).click();
   await expect(page.getByText("Tidak ada output. Gunakan print() untuk menampilkan hasil.")).toBeVisible({ timeout: 60000 });
   await capture(page, info, "playground-no-output");
-  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  await page.getByRole("button", { name: "Reset kode", exact: true }).click();
   await expect(editor).toContainText('nama = input("Nama: ")');
   expect(failures).toEqual([]);
 });
@@ -86,15 +86,15 @@ test("article examples, repeated submissions, contextual flowchart, history and 
   await page.goto("/visual-fixtures/coding?tab=article");
   await expect(page.getByRole("heading", { name: problem.title, exact: true })).toBeVisible();
   await capture(page, info, "article-ready");
-  await page.getByRole("button", { name: "Submit", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Memeriksa...", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Kirim jawaban", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Memeriksa…", exact: true })).toBeDisabled();
   await capture(page, info, "article-checking");
   await expect(page.getByText("Sebagian kasus uji belum lolos", { exact: true }).first()).toBeVisible();
   await capture(page, info, "article-partial");
   const editor = page.getByRole("textbox", { name: "Kode Python", exact: true }).last();
   await editor.fill("n = int(input())\nprint(sum(range(0, n + 1, 2)))");
   await expect(page.getByText("Pemeriksaan ini merujuk pada kode sebelum perubahan terakhir.")).toBeVisible();
-  await page.getByRole("button", { name: "Submit", exact: true }).click();
+  await page.getByRole("button", { name: "Kirim jawaban", exact: true }).click();
   await expect(page.getByText("Semua kasus uji lolos", { exact: true }).first()).toBeVisible();
   await capture(page, info, "article-correct");
   await page.getByRole("button", { name: "Flowchart", exact: true }).click();
@@ -104,10 +104,10 @@ test("article examples, repeated submissions, contextual flowchart, history and 
   await page.getByText("Riwayat percobaan", { exact: true }).click();
   await capture(page, info, "article-history");
   await page.getByRole("tab", { name: "Live Quiz", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Submit", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Kirim jawaban", exact: true })).toBeEnabled();
   await capture(page, info, "live-open");
   await page.getByRole("button", { name: "Tutup soal", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Submit", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Kirim jawaban", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Tanya Zyra", exact: true })).toHaveCount(0);
   await capture(page, info, "live-closed");
   expect(failures).toEqual([]);
@@ -255,7 +255,7 @@ test("compact Zyra toolbar keeps the question input visible and highlights curre
   const editor = page.getByRole("textbox", { name: "Kode Python", exact: true });
   await editor.fill("print(1 / 0)");
   await page.getByRole("button", { name: "Jalankan", exact: true }).click();
-  await expect(page.getByText("Terjadi error saat menjalankan kode", { exact: true })).toBeVisible({ timeout: 60000 });
+  await expect(page.getByText("Terjadi kesalahan saat menjalankan kode", { exact: true })).toBeVisible({ timeout: 60000 });
   await expect(explain).toHaveAttribute("data-variant", "destructive");
   await capture(page, info, "execution-error");
   await editor.fill("print(1)");

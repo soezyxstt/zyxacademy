@@ -82,7 +82,7 @@ mock.module("@/lib/course-utils", () => ({
 mock.module("@/app/(student)/courses/[id]/material/canonical-summaries", () => ({ getMaterialArticleSummaries: readSummary }));
 mock.module("@/lib/learning-analytics", () => ({ getCourseOverviewData: mock() }));
 mock.module("@/lib/pka-enrollment", () => ({ isPkaEnrolled: async () => false }));
-mock.module("@/lib/student/course-catalog", () => ({ listStudentEnrollments: mock() }));
+mock.module("@/lib/student/course-catalog", () => ({ listStudentCourses: mock(), listStudentEnrollments: mock() }));
 mock.module("@/lib/student/course-catalog-view-data", () => ({ loadStudentCourseCatalog: mock() }));
 mock.module("@/lib/student/dashboard-materials", () => ({ getDashboardCourseMaterialsBatch: mock() }));
 mock.module("@/lib/student/course-material-list", () => ({ loadCourseMaterialData: readList }));

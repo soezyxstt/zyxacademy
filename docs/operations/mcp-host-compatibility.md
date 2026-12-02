@@ -2,7 +2,7 @@
 
 Status: `ACTIVE`
 
-This contract covers the HTTP MCP endpoint, initial OAuth consent, tool schemas and names, and the 0.5.4 plugin package. Repository checks establish local behavior. A merged change, deployed endpoint, and installed host package are separate release targets.
+This contract covers the HTTP MCP endpoint, initial OAuth consent, tool schemas and names, and packaged skill discovery. Repository checks establish local behavior. A merged change, deployed endpoint, and installed host package are separate release targets.
 
 ## Initial OAuth permissions
 
@@ -53,6 +53,8 @@ OAuth remains direct HTTP. A renamed host installation may register a new OAuth 
 Every advertised tool input schema must validate against both Draft-07 and Draft 2020-12 meta-schemas. Any advertised output schema receives the same check. The current catalog contains 194 input schemas and no output schemas. A catalog regression test uses the real HTTP `tools/list` response and an invalid legacy tuple as a negative control.
 
 `source_extract_figure.crop` is a homogeneous array of exactly four finite numbers between 0 and 1, with `items` as a schema object and `minItems`/`maxItems` equal to 4. Runtime validation also requires `x1 > x0` and `y1 > y0`. This preserves crop geometry and prevents Draft-07 tuple syntax (`items: [...]`) from disabling the tool in strict 2020-12 hosts. Invalid crops fail SDK validation before source access.
+
+Both authoring catalog profiles advertise the same optional English assessment inputs and accept legacy payloads. Refresh `tools/list` before sending `titleEn` or `english`. Product Bundle overlays appear in the independently checksum-pinned schema documents. Refresh `workflow.get_playbook` and the bound contract if a cached schema or bootstrap no longer matches.
 
 ## Skill identities across environments
 

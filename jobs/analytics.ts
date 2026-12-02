@@ -4,7 +4,9 @@ import { enrollments, studentQuizAnalytics, studentQuizAttempts } from "@/db/sch
 import { computeSnapshotPayload } from "@/lib/cohort-analytics";
 import { computeQuizAnalyticsFacts } from "@/lib/student-quiz-analytics/calculator";
 import { generateStudentQuizDiagnosis } from "@/lib/student-quiz-analytics/ai-pipeline";
-import { gt, sql, eq } from "drizzle-orm";
+import type { z } from "zod";
+import { QUIZ_DIAGNOSIS_VERSION, localizedQuizDiagnosesSchema } from "@/lib/student-quiz-analytics/diagnosis-schema";
+import { gt, sql, eq, and } from "drizzle-orm";
 
 export const courseAnalyticsSnapshotCron = defineJob(
   {
@@ -63,14 +65,16 @@ export const studentQuizAnalyticsWorker = defineJob(
 
     // Step 1: Compute facts deterministically & initialize DB row
     const metrics = await step.run("compute-facts", async () => {
-      const facts = await computeQuizAnalyticsFacts(attemptId);
-
       // Check existing row
       const [existing] = await db
-        .select({ id: studentQuizAnalytics.id })
+        .select({ id: studentQuizAnalytics.id, status: studentQuizAnalytics.status })
         .from(studentQuizAnalytics)
         .where(eq(studentQuizAnalytics.attemptId, attemptId))
         .limit(1);
+
+      if (existing?.status === "completed") return null;
+
+      const facts = await computeQuizAnalyticsFacts(attemptId);
 
       const [attempt] = await db
         .select({ templateId: studentQuizAttempts.templateId })
@@ -86,7 +90,7 @@ export const studentQuizAnalyticsWorker = defineJob(
           .update(studentQuizAnalytics)
           .set({
             status: "processing",
-            computedMetrics: facts as any,
+            computedMetrics: facts,
             updatedAt: new Date(),
           })
           .where(eq(studentQuizAnalytics.id, existing.id));
@@ -98,49 +102,50 @@ export const studentQuizAnalyticsWorker = defineJob(
           templateId,
           courseId,
           status: "processing",
-          computedMetrics: facts as any,
+          computedMetrics: facts,
           createdAt: new Date(),
           updatedAt: new Date(),
-        });
+        }).onConflictDoNothing({ target: studentQuizAnalytics.attemptId });
       }
 
       return facts;
     });
 
-    // Step 2: Generate AI diagnosis using Gemini two-tier pipeline
-    let aiDiagnosis: any = null;
-    let errorMsg: string | undefined;
+    if (!metrics) return { attemptId, status: "completed" };
 
+    // Locale-specific checkpoints preserve a completed response across delivery retries.
+    let aiDiagnosis: z.infer<typeof localizedQuizDiagnosesSchema> | undefined;
     try {
-      aiDiagnosis = await step.run("generate-ai-diagnosis", async () => {
-        return await generateStudentQuizDiagnosis(attemptId, metrics);
-      });
-    } catch (err: any) {
-      errorMsg = err?.message || String(err);
-      console.error("AI diagnosis step failed:", err);
+      const id = await step.run(`generate-quiz-diagnosis-v${QUIZ_DIAGNOSIS_VERSION}-id`, () =>
+        generateStudentQuizDiagnosis(attemptId, metrics, "id"));
+      const en = await step.run(`generate-quiz-diagnosis-v${QUIZ_DIAGNOSIS_VERSION}-en`, () =>
+        generateStudentQuizDiagnosis(attemptId, metrics, "en"));
+      aiDiagnosis = { version: QUIZ_DIAGNOSIS_VERSION, diagnoses: { id, en } };
+    } catch (error) {
+      console.error("AI diagnosis step failed:", error);
     }
 
     // Step 3: Save diagnosis in DB
-    await step.run("save-analytics-record", async () => {
+    await step.run(`save-analytics-record-v${QUIZ_DIAGNOSIS_VERSION}`, async () => {
       if (aiDiagnosis) {
         await db
           .update(studentQuizAnalytics)
           .set({
             status: "completed",
-            aiDiagnosis: aiDiagnosis as any,
+            aiDiagnosis,
             errorMessage: null,
             updatedAt: new Date(),
           })
-          .where(eq(studentQuizAnalytics.attemptId, attemptId));
+          .where(and(eq(studentQuizAnalytics.attemptId, attemptId), eq(studentQuizAnalytics.status, "processing")));
       } else {
         await db
           .update(studentQuizAnalytics)
           .set({
             status: "failed",
-            errorMessage: errorMsg || "Gagal menghasilkan diagnosis AI.",
+            errorMessage: "QUIZ_DIAGNOSIS_UNAVAILABLE",
             updatedAt: new Date(),
           })
-          .where(eq(studentQuizAnalytics.attemptId, attemptId));
+          .where(and(eq(studentQuizAnalytics.attemptId, attemptId), eq(studentQuizAnalytics.status, "processing")));
       }
     });
 

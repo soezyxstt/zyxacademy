@@ -5,9 +5,9 @@
 Transform a validated Source Pack into an `idea-bundle.v3` ZIP archive containing pedagogical `learningSections`, atomic `ideas`, exact UTF-16 source spans in `provenance` (`sourceMaterials`, `sourceChunks`, `ideaProvenance`), and justified `relations` whose active prerequisite graph is acyclic, then validate, stage, review and publish the exact revision through authorized MCP tools.
 
 
-## Existing-content revisions, V3 and later
+## Existing-content revisions
 
-For edits to existing content, use the flexible revision tools advertised by the current workflow contract. This path supports Idea V3 and learning Product V3/V4/V5 only; do not create compatibility work or convert a bundle below V3 implicitly.
+Use the flexible revision tools for Idea V3. Idea V2 supports English presentation edits through the same workflow and retains its profile.
 
 1. Obtain the current compatible stage bootstrap, then call `authoring.get_edit_context` with the import and exact observed revision. Use compact responses and a stable target while drafting; read full source evidence, lineage and review context before review.
 2. Call `authoring.create_revision` to fork a live artifact or editable draft into a durable draft. The old publication stays live. Existing source evidence supplies the edit scope; no new Source Pack or expired original run is required. Use the returned draft execution identity for applicable trusted V4 verification.
@@ -48,6 +48,10 @@ Prefer the typed draft path below for initial authoring when advertised; the arc
 ## 3. Archive compatibility and canonical schemas
 
 Fetch the current definitions from `ideaBundle.schemaDocuments`, with each exact SHA-256. Do not copy a manifest or entity shape from old prose. The strict validators reject unknown fields. The direct draft tool owns these mechanics; use them yourself only for archive input.
+
+For new Ideas, author Indonesian and English in the same draft. Put English in the owning node's `translations.en` and use the canonical field names. Idea fields are `canonicalStatement` and `conciseExplanation`. Learning sections accept `title` and `learningObjective`, relations accept `explanation`, and `difficultyMetadata` accepts `rationale`. Missing English fields use the Indonesian text. Preserve exact source quotes, offsets, checksums and reference IDs. Keep classifications and LaTeX shared.
+
+To add English to a stored release, fork the exact import and set `translations` on the existing `idea`, `learning_section` or `relation` ID. For rationale, set `difficultyMetadata.translations`. Example value: `{ "en": { "canonicalStatement": "A constant velocity has zero acceleration." } }`. Read the successor and review both languages at its new checksum. Canonical Idea versions and Product pins carry forward when only English changes. Published Idea search matches either language and returns the English overlay when present.
 
 | Schema | Purpose |
 | --- | --- |

@@ -370,6 +370,8 @@
     "generic": "Operasi bundle tidak dapat diselesaikan. Periksa detailnya lalu coba lagi."
   },
   "linksManager": {
+    "englishTitle": "Judul bahasa Inggris",
+    "englishDescription": "Deskripsi bahasa Inggris",
     "loadFailed": "Gagal memuat daftar tautan.",
     "networkLoadFailed": "Terjadi kesalahan jaringan saat memuat tautan.",
     "titleRequired": "Judul wajib diisi.",
@@ -448,7 +450,21 @@
     "loadFailed": "Gagal memuat data penggunaan AI.",
     "previous": "Sebelumnya",
     "next": "Berikutnya",
-    "pageSummary": "Menampilkan {start} sampai {end} dari {total} pengguna"
+    "pageSummary": "Menampilkan {start} sampai {end} dari {total} pengguna",
+    "heading": "Penggunaan Zyra",
+    "daily": "Tren Penggunaan Harian",
+    "emptyRange": "Tidak ada data untuk rentang waktu ini",
+    "userHeading": "Penggunaan per User",
+    "emptyUsers": "Belum ada data penggunaan per pengguna",
+    "user": "Pengguna",
+    "requests": "Permintaan",
+    "input": "Token input",
+    "output": "Token output",
+    "tokens": "Total token",
+    "days": "{count, number} hari terakhir",
+    "requestCount": "{count, number} permintaan",
+    "tokenCounts": "Masuk {input, number} / Keluar {output, number}",
+    "unknownUser": "Pengguna tidak diketahui"
   },
   "metadata": {
     "homeTitle": "Dasbor admin",

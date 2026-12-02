@@ -7,8 +7,9 @@ import { Button } from "../../../components/Button";
 import { Input } from "../../../components/Input";
 import { useProtectedInteraction } from "../../../routing/protected-interaction";
 import { Label, Row, tutorLayout, type TutorTheme } from "./ui";
+import { type AcademicCopy, useAcademicCopy } from "../locale";
 
-export const discussionRoleLabel: Record<DiscussionRole, string> = { student: "Peserta", tutor: "Tutor", admin: "Admin" };
+export const discussionRoleLabel = (localize: AcademicCopy): Record<DiscussionRole, string> => ({ student: localize("Peserta", "Participant"), tutor: "Tutor", admin: "Admin" });
 
 type Scope = { service: TutorSupportClient; courseId?: string; threadId: string; theme: TutorTheme };
 
@@ -17,6 +18,7 @@ export function TutorDiscussionMentionPicker({ service, courseId, threadId, them
   select(person?: DiscussionMention): void;
   close(): void;
 }) {
+  const localize = useAcademicCopy();
   const { canInteract, suspended } = useProtectedInteraction();
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -41,22 +43,22 @@ export function TutorDiscussionMentionPicker({ service, courseId, threadId, them
   return <View style={tutorLayout.group}>
     <View style={tutorLayout.cluster}>
       <Button theme={theme} variant="outline" onPress={() => { if (canInteract()) select(); }} testID="tutor-discussion-mention-zyra">@Zyra</Button>
-      <Button theme={theme} variant="outline" onPress={close}>Tutup pilihan</Button>
+      <Button theme={theme} variant="outline" onPress={close}>{localize("Tutup pilihan", "Close selection")}</Button>
     </View>
     {canSearch ? <>
-      <Input theme={theme} autoFocus accessibilityLabel="Cari peserta diskusi" placeholder="Cari nama peserta"
+      <Input theme={theme} autoFocus accessibilityLabel={localize("Cari peserta diskusi", "Find discussion participants")} placeholder={localize("Cari nama peserta", "Search participant names")}
         testID="tutor-discussion-mention-search" autoCorrect={false} maxLength={80} value={query}
         onChangeText={value => { setQuery(value); setResult(undefined); setPage(1); }} />
-      {search.length >= 2 && !matches ? <ActivityIndicator accessibilityLabel="Mencari peserta" /> : null}
-      {matches?.failed ? <Button theme={theme} variant="outline" onPress={() => { setResult(undefined); setRetry(value => value + 1); }}>Ulangi pencarian</Button> : null}
-      {matches?.items?.length === 0 ? <Label theme={theme} tone="muted">Peserta tidak ditemukan.</Label> : null}
+      {search.length >= 2 && !matches ? <ActivityIndicator accessibilityLabel={localize("Mencari peserta", "Searching for participants")} /> : null}
+      {matches?.failed ? <Button theme={theme} variant="outline" onPress={() => { setResult(undefined); setRetry(value => value + 1); }}>{localize("Ulangi pencarian", "Search again")}</Button> : null}
+      {matches?.items?.length === 0 ? <Label theme={theme} tone="muted">{localize("Peserta tidak ditemukan.", "No participants found.")}</Label> : null}
       {matches?.items?.length ? <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ maxHeight: 200 }}>
         {matches.items.slice(0, page * 12).map(person => <Row key={person.id} theme={theme} title={person.name}
-          subtitle={[person.role ? discussionRoleLabel[person.role] : null, person.context].filter(Boolean).join(" · ")}
-          meta={person.ambiguous ? "Identitas belum dapat dibedakan" : undefined}
+          subtitle={[person.role ? discussionRoleLabel(localize)[person.role] : null, person.context].filter(Boolean).join(" · ")}
+          meta={person.ambiguous ? localize("Identitas belum dapat dibedakan", "Could not distinguish this identity") : undefined}
           testID={`tutor-discussion-mention-${person.id}`}
           onPress={person.ambiguous ? undefined : () => { if (canInteract()) select(person); }} />)}
-        {matches.items.length > page * 12 ? <Button theme={theme} variant="outline" onPress={() => setPage(value => value + 1)}>Lihat lainnya</Button> : null}
+        {matches.items.length > page * 12 ? <Button theme={theme} variant="outline" onPress={() => setPage(value => value + 1)}>{localize("Lihat lainnya", "See more")}</Button> : null}
       </ScrollView> : null}
     </> : null}
   </View>;
@@ -65,6 +67,7 @@ export function TutorDiscussionMentionPicker({ service, courseId, threadId, them
 export function TutorDiscussionPerson({ service, courseId, threadId, theme, personId, close }: Scope & {
   personId: string; close(): void;
 }) {
+  const localize = useAcademicCopy();
   const { canInteract, suspended } = useProtectedInteraction();
   const [profile, setProfile] = useState<TutorDiscussionProfile>();
   const [failed, setFailed] = useState(false);
@@ -79,9 +82,9 @@ export function TutorDiscussionPerson({ service, courseId, threadId, theme, pers
   return <View style={tutorLayout.group} accessibilityLiveRegion="polite">
     {profile ? <>
       <Label theme={theme} tone="strong">{profile.name}</Label>
-      {profile.role ? <Label theme={theme}>{discussionRoleLabel[profile.role]}</Label> : null}
+      {profile.role ? <Label theme={theme}>{discussionRoleLabel(localize)[profile.role]}</Label> : null}
       {[profile.major, profile.faculty].filter(Boolean).length ? <Label theme={theme} tone="muted">{[profile.major, profile.faculty].filter(Boolean).join(" · ")}</Label> : null}
-    </> : <Label theme={theme} tone={failed ? "error" : "muted"}>{failed ? "Profil tidak tersedia." : "Memuat profil…"}</Label>}
-    <Button theme={theme} variant="outline" onPress={close}>Tutup profil</Button>
+    </> : <Label theme={theme} tone={failed ? "error" : "muted"}>{failed ? localize("Profil tidak tersedia.", "Profile unavailable.") : localize("Memuat profil…", "Loading profile…")}</Label>}
+    <Button theme={theme} variant="outline" onPress={close}>{localize("Tutup profil", "Close profile")}</Button>
   </View>;
 }

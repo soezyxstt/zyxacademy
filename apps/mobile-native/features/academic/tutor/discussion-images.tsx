@@ -9,6 +9,7 @@ import { scopedFiles } from "../../../device/files";
 import type { NativeSessionTransport } from "../../../network/transport";
 import { useProtectedInteraction } from "../../../routing/protected-interaction";
 import { Label, tutorLayout } from "./ui";
+import { useAcademicCopy } from "../locale";
 
 const imagePolicy = { mimeTypes: ["image/jpeg", "image/png", "image/webp"], maxBytes: DISCUSSION_IMAGE_MAX_BYTES } as const;
 type Images = ReturnType<typeof connectTutorDiscussionImages>;
@@ -73,6 +74,7 @@ export function connectTutorDiscussionImages(session: NativeSessionTransport, lo
 }
 
 export function TutorDiscussionImage({ image, theme }: { image: DiscussionAttachment; theme: "light" | "dark" }) {
+  const localize = useAcademicCopy();
   const images = useContext(TutorDiscussionImages);
   const { canInteract } = useProtectedInteraction();
   const [url, setUrl] = useState<string>();
@@ -94,7 +96,7 @@ export function TutorDiscussionImage({ image, theme }: { image: DiscussionAttach
         if (!controller.signal.aborted) setUrl(source);
       }
     } catch {
-      if (!controller.signal.aborted) setError("Gambar tidak dapat dibuka. Coba lagi.");
+      if (!controller.signal.aborted) setError(localize("Gambar tidak dapat dibuka. Coba lagi.", "Could not open the image. Try again."));
     } finally {
       if (request.current === controller) request.current = null;
       if (!controller.signal.aborted) setBusy(false);
@@ -104,9 +106,9 @@ export function TutorDiscussionImage({ image, theme }: { image: DiscussionAttach
   return <View style={tutorLayout.group}>
     {url ? <Image source={{ uri: url }} accessibilityLabel={image.name} accessible resizeMode="contain"
       style={{ width: "100%", aspectRatio: Math.max(0.5, Math.min(2, image.width / image.height)) }}
-      onError={() => { setUrl(undefined); setError("Gambar gagal dimuat."); }} />
+      onError={() => { setUrl(undefined); setError(localize("Gambar gagal dimuat.", "Could not load the image.")); }} />
       : <Button theme={theme} variant="outline" isLoading={busy} onPress={() => void open(false)}>{image.name}</Button>}
-    {url ? <Button theme={theme} variant="outline" isLoading={busy} onPress={() => void open(true)}>Buka gambar asli</Button> : null}
+    {url ? <Button theme={theme} variant="outline" isLoading={busy} onPress={() => void open(true)}>{localize("Buka gambar asli", "Open original image")}</Button> : null}
     {error ? <Label theme={theme}>{error}</Label> : null}
   </View>;
 }

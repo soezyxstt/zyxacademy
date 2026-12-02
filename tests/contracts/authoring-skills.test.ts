@@ -228,6 +228,14 @@ describe("authoring skills distribution", () => {
     const router = loadSkillCatalog(candidateRoot, "chatgpt").resources.get("skill://zyx-authoring/chatgpt/zyx-authoring-stg/SKILL.md")!.text!;
     expect(router).toContain("3D-by-default");
     expect(router).toContain("references/visual-teknik-stg/SKILL.md");
+    expect(router).toContain("Indonesian and English");
+    const [modular, bank] = ["zyx-modular-assessment-mcp-stg", "zyx-question-authoring-mcp-stg"]
+      .map(name => resources.get(`skill://zyx-authoring/all/${name}/SKILL.md`)!.text!);
+    expect(product).toContain("translations.en");
+    expect(revisions).toContain("parts[prediksi-gradien].translations");
+    expect(modular).toContain("titleEn");
+    expect(bank).toContain("english: { prompt, options, explanation }");
+
     const productPlaybook = buildPlaybookResponse({ skill: "zyx-product-bundle-mcp" }).instructionsMarkdown;
     for (const required of ["product-bundle.v5", "guided_investigation", "view2d", "math_unit", "visual_ref"]) expect(productPlaybook).toContain(required);
     expect(candidate.source).toHaveProperty("kind", "local-candidate");

@@ -13,6 +13,7 @@ import { demoProgress } from "@/lib/demo/progress-overlay";
 import { useDemoSession } from "./demo-session";
 
 export function DemoCourseOverview({ experience: { content, snapshot }, catalogue }: { experience: DemoSummary; catalogue: DemoCatalogue }) {
+  const copy = useTranslations("marketing.demo.controls");
   const { overlay } = useDemoSession();
   const { href, route } = useStudentExperience();
   const t = useTranslations("studentCourse");
@@ -31,11 +32,11 @@ export function DemoCourseOverview({ experience: { content, snapshot }, catalogu
   return <StudentCourseOverviewView href={href} course={content.course} hasFullContentAccess
     highlights={<>
       <CoursePrimaryActions className="mb-6"
-        reading={{ tag: "DOKUMEN", title: article?.title ?? snapshot.inProgressDocuments[0]?.title ?? catalogue.chapters[0]?.title ?? content.course.title, meta: `${snapshot.inProgressDocuments[0]?.completionPercent ?? 0}% selesai`, actionLabel: "", href: destination(`${base}/material`) }}
-        quiz={{ tag: "KUIS", title: snapshot.availableAssessments[0]?.title ?? "", meta: `${snapshot.availableAssessments.filter(item => item.type === "quiz").length} kuis tersedia`, actionLabel: "", href: destination(`${base}/quiz`) }}
-        schedule={{ tag: "JADWAL", title: t("course.actions.tutorial"), meta: "Lihat jadwal dan slot yang tersedia", actionLabel: t("course.actions.tutorial"), href: destination(`/dashboard/schedule?course=${snapshot.courseId}`) }}
+        reading={{ tag: copy("readingTag"), title: article?.title ?? snapshot.inProgressDocuments[0]?.title ?? catalogue.chapters[0]?.title ?? content.course.title, meta: copy("completed", { percent: snapshot.inProgressDocuments[0]?.completionPercent ?? 0 }), actionLabel: "", href: destination(`${base}/material`) }}
+        quiz={{ tag: copy("quizTag"), title: snapshot.availableAssessments[0]?.title ?? "", meta: copy("availableQuizzes", { count: snapshot.availableAssessments.filter(item => item.type === "quiz").length }), actionLabel: "", href: destination(`${base}/quiz`) }}
+        schedule={{ tag: copy("scheduleTag"), title: t("course.actions.tutorial"), meta: copy("availableSchedule"), actionLabel: t("course.actions.tutorial"), href: destination(`/dashboard/schedule?course=${snapshot.courseId}`) }}
       />
-      <CourseAttentionStrip className="mb-6" attention={{ items: [{ kind: "flashcard", label: `${progress.dueCount} flashcard perlu diulas`, actionLabel: "Ulas sekarang", href: route("flashcards") }] }} />
+      <CourseAttentionStrip className="mb-6" attention={{ items: [{ kind: "flashcard", label: copy("dueFlashcards", { count: progress.dueCount }), actionLabel: copy("reviewNow"), href: route("flashcards") }] }} />
     </>}
     chapterOutline={<ChapterOutlineList chapters={chapters} />}
   />;

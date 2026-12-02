@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { daysFrom } from "@/lib/date-utils";
 import { createPostgresTestDb } from "../helpers/postgres";
+import { presentBlogArticle } from "@/lib/blog/translations";
 
 // PostgreSQL constraints and real service/MCP mutation transactions. Authentication
 // uses an isolated persisted session. No provider, browser or storage is called.
@@ -94,6 +95,29 @@ test("published edits preserve URL and publication time while deriving new readi
   const replayed = await call("blog.update", { ...input, requestKey: "blog-visible-edit", dryRun: false, confirmationToken: renewed.data.confirmationToken });
   expect(JSON.parse(JSON.stringify(replayed.data))).toEqual(JSON.parse(JSON.stringify(updated.data)));
   expect((await call("blog.update", { ...input, changes: { title: "Payload lain" }, requestKey: "blog-visible-edit" })).error).toBe("IDEMPOTENCY_CONFLICT");
+});
+
+test("an existing published article can gain English in the same revision workflow", async () => {
+  const draft = await create({ summary: "Ringkasan asli" });
+  const published = await commit("blog.set_publication", { id: draft.id, expectedRevision: draft.revision, published: true });
+  expect(presentBlogArticle(published.data, "en").title).toBe(draft.title);
+  const en = { title: "Study effectively", content: `# Study effectively\n\n${Array(201).fill("study").join(" ")}` };
+  const translated = await commit("blog.update", { id: draft.id, expectedRevision: published.data.revision, changes: { translations: { en } } });
+  expect(translated.data).toMatchObject({ id: draft.id, slug: draft.slug, title: draft.title, publishedAt: published.data.publishedAt, status: "published" });
+  expect(translated.data.revision).not.toBe(published.data.revision);
+  expect(presentBlogArticle(translated.data, "en")).toMatchObject({
+    title: en.title, summary: "Ringkasan asli", readMinutes: 2,
+    content: Array(201).fill("study").join(" "),
+  });
+  expect(presentBlogArticle(translated.data, "id")).toMatchObject({ title: draft.title, content: draft.content, readMinutes: 1 });
+  const matches = (await call("blog.search", { query: en.title })).data.items;
+  expect(matches).toHaveLength(1);
+  expect(matches[0].translations).toEqual({ en: { title: en.title } });
+  const legacyEdit = await commit("blog.update", { id: draft.id, expectedRevision: translated.data.revision, changes: { summary: "Ringkasan baru" } });
+  expect(legacyEdit.data.translations).toEqual(translated.data.translations);
+  const cleared = await commit("blog.update", { id: draft.id, expectedRevision: legacyEdit.data.revision, changes: { translations: null } });
+  expect(presentBlogArticle(cleared.data, "en").title).toBe(draft.title);
+  expect(aiCalls).toBe(0);
 });
 
 test("Admin and MCP saves share exact observed revisions and retain drafts on conflict", async () => {

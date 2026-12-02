@@ -274,6 +274,34 @@ export const operationsCatalog = [
     "reason": "Learner assessment requires the native Student session, course eligibility and attempt ownership. Tryout submission checks publication under the same exam lock as Admin lifecycle writes. The learner API uses existing academic services through app HTTPS and does not accept MCP credentials. Released quiz feedback links only the exact owner’s essay attachment through the same authorization. Learner visual controls consume admitted assets with no MCP authority."
   },
   {
+    "source": "app/api/quiz/attempts/[id]/analytics/route.ts",
+    "actions": ["GET", "POST"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "Localized quiz diagnosis carries released attempt evidence. Reads and regeneration use the existing signed session, course eligibility, attempt ownership or staff authority, and discussion release checks."
+  },
+  {
+    "source": "app/api/quiz/attempts/[id]/route.ts",
+    "actions": ["GET", "POST"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "Quiz submission and localized mistake feedback use the learner's interactive session and protected discussion release checks."
+  },
+  {
+    "source": "app/api/student/summarize-chapter/route.ts",
+    "actions": ["POST"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "Chapter summaries are requested by the signed-in learner. Course enrollment authorizes access and the shared generation cache is scoped to locale and material revision."
+  },
+  {
+    "source": "app/api/materials/formative-check/evaluate/route.ts",
+    "actions": ["POST"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "Localized formative feedback evaluates the learner's current answer against the authorized Article rubric through the learner session."
+  },
+  {
     "source": "app/api/tutor/analytics/refresh/route.ts",
     "actions": ["POST"],
     "tools": [],
@@ -443,10 +471,10 @@ export const operationsCatalog = [
   },
   {
     "source": "apps/mobile-native/app/offline.tsx",
-    "actions": ["download", "read", "forget", "revalidateSaved", "purgeUnavailable"],
+    "actions": ["download", "read", "forget", "revalidateSaved", "purgeUnavailable", "selectLocale"],
     "tools": [],
     "status": "excluded",
-    "reason": "Expo manages the signed-in learner's local downloads, pins and storage. Course, video and achievement catalog reads use the existing authenticated offline endpoints and scoped resource leases on the configured app origin. MCP tools, scopes, consent, discovery, playbooks, packaged skills, host prompts and environment bindings are unchanged."
+    "reason": "Expo manages the signed-in learner's offline language, downloads, pins and storage. Course, video and achievement catalog reads use the existing authenticated endpoints and scoped resource leases on the configured app origin."
   },
   {
     "source": "app/(student)/feedback/feedback-form.tsx",
@@ -457,10 +485,17 @@ export const operationsCatalog = [
   },
   {
     "source": "apps/desktop/dist/index.html",
-    "actions": ["probeServerReachable", "handleReturnOnline"],
+    "actions": ["probeServerReachable", "handleReturnOnline", "selectLocale"],
     "tools": [],
     "status": "excluded",
-    "reason": "Installed-device launch and offline reading use the existing native origin and reading commands. Connection state and retry behavior do not change MCP tools, scopes, consent, discovery, playbooks, packaged skills, host prompts or environment bindings."
+    "reason": "Installed-device launch, recovery language and offline reading are device actions on the configured native origin."
+  },
+  {
+    "source": "apps/mobile/www/index.html",
+    "actions": ["selectLocale"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "The mobile wrapper stores its recovery language on the device and opens authorized readings in that locale."
   },
   {
     "source": "app/(student)/settings/settings-client.tsx",
@@ -471,10 +506,10 @@ export const operationsCatalog = [
   },
   {
     "source": "apps/mobile-native/device/preferences.ts",
-    "actions": ["setTheme", "setHaptics", "setAppearance", "restoreDisplay"],
+    "actions": ["setLocale", "setTheme", "setHaptics", "setAppearance", "restoreDisplay"],
     "tools": [],
     "status": "excluded",
-    "reason": "Expo reading size, spacing, background, motion, on-screen alert placement, theme and haptics are personal device preferences. The host uses the existing verified account locale, session and origin for app copy. MCP tools, scopes, consent, discovery, playbooks, packaged skills, host prompts and environment bindings are unchanged."
+    "reason": "Expo device language, display and haptic choices are local preferences. Authenticated language changes use the existing personal account endpoint."
   },
   {
     "source": "apps/mobile-native/features/site-search/results.ts",
@@ -1229,6 +1264,7 @@ export const operationsCatalog = [
       "updateCourseMaterial",
       "updateDocumentStatusAction",
       "updateArticleContentAction",
+      "updateDocumentTranslationAction",
       "getCourseNavContext",
       "standardizeDocumentTitleAction",
       "batchStandardizeDocumentsAction"
@@ -1260,7 +1296,7 @@ export const operationsCatalog = [
       "videos.update"
     ],
     "status": "partial",
-    "reason": "Related MCP operations are implemented; this source may contain additional UI actions. See docs/operations/admin-mcp.md for exact supported boundaries."
+    "reason": "Course and chapter metadata and uploaded PDF titles share English fields with the existing MCP tools. Direct legacy document translation uses the signed-in Admin workspace. Reviewed product translations use the authoring revision workflow."
   },
   {
     "source": "app/(admin)/admin/(academic)/courses/flashcard-actions.ts",
@@ -1300,7 +1336,7 @@ export const operationsCatalog = [
       "videos.update"
     ],
     "status": "partial",
-    "reason": "Manual flashcard CRUD uses the Admin session and shared course-scoped web and native service. Published bundle and generation tools retain their registered MCP contracts. There is no manual flashcard MCP mutation."
+    "reason": "Manual flashcard CRUD and same-record translations use the Admin session and shared course-scoped web and native service. Bundle translations are managed through the published authoring revision tools."
   },
   {
     "source": "app/(admin)/admin/(academic)/courses/page.tsx",
@@ -1495,7 +1531,7 @@ export const operationsCatalog = [
     ],
     "tools": [],
     "status": "excluded",
-    "reason": "PKA is explicitly excluded from the Admin MCP expansion by product decision; existing PKA behavior is unchanged."
+    "reason": "PKA is excluded from Admin MCP by product decision. Web and Expo Admins edit optional English announcement text under the existing access and publication rules."
   },
   {
     "source": "app/(admin)/admin/(academic)/tutorial-pka/announcements/page.tsx",
@@ -1585,7 +1621,7 @@ export const operationsCatalog = [
       "assessment.update_question"
     ],
     "status": "existing-authoring",
-    "reason": "Existing authoring tools cover related workflows only, not necessarily every page action."
+    "reason": "Existing authoring tools cover their registered question operations. Adding or clearing an English translation on a historical reference is an interactive Admin action with the current source revision. The original text, answer key and question version are preserved."
   },
   {
     "source": "app/(admin)/admin/blog/[id]/edit/page.tsx",

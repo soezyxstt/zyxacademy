@@ -6,7 +6,7 @@ import { getCourse, getStudentCourseAccess } from "@/lib/course-utils";
 import { env } from "@/lib/env";
 import { getReviewQueue, submitReview } from "@/lib/flashcard-actions";
 import { getCourseLearningSummary } from "@/lib/learning-analytics";
-import { DEFAULT_LOCALE, normalizeLocale } from "@/lib/i18n/locale";
+import { DEFAULT_LOCALE, normalizeLocale, resolveLocale } from "@/lib/i18n/locale";
 import { PKA_COURSE_ID, PKA_SUBJECTS } from "@/lib/pka-config";
 import { resolveCourseAccess } from "@/lib/student/course-access";
 import { getStudentIdeaMasteryReadModel } from "@/lib/student/idea-mastery-read";
@@ -44,7 +44,7 @@ async function readCourse(options: {
   locale: ReturnType<typeof normalizeLocale>;
 }): Promise<LearningData | null> {
   const { view, courseId, slug, userId, locale } = options;
-  const course = await getCourse(courseId);
+  const course = await getCourse(courseId, locale ?? DEFAULT_LOCALE);
   if (!course) return null;
   const courseTitle = course.title;
   const base = { state: "ready" as const, courseTitle };
@@ -65,7 +65,7 @@ async function readCourse(options: {
   if (view === "flashcard") {
     const access = await getStudentCourseAccess(userId, courseId);
     if (!access?.policy.capabilities.canReviewFlashcard) return { view, state: "locked", courseTitle };
-    const queue = await getReviewQueue(userId, courseId);
+    const queue = await getReviewQueue(userId, courseId, locale ?? DEFAULT_LOCALE);
     return { ...base, view, cards: queue.map(({ card, dueStatus, priorityReason }) => {
       const difficulty = card.metadata && typeof card.metadata === "object" && "recallDifficulty" in card.metadata
         ? card.metadata.recallDifficulty : null;
@@ -80,7 +80,7 @@ async function readCourse(options: {
     case "path":
       return { ...base, view };
     case "concept": {
-      const concept = slug && await getConceptExplorerData(courseId, slug, userId);
+      const concept = slug && await getConceptExplorerData(courseId, slug, userId, locale ?? DEFAULT_LOCALE);
       return concept ? { ...base, view, concept } : null;
     }
     case "mastery": {
@@ -106,7 +106,7 @@ export async function GET(request: Request) {
   const query = parsed.data;
   try {
     if ("courseId" in query) {
-      const data = await readCourse({ ...query, userId: session.userId, locale: normalizeLocale(query.locale) });
+      const data = await readCourse({ ...query, userId: session.userId, locale: resolveLocale({ explicitUrlLocale: query.locale, acceptLanguage: request.headers.get("accept-language") }) });
       return data ? json(data) : json({ error: "Not found" }, 404);
     }
     const course = await getCourse(PKA_COURSE_ID);
@@ -114,7 +114,7 @@ export async function GET(request: Request) {
     const stage = query.view === "pka-stage"
       ? { subject: query.subject, number: Number(query.stage) as 1 | 2 | 3, attemptId: query.attemptId }
       : undefined;
-    const data = await readNativePkaLearning({ view: query.view, userId: session.userId, courseTitle: course.title, stage });
+    const data = await readNativePkaLearning({ view: query.view, userId: session.userId, courseTitle: course.title, stage, locale: resolveLocale({ acceptLanguage: request.headers.get("accept-language") }) });
     return data ? json(data) : json({ error: "Not found" }, 404);
   } catch (error) {
     console.error("Native student learning read failed", query.view, error instanceof Error ? error.name : "UnknownError");
@@ -137,7 +137,8 @@ export async function POST(request: Request) {
     }
     const access = await getStudentCourseAccess(session.userId, input.courseId);
     if (!access?.policy.capabilities.canReviewFlashcard) return json({ error: "Forbidden" }, 403);
-    const review = await submitReview(session.userId, input.flashcardId, input.grade, input.manualAnswer, input.isExamMode, input.courseId);
+    const review = await submitReview(session.userId, input.flashcardId, input.grade, input.manualAnswer, input.isExamMode, input.courseId,
+      resolveLocale({ acceptLanguage: request.headers.get("accept-language") }));
     revalidatePath(courseHref(input.courseId, "/flashcard"));
     return json(review);
   } catch (error) {

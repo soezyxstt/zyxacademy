@@ -18,6 +18,7 @@ const legacyQuizQuestionSchema = z.object({
   options: z.array(z.string().min(1)),
   correctIndices: z.array(z.number().int().nonnegative()),
   explanation: z.string().min(1),
+  english: questionAuthoringQuestionSchema.shape.english,
   difficulty: z.enum(["easy", "medium", "hard"]),
   cognitiveLevel: z.enum(["remember", "understand", "apply", "analyze", "evaluate", "create"]),
   reasoningPattern: z.string().trim().min(1),
@@ -111,6 +112,7 @@ export function normalizeQuestionBankDraft(draft: QuestionBankDraft): Normalized
           correctIndices: question.correctIndices,
           acceptableAnswers: question.acceptableAnswers,
           explanation: question.explanation,
+          ...(question.english !== undefined ? { english: question.english } : {}),
         },
       })),
     };

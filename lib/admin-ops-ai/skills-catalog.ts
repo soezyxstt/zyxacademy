@@ -79,7 +79,7 @@ export const OPS_AI_SKILL_CATALOG: readonly OpsAiSkillMeta[] = [
   {
     id: "zyx-product-bundle-mcp",
     label: "Product Bundle V4/V5",
-    shortDescription: "Susun Artikel, Diktat, flashcard V4, atau Pembahasan soal V5.",
+    shortDescription: "Susun Artikel, Diktat, flashcard atau pembahasan dwibahasa.",
     category: "authoring",
     suggestedRoutes: ["/admin/courses"],
     recommendedMode: "edit",
@@ -87,7 +87,7 @@ export const OPS_AI_SKILL_CATALOG: readonly OpsAiSkillMeta[] = [
   {
     id: "zyx-question-authoring-mcp",
     label: "Question Authoring",
-    shortDescription: "Buat atau revisi soal original terhubung ke Idea published.",
+    shortDescription: "Buat atau revisi soal original dwibahasa dari Idea published.",
     category: "authoring",
     suggestedRoutes: ["/admin/courses"],
     recommendedMode: "edit",
@@ -103,7 +103,7 @@ export const OPS_AI_SKILL_CATALOG: readonly OpsAiSkillMeta[] = [
   {
     id: "zyx-content-revisions",
     label: "Content Revisions",
-    shortDescription: "Patch revisi Idea V3 dan Product V3/V4/V5 beserta riwayat restore.",
+    shortDescription: "Revisi Idea dan Product, termasuk menambah Inggris dengan ID yang sama.",
     category: "authoring",
     suggestedRoutes: ["/admin/courses"],
     recommendedMode: "edit",

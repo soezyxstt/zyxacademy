@@ -1,3 +1,4 @@
+import { localizedAssessmentTitle } from "@/lib/asesmen/english";
 import { StudentTryoutsView } from "@/components/course/student-tryouts-view";
 import { Suspense } from "react";
 import type { Metadata } from "next";
@@ -16,7 +17,7 @@ import { exams, questions } from "@/db/schema";
 import { and, count, eq, inArray } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { TranslatedText } from "@/components/i18n/translated-text";
-import { getTranslations } from "@/lib/i18n/server";
+import { getAppLocale, getTranslations } from "@/lib/i18n/server";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -43,12 +44,13 @@ async function CourseTryoutListContent({
   const compatibilityCourseId = course.legacyId ?? id;
   const courseIds = [...new Set([course.id, course.canonicalId, compatibilityCourseId].filter(Boolean))] as string[];
 
-  const [hasFullContentAccess, dbTryouts] = await Promise.all([
+  const [hasFullContentAccess, dbTryouts, locale] = await Promise.all([
     checkFullCourseContentAccess(id),
     db
       .select()
       .from(exams)
       .where(and(inArray(exams.courseId, courseIds), eq(exams.type, "tryout"), eq(exams.status, "published"))),
+    getAppLocale(),
   ]);
 
   const questionCounts = dbTryouts.length
@@ -65,7 +67,7 @@ async function CourseTryoutListContent({
     return {
       id: t.id,
       courseId: id,
-      title: t.title,
+      title: localizedAssessmentTitle(t.title, t.titleEn, locale),
       type: "tryout" as const,
       status: t.status,
       settings: { timeLimitMinutes: settings.timeLimitMinutes, maxAttempts: settings.maxAttempts },

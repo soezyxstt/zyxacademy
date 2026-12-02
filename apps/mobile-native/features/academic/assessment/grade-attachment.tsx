@@ -7,11 +7,13 @@ import { Button } from "../../../components/Button";
 import { CourseTheme } from "../courses/ui";
 import { tryoutGradeAttachmentPolicy } from "../../../../../packages/academic/tryout-grade-attachment";
 import { AssessmentNotice } from "./ui";
+import { useAcademicCopy } from "../locale";
 
 const quizPolicy = { mimeTypes: tryoutGradeAttachmentPolicy.mimeTypes, maxBytes: 4 * 1024 * 1024 };
 type Target = Extract<NativeDownloadTarget, { kind: "quiz-grade-attachment" | "tryout-grade-attachment" }>;
 
 export function GradeAttachment({ target, fileName, theme }: { target: Target; fileName?: string; theme?: "light" | "dark" }) {
+  const localize = useAcademicCopy();
   const courseTheme = useContext(CourseTheme);
   const targetId = target.kind === "tryout-grade-attachment" ? target.submissionId : target.attemptId;
   const targetKey = JSON.stringify([target.kind, target.courseId, targetId, target.questionId, target.kind === "tryout-grade-attachment" ? target.attachmentIndex : undefined]);
@@ -44,7 +46,7 @@ export function GradeAttachment({ target, fileName, theme }: { target: Target; f
     };
     try {
       const result = await scopedFiles.shareAuthorizedDownload({ session: transport, target, policy, fileName,
-        signal: controller.signal, isTargetCurrent, title: "Lampiran jawaban" });
+        signal: controller.signal, isTargetCurrent, title: localize("Lampiran jawaban", "Answer attachment") });
       if (isTargetCurrent() && result.status !== "finished" && result.status !== "cancelled" && result.status !== "stale") setError(true);
     } catch {
       if (isTargetCurrent()) setError(true);
@@ -59,8 +61,8 @@ export function GradeAttachment({ target, fileName, theme }: { target: Target; f
   return <>
     <Button theme={theme ?? courseTheme} variant="outline" onPress={() => void open()}
       disabled={busy || !transport || !focused} testID={`academic-grade-attachment-${target.questionId}`}>
-      {busy ? "Membuka lampiran…" : "Buka lampiran"}
+      {busy ? localize("Membuka lampiran…", "Opening attachment…") : localize("Buka lampiran", "Open attachment")}
     </Button>
-    {error ? <AssessmentNotice message="Lampiran belum bisa dibuka. Periksa akses lalu coba lagi." error /> : null}
+    {error ? <AssessmentNotice message={localize("Lampiran belum bisa dibuka. Periksa akses lalu coba lagi.", "Could not open the attachment. Check access and try again.")} error /> : null}
   </>;
 }

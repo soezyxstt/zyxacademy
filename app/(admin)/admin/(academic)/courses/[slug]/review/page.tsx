@@ -40,6 +40,10 @@ export default async function AdminCourseReviewPage({ params, searchParams }: Pr
     redirect("/admin");
   }
 
+  const [reviewText, navigationText] = await Promise.all([
+    getTranslations("adminAcademic.materials"),
+    getTranslations("admin.navigation"),
+  ]);
   const { slug } = await params;
   const { section, tab } = await searchParams;
 
@@ -70,9 +74,9 @@ export default async function AdminCourseReviewPage({ params, searchParams }: Pr
       <CourseDetailHeader
         course={courseData.course}
         breadcrumbs={[
-          { label: "Mata Kuliah", href: "/admin/courses" },
+          { label: navigationText("courses"), href: "/admin/courses" },
           { label: identity.title, href: `/admin/courses/${encodeURIComponent(identity.slug)}` },
-          { label: "Review Materi" },
+          { label: reviewText("reviewTitle") },
         ]}
       />
       <MaterialWorkspace
@@ -81,7 +85,7 @@ export default async function AdminCourseReviewPage({ params, searchParams }: Pr
         initialReviewTab={initialReviewTab}
         lockedCourse={lockedCourse}
         backHref={`/admin/courses/${encodeURIComponent(identity.slug)}/review`}
-        backLabel={`Kembali ke Review ${identity.title}`}
+        backLabel={reviewText("backToCourseReview", { title: identity.title })}
         hideHeader
       />
     </div>

@@ -52,7 +52,7 @@ export interface StudentServices {
   renderMaterial?: (target: StudentMaterialReaderTarget) => ReactNode;
   saveCourseMaterialPdf?: (courseId: string, materialId: string, title: string, signal: AbortSignal) => Promise<ShareFileResult>;
   shareMaterialLink?: (target: StudentMaterialReaderTarget, title: string) => Promise<import("../../device/share-links").PublicLinkResult>;
-  saveDiktatPdf?: (courseId: string, diktatId: string, signal: AbortSignal) => Promise<ShareFileResult>;
+  saveDiktatPdf?: (courseId: string, diktatId: string, signal: AbortSignal, language?: "en") => Promise<ShareFileResult>;
   shareDiscussionImage?: (attachmentId: string, signal: AbortSignal) => Promise<ShareFileResult>;
   renderScheduleResources?: (bookingId: string, theme: "light" | "dark") => ReactNode;
   openExternal?: (path: string) => void;

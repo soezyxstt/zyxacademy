@@ -94,7 +94,8 @@
     "copy": "Copy",
     "replaceAction": "Replace",
     "rootLabel": "Media (root)",
-    "pathLabel": "Path"
+    "pathLabel": "Path",
+    "tab": "Media"
   },
   "voucher": {
     "loadError": "Could not load vouchers.",
@@ -175,6 +176,34 @@
     "errors": {
       "fetchMetadata": "Could not retrieve video details from YouTube.",
       "save": "Could not save the video. Try again."
+    }
+  },
+  "viewer": {
+    "zoomOut": "Zoom out",
+    "zoomIn": "Zoom in",
+    "reset": "Reset",
+    "download": "Download",
+    "pdfPreview": "PDF preview.",
+    "openNewTab": "Open in a new tab",
+    "loadError": "Could not load the file",
+    "markdownPreview": "Markdown preview",
+    "textContent": "Text content",
+    "viewRendered": "View rendered text",
+    "viewRaw": "View raw text",
+    "name": "Name",
+    "size": "Size",
+    "folder": "Folder",
+    "root": "media/ (root)",
+    "type": "Type",
+    "downloadFile": "Download file",
+    "kinds": {
+      "image": "Image",
+      "video": "Video",
+      "audio": "Audio",
+      "pdf": "PDF",
+      "markdown": "Markdown",
+      "text": "Text",
+      "other": "File"
     }
   }
 }

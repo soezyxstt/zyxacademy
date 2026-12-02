@@ -538,6 +538,7 @@ export async function publishIdeaBundle(input: {
         code: idea.code,
         canonicalStatement: idea.canonicalStatement,
         conciseExplanation: idea.conciseExplanation,
+        translations: idea.translations ?? null,
         latex: idea.latex ?? null,
         knowledgeKind: idea.knowledgeKind,
         instructionalRole: idea.instructionalRole,
@@ -612,6 +613,7 @@ export async function publishIdeaBundle(input: {
         targetIdeaId: relation.targetIdeaId,
         relationType: relation.relationType,
         explanation: relation.explanation ?? null,
+        translations: relation.translations ?? null,
         version: relation.version,
         status: relation.status,
       };
@@ -670,15 +672,16 @@ export async function publishIdeaBundle(input: {
           slug: section.slug,
           orderIndex: section.orderIndex,
           learningObjective: section.learningObjective,
+          translations: section.translations ?? null,
           sourceChunkIds: section.sourceChunkIds,
           version: 1,
           status: "published" as const,
         };
         const existing = existingSectionById.get(section.id);
+        const replacing = existing && canReplaceRevisionEntity("learning_section", section.id);
         rejectRetiredEntity("learning_section", section.id, existing?.status);
-        if (existing && canReplaceRevisionEntity("learning_section", section.id)) {
+        if (replacing) {
           await tx.update(bagianPembelajaran).set(sectionPayload).where(eq(bagianPembelajaran.id, section.id));
-          await tx.delete(bagianPembelajaranIde).where(eq(bagianPembelajaranIde.bagianPembelajaranId, section.id));
         } else if (!assertEqualFields(existing as Record<string, unknown> | undefined, sectionPayload, "IDEA_BUNDLE_LEARNING_SECTION_CONFLICT")) {
           passSectionsToInsert.push(sectionPayload);
         }
@@ -691,21 +694,14 @@ export async function publishIdeaBundle(input: {
           expectedIdeas.set(ideaId, "supporting");
         }
 
-        if (existing && !canReplaceRevisionEntity("learning_section", section.id)) {
-          const currentIdeas = existingIdeasBySectionId.get(section.id) ?? new Map<string, "primary" | "supporting">();
-          let matchesIdeas = currentIdeas.size === expectedIdeas.size;
-          if (matchesIdeas) {
-            for (const [ideaId, role] of expectedIdeas) {
-              if (currentIdeas.get(ideaId) !== role) {
-                matchesIdeas = false;
-                break;
-              }
-            }
+        const currentIdeas = existingIdeasBySectionId.get(section.id);
+        const matchesIdeas = currentIdeas?.size === expectedIdeas.size
+          && [...expectedIdeas].every(([ideaId, role]) => currentIdeas.get(ideaId) === role);
+        if (!matchesIdeas) {
+          if (existing) {
+            if (!replacing) throw new Error("IDEA_BUNDLE_LEARNING_SECTION_CONFLICT");
+            await tx.delete(bagianPembelajaranIde).where(eq(bagianPembelajaranIde.bagianPembelajaranId, section.id));
           }
-          if (!matchesIdeas) {
-            throw new Error("IDEA_BUNDLE_LEARNING_SECTION_CONFLICT");
-          }
-        } else {
           for (const [ideaId, role] of expectedIdeas) {
             sectionIdeaRows.push({
               id: deterministicId("bagian-ide", `${section.id}:${ideaId}`),

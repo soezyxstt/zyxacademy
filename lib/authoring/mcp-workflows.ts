@@ -584,6 +584,12 @@ function workflowStaticDefinition(workflowKey: AuthoringWorkflow) {
     ? {
       ideaBundle: {
         schemaVersion: "idea-bundle.v3",
+        languageAuthoring: {
+          default: ["id", "en"], field: "translations.en", fallback: "Indonesian for any omitted English field.",
+          fields: { idea: ["canonicalStatement", "conciseExplanation"], difficultyMetadata: ["rationale"], learningSection: ["title", "learningObjective"], relation: ["explanation"] },
+          boundary: "Review both languages against the same source. Keep source quotes, references, stable IDs, course and chapter scope, LaTeX and classifications as authored. English-only changes receive new artifact and review hashes while preserving canonical Idea dependency pins.",
+          publishedReads: ["knowledge.search_ideas", "knowledge.search_course_ideas", "knowledge.get_idea", "assessment.list_ideas", "assessment.get_idea"],
+        },
         discovery: importDiscoveryContract,
         revisions: flexibleRevisionContract("idea"),
         schemaDocuments: ideaV3SchemaDocuments().map(({ body: _body, ...document }) => document),
@@ -624,6 +630,14 @@ function workflowStaticDefinition(workflowKey: AuthoringWorkflow) {
         linkedIdeaWeightRule: "At least one published Idea in the locked course and chapter, exactly one primary, and positive weights summing to 1 are required.",
         scopeGuidance: quizBankScopeGuidance(),
         visualAuthoring: interactiveVisualGuidance(),
+        languageAuthoring: {
+          default: ["id", "en"],
+          questionField: "english",
+          fields: ["prompt", "options", "explanation"],
+          optionRule: "Use exactly one English entry per ordered Indonesian option. Null falls back to the matching Indonesian option.",
+          editRule: "Use assessment.update_question with the current eligible draft question ID. Send the full intended overlay when provided. Omission preserves only translations whose canonical text is unchanged. Null clears the overlay.",
+          gradingRule: "Keep correctIndices and acceptableAnswers canonical. Review both language versions for equivalent meaning and no answer disclosure.",
+        },
         historicalReferenceBoundary: "Historical questions are read-only context for gap analysis. New quiz questions remain zyx_original and may link lineage with inspired_by, adapted_from, or derived_from.",
         draftExample: {
           schemaVersion: "question-bank-draft.v2",
@@ -640,6 +654,11 @@ function workflowStaticDefinition(workflowKey: AuthoringWorkflow) {
             correctIndices: [0],
             acceptableAnswers: [],
             explanation: "Tulis pembahasan di sini.",
+            english: {
+              prompt: "Write the question here.",
+              options: ["Option A", "Option B", "Option C", "Option D"],
+              explanation: "Write the explanation here.",
+            },
             ideaLinks: [{ ideaId: "published-idea-id-in-locked-chapter", weight: 1, role: "primary" }],
           }],
         },
@@ -659,6 +678,15 @@ function workflowStaticDefinition(workflowKey: AuthoringWorkflow) {
           write: "authoring:stage",
         },
         supportedKinds: ["quiz", "tryout"],
+        languageAuthoring: {
+          default: ["id", "en"],
+          titleField: "titleEn",
+          questionField: "english",
+          fields: ["prompt", "options", "explanation"],
+          editRule: "Use the observed assessment or question ID. Omit titleEn to preserve it. Pass null to clear it. Supply the full intended question overlay or omit it to retain translations of unchanged text.",
+          explanationOnly: { field: "english.explanation", clearWith: { english: null } },
+          readRule: "Read the existing assessment and use includeFull: true for both question languages.",
+        },
         uiSdkVersion: 1,
         uiSdkBlocks: [
           "markdown",
@@ -1361,7 +1389,12 @@ export function flexibleRevisionContract(kind?: "idea" | "product") {
   return {
     schemaVersion: "authoring-revisions.v1",
     supportedKinds: kind ? [kind] : ["idea", "product"],
-    minimumBundleVersion: 3,
+    minimumBundleVersion: kind === "idea" ? 2 : 3,
+    ...(kind !== "product" ? { ideaEdits: {
+      profiles: { "idea-bundle.v3": "stable-ID edits", "idea-bundle.v2": "English presentation edits" },
+      translationExample: { op: "set", target: { entityType: "idea", entityId: "idea-id" }, field: "translations", value: { en: { canonicalStatement: "A constant velocity has zero acceleration." } } },
+      review: "Read both languages at the new checksum. Continue through exact-revision review and publication with the existing stage, review and publish grants.",
+    } } : {}),
     sourcePackRequired: false,
     runTokenRequired: false,
     verificationExecution: "Context and draft responses issue a fresh principal/session-bound runToken for the persisted stagingRunId and artifact scope. Full learning draft context supplies reviewContext.verificationContentHash for verify_product_bundle. Use purpose logic first and purpose pdf separately when the draft includes a Diktat. Renewing the run token preserves current evidence.",
@@ -1496,6 +1529,15 @@ export function productBundleV3Contract() {
     ...learning,
     revisions: flexibleRevisionContract("product"),
     discovery: importDiscoveryContract,
+    languageAuthoring: {
+      default: ["id", "en"],
+      canonical: "id",
+      overlayField: "translations.en",
+      supportedProfiles: ["product-bundle.v3", "product-bundle.v4", "product-bundle.v5"],
+      writeRule: "Author both languages on each supported prose node in the same bundle. Use the advertised schema fields and place the overlay on the node that owns the Indonesian prose. Missing translations fall back to Indonesian.",
+      editRule: "Use authoring.get_edit_context and the revision workflow for the existing stable IDs. Set translations.en.<field> for a single field, or set translations to replace the complete overlay. Validate and review both languages against the new checksum.",
+      identityRule: "The overlay holds presentation text. Stable IDs, ordered membership, answers, sources and dependencies use the existing canonical fields.",
+    },
     diktatSchemaVersion: "diktat.v4",
     compatibleReadVersions: ["product-bundle.v2", "product-bundle.v3", "product-bundle.v4", "product-bundle.v5"],
     pilot: { ...learning, schemaVersion: "product-bundle.v4", articleSchemaVersion: "article.v4", semanticRules: { ...learning.semanticRules, envelope: "Compatibility profile: product-bundle.v4 with article.v4, diktat.v4, flashcard_set and flashcard." } },
@@ -1503,7 +1545,7 @@ export function productBundleV3Contract() {
     articleV5: {
       schemaVersion: "product-bundle.v5", articleSchemaVersion: "article.v5", diktatSchemaVersion: "diktat.v4",
       input: "Set schemaVersion: article.v5 on every Article in create_product_draft. Keep product and section IDs stable for revisions.",
-      shape: "Include at least one guided_investigation block with exactly four ordered parts: a markdown prediction/cue, visual_ref, distinct markdown interpretation accessible without the picture, and worked_example with source-linked reasoning and verification. Use typed math and scene_3d by default with a meaningful linked view2d when the schema supports it. Use planar models when depth adds no value. Explain each investigation in short Indonesian peer-tutor paragraphs, naming the control and expected observation.",
+      shape: "Include at least one guided_investigation block with exactly four ordered parts: a markdown prediction/cue, visual_ref, distinct markdown interpretation accessible without the picture, and worked_example with source-linked reasoning and verification. Use typed math and scene_3d by default with a meaningful linked view2d when the schema supports it. Use planar models when depth adds no value. Explain each investigation in short Indonesian and English peer-tutor paragraphs, naming the control and expected observation.",
       siblings: ["article.v5", "diktat.v4", "flashcard_set", "flashcard"],
       gates: "Use learning-product logic verification, anchored pedagogic review and publication tools; require current PDF verification for paired Diktats. Never use solution collection review or publication for Articles.",
     },
@@ -1554,6 +1596,7 @@ export function productBundleV3Contract() {
       tool: "authoring.create_product_draft", scope: "authoring:stage",
       requiredInputs: ["runToken", "bootstrapToken", "draftKey", "draft"],
       schemaDocument: "productDraftInput", products: ["article.v5", "article.v4", "diktat.v4", "flashcard_set", "flashcard", "solution_collection.v1"],
+      englishCoverage: "Successful typed drafts report missingCount and representative examples. Complete missing supported text for new bilingual work. This advisory does not block older Indonesian-only clients.",
       limits: { products: 256, articleAndDiktatProducts: 16, solutionCollectionProducts: 1, requestBytes: 524288, ideas: 256, sources: 256, excerpts: 2048 },
       content: "Author requested content, published Idea IDs and active source/excerpt IDs. Article/Diktat use ordered parts/units. A flashcard supplies exactly one Idea, front/back, optional explanation and setId; a set may derive its cards from same-request setId links. A standalone V5 solution_collection supplies canonical items with complete problem/solution provenance and cannot mix with other products. Optional ideaLinks assigns weights and roles for exactly those ideaIds. The server owns creator, course/chapter, versions, hashes, generated IDs, Markdown projections, dependencies and ZIP bytes. Canonical semantic validation and staging policy still run.",
       retry: "Keep the same draftKey, run token and unchanged input for a lost-response retry. After staging, edit the exact returned revision with the revision tools. Reusing a key with changed content or refreshed run metadata cannot overwrite a draft; inspect its current context.",

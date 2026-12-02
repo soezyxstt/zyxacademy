@@ -5,7 +5,7 @@ import { queryKeys } from "@/lib/query/keys";
 import { readOfflineState, writeOfflineState } from "./cache-db";
 import { captureOfflineScope, getOfflineScope, isOfflineScopeCurrent, type OfflineCacheScope, type OfflineScopeToken } from "./cache-scope";
 import { offlineDescriptorSchema, offlineEnvelopeSchema } from "./client-validation";
-import { DEFAULT_OFFLINE_POLICY, offlinePolicySchema } from "./sync-contract";
+import { DEFAULT_OFFLINE_POLICY, offlinePolicySchema, type OfflineLocale } from "./sync-contract";
 import { notifyOfflineCacheChanged, type NativeOfflineLibrarySnapshot, type OfflineMetadataSnapshot } from "./library-contract";
 
 const course = z.object({ id: z.string().min(1), title: z.string() });
@@ -74,10 +74,17 @@ export async function writeOfflineLibrarySnapshot(snapshot: OfflineMetadataSnaps
   return saved;
 }
 
-export function parsePersistableQuery(key: QueryKey, data: unknown, userId: string): unknown | undefined {
-  if (key[0] !== "zyx" || key[1] !== "account" || key[2] !== userId || key[3] !== "student") return undefined;
-  if (key.length === 5 && key[4] === "enrollments") { const parsed = z.array(course).safeParse(data); return parsed.success ? parsed.data : undefined; }
-  if (key.length === 6 && key[4] === "course" && typeof key[5] === "string") { const parsed = course.nullable().safeParse(data); return parsed.success && (!parsed.data || parsed.data.id === key[5]) ? parsed.data : undefined; }
+export function parsePersistableQuery(key: QueryKey, data: unknown, userId: string, locale: OfflineLocale = "id"): unknown | undefined {
+  const matches = (expected: QueryKey) => key.length === expected.length && expected.every((part, index) => key[index] === part);
+  if (matches(queryKeys.student.enrollments(userId, locale))) {
+    const parsed = z.array(course).safeParse(data);
+    return parsed.success ? parsed.data : undefined;
+  }
+  const courseId = key[5];
+  if (typeof courseId === "string" && matches(queryKeys.student.course(userId, courseId, locale))) {
+    const parsed = course.nullable().safeParse(data);
+    return parsed.success && (!parsed.data || parsed.data.id === courseId) ? parsed.data : undefined;
+  }
   return undefined;
 }
 interface PersistedMetadataQuery { queryKey: QueryKey; data: unknown; dataUpdatedAt: number }
@@ -91,29 +98,30 @@ export async function attachOfflineQueryPersistence(client: QueryClient, scope: 
     if (!snapshot || entry.queryKey?.[4] !== "course") continue;
     const latestCourse = snapshot.courses.find(course => course.id === entry.queryKey[5]);
     if (!latestCourse || (latestCourse.accessValidUntil ?? snapshot.accessValidUntil) <= Date.now()) continue;
-    const data = course.safeParse(parsePersistableQuery(entry.queryKey, entry.data, scope.userId));
+    const data = course.safeParse(parsePersistableQuery(entry.queryKey, entry.data, scope.userId, scope.locale));
     if (!data.success || data.data.title !== latestCourse.title || !Number.isFinite(entry.dataUpdatedAt) || entry.dataUpdatedAt > Date.now() || Date.now() - entry.dataUpdatedAt > snapshot.policy.retentionMs) continue;
     const current = client.getQueryState(entry.queryKey);
     if (!current?.dataUpdatedAt || current.dataUpdatedAt < entry.dataUpdatedAt) client.setQueryData(entry.queryKey, data.data, { updatedAt: entry.dataUpdatedAt });
   }
   // The authenticated sync snapshot also supplies a fast sidebar on a fresh
   // browser process, even before this process has persisted query state.
-  if (snapshot && !client.getQueryData(queryKeys.student.enrollments(scope.userId))) client.setQueryData(queryKeys.student.enrollments(scope.userId), snapshot.courses.filter(course => (course.accessValidUntil ?? snapshot.accessValidUntil) > Date.now() && (!snapshot.enrollmentIds || snapshot.enrollmentIds.includes(course.id))).map(({ id, title }) => ({ id, title })), { updatedAt: snapshot.lastVerifiedAt });
+  const enrollmentKey = queryKeys.student.enrollments(scope.userId, scope.locale);
+  if (snapshot && !client.getQueryData(enrollmentKey)) client.setQueryData(enrollmentKey, snapshot.courses.filter(course => (course.accessValidUntil ?? snapshot.accessValidUntil) > Date.now() && (!snapshot.enrollmentIds || snapshot.enrollmentIds.includes(course.id))).map(({ id, title }) => ({ id, title })), { updatedAt: snapshot.lastVerifiedAt });
   let timer: ReturnType<typeof setTimeout> | undefined;
   let disposed = false;
   const persist = () => {
     if (disposed || !isOfflineScopeCurrent(token)) return;
     const entries = client.getQueryCache().getAll().flatMap(query => {
       if (query.state.status !== "success") return [];
-      const data = parsePersistableQuery(query.queryKey, query.state.data, scope.userId);
+      const data = parsePersistableQuery(query.queryKey, query.state.data, scope.userId, scope.locale);
       return data === undefined ? [] : [{ queryKey: query.queryKey, data, dataUpdatedAt: query.state.dataUpdatedAt }];
     }).slice(0, 102);
     void writeOfflineState(`queries:${scope.scopeKey}`, entries, () => !disposed && isOfflineScopeCurrent(token)).catch(() => {});
   };
   const unsubscribe = client.getQueryCache().subscribe(event => {
     const key = event.query.queryKey;
-    if (parsePersistableQuery(key, event.query.state.data, scope.userId) === undefined
-      && !(event.type === "removed" && parsePersistableQuery(key, key.length === 5 ? [] : null, scope.userId) !== undefined)) return;
+    if (parsePersistableQuery(key, event.query.state.data, scope.userId, scope.locale) === undefined
+      && !(event.type === "removed" && parsePersistableQuery(key, key[4] === "enrollments" ? [] : null, scope.userId, scope.locale) !== undefined)) return;
     clearTimeout(timer); timer = setTimeout(persist, 250);
   });
   return () => { persist(); disposed = true; clearTimeout(timer); unsubscribe(); };

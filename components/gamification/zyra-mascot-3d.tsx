@@ -23,6 +23,9 @@ export type ZyraMascot3DProps = {
 /** Explicit large-viewer opt-in. Thumbnails never import Three or allocate a canvas. */
 export function ZyraMascot3D({cosmeticId,size=320,animated=true,animationName="idle",animationReplay=0,practiceSuit="none",practiceCycle=false,practiceFlowers=false,className}: ZyraMascot3DProps) {
   const t=useTranslations("student");
+  const rotationHelp = t("cosmeticsStudio.rotateHelp");
+  const rotationHelpRef = useRef(rotationHelp);
+  rotationHelpRef.current = rotationHelp;
   const avatar=getZyraAvatar(cosmeticId);
   const extent=Number.isFinite(size)&&size>0?Math.min(size,640):320;
   const host=useRef<HTMLSpanElement>(null),handle=useRef<MascotSceneHandle | null>(null);
@@ -43,6 +46,7 @@ export function ZyraMascot3D({cosmeticId,size=320,animated=true,animationName="i
     import("./zyra-mascot-3d-scene").then(({mountMascotScene})=>{
       if(cancelled) return;
       handle.current=mountMascotScene(container,selected.current!,motion.current,()=>{if(!cancelled){setReadyKey(null);setUnavailable(true);}},key=>{if(!cancelled){setReadyKey(key);setUnavailable(false);}},animation.current, practiceSuit, practiceCycle, practiceFlowers);
+      container.querySelector("canvas")?.setAttribute("aria-label", rotationHelpRef.current);
     }).catch(()=>{if(!cancelled){setReadyKey(null);setUnavailable(true);}});
     return ()=>{cancelled=true;handle.current?.dispose();handle.current=null;};
   },[large,hasModel,attempt,practiceSuit,practiceCycle,practiceFlowers]);
@@ -54,6 +58,7 @@ export function ZyraMascot3D({cosmeticId,size=320,animated=true,animationName="i
   },[modelKey]);
   useEffect(()=>{handle.current?.setAnimated(animated);},[animated]);
   useEffect(()=>{handle.current?.setAnimation(animationName);},[animationName,animationReplay]);
+  useEffect(() => { host.current?.querySelector("canvas")?.setAttribute("aria-label", rotationHelp); }, [rotationHelp]);
   const ready=large&&readyKey===modelKey;
   return <span className={`relative inline-block max-w-full align-middle ${className||""}`} style={{width:extent,height:extent}} data-mascot-renderer={ready?"webgl":"poster"}>
     <span ref={host} className="absolute inset-0 block" style={{ visibility: ready ? "visible" : "hidden" }} />

@@ -12,15 +12,16 @@ import {
   Action, CourseDialog, CourseStatus, Field, Ink, MultiChoice, Picker, SaveButtons, SearchBox, dateLabel,
   layout, normalSearch, numberValue, splitDateTime,
 } from "./ui";
+import { useAcademicLocale, useAcademicCopy, type AcademicCopy } from "../locale";
 
 type Pending = { command: StudyGroupWrite; requestId: string; baseline: StudyGroupFields; originalCourses: string[] };
 const pendingGroups = new WeakMap<AcademicTransport, Map<string, Pending>>();
-const slots = [
-  { id: "reguler_15", label: "Reguler", quota: 15 }, { id: "intensif_30", label: "Intensif", quota: 30 },
-  { id: "super_intensif_45", label: "Super intensif", quota: 45 }, { id: "custom", label: "Kustom", quota: undefined },
+const slots = (localize: AcademicCopy) => [
+  { id: "reguler_15", label: localize("Reguler", "Regular"), quota: 15 }, { id: "intensif_30", label: localize("Intensif", "Intensive"), quota: 30 },
+  { id: "super_intensif_45", label: localize("Super intensif", "Super intensive"), quota: 45 }, { id: "custom", label: localize("Kustom", "Custom"), quota: undefined },
 ] as const;
-const statuses = [
-  { id: "active", label: "Aktif" }, { id: "completed", label: "Selesai" }, { id: "inactive", label: "Nonaktif" }, { id: "archived", label: "Diarsipkan" },
+const statuses = (localize: AcademicCopy) => [
+  { id: "active", label: localize("Aktif", "Active") }, { id: "completed", label: localize("Selesai", "Completed") }, { id: "inactive", label: localize("Nonaktif", "Inactive") }, { id: "archived", label: localize("Diarsipkan", "Archived") },
 ] as const;
 
 function initialFields(): StudyGroupFields {
@@ -45,6 +46,7 @@ function parseDay(value: string, base: string | null, end = false) {
 export function LiveStudyGroupEditor({ id, transport, cancel, saved }: {
   id?: string; transport: AcademicTransport; cancel(): void; saved(): void;
 }) {
+  const localize = useAcademicCopy();
   const [state, setState] = useState<{ data?: StudyGroupEditorRead; error?: string; retry?: boolean }>({});
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -54,26 +56,28 @@ export function LiveStudyGroupEditor({ id, transport, cancel, saved }: {
     }).catch((error: unknown) => {
       if (controller.signal.aborted) return;
       if (error instanceof AdministrationReadError) {
-        if (error.status === 401 || error.status === 403) return setState({ error: "Akses admin diperlukan. Periksa sesi Anda." });
-        if (error.status === 404) return setState({ error: "Kelompok tidak tersedia untuk diedit." });
+        if (error.status === 401 || error.status === 403) return setState({ error: localize("Akses admin diperlukan. Periksa sesi Anda.", "Admin access is required. Check your session.") });
+        if (error.status === 404) return setState({ error: localize("Kelompok tidak tersedia untuk diedit.", "This group is unavailable for editing.") });
       }
-      setState({ error: "Data kelompok gagal dimuat.", retry: true });
+      setState({ error: localize("Data kelompok gagal dimuat.", "Could not load group data."), retry: true });
     });
     return () => controller.abort();
   }, [id, transport, attempt]);
 
   if (state.data) return <StudyGroupForm data={state.data} transport={transport} cancel={cancel} saved={saved} />;
-  return <CourseDialog title={id ? "Edit kelompok" : "Buat kelompok"} onClose={cancel}>
+  return <CourseDialog title={id ? localize("Edit kelompok", "Edit group") : localize("Buat kelompok", "Create group")} onClose={cancel}>
     {state.error ? <CourseStatus label={state.error} error retry={state.retry ? () => {
       setState({});
       setAttempt(attempt + 1);
-    } : undefined} /> : <CourseStatus label="Memuat data kelompok…" />}
+    } : undefined} /> : <CourseStatus label={localize("Memuat data kelompok…", "Loading group data…")} />}
   </CourseDialog>;
 }
 
 function StudyGroupForm({ data, transport, cancel, saved }: {
   data: StudyGroupEditorRead; transport: AcademicTransport; cancel(): void; saved(): void;
 }) {
+  const academicLocale = useAcademicLocale();
+  const localize = useAcademicCopy();
   const current = data.type === "edit" ? data.record : undefined;
   const key = current?.id ?? "create";
   const recovered = pendingGroups.get(transport)?.get(key);
@@ -151,7 +155,7 @@ function StudyGroupForm({ data, transport, cancel, saved }: {
     const validation = validateStudyGroupFields(fields, baseline.totalQuotaSessions === 0);
     if (validation) { setError(validation); return; }
     if (reference && fields.totalQuotaSessions < reference.usedQuotaSessions) {
-      setError("Total kuota harus mencakup sesi yang sudah dipakai.");
+      setError(localize("Total kuota harus mencakup sesi yang sudah dipakai.", "The total quota must cover sessions already used."));
       return;
     }
     if (current && revision) submit({ command: { type: "edit", id: current.id, fields: { ...fields, expectedRevision: revision,
@@ -163,12 +167,12 @@ function StudyGroupForm({ data, transport, cancel, saved }: {
   const disabled = busy || Boolean(uncertain || conflict);
   const semesters: readonly string[] = studyGroupSemesters.some((entry) => entry === draft.semester)
     ? studyGroupSemesters : [...studyGroupSemesters, draft.semester];
-  return <CourseDialog title={current ? "Edit kelompok" : "Buat kelompok"} onClose={cancel} dismissDisabled={busy}>
-    <Field label="Nama kelompok" value={draft.name} onChangeText={(value) => change("name", value)} maxLength={180} editable={!disabled} testID="academic-live-group-name" />
+  return <CourseDialog title={current ? localize("Edit kelompok", "Edit group") : localize("Buat kelompok", "Create group")} onClose={cancel} dismissDisabled={busy}>
+    <Field label={localize("Nama kelompok", "Group name")} value={draft.name} onChangeText={(value) => change("name", value)} maxLength={180} editable={!disabled} testID="academic-live-group-name" />
     <View style={layout.row}>
-      <Picker label="Paket" options={slots} selected={draft.packageType} onSelect={(id) => {
+      <Picker label={localize("Paket", "Package")} options={slots(localize)} selected={draft.packageType} onSelect={(id) => {
         if (disabled) return;
-        const selected = slots.find((item) => item.id === id);
+        const selected = slots(localize).find((item) => item.id === id);
         if (!selected) return;
         change("packageType", selected.id);
         if (selected.quota !== undefined) {
@@ -176,35 +180,35 @@ function StudyGroupForm({ data, transport, cancel, saved }: {
           setWeekly(String(selected.quota));
         }
       }} />
-      <Picker label="Status" options={statuses} selected={draft.status} onSelect={(id) => {
-        const selected = statuses.find((item) => item.id === id);
+      <Picker label="Status" options={statuses(localize)} selected={draft.status} onSelect={(id) => {
+        const selected = statuses(localize).find((item) => item.id === id);
         if (!disabled && selected) change("status", selected.id);
       }} />
     </View>
-    <Field label="Total kuota sesi" keyboardType="number-pad" value={total} onChangeText={setTotal} editable={!disabled} />
-    <Field label="Batas sesi per minggu" keyboardType="number-pad" value={weekly} onChangeText={setWeekly} editable={!disabled} />
-    {reference ? <Ink kind="meta" tone="muted">{`${reference.usedQuotaSessions} sesi telah dipakai`}</Ink> : null}
-    <Field label="Tahun ajaran" value={draft.academicYear} onChangeText={(value) => change("academicYear", value)} maxLength={9} editable={!disabled} />
+    <Field label={localize("Total kuota sesi", "Total session quota")} keyboardType="number-pad" value={total} onChangeText={setTotal} editable={!disabled} />
+    <Field label={localize("Batas sesi per minggu", "Weekly session limit")} keyboardType="number-pad" value={weekly} onChangeText={setWeekly} editable={!disabled} />
+    {reference ? <Ink kind="meta" tone="muted">{localize(`${reference.usedQuotaSessions} sesi telah dipakai`, `${reference.usedQuotaSessions} sessions used`)}</Ink> : null}
+    <Field label={localize("Tahun ajaran", "Academic year")} value={draft.academicYear} onChangeText={(value) => change("academicYear", value)} maxLength={9} editable={!disabled} />
     <Picker label="Semester" options={semesters.map((id) => ({ id, label: id }))} selected={draft.semester}
       onSelect={(id) => { if (!disabled) change("semester", id); }} />
-    <Field label="Tanggal mulai (WIB)" value={start} placeholder="2026-11-26" onChangeText={setStart} maxLength={10} editable={!disabled} />
-    <Field label="Tanggal selesai (WIB)" value={end} placeholder="2027-01-31" onChangeText={setEnd} maxLength={10} editable={!disabled} />
-    <Field label="Catatan" value={draft.notes} onChangeText={(value) => change("notes", value)} maxLength={2000} multiline editable={!disabled} />
+    <Field label={localize("Tanggal mulai (WIB)", "Start date (WIB)")} value={start} placeholder="2026-11-26" onChangeText={setStart} maxLength={10} editable={!disabled} />
+    <Field label={localize("Tanggal selesai (WIB)", "End date (WIB)")} value={end} placeholder="2027-01-31" onChangeText={setEnd} maxLength={10} editable={!disabled} />
+    <Field label={localize("Catatan", "Notes")} value={draft.notes} onChangeText={(value) => change("notes", value)} maxLength={2000} multiline editable={!disabled} />
     {data.type === "create" || data.choices ? <>
-      {courses.length > 8 ? <SearchBox label="Cari mata kuliah" value={query} onChange={setQuery} /> : null}
-      <MultiChoice label="Mata kuliah" options={courseChoices} chosen={courseIds} change={setCourseIds} disabled={disabled} />
-      {!courseChoices.length ? <Ink kind="meta" tone="muted">Mata kuliah aktif tidak ditemukan.</Ink> : null}
-    </> : <Ink kind="meta" tone="muted">{courses.map((course) => course.title).join(", ") || "Belum ada mata kuliah"}</Ink>}
+      {courses.length > 8 ? <SearchBox label={localize("Cari mata kuliah", "Explore courses")} value={query} onChange={setQuery} /> : null}
+      <MultiChoice label={localize("Mata kuliah", "Course")} options={courseChoices} chosen={courseIds} change={setCourseIds} disabled={disabled} />
+      {!courseChoices.length ? <Ink kind="meta" tone="muted">{localize("Mata kuliah aktif tidak ditemukan.", "No active courses found.")}</Ink> : null}
+    </> : <Ink kind="meta" tone="muted">{courses.map((course) => course.title).join(", ") || localize("Belum ada mata kuliah", "No courses yet")}</Ink>}
     {error ? <View accessibilityLiveRegion="assertive"><Ink tone="error">{error}</Ink></View> : null}
     {conflict ? <View style={layout.group} accessibilityLiveRegion="assertive">
-      <Ink tone="error">Kelompok sudah diubah. Tinjau data terbaru sebelum menyimpan.</Ink>
+      <Ink tone="error">{localize("Kelompok sudah diubah. Tinjau data terbaru sebelum menyimpan.", "The group has changed. Review the latest data before saving.")}</Ink>
       <Ink kind="strong">{conflict.fields.name}</Ink>
       <Ink>{`${conflict.fields.academicYear} · ${conflict.fields.semester}`}</Ink>
-      <Ink>{`${conflict.fields.totalQuotaSessions} sesi · ${conflict.fields.weeklyQuotaSessions} per minggu`}</Ink>
-      {conflict.fields.endDate ? <Ink>{`Tanggal selesai ${dateLabel(conflict.fields.endDate)}`}</Ink> : null}
+      <Ink>{localize(`${conflict.fields.totalQuotaSessions} sesi · ${conflict.fields.weeklyQuotaSessions} per minggu`, `${conflict.fields.totalQuotaSessions} sessions · ${conflict.fields.weeklyQuotaSessions} per week`)}</Ink>
+      {conflict.fields.endDate ? <Ink>{localize(`Tanggal selesai ${dateLabel(conflict.fields.endDate, academicLocale)}`, `End date ${dateLabel(conflict.fields.endDate, academicLocale)}`)}</Ink> : null}
       {conflict.fields.notes ? <Ink>{conflict.fields.notes}</Ink> : null}
       <View style={layout.row}>
-        <Action label="Gunakan revisi terbaru" testID="academic-live-group-use-revision" onPress={() => {
+        <Action label={localize("Gunakan revisi terbaru", "Use latest revision")} testID="academic-live-group-use-revision" onPress={() => {
           const merged = rebaseStudyGroupFields(baseline, currentFields(), conflict.fields);
           setDraft(merged);
           setTotal(String(merged.totalQuotaSessions));
@@ -220,14 +224,14 @@ function StudyGroupForm({ data, transport, cancel, saved }: {
           setRevision(conflict.revision);
           setConflict(undefined);
         }} />
-        <Action label="Batal" onPress={cancel} />
+        <Action label={localize("Batal", "Cancel")} onPress={cancel} />
       </View>
     </View> : null}
     {uncertain ? <View style={layout.group} accessibilityLiveRegion="assertive">
-      <Ink>Hasil penyimpanan belum diketahui.</Ink>
+      <Ink>{localize("Hasil penyimpanan belum diketahui.", "The save has yet to be confirmed.")}</Ink>
       <View style={layout.row}>
-        <Action label="Periksa dengan percobaan ulang" onPress={() => submit(uncertain)} disabled={busy} />
-        <Action label="Tutup" onPress={cancel} disabled={busy} />
+        <Action label={localize("Periksa dengan percobaan ulang", "Retry to check status")} onPress={() => submit(uncertain)} disabled={busy} />
+        <Action label={localize("Tutup", "Close")} onPress={cancel} disabled={busy} />
       </View>
     </View> : null}
     {!conflict && !uncertain ? <SaveButtons onSave={startSave} onCancel={cancel} busy={busy} /> : null}

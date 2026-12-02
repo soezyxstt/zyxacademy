@@ -252,7 +252,9 @@
     "decisionApproved": "disetujui",
     "decisionRejected": "ditolak",
     "copiedSlots": "{count, plural, one {# slot disalin dari pekan sebelumnya.} other {# slot disalin dari pekan sebelumnya.}}",
-    "slotConflicts": "{count, plural, one { # slot dilewati karena bentrok.} other { # slot dilewati karena bentrok.}}"
+    "slotConflicts": "{count, plural, one { # slot dilewati karena bentrok.} other { # slot dilewati karena bentrok.}}",
+    "confirmFilters": "Terapkan filter",
+    "durationMinutesShort": "{count, number} mnt"
   },
   "quizForm": {
     "titleRequired": "Judul kuis wajib diisi.",
@@ -556,7 +558,9 @@
     "categoryChapter": "Kuis bab",
     "categoryPremium": "Kuis premium",
     "categorySimulation": "Simulasi",
-    "categoryLabel": "Kategori: {category}"
+    "categoryLabel": "Kategori: {category}",
+    "durationMinutes": "{count, number} menit",
+    "maxAttempts": "{count, number}×"
   },
   "tryouts": {
     "titleRequired": "Judul tryout wajib diisi.",
@@ -771,5 +775,12 @@
     "highLabel": "Tinggi",
     "distributionTitle": "Rendah (<30): {low} · Sedang (30–59): {mid} · Tinggi (60+): {high}",
     "distributionAria": "Rendah: {low}, Sedang: {mid}, Tinggi: {high}"
+  },
+  "pagination": {
+    "questionBank": "Halaman bank soal",
+    "tryoutQuestions": "Halaman soal tryout",
+    "previous": "Sebelumnya",
+    "next": "Berikutnya",
+    "pageCount": "{current, number} / {total, number}"
   }
 }

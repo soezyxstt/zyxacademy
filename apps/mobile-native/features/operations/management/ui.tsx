@@ -41,18 +41,18 @@ export function useManagement() {
   return { ...runtime, colors: nativeColors[runtime.theme] };
 }
 
-export function managementErrorMessage(error: unknown): string {
-  if (!(error instanceof ManagementFailure)) return "Operasi belum berhasil. Periksa koneksi dan coba lagi.";
+export function managementErrorMessage(error: unknown, locale: ManagementRuntime["locale"] = "id"): string {
+  if (!(error instanceof ManagementFailure)) return locale === "en" ? "Could not complete the action. Check your connection and try again." : "Operasi belum berhasil. Periksa koneksi dan coba lagi.";
   const messages = {
-    forbidden: "Akses admin diperlukan.",
-    "not-found": "Data tidak ditemukan.",
-    conflict: "Data telah berubah. Tinjau revisi terbaru sebelum menyimpan lagi.",
-    invalid: "Periksa kembali isian.",
-    unavailable: "Data belum dapat dimuat. Coba lagi.",
-    unsupported: "Operasi belum tersedia di aplikasi ini.",
-    pending: "Operasi masih diproses. Coba periksa statusnya lagi.",
-    uncertain: "Hasil operasi belum dapat dipastikan. Periksa statusnya di web Admin.",
-    "payload-too-large": "Ukuran perubahan melebihi batas.",
+    forbidden: locale === "en" ? "Admin access is required." : "Akses admin diperlukan.",
+    "not-found": locale === "en" ? "Data not found." : "Data tidak ditemukan.",
+    conflict: locale === "en" ? "The data changed. Review the latest revision before saving again." : "Data telah berubah. Tinjau revisi terbaru sebelum menyimpan lagi.",
+    invalid: locale === "en" ? "Check the fields and try again." : "Periksa kembali isian.",
+    unavailable: locale === "en" ? "Could not load data. Try again." : "Data belum dapat dimuat. Coba lagi.",
+    unsupported: locale === "en" ? "This action is unavailable in the app." : "Operasi belum tersedia di aplikasi ini.",
+    pending: locale === "en" ? "The action is still in progress. Check its status again." : "Operasi masih diproses. Coba periksa statusnya lagi.",
+    uncertain: locale === "en" ? "The result is unknown. Check its status in the admin website." : "Hasil operasi belum dapat dipastikan. Periksa statusnya di web Admin.",
+    "payload-too-large": locale === "en" ? "The changes exceed the size limit." : "Ukuran perubahan melebihi batas.",
   };
   return error.code === "invalid" && error.message !== "invalid" ? error.message : messages[error.code];
 }
@@ -86,7 +86,7 @@ function requestKey() {
 }
 
 export function useAction() {
-  const { client, retries } = useManagement();
+  const { locale, client, retries } = useManagement();
   const lifetime = useRef<object | null>(null);
   useEffect(() => {
     lifetime.current = {};
@@ -96,7 +96,7 @@ export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const [status, setStatus] = useState("");
-  const run = async (action: ManagementAction, succeeded?: (result: ManagementReceipt) => void, success: string | ((receipt: ManagementReceipt) => string) = "Perubahan tersimpan.") => {
+  const run = async (action: ManagementAction, succeeded?: (result: ManagementReceipt) => void, success: string | ((receipt: ManagementReceipt) => string) = (locale === "en" ? "Changes saved." : "Perubahan tersimpan.")) => {
     const current = lifetime.current;
     if (!current || pending.current === current) return;
     pending.current = current;
@@ -217,22 +217,23 @@ export function Item({ title, meta, actions, onPress }: { title: string; meta?: 
 }
 
 export function LoadState({ loading, error, retry }: { loading: boolean; error?: unknown; retry: () => void }) {
-  const { colors } = useManagement();
-  if (loading) return <ActivityIndicator testID="operations-loading" accessibilityLabel="Memuat" style={styles.loader} color={colors.primary} />;
+  const { locale, colors } = useManagement();
+  if (loading) return <ActivityIndicator testID="operations-loading" accessibilityLabel={locale === "en" ? "Loading" : "Memuat"} style={styles.loader} color={colors.primary} />;
   if (!error) return null;
-  return <Section><Copy status="error">{managementErrorMessage(error)}</Copy>
-    {(!(error instanceof ManagementFailure) || !["forbidden", "not-found", "unsupported"].includes(error.code)) && <View style={styles.row}><Action onPress={retry}>Coba lagi</Action></View>}
+  return <Section><Copy status="error">{managementErrorMessage(error, locale)}</Copy>
+    {(!(error instanceof ManagementFailure) || !["forbidden", "not-found", "unsupported"].includes(error.code)) && <View style={styles.row}><Action onPress={retry}>{locale === "en" ? "Try again" : "Coba lagi"}</Action></View>}
   </Section>;
 }
 
 export function Feedback({ error, status }: { error?: unknown; status?: string }) {
-  if (error) return <Copy status="error">{managementErrorMessage(error)}</Copy>;
+  const { locale } = useManagement();
+  if (error) return <Copy status="error">{managementErrorMessage(error, locale)}</Copy>;
   return status ? <Copy status="success">{status}</Copy> : null;
 }
 
 export type Confirmation = { title: string; description: string; label: string; danger?: boolean; run: () => void };
 export function Confirm({ value, onClose }: { value: Confirmation | null; onClose: () => void }) {
-  const { colors } = useManagement();
+  const { locale, colors } = useManagement();
   if (!value) return null;
   return <Modal animationType="fade" transparent onRequestClose={onClose}>
     <View style={styles.backdrop}>
@@ -240,7 +241,7 @@ export function Confirm({ value, onClose }: { value: Confirmation | null; onClos
         <Heading>{value.title}</Heading>
         <Copy>{value.description}</Copy>
         <View style={styles.row}>
-          <Action onPress={onClose}>Batal</Action>
+          <Action onPress={onClose}>{locale === "en" ? "Cancel" : "Batal"}</Action>
           <Action onPress={() => { onClose(); value.run(); }} variant={value.danger ? "destructive" : "default"}>{value.label}</Action>
         </View>
       </View>
@@ -250,7 +251,7 @@ export function Confirm({ value, onClose }: { value: Confirmation | null; onClos
 
 export function formatTimestamp(value?: string, locale: "id" | "en" = "id") {
   const date = value ? new Date(value) : null;
-  return date && !Number.isNaN(date.getTime()) ? date.toLocaleString(locale === "id" ? "id-ID" : "en-US", { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" }) : "Belum tersedia";
+  return date && !Number.isNaN(date.getTime()) ? date.toLocaleString(locale === "id" ? "id-ID" : "en-US", { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" }) : (locale === "en" ? "Unavailable" : "Belum tersedia");
 }
 
 export const styles = StyleSheet.create({

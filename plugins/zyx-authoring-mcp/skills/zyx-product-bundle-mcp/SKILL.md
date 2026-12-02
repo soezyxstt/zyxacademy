@@ -1,17 +1,23 @@
 ---
 name: zyx-product-bundle-mcp
-description: Membuat Artikel V5 dengan guided investigation, Diktat V4, flashcard dan Pembahasan mandiri V5 melalui MCP Zyx. Gunakan setelah Source Pack valid dan Idea published; ikuti kontrak live, padanan cetak dan review revisi tepat. Soal asesmen memakai workflow terpisah.
+description: Membuat Artikel V5, Diktat V4, flashcard dan Pembahasan mandiri V5 dalam Bahasa Indonesia dan Inggris melalui MCP Zyx. Gunakan setelah Source Pack valid dan Idea published; ikuti kontrak live, padanan cetak dan review revisi tepat. Soal asesmen memakai workflow terpisah.
 ---
 
 # Zyx Product Bundle MCP
 
 <!-- BEGIN:environment-connection -->
-Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.7.0"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
+Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.8.0"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
 
 Panggil nama tool dari `tools/list`. Nama bertitik di skill ini merujuk ke operasi; nama panggilan biasanya mengganti titik dengan `_`, seperti `admin_environment`. Pengecualian: `authoring.get_solution_collection_review_context` memakai `authoring_solution_review_context`. Pertahankan nama bertitik pada argumen `operation` serta identitas konfirmasi dan receipt.
 <!-- END:environment-connection -->
 
 Jika akses kedaluwarsa atau izin kurang, ikuti [pemulihan koneksi](../zyx-operation-recovery/SKILL.md#koneksi-oauth) pada environment yang sama. Refresh OAuth tidak memperbarui bootstrap atau run authoring.
+
+## Bahasa Indonesia dan Inggris
+
+Tulis kedua bahasa secara bawaan, kecuali pengguna menentukan cakupan bahasa berbeda. Gunakan field asli untuk Bahasa Indonesia. Tambahkan `translations.en` pada node yang memiliki teks Indonesia sesuai schema aktif, misalnya `"title": "Gradien", "translations": { "en": { "title": "Slope" } }`. Terapkan pada judul, bagian, blok, part/step dan entitas lain yang mendukungnya, termasuk sisi depan/belakang flashcard serta teks pembahasan. Periksa `productBundle.languageAuthoring` dan dokumen schema yang dipatok checksum. Bidang yang belum memiliki terjemahan tampil dalam Bahasa Indonesia. Periksa `englishCoverage` dari pembuatan draft bertipe dan lengkapi kekurangan lewat revisi draft.
+
+Gunakan [bahasa-ajar](../bahasa-ajar/SKILL.md) dan [instructional-language](../instructional-language/SKILL.md). Periksa kesetaraan rumus, makna, contoh dan instruksi saat review. Pakai satu ID, satu arsip dan satu siklus rilis untuk kedua bahasa. Jika Product sudah tersimpan, gunakan [revisi konten](../zyx-content-revisions/SKILL.md) pada ID yang ada.
 
 ## Cetak biru bab lengkap
 
@@ -40,7 +46,7 @@ Ikuti [bahasa-ajar](../bahasa-ajar/SKILL.md). Pakai suara tutor sebaya, `kamu` d
 
 ## Mulai dari kontrak aktif
 
-1. Panggil `workflow.get_playbook` pada awal tahap dan saat melanjutkan sesi: `skill: "zyx-product-bundle-mcp"`, `stage: "product"`, `bootstrapProtocol: 1`, `pluginVersion: "0.7.0"`. Isi `clientCapabilities.independentSubagents`, `localArtifactFiles` dan `pdfRendering` sesuai kemampuan nyata. Tahap Product memerlukan subagent independen; jangan menyatakan kemampuan yang tidak ada.
+1. Panggil `workflow.get_playbook` pada awal tahap dan saat melanjutkan sesi: `skill: "zyx-product-bundle-mcp"`, `stage: "product"`, `bootstrapProtocol: 1`, `pluginVersion: "0.8.0"`. Isi `clientCapabilities.independentSubagents`, `localArtifactFiles` dan `pdfRendering` sesuai kemampuan nyata. Tahap Product memerlukan subagent independen; jangan menyatakan kemampuan yang tidak ada.
 2. Baca modul `common/execution`, `product/workflow`, `product/editorial`, `product/quality-rubric`, `product/flashcards` dan `product/derivation-audit` yang dikembalikan. Jika bootstrap gagal atau `compatibility.status` adalah `incompatible`, hentikan authoring dan laporkan `remediation`; jangan menggantinya dengan panduan lokal lama.
 3. Untuk produk baru, pilih scope lewat katalog, lalu mulai atau lanjutkan `idea_product` dengan Source Pack valid dan `bootstrapToken`. Ambil `workflow.get_contract` dengan `runToken` dan bootstrap yang sama. Baca Idea dan learning section published serta sumber/kutipan aktif untuk scope tersebut; cek draft yang ada sebelum membuat yang baru.
 4. Gunakan `productBundle.initialDraft` hanya bila tool itu benar-benar tersedia pada koneksi. Ambil schema `productDraftInput` dari `productBundle.schemaDocuments`: GET `path` pada origin MCP yang sama, cocokkan SHA-256 byte respons dengan `sha256`, lalu simpan untuk revisi kontrak itu. Ambil schema lain hanya saat jenis isi memerlukannya. HTTP 409 atau drift mewajibkan playbook/kontrak segar dan validasi ulang. Katalog tool yang ringkas tidak menggantikan schema isi lengkap.

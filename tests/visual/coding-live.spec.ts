@@ -182,7 +182,7 @@ test("real text coaching keeps error help focused without an unsolicited diagram
   await editor.fill(mobile ? "for angka in range(3)\n    print(angka)" : "n = int(input())\nprint(n)");
   await page.getByLabel("Input program").fill(mobile ? "" : "abc");
   await page.getByRole("button",{name:"Jalankan",exact:true}).click();
-  await expect(page.getByText(mobile ? "Periksa penulisan kode" : "Terjadi error saat menjalankan kode",{exact:true})).toBeVisible({timeout:60000});
+  await expect(page.getByText(mobile ? "Periksa penulisan kode" : "Terjadi kesalahan saat menjalankan kode",{exact:true})).toBeVisible({timeout:60000});
   const pending=page.waitForResponse(response=>response.url().endsWith("/api/zyra/chat"));
   await page.getByRole("button",{name:"Jelaskan error",exact:true}).click();
   const response=await pending;const body=await response.text();const parts=events(body);

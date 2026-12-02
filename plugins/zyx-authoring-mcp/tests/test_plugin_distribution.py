@@ -340,7 +340,8 @@ class PluginDistributionTest(unittest.TestCase):
 
         for rel in ("release.json", ".codex-plugin/plugin.json", ".claude-plugin/plugin.json"):
             data = ce.read_json(candidate / rel)
-            data["version"] = "0.7.1"
+            major, minor, patch = ce.parse_semver(data["version"])
+            data["version"] = f"{major}.{minor}.{patch + 1}"
             ce.write_json(candidate / rel, data)
         advance_res = ce.verify_release_progression(candidate, baseline)
         self.assertTrue(advance_res["ok"])
@@ -381,7 +382,7 @@ class PluginDistributionTest(unittest.TestCase):
 
                 ce.configure_plugin(self.source_copy, "staging", output_dir=baseline)
                 self.assertTrue((baseline / "skills/visual-teknik-stg/SKILL.md").is_file())
-                self.assertEqual(ce.validate_rendered_package(baseline, "staging")["version"], "0.7.0")
+                self.assertEqual(ce.validate_rendered_package(baseline, "staging")["version"], ce.load_release_metadata(self.source_copy)["version"])
 
     def test_doctor_redacts_secrets_and_detects_healthy_legacy_and_drift(self) -> None:
         ag_plugins = self.temp_dir / "ag-plugins"

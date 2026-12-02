@@ -3,25 +3,25 @@ import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View, useColorScheme } from "react-native";
 
 import { nativeColors } from "../../../packages/design-tokens/native-colors";
-import { authCopy, authLocale } from "../auth/auth-copy";
+import { authCopy } from "../auth/auth-copy";
 import { AuthPage, AuthStatus } from "../auth/auth-page";
 import { SavedAccounts } from "../auth/SavedAccounts";
 import { useNativeBrowserLogin } from "../auth/browser-login";
 import { clearAndroidGoogleCredentialState } from "../auth/google-credential-login";
 import { authEntryHref } from "../auth/login-intent";
 import { useNativeSession } from "../auth/session-provider";
-import { useNativeAccountContext } from "../auth/use-account-context";
+import { useNativeUiLocale } from "../auth/use-account-context";
 import { Button } from "../components/Button";
 
 export default function SignOutRoute() {
   const params = useLocalSearchParams<{ locale?: string | string[] }>();
   const router = useRouter();
   const { state, logout } = useNativeSession();
-  const { context } = useNativeAccountContext();
+  const uiLocale = useNativeUiLocale();
   const { cancel } = useNativeBrowserLogin();
   const started = useRef(false);
   const [savedBusy, setSavedBusy] = useState(false);
-  const [locale] = useState(() => authLocale(params.locale ?? context?.locale));
+  const [locale] = useState(() => params.locale === "en" || params.locale === "id" ? params.locale : uiLocale);
   const copy = authCopy[locale].signOut;
   const theme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = nativeColors[theme];

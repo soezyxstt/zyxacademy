@@ -1,3 +1,5 @@
+import { db } from "@/db";
+import { readCourseDocumentTranslation } from "@/lib/academic/course-text-document";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { AdminDocumentWorkspace } from "@/components/admin/course-detail/admin-document-workspace";
@@ -68,6 +70,9 @@ export default async function AdminCourseMaterialPreviewPage({ params, searchPar
       : preview.material;
 
   const article = preview.renderer === "structured" ? preview.article : null;
+  const translationEdit = await readCourseDocumentTranslation(db, {
+    id: material.id, source: preview.source, courseIds: identity.allIds,
+  });
 
   return (
     <AdminDocumentWorkspace
@@ -78,6 +83,7 @@ export default async function AdminCourseMaterialPreviewPage({ params, searchPar
       source={preview.source}
       material={material}
       article={article}
+      translationEdit={translationEdit}
       chapters={chapters}
       initialMode={mode === "edit" ? "edit" : "preview"}
     />

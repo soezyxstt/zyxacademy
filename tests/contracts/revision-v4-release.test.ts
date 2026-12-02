@@ -262,6 +262,46 @@ async function forkChapterUpgrade(base: Awaited<ReturnType<typeof storedBundle>>
 describe("V4 release with a linked Diktat", () => {
 beforeEach(() => publishBaseline(), 30000);
 
+test("an English presentation revision publishes learning products and preserves the outgoing flashcard schedule", async () => {
+  const original = await storedBundle(liveProductId);
+  const article = original.products.find(product => product.productType === "article")!;
+  const diktat = original.products.find(product => product.productType === "diktat")!;
+  const originalCard = original.products.find(product => product.productType === "flashcard")!;
+  const oldCardId = productVersionId(originalCard.id, originalCard.version);
+  const dueAt = new Date("2026-12-15T12:30:00Z");
+  await testDb.insert(schema.kemajuanFlashcardMurid).values({ id: "existing-progress", penggunaId: actorId, flashcardId: oldCardId, dueAt, intervalDays: 6, repetitions: 3 });
+  await testDb.insert(schema.reviewFlashcard).values({ id: "existing-review", kemajuanFlashcardMuridId: "existing-progress", grade: 4, previousDueAt: dueAt, nextDueAt: dueAt });
+
+  const fork = await revisions.createRevisionDraft({ actorId, kind: "product", baseImportId: liveProductId, expectedRevision: original.checksum });
+  const patched = await revisions.patchRevisionDraft({ actorId, kind: "product", importId: fork.importId, expectedRevision: fork.revision, operations: [
+    { op: "set", target: { entityType: "article", entityId: article.id }, field: "translations.en.title", value: "Limits" },
+    { op: "set", target: { entityType: "article", entityId: article.id, sectionId: article.sections[0].id }, field: "translations.en.title", value: "Overview" },
+    { op: "set", target: { entityType: "diktat", entityId: diktat.id }, field: "translations.en.title", value: "Limits review sheet" },
+    { op: "set", target: { entityType: "flashcard_set", entityId: "release-cards" }, field: "translations.en.title", value: "Limits flashcards" },
+    { op: "set", target: { entityType: "flashcard", entityId: originalCard.id }, field: "translations.en.front", value: "What is the role of delta?" },
+  ] });
+  const verified = await verify(patched.importId);
+  await approveProduct(patched.importId, verified, true);
+  const entries = [{ importId: patched.importId, expectedRevision: patched.revision }];
+  const plan = await revisions.planRevisionRelease({ actorId, entries });
+  expect(plan.blockers).toEqual([]);
+  expect((await revisions.publishRevisionRelease({ actorId, entries, expectedPlanHash: plan.planHash })).published).toBe(true);
+
+  const next = await storedBundle(patched.importId);
+  const versionedId = (id: string) => productVersionId(id, next.products.find(product => product.id === id)!.version);
+  const [publishedArticle] = await testDb.select().from(schema.artikel).where(eq(schema.artikel.id, versionedId(article.id)));
+  expect(publishedArticle).toMatchObject({ title: article.title, translations: { en: { title: "Limits" } } });
+  const sections = await testDb.select().from(schema.bagianArtikel).where(eq(schema.bagianArtikel.artikelId, versionedId(article.id)));
+  expect(sections.find(section => section.sectionKey === article.sections[0].id)?.translations).toEqual({ en: { title: "Overview" } });
+  const [publishedDiktat] = await testDb.select().from(schema.diktatMateri).where(eq(schema.diktatMateri.id, versionedId(diktat.id)));
+  expect(publishedDiktat).toMatchObject({ title: diktat.title, translations: { en: { title: "Limits review sheet" } } });
+  const [publishedCard] = await testDb.select().from(schema.flashcard).where(eq(schema.flashcard.id, versionedId(originalCard.id)));
+  expect(publishedCard).toMatchObject({ front: originalCard.front, setFlashcardId: versionedId("release-cards"), translations: { en: { front: "What is the role of delta?" } } });
+  expect((await testDb.select().from(schema.kemajuanFlashcardMurid).where(eq(schema.kemajuanFlashcardMurid.id, "existing-progress")))[0]).toMatchObject({ flashcardId: publishedCard.id, dueAt, intervalDays: 6, repetitions: 3 });
+  expect((await testDb.select().from(schema.reviewFlashcard).where(eq(schema.reviewFlashcard.id, "existing-review")))[0].kemajuanFlashcardMuridId).toBe("existing-progress");
+  expect((await rowFor(liveProductId)).status).toBe("withdrawn");
+}, 30000);
+
 test("a released V4 chapter upgrade preserves routes, prior progress and independent cards", async () => {
   const base = await storedBundle(liveProductId);
   const article = base.products.find(product => product.productType === "article")!;

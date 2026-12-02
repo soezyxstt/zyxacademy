@@ -8,34 +8,37 @@ import { SharedPopover, SharedUiSearch } from "../../shared-ui";
 import { NavigationIcon } from "../../shared-ui/navigation-icons";
 import type { AcademicScreenProps } from "../contracts";
 import { Choices, Empty, Heading, Label, Row, TutorDetail, TutorPage, type TutorTheme } from "./ui";
+import { academicDateFormat, type AcademicLocale, useAcademicLocale, useAcademicCopy, type AcademicCopy } from "../locale";
 
-const enrollmentFilters = [
-  ["all", "Semua tipe"], ["direct", "Langsung"], ["group", "Kelompok"], ["both", "Langsung dan kelompok"],
+const enrollmentFilters = (localize: AcademicCopy) => [
+  ["all", localize("Semua tipe", "All types")], ["direct", localize("Langsung", "Direct")], ["group", localize("Kelompok", "Group")], ["both", localize("Langsung dan kelompok", "Direct and group")],
 ] as const;
-const accessNames = { direct: "Langsung", group: "Kelompok", both: "Langsung dan kelompok" };
-const rosterTitle = "Peserta dan kelompok";
-const dateFormat = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Jakarta" });
+const accessNames = (localize: AcademicCopy) => ({ direct: localize("Langsung", "Direct"), group: localize("Kelompok", "Group"), both: localize("Langsung dan kelompok", "Direct and group") });
+const rosterTitle = (localize: AcademicCopy) => localize("Peserta dan kelompok", "Participants and groups");
+const dateFormat = academicDateFormat({ day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Jakarta" });
 
-function participantDate(value: string | null, fallback: string) {
+function participantDate(value: string | null, fallback: string, locale: AcademicLocale) {
   const date = value ? new Date(value) : null;
-  return date && !Number.isNaN(date.valueOf()) ? dateFormat.format(date) : fallback;
+  return date && !Number.isNaN(date.valueOf()) ? dateFormat(locale).format(date) : fallback;
 }
 
 function ParticipantRow({ theme, participant, onPress }: { theme: TutorTheme; participant: TutorParticipant; onPress(): void }) {
+  const academicLocale = useAcademicLocale();
+  const localize = useAcademicCopy();
   const colors = nativeColors[theme];
   const [focused, setFocused] = useState(false);
   const initial = Array.from(participant.name.trim())[0]?.toLocaleUpperCase("id") ?? "?";
-  const access = accessNames[participant.enrollmentType];
+  const access = accessNames(localize)[participant.enrollmentType];
   const accent = participant.enrollmentType === "direct" ? nativeLinkInks.success : colors.primary;
   const badgeTone = participant.enrollmentType === "group" ? { backgroundColor: colors.muted, borderColor: colors.muted }
     : { backgroundColor: `${accent}14`, borderColor: `${accent}55` };
-  const groups = participant.groups.map((group) => [group.id, `${group.name}${group.role === "leader" ? " (Ketua)" : ""}`] as const);
-  const enrolled = participantDate(participant.enrolledAt, "Belum tercatat");
-  const expiry = participantDate(participant.expiresAt, "Aktif semester ini");
+  const groups = participant.groups.map((group) => [group.id, `${group.name}${group.role === "leader" ? localize(" (Ketua)", " (Leader)") : ""}`] as const);
+  const enrolled = participantDate(participant.enrolledAt, localize("Belum tercatat", "Not recorded"), academicLocale);
+  const expiry = participantDate(participant.expiresAt, localize("Aktif semester ini", "Active this semester"), academicLocale);
   const muted = { color: colors.mutedForeground };
-  return <Pressable accessibilityRole="button" accessibilityHint="Buka rincian peserta"
+  return <Pressable accessibilityRole="button" accessibilityHint={localize("Buka rincian peserta", "Open participant details")}
     accessibilityLabel={[participant.name, participant.email, access, ...groups.map(([, label]) => label),
-      `Terdaftar sejak ${enrolled}`, `Masa berlaku ${expiry}`].filter(Boolean).join(", ")}
+      localize(`Terdaftar sejak ${enrolled}`, `Enrolled since ${enrolled}`), localize(`Masa berlaku ${expiry}`, `Access expires ${expiry}`)].filter(Boolean).join(", ")}
     testID={`tutor-participant-${participant.userId}`} onPress={onPress} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
     style={({ pressed }) => [styles.row, { borderColor: `${colors.border}80` }, pressed && { backgroundColor: `${colors.muted}50` },
       focused && { outlineColor: colors.accent, outlineWidth: 2, outlineOffset: -2 }]}>
@@ -56,11 +59,11 @@ function ParticipantRow({ theme, participant, onPress }: { theme: TutorTheme; pa
     </View> : null}
     <View style={styles.dates}>
       <View style={styles.date}>
-        <Text style={[styles.small, nativeTypography.bodySemibold, muted]}>Terdaftar sejak</Text>
+        <Text style={[styles.small, nativeTypography.bodySemibold, muted]}>{localize("Terdaftar sejak", "Enrolled since")}</Text>
         <Text style={[styles.small, muted]}>{enrolled}</Text>
       </View>
       <View style={styles.date}>
-        <Text style={[styles.small, nativeTypography.bodySemibold, muted]}>Masa berlaku</Text>
+        <Text style={[styles.small, nativeTypography.bodySemibold, muted]}>{localize("Masa berlaku", "Validity")}</Text>
         <Text style={[styles.small, muted]}>{expiry}</Text>
       </View>
     </View>
@@ -68,22 +71,25 @@ function ParticipantRow({ theme, participant, onPress }: { theme: TutorTheme; pa
 }
 
 function ParticipantsEmpty({ theme, filtered }: { theme: TutorTheme; filtered: boolean }) {
+  const localize = useAcademicCopy();
   const colors = nativeColors[theme];
   return <View style={styles.empty} accessibilityLiveRegion="polite">
     <NavigationIcon name="people" color={colors.mutedForeground} size={16} />
     <View style={styles.emptyBody}>
-      <Label theme={theme} tone="strong">Peserta tidak ditemukan</Label>
+      <Label theme={theme} tone="strong">{localize("Peserta tidak ditemukan", "No participants found")}</Label>
       <Text style={[styles.small, { color: colors.mutedForeground }]}>
-        {filtered ? "Ubah kata kunci atau filter akses." : "Belum ada peserta aktif untuk kelas ini."}
+        {filtered ? localize("Ubah kata kunci atau filter akses.", "Change the search term or access filter.") : localize("Belum ada peserta aktif untuk kelas ini.", "There are no active participants in this course yet.")}
       </Text>
     </View>
   </View>;
 }
 
 export function TutorParticipants({ theme, back, data, query }: Pick<AcademicScreenProps, "theme" | "back" | "query"> & { data: ParticipantsData }) {
+  const academicLocale = useAcademicLocale();
+  const localize = useAcademicCopy();
   const colors = nativeColors[theme];
   const [tab, setTab] = useState<"people" | "groups">(query.tab === "groups" ? "groups" : "people");
-  const [access, setAccess] = useState<(typeof enrollmentFilters)[number][0]>("all");
+  const [access, setAccess] = useState<(ReturnType<typeof enrollmentFilters>)[number][0]>("all");
   const [accessOpen, setAccessOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -93,36 +99,36 @@ export function TutorParticipants({ theme, back, data, query }: Pick<AcademicScr
   const groups = filterGroups(data.groups, search);
   const active = data.participants.find(({ userId }) => userId === activeId);
   const searching = searchOpen || Boolean(search);
-  const filterLabel = access === "all" ? "Semua tipe" : accessNames[access];
+  const filterLabel = access === "all" ? localize("Semua tipe", "All types") : accessNames(localize)[access];
   const courseTitle = data.course.title;
-  const headingLabel = courseTitle ? `${rosterTitle}, ${courseTitle}` : rosterTitle;
+  const headingLabel = courseTitle ? `${rosterTitle(localize)}, ${courseTitle}` : rosterTitle(localize);
   const courseContext = courseTitle ? <Text testID="tutor-roster-course" accessible={false}
     style={[styles.small, { color: colors.mutedForeground }]}>{courseTitle}</Text> : null;
 
   return <>
-    <TutorPage theme={theme} title={rosterTitle} contentStyle={styles.page} header={<View style={styles.header}>
+    <TutorPage theme={theme} title={rosterTitle(localize)} contentStyle={styles.page} header={<View style={styles.header}>
       <View style={styles.headerControls}>
-        <Button theme={theme} variant="outline" size="icon-lg" accessibilityLabel="Kembali" testID="tutor-back" style={styles.back}
+        <Button theme={theme} variant="outline" size="icon-lg" accessibilityLabel={localize("Kembali", "Back")} testID="tutor-back" style={styles.back}
           onPress={back} renderIcon={(color, size) => <NavigationIcon name="back" color={color} size={size} />} />
         <View accessible accessibilityRole="header" accessibilityLabel={headingLabel}
           style={[styles.heading, searching && styles.visuallyHidden]}>
-          <Text style={[styles.title, { color: colors.foreground }]}>{rosterTitle}</Text>
+          <Text style={[styles.title, { color: colors.foreground }]}>{rosterTitle(localize)}</Text>
           {searching ? null : courseContext}
         </View>
         <View style={searching ? styles.searching : undefined}>
-          <SharedUiSearch theme={theme} label="Cari peserta atau kelompok" clearLabel="Hapus pencarian" value={search}
+          <SharedUiSearch theme={theme} label={localize("Cari peserta atau kelompok", "Search participants or groups")} clearLabel={localize("Hapus pencarian", "Clear search")} value={search}
             onValueChange={setSearch} testID="tutor-roster-search"
-            expansion={{ expanded: searchOpen, onExpandedChange: setSearchOpen, closeLabel: "Tutup pencarian" }} />
+            expansion={{ expanded: searchOpen, onExpandedChange: setSearchOpen, closeLabel: localize("Tutup pencarian", "Close search") }} />
         </View>
       </View>
       {searching && courseContext ? <View style={styles.searchContext}>{courseContext}</View> : null}
     </View>}>
       <View style={styles.tabs}>
-        <Choices theme={theme} label={rosterTitle} value={tab} change={setTab} tabBar
-          options={[["people", `Peserta (${data.participants.length})`], ["groups", `Kelompok belajar (${data.groups.length})`]]} />
+        <Choices theme={theme} label={rosterTitle(localize)} value={tab} change={setTab} tabBar
+          options={[["people", localize(`Peserta (${data.participants.length})`, `Participants (${data.participants.length})`)], ["groups", localize(`Kelompok belajar (${data.groups.length})`, `Study groups (${data.groups.length})`)]]} />
       </View>
       {tab === "people" ? <>
-        <Button ref={accessControl} theme={theme} variant="ghost" accessibilityLabel={`Filter jenis akses, ${filterLabel}`}
+        <Button ref={accessControl} theme={theme} variant="ghost" accessibilityLabel={localize(`Filter jenis akses, ${filterLabel}`, `Filter by access type, ${filterLabel}`)}
           accessibilityState={{ expanded: accessOpen }} onPress={() => setAccessOpen(true)} testID="tutor-roster-access"
           renderIcon={(color, size) => <NavigationIcon name="chevron" color={color} size={size} />}
           iconPosition="end" style={styles.filter}>{filterLabel}</Button>
@@ -132,27 +138,27 @@ export function TutorParticipants({ theme, back, data, query }: Pick<AcademicScr
             : <ParticipantsEmpty theme={theme} filtered={data.participants.length > 0} />}
         </View>
       </> : groups.length ? <View>{groups.map((group) => (
-        <Row key={group.id} theme={theme} title={group.name} subtitle={group.packageName} meta={`${group.membersCount} anggota`}>
-          <Label theme={theme} tone="muted">{group.usedQuotaSessions}/{group.totalQuotaSessions} sesi digunakan</Label>
+        <Row key={group.id} theme={theme} title={group.name} subtitle={group.packageName} meta={localize(`${group.membersCount} anggota`, `${group.membersCount} members`)}>
+          <Label theme={theme} tone="muted">{group.usedQuotaSessions}/{group.totalQuotaSessions} {localize("sesi digunakan", "sessions used")}</Label>
           {group.members.map((member) => <Label key={member.userId} theme={theme}>
-            {member.name}{member.role === "leader" ? " (Ketua)" : ""}
+            {member.name}{member.role === "leader" ? localize(" (Ketua)", " (Leader)") : ""}
           </Label>)}
         </Row>
-      ))}</View> : <Empty theme={theme} title={data.groups.length ? "Kelompok tidak ditemukan" : "Belum ada kelompok aktif"} />}
+      ))}</View> : <Empty theme={theme} title={data.groups.length ? localize("Kelompok tidak ditemukan", "No groups found") : localize("Belum ada kelompok aktif", "No active groups yet")} />}
     </TutorPage>
-    <SharedPopover open={accessOpen} anchorRef={accessControl} theme={theme} title="Jenis akses" closeLabel="Tutup filter"
+    <SharedPopover open={accessOpen} anchorRef={accessControl} theme={theme} title={localize("Jenis akses", "Access type")} closeLabel={localize("Tutup filter", "Close filter")}
       onDismiss={() => setAccessOpen(false)} testID="tutor-roster-access-options">
-      {enrollmentFilters.map(([value, label]) => <Button key={value} theme={theme} variant={access === value ? "outline" : "ghost"}
+      {enrollmentFilters(localize).map(([value, label]) => <Button key={value} theme={theme} variant={access === value ? "outline" : "ghost"}
         accessibilityRole="radio" accessibilityState={{ checked: access === value }} testID={`tutor-roster-access-${value}`}
         onPress={() => { setAccess(value); setAccessOpen(false); }} style={styles.filter}>{label}</Button>)}
     </SharedPopover>
     {active ? <TutorDetail theme={theme} title={active.name} subtitle={active.email} onBack={() => setActiveId(undefined)}>
-      <Row theme={theme} title="Jenis akses" subtitle={accessNames[active.enrollmentType]} />
-      <Row theme={theme} title="Terdaftar sejak" subtitle={participantDate(active.enrolledAt, "Belum tercatat")} />
-      <Row theme={theme} title="Masa berlaku" subtitle={participantDate(active.expiresAt, "Aktif semester ini")} />
-      <Heading theme={theme} title="Kelompok" count={String(active.groups.length)} />
-      {active.groups.map((group) => <Row key={group.id} theme={theme} title={group.name} subtitle={group.role === "leader" ? "Ketua" : "Anggota"} />)}
-      {active.groups.length === 0 ? <Empty theme={theme} title="Belum bergabung dalam kelompok" /> : null}
+      <Row theme={theme} title={localize("Jenis akses", "Access type")} subtitle={accessNames(localize)[active.enrollmentType]} />
+      <Row theme={theme} title={localize("Terdaftar sejak", "Enrolled since")} subtitle={participantDate(active.enrolledAt, localize("Belum tercatat", "Not recorded"), academicLocale)} />
+      <Row theme={theme} title={localize("Masa berlaku", "Validity")} subtitle={participantDate(active.expiresAt, localize("Aktif semester ini", "Active this semester"), academicLocale)} />
+      <Heading theme={theme} title={localize("Kelompok", "Group")} count={String(active.groups.length)} />
+      {active.groups.map((group) => <Row key={group.id} theme={theme} title={group.name} subtitle={group.role === "leader" ? localize("Ketua", "Leader") : localize("Anggota", "Members")} />)}
+      {active.groups.length === 0 ? <Empty theme={theme} title={localize("Belum bergabung dalam kelompok", "Has yet to join a group")} /> : null}
     </TutorDetail> : null}
   </>;
 }

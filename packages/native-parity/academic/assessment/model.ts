@@ -1,3 +1,5 @@
+export type QuestionEnglish = { prompt?: string; options?: (string | null)[]; explanation?: string };
+
 export type AssessmentActor = { id: string; role: "tutor" | "admin" | "student" };
 export type AssessmentScenario = "populated" | "empty" | "error";
 export type CourseScope = { kind: "tutor"; courseId: string } | { kind: "admin"; slug: string };
@@ -24,6 +26,7 @@ export type QuizSelection =
 
 export interface QuizInput {
   title: string;
+  titleEn?: string | null;
   category: QuizCategory;
   visibility: "free" | "paid";
   status: QuizStatus;
@@ -55,6 +58,7 @@ export type AssessmentQuiz = QuizInput & Versioned & {
 
 export interface QuestionInput {
   prompt: string;
+  english?: QuestionEnglish | null;
   type: QuestionType;
   options: string[];
   correctIndices: number[];
@@ -77,6 +81,7 @@ export type BankQuestion = BankQuestionInput & Versioned & {
 
 export interface TryoutInput {
   title: string;
+  titleEn?: string | null;
   status: "draft" | "published" | "ended";
   timeLimitMinutes: number;
   maxAttempts: number;
@@ -84,7 +89,7 @@ export interface TryoutInput {
   closeAt: string | null;
 }
 
-export type TryoutQuestionInput = QuestionInput & { order: number; acceptsFile: boolean };
+export type TryoutQuestionInput = QuestionInput & { order: number; acceptsFile: boolean; explanation?: string };
 export type TryoutQuestion = TryoutQuestionInput & Versioned & { bankQuestionId?: string };
 export type AssessmentTryout = TryoutInput & Versioned & { questions: TryoutQuestion[]; metadataRevision?: string; questionSetRevision?: string; authoringRevision?: string; canDelete?: boolean };
 export type TryoutBankChoice = Pick<BankQuestion, "id" | "prompt" | "type" | "difficulty" | "tags">;

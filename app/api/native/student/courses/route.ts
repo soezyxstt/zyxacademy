@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { resolveLocale } from "@/lib/i18n/locale";
 import { redeemGroupToken } from "@/lib/groups/redeem-token";
 import { loadNativeCourseData } from "@/lib/student/native-course-data";
 import type { EnrollmentResponse } from "@/packages/native-parity/student/courses/contract";
@@ -29,7 +30,8 @@ export async function GET(request: Request) {
   const query = querySchema.safeParse(values);
   if (!query.success) return reply({ error: "INVALID_LEARNING_QUERY" }, 400);
   try {
-    const result = await loadNativeCourseData(actor.userId, query.data);
+    const locale = resolveLocale({ acceptLanguage: request.headers.get("accept-language") });
+    const result = await loadNativeCourseData(actor.userId, query.data, locale);
     if ("status" in result) return reply({ error: result.status === 403 ? "COURSE_ACCESS_DENIED" : "COURSE_RESOURCE_NOT_FOUND" }, result.status);
     return reply(result);
   } catch (error) {

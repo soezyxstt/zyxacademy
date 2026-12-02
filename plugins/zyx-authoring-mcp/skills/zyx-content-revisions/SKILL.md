@@ -1,12 +1,12 @@
 ---
 name: zyx-content-revisions
-description: Merevisi Idea V3 dan Product belajar V3/V4/V5 yang tersimpan dengan ID stabil, bacaan per unit, review, rilis atomik, riwayat dan restore. Gunakan untuk edit Artikel, unit Diktat, flashcard atau Pembahasan; sumber baru, blog dan asesmen memakai workflow masing-masing.
+description: Merevisi Idea dan Product belajar dengan ID stabil, termasuk menambah bahasa Inggris pada Idea V2/V3 dan Product V3/V4/V5. Gunakan untuk edit Artikel, unit Diktat, flashcard atau Pembahasan; sumber baru, blog dan asesmen memakai workflow masing-masing.
 ---
 
 # Revisi konten akademik Zyx
 
 <!-- BEGIN:environment-connection -->
-Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.7.0"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
+Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.8.0"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
 
 Panggil nama tool dari `tools/list`. Nama bertitik di skill ini merujuk ke operasi; nama panggilan biasanya mengganti titik dengan `_`, seperti `admin_environment`. Pengecualian: `authoring.get_solution_collection_review_context` memakai `authoring_solution_review_context`. Pertahankan nama bertitik pada argumen `operation` serta identitas konfirmasi dan receipt.
 <!-- END:environment-connection -->
@@ -17,9 +17,9 @@ Jika akses kedaluwarsa atau izin kurang, ikuti [pemulihan koneksi](../zyx-operat
 
 Verifikasi target lewat `admin.environment`, lalu `admin.capabilities` domain `authoring` dengan `expectedEnvironment` dan `expectedOrigin`. Baca, edit, review dan rilis memakai scope `authoring:read`, `authoring:stage`, `authoring:review`, `authoring:publish`. Discovery tidak memberi izin; gunakan compact/target hanya bila schema server mendukungnya.
 
-Pilih `kind: "idea"` atau `"product"`. Ambil `workflow.get_playbook` dengan `skill: "zyx-idea-bundle-mcp"` atau `skill: "zyx-product-bundle-mcp"`, tahap yang cocok, `bootstrapProtocol: 1`, `pluginVersion: "0.7.0"` dan kemampuan host nyata. Ikuti modul aktif; hentikan saat incompatible. Skill ini bukan ID bootstrap. Product tetap memerlukan Creator, Critic dan Student POV terpisah.
+Pilih `kind: "idea"` atau `"product"`. Ambil `workflow.get_playbook` dengan `skill: "zyx-idea-bundle-mcp"` atau `skill: "zyx-product-bundle-mcp"`, tahap yang cocok, `bootstrapProtocol: 1`, `pluginVersion: "0.8.0"` dan kemampuan host nyata. Ikuti modul aktif; hentikan saat incompatible. Skill ini bukan ID bootstrap. Product tetap memerlukan Creator, Critic dan Student POV terpisah.
 
-Protokol `authoring-revision` memakai bootstrap serta revisi tepat, tanpa `dryRun`, `requestKey`, `confirmationToken` atau field target environment. Artifact tersimpan memberi scope; tidak perlu Source Pack baru atau run lama. Pertahankan versi asal untuk edit biasa. Upgrade Artikel V4 memakai operasi eksplisit di bawah. Revisi V1/V2 tidak didukung.
+Protokol `authoring-revision` memakai bootstrap serta revisi tepat, tanpa `dryRun`, `requestKey`, `confirmationToken` atau field target environment. Artifact tersimpan memberi scope; tidak perlu Source Pack baru atau run lama. Pertahankan versi asal untuk edit biasa. Idea V2 menerima edit bahasa Inggris melalui `translations.en`; edit lengkap tersedia mulai Idea V3. Revisi Product belajar mulai V3. Upgrade Artikel V4 memakai operasi eksplisit di bawah.
 
 Periksa kompatibilitas protokol lewat `workflow.get_playbook`. Untuk dukungan fitur, baca `productBundle.revisions.patch.operations` dan `productBundle.revisions.chapterArticleUpgrade` dari `workflow.get_contract` pada koneksi yang sama, dengan token eksekusi Product bila tersedia. Cocokkan tool dengan `tools/list`; saat merevisi artifact tersimpan, konteks dan tool yang diiklankan tetap menjadi acuan akses tanpa membuat Source Pack baru.
 
@@ -147,6 +147,21 @@ const patch = {
 ```
 
 4. Dari hasil sukses, baca konteks penuh dan jalankan `authoring.plan_release`. Periksa blocker termasuk base yang sudah ditarik, dependensi eksternal ke edisi lama dan unit Diktat yang perlu review derivasi eksplisit. Verifikasi logika semua revisi rilis dan PDF kanonis setiap Diktat yang ikut dirilis. Periksa batas 4 halaman A4 per Diktat bab. Beri review revisi tepat, lalu replan. Jika ada revisi Diktat mandiri dalam rilis yang sama, sertakan import dan checksum masing-masing sebagai entry terpisah. Panggil `authoring.publish_release` dengan plan terbaru setelah rilis diizinkan.
+
+## Tambah bahasa Inggris pada Product tersimpan
+
+Baca `productBundle.languageAuthoring` dan schema Product yang diiklankan. Pilih import dan checksum yang sedang berlaku lalu buka revisi dengan ID stabil. Untuk overlay baru, kirim operasi seperti ini pada target Artikel yang sesuai.
+
+```json
+{
+  "op": "set",
+  "target": { "entityType": "article", "entityId": "article-gradien" },
+  "field": "translations.en.title",
+  "value": "Slope"
+}
+```
+
+Operasi field tunggal mempertahankan terjemahan lain yang sudah ada. Untuk part dengan ID stabil, pakai selector seperti `parts[prediksi-gradien].translations.en.markdown` pada target blok. Gunakan schema tipe persis untuk opsi prosa yang sah. Pertahankan Bahasa Indonesia, formula, ID, urutan dan dependensi. Lanjutkan dari import dan checksum hasil patch untuk review isi kedua bahasa, bukti yang berlaku dan rilis dengan izin yang sesuai.
 
 ## Gagal atau respons hilang
 

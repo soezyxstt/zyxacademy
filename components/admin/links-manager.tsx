@@ -50,12 +50,14 @@ import {
   isValidHttpUrl,
   linkColor,
 } from "@/lib/links";
+import type { LinkTranslations } from "@/lib/link-translations";
 
 export type LinkRow = {
   id: string;
   title: string;
   url: string;
   description: string | null;
+  translations?: LinkTranslations | null;
   icon: string | null;
   category: string | null;
   color: string | null;
@@ -70,6 +72,8 @@ type LinkForm = {
   title: string;
   url: string;
   description: string;
+  englishTitle: string;
+  englishDescription: string;
   category: string;
   icon: string;
   color: string;
@@ -80,6 +84,8 @@ const EMPTY_FORM: LinkForm = {
   title: "",
   url: "",
   description: "",
+  englishTitle: "",
+  englishDescription: "",
   category: "",
   icon: DEFAULT_ICON,
   color: "neutral",
@@ -177,6 +183,8 @@ export function LinksManager() {
       title: link.title,
       url: link.url,
       description: link.description ?? "",
+      englishTitle: link.translations?.en.title ?? "",
+      englishDescription: link.translations?.en.description ?? "",
       category: link.category ?? "",
       icon: link.icon || DEFAULT_ICON,
       color: link.color || "neutral",
@@ -198,10 +206,15 @@ export function LinksManager() {
     setSaving(true);
     setFormError(null);
     try {
+      const en = {
+        title: form.englishTitle.trim() || undefined,
+        description: form.englishDescription.trim() || undefined,
+      };
       const payload = {
         title: form.title.trim(),
         url: form.url.trim(),
         description: form.description.trim() || undefined,
+        translations: en.title || en.description ? { en } : null,
         category: form.category.trim() || undefined,
         icon: form.icon.trim(),
         color: form.color,
@@ -562,6 +575,19 @@ export function LinksManager() {
                 placeholder={t("descriptionPlaceholder")}
                 rows={2}
               />
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Label className="flex flex-col items-stretch gap-2">
+                {t("englishTitle")}
+                <Input lang="en" maxLength={500} value={form.englishTitle}
+                  onChange={event => setForm(prev => ({ ...prev, englishTitle: event.target.value }))} />
+              </Label>
+              <Label className="flex flex-col items-stretch gap-2">
+                {t("englishDescription")}
+                <Textarea lang="en" rows={2} maxLength={2000} value={form.englishDescription}
+                  onChange={event => setForm(prev => ({ ...prev, englishDescription: event.target.value }))} />
+              </Label>
             </div>
 
             <div className="grid gap-1.5">

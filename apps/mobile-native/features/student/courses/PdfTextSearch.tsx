@@ -5,6 +5,7 @@ import { maxPdfSearchPages, type PdfSearchInput, type PdfSearchResult } from "..
 import { Button } from "../../../components/Button";
 import { Input } from "../../../components/Input";
 import { NativeListRow } from "../../shared-ui/layout";
+import { nativeFormatLocale } from "../../../ui-format";
 
 export type ReaderPdfSearch = { revision: string; run(input: PdfSearchInput, signal: AbortSignal): Promise<PdfSearchResult> };
 type SearchPage = { from: number; until: number; result: PdfSearchResult };
@@ -19,6 +20,7 @@ export function PdfTextSearch({ search, total, onOpen, theme, en }: {
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
   const t = (id: string, english: string) => en ? english : id;
+  const number = new Intl.NumberFormat(nativeFormatLocale(en ? "en" : "id"));
   const color = nativeColors[theme];
 
   async function scan(from: number) {
@@ -47,10 +49,12 @@ export function PdfTextSearch({ search, total, onOpen, theme, en }: {
     {failed && <Text accessibilityRole="alert" style={{ color: color.destructive }}>{t("PDF belum dapat dicari. Coba lagi.", "PDF search is unavailable. Try again.")}</Text>}
     {found && <>
       <Text accessibilityLiveRegion="polite" style={{ color: color.mutedForeground }}>
-        {t("Halaman", "Pages")} {found.from} sampai {found.until} · {found.result.matches.length} {t("hasil", "matches")}
+        {t("Halaman", "Pages")} {number.format(found.from)} {t("sampai", "to")} {number.format(found.until)}
+        {` · ${number.format(found.result.matches.length)} ${t("hasil", found.result.matches.length === 1 ? "match" : "matches")}`}
       </Text>
-      {found.result.matches.map(hit => <NativeListRow testID={`student-pdf-search-result-${hit.page}`} layout="compact" key={hit.page} theme={theme} title={t("Halaman", "Page") + " " + hit.page}
-        subtitle={hit.excerpt} primary={{ role: "button", label: t("Buka halaman", "Go to page") + " " + hit.page, onPress: () => onOpen(hit.page) }} />)}
+      {found.result.matches.map(hit => <NativeListRow testID={`student-pdf-search-result-${hit.page}`} layout="compact" key={hit.page}
+        theme={theme} title={`${t("Halaman", "Page")} ${number.format(hit.page)}`}
+        subtitle={hit.excerpt} primary={{ role: "button", label: `${t("Buka halaman", "Go to page")} ${number.format(hit.page)}`, onPress: () => onOpen(hit.page) }} />)}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {found.from > 1 && <Button theme={theme} variant="outline" disabled={pending}
           onPress={() => void scan(Math.max(1, found.from - maxPdfSearchPages))}>{t("Cari halaman sebelumnya", "Search earlier pages")}</Button>}

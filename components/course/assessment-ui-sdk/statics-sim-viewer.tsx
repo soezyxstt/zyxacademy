@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
+
 import React, { useId, useMemo, useState } from "react";
 import {
   Area,
@@ -20,6 +22,7 @@ const SVG_W = 540;
 const SVG_H = 220;
 
 export function StaticsSimViewer({ spec: rawSpec }: { spec: Record<string, unknown> }) {
+  const t = useTranslations("learning.physicsSimulation");
   const parsed = useMemo(() => staticsSimSpecSchema.safeParse(rawSpec), [rawSpec]);
   const baseSpec = parsed.success ? parsed.data : null;
   const [loadScale, setLoadScale] = useState(1);
@@ -46,7 +49,7 @@ export function StaticsSimViewer({ spec: rawSpec }: { spec: Record<string, unkno
         data-assessment-visual-fallback="statics"
         className="border-l-2 border-border pl-3 py-1 text-body-xs text-muted-foreground"
       >
-        Spesifikasi diagram statika belum lengkap untuk ditampilkan.
+        {t("staticsInvalid")}
       </div>
     );
   }
@@ -90,7 +93,7 @@ export function StaticsSimViewer({ spec: rawSpec }: { spec: Record<string, unkno
     <svg
       viewBox={`0 0 ${SVG_W} ${SVG_H}`}
       role="img"
-      aria-label="Diagram benda bebas balok statika"
+      aria-label={t("freeBodyDiagram")}
       className="block h-auto w-full select-none"
     >
       <defs>
@@ -288,9 +291,9 @@ export function StaticsSimViewer({ spec: rawSpec }: { spec: Record<string, unkno
       dataKind="statics-beam"
       onReset={() => setLoadScale(1)}
       views={[
-        { value: "fbd", label: "Diagram Gaya (FBD)" },
-        { value: "sfd", label: "Geser V(x)" },
-        { value: "bmd", label: "Momen M(x)" },
+        { value: "fbd", label: t("forceDiagram") },
+        { value: "sfd", label: t("shearTab") },
+        { value: "bmd", label: t("momentTab") },
       ]}
       activeView={activeView}
       onViewChange={setActiveView}
@@ -298,7 +301,7 @@ export function StaticsSimViewer({ spec: rawSpec }: { spec: Record<string, unkno
       parameters={[
         {
           id: "load-scale",
-          label: "Skala beban luar",
+          label: t("loadScale"),
           value: loadScale,
           min: 0.25,
           max: 2.5,
@@ -312,10 +315,10 @@ export function StaticsSimViewer({ spec: rawSpec }: { spec: Record<string, unkno
       {activeView === "fbd"
         ? renderFbdSvg()
         : activeView === "sfd"
-          ? renderDiagram("V", "Gaya Geser V(x)", effectiveSpec.unitForce, "var(--color-brand-primary)")
+          ? renderDiagram("V", t("shearForce"), effectiveSpec.unitForce, "var(--color-brand-primary)")
           : renderDiagram(
               "M",
-              "Momen Lentur M(x)",
+              t("bendingMoment"),
               `${effectiveSpec.unitForce}·${effectiveSpec.unitLength}`,
               "var(--color-brand-secondary)",
             )}

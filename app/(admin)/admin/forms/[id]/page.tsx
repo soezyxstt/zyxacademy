@@ -123,7 +123,7 @@ function SimpleSvgPieChart({
               <MathText as="span">{slice.label}</MathText>
             </span>
             <span className="font-bold text-muted-foreground ml-auto whitespace-nowrap">
-              {slice.percentageFormatted || `${Math.round(slice.percentage)}%`}
+              {slice.percentageFormatted}
             </span>
           </div>
         ))}
@@ -529,8 +529,10 @@ export default function DetailedFormAnalyticsPage({
                     : (totalSelections > 0 ? (cnt / totalSelections) * 100 : 0);
 
                   const rounded = Math.round(pct * 10) / 10;
-                  const percentageFormatted =
-                    rounded % 1 === 0 ? `${rounded}%` : `${rounded.toFixed(1)}%`;
+                  const percentageFormatted = new Intl.NumberFormat(locale, {
+                    style: "percent",
+                    maximumFractionDigits: 1,
+                  }).format(rounded / 100);
 
                   return {
                     label: lbl,
@@ -745,7 +747,7 @@ export default function DetailedFormAnalyticsPage({
                   <SelectContent>
                     {visibleQuestions.map(({ qIdx, q }, i) => (
                       <SelectItem key={i} value={i.toString()}>
-                        {questionNumberMap.get(qIdx) || i + 1}. {q.title || `Soal #${questionNumberMap.get(qIdx) || i + 1}`}
+                        {questionNumberMap.get(qIdx) || i + 1}. {q.title || t("formDetailsUI.untitledQuestion", { number: questionNumberMap.get(qIdx) || i + 1 })}
                       </SelectItem>
                     ))}
                   </SelectContent>

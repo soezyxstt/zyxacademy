@@ -8,14 +8,13 @@ import { Button } from "../../components/Button";
 import { Slider } from "../../components/Slider";
 import { nativeTypography } from "../../typography";
 import { useProtectedInteraction } from "../../routing/protected-interaction";
+import { nativeFormatLocale } from "../../ui-format";
 import { epsilonProbe } from "./structured-visual-model";
 
 type Theme = keyof typeof nativeColors;
 const pad = 18;
 const width = 360;
 const height = 252;
-const display = (value: number) => Number.isFinite(value) ? Number(value.toPrecision(6)).toString() : "?";
-
 export function SolutionEpsilonGraph({ spec, locale, theme }: { spec: EpsilonDeltaGraphSpec; locale: "id" | "en"; theme: Theme }) {
   const { suspended, canInteract } = useProtectedInteraction();
   const [epsilon, setEpsilon] = useState(spec.defaultEpsilon);
@@ -27,6 +26,8 @@ export function SolutionEpsilonGraph({ spec, locale, theme }: { spec: EpsilonDel
   const rangeY = yMax - yMin;
   const valid = Number.isFinite(rangeX) && Number.isFinite(rangeY) && rangeX > 0 && rangeY > 0;
   const en = locale === "en";
+  const number = new Intl.NumberFormat(nativeFormatLocale(locale), { maximumSignificantDigits: 6 });
+  const display = (value: number) => Number.isFinite(value) ? number.format(value) : "?";
   const colors = nativeColors[theme];
   const { delta, y, distanceX, distanceY, inside } = epsilonProbe(spec, epsilon, probe);
   const plot = (x: number) => pad + (x - xMin) / rangeX * (width - 2 * pad);
@@ -68,6 +69,7 @@ export function SolutionEpsilonGraph({ spec, locale, theme }: { spec: EpsilonDel
       : distanceX === 0 ? (en ? "The limit excludes x = c." : "Syarat limit mengecualikan x = c.")
         : inside ? (en ? "x is inside the delta interval." : "x berada dalam lingkungan delta.")
           : (en ? "x is outside the delta interval." : "x berada di luar lingkungan delta.")}</Text>
-    {(epsilon !== spec.defaultEpsilon || probe !== c) && <Button theme={theme} variant="outline" onPress={() => { if (canInteract()) { setEpsilon(spec.defaultEpsilon); setProbe(c); } }}>Reset</Button>}
+    {(epsilon !== spec.defaultEpsilon || probe !== c) && <Button theme={theme} variant="outline"
+      onPress={() => { if (canInteract()) { setEpsilon(spec.defaultEpsilon); setProbe(c); } }}>{en ? "Reset" : "Atur ulang"}</Button>}
   </View>;
 }

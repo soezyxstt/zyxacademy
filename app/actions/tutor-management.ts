@@ -193,6 +193,7 @@ export async function saveQuizTemplateAction(
   templateId: string | null,
   data: {
     title: string;
+    titleEn?: string | null;
     category: "daily" | "weekly" | "chapter" | "premium" | "simulation";
     visibility: "free" | "paid";
     timeLimitSeconds: number | null;
@@ -377,6 +378,7 @@ export async function saveQuizTemplateAction(
       if (templateId) {
         await updateAssessmentWithLegacyProjection(templateId, {
           title: data.title,
+          titleEn: data.titleEn,
           category: data.category,
           visibility: data.visibility,
           timeLimitSeconds: data.timeLimitSeconds,
@@ -394,6 +396,7 @@ export async function saveQuizTemplateAction(
           id: targetId,
           courseId,
           title: data.title,
+          titleEn: data.titleEn,
           category: data.category,
           visibility: data.visibility,
           timeLimitSeconds: data.timeLimitSeconds,
@@ -415,6 +418,7 @@ export async function saveQuizTemplateAction(
         reason: templateId ? "Quiz template updated" : "Quiz template created",
         after: {
           title: data.title,
+          titleEn: data.titleEn,
           category: data.category,
           status: data.status ?? (templateId ? "published" : "draft"),
         },
@@ -962,6 +966,7 @@ export async function saveTryoutAction(
   examId: string | null,
   data: {
     title: string;
+    titleEn?: string | null;
     status: "draft" | "published" | "ended";
     timeLimitMinutes: number;
     maxAttempts: number;
@@ -1130,7 +1135,7 @@ export async function saveTryoutQuestionAction(
   if (!session?.user) {
     throw new Error("Unauthorized: Silakan masuk terlebih dahulu.");
   }
-  rejectQuestionVisualReferences([{ prompt: data.prompt, options: data.options ?? [] }]);
+  rejectQuestionVisualReferences([{ prompt: data.prompt, options: data.options ?? [], explanation: data.explanation }]);
 
   const { roles, isAdmin } = await resolveActorRoles(
     session.user.id,

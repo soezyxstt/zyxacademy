@@ -1,3 +1,4 @@
+import search from "@/messages/id/search.json";
 import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Trophy } from "lucide-react";
@@ -95,7 +96,7 @@ function Fixture() {
     follow: unsupported, unfollow: unsupported, search: unsupported, list: unsupported, removeFollower: unsupported,
   }), [request]);
 
-  return <NextIntlClientProvider locale={locale} timeZone={rankingEvidence.timeZone} messages={{ learning, student, ui }}>
+  return <NextIntlClientProvider locale={locale} timeZone={rankingEvidence.timeZone} messages={{ search, learning, student, ui }}>
     <StudentSocialProvider value={social}>
       <MobileChromeProvider>
         <MobileTopNavbar title={course ? rankingCourse.title : student.routeTitles.leaderboard} />

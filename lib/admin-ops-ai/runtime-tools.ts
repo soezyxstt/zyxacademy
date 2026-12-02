@@ -4,6 +4,7 @@ import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { resolveGroupQuota } from "@/lib/groups/quota-policy";
+import { pkaAnnouncementTranslationsSchema } from "@/lib/pka/announcement-validation";
 import { opsTokenCapacity, opsTokenProposalCapacity, opsTokenQuotaFields } from "./token-input";
 import { type Tool } from "ai";
 import { defineOpsTool, type OpsToolDefinition } from "./ops-tool-definition";
@@ -1175,6 +1176,7 @@ export const OPS_TOOL_DEFINITIONS: Record<string, OpsToolDefinition<any>> = {
     inputSchema: z.object({
       title: z.string().describe("Judul pengumuman PKA"),
       content: z.string().describe("Isi pengumuman"),
+      translations: pkaAnnouncementTranslationsSchema.describe("Judul dan isi bahasa Inggris di translations.en.title dan translations.en.body"),
       isPinned: z.boolean().optional().describe("Sematkan pengumuman di atas"),
     }),
     execute: async (input, context) => {

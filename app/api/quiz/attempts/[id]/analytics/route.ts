@@ -12,10 +12,16 @@ import { canViewAttemptDiscussion } from "@/lib/quiz/review-release";
 import { hasDisclosurePayload } from "@/lib/gamification/question-exposure-policy";
 import { recordAttemptDisclosures, recordAuthorizedStaffAttemptDisclosures } from "@/lib/gamification/question-exposure";
 import { inngest } from "@/jobs/client";
+import { normalizeLocale } from "@/lib/i18n/locale";
+import { getAppLocale } from "@/lib/i18n/server";
+import { projectQuizDiagnosis } from "@/lib/student-quiz-analytics/diagnosis-schema";
+import { projectQuizMetrics } from "@/lib/student-quiz-analytics/presentation";
+import { computedQuizMetricsSchema } from "@/lib/quiz/analytics-client";
+import { localizedAssessmentTitle } from "@/lib/asesmen/english";
 
 type Context = { params: Promise<{ id: string }> };
 
-export async function GET(_req: NextRequest, { params }: Context) {
+export async function GET(req: NextRequest, { params }: Context) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -84,7 +90,19 @@ export async function GET(_req: NextRequest, { params }: Context) {
         return NextResponse.json({ error: "Pembahasan belum tersedia. Coba lagi." }, { status: 500 });
       }
     }
-    return NextResponse.json(analytics);
+    const locale = normalizeLocale(req.nextUrl.searchParams.get("locale")) ?? await getAppLocale();
+    const facts = computedQuizMetricsSchema.safeParse(analytics.computedMetrics);
+    return NextResponse.json({
+      ...analytics,
+      computedMetrics: facts.success ? projectQuizMetrics({
+        ...facts.data,
+        quizTitle: localizedAssessmentTitle(facts.data.quizTitle, template.titleEn, locale),
+      }, locale) : null,
+      aiDiagnosis: projectQuizDiagnosis(analytics.aiDiagnosis, locale),
+      errorMessage: analytics.status === "failed"
+        ? (locale === "en" ? "Quiz diagnosis is unavailable." : "Diagnosis kuis tidak tersedia.")
+        : null,
+    });
   }
 
 
@@ -93,7 +111,7 @@ export async function GET(_req: NextRequest, { params }: Context) {
   try {
     const recordId = `sqa_${attemptId}`;
 
-    await db.insert(studentQuizAnalytics).values({
+    const inserted = await db.insert(studentQuizAnalytics).values({
       id: recordId,
       attemptId,
       studentId: attempt.studentId,
@@ -102,9 +120,9 @@ export async function GET(_req: NextRequest, { params }: Context) {
       status: "processing",
       createdAt: new Date(),
       updatedAt: new Date(),
-    }).onConflictDoNothing();
+    }).onConflictDoNothing().returning({ id: studentQuizAnalytics.id });
 
-    await inngest.send({
+    if (inserted.length) await inngest.send({
       name: "quiz/analytics.requested",
       data: { attemptId, studentId: attempt.studentId, courseId },
     }).catch((err) => console.error("Inngest send error:", err));

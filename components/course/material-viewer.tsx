@@ -1100,7 +1100,7 @@ function MaterialViewerContent({
               runTutorExplain(selectedText);
             }}
           >
-            Tanya Zyra
+            {t("reader.askZyra")}
           </Button>
         )}
         <button
@@ -1144,7 +1144,7 @@ function MaterialViewerContent({
       <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3">
         {visibleArticleSections.length === 0 ? (
           <p className="px-2 py-3 text-center text-body-xs text-muted-foreground">
-            Tidak ada bagian yang cocok.
+            {t("reader.noMatchingSections")}
           </p>
         ) : (
           visibleArticleSections.map(({ section, index }) => {
@@ -1548,7 +1548,7 @@ function MaterialViewerContent({
                 : "text-muted-foreground hover:text-foreground"
             )}
           >
-            Mode Interaktif
+            {t("reader.interactiveMode")}
           </button>
           <button
             type="button"
@@ -1561,7 +1561,7 @@ function MaterialViewerContent({
                 : "text-muted-foreground hover:text-foreground"
             )}
           >
-            Mode Dokumen
+            {t("reader.documentMode")}
           </button>
         </div>
       )}
@@ -1697,7 +1697,7 @@ function MaterialViewerContent({
                     {/* Sidebar Header with dynamic controls */}
                     <div className="px-4 pt-4 pb-3 border-b border-border flex items-center justify-between">
                       <span className="text-body-xs font-heading font-bold text-foreground">
-                        Index & Dokumen
+                        {t("reader.documentIndex")}
                       </span>
                       <button
                         onClick={handleSidebarToggle}
@@ -1771,7 +1771,7 @@ function MaterialViewerContent({
                       {sidebarTab === "outline" && (
                         <div className="space-y-1.5">
                           <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground block mb-2 px-1">
-                            Struktur Materi
+                            {t("reader.outline")}
                           </span>
                           <TooltipProvider>
                             {MOCK_PAGES_META.map((p) => {
@@ -1799,7 +1799,7 @@ function MaterialViewerContent({
                                         {hasBookmark && <Bookmark className="size-3 text-brand-secondary fill-brand-secondary shrink-0" />}
                                         {hasNote && <NotebookPen className="size-3 text-sky-500 shrink-0" />}
                                         <span className="font-mono bg-muted px-1.5 py-0.5 rounded text-muted-foreground font-semibold">
-                                          H{p.pageNum}
+                                          {t("reader.outlinePage", { page: p.pageNum })}
                                         </span>
                                       </div>
                                     </button>
@@ -1840,7 +1840,7 @@ function MaterialViewerContent({
                                 "text-[10px] font-mono font-bold mt-1 tracking-wide",
                                 page === p.pageNum ? "text-brand-primary" : "text-muted-foreground group-hover:text-foreground"
                               )}>
-                                Halaman {p.pageNum}
+                                {t("reader.pageNumber", { page: p.pageNum })}
                               </span>
                             </button>
                           ))}
@@ -1852,7 +1852,7 @@ function MaterialViewerContent({
                         <div className="space-y-3">
                           <div className="space-y-1">
                             <label className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground px-1">
-                              Indeks Pencarian Kata
+                              {t("reader.searchWords")}
                             </label>
                             <SearchBar
                               size="sm"
@@ -1874,7 +1874,7 @@ function MaterialViewerContent({
                           {searchQuery.trim() ? (
                             <div className="space-y-2">
                               <span className="text-[10px] font-semibold text-muted-foreground px-1 block">
-                                Ditemukan {searchResults.length} halaman yang cocok:
+                                {t("reader.matchingPages", { count: searchResults.length })}
                               </span>
                               {searchResults.length > 0 ? (
                                 <div className="space-y-1.5">
@@ -1895,7 +1895,7 @@ function MaterialViewerContent({
                                           {r.title}
                                         </span>
                                         <span className="font-mono text-[10px] bg-muted px-1 py-0.5 rounded text-muted-foreground">
-                                          Hal {r.pageNum}
+                                          {t("reader.pageNumber", { page: r.pageNum })}
                                         </span>
                                       </div>
                                       <p className="text-body-xs text-muted-foreground line-clamp-2 bg-muted/20 p-1.5 rounded-lg border border-border/40 font-mono">
@@ -1906,26 +1906,29 @@ function MaterialViewerContent({
                                 </div>
                               ) : (
                                 <div className="text-center py-6 text-body-xs text-muted-foreground border border-dashed border-border rounded-xl">
-                                  Tidak ada kata pencarian yang cocok.
+                                  {t("reader.noMatchingWords")}
                                 </div>
                               )}
                             </div>
                           ) : (
                             <div className="text-center py-6 text-body-xs text-muted-foreground/80 border border-dashed border-border rounded-xl font-mono leading-relaxed px-2 bg-muted/10">
-                              Masukkan kata kunci di atas untuk mencari istilah penting dalam dokumen secara instan.
+                              {t("reader.searchPrompt")}
                             </div>
                           )}
 
                           {activeHighlightQuery && (
                             <div className="bg-amber-500/10 border border-amber-500/25 p-3 rounded-2xl flex items-center justify-between gap-1">
                               <div className="text-body-xs text-amber-900 dark:text-amber-200">
-                                Sorotan kata <b className="font-mono font-bold bg-amber-500/20 px-1 rounded">&ldquo;{activeHighlightQuery}&rdquo;</b> aktif di halaman.
+                                {t.rich("reader.activeHighlight", {
+                                  query: activeHighlightQuery,
+                                  term: (chunks) => <b className="font-mono font-bold bg-amber-500/20 px-1 rounded">{chunks}</b>,
+                                })}
                               </div>
                               <button
                                 onClick={() => setActiveHighlightQuery("")}
                                 className="text-body-sm text-destructive font-semibold hover:underline flex items-center gap-0.5 shrink-0"
                               >
-                                Hapus
+                                {t("reader.clearHighlight")}
                               </button>
                             </div>
                           )}
@@ -1939,7 +1942,7 @@ function MaterialViewerContent({
                           {/* Bookmarks Section */}
                           <div className="space-y-2">
                             <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground block px-1">
-                              Penanda Halaman (Bookmarks)
+                              {t("reader.bookmarks")}
                             </span>
                             {bookmarks.length > 0 ? (
                               <div className="flex flex-wrap gap-1.5 p-1">
@@ -1954,7 +1957,7 @@ function MaterialViewerContent({
                                     )}
                                   >
                                     <button onClick={() => setPage(pNum)} className="font-mono font-bold">
-                                      Hal {pNum}
+                                      {t("reader.pageNumber", { page: pNum })}
                                     </button>
                                     <button
                                       onClick={() => toggleBookmark(pNum)}
@@ -1971,7 +1974,7 @@ function MaterialViewerContent({
                               </div>
                             ) : (
                               <div className="text-center py-4 text-body-xs text-muted-foreground border border-dashed border-border rounded-xl">
-                                Belum ada halaman yang ditandai.
+                                {t("reader.noBookmarks")}
                               </div>
                             )}
                           </div>
@@ -1979,7 +1982,7 @@ function MaterialViewerContent({
                           {/* Page Notes Manager */}
                           <div className="space-y-2.5 pt-2 border-t border-border/80">
                             <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground block px-1">
-                              Catatan Halaman {page}
+                              {t("reader.pageNotes", { page })}
                             </span>
                             
                             <div className="space-y-1.5">
@@ -2000,7 +2003,7 @@ function MaterialViewerContent({
                                     onClick={() => deleteNote(page)}
                                     className="text-destructive hover:text-destructive/90 font-semibold flex items-center gap-0.5 transition-colors"
                                   >
-                                    <Trash2 className="size-3" /> Hapus
+                                    <Trash2 className="size-3" /> {t("reader.removeNote")}
                                   </button>
                                 )}
                               </div>
@@ -2010,7 +2013,7 @@ function MaterialViewerContent({
                           {/* All Stored Notes List */}
                           <div className="space-y-2 pt-2 border-t border-border/80">
                             <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground block px-1">
-                              Semua Catatan Anda ({Object.keys(notes).length})
+                              {t("reader.allNotes", { count: Object.keys(notes).length })}
                             </span>
                             {Object.keys(notes).length > 0 ? (
                               <div className="space-y-2">
@@ -2029,7 +2032,7 @@ function MaterialViewerContent({
                                           onClick={() => setPage(pNum)}
                                           className="font-semibold text-brand-primary hover:underline font-mono text-body-sm"
                                         >
-                                          Halaman {pNum}
+                                          {t("reader.pageNumber", { page: pNum })}
                                         </button>
                                         <button
                                           onClick={() => deleteNote(pNum)}
@@ -2048,7 +2051,7 @@ function MaterialViewerContent({
                               </div>
                             ) : (
                               <div className="text-center py-4 text-body-xs text-muted-foreground border border-dashed border-border rounded-xl">
-                                Belum ada catatan yang ditulis.
+                                {t("reader.noNotes")}
                               </div>
                             )}
                           </div>
@@ -2125,7 +2128,7 @@ function MaterialViewerContent({
                           {/* Elegant minimalist academic footer */}
                           <div className="border-t border-border/60 pt-4 mt-6 flex items-center justify-between text-[10px] text-muted-foreground font-mono">
                             <span className="truncate max-w-[150px] sm:max-w-xs">{material.title}</span>
-                            <span className="shrink-0">Halaman {page} dari {MOCK_PAGES_META.length}</span>
+                            <span className="shrink-0">{t("reader.pageProgress", { page, total: MOCK_PAGES_META.length })}</span>
                           </div>
                         </div>
                       </div>
@@ -2302,7 +2305,7 @@ function MaterialViewerContent({
                     }
                     return (
                       <p className="text-body-base text-muted-foreground">
-                        Video tidak didukung untuk sematan langsung. Buka di tab baru.
+                        {t("reader.videoEmbedUnavailable")}
                       </p>
                     );
                   })()}
@@ -2313,12 +2316,12 @@ function MaterialViewerContent({
               {material.kind === "link" && material.url ? (
                 <div className="bg-card p-8 rounded-2xl border border-border flex flex-col sm:flex-row items-center justify-between gap-4 max-w-2xl mx-auto my-6 shadow-2xs">
                   <p className="text-body-sm text-muted-foreground text-center sm:text-left">
-                    Dokumen eksternal berada di luar platform Zyx.
+                    {t("reader.externalDocument")}
                   </p>
                   <Button asChild className="bg-brand-primary text-primary-foreground hover:bg-brand-primary/95 shrink-0">
                     <a href={material.url} target="_blank" rel="noopener noreferrer">
                       <ExternalLink className="mr-1.5 size-4" />
-                      Buka Tautan Sumber
+                      {t("reader.openSourceLink")}
                     </a>
                   </Button>
                 </div>

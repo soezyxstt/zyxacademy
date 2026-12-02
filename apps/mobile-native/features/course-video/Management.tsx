@@ -11,6 +11,7 @@ import type { DraftDocument } from "../../device/file-controller";
 import type { NativeSessionTransport } from "../../network/transport";
 import { useProtectedInteraction } from "../../routing/protected-interaction";
 import { Action, CourseDialog, CourseTheme, DataRow, Field, Ink, layout, Picker } from "../academic/courses/ui";
+import { AcademicLocaleContext } from "../academic/locale";
 import { readManagedVideos, readYouTubeVideoTitle, submitManagedVideo, VideoManagementFailure, type VideoManagementAttempt } from "./management-client";
 import { VideoCoverPreview } from "./VideoCoverPreview";
 import { pickCourseVideoAsset, uploadCourseCoverFrame, uploadCourseVideoAsset } from "./management-upload";
@@ -37,14 +38,14 @@ export function CourseVideoManagement({ role, courseId, theme, refresh }: {
   useEffect(() => { if (!focused) setShow(false); }, [focused]);
   const scope = previous.current;
   if (!transport || !scope) return null;
-  return <CourseTheme.Provider value={theme}>
+  return <AcademicLocaleContext.Provider value={scope.locale}><CourseTheme.Provider value={theme}>
     <View style={layout.row}>
       <Action label={scope.locale === "en" ? "Manage videos" : "Kelola video"} disabled={!available}
         testID="native-course-video-management" onPress={() => { if (available && canInteract()) setShow(true); }} />
     </View>
     {show && focused ? <VideoManager key={JSON.stringify([transport.scope.sessionId, role, courseId])}
       session={transport} role={role} courseId={courseId} locale={scope.locale} available={available} close={() => setShow(false)} refresh={refresh} /> : null}
-  </CourseTheme.Provider>;
+  </CourseTheme.Provider></AcademicLocaleContext.Provider>;
 }
 
 function VideoManager({ role, courseId, session, locale, available, close, refresh }: {

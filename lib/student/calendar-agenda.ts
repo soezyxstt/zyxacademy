@@ -1,4 +1,6 @@
 import "server-only";
+import { localizedAssessmentTitle } from "@/lib/asesmen/english";
+import { getAppLocale } from "@/lib/i18n/server";
 import { db } from "@/db";
 import {
   quizTemplates,
@@ -14,7 +16,7 @@ import { compareAgendaEvents, getAgendaAssessment, getAgendaBookingTime, getAgen
 import type { CalendarEventItem } from "./agenda-contract";
 
 export async function getStudentCalendarAgenda(userId: string, now = new Date()): Promise<CalendarEventItem[]> {
-  const enrollments = await listCurrentEnrolledCourses(userId);
+  const [enrollments, locale] = await Promise.all([listCurrentEnrolledCourses(userId), getAppLocale()]);
   const enrolledCourseIds = enrollments.map(enrollment => enrollment.legacyId ?? enrollment.id);
 
   const events: CalendarEventItem[] = [];
@@ -26,6 +28,7 @@ export async function getStudentCalendarAgenda(userId: string, now = new Date())
         .select({
           id: quizTemplates.id,
           title: quizTemplates.title,
+          titleEn: quizTemplates.titleEn,
           category: quizTemplates.category,
           openAt: quizTemplates.openAt,
           closeAt: quizTemplates.closeAt,
@@ -49,7 +52,7 @@ export async function getStudentCalendarAgenda(userId: string, now = new Date())
 
         events.push({
           id: `quiz-${q.id}`,
-          title: q.title,
+          title: localizedAssessmentTitle(q.title, q.titleEn, locale),
           courseTitle: q.courseTitle,
           category: "quiz",
           categoryLabel: q.category === "simulation" ? "quizSimulation" : "quiz",
@@ -71,6 +74,7 @@ export async function getStudentCalendarAgenda(userId: string, now = new Date())
         .select({
           id: exams.id,
           title: exams.title,
+          titleEn: exams.titleEn,
           type: exams.type,
           openAt: exams.openAt,
           closeAt: exams.closeAt,
@@ -93,7 +97,7 @@ export async function getStudentCalendarAgenda(userId: string, now = new Date())
 
         events.push({
           id: `exam-${ex.id}`,
-          title: ex.title,
+          title: localizedAssessmentTitle(ex.title, ex.titleEn, locale),
           courseTitle: ex.courseTitle,
           category: "tryout",
           categoryLabel: ex.type === "tryout" ? "tryout" : "exam",

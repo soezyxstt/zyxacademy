@@ -30,12 +30,13 @@ export type SolverResult = z.infer<typeof SolverResultSchema>;
 export async function solveQuestionIndependently(
   input: SolverInput,
   userId?: string,
+  mock = process.env.MOCK_GEMINI === "true",
 ): Promise<SolverResult> {
   const parsed = SolverInputSchema.parse(input);
 
-  if (process.env.MOCK_GEMINI === "true") {
+  if (mock) {
     // In contract unit test mode, derive choice from option content without leaks
-    const bestIndex = parsed.options.findIndex((opt) => opt.includes("correct") || opt.includes("benar") || opt.length > 5);
+    const bestIndex = parsed.options.findIndex((opt) => /\b(?:correct|benar)\b|menjelaskan makna konsep/i.test(opt));
     const solvedOptionIndex = bestIndex >= 0 ? bestIndex : 0;
     return {
       solvedOptionIndex,

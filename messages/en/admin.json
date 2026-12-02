@@ -370,6 +370,8 @@
     "generic": "The bundle operation could not be completed. Check the details and try again."
   },
   "linksManager": {
+    "englishTitle": "English title",
+    "englishDescription": "English description",
     "loadFailed": "Could not load the links.",
     "networkLoadFailed": "A network error occurred while loading links.",
     "titleRequired": "Enter a title.",
@@ -448,7 +450,21 @@
     "loadFailed": "Could not load AI usage data.",
     "previous": "Previous",
     "next": "Next",
-    "pageSummary": "Showing {start} to {end} of {total} users"
+    "pageSummary": "Showing {start} to {end} of {total} users",
+    "heading": "Zyra usage",
+    "daily": "Daily usage",
+    "emptyRange": "No usage in this date range",
+    "userHeading": "Usage by user",
+    "emptyUsers": "No user usage recorded yet",
+    "user": "User",
+    "requests": "Requests",
+    "input": "Input tokens",
+    "output": "Output tokens",
+    "tokens": "Total tokens",
+    "days": "Last {count, number} days",
+    "requestCount": "{count, plural, one {# request} other {# requests}}",
+    "tokenCounts": "In {input, number} / Out {output, number}",
+    "unknownUser": "Unknown user"
   },
   "metadata": {
     "homeTitle": "Admin dashboard",

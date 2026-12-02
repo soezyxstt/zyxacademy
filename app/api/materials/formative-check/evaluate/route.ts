@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { getAppLocale } from "@/lib/i18n/server";
 import { canAccessCourseContent, resolveCourseAccess } from "@/lib/student/course-access";
 import {
   evaluateChoiceResponse,
@@ -96,7 +97,7 @@ export async function POST(request: Request) {
           studentResponse: parsed.data.response.text,
           learningObjective: section.learningObjective,
           sectionTitle: section.title,
-        });
+        }, await getAppLocale());
         break;
       default:
         return NextResponse.json({ error: "Mode evaluasi tidak didukung." }, { status: 422 });

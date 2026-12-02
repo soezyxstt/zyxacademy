@@ -45,6 +45,10 @@ Meet operations use the existing Google adapter and member provisioning. A creat
 
 Form definitions validate all currently supported question types, options, grids, scale ranges, file-size limits and absolute schedules. Updates cannot reinterpret existing responses by changing their question array. Preview and simulation never submit, upload, spend the one-response allowance or update Sheets. Identity and file ownership are not attested in simulation. The embedded UI is an isolated answer preview; server simulation remains authoritative for schedule/access checks.
 
+Use optional `translations.en` on the observed blog article, form definition, or curated link. The existing write scopes, confirmation rules, revision checks, and environment bindings apply. Blog fields are `title`, `summary`, `content`, and `tags`. Link fields are `title` and `description`. Form question text uses `translations.en.questions` keyed by the zero-based question index. Its choice and grid labels are keyed by their exact original values. `forms.preview` accepts `locale: "en"` and keeps those values in its controls. Use the original response values for simulation and export. Omit `translations` to retain English on an edit that keeps the underlying form questions, or send `null` to clear the overlay.
+
+PKA announcement translation uses the web and Expo Admin surfaces. Ops AI can include English text when creating an announcement in its existing publication flow. The Admin MCP operation catalog continues to exclude PKA.
+
 The MCP Apps UI has no network or upload access and uses text nodes for supplied content. Text/structured results remain available to hosts without UI support. Response summaries omit identity and open answers, use respondent denominators, and count each multiselect bucket once per respondent. Summary and Sheets snapshots cap at 5000 responses per date filter. CSV export is paged and guards formula-like cells. Response date filters use native PostgreSQL timestamp comparisons.
 
 Media listing uses bounded provider pagination. Small media uploads support at most 512 KiB, use the shared key builder, check the allowed type signature, create a new object, and clear stored upload bytes after success. Larger files retain the existing upload UI. No arbitrary path, SQL, HTTP or shell tool is exposed.
@@ -171,6 +175,8 @@ Media listing uses bounded provider pagination. Small media uploads support at m
 | `videos.playlists.delete` | `videos:write` |
 | `videos.update` | `videos:write` |
 
+`generation.start` uses the KO question-generation job. New questions store Indonesian text and an English overlay on the same question ID, with one answer key and option order. `generation.scope`, the signed plan, the consent scope, and `jobs.get` keep their existing request and response shapes. Chapter bulk generation also writes bilingual flashcards. Learner quiz diagnosis, mistake feedback, and chapter summaries are served by the application and have no MCP operation.
+
 ## Remaining parity and rollout work
 
 PKA is explicitly excluded from this expansion by product decision. No PKA tools, scopes, broadcasts or worker configuration are added; the existing PKA system is unchanged.
@@ -188,6 +194,8 @@ PKA is explicitly excluded from this expansion by product decision. No PKA tools
 - Group archival preserves learning history; token revocation stops new enrollment rather than deleting the group. Course/chapter archival rejects nonempty dependencies. `groups.inspect` supplies the membership-aware revision for group writes.
 - Local native package includes the admin skill, but the deployed skills snapshot still comes from the separate pinned source repository. Promote that source and update the exact environment pin through its normal review process before claiming host availability.
 - Apply PostgreSQL migration 0003 only to an explicitly authorized environment after read-only preflight. Deploy web and worker from the same revision, configure provider credentials in that exact environment, reauthorize required scopes, and verify an actual host and provider flow. No remote migration, installation or deployment was performed here.
+
+Course and chapter create and update operations accept optional `translations.en.title` and `translations.en.description`. Uploaded PDF metadata supports `translations.en.title`. Get and list results include the overlay. Omission preserves it and `null` clears it. Existing scopes, dry-run confirmation, revisions, and environment bindings apply. Manual legacy document and flashcard edits use the signed-in Admin workspace. Structured product text uses the existing [bundle revision workflow](../bundle/product-bundle-translations.md).
 
 ## Local verification
 

@@ -13,6 +13,7 @@ async function findPublicForm(identifier: string, by: "id" | "slug") {
     category: customForms.category,
     questions: customForms.questions,
     settings: customForms.settings,
+    translations: customForms.translations,
   }).from(customForms).where(and(isNull(customForms.deletedAt), match)).limit(1);
   return form;
 }

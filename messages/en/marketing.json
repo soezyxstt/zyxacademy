@@ -727,6 +727,24 @@
       "nextProducts": "Next products",
       "previousPage": "Previous page",
       "nextPage": "Next page"
+    },
+    "controls": {
+      "resetScheduleFailed": "Could not clear the schedule. Check browser storage and try again.",
+      "flashcardStorageError": "Flashcard progress was not saved. Check browser storage permissions and free space.",
+      "storageReadFailed": "Could not read browser storage. Allow storage access, then reload.",
+      "storageWriteFailed": "Changes were not saved. Check browser storage and try again.",
+      "resultTitle": "Practice: {chapter}",
+      "practiceTryout": "Practice tryout",
+      "quizTitle": "Quiz",
+      "readingTag": "Documents",
+      "quizTag": "Quizzes",
+      "scheduleTag": "Schedule",
+      "completed": "{percent, number}% complete",
+      "availableQuizzes": "{count, plural, one {# available quiz} other {# available quizzes}}",
+      "availableSchedule": "View the schedule and available slots",
+      "dueFlashcards": "{count, plural, one {# flashcard due} other {# flashcards due}}",
+      "reviewNow": "Review now",
+      "petTitle": "Pet"
     }
   },
   "support": {
@@ -993,5 +1011,48 @@
     "submitSuccess": "Your response was saved successfully.",
     "submitFailed": "The form could not be submitted.",
     "networkError": "A network error occurred."
+  },
+  "graph": {
+    "coefficient": "Change coefficient a on the quadratic graph",
+    "functionLabel": "Graph of the function {expression}"
+  },
+  "formsPlayground": {
+    "title": "Zyx form playground",
+    "register": "Register profile",
+    "name": "Full name",
+    "nameHint": "Use the legal name on your student profile.",
+    "namePlaceholder": "For example, Adi Haditya Nursyam",
+    "email": "Email address",
+    "age": "Age",
+    "password": "Password",
+    "passwordPlaceholder": "Enter your password",
+    "passwordHint": "At least 8 characters.",
+    "course": "Course",
+    "coursePlaceholder": "Select a course",
+    "assignment": "Upload assignment",
+    "assignmentHint": "Accepted formats: PDF or PNG.",
+    "terms": "I agree to the <brand>Zyx Academy</brand> terms",
+    "registering": "Registering…",
+    "submit": "Submit registration",
+    "reset": "Reset form",
+    "inspector": "Component inspector",
+    "triggerErrors": "Trigger validation errors",
+    "values": "Current values (state)",
+    "errors": "Validation errors (errors)",
+    "noErrors": "// No active errors",
+    "nameRequired": "Full name is required.",
+    "nameTooShort": "Full name must be at least 3 characters.",
+    "emailRequired": "Email address is required.",
+    "emailInvalid": "Enter a valid email address.",
+    "passwordRequired": "Password is required.",
+    "passwordTooShort": "Password must be at least 8 characters.",
+    "ageRequired": "Age is required.",
+    "ageInvalid": "Age must be between 15 and 100.",
+    "courseRequired": "Select a course.",
+    "filesRequired": "Upload at least one document.",
+    "termsRequired": "Agree to the terms to continue.",
+    "validationFailed": "Check the highlighted fields.",
+    "success": "Profile registered.",
+    "mockErrors": "Validation errors displayed."
   }
 }

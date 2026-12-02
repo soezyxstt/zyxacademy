@@ -1,18 +1,21 @@
 import { z } from "zod";
 import { codingLocatorSchema, pythonSourceSchema } from "@/lib/coding/contracts";
 import { inspectPayloadSecurity } from "./visual-contract";
+import { englishPresentationSchema } from "./content-translations";
 
 const text = z.string().trim().min(1);
 const refs = z.array(text).max(100);
-const symbolSchema = z.object({ id: text, latex: text, meaningMarkdown: text, conditionsMarkdown: text.optional() }).strict();
-const relationSchema = z.object({ id: text, latex: text, meaningMarkdown: text, conditionsMarkdown: text.optional(), conditionLatex: text.optional() }).strict();
-const markdownPartSchema = z.object({ id: text, kind: z.literal("markdown"), markdown: text }).strict();
+const mathTranslations = englishPresentationSchema("meaningMarkdown", "conditionsMarkdown");
+const symbolSchema = z.object({ id: text, latex: text, meaningMarkdown: text, conditionsMarkdown: text.optional(), translations: mathTranslations }).strict();
+const relationSchema = z.object({ id: text, latex: text, meaningMarkdown: text, conditionsMarkdown: text.optional(), conditionLatex: text.optional(), translations: mathTranslations }).strict();
+const markdownPartSchema = z.object({ id: text, kind: z.literal("markdown"), markdown: text, translations: englishPresentationSchema("markdown") }).strict();
 const mathPartSchema = z.object({
   id: text, kind: z.literal("math_unit"), latex: text.optional(),
   layout: z.enum(["statement", "derivation", "cases", "comparison"]).optional(),
   relations: z.array(relationSchema).min(1).max(30).optional(),
   meaningMarkdown: text, conditionsMarkdown: text.optional(),
   symbolDefinitions: z.array(symbolSchema).max(50).optional(), symbolRefs: refs.optional(),
+  translations: mathTranslations,
 }).strict().superRefine((part, ctx) => {
   if (Boolean(part.latex) === Boolean(part.relations)) ctx.addIssue({ code: "custom", message: "ARTICLE_MATH_REPRESENTATION_AMBIGUOUS" });
   if (part.layout === "statement" && part.relations && part.relations.length !== 1) ctx.addIssue({ code: "custom", message: "ARTICLE_STATEMENT_RELATION_COUNT" });
@@ -27,8 +30,10 @@ export const articlePartSchema = z.discriminatedUnion("kind", [
   markdownPartSchema, mathPartSchema, visualPartSchema,
   z.object({
     id: text, kind: z.literal("worked_example"), title: text, problemMarkdown: text,
+    translations: englishPresentationSchema("title", "problemMarkdown", "verificationMarkdown"),
     steps: z.array(z.object({
       id: text, operationMarkdown: text, reasonMarkdown: text, conditionsMarkdown: text.optional(),
+      translations: englishPresentationSchema("operationMarkdown", "reasonMarkdown", "conditionsMarkdown"),
       sourceElementRefs: refs.min(1), parts: z.array(leafPartSchema).min(1).max(30),
     }).strict()).min(1).max(30), verificationMarkdown: text,
   }).strict(),

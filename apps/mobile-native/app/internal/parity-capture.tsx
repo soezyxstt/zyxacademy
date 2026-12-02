@@ -5,10 +5,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { nativeColors } from "../../../../packages/design-tokens/native-colors";
 import { componentNames } from "../../../../packages/ui-parity/gallery";
+import { useNativeUiLocale } from "../../auth/use-account-context";
 import { publicCaptureSections } from "../../features/parity/historical-public";
 
 export default function ParityCaptureMenu() {
   const router = useRouter();
+  const locale = useNativeUiLocale();
   if (process.env.EXPO_PUBLIC_PARITY_CAPTURE_NAVIGATION !== "1") return <Redirect href="/" />;
 
   function option(group: string, name: string, href: Href) {
@@ -24,7 +26,7 @@ export default function ParityCaptureMenu() {
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.menu}>
-        <Text accessibilityRole="header" style={styles.heading}>Komponen</Text>
+        <Text accessibilityRole="header" style={styles.heading}>{locale === "id" ? "Komponen" : "Components"}</Text>
         {componentNames.map(component => option("gallery", component, { pathname: "/gallery/[component]", params: { component } }))}
         {publicCaptureSections.map(section => <Fragment key={section.group}>
           <Text accessibilityRole="header" style={styles.heading}>{section.title}</Text>

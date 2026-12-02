@@ -4,8 +4,9 @@ import { createHash } from "node:crypto";
 import { strToU8, zipSync } from "fflate";
 import { articlePartsSchema, collectArticleVisualIds, materializeArticleParts } from "@/lib/materials/article-parts";
 import { materializeAuthoredDiktat, prepareAuthoredDiktatVisuals } from "@/lib/materials/diktat-v4";
+import { canonicalContentPresentation } from "@/lib/materials/content-translations";
 import { computeIdeaBundleChecksum, serializeDeterministically, validateIdeaBundle, type ValidatedIdeaBundle } from "@/lib/bundle/idea-bundle-v2";
-import { computeProductBundleChecksum, parseProductBundle, productEntitySchema, type ProductBundleValidation, type ProductDependency } from "@/lib/bundle/product-validator";
+import { computeProductBundleChecksum, parseProductBundle, productEntitySchema, type ProductBundleValidation, type ProductDependency, type ProductEntity } from "@/lib/bundle/product-validator";
 import { AUTHORING_DIAGNOSTIC_LIMIT } from "./diagnostics";
 import { assessDerivedContent, withoutPrintSnapshots, type DerivedContentReview, type DerivedReviewRequirement, type AppliedDerivedContentReview } from "./revision-derived";
 
@@ -151,7 +152,11 @@ function editField(target: Node, operation: RevisionPatchOperation): void {
   if (!operation.field) throw new Error("REVISION_FIELD_REQUIRED");
   const path = fieldPath(operation.field);
   let parent = target;
-  for (const { key, id } of path.slice(0, -1)) {
+  for (const [index, { key, id }] of path.slice(0, -1).entries()) {
+    if (operation.op === "set" && !id && !own(parent, key)
+      && ((key === "translations" && path[index + 1]?.key === "en") || (key === "en" && path[index - 1]?.key === "translations"))) {
+      parent[key] = {};
+    }
     if (!own(parent, key)) throw new Error("REVISION_FIELD_PARENT_NOT_FOUND");
     parent = id ? find(list(parent[key]), id) : node(parent[key]);
   }
@@ -228,7 +233,7 @@ function authored(value: Node): Node {
 }
 
 function ideaMeaning(value: Node): Node {
-  return { code: value.code, canonicalStatement: value.canonicalStatement, conciseExplanation: value.conciseExplanation, latex: value.latex, knowledgeKind: value.knowledgeKind, instructionalRole: value.instructionalRole, difficultyMetadata: value.difficultyMetadata };
+  return canonicalContentPresentation({ code: value.code, canonicalStatement: value.canonicalStatement, conciseExplanation: value.conciseExplanation, latex: value.latex, knowledgeKind: value.knowledgeKind, instructionalRole: value.instructionalRole, difficultyMetadata: value.difficultyMetadata });
 }
 
 function contentVersion(original: Node | undefined, current: Node, input: RevisionArtifactInput, changed: boolean): number {
@@ -417,6 +422,20 @@ function productArtifact(input: RevisionArtifactInput, original: ValidRevisionPr
     if (changed || value.version !== previous?.version) { const { generationHash: _hash, ...content } = value; value.generationHash = digest(content); }
     return productEntitySchema.parse(value);
   });
+  // A card row references its set's versioned row. Advancing a set, including
+  // an English title edit, must advance the cards that move to that row too.
+  const setPins = (values: readonly ProductEntity[]) => new Map(values.flatMap(value => value.productType === "flashcard_set"
+    ? value.cards.map(cardId => [cardId, [value.id, value.version]] as const) : []));
+  const previousSetPins = setPins(original.products);
+  const nextSetPins = setPins(products);
+  products = products.map(product => {
+    const previous = oldById.get(product.id);
+    if (product.productType !== "flashcard" || previous?.productType !== "flashcard" || product.version !== previous.version
+      || same(previousSetPins.get(product.id), nextSetPins.get(product.id))) return product;
+    const { generationHash: _hash, ...content } = product;
+    content.version = contentVersion(previous as unknown as Node, content as unknown as Node, input, true);
+    return { ...content, generationHash: digest(content) };
+  });
   const staleDerived = new Set<string>();
   const updatedDerived = new Set<string>();
   const derivedReviewRequirements: DerivedReviewRequirement[] = [];
@@ -515,11 +534,13 @@ function productArtifact(input: RevisionArtifactInput, original: ValidRevisionPr
 }
 
 function ideaArtifact(input: RevisionArtifactInput, original: ValidatedIdeaBundle): RevisionArtifactResult {
-  if (original.manifest.schemaVersion !== "idea-bundle.v3") throw new Error("REVISION_PROFILE_UNSUPPORTED");
   const before: Record<string, Node[]> = { ideas: list(clone(original.entities.ideas)), provenance: list(clone(original.entities.provenance)), relations: list(clone(original.entities.relations)), learningSections: list(clone(original.entities.learningSections)) };
   const current = clone(before);
   for (const operation of input.operations) mutate(current, "idea", operation);
   assertManagedIdentity(before, current);
+  if (original.manifest.schemaVersion === "idea-bundle.v2" && !same(canonicalContentPresentation(before), canonicalContentPresentation(current))) {
+    throw new Error("REVISION_IDEA_V2_TRANSLATIONS_ONLY");
+  }
   const oldIdeas = new Map(before.ideas.map(value => [String(value.id), value]));
   const affectedProvenance = new Set<string>();
   for (const item of [...before.provenance, ...current.provenance]) {
@@ -535,12 +556,12 @@ function ideaArtifact(input: RevisionArtifactInput, original: ValidatedIdeaBundl
       value.status = "published"; value.schemaVersion = original.entities.ideas[0]?.schemaVersion ?? "1.0";
       value.createdAt = original.manifest.createdAt; value.updatedAt = original.manifest.createdAt;
     }
-    const changed = !previous || !same(authored(previous), authored(value)) || affectedProvenance.has(String(value.id));
+    const changed = !previous || !same(canonicalContentPresentation(authored(previous)), canonicalContentPresentation(authored(value))) || affectedProvenance.has(String(value.id));
     value.version = contentVersion(previous, value, input, changed);
     if (changed || value.version !== previous?.version) {
       if (!previous || !same(ideaMeaning(previous), ideaMeaning(value))) value.semanticHash = digest(ideaMeaning(value));
       const { generationHash: _hash, ...generated } = value;
-      value.generationHash = digest(generated);
+      value.generationHash = digest(canonicalContentPresentation(generated));
     }
     return value;
   });
@@ -548,7 +569,7 @@ function ideaArtifact(input: RevisionArtifactInput, original: ValidatedIdeaBundl
   current.relations = current.relations.map(value => {
     const previous = before.relations.find(item => item.id === value.id);
     if (!previous) { value.status = "active"; value.createdAt = original.manifest.createdAt; value.updatedAt = original.manifest.createdAt; }
-    value.version = contentVersion(previous, value, input, !previous || !same(authored(previous), authored(value)));
+    value.version = contentVersion(previous, value, input, !previous || !same(canonicalContentPresentation(authored(previous)), canonicalContentPresentation(authored(value))));
     return value;
   });
   const values: Record<string, readonly unknown[]> = { source_materials: original.entities.sourceMaterials, source_chunks: original.entities.sourceChunks, ideas: current.ideas, provenance: current.provenance, relations: current.relations, learning_sections: current.learningSections };

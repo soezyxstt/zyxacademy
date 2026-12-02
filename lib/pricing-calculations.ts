@@ -12,15 +12,15 @@ export function getPlanPricingPhase(now: Date = new Date()): PlanPricingPhase {
   return day < INTRO_PRICE_START ? "before" : day < REGULAR_PRICE_START ? "intro" : "regular";
 }
 
-export function formatPlanPrice(amount: number): string {
-  return "Rp " + amount.toLocaleString("id-ID");
+export function formatPlanPrice(amount: number, locale = "id-ID"): string {
+  return "Rp " + amount.toLocaleString(locale);
 }
 
 
 // ==========================================
 // 1. CONSTANTS
 // ==========================================
-export { DEFAULT_PERSONS, MIN_PERSONS, MAX_PERSONS, DEFAULT_COURSES, MIN_COURSES, MAX_COURSES, CORE_SUBJECTS } from "./pricing-selection";
+export { DEFAULT_PERSONS, MIN_PERSONS, MAX_PERSONS, DEFAULT_COURSES, MIN_COURSES, MAX_COURSES, CORE_SUBJECTS, planSubjectName } from "./pricing-selection";
 
 export const CUSTOM_DEFAULT_MEETINGS = 15;
 export const CUSTOM_MIN_MEETINGS = 5;
@@ -328,6 +328,7 @@ export const buildWhatsAppPlanUrl = (
   selectedCourses?: string[],
   phase: PlanPricingPhase = getPlanPricingPhase(),
   settings?: PricingDiscounts,
+  locale: "id" | "en" = "id",
 ): string => {
   const digits = rawNumber.replace(/\D/g, "");
   if (digits.length < 8) {
@@ -340,7 +341,11 @@ export const buildWhatsAppPlanUrl = (
   }
 
   let message = "";
-  if (planKey === 'custom') {
+  if (locale === "en") {
+    const group = `a group of ${persons} ${persons === 1 ? "person" : "people"} taking ${courses} ${courses === 1 ? "course" : "courses"}${courseDetails}`;
+    message = `Hello, I would like to sign up for the ${planName} plan for ${group}.`;
+    if (planKey === "custom") message += " I would like to discuss our study needs.";
+  } else if (planKey === 'custom') {
     message = `Halo Admin, saya ingin mendaftar paket Custom untuk grup berisi ${persons} orang dengan total ${courses} mata kuliah${courseDetails}. Saya ingin berkonsultasi mengenai kebutuhan khusus kami.`;
   } else {
     message = `Halo Admin, saya ingin mendaftar paket ${planName} untuk grup berisi ${persons} orang dengan total ${courses} mata kuliah${courseDetails}.`;
@@ -348,11 +353,19 @@ export const buildWhatsAppPlanUrl = (
 
   if (planKey !== "custom" && planKey !== "free") {
     const quote = getPlanPriceQuote(planKey, persons, courses, phase, settings);
-    message += ` Total paket per semester: ${formatPlanPrice(quote.price)}.`;
-    if (settings && quote.isIntroductory) {
-      message += ` Harga reguler: ${formatPlanPrice(quote.regularPrice)}. Mohon konfirmasi harga saat pembayaran.`;
-    } else if (quote.isIntroductory) {
-      message += ` Harga perkenalan hemat 40% berlaku sampai 31 Oktober 2026 pukul 23.59 WIB. Harga reguler mulai 1 November 2026: ${formatPlanPrice(quote.regularPrice)}. Mohon konfirmasi harga saat pembayaran.`;
+    if (locale === "en") {
+      message += ` The total per semester is ${formatPlanPrice(quote.price, "en-US")}.`;
+      if (quote.isIntroductory) {
+        if (!settings) message += " The 40% introductory discount ends on October 31, 2026 at 11:59 PM WIB.";
+        message += ` The regular price${settings ? "" : " from November 1, 2026"} is ${formatPlanPrice(quote.regularPrice, "en-US")}. Please confirm the price at payment.`;
+      }
+    } else {
+      message += ` Total paket per semester: ${formatPlanPrice(quote.price)}.`;
+      if (settings && quote.isIntroductory) {
+        message += ` Harga reguler: ${formatPlanPrice(quote.regularPrice)}. Mohon konfirmasi harga saat pembayaran.`;
+      } else if (quote.isIntroductory) {
+        message += ` Harga perkenalan hemat 40% berlaku sampai 31 Oktober 2026 pukul 23.59 WIB. Harga reguler mulai 1 November 2026: ${formatPlanPrice(quote.regularPrice)}. Mohon konfirmasi harga saat pembayaran.`;
+      }
     }
   }
 

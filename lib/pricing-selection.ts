@@ -20,3 +20,23 @@ export const CORE_SUBJECTS = [
   "Matematika Rekayasa/Sejenisnya",
   "Mata Kuliah Lain-Lain"
 ];
+import type { Locale } from "./i18n/locale";
+
+
+const englishSubjectNames: Record<string, string> = {
+  "Matematika I": "Mathematics I",
+  "Fisika I": "Physics I",
+  "Kimia I": "Chemistry I",
+  "Matematika II": "Mathematics II",
+  "Fisika II": "Physics II",
+  "Kimia II": "Chemistry II",
+  "Berpikir Komputasional": "Computational thinking",
+  "Literasi Data dan Intelegensi Artifisial": "Data literacy and artificial intelligence",
+  "Statistika/Sejenisnya": "Statistics and related courses",
+  "Matematika Rekayasa/Sejenisnya": "Engineering mathematics and related courses",
+  "Mata Kuliah Lain-Lain": "Other courses",
+};
+
+export function planSubjectName(subject: string, locale: Locale): string {
+  return locale === "en" && Object.hasOwn(englishSubjectNames, subject) ? englishSubjectNames[subject] : subject;
+}

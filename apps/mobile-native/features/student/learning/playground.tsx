@@ -163,7 +163,8 @@ function Playground({ props, draftKey }: { props: StudentScreenProps; draftKey: 
       }}>{en ? "Ask Zyra" : "Tanya Zyra"}</Button>}
     </View>
     {phase === "running" && <View style={styles.wrap}>
-      <Input accessibilityLabel="stdin" autoCapitalize="none" value={line} maxLength={8000} onChangeText={setLine} style={local.stdin} />
+      <Input accessibilityLabel={en ? "Terminal input" : "Masukan terminal"} autoCapitalize="none"
+        value={line} maxLength={8000} onChangeText={setLine} style={local.stdin} />
       <Button variant="outline" onPress={() => {
         if (!execution.current || !canInteract() || !input.current) return;
         input.current(line);

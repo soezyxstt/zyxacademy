@@ -96,3 +96,24 @@ describe("quiz mutation contracts", () => {
     await expect(fetchQuizAnalytics("attempt-1")).rejects.toThrow("invalid response");
   });
 });
+
+test("quiz review and analytics cache separate locales under the same attempt identity", async () => {
+  const fetch = mock(async (path: string) =>
+    Response.json(path.includes("/analytics")
+      ? { status: "completed", attemptId: "attempt-1" }
+      : attempt()));
+  globalThis.fetch = fetch as unknown as typeof globalThis.fetch;
+  for (const factory of [quizAttemptQuery, quizAnalyticsQuery]) {
+    const id = factory("student-a", "attempt-1", "id");
+    const en = factory("student-a", "attempt-1", "en");
+    expect(en.queryKey).not.toEqual(id.queryKey);
+    expect(en.queryKey.slice(0, -1)).toEqual(factory("student-a", "attempt-1").queryKey);
+    await Promise.all([id.queryFn!({ signal: new AbortController().signal } as never), en.queryFn!({ signal: new AbortController().signal } as never)]);
+  }
+  expect(fetch.mock.calls.map(([path]) => path)).toEqual([
+    "/api/quiz/attempts/attempt-1?locale=id",
+    "/api/quiz/attempts/attempt-1?locale=en",
+    "/api/quiz/attempts/attempt-1/analytics?locale=id",
+    "/api/quiz/attempts/attempt-1/analytics?locale=en",
+  ]);
+});

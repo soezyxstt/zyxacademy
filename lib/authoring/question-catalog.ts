@@ -1,3 +1,5 @@
+import type { Idea } from "@/lib/ide/contracts";
+
 export const IDEA_KNOWLEDGE_KINDS = [
   "definition",
   "principle",
@@ -28,6 +30,7 @@ export type CatalogIdeaRecord = {
   code: string;
   statement: string;
   explanation: string;
+  translations?: Idea["translations"];
   latex: string | null;
   knowledgeKind: IdeaKnowledgeKind;
   instructionalRole: IdeaInstructionalRole;
@@ -62,7 +65,8 @@ export type IdeaCatalogFilters = {
 };
 
 function matchesText(record: CatalogIdeaRecord, query: string): boolean {
-  const haystack = `${record.code}\n${record.statement}\n${record.explanation}\n${record.latex ?? ""}`.toLowerCase();
+  const english = record.translations?.en;
+  const haystack = [record.code, record.statement, record.explanation, record.latex, english?.canonicalStatement, english?.conciseExplanation].join("\n").toLowerCase();
   return query
     .toLowerCase()
     .split(/\s+/)

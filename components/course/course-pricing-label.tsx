@@ -40,6 +40,7 @@ function CompactCourseOffer({ start, end, now, active, languageTag }: {
 
 export function CoursePricingLabel({ pricing, compact = false }: { pricing?: CoursePricing; compact?: boolean }) {
   const { locale } = useAppLocale();
+  const t = useTranslations("learning.courseCatalog");
   const [now, setNow] = useState<Date | null>(null);
   const start = pricing?.startsAt ? new Date(pricing.startsAt.valueOf()) : null;
   const end = pricing?.endsAt ? new Date(pricing.endsAt.valueOf()) : null;
@@ -64,9 +65,9 @@ export function CoursePricingLabel({ pricing, compact = false }: { pricing?: Cou
       document.removeEventListener("visibilitychange", update);
     };
   }, [pricing?.category, startTime, endTime]);
-  if (!pricing || pricing.category === "premium") return <span className={badgeVariants({ variant: "secondary" })}>Premium</span>;
-  if (pricing.category === "free") return <span className={badgeVariants({ variant: "outline", className: "border-status-success/25 bg-status-success/10 text-status-success" })}>Free</span>;
-  if (!start || !end || !Number.isFinite(startTime) || !Number.isFinite(endTime) || startTime! >= endTime!) return compact ? null : <span className={badgeVariants({ variant: "secondary" })}>Premium</span>;
+  if (!pricing || pricing.category === "premium") return <span className={badgeVariants({ variant: "secondary" })}>{t("premium")}</span>;
+  if (pricing.category === "free") return <span className={badgeVariants({ variant: "outline", className: "border-status-success/25 bg-status-success/10 text-status-success" })}>{t("alwaysFree")}</span>;
+  if (!start || !end || !Number.isFinite(startTime) || !Number.isFinite(endTime) || startTime! >= endTime!) return compact ? null : <span className={badgeVariants({ variant: "secondary" })}>{t("premium")}</span>;
   const languageTag = locale === "en" ? "en-GB" : "id-ID";
   const active = now && isCourseFreeNow({ category: "limited_time_free", startsAt: start, endsAt: end }, now);
   if (compact) {
@@ -74,6 +75,7 @@ export function CoursePricingLabel({ pricing, compact = false }: { pricing?: Cou
   }
   const format = formatters[languageTag];
   const schedule = `${format.format(start)} - ${format.format(end)} WIB`;
-  const state = !now ? "Limited Time Free" : active ? "Limited Time Free" : now < start ? (locale === "en" ? "Upcoming Limited Time Free" : "Limited Time Free akan dimulai") : (locale === "en" ? "Limited Time Free expired" : "Limited Time Free telah berakhir");
-  return <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 text-body-xs text-muted-foreground"><span className={badgeVariants({ variant: active || !now ? "outline" : "secondary", className: active || !now ? "border-status-warning/25 bg-status-warning/10 text-status-warning" : undefined })}>{active || !now ? "Limited Time Free" : "Premium"}</span><span>{state === "Limited Time Free" ? schedule : `${state}. ${schedule}`}</span></span>;
+  const offerAvailable = !now || active;
+  const status = offerAvailable ? null : now < start ? t("offerUpcoming") : t("offerEnded");
+  return <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 text-body-xs text-muted-foreground"><span className={badgeVariants({ variant: active || !now ? "outline" : "secondary", className: active || !now ? "border-status-warning/25 bg-status-warning/10 text-status-warning" : undefined })}>{offerAvailable ? t("limitedFree") : t("premium")}</span><span>{status ? `${status}. ${schedule}` : schedule}</span></span>;
 }

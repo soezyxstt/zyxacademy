@@ -14,6 +14,7 @@ export async function buildTryoutBankSnapshot(courseId: string, row: typeof aiQu
   }
   return {
     ...copied,
+    ...(row.english ? { english: row.english } : {}),
     bankQuestionId: row.id,
     correctIndex: Array.isArray(row.correctIndices) ? row.correctIndices[0] : undefined,
     correctIndices: Array.isArray(row.correctIndices) ? row.correctIndices : [],

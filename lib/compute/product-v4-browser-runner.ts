@@ -5,7 +5,7 @@ import { chromium, type Page } from "playwright-core";
 import { randomBytes } from "node:crypto";
 import type { BrowserContext } from "playwright-core";
 import { parseStoredPdfPages } from "./pdf-pages";
-import { deriveProductV4VerificationPlan, assertProductV4VerificationCurrent, formativeDocumentFields, productV4PrintPageLimit, type ProductV4ObservedCheck, type ProductV4VerificationPlan, type ProductV4VerificationRequirement } from "@/lib/bundle/product-v4-verification";
+import { deriveProductV4VerificationPlan, assertProductV4VerificationCurrent, formativeDocumentFields, PRODUCT_V4_ENGLISH_PRINT_STATE, productV4PrintPageLimit, type ProductV4ObservedCheck, type ProductV4VerificationPlan, type ProductV4VerificationRequirement } from "@/lib/bundle/product-v4-verification";
 import { assertNoHiddenFormativeDocuments, documentInteractionSnapshot, executeFormativeDocumentCheck, waitForDocumentInteraction } from "./product-v4-formative-verification";
 import { productBundleManifestSchema, productEntitySchema, productDependencySchema, deterministicProductSerialization, type ProductEntity } from "@/lib/bundle/product-validator";
 import { verificationPreviewSchema } from "@/lib/materials/verification-preview";
@@ -537,7 +537,8 @@ export async function executeBrowserProductV4Check(input: {
       if (!diktat || diktat.productType !== "diktat") throw new Error("VERIFICATION_PRINT_SOURCE_MISSING");
       if (productV4PrintPageLimit(requirement) !== (isExamDiktat(diktat) ? EXAM_DIKTAT_MAX_PAGES : CHAPTER_DIKTAT_MAX_PAGES)) throw new Error("VERIFICATION_PRINT_PAGE_POLICY_MISMATCH");
       await page.emulateMedia({ media: "print" });
-      await page.setContent(compileProductDiktatHtml({ article: article?.productType === "article" ? article : undefined, diktat, staticFigureAssets: input.staticFigureAssets }), { waitUntil: "networkidle" });
+      const language = requirement.state === PRODUCT_V4_ENGLISH_PRINT_STATE ? "en" : "id";
+      await page.setContent(compileProductDiktatHtml({ article: article?.productType === "article" ? article : undefined, diktat, staticFigureAssets: input.staticFigureAssets }, language), { waitUntil: "networkidle" });
       const failures = await page.evaluate(inspectDiktatPrintReadiness);
       if (failures.length || errors.length) throw new Error([...failures, ...errors].join(","));
       const print = await renderProductV4PrintArtifacts({

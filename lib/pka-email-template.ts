@@ -1,6 +1,7 @@
 import { PKA_COURSE_ID } from "@/lib/pka-config";
 import { getPublicAppUrl } from "@/lib/public-app-url";
 import type { Locale } from "@/lib/i18n/locale";
+import { presentPkaAnnouncement, type PkaAnnouncementText } from "@/packages/academic/pka-announcement-edit";
 import idMessages from "../messages/id/notifications.json" with { type: "json" };
 import enMessages from "../messages/en/notifications.json" with { type: "json" };
 
@@ -10,6 +11,11 @@ const emailMessages = { id: idMessages.email, en: enMessages.email } as const;
 
 function interpolate(template: string, value: string, key: string): string {
   return template.replace(`{${key}}`, () => value);
+}
+
+export function renderPkaAnnouncementEmail(announcement: PkaAnnouncementText, locale: Locale) {
+  const { title, body } = presentPkaAnnouncement(announcement, locale);
+  return { subject: pkaAnnouncementEmailSubject(title, locale), html: pkaAnnouncementEmailHtml(title, body, locale) };
 }
 
 function parseInline(text: string): string {

@@ -1,3 +1,4 @@
+import type { StudyTranslations } from "@/lib/study/presentation";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -11,6 +12,7 @@ type DbOrTx = Tx | typeof db;
 type LegacyCourseInsert = typeof courses.$inferInsert;
 
 export type CourseCanonicalSyncInput = {
+  translations?: StudyTranslations<"title" | "description"> | null;
   id: string;
   title: string;
   category: LegacyCourseInsert["category"] | "Umum";
@@ -21,6 +23,7 @@ export type CourseCanonicalSyncInput = {
 };
 
 export type ChapterCanonicalSyncInput = {
+  translations?: StudyTranslations<"title" | "description"> | null;
   id?: string | null;
   courseId: string;
   title: string;
@@ -126,7 +129,7 @@ async function resolveChapter(tx: Tx, chapterId: string, course: Awaited<ReturnT
 
 async function upsertCanonicalCourse(
   tx: Tx,
-  input: Pick<CourseCanonicalSyncInput, "id" | "title" | "pricing">,
+  input: Pick<CourseCanonicalSyncInput, "id" | "title" | "pricing" | "translations">,
 ): Promise<string> {
   const existing = await findCanonicalCourse(tx, input.id);
   const pricing = input.pricing === undefined ? undefined : validateCoursePricing(input.pricing);
@@ -137,7 +140,7 @@ async function upsertCanonicalCourse(
     }
     await tx
       .update(mataKuliah)
-      .set({ title: input.title, status: "active", legacyCourseId: input.id, ...pricingFields })
+      .set({ title: input.title, translations: input.translations, status: "active", legacyCourseId: input.id, ...pricingFields })
       .where(eq(mataKuliah.id, existing.id));
     return existing.id;
   }
@@ -146,6 +149,7 @@ async function upsertCanonicalCourse(
     id: input.id,
     code: canonicalCourseCode(input.id),
     title: input.title,
+    translations: input.translations,
     status: "active",
     legacyCourseId: input.id,
     ...pricingFields,
@@ -159,6 +163,7 @@ async function upsertCanonicalChapter(
     id: string;
     canonicalCourseId: string;
     title: string;
+    translations?: StudyTranslations<"title" | "description"> | null;
     orderIndex: number;
   },
 ): Promise<string> {
@@ -174,6 +179,7 @@ async function upsertCanonicalChapter(
       .update(bab)
       .set({
         title: input.title,
+        translations: input.translations,
         orderIndex: input.orderIndex,
         status: "active",
         legacyChapterId: input.id,
@@ -187,6 +193,7 @@ async function upsertCanonicalChapter(
     mataKuliahId: input.canonicalCourseId,
     code: canonicalChapterCode(input.id),
     title: input.title,
+    translations: input.translations,
     orderIndex: input.orderIndex,
     status: "active",
     legacyChapterId: input.id,
@@ -214,6 +221,7 @@ export async function saveCourseWithCanonicalProjection(
       await tx.insert(courses).values({
         id: input.id,
         title: input.title,
+        translations: input.translations,
         category: input.category,
         description: input.description ?? null,
       });
@@ -225,6 +233,7 @@ export async function saveCourseWithCanonicalProjection(
         if (input.category === "Umum") throw new Error("COURSE_PROJECTION_UNAVAILABLE");
         await tx.update(courses).set({
           title: input.title,
+          translations: input.translations,
           category: input.category,
           description: input.description ?? null,
         }).where(eq(courses.id, legacyId));
@@ -236,6 +245,7 @@ export async function saveCourseWithCanonicalProjection(
       const pricing = input.pricing === undefined ? undefined : validateCoursePricing(input.pricing);
       await tx.update(mataKuliah).set({
         title: input.title,
+        translations: input.translations,
         status: "active",
         ...(pricing ? { pricingCategory: pricing.category, freeStartsAt: pricing.startsAt, freeEndsAt: pricing.endsAt } : {}),
       }).where(eq(mataKuliah.id, canonical.id));
@@ -263,12 +273,12 @@ export async function reconcileLegacyCourseToCanonical(
 ): Promise<{ id: string; canonicalCourseId: string }> {
   const execute = async (tx: Tx) => {
     const [legacy] = await tx
-      .select({ id: courses.id, title: courses.title })
+      .select({ id: courses.id, title: courses.title, translations: courses.translations })
       .from(courses)
       .where(eq(courses.id, legacyCourseId))
       .limit(1);
     if (!legacy) throw new Error("COURSE_NOT_FOUND");
-    const canonicalCourseId = await upsertCanonicalCourse(tx, legacy);
+    const canonicalCourseId = await upsertCanonicalCourse(tx, { ...legacy, translations: legacy.translations ?? undefined });
     await recordAudit(tx, {
       actorId,
       entityType: "mata_kuliah",
@@ -366,26 +376,26 @@ export async function saveChapterWithCanonicalProjection(
     let legacyId = existing?.legacy?.id ?? null;
     if (!existing && course.legacyCourseId) {
       legacyId = id;
-      await tx.insert(chapters).values({ id, courseId: course.legacyCourseId, title: input.title,
+      await tx.insert(chapters).values({ id, courseId: course.legacyCourseId, title: input.title, translations: input.translations,
         description: input.description ?? null, orderIndex, status: "published" });
     } else if (existing?.legacy) {
-      await tx.update(chapters).set({ title: input.title, description: input.description ?? null, orderIndex })
+      await tx.update(chapters).set({ title: input.title, translations: input.translations, description: input.description ?? null, orderIndex })
         .where(eq(chapters.id, existing.legacy.id));
     } else if (existing && input.description && course.legacyCourseId) {
       legacyId = randomUUID();
-      await tx.insert(chapters).values({ id: legacyId, courseId: course.legacyCourseId, title: input.title,
+      await tx.insert(chapters).values({ id: legacyId, courseId: course.legacyCourseId, title: input.title, translations: input.translations,
         description: input.description, orderIndex, status: "published" });
     }
     let canonicalChapterId: string;
     if (existing?.canonical) {
       canonicalChapterId = existing.canonical.id;
-      await tx.update(bab).set({ title: input.title, orderIndex, legacyChapterId: legacyId })
+      await tx.update(bab).set({ title: input.title, translations: input.translations, orderIndex, legacyChapterId: legacyId })
         .where(eq(bab.id, canonicalChapterId));
     } else if (legacyId) {
-      canonicalChapterId = await upsertCanonicalChapter(tx, { id: legacyId, canonicalCourseId: course.id, title: input.title, orderIndex });
+      canonicalChapterId = await upsertCanonicalChapter(tx, { id: legacyId, canonicalCourseId: course.id, title: input.title, translations: input.translations, orderIndex });
     } else {
       canonicalChapterId = id;
-      await tx.insert(bab).values({ id, mataKuliahId: course.id, code: canonicalChapterCode(id), title: input.title, orderIndex, status: "active" });
+      await tx.insert(bab).values({ id, mataKuliahId: course.id, code: canonicalChapterCode(id), title: input.title, translations: input.translations, orderIndex, status: "active" });
     }
     await recordAudit(tx, { actorId: input.actorId, entityType: "bab", entityId: canonicalChapterId,
       action: input.id ? (legacyId ? "canonical_update_with_legacy" : "canonical_update") : (legacyId ? "canonical_create_with_legacy" : "canonical_create"),
@@ -407,6 +417,7 @@ export async function reconcileLegacyChapterToCanonical(
         id: chapters.id,
         courseId: chapters.courseId,
         title: chapters.title,
+        translations: chapters.translations,
         orderIndex: chapters.orderIndex,
       })
       .from(chapters)
@@ -418,6 +429,7 @@ export async function reconcileLegacyChapterToCanonical(
       id: legacy.id,
       canonicalCourseId: canonicalCourse.id,
       title: legacy.title,
+      translations: legacy.translations ?? undefined,
       orderIndex: legacy.orderIndex,
     });
     await recordAudit(tx, {

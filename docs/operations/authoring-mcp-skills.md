@@ -8,6 +8,12 @@ The package keeps the inventory declared in its release manifest and gives every
 
 The staging entry in `authoring-skills.lock.json` is the authority for the external source commit used by the build. Read the matching release manifest for its version and payload digest. The production entry remains unchanged by this staging release. A normal pinned build, the deployed endpoint and the host's installed package each require their own verification.
 
+## Workspace release 0.8.0
+
+Create new Product Bundles and assessments with Indonesian and English by default. Product nodes use optional `translations.en`. Quiz and tryout tools use optional `titleEn` and `english`. To add English to a stored Product, read its current edit context, patch its stable IDs, and validate and review the returned checksum. Existing grants and bootstrap protocol 1 apply. Read the active contract and tool schemas before using the fields.
+
+The workspace is a release candidate. The staging and production lock entries pin published mirror commits, so keep those entries until the corresponding candidate is published and inspected. Test candidate builds for both connections using the local-candidate instructions below. Neither local validation nor a release number establishes server deployment or host import.
+
 ## Workspace release 0.6.0
 
 The workspace package contains 16 skills, including `visual-teknik` (`visual-teknik-stg` in the staging build). The Product playbook and skills recommend Artikel V5 guided investigations and Diktat V4. The linked 3D/2D recipes require the connected server's visual schema to advertise the fields added in PR #611. The supported-model check, learner-reader editorial QA and final Diktat PDF job each produce distinct evidence. Staging PDF execution uses Fly when observed in the active contract after cutover.

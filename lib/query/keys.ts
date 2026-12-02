@@ -1,3 +1,4 @@
+import type { Locale } from "@/lib/i18n/locale";
 import type { QueryKey } from "@tanstack/react-query";
 
 const root = ["zyx"] as const;
@@ -27,15 +28,15 @@ export const queryKeys = {
     today: (userId: string) => [...student(userId), "today"] as const,
     completeToday: (userId: string) => [...student(userId), "today", "complete"] as const,
     interventions: (userId: string) => [...student(userId), "interventions"] as const,
-    enrollments: (userId: string) => [...student(userId), "enrollments"] as const,
-    course: (userId: string, courseId: string) => [...student(userId), "course", courseId] as const,
+    enrollments: (userId: string, locale: Locale = "id") => [...student(userId), "enrollments", ...(locale === "en" ? ["en"] : [])] as const,
+    course: (userId: string, courseId: string, locale: Locale = "id") => [...student(userId), "course", courseId, ...(locale === "en" ? ["en"] : [])] as const,
     studyPaths: (userId: string) => [...student(userId), "study-path"] as const,
     studyPath: (userId: string, courseId: string, days?: number) => [...student(userId), "study-path", courseId, { days: days ?? null }] as const,
   },
   quizzes: {
     all: quizzes,
-    attempt: (userId: string, attemptId: string) => [...quizzes(userId), "attempt", attemptId] as const,
-    analytics: (userId: string, attemptId: string) => [...quizzes(userId), "analytics", attemptId] as const,
+    attempt: (userId: string, attemptId: string, locale?: Locale) => [...quizzes(userId), "attempt", attemptId, ...(locale ? [locale] : [])] as const,
+    analytics: (userId: string, attemptId: string, locale?: Locale) => [...quizzes(userId), "analytics", attemptId, ...(locale ? [locale] : [])] as const,
     submit: (userId: string, attemptId: string) => [...quizzes(userId), "submit", attemptId] as const,
   },
   articles: {
@@ -45,7 +46,7 @@ export const queryKeys = {
   materials: {
     all: (userId: string) => [...account(userId), "materials"] as const,
     progress: (userId: string, materialId: string) => [...account(userId), "materials", "progress", materialId] as const,
-    summary: (userId: string, chapterId: string) => [...account(userId), "materials", "summary", chapterId] as const,
+    summary: (userId: string, chapterId: string, locale?: Locale) => [...account(userId), "materials", "summary", chapterId, ...(locale ? [locale] : [])] as const,
   },
   flashcards: {
     all: flashcards,

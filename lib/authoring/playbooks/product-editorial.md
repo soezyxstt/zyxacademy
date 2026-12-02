@@ -3,14 +3,14 @@
 ## Complete chapter draft
 
 1. Resolve the chapter in the catalog. If it lacks a valid Source Pack, follow `source/workflow` to validate and register one. If its Ideas and learning sections are missing, follow `idea/workflow` to draft, review and publish them first. Use the current admitted source/excerpt IDs, published Idea IDs and published topic learning section IDs from the same chapter.
-2. Bootstrap the Product stage with `workflow.get_playbook` for protocol compatibility. Use `workflow.get_contract` to check the server's `productBundle` capabilities and checksum-pinned schemas before authoring. Submit this shape as the `draft` in `authoring.create_product_draft` when `productBundle.initialDraft` advertises it. Replace the sample IDs with scoped IDs. Keep the authored IDs used by cross-references.
+2. Bootstrap the Product stage with `workflow.get_playbook` for protocol compatibility. Use `workflow.get_contract` to check the server's `productBundle` capabilities and checksum-pinned schemas before authoring. Submit this shape as the `draft` in `authoring.create_product_draft` when `productBundle.initialDraft` advertises it. Replace the sample IDs with scoped IDs. Keep the authored IDs used by cross-references. Write in both languages for fields that expose an overlay, and refer to the control as displayed when the visual schema uses one label.
 
 ```json
 {
   "products": [
     {
       "productType": "article", "schemaVersion": "article.v5", "id": "article-gradien",
-      "title": "Perubahan pada garis lurus", "ideaIds": ["idea-gradien"],
+      "title": "Perubahan pada garis lurus", "translations": {"en": {"title": "How a straight line changes"}}, "ideaIds": ["idea-gradien"],
       "sourceRefs": [{"sourceId": "sumber-garis", "excerptIds": ["kutipan-gradien"]}],
       "visuals": [{
         "id": "visual_gradien", "kind": "interactive_scene", "label": "Perubahan keluaran",
@@ -29,60 +29,60 @@
       "sections": [
         {
           "id": "pembuka", "kind": "overview", "title": "Dua langkah pada garis",
-          "learningObjective": "Mengenali perubahan mendatar dan tegak.", "ideaIds": ["idea-gradien"],
-          "blocks": [{"blockType": "problem_introduction", "parts": [{"kind": "markdown", "markdown": "Bayangkan kamu berjalan mengikuti garis menanjak. Seberapa tinggi kamu naik saat maju dua langkah mendatar?"}]}]
+          "learningObjective": "Mengenali perubahan mendatar dan tegak.", "translations": {"en": {"title": "Two steps along a line", "learningObjective": "Recognize horizontal and vertical change."}}, "ideaIds": ["idea-gradien"],
+          "blocks": [{"blockType": "problem_introduction", "parts": [{"kind": "markdown", "markdown": "Bayangkan kamu berjalan mengikuti garis menanjak. Seberapa tinggi kamu naik saat maju dua langkah mendatar?", "translations": {"en": {"markdown": "Imagine following a line uphill. How high do you climb after moving two steps horizontally?"}}}]}]
         },
         {
           "id": "topik-gradien", "kind": "topic", "learningSectionId": "ls-gradien",
-          "title": "Gradien", "learningObjective": "Menentukan kenaikan keluaran dari gradien.",
+          "title": "Gradien", "learningObjective": "Menentukan kenaikan keluaran dari gradien.", "translations": {"en": {"title": "Slope", "learningObjective": "Find the rise from the slope."}},
           "ideaIds": ["idea-gradien"],
           "pedagogy": {
-            "objectives": [{"id": "tujuan-gradien", "description": "Hitung kenaikan keluaran.", "explanationBlockIds": ["jelas-gradien"], "formativeCheckBlockIds": ["cek-gradien"]}],
+            "objectives": [{"id": "tujuan-gradien", "description": "Hitung kenaikan keluaran.", "translations": {"en": {"description": "Calculate the rise."}}, "explanationBlockIds": ["jelas-gradien"], "formativeCheckBlockIds": ["cek-gradien"]}],
             "timeEstimate": {"readingMinutes": 1, "examplesMinutes": 1, "practiceMinutes": 1},
             "visualRequirement": {"status": "required", "visualIds": ["visual_gradien"]}
           },
           "blocks": [
             {"id": "jelas-gradien", "blockType": "explanation", "parts": [
-              {"kind": "markdown", "markdown": "Untuk garis ini, satu langkah ke kanan membuat kita naik dua satuan. Perbandingan kenaikan dan langkah mendatar ini disebut gradien."},
-              {"id": "rumus-gradien", "kind": "math_unit", "latex": "\\Delta y=m\\Delta x", "meaningMarkdown": "$m$ adalah gradien, $\\Delta x$ langkah mendatar, dan $\\Delta y$ perubahan keluaran.", "conditionsMarkdown": "Pakai saat kedua titik ada pada garis lurus yang sama dengan gradien tetap. Menentukan $m$ dari pembagian memerlukan $\\Delta x\\ne0$."}
+              {"kind": "markdown", "markdown": "Untuk garis ini, satu langkah ke kanan membuat kita naik dua satuan. Perbandingan kenaikan dan langkah mendatar ini disebut gradien.", "translations": {"en": {"markdown": "On this line, one step to the right takes us up two units. The ratio of rise to horizontal change is the slope."}}},
+              {"id": "rumus-gradien", "kind": "math_unit", "latex": "\\Delta y=m\\Delta x", "meaningMarkdown": "$m$ adalah gradien, $\\Delta x$ langkah mendatar, dan $\\Delta y$ perubahan keluaran.", "conditionsMarkdown": "Pakai saat kedua titik ada pada garis lurus yang sama dengan gradien tetap. Menentukan $m$ dari pembagian memerlukan $\\Delta x\\ne0$.", "translations": {"en": {"meaningMarkdown": "$m$ is the slope, $\\Delta x$ is the horizontal change, and $\\Delta y$ is the vertical change.", "conditionsMarkdown": "Use this when both points lie on the same straight line. To find $m$ by dividing, we need $\\Delta x\\ne0$."}}}
             ]},
             {"id": "selidik-gradien", "blockType": "guided_investigation", "parts": [
-              {"id": "prediksi-gradien", "kind": "markdown", "markdown": "Kalau **Langkah mendatar** naik dari 1 ke 2, berapa kenaikan keluarannya? Coba tebak sebelum menggeser."},
+              {"id": "prediksi-gradien", "kind": "markdown", "markdown": "Kalau **Langkah mendatar** naik dari 1 ke 2, berapa kenaikan keluarannya? Coba tebak sebelum menggeser.", "translations": {"en": {"markdown": "If you move the horizontal-step slider (**Langkah mendatar**) from 1 to 2, what rise do you expect? Predict it before you move the slider."}}},
               {"id": "lihat-gradien", "kind": "visual_ref", "visualId": "visual_gradien"},
-              {"id": "makna-gradien", "kind": "markdown", "markdown": "Kenaikan berubah dari 2 ke 4. Kita bisa menjumlahkan kenaikan dua langkah: masing-masing memberi 2 satuan."},
+              {"id": "makna-gradien", "kind": "markdown", "markdown": "Kenaikan berubah dari 2 ke 4. Kita bisa menjumlahkan kenaikan dua langkah: masing-masing memberi 2 satuan.", "translations": {"en": {"markdown": "The rise changes from 2 to 4. Add the rise from each step: two units per step."}}},
               {"id": "contoh-gradien", "kind": "worked_example", "title": "Periksa tiga langkah", "problemMarkdown": "Berapa kenaikan keluaran untuk tiga langkah mendatar saat gradiennya 2?",
-                "steps": [{"id": "hitung-gradien", "operationMarkdown": "Kalikan 2 dengan 3.", "reasonMarkdown": "Tiap langkah mendatar menambah keluaran 2 satuan.", "sourceElementRefs": ["rumus-gradien"], "parts": [
-                  {"kind": "math_unit", "latex": "\\Delta y=2\\times3=6", "meaningMarkdown": "Keluaran naik 6 satuan.", "conditionsMarkdown": "Gradiennya 2 sepanjang ketiga langkah."}
-                ]}], "verificationMarkdown": "Tambahkan kenaikan tiap langkah. $2+2+2$ juga menghasilkan 6."
+                "steps": [{"id": "hitung-gradien", "operationMarkdown": "Kalikan 2 dengan 3.", "reasonMarkdown": "Tiap langkah mendatar menambah keluaran 2 satuan.", "translations": {"en": {"operationMarkdown": "Multiply 2 by 3.", "reasonMarkdown": "Every horizontal step adds 2 units of rise."}}, "sourceElementRefs": ["rumus-gradien"], "parts": [
+                  {"kind": "math_unit", "latex": "\\Delta y=2\\times3=6", "meaningMarkdown": "Keluaran naik 6 satuan.", "conditionsMarkdown": "Gradiennya 2 sepanjang ketiga langkah.", "translations": {"en": {"meaningMarkdown": "The line rises by 6 units.", "conditionsMarkdown": "The slope is 2 across all three steps."}}}
+                ]}], "verificationMarkdown": "Tambahkan kenaikan tiap langkah. $2+2+2$ juga menghasilkan 6.", "translations": {"en": {"title": "Check three steps", "problemMarkdown": "How much does the line rise over three horizontal steps if the slope is 2?", "verificationMarkdown": "Add the rise from each step. $2+2+2$ also gives 6."}}
               }
             ]},
             {"id": "cek-gradien", "blockType": "retrieval_prompt",
-              "parts": [{"kind": "markdown", "markdown": "Garis bergradien 2. Berapa kenaikannya jika kamu maju empat satuan?"}],
-              "formativeCheckPayload": {"checkKind": "numeric_answer", "answer": "8", "explanation": "Empat langkah masing-masing menambah 2, jadi kenaikannya 8.", "evaluation": {"mode": "numeric", "target": 8, "absoluteTolerance": 0}}
+              "parts": [{"kind": "markdown", "markdown": "Garis bergradien 2. Berapa kenaikannya jika kamu maju empat satuan?", "translations": {"en": {"markdown": "A line has a slope of 2. How much does it rise when you move four units to the right?"}}}],
+              "formativeCheckPayload": {"checkKind": "numeric_answer", "answer": "8", "explanation": "Empat langkah masing-masing menambah 2, jadi kenaikannya 8.", "translations": {"en": {"explanation": "Four steps add 2 units each, for a rise of 8."}}, "evaluation": {"mode": "numeric", "target": 8, "absoluteTolerance": 0}}
             }
           ]
         },
         {
           "id": "penutup", "kind": "summary", "title": "Ingat gradien tetap",
-          "learningObjective": "Mengingat kapan aturan perkalian berlaku.", "ideaIds": ["idea-gradien"],
+          "learningObjective": "Mengingat kapan aturan perkalian berlaku.", "translations": {"en": {"title": "Remember the constant slope", "learningObjective": "Recall when the multiplication rule applies."}}, "ideaIds": ["idea-gradien"],
           "blocks": [
-            {"blockType": "summary", "parts": [{"kind": "markdown", "markdown": "Kalikan gradien dengan langkah mendatar selama gradien tetap dari titik awal sampai akhir."}]},
-            {"blockType": "retrieval_close", "parts": [{"kind": "markdown", "markdown": "Kalau gradiennya 3 dan langkah mendatarnya 2, berapa kenaikan keluarannya?"}],
-              "formativeCheckPayload": {"checkKind": "numeric_answer", "answer": "6", "explanation": "Dua langkah memberi 3 satuan per langkah.", "evaluation": {"mode": "numeric", "target": 6, "absoluteTolerance": 0}}
+            {"blockType": "summary", "parts": [{"kind": "markdown", "markdown": "Kalikan gradien dengan langkah mendatar selama gradien tetap dari titik awal sampai akhir.", "translations": {"en": {"markdown": "Multiply the slope by the horizontal change when the slope stays constant between the start and end points."}}}]},
+            {"blockType": "retrieval_close", "parts": [{"kind": "markdown", "markdown": "Kalau gradiennya 3 dan langkah mendatarnya 2, berapa kenaikan keluarannya?", "translations": {"en": {"markdown": "If the slope is 3 and the horizontal change is 2, what is the rise?"}}}],
+              "formativeCheckPayload": {"checkKind": "numeric_answer", "answer": "6", "explanation": "Dua langkah memberi 3 satuan per langkah.", "translations": {"en": {"explanation": "The line rises 3 units per step, and there are 2 steps."}}, "evaluation": {"mode": "numeric", "target": 6, "absoluteTolerance": 0}}
             }
           ]
         }
       ]
     },
     {
-      "productType": "diktat", "id": "diktat-gradien", "title": "Review gradien",
+      "productType": "diktat", "id": "diktat-gradien", "title": "Review gradien", "translations": {"en": {"title": "Slope review"}},
       "ideaIds": ["idea-gradien"], "sourceRefs": [{"sourceId": "sumber-garis", "excerptIds": ["kutipan-gradien"]}],
       "sourceArticleId": "article-gradien",
       "units": [{"id": "unit-gradien", "ideaIds": ["idea-gradien"], "sourceElementRefs": ["rumus-gradien", "lihat-gradien", "contoh-gradien"],
         "parts": [
-          {"kind": "math_unit", "latex": "\\Delta y=m\\Delta x", "meaningMarkdown": "Kalikan gradien $m$ dengan langkah mendatar $\\Delta x$ untuk mendapat perubahan keluaran $\\Delta y$.", "conditionsMarkdown": "Gradien tetap. Saat menghitung gradien dari pembagian, $\\Delta x\\ne0$."},
-          {"kind": "visual_ref", "visualId": "visual_gradien", "staticMarkdown": "Ikuti ruas mendatar, lalu ruas tegak, dari titik awal."},
-          {"kind": "math_unit", "latex": "\\Delta y=2\\times3=6", "meaningMarkdown": "Tiga langkah memberi kenaikan 6.", "conditionsMarkdown": "Gradiennya 2 sepanjang ketiga langkah."}
+          {"kind": "math_unit", "latex": "\\Delta y=m\\Delta x", "meaningMarkdown": "Kalikan gradien $m$ dengan langkah mendatar $\\Delta x$ untuk mendapat perubahan keluaran $\\Delta y$.", "conditionsMarkdown": "Gradien tetap. Saat menghitung gradien dari pembagian, $\\Delta x\\ne0$.", "translations": {"en": {"meaningMarkdown": "Multiply the slope $m$ by the horizontal change $\\Delta x$ to find the vertical change $\\Delta y$.", "conditionsMarkdown": "The slope is constant. To find the slope by dividing, we need $\\Delta x\\ne0$."}}},
+          {"kind": "visual_ref", "visualId": "visual_gradien", "staticMarkdown": "Ikuti ruas mendatar, lalu ruas tegak, dari titik awal.", "translations": {"en": {"staticMarkdown": "From the starting point, follow the horizontal segment and then the vertical segment."}}},
+          {"kind": "math_unit", "latex": "\\Delta y=2\\times3=6", "meaningMarkdown": "Tiga langkah memberi kenaikan 6.", "conditionsMarkdown": "Gradiennya 2 sepanjang ketiga langkah.", "translations": {"en": {"meaningMarkdown": "Three steps give a rise of 6.", "conditionsMarkdown": "The slope is 2 across all three steps."}}}
         ]
       }]
     }

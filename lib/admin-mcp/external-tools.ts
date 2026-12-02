@@ -80,7 +80,7 @@ export function registerExternalTools(server: McpServer, principal: McpPrincipal
   write("meet.create", "meet:write", meetCreatePayload, "Antrekan pembuatan Google Meet dan penetapan host. Hasil parsial memerlukan rekonsiliasi.", (tx, input) => enqueueAdminOperation(tx, principal, "meet_create", input));
   write("meet.end", "meet:write", meetEndPayload, "Antrekan pengakhiran konferensi aktif. Peserta akan keluar dari konferensi.", (tx, input) => enqueueAdminOperation(tx, principal, "meet_end", input));
   read("generation.scope", "jobs:write", generationPayload.omit({ expectedDataRevision: true }), "Periksa objek pengetahuan aktif dan snapshot sebelum memulai generasi.", generationSnapshot);
-  write("generation.start", "jobs:write", generationPayload, "Antrekan pipeline generasi yang ada; penggunaan kuota dan pencatatan tetap mengikuti pipeline.", (tx, input) => enqueueAdminOperation(tx, principal, "generation_start", input));
+  write("generation.start", "jobs:write", generationPayload, "Antrekan generasi soal KO dalam bahasa Indonesia dan Inggris pada soal yang sama. Kuota dan pencatatan mengikuti pipeline.", (tx, input) => enqueueAdminOperation(tx, principal, "generation_start", input));
   read("jobs.get", "jobs:read", z.object({ id: adminId }), "Lihat status generasi tanpa prompt atau detail error provider.", async ({ id }) => {
     const [row] = await db.select({ id: aiGenerationJobs.id, courseId: aiGenerationJobs.courseId, status: aiGenerationJobs.status, targetCount: aiGenerationJobs.targetCount, generatedCount: aiGenerationJobs.generatedCount, updatedAt: aiGenerationJobs.updatedAt }).from(aiGenerationJobs).where(eq(aiGenerationJobs.id, id)).limit(1);
     if (!row) throw new AdminMcpError("NOT_FOUND"); return row;

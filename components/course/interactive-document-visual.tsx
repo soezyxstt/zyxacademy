@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
+
 import React, { useEffect, useRef, useState } from "react";
 import { useAppReducedMotion } from "@/components/appearance-preferences";
 import { Button } from "@/components/ui/button";
@@ -7,6 +9,7 @@ import type { InteractiveDocumentSpec } from "@/lib/materials/interactive-docume
 
 // assetUrl must resolve an authorized content version and field, never a bare digest.
 export function InteractiveDocumentVisual({ spec, assetUrl }: { spec: InteractiveDocumentSpec; assetUrl?: string }) {
+  const t = useTranslations("learning.visualControls");
   const reducedMotion = useAppReducedMotion();
   const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [height, setHeight] = useState(spec.height);
@@ -82,12 +85,12 @@ export function InteractiveDocumentVisual({ spec, assetUrl }: { spec: Interactiv
     <figcaption className="font-heading text-body-sm font-bold">{spec.label}</figcaption>
     <p className="text-body-sm">{spec.description}</p>
     {status === "ready" || status === "loading" ? <iframe ref={frame} title={spec.label} sandbox="allow-scripts" referrerPolicy="no-referrer" inert={status !== "ready"} aria-hidden={status !== "ready"} tabIndex={status === "ready" ? 0 : -1} onError={() => setStatus("error")} className="block w-full rounded-lg border border-border bg-background" style={{ height }} /> : null}
-    {status === "loading" ? <p role="status" className="text-body-sm text-muted-foreground">Memuat visual...</p> : null}
-    {status === "error" ? <p role="alert" className="text-body-sm text-muted-foreground">Visual belum tersedia. Coba lagi.</p> : null}
+    {status === "loading" ? <p role="status" className="text-body-sm text-muted-foreground">{t("loading")}</p> : null}
+    {status === "error" ? <p role="alert" className="text-body-sm text-muted-foreground">{t("unavailable")}</p> : null}
     {status !== "ready" ? <div className="text-body-sm"><p>{spec.staticFallback.summary}</p><p>{spec.staticFallback.content}</p></div> : null}
     {assetUrl ? <Button type="button" variant="outline" size="sm" onClick={() => {
       if (status === "ready" || status === "loading") setStatus("idle");
       else setStatus(/^\/(?![\\/])/.test(assetUrl) ? "loading" : "error");
-    }}>{status === "ready" || status === "loading" ? "Tutup visual" : status === "error" ? "Coba lagi" : "Buka visual"}</Button> : null}
+    }}>{status === "ready" || status === "loading" ? t("close") : status === "error" ? t("retry") : t("open")}</Button> : null}
   </figure>;
 }

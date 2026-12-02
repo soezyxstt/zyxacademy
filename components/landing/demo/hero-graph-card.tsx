@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
 import { useState } from "react";
 import { DesmosStyleGraph } from "@/components/landing/desmos-style-graph";
 
@@ -8,6 +9,7 @@ import { DesmosStyleGraph } from "@/components/landing/desmos-style-graph";
  * the first thing a visitor can interact with on the page.
  */
 export function HeroGraphCard() {
+  const t = useTranslations("marketing.graph");
  const [a, setA] = useState(-0.08);
 
  return (
@@ -27,7 +29,7 @@ export function HeroGraphCard() {
  value={a}
  onChange={(event) => setA(Number(event.target.value))}
  className="h-1.5 w-full cursor-pointer accent-brand-secondary"
- aria-label="Ubah koefisien a pada grafik kuadratik"
+ aria-label={t("coefficient")}
  />
  </label>
  </div>

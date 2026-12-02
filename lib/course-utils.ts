@@ -1,3 +1,6 @@
+import { getAppLocale } from "@/lib/i18n/server";
+import type { Locale } from "@/lib/i18n/locale";
+import { studyText } from "@/lib/study/presentation";
 import { currentCanonicalChapterEdition } from "@/lib/student/current-canonical-chapter-edition";
 import { cache } from "react";
 import { db } from "@/db";
@@ -131,25 +134,26 @@ export async function getCourseTermIndex(courseId: string): Promise<TermIndexEnt
  * Request-scoped deduplicated student course resolver and catalog list for RSC consumers.
  */
 const resolveStudentCourseCached = cache(
-  async (cleanCourseId: string): Promise<StudentCourseRecord | null> => {
-    return resolveStudentCourseRaw(cleanCourseId);
+  async (cleanCourseId: string, locale: Locale): Promise<StudentCourseRecord | null> => {
+    return resolveStudentCourseRaw(cleanCourseId, locale);
   },
 );
 
 export async function resolveStudentCourse(
   courseId: string,
+  locale: Locale = "id",
 ): Promise<StudentCourseRecord | null> {
   const clean = typeof courseId === "string" ? courseId.trim() : "";
   if (!clean) return null;
-  return resolveStudentCourseCached(clean);
+  return resolveStudentCourseCached(clean, locale);
 }
 
-const getStudentCoursesCached = cache(async (): Promise<StudentCourseRecord[]> => {
-  return listStudentCourses();
+const getStudentCoursesCached = cache(async (locale: Locale): Promise<StudentCourseRecord[]> => {
+  return listStudentCourses(locale);
 });
 
 export async function getStudentCourses(): Promise<StudentCourseRecord[]> {
-  return getStudentCoursesCached();
+  return getStudentCoursesCached(await getAppLocale());
 }
 
 /**
@@ -165,21 +169,22 @@ export async function getCachedCanonicalPublishedArticle(
   articleIdOrSlug: string,
   userId?: string,
 ) {
-  return getCanonicalPublishedArticleRaw(courseId, articleIdOrSlug, userId, cachedFetchSharedCanonicalArticle);
+  return getCanonicalPublishedArticleRaw(courseId, articleIdOrSlug, userId, cachedFetchSharedCanonicalArticle, { locale: await getAppLocale() });
 }
 
 export async function getCachedCanonicalPublishedArticlesForCourse(
   courseId: string,
   userId?: string,
 ) {
-  return getCanonicalPublishedArticlesForCourseRaw(courseId, userId, cachedFetchSharedCourseArticlesData);
+  return getCanonicalPublishedArticlesForCourseRaw(courseId, userId, cachedFetchSharedCourseArticlesData, await getAppLocale());
 }
 
 export async function getCachedCanonicalPublishedTextProduct(
   courseId: string,
   productId: string,
+  locale?: Locale,
 ) {
-  return cachedGetCanonicalPublishedTextProduct(courseId, productId);
+  return cachedGetCanonicalPublishedTextProduct(courseId, productId, locale ?? await getAppLocale());
 }
 
 export async function getCachedCanonicalMataKuliah(courseId: string) {
@@ -412,8 +417,8 @@ export async function getStudentMaterialAccess(
   return null;
 }
 
-const getCourseCached = cache(async (id: string) => {
-  const course = await resolveStudentCourse(id);
+const getCourseCached = cache(async (id: string, locale: Locale) => {
+  const course = await resolveStudentCourse(id, locale);
   return course
     ? {
         id: course.id,
@@ -426,8 +431,8 @@ const getCourseCached = cache(async (id: string) => {
     : undefined;
 });
 
-export async function getCourse(id: string) {
-  return getCourseCached(id);
+export async function getCourse(id: string, locale?: Locale) {
+  return getCourseCached(id, locale ?? await getAppLocale());
 }
 
 export type AssembleCourseMaterialsInput = {
@@ -702,7 +707,8 @@ export type ChapterOutlineItem = {
 const getCourseChapterOutlineCached = cache(
   async (
     courseId: string,
-    studentId?: string,
+    studentId: string | undefined,
+    locale: Locale,
   ): Promise<ChapterOutlineItem[]> => {
   const [course, studentAccess] = await Promise.all([
     resolveStudentCourse(courseId),
@@ -718,6 +724,7 @@ const getCourseChapterOutlineCached = cache(
             id: bab.id,
             legacyChapterId: bab.legacyChapterId,
             title: bab.title,
+            translations: bab.translations,
             orderIndex: bab.orderIndex,
           })
           .from(bab)
@@ -726,7 +733,7 @@ const getCourseChapterOutlineCached = cache(
       : Promise.resolve([]),
     !course?.canonicalId
       ? db
-          .select({ id: chaptersTable.id, title: chaptersTable.title, orderIndex: chaptersTable.orderIndex })
+          .select({ id: chaptersTable.id, title: chaptersTable.title, translations: chaptersTable.translations, orderIndex: chaptersTable.orderIndex })
           .from(chaptersTable)
           .where(and(eq(chaptersTable.courseId, legacyCourseId), eq(chaptersTable.status, "published")))
           .orderBy(chaptersTable.orderIndex)
@@ -739,7 +746,7 @@ const getCourseChapterOutlineCached = cache(
   ]);
   const legacyRows = course?.canonicalId && canonicalRows.length === 0
     ? await db
-        .select({ id: chaptersTable.id, title: chaptersTable.title, orderIndex: chaptersTable.orderIndex })
+        .select({ id: chaptersTable.id, title: chaptersTable.title, translations: chaptersTable.translations, orderIndex: chaptersTable.orderIndex })
         .from(chaptersTable)
         .where(and(eq(chaptersTable.courseId, legacyCourseId), eq(chaptersTable.status, "published")))
         .orderBy(chaptersTable.orderIndex)
@@ -748,10 +755,10 @@ const getCourseChapterOutlineCached = cache(
     ? canonicalRows.map((chapter) => ({
         id: chapter.legacyChapterId ?? chapter.id,
         canonicalId: chapter.id,
-        title: chapter.title,
+        title: studyText(locale, chapter.title, chapter.translations, "title"),
         orderIndex: chapter.orderIndex,
       }))
-    : legacyRows.map((chapter) => ({ ...chapter, canonicalId: null }));
+    : legacyRows.map(({ translations, ...chapter }) => ({ ...chapter, title: studyText(locale, chapter.title, translations, "title"), canonicalId: null }));
 
   if (chapterRows.length === 0) return [];
 
@@ -853,8 +860,9 @@ const getCourseChapterOutlineCached = cache(
 export async function getCourseChapterOutline(
   courseId: string,
   studentId?: string,
+  locale?: Locale,
 ): Promise<ChapterOutlineItem[]> {
-  return getCourseChapterOutlineCached(courseId, studentId);
+  return getCourseChapterOutlineCached(courseId, studentId, locale ?? await getAppLocale());
 }
 
 export type SortableQuizTemplate = {

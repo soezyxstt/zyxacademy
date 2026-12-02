@@ -1,10 +1,11 @@
 import {chapterReadingLocks} from "@/lib/bundle/chapter-reading-locks";
 import { admittedProductProfile, isLearningImport, isSolutionImport } from "@/lib/materials/article-v5";
 import { readExamProductScope } from "@/lib/materials/exam-product-scope";
+import { canonicalContentPresentation } from "@/lib/materials/content-translations";
 import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { asalIde, artikel, artikelIde, auditMutasi, bab, bagianPembelajaran, bagianPembelajaranIde, relasiIde, diktatIde, flashcardIde, ide, imporBundle, itemImporBundle, ketergantunganProduk, mataKuliah, reviewBundle, reviewItemBundle, solutionCollections, vectorSyncQueue } from "@/db/schema";
+import { asalIde, artikel, artikelIde, auditMutasi, bab, bagianPembelajaran, bagianPembelajaranIde, relasiIde, diktatIde, flashcard, flashcardIde, ide, imporBundle, itemImporBundle, kemajuanFlashcardMurid, ketergantunganProduk, mataKuliah, reviewBundle, reviewItemBundle, solutionCollections, vectorSyncQueue } from "@/db/schema";
 import { assertAuthoringActor } from "@/lib/auth/authoring-actor";
 import { storage } from "@/lib/storage";
 import { buildIdeaBundleKey, buildProductBundleKey } from "@/lib/storage/keys";
@@ -61,7 +62,7 @@ type Lineage = {
 const digest = (value: unknown) => createHash("sha256").update(serializeDeterministically(JSON.parse(JSON.stringify(value)))).digest("hex");
 const patchFingerprint = (actorId: string, importId: string, revision: string, operations: readonly RevisionPatchOperation[], derivedContentReviews?: readonly DerivedContentReview[], refreshPrintEvidence?: boolean) => digest({ actorId, importId, revision, operations, ...(derivedContentReviews?.length ? { derivedContentReviews } : {}), ...(refreshPrintEvidence ? { refreshPrintEvidence: true } : {}) });
 const checksum = (bundle: Bundle) => "canonicalChecksum" in bundle ? bundle.canonicalChecksum : bundle.checksum;
-const kindOf = (row: Row): RevisionKind => { if ((row.bundleType !== "idea" && row.bundleType !== "product") || row.version < 3) throw new Error("REVISION_V3_OR_LATER_REQUIRED"); return row.bundleType; };
+const kindOf = (row: Row): RevisionKind => { if ((row.bundleType !== "idea" && row.bundleType !== "product") || row.version < (row.bundleType === "idea" ? 2 : 3)) throw new Error("REVISION_V3_OR_LATER_REQUIRED"); return row.bundleType; };
 function lineageOf(row: Row): Lineage | null {
   const value = row.validationReport.revisionLineage as Lineage | undefined;
   return value?.schema === "authoring-revision.v1" ? value : null;
@@ -134,6 +135,32 @@ function inventory(bundle: Bundle) {
     ...bundle.entities.relations.map(entity => ({ entityType: "relation", entityId: entity.id, entityVersion: entity.version, entityHash: digest(entity) })),
     ...bundle.entities.learningSections.map(entity => ({ entityType: "learning_section", entityId: entity.id, entityVersion: 1, entityHash: digest(entity) })),
   ];
+}
+
+function ideaPresentationOnlyKeys(before: ValidatedIdeaBundle, after: ValidatedIdeaBundle): Set<string> {
+  const keys = new Set<string>();
+  const collections = [["idea", before.entities.ideas, after.entities.ideas], ["relation", before.entities.relations, after.entities.relations]] as const;
+  for (const [type, previous, current] of collections) {
+    const oldById = new Map(previous.map(entity => [entity.id, entity] as const));
+    for (const entity of current) {
+      const old = oldById.get(entity.id);
+      if (old && digest(canonicalContentPresentation(old)) === digest(canonicalContentPresentation(entity))) keys.add(revisionEntityKey(type, entity.id));
+    }
+  }
+  return keys;
+}
+
+function ideaDependencyChanges(entries: readonly LoadedReleaseEntry[]): string[] {
+  const ids = new Set<string>();
+  for (const { bundle, baseBundle } of entries) {
+    if (!("entities" in bundle) || !("entities" in baseBundle)) continue;
+    const old = new Map(baseBundle.entities.ideas.map(idea => [idea.id, idea]));
+    const next = new Map(bundle.entities.ideas.map(idea => [idea.id, idea]));
+    for (const id of new Set([...old.keys(), ...next.keys()])) {
+      if (old.get(id)?.version !== next.get(id)?.version || old.get(id)?.semanticHash !== next.get(id)?.semanticHash) ids.add(id);
+    }
+  }
+  return [...ids];
 }
 const identitySnapshot = (row: Row) => digest({ id: row.id, checksum: row.checksum, status: row.status, sourceUriOrKey: row.sourceUriOrKey, version: row.version, courseId: row.courseId, validationReport: row.validationReport });
 async function audit(tx: Tx, actorId: string, row: Row, action: string, after: Record<string, unknown>, before: Record<string, unknown> | null = null) {
@@ -306,13 +333,13 @@ async function reusableEvidence(row: Row, bundle: Bundle, actorId: string) {
       select i.id, i.validation_report as lineage_report, 0 as depth, array[i.id]::text[] as visited
       from ${imporBundle} i
       where i.id = ${lineage.previousImportId} and i.checksum = ${lineage.previousRevision}
-        and i.bundle_type = ${kindOf(row)} and i.version >= 3
+        and i.bundle_type = ${kindOf(row)} and i.version >= ${row.bundleType === "idea" ? 2 : 3}
       union all
       select p.id, p.validation_report, a.depth + 1, a.visited || p.id
       from revision_ancestors a
       join ${imporBundle} p on p.id = a.lineage_report->'revisionLineage'->>'previousImportId'
         and p.checksum = a.lineage_report->'revisionLineage'->>'previousRevision'
-        and p.bundle_type = ${kindOf(row)} and p.version >= 3
+        and p.bundle_type = ${kindOf(row)} and p.version >= ${row.bundleType === "idea" ? 2 : 3}
       where a.depth < 99 and not p.id = any(a.visited)
         and a.lineage_report->'revisionLineage'->>'schema' = 'authoring-revision.v1'
         and a.lineage_report->'revisionLineage'->>'rootImportId' = ${lineage.rootImportId}
@@ -628,6 +655,7 @@ async function prepareRelease(input: RevisionReleaseInput) {
     }
     const before = new Map(inventory(baseBundle).map(item => [revisionEntityKey(item.entityType, item.entityId), item]));
     const current = inventory(bundle);
+    const presentationOnly = "entities" in baseBundle && "entities" in bundle ? ideaPresentationOnlyKeys(baseBundle, bundle) : new Set<string>();
     const changed = current.filter(item => before.get(revisionEntityKey(item.entityType, item.entityId))?.entityHash !== item.entityHash);
     const currentKeys = new Set(current.map(item => revisionEntityKey(item.entityType, item.entityId)));
     const removed = [...before].filter(([key]) => !currentKeys.has(key)).map(([, item]) => item);
@@ -638,8 +666,9 @@ async function prepareRelease(input: RevisionReleaseInput) {
       selectedKeys.set(key, item.entityHash);
     }
     for (const item of changed) {
-      const old = before.get(revisionEntityKey(item.entityType, item.entityId));
-      if (old && ["idea", "relation", "article", "diktat", "flashcard", "flashcard_set", "solution_collection"].includes(item.entityType) && item.entityVersion <= old.entityVersion) blockers.push({ code: "REVISION_ENTITY_VERSION_REQUIRED", importId: row.id, entityId: item.entityId, action: "Rebuild this changed entity with a version newer than the live entity." });
+      const key = revisionEntityKey(item.entityType, item.entityId);
+      const old = before.get(key);
+      if (old && !presentationOnly.has(key) && ["idea", "relation", "article", "diktat", "flashcard", "flashcard_set", "solution_collection"].includes(item.entityType) && item.entityVersion <= old.entityVersion) blockers.push({ code: "REVISION_ENTITY_VERSION_REQUIRED", importId: row.id, entityId: item.entityId, action: "Rebuild this changed entity with a version newer than the live entity." });
       if (row.bundleType === "idea" && old) {
         const owners = await db.select({ id: imporBundle.id }).from(itemImporBundle).innerJoin(imporBundle, eq(imporBundle.id, itemImporBundle.imporBundleId)).where(and(eq(imporBundle.status, "published"), eq(itemImporBundle.entityType, item.entityType), eq(itemImporBundle.entityId, item.entityId)));
         for (const owner of owners) if (!superseded.has(owner.id)) {
@@ -672,7 +701,9 @@ async function prepareRelease(input: RevisionReleaseInput) {
       canonicalForHash.push(entry.canonicalIdeaFingerprint);
       if (base.status === "published") for (const old of ideas) {
         const current = canonical.find(idea => idea.id === old.id);
-        if (!current || current.version !== old.version || current.generationHash !== old.generationHash || current.status !== "published") blockers.push({ code: "REVISION_CANONICAL_HEAD_CHANGED", importId: row.id, entityId: old.id, action: "Read the current canonical Idea and rebase explicitly before release." });
+        if (!current || current.version !== old.version || current.generationHash !== old.generationHash || current.status !== "published"
+          || digest(current.translations ?? null) !== digest(old.translations ?? null)
+          || digest(current.difficultyMetadata) !== digest(old.difficultyMetadata ?? {})) blockers.push({ code: "REVISION_CANONICAL_HEAD_CHANGED", importId: row.id, entityId: old.id, action: "Read the current canonical Idea and rebase explicitly before release." });
       }
       entry.retiredReplacements = [];
       for (const incoming of ideaBundle(bundle).entities.ideas.filter(value => !ideas.some(old=>old.id === value.id))) {
@@ -708,9 +739,7 @@ async function prepareRelease(input: RevisionReleaseInput) {
     const reuse = await reusableEvidence(row, bundle, input.actorId);
     changes.push({ importId: row.id, kind: kindOf(row), changed, removed, unchanged: current.filter(item => before.get(revisionEntityKey(item.entityType, item.entityId))?.entityHash === item.entityHash).map(item => item.entityId), reviewReuse: reuse });
   }
-  // Current published Products depending on a changed Idea must be replaced in this release.
-  const changedIdeaIds = changes.filter(change => change.kind === "idea").flatMap(change => [...change.changed, ...change.removed].filter(item => item.entityType === "idea").map(item => item.entityId));
-  const dependentProducts = await liveIdeaDependents(changedIdeaIds);
+  const dependentProducts = await liveIdeaDependents(ideaDependencyChanges(entries));
   for (const owner of dependentProducts) if (!superseded.has(owner.importId)) {
     missingOwnerImports.add(owner.importId);
     blockers.push({ code: "REVISION_LIVE_DEPENDENT_REQUIRES_UPDATE", importId: owner.importId, entityId: owner.entityId, action: "Create a Product revision, explicitly update its Idea references, review it, and include it in this release." });
@@ -727,6 +756,29 @@ async function prepareRelease(input: RevisionReleaseInput) {
 export async function planRevisionRelease(input: RevisionReleaseInput) {
   const prepared = await prepareRelease(input);
   return { ...prepared.manifest, planHash: prepared.planHash, publicationReady: prepared.manifest.blockers.length === 0, atomic: true, nextActions: !prepared.manifest.capacity.fits ? [] : prepared.manifest.blockers.length ? ["authoring.get_edit_context", "authoring.review_revision", "authoring.plan_release"] : ["authoring.publish_release"] };
+}
+
+async function carryFlashcardSchedules(tx: Tx, sourceImportId: string, before: readonly ProductEntity[], next: readonly ProductEntity[]) {
+  const oldCards = new Map(before.flatMap(product => product.productType === "flashcard" ? [[product.id, product] as const] : []));
+  for (const card of next) {
+    if (card.productType !== "flashcard") continue;
+    const old = oldCards.get(card.id);
+    if (!old || old.version === card.version || old.front !== card.front || old.back !== card.back || old.explanation !== card.explanation) continue;
+    const oldId = productVersionId(old.id, old.version);
+    const newId = productVersionId(card.id, card.version);
+    // A version can have more than one published owner. Its own study schedule
+    // still serves those learners while that version remains live.
+    const owners = await tx.select({ id: itemImporBundle.imporBundleId }).from(itemImporBundle)
+      .innerJoin(imporBundle, eq(imporBundle.id, itemImporBundle.imporBundleId))
+      .where(and(eq(imporBundle.status, "published"), eq(itemImporBundle.entityType, "flashcard"), eq(itemImporBundle.entityId, old.id), eq(itemImporBundle.entityVersion, old.version)));
+    if (owners.some(owner => owner.id !== sourceImportId)) continue;
+    const [previous] = await tx.select({ front: flashcard.front, back: flashcard.back, explanation: flashcard.explanation }).from(flashcard)
+      .where(and(eq(flashcard.id, oldId), eq(flashcard.status, "published"))).limit(1).for("update");
+    if (!previous) throw new Error("REVISION_FLASHCARD_HEAD_CHANGED");
+    if (previous.front !== card.front || previous.back !== card.back || previous.explanation !== (card.explanation ?? null)) continue;
+    // Keep the progress row ID so its review history follows the successor.
+    await tx.update(kemajuanFlashcardMurid).set({ flashcardId: newId }).where(eq(kemajuanFlashcardMurid.flashcardId, oldId));
+  }
 }
 
 export async function publishRevisionRelease(input: RevisionReleaseInput & { expectedPlanHash: string }) {
@@ -771,8 +823,7 @@ export async function publishRevisionRelease(input: RevisionReleaseInput & { exp
     await lockCanonicalIdentities(tx, locks);
     const chapterUpgrades = new Map<string, NonNullable<Awaited<ReturnType<typeof checkChapterUpgrade>>>>();
     const superseded = new Set(prepared.entries.filter(entry => entry.base.status === "published").map(entry => entry.base.id));
-    const changedIdeaIds = prepared.manifest.changes.filter(change => change.kind === "idea").flatMap(change => [...change.changed, ...change.removed].filter(item => item.entityType === "idea").map(item=>item.entityId));
-    for (const owner of await liveIdeaDependents(changedIdeaIds, tx)) if (!superseded.has(owner.importId)) throw new Error("REVISION_LIVE_DEPENDENT_REQUIRES_UPDATE");
+    for (const owner of await liveIdeaDependents(ideaDependencyChanges(prepared.entries), tx)) if (!superseded.has(owner.importId)) throw new Error("REVISION_LIVE_DEPENDENT_REQUIRES_UPDATE");
     for (const change of prepared.manifest.changes.filter(change=>change.kind === "idea")) for (const item of [...change.changed, ...change.removed]) {
       const owners = await tx.select({ id: imporBundle.id }).from(itemImporBundle).innerJoin(imporBundle, eq(imporBundle.id, itemImporBundle.imporBundleId)).where(and(eq(imporBundle.status, "published"), eq(itemImporBundle.entityType, item.entityType), eq(itemImporBundle.entityId, item.entityId)));
       if (owners.some(owner => !superseded.has(owner.id))) throw new Error("REVISION_SHARED_IDEA_OWNER");
@@ -824,6 +875,9 @@ export async function publishRevisionRelease(input: RevisionReleaseInput & { exp
           await tx.update(solutionCollections).set({ status: "withdrawn", updatedAt: new Date() }).where(and(eq(solutionCollections.importId, entry.base.id), eq(solutionCollections.status, "published")));
         }
         published.push(entry.row.bundleType === "idea" ? await publishIdeaBundle({ importId: entry.row.id, expectedRevision: entry.row.checksum, publishedBy: input.actorId }) : await publishProductBundle({ importId: entry.row.id, expectedRevision: entry.row.checksum, publishedBy: input.actorId }));
+        if (entry.base.status === "published" && "products" in entry.baseBundle && "products" in entry.bundle) {
+          await carryFlashcardSchedules(tx, entry.base.id, entry.baseBundle.products, entry.bundle.products);
+        }
       }
       for (const entry of [...prepared.entries].sort((a, b) => (a.base.bundleType === "product" ? 0 : 1) - (b.base.bundleType === "product" ? 0 : 1))) if (entry.base.status === "published") {
         if (entry.base.bundleType === "idea") await withdrawIdeaBundle({ importId: entry.base.id, expectedRevision: entry.base.checksum, withdrawnBy: input.actorId });

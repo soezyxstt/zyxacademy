@@ -11,12 +11,29 @@ import {
   questionIssue, submitFormBody, validFormEmail, type PublicQuestion,
 } from "../../apps/mobile-native/features/public-forms/model";
 import { formClosureMessage } from "../../apps/mobile-native/features/public-forms/copy";
+import { formChoiceLabel } from "../../packages/forms/labels";
 
 const signal = new AbortController().signal;
 const origin = "https://staging.zyxacademy.com";
 const formResult = parsePublicForm(publicFormFixtureEnvelope("forms-ready"), "full");
 if (formResult.status !== "ready") throw new Error("Invalid ready form fixture.");
 const form = formResult.form;
+
+test("translated Expo form controls submit original choice and grid values", () => {
+  const localized = parsePublicForm({ success: true, form: { ...form, title: "Registration", questions: [
+    { type: "RADIO", title: "Session", options: ["Sabtu", "Minggu"], optionLabels: { Sabtu: "Saturday" } },
+    { type: "GRID_RADIO", title: "Chapter", gridRows: ["Bab 1"], gridColumns: ["Ya"], gridRowLabels: { "Bab 1": "Chapter 1" }, gridColumnLabels: { Ya: "Yes" } },
+  ] } }, "full");
+  expect(localized.status).toBe("ready");
+  if (localized.status !== "ready") return;
+  const [choice, grid] = localized.form.questions;
+  expect(formChoiceLabel("Sabtu", choice.optionLabels)).toBe("Saturday");
+  expect(formChoiceLabel("Minggu", choice.optionLabels)).toBe("Minggu");
+  expect(formChoiceLabel("Bab 1", grid.gridRowLabels)).toBe("Chapter 1");
+  expect(formChoiceLabel("Ya", grid.gridColumnLabels)).toBe("Yes");
+  expect(submitFormBody(localized.form, { answers: { 0: "Sabtu", 1: { "Bab 1": "Ya" } }, other: {}, email: "" }).answers)
+    .toEqual({ 0: "Sabtu", 1: { "Bab 1": "Ya" } });
+});
 
 test("public page visual references cover every full and short entry fixture in order", () => {
   const { forms, "short-forms": short } = publicFormPageCases;

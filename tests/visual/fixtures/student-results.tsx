@@ -1,3 +1,5 @@
+import search from "@/messages/id/search.json";
+import ui from "@/messages/id/ui.json";
 import { createRoot } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
 import { CoursePageShell } from "@/components/course/course-page-shell";
@@ -29,7 +31,7 @@ async function render() {
   });
 
   createRoot(document.getElementById("root")!).render(
-    <NextIntlClientProvider locale={resultsEvidence.locale} timeZone={resultsEvidence.timeZone} messages={{ learning, student }}>
+    <NextIntlClientProvider locale={resultsEvidence.locale} timeZone={resultsEvidence.timeZone} messages={{ search, ui, learning, student }}>
       <MobileChromeProvider>
         <MobileTopNavbar title={student.routeTitles.examResults} backHref={getStudentMobileBackHref(path)} />
         <main>

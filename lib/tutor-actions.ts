@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { db } from "@/db";
 import { flashcards, aiQuestionBank, enrollments, chapters, studentChapterProgress } from "@/db/schema";
 import { eq, and, asc } from "drizzle-orm";
@@ -9,6 +10,7 @@ import { tutorExplainConcept, tutorAnalyzeMistake } from "@/prompts/tutor";
 import { generateQuestionsForKO } from "@/lib/question-generator";
 import { askTutorRag } from "@/lib/tutor-rag";
 import { USE_CASES } from "@/lib/ai-router";
+import type { Locale } from "@/lib/i18n/locale";
 import { z } from "zod";
 
 // Ephemeral exact-match cache for MVP to avoid database footprint growth
@@ -25,6 +27,18 @@ const AnalyzeMistakeSchema = z.object({
   mathematicalError: z.string(),
   socraticGuidance: z.string(),
 });
+
+function explanationCacheKey(version: string, userId: string, variables: unknown): string {
+  return createHash("sha256").update(JSON.stringify([version, userId, variables])).digest("hex");
+}
+
+function cacheExplanation(key: string, data: unknown) {
+  if (explanationCache.size >= 256) {
+    const oldest = explanationCache.keys().next();
+    if (!oldest.done) explanationCache.delete(oldest.value);
+  }
+  explanationCache.set(key, data);
+}
 
 export class TutorActionService {
   /**
@@ -45,7 +59,7 @@ export class TutorActionService {
     const cardsList = await db
       .select()
       .from(flashcards)
-      .where(eq(flashcards.koId, koId));
+      .where(and(eq(flashcards.koId, koId), eq(flashcards.status, "active")));
 
     return {
       deckId: koId,
@@ -184,7 +198,8 @@ export class TutorActionService {
   static async explainConcept(
     koId: string,
     userId: string,
-    mode: "content" | "analogy" | "simplification"
+    mode: "content" | "analogy" | "simplification",
+    locale: Locale = "id",
   ): Promise<{ success: boolean; data?: any; errors: string[] }> {
     const ko = await KnowledgeService.getKO(koId);
     if (!ko) {
@@ -206,7 +221,8 @@ export class TutorActionService {
           studentId: userId,
           courseId: ko.courseId,
           chapterId: ko.chapterId,
-          question: `Explain the concept: ${ko.conceptName}`,
+          question: locale === "en" ? `Explain the concept: ${ko.conceptName}` : `Jelaskan konsep ${ko.conceptName}`,
+          responseLanguage: locale,
         });
         data.sources = rag.sources;
         data.grounded = rag.grounded;
@@ -222,8 +238,8 @@ export class TutorActionService {
       return { success: true, data, errors: [] };
     }
 
-    // Exact Match Cache Check
-    const cacheKey = `concept_explain:${koId}:${mode}`;
+    const vars = { ...await ContextAssembly.explainConcept(koId, userId), responseLanguage: locale };
+    const cacheKey = explanationCacheKey(tutorExplainConcept.version, userId, { koId, mode, vars });
     if (explanationCache.has(cacheKey)) {
       console.log(`[Cache Hit] Serving explanation for ${cacheKey}`);
       return {
@@ -233,18 +249,17 @@ export class TutorActionService {
       };
     }
 
-    // Compile variables & invoke prompt executor
-    const vars = await ContextAssembly.explainConcept(koId, userId);
     const result = await PromptExecutor.run({
       userId,
       prompt: tutorExplainConcept,
       variables: vars,
       schema: ExplainConceptSchema,
       useCase: USE_CASES.EXPLAIN_CONCEPT,
+      cachePolicy: "bypass",
     });
 
     if (result.success && result.data) {
-      explanationCache.set(cacheKey, result.data);
+      cacheExplanation(cacheKey, result.data);
     }
 
     return result;
@@ -256,9 +271,11 @@ export class TutorActionService {
   static async analyzeMistake(
     questionId: string,
     selectedIndex: number,
-    userId: string
+    userId: string,
+    locale: Locale = "id",
   ): Promise<{ success: boolean; data?: any; errors: string[] }> {
-    const cacheKey = `wrong_choice:${questionId}:${selectedIndex}`;
+    const vars = { ...await ContextAssembly.analyzeMistake(questionId, selectedIndex, userId), responseLanguage: locale };
+    const cacheKey = explanationCacheKey(tutorAnalyzeMistake.version, userId, { questionId, selectedIndex, vars });
     if (explanationCache.has(cacheKey)) {
       console.log(`[Cache Hit] Serving mistake analysis for ${cacheKey}`);
       return {
@@ -268,17 +285,17 @@ export class TutorActionService {
       };
     }
 
-    const vars = await ContextAssembly.analyzeMistake(questionId, selectedIndex, userId);
     const result = await PromptExecutor.run({
       userId,
       prompt: tutorAnalyzeMistake,
       variables: vars,
       schema: AnalyzeMistakeSchema,
       useCase: USE_CASES.EXPLAIN_CONCEPT,
+      cachePolicy: "bypass",
     });
 
     if (result.success && result.data) {
-      explanationCache.set(cacheKey, result.data);
+      cacheExplanation(cacheKey, result.data);
     }
 
     return result;

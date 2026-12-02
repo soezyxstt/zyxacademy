@@ -6,6 +6,8 @@ import { db } from "@/db";
 import { relational } from "@/db/relational";
 import { blogArticles } from "@/db/schema";
 import { storage } from "@/lib/storage";
+import type { Locale } from "@/lib/i18n/locale";
+import { presentBlogArticle } from "./translations";
 import {
   blogCategories,
   blogCategoryPreviewCount,
@@ -17,12 +19,12 @@ import {
 
 const cardColumns = {
   id: true, slug: true, title: true, summary: true, status: true, category: true,
-  thumbnailUrl: true, publishedAt: true, readMinutes: true,
+  thumbnailUrl: true, publishedAt: true, readMinutes: true, translations: true,
 } as const;
 
-export type MarketingBlogCard = Pick<typeof blogArticles.$inferSelect, keyof typeof cardColumns>;
+export type MarketingBlogCard = Pick<typeof blogArticles.$inferSelect, Exclude<keyof typeof cardColumns, "translations">>;
 
-export async function readMarketingBlogList(category: BlogCategory | null, page: number, staff: boolean) {
+export async function readMarketingBlogList(category: BlogCategory | null, page: number, staff: boolean, locale: Locale = "id") {
   const status = staff ? inArray(blogArticles.status, ["published", "draft"]) : eq(blogArticles.status, "published");
   const filter = (value: BlogCategory | null) => and(status, value ? eq(blogArticles.category, value) : undefined);
   const cards = (value: BlogCategory | null, limit: number, offset = 0) => relational(db).query.blogArticles.findMany({
@@ -43,33 +45,40 @@ export async function readMarketingBlogList(category: BlogCategory | null, page:
   const featured = new Set(articles.map((article) => article.id));
   return {
     total: countRows[0]?.total ?? 0,
-    articles,
+    articles: articles.map(row => presentBlogArticle(row, locale)),
     sections: sections.flatMap(({ category: value, entries }) => {
       const preview = entries.filter((article) => !featured.has(article.id)).slice(0, blogCategoryPreviewCount);
-      return preview.length ? [{ category: value, entries: preview }] : [];
+      return preview.length ? [{ category: value, entries: preview.map(row => presentBlogArticle(row, locale)) }] : [];
     }),
   };
 }
 
-export const readPublishedBlogArticle = cache(async (slug: string) => relational(db).query.blogArticles.findFirst({
+export const readPublishedBlogArticle = cache(async (slug: string, locale: Locale = "id") => {
+  const row = await relational(db).query.blogArticles.findFirst({
   columns: { ...cardColumns, content: true },
   where: and(eq(blogArticles.slug, slug), eq(blogArticles.status, "published")),
   with: { author: { columns: { name: true } } },
-}));
+  });
+  return row ? presentBlogArticle(row, locale) : undefined;
+});
 
-export const readStaffBlogArticle = cache(async (slug: string) => relational(db).query.blogArticles.findFirst({
+export const readStaffBlogArticle = cache(async (slug: string, locale: Locale = "id") => {
+  const row = await relational(db).query.blogArticles.findFirst({
   columns: { ...cardColumns, content: true },
   where: eq(blogArticles.slug, slug),
   with: { author: { columns: { name: true } } },
-}));
+  });
+  return row ? presentBlogArticle(row, locale) : undefined;
+});
 
-export function readRelatedPublishedBlogArticles(articleId: string) {
-  return relational(db).query.blogArticles.findMany({
+export async function readRelatedPublishedBlogArticles(articleId: string, locale: Locale = "id") {
+  const rows = await relational(db).query.blogArticles.findMany({
     columns: cardColumns,
     where: and(eq(blogArticles.status, "published"), ne(blogArticles.id, articleId)),
     orderBy: [desc(blogArticles.publishedAt)],
     limit: 5,
   });
+  return rows.map(row => presentBlogArticle(row, locale));
 }
 
 export function projectPublicBlogCard(row: MarketingBlogCard): PublicBlogCard {

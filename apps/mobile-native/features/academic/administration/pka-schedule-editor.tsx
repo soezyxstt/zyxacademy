@@ -8,6 +8,7 @@ import { NATIVE_STAGING_ORIGIN } from "../../../auth/session-api";
 import type { AcademicTransport } from "../client";
 import { savePkaSchedule } from "./pka-schedule-client";
 import { Action, combineDateTime, CourseDialog, dateTimeLabel, Field, Ink, layout, SaveButtons, splitDateTime } from "./ui";
+import { useAcademicLocale, useAcademicCopy } from "../locale";
 
 type Pending = { base: PkaScheduleRevision; draft: PkaScheduleEdit; requestId: string };
 const pendingEdits = new WeakMap<AcademicTransport, Map<string, Pending>>();
@@ -20,6 +21,8 @@ export function PkaScheduleEditor({ id, initial, transport, close, saved, unavai
   id: string; initial: PkaScheduleRevision; transport: AcademicTransport;
   close(): void; saved(delivery?: "queued"): void; unavailable(status: "denied" | "missing"): void;
 }) {
+  const academicLocale = useAcademicLocale();
+  const localize = useAcademicCopy();
   const recovered = pendingEdits.get(transport)?.get(id);
   const original = recovered?.draft ?? initial;
   const [title, setTitle] = useState(original.title);
@@ -60,8 +63,8 @@ export function PkaScheduleEditor({ id, initial, transport, close, saved, unavai
         case "conflict": setConflict(result.schedule); break;
         case "denied":
         case "missing": unavailable(result.status); break;
-        case "invalid": setError("Periksa judul, tanggal dan tautan HTTPS."); break;
-        case "request_conflict": setError("Permintaan sudah digunakan. Tutup lalu muat ulang jadwal."); break;
+        case "invalid": setError(localize("Periksa judul, tanggal dan tautan HTTPS.", "Check the title, date and HTTPS link.")); break;
+        case "request_conflict": setError(localize("Permintaan sudah digunakan. Tutup lalu muat ulang jadwal.", "The request has already been used. Close this and reload the schedule.")); break;
         case "web_delivery": setWebDelivery(true); break;
       }
     }).catch(() => {
@@ -82,11 +85,11 @@ export function PkaScheduleEditor({ id, initial, transport, close, saved, unavai
   function start() {
     const draft = fields();
     if (!isValidPkaScheduleText(draft.title) || !Number.isFinite(Date.parse(draft.sessionAt))) {
-      setError("Isi judul, tanggal dan jam (WIB).");
+      setError(localize("Isi judul, tanggal dan jam (WIB).", "Enter the title, date and time (WIB)."));
       return;
     }
     if (draft.meetLink && !isValidPkaScheduleText(draft.meetLink)) {
-      setError("Periksa tautan HTTPS.");
+      setError(localize("Periksa tautan HTTPS.", "Check the HTTPS link."));
       return;
     }
     submit({ base, draft: { ...draft, expectedRevision: base.revision }, requestId: randomUUID() });
@@ -104,36 +107,36 @@ export function PkaScheduleEditor({ id, initial, transport, close, saved, unavai
 
   const editable = !busy && !uncertain;
   const informsParticipants = pkaScheduleUpdateNeedsDelivery(base.meetLink, fields());
-  return <CourseDialog title="Edit jadwal PKA" onClose={close} dismissDisabled={busy}>
-    <Field label="Judul sesi" value={title} editable={editable} onChangeText={setTitle} testID="academic-live-pka-schedule-title" />
-    <Field label="Tanggal sesi (YYYY-MM-DD)" value={dateTime.date} maxLength={10} editable={editable}
+  return <CourseDialog title={localize("Edit jadwal PKA", "Edit PKA schedule")} onClose={close} dismissDisabled={busy}>
+    <Field label={localize("Judul sesi", "Session title")} value={title} editable={editable} onChangeText={setTitle} testID="academic-live-pka-schedule-title" />
+    <Field label={localize("Tanggal sesi (YYYY-MM-DD)", "Session date (YYYY-MM-DD)")} value={dateTime.date} maxLength={10} editable={editable}
       onChangeText={(date) => setDateTime((current) => ({ ...current, date }))} />
-    <Field label="Jam sesi (WIB)" value={dateTime.time} maxLength={5} editable={editable}
+    <Field label={localize("Jam sesi (WIB)", "Session time (WIB)")} value={dateTime.time} maxLength={5} editable={editable}
       onChangeText={(time) => setDateTime((current) => ({ ...current, time }))} />
-    <Field label="Tautan Meet" value={meetLink} editable={editable} autoCapitalize="none" testID="academic-live-pka-schedule-meet"
+    <Field label={localize("Tautan Meet", "Meet link")} value={meetLink} editable={editable} autoCapitalize="none" testID="academic-live-pka-schedule-meet"
       onChangeText={setMeetLink} />
     {error ? <View accessibilityLiveRegion="assertive"><Ink tone="error">{error}</Ink></View> : null}
     {webDelivery ? <View style={layout.group} accessibilityLiveRegion="assertive">
-      <Ink>Tautan Meet untuk sesi mendatang dikirim ke peserta dari editor web.</Ink>
-      <Action label="Buka jadwal PKA di web" onPress={() => {
-        void Linking.openURL(`${NATIVE_STAGING_ORIGIN}/admin/tutorial-pka/schedules`).catch(() => setError("Jadwal web gagal dibuka."));
+      <Ink>{localize("Tautan Meet untuk sesi mendatang dikirim ke peserta dari editor web.", "Send Meet links for upcoming sessions to participants from the web editor.")}</Ink>
+      <Action label={localize("Buka jadwal PKA di web", "Open PKA schedule on the web")} onPress={() => {
+        void Linking.openURL(`${NATIVE_STAGING_ORIGIN}/admin/tutorial-pka/schedules`).catch(() => setError(localize("Jadwal web gagal dibuka.", "Could not open the web schedule.")));
       }} />
     </View> : null}
     {conflict ? <View style={layout.group} accessibilityLiveRegion="assertive">
-      <Ink tone="error">Jadwal sudah diubah. Tinjau jadwal terbaru sebelum menyimpan.</Ink>
+      <Ink tone="error">{localize("Jadwal sudah diubah. Tinjau jadwal terbaru sebelum menyimpan.", "The schedule has changed. Review the latest schedule before saving.")}</Ink>
       <Ink kind="strong">{conflict.title}</Ink>
-      <Ink>{dateTimeLabel(conflict.sessionAt)}</Ink>
+      <Ink>{dateTimeLabel(conflict.sessionAt, academicLocale)}</Ink>
       {conflict.meetLink ? <Ink>{conflict.meetLink}</Ink> : null}
       <View style={layout.row}>
-        <Action label="Gunakan revisi terbaru" onPress={() => adoptLatest(conflict)} />
-        <Action label="Batal" onPress={close} />
+        <Action label={localize("Gunakan revisi terbaru", "Use latest revision")} onPress={() => adoptLatest(conflict)} />
+        <Action label={localize("Batal", "Cancel")} onPress={close} />
       </View>
     </View> : null}
     {uncertain ? <View style={layout.group} accessibilityLiveRegion="assertive">
-      <Ink>Hasil penyimpanan belum diketahui.</Ink>
-      <Action label="Periksa dengan percobaan ulang" onPress={() => submit(uncertain)} disabled={busy} />
+      <Ink>{localize("Hasil penyimpanan belum diketahui.", "The save has yet to be confirmed.")}</Ink>
+      <Action label={localize("Periksa dengan percobaan ulang", "Retry to check status")} onPress={() => submit(uncertain)} disabled={busy} />
     </View> : null}
     {!conflict && !uncertain ? <SaveButtons onSave={start} onCancel={close} busy={busy}
-      saveLabel={informsParticipants ? "Simpan dan beri tahu peserta" : "Simpan"} /> : null}
+      saveLabel={informsParticipants ? localize("Simpan dan beri tahu peserta", "Save and notify participants") : localize("Simpan", "Save")} /> : null}
   </CourseDialog>;
 }

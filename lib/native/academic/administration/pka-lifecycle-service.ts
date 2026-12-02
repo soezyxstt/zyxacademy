@@ -40,9 +40,10 @@ export async function writeNativePkaLifecycle(command: PkaLifecycleCommand, requ
           delivery = "queued";
         }
       } else if (command.action === "send-announcement") {
-        await createPkaAnnouncementRecord(tx, { id, title: command.title, body: command.body, createdBy: actorId });
+        const { title, body, translations } = command;
+        await createPkaAnnouncementRecord(tx, { id, title, body, translations, createdBy: actorId });
         await queueNativePkaDelivery(tx, requestScope, viewer, {
-          kind: "announcement", entityId: id, revision: pkaAnnouncementDeliveryRevision(id, command.title, command.body),
+          kind: "announcement", entityId: id, revision: pkaAnnouncementDeliveryRevision(id, title, body, translations),
         });
         delivery = "queued";
       } else if (command.action === "delete-schedule") {

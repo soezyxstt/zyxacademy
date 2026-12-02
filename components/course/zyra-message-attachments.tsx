@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
+
 import Image from "next/image";
 import { ImageIcon } from "lucide-react";
 import {
@@ -28,20 +30,21 @@ export function ZyraMessageAttachments({
   courseId,
   sessionId,
 }: ZyraMessageAttachmentsProps) {
+  const t = useTranslations("zyra.messageAttachments");
   if (attachments.length === 0) return null;
 
   return (
-    <div className="grid max-w-md grid-cols-2 gap-2 pt-1 sm:grid-cols-3" aria-label={`${attachments.length} gambar terlampir`}>
+    <div className="grid max-w-md grid-cols-2 gap-2 pt-1 sm:grid-cols-3" aria-label={t("count", { count: attachments.length })}>
       {attachments.map((attachment, index) => {
         const src = attachmentUrl(attachment.id, courseId, sessionId);
-        const alt = `Gambar pertanyaan ${index + 1}`;
+        const alt = t("numberedImage", { number: index + 1 });
         return (
           <Dialog key={attachment.id}>
             <DialogTrigger asChild>
               <button
                 type="button"
                 className="group relative aspect-square min-h-24 overflow-hidden rounded-lg border border-primary-foreground/30 bg-background/10 text-left transition-colors duration-150 hover:border-primary-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                aria-label={`Lihat ${alt.toLowerCase()}`}
+                aria-label={t("viewImage", { number: index + 1 })}
               >
                 <Image
                   src={src}
@@ -58,8 +61,8 @@ export function ZyraMessageAttachments({
             </DialogTrigger>
             <DialogContent className="max-w-4xl p-4 sm:p-5">
               <DialogHeader>
-                <DialogTitle>Gambar pertanyaan</DialogTitle>
-                <DialogDescription>Gambar hanya dapat dibuka oleh pemilik percakapan ini.</DialogDescription>
+                <DialogTitle>{t("title")}</DialogTitle>
+                <DialogDescription>{t("description")}</DialogDescription>
               </DialogHeader>
               <div className="relative max-h-[75vh] min-h-64 overflow-hidden rounded-lg border border-border bg-muted/30">
                 <Image

@@ -1,6 +1,6 @@
 import { describe, expect, mock, test } from "bun:test";
 import React from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderWithMessages } from "../helpers/render-with-messages";
 
 // Prevent server-only / DB-bound transitive imports from markdown-renderer during unit SSR tests.
 mock.module("server-only", () => ({}));
@@ -443,7 +443,7 @@ describe("@json-render catalog, bridge, and @ui-sdk/react renderer contract", ()
     });
 
     const renderedAfterIds: string[] = [];
-    const html = renderToStaticMarkup(
+    const html = renderWithMessages(
       React.createElement(AssessmentUiRenderer, {
         spec,
         courseId: "course-123",
@@ -479,7 +479,7 @@ describe("@json-render catalog, bridge, and @ui-sdk/react renderer contract", ()
         { type: "formula_card", title: "Arus ($i$)", latex: "i=3" },
       ],
     });
-    const web = renderToStaticMarkup(React.createElement(AssessmentUiRenderer, { spec, enclosingVisualTitle }));
+    const web = renderWithMessages(React.createElement(AssessmentUiRenderer, { spec, enclosingVisualTitle }));
     const print = renderLearningUiStatic(spec, { enclosingVisualTitle, renderCanvas: () => "" });
     for (const html of [web, print]) {
       expect(html.match(/Arus/g)).toHaveLength(1);
@@ -516,7 +516,7 @@ describe("@json-render catalog, bridge, and @ui-sdk/react renderer contract", ()
     };
 
     const afterIds: string[] = [];
-    const html = renderToStaticMarkup(
+    const html = renderWithMessages(
       React.createElement(AssessmentUiRenderer, {
         spec: jrSpec,
         courseId: "course-jr",
@@ -536,7 +536,7 @@ describe("@json-render catalog, bridge, and @ui-sdk/react renderer contract", ()
   });
 
   test("returns empty output when both spec and fallbackMarkdown are empty", () => {
-    const html = renderToStaticMarkup(
+    const html = renderWithMessages(
       React.createElement(AssessmentUiRenderer, {
         spec: null,
         fallbackMarkdown: "",

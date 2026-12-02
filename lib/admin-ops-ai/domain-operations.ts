@@ -20,6 +20,8 @@ import { sendAdminBroadcast } from "@/lib/notifications/send";
 import { lockAuthoringIdentityChange } from "@/lib/auth/authoring-actor";
 import { recordOfflineChange } from "@/lib/offline/server-events";
 import { BlogServiceError, createBlogArticle, searchBlogArticles, setBlogPublication, type BlogFields } from "@/lib/blog/service";
+import { pkaAnnouncementTranslationsSchema } from "@/lib/pka/announcement-validation";
+import type { PkaAnnouncementTranslations } from "@/packages/academic/pka-announcement-edit";
 
 // ─── 1. Users & Permissions ──────────────────────────────────────────────────
 
@@ -175,12 +177,14 @@ export async function executeListPkaRegistrations(input: ListPkaRegistrationsInp
 export interface CreatePkaAnnouncementInput {
   title: string;
   content: string;
+  translations?: PkaAnnouncementTranslations | null;
   isPinned?: boolean;
 }
 
 export async function executeCreatePkaAnnouncement(input: CreatePkaAnnouncementInput, actorId?: string) {
   const title = input.title.trim();
   const content = input.content.trim();
+  const translations = pkaAnnouncementTranslationsSchema.parse(input.translations);
   if (!title || !content) throw new Error("Judul dan isi pengumuman PKA wajib diisi.");
 
   let validCreatorId = actorId || "admin";
@@ -195,6 +199,7 @@ export async function executeCreatePkaAnnouncement(input: CreatePkaAnnouncementI
     id,
     title,
     body: content,
+    translations,
     isPinned: input.isPinned ?? false,
     createdBy: validCreatorId,
     sentAt: new Date(),

@@ -37,6 +37,14 @@ const labels = {
     confirmAll: "Hapus semua chat Ops AI akun ini dari perangkat?",
     storageError: "Riwayat chat belum dapat disimpan. Coba lagi.",
     otherSession: "Persetujuan ini terikat pada sesi sebelumnya.",
+    connection: {
+      connectFailed: "Gagal menghubungi Zyx Ops AI.",
+      streamUnavailable: "Respons stream tidak tersedia.",
+      interrupted: "Koneksi terputus saat menerima respons.",
+      cancelled: "Permintaan dibatalkan.",
+      unauthorized: "Masuk kembali dengan akun admin.",
+      forbidden: "Buka chat dari halaman admin Zyx.",
+    },
     copy: "Salin token", copied: "Token disalin", media: "Gambar", bounded: "Izin untuk aksi dan target yang sama, hingga 10 menit.",
   },
   en: {
@@ -52,6 +60,14 @@ const labels = {
     confirmAll: "Delete all Ops AI chats for this account from this device?",
     storageError: "Chat history could not be saved. Try again.",
     otherSession: "This approval belongs to an earlier session.",
+    connection: {
+      connectFailed: "Could not connect to Zyx Ops AI.",
+      streamUnavailable: "The response stream is unavailable.",
+      interrupted: "The connection dropped while receiving the response.",
+      cancelled: "Request canceled.",
+      unauthorized: "Sign in again with your admin account.",
+      forbidden: "Open the chat from the Zyx admin page.",
+    },
     copy: "Copy token", copied: "Token copied", media: "Image", bounded: "Allows the same action and target for up to 10 minutes.",
   },
 } as const;
@@ -91,10 +107,12 @@ export function OpsAiWorkspace({ open, uri, theme, locale, session, close, retur
   const savedAt = useRef(0);
   const storageKey = opsAiHistoryKey(session.scope);
   const sessionId = session.scope.sessionId;
-  const client = useMemo(() => createOpsAiClient(session), [session]);
+  const client = useMemo(() => createOpsAiClient(session, locale), [session, locale]);
   const { canInteract, suspended } = useProtectedInteraction();
   const { messages, setMessages, input, setInput, sendMessage, isStreaming, stop } = useOpsAiChat({
     request: client.request,
+    responseLanguage: locale,
+    clientMessages: t.connection,
     initialMessages: chat.messages,
     context: opsChatContext(uri, mode),
     onProposal: proposal => {

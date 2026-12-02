@@ -5,12 +5,14 @@ import {
   ideaRelationSchema,
   ideaSchema,
   ideaProvenanceSchema,
+  learningSectionTranslationsSchema,
   type Idea,
   type IdeaProvenance,
   type IdeaRelation,
 } from "@/lib/ide/contracts";
 import { hasExactSourceChunkOffsets, sourceChunkSchema, sourceMaterialSchema, type SourceChunk, type SourceMaterial } from "@/lib/sumber/contracts";
 import { readSecureZip, type SecureZipArchive } from "@/lib/bundle/zip-reader";
+import { validatePresentationNotation } from "@/lib/materials/content-translations";
 import { assertCondition, BundleValidationError, parseSchema, parseStrictJson, sha256Bytes, sha256Text, type BundleValidationIssue } from "@/lib/bundle/validator";
 
 const id = z.string().min(1);
@@ -32,11 +34,13 @@ export const learningSectionSchema = z
     slug: z.string().min(1),
     orderIndex: z.number().int().nonnegative(),
     learningObjective: z.string().min(1),
+    translations: learningSectionTranslationsSchema,
     primaryIdeaIds: z.array(id).min(1),
     supportingIdeaIds: z.array(id).default([]),
     sourceChunkIds: z.array(id).min(1),
   })
-  .strict();
+  .strict()
+  .superRefine((section, ctx) => validatePresentationNotation(section, ctx));
 export type LearningSection = z.infer<typeof learningSectionSchema>;
 
 export const ideaBundleSourceVersionSchema = z

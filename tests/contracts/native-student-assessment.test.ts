@@ -33,7 +33,7 @@ const dbProxy = new Proxy({} as typeof database.testDb, {
 });
 mock.module("@/db", () => ({ db: dbProxy }));
 mock.module("@/lib/auth", () => ({ auth: { api: { getSession: async () => userId ? { user: { id: userId, role: "student" } } : null } } }));
-mock.module("next/headers", () => ({ headers: async () => new Headers() }));
+mock.module("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }));
 mock.module("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: <Args extends unknown[], Result>(callback: (...args: Args) => Result) => callback }));
 mock.module("@/jobs/client", () => ({ inngest: { send: async () => ({ ids: [] }) } }));
 const uploads = new Map<string, string>();
@@ -68,24 +68,42 @@ beforeAll(async () => {
   await db.insert(schema.mataKuliah).values([courseId, wrongCourse].map((id) => ({ id: `mk-${id}`, code: id, title: id, legacyCourseId: id })));
   await db.insert(schema.enrollments).values([learner, other].map((id) => ({ id: `${id}-enr`, userId: id, courseId, enrolledAt: new Date(0), expiresAt: new Date(Date.now() + 86_400_000) })));
   await db.insert(schema.quizTemplates).values({ id: quizId, courseId, category: "chapter", status: "published", visibility: "paid",
-    title: "Kuis native", maxAttempts: 1, timeLimitSeconds: 60, selectionRules: { fixedQuestionIds: [quizQuestion], count: 1, explanationRelease: "after_close" } });
+    title: "Kuis native", titleEn: "Native quiz", maxAttempts: 1, timeLimitSeconds: 60, selectionRules: { fixedQuestionIds: [quizQuestion], count: 1, explanationRelease: "after_close" } });
   await db.insert(schema.aiQuestionBank).values({ id: quizQuestion, courseId, prompt: "2 + 3", options: ["5", "4"], correctIndices: [0], explanation: "Two plus three is five", reviewStatus: "published" });
-  await db.insert(schema.exams).values({ id: tryoutId, courseId, title: "Tryout native", type: "tryout", status: "published", settings: { maxAttempts: 1 } });
-  await db.insert(schema.questions).values({ id: tryoutQuestion, examId: tryoutId, order: 1, type: "multiple_choice", content: { prompt: "3 + 3", options: ["6", "7"], correctIndex: 0, explanation: "Three plus three is six" } });
+  await db.insert(schema.exams).values({ id: tryoutId, courseId, title: "Tryout native", titleEn: "Native practice exam", type: "tryout", status: "published", settings: { maxAttempts: 1 } });
+  await db.insert(schema.questions).values({ id: tryoutQuestion, examId: tryoutId, order: 1, type: "multiple_choice", content: { prompt: "3 + 3", options: ["6", "7"], correctIndex: 0, explanation: "Three plus three is six", english: { prompt: "What is 3 + 3?", explanation: "Adding three and three gives six." } } });
 }, 60_000);
 afterAll(async () => { await database?.client.close(); });
 
-function call(segments: string[], options: { method?: "GET" | "POST"; body?: unknown; raw?: string; expected?: string; course?: string; query?: string } = {}) {
+function call(segments: string[], options: { method?: "GET" | "POST"; body?: unknown; raw?: string; expected?: string; course?: string; query?: string; locale?: "en" | "id" } = {}) {
   const method = options.method ?? "GET";
   const key = options.course ?? courseId;
   const request = new Request(`http://localhost:3000/api/native/student/assessment/${key}/${segments.join("/")}${options.query ?? ""}`, {
-    method, headers: { "x-student-id": options.expected ?? userId ?? "", "Content-Type": "application/json" },
+    method, headers: { "x-student-id": options.expected ?? userId ?? "", "Content-Type": "application/json", "Accept-Language": options.locale ?? "id" },
     body: options.raw ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
   });
   return (method === "GET" ? GET : POST)(request, { params: Promise.resolve({ courseId: key, segments }) });
 }
 
 describe("native Student assessment against PostgreSQL and legacy quiz/tryout handlers", () => {
+  test("localizes learner titles and active tryout text without disclosing the answer key", async () => {
+    const quizResponse = await call(["quiz"], { locale: "en" });
+    expect(quizResponse.status).toBe(200);
+    const quizzes = await quizResponse.json() as AssessmentPage;
+    expect(quizzes.kind).toBe("quiz-list");
+    if (quizzes.kind === "quiz-list") expect(quizzes.rows[0]).toMatchObject({ id: quizId, title: "Native quiz" });
+
+    const tryout = await (await call(["tryout", tryoutId], { locale: "en" })).json() as AssessmentPage;
+    expect(tryout.kind).toBe("tryout-detail");
+    if (tryout.kind === "tryout-detail") {
+      expect(tryout.assessment).toMatchObject({ id: tryoutId, title: "Native practice exam" });
+      const active = tryout.player?.questions[0];
+      expect(active).toMatchObject({ id: tryoutQuestion, prompt: "What is 3 + 3?", options: ["6", "7"] });
+      expect(active).not.toHaveProperty("explanation");
+      expect(active).not.toHaveProperty("correctIndex");
+    }
+  });
+
   test("session binding and the exam course are both required", async () => {
     userId = null;
     expect((await call(["quiz"])).status).toBe(401);

@@ -124,7 +124,7 @@ function InboxBell({ role, session, account, locale, theme, visit, isActive }: B
   const pushAction = staffInboxPushAction(role, open, open && isActive(), push.status);
   return <SharedPopoverAnchor>
     <Button ref={anchor} variant={staff ? "outline" : "ghost"} size={staff ? "icon-lg" : "icon"} theme={theme}
-      accessibilityLabel={unread ? `${copy.bell}, ${unread} ${locale === "id" ? "belum dibaca" : "unread"}` : copy.bell}
+      accessibilityLabel={unread ? `${copy.bell}, ${new Intl.NumberFormat(locale).format(unread)} ${locale === "id" ? "belum dibaca" : "unread"}` : copy.bell}
       accessibilityState={{ expanded: open }} testID={testID}
       onPress={show}
       renderIcon={(color, size) => <InboxIcon name="bell" color={color} size={size} />} />

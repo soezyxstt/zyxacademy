@@ -4,6 +4,7 @@ import Svg, { Circle, Path } from "react-native-svg";
 import { nativeColors, nativeRadii } from "../../../../packages/design-tokens/native-colors";
 import { formScaleValues } from "../../../../packages/forms/presentation";
 import { formFileAccept } from "../../../../packages/forms/file-types";
+import { formChoiceLabel } from "../../../../packages/forms/labels";
 import { NATIVE_STAGING_ORIGIN } from "../../auth/session-api";
 import { Input, Textarea } from "../../components/Input";
 import { SharedUiActionButton } from "../shared-ui/layout";
@@ -53,15 +54,17 @@ function Choice({ label, accessibilityLabel, selected, multiple, onPress, disabl
   );
 }
 
-function Dropdown({ options, value, onValue, disabled, locale, title, colors }: {
+function Dropdown({ options, labels, value, onValue, disabled, locale, title, colors }: {
   options: readonly string[]; value: string; onValue: (value: string) => void; disabled: boolean;
+  labels?: Record<string, string>;
   locale: FormLocale; title: string; colors: FormColors;
 }) {
   const [open, setOpen] = useState(false);
   const copy = publicFormCopy(locale);
   const close = () => setOpen(false);
+  const selectedLabel = formChoiceLabel(value, labels);
   return <>
-    <SharedUiActionButton action={{ id: "select", label: value || copy.dropdownPlaceholder, accessibilityLabel: value ? `${title}, ${value}` : title, disabled }}
+    <SharedUiActionButton action={{ id: "select", label: selectedLabel || copy.dropdownPlaceholder, accessibilityLabel: value ? `${title}, ${selectedLabel}` : title, disabled }}
       onAction={() => setOpen(true)} />
     <Modal visible={open} transparent animationType="none" onRequestClose={close}>
       <View style={styles.modalBackdrop}>
@@ -69,7 +72,7 @@ function Dropdown({ options, value, onValue, disabled, locale, title, colors }: 
           <Text accessibilityRole="header" style={[formStyles.heading, { color: colors.foreground }]}>{title}</Text>
           <ScrollView keyboardShouldPersistTaps="handled" style={styles.modalChoices}>
             <View style={formStyles.group}>
-              {options.map((option, index) => <Choice key={index} label={option} selected={option === value} disabled={disabled}
+              {options.map((option, index) => <Choice key={index} label={formChoiceLabel(option, labels)} selected={option === value} disabled={disabled}
                 onPress={() => { onValue(option); close(); }} />)}
             </View>
           </ScrollView>
@@ -170,7 +173,7 @@ export function FormField({ index, number, question, value, detail, issue, onVal
     const choices = question.otherOption?.enabled ? [...options, otherOption] : options;
     control = <View accessibilityRole={multiple ? undefined : "radiogroup"} style={formStyles.group}>
       {choices.map((option, index) => (
-        <Choice key={index} label={option === otherOption ? question.otherOption?.label || copy.other : option} multiple={multiple}
+        <Choice key={index} label={option === otherOption ? question.otherOption?.label || copy.other : formChoiceLabel(option, question.optionLabels)} multiple={multiple}
           selected={multiple ? selected.includes(option) : scalar === option} disabled={disabled}
           onPress={() => onValue(multiple ? inclusiveToggle(selected, option) : option)} />
       ))}
@@ -178,7 +181,7 @@ export function FormField({ index, number, question, value, detail, issue, onVal
         onChangeText={onDetail} style={formStyles.input} placeholder={copy.otherDetailPlaceholder} />}
     </View>;
   } else if (type === "DROP_DOWN") {
-    control = <Dropdown options={options} value={scalar} onValue={onValue} disabled={disabled} locale={locale} colors={colors} title={question.title} />;
+    control = <Dropdown options={options} labels={question.optionLabels} value={scalar} onValue={onValue} disabled={disabled} locale={locale} colors={colors} title={question.title} />;
   } else if (type === "DATE" || type === "TIME") {
     control = <TemporalField kind={type} title={question.title} value={scalar} onValue={onValue} disabled={disabled} locale={locale} colors={colors} />;
   } else if (type === "SCALE" || type === "RATING") {
@@ -200,8 +203,8 @@ export function FormField({ index, number, question, value, detail, issue, onVal
       const answer = grid[row];
       const marked = Array.isArray(answer) ? answer : [];
       return <View key={rowIndex} style={formStyles.group}>
-        <Text accessibilityRole="header" style={[formStyles.body, nativeTypography.bodySemibold, { color: colors.foreground }]}>{row}</Text>
-        {(question.gridColumns ?? []).map((column, index) => <Choice key={index} label={column} multiple={multiple} disabled={disabled}
+        <Text accessibilityRole="header" style={[formStyles.body, nativeTypography.bodySemibold, { color: colors.foreground }]}>{formChoiceLabel(row, question.gridRowLabels)}</Text>
+        {(question.gridColumns ?? []).map((column, index) => <Choice key={index} label={formChoiceLabel(column, question.gridColumnLabels)} multiple={multiple} disabled={disabled}
           selected={multiple ? marked.includes(column) : answer === column}
           onPress={() => onValue({ ...grid, [row]: multiple ? inclusiveToggle(marked, column) : column })} />)}
       </View>;

@@ -1,6 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import ts from "typescript";
+import { checkCopySources } from "./check-i18n-coverage.ts";
 
 const baseNamespaces = ["core", "common", "auth", "student", "studentCourse", "learning", "zyra", "admin", "adminAcademic", "adminOps", "adminEval", "adminForms", "adminMedia", "tutor", "studentExtras", "consent", "notifications", "search", "publicForms", "marketing"];
 const locales = ["id", "en"];
@@ -227,3 +228,5 @@ if (errors.length) {
 } else {
   console.log(`Checked ${namespaces.length} bilingual message namespaces and ${checkedCalls} static translation calls.`);
 }
+
+await checkCopySources(process.cwd(), []);

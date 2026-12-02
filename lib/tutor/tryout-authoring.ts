@@ -1,3 +1,4 @@
+import { assessmentTitleEnSchema, resolveQuestionEnglish, type QuestionEnglish } from "@/lib/asesmen/english";
 import { and, eq, inArray } from "drizzle-orm";
 import type { db } from "@/db";
 import { aiQuestionBank, exams, questions, submissions } from "@/db/schema";
@@ -21,8 +22,8 @@ function settingsObject(value: unknown): Record<string, unknown> {
 }
 
 export function tryoutMetadataRevision(row: TryoutExam): string {
-  const { id, courseId, type, title, status, settings, openAt, closeAt, createdAt } = row;
-  return revisionOf({ id, courseId, type, title, status, settings, openAt, closeAt, createdAt });
+  const { id, courseId, type, title, titleEn, status, settings, openAt, closeAt, createdAt } = row;
+  return revisionOf({ id, courseId, type, title, ...(titleEn ? { titleEn } : {}), status, settings, openAt, closeAt, createdAt });
 }
 
 export function tryoutQuestionSetRevision(exam: TryoutExam, rows: readonly TryoutQuestionRow[]): string {
@@ -51,6 +52,7 @@ export function lockTryoutExam(tx: Transaction, legacyCourseId: string, id: stri
 export async function saveTryoutRecord(tx: Transaction, target: { id: string; legacyCourseId: string; previous: TryoutExam | null }, input: TryoutMetadata) {
   const fields = {
     title: input.title,
+    titleEn: assessmentTitleEnSchema.parse(input.titleEn),
     status: input.status,
     settings: {
       ...settingsObject(target.previous?.settings),
@@ -71,6 +73,8 @@ export async function saveTryoutRecord(tx: Transaction, target: { id: string; le
 export type TryoutQuestionFields = Pick<TryoutQuestionRow, "order"> & {
   type: QuestionType;
   prompt: string;
+  explanation?: string;
+  english?: QuestionEnglish | null;
   options?: string[];
   correctIndex?: number;
   correctIndices?: number[];
@@ -86,13 +90,19 @@ export async function saveTryoutQuestionRecord(tx: Transaction, target: { exam: 
     ? await tx.select().from(questions).where(withinExam).limit(1).for("update") : [];
   if (target.updating && !previous) throw new Error("TRYOUT_QUESTION_NOT_FOUND");
   const existing = settingsObject(previous?.content);
+  const display = {
+    prompt: input.prompt,
+    options: input.options ?? [],
+    explanation: input.explanation ?? existing.explanation,
+  };
+  const english = resolveQuestionEnglish(input.english, display, existing);
   const fields = {
     type: input.type,
     order: input.order,
     content: {
       ...existing,
-      prompt: input.prompt,
-      options: input.options ?? [],
+      ...display,
+      ...(english || existing.english !== undefined ? { english } : {}),
       correctIndex: input.correctIndex,
       correctIndices: input.correctIndices ?? [],
       acceptsImage: input.acceptsImage ?? (existing.acceptsImage === true),

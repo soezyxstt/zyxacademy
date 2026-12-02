@@ -6,7 +6,7 @@ import { z } from "zod";
 
 export const AUTHORING_MCP_BOOTSTRAP_PROTOCOL = 1;
 export const SUPPORTED_BOOTSTRAP_PROTOCOLS = [1] as const;
-export const RECOMMENDED_PLUGIN_VERSION = "0.6.0";
+export const RECOMMENDED_PLUGIN_VERSION = "0.8.0";
 export const MIN_COMPATIBLE_PLUGIN_VERSION = "0.2.0";
 
 export const AUTHORING_MCP_SKILLS = [
@@ -112,7 +112,7 @@ const PLAYBOOK_MODULE_ALLOWLIST: Record<AuthoringPlaybookModuleKey, PlaybookModu
     filename: "idea-workflow.md",
     title: "Idea Bundle V3 Workflow and Archive Contract",
     stage: "idea",
-    summary: "Tool sequence, idea-bundle.v3 manifest and 6 entity schemas, attribution placeholders, and staging rules.",
+    summary: "Idea V3 schemas, bilingual drafts, and stable-ID English revisions for V2 and V3.",
   },
   "idea/decomposition": {
     key: "idea/decomposition",
@@ -126,14 +126,14 @@ const PLAYBOOK_MODULE_ALLOWLIST: Record<AuthoringPlaybookModuleKey, PlaybookModu
     filename: "product-workflow.md",
     title: "Product Bundle Workflow and Archive Contract",
     stage: "product",
-    summary: "Artikel V5 and Diktat V4 authoring, stable-ID edits and chapter upgrades, standalone collections, and exact-revision review and publication.",
+    summary: "Bilingual Artikel V5 and Diktat V4 authoring, stable-ID edits and chapter upgrades, standalone collections, and exact-revision review and publication.",
   },
   "product/editorial": {
     key: "product/editorial",
     filename: "product-editorial.md",
     title: "Structured Article, Diktat, and Typed Visuals Editorial Guide",
     stage: "product",
-    summary: "Artikel V5 guided investigations, Indonesian peer-tutor prose, linked 3D/2D scenes, Diktat V4 print defaults, and exact-revision reader QA.",
+    summary: "Artikel V5 guided investigations, Indonesian and English peer-tutor prose, linked 3D/2D scenes, Diktat V4 print defaults, and exact-revision reader QA.",
   },
   "product/quality-rubric": {
     key: "product/quality-rubric",
@@ -161,7 +161,7 @@ const PLAYBOOK_MODULE_ALLOWLIST: Record<AuthoringPlaybookModuleKey, PlaybookModu
     filename: "quiz-workflow.md",
     title: "Question Bank V2, Modular Assessment, and Quiz Assembly Workflow",
     stage: "quiz",
-    summary: "Scoped Idea catalog search, question-bank-draft.v2 contract, quiz assembly, and fast modular quiz/tryout tools with Assessment UI-SDK.",
+    summary: "Scoped Idea catalog search, bilingual question-bank-draft.v2 contract, quiz assembly, and fast modular quiz/tryout tools with Assessment UI-SDK.",
   },
   "quiz/quality": {
     key: "quiz/quality",

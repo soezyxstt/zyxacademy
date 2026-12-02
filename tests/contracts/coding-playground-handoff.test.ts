@@ -46,6 +46,7 @@ function playgroundHarness(storage: Pick<Storage, "getItem">) {
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "next/navigation": { useSearchParams: () => ({ get: () => handoff }) },
     "@/components/navigation": { useHideMobileBottomNav: () => {} },
+    "@/lib/i18n/client": { useTranslations: () => () => "Memuat Playground..." },
     "./coding-workspace": { CodingWorkspace: "workspace" },
     "@/lib/coding/playground-handoff": { readPlaygroundHandoff },
   };

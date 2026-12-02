@@ -689,7 +689,8 @@
       "consistency_captain": "Consistency Captain"
     },
     "zyra_skin": "Zyra chat skin",
-    "zyra_avatar": "Zyra character"
+    "zyra_avatar": "Zyra character",
+    "unfollow": "Unfollow"
   },
   "gamificationUi": {
     "laurelFrame": "Laurel frame",
@@ -883,6 +884,7 @@
       "explaining": "Explaining",
       "apologizing": "Apologizing",
       "thumbsUp": "Thumbs up"
-    }
+    },
+    "rotateHelp": "3D mascot. Drag or press the arrow keys to rotate. Press Home to reset."
   }
 }

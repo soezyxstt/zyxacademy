@@ -4,6 +4,7 @@ import { CanvasSpecSchema, type CanvasSpec } from "@/lib/zyra/canvas/contracts";
 import { interactiveSceneSchema } from "./interactive-scene";
 import { interactiveDocumentSchema } from "./interactive-document";
 import { inspectPayloadSecurity } from "./visual-payload-security";
+import { englishVisualPresentationSchema, hasEnglishPresentation, localizeContentPresentation, validatePresentationNotation } from "./content-translations";
 
 export const constantFunctionSchema = z.object({
   kind: z.literal("constant"),
@@ -37,6 +38,7 @@ export const visualTableFallbackSchema = z
   .object({
     type: z.literal("table"),
     summary: z.string().trim().min(1),
+      translations: englishVisualPresentationSchema("summary"),
     headers: z.array(z.string().trim().min(1)).min(1),
     rows: z.array(z.array(z.union([z.string(), z.number().finite()]))).min(1),
   })
@@ -51,6 +53,7 @@ export const visualTextFallbackSchema = z.object({
   type: z.literal("text"),
   summary: z.string().trim().min(1),
   content: z.string().trim().min(1),
+  translations: englishVisualPresentationSchema("summary", "content"),
 }).strict();
 export type VisualTextFallback = z.infer<typeof visualTextFallbackSchema>;
 
@@ -88,6 +91,7 @@ export const epsilonDeltaGraphSpecSchema = z
     kind: z.literal("epsilon_delta_graph"),
     label: z.string().trim().min(1),
     description: z.string().trim().min(1),
+    translations: englishVisualPresentationSchema("label", "description"),
     bounds: visualNumericBoundsSchema,
     staticFallback: visualStaticFallbackSchema,
     limitPoint: z.number().finite(),
@@ -168,6 +172,7 @@ export const learningCanvasVisualSpecSchema = z
     kind: z.literal("learning_canvas"),
     label: z.string().trim().min(1),
     description: z.string().trim().min(1),
+    translations: englishVisualPresentationSchema("label", "description"),
     interactive: z.boolean().default(true),
     canvas: CanvasSpecSchema,
   })
@@ -198,6 +203,7 @@ export const learningUiVisualSpecSchema = z.object({
   label: z.string().trim().min(1).max(240),
   description: z.string().trim().min(1).max(2000),
   learningObjective: z.string().trim().min(1).max(1000),
+  translations: englishVisualPresentationSchema("label", "description", "learningObjective"),
   ui: safeLearningUiSpecSchema,
   staticFallback: visualStaticFallbackSchema,
 }).strict().superRefine((spec, ctx) => {
@@ -225,6 +231,7 @@ const geometryCoordinate = z.number().finite().min(-1e9).max(1e9);
 const geometryLabel = z.string().trim().min(1).max(240).optional();
 export const geometry2dVisualSpecSchema = z.object({
   id: geometryId, kind: z.literal("geometry_2d"), label: z.string().trim().min(1), description: z.string().trim().min(1),
+  translations: englishVisualPresentationSchema("label", "description"),
   interactive: z.literal(false).default(false), bounds: visualNumericBoundsSchema, staticFallback: visualStaticFallbackSchema,
   geometry: z.object({
     points: z.array(z.object({ id: geometryId, x: geometryCoordinate, y: geometryCoordinate, labelLatex: geometryLabel }).strict()).min(1).max(100),
@@ -278,6 +285,7 @@ export const sourceFigureVisualSpecSchema = z.object({
   id: geometryId, kind: z.literal("source_figure"), label: z.string().trim().min(1), description: z.string().trim().min(1),
   interactive: z.literal(false).default(false), assetId: z.string().regex(/^[a-f0-9]{64}$/), materialId: geometryId,
   sourceChecksum: z.string().regex(/^[a-f0-9]{64}$/), captionMarkdown: z.string().trim().min(1).optional(),
+  translations: englishVisualPresentationSchema("label", "description", "captionMarkdown"),
   staticFallback: visualStaticFallbackSchema,
 }).strict().superRefine((spec, ctx) => {
   if (!inspectPayloadSecurity(spec).safe || /!\[[^\]]*\]\(|<img[\s>]/i.test(JSON.stringify(spec))) ctx.addIssue({ code: "custom", message: "SOURCE_FIGURE_UNSAFE" });
@@ -288,7 +296,7 @@ export const interactiveSceneVisualSpecSchema = interactiveSceneSchema.superRefi
   if (!inspectPayloadSecurity(spec).safe || /https?:|data:|!?\[[^\]]*\]\([^)]*\)/i.test(JSON.stringify(spec))) ctx.addIssue({ code: "custom", message: "SCENE_UNSAFE" });
 });
 
-export const visualSpecSchema = z.discriminatedUnion("kind", [
+const canonicalVisualSpecSchema = z.discriminatedUnion("kind", [
   epsilonDeltaGraphSpecSchema,
   learningCanvasVisualSpecSchema,
   learningUiVisualSpecSchema,
@@ -297,4 +305,10 @@ export const visualSpecSchema = z.discriminatedUnion("kind", [
   interactiveSceneVisualSpecSchema,
   interactiveDocumentSchema,
 ]);
+export const visualSpecSchema = canonicalVisualSpecSchema.superRefine((visual, ctx) => {
+  if (!hasEnglishPresentation(visual)) return;
+  validatePresentationNotation(visual, ctx);
+  const localized = canonicalVisualSpecSchema.safeParse(localizeContentPresentation(visual, "en"));
+  if (!localized.success) ctx.addIssue({ code: "custom", message: "Invalid English visual presentation." });
+});
 export type VisualSpec = z.infer<typeof visualSpecSchema>;

@@ -80,7 +80,8 @@ export async function GET(request: NextRequest) {
       case "article": {
         if (!id) return reply({ error: "invalid" }, 400);
         const article = await getBlogArticle(admin.user.id, id);
-        const fields: Article = { id, slug: article.slug, title: article.title, content: article.content, summary: article.summary ?? "", category: article.category, status: article.status, thumbnailUrl: article.thumbnailUrl ?? "", tags: article.tags ?? [], author: "", revision: article.revision };
+        const fields: Article = { id, slug: article.slug, title: article.title, content: article.content, summary: article.summary ?? "", category: article.category, status: article.status, thumbnailUrl: article.thumbnailUrl ?? "", tags: article.tags ?? [], author: "", revision: article.revision,
+          ...(article.translations && { translations: article.translations }) };
         return reply(fields);
       }
       case "pricing": {

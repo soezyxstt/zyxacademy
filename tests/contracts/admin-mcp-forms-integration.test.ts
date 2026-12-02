@@ -90,6 +90,38 @@ test("summary omits identity and open answers, uses respondent denominator; CSV 
   expect(csv.data.nextOffset).toBe(1); expect(csv.data.csv).toContain("'=HYPERLINK");
   expect(csv.data.rowCount).toBe(1);
 });
+
+test("English display labels can be added to a form with submissions without changing answer identity", async () => {
+  const en = { title: "Registration", closedMessage: "Registration is closed", questions: {
+    "0": { title: "Name" },
+    "1": { title: "Schedule", options: { Sabtu: "Saturday" } },
+  } };
+  const input = {
+    id: form.id, expectedRevision: form.revision, requestKey: "translate-form-1",
+    definition: { ...definition, settings: form.settings, translations: { en } },
+  };
+  const translated = await commit("forms.update", input);
+  expect(translated.data.revision).not.toBe(form.revision);
+  expect(translated.data.settings).toEqual(form.settings);
+  expect(translated.data.questions).toEqual(form.questions);
+  expect(translated.data.translations).toEqual({ en });
+  const english = (await call("forms.preview", { id: form.id, locale: "en" })).data.form;
+  expect(english.title).toBe(en.title);
+  expect(english.settings.closedMessage).toBe(en.closedMessage);
+  expect(english.questions[0].title).toBe("Name");
+  expect(english.questions[1]).toMatchObject({ title: "Schedule", options: ["Sabtu", "Minggu"], optionLabels: { Sabtu: "Saturday" } });
+  expect((await call("forms.preview", { id: form.id })).data.form.questions).toEqual(form.questions);
+  const invalid = await commit("forms.update", { ...input, requestKey: "translate-form-invalid", expectedRevision: translated.data.revision,
+    definition: { ...input.definition, translations: { en: { questions: { "1": { options: { Saturday: "Saturday" } } } } } },
+  });
+  expect(invalid.error).toBe("INVALID_INPUT");
+  const previousClient = await commit("forms.update", { ...input, requestKey: "translate-form-legacy", expectedRevision: translated.data.revision,
+    definition: { ...definition, settings: form.settings },
+  });
+  expect(previousClient.data.translations).toEqual({ en });
+  const summary = (await call("forms.responses.summarize", { formId: form.id })).data;
+  expect(summary.questions[1]).toMatchObject({ denominator: 2, counts: { Sabtu: 2, Minggu: 1 } });
+});
 test("shortlink update/delete checks revision and audit, and creation retries preserve ID", async () => {
   const input = { requestKey: "shortlink-create", definition: { slug: "join", url: "https://example.test/join", title: "Join" } };
   const created = await commit("shortlinks.create", input); expect(created.ok).toBe(true);

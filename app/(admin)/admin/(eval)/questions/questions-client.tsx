@@ -1,5 +1,8 @@
 "use client";
 
+import { AssessmentQuestionEnglishFields, assessmentEnglishForEdit, assessmentEnglishForSave } from "@/components/course/assessment-english-fields";
+import { publicQuizOptionTexts } from "@/lib/asesmen/question-options";
+import type { QuestionEnglish } from "@/lib/asesmen/english";
 import { getAppScrollBehavior } from "@/components/appearance-preferences";
 import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
@@ -28,6 +31,7 @@ import { QuestionFilterField, QuestionFilterPopover } from "./question-filter-po
 import { QuestionBankToolbar } from "./question-bank-tabs";
 import { hasValidIdeaWeights } from "@/packages/native-parity/operations/evaluation-idea-links";
 import { IdeaAssignmentFields } from "./idea-assignment-fields";
+import { QuestionEnglishDialog } from "./question-english-dialog";
 
 type ReviewStatus = "generated" | "reviewed" | "published" | "flagged" | "retired";
 type Difficulty = "easy" | "medium" | "hard";
@@ -56,6 +60,8 @@ interface Question {
   correctIndices: unknown;
   acceptableAnswers?: unknown;
   explanation: string;
+  english?: QuestionEnglish | null;
+  englishRevision?: string;
   reviewStatus: ReviewStatus;
   useCount: number;
   createdAt: Date;
@@ -176,6 +182,7 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [editingQuestion, setEditingQuestion] = useState<Question | null>(null);
+  const [translatingQuestion, setTranslatingQuestion] = useState<Question | null>(null);
   const [deletingQuestion, setDeletingQuestion] = useState<Question | null>(null);
 
   // Create Form State
@@ -188,6 +195,7 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
   const [createCorrectIndices, setCreateCorrectIndices] = useState<number[]>([0]);
   const [createAcceptableAnswers, setCreateAcceptableAnswers] = useState("");
   const [createExplanation, setCreateExplanation] = useState("");
+  const [createEnglish, setCreateEnglish] = useState<QuestionEnglish>({});
   const [createDifficulty, setCreateDifficulty] = useState<Difficulty>("medium");
   const [createCognitiveLevel, setCreateCognitiveLevel] = useState<CognitiveLevel>("understand");
   const [createReasoningPattern, setCreateReasoningPattern] = useState("manual_authoring");
@@ -201,6 +209,7 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
   const [editCorrectIndices, setEditCorrectIndices] = useState<number[]>([0]);
   const [editAcceptableAnswers, setEditAcceptableAnswers] = useState("");
   const [editExplanation, setEditExplanation] = useState("");
+  const [editEnglish, setEditEnglish] = useState<QuestionEnglish>({});
   const [editDifficulty, setEditDifficulty] = useState<Difficulty>("medium");
   const [editCourseId, setEditCourseId] = useState(authoringCourses[0]?.id || "");
   const [editChapterId, setEditChapterId] = useState("");
@@ -299,6 +308,10 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
   }
 
   const handleStartEdit = (q: Question) => {
+    if (q.origin !== "zyx_original" && q.englishRevision) {
+      setTranslatingQuestion(q);
+      return;
+    }
     setEditingQuestion(q);
     setEditCourseId(canonicalCourseForLegacy(q.courseId));
     setEditChapterId(q.chapterId ?? "");
@@ -307,14 +320,14 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
     setEditReasoningPattern(q.reasoningPattern ?? "manual_authoring");
     setEditPrompt(q.prompt);
     setEditQuestionType((q.questionType as any) || "multiple_choice");
-    const opts = Array.isArray(q.options) ? [...q.options] : ["", "", "", "", ""];
-    while (opts.length < 4) opts.push("");
-    setEditOptions(opts.slice(0, 4));
+    const options = publicQuizOptionTexts(q.options);
+    setEditOptions(options.length > 0 ? options : ["", "", "", ""]);
     const correctIdxs = Array.isArray(q.correctIndices) ? q.correctIndices : [];
     setEditCorrectIndices(correctIdxs.length > 0 ? (correctIdxs as number[]) : [0]);
     const accAnswers = Array.isArray(q.acceptableAnswers) ? (q.acceptableAnswers as string[]) : [];
     setEditAcceptableAnswers(accAnswers.join(", "));
     setEditExplanation(q.explanation || "");
+    setEditEnglish(q.english ?? {});
     setEditDifficulty(q.difficulty);
     const tagsArr = Array.isArray(q.tags) ? q.tags : [];
     setEditTagsStr(tagsArr.join(", "));
@@ -344,6 +357,7 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
       setSubmittingCreate(true);
       const tags = createTagsStr.split(",").map((t) => t.trim()).filter(Boolean);
       const acceptableAnswers = createAcceptableAnswers.split(",").map((a) => a.trim()).filter(Boolean);
+      const english = assessmentEnglishForSave(createEnglish, createQuestionType === "multiple_choice" || createQuestionType === "multiple_choices" ? createOptions.length : 0);
 
       const res = await fetch("/api/admin/questions", {
         method: "POST",
@@ -358,6 +372,7 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
           correctIndices: createQuestionType === "short_answer" || createQuestionType === "essay" ? [] : createCorrectIndices,
           acceptableAnswers,
           explanation: createExplanation,
+          english,
           difficulty: createDifficulty,
           cognitiveLevel: createCognitiveLevel,
           reasoningPattern: createReasoningPattern,
@@ -387,6 +402,7 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
         correctIndices: createQuestionType === "short_answer" || createQuestionType === "essay" ? [] : createCorrectIndices,
         acceptableAnswers,
         explanation: createExplanation,
+        english,
         reviewStatus,
         useCount: 0,
         createdAt: new Date(),
@@ -408,6 +424,7 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
       setCreateIdeaLinks([]);
       setCreateAcceptableAnswers("");
       setCreateExplanation("");
+      setCreateEnglish({});
       setCreateTagsStr("");
     } catch {
       toast.error(t("createFailed"));
@@ -490,6 +507,7 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
       setSubmittingEdit(true);
       const tags = editTagsStr.split(",").map((t) => t.trim()).filter(Boolean);
       const acceptableAnswers = editAcceptableAnswers.split(",").map((a) => a.trim()).filter(Boolean);
+      const english = assessmentEnglishForEdit(editEnglish, editingQuestion.english, editQuestionType === "multiple_choice" || editQuestionType === "multiple_choices" ? editOptions.length : 0);
 
       const res = await fetch(`/api/admin/questions/${editingQuestion.id}`, {
         method: "PUT",
@@ -504,6 +522,7 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
           correctIndices: editQuestionType === "short_answer" || editQuestionType === "essay" ? [] : editCorrectIndices,
           acceptableAnswers,
           explanation: editExplanation,
+          english,
           difficulty: editDifficulty,
           cognitiveLevel: editCognitiveLevel,
           reasoningPattern: editReasoningPattern,
@@ -529,6 +548,7 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
                 correctIndices: editQuestionType === "short_answer" || editQuestionType === "essay" ? [] : editCorrectIndices,
                 acceptableAnswers,
                 explanation: editExplanation,
+                english: english === undefined ? item.english : english,
                 difficulty: editDifficulty,
                 tags,
                 reviewStatus,
@@ -705,7 +725,7 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
                 onClick={() => bulkUpdate(s)}
                 disabled={updating}
               >
-                Set {s}
+                {t(`bulkReviewAction.${s}`)}
               </Button>
             ))}
           </div>
@@ -731,7 +751,7 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
               )}
             </button>
             <span className="text-body-xs font-semibold text-muted-foreground">
-              Daftar soal ({total})
+              {t("questionListCount", { count: total })}
             </span>
           </div>
 
@@ -821,7 +841,7 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
               )}
             </button>
             <span className="text-body-xs font-semibold text-muted-foreground">
-              Daftar soal ({total})
+              {t("questionListCount", { count: total })}
             </span>
           </div>
 
@@ -934,6 +954,20 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
       </div>
 
       {/* CREATE DIALOG */}
+      {translatingQuestion?.englishRevision ? (
+        <QuestionEnglishDialog
+          question={{
+            id: translatingQuestion.id,
+            prompt: translatingQuestion.prompt,
+            options: publicQuizOptionTexts(translatingQuestion.options),
+            explanation: translatingQuestion.explanation,
+            english: translatingQuestion.english,
+            englishRevision: translatingQuestion.englishRevision,
+          }}
+          close={() => setTranslatingQuestion(null)}
+        />
+      ) : null}
+
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col p-0 overflow-hidden rounded-xl border border-border bg-popover shadow-xl">
           <DialogHeader className="p-4 border-b border-border/60 shrink-0">
@@ -1097,6 +1131,12 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
                   className="w-full rounded-lg border border-border/80 bg-background/50 p-3 hover:border-border focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/30 focus:outline-none transition-all font-sans text-body-sm font-medium"
                 />
               </div>
+
+              <AssessmentQuestionEnglishFields
+                value={createEnglish}
+                optionCount={createQuestionType === "multiple_choice" || createQuestionType === "multiple_choices" ? createOptions.length : 0}
+                onChange={setCreateEnglish}
+              />
 
               <div className="space-y-1.5">
                 <label className="text-body-sm font-semibold text-foreground">{t("tagsLabel")}</label>
@@ -1265,7 +1305,7 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
                 {editQuestionType === "essay" && (
                   <div className="border-t border-border pt-4 text-body-xs text-muted-foreground">
                     <p className="font-semibold text-foreground mb-1">{t("essayQuestion")}</p>
-                    Tuliskan rubrik atau kunci jawaban referensi pada kolom Penjelasan Solusi.
+                    {t("essayRubricHelp")}
                   </div>
                 )}
 
@@ -1279,6 +1319,12 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
                     className="w-full rounded-lg border border-border/80 bg-background/50 p-3 hover:border-border focus:border-brand-primary focus:ring-1 focus:ring-brand-primary/30 focus:outline-none transition-all font-sans text-body-sm font-medium"
                   />
                 </div>
+
+                <AssessmentQuestionEnglishFields
+                  value={editEnglish}
+                  optionCount={editQuestionType === "multiple_choice" || editQuestionType === "multiple_choices" ? editOptions.length : 0}
+                  onChange={setEditEnglish}
+                />
 
                 <div className="space-y-1.5">
                   <label className="text-body-sm font-semibold text-foreground">{t("tagsLabel")}</label>
@@ -1453,6 +1499,7 @@ function QuestionRow({
 }) {
   const t = useTranslations("adminEval.questionBank");
   const [expanded, setExpanded] = useState(false);
+  const englishTr = useTranslations("adminEval.assessmentEnglish");
   const isHistoricalReference = question.origin === "historical_reference";
   const options = Array.isArray(question.options) ? (question.options as string[]) : [];
   const correctIndices = Array.isArray(question.correctIndices)
@@ -1601,7 +1648,7 @@ function QuestionRow({
           ) : (
             <div className="flex gap-2 justify-end pt-3 border-t border-border/40">
               <Button size="sm" variant="outline" className="rounded-lg gap-1.5 cursor-pointer text-body-sm font-bold" onClick={() => onEdit(question)}>
-                <Edit2 className="size-3.5" /> {t("editQuestionAnswerKey")}
+                <Edit2 className="size-3.5" /> {question.origin === "zyx_original" ? t("editQuestionAnswerKey") : englishTr("edit")}
               </Button>
               <Button size="sm" variant="destructive" className="rounded-lg gap-1.5 cursor-pointer text-body-sm font-bold animate-colors" onClick={() => onDelete(question)}>
                 <Trash2 className="size-3.5" /> {t("deleteQuestion")}

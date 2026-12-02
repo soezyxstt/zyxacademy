@@ -184,6 +184,7 @@ export function StudyPathContent({ props, t }: { props: StudentScreenProps; t: T
     setPending(true);
     setFailed(false);
     const search = new URLSearchParams({ courseId });
+    if (locale) search.set("locale", locale);
     if (targetDays !== undefined) search.set("days", String(targetDays));
     try {
       const result = await readJson<StudyPathData>(request, `/api/student/study-path?${search}`, {
@@ -195,7 +196,7 @@ export function StudyPathContent({ props, t }: { props: StudentScreenProps; t: T
     } finally {
       if (!controller.signal.aborted) setPending(false);
     }
-  }, [courseId, request, session.userId]);
+  }, [courseId, locale, request, session.userId]);
   useEffect(() => { void load(); return () => current.current?.abort(); }, [load]);
 
   if (!value) {

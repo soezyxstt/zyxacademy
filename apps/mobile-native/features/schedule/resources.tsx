@@ -21,7 +21,16 @@ import { nativeTypography } from "../../typography";
 type ScheduleResource = NativeScheduleResources["resources"][number];
 type Theme = keyof typeof nativeColors;
 type Attempt = { document: DraftDocument; requestId: string };
-type Notice = { text: string; error: boolean };
+const noticeCopy = {
+  unavailable: ["Sesi tutorial ini tidak dapat diakses.", "This tutorial session is unavailable."],
+  readFailed: ["Rincian sesi belum termuat. Coba lagi.", "Could not load the session details. Try again."],
+  invalid: ["Periksa isian atau pilih berkas PDF, PNG, JPEG, atau WebP hingga 10 MB.", "Check your entries or choose a PDF, PNG, JPEG, or WebP file up to 10 MB."],
+  uncertain: ["Perubahan belum terkonfirmasi. Muat ulang rincian sesi.", "The change is unconfirmed. Reload the session details."],
+  failed: ["Tindakan belum selesai. Coba lagi.", "Could not complete the action. Try again."],
+  missingAttachment: ["Lampiran tidak tersedia.", "The attachment is unavailable."],
+  removed: ["Materi dihapus.", "Resource removed."],
+  saved: ["Perubahan tersimpan.", "Changes saved."],
+} as const;
 const styles = StyleSheet.create({
   stack: { gap: 8 },
   line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
@@ -54,7 +63,7 @@ export function ScheduleResources({ bookingId, role, theme, onUpdated }: {
   const [data, setData] = useState<NativeScheduleResources>();
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<Notice>();
+  const [notice, setNotice] = useState<keyof typeof noticeCopy>();
   const [refresh, setRefresh] = useState(0);
   const [needsRefresh, setNeedsRefresh] = useState(false);
   const [selected, setSelected] = useState<Attempt>();
@@ -112,9 +121,9 @@ export function ScheduleResources({ bookingId, role, theme, onUpdated }: {
         setData(undefined);
         setAttempt();
         setForm(undefined);
-        setNotice({ error: true, text: tr("Sesi tutorial ini tidak dapat diakses.", "This tutorial session is unavailable.") });
+        setNotice("unavailable");
       } else {
-        setNotice({ error: true, text: tr("Rincian sesi belum termuat. Coba lagi.", "Could not load the session details. Try again.") });
+        setNotice("readFailed");
       }
     }).finally(() => { if (!abort.signal.aborted) setLoading(false); });
     return () => abort.abort();
@@ -137,14 +146,14 @@ export function ScheduleResources({ bookingId, role, theme, onUpdated }: {
         setData(undefined);
         setAttempt();
         setForm(undefined);
-        setNotice({ error: true, text: tr("Sesi tutorial ini tidak dapat diakses.", "This tutorial session is unavailable.") });
+        setNotice("unavailable");
       } else if (status === 400 || status === 413 || status === 415) {
-        setNotice({ error: true, text: tr("Periksa isian atau pilih berkas PDF, PNG, JPEG, atau WebP hingga 10 MB.", "Check your entries or choose a PDF, PNG, JPEG, or WebP file up to 10 MB.") });
+        setNotice("invalid");
       } else if (unknownWrite) {
         setNeedsRefresh(true);
-        setNotice({ error: true, text: tr("Perubahan belum terkonfirmasi. Muat ulang rincian sesi.", "The change is unconfirmed. Reload the session details.") });
+        setNotice("uncertain");
       } else {
-        setNotice({ error: true, text: tr("Tindakan belum selesai. Coba lagi.", "Could not complete the action. Try again.") });
+        setNotice("failed");
       }
     } finally {
       if (activeOperation.current === controller) {
@@ -196,8 +205,7 @@ export function ScheduleResources({ bookingId, role, theme, onUpdated }: {
         if (!command) setAttempt();
         setForm(undefined);
         setRemove(undefined);
-        setNotice({ error: false, text: command?.action === "delete"
-          ? tr("Materi dihapus.", "Resource removed.") : tr("Perubahan tersimpan.", "Changes saved.") });
+        setNotice(command?.action === "delete" ? "removed" : "saved");
         setNeedsRefresh(true);
         setRefresh(value => value + 1);
         if (command?.action === "summary") onUpdated?.();
@@ -221,7 +229,7 @@ export function ScheduleResources({ bookingId, role, theme, onUpdated }: {
       if (result.status === "error") {
         const status = result.issue === "not-found" ? 404 : result.issue === "unauthorized" ? 403 : 503;
         if (status === 404 && bound() && verify.current) {
-          setNotice({ error: true, text: tr("Lampiran tidak tersedia.", "The attachment is unavailable.") });
+          setNotice("missingAttachment");
           return;
         }
         throw new ScheduleFailure(status);
@@ -239,9 +247,10 @@ export function ScheduleResources({ bookingId, role, theme, onUpdated }: {
 
   if (!path || !focused) return null;
 
+  const noticeIsError = notice !== "saved" && notice !== "removed";
   return <View style={styles.stack}>
-    {notice ? <Text accessibilityRole={notice.error ? "alert" : undefined} accessibilityLiveRegion="polite"
-      style={[nativeTypography.bodyRegular, { color: notice.error ? colors.destructive : colors.foreground }]}>{notice.text}</Text> : null}
+    {notice ? <Text accessibilityRole={noticeIsError ? "alert" : undefined} accessibilityLiveRegion="polite"
+      style={[nativeTypography.bodyRegular, { color: noticeIsError ? colors.destructive : colors.foreground }]}>{noticeCopy[notice][locale === "en" ? 1 : 0]}</Text> : null}
     {loading ? <Text accessibilityRole="progressbar" style={{ color: colors.foreground }}>{tr("Memuat rincian sesi…", "Loading session details…")}</Text> : null}
     {verified && !loading && (!data || needsRefresh) ? <View style={styles.line}>
       {button(tr("Muat ulang rincian", "Reload session details"), () => { setNotice(undefined); setRefresh(value => value + 1); }, busy)}

@@ -647,10 +647,10 @@
           </div>
           <div class="actions">
             <div class="lang-switch" role="group" aria-label="Bahasa">
-              <button type="button" class="lang-btn" id="lang-id" aria-pressed="true">
+              <button type="button" class="lang-btn" id="lang-id" aria-label="Bahasa Indonesia" lang="id" aria-pressed="true">
                 ID
               </button>
-              <button type="button" class="lang-btn" id="lang-en" aria-pressed="false">
+              <button type="button" class="lang-btn" id="lang-en" aria-label="English" lang="en" aria-pressed="false">
                 EN
               </button>
             </div>
@@ -731,7 +731,7 @@
             minUnit: "mnt",
             noContent: "Konten bacaan tidak tersedia di penyimpanan lokal.",
             savedCount: function (count, sizeText) {
-              return count + " materi, " + sizeText;
+              return formatNumber(count) + " materi, " + sizeText;
             },
           },
           en: {
@@ -752,14 +752,23 @@
             minUnit: "min",
             noContent: "Reading content is not available in local storage.",
             savedCount: function (count, sizeText) {
-              return count + (count === 1 ? " reading, " : " readings, ") + sizeText;
+              return formatNumber(count) + (count === 1 ? " reading, " : " readings, ") + sizeText;
             },
           },
         };
 
-        var currentLang = (navigator.language || "id").toLowerCase().startsWith("en")
-          ? "en"
-          : "id";
+        var currentLang = window.zyxOfflineShell?.locale(getTargetOrigin(), navigator.language) ||
+          ((navigator.language || "id").toLowerCase().startsWith("en") ? "en" : "id");
+        var localeGeneration = 0;
+        var libraryGeneration = 0;
+
+        function matchesLanguage(record) {
+          return window.zyxOfflineShell?.matchesLocale(record, getTargetOrigin(), currentLang) === true;
+        }
+
+        function formatNumber(value, precision) {
+          return new Intl.NumberFormat(currentLang, { maximumFractionDigits: precision || 0 }).format(value);
+        }
 
         var offlineIndicator = document.getElementById("offline-indicator");
         var titleEl = document.getElementById("title");
@@ -810,9 +819,9 @@
 
         function formatBytes(bytes) {
           var n = Number(bytes) || 0;
-          if (n < 1024) return n + " B";
-          if (n < 1024 * 1024) return Math.max(1, Math.round(n / 1024)) + " KB";
-          return (n / (1024 * 1024)).toFixed(1) + " MB";
+          if (n < 1024) return formatNumber(n) + " B";
+          if (n < 1024 * 1024) return formatNumber(Math.max(1, n / 1024)) + " KB";
+          return formatNumber(n / (1024 * 1024), 1) + " MB";
         }
 
         function getOfflineStorePlugin() {
@@ -1052,11 +1061,11 @@
           statusEl.textContent = "";
           var reachable = await probeServerReachable();
           if (!reachable) {
-            statusEl.textContent = t.stillOffline;
+            statusEl.textContent = COPY[currentLang].stillOffline;
             retryBtn.disabled = false;
             readerReconnectBtn.disabled = false;
             if (retryIcon) retryIcon.classList.remove("spin");
-            if (retryLabel) retryLabel.textContent = t.retry;
+            if (retryLabel) retryLabel.textContent = COPY[currentLang].retry;
             updateConnectionUI();
             if (onFailure) onFailure();
             return;
@@ -1148,6 +1157,7 @@
         }
 
         function openReadingView(reading) {
+          if (!matchesLanguage(reading)) return;
           window.dispatchEvent(new CustomEvent("zyx:offline-reader-opened", { detail: { key: reading.key, version: reading.contentVersion } }));
           activeReading = reading;
           var t = COPY[currentLang];
@@ -1155,7 +1165,7 @@
           if (reading.courseTitle) metaParts.push(reading.courseTitle);
           if (reading.chapterTitle) metaParts.push(reading.chapterTitle);
           if (reading.estimatedMinutes > 0) {
-            metaParts.push(reading.estimatedMinutes + " " + t.minUnit);
+            metaParts.push(formatNumber(reading.estimatedMinutes) + " " + t.minUnit);
           }
           readerMetaEl.textContent = metaParts.join(", ");
           readerMetaEl.classList.toggle("hidden", metaParts.length === 0);
@@ -1200,6 +1210,9 @@
           window.dispatchEvent(new Event("zyx:offline-reader-closed"));
           persistActiveReadingPosition();
           activeReading = null;
+          readerTitleEl.textContent = "";
+          readerMetaEl.textContent = "";
+          readerBodyEl.textContent = "";
           readerView.classList.add("hidden");
           homeView.classList.remove("hidden");
         }
@@ -1246,13 +1259,13 @@
 
               var titleSpan = document.createElement("span");
               titleSpan.className = "reading-title";
-              titleSpan.textContent = item.title || "Materi";
+              titleSpan.textContent = item.title || (currentLang === "en" ? "Material" : "Materi");
 
               var metaParts = [];
               if (item.courseTitle) metaParts.push(item.courseTitle);
               if (item.chapterTitle) metaParts.push(item.chapterTitle);
               if (item.estimatedMinutes > 0) {
-                metaParts.push(item.estimatedMinutes + " " + t.minUnit);
+                metaParts.push(formatNumber(item.estimatedMinutes) + " " + t.minUnit);
               }
               if (item.sizeBytes > 0) metaParts.push(formatBytes(item.sizeBytes));
 
@@ -1270,10 +1283,11 @@
                 var store = getOfflineStorePlugin();
                 if (!store || !store.getReading) return;
                 stayInLibrary = true;
+                var generation = localeGeneration;
                 store
                   .getReading({ key: item.key })
                   .then(function (res) {
-                    if (res && res.reading) {
+                    if (generation === localeGeneration && res && res.reading?.key === item.key) {
                       openReadingView(res.reading);
                     }
                   })
@@ -1306,6 +1320,7 @@
         }
 
         async function loadLibrary() {
+          var generation = ++libraryGeneration;
           var store = getOfflineStorePlugin();
           if (!store || !store.listReadings) {
             cachedItems = [];
@@ -1315,9 +1330,11 @@
           }
           try {
             var res = await store.listReadings();
-            cachedItems = Array.isArray(res && res.items) ? res.items : [];
-            cachedTotalBytes = Number(res && res.totalBytes) || 0;
+            if (generation !== libraryGeneration) return;
+            cachedItems = Array.isArray(res && res.items) ? res.items.filter(matchesLanguage) : [];
+            cachedTotalBytes = cachedItems.reduce(function (total, item) { return total + (Number(item.sizeBytes) || 0); }, 0);
           } catch {
+            if (generation !== libraryGeneration) return;
             cachedItems = [];
             cachedTotalBytes = 0;
           }
@@ -1332,6 +1349,14 @@
         }
 
         function renderLang(lang) {
+          var changed = currentLang !== lang;
+          if (changed) {
+            localeGeneration++;
+            libraryGeneration++;
+            cachedItems = [];
+            cachedTotalBytes = 0;
+            if (activeReading) closeReadingView();
+          }
           currentLang = lang;
           document.documentElement.lang = lang;
           document.getElementById("startup-label").textContent = lang === "id" ? "Menghubungkan..." : "Connecting...";
@@ -1350,13 +1375,16 @@
           langEnBtn.setAttribute("aria-pressed", String(lang === "en"));
           updateConnectionUI();
           renderLibrary();
+          if (changed) void loadLibrary();
         }
 
-        langIdBtn.addEventListener("click", function () {
+        langIdBtn.addEventListener("click", function (event) {
+          if (event.isTrusted) window.zyxOfflineShell?.selectLocale(getTargetOrigin(), "id");
           renderLang("id");
         });
 
-        langEnBtn.addEventListener("click", function () {
+        langEnBtn.addEventListener("click", function (event) {
+          if (event.isTrusted) window.zyxOfflineShell?.selectLocale(getTargetOrigin(), "en");
           renderLang("en");
         });
 
@@ -1379,9 +1407,10 @@
           if (!key || !store) return;
           stayInLibrary = true;
           persistActiveReadingPosition();
+          var generation = localeGeneration;
           void store.getReading({ key: key }).then(function (result) {
-            if (result && result.reading) openReadingView(result.reading);
-          });
+            if (generation === localeGeneration && result && result.reading?.key === key) openReadingView(result.reading);
+          }).catch(function () {});
         });
         function openOnlineApp(path) {
           window.location.replace(getTargetOrigin() + (path || "/"));

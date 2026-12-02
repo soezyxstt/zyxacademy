@@ -89,6 +89,7 @@ function Fixture({ scenario, initialPath, theme, locale, persistent }: { persist
   const isCatalogFixture = scenario === "catalog-parity";
   const messages = locale === "en" ? studentEn : studentId;
   const mobile = messages.mobile;
+  const backLabel = locale === "en" ? "Back" : "Kembali";
   const activeDestination = (Object.keys(fixtureDestinations) as (keyof typeof fixtureDestinations)[])
     .find(id => fixtureDestinations[id] === active.path.split("?")[0]);
 
@@ -128,7 +129,7 @@ function Fixture({ scenario, initialPath, theme, locale, persistent }: { persist
     {dashboardState && active.path === "/dashboard" && <MobileNavbar role="student" title={messages.routeTitles.dashboard}
       home={{ label: mobile.home }} includeSafeArea={false} onAction={() => {}} />}
     {stack.length > 1 && !courseBack && <View style={{ alignItems: "flex-start", paddingHorizontal: 12 }}>
-      <Button variant="ghost" accessibilityLabel="Kembali" testID="student.back" onPress={back}>Kembali</Button>
+      <Button variant="ghost" accessibilityLabel={backLabel} testID="student.back" onPress={back}>{backLabel}</Button>
     </View>}
     {refocusResults
       ? stack.map(entry => <View key={entry.id} style={{ flex: 1, display: entry.id === active.id ? "flex" : "none" }}>

@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
+
 import React, { useEffect, useId, useMemo, useState } from "react";
 import * as planck from "planck";
 import { useAppReducedMotion } from "@/components/appearance-preferences";
@@ -187,6 +189,7 @@ function simulatePlanckTrajectory(spec: KinematicsSimSpec): KinematicsFrame[] {
 }
 
 export function KinematicsSimViewer({ spec: rawSpec }: { spec: Record<string, unknown> }) {
+  const t = useTranslations("learning.physicsSimulation");
   const parsed = useMemo(() => kinematicsSimSpecSchema.safeParse(rawSpec), [rawSpec]);
   const spec = parsed.success ? parsed.data : null;
   const reduced = useAppReducedMotion();
@@ -225,7 +228,7 @@ export function KinematicsSimViewer({ spec: rawSpec }: { spec: Record<string, un
         data-assessment-visual-fallback="kinematics"
         className="border-l-2 border-border pl-3 py-1 text-body-xs text-muted-foreground"
       >
-        Spesifikasi simulasi kinematika belum lengkap untuk ditampilkan.
+        {t("kinematicsInvalid")}
       </div>
     );
   }
@@ -289,7 +292,7 @@ export function KinematicsSimViewer({ spec: rawSpec }: { spec: Record<string, un
       <svg
         viewBox={`0 0 ${SVG_W} ${SVG_H}`}
         role="img"
-        aria-label="Simulasi kinematika dan tumbukan 2D"
+        aria-label={t("kinematicsIllustration")}
         className="block h-auto w-full select-none"
       >
         <defs>

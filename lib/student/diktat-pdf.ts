@@ -1,5 +1,6 @@
 import { canAccessCourseContent, type CourseAccessResult } from "@/lib/student/course-access";
 import { extractStorageKey, isSafeKey, slugifySegment } from "@/lib/storage/keys";
+import type { DiktatPrintLanguage } from "@/lib/materials/diktat-print-presentation";
 
 export type DiktatPdfSource =
   | { kind: "storage"; key: string }
@@ -8,6 +9,14 @@ export type DiktatPdfSource =
 export type DiktatPdfChapterScope =
   | { kind: "canonical"; chapterIds: readonly (string | null | undefined)[] }
   | { kind: "legacy" | "canonical-exam"; chapterIds: readonly (string | null | undefined)[] };
+
+export function courseDiktatPdfPath(courseId: string, diktatId: string, download: boolean, language: DiktatPrintLanguage = "id") {
+  const params = new URLSearchParams();
+  if (download) params.set("download", "1");
+  if (language === "en") params.set("language", "en");
+  const query = params.toString();
+  return `/api/courses/${encodeURIComponent(courseId)}/diktats/${encodeURIComponent(diktatId)}/pdf${query ? `?${query}` : ""}`;
+}
 
 const EXTERNAL_FILE_HOSTS = new Set(["utfs.io", "uploadthing.com"]);
 
@@ -104,14 +113,16 @@ export function buildDiktatPdfResponse(
   bytes: Uint8Array,
   title: string,
   wantsDownload: boolean,
+  language?: DiktatPrintLanguage,
 ): Response {
   const disposition = wantsDownload ? "attachment" : "inline";
-  const filename = `${slugifySegment(title, "diktat")}.pdf`;
+  const filename = `${slugifySegment(title, "diktat")}${language === "en" ? "-en" : ""}.pdf`;
   return new Response(bytes as unknown as BodyInit, {
     headers: {
       "Content-Type": "application/pdf",
       "Content-Disposition": `${disposition}; filename="${filename}"`,
       "Cache-Control": "private, no-store",
+      ...(language !== undefined && { "Content-Language": language }),
     },
   });
 }

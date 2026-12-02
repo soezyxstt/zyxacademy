@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
+
 import { getMyZyraAppearance } from "@/app/(student)/profile/edit/zyra-appearance-action";
 import { TutorAppearanceContext } from "./tutor-message-frame";
 import * as React from "react";
@@ -79,6 +81,7 @@ function preloadTutorDrawer() {
 }
 
 export function TutorProvider({ children }: { children: React.ReactNode }) {
+  const t = useTranslations("zyra.inlineExplanation");
   const realPathname = usePathname();
   const tour = useOnboardingTour();
   const experience = useStudentExperience();
@@ -290,13 +293,13 @@ export function TutorProvider({ children }: { children: React.ReactNode }) {
               onPointerEnter={preloadTutorDrawer}
               onPointerDown={preloadTutorDrawer}
               onFocus={preloadTutorDrawer}
-              aria-label="Tanya Zyra"
-              title="Tanya Zyra"
+              aria-label={t("ask")}
+              title={t("ask")}
               className="group fixed bottom-6 right-6 z-40 flex size-14 items-center justify-center rounded-full bg-brand-primary text-primary-foreground shadow-lg shadow-brand-primary/30 transition-all hover:scale-105 hover:bg-brand-primary/95 active:scale-95 md:bottom-8 md:right-8"
             >
               <MessageSquareText className="size-6 transition-transform duration-150 group-hover:scale-105" />
               <span className="pointer-events-none absolute right-full mr-3 hidden whitespace-nowrap rounded-lg bg-foreground px-2.5 py-1.5 text-body-xs font-semibold text-background opacity-0 shadow-md transition-opacity group-hover:opacity-100 md:block">
-                Tanya Zyra
+                {t("ask")}
               </span>
             </Button>
           ))}

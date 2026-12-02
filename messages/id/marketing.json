@@ -719,6 +719,24 @@
       "nextProducts": "Produk berikutnya",
       "previousPage": "Halaman sebelumnya",
       "nextPage": "Halaman berikutnya"
+    },
+    "controls": {
+      "resetScheduleFailed": "Data jadwal belum dapat dihapus. Periksa penyimpanan browser, lalu coba lagi.",
+      "flashcardStorageError": "Progres flashcard belum tersimpan. Periksa izin dan ruang penyimpanan browser.",
+      "storageReadFailed": "Penyimpanan browser tidak dapat dibaca. Izinkan akses penyimpanan, lalu muat ulang.",
+      "storageWriteFailed": "Perubahan belum tersimpan. Periksa penyimpanan browser, lalu coba lagi.",
+      "resultTitle": "Latihan {chapter}",
+      "practiceTryout": "Tryout latihan",
+      "quizTitle": "Kuis",
+      "readingTag": "Dokumen",
+      "quizTag": "Kuis",
+      "scheduleTag": "Jadwal",
+      "completed": "{percent, number}% selesai",
+      "availableQuizzes": "{count, number} kuis tersedia",
+      "availableSchedule": "Lihat jadwal dan slot yang tersedia",
+      "dueFlashcards": "{count, number} flashcard perlu diulas",
+      "reviewNow": "Ulas sekarang",
+      "petTitle": "Peliharaan"
     }
   },
   "testimonial": {
@@ -993,5 +1011,48 @@
     "submitSuccess": "Tanggapan berhasil disimpan.",
     "submitFailed": "Formulir gagal dikirim.",
     "networkError": "Terjadi kesalahan jaringan."
+  },
+  "graph": {
+    "coefficient": "Ubah koefisien a pada grafik kuadrat",
+    "functionLabel": "Grafik fungsi {expression}"
+  },
+  "formsPlayground": {
+    "title": "Uji komponen formulir Zyx",
+    "register": "Daftar profil",
+    "name": "Nama lengkap",
+    "nameHint": "Gunakan nama resmi pada profil mahasiswa.",
+    "namePlaceholder": "Misalnya Adi Haditya Nursyam",
+    "email": "Alamat email",
+    "age": "Usia",
+    "password": "Kata sandi",
+    "passwordPlaceholder": "Masukkan kata sandi",
+    "passwordHint": "Minimal 8 karakter.",
+    "course": "Mata kuliah",
+    "coursePlaceholder": "Pilih mata kuliah",
+    "assignment": "Unggah tugas",
+    "assignmentHint": "Format yang diterima: PDF atau PNG.",
+    "terms": "Setuju dengan ketentuan <brand>Zyx Academy</brand>",
+    "registering": "Mendaftarkan…",
+    "submit": "Daftar",
+    "reset": "Reset formulir",
+    "inspector": "Inspektur komponen",
+    "triggerErrors": "Tampilkan kesalahan validasi",
+    "values": "Nilai saat ini (state)",
+    "errors": "Kesalahan validasi (errors)",
+    "noErrors": "// Tidak ada kesalahan",
+    "nameRequired": "Nama lengkap wajib diisi.",
+    "nameTooShort": "Nama lengkap minimal 3 karakter.",
+    "emailRequired": "Alamat email wajib diisi.",
+    "emailInvalid": "Masukkan alamat email yang valid.",
+    "passwordRequired": "Kata sandi wajib diisi.",
+    "passwordTooShort": "Kata sandi minimal 8 karakter.",
+    "ageRequired": "Usia wajib diisi.",
+    "ageInvalid": "Usia harus antara 15 dan 100 tahun.",
+    "courseRequired": "Pilih mata kuliah.",
+    "filesRequired": "Unggah minimal 1 dokumen.",
+    "termsRequired": "Setujui ketentuan untuk melanjutkan.",
+    "validationFailed": "Periksa kolom yang ditandai.",
+    "success": "Profil berhasil didaftarkan.",
+    "mockErrors": "Kesalahan validasi ditampilkan."
   }
 }

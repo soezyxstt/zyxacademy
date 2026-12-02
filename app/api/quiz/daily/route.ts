@@ -1,3 +1,6 @@
+import { localizeAssessmentQuestion } from "@/lib/asesmen/english";
+import type { Locale } from "@/lib/i18n/locale";
+import { getAppLocale } from "@/lib/i18n/server";
 import { canAccessStudentQuizTemplate, validatedQuizScope } from "@/lib/quiz/student-access";
 import { freeQuizQuestionScope } from "@/lib/quiz/question-scope";
 /**
@@ -140,6 +143,7 @@ type ServerQuestion = {
   correctIndices: unknown;
   acceptableAnswers: string[] | null;
   explanation: string;
+  english: typeof aiQuestionBank.$inferSelect.english;
 };
 
 const questionSelect = {
@@ -157,6 +161,7 @@ const questionSelect = {
   correctIndices: aiQuestionBank.correctIndices,
   acceptableAnswers: aiQuestionBank.acceptableAnswers,
   explanation: aiQuestionBank.explanation,
+  english: aiQuestionBank.english,
 } as const;
 
 async function expandChapterScope(access: CourseAccessResult, requested: readonly string[]): Promise<string[]> {
@@ -351,7 +356,8 @@ async function selectDailyQuestions(
   return selected.slice(0, count).sort(() => Math.random() - 0.5);
 }
 
-function clientQuestion(question: ServerQuestion) {
+function clientQuestion(raw: ServerQuestion, locale: Locale) {
+  const question = localizeAssessmentQuestion(raw, locale);
   return {
     id: question.id,
     origin: question.origin,
@@ -430,8 +436,9 @@ export async function GET() {
   const { template, resolved } = selected;
   const questions = await selectDailyQuestions(template, resolved.rules, resolved.chapterIds, resolved.access);
   const questionIds = questions.map((question) => question.id);
+  const locale = await getAppLocale();
   return NextResponse.json({
-    questions: questions.map(clientQuestion),
+    questions: questions.map((question) => clientQuestion(question, locale)),
     questionIds,
     templateId: template.id,
     ...(resolved.access.tier === "free" && questionIds.length > 0
@@ -525,6 +532,7 @@ export async function POST(req: NextRequest) {
       correct_indices: question.correctIndices,
       acceptable_answers: question.acceptableAnswers,
       explanation: question.explanation,
+      ...(question.english ? { english: question.english } : {}),
       ...(provenance ? { gamificationProvenance: provenance } : {}),
     };
   });

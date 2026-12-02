@@ -20,7 +20,11 @@ import {
   conceptLocalizations,
 } from "@/db/schema";
 import { eq, and, inArray } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locale";
 import { resolveStudentCourse } from "@/lib/student/course-catalog";
+import { studyText } from "@/lib/study/presentation";
+import type { Idea } from "@/lib/ide/contracts";
 import { getCanonicalPublishedArticlesForCourse } from "@/lib/articles/structured-repository";
 
 export interface StudyPathStep {
@@ -48,7 +52,7 @@ export function toConciseConceptName(statement: string, displayName?: string | n
   const words = trimmed.split(/\s+/);
   if (words.length <= 5 && trimmed.length <= 40) return trimmed;
 
-  const defMatch = trimmed.match(/^([^.,;:\n]+?)\s+(?:adalah|merupakan|didefinisikan sebagai|dapat dihitung dengan|digunakan untuk|menyatakan bahwa|menyatakan|menjelaskan bahwa|menjelaskan)\b/i);
+  const defMatch = trimmed.match(/^([^.,;:\n]+?)\s+(?:adalah|merupakan|didefinisikan sebagai|dapat dihitung dengan|digunakan untuk|menyatakan bahwa|menyatakan|menjelaskan bahwa|menjelaskan|is|are|means|describes)\b/i);
   if (defMatch && defMatch[1].trim().length >= 3 && defMatch[1].trim().length <= 50) {
     return defMatch[1].trim();
   }
@@ -64,8 +68,17 @@ export function toConciseConceptName(statement: string, displayName?: string | n
 type CanonicalIdea = { id: string; name: string; conceptDisplayName: string | null; chapterId: string; chapterOrder: number; chapterTitle: string; code: string; score: number | null; confidence: number | null };
 type CanonicalRelation = { sourceIdeaId: string; targetIdeaId: string };
 
+function presentCanonicalIdeaName(idea: Pick<CanonicalIdea, "name" | "conceptDisplayName"> & {
+  englishConceptName: string | null; translations: Idea["translations"] | null;
+}, locale: Locale): string {
+  if (locale === "en" && (idea.englishConceptName || idea.translations?.en.canonicalStatement)) {
+    return toConciseConceptName(studyText(locale, idea.name, idea.translations, "canonicalStatement"), idea.englishConceptName);
+  }
+  return toConciseConceptName(idea.name, idea.conceptDisplayName);
+}
+
 /** Shared ordering and prerequisites for canonical study path projections. */
-export function orderCanonicalIdeas(ideas: CanonicalIdea[], relations: CanonicalRelation[]) {
+export function orderCanonicalIdeas<T extends CanonicalIdea>(ideas: T[], relations: CanonicalRelation[]) {
   const byId = new Map(ideas.map((idea) => [idea.id, idea]));
   const incoming = new Map(ideas.map((idea) => [idea.id, 0]));
   const outgoing = new Map(ideas.map((idea) => [idea.id, [] as string[]]));
@@ -101,7 +114,7 @@ export function orderCanonicalIdeas(ideas: CanonicalIdea[], relations: Canonical
   return { byId, prerequisites, orderedIds };
 }
 
-export function selectCanonicalLearningSteps(ideas: CanonicalIdea[], relations: CanonicalRelation[]) {
+export function selectCanonicalLearningSteps<T extends CanonicalIdea>(ideas: T[], relations: CanonicalRelation[]) {
   const { byId, prerequisites, orderedIds } = orderCanonicalIdeas(ideas, relations);
   const seen = new Set<string>();
   return orderedIds.flatMap((id) => {
@@ -119,25 +132,30 @@ export function selectCanonicalLearningSteps(ideas: CanonicalIdea[], relations: 
     const locked = prerequisiteIds.some((prerequisiteId) => (byId.get(prerequisiteId)?.score ?? 0) < 40);
     const status: StudyPathStep["status"] = score >= 70 && (current.confidence ?? 0) >= 50
       ? "mastered" : locked ? "locked" : current.score === null ? "available" : "in_progress";
-    return [{ current, conciseName, prerequisiteNames, score, status }];
+    return [{ current, conciseName, prerequisiteIds, prerequisiteNames, score, status }];
   });
 }
 
 async function computeCanonicalStudyPath(
   studentId: string,
   courseId: string,
+  locale: Locale = DEFAULT_LOCALE,
 ): Promise<StudyPathStep[] | null> {
   const course = await resolveStudentCourse(courseId);
   if (!course?.canonicalId) return null;
 
+  const englishNames = alias(conceptLocalizations, "study_path_english_names");
   const ideas = await db
     .select({
       id: ide.id,
       name: ide.canonicalStatement,
+      translations: ide.translations,
       conceptDisplayName: conceptLocalizations.displayName,
+      englishConceptName: englishNames.displayName,
       chapterId: ide.babId,
       chapterOrder: bab.orderIndex,
       chapterTitle: bab.title,
+      chapterTranslations: bab.translations,
       code: ide.code,
       score: pemahamanIde.skor,
       confidence: pemahamanIde.keyakinan,
@@ -149,6 +167,7 @@ async function computeCanonicalStudyPath(
       conceptLocalizations,
       and(eq(conceptLocalizations.conceptId, concepts.id), eq(conceptLocalizations.lang, "id"))
     )
+    .leftJoin(englishNames, and(eq(englishNames.conceptId, concepts.id), eq(englishNames.lang, "en")))
     .leftJoin(
       pemahamanIde,
       and(eq(pemahamanIde.ideId, ide.id), eq(pemahamanIde.penggunaId, studentId)),
@@ -191,6 +210,10 @@ async function computeCanonicalStudyPath(
   ]);
 
   const selected = selectCanonicalLearningSteps(ideas, relations);
+  const presentation = new Map(ideas.map(idea => [idea.id, {
+    name: presentCanonicalIdeaName(idea, locale),
+    chapterTitle: studyText(locale, idea.chapterTitle, idea.chapterTranslations, "title"),
+  }]));
 
   const articleByChapter = new Map<string, (typeof articles)[number]>();
   for (const article of articles) {
@@ -200,24 +223,25 @@ async function computeCanonicalStudyPath(
   for (const link of cardLinks) cardCountByIdea.set(link.ideaId, (cardCountByIdea.get(link.ideaId) ?? 0) + 1);
 
   const steps: StudyPathStep[] = [];
-  for (const { current, conciseName, prerequisiteNames, score, status } of selected) {
+  for (const { current, prerequisiteIds, score, status } of selected) {
     const article = articleByChapter.get(current.chapterId);
     const flashcardCount = cardCountByIdea.get(current.id) ?? 0;
+    const { name, chapterTitle } = presentation.get(current.id)!;
 
     steps.push({
       stepId: current.id,
       ideaId: current.id,
       chapterId: current.chapterId,
-      chapterTitle: current.chapterTitle,
+      chapterTitle,
       chapterOrder: current.chapterOrder,
-      conceptName: conciseName,
+      conceptName: name,
       status,
       actions: {
         moduleHref: article ? `/courses/${courseId}/material/${article.id}` : undefined,
         flashcardCount: flashcardCount || undefined,
       },
       estimatedMinutes: Math.max(5, (article?.totalEstimatedReadingMinutes ?? 0) + Math.ceil(flashcardCount * 0.5)),
-      prerequisites: prerequisiteNames,
+      prerequisites: prerequisiteIds.map(id => presentation.get(id)!.name),
       masteryScore: score,
       priorityReason: status === "mastered" ? "Sudah dikuasai" : status === "locked" ? "Selesaikan prasyarat" : current.score === null ? "Mulai konsep baru" : score < 40 ? "Perkuat dasar" : "Lanjutkan latihan",
     });
@@ -226,18 +250,21 @@ async function computeCanonicalStudyPath(
   return steps;
 }
 
-export async function getNextConceptsForCourses(studentId: string, courseIds: readonly string[]): Promise<Record<string, string>> {
+export async function getNextConceptsForCourses(studentId: string, courseIds: readonly string[], locale: Locale = DEFAULT_LOCALE): Promise<Record<string, string>> {
   const resolved = await Promise.all(courseIds.map(async (id) => ({ id, course: await resolveStudentCourse(id) })));
   const canonicalIds = [...new Set(resolved.flatMap(({ course }) => course?.canonicalId ? [course.canonicalId] : []))];
+  const englishNames = alias(conceptLocalizations, "next_concept_english_names");
   const chunks = <T,>(values: T[]) => Array.from({ length: Math.ceil(values.length / 400) }, (_, i) => values.slice(i * 400, (i + 1) * 400));
   const ideas = (await Promise.all(chunks(canonicalIds).map((ids) => db.select({
     courseId: ide.mataKuliahId, id: ide.id, name: ide.canonicalStatement,
+    translations: ide.translations, englishConceptName: englishNames.displayName,
     conceptDisplayName: conceptLocalizations.displayName, chapterId: ide.babId,
     chapterOrder: bab.orderIndex, chapterTitle: bab.title, code: ide.code,
     score: pemahamanIde.skor, confidence: pemahamanIde.keyakinan,
   }).from(ide).innerJoin(bab, eq(ide.babId, bab.id))
     .leftJoin(concepts, eq(ide.conceptId, concepts.id))
     .leftJoin(conceptLocalizations, and(eq(conceptLocalizations.conceptId, concepts.id), eq(conceptLocalizations.lang, "id")))
+    .leftJoin(englishNames, and(eq(englishNames.conceptId, concepts.id), eq(englishNames.lang, "en")))
     .leftJoin(pemahamanIde, and(eq(pemahamanIde.ideId, ide.id), eq(pemahamanIde.penggunaId, studentId)))
     .where(and(inArray(ide.mataKuliahId, ids), eq(ide.status, "published"), eq(bab.status, "active")))))).flat();
   const ideaIds = ideas.map((idea) => idea.id);
@@ -248,7 +275,9 @@ export async function getNextConceptsForCourses(studentId: string, courseIds: re
   const result: Record<string, string> = {};
   await Promise.all(resolved.map(async ({ id, course }) => {
     const courseIdeas = ideas.filter((idea) => idea.courseId === course?.canonicalId);
-    const steps = courseIdeas.length ? selectCanonicalLearningSteps(courseIdeas, relations).map((step) => ({ status: step.status, conceptName: step.conciseName })) : await getOrComputeStudyPath(studentId, id);
+    const steps = courseIdeas.length ? selectCanonicalLearningSteps(courseIdeas, relations).map((step) => ({
+      status: step.status, conceptName: presentCanonicalIdeaName(step.current, locale),
+    })) : await getOrComputeStudyPath(studentId, id, locale);
     const active = steps.find((step) => step.status === "available" || step.status === "in_progress");
     if (active) result[id] = active.conceptName;
   }));
@@ -713,12 +742,21 @@ export async function recomputeStudyPath(studentId: string, courseId: string): P
   return steps;
 }
 
-/**
- * Gets the student's study path from the cache, or computes it if missing.
- */
-export async function getOrComputeStudyPath(studentId: string, courseId: string): Promise<StudyPathStep[]> {
-  const canonicalPath = await computeCanonicalStudyPath(studentId, courseId);
-  if (canonicalPath) return canonicalPath;
+const englishPriorityReasons = new Map([
+  ["Sudah dikuasai", "Already mastered"],
+  ["Selesaikan prasyarat", "Complete the prerequisites"],
+  ["Mulai konsep baru", "Start a new concept"],
+  ["Perkuat dasar", "Strengthen the fundamentals"],
+  ["Lanjutkan latihan", "Continue practicing"],
+]);
+
+/** Gets the student's study path from the cache, or computes it if missing. */
+export async function getOrComputeStudyPath(studentId: string, courseId: string, locale: Locale = DEFAULT_LOCALE): Promise<StudyPathStep[]> {
+  const present = (steps: StudyPathStep[]) => locale === "en" ? steps.map(step => ({
+    ...step, priorityReason: englishPriorityReasons.get(step.priorityReason) ?? step.priorityReason,
+  })) : steps;
+  const canonicalPath = await computeCanonicalStudyPath(studentId, courseId, locale);
+  if (canonicalPath) return present(canonicalPath);
 
   const [existing] = await db
     .select()
@@ -734,12 +772,11 @@ export async function getOrComputeStudyPath(studentId: string, courseId: string)
   if (existing) {
     const cached = existing.pathJson as Partial<StudyPathStep>[];
     if (cached.every((step) => typeof step.stepId === "string" && typeof step.chapterId === "string")) {
-      return cached as StudyPathStep[];
+      return present(cached as StudyPathStep[]);
     }
-    return recomputeStudyPath(studentId, courseId);
   }
 
-  return recomputeStudyPath(studentId, courseId);
+  return present(await recomputeStudyPath(studentId, courseId));
 }
 
 // ─── AI Study Planner: deadline-driven day buckets ──────────────────────────

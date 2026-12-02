@@ -95,7 +95,8 @@ export function AdminVideoDialog({
   onOpenCreatePlaylist,
   onSuccess,
 }: AdminVideoDialogProps) {
-  const t = useTranslations("adminMedia");
+  const t = useTranslations("studentCourse.videoDialog");
+  const courseVideos = useTranslations("studentCourse.courseVideos");
   const isEditing = Boolean(video);
 
   // Mode: "youtube" or "upload"
@@ -217,7 +218,7 @@ export function AdminVideoDialog({
   // Handle Video File selection for Upload mode
   async function handleVideoSelect(file: File) {
     if (file.size > MAX_VIDEO_SIZE_BYTES) {
-      toast.error("Ukuran berkas video melebihi batas maksimal 100 MB.");
+      toast.error(t("videoTooLarge"));
       return;
     }
 
@@ -264,7 +265,7 @@ export function AdminVideoDialog({
 
     vid.onerror = () => {
       setIsGeneratingFrames(false);
-      toast.error("Gagal membaca berkas video. Pastikan format video didukung.");
+      toast.error(t("readVideoFailed"));
     };
   }
 
@@ -296,7 +297,7 @@ export function AdminVideoDialog({
         setSelectedThumbnailBlob(frame.blob);
         setThumbnailPreviewUrl(frame.dataUrl);
         setCustomThumbnailFile(null);
-        toast.success("Frame video berhasil dipilih sebagai thumbnail.");
+        toast.success(t("frameSelected"));
       }
     });
   }
@@ -316,7 +317,7 @@ export function AdminVideoDialog({
   async function handleFetchMetadata() {
     const videoId = extractYouTubeVideoId(youtubeUrl);
     if (!videoId) {
-      toast.error("Masukkan tautan YouTube yang valid terlebih dahulu.");
+      toast.error(t("validUrlRequired"));
       return;
     }
 
@@ -333,12 +334,12 @@ export function AdminVideoDialog({
         if (res.thumbnailUrl && !customThumbnailFile) {
           setThumbnailPreviewUrl(res.thumbnailUrl);
         }
-        toast.success("Informasi video YouTube berhasil dimuat.");
+        toast.success(t("metadataLoaded"));
       } else {
-        toast.error(t("videoDialog.errors.fetchMetadata"));
+        toast.error(t("metadataFailed"));
       }
     } catch {
-      toast.error("Terjadi kendala saat menghubungi layanan YouTube.");
+      toast.error(t("youtubeUnavailable"));
     } finally {
       setFetchingMeta(false);
     }
@@ -347,7 +348,7 @@ export function AdminVideoDialog({
   // Handle custom image thumbnail selection
   function handleCustomThumbnailSelect(file: File) {
     if (file.size > 5 * 1024 * 1024) {
-      toast.error("Ukuran berkas thumbnail maksimal 5 MB.");
+      toast.error(t("thumbnailTooLarge"));
       return;
     }
     setCustomThumbnailFile(file);
@@ -363,7 +364,7 @@ export function AdminVideoDialog({
       setCustomThumbnailFile(null);
       setSelectedThumbnailBlob(null);
       setThumbnailPreviewUrl(defaultThumb);
-      toast.success("Thumbnail dikembalikan ke gambar bawaan YouTube.");
+      toast.success(t("thumbnailRestored"));
     }
   }
 
@@ -373,12 +374,12 @@ export function AdminVideoDialog({
 
     const cleanTitle = title.trim();
     if (!cleanTitle) {
-      toast.error("Judul video wajib diisi.");
+      toast.error(t("titleRequired"));
       return;
     }
 
     if (!playlistId) {
-      toast.error("Silakan pilih playlist terlebih dahulu.");
+      toast.error(t("playlistRequired"));
       return;
     }
 
@@ -393,7 +394,7 @@ export function AdminVideoDialog({
         // Mode 1: YouTube
         const videoId = extractYouTubeVideoId(youtubeUrl);
         if (!videoId) {
-          toast.error("Tautan YouTube tidak valid. Pastikan tautan lengkap dimasukkan.");
+          toast.error(t("validUrlRequired"));
           setSaving(false);
           return;
         }
@@ -412,7 +413,7 @@ export function AdminVideoDialog({
       } else {
         // Mode 2: File Upload
         if (!video && !videoFile) {
-          toast.error("Silakan pilih berkas video yang ingin diunggah.");
+          toast.error(t("videoRequired"));
           setSaving(false);
           return;
         }
@@ -461,14 +462,14 @@ export function AdminVideoDialog({
       });
 
       if (res.success) {
-        toast.success(isEditing ? "Video berhasil diperbarui." : "Video berhasil ditambahkan.");
+        toast.success(isEditing ? t("updated") : t("added"));
         onOpenChange(false);
         onSuccess?.();
       } else {
-        toast.error(t("videoDialog.errors.save"));
+        toast.error(t("saveFailed"));
       }
     } catch {
-      toast.error(t("videoDialog.errors.save"));
+      toast.error(t("saveFailed"));
     } finally {
       setSaving(false);
       setUploadPercent(null);
@@ -485,10 +486,10 @@ export function AdminVideoDialog({
         <DialogHeader>
           <DialogTitle className="font-heading text-body-base font-bold flex items-center gap-2">
             <Film className="size-5 text-brand-primary" />
-            <span>{isEditing ? "Edit Video Pembelajaran" : "Tambah Video Pembelajaran"}</span>
+            <span>{isEditing ? t("editTitle") : t("addTitle")}</span>
           </DialogTitle>
           <DialogDescription className="text-body-xs text-muted-foreground">
-            Tambahkan materi video dengan menaruh tautan YouTube atau mengunggah berkas video langsung ke penyimpanan Zyx.
+            {t("sourceDescription")}
           </DialogDescription>
         </DialogHeader>
 
@@ -505,14 +506,14 @@ export function AdminVideoDialog({
               className="flex items-center gap-1.5 text-body-sm font-semibold"
             >
               <FaYoutube className="size-4 text-red-600" />
-              <span>Tautan YouTube</span>
+              <span>{t("youtubeLink")}</span>
             </TabsTrigger>
             <TabsTrigger
               value="upload"
               className="flex items-center gap-1.5 text-body-sm font-semibold"
             >
               <Upload className="size-4" />
-              <span>Unggah Berkas</span>
+              <span>{t("uploadFile")}</span>
             </TabsTrigger>
           </TabsList>
 
@@ -521,14 +522,14 @@ export function AdminVideoDialog({
             <TabsContent value="youtube" className="space-y-4 m-0">
               <div className="space-y-1.5">
                 <Label htmlFor="youtube-url" className="text-body-sm font-semibold">
-                  Tautan Video YouTube <span className="text-destructive">*</span>
+                  {t("youtubeVideoLink")} <span className="text-destructive">*</span>
                 </Label>
                 <div className="flex gap-2">
                   <div className="relative flex-1">
                     <FaYoutube className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
                     <Input
                       id="youtube-url"
-                      placeholder="https://www.youtube.com/watch?v=... atau https://youtu.be/..."
+                      placeholder={t("youtubePlaceholder")}
                       value={youtubeUrl}
                       onChange={(e) => handleUrlChange(e.target.value)}
                       className="pl-9 text-body-sm font-mono"
@@ -548,11 +549,11 @@ export function AdminVideoDialog({
                     ) : (
                       <RefreshCw className="size-3.5" />
                     )}
-                    <span>Ambil Data</span>
+                    <span>{t("fetchMetadata")}</span>
                   </Button>
                 </div>
                 <p className="text-[11px] text-muted-foreground">
-                  Mendukung format youtube.com/watch?v=..., youtu.be/..., shorts/..., atau ID video 11 karakter.
+                  {t("supportedYoutube")}
                 </p>
               </div>
 
@@ -563,7 +564,7 @@ export function AdminVideoDialog({
                     {thumbnailPreviewUrl ? (
                       <Image unoptimized loading="eager" width={160} height={90}
                         src={thumbnailPreviewUrl}
-                        alt="Pratinjau YouTube"
+                        alt={t("youtubePreview")}
                         className="h-full w-full object-cover"
                       />
                     ) : (
@@ -579,11 +580,11 @@ export function AdminVideoDialog({
                   <div className="min-w-0 flex-1 space-y-1 text-body-xs">
                     <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium">
                       <CheckCircle2 className="size-3.5" />
-                      <span>Tautan valid terdeteksi</span>
+                      <span>{t("validLink")}</span>
                     </div>
                     {metaAuthor && (
                       <p className="text-muted-foreground truncate">
-                        Kanal: <span className="font-medium text-foreground">{metaAuthor}</span>
+                        {t("channel")}: <span className="font-medium text-foreground">{metaAuthor}</span>
                       </p>
                     )}
                     <a
@@ -592,7 +593,7 @@ export function AdminVideoDialog({
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 text-[11px] text-brand-primary hover:underline"
                     >
-                      <span>Buka di tab YouTube</span>
+                      <span>{t("openYoutube")}</span>
                       <ExternalLink className="size-3" />
                     </a>
                   </div>
@@ -604,9 +605,9 @@ export function AdminVideoDialog({
             <TabsContent value="upload" className="space-y-4 m-0">
               <div className="space-y-1.5">
                 <Label className="text-body-sm font-semibold">
-                  Berkas Video {!isEditing && <span className="text-destructive">*</span>}
+                  {t("videoFile")} {!isEditing && <span className="text-destructive">*</span>}
                   <span className="ml-1 text-body-xs font-normal text-muted-foreground">
-                    (Maks. 100 MB, format MP4 / WebM / MOV)
+                    ({t("videoFormats")})
                   </span>
                 </Label>
 
@@ -634,7 +635,7 @@ export function AdminVideoDialog({
                         {videoFile.name}
                       </p>
                       <p className="text-body-xs text-muted-foreground">
-                        {(videoFile.size / (1024 * 1024)).toFixed(1)} MB
+                        {courseVideos("fileSize", { size: Math.round(videoFile.size / (1024 * 1024) * 10) / 10 })}
                         {videoDuration
                           ? ` • ${Math.floor(videoDuration / 60)}:${String(videoDuration % 60).padStart(2, "0")}`
                           : ""}
@@ -643,19 +644,19 @@ export function AdminVideoDialog({
                   ) : isExistingUploadedFile ? (
                     <div>
                       <p className="text-body-sm font-medium text-foreground">
-                        Berkas video sudah tersimpan di penyimpanan Zyx
+                        {t("existingFile")}
                       </p>
                       <p className="text-body-xs text-muted-foreground">
-                        Klik di sini jika ingin mengganti dengan berkas video baru
+                        {t("replaceFile")}
                       </p>
                     </div>
                   ) : (
                     <div>
                       <p className="text-body-sm font-medium text-foreground">
-                        Pilih atau seret berkas video ke sini
+                        {t("selectOrDropFile")}
                       </p>
                       <p className="text-body-xs text-muted-foreground">
-                        MP4, WebM, MOV maksimal 100 MB
+                        {t("videoFormats")}
                       </p>
                     </div>
                   )}
@@ -666,13 +667,13 @@ export function AdminVideoDialog({
               {isGeneratingFrames ? (
                 <div className="flex items-center justify-center py-4 text-body-xs text-muted-foreground gap-2">
                   <Loader2 className="size-4 animate-spin" />
-                  <span>Mengambil sampel frame snapshot dari video...</span>
+                  <span>{t("generatingFrames")}</span>
                 </div>
               ) : candidates.length > 0 ? (
                 <div className="space-y-2.5 border-t border-border/40 pt-2.5">
                   <div className="flex items-center justify-between">
-                    <Label className="text-body-xs font-semibold">Pilih Frame Thumbnail</Label>
-                    <span className="text-[11px] text-muted-foreground">Snapshot otomatis</span>
+                    <Label className="text-body-xs font-semibold">{t("chooseFrame")}</Label>
+                    <span className="text-[11px] text-muted-foreground">{t("automaticFrames")}</span>
                   </div>
                   <div className="grid grid-cols-3 gap-2">
                     {candidates.map((cand, idx) => {
@@ -697,7 +698,7 @@ export function AdminVideoDialog({
                         >
                           <Image unoptimized loading="eager" width={160} height={90}
                             src={cand.dataUrl}
-                            alt={`Frame ${idx + 1}`}
+                            alt={t("numberedFrame", { number: idx + 1 })}
                             className="h-full w-full object-cover"
                           />
                           {isSelected && (
@@ -706,7 +707,7 @@ export function AdminVideoDialog({
                             </div>
                           )}
                           <div className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-[10px] text-white">
-                            Frame {idx + 1}
+                            {t("numberedFrame", { number: idx + 1 })}
                           </div>
                         </div>
                       );
@@ -717,7 +718,7 @@ export function AdminVideoDialog({
                   {videoDuration && videoDuration > 0 && (
                     <div className="rounded-lg border border-border/50 bg-muted/20 p-2.5 space-y-2">
                       <div className="flex items-center justify-between text-body-xs">
-                        <span className="font-medium text-foreground">Geser Detik Tertentu:</span>
+                        <span className="font-medium text-foreground">{t("scrubTo")}</span>
                         <span className="font-mono text-muted-foreground">
                           {Math.floor(scrubTime / 60)}:
                           {String(Math.floor(scrubTime % 60)).padStart(2, "0")} /{" "}
@@ -740,7 +741,7 @@ export function AdminVideoDialog({
                         <div className="flex items-center gap-3 pt-1">
                           <Image unoptimized loading="eager" width={80} height={48}
                             src={scrubPreviewUrl}
-                            alt="Scrub preview"
+                            alt={t("framePreview")}
                             className="h-12 w-20 rounded border border-border/60 object-cover"
                           />
                           <Button
@@ -750,7 +751,7 @@ export function AdminVideoDialog({
                             onClick={handleUseScrubbedFrame}
                             className="h-7 text-body-xs"
                           >
-                            Gunakan Frame Ini
+                            {t("useFrame")}
                           </Button>
                         </div>
                       )}
@@ -765,11 +766,11 @@ export function AdminVideoDialog({
               {/* Judul Video */}
               <div className="space-y-1.5">
                 <Label htmlFor="video-title" className="text-body-sm font-semibold">
-                  Judul Video <span className="text-destructive">*</span>
+                  {t("title")} <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="video-title"
-                  placeholder="Contoh: Pembahasan Soal Limit Fungsi Aljabar"
+                  placeholder={t("titlePlaceholder")}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   className="text-body-sm"
@@ -782,7 +783,7 @@ export function AdminVideoDialog({
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <Label htmlFor="video-playlist" className="text-body-sm font-semibold">
-                      Playlist <span className="text-destructive">*</span>
+                      {t("playlist")} <span className="text-destructive">*</span>
                     </Label>
                     {onOpenCreatePlaylist && (
                       <button
@@ -791,13 +792,13 @@ export function AdminVideoDialog({
                         className="text-body-xs text-brand-primary hover:underline font-medium inline-flex items-center gap-0.5"
                       >
                         <Plus className="size-3" />
-                        <span>Playlist Baru</span>
+                        <span>{t("newPlaylist")}</span>
                       </button>
                     )}
                   </div>
                   <Select value={playlistId} onValueChange={setPlaylistId}>
                     <SelectTrigger id="video-playlist" className="text-body-sm">
-                      <SelectValue placeholder="Pilih playlist..." />
+                      <SelectValue placeholder={t("selectPlaylist")} />
                     </SelectTrigger>
                     <SelectContent>
                       {playlists.map((pl) => (
@@ -811,19 +812,19 @@ export function AdminVideoDialog({
 
                 <div className="space-y-1.5">
                   <Label htmlFor="video-chapter" className="text-body-sm font-semibold">
-                    Kaitkan dengan Bab <span className="text-body-xs text-muted-foreground font-normal">(opsional)</span>
+                    {t("linkChapter")} <span className="text-body-xs text-muted-foreground font-normal">{t("optional")}</span>
                   </Label>
                   <Select value={chapterId} onValueChange={setChapterId}>
                     <SelectTrigger id="video-chapter" className="text-body-sm">
-                      <SelectValue placeholder="Pilih bab..." />
+                      <SelectValue placeholder={t("selectChapter")} />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="none" className="text-body-sm text-muted-foreground">
-                        Tanpa kaitan bab (Umum)
+                        {t("general")}
                       </SelectItem>
                       {chapters.map((ch) => (
                         <SelectItem key={ch.id} value={ch.id} className="text-body-sm">
-                          Bab {ch.orderIndex}: {ch.title}
+                          {courseVideos("numberedChapter", { number: ch.orderIndex, title: ch.title })}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -834,11 +835,11 @@ export function AdminVideoDialog({
               {/* Deskripsi */}
               <div className="space-y-1.5">
                 <Label htmlFor="video-desc" className="text-body-sm font-semibold">
-                  Deskripsi <span className="text-body-xs text-muted-foreground font-normal">(opsional)</span>
+                  {t("description")} <span className="text-body-xs text-muted-foreground font-normal">{t("optional")}</span>
                 </Label>
                 <Textarea
                   id="video-desc"
-                  placeholder="Catatan ringkas mengenai konsep yang dibahas dalam video..."
+                  placeholder={t("descriptionPlaceholder")}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   className="text-body-sm min-h-[70px]"
@@ -849,11 +850,11 @@ export function AdminVideoDialog({
               <div className="space-y-2 border-t border-border/40 pt-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <Label className="text-body-sm font-semibold">Thumbnail Video</Label>
+                    <Label className="text-body-sm font-semibold">{t("thumbnail")}</Label>
                     <p className="text-body-xs text-muted-foreground">
                       {sourceType === "youtube"
-                        ? "Menggunakan thumbnail bawaan YouTube secara default, atau unggah gambar kustom."
-                        : "Pilih frame snapshot video atau unggah gambar sampul kustom."}
+                        ? t("youtubeThumbnailHelp")
+                        : t("uploadThumbnailHelp")}
                     </p>
                   </div>
 
@@ -866,7 +867,7 @@ export function AdminVideoDialog({
                         onClick={handleResetToYouTubeThumb}
                         className="h-7 text-body-xs text-muted-foreground hover:text-foreground"
                       >
-                        Bawaan YouTube
+                        {t("youtubeDefault")}
                       </Button>
                     )}
                     <Button
@@ -877,7 +878,7 @@ export function AdminVideoDialog({
                       className="h-7 text-body-xs gap-1.5 rounded-lg"
                     >
                       <ImageIcon className="size-3.5" />
-                      <span>Unggah Gambar</span>
+                      <span>{t("uploadImage")}</span>
                     </Button>
                     <input
                       ref={customThumbInputRef}
@@ -896,23 +897,23 @@ export function AdminVideoDialog({
                   <div className="flex items-center gap-3 rounded-lg border border-border/60 p-2 bg-muted/10">
                     <Image unoptimized loading="eager" width={96} height={56}
                       src={thumbnailPreviewUrl}
-                      alt="Thumbnail"
+                      alt={t("thumbnail")}
                       className="h-14 w-24 rounded border border-border/70 object-cover"
                     />
                     <div className="text-body-xs">
                       <p className="font-medium text-foreground">
                         {customThumbnailFile
-                          ? "Thumbnail kustom"
+                          ? t("customThumbnail")
                           : sourceType === "youtube"
-                          ? "Thumbnail bawaan YouTube"
-                          : "Frame snapshot video"}
+                          ? t("youtubeThumbnail")
+                          : t("videoFrame")}
                       </p>
                       <p className="text-muted-foreground text-[11px]">
                         {customThumbnailFile
                           ? customThumbnailFile.name
                           : sourceType === "youtube"
-                          ? "Disinkronkan otomatis dari YouTube"
-                          : "Diambil dari rekaman video"}
+                          ? t("youtubeSync")
+                          : t("frameSource")}
                       </p>
                     </div>
                   </div>
@@ -923,7 +924,7 @@ export function AdminVideoDialog({
               {uploadPercent !== null && (
                 <div className="space-y-1 rounded-lg border border-brand-primary/20 bg-brand-primary/5 p-3">
                   <div className="flex justify-between text-body-xs font-semibold text-brand-primary">
-                    <span>Mengunggah berkas video ke penyimpanan...</span>
+                    <span>{t("uploading")}</span>
                     <span>{uploadPercent}%</span>
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
@@ -945,7 +946,7 @@ export function AdminVideoDialog({
                 disabled={saving}
                 className="text-body-sm"
               >
-                Batal
+                {t("cancel")}
               </Button>
               <Button
                 type="submit"
@@ -962,16 +963,16 @@ export function AdminVideoDialog({
                     <Loader2 className="size-4 animate-spin" />
                     <span>
                       {uploadPercent !== null
-                        ? `Mengunggah (${uploadPercent}%)`
-                        : "Menyimpan..."}
+                        ? t("uploadingProgress", { progress: uploadPercent })
+                        : t("saving")}
                     </span>
                   </>
                 ) : isEditing ? (
-                  "Simpan Perubahan"
+                  t("saveChanges")
                 ) : sourceType === "upload" ? (
-                  "Unggah Video"
+                  t("uploadVideo")
                 ) : (
-                  "Tambahkan Video"
+                  t("addVideo")
                 )}
               </Button>
             </DialogFooter>

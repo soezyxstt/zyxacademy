@@ -15,6 +15,7 @@ import {
   soal,
   user,
 } from "@/db/schema";
+import { assessmentTitleEnSchema } from "@/lib/asesmen/english";
 import { stableStringify } from "@/lib/staging/migration-ledger";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -24,6 +25,7 @@ export interface QuizCanonicalSyncInput {
   id?: string;
   courseId: string;
   title: string;
+  titleEn?: string | null;
   category: "daily" | "weekly" | "chapter" | "premium" | "simulation";
   visibility: "free" | "paid";
   status?: "draft" | "published";
@@ -39,6 +41,7 @@ export interface QuizCanonicalSyncInput {
 
 export interface QuizCanonicalSyncUpdateInput {
   title?: string;
+  titleEn?: string | null;
   category?: "daily" | "weekly" | "chapter" | "premium" | "simulation";
   visibility?: "free" | "paid";
   status?: "draft" | "published";
@@ -213,6 +216,7 @@ export async function createAssessmentWithLegacyProjection(
     const legacyCourseId = await resolveLegacyCourse(tx, input.courseId);
     const creatorId = await resolveCanonicalCreator(tx, input.creatorId);
     const selectionRules = parseSelectionRules(input.selectionRules);
+    const titleEn = assessmentTitleEnSchema.parse(input.titleEn);
     const assessmentType: "quiz" | "tryout" =
       input.category === "simulation" || selectionRules.assessmentType === "tryout"
         ? "tryout"
@@ -243,6 +247,7 @@ export async function createAssessmentWithLegacyProjection(
         id: blueprintId,
         mataKuliahId: canonicalCourseId,
         title: input.title,
+        titleEn,
         assessmentType,
         blueprint: selectionRules,
         version: 1,
@@ -257,6 +262,7 @@ export async function createAssessmentWithLegacyProjection(
         set: {
           mataKuliahId: canonicalCourseId,
           title: input.title,
+          titleEn,
           assessmentType,
           blueprint: selectionRules,
           status: status === "published" ? "approved" : "draft",
@@ -273,6 +279,7 @@ export async function createAssessmentWithLegacyProjection(
         blueprintAsesmenId: blueprintId,
         mataKuliahId: canonicalCourseId,
         title: input.title,
+        titleEn,
         assessmentType,
         version: 1,
         status: status === "published" ? "published" : "draft",
@@ -288,6 +295,7 @@ export async function createAssessmentWithLegacyProjection(
           blueprintAsesmenId: blueprintId,
           mataKuliahId: canonicalCourseId,
           title: input.title,
+          titleEn,
           assessmentType,
           status: status === "published" ? "published" : "draft",
           generationHash: assessmentHash,
@@ -361,6 +369,7 @@ export async function createAssessmentWithLegacyProjection(
         id: templateId,
         courseId: legacyCourseId,
         title: input.title,
+        titleEn,
         category: input.category,
         visibility: input.visibility,
         timeLimitSeconds: input.timeLimitSeconds ?? null,
@@ -379,6 +388,7 @@ export async function createAssessmentWithLegacyProjection(
         set: {
           courseId: legacyCourseId,
           title: input.title,
+          titleEn,
           category: input.category,
           visibility: input.visibility,
           timeLimitSeconds: input.timeLimitSeconds ?? null,
@@ -407,6 +417,7 @@ export async function createAssessmentWithLegacyProjection(
           asesmenId: templateId,
           blueprintId,
           title: input.title,
+          titleEn,
           category: input.category,
           status,
         },
@@ -451,6 +462,7 @@ export async function updateAssessmentWithLegacyProjection(
 
     const now = new Date(Math.max(Date.now(), new Date(existingTemplate.updatedAt).getTime() + 1));
     const updatedTitle = input.title ?? existingTemplate.title;
+    const titleEn = assessmentTitleEnSchema.parse(input.titleEn);
     const updatedCategory = input.category ?? existingTemplate.category;
     const updatedStatus = input.status ?? existingTemplate.status;
     const updatedRules = parseSelectionRules(input.selectionRules ?? existingTemplate.selectionRules);
@@ -466,6 +478,7 @@ export async function updateAssessmentWithLegacyProjection(
       .update(blueprintAsesmen)
       .set({
         title: updatedTitle,
+        titleEn,
         assessmentType,
         blueprint: updatedRules,
         status: updatedStatus === "published" ? "approved" : "draft",
@@ -479,6 +492,7 @@ export async function updateAssessmentWithLegacyProjection(
       .update(asesmen)
       .set({
         title: updatedTitle,
+        titleEn,
         assessmentType,
         status: updatedStatus === "published" ? "published" : "draft",
         publishedAt: updatedStatus === "published" ? now : null,
@@ -517,6 +531,7 @@ export async function updateAssessmentWithLegacyProjection(
       updatedAt: now,
     };
     if (input.title !== undefined) legacyUpdate.title = input.title;
+    if (titleEn !== undefined) legacyUpdate.titleEn = titleEn;
     if (input.category !== undefined) legacyUpdate.category = input.category;
     if (input.visibility !== undefined) legacyUpdate.visibility = input.visibility;
     if (input.status !== undefined) legacyUpdate.status = input.status;
@@ -602,6 +617,7 @@ export async function syncOrphanedQuizTemplatesToAssessments(
         id: template.id,
         courseId: template.courseId,
         title: template.title,
+        titleEn: template.titleEn,
         category: template.category,
         visibility: template.visibility,
         status: template.status,

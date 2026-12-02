@@ -19,7 +19,12 @@
     "saved": "Giliran dihemat oleh cache",
     "failures": "Kegagalan gambar",
     "slots": "{count} slot proyek",
-    "violations": "{count} pelanggaran validasi"
+    "violations": "{count} pelanggaran validasi",
+    "rollbackFlag": "Flag rollback {flag}",
+    "runbook": "Panduan {runbook}",
+    "model": "Model",
+    "noNumber": "Tidak tersedia",
+    "number": "{value, number}"
   },
   "analyticsSync": {
     "success": "Berhasil menyinkronkan {count} halaman populer.",
@@ -110,7 +115,11 @@
       "payment_success": "Pembayaran",
       "admin_broadcast": "Broadcast",
       "announcement": "Pengumuman"
-    }
+    },
+    "userId": "ID pengguna",
+    "userIdPlaceholder": "Contoh: abc123-def456",
+    "link": "Tautan",
+    "linkPlaceholder": "/dashboard atau https://..."
   },
   "pka": {
     "title": "Tutorial PKA",
@@ -269,7 +278,15 @@
     "relativeNow": "baru saja",
     "minutes": "{count} menit lalu",
     "hours": "{count} jam lalu",
-    "days": "{count} hari lalu"
+    "days": "{count} hari lalu",
+    "count": "{count, number}",
+    "outcomes": "{successful, number}/{failed, number}",
+    "cooldownSeconds": "{count, number} dtk",
+    "circuitStates": {
+      "CLOSED": "Tertutup",
+      "HALF_OPEN": "Setengah terbuka",
+      "OPEN": "Terbuka"
+    }
   },
   "shortLinks": {
     "title": "Tautan pendek",
@@ -412,9 +429,13 @@
     "downloadPng": "Unduh PNG",
     "created": "Tautan pendek berhasil dibuat",
     "copied": "Tautan berhasil disalin",
-    "createFailed": "Gagal membuat tautan pendek"
+    "createFailed": "Gagal membuat tautan pendek",
+    "clickCount": "{count, number} klik"
   },
   "pkaAnnouncementUI": {
+    "contentLanguage": "Bahasa konten",
+    "revisionConflict": "Pengumuman sudah berubah. Muat ulang sebelum menyimpan perubahan.",
+    "invalidTranslation": "Periksa judul dan pesan bahasa Inggris.",
     "edit": "Edit Pengumuman",
     "create": "Buat Pengumuman",
     "cancelEdit": "Batal Edit",
@@ -704,7 +725,10 @@
     "next": "Berikutnya",
     "logPageSummary": "Menampilkan {start} sampai {end} dari {total} permintaan",
     "activeModels": "Model aktif",
-    "filterAll": "Semua"
+    "filterAll": "Semua",
+    "failedCaption": "{count, number} gagal",
+    "successfulCaption": "{successful, number} / {total, number}",
+    "routingCaption": "{gateway, number} via gateway / {direct, number} langsung"
   },
   "models": {
     "title": "Model AI",
@@ -787,7 +811,101 @@
       "documents": "Audit diktat dan dokumen"
     },
     "actions": "Tindakan",
-    "groupFilter": "Kelompok"
+    "groupFilter": "Kelompok",
+    "latencyScheduleFailed": "Pengukuran latensi belum dijadwalkan. Periksa layanan lalu coba lagi.",
+    "writeFailed": "Perubahan belum tersimpan. Periksa koneksi dan pilihan model, lalu coba lagi.",
+    "conflict": "Konfigurasi telah berubah. Tinjau konfigurasi terbaru sebelum mengubahnya.",
+    "embedding": "Embedding",
+    "featureCopy": {
+      "global-default": {
+        "label": "Model global",
+        "description": "Urutan model untuk semua fitur tanpa pengaturan khusus."
+      },
+      "zyra": {
+        "label": "Zyra",
+        "description": "Tutor materi, diskusi bab, latihan terpandu, dan bantuan gambar."
+      },
+      "playground": {
+        "label": "Playground",
+        "description": "Bantuan koding interaktif, analisis galat, dan alur eksekusi kode."
+      },
+      "admin-ops-ai": {
+        "label": "Ops AI",
+        "description": "Asisten operasional admin dengan streaming respons dan pemanggilan tool."
+      },
+      "explain-concept": {
+        "label": "Penjelasan konsep",
+        "description": "Penjelasan terstruktur untuk konsep dan analisis pilihan jawaban."
+      },
+      "chapter-summary": {
+        "label": "Ringkasan bab",
+        "description": "Ringkasan konsep inti, kesalahan umum, dan rumus penting per bab."
+      },
+      "mistake-feedback": {
+        "label": "Umpan balik",
+        "description": "Umpan balik jawaban murid dan evaluasi formatif artikel."
+      },
+      "weak-concept-guidance": {
+        "label": "Diagnosis belajar",
+        "description": "Diagnosis konsep lemah dan panduan belajar terpersonalisasi."
+      },
+      "admin-quiz-insights": {
+        "label": "Analisis kuis",
+        "description": "Analisis pedagogis mendalam untuk performa butir soal dan distraktor."
+      },
+      "material-gen": {
+        "label": "Generasi materi",
+        "description": "Penyusunan materi kuliah terstruktur dari objek pengetahuan."
+      },
+      "flashcard-gen": {
+        "label": "Generasi flashcard",
+        "description": "Pembuatan kartu belajar dari materi bab aktif."
+      },
+      "practice-question-gen": {
+        "label": "Generasi soal",
+        "description": "Pembuatan soal latihan dari objek pengetahuan."
+      },
+      "question-review": {
+        "label": "Review soal",
+        "description": "Verifikasi jawaban soal oleh solver independen."
+      },
+      "ko-extraction": {
+        "label": "Ekstraksi pengetahuan",
+        "description": "Ekstraksi objek pengetahuan dan butir asesmen dari dokumen sumber."
+      },
+      "ko-validation": {
+        "label": "Validasi pengetahuan",
+        "description": "Kanonikalisasi dan validasi konsistensi objek pengetahuan."
+      },
+      "blog-summary": {
+        "label": "Ringkasan blog",
+        "description": "Pembuatan ringkasan singkat otomatis untuk draf artikel blog."
+      },
+      "diktat-audit": {
+        "label": "Audit diktat",
+        "description": "Audit kelengkapan isi dan struktur pedagogis diktat."
+      },
+      "diktat-pdf-audit": {
+        "label": "Audit PDF diktat",
+        "description": "Pemeriksaan kualitas teks hasil render PDF diktat."
+      },
+      "diktat-exam-patterns": {
+        "label": "Pola ujian",
+        "description": "Analisis pola soal ujian dari arsip akademik."
+      },
+      "diktat-quick-methods": {
+        "label": "Metode cepat",
+        "description": "Penyusunan strategi penyelesaian cepat yang terverifikasi."
+      },
+      "academic-document-standardizer": {
+        "label": "Standardisasi dokumen",
+        "description": "Penamaan baku dan pemetaan bab untuk satu berkas akademik."
+      },
+      "academic-batch-document-standardizer": {
+        "label": "Standardisasi dokumen batch",
+        "description": "Penamaan baku dan pemetaan bab untuk kumpulan berkas akademik."
+      }
+    }
   },
   "groupsUI": {
     "missingName": "Nama kelompok belajar wajib diisi.",
@@ -896,7 +1014,9 @@
     "saveChanges": "Simpan perubahan",
     "detailCourses": "Mata kuliah kelompok",
     "detailMembers": "Anggota kelompok",
-    "groupCapacityLabel": "Kapasitas: {capacity} orang"
+    "groupCapacityLabel": "Kapasitas: {capacity} orang",
+    "addedMember": "{name} berhasil ditambahkan",
+    "removedMember": "{name} telah dikeluarkan dari kelompok"
   },
   "academicScheduleUI": {
     "invalidSlot": "Waktu sesi tidak valid.",
@@ -1393,7 +1513,8 @@
     "fileSizeLimit": "Batas Ukuran File",
     "successMessageLabel": "Pesan konfirmasi setelah submit",
     "spreadsheetError": "Gagal membuat Google Spreadsheet.",
-    "attachmentUnavailable": "Lampiran tidak tersedia."
+    "attachmentUnavailable": "Lampiran tidak tersedia.",
+    "untitledQuestion": "Soal #{number, number}"
   },
   "contentSection": {
     "title": "Konten & Diktat",
@@ -1619,5 +1740,763 @@
     "chooseResource": "Pilih materi",
     "catalogFailed": "Gagal memuat daftar. Coba lagi.",
     "retry": "Coba lagi"
+  },
+  "opsAi": {
+    "newSessionToast": "Sesi percakapan baru telah dimulai.",
+    "deletedSession": "Sesi percakapan berhasil dihapus.",
+    "clearedChat": "Riwayat percakapan sesi ini telah dibersihkan.",
+    "clearedSessions": "Seluruh riwayat sesi telah dibersihkan.",
+    "copiedAnswer": "Jawaban berhasil disalin ke papan klip.",
+    "revokeFailed": "Izin chat belum bisa diakhiri. Coba lagi.",
+    "assistant": "Asisten Zyx Ops AI",
+    "resizePanel": "Ubah ukuran panel Ops AI",
+    "sessionList": "Daftar riwayat sesi",
+    "newConversation": "Percakapan baru",
+    "newSession": "+ Sesi baru",
+    "emptySessions": "Belum ada sesi.",
+    "clearAllSessions": "Hapus semua sesi",
+    "clearHistory": "Bersihkan riwayat percakapan",
+    "clearChat": "Bersihkan chat ini",
+    "help": "Bantuan Zyx Ops AI",
+    "howToUse": "Cara pakai Zyx Ops AI",
+    "helpApproval": "Setiap perubahan data selalu menampilkan kartu persetujuan sebelum dijalankan.",
+    "restorePanel": "Kembalikan lebar panel",
+    "maximizePanel": "Perbesar ke layar penuh",
+    "collapsePanel": "Ciutkan panel",
+    "closePanel": "Tutup panel",
+    "close": "Tutup",
+    "history": "Riwayat percakapan",
+    "browsePresets": "Lihat daftar pertanyaan dan aksi yang tersedia",
+    "presetFilter": "Filter kategori preset",
+    "all": "Semua",
+    "ask": "Tanya",
+    "action": "Aksi",
+    "preparing": "Menyiapkan respons",
+    "retry": "Coba lagi",
+    "copyAnswer": "Salin jawaban",
+    "copied": "Tersalin",
+    "copy": "Salin",
+    "askPlaceholder": "Tanyakan data, SOP, atau fitur halaman ini",
+    "editPlaceholder": "Tanyakan atau minta aksi admin",
+    "composer": "Ketik pesan untuk Zyx Ops AI",
+    "conversationMode": "Mode percakapan",
+    "openPresets": "Buka daftar preset pertanyaan dan aksi",
+    "presets": {
+      "items": {
+        "capabilities": {
+          "label": "Apa saja yang bisa dibantu Ops AI?",
+          "prompt": "Apa saja yang bisa dibantu Zyx Ops AI di halaman admin?"
+        },
+        "cm-ask-audit": {
+          "label": "Audit materi dan bab {slugLabel}",
+          "prompt": "Audit kelengkapan materi, diktat, video, dan pemetaan bab pada mata kuliah ''{slug}''."
+        },
+        "cm-ask-unassigned": {
+          "label": "Cek berkas belum masuk bab",
+          "prompt": "Daftar berkas materi pada mata kuliah ''{slug}'' yang belum memiliki bab atau metadata lengkap."
+        },
+        "cm-ask-rag": {
+          "label": "Cek status sinkronisasi RAG",
+          "prompt": "Periksa status job sinkronisasi materi dan indeks RAG terbaru untuk mata kuliah ''{slug}''."
+        },
+        "cm-ask-page": {
+          "label": "Jelaskan alur kelola materi",
+          "prompt": "Jelaskan alur pengelolaan berkas materi, kategori, dan sinkronisasi di halaman ini."
+        },
+        "cm-edit-metadata": {
+          "label": "Rapikan metadata materi {slugLabel}",
+          "prompt": "Periksa berkas materi pada mata kuliah ''{slug}'' lalu siapkan pembaruan metadata untuk berkas yang judul, kategori, atau babnya belum rapi."
+        },
+        "cm-edit-chapters": {
+          "label": "Tambah bab baru di {slugLabel}",
+          "prompt": "Cek daftar bab mata kuliah ''{slug}'' saat ini lalu siapkan proposal penambahan bab lanjutan sesuai struktur kurikulum."
+        },
+        "cm-edit-audit": {
+          "label": "Audit kelengkapan {slugLabel}",
+          "prompt": "Audit kelengkapan bab, materi, dan soal pada mata kuliah ''{slug}'' lalu rekomendasikan perbaikan prioritas."
+        },
+        "cm-edit-authoring": {
+          "label": "Siapkan alur authoring materi",
+          "prompt": "Periksa playbook authoring Zyx dan siapkan langkah pembuatan materi terstruktur untuk mata kuliah ''{slug}''."
+        },
+        "cq-ask-list": {
+          "label": "Ringkas daftar kuis {slugLabel}",
+          "prompt": "Tampilkan daftar kuis pada mata kuliah ''{slug}'' beserta jumlah soal dan status publikasinya."
+        },
+        "cq-ask-audit": {
+          "label": "Cek cakupan soal per bab",
+          "prompt": "Audit kelengkapan kuis dan distribusi soal per bab pada mata kuliah ''{slug}''."
+        },
+        "cq-ask-jobs": {
+          "label": "Cek status job generasi soal",
+          "prompt": "Periksa status job latar belakang terkait generasi soal atau sinkronisasi kuis untuk mata kuliah ''{slug}''."
+        },
+        "cq-ask-sop": {
+          "label": "Cek aturan publikasi kuis",
+          "prompt": "Jelaskan SOP dan aturan publikasi kuis serta bank soal di panel admin Zyx."
+        },
+        "cq-edit-review": {
+          "label": "Siapkan pembaruan kuis {slugLabel}",
+          "prompt": "Periksa daftar kuis pada mata kuliah ''{slug}'' dan cek operasi kuis yang tersedia untuk menyiapkan pembaruan status atau pengaturan kuis."
+        },
+        "cq-edit-chapters": {
+          "label": "Tambah bab untuk bank soal",
+          "prompt": "Cek daftar bab mata kuliah ''{slug}'' lalu siapkan proposal penambahan bab baru yang belum ada."
+        },
+        "cq-edit-audit": {
+          "label": "Audit kesiapan kuis per bab",
+          "prompt": "Audit kelengkapan bab, materi, dan kuis pada mata kuliah ''{slug}'' untuk mencari bab yang belum punya soal."
+        },
+        "cd-ask-audit": {
+          "label": "Audit kelengkapan {slugLabel}",
+          "prompt": "Audit kelengkapan bab, materi, dan soal pada mata kuliah ''{slug}''."
+        },
+        "cd-ask-quizzes": {
+          "label": "Daftar kuis {slugLabel}",
+          "prompt": "Tampilkan daftar kuis yang ada di mata kuliah ''{slug}'' beserta statusnya."
+        },
+        "cd-ask-jobs": {
+          "label": "Cek status job mata kuliah ini",
+          "prompt": "Periksa status job latar belakang terbaru yang berkaitan dengan mata kuliah ''{slug}''."
+        },
+        "cd-ask-page": {
+          "label": "Jelaskan fitur halaman mata kuliah",
+          "prompt": "Jelaskan fitur dan tab pengelolaan pada halaman detail mata kuliah ini."
+        },
+        "cd-edit-chapters": {
+          "label": "Tambah bab baru di {slugLabel}",
+          "prompt": "Periksa bab yang sudah ada pada mata kuliah ''{slug}'' lalu siapkan proposal penambahan bab baru."
+        },
+        "cd-edit-materials": {
+          "label": "Rapikan metadata materi {slugLabel}",
+          "prompt": "Cek daftar berkas materi pada mata kuliah ''{slug}'' dan siapkan pembaruan metadata untuk berkas yang belum lengkap."
+        },
+        "cd-edit-token": {
+          "label": "Buat token untuk {slugLabel}",
+          "prompt": "Siapkan proposal pembuatan token aktivasi kelompok baru yang mencakup mata kuliah ''{slug}''."
+        },
+        "cd-edit-audit": {
+          "label": "Audit kelengkapan {slugLabel}",
+          "prompt": "Audit kelengkapan bab, materi, dan soal pada mata kuliah ''{slug}''."
+        },
+        "courses-ask-summary": {
+          "label": "Ringkas semua mata kuliah aktif",
+          "prompt": "Tampilkan ringkasan daftar mata kuliah aktif beserta status kelengkapan dasarnya."
+        },
+        "courses-ask-gaps": {
+          "label": "Cari mata kuliah belum lengkap",
+          "prompt": "Identifikasi mata kuliah yang bab, materi, atau bank soalnya masih minim."
+        },
+        "courses-ask-jobs": {
+          "label": "Cek job ingest dan sinkronisasi",
+          "prompt": "Periksa status job latar belakang terbaru terkait ingest materi atau kuis."
+        },
+        "courses-ask-page": {
+          "label": "Jelaskan fitur halaman mata kuliah",
+          "prompt": "Jelaskan fitur dan fungsi halaman daftar mata kuliah di panel admin Zyx."
+        },
+        "courses-edit-create": {
+          "label": "Buat mata kuliah baru",
+          "prompt": "Periksa operasi pembuatan mata kuliah lalu bantu saya menyiapkan draf pembuatan mata kuliah baru."
+        },
+        "courses-edit-chapters": {
+          "label": "Tambah daftar bab secara massal",
+          "prompt": "Tampilkan daftar mata kuliah aktif lalu siapkan proposal penambahan bab secara massal."
+        },
+        "courses-edit-token": {
+          "label": "Buat token aktivasi mata kuliah",
+          "prompt": "Tampilkan mata kuliah aktif lalu siapkan proposal pembuatan token aktivasi kelompok baru."
+        },
+        "courses-edit-audit": {
+          "label": "Audit kesiapan mata kuliah aktif",
+          "prompt": "Ringkas status kelengkapan mata kuliah aktif dan rekomendasikan mana yang perlu dilengkapi dulu."
+        },
+        "forms-ask-list": {
+          "label": "Daftar formulir aktif dan respons",
+          "prompt": "Tampilkan daftar formulir yang ada beserta status publikasi dan ringkasan jumlah responsnya."
+        },
+        "forms-ask-presets": {
+          "label": "Cek daftar preset formulir",
+          "prompt": "Tampilkan daftar preset formulir yang tersedia saat ini di Zyx."
+        },
+        "forms-ask-recent": {
+          "label": "Ringkas respons formulir terbaru",
+          "prompt": "Periksa formulir yang paling baru menerima respons lalu ringkas isian terbarunya."
+        },
+        "forms-ask-sop": {
+          "label": "Jelaskan alur kerja formulir",
+          "prompt": "Jelaskan fitur formulir, preset, dan cara publikasi formulir di panel admin Zyx."
+        },
+        "forms-edit-create": {
+          "label": "Buat formulir pendaftaran baru",
+          "prompt": "Periksa skema operasi formulir lalu siapkan proposal pembuatan formulir pendaftaran baru."
+        },
+        "forms-edit-preset": {
+          "label": "Buat atau perbarui preset formulir",
+          "prompt": "Tampilkan preset formulir yang ada lalu bantu siapkan pembuatan atau pembaruan preset formulir."
+        },
+        "forms-edit-publish": {
+          "label": "Cek draf formulir siap terbit",
+          "prompt": "Daftar formulir yang masih berstatus draf lalu siapkan langkah untuk meninjau atau menerbitkannya."
+        },
+        "forms-edit-summary": {
+          "label": "Ringkas respons formulir aktif",
+          "prompt": "Tampilkan daftar formulir aktif dan ringkas respons terbarunya."
+        },
+        "users-ask-pending": {
+          "label": "Cek siswa status pending atau bermasalah",
+          "prompt": "Cek siswa dengan status pending, belum terverifikasi, atau kendala akses terbaru."
+        },
+        "users-ask-summary": {
+          "label": "Ringkas jumlah pengguna per peran",
+          "prompt": "Tampilkan ringkasan jumlah pengguna aktif berdasarkan peran admin, tutor, dan siswa."
+        },
+        "users-ask-recent": {
+          "label": "Daftar pendaftar terbaru",
+          "prompt": "Tampilkan daftar pengguna yang paling baru mendaftar beserta status enrollment-nya."
+        },
+        "users-ask-sop": {
+          "label": "Jelaskan alur diagnosa akses siswa",
+          "prompt": "Jelaskan SOP penanganan kendala akses, enrollment, dan peran pengguna di Zyx."
+        },
+        "users-edit-pending": {
+          "label": "Tinjau siswa pending untuk ditindaklanjuti",
+          "prompt": "Cek siswa dengan status pending atau enrollment bermasalah terbaru lalu sarankan aksi perbaikan yang tersedia."
+        },
+        "users-edit-token": {
+          "label": "Buat token aktivasi untuk siswa",
+          "prompt": "Cek mata kuliah aktif lalu siapkan proposal pembuatan token aktivasi pendaftaran baru."
+        },
+        "users-edit-group": {
+          "label": "Cek kelompok belajar berkapasitas sisa",
+          "prompt": "Tampilkan kelompok belajar yang masih punya sisa kuota untuk penempatan siswa."
+        },
+        "users-edit-summary": {
+          "label": "Ringkas statistik pengguna aktif",
+          "prompt": "Tampilkan ringkasan data pengguna per peran dan status sistem saat ini."
+        },
+        "tokens-ask-quota": {
+          "label": "Cek sisa kuota token aktif",
+          "prompt": "Tampilkan daftar token aktivasi aktif beserta kapasitas, pemakaian, dan sisa kuotanya."
+        },
+        "tokens-ask-low": {
+          "label": "Cari token hampir habis",
+          "prompt": "Periksa token aktivasi yang sisa kuotanya tinggal sedikit atau sudah penuh."
+        },
+        "tokens-ask-sop": {
+          "label": "Jelaskan format dan aturan token Zyx",
+          "prompt": "Jelaskan format prefix token Zyx, kapasitas kuota, dan aturan aktivasi siswa."
+        },
+        "tokens-edit-create": {
+          "label": "Buat token aktivasi kelompok baru",
+          "prompt": "Tampilkan daftar mata kuliah aktif lalu siapkan proposal pembuatan token aktivasi kelompok baru."
+        },
+        "tokens-edit-audit": {
+          "label": "Cek token hampir habis untuk ditambah",
+          "prompt": "Periksa daftar token aktivasi yang sisa kuotanya hampir habis agar bisa disiapkan penggantinya."
+        },
+        "tokens-edit-groups": {
+          "label": "Sinkronkan dengan kuota kelompok",
+          "prompt": "Periksa daftar kelompok belajar aktif untuk memastikan kesesuaian kuota dengan token aktivasi."
+        },
+        "groups-ask-list": {
+          "label": "Ringkas kelompok belajar dan kuota",
+          "prompt": "Tampilkan daftar kelompok belajar aktif beserta jumlah anggota dan kapasitasnya."
+        },
+        "groups-ask-capacity": {
+          "label": "Cek kelompok penuh atau kosong",
+          "prompt": "Identifikasi kelompok belajar yang sudah mencapai kapasitas penuh atau masih kosong."
+        },
+        "groups-ask-sop": {
+          "label": "Jelaskan pengelolaan kelompok belajar",
+          "prompt": "Jelaskan alur pengelolaan kelompok belajar, kuota, dan penugasan tutor di Zyx."
+        },
+        "groups-edit-create": {
+          "label": "Buat kelompok belajar baru",
+          "prompt": "Periksa operasi kelompok belajar lalu siapkan proposal pembuatan kelompok belajar baru."
+        },
+        "groups-edit-quota": {
+          "label": "Tinjau kelompok yang perlu tambah kuota",
+          "prompt": "Cek kelompok belajar yang hampir penuh lalu siapkan opsi penyesuaian kuota."
+        },
+        "groups-edit-schedule": {
+          "label": "Cek jadwal terkait kelompok belajar",
+          "prompt": "Tampilkan jadwal sesi tutorial terdekat yang terhubung dengan kelompok belajar aktif."
+        },
+        "schedules-ask-upcoming": {
+          "label": "Cek jadwal sesi terdekat",
+          "prompt": "Tampilkan daftar jadwal sesi tutorial terdekat beserta tutor dan kelompoknya."
+        },
+        "schedules-ask-conflicts": {
+          "label": "Periksa potensi bentrok jadwal",
+          "prompt": "Periksa jadwal sesi aktif untuk mendeteksi potensi waktu bentrok atau sesi tanpa tautan."
+        },
+        "schedules-ask-sop": {
+          "label": "Jelaskan fitur halaman jadwal",
+          "prompt": "Jelaskan fitur pengelolaan jadwal tutorial dan tautan sesi di panel admin Zyx."
+        },
+        "schedules-edit-create": {
+          "label": "Buat jadwal sesi tutorial baru",
+          "prompt": "Periksa operasi jadwal lalu siapkan proposal pembuatan jadwal sesi tutorial baru."
+        },
+        "schedules-edit-shortlink": {
+          "label": "Buat shortlink untuk sesi tutorial",
+          "prompt": "Periksa operasi shortlink lalu siapkan proposal pembuatan tautan pendek baru untuk sesi."
+        },
+        "schedules-edit-upcoming": {
+          "label": "Tinjau jadwal terdekat",
+          "prompt": "Tampilkan jadwal sesi tutorial terdekat yang mungkin perlu diperbarui."
+        },
+        "blog-ask-list": {
+          "label": "Daftar artikel dan draf blog",
+          "prompt": "Tampilkan daftar artikel blog terbaru beserta status publikasi dan drafnya."
+        },
+        "blog-ask-drafts": {
+          "label": "Cek draf artikel belum terbit",
+          "prompt": "Daftar artikel blog yang masih berstatus draf dan perlu ditinjau."
+        },
+        "blog-ask-sop": {
+          "label": "Jelaskan pedoman penulisan blog Zyx",
+          "prompt": "Jelaskan struktur metadata dan alur publikasi artikel blog di panel admin Zyx."
+        },
+        "blog-edit-create": {
+          "label": "Buat draf artikel blog baru",
+          "prompt": "Periksa skema operasi blog lalu siapkan proposal pembuatan draf artikel blog baru."
+        },
+        "blog-edit-update": {
+          "label": "Tinjau draf blog untuk disunting",
+          "prompt": "Tampilkan daftar draf artikel blog yang tersedia agar saya bisa memilih mana yang perlu diperbarui."
+        },
+        "blog-edit-shortlink": {
+          "label": "Buat shortlink promosi artikel",
+          "prompt": "Periksa operasi shortlink lalu bantu siapkan tautan pendek untuk artikel blog terbaru."
+        },
+        "analytics-ask-overview": {
+          "label": "Ringkas metrik pengguna dan mata kuliah",
+          "prompt": "Tampilkan ringkasan analitik pengguna, enrollment, dan performa mata kuliah saat ini."
+        },
+        "analytics-ask-jobs": {
+          "label": "Cek status job dan feature flags",
+          "prompt": "Periksa status job latar belakang terbaru dan daftar feature flags yang sedang aktif."
+        },
+        "analytics-ask-courses": {
+          "label": "Cek mata kuliah perlu perhatian",
+          "prompt": "Identifikasi mata kuliah dengan kelengkapan konten rendah atau anomali aktivitas."
+        },
+        "analytics-edit-overview": {
+          "label": "Ringkas metrik lalu sarankan tindak lanjut",
+          "prompt": "Tampilkan ringkasan analitik pengguna dan mata kuliah lalu sarankan aksi operasional prioritas."
+        },
+        "analytics-edit-token": {
+          "label": "Buat token aktivasi kelompok",
+          "prompt": "Cek mata kuliah aktif lalu siapkan proposal pembuatan token aktivasi kelompok baru."
+        },
+        "analytics-edit-form": {
+          "label": "Buat formulir survei atau pendaftaran",
+          "prompt": "Periksa operasi formulir lalu siapkan proposal pembuatan formulir baru."
+        },
+        "ota-ask-24h": {
+          "label": "Ringkas aktivitas mutasi tutor 24 jam terakhir",
+          "prompt": "Ringkas aktivitas mutasi tutor dalam 24 jam terakhir beserta mata kuliah dan jenis perubahannya."
+        },
+        "ota-ask-risky": {
+          "label": "Cek penghapusan atau perubahan besar tutor",
+          "prompt": "Periksa log aktivitas tutor terbaru untuk mendeteksi aksi penghapusan atau perubahan kurikulum besar."
+        },
+        "ota-ask-sop": {
+          "label": "Jelaskan jejak audit aktivitas tutor",
+          "prompt": "Jelaskan jenis aksi tutor yang dicatat dan cara meninjau detail perubahan di halaman Aktivitas Tutor."
+        },
+        "ota-edit-24h": {
+          "label": "Ringkas aktivitas mutasi tutor 24 jam terakhir",
+          "prompt": "Ringkas aktivitas mutasi tutor dalam 24 jam terakhir dan tandai perubahan yang perlu ditinjau admin."
+        },
+        "ota-edit-audit-course": {
+          "label": "Audit mata kuliah yang baru diubah tutor",
+          "prompt": "Cek aktivitas tutor terbaru lalu audit kelengkapan mata kuliah yang paling baru mengalami perubahan."
+        },
+        "ota-edit-ops-status": {
+          "label": "Cek status job setelah perubahan tutor",
+          "prompt": "Periksa status job latar belakang terbaru setelah perubahan materi atau kuis oleh tutor."
+        },
+        "oaa-ask-summary": {
+          "label": "Ringkas status layanan dan job AI",
+          "prompt": "Periksa status job AI latar belakang terbaru, feature flags AI aktif, dan ringkasan sistem."
+        },
+        "oaa-ask-errors": {
+          "label": "Cek job AI gagal atau tertunda",
+          "prompt": "Periksa apakah ada job latar belakang terkait AI atau ingest yang gagal atau tertunda saat ini."
+        },
+        "oaa-ask-sop": {
+          "label": "Jelaskan telemetri AI Gateway Zyx",
+          "prompt": "Jelaskan cara kerja analitik AI Gateway dan pemantauan penggunaan model di Zyx."
+        },
+        "oaa-edit-jobs": {
+          "label": "Cek job AI gagal untuk tindak lanjut",
+          "prompt": "Periksa job latar belakang AI atau ingest yang gagal terbaru lalu rekomendasikan langkah pemulihannya."
+        },
+        "oaa-edit-flags": {
+          "label": "Periksa feature flags operasional AI",
+          "prompt": "Tampilkan daftar feature flags operasional yang aktif saat ini dan jelaskan dampaknya."
+        },
+        "oaa-edit-audit": {
+          "label": "Cek kesehatan sistem admin",
+          "prompt": "Tampilkan ringkasan data pengguna, mata kuliah, feature flags, dan status job aktif."
+        },
+        "ops-ask-status": {
+          "label": "Cek status job dan feature flags aktif",
+          "prompt": "Periksa status job latar belakang terbaru dan daftar feature flags yang sedang aktif."
+        },
+        "ops-ask-tutor": {
+          "label": "Ringkas aktivitas mutasi tutor 24 jam terakhir",
+          "prompt": "Ringkas aktivitas mutasi tutor dalam 24 jam terakhir."
+        },
+        "ops-ask-system": {
+          "label": "Cek ringkasan data dan kesehatan sistem",
+          "prompt": "Tampilkan ringkasan data pengguna, mata kuliah, feature flags, dan status job aktif."
+        },
+        "ops-ask-runbook": {
+          "label": "Cek runbook operasional Zyx",
+          "prompt": "Cari dan ringkas prosedur operasional penting dari dokumentasi runbook Zyx."
+        },
+        "ops-edit-status": {
+          "label": "Cek job bermasalah dan langkah pemulihan",
+          "prompt": "Periksa status job latar belakang terbaru dan rekomendasikan langkah pemulihan bila ada yang gagal."
+        },
+        "ops-edit-token": {
+          "label": "Buat token aktivasi kelompok baru",
+          "prompt": "Tampilkan mata kuliah aktif lalu siapkan proposal pembuatan token aktivasi kelompok baru."
+        },
+        "ops-edit-form": {
+          "label": "Buat formulir operasional baru",
+          "prompt": "Periksa skema operasi formulir lalu siapkan proposal pembuatan formulir baru."
+        },
+        "ops-edit-schedule": {
+          "label": "Kelola jadwal atau shortlink",
+          "prompt": "Tampilkan jadwal sesi terdekat lalu bantu siapkan jadwal baru atau shortlink operasional."
+        },
+        "dash-ask-overview": {
+          "label": "Cek ringkasan data dan status sistem",
+          "prompt": "Tampilkan ringkasan data pengguna, mata kuliah, feature flags, dan status job aktif."
+        },
+        "dash-ask-pending-users": {
+          "label": "Cek siswa status pending terbaru",
+          "prompt": "Cek siswa dengan status pending atau kendala akses terbaru."
+        },
+        "dash-ask-tutor-activity": {
+          "label": "Ringkas aktivitas mutasi tutor 24 jam terakhir",
+          "prompt": "Ringkas aktivitas mutasi tutor dalam 24 jam terakhir."
+        },
+        "dash-ask-page": {
+          "label": "Jelaskan fitur halaman ini",
+          "prompt": "Jelaskan fitur dan fungsi halaman admin yang sedang saya buka saat ini."
+        },
+        "dash-edit-token": {
+          "label": "Buat token aktivasi kelompok",
+          "prompt": "Tampilkan mata kuliah aktif lalu siapkan proposal pembuatan token aktivasi kelompok baru."
+        },
+        "dash-edit-form": {
+          "label": "Buat formulir pendaftaran baru",
+          "prompt": "Periksa skema operasi formulir lalu siapkan proposal pembuatan formulir pendaftaran baru."
+        },
+        "dash-edit-chapters": {
+          "label": "Tambah bab baru pada mata kuliah",
+          "prompt": "Tampilkan daftar mata kuliah aktif lalu siapkan proposal penambahan bab baru."
+        },
+        "dash-edit-blog": {
+          "label": "Buat draf artikel blog baru",
+          "prompt": "Periksa skema operasi blog lalu siapkan proposal pembuatan draf artikel blog baru."
+        },
+        "dash-edit-overview": {
+          "label": "Cek ringkasan data dan status sistem",
+          "prompt": "Tampilkan ringkasan data pengguna, mata kuliah, feature flags, dan status job aktif."
+        }
+      },
+      "pages": {
+        "course-materials": "Materi {slugLabel}",
+        "course-quizzes": "Kuis {slugLabel}",
+        "course-detail": "Mata Kuliah {slugLabel}",
+        "courses": "Mata Kuliah",
+        "forms": "Formulir",
+        "users": "Pengguna",
+        "tokens": "Token Aktivasi",
+        "groups": "Kelompok Belajar",
+        "schedules": "Jadwal",
+        "blog": "Blog",
+        "analytics": "Analitik",
+        "ops-tutor-activity": "Aktivitas Tutor",
+        "ops-ai-analytics": "Analitik AI",
+        "ops": "Operasional",
+        "dashboard": "Dashboard Admin"
+      }
+    },
+    "presetsTitle": "Preset pertanyaan dan aksi",
+    "revoke": "Akhiri izin chat",
+    "stop": "Hentikan respons",
+    "send": "Kirim pesan",
+    "sessionHistory": "Riwayat sesi ({count, number})",
+    "messageCount": "{count, number}",
+    "deleteSession": "Hapus sesi {title}",
+    "helpAsk": "Mode Tanya memeriksa data, SOP, dan fitur tanpa mengubah data.",
+    "helpAction": "Mode Aksi menyiapkan perubahan seperti token, bab, formulir, jadwal, atau blog.",
+    "characterLimit": "Pesan maksimal {count, number} karakter.",
+    "requestCancelled": "Permintaan dibatalkan.",
+    "errors": {
+      "UNAUTHORIZED": "Masuk kembali dengan akun admin.",
+      "FORBIDDEN": "Akun ini tidak memiliki izin untuk menjalankan aksi.",
+      "SESSION_EXPIRED": "Sesi telah berakhir. Masuk kembali.",
+      "INVALID_REQUEST": "Periksa permintaan lalu kirim lagi.",
+      "CONTEXT_TOO_LARGE": "Persingkat pesan atau mulai percakapan baru.",
+      "TOOL_EXECUTION_FAILED": "Aksi gagal diproses. Periksa target dan coba lagi.",
+      "PROMPT_INJECTION_DETECTED": "Permintaan diblokir. Periksa instruksi pada pesan dan sumbernya.",
+      "PII_LEAK_DETECTED": "Respons ditahan karena memuat data sensitif.",
+      "STALE_PRECONDITION": "Target telah berubah. Minta Ops AI menyiapkan aksi lagi.",
+      "PROPOSAL_REPLAY_DETECTED": "Persetujuan ini telah digunakan. Periksa hasil aksi.",
+      "FORGED_CITATION_DETECTED": "Sumber respons tidak dapat diverifikasi.",
+      "RATE_LIMITED": "Batas permintaan tercapai. Coba lagi nanti.",
+      "TIMEOUT": "Waktu tunggu respons habis. Coba lagi.",
+      "PROVIDER_UNAVAILABLE": "Penyedia model belum tersedia. Coba lagi nanti.",
+      "INTERNAL_ERROR": "Terjadi kendala sistem. Coba lagi.",
+      "REQUEST_CANCELLED": "Permintaan dibatalkan.",
+      "NOT_FOUND": "Proposal tidak ditemukan. Minta Ops AI menyiapkan aksi lagi.",
+      "EXECUTION_FAILED": "Aksi gagal diproses."
+    },
+    "quickAccess": "Akses Cepat Zyx Ops AI",
+    "openAssistant": "Buka Zyx Ops AI ({shortcut})",
+    "quickActions": "Pilihan aksi cepat",
+    "proposal": {
+      "fields": {
+        "title": "Judul",
+        "name": "Nama",
+        "slug": "Tautan",
+        "category": "Kategori",
+        "status": "Status",
+        "mode": "Mode",
+        "description": "Deskripsi",
+        "excerpt": "Ringkasan",
+        "questions": "Pertanyaan",
+        "fields": "Kolom",
+        "items": "Item",
+        "chapters": "Bab",
+        "materials": "Materi",
+        "courseIds": "Mata kuliah",
+        "tags": "Tag",
+        "acceptingResponses": "Terima respons",
+        "collectEmail": "Kumpulkan email",
+        "showProgressBar": "Indikator progres",
+        "customSuccessMessage": "Pesan selesai",
+        "requireLogin": "Wajib masuk",
+        "isPublished": "Publikasi",
+        "isActive": "Aktif",
+        "capacity": "Kapasitas",
+        "maxResponses": "Batas respons",
+        "target": "Target",
+        "operation": "Operasi",
+        "type": "Tipe",
+        "id": "ID",
+        "formId": "ID formulir",
+        "postId": "ID artikel",
+        "Environment": "Lingkungan"
+      },
+      "values": {
+        "none": "Tidak ada",
+        "required": "Wajib",
+        "optional": "Opsional",
+        "verified": "Terverifikasi",
+        "feedback": "Masukan",
+        "registration": "Pendaftaran",
+        "survey": "Survei",
+        "quiz": "Kuis",
+        "draft": "Draf",
+        "published": "Dipublikasikan",
+        "archived": "Diarsipkan",
+        "active": "Aktif",
+        "inactive": "Nonaktif",
+        "open": "Terbuka",
+        "closed": "Ditutup",
+        "public": "Publik",
+        "private": "Privat",
+        "student": "Siswa",
+        "tutor": "Tutor",
+        "admin": "Admin",
+        "staging": "Staging",
+        "production": "Produksi"
+      },
+      "pending": "Menunggu Konfirmasi",
+      "executing": "Mengeksekusi...",
+      "jobPending": "Job diproses",
+      "jobAttention": "Periksa job",
+      "executed": "Selesai",
+      "failed": "Gagal",
+      "cancelled": "Dibatalkan",
+      "expired": "Kedaluwarsa",
+      "jsonCopied": "Detail JSON berhasil disalin.",
+      "actionSuccess": "Aksi berhasil dieksekusi.",
+      "tokenCopied": "Token berhasil disalin ke papan klip.",
+      "proposalSuccess": "Proposal berhasil dieksekusi.",
+      "tokenCreated": "Token dibuat",
+      "copyToken": "Salin token aktivasi",
+      "allowOnce": "Izinkan aksi ini sekali?",
+      "requestAgain": "Minta Ops AI menyiapkan aksi lagi.",
+      "permissionDuration": "Izin chat berlaku untuk target yang sama selama 10 menit.",
+      "details": "Detail teknis",
+      "copyJson": "Salin detail JSON",
+      "copied": "Tersalin",
+      "copy": "Salin",
+      "allowChat": "Izinkan di chat",
+      "confirm": "Konfirmasi dan eksekusi aksi",
+      "retry": "Coba lagi",
+      "allow": "Izinkan",
+      "processing": "Memproses",
+      "unknownStatus": "Status tidak diketahui",
+      "unverified": "Hasil aksi belum terverifikasi. Coba lagi dengan izin yang sama.",
+      "yes": "Ya",
+      "no": "Tidak",
+      "number": "{value, number}",
+      "counts": {
+        "questions": "{count, number} pertanyaan",
+        "chapters": "{count, number} bab",
+        "materials": "{count, number} materi",
+        "courses": "{count, number} mata kuliah",
+        "fields": "{count, number} kolom",
+        "items": "{count, number} item"
+      }
+    },
+    "citations": {
+      "toggle": "Buka atau tutup daftar sumber referensi ({count, number} sumber)",
+      "heading": "Sumber yang diberikan kepada model ({count, number} referensi)",
+      "help": "Sumber ini diberikan sebagai konteks dan dapat dikutip dalam respons.",
+      "knowledge": "Basis Pengetahuan",
+      "database": "Basis Data",
+      "navigation": "Navigasi",
+      "documentation": "Dokumentasi",
+      "relevance": "{score, number, percent}",
+      "collapseExcerpt": "Perkecil kutipan",
+      "expandExcerpt": "Lihat kutipan lengkap",
+      "openPage": "Buka halaman: {url}"
+    },
+    "trace": {
+      "queued": "Menunggu",
+      "running": "Berjalan",
+      "completed": "Selesai",
+      "failed": "Gagal",
+      "cancelled": "Dibatalkan",
+      "toggle": "Buka atau tutup jejak kerja audit",
+      "heading": "Jejak Kerja Audit ({count, number} langkah)",
+      "unknown": "Status tidak diketahui",
+      "milliseconds": "{count, number} ms",
+      "seconds": "{count, number} dtk"
+    },
+    "presetButton": "Preset",
+    "system": {
+      "unauthorized": "Masuk kembali dengan akun admin.",
+      "wrongOrigin": "Buka chat dari halaman admin Zyx.",
+      "invalidInput": "Periksa isi pesan dan coba lagi.",
+      "internalError": "Terjadi kesalahan saat memproses permintaan.",
+      "requestFailure": "Terjadi kesalahan internal saat memproses permintaan AI.",
+      "prepareUi": "Menyiapkan tampilan respons",
+      "knowledgeSearch": "Pencarian pengetahuan admin: ''{query}''",
+      "discover": "Memeriksa kapabilitas admin",
+      "loadSkill": "Memuat panduan skill admin",
+      "reviewOperation": "Memeriksa operasi admin",
+      "tokenProposal": "Penyiapan proposal pembuatan token pendaftaran",
+      "runOperation": "Eksekusi aksi: {name}",
+      "runRead": "Eksekusi tool read-only: {name}",
+      "cancelledOrTimedOut": "Permintaan dibatalkan oleh pengguna atau timeout.",
+      "cancelled": "Permintaan telah dibatalkan.",
+      "emptyMessages": "Daftar pesan tidak boleh kosong.",
+      "historyTooLong": "Jumlah riwayat pesan ({count}) melampaui batas maksimum ({max}).",
+      "messageTooLong": "Panjang pesan individual melampaui batas maksimum ({max} karakter).",
+      "promptTooLong": "Total karakter prompt ({count}) melampaui batas maksimum ({max}).",
+      "analyze": "Analisis konteks permintaan admin",
+      "toolBudget": "Batas langkah tool tercapai.",
+      "operationError": "Operasi tidak dapat diproses.",
+      "failedTool": "Tool {name} gagal dijalankan.",
+      "finishedTool": "Tool {name} selesai dijalankan.",
+      "providerError": "Layanan AI sedang mengalami kendala. Coba lagi.",
+      "consecutiveToolLimit": "Batas panggilan tool berturut-turut tercapai.",
+      "investigationLimit": "Batas maksimum langkah penelusuran tercapai.",
+      "retryEmptyResponse": "Respons sebelumnya kosong. Jawab permintaan admin terakhir dengan teks yang jelas dan tidak kosong. Jika hasil terbaru bertentangan dengan temuan sebelumnya, jelaskan ketidakkonsistenannya dan lakukan pencarian ulang hanya bila perlu.",
+      "synthesis": "Sintesis jawaban akhir",
+      "emptyAfterRetry": "Model tidak menghasilkan jawaban teks setelah satu kali retry.",
+      "emptyUserText": "Terjadi kendala saat menyusun jawaban. Silakan ulangi permintaan terakhir.",
+      "emptyResponseError": "Model tidak menghasilkan jawaban teks. Silakan ulangi permintaan.",
+      "invalidCitation": "Sitasi Palsu/Tidak Ditemukan: {reference}",
+      "invalidCitationDetail": "Marker inline ''{marker}'' ({reason}) tidak ditemukan pada sumber yang diberikan kepada model pada run ''{runId}''.",
+      "groundedSynthesis": "Jawaban disintesis berdasarkan {count} sumber yang diberikan kepada model.",
+      "clientConnectFailed": "Gagal menghubungi layanan Zyx Ops AI.",
+      "clientStreamUnavailable": "Respons stream tidak tersedia.",
+      "clientInterrupted": "Koneksi terputus saat menerima respons.",
+      "clientCancelled": "Permintaan dibatalkan."
+    },
+    "bridge": {
+      "approvalUnavailable": "Hasil persetujuan tidak tersedia.",
+      "approvalTooLarge": "Hasil terlalu besar. Gunakan tool baca yang sesuai dengan target.",
+      "matchingSkills": "Ditemukan beberapa skill yang cocok. Panggil load_admin_skill dengan skillId yang tepat.",
+      "availableSkills": "Daftar 12 skill Zyx tersedia. Panggil load_admin_skill dengan skillId yang sesuai.",
+      "discoveryExact": "Skema tersedia untuk {name}.",
+      "discoveryDomains": "Domain operasi yang tersedia untuk sesi ini.",
+      "discoveryDomain": "Operasi yang tersedia untuk domain {domain}.",
+      "operationUnavailable": "Operasi tidak tersedia di chat ini.",
+      "invalidJson": "Argumen harus berupa objek JSON yang valid.",
+      "invalidArguments": "Argumen tidak valid: {issues}. Perbaiki argumen lalu panggil ulang use_admin_operation.",
+      "resultTooLarge": "Hasil terlalu besar. Perkecil halaman atau sempitkan target.",
+      "readFailed": "Operasi baca gagal.",
+      "readReady": "Data tersedia.",
+      "prepareFailed": "Aksi belum dapat disiapkan.",
+      "stopped": "Permintaan dihentikan.",
+      "grantEnded": "Izin chat telah berakhir. Siapkan persetujuan baru sebelum menjalankan perubahan.",
+      "unverified": "Aksi belum terverifikasi. Baca ulang target sebelum melanjutkan.",
+      "completedWithGrant": "Aksi selesai dengan izin chat.",
+      "expiredAuthoringScope": "Scope authoring sudah tidak berlaku. Ambil referensi target atau run terbaru.",
+      "proposalTooLarge": "Detail aksi terlalu besar untuk ditinjau. Perkecil perubahan dan siapkan kembali.",
+      "operationProposal": "Operasi {name}",
+      "allowChanges": "Izinkan perubahan ini?",
+      "allowOnce": "Izinkan aksi ini sekali?",
+      "details": "Detail perubahan",
+      "impact": "Dampak",
+      "approvalRequired": "Persetujuan diperlukan. Tanyakan persetujuan dalam chat. Aksi belum dijalankan."
+    }
+  },
+  "blogEditorUI": {
+    "thumbnailError": "Thumbnail gagal dimuat",
+    "thumbnailRecovery": "Periksa URL atau unggah berkas baru",
+    "remove": "Hapus",
+    "cancel": "Batal",
+    "save": "Simpan Artikel",
+    "articleTitle": "Judul Artikel (Opsional)",
+    "titlePlaceholder": "Dapat dikosongkan jika baris pertama konten menggunakan '# Judul'...",
+    "summary": "Ringkasan / Summary (Opsional)",
+    "summaryPlaceholder": "Dapat dikosongkan untuk menghasilkan ringkasan otomatis...",
+    "content": "Konten (Markdown)",
+    "write": "Tulis",
+    "preview": "Pratinjau",
+    "insertMedia": "Sisipkan Media",
+    "insertMediaTitle": "Sisipkan Media (Gambar/Video/YouTube)",
+    "uploadFile": "Unggah Berkas",
+    "youtubeLink": "YouTube Link",
+    "chooseFile": "Pilih Berkas",
+    "uploading": "Mengunggah...",
+    "fileUrl": "URL Berkas (Otomatis)",
+    "youtubeUrl": "Tautan YouTube",
+    "caption": "Keterangan (Caption) - Opsional",
+    "captionPlaceholder": "Deskripsi media...",
+    "sourceLabel": "Label Sumber - Opsional",
+    "sourcePlaceholder": "Contoh: ITB Official",
+    "sourceLink": "Tautan Sumber - Opsional",
+    "insert": "Sisipkan ke Editor",
+    "contentPlaceholder": "Tulis konten artikel di sini. Gunakan Markdown...",
+    "thumbnailPreview": "Pratinjau thumbnail",
+    "previewTitle": "Judul Artikel (Akan diekstrak dari baris pertama jika kosong)",
+    "emptyContent": "Konten masih kosong. Tulis sesuatu di tab Tulis untuk melihat pratinjau.",
+    "publication": "Pengaturan publikasi",
+    "selectStatus": "Pilih status",
+    "scheduled": "Terjadwal (Akan Datang)",
+    "selectCategory": "Pilih kategori",
+    "mainThumbnail": "Thumbnail Utama",
+    "upload": "Unggah",
+    "tag": "Tag (Tekan Enter)",
+    "tagPlaceholder": "Tambahkan tag...",
+    "previewStatus": "Status {status}"
   }
 }

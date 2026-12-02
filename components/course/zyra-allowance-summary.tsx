@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations, useAppLocale } from "@/lib/i18n/client";
+
 import * as React from "react";
 import { CircleHelp, Gauge } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -46,7 +48,9 @@ function LiveAllowance({ userId, courseId, refreshKey = 0, onAccessTierChange }:
 }
 
 function AllowanceView({ summary }: { summary: AllowanceSummaryView }) {
-  const resetLabel = new Intl.DateTimeFormat("id-ID", {
+  const t = useTranslations("zyra.allowanceSummary");
+  const { locale } = useAppLocale();
+  const resetLabel = new Intl.DateTimeFormat(locale, {
     dateStyle: "short",
     timeStyle: "short",
   }).format(new Date(summary.nextResetAt));
@@ -56,15 +60,15 @@ function AllowanceView({ summary }: { summary: AllowanceSummaryView }) {
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border/60 bg-muted/20 px-5 py-2 text-body-xs text-muted-foreground">
       <span className="inline-flex items-center gap-1 font-semibold text-foreground">
         <Gauge className="size-3.5" aria-hidden="true" />
-        {summary.providerTurnsRemaining} respons tersisa
+        {t("remaining", { count: summary.providerTurnsRemaining })}
       </span>
-      <span>{isFree ? "5 pertanyaan teks per hari" : "Termasuk pertanyaan teks dan gambar"}</span>
-      <span>{summary.totalInteractionsUsed} interaksi hari ini</span>
-      <span>{summary.cacheSaves} jawaban dari cache</span>
+      <span>{isFree ? t("freeText") : t("textAndImages")}</span>
+      <span>{t("interactions", { count: summary.totalInteractionsUsed })}</span>
+      <span>{t("cache", { count: summary.cacheSaves })}</span>
       <Badge variant="outline" className="rounded-md px-1.5 py-0 text-[10px] font-normal">
-        Reset {resetLabel}
+        {t("reset", { date: resetLabel })}
       </Badge>
-      <span className="sr-only"><CircleHelp aria-hidden="true" /> Kapasitas provider global tidak ditampilkan sebagai saldo pasti.</span>
+      <span className="sr-only"><CircleHelp aria-hidden="true" /> {t("capacity")}</span>
     </div>
   );
 }

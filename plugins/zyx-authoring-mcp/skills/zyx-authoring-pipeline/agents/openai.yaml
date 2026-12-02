@@ -1,4 +1,4 @@
 interface:
   display_name: "Zyx Authoring Pipeline"
   short_description: "Atur Source, Idea, Product dan visual UI SDK hingga rilis"
-  default_prompt: "Use $zyx-authoring-pipeline with fresh MCP bootstrap and published sources and Ideas. Author Artikel V5 with guided_investigation and Diktat V4 where requested. Use short Indonesian peer-tutor prose, supported 3D scenes with linked 2D views, matching print values and exact-revision reader QA. Request final Diktat PDF separately. Use only the zyx-stg MCP connection; use advertised tool names and keep dotted operation arguments unchanged."
+  default_prompt: "Use $zyx-authoring-pipeline with fresh MCP bootstrap and published sources and Ideas. Author Artikel V5 with guided_investigation and Diktat V4 where requested. Use short Indonesian peer-tutor prose, supported 3D scenes with linked 2D views, matching print values and exact-revision reader QA. Request final Diktat PDF separately. Create one bilingual Product Bundle and use stable-ID revisions when adding English to stored Products. Use only the zyx-stg MCP connection; use advertised tool names and keep dotted operation arguments unchanged."

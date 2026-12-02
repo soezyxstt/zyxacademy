@@ -83,6 +83,10 @@
     "previousQuestion": "Previous question",
     "nextQuestion": "Next question",
     "imagePreview": "Image preview",
-    "emailPlaceholder": "name@example.com"
+    "emailPlaceholder": "name@example.com",
+    "fileMaximum": "Maximum {maxSize, number} MB per file",
+    "fileTooLarge": "The file exceeds {maxSize, number} MB.",
+    "fileInvalidFormat": "Choose a file in an accepted format.",
+    "sectionProgress": "Section {current, number} / {total, number}"
   }
 }

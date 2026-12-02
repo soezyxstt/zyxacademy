@@ -3,6 +3,8 @@ import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { createPostgresTestDb } from "../helpers/postgres";
 
+mock.module("server-only", () => ({}));
+
 const { client, testDb } = await createPostgresTestDb();
 const dispatched: string[] = [];
 mock.module("@/db", () => ({ db: testDb }));
@@ -110,6 +112,32 @@ test("canonical creation, revision and batch enqueue current identities and reti
   expect(batch).toHaveLength(1);
   expect((await testDb.select().from(schema.vectorSyncQueue)).some(row => row.namespace === "published_questions" && (row.payload as { entityId?: string }).entityId === batch[0].id)).toBe(true);
   expect(dispatched).toEqual(["legacy", "legacy", "legacy"]);
+});
+
+test("a translation-only canonical edit preserves identity, version, grading and review state", async () => {
+  const input = questionAuthoringInputSchema.parse({
+    courseId: "canonical", prompt: "Di mana bendanya?", questionType: "multiple_choice", difficulty: "easy",
+    options: ["Di atas", "Di bawah"], correctIndices: [0], explanation: "Benda ada di bagian atas.",
+  });
+  const created = await createCanonicalQuestion(input, "admin");
+  const [before] = await testDb.select().from(schema.soal).where(eq(schema.soal.id, created.id));
+  const english = { prompt: "Where is the object?", options: ["Above", null], explanation: "The object is at the top." };
+  const updated = await updateCanonicalQuestion({ ...input, english }, "admin", created.id);
+  expect(updated).toMatchObject({ id: created.id, version: 1, reviewStatus: "generated", presentationUpdated: true });
+  const [canonical] = await testDb.select().from(schema.soal).where(eq(schema.soal.id, created.id));
+  expect(canonical).toMatchObject({
+    id: created.id, english, version: 1, generationHash: before.generationHash,
+    status: "draft", prompt: input.prompt, optionsSnapshot: before.optionsSnapshot,
+  });
+  const [legacy] = await testDb.select().from(schema.aiQuestionBank).where(eq(schema.aiQuestionBank.id, created.id));
+  expect(legacy).toMatchObject({ english, options: input.options, correctIndices: input.correctIndices, explanation: input.explanation });
+  const solutions = await testDb.select().from(schema.pembahasanSoal).where(eq(schema.pembahasanSoal.soalId, created.id));
+  expect(solutions).toHaveLength(1);
+  expect(solutions[0]).toMatchObject({ version: 1, content: input.explanation, english: { explanation: english.explanation } });
+  expect(dispatched).toEqual(["legacy"]);
+  const replay = await updateCanonicalQuestion({ ...input, english }, "admin", created.id);
+  expect(replay).toMatchObject({ id: created.id, unchanged: true });
+  expect(replay.presentationUpdated).toBeUndefined();
 });
 
 const { NextRequest } = await import("next/server");

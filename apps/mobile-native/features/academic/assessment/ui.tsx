@@ -7,20 +7,22 @@ import { Skeleton } from "../../../components/Skeleton";
 import { Switch } from "../../../components/Switch";
 import { Action, CourseDialog, CourseTheme, Ink, Picker, layout, useCourseColors } from "../courses/ui";
 import type { AssessmentCommand, AssessmentContext, AssessmentGateway, AssessmentResult, MutationEffect } from "../../../../../packages/native-parity/academic/assessment";
+import { getAcademicCopy, academicDateFormat, type AcademicLocale, useAcademicCopy } from "../locale";
 
-export function AssessmentPage({ title, subtitle, back, backLabel = "Kembali", children }: {
+export function AssessmentPage({ title, subtitle, back, backLabel, children }: {
   title: string;
   subtitle?: string;
   back(): void;
   backLabel?: string;
   children: ReactNode;
 }) {
+  const localize = useAcademicCopy();
   const colors = useCourseColors();
   const pageTitle = usePageTitle(title);
   return (
     <ScrollView testID="academic-assessment" keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={layout.page}>
       <View style={[layout.group, styles.header, { borderColor: colors.border }]}>
-        <View style={layout.row}><Action label={backLabel} onPress={back} variation="ghost" testID="academic-assessment-back" /></View>
+        <View style={layout.row}><Action label={backLabel ?? localize("Kembali", "Back")} onPress={back} variation="ghost" testID="academic-assessment-back" /></View>
         {(pageTitle || subtitle) && <View style={layout.compact}>
           {pageTitle && <Ink kind="title">{pageTitle}</Ink>}
           {subtitle ? <Ink kind="meta" tone="muted">{subtitle}</Ink> : null}
@@ -41,14 +43,15 @@ export function AssessmentNotice({ message, error = false, action }: { message: 
 }
 
 export function ReadState<T>({ result, retry, children }: { result: AssessmentResult<T> | null; retry(): void; children(value: T): ReactNode }) {
+  const localize = useAcademicCopy();
   const theme = useContext(CourseTheme);
   if (result?.ok) return children(result.value);
   if (result) {
     return <AssessmentNotice error message={result.message} action={result.code === "unavailable"
-      ? <Action label="Coba lagi" onPress={retry} testID="academic-assessment-retry" />
+      ? <Action label={localize("Coba lagi", "Try again")} onPress={retry} testID="academic-assessment-retry" />
       : undefined} />;
   }
-  return <View accessible accessibilityLabel="Memuat data penilaian" accessibilityState={{ busy: true }} style={layout.group}>
+  return <View accessible accessibilityLabel={localize("Memuat data penilaian", "Loading assessment data")} accessibilityState={{ busy: true }} style={layout.group}>
     <Skeleton theme={theme} style={{ width: "44%", height: 20 }} />
     <Skeleton theme={theme} style={{ width: "100%", height: 56 }} />
     <Skeleton theme={theme} style={{ width: "100%", height: 56 }} />
@@ -102,29 +105,32 @@ export function ConfirmAction({ title, message, confirmLabel, confirmTestID, des
   confirm(): void;
   children?: ReactNode;
 }) {
+  const localize = useAcademicCopy();
   return (
     <CourseDialog title={title} onClose={() => { if (!busy) cancel(); }}>
       <Ink>{message}</Ink>
       {children}
       <View style={layout.row}>
         <Action label={confirmLabel} onPress={confirm} disabled={busy} variation={destructive ? "destructive" : "default"} testID={confirmTestID} />
-        <Action label="Batal" onPress={cancel} disabled={busy} variation="ghost" />
+        <Action label={localize("Batal", "Cancel")} onPress={cancel} disabled={busy} variation="ghost" />
       </View>
     </CourseDialog>
   );
 }
 
 export function Pagination({ page, count, size, change }: { page: number; count: number; size: number; change(page: number): void }) {
+  const localize = useAcademicCopy();
   const pageCount = Math.max(1, Math.ceil(count / size));
   if (pageCount < 2) return null;
   return <View style={layout.split}>
-    <Action label="Sebelumnya" onPress={() => change(page - 1)} disabled={page === 0} />
-    <Ink kind="meta">Halaman {page + 1} dari {pageCount}</Ink>
-    <Action label="Berikutnya" onPress={() => change(page + 1)} disabled={page + 1 >= pageCount} />
+    <Action label={localize("Sebelumnya", "Previous")} onPress={() => change(page - 1)} disabled={page === 0} />
+    <Ink kind="meta">{localize("Halaman ", "Page ")}{page + 1} {localize("dari ", "of ")}{pageCount}</Ink>
+    <Action label={localize("Berikutnya", "Next")} onPress={() => change(page + 1)} disabled={page + 1 >= pageCount} />
   </View>;
 }
 
 export function useRead<T>(load: (signal: AbortSignal) => Promise<AssessmentResult<T>>) {
+  const localize = useAcademicCopy();
   const [version, setVersion] = useState(0);
   const [result, setResult] = useState<AssessmentResult<T> | null>(null);
   useEffect(() => {
@@ -132,7 +138,7 @@ export function useRead<T>(load: (signal: AbortSignal) => Promise<AssessmentResu
     setResult(null);
     void load(controller.signal).then(
       (next) => { if (!controller.signal.aborted) setResult(next); },
-      () => { if (!controller.signal.aborted) setResult({ ok: false, code: "unavailable", message: "Data penilaian gagal dimuat." }); },
+      () => { if (!controller.signal.aborted) setResult({ ok: false, code: "unavailable", message: localize("Data penilaian gagal dimuat.", "Could not load assessment data.") }); },
     );
     return () => controller.abort();
   }, [load, version]);
@@ -140,6 +146,7 @@ export function useRead<T>(load: (signal: AbortSignal) => Promise<AssessmentResu
 }
 
 export function useMutation(gateway: AssessmentGateway, context: AssessmentContext) {
+  const localize = useAcademicCopy();
   const next = useRef<{ id: string; command: AssessmentCommand; finish(effect: MutationEffect, requestId: string): void } | null>(null);
   const busy = useRef(false);
   const live = useRef(true);
@@ -161,7 +168,7 @@ export function useMutation(gateway: AssessmentGateway, context: AssessmentConte
     try {
       outcome = await gateway.mutate(context, request.id, request.command);
     } catch {
-      outcome = { ok: false, code: "unavailable", message: "Hasil penyimpanan belum diketahui. Coba lagi." };
+      outcome = { ok: false, code: "unavailable", message: localize("Hasil penyimpanan belum diketahui. Coba lagi.", "The save has yet to be confirmed. Try again.") };
     } finally {
       busy.current = false;
     }
@@ -203,18 +210,21 @@ export function useMutation(gateway: AssessmentGateway, context: AssessmentConte
 }
 
 export function MutationProblem({ mutation, reload }: { mutation: ReturnType<typeof useMutation>; reload?(): void }) {
+  const localize = useAcademicCopy();
   if (!mutation.problem) return null;
   const action = mutation.problem.code === "unavailable"
-    ? <Action label="Coba lagi" onPress={() => void mutation.retry()} testID="academic-mutation-retry" />
+    ? <Action label={localize("Coba lagi", "Try again")} onPress={() => void mutation.retry()} testID="academic-mutation-retry" />
     : mutation.problem.code === "conflict" && reload
-      ? <Action label="Muat versi terbaru" onPress={reload} testID="academic-mutation-reload" />
+      ? <Action label={localize("Muat versi terbaru", "Load latest version")} onPress={reload} testID="academic-mutation-reload" />
       : undefined;
   return <AssessmentNotice error message={mutation.problem.message} action={action} />;
 }
 
-export function dateLabel(iso: string | null): string {
-  if (!iso) return "Belum dikumpulkan";
-  return new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(iso)) + " WIB";
+const jakartaDateTime = academicDateFormat({ dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
+
+export function dateLabel(iso: string | null, locale: AcademicLocale): string {
+  if (!iso) return getAcademicCopy(locale)("Belum dikumpulkan", "Not submitted");
+  return jakartaDateTime(locale).format(new Date(iso)) + " WIB";
 }
 
 const styles = StyleSheet.create({

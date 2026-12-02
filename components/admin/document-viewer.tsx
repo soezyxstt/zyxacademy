@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
+import { useLocale } from "next-intl";
 import { DocumentTextSkeleton } from "@/components/admin/content-loading-skeletons";
 
 import { useEffect, useState, type ReactNode } from "react";
@@ -10,17 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AdminErrorState } from "@/components/admin/state-panels";
-import { formatBytes, type MediaFile, type MediaKind } from "@/lib/media";
-
-const KIND_LABELS: Record<MediaKind, string> = {
-  image: "Gambar",
-  video: "Video",
-  audio: "Audio",
-  pdf: "PDF",
-  markdown: "Markdown",
-  text: "Teks",
-  other: "Berkas",
-};
+import { formatBytes, type MediaFile } from "@/lib/media";
 
 type DocumentViewerProps = {
   file: MediaFile | null;
@@ -255,6 +247,8 @@ function MarkdownRenderer({ source }: { source: string }) {
 }
 
 export function DocumentViewer({ file, onClose }: DocumentViewerProps) {
+  const locale = useLocale();
+  const t = useTranslations("adminMedia.viewer");
   const [text, setText] = useState<string | null>(null);
   const [textError, setTextError] = useState(false);
   const [showRaw, setShowRaw] = useState(false);
@@ -287,7 +281,7 @@ export function DocumentViewer({ file, onClose }: DocumentViewerProps) {
             <Button
               variant="outline"
               size="icon-sm"
-              aria-label="Perkecil gambar"
+              aria-label={t("zoomOut")}
               onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.25).toFixed(2)))}
             >
               <Minus className="size-4" />
@@ -296,19 +290,19 @@ export function DocumentViewer({ file, onClose }: DocumentViewerProps) {
             <Button
               variant="outline"
               size="icon-sm"
-              aria-label="Perbesar gambar"
+              aria-label={t("zoomIn")}
               onClick={() => setZoom((z) => Math.min(4, +(z + 0.25).toFixed(2)))}
             >
               <Plus className="size-4" />
             </Button>
             <Button variant="ghost" size="sm" className="rounded-lg" onClick={() => setZoom(1)}>
               <RefreshCw className="size-3.5" />
-              Reset
+              {t("reset")}
             </Button>
             <a className="ml-auto" href={`${file.url}?download=1`}>
               <Button variant="outline" size="sm" className="rounded-lg">
                 <Download className="size-3.5" />
-                Unduh
+                {t("download")}
               </Button>
             </a>
           </div>
@@ -334,7 +328,7 @@ export function DocumentViewer({ file, onClose }: DocumentViewerProps) {
           <a href={`${file.url}?download=1`}>
             <Button variant="outline" size="sm" className="rounded-lg">
               <Download className="size-3.5" />
-              Unduh
+              {t("download")}
             </Button>
           </a>
         </div>
@@ -348,7 +342,7 @@ export function DocumentViewer({ file, onClose }: DocumentViewerProps) {
           <a href={`${file.url}?download=1`}>
             <Button variant="outline" size="sm" className="rounded-lg">
               <Download className="size-3.5" />
-              Unduh
+              {t("download")}
             </Button>
           </a>
         </div>
@@ -359,11 +353,11 @@ export function DocumentViewer({ file, onClose }: DocumentViewerProps) {
       return (
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
-            <p className="text-body-sm text-muted-foreground">Pratinjau PDF.</p>
+            <p className="text-body-sm text-muted-foreground">{t("pdfPreview")}</p>
             <a href={file.url} target="_blank" rel="noreferrer">
               <Button variant="outline" size="sm" className="rounded-lg">
                 <ExternalLink className="size-3.5" />
-                Buka di tab baru
+                {t("openNewTab")}
               </Button>
             </a>
           </div>
@@ -375,7 +369,7 @@ export function DocumentViewer({ file, onClose }: DocumentViewerProps) {
     if (file.kind === "markdown" || file.kind === "text") {
       if (textError) {
         return (
-          <AdminErrorState message="Gagal memuat isi file" onRetry={() => {
+          <AdminErrorState message={t("loadError")} onRetry={() => {
             setTextError(false);
             setText(null);
             fetch(file.url)
@@ -395,10 +389,10 @@ export function DocumentViewer({ file, onClose }: DocumentViewerProps) {
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <p className="text-body-sm text-muted-foreground">
-              {file.kind === "markdown" ? "Pratinjau markdown" : "Isi teks"}
+              {file.kind === "markdown" ? t("markdownPreview") : t("textContent")}
             </p>
             <Button variant="ghost" size="sm" className="rounded-lg" onClick={() => setShowRaw((v) => !v)}>
-              {showRaw ? "Lihat render" : "Lihat teks mentah"}
+              {showRaw ? t("viewRendered") : t("viewRaw")}
             </Button>
           </div>
           {showRaw || file.kind === "text" ? (
@@ -419,26 +413,26 @@ export function DocumentViewer({ file, onClose }: DocumentViewerProps) {
         <div className="border-y border-border py-4">
           <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <dt className="text-body-xs text-muted-foreground">Nama</dt>
+              <dt className="text-body-xs text-muted-foreground">{t("name")}</dt>
               <dd className="text-body-sm break-all font-medium text-foreground">{file.name}</dd>
             </div>
             <div>
-              <dt className="text-body-xs text-muted-foreground">Ukuran</dt>
-              <dd className="text-body-sm font-medium text-foreground">{formatBytes(file.size)}</dd>
+              <dt className="text-body-xs text-muted-foreground">{t("size")}</dt>
+              <dd className="text-body-sm font-medium text-foreground">{formatBytes(file.size, locale)}</dd>
             </div>
             <div>
-              <dt className="text-body-xs text-muted-foreground">Folder</dt>
-              <dd className="text-body-sm font-medium text-foreground">{file.folderPath || "media/ (root)"}</dd>
+              <dt className="text-body-xs text-muted-foreground">{t("folder")}</dt>
+              <dd className="text-body-sm font-medium text-foreground">{file.folderPath || t("root")}</dd>
             </div>
             <div>
-              <dt className="text-body-xs text-muted-foreground">Tipe</dt>
-              <dd className="text-body-sm font-medium text-foreground">{KIND_LABELS[file.kind]}</dd>
+              <dt className="text-body-xs text-muted-foreground">{t("type")}</dt>
+              <dd className="text-body-sm font-medium text-foreground">{t(`kinds.${file.kind}`)}</dd>
             </div>
           </dl>
           <a className="mt-5 inline-block" href={`${file.url}?download=1`}>
             <Button className="rounded-lg">
               <Download className="size-4" />
-              Unduh berkas
+              {t("downloadFile")}
             </Button>
           </a>
         </div>
@@ -456,7 +450,7 @@ export function DocumentViewer({ file, onClose }: DocumentViewerProps) {
           <DialogTitle className="flex items-center gap-2 pr-8 font-heading text-body-base font-bold text-foreground">
             <span className="min-w-0 truncate">{file.name}</span>
             <Badge variant="secondary" className="shrink-0">
-              {KIND_LABELS[file.kind]}
+              {t(`kinds.${file.kind}`)}
             </Badge>
           </DialogTitle>
         </DialogHeader>

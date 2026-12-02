@@ -1,6 +1,7 @@
 import { useRef, useState, type ComponentRef } from "react";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { nativeTypography } from "../../../typography";
+import { nativeFormatLocale } from "../../../ui-format";
 import { NavigationIcon } from "../../shared-ui/navigation-icons";
 import { RankingRowView } from "./ranking-row";
 import { Button } from "../../../components/Button";
@@ -17,7 +18,7 @@ function identityPath(publicId: string) { return `/students/${encodeURIComponent
 
 function AcademicRows({ rows }: { rows: RankingRow[] }) {
   const { tr, session, navigate } = useCommunity();
-  const number = new Intl.NumberFormat(session.locale);
+  const number = new Intl.NumberFormat(nativeFormatLocale(session.locale));
   if (!rows.length) return <Copy kind="muted">{tr("Belum ada hasil yang diperingkat.", "No ranked results yet.")}</Copy>;
   return <Rows>{rows.map(row => <Row key={row.rank} title={`#${row.rank} ${row.name}${row.isSelf ? tr(" (Anda)", " (You)") : ""}`}
     meta={`${number.format(row.attempts)} ${tr("percobaan", "attempts")}`} aside={number.format(row.average)}
@@ -43,7 +44,7 @@ function ParticipationBoard() {
   const scope = route.query.scope ?? "global";
   const cursor = route.query.cursor;
   const state = useRemote<LeaderboardPage>(communityPath("participation-ranking", { period, scope, cursor }));
-  const format = new Intl.NumberFormat(session.locale);
+  const format = new Intl.NumberFormat(nativeFormatLocale(session.locale));
   const href = (next?: string) => {
     const query = new URLSearchParams({ period, scope });
     if (next) query.set("cursor", next);
@@ -87,7 +88,7 @@ export function LeaderboardScreen() {
   }
 
   return <Page title={tr("Papan peringkat", "Leaderboard")} compactTitle>
-    <NavigationTabs tabs={[{ id: "rank", label: "Rank" }, { id: "academic", label: tr("Akademik", "Academic") }]}
+    <NavigationTabs tabs={[{ id: "rank", label: tr("Peringkat", "Rank") }, { id: "academic", label: tr("Akademik", "Academic") }]}
       activeId={active} onTabPress={tab => select("tab", tab === "rank" ? undefined : "academic")}
       accessibilityLabel={tr("Jenis peringkat", "Leaderboard type")} moreLabel={tr("Lainnya", "More")} closeLabel={closeLabel}
       theme={theme} testID="student-ranking-tab" trailing={active === "rank" ? <Button
@@ -135,8 +136,8 @@ function FocusedCourseLeaderboard() {
   const accessDenied = error instanceof Error && "status" in error && error.status === 403
     && "code" in error && error.code === "forbidden";
   const base = `/courses/${encodeURIComponent(id)}/leaderboard`;
-  const number = new Intl.NumberFormat(session.locale);
-  const percent = new Intl.NumberFormat(session.locale, { style: "percent", maximumFractionDigits: 1 });
+  const number = new Intl.NumberFormat(nativeFormatLocale(session.locale));
+  const percent = new Intl.NumberFormat(nativeFormatLocale(session.locale), { style: "percent", maximumFractionDigits: 1 });
   return <Page compactTitle title={data.data ? `${tr("Peringkat kelas", "Course leaderboard")}: ${data.data.course.title}` : tr("Peringkat kelas", "Course leaderboard")}>
     <NavigationTabs tabs={[{ id: "quiz", label: quizLabel }, { id: "simulation", label: simulationLabel }]}
       activeId={type} onTabPress={value => navigate(`${base}?type=${value}`)}

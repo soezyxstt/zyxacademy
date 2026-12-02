@@ -1,5 +1,6 @@
 "use client";
 
+import { TranslatedText } from "@/components/i18n/translated-text";
 import { type ComponentProps } from "react";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -134,7 +135,7 @@ export function ArticleParts({
         );
         const visual = visuals.find((candidate) => candidate.id === part.visualId);
         return visual ? <div key={part.id} id={part.id} data-part-id={part.id} data-part-kind="visual_ref"><InteractiveDocumentArticleLocation partId={part.id} field="visual_ref"><ProductLearningVisual spec={visual} engine="jsxgraph" /></InteractiveDocumentArticleLocation></div> : (
-          <p key={part.id} role="status" className="rounded-lg border border-border p-3 text-body-sm text-muted-foreground">Visual belum tersedia.</p>
+          <p key={part.id} role="status" className="rounded-lg border border-border p-3 text-body-sm text-muted-foreground"><TranslatedText namespace="learning" messageKey="visualControls.missing" /></p>
         );
         };
         return <ArticleMarkdownScope key={part.id} id={part.id}>{renderPart()}</ArticleMarkdownScope>;

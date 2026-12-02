@@ -3,6 +3,7 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { isMetadataSuggestion, isMetadataValues, type DocumentSource, type MetadataSuggestion, type MetadataValues } from "../../../../../packages/native-parity/academic/courses/document-suggestion";
 import { TextDocumentTransport } from "./document-transport";
 import { Action, CourseStatus, Ink } from "./ui";
+import { useAcademicCopy } from "../locale";
 
 type Props = {
   slug: string; id: string; source: DocumentSource; values: MetadataValues; disabled: boolean;
@@ -10,6 +11,7 @@ type Props = {
 };
 
 export function DocumentSuggestion({ slug, id, source, values, disabled, onSuggested }: Props) {
+  const localize = useAcademicCopy();
   const transport = useContext(TextDocumentTransport);
   const pending = useRef<AbortController | null>(null);
   const [result, setResult] = useState<MetadataSuggestion | "loading" | "error" | null>(null);
@@ -39,12 +41,12 @@ export function DocumentSuggestion({ slug, id, source, values, disabled, onSugge
     }
   }
   return <>
-    <Action label="Sarankan format dokumen" onPress={() => void suggest()} disabled={disabled || result === "loading" || !isMetadataValues(values)} />
-    {result === "loading" && <CourseStatus label="Menyiapkan saran…" />}
-    {result === "error" && <CourseStatus label="Saran belum tersedia. Anda tetap bisa mengedit dokumen." error />}
+    <Action label={localize("Sarankan format dokumen", "Suggest document formatting")} onPress={() => void suggest()} disabled={disabled || result === "loading" || !isMetadataValues(values)} />
+    {result === "loading" && <CourseStatus label={localize("Menyiapkan saran…", "Preparing suggestion…")} />}
+    {result === "error" && <CourseStatus label={localize("Saran belum tersedia. Anda tetap bisa mengedit dokumen.", "No suggestion is available yet. You can continue editing.")} error />}
     {result && typeof result === "object" && <>
       <Ink>{result.title}</Ink>
-      <Action label="Terapkan ke draf" disabled={disabled} onPress={() => { onSuggested(result); setResult(null); }} />
+      <Action label={localize("Terapkan ke draf", "Apply to draft")} disabled={disabled} onPress={() => { onSuggested(result); setResult(null); }} />
     </>}
   </>;
 }

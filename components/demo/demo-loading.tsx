@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
 import { usePathname } from "next/navigation";
 import { ApplicationPage } from "@/components/application-page";
 import { PageHeader } from "@/components/page-header";
@@ -39,6 +40,7 @@ function DemoQuizPlayerSkeleton() {
 }
 
 export function DemoViewSkeleton({ view }: { view: string }) {
+  const t = useTranslations("ui.status");
   let body;
   switch (view) {
     case "overview": case "zyra": body = <CourseOverviewContentSkeleton />; break;
@@ -53,7 +55,7 @@ export function DemoViewSkeleton({ view }: { view: string }) {
     case "dashboard": body = <DashboardSkeleton />; break;
     default: body = <div className="space-y-4"><Skeleton className="h-8 w-48" /><Skeleton className="h-12 w-full" /><Skeleton className="h-40 w-full" /></div>;
   }
-  return <ApplicationPage aria-busy="true" aria-label="Loading">{body}</ApplicationPage>;
+  return <ApplicationPage aria-busy="true" aria-label={t("loading")}>{body}</ApplicationPage>;
 }
 
 export function DemoLoading() {

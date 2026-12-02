@@ -9,7 +9,7 @@ const article = createThermalArticle(spec);
 const locator = z.object({ articleId: z.string(), articleVersion: z.number(), sectionId: z.string(), blockId: z.string() }).strict();
 let overrideRetry: boolean | undefined;
 let useOverride = false;
-mock.module("next/headers", () => ({ headers: async () => new Headers() }));
+mock.module("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }));
 mock.module("@/lib/auth", () => ({ auth: { api: { getSession: async () => ({ user: { id: "fixture", role: "admin" } }) } } }));
 const coursePolicy = await import("@/lib/student/course-access");
 mock.module("@/lib/student/course-access", () => ({ ...coursePolicy, resolveCourseAccess: async () => ({

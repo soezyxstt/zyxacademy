@@ -4,6 +4,7 @@ import { AlertTriangle, BookOpen, Calendar, Clock } from "lucide-react";
 import { CoursePageShell } from "@/components/course/course-page-shell";
 import { Reveal } from "@/components/ui/reveal";
 import { Button } from "@/components/ui/button";
+import { FormattedDate } from "@/components/ui/formatted-date";
 import { TranslatedText } from "@/components/i18n/translated-text";
 
 export type QuizGatewayTemplate = {
@@ -17,7 +18,6 @@ export type QuizGatewayTemplate = {
 export function StudentQuizGateway({
   href = (path: string) => path,
   id,
-  courseTitle,
   template,
   completedAttempts,
   inProgressAttempt,
@@ -45,19 +45,11 @@ export function StudentQuizGateway({
   const attemptsLeft = template.maxAttempts
     ? Math.max(0, template.maxAttempts - completedAttempts.length)
     : null;
-  const formatDuration = (seconds: number | null) => {
-    if (!seconds) return "-";
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return m > 0 ? `${m} menit ${s} detik` : `${s} detik`;
-  };
-
   const showDirectReview = Boolean(directReviewHref) && questionsCount > 0;
 
   return (
     <CoursePageShell
       title={template.title}
-      description={`${courseTitle} · Kuis Evaluasi`}
       hideHeader
     >
       <Reveal>
@@ -139,8 +131,8 @@ export function StudentQuizGateway({
             {showDirectReview && (
               <p className="text-body-xs text-muted-foreground">
                 {hasOpenedDiscussionBeforeCompletion
-                  ? "Pembahasan sudah dibuka sebelum mengerjakan; nilai tidak dihitung di leaderboard, namun pengerjaan tetap tercatat."
-                  : "Anda dapat melihat pembahasan langsung tanpa mengerjakan terlebih dahulu; nilai pengerjaan selanjutnya tidak dihitung di leaderboard, namun pengerjaan tetap tercatat."}
+                  ? <TranslatedText namespace="learning" messageKey="quizTake.openedDiscussion" />
+                  : <TranslatedText namespace="learning" messageKey="quizTake.discussionAffectsRanking" />}
               </p>
             )}
 
@@ -155,7 +147,7 @@ export function StudentQuizGateway({
                 <Button asChild variant="outline" className="gap-1.5">
                   <Link href={href(directReviewHref)}>
                     <BookOpen className="size-4" aria-hidden />
-                    Lihat Pembahasan
+                    <TranslatedText namespace="learning" messageKey="quizTake.viewDiscussion" />
                   </Link>
                 </Button>
               )}
@@ -173,12 +165,12 @@ export function StudentQuizGateway({
               ) : template.maxAttempts && attemptsLeft !== null && attemptsLeft <= 0 ? (
                 <div className="order-first flex w-full items-start gap-2 text-body-sm text-status-error">
                   <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-                  Batas percobaan maksimal telah tercapai. Anda tidak dapat memulai kuis ini lagi.
+                  <TranslatedText namespace="learning" messageKey="quizTake.maxAttemptsMessage" />
                 </div>
               ) : questionsCount === 0 ? (
                 <div className="order-first flex w-full items-start gap-2 text-body-sm text-status-error">
                   <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-                  Soal kuis belum tersedia untuk kelas ini. Hubungi pengajar Anda untuk mempublikasikan soal kuis.
+                  <TranslatedText namespace="learning" messageKey="quizTake.noQuestionsContactTutor" />
                 </div>
               ) : (
                 startAction
@@ -202,57 +194,59 @@ export function StudentQuizGateway({
               </div>
             ) : (
               <ul className="divide-y divide-border/60 border-t border-border">
-                {completedAttempts.map((attempt, idx) => (
-                  <li key={attempt.id} className="py-(--row-padding)">
-                    <div className="flex items-center justify-between">
-                      <span className="text-body-xs font-bold text-foreground">
-                        <TranslatedText
-                          namespace="learning"
-                          messageKey="quizTake.attemptNumber"
-                          values={{ number: completedAttempts.length - idx }}
-                        />
-                      </span>
-                      <span className="text-body-sm font-semibold tabular-nums">
-                        {attempt.score != null ? (
-                          `${attempt.score}%`
-                        ) : (
-                          <TranslatedText namespace="learning" messageKey="results.pending" />
-                        )}
-                      </span>
-                    </div>
-
-                    <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-body-xs text-muted-foreground">
-                      <div className="flex items-center gap-1.5">
-                        <Calendar className="size-3" />
-                        <span>
-                          {attempt.submittedAt?.toLocaleDateString("id-ID", {
-                            dateStyle: "medium",
-                          })}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <Clock className="size-3" />
-                        <span>
+                {completedAttempts.map((attempt, idx) => {
+                  const minutes = Math.floor((attempt.durationSeconds ?? 0) / 60);
+                  const seconds = (attempt.durationSeconds ?? 0) % 60;
+                  return (
+                    <li key={attempt.id} className="py-(--row-padding)">
+                      <div className="flex items-center justify-between">
+                        <span className="text-body-xs font-bold text-foreground">
                           <TranslatedText
                             namespace="learning"
-                            messageKey="quizTake.durationValue"
-                            values={{ duration: formatDuration(attempt.durationSeconds) }}
+                            messageKey="quizTake.attemptNumber"
+                            values={{ number: completedAttempts.length - idx }}
                           />
                         </span>
+                        <span className="text-body-sm font-semibold tabular-nums">
+                          {attempt.score != null ? (
+                            `${attempt.score}%`
+                          ) : (
+                            <TranslatedText namespace="learning" messageKey="results.pending" />
+                          )}
+                        </span>
                       </div>
-                    </div>
 
-                    <div className="mt-1 flex justify-end">
-                      <Button asChild variant="ghost" size="sm">
-                        <Link
-                          href={href(`/courses/${id}/quiz/${template.id}?attemptId=${attempt.id}`)}
-                        >
-                          <TranslatedText namespace="learning" messageKey="summary.viewReview" />
-                        </Link>
-                      </Button>
-                    </div>
-                  </li>
-                ))}
+                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-body-xs text-muted-foreground">
+                        <div className="flex items-center gap-1.5">
+                          <Calendar className="size-3" />
+                          <span>
+                            {attempt.submittedAt && <FormattedDate date={attempt.submittedAt} options={{ dateStyle: "medium" }} />}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Clock className="size-3" />
+                          <span>
+                            {!attempt.durationSeconds
+                              ? <TranslatedText namespace="learning" messageKey="quizTake.elapsedUnknown" />
+                              : minutes > 0
+                                ? <TranslatedText namespace="learning" messageKey="quizTake.elapsedMinutesSeconds" values={{ minutes, seconds }} />
+                                : <TranslatedText namespace="learning" messageKey="quizTake.elapsedSeconds" values={{ seconds }} />}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="mt-1 flex justify-end">
+                        <Button asChild variant="ghost" size="sm">
+                          <Link
+                            href={href(`/courses/${id}/quiz/${template.id}?attemptId=${attempt.id}`)}
+                          >
+                            <TranslatedText namespace="learning" messageKey="summary.viewReview" />
+                          </Link>
+                        </Button>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>

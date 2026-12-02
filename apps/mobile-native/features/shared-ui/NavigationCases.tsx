@@ -1,3 +1,4 @@
+import { useNativeUiLocale } from "../../auth/use-account-context";
 import { useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View, type TextInput } from "react-native";
 
@@ -86,6 +87,7 @@ function NavbarCase({ item }: { item: NavbarCaseProps }) {
 }
 
 function BottomCase({ item }: { item: BottomCaseProps }) {
+  const locale = useNativeUiLocale();
   const [studentTab, setStudentTab] = useState<RoleDestinationId<"student">>("home");
   const [tutorTab, setTutorTab] = useState<RoleDestinationId<"tutor">>("classes");
   const [adminTab, setAdminTab] = useState<RoleDestinationId<"admin">>("courses");
@@ -101,9 +103,9 @@ function BottomCase({ item }: { item: BottomCaseProps }) {
         <RoleBottomNavigation
           role="student"
           labels={fixture.studentNavLabels}
-          accessibilityLabel="Navigasi siswa"
+          accessibilityLabel={locale === "id" ? "Navigasi siswa" : "Student navigation"}
           activeId={studentTab}
-          badges={{ discuss: { count: 3, label: "3 pertanyaan belum dibaca" } }}
+          badges={{ discuss: { count: 3, label: locale === "id" ? "3 pertanyaan belum dibaca" : "3 unread questions" } }}
           theme={item.theme}
           includeSafeArea={false}
           testID={item.id}
@@ -121,7 +123,7 @@ function BottomCase({ item }: { item: BottomCaseProps }) {
         <RoleBottomNavigation
           role="tutor"
           labels={fixture.tutorNavLabels}
-          accessibilityLabel="Navigasi pengajar"
+          accessibilityLabel={locale === "id" ? "Navigasi pengajar" : "Tutor navigation"}
           activeId={tutorTab}
           theme={item.theme}
           includeSafeArea={false}
@@ -149,7 +151,7 @@ function BottomCase({ item }: { item: BottomCaseProps }) {
       <RoleBottomNavigation
         role="admin"
         labels={fixture.adminNavLabels}
-        accessibilityLabel="Navigasi admin"
+        accessibilityLabel={locale === "id" ? "Navigasi admin" : "Admin navigation"}
         activeId={adminTab}
         actionIds={["more"]}
         expandedId={adminMore ? "more" : undefined}
@@ -165,7 +167,7 @@ function BottomCase({ item }: { item: BottomCaseProps }) {
       />
       <SharedSheet
         open={adminMore}
-        title="Semua modul admin"
+        title={locale === "id" ? "Semua modul admin" : "All admin modules"}
         closeLabel={fixture.close}
         theme={item.theme}
         onDismiss={() => setAdminMore(false)}
@@ -179,6 +181,7 @@ function BottomCase({ item }: { item: BottomCaseProps }) {
 }
 
 function TabsCase({ item }: { item: TabCaseProps }) {
+  const locale = useNativeUiLocale();
   type TabId = (typeof fixture.leaderboardTabs)[number]["id"] | (typeof fixture.courseTabs)[number]["id"];
   const [active, setActive] = useState<TabId>(item.active);
   const tabs = item.active === "progress" ? fixture.courseTabs : fixture.leaderboardTabs;
@@ -190,7 +193,7 @@ function TabsCase({ item }: { item: TabCaseProps }) {
         tabs={tabs}
         activeId={active}
         onTabPress={setActive}
-        accessibilityLabel={item.active === "progress" ? "Navigasi mata kuliah" : "Jenis peringkat"}
+        accessibilityLabel={item.active === "progress" ? (locale === "id" ? "Navigasi mata kuliah" : "Course navigation") : (locale === "id" ? "Jenis peringkat" : "Leaderboard categories")}
         moreLabel={fixture.more}
         closeLabel={fixture.close}
         theme={item.theme}

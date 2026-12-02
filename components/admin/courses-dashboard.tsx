@@ -32,7 +32,7 @@ import {
   saveCourse,
   deleteCourse,
 } from "@/app/(admin)/admin/(academic)/courses/actions";
-import { CoursePricingFields, pricingCategoryLabel, pricingFields, pricingFromFields } from "@/components/admin/course-pricing-fields";
+import { CoursePricingFields, pricingFields, pricingFromFields } from "@/components/admin/course-pricing-fields";
 import type { CoursePricing } from "@/lib/student/course-pricing";
 import { allowedCategories } from "@/app/(admin)/admin/(academic)/courses/constants";
 import {
@@ -77,6 +77,17 @@ export type CourseWithStats = {
 type Props = {
   initialCourses: CourseWithStats[];
 };
+
+// Some deployed action clients still return prose without an error code.
+const COURSE_SAVE_ERROR_KEYS = new Map([
+  ["ID Mata Kuliah harus alfanumerik huruf kecil dan strip (slug)", "courses.validation.id"],
+  ["Nama mata kuliah tidak boleh kosong", "courses.validation.title"],
+  ["Kategori tidak boleh kosong", "courses.validation.category"],
+  ["Kategori dan deskripsi belum dapat diubah untuk mata kuliah ini.", "courses.errors.lockedMetadata"],
+  ["Kategori tidak valid. Pilih dari daftar yang tersedia.", "courses.errors.invalidCategory"],
+  ["Pilih kategori akses yang valid dan pastikan waktu akhir setelah waktu mulai.", "courses.pricing.invalidDates"],
+  ["ID Mata Kuliah sudah terdaftar", "courses.errors.alreadyExists"],
+]);
 
 export function CoursesDashboard({ initialCourses }: Props) {
   const t = useTranslations("adminAcademic");
@@ -144,7 +155,7 @@ export function CoursesDashboard({ initialCourses }: Props) {
     }
 
     let pricing: CoursePricing;
-    try { pricing = pricingFromFields(newPricing); } catch { toast.error("Pastikan waktu mulai dan akhir WIB valid, dan waktu akhir setelah waktu mulai."); return; }
+    try { pricing = pricingFromFields(newPricing); } catch { toast.error(t("courses.pricing.invalidDates")); return; }
     setCreateLoading(true);
     const res = await saveCourse(
       cleanId,
@@ -166,7 +177,7 @@ export function CoursesDashboard({ initialCourses }: Props) {
       setNewPricing(pricingFields());
       router.refresh();
     } else {
-      toast.error(res.error || t("courses.errors.create"));
+      toast.error(t(COURSE_SAVE_ERROR_KEYS.get(res.error ?? "") ?? "courses.errors.create"));
     }
   };
 
@@ -188,7 +199,7 @@ export function CoursesDashboard({ initialCourses }: Props) {
     }
 
     let pricing: CoursePricing;
-    try { pricing = pricingFromFields(editPricing); } catch { toast.error("Pastikan waktu mulai dan akhir WIB valid, dan waktu akhir setelah waktu mulai."); return; }
+    try { pricing = pricingFromFields(editPricing); } catch { toast.error(t("courses.pricing.invalidDates")); return; }
     setEditLoading(true);
     const res = await saveCourse(
       editingCourse.id,
@@ -205,7 +216,7 @@ export function CoursesDashboard({ initialCourses }: Props) {
       setEditingCourse(null);
       router.refresh();
     } else {
-      toast.error(res.error || t("courses.errors.update"));
+      toast.error(t(COURSE_SAVE_ERROR_KEYS.get(res.error ?? "") ?? "courses.errors.update"));
     }
   };
 
@@ -314,7 +325,7 @@ export function CoursesDashboard({ initialCourses }: Props) {
                   <Badge variant="secondary" className="min-w-0 whitespace-normal break-words rounded-md px-1.5 py-0.5 text-body-xs font-medium">
                     {c.category}
                   </Badge>
-                  <span className="text-body-xs text-muted-foreground">{pricingCategoryLabel(c.pricing)}</span>
+                  <span className="text-body-xs text-muted-foreground">{t(`courses.pricing.${c.pricing?.category ?? "premium"}`)}</span>
                 </div>
                 <p className="text-body-xs text-muted-foreground">
                   {t("courses.chaptersWithCount", { count: c.chapterCount })} · {c.materialCount} PDF · {t("courses.quizzesWithCount", { count: c.quizCount })}
@@ -377,7 +388,7 @@ export function CoursesDashboard({ initialCourses }: Props) {
                     <Badge variant="secondary" className="rounded-md text-body-2xs font-medium px-1.5 py-0.5">
                       {c.category}
                     </Badge>
-                    <span className="text-body-xs text-muted-foreground">{pricingCategoryLabel(c.pricing)}</span>
+                    <span className="text-body-xs text-muted-foreground">{t(`courses.pricing.${c.pricing?.category ?? "premium"}`)}</span>
                   </div>
                   <p className="text-body-xs text-muted-foreground">
                     {t("courses.chaptersWithCount", { count: c.chapterCount })} · {c.materialCount} PDF · {t("courses.quizzesWithCount", { count: c.quizCount })}
@@ -442,7 +453,7 @@ export function CoursesDashboard({ initialCourses }: Props) {
                     <Link href={`/admin/courses/${c.id}`} onClick={() => void hapticMedium()} className="font-semibold text-foreground hover:text-primary">
                       {c.title}
                     </Link>
-                    <span className="block text-body-xs text-muted-foreground">{pricingCategoryLabel(c.pricing)}</span>
+                    <span className="block text-body-xs text-muted-foreground">{t(`courses.pricing.${c.pricing?.category ?? "premium"}`)}</span>
                   </td>
                   <td className="px-3.5 py-2.5">
                     <Badge variant="secondary" className="rounded-md text-body-2xs font-medium px-1.5 py-0.5">

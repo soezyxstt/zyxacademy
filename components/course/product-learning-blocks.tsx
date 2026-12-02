@@ -51,11 +51,12 @@ export function ProductWorkedExample({
   className,
   density = "default",
 }: ProductWorkedExampleProps) {
+  const tFormative = useTranslations("learning.formative");
   const workedExample = workedExampleProp ?? example;
   if (!workedExample) return null;
   return (
     <section
-      aria-label={title || "Contoh dan Pembahasan Bertahap"}
+      aria-label={title || tFormative("workedExample")}
       className={cn("space-y-4", className)}
     >
       {/* Header */}
@@ -64,7 +65,7 @@ export function ProductWorkedExample({
           <BookOpen className="size-3.5" />
         </span>
         <h3 className="font-heading text-body-base font-bold text-foreground">
-          <MathText className="normal-case">{title || "Contoh dan Pembahasan Bertahap"}</MathText>
+          <MathText className="normal-case">{title || tFormative("workedExample")}</MathText>
         </h3>
       </div>
 
@@ -108,7 +109,7 @@ export function ProductWorkedExample({
           <span className="absolute -left-[35px] top-0 flex size-5.5 items-center justify-center rounded-full border-2 border-primary/70 bg-background font-mono text-body-2xs font-bold text-primary">{workedExample.steps.length + 1}</span>
           <div className="min-w-0 leading-relaxed text-foreground">
             <span className="mb-0.5 block text-body-sm font-semibold text-primary">
-              Kesimpulan dan Verifikasi
+              {tFormative("verification")}
             </span>
             <ArticleMarkdownScope id="verification"><MarkdownRenderer content={workedExample.verification} density={density} /></ArticleMarkdownScope>
           </div>
@@ -162,24 +163,18 @@ interface FormativeCheckReveal {
 }
 
 export function ProductFormativeReveal({ reveal }: { reveal: FormativeCheckReveal }) {
+  const tFormative = useTranslations("learning.formative");
   return <div className="space-y-3 rounded-lg border border-border/80 bg-muted/30 p-4 animate-fade-in">
     <div>
-      <span className="mb-1 block text-body-2xs font-bold uppercase tracking-wider text-muted-foreground">Jawaban</span>
+      <span className="mb-1 block text-body-2xs font-bold uppercase tracking-wider text-muted-foreground">{tFormative("answer")}</span>
       <div className="text-body-sm font-semibold text-foreground"><ArticleMarkdownScope id="answer"><InteractiveDocumentGrant grant={reveal.visualAccess?.answer}><MarkdownRenderer content={reveal.answer} density="compact" /></InteractiveDocumentGrant></ArticleMarkdownScope></div>
     </div>
     <div className="border-t border-border/60 pt-2.5">
-      <span className="mb-1 block text-body-2xs font-bold uppercase tracking-wider text-muted-foreground">Penjelasan dan pembahasan</span>
+      <span className="mb-1 block text-body-2xs font-bold uppercase tracking-wider text-muted-foreground">{tFormative("explanation")}</span>
       <div className="text-body-sm leading-relaxed text-foreground"><ArticleMarkdownScope id="reveal"><InteractiveDocumentGrant grant={reveal.visualAccess?.explanation}><MarkdownRenderer content={reveal.explanation} /></InteractiveDocumentGrant></ArticleMarkdownScope></div>
     </div>
   </div>;
 }
-
-const verdictLabels: Record<FormativeCheckResult["verdict"], string> = {
-  correct: "Benar",
-  partial: "Sebagian tepat",
-  incorrect: "Belum tepat",
-  ungradable: "Belum dapat dinilai",
-};
 
 const verdictClasses: Record<FormativeCheckResult["verdict"], string> = {
   correct: "border-status-success/40 bg-status-success/10 text-foreground",
@@ -202,6 +197,7 @@ export function ProductFormativeCheck({
   className,
 }: ProductFormativeCheckProps) {
   const t = useTranslations("studentCourse");
+  const tFormative = useTranslations("learning.formative");
   const [open, setOpen] = useState(!collapsedByDefault);
   const endpointBase = useFormativeCheckEndpointBase();
   const experience = useStudentExperience();
@@ -243,11 +239,20 @@ export function ProductFormativeCheck({
     }
   };
 
+  const responseError = (status: number, action: "evaluate" | "reveal") => {
+    if (status === 401) return tFormative(action === "evaluate" ? "signInEvaluate" : "signInReveal");
+    if (status === 403) return tFormative("accessDenied");
+    if (status === 409) return tFormative("staleMaterial");
+    if (status === 404 || status === 422) return tFormative("checkUnavailable");
+    if (status === 400 && action === "evaluate") return tFormative("invalidResponse");
+    return tFormative(action === "evaluate" ? "evaluateFailed" : "revealFailed");
+  };
+
   const submitResponse = async () => {
-    if (experience.mode === "demo") { setError("Pemeriksaan latihan memerlukan akun."); setUiState("error"); return; }
+    if (experience.mode === "demo") { setError(tFormative("signInEvaluate")); setUiState("error"); return; }
     const response = getLearnerResponse();
     if (!response) {
-      setError("Isi responsmu sebelum mengirim jawaban.");
+      setError(tFormative("responseRequired"));
       setUiState("error");
       return;
     }
@@ -260,25 +265,24 @@ export function ProductFormativeCheck({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...locator, response }),
       });
-      const body = (await serverResponse.json().catch(() => null)) as { ok?: boolean; result?: FormativeCheckResult; error?: unknown } | null;
+      const body = (await serverResponse.json().catch(() => null)) as { ok?: boolean; result?: FormativeCheckResult } | null;
       if (!serverResponse.ok || !body?.ok || !body.result) {
-        throw new Error(typeof body?.error === "string" ? body.error : "Cek pemahaman tidak dapat diproses.");
+        setError(responseError(serverResponse.status, "evaluate"));
+        setUiState("error");
+        return;
       }
       setResult(body.result);
       onResultChange?.(body.result.verdict === "correct");
       setReveal(null);
       setUiState("evaluated");
-    } catch (submissionError) {
-      const message = submissionError instanceof Error && submissionError.message.length <= 240
-        ? submissionError.message
-        : "Cek pemahaman tidak dapat diproses sekarang.";
-      setError(message);
+    } catch {
+      setError(tFormative("evaluateFailed"));
       setUiState("error");
     }
   };
 
   const revealAnswer = async () => {
-    if (experience.mode === "demo") { setError("Kunci latihan memerlukan akun."); setUiState("error"); return; }
+    if (experience.mode === "demo") { setError(tFormative("signInReveal")); setUiState("error"); return; }
     if (reveal) {
       setReveal(null);
       setUiState(result ? "evaluated" : "idle");
@@ -293,17 +297,16 @@ export function ProductFormativeCheck({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(locator),
       });
-      const body = (await serverResponse.json().catch(() => null)) as (FormativeCheckReveal & { error?: unknown }) | null;
+      const body = (await serverResponse.json().catch(() => null)) as FormativeCheckReveal | null;
       if (!serverResponse.ok || !body || typeof body.answer !== "string" || typeof body.explanation !== "string") {
-        throw new Error(typeof body?.error === "string" ? body.error : "Pembahasan tidak dapat dibuka.");
+        setError(responseError(serverResponse.status, "reveal"));
+        setUiState("error");
+        return;
       }
       setReveal({ answer: body.answer, explanation: body.explanation, visualAccess: body.visualAccess });
       setUiState("revealed");
-    } catch (revealError) {
-      const message = revealError instanceof Error && revealError.message.length <= 240
-        ? revealError.message
-        : "Pembahasan tidak dapat dibuka sekarang.";
-      setError(message);
+    } catch {
+      setError(tFormative("revealFailed"));
       setUiState("error");
     } finally {
       setIsRevealing(false);
@@ -323,7 +326,7 @@ export function ProductFormativeCheck({
     ? (() => {
         const met = result.criteria.filter((criterion) => criterion.status === "met").length;
         const partial = result.criteria.filter((criterion) => criterion.status === "partial").length;
-        return `${met} aspek terpenuhi${partial > 0 ? `, ${partial} aspek perlu diperjelas` : ""}.`;
+        return partial > 0 ? tFormative("criteriaPartial", { met, partial }) : tFormative("criteriaMet", { met });
       })()
     : null;
 
@@ -341,7 +344,7 @@ export function ProductFormativeCheck({
             <HelpCircle className="size-3.5" />
           </span>
           <h3 className="font-heading text-body-sm font-bold text-foreground">
-            <MathText className="normal-case">{title || "Cek pemahaman"}</MathText>
+            <MathText className="normal-case">{title || tFormative("title")}</MathText>
           </h3>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2">
@@ -359,7 +362,7 @@ export function ProductFormativeCheck({
 
       <form onSubmit={(event) => { event.preventDefault(); void submitResponse(); }} onKeyDown={(event) => { if (isFormativeVisualInputEnter(event.key, event.target as Element)) event.preventDefault(); }} className="space-y-4" aria-busy={isSubmitting}>
         {formativeCheck.checkKind === "multiple_choice" && formativeCheck.options?.length ? (
-          <div className="space-y-2 pt-1" role="radiogroup" aria-label="Pilihan jawaban">
+          <div className="space-y-2 pt-1" role="radiogroup" aria-label={tFormative("answerOptions")}>
             {formativeCheck.options.map((option, index) => {
               const isSelected = selectedOptionId === option.id;
               return (
@@ -387,14 +390,14 @@ export function ProductFormativeCheck({
 
         {formativeCheck.checkKind === "short_answer" ? (
           <div className="space-y-2">
-            <label htmlFor={`formative-text-${locator.blockId}`} className="text-body-sm font-semibold text-foreground">Jawaban singkat</label>
+            <label htmlFor={`formative-text-${locator.blockId}`} className="text-body-sm font-semibold text-foreground">{tFormative("shortAnswer")}</label>
             <Textarea
               id={`formative-text-${locator.blockId}`}
               value={textValue}
               maxLength={2000}
               disabled={isEvaluated || isSubmitting || Boolean(reveal)}
               onChange={(event) => { setTextValue(event.target.value); setAnswering(); }}
-              placeholder="Tulis jawabanmu"
+              placeholder={tFormative("shortPlaceholder")}
               className="min-h-20"
             />
           </div>
@@ -402,7 +405,7 @@ export function ProductFormativeCheck({
 
         {formativeCheck.checkKind === "numeric_answer" ? (
           <div className="space-y-2">
-            <label htmlFor={`formative-numeric-${locator.blockId}`} className="text-body-sm font-semibold text-foreground">Nilai jawaban</label>
+            <label htmlFor={`formative-numeric-${locator.blockId}`} className="text-body-sm font-semibold text-foreground">{tFormative("numericAnswer")}</label>
             <div className="flex flex-wrap items-center gap-2">
               <Input
                 id={`formative-numeric-${locator.blockId}`}
@@ -411,7 +414,7 @@ export function ProductFormativeCheck({
                 disabled={isEvaluated || isSubmitting || Boolean(reveal)}
                 onChange={(event) => { setNumericValue(event.target.value); setAnswering(); }}
                 inputMode="decimal"
-                placeholder="Masukkan angka"
+                placeholder={tFormative("numericPlaceholder")}
                 className="min-w-[140px] flex-1"
               />
               {formativeCheck.unit ? <span className="text-body-sm text-muted-foreground">{formativeCheck.unit}</span> : null}
@@ -421,14 +424,14 @@ export function ProductFormativeCheck({
 
         {formativeCheck.checkKind === "conceptual_explanation" ? (
           <div className="space-y-2">
-            <label htmlFor={`formative-conceptual-${locator.blockId}`} className="text-body-sm font-semibold text-foreground">Penjelasanmu</label>
+            <label htmlFor={`formative-conceptual-${locator.blockId}`} className="text-body-sm font-semibold text-foreground">{tFormative("yourExplanation")}</label>
             <Textarea
               id={`formative-conceptual-${locator.blockId}`}
               value={conceptualValue}
               maxLength={6000}
               disabled={isEvaluated || isSubmitting || Boolean(reveal)}
               onChange={(event) => { setConceptualValue(event.target.value); setAnswering(); }}
-              placeholder="Jelaskan alasan atau langkah berpikirmu"
+              placeholder={tFormative("explanationPlaceholder")}
               className="min-h-28"
             />
           </div>
@@ -436,7 +439,7 @@ export function ProductFormativeCheck({
 
       {result ? (
         <div role="status" aria-live="polite" className={cn("space-y-2 rounded-lg border p-3.5 text-body-sm", verdictClasses[result.verdict])}>
-          <p className="font-semibold">Hasil: {verdictLabels[result.verdict]}</p>
+          <p className="font-semibold">{tFormative("result", { verdict: tFormative(result.verdict) })}</p>
           <p className="leading-relaxed">{result.feedback}</p>
           {criteriaSummary ? <p className="text-body-xs">{criteriaSummary}</p> : null}
         </div>
@@ -456,21 +459,21 @@ export function ProductFormativeCheck({
               )}
             >
               {isSubmitting ? <Loader2 className="size-3.5 animate-spin" /> : <CheckCircle2 className="size-3.5" />}
-              {isSubmitting ? "Memeriksa" : "Periksa jawaban"}
+              {isSubmitting ? tFormative("checking") : tFormative("checkAnswer")}
             </Button>
           ) : null}
 
           {isLegacy || result?.revealAllowed ? (
             <Button type="button" variant="outline" size="sm" disabled={isRevealing} onClick={() => void revealAnswer()} className="gap-1.5 text-body-sm" aria-expanded={Boolean(reveal)}>
               {isRevealing ? <Loader2 className="size-3.5 animate-spin" /> : reveal ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
-              {reveal ? "Sembunyikan pembahasan" : isRevealing ? "Membuka pembahasan" : "Buka jawaban dan pembahasan"}
+              {reveal ? tFormative("hideSolution") : isRevealing ? tFormative("openingSolution") : tFormative("revealSolution")}
             </Button>
           ) : null}
 
           {result?.canRetry ? (
             <Button type="button" variant="ghost" size="sm" disabled={isRevealing} onClick={retry} className="gap-1.5 text-body-sm">
               <RotateCcw className="size-3.5" />
-              Coba lagi
+              {tFormative("retry")}
             </Button>
           ) : null}
         </div>
@@ -485,7 +488,7 @@ export function ProductFormativeCheck({
           {hintIndex > 0 ? <p className="text-body-sm text-foreground">{hints[hintIndex - 1]}</p> : null}
           <Button type="button" variant="outline" size="sm" onClick={() => setHintIndex((current) => Math.min(current + 1, hints.length))} className="gap-1.5 text-body-sm">
             <BookOpenCheck className="size-3.5" />
-            {hintIndex === 0 ? "Tampilkan petunjuk" : "Petunjuk berikutnya"}
+            {hintIndex === 0 ? tFormative("showHint") : tFormative("nextHint")}
           </Button>
         </div>
       ) : result && hintIndex > 0 && hints.length > 0 ? (
@@ -509,28 +512,29 @@ export function ProductLearningTimeBadge({
   timeEstimate,
   className,
 }: ProductLearningTimeBadgeProps) {
+  const tTime = useTranslations("learning.studyTime");
   return (
     <div
       className={cn(
         "flex flex-wrap items-center gap-2 text-body-xs",
         className,
       )}
-      aria-label="Estimasi waktu belajar bagian"
+      aria-label={tTime("section")}
     >
       <div className="flex items-center gap-1 font-semibold text-foreground">
         <Clock className="size-3.5 text-primary" />
-        <span>~{timeEstimate.totalMinutes} mnt total</span>
+        <span>{tTime("total", { count: timeEstimate.totalMinutes })}</span>
       </div>
       <span className="text-border">·</span>
       <div className="flex items-center gap-1 text-muted-foreground">
-        <span>Baca: {timeEstimate.readingMinutes} mnt</span>
+        <span>{tTime("reading", { count: timeEstimate.readingMinutes })}</span>
       </div>
       {timeEstimate.examplesMinutes > 0 ? (
         <>
           <span className="text-border">·</span>
           <div className="flex items-center gap-1 text-muted-foreground">
             <BookOpen className="size-3" />
-            <span>Contoh: {timeEstimate.examplesMinutes} mnt</span>
+            <span>{tTime("examples", { count: timeEstimate.examplesMinutes })}</span>
           </div>
         </>
       ) : null}
@@ -539,7 +543,7 @@ export function ProductLearningTimeBadge({
           <span className="text-border">·</span>
           <div className="flex items-center gap-1 text-muted-foreground">
             <Brain className="size-3" />
-            <span>Latihan: {timeEstimate.practiceMinutes} mnt</span>
+            <span>{tTime("practice", { count: timeEstimate.practiceMinutes })}</span>
           </div>
         </>
       ) : null}

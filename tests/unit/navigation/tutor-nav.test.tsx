@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import React from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderWithMessages } from "../../helpers/render-with-messages";
 import {
   CalendarDays,
   GraduationCap,
@@ -110,7 +110,7 @@ function buildBottomNavItems(
 
 describe("Tutor Mobile Bottom Nav", () => {
   test("renders 4 bottom nav items with direct Classes link for single course", () => {
-    const html = renderToStaticMarkup(
+    const html = renderWithMessages(
       <MobileBottomNav
         ariaLabel="Tutor navigation"
         items={buildBottomNavItems("/tutor/calc-1/quizzes", SINGLE_COURSE, 3)}
@@ -127,7 +127,7 @@ describe("Tutor Mobile Bottom Nav", () => {
   });
 
   test("renders Classes as a sheet trigger button when assigned multiple courses", () => {
-    const html = renderToStaticMarkup(
+    const html = renderWithMessages(
       <MobileBottomNav
         ariaLabel="Tutor navigation"
         items={buildBottomNavItems("/tutor", MULTI_COURSES, 0)}

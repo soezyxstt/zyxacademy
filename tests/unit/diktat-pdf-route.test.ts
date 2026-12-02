@@ -3,6 +3,7 @@ import type { CourseAccessResult } from "@/lib/student/course-access";
 import {
   buildDiktatPdfResponse,
   canAccessDiktatPdf,
+  courseDiktatPdfPath,
   downloadDiktatPdfBytes,
   resolveDiktatPdfSource,
 } from "@/lib/student/diktat-pdf";
@@ -42,6 +43,14 @@ function makeAccess(overrides: Partial<CourseAccessResult> = {}): CourseAccessRe
 }
 
 describe("diktat PDF route helpers", () => {
+  test("requests the English edition explicitly and marks its private response", () => {
+    expect(courseDiktatPdfPath("course", "diktat:v2", true)).toBe("/api/courses/course/diktats/diktat%3Av2/pdf?download=1");
+    expect(courseDiktatPdfPath("course", "diktat:v2", true, "en")).toBe("/api/courses/course/diktats/diktat%3Av2/pdf?download=1&language=en");
+    const response = buildDiktatPdfResponse(new Uint8Array([1]), "Limits", true, "en");
+    expect(response.headers.get("content-language")).toBe("en");
+    expect(response.headers.get("content-disposition")).toBe('attachment; filename="limits-en.pdf"');
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+  });
   describe("resolveDiktatPdfSource", () => {
     test("normalizes raw keys, leading slashes, and relative storage proxy paths", () => {
       expect(resolveDiktatPdfSource("courses/ma1101/diktats/bab-1.pdf")).toEqual({

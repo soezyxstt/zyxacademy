@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import {
-  CORE_SUBJECTS, DEFAULT_COURSES, DEFAULT_PERSONS, MAX_COURSES, MAX_PERSONS, MIN_COURSES, MIN_PERSONS,
+  CORE_SUBJECTS, DEFAULT_COURSES, DEFAULT_PERSONS, MAX_COURSES, MAX_PERSONS, MIN_COURSES, MIN_PERSONS, planSubjectName,
 } from "../../../../../lib/pricing-selection";
 import { planTiers } from "../../../../../lib/plan-tiers";
 import { Action, Divider, Hero, Label, layout, StatePanel, textWith, usePublic, usePublicResource } from "./ui";
@@ -74,7 +74,7 @@ export function Plans() {
           {standardSubjects.map((subject) => {
             const selected = subjects.includes(subject);
             return <Action key={subject} onPress={() => toggle(subject)} variant={selected ? "default" : "outline"}
-              selected={selected} disabled={selected ? count <= MIN_COURSES : count >= MAX_COURSES}>{subject}</Action>;
+              selected={selected} disabled={selected ? count <= MIN_COURSES : count >= MAX_COURSES}>{planSubjectName(subject, locale)}</Action>;
           })}
           {otherSubjects ? <Stepper
             label={pricing.otherCourse}

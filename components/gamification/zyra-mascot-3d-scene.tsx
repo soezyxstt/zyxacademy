@@ -46,7 +46,6 @@ export function mountMascotScene(host: HTMLElement, key: MascotViewerKey, animat
   canvas.style.cssText = "width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab;border-radius:inherit";
   canvas.tabIndex = 0;
   canvas.setAttribute("role", "img");
-  canvas.setAttribute("aria-label", "Maskot 3D. Geser atau gunakan tombol panah untuk memutar. Home untuk mengatur ulang.");
   canvas.className = "focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2";
   canvas.dataset.mascotModel = key;
   function canDraw() { return !disposed && inView && !document.hidden; }

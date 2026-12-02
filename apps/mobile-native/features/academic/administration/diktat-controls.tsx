@@ -10,19 +10,20 @@ import type { AcademicScreenProps } from "../contracts";
 import { checkDiktatPdfEvidence, checkDiktatPdfRequest, requestDiktatPdf } from "./diktat-client";
 import { AdministrationReadError } from "./live-client";
 import { Action, CourseDialog, Ink, layout } from "./ui";
+import { type AcademicCopy, useAcademicCopy } from "../locale";
 
 type PdfState = "unknown" | "processing" | "pending" | "ready" | "failed" | "stale" | "rejected" | "denied" | "evidence_unavailable";
-const pdfLabel: Record<PdfState, string> = {
-  unknown: "Status permintaan belum diketahui.",
-  processing: "Server sedang mencatat permintaan.",
-  pending: "Permintaan diterima. PDF sedang disiapkan.",
-  ready: "Bukti PDF siap untuk revisi ini.",
-  failed: "Pembuatan PDF gagal.",
-  evidence_unavailable: "Permintaan tercatat. Status bukti PDF belum tersedia.",
-  stale: "Revisi atau percobaan PDF telah berubah.",
-  rejected: "Permintaan PDF ditolak.",
-  denied: "Akses PDF ditolak. Periksa sesi admin.",
-};
+const pdfLabel = (localize: AcademicCopy): Record<PdfState, string> => ({
+  unknown: localize("Status permintaan belum diketahui.", "The request status has yet to be confirmed."),
+  processing: localize("Server sedang mencatat permintaan.", "The server is recording the request."),
+  pending: localize("Permintaan diterima. PDF sedang disiapkan.", "Request accepted. The PDF is being prepared."),
+  ready: localize("Bukti PDF siap untuk revisi ini.", "PDF evidence is ready for this revision."),
+  failed: localize("Pembuatan PDF gagal.", "Could not generate the PDF."),
+  evidence_unavailable: localize("Permintaan tercatat. Status bukti PDF belum tersedia.", "Request recorded. PDF evidence status is unavailable."),
+  stale: localize("Revisi atau percobaan PDF telah berubah.", "The revision or PDF attempt has changed."),
+  rejected: localize("Permintaan PDF ditolak.", "The PDF request was declined."),
+  denied: localize("Akses PDF ditolak. Periksa sesi admin.", "PDF access denied. Check the admin session."),
+});
 
 type DiktatProps = Pick<AcademicScreenProps, "path" | "query" | "params" | "replace"> & {
   transport: AcademicTransport;
@@ -40,6 +41,7 @@ export function readDiktatScope(query: AcademicScreenProps["query"], importId: s
 }
 
 export function DiktatPdfControls({ path, query, params, replace, transport, courseId, target, authorized, title, closeConfirmation, refresh }: DiktatProps) {
+  const localize = useAcademicCopy();
   const persisted = readDiktatScope(query, params.bundleId);
   const [draftState, setDraft] = useState<{ transport: AcademicTransport; scope: DiktatPdfRequest }>();
   const draft = draftState?.transport === transport ? draftState.scope : undefined;
@@ -116,28 +118,28 @@ export function DiktatPdfControls({ path, query, params, replace, transport, cou
 
   const ended = state === "failed" || state === "ready" || state === "rejected" || state === "stale";
   return <>
-    {target && canBegin ? <CourseDialog title="Minta pembuatan PDF?" onClose={closeConfirmation}>
+    {target && canBegin ? <CourseDialog title={localize("Minta pembuatan PDF?", "Request PDF generation?")} onClose={closeConfirmation}>
       <Ink>{title || target.productId}</Ink>
-      <Ink kind="meta" tone="muted">Permintaan masuk antrean untuk revisi draf ini.</Ink>
+      <Ink kind="meta" tone="muted">{localize("Permintaan masuk antrean untuk revisi draf ini.", "The request will be queued for this draft revision.")}</Ink>
       <View style={layout.row}>
-        <Action label="Minta PDF" variation="default" onPress={begin} testID="academic-live-diktat-confirm" />
-        <Action label="Batal" onPress={closeConfirmation} />
+        <Action label={localize("Minta PDF", "Request PDF")} variation="default" onPress={begin} testID="academic-live-diktat-confirm" />
+        <Action label={localize("Batal", "Cancel")} onPress={closeConfirmation} />
       </View>
     </CourseDialog> : null}
     {current ? <View style={layout.group} testID="academic-live-diktat-status" accessibilityLiveRegion="polite">
-      <Ink kind="heading">PDF Diktat</Ink>
+      <Ink kind="heading">{localize("PDF Diktat", "Handbook PDF")}</Ink>
       <Ink kind="meta">{current.productId}</Ink>
       <Ink tone={state === "failed" || state === "rejected" || state === "stale" || state === "denied" ? "error" : "default"}>
-        {busy ? "Memeriksa permintaan PDF…" : pdfLabel[state]}
+        {busy ? localize("Memeriksa permintaan PDF…", "Checking PDF request…") : pdfLabel(localize)[state]}
       </Ink>
       {state === "ready" && courseId && isAuthorizedDiktatPdfTarget(current, authorized) &&
         <AdminCoursePdfPreview key={JSON.stringify([current.importId, current.productId, current.expectedRevision])}
           courseId={courseId} materialId={current.productId} title={title ?? current.productId}
           bundle={{ importId: current.importId, expectedRevision: current.expectedRevision }} />}
       <View style={layout.row}>
-        {!ended && state !== "denied" ? <Action label="Periksa status" disabled={busy} onPress={() => send(current, "check")} /> : null}
-        {state === "unknown" && draft && canReplay ? <Action label="Coba kirim lagi" disabled={busy} onPress={() => send(draft, "request")} /> : null}
-        {ended ? <Action label={state === "ready" ? "Selesai" : "Muat revisi terbaru"} onPress={() => {
+        {!ended && state !== "denied" ? <Action label={localize("Periksa status", "Check status")} disabled={busy} onPress={() => send(current, "check")} /> : null}
+        {state === "unknown" && draft && canReplay ? <Action label={localize("Coba kirim lagi", "Try sending again")} disabled={busy} onPress={() => send(draft, "request")} /> : null}
+        {ended ? <Action label={state === "ready" ? localize("Selesai", "Completed") : localize("Muat revisi terbaru", "Load latest revision")} onPress={() => {
           setDraft(undefined);
           setState("unknown");
           updateUrl();

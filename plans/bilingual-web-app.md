@@ -1,14 +1,14 @@
-# Indonesian and English web app completion plan
+# Indonesian and English product and interface completion plan
 
 Status: `OPEN / IN PROGRESS`
 Date: 2026-10-24
-Stage: local source implementation and release candidate checks are complete. The tracked inventory contains 307 route, page, layout, and handler candidates, currently labeled 8 passed, 2 partial, and 297 not run. The release candidate build, typecheck, lint, catalog checks, focused contracts, 52-capture public route matrix, 26 focused state screenshots, and 8 route-metadata browser checks passed. CP7 remains partial only for data-dependent and breadth boundaries: populated demo states and some synthetic PKA enrollment data are unavailable, the full 307-route role/state matrix is not exercised, and live external-provider/request-time cache behavior was not validated. CP8 is blocked: no rollout is authorized, and the read-only staging check found migration 0098 pending.
+The October web rollout recorded 307 route, page, layout and handler candidates with 8 passed, 2 partial and 297 untested. Its builds, browser captures and staging schema inspection describe the release candidate at that time. The December product and interface expansion includes authored translations, native surfaces and a current source inventory. Its audit and verification are tracked separately. [Source audit](../docs/audit/bilingual-localization-2026-12-02.md) and [inventory](bilingual-inventory.json).
 
 ## 1. Outcome and finish line
 
 Deliver a finished Indonesian and English application experience across public, student, tutor, and admin surfaces. A person can select a language, complete every supported app workflow, receive system messages, and use Zyra in that language. Selection survives navigation, authentication, and later visits. Existing learning records and authored content keep their identity.
 
-Prioritize the parts the application must control. Full translation of the academic library is a separate editorial program, not a prerequisite for completing this release. Do not describe this release as a fully translated course library.
+Provide bilingual authoring, publication and reading on the same product records. New authored releases should include both languages by default. Existing Indonesian releases can gain edited English fields in place. Coverage of existing translated records requires editorial data and verification in addition to shipping the capability.
 
 The release is finished only when CP0 through CP8 pass. A translated sidebar or one English dashboard is an intermediate checkpoint, not completion. Maintain a route and state inventory so missing surfaces cannot disappear behind a percentage estimate.
 
@@ -19,19 +19,19 @@ The release is finished only when CP0 through CP8 pass. A translated sidebar or 
 - Consistent Zyra response language across grounded, general, image, follow-up, failure, and quota paths; language isolation in every answer cache.
 - Localized system-generated email, push notifications, and new inbox messages.
 - Translated public static marketing pages, authentication pages, relevant consent screens, metadata, and discoverable public language URLs.
-- Localized reader and assessment controls around original-language materials, without changing content or assessment identity.
+- Localized reader and assessment controls, locale-aware presentation of authored translations, and in-place editing for Indonesian-only products. Keep product, question, option and attempt identity stable.
 - Bilingual search controls, category labels, navigation lookup, and recovery states.
 - Release evidence, deployment checks, rollback instructions, and an explicit list of original-language content.
 
-### Content that retains its published language
+### Authored content and source evidence
 
-PDFs, historical exams and solutions, Article prose, Diktat exports, flashcard fronts/backs, quiz questions/options/solutions, video speech/subtitles, blog bodies, testimonials, announcements, form questions, institution names, and user-entered text remain as authored unless an approved translation already exists.
+Keep the existing source fields, IDs and provenance. Product Bundle prose uses an optional English overlay on the matching Article, Diktat, flashcard, assessment or solution node. Canonical quiz and tryout writers can add English titles, prompts, option texts and explanations while keeping the scoring model and stable option positions. Administrator-authored publishing uses content-specific language fields where supported. The existing editor or stable-ID revision flow can add those fields to older Indonesian records. [Product Bundle overlays](../docs/bundle/product-bundle-translations.md).
 
-Translate the surrounding interface and application-generated descriptions. Preserve the original wording of source records and historical evidence. Do not translate an assessment on demand, change numbers or notation, or silently create a second question identity. An English interface must not imply English course content.
+Where an English field is absent, readers show its existing source field. Uploaded source PDFs, historical exam evidence, user submissions, stored messages, previous system deliveries and external media retain their recorded content. A localized product projection does not create a second attempt or change scoring, progress, publication scope or response identity.
 
 Provide a concise content-language indication at a useful boundary, such as course/material details or the reader, only where needed to explain the language difference. Zyra can explain eligible material in English under the existing assessment policy. Do not add repeated warning banners to every row or block.
 
-## 2. Verified starting points
+## 2. October web release evidence
 
 Source, contract, local production-build, public-route, and read-only staging-schema evidence are available. No staging or production deployment, provider call, real email, or broad role/state route verification is claimed.
 
@@ -44,7 +44,7 @@ Source, contract, local production-build, public-route, and read-only staging-sc
 | Display | `lib/i18n/locale.ts` supports `id` and `en`, formats default locales as `id-ID` and `en-US`, and resolves explicit public URL, account preference, cookie, supported `Accept-Language`, then Indonesian. `lib/date-utils.ts` continues to own Jakarta business-day boundaries. |
 | Zyra prompts | Response language is an allowlisted `id`/`en` value. Explicit English/Indonesian modifiers override the requested value; recent student history is the fallback when the request omits it. The exact and semantic cache identities include response language and prompt/policy/schema versions. |
 | Zyra interface default | The tutor drawer sends its interface locale as `responseLanguage` through the shared `buildTutorChatRequest` path for typed, retry, image, and selection requests. Explicit conversation overrides are held in memory for at most 32 sessions and clear on drawer remount, reload, account, course, or interface-locale changes; the account interface locale persists across visits. The request-language contract and broader Zyra contracts passed; overall role/route/state coverage remains partial under CP7. |
-| Content | Canonical `ide`, `artikel`, and `soal` records have stable identities, versions, and provenance. Do not restructure these contracts for interface translation. |
+| Content | Canonical `ide`, `artikel`, and `soal` records have stable identities, versions and provenance. The October interface checks used original-language material. The December expansion adds locale-aware authored presentation and needs its own verification. |
 | Communications | System email and push wrappers resolve the recipient preference at dispatch, render from server-safe Indonesian/English catalogs, and record locale for newly generated notification payloads. Broadcast and tutor-authored content remain unchanged. Existing history and previously delivered email are not rewritten. |
 | Search | `lib/search/contracts.ts` retains its Indonesian category keys. Display adapters localize category labels and support bilingual app-navigation aliases without claiming cross-language academic retrieval. |
 | Public discovery | A finite allowlist in `lib/public-locale-routes.ts` includes the homepage, selected informational/demo routes, and blog slugs. The local production-build matrix covered 13 paths, both locales, and 380x844 and 1536x864 viewports: 52 of 52 returned HTTP 200 with matching `html lang`, canonical URL, no runtime or HTTP errors, and no overflow. The primary agent inspected all 52 captures. Populated demo states and blog article slugs were unavailable; cache behavior was not measured. |
@@ -155,7 +155,7 @@ CP3 can follow CP1 for a technical spike, but student workflow completion stays 
 ### Contract and integration checks
 
 - Validate identical key structure, ICU arguments/plural branches, and usable nonempty strings in both catalogs. Missing keys fail release checks. Indonesian fallback is defensive runtime recovery, not a substitute for translation completion.
-- Maintain a bounded literal audit with documented exemptions for authored content, proper names, technical values, and tests. Human review decides whether copy is natural; an ASCII or dictionary regex cannot prove localization.
+- Run `bun run i18n:check` for paired catalogs and new literal copy on covered source paths. Use `bun scripts/check-i18n-coverage.ts --json` for exact source candidates, server output review and current route/state counts. Verification still includes role, interaction, accessibility and editorial checks.
 - Test precedence, unsupported locales, cookie/account synchronization, account separation, failed writes, concurrent switches, session expiry, public URL overrides, and stable old redirects.
 - Test locale-specific server/client cache identity and React Query keys only where payloads contain localized text. Locale-independent grades/progress must not duplicate or reset.
 - Test bilingual mapped API/auth errors and provider-free root/global errors. Include client navigation and hard reload, not just one rendering path.
@@ -184,11 +184,9 @@ Observe bounded aggregate locale, stable error codes, wrong-language cache viola
 
 Update `docs/features.md`, `docs/ARCHITECTURE.md`, `docs/DB_SCHEMA.md`, and relevant development/deployment guidance when implementation makes them inaccurate. Register every changed or new plan/document in `docs/README.md`. Implementation evidence and deployment evidence are separate checklist items.
 
-## 7. Deliberately separate follow-up program
+## 7. Existing product translation progress
 
-After CP8, reviewed academic translations can proceed one complete chapter at a time. That program needs canonical translation/version relationships, editorial review, source-version invalidation, bilingual mathematical terminology, translated asset/PDF verification, question-equivalence review, and multilingual indexing. Define those contracts before adding translation tables to academic entities or changing Product/Idea Bundle schemas.
-
-This release does not depend on that program. It must already provide a complete bilingual app around original-language learning materials and allow policy-compliant explanations in either language.
+Use the existing revision or edit flow to attach English to a published Indonesian product, then verify publication and locale fallback with the same identity on both reads. Record editorial equivalence of option order, mathematical meaning and provenance alongside render checks. Track missing legacy translations, historical document artifacts, translated audio/subtitles and multilingual search separately from interface strings and product authoring support.
 
 ## 8. Completion record
 
@@ -200,7 +198,7 @@ This release does not depend on that program. It must already provide a complete
 - [ ] CP4 tutor/admin workflows pass.
 - [ ] CP5 communications/search pass.
 - [ ] CP6 public experience passes.
-- [ ] CP7 release candidate checks pass. The release candidate build, typecheck, lint, catalog, focused contracts, 52 public captures, 26 focused state screenshots, and 8 metadata browser checks passed. CP7 remains open for unavailable populated demo/PKA data, broad 307-route role/state coverage, and unexercised live external-provider/cache behavior; 297 route records remain not run.
-- [ ] CP8 staging/production rollout and closeout pass. No deployment is authorized. Read-only inspection found staging migration 0098 pending; no migration or deployment was performed.
+- [ ] CP7 current release candidate checks pass. The October runs are recorded above. Verify the current role/state inventory, bilingual content editing and fallback, and native locale and account-cache behavior.
+- [ ] CP8 staging/production rollout and closeout pass. Record environment, migration and verification evidence for the current release.
 
 No implementation estimates are used as acceptance criteria. Estimate each batch after CP0 identifies the actual shared-component reuse and baseline failures. If time is constrained, release named intermediate milestones honestly while keeping the final app-completion checklist open.

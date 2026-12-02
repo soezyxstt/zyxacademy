@@ -138,6 +138,12 @@ describe("Quiz Assembly Contract & MCP Tools", () => {
         : (tpl.selectionRules as Record<string, unknown>);
     expect(rules.count).toBe(3);
     expect(rules.fixedQuestionIds).toEqual(questionIds);
+    await updateQuizMeta({ quizId: result.quizId, titleEn: "Introduction quiz" }, adminId);
+    expect(await getQuizDetail(result.quizId)).toMatchObject({ quiz: { id: result.quizId, title: "Kuis Introduction", titleEn: "Introduction quiz" } });
+    const [canonical] = await testDb.select().from(schema.asesmen).where(eq(schema.asesmen.id, result.quizId));
+    expect(canonical).toMatchObject({ id: result.quizId, titleEn: "Introduction quiz" });
+    await updateQuizMeta({ quizId: result.quizId, titleEn: null }, adminId);
+    expect((await getQuizDetail(result.quizId)).quiz).not.toHaveProperty("titleEn");
 
     // Verifikasi sync ke item_asesmen
     const items = await testDb

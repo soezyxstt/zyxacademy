@@ -7,6 +7,7 @@ import { assertAuthoringActor } from "@/lib/auth/authoring-actor";
 import { revisionOf } from "@/lib/admin-mcp/revision";
 import { assertSafeKey } from "@/lib/storage/keys";
 import { resolveAuthBaseUrl } from "@/lib/auth-site-url";
+import { blogReadMinutes, blogTranslationsSchema, normalizeBlogTranslations } from "./translations";
 
 export type BlogConnection = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type BlogTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -26,6 +27,7 @@ export const blogFieldsSchema = z.object({
   thumbnailUrl: thumbnailSchema.optional(),
   category: blogCategorySchema.optional(),
   tags: z.array(z.string().trim().min(1).max(100)).max(30).optional(),
+  translations: blogTranslationsSchema,
   // Retained for older clients. This value never controls stored reading time.
   readMinutes: z.number().int().min(1).max(1000).optional(),
 }).strict();
@@ -39,7 +41,7 @@ export const blogSearchSchema = z.object({
 }).strict();
 export type BlogFields = z.infer<typeof blogFieldsSchema>;
 export type BlogChanges = z.infer<typeof blogChangesSchema>;
-type Prepared = Pick<BlogArticle, "title" | "slug" | "summary" | "content" | "thumbnailUrl" | "category" | "tags" | "readMinutes">;
+type Prepared = Pick<BlogArticle, "title" | "slug" | "summary" | "content" | "thumbnailUrl" | "category" | "tags" | "readMinutes" | "translations">;
 type Publication = "draft" | "published" | "scheduled";
 
 function safePublicStoragePath(path: string): boolean {
@@ -97,13 +99,20 @@ export function normalizeBlogFields(input: BlogFields | BlogChanges, previous?: 
     thumbnailUrl: normalizeBlogThumbnail(merged.thumbnailUrl),
     category: merged.category ?? "tips_kuliah",
     tags: [...new Set(merged.tags ?? [])],
-    readMinutes: Math.max(1, Math.ceil(content.split(/\s+/).length / 200)),
+    readMinutes: blogReadMinutes(content),
+    translations: normalizeBlogTranslations(input.translations) ?? (
+      input.translations === undefined ? previous?.translations ?? null : null
+    ),
   };
   // Derived titles and inherited metadata obey the same bounds as explicit input.
   blogFieldsSchema.parse(normalized);
   return normalized;
 }
-export const blogRecord = (row: BlogArticle): BlogRecord => ({ ...row, revision: revisionOf(row) });
+export function blogRevision(row: BlogArticle): string {
+  const { translations, ...original } = row;
+  return revisionOf(translations ? row : original);
+}
+export const blogRecord = (row: BlogArticle): BlogRecord => ({ ...row, revision: blogRevision(row) });
 async function authorize(connection: BlogConnection, actorId: string, lock = false) {
   await assertAuthoringActor(connection, actorId, { roles: ["admin", "tutor"], lock, error: "BLOG_FORBIDDEN" });
 }
@@ -111,7 +120,7 @@ async function exactRow(connection: BlogConnection, id: string, expectedRevision
   const query = connection.select().from(blogArticles).where(eq(blogArticles.id, id)).limit(1);
   const [row] = await (lock ? query.for("update") : query);
   if (!row) throw new BlogServiceError("NOT_FOUND");
-  if (expectedRevision !== undefined && (!/^[a-f0-9]{64}$/.test(expectedRevision) || revisionOf(row) !== expectedRevision)) throw new BlogServiceError("REVISION_CONFLICT");
+  if (expectedRevision !== undefined && (!/^[a-f0-9]{64}$/.test(expectedRevision) || blogRevision(row) !== expectedRevision)) throw new BlogServiceError("REVISION_CONFLICT");
   return row;
 }
 function requireRevision(revision: string | undefined) {
@@ -140,8 +149,10 @@ function publicationState(previous: BlogArticle | undefined, status: Publication
   return { status: next, publishedAt: next === "published" ? previous?.publishedAt ?? new Date() : null };
 }
 function metadata(row: BlogArticle) {
-  const { content: _content, createdById: _createdById, ...value } = blogRecord(row);
-  return value;
+  const { content: _content, createdById: _createdById, translations, ...value } = blogRecord(row);
+  if (!translations) return value;
+  const { content: _englishContent, ...en } = translations.en;
+  return { ...value, translations: { en } };
 }
 
 export async function getBlogArticle(actorId: string, id: string, connection: BlogConnection = db) {
@@ -155,14 +166,18 @@ export async function searchBlogArticles(actorId: string, raw: z.input<typeof bl
   const rows = await connection.select().from(blogArticles).where(and(
     input.status ? eq(blogArticles.status, input.status) : undefined,
     input.category ? eq(blogArticles.category, input.category) : undefined,
-    search ? or(ilike(blogArticles.title, `%${search}%`), ilike(blogArticles.slug, `%${search}%`)) : undefined,
+    search ? or(
+      ilike(blogArticles.title, `%${search}%`),
+      ilike(blogArticles.slug, `%${search}%`),
+      ilike(sql`${blogArticles.translations}->'en'->>'title'`, `%${search}%`),
+    ) : undefined,
   )).orderBy(asc(blogArticles.title), asc(blogArticles.id)).limit(input.limit + 1).offset(input.offset);
   const hasMore = rows.length > input.limit;
   return { items: rows.slice(0, input.limit).map(metadata), pagination: { limit: input.limit, offset: input.offset, hasMore, nextOffset: hasMore ? input.offset + input.limit : null }, filters: { query: input.query ?? null, status: input.status ?? null, category: input.category ?? null } };
 }
 export async function getBlogEditContext(actorId: string, id: string, connection: BlogConnection = db) {
   const article = await getBlogArticle(actorId, id, connection);
-  return { article, revision: article.revision, editableFields: ["title", "slug", "summary", "content", "thumbnailUrl", "category", "tags"],
+  return { article, revision: article.revision, editableFields: ["title", "slug", "summary", "content", "thumbnailUrl", "category", "tags", "translations"],
     categories: blogCategorySchema.options,
     capabilities: { scheduling: false, writesRequireObservedRevision: true, validationSpendsAiQuota: false },
     publication: { isPublic: article.status === "published", publicPath: article.status === "published" ? `/blog/${article.slug}` : null },
@@ -174,10 +189,10 @@ export async function inspectBlogChange(actorId: string, input: { article?: Blog
   if (input.id) requireRevision(input.expectedRevision);
   const fields = input.article ? blogFieldsSchema.parse(input.article) : input.changes ? blogChangesSchema.parse(input.changes) : {};
   if (!previous && !input.article) throw new BlogServiceError("BLOG_CONTENT_REQUIRED");
-  const normalized = input.published === false && previous ? { title: previous.title, slug: previous.slug, summary: previous.summary, content: previous.content, thumbnailUrl: previous.thumbnailUrl, category: previous.category, tags: previous.tags, readMinutes: previous.readMinutes } : normalizeBlogFields(fields, previous);
+  const normalized = input.published === false && previous ? { title: previous.title, slug: previous.slug, summary: previous.summary, content: previous.content, thumbnailUrl: previous.thumbnailUrl, category: previous.category, tags: previous.tags, readMinutes: previous.readMinutes, translations: previous.translations } : normalizeBlogFields(fields, previous);
   normalized.slug = await allocatedSlug(connection, normalized, Boolean(input.article?.slug || input.changes?.slug || previous), previous?.id);
   const status = input.published === undefined ? previous?.status ?? "draft" : input.published ? "published" : "draft";
-  return { valid: true as const, normalized, ...(previous ? { expectedRevision: revisionOf(previous) } : {}), diagnostics: [],
+  return { valid: true as const, normalized, ...(previous ? { expectedRevision: blogRevision(previous) } : {}), diagnostics: [],
     impact: { articleId: previous?.id ?? null, previousStatus: previous?.status ?? null, status, isPublic: status === "published", changesLiveContent: previous?.status === "published" && (input.changes !== undefined || input.published !== undefined), removesPublicAccess: previous?.status === "published" && input.published === false,
       previousPublicPath: previous?.status === "published" ? `/blog/${previous.slug}` : null,
       publicPath: status === "published" ? `/blog/${normalized.slug}` : null,

@@ -26,7 +26,8 @@ import { useDemoGamification } from "./demo-gamification-provider";
 import { demoIdentity, demoOwnIdentity } from "@/lib/demo/gamification";
 
 function DemoFeatureLoading() {
- return <div role="status" aria-busy="true" aria-label="Loading" className="space-y-4 py-4"><Skeleton className="h-8 w-48" /><Skeleton className="h-12 w-full" /><Skeleton className="h-40 w-full" /></div>;
+  const status = useTranslations("ui.status");
+ return <div role="status" aria-busy="true" aria-label={status("loading")} className="space-y-4 py-4"><Skeleton className="h-8 w-48" /><Skeleton className="h-12 w-full" /><Skeleton className="h-40 w-full" /></div>;
 }
 const DemoGroups = dynamic(() => import("./demo-groups").then(module => module.DemoGroups), { loading: DemoFeatureLoading });
 const DemoAchievements = dynamic(() => import("./demo-achievements").then(module => module.DemoAchievements), { loading: DemoFeatureLoading });
@@ -100,7 +101,7 @@ export function DemoStudentPage({ view, experience: { content, snapshot }, maste
    </CoursePageShell>;
  }
  if (view === "live") return <LiveStudentPage />;
- if (view === "playground") return <CoursePageShell title="Playground Python" icon={Code2}><div data-plain-canvas><Playground courseId={courseId} learnerId="fictional-demo-student" /></div></CoursePageShell>;
+ if (view === "playground") return <CoursePageShell title={<TranslatedText namespace="ui" messageKey="coding.title" />} icon={Code2}><div data-plain-canvas><Playground courseId={courseId} learnerId="fictional-demo-student" /></div></CoursePageShell>;
  if (view === "feedback") return <ApplicationPage><PageHeader title={<TranslatedText namespace="student" messageKey="feedback.title" />} icon={MessageSquareHeart} /><div className="mt-4"><FeedbackForm initialEmail={account.email} /></div></ApplicationPage>;
  if (view === "settings") return <SettingsClient />;
  if (view === "notifications") return <ApplicationPage>

@@ -689,7 +689,8 @@
       "consistency_captain": "Consistency Captain"
     },
     "zyra_skin": "Kulit chat Zyra",
-    "zyra_avatar": "Karakter Zyra"
+    "zyra_avatar": "Karakter Zyra",
+    "unfollow": "Berhenti mengikuti"
   },
   "gamificationUi": {
     "laurelFrame": "Bingkai laurel",
@@ -883,6 +884,7 @@
       "explaining": "Menjelaskan",
       "apologizing": "Meminta maaf",
       "thumbsUp": "Jempol"
-    }
+    },
+    "rotateHelp": "Maskot 3D. Seret atau tekan tombol panah untuk memutar. Tekan Home untuk mengatur ulang."
   }
 }

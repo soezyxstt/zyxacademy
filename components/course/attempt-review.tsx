@@ -93,7 +93,7 @@ function LiveAttemptReview({ userId, attemptId }: { userId: string; attemptId: s
  <span className="text-body-sm font-normal text-muted-foreground ml-1">/100</span>
  </h2>
  <p className="text-body-sm text-muted-foreground mt-1">
- {correctCount} dari {totalCount} benar
+ {t("attemptReview.correctOutOf", { count: correctCount, total: totalCount })}
  </p>
  </div>
 
@@ -188,7 +188,7 @@ function LiveAttemptReview({ userId, attemptId }: { userId: string; attemptId: s
  ))}
  </ul>
  <p className="mt-3 text-body-sm text-muted-foreground">
- Estimasi tinjauan: sekitar {attempt.remediation.estimatedMinutes} menit.
+ {t("attemptReview.estimatedReview", { count: attempt.remediation.estimatedMinutes })}
  </p>
  </div>
  )}
@@ -240,16 +240,16 @@ function LiveAttemptReview({ userId, attemptId }: { userId: string; attemptId: s
  <div className="flex items-start justify-between gap-4">
  <div className="min-w-0 flex-1">
   <div className="flex items-center gap-2">
-   <span className="text-body-sm font-semibold text-muted-foreground">Soal {idx + 1}</span>
+   <span className="text-body-sm font-semibold text-muted-foreground">{t("attemptReview.questionNumber", { number: idx + 1 })}</span>
    {isQuestionMultiple ? (
     <span className="inline-flex items-center gap-1 rounded-md border border-brand-secondary/35 bg-brand-secondary/10 px-2 py-0.5 text-body-2xs font-bold text-brand-secondary">
      <CheckSquare className="size-3" />
-     Pilihan Jamak
+     {t("attemptReview.multipleAnswer")}
     </span>
    ) : qType === "multiple_choice" || (!qType && !isQuestionMultiple) ? (
     <span className="inline-flex items-center gap-1 rounded-md border border-border/80 bg-muted/40 px-2 py-0.5 text-body-2xs font-medium text-muted-foreground">
      <CircleDot className="size-3" />
-     Pilihan Tunggal
+     {t("attemptReview.singleAnswer")}
     </span>
    ) : null}
   </div>

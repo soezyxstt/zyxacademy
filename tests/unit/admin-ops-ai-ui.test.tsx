@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeEach, mock } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
+import { createTranslator, NextIntlClientProvider } from "next-intl";
+import { renderToStaticMarkup as renderMarkup } from "react-dom/server";
+import { loadMessages } from "@/lib/i18n/catalogs";
+import { AdminLoadingStatus } from "@/components/admin/loading-status";
+import { renderWithMessages as renderToStaticMarkup } from "@/tests/helpers/render-with-messages";
+import adminOpsId from "@/messages/id/adminOps.json";
 import React from "react";
 import { AiMessageRenderer } from "@/components/course/ai-message-renderer";
 import type { OpsAiMessageV2 } from "@/lib/admin-ops-ai/chat-message";
@@ -283,7 +288,7 @@ describe("Admin Ops AI UI Benchmark - CP6 Implementation Tests", () => {
 
       // Panel must exist with complementary role and accessible label
       expect(html).toContain('role="complementary"');
-      expect(html).toContain('aria-label="Zyx Ops AI Assistant"');
+      expect(html).toContain('aria-label="Asisten Zyx Ops AI"');
       expect(html).toContain('id="ops-ai-panel"');
 
       // Desktop layout participant classes
@@ -820,7 +825,8 @@ describe("Admin Ops AI UI Benchmark - CP6 Implementation Tests", () => {
       );
 
       expect(html).toContain("Gagal");
-      expect(html).toContain("Kapasitas kuota token tidak valid.");
+      expect(html).toContain("Aksi gagal diproses.");
+      expect(html).not.toContain("Kapasitas kuota token tidak valid.");
       expect(html).not.toContain(">Izinkan<");
     });
   });
@@ -1205,6 +1211,25 @@ describe("Admin Ops AI UI Benchmark - CP6 Implementation Tests", () => {
   // Suite 15: Interactive Presets, Capability Overview & Mode Toggle
   // ==========================================================================
   describe("Suite 15: Interactive Presets, Capability Overview & Mode Toggle", () => {
+    it("localizes fixed controls and leaves conversation content in its original language", async () => {
+      const messages = await loadMessages("en");
+      const html = renderMarkup(
+        <NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Jakarta">
+          <AdminLoadingStatus />
+          <OpsAiProvider initialOpen={true}>
+            <OpsAiPanel initialMessages={[
+              { id: "u1", role: "user", content: "Tampilkan data saya", createdAt: 1000 },
+            ]} />
+          </OpsAiProvider>
+        </NextIntlClientProvider>,
+      );
+
+      expect(html).toContain('role="status" aria-label="Loading"');
+      expect(html).toContain('aria-label="Conversation mode"');
+      expect(html).toContain('aria-label="Send message"');
+      expect(html).toContain("Tampilkan data saya");
+    });
+
     it("renders featured capability overview preset, category filter, mode toggle, and help trigger in empty state", () => {
       const html = renderToStaticMarkup(
         <OpsAiProvider initialOpen={true}>
@@ -1312,7 +1337,11 @@ describe("Admin Ops AI UI Benchmark - CP6 Implementation Tests", () => {
       const parsed = extractReadableProposalSummary([
         { label: "Environment", value: "staging (https://staging.zyxacademy.com)" },
         { label: "Detail perubahan", value: detailJson },
-      ]);
+      ], createTranslator({
+        locale: "id",
+        namespace: "adminOps.opsAi.proposal",
+        messages: { adminOps: adminOpsId },
+      }));
 
       expect(parsed.rawJsonBlocks).toHaveLength(1);
       expect(parsed.summaryItems).toContainEqual({

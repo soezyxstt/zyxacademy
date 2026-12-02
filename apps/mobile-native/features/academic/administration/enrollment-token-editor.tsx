@@ -11,14 +11,15 @@ import {
   Action, CourseDialog, CourseStatus, Field, Ink, MultiChoice, Picker, SaveButtons, SearchBox, dateTimeLabel,
   layout, normalSearch, numberValue,
 } from "./ui";
+import { useAcademicLocale, useAcademicCopy, type AcademicCopy } from "../locale";
 
 type Pending = { command: EnrollmentTokenWrite; requestId: string };
 const pendingTokens = new WeakMap<AcademicTransport, Map<string, Pending>>();
-const presets = [
-  { id: "reguler", label: "Reguler", quota: 15 },
-  { id: "intensif", label: "Intensif", quota: 30 },
-  { id: "super", label: "Super intensif", quota: 45 },
-  { id: "custom", label: "Kustom", quota: undefined },
+const presets = (localize: AcademicCopy) => [
+  { id: "reguler", label: localize("Reguler", "Regular"), quota: 15 },
+  { id: "intensif", label: localize("Intensif", "Intensive"), quota: 30 },
+  { id: "super", label: localize("Super intensif", "Super intensive"), quota: 45 },
+  { id: "custom", label: localize("Kustom", "Custom"), quota: undefined },
 ] as const;
 
 type TokenEditorCallbacks = {
@@ -30,6 +31,7 @@ type TokenEditorCallbacks = {
 export function LiveEnrollmentTokenEditor({ id, reference, transport, cancel, saved, unavailable }: TokenEditorCallbacks & {
   id?: string; reference?: string; transport: AcademicTransport;
 }) {
+  const localize = useAcademicCopy();
   const [state, setState] = useState<{ data?: EnrollmentTokenEditor; error?: string; retry?: boolean }>({});
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -40,23 +42,25 @@ export function LiveEnrollmentTokenEditor({ id, reference, transport, cancel, sa
       if (controller.signal.aborted) return;
       const status = error instanceof AdministrationReadError ? enrollmentTokenUnavailable(error.status) : undefined;
       if (status) return unavailable(status);
-      setState({ error: "Data token gagal dimuat.", retry: true });
+      setState({ error: localize("Data token gagal dimuat.", "Could not load token data."), retry: true });
     });
     return () => controller.abort();
   }, [id, transport, attempt, unavailable]);
 
   if (state.data) return <TokenForm data={state.data} reference={reference} transport={transport} cancel={cancel} saved={saved} unavailable={unavailable} />;
-  return <CourseDialog title={id ? "Cabut token" : "Buat token"} onClose={cancel}>
+  return <CourseDialog title={id ? localize("Cabut token", "Revoke token") : localize("Buat token", "Create token")} onClose={cancel}>
     {state.error ? <CourseStatus label={state.error} error retry={state.retry ? () => {
       setState({});
       setAttempt(attempt + 1);
-    } : undefined} /> : <CourseStatus label="Memuat data token…" />}
+    } : undefined} /> : <CourseStatus label={localize("Memuat data token…", "Loading token data…")} />}
   </CourseDialog>;
 }
 
 function TokenForm({ data, reference, transport, cancel, saved, unavailable }: TokenEditorCallbacks & {
   data: EnrollmentTokenEditor; reference?: string; transport: AcademicTransport;
 }) {
+  const academicLocale = useAcademicLocale();
+  const localize = useAcademicCopy();
   const editing = data.type === "token";
   const key = editing ? data.token.id : "issue";
   const recovered = pendingTokens.get(transport)?.get(key);
@@ -126,49 +130,49 @@ function TokenForm({ data, reference, transport, cancel, saved, unavailable }: T
   }
 
   const disabled = busy || Boolean(uncertain);
-  return <CourseDialog title={current?.status === "active" ? "Cabut token pendaftaran?" : editing ? "Status token pendaftaran" : "Buat token pendaftaran"} onClose={cancel} dismissDisabled={busy}>
+  return <CourseDialog title={current?.status === "active" ? localize("Cabut token pendaftaran?", "Revoke enrolment token?") : editing ? localize("Status token pendaftaran", "Enrolment token status") : localize("Buat token pendaftaran", "Create enrolment token")} onClose={cancel} dismissDisabled={busy}>
     {current ? <>
       {reference ? <Ink kind="strong">{reference}</Ink> : null}
-      <Ink>{(conflict ?? current).courses.map((course) => course.title).join(", ") || "Belum ada mata kuliah"}</Ink>
-      <Ink>{`${(conflict ?? current).used}/${(conflict ?? current).capacity} terpakai`}</Ink>
-      <Ink>{`Kedaluwarsa ${dateTimeLabel((conflict ?? current).expiresAt)}`}</Ink>
-      <Ink>{(conflict ?? current).status === "active" ? "Pendaftaran baru berakhir saat token dicabut." : "Token sudah kedaluwarsa."}</Ink>
+      <Ink>{(conflict ?? current).courses.map((course) => course.title).join(", ") || localize("Belum ada mata kuliah", "No courses yet")}</Ink>
+      <Ink>{localize(`${(conflict ?? current).used}/${(conflict ?? current).capacity} terpakai`, `${(conflict ?? current).used}/${(conflict ?? current).capacity} used`)}</Ink>
+      <Ink>{localize(`Kedaluwarsa ${dateTimeLabel((conflict ?? current).expiresAt, academicLocale)}`, `Expires ${dateTimeLabel((conflict ?? current).expiresAt, academicLocale)}`)}</Ink>
+      <Ink>{(conflict ?? current).status === "active" ? localize("Pendaftaran baru berakhir saat token dicabut.", "Revoking the token stops new enrolments.") : localize("Token sudah kedaluwarsa.", "The token has expired.")}</Ink>
     </> : <>
-      <Field label="Kapasitas kelompok" value={capacity} onChangeText={setCapacity} keyboardType="number-pad" editable={!disabled} testID="academic-live-token-capacity" />
-      <Picker label="Paket" options={presets} selected={preset} onSelect={(id) => {
+      <Field label={localize("Kapasitas kelompok", "Group capacity")} value={capacity} onChangeText={setCapacity} keyboardType="number-pad" editable={!disabled} testID="academic-live-token-capacity" />
+      <Picker label={localize("Paket", "Package")} options={presets(localize)} selected={preset} onSelect={(id) => {
         if (disabled) return;
-        const choice = presets.find((entry) => entry.id === id);
+        const choice = presets(localize).find((entry) => entry.id === id);
         if (!choice) return;
         setPreset(choice.id);
         if (choice.quota !== undefined) { setTotal(String(choice.quota)); setWeekly(String(choice.quota)); }
       }} />
       {preset === "custom" ? <>
-        <Field label="Total kuota sesi" value={total} onChangeText={setTotal} keyboardType="number-pad" editable={!disabled} />
-        <Field label="Batas sesi per minggu" value={weekly} onChangeText={setWeekly} keyboardType="number-pad" editable={!disabled} />
-      </> : <Ink kind="meta" tone="muted">{`${total} sesi · ${weekly} per minggu`}</Ink>}
-      {courses.length > 8 ? <SearchBox label="Cari mata kuliah" value={query} onChange={setQuery} /> : null}
-      <MultiChoice label="Mata kuliah" options={courseChoices} chosen={courseIds} change={setCourseIds} disabled={disabled} />
-      {!courseChoices.length ? <Ink kind="meta" tone="muted">Mata kuliah aktif tidak ditemukan.</Ink> : null}
+        <Field label={localize("Total kuota sesi", "Total session quota")} value={total} onChangeText={setTotal} keyboardType="number-pad" editable={!disabled} />
+        <Field label={localize("Batas sesi per minggu", "Weekly session limit")} value={weekly} onChangeText={setWeekly} keyboardType="number-pad" editable={!disabled} />
+      </> : <Ink kind="meta" tone="muted">{localize(`${total} sesi · ${weekly} per minggu`, `${total} sessions · ${weekly} per week`)}</Ink>}
+      {courses.length > 8 ? <SearchBox label={localize("Cari mata kuliah", "Explore courses")} value={query} onChange={setQuery} /> : null}
+      <MultiChoice label={localize("Mata kuliah", "Course")} options={courseChoices} chosen={courseIds} change={setCourseIds} disabled={disabled} />
+      {!courseChoices.length ? <Ink kind="meta" tone="muted">{localize("Mata kuliah aktif tidak ditemukan.", "No active courses found.")}</Ink> : null}
     </>}
     {error ? <View accessibilityLiveRegion="assertive"><Ink tone="error">{error}</Ink></View> : null}
     {conflict ? <View style={layout.group} accessibilityLiveRegion="assertive">
-      <Ink tone="error">Data token berubah. Tinjau data terbaru.</Ink>
+      <Ink tone="error">{localize("Data token berubah. Tinjau data terbaru.", "Token data changed. Review the latest data.")}</Ink>
       <View style={layout.row}>
-        <Action label="Gunakan revisi terbaru" onPress={() => { setCurrent(conflict); setConflict(undefined); }} />
-        <Action label="Batal" onPress={cancel} />
+        <Action label={localize("Gunakan revisi terbaru", "Use latest revision")} onPress={() => { setCurrent(conflict); setConflict(undefined); }} />
+        <Action label={localize("Batal", "Cancel")} onPress={cancel} />
       </View>
     </View> : null}
     {uncertain ? <View style={layout.group} accessibilityLiveRegion="assertive">
-      <Ink>Hasil permintaan belum diketahui.</Ink>
+      <Ink>{localize("Hasil permintaan belum diketahui.", "The request outcome has yet to be confirmed.")}</Ink>
       <View style={layout.row}>
-        <Action label="Periksa dengan percobaan ulang" onPress={() => submit(uncertain)} disabled={busy} />
-        <Action label="Tutup" onPress={cancel} disabled={busy} />
+        <Action label={localize("Periksa dengan percobaan ulang", "Retry to check status")} onPress={() => submit(uncertain)} disabled={busy} />
+        <Action label={localize("Tutup", "Close")} onPress={cancel} disabled={busy} />
       </View>
     </View> : null}
-    {!editing && !uncertain ? <SaveButtons saveLabel="Buat token" onSave={issue} onCancel={cancel} busy={busy} /> : null}
+    {!editing && !uncertain ? <SaveButtons saveLabel={localize("Buat token", "Create token")} onSave={issue} onCancel={cancel} busy={busy} /> : null}
     {editing && !uncertain && !conflict && current?.status === "active" ? <View style={layout.row}>
-      <Action label="Cabut token" variation="destructive" onPress={revoke} disabled={busy} testID="academic-live-token-revoke-confirm" />
-      <Action label="Batal" onPress={cancel} disabled={busy} />
+      <Action label={localize("Cabut token", "Revoke token")} variation="destructive" onPress={revoke} disabled={busy} testID="academic-live-token-revoke-confirm" />
+      <Action label={localize("Batal", "Cancel")} onPress={cancel} disabled={busy} />
     </View> : null}
   </CourseDialog>;
 }

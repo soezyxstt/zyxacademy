@@ -1,3 +1,5 @@
+import { presentFlashcard } from "@/lib/study/presentation";
+import type { Locale } from "@/lib/i18n/locale";
 import { db } from "@/db";
 import {
   flashcards,
@@ -88,7 +90,7 @@ export function evaluateExamAnswer(userAnswer: string, correctAnswer: string): b
 // ACTION: FETCH ACTIVE REVIEW QUEUE
 // ==========================================
 
-export async function getReviewQueue(studentId: string, courseId: string) {
+export async function getReviewQueue(studentId: string, courseId: string, locale: Locale = "id") {
   const [course, access] = await Promise.all([
     resolveStudentCourse(courseId),
     getStudentCourseAccess(studentId, courseId),
@@ -101,6 +103,7 @@ export async function getReviewQueue(studentId: string, courseId: string) {
         setId: canonicalFlashcard.setFlashcardId,
         chapterId: setFlashcard.babId,
         legacyChapterId: bab.legacyChapterId,
+        translations: canonicalFlashcard.translations,
         front: canonicalFlashcard.front,
         back: canonicalFlashcard.back,
         explanation: canonicalFlashcard.explanation,
@@ -169,7 +172,7 @@ export async function getReviewQueue(studentId: string, courseId: string) {
           return [{
             ...priority,
             priorityReason: flashcardPriorityReason(priority),
-            card: { ...card, koId: null, metadata: { source: "canonical", ideaId: priority.ideaId } },
+            card: { ...presentFlashcard(card, locale), koId: null, metadata: { source: "canonical", ideaId: priority.ideaId } },
             progress: progress ?? null,
             dueStatus: progress ? "review" as const : "new" as const,
           }];
@@ -225,7 +228,8 @@ export async function getReviewQueue(studentId: string, courseId: string) {
 
   const queue: any[] = [];
 
-  allCards.forEach(card => {
+  allCards.forEach(row => {
+    const card = presentFlashcard(row, locale);
     const progress = progressMap.get(card.id);
 
     if (!progress) {
@@ -282,6 +286,7 @@ export async function submitReview(
   manualAnswer?: string,
   isExamMode: boolean = false,
   expectedCourseId?: string,
+  locale: Locale = "id",
 ): Promise<ReviewSubmissionResult> {
   const [cardRecord] = await db
     .select()
@@ -343,7 +348,8 @@ export async function submitReview(
 
   let examInputPassed: boolean | undefined = undefined;
   if (isExamMode && manualAnswer) {
-    examInputPassed = evaluateExamAnswer(manualAnswer, cardRecord?.back ?? canonicalCardRecord!.back);
+    const card = cardRecord ?? canonicalCardRecord!;
+    examInputPassed = evaluateExamAnswer(manualAnswer, presentFlashcard(card, locale).back);
   }
 
   const res = await submitFlashcardReviewTx(studentId, flashcardId, grade, 0);
@@ -380,7 +386,7 @@ async function submitCanonicalFlashcardReviewTx(
     .where(eq(canonicalFlashcard.id, flashcardId))
     .limit(1);
   if (!card || card.status !== "published" || card.setStatus !== "published") {
-    throw new Error("Published canonical flashcard not found");
+    throw new Error("FLASHCARD_NOT_AVAILABLE");
   }
   const access = await getStudentCourseAccess(studentId, card.courseId);
   if (!access || (access.tier === "free" && !isFreeChapterScoped(
@@ -398,8 +404,9 @@ async function submitCanonicalFlashcardReviewTx(
     const rewardAccess = await resolveCourseAccess({ userId: studentId, courseId: card.courseId, now }, tx);
     const [current] = await tx.select({ version: canonicalFlashcard.version }).from(canonicalFlashcard)
       .innerJoin(setFlashcard, eq(canonicalFlashcard.setFlashcardId, setFlashcard.id))
-      .where(and(eq(canonicalFlashcard.id, card.id), eq(canonicalFlashcard.version, card.version), eq(canonicalFlashcard.status, "published"), eq(setFlashcard.status, "published"), eq(setFlashcard.mataKuliahId, card.courseId))).limit(1);
-    const rewardStart = current && rewardAccess.hasFullContentAccess && !rewardAccess.isDemo
+      .where(and(eq(canonicalFlashcard.id, card.id), eq(canonicalFlashcard.version, card.version), eq(canonicalFlashcard.status, "published"), eq(setFlashcard.status, "published"), eq(setFlashcard.mataKuliahId, card.courseId))).limit(1).for("share");
+    if (!current) throw new Error("FLASHCARD_NOT_AVAILABLE");
+    const rewardStart = rewardAccess.hasFullContentAccess && !rewardAccess.isDemo
       ? await startLearningRewards(tx, studentId, card.courseId, now) : null;
     const [existing] = await tx
       .select()

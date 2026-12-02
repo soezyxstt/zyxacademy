@@ -18,6 +18,10 @@ Browser pages also persist approved small account queries and complete reading p
 
 Each cache scope includes the configured server origin, account ID and language. Resource identity adds course, kind, ID and representation version. Responses include the current server session. Login, logout, account and language changes invalidate the previous writer generation so late responses cannot repopulate a previous account's cache.
 
+Article and Diktat projections select English presentation from the published record where available. A missing field uses its published Indonesian value. Material IDs, chapters, grants and progress references are stable across both projections. English package revisions include the stored English presentation digest. The next connection checks previously saved English packages for a refreshed revision.
+
+Expo can open the authorized library for either language and keeps course-attempt drafts and pending submission IDs across a language change. The Capacitor and Tauri recovery screens remember the selected language per connected origin and show only readings from their active authorized cache when its language matches. Their installed stores currently keep one active language scope. The language control in the recovery screen changes device presentation. The online app uses its account language setting.
+
 Every resource request checks the current session, account state, course/chapter grants, publication state and representation before returning a body or HTTP 304. ETags identify content; they do not grant access. Authenticated responses use `private, no-store`. App-managed persistence owns the account-aware storage; shared CDN caches must not store these responses.
 
 The native transport accepts only fixed offline API routes at its configured Zyx origin. It uses WebView cookies internally, checks the expected account and response identity, refuses redirects and limits response size. JavaScript does not receive cookie values or an arbitrary authenticated fetch command.

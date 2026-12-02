@@ -11,6 +11,7 @@ import { buildDiktatVisualSnapshot } from "./diktat-visual-snapshot";
 export { buildDiktatVisualSnapshot, DIKTAT_STATIC_VISUAL_RENDERER } from "./diktat-visual-snapshot";
 import { renderDiktatSceneSvg } from "./diktat-scene-svg";
 import { renderLearningUiStatic } from "./learning-ui-static";
+import type { DiktatPrintLanguage } from "./diktat-print-presentation";
 
 export interface DiktatSourceFigureAsset { bytes: Uint8Array; mimeType: "image/png" | "image/jpeg"; sourceChecksum: string; attribution?: string }
 export type DiktatSourceFigureAssets = Readonly<Record<string, DiktatSourceFigureAsset>>;
@@ -130,6 +131,7 @@ function visualPrintProse(title: string) {
 }
 
 export function renderDiktatStaticVisual(input: VisualSpec, assets: DiktatSourceFigureAssets = {}, renderMarkdown?: (markdown: string) => string, options: {
+  language?: DiktatPrintLanguage;
   staticMarkdown?: string;
   hideTitle?: boolean;
 } = {}): string {
@@ -153,7 +155,7 @@ export function renderDiktatStaticVisual(input: VisualSpec, assets: DiktatSource
       enclosingVisualTitle: visual.label,
       renderMarkdown,
       renderSummary: renderProse,
-      renderCanvas: (canvas, title, hideTitle) => renderDiktatStaticVisual({ id: `${visual.id}-canvas`, kind: "learning_canvas", label: title, description: canvas.altText, interactive: false, canvas }, assets, renderMarkdown, { hideTitle }),
+      renderCanvas: (canvas, title, hideTitle) => renderDiktatStaticVisual({ id: `${visual.id}-canvas`, kind: "learning_canvas", label: title, description: canvas.altText, interactive: false, canvas }, assets, renderMarkdown, { hideTitle, language: options.language }),
     });
     content += renderProse(visual.staticFallback.summary);
     content += visual.staticFallback.type === "text" ? renderProse(visual.staticFallback.content)
@@ -179,7 +181,7 @@ export function renderDiktatStaticVisual(input: VisualSpec, assets: DiktatSource
   } else if (visual.kind === "interactive_scene") {
     const state = initialSceneState(visual);
     content = renderDiktatSceneSvg(visual, state) + visual.outputs.map(output => {
-      let result: string; try { result = String(Number(sceneValue(output.value, state).toPrecision(6))); } catch { result = "tidak tersedia"; }
+      let result: string; try { result = String(Number(sceneValue(output.value, state).toPrecision(6))); } catch { result = options.language === "en" ? "Unavailable" : "tidak tersedia"; }
       return `<p>${prose(output.label)}: ${escape(result)}${output.unit ? ` ${escape(output.unit)}` : ""}</p>`;
     }).join("") + renderProse(visual.staticFallback.summary) + renderProse(visual.staticFallback.content);
   } else if (visual.kind === "interactive_document") {

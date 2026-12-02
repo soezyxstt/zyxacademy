@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
+
 import React, {
   createContext,
   useCallback,
@@ -170,6 +172,7 @@ function ZyraAskActions({
   onCustomSubmit,
   preventFocusLoss = false,
 }: ZyraAskFormProps) {
+  const t = useTranslations("zyra.inlineExplanation");
   const preventMouseDown = preventFocusLoss
     ? (e: React.MouseEvent) => e.preventDefault()
     : undefined;
@@ -186,7 +189,7 @@ function ZyraAskActions({
           className="h-8 gap-1.5 px-2.5 text-body-xs"
         >
           <MessageSquareText className="size-3.5 text-brand-primary" aria-hidden />
-          <span>Jelaskan bagian ini</span>
+          <span>{t("explain")}</span>
         </Button>
         <Button
           type="button"
@@ -197,7 +200,7 @@ function ZyraAskActions({
           className="h-8 gap-1.5 px-2.5 text-body-xs"
         >
           <ListOrdered className="size-3.5 text-brand-primary" aria-hidden />
-          <span>Langkah demi langkah</span>
+          <span>{t("stepByStep")}</span>
         </Button>
         <Button
           type="button"
@@ -208,7 +211,7 @@ function ZyraAskActions({
           className="h-8 gap-1.5 px-2.5 text-body-xs"
         >
           <LineChart className="size-3.5 text-brand-primary" aria-hidden />
-          <span>Buat visualisasi</span>
+          <span>{t("visualize")}</span>
         </Button>
       </div>
 
@@ -216,15 +219,15 @@ function ZyraAskActions({
         <Input
           value={customInput}
           onChange={(e) => onCustomInputChange(e.target.value)}
-          placeholder="Tulis pertanyaan tentang bagian ini..."
+          placeholder={t("customPlaceholder")}
           className="h-9 text-body-sm bg-background"
-          aria-label="Pertanyaan khusus untuk Zyra"
+          aria-label={t("customQuestion")}
         />
         <Button
           type="submit"
           size="icon"
           disabled={!customInput.trim()}
-          aria-label="Kirim ke Zyra"
+          aria-label={t("send")}
           className="size-9 shrink-0"
         >
           <Send className="size-3.5" aria-hidden />
@@ -250,6 +253,7 @@ function ZyraInlineThreadCard({
   onSetCollapsed,
   onClose,
 }: ZyraInlineThreadCardProps) {
+  const t = useTranslations("zyra.inlineExplanation");
   const [followUp, setFollowUp] = useState("");
   const sentInitialRef = useRef(false);
 
@@ -327,7 +331,7 @@ function ZyraInlineThreadCard({
     <section
       data-zyra-inline-thread={thread.id}
       data-anchor-block-id={thread.anchorBlockId}
-      aria-label="Penjelasan inline Zyra"
+      aria-label={t("threadLabel")}
       className="my-3 min-w-0 border-l-2 border-brand-primary/60 pl-3 sm:pl-4"
     >
       <Collapsible
@@ -353,7 +357,7 @@ function ZyraInlineThreadCard({
             {isBusy && (
               <span className="inline-flex items-center gap-1 text-body-2xs text-muted-foreground pr-1">
                 <Loader2 className="size-3 animate-spin text-brand-primary" aria-hidden />
-                <span>{derivedUi.isStreamingTool ? "Memperbarui tampilan" : "Menjelaskan"}</span>
+                <span>{derivedUi.isStreamingTool ? t("updatingVisual") : t("explaining")}</span>
               </span>
             )}
             <Button
@@ -364,7 +368,7 @@ function ZyraInlineThreadCard({
                 if (isBusy) stop();
                 onClose(thread.id);
               }}
-              aria-label="Tutup penjelasan Zyra"
+              aria-label={t("closeThread")}
               className="size-6 text-muted-foreground hover:text-foreground"
             >
               <X className="size-3.5" aria-hidden />
@@ -393,14 +397,14 @@ function ZyraInlineThreadCard({
                     className="size-3.5 shrink-0 transition-transform duration-200 group-data-open:rotate-180 motion-reduce:transition-none"
                     aria-hidden
                   />
-                  <span>Riwayat diskusi ({historyMessages.length})</span>
+                  <span>{t("history", { count: historyMessages.length })}</span>
                 </CollapsibleTrigger>
                 <CollapsiblePanel>
                   <div className="mt-2 space-y-2 border-l border-border/60 pl-3">
                     {historyMessages.map((item) => (
                       <div key={item.id} className="text-body-xs leading-relaxed">
                         <span className="font-semibold text-muted-foreground">
-                          {item.role === "user" ? "Anda: " : "Zyra: "}
+                          {item.role === "user" ? t("you") : "Zyra"}:{" "}
                         </span>
                         {item.role === "user" ? (
                           <span className="text-foreground">{item.text}</span>
@@ -419,14 +423,14 @@ function ZyraInlineThreadCard({
             {isBusy && visibleMessages.length === 0 && !derivedUi.spec && (
               <div className="flex items-center gap-2 py-1 text-body-xs text-muted-foreground">
                 <Loader2 className="size-3.5 animate-spin text-brand-primary" aria-hidden />
-                <span>Zyra sedang menyiapkan penjelasan...</span>
+                <span>{t("loading")}</span>
               </div>
             )}
 
             {error && (
               <div className="flex items-center justify-between gap-2 border-l-2 border-status-error pl-3 py-1">
                 <p className="text-body-xs text-status-error">
-                  Gagal memuat penjelasan Zyra. Coba kirim ulang.
+                  {t("failed")}
                 </p>
                 <Button
                   type="button"
@@ -436,7 +440,7 @@ function ZyraInlineThreadCard({
                   className="h-7 gap-1 text-body-xs"
                 >
                   <RotateCcw className="size-3" aria-hidden />
-                  <span>Coba lagi</span>
+                  <span>{t("retry")}</span>
                 </Button>
               </div>
             )}
@@ -448,10 +452,10 @@ function ZyraInlineThreadCard({
               <Input
                 value={followUp}
                 onChange={(e) => setFollowUp(e.target.value)}
-                placeholder="Tanya lanjutan atau minta ubah tampilan..."
+                placeholder={t("followUpPlaceholder")}
                 disabled={isBusy}
                 className="h-8 text-body-sm bg-background"
-                aria-label="Pertanyaan lanjutan untuk Zyra"
+                aria-label={t("followUpQuestion")}
               />
               {isBusy ? (
                 <Button
@@ -459,7 +463,7 @@ function ZyraInlineThreadCard({
                   variant="outline"
                   size="icon"
                   onClick={() => stop()}
-                  aria-label="Hentikan respons Zyra"
+                  aria-label={t("stop")}
                   className="size-8 shrink-0"
                 >
                   <Square className="size-3.5" aria-hidden />
@@ -469,7 +473,7 @@ function ZyraInlineThreadCard({
                   type="submit"
                   size="icon"
                   disabled={!followUp.trim()}
-                  aria-label="Kirim pertanyaan lanjutan"
+                  aria-label={t("sendFollowUp")}
                   className="size-8 shrink-0"
                 >
                   <Send className="size-3.5" aria-hidden />
@@ -486,7 +490,7 @@ function ZyraInlineThreadCard({
 export function ZyraInlineAskButton({
   anchorBlockId,
   snippet,
-  label = "Tanya Zyra",
+  label,
   className,
 }: {
   anchorBlockId?: string;
@@ -494,6 +498,7 @@ export function ZyraInlineAskButton({
   label?: string;
   className?: string;
 }) {
+  const t = useTranslations("zyra.inlineExplanation");
   const ctx = useZyraInlineAsk();
   if (!ctx) return null;
 
@@ -514,7 +519,7 @@ export function ZyraInlineAskButton({
       )}
     >
       <MessageSquareText className="size-3.5 text-brand-primary" aria-hidden />
-      <span>{label}</span>
+      <span>{label ?? t("ask")}</span>
     </Button>
   );
 }
@@ -527,6 +532,7 @@ export function ZyraInlineExplanationHost({
   questionId,
   children,
 }: ZyraInlineExplanationHostProps) {
+  const t = useTranslations("zyra.inlineExplanation");
   const hostRef = useRef<HTMLDivElement>(null);
   const prefersReducedMotion = useReducedMotion();
   const [pendingSelection, setPendingSelection] = useState<PendingSelection | null>(null);
@@ -635,10 +641,10 @@ export function ZyraInlineExplanationHost({
       }
       setDrawerRequest({
         anchorBlockId,
-        snippet: request.snippet.trim() || "Pembahasan soal ini",
+        snippet: request.snippet.trim() || t("questionSolution"),
       });
     },
-    [resolveAnchorBlockId],
+    [resolveAnchorBlockId, t],
   );
 
   const launchInlineThread = useCallback(
@@ -797,11 +803,11 @@ export function ZyraInlineExplanationHost({
                 >
                   <PopoverTitle className="flex items-center gap-1.5 text-body-xs font-semibold text-foreground">
                     <MessageSquareText className="size-3.5 text-primary" aria-hidden />
-                    <span>Tanya Zyra</span>
+                    <span>{t("ask")}</span>
                   </PopoverTitle>
                   <PopoverClose
                     onMouseDown={(e) => e.preventDefault()}
-                    aria-label="Tutup menu Tanya Zyra"
+                    aria-label={t("closeAskMenu")}
                     className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                   >
                     <X className="size-3.5" aria-hidden />
@@ -841,7 +847,7 @@ export function ZyraInlineExplanationHost({
                 className="flex min-w-0 flex-1 items-center gap-2 text-left text-body-xs font-semibold text-foreground"
               >
                 <MessageSquareText className="size-4 shrink-0 text-brand-primary" aria-hidden />
-                <span className="shrink-0 text-brand-primary">Tanya Zyra</span>
+                <span className="shrink-0 text-brand-primary">{t("ask")}</span>
                 <span className="truncate font-normal text-muted-foreground">
                   {touchSelection.snippet}
                 </span>
@@ -856,7 +862,7 @@ export function ZyraInlineExplanationHost({
                     window.getSelection()?.removeAllRanges();
                   }
                 }}
-                aria-label="Tutup bilah Tanya Zyra"
+                aria-label={t("closeAskBar")}
                 className="size-7 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
               >
                 <X className="size-3.5" aria-hidden />
@@ -873,14 +879,14 @@ export function ZyraInlineExplanationHost({
         >
           <SheetContent
             side="bottom"
-            closeLabel="Tutup panel Tanya Zyra"
+            closeLabel={t("closeAskPanel")}
             className="mx-auto w-full max-w-lg overflow-y-auto rounded-t-2xl border-border bg-card px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 text-foreground"
           >
             <div className="space-y-3">
               <div className="min-w-0 space-y-0.5 pr-8">
                 <SheetTitle className="flex items-center gap-1.5 text-body-sm font-bold">
                   <MessageSquareText className="size-4 shrink-0 text-brand-primary" aria-hidden />
-                  Tanya Zyra
+                  {t("ask")}
                 </SheetTitle>
                 {drawerRequest && (
                   <SheetDescription className="line-clamp-2 text-body-xs">

@@ -16,18 +16,64 @@ import { USE_CASES } from "@/lib/ai-router";
 import { validateQuestion } from "@/lib/question-validator";
 import { buildDistractorMap, type MisconceptionKO } from "@/lib/distractor-mapper";
 import { eq, and, inArray } from "drizzle-orm";
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { validateQuestionAgainstPolicy, type CoursePolicyRow } from "@/lib/pedagogical-validator";
-import { repairJsonString } from "./ko-utils";
+import { parseCompleteJson } from "@/lib/ai/complete-json";
 
 import { buildAssessmentBlueprint } from "@/lib/questions/blueprint";
 import { shuffleQuestionOptions } from "@/lib/questions/option-shuffle";
 import { buildDistractorProvenances } from "@/lib/questions/distractor-provenance";
 import { dispatchVectorSync } from "@/lib/vector-sync-dispatch";
-import { UnshuffledQuestionDraft } from "@/lib/questions/contracts";
+import {
+  CognitiveProcessSchema,
+  GeneratedQuestionSchema,
+  MisconceptionFamilySchema,
+  ReasoningPatternSchema,
+  type BlueprintSlot,
+  type UnshuffledQuestionDraft,
+} from "@/lib/questions/contracts";
 import { solveQuestionIndependently } from "@/lib/questions/independent-solver";
-import { evaluateQuestionWithCritic, type CriticEvaluation } from "@/lib/questions/pedagogical-critic";
+import { evaluateQuestionWithCritic } from "@/lib/questions/pedagogical-critic";
 import { rejectQuestionVisualReferences } from "@/lib/authoring/question-visual-references";
+
+const QUESTION_GENERATION_VERSION = "3.0";
+const textSchema = { type: "STRING" } as const;
+
+export const generatedQuestionResponseSchema = {
+  type: "OBJECT",
+  properties: {
+    prompt: textSchema,
+    options: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          id: { type: "STRING", enum: ["opt_0", "opt_1", "opt_2", "opt_3"] },
+          text: textSchema,
+          englishText: textSchema,
+          isCorrect: { type: "BOOLEAN" },
+          misconceptionFamily: { type: "STRING", enum: MisconceptionFamilySchema.options },
+        },
+        required: ["id", "text", "englishText", "isCorrect", "misconceptionFamily"],
+      },
+    },
+    explanation: textSchema,
+    english: {
+      type: "OBJECT",
+      properties: { prompt: textSchema, explanation: textSchema },
+      required: ["prompt", "explanation"],
+    },
+    bloomLevel: { type: "STRING", enum: CognitiveProcessSchema.options },
+    pattern: { type: "STRING", enum: ReasoningPatternSchema.options },
+    estimatedSteps: { type: "INTEGER", minimum: 0 },
+  },
+  required: ["prompt", "options", "explanation", "english", "bloomLevel", "pattern", "estimatedSteps"],
+};
+
+const bilingualQuestionInstructions = `- Write "prompt", each option's "text", and "explanation" entirely in Indonesian.
+- Write "english.prompt", each option's "englishText", and "english.explanation" entirely in English.
+- Use the same scientific meaning, numbers, units, math, and answer in both languages. Each English option translates the Indonesian text on its own stable option ID.
+- In both explanations refer to the answer and distractors by content. Do not mention option IDs, positions, or labels.`;
 
 export function buildQuestionPrompt(
   courseTitle: string,
@@ -56,22 +102,24 @@ Your output must be a single JSON object matching this schema:
 {
   "prompt": "[Question statement with LaTeX expressions using $ for inline and $$ for display blocks.]",
   "options": [
-    { "id": "opt_0", "text": "[Choice 1]", "isCorrect": true, "misconceptionFamily": "none" },
-    { "id": "opt_1", "text": "[Choice 2]", "isCorrect": false, "misconceptionFamily": "calc_error" },
-    { "id": "opt_2", "text": "[Choice 3]", "isCorrect": false, "misconceptionFamily": "unit_error" },
-    { "id": "opt_3", "text": "[Choice 4]", "isCorrect": false, "misconceptionFamily": "vocab_swap" }
+    { "id": "opt_0", "text": "[Indonesian choice 1]", "englishText": "[English choice 1]", "isCorrect": true, "misconceptionFamily": "none" },
+    { "id": "opt_1", "text": "[Indonesian choice 2]", "englishText": "[English choice 2]", "isCorrect": false, "misconceptionFamily": "calc_error" },
+    { "id": "opt_2", "text": "[Indonesian choice 3]", "englishText": "[English choice 3]", "isCorrect": false, "misconceptionFamily": "unit_error" },
+    { "id": "opt_3", "text": "[Indonesian choice 4]", "englishText": "[English choice 4]", "isCorrect": false, "misconceptionFamily": "vocab_swap" }
   ],
-  "explanation": "[Detailed pedagogical explanation of why opt_0 is correct and how distractors are derived.]",
+  "explanation": "[Indonesian explanation of the answer and distractors]",
+  "english": { "prompt": "[English question statement]", "explanation": "[English explanation]" },
   "bloomLevel": "${blueprintSlot.cognitiveProcess}",
   "pattern": "${blueprintSlot.reasoningPattern}",
   "estimatedSteps": 2
 }
 
 Format and structural constraints:
+${bilingualQuestionInstructions}
 - You must output EXACTLY 4 options with stable IDs opt_0, opt_1, opt_2, opt_3.
 - Exactly one option must have "isCorrect": true.
 - Do not output position-dependent text (like 'Option A' or 'All of the above').
-- All mathematical formulas, scientific notations, units, variables, and chemical equations in "prompt", "options" text, and "explanation" MUST be formatted in LaTeX using $ for inline (e.g. $1{,}215 \\times 10^{-7}\\text{ m}$, $\\int 2x\\,\\mathrm{d}x$, $\\text{Mg}_{(g)} \\to \\text{Mg}^+_{(g)} + \\text{e}^-$) and $$ for display blocks.
+- All mathematical formulas, scientific notations, units, variables, and chemical equations in both languages MUST be formatted in LaTeX using $ for inline (e.g. $1{,}215 \\times 10^{-7}\\text{ m}$, $\\int 2x\\,\\mathrm{d}x$, $\\text{Mg}_{(g)} \\to \\text{Mg}^+_{(g)} + \\text{e}^-$) and $$ for display blocks.
 - Output raw, parseable JSON text only.`;
 }
 
@@ -121,12 +169,13 @@ Your output must be a single JSON object matching this schema:
       "koId": "[Exact Knowledge Object ID from input]",
       "prompt": "[Question statement with LaTeX]",
       "options": [
-        { "id": "opt_0", "text": "[Choice 1]", "isCorrect": true, "misconceptionFamily": "none" },
-        { "id": "opt_1", "text": "[Choice 2]", "isCorrect": false, "misconceptionFamily": "calc_error" },
-        { "id": "opt_2", "text": "[Choice 3]", "isCorrect": false, "misconceptionFamily": "unit_error" },
-        { "id": "opt_3", "text": "[Choice 4]", "isCorrect": false, "misconceptionFamily": "vocab_swap" }
+        { "id": "opt_0", "text": "[Indonesian choice 1]", "englishText": "[English choice 1]", "isCorrect": true, "misconceptionFamily": "none" },
+        { "id": "opt_1", "text": "[Indonesian choice 2]", "englishText": "[English choice 2]", "isCorrect": false, "misconceptionFamily": "calc_error" },
+        { "id": "opt_2", "text": "[Indonesian choice 3]", "englishText": "[English choice 3]", "isCorrect": false, "misconceptionFamily": "unit_error" },
+        { "id": "opt_3", "text": "[Indonesian choice 4]", "englishText": "[English choice 4]", "isCorrect": false, "misconceptionFamily": "vocab_swap" }
       ],
-      "explanation": "[Detailed pedagogical explanation showing why opt_0 is true and how distractors are derived.]",
+      "explanation": "[Indonesian explanation of the answer and distractors]",
+      "english": { "prompt": "[English question statement]", "explanation": "[English explanation]" },
       "bloomLevel": "remember | understand | apply | analyze | evaluate | create",
       "pattern": "procedural | conceptual | analytical | direct_computation | graph_interpretation | proof | parameter_analysis | modeling | other",
       "estimatedSteps": 2
@@ -135,10 +184,33 @@ Your output must be a single JSON object matching this schema:
 }
 
 Constraints:
-- Stable option IDs opt_0 through opt_3 required.
+${bilingualQuestionInstructions}
+- Include exactly four options with stable IDs opt_0 through opt_3. Mark exactly one as correct.
 - Do not output position-dependent text (e.g. 'Option A' or 'All of the above').
-- All mathematical formulas, scientific notations, units, variables, and chemical equations in "prompt", "options" text, and "explanation" MUST be formatted in LaTeX using $ for inline (e.g. $5{,}00 \\times 10^{14}\\text{ Hz}$, $\\text{X}_{(g)} + \\text{e}^- \\to \\text{X}^-_{(g)}$) and $$ for display blocks.
+- All mathematical formulas, scientific notations, units, variables, and chemical equations in both languages MUST be formatted in LaTeX using $ for inline (e.g. $5{,}00 \\times 10^{14}\\text{ Hz}$, $\\text{X}_{(g)} + \\text{e}^- \\to \\text{X}^-_{(g)}$) and $$ for display blocks.
 - Raw JSON only.`;
+}
+
+export function buildMockGeneratedQuestion(
+  slot: Pick<BlueprintSlot, "cognitiveProcess" | "reasoningPattern">,
+) {
+  return {
+    prompt: "Apa yang dimaksud dengan definisi sebuah konsep?",
+    options: [
+      { id: "opt_0", text: "Pernyataan yang menjelaskan makna konsep.", englishText: "A statement that describes what the concept means.", isCorrect: true, misconceptionFamily: "none" },
+      { id: "opt_1", text: "Pernyataan yang memakai istilah lain.", englishText: "A statement that uses another term.", isCorrect: false, misconceptionFamily: "vocab_swap" },
+      { id: "opt_2", text: "Perhitungan dengan faktor skala terbalik.", englishText: "A calculation using inverted scaling factors.", isCorrect: false, misconceptionFamily: "calc_error" },
+      { id: "opt_3", text: "Nilai dengan satuan yang keliru.", englishText: "A value in the wrong units.", isCorrect: false, misconceptionFamily: "unit_error" },
+    ],
+    explanation: "Definisi menjelaskan makna konsep. Istilah yang berbeda, cara menghitung, dan kesalahan satuan tidak menjelaskan makna konsep tersebut.",
+    english: {
+      prompt: "What is meant by the definition of a concept?",
+      explanation: "A definition describes what the concept means. A different term, a calculation, and a unit error do not explain the meaning of the concept.",
+    },
+    bloomLevel: slot.cognitiveProcess,
+    pattern: slot.reasoningPattern,
+    estimatedSteps: 2,
+  };
 }
 
 /**
@@ -236,10 +308,10 @@ export async function generateQuestionsForKOBatch(
       id: runId,
       courseId: primaryCourseId,
       blueprintVersion: "2.0",
-      promptVersion: "2.0",
+      promptVersion: QUESTION_GENERATION_VERSION,
       sourceVersion: "1.0",
       shuffleSeed,
-      validatorVersion: "2.0",
+      validatorVersion: QUESTION_GENERATION_VERSION,
       slotCount: kos.length,
       acceptedCount: 0,
       status: "processing",
@@ -249,7 +321,6 @@ export async function generateQuestionsForKOBatch(
   }
 
   const blueprintsMap = new Map<string, any>();
-  const crypto = await import("crypto");
 
   for (const ko of kos) {
     const course = coursesMap.get(ko.courseId);
@@ -288,82 +359,42 @@ export async function generateQuestionsForKOBatch(
 
     const mtd = mtdMap.get(ko.mtdId);
     const sourceMtdVersion = mtd ? mtd.version : 1;
-    const hashInput = `${ko.id}:${ko.content}:${ko.difficulty}:${ko.bloomLevel}`;
-    const generationHash = crypto.createHash("sha256").update(hashInput).digest("hex");
+    const promptText = buildQuestionPrompt(course.title, chapter.title, ko, slot);
+    const generationHash = createHash("sha256")
+      .update(JSON.stringify([QUESTION_GENERATION_VERSION, isMock, ko.id, sourceMtdVersion, promptText]))
+      .digest("hex");
 
     let candidateDraft: UnshuffledQuestionDraft;
-
-    if (isMock) {
-      candidateDraft = {
-        slotId: slot.slotId,
-        knowledgeObjectId: ko.id,
-        prompt: `Identify the core definition statement of: ${ko.title}.`,
-        options: [
-          { id: "opt_0", text: `A valid statement representing ${ko.conceptName}.`, isCorrect: true, misconceptionFamily: "none" },
-          { id: "opt_1", text: `An incorrect definition using related physics terms.`, isCorrect: false, misconceptionFamily: "vocab_swap" },
-          { id: "opt_2", text: `Calculation with inverted scaling factors.`, isCorrect: false, misconceptionFamily: "calc_error" },
-          { id: "opt_3", text: `Value given in incorrect units.`, isCorrect: false, misconceptionFamily: "unit_error" },
-        ],
-        explanation: `Option opt_0 is correct because it matches the textbook definition of ${ko.conceptName}.`,
-        bloomLevel: slot.cognitiveProcess,
-        pattern: slot.reasoningPattern,
-        estimatedSteps: 2,
-      };
-    } else {
-      const _policy = policiesMap.get(ko.courseId);
-      const promptText = buildQuestionPrompt(course.title, chapter.title, ko, slot);
-
-      try {
+    try {
+      let generated: unknown;
+      if (isMock) {
+        generated = buildMockGeneratedQuestion(slot);
+      } else {
         const { response } = await generateContentWithFallback({
           userId,
           useCase: USE_CASES.PRACTICE_QUESTION_GEN,
           contents: promptText,
-          config: { responseMimeType: "application/json" },
+          config: {
+            responseMimeType: "application/json",
+            responseSchema: generatedQuestionResponseSchema,
+            maxOutputTokens: 4096,
+          },
         });
-
-        const rawText = response.text || "";
-        const cleanJSON = repairJsonString(rawText);
-        const parsed = JSON.parse(cleanJSON);
-
-        // Normalize options to UnshuffledDraftOption array format
-        const rawOptions = Array.isArray(parsed.options) ? parsed.options : [];
-        const normalizedOptions = rawOptions.map((opt: any, idx: number) => {
-          if (typeof opt === "string") {
-            const isCorrect = Array.isArray(parsed.correctIndices) ? parsed.correctIndices.includes(idx) : idx === 0;
-            return {
-              id: `opt_${idx}`,
-              text: opt,
-              isCorrect,
-              misconceptionFamily: isCorrect ? "none" : "calc_error",
-            };
-          }
-          return {
-            id: opt.id || `opt_${idx}`,
-            text: opt.text || String(opt),
-            isCorrect: Boolean(opt.isCorrect),
-            misconceptionFamily: opt.misconceptionFamily || (opt.isCorrect ? "none" : "other"),
-          };
-        });
-
-        candidateDraft = {
-          slotId: slot.slotId,
-          knowledgeObjectId: ko.id,
-          prompt: parsed.prompt,
-          options: normalizedOptions,
-          explanation: parsed.explanation,
-          bloomLevel: parsed.bloomLevel || slot.cognitiveProcess,
-          pattern: parsed.pattern || slot.reasoningPattern,
-          estimatedSteps: parsed.estimatedSteps || 2,
-        };
-      } catch (err: any) {
-        resultsMap.set(ko.id, {
-          koId: ko.id,
-          success: false,
-          insertedCount: 0,
-          errors: [`Gemini generation failed: ${err.message}`],
-        });
-        continue;
+        generated = parseCompleteJson(response);
       }
+      candidateDraft = {
+        ...GeneratedQuestionSchema.parse(generated),
+        slotId: slot.slotId,
+        knowledgeObjectId: ko.id,
+      };
+    } catch (err) {
+      resultsMap.set(ko.id, {
+        koId: ko.id,
+        success: false,
+        insertedCount: 0,
+        errors: [`Question generation failed: ${err instanceof Error ? err.message : String(err)}`],
+      });
+      continue;
     }
 
     // Distractor Provenance Computation before shuffle
@@ -375,7 +406,7 @@ export async function generateQuestionsForKOBatch(
     });
 
     // Deterministic Application Option Shuffle using stable option IDs & seed
-    let shuffled: any;
+    let shuffled: ReturnType<typeof shuffleQuestionOptions>;
     try {
       shuffled = shuffleQuestionOptions(candidateDraft, shuffleSeed, distractorProvenances);
     } catch (err: any) {
@@ -396,6 +427,7 @@ export async function generateQuestionsForKOBatch(
       correctIndices: shuffled.correctIndices,
       explanation: shuffled.explanation,
       itemFormat: slot.itemFormat,
+      english: shuffled.english,
     };
 
     const qcResult = await validateQuestion(validationInput);
@@ -436,12 +468,11 @@ export async function generateQuestionsForKOBatch(
       continue;
     }
 
-    let criticEval: CriticEvaluation | null = null;
     const solveResult = await solveQuestionIndependently({
       promptStem: shuffled.prompt,
       options: shuffled.options,
-    }, userId);
-    criticEval = evaluateQuestionWithCritic({
+    }, userId, isMock);
+    let criticEval = evaluateQuestionWithCritic({
       promptStem: shuffled.prompt,
       options: shuffled.options,
       candidateCorrectIndices: shuffled.correctIndices,
@@ -450,11 +481,11 @@ export async function generateQuestionsForKOBatch(
     });
     if (criticEval.status === "rejected") {
       // 1-iteration bounded repair attempt
-      const repairedShuffled = shuffleQuestionOptions(candidateDraft, 100);
+      const repairedShuffled = shuffleQuestionOptions(candidateDraft, 100, distractorProvenances);
       const repairedSolveResult = await solveQuestionIndependently({
         promptStem: repairedShuffled.prompt,
         options: repairedShuffled.options,
-      }, userId);
+      }, userId, isMock);
       const repairedCriticEval = evaluateQuestionWithCritic({
         promptStem: repairedShuffled.prompt,
         options: repairedShuffled.options,
@@ -486,7 +517,7 @@ export async function generateQuestionsForKOBatch(
 
     // Transactional database insertion
     try {
-      rejectQuestionVisualReferences([shuffled]);
+      rejectQuestionVisualReferences(shuffled.english ? [shuffled, shuffled.english] : [shuffled]);
       const newQuestionId = `q-${randomUUID()}`;
 
       await db.transaction(async (tx) => {
@@ -511,8 +542,9 @@ export async function generateQuestionsForKOBatch(
           correctIndices: shuffled.correctIndices,
           distractorMap,
           explanation: shuffled.explanation,
-          reviewStatus: criticEval?.status === "needs_review" ? "flagged" : "generated",
-          qualityScore: criticEval ? criticEval.qualityScore : null,
+          english: shuffled.english,
+          reviewStatus: criticEval.status === "needs_review" ? "flagged" : "generated",
+          qualityScore: criticEval.qualityScore,
           pattern: shuffled.pattern,
           reasoningType: slot.reasoningPattern,
           applicationLevel:

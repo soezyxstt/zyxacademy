@@ -8,12 +8,14 @@ import { QuizAttempts, QuizGrading } from "./grading";
 import { Quizzes } from "./quizzes";
 import { Tryouts } from "./tryouts";
 import { AssessmentNotice, AssessmentPage } from "./ui";
+import { useAcademicCopy } from "../locale";
 
 export { QuizEditor, type QuizEditorProps } from "./editor";
 
 export type AssessmentScreenProps = AcademicScreenProps & { gateway?: AssessmentGateway };
 
 export function AssessmentScreen(props: AssessmentScreenProps) {
+  const localize = useAcademicCopy();
   const { path, params, actor, scenario, theme } = props;
   const [fallback] = useState(createAssessmentFixtureGateway);
   const gateway = props.gateway ?? fallback;
@@ -41,19 +43,20 @@ export function AssessmentScreen(props: AssessmentScreenProps) {
     else if (leaf === "quizzes" || leaf === "new" || leaf === "edit") {
       const mode = leaf === "quizzes" ? "list" : leaf;
       screen = gateway.canSaveQuiz || mode === "list" ? <Quizzes {...shared} mode={mode} />
-        : <AssessmentPage title="Penyuntingan kuis" back={() => props.replace(`${base}/quizzes`)} backLabel="Kembali ke kuis">
-          <AssessmentNotice message="Penyuntingan kuis tersedia di web." />
+        : <AssessmentPage title={localize("Penyuntingan kuis", "Quiz editing")} back={() => props.replace(`${base}/quizzes`)} backLabel={localize("Kembali ke kuis", "Back to quizzes")}>
+          <AssessmentNotice message={localize("Penyuntingan kuis tersedia di web.", "Quiz editing is available on the web.")} />
         </AssessmentPage>;
     }
   }
   return (
     <CourseTheme.Provider value={theme}>
-      {screen ?? <AssessmentPage title="Penilaian" back={props.back}><AssessmentNotice error message="Halaman penilaian tidak ditemukan." /></AssessmentPage>}
+      {screen ?? <AssessmentPage title={localize("Penilaian", "Assessment")} back={props.back}><AssessmentNotice error message={localize("Halaman penilaian tidak ditemukan.", "Assessment page not found.")} /></AssessmentPage>}
     </CourseTheme.Provider>
   );
 }
 
 function TutorTryoutsAlias({ actor, base, replace, back }: AcademicScreenProps & { base: string }) {
+  const localize = useAcademicCopy();
   const redirected = useRef(false);
   useEffect(() => {
     if (actor.role === "tutor" && !redirected.current) {
@@ -61,7 +64,7 @@ function TutorTryoutsAlias({ actor, base, replace, back }: AcademicScreenProps &
       replace(base);
     }
   }, [actor.role, replace, base]);
-  return <AssessmentPage title="Tryout" back={back}>
-    {actor.role !== "tutor" ? <AssessmentNotice error message="Akun ini tidak memiliki akses ke halaman Tutor." /> : null}
+  return <AssessmentPage title={localize("Tryout", "Mock exam")} back={back}>
+    {actor.role !== "tutor" ? <AssessmentNotice error message={localize("Akun ini tidak memiliki akses ke halaman Tutor.", "This account cannot access the tutor page.")} /> : null}
   </AssessmentPage>;
 }

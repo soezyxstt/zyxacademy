@@ -1,3 +1,4 @@
+import type { Locale } from "@/lib/i18n/locale";
 import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 import { requestJson, ApiError } from "@/lib/query/http";
@@ -61,17 +62,17 @@ export const quizAttemptSchema = z.object({
 export type QuizAttempt = z.infer<typeof quizAttemptSchema>;
 export type ReviewQuestion = z.infer<typeof questionSchema>;
 
-export async function fetchQuizAttempt(userId: string, attemptId: string, signal?: AbortSignal): Promise<QuizAttempt> {
-  const data = await requestJson(`/api/quiz/attempts/${encodeURIComponent(attemptId)}`, quizAttemptSchema, { signal });
+export async function fetchQuizAttempt(userId: string, attemptId: string, signal?: AbortSignal, locale?: Locale): Promise<QuizAttempt> {
+  const data = await requestJson(`/api/quiz/attempts/${encodeURIComponent(attemptId)}${locale ? `?locale=${locale}` : ""}`, quizAttemptSchema, { signal });
   // Reject a late response from a changed browser session before it enters this user's cache.
   if (data.id !== attemptId || data.studentId !== userId) throw new ApiError(409, "Quiz attempt identity changed");
   return data;
 }
 
-export function quizAttemptQuery(userId: string, attemptId: string) {
+export function quizAttemptQuery(userId: string, attemptId: string, locale?: Locale) {
   return queryOptions({
-    queryKey: queryKeys.quizzes.attempt(userId, attemptId),
-    queryFn: ({ signal }) => fetchQuizAttempt(userId, attemptId, signal),
+    queryKey: queryKeys.quizzes.attempt(userId, attemptId, locale),
+    queryFn: ({ signal }) => fetchQuizAttempt(userId, attemptId, signal, locale),
     staleTime: 30_000,
     // Review reads record disclosures; polling owns their retry cadence.
     retry: false,
