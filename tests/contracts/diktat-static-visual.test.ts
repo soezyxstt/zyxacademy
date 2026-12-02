@@ -18,6 +18,12 @@ describe("Diktat deterministic static visuals", () => {
     expect(html).toContain("Suhu awal 30 C.");
     expect(html).toContain("Radiasi diabaikan.");
   });
+  test("suppresses a description that exactly matches a punctuated figure title", () => {
+    const title = "Apa itu arus?";
+    const html = renderDiktatStaticVisual({ ...LIMIT_EPSILON_DELTA_GRAPH, label: title, description: title });
+    expect(html).toContain(`<figcaption>${title}</figcaption>`);
+    expect(html).not.toContain(`<p>${title}</p>`);
+  });
   test("renders analytic epsilon/delta bands and pinned state without authored assets", () => {
     const html = renderDiktatStaticVisual(LIMIT_EPSILON_DELTA_GRAPH);
     expect(html).toContain("<svg"); expect(html).toContain("foreignObject"); expect(html).toContain("\\delta"); expect(html).toContain("data-state-hash");

@@ -165,6 +165,37 @@ describe("Persistent learning UI visuals", () => {
     expect(html).toContain("Bandingkan alasannya.");
   });
 
+  test("keeps repeated answers across Diktat fallback paragraphs", () => {
+    const passage = "Apakah A benar? Ya.\n\nApakah B benar? Ya.";
+    const visual = {
+      ...LEARNING_UI_3D,
+      staticFallback: { type: "text" as const, summary: "Ya.", content: passage },
+    };
+    const html = renderDiktatStaticVisual(visual, {}, text => parseCanonicalDiktatMarkdownToHtml(text, "Diktat"), {
+      staticMarkdown: `${passage}\n\nBandingkan alasannya.`,
+    });
+    expect(html).toContain("<p>Apakah A benar? Ya.</p><p>Apakah B benar? Ya.</p>");
+    expect(html.match(/Ya\./g)).toHaveLength(3);
+    expect(html).toContain("Bandingkan alasannya.");
+  });
+
+  test("prints a structured summary with display math once when the pin repeats it", () => {
+    const summary = "- **Data awal**\n\n$$x=1$$";
+    const visual = learningUiVisualSpecSchema.parse({
+      ...LEARNING_UI_3D,
+      ui: { version: 1, blocks: [
+        { type: "interactive_visual", kind: "chart", spec: { chartType: "line", data: [[0, 3], [2, 7]], summary } },
+      ] },
+    });
+    const html = renderDiktatStaticVisual(visual, {}, text => parseCanonicalDiktatMarkdownToHtml(text, "Diktat", { preserveText: true }), {
+      staticMarkdown: summary,
+    });
+    expect(html).toContain("<li><strong>Data awal</strong></li>");
+    expect(html.match(/Data awal/g)).toHaveLength(1);
+    expect(html.match(/<annotation encoding="application\/x-tex">x=1<\/annotation>/g)).toHaveLength(1);
+    expect(html.endsWith("</figure>")).toBe(true);
+  });
+
   test("prints formatted chart and flowchart summaries once across Diktat fields", () => {
     const chartSummary = "- **Data awal**\n- Titik acuan";
     const flowSummary = "- *Langkah awal*\n- Periksa hasil";
