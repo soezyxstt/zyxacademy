@@ -73,7 +73,7 @@ export const env = createEnv({
  /** Shared secret matching SHARED_SECRET set on the Fly.io browser service. */
  FLY_BROWSER_SECRET: z.string().optional(),
  /** Python Submit provider, independent of V4 authoring verification. Local is forbidden in production. */
- CODING_BROWSER_PROVIDER: z.enum(["local", "cloudflare", "steel"]).optional(),
+ CODING_BROWSER_PROVIDER: z.enum(["local", "cloudflare", "steel", "fly"]).optional(),
  /** Server-only Python terminal ticket key, shared with the runtime worker. */
  PYTHON_RUNTIME_TOKEN_SECRET: z.string().optional(),
  CF_ACCOUNT_ID: z.string().optional(),
@@ -91,9 +91,9 @@ export const env = createEnv({
   /** Shared secret matching SHARED_SECRET set on the zyx-vector-api Worker */
   VECTORIZE_SHARED_SECRET: z.string().optional(),
   // ── Diktat PDF Renderer ──────────────────────────────────────────────
-  /** Base URL of the diktat-renderer service (Cloudflare Worker with Browser Run Quick Actions) */
+  /** Base URL of the direct Diktat PDF service */
   DIKTAT_RENDERER_URL: z.string().url().optional(),
-  /** Shared secret matching SHARED_SECRET set on the diktat-renderer service */
+  /** Direct Diktat PDF credential for origins other than FLY_BROWSER_URL */
   DIKTAT_RENDERER_SECRET: z.string().optional(),
   AUTHORING_VERIFICATION_RENDERER_URL: z.string().url().optional(),
   AUTHORING_VERIFICATION_RENDERER_SECRET: z.string().optional(),

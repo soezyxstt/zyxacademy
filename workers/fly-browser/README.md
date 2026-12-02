@@ -34,7 +34,7 @@ echo "$SECRET"
 fly secrets set SHARED_SECRET="$SECRET" --app zyx-browser
 ```
 
-Save `$SECRET` for your Next.js / worker environment variables (`DIKTAT_RENDERER_SECRET` and `FLY_BROWSER_SECRET`).
+Save `$SECRET` as `FLY_BROWSER_SECRET` for Next.js and the worker.
 
 ### 4. Deploy from `workers/fly-browser`
 
@@ -68,9 +68,8 @@ Expected response:
 Set the following in your staging and production environments (Vercel, Neon worker, or `.env.staging` / `.env.prod`):
 
 ```env
-# Diktat PDF rendering (replaces Cloudflare Worker DIKTAT_RENDERER_URL)
+# Direct Diktat PDF rendering shares the Fly browser credential
 DIKTAT_RENDERER_URL=https://zyx-browser.fly.dev
-DIKTAT_RENDERER_SECRET=<same-SHARED_SECRET>
 
 # Browser PDF.js and V4 Authoring Verification (replaces Cloudflare Browser Run / Steel)
 AUTHORING_VERIFICATION_BROWSER_PROVIDER=fly

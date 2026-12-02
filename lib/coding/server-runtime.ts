@@ -1,6 +1,6 @@
 import "server-only";
 import { chromium, type Browser } from "playwright-core";
-import { acquireSteelVerificationBrowser, acquireVerificationBrowser, type VerificationBrowserSession } from "../compute/product-v4-browser-session";
+import { acquireFlyVerificationBrowser, acquireSteelVerificationBrowser, acquireVerificationBrowser, type VerificationBrowserSession } from "../compute/product-v4-browser-session";
 import { verificationBrowserFailureCode } from "../compute/product-v4-browser-config";
 import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
@@ -16,7 +16,8 @@ export async function createTrustedPythonRuntime(): Promise<PythonRuntime & { cl
   const provider = process.env.CODING_BROWSER_PROVIDER ?? (process.env.NODE_ENV === "production" ? "cloudflare" : "local");
   let session: VerificationBrowserSession;
   try {
-    if (provider === "steel") session = await acquireSteelVerificationBrowser(process.env.STEEL_API_KEY ?? "");
+    if (provider === "fly") session = await acquireFlyVerificationBrowser(process.env.FLY_BROWSER_URL ?? "", process.env.FLY_BROWSER_SECRET ?? "");
+    else if (provider === "steel") session = await acquireSteelVerificationBrowser(process.env.STEEL_API_KEY ?? "");
     else if (provider === "cloudflare") session = await acquireVerificationBrowser(process.env.CF_ACCOUNT_ID ?? "", process.env.CF_API_TOKEN ?? "");
     else if (provider === "local" && process.env.NODE_ENV !== "production") {
       const browser = await chromium.launch({ headless: true, chromiumSandbox: true });

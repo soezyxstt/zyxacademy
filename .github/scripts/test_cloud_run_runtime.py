@@ -47,6 +47,22 @@ class RuntimeSettingsTest(unittest.TestCase):
         self.assertNotIn("SKIP_ENV_VALIDATION", plain)
         self.assertNotIn("LIVE_HMAC_SECRET", plain)
 
+    def test_fly_runtime_keeps_the_pinned_secret_and_replaces_legacy_renderer(self):
+        env = self.service["spec"]["template"]["spec"]["containers"][0]["env"]
+        env.append({"name": "FLY_BROWSER_SECRET", "valueFrom": {
+            "secretKeyRef": {"name": "zyx-staging-web-fly-browser-secret", "key": "3"},
+        }})
+        secrets = self.secrets | {"AUTHORING_VERIFICATION_BROWSER_PROVIDER": "fly", "FLY_BROWSER_SECRET": "never-plaintext",
+                                  "DIKTAT_RENDERER_SECRET": "legacy", "STEEL_API_KEY": "legacy"}
+        plain, refs = prepare_runtime(self.service, secrets, VARIABLES, ORIGIN)
+        self.assertEqual(plain["DIKTAT_RENDERER_URL"], "https://zyx-browser-staging.fly.dev")
+        self.assertEqual(plain["CODING_BROWSER_PROVIDER"], "fly")
+        self.assertEqual(refs, ["FLY_BROWSER_SECRET=zyx-staging-web-fly-browser-secret:3"])
+        self.assertTrue({"FLY_BROWSER_SECRET", "DIKTAT_RENDERER_SECRET", "STEEL_API_KEY"}.isdisjoint(plain))
+        env.clear()
+        with self.assertRaisesRegex(ValueError, "numeric Secret Manager binding"):
+            prepare_runtime(self.service, secrets, VARIABLES, ORIGIN)
+
     def test_existing_required_storage_secret_reference_is_preserved(self):
         del self.secrets["AWS_SECRET_ACCESS_KEY"]
         self.service["spec"]["template"]["spec"]["containers"][0]["env"] = [

@@ -26,7 +26,7 @@ export const WorkerEnvSchema = z.object({
   // Worker public origin (used as Cloud Tasks OIDC audience)
   WORKER_ORIGIN: optionalUrl,
 
-  // Diktat PDF renderer (Cloudflare Browser Run Quick Action Worker)
+  // Direct Diktat PDF renderer. The Fly origin uses FLY_BROWSER_SECRET.
   DIKTAT_RENDERER_URL: optionalUrl,
   DIKTAT_RENDERER_SECRET: optionalString,
   BETTER_AUTH_SECRET: optionalString,

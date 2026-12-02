@@ -34,6 +34,7 @@ jobs:
       QUEUE_PROVIDER: ${{ vars.QUEUE_PROVIDER || 'cloud-tasks' }}
       CLOUD_RUN_OPERATION: ${{ inputs.operation == 'fly-candidate' && 'candidate' || inputs.operation }}
       CLOUD_RUN_FLY_SECRET_VERSION: ${{ needs.fly-candidate-secret.outputs.version }}
+      CLOUD_RUN_FLY_BOOTSTRAP_SECRET_VERSION: ${{ inputs.operation == 'candidate' && vars.CLOUD_RUN_STAGING_FLY_SECRET_VERSION || '' }}
       CLOUD_RUN_REVISION: ${{ inputs.revision }}
       CLOUD_RUN_PUBLIC_CONFIG: ${{ vars.CLOUD_RUN_STAGING_PUBLIC_CONFIG }}
       CLOUD_RUN_PREFLIGHT_DATABASE_VERSION: ${{ vars.CLOUD_RUN_STAGING_PREFLIGHT_DATABASE_VERSION }}
@@ -117,7 +118,6 @@ jobs:
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           COMPUTE_SERVICE_SECRET: ${{ secrets.COMPUTE_SERVICE_SECRET }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          DIKTAT_RENDERER_SECRET: ${{ secrets.DIKTAT_RENDERER_SECRET }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           INNGEST_EVENT_KEY: ${{ secrets.INNGEST_EVENT_KEY }}
@@ -129,7 +129,6 @@ jobs:
           GEMINI_PROJECT_ALIAS_2: ${{ vars.GEMINI_PROJECT_ALIAS_2 || secrets.GEMINI_PROJECT_ALIAS_2 }}
           GEMINI_PROJECT_ALIAS_3: ${{ vars.GEMINI_PROJECT_ALIAS_3 || secrets.GEMINI_PROJECT_ALIAS_3 }}
           GEMINI_PROJECT_ALIAS_4: ${{ vars.GEMINI_PROJECT_ALIAS_4 || secrets.GEMINI_PROJECT_ALIAS_4 }}
-          CF_BROWSER_API_TOKEN: ${{ secrets.CF_BROWSER_API_TOKEN }}
           CF_AI_GATEWAY_URL: ${{ vars.CF_AI_GATEWAY_URL || secrets.CF_AI_GATEWAY_URL }}
           CF_AI_GATEWAY_TOKEN: ${{ secrets.CF_AI_GATEWAY_TOKEN }}
           CF_KV_NAMESPACE_ID: ${{ vars.CF_KV_NAMESPACE_ID || secrets.CF_KV_NAMESPACE_ID }}
@@ -140,7 +139,6 @@ jobs:
           ZYRA_CONTROL_PLANE_TOKEN: ${{ secrets.ZYRA_CONTROL_PLANE_TOKEN }}
           LIVE_HMAC_SECRET: ${{ secrets.LIVE_HMAC_SECRET }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          STEEL_API_KEY: ${{ secrets.STEEL_API_KEY }}
           AUTHORING_VERIFICATION_RENDERER_SECRET: ${{ secrets.AUTHORING_VERIFICATION_RENDERER_SECRET }}
           GA_PROPERTY_ID: ${{ vars.GA_PROPERTY_ID || secrets.GA_PROPERTY_ID }}
           GA_CLIENT_EMAIL: ${{ vars.GA_CLIENT_EMAIL || secrets.GA_CLIENT_EMAIL }}
@@ -282,7 +280,7 @@ jobs:
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
         with:
           version: '>= 520.0.0'
-      - name: Provision only the staging Fly credential
+      - name: Add a version to the dedicated staging Fly secret
         id: secret
         env:
           FLY_BROWSER_SECRET: ${{ secrets.FLY_BROWSER_SECRET }}

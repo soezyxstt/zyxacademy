@@ -11,10 +11,10 @@ MODES = ("vector-plan", "vector-apply", "vector-apply-short", "vector-verify", "
 FLAGS = ("business_acceptance", "browser_diagnostics")
 
 
-def allowed(job, maintenance, branch="main", event="workflow_dispatch", **flags):
+def allowed(job, maintenance, branch="main", event="workflow_dispatch", diagnostic_environment="production", **flags):
     condition = re.search(r"(?m)^    if: (.+)$", JOBS[job]).group(1)
-    values = {"github.event_name": event, "github.ref_name": branch,
-              "inputs.maintenance": maintenance, "inputs.diagnostic_environment": "production"}
+    values = {"github.event_name": event, "github.ref_name": branch, "github.ref": f"refs/heads/{branch}",
+              "inputs.maintenance": maintenance, "inputs.diagnostic_environment": diagnostic_environment}
     values.update({f"inputs.{flag}": flags.get(flag, False) for flag in FLAGS})
     expression = re.sub(r"(?:github|inputs)\.[\w.]+", lambda match: repr(values[match.group()]), condition)
     expression = re.sub(r"!(?!=)", " not ", expression.replace("&&", " and ").replace("||", " or "))
@@ -28,6 +28,15 @@ class WorkerMaintenanceTest(unittest.TestCase):
                 self.assertEqual(allowed('deploy-neon-staging', 'none', branch='staging', event=event),
                                  event == 'workflow_dispatch')
         self.assertTrue(allowed('deploy-neon-production', 'none', event='push'))
+
+    def test_staging_browser_diagnostics_require_staging_branch(self):
+        for branch in ("staging", "main", "agent/recovery"):
+            with self.subTest(branch=branch):
+                self.assertEqual(
+                    allowed("browser-diagnostics", "none", branch=branch,
+                            diagnostic_environment="staging", browser_diagnostics=True),
+                    branch == "staging",
+                )
 
     def test_maintenance_blocks_every_other_job_even_with_mixed_flags(self):
         for mode, branch, bits in product(MODES, ("main", "staging", "agent/recovery"), product((False, True), repeat=len(FLAGS))):

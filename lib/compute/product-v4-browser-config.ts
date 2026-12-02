@@ -3,8 +3,13 @@ export const CLOUDFLARE_VERIFICATION_BROWSER_VERSION = "152.0.7977.64";
 export const LOCAL_PLAYWRIGHT_BROWSER_VERSION = "151.0.7922.34";
 export const FLY_VERIFICATION_BROWSER_VERSION = LOCAL_PLAYWRIGHT_BROWSER_VERSION;
 
+function hasFlyBrowserConfig(env = process.env): boolean {
+  return Boolean(env.FLY_BROWSER_URL?.trim() && env.FLY_BROWSER_SECRET?.trim());
+}
+
 export function verificationBrowserProvider(env = process.env): VerificationBrowserProvider {
-  const provider = env.AUTHORING_VERIFICATION_BROWSER_PROVIDER ?? "cloudflare";
+  const provider = env.AUTHORING_VERIFICATION_BROWSER_PROVIDER?.trim()
+    || (env.ZYX_ENVIRONMENT === "staging" && hasFlyBrowserConfig(env) ? "fly" : "cloudflare");
   if (!["cloudflare", "steel", "fly", "local_playwright"].includes(provider)) throw new Error("VERIFICATION_BROWSER_PROVIDER_INVALID");
   return provider as VerificationBrowserProvider;
 }
@@ -18,7 +23,7 @@ export function verificationBrowserIdentity(env = process.env) {
       : browserProvider === "local_playwright"
         ? LOCAL_PLAYWRIGHT_BROWSER_VERSION
         : browserProvider === "fly"
-          ? (env.AUTHORING_VERIFICATION_FLY_BROWSER_VERSION ?? FLY_VERIFICATION_BROWSER_VERSION)
+          ? (env.AUTHORING_VERIFICATION_FLY_BROWSER_VERSION?.trim() || FLY_VERIFICATION_BROWSER_VERSION)
           : env.AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION;
   if (!browserVersion || !/^\d+\.\d+\.\d+\.\d+$/.test(browserVersion)) throw new Error("VERIFICATION_BROWSER_VERSION_CONFIGURATION_REQUIRED");
   return { browserProvider, browserVersion };

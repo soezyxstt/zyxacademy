@@ -7,7 +7,8 @@ from unittest.mock import patch
 from staging_authoring_browser import staging_browser_settings
 
 from deploy_cloud_run_staging import (
-    REQUIRED_SECRET_KEYS, REVISION, RUNTIME_ACCOUNT, STAGING, candidate_env_flags, change_traffic,
+    FLY_STAGING_URL, LEGACY_STAGING_RENDERER, REQUIRED_SECRET_KEYS, REVISION, RUNTIME_ACCOUNT, STAGING,
+    candidate_env_flags, change_traffic, fly_candidate_binding_flags,
     IMAGE, prepare, public_config, pushed_image, resolve_candidate_queue_provider,
     traffic, validate_template,
 )
@@ -36,12 +37,12 @@ def spec():
         "AWS_REGION": "ap-southeast-1",
         "AWS_ENDPOINT_URL_S3": endpoint,
         "INNGEST_ENV": STAGING["inngest"],
-        "DIKTAT_RENDERER_URL": STAGING["renderer"],
+        "DIKTAT_RENDERER_URL": LEGACY_STAGING_RENDERER,
         "COMPUTE_SERVICE_URL": f"https://{STAGING['branch']}-zyxcompute.compute.c-3.ap-southeast-1.aws.neon.tech",
         "CF_ACCOUNT_ID": "fake-staging-account",
         "ZYRA_CONTROL_PLANE_URL": "https://zyra-control-plane.example.workers.dev",
     }
-    secrets = REQUIRED_SECRET_KEYS | {"CF_BROWSER_API_TOKEN"}
+    secrets = REQUIRED_SECRET_KEYS | {"CF_BROWSER_API_TOKEN", "DIKTAT_RENDERER_SECRET"}
     env = ([{"name": name, "value": value} for name, value in settings.items()] +
            [{"name": name, "valueFrom": {"secretKeyRef": {"name": "zyx-staging-web-" + name.lower().replace("_", "-"),
                                                           "key": "1"}}} for name in secrets])
@@ -116,7 +117,6 @@ class CloudRunStagingTest(unittest.TestCase):
                                              event == 'workflow_dispatch' and branch == 'staging' and expected_operation)
 
     def test_candidate_pins_only_the_staging_fly_secret(self):
-        from deploy_cloud_run_staging import fly_candidate_binding_flags
         self.assertEqual(fly_candidate_binding_flags("steel", []), [])
         self.assertEqual(fly_candidate_binding_flags("fly", [], "4"),
                          ["--update-secrets", "FLY_BROWSER_SECRET=zyx-staging-web-fly-browser-secret:4"])
@@ -303,11 +303,16 @@ class CloudRunStagingTest(unittest.TestCase):
             {"name": "AUTHORING_VERIFICATION_BROWSER_PROVIDER", "value": "fly"},
             {"name": "AUTHORING_VERIFICATION_FLY_BROWSER_VERSION", "value": "151.0.7922.34"},
         ])
-        with self.assertRaisesRegex(ValueError, "Cloud Run staging Fly browser settings are incomplete"):
+        with self.assertRaisesRegex(ValueError, "Cloud Run staging Fly browser and direct renderer bindings are incomplete"):
             validate_template(fly_candidate, fly_config)
 
-        fly_candidate["containers"][0]["env"].extend([
-            {"name": "FLY_BROWSER_URL", "value": "https://zyx-browser-staging.fly.dev"},
+        entries = fly_candidate["containers"][0]["env"]
+        entries[:] = [entry for entry in entries if entry["name"] not in
+                      {"DIKTAT_RENDERER_URL", "DIKTAT_RENDERER_SECRET", "CF_ACCOUNT_ID", "CF_BROWSER_API_TOKEN"}]
+        entries.extend([
+            {"name": "DIKTAT_RENDERER_URL", "value": FLY_STAGING_URL},
+            {"name": "CODING_BROWSER_PROVIDER", "value": "fly"},
+            {"name": "FLY_BROWSER_URL", "value": FLY_STAGING_URL},
             {"name": "FLY_BROWSER_SECRET", "valueFrom": {"secretKeyRef": {"name": "zyx-staging-web-fly-browser-secret", "key": "1"}}},
         ])
         validate_template(fly_candidate, fly_config)
@@ -321,9 +326,14 @@ class CloudRunStagingTest(unittest.TestCase):
             it = iter(flags)
             for flag in it:
                 arg = next(it)
-                if flag == "--remove-env-vars":
+                if flag in ("--remove-env-vars", "--remove-secrets"):
                     for key in arg.split(","):
                         by_name.pop(key, None)
+                elif flag == "--update-secrets":
+                    for pair in arg.split(","):
+                        key, value = pair.split("=", 1)
+                        name, version = value.split(":", 1)
+                        by_name[key] = {"name": key, "valueFrom": {"secretKeyRef": {"name": name, "key": version}}}
                 elif flag == "--update-env-vars":
                     for pair in arg.split(","):
                         key, value = pair.split("=", 1)
@@ -348,22 +358,18 @@ class CloudRunStagingTest(unittest.TestCase):
         # Steel -> Fly: inherited Steel pin must be removed and Fly candidate must pass strict validation.
         steel_live = copy.deepcopy(base)
         steel_live["containers"][0]["env"].extend([{"name": k, "value": v} for k, v in steel_settings.items()])
-        to_fly_flags = candidate_env_flags("cloud-tasks", fly_settings)
+        to_fly_flags = candidate_env_flags("cloud-tasks", {**fly_settings, "DIKTAT_RENDERER_URL": FLY_STAGING_URL,
+                                                            "CODING_BROWSER_PROVIDER": "fly"})
         self.assertIn("--remove-env-vars", to_fly_flags)
         self.assertEqual(to_fly_flags[to_fly_flags.index("--remove-env-vars") + 1], "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION")
-        fly_inherited = apply_cloud_run_env_flags(steel_live, to_fly_flags)
+        bindings = fly_candidate_binding_flags("fly", steel_live["containers"][0]["env"])
+        fly_inherited = apply_cloud_run_env_flags(steel_live, to_fly_flags + bindings)
         fly_names = {item["name"] for item in fly_inherited["containers"][0]["env"]}
-        self.assertNotIn("AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION", fly_names)
+        self.assertTrue({"AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION", "DIKTAT_RENDERER_SECRET", "CF_BROWSER_API_TOKEN"}.isdisjoint(fly_names))
         validate_template(fly_inherited, {**CONFIG, **fly_settings})
 
-        # Fly -> Steel: inherited Fly pin must be removed and Steel candidate must pass strict validation.
-        to_steel_flags = candidate_env_flags("cloud-tasks", steel_settings)
-        self.assertIn("--remove-env-vars", to_steel_flags)
-        self.assertEqual(to_steel_flags[to_steel_flags.index("--remove-env-vars") + 1], "AUTHORING_VERIFICATION_FLY_BROWSER_VERSION")
-        steel_inherited = apply_cloud_run_env_flags(fly_inherited, to_steel_flags)
-        steel_names = {item["name"] for item in steel_inherited["containers"][0]["env"]}
-        self.assertNotIn("AUTHORING_VERIFICATION_FLY_BROWSER_VERSION", steel_names)
-        validate_template(steel_inherited, {**CONFIG, **steel_settings})
+        # Rollback selects the existing Steel revision without rewriting its settings.
+        validate_template(steel_live, {**CONFIG, **fly_settings}, allow_browser_transition=True)
 
 
 if __name__ == "__main__":
