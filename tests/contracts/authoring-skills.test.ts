@@ -239,8 +239,14 @@ describe("authoring skills distribution", () => {
       ]) expect(guidance).toContain(required);
       expect(guidance).toMatch(/12 (?:unit `viewBox`|`viewBox` units)/);
     }
-    for (const control of ["**Tampilkan alternatif**", "**Reset**", "tombol ikon ringkas sebaris", "`Scene3DViewer`"]) {
-      expect(visual).toContain(control);
+    for (const detail of [
+      "tombol ikon tanpa teks tampil sebaris di samping judul visual",
+      "Nama aksesibel dan tooltip mengikuti bahasa pembaca",
+      "**Tampilkan alternatif**", "**Tutup alternatif**", "**Show alternative**", "**Hide alternative**",
+      "**Atur ulang** (**Reset** dalam bahasa Inggris)",
+      "nonaktif saat semua parameter bernilai awal dan animasi tidak berjalan",
+    ]) {
+      expect(visual).toContain(detail);
     }
     expect(candidate.source).toHaveProperty("kind", "local-candidate");
     expect(evaluatePlaybookCompatibility({ bootstrapProtocol: release.bootstrapProtocol, pluginVersion: release.version, stage: "product", clientCapabilities: { independentSubagents: true, localArtifactFiles: true, pdfRendering: false } }).status).toBe("compatible");
