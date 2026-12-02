@@ -1,5 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import { createHash } from "node:crypto";
+import { parseCanonicalDiktatMarkdownToHtml } from "@/lib/bundle/product-diktat-pdf";
 import { renderDiktatStaticVisual, buildDiktatVisualSnapshot } from "@/lib/materials/diktat-static-visual";
 import { prepareAuthoredDiktatVisuals, authoredDiktatUnitsSchema } from "@/lib/materials/diktat-v4";
 import { visualSpecSchema } from "@/lib/materials/visual-contract";
@@ -23,6 +24,19 @@ describe("Diktat deterministic static visuals", () => {
     const html = renderDiktatStaticVisual({ ...LIMIT_EPSILON_DELTA_GRAPH, label: title, description: title });
     expect(html).toContain(`<figcaption>${title}</figcaption>`);
     expect(html).not.toContain(`<p>${title}</p>`);
+  });
+  test("renders an identical structured figure description and pin as Markdown once", () => {
+    const markdown = "- **Data awal**\n\n$$x=1$$";
+    const renderMarkdown = mock((text: string) => parseCanonicalDiktatMarkdownToHtml(text, "Diktat"));
+    const html = renderDiktatStaticVisual({ ...LIMIT_EPSILON_DELTA_GRAPH, description: markdown }, {}, renderMarkdown, {
+      staticMarkdown: markdown,
+    });
+
+    expect(renderMarkdown).toHaveBeenCalledTimes(1);
+    expect(renderMarkdown).toHaveBeenCalledWith(markdown);
+    expect(html).toContain("<li><strong>Data awal</strong></li>");
+    expect(html).toContain('class="katex-display"');
+    expect(html).not.toContain("**Data awal**");
   });
   test("renders analytic epsilon/delta bands and pinned state without authored assets", () => {
     const html = renderDiktatStaticVisual(LIMIT_EPSILON_DELTA_GRAPH);

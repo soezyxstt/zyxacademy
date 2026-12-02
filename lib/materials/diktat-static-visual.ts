@@ -72,6 +72,8 @@ function plot(groups: { label: string; points: { x: number; y: number | null }[]
 }
 const sentences = new Intl.Segmenter("id", { granularity: "sentence" });
 const collapseWhitespace = (text: string) => text.trim().replace(/\s+/g, " ");
+// Internal whitespace can carry Markdown structure.
+const proseFieldKey = (text: string) => text.trim().replace(/\r\n?/g, "\n");
 
 /** Compare prose within one figure and its pin, leaving structured Markdown intact. */
 function visualPrintProse(title: string) {
@@ -80,8 +82,7 @@ function visualPrintProse(title: string) {
   const paragraphs = new Set<string>();
   const renderedSentences = new Set<string>();
   return (text: string, markdown = false) => {
-    // Keep internal whitespace in the field key because it can carry Markdown structure.
-    const fieldKey = text.trim().replace(/\r\n?/g, "\n");
+    const fieldKey = proseFieldKey(text);
     if (!fieldKey || renderedFields.has(fieldKey)) return "";
     renderedFields.add(fieldKey);
     if (markdown && /(?:^|\n)\s{0,3}(?:```|~~~|\$\$|\\\[)/.test(text)) return text;
@@ -223,9 +224,12 @@ export function renderDiktatStaticVisual(input: VisualSpec, assets: DiktatSource
     content += spec.variables.map(variable => `<p>${prose(variable.label)}: ${math(scientificNumberToLatex(variable.defaultValue))}${variable.unit ? math(`\\pu{${variable.unit}}`) : ""}</p>`).join("");
   }
   content = content.replaceAll('id="static-arrow"', `id="static-arrow-${snapshot.visualHash}"`).replaceAll('url(#static-arrow)', `url(#static-arrow-${snapshot.visualHash})`).replaceAll('id="vector-arrow"', `id="vector-arrow-${snapshot.visualHash}"`).replaceAll('url(#vector-arrow)', `url(#vector-arrow-${snapshot.visualHash})`);
-  const description = renderProse(visual.description);
-  const staticMarkdown = options.staticMarkdown && uniqueProse(options.staticMarkdown, true);
+  const { staticMarkdown } = options;
+  const description = renderMarkdown && staticMarkdown !== undefined && proseFieldKey(visual.description) === proseFieldKey(staticMarkdown)
+    ? renderProse(staticMarkdown, renderMarkdown)
+    : renderProse(visual.description);
+  const pin = staticMarkdown && uniqueProse(staticMarkdown, true);
   const caption = options.hideTitle ? "" : `<figcaption>${prose(visual.label)}</figcaption>`;
   return `<figure class="diktat-static-visual" data-visual-id="${escape(visual.id)}" data-renderer="${snapshot.rendererVersion}" data-visual-hash="${snapshot.visualHash}" data-state-hash="${snapshot.stateHash}">${caption}${content}${description}</figure>`
-    + (staticMarkdown ? (renderMarkdown ?? renderParagraphs)(staticMarkdown) : "");
+    + (pin ? (renderMarkdown ?? renderParagraphs)(pin) : "");
 }
