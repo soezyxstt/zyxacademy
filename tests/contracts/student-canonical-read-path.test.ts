@@ -30,10 +30,6 @@ describe("student canonical read path", () => {
     expect(source("lib/concept-explorer-service.ts")).toContain("canonicalIdeas.length > 0");
   });
 
-  test("the retired murid preview redirects to the primary dashboard", () => {
-    expect(source("app/(murid)/murid/page.tsx")).toContain('redirect("/dashboard")');
-  });
-
   test("quiz and tryout readers retain explicit compatibility resolution", () => {
     expect(source("lib/course-utils.ts")).toContain("course?.legacyId ?? courseId");
     expect(source("app/(student)/courses/[id]/quiz/page.tsx")).toContain("getStudentVisibleCourseQuizzes(id)");

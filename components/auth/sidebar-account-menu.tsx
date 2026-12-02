@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { Check, ExternalLink, Eye, EyeOff, GraduationCap, LayoutDashboard, Loader2, LogOut, MoreHorizontal, Settings, ShieldCheck, SlidersHorizontal, UserRoundMinus } from "lucide-react";
+import { Check, ExternalLink, GraduationCap, LayoutDashboard, Loader2, LogOut, MoreHorizontal, Settings, ShieldCheck, SlidersHorizontal, UserRoundMinus } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -14,7 +14,6 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { AdminConfirmDialog } from "@/components/admin/confirm-dialog";
 import { useStudentExperience } from "@/components/student-experience-provider";
 import type { StudentAccountState } from "@/components/student-account-boundary";
-import { useZyraPetVisibility } from "@/hooks/use-zyra-pet-visibility";
 import { closeDialogsThen } from "@/hooks/use-dialog-history";
 import { closeMobileSidebar } from "@/lib/sidebar-overlay";
 import { useTranslations } from "@/lib/i18n/client";
@@ -43,7 +42,6 @@ export function SidebarAccountMenu({ collapsed, session }: { collapsed: boolean;
   const a = useTranslations("common.accounts");
   const experience = useStudentExperience();
   const router = useRouter();
-  const { visible: petVisible, toggleVisible: togglePetVisibility } = useZyraPetVisibility();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -275,10 +273,6 @@ export function SidebarAccountMenu({ collapsed, session }: { collapsed: boolean;
             <Link href={href("/dashboard")} onNavigate={event => navigate(event, "/dashboard")} className={actionClass}><LayoutDashboard className="size-4 text-muted-foreground" aria-hidden="true" />{t("studentDashboard")}</Link>
             {(isTutor || isAdmin) && <Link href={href("/tutor")} onNavigate={event => navigate(event, "/tutor")} className={actionClass}><GraduationCap className="size-4 text-muted-foreground" aria-hidden="true" />{t("tutorPanel")}</Link>}
             {isAdmin && <Link href={href("/admin")} onNavigate={event => navigate(event, "/admin")} className={actionClass}><ShieldCheck className="size-4 text-muted-foreground" aria-hidden="true" />{t("adminPanel")}</Link>}
-            <button type="button" onClick={togglePetVisibility} className={actionClass}>
-              {petVisible ? <EyeOff className="size-4 text-muted-foreground" aria-hidden="true" /> : <Eye className="size-4 text-muted-foreground" aria-hidden="true" />}
-              {t(petVisible ? "hideZyra" : "showZyra")}
-            </button>
           </div>
           <div className="my-1.5 h-px bg-border/70" />
           <button type="button" onClick={() => void logout()} disabled={busy !== null} className={cn(actionClass, "text-destructive hover:bg-destructive/10")}>

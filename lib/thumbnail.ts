@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { inngest } from "@/lib/inngest";
+import { inngest } from "@/jobs/client";
 import { buildCourseThumbnailKey, joinKey, slugifySegment } from "@/lib/storage/keys";
 
 export type PdfThumbnailSourceType = "course_material" | "diktat";

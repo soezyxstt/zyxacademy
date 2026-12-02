@@ -1,5 +1,6 @@
 "use server";
 
+import { containsLearningUiVisual } from "@/lib/zyra/pedagogy/validators";
 import { recordAttemptDisclosures } from "@/lib/gamification/question-exposure";
 
 import { finalizeTutorFollowups, safeFollowups } from "@/lib/zyra/followup-safety";
@@ -32,7 +33,6 @@ import { canViewAttemptDiscussion } from "@/lib/quiz/review-release";
 import { resolveCourseIdentity } from "@/lib/admin/course-identity";
 import { getCanonicalPublishedArticle, getCanonicalPublishedTextProduct } from "@/lib/articles/structured-repository";
 import { FREE_ALLOWANCE_IDEMPOTENCY_PREFIX } from "@/lib/usage-budget-service";
-import { zyraRuntimeEnv } from "@/lib/zyra/runtime-env";
 import {
   assertZyraImageCount,
   isZyraImageFeatureEnabled,
@@ -505,7 +505,7 @@ export async function askTutorRagAction(
     throw new Error(FREE_TEXT_ONLY);
   }
   assertZyraImageCount(requestedAttachmentIds.length);
-  if (requestedAttachmentIds.length > 0 && !isZyraImageFeatureEnabled(zyraRuntimeEnv.FEATURE_ZYRA_IMAGE_INPUT_V1)) {
+  if (requestedAttachmentIds.length > 0 && !isZyraImageFeatureEnabled()) {
     throw new Error("IMAGE_INPUT_DISABLED");
   }
   let resolvedChapterId = chapterId;
@@ -832,10 +832,12 @@ export async function askTutorRagAction(
       if (receipt.data.contextFingerprint !== inlineContextFingerprint) throw new Error("ZYRA_TURN_CONTEXT_CHANGED");
       const metadata = deserializeTutorMessageSources(saved.sources);
       const sources = access.tier === "free" ? [] : metadata.sources;
-      const uiSpec = access.tier === "free" ? undefined : metadata.uiSpec;
-      const canvasSpec = access.tier === "free" || !isZyraCanvasFeatureEnabled() ? undefined : metadata.canvasSpec;
+      const protectedTurn = hasActiveAttempt || codingHintOnly;
+      const uiSpec = access.tier === "free" || (protectedTurn && metadata.uiSpec && containsLearningUiVisual(metadata.uiSpec.blocks))
+        ? undefined : metadata.uiSpec;
+      const canvasSpec = access.tier === "free" || protectedTurn || !isZyraCanvasFeatureEnabled() ? undefined : metadata.canvasSpec;
       const visible = [receipt.data.answer, uiSpec ? learningUiVisibleText(uiSpec) : "", canvasSpec ? learningUiVisibleText({ version: 1, blocks: [{ id: "canvas", type: "interactive_visual", kind: "canvas", spec: canvasSpec }] }) : ""].join("\n");
-      if ((hasActiveAttempt || codingHintOnly) && (!validateTutorOutput(visible, protectedAnswers ?? {}, "socratic_only").valid || /\b(?:jawaban akhir|final answer|solusi lengkap|kunci jawaban|correct option|pilih opsi|hasil akhirnya)\b/i.test(visible))) throw new Error("ZYRA_TURN_CONTEXT_CHANGED");
+      if (protectedTurn && (!validateTutorOutput(visible, protectedAnswers ?? {}, "socratic_only").valid || /\b(?:jawaban akhir|final answer|solusi lengkap|kunci jawaban|correct option|pilih opsi|hasil akhirnya)\b/i.test(visible))) throw new Error("ZYRA_TURN_CONTEXT_CHANGED");
       return {
         answer: receipt.data.answer, responseLanguage: receipt.data.responseLanguage, sources, uiSpec, canvasSpec,
         matchedConcepts: receipt.data.matchedConcepts, confidence: receipt.data.confidence, grounded: receipt.data.grounded,
@@ -1073,7 +1075,7 @@ export async function loadTutorHistoryAction(
   const messageIds = rows.map((row) => row.id);
   const attachmentRows = access?.tier !== "free"
     && messageIds.length > 0
-    && isZyraImageFeatureEnabled(zyraRuntimeEnv.FEATURE_ZYRA_IMAGE_INPUT_V1)
+    && isZyraImageFeatureEnabled()
     ? await db
         .select({
           id: zyraMessageAttachments.id,

@@ -1,17 +1,20 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { GET } from "@/app/api/authoring/contracts/product-v4/route";
 import { authoringValidationSnapshot, productV4SchemaDocuments } from "@/lib/authoring/mcp-contract-revision";
 import { AUTHORING_CONTEXT_CONTRACT, EXTERNAL_AUTHORING_WORKFLOW } from "@/lib/authoring/policy";
 import { authoringContractSnapshot, issueMcpRunToken, productBundleV3Contract, workflowContract } from "@/lib/authoring/mcp-workflows";
 import { loadPlaybookModule } from "@/lib/authoring/mcp-playbook";
 import { visualSpecSchema } from "@/lib/materials/visual-contract";
+import { resolveScene } from "@/lib/assessment-ui-sdk/scene-3d-model";
+import { sceneValue } from "@/lib/materials/interactive-scene";
 
 test("MCP links complete validator schemas with exact-byte integrity", async () => {
   const contract = productBundleV3Contract();
   const documents = productV4SchemaDocuments();
-  expect(contract.schemaVersion).toBe("product-bundle.v4");
-  expect(contract.articleSchemaVersion).toBe("article.v4");
+  expect(contract.schemaVersion).toBe("product-bundle.v5");
+  expect(contract.articleSchemaVersion).toBe("article.v5");
   expect(contract.diktatSchemaVersion).toBe("diktat.v4");
   expect(contract.schemaDocuments).toHaveLength(10);
   expect(contract.initialDraft.tool).toBe("authoring.create_product_draft");
@@ -19,11 +22,11 @@ test("MCP links complete validator schemas with exact-byte integrity", async () 
   expect(contract.revisions.responseModes.default).toBe("full");
   expect(contract.typedVisuals.supportedKinds).toEqual(Object.keys(contract.capabilities));
   expect(contract.pilot.schemaDocuments).toEqual(contract.schemaDocuments);
-  expect(contract.pilot.semanticRules).toEqual(contract.semanticRules);
+  expect(contract.pilot).toMatchObject({ schemaVersion: "product-bundle.v4", articleSchemaVersion: "article.v4" });
   expect(contract.toolSequence).toContain("authoring.verify_product_bundle");
   expect(contract.toolSequence).toContain("authoring.get_verification");
-  expect(AUTHORING_CONTEXT_CONTRACT.outputContracts.productBundle).toBe("product-bundle.v4");
-  expect(EXTERNAL_AUTHORING_WORKFLOW.outputContracts.productBundle).toBe("product-bundle.v4");
+  expect(contract.schemaVersion).toBe(AUTHORING_CONTEXT_CONTRACT.outputContracts.productBundle);
+  expect(contract.schemaVersion).toBe(EXTERNAL_AUTHORING_WORKFLOW.outputContracts.productBundle);
   expect(AUTHORING_CONTEXT_CONTRACT.outputContracts.compatibleReadVersions).toContain("product-bundle.v3");
   expect(AUTHORING_CONTEXT_CONTRACT.outputContracts.compatibleReadVersions).toContain("product-bundle.v4");
   for (const descriptor of contract.pilot.schemaDocuments) {
@@ -100,7 +103,7 @@ test("product and quiz discover the same typed scene and isolated document contr
   expect(product.publicationScope).toContain("authoring:publish");
   expect(product.publicationScope).toContain("course/chapter run and exact checksum");
   expect(product.publicationScope).toContain("logic verification, semantic review and traceability");
-  expect(product.publicationScope).toContain("PDF evidence when Diktat is present");
+  expect(product.verification.pdf).toMatchObject({ purpose: "pdf", products: ["diktat"], requiredForPublication: true });
   expect(quiz.reviewRequired).toBe(true);
 });
 
@@ -137,6 +140,50 @@ test("full Product discovery retains logic when the PDF provider is misconfigure
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
+  }
+});
+
+test("packaged STEM examples use linked scenes and match the advertised renderer", () => {
+  const guide = readFileSync(new URL("../../plugins/zyx-authoring-mcp/skills/visual-teknik/SKILL.md", import.meta.url), "utf8");
+  const [registry, ...recipes] = [...guide.matchAll(/```json\n([\s\S]*?)\n```/g)].map(match => JSON.parse(match[1]));
+  const guidance = productBundleV3Contract().typedVisuals.visualAuthoring.learningUi;
+  const schema = JSON.stringify(authoringValidationSnapshot().schemas.visual);
+  expect(guidance.scene3d.linkedViewAvailable).toBe(schema.includes('"view2d"') && schema.includes('"defaultView"'));
+  const exampleHasLinkedView = guidance.example.ui.blocks.some(block =>
+    block.type === "scene_3d" && block.spec !== undefined && "view2d" in block.spec,
+  );
+  expect(exampleHasLinkedView).toBe(guidance.scene3d.linkedViewAvailable);
+  const planar = visualSpecSchema.parse(recipes.find(recipe => recipe.id === "rational_sign"));
+  if (planar.kind !== "interactive_scene") throw new Error("Expected planar number line");
+  expect(planar.shapes.filter(shape => shape.type === "circle").map(shape => shape.fill)).toEqual([true, false]);
+  expect(planar.outputs.map(output => sceneValue(output.value, { u: -1 }))).toEqual([0, -3]);
+  expect(planar.outputs.map(output => sceneValue(output.value, { u: 2 }))).toEqual([3, 0]);
+  const blocks = [...registry.ui.blocks, ...recipes.filter(recipe => recipe.id !== "rational_sign")];
+  expect(blocks.length).toBeGreaterThanOrEqual(12);
+  for (const block of blocks) {
+    expect(block.type).toBe("scene_3d");
+    expect(block.id).toBeTruthy();
+    expect(block.title).toBeTruthy();
+    expect(block.spec.defaultView).toBe("3d");
+    expect(block.spec.summary?.trim()).toBeTruthy();
+    expect(block.spec.view2d?.title?.trim()).toBeTruthy();
+    expect(block.spec.view2d?.caption?.trim()).toBeTruthy();
+    expect(["profile", "xy", "xz", "yz"]).toContain(block.spec.view2d.plane);
+    if (block.spec.revolution || block.spec.thermalFields) expect(block.spec.view2d.plane).toBe("profile");
+    if (guidance.scene3d.linkedViewAvailable) {
+      const parsed = visualSpecSchema.safeParse({ ...registry, ui: { ...registry.ui, blocks: [block] } });
+      expect(parsed.success, `${block.id}: ${!parsed.success ? parsed.error.message : ""}`).toBe(true);
+    }
+  }
+  const dipoles = blocks.find(block => block.id === "ax3-dipoles");
+  for (const tilt of [0, 22, 40]) {
+    const model = resolveScene(dipoles.spec, { tilt }, 0, true);
+    expect(model.errors).toEqual([]);
+    const [first, second, third, net] = model.lines;
+    for (const axis of [0, 1, 2] as const) {
+      expect(first.to[axis] + second.to[axis] + third.to[axis]).toBeCloseTo(net.to[axis], 10);
+    }
+    expect(net.to[2]).toBeCloseTo(3 * Math.sin(tilt * Math.PI / 180), 10);
   }
 });
 

@@ -4,12 +4,12 @@ import Link from "next/link";
 import { LogOut, SlidersHorizontal, User, LayoutDashboard, GraduationCap, ShieldCheck } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 
-import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { signOut, useSession } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
-import { useTranslations } from "@/lib/i18n/client";
+import { withAuthLocale } from "@/lib/i18n/auth-locale-url";
+import { useAppLocale, useTranslations } from "@/lib/i18n/client";
 
 type NavProfileOrSignInProps = {
   variant?: "toolbar" | "sheet" | "marketing";
@@ -29,6 +29,7 @@ export function NavProfileOrSignIn({
 }: NavProfileOrSignInProps) {
   const t = useTranslations("marketing");
   const account = useTranslations("common");
+  const { locale } = useAppLocale();
   const { data: session, isPending } = useSession();
   const sheet = variant === "sheet";
   const marketing = variant === "marketing";
@@ -171,18 +172,24 @@ export function NavProfileOrSignIn({
 
   if (!showSignIn) return null;
 
+  const next = callbackURL === "/dashboard" ? "" : `?${new URLSearchParams({ next: callbackURL })}`;
+  const href = withAuthLocale(`/sign-in${next}`, locale);
   return (
-    <GoogleSignInButton
-      label={sheet ? t("nav.signInGoogle") : t("nav.signIn")}
-      callbackURL={callbackURL}
-      onBeforeOAuth={onNavigate}
-      containerClassName={sheet ? "w-full" : marketing ? "shrink-0" : "max-lg:hidden shrink-0"}
+    <Button
+      asChild
+      variant={marketing ? "outline" : "default"}
       className={cn(
+        "shrink-0 no-underline!",
         sheet
-          ? "h-11 w-full rounded-xl bg-primary text-body-sm font-semibold text-primary-foreground hover:bg-primary/90"
-          : marketing ? "h-10 shrink-0 rounded-lg border-border bg-background px-3 text-body-sm font-medium text-foreground hover:bg-muted"
-          : "h-10 shrink-0 rounded-lg bg-primary px-4 text-body-sm font-semibold text-primary-foreground hover:bg-primary/90"
+          ? "h-11 w-full rounded-xl"
+          : marketing ? "h-10 px-3"
+          : "h-10 px-4 max-lg:hidden"
       )}
-    />
+    >
+      <Link href={href} prefetch={false} onNavigate={event => {
+        onNavigate?.();
+        onLinkNavigate?.(event, href);
+      }}>{t("nav.signIn")}</Link>
+    </Button>
   );
 }

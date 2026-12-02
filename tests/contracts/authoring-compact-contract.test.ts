@@ -12,6 +12,8 @@ test("compact playbook sends module content once and exact checksum reuse still 
   const full = getMcpPlaybook({ ...input, ...actor });
   const compact = getMcpPlaybook({ ...input, ...actor, responseMode: "compact" });
   expect(full.instructionsMarkdown).toBeString();
+  expect(full.instructionsMarkdown).toContain("explicitly set `article.v5`");
+  expect(full.instructionsMarkdown).toContain("upgrade_article_v5");
   expect(compact).not.toHaveProperty("instructionsMarkdown");
   expect(compact.modules).toHaveLength(full.modules.length);
   expect(compact.modules.every(mod => "contentStatus" in mod && mod.contentStatus === "included")).toBe(true);
@@ -59,6 +61,16 @@ test("compact contract selects the bound stage/profile and skips only the exact 
   expect(outputs.productBundle.discovery).toBeDefined();
   expect(full.outputs.ideaBundle).toBeDefined();
   expect(full.outputs.productBundle?.pilot).toBeDefined();
+  expect(full.outputs.productBundle).toMatchObject({ schemaVersion: "product-bundle.v5", articleSchemaVersion: "article.v5", diktatSchemaVersion: "diktat.v4", initialDraft: { boundary: expect.stringContaining("For new Articles set schemaVersion: article.v5") } });
+  expect(full.outputs.productBundle?.examReview).toMatchObject({
+    products: ["article.v5", "article.v4", "diktat.v4"],
+    flashcards: false,
+    standaloneDiktat: true,
+    start: { input: { examScope: { exam: ["uts", "uas"] } }, legacyHost: expect.stringContaining("base64url") },
+    diktatPages: { recommendedMin: 10, recommendedMax: 12, maximum: 15, measuredOn: "canonical PDF" },
+  });
+  expect(full.rules.some(rule => rule.includes("Artikel V5 dan Diktat V4"))).toBe(true);
+  expect(outputs.productBundle).toMatchObject({ schemaVersion: "product-bundle.v4", articleSchemaVersion: "article.v4" });
   const cached = workflowContract(runToken, { ...options, responseMode: "compact", productProfile: "v4", knownViewChecksum: compact.viewChecksum });
   expect(cached.contentStatus).toBe("unchanged");
   expect(cached).not.toHaveProperty("outputs");
@@ -66,9 +78,19 @@ test("compact contract selects the bound stage/profile and skips only the exact 
   expect(cached.runToken).toBeString();
   const v5 = workflowContract(runToken, { ...options, responseMode: "compact", productProfile: "v5", knownViewChecksum: compact.viewChecksum });
   expect(v5.contentStatus).toBe("included");
-  expect((v5.outputs as Record<string, unknown>).productBundle).toMatchObject({ schemaVersion: "product-bundle.v5", writeEntityTypes: ["solution_collection"] });
+  expect((v5.outputs as Record<string, unknown>).productBundle).toMatchObject({ schemaVersion: "product-bundle.v5", writeEntityTypes: ["solution_collection", "article", "diktat", "flashcard_set", "flashcard"] });
   const v5Product = (v5.outputs as Record<string, Record<string, unknown>>).productBundle;
-  expect(v5Product).not.toHaveProperty("verification");
+  expect(v5Product).toHaveProperty("verification");
+  expect(v5Product).toHaveProperty("articleV5");
+  expect(v5Product).toMatchObject({ articleSchemaVersion: "article.v5", diktatSchemaVersion: "diktat.v4", revisions: { chapterArticleUpgrade: { operation: { op: "upgrade_article_v5" } } } });
+  for (const product of [outputs.productBundle, v5Product, full.outputs.productBundle]) {
+    const capabilities = product?.capabilities as { learning_ui: { scene_3d: Record<string, unknown> } };
+    expect(Object.keys(capabilities.learning_ui.scene_3d)).toEqual([
+      "defaultView", "view2d", "parameters", "animation", "readouts", "spheres", "bonds", "thermalFields", "collision",
+    ]);
+  }
+  expect(v5Product).toMatchObject({ revisions: { chapterArticleUpgrade: { eligible: expect.stringContaining("standalone Diktats") } } });
+  expect(v5Product.schemaDocuments).toContainEqual(expect.objectContaining({ name: "diktatUnits" }));
   expect(v5Product.schemaDocuments).toContainEqual(expect.objectContaining({ name: "productDraftInput", path: expect.stringContaining("/product-v4?schema=productDraftInput&sha256="), sha256: expect.stringMatching(/^[a-f0-9]{64}$/) }));
   expect(v5Product.schemaDocuments).toContainEqual(expect.objectContaining({ name: "solutionCollection", path: expect.stringContaining("/product-v5?") }));
   expect(bytes(compact)).toBeLessThan(bytes(full));

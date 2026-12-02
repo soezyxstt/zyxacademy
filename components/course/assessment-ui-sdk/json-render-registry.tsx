@@ -188,7 +188,7 @@ const defined = defineRegistry(assessmentJsonRenderCatalog, {
         />
       </BlockAnchor>
     ),
-    Scene3D: ({ props }: { props: { blockId?: string; title?: string; caption?: string; spec: Record<string, unknown> } }) => (
+    Scene3D: ({ props }: { props: React.ComponentProps<typeof AssessmentScene3dView> & { blockId?: string } }) => (
       <BlockAnchor blockId={props.blockId} blockType="scene_3d">
         <AssessmentScene3dView
           title={props.title}

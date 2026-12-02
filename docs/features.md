@@ -4,6 +4,11 @@ This catalog documents the active user-facing and operational capabilities of Zy
 
 ## 1. Authentication, Profiles, and Account Switching
 
+### Sign-in methods
+
+- Register with Google. After signing in, open **Preferences → General** and select **Set up password sign-in** to create a username and password on the existing account. Setup requires a verified email and sign-in within the past 10 minutes.
+- The public Sign in link opens the web sign-in page with both methods. Usernames are case-insensitive. Preferences lets users change a password with the current password. Google remains available if the password is forgotten.
+
 ### Account Switching
 - **Saved sessions**: The sidebar account menu keeps up to 5 signed-in Zyx accounts so users can switch sessions without re-authenticating with Google.
 - **Native Google account chooser**: On Android builds with `ZyxGoogleAuth`, adding an account opens the Credential Manager chooser; older APKs, iOS, Desktop, and Web use the native system browser flow with session `login_hint`.
@@ -32,6 +37,7 @@ This catalog documents the active user-facing and operational capabilities of Zy
 - **Embedded Learning Visuals**: Always-on typed `zyx-visual` Markdown embeds (interactive function plots, 2D geometry, reading-first graphs with optional parameter controls and explicit interaction activation) plus sandboxed `interactive_document` widgets that preserve state while scrolling and pause offscreen playback.
 - **Shared learning UI**: Article and Diktat `learning_ui` visuals use the quiz and solution UI SDK renderer for steps, disclosures, formula cards, callouts, graphs, bounded 3D and supported simulations. Authors keep the existing `visual_ref` placement and provide a meaningful text or table fallback.
 - **Inline Article Zyra (web)**: `Tanya Zyra` opens and focuses a compact composer after the selected source block without sending a request. Selection presets send directly. Replies stay in the reading flow, and each source block retains its own thread when closed. The shared UI SDK renders controls and structured answers. See the [inline web contract](coding-foundation.md#inline-web-interaction), pending staging rollout. The Expo reader keeps its existing excerpt-to-composer flow.
+- **3D scenes**: The shared scene viewer opens in 3D by default. Switch to an orthographic plane or a dedicated revolution or temperature profile while keeping parameter, slice, playback and camera state. Diktat PDFs use the same scene model and print its initial view and calculated values. See the [scene authoring reference](assessment-ui-scene-3d.md).
 - **Diktat**: Authored 1 to 4 page printable scientific PDFs with inline viewer and authorized download. Canonical export expands all learning UI steps and disclosures and prints supported model states plus the authored fallback; the A4 page budget remains enforced.
 - **Standalone Solution Collections (V5)**: Reviewed problem-and-solution collections under `/courses/[id]/solutions/[collectionId]`.
 - **Videos**: Course video playlists powered by Vidstack player, streaming via short-lived presigned storage URLs for optimized playback and proxy efficiency.
@@ -70,6 +76,7 @@ This catalog documents the active user-facing and operational capabilities of Zy
 ## 4. Zyra AI Tutor and Operations
 
 ### Student Tutoring Experience
+- **Docked Zyra launcher (web)**: Open Zyra from the desktop course sidebar, mobile course bar, or mobile reader header in Student and Demo. The launcher is hidden during active assessments and in course discussions.
 - **Conversational tutoring**: Live SSE streaming with response progress indicators, article-style KaTeX math rendering, proactive grounded visual exploration, and safe retry handling when generation fails.
 - **Shared response UI (web)**: Zyra and Ops AI use UI SDK controls and the shared assessment renderer for prose and validated structured responses. Optional UI specs supplement existing text and canvas messages; unsupported UI falls back to the readable answer. Legacy history remains readable.
 - **Contextual follow-ups**: Policy-validated subtle follow-up quick actions and automatic Zyra AI session titles.

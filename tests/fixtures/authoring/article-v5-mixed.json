@@ -1,0 +1,475 @@
+{
+  "products": [
+    {
+      "id": "article-limit-definition",
+      "title": "Bab 2: Fungsi dan Limit",
+      "ideaIds": [
+        "idea-limit-precision"
+      ],
+      "sourceRefs": [
+        {
+          "sourceId": "stewart-calculus-ch2",
+          "excerptIds": [
+            "sec-2.4-def"
+          ]
+        }
+      ],
+      "visuals": [
+        {
+          "id": "visual-limit-linear-2x-plus-1",
+          "kind": "epsilon_delta_graph",
+          "label": "Lingkungan $\\delta$ dan toleransi $\\varepsilon$",
+          "description": "Uji $f(x)=2x+1$ pada $c=3$ dan $L=7$.",
+          "bounds": {
+            "xMin": 0,
+            "xMax": 6,
+            "yMin": 0,
+            "yMax": 10
+          },
+          "staticFallback": {
+            "type": "table",
+            "summary": "Nilai $x$ dan $f(x)$ di dalam lingkungan $\\delta$ dan pita $\\varepsilon$.",
+            "headers": [
+              "$x$",
+              "$f(x)$",
+              "$|x-3|$",
+              "$|f(x)-7|$"
+            ],
+            "rows": [
+              [
+                2.6,
+                6.2,
+                0.4,
+                0.8
+              ],
+              [
+                2.8,
+                6.6,
+                0.2,
+                0.4
+              ],
+              [
+                3,
+                7,
+                0,
+                0
+              ],
+              [
+                3.2,
+                7.4,
+                0.2,
+                0.4
+              ],
+              [
+                3.4,
+                7.8,
+                0.4,
+                0.8
+              ]
+            ]
+          },
+          "limitPoint": 3,
+          "limitValue": 7,
+          "defaultEpsilon": 1,
+          "defaultDelta": 0.5,
+          "functionModel": {
+            "kind": "linear",
+            "m": 2,
+            "b": 1
+          }
+        }
+      ],
+      "productType": "article",
+      "slug": "local-limit-verification",
+      "sections": [
+        {
+          "id": "sec-overview",
+          "kind": "overview",
+          "title": "Pengantar dan Intuisi Limit",
+          "slug": "pengantar-dan-intuisi-limit",
+          "learningObjective": "Memahami mengapa intuisi pendekatan memerlukan definisi formal",
+          "ideaIds": [
+            "idea-limit-precision"
+          ],
+          "blocks": [
+            {
+              "id": "block-ov-pka",
+              "blockType": "prior_knowledge_activation",
+              "title": "Aktivasi Konsep Pendekatan",
+              "parts": [
+                {
+                  "id": "block-ov-pka-prose",
+                  "kind": "markdown",
+                  "markdown": "Sebelumnya kita memahami limit secara intuitif: $f(x)$ mendekati $L$ saat $x$ mendekati $c$. Namun kata mendekati masih menyisakan ambiguitas matematis."
+                }
+              ]
+            },
+            {
+              "id": "block-ov-exp",
+              "blockType": "explanation",
+              "title": "Tantangan Definisi Presisi",
+              "parts": [
+                {
+                  "id": "block-ov-exp-prose",
+                  "kind": "markdown",
+                  "markdown": "Fungsi dapat berosilasi atau memiliki lompatan. Kita memerlukan batas jarak yang menjamin perilaku semua input dalam lingkungan, bukan hanya beberapa titik sampel."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec-epsilon-delta",
+          "kind": "topic",
+          "learningSectionId": "ls-limit-formal-definition",
+          "title": "Definisi formal $\\varepsilon$ dan $\\delta$",
+          "slug": "definisi-formal-epsilon-delta",
+          "learningObjective": "Menguasai urutan kuantor dan membatasi jarak input tanpa menggunakan nilai tepat di titik pusat.",
+          "ideaIds": [
+            "idea-limit-precision"
+          ],
+          "blocks": [
+            {
+              "id": "block-ed-pka",
+              "blockType": "prior_knowledge_activation",
+              "title": "Jarak Antara Dua Bilangan Riil",
+              "parts": [
+                {
+                  "id": "block-ed-pka-prose",
+                  "kind": "markdown",
+                  "markdown": "Jarak antara $x$ dan $c$ dinyatakan oleh nilai mutlak $|x-c|$. Syarat $0<|x-c|$ mengecualikan titik $x=c$."
+                }
+              ]
+            },
+            {
+              "id": "block-ed-exp-def",
+              "blockType": "explanation",
+              "title": "Definisi Presisi Limit Cauchy-Weierstrass",
+              "parts": [
+                {
+                  "id": "block-ed-exp-def-prose",
+                  "kind": "markdown",
+                  "markdown": "Pernyataan $\\lim_{x\\to c}f(x)=L$ berarti untuk setiap $\\varepsilon>0$ terdapat $\\delta>0$ sehingga $0<|x-c|<\\delta$ mengakibatkan $|f(x)-L|<\\varepsilon$."
+                },
+                {
+                  "id": "local-epsilon-distance",
+                  "kind": "math_unit",
+                  "latex": "|f(x)-7|=2|x-3|,\\quad\\delta=\\frac{\\varepsilon}{2}",
+                  "meaningMarkdown": "Jarak keluaran dua kali jarak masukan. Pilihan $\\delta=\\varepsilon/2$ cukup untuk membatasi seluruh lingkungan input.",
+                  "conditionsMarkdown": "Untuk $\\varepsilon>0$ dan $0<|x-3|<\\delta$, berlaku $|f(x)-7|<\\varepsilon$."
+                },
+                {
+                  "id": "block-ed-exp-def-visual",
+                  "kind": "visual_ref",
+                  "visualId": "visual-limit-linear-2x-plus-1"
+                }
+              ]
+            },
+            {
+              "id": "block-ed-exp-dep",
+              "blockType": "explanation",
+              "title": "Urutan Kuantor dan Ketergantungan Delta",
+              "parts": [
+                {
+                  "id": "block-ed-exp-dep-prose",
+                  "kind": "markdown",
+                  "markdown": "Penantang memberikan $\\varepsilon$ terlebih dahulu; kemudian kita mencari $\\delta$ yang cocok. Syarat $0<|x-c|$ mengecualikan $x=c$, sehingga nilai $f(c)$ tidak menentukan nilai limit."
+                }
+              ]
+            },
+            {
+              "id": "block-ed-example-linear",
+              "blockType": "worked_example",
+              "title": "Pembuktian limit fungsi linear",
+              "parts": [
+                {
+                  "id": "block-ed-example-linear-prose",
+                  "kind": "markdown",
+                  "markdown": "Buktikan dengan definisi formal bahwa $\\lim_{x\\to3}(2x+1)=7$."
+                }
+              ],
+              "workedExamplePayload": {
+                "steps": [
+                  {
+                    "stepIndex": 0,
+                    "label": "Analisis pendahuluan",
+                    "explanation": "Kita ingin $|(2x+1)-7|<\\varepsilon$. Bentuk ini sama dengan $2|x-3|<\\varepsilon$.",
+                    "reason": "Hubungkan jarak keluaran $|f(x)-L|$ dengan kelipatan jarak input $|x-c|$."
+                  },
+                  {
+                    "stepIndex": 1,
+                    "label": "Memilih toleransi input",
+                    "explanation": "Dari $2|x-3|<\\varepsilon$ diperoleh $|x-3|<\\varepsilon/2$. Pilih $\\delta=\\varepsilon/2$.",
+                    "reason": "Pilihan ini positif karena $\\varepsilon>0$."
+                  },
+                  {
+                    "stepIndex": 2,
+                    "label": "Menyusun bukti formal",
+                    "explanation": "Untuk sembarang $\\varepsilon>0$, pilih $\\delta=\\varepsilon/2$. Jika $0<|x-3|<\\delta$, maka $|(2x+1)-7|=2|x-3|<2(\\varepsilon/2)=\\varepsilon$.",
+                    "reason": "Implikasi berlaku untuk seluruh lingkungan input yang dipilih."
+                  }
+                ],
+                "verification": "Untuk setiap $\\varepsilon>0$, pilihan $\\delta=\\varepsilon/2$ menjamin $|f(x)-7|<\\varepsilon$ bagi seluruh input dengan $0<|x-3|<\\delta$."
+              }
+            },
+            {
+              "id": "block-ed-chk-mcq",
+              "blockType": "retrieval_prompt",
+              "title": "Cek Pemahaman: Urutan Kuantor",
+              "parts": [
+                {
+                  "id": "block-ed-chk-mcq-prose",
+                  "kind": "markdown",
+                  "markdown": "Manakah urutan penentuan $\\varepsilon$ dan $\\delta$ yang sesuai dengan definisi limit?"
+                }
+              ],
+              "formativeCheckPayload": {
+                "checkKind": "multiple_choice",
+                "answer": "opt-b",
+                "explanation": "$\\varepsilon$ diberikan terlebih dahulu sebagai toleransi keluaran, kemudian $\\delta$ dipilih untuk menjaminnya.",
+                "options": [
+                  {
+                    "id": "opt-a",
+                    "text": "$\\delta$ dipilih dahulu, lalu $\\varepsilon$ dihitung.",
+                    "isCorrect": false
+                  },
+                  {
+                    "id": "opt-b",
+                    "text": "$\\varepsilon>0$ diberikan dahulu, lalu $\\delta>0$ dipilih.",
+                    "isCorrect": true
+                  },
+                  {
+                    "id": "opt-c",
+                    "text": "$\\varepsilon$ dan $\\delta$ harus selalu sama.",
+                    "isCorrect": false
+                  }
+                ]
+              }
+            },
+            {
+              "id": "block-ed-chk-short",
+              "blockType": "retrieval_prompt",
+              "title": "Cek Pemahaman: Menghitung Delta",
+              "parts": [
+                {
+                  "id": "block-ed-chk-short-prose",
+                  "kind": "markdown",
+                  "markdown": "Untuk $f(x)=4x-3$, buktikan $\\lim_{x\\to2}f(x)=5$. Jika $\\varepsilon=0.04$, tentukan nilai $\\delta$ terbesar yang memenuhi syarat."
+                }
+              ],
+              "formativeCheckPayload": {
+                "checkKind": "short_answer",
+                "answer": "0.01",
+                "explanation": "$|(4x-3)-5|=4|x-2|$. Pilihan $\\delta=\\varepsilon/4=0.01$ cukup dan terbesar untuk $\\varepsilon=0.04$."
+              }
+            },
+            {
+              "id": "qa-investigation",
+              "title": "Selidiki: seberapa sempit pita masukan?",
+              "blockType": "guided_investigation",
+              "parts": [
+                {
+                  "id": "qa-predict",
+                  "kind": "markdown",
+                  "markdown": "Untuk $f(x)=2x+1$, prediksi apa yang terjadi pada batas jarak masukan ketika toleransi keluaran diperkecil setengah."
+                },
+                {
+                  "id": "qa-ref",
+                  "kind": "visual_ref",
+                  "visualId": "visual-limit-linear-2x-plus-1"
+                },
+                {
+                  "id": "qa-interpret",
+                  "kind": "markdown",
+                  "markdown": "Jarak vertikal berubah dua kali jarak horizontal. Jika pita keluaran menyempit setengah, lingkungan masukan juga harus menyempit setengah."
+                },
+                {
+                  "id": "qa-work",
+                  "kind": "worked_example",
+                  "title": "Uji dengan toleransi 0,4",
+                  "problemMarkdown": "Untuk $c=3$ dan $L=7$, tentukan lebar setengah pita masukan ketika $\\varepsilon=0.4$.",
+                  "steps": [
+                    {
+                      "id": "qa-reason",
+                      "operationMarkdown": "Batasi jarak masukan",
+                      "reasonMarkdown": "Gradien dua mengalikan jarak masukan dengan dua.",
+                      "sourceElementRefs": [
+                        "qa-interpret"
+                      ],
+                      "parts": [
+                        {
+                          "id": "qa-calc",
+                          "kind": "math_unit",
+                          "latex": "|x-3|<\\frac{0.4}{2}=0.2",
+                          "meaningMarkdown": "Jarak masukan kurang dari 0,2 sudah cukup."
+                        }
+                      ]
+                    }
+                  ],
+                  "verificationMarkdown": "Saat $x=3.1$, jarak keluaran $0.2$ memang kurang dari $0.4$."
+                }
+              ]
+            }
+          ],
+          "pedagogy": {
+            "objectives": [
+              {
+                "id": "obj-quantifier-order",
+                "description": "Memahami urutan kuantor formal untuk setiap epsilon lebih dari nol terdapat delta lebih dari nol",
+                "explanationBlockIds": [
+                  "block-ed-exp-def"
+                ],
+                "formativeCheckBlockIds": [
+                  "block-ed-chk-mcq"
+                ]
+              },
+              {
+                "id": "obj-delta-dependency",
+                "description": "Membuktikan ketergantungan delta terhadap epsilon yang diberikan penantang",
+                "explanationBlockIds": [
+                  "block-ed-exp-dep"
+                ],
+                "formativeCheckBlockIds": [
+                  "block-ed-chk-short"
+                ]
+              }
+            ],
+            "prerequisites": [
+              {
+                "id": "prereq-inequalities",
+                "type": "external",
+                "label": "Pertidaksamaan Nilai Mutlak",
+                "supportBlockIds": [
+                  "block-ed-pka"
+                ]
+              }
+            ],
+            "symbols": [
+              {
+                "symbol": "epsilon",
+                "meaning": "Batas toleransi kesalahan pada sumbu vertikal keluaran f(x)",
+                "condition": "Harus bernilai riil positif sembarang yang diberikan di awal",
+                "introductionBlockId": "block-ed-exp-def"
+              },
+              {
+                "symbol": "delta",
+                "meaning": "Jarak toleransi masukan x terhadap c pada sumbu horizontal",
+                "condition": "Dipilih bergantung pada epsilon dan titik c",
+                "introductionBlockId": "block-ed-exp-def"
+              }
+            ],
+            "timeEstimate": {
+              "readingMinutes": 6,
+              "examplesMinutes": 8,
+              "practiceMinutes": 6
+            },
+            "visualRequirement": {
+              "status": "required",
+              "visualIds": [
+                "visual-limit-linear-2x-plus-1"
+              ]
+            }
+          }
+        },
+        {
+          "id": "sec-summary",
+          "kind": "summary",
+          "title": "Rangkuman dan Evaluasi Mandiri",
+          "slug": "rangkuman-dan-evaluasi-mandiri",
+          "learningObjective": "Merangkum definisi limit dan memverifikasi batas berlaku",
+          "ideaIds": [
+            "idea-limit-precision"
+          ],
+          "blocks": [
+            {
+              "id": "block-sum-content",
+              "blockType": "summary",
+              "title": "Intisari Definisi Presisi",
+              "parts": [
+                {
+                  "id": "block-sum-content-prose",
+                  "kind": "markdown",
+                  "markdown": "Definisi limit menghubungkan jarak input dan toleransi keluaran. Untuk fungsi konstan $f(x)=k$ pada $\\mathbb{R}$, sembarang $\\delta>0$ menjamin limit $k$. Pada titik lompatan, kedua sisi tidak mendekati nilai yang sama."
+                }
+              ]
+            },
+            {
+              "id": "block-sum-close",
+              "blockType": "retrieval_close",
+              "title": "Evaluasi Konseptual Akhir",
+              "parts": [
+                {
+                  "id": "block-sum-close-prose",
+                  "kind": "markdown",
+                  "markdown": "Mengapa definisi limit mensyaratkan $0<|x-c|$ dan bukan hanya $|x-c|<\\delta$?"
+                }
+              ],
+              "formativeCheckPayload": {
+                "checkKind": "conceptual_explanation",
+                "answer": "Untuk mengecualikan nilai fungsi tepat pada titik x = c sehingga limit hanya bergantung pada perilaku di sekitar titik tersebut.",
+                "explanation": "Limit menggambarkan perilaku di sekitar titik pusat, sehingga $f(c)$ tidak harus terdefinisi."
+              }
+            }
+          ]
+        }
+      ],
+      "schemaVersion": "article.v5"
+    },
+    {
+      "id": "local-diktat",
+      "title": "Bab 2: Fungsi dan Limit",
+      "ideaIds": [
+        "idea-limit-precision"
+      ],
+      "sourceRefs": [
+        {
+          "sourceId": "stewart-calculus-ch2",
+          "excerptIds": [
+            "sec-2.4-def"
+          ]
+        }
+      ],
+      "productType": "diktat",
+      "sourceArticleId": "article-limit-definition",
+      "units": [
+        {
+          "id": "local-summary",
+          "sourceElementRefs": [
+            "local-epsilon-distance",
+            "block-ed-exp-def-visual",
+            "qa-calc"
+          ],
+          "ideaIds": [
+            "idea-limit-precision"
+          ],
+          "parts": [
+            {
+              "id": "summary-heading",
+              "kind": "markdown",
+              "markdown": "## Menghubungkan toleransi input dan keluaran"
+            },
+            {
+              "id": "summary-math",
+              "kind": "math_unit",
+              "latex": "|f(x)-7|=2|x-3|,\\quad\\delta=\\frac{\\varepsilon}{2}",
+              "meaningMarkdown": "Untuk $f(x)=2x+1$, pilih $\\delta=\\varepsilon/2$. Jarak keluaran selalu dua kali jarak input.",
+              "conditionsMarkdown": "Syarat: $\\varepsilon>0$ dan $0<|x-3|<\\delta$. Nilai pusat dikecualikan dalam implikasi limit."
+            },
+            {
+              "id": "summary-graph",
+              "kind": "visual_ref",
+              "visualId": "visual-limit-linear-2x-plus-1",
+              "staticMarkdown": "Pita horizontal membatasi keluaran; pita vertikal membatasi masukan. Titik pusat berada di $(3,7)$."
+            },
+            {
+              "id": "qa-diktat-formula",
+              "kind": "math_unit",
+              "latex": "|x-3|<\\frac{0.4}{2}=0.2",
+              "meaningMarkdown": "Jarak masukan kurang dari 0,2 sudah cukup."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

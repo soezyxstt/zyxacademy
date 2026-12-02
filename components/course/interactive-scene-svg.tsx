@@ -1,7 +1,7 @@
 import React from "react";
 import { sceneValue, sceneVisible, type InteractiveSceneSpec, type SceneShape, type SceneState } from "@/lib/materials/interactive-scene";
+import { layoutInteractiveSceneLabels, type SceneLabelPosition } from "@/lib/materials/interactive-scene-label-layout";
 import { renderKatexToString } from "@/lib/math/katex-render";
-import { splitScientificText } from "@/lib/math/text-segments";
 
 const colors = { foreground: "var(--foreground)", primary: "var(--primary)", muted: "var(--muted-foreground)", success: "var(--color-status-success)", warning: "var(--color-status-warning)", destructive: "var(--destructive)" };
 const printColors = { foreground: "#1e293b", primary: "#164e87", muted: "#475569", success: "#146b43", warning: "#854d0e", destructive: "#991b1b" };
@@ -26,7 +26,8 @@ export function SceneSvg({ spec, state, onAction, onDrag, printable = false }: {
   const n = (value: number | string) => sceneValue(value, state);
   const width = spec.viewBox.width / 250;
   const unitsPerPixel = renderedWidth > 0 && !printable ? spec.viewBox.width / renderedWidth : spec.viewBox.width / 455;
-  const draw = (shape: SceneShape) => {
+  const backdrop = printable ? "#fff" : "var(--background)";
+  const draw = (shape: SceneShape, label?: SceneLabelPosition) => {
     if (!sceneVisible(shape, state)) return null;
     const color = (printable ? printColors : colors)[shape.color];
     const style = { stroke: color, strokeWidth: width, fill: shape.fill ? color : "none" };
@@ -40,16 +41,17 @@ export function SceneSvg({ spec, state, onAction, onDrag, printable = false }: {
     if (shape.type === "rect") { const w = n(shape.width), h = n(shape.height); if (w < 0 || h < 0) throw new Error("SCENE_GEOMETRY_INVALID"); return <rect x={n(shape.x)} y={n(shape.y)} width={w} height={h} {...style} />; }
     if (shape.type === "polygon") { const points = shape.points.map(p => `${n(p.x)},${n(p.y)}`).join(" "); return shape.closed ? <polygon points={points} {...style} /> : <polyline points={points} {...style} fill="none" />; }
     if (shape.type === "path") { const d = shape.commands.map(command => command.op === "Z" ? "Z" : command.op === "C" ? `C ${n(command.x1)} ${n(command.y1)} ${n(command.x2)} ${n(command.y2)} ${n(command.x)} ${n(command.y)}` : command.op === "Q" ? `Q ${n(command.x1)} ${n(command.y1)} ${n(command.x)} ${n(command.y)}` : `${command.op} ${n(command.x)} ${n(command.y)}`).join(" "); return <path d={d} {...style} />; }
-    const suffix = shape.value === undefined ? "" : ` ${Number(n(shape.value).toPrecision(6))}`;
-    const segments = splitScientificText(shape.text);
-    const fontSize = unitsPerPixel * 13;
-    if (!segments.some(segment => segment.type === "math")) return <text x={n(shape.x)} y={n(shape.y)} fill={color} fontSize={fontSize}>{shape.text}{suffix}</text>;
-    return <foreignObject x={n(shape.x)} y={n(shape.y) - fontSize * 1.2} width={fontSize * 20} height={fontSize * 3} style={{ overflow: "hidden", pointerEvents: "none" }}>
-      <div {...{ xmlns: "http://www.w3.org/1999/xhtml" }} style={{ color, display: "inline-block", fontSize: 20, lineHeight: 1.2, whiteSpace: "nowrap", transform: `scale(${fontSize / 20})`, transformOrigin: "top left", pointerEvents: shape.action && !printable ? "auto" : "none" }}>{segments.map((segment, index) => segment.type === "math" ? <span key={index} dangerouslySetInnerHTML={{ __html: renderKatexToString(segment.value, { throwOnError: false, strict: false, trust: false, maxSize: 4, maxExpand: 1000 }) }} /> : <React.Fragment key={index}>{segment.value}</React.Fragment>)}{suffix}</div>
+    if (!label) return null;
+    const { box, baseline, fontSize, textLength, math, segments, suffix } = label;
+    if (!math) return <text data-scene-label="" x={box.x} y={box.y + baseline} fill={color} fontSize={fontSize} textLength={textLength} lengthAdjust={textLength === undefined ? undefined : "spacingAndGlyphs"} style={{ paintOrder: "stroke", stroke: backdrop, strokeWidth: Math.min(4, fontSize * 0.4), strokeLinejoin: "round" }}>{shape.text}{suffix}</text>;
+    return <foreignObject data-scene-label="" x={box.x} y={box.y} width={box.width} height={box.height} style={{ overflow: "visible", pointerEvents: "none" }}>
+      <div {...{ xmlns: "http://www.w3.org/1999/xhtml" }} style={{ color, display: "inline-block", width: "max-content", fontSize: 20, lineHeight: 1.2, whiteSpace: "nowrap", transform: `scale(${fontSize / 20})`, transformOrigin: "top left", pointerEvents: shape.action && !printable ? "auto" : "none", background: printable ? backdrop : "color-mix(in srgb, var(--background) 94%, transparent)", borderRadius: 4 }}>{segments.map((segment, index) => segment.type === "math" ? <span key={index} dangerouslySetInnerHTML={{ __html: renderKatexToString(segment.value, { throwOnError: false, strict: false, trust: false, maxSize: 4, maxExpand: 1000 }) }} /> : <React.Fragment key={index}>{segment.value}</React.Fragment>)}{suffix}</div>
     </foreignObject>;
   };
   let rendered: React.ReactNode[];
-  try { rendered = spec.shapes.map((shape, index) => { const drawing = draw(shape); if (!drawing) return null; const drag = shape.action?.type === "drag" ? shape.action : undefined; const descriptionId = `${prefix}-drag-${index}`; return <g key={index} pointerEvents={shape.action && !printable ? "all" : "none"} role={shape.action && !printable ? drag ? "group" : "button" : undefined} tabIndex={shape.action && !printable ? 0 : undefined} aria-label={shape.action && !printable ? shape.actionLabel : undefined} aria-describedby={drag && !printable ? descriptionId : undefined} aria-keyshortcuts={drag && !printable ? "ArrowLeft ArrowRight ArrowUp ArrowDown" : undefined} className={shape.action && !printable ? "cursor-pointer focus-visible:outline focus-visible:outline-primary" : undefined} style={shape.action && !printable ? { outlineWidth: 2 * unitsPerPixel, outlineOffset: 4 * unitsPerPixel } : undefined}
+  try {
+    const labels = layoutInteractiveSceneLabels(spec, state, unitsPerPixel * 13);
+    rendered = spec.shapes.map((shape, index) => { const drawing = draw(shape, labels.get(index)); if (!drawing) return null; const drag = shape.action?.type === "drag" ? shape.action : undefined; const descriptionId = `${prefix}-drag-${index}`; return <g key={index} pointerEvents={shape.action && !printable ? "all" : "none"} role={shape.action && !printable ? drag ? "group" : "button" : undefined} tabIndex={shape.action && !printable ? 0 : undefined} aria-label={shape.action && !printable ? shape.actionLabel : undefined} aria-describedby={drag && !printable ? descriptionId : undefined} aria-keyshortcuts={drag && !printable ? "ArrowLeft ArrowRight ArrowUp ArrowDown" : undefined} className={shape.action && !printable ? "cursor-pointer focus-visible:outline focus-visible:outline-primary" : undefined} style={shape.action && !printable ? { outlineWidth: 2 * unitsPerPixel, outlineOffset: 4 * unitsPerPixel } : undefined}
       onClick={shape.action?.type !== "drag" ? () => onAction?.(shape) : undefined}
       onKeyDown={shape.action ? event => { if (shape.action?.type !== "drag" && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onAction?.(shape); } else if (shape.action?.type === "drag" && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) { event.preventDefault(); onAction?.(shape, event.key); } } : undefined}
       onPointerDown={shape.action?.type === "drag" ? event => { event.currentTarget.setPointerCapture(event.pointerId); onDrag?.(shape, event); } : undefined}

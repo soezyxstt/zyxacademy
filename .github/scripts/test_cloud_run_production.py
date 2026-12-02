@@ -11,7 +11,7 @@ class ProductionRuntimeTest(unittest.TestCase):
         env = {**os.environ, "CLOUD_RUN_ENVIRONMENT": "production",
                "GITHUB_REPOSITORY": "soezyxstt/zyxacademy", "GITHUB_REF": "refs/heads/main",
                "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_RUNTIME_VARS": "{}"}
-        for source, expected in [("{}", "WORKER_DATABASE_TARGET_MISMATCH"),
+        for source, expected in [("{}", "WORKER_DATABASE_TARGET_MISMATCH:MISSING"),
                                  ('{"NEXT_PUBLIC_APP_URL":"https://private-value.invalid"}', "WORKER_APP_ORIGIN_MISMATCH")]:
             code = """
 import json, os, sys
@@ -67,11 +67,13 @@ assert values["VECTORIZE_WORKER_URL"] == "https://web.invalid"
 assert values["VECTORIZE_SHARED_SECRET"] == "web-key"
 assert values["FEATURE_EXISTING"] == "0"
 assert "DATABASE_URL" not in public
-assert "STEEL_API_KEY" not in public
-assert values["STEEL_API_KEY"] == source["STEEL_API_KEY"]
-assert values["AUTHORING_VERIFICATION_BROWSER_PROVIDER"] == public["AUTHORING_VERIFICATION_BROWSER_PROVIDER"] == "steel"
-assert "TURSO_AUTH_TOKEN" not in values and "TURSO_CONNECTION_URL" not in values
-assert values["UPLOADTHING_TOKEN"] == "synthetic-upload"
+assert "FLY_BROWSER_SECRET" not in public
+assert values["FLY_BROWSER_SECRET"] == source["FLY_BROWSER_SECRET"]
+assert values["AUTHORING_VERIFICATION_BROWSER_PROVIDER"] == public["AUTHORING_VERIFICATION_BROWSER_PROVIDER"] == "fly"
+assert values["AUTHORING_VERIFICATION_FLY_BROWSER_VERSION"] == "151.0.7922.34"
+assert values["FLY_BROWSER_URL"] == values["DIKTAT_RENDERER_URL"] == "https://zyx-browser.fly.dev"
+assert values["CODING_BROWSER_PROVIDER"] == "fly"
+assert not {"STEEL_API_KEY", "DIKTAT_RENDERER_SECRET", "TURSO_AUTH_TOKEN", "TURSO_CONNECTION_URL", "UPLOADTHING_TOKEN"} & values.keys()
 assert public["NEXT_PUBLIC_APP_URL"] == "https://www.zyxacademy.com"
 assert SECRET_PREFIX == "zyx-production-web-"
 from deploy_cloud_run_staging import verify_database
@@ -88,6 +90,117 @@ for origin in ["https://staging.zyxacademy.com", "https://www.zyxacademy.com/pat
     try: public_config('{"NEXT_PUBLIC_APP_URL":"' + origin + '"}')
     except ValueError: pass
     else: raise AssertionError("invalid production origin accepted")
+'''
+        scripts = Path(__file__).resolve().parent
+        result = subprocess.run([sys.executable, "-c", code], cwd=scripts,
+                                env={**os.environ, "CLOUD_RUN_ENVIRONMENT": "production"}, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
+    def test_production_fly_candidate_and_pre_cutover_rollback(self):
+        code = '''
+from email.message import Message
+from io import BytesIO
+import os
+from unittest.mock import Mock, patch
+from deploy_cloud_run_staging import (BROWSER_IDENTITY_KEYS, LEGACY_PRODUCTION_RENDERER,
+    PLAIN_RUNTIME_KEYS, REQUIRED_SECRET_KEYS, RUNTIME_ACCOUNT, SECRET_PREFIX, SERVICE, change_traffic, validate_template, verify_fly_browser)
+from prepare_cloud_run_production import settings
+from test_prepare_worker_runtime import fixture
+
+values, public = settings(fixture("production") | {"ZYRA_CONTROL_PLANE_URL": "https://control.invalid"}, {})
+plain = {key: {"name": key, "value": value} for key, value in values.items() if key in PLAIN_RUNTIME_KEYS or key in public}
+def reference(name, prefix=SECRET_PREFIX):
+    return {"name": name, "valueFrom": {"secretKeyRef": {"name": prefix + name.lower().replace("_", "-"), "key": "8"}}}
+keys = REQUIRED_SECRET_KEYS - {"INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"} | {"FLY_BROWSER_SECRET", "CF_API_TOKEN"}
+refs = {key: reference(key) for key in keys}
+def spec(entries):
+    return {"serviceAccountName": RUNTIME_ACCOUNT, "containers": [{"env": list(entries.values())}]}
+
+candidate = plain | refs
+pinned = validate_template(spec(candidate), public)
+assert pinned["FLY_BROWSER_SECRET"] == {"name": "zyx-production-web-fly-browser-secret", "key": "8"}
+def rejects(entries, config=public):
+    try: validate_template(spec(entries), config)
+    except ValueError: pass
+    else: raise AssertionError("invalid candidate accepted")
+rejects(candidate | {"FLY_BROWSER_SECRET": reference("FLY_BROWSER_SECRET", "zyx-staging-web-")})
+rejects(candidate | {"STEEL_API_KEY": reference("STEEL_API_KEY")})
+rejects(candidate | {"UPLOADTHING_TOKEN": reference("UPLOADTHING_TOKEN")})
+version = "AUTHORING_VERIFICATION_FLY_BROWSER_VERSION"
+rejects(candidate | {version: {"name": version, "value": "1.2.3.4"}}, public | {version: "1.2.3.4"})
+
+legacy = {key: value for key, value in candidate.items() if key not in BROWSER_IDENTITY_KEYS | {"FLY_BROWSER_SECRET", "FLY_BROWSER_URL"}}
+for key, value in {"AUTHORING_VERIFICATION_BROWSER_PROVIDER": "steel", "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION": "158.0.8127.88",
+                   "DIKTAT_RENDERER_URL": LEGACY_PRODUCTION_RENDERER}.items():
+    legacy[key] = {"name": key, "value": value}
+for key in ("STEEL_API_KEY", "DIKTAT_RENDERER_SECRET", "GEMINI_API_KEY", "UPLOADTHING_TOKEN"):
+    legacy[key] = reference(key)
+assert "STEEL_API_KEY" in validate_template(spec(legacy), public, allow_browser_transition=True, existing_revision=True)
+rejects(legacy)
+
+def fly_responses(pin):
+    health = BytesIO(('{"ok":true,"browserVersion":"' + pin + '"}').encode())
+    pdf = BytesIO(b"%PDF-example")
+    pdf.headers = Message()
+    pdf.headers["Content-Type"] = "application/pdf"
+    return [health, pdf]
+
+opener = Mock()
+opener.open.side_effect = fly_responses(public[version])
+with patch("deploy_cloud_run_staging.build_opener", return_value=opener), patch("deploy_cloud_run_staging.read_secret", return_value="synthetic-fly-secret") as read_secret:
+    verify_fly_browser(spec(candidate), pinned)
+    read_secret.assert_called_once_with(pinned["FLY_BROWSER_SECRET"])
+    assert opener.open.call_args_list[0].args[0] == "https://zyx-browser.fly.dev/health"
+    request = opener.open.call_args_list[1].args[0]
+    assert request.full_url == "https://zyx-browser.fly.dev/render"
+    assert request.get_header("Authorization") == "Bearer synthetic-fly-secret"
+
+sha = "f" * 40
+revision = SERVICE + "-r123a1"
+previous = SERVICE + "-r122a1"
+before = {"status": {"traffic": [{"revisionName": previous, "percent": 100}]}}
+after = {"status": {"traffic": [{"revisionName": revision, "percent": 100}], "url": "https://production.run.app"}}
+older_pin = "150.0.1.1"
+older_candidate = candidate | {version: {"name": version, "value": older_pin},
+                               "FLY_BROWSER_SECRET": {"name": "FLY_BROWSER_SECRET", "valueFrom": {"secretKeyRef": {
+                                   "name": pinned["FLY_BROWSER_SECRET"]["name"], "key": "7"}}}}
+for operation, entries, chromium in (("promote", candidate, public[version]),
+                                     ("rollback", older_candidate, older_pin),
+                                     ("rollback", legacy, None)):
+    data = {"spec": spec(entries), "metadata": {"labels": {"zyx-source-sha": sha}}}
+    for healthy in ((True, False) if chromium else (True,)):
+        timeline = Mock()
+        opener = Mock()
+        timeline.attach_mock(opener.open, "open_fly")
+        opener.open.side_effect = fly_responses(chromium) if healthy and chromium else OSError("Fly unavailable")
+        with (
+            patch.dict(os.environ, {"CLOUD_RUN_REVISION": revision, "GITHUB_SHA": sha}),
+            patch("deploy_cloud_run_staging.check_revision", return_value=(data, "verified-digest")),
+            patch("deploy_cloud_run_staging.verify_database"),
+            patch("deploy_cloud_run_staging.read_tag", return_value="https://tagged.run.app"),
+            patch("deploy_cloud_run_staging.smoke"),
+            patch("deploy_cloud_run_staging.build_opener", return_value=opener) as build_opener,
+            patch("deploy_cloud_run_staging.read_secret", return_value="synthetic-fly-secret") as read_secret,
+            patch("deploy_cloud_run_staging.describe_service", side_effect=[before, after]),
+            patch("deploy_cloud_run_staging.run", timeline.update_traffic),
+            patch("deploy_cloud_run_staging.summarize"),
+        ):
+            if not healthy:
+                try: change_traffic(public, before, operation)
+                except OSError as error: assert str(error) == "Fly unavailable"
+                else: raise AssertionError("unhealthy Fly revision moved traffic")
+                assert [call[0] for call in timeline.mock_calls] == ["open_fly"]
+                read_secret.assert_not_called()
+                continue
+            change_traffic(public, before, operation)
+            expected = ["open_fly", "open_fly", "update_traffic"] if chromium else ["update_traffic"]
+            assert [call[0] for call in timeline.mock_calls] == expected
+            if chromium:
+                read_secret.assert_called_once_with(entries["FLY_BROWSER_SECRET"]["valueFrom"]["secretKeyRef"])
+            else:
+                build_opener.assert_not_called()
+                read_secret.assert_not_called()
 '''
         scripts = Path(__file__).resolve().parent
         result = subprocess.run([sys.executable, "-c", code], cwd=scripts,

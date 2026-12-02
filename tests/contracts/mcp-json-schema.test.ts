@@ -1,9 +1,12 @@
-import { beforeAll, describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, mock, test } from "bun:test";
 import Ajv from "ajv";
 import Ajv2020 from "ajv/dist/2020.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
-import { createAuthoringMcpServer } from "@/lib/authoring/mcp-server";
+import { buildLocalVerificationFixture } from "../../scripts/authoring/local-verification-fixture";
+import { limitChapterUpgrade } from "../fixtures/authoring/chapter-article-upgrade";
+mock.module("server-only", () => ({}));
+const { createAuthoringMcpServer } = await import("@/lib/authoring/mcp-server");
 
 const principal = { userId: "fixture", actorId: "fixture", sessionId: "fixture", authMethod: "oauth" as const, scopes: ["authoring:read", "authoring:stage"] };
 const dialects = [
@@ -11,8 +14,8 @@ const dialects = [
   { name: "Draft 2020-12", meta: "https://json-schema.org/draft/2020-12/schema", validator: new Ajv2020({ allErrors: true, strict: false, strictNumbers: true }) },
 ];
 
-async function rpc(method: string, params: Record<string, unknown>) {
-  const server = createAuthoringMcpServer(principal);
+async function rpc(method: string, params: Record<string, unknown>, scopes = principal.scopes) {
+  const server = createAuthoringMcpServer({ ...principal, scopes });
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);
   try {
@@ -82,5 +85,59 @@ describe("public MCP JSON Schema compatibility", () => {
     }
     const validCrop = await rpc("tools/call", { name: "source_extract_figure", arguments: { ...input, crop: [0, 0, 0.5, 1] } });
     expect(validCrop.result.structuredContent.error).toBe("AUTHORING_MCP_TOKEN_INVALID");
+  });
+
+  test("the registered patch tool accepts a chapter upgrade and its paired edits", async () => {
+    const tool = tools.find(tool => tool.name === "authoring_patch_revision")!;
+    const { bundle } = buildLocalVerificationFixture();
+    const article = bundle.products.find(product => product.productType === "article")!;
+    const diktat = bundle.products.find(product => product.productType === "diktat")!;
+    const operations = limitChapterUpgrade(article, diktat);
+    // Match a client's JSON encoding, including omitted optional fields.
+    const input = JSON.parse(JSON.stringify({
+      kind: "product", importId: "v4-draft", expectedRevision: bundle.checksum, bootstrapToken: "fixture",
+      responseMode: "compact", operations,
+    }));
+    const { $schema: _dialect, ...patchSchema } = tool.inputSchema;
+    for (const { validator } of dialects) {
+      const validate = validator.compile(patchSchema);
+      expect(validate(input)).toBe(true);
+      expect(validate({ ...input, operations: [{ ...operations[0], field: "schemaVersion" }] })).toBe(false);
+      expect(validate({ ...input, operations: [{ ...operations[0], target: { entityType: "diktat", entityId: diktat.id } }] })).toBe(false);
+    }
+    for (const name of [tool.name, "authoring.patch_revision"]) {
+      const response = await rpc("tools/call", { name, arguments: input }, ["authoring:read"]);
+      expect(response.result.structuredContent).toMatchObject({ error: "AUTHORING_MCP_SCOPE_REQUIRED", requiredScope: "authoring:stage" });
+    }
+  });
+
+  test("patch discovery and calls reject invalid cross-field combinations", async () => {
+    const tool = tools.find(tool => tool.name === "authoring_patch_revision")!;
+    const input = { kind: "product", importId: "draft", expectedRevision: "a".repeat(64), bootstrapToken: "fixture" };
+    const target = { entityType: "article", entityId: "article" };
+    const edit = { op: "set", target, field: "title", value: "Revised title" };
+    const review = { entityId: "diktat", sourceArticleId: "article", expectedArticleHash: "b".repeat(64), unitIds: ["unit"], notes: "The formula still matches the source." };
+    const invalid = [
+      { ...input, kind: "idea", operations: [{ op: "upgrade_article_v5", target }] },
+      { ...input, operations: [] },
+      { ...input, operations: [edit], refreshPrintEvidence: true },
+      { ...input, operations: [], derivedContentReviews: [review], refreshPrintEvidence: true },
+    ];
+    const { $schema: _dialect, ...patchSchema } = tool.inputSchema;
+    for (const { validator } of dialects) {
+      const validate = validator.compile(patchSchema);
+      for (const args of invalid) expect(validate(args)).toBe(false);
+      expect(validate({ ...input, kind: "idea", operations: [], refreshPrintEvidence: true })).toBe(false);
+      expect(validate({ ...input, kind: "idea", operations: [], derivedContentReviews: [review] })).toBe(false);
+      expect(validate({ ...input, kind: "idea", operations: [edit], derivedContentReviews: [review] })).toBe(false);
+      expect(validate({ ...input, kind: "idea", operations: [edit] })).toBe(true);
+      expect(validate({ ...input, kind: "idea", operations: [edit], refreshPrintEvidence: false })).toBe(true);
+      expect(validate({ ...input, operations: [], derivedContentReviews: [review] })).toBe(true);
+      expect(validate({ ...input, operations: [], refreshPrintEvidence: true })).toBe(true);
+    }
+    for (const args of invalid) {
+      const response = await rpc("tools/call", { name: tool.name, arguments: args });
+      expect(response.result).toMatchObject({ isError: true, structuredContent: { error: "REVISION_INPUT_INVALID" } });
+    }
   });
 });

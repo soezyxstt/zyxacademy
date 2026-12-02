@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { R2Provider } from "@/lib/storage/r2";
 test("bounded storage listing forwards only one page and preserves continuation", async () => {
   const provider = new R2Provider(); let calls = 0;
+  Object.defineProperty(provider, "bucket", { value: "test-bucket" });
   Object.defineProperty(provider, "s3", { value: { send: async (command: { input: Record<string, unknown> }) => {
     calls++; expect(command.input).toMatchObject({ Prefix: "media/course/", MaxKeys: 25, ContinuationToken: "cursor" });
     return { Contents: [{ Key: "media/course/file.pdf", Size: 10, LastModified: new Date(0) }], IsTruncated: true, NextContinuationToken: "next" };

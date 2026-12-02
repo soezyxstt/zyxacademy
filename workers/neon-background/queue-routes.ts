@@ -16,7 +16,7 @@ const verifier = new OAuth2Client();
 async function authorize(c: Context) {
   const environment = process.env.ZYX_ENVIRONMENT;
   if ((environment !== "staging" && environment !== "production") || resolveQueueProvider() !== "cloud-tasks") return;
-  const audience = process.env.WORKER_ORIGIN || process.env.INNGEST_SERVE_ORIGIN;
+  const audience = process.env.WORKER_ORIGIN;
   const bearer = c.req.header("Authorization");
   if (!audience || !bearer?.startsWith("Bearer ") || process.env.NODE_ENV === "test") return;
   const ticket = await verifier.verifyIdToken({ idToken: bearer.slice(7), audience }).catch(() => null);

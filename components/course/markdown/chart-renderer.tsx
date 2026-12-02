@@ -7,6 +7,8 @@ import { renderRichText } from "@/components/course/markdown-renderer";
 import { useTranslations } from "@/lib/i18n/client";
 import {
   ResponsiveContainer,
+  Text,
+  usePlotArea,
   LineChart,
   Line,
   BarChart,
@@ -159,6 +161,19 @@ export function BoxPlotChart({ data, xLabel, yLabel }: { data: any[]; xLabel?: s
   );
 }
 
+function BarCategoryTick({ x, y, payload, count }: {
+  x: number | string; y: number | string; payload: { value: string | number }; count: number;
+}) {
+  const plot = usePlotArea();
+  const label = String(payload.value);
+  return <g>
+    <title>{label}</title>
+    <Text x={x} y={y} width={Math.max(1, (plot?.width ?? 0) / count - 4)} maxLines={3}
+      textAnchor="middle" verticalAnchor="start" lineHeight="1.15em" style={{ fontSize: 12 }}
+      className="fill-muted-foreground font-sans">{label}</Text>
+  </g>;
+}
+
 export function ChartRenderer({
   data,
   title,
@@ -209,7 +224,9 @@ export function ChartRenderer({
         return (
           <BarChart data={formattedData}>
             <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" />
-            <XAxis dataKey="x" label={xLabel ? { value: xLabel, position: "insideBottom", offset: -5 } : undefined} />
+            <XAxis dataKey="x" interval={0} height={xLabel ? 68 : 52}
+              tick={({ x, y, payload }) => <BarCategoryTick x={x} y={y} payload={payload} count={formattedData.length} />}
+              label={xLabel ? { value: xLabel, position: "insideBottom" } : undefined} />
             <YAxis label={yLabel ? { value: yLabel, angle: -90, position: "insideLeft" } : undefined} />
             <Tooltip contentStyle={{ backgroundColor: "var(--color-card)", borderColor: "var(--color-border)", borderRadius: "12px" }} />
             <Bar dataKey="y" fill="var(--color-brand-primary)" radius={[4, 4, 0, 0]} />
@@ -280,10 +297,12 @@ export function ChartRenderer({
   return (
     <div className={cn("border border-border bg-card shadow-xs text-center", isCompact ? "my-3 p-3.5 rounded-lg" : "my-6 p-5 rounded-xl")}>
       {title && <h4 className={cn("font-heading text-body-base font-bold text-foreground", isCompact ? "mb-2" : "mb-4")}>{renderRichText(title)}</h4>}
-      <div className="w-full h-[300px] flex items-center justify-center">
-        <ResponsiveContainer width="100%" height="100%">
-          {renderChart()}
-        </ResponsiveContainer>
+      <div className="min-w-0 overflow-x-auto">
+        <div style={chartType === "bar" && formattedData.length > 3 ? { minWidth: 72 + formattedData.length * 58 } : undefined}>
+          <ResponsiveContainer width="100%" height={300} minWidth={0}>
+            {renderChart()}
+          </ResponsiveContainer>
+        </div>
       </div>
       {caption && <p className={cn("text-body-sm text-muted-foreground italic", isCompact ? "mt-2" : "mt-3")}>{renderRichText(caption)}</p>}
     </div>

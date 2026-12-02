@@ -81,7 +81,7 @@ globalThis.fetch = mock(async (input: RequestInfo | URL, init?: RequestInit) => 
 }) as any;
 
 const inngestSentEvents: any[] = [];
-mock.module("@/lib/inngest", () => ({
+mock.module("@/jobs/client", () => ({
   inngest: {
     send: mock(async (payload: any) => {
       inngestSentEvents.push(payload);
@@ -130,7 +130,6 @@ const { POST: controlLiveSession } = await import("@/app/api/live/[sessionId]/co
 const { POST: callbackLiveSession } = await import("@/app/api/live/callback/route");
 import { buildLiveQuizLearningEventId } from "@/lib/live-quiz-learning-event";
 import { recordLearningEvents } from "@/lib/learning-events";
-const { default: LegacyCourseLiveHostPage } = await import("@/app/(student)/courses/[id]/live/host/page");
 
 const { LiveQuizRoom, verifyHmacToken } = await import("@/workers/realtime/src/room");
 
@@ -707,22 +706,6 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     const req2 = new NextRequest("http://localhost/api/live/sessions?courseId=mk-kimia");
     const res2 = await getLiveSessions(req2);
     expect(res2.status).toBe(403);
-  });
-
-  it("redirects legacy student course live host route to /tutor/:courseId/live", async () => {
-    let redirectedUrl = "";
-    try {
-      await LegacyCourseLiveHostPage({
-        params: Promise.resolve({ id: "mk-kalkulus" }),
-      });
-    } catch (error: unknown) {
-      if (error instanceof Error) {
-        redirectedUrl = error.message;
-      }
-    }
-
-    expect(redirectedUrl).toContain("NEXT_REDIRECT");
-    expect(redirectedUrl).toContain("/tutor/mk-kalkulus/live");
   });
 
   it("handles realtime worker init failure (non-2xx or throw), ensures no orphan session in DB, and audits failure", async () => {
@@ -2246,7 +2229,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     };
 
     // 1. Simulate downstream Inngest outage: inngest.send throws an error
-    const inngestModule = await import("@/lib/inngest");
+    const inngestModule = await import("@/jobs/client");
     const originalSend = inngestModule.inngest.send;
     let shouldFailInngest = true;
     (inngestModule.inngest as any).send = mock(async (p: any) => {
@@ -2395,7 +2378,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     };
 
     // Part A: Deterministic interleaving - pause Handler 1 after it claims the lease
-    const inngestModule = await import("@/lib/inngest");
+    const inngestModule = await import("@/jobs/client");
     const originalSend = inngestModule.inngest.send;
 
     let resolveHandler1: (() => void) | null = null;
@@ -2614,7 +2597,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       ],
     };
 
-    const inngestModule = await import("@/lib/inngest");
+    const inngestModule = await import("@/jobs/client");
     const originalSend = inngestModule.inngest.send;
 
     // 1. First attempt: learning events succeed, but Inngest dispatch fails
@@ -2763,7 +2746,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       ],
     };
 
-    const inngestModule = await import("@/lib/inngest");
+    const inngestModule = await import("@/jobs/client");
     const originalSend = inngestModule.inngest.send;
 
     let resolveOwnerA: (() => void) | null = null;
@@ -2973,7 +2956,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       ],
     };
 
-    const inngestModule = await import("@/lib/inngest");
+    const inngestModule = await import("@/jobs/client");
     const originalSend = inngestModule.inngest.send;
 
     let inngestDispatchCount = 0;

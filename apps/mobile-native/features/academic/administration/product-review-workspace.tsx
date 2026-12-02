@@ -108,7 +108,7 @@ export function ProductReviewWorkspace({ scope, transport, back, exit, listing }
   const lifecycle = (label: string, suffix: string, method: "POST" | "DELETE") => setConfirm({ label, suffix, method,
     success: method === "DELETE" ? "list" : "exit", body: { expectedRevision: scope.checksum } });
   const draft = data?.bundle.status === "draft";
-  const v5 = data?.manifest.schemaVersion === "product-bundle.v5";
+  const v5 = data?.manifest.schemaVersion === "product-bundle.v5" && !data.draft.products.some(p => p.productType === "article");
   const solution = v5 ? data?.solutionCollection : undefined;
   const solutionBusy = Boolean(currentSolutionGate?.busy);
   const english = transport.locale === "en";

@@ -50,7 +50,7 @@ export const weeklyReflectionCron = defineJob(
       return { processed: p, failed: f };
     });
 
-    const isEmailEnabled = process.env.FEATURE_REFLECTION_EMAIL === "1";
+    const isEmailEnabled = true;
     if (activeStudentIds.length > 0) {
       const deliveryLocales = await step.run("resolve-reflection-email-locales", async () => {
         const entries = await Promise.all(

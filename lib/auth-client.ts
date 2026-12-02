@@ -1,14 +1,14 @@
 "use client";
 
 import { createAuthClient } from "better-auth/react";
-import { multiSessionClient } from "better-auth/client/plugins";
+import { multiSessionClient, usernameClient } from "better-auth/client/plugins";
 import { useEffect } from "react";
 import { getQueryClient, syncQueryAccount } from "@/lib/query/client";
 import { finishBrowserAccountRedirect, isAccountTransitionPending, subscribeAccountTransition } from "@/lib/auth/account-transition-state";
 import { createAccountSessionFetch } from "@/lib/auth/account-session-fetch";
 
 export const authClient = createAuthClient({
-  plugins: [multiSessionClient()],
+  plugins: [multiSessionClient(), usernameClient()],
   fetchOptions: {
     customFetchImpl: createAccountSessionFetch({
       fetch: (input, init) => fetch(input, init),

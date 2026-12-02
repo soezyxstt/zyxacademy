@@ -8,7 +8,8 @@ async function main() {
   const session = await acquireConfiguredVerificationBrowser();
   await runVerificationBrowserOperation(async () => {
     console.log(JSON.stringify({ probe: "cdp", browserVersion: session.browser.version() }));
-    const pin = verificationBrowserProvider() === "cloudflare" || process.env.AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION ? verificationBrowserIdentity().browserVersion : undefined;
+    const provider = verificationBrowserProvider();
+    const pin = provider === "cloudflare" || provider === "fly" || process.env.AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION ? verificationBrowserIdentity().browserVersion : undefined;
     if (pin && session.browser.version() !== pin) throw new Error("PRODUCT_V4_BROWSER_VERSION_MISMATCH");
     stage = "context";
     const context = await session.browser.newContext({ viewport: { width: 380, height: 844 } });

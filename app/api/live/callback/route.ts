@@ -11,7 +11,7 @@ import { liveQuizSessions, liveQuizResults, masteryRecomputeQueue } from "@/db/s
 import { env } from "@/lib/env";
 import { and, eq, isNull } from "drizzle-orm";
 import { recordLearningEvents } from "@/lib/learning-events";
-import { inngest } from "@/lib/inngest";
+import { inngest } from "@/jobs/client";
 import { buildLiveQuizLearningEventId } from "@/lib/live-quiz-learning-event";
 
 const LeaderboardEntrySchema = z.object({

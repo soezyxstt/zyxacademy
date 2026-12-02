@@ -1,3 +1,6 @@
+import {chapterReadingLocks} from "./chapter-reading-locks";
+import {lockCanonicalIdentities} from "@/lib/vectorize/canonical-locks";
+import { admittedProductProfile, assertProductImportProfile, isLearningBundle, isStandaloneSolutionBundle } from "@/lib/materials/article-v5";
 import { readExamProductScope } from "@/lib/materials/exam-product-scope";
 import { revisionPublicationConnection } from "@/lib/authoring/revision-publication-context";
 import { validateProductBundleAdmission } from "@/lib/bundle/product-admission";
@@ -161,6 +164,7 @@ export async function stageProductBundle(input: ProductStageInput) {
   const [conflict] = await db.select().from(imporBundle).where(eq(imporBundle.bundleId, input.bundleId)).limit(1);
   if (!conflict && input.expectedPreviousChecksum !== undefined) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
   if (conflict && productBundleLifecycleStatus(conflict.status) !== "draft") throw new Error(`PRODUCT_BUNDLE_CONFLICT:${input.bundleId}`);
+  if (conflict?.validationReport.chapterArticleUpgrade) throw new Error("REVISION_ARTICLE_UPGRADE_RELEASE_REQUIRED");
   if (conflict && (conflict.version === 5) !== (schemaVersion === 5)) throw new Error("PRODUCT_V5_PROFILE_MISMATCH");
   if (conflict && input.expectedPreviousChecksum !== conflict.checksum) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
   if (conflict && input.expectedPreviousChecksum !== undefined && input.expectedPreviousChecksum !== conflict.checksum) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
@@ -178,6 +182,7 @@ export async function stageProductBundle(input: ProductStageInput) {
     const previous = await validateProductBundleAdmission(previousBytes);
     if (!previous.success) throw new Error(`PRODUCT_BUNDLE_PREVIOUS_VALIDATION_FAILED:${previous.issues.map(item => item.code).join(",")}`);
     if (previous.data.checksum !== conflict.checksum || previous.data.manifest.bundleId !== conflict.bundleId) throw new Error("PRODUCT_BUNDLE_PREVIOUS_CHECKSUM_MISMATCH");
+    if (isStandaloneSolutionBundle(previous.data) !== isStandaloneSolutionBundle(input.bundle)) throw new Error("PRODUCT_V5_PROFILE_MISMATCH");
     previousBundleParsed = previous.data;
     canPreservePedagogy = canPreservePedagogicReview(previous.data, input.bundle);
     stalePdfProductIds = findStalePdfEvidenceProductIds(previous.data, input.bundle);
@@ -207,9 +212,12 @@ export async function stageProductBundle(input: ProductStageInput) {
     await db.transaction(async (tx) => {
       await assertAuthoringActor(tx, input.requestedBy, { roles: ["admin"], error: "PRODUCT_BUNDLE_STAGE_FORBIDDEN", lock: true });
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.bundleId}))`);
-      const current = await tx.select({ id: imporBundle.id, checksum: imporBundle.checksum, status: imporBundle.status }).from(imporBundle).where(eq(imporBundle.bundleId, input.bundleId));
+      const current = await tx.select({ id: imporBundle.id, checksum: imporBundle.checksum, status: imporBundle.status }).from(imporBundle).where(eq(imporBundle.bundleId, input.bundleId)).orderBy(imporBundle.id).for("update");
       if (conflict ? current.length !== 1 || current[0].id !== conflict.id || current[0].checksum !== input.expectedPreviousChecksum || current[0].status !== "draft" : current.length !== 0) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
+      if (conflict?.validationReport.chapterReadingMigration) throw new Error("CHAPTER_MIGRATION_RESTAGE_REQUIRED");
+      if (conflict?.validationReport.chapterArticleUpgrade) throw new Error("REVISION_ARTICLE_UPGRADE_RELEASE_REQUIRED");
       const targetImportId = conflict?.id ?? importId;
+      await lockCanonicalIdentities(tx,chapterReadingLocks(input.bundle.products));
       let preservedItemReviews: Array<typeof reviewItemBundle.$inferSelect> = [];
       const mutationAt = new Date();
       if (conflict) {
@@ -255,6 +263,7 @@ export async function stageProductBundle(input: ProductStageInput) {
         const articleProduct = input.bundle.products.find((p) => p.productType === "article");
         const diktatProduct = input.bundle.products.find((p) => p.productType === "diktat");
         const validationReportData = {
+          ...admittedProductProfile(input.bundle),
           valid: true,
           publicationBlocked: input.bundle.publicationBlocked,
           issues: input.bundle.issues,
@@ -277,6 +286,7 @@ export async function stageProductBundle(input: ProductStageInput) {
         const articleProduct = input.bundle.products.find((p) => p.productType === "article");
         const diktatProduct = input.bundle.products.find((p) => p.productType === "diktat");
         const validationReportData = {
+          ...admittedProductProfile(input.bundle),
           valid: true,
           publicationBlocked: input.bundle.publicationBlocked,
           issues: input.bundle.issues,
@@ -581,8 +591,9 @@ export async function parseStagedProductBundle(importId: string, observed?: NonN
   if (row.id !== importId || row.bundleType !== "product") throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
   if (row.validationReport.valid !== true) throw new Error("PRODUCT_BUNDLE_ADMISSION_REQUIRED");
   const bundle = parseAdmittedProductBundle(await downloadProductBundleArtifact(importId, row), row);
+  assertProductImportProfile(row, bundle);
   const specs = productInteractiveDocuments(bundle.products);
-  if (specs.length && bundle.manifest.schemaVersion !== "product-bundle.v4") throw new Error("PRODUCT_VISUAL_REQUIRES_V4");
+  if (specs.length && !isLearningBundle(bundle)) throw new Error("PRODUCT_VISUAL_REQUIRES_V4");
   await verifyAdmittedInteractiveDocumentArchive(specs, bundle.manifest.visualAssets ?? [], bundle.files);
   return bundle;
 }

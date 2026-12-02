@@ -1,4 +1,4 @@
 interface:
   display_name: "Zyx Product Bundle MCP"
   short_description: "Create UI SDK learning visuals and reviewed V4/V5 drafts"
-  default_prompt: "Use $zyx-product-bundle-mcp with live typed contracts, learning_ui visuals and meaningful print fallbacks for Articles and Diktats. Review sources and calculations with purpose logic; request purpose pdf only for final Diktats. Keep exact revisions and publication authority. Use only the zyx-stg MCP connection; use advertised tool names and keep dotted operation arguments unchanged."
+  default_prompt: "Use $zyx-product-bundle-mcp for Artikel V5 guided investigations and Diktat V4. Use $visual-teknik for 3D-by-default scenes with a meaningful linked 2D view and print defaults. Use $bahasa-ajar for casual Indonesian. Review the exact reader revision at 380 and 1536 px, request purpose logic, and request purpose pdf separately for final Diktats. Use only the zyx-stg MCP connection; use advertised tool names and keep dotted operation arguments unchanged."

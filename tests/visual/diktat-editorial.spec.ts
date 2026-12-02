@@ -32,29 +32,32 @@ for (const {source, theme} of [{source:"layout",theme:"dark"}, {source:"layout",
   await page.goto(`http://diktat.test/${source}`);
   const paper=page.locator("#article-paper-content");
   await expect(paper).toBeVisible();
-  const bodyParagraph = paper.locator('.markdown-article p').first();
-  expect(await bodyParagraph.evaluate(el => parseFloat(getComputedStyle(el).lineHeight) / parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(1.75);
-  await expect(page.getByRole("heading",{name:"Bab 2: Fungsi dan Limit",exact:true}).first()).toBeVisible();
+  await expect(paper.locator('.markdown-article p').first())
+    .toHaveCSS("font-size", page.viewportSize()!.width < 768 ? "14px" : "16px");
+  await expect(page.getByRole("heading", { name: "Bab 2: Fungsi dan Limit", exact: true, level: 1 })).toBeVisible();
   await expect(paper.getByText("Diktat materi",{exact:true})).toHaveCount(0);
   await expect(page.getByRole("progressbar",{name:"Posisi baca"})).toBeVisible();
   await expect(page.getByRole("button",{name:/Unduh/})).toHaveCount(0);
   await expect(paper.getByText("Selesai Bagian",{exact:false})).toHaveCount(0);
   await expect(paper.locator(".formula-focus .katex-display").first()).toHaveCSS("text-align", "left");
   await expect(paper.locator(".formula-focus .katex-display > .katex").first()).toHaveCSS("text-align", "left");
+  await expect(paper.locator("[data-display-formula] .katex-display > .katex").first())
+    .toHaveCSS("padding-inline-start", page.viewportSize()!.width < 768 ? "16px" : "24px");
   const proseFont = await paper.locator("p").first().evaluate(el => getComputedStyle(el).fontFamily);
   expect(proseFont).toMatch(/sans-serif/i);
   expect(proseFont).not.toMatch(/(?<!-)serif|\btimes\b|katex/i);
-  const expectCenteredProse = async () => {
-    const gutters = await paper.evaluate(el => {
-      const column = el.querySelector<HTMLElement>(".editorial-reading-measure")!;
-      const outer = el.getBoundingClientRect();
-      const inner = column.getBoundingClientRect();
-      return {left: inner.left - outer.left, right: outer.right - inner.right, measure: inner.width};
-    });
-    expect(Math.abs(gutters.left - gutters.right)).toBeLessThanOrEqual(2);
-    return gutters.measure;
-  };
-  await expectCenteredProse();
+  if (page.viewportSize()!.width >= 1024) {
+    const navTitle = await page.locator("header:visible h1").first().boundingBox();
+    const docTitle = await paper.locator("[data-section-idx] > div h2").first().boundingBox();
+    expect(Math.abs(navTitle!.x - docTitle!.x)).toBeLessThanOrEqual(2);
+    const rail = page.locator("aside").filter({ has: page.getByRole("heading", { name: "Daftar isi", exact: true }) });
+    const bounds = (await rail.boundingBox())!;
+    expect(bounds.x + bounds.width).toBeCloseTo(page.viewportSize()!.width, 0);
+    await page.getByRole("button", { name: "Sembunyikan menu", exact: true }).click();
+    await expect(rail).toHaveCount(0);
+    await page.getByRole("button", { name: "Buka menu", exact: true }).click();
+    await expect(rail).toBeVisible();
+  }
   if(source==="bundle") {
     await expect(paper.getByRole("heading",{name:"Menghubungkan toleransi input dan keluaran",exact:true})).toBeVisible();
     await expect(paper).toContainText("Jarak keluaran selalu dua kali jarak input.");
@@ -85,7 +88,7 @@ for (const {source, theme} of [{source:"layout",theme:"dark"}, {source:"layout",
       await expect(link).toHaveAttribute("aria-current", "location");
       await page.getByRole("button", {name: "Sembunyikan menu"}).click();
       await expect(nav).toHaveCount(0);
-      await expectCenteredProse();
+      await expect(page.getByRole("button", { name: "Buka menu", exact: true })).toBeVisible();
     }
     await capture("formula-heading");
     if (!isDesktop) {

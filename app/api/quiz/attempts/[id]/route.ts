@@ -13,7 +13,7 @@ import { auth } from '@/lib/auth';
 import { headers } from 'next/headers';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { recordLearningEvents } from '@/lib/learning-events';
-import { inngest } from '@/lib/inngest';
+import { inngest } from '@/jobs/client';
 import { markRecommendationDone, buildPlanForConcepts } from '@/lib/recommendation-service';
 import { recordQuestionOptionStats } from '@/lib/option-stats';
 import { buildRemediation } from '@/lib/remediation';

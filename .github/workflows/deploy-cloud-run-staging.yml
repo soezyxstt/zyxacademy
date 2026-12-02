@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Import required staging secrets, build a candidate, promote, or roll back
+        description: Import secrets, build a candidate, change traffic, or perform an isolated Fly preflight
         required: true
         type: choice
         default: candidate
-        options: [import-secrets, candidate, promote, rollback]
+        options: [import-secrets, candidate, promote, rollback, fly-preflight, fly-candidate]
       revision:
         description: Exact revision from the workflow summary (promote or rollback)
         type: string
@@ -22,7 +22,8 @@ concurrency:
 
 jobs:
   release:
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'soezyxstt/zyxacademy' && github.ref == 'refs/heads/staging' && inputs.operation != 'import-secrets'
+    needs: [fly-candidate-secret]
+    if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && github.repository == 'soezyxstt/zyxacademy' && github.ref == 'refs/heads/staging' && (inputs.operation == 'candidate' || inputs.operation == 'promote' || inputs.operation == 'rollback' || (inputs.operation == 'fly-candidate' && needs.fly-candidate-secret.result == 'success'))
     environment: staging-cloud-run
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -30,8 +31,10 @@ jobs:
       contents: read
       id-token: write
     env:
-      QUEUE_PROVIDER: ${{ vars.QUEUE_PROVIDER || 'inngest' }}
-      CLOUD_RUN_OPERATION: ${{ inputs.operation }}
+      QUEUE_PROVIDER: ${{ vars.QUEUE_PROVIDER || 'cloud-tasks' }}
+      CLOUD_RUN_OPERATION: ${{ inputs.operation == 'fly-candidate' && 'candidate' || inputs.operation }}
+      CLOUD_RUN_FLY_SECRET_VERSION: ${{ needs.fly-candidate-secret.outputs.version }}
+      CLOUD_RUN_FLY_BOOTSTRAP_SECRET_VERSION: ${{ inputs.operation == 'candidate' && vars.CLOUD_RUN_STAGING_FLY_SECRET_VERSION || '' }}
       CLOUD_RUN_REVISION: ${{ inputs.revision }}
       CLOUD_RUN_PUBLIC_CONFIG: ${{ vars.CLOUD_RUN_STAGING_PUBLIC_CONFIG }}
       CLOUD_RUN_PREFLIGHT_DATABASE_VERSION: ${{ vars.CLOUD_RUN_STAGING_PREFLIGHT_DATABASE_VERSION }}
@@ -48,7 +51,7 @@ jobs:
           node-version: '24'
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: '1.3.14'
+          bun-version: '1.4.5'
       - name: Install preflight dependencies from the lockfile
         run: bun install --frozen-lockfile --ignore-scripts
       - name: Check release contracts
@@ -56,10 +59,10 @@ jobs:
           python3 -m unittest discover -s .github/scripts -p 'test_*.py'
           node --test deploy/cloud-run/origin-gateway.test.mjs workers/staging-web-edge/index.test.mjs
       - name: Verify public media manifest
-        if: inputs.operation == 'candidate'
+        if: env.CLOUD_RUN_OPERATION == 'candidate'
         run: node scripts/cloud-run/publish-public-media.mjs
       - name: Build and test the isolated image
-        if: inputs.operation == 'candidate'
+        if: env.CLOUD_RUN_OPERATION == 'candidate'
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
@@ -115,8 +118,6 @@ jobs:
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           COMPUTE_SERVICE_SECRET: ${{ secrets.COMPUTE_SERVICE_SECRET }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          DIKTAT_RENDERER_SECRET: ${{ secrets.DIKTAT_RENDERER_SECRET }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           INNGEST_EVENT_KEY: ${{ secrets.INNGEST_EVENT_KEY }}
@@ -124,14 +125,10 @@ jobs:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           PYTHON_RUNTIME_TOKEN_SECRET: ${{ secrets.PYTHON_RUNTIME_TOKEN_SECRET }}
           GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
-          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
-          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
-          GEMINI_API_KEY_4: ${{ secrets.GEMINI_API_KEY_4 }}
           GEMINI_PROJECT_ALIAS_1: ${{ vars.GEMINI_PROJECT_ALIAS_1 || secrets.GEMINI_PROJECT_ALIAS_1 }}
           GEMINI_PROJECT_ALIAS_2: ${{ vars.GEMINI_PROJECT_ALIAS_2 || secrets.GEMINI_PROJECT_ALIAS_2 }}
           GEMINI_PROJECT_ALIAS_3: ${{ vars.GEMINI_PROJECT_ALIAS_3 || secrets.GEMINI_PROJECT_ALIAS_3 }}
           GEMINI_PROJECT_ALIAS_4: ${{ vars.GEMINI_PROJECT_ALIAS_4 || secrets.GEMINI_PROJECT_ALIAS_4 }}
-          CF_BROWSER_API_TOKEN: ${{ secrets.CF_BROWSER_API_TOKEN }}
           CF_AI_GATEWAY_URL: ${{ vars.CF_AI_GATEWAY_URL || secrets.CF_AI_GATEWAY_URL }}
           CF_AI_GATEWAY_TOKEN: ${{ secrets.CF_AI_GATEWAY_TOKEN }}
           CF_KV_NAMESPACE_ID: ${{ vars.CF_KV_NAMESPACE_ID || secrets.CF_KV_NAMESPACE_ID }}
@@ -142,10 +139,149 @@ jobs:
           ZYRA_CONTROL_PLANE_TOKEN: ${{ secrets.ZYRA_CONTROL_PLANE_TOKEN }}
           LIVE_HMAC_SECRET: ${{ secrets.LIVE_HMAC_SECRET }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          STEEL_API_KEY: ${{ secrets.STEEL_API_KEY }}
           AUTHORING_VERIFICATION_RENDERER_SECRET: ${{ secrets.AUTHORING_VERIFICATION_RENDERER_SECRET }}
           GA_PROPERTY_ID: ${{ vars.GA_PROPERTY_ID || secrets.GA_PROPERTY_ID }}
           GA_CLIENT_EMAIL: ${{ vars.GA_CLIENT_EMAIL || secrets.GA_CLIENT_EMAIL }}
           GA_PRIVATE_KEY: ${{ secrets.GA_PRIVATE_KEY }}
           WHATSAPP_ADMIN_NUMBER: ${{ vars.WHATSAPP_ADMIN_NUMBER || secrets.WHATSAPP_ADMIN_NUMBER }}
         run: python3 .github/scripts/import_cloud_run_staging_secrets.py
+
+  fly-preflight:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'soezyxstt/zyxacademy' && github.ref == 'refs/heads/staging' && inputs.operation == 'fly-preflight'
+    environment: staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Verify Fly Chromium identity and authenticated PDF rendering
+        env:
+          FLY_BROWSER_URL: ${{ vars.FLY_BROWSER_URL || secrets.FLY_BROWSER_URL }}
+          FLY_BROWSER_SECRET: ${{ secrets.FLY_BROWSER_SECRET }}
+          FLY_CHROMIUM_VERSION: ${{ vars.AUTHORING_VERIFICATION_FLY_BROWSER_VERSION }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+
+          def public_setting(name):
+              # A UTF-8 BOM can be imported with GitHub environment variables.
+              return os.environ[name].strip().removeprefix("\uFEFF").strip()
+
+          origin = "https://zyx-browser-staging.fly.dev"
+          token = os.environ["FLY_BROWSER_SECRET"]
+          expected = public_setting("FLY_CHROMIUM_VERSION")
+          if public_setting("FLY_BROWSER_URL").rstrip("/") != origin:
+              raise SystemExit("FLY_BROWSER_URL must point to the approved staging Fly origin.")
+          if not token.strip():
+              raise SystemExit("FLY_BROWSER_SECRET is missing.")
+          if not expected:
+              raise SystemExit("The staging Fly Chromium version pin is missing.")
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          client = urllib.request.build_opener(NoRedirect())
+          try:
+              with client.open(origin + "/health", timeout=45) as response:
+                  health = json.load(response)
+              if health.get("ok") is not True or health.get("browserVersion") != expected:
+                  raise SystemExit("Staging Fly Chromium version mismatch.")
+              request = urllib.request.Request(
+                  origin + "/render", method="POST",
+                  data=json.dumps({"html": "<p>Zyx staging Fly smoke test</p>"}).encode("utf-8"),
+                  headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+              )
+              with client.open(request, timeout=65) as response:
+                  if response.headers.get_content_type() != "application/pdf" or response.read(5) != b"%PDF-":
+                      raise SystemExit("Fly did not return a PDF.")
+          except urllib.error.HTTPError as exc:
+              raise SystemExit(f"Fly preflight failed: HTTP {exc.code}.") from None
+          except (OSError, ValueError):
+              raise SystemExit("Fly preflight did not receive a usable response.") from None
+          print("Staging Fly: pinned Chromium and authenticated sample PDF verified.")
+          PY
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: '1.3.14'
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Bundle the Fly CDP probe for the Neon Node runtime
+        run: bun build scripts/authoring/probe-v4-browser.ts --target=node --format=esm --packages=external --outfile=artifacts/fly-preflight/probe.mjs
+      - name: Verify the staging authoring preview through Fly CDP
+        env:
+          NEXT_PUBLIC_APP_URL: https://staging.zyxacademy.com
+          AUTHORING_VERIFICATION_BROWSER_PROVIDER: fly
+          AUTHORING_VERIFICATION_FLY_BROWSER_VERSION: ${{ vars.AUTHORING_VERIFICATION_FLY_BROWSER_VERSION }}
+          FLY_BROWSER_URL: https://zyx-browser-staging.fly.dev
+          FLY_BROWSER_SECRET: ${{ secrets.FLY_BROWSER_SECRET }}
+        run: |
+          export AUTHORING_VERIFICATION_FLY_BROWSER_VERSION="$(python3 -c 'import os; print(os.environ["AUTHORING_VERIFICATION_FLY_BROWSER_VERSION"].strip().removeprefix("\uFEFF").strip())')"
+          node artifacts/fly-preflight/probe.mjs
+
+  fly-cloud-run-readiness:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'soezyxstt/zyxacademy' && github.ref == 'refs/heads/staging' && inputs.operation == 'fly-preflight'
+    environment: staging-cloud-run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          project_id: zyx-academy
+          workload_identity_provider: ${{ vars.CLOUD_RUN_STAGING_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: zyx-staging-web-ci@zyx-academy.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
+        with:
+          version: '>= 520.0.0'
+      - name: Check staging Cloud Run Fly bindings without reading secret values
+        run: |
+          set -euo pipefail
+          gcloud run services describe zyx-academy-staging-web --project=zyx-academy --region=asia-southeast3 --format=json |
+            python3 -c '
+          import json, re, sys
+          rows = json.load(sys.stdin)["spec"]["template"]["spec"]["containers"][0].get("env", [])
+          cfg = {item["name"]: item for item in rows}
+          url = cfg.get("FLY_BROWSER_URL", {})
+          secret = cfg.get("FLY_BROWSER_SECRET", {}).get("valueFrom", {}).get("secretKeyRef", {})
+          url_configured = url.get("value", "").rstrip("/") == "https://zyx-browser-staging.fly.dev" or bool(url.get("valueFrom", {}).get("secretKeyRef"))
+          secret_bound = secret.get("name") == "zyx-staging-web-fly-browser-secret" and bool(re.fullmatch(r"[0-9]+", secret.get("key", "")))
+          print(f"Staging Cloud Run Fly URL configured: {url_configured}. Numeric staging Fly secret reference bound: {secret_bound}.")
+          '
+
+  fly-candidate-secret:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'soezyxstt/zyxacademy' && github.ref == 'refs/heads/staging' && inputs.operation == 'fly-candidate'
+    environment: staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      version: ${{ steps.secret.outputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          project_id: zyx-academy
+          workload_identity_provider: ${{ vars.CLOUD_RUN_STAGING_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: zyx-staging-web-ci@zyx-academy.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
+        with:
+          version: '>= 520.0.0'
+      - name: Add a version to the dedicated staging Fly secret
+        id: secret
+        env:
+          FLY_BROWSER_SECRET: ${{ secrets.FLY_BROWSER_SECRET }}
+        run: python3 .github/scripts/import_staging_fly_secret.py

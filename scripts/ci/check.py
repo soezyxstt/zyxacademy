@@ -67,9 +67,9 @@ def select_shard(items, shard, shards, loads):
 if args.mode in ('all', 'static'):
     static_commands = []
     if plan['lint_all']:
-        static_commands.append(('bun', 'run', 'lint', '--cache', '--cache-strategy', 'content', '--cache-location', '.cache/eslint/'))
+        static_commands.append(('bun', 'run', 'lint'))
     elif plan['lint_files']:
-        static_commands.append(('bun', 'run', 'lint', '--no-warn-ignored', '--cache', '--cache-strategy', 'content', '--cache-location', '.cache/eslint/', '--', *plan['lint_files']))
+        static_commands.append(('bun', 'run', 'lint', '--no-error-on-unmatched-pattern', '--', *plan['lint_files']))
 
     if plan['typecheck'] or plan['test_typecheck'] or (plan['structured_typecheck'] and not plan['typecheck']):
         run('bun', 'run', 'typegen')
@@ -85,23 +85,45 @@ if args.mode in ('all', 'static'):
             'include': [str(Path(p).resolve()) for p in plan['compiler_tests']] + [
                 str(Path('next-env.d.ts').resolve())],
         }, indent=2) + '\n')
-        static_commands.append(('node', '--max-old-space-size=8192', 'node_modules/typescript/bin/tsc',
-                                '--noEmit', '-p', str(config), '--tsBuildInfoFile', '.cache/typecheck/tests-selected.tsbuildinfo'))
+        static_commands.append(('bun', 'check', '-p', str(config)))
     if plan['structured_typecheck'] and not plan['typecheck']:
         static_commands.append(('bun', 'run', 'typecheck:structured-articles'))
     if plan['i18n']:
         static_commands.append(('bun', 'run', 'i18n:check'))
 
     for config in plan['worker_projects']:
-        name = Path(config).parent.name
-        static_commands.append(('node', '--max-old-space-size=4096', 'node_modules/typescript/bin/tsc',
-                                '-p', config, '--noEmit', '--incremental', '--tsBuildInfoFile', f'.cache/typecheck/worker-{name}.tsbuildinfo'))
+        static_commands.append(('bun', 'check', '-p', config))
 
     if plan['python_worker']:
         for source in sorted(Path('workers/python-runtime').glob('*.mjs')):
             static_commands.append(('node', '--check', str(source)))
 
     run_parallel(static_commands, max_workers=4)
+
+ISOLATED_TEST_MARKERS = (
+    'mock.module',
+    'PGlite',
+    'helpers/postgres',
+    'createPostgresTestDb',
+    'process.env',
+    'globalThis.',
+    'bun:sqlite',
+    'chromium',
+    'playwright',
+    'puppeteer',
+    'coding-python-runtime',
+    'sharp',
+)
+TEST_BATCH_SIZE = 20
+
+
+def needs_isolated_process(path):
+    file = Path(path)
+    if not file.is_file():
+        return True
+    text = file.read_text(errors='replace')
+    return any(marker in text for marker in ISOLATED_TEST_MARKERS)
+
 
 if args.mode in ('all', 'tests'):
     loads = [0] * args.shards
@@ -117,8 +139,15 @@ if args.mode in ('all', 'tests'):
     other_tests = select_shard(raw_other_tests, args.shard, args.shards, loads)
 
     if contract_tests:
-        # Each file still gets its own isolated subprocess inside test-contracts.ts.
+        # Stateless contract tests are batched inside test-contracts.ts; stateful ones stay isolated.
         run('bun', 'scripts/test-contracts.ts', *contract_tests)
 
     if other_tests:
-        run_parallel([('bun', 'test', '--timeout', '60000', test) for test in other_tests], max_workers=4)
+        isolated = []
+        batchable = []
+        for test in other_tests:
+            (isolated if needs_isolated_process(test) else batchable).append(test)
+        commands = [('bun', 'test', '--timeout', '60000', test) for test in isolated]
+        for start in range(0, len(batchable), TEST_BATCH_SIZE):
+            commands.append(('bun', 'test', '--timeout', '60000', *batchable[start:start + TEST_BATCH_SIZE]))
+        run_parallel(commands, max_workers=4)

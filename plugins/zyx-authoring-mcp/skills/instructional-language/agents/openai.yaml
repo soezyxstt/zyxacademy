@@ -1,4 +1,4 @@
 interface:
   display_name: "Instructional Language (English)"
   short_description: "Write and audit high-cohesion English learning content"
-  default_prompt: "Use $instructional-language to draft, revise, or audit English instructional modules, explanations, and worked examples with high cohesion and deterministic linting. Use only the zyx-stg MCP connection; use advertised tool names and keep dotted operation arguments unchanged."
+  default_prompt: "Use $instructional-language for English peer-tutor writing with you and we, concrete intuition first, 2 to 4 sentences per idea and zero em/en dashes. Name the visual control and what to observe. Use only the zyx-stg MCP connection; use advertised tool names and keep dotted operation arguments unchanged."

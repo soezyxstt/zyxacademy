@@ -6,8 +6,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from prepare_worker_runtime import CI_KEYS, TARGETS, prepare_worker_runtime
+from prepare_worker_runtime import CI_KEYS, SECRET_ENV_PREFIX, TARGETS, prepare_worker_runtime
 from staging_authoring_browser import authoring_browser_settings, staging_browser_settings
 
 
@@ -21,12 +22,13 @@ def fixture(environment):
         "AWS_ACCESS_KEY_ID": "synthetic-access", "AWS_SECRET_ACCESS_KEY": "synthetic-storage-secret",
         "BETTER_AUTH_SECRET": "synthetic-auth-secret", "GOOGLE_CLIENT_ID": "synthetic-google-id",
         "GOOGLE_CLIENT_SECRET": "synthetic-google-secret", "RESEND_API_KEY": "synthetic-resend",
-        "GEMINI_API_KEY": "synthetic-gemini", "INNGEST_EVENT_KEY": "synthetic-event",
+        "INNGEST_EVENT_KEY": "synthetic-event",
         "INNGEST_SIGNING_KEY": "synthetic-signing", "INNGEST_ENV": target["inngest"],
         "COMPUTE_SERVICE_SECRET": "synthetic-compute", "DIKTAT_RENDERER_SECRET": "synthetic-renderer",
         "DIKTAT_RENDERER_URL": target["renderer"], "CF_ACCOUNT_ID": "synthetic-account",
         "CF_API_TOKEN": "synthetic-browser-token", "NEXT_PUBLIC_APP_URL": target["origin"],
-        "STEEL_API_KEY": "synthetic-steel-key",
+        "STEEL_API_KEY": "synthetic-steel-key", "FLY_BROWSER_SECRET": "synthetic-fly-secret",
+        "FLY_BROWSER_URL": target["renderer"],
     }
 
 
@@ -62,7 +64,7 @@ class WorkerRuntimeTest(unittest.TestCase):
                 source = fixture(environment)
                 source.update(FEATURE_REFLECTION_EMAIL="0", FEATURE_EXISTING_OTHER="1", GA_PRIVATE_KEY='line one\nline two,="literal"')
                 result = prepare_worker_runtime(environment, source, {"FEATURE_DIKTAT_AI": "0"})
-                for name in ("GA_PRIVATE_KEY", "AWS_SECRET_ACCESS_KEY", "INNGEST_SIGNING_KEY", "FEATURE_REFLECTION_EMAIL", "FEATURE_EXISTING_OTHER"):
+                for name in ("GA_PRIVATE_KEY", "AWS_SECRET_ACCESS_KEY", "FEATURE_REFLECTION_EMAIL", "FEATURE_EXISTING_OTHER"):
                     self.assertEqual(result[name], source[name])
                 self.assertEqual(result["FEATURE_DIKTAT_AI"], "0")
                 self.assertEqual(result["ZYX_ENVIRONMENT"], environment)
@@ -72,30 +74,31 @@ class WorkerRuntimeTest(unittest.TestCase):
                     self.assertEqual(result[name], value)
                 self.assertIn(TARGETS[environment]["branch"], result["COMPUTE_SERVICE_URL"])
 
-    def test_staging_steel_requires_secret_and_overrides_stale_browser_settings(self):
+    def test_staging_uses_only_fly_for_browser_and_direct_pdf(self):
         source = fixture("staging")
-        result = prepare_worker_runtime("staging", source, {
-            "STEEL_API_KEY": "not-the-secret",
-            "AUTHORING_VERIFICATION_BROWSER_PROVIDER": "cloudflare",
-            "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION": "1.2.3.4",
-        })
-        self.assertEqual(result["STEEL_API_KEY"], source["STEEL_API_KEY"])
-        for name, value in staging_browser_settings().items():
-            self.assertEqual(result[name], value)
-        for invalid in ("", " ", "[SENSITIVE]"):
-            with self.assertRaisesRegex(ValueError, "WORKER_STEEL_API_KEY_REQUIRED"):
-                prepare_worker_runtime("staging", source | {"STEEL_API_KEY": invalid}, {})
+        for key in ("CF_ACCOUNT_ID", "CF_API_TOKEN"):
+            del source[key]
+        result = prepare_worker_runtime("staging", source, {"AUTHORING_VERIFICATION_BROWSER_PROVIDER": "steel"})
+        self.assertEqual(result["AUTHORING_VERIFICATION_BROWSER_PROVIDER"], "fly")
+        self.assertEqual(result["DIKTAT_RENDERER_URL"], result["FLY_BROWSER_URL"])
+        for key in ("DIKTAT_RENDERER_SECRET", "CF_BROWSER_API_TOKEN", "STEEL_API_KEY", "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION"):
+            self.assertNotIn(key, result)
 
     def test_production_only_accepts_the_actions_secret_and_uses_the_reviewed_pin(self):
         source = fixture("production")
-        variables = {"STEEL_API_KEY": "ignored", "AUTHORING_VERIFICATION_BROWSER_PROVIDER": "cloudflare",
-                     "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION": "1.2.3.4"}
+        variables = {"FLY_BROWSER_SECRET": "ignored", "AUTHORING_VERIFICATION_BROWSER_PROVIDER": "steel",
+                     "AUTHORING_VERIFICATION_FLY_BROWSER_VERSION": "1.2.3.4"}
         result = prepare_worker_runtime("production", source, variables)
-        self.assertEqual(result["STEEL_API_KEY"], source["STEEL_API_KEY"])
+        self.assertEqual(result["FLY_BROWSER_SECRET"], source["FLY_BROWSER_SECRET"])
         for key, val in authoring_browser_settings("production").items():
             self.assertEqual(result[key], val)
-        with self.assertRaisesRegex(ValueError, "WORKER_STEEL_API_KEY_REQUIRED"):
-            prepare_worker_runtime("production", source | {"STEEL_API_KEY": ""}, variables)
+        for key in ("STEEL_API_KEY", "CF_BROWSER_API_TOKEN", "DIKTAT_RENDERER_SECRET",
+                    "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION"):
+            self.assertNotIn(key, result)
+        with self.assertRaisesRegex(ValueError, "WORKER_FLY_BROWSER_SECRET_REQUIRED"):
+            prepare_worker_runtime("production", source | {"FLY_BROWSER_SECRET": ""}, variables)
+        with self.assertRaisesRegex(ValueError, "WORKER_FLY_BROWSER_URL_REQUIRED"):
+            prepare_worker_runtime("production", source, {"FLY_BROWSER_URL": TARGETS["staging"]["renderer"]})
 
     def test_expo_apns_credentials_only_enter_staging_and_private_keys_use_secrets(self):
         private = "APNS_EXPO_IOS_DEVELOPMENT_PRIVATE_KEY"
@@ -139,13 +142,13 @@ class WorkerRuntimeTest(unittest.TestCase):
                 prepare_worker_runtime("production", source | {"DATABASE_URL": url}, {})
 
     def test_required_credentials_and_storage_identity_are_checked(self):
-        for key in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "BETTER_AUTH_SECRET", "INNGEST_SIGNING_KEY", "DIKTAT_RENDERER_SECRET"):
+        for key in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "BETTER_AUTH_SECRET", "COMPUTE_SERVICE_SECRET", "FLY_BROWSER_SECRET"):
             for value in ("", "[SENSITIVE]"):
                 with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                     prepare_worker_runtime("production", fixture("production") | {key: value}, {})
         for changes in ({"AWS_REGION": "auto"}, {"STORAGE_PROVIDER_MODE": "r2"},
                         {"AWS_ENDPOINT_URL_S3": fixture("production")["AWS_ENDPOINT_URL_S3"] + "?other=1"},
-                        {"ZYX_ENVIRONMENT": "staging"}):
+                        {"ZYX_ENVIRONMENT": "staging"}, {"QUEUE_PROVIDER": "inngest"}):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 prepare_worker_runtime("production", fixture("production") | changes, {})
 
@@ -156,19 +159,119 @@ class WorkerRuntimeTest(unittest.TestCase):
         result = prepare_worker_runtime("production", source | {"VECTORIZE_WORKER_SECRET": "legacy-vector-secret"}, {})
         self.assertEqual(result["VECTORIZE_SHARED_SECRET"], "legacy-vector-secret")
 
+    def test_worker_database_diagnostics_are_specific_and_never_log_values(self):
+        source = fixture("staging")
+        valid = source["DATABASE_URL"]
+        cases = {
+            "MISSING": "",
+            "SCHEME": valid.replace("postgresql:", "postgres:"),
+            "HOST": valid.replace("-pooler.", "."),
+            "DATABASE": valid.replace("/neondb?", "/other?"),
+            "PORT": valid.replace(".tech/", ".tech:5433/"),
+            "DUPLICATE_QUERY": valid + "&sslmode=verify-full",
+            "QUERY": valid + "&schema=public",
+            "TLS": valid.replace("verify-full", "require"),
+            "FRAGMENT": valid + "#secret-canary",
+            "FORMAT": "postgresql://secret-canary@[invalid",
+        }
+        for reason, url in cases.items():
+            with self.subTest(reason=reason):
+                with self.assertRaises(ValueError) as caught:
+                    prepare_worker_runtime("staging", {**source, "DATABASE_URL": url}, {})
+                self.assertEqual(str(caught.exception), "WORKER_DATABASE_TARGET_MISMATCH:" + reason)
+                self.assertNotIn("synthetic", str(caught.exception))
+                self.assertNotIn("secret-canary", str(caught.exception))
+
     def test_cli_writes_private_envelope_without_printing_credentials(self):
+        script = Path(__file__).with_name("prepare_worker_runtime.py")
+        for environment in TARGETS:
+            secrets = fixture(environment) | {"GA_PRIVATE_KEY": 'line one\nline two,="literal"', "GOOGLE_REFRESH_TOKEN": ""}
+            variables = {key: secrets.pop(key) for key in (
+                "STORAGE_PROVIDER_MODE", "AWS_REGION", "NEON_STORAGE_BUCKET", "AWS_ENDPOINT_URL_S3",
+                "INNGEST_ENV", "DIKTAT_RENDERER_URL", "NEXT_PUBLIC_APP_URL",
+            )}
+            variables["FLY_BROWSER_URL"] = secrets.pop("FLY_BROWSER_URL")
+            variables["FEATURE_REFLECTION_EMAIL"] = "0"
+            env = {
+                "GITHUB_ENVIRONMENT_NAME": environment, "GITHUB_RUNTIME_VARS": json.dumps(variables),
+                "GITHUB_SHA": "a" * 40,
+            }
+            for explicit in (False, True):
+                with self.subTest(environment=environment, explicit=explicit), tempfile.TemporaryDirectory() as directory:
+                    path = Path(directory) / ".env.runtime.json"
+                    args = [sys.executable, str(script), str(path)]
+                    if explicit:
+                        args.append("--explicit-secrets")
+                        inputs = {SECRET_ENV_PREFIX + name: value for name, value in secrets.items()}
+                        inputs["GITHUB_RUNTIME_SECRETS"] = "ignored legacy input"
+                    else:
+                        inputs = {"GITHUB_RUNTIME_SECRETS": json.dumps(secrets)}
+                    result = subprocess.run(args, env=env | inputs, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    expected = prepare_worker_runtime(environment, secrets, variables)
+                    self.assertEqual(json.loads(path.read_text()), {"sourceRevision": "a" * 40, "environment": expected})
+                    self.assertNotIn("synthetic-storage-secret", result.stdout + result.stderr)
+                    if os.name != "nt":
+                        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_staging_fly_normalizes_only_public_target_settings(self):
+        source = fixture("staging")
+        result = prepare_worker_runtime("staging", source, {
+            "ZYX_ENVIRONMENT": "\uFEFFstaging", "NEXT_PUBLIC_APP_URL": "\uFEFF" + TARGETS["staging"]["origin"],
+            "QUEUE_PROVIDER": "\uFEFFcloud-tasks", "AWS_REGION": "\uFEFFap-southeast-1",
+            "NEON_STORAGE_BUCKET": "\uFEFFzyx-staging",
+            "AWS_ENDPOINT_URL_S3": "\uFEFF" + source["AWS_ENDPOINT_URL_S3"],
+            "DIKTAT_RENDERER_URL": "\uFEFF" + source["DIKTAT_RENDERER_URL"],
+            "FLY_BROWSER_URL": "\uFEFFhttps://zyx-browser-staging.fly.dev",
+            "STORAGE_PROVIDER_MODE": "\uFEFFr2",
+        })
+        self.assertEqual(result["STORAGE_PROVIDER_MODE"], "neon")
+        self.assertEqual(result["AUTHORING_VERIFICATION_BROWSER_PROVIDER"], "fly")
+        self.assertEqual(result["AWS_SECRET_ACCESS_KEY"], source["AWS_SECRET_ACCESS_KEY"])
+        with self.assertRaisesRegex(ValueError, "WORKER_STORAGE_TARGET_MISMATCH"):
+            prepare_worker_runtime("staging", source, {"NEON_STORAGE_BUCKET": "\uFEFFzyx-production"})
+
+    def test_staging_and_production_fly_browser_settings(self):
+        fly_identity = {
+            "AUTHORING_VERIFICATION_BROWSER_PROVIDER": "fly",
+            "AUTHORING_VERIFICATION_FLY_BROWSER_VERSION": "151.0.7922.34",
+        }
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / ".env.runtime.json"
-            env = os.environ | {"GITHUB_ENVIRONMENT_NAME": "production", "GITHUB_RUNTIME_SECRETS": json.dumps(fixture("production")),
-                                "GITHUB_RUNTIME_VARS": "{}", "GITHUB_SHA": "a" * 40}
-            result = subprocess.run([sys.executable, str(Path(__file__).with_name("prepare_worker_runtime.py")), str(path)], env=env, capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            saved = json.loads(path.read_text())
-            self.assertEqual(saved["sourceRevision"], "a" * 40)
-            self.assertEqual(saved["environment"]["NEON_STORAGE_BUCKET"], "zyx-production")
-            self.assertNotIn("synthetic-storage-secret", result.stdout + result.stderr)
-            if os.name != "nt":
-                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            cfg = Path(directory) / "fly.json"
+            cfg.write_text(json.dumps(fly_identity), encoding="utf-8")
+            self.assertEqual(staging_browser_settings(cfg), fly_identity)
+            cfg.write_text(json.dumps({"AUTHORING_VERIFICATION_BROWSER_PROVIDER": "fly", "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION": "151.0.7922.34"}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Invalid reviewed authoring browser identity"):
+                staging_browser_settings(cfg)
+
+        source = fixture("staging")
+        source.pop("STEEL_API_KEY", None)
+        source.pop("FLY_BROWSER_SECRET", None)
+        with patch("prepare_worker_runtime.authoring_browser_settings", return_value=fly_identity):
+            result = prepare_worker_runtime(
+                "staging",
+                source | {"FLY_BROWSER_SECRET": "synthetic-fly-secret"},
+                {"FLY_BROWSER_URL": "https://zyx-browser-staging.fly.dev"},
+            )
+            self.assertEqual(result["AUTHORING_VERIFICATION_BROWSER_PROVIDER"], "fly")
+            self.assertEqual(result["AUTHORING_VERIFICATION_FLY_BROWSER_VERSION"], "151.0.7922.34")
+            self.assertEqual(result["FLY_BROWSER_URL"], "https://zyx-browser-staging.fly.dev")
+            self.assertEqual(result["FLY_BROWSER_SECRET"], "synthetic-fly-secret")
+
+            with self.assertRaisesRegex(ValueError, "WORKER_FLY_BROWSER_URL_REQUIRED"):
+                prepare_worker_runtime("staging", source | {"FLY_BROWSER_SECRET": "synthetic-fly-secret"}, {"FLY_BROWSER_URL": "http://insecure.fly.dev"})
+            with self.assertRaisesRegex(ValueError, "WORKER_FLY_BROWSER_SECRET_REQUIRED"):
+                prepare_worker_runtime("staging", source, {"FLY_BROWSER_URL": "https://zyx-browser-staging.fly.dev"})
+
+        prod = prepare_worker_runtime(
+            "production",
+            fixture("production") | {"FLY_BROWSER_SECRET": "synthetic-prod-fly"},
+            {"AUTHORING_VERIFICATION_BROWSER_PROVIDER": "fly", "FLY_BROWSER_URL": "https://zyx-browser.fly.dev", "AUTHORING_VERIFICATION_FLY_BROWSER_VERSION": "151.0.7922.34"},
+        )
+        self.assertEqual(prod["AUTHORING_VERIFICATION_BROWSER_PROVIDER"], "fly")
+        self.assertEqual(prod["FLY_BROWSER_URL"], "https://zyx-browser.fly.dev")
+        self.assertEqual(prod["FLY_BROWSER_SECRET"], "synthetic-prod-fly")
+        self.assertEqual(prod["AUTHORING_VERIFICATION_FLY_BROWSER_VERSION"], "151.0.7922.34")
 
 
 if __name__ == "__main__":

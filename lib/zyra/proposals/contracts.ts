@@ -161,9 +161,8 @@ export function transitionZyraProposalStatus(input: {
 }
 
 export function isZyraProposalFeatureEnabled(
-  role: ZyraProposalRole,
-  env: Record<string, string | undefined> = process.env,
+  _role: ZyraProposalRole,
+  _env: Record<string, string | undefined> = process.env,
 ): boolean {
-  const val = role === "admin" ? env.FEATURE_ZYRA_ADMIN_COPILOT_V1 : env.FEATURE_ZYRA_TUTOR_COPILOT_V1;
-  return val !== "0";
+  return true;
 }

@@ -8,7 +8,7 @@ description: Menyusun Idea Bundle V3 dari Source Pack tervalidasi dengan satu po
 Utamakan isi dan bukti sumber melalui input langsung yang server dukung. Untuk mengubah Idea tersimpan, gunakan [zyx-content-revisions](../zyx-content-revisions/SKILL.md) tanpa membangun ulang Source Pack.
 
 <!-- BEGIN:environment-connection -->
-Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.5.10"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
+Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.7.1"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
 
 Panggil nama tool dari `tools/list`. Nama bertitik di skill ini merujuk ke operasi; nama panggilan biasanya mengganti titik dengan `_`, seperti `admin_environment`. Pengecualian: `authoring.get_solution_collection_review_context` memakai `authoring_solution_review_context`. Pertahankan nama bertitik pada argumen `operation` serta identitas konfirmasi dan receipt.
 <!-- END:environment-connection -->
@@ -29,6 +29,8 @@ Jika akses kedaluwarsa atau izin kurang, ikuti [pemulihan koneksi](../zyx-operat
 3. Isi `sourceRefs` dengan `documentId`, `unit`, dan `quote` tepat yang mendukung pernyataan beserta syaratnya. Untuk kutipan berulang, pilih kutipan unik yang lebih panjang atau ukur `startOffset` pada teks berbaris LF. Offset memakai UTF-16 JavaScript; hash memakai byte UTF-8. Jangan menebak posisi.
 4. Panggil `authoring.create_idea_draft` dengan `runToken`, `bootstrapToken`, `draftKey`, dan `draft`. Server membangun span, ID, metadata, hash, serta ZIP dan menjalankan validasi sebelum mengembalikan hasil staging. Gunakan import/checksum dari respons itu; tidak ada job antrean yang perlu dibuat agent untuk draft langsung. Retry respons hilang harus memakai key, run, dan isi yang sama; edit berikutnya memakai import serta checksum hasil.
 5. Jika tool atau descriptor belum tersedia, atau batas input langsung tidak mencakup kebutuhan, pakai arsip sesuai kontrak live: schema kanonis, `authoring.validate_idea_bundle`, lalu `authoring.submit_idea_bundle`. Arsip memakai `$UPLOADER`; input langsung memakai aktor server. Jangan menghapus sumber atau menurunkan schema untuk menghindari batas.
+
+Draft langsung menerima Source Pack tervalidasi atau terbit yang terikat ke run dengan checksum tepat. Batas mata kuliah atau bab pada pack harus cocok dengan run. Source Pack bersama dapat dipakai lewat token yang mengikat revisinya ke run bab.
 
 ## Edit dan review
 

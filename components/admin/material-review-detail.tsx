@@ -2611,7 +2611,7 @@ export function ProductBundleReviewDetail({ detailId, courseLabels = {}, backHre
   }, [detailId]);
   useEffect(() => { void load(); }, [load]);
 
-  const trustedVerification = payload?.manifest?.schemaVersion === "product-bundle.v4";
+  const trustedVerification = payload?.manifest?.schemaVersion === "product-bundle.v4" || (payload?.manifest?.schemaVersion === "product-bundle.v5" && draftProducts.some(p => p.productType === "article"));
   const usesPedagogicReview = trustedVerification || draftProducts.some(product => product.productType === "article");
   const sectionDecisions = reviewContext?.sections.flatMap(section => {
     const review = payload?.blockReviews?.find(item => item.productId === section.articleId && item.targetType === "article_section" && item.targetId === section.sectionId);

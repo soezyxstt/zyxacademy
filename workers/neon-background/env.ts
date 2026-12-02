@@ -25,25 +25,24 @@ export const WorkerEnvSchema = z.object({
 
   // Worker public origin (used as Cloud Tasks OIDC audience)
   WORKER_ORIGIN: optionalUrl,
-  INNGEST_SERVE_ORIGIN: optionalUrl,
 
-  // Diktat PDF renderer (Cloudflare Browser Run Quick Action Worker)
+  // Direct Diktat PDF renderer. The Fly origin uses FLY_BROWSER_SECRET.
   DIKTAT_RENDERER_URL: optionalUrl,
   DIKTAT_RENDERER_SECRET: optionalString,
   BETTER_AUTH_SECRET: optionalString,
   CF_API_TOKEN: optionalString,
   CF_ACCOUNT_ID: optionalString,
   CF_KV_NAMESPACE_ID: optionalString,
-  AUTHORING_VERIFICATION_BROWSER_PROVIDER: z.enum(["cloudflare", "steel", "local_playwright"]).optional(),
+  AUTHORING_VERIFICATION_BROWSER_PROVIDER: z.enum(["cloudflare", "steel", "fly", "local_playwright"]).optional(),
   AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION: z.string().regex(/^\d+\.\d+\.\d+\.\d+$/).optional(),
+  AUTHORING_VERIFICATION_FLY_BROWSER_VERSION: z.string().regex(/^\d+\.\d+\.\d+\.\d+$/).optional(),
   STEEL_API_KEY: optionalString,
+  FLY_BROWSER_URL: optionalUrl,
+  FLY_BROWSER_SECRET: optionalString,
   NEXT_PUBLIC_APP_URL: optionalUrl,
 
   // AI & Vector
-  GEMINI_API_KEY: optionalString,
-  GEMINI_API_KEY_2: optionalString,
-  GEMINI_API_KEY_3: optionalString,
-  GEMINI_API_KEY_4: optionalString,
+  AI_GEMINI_BYOK_ALIASES: optionalString,
   GEMINI_PROJECT_ALIAS_1: optionalString,
   GEMINI_PROJECT_ALIAS_2: optionalString,
   GEMINI_PROJECT_ALIAS_3: optionalString,
@@ -70,12 +69,12 @@ export const WorkerEnvSchema = z.object({
   VECTORIZE_WORKER_URL: optionalUrl,
   VECTORIZE_SHARED_SECRET: optionalString,
 
-  // Storage
-  R2_ENDPOINT: optionalUrl,
-  R2_BUCKET: optionalString,
-  R2_PUBLIC_URL: optionalString,
-  R2_ACCESS_KEY_ID: optionalString,
-  R2_SECRET_ACCESS_KEY: optionalString,
+  // Storage (Neon Object Storage)
+  NEON_STORAGE_BUCKET: optionalString,
+  AWS_ENDPOINT_URL_S3: optionalUrl,
+  AWS_REGION: optionalString,
+  AWS_ACCESS_KEY_ID: optionalString,
+  AWS_SECRET_ACCESS_KEY: optionalString,
 
   // Admin external-operation providers
   GOOGLE_CLIENT_ID: optionalString,
@@ -83,7 +82,6 @@ export const WorkerEnvSchema = z.object({
   GOOGLE_REFRESH_TOKEN: optionalString,
   FIREBASE_SERVICE_ACCOUNT_JSON: optionalString,
   NEXT_PUBLIC_FIREBASE_PROJECT_ID: optionalString,
-  FEATURE_DRIVE_EDITOR_SYNC: optionalString,
   BETTER_AUTH_URL: optionalUrl,
 
   // Services

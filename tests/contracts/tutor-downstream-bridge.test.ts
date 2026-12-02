@@ -47,7 +47,7 @@ mock.module("@/lib/env", () => ({
 }));
 
 const inngestSentEvents: any[] = [];
-mock.module("@/lib/inngest", () => ({
+mock.module("@/jobs/client", () => ({
   inngest: {
     send: mock(async (payload: any) => {
       inngestSentEvents.push(payload);

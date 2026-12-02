@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import { ApplicationPage } from "@/components/application-page";
 import { FlashcardsTab } from "@/components/admin/course-detail/flashcards-tab";
-import { AssessmentDetailClient } from "@/app/(admin)/admin/(content)/assessments/[id]/detail-client";
 import { QuizAttemptsSpreadsheet } from "@/app/(admin)/admin/(eval)/quiz-insights/[id]/_components/quiz-attempts-spreadsheet";
 
 const course = { id: "visual-math", title: "Matematika I" };
@@ -21,7 +20,7 @@ export default async function AdminAuditControlsFixture({
       <ApplicationPage>
         {view === "attempts" ? (
           <QuizAttemptsSpreadsheet templateId="visual-quiz" quizTitle="Kuis limit" />
-        ) : view === "flashcards" ? (
+        ) : (
           <FlashcardsTab
             courseId={course.id}
             courseTitle={course.title}
@@ -38,32 +37,6 @@ export default async function AdminAuditControlsFixture({
               updatedAt: sampleDate,
               cards: [],
             }]}
-          />
-        ) : (
-          <AssessmentDetailClient
-            course={course}
-            source={{
-              id: "visual-assessment",
-              title: "Ujian kalkulus dan penerapannya",
-              courseId: course.id,
-              origin: "generated",
-              category: "quiz",
-              year: 2026,
-              semester: 1,
-              sourceMarkdown: "# Ujian kalkulus",
-              sourceHash: "visual-fixture",
-              version: 1,
-              parserVersion: "1",
-              ingestionStatus: "completed",
-              ingestionError: null,
-              originalFilename: null,
-              uploadedByUserId: "visual-user",
-              deletedAt: null,
-              createdAt: sampleDate,
-            }}
-            questions={[]}
-            conceptMappings={[]}
-            resolvedChapters={[]}
           />
         )}
       </ApplicationPage>

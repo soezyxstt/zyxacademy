@@ -1,8 +1,16 @@
 """Prepare Cloud Run runtime settings without putting credentials in an image."""
 import json
 import os
+import re
 from pathlib import Path
 from urllib.parse import parse_qsl, urlparse
+
+from staging_authoring_browser import BROWSER_IDENTITY_KEYS, staging_browser_settings
+
+STAGING_FLY_ORIGIN = "https://zyx-browser-staging.fly.dev"
+PRODUCTION_FLY_ORIGIN = "https://zyx-browser.fly.dev"
+STAGING_FLY_SECRET = "zyx-staging-web-fly-browser-secret"
+LEGACY_BROWSER_SECRETS = {"CF_BROWSER_API_TOKEN", "STEEL_API_KEY", "DIKTAT_RENDERER_SECRET"}
 
 
 # CI credentials, deployment tokens, build-only switches and mutation opt-ins
@@ -13,12 +21,13 @@ for provider, slots in (("OPENAI", 4), ("META", 5), ("DEEPSEEK", 3), ("COMPATIBL
     for slot in range(1, slots + 1):
         suffix = "" if slot == 1 else f"_{slot}"
         AI_PROVIDER_SETTINGS.add(f"AI_{provider}_MODEL{suffix}")
+AI_PROVIDER_SETTINGS.add("AI_GEMINI_BYOK_ALIASES")
 
 RUNTIME_KEYS = AI_PROVIDER_SETTINGS | set("""
 DATABASE_URL TURSO_DATABASE_URL TURSO_CONNECTION_URL TURSO_AUTH_TOKEN
 BETTER_AUTH_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REFRESH_TOKEN GOOGLE_FORMS_REFRESH_TOKEN GOOGLE_MEET_REFRESH_TOKEN
-RESEND_API_KEY UPLOADTHING_TOKEN WHATSAPP_ADMIN_NUMBER GEMINI_API_KEY GEMINI_API_KEY_2 GEMINI_API_KEY_3
-GEMINI_API_KEY_4 GEMINI_PROJECT_ALIAS_1 GEMINI_PROJECT_ALIAS_2 GEMINI_PROJECT_ALIAS_3
+RESEND_API_KEY WHATSAPP_ADMIN_NUMBER
+GEMINI_PROJECT_ALIAS_1 GEMINI_PROJECT_ALIAS_2 GEMINI_PROJECT_ALIAS_3
 GEMINI_PROJECT_ALIAS_4 QUEUE_PROVIDER INNGEST_EVENT_KEY INNGEST_SIGNING_KEY INNGEST_ENV
 R2_ENDPOINT R2_BUCKET R2_PUBLIC_URL R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY STORAGE_PROVIDER_MODE
 NEON_STORAGE_BUCKET AWS_ENDPOINT_URL_S3 AWS_REGION AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
@@ -26,7 +35,8 @@ CF_ACCOUNT_ID CF_API_TOKEN CF_BROWSER_API_TOKEN CF_AI_GATEWAY_URL CF_AI_GATEWAY_
 VECTORIZE_WORKER_URL VECTORIZE_SHARED_SECRET VECTOR_SYNC_BATCH_SIZE
 DIKTAT_RENDERER_URL DIKTAT_RENDERER_SECRET AUTHORING_VERIFICATION_RENDERER_URL
 AUTHORING_VERIFICATION_RENDERER_SECRET AUTHORING_VERIFICATION_ACCESS_URL AUTHORING_VERIFICATION_BROWSER_PROVIDER
-AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION STEEL_API_KEY CODING_BROWSER_PROVIDER
+AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION AUTHORING_VERIFICATION_FLY_BROWSER_VERSION STEEL_API_KEY
+FLY_BROWSER_URL FLY_BROWSER_SECRET CODING_BROWSER_PROVIDER
 PYTHON_RUNTIME_TOKEN_SECRET
 COMPUTE_SERVICE_URL COMPUTE_SERVICE_SECRET ZYRA_CONTROL_PLANE_URL ZYRA_CONTROL_PLANE_TOKEN
 LIVE_HMAC_SECRET CRON_SECRET STAGING_ZYRA_PEDAGOGY_USER_ID
@@ -49,18 +59,40 @@ ALIASES = {"R2_BUCKET": "CF_R2_BUCKET", "R2_ACCESS_KEY_ID": "CF_R2_ACCESS_KEY_ID
            "VECTORIZE_SHARED_SECRET": "VECTORIZE_WORKER_SECRET"}
 REQUIRED = ("DATABASE_URL", "STORAGE_PROVIDER_MODE", "NEON_STORAGE_BUCKET", "AWS_ENDPOINT_URL_S3",
             "AWS_REGION", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "BETTER_AUTH_SECRET", "GOOGLE_CLIENT_ID",
-            "GOOGLE_CLIENT_SECRET", "RESEND_API_KEY", "GEMINI_API_KEY", "INNGEST_EVENT_KEY")
+            "GOOGLE_CLIENT_SECRET", "RESEND_API_KEY", "INNGEST_EVENT_KEY")
+
+
+def database_target_issue(database, expected_host):
+    """Return a fixed safe code; never include any URL component in diagnostics."""
+    if not isinstance(database, str) or not database.strip() or database == "[SENSITIVE]":
+        return "MISSING"
+    try:
+        parsed = urlparse(database)
+        parameters = parse_qsl(parsed.query, keep_blank_values=True)
+        host, port = parsed.hostname, parsed.port
+    except ValueError:
+        return "FORMAT"
+    if parsed.scheme not in ("postgres", "postgresql"):
+        return "SCHEME"
+    if not expected_host or not expected_host.endswith(".neon.tech") or host != expected_host:
+        return "HOST"
+    if parsed.path != "/neondb":
+        return "DATABASE"
+    if parsed.fragment:
+        return "FRAGMENT"
+    if port not in (None, 5432):
+        return "PORT"
+    if len(parameters) != len(dict(parameters)):
+        return "DUPLICATE_QUERY"
+    if any(key not in ("sslmode", "channel_binding", "application_name", "connect_timeout") for key, _ in parameters):
+        return "QUERY"
+    if dict(parameters).get("sslmode") != "verify-full":
+        return "TLS"
+    return None
 
 
 def validate_database(database, expected_host):
-    parsed = urlparse(database)
-    parameters = parse_qsl(parsed.query, keep_blank_values=True)
-    if (parsed.scheme not in ("postgres", "postgresql") or not expected_host
-            or not expected_host.endswith(".neon.tech") or parsed.hostname != expected_host
-            or parsed.path != "/neondb" or parsed.fragment or parsed.port not in (None, 5432)
-            or len(parameters) != len(dict(parameters))
-            or any(key not in ("sslmode", "channel_binding", "application_name", "connect_timeout") for key, _ in parameters)
-            or dict(parameters).get("sslmode") != "verify-full"):
+    if database_target_issue(database, expected_host):
         raise ValueError("GitHub staging must provide the exact expected Neon PostgreSQL target.")
 
 
@@ -109,7 +141,18 @@ def prepare_runtime(service, secrets, variables, origin):
     validate_database(incoming["DATABASE_URL"], variables.get("NEON_EXPECTED_HOST", ""))
     incoming.update(NODE_ENV="production", ZYX_ENVIRONMENT="staging", ZYX_MCP_ENVIRONMENT="staging",
                     BETTER_AUTH_URL=origin.rstrip("/"), NEXT_PUBLIC_APP_URL=origin.rstrip("/"))
-    incoming.setdefault("AUTHORING_VERIFICATION_BROWSER_PROVIDER", "cloudflare")
+    incoming.setdefault("AUTHORING_VERIFICATION_BROWSER_PROVIDER",
+                        existing.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER", {}).get("value", "cloudflare"))
+    if incoming["AUTHORING_VERIFICATION_BROWSER_PROVIDER"] == "fly":
+        ref = existing.get("FLY_BROWSER_SECRET", {}).get("valueFrom", {}).get("secretKeyRef", {})
+        if ref.get("name") != STAGING_FLY_SECRET or not re.fullmatch(r"[1-9][0-9]*", ref.get("key", "")):
+            raise ValueError("Cloud Run staging Fly requires a numeric Secret Manager binding.")
+        for key in LEGACY_BROWSER_SECRETS | BROWSER_IDENTITY_KEYS:
+            existing.pop(key, None)
+            incoming.pop(key, None)
+        incoming.pop("FLY_BROWSER_SECRET", None)
+        incoming.update(staging_browser_settings(), FLY_BROWSER_URL=STAGING_FLY_ORIGIN,
+                        DIKTAT_RENDERER_URL=STAGING_FLY_ORIGIN, CODING_BROWSER_PROVIDER="fly")
     merged = {**existing, **{key: {"name": key, "value": value} for key, value in incoming.items()}}
     validate_staging_target({key: item.get("value", "") for key, item in merged.items()}, variables)
     merged.pop("SKIP_ENV_VALIDATION", None)

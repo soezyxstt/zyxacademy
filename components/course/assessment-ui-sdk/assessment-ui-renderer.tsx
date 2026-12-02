@@ -2,6 +2,7 @@
 
 import React, { useMemo, type ReactNode } from "react";
 import { JSONUIProvider, Renderer, type Spec } from "@json-render/react";
+import { distinctVisualTitle } from "@/lib/assessment-ui-sdk/schema";
 import { cn } from "@/lib/utils";
 import {
   normalizeToAssessmentUiSpec,
@@ -29,6 +30,7 @@ import {
 export interface AssessmentUiRendererProps {
   spec?: AssessmentUiSpec | Spec | unknown;
   fallbackMarkdown?: string | null;
+  enclosingVisualTitle?: string;
   courseId?: string;
   renderBlockAfter?: (blockId: string) => ReactNode;
   className?: string;
@@ -36,13 +38,16 @@ export interface AssessmentUiRendererProps {
 
 function AssessmentBlockNode({
   block,
+  enclosingVisualTitle,
   isCompact,
   renderBlockAfter,
 }: {
   block: AssessmentUiBlock;
+  enclosingVisualTitle?: string;
   isCompact: boolean;
   renderBlockAfter?: (blockId: string) => ReactNode;
 }) {
+  const title = "title" in block ? distinctVisualTitle(block.title, enclosingVisualTitle) : undefined;
   const renderContent = (): ReactNode => {
     switch (block.type) {
       case "markdown":
@@ -51,7 +56,7 @@ function AssessmentBlockNode({
       case "formula_card":
         return (
           <AssessmentFormulaCardView
-            title={block.title}
+            title={title}
             latex={block.latex}
             note={block.note}
           />
@@ -61,7 +66,8 @@ function AssessmentBlockNode({
         return (
           <AssessmentCalloutView
             tone={block.tone}
-            title={block.title}
+            title={title}
+            hideTitle={Boolean(block.title && !title)}
             content={block.content}
             isCompact={isCompact}
           />
@@ -80,7 +86,7 @@ function AssessmentBlockNode({
       case "graph":
         return (
           <AssessmentGraphView
-            title={block.title}
+            title={title}
             caption={block.caption}
             spec={block.spec}
           />
@@ -89,7 +95,8 @@ function AssessmentBlockNode({
       case "scene_3d":
         return (
           <AssessmentScene3dView
-            title={block.title}
+            title={title}
+            enclosingVisualTitle={enclosingVisualTitle}
             caption={block.caption}
             spec={block.spec}
           />
@@ -98,7 +105,7 @@ function AssessmentBlockNode({
       case "interactive_visual":
         return (
           <AssessmentInteractiveVisualView
-            title={block.title}
+            title={title}
             caption={block.caption}
             kind={block.kind}
             spec={block.spec}
@@ -110,6 +117,7 @@ function AssessmentBlockNode({
         return (
           <AssessmentCollapsibleView
             title={block.title}
+            hideTitle={!title}
             defaultOpen={block.defaultOpen}
             variant={block.variant}
             isCompact={isCompact}
@@ -118,6 +126,7 @@ function AssessmentBlockNode({
               <AssessmentBlockNode
                 key={child.id}
                 block={child}
+                enclosingVisualTitle={enclosingVisualTitle}
                 isCompact={isCompact}
                 renderBlockAfter={renderBlockAfter}
               />
@@ -128,7 +137,7 @@ function AssessmentBlockNode({
       case "steps":
         return (
           <AssessmentStepsContainerView
-            title={block.title}
+            title={title}
             collapsible={block.collapsible}
             defaultOpenStepId={block.steps[0]?.id}
           >
@@ -147,6 +156,7 @@ function AssessmentBlockNode({
                   <AssessmentBlockNode
                     key={child.id}
                     block={child}
+                    enclosingVisualTitle={enclosingVisualTitle}
                     isCompact={isCompact}
                     renderBlockAfter={renderBlockAfter}
                   />
@@ -173,6 +183,7 @@ function AssessmentBlockNode({
 export function AssessmentUiRenderer({
   spec,
   fallbackMarkdown,
+  enclosingVisualTitle,
   courseId,
   renderBlockAfter,
   className,
@@ -218,6 +229,7 @@ export function AssessmentUiRenderer({
         <AssessmentBlockNode
           key={block.id}
           block={block}
+          enclosingVisualTitle={enclosingVisualTitle}
           isCompact={isCompact}
           renderBlockAfter={renderBlockAfter}
         />

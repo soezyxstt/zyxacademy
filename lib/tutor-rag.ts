@@ -1,3 +1,5 @@
+import { PEDAGOGY_PROMPT_VERSION } from "@/lib/zyra/pedagogy/contracts";
+import { containsLearningUiVisual } from "@/lib/zyra/pedagogy/validators";
 import { parseSafeLearningUiSpec, learningUiVisibleText } from "@/lib/assessment-ui-sdk/validated-spec";
 import { appendAiUiContext } from "@/lib/ai-ui/context";
 import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
@@ -693,7 +695,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
   const pedagogyMode = resolvePedagogyExecutionMode({
     requestedMode: params.pedagogyMode,
     environment: zyraRuntimeEnv.ZYX_ENVIRONMENT,
-    configuredShadowUserId: zyraRuntimeEnv.STAGING_ZYRA_PEDAGOGY_USER_ID,
+    configuredShadowUserId: undefined,
     userId: studentId,
   });
   if (pedagogyMode === "shadow" && (!params.pedagogyShadowRunId || !params.pedagogyShadowCaseId)) {
@@ -938,10 +940,12 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
   }
 
   const evidenceVersion = computeEvidenceVersion(retrieved);
+  const promptVersion = pedagogyMode === "primary" ? `${TUTOR_PROMPT_VERSION}/pedagogy-${PEDAGOGY_PROMPT_VERSION}` : TUTOR_PROMPT_VERSION;
   const cacheKey = buildTutorCacheKey({
     courseId,
     chapterId,
     academicQuery: searchQuestion,
+    promptVersion,
     evidenceVersion,
     responseLanguage,
   });
@@ -949,7 +953,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
   const remoteCacheEnabled = conversation.length === 0 && !hasImages
     && accessTier !== "free"
     && !hasPageContext
-    && zyraRuntimeEnv.FEATURE_ZYRA_SEMANTIC_CACHE_V1 === "1"
+    && Boolean(zyraRuntimeEnv.ZYRA_CONTROL_PLANE_URL)
     && classification.action === "retrieve"
     && retrieved.length > 0
     && attemptState === "none";
@@ -964,7 +968,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
         ideas: retrieved.slice(0, 64).map((source) => ({ ideaId: source.id, version: 1 })),
         evidenceHash,
         normalizedIntent: searchQuestion,
-        promptVersion: TUTOR_PROMPT_VERSION,
+        promptVersion,
         policyVersion: TUTOR_POLICY_VERSION,
         responseSchemaVersion: TUTOR_SCHEMA_VERSION,
         evidenceVersion: evidenceHash,
@@ -1468,12 +1472,15 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
   // The harness renders exactly the validated canvasSpec emitted by the model.
   // It never mines visuals out of prose: an answer without a structured spec
   // simply has no interactive visual.
-  const recoveredCanvasSpec = isZyraCanvasFeatureEnabled()
+  const recoveredCanvasSpec = policy.allowDirectAnswerReveal && isZyraCanvasFeatureEnabled()
     ? base.canvasSpec ?? null
     : null;
 
   let recoveredUiSpec = accessTier === "free" ? null : parseSafeLearningUiSpec(base.uiSpec);
-  if (recoveredUiSpec && policy && !validateTutorOutput(learningUiVisibleText(recoveredUiSpec), protectedPayload, policy.allowedHelpLevel).valid) recoveredUiSpec = null;
+  if (recoveredUiSpec && (
+    (!policy.allowDirectAnswerReveal && containsLearningUiVisual(recoveredUiSpec.blocks)) ||
+    !validateTutorOutput(learningUiVisibleText(recoveredUiSpec), protectedPayload, policy.allowedHelpLevel).valid
+  )) recoveredUiSpec = null;
 
  // Tier 3: personalized AI, only for weak concepts, charged, silent on exhaustion
   let personalized: string | null = null;

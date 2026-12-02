@@ -26,6 +26,8 @@ import {
   type StoredTryoutQuestion,
 } from "@/lib/authoring/modular-assessment-mcp";
 
+import { zyraSceneExamples } from "@/prompts/zyra/scene-3d";
+
 const { createAuthoringMcpServer } = await import("@/lib/authoring/mcp-server");
 const { authoringContractSnapshot } = await import("@/lib/authoring/mcp-workflows");
 
@@ -496,8 +498,8 @@ describe("modular tryout authoring and explanation patching via MCP transport", 
             block: {
               id: "blk-3d",
               type: "scene_3d",
-              title: "Diagram Gaya 3D",
-              spec: { vectors: [{ name: "F", value: [10, 0, 0] }] },
+              title: "Tumbukan 3D",
+              spec: zyraSceneExamples.collision,
             },
           },
         ],
@@ -525,6 +527,11 @@ describe("modular tryout authoring and explanation patching via MCP transport", 
       acceptableAnswers: ["5", "5 m/s^2"],
       hasExplanation: true,
       hasExplanationUi: true,
+      explanationUi: {
+        blocks: expect.arrayContaining([
+          expect.objectContaining({ id: "blk-3d", type: "scene_3d", spec: zyraSceneExamples.collision }),
+        ]),
+      },
     });
   });
 

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { articleProgressResultSchema, articleProgressSchema, articleProgressUpdateSchema, type ArticleProgressUpdate } from "../../../../../lib/articles/progress-contract";
+import { hasDisplayedSectionCompletion, articleProgressResultSchema, articleProgressSchema, articleProgressUpdateSchema, type ArticleProgressUpdate } from "../../../../../lib/articles/progress-contract";
 import { formativeLearnerResponseSchema, type FormativeLearnerResponse } from "../../../../../lib/materials/formative-evaluation";
 import { formativeCodingAccess } from "../../../../../lib/coding/native-article-contract";
 import { NATIVE_STAGING_ORIGIN } from "../../../auth/session-api";
@@ -93,8 +93,11 @@ export function resumeReadingSection(progress: ReadProgress, sections: ReadonlyA
   if (requestedSection) return requestedSection;
   if (!("sectionProgress" in progress)) return sections[0];
   let latest = 0;
-  let result = sections[0];
-  for (const section of sections) {
+  const outstanding = progress.history ? sections.filter(section =>
+    !hasDisplayedSectionCompletion(progress.sectionProgress[section.id], progress.history?.sections[section.id])) : sections;
+  const choices = outstanding.length ? outstanding : sections;
+  let result = choices[0];
+  for (const section of choices) {
     const visited = Date.parse(progress.sectionProgress[section.id]?.lastReadAt ?? "");
     if (visited > latest) { latest = visited; result = section; }
   }

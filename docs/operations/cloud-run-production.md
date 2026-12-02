@@ -82,3 +82,20 @@ the Google Calendar sync table. Rehearse against a branch of production, then
 apply the checked SQL and ledger entries in one bounded transaction. The
 production Cloud Run gate verifies all 41 entries and the new schema. Keep the
 migration in place if traffic rolls back to the prior application revision.
+
+## Release gate for username credentials and Fly
+
+The production gate pins 53 SQL blobs through `0052_username_credentials`. It
+accepts the exact 52-row production predecessor through `0051` and verifies
+the completed schema and readiness marker before applying only `0052`.
+Use `--check` for read-only validation and `--rehearse` on an independently
+verified disposable production clone. `--apply` requires independently
+verified production target metadata and `PRODUCTION_MIGRATION_WRITERS_FENCED=1`.
+The migration preserves every existing ledger row. The rollback web revision
+can keep using the schema after the two nullable username columns are added.
+
+New web candidates use Fly Chromium `151.0.7922.34` at
+`https://zyx-browser.fly.dev` with the versioned production Fly secret. Cloud
+Run rollback continues to validate the existing Steel browser and legacy
+renderer bindings on pre-cutover revisions. This release preserves the
+production edge route and apex redirect.

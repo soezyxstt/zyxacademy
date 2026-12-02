@@ -32,3 +32,29 @@ test("runtime identity rejects a legacy unbound plan, provider switches and vers
     expect(() => assertVerificationBrowserIdentity(binding, steel)).toThrow("BROWSER_IDENTITY_MISMATCH");
   }
 });
+
+test("Fly provider defaults to the pinned Playwright Chromium version, validates overrides, and does not fall back to other credentials", async () => {
+  const { FLY_VERIFICATION_BROWSER_VERSION } = await import("@/lib/compute/product-v4-browser-config");
+  expect(verificationBrowserIdentity({ NODE_ENV: "test", AUTHORING_VERIFICATION_BROWSER_PROVIDER: "fly" })).toEqual({
+    browserProvider: "fly",
+    browserVersion: FLY_VERIFICATION_BROWSER_VERSION,
+  });
+  expect(verificationBrowserIdentity({ NODE_ENV: "test", AUTHORING_VERIFICATION_BROWSER_PROVIDER: "fly", AUTHORING_VERIFICATION_FLY_BROWSER_VERSION: "152.0.1.2" })).toEqual({
+    browserProvider: "fly",
+    browserVersion: "152.0.1.2",
+  });
+  for (const version of ["latest", "151", "*"]) {
+    expect(() => verificationBrowserIdentity({ NODE_ENV: "test", AUTHORING_VERIFICATION_BROWSER_PROVIDER: "fly", AUTHORING_VERIFICATION_FLY_BROWSER_VERSION: version })).toThrow("VERSION_CONFIGURATION_REQUIRED");
+  }
+  await expect(acquireConfiguredVerificationBrowser({ NODE_ENV: "test", AUTHORING_VERIFICATION_BROWSER_PROVIDER: "fly", CF_ACCOUNT_ID: "a".repeat(32), CF_API_TOKEN: "token", STEEL_API_KEY: "steel-key" })).rejects.toThrow("VERIFICATION_FLY_CONFIGURATION_REQUIRED");
+});
+
+test("Fly defaults only in staging with both bindings and explicit providers retain precedence", () => {
+  const fly = { FLY_BROWSER_URL: "https://fly.example", FLY_BROWSER_SECRET: "test-secret" };
+  const staging: NodeJS.ProcessEnv = { ...fly, NODE_ENV: "production", ZYX_ENVIRONMENT: "staging" };
+  expect(verificationBrowserIdentity(staging).browserProvider).toBe("fly");
+  expect(verificationBrowserProvider({ ...staging, AUTHORING_VERIFICATION_BROWSER_PROVIDER: "" })).toBe("fly");
+  expect(verificationBrowserProvider({ ...staging, FLY_BROWSER_SECRET: undefined })).toBe("cloudflare");
+  expect(verificationBrowserProvider({ ...staging, AUTHORING_VERIFICATION_BROWSER_PROVIDER: "cloudflare" })).toBe("cloudflare");
+  expect(verificationBrowserProvider({ ...fly, NODE_ENV: "test" })).toBe("cloudflare");
+});

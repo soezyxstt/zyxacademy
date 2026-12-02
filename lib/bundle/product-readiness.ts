@@ -1,3 +1,4 @@
+import { isLearningBundle, isStandaloneSolutionBundle } from "@/lib/materials/article-v5";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { buktiPdfBundle, imporBundle } from "@/db/schema";
@@ -38,15 +39,15 @@ export async function currentPublisherProductReadiness(importId: string, publish
   if (bundle.checksum !== row.checksum || bundle.manifest.bundleId !== row.bundleId || bundle.manifest.schemaVersion !== `product-bundle.v${row.version}`) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
   let verification = options.v4Verification;
   let pdfVerification = options.v4PdfVerification;
-  if (row.version === 4 && verification === undefined) {
+  if (isLearningBundle(bundle) && verification === undefined) {
     const ref = row.validationReport.productV4Verification as { runId?: string } | undefined;
     verification = ref?.runId ? await (await import("./product-v4-verification-service")).getProductV4VerificationReadiness(importId, ref.runId).catch(() => null) : null;
   }
-  if (row.version === 4 && verification) {
+  if (isLearningBundle(bundle) && verification) {
     const ref = row.validationReport.productV4Verification as { runId?: unknown; planHash?: unknown; attemptId?: unknown; stagingAuditId?: unknown } | undefined;
     if (verification.plan.binding.purpose !== "logic" || verification.plan.binding.importId !== importId || ref?.runId !== verification.plan.binding.runId || ref.planHash !== verification.plan.planHash || ref.stagingAuditId !== verification.stagingAuditId || !("attemptId" in verification) || ref.attemptId !== verification.attemptId) verification = null;
   }
-  if (row.version === 4 && bundle.products.some(product => product.productType === "diktat")) {
+  if (isLearningBundle(bundle) && bundle.products.some(product => product.productType === "diktat")) {
     const ref = row.validationReport.productV4PdfGeneration as { runId?: string; planHash?: unknown; attemptId?: unknown; stagingAuditId?: unknown } | undefined;
     if (pdfVerification === undefined) pdfVerification = ref?.runId ? await (await import("./product-v4-verification-service")).getProductV4VerificationReadiness(importId, ref.runId, "pdf").catch(() => null) : null;
     if (pdfVerification && (pdfVerification.plan.binding.purpose !== "pdf" || pdfVerification.plan.binding.importId !== importId || ref?.runId !== pdfVerification.plan.binding.runId || ref.planHash !== pdfVerification.plan.planHash || ref.stagingAuditId !== pdfVerification.stagingAuditId || !("attemptId" in pdfVerification) || ref.attemptId !== pdfVerification.attemptId)) pdfVerification = null;
@@ -61,7 +62,7 @@ export async function currentPublisherProductReadiness(importId: string, publish
   const quality = await evaluateProductBundleQualityPolicy({ bundle }, { imporBundleId: importId, publisherId, v4Verification: verification ?? null, v4PdfVerification: pdfVerification ?? null, ...legacyPdf });
   const publisher = await publisherProductReviewReadiness(row, bundle, publisherId);
   const issues = [...quality.issues];
-  if (row.version === 4) {
+  if (isLearningBundle(bundle)) {
     try {
       const ref = row.validationReport.productV4Verification as { runId?: string; planHash?: string } | undefined;
       if (!ref?.runId) throw new Error("PRODUCT_V4_VERIFICATION_REQUIRED");
@@ -69,13 +70,13 @@ export async function currentPublisherProductReadiness(importId: string, publish
       await (await import("@/lib/bundle/product-publication")).assertCurrentProductV4Review({ importId, publisherId, checksum: row.checksum, fingerprint: quality.contentFingerprint, products: bundle.products, verification });
     } catch { issues.push({ code: "PRODUCT_V4_REVIEW_VERIFICATION_REQUIRED", severity: "blocking", target: { targetType: "document", targetId: importId }, reason: "The current review is not bound to the current verification receipt.", remediation: "Review the exact revision again using the current plan and receipt." }); }
   }
-  if (row.version !== 5) {
+  if (!isStandaloneSolutionBundle(bundle)) {
     if (!publisher.reviewApproved) issues.push({ code: "PRODUCT_BUNDLE_REVIEW_REQUIRED", severity: "blocking", target: { targetType: "document", targetId: importId }, reason: "The current publisher must approve this bundle revision.", remediation: "Review the exact current revision before publication." });
     if (publisher.missingSections.length) issues.push({ code: "PRODUCT_BUNDLE_SECTION_REVIEW_REQUIRED", severity: "blocking", target: { targetType: "document", targetId: importId }, reason: "The current publisher has outstanding section decisions.", remediation: "Review all current article sections." });
     try { await (await import("@/lib/bundle/product-publication")).assertLiveProductBundleDependencies({ courseId: bundle.manifest.courseId, products: bundle.products, dependencies: bundle.dependencies }); }
     catch { issues.push({ code: "PRODUCT_BUNDLE_DEPENDENCY_NEEDS_REVIEW", severity: "blocking", target: { targetType: "document", targetId: importId }, reason: "Current source or Idea dependencies require review.", remediation: "Refresh dependency context before publication." }); }
   }
-  if (row.version === 4) await db.transaction(async tx => {
+  if (isLearningBundle(bundle)) await db.transaction(async tx => {
     const [locked] = await tx.select().from(imporBundle).where(eq(imporBundle.id, importId)).limit(1).for("update");
     if (!locked || locked.checksum !== row.checksum || locked.sourceUriOrKey !== row.sourceUriOrKey || locked.version !== row.version || locked.status !== row.status || deterministicProductSerialization(locked.validationReport) !== deterministicProductSerialization(row.validationReport)) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
     if (verification || pdfVerification) {
@@ -83,6 +84,6 @@ export async function currentPublisherProductReadiness(importId: string, publish
       for (const current of [verification, pdfVerification]) if (current && (staging?.id !== current.stagingAuditId || staging.correlationId !== current.plan.binding.runId || staging.afterSnapshot?.checksum !== row.checksum)) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
     }
   });
-  return { ...quality, ...publisher, ...(!bundle.products.some(product => product.productType === "article") && row.version !== 4 && row.version !== 5 ? { reviewStatus: publisher.reviewApproved ? "approved" : "missing" } : {}), ...(issues.some(issue => issue.code === "PDF_REQUEST_PROCESSING" || issue.code === "PDF_EVIDENCE_PENDING") ? { pdfEvidenceStatus: "pending" as const } : {}), evaluatedAt: new Date().toISOString(), issues, blockingIssueCodes: issues.filter(issue => issue.severity === "blocking").map(issue => issue.code), publicationReady: quality.publicationReady && !issues.some(issue => issue.severity === "blocking") };
+  return { ...quality, ...publisher, ...(!bundle.products.some(product => product.productType === "article") && !isLearningBundle(bundle) && !isStandaloneSolutionBundle(bundle) ? { reviewStatus: publisher.reviewApproved ? "approved" : "missing" } : {}), ...(issues.some(issue => issue.code === "PDF_REQUEST_PROCESSING" || issue.code === "PDF_EVIDENCE_PENDING") ? { pdfEvidenceStatus: "pending" as const } : {}), evaluatedAt: new Date().toISOString(), issues, blockingIssueCodes: issues.filter(issue => issue.severity === "blocking").map(issue => issue.code), publicationReady: quality.publicationReady && !issues.some(issue => issue.severity === "blocking") };
 }
 

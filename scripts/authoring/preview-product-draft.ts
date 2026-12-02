@@ -9,6 +9,8 @@ import { prepareProductDraftPreview, draftPreviewFailure, type DraftPreviewIssue
 import { PRODUCT_DRAFT_LIMITS } from "@/lib/authoring/product-draft-builder";
 import { compileProductDiktatHtml, PRODUCT_DIKTAT_FOOTER_TEMPLATE } from "@/lib/bundle/product-diktat-pdf";
 import { inspectDiktatPrintReadiness } from "@/lib/materials/diktat-print-readiness";
+import { diktatPdfPageLimit, PRODUCT_DIKTAT_PRINT_PROFILE } from "@/lib/materials/diktat-renderer-policy";
+import { inspectAuthoringPdfPageCount, inspectAuthoringPdfText, inspectAuthoringTex, inspectPrintFormulaBounds, inspectReaderFormulaReachability, inspectReaderMathFade } from "./render-regression-diagnostics";
 import { setupPdfWorker } from "@/lib/compute/pdf-worker";
 import { buildDraftPreviewBrowser } from "./preview-browser-build";
 import { createDraftPreviewExample } from "./preview-example";
@@ -242,11 +244,18 @@ export async function runDraftPreview(args = process.argv.slice(2)) {
             const failed = await page.evaluate(() => document.documentElement.dataset.previewError);
             if (failed) throw new Error(failed);
             const visuals = await prepareDraftPreviewVisuals(page, product.article.sections.flatMap(section => section.blocks.flatMap(block => block.visuals ?? [])));
-            const observation = { ...await page.evaluate(inspectPreviewDocument), visuals };
+            const formulas = await page.evaluate(inspectReaderFormulaReachability);
+            if (formulas.clipped.length) problem("PREVIEW_READER_FORMULA_UNREACHABLE",
+              `Formula indexes ${formulas.clipped.map(value => value.index).join(", ")} contain glyphs outside the reader's scroll range`);
+            const mathFade = await page.evaluate(inspectReaderMathFade);
+            if (mathFade.stale.length) problem("PREVIEW_READER_FORMULA_STALE_RIGHT_FADE",
+              `Math regions ${mathFade.stale.join(", ")} still fade their right edges after reaching the end`);
+            const observation = { ...await page.evaluate(inspectPreviewDocument), visuals, formulas, mathFade };
             observation.errors.forEach(code => problem(code, code));
             if (observation.height > 30_000) { problem("PREVIEW_DOCUMENT_TOO_TALL", "Split this draft into shorter articles before capturing the full document"); continue; }
             const filename = `${stem}-${viewport.width}-${theme}.png`;
-            await page.screenshot({ path: path.join(directory, filename), fullPage: true, animations: "disabled" });
+            // Full-height screenshots with multiple mounted diagrams can exceed the normal 15 s interaction budget on shared CPU.
+            await page.screenshot({ path: path.join(directory, filename), fullPage: true, animations: "disabled", timeout: 60_000 });
             report.captures.push({ productId: product.id, path: path.relative(output, path.join(directory, filename)), kind: "screenshot", viewport, theme });
             await writeFile(path.join(directory, `${stem}-${viewport.width}-${theme}.json`), JSON.stringify(observation, null, 2), { mode: 0o600 });
           }
@@ -260,6 +269,9 @@ export async function runDraftPreview(args = process.argv.slice(2)) {
           const printHtml = compileProductDiktatHtml(product.source);
           await page.setContent(printHtml, { waitUntil: "networkidle" });
           (await page.evaluate(inspectDiktatPrintReadiness)).forEach(code => problem(code, code));
+          const formulas = await page.evaluate(inspectPrintFormulaBounds);
+          if (formulas.clipped.length) problem("PREVIEW_PRINT_FORMULA_CLIPPED",
+            `Formula indexes ${formulas.clipped.map(value => value.index).join(", ")} exceed their print container`);
           const pdf = await page.pdf({ format: "A4", printBackground: true, displayHeaderFooter: true, headerTemplate: "<span></span>", footerTemplate: PRODUCT_DIKTAT_FOOTER_TEMPLATE, preferCSSPageSize: true });
           report.metrics.pdfRenders++;
           await writeFile(path.join(directory, `${stem}.pdf`), pdf, { mode: 0o600 });
@@ -270,7 +282,15 @@ export async function runDraftPreview(args = process.argv.slice(2)) {
           const parser = new PDFParse({ data: new Uint8Array(pdf) });
           try {
             const { total } = await parser.getInfo();
-            if (total > 4) problem("PREVIEW_DIKTAT_PAGE_BUDGET", `Diktat uses ${total} pages; the release budget is 4`);
+            // Preview inputs have no trusted exam-scope context. Do not enlarge the chapter cap.
+            const profile = PRODUCT_DIKTAT_PRINT_PROFILE;
+            const maxPages = diktatPdfPageLimit(profile);
+            for (const { code } of inspectAuthoringPdfPageCount(total, maxPages))
+              problem(code, `Diktat uses ${total} pages; the ${profile} budget is ${maxPages}`);
+            const tokens = inspectAuthoringPdfText((await parser.getText()).text);
+            for (const { code } of tokens) problem(code, code);
+            await writeFile(path.join(directory, `${stem}-print-diagnostics.json`),
+              JSON.stringify({ profile, maxPages, pageCount: total, formulas, textIssues: tokens }, null, 2), { mode: 0o600 });
             if (total > 20) throw new Error("PREVIEW_PDF_PAGE_LIMIT");
             const pages = await parser.getScreenshot({ desiredWidth: 1280, imageBuffer: true, imageDataUrl: false });
             for (const rendered of pages.pages) {
@@ -302,11 +322,13 @@ export async function runDraftPreview(args = process.argv.slice(2)) {
       await assertDraftPreviewPaths(inputFile, output);
       const metadata = await stat(inputFile);
       if (!metadata.isFile() || metadata.size > PRODUCT_DRAFT_LIMITS.requestBytes) throw new Error("PREVIEW_INPUT_TOO_LARGE_OR_NOT_FILE");
-      const preview = prepareProductDraftPreview(JSON.parse(await readFile(inputFile, "utf8")));
+      const raw: unknown = JSON.parse(await readFile(inputFile, "utf8"));
+      const preview = prepareProductDraftPreview(raw);
       if (options.watch && preview.inputHash === lastHash) { unchanged = true; return; }
       report.inputHash = preview.inputHash;
       report.checks = { ...report.checks, ...preview.checks };
-      report.issues.push(...preview.issues);
+      report.issues.push(...preview.issues, ...inspectAuthoringTex(raw).map(issue =>
+        ({ ...issue, message: "Check the source JSON for unescaped TeX or a raw Unicode escape in this formula.", severity: "error" as const })));
       await atomicJson(path.join(output, "outline.json"), preview.outline);
       projected = true;
       if (preview.checks.structure === "passed") {

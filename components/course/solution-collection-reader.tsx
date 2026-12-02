@@ -11,6 +11,8 @@ import { ArticleCodingProvider, StaticCodeReadingProvider } from "@/components/c
 import { ArticleParts } from "@/components/course/article-parts";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
 import { MathText } from "@/components/course/math-text";
+import { useTutor } from "@/components/course/tutor-drawer";
+import { ZyraLauncher } from "@/components/course/zyra-launcher";
 import { PageHeader } from "@/components/page-header";
 import {
   MobileTopNavActionButton,
@@ -333,6 +335,7 @@ function ActiveItem({ item, index, total, onPrevious, onNext, headingRef, initia
 
 function ReaderContent({ collection, courseHref, backHref, initialRevealed, renderItemReview, embedded = false, itemReviewStatus, completion }: SolutionCollectionReaderProps) {
   const t = useTranslations("learning.solutionCollection");
+  const { canOpenZyra } = useTutor();
   const searchParams = useSearchParams();
   const viewportMode = useViewportMode();
   const isMobile = viewportMode === "mobile";
@@ -350,16 +353,21 @@ function ReaderContent({ collection, courseHref, backHref, initialRevealed, rend
       title: collection.title,
       backHref: backHref ?? courseHref,
       backLabel: t("back"),
-      rightActions: active ? (
-        <MobileTopNavActionButton
-          label={t("itemList")}
-          onClick={() => setSheetOpen(true)}
-        >
-          <List className="size-4" aria-hidden="true" />
-        </MobileTopNavActionButton>
+      rightActions: active || canOpenZyra ? (
+        <>
+          <ZyraLauncher variant="mobile-top-nav" />
+          {active && (
+            <MobileTopNavActionButton
+              label={t("itemList")}
+              onClick={() => setSheetOpen(true)}
+            >
+              <List className="size-4" aria-hidden="true" />
+            </MobileTopNavActionButton>
+          )}
+        </>
       ) : undefined,
     };
-  }, [active, backHref, collection.title, courseHref, embedded, isMobile, t]);
+  }, [active, backHref, canOpenZyra, collection.title, courseHref, embedded, isMobile, t]);
   useMobileTopNav(mobileTopNavConfig);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const previousId = useRef(active?.id);

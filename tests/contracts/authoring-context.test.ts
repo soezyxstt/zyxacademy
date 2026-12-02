@@ -58,7 +58,11 @@ describe("Plan 007 deterministic authoring context pack", () => {
     expect(ideas[0]).not.toHaveProperty("creatorId");
     expect(ideas[0]).not.toHaveProperty("curatorId");
     expect(benchmarks).toEqual([{ checksum: HASH_A, datasetKey: "public-set", id: "benchmark-allowed", referenceId: "itb-reference-allowed", sourceLabel: "UTS Matematika I ITB 2024", summary: "Allowed benchmark summary", version: 1 }]);
-    expect(pack.files.has("contracts/external-authoring-workflow.json")).toBe(true);
+    const contextContract = JSON.parse(new TextDecoder().decode(pack.files.get("contracts/authoring-context.json")));
+    const externalWorkflow = JSON.parse(new TextDecoder().decode(pack.files.get("contracts/external-authoring-workflow.json")));
+    expect(contextContract.outputContracts.productBundle).toBe("product-bundle.v5");
+    expect(contextContract.outputContracts.compatibleReadVersions).toContain("product-bundle.v4");
+    expect(externalWorkflow.outputContracts.productBundle).toBe("product-bundle.v5");
     expect(pack.files.has("contracts/idea-bundle/manifest.schema.json")).toBe(true);
     expect(pack.files.has("contracts/product-bundle/product.schema.json")).toBe(true);
     expect(pack.holdoutExcludedCount).toBe(1);

@@ -8,6 +8,7 @@ import { getActivityNotificationPreferences } from "@/lib/notifications/activity
 import { getTranslations } from "@/lib/i18n/server";
 import { createMetadata } from "@/lib/site";
 import { Skeleton } from "@/components/ui/skeleton";
+import { UsernameCredentials } from "@/components/settings/username-credentials";
 import { getProfileEditorData, ProfileEditor } from "../profile/edit/profile-editor";
 import { NotificationPreferencesForm } from "./notifications/notification-preferences-form";
 import { SettingsClient } from "./settings-client";
@@ -33,6 +34,7 @@ export default async function SettingsPage({
   return (
     <SettingsClient
       initialTab={initialTab}
+      credentials={<UsernameCredentials key={account.id} accountId={account.id} initialUsername={account.username} verified={account.emailVerified} />}
       profile={(
         <Suspense fallback={<SettingsPanelSkeleton />}>
           <AccountProfile account={account} />

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { cache, Suspense } from "react";
+import { resolveChapterReadingAlias } from "@/lib/authoring/chapter-migration-aliases";
 import { notFound, redirect } from "next/navigation";
 import { Lock } from "lucide-react";
 import { CoursePageShell } from "@/components/course/course-page-shell";
@@ -29,7 +30,7 @@ import { getAuthSession } from "@/lib/auth-session";
 import { canAccessCourseContent, hasChapterScopeWithin } from "@/lib/student/course-access";
 import { getMaterialMetadataTitle } from "./material-metadata";
 
-type Props = { params: Promise<{ id: string; materialId: string }> };
+type Props = { params: Promise<{ id: string; materialId: string }>; searchParams?: Promise<Record<string, string | string[] | undefined>> };
 
 const getReaderArticle = cache(getCanonicalPublishedArticle);
 
@@ -323,6 +324,7 @@ function MaterialLocked({ id, course, title }: { id: string; course: NonNullable
 }
 
 async function MaterialDetailContent({
+  searchParams,
   id,
   materialId,
   studentId,
@@ -331,6 +333,7 @@ async function MaterialDetailContent({
   id: string;
   materialId: string;
   studentId: string;
+  searchParams?: Props["searchParams"];
   course: NonNullable<Awaited<ReturnType<typeof getCourse>>>;
 }) {
   const access = await getStudentCourseAccess(studentId, id);
@@ -369,7 +372,17 @@ async function MaterialDetailContent({
 
   // 2. Canonical text and legacy compatibility fallback
   const material = await fetchMaterial(id, materialId, studentId, course, Boolean(access.policy.capabilities.canDownloadDiktat), access);
-  if (!material) notFound();
+  if (!material) {
+    const target = canonicalCourseId && await resolveChapterReadingAlias(canonicalCourseId, materialId,
+      ({kind, chapterId}) => canAccessCourseContent(access.policy, kind, [chapterId]));
+    if (target) {
+      const section = (await searchParams)?.section;
+      const suffix = typeof section === "string" && section.length > 0 && section.length <= 256
+        ? `?section=${encodeURIComponent(section)}` : "";
+      redirect(`/courses/${encodeURIComponent(id)}/material/${encodeURIComponent(target)}${suffix}`);
+    }
+    notFound();
+  }
 
   const materialChapterIds = [
     ...(material.chapterIds ?? []),
@@ -402,7 +415,7 @@ async function MaterialDetailContent({
   );
 }
 
-export default async function CourseMaterialDetailPage({ params }: Props) {
+export default async function CourseMaterialDetailPage({ params, searchParams }: Props) {
   const { id, materialId } = await params;
   const session = await getAuthSession();
   const studentId = session?.user?.id;
@@ -416,6 +429,7 @@ export default async function CourseMaterialDetailPage({ params }: Props) {
   return (
     <Suspense fallback={<MaterialReaderContentSkeleton courseId={id} courseTitle={course.title} />}>
       <MaterialDetailContent
+        searchParams={searchParams}
         id={id}
         materialId={materialId}
         studentId={studentId}

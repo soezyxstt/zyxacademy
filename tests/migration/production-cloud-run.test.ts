@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { COSMETIC_CATALOG } from '../../lib/gamification/catalog';
 import { EXPECTED_JOURNAL } from '../../scripts/staging/gamification-migration-core';
 import { LEGACY_INDEX_BACKFILL_SQL, PROJECTION_BACKFILL_SQL } from '../../scripts/staging/question-history-backfill-core';
-import { assertDefinitions, assertEnvironment, assertFiles, BASELINE, classifyJournal, FILES, parseArguments, planCatalog, PRODUCTION_BRANCH, PRODUCTION_HOST, type CosmeticRow } from '../../scripts/production/cloud-run-migration-core';
+import { assertDefinitions, assertEnvironment, assertFiles, BASELINE, classifyJournal, FILES, parseArguments, planCatalog, PRODUCTION_BRANCH, PRODUCTION_HOST, USERNAME_MIGRATION_INDEX, type CosmeticRow } from '../../scripts/production/cloud-run-migration-core';
 import { BASELINE_INDEXES, FINAL_CONSTRAINTS, FINAL_INDEXES, loadMigrations, runMigration, type SqlClient } from '../../scripts/production/cloud-run-migration';
 
 const migrations = loadMigrations();
@@ -27,19 +27,20 @@ describe('production baseline and checked-in bytes', () => {
   expect(BASELINE.filter((entry, i) => entry[1] !== EXPECTED_JOURNAL[i][1]).map(([time]) => time)).toEqual([1793788961145]);
   expect(BASELINE[3][1]).toBe('b3fb00e1bae1ba8c2ab0257df60bd68651917283f4dc6cc05ff3257ff497c263');
   expect(classifyJournal(rows())).toBe('pending');
+  expect(classifyJournal(rows(true).slice(0, USERNAME_MIGRATION_INDEX))).toBe('username pending');
   expect(classifyJournal(rows(true))).toBe('complete');
-  for (const invalid of [rows().slice(0, 8), rows(true).slice(0, 11), rows(true).slice(0, 36), rows(true).slice(0, 37), rows(true).slice(0, 38), rows(true).slice(0, 41), rows(true).slice(0, 42), rows(true).slice(0, 49), rows(true).slice(0, 50), rows(true).slice(0, 51), [...rows(true), rows()[0]],
+  for (const invalid of [rows().slice(0, 8), rows(true).slice(0, 11), rows(true).slice(0, 36), rows(true).slice(0, 37), rows(true).slice(0, 38), rows(true).slice(0, 41), rows(true).slice(0, 42), rows(true).slice(0, 49), rows(true).slice(0, 50), rows(true).slice(0, 51), rows(true).slice(0, USERNAME_MIGRATION_INDEX).map((row, i) => i === 51 ? { ...row, hash: 'wrong' } : row), [...rows(true), rows()[0]],
    rows().reverse(), rows().map((row, i) => i === 3 ? { ...row, hash: EXPECTED_JOURNAL[3][1] } : row),
    rows().map((row, i) => i === 4 ? rows()[3] : row)]) expect(() => classifyJournal(invalid)).toThrow('UNEXPECTED_MIGRATION_HISTORY');
  });
- test('pins all 52 Git SQL blobs and timestamps, independent of checkout line endings', () => {
-  expect(migrations).toHaveLength(52);
+ test('pins all 53 Git SQL blobs and timestamps, independent of checkout line endings', () => {
+  expect(migrations).toHaveLength(53);
   expect(migrations.slice(9).map(m => m.tag)).toEqual(FILES.slice(9).map(([, tag]) => tag));
   expect(migrations[35].sql).toContain('CREATE TABLE "queue_task_checkpoints"');
   expect(migrations[36].sql).toContain('"equipped_pet_suit_id"');
   const hashes = migrations.map(m => m.hash);
   assertFiles(entries(), hashes, names);
-  for (const index of [0, 3, 9, 35, 36, 37, 38]) {
+  for (const index of [0, 3, 9, 35, 36, 37, 38, 50, 51, 52]) {
    const changed = [...hashes]; changed[index] = 'edited';
    expect(() => assertFiles(entries(), changed, names)).toThrow();
    const altered = entries(); altered[index].when++;
@@ -98,6 +99,8 @@ class OfflineClient implements SqlClient {
  invalidDefinition = false;
  invalidColumns = false;
  partialSchema = false;
+ usernameSchema = false;
+ invalidExamScope = false;
  partialCutover = false;
  invalidPrerequisites = false;
  database = 'neondb';
@@ -106,7 +109,7 @@ class OfflineClient implements SqlClient {
   this.calls.push({ text, values });
   if (this.failOn && text.includes(this.failOn)) throw new Error('INJECTED_FAILURE');
   const result = (data: Record<string, unknown>[] = []) => ({ rows: data });
-  if (text.startsWith('begin')) this.snapshot = JSON.stringify({ ledger: this.ledger, cosmetics: this.cosmetics, ready: this.ready, complete: this.complete });
+  if (text.startsWith('begin')) this.snapshot = JSON.stringify({ ledger: this.ledger, cosmetics: this.cosmetics, ready: this.ready, complete: this.complete, usernameSchema: this.usernameSchema });
   if (text === 'rollback') Object.assign(this, JSON.parse(this.snapshot));
   if (text.includes('current_database()')) return result([{ database: this.database }]);
   if (text.startsWith('select relname from pg_class')) return result([{ relname: 'student_quiz_attempts' }, { relname: 'review_item_bundle' }]);
@@ -117,6 +120,9 @@ class OfflineClient implements SqlClient {
   }
   if (text.includes('production:tables')) return result(this.complete ? (values![0] as string[]).map(name => ({ name })) : this.partialSchema ? [{ name: 'queue_task_checkpoints' }] : []);
   if (text.includes('production:columns') || text.includes('production:assessment-access')) return result([{ valid: !this.invalidColumns }]);
+  if (text.includes('production:username-schema')) return result([{ valid: this.usernameSchema === values?.[0] }]);
+  if (text.includes('production:exam-scope')) return result([{ valid: !this.invalidExamScope }]);
+  if (text.includes('ADD CONSTRAINT "user_username_unique"')) this.usernameSchema = true;
   if (text.includes('production:prerequisites')) return result([{ valid: !this.invalidPrerequisites }]);
   if (text.includes('production:cutover-counts')) return result([{ ready: 0, projections: this.partialCutover ? 1 : 0, observations: 0, legacy: 0 }]);
   if (text.startsWith('select id, name, slot')) return result(this.cosmetics);
@@ -138,16 +144,16 @@ class OfflineClient implements SqlClient {
 describe('offline transaction protocol, not PostgreSQL execution', () => {
  test('check is read only, acquires share locks, and emits no SQL/seed/ledger writes', async () => {
   const client = new OfflineClient();
-  expect(await runMigration(client, 'check', migrations)).toMatchObject({ state: 'pending', migrations: 43 });
+  expect(await runMigration(client, 'check', migrations)).toMatchObject({ state: 'pending', migrations: 44 });
   expect(client.calls[0].text).toBe('begin isolation level repeatable read read only');
   expect(client.calls.some(c => c.text.startsWith('lock table') && c.text.includes('access share mode'))).toBe(true);
   expect(client.calls.some(c => /^(insert|update|alter|create|drop)/i.test(c.text))).toBe(false);
   expect(client.calls.at(-1)?.text).toBe('rollback');
  });
- test('apply executes the pinned 0009 through 0051, appends true timestamps/hashes, backfills, seeds, and preserves every historical row', async () => {
+ test('apply executes the pinned 0009 through 0052, appends true timestamps/hashes, backfills, seeds, and preserves every historical row', async () => {
   const client = new OfflineClient();
   const before = structuredClone(client.ledger);
-  expect(await runMigration(client, 'apply', migrations)).toMatchObject({ state: 'applied', migrations: 43 });
+  expect(await runMigration(client, 'apply', migrations)).toMatchObject({ state: 'applied', migrations: 44 });
   expect(client.ledger.slice(0, 9)).toEqual(before);
   expect(classifyJournal(client.ledger)).toBe('complete');
   const writes = client.calls.filter(c => c.text.startsWith('insert into drizzle.'));
@@ -174,9 +180,44 @@ describe('offline transaction protocol, not PostgreSQL execution', () => {
  test('an exact complete rerun verifies schema/marker/catalog and never rewrites or backfills', async () => {
   for (const mode of ['check', 'rehearse', 'apply'] as const) {
    const client = new OfflineClient();
-   client.ledger = rows(true); client.complete = true; client.ready = true; client.cosmetics = catalogRows();
+   client.ledger = rows(true); client.complete = true; client.usernameSchema = true; client.ready = true; client.cosmetics = catalogRows();
    expect(await runMigration(client, mode, migrations)).toMatchObject({ state: 'already complete', migrations: 0 });
    expect(client.calls.some(c => /^(insert|update|alter|create|drop)/i.test(c.text))).toBe(false);
+  }
+ });
+ test('a verified 0051 predecessor applies only 0052 and preserves every existing row', async () => {
+  const predecessor = rows(true).slice(0, USERNAME_MIGRATION_INDEX);
+  for (const mode of ['check', 'rehearse', 'apply'] as const) {
+   const client = new OfflineClient();
+   client.ledger = structuredClone(predecessor);
+   client.complete = true;
+   client.ready = true;
+   client.cosmetics = catalogRows();
+   const state = { check: 'pending', rehearse: 'rehearsed and rolled back', apply: 'applied' };
+   expect(await runMigration(client, mode, migrations)).toMatchObject({ state: state[mode], migrations: 1 });
+   const writes = client.calls.filter(call => /^(insert|update|alter|create|drop)/i.test(call.text.trim()));
+   const migration = migrations[USERNAME_MIGRATION_INDEX];
+   expect(writes).toEqual(mode === 'check' ? [] : [
+    ...migration.sql.split('--> statement-breakpoint').map(text => ({ text })),
+    { text: 'insert into drizzle.__drizzle_migrations (hash, created_at) values ($1, $2)', values: [migration.hash, migration.when] },
+   ]);
+   expect(client.ledger).toEqual(mode === 'apply' ? rows(true) : predecessor);
+   expect(client.calls.at(-1)?.text).toBe(mode === 'apply' ? 'commit' : 'rollback');
+  }
+ });
+ test('an exact 0051 journal cannot authorize an already-started or drifted schema', async () => {
+  for (const field of ['usernameSchema', 'invalidExamScope'] as const) {
+   const client = new OfflineClient();
+   client.ledger = rows(true).slice(0, USERNAME_MIGRATION_INDEX);
+   client.complete = true;
+   client.ready = true;
+   client.cosmetics = catalogRows();
+   client[field] = true;
+   await expect(runMigration(client, 'apply', migrations)).rejects.toThrow(
+    field === 'usernameSchema' ? 'USERNAME_CREDENTIALS_SCHEMA_INVALID' : 'EXAM_DOCUMENT_SCOPE_SCHEMA_INVALID',
+   );
+   expect(client.calls.some(call => /^\s*(insert|alter)/i.test(call.text))).toBe(false);
+   expect(client.calls.at(-1)?.text).toBe('rollback');
   }
  });
  test('SQL and verification failures roll back instead of claiming readiness', async () => {
@@ -218,7 +259,7 @@ describe('offline transaction protocol, not PostgreSQL execution', () => {
  });
  test('complete-ledger claims require a valid schema, marker and exact catalog', async () => {
   for (const issue of ['marker', 'catalog', 'index', 'columns']) {
-   const client = new OfflineClient(); client.ledger = rows(true); client.complete = true;
+   const client = new OfflineClient(); client.ledger = rows(true); client.complete = true; client.usernameSchema = true;
    client.ready = issue !== 'marker'; client.cosmetics = issue === 'catalog' ? [] : catalogRows();
    client.invalidDefinition = issue === 'index'; client.invalidColumns = issue === 'columns';
    await expect(runMigration(client, 'apply', migrations)).rejects.toThrow();

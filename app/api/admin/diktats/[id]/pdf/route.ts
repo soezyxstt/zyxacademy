@@ -1,15 +1,39 @@
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { recordOfflineChange } from "@/lib/offline/server-events";
-import { diktatMateri, mataKuliah } from "@/db/schema";
+import { diktatMateri, imporBundle, itemImporBundle, mataKuliah } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { storage } from "@/lib/storage";
 import { joinKey, slugifySegment } from "@/lib/storage/keys";
 import { compileCanonicalDiktatHtml, renderProductDiktatPdf } from "@/lib/bundle/product-diktat-pdf";
+import { productVersionId } from "@/lib/bundle/product-identity";
 
 export const runtime = "nodejs";
+
+async function hasCanonicalBundlePdf(
+  connection: Pick<typeof db, "select">,
+  id: string,
+  version: number,
+) {
+  const suffix = productVersionId("", version);
+  if (suffix && !id.endsWith(suffix)) return false;
+  const productId = suffix ? id.slice(0, -suffix.length) : id;
+  const [owner] = await connection.select({ id: itemImporBundle.id })
+    .from(itemImporBundle)
+    .innerJoin(imporBundle, eq(imporBundle.id, itemImporBundle.imporBundleId))
+    .where(and(
+      eq(itemImporBundle.entityType, "diktat"),
+      eq(itemImporBundle.entityId, productId),
+      eq(itemImporBundle.entityVersion, version),
+      eq(imporBundle.bundleType, "product"),
+      inArray(imporBundle.version, [4, 5]),
+      inArray(itemImporBundle.status, ["draft", "published", "withdrawn"]),
+    )).limit(1);
+  return Boolean(owner);
+}
 
 export async function GET(
   request: Request,
@@ -74,6 +98,8 @@ export async function POST(
       id: diktatMateri.id,
       title: diktatMateri.title,
       contentMarkdown: diktatMateri.contentMarkdown,
+      version: diktatMateri.version,
+      generationHash: diktatMateri.generationHash,
       mataKuliahId: diktatMateri.mataKuliahId,
       courseCode: mataKuliah.code,
     })
@@ -87,16 +113,15 @@ export async function POST(
   }
 
   try {
-    // 1. Compile self-contained HTML with math pre-rendered
+    if (await hasCanonicalBundlePdf(db, row.id, row.version)) {
+      return NextResponse.json({ error: "DIKTAT_BUNDLE_PDF_REQUIRED" }, { status: 409 });
+    }
+
     const html = compileCanonicalDiktatHtml(row.title, row.contentMarkdown);
-
-    // 2. Render via Cloudflare Browser Run Quick Action Worker
     const pdfBytes = await renderProductDiktatPdf(html);
-
-    // 3. Upload to Cloudflare R2
     const courseFolder = slugifySegment(row.courseCode || row.mataKuliahId || "course");
     const filename = `${slugifySegment(row.title)}.pdf`;
-    const objectKey = joinKey("courses", courseFolder, "materials", `${slugifySegment(row.id)}-${Date.now()}.pdf`);
+    const objectKey = joinKey("courses", courseFolder, "materials", `${slugifySegment(row.id)}-${randomUUID()}.pdf`);
 
     await storage.upload(pdfBytes, filename, "application/pdf", {
       key: objectKey,
@@ -107,16 +132,30 @@ export async function POST(
       },
     });
 
-    // 4. Update fileKey in database
-    await db.transaction(async tx => {
-      const [updated] = await tx.update(diktatMateri)
-        .set({ fileKey: objectKey, updatedAt: new Date() })
-        .where(eq(diktatMateri.id, id))
-        .returning({ courseId: diktatMateri.mataKuliahId, status: diktatMateri.status });
-      if (updated?.status === "published") {
-        await recordOfflineChange(tx, { kind: "diktat", courseId: updated.courseId, resourceId: id, action: "upsert" });
+    const conflict = await db.transaction(async tx => {
+      const [current] = await tx.select({
+        version: diktatMateri.version,
+        generationHash: diktatMateri.generationHash,
+        courseId: diktatMateri.mataKuliahId,
+        status: diktatMateri.status,
+      }).from(diktatMateri).where(eq(diktatMateri.id, id)).for("update");
+      if (!current || current.version !== row.version || current.generationHash !== row.generationHash) {
+        return "DIKTAT_PDF_SOURCE_CHANGED";
       }
+      if (await hasCanonicalBundlePdf(tx, id, current.version)) return "DIKTAT_BUNDLE_PDF_REQUIRED";
+
+      await tx.update(diktatMateri)
+        .set({ fileKey: objectKey, updatedAt: new Date() })
+        .where(eq(diktatMateri.id, id));
+      if (current.status === "published") {
+        await recordOfflineChange(tx, { kind: "diktat", courseId: current.courseId, resourceId: id, action: "upsert" });
+      }
+      return null;
     });
+    if (conflict) {
+      await storage.delete(objectKey).catch(() => {});
+      return NextResponse.json({ error: conflict }, { status: 409 });
+    }
 
     return NextResponse.json({
       ok: true,

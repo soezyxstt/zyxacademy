@@ -43,7 +43,7 @@ def git(*args, root=ROOT):
 class Snapshot:
     def __init__(self, revision=None, root=ROOT):
         self.root, self.revision = Path(root), revision
-        self._text, self._edges = {}, {}
+        self._text, self._edges, self._cat_file = {}, {}, None
         if revision:
             data = git('ls-tree', '-r', '-z', '--name-only', revision, root=self.root)
         else:
@@ -52,13 +52,45 @@ class Snapshot:
         if not revision:
             self.files = {f for f in self.files if (self.root / f).is_file()}
 
+    def _read_git(self, path):
+        if self._cat_file is None or self._cat_file.poll() is not None:
+            self._cat_file = subprocess.Popen(
+                ['git', 'cat-file', '--batch'],
+                cwd=self.root,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+            )
+        self._cat_file.stdin.write(f'{self.revision}:{path}\n'.encode())
+        self._cat_file.stdin.flush()
+        header = self._cat_file.stdout.readline().decode(errors='replace').strip()
+        parts = header.split()
+        if len(parts) < 3 or parts[1] == 'missing':
+            return ''
+        size = int(parts[2])
+        payload = self._cat_file.stdout.read(size)
+        self._cat_file.stdout.read(1)  # trailing LF
+        return payload.decode(errors='replace')
+
+    def __del__(self):
+        proc = getattr(self, '_cat_file', None)
+        if proc is not None:
+            try:
+                if proc.stdin and not proc.stdin.closed:
+                    proc.stdin.close()
+                if proc.stdout and not proc.stdout.closed:
+                    proc.stdout.close()
+                if proc.poll() is None:
+                    proc.wait(timeout=2)
+            except Exception:
+                proc.kill()
+
     def read(self, path):
         if path in self._text:
             return self._text[path]
         if path not in self.files:
             return ''
         if self.revision:
-            text = git('show', f'{self.revision}:{path}', root=self.root).decode(errors='replace')
+            text = self._read_git(path)
         else:
             text = (self.root / path).read_text(errors='replace')
         self._text[path] = text
@@ -128,7 +160,7 @@ def scope_paths(snapshot):
     # Keep lib/ conservative: server actions may discover modules dynamically.
     # Other workers are excluded unless explicitly fingerprinted or imported.
     web = snapshot.under('app/', 'components/', 'lib/', 'hooks/', 'i18n/', 'messages/', 'public/', 'styles/', 'types/', 'docs/')
-    web |= snapshot.closure(web | {'scripts/build-authoring-skills.ts', 'scripts/authoring/prepare-web-verification.ts'})
+    web |= snapshot.closure(web | {'scripts/prebuild.ts', 'scripts/build-authoring-skills.ts', 'scripts/authoring/prepare-web-verification.ts'})
     web |= runtime | snapshot.under('lib/authoring/playbooks/')
     web |= {f for f in snapshot.files if '/' not in f and PurePosixPath(f).suffix in CODE}
     web |= LOCKS | {'tsconfig.json', 'authoring-skills.lock.json', 'vercel.json', 'AGENTS.md'}
@@ -199,6 +231,7 @@ def plan(changed, head, base=None, force=False):
         result.update(dict.fromkeys(SCOPES, True))
     selected = []
     v4_tests = {'tests/contracts/product-v4-runtime-binding.test.ts', 'tests/contracts/product-v4-verification.test.ts'}
+    postgres_migration_changed = any(p.startswith('drizzle-postgres/') for p in changed)
     # Select all Bun tests whose literal dependency closure is affected. Removed
     # files are considered through the base closure; only surviving tests run.
     for test in sorted(head.under('tests/')):
@@ -207,7 +240,9 @@ def plan(changed, head, base=None, force=False):
         if '@playwright/test' in head.read(test):
             continue
         dependencies = head.closure({test}) | (base.closure({test}) if base else set())
-        if broad or changed & dependencies or (result['v4'] and test in v4_tests):
+        if (broad or changed & dependencies
+                or (result['v4'] and test in v4_tests)
+                or (postgres_migration_changed and test == 'tests/contracts/offline-server-sync.test.ts')):
             selected.append(test)
     structured_inputs = set()
     for snapshot in (head, base):
@@ -235,7 +270,7 @@ def plan(changed, head, base=None, force=False):
     if broad or 'tsconfig.test.json' in changed:
         compiler_tests = {p for p in head.under('tests/') if PurePosixPath(p).suffix in CODE}
     result['compiler_tests'] = sorted(compiler_tests & head.files)
-    result['lint_all'] = broad or 'eslint.config.mjs' in changed
+    result['lint_all'] = broad or '.oxlintrc.json' in changed
     result['lint_files'] = sorted(p for p in changed & head.files if PurePosixPath(p).suffix in CODE
                                   and not p.startswith(('tests/', 'workers/', 'plugins/', 'android/')))
     worker_tests = []

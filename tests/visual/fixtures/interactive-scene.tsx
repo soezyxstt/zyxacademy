@@ -10,13 +10,15 @@ import ui from "@/messages/id/ui.json";
 import { ProductFormativeCheck } from "@/components/course/product-learning-blocks";
 import { QuizPlayer } from "@/components/course/quiz-player";
 import { visualSpecSchema } from "@/lib/materials/visual-contract";
-import { drag, embed, machine, motion, singular } from "./interactive-scene-data";
+import { drag, embed, machine, motion, singular, spacedScene } from "./interactive-scene-data";
+import "katex/dist/katex.min.css";
 
 const parsed = visualSpecSchema.parse(machine("structured", "Diagram artikel terstruktur"));
 const bad = { ...machine("unsafe", "Ditolak"), html: "<script>window.fixtureExecuted=true</script>" };
 const badShape = { ...machine("unsafe_shape", "Ditolak juga"), shapes: [{ type: "circle", cx: 0, cy: 0, r: 2, onClick: "alert(1)" }] };
 const transport = { submit: async () => {} };
 function App() {
+  if (location.pathname === "/smoke") return <main className="p-4"><MarkdownRenderer content={embed(spacedScene)} /></main>;
   return <main className="mx-auto max-w-4xl min-w-0 space-y-8 p-4 text-foreground">
     <section data-fixture="article"><h1>Artikel</h1><MarkdownRenderer content={`Hubungan $n^2$ terlihat pada diagram.\n\n${embed(machine("article", "Diagram artikel"))}`} /></section>
     <section data-fixture="structured"><h2>Artikel terstruktur</h2><ArticleParts parts={[{ id: "structured-part", kind: "visual_ref", visualId: "structured" }]} visuals={[parsed]} /></section>
@@ -28,4 +30,4 @@ function App() {
     <section data-fixture="invalid"><h2>Data tidak sah</h2><MarkdownRenderer content={`Teks sebelum visual.\n\n${embed(bad)}\n\n${embed(badShape)}\n\nTeks setelah visual.`} /></section>
   </main>;
 }
-createRoot(document.getElementById("root")!).render(<QueryClientProvider client={new QueryClient()}><NextIntlClientProvider locale="id" timeZone="UTC" messages={{ learning, studentCourse, ui }}><App /></NextIntlClientProvider></QueryClientProvider>);
+createRoot(document.getElementById("root")!).render(<QueryClientProvider client={new QueryClient()}><NextIntlClientProvider locale={document.documentElement.lang} timeZone="UTC" messages={{ learning, studentCourse, ui }}><App /></NextIntlClientProvider></QueryClientProvider>);

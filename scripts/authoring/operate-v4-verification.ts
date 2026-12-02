@@ -1,4 +1,5 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
+import { isLearningImport } from "@/lib/materials/article-v5";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { buildProductVerificationKey } from "@/lib/storage/keys";
@@ -54,6 +55,8 @@ async function main() {
   if (purpose !== "logic" && purpose !== "pdf") throw new Error("V4_OPERATION_PURPOSE_INVALID");
   if (!["inspect", "retry", "evidence", "cancel"].includes(action ?? "")) throw new Error("V4_OPERATION_INVALID");
   const target = assertV4OperationTarget(process.env);
+  const listDrafts = action === "inspect" && !revision;
+  if (!listDrafts && !/^[a-f0-9]{64}$/.test(revision)) throw new Error("V4_OPERATION_EXACT_REVISION_REQUIRED");
   console.log(JSON.stringify({ ...target, action, purpose }));
   const [{ db }, { courses, imporBundle }, { getProductV4VerificationReadiness, requestProductV4Verification, cancelProductV4VerificationJob }, { parseStagedProductBundle }, { storage }, { latestProductV4StagingAudit }] = await Promise.all([
     import("@/db"),
@@ -63,13 +66,20 @@ async function main() {
     import("@/lib/storage"),
     import("@/lib/bundle/product-v4-staging-identity"),
   ]);
-  const rows = await db.select({ row: imporBundle, course: courses.title }).from(imporBundle).leftJoin(courses, eq(courses.id, imporBundle.courseId)).where(and(eq(imporBundle.bundleType, "product"), eq(imporBundle.version, 4), eq(imporBundle.status, "draft")));
+  const candidates = await db.select({ row: imporBundle, course: courses.title }).from(imporBundle)
+    .leftJoin(courses, eq(courses.id, imporBundle.courseId)).where(and(
+      eq(imporBundle.bundleType, "product"),
+      inArray(imporBundle.version, [4, 5]),
+      eq(imporBundle.status, "draft"),
+      listDrafts ? undefined : eq(imporBundle.checksum, revision),
+    ));
+  // V5 standalone solution collections use the same outer version number.
+  const rows = candidates.filter(({ row }) => isLearningImport(row));
   const refKey = purpose === "pdf" ? "productV4PdfGeneration" : "productV4Verification";
-  if (action === "inspect" && !revision) {
+  if (listDrafts) {
     for (const { row, course } of rows) console.log(JSON.stringify({ course, title: row.validationReport.bundleTitle, revision: row.checksum, status: row.status, purpose, hasVerification: Boolean(row.validationReport[refKey]) }));
     return;
   }
-  if (!/^[a-f0-9]{64}$/.test(revision)) throw new Error("V4_OPERATION_EXACT_REVISION_REQUIRED");
   const matches = rows.filter(({ row }) => row.checksum === revision);
   if (matches.length !== 1) throw new Error("V4_OPERATION_REVISION_NOT_UNIQUE_OR_NOT_DRAFT");
   const { row, course } = matches[0];

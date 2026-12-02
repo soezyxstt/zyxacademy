@@ -5,7 +5,7 @@ import { FollowupSchema } from "@/lib/zyra/followups";
 import { ZyraImageResponseFieldsSchema } from "@/lib/zyra/images/contracts";
 
 export const PEDAGOGY_VERSION = "zyra-pedagogy-v3";
-export const PEDAGOGY_PROMPT_VERSION = "3.4.0";
+export const PEDAGOGY_PROMPT_VERSION = "3.5.0";
 export const PEDAGOGY_POLICY_VERSION = "3.1.0";
 export const PEDAGOGY_RESPONSE_SCHEMA_VERSION = "3.1.0";
 

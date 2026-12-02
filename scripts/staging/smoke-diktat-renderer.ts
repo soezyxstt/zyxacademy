@@ -1,20 +1,19 @@
 import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { diktatRendererConfig } from "@/lib/compute/diktat-renderer-config";
 import { renderProductDiktatPdf } from "@/lib/bundle/product-diktat-pdf";
 import { inspectProductDiktatPdf } from "@/lib/compute/product-diktat-inspector";
 
 
 async function main() {
   console.log("=== Smoke Test: Zyx Diktat Renderer (Staging) ===");
-  const url = process.env.DIKTAT_RENDERER_URL;
-  console.log(`Target URL: ${url}`);
-
-  if (!url || !process.env.DIKTAT_RENDERER_SECRET) {
-    throw new Error("DIKTAT_RENDERER_URL atau DIKTAT_RENDERER_SECRET belum disetel di .env.staging");
-  }
+  const renderer = diktatRendererConfig();
+  if (!renderer) throw new Error("Konfigurasi renderer PDF staging belum lengkap.");
+  const url = new URL(renderer.url).origin;
 
   // 1. Healthcheck
-  const healthRes = await fetch(`${url}/health`);
+  const healthRes = await fetch(new URL("/health", url), { signal: AbortSignal.timeout(30_000) });
+  if (!healthRes.ok) throw new Error(`PDF renderer health failed: ${healthRes.status}`);
   const healthBody = await healthRes.json();
   console.log(`GET /health: ${healthRes.status}`, healthBody);
 
@@ -35,12 +34,11 @@ async function main() {
 </head>
 <body>
   <h1>Uji Staging Zyx Diktat Renderer</h1>
-  <p>Dokumen ini dirender langsung oleh Cloudflare Browser Run Quick Actions di environment staging.</p>
+  <p>Dokumen ini dirender langsung oleh Chromium di environment staging.</p>
   <div class="box">
     <h3>Informasi Uji Coba</h3>
-    <p><strong>Target Worker:</strong> ${url}</p>
+    <p><strong>Target:</strong> ${url}</p>
     <p><strong>Timestamp:</strong> ${new Date().toISOString()}</p>
-    <p><strong>Mesin Render:</strong> Cloudflare Managed Chromium (Stateless Quick Action)</p>
   </div>
 </body>
 </html>`;

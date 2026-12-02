@@ -43,6 +43,8 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useTutor } from "@/components/course/tutor-drawer";
+import { ZyraLauncher } from "@/components/course/zyra-launcher";
+import { useReaderToc } from "@/hooks/use-reader-toc";
 import { isZyraSelectionAskEnabled } from "@/lib/zyra/murid";
 import { extractZyraSelection, type ZyraSelectionContext } from "@/lib/zyra/selection-serializer";
 import { ZyraSelectionToolbar } from "@/components/course/zyra-selection-toolbar";
@@ -59,6 +61,7 @@ import { InteractiveDocumentArticle } from "@/components/course/interactive-docu
 import { formatReaderTocTitle } from "@/lib/materials/reader-toc";
 import { isLearnerReaderMode, type MaterialReaderMode } from "@/lib/materials/reader-mode";
 import { useTranslations } from "@/lib/i18n/client";
+import { hasDisplayedSectionCompletion } from "@/lib/articles/progress-contract";
 import { useArticleReadingProgress } from "@/hooks/use-article-reading-progress";
 import { useQueryAccountCurrent } from "@/hooks/use-query-account";
 import { OfflineReadingActions, useOfflineReadingActions } from "@/components/offline/offline-reading-actions";
@@ -169,7 +172,8 @@ function StructuredArticleReaderContent({
   }, [article.sections, activeSectionSlug, requestedSlug, article.progress?.lastSectionSlug]);
 
   // TOC sidebar & mobile sheet states
-  const [internalTocOpen, setInternalTocOpen] = useState(true);
+  const { isOpen: isTutorOpen } = useTutor();
+  const [internalTocOpen, setInternalTocOpen] = useReaderToc(isTutorOpen);
   const [internalMobileSheetOpen, setInternalMobileSheetOpen] = useState(false);
 
   const isTocOpen = controlledTocOpen !== undefined ? controlledTocOpen : internalTocOpen;
@@ -263,7 +267,7 @@ function StructuredArticleReaderContent({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isFocusMode, exitFocusMode]);
 
-  const { sectionProgressMap, contentContainerRef, completeRemaining } = useArticleReadingProgress({
+  const { sectionProgressMap, contentContainerRef, completeRemaining, history, hydrated } = useArticleReadingProgress({
     article,
     studentId,
     courseId: course?.id,
@@ -271,8 +275,21 @@ function StructuredArticleReaderContent({
     enabled: learnerMode && !adapter,
   });
 
+  const historyResume = useRef<string | null>(null);
+  useEffect(() => {
+    if (!hydrated || !history || requestedSlug || historyResume.current === article.id) return;
+    historyResume.current = article.id;
+    const active = article.sections.find(section => section.slug === activeSectionSlugRef.current);
+    if (!active || !hasDisplayedSectionCompletion(sectionProgressMap[active.id], history.sections[active.id])) return;
+    const outstanding = article.sections.find(section => !hasDisplayedSectionCompletion(sectionProgressMap[section.id], history.sections[section.id]));
+    if (!outstanding) return;
+    setActiveSectionSlug(outstanding.slug);
+    window.requestAnimationFrame(() => {
+      document.getElementById(`section-${outstanding.slug}`)?.scrollIntoView({ behavior: "auto", block: "start" });
+    });
+  }, [article.id, article.sections, history, hydrated, requestedSlug, sectionProgressMap]);
+
   // Zyra selection hooks & state
-  const { isOpen: isTutorOpen } = useTutor();
   const selectionAskEnabled = isZyraSelectionAskEnabled();
   const [inlineThreads, setInlineThreads] = useState<Record<string, { quote: InlineZyraQuote; request: InlineZyraRequest; open: boolean }>>({});
   const [selectionContext, setSelectionContext] = useState<ZyraSelectionContext | null>(null);
@@ -319,21 +336,6 @@ function StructuredArticleReaderContent({
       document.removeEventListener("selectionchange", handleSelectionChange);
     };
   }, [learnerMode, selectionAskEnabled, isMobileSelection, isTutorOpen, article.title, contentContainerRef]);
-
-  // Auto-collapse TOC ("BAB INI") on laptop screens when Zyra panel opens
-  const tocWasOpenBeforeTutorRef = useRef<boolean | null>(null);
-  useEffect(() => {
-    if (isTutorOpen) {
-      const isConstrained = typeof window !== "undefined" && window.innerWidth < 1440;
-      if (isConstrained && internalTocOpen) {
-        tocWasOpenBeforeTutorRef.current = true;
-        setInternalTocOpen(false);
-      }
-    } else if (tocWasOpenBeforeTutorRef.current) {
-      setInternalTocOpen(true);
-      tocWasOpenBeforeTutorRef.current = null;
-    }
-  }, [isTutorOpen, internalTocOpen]);
 
   // Smooth scroll to section
   const navigateToSection = useCallback(
@@ -678,9 +680,9 @@ function StructuredArticleReaderContent({
     if (adapter?.completed) return article.sections.length;
     return article.sections.filter((s) => {
       const p = sectionProgressMap[s.id];
-      return p?.completed || (p?.maxReadPercent ?? 0) >= 90;
+      return hasDisplayedSectionCompletion(p, history?.sections[s.id]);
     }).length;
-  }, [article.sections, sectionProgressMap, adapter?.completed]);
+  }, [article.sections, sectionProgressMap, history, adapter?.completed]);
 
   const overallPercent = Math.min(100, Math.round((completedCount / totalSections) * 100));
 
@@ -693,14 +695,14 @@ function StructuredArticleReaderContent({
   };
 
   const handleNextMaterial = () => {
-    completeRemaining();
+    if (!history) completeRemaining();
     if (nextMaterial?.href) {
       router.push(nextMaterial.href);
     }
   };
 
   const handlePrevMaterial = () => {
-    completeRemaining();
+    if (!history) completeRemaining();
     if (prevMaterial?.href) {
       router.push(prevMaterial.href);
     }
@@ -775,7 +777,7 @@ function StructuredArticleReaderContent({
               {article.sections.map((section) => {
                 const isCurrent = activeSectionSlug === section.slug;
                 const prog = sectionProgressMap[section.id];
-                const isDone = adapter ? adapter.completed : prog?.completed || (prog?.maxReadPercent ?? 0) >= 90;
+                const isDone = adapter ? adapter.completed : hasDisplayedSectionCompletion(prog,history?.sections[section.id]);
                 const checks = section.blocks.filter(block => block.formativeCheck);
                 const checkpointsDone = checks.length > 0 && checks.every(block => checkpointResults[block.id]);
                 const subheadings = section.blocks.filter(block => block.blockType === "worked_example" || block.formativeCheck || block.parts?.some(part => part.kind === "worked_example" || part.kind === "coding_exercise")).map(block => ({ block, title: getBlockTitle(block, section.title, t) })).filter(item => item.title);
@@ -845,7 +847,7 @@ function StructuredArticleReaderContent({
       {learnerMode &&
         (isFocusMode ? (
           <header ref={headerRef} className="sticky top-0 z-30 border-b border-border/80 bg-background/95 backdrop-blur-sm">
-            <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
+            <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-3 px-4 py-2 sm:px-8 lg:px-10">
               <div className="flex items-center gap-2.5 min-w-0">
                 <span className="rounded-md bg-primary/10 px-2 py-0.5 text-body-2xs font-semibold text-primary uppercase tracking-wider shrink-0">
                   {t(isV4 ? "articleReader.readingFocus" : "articleReader.focusMode")}
@@ -953,7 +955,7 @@ function StructuredArticleReaderContent({
               </div>
             ) : (
             <TooltipProvider delayDuration={150}>
-              <div className="editorial-reader-shell mx-auto flex w-full items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
+              <div className="reader-header-row flex w-full items-center justify-between gap-3 py-2" data-reader-toc-open={isTocOpen || undefined}>
                 {/* Left: Chapter Title or Sticky Section Context */}
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="min-w-0">
@@ -986,6 +988,8 @@ function StructuredArticleReaderContent({
                   >
                     <Search className="size-4" aria-hidden />
                   </Button>
+
+                  <ZyraLauncher variant="reader-header" />
 
                   {/* Focus Mode Trigger (desktop only, icon with tooltip) */}
                   <Tooltip>
@@ -1080,15 +1084,15 @@ function StructuredArticleReaderContent({
       </Sheet>
 
       {/* Main Layout Body */}
-      <div className={cn("mx-auto flex w-full flex-1", isFocusMode ? "max-w-3xl" : "editorial-reader-shell")}>
+      <div className="flex w-full flex-1">
         {/* Main reading content */}
-        <main className="flex-1 min-w-0 px-3.5 sm:px-6 lg:px-8 pt-3.5 sm:pt-6 pb-28 sm:pb-32">
+        <main className="min-w-0 flex-1 pt-3.5 pb-28 sm:pt-6 sm:pb-32">
           {article.sections.length > 0 ? (
             <div
               ref={contentContainerRef}
               id="article-reading-content"
               className={cn(
-                "article-editorial editorial-reading-measure",
+                "article-editorial mx-auto w-full max-w-4xl px-4 sm:px-8 lg:px-10",
                 isV4 && isFocusMode && String.raw`[&_[data-article-exercise]]:hidden [&_[data-part-kind=coding\_exercise]]:hidden`,
                 temporaryHighlight && "ring-2 ring-status-warning/60 ring-offset-4 ring-offset-background",
               )}
@@ -1099,11 +1103,17 @@ function StructuredArticleReaderContent({
                 </div>
               ) : null}
 
+              {history && <aside className="mb-6 rounded-lg border border-border px-4 py-3 text-body-sm text-muted-foreground" aria-label={t("articleReader.previousEditionTitle")}>
+                <p className="font-medium text-foreground">{t("articleReader.previousEditionTitle")}</p>
+                <p>{t("articleReader.previousEditionSummary", { count: history.completedSections, unchanged: history.unchangedCompletedSections })}</p>
+                {history.retiredSections?.length ? <details className="mt-2">
+                  <summary>{t("articleReader.previousEditionRetired")}</summary>
+                  <ul className="list-disc pl-5">{history.retiredSections.map(row=><li key={row.key}>{row.title} ({row.maxReadPercent}%)</li>)}</ul>
+                </details> : null}
+              </aside>}
               {article.sections.map((sec) => {
-                const isSecDone = Boolean(
-                  sectionProgressMap[sec.id]?.completed ||
-                  (sectionProgressMap[sec.id]?.maxReadPercent ?? 0) >= 90
-                );
+                const earlier = history?.sections[sec.id];
+                const isSecDone = hasDisplayedSectionCompletion(sectionProgressMap[sec.id], earlier);
                 return (
                   <article
                     key={sec.id}
@@ -1111,6 +1121,9 @@ function StructuredArticleReaderContent({
                     data-section-slug={sec.slug}
                     className="scroll-mt-16 space-y-3.5 sm:space-y-6 [&+article]:mt-7 [&+article]:border-t [&+article]:border-border/40 [&+article]:pt-4 md:[&+article]:mt-14 md:[&+article]:pt-5"
                   >
+                    {earlier?.completed && <p className="text-body-sm text-muted-foreground">
+                      {t(earlier.relation === "unchanged" ? "articleReader.previousEditionUnchanged" : "articleReader.previousEditionChanged")}
+                    </p>}
                     <StructuredArticleSectionContent
                       section={sec}
                       articleId={article.id}
@@ -1193,7 +1206,7 @@ function StructuredArticleReaderContent({
                       variant={learnerMode && (backHref || course?.id) ? "outline" : "default"}
                       size="default"
                       onClick={handleFinishArticle}
-                      disabled={adapter ? (!adapter.ready || adapter.completed) : overallPercent >= 100}
+                      disabled={adapter ? (!adapter.ready || adapter.completed) : (!hydrated || overallPercent >= 100)}
                       className="rounded-lg font-semibold gap-1.5"
                     >
                       <CheckCircle2 className="size-4" />
@@ -1207,7 +1220,7 @@ function StructuredArticleReaderContent({
               </div>
             </div>
           ) : (
-            <div className="max-w-[68ch] mx-auto text-center py-16 space-y-4">
+            <div className="max-w-[68ch] mx-auto text-center px-4 py-16 space-y-4">
               <BookOpen className="size-12 text-muted-foreground mx-auto" />
               <h2 className="text-body-lg font-bold">{t("articleReader.noSectionContent")}</h2>
               <p className="text-body-sm text-muted-foreground">
@@ -1267,7 +1280,7 @@ function StructuredArticleReaderContent({
               variant="default"
               size="sm"
               onClick={handleFinishArticle}
-              disabled={adapter ? !adapter.ready || adapter.completed : overallPercent >= 100}
+              disabled={adapter ? !adapter.ready || adapter.completed : (!hydrated || overallPercent >= 100)}
               className="min-h-10 gap-1.5 rounded-lg text-body-sm font-semibold"
             >
               <CheckCircle2 className="size-4" aria-hidden />

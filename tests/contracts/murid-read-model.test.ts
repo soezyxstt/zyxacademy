@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test";
-import { adapterForMuridPath, MURID_ROUTE_ADAPTERS } from "@/lib/murid/compatibility";
 import {
   comparePkaParity,
   preserveHistoricalAttemptSnapshot,
@@ -46,11 +45,5 @@ describe("Plan 015 murid read model", () => {
     const before = { stage: 1, score: 72, snapshot: [{ id: "q-1" }] };
     expect(comparePkaParity(before, { ...before })).toMatchObject({ equal: true });
     expect(comparePkaParity(before, { ...before, score: 71 }).equal).toBe(false);
-  });
-
-  it("documents old route ownership and removal conditions", () => {
-    expect(MURID_ROUTE_ADAPTERS.length).toBeGreaterThanOrEqual(3);
-    expect(adapterForMuridPath("/api/student/today")?.newPath).toBe("/api/murid/today");
-    expect(adapterForMuridPath("/murid")?.owner).toBe("murid-route-group");
   });
 });

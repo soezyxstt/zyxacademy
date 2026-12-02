@@ -27,7 +27,7 @@ const noopModules: Record<string, string> = {
  '@/lib/question-images': 'export async function offloadQuestionItemImages(q){return q}; export async function offloadBase64ImagesToR2(q){return q}',
  '@/lib/vector-sync-dispatch': 'export async function dispatchVectorSync(){}',
  '@/lib/learning-events': 'export async function recordLearningEvents(){}',
- '@/lib/inngest': 'export const inngest={send:async()=>({})}',
+ '@/jobs/client': 'export const inngest={send:async()=>({})}',
  '@/lib/recommendation-service': 'export async function markRecommendationDone(){}; export async function buildPlanForConcepts(){return []}',
  '@/lib/option-stats': 'export async function recordQuestionOptionStats(){}',
  '@/lib/remediation': 'export async function buildRemediation(){return null}',

@@ -407,7 +407,7 @@ export async function generateExamIntelligence(
  let examPatterns: ExamPattern[] = [];
  let quickMethods: QuickMethod[] = [];
 
- if (process.env.FEATURE_DIKTAT_AI === "1") {
+ if (process.env.CF_AI_GATEWAY_URL && process.env.CF_AI_GATEWAY_TOKEN) {
  console.log("[diktat-exam-intelligence] generateExamPatterns (AI)");
  [examPatterns, quickMethods] = await Promise.all([
  generateExamPatternsAI(structure.chapters).catch(err => {

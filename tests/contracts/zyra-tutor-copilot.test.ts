@@ -2,9 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { isZyraProposalFeatureEnabled, validateZyraProposalDraft } from "@/lib/zyra/proposals";
 
 describe("Zyra tutor copilot", () => {
-  test("is independently flaggable", () => {
-    expect(isZyraProposalFeatureEnabled("tutor", { FEATURE_ZYRA_TUTOR_COPILOT_V1: "1" })).toBe(true);
-    expect(isZyraProposalFeatureEnabled("tutor", { FEATURE_ZYRA_TUTOR_COPILOT_V1: "0" })).toBe(false);
+  test("is always enabled", () => {
+    expect(isZyraProposalFeatureEnabled("tutor")).toBe(true);
   });
   test("does not allow tutor proposals without course scope", () => {
     const result = validateZyraProposalDraft({

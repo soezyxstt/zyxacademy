@@ -7,7 +7,7 @@ Object.assign(process.env, { ZYX_COMPUTE_RUNTIME: "neon" });
 for (const name of ["COMPUTE_SERVICE_SECRET", "ZYX_COMPUTE_BUILD_RUNTIME"]) {
   if (!process.env[name]) throw new Error(`NEON_COMPUTE_ENV_REQUIRED:${name}`);
 }
-const rawOrigin = process.env.WORKER_ORIGIN || process.env.INNGEST_SERVE_ORIGIN;
+const rawOrigin = process.env.WORKER_ORIGIN;
 if (!rawOrigin) throw new Error("NEON_COMPUTE_ENV_REQUIRED:WORKER_ORIGIN");
 const origin = new URL(rawOrigin);
 if (origin.protocol !== "https:" || origin.username || origin.password || origin.search || origin.hash || origin.pathname !== "/") throw new Error("NEON_COMPUTE_ORIGIN_INVALID");

@@ -3,7 +3,8 @@ from pathlib import Path, PurePosixPath
 import re
 import unittest
 
-from prepare_worker_runtime import CI_KEYS, TARGETS, prepare_worker_runtime
+from cloud_run_runtime import ALIASES, RUNTIME_KEYS
+from prepare_worker_runtime import CI_KEYS, EXPO_IOS_APNS_KEYS, SECRET_ENV_PREFIX, TARGETS, prepare_worker_runtime
 from test_prepare_worker_runtime import fixture
 
 
@@ -74,12 +75,35 @@ class DeployEnvFilterTest(unittest.TestCase):
         workflow = (WORKFLOWS / "deploy-neon-worker.yml").read_text()
         self.assertIn("environment: ${{ inputs.environment }}", job(workflow, "deploy"))
         self.assertIn("GITHUB_ENVIRONMENT_NAME: ${{ inputs.environment }}", workflow)
-        self.assertIn("GITHUB_RUNTIME_SECRETS: ${{ toJSON(secrets) }}", workflow)
         self.assertIn("GITHUB_RUNTIME_VARS: ${{ toJSON(vars) }}", workflow)
-        self.assertIn("prepare_worker_runtime.py artifacts/neon-worker/.env.runtime.json", workflow)
+        self.assertIn("prepare_worker_runtime.py artifacts/neon-worker/.env.runtime.json --explicit-secrets", workflow)
         self.assertLess(workflow.index('smoke-worker.ts "$COMPUTE_ENVIRONMENT" --preflight'),
                         workflow.index('sync-worker.mjs "$COMPUTE_ENVIRONMENT"'))
         self.assertNotIn("deno run", workflow)
+
+    def test_reusable_workflow_maps_each_secret_to_its_consumer(self):
+        workflow = (WORKFLOWS / "deploy-neon-worker.yml").read_text()
+        self.assertNotIn("toJSON(secrets)", workflow)
+        self.assertNotIn("GITHUB_RUNTIME_SECRETS", workflow)
+        preparation = workflow.split("- name: Prepare verified environment configuration", 1)[1].split("- name:", 1)[0]
+        deploy = workflow.split("- name: Deploy to the verified Neon branch", 1)[1].split("- name:", 1)[0]
+        references = re.findall(r"secrets\.([A-Z0-9_]+)", workflow)
+        mappings = re.findall(rf"^\s+{SECRET_ENV_PREFIX}([A-Z0-9_]+): .*\bsecrets\.([A-Z0-9_]+)",
+                              preparation, re.MULTILINE)
+        self.assertTrue(all(env_name == secret_name for env_name, secret_name in mappings), mappings)
+        runtime_names = {name for name, _ in mappings}
+        self.assertFalse(runtime_names & CI_KEYS)
+        self.assertNotIn("DIKTAT_RENDERER_SECRET", references)
+        accepted = RUNTIME_KEYS | set(ALIASES.values()) | set(EXPO_IOS_APNS_KEYS) | {"BACKGROUND_VECTORIZE_SHARED_SECRET"}
+        self.assertLessEqual({name for name in runtime_names if not name.startswith("FEATURE_")}, accepted)
+        self.assertCountEqual(references, [*runtime_names, "NEON_API_KEY"])
+        self.assertIn("NEON_API_KEY: ${{ secrets.NEON_API_KEY }}", deploy)
+        self.assertLessEqual({
+            "DATABASE_URL", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "BETTER_AUTH_SECRET",
+            "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "RESEND_API_KEY", "COMPUTE_SERVICE_SECRET",
+            "INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY", "CF_ACCOUNT_ID",
+            "CF_API_TOKEN", "FLY_BROWSER_SECRET", "BACKGROUND_VECTORIZE_SHARED_SECRET",
+        }, runtime_names)
 
     def test_uploaded_artifacts_are_an_explicit_safe_report_allowlist(self):
         workflow = (WORKFLOWS / "deploy-neon-worker.yml").read_text()

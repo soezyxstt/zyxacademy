@@ -6,7 +6,7 @@ description: Menyusun atau merevisi soal zyx_original untuk gap bank soal, denga
 # Soal original Zyx melalui MCP
 
 <!-- BEGIN:environment-connection -->
-Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.5.10"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
+Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.7.1"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
 
 Panggil nama tool dari `tools/list`. Nama bertitik di skill ini merujuk ke operasi; nama panggilan biasanya mengganti titik dengan `_`, seperti `admin_environment`. Pengecualian: `authoring.get_solution_collection_review_context` memakai `authoring_solution_review_context`. Pertahankan nama bertitik pada argumen `operation` serta identitas konfirmasi dan receipt.
 <!-- END:environment-connection -->
@@ -17,7 +17,7 @@ Jika tugas hanya membuat atau mengubah kuis/tryout modular dengan UI SDK, gunaka
 
 ## Mulai atau lanjutkan run
 
-1. Cocokkan identitas koneksi dengan target yang sudah ditetapkan pengguna. Sebelum authoring atau melanjutkan run, panggil `workflow.get_playbook` dengan `skill: "zyx-question-authoring-mcp"`, `stage: "quiz"`, `bootstrapProtocol: 1`, `pluginVersion: "0.5.10"`, dan `clientCapabilities` sesuai kemampuan host nyata. Jangan mengaku memiliki subagent atau renderer yang tidak tersedia.
+1. Cocokkan identitas koneksi dengan target yang sudah ditetapkan pengguna. Sebelum authoring atau melanjutkan run, panggil `workflow.get_playbook` dengan `skill: "zyx-question-authoring-mcp"`, `stage: "quiz"`, `bootstrapProtocol: 1`, `pluginVersion: "0.7.1"`, dan `clientCapabilities` sesuai kemampuan host nyata. Jangan mengaku memiliki subagent atau renderer yang tidak tersedia.
 2. Baca modul wajib `common/execution`, `quiz/workflow`, dan `quiz/quality`. Jika bootstrap gagal atau `compatibility.status` bernilai `incompatible`, hentikan authoring dan sampaikan `remediation`; jangan memakai aturan lama.
 3. Gunakan `catalog.list_courses` dan `catalog.list_chapters` untuk scope dari nama yang diberikan pengguna. Mulai `workflow.start` dengan `workflow: "quiz_bank"`, key scope dan `bootstrapToken`; baca `workflow.get_contract` dengan token run dan bootstrap. Jangan meminta ID internal atau membuat Source Pack baru jika tugas tidak memerlukannya.
 4. Saat kontrak/playbook berubah, ambil bootstrap baru lalu panggil `workflow.get_contract` dengan run lama. Pakai replacement `runToken` yang dikembalikan dan validasi ulang. Ikuti petunjuk server untuk run kedaluwarsa atau legacy; jangan diam-diam mengubah scope atau membuat identitas soal baru.
@@ -45,7 +45,7 @@ Validasi/submission soal tidak menerbitkan soal original. Laporkan ID dan status
 
 Jika menyusun pembahasan baru, ikuti [cakupan visual dan review hasil render](../zyx-product-bundle-mcp/SKILL.md#cakupan-visual-dan-review-hasil-render): gambar asli soal bukan pengganti visual penalaran, dan visual penting muncul tepat pada langkah yang memakainya. Verifikasi field visual terhadap schema live seperti di atas.
 
-Baca `outputs.quizDraft.visualAuthoring` dan schema visual berpinned checksum hanya bila perlu visual. Gunakan data bertipe dalam `zyx-visual`; simpan jawaban dan keadaan khusus solusi di pembahasan, bukan prompt atau opsi.
+Baca `outputs.quizDraft.visualAuthoring` dan schema visual berpinned checksum hanya bila perlu visual. Gunakan data bertipe dalam `zyx-visual` atau field modular yang diiklankan. Untuk visual ruang gunakan `scene_3d` dengan `defaultView: "3d"` dan `view2d` bermakna untuk tombol 3D/2D. Pilih 2D jika kedalaman tidak membantu. Lihat [visual-teknik](../visual-teknik/SKILL.md). Simpan jawaban dan seluruh keadaan khusus solusi di pembahasan, termasuk label, nilai awal, proyeksi dan fallback. Gunakan [bahasa-ajar](../bahasa-ajar/SKILL.md) untuk pembahasan tutor sebaya yang singkat dan terhubung dengan tindakan siswa. Artikel V5 dan Diktat V4 memakai [workflow Product](../zyx-product-bundle-mcp/SKILL.md).
 
 Untuk `interactive_document` baru atau berubah, kirim `visualAssets` pada validate, submit atau update: satu `{ path, sha256, bytes, base64 }` per HTML/PNG unik yang dirujuk. Pertahankan batas kontrak, jangan sisipkan byte di teks soal, dan jangan berbagi hash aset antara prompt/opsi dan pembahasan. Spec lama yang tetap terikat dapat memakai aset yang diverifikasi server. `scripts/authoring/package-interactive-document.ts` membantu kemasan lokal, bukan memberi persetujuan.
 

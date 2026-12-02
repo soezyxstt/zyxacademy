@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COSMETIC_CATALOG } from '../../lib/gamification/catalog';
 import { LEGACY_INDEX_BACKFILL_SQL, PROJECTION_BACKFILL_SQL } from '../staging/question-history-backfill-core';
-import { assertDefinitions, assertEnvironment, assertFiles, classifyJournal, FILES, parseArguments, planCatalog, type CosmeticRow, type Mode } from './cloud-run-migration-core';
+import { assertDefinitions, assertEnvironment, assertFiles, BASELINE, classifyJournal, FILES, parseArguments, planCatalog, type CosmeticRow, type Mode } from './cloud-run-migration-core';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const sha256 = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
@@ -172,6 +172,39 @@ async function inspectCompletedSchema(client: SqlClient, newTables: string[]) {
  if (assessmentAccess.rows[0]?.valid !== true) throw new Error('ASSESSMENT_DISCUSSION_SCHEMA_INVALID');
 }
 
+async function inspectUsernameSchema(client: SqlClient, complete: boolean) {
+ const result = await client.query(`/* production:username-schema */
+  select (
+   select count(*) = case when $1::boolean then 2 else 0 end
+    and coalesce(bool_and(data_type = 'text' and is_nullable = 'YES' and column_default is null
+     and is_identity = 'NO' and is_generated = 'NEVER'), true)
+   from information_schema.columns where table_schema = 'public' and table_name = 'user'
+    and column_name in ('username', 'display_username')
+  ) and (
+   select count(*) = case when $1::boolean then 1 else 0 end
+    and coalesce(bool_and(c.contype = 'u' and pg_get_constraintdef(c.oid) = 'UNIQUE (username)'
+     and c.convalidated and not c.condeferrable and coalesce(i.indisready and i.indisvalid, false)), true)
+   from pg_constraint c left join pg_index i on i.indexrelid = c.conindid
+   where c.conrelid = 'public."user"'::regclass and c.conname = 'user_username_unique'
+  ) as valid`, [complete]);
+ if (result.rows[0]?.valid !== true) throw new Error('USERNAME_CREDENTIALS_SCHEMA_INVALID');
+}
+
+async function inspectExamSchema(client: SqlClient) {
+ const pageLimit = "CHECK (((page_count IS NULL) OR ((page_count >= 1) AND (page_count <= CASE WHEN (print_profile = 'a4-exam-review-v1'::text) THEN 15 ELSE 4 END))))";
+ const result = await client.query(`/* production:exam-scope */
+  select (
+   select count(*) = 2 and bool_and(data_type = 'jsonb' and is_nullable = 'YES' and column_default is null)
+   from information_schema.columns where table_schema = 'public'
+    and table_name in ('artikel', 'diktat_materi') and column_name = 'exam_scope'
+  ) and exists (
+   select 1 from pg_constraint where conrelid = 'public.bukti_pdf_bundle'::regclass
+    and conname = 'bukti_pdf_bundle_page_count_check' and contype = 'c' and convalidated
+    and regexp_replace(pg_get_constraintdef(oid), '[[:space:]]+', ' ', 'g') = $1
+  ) as valid`, [pageLimit]);
+ if (result.rows[0]?.valid !== true) throw new Error('EXAM_DOCUMENT_SCOPE_SCHEMA_INVALID');
+}
+
 async function readCatalog(client: SqlClient) {
  const current = await client.query('select id, name, slot, price_lp, active from public.gamification_cosmetics');
  return planCatalog(current.rows as CosmeticRow[], COSMETIC_CATALOG);
@@ -188,7 +221,7 @@ export async function runMigration(client: SqlClient, mode: Mode, migrations: Mi
  assertFiles(migrations.map((m, idx) => ({ idx, when: m.when, tag: m.tag, version: '7', breakpoints: true })),
   migrations.map(m => sha256(m.sql)), migrations.map(m => `${m.tag}.sql`));
  if (migrations.some((m, i) => m.hash !== FILES[i][2])) throw new Error('UNEXPECTED_LOCAL_MIGRATION_CHAIN');
- const newTables = migrations.slice(9).flatMap(m => [...m.sql.matchAll(/CREATE TABLE (?:IF NOT EXISTS )?"([a-z_]+)"/g)].map(match => match[1]));
+ const newTables = migrations.slice(BASELINE.length).flatMap(m => [...m.sql.matchAll(/CREATE TABLE (?:IF NOT EXISTS )?"([a-z_]+)"/g)].map(match => match[1]));
  const journal = async () => (await client.query('select id, created_at, hash from drizzle.__drizzle_migrations order by created_at, id')).rows;
  let commitAttempted = false;
  await client.query(mode === 'check' ? 'begin isolation level repeatable read read only' : 'begin');
@@ -205,23 +238,27 @@ export async function runMigration(client: SqlClient, mode: Mode, migrations: Mi
   await client.query(`lock table drizzle.__drizzle_migrations${quoted.length ? ', ' + quoted.join(', ') : ''} in ${mode === 'check' ? 'access share' : 'access exclusive'} mode`);
   const before = await journal();
   const state = classifyJournal(before.map(row => ({ created_at: row.created_at, hash: row.hash })));
-  if (state === 'complete') {
+  const fromHistoricalBaseline = state === 'pending';
+  const complete = state === 'complete';
+  await inspectUsernameSchema(client, complete);
+  if (fromHistoricalBaseline) {
+   await inspectIndexes(client, false);
+   const partial = await client.query(`/* production:tables */ select relname as name from pg_class
+    where relnamespace='public'::regnamespace and relname=any($1::text[])`, [newTables]);
+   if (partial.rows.length) throw new Error('UNEXPECTED_PARTIAL_SCHEMA');
+  } else {
    await inspectCompletedSchema(client, newTables);
+   await inspectExamSchema(client);
    await assertReady(client);
+  }
+  const remaining = migrations.slice(before.length);
+  if (complete || mode === 'check') {
    commitAttempted = mode === 'apply';
-   await client.query(mode === 'apply' ? 'commit' : 'rollback');
-   return { state: 'already complete', mode, migrations: 0 };
+   await client.query(commitAttempted ? 'commit' : 'rollback');
+   return { state: complete ? 'already complete' : 'pending', mode, migrations: remaining.length };
   }
-  await inspectIndexes(client, false);
-  const partial = await client.query(`/* production:tables */ select relname as name from pg_class
-   where relnamespace='public'::regnamespace and relname=any($1::text[])`, [newTables]);
-  if (partial.rows.length) throw new Error('UNEXPECTED_PARTIAL_SCHEMA');
-  if (mode === 'check') {
-   await client.query('rollback');
-   return { state: 'pending', mode, migrations: migrations.length - 9 };
-  }
-  for (const [index, migration] of migrations.entries()) {
-   if (index < 9) continue;
+  for (const [offset, migration] of remaining.entries()) {
+   const index = before.length + offset;
    if (index === 35 || index === 36) {
     const prerequisites = await client.query(`/* production:prerequisites */ select
      to_regclass('public.gamification_profiles') is not null
@@ -239,23 +276,27 @@ export async function runMigration(client: SqlClient, mode: Mode, migrations: Mi
    }
    await client.query('insert into drizzle.__drizzle_migrations (hash, created_at) values ($1, $2)', [migration.hash, migration.when]);
   }
-  await inspectCompletedSchema(client, newTables);
-  const counts = await client.query(`/* production:cutover-counts */ select
-   (select count(*)::int from public.gamification_question_history_cutover) ready,
-   (select count(*)::int from public.gamification_question_exposure_projection) projections,
-   (select count(*)::int from public.gamification_question_exposure_observations) observations,
-   (select count(*)::int from public.gamification_question_legacy_index) legacy`);
-  if (!counts.rows[0] || ['ready', 'projections', 'observations', 'legacy'].some(key => counts.rows[0][key] !== 0)) throw new Error('UNEXPECTED_PARTIAL_CUTOVER');
-  await client.query(LEGACY_INDEX_BACKFILL_SQL);
-  await client.query(PROJECTION_BACKFILL_SQL);
-  const plan = await readCatalog(client);
-  for (const id of plan.retire) await client.query('update public.gamification_cosmetics set active=false where id=$1', [id]);
-  for (const item of plan.insert) await client.query('insert into public.gamification_cosmetics (id, name, slot, price_lp, active) values ($1, $2, $3, $4, $5)', [item.id, item.name, item.slot, item.priceLp, item.active]);
-  await client.query("insert into public.gamification_question_history_cutover (id, completed_at) values ('v1', clock_timestamp())");
-  await assertReady(client);
+  await inspectUsernameSchema(client, true);
+  if (fromHistoricalBaseline) {
+   await inspectCompletedSchema(client, newTables);
+   await inspectExamSchema(client);
+   const counts = await client.query(`/* production:cutover-counts */ select
+    (select count(*)::int from public.gamification_question_history_cutover) ready,
+    (select count(*)::int from public.gamification_question_exposure_projection) projections,
+    (select count(*)::int from public.gamification_question_exposure_observations) observations,
+    (select count(*)::int from public.gamification_question_legacy_index) legacy`);
+   if (!counts.rows[0] || ['ready', 'projections', 'observations', 'legacy'].some(key => counts.rows[0][key] !== 0)) throw new Error('UNEXPECTED_PARTIAL_CUTOVER');
+   await client.query(LEGACY_INDEX_BACKFILL_SQL);
+   await client.query(PROJECTION_BACKFILL_SQL);
+   const plan = await readCatalog(client);
+   for (const id of plan.retire) await client.query('update public.gamification_cosmetics set active=false where id=$1', [id]);
+   for (const item of plan.insert) await client.query('insert into public.gamification_cosmetics (id, name, slot, price_lp, active) values ($1, $2, $3, $4, $5)', [item.id, item.name, item.slot, item.priceLp, item.active]);
+   await client.query("insert into public.gamification_question_history_cutover (id, completed_at) values ('v1', clock_timestamp())");
+   await assertReady(client);
+  }
   const after = await journal();
   if (classifyJournal(after.map(row => ({ created_at: row.created_at, hash: row.hash }))) !== 'complete' ||
-      JSON.stringify(after.slice(0, 9)) !== JSON.stringify(before)) throw new Error('HISTORICAL_LEDGER_CHANGED');
+      JSON.stringify(after.slice(0, before.length)) !== JSON.stringify(before)) throw new Error('HISTORICAL_LEDGER_CHANGED');
   const summary = await client.query(`/* production:summary */ select
    (select count(*)::text from public.student_quiz_attempts) attempts,
    (select count(*)::text from public.gamification_question_exposure_projection) projections,
@@ -263,7 +304,7 @@ export async function runMigration(client: SqlClient, mode: Mode, migrations: Mi
    (select count(*)::text from public.gamification_cosmetics) cosmetics`);
   commitAttempted = mode === 'apply';
   await client.query(mode === 'rehearse' ? 'rollback' : 'commit');
-  return { state: mode === 'rehearse' ? 'rehearsed and rolled back' : 'applied', mode, migrations: migrations.length - 9, counts: summary.rows[0] };
+  return { state: mode === 'rehearse' ? 'rehearsed and rolled back' : 'applied', mode, migrations: remaining.length, counts: summary.rows[0] };
  } catch (error) {
   let rollbackFailed = false;
   try { await client.query('rollback'); } catch { rollbackFailed = true; }

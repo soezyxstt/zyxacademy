@@ -15,6 +15,7 @@ import { requestedScopes } from "@/lib/authoring/mcp-oauth";
 import {
   QUALITY_POLICY_VERSION,
   computePedagogyContentFingerprint,
+  type DiagnosticIssue,
   type PedagogicRubricItem,
 } from "@/lib/materials/quality-policy";
 import {
@@ -484,7 +485,7 @@ describe("PB-CP3 Authoring MCP Contract and Quality Parity", () => {
   });
 
   describe("workflow.get_contract validation", () => {
-    test("exposes complete product-bundle.v3 contract through workflowContract and MCP tool", async () => {
+    test("exposes the V5 Product default and V4 compatibility through workflowContract and MCP", async () => {
       const runToken = issueMcpRunToken({
         workflow: "idea_product",
         courseId: "course-cp3",
@@ -495,7 +496,8 @@ describe("PB-CP3 Authoring MCP Contract and Quality Parity", () => {
       expect(localContract.workflow.key).toBe("idea_product");
       const pbContract = localContract.outputs.productBundle;
       if (!pbContract) throw new Error("Expected product bundle contract");
-      expect(pbContract.schemaVersion).toBe("product-bundle.v4");
+      expect(pbContract.schemaVersion).toBe("product-bundle.v5");
+      expect(pbContract.pilot).toMatchObject({ schemaVersion: "product-bundle.v4", articleSchemaVersion: "article.v4" });
       expect(pbContract.compatibleReadVersions).toEqual(["product-bundle.v2", "product-bundle.v3", "product-bundle.v4", "product-bundle.v5"]);
       expect(pbContract.publicationPermitted).toBe(true);
       expect(pbContract.reviewRequired).toBe(true);
@@ -565,7 +567,8 @@ describe("PB-CP3 Authoring MCP Contract and Quality Parity", () => {
       const toolRes = await callMcpTool(readOnlyPrincipal, "workflow.get_contract", { runToken });
       expect(toolRes.isError).toBe(false);
       expect(toolRes.data.ok).toBe(true);
-      expect(toolRes.data.outputs.productBundle.schemaVersion).toBe("product-bundle.v4");
+      expect(toolRes.data.outputs.productBundle.schemaVersion).toBe("product-bundle.v5");
+      expect(toolRes.data.outputs.productBundle.pilot).toMatchObject({ schemaVersion: "product-bundle.v4", articleSchemaVersion: "article.v4" });
       expect(toolRes.data.outputs.productBundle.publicationPermitted).toBe(true);
     });
   });
@@ -635,10 +638,10 @@ describe("PB-CP3 Authoring MCP Contract and Quality Parity", () => {
   describe("Deterministic Rejection Parity", () => {
     test("rejects broken visual bounds consistently in direct evaluator and MCP tool", async () => {
       const article = createV3Article();
-      // Invalidate visual spec: bounds xMin >= xMax
+      // Reverse the x bounds and clip the default epsilon neighborhood.
       const visual = article.visuals?.[0];
       if (!visual || visual.kind !== "epsilon_delta_graph") throw new Error("Expected epsilon-delta graph fixture");
-      visual.bounds = { xMin: 5, xMax: 2, yMin: 0, yMax: 10 };
+      visual.bounds = { xMin: 5, xMax: 2, yMin: 6.5, yMax: 10 };
       const diktat = createDiktat(article);
       const dep = createDiktatDependency(article, diktat);
       const bundle = buildBundleZip([article, diktat], [dep], "bundle-bad-visual", "course-cp3", { skipBundleValidation: true });
@@ -648,10 +651,15 @@ describe("PB-CP3 Authoring MCP Contract and Quality Parity", () => {
         dependencies: [dep],
       });
       expect(directEval.valid).toBe(false);
-      const directVisualIssue = directEval.issues.find(
-        (i) => i.code === "VISUAL_SPEC_INVALID",
-      );
-      expect(directVisualIssue).toBeDefined();
+      const directReasons = directEval.issues
+        .filter(issue => issue.code === "VISUAL_SPEC_INVALID")
+        .map(issue => issue.reason);
+      expect(directReasons).toEqual([
+        "xMin must be strictly less than xMax",
+        expect.stringContaining("limitPoint (3)"),
+        expect.stringContaining("Default delta neighborhood"),
+        expect.stringContaining("Default epsilon neighborhood"),
+      ]);
 
       const runToken = issueMcpRunToken({
         workflow: "idea_product",
@@ -667,11 +675,15 @@ describe("PB-CP3 Authoring MCP Contract and Quality Parity", () => {
 
       expect(mcpRes.data.valid).toBe(false);
       expect(mcpRes.data.ok).toBe(false);
-      const mcpVisualIssue = mcpRes.data.issues.find(
-        (issue: any) => issue.code === directVisualIssue?.code,
-      );
-      expect(mcpVisualIssue).toBeDefined();
-      expect(mcpVisualIssue.reason).toContain(directVisualIssue?.reason);
+      const mcpIssues: DiagnosticIssue[] = mcpRes.data.issues;
+      const mcpVisualIssues = mcpIssues.filter(issue => issue.code === "VISUAL_SPEC_INVALID");
+      expect(mcpVisualIssues.map(issue => issue.reason)).toEqual(directReasons);
+      expect(mcpVisualIssues.map(issue => issue.target.targetId)).toEqual([
+        "entities/products.json[0].visuals.0.bounds.xMin",
+        "entities/products.json[0].visuals.0.limitPoint",
+        "entities/products.json[0].visuals.0.defaultDelta",
+        "entities/products.json[0].visuals.0.defaultEpsilon",
+      ]);
     });
 
     test("rejects invalid formative check payload consistently in direct evaluator and MCP tool", async () => {

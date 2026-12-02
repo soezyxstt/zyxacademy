@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import type { createClient } from "@libsql/client";
 import {
   assertCanonicalMetadata,
   CANONICAL_VECTOR_PROFILE,
@@ -12,8 +11,8 @@ import {
 } from "@/lib/vectorize/contracts";
 import { stableStringify } from "@/lib/staging/migration-ledger";
 
-type LibsqlClient = ReturnType<typeof createClient>;
 type Row = Record<string, unknown>;
+type LibsqlClient = { execute: (query: string) => Promise<{ rows: Row[] }> };
 
 export interface CanonicalManifestEntry {
   vectorId: string;
