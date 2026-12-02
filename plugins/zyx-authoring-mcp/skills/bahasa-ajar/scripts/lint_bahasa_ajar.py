@@ -62,9 +62,9 @@ LOCATIVE_LEAD_IN_RE = re.compile(
     r"tahukah(?:\s+(?:kamu|kalian|kita|anda))?)\s*$)",
     re.IGNORECASE,
 )
-# Batasi pengantar pertanyaan hingga koma pertama.
+# Setiap pengantar berurutan harus dimulai dengan kata pengantar yang dikenal.
 LOCATIVE_QUESTION_FRAME_RE = re.compile(
-    r"(?:dalam|dari|dengan|jadi|jika|kalau|lalu|menurut|nah|pada|sekarang|setelah)\b[^,]*,\s*",
+    r"(?:(?:dalam|dari|dengan|jadi|jika|kalau|lalu|menurut|nah|pada|sekarang|setelah)\b[^,]*,\s*)+",
     re.IGNORECASE,
 )
 

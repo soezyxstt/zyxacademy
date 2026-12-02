@@ -32,6 +32,7 @@ class BahasaAjarTests(unittest.TestCase):
             "Kita punya dua titik. Di mana garis memotong sumbu?",
             "Kalau kita geser garisnya, di mana titik potong yang baru?",
             "Jadi, di mana titik potong yang baru?",
+            "Jadi, menurut kamu, di mana kedua garis berpotongan?",
             "Titik potongnya ada di mana?",
             "Coba tentukan di mana garis memotong sumbu.",
             "Kita bisa menentukan di mana garis memotong sumbu.",
