@@ -648,6 +648,8 @@
     "elapsedMinutesSeconds": "Durasi: {minutes, number} menit {seconds, number} detik",
     "elapsedSeconds": "Durasi: {seconds, number} detik",
     "elapsedUnknown": "Durasi: -",
+    "durationMinutesSeconds": "{minutes, number} menit {seconds, number} detik",
+    "durationSeconds": "{seconds, number} detik",
     "activateToOpen": "Aktifkan kelas untuk membuka “{title}”.",
     "discussionUnavailable": "Pembahasan tidak tersedia saat ini.",
     "unattemptedReview": "Anda dapat melihat kumpulan soal yang mungkin muncul pada kuis ini beserta pembahasannya.",

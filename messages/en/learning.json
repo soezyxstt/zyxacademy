@@ -648,6 +648,8 @@
     "elapsedMinutesSeconds": "Duration: {minutes, plural, one {# minute} other {# minutes}} {seconds, plural, one {# second} other {# seconds}}",
     "elapsedSeconds": "Duration: {seconds, plural, one {# second} other {# seconds}}",
     "elapsedUnknown": "Duration: -",
+    "durationMinutesSeconds": "{minutes, plural, one {# minute} other {# minutes}} {seconds, plural, one {# second} other {# seconds}}",
+    "durationSeconds": "{seconds, plural, one {# second} other {# seconds}}",
     "activateToOpen": "Activate the course to open “{title}”.",
     "discussionUnavailable": "The solution is unavailable right now.",
     "unattemptedReview": "You can review the questions that may appear in this quiz and their solutions.",

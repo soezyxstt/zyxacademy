@@ -61,7 +61,7 @@ async function readAdmittedDocumentAsset(spec: InteractiveDocumentSpec, kind: "d
 
 // Keep this closure in Next output tracing; missing source bytes must invalidate verification.
 export const PRODUCT_V4_RUNTIME_FILES = [
-  "lib/study/presentation.ts", "lib/i18n/locale.ts", "lib/i18n/client.ts", "components/i18n/translated-text.tsx",
+  "lib/study/presentation.ts", "lib/i18n/locale.ts", "lib/i18n/client.ts", "lib/i18n/server.ts", "lib/i18n/catalogs.ts", "lib/i18n/shared.ts", "lib/i18n/preferences.ts", "components/i18n/translated-text.tsx",
   "components/providers/locale-provider.tsx", "messages/id/learning.json", "messages/en/learning.json",
   "messages/id/studentCourse.json", "messages/en/studentCourse.json", "messages/id/ui.json", "messages/en/ui.json",
   "next.config.ts", "scripts/authoring/prepare-web-verification.ts",

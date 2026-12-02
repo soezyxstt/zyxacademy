@@ -33,11 +33,17 @@ export type StudentReviewQuestion = {
   gradedCorrect?: boolean;
 };
 
-function formatDuration(seconds: number | null) {
-  if (seconds == null) return "-";
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return m > 0 ? `${m} menit ${s} detik` : `${s} detik`;
+function formatDuration(durationSeconds: number | null) {
+  if (durationSeconds == null) return "-";
+  const minutes = Math.floor(durationSeconds / 60);
+  const seconds = durationSeconds % 60;
+  return (
+    <TranslatedText
+      namespace="learning"
+      messageKey={minutes > 0 ? "quizTake.durationMinutesSeconds" : "quizTake.durationSeconds"}
+      values={{ minutes, seconds }}
+    />
+  );
 }
 
 export function StudentQuizReview({
@@ -195,7 +201,7 @@ export function StudentQuizReview({
             studentSelected
               .map((i) => q.options[i])
               .filter(Boolean)
-              .join("; ") || "(tidak menjawab)"
+              .join("; ")
           }
         />
       ) : undefined,

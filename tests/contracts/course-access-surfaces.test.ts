@@ -84,7 +84,9 @@ describe("student course access surface contract", () => {
   test("does not serialize answer keys into an active quiz player", () => {
     const page = source("app/(student)/courses/[id]/quiz/[quizId]/page.tsx");
     const activeBlock = page.slice(page.indexOf("if (targetAttempt?.status === \"in_progress\")"), page.indexOf("// Unified State"));
-    expect(activeBlock).toContain("questions: (targetAttemptSnapshot!.questionsSnapshot");
+    expect(activeBlock).toContain("const questions = records(targetAttemptSnapshot!.questionsSnapshot)");
+    expect(activeBlock).toContain("const { id, type, prompt, options } = projectQuestion(raw, locale)");
+    expect(activeBlock).toContain("return { id, order: idx + 1, type, prompt, options, ...normalizeQuestionProvenance(raw) }");
     expect(activeBlock).not.toContain("correct_indices");
     expect(activeBlock).not.toContain("correctIndex");
   });

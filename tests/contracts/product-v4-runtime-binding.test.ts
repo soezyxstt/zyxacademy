@@ -35,6 +35,7 @@ test("runtime closure binds interactive guidance, scene and shared expression so
 });
 
 const articleReadingRuntimeFiles = [
+  "lib/i18n/server.ts", "lib/i18n/catalogs.ts",
   "components/course/structured-article-section-content.tsx",
   "hooks/use-article-reading-progress.ts", "hooks/use-query-account.ts", "hooks/use-reader-toc.ts",
   "lib/articles/progress-contract.ts", "lib/articles/progress-query.ts", "lib/articles/progress-mutation.ts",
