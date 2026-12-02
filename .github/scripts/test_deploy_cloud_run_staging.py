@@ -90,27 +90,41 @@ class CloudRunStagingTest(unittest.TestCase):
         text = (Path(__file__).resolve().parents[1] / 'workflows/deploy-cloud-run-staging.yml').read_text()
         triggers = text.split('\non:\n', 1)[1].split('\npermissions:', 1)[0]
         self.assertEqual(re.findall(r'^  ([\w_]+):', triggers, re.MULTILINE), ['workflow_dispatch'])
-        jobs = re.findall(r'^  ([\w-]+):\n    if: (.+)\n    environment: (.+)$', text, re.MULTILINE)
+        jobs = re.findall(r'^  ([\w-]+):\n(?:    needs: .+\n)?    if: (.+)\n    environment: (.+)$', text, re.MULTILINE)
         self.assertEqual({name: environment for name, _, environment in jobs},
                          {'release': 'staging-cloud-run', 'import-secrets': 'staging',
-                          'fly-preflight': 'staging', 'fly-cloud-run-readiness': 'staging-cloud-run'})
+                          'fly-preflight': 'staging', 'fly-cloud-run-readiness': 'staging-cloud-run',
+                          'fly-candidate-secret': 'staging'})
         for name, condition, _ in jobs:
             for event in ('push', 'pull_request', 'workflow_call', 'workflow_dispatch'):
                 for branch in ('staging', 'main'):
-                    for operation in ('candidate', 'promote', 'rollback', 'import-secrets', 'fly-preflight'):
+                    for operation in ('candidate', 'promote', 'rollback', 'import-secrets', 'fly-preflight', 'fly-candidate'):
                         values = {'github.event_name': event, 'github.repository': 'soezyxstt/zyxacademy',
-                                  'github.ref': f'refs/heads/{branch}', 'inputs.operation': operation}
-                        expression = re.sub(r'(?:github|inputs)\.[\w.]+',
-                                            lambda match: repr(values[match.group()]), condition)
+                                  'github.ref': f'refs/heads/{branch}', 'inputs.operation': operation,
+                                  'needs.fly-candidate-secret.result': 'success'}
+                        expression = re.sub(r'(?:github|inputs|needs)\.[\w.-]+',
+                                            lambda match: repr(values[match.group()]), condition).replace('always()', 'True').replace('!cancelled()', 'True')
                         with self.subTest(condition=condition, event=event, branch=branch, operation=operation):
                             expected_operation = operation in {
-                                'release': ('candidate', 'promote', 'rollback'),
+                                'release': ('candidate', 'promote', 'rollback', 'fly-candidate'),
+                                'fly-candidate-secret': ('fly-candidate',),
                                 'import-secrets': ('import-secrets',),
                                 'fly-preflight': ('fly-preflight',),
                                 'fly-cloud-run-readiness': ('fly-preflight',),
                             }[name]
-                            self.assertEqual(eval(expression.replace('&&', 'and'), {'__builtins__': {}}),
+                            self.assertEqual(eval(expression.replace('&&', 'and').replace('||', 'or'), {'__builtins__': {}}),
                                              event == 'workflow_dispatch' and branch == 'staging' and expected_operation)
+
+    def test_candidate_pins_only_the_staging_fly_secret(self):
+        from deploy_cloud_run_staging import fly_candidate_binding_flags
+        self.assertEqual(fly_candidate_binding_flags("steel", []), [])
+        self.assertEqual(fly_candidate_binding_flags("fly", [], "4"),
+                         ["--update-secrets", "FLY_BROWSER_SECRET=zyx-staging-web-fly-browser-secret:4"])
+        for version in ("", "latest", "0", "4,OTHER=wrong"):
+            with self.assertRaisesRegex(ValueError, "numeric version"):
+                fly_candidate_binding_flags("fly", [], version)
+        with self.assertRaisesRegex(ValueError, "only valid"):
+            fly_candidate_binding_flags("steel", [], "4")
 
     def test_traffic_dispatch_requires_an_exact_revision(self):
         sha = "f" * 40
@@ -165,14 +179,16 @@ class CloudRunStagingTest(unittest.TestCase):
                 validate_template(changed, CONFIG)
 
     def test_staging_browser_transition_keeps_other_runtime_settings_strict(self):
-        desired = CONFIG | staging_browser_settings()
+        steel = {"AUTHORING_VERIFICATION_BROWSER_PROVIDER": "steel",
+                 "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION": "158.0.8127.88"}
+        desired = CONFIG | steel
         previous = spec()
         validate_template(previous, desired, allow_browser_transition=True)
         with self.assertRaisesRegex(ValueError, "public settings do not match"):
             validate_template(previous, desired)
         candidate = spec()
         entries = candidate["containers"][0]["env"]
-        entries.extend({"name": key, "value": value} for key, value in staging_browser_settings().items())
+        entries.extend({"name": key, "value": value} for key, value in steel.items())
         validate_template(candidate, desired)
         validate_template(candidate, CONFIG, allow_browser_transition=True)
         entries[:] = [entry for entry in entries if entry["name"] != "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION"]
