@@ -93,6 +93,7 @@ class DeployEnvFilterTest(unittest.TestCase):
         self.assertTrue(all(env_name == secret_name for env_name, secret_name in mappings), mappings)
         runtime_names = {name for name, _ in mappings}
         self.assertFalse(runtime_names & CI_KEYS)
+        self.assertNotIn("DIKTAT_RENDERER_SECRET", references)
         accepted = RUNTIME_KEYS | set(ALIASES.values()) | set(EXPO_IOS_APNS_KEYS) | {"BACKGROUND_VECTORIZE_SHARED_SECRET"}
         self.assertLessEqual({name for name in runtime_names if not name.startswith("FEATURE_")}, accepted)
         self.assertCountEqual(references, [*runtime_names, "NEON_API_KEY"])
@@ -100,7 +101,7 @@ class DeployEnvFilterTest(unittest.TestCase):
         self.assertLessEqual({
             "DATABASE_URL", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "BETTER_AUTH_SECRET",
             "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "RESEND_API_KEY", "COMPUTE_SERVICE_SECRET",
-            "INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY", "DIKTAT_RENDERER_SECRET", "CF_ACCOUNT_ID",
+            "INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY", "CF_ACCOUNT_ID",
             "CF_API_TOKEN", "FLY_BROWSER_SECRET", "BACKGROUND_VECTORIZE_SHARED_SECRET",
         }, runtime_names)
 

@@ -101,9 +101,10 @@ for origin in ["https://staging.zyxacademy.com", "https://www.zyxacademy.com/pat
         code = '''
 from email.message import Message
 from io import BytesIO
+import os
 from unittest.mock import Mock, patch
-from deploy_cloud_run_staging import (BROWSER_IDENTITY_KEYS, LEGACY_PRODUCTION_RENDERER, ORIGIN_TOKEN,
-    PLAIN_RUNTIME_KEYS, REQUIRED_SECRET_KEYS, RUNTIME_ACCOUNT, SECRET_PREFIX, validate_template, verify_fly_browser)
+from deploy_cloud_run_staging import (BROWSER_IDENTITY_KEYS, LEGACY_PRODUCTION_RENDERER,
+    PLAIN_RUNTIME_KEYS, REQUIRED_SECRET_KEYS, RUNTIME_ACCOUNT, SECRET_PREFIX, SERVICE, change_traffic, validate_template, verify_fly_browser)
 from prepare_cloud_run_production import settings
 from test_prepare_worker_runtime import fixture
 
@@ -138,18 +139,68 @@ for key in ("STEEL_API_KEY", "DIKTAT_RENDERER_SECRET", "GEMINI_API_KEY", "UPLOAD
 assert "STEEL_API_KEY" in validate_template(spec(legacy), public, allow_browser_transition=True, existing_revision=True)
 rejects(legacy)
 
-health = BytesIO(b'{"ok":true,"browserVersion":"151.0.7922.34"}')
-pdf = BytesIO(b"%PDF-example")
-pdf.headers = Message()
-pdf.headers["Content-Type"] = "application/pdf"
+def fly_responses(pin):
+    health = BytesIO(('{"ok":true,"browserVersion":"' + pin + '"}').encode())
+    pdf = BytesIO(b"%PDF-example")
+    pdf.headers = Message()
+    pdf.headers["Content-Type"] = "application/pdf"
+    return [health, pdf]
+
 opener = Mock()
-opener.open.side_effect = [health, pdf]
-with patch("deploy_cloud_run_staging.build_opener", return_value=opener), patch("deploy_cloud_run_staging.read_secret", return_value="synthetic-fly-secret"):
-    verify_fly_browser(public, pinned)
+opener.open.side_effect = fly_responses(public[version])
+with patch("deploy_cloud_run_staging.build_opener", return_value=opener), patch("deploy_cloud_run_staging.read_secret", return_value="synthetic-fly-secret") as read_secret:
+    verify_fly_browser(spec(candidate), pinned)
+    read_secret.assert_called_once_with(pinned["FLY_BROWSER_SECRET"])
     assert opener.open.call_args_list[0].args[0] == "https://zyx-browser.fly.dev/health"
     request = opener.open.call_args_list[1].args[0]
     assert request.full_url == "https://zyx-browser.fly.dev/render"
     assert request.get_header("Authorization") == "Bearer synthetic-fly-secret"
+
+sha = "f" * 40
+revision = SERVICE + "-r123a1"
+previous = SERVICE + "-r122a1"
+before = {"status": {"traffic": [{"revisionName": previous, "percent": 100}]}}
+after = {"status": {"traffic": [{"revisionName": revision, "percent": 100}], "url": "https://production.run.app"}}
+older_pin = "150.0.1.1"
+older_candidate = candidate | {version: {"name": version, "value": older_pin},
+                               "FLY_BROWSER_SECRET": {"name": "FLY_BROWSER_SECRET", "valueFrom": {"secretKeyRef": {
+                                   "name": pinned["FLY_BROWSER_SECRET"]["name"], "key": "7"}}}}
+for operation, entries, chromium in (("promote", candidate, public[version]),
+                                     ("rollback", older_candidate, older_pin),
+                                     ("rollback", legacy, None)):
+    data = {"spec": spec(entries), "metadata": {"labels": {"zyx-source-sha": sha}}}
+    for healthy in ((True, False) if chromium else (True,)):
+        timeline = Mock()
+        opener = Mock()
+        timeline.attach_mock(opener.open, "open_fly")
+        opener.open.side_effect = fly_responses(chromium) if healthy and chromium else OSError("Fly unavailable")
+        with (
+            patch.dict(os.environ, {"CLOUD_RUN_REVISION": revision, "GITHUB_SHA": sha}),
+            patch("deploy_cloud_run_staging.check_revision", return_value=(data, "verified-digest")),
+            patch("deploy_cloud_run_staging.verify_database"),
+            patch("deploy_cloud_run_staging.read_tag", return_value="https://tagged.run.app"),
+            patch("deploy_cloud_run_staging.smoke"),
+            patch("deploy_cloud_run_staging.build_opener", return_value=opener) as build_opener,
+            patch("deploy_cloud_run_staging.read_secret", return_value="synthetic-fly-secret") as read_secret,
+            patch("deploy_cloud_run_staging.describe_service", side_effect=[before, after]),
+            patch("deploy_cloud_run_staging.run", timeline.update_traffic),
+            patch("deploy_cloud_run_staging.summarize"),
+        ):
+            if not healthy:
+                try: change_traffic(public, before, operation)
+                except OSError as error: assert str(error) == "Fly unavailable"
+                else: raise AssertionError("unhealthy Fly revision moved traffic")
+                assert [call[0] for call in timeline.mock_calls] == ["open_fly"]
+                read_secret.assert_not_called()
+                continue
+            change_traffic(public, before, operation)
+            expected = ["open_fly", "open_fly", "update_traffic"] if chromium else ["update_traffic"]
+            assert [call[0] for call in timeline.mock_calls] == expected
+            if chromium:
+                read_secret.assert_called_once_with(entries["FLY_BROWSER_SECRET"]["valueFrom"]["secretKeyRef"])
+            else:
+                build_opener.assert_not_called()
+                read_secret.assert_not_called()
 '''
         scripts = Path(__file__).resolve().parent
         result = subprocess.run([sys.executable, "-c", code], cwd=scripts,

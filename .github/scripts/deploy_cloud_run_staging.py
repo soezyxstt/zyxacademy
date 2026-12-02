@@ -177,8 +177,9 @@ def validate_template(spec, config, *, allow_browser_transition=False, existing_
         reviewed = authoring_browser_settings(ENVIRONMENT)
         require({key: plain[key] for key in BROWSER_IDENTITY_KEYS if key in plain} == reviewed,
                 "Cloud Run production browser identity does not match the reviewed Fly pin.")
-    if fly_renderer or (not allow_browser_transition and "fly" in
-                        (browser_provider, config.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER"))):
+    if browser_provider == "fly" or fly_renderer or (
+        not allow_browser_transition and config.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER") == "fly"
+    ):
         require(fly_renderer and browser_provider == "fly" and plain.get("CODING_BROWSER_PROVIDER") == "fly"
                 and plain.get("FLY_BROWSER_URL") == fly_origin
                 and refs.get("FLY_BROWSER_SECRET", {}).get("name") == SECRET_PREFIX + "fly-browser-secret"
@@ -467,6 +468,7 @@ def change_traffic(config, before, operation):
     refs = validate_template(data["spec"], config, allow_browser_transition=rollback, existing_revision=rollback)
     verify_database(refs)
     smoke(read_tag(before, tag, revision), refs)
+    verify_fly_browser(data["spec"], refs)
     previous = traffic(before)
     require(traffic(describe_service()) == previous, "Traffic changed during verification. Retry after review.")
     require(len(previous) == 1 and list(previous.values()) == [100],
@@ -521,24 +523,26 @@ def verify_model_catalog(spec, refs):
     require(probe.returncode == 0, "Production OpenAI or Muse model discovery failed.")
 
 
-def verify_fly_browser(config, refs):
-    if config["AUTHORING_VERIFICATION_BROWSER_PROVIDER"] != "fly":
+def verify_fly_browser(spec, refs):
+    browser_config = {entry["name"]: entry["value"] for entry in spec["containers"][0].get("env", [])
+                      if entry["name"] in BROWSER_IDENTITY_KEYS and "value" in entry}
+    if browser_config.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER") != "fly":
         return
     origin = TARGET["renderer"]
-    expected_version = config["AUTHORING_VERIFICATION_FLY_BROWSER_VERSION"]
+    expected_version = browser_config["AUTHORING_VERIFICATION_FLY_BROWSER_VERSION"]
     opener = build_opener(NoRedirect())
     with opener.open(origin + "/health", timeout=45) as response:
         health = json.load(response)
     require(health.get("ok") is True and health.get("browserVersion") == expected_version,
-            "Production Fly health did not report the reviewed Chromium version.")
+            "Fly health did not report the target revision's Chromium version.")
     token = read_secret(refs["FLY_BROWSER_SECRET"])
     request = Request(origin + "/render", method="POST",
-                      data=json.dumps({"html": "<p>Zyx production Fly preflight</p>"}).encode("utf-8"),
+                      data=json.dumps({"html": "<p>Zyx Cloud Run Fly preflight</p>"}).encode("utf-8"),
                       headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
     with opener.open(request, timeout=65) as response:
         require(response.headers.get_content_type() == "application/pdf" and response.read(5) == b"%PDF-",
-                "Production Fly did not return a PDF.")
-    print("Verified production Fly health, Chromium version and authenticated PDF rendering.")
+                "Fly did not return a PDF.")
+    print(f"Verified {ENVIRONMENT} Fly health, Chromium version and authenticated PDF rendering.")
 
 
 def preflight():
@@ -547,7 +551,7 @@ def preflight():
     spec = json.loads((Path(os.environ["RUNNER_TEMP"]) / "cloud-run-spec.json").read_text())
     refs = validate_template(spec, config)
     verify_database(refs)
-    verify_fly_browser(config, refs)
+    verify_fly_browser(spec, refs)
     verify_model_catalog(spec, refs)
 
 

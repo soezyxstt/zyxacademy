@@ -1563,13 +1563,7 @@ export function productBundleV3Contract() {
       start: { tool: "workflow.start", workflow: "idea_product", input: { examScope: { exam: ["uts", "uas"], chapterKeys: "2 to 32 distinct signed chapter keys from one course, in reading order" } }, omit: ["chapterKey", "sourcePackId", "sourcePackImportId", "sourcePackToken"], legacyHost: "If the host does not yet expose examScope, supply chapterKey equal to exam: followed by base64url of the UTF-8 JSON examScope selection. Never send both forms." },
       products: ["article.v5", "article.v4", "diktat.v4"], flashcards: false, standaloneDiktat: true,
       diktatPages: { recommendedMin: 10, recommendedMax: 12, maximum: 15, measuredOn: "canonical PDF" },
-      article: "Author a concise Article V5 synthesis with a guided investigation. Anchor each chapter in published Ideas and active sources. Existing Article V4 remains supported for compatibility.",
-    },
-    examReview: {
-      start: { tool: "workflow.start", workflow: "idea_product", input: { examScope: { exam: ["uts", "uas"], chapterKeys: "2 to 32 distinct signed chapter keys from one course, in reading order" } }, omit: ["chapterKey", "sourcePackId", "sourcePackImportId", "sourcePackToken"], legacyHost: "If the host does not yet expose examScope, supply chapterKey equal to exam: followed by base64url of the UTF-8 JSON examScope selection. Never send both forms." },
-      products: ["article.v4", "diktat.v4"], flashcards: false, standaloneDiktat: true,
-      diktatPages: { recommendedMin: 10, recommendedMax: 12, maximum: 15, measuredOn: "canonical PDF" },
-      article: "Concise exam synthesis across the selected chapters, not a concatenation of full materials. Anchor each chapter in published Ideas and active sources.",
+      article: "Author a concise Article V5 synthesis across the selected chapters with a guided investigation. Anchor each chapter in published Ideas and active sources. Existing Article V4 remains supported for compatibility.",
     },
     localPreview: {
       optional: true, requiredForPublication: false, defaultAction: "preflightCommand",
