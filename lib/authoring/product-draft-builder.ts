@@ -49,8 +49,9 @@ const worked = articlePartSchema.options[3].omit({ id: true, steps: true }).exte
     id: identifier.optional(), parts: z.array(leaf).min(1).max(30),
   }).array().min(1).max(30),
 });
+const draftCodeExample = z.object({ ...articlePartSchema.options[4].shape, id: identifier.optional() }).strict().superRefine(validateCodeCaption);
 const part = z.discriminatedUnion("kind", [markdown, math, visual, worked,
-  z.object({ ...articlePartSchema.options[4].shape, id: identifier.optional() }).strict().superRefine(validateCodeCaption),
+  draftCodeExample,
   articlePartSchema.options[5].omit({ id: true }).extend({ id: identifier.optional() }),
 ]);
 const printVisual = z.object({ id: identifier.optional(), kind: z.literal("visual_ref"), visualId: identifier, staticMarkdown: z.string().trim().min(1), translations: englishPresentationSchema("staticMarkdown") }).strict();
@@ -92,7 +93,7 @@ const flashcardInput = z.object({ ...sharedInput, productType: z.literal("flashc
 }).strict();
 const solutionId = identifier.max(100);
 const solutionPart = z.discriminatedUnion("kind", [markdown, math, visual, worked,
-  articlePartSchema.options[4].omit({ id: true }).extend({ id: identifier.optional(), runnable: z.literal(false) }),
+  draftCodeExample.safeExtend({ runnable: z.literal(false) }),
 ]);
 const solutionContent = z.array(solutionPart).min(1).max(100);
 const solutionItemInput = solutionCollectionItemSchema.omit({ id: true, prompt: true, options: true, answer: true,

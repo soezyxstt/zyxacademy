@@ -1595,7 +1595,7 @@ describe("CP2 Publication Integration Contract", () => {
     const first = await stageV2Products([question, solution, blueprint], "blueprint-owner-a");
     await publishProductBundle({ importId: first, publishedBy: creatorId });
     const [publishedImport] = await testDb.select().from(schema.imporBundle).where(eq(schema.imporBundle.id, first));
-    const archive = await parseStagedProductBundle(first, publishedImport);
+    const archive = await parseStagedProductBundle(first);
     await testDb.transaction(async tx => {
       const [target] = await standaloneBlueprintEnglishTargets(tx, publishedImport, archive);
       expect(target).toMatchObject({ id, titleEn: null });
