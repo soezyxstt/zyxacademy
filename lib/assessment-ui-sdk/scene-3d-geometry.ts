@@ -1,6 +1,6 @@
 import { buildCollisionTimeline, sampleCollision, type CollisionTimeline } from "./scene-3d-collision";
 import {
-  add, axisPoint, clamp, cross, formatSceneValue, lerp, mul, norm, revolutionSlices, sceneReadouts, sub, unit,
+  add, axisPoint, clamp, cross, formatSceneValue, lerp, mul, norm, revolutionSlices, sceneReadouts, shellRadialInterval, sub, unit,
   type Revolution, type SceneColor, type SceneModel, type Thermal, type Vec3,
 } from "./scene-3d-model";
 import type { Scene3dSpec, scenePlanes } from "./scene-3d-schema";
@@ -49,17 +49,22 @@ function revolutionMesh(rev: Revolution, slices: ReturnType<typeof revolutionSli
   const color = rev.color ?? "primary";
   const mark: Mark[] = [];
   if (display === "sliced") {
+    const isShell = rev.method === "shell";
     for (const [i, slice] of slices.entries()) {
       if (isolated && i !== selected) continue;
       const { from, to, inner, outer } = slice;
-      const u0 = lerp(from, to, 0.055), u1 = lerp(from, to, 0.945);
+      const [start, end] = isShell ? shellRadialInterval(from, to) : [from, to];
+      const reachesAxis = isShell && start === 0;
+      const u0 = reachesAxis ? 0 : lerp(start, end, 0.055);
+      const u1 = lerp(start, end, 0.945);
       const paint = i === selected ? "secondary" : color;
-      const opacity = rev.method === "shell" && i !== selected ? 0.47 : 0.94;
+      const opacity = isShell && i !== selected ? 0.47 : 0.94;
       const at = (u: number, v: number) => (angle: number) => revolutionPoint(rev, u, v, angle);
       if (outer > inner) {
         mark.push(...band(at(u0, outer), at(u1, outer), paint, 16, opacity));
-        if (rev.method === "shell" || inner > 0) mark.push(...band(at(u1, inner), at(u0, inner), paint, 16, opacity));
-        mark.push(...band(at(u0, inner), at(u0, outer), paint, 16, opacity), ...band(at(u1, outer), at(u1, inner), paint, 16, opacity));
+        if (isShell || inner > 0) mark.push(...band(at(u1, inner), at(u0, inner), paint, 16, opacity));
+        if (!reachesAxis) mark.push(...band(at(u0, inner), at(u0, outer), paint, 16, opacity));
+        mark.push(...band(at(u1, outer), at(u1, inner), paint, 16, opacity));
       }
       if (i === selected) {
         const point = (v: number) => revolutionPoint(rev, slice.sample, v);

@@ -78,16 +78,21 @@ export function revolutionSlices(rev: Revolution, count = rev.slices, rule = rev
   });
 }
 
+export function shellRadialInterval(from: number, to: number): Range {
+  const fromRadius = Math.abs(from), toRadius = Math.abs(to);
+  const low = from <= 0 && to >= 0 ? 0 : Math.min(fromRadius, toRadius);
+  return [low, Math.max(fromRadius, toRadius)];
+}
+
 /** For a signed shell domain, opposite sides can sweep the same axial interval. */
 function revolutionVolume(rev: Revolution, partition: ReturnType<typeof revolutionSlices>) {
   if (rev.method !== "shell" || rev.range[0] >= 0 || rev.range[1] <= 0) {
     return partition.reduce((sum, slice) => sum + slice.volume, 0);
   }
-  const shells = partition.map(slice => ({
-    ...slice,
-    low: slice.from <= 0 && slice.to >= 0 ? 0 : Math.min(Math.abs(slice.from), Math.abs(slice.to)),
-    high: Math.max(Math.abs(slice.from), Math.abs(slice.to)),
-  }));
+  const shells = partition.map(slice => {
+    const [low, high] = shellRadialInterval(slice.from, slice.to);
+    return { ...slice, low, high };
+  });
   const edges = [...new Set(shells.flatMap(shell => [shell.low, shell.high]))].sort((a, b) => a - b);
   let volume = 0;
   for (let i = 1; i < edges.length; i++) {

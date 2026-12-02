@@ -224,6 +224,31 @@ describe("shared geometry and simulations", () => {
     }
   });
 
+  test("an isolated shell slice crossing the axis has two solid caps", () => {
+    const { spec, parameters, model, time } = initial({
+      summary: "Kulit tabung yang melintasi sumbu putar.",
+      revolution: { axis: "y", method: "shell", innerFn: "-1", fn: "2", range: [-3, 3], slices: 3 },
+    });
+    const frame = buildSceneFrame(spec, model, parameters, time, {
+      view: "3d", display: "sliced", selectedSlice: 2, isolated: true,
+    });
+    const faces = frame.marks.filter(mark => mark.kind === "face");
+    for (const height of [-1, 2]) {
+      const caps = faces.filter(face => face.points.every(([, y]) => y === height));
+      const radii = caps.flatMap(face => face.points.map(([x, , z]) => Math.hypot(x, z)));
+      expect(Math.min(...radii)).toBeCloseTo(0, 12);
+      expect(Math.max(...radii)).toBeGreaterThan(0.5);
+      const area = caps.reduce((sum, { points }) => {
+        const twiceArea = points.reduce((area, [x, , z], i) => {
+          const [nextX, , nextZ] = points[(i + 1) % points.length];
+          return area + x * nextZ - z * nextX;
+        }, 0);
+        return sum + Math.abs(twiceArea) / 2;
+      }, 0);
+      expect(area).toBeGreaterThan(0);
+    }
+  });
+
   test("time animates thermal arrows and position without changing steady-state heat rate", () => {
     const { spec, parameters, model } = initial(heat);
     expect(model.thermalFields[0]).toMatchObject({ flux: 200, rate: 100 });
