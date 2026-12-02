@@ -11,13 +11,14 @@ from cloud_run_runtime import ALIASES, LEGACY_BROWSER_SECRETS, RUNTIME_KEYS, val
 from prepare_worker_runtime import prepare_worker_runtime
 from staging_authoring_browser import BROWSER_IDENTITY_KEYS, authoring_browser_settings
 from deploy_cloud_run_staging import (
-    BLOCKED_KEYS, ENVIRONMENT, LEGACY_QUEUE_SECRETS, ORIGIN_TOKEN, PLAIN_RUNTIME_KEYS, PROJECT, RETIRED_RUNTIME_KEYS, RUNTIME_ACCOUNT,
-    SECRET_PREFIX, SERVICE, TARGET, VERSION, describe_service, is_build_key, is_ready,
+    BLOCKED_KEYS, ENVIRONMENT, LEGACY_QUEUE_SECRETS, ORIGIN_TOKEN, PRODUCTION_FEATURE_FLAGS,
+    PRODUCTION_RETIRED_RUNTIME_KEYS, PROJECT, RUNTIME_ACCOUNT, SECRET_PREFIX, SERVICE, TARGET, VERSION,
+    describe_service, is_build_key, is_plain_runtime_key, is_ready,
     public_config, read_secret, require, run, traffic,
 )
 
 
-CANDIDATE_RETIRED_KEYS = (BLOCKED_KEYS | RETIRED_RUNTIME_KEYS | LEGACY_QUEUE_SECRETS | LEGACY_BROWSER_SECRETS
+CANDIDATE_RETIRED_KEYS = (BLOCKED_KEYS | PRODUCTION_RETIRED_RUNTIME_KEYS | LEGACY_QUEUE_SECRETS | LEGACY_BROWSER_SECRETS
                           | (BROWSER_IDENTITY_KEYS - authoring_browser_settings("production").keys()))
 SECRET_ENV_PREFIX = "CLOUD_RUN_RUNTIME_SECRET_"
 WORKER_VECTORIZE_KEYS = {"BACKGROUND_VECTORIZE_WORKER_URL", "BACKGROUND_VECTORIZE_SHARED_SECRET"}
@@ -37,7 +38,11 @@ def settings(secrets, variables, database_url=None, queue_provider="cloud-tasks"
     source = {**secrets, **{key: value for key, value in variables.items() if value}}
     validated = prepare_worker_runtime("production", secrets, {**variables, "QUEUE_PROVIDER": queue_provider})
     # Worker-only Vectorize writer credentials must not replace web retrieval settings.
-    values = {key: value for key, value in validated.items() if key not in CANDIDATE_RETIRED_KEYS | {"VECTORIZE_WORKER_URL", "VECTORIZE_SHARED_SECRET"}}
+    values = {
+        key: value for key, value in validated.items()
+        if key not in CANDIDATE_RETIRED_KEYS | {"VECTORIZE_WORKER_URL", "VECTORIZE_SHARED_SECRET"}
+        and (not key.startswith("FEATURE_") or key in PRODUCTION_FEATURE_FLAGS)
+    }
     for key in ("VECTORIZE_WORKER_URL", "VECTORIZE_SHARED_SECRET"):
         value = source.get(key) or source.get(ALIASES.get(key, ""))
         if value:
@@ -157,9 +162,9 @@ def main():
     if os.environ["CLOUD_RUN_OPERATION"] == "inspect-runtime":
         return
     plain, refs = {}, {key: ref for key, ref in existing_refs.items() if key in RUNTIME_KEYS and key not in CANDIDATE_RETIRED_KEYS
-                       and key not in PLAIN_RUNTIME_KEYS and not is_build_key(key) and not key.startswith("FEATURE_")}
+                       and not is_plain_runtime_key(key)}
     for key, value in sorted(values.items()):
-        if key in PLAIN_RUNTIME_KEYS or is_build_key(key) or key.startswith("FEATURE_"):
+        if is_plain_runtime_key(key):
             plain[key] = value
         elif key not in refs or key == "FLY_BROWSER_SECRET":
             require(key in RUNTIME_KEYS, "Unsupported production runtime key.")

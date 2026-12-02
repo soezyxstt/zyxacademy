@@ -4,6 +4,7 @@ import re
 import unittest
 
 from cloud_run_runtime import ALIASES, RUNTIME_KEYS
+from deploy_cloud_run_staging import PRODUCTION_FEATURE_FLAGS
 from prepare_cloud_run_production import CANDIDATE_RETIRED_KEYS, SECRET_ENV_PREFIX as CLOUD_RUN_SECRET_PREFIX, WORKER_VECTORIZE_KEYS
 from prepare_worker_runtime import CI_KEYS, EXPO_IOS_APNS_KEYS, SECRET_ENV_PREFIX, TARGETS, prepare_worker_runtime
 from test_prepare_worker_runtime import fixture
@@ -118,7 +119,9 @@ class DeployEnvFilterTest(unittest.TestCase):
         runtime_names = {secret for _, secret in mappings}
         self.assertFalse(runtime_names & (CI_KEYS | CANDIDATE_RETIRED_KEYS | WORKER_VECTORIZE_KEYS |
                                          {"DATABASE_URL", "CLOUD_RUN_ORIGIN_TOKEN", "SENTRY_AUTH_TOKEN"}))
-        self.assertLessEqual({name for name in runtime_names if not name.startswith("FEATURE_")}, RUNTIME_KEYS)
+        self.assertLessEqual(runtime_names, RUNTIME_KEYS)
+        self.assertEqual({name for name in runtime_names if name.startswith("FEATURE_")},
+                         PRODUCTION_FEATURE_FLAGS - {"FEATURE_LIVE"})
         self.assertLessEqual({
             "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "BETTER_AUTH_SECRET", "CF_ACCOUNT_ID",
             "CF_AI_GATEWAY_TOKEN", "CF_AI_GATEWAY_URL", "CF_API_TOKEN", "COMPUTE_SERVICE_SECRET",

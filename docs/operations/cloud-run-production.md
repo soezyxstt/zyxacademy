@@ -124,3 +124,9 @@ The production Cloud Run workflow binds individual GitHub runtime secrets to
 its preparation step. The serving database and origin credentials come from
 production Secret Manager. Vercel inventory and Sentry source-map upload
 receive their own credentials in their respective steps.
+
+Production candidates read `FEATURE_LIVE` from GitHub variables and
+`FEATURE_ZYRA_IMAGE_INPUT_V1` from the configured secret binding. Preparation
+discards other server feature switches. Validation skips known retired
+switches on existing rollback revisions, including `FEATURE_GRAPH`,
+`FEATURE_MATERIAL_LIVE`, `FEATURE_PKA`, and `FEATURE_REFLECTION`.

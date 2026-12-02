@@ -80,7 +80,7 @@ assert values["VECTORIZE_SHARED_SECRET"] == "web-key"
 assert settings(source, {"BACKGROUND_VECTORIZE_WORKER_URL": "https://worker.invalid"}) == (values, public)
 assert settings({key: value for key, value in source.items() if key != "BACKGROUND_VECTORIZE_SHARED_SECRET"},
                 {"BACKGROUND_VECTORIZE_WORKER_URL": "https://zyx-vector-api-background.16922204.workers.dev"}) == (values, public)
-assert values["FEATURE_EXISTING"] == "0"
+assert "FEATURE_EXISTING" not in values
 assert "DATABASE_URL" not in public
 assert "FLY_BROWSER_SECRET" not in public
 assert values["FLY_BROWSER_SECRET"] == source["FLY_BROWSER_SECRET"]
@@ -111,6 +111,73 @@ for origin in ["https://staging.zyxacademy.com", "https://www.zyxacademy.com/pat
                                 env={**os.environ, "CLOUD_RUN_ENVIRONMENT": "production"}, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_prepared_candidate_validates_with_production_feature_inputs(self):
+        code = '''
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from deploy_cloud_run_staging import SECRET_PREFIX, SERVICE, validate_template
+from prepare_cloud_run_production import SECRET_ENV_PREFIX, main
+from test_prepare_worker_runtime import fixture
+
+def reference(key, value=None):
+    return {"name": SECRET_PREFIX + key.lower().replace("_", "-"), "key": "8"}
+
+source = fixture("production")
+database = source.pop("DATABASE_URL")
+variables = {key: source.pop(key) for key in (
+    "STORAGE_PROVIDER_MODE", "AWS_REGION", "NEON_STORAGE_BUCKET", "AWS_ENDPOINT_URL_S3",
+    "DIKTAT_RENDERER_URL", "FLY_BROWSER_URL", "NEXT_PUBLIC_APP_URL",
+)}
+source.update({
+    "CF_AI_GATEWAY_URL": "https://gateway.invalid", "CF_AI_GATEWAY_TOKEN": "synthetic-gateway-token",
+    "PYTHON_RUNTIME_TOKEN_SECRET": "synthetic-python-token",
+    "ZYRA_CONTROL_PLANE_URL": "https://control.invalid", "ZYRA_CONTROL_PLANE_TOKEN": "synthetic-control-token",
+    "FEATURE_DIKTAT_AI": "1", "FEATURE_DRIVE_EDITOR_SYNC": "0",
+    "FEATURE_GRAPH": "0", "FEATURE_MATERIAL_LIVE": "1",
+    "FEATURE_REFLECTION": "0", "FEATURE_REFLECTION_EMAIL": "1",
+})
+for live_value, image_value in (("0", "1"), ("1", "0")):
+    bindings = {SECRET_ENV_PREFIX + key: value for key, value in
+                (source | {"FEATURE_ZYRA_IMAGE_INPUT_V1": image_value}).items()}
+    configured = variables | {
+        "FEATURE_LIVE": live_value, "FEATURE_PKA": "1", "FEATURE_GRAPH": "1", "FEATURE_UNRECOGNIZED": "0",
+        "NEXT_PUBLIC_FEATURE_ZYRA_IMAGE_INPUT_V1": image_value,
+    }
+    current = (SERVICE + "-00012-abc", {"QUEUE_PROVIDER": {"value": "cloud-tasks"}}, {
+        "DATABASE_URL": reference("DATABASE_URL"),
+        "FEATURE_MATERIAL_LIVE": reference("FEATURE_MATERIAL_LIVE"),
+    })
+    with (
+        TemporaryDirectory() as directory,
+        patch.dict(os.environ, bindings | {
+            "CLOUD_RUN_ENVIRONMENT": "production", "GITHUB_REPOSITORY": "soezyxstt/zyxacademy",
+            "GITHUB_REF": "refs/heads/main",
+            "GITHUB_EVENT_NAME": "workflow_dispatch", "CLOUD_RUN_OPERATION": "candidate",
+            "GITHUB_RUNTIME_VARS": json.dumps(configured), "RUNNER_TEMP": directory,
+        }, clear=True),
+        patch("prepare_cloud_run_production.current_runtime", return_value=current),
+        patch("prepare_cloud_run_production.read_secret", return_value=database),
+        patch("prepare_cloud_run_production.secret_version", side_effect=reference) as secret_version,
+        patch("prepare_cloud_run_production.validate_vectorize"),
+    ):
+        main()
+        spec = json.loads((Path(directory) / "cloud-run-spec.json").read_text())
+        public = json.loads((Path(directory) / "cloud-run-public.json").read_text())
+        refs = validate_template(spec, public)
+        assert refs["DATABASE_URL"] == reference("DATABASE_URL")
+        assert public["NEXT_PUBLIC_FEATURE_ZYRA_IMAGE_INPUT_V1"] == image_value
+        flags = {entry["name"]: entry["value"] for entry in spec["containers"][0]["env"]
+                 if entry["name"].startswith("FEATURE_")}
+        assert flags == {"FEATURE_LIVE": live_value, "FEATURE_ZYRA_IMAGE_INPUT_V1": image_value}
+        assert all(not call.args[0].startswith("FEATURE_") for call in secret_version.call_args_list)
+'''
+        scripts = Path(__file__).resolve().parent
+        result = subprocess.run([sys.executable, "-c", code], cwd=scripts,
+                                env={**os.environ, "CLOUD_RUN_ENVIRONMENT": "production"}, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_production_fly_candidate_and_pre_cutover_rollback(self):
         code = '''
@@ -142,6 +209,13 @@ def rejects(entries, config=public):
 rejects(candidate | {"FLY_BROWSER_SECRET": reference("FLY_BROWSER_SECRET", "zyx-staging-web-")})
 rejects(candidate | {"STEEL_API_KEY": reference("STEEL_API_KEY")})
 rejects(candidate | {"UPLOADTHING_TOKEN": reference("UPLOADTHING_TOKEN")})
+retired_flags = {
+    "FEATURE_GRAPH": {"name": "FEATURE_GRAPH", "value": "0"},
+    "FEATURE_MATERIAL_LIVE": reference("FEATURE_MATERIAL_LIVE"),
+    "FEATURE_PKA": {"name": "FEATURE_PKA", "value": "1"},
+    "FEATURE_REFLECTION": {"name": "FEATURE_REFLECTION", "value": "1"},
+}
+rejects(candidate | retired_flags)
 version = "AUTHORING_VERIFICATION_FLY_BROWSER_VERSION"
 rejects(candidate | {version: {"name": version, "value": "1.2.3.4"}}, public | {version: "1.2.3.4"})
 
@@ -151,7 +225,10 @@ for key, value in {"AUTHORING_VERIFICATION_BROWSER_PROVIDER": "steel", "AUTHORIN
     legacy[key] = {"name": key, "value": value}
 for key in ("STEEL_API_KEY", "DIKTAT_RENDERER_SECRET", "GEMINI_API_KEY", "UPLOADTHING_TOKEN"):
     legacy[key] = reference(key)
-assert "STEEL_API_KEY" in validate_template(spec(legacy), public, allow_browser_transition=True, existing_revision=True)
+legacy.update(retired_flags)
+legacy_refs = validate_template(spec(legacy), public, allow_browser_transition=True, existing_revision=True)
+assert "STEEL_API_KEY" in legacy_refs
+assert not retired_flags.keys() & legacy_refs.keys()
 rejects(legacy)
 
 def fly_responses(pin):
