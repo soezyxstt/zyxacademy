@@ -57,8 +57,10 @@ const readList = mock(async () => ({
   }>,
 }));
 
+const readPublishedSuccessors = mock(async (_query: SQL) => ({ rows: [] }));
 mock.module("@/db", () => ({
   db: {
+    execute: readPublishedSuccessors,
     select: () => ({
       from: (table: unknown) => ({
         where: (filter: SQL) => ({
@@ -112,6 +114,7 @@ beforeEach(() => {
   resolveAccess.mockClear();
   readSummary.mockClear();
   readList.mockClear();
+  readPublishedSuccessors.mockClear();
 });
 
 describe("native Student material metadata", () => {
@@ -119,8 +122,10 @@ describe("native Student material metadata", () => {
     aliasChapter="free-chapter";
     expect(await detail("old-link")).toMatchObject({view:"material-detail",material:{id:"article:v8",locked:false,nativeReading:"article"}});
     expect(aliasLookup).toHaveBeenCalledWith(course.canonicalId,"old-link",expect.any(Function));
+    expect(readPublishedSuccessors).not.toHaveBeenCalled();
     rows.clear();aliasChapter="paid-chapter";
     expect(await detail("old-link")).toEqual({status:404});
+    expect(readPublishedSuccessors).toHaveBeenCalled();
   });
   test("projects chapter numbers and canonical cover eligibility within the existing access grant", async () => {
     resolveAccess.mockResolvedValueOnce(previewAccess);
