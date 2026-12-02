@@ -136,6 +136,7 @@ def prepare_worker_runtime(environment, secrets, variables):
             fly_secret = secrets.get("FLY_BROWSER_SECRET")
             if not isinstance(fly_secret, str) or not fly_secret.strip() or fly_secret == "[SENSITIVE]":
                 raise ValueError("WORKER_FLY_BROWSER_SECRET_REQUIRED")
+            settings.pop("AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION", None)
             settings["FLY_BROWSER_URL"] = STAGING_FLY_ORIGIN
             settings["FLY_BROWSER_SECRET"] = fly_secret
         settings.update(browser_settings)
