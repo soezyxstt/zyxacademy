@@ -206,6 +206,7 @@ function FollowUpChips({ followups, disabled, onSend }: {
 export interface TutorDrawerViewProps {
   isOpen: boolean;
   onClose: () => void;
+  onPanelMountChange?: (mounted: boolean) => void;
   activeMode: TutorMode;
   setActiveMode: (mode: TutorMode) => void;
   koId: string | null;
@@ -226,6 +227,7 @@ function TutorDrawerContent({
   accountId,
   isOpen,
   onClose,
+  onPanelMountChange,
   activeMode,
   setActiveMode,
   koId,
@@ -394,6 +396,10 @@ function TutorDrawerContent({
   const savedDataRef = React.useRef<any>(null);
 
   const panelRef = React.useRef<HTMLElement>(null);
+  const setPanelRef = React.useCallback((panel: HTMLElement | null) => {
+    panelRef.current = panel;
+    onPanelMountChange?.(panel !== null);
+  }, [onPanelMountChange]);
   const abortControllerRef = React.useRef<AbortController | null>(null);
 
   const rememberConversationOverride = React.useCallback((key: string, override: "id" | "en" | null) => {
@@ -658,6 +664,12 @@ function TutorDrawerContent({
   const [isVisible, setIsVisible] = React.useState(false);
   usePanelViewport(panelRef, isVisible);
   useHideMobileBottomNav(isVisible);
+
+  React.useEffect(() => {
+    if (isVisible && document.activeElement?.matches('[data-tour="zyra"]')) {
+      panelRef.current?.focus({ preventScroll: true });
+    }
+  }, [isVisible]);
 
   React.useEffect(() => {
     if (isOpen) {
@@ -1617,7 +1629,10 @@ function TutorDrawerContent({
 
       {/* Non-blocking, Docked Learning Assistant Sidebar */}
       <aside
-        ref={panelRef}
+        id="zyra-tutor-drawer"
+        ref={setPanelRef}
+        tabIndex={-1}
+        inert={!isVisible}
         aria-label={t("tutorDrawer.accessibleName")}
         data-state={isVisible ? "open" : "closed"}
         data-full-width={isExpanded ? "true" : "false"}

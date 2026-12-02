@@ -83,6 +83,7 @@ English mode uses the separately verified English PDF for structured Diktats whe
 ## 4. Zyra AI Tutor and Operations
 
 ### Student Tutoring Experience
+- **Docked Zyra launcher (web)**: Open Zyra from the desktop course sidebar, mobile course bar, or mobile reader header in Student and Demo. The launcher is hidden during active assessments and in course discussions.
 - **Conversational tutoring**: Live SSE streaming with response progress indicators, article-style KaTeX math rendering, proactive grounded visual exploration, and safe retry handling when generation fails.
 - **Shared response UI (web)**: Zyra and Ops AI use UI SDK controls and the shared assessment renderer for prose and validated structured responses. Optional UI specs supplement existing text and canvas messages; unsupported UI falls back to the readable answer. Legacy history remains readable.
 - **Contextual follow-ups**: Policy-validated subtle follow-up quick actions and automatic Zyra AI session titles.

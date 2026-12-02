@@ -30,6 +30,7 @@ import {
   MessageSquareText,
 } from "lucide-react";
 import { DiscussionCountBadge } from "@/components/discussions/discussion-count-badge";
+import { ZyraLauncher } from "@/components/course/zyra-launcher";
 import { PKA_COURSE_ID } from "@/lib/pka-config";
 import { StudentAccountBoundary } from "@/components/student-account-boundary";
 import { useStudentExperience } from "@/components/student-experience-provider";
@@ -148,7 +149,8 @@ function StudentSidebarContent({
 
   // Show streak strip only in global mode (above account footer) so course mode stays focused.
   const bottomSection = (c: boolean) => {
-    if (activeCourseId || streakCurrent === null) return null;
+    if (activeCourseId) return <ZyraLauncher variant="sidebar" collapsed={c} />;
+    if (streakCurrent === null) return null;
     if (c) {
       return (
         <div className="flex shrink-0 justify-center border-t border-border/60 px-1 py-1.5">

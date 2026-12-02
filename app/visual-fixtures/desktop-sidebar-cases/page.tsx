@@ -3,6 +3,8 @@
 import { Suspense, useMemo } from "react";
 import { useSearchParams } from "next/navigation";
 import { CommandMenuProvider } from "@/components/command-menu";
+import { MaterialViewer } from "@/components/course/material-viewer";
+import { TutorProvider } from "@/components/course/tutor-drawer";
 import { StudentExperienceProvider, type StudentExperienceAdapter } from "@/components/student-experience-provider";
 import { StudentSidebar } from "@/components/student-sidebar";
 import { TutorSidebar, type AssignedTutorCourse } from "@/components/tutor/tutor-sidebar";
@@ -33,7 +35,8 @@ type SidebarCase =
   | "tutor-global"
   | "tutor-course"
   | "admin-course"
-  | "student-mobile";
+  | "student-mobile"
+  | "student-course-mobile";
 
 const CASE_TITLES: Record<SidebarCase, { heading: string; subtitle: string }> = {
   "student-global": {
@@ -72,17 +75,24 @@ const CASE_TITLES: Record<SidebarCase, { heading: string; subtitle: string }> = 
     heading: "Dashboard Siswa (Mobile)",
     subtitle: "Mobile Navigation Chrome (380px)",
   },
+  "student-course-mobile": {
+    heading: "Dokumen Matematika I (MA1101)",
+    subtitle: "Course Student Navigation (Mobile)",
+  },
 };
 
 function SidebarCasesContent() {
   const searchParams = useSearchParams();
   const activeCase = (searchParams.get("case") as SidebarCase) || "student-global";
   const meta = CASE_TITLES[activeCase] ?? CASE_TITLES["student-global"];
+  const showMobileChrome = activeCase === "student-mobile" || activeCase === "student-course-mobile";
+  const showEmptyArticle = activeCase === "student-course-mobile" && searchParams.get("article") === "empty";
 
   const studentPathname = useMemo(() => {
     switch (activeCase) {
       case "student-course":
       case "student-course-collapsed":
+      case "student-course-mobile":
         return "/courses/ma1101/material";
       case "student-course-pka":
         return `/courses/${PKA_COURSE_ID}/simulasi`;
@@ -118,6 +128,7 @@ function SidebarCasesContent() {
         return <StudentSidebar showStudyPath showMastery showLive defaultCollapsed />;
       case "student-course":
       case "student-course-pka":
+      case "student-course-mobile":
         return <StudentSidebar showStudyPath showMastery showLive />;
       case "student-course-collapsed":
         return <StudentSidebar showStudyPath showMastery showLive defaultCollapsed />;
@@ -150,31 +161,39 @@ function SidebarCasesContent() {
   return (
     <CommandMenuProvider>
       <StudentExperienceProvider value={experience}>
-        <ApplicationShell
-          showOrnaments={false}
-          desktopSidebar={sidebarNode}
-          mobileTopNav={activeCase === "student-mobile" ? <StudentMobileTopNav /> : undefined}
-          mobileBottomNav={activeCase === "student-mobile" ? <StudentMobileBottomNav /> : undefined}
-        >
-          <div className="mx-auto max-w-4xl px-6 py-8">
-            <h1 className="font-heading text-h5 font-bold text-foreground">{meta.heading}</h1>
-            <p className="mt-1 text-body-xs text-muted-foreground">{meta.subtitle}</p>
-            <div className="mt-6 grid gap-4 sm:grid-cols-2">
-              <div className="rounded-xl border border-border bg-card p-4">
-                <p className="text-body-sm font-semibold text-foreground">Konten utama</p>
-                <p className="mt-1 text-body-xs text-muted-foreground">
-                  Area kerja tetap lega dengan batas jelas antara navigasi global dan konteks mata kuliah.
-                </p>
+        <TutorProvider>
+          <ApplicationShell
+            className="flex-1 min-w-0"
+            showOrnaments={false}
+            desktopSidebar={sidebarNode}
+            mobileTopNav={showMobileChrome ? <StudentMobileTopNav /> : undefined}
+            mobileBottomNav={showMobileChrome ? <StudentMobileBottomNav /> : undefined}
+          >
+            {showEmptyArticle ? (
+              <MaterialViewer
+                course={{ title: "Matematika I" }}
+                material={{ id: "empty-article", courseId: "ma1101", title: "Artikel tanpa isi", kind: "article", body: "", completed: false }}
+              />
+            ) : <div className="mx-auto max-w-4xl px-6 py-8">
+              <h1 className="font-heading text-h5 font-bold text-foreground">{meta.heading}</h1>
+              <p className="mt-1 text-body-xs text-muted-foreground">{meta.subtitle}</p>
+              <div className="mt-6 grid gap-4 sm:grid-cols-2">
+                <div className="rounded-xl border border-border bg-card p-4">
+                  <p className="text-body-sm font-semibold text-foreground">Konten utama</p>
+                  <p className="mt-1 text-body-xs text-muted-foreground">
+                    Area kerja tetap lega dengan batas jelas antara navigasi global dan konteks mata kuliah.
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border bg-card p-4">
+                  <p className="text-body-sm font-semibold text-foreground">Konsistensi layout</p>
+                  <p className="mt-1 text-body-xs text-muted-foreground">
+                    Navigasi mobile tetap terpisah pada viewport sempit tanpa terpengaruh perubahan sidebar desktop.
+                  </p>
+                </div>
               </div>
-              <div className="rounded-xl border border-border bg-card p-4">
-                <p className="text-body-sm font-semibold text-foreground">Konsistensi layout</p>
-                <p className="mt-1 text-body-xs text-muted-foreground">
-                  Navigasi mobile tetap terpisah pada viewport sempit tanpa terpengaruh perubahan sidebar desktop.
-                </p>
-              </div>
-            </div>
-          </div>
-        </ApplicationShell>
+            </div>}
+          </ApplicationShell>
+        </TutorProvider>
       </StudentExperienceProvider>
     </CommandMenuProvider>
   );
