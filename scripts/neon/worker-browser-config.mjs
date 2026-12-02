@@ -18,6 +18,11 @@ function isNonEmptySecret(value) {
 /**
  * Validate and normalize the authoring verification browser provider settings
  * for Neon background worker deployments (staging and production).
+ *
+ * @param {string} targetName
+ * @param {Record<string, string | undefined>} environment
+ * @param {Record<string, string | undefined> | null} [expectedStagingConfig]
+ * @returns {Record<string, string | undefined>}
  */
 export function resolveWorkerBrowserEnvironment(targetName, environment, expectedStagingConfig = null) {
   const next = { ...environment };
