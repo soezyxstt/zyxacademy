@@ -50,7 +50,7 @@ async function enroll(userId: string, displayUsername: string, rawPassword = pas
 beforeAll(async () => {
   fixture = await createPostgresTestDb();
   auth = createAuth(fixture.testDb as unknown as AppDatabase);
-  const identities = ["owner", "second", "third", "concurrent", "unverified", "suspended"];
+  const identities = ["owner", "second", "third", "concurrent", "registered", "unverified", "suspended"];
   await fixture.testDb.insert(user).values(identities.map(id => ({ id, name: id, email: `${id}@example.invalid`, emailVerified: id !== "unverified" })));
   await fixture.testDb.insert(pengguna).values(identities.map((id): typeof pengguna.$inferInsert => ({ id, status: id === "suspended" ? "suspended" : "active" })));
   await fixture.testDb.insert(account).values({ id: "google-owner", accountId: "google-owner", providerId: "google", userId: "owner", scope: "calendar" });
@@ -80,7 +80,10 @@ test("enrollment adds a hashed credential to the existing identity and creates n
   const setCookies = valid.headers.getSetCookie();
   expect(setCookies.some(value => value.startsWith("better-auth.session_token_multi-"))).toBe(true);
   const headers = { cookie: setCookies.map(value => value.split(";")[0]).join("; ") };
-  expect((await auth.api.getSession({ headers: new Headers(headers) }))?.user.id).toBe("owner");
+  const unlink = await post("/unlink-account", { providerId: "credential", accountId: "owner" }, headers);
+  expect(unlink.status).toBe(400);
+  expect((await unlink.json()).code).toBe("CREDENTIAL_UNLINK_UNSUPPORTED");
+  expect((await auth.api.getSession({ headers: new Headers(headers) }))?.user).toMatchObject({ id: "owner", username: "sample.user" });
   expect((await post("/update-user", { username: "different" }, headers)).status).toBe(400);
 
   const change = { currentPassword: password, newPassword: replacement };
@@ -90,7 +93,9 @@ test("enrollment adds a hashed credential to the existing identity and creates n
   expect((await post("/sign-in/username", { username: "sample.user", password: replacement })).status).toBe(200);
 
   await fixture.testDb.update(pengguna).set({ status: "suspended" }).where(eq(pengguna.id, "owner"));
-  expect((await post("/sign-in/username", { username: "sample.user", password: replacement })).status).toBe(403);
+  const unavailable = await post("/sign-in/username", { username: "sample.user", password: replacement });
+  expect(unavailable.status).toBe(403);
+  expect((await unavailable.json()).code).toBe("ACCOUNT_UNAVAILABLE");
 });
 
 test("duplicate username claims and unavailable identities leave no partial credentials", async () => {
@@ -112,8 +117,13 @@ test("duplicate username claims and unavailable identities leave no partial cred
 
 test("registration stays with Google and the password login endpoint rejects cross-site requests", async () => {
   expect((await post("/sign-in/email", { email: "owner@example.invalid", password })).status).toBe(404);
-  const registration = await post("/sign-up/email", { name: "Extra", email: "extra@example.invalid", username: "extra", password });
-  expect((await registration.json()).code).toBe("EMAIL_PASSWORD_SIGN_UP_DISABLED");
+  expect((await enroll("registered", "claimed.name")).status).toBe("saved");
+  const [claimed, unused] = await Promise.all(["claimed.name", "extra"].map(username =>
+    post("/sign-up/email", { name: "Extra", email: "extra@example.invalid", username, password })
+  ));
+  expect(claimed.status).toBe(404);
+  expect(unused.status).toBe(404);
+  expect(await claimed.text()).toBe(await unused.text());
   const crossSite = await post("/sign-in/username", { username: "sample.user", password }, {
     origin: "https://untrusted.example.invalid",
     "sec-fetch-site": "cross-site",

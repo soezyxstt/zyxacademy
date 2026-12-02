@@ -31,8 +31,11 @@ export function UsernameSignInForm({ callbackURL, locale }: { callbackURL: strin
         window.location.assign(getSafeRedirectPath(callbackURL));
         return;
       }
-      const status = result.error?.status;
-      setError(status === 429 ? "credentials.rateLimited" : status && status < 500 ? "credentials.invalidLogin" : "credentials.signInFailed");
+      const { code, status } = result.error ?? {};
+      if (code === "SESSION_LIMIT") setError("credentials.sessionLimit");
+      else if (code === "ACCOUNT_UNAVAILABLE") setError("credentials.accountUnavailable");
+      else if (status === 429) setError("credentials.rateLimited");
+      else setError(status && status < 500 ? "credentials.invalidLogin" : "credentials.signInFailed");
     } catch {
       setError("networkError");
     }

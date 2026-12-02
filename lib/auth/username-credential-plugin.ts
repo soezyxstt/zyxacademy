@@ -4,7 +4,7 @@ import { username } from "better-auth/plugins/username";
 import { CREDENTIAL_ACCOUNT_HEADER, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from "./username-credential-policy";
 
 export const usernameCredentialOptions = {
-  disabledPaths: ["/sign-in/email", "/is-username-available"],
+  disabledPaths: ["/sign-in/email", "/sign-up/email", "/is-username-available"],
   emailAndPassword: {
     enabled: true,
     disableSignUp: true,
@@ -25,6 +25,12 @@ export function usernameCredentialPlugin() {
           if (ctx.body?.username !== undefined || ctx.body?.displayUsername !== undefined) {
             throw new APIError("BAD_REQUEST", { code: "CREDENTIAL_SETUP_REQUIRED" });
           }
+        }),
+      }, {
+        matcher: ctx => ctx.path === "/unlink-account" && ctx.body?.providerId === "credential",
+        handler: createAuthMiddleware(async () => {
+          // Settings and username sign-in both rely on this provider staying linked.
+          throw new APIError("BAD_REQUEST", { code: "CREDENTIAL_UNLINK_UNSUPPORTED" });
         }),
       }, {
         matcher: ctx => ctx.path === "/sign-in/username",
