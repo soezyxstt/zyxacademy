@@ -73,7 +73,7 @@ const commonInput = {
   ...sharedInput, title: z.string().trim().min(1).max(1000),
   visuals: z.array(visualSpecSchema).max(64).optional(),
 };
-const articleInput = z.object({ ...commonInput, productType: z.literal("article"), schemaVersion: z.enum(["article.v4", "article.v5"]).optional(), slug: identifier.optional(), sections: z.array(authorSection).min(1).max(100) }).strict();
+const articleInput = z.object({ ...commonInput, productType: z.literal("article"), schemaVersion: z.enum(["article.v4", "article.v5"]).optional().describe("Explicitly use article.v5 for new Articles with a guided investigation. Omission retains article.v4 for existing clients."), slug: identifier.optional(), sections: z.array(authorSection).min(1).max(100) }).strict();
 const diktatInput = z.object({ ...commonInput, productType: z.literal("diktat"), sourceArticleId: identifier.optional(),
   units: z.array(z.object({ id: identifier.optional(), ideaIds: ids, sourceElementRefs: z.array(identifier).max(256).optional(), parts: z.array(printPart).min(1).max(100) }).strict()).min(1).max(100),
 }).strict();

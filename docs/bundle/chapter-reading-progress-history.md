@@ -5,7 +5,7 @@ the two admitted archives and passes it to the alias writer in the publication
 transaction. Cross-format credit is deliberately narrow: an exact V3 prose
 block and its single exact V5 Markdown part, with stable section/block IDs,
 order, metadata, and pinned Ideas and sources. The proof binds both original
-review hashes as well as the equivalence hash. Changed formulas, added visuals,
+review hashes as well as the equivalence hash. For a V4 source, the same exact prose rule applies to its single Markdown part. Both releases preserve the original progress rows. Changed formulas, added visuals,
 formative or interactive parts, and unbound embeds cannot inherit completion.
 Legacy rows without proof remain readable history, not current edition credit.
 A predecessor with the historical `product-bundle.v3` or `product.v3`

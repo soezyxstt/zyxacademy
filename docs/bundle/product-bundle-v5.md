@@ -2,11 +2,11 @@
 
 Withdrawal uses `authoring.withdraw_product_bundle` with the observed checksum, fresh bootstrap and bound run. Explicit `recovery: "exact_import"` permits withdrawal-only recovery without a run or Source Pack, with validated import/course identity. The shared service rechecks the import snapshot under its transaction lock. The Admin withdrawal API also requires that checksum; no Admin website visit is mandatory.
 
-Status: `ACTIVE`, local source contract. V5 is an always-on, standalone learning profile. It does not alter V2 assessment solutions or V3/V4 Article and Diktat gates. Local implementation and generated migration do not establish deployment or live publication.
+Status: `ACTIVE`, local source contract. V5 contains separate profiles for chapter learning bundles and standalone solution collections. Older profiles retain their validation and review gates.
 
 ## V5 Articles: author a real investigation
 
-When V5 is requested for Articles, select `schemaVersion: "article.v5"` on every Article in the typed draft. In a raw archive, use `product-bundle.v5`. A V5 learning bundle may include V4 Diktats and flashcards; a solution collection always has its own separate V5 bundle. Never relabel existing bytes.
+For new Articles, select `schemaVersion: "article.v5"` on every Article in the typed draft. In a raw archive, use `product-bundle.v5`. A V5 learning bundle may include Diktat V4 and flashcards. A solution collection uses its own V5 bundle. To upgrade an eligible existing V4 chapter, use the [revision lifecycle](authoring-revisions.md#upgrade-one-chapter-to-article-v5).
 
 A `guided_investigation` block teaches a concept in four authored parts, in order:
 1. `markdown`: ask for a concrete prediction; identify the parameter or feature to inspect.

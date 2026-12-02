@@ -16,6 +16,7 @@ import { getProductV4Verification, getProductV4VerificationReadiness, requestPro
 import { insufficientScopeChallenge } from "./mcp-oauth";
 import { authoringFailureDiagnostics } from "./diagnostics";
 import { productV4ExecutionCapability } from "@/lib/compute/product-v4-execution";
+import { registerOperationDescriptor } from "@/lib/admin-mcp/operation-contracts";
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const context = { runToken: z.string().min(1), bootstrapToken: z.string().min(1) };
@@ -57,6 +58,9 @@ export function registerProductV4Tools(server: McpServer, principal: McpPrincipa
   // SDK schema declarations lag the installed Zod version; runtime consumes these Zod schemas directly.
   const registrar = server as unknown as Registrar;
   function register<T extends z.ZodObject>(name: string, schema: T, mutation: boolean, description: string, execute: (input: z.infer<T>, run: ReturnType<typeof readMcpRunToken>) => Promise<unknown>) {
+    if (name.startsWith("authoring.")) {
+      registerOperationDescriptor(server, { name, schema, description, scope: mutation ? ["authoring:read", "authoring:stage"] : ["authoring:read"], write: mutation, protocol: "authoring-revision" });
+    }
     registrar.registerTool(name, { description, inputSchema: schema.shape, annotations: { readOnlyHint: !mutation, destructiveHint: false, openWorldHint: false } }, async raw => {
       let purpose: "logic" | "pdf" | undefined;
       try {
@@ -103,14 +107,14 @@ export function registerProductV4Tools(server: McpServer, principal: McpPrincipa
   register("source.get_figure", sourceFigureRefSchema.extend({ ...context, stage: z.enum(["source", "product"]).default("source") }), false, "Read a scoped figure manifest and short lived delivery handles.", async (input, run) => {
     await fileScope(input.fileKey, run); return ports.figure(input);
   });
-  register("authoring.verify_product_bundle", z.object({ ...context, importId: z.string().min(1), expectedContentHash: hash, expectedPlanHash: hash.optional(), purpose: verificationPurpose, retry: z.boolean().optional() }), true, "Verify exact V4 content. purpose defaults to logic: structure, references, notation and supported models without browser, screenshots or PDF. Explicit purpose pdf prepares final Diktat PDF artifacts using the separate print plan; no screenshots or page captures are required. Retry applies only to the selected purpose. Authored semantic review remains separate.", async (input, run) => {
+  register("authoring.verify_product_bundle", z.object({ ...context, importId: z.string().min(1), expectedContentHash: hash, expectedPlanHash: hash.optional(), purpose: verificationPurpose, retry: z.boolean().optional() }), true, "Verify exact Article V5 or V4 learning content. purpose defaults to logic: structure, references, notation and supported models without browser, screenshots or PDF. Explicit purpose pdf prepares final Diktat PDF artifacts using the separate print plan; no screenshots or page captures are required. execution reports the configured provider and available target for the selected purpose. Read attempt state and receipt for observed readiness. Retry applies only to the selected purpose. Authored semantic review remains separate.", async (input, run) => {
     await importScope(input.importId, run);
     const current = await ports.readiness(input.importId, run.runId, input.purpose);
     if (current.plan.contentHash !== input.expectedContentHash || (input.expectedPlanHash && current.plan.planHash !== input.expectedPlanHash)) throw verificationConflict(current, input.purpose);
     const requested = await ports.request({ importId: input.importId, runId: run.runId, expectedPlanHash: current.plan.planHash, purpose: input.purpose, retry: input.retry });
     return { ...requested, purpose: input.purpose, execution: productV4ExecutionCapability(input.purpose) };
   });
-  register("authoring.get_verification", z.object({ ...context, importId: z.string().min(1), planHash: hash, purpose: verificationPurpose }), false, "Read the exact V4 logic or PDF plan. purpose defaults to logic; use purpose pdf for final Diktat artifacts. Logic and PDF readiness are separate. not_started requires a request for that same purpose, not polling or content edits.", async (input, run) => {
+  register("authoring.get_verification", z.object({ ...context, importId: z.string().min(1), planHash: hash, purpose: verificationPurpose }), false, "Read the exact learning Product logic or PDF plan. purpose defaults to logic; use purpose pdf for final Diktat artifacts. Logic and PDF readiness are separate. not_started requires a request for that same purpose, not polling or content edits.", async (input, run) => {
     await importScope(input.importId, run);
     try {
       const verification = await ports.verification({ importId: input.importId, runId: run.runId, planHash: input.planHash, purpose: input.purpose });

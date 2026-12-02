@@ -187,7 +187,9 @@ test("mixed release verifies both kind bootstraps and forwards only exact manife
   const tokens = { idea: bootstrap("idea"), product: bootstrap("product") };
   expect((await h.call("plan_release", { entries, bootstrapTokens: tokens })).isError).not.toBe(true);
   expect(h.calls.some(call => call.method === "prepareRevisionVerification")).toBe(false);
-  expect((await h.call("prepare_revision_verification", { entries, bootstrapTokens: tokens })).isError).not.toBe(true);
+  expect(data(await h.call("prepare_revision_verification", { entries, bootstrapTokens: tokens }))).toMatchObject({
+    ok: true, execution: { logic: { purpose: "logic", provider: null }, pdf: { purpose: "pdf", health: "not_checked" } },
+  });
   const prepared = h.calls.find(call => call.method === "prepareRevisionVerification")!;
   expect(prepared.input).toEqual({ actorId: "admin", entries: entries.map(({ importId, expectedRevision }) => ({ importId, expectedRevision })) });
   expect((await h.call("publish_release", { entries, bootstrapTokens: tokens, expectedPlanHash: hash })).isError).not.toBe(true);
@@ -198,6 +200,17 @@ test("mixed release verifies both kind bootstraps and forwards only exact manife
   expect(data(await missing.call("publish_release", { entries, bootstrapTokens: { product: tokens.product }, expectedPlanHash: hash })).error).toBe("AUTHORING_MCP_BOOTSTRAP_REQUIRED");
   expect(missing.calls).toHaveLength(0);
   expect(data(await missing.call("plan_release", { entries: [entries[0], entries[0]], bootstrapTokens: tokens })).error).toBe("REVISION_INPUT_INVALID");
+});
+
+test("the Article upgrade patch accepts only a stable Article target and normal stage scope", async () => {
+  const h = harness({ scopes: ["authoring:read", "authoring:stage"] });
+  const upgrade = { op: "upgrade_article_v5", target: { entityType: "article", entityId: "article" } };
+  expect(data(await h.call("patch_revision", { ...input(), operations: [upgrade] })).ok).toBe(true);
+  expect(h.calls[0].input.operations).toEqual([upgrade]);
+  for (const invalid of [{ ...upgrade, value: "article.v4" }, { ...upgrade, target: { ...upgrade.target, sectionId: "section" } }]) {
+    expect(data(await h.call("patch_revision", { ...input(), operations: [invalid] })).error).toBe("REVISION_INPUT_INVALID");
+  }
+  expect(h.calls).toHaveLength(1);
 });
 
 test("create, review, history and restore retain distinct draft and historical identities", async () => {

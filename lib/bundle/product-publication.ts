@@ -770,6 +770,7 @@ export async function publishProductBundle(input: { importId: string; publishedB
     });
   }
   if (snapshot.status !== "draft") throw new Error("PRODUCT_BUNDLE_DRAFT_REQUIRED");
+  if (snapshot.validationReport.chapterArticleUpgrade && !inRevisionPublication()) throw new Error("REVISION_ARTICLE_UPGRADE_RELEASE_REQUIRED");
   const bundle = await parseStagedProductBundle(input.importId, snapshot);
   if (bundle.checksum !== snapshot.checksum || bundle.manifest.bundleId !== snapshot.bundleId) throw new Error("PRODUCT_BUNDLE_PUBLICATION_CONFLICT");
   if (input.solutionScope) assertSolutionImportScope(snapshot, bundle, input.solutionScope);

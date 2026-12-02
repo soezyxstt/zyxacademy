@@ -7,11 +7,11 @@ import { materializeAuthoredDiktat, prepareAuthoredDiktatVisuals } from "@/lib/m
 import { computeIdeaBundleChecksum, serializeDeterministically, validateIdeaBundle, type ValidatedIdeaBundle } from "@/lib/bundle/idea-bundle-v2";
 import { computeProductBundleChecksum, parseProductBundle, productEntitySchema, type ProductBundleValidation, type ProductDependency } from "@/lib/bundle/product-validator";
 import { AUTHORING_DIAGNOSTIC_LIMIT } from "./diagnostics";
-import { assessDerivedContent, type DerivedContentReview, type DerivedReviewRequirement, type AppliedDerivedContentReview } from "./revision-derived";
+import { assessDerivedContent, withoutPrintSnapshots, type DerivedContentReview, type DerivedReviewRequirement, type AppliedDerivedContentReview } from "./revision-derived";
 
 export type RevisionKind = "idea" | "product";
 export type RevisionPatchOperation = {
-  op: "set" | "add" | "remove" | "move";
+  op: "set" | "add" | "remove" | "move" | "upgrade_article_v5";
   target: { entityType: string; entityId: string; sectionId?: string; blockId?: string; itemId?: string; unitId?: string };
   field?: string;
   value?: unknown;
@@ -71,7 +71,7 @@ export function revisionValidationError(code: string, issues: readonly unknown[]
 
 type Node = Record<string, unknown>;
 const forbidden = new Set(["__proto__", "constructor", "prototype"]);
-const managedFields = new Set(["id", "version", "status", "schemaVersion", "productType", "courseId", "chapterId", "stableKey", "creatorId", "curatorId", "createdAt", "updatedAt", "generationHash", "semanticHash", "sourceHash", "sourceArticleHash", "sourceArticleVersion", "downstreamHash", "downstreamVersion"]);
+const managedFields = new Set(["id", "version", "status", "schemaVersion", "productType", "courseId", "chapterId", "stableKey", "creatorId", "curatorId", "createdAt", "updatedAt", "generationHash", "semanticHash", "sourceHash", "sourceArticleHash", "sourceArticleVersion", "downstreamHash", "downstreamVersion", "staticSnapshot"]);
 const supportedProducts = new Set(["article", "diktat", "flashcard_set", "flashcard", "solution_collection"]);
 const ideaAliases: Record<string, string> = { idea: "ideas", ideas: "ideas", provenance: "provenance", relation: "relations", relations: "relations", learning_section: "learningSections", learning_sections: "learningSections" };
 const own = (value: object, key: string) => Object.prototype.hasOwnProperty.call(value, key);
@@ -157,7 +157,7 @@ function editField(target: Node, operation: RevisionPatchOperation): void {
   }
   const { key, id } = path[path.length - 1];
   if (id) {
-    const children = list(parent[key]);
+    const children = key === "visuals" && parent[key] === undefined && operation.op === "add" ? [] : list(parent[key]);
     if (operation.op === "set") {
       const original = find(children, id), replacement = clone(node(operation.value));
       if (replacement.id !== id) throw new Error("REVISION_ID_CONFLICT");
@@ -174,6 +174,7 @@ function editField(target: Node, operation: RevisionPatchOperation): void {
 }
 
 function mutate(collections: Record<string, Node[]>, kind: RevisionKind, operation: RevisionPatchOperation): void {
+  if (operation.op === "upgrade_article_v5") throw new Error("REVISION_ARTICLE_UPGRADE_PROFILE_REQUIRED");
   const { target } = operation;
   if (!target || Object.keys(target).some(key => !["entityType", "entityId", "sectionId", "blockId", "itemId", "unitId"].includes(key))) throw new Error("REVISION_TARGET_INVALID");
   for (const id of [target.entityType, target.entityId, target.sectionId, target.blockId, target.itemId, target.unitId].filter(value => value !== undefined)) {
@@ -307,13 +308,57 @@ function impactFor(before: Record<string, Node[]>, after: Record<string, Node[]>
   return impact;
 }
 
+export function chapterArticleV5UpgradePair(source: ValidRevisionProductBundle, target?: ValidRevisionProductBundle) {
+  const pair = (bundle: ValidRevisionProductBundle, version: "v4" | "v5") => {
+    const articles = bundle.products.filter(product => product.productType === "article");
+    const diktats = bundle.products.filter(product => product.productType === "diktat");
+    const article = articles.at(0), diktat = diktats.at(0);
+    if (bundle.manifest.schemaVersion !== `product-bundle.${version}` || !article || articles.length !== 1 || diktats.length > 1
+      || article.schemaVersion !== `article.${version}`
+      || !article.chapterId || bundle.products.some(product => !("chapterId" in product) || product.chapterId !== article.chapterId || productExamScope(product))
+      || diktat && (diktat.schemaVersion !== "diktat.v4" || diktat.sourceArticleId !== article.id
+        || diktat.sourceArticleVersion !== article.version || diktat.sourceArticleHash !== article.generationHash)) {
+      throw new Error("REVISION_ARTICLE_UPGRADE_PAIR_REQUIRED");
+    }
+    return { article, diktat };
+  };
+  const before = pair(source, "v4");
+  if (!target) return { before };
+  const after = pair(target, "v5");
+  if (before.article.id !== after.article.id
+    || before.article.courseId !== after.article.courseId || before.article.chapterId !== after.article.chapterId
+    || before.article.version >= after.article.version
+    || before.diktat && (!after.diktat || before.diktat.id !== after.diktat.id || before.diktat.version >= after.diktat.version)) {
+    throw new Error("REVISION_ARTICLE_UPGRADE_IDENTITY_CHANGED");
+  }
+  const cardsAndPins = (bundle: ValidRevisionProductBundle) => {
+    const cards = bundle.products.filter(product => product.productType === "flashcard" || product.productType === "flashcard_set").sort((a, b) => a.id.localeCompare(b.id));
+    const ids = new Set(cards.map(card => card.id));
+    const pins = bundle.dependencies.filter(edge => ids.has(edge.downstreamEntityId)).sort((a, b) => a.id.localeCompare(b.id));
+    return { cards, pins };
+  };
+  if (!same(cardsAndPins(source), cardsAndPins(target))) throw new Error("REVISION_ARTICLE_UPGRADE_CARD_PIN_CHANGED");
+  return { before, after };
+}
+
 function productArtifact(input: RevisionArtifactInput, original: ValidRevisionProductBundle): RevisionArtifactResult {
   if (!["product-bundle.v3", "product-bundle.v4", "product-bundle.v5"].includes(original.manifest.schemaVersion) || original.products.some(product => !supportedProducts.has(product.productType))) throw new Error("REVISION_PROFILE_UNSUPPORTED");
   if (new Set(original.products.map(product => product.id)).size !== original.products.length) throw new Error("REVISION_AMBIGUOUS_ENTITY_ID");
   const before: Record<string, Node[]> = { products: list(clone(original.products)), dependencies: list(clone(original.dependencies)) };
   const current = clone(before);
-  for (const operation of input.operations) mutate(current, "product", operation);
+  const upgrades = input.operations.filter(operation => operation.op === "upgrade_article_v5");
+  for (const operation of input.operations) if (operation.op !== "upgrade_article_v5") mutate(current, "product", operation);
   assertManagedIdentity(before, current);
+  if (upgrades.length) {
+    const [upgrade] = upgrades;
+    const { before: { article } } = chapterArticleV5UpgradePair(original);
+    if (upgrades.length !== 1 || upgrade.target?.entityType !== "article" || upgrade.target.entityId !== article.id
+      || Object.keys(upgrade.target).some(key => key !== "entityType" && key !== "entityId")
+      || upgrade.field !== undefined || upgrade.value !== undefined || upgrade.beforeId !== undefined) {
+      throw new Error("REVISION_ARTICLE_UPGRADE_TARGET_INVALID");
+    }
+    find(current.products, article.id).schemaVersion = "article.v5";
+  }
   const dependencyContextChanged = new Set<string>();
   const beforeDependencies = new Map(before.dependencies.map(value => [value.id, value]));
   const afterDependencies = new Map(current.dependencies.map(value => [value.id, value]));
@@ -349,7 +394,12 @@ function productArtifact(input: RevisionArtifactInput, original: ValidRevisionPr
       value.title = collection.title;
     }
     if (value.productType === "diktat" && value.units) {
+      const authored = withoutPrintSnapshots(value.units as Parameters<typeof prepareAuthoredDiktatVisuals>[0]);
       if (previous?.productType === "diktat" && same(value.units, previous.units) && value.contentMarkdown !== previous.contentMarkdown) throw new Error("REVISION_AUTHORED_UNITS_REQUIRED");
+      const article = current.products.find(product => product.productType === "article" && product.id === value.sourceArticleId);
+      // Local projections always come from the final authored registry, including
+      // when the request edits both the visual and its Diktat reference.
+      if (article || !value.sourceArticleId) value.units = prepareAuthoredDiktatVisuals(authored, (article?.visuals ?? value.visuals ?? []) as Parameters<typeof prepareAuthoredDiktatVisuals>[1]);
       value.contentMarkdown = materializeAuthoredDiktat(value.units as Parameters<typeof materializeAuthoredDiktat>[0]);
     }
     const changed = !previous || !same(authored(previous as unknown as Node), authored(value)) || dependencyContextChanged.has(String(value.id));
@@ -385,16 +435,6 @@ function productArtifact(input: RevisionArtifactInput, original: ValidRevisionPr
     const derived = { ...product, sourceArticleVersion: article.version, sourceArticleHash: article.generationHash };
     if (derived.units) {
       const oldUnits = previous?.productType === "diktat" ? previous.units : undefined;
-      const authoredUnits = derived.units.map(unit => ({ ...unit, parts: unit.parts.map(part => {
-        if (part.kind !== "visual_ref") return part;
-        const oldPart = oldUnits?.find(value => value.id === unit.id)?.parts.find(value => value.id === part.id);
-        // Refresh only the server-generated snapshot of an unchanged authored
-        // reference. The source comparison above still requires its unit review.
-        if (!oldPart || !same(part, oldPart)) return part;
-        const { staticSnapshot: _snapshot, ...authoredPart } = part;
-        return authoredPart;
-      }) }));
-      derived.units = prepareAuthoredDiktatVisuals(authoredUnits, article.visuals ?? []);
       for (const unit of derived.units) for (const part of unit.parts) {
         const oldPart = oldUnits?.find(value => value.id === unit.id)?.parts.find(value => value.id === part.id);
         if (part.kind === "visual_ref" && part.staticSnapshot && oldPart?.kind === "visual_ref" && !same(part.staticSnapshot, oldPart.staticSnapshot)) {
@@ -451,11 +491,12 @@ function productArtifact(input: RevisionArtifactInput, original: ValidRevisionPr
     files.set(file.path, bytes);
     return { ...file, checksum: createHash("sha256").update(bytes).digest("hex"), stableIds: values.map(value => value.id) };
   });
-  const manifestBase = { ...original.manifest, bundleId: input.bundleId, entityFiles, bundleChecksum: undefined };
+  const manifestBase = { ...original.manifest, schemaVersion: upgrades.length ? "product-bundle.v5" as const : original.manifest.schemaVersion, bundleId: input.bundleId, entityFiles, bundleChecksum: undefined };
   const manifest = { ...manifestBase, bundleChecksum: computeProductBundleChecksum(manifestBase, files) };
   if (!same(manifest, original.manifest)) files.set("manifest.json", strToU8(`${serializeDeterministically(manifest)}\n`));
   const validated = parseProductBundle(files);
   if (!validated.success) throw revisionValidationError("REVISION_ARTIFACT_INVALID", validated.issues);
+  if (upgrades.length) chapterArticleV5UpgradePair(original, validated.data);
   const impact = impactFor(before, current, validated.data.dependencies);
   impact.derivedReviewRequirements = derivedReviewRequirements;
   impact.appliedDerivedContentReviews = appliedDerivedContentReviews;
@@ -525,7 +566,7 @@ export function buildRevisionArtifact(input: RevisionArtifactInput): RevisionArt
   if (!input.bundleId.trim() || input.bundleId.length > 256 || input.operations.length > 128) throw new Error("REVISION_INPUT_INVALID");
   for (const operation of input.operations) {
     if (Object.keys(operation).some(key => !["op", "target", "field", "value", "beforeId"].includes(key))) throw new Error("REVISION_OPERATION_INVALID");
-    if (!["set", "add", "remove", "move"].includes(operation.op)) throw new Error("REVISION_OPERATION_UNSUPPORTED");
+    if (!["set", "add", "remove", "move", "upgrade_article_v5"].includes(operation.op)) throw new Error("REVISION_OPERATION_UNSUPPORTED");
     if ((["set", "remove"].includes(operation.op) && operation.beforeId !== undefined) || (["remove", "move"].includes(operation.op) && operation.value !== undefined)) throw new Error("REVISION_OPERATION_ARGUMENT_INVALID");
     if (operation.value !== undefined) assertSafeJson(operation.value);
     if (["set", "add"].includes(operation.op) && operation.value === undefined) throw new Error("REVISION_VALUE_REQUIRED");

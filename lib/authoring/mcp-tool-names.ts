@@ -1,4 +1,5 @@
 export const MCP_TOOL_NAME_MAX_LENGTH = 40;
+export const LEGACY_DIKTAT_PDF_TOOL = "authoring.request_legacy_diktat_pdf";
 
 export const MCP_TOOL_NAMING = {
   pattern: "^[a-zA-Z0-9_-]{1,40}$",

@@ -164,6 +164,7 @@ export async function stageProductBundle(input: ProductStageInput) {
   const [conflict] = await db.select().from(imporBundle).where(eq(imporBundle.bundleId, input.bundleId)).limit(1);
   if (!conflict && input.expectedPreviousChecksum !== undefined) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
   if (conflict && productBundleLifecycleStatus(conflict.status) !== "draft") throw new Error(`PRODUCT_BUNDLE_CONFLICT:${input.bundleId}`);
+  if (conflict?.validationReport.chapterArticleUpgrade) throw new Error("REVISION_ARTICLE_UPGRADE_RELEASE_REQUIRED");
   if (conflict && (conflict.version === 5) !== (schemaVersion === 5)) throw new Error("PRODUCT_V5_PROFILE_MISMATCH");
   if (conflict && input.expectedPreviousChecksum !== conflict.checksum) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
   if (conflict && input.expectedPreviousChecksum !== undefined && input.expectedPreviousChecksum !== conflict.checksum) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
@@ -214,6 +215,7 @@ export async function stageProductBundle(input: ProductStageInput) {
       const current = await tx.select({ id: imporBundle.id, checksum: imporBundle.checksum, status: imporBundle.status }).from(imporBundle).where(eq(imporBundle.bundleId, input.bundleId)).orderBy(imporBundle.id).for("update");
       if (conflict ? current.length !== 1 || current[0].id !== conflict.id || current[0].checksum !== input.expectedPreviousChecksum || current[0].status !== "draft" : current.length !== 0) throw new Error("PRODUCT_BUNDLE_STALE_CONTEXT");
       if (conflict?.validationReport.chapterReadingMigration) throw new Error("CHAPTER_MIGRATION_RESTAGE_REQUIRED");
+      if (conflict?.validationReport.chapterArticleUpgrade) throw new Error("REVISION_ARTICLE_UPGRADE_RELEASE_REQUIRED");
       const targetImportId = conflict?.id ?? importId;
       await lockCanonicalIdentities(tx,chapterReadingLocks(input.bundle.products));
       let preservedItemReviews: Array<typeof reviewItemBundle.$inferSelect> = [];

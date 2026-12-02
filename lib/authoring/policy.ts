@@ -29,7 +29,7 @@ export const AUTHORING_CONTEXT_CONTRACT = {
   policyVersion: AUTHORING_CONTEXT_POLICY_VERSION,
   outputContracts: {
     ideaBundle: "idea-bundle.v3",
-    productBundle: "product-bundle.v4",
+    productBundle: "product-bundle.v5",
     articleV5Bundle: "product-bundle.v5",
     solutionCollectionBundle: "product-bundle.v5",
     compatibleReadVersions: ["idea-bundle.v2", "idea-bundle.v3", "product-bundle.v2", "product-bundle.v3", "product-bundle.v4", "product-bundle.v5"],
@@ -54,7 +54,7 @@ export const AUTHORING_CONTEXT_CONTRACT = {
 
 export const EXTERNAL_AUTHORING_WORKFLOW = {
   workflowVersion: "external-authoring.v1",
-  outputContracts: { ideaBundle: "idea-bundle.v3", productBundle: "product-bundle.v4", solutionCollectionBundle: "product-bundle.v5" },
+  outputContracts: { ideaBundle: "idea-bundle.v3", productBundle: "product-bundle.v5", solutionCollectionBundle: "product-bundle.v5" },
   sequence: [
     "Use the Idea Bundle contract when creating or revising canonical Ideas from operator-supplied source files.",
     "Upload and publish the Idea Bundle before creating products that reference those Ideas.",
@@ -62,6 +62,7 @@ export const EXTERNAL_AUTHORING_WORKFLOW = {
     "Use only current IDs, versions, hashes, excerpts, requirements, and allowed benchmark summaries from that pack.",
     "Keep benchmark IDs separate from dedicated ITB reference IDs and exact source labels.",
     "Create one Product Bundle containing only final, publication-ready products.",
+    "Use product-bundle.v5 for Article V5 with optional Diktat V4 and flashcards. Use product-bundle.v4 for Article V4 compatibility and for Diktat V4 or flashcards without an Article.",
     "Upload, inspect the complete preview, approve, and publish in Zyx.",
   ],
   attribution: {

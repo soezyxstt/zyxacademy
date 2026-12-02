@@ -4,7 +4,7 @@ import { readExamProductScope } from "@/lib/materials/exam-product-scope";
 import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { asalIde, artikelIde, auditMutasi, bab, bagianPembelajaran, bagianPembelajaranIde, relasiIde, diktatIde, flashcardIde, ide, imporBundle, itemImporBundle, ketergantunganProduk, mataKuliah, reviewBundle, reviewItemBundle, solutionCollections, vectorSyncQueue } from "@/db/schema";
+import { asalIde, artikel, artikelIde, auditMutasi, bab, bagianPembelajaran, bagianPembelajaranIde, relasiIde, diktatIde, flashcardIde, ide, imporBundle, itemImporBundle, ketergantunganProduk, mataKuliah, reviewBundle, reviewItemBundle, solutionCollections, vectorSyncQueue } from "@/db/schema";
 import { assertAuthoringActor } from "@/lib/auth/authoring-actor";
 import { storage } from "@/lib/storage";
 import { buildIdeaBundleKey, buildProductBundleKey } from "@/lib/storage/keys";
@@ -12,6 +12,7 @@ import { parseIdeaBundle, serializeDeterministically, type ValidatedIdeaBundle }
 import { readSecureZip } from "@/lib/bundle/zip-reader";
 import { parseAdmittedProductBundle } from "@/lib/bundle/product-staged-worker";
 import { productEntityHash } from "@/lib/bundle/product-bundle-v2";
+import { productVersionId } from "@/lib/bundle/product-identity";
 import type { ProductEntity, ProductBundleValidation } from "@/lib/bundle/product-validator";
 import { validateProductBundleAdmission } from "@/lib/bundle/product-admission";
 import { productInteractiveDocuments } from "@/lib/bundle/product-validator";
@@ -24,11 +25,14 @@ import { reviewProductBundle } from "@/lib/bundle/product-staging";
 import { productPedagogyFingerprint } from "@/lib/bundle/product-review-gate";
 import { computeProductV4SectionSemanticHash, normalizeProductSectionDecisions, productSectionReviewKey, type ProductV4SectionDecision } from "@/lib/bundle/product-v4-review";
 import { getProductV4VerificationReadiness } from "@/lib/bundle/product-v4-verification-service";
+import { computeProductV4VerificationContentHash } from "@/lib/bundle/product-v4-verification";
 import { selectProductV4ReusableDiktatVersions } from "@/lib/bundle/product-v4-revision-reuse";
 import { getSolutionCollectionReviewContext, reviewSolutionCollection } from "@/lib/solutions/review";
 import { solutionItemHash } from "@/lib/solutions/review-contract";
 import { ideaReviewTargets, type IdeaReviewItem } from "./idea-review";
-import { buildRevisionArtifact, revisionValidationError, type RevisionKind, type RevisionPatchOperation } from "./revision-artifact";
+import { buildRevisionArtifact, chapterArticleV5UpgradePair, revisionValidationError, type RevisionKind, type RevisionPatchOperation } from "./revision-artifact";
+import { installChapterReadingMigrationAliases } from "./chapter-migration-aliases";
+import { computeChapterProgressEvidence } from "./chapter-progress-evidence";
 import type { DerivedContentReview, DerivedReviewRequirement } from "./revision-derived";
 import { withRevisionPublication, revisionEntityKey } from "./revision-publication-context";
 import { withRevisionReviewGuard } from "./revision-review-context";
@@ -182,6 +186,11 @@ async function persistDraft(input: { actorId: string; kind: RevisionKind; source
     return revisionContextFromArtifact({ actorId: input.actorId, kind: input.kind, responseMode: input.responseMode }, current, input.original);
   }
   const scope = await scopeFor(bundle);
+  const chapterArticleUpgrade = input.kind === "product" && base.version === 4 && bundle.manifest.schemaVersion === "product-bundle.v5";
+  if (chapterArticleUpgrade) {
+    const sourceBundle = base.id === input.source.id ? input.original : await bundleFor(base);
+    chapterArticleV5UpgradePair(productBundle(sourceBundle), productBundle(bundle));
+  }
   if ("products" in bundle) {
     if (bundle.products.some(product => !["article", "diktat", "flashcard_set", "flashcard", "solution_collection"].includes(product.productType))) throw new Error("REVISION_LEARNING_PRODUCTS_ONLY");
     const admitted = await validateProductBundleAdmission(built.bytes);
@@ -209,8 +218,8 @@ async function persistDraft(input: { actorId: string; kind: RevisionKind; source
     const diktat = products.find(product => product.productType === "diktat");
     const titledProduct = products.find((product): product is ProductEntity & { title: string } => "title" in product && typeof product.title === "string");
     const bundleTitle = "title" in (bundle.manifest as object) ? String((bundle.manifest as unknown as { title: string }).title) : titledProduct?.title ?? ("entities" in bundle ? bundle.entities.learningSections[0]?.title : null) ?? scope.chapterTitle;
-    const report = { ...("products" in bundle ? admittedProductProfile(bundle) : {}), valid: true, chapterId: scope.examScope ? null : scope.chapterId, examScope: scope.examScope, bundleTitle, publicationBlocked: "publicationBlocked" in bundle ? bundle.publicationBlocked : false, issues: "issues" in bundle ? bundle.issues : [], productCount: products.length, dependencyCount: "dependencies" in bundle ? bundle.dependencies.length : 0, articleId: article?.id ?? null, diktatId: diktat?.id ?? null, articleGenerationHash: article?.generationHash ?? null, diktatGenerationHash: diktat?.generationHash ?? null, contentFingerprint: productPedagogyFingerprint(products), revisionLineage: lineage };
-    await tx.insert(imporBundle).values({ id: importId, bundleId, bundleType: input.kind, version: input.source.version, checksum: checksum(bundle), sourceUriOrKey: sourceKey, courseId: scope.legacyCourseId, requestedBy: input.actorId, status: input.kind === "idea" ? "validated" : "draft", validationReport: report });
+    const report = { ...("products" in bundle ? admittedProductProfile(bundle) : {}), ...(chapterArticleUpgrade ? { chapterArticleUpgrade: true } : {}), valid: true, chapterId: scope.examScope ? null : scope.chapterId, examScope: scope.examScope, bundleTitle, publicationBlocked: "publicationBlocked" in bundle ? bundle.publicationBlocked : false, issues: "issues" in bundle ? bundle.issues : [], productCount: products.length, dependencyCount: "dependencies" in bundle ? bundle.dependencies.length : 0, articleId: article?.id ?? null, diktatId: diktat?.id ?? null, articleGenerationHash: article?.generationHash ?? null, diktatGenerationHash: diktat?.generationHash ?? null, contentFingerprint: productPedagogyFingerprint(products), revisionLineage: lineage };
+    await tx.insert(imporBundle).values({ id: importId, bundleId, bundleType: input.kind, version: chapterArticleUpgrade ? 5 : input.source.version, checksum: checksum(bundle), sourceUriOrKey: sourceKey, courseId: scope.legacyCourseId, requestedBy: input.actorId, status: input.kind === "idea" ? "validated" : "draft", validationReport: report });
     if (items.length) await tx.insert(itemImporBundle).values(items.map(item => ({ ...item, id: `revision-item-${randomUUID()}`, imporBundleId: importId, status: input.kind === "idea" ? "validated" as const : "draft" as const })));
     await tx.insert(auditMutasi).values({ id: `audit-stage-${randomUUID()}`, actorId: input.actorId, entityType: `${input.kind}_bundle`, entityId: importId, action: "draft_created", correlationId: stagingRunId, afterSnapshot: { checksum: checksum(bundle), bundleId, revisionLineage: lineage } });
     const [created] = await tx.select().from(imporBundle).where(eq(imporBundle.id, importId));
@@ -272,6 +281,7 @@ export async function restoreRevisionDraft(input: RestoreRevisionInput) {
   const root = lineageOf(current)?.rootImportId ?? current.id;
   if ((lineageOf(historical)?.rootImportId ?? historical.id) !== root || current.status !== "published") throw new Error("REVISION_RESTORE_LINEAGE_CONFLICT");
   const original = await bundleFor(historical), live = await bundleFor(current);
+  if (original.manifest.schemaVersion !== live.manifest.schemaVersion) throw new Error("REVISION_RESTORE_PROFILE_MISMATCH");
   const floors = new Map(inventory(live).map(item => [item.entityId, item.entityVersion]));
   const historicalVersions = await db.select({ id: itemImporBundle.entityId, version: itemImporBundle.entityVersion }).from(itemImporBundle).where(inArray(itemImporBundle.entityId, inventory(original).map(item => item.entityId)));
   for (const item of historicalVersions) floors.set(item.id, Math.max(floors.get(item.id) ?? 0, item.version));
@@ -390,12 +400,13 @@ async function revisionContextFromArtifact(input: Pick<RevisionSelector, "actorI
   if (includeReview && draft && input.kind === "idea") reviewContext = await getIdeaRevisionReviewContext({ importId: row.id, reviewerId: input.actorId, expectedRevision: row.checksum });
   if (includeReview && draft && input.kind === "product" && isSolutionImport(row)) reviewContext = await getSolutionCollectionReviewContext({ importId: row.id, reviewerId: input.actorId, expectedRevision: row.checksum });
   if (includeReview && draft && input.kind === "product" && !isSolutionImport(row)) {
-    const products = productBundle(bundle).products;
-    reviewContext = { policyVersion: (await import("@/lib/materials/quality-policy")).QUALITY_POLICY_VERSION, contentFingerprint: productPedagogyFingerprint(products), sections: products.flatMap(product => product.productType === "article" ? product.sections.map(section => ({ productId: product.id, sectionId: section.id, semanticHash: computeProductV4SectionSemanticHash(product, section.id) })) : []), readiness: await currentPublisherProductReadiness(row.id, input.actorId) };
+    const admitted = productBundle(bundle);
+    reviewContext = { policyVersion: (await import("@/lib/materials/quality-policy")).QUALITY_POLICY_VERSION, contentFingerprint: productPedagogyFingerprint(admitted.products), sections: admitted.products.flatMap(product => product.productType === "article" ? product.sections.map(section => ({ productId: product.id, sectionId: section.id, semanticHash: computeProductV4SectionSemanticHash(product, section.id) })) : []), readiness: await currentPublisherProductReadiness(row.id, input.actorId),
+      ...(isLearningImport(row) ? { verificationContentHash: computeProductV4VerificationContentHash(admitted) } : {}) };
   }
   const nextActions = draft
     ? lineage
-      ? ["authoring.patch_revision", ...(isLearningImport(row) ? ["authoring.prepare_revision_verification"] : []), "authoring.review_revision", "authoring.plan_release"]
+      ? ["authoring.patch_revision", ...(isLearningImport(row) ? ["authoring.verify_product_bundle"] : []), "authoring.review_revision", "authoring.plan_release"]
       : ["authoring.create_revision", "authoring.list_revisions"]
     : row.status === "published"
       ? ["authoring.create_revision", "authoring.list_revisions", "authoring.restore_revision"]
@@ -459,6 +470,48 @@ export async function reviewRevisionDraft(input: RevisionReviewInput) {
 }
 
 type LoadedReleaseEntry = { row: Row; bundle: Bundle; base: Row; baseBundle: Bundle; scope: Awaited<ReturnType<typeof scopeFor>>; lineage: Lineage; verification: Awaited<ReturnType<typeof getProductV4VerificationReadiness>> | null; pdfVerification: Awaited<ReturnType<typeof getProductV4VerificationReadiness>> | null; reviewFingerprint?: string; canonicalIdeaFingerprint?: string; canonicalIdeaIds?: string[]; retiredReplacements?: string[]; canonicalAuxiliaryFingerprint?: string };
+
+async function checkChapterUpgrade(entry: LoadedReleaseEntry, releaseEntries: readonly LoadedReleaseEntry[], connection: typeof db | Tx) {
+  const upgrade = entry.row.bundleType === "product" && entry.base.version === 4 && entry.row.version === 5;
+  if (!upgrade && !entry.row.validationReport.chapterArticleUpgrade) return;
+  if (!upgrade || entry.row.validationReport.chapterArticleUpgrade !== true) throw new Error("REVISION_ARTICLE_UPGRADE_PROFILE_REQUIRED");
+  const pair = chapterArticleV5UpgradePair(productBundle(entry.baseBundle), productBundle(entry.bundle));
+  if (!pair.after || entry.scope.examScope) throw new Error("REVISION_ARTICLE_UPGRADE_PAIR_REQUIRED");
+  if (entry.base.status === "draft") return;
+  if (entry.base.status !== "published") throw new Error("REVISION_ARTICLE_UPGRADE_BASE_NOT_LIVE");
+  const { article, diktat } = pair.before;
+  const retiring = diktat ? [article, diktat] : [article];
+  if (releaseEntries.some(({ bundle }) => "products" in bundle && bundle.dependencies.some(edge =>
+    edge.upstreamEntityType === "product" && retiring.some(product => product.id === edge.upstreamEntityId && product.version === edge.upstreamVersion),
+  ))) throw new Error("REVISION_ARTICLE_UPGRADE_LIVE_DEPENDENCY");
+  const dependents = await connection.select().from(ketergantunganProduk).where(and(eq(ketergantunganProduk.upstreamEntityType, "product"), or(
+    ...retiring.map(product => and(eq(ketergantunganProduk.upstreamEntityId, product.id), eq(ketergantunganProduk.upstreamVersion, product.version))),
+  )));
+  if (dependents.some(edge => !diktat || edge.upstreamEntityId !== article.id || edge.upstreamHash !== article.generationHash
+    || edge.downstreamEntityType !== "diktat" || edge.downstreamEntityId !== diktat.id
+    || edge.downstreamVersion !== diktat.version || edge.downstreamHash !== diktat.generationHash)) {
+    throw new Error("REVISION_ARTICLE_UPGRADE_LIVE_DEPENDENCY");
+  }
+  return { before: pair.before, after: pair.after };
+}
+
+async function installChapterUpgradeAliases(tx: Tx, entry: LoadedReleaseEntry, upgrade: NonNullable<Awaited<ReturnType<typeof checkChapterUpgrade>>>, actorId: string) {
+  const oldArticle = upgrade.before.article;
+  const [old] = await tx.select({ slug: artikel.slug }).from(artikel).where(eq(artikel.id, productVersionId(oldArticle.id, oldArticle.version))).limit(1);
+  await installChapterReadingMigrationAliases(tx, {
+    actorId, rootId: entry.lineage.rootImportId, courseId: entry.scope.courseId, chapterId: entry.scope.chapterId,
+    sourceImportId: entry.base.id, sourceChecksum: entry.base.checksum, sourceBundleVersion: 4,
+    targetImportId: entry.row.id, targetChecksum: entry.row.checksum,
+    pairs: (["article", "diktat"] as const).flatMap(kind => {
+      const before = upgrade.before[kind], after = upgrade.after[kind];
+      if (!before || !after) return [];
+      return [{ kind, logicalId: before.id, oldId: productVersionId(before.id, before.version), oldVersion: before.version, oldHash: before.generationHash,
+        ...(kind === "article" ? { oldSlug: old?.slug } : {}),
+        newId: productVersionId(after.id, after.version), newVersion: after.version, newHash: after.generationHash }];
+    }),
+    progressEvidence: computeChapterProgressEvidence(productBundle(entry.baseBundle), productBundle(entry.bundle)),
+  });
+}
 type ReleaseBlocker = { code: string; importId?: string; entityId?: string; action: string };
 async function auxiliarySnapshot(entry: LoadedReleaseEntry, connection: typeof db | Tx = db, lock = false) {
   const bundles = [ideaBundle(entry.baseBundle),ideaBundle(entry.bundle)];
@@ -555,6 +608,15 @@ async function prepareRelease(input: RevisionReleaseInput) {
     const { row, base, bundle, baseBundle, lineage } = entry;
     const live = await latestLive(lineage.rootImportId);
     if (base.status === "published" ? live.length !== 1 || live[0].id !== base.id || live[0].checksum !== base.checksum : live.length > 0) blockers.push({ code: "REVISION_LIVE_HEAD_CHANGED", importId: row.id, action: "Refresh the live revision and create or restore a draft against that exact head." });
+    try { await checkChapterUpgrade(entry, entries, db); } catch (error) {
+      if (!(error instanceof Error) || !error.message.startsWith("REVISION_ARTICLE_UPGRADE_")) throw error;
+      const action = error.message === "REVISION_ARTICLE_UPGRADE_BASE_NOT_LIVE"
+        ? "Create the upgrade from the current published V4 head or an eligible V4 draft."
+        : error.message === "REVISION_ARTICLE_UPGRADE_LIVE_DEPENDENCY"
+          ? "Resolve published and incoming dependency pins to the retiring Article or Diktat before upgrading."
+          : "Retain the chapter Article and paired Diktat identities when upgrading.";
+      blockers.push({ code: error.message, importId: row.id, action });
+    }
     const before = new Map(inventory(baseBundle).map(item => [revisionEntityKey(item.entityType, item.entityId), item]));
     const current = inventory(bundle);
     const changed = current.filter(item => before.get(revisionEntityKey(item.entityType, item.entityId))?.entityHash !== item.entityHash);
@@ -698,6 +760,7 @@ export async function publishRevisionRelease(input: RevisionReleaseInput & { exp
       }
     }
     await lockCanonicalIdentities(tx, locks);
+    const chapterUpgrades = new Map<string, NonNullable<Awaited<ReturnType<typeof checkChapterUpgrade>>>>();
     const superseded = new Set(prepared.entries.filter(entry => entry.base.status === "published").map(entry => entry.base.id));
     const changedIdeaIds = prepared.manifest.changes.filter(change => change.kind === "idea").flatMap(change => [...change.changed, ...change.removed].filter(item => item.entityType === "idea").map(item=>item.entityId));
     for (const owner of await liveIdeaDependents(changedIdeaIds, tx)) if (!superseded.has(owner.importId)) throw new Error("REVISION_LIVE_DEPENDENT_REQUIRES_UPDATE");
@@ -711,6 +774,8 @@ export async function publishRevisionRelease(input: RevisionReleaseInput & { exp
       if (identitySnapshot(row) !== identitySnapshot(entry.row) || identitySnapshot(base) !== identitySnapshot(entry.base)) throw new Error("REVISION_RELEASE_PLAN_STALE");
       const live = await latestLive(entry.lineage.rootImportId, tx);
       if (base.status === "published" ? live.length !== 1 || live[0].id !== base.id : live.length > 0) throw new Error("REVISION_LIVE_HEAD_CHANGED");
+      const upgrade = await checkChapterUpgrade({ ...entry, row, base }, prepared.entries, tx);
+      if (upgrade) chapterUpgrades.set(row.id, upgrade);
       const currentReviews = await tx.select().from(reviewBundle).where(and(eq(reviewBundle.imporBundleId, row.id), eq(reviewBundle.reviewerId, input.actorId))).for("share");
       const currentItemReviews = await tx.select().from(reviewItemBundle).where(and(eq(reviewItemBundle.imporBundleId, row.id), eq(reviewItemBundle.reviewerId, input.actorId))).for("share");
       if (digest({ reviews: [...currentReviews].sort((a,b)=>a.id.localeCompare(b.id)), itemReviews: [...currentItemReviews].sort((a,b)=>a.id.localeCompare(b.id)) }) !== entry.reviewFingerprint) throw new Error("REVISION_RELEASE_PLAN_STALE");
@@ -754,6 +819,15 @@ export async function publishRevisionRelease(input: RevisionReleaseInput & { exp
       for (const entry of [...prepared.entries].sort((a, b) => (a.base.bundleType === "product" ? 0 : 1) - (b.base.bundleType === "product" ? 0 : 1))) if (entry.base.status === "published") {
         if (entry.base.bundleType === "idea") await withdrawIdeaBundle({ importId: entry.base.id, expectedRevision: entry.base.checksum, withdrawnBy: input.actorId });
         else await withdrawProductBundle({ importId: entry.base.id, expectedRevision: entry.base.checksum, withdrawnBy: input.actorId });
+      }
+      for (const entry of prepared.entries) {
+        const upgrade = chapterUpgrades.get(entry.row.id);
+        if (upgrade) await installChapterUpgradeAliases(tx, entry, upgrade, input.actorId);
+        if (entry.row.validationReport.chapterArticleUpgrade && entry.base.status === "draft") {
+          await tx.update(imporBundle).set({ status: "withdrawn", updatedAt: new Date() }).where(eq(imporBundle.id, entry.base.id));
+          await tx.update(itemImporBundle).set({ status: "withdrawn" }).where(eq(itemImporBundle.imporBundleId, entry.base.id));
+          await audit(tx, input.actorId, entry.base, "draft_superseded", { rootImportId: entry.lineage.rootImportId, successorImportId: entry.row.id, successorRevision: entry.row.checksum, state: "superseded_draft" });
+        }
       }
       // Logical Idea and chunk rows advance in place. Their previous version's
       // vector identity must be retired even though the new import owns the ID.

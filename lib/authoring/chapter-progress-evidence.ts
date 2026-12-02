@@ -51,7 +51,7 @@ function compatibleV3Article(a: Article) {
 
 function comparisonPayload(a: Article, section: Article["sections"][number]) {
   if (
-    (a.schemaVersion !== "article.v5" && !compatibleV3Article(a)) ||
+    (a.schemaVersion !== "article.v4" && a.schemaVersion !== "article.v5" && !compatibleV3Article(a)) ||
     section.pedagogy?.visualRequirement?.status === "required" ||
     !section.blocks.length
   )
@@ -67,11 +67,10 @@ function comparisonPayload(a: Article, section: Article["sections"][number]) {
       unboundMarkup.test(block.contentMarkdown)
     )
       return;
-    if (a.schemaVersion !== "article.v5" && block.parts !== undefined) return;
-    if (a.schemaVersion === "article.v5") {
+    if (a.schemaVersion === "article.v4" || a.schemaVersion === "article.v5") {
       const part = block.parts?.[0];
       if (block.parts?.length !== 1 || part?.kind !== "markdown" || part.markdown !== block.contentMarkdown) return;
-    }
+    } else if (block.parts !== undefined) return;
     // Only remove representation and an empty visual-list projection. Keep the
     // stable IDs, roles, order, exact prose/TeX, block/section refs and pedagogy.
     const { parts: _parts, visualIds: _visualIds, ...semantics } = block;
@@ -108,14 +107,15 @@ export function computeChapterProgressEvidence(source: Bundle, target: Bundle): 
     after = target.products.filter((p) => p.productType === "article");
   const old = before[0],
     current = after[0];
+  const compatibleSource = source.manifest.schemaVersion === "product-bundle.v3" ? old && compatibleV3Article(old)
+    : source.manifest.schemaVersion === "product-bundle.v4" && old?.schemaVersion === "article.v4";
   if (
-    source.manifest.schemaVersion !== "product-bundle.v3" ||
+    !compatibleSource ||
     target.manifest.schemaVersion !== "product-bundle.v5" ||
     before.length !== 1 ||
     after.length !== 1 ||
     !old ||
     !current ||
-    !compatibleV3Article(old) ||
     current.schemaVersion !== "article.v5" ||
     old.id !== current.id ||
     old.courseId !== current.courseId ||

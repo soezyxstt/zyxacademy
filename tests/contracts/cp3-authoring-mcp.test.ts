@@ -484,7 +484,7 @@ describe("PB-CP3 Authoring MCP Contract and Quality Parity", () => {
   });
 
   describe("workflow.get_contract validation", () => {
-    test("exposes complete product-bundle.v3 contract through workflowContract and MCP tool", async () => {
+    test("exposes the V5 Product default and V4 compatibility through workflowContract and MCP", async () => {
       const runToken = issueMcpRunToken({
         workflow: "idea_product",
         courseId: "course-cp3",
@@ -495,7 +495,8 @@ describe("PB-CP3 Authoring MCP Contract and Quality Parity", () => {
       expect(localContract.workflow.key).toBe("idea_product");
       const pbContract = localContract.outputs.productBundle;
       if (!pbContract) throw new Error("Expected product bundle contract");
-      expect(pbContract.schemaVersion).toBe("product-bundle.v4");
+      expect(pbContract.schemaVersion).toBe("product-bundle.v5");
+      expect(pbContract.pilot).toMatchObject({ schemaVersion: "product-bundle.v4", articleSchemaVersion: "article.v4" });
       expect(pbContract.compatibleReadVersions).toEqual(["product-bundle.v2", "product-bundle.v3", "product-bundle.v4", "product-bundle.v5"]);
       expect(pbContract.publicationPermitted).toBe(true);
       expect(pbContract.reviewRequired).toBe(true);
@@ -565,7 +566,8 @@ describe("PB-CP3 Authoring MCP Contract and Quality Parity", () => {
       const toolRes = await callMcpTool(readOnlyPrincipal, "workflow.get_contract", { runToken });
       expect(toolRes.isError).toBe(false);
       expect(toolRes.data.ok).toBe(true);
-      expect(toolRes.data.outputs.productBundle.schemaVersion).toBe("product-bundle.v4");
+      expect(toolRes.data.outputs.productBundle.schemaVersion).toBe("product-bundle.v5");
+      expect(toolRes.data.outputs.productBundle.pilot).toMatchObject({ schemaVersion: "product-bundle.v4", articleSchemaVersion: "article.v4" });
       expect(toolRes.data.outputs.productBundle.publicationPermitted).toBe(true);
     });
   });

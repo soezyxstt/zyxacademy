@@ -1,4 +1,4 @@
 interface:
   display_name: "Zyx Authoring Pipeline"
   short_description: "Atur Source, Idea, Product dan visual UI SDK hingga rilis"
-  default_prompt: "Use $zyx-authoring-pipeline with live contracts, fresh bootstrap and shared UI SDK learning visuals where supported. Keep product formats, sources and print fallbacks aligned. Review V4 logic without browser captures and request final Diktat PDFs separately before authorized publication. Use only the zyx-stg MCP connection; use advertised tool names and keep dotted operation arguments unchanged."
+  default_prompt: "Use $zyx-authoring-pipeline with live contracts, fresh bootstrap and shared UI SDK learning visuals where supported. Keep product formats, sources and print fallbacks aligned. Review V4 and V5 learning Product logic and request final Diktat PDFs separately before authorized publication. Use only the zyx-stg MCP connection; use advertised tool names and keep dotted operation arguments unchanged."

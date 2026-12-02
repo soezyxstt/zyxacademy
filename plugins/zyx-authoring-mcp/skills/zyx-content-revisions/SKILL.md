@@ -19,7 +19,7 @@ Verifikasi target lewat `admin.environment`, lalu `admin.capabilities` domain `a
 
 Pilih `kind: "idea"` atau `"product"`. Ambil `workflow.get_playbook` dengan `skill: "zyx-idea-bundle-mcp"` atau `skill: "zyx-product-bundle-mcp"`, tahap yang cocok, `bootstrapProtocol: 1`, `pluginVersion: "0.5.10"` dan kemampuan host nyata. Ikuti modul aktif; hentikan saat incompatible. Skill ini bukan ID bootstrap. Product tetap memerlukan Creator, Critic dan Student POV terpisah.
 
-Protokol `authoring-revision` memakai bootstrap serta revisi tepat, tanpa `dryRun`, `requestKey`, `confirmationToken` atau field target environment. Artifact tersimpan memberi scope; tidak perlu Source Pack baru atau run lama. Pertahankan versi asal; V1/V2 dan konversi otomatis tidak didukung.
+Protokol `authoring-revision` memakai bootstrap serta revisi tepat, tanpa `dryRun`, `requestKey`, `confirmationToken` atau field target environment. Artifact tersimpan memberi scope; tidak perlu Source Pack baru atau run lama. Pertahankan versi asal untuk edit biasa. Upgrade Artikel V4 memakai operasi eksplisit di bawah. Revisi V1/V2 tidak didukung.
 
 Jika hanya ada judul, pakai compact `authoring.list_imports` bila server mengiklankannya: isi `bundleType`, `courseId`/`chapterId` yang sudah diketahui, `query`, `statuses` dan `headsOnly: true`. Ikuti `cursor` hasil tanpa mengubah filter. Baca compact `authoring.get_import` untuk checksum; tambah `projections: ["inventory"]` saat perlu ID isi atau `["readiness"]` saat perlu cek rilis. Daftar dan metadata tidak menghitung readiness. Tanpa dukungan compact, pakai argumen lama `bundleType`/`limit` dan laporkan batas pencarian. Jangan menebak target atau meminta ID internal kepada pengguna.
 
@@ -44,6 +44,10 @@ Contoh field: `parts[part-id].markdown` atau `steps[step-id].reasonMarkdown` pad
 
 Untuk menambah atau mengubah visual UI SDK pada Artikel/Diktat, ikuti [panduan Product](../zyx-product-bundle-mcp/SKILL.md#ui-sdk-dan-visual-belajar) dan schema live `learning_ui`. Baca visual registry serta semua `visual_ref` yang terdampak. Pertahankan ID, tujuan belajar, `ui`, `staticFallback`, dan `staticMarkdown` Diktat yang sepadan. Gunakan patch Product yang diiklankan; operasi patch kuis tidak berlaku pada registry Product. Tinjau perubahan model atau nilai awal beserta padanan cetaknya, tanpa mengulang render PDF pada setiap edit.
 
+### Upgrade Artikel V4 ke V5
+
+Buat revisi dari publikasi V4 terkini atau draft V4 yang belum pernah terbit. Dalam satu `authoring.patch_revision`, kirim `op: "upgrade_article_v5"` dengan `target: { entityType: "article", entityId }`, `guided_investigation` yang lengkap, dan perubahan unit Diktat V4 pasangan jika diperlukan. Pertahankan ID Artikel dan Diktat, flashcard, set, dan pin dependensi flashcard. Rilis diblokir jika versi dasar sudah ditarik atau ada dependensi eksternal ke edisi Artikel atau Diktat yang akan diganti, termasuk dari kandidat lain dalam rilis yang sama.
+
 ## Gagal atau respons hilang
 
 Baca `category`, `diagnostics`, `nextAction`: perbaiki field pada error isi, akses/bootstrap pada error izin, dan runtime pada error layanan. Konflik meminta baca ulang serta rekonsiliasi, bukan checksum pengganti otomatis.
@@ -58,9 +62,9 @@ Untuk Diktat turunan, periksa unit terdampak beserta `sourceElementRefs`. Bila m
 
 Jika bukti cetak hilang atau runtime berubah setelah draft terbentuk, gunakan `patch_revision` dengan `refreshPrintEvidence: true` dan `operations: []` bila tersedia. Server memeriksa ulang bukti lalu menaikkan versi cetak yang perlu, tanpa edit isi palsu. Bila bukti masih cocok, hasil tetap no-op. Lanjutkan dari identitas hasil dan verifikasi ulang sebelum review/rilis.
 
-V4 memakai `purpose: "logic"` secara bawaan pada `verify_product_bundle` dan `get_verification`. Struktur, rujukan, notasi dan model yang didukung tidak memerlukan browser, PNG atau PDF. Review sumber, hitungan dan alasan tetap wajib dan mengikat receipt logika revisi tepat. Jika V4 merujuk Idea kandidat dalam rilis yang sama, panggil `authoring.prepare_revision_verification` dahulu. `not_started` atau plan berubah perlu request untuk tujuan dan identitas kini; jangan mengedit isi atau polling terus.
+Artikel belajar V4 dan V5, termasuk hasil upgrade, memakai `purpose: "logic"` secara bawaan pada `verify_product_bundle` dan `get_verification`. Struktur, rujukan, notasi dan model yang didukung dapat diperiksa tanpa browser, PNG atau PDF. Ikat review pedagogik ke receipt logika revisi tepat, periksa sumber, hitungan dan alasan, lalu kirim `sectionDecisions` yang mencakup setiap bagian Artikel. Jika Product merujuk Idea kandidat dalam rilis yang sama, panggil `authoring.prepare_revision_verification` dahulu. `not_started` atau plan berubah perlu request untuk tujuan dan identitas kini. Lima keputusan per item dan `expectedReviewVersion` terbaru hanya berlaku untuk Pembahasan V5 mandiri (`solution_collection`).
 
-Saat PDF akhir Diktat diperlukan, minta `purpose: "pdf"` dan ikuti `verification.pdf.execution`. Server memakai ulang target yang tetap cocok serta membuat ulang target yang berubah. Publikasi tetap memerlukan byte PDF kanonis dan lineage kini untuk Diktat, tanpa syarat screenshot, gambar halaman atau inspeksi visual. Artikel V4 tanpa Diktat tidak perlu PDF. Jangan menukar plan hash logika/PDF atau merender pada tiap edit. V2/V3 tetap memakai bukti profil lama; V5 memakai lima keputusan per item dan `expectedReviewVersion` terbaru.
+Jika rilis menyertakan Diktat V4, minta `purpose: "pdf"` dan ikuti `verification.pdf.execution` untuk memperoleh receipt PDF terpisah. Server memakai ulang target yang tetap cocok serta membuat ulang target yang berubah. Publikasi Diktat memerlukan byte PDF kanonis dan lineage kini. Artikel V4 atau V5 yang berdiri sendiri cukup memakai bukti logika dan review. V2/V3 tetap memakai bukti profil lama.
 
 Replan setelah review/verifikasi. Dengan publikasi yang sudah diizinkan, panggil `authoring.publish_release` memakai entry sama dan `expectedPlanHash` terbaru. Rilis atomik memeriksa ulang reviewer, revisi, dependensi dan bukti; kegagalan mempertahankan versi live lama. Patch sukses bukan approval.
 
