@@ -27,7 +27,8 @@ def fixture(environment):
         "COMPUTE_SERVICE_SECRET": "synthetic-compute", "DIKTAT_RENDERER_SECRET": "synthetic-renderer",
         "DIKTAT_RENDERER_URL": target["renderer"], "CF_ACCOUNT_ID": "synthetic-account",
         "CF_API_TOKEN": "synthetic-browser-token", "NEXT_PUBLIC_APP_URL": target["origin"],
-        **({"STEEL_API_KEY": "synthetic-steel-key"} if environment == "staging" else {}),
+        **({"STEEL_API_KEY": "synthetic-steel-key", "FLY_BROWSER_SECRET": "synthetic-fly-secret",
+            "FLY_BROWSER_URL": "https://zyx-browser-staging.fly.dev"} if environment == "staging" else {}),
     }
 
 
@@ -77,6 +78,12 @@ class WorkerRuntimeTest(unittest.TestCase):
                 self.assertIn(TARGETS[environment]["branch"], result["COMPUTE_SERVICE_URL"])
 
     def test_staging_steel_requires_secret_and_overrides_stale_browser_settings(self):
+        steel = {"AUTHORING_VERIFICATION_BROWSER_PROVIDER": "steel",
+                 "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION": "158.0.8127.88"}
+        with patch("prepare_worker_runtime.staging_browser_settings", return_value=steel):
+            self.assert_staging_steel_contract(steel)
+
+    def assert_staging_steel_contract(self, steel):
         source = fixture("staging")
         result = prepare_worker_runtime("staging", source, {
             "STEEL_API_KEY": "not-the-secret",
@@ -84,7 +91,7 @@ class WorkerRuntimeTest(unittest.TestCase):
             "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION": "1.2.3.4",
         })
         self.assertEqual(result["STEEL_API_KEY"], source["STEEL_API_KEY"])
-        for name, value in staging_browser_settings().items():
+        for name, value in steel.items():
             self.assertEqual(result[name], value)
         for invalid in ("", " ", "[SENSITIVE]"):
             with self.assertRaisesRegex(ValueError, "WORKER_STEEL_API_KEY_REQUIRED"):
@@ -186,6 +193,23 @@ class WorkerRuntimeTest(unittest.TestCase):
             if os.name != "nt":
                 self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
+    def test_staging_fly_normalizes_only_public_target_settings(self):
+        source = fixture("staging")
+        result = prepare_worker_runtime("staging", source, {
+            "ZYX_ENVIRONMENT": "\uFEFFstaging", "NEXT_PUBLIC_APP_URL": "\uFEFF" + TARGETS["staging"]["origin"],
+            "QUEUE_PROVIDER": "\uFEFFcloud-tasks", "AWS_REGION": "\uFEFFap-southeast-1",
+            "NEON_STORAGE_BUCKET": "\uFEFFzyx-staging",
+            "AWS_ENDPOINT_URL_S3": "\uFEFF" + source["AWS_ENDPOINT_URL_S3"],
+            "DIKTAT_RENDERER_URL": "\uFEFF" + source["DIKTAT_RENDERER_URL"],
+            "FLY_BROWSER_URL": "\uFEFFhttps://zyx-browser-staging.fly.dev",
+            "STORAGE_PROVIDER_MODE": "\uFEFFr2",
+        })
+        self.assertEqual(result["STORAGE_PROVIDER_MODE"], "neon")
+        self.assertEqual(result["AUTHORING_VERIFICATION_BROWSER_PROVIDER"], "fly")
+        self.assertEqual(result["AWS_SECRET_ACCESS_KEY"], source["AWS_SECRET_ACCESS_KEY"])
+        with self.assertRaisesRegex(ValueError, "WORKER_STORAGE_TARGET_MISMATCH"):
+            prepare_worker_runtime("staging", source, {"NEON_STORAGE_BUCKET": "\uFEFFzyx-production"})
+
     def test_staging_and_production_fly_browser_settings(self):
         fly_identity = {
             "AUTHORING_VERIFICATION_BROWSER_PROVIDER": "fly",
@@ -201,6 +225,7 @@ class WorkerRuntimeTest(unittest.TestCase):
 
         source = fixture("staging")
         source.pop("STEEL_API_KEY", None)
+        source.pop("FLY_BROWSER_SECRET", None)
         with patch("prepare_worker_runtime.staging_browser_settings", return_value=fly_identity):
             result = prepare_worker_runtime(
                 "staging",
