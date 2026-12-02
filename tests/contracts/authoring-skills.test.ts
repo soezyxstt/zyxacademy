@@ -217,7 +217,9 @@ describe("authoring skills distribution", () => {
     const { resources } = loadSkillCatalog(candidateRoot, "all");
     const product = resources.get("skill://zyx-authoring/all/zyx-product-bundle-mcp-stg/SKILL.md")!.text!;
     const revisions = resources.get("skill://zyx-authoring/all/zyx-content-revisions-stg/SKILL.md")!.text!;
-    for (const required of ["upgrade_article_v5", 'purpose: "logic"', "sectionDecisions", 'purpose: "pdf"', "receipt PDF terpisah"]) expect(revisions).toContain(required);
+    const idea = resources.get("skill://zyx-authoring/all/zyx-idea-bundle-mcp-stg/SKILL.md")!.text!;
+    expect(idea).toContain("Source Pack bersama dapat dipakai");
+    for (const required of ["upgrade_article_v5", "Muat ulang `tools/list`", 'purpose: "logic"', "sectionDecisions", 'purpose: "pdf"', "receipt PDF terpisah"]) expect(revisions).toContain(required);
     expect(revisions.match(/[^.]*expectedReviewVersion[^.]*\./g)).toEqual([expect.stringContaining("hanya berlaku untuk Pembahasan V5 mandiri")]);
     const release = JSON.parse(readFileSync(resolve(candidateSource, "release.json"), "utf8"));
     for (const required of ["productDraftInput", "authoring.create_product_draft", "authoring:preview", "workflow.get_contract", "productBundle.verification.execution", release.version]) expect(product).toContain(required);

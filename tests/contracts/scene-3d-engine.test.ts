@@ -8,6 +8,8 @@ import { DEFAULT_SCENE_CAMERA, projectScene, SCENE_HEIGHT, SCENE_WIDTH } from "@
 import { renderLearningUiScene3d, renderLearningUiStatic } from "@/lib/materials/learning-ui-static";
 import { buildDiktatVisualSnapshot } from "@/lib/materials/diktat-visual-snapshot";
 import { parseLegacyScene3d } from "@/components/course/assessment-ui-sdk/legacy-scene-3d";
+import { compileProductDiktatHtml } from "@/lib/bundle/product-diktat-pdf";
+import { visualSpecSchema } from "@/lib/materials/visual-contract";
 
 const slider = (id: string, defaultValue: number, min = 1, max = 5) => ({ id, label: id, defaultValue, min, max, step: 1 });
 const shell = {
@@ -428,6 +430,70 @@ describe("Diktat static scene", () => {
     }
   });
 
+  test("collision labels fit the print viewBox with a margin on every edge", () => {
+    const longLabel = "Bola dengan label panjang ".repeat(8).trim();
+    const html = renderLearningUiScene3d({
+      ...collision,
+      collision: { ...collision.collision, bodies: [{ ...collision.collision.bodies[0], label: longLabel }, collision.collision.bodies[1]] },
+    });
+    expect(html).toContain(longLabel);
+    expect(html).toContain("Bola B");
+    const [, , , width, height] = html.match(/viewBox="(\d+) (\d+) (\d+) (\d+)"/)!;
+    const coordinate = (attributes: string, name: string) => Number(attributes.match(new RegExp(`(?:^| )${name}="([^"]+)"`))?.[1]);
+    const labels = [...html.matchAll(/<text ([^>]+)>([^<]+)<\/text>/g)];
+    expect(labels.length).toBeGreaterThan(2);
+    for (const [, attributes, label] of labels) {
+      const x = coordinate(attributes, "x"), baseline = coordinate(attributes, "y"), font = coordinate(attributes, "font-size");
+      const textWidth = coordinate(attributes, "textLength") || [...label].length * font;
+      expect(attributes).toContain('text-anchor="middle"');
+      expect(x - textWidth / 2).toBeGreaterThan(10);
+      expect(x + textWidth / 2).toBeLessThan(+width - 10);
+      expect(baseline - font * 1.3).toBeGreaterThan(10);
+      expect(baseline + font * 0.5).toBeLessThan(+height - 10);
+    }
+    const mathLabels = [...html.matchAll(/<foreignObject ([^>]+)>/g)];
+    expect(mathLabels.length).toBeGreaterThan(0);
+    for (const [, attributes] of mathLabels) {
+      const x = coordinate(attributes, "x"), y = coordinate(attributes, "y");
+      expect(x).toBeGreaterThan(10);
+      expect(y).toBeGreaterThan(10);
+      expect(x + coordinate(attributes, "width")).toBeLessThan(+width - 10);
+      expect(y + coordinate(attributes, "height")).toBeLessThan(+height - 10);
+    }
+  });
+
+  test("the A4 shell places thermal diagrams side by side above a compact parameter table", () => {
+    const spec = {
+      ...heat,
+      parameters: [...heat.parameters, slider("length", 2), slider("hot", 4), slider("cold", 2)],
+    };
+    const visual = visualSpecSchema.parse({
+      kind: "learning_ui", id: "heat", label: "Perpindahan kalor", description: "Kalor dalam batang.",
+      learningObjective: "Bandingkan suhu kedua ujung batang.",
+      staticFallback: { type: "text", summary: "Profil konduksi", content: "Suhu berubah terhadap posisi." },
+      ui: sceneUi(spec),
+    });
+    const print = compileProductDiktatHtml({ diktat: {
+      title: "Perpindahan kalor", contentMarkdown: "Kalor dalam batang.", ideaLinks: [{ id: "heat" }],
+      visuals: [visual], units: [{ id: "unit", ideaIds: ["heat"], parts: [
+        { id: "thermal", kind: "visual_ref", visualId: visual.id, staticMarkdown: "Selisih suhu mendorong aliran kalor." },
+      ] }],
+    } });
+    expect(print).toContain("grid-template-columns: repeat(2, minmax(0, 1fr))");
+    const scene = print.slice(print.indexOf('<div class="diktat-thermal-scene">'));
+    expect(scene).toContain('<div class="diktat-thermal-figures">');
+    expect(scene).toContain("Profil suhu");
+    expect(scene).toContain("Laju setengah luas");
+    const charts = [...scene.matchAll(/<svg[^>]+viewBox="0 0 (\d+) (\d+)"[^>]+max-width:(\d+)mm/g)];
+    expect(charts).toHaveLength(2);
+    const diagramHeightMm = Math.max(...charts.map(([, width, height, widthMm]) => +widthMm * +height / +width));
+    const rowCount = [...scene.matchAll(/<tr>/g)].length;
+    expect(rowCount).toBe(8);
+    const a4PrintableHeightMm = 297 - 9 - 15;
+    // Budget 8 mm per table row plus 30 mm for captions, prose and gaps.
+    expect(diagramHeightMm + rowCount * 8 + 30).toBeLessThan(a4PrintableHeightMm * 0.6);
+  });
+
   test("supplements a starting heat profile with authored points, vectors and segments in print", () => {
     const spec = { ...heat, defaultView: "2d", showAxes: false };
     for (const geometry of [
@@ -452,6 +518,6 @@ describe("Diktat static scene", () => {
       learningObjective: "Menghitung volume.", staticFallback: { type: "text", summary: "Kulit tabung.", content: "Gunakan tinggi tiap kulit tabung." },
       ui: { version: 1, blocks: [{ id: "chapter", type: "collapsible", title: "Geometri", blocks: [{ id: "shell", type: "scene_3d", spec }] }] },
     });
-    expect(snapshot.rendererVersion).toBe("zyx-learning-ui-static-v3");
+    expect(snapshot.rendererVersion).toBe("zyx-learning-ui-static-v4");
   });
 });

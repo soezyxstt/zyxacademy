@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { articlePartSchema, type ArticlePart, materializeArticleParts, flattenArticleParts, collectArticlePartIds, validateArticlePartReferences } from "./article-parts";
 import { inspectPayloadSecurity, type VisualSpec } from "./visual-contract";
-import { buildDiktatVisualSnapshot } from "./diktat-visual-snapshot";
+import { buildDiktatVisualSnapshot, matchesDiktatVisualSnapshot } from "./diktat-visual-snapshot";
 
 const text = z.string().trim().min(1);
 const printablePartSchema = z.union([
@@ -26,14 +26,28 @@ export const authoredDiktatUnitsSchema = z.array(z.object({
 });
 export type AuthoredDiktatUnits = z.infer<typeof authoredDiktatUnitsSchema>;
 
-export function prepareAuthoredDiktatVisuals(units: AuthoredDiktatUnits, visuals: readonly VisualSpec[]): AuthoredDiktatUnits {
-  return authoredDiktatUnitsSchema.parse(units).map((unit) => ({ ...unit, parts: unit.parts.map((part) => {
+type SnapshotValidation = { allowHistoricalRenderer?: boolean };
+
+export class DiktatVisualReferenceError extends Error {
+  constructor(
+    readonly code: "DIKTAT_VISUAL_SOURCE_MISSING" | "DIKTAT_VISUAL_SNAPSHOT_STALE",
+    readonly unitIndex: number,
+    readonly partIndex: number,
+  ) {
+    super(code);
+  }
+}
+
+export function prepareAuthoredDiktatVisuals(units: AuthoredDiktatUnits, visuals: readonly VisualSpec[], options: SnapshotValidation = {}): AuthoredDiktatUnits {
+  return authoredDiktatUnitsSchema.parse(units).map((unit, unitIndex) => ({ ...unit, parts: unit.parts.map((part, partIndex) => {
     if (part.kind !== "visual_ref") return part;
     const visual = visuals.find((visual) => visual.id === part.visualId);
-    if (!visual) throw new Error("DIKTAT_VISUAL_SOURCE_MISSING");
+    if (!visual) throw new DiktatVisualReferenceError("DIKTAT_VISUAL_SOURCE_MISSING", unitIndex, partIndex);
     const staticSnapshot = buildDiktatVisualSnapshot(visual);
-    if (part.staticSnapshot && JSON.stringify(part.staticSnapshot) !== JSON.stringify(staticSnapshot)) throw new Error("DIKTAT_VISUAL_SNAPSHOT_STALE");
-    return { ...part, staticSnapshot };
+    if (part.staticSnapshot && !matchesDiktatVisualSnapshot(part.staticSnapshot, staticSnapshot, options.allowHistoricalRenderer)) {
+      throw new DiktatVisualReferenceError("DIKTAT_VISUAL_SNAPSHOT_STALE", unitIndex, partIndex);
+    }
+    return { ...part, staticSnapshot: part.staticSnapshot ?? staticSnapshot };
   }) }));
 }
 
@@ -55,7 +69,7 @@ interface AuthoredDiktat {
 }
 
 /** Checks lineage and structural coverage; semantic preservation still needs review. */
-export function validateAuthoredDiktat(article: SourceArticle | undefined, diktat: AuthoredDiktat): string[] {
+export function validateAuthoredDiktat(article: SourceArticle | undefined, diktat: AuthoredDiktat, options: SnapshotValidation = {}): string[] {
   const errors: string[] = [];
   if (article
     ? diktat.sourceArticleId !== article.id || diktat.sourceArticleVersion !== article.version || diktat.sourceArticleHash !== article.generationHash
@@ -74,7 +88,7 @@ export function validateAuthoredDiktat(article: SourceArticle | undefined, dikta
     if (part.kind !== "visual_ref") continue;
     const visual = visuals.find(visual => visual.id === part.visualId);
     if (!visual) errors.push("DIKTAT_VISUAL_SOURCE_MISSING");
-    else if ("staticSnapshot" in part && part.staticSnapshot && JSON.stringify(part.staticSnapshot) !== JSON.stringify(buildDiktatVisualSnapshot(visual))) errors.push("DIKTAT_VISUAL_SNAPSHOT_STALE");
+    else if ("staticSnapshot" in part && part.staticSnapshot && !matchesDiktatVisualSnapshot(part.staticSnapshot, buildDiktatVisualSnapshot(visual), options.allowHistoricalRenderer)) errors.push("DIKTAT_VISUAL_SNAPSHOT_STALE");
   }
   if (!article) {
     if (units.some(unit => unit.sourceElementRefs?.length)) errors.push("DIKTAT_SOURCE_ELEMENT_MISSING");

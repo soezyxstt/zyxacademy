@@ -46,6 +46,13 @@ const derivedContentReviewSchema = z.object({ entityId: identifier, sourceArticl
   unitIds: z.array(identifier).min(1).max(100).refine(ids => new Set(ids).size === ids.length, "Duplicate Diktat unit"),
   notes: z.string().trim().min(20).max(2000),
 }).strict();
+const revisionPatchInputSchema = z.object({
+  ...identity, operations: z.array(revisionPatchOperationSchema).max(REVISION_MCP_LIMITS.operations),
+  derivedContentReviews: z.array(derivedContentReviewSchema).min(1).max(100).optional(), refreshPrintEvidence: z.boolean().optional(), responseMode,
+})
+  .refine(input => input.kind === "product" || !input.operations.some(operation => operation.op === "upgrade_article_v5"), "Article upgrades require kind product")
+  .refine(input => input.operations.length > 0 || !!input.derivedContentReviews?.length || input.refreshPrintEvidence === true, "Provide a content patch, an explicit derived-content review, or print evidence refresh")
+  .refine(input => !input.refreshPrintEvidence || !input.operations.length && !input.derivedContentReviews?.length, "Print evidence refresh must not include content patches or derived reviews");
 const entry = z.object({ kind, importId: identifier, expectedRevision: revision }).strict();
 const release = {
   entries: z.array(entry).min(1).max(REVISION_MCP_LIMITS.releaseEntries).refine(entries => new Set(entries.map(item => item.importId)).size === entries.length, "Duplicate release import"),
@@ -176,10 +183,7 @@ export function registerRevisionTools(server: McpServer, principal: McpPrincipal
     // download the same archive twice without strengthening those guards.
     return draftResult("createRevisionDraft", { actorId, ...input }, input.kind, bootstrapToken);
   });
-  register("authoring.patch_revision", z.object({ ...identity, operations: z.array(revisionPatchOperationSchema).max(REVISION_MCP_LIMITS.operations), derivedContentReviews: z.array(derivedContentReviewSchema).min(1).max(100).optional(), refreshPrintEvidence: z.boolean().optional(), responseMode })
-    .refine(input => input.kind === "product" || !input.operations.some(operation => operation.op === "upgrade_article_v5"), "Article upgrades require kind product")
-    .refine(input => input.operations.length > 0 || !!input.derivedContentReviews?.length || input.refreshPrintEvidence === true, "Provide a content patch, an explicit derived-content review, or print evidence refresh")
-    .refine(input => !input.refreshPrintEvidence || !input.operations.length && !input.derivedContentReviews?.length, "Print evidence refresh must not include content patches or derived reviews"), "stage", "Patch a draft by stable entity, section, block, Diktat unit or item IDs. Supports set/add/remove/move, including visual registry entries and Diktat pins. For eligible V4 chapter bundles, use upgrade_article_v5 together with the guided investigation edits. Exact revision protects other edits; the server rebuilds hashes and returns a successor importId/revision plus impact. Use the returned identity on every next call. responseMode compact omits the full bundle and defers review/readiness. derivedContentReviews needs authoring:review and confirms unchanged Diktat units against the exact current source Article hash. For V4 and V5 learning print-proof recovery, use operations:[] with refreshPrintEvidence:true alone; the server retains proven versions or creates new evidence versions without editing prose. Release review and verification still apply.", async ({ bootstrapToken, ...input }) => {
+  register("authoring.patch_revision", revisionPatchInputSchema, "stage", "Patch a draft by stable entity, section, block, Diktat unit or item IDs. Supports set/add/remove/move, including visual registry entries and Diktat pins. For eligible V4 chapter bundles, use upgrade_article_v5 together with the guided investigation edits. Exact revision protects other edits; the server rebuilds hashes and returns a successor importId/revision plus impact. Use the returned identity on every next call. responseMode compact omits the full bundle and defers review/readiness. derivedContentReviews needs authoring:review and confirms unchanged Diktat units against the exact current source Article hash. For V4 and V5 learning print-proof recovery, use operations:[] with refreshPrintEvidence:true alone; the server retains proven versions or creates new evidence versions without editing prose. Release review and verification still apply.", async ({ bootstrapToken, ...input }) => {
     verify(input.kind, bootstrapToken);
     if (input.derivedContentReviews?.length) {
       requireMcpScope(principal, "authoring:review");

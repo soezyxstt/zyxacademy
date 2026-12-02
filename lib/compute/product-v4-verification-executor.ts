@@ -57,7 +57,7 @@ export const executeProductV4VerificationCheck = async (input: Parameters<Produc
         }
         if (product.productType === "diktat") {
           const article = input.bundle.products.find(source => source.productType === "article" && source.id === product.sourceArticleId);
-          findings.push(...validateAuthoredDiktat(article?.productType === "article" ? article : undefined, product));
+          findings.push(...validateAuthoredDiktat(article?.productType === "article" ? article : undefined, product, { allowHistoricalRenderer: true }));
         }
       }
       observations.push({ contract: "validated staged artifact", referenceErrors: findings });

@@ -30,6 +30,8 @@ Jika akses kedaluwarsa atau izin kurang, ikuti [pemulihan koneksi](../zyx-operat
 4. Panggil `authoring.create_idea_draft` dengan `runToken`, `bootstrapToken`, `draftKey`, dan `draft`. Server membangun span, ID, metadata, hash, serta ZIP dan menjalankan validasi sebelum mengembalikan hasil staging. Gunakan import/checksum dari respons itu; tidak ada job antrean yang perlu dibuat agent untuk draft langsung. Retry respons hilang harus memakai key, run, dan isi yang sama; edit berikutnya memakai import serta checksum hasil.
 5. Jika tool atau descriptor belum tersedia, atau batas input langsung tidak mencakup kebutuhan, pakai arsip sesuai kontrak live: schema kanonis, `authoring.validate_idea_bundle`, lalu `authoring.submit_idea_bundle`. Arsip memakai `$UPLOADER`; input langsung memakai aktor server. Jangan menghapus sumber atau menurunkan schema untuk menghindari batas.
 
+Draft langsung menerima Source Pack tervalidasi atau terbit yang terikat ke run dengan checksum tepat. Batas mata kuliah atau bab pada pack harus cocok dengan run. Source Pack bersama dapat dipakai lewat token yang mengikat revisinya ke run bab.
+
 ## Edit dan review
 
 - Bila tersedia, gunakan tool revisi dengan `responseMode: "compact"` dan `target` ber-ID stabil. Teruskan import serta checksum penerus setiap patch. Helper `createIdeaAuthoringClient` pada checkout membawa identitas itu tanpa retry tulis atau approval otomatis.

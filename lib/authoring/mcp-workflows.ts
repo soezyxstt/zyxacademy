@@ -514,11 +514,19 @@ export function readMcpSourcePackBinding(sourcePackToken: string): { courseId?: 
   return { courseId: source.courseId, chapterId: source.chapterId };
 }
 
-export function assertMcpSourceScopeBinding(
+export function matchesMcpSourceScope(
   source: { courseId?: string; chapterId?: string },
   selected: { courseId: string; chapterId: string },
+): boolean {
+  return (!source.courseId || source.courseId === selected.courseId)
+    && (!source.chapterId || source.chapterId === selected.chapterId);
+}
+
+export function assertMcpSourceScopeBinding(
+  source: Parameters<typeof matchesMcpSourceScope>[0],
+  selected: Parameters<typeof matchesMcpSourceScope>[1],
 ): void {
-  if ((source.courseId && source.courseId !== selected.courseId) || (source.chapterId && source.chapterId !== selected.chapterId)) {
+  if (!matchesMcpSourceScope(source, selected)) {
     throw new Error("AUTHORING_MCP_SOURCE_SCOPE_MISMATCH");
   }
 }

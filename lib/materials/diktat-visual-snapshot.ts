@@ -6,6 +6,8 @@ import type { AssessmentUiBlock } from "@/lib/assessment-ui-sdk/schema";
 import { CanvasSpecSchema, type CanvasSpec } from "@/lib/zyra/canvas/contracts";
 
 export const DIKTAT_STATIC_VISUAL_RENDERER = "zyx-static-visual-v1";
+const SCENE_PRINT_RENDERER = "zyx-learning-ui-static-v4";
+const HISTORICAL_SCENE_RENDERERS = new Set(["zyx-learning-ui-static-v1", "zyx-learning-ui-static-v2", "zyx-learning-ui-static-v3"]);
 const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const hasStyledFunctionPlot = (canvas: CanvasSpec) => canvas.type === "function_plot"
   && canvas.series.some(series => series.lineStyle === "dashed" || series.lineStyle === "dotted");
@@ -27,7 +29,7 @@ export function buildDiktatVisualSnapshot(input: VisualSpec) {
   if (visual.kind === "learning_ui") {
     const ui = parseSafeLearningUiSpec(visual.ui);
     if (!ui) throw new Error("LEARNING_UI_PRINT_SPEC_INVALID");
-    const rendererVersion = ui.blocks.some(hasScene3d) ? "zyx-learning-ui-static-v3"
+    const rendererVersion = ui.blocks.some(hasScene3d) ? SCENE_PRINT_RENDERER
       : ui.blocks.some(hasStyledFunctionPlotBlock) ? "zyx-learning-ui-static-v2" : "zyx-learning-ui-static-v1";
     return { rendererVersion, visualHash: digest(visual), stateHash: digest({ ui, playback: "initial", disclosures: "expanded" }) };
   }
@@ -36,4 +38,14 @@ export function buildDiktatVisualSnapshot(input: VisualSpec) {
   // Only non-solid function plots changed output; retain valid pins for other visuals.
   const rendererVersion = visual.kind === "learning_canvas" && hasStyledFunctionPlot(visual.canvas) ? "zyx-static-visual-v2" : DIKTAT_STATIC_VISUAL_RENDERER;
   return { rendererVersion, visualHash: digest(visual), stateHash: digest(state) };
+}
+
+type VisualSnapshot = ReturnType<typeof buildDiktatVisualSnapshot>;
+
+export function matchesDiktatVisualSnapshot(
+  stored: VisualSnapshot, current: VisualSnapshot, allowHistoricalRenderer = false,
+): boolean {
+  return stored.visualHash === current.visualHash && stored.stateHash === current.stateHash &&
+    (stored.rendererVersion === current.rendererVersion ||
+      (allowHistoricalRenderer && current.rendererVersion === SCENE_PRINT_RENDERER && HISTORICAL_SCENE_RENDERERS.has(stored.rendererVersion)));
 }

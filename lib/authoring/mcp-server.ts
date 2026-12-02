@@ -222,7 +222,7 @@ function toolError(error: unknown) {
     return toolResult({ ok: false, error: code, ...diagnostics, remediation: "Read authoring.get_import for the current Idea revision and reviewReset counts and fingerprint. Explicitly acknowledge the reset, then retry restaging with that fingerprint and revision." }, true);
   }
   const issues = (error as any)?.issues;
-  const safeIssues = Array.isArray(issues) ? issues.map((iss: any) => ({
+  const safeIssues = code === "PRODUCT_BUNDLE_VALIDATION_FAILED" ? diagnostics.diagnostics : Array.isArray(issues) ? issues.map((iss: any) => ({
     code: redactSensitiveDetails(String(iss.code ?? "")),
     severity: iss.severity === "warning" ? "warning" : "blocking",
     target: {
@@ -4671,12 +4671,12 @@ export function registerAuthoringMcpTools(server: McpServer, principal: McpPrinc
 export function createAuthoringMcpServer(principal: McpPrincipal, requestId?: string, skillsProfile: SkillCatalogProfile = "chatgpt"): McpServer {
   const identity = mcpEnvironmentIdentity();
   const server = new PortableMcpServer(
-    { name: MCP_SERVER_IDS[identity.environment], version: "1.2.0" },
+    { name: MCP_SERVER_IDS[identity.environment], version: "1.3.0" },
     {
       capabilities: { tools: {} },
       instructions:
         `Koneksi ini adalah ${identity.environment} di ${identity.origin}. ` +
-        `Panggil nama tool dari tools/list: titik menjadi garis bawah, misalnya ${portableMcpToolName(LEGACY_DIKTAT_PDF_TOOL)} untuk PDF Diktat V3. Panggil authoring_solution_review_context untuk review solution_collection. ID operasi pada parameter operation, receipt, dan token konfirmasi tetap memakai titik. Nama panggilan lama tetap diterima. ` +
+        `Panggil nama tool dari tools/list: titik menjadi garis bawah, misalnya ${portableMcpToolName(LEGACY_DIKTAT_PDF_TOOL)} untuk PDF Diktat V3. Panggil authoring_solution_review_context untuk review solution_collection. ID operasi pada parameter operation, receipt, dan token konfirmasi tetap memakai titik. Nama panggilan lama tetap diterima. Muat ulang tools/list jika schema klien belum memuat upgrade_article_v5 pada authoring_patch_revision. ` +
         "Sebelum operasi admin, panggil admin.environment dan cocokkan dengan target yang diminta pengguna. Jika target belum disebutkan, pastikan target dahulu; jangan memilih production secara default. Jangan substitusi staging dan production. Operasi data wajib menyebut expectedEnvironment dan expectedOrigin. Baca admin.capabilities untuk menemukan operasi dan scope yang tersedia. Periksa admin.operation_receipt atau status job jika hasil operasi belum pasti. Untuk revisi konten tersimpan, gunakan alur authoring.get_edit_context. Operasi admin memakai scope eksplisit; baca revisi target dan siapkan dryRun sebelum mutasi. Untuk authoring, panggil workflow.get_playbook sebelum memulai authoring, setiap berpindah tahap, dan saat melanjutkan run untuk mengambil playbook terbaru serta bootstrapToken bertanda tangan.",
     },
   );
