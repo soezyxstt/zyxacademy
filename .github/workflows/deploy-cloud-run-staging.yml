@@ -8,7 +8,7 @@ on:
         required: true
         type: choice
         default: candidate
-        options: [import-secrets, candidate, promote, rollback, fly-preflight]
+        options: [import-secrets, candidate, promote, rollback, fly-preflight, fly-candidate]
       revision:
         description: Exact revision from the workflow summary (promote or rollback)
         type: string
@@ -22,7 +22,8 @@ concurrency:
 
 jobs:
   release:
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'soezyxstt/zyxacademy' && github.ref == 'refs/heads/staging' && inputs.operation != 'import-secrets' && inputs.operation != 'fly-preflight'
+    needs: [fly-candidate-secret]
+    if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && github.repository == 'soezyxstt/zyxacademy' && github.ref == 'refs/heads/staging' && (inputs.operation == 'candidate' || inputs.operation == 'promote' || inputs.operation == 'rollback' || (inputs.operation == 'fly-candidate' && needs.fly-candidate-secret.result == 'success'))
     environment: staging-cloud-run
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -31,7 +32,8 @@ jobs:
       id-token: write
     env:
       QUEUE_PROVIDER: ${{ vars.QUEUE_PROVIDER || 'cloud-tasks' }}
-      CLOUD_RUN_OPERATION: ${{ inputs.operation }}
+      CLOUD_RUN_OPERATION: ${{ inputs.operation == 'fly-candidate' && 'candidate' || inputs.operation }}
+      CLOUD_RUN_FLY_SECRET_VERSION: ${{ needs.fly-candidate-secret.outputs.version }}
       CLOUD_RUN_REVISION: ${{ inputs.revision }}
       CLOUD_RUN_PUBLIC_CONFIG: ${{ vars.CLOUD_RUN_STAGING_PUBLIC_CONFIG }}
       CLOUD_RUN_PREFLIGHT_DATABASE_VERSION: ${{ vars.CLOUD_RUN_STAGING_PREFLIGHT_DATABASE_VERSION }}
@@ -56,10 +58,10 @@ jobs:
           python3 -m unittest discover -s .github/scripts -p 'test_*.py'
           node --test deploy/cloud-run/origin-gateway.test.mjs workers/staging-web-edge/index.test.mjs
       - name: Verify public media manifest
-        if: inputs.operation == 'candidate'
+        if: env.CLOUD_RUN_OPERATION == 'candidate'
         run: node scripts/cloud-run/publish-public-media.mjs
       - name: Build and test the isolated image
-        if: inputs.operation == 'candidate'
+        if: env.CLOUD_RUN_OPERATION == 'candidate'
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
@@ -260,3 +262,32 @@ jobs:
           secret_bound = secret.get("name") == "zyx-staging-web-fly-browser-secret" and bool(re.fullmatch(r"[0-9]+", secret.get("key", "")))
           print(f"Staging Cloud Run Fly URL configured: {url_configured}. Numeric staging Fly secret reference bound: {secret_bound}.")
           '
+
+  fly-candidate-secret:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'soezyxstt/zyxacademy' && github.ref == 'refs/heads/staging' && inputs.operation == 'fly-candidate'
+    environment: staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      version: ${{ steps.secret.outputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          project_id: zyx-academy
+          workload_identity_provider: ${{ vars.CLOUD_RUN_STAGING_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: zyx-staging-web-ci@zyx-academy.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
+        with:
+          version: '>= 520.0.0'
+      - name: Provision only the staging Fly credential
+        id: secret
+        env:
+          FLY_BROWSER_SECRET: ${{ secrets.FLY_BROWSER_SECRET }}
+        run: python3 .github/scripts/import_staging_fly_secret.py
