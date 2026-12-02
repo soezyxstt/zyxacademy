@@ -15,6 +15,7 @@ import { and, eq, gt } from "drizzle-orm";
 const JoinSchema = z.object({
  code: z.string().length(6),
  courseId: z.string().min(1),
+ locale: z.enum(["id", "en"]).optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -26,7 +27,7 @@ export async function POST(req: NextRequest) {
  const body = JoinSchema.safeParse(await req.json());
  if (!body.success) return NextResponse.json({ error: "Invalid body" }, { status: 400 });
 
- const { code, courseId } = body.data;
+ const { code, courseId, locale } = body.data;
 
  // Validate enrollment
  const now = new Date();
@@ -47,6 +48,6 @@ export async function POST(req: NextRequest) {
  }
  }
 
- const joined = await mintStudentLiveJoin({ userId: session.user.id, name: session.user.name, courseId, code });
+ const joined = await mintStudentLiveJoin({ userId: session.user.id, name: session.user.name, courseId, code, locale });
  return NextResponse.json(joined.body, { status: joined.status });
 }

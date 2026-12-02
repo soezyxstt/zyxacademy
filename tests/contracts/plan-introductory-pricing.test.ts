@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildWhatsAppPlanUrl, calculatePlanPrice, getPlanPriceQuote, getPlanPricingPhase } from "@/lib/pricing-constants";
+import { buildWhatsAppPlanUrl, calculatePlanPrice, getPlanPriceQuote, getPlanPricingPhase, CORE_SUBJECTS, planSubjectName } from "@/lib/pricing-constants";
 
 const TEST_WHATSAPP_NUMBER = "12345678";
 
@@ -62,5 +62,20 @@ describe("scheduled introductory pricing", () => {
     expect(message("regular")).toContain("Rp 416.667");
     expect(message("regular")).not.toContain("40%");
     expect(message("regular")).not.toContain("Rp 250.000");
+  });
+
+  test("English subject labels and WhatsApp text preserve the quoted configuration", () => {
+    const originalSubject = CORE_SUBJECTS[0];
+    expect(planSubjectName(originalSubject, "id")).toBe("Matematika I");
+    const englishSubject = planSubjectName(originalSubject, "en");
+    expect(englishSubject).toBe("Mathematics I");
+    const url = (phase: "intro" | "regular") => buildWhatsAppPlanUrl(TEST_WHATSAPP_NUMBER, "minimal", "Minimal", 1, 1, [englishSubject], phase, undefined, "en");
+    const intro = new URL(url("intro")).searchParams.get("text");
+    expect(intro).toContain("1 person taking 1 course (Mathematics I)");
+    expect(intro).toContain("Rp 250,000");
+    expect(intro).toContain("October 31, 2026");
+    const regular = new URL(url("regular")).searchParams.get("text");
+    expect(regular).toContain("Rp 416,667");
+    expect(regular).not.toContain("40%");
   });
 });

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { serializeDeterministically } from "@/lib/bundle/idea-bundle-v2";
 import type { ProductEntity } from "@/lib/bundle/product-validator";
 import { collectArticleVisualIds, flattenArticleParts, type ArticlePart } from "@/lib/materials/article-parts";
+import { canonicalContentPresentation } from "@/lib/materials/content-translations";
 
 type Article = Extract<ProductEntity, { productType: "article" }>;
 type Diktat = Extract<ProductEntity, { productType: "diktat" }>;
@@ -46,14 +47,14 @@ function referencedContext(article: Article, unit: Unit): string | null {
   if (sourceRefs.some(value => !value) || new Set(article.ideaLinks.map(value => value.id)).size !== article.ideaLinks.length
     || new Set(article.sourceRefs.map(value => value.sourceId)).size !== article.sourceRefs.length
     || new Set(article.visuals?.map(value => value.id)).size !== (article.visuals?.length ?? 0)) return null;
-  return hash({ courseId: article.courseId, chapterId: article.chapterId, ideaLinks, sourceRefs, visuals,
+  return hash(canonicalContentPresentation({ courseId: article.courseId, chapterId: article.chapterId, ideaLinks, sourceRefs, visuals,
     sources: selected.map(value => {
       const { block, section } = value!;
       // Other sections and the document title cannot alter this unit's source.
       const { blocks: _blocks, orderIndex: _order, ...sectionContext } = section;
       return { block, section: sectionContext };
     }),
-  });
+  }));
 }
 
 export function assessDerivedContent(input: {
@@ -61,8 +62,8 @@ export function assessDerivedContent(input: {
   wasStale: boolean; priorRequirement?: DerivedReviewRequirement; review?: DerivedContentReview;
 }) {
   const { previous, current, previousArticle, article, review } = input;
-  const units = withoutPrintSnapshots(current.units ?? []);
-  const oldUnits = new Map(withoutPrintSnapshots(previous?.units ?? []).map(unit => [unit.id, unit]));
+  const units = canonicalContentPresentation(withoutPrintSnapshots(current.units ?? []));
+  const oldUnits = new Map(canonicalContentPresentation(withoutPrintSnapshots(previous?.units ?? [])).map(unit => [unit.id, unit]));
   const trustedPrior = input.priorRequirement?.entityId === current.id
     && input.priorRequirement.sourceArticleId === current.sourceArticleId
     && input.priorRequirement.sourceArticleHash === previous?.sourceArticleHash;

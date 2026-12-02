@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslations } from "@/lib/i18n/client";
 import { useStudentExperience } from "@/components/student-experience-provider";
 import { communityKey, demoBookingSchema, demoCommunitySchema, emptyCommunity, parseCommunity, putDemoBooking, type DemoBooking, type DemoCommunity, type DemoCommunityScope, type DemoResource } from "@/lib/demo/community-state";
 import { clearDemoCommunityFiles, deleteDemoFile, readDemoFile, storeDemoFile } from "@/lib/demo/community-files";
@@ -30,12 +31,13 @@ export function useDemoCommunity() {
   }, [experience.baseline, experience.mode, experience.courses]);
   const [state, setState] = useState<DemoCommunity>(() => emptyCommunity(courseId, experience.courses?.find(course => course.id === courseId)?.title));
   const [ready, setReady] = useState(false);
-  const [error, setError] = useState("");
+  const t = useTranslations("marketing.demo.controls");
+  const [errorKey, setError] = useState<"storageReadFailed" | "storageWriteFailed" | null>(null);
   useEffect(() => {
     if (experience.mode !== "demo") return;
     const read = () => {
-      try { setState(parseCommunity(localStorage.getItem(key), courseId, scopeFor(courseId).courseTitle)); setError(""); }
-      catch { setError("Penyimpanan browser tidak dapat dibaca. Izinkan penyimpanan lalu muat ulang."); }
+      try { setState(parseCommunity(localStorage.getItem(key), courseId, scopeFor(courseId).courseTitle)); setError(null); }
+      catch { setError("storageReadFailed"); }
       setReady(true);
     };
     read();
@@ -49,9 +51,9 @@ export function useDemoCommunity() {
       const next = demoCommunitySchema.parse(update(parseCommunity(localStorage.getItem(targetKey), targetCourseId, scopeFor(targetCourseId).courseTitle)));
       localStorage.setItem(targetKey, JSON.stringify(next));
       if (targetKey === key) setState(next);
-      setError("");
+      setError(null);
       window.dispatchEvent(new Event(changeEvent));
-    } catch (cause) { setError("Perubahan belum tersimpan. Periksa data dan ruang penyimpanan browser, lalu coba lagi."); throw cause; }
+    } catch (cause) { setError("storageWriteFailed"); throw cause; }
   }, [key, courseId, scopeFor]);
   const operations = useMemo<LocalScheduleOperations>(() => {
     const update = async (booking: DemoBooking, patch: Partial<DemoBooking>) => save(current => {
@@ -97,5 +99,5 @@ export function useDemoCommunity() {
       },
     };
   }, [save, scopeFor]);
-  return { state, ready, error, save, operations, scope: { courseId, revision } };
+  return { state, ready, error: errorKey ? t(errorKey) : "", save, operations, scope: { courseId, revision } };
 }

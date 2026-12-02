@@ -1,20 +1,17 @@
 import { articlePartsSchema, materializeArticleParts, collectArticleVisualIds, validateArticlePartReferences, articlePartSearchEntries, type ArticlePart } from "@/lib/materials/article-parts";
 import {
   inspectPayloadSecurity,
-  epsilonDeltaGraphSpecSchema,
-  learningCanvasVisualSpecSchema,
-  learningUiVisualSpecSchema,
+  visualSpecSchema,
   type LearningUiVisualSpec,
-  geometry2dVisualSpecSchema,
-  sourceFigureVisualSpecSchema,
-  interactiveSceneVisualSpecSchema,
   type Geometry2dVisualSpec,
   type SourceFigureVisualSpec,
 } from "@/lib/materials/visual-contract";
 import type { InteractiveSceneSpec } from "@/lib/materials/interactive-scene";
-import { interactiveDocumentSchema, type InteractiveDocumentSpec } from "@/lib/materials/interactive-document";
+import type { InteractiveDocumentSpec } from "@/lib/materials/interactive-document";
 import { inspectInteractiveDocumentsInMarkdown, parseInteractiveDocumentsInMarkdown } from "@/lib/materials/interactive-document-markdown";
 import type { CanvasSpec } from "@/lib/zyra/canvas";
+import type { Locale } from "@/lib/i18n/locale";
+import { localizeContentPresentation } from "@/lib/materials/content-translations";
 import {
   formativeCheckPayloadSchema,
   type FormativeCheckEvaluation,
@@ -468,76 +465,14 @@ export function sanitizeFormativeCheck(payload: unknown): PublicFormativeCheckPa
  * Sanitizes a visual specification. Only admitted, application-owned visual
  * contracts are exposed to learners.
  */
-export function sanitizeVisualSpec(payload: unknown): PublicVisualSpec | null {
-  if (!payload || typeof payload !== "object") return null;
-  const p = payload as Record<string, unknown>;
-
-  const secCheck = inspectPayloadSecurity(payload);
-  if (!secCheck.safe) return null;
-
-  if (p.kind === "learning_ui") {
-    const visual = learningUiVisualSpecSchema.safeParse(payload);
-    return visual.success ? visual.data : null;
-  }
-
-  if (p.kind === "interactive_document") {
-    const document = interactiveDocumentSchema.safeParse(payload);
-    return document.success ? document.data : null;
-  }
-
-  if (p.kind === "interactive_scene") {
-    const scene = interactiveSceneVisualSpecSchema.safeParse(payload);
-    return scene.success ? scene.data : null;
-  }
-
-  if (p.kind === "geometry_2d") {
-    const geometry = geometry2dVisualSpecSchema.safeParse(payload);
-    return geometry.success ? geometry.data : null;
-  }
-  if (p.kind === "source_figure") {
-    const figure = sourceFigureVisualSpecSchema.safeParse(payload);
-    if (!figure.success) return null;
-    const { materialId: _materialId, sourceChecksum: _sourceChecksum, ...publicFigure } = figure.data;
-    return publicFigure;
-  }
-
-  if (p.kind === "learning_canvas") {
-    const parsedCanvas = learningCanvasVisualSpecSchema.safeParse(payload);
-    if (!parsedCanvas.success) return null;
-    const data = parsedCanvas.data;
-    return {
-      id: data.id,
-      kind: "learning_canvas",
-      label: data.label,
-      description: data.description,
-      interactive: data.interactive,
-      canvas: data.canvas,
-    };
-  }
-
-  if (p.kind !== "epsilon_delta_graph") return null;
-  const parsed = epsilonDeltaGraphSpecSchema.safeParse(payload);
+export function sanitizeVisualSpec(payload: unknown, locale: Locale = "id"): PublicVisualSpec | null {
+  if (!inspectPayloadSecurity(payload).safe) return null;
+  const parsed = visualSpecSchema.safeParse(payload);
   if (!parsed.success) return null;
-
-  const data = parsed.data;
-  return {
-    id: data.id,
-    kind: "epsilon_delta_graph",
-    label: data.label,
-    description: data.description,
-    bounds: {
-      xMin: data.bounds.xMin,
-      xMax: data.bounds.xMax,
-      yMin: data.bounds.yMin,
-      yMax: data.bounds.yMax,
-    },
-    staticFallback: data.staticFallback,
-    limitPoint: data.limitPoint,
-    limitValue: data.limitValue,
-    defaultEpsilon: data.defaultEpsilon,
-    defaultDelta: data.defaultDelta,
-    functionModel: data.functionModel,
-  };
+  const visual = localizeContentPresentation(parsed.data, locale);
+  if (visual.kind !== "source_figure") return visual;
+  const { materialId: _materialId, sourceChecksum: _sourceChecksum, ...publicFigure } = visual;
+  return publicFigure;
 }
 
 /**
@@ -598,6 +533,7 @@ export function buildPublicArticleReadModel(
     [key: string]: unknown;
   }> | null,
   chapter?: string | { id: string | null; title?: string | null; number?: number | null; courseTitle?: string | null } | null,
+  locale: Locale = "id",
 ): PublicArticleReadModel {
   const chapterId = typeof chapter === "string" ? chapter : chapter?.id ?? rawArticle.babId ?? null;
   const chapterNumber = typeof chapter === "object" && chapter ? chapter.number ?? null : null;
@@ -643,7 +579,7 @@ export function buildPublicArticleReadModel(
   const hiddenVisual = (visual: PublicVisualSpec) => visual.kind === "interactive_document" &&
     (unknownHiddenVisual || hiddenHashes.has(visual.documentSha256) || hiddenHashes.has(visual.printSha256));
   for (const raw of [...(rawArticle.visuals ?? []), ...validSections.flatMap(section => section.visuals ?? [])]) {
-    const visual = sanitizeVisualSpec(raw);
+    const visual = sanitizeVisualSpec(raw, locale);
     if (visual && hiddenVisual(visual)) hiddenIds.add(visual.id);
   }
   function redact<T>(value: T): T {
@@ -703,7 +639,7 @@ export function buildPublicArticleReadModel(
   const sanitizedArticleVisuals: PublicVisualSpec[] = [];
   if (Array.isArray(rawArticle.visuals)) {
     for (const v of rawArticle.visuals) {
-      const sv = sanitizeVisualSpec(v);
+      const sv = sanitizeVisualSpec(v, locale);
       if (sv && !hiddenVisual(sv)) sanitizedArticleVisuals.push(sv);
     }
   }
@@ -795,7 +731,7 @@ export function buildPublicArticleReadModel(
     const sectionVisuals: PublicVisualSpec[] = [];
     if (Array.isArray(s.visuals)) {
       for (const v of s.visuals) {
-        const sv = sanitizeVisualSpec(v);
+        const sv = sanitizeVisualSpec(v, locale);
         if (sv && !hiddenVisual(sv)) sectionVisuals.push(sv);
       }
     }

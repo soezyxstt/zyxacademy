@@ -87,6 +87,7 @@ function gradeTryoutAnswers(dbQuestions: (typeof questions.$inferSelect)[], answ
       acceptsFile: qContent.acceptsFile,
       acceptableAnswers: qContent.acceptableAnswers || [],
       explanation: qContent.explanation || "",
+      ...(qContent.english ? { english: qContent.english } : {}),
       ...normalizeQuestionProvenance(qContent),
     };
   });

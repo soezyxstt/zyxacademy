@@ -2,6 +2,7 @@ import { getAuthSession } from "@/lib/auth-session";
 import { getCourse } from "@/lib/course-utils";
 import { listStudentEnrollments } from "@/lib/student/course-catalog";
 import { env } from "@/lib/env";
+import { getAppLocale } from "@/lib/i18n/server";
 
 /** Small sidebar reads avoid serialized Server Action requests. */
 export async function GET(request: Request) {
@@ -13,11 +14,12 @@ export async function GET(request: Request) {
   }
   const courseId = new URL(request.url).searchParams.get("courseId");
   const headers = { "Cache-Control": "private, no-store", "X-Zyx-Course-Live": env.FEATURE_LIVE === "1" ? "1" : "0" };
+  const locale = await getAppLocale();
   if (courseId) {
     // Match getCourseAction's metadata boundary. No learning bodies are returned.
-    const course = await getCourse(courseId);
+    const course = await getCourse(courseId, locale);
     return Response.json(course ? { id: course.id, title: course.title } : null, { headers });
   }
-  const courses = await listStudentEnrollments(session.user.id);
+  const courses = await listStudentEnrollments(session.user.id, undefined, undefined, locale);
   return Response.json(courses.map(({ id, title }) => ({ id, title })), { headers });
 }

@@ -5,6 +5,7 @@ import { cache } from "react";
 import { findShortFormEntry } from "@/lib/forms/short-entry";
 import { createMetadata } from "@/lib/site";
 import { getAppLocale, getTranslations } from "@/lib/i18n/server";
+import { presentPublicForm } from "@/lib/forms/translations";
 
 const loadEntry = cache(findShortFormEntry);
 
@@ -19,7 +20,7 @@ export async function generateMetadata({
   const entry = await loadEntry(slug);
 
   if (entry?.kind === "form") {
-    const { form } = entry;
+    const form = presentPublicForm(entry.form, locale);
     return createMetadata({
       title: form.title,
       description: form.description || t("publicForm.formFor", { title: form.title }),

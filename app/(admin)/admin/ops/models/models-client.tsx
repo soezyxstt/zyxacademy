@@ -91,6 +91,7 @@ export function ModelsClient({
   initialBannerError = null,
 }: ModelsClientProps) {
   const t = useTranslations("adminOps");
+  const featureText = useTranslations("adminOps.modelsUI.featureCopy");
   const [selectedTask, setTask] = useUrlTab("task", "all");
   const task = ["zyra", "admin-ops-ai", "embedding"].includes(selectedTask) ? selectedTask : "all";
   const [views, setViews] = useState<FeatureModelSettingView[]>(initialViews);
@@ -115,7 +116,7 @@ export function ModelsClient({
       try {
         const result = await (onReadOverride ?? listAiModelSettingsAction)();
         if (cancelled) return;
-        if (!result.ok) throw new Error(result.error);
+        if (!result.ok) throw new Error();
         setViews(result.views);
         const models = [...new Set(result.views.flatMap(view => view.selectableModels ?? []))];
         const observations: NonNullable<FeatureModelSettingView["modelLatencies"]> = Object.assign({}, ...result.views.map(view => view.modelLatencies ?? {}));
@@ -124,12 +125,12 @@ export function ModelsClient({
           toast.success(t("modelsUI.latencyUpdated"));
           return;
         }
-        if (Date.now() - latencyRefreshRequestedAt >= 15 * 60_000) throw new Error(t("modelsUI.latencyWaiting"));
+        if (Date.now() - latencyRefreshRequestedAt >= 15 * 60_000) throw new Error();
         timer = setTimeout(poll, 10_000);
-      } catch (error) {
+      } catch {
         if (!cancelled) {
           setLatencyRefreshRequestedAt(null);
-          setBannerError(error instanceof Error ? error.message : t("modelsUI.latencyWaiting"));
+          setBannerError(t("modelsUI.latencyWaiting"));
         }
       }
     };
@@ -179,13 +180,15 @@ export function ModelsClient({
         .join(" ")
         .toLowerCase();
       return (
+        featureText(`${view.feature}.label`).toLowerCase().includes(query) ||
+        featureText(`${view.feature}.description`).toLowerCase().includes(query) ||
         view.label.toLowerCase().includes(query) ||
         view.feature.toLowerCase().includes(query) ||
         view.description.toLowerCase().includes(query) ||
         modelText.includes(query)
       );
     });
-  }, [views, groupFilter, statusFilter, search, task]);
+  }, [views, groupFilter, statusFilter, search, task, featureText]);
 
   const groupedViews = useMemo(() => {
     return MODEL_FEATURE_GROUPS.map(([groupKey]) => ({
@@ -240,7 +243,7 @@ export function ModelsClient({
       const runRefresh = onRefreshOverride ?? refreshAiModelLatenciesAction;
       const result = await runRefresh();
       if (!result.ok) {
-        const message = result.code === "LATENCY_COOLDOWN" ? t("modelsUI.latencyCooldown") : result.error;
+        const message = result.code === "LATENCY_COOLDOWN" ? t("modelsUI.latencyCooldown") : t("modelsUI.latencyScheduleFailed");
         setBannerError(message);
         toast.error(message);
         return;
@@ -252,7 +255,7 @@ export function ModelsClient({
         toast.success(t("modelsUI.latencyQueued"));
       }
     } catch {
-      setBannerError("Gagal memuat konfigurasi. Coba muat ulang.");
+      setBannerError(t("modelsUI.latencyScheduleFailed"));
     } finally {
       setIsRefreshing(false);
     }
@@ -282,19 +285,20 @@ export function ModelsClient({
       }
 
       if (!result.ok) {
-        setBannerError(result.error);
+        const message = t(result.code === "MODEL_SETTING_CONFLICT" ? "modelsUI.conflict" : "modelsUI.writeFailed");
+        setBannerError(message);
         if (result.code === "MODEL_SETTING_CONFLICT") {
           handleDiscardDraft(view.feature);
         }
-        toast.error(result.error);
+        toast.error(message);
         return;
       }
 
       handleDiscardDraft(view.feature);
       setBannerError(null);
-      toast.success(t("modelsUI.savedToast", { feature: view.label }));
+      toast.success(t("modelsUI.savedToast", { feature: featureText(`${view.feature}.label`) }));
     } catch {
-      setBannerError("Perubahan belum tersimpan. Periksa koneksi lalu coba lagi.");
+      setBannerError(t("modelsUI.writeFailed"));
     } finally {
       setPendingFeature(null);
       setPendingKind(null);
@@ -316,19 +320,20 @@ export function ModelsClient({
       }
 
       if (!result.ok) {
-        setBannerError(result.error);
+        const message = t(result.code === "MODEL_SETTING_CONFLICT" ? "modelsUI.conflict" : "modelsUI.writeFailed");
+        setBannerError(message);
         if (result.code === "MODEL_SETTING_CONFLICT") {
           handleDiscardDraft(view.feature);
         }
-        toast.error(result.error);
+        toast.error(message);
         return;
       }
 
       handleDiscardDraft(view.feature);
       setBannerError(null);
-      toast.success(t("modelsUI.resetToast", { feature: view.label }));
+      toast.success(t("modelsUI.resetToast", { feature: featureText(`${view.feature}.label`) }));
     } catch {
-      setBannerError("Perubahan belum tersimpan. Periksa koneksi lalu coba lagi.");
+      setBannerError(t("modelsUI.writeFailed"));
     } finally {
       setPendingFeature(null);
       setPendingKind(null);
@@ -396,7 +401,7 @@ export function ModelsClient({
           <TabsTrigger value="all">{t("modelsUI.features")}</TabsTrigger>
           <TabsTrigger value="zyra">Zyra</TabsTrigger>
           <TabsTrigger value="admin-ops-ai">Ops AI</TabsTrigger>
-          <TabsTrigger value="embedding">Embedding</TabsTrigger>
+          <TabsTrigger value="embedding">{t("modelsUI.embedding")}</TabsTrigger>
         </TabsList>
         <TabsContent value="embedding">
           <dl className="divide-y divide-border">
@@ -478,6 +483,7 @@ export function ModelsClient({
 
               <div className="divide-y divide-border/60 border-y border-border">
                 {items.map((view) => {
+                  const featureLabel = featureText(`${view.feature}.label`);
                   const draftModels = getDraftModels(view);
                   const isDirty = !sameModels(draftModels, view.models);
                   const isRowBusy = pendingFeature === view.feature;
@@ -497,13 +503,13 @@ export function ModelsClient({
                       <div className="min-w-0 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-heading text-body-base font-semibold text-foreground">
-                            {view.feature === "global-default" ? t("modelsUI.globalTitle") : view.label}
+                            {featureLabel}
                           </span>
                           {view.isCustom && <span className="inline-flex items-center rounded-md border border-brand-primary/30 bg-brand-primary/10 px-2 py-0.5 text-body-xs font-medium text-brand-primary">{t("modelsUI.statusCustom")}</span>}
                         <Popover><PopoverTrigger asChild>
-                          <Button variant="ghost" size="icon-sm" aria-label={view.label + ": " + t("modelsUI.capabilityHeading")}><Info aria-hidden /></Button>
+                          <Button variant="ghost" size="icon-sm" aria-label={featureLabel + ": " + t("modelsUI.capabilityHeading")}><Info aria-hidden /></Button>
                         </PopoverTrigger><PopoverContent className="space-y-2 text-body-xs">
-                          <p className="text-body-xs">{view.feature === "global-default" ? t("modelsUI.globalHelp") : view.description}</p>
+                          <p className="text-body-xs">{featureText(`${view.feature}.description`)}</p>
                           <p className="text-body-xs">{t("modelsUI.runtimeDefaultPrefix")} {view.runtimeDefaultModels.map(formatModelLabel).join(", ")}</p>
                           <p className="text-body-xs">{t("modelsUI.capabilityDistinct")}</p>
                           {view.requiresStreamingTools && <p className="text-body-xs">{t("modelsUI.capabilityOpsAi")}</p>}
@@ -538,7 +544,7 @@ export function ModelsClient({
                                   {priorityLabels[slotIndex]}
                                 </span>
                                 <ModelPicker view={view} value={selectedId} disabled={isRowBusy}
-                                  label={`${view.feature === "global-default" ? t("modelsUI.globalTitle") : view.label} ${priorityLabels[slotIndex]}`}
+                                  label={`${featureLabel} ${priorityLabels[slotIndex]}`}
                                   priorities={Object.fromEntries(draftModels.map((id, index) => [id, priorityLabels[index]]))}
                                   onChange={id => handleModelChange(view, slotIndex, id)} />
                               </div>
@@ -548,7 +554,7 @@ export function ModelsClient({
 
                         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
                           {(isDirty || view.isCustom) && <DropdownMenu><DropdownMenuTrigger asChild>
-                            <AdminIconAction variant="ghost" disabled={isRowBusy} label={view.label + ": " + t("modelsUI.actions")}><MoreHorizontal aria-hidden /></AdminIconAction>
+                            <AdminIconAction variant="ghost" disabled={isRowBusy} label={featureLabel + ": " + t("modelsUI.actions")}><MoreHorizontal aria-hidden /></AdminIconAction>
                           </DropdownMenuTrigger><DropdownMenuContent align="end">
                             {isDirty && <DropdownMenuItem onSelect={() => handleDiscardDraft(view.feature)}>{t("modelsUI.discard")}</DropdownMenuItem>}
                             {view.isCustom && <DropdownMenuItem disabled={pendingFeature !== null} onSelect={() => void handleReset(view)}><RotateCcw aria-hidden className={isResetting ? "animate-spin" : ""} />{t(view.feature === "global-default" ? "modelsUI.resetDefault" : "modelsUI.useGlobal")}</DropdownMenuItem>}

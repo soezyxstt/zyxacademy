@@ -1,3 +1,4 @@
+import { nativeFormatLocale } from "../../../ui-format";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { nativeColors, nativeLinkInks } from "../../../../../packages/design-tokens/native-colors";
@@ -113,13 +114,13 @@ function Today({ today, request, ...props }: PaneProps & { today: NonNullable<Da
   const [locallyDone, setLocallyDone] = useState<ReadonlySet<string>>(new Set());
   const mutation = useDashboardMutation(request);
   const doneCount = today.items.filter(({ id, done }) => done || locallyDone.has(id)).length;
-  const count = new Intl.NumberFormat(locale);
+  const count = new Intl.NumberFormat(nativeFormatLocale(locale));
   if (!today.items.length && !today.streak) return null;
   return <Panel title={copy.studyPlan} theme={theme}>
     {today.streak > 0 ? <Info theme={theme}>{`${count.format(today.streak)} ${copy.streakDays}`}</Info> : null}
     {today.items.length > 0 ? (
       doneCount === today.items.length ? <Info theme={theme}>{copy.planComplete}</Info> : <>
-        <Info theme={theme}>{`${doneCount}/${today.items.length} ${copy.completed.toLocaleLowerCase(locale)}`}</Info>
+        <Info theme={theme}>{`${count.format(doneCount)}/${count.format(today.items.length)} ${copy.completed.toLocaleLowerCase(locale)}`}</Info>
         {today.items.map(item => {
           const done = item.done || locallyDone.has(item.id);
           return <View key={item.id} style={styles.task}>
@@ -152,7 +153,7 @@ function Intervention({ intervention, request, ...props }: PaneProps & { interve
     <LinkRow {...props} path={materialHref} title={copy.readMaterials} />
     <LinkRow {...props} path={quizHref} title={copy.practice} />
     <LinkRow {...props} path={`${coursePath(courseId)}/flashcard`} title={copy.flashcard}
-      subtitle={flashcards === null ? undefined : new Intl.NumberFormat(locale).format(flashcards)} />
+      subtitle={flashcards === null ? undefined : new Intl.NumberFormat(nativeFormatLocale(locale)).format(flashcards)} />
     <Button theme={theme} variant="ghost" isLoading={mutation.pending === id} style={styles.action}
       onPress={() => void mutation.mutate(id, `/api/student/interventions/${encodeURIComponent(id)}/dismiss`).then(success => { if (success) setHidden(true); })}>
       {copy.closeIntervention}
@@ -165,7 +166,7 @@ export function DashboardTop({ data, request, ...props }: PaneProps & { data?: D
   if (!data) return null;
   const { copy, locale, theme, navigate } = props;
   const colors = nativeColors[theme];
-  const count = new Intl.NumberFormat(locale);
+  const count = new Intl.NumberFormat(nativeFormatLocale(locale));
   const { today, achievements, intervention } = data;
   const xp = achievements ? `${count.format(achievements.xp)} XP` : "";
   const lp = achievements ? `${count.format(achievements.lp)} LP` : "";
@@ -193,8 +194,8 @@ export function DashboardBottom({ state, ...props }: PaneProps & { state: Extras
   const { copy, theme, locale } = props;
   const colors = nativeColors[theme];
   const { assessments, mastery, reviews, reflection } = state.data ?? {};
-  const count = new Intl.NumberFormat(locale);
-  const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
+  const count = new Intl.NumberFormat(nativeFormatLocale(locale));
+  const date = new Intl.DateTimeFormat(nativeFormatLocale(locale), { dateStyle: "medium" });
   const messages = dashboardMessages(locale);
   const masteryMessages = (locale.startsWith("en") ? studentCourseEn : studentCourseId).course.dashboardWeakConcepts;
   const masteryMeasured = mastery?.concepts.some(item => item.measured);

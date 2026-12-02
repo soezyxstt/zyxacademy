@@ -1,3 +1,4 @@
+import { getAppLocale } from "@/lib/i18n/server";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
@@ -41,7 +42,7 @@ export async function GET(req: NextRequest) {
     if (!access) {
       return NextResponse.json({ error: "Akses flashcard ini belum tersedia." }, { status: 403 });
     }
-    const queue = await getReviewQueue(session.user.id, parsed.data.courseId);
+    const queue = await getReviewQueue(session.user.id, parsed.data.courseId, await getAppLocale());
     // Keep the authenticated API payload limited to learning content. Set,
     // KO, chapter aliases, and generation metadata are server routing details,
     // not fields a learner needs to render a card.

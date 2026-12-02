@@ -6,6 +6,7 @@ import type { db } from "@/db";
 import { bab, chapters, flashcard, flashcards, flashcardSets, kemajuanFlashcardMurid, mataKuliah, rekomendasiFlashcard, setFlashcard } from "@/db/schema";
 import { resolveCourseIdentity, type ResolvedCourseIdentity } from "@/lib/admin/course-identity";
 import type { AdminFlashcardDraft, AdminFlashcardSetDraft } from "@/packages/native-parity/academic/courses/edit-contract";
+import { flashcardTranslationsSchema, titleTranslationsSchema, validStudyMarkdownTranslation } from "@/lib/study/presentation";
 import { flashcardRevision, flashcardSetRevision, legacyFlashcardSetStatus, legacyFlashcardStatus } from "./flashcard-admin-revisions";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -73,11 +74,12 @@ async function saveSet(tx: Tx, scope: ResolvedCourseIdentity, actorId: string, c
   if (change.method === "create") {
     if (!scope.canonicalId) throw new Error("COURSE_PROJECTION_UNAVAILABLE");
     const { chapterId, title, status } = change.draft;
+    const translations = titleTranslationsSchema.parse(change.draft.translations);
     const chapter = await validateChapter(tx, scope, chapterId);
     if (chapterId && !chapter.canonicalId) throw new Error("INVALID_FLASHCARD_CHAPTER");
     const id = `fcset-${randomUUID().slice(0, 12)}`;
     await tx.insert(setFlashcard).values({
-      id, mataKuliahId: scope.canonicalId, babId: chapter.canonicalId, title, status,
+      id, mataKuliahId: scope.canonicalId, babId: chapter.canonicalId, title, status, translations,
       generationHash: "manual", creatorId: actorId, curatorId: actorId, publishedAt: status === "published" ? new Date() : null,
     });
     return id;
@@ -104,18 +106,19 @@ async function saveSet(tx: Tx, scope: ResolvedCourseIdentity, actorId: string, c
 
   expectRevision(change.draft.expectedRevision, flashcardSetRevision(view));
   const { title, status, chapterId } = change.draft;
+  const translations = titleTranslationsSchema.parse(change.draft.translations);
   const chapter = await validateChapter(tx, scope, chapterId);
   if ((canonical && chapterId && !chapter.canonicalId) || (!canonical && !chapter.legacyId)) {
     throw new Error("INVALID_FLASHCARD_CHAPTER");
   }
   if (canonical) {
     await tx.update(setFlashcard).set({
-      title, status, babId: chapter.canonicalId, publishedAt: status === "published" ? new Date() : null,
+      title, status, translations, babId: chapter.canonicalId, publishedAt: status === "published" ? new Date() : null,
     }).where(eq(setFlashcard.id, id));
   }
   if (legacy) {
     await tx.update(flashcardSets).set({
-      title, status: chapter.legacyId && status === "published" ? "published" : "draft",
+      title, translations, status: chapter.legacyId && status === "published" ? "published" : "draft",
       ...(chapter.legacyId ? { chapterId: chapter.legacyId } : {}),
     }).where(eq(flashcardSets.id, id));
   }
@@ -127,13 +130,22 @@ function legacyCardStatus(status: AdminFlashcardDraft["status"]) {
 }
 
 async function saveCard(tx: Tx, scope: ResolvedCourseIdentity, change: Extract<FlashcardAdminChange, { kind: "card" }>) {
+  const translations = change.method === "delete" ? undefined : flashcardTranslationsSchema.parse(change.draft.translations);
+  if (change.method !== "delete" && translations) {
+    for (const field of ["front", "back", "explanation"] as const) {
+      const english = translations.en[field];
+      if (english && !validStudyMarkdownTranslation(change.draft[field] ?? "", english)) {
+        throw new Error("INVALID_FLASHCARD_TRANSLATION");
+      }
+    }
+  }
   if (change.method === "create") {
     const id = `fc-${randomUUID().slice(0, 12)}`;
     const { targetSetId, status, front, back, explanation } = change.draft;
     if (!targetSetId || (change.parentId && change.parentId !== targetSetId)) throw new Error("INVALID_FLASHCARD_SET");
     const { canonical, legacy } = await scopedSet(tx, scope, targetSetId);
-    if (canonical) await tx.insert(flashcard).values({ id, setFlashcardId: targetSetId, front, back, explanation, status, generationHash: "manual" });
-    if (legacy) await tx.insert(flashcards).values({ id, setId: targetSetId, front, back, explanation, status: legacyCardStatus(status) });
+    if (canonical) await tx.insert(flashcard).values({ id, setFlashcardId: targetSetId, front, back, explanation, translations, status, generationHash: "manual" });
+    if (legacy) await tx.insert(flashcards).values({ id, setId: targetSetId, front, back, explanation, translations, status: legacyCardStatus(status) });
     return id;
   }
 
@@ -162,8 +174,8 @@ async function saveCard(tx: Tx, scope: ResolvedCourseIdentity, change: Extract<F
   expectRevision(expectedRevision, revision);
   const target = await scopedSet(tx, scope, targetSetId);
   if ((canonical && !target.canonical) || (legacy && !target.legacy)) throw new Error("INVALID_FLASHCARD_SET");
-  if (canonical) await tx.update(flashcard).set({ setFlashcardId: targetSetId, front, back, explanation, status }).where(eq(flashcard.id, id));
-  if (legacy) await tx.update(flashcards).set({ setId: targetSetId, front, back, explanation, status: legacyCardStatus(status) }).where(eq(flashcards.id, id));
+  if (canonical) await tx.update(flashcard).set({ setFlashcardId: targetSetId, front, back, explanation, translations, status }).where(eq(flashcard.id, id));
+  if (legacy) await tx.update(flashcards).set({ setId: targetSetId, front, back, explanation, translations, status: legacyCardStatus(status) }).where(eq(flashcards.id, id));
   return id;
 }
 

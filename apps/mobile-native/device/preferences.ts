@@ -1,13 +1,16 @@
 import { DEFAULT_APPEARANCE_PREFERENCES, parseAppearancePreferences, type AppearancePreferences } from "../../../lib/appearance-preferences";
+import { normalizeLocale, type Locale } from "../../../lib/i18n/locale";
 
 export type NativeDeviceTheme = "light" | "dark" | "system";
 type AppearanceOverride = "light" | "dark" | "auto";
 
 export function createDevicePreferences({
-  readTheme, saveTheme, applyAppearance, readHaptics, saveHaptics, readDisplay, saveDisplay,
+  readTheme, saveTheme, applyAppearance, readHaptics, saveHaptics, readDisplay, saveDisplay, readLocale, saveLocale,
 }: {
   readDisplay?(): string | null;
   saveDisplay?(settings: string): void;
+  readLocale?(): string | null;
+  saveLocale?(locale: Locale): void;
   readTheme(): string | null;
   saveTheme(theme: NativeDeviceTheme): void;
   applyAppearance(theme: AppearanceOverride): void;
@@ -23,7 +26,9 @@ export function createDevicePreferences({
   }
   let appearance = DEFAULT_APPEARANCE_PREFERENCES;
   try { appearance = parseAppearancePreferences(readDisplay?.() ?? null); } catch { /* Use device defaults. */ }
-  let snapshot = { theme, haptics: readHaptics(), appearance };
+  let locale: Locale | null = null;
+  try { locale = normalizeLocale(readLocale?.()); } catch { /* Use the system locale. */ }
+  let snapshot = { theme, haptics: readHaptics(), appearance, locale };
   const listeners = new Set<() => void>();
 
   function applyTheme() {
@@ -55,6 +60,11 @@ export function createDevicePreferences({
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
+    },
+    setLocale(value: Locale) {
+      if (value === snapshot.locale) return;
+      try { saveLocale?.(value); } catch { /* Honor the choice until restart. */ }
+      publish({ ...snapshot, locale: value });
     },
     setTheme(value: NativeDeviceTheme) {
       if (value === snapshot.theme) return;

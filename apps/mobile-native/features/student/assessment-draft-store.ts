@@ -28,6 +28,7 @@ const initDrafts = `
 const matchingDraft = "origin = ? AND account_id = ? AND session_id = ? AND locale = ? AND draft_key = ?";
 export const DISCUSSION_DRAFT_KEY = "discussion:v1";
 const validDraftKey = /^assessment:(quiz|tryout|start):.+:.+$/u;
+const sharedAssessmentLocale = "shared";
 
 export function createAssessmentDraftRepository(open: () => Promise<AssessmentDraftDatabase>) {
   let database: AssessmentDraftDatabase | undefined;
@@ -86,22 +87,40 @@ export function createAssessmentDraftRepository(open: () => Promise<AssessmentDr
     }
 
     async function read(db: AssessmentDraftDatabase, key: string) {
+      if (validDraftKey.test(key)) {
+        // Old installs partitioned answers and pending request IDs by language.
+        // Adopt the current language's record first if both old drafts exist.
+        await db.runAsync(
+          `INSERT OR IGNORE INTO assessment_drafts (origin, account_id, session_id, locale, draft_key, value)
+           SELECT origin, account_id, session_id, ?, draft_key, value FROM assessment_drafts
+           WHERE origin = ? AND account_id = ? AND session_id = ? AND draft_key = ? AND locale IN ('id', 'en')
+           ORDER BY (locale = ?) DESC LIMIT 1`,
+          sharedAssessmentLocale, origin, accountId, sessionId, key, locale,
+        );
+      }
+      const parameters = validDraftKey.test(key) ? [origin, accountId, sessionId, sharedAssessmentLocale] : scoped;
       const draft = await db.getFirstAsync<{ value: string }>(
-        `SELECT value FROM assessment_drafts WHERE ${matchingDraft}`, ...scoped, key,
+        `SELECT value FROM assessment_drafts WHERE ${matchingDraft}`, ...parameters, key,
       );
       return draft?.value ?? null;
     }
 
     async function write(db: AssessmentDraftDatabase, key: string, value: string | null) {
+      const assessment = validDraftKey.test(key);
       if (value === null) {
-        await db.runAsync(`DELETE FROM assessment_drafts WHERE ${matchingDraft}`, ...scoped, key);
+        if (assessment) await db.runAsync(
+          "DELETE FROM assessment_drafts WHERE origin = ? AND account_id = ? AND session_id = ? AND draft_key = ?",
+          origin, accountId, sessionId, key,
+        );
+        else await db.runAsync(`DELETE FROM assessment_drafts WHERE ${matchingDraft}`, ...scoped, key);
         return;
       }
+      const parameters = assessment ? [origin, accountId, sessionId, sharedAssessmentLocale] : scoped;
       await db.runAsync(
         `INSERT INTO assessment_drafts (origin, account_id, session_id, locale, draft_key, value)
          VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(origin, account_id, session_id, locale, draft_key)
          DO UPDATE SET value = excluded.value`,
-        ...scoped, key, value,
+        ...parameters, key, value,
       );
     }
 

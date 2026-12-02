@@ -4,10 +4,27 @@ import { z } from "zod";
 
 mock.module("server-only", () => ({}));
 
-const { authoringValidationSnapshot, productV4SchemaDocuments } = await import("@/lib/authoring/mcp-contract-revision");
+const { authoringValidationSnapshot, productV4SchemaDocuments, productV5SchemaDocuments } = await import("@/lib/authoring/mcp-contract-revision");
 const { authoringContractSnapshot, computeAuthoringContractDigest } = await import("@/lib/authoring/mcp-workflows");
 
 describe("authoring schema conversion cache", () => {
+  test("discovers optional bilingual fields in checksum-pinned V4 and V5 Product schemas", () => {
+    for (const documents of [productV4SchemaDocuments(), productV5SchemaDocuments()]) {
+      const product = documents.find(document => document.name === "product")!;
+      expect(createHash("sha256").update(product.body).digest("hex")).toBe(product.sha256);
+      expect(product.path).toContain(`sha256=${product.sha256}`);
+      for (const branch of JSON.parse(product.body).oneOf) {
+        expect(branch.properties).toHaveProperty("translations.properties.en");
+        expect(branch.required).not.toContain("translations");
+      }
+    }
+    const draftInput = productV4SchemaDocuments().find(document => document.name === "productDraftInput")!;
+    for (const branch of JSON.parse(draftInput.body).properties.products.items.oneOf) {
+      expect(branch.properties).toHaveProperty("translations.properties.en");
+      expect(branch.required).not.toContain("translations");
+    }
+  });
+
   test("reuses schema conversion while isolating nested schemas and advertised documents", () => {
     const original = authoringValidationSnapshot();
     const documents = productV4SchemaDocuments();

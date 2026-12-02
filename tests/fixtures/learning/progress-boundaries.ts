@@ -11,7 +11,10 @@ let reviewCalls: unknown[][] = [];
 let materialWrites: unknown[] = [];
 const dialect = new PgDialect();
 
-mock.module("next/headers", () => ({ headers: async () => new Headers() }));
+mock.module("next/headers", () => ({
+  headers: async () => new Headers(),
+  cookies: async () => ({ get: () => undefined }),
+}));
 mock.module("next/cache", () => ({ revalidatePath: () => {} }));
 mock.module("@/lib/auth", () => ({ auth: { api: { getSession: async () => userId ? { user: { id: userId } } : null } } }));
 mock.module("@/lib/course-utils", () => ({
@@ -113,7 +116,7 @@ test("flashcard reviews reject an old actor and preserve the existing exam input
   await expect(submitReviewAction("old-student", "card", 3, "x = 2", true, "course")).rejects.toThrow("Account changed");
   expect(reviewCalls).toEqual([]);
   await submitReviewAction("student", "card", 3, "x = 2", true, "course");
-  expect(reviewCalls).toEqual([["student", "card", 3, "x = 2", true]]);
+  expect(reviewCalls).toEqual([["student", "card", 3, "x = 2", true, "course", "id"]]);
 });
 
 test("material progress and chapter summary reject a changed account before effects", async () => {

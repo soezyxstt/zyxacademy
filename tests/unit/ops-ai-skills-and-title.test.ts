@@ -30,6 +30,23 @@ afterEach(() => {
   }
 });
 
+describe("Ops AI output language", () => {
+  it("sets the requested language for final text, discovery, and follow-ups", () => {
+    const prompt = buildOpsAiSystemPrompt({ mode: "ask", currentPath: "/admin" }, { browserToolsEnabled: true, responseLanguage: "en" });
+    expect(prompt).toContain("label dan prompt tindak lanjut, serta teks UI yang dihasilkan dalam English");
+    expect(prompt).toContain("jawab secara ringkas dalam English");
+    expect(prompt).toContain("kartu persetujuan");
+    expect(buildOpsAiSystemPrompt(undefined, { browserToolsEnabled: true })).toContain("jawab secara ringkas dalam Bahasa Indonesia");
+  });
+
+  it("localizes runtime errors without changing their machine codes", async () => {
+    const response = createOpsAiRuntimeResponse({ messages: [], responseLanguage: "en" });
+    const stream = await response.text();
+    expect(stream).toContain('"code":"INVALID_REQUEST"');
+    expect(stream).toContain("Enter at least one message.");
+  });
+});
+
 describe("Ops AI 12 skills loader", () => {
   it("loads all 12 skills with YAML frontmatter stripped", async () => {
     expect(OPS_AI_SKILL_CATALOG).toHaveLength(12);
@@ -101,6 +118,23 @@ describe("Ops AI operation tools validation and load_admin_skill", () => {
     grantIds: [] as string[],
   };
   const toolOptions = { toolCallId: "tc-test", messages: [] };
+
+  it("localizes discovery summaries without changing visible operations, approval, or schemas", async () => {
+    const idTools = createBrowserOperationTools(testChat, "run-id", false, "id");
+    const enTools = createBrowserOperationTools(testChat, "run-en", false, "en");
+    const discover = async (tools: typeof idTools, query: string) => {
+      const { summary, ...contract } = await tools.discover_admin_operations.execute!({ query }, toolOptions) as Record<string, unknown>;
+      return { summary, contract };
+    };
+
+    const id = await discover(idTools, "forms.get");
+    const en = await discover(enTools, "forms.get");
+    expect(en.contract).toEqual(id.contract);
+    expect(en.contract.approval).toBe("read");
+    expect(en.contract.inputSchema).toBeDefined();
+    expect(en.summary).toBe("Schema available for forms.get.");
+    expect((await discover(enTools, "forms.create")).contract.operations).toEqual([]);
+  });
 
   it("strips browser-managed MCP control keys and returns rich fieldErrors plus inputSchema on invalid arguments", async () => {
     const tools = createBrowserOperationTools(testChat, "run-test", true);

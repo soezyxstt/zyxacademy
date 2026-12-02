@@ -1,5 +1,8 @@
 "use client";
 
+import { TranslatedText } from "@/components/i18n/translated-text";
+import { useTranslations, useAppLocale } from "@/lib/i18n/client";
+
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Pause, Play, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
@@ -26,7 +29,7 @@ import { distinctVisualTitle } from "@/lib/assessment-ui-sdk/schema";
 import { DEFAULT_SCENE_CAMERA, projectScene, SCENE_HEIGHT, SCENE_LABEL_TOP_OFFSET, SCENE_WIDTH, scenePaint, shadeScenePaint } from "@/lib/assessment-ui-sdk/scene-3d-projection";
 import { parseLegacyScene3d } from "./legacy-scene-3d";
 import {
-  buildDiskPartition, DISK_SAMPLE_LABEL, DISK_SAMPLE_RULES, getDiskTeachingInitialSlice, type DiskSampleRule,
+  buildDiskPartition, DISK_SAMPLE_RULES, getDiskTeachingInitialSlice, type DiskSampleRule,
 } from "@/lib/assessment-ui-sdk/revolution-disk-teaching";
 import { interactiveSceneSchema } from "@/lib/materials/interactive-scene";
 
@@ -39,7 +42,7 @@ const LazyInteractiveSceneRenderer = dynamic(
     ssr: false,
     loading: () => (
       <p role="status" className="py-6 text-center text-body-xs text-muted-foreground">
-        Memuat visual interaktif...
+        <TranslatedText namespace="learning" messageKey="scene3d.loading" />
       </p>
     ),
   },
@@ -47,7 +50,7 @@ const LazyInteractiveSceneRenderer = dynamic(
 
 const viewOptions = [{ value: "3d", label: "3D" }, { value: "2d", label: "2D" }] as const;
 const projectionOptions = (["xy", "xz", "yz"] as const).map(value => ({ value, label: value.toUpperCase() }));
-const methodLabels = { disk: "cakram", washer: "cincin", shell: "kulit tabung" } as const;
+const sliceCountKeys = { disk: "diskSlices", washer: "washerSlices", shell: "shellSlices" } as const;
 
 function Choices<T extends string>({ label, value, options, onChange }: {
   label: string; value: T; options: readonly { value: T; label: string }[]; onChange: (value: T) => void;
@@ -72,8 +75,9 @@ function SceneSlider({ label, value, min, max, step, onChange, valueText }: {
   label: string; value: number; min: number; max: number; step: number;
   onChange: (value: number) => void; valueText?: string;
 }) {
+  const { locale } = useAppLocale();
   return (
-    <Slider value={value} min={min} max={max} step={step} locale="id-ID" format={valueText ? () => valueText : undefined} data-slot="slider" className="flex min-w-0 flex-1 items-center"
+    <Slider value={value} min={min} max={max} step={step} locale={locale} format={valueText ? () => valueText : undefined} data-slot="slider" className="flex min-w-0 flex-1 items-center"
       onValueChange={next => {
         const updated = Array.isArray(next) ? next[0] : next;
         if (typeof updated === "number") onChange(updated);
@@ -135,6 +139,7 @@ function SceneDrawing({ drawing, gradientPrefix }: { drawing: ReturnType<typeof 
 }
 
 function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3dSpec; title?: string; enclosingVisualTitle?: string }) {
+  const t = useTranslations("learning.scene3d");
   const region = useRef<HTMLDivElement>(null);
   const gradientPrefix = `scene-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const [view, setView] = useState<SceneView>(spec.defaultView ?? "3d");
@@ -207,13 +212,13 @@ function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3d
     setView(next);
   };
   const twoDOptions = rev || model.thermalFields.length
-    ? [{ value: "profile" as const, label: "Profil" }, ...projectionOptions]
+    ? [{ value: "profile" as const, label: t("profile") }, ...projectionOptions]
     : projectionOptions;
   const boundaryLegend = view === "3d" || plane !== "profile";
   const viewportTitle = view === "2d" ? spec.view2d?.title : undefined;
   const visibleViewportTitle = distinctVisualTitle(viewportTitle, title, enclosingVisualTitle);
   const accessibleTitle = viewportTitle ?? title ?? enclosingVisualTitle;
-  const sampleStart = `${count} potongan ${rev ? methodLabels[rev.method] : ""}`;
+  const sampleStart = rev ? t(sliceCountKeys[rev.method], { count }) : null;
   const currentSlice = useMemo(() => {
     if (!rev || frame.invalidPartition || diskPartition) return undefined;
     return revolutionSlices(rev, count, rule)[selected - 1];
@@ -224,27 +229,29 @@ function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3d
   return (
     <div ref={region} className="@container isolate min-w-0 space-y-3" data-assessment-scene-3d="" data-scene-view={view}>
       <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
-        <Choices label="Tampilan visual" value={view} options={viewOptions} onChange={chooseView} />
+        <Choices label={t("displayMode")} value={view} options={viewOptions} onChange={chooseView} />
         {view === "2d" ? (
-          <Choices label="Bidang proyeksi" value={plane} options={twoDOptions} onChange={setPlaneChoice} />
+          <Choices label={t("projectionPlane")} value={plane} options={twoDOptions} onChange={setPlaneChoice} />
         ) : (
           <div className="flex flex-wrap items-center gap-1">
-            <Button type="button" variant="outline" size="sm" aria-label="Perkecil visual 3D" title="Perkecil" disabled={!hasGeometry} onClick={() => changeZoom(-0.2)}><ZoomOut className="size-4" aria-hidden /></Button>
-            <Button type="button" variant="outline" size="sm" aria-label="Perbesar visual 3D" title="Perbesar" disabled={!hasGeometry} onClick={() => changeZoom(0.2)}><ZoomIn className="size-4" aria-hidden /></Button>
-            <Button type="button" variant="outline" size="sm" aria-label="Reset sudut pandang 3D" title="Reset sudut pandang" onClick={() => setCamera(DEFAULT_SCENE_CAMERA)}><RotateCcw className="size-4" aria-hidden /></Button>
+            <Button type="button" variant="outline" size="sm" aria-label={t("zoomOut3d")} title={t("zoomOut")} disabled={!hasGeometry} onClick={() => changeZoom(-0.2)}><ZoomOut className="size-4" aria-hidden /></Button>
+            <Button type="button" variant="outline" size="sm" aria-label={t("zoomIn3d")} title={t("zoomIn")} disabled={!hasGeometry} onClick={() => changeZoom(0.2)}><ZoomIn className="size-4" aria-hidden /></Button>
+            <Button type="button" variant="outline" size="sm" aria-label={t("reset3dCamera")} title={t("resetCamera")} onClick={() => setCamera(DEFAULT_SCENE_CAMERA)}><RotateCcw className="size-4" aria-hidden /></Button>
           </div>
         )}
       </div>
       {visibleViewportTitle && <p className="font-heading text-body-sm font-semibold"><MathText>{visibleViewportTitle}</MathText></p>}
       {view === "2d" && plane === "profile" && !rev && model.thermalFields.length > 1 && (
-        <Choices label="Bidang suhu" value={String(thermalIndex)}
-          options={model.thermalFields.map((item, i) => ({ value: String(i), label: item.label ?? `Bidang ${i + 1}` }))}
+        <Choices label={t("thermalPlane")} value={String(thermalIndex)}
+          options={model.thermalFields.map((item, i) => ({ value: String(i), label: item.label ?? t("numberedPlane", { number: i + 1 }) }))}
           onChange={value => setThermalIndex(Number(value))} />
       )}
       <div className="overflow-hidden rounded-lg border border-border bg-background">
         {hasGeometry ? (
           <svg viewBox={`0 0 ${SCENE_WIDTH} ${SCENE_HEIGHT}`} role="img" tabIndex={view === "3d" ? 0 : undefined}
-            aria-label={`Visual ${view.toUpperCase()}${accessibleTitle ? `: ${accessibleTitle}` : " interaktif"}`}
+            aria-label={accessibleTitle
+              ? t("namedVisual", { dimension: view.toUpperCase(), title: accessibleTitle })
+              : t("interactiveVisual", { dimension: view.toUpperCase() })}
             aria-describedby={view === "3d" ? `${gradientPrefix}-orbit` : undefined}
             data-scene-profile={view === "2d" && plane === "profile" ? "" : undefined}
             className={`mx-auto block w-full max-w-[44rem] select-none ${view === "3d" ? "cursor-grab touch-none active:cursor-grabbing focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring" : ""}`}
@@ -282,14 +289,14 @@ function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3d
             }}>
             <SceneDrawing drawing={projection} gradientPrefix={gradientPrefix} />
           </svg>
-        ) : <p role="status" className="p-6 text-center text-body-sm text-muted-foreground">Sesuaikan parameter agar visual dapat ditampilkan.</p>}
+        ) : <p role="status" className="p-6 text-center text-body-sm text-muted-foreground">{t("needsParameters")}</p>}
       </div>
-      <span id={`${gradientPrefix}-orbit`} className="sr-only">Seret atau tekan tombol panah untuk memutar. Cubit atau gunakan tombol perbesar dan perkecil untuk mengubah ukuran.</span>
+      <span id={`${gradientPrefix}-orbit`} className="sr-only">{t("orbitHelp")}</span>
       {boundaryLegend && model.thermalFields.length > 0 && (
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-body-xs text-muted-foreground" aria-label="Skala suhu">
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-body-xs text-muted-foreground" aria-label={t("temperatureScale")}>
           {model.thermalFields.map((field, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2">
-              {model.thermalFields.length > 1 && <MathText>{field.label ?? `Bidang ${i + 1}`}</MathText>}
+              {model.thermalFields.length > 1 && <MathText>{field.label ?? t("numberedPlane", { number: i + 1 })}</MathText>}
               <span>{formatSceneValue(Math.min(field.hot, field.cold))} {field.temperatureUnit}</span>
               <span className="h-2 w-20 rounded-sm border border-border" aria-hidden
                 style={{ background: field.hot === field.cold ? scenePaint({ temperature: 0.5 }) : `linear-gradient(to right, ${scenePaint({ temperature: 0 })}, ${scenePaint({ temperature: 0.5 })}, ${scenePaint({ temperature: 1 })})` }} />
@@ -299,15 +306,15 @@ function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3d
         </div>
       )}
       {view === "2d" && spec.view2d?.caption && <MathText as="p" className="text-body-xs text-muted-foreground">{spec.view2d.caption}</MathText>}
-      {model.collision && model.collision.vectors === "both" && <p className="text-body-xs text-muted-foreground">Kecepatan bergaris utuh. Momentum bergaris putus.</p>}
+      {model.collision && model.collision.vectors === "both" && <p className="text-body-xs text-muted-foreground">{t("collisionLegend")}</p>}
       {showRevolutionControls && rev && (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-[min(100%,11rem)] flex-1 items-center gap-2">
               <span className="shrink-0 text-body-sm tabular-nums">{sampleStart}</span>
-              {!rev.dynamicSlices && <SceneSlider label="Jumlah potongan" value={count} min={3} max={24} step={1} onChange={setCountOverride} />}
+              {!rev.dynamicSlices && <SceneSlider label={t("sliceCount")} value={count} min={3} max={24} step={1} onChange={setCountOverride} />}
             </div>
-            {view === "3d" && <Choices label="Bentuk benda putar" value={display} options={[{ value: "sliced", label: "Potongan" }, { value: "smooth", label: "Halus" }]} onChange={setDisplay} />}
+            {view === "3d" && <Choices label={t("revolutionShape")} value={display} options={[{ value: "sliced", label: t("sliced") }, { value: "smooth", label: t("smooth") }]} onChange={setDisplay} />}
           </div>
           {diskPartition && rev.diskTeaching ? (
             <DiskPartitionLesson partition={diskPartition} rule={rule} selectedSlice={selected} isolated={isolated}
@@ -318,19 +325,19 @@ function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3d
           ) : (
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex min-w-[min(100%,11rem)] flex-1 items-center gap-2">
-                <span className="shrink-0 text-body-sm tabular-nums">Potongan {selected} dari {count}</span>
-                <SceneSlider label="Potongan terpilih" value={selected} min={1} max={count} step={1} onChange={setSliceOverride} />
+                <span className="shrink-0 text-body-sm tabular-nums">{t("sliceProgress", { current: selected, total: count })}</span>
+                <SceneSlider label={t("selectedSlice")} value={selected} min={1} max={count} step={1} onChange={setSliceOverride} />
               </div>
-              <Choices label="Titik sampel" value={rule} options={DISK_SAMPLE_RULES.map(value => ({ value, label: DISK_SAMPLE_LABEL[value] }))} onChange={setRuleOverride} />
+              <Choices label={t("samplePoint")} value={rule} options={DISK_SAMPLE_RULES.map(value => ({ value, label: t(value) }))} onChange={setRuleOverride} />
               <label className="inline-flex min-h-8 cursor-pointer items-center gap-2 text-body-sm">
                 <Checkbox checked={isolated} onCheckedChange={value => {
                   setIsolated(value === true);
                   if (value) setDisplay("sliced");
                 }} />
-                Sorot satu potongan
+                {t("isolateSlice")}
               </label>
               {currentSlice && <p className="basis-full text-body-xs text-muted-foreground">
-                Sampel {formatSceneValue(currentSlice.sample)} · Volume potongan {formatSceneValue(currentSlice.volume)}
+                {t("sliceSummary", { sample: formatSceneValue(currentSlice.sample), volume: formatSceneValue(currentSlice.volume) })}
               </p>}
             </div>
           )}
@@ -338,18 +345,18 @@ function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3d
       )}
       {animation && (
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2">
-          <Button type="button" size="sm" variant="outline" aria-label={playing ? "Jeda animasi" : "Putar animasi"}
+          <Button type="button" size="sm" variant="outline" aria-label={playing ? t("pauseAnimation") : t("playAnimation")}
             onClick={() => {
               if (!playing && time >= animation.max) setTime(animation.min);
               setPlaying(!playing);
             }}>
             {playing ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}
           </Button>
-          <Button type="button" size="sm" variant="outline" aria-label="Atur ulang waktu animasi" onClick={() => { setPlaying(false); setTime(animation.min); }}>
+          <Button type="button" size="sm" variant="outline" aria-label={t("resetTime")} onClick={() => { setPlaying(false); setTime(animation.min); }}>
             <RotateCcw className="size-4" aria-hidden />
           </Button>
-          <SceneSlider label="Waktu animasi" min={animation.min} max={animation.max} step={(animation.max - animation.min) / 1000}
-            value={time} onChange={value => { setPlaying(false); setTime(value); }} valueText={`${formatSceneValue(time)} detik`} />
+          <SceneSlider label={t("animationTime")} min={animation.min} max={animation.max} step={(animation.max - animation.min) / 1000}
+            value={time} onChange={value => { setPlaying(false); setTime(value); }} valueText={t("seconds", { value: formatSceneValue(time) })} />
           <span className="text-body-sm tabular-nums">{formatSceneValue(time)} s</span>
         </div>
       )}
@@ -371,12 +378,12 @@ function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3d
         </div>
       )}
       {readouts.length > 0 && (
-        <dl className="flex flex-wrap gap-x-5 gap-y-2 border-t border-border pt-2" aria-label="Hasil perhitungan">
+        <dl className="flex flex-wrap gap-x-5 gap-y-2 border-t border-border pt-2" aria-label={t("readouts")}>
           {readouts.map((readout, i) => (
             <div key={i} className="min-w-0 max-w-full [overflow-wrap:anywhere]">
               <dt className="text-body-xs text-muted-foreground"><MathText>{readout.label}</MathText></dt>
               <dd className="text-body-sm font-semibold tabular-nums">
-                {readout.value === null ? "Tidak terdefinisi" : `${formatSceneValue(readout.value, readout.format, readout.digits)}${readout.unit ? " " + readout.unit : ""}`}
+                {readout.value === null ? t("undefined") : `${formatSceneValue(readout.value, readout.format, readout.digits)}${readout.unit ? " " + readout.unit : ""}`}
               </dd>
             </div>
           ))}
@@ -384,7 +391,7 @@ function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3d
       )}
       {(model.errors.length > 0 || frame.invalidPartition || frame.invalidProfile || frame.limited) && (
         <p role="status" className="text-body-xs text-muted-foreground">
-          {frame.limited ? "Simulasi mencapai batas jumlah tumbukan. Sesuaikan parameter untuk melanjutkan." : "Sebagian visual tidak tersedia untuk nilai ini. Ubah parameter atau waktu."}
+          {frame.limited ? t("collisionLimit") : t("partialVisual")}
         </p>
       )}
       <MathText as="p" className="text-body-xs text-muted-foreground">{spec.summary}</MathText>
@@ -393,6 +400,7 @@ function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3d
 }
 
 export function Scene3dViewer({ spec, title, enclosingVisualTitle }: { spec: Record<string, unknown>; title?: string; enclosingVisualTitle?: string }) {
+  const t = useTranslations("learning.scene3d");
   const parsed = useMemo(() => {
     const scene = scene3dSpecSchema.safeParse(spec);
     return scene.success ? scene.data : parseLegacyScene3d(spec);
@@ -402,7 +410,7 @@ export function Scene3dViewer({ spec, title, enclosingVisualTitle }: { spec: Rec
   if (interactive?.success) return <LazyInteractiveSceneRenderer spec={interactive.data} />;
   return (
     <div role="status" data-assessment-visual-fallback="scene_3d" className="border-l-2 border-border py-1 pl-3 text-body-xs text-muted-foreground">
-      <MathText as="p">{typeof spec.summary === "string" ? spec.summary : "Visual 3D belum lengkap untuk ditampilkan."}</MathText>
+      <MathText as="p">{typeof spec.summary === "string" ? spec.summary : t("incomplete")}</MathText>
     </div>
   );
 }

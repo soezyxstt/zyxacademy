@@ -44,6 +44,7 @@ export function createManagementHttpClient({ request, userId, sessionId, assertC
   const formDefinition = (form: RawForm, responses = form.totalResponses ?? 0): FormDefinition => ({
     id: form.id, slug: form.slug, title: form.title, description: form.description ?? "", category: form.category,
     questions: form.questions, settings: form.settings ?? {}, totalResponses: responses,
+    ...(form.translations && { translations: form.translations }),
     revision: form.updatedAt ?? form.createdAt, spreadsheetUrl: form.spreadsheetUrl ?? null,
   });
   const read = async <K extends keyof ManagementReads>(view: K, input: ManagementReads[K][0], signal?: AbortSignal): Promise<ManagementReads[K][1]> => {

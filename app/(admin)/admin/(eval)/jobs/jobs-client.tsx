@@ -218,7 +218,7 @@ export function GenerationJobsClient({ jobs, courses, chapters, knowledgeObjects
     <SelectContent>
       {filteredChapters.map((c) => (
         <SelectItem key={c.id} value={c.id}>
-          Bab {c.orderIndex}: {c.title}
+          {t("chapterNumber", { number: c.orderIndex, title: c.title })}
         </SelectItem>
       ))}
     </SelectContent>

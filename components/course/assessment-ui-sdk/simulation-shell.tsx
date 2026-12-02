@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations, useAppLocale } from "@/lib/i18n/client";
+
 import React, { type ReactNode } from "react";
 import { Pause, Play, RotateCcw } from "lucide-react";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
@@ -77,6 +79,10 @@ export function SimulationShell({
   dataKind,
   children,
 }: SimulationShellProps) {
+  const t = useTranslations("learning.simulation");
+  const visual = useTranslations("learning.visualControls");
+  const { locale } = useAppLocale();
+  const formatNumber = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
   return (
     <div
       data-assessment-sim={dataKind}
@@ -87,24 +93,24 @@ export function SimulationShell({
         <div className="flex flex-wrap items-center justify-between gap-2">
           {(onTogglePlay || onReset) ? (
             <Toolbar
-              aria-label="Kontrol simulasi"
+              aria-label={t("controls")}
               className="inline-flex items-center gap-1"
             >
               {onTogglePlay ? (
                 <ToolbarButton
                   onClick={onTogglePlay}
-                  aria-label={isPlaying ? "Jeda simulasi" : "Putar simulasi"}
+                  aria-label={isPlaying ? t("pauseSimulation") : t("playSimulation")}
                   className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border/80 bg-background px-2.5 text-body-xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {isPlaying ? (
                     <>
                       <Pause className="size-3.5 text-brand-primary" aria-hidden />
-                      <span>Jeda</span>
+                      <span>{visual("pause")}</span>
                     </>
                   ) : (
                     <>
                       <Play className="size-3.5 text-brand-primary" aria-hidden />
-                      <span>Putar</span>
+                      <span>{visual("play")}</span>
                     </>
                   )}
                 </ToolbarButton>
@@ -112,7 +118,7 @@ export function SimulationShell({
               {onReset ? (
                 <ToolbarButton
                   onClick={onReset}
-                  aria-label="Reset simulasi"
+                  aria-label={t("resetSimulation")}
                   className="inline-flex size-8 items-center justify-center rounded-md border border-border/80 bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <RotateCcw className="size-3.5" aria-hidden />
@@ -120,7 +126,7 @@ export function SimulationShell({
               ) : null}
               {onSpeedChange ? (
                 <SegmentedControl
-                  aria-label="Kecepatan simulasi"
+                  aria-label={t("speed")}
                   value={String(speed)}
                   onValueChange={(next) => {
                     if (!next) return;
@@ -136,7 +142,7 @@ export function SimulationShell({
                       value={String(s)}
                       className="rounded px-1.5 py-0.5 text-body-2xs font-semibold tabular-nums text-muted-foreground transition-colors hover:text-foreground data-checked:text-foreground"
                     >
-                      {s}x
+                      {formatNumber.format(s)}×
                     </SegmentedControlItem>
                   ))}
                 </SegmentedControl>
@@ -146,7 +152,7 @@ export function SimulationShell({
 
           {views && views.length > 1 && activeView && onViewChange ? (
             <SegmentedControl
-              aria-label="Mode tampilan simulasi"
+              aria-label={t("displayMode")}
               value={activeView}
               onValueChange={(next) => {
                 if (next) onViewChange(next);
@@ -177,10 +183,11 @@ export function SimulationShell({
       {typeof time === "number" && typeof duration === "number" && onTimeScrub ? (
         <div className="flex items-center gap-3">
           <span className="w-16 shrink-0 text-body-xs font-medium tabular-nums text-muted-foreground">
-            t = {time.toFixed(2)} s
+            t = {formatNumber.format(time)} s
           </span>
           <Slider
             value={time}
+            locale={locale}
             min={0}
             max={duration}
             step={duration / 200}
@@ -190,21 +197,21 @@ export function SimulationShell({
                 onTimeScrub(val);
               }
             }}
-            aria-label="Waktu simulasi"
+            aria-label={t("time")}
             className="flex flex-1 items-center"
           >
             <SliderControl className="flex h-6 w-full cursor-pointer items-center">
               <SliderTrack className="relative h-1.5 w-full rounded-full bg-muted">
                 <SliderIndicator className="h-full rounded-full bg-brand-primary" />
                 <SliderThumb
-                  aria-label="Waktu simulasi"
+                  aria-label={t("time")}
                   className="top-1/2 size-3.5 -translate-y-1/2 rounded-full border border-brand-primary bg-background shadow-sm transition-transform hover:scale-110 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
                 />
               </SliderTrack>
             </SliderControl>
           </Slider>
           <span className="shrink-0 text-body-2xs tabular-nums text-muted-foreground">
-            {duration.toFixed(1)} s
+            {formatNumber.format(duration)} s
           </span>
         </div>
       ) : null}

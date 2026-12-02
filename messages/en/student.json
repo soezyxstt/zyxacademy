@@ -1,5 +1,6 @@
 {
   "navigation": {
+    "pet": "Pet",
     "dashboard": "Dashboard",
     "schedule": "Schedule",
     "tutorialSchedule": "Tutorial schedule",
@@ -428,6 +429,10 @@
     "closeReflection": "Close weekly reflection",
     "startLearning": "Start learning, {name}",
     "plans": "View plans",
+    "planPreview": {
+      "title": "Learning plans",
+      "viewAll": "View all plans"
+    },
     "exploreAllCourses": "Explore all courses",
     "coursesForYou": "Courses for you",
     "recommendedTpb": "TPB recommendation",
@@ -637,6 +642,7 @@
     "quizzes": "Quizzes"
   },
   "profileCustomization": {
+    "follow": "Follow",
     "academicTab": "Academic",
     "privacyTab": "Privacy",
     "appearanceTab": "Appearance",
@@ -689,7 +695,8 @@
       "consistency_captain": "Consistency Captain"
     },
     "zyra_skin": "Zyra chat skin",
-    "zyra_avatar": "Zyra character"
+    "zyra_avatar": "Zyra character",
+    "unfollow": "Unfollow"
   },
   "gamificationUi": {
     "laurelFrame": "Laurel frame",
@@ -883,6 +890,7 @@
       "explaining": "Explaining",
       "apologizing": "Apologizing",
       "thumbsUp": "Thumbs up"
-    }
+    },
+    "rotateHelp": "3D mascot. Drag or press the arrow keys to rotate. Press Home to reset."
   }
 }

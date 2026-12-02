@@ -74,6 +74,7 @@ export default async function EditCourseQuizPage({ params, searchParams }: Props
     id: template.id,
     courseId: template.courseId,
     title: template.title,
+    titleEn: template.titleEn,
     category: template.category,
     visibility: template.visibility,
     status: template.status,

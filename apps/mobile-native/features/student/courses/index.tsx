@@ -415,7 +415,7 @@ function MaterialShareLink({ target, title, share, locale }: {
   const theme = useContext(ThemeContext);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const en = locale === "en";
+  const en = locale.startsWith("en");
   async function open() {
     if (busy) return;
     setBusy(true);
@@ -452,7 +452,7 @@ function Document({
   const target = studentMaterialReaderTarget(route, data);
   const downloadableDiktat = material.group === "diktat" && material.canDownloadPdf === true;
   const downloadablePdf = material.group === "pdf" && material.nativePdf && material.canDownloadPdf === true;
-  const save = downloadableDiktat && saveDiktatPdf ? (signal: AbortSignal) => saveDiktatPdf(course.id, material.id, signal)
+  const save = downloadableDiktat && saveDiktatPdf ? (signal: AbortSignal) => saveDiktatPdf(course.id, material.id, signal, material.pdfLanguage)
     : downloadablePdf && saveCourseMaterialPdf ? (signal: AbortSignal) => saveCourseMaterialPdf(course.id, material.id, material.title, signal) : null;
   const webPath = target?.kind === "pdf" ? target.webPath
     : target ? materialPath(route.params.id, material.id, target.section) : undefined;
@@ -482,7 +482,7 @@ function Document({
             : target && material.nativeReading && !canonicalHref
             ? <OnlineReading key={JSON.stringify([course.id, material.id, target.section, locale])}
                 request={request} session={session} drafts={drafts} reloadDetail={reload} kind={material.nativeReading} courseId={course.id} materialId={material.id}
-                title={material.title} section={target.section} theme={theme} locale={locale === "en" ? "en" : "id"} openWeb={openWeb}
+                title={material.title} section={target.section} theme={theme} locale={session.locale === "en" ? "en" : "id"} openWeb={openWeb}
                 recordOfflineReadingVisit={recordOfflineReadingVisit} navigate={navigate} />
             : openWeb ? <Button theme={theme} variant="outline" testID="student-open-pdf-on-web" onPress={openWeb}>
                 {target?.kind === "pdf" ? copy.openPdfOnWeb : downloadableDiktat ? copy.openDiktatOnWeb : copy.openDocumentOnWeb}

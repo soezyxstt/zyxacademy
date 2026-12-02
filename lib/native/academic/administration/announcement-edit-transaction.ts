@@ -1,4 +1,5 @@
 import { revisionOf } from "../../../admin-mcp/revision";
+import { announcementRevision } from "../../../pka/announcement-revision";
 import type { PkaAnnouncementEdit, PkaAnnouncementRevision, PkaAnnouncementText } from "../../../../packages/academic/pka-announcement-edit";
 
 type StoredReceipt = { inputHash: string; result: PkaAnnouncementRevision };
@@ -9,8 +10,7 @@ export type AnnouncementEditStore = {
   writeReceipt(receipt: StoredReceipt): Promise<void>;
 };
 
-export const announcementRevision = (id: string, { title, body }: PkaAnnouncementText): PkaAnnouncementRevision =>
-  ({ title, body, revision: revisionOf({ id, title, body }) });
+export { announcementRevision };
 
 export async function editAnnouncementInTransaction(id: string, draft: PkaAnnouncementEdit, store: AnnouncementEditStore) {
   const inputHash = revisionOf({ id, draft });
@@ -23,8 +23,9 @@ export async function editAnnouncementInTransaction(id: string, draft: PkaAnnoun
   if (!record) return { status: "missing" } as const;
   const current = announcementRevision(id, record);
   if (current.revision !== draft.expectedRevision) return { status: "conflict", announcement: current } as const;
-  const next = announcementRevision(id, draft);
-  if (next.revision !== current.revision) await store.update(next);
+  const translations = draft.translations === undefined ? record.translations : draft.translations;
+  const next = announcementRevision(id, { ...draft, translations });
+  if (next.revision !== current.revision) await store.update({ ...next, ...(draft.translations === null && { translations: null }) });
   await store.writeReceipt({ inputHash, result: next });
   return { status: "saved", announcement: next } as const;
 }

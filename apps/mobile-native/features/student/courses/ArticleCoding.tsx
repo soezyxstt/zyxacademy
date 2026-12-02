@@ -15,6 +15,7 @@ import { useProtectedInteraction } from "../../../routing/protected-interaction"
 import type { StudentRequest, StudentServices, StudentSession } from "../contracts";
 import { CourseMarkdown } from "../CourseMarkdown";
 import { PythonCodeField, PythonOutput } from "../learning/python-editor";
+import { english, translator } from "../learning/ui";
 import { loadPlaygroundDraft, savePlaygroundDraft, PlaygroundAccessError, type PlaygroundDraft } from "../learning/playground-draft";
 import { articleCodingApi, ArticleCodingError, articleCodingRequest, releaseArticleSubmission, reserveArticleSubmission, restoreArticleSubmission } from "./article-coding";
 
@@ -24,19 +25,21 @@ type Api = ReturnType<typeof articleCodingApi>;
 type Result = Awaited<ReturnType<Api["submit"]>>;
 type History = Awaited<ReturnType<Api["history"]>>;
 
-export function ArticleCoding({ item, courseId, articleId, version, scope, request, session, drafts, theme, close, closeLabel }: {
+export function ArticleCoding({ item, courseId, articleId, version, scope, request, session, language, drafts, theme, close, closeLabel }: {
   item: CodingItem; courseId: string; articleId: string; version: number; scope: NativeArticleCodingScope;
-  request: StudentRequest; session: StudentSession; drafts?: StudentServices["drafts"]; theme: keyof typeof nativeColors; close(): void; closeLabel?: string;
+  request: StudentRequest; session: StudentSession; language?: "id" | "en"; drafts?: StudentServices["drafts"]; theme: keyof typeof nativeColors; close(): void; closeLabel?: string;
 }) {
   const { canInteract } = useProtectedInteraction();
   const { transport, revalidating } = useNativeSession();
   const canAsk = transport && !revalidating && transport.scope.accountId === session.userId && transport.scope.sessionId === session.sessionId && transport.scope.origin === session.origin;
   const { part } = item;
+  const locale = language ?? (english(session.locale) ? "en" : "id");
+  const copy = useMemo(() => translator(locale, "learning.coding"), [locale]);
   const scoped = useMemo(() => articleCodingRequest(request, session, scope),
     [request, session.sessionId, session.role, session.userId, scope.materialId, scope.revision, scope.sectionId, scope.partId, scope.revealGrant]);
   const owner = useMemo(() => ({ courseId, userId: session.userId, draftKey: articleCodingDraftKey(articleId, version, part, item.namespace) }),
     [courseId, session.userId, articleId, version, part, item.namespace]);
-  const api = useMemo(() => articleCodingApi(scoped, courseId, articleId, version, part.id), [scoped, courseId, articleId, version, part.id]);
+  const api = useMemo(() => articleCodingApi(scoped, courseId, articleId, version, part.id, locale), [scoped, courseId, articleId, version, part.id, locale]);
   const pendingKey = "coding:article:pending:" + JSON.stringify([courseId, articleId, version, part.id, scope.revision]);
   const [draft, setDraft] = useState<PlaygroundDraft>();
   const [problem, setProblem] = useState<CodingProblemPublic>();
@@ -54,7 +57,6 @@ export function ArticleCoding({ item, courseId, articleId, version, scope, reque
   const [attempt, reload] = useState(0);
   const active = useRef<AbortController | null>(null);
   const sendInput = useRef<((input: string) => void) | null>(null);
-  const id = !session.locale.startsWith("en");
   const colors = nativeColors[theme];
 
   useEffect(() => {
@@ -70,13 +72,13 @@ export function ArticleCoding({ item, courseId, articleId, version, scope, reque
     }, error => {
       if (load.signal.aborted || !canInteract()) return;
       if (scope.revealGrant && error instanceof PlaygroundAccessError) {
-        setNotice(id ? "Kembali ke cek pemahaman, lalu buka pembahasan lagi." : "Go back to the check and reveal the explanation again.");
+        setNotice(copy("reopenReveal"));
       } else {
-        setNotice(id ? "Ruang kerja belum dapat dibuka." : "The workspace is unavailable.");
+        setNotice(copy("unavailable"));
       }
     });
     return () => { load.abort(); active.current?.abort(); active.current = null; sendInput.current = null; };
-  }, [api, attempt, canInteract, drafts, id, owner, part, pendingKey, scope.revealGrant, scoped]);
+  }, [api, attempt, canInteract, copy, drafts, owner, part, pendingKey, scope.revealGrant, scoped]);
 
   async function act(action: NonNullable<typeof operation>) {
     if (!draft || active.current || !canInteract()) return;
@@ -96,9 +98,9 @@ export function ArticleCoding({ item, courseId, articleId, version, scope, reque
         const executed = await executePython(runtime, { code: draft.code, stdin: draft.stdin,
           limits: problem?.limits ?? { timeoutMs: 5000, maxOutputChars: 8000 }, signal: controller.signal });
         if (current()) {
-          setOutput([executed.stdout, executed.stderr].filter(Boolean).join("\n"));
-          if (executed.status === "unavailable") setNotice(id ? "Python belum tersedia." : "Python is unavailable.");
-          else if (executed.status === "completed" && !executed.stdout && !executed.stderr) setNotice(id ? "Selesai tanpa keluaran." : "Finished without output.");
+          setOutput([executed.stdout, executed.status === "unavailable" ? "" : executed.stderr].filter(Boolean).join("\n"));
+          if (executed.status === "unavailable") setNotice(copy("pythonUnavailable"));
+          else if (executed.status === "completed" && !executed.stdout && !executed.stderr) setNotice(copy("noRunOutput"));
         }
       } else if (action === "save") {
         const saved = await savePlaygroundDraft(scoped, owner, draft, controller.signal);
@@ -106,20 +108,20 @@ export function ArticleCoding({ item, courseId, articleId, version, scope, reque
         if (saved.conflict) setConflict(true);
         else {
           setDraft({ ...draft, revision: saved.revision });
-          setNotice(id ? "Draf tersimpan." : "Draft saved.");
+          setNotice(copy("draftSaved"));
         }
       } else if (action === "help" && problem && canAsk && transport) {
         const turn: NativeZyraRequest = helpTurn ?? { courseId, requestId: randomUUID(), persistHistory: true,
           pathname: `/courses/${encodeURIComponent(courseId)}/material/${encodeURIComponent(articleId)}`,
-          responseLanguage: id ? "id" : "en",
-          question: id ? "Tinjau kode untuk latihan ini." : "Review my code for this exercise.",
+          responseLanguage: locale,
+          question: copy("reviewPrompt"),
           codingContext: { kind: "exercise", problem: { problemId: problem.problemId, version: problem.version },
             code: draft.code, stdin: draft.stdin, intent: "review", surface: { kind: "article", articleId, articleVersion: version, partId: part.id } } };
         setHelpTurn(turn);
         let text = "";
         for await (const event of streamNativeZyra(transport, turn, controller.signal, scope)) {
           if (!current()) return;
-          if (event.type === "data-error") throw new Error("Coding help unavailable.");
+          if (event.type === "data-error") throw new Error(copy("helpUnavailable"));
           if (event.type === "text-delta" && typeof event.textDelta === "string") text = (text + event.textDelta).slice(0, 8000);
           if (event.type === "chunk" && typeof event.text === "string") text = (text + event.text).slice(0, 8000);
           if (event.type === "text-replace" && typeof event.text === "string") text = event.text.slice(0, 8000);
@@ -137,17 +139,16 @@ export function ArticleCoding({ item, courseId, articleId, version, scope, reque
         setResult(undefined);
         const response = await api.submit(problem, submission, controller.signal);
         if (!current()) return;
-        if (!response.feedback) setNotice(id ? "Hasil belum tersedia. Periksa lagi." : "The result is pending. Check again.");
+        if (!response.feedback) setNotice(copy("pendingResult"));
         else { await releaseArticleSubmission(drafts, pendingKey, submission); if (current()) { setPending(undefined); setResult(response); setHistory(undefined); } }
       }
     } catch (error) {
       if (current()) {
         if (action === "submit" && error instanceof ArticleCodingError && [400, 401, 403, 404].includes(error.status)) {
-          setNotice(id ? "Akses atau versi latihan berubah. Buka kembali bacaan." : "Exercise access or version changed. Reopen the reading.");
+          setNotice(copy("reopenReading"));
           return;
         }
-        setNotice(action === "submit" ? id ? "Hasil belum terkonfirmasi. Periksa lagi." : "The result could not be confirmed. Check again."
-          : id ? "Tindakan belum dapat diselesaikan." : "Could not complete the action.");
+        setNotice(copy(action === "submit" ? "unconfirmedResult" : action === "help" ? "helpUnavailable" : "actionFailed"));
       }
     } finally {
       if (active.current === controller) { active.current = null; sendInput.current = null; setRunning(false); setOperation(undefined); }
@@ -156,64 +157,70 @@ export function ArticleCoding({ item, courseId, articleId, version, scope, reque
 
   return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 12, gap: 10 }} testID="student-article-coding">
     <View style={row}>
-      <Button theme={theme} variant="outline" disabled={Boolean(operation)} onPress={close}>{closeLabel ?? (id ? "Kembali ke bacaan" : "Back to reading")}</Button>
+      <Button theme={theme} variant="outline" disabled={Boolean(operation)} onPress={close}>{closeLabel ?? copy("backToReading")}</Button>
     </View>
     {notice ? <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground }}>{notice}</Text> : null}
-    {!draft ? notice ? <Button theme={theme} onPress={() => { setNotice(""); reload(value => value + 1); }}>{id ? "Coba lagi" : "Try again"}</Button>
-      : <ActivityIndicator accessibilityLabel={id ? "Memuat ruang kerja" : "Loading workspace"} /> : <>
+    {!draft ? notice ? <Button theme={theme} onPress={() => { setNotice(""); reload(value => value + 1); }}>{copy("retry")}</Button>
+      : <ActivityIndicator accessibilityLabel={copy("loadingWorkspace")} /> : <>
+      {part.kind === "code_example" && part.captionMarkdown
+        ? <CourseMarkdown source={part.captionMarkdown} services={{ session }} theme={theme} allowLinks={false} />
+        : null}
       {problem && <><Text accessibilityRole="header" style={{ color: colors.foreground, fontWeight: "600", fontSize: 16 }}>{problem.title}</Text>
         <CourseMarkdown source={problem.prompt} services={{ session }} theme={theme} allowLinks={false} />
+        <Text accessibilityRole="header" style={{ color: colors.foreground, fontWeight: "600" }}>{copy("objectives")}</Text>
+        {problem.learningObjectives.map((objective, index) => <Text key={index} style={{ color: colors.foreground }}>{objective}</Text>)}
         {problem.publicTests.map(test => <Text selectable key={test.id} style={{ color: colors.foreground }}>
-          {id ? "Masukan" : "Input"} {test.stdin || JSON.stringify("")} · {id ? "Keluaran" : "Output"} {test.expectedStdout || JSON.stringify("")}
+          {copy("input")} {test.stdin || JSON.stringify("")} · {copy("output")} {test.expectedStdout || JSON.stringify("")}
         </Text>)}</>}
-      <PythonCodeField label={id ? "Kode Python" : "Python code"} code={draft.code} editable={!operation && !pending}
+      <PythonCodeField label={copy("code")} code={draft.code} editable={!operation && !pending}
         onChange={code => setDraft(value => value && { ...value, code })} />
-      <Input accessibilityLabel={id ? "Masukan awal" : "Initial input"} placeholder={id ? "Masukan awal" : "Initial input"} value={draft.stdin}
+      <Input accessibilityLabel={copy("initialInput")} placeholder={copy("initialInput")} value={draft.stdin}
         editable={!operation && !pending} multiline autoCapitalize="none" maxLength={8000} onChangeText={stdin => setDraft(value => value && { ...value, stdin })} />
-      {conflict && <Text accessibilityRole="alert" style={{ color: colors.foreground }}>{id
-        ? "Draf berubah di perangkat lain. Salin kode sebelum memuat ulang." : "The draft changed on another device. Copy your code before reloading."}</Text>}
+      {conflict && <Text accessibilityRole="alert" style={{ color: colors.foreground }}>{copy("draftConflict")}</Text>}
       <View style={row}>
         <Button theme={theme} disabled={operation !== "run" && (Boolean(operation) || !draft.code.trim() || Boolean(pending))}
           onPress={() => operation === "run" ? active.current?.abort() : void act("run")}>
-          {operation === "run" ? id ? "Hentikan" : "Stop" : id ? "Jalankan" : "Run"}</Button>
+          {copy(operation === "run" ? "stop" : "run")}</Button>
         <Button theme={theme} variant="outline" disabled={Boolean(operation) || Boolean(pending) || conflict} onPress={() => void act("save")}>
-          {id ? "Simpan draf" : "Save draft"}</Button>
+          {copy("saveDraft")}</Button>
         {problem && drafts?.update && <Button theme={theme} variant="outline" disabled={Boolean(operation) || !draft.code.trim()} onPress={() => void act("submit")}>
-          {pending ? id ? "Periksa hasil" : "Check result" : id ? "Kirim jawaban" : "Submit answer"}</Button>}
+          {copy(pending ? "checkResult" : "submit")}</Button>}
         {problem && <Button theme={theme} variant="outline" disabled={Boolean(operation)}
           onPress={() => history ? setHistory(undefined) : void act("history")}>
-          {history ? id ? "Sembunyikan riwayat" : "Hide history" : id ? "Riwayat percobaan" : "Attempt history"}</Button>}
+          {copy(history ? "hideHistory" : "history")}</Button>}
         {problem && canAsk && <Button theme={theme} variant="ghost" disabled={Boolean(operation) || !draft.code.trim()}
-          onPress={() => void act("help")}>{helpTurn ? id ? "Periksa bantuan Zyra" : "Check Zyra help" : id ? "Tanya Zyra" : "Ask Zyra"}</Button>}
+          onPress={() => void act("help")}>{copy(helpTurn ? "checkHelp" : "askZyra")}</Button>}
       </View>
       {help ? <CourseMarkdown source={help} services={{ session }} theme={theme} allowLinks={false} /> : null}
       {running && <View style={row}>
-        <Input accessibilityLabel={id ? "Masukan terminal" : "Terminal input"} value={line} onChangeText={setLine}
+        <Input accessibilityLabel={copy("terminalInput")} value={line} onChangeText={setLine}
           autoCapitalize="none" maxLength={8000} style={{ flex: 1 }} />
         <Button theme={theme} variant="outline" onPress={() => { if (canInteract()) { sendInput.current?.(line); setLine(""); } }}>
-          {id ? "Kirim masukan" : "Send input"}</Button>
+          {copy("sendInput")}</Button>
       </View>}
       {output ? <PythonOutput content={output} /> : null}
       {history && <View style={{ gap: 6 }}>
-        {history.length === 0 && <Text style={{ color: colors.foreground }}>{id ? "Belum ada percobaan." : "No attempts yet."}</Text>}
+        {history.length === 0 && <Text style={{ color: colors.foreground }}>{copy("emptyHistory")}</Text>}
         {history.map(attempt => <View key={attempt.id} style={{ gap: 4, borderTopWidth: 1, borderColor: colors.border, paddingVertical: 6 }}>
           <Text style={{ color: colors.foreground }}>
-            {id ? "Percobaan" : "Attempt"} {attempt.ordinal} · {attempt.feedback && attempt.feedback.verdict !== "ungradable"
-              ? `${attempt.feedback.passed}/${attempt.feedback.total}`
-              : attempt.status === "pending" ? id ? "Sedang diperiksa" : "Pending" : id ? "Belum dinilai" : "Ungraded"}
+            {copy("attempt", { number: attempt.ordinal })} · {attempt.feedback && attempt.feedback.verdict !== "ungradable"
+              ? copy("testsPassed", { passed: attempt.feedback.passed, total: attempt.feedback.total })
+              : copy(attempt.status === "pending" ? "pending" : "ungraded")}
           </Text>
           <Button theme={theme} variant="ghost" disabled={Boolean(operation) || Boolean(pending)} onPress={() => {
             if (canInteract()) { setDraft({ ...draft, code: attempt.code }); setOutput(""); }
-          }}>{id ? "Buka kode" : "Load code"}</Button>
+          }}>{copy("loadCode")}</Button>
         </View>)}
       </View>}
       {result?.feedback && <View style={{ gap: 6 }}>
         <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground }}>
-          {result.feedback.verdict === "ungradable" ? id ? "Kode belum dapat dinilai." : "The code could not be graded."
-            : id ? `${result.feedback.passed}/${result.feedback.total} uji lulus` : `${result.feedback.passed}/${result.feedback.total} tests passed`}
+          {copy(`verdict.${result.feedback.verdict}`)}
         </Text>
+        {result.feedback.verdict !== "ungradable" && <Text style={{ color: colors.foreground }}>
+          {copy("testsPassed", { passed: result.feedback.passed, total: result.feedback.total })}
+        </Text>}
         {result.feedback.publicCases.map(test => <Text key={test.testId} style={{ color: colors.foreground }}>
-          {test.testId} · {test.passed ? id ? "Lulus" : "Passed" : id ? "Gagal" : "Failed"}</Text>)}
+          {test.testId} · {copy(test.passed ? "passed" : "failed")}</Text>)}
       </View>}
     </>}
   </ScrollView>;

@@ -1,3 +1,5 @@
+import search from "@/messages/id/search.json";
+import ui from "@/messages/id/ui.json";
 import { createRoot } from "react-dom/client";
 import { BarChart3, Compass } from "lucide-react";
 import { NextIntlClientProvider } from "next-intl";
@@ -26,7 +28,7 @@ async function render() {
   syncQueryAccount(client, "fixture-student");
   createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={client}>
-      <NextIntlClientProvider locale="id" timeZone="Asia/Jakarta" messages={{ learning, studentCourse }}>
+      <NextIntlClientProvider locale="id" timeZone="Asia/Jakarta" messages={{ search, ui, learning, studentCourse }}>
         <MobileChromeProvider>
           <MobileTopNavbar title={data.courseTitle} backHref={getStudentMobileBackHref(location.pathname)} />
           <main>

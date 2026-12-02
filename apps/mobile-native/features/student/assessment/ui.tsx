@@ -1,3 +1,4 @@
+import { nativeFormatLocale } from "../../../ui-format";
 import { createContext, useContext, type ComponentProps, type ReactNode } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, useColorScheme, View, type TextStyle } from "react-native";
 import { nativeColors, nativeRadii } from "../../../../../packages/design-tokens/native-colors";
@@ -27,8 +28,11 @@ export function useAssessmentCopy() {
   const messages = english ? en : id;
   const tryout = english ? enCourse.tryout : idCourse.tryout;
   const tx = (indonesian: string, englishText: string) => english ? englishText : indonesian;
-  const date = (value: string | null) => value ? new Date(value).toLocaleString(english ? "en" : "id-ID", { dateStyle: "medium", timeStyle: "short" }) : "";
-  return { messages, tryout, tx, date };
+  const formatLocale = nativeFormatLocale(session.locale);
+  const date = (value: string | null) => value ? new Date(value).toLocaleString(formatLocale, { dateStyle: "medium", timeStyle: "short" }) : "";
+  const number = new Intl.NumberFormat(formatLocale);
+  const percent = new Intl.NumberFormat(formatLocale, { style: "percent", maximumFractionDigits: 2 });
+  return { messages, tryout, tx, date, number, percentage: (value: number) => percent.format(value / 100), formatLocale };
 }
 
 export const useAssessmentColors = () => nativeColors[useColorScheme() === "dark" ? "dark" : "light"];

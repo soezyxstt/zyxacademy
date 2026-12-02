@@ -75,7 +75,7 @@ export function DemoQuiz({ pages, courseId, view = "quiz" }: {
   if (view === "quiz-summary") {
     const result = loaded.result;
     const total = result?.total ?? historicalQuestions.length, correct = result?.score ?? baselineCorrect;
-    const title = experience.baseline.find(row => row.courseId === courseId)?.availableAssessments[0]?.title ?? "Kuis";
+    const title = experience.baseline.find(row => row.courseId === courseId)?.availableAssessments[0]?.title ?? t("demo.controls.quizTitle");
     const id = attempt ?? "latest";
     return <StudentQuizSummaryView title={title} reviewHref={`${experience.route("quiz-review")}&attempt=${encodeURIComponent(id)}`} historyHref={experience.route("results")} retryHref={experience.route("quiz-start")} pending={false}>
       <QuizAnalyticsView attemptId={`fictional-${id}`} courseId={courseId} initialData={{ status: "completed", computedMetrics: {
@@ -95,11 +95,12 @@ export function DemoQuiz({ pages, courseId, view = "quiz" }: {
 
 /** Route owners may reuse this after loading a validated local result. */
 export function DemoQuizResults({ result, questions, answers, courseId }: { result: DemoQuizResult; questions: DemoQuizQuestion[]; answers: Record<string, number[]>; courseId: string }) {
+  const t = useTranslations("marketing");
   const experience = useStudentExperience();
   const snapshot = experience.baseline.find(row => row.courseId === courseId);
   const attempt = useSearchParams().get("attempt");
   return <StudentQuizReview href={experience.href} id={courseId} quizId={snapshot?.availableAssessments.find(item => item.type === "quiz")?.id ?? "fictional-quiz"}
-    template={{ title: snapshot?.availableAssessments[0]?.title ?? "Kuis" }}
+    template={{ title: snapshot?.availableAssessments[0]?.title ?? t("demo.controls.quizTitle") }}
     targetAttempt={{ id: attempt ?? "latest", score: Math.round(result.score / result.total * 100), durationSeconds: null, submittedAt: `${snapshot?.asOf}T12:00:00Z` }}
     snapshot={questions.map((question, index) => ({ ...question, correct_indices: result.results.find(item => item.index === index)?.correctIndices ?? [], gradedCorrect: result.results.find(item => item.index === index)?.isCorrect ?? false, explanation: result.results.find(item => item.index === index)?.explanation ?? "", difficulty: "", type: question.multiple ? "multiple_choices" : "multiple_choice" }))}
     answers={answers} />;

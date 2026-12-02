@@ -1,6 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
+import { revalidatePath } from "next/cache";
 import { randomUUID } from "node:crypto";
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -8,7 +9,10 @@ import { pkaAnnouncements, pkaRegistrations, pkaSchedules, user } from "@/db/sch
 import { auth } from "@/lib/auth";
 import { storage } from "@/lib/storage";
 import { deliverPkaMessage } from "@/lib/pka/delivery";
-import { updatePkaAnnouncementText } from "@/lib/pka/announcement-text";
+import { lockPkaAnnouncementText, updatePkaAnnouncementText } from "@/lib/pka/announcement-text";
+import { announcementRevision } from "@/lib/pka/announcement-revision";
+import { pkaAnnouncementTranslationsSchema } from "@/lib/pka/announcement-validation";
+import { pkaAnnouncementTranslationDraft, type PkaAnnouncementTranslations } from "@/packages/academic/pka-announcement-edit";
 import { lockPkaSchedule, pkaScheduleDeliveryRequired, updatePkaSchedule } from "@/lib/pka/schedule-update";
 import { createPkaAnnouncementRecord, createPkaScheduleRecord, deletePkaScheduleRecord, updatePkaAnnouncementState } from "@/lib/pka/lifecycle";
 import { pkaScheduleCreationNeedsDelivery } from "@/packages/academic/pka-lifecycle";
@@ -17,6 +21,7 @@ import { isValidPkaScheduleText } from "@/packages/academic/pka-schedule-edit";
 export interface PkaActionState {
   success?: boolean;
   error?: string;
+  code?: "REVISION_CONFLICT" | "INVALID_TRANSLATION";
   result?: {
     recipientCount: number;
     notificationsSucceeded: number;
@@ -42,20 +47,27 @@ export async function createAndSendPkaAnnouncementAction(
 
     const title = formData.get("title")?.toString().trim() ?? "";
     const body = formData.get("body")?.toString().trim() ?? "";
+    const translations = pkaAnnouncementTranslationsSchema.safeParse(pkaAnnouncementTranslationDraft(
+      formData.get("titleEn")?.toString() ?? "", formData.get("bodyEn")?.toString() ?? "",
+    ));
 
     if (!title || !body) {
       return { error: "Judul dan pesan wajib diisi." };
     }
+    if (!translations.success) return { error: "Periksa terjemahan pengumuman.", code: "INVALID_TRANSLATION" };
 
     const announcementId = randomUUID();
     await createPkaAnnouncementRecord(db, {
       id: announcementId,
       title,
       body,
+      translations: translations.data,
       createdBy: admin.id,
     });
 
-    const { recipientCount, notificationsSucceeded, emailsSucceeded } = await deliverPkaMessage({ kind: "announcement", title, body });
+    const { recipientCount, notificationsSucceeded, emailsSucceeded } = await deliverPkaMessage({
+      kind: "announcement", title, body, translations: translations.data,
+    });
     await db.update(pkaAnnouncements).set({ sentAt: new Date(), recipientCount }).where(eq(pkaAnnouncements.id, announcementId));
 
     return { success: true, result: { recipientCount, notificationsSucceeded, emailsSucceeded, broadcasted: true } };
@@ -69,6 +81,8 @@ export interface PkaAnnouncementRow {
   id: string;
   title: string;
   body: string;
+  translations: PkaAnnouncementTranslations | null;
+  revision: string;
   sentAt: Date | null;
   recipientCount: number | null;
   isArchived: boolean;
@@ -79,11 +93,12 @@ export interface PkaAnnouncementRow {
 export async function getPkaAnnouncementsAction(): Promise<PkaAnnouncementRow[]> {
   await requireAdmin();
 
-  return db
+  const rows = await db
     .select({
       id: pkaAnnouncements.id,
       title: pkaAnnouncements.title,
       body: pkaAnnouncements.body,
+      translations: pkaAnnouncements.translations,
       sentAt: pkaAnnouncements.sentAt,
       recipientCount: pkaAnnouncements.recipientCount,
       isArchived: pkaAnnouncements.isArchived,
@@ -92,6 +107,7 @@ export async function getPkaAnnouncementsAction(): Promise<PkaAnnouncementRow[]>
     })
     .from(pkaAnnouncements)
     .orderBy(desc(pkaAnnouncements.createdAt));
+  return rows.map(row => ({ ...row, revision: announcementRevision(row.id, row).revision }));
 }
 
 export async function archivePkaAnnouncementAction(
@@ -130,12 +146,22 @@ export async function editPkaAnnouncementAction(
   announcementId: string,
   title: string,
   body: string,
+  translations?: PkaAnnouncementTranslations | null,
+  expectedRevision?: string,
 ): Promise<PkaActionState> {
   try {
     await requireAdmin();
 
-    await updatePkaAnnouncementText(announcementId, { title, body });
-
+    const english = pkaAnnouncementTranslationsSchema.safeParse(translations);
+    if (!english.success) return { error: "Periksa terjemahan pengumuman.", code: "INVALID_TRANSLATION" };
+    const revisionMatches = await db.transaction(async tx => {
+      const current = await lockPkaAnnouncementText(tx, announcementId);
+      if (!current || (expectedRevision !== undefined && expectedRevision !== announcementRevision(announcementId, current).revision)) return false;
+      await updatePkaAnnouncementText(announcementId, { title, body, translations: english.data }, tx);
+      return true;
+    });
+    if (!revisionMatches) return { error: "Pengumuman sudah berubah.", code: "REVISION_CONFLICT" };
+    revalidatePath("/courses/tutorial-pka");
     return { success: true };
   } catch (err) {
     console.error("[editPkaAnnouncementAction]", err);

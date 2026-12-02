@@ -15,10 +15,11 @@ export const getWhatsAppPlanUrl = (
   selectedCourses?: string[],
   phase: PlanPricingPhase = getPlanPricingPhase(),
   settings?: PricingDiscounts,
+  locale: "id" | "en" = "id",
 ): string | null => {
   const rawNumber = env.NEXT_PUBLIC_WHATSAPP_NUMBER?.trim();
   const digits = rawNumber?.replace(/\D/g, "") ?? "";
   if (digits.length < 8) return null;
 
-  return buildWhatsAppPlanUrl(digits, planKey, planName, persons, courses, selectedCourses, phase, settings);
+  return buildWhatsAppPlanUrl(digits, planKey, planName, persons, courses, selectedCourses, phase, settings, locale);
 };

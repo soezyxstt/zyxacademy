@@ -59,23 +59,7 @@ interface UsersDashboardProps {
   currentUserId: string;
 }
 
-const ROLE_OPTIONS: Array<{ code: PeranCode; label: string; description: string }> = [
-  {
-    code: "admin",
-    label: "Admin",
-    description: "Akses penuh manajemen sistem, akademik, dan konten",
-  },
-  {
-    code: "tutor",
-    label: "Tutor",
-    description: "Akses panel pengajaran, materi, kuis, dan grading",
-  },
-  {
-    code: "murid",
-    label: "Murid",
-    description: "Akses modul belajar, kuis, dan jadwal mahasiswa",
-  },
-];
+const ROLE_OPTIONS: PeranCode[] = ["admin", "tutor", "murid"];
 
 function UserAvatar({ name, image }: { name: string; image: string | null }) {
   const [failedImage, setFailedImage] = useState<string | null>(null);
@@ -226,8 +210,8 @@ export function UsersDashboard({
           </SelectTrigger>
           <SelectContent className="rounded-lg text-body-sm">
             <SelectItem value="all">{t("usersUI.allRoles")}</SelectItem>
-            <SelectItem value="admin">Admin</SelectItem>
-            <SelectItem value="tutor">Tutor</SelectItem>
+            <SelectItem value="admin">{t("usersUI.admin")}</SelectItem>
+            <SelectItem value="tutor">{t("usersUI.tutor")}</SelectItem>
             <SelectItem value="murid">{t("usersUI.students")}</SelectItem>
           </SelectContent>
         </Select>
@@ -525,14 +509,14 @@ export function UsersDashboard({
           </DialogHeader>
 
           <div className="divide-y divide-border/60">
-            {ROLE_OPTIONS.map((opt) => {
-              const checked = selectedRoles.includes(opt.code);
+            {ROLE_OPTIONS.map((code) => {
+              const checked = selectedRoles.includes(code);
               const isSelfAdmin =
-                editingUser?.id === currentUserId && opt.code === "admin";
+                editingUser?.id === currentUserId && code === "admin";
 
               return (
                 <label
-                  key={opt.code}
+                  key={code}
                   className={`flex cursor-pointer items-start gap-3 rounded-md px-2 py-(--row-padding) transition-colors ${
                     checked
                       ? "bg-muted/50"
@@ -542,15 +526,15 @@ export function UsersDashboard({
                   <Checkbox
                     checked={checked}
                     disabled={isSelfAdmin}
-                    onCheckedChange={() => !isSelfAdmin && handleToggleRole(opt.code)}
+                    onCheckedChange={() => !isSelfAdmin && handleToggleRole(code)}
                     className="mt-0.5 rounded-md"
                   />
                   <span className="min-w-0 space-y-0.5">
                     <span className="block text-body-sm font-semibold text-foreground">
-                      {opt.code === "murid" ? t("usersUI.student") : t(`usersUI.${opt.code}`)}
+                      {code === "murid" ? t("usersUI.student") : t(`usersUI.${code}`)}
                     </span>
                     <span className="block text-body-xs text-muted-foreground">
-                      {t(`usersUI.${opt.code === "murid" ? "studentRoleDesc" : `${opt.code}RoleDesc`}`)}
+                      {t(`usersUI.${code === "murid" ? "studentRoleDesc" : `${code}RoleDesc`}`)}
                     </span>
                     {isSelfAdmin && (
                       <span className="block text-body-xs font-medium text-status-warning">

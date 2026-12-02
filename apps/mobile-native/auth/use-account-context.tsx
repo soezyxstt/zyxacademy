@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { NativeAccountContext } from "../../../packages/native-session/context";
 import { loadNativeAccountContext, NativeAccountAccessDenied } from "../network/account-context";
+import { useDevicePreferences } from "../device/preferences-provider";
 import { authLocale } from "./auth-copy";
 import { useNativeSession } from "./session-provider";
 import { nativeUiLocale } from "./ui-locale";
@@ -10,12 +11,14 @@ type AccountContextValue = {
   failed: boolean;
   denied: boolean;
   retry(): void;
+  localeSaved(locale: NativeAccountContext["locale"]): void;
 };
 
 const AccountContext = createContext<AccountContextValue | null>(null);
 
 export function NativeAccountContextProvider({ children }: { children: ReactNode }) {
-  const { transport, state, revalidating, rememberAccountAccess } = useNativeSession();
+  const { transport, state, revalidating, rememberAccountAccess, getSnapshot } = useNativeSession();
+  const { locale, setLocale } = useDevicePreferences();
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{
     state: typeof state;
@@ -32,17 +35,27 @@ export function NativeAccountContextProvider({ children }: { children: ReactNode
       if (context || denied) void rememberAccountAccess(context, transport, state).catch(() => {});
       setResult({ state, transport, attempt, context, denied });
     };
-    void loadNativeAccountContext(transport, request.signal).then(finish, error => finish(null, error instanceof NativeAccountAccessDenied));
+    void loadNativeAccountContext(transport, request.signal, authLocale(undefined, locale))
+      .then(finish, error => finish(null, error instanceof NativeAccountAccessDenied));
     return () => request.abort();
-  }, [attempt, transport, state, revalidating, rememberAccountAccess]);
+  }, [attempt, transport, state, revalidating, rememberAccountAccess, locale]);
   const sameTransport = !!result && result.transport === transport && transport?.isCurrent() && result.attempt === attempt;
   const current = sameTransport && !revalidating && result.state === state ? result : null;
   const rechecking = sameTransport && !current && state.status === "signed-in" && state.expiresAt > Date.now() &&
     result.context?.accountId === state.accountId && result.context.sessionId === state.sessionId ? result.context : null;
   const retry = useCallback(() => setAttempt(value => value + 1), []);
+  const localeSaved = (next: NativeAccountContext["locale"]) => {
+    const live = getSnapshot();
+    if (!current?.context || !transport?.isCurrent() || live.transport !== transport ||
+      live.state !== state || live.revalidating) return;
+    const context = { ...current.context, locale: next };
+    void rememberAccountAccess(context, transport, state).catch(() => {});
+    setResult({ ...current, context });
+    setLocale(next);
+  };
   return <RecheckingAccountContext.Provider value={rechecking}>
     <AccountContext.Provider value={{ context: current?.context ?? null,
-      failed: current !== null && !current.context, denied: current?.denied ?? false, retry,
+      failed: current !== null && !current.context, denied: current?.denied ?? false, retry, localeSaved,
     }}>{children}</AccountContext.Provider>
   </RecheckingAccountContext.Provider>;
 }
@@ -75,5 +88,11 @@ export function useNativeAccountContext() {
 export function useNativeUiLocale() {
   const { state } = useNativeSession();
   const { context } = useNativeAccountContext();
-  return nativeUiLocale(state, context, authLocale());
+  const fallback = useNativeDeviceLocale();
+  return nativeUiLocale(state, context, fallback);
+}
+
+export function useNativeDeviceLocale(requested?: string | string[]) {
+  const { locale } = useDevicePreferences();
+  return authLocale(requested, locale);
 }

@@ -529,7 +529,7 @@ export function TutorScheduleView({
         toast.success(`${t("copiedSlots", { count: result.createdCount })}${conflictMessage}`);
         router.refresh();
       } else {
-        toast.error(t("copySlotFailed"));
+        toast.error(result.error || t("copySlotFailed"));
       }
     });
   };

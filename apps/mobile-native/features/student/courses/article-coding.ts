@@ -38,7 +38,7 @@ export class ArticleCodingError extends Error {
   constructor(readonly status: number, readonly code?: string) { super("Article coding request failed."); }
 }
 
-export function articleCodingApi(request: StudentRequest, courseId: string, articleId: string, articleVersion: number, partId: string) {
+export function articleCodingApi(request: StudentRequest, courseId: string, articleId: string, articleVersion: number, partId: string, locale?: string) {
   const surface = { kind: "article" as const, articleId, articleVersion, partId };
   async function read(path: string, signal: AbortSignal, input?: object) {
     const response = await request(path, input ? { signal, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) } : { signal });
@@ -52,6 +52,7 @@ export function articleCodingApi(request: StudentRequest, courseId: string, arti
   return {
     async problem(locator: z.infer<typeof codingLocatorSchema>, signal: AbortSignal) {
       const query = new URLSearchParams({ courseId, version: String(locator.version), surface: JSON.stringify(surface) });
+      if (locale) query.set("locale", locale);
       const { problem } = z.object({ problem: codingProblemPublicSchema }).strict().parse(
         await read(`/api/coding/problems/${encodeURIComponent(locator.problemId)}?${query}`, signal));
       if (problem.problemId !== locator.problemId || problem.version !== locator.version) throw new Error("Problem identity mismatch.");

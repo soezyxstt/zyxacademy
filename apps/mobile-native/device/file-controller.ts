@@ -36,7 +36,7 @@ export type DraftDocument = Readonly<{
 
 export type NativeDownloadTarget =
   | { kind: "admin-media"; key: string }
-  | { kind: "diktat-pdf"; courseId: string; diktatId: string }
+  | { kind: "diktat-pdf"; courseId: string; diktatId: string; language?: "en" }
   | ({ kind: "course-material-pdf" } & MaterialPdfTarget)
   | { kind: "quiz-review-attachment"; courseId: string; attemptId: string; questionId: string }
   | { kind: "quiz-grade-attachment"; courseId: string; attemptId: string; questionId: string }
@@ -169,7 +169,7 @@ function downloadPath(target: NativeDownloadTarget): string | null {
   if (target.kind === "schedule-resource") return scheduleResourcePath(target.role, target.bookingId, target.attachmentId);
   if (target.kind === "tryout-grade-attachment") return tryoutGradeAttachmentPath(target);
   if (target.kind === "diktat-pdf" && id(target.courseId) && id(target.diktatId)) {
-    return `/api/courses/${encodeURIComponent(target.courseId)}/diktats/${encodeURIComponent(target.diktatId)}/pdf?download=1`;
+    return `/api/courses/${encodeURIComponent(target.courseId)}/diktats/${encodeURIComponent(target.diktatId)}/pdf?download=1${target.language === "en" ? "&language=en" : ""}`;
   }
   if (target.kind === "course-material-pdf") return materialPdfPath(target, true);
   if (target.kind === "discussion-image" && id(target.attachmentId)) {

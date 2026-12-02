@@ -8,6 +8,7 @@ import {
   type ArticlePart,
 } from "./article-parts";
 import { inspectPayloadSecurity, visualSpecSchema } from "./visual-contract";
+import { englishPresentationSchema } from "./content-translations";
 
 const text = z.string().trim().min(1).max(20_000);
 const id = z.string().trim().min(1).max(100);
@@ -16,7 +17,7 @@ const id = z.string().trim().min(1).max(100);
 const [markdownPart, mathPart, visualPart, workedPart, codePart, codingPart] = articlePartSchema.options;
 const solutionPartSchema = z.discriminatedUnion("kind", [
   markdownPart, mathPart, visualPart, workedPart,
-  codePart.extend({ runnable: z.literal(false, { error: "SOLUTION_RUNNABLE_CODE_EXAMPLE_FORBIDDEN: solution collection code examples must set runnable to false" }) }),
+  codePart.safeExtend({ runnable: z.literal(false, { error: "SOLUTION_RUNNABLE_CODE_EXAMPLE_FORBIDDEN: solution collection code examples must set runnable to false" }) }),
   codingPart,
 ]);
 const content = z.array(solutionPartSchema).min(1).max(100).superRefine((parts, ctx) => {
@@ -57,12 +58,16 @@ const stepSchema = z.object({
   reasonMarkdown: text,
   conditionsMarkdown: text.optional(),
   parts: content.optional(),
+  translations: englishPresentationSchema("operationMarkdown", "reasonMarkdown", "conditionsMarkdown"),
 }).strict();
-const misconceptionSchema = z.object({ id, misconceptionMarkdown: text, correctionMarkdown: text }).strict();
+const misconceptionSchema = z.object({ id, misconceptionMarkdown: text, correctionMarkdown: text,
+  translations: englishPresentationSchema("misconceptionMarkdown", "correctionMarkdown"),
+}).strict();
 
 export const solutionCollectionItemSchema = z.object({
   id,
   title: text,
+  translations: englishPresentationSchema("title", "hintMarkdown"),
   questionType: solutionQuestionTypeSchema,
   discipline: solutionDisciplineSchema,
   template: solutionTemplateSchema,

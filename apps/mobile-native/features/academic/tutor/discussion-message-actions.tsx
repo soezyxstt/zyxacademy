@@ -10,6 +10,7 @@ import { Button } from "../../../components/Button";
 import { Input } from "../../../components/Input";
 import { useProtectedInteraction } from "../../../routing/protected-interaction";
 import { Label, Row, tutorLayout, type TutorTheme } from "./ui";
+import { useAcademicCopy } from "../locale";
 
 type Mode = "edit" | "delete" | "report" | "forward";
 
@@ -20,6 +21,7 @@ type Props = {
 };
 
 export function TutorDiscussionMessageActions({ theme, client, courseId, threadId, message, readback, open }: Props) {
+  const localize = useAcademicCopy();
   const { canInteract } = useProtectedInteraction();
   const scope = { threadId, messageId: message.id };
   const [mode, setMode] = useState<Mode>();
@@ -46,7 +48,7 @@ export function TutorDiscussionMessageActions({ theme, client, courseId, threadI
       if (!current || signal.aborted) return false;
       const confirmed = command.action === "delete" ? current.bodyKind === "deleted"
         : command.action === "edit" && (current.revision ?? 0) > command.revision && current.body === command.body.trim();
-      if (confirmed) { setNeedsReadback(undefined); setMode(undefined); setMenu(false); setNotice("Perubahan sudah tampil."); }
+      if (confirmed) { setNeedsReadback(undefined); setMode(undefined); setMenu(false); setNotice(localize("Perubahan sudah tampil.", "Changes are now visible.")); }
       return confirmed;
     } catch {
       return false;
@@ -66,7 +68,7 @@ export function TutorDiscussionMessageActions({ theme, client, courseId, threadI
       await client.message(courseId, action, controller.signal);
       if (controller.signal.aborted) return;
       setMode(undefined); setMenu(false);
-      setNotice(selected === "report" ? "Laporan dikirim." : selected === "edit" ? "Pesan diperbarui." : "Pesan dihapus.");
+      setNotice(selected === "report" ? localize("Laporan dikirim.", "Report sent.") : selected === "edit" ? localize("Pesan diperbarui.", "Message updated.") : localize("Pesan dihapus.", "Message deleted."));
       if (selected !== "report") await readback(action.messageId, controller.signal).catch(() => undefined);
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -74,10 +76,10 @@ export function TutorDiscussionMessageActions({ theme, client, courseId, threadI
       if (selected !== "report" && !definitive) {
         if (await check(action, controller.signal) || controller.signal.aborted) return;
         setNeedsReadback(action);
-        setNotice("Perubahan belum terkonfirmasi. Periksa pesan terbaru.");
+        setNotice(localize("Perubahan belum terkonfirmasi. Periksa pesan terbaru.", "Changes have yet to be confirmed. Check the latest message."));
       } else {
-        setNotice(definitive ? "Pesan berubah atau tindakan tidak tersedia. Muat ulang pesan."
-          : "Laporan belum terkonfirmasi. Coba kembali.");
+        setNotice(definitive ? localize("Pesan berubah atau tindakan tidak tersedia. Muat ulang pesan.", "The message changed or this action is unavailable. Reload messages.")
+          : localize("Laporan belum terkonfirmasi. Coba kembali.", "The report has yet to be confirmed. Try again."));
         if (selected !== "report") {
           await readback(action.messageId, controller.signal).catch(() => undefined);
           if (!controller.signal.aborted) { setMode(undefined); setMenu(false); }
@@ -96,7 +98,7 @@ export function TutorDiscussionMessageActions({ theme, client, courseId, threadI
     setBusy(true);
     try {
       if (!await check(needsReadback, controller.signal) && !controller.signal.aborted) {
-        setNotice("Hasil perubahan belum terkonfirmasi.");
+        setNotice(localize("Hasil perubahan belum terkonfirmasi.", "Changes have yet to be confirmed."));
       }
     } finally {
       request.current = null;
@@ -108,29 +110,29 @@ export function TutorDiscussionMessageActions({ theme, client, courseId, threadI
   if (!any && !notice) return null;
   return <View style={tutorLayout.group}>
     {any ? <Button theme={theme} variant="outline" testID={`tutor-discussion-message-options-${message.id}`}
-      accessibilityState={{ expanded: menu }} onPress={() => { if (canInteract() && !busy) setMenu(value => !value); }}>Opsi pesan</Button> : null}
+      accessibilityState={{ expanded: menu }} onPress={() => { if (canInteract() && !busy) setMenu(value => !value); }}>{localize("Opsi pesan", "Message options")}</Button> : null}
     {menu && !mode ? <View style={tutorLayout.cluster}>
       {message.canEdit && message.revision ? <Button theme={theme} variant="outline" onPress={() => start("edit")}>Edit</Button> : null}
-      {message.canDelete ? <Button theme={theme} variant="outline" onPress={() => start("delete")}>Hapus</Button> : null}
-      {message.canReport ? <Button theme={theme} variant="outline" onPress={() => start("report")}>Laporkan</Button> : null}
-      {message.canForward ? <Button theme={theme} variant="outline" onPress={() => start("forward")}>Teruskan</Button> : null}
+      {message.canDelete ? <Button theme={theme} variant="outline" onPress={() => start("delete")}>{localize("Hapus", "Delete")}</Button> : null}
+      {message.canReport ? <Button theme={theme} variant="outline" onPress={() => start("report")}>{localize("Laporkan", "Report")}</Button> : null}
+      {message.canForward ? <Button theme={theme} variant="outline" onPress={() => start("forward")}>{localize("Teruskan", "Forward")}</Button> : null}
     </View> : null}
     {menu && mode === "edit" ? <>
-      <Input theme={theme} accessibilityLabel="Isi pesan" value={body} multiline maxLength={12_000} editable={!busy && !needsReadback} onChangeText={setBody} />
+      <Input theme={theme} accessibilityLabel={localize("Isi pesan", "Message text")} value={body} multiline maxLength={12_000} editable={!busy && !needsReadback} onChangeText={setBody} />
       <Button theme={theme} isLoading={busy} disabled={Boolean(needsReadback) || body.trim() === message.body.trim() || (!body.trim() && !message.attachmentCount)}
-        onPress={() => void execute("edit")}>Simpan pesan</Button>
+        onPress={() => void execute("edit")}>{localize("Simpan pesan", "Save message")}</Button>
     </> : null}
     {menu && mode === "delete" ? <>
-      <Label theme={theme} tone="muted">Pesan akan dihapus dari diskusi.</Label>
-      <Button theme={theme} variant="destructive" isLoading={busy} disabled={Boolean(needsReadback)} onPress={() => void execute("delete")}>Konfirmasi hapus pesan</Button>
+      <Label theme={theme} tone="muted">{localize("Pesan akan dihapus dari diskusi.", "The message will be deleted from this discussion.")}</Label>
+      <Button theme={theme} variant="destructive" isLoading={busy} disabled={Boolean(needsReadback)} onPress={() => void execute("delete")}>{localize("Konfirmasi hapus pesan", "Confirm message deletion")}</Button>
     </> : null}
     {menu && mode === "report" ? <>
-      <Input theme={theme} accessibilityLabel="Alasan laporan" value={reason} multiline maxLength={1_000} editable={!busy} onChangeText={setReason} />
-      <Button theme={theme} isLoading={busy} disabled={!reason.trim()} onPress={() => void execute("report")}>Kirim laporan</Button>
+      <Input theme={theme} accessibilityLabel={localize("Alasan laporan", "Reason for report")} value={reason} multiline maxLength={1_000} editable={!busy} onChangeText={setReason} />
+      <Button theme={theme} isLoading={busy} disabled={!reason.trim()} onPress={() => void execute("report")}>{localize("Kirim laporan", "Send report")}</Button>
     </> : null}
     {menu && mode === "forward" ? <ForwardActions {...{ theme, client, courseId, scope, open }} /> : null}
-    {menu && mode ? <Button theme={theme} variant="outline" disabled={busy} onPress={() => { setMode(undefined); setNeedsReadback(undefined); }}>Tutup opsi</Button> : null}
-    {needsReadback ? <Button theme={theme} variant="outline" isLoading={busy} onPress={() => void verify()}>Periksa pesan</Button> : null}
+    {menu && mode ? <Button theme={theme} variant="outline" disabled={busy} onPress={() => { setMode(undefined); setNeedsReadback(undefined); }}>{localize("Tutup opsi", "Close options")}</Button> : null}
+    {needsReadback ? <Button theme={theme} variant="outline" isLoading={busy} onPress={() => void verify()}>{localize("Periksa pesan", "Inspect message")}</Button> : null}
     {notice ? <Label theme={theme} tone="muted">{notice}</Label> : null}
   </View>;
 }
@@ -138,6 +140,7 @@ export function TutorDiscussionMessageActions({ theme, client, courseId, threadI
 function ForwardActions({ theme, client, courseId, scope, open }: Pick<Props, "theme" | "client" | "courseId" | "open"> & {
   scope: TutorDiscussionMessageScope;
 }) {
+  const localize = useAcademicCopy();
   const { canInteract, suspended } = useProtectedInteraction();
   const { threadId, messageId } = scope;
   const [channel, setChannel] = useState<DiscussionChannelMetadata>();
@@ -164,14 +167,14 @@ function ForwardActions({ theme, client, courseId, scope, open }: Pick<Props, "t
       void client.forwardTargets(courseId, currentScope, channel.id, term, cursor, controller.signal).then(page => {
         if (!controller.signal.aborted) setTargets(page);
       }).catch(() => {
-        if (!controller.signal.aborted) setNotice("Diskusi tujuan tidak dapat dimuat.");
+        if (!controller.signal.aborted) setNotice(localize("Diskusi tujuan tidak dapat dimuat.", "Could not load the destination discussion."));
       });
     } else {
       setChannels(undefined);
       void client.forwardChannels(courseId, currentScope, term, channelCursor, controller.signal).then(page => {
         if (!controller.signal.aborted) setChannels(page);
       }).catch(() => {
-        if (!controller.signal.aborted) setNotice("Kanal tujuan tidak dapat dimuat.");
+        if (!controller.signal.aborted) setNotice(localize("Kanal tujuan tidak dapat dimuat.", "Could not load destination channels."));
       });
     }
     return () => controller.abort();
@@ -188,17 +191,17 @@ function ForwardActions({ theme, client, courseId, scope, open }: Pick<Props, "t
       setPending(Boolean(client.pendingForward(scope)));
       if (result.ok || result.error === "replay_unverified") {
         setSent(result.value);
-        setNotice(result.ok ? "Pesan diteruskan." : "Isi kiriman lama belum terkonfirmasi.");
+        setNotice(result.ok ? localize("Pesan diteruskan.", "Message forwarded.") : localize("Isi kiriman lama belum terkonfirmasi.", "The previous post has yet to be confirmed."));
       } else {
-        setNotice(result.error === "resolved" ? "Diskusi tujuan sudah selesai."
-          : result.error === "unknown" || result.error === "rate_limited" ? "Pengiriman belum terkonfirmasi. Coba lagi."
-          : "Pesan tidak dapat diteruskan ke diskusi itu.");
+        setNotice(result.error === "resolved" ? localize("Diskusi tujuan sudah selesai.", "The destination discussion is resolved.")
+          : result.error === "unknown" || result.error === "rate_limited" ? localize("Pengiriman belum terkonfirmasi. Coba lagi.", "Delivery has yet to be confirmed. Try again.")
+          : localize("Pesan tidak dapat diteruskan ke diskusi itu.", "Could not forward the message to that discussion."));
       }
     } catch {
       if (!controller.signal.aborted) {
         const uncertain = Boolean(client.pendingForward(scope));
         setPending(uncertain);
-        setNotice(uncertain ? "Pengiriman belum terkonfirmasi. Coba lagi." : "Akses ke diskusi tujuan berubah.");
+        setNotice(uncertain ? localize("Pengiriman belum terkonfirmasi. Coba lagi.", "Delivery has yet to be confirmed. Try again.") : localize("Akses ke diskusi tujuan berubah.", "Access to the destination discussion has changed."));
       }
     } finally {
       request.current = null;
@@ -207,28 +210,28 @@ function ForwardActions({ theme, client, courseId, scope, open }: Pick<Props, "t
   }
 
   return <View style={tutorLayout.group}>
-    {sent ? <Button theme={theme} onPress={() => open(sent)}>Buka diskusi tujuan</Button> : <>
+    {sent ? <Button theme={theme} onPress={() => open(sent)}>{localize("Buka diskusi tujuan", "Open destination discussion")}</Button> : <>
       {!pending ? <>
         {channel ? <Button theme={theme} variant="outline" onPress={() => {
           setChannel(undefined); setTarget(undefined); setTerm(""); setSearch(""); setCursor(undefined); setNotice("");
-        }}>{`Kanal tujuan: ${channel.courseTitle ?? channel.title}`}</Button> : null}
-        <Input theme={theme} accessibilityLabel={channel ? "Cari diskusi tujuan" : "Cari kanal tujuan"} returnKeyType="search" maxLength={160}
+        }}>{localize(`Kanal tujuan: ${channel.courseTitle ?? channel.title}`, `Destination channel: ${channel.courseTitle ?? channel.title}`)}</Button> : null}
+        <Input theme={theme} accessibilityLabel={channel ? localize("Cari diskusi tujuan", "Search destination discussions") : localize("Cari kanal tujuan", "Search destination channels")} returnKeyType="search" maxLength={160}
           value={search} onChangeText={setSearch} onSubmitEditing={() => { setTerm(search.trim()); setCursor(undefined); setChannelCursor(undefined); setTarget(undefined); setNotice(""); }} />
         {search.trim() !== term ? <Button theme={theme} variant="outline" onPress={() => {
           setTerm(search.trim()); setCursor(undefined); setChannelCursor(undefined); setTarget(undefined); setNotice("");
-        }}>Cari</Button> : null}
+        }}>{localize("Cari", "Search")}</Button> : null}
         {channel ? targets?.items.map(item => <Row key={item.id} theme={theme} title={item.title}
-          meta={target === item.id ? "Dipilih" : undefined} onPress={() => setTarget(item.id)} />)
+          meta={target === item.id ? localize("Dipilih", "Selected") : undefined} onPress={() => setTarget(item.id)} />)
           : channels?.items.map(item => <Row key={item.id} theme={theme} title={item.courseTitle ?? item.title} onPress={() => {
             setChannel(item); setNotice(""); setTerm(""); setSearch(""); setCursor(undefined);
           }} />)}
-        {!notice && !(channel ? targets : channels) ? <ActivityIndicator accessibilityLabel="Memuat tujuan" /> : null}
-        {(channel ? targets : channels)?.items.length === 0 ? <Label theme={theme} tone="muted">Tujuan tidak ditemukan.</Label> : null}
-        {channel && targets?.nextCursor ? <Button theme={theme} variant="outline" onPress={() => { setTarget(undefined); setCursor(targets.nextCursor ?? undefined); }}>Diskusi berikutnya</Button> : null}
-        {!channel && channels?.nextCursor ? <Button theme={theme} variant="outline" onPress={() => setChannelCursor(channels.nextCursor ?? undefined)}>Kanal berikutnya</Button> : null}
-        {notice && !(channel ? targets : channels) ? <Button theme={theme} variant="outline" onPress={() => { setNotice(""); setRetry(value => value + 1); }}>Muat ulang tujuan</Button> : null}
+        {!notice && !(channel ? targets : channels) ? <ActivityIndicator accessibilityLabel={localize("Memuat tujuan", "Loading destinations")} /> : null}
+        {(channel ? targets : channels)?.items.length === 0 ? <Label theme={theme} tone="muted">{localize("Tujuan tidak ditemukan.", "No destinations found.")}</Label> : null}
+        {channel && targets?.nextCursor ? <Button theme={theme} variant="outline" onPress={() => { setTarget(undefined); setCursor(targets.nextCursor ?? undefined); }}>{localize("Diskusi berikutnya", "Next discussion")}</Button> : null}
+        {!channel && channels?.nextCursor ? <Button theme={theme} variant="outline" onPress={() => setChannelCursor(channels.nextCursor ?? undefined)}>{localize("Kanal berikutnya", "Next channel")}</Button> : null}
+        {notice && !(channel ? targets : channels) ? <Button theme={theme} variant="outline" onPress={() => { setNotice(""); setRetry(value => value + 1); }}>{localize("Muat ulang tujuan", "Reload destinations")}</Button> : null}
       </> : null}
-      {target ? <Button theme={theme} isLoading={busy} onPress={() => void submit()}>{pending ? "Coba teruskan ulang" : "Teruskan pesan"}</Button> : null}
+      {target ? <Button theme={theme} isLoading={busy} onPress={() => void submit()}>{pending ? localize("Coba teruskan ulang", "Retry forwarding") : localize("Teruskan pesan", "Forward message")}</Button> : null}
     </>}
     {notice ? <Label theme={theme} tone="muted">{notice}</Label> : null}
   </View>;

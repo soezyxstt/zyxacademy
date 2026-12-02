@@ -33,12 +33,13 @@ import { EMBEDDED_VISUAL_LANGUAGE, parseEmbeddedVisual } from "@/lib/materials/e
 import { ProductLearningVisual } from "@/components/course/product-learning-visual";
 
 function EmbeddedLearningVisual({ source }: { source: string }) {
+  const labels = useLocalizedLearningMessages().markdown;
   const spec = React.useMemo(() => parseEmbeddedVisual(source), [source]);
   return (
     <div className="min-w-0 max-w-full" data-learning-visual>
       {spec ? <ProductLearningVisual spec={spec} /> : (
         <p role="status" data-content-visual-error className="rounded-md border border-border bg-muted/30 p-3 text-body-sm text-muted-foreground">
-          Visual tidak dapat ditampilkan. Periksa format data visual.
+          {labels.visualInvalid}
         </p>
       )}
     </div>
@@ -89,9 +90,13 @@ export function useMarkdownDensity(): MarkdownDensity {
   return React.useContext(MarkdownDensityContext);
 }
 
-function MathRegion({ as: Element = "div", primary = false, ...props }: React.HTMLAttributes<HTMLElement> & { as?: "div" | "span"; primary?: boolean }) {
+function useLocalizedLearningMessages() {
   const { locale } = useAppLocale();
-  const labels = (locale === "en" ? enLearningMessages : idLearningMessages).solutionCollection;
+  return locale === "en" ? enLearningMessages : idLearningMessages;
+}
+
+function MathRegion({ as: Element = "div", primary = false, ...props }: React.HTMLAttributes<HTMLElement> & { as?: "div" | "span"; primary?: boolean }) {
+  const labels = useLocalizedLearningMessages().solutionCollection;
   const ref = React.useRef<HTMLElement>(null);
   const [overflowRight, setOverflowRight] = useState(false);
   React.useEffect(() => {
@@ -200,6 +205,32 @@ function tryRenderStreamingMath(value: string, displayMode: boolean): string | n
 // --- Inline Parser ---
 
 /** Converts inline Markdown tokens into text, math, and emphasis nodes. */
+function InlineGlossaryReference({ term }: { term: string }) {
+  const { glossary } = useLocalizedLearningMessages().markdown;
+  return (
+    <span
+      className="text-brand-secondary font-semibold border-b border-dashed border-brand-secondary/40 cursor-help"
+      title={`${glossary}: ${term}`}
+    >
+      {term}
+    </span>
+  );
+}
+
+function InlineEmphasis({ tone, text }: { tone: SemanticEmphasisTone; text: string }) {
+  const label = useLocalizedLearningMessages().markdown.emphasis[tone];
+  const config = semanticEmphasis[tone];
+  const translated = enLearningMessages.markdown.emphasis[tone];
+  const prefix = new RegExp(`^\\s*(?:${config.label}|${translated})(?=\\s|[:.!-]|$)\\s*[:.!-]?\\s*`, "i");
+  return (
+    <span className={cn("inline align-baseline", config.className)} data-semantic-emphasis={tone} role="note">
+      <span className="mr-1 font-heading text-body-sm font-semibold" aria-hidden="true">{label}</span>
+      <span className="sr-only">{label}: </span>
+      {parseInline(text.replace(prefix, ""))}
+    </span>
+  );
+}
+
 function parseInline(text: string): ReactNode[] {
   const result: ReactNode[] = [];
   let index = 0;
@@ -245,22 +276,7 @@ function parseInline(text: string): ReactNode[] {
     if (emphasisMatch) {
       flushText();
       const tone = emphasisMatch[1].toLowerCase() as SemanticEmphasisTone;
-      const config = semanticEmphasis[tone];
-      const emphasizedText = emphasisMatch[2].replace(new RegExp(`^\\s*${config.label}(?=\\s|[:.!-]|$)\\s*[:.!-]?\\s*`, "i"), "");
-      result.push(
-        <span
-          key={`emphasis-${index}`}
-          className={cn("inline align-baseline", config.className)}
-          data-semantic-emphasis={tone}
-          role="note"
-        >
-          <span className="mr-1 font-heading text-body-sm font-semibold" aria-hidden="true">
-            {config.label}
-          </span>
-          <span className="sr-only">{config.label}: </span>
-          {parseInline(emphasizedText)}
-        </span>,
-      );
+      result.push(<InlineEmphasis key={`emphasis-${index}`} tone={tone} text={emphasisMatch[2]} />);
       index += emphasisMatch[0].length;
       continue;
     }
@@ -357,13 +373,7 @@ function parseInline(text: string): ReactNode[] {
         );
       } else {
         result.push(
-          <span
-            key={`termref-${index}`}
-            className="text-brand-secondary font-semibold border-b border-dashed border-brand-secondary/40 cursor-help"
-            title={`Glosarium: ${rawRef}`}
-          >
-            {rawRef}
-          </span>
+          <InlineGlossaryReference key={`termref-${index}`} term={rawRef} />
         );
       }
       index += doubleBracketMatch[0].length;
@@ -506,6 +516,7 @@ export function renderRichText(content: any): React.ReactNode {
 // --- Inner Components ---
 
 function CodeBlock({ language, code, density }: { language: string; code: string; density?: MarkdownDensity }) {
+  const labels = useLocalizedLearningMessages().solutionCollection;
   const staticCodeLabels = useStaticCodeLabels();
   const isCompact = density === "compact";
   const [copied, setCopied] = useState(false);
@@ -537,12 +548,12 @@ function CodeBlock({ language, code, density }: { language: string; code: string
           {copied ? (
             <>
               <Check className="size-3.5 text-emerald-400 animate-in fade-in zoom-in-75 duration-200" />
-              <span className="text-emerald-400 font-medium">Tersalin</span>
+              <span className="text-emerald-400 font-medium">{labels.copiedCode}</span>
             </>
           ) : (
             <>
               <Copy className="size-3.5" />
-              <span>Salin</span>
+              <span>{labels.copyCode}</span>
             </>
           )}
         </button>
@@ -567,35 +578,31 @@ function AlertCallout({
   density?: MarkdownDensity;
 }) {
   const isCompact = density === "compact";
+  const labels = useLocalizedLearningMessages().markdown;
   const config = {
     note: {
       border: "border-blue-500/25 bg-blue-500/5 text-blue-900 dark:text-blue-100",
       icon: <Info className="size-5 text-blue-500 shrink-0 mt-0.5" />,
-      label: "Catatan",
       labelColor: "text-blue-600 dark:text-blue-400",
     },
     tip: {
       border: "border-status-success/25 bg-status-success/5 text-emerald-950 dark:text-emerald-50",
       icon: <BookOpenCheck className="size-5 text-status-success shrink-0 mt-0.5" />,
-      label: "Tips & Trik",
       labelColor: "text-status-success dark:text-emerald-400",
     },
     important: {
       border: "border-status-warning/30 bg-status-warning/10 text-amber-950 dark:text-amber-50",
       icon: <AlertCircle className="size-5 text-status-warning shrink-0 mt-0.5" />,
-      label: "Penting",
       labelColor: "text-status-warning dark:text-amber-400",
     },
     warning: {
       border: "border-status-warning/25 bg-status-warning/5 text-amber-950 dark:text-amber-50",
       icon: <AlertTriangle className="size-5 text-status-warning shrink-0 mt-0.5" />,
-      label: "Peringatan",
       labelColor: "text-status-warning dark:text-amber-400",
     },
     caution: {
       border: "border-status-error/25 bg-status-error/5 text-rose-950 dark:text-rose-50",
       icon: <AlertOctagon className="size-5 text-status-error shrink-0 mt-0.5" />,
-      label: "Perhatian",
       labelColor: "text-status-error dark:text-rose-400",
     },
   }[type];
@@ -609,7 +616,7 @@ function AlertCallout({
       {config.icon}
       <div className="flex-1 text-left">
         <div className={cn("text-body-sm font-semibold font-heading mb-2", config.labelColor)}>
-          {config.label}
+          {labels[type]}
         </div>
         <div className="text-body-base text-foreground/90 font-sans">
           {renderRichText(content)}
@@ -621,6 +628,7 @@ function AlertCallout({
 
 
 function GraphRenderer({ data, title, caption, density }: { data: any; title?: string; caption?: string; density?: MarkdownDensity }) {
+  const labels = useLocalizedLearningMessages().markdown;
   const isCompact = density === "compact";
   const rawFunctions = data.functions ?? data.function ?? data.equations ?? data.equation ?? data.formula ?? [];
   const functions = (Array.isArray(rawFunctions) ? rawFunctions : [rawFunctions])
@@ -815,7 +823,7 @@ function GraphRenderer({ data, title, caption, density }: { data: any; title?: s
 
         {!hasPlottableCurve && (
           <div className="absolute inset-x-4 bottom-4 rounded-lg border border-status-warning/30 bg-background/95 p-3 text-left text-body-sm text-foreground shadow-sm">
-            Grafik tidak dapat dibaca. Periksa kembali rumus fungsi yang diberikan.
+            {labels.graphInvalid}
           </div>
         )}
 
@@ -876,6 +884,7 @@ export function VisualRenderer({
 
 /** Renders a parsed Markdown block, including standalone formulas and formula lists. */
 function ASTBlockRenderer({ block, density, standaloneInlineMath = false }: { block: ASTBlock; density?: MarkdownDensity; standaloneInlineMath?: boolean }) {
+  const labels = useLocalizedLearningMessages().markdown;
   const isCompact = density === "compact";
   const pythonScope = useArticleMarkdownScope();
 
@@ -1058,7 +1067,7 @@ function ASTBlockRenderer({ block, density, standaloneInlineMath = false }: { bl
           /* eslint-disable-next-line @next/next/no-img-element */
           <img
             src={src}
-            alt={caption || "Blog media"}
+            alt={caption || labels.media}
             className="mx-auto rounded-2xl border border-border shadow-sm max-w-full h-auto max-h-[450px]"
           />
         );
@@ -1073,7 +1082,7 @@ function ASTBlockRenderer({ block, density, standaloneInlineMath = false }: { bl
               {caption && sourceLabel && <span className="mx-2 text-border">|</span>}
               {sourceLabel && (
                 <span>
-                  Sumber:{" "}
+                  {labels.source}:{" "}
                   {sourceUrl ? (
                     <a
                       href={sourceUrl}
@@ -1205,7 +1214,7 @@ function ASTBlockRenderer({ block, density, standaloneInlineMath = false }: { bl
           "border-l-2 border-brand-primary/50 pl-3.5 text-left",
           isCompact ? "py-0.5" : "py-1"
         )}>
-          <h4 className={cn("text-body-sm font-heading font-bold text-foreground", isCompact ? "mb-1" : "mb-1.5")}>{block.content.title ? renderRichText(block.content.title) : "Formula"}</h4>
+          <h4 className={cn("text-body-sm font-heading font-bold text-foreground", isCompact ? "mb-1" : "mb-1.5")}>{block.content.title ? renderRichText(block.content.title) : labels.formula}</h4>
           <MathRegion
             className={cn("article-formula-row w-full max-w-full [&_.katex-display]:my-0 [&_.katex-display]:py-0 [&_.katex-display]:text-left [&_.katex-display>.katex]:text-left", isCompact ? "my-1" : "my-1.5")}
             data-math-scroll
@@ -1223,9 +1232,9 @@ function ASTBlockRenderer({ block, density, standaloneInlineMath = false }: { bl
               <table className="w-full text-left text-body-sm border-collapse">
                 <thead>
                   <tr className="border-b border-border/85 text-muted-foreground font-semibold">
-                    <th className={cn(isCompact ? "py-1.5 pr-3" : "py-2 pr-4")}>Simbol</th>
-                    <th className={cn(isCompact ? "py-1.5 pr-3" : "py-2 pr-4")}>Satuan</th>
-                    <th className={cn(isCompact ? "py-1.5 pr-3" : "py-2 pr-4")}>Keterangan</th>
+                    <th className={cn(isCompact ? "py-1.5 pr-3" : "py-2 pr-4")}>{labels.symbol}</th>
+                    <th className={cn(isCompact ? "py-1.5 pr-3" : "py-2 pr-4")}>{labels.unit}</th>
+                    <th className={cn(isCompact ? "py-1.5 pr-3" : "py-2 pr-4")}>{labels.description}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1250,7 +1259,7 @@ function ASTBlockRenderer({ block, density, standaloneInlineMath = false }: { bl
           "inline-flex items-center border border-border bg-muted/30 font-medium",
           isCompact ? "gap-1.5 px-2.5 py-1 rounded-md" : "gap-2 px-3 py-1.5 rounded-lg"
         )}>
-          <span className="text-body-sm text-muted-foreground">{block.content.label ? renderRichText(block.content.label) : "Formula Reference"}:</span>
+          <span className="text-body-sm text-muted-foreground">{block.content.label ? renderRichText(block.content.label) : labels.formulaReference}:</span>
           <span dangerouslySetInnerHTML={{ __html: refHtml }} />
         </div>
       );
@@ -1266,7 +1275,7 @@ function ASTBlockRenderer({ block, density, standaloneInlineMath = false }: { bl
             isCompact ? "mb-1.5" : "mb-2"
           )}>
             <Compass className="size-4 shrink-0" />
-            <span>Wawasan Teknik ({block.metadata.discipline})</span>
+            <span>{labels.engineeringInsight} ({block.metadata.discipline})</span>
           </div>
           <h4 className={cn("text-body-base font-bold text-foreground", isCompact ? "mb-1.5" : "mb-2")}>{renderRichText(block.content.title)}</h4>
           <ArticleMarkdownScope id="application"><MarkdownRenderer content={block.content.applicationMarkdown} density={density} /></ArticleMarkdownScope>
@@ -1279,7 +1288,7 @@ function ASTBlockRenderer({ block, density, standaloneInlineMath = false }: { bl
           "border border-border bg-card shadow-xs text-left border-l-4 border-l-brand-primary",
           isCompact ? "p-3 rounded-lg" : "p-3 sm:p-(--panel-padding) rounded-xl"
         )}>
-          <div className={cn("text-body-xs font-bold font-heading uppercase tracking-wider text-brand-primary", isCompact ? "mb-1.5" : "mb-2")}>Contoh Soal ({block.metadata.difficulty})</div>
+          <div className={cn("text-body-xs font-bold font-heading uppercase tracking-wider text-brand-primary", isCompact ? "mb-1.5" : "mb-2")}>{labels.example} ({block.metadata.difficulty})</div>
           <div className={cn("text-body-base text-foreground", isCompact ? "mb-2.5" : "mb-4")}>
             <ArticleMarkdownScope id="problem"><MarkdownRenderer content={block.content.problemStatement} density={density} /></ArticleMarkdownScope>
           </div>
@@ -1287,7 +1296,7 @@ function ASTBlockRenderer({ block, density, standaloneInlineMath = false }: { bl
             "border-t border-border/45",
             isCompact ? "mt-3 pt-3 space-y-2.5" : "mt-4 pt-4 space-y-4"
           )}>
-            <div className="font-heading font-bold text-body-sm text-muted-foreground uppercase tracking-wide">Solusi:</div>
+            <div className="font-heading font-bold text-body-sm text-muted-foreground uppercase tracking-wide">{labels.solution}:</div>
             {block.content.solutionSteps.map((step, idx) => (
               <div key={idx} className="flex gap-3">
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-brand-primary/10 text-brand-primary text-body-xs font-bold">{step.stepIndex}</span>
@@ -1313,15 +1322,15 @@ function ASTBlockRenderer({ block, density, standaloneInlineMath = false }: { bl
             "bg-zinc-50 dark:bg-zinc-900/40 border-b border-border font-heading font-bold text-body-sm text-foreground",
             isCompact ? "p-3" : "p-3 sm:p-(--panel-padding)"
           )}>
-            Membongkar Mitos & Kesalahpahaman
+            {labels.misconceptions}
           </div>
           <div className="grid md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-border">
             <div className={cn("bg-rose-500/5 text-left", isCompact ? "p-3" : "p-3 sm:p-(--panel-padding)")}>
-              <strong className="text-rose-600 dark:text-rose-400 font-heading text-body-xs uppercase tracking-wider block mb-2">Salah paham umum:</strong>
+              <strong className="text-rose-600 dark:text-rose-400 font-heading text-body-xs uppercase tracking-wider block mb-2">{labels.commonMisconception}:</strong>
               <div className="text-body-base text-foreground/90 italic">&ldquo;{renderRichText(block.content.myth)}&rdquo;</div>
             </div>
             <div className={cn("bg-emerald-500/5 text-left", isCompact ? "p-3" : "p-3 sm:p-(--panel-padding)")}>
-              <strong className="text-emerald-600 dark:text-emerald-400 font-heading text-body-xs uppercase tracking-wider block mb-2">Koreksi ilmiah:</strong>
+              <strong className="text-emerald-600 dark:text-emerald-400 font-heading text-body-xs uppercase tracking-wider block mb-2">{labels.scientificCorrection}:</strong>
               <div className="text-body-base text-foreground/90 font-medium">
                 <ArticleMarkdownScope id="correction"><MarkdownRenderer content={block.content.correctionMarkdown} density={density} /></ArticleMarkdownScope>
               </div>
@@ -1329,7 +1338,7 @@ function ASTBlockRenderer({ block, density, standaloneInlineMath = false }: { bl
           </div>
           {block.content.physicalRationaleMarkdown && (
             <div className={cn("bg-muted/10 text-left border-t border-border", isCompact ? "p-3" : "p-3 sm:p-(--panel-padding)")}>
-              <strong className="text-muted-foreground font-heading text-body-xs uppercase tracking-wider block mb-2">Rasionalisasi Fisika:</strong>
+              <strong className="text-muted-foreground font-heading text-body-xs uppercase tracking-wider block mb-2">{labels.physicalRationale}:</strong>
               <div className="text-body-base text-muted-foreground">
                 <ArticleMarkdownScope id="rationale"><MarkdownRenderer content={block.content.physicalRationaleMarkdown} density={density} /></ArticleMarkdownScope>
               </div>
@@ -1344,7 +1353,7 @@ function ASTBlockRenderer({ block, density, standaloneInlineMath = false }: { bl
           "border border-border bg-card shadow-xs text-left border-l-4 border-l-brand-secondary",
           isCompact ? "p-3 rounded-lg" : "p-3 sm:p-(--panel-padding) rounded-xl"
         )}>
-          <div className={cn("text-body-xs font-bold font-heading uppercase tracking-wider text-brand-secondary", isCompact ? "mb-1.5" : "mb-2")}>Latihan Mandiri</div>
+          <div className={cn("text-body-xs font-bold font-heading uppercase tracking-wider text-brand-secondary", isCompact ? "mb-1.5" : "mb-2")}>{labels.independentPractice}</div>
           <div className={cn("text-body-base text-foreground leading-relaxed", isCompact ? "mb-2.5" : "mb-4")}>
             <ArticleMarkdownScope id="question"><MarkdownRenderer content={block.content.questionMarkdown} density={density} /></ArticleMarkdownScope>
           </div>
@@ -1357,7 +1366,7 @@ function ASTBlockRenderer({ block, density, standaloneInlineMath = false }: { bl
           "border border-border bg-card shadow-xs text-left",
           isCompact ? "p-3 rounded-lg" : "p-3 sm:p-(--panel-padding) rounded-xl"
         )}>
-          <div className={cn("font-heading font-bold text-body-sm text-muted-foreground uppercase tracking-wide", isCompact ? "mb-2" : "mb-3")}>Ringkasan Bab:</div>
+          <div className={cn("font-heading font-bold text-body-sm text-muted-foreground uppercase tracking-wide", isCompact ? "mb-2" : "mb-3")}>{labels.chapterSummary}:</div>
           <ul className={cn("list-disc pl-5 text-body-base text-foreground/80", isCompact ? "space-y-1.5" : "space-y-2")}>
             {block.content.bullets.map((bullet, idx) => (
               <li key={idx} className="pl-1">
@@ -1386,7 +1395,7 @@ function ASTBlockRenderer({ block, density, standaloneInlineMath = false }: { bl
         )}>
           <Info className="size-5 text-brand-primary shrink-0 mt-0.5" />
           <div className="flex-1">
-            <div className="text-body-sm font-bold text-foreground mb-1">Glosarium: {renderRichText(block.content.term)}</div>
+            <div className="text-body-sm font-bold text-foreground mb-1">{labels.glossary}: {renderRichText(block.content.term)}</div>
             <div className="text-body-base text-muted-foreground">{renderRichText(block.content.definition)}</div>
           </div>
         </div>

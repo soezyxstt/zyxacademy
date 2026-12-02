@@ -1,3 +1,5 @@
+import { localizedAssessmentTitle } from "@/lib/asesmen/english";
+import type { Locale } from "@/lib/i18n/locale";
 import { and, asc, desc, eq, gt, isNull, or } from "drizzle-orm";
 import { db } from "@/db";
 import { pkaAnnouncementReads, pkaAnnouncements, pkaSchedules, pkaSimulationStages, quizTemplates, studentQuizAttempts } from "@/db/schema";
@@ -8,6 +10,7 @@ import { canAccessStudentQuizTemplate } from "@/lib/quiz/student-access";
 import { canAccessQuizSnapshot } from "@/lib/quiz/question-scope";
 import { resolveCourseAccess } from "@/lib/student/course-access";
 import { PKA_PATH, type LearningData, type PkaLearningView } from "@/packages/native-parity/student/learning/contracts";
+import { presentPkaAnnouncement } from "@/packages/academic/pka-announcement-edit";
 
 const publishedSimulation = and(
   eq(quizTemplates.courseId, PKA_COURSE_ID),
@@ -18,6 +21,7 @@ const publishedSimulation = and(
 const templateFields = {
   id: quizTemplates.id,
   title: quizTemplates.title,
+  titleEn: quizTemplates.titleEn,
   timeLimitSeconds: quizTemplates.timeLimitSeconds,
 };
 
@@ -44,9 +48,10 @@ export async function readNativePkaLearning(options: {
   view: PkaLearningView;
   userId: string;
   courseTitle: string;
+  locale?: Locale;
   stage?: { subject: PkaSubject; number: PkaStage; attemptId?: string };
 }): Promise<LearningData | null> {
-  const { view, userId, courseTitle } = options;
+  const { view, userId, courseTitle, locale = "id" } = options;
   const enrolled = await isPkaEnrolled(userId);
   if (view === "pka-registration") {
     return enrolled ? { view, state: "redirect", path: PKA_PATH } : { view, state: "ready", courseTitle };
@@ -66,6 +71,7 @@ export async function readNativePkaLearning(options: {
             eq(quizTemplates.courseId, PKA_COURSE_ID), eq(quizTemplates.category, "simulation"))),
         db.select(scheduleFields).from(pkaSchedules).where(gt(pkaSchedules.sessionAt, now)).orderBy(asc(pkaSchedules.sessionAt)).limit(1),
         db.select({ id: pkaAnnouncements.id, title: pkaAnnouncements.title, body: pkaAnnouncements.body,
+          translations: pkaAnnouncements.translations,
           createdAt: pkaAnnouncements.createdAt, isPinned: pkaAnnouncements.isPinned }).from(pkaAnnouncements)
           .leftJoin(pkaAnnouncementReads, and(eq(pkaAnnouncements.id, pkaAnnouncementReads.announcementId), eq(pkaAnnouncementReads.userId, userId)))
           .where(and(eq(pkaAnnouncements.isArchived, false), or(eq(pkaAnnouncements.isPinned, true), isNull(pkaAnnouncementReads.userId))))
@@ -73,7 +79,7 @@ export async function readNativePkaLearning(options: {
       ]);
       return { ...base, view, testDate: PKA_ASSUMED_TEST_DATE.toISOString(),
         nextSession: sessions[0] ? serializeSchedule(sessions[0], now) : null,
-        announcements: announcements.map((item) => ({ ...item, createdAt: item.createdAt.toISOString() })),
+        announcements: announcements.map(item => ({ ...presentPkaAnnouncement(item, locale), createdAt: item.createdAt.toISOString() })),
         simulationCount: templates.length, completedCount: attempts.length,
         bestScore: attempts.reduce((best, attempt) => Math.max(best, attempt.score ?? 0), 0) };
     }
@@ -94,7 +100,9 @@ export async function readNativePkaLearning(options: {
       ]);
       const stageByTemplate = new Map(stageRows.map(({ templateId, subject, number }) => [templateId, { subject, number: number as PkaStage }]));
       return { ...base, view, hasFullContentAccess: access.hasFullContentAccess,
-        templates: templates.map((template) => ({ ...template, stage: stageByTemplate.get(template.id) })), attempts };
+        templates: templates.map(({ title, titleEn, ...template }) => ({
+          ...template, title: localizedAssessmentTitle(title, titleEn, locale), stage: stageByTemplate.get(template.id),
+        })), attempts };
     }
     case "pka-stage": {
       if (!options.stage) return null;
@@ -107,7 +115,7 @@ export async function readNativePkaLearning(options: {
       if (!template) return null;
       const access = await resolveCourseAccess({ courseId: template.courseId, userId });
       if (!canAccessStudentQuizTemplate(access, template)) return { view, state: "locked", courseTitle };
-      const publicTemplate = { id: template.id, title: template.title, timeLimitSeconds: template.timeLimitSeconds };
+      const publicTemplate = { id: template.id, title: localizedAssessmentTitle(template.title, template.titleEn, locale), timeLimitSeconds: template.timeLimitSeconds };
       let attempt = null;
       if (stage.status !== "locked" && attemptId) {
         const [row] = await db.select({ ...attemptFields, questions: studentQuizAttempts.questionsSnapshot })

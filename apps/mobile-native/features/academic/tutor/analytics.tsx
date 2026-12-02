@@ -1,3 +1,4 @@
+import { academicFormatLocale } from "../locale";
 import { randomUUID } from "expo-crypto";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
@@ -21,7 +22,7 @@ export function CourseAnalytics({ theme, courseId, analytics, refresh, locale, n
 }) {
   const { canInteract } = useProtectedInteraction();
   const { analytics: copy, routeTitles: routes } = locale === "en" ? enTutor : idTutor;
-  const date = new Intl.DateTimeFormat(locale === "en" ? "en" : "id", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Jakarta" });
+  const date = new Intl.DateTimeFormat(academicFormatLocale(locale), { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Jakarta" });
   const [data, setData] = useState<TutorAnalytics>();
   const [conceptName, setConceptName] = useState<string>();
   const [busy, setBusy] = useState(true);

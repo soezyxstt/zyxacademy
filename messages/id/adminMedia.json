@@ -94,7 +94,8 @@
     "copy": "Duplikat",
     "replaceAction": "Ganti file",
     "rootLabel": "Media (root)",
-    "pathLabel": "Path"
+    "pathLabel": "Path",
+    "tab": "Media"
   },
   "voucher": {
     "loadError": "Gagal memuat daftar voucher.",
@@ -175,6 +176,34 @@
     "errors": {
       "fetchMetadata": "Gagal mengambil data video dari YouTube.",
       "save": "Video belum dapat disimpan. Coba lagi."
+    }
+  },
+  "viewer": {
+    "zoomOut": "Perkecil gambar",
+    "zoomIn": "Perbesar gambar",
+    "reset": "Reset",
+    "download": "Unduh",
+    "pdfPreview": "Pratinjau PDF.",
+    "openNewTab": "Buka di tab baru",
+    "loadError": "Gagal memuat isi file",
+    "markdownPreview": "Pratinjau markdown",
+    "textContent": "Isi teks",
+    "viewRendered": "Lihat render",
+    "viewRaw": "Lihat teks mentah",
+    "name": "Nama",
+    "size": "Ukuran",
+    "folder": "Folder",
+    "root": "media/ (root)",
+    "type": "Tipe",
+    "downloadFile": "Unduh berkas",
+    "kinds": {
+      "image": "Gambar",
+      "video": "Video",
+      "audio": "Audio",
+      "pdf": "PDF",
+      "markdown": "Markdown",
+      "text": "Teks",
+      "other": "Berkas"
     }
   }
 }

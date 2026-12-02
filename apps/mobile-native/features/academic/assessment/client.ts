@@ -4,27 +4,11 @@ import type {
 import { quizAuthoringPayload } from "../../../../../packages/native-parity/academic/assessment/quiz-payload";
 import type { TryoutDraftWrite, TryoutMetadataWrite, TryoutQuestionSetWrite } from "../../../../../packages/native-parity/academic/assessment/tryout-draft";
 import type { AcademicTransport } from "../client";
-
-const forbidden = { ok: false, code: "forbidden", message: "Akun ini tidak memiliki akses ke data penilaian kursus." } as const;
-const unavailable = { ok: false, code: "unavailable", message: "Layanan penilaian sementara tidak dapat diakses. Coba lagi." } as const;
+import { getAcademicCopy } from "../locale";
 
 function endpoint(context: AssessmentContext, resource: string) {
   const key = context.scope.kind === "tutor" ? context.scope.courseId : context.scope.slug;
   return `/api/native/academic-assessment/${context.scope.kind}/${encodeURIComponent(key)}/${resource}`;
-}
-
-function responseError(status: number): { ok: false; code: AssessmentErrorCode; message: string } {
-  switch (status) {
-    case 400:
-    case 413:
-    case 415:
-    case 422: return { ok: false, code: "invalid", message: "Periksa kembali nilai, catatan, dan jawaban yang masih perlu dinilai." };
-    case 401:
-    case 403: return forbidden;
-    case 404: return { ok: false, code: "not_found", message: "Data penilaian tidak ditemukan di kursus ini." };
-    case 409: return { ok: false, code: "conflict", message: "Penilaian telah berubah. Muat versi terbaru sebelum menyimpan." };
-    default: return unavailable;
-  }
 }
 
 type SaveResult = AssessmentResult<MutationEffect>;
@@ -47,6 +31,23 @@ const sessionGateways = new WeakMap<AcademicTransport, AssessmentGateway>();
 export function createAssessmentReadGateway(transport: AcademicTransport): AssessmentGateway {
   const existing = sessionGateways.get(transport);
   if (existing) return existing;
+  const localize = getAcademicCopy(transport.locale === "en" ? "en" : "id");
+  const forbidden = { ok: false, code: "forbidden", message: localize("Akun ini tidak memiliki akses ke data penilaian kursus.", "This account cannot access assessment data for this course.") } as const;
+  const unavailable = { ok: false, code: "unavailable", message: localize("Layanan penilaian sementara tidak dapat diakses. Coba lagi.", "The assessment service is temporarily unavailable. Try again.") } as const;
+
+  function responseError(status: number): { ok: false; code: AssessmentErrorCode; message: string } {
+    switch (status) {
+      case 400:
+      case 413:
+      case 415:
+      case 422: return { ok: false, code: "invalid", message: localize("Periksa kembali nilai, catatan, dan jawaban yang masih perlu dinilai.", "Check the scores, feedback and answers still awaiting grading.") };
+      case 401:
+      case 403: return forbidden;
+      case 404: return { ok: false, code: "not_found", message: localize("Data penilaian tidak ditemukan di kursus ini.", "Assessment data was not found in this course.") };
+      case 409: return { ok: false, code: "conflict", message: localize("Penilaian telah berubah. Muat versi terbaru sebelum menyimpan.", "Grading has changed. Reload the latest version before saving.") };
+      default: return unavailable;
+    }
+  }
   const outstanding = new Map<string, SaveEntry>();
   const tryoutDrafts = new Map<string, PendingAssessmentWrite>();
   const bankWrites = new Map<string, PendingAssessmentWrite>();
@@ -68,7 +69,7 @@ export function createAssessmentReadGateway(transport: AcademicTransport): Asses
     }
   }
 
-  const uncertain = { ok: false, code: "unavailable", message: "Hasil penyimpanan belum diketahui. Coba lagi." } as const;
+  const uncertain = { ok: false, code: "unavailable", message: localize("Hasil penyimpanan belum diketahui. Coba lagi.", "The save has yet to be confirmed. Try again.") } as const;
 
   async function saveQuiz(context: AssessmentContext, requestId: string, command: SaveCommand, signal?: AbortSignal): Promise<SaveResult> {
     const { courseId, target, input } = command;
@@ -76,7 +77,7 @@ export function createAssessmentReadGateway(transport: AcademicTransport): Asses
     if (!send || !courseId || (context.scope.kind === "tutor" && input.category === "simulation")) return forbidden;
     const key = quizKey(context, target?.id ?? null);
     const anotherScope = [...outstanding.entries()].some(([savedKey, entry]) => savedKey !== key && entry.requestId === requestId);
-    if (anotherScope) return { ok: false, code: "conflict", message: "Lanjutkan dari peran dan halaman kuis semula." };
+    if (anotherScope) return { ok: false, code: "conflict", message: localize("Lanjutkan dari peran dan halaman kuis semula.", "Continue from the original role and quiz page.") };
     const fingerprint = JSON.stringify(command);
     const previous = outstanding.get(key);
     if (previous && (previous.requestId !== requestId || previous.fingerprint !== fingerprint)) return uncertain;
@@ -87,7 +88,7 @@ export function createAssessmentReadGateway(transport: AcademicTransport): Asses
       requestId, fingerprint, scope: scopeKey(context),
       command: JSON.parse(fingerprint) as SaveCommand, confirmed: false,
     };
-    const fields = quizAuthoringPayload(entry.command.input);
+    const fields = { ...quizAuthoringPayload(entry.command.input), ...(entry.command.input.titleEn === undefined ? {} : { titleEn: entry.command.input.titleEn }) };
     const path = target ? `/api/quiz/templates/${encodeURIComponent(target.id)}` : "/api/quiz/templates";
     const scope = { actingRole: context.scope.kind };
     const body = target
@@ -105,19 +106,19 @@ export function createAssessmentReadGateway(transport: AcademicTransport): Asses
           if (response.status === 409) {
             const body = await response.json().catch(() => null);
             if (body && typeof body === "object" && "error" in body && body.error === "QUIZ_TAG_CONFLICT") {
-              return { ok: false, code: "invalid", message: "Tag bab ini sudah dipakai kuis lain." };
+              return { ok: false, code: "invalid", message: localize("Tag bab ini sudah dipakai kuis lain.", "Another quiz already uses this chapter tag.") };
             }
           }
           const error = responseError(response.status);
-          return { ...error, message: error.code === "invalid" ? "Periksa pengaturan dan pilihan soal kuis."
-            : error.code === "conflict" ? "Kuis atau tag bab telah berubah. Muat versi terbaru." : error.message };
+          return { ...error, message: error.code === "invalid" ? localize("Periksa pengaturan dan pilihan soal kuis.", "Check the quiz settings and selected questions.")
+            : error.code === "conflict" ? localize("Kuis atau tag bab telah berubah. Muat versi terbaru.", "The quiz or chapter tag has changed. Reload the latest version.") : error.message };
         }
         const data = await response.json();
         if (!data || typeof data !== "object") return uncertain;
         const receipt = data as Record<string, unknown>;
         if (receipt.requestId !== requestId || receipt.actingRole !== context.scope.kind || typeof receipt.templateId !== "string" ||
           (target && receipt.templateId !== target.id)) return uncertain;
-        const message = input.status === "published" && !target ? "Kuis diterbitkan." : "Kuis tersimpan.";
+        const message = input.status === "published" && !target ? localize("Kuis diterbitkan.", "Quiz published.") : localize("Kuis tersimpan.", "Quiz saved.");
         entry.effect = { id: receipt.templateId, message };
         entry.confirmed = true;
         return { ok: true, value: entry.effect };
@@ -152,7 +153,7 @@ export function createAssessmentReadGateway(transport: AcademicTransport): Asses
       path = metadata ? `${targetPath}/metadata` : targetPath;
       const fields = {
         courseId, expectedRevision: target?.metadataRevision ?? null,
-        title: input.title, timeLimitMinutes: input.timeLimitMinutes, maxAttempts: input.maxAttempts,
+        title: input.title, ...(input.titleEn === undefined ? {} : { titleEn: input.titleEn }), timeLimitMinutes: input.timeLimitMinutes, maxAttempts: input.maxAttempts,
         openAt: input.openAt, closeAt: input.closeAt,
       };
       body = metadata ? { ...fields, status: input.status } : fields;
@@ -173,8 +174,9 @@ export function createAssessmentReadGateway(transport: AcademicTransport): Asses
         examId = command.examId;
         method = command.target ? "PATCH" : "POST";
         path = `tryouts/${encodeURIComponent(examId)}/questions/${command.target ? encodeURIComponent(command.target.id) : "direct"}`;
-        const { prompt, type, options, correctIndices, acceptableAnswers, order, acceptsFile } = command.input;
-        body = { ...fields, input: { prompt, type, options, correctIndices, acceptableAnswers, order, acceptsFile } };
+        const { prompt, type, options, correctIndices, acceptableAnswers, order, acceptsFile, explanation, english } = command.input;
+        body = { ...fields, input: { prompt, type, options, correctIndices, acceptableAnswers, order, acceptsFile,
+          ...(explanation === undefined ? {} : { explanation }), ...(english === undefined ? {} : { english }) } };
       }
     } else {
       const { questionSetRevision } = command;
@@ -189,7 +191,7 @@ export function createAssessmentReadGateway(transport: AcademicTransport): Asses
 
     const key = scopeKey(context);
     if ([...tryoutDrafts].some(([savedKey, entry]) => savedKey !== key && entry.requestId === requestId)) {
-      return { ok: false, code: "conflict", message: "Lanjutkan dari kursus dan halaman tryout semula." };
+      return { ok: false, code: "conflict", message: localize("Lanjutkan dari kursus dan halaman tryout semula.", "Continue from the original course and mock exam page.") };
     }
     const previous = tryoutDrafts.get(key);
     const fingerprint = JSON.stringify(command);
@@ -207,16 +209,16 @@ export function createAssessmentReadGateway(transport: AcademicTransport): Asses
           if (response.status >= 500 || response.status === 429) return uncertain;
           tryoutDrafts.delete(key);
           const error = responseError(response.status);
-          if (error.code === "invalid" && command.kind === "tryout.question.save") return { ...error, message: "Periksa isi, opsi, dan kunci soal." };
+          if (error.code === "invalid" && command.kind === "tryout.question.save") return { ...error, message: localize("Periksa isi, opsi, dan kunci soal.", "Check the question, options and answer key.") };
           if (error.code === "invalid") return { ...error, message: command.kind === "tryout.save" || metadata
-            ? "Periksa pengaturan, status, dan jadwal tryout."
-            : "Pilihan soal tidak valid atau aset visualnya belum terverifikasi." };
+            ? localize("Periksa pengaturan, status, dan jadwal tryout.", "Check the mock exam settings, status and schedule.")
+            : localize("Pilihan soal tidak valid atau aset visualnya belum terverifikasi.", "Check the selected questions and verify their visual assets.") };
           if (error.code === "conflict") {
             const detail = await response.json().catch(() => null);
             if (detail && typeof detail === "object" && "error" in detail && detail.error === "TRYOUT_HAS_SUBMISSIONS") {
-              return { ...error, message: "Tryout ini sudah memiliki pengumpulan. Muat versi terbaru." };
+              return { ...error, message: localize("Tryout ini sudah memiliki pengumpulan. Muat versi terbaru.", "This mock exam already has submissions. Reload the latest version.") };
             }
-            return { ...error, message: "Tryout atau kursus telah berubah. Muat versi terbaru." };
+            return { ...error, message: localize("Tryout atau kursus telah berubah. Muat versi terbaru.", "The mock exam or course changed. Reload the latest version.") };
           }
           return error;
         }
@@ -227,26 +229,28 @@ export function createAssessmentReadGateway(transport: AcademicTransport): Asses
           (examId && receipt.examId !== examId) ||
           (command.kind === "tryout.delete" ? receipt.revision !== null
             : typeof receipt.revision !== "string" || !/^[a-f0-9]{64}$/.test(receipt.revision))) return uncertain;
-        let message = "Draf tryout tersimpan.";
-        if (command.kind === "tryout.delete") message = "Tryout dihapus.";
+        let message = localize("Draf tryout tersimpan.", "Mock exam draft saved.");
+        if (command.kind === "tryout.delete") message = localize("Tryout dihapus.", "Mock exam deleted.");
         if (command.kind === "tryout.question.save") {
           if (typeof receipt.questionId !== "string" || (command.target && receipt.questionId !== command.target.id)) return uncertain;
-          message = "Soal tryout tersimpan.";
+          message = localize("Soal tryout tersimpan.", "Mock exam question saved.");
         }
         if (metadata) {
           if (receipt.status !== command.input.status) return uncertain;
-          message = "Tryout tersimpan.";
+          message = localize("Tryout tersimpan.", "Mock exam saved.");
         }
         if (command.kind === "tryout.question.import") {
           const { imported, skipped } = receipt;
           if (typeof imported !== "number" || typeof skipped !== "number" ||
             !Number.isInteger(imported) || !Number.isInteger(skipped) ||
             imported < 0 || skipped < 0 || imported + skipped !== command.bankIds.length) return uncertain;
-          message = skipped ? `${imported} soal diimpor, ${skipped} dilewati.` : `${imported} soal diimpor.`;
+          message = skipped
+            ? localize(`${imported} soal diimpor, ${skipped} dilewati.`, `${imported} questions imported, ${skipped} skipped.`)
+            : localize(`${imported} soal diimpor.`, `${imported} questions imported.`);
         }
         if (command.kind === "tryout.question.delete") {
           if (deletingQuestion && receipt.questionId !== command.target.id) return uncertain;
-          message = deletingQuestion ? "Soal tryout dihapus." : "Soal dihapus dari draf.";
+          message = deletingQuestion ? localize("Soal tryout dihapus.", "Mock exam question deleted.") : localize("Soal dihapus dari draf.", "Question removed from draft.");
         }
         entry.effect = { id: receipt.examId, message };
         return { ok: true, value: entry.effect };
@@ -268,7 +272,7 @@ export function createAssessmentReadGateway(transport: AcademicTransport): Asses
     if (!send || context.scope.kind !== "tutor" || !courseId || (target && !target.bankRevision)) return forbidden;
     const key = scopeKey(context);
     if ([...bankWrites].some(([scope, entry]) => scope !== key && entry.requestId === requestId)) {
-      return { ok: false, code: "conflict", message: "Lanjutkan dari kursus asal." };
+      return { ok: false, code: "conflict", message: localize("Lanjutkan dari kursus asal.", "Continue from the original course.") };
     }
     const fingerprint = JSON.stringify(command);
     const previous = bankWrites.get(key);
@@ -285,9 +289,9 @@ export function createAssessmentReadGateway(transport: AcademicTransport): Asses
     };
     let body: unknown = fields;
     if (command.kind === "bank.save") {
-      const { prompt, type, options, correctIndices, acceptableAnswers, difficulty, explanation, tags } = command.input;
+      const { prompt, type, options, correctIndices, acceptableAnswers, difficulty, explanation, tags, english } = command.input;
       body = { ...fields, input: { prompt, questionType: type, options, correctIndices, acceptableAnswers, difficulty, explanation,
-        tags: tags.map(tag => tag.toLowerCase()) } };
+        ...(english === undefined ? {} : { english }), tags: tags.map(tag => tag.toLowerCase()) } };
     }
     const resource = target ? `bank/${encodeURIComponent(target.id)}` : "bank";
     const operation: Promise<SaveResult> = (async () => {
@@ -299,17 +303,17 @@ export function createAssessmentReadGateway(transport: AcademicTransport): Asses
           const data = await response.json().catch(() => null);
           const code = data && typeof data === "object" && "error" in data ? data.error : null;
           const error = responseError(response.status);
-          if (code === "HISTORICAL_QUESTION_IMMUTABLE") return { ...error, code: "conflict", message: "Soal referensi hanya dapat ditinjau. Muat versi terbaru." };
-          if (code === "BANK_QUESTION_VISUAL_UNSUPPORTED") return { ...error, message: "Soal dengan aset visual perlu disunting melalui alur authoring." };
-          if (error.code === "invalid") return { ...error, message: "Periksa pertanyaan, opsi, dan kunci jawaban." };
-          if (error.code === "conflict") return { ...error, message: "Soal atau kursus telah berubah. Muat versi terbaru." };
+          if (code === "HISTORICAL_QUESTION_IMMUTABLE") return { ...error, code: "conflict", message: localize("Soal referensi hanya dapat ditinjau. Muat versi terbaru.", "You can review reference questions. Reload the latest version.") };
+          if (code === "BANK_QUESTION_VISUAL_UNSUPPORTED") return { ...error, message: localize("Soal dengan aset visual perlu disunting melalui alur authoring.", "Edit questions with visual assets in the authoring workflow.") };
+          if (error.code === "invalid") return { ...error, message: localize("Periksa pertanyaan, opsi, dan kunci jawaban.", "Check the question, options and answer key.") };
+          if (error.code === "conflict") return { ...error, message: localize("Soal atau kursus telah berubah. Muat versi terbaru.", "The question or course changed. Reload the latest version.") };
           return error;
         }
         const receipt = await response.json() as { requestId?: unknown; questionId?: unknown; revision?: unknown } | null;
         if (!receipt || receipt.requestId !== requestId || typeof receipt.questionId !== "string" ||
           (target && receipt.questionId !== target.id) || (method === "DELETE" ? receipt.revision !== null
             : typeof receipt.revision !== "string" || !/^[a-f0-9]{64}$/.test(receipt.revision))) return uncertain;
-        entry.effect = { id: receipt.questionId, message: method === "DELETE" ? "Soal dihapus dari bank." : "Soal tersimpan di bank." };
+        entry.effect = { id: receipt.questionId, message: method === "DELETE" ? localize("Soal dihapus dari bank.", "Question removed from the bank.") : localize("Soal tersimpan di bank.", "Question saved to the bank.") };
         return { ok: true, value: entry.effect };
       } catch {
         return uncertain;
@@ -408,13 +412,13 @@ export function createAssessmentReadGateway(transport: AcademicTransport): Asses
           if (!response.ok) {
             if (response.status >= 500 || response.status === 429) return uncertain;
             const error = responseError(response.status);
-            return { ...error, message: error.code === "conflict" ? "Kuis telah berubah. Muat versi terbaru." : error.message };
+            return { ...error, message: error.code === "conflict" ? localize("Kuis telah berubah. Muat versi terbaru.", "The quiz changed. Reload the latest version.") : error.message };
           }
           const data = await response.json();
           if (!data || typeof data !== "object") return uncertain;
           const receipt = data as Record<string, unknown>;
           if (receipt.requestId !== requestId || receipt.actingRole !== context.scope.kind || receipt.templateId !== target.id) return uncertain;
-          return { ok: true, value: { id: target.id, message: isDelete ? "Kuis dihapus." : command.status === "published" ? "Kuis diterbitkan." : "Kuis dipindahkan ke draf." } };
+          return { ok: true, value: { id: target.id, message: isDelete ? localize("Kuis dihapus.", "Quiz deleted.") : command.status === "published" ? localize("Kuis diterbitkan.", "Quiz published.") : localize("Kuis dipindahkan ke draf.", "Quiz moved to draft.") } };
         } catch {
           return uncertain;
         }
@@ -425,7 +429,7 @@ export function createAssessmentReadGateway(transport: AcademicTransport): Asses
       const previous = quizGrades.get(key);
       if (previous && (previous.requestId !== requestId || previous.fingerprint !== fingerprint)) return uncertain;
       if ([...quizGrades].some(([otherKey, entry]) => otherKey !== key && entry.requestId === requestId)) {
-        return { ok: false, code: "conflict", message: "Lanjutkan penilaian dari kursus semula." };
+        return { ok: false, code: "conflict", message: localize("Lanjutkan penilaian dari kursus semula.", "Continue grading from the original course.") };
       }
       if (previous?.effect) return { ok: true, value: previous.effect };
       if (previous?.inFlight) return previous.inFlight;
@@ -448,7 +452,7 @@ export function createAssessmentReadGateway(transport: AcademicTransport): Asses
           const receipt = data as Record<string, unknown>;
           const { gradingStatus } = receipt;
           if (receipt.requestId !== requestId || receipt.attemptId !== attemptId || (gradingStatus !== "pending" && gradingStatus !== "graded")) return uncertain;
-          entry.effect = { id: attemptId, gradingStatus, message: gradingStatus === "graded" ? "Penilaian selesai." : "Draf penilaian tersimpan." };
+          entry.effect = { id: attemptId, gradingStatus, message: gradingStatus === "graded" ? localize("Penilaian selesai.", "Grading complete.") : localize("Draf penilaian tersimpan.", "Grading draft saved.") };
           return { ok: true, value: entry.effect };
         } catch {
           return uncertain;

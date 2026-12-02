@@ -91,7 +91,7 @@ export function StudentProfileDialog({ publicId, open, onOpenChange }: { publicI
             {rank && <div className="flex items-center gap-1 text-body-xs capitalize text-muted-foreground"><RankArtwork rank={rank} size={24} />{rank}</div>}
           </div>
           <ProfileMascot cosmeticId={profile.equippedZyraAvatarId} suitId={profile.equippedPetSuitId} actionId={profile.equippedPetActionId} />
-          {(profile.canFollow || profile.isFollowing) && <Button disabled={pending} onClick={toggleFollow}>{profile.isFollowing ? "Unfollow" : "Follow"}</Button>}
+          {(profile.canFollow || profile.isFollowing) && <Button disabled={pending} onClick={toggleFollow}>{t(profile.isFollowing ? "profileCustomization.unfollow" : "profileCustomization.follow")}</Button>}
         </div>
         {social.profileHref && <Button asChild variant="outline"><Link href={social.profileHref(publicId)} onClick={() => onOpenChange(false)}>{english ? "View profile" : "Lihat profil"}</Link></Button>}
         {message && <p role="alert" className="text-body-xs text-status-error">{message}</p>}

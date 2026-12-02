@@ -1,4 +1,5 @@
-import { createRevisionAuthoringClient, type AuthoringRevisionIdentity, type AuthoringRevisionTransport } from "./revision-authoring-client";
+import type { EnglishPresentationField } from "@/lib/materials/content-translations";
+import { createRevisionAuthoringClient, type AuthoringRevisionIdentity, type AuthoringRevisionTarget, type AuthoringRevisionTransport } from "./revision-authoring-client";
 
 export { AuthoringRevisionClientError as ProductAuthoringClientError } from "./revision-authoring-client";
 export type {
@@ -16,5 +17,11 @@ export function createProductAuthoringClient(options: {
   bootstrapToken: string;
   identity: AuthoringRevisionIdentity;
 }) {
-  return createRevisionAuthoringClient({ ...options, kind: "product" });
+  const client = createRevisionAuthoringClient({ ...options, kind: "product" });
+  return {
+    ...client,
+    setEnglish(target: AuthoringRevisionTarget, fields: Partial<Record<EnglishPresentationField, string>>) {
+      return client.patch(Object.entries(fields).map(([field, value]) => ({ op: "set", target, field: `translations.en.${field}`, value })));
+    },
+  };
 }

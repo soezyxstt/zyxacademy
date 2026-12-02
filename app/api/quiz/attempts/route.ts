@@ -1,3 +1,5 @@
+import { localizeAssessmentQuestion } from "@/lib/asesmen/english";
+import { getAppLocale } from "@/lib/i18n/server";
 /**
  * POST /api/quiz/attempts ; Start a new quiz attempt from a template
  * GET /api/quiz/attempts ; List this student's completed attempts
@@ -510,6 +512,7 @@ export async function POST(req: NextRequest) {
       correct_indices: q.correctIndices,
       acceptable_answers: q.acceptableAnswers,
       explanation: q.explanation,
+      ...(q.english ? { english: q.english } : {}),
       difficulty: q.difficulty,
       ...(assessmentV2Enabled
         ? { stable_option_ids: buildStableOptionIds(q.id, Array.isArray(q.options) ? q.options.length : 0) }
@@ -600,7 +603,8 @@ export async function POST(req: NextRequest) {
 
   // Return questions WITHOUT correct_indices, correctIndex, correctIndices,
   // acceptableAnswers, or option-level answer markers to the client.
-  const clientQuestions = selected.map((q) => ({
+  const locale = await getAppLocale();
+  const clientQuestions = selected.map((q) => localizeAssessmentQuestion(q, locale)).map((q) => ({
     id: q.id,
     ...questionProvenanceSnapshot(q),
     prompt: q.prompt,
@@ -710,7 +714,9 @@ export async function GET(req: NextRequest) {
   const visibleAttempts = attempts.filter((attempt) => allowedAttempts.has(attempt.id));
 
  const templateById = new Map(templates.map((template) => [template.id, template]));
+ const locale = await getAppLocale();
  const serializedAttempts = visibleAttempts.map((attempt) => serializeStudentQuizAttempt(attempt, {
+   locale,
    releaseState: canViewAttemptDiscussion(templateById.get(attempt.templateId), attempt.status) ? 'released' : 'hidden',
  }));
  try {

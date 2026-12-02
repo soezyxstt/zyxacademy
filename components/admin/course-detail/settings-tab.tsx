@@ -1,5 +1,6 @@
 "use client";
 
+import type { StudyTranslations } from "@/lib/study/presentation";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "@/lib/i18n/client";
@@ -24,6 +25,7 @@ import { CoursePricingFields, pricingFields, pricingFromFields } from "@/compone
 import { AdminConfirmDialog } from "@/components/admin/confirm-dialog";
 import type { CoursePricing } from "@/lib/student/course-pricing";
 import { allowedCategories } from "@/app/(admin)/admin/(academic)/courses/constants";
+import { courseSaveErrorKeys } from "@/app/(admin)/admin/(academic)/courses/save-errors";
 import {
   Settings,
   Trash2,
@@ -39,6 +41,7 @@ import { Badge } from "@/components/ui/badge";
 type Course = {
   id: string;
   title: string;
+  translations?: StudyTranslations<"title" | "description"> | null;
   category: string;
   description?: string | null;
   pricing?: CoursePricing;
@@ -70,6 +73,8 @@ export function SettingsTab({ course }: Props) {
   const [title, setTitle] = useState(course.title);
   const [category, setCategory] = useState(course.category);
   const [pricing, setPricing] = useState(() => pricingFields(course.pricing));
+  const [englishTitle, setEnglishTitle] = useState(course.translations?.en.title ?? "");
+  const [englishDescription, setEnglishDescription] = useState(course.translations?.en.description ?? "");
   const [description, setDescription] = useState(course.description || "");
 
   const handleSave = async (e: React.FormEvent) => {
@@ -84,7 +89,8 @@ export function SettingsTab({ course }: Props) {
     }
 
     let parsedPricing: CoursePricing;
-    try { parsedPricing = pricingFromFields(pricing); } catch { toast.error("Pastikan waktu mulai dan akhir WIB valid, dan waktu akhir setelah waktu mulai."); return; }
+    try { parsedPricing = pricingFromFields(pricing); } catch { toast.error(t("courses.pricing.invalidDates")); return; }
+    const en = { title: englishTitle.trim() || undefined, description: englishDescription.trim() || undefined };
     setLoading(true);
     const res = await saveCourse(
       course.id,
@@ -92,7 +98,8 @@ export function SettingsTab({ course }: Props) {
       category,
       description.trim() || null,
       false,
-      parsedPricing
+      parsedPricing,
+      en.title || en.description ? { en } : null,
     );
     setLoading(false);
 
@@ -100,7 +107,7 @@ export function SettingsTab({ course }: Props) {
       toast.success(t("courseDetail.settings.success.saved"));
       router.refresh();
     } else {
-      toast.error(res.error || t("courseDetail.settings.errors.save"));
+      toast.error(t(courseSaveErrorKeys.get(res.error ?? "") ?? "courseDetail.settings.errors.save"));
     }
   };
 
@@ -179,6 +186,14 @@ export function SettingsTab({ course }: Props) {
           </div>
 
           <CoursePricingFields id="settings" value={pricing} onChange={setPricing} disabled={loading} />
+          <div className="space-y-1.5">
+            <Label htmlFor="course-settings-title-en">{t("englishContent.title")}</Label>
+            <Input id="course-settings-title-en" value={englishTitle} onChange={(event) => setEnglishTitle(event.target.value)} disabled={loading} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="course-settings-description-en">{t("englishContent.description")}</Label>
+            <Textarea id="course-settings-description-en" value={englishDescription} onChange={(event) => setEnglishDescription(event.target.value)} disabled={loading} rows={2} />
+          </div>
           <div className="space-y-1">
             <Label htmlFor="course-settings-description" className="text-body-sm font-semibold text-foreground">{t("courseDetail.settings.description")}</Label>
             <Textarea

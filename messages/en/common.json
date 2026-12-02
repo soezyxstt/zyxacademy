@@ -93,5 +93,65 @@
     "signOutFailed": "Could not sign out. Try again.",
     "browserFallback": "Continue in browser",
     "nativeUnavailable": "Google sign-in is not available in this app yet. Continue in your browser."
+  },
+  "deviceSessions": {
+    "signedOut": "Session signed out",
+    "signOutFailed": "Could not sign out this session",
+    "title": "Signed-in devices",
+    "description": "Review active sessions and sign out devices you no longer use.",
+    "loadFailed": "Could not load devices.",
+    "retry": "Try again",
+    "loading": "Loading devices…",
+    "unknown": "Unknown device",
+    "current": "This device",
+    "signedInAt": "Signed in {date}",
+    "renewedAt": "Session renewed {date}",
+    "confirm": "Sign out this session?",
+    "cancel": "Cancel",
+    "signOut": "Sign out",
+    "signOutDevice": "Sign out device"
+  },
+  "appUpdate": {
+    "unknownVersion": "Unknown version",
+    "available": "Update available",
+    "availableAnnouncement": "App update available",
+    "statusLabel": "App update status",
+    "checkFailed": "Could not check for updates",
+    "connectionHint": "Check your connection and try again.",
+    "noRelease": "No release package is available for this channel yet.",
+    "versionReady": "Zyx Academy {version} is ready to install.",
+    "notificationTitle": "Zyx Academy update available",
+    "notificationBody": "Version {version} is ready to install.",
+    "alreadyCurrent": "You’re using the latest version",
+    "restartStatus": "Installing update",
+    "restartDetail": "Installing the update and restarting the app…",
+    "newVersion": "New version: <strong>{version}</strong>",
+    "downloadProgress": "Downloading update ({percent, number}%)",
+    "downloading": "Downloading update…",
+    "restarting": "Restarting…",
+    "apply": "Update",
+    "check": "Check",
+    "checkUpdates": "Check for updates",
+    "retry": "Try again",
+    "installer": "Download installer",
+    "channels": {
+      "nightly": "Nightly",
+      "stable": "Stable"
+    },
+    "status": {
+      "idle": "App updates",
+      "checking": "Checking for updates…",
+      "update_available": "Update available",
+      "up_to_date": "App is up to date",
+      "no_release": "No release yet",
+      "error": "Could not check for updates"
+    },
+    "errors": {
+      "check": "Could not check for updates. Check your connection and try again.",
+      "permission": "Allow app installation from Zyx Academy in settings, then select Update again.",
+      "replace": "Close Zyx Academy, then replace the old AppImage with the file at {path}.",
+      "manual": "This version requires a manual update. Download and run the latest installer.",
+      "install": "The update failed. Try again."
+    }
   }
 }

@@ -14,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export const dynamic = "force-dynamic";
 
 export default async function TautanPage() {
-  const [t, links] = await Promise.all([getTranslations("marketing"), listPublicLinks()]);
+  const [t, links] = await Promise.all([getTranslations("marketing"), getAppLocale().then(listPublicLinks)]);
   return <PublicLinksDirectory links={links} copy={{
     title: t("tautan.title"), description: t("tautan.description"),
     emptyTitle: t("tautan.emptyTitle"), emptyDescription: t("tautan.emptyDescription"),

@@ -4,6 +4,13 @@ import { resolve } from "node:path";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { StudentExperienceProvider } from "@/components/student-experience-provider";
+import { serializeStudentQuizAttempt } from "@/lib/assessment-serialization";
+import { quizAttemptQuery, quizAttemptSchema } from "@/lib/quiz/client";
+import { needsQuizFeedback } from "@/lib/quiz/review";
+import { loadMessages } from "@/lib/i18n/catalogs";
+import { renderWithMessages } from "../helpers/render-with-messages";
 
 mock.module("server-only", () => ({}));
 mock.module("@/lib/db", () => ({ db: {} }));
@@ -19,12 +26,63 @@ mock.module("@/components/coding/article-coding", () => ({
 }));
 
 const { FocusedAssessmentReview } = await import("@/components/course/focused-assessment-review");
+const { AttemptReview } = await import("@/components/course/attempt-review");
 const { MarkdownRenderer } = await import("@/components/course/markdown-renderer");
 const { AssessmentUiRenderer } = await import("@/components/course/assessment-ui-sdk");
 const { assessmentUiSpecSchema } = await import("@/lib/assessment-ui-sdk");
 const { buildInlineExplanationSystemPrompt } = await import("@/lib/zyra/inline-explanation");
 
 const ROOT = resolve(import.meta.dir, "../..");
+
+test("My Results grades stable option IDs and shows their labels while withheld review hides the key", () => {
+  const source = {
+    id: "attempt", studentId: "fictional-demo-student", templateId: "quiz", status: "completed",
+    score: 50, durationSeconds: 60, submittedAt: null, strongAreas: null, weakAreas: null, recommendedNextSteps: null,
+    questionsSnapshot: [
+      { id: "multi", prompt: "Select two options", options: ["First selection", "Unselected", "Third selection"],
+        question_type: "multiple_choices", stable_option_ids: ["first-id", "second-id", "third-id"], correct_indices: [0, 2] },
+      { id: "single", prompt: "Select one option", options: ["Expected choice", "Chosen option"],
+        questionType: "multiple_choice", stableOptionIds: ["expected-id", "chosen-id"], correctIndices: [0] },
+    ],
+    answersSnapshot: { multi: ["third-id", "first-id"], single: "chosen-id" },
+  };
+  const display = (releaseState: "released" | "hidden") => {
+    const attempt = quizAttemptSchema.parse(serializeStudentQuizAttempt(source, { releaseState }));
+    const client = new QueryClient();
+    client.setQueryData(quizAttemptQuery(source.studentId, source.id, "en").queryKey, attempt);
+    return renderWithMessages(
+      <QueryClientProvider client={client}>
+        <StudentExperienceProvider value={{ mode: "demo", courseHref: () => "/", route: () => "/", baseline: [], selectedCourseId: null, overlay: null, ready: true }}>
+          <AttemptReview attemptId={source.id} />
+        </StudentExperienceProvider>
+      </QueryClientProvider>,
+      "en",
+    );
+  };
+
+  const released = display("released");
+  expect(released).toContain("1 out of 2 correct");
+  expect(released).toContain("Multiple answer");
+  expect(released).toContain("Single answer");
+  expect(released).toContain("Expected choice");
+  expect(released).toContain("Chosen option");
+
+  const hidden = display("hidden");
+  expect(hidden).toContain("The solution is unavailable right now.");
+  expect(hidden).toContain("First selection");
+  expect(hidden).toContain("Third selection");
+  expect(hidden).toContain("Chosen option");
+  expect(hidden).not.toContain("Expected choice");
+  expect(hidden).not.toContain("Correct answer:");
+  expect(hidden).not.toContain(">Incorrect<");
+  expect(hidden).not.toContain("out of 2 correct");
+  expect(hidden).not.toContain("chosen-id");
+
+  const correct = quizAttemptSchema.parse(serializeStudentQuizAttempt({
+    ...source, answersSnapshot: { ...source.answersSnapshot, single: "expected-id" },
+  }, { releaseState: "released" }));
+  expect(needsQuizFeedback(correct)).toBe(false);
+});
 
 describe("quiz and tryout review UI rework contracts", () => {
   test("declares @layer ui-sdk and animates collapsible, accordion, tabs, segmented control, and popover in globals.css", () => {
@@ -54,38 +112,40 @@ describe("quiz and tryout review UI rework contracts", () => {
     expect(html).not.toContain("rounded-lg");
   });
 
-  test("omits pre-attempt leaderboard notice and renders ui-sdk Toolbar, SegmentedControl, Collapsible, and one-tap Tanya Zyra", () => {
-    const html = renderToStaticMarkup(
-      <NextIntlClientProvider locale="id" timeZone="Asia/Jakarta" messages={{ ui: { close: "Tutup" } }}>
-        {React.createElement(FocusedAssessmentReview, {
-          courseId: "math-1",
-          assessmentKind: "quiz",
-          assessmentId: "quiz-1",
-          isDirectPreview: true,
-          leaderboardEligible: false,
-          questions: [
-            {
-              id: "q1",
-              order: 1,
-              prompt: "Tentukan nilai integral tentu\n\n$$I = \\int_0^1 2x(x^2+1)^2\\,dx$$",
-              questionType: "multiple_choice",
-              difficulty: "easy",
-              status: "study",
-              options: ["$$\\frac{1}{3}$$", "$$\\frac{7}{6}$$"],
-              correctIndices: [1],
-              explanationMarkdown: "Gunakan substitusi $u = x^2 + 1$.",
-            },
-            {
-              id: "q2",
-              order: 2,
-              prompt: "Soal kedua",
-              questionType: "short_answer",
-              status: "study",
-              acceptableAnswers: ["42"],
-              explanationMarkdown: "Hasilnya 42.",
-            },
-          ],
-        })}
+  test("localizes focused review controls while preserving the question", async () => {
+    const review = React.createElement(FocusedAssessmentReview, {
+      courseId: "math-1",
+      assessmentKind: "quiz",
+      assessmentId: "quiz-1",
+      isDirectPreview: true,
+      leaderboardEligible: false,
+      questions: [
+        {
+          id: "q1",
+          order: 1,
+          prompt: "Tentukan nilai integral tentu\n\n$$I = \\int_0^1 2x(x^2+1)^2\\,dx$$",
+          questionType: "multiple_choice",
+          difficulty: "easy",
+          status: "study",
+          options: ["$$\\frac{1}{3}$$", "$$\\frac{7}{6}$$"],
+          correctIndices: [1],
+          explanationMarkdown: "Gunakan substitusi $u = x^2 + 1$.",
+        },
+        {
+          id: "q2",
+          order: 2,
+          prompt: "Soal kedua",
+          questionType: "short_answer",
+          status: "study",
+          acceptableAnswers: ["42"],
+          explanationMarkdown: "Hasilnya 42.",
+        },
+      ],
+    });
+    const html = renderWithMessages(review);
+    const english = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" timeZone="Asia/Jakarta" messages={await loadMessages("en", ["learning", "zyra", "ui", "studentCourse"])}>
+        {review}
       </NextIntlClientProvider>,
     );
 
@@ -97,6 +157,10 @@ describe("quiz and tryout review UI rework contracts", () => {
     expect(html).toContain('data-slot="segmented-control-indicator"');
     expect(html).toContain('data-slot="collapsible"');
     expect(html).toContain("Tanya Zyra");
+    expect(english).toContain('aria-label="Question navigation"');
+    expect(english).toContain('aria-label="Question 1, Study mode"');
+    expect(english).toContain("Ask Zyra");
+    expect(english).toContain("Tentukan nilai integral tentu");
     expect(html).not.toContain("bg-primary/[0.03]");
     expect(html).not.toMatch(/[\u2013\u2014]/);
   });
@@ -118,7 +182,7 @@ describe("quiz and tryout review UI rework contracts", () => {
       ],
     });
 
-    const paginatedHtml = renderToStaticMarkup(
+    const paginatedHtml = renderWithMessages(
       React.createElement(AssessmentUiRenderer, { spec: paginatedSpec, courseId: "math-1" }),
     );
     expect(paginatedHtml.indexOf('aria-label="Navigasi langkah"')).toBeGreaterThan(0);
@@ -143,7 +207,7 @@ describe("quiz and tryout review UI rework contracts", () => {
       ],
     });
 
-    const accordionHtml = renderToStaticMarkup(
+    const accordionHtml = renderWithMessages(
       React.createElement(AssessmentUiRenderer, { spec: collapsibleSpec, courseId: "math-1" }),
     );
     expect(accordionHtml).toContain('data-slot="accordion"');
@@ -192,7 +256,7 @@ describe("quiz and tryout review UI rework contracts", () => {
       ],
     });
 
-    const html = renderToStaticMarkup(
+    const html = renderWithMessages(
       React.createElement(AssessmentUiRenderer, { spec: revSpec, courseId: "math-1" }),
     );
 

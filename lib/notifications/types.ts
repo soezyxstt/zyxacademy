@@ -6,6 +6,7 @@
  */
 
 import { DEFAULT_TUTORIAL_EMAIL_SCHEDULE, type TutorialEmailSchedule } from "./tutorial-email-schedule";
+import type { PkaAnnouncementText } from "@/packages/academic/pka-announcement-edit";
 
 export type NotificationAudience = "student" | "tutor" | "admin";
 
@@ -29,13 +30,15 @@ export type NotificationType =
   | "discussion";
 
 export type SystemNotificationTemplate =
-  | { key: "quiz_published"; params: { quizTitle: string; courseTitle: string } }
+  | { key: "quiz_published"; params: { quizTitle: string; courseTitle: string; titleEn?: string; courseTitleEn?: string } }
+  | { key: "course_publication"; params: { title: string; courseTitle: string; titleEn?: string; courseTitleEn?: string } }
   | { key: "quiz_graded"; params: { quizTitle: string; courseTitle: string; scoreLabel: string } }
   | { key: "flashcard_reminder"; params: { dueCount: number; courseTitle?: string } }
   | { key: "payment_success"; params: { groupName: string; courseCount: number } }
   | { key: "weekly_progress"; params: { quizzes: number; flashcards: number; modules: number; currentStreak: number } }
   | { key: "study_reengagement"; params: { inactiveDays: number; courseTitle: string; topicTitle?: string } }
   | { key: "pka_schedule"; params: { scheduleTitle: string; sessionAt: string } }
+  | { key: "pka_announcement"; params: PkaAnnouncementText }
   | { key: "pka_schedule_update"; params: { scheduleTitle: string; sessionAt: string } }
   | { key: "tutor_schedule_moved"; params: { dayOfWeek: string; sessionDate: string; startTime: string; endTime: string; courseTitle?: string } }
   | { key: "tutor_ticket_decision"; params: { ticketType: "reschedule" | "cancellation"; decision: "approved" | "rejected"; notes: string | null; courseTitle?: string } }
@@ -82,7 +85,7 @@ export interface NotificationPayload {
   notificationId?: string;
   /** Arbitrary key-value pairs forwarded in FCM/APNs data payloads. */
   metadata?: Record<string, string>;
-  /** App-owned system template rendered per recipient locale at dispatch. */
+  /** Notifications with locale-specific text are rendered once per recipient at dispatch. */
   systemTemplate?: SystemNotificationTemplate;
 }
 

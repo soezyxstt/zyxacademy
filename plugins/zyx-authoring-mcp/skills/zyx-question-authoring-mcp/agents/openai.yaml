@@ -1,4 +1,4 @@
 interface:
   display_name: "Zyx Question Authoring MCP"
   short_description: "Draft verified questions from published Ideas"
-  default_prompt: "Use $zyx-question-authoring-mcp for original questions grounded in published Ideas. Use $visual-teknik for supported spatial models with a meaningful 2D toggle and $bahasa-ajar for concise explanations. Keep protected answers in explanations and follow the live assessment review gates. Use only the zyx-stg MCP connection; use advertised tool names and keep dotted operation arguments unchanged."
+  default_prompt: "Use $zyx-question-authoring-mcp for original questions grounded in published Ideas. Use $visual-teknik for supported spatial models with a meaningful 2D toggle and $bahasa-ajar for concise explanations. Keep protected answers in explanations and follow the live assessment review gates. Author paired Indonesian and English question text in english while preserving the canonical answer key. Use only the zyx-stg MCP connection; use advertised tool names and keep dotted operation arguments unchanged."

@@ -38,11 +38,11 @@ test("article terminal stop and error states", async ({ page }, info) => {
   await editor.fill('print("mulai")\nwhile True: pass');
   await example.getByRole("button", { name: "Jalankan", exact: true }).click();
   await expect(example.locator('pre[aria-live="polite"]')).toContainText("mulai");
-  await example.getByRole("button", { name: "Stop" }).click();
+  await example.getByRole("button", { name: "Hentikan" }).click();
   await expect(example.getByText("Eksekusi dihentikan")).toBeVisible();
   await page.screenshot({ path: info.outputPath("screenshots/article-stopped.png"), fullPage: true });
   await editor.fill('raise ValueError("contoh")');
   await example.getByRole("button", { name: "Jalankan", exact: true }).click();
-  await expect(example.getByText("Terjadi error saat menjalankan kode", { exact: false })).toBeVisible();
+  await expect(example.getByText("Terjadi kesalahan saat menjalankan kode", { exact: false })).toBeVisible();
   await page.screenshot({ path: info.outputPath("screenshots/article-error.png"), fullPage: true });
 });

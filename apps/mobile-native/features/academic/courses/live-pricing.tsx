@@ -2,9 +2,10 @@ import { useState } from "react";
 import { parseCoursePricingInput } from "../../../../../packages/academic/course-pricing";
 import { displayWib, formatWib } from "./course-pricing-fields";
 import { Field, Ink, Picker } from "./ui";
+import { useAcademicCopy, type AcademicCopy } from "../locale";
 
-const pricingOptions = [
-  { id: "premium", label: "Premium" }, { id: "free", label: "Gratis" }, { id: "limited_time_free", label: "Gratis sementara" },
+const pricingOptions = (localize: AcademicCopy) => [
+  { id: "premium", label: "Premium" }, { id: "free", label: localize("Gratis", "Free") }, { id: "limited_time_free", label: localize("Gratis sementara", "Free for a limited time") },
 ] as const;
 
 type StoredPricing = { category: string; startsAt: string | null; endsAt: string | null };
@@ -28,13 +29,14 @@ export function useCoursePricingFields(initial?: StoredPricing) {
 export function CoursePricingFields({ pricing, disabled, onChange }: {
   pricing: ReturnType<typeof useCoursePricingFields>; disabled: boolean; onChange(): void;
 }) {
+  const localize = useAcademicCopy();
   return <>
-    <Picker label="Akses mata kuliah" selected={pricing.access} disabled={disabled} options={pricingOptions}
+    <Picker label={localize("Akses mata kuliah", "Course access")} selected={pricing.access} disabled={disabled} options={pricingOptions(localize)}
       onSelect={value => { pricing.setAccess(value); onChange(); }} testID="course-field-access" />
     {pricing.access === "limited_time_free" && <>
-      <Ink kind="meta" tone="muted">Gunakan format YYYY-MM-DD JJ:MM dalam WIB.</Ink>
-      <Field label="Mulai gratis" value={pricing.start} disabled={disabled} onChangeText={value => { pricing.setStart(value); onChange(); }} />
-      <Field label="Akhir gratis" value={pricing.end} disabled={disabled} onChangeText={value => { pricing.setEnd(value); onChange(); }} />
+      <Ink kind="meta" tone="muted">{localize("Gunakan format YYYY-MM-DD JJ:MM dalam WIB.", "Use YYYY-MM-DD HH:MM in WIB.")}</Ink>
+      <Field label={localize("Mulai gratis", "Get started for free")} value={pricing.start} disabled={disabled} onChangeText={value => { pricing.setStart(value); onChange(); }} />
+      <Field label={localize("Akhir gratis", "Free access ends")} value={pricing.end} disabled={disabled} onChangeText={value => { pricing.setEnd(value); onChange(); }} />
     </>}
   </>;
 }

@@ -1,3 +1,6 @@
+import { localizeAssessmentQuestion } from "@/lib/asesmen/english";
+import { optionAnswerIndices } from "@/lib/asesmen/attempt";
+import type { Locale } from "@/lib/i18n/locale";
 import type { Answer, Answers, AssessmentQuestion, Availability, ReviewedQuestion, TryoutAnswer } from "@/packages/native-parity/student/assessment/contract";
 import { checkAnswerCorrectness, questionAnswerType } from "@/lib/gamification/question-grading";
 import { publicQuizOptionTexts } from "@/lib/quiz/review-release";
@@ -30,7 +33,8 @@ export function assessmentAvailability(allowed: boolean, dates: { openAt: Date |
   return "open";
 }
 
-export function projectQuestion(raw: Record<string, unknown>): AssessmentQuestion {
+export function projectQuestion(source: Record<string, unknown>, locale: Locale = "id"): AssessmentQuestion {
+  const raw = localizeAssessmentQuestion(source, locale);
   const type = questionAnswerType(raw);
   const correctOptionCount = numberArray(raw.correct_indices ?? raw.correctIndices).length;
   return {
@@ -48,14 +52,6 @@ export function projectQuestion(raw: Record<string, unknown>): AssessmentQuestio
 function numberArray(value: unknown): number[] {
   const parsed = decoded(value);
   return Array.isArray(parsed) ? parsed.filter((entry): entry is number => typeof entry === "number" && Number.isSafeInteger(entry) && entry >= 0) : [];
-}
-
-function optionIndices(value: unknown, stableIds: unknown): number[] {
-  if (typeof value === "number") return numberArray([value]);
-  if (Array.isArray(value) && Array.isArray(stableIds) && value.every((id) => typeof id === "string")) {
-    return numberArray(value.map((id) => stableIds.indexOf(id)));
-  }
-  return numberArray(value);
 }
 
 export function readQuizAnswers(snapshot: unknown, rows: readonly Record<string, unknown>[]): Answers {
@@ -77,7 +73,7 @@ export function readQuizAnswers(snapshot: unknown, rows: readonly Record<string,
     }
     if (question.type === "short_answer" && typeof value === "string") return [[question.id, value]];
     if (question.type === "multiple_choice" || question.type === "multiple_choices") {
-      const indices = optionIndices(value, row.stable_option_ids ?? row.stableOptionIds).filter((i) => i < question.options.length);
+      const indices = optionAnswerIndices(value, row.stable_option_ids ?? row.stableOptionIds).filter((i) => i < question.options.length);
       if (indices.length) return [[question.id, question.type === "multiple_choice" ? indices[0] : indices]];
     }
     return [];
@@ -106,28 +102,30 @@ export function quizReviewAttachment(question: AssessmentQuestion, submitted: un
   return { fileKey, fileName, fileSize: typeof fileSize === "string" ? fileSize : undefined };
 }
 
-export function reviewQuizQuestion(raw: Record<string, unknown>, submitted: unknown, feedback?: string): ReviewedQuestion {
+export function reviewQuizQuestion(source: Record<string, unknown>, submitted: unknown, feedback?: string, locale: Locale = "id"): ReviewedQuestion {
+  const raw = localizeAssessmentQuestion(source, locale);
   const question = projectQuestion(raw);
   const choice = question.type === "multiple_choice" || question.type === "multiple_choices";
   const file = quizReviewAttachment(question, submitted);
-  const selected = choice ? optionLabels(question.options, optionIndices(submitted, raw.stable_option_ids ?? raw.stableOptionIds))
+  const selected = choice ? optionLabels(question.options, optionAnswerIndices(submitted, raw.stable_option_ids ?? raw.stableOptionIds))
     : file ? textLabel(objectRecord(submitted).text) : textLabel(submitted);
   const expected = choice
-    ? optionLabels(question.options, optionIndices(raw.correct_indices ?? raw.correctIndices ?? raw.correctIndex, undefined))
+    ? optionLabels(question.options, optionAnswerIndices(decoded(raw.correct_indices ?? raw.correctIndices ?? raw.correctIndex)))
     : textAnswers(raw.acceptable_answers ?? raw.acceptableAnswers);
   return {
     ...question, selected, expected,
     ...(file ? { attachment: { fileName: file.fileName, fileSize: file.fileSize } } : {}),
-    correct: typeof raw.gradedCorrect === "boolean" ? raw.gradedCorrect : question.type === "essay" ? null : checkAnswerCorrectness(raw, submitted),
+    correct: typeof raw.gradedCorrect === "boolean" ? raw.gradedCorrect : question.type === "essay" ? null : checkAnswerCorrectness(source, submitted),
     explanation: typeof raw.explanation === "string" ? raw.explanation : "", feedback,
   };
 }
 
-export function reviewTryoutQuestion(raw: Record<string, unknown>, submitted: unknown): ReviewedQuestion {
+export function reviewTryoutQuestion(source: Record<string, unknown>, submitted: unknown, locale: Locale = "id"): ReviewedQuestion {
+  const raw = localizeAssessmentQuestion(source, locale);
   const ans = objectRecord(submitted);
   const question = projectQuestion(raw);
-  const submittedIndices = optionIndices(ans.index ?? ans.indices, undefined);
-  const expectedIndices = optionIndices(raw.correctIndex ?? raw.correctIndices, undefined);
+  const submittedIndices = optionAnswerIndices(decoded(ans.index ?? ans.indices));
+  const expectedIndices = optionAnswerIndices(decoded(raw.correctIndex ?? raw.correctIndices));
   const choice = question.type === "multiple_choice" || question.type === "multiple_choices";
   const accepted = decoded(raw.acceptableAnswers);
   const value = typeof ans.text === "string" ? ans.text.trim().toLowerCase() : "";

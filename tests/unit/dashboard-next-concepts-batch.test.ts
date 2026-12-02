@@ -53,6 +53,22 @@ test("selector handles cycles, ties, deduplication and mastery", () => {
   expect(selectCanonicalLearningSteps([idea("a", "Mastered", 70, 50), idea("b", "Locked", null, null)], [{ sourceIdeaId: "b", targetIdeaId: "a" }, { sourceIdeaId: "a", targetIdeaId: "b" }]).map(s => s.status)).toEqual(["mastered", "available"]);
 });
 
+test("English study-path titles keep canonical selection, prerequisites and fallback", async () => {
+  const id = "bilingual-course";
+  await insert(schema.bab, { id: "bilingual-chapter", mataKuliahId: id, orderIndex: 1, title: "Gerak", status: "active", translations: { en: { title: "Motion" } } });
+  await insert(schema.ide, { id: "velocity", mataKuliahId: id, babId: "bilingual-chapter", code: "001", canonicalStatement: "Kecepatan", status: "published", translations: { en: { canonicalStatement: "Velocity" } } });
+  await insert(schema.ide, { id: "acceleration", mataKuliahId: id, babId: "bilingual-chapter", code: "002", canonicalStatement: "Percepatan", status: "published" });
+  await insert(schema.relasiIde, { sourceIdeaId: "velocity", targetIdeaId: "acceleration", status: "active", relationType: "prerequisite" });
+  const english = await getOrComputeStudyPath("student", id, "en");
+  const indonesian = await getOrComputeStudyPath("student", id, "id");
+  expect(english.map(step => [step.stepId, step.status])).toEqual(indonesian.map(step => [step.stepId, step.status]));
+  expect(english.map(step => [step.chapterTitle, step.conceptName, step.prerequisites])).toEqual([
+    ["Motion", "Velocity", []], ["Motion", "Percepatan", ["Velocity"]],
+  ]);
+  expect(english[0].priorityReason).toBe("Start a new concept");
+  expect(await getNextConceptsForCourses("student", [id], "en")).toEqual({ [id]: "Velocity" });
+});
+
 test("batch matches cached legacy and empty paths, missing identities, and canonical aliases", async () => {
   await insert(schema.bab, { id: "alias-chapter", mataKuliahId: "canonical-alias", orderIndex: 1, title: "Alias chapter", status: "active" });
   await insert(schema.ide, { id: "alias-idea", mataKuliahId: "canonical-alias", babId: "alias-chapter", code: "001", canonicalStatement: "Alias concept", status: "published" });

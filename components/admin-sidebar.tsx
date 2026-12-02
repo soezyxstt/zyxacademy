@@ -327,7 +327,7 @@ function AdminSidebarInner({
     if (pinnedTabs.includes(id)) {
       const next = pinnedTabs.filter((t) => t !== id);
       savePinned(next);
-      toast.success(`Sematan tab "${name}" dilepas.`);
+      toast.success(t("tabUnpinned", { name }));
     } else {
       const next = Array.from(new Set([...pinnedTabs, id]));
       savePinned(next);
@@ -335,7 +335,7 @@ function AdminSidebarInner({
       if (archivedTabs.includes(id)) {
         saveArchived(archivedTabs.filter((t) => t !== id));
       }
-      toast.success(`Tab "${name}" disematkan ke atas.`);
+      toast.success(t("tabPinned", { name }));
     }
   };
 
@@ -347,7 +347,7 @@ function AdminSidebarInner({
     if (pinnedTabs.includes(id)) {
       savePinned(pinnedTabs.filter((t) => t !== id));
     }
-    toast.success(`Tab "${name}" dipindahkan ke arsip.`);
+    toast.success(t("tabArchived", { name }));
   };
 
   const restoreTab = (id: string, name: string, e?: React.MouseEvent) => {
@@ -355,7 +355,7 @@ function AdminSidebarInner({
     e?.preventDefault();
     const next = archivedTabs.filter((t) => t !== id);
     saveArchived(next);
-    toast.success(`Tab "${name}" dipulihkan dari arsip.`);
+    toast.success(t("tabRestored", { name }));
   };
 
   const isTabActive = useMemo(() => {
@@ -433,13 +433,13 @@ function AdminSidebarInner({
             {c ? (
               <DropdownMenu onOpenChange={setCourseDropdownOpen}>
                 <SidebarTooltip
-                  label={`Pilih mata kuliah: ${courseNav?.data?.title || courseSlug}`}
+                  label={t("chooseCurrentCourse", { name: courseNav?.data?.title || courseSlug })}
                   collapsed={c}
                 >
                   <DropdownMenuTrigger asChild>
                     <button
                       type="button"
-                      aria-label={`Pilih mata kuliah: ${courseNav?.data?.title || courseSlug}`}
+                      aria-label={t("chooseCurrentCourse", { name: courseNav?.data?.title || courseSlug })}
                       className="flex size-10 items-center justify-center rounded-lg border border-border/70 bg-muted/30 text-foreground hover:bg-muted/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                     >
                       <GraduationCap className="size-4" />
@@ -510,7 +510,7 @@ function AdminSidebarInner({
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    aria-label={`Pilih mata kuliah: ${courseNav?.data?.title || courseSlug}`}
+                    aria-label={t("chooseCurrentCourse", { name: courseNav?.data?.title || courseSlug })}
                     className="group flex w-full items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/30 px-2.5 py-2 text-left transition-colors hover:bg-muted/60 hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                   >
                     <span className="flex min-w-0 items-center gap-2">

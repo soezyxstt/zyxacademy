@@ -1,3 +1,4 @@
+import "../helpers/server-only-preload";
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -5,6 +6,7 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { zipSync } from "fflate";
 import * as schema from "@/db/schema";
+import { readCourseDocumentTranslation, writeCourseDocumentTranslation } from "@/lib/academic/course-text-document";
 import { computeIdeaBundleChecksum, serializeDeterministically, validateIdeaBundle, type ValidatedIdeaBundle } from "@/lib/bundle/idea-bundle-v2";
 import { computeProductBundleChecksum, parseProductBundle, productEntitySchema, type ProductBundleValidation, type ProductEntity, type ProductDependency } from "@/lib/bundle/product-validator";
 import { finalizeProductBundleDraft } from "@/lib/bundle/product-draft";
@@ -20,7 +22,7 @@ import { productPedagogyFingerprint } from "@/lib/bundle/product-review-gate";
 import { PEDAGOGIC_CRITERION_IDS, QUALITY_POLICY_VERSION } from "@/lib/materials/quality-policy";
 import { PRODUCT_DIKTAT_PRINT_PROFILE } from "@/lib/bundle/product-diktat-pdf";
 import { buildProductVerificationKey } from "@/lib/storage/keys";
-import { createPostgresTestDb } from "../helpers/postgres";
+import { asAppTestTransaction, createPostgresTestDb } from "../helpers/postgres";
 
 // Integration boundary: real PostgreSQL constraints, archive parsing, runtime
 // dependency binding, signed receipt machinery, PDF persistence, review gates,
@@ -259,8 +261,92 @@ async function forkChapterUpgrade(base: Awaited<ReturnType<typeof storedBundle>>
   return { article, diktat, upgraded };
 }
 
+test("replacing both owners of a shared flashcard in one release carries its study schedule once", async () => {
+  const original = initialProduct.bundle.products.find(product => product.productType === "flashcard")!;
+  const { setId: _setId, generationHash: _generationHash, ...standalone } = original;
+  const card = productEntitySchema.parse({ ...standalone, generationHash: generationHash(standalone) });
+  const ideaPin = initialProduct.bundle.dependencies.find(edge => edge.upstreamEntityType === "idea" && edge.downstreamEntityId === card.id)!;
+  const dependencies = [{ ...ideaPin, downstreamHash: card.generationHash }];
+  const owners = [];
+  for (const bundleId of ["shared-card-first", "shared-card-second"]) {
+    const { bundle, bytes } = productArchive(initialProduct.bundle, bundleId, [card], dependencies);
+    const staged = await stageProductBundle({ runId: bundleId, bundleId, courseId: bundle.manifest.courseId, checksum: bundle.checksum, bytes, bundle, requestedBy: actorId });
+    await approveProduct(staged.importId, await verifyPurpose(staged.importId, "logic"), false);
+    expect((await publishProductBundle({ importId: staged.importId, publishedBy: actorId, expectedRevision: staged.checksum })).published).toBe(true);
+    owners.push(staged);
+  }
+  const oldId = productVersionId(card.id, card.version);
+  const dueAt = new Date("2026-12-15T12:30:00Z");
+  await testDb.insert(schema.kemajuanFlashcardMurid).values({ id: "shared-progress", penggunaId: actorId, flashcardId: oldId, dueAt, intervalDays: 6, repetitions: 3 });
+  await testDb.insert(schema.reviewFlashcard).values({ id: "shared-review", kemajuanFlashcardMuridId: "shared-progress", grade: 4, previousDueAt: dueAt, nextDueAt: dueAt });
+
+  const entries = [];
+  for (const owner of owners) {
+    const fork = await revisions.createRevisionDraft({ actorId, kind: "product", baseImportId: owner.importId, expectedRevision: owner.checksum });
+    const patched = await revisions.patchRevisionDraft({ actorId, kind: "product", importId: fork.importId, expectedRevision: fork.revision, operations: [
+      { op: "set", target: { entityType: "flashcard", entityId: card.id }, field: "translations.en.front", value: "What is the role of delta?" },
+    ] });
+    await approveProduct(patched.importId, await verifyPurpose(patched.importId, "logic"), true);
+    entries.push({ importId: patched.importId, expectedRevision: patched.revision });
+  }
+  const plan = await revisions.planRevisionRelease({ actorId, entries });
+  expect(plan.blockers).toEqual([]);
+  const result = await revisions.publishRevisionRelease({ actorId, entries, expectedPlanHash: plan.planHash });
+  expect(result.published).toBe(true);
+
+  const newId = productVersionId(card.id, card.version + 1);
+  expect((await testDb.select().from(schema.flashcard).where(eq(schema.flashcard.id, oldId)))[0].status).toBe("retired");
+  expect((await testDb.select().from(schema.flashcard).where(eq(schema.flashcard.id, newId)))[0].status).toBe("published");
+  expect(await testDb.select().from(schema.kemajuanFlashcardMurid)).toEqual([
+    expect.objectContaining({ id: "shared-progress", flashcardId: newId, dueAt, intervalDays: 6, repetitions: 3 }),
+  ]);
+  expect((await testDb.select().from(schema.reviewFlashcard).where(eq(schema.reviewFlashcard.id, "shared-review")))[0].kemajuanFlashcardMuridId).toBe("shared-progress");
+  for (const owner of owners) expect((await rowFor(owner.importId)).status).toBe("withdrawn");
+  for (const entry of entries) expect((await rowFor(entry.importId)).status).toBe("published");
+}, 30000);
+
 describe("V4 release with a linked Diktat", () => {
 beforeEach(() => publishBaseline(), 30000);
+
+test("an English presentation revision publishes learning products and preserves the outgoing flashcard schedule", async () => {
+  const original = await storedBundle(liveProductId);
+  const article = original.products.find(product => product.productType === "article")!;
+  const diktat = original.products.find(product => product.productType === "diktat")!;
+  const originalCard = original.products.find(product => product.productType === "flashcard")!;
+  const oldCardId = productVersionId(originalCard.id, originalCard.version);
+  const dueAt = new Date("2026-12-15T12:30:00Z");
+  await testDb.insert(schema.kemajuanFlashcardMurid).values({ id: "existing-progress", penggunaId: actorId, flashcardId: oldCardId, dueAt, intervalDays: 6, repetitions: 3 });
+  await testDb.insert(schema.reviewFlashcard).values({ id: "existing-review", kemajuanFlashcardMuridId: "existing-progress", grade: 4, previousDueAt: dueAt, nextDueAt: dueAt });
+
+  const fork = await revisions.createRevisionDraft({ actorId, kind: "product", baseImportId: liveProductId, expectedRevision: original.checksum });
+  const patched = await revisions.patchRevisionDraft({ actorId, kind: "product", importId: fork.importId, expectedRevision: fork.revision, operations: [
+    { op: "set", target: { entityType: "article", entityId: article.id }, field: "translations.en.title", value: "Limits" },
+    { op: "set", target: { entityType: "article", entityId: article.id, sectionId: article.sections[0].id }, field: "translations.en.title", value: "Overview" },
+    { op: "set", target: { entityType: "diktat", entityId: diktat.id }, field: "translations.en.title", value: "Limits review sheet" },
+    { op: "set", target: { entityType: "flashcard_set", entityId: "release-cards" }, field: "translations.en.title", value: "Limits flashcards" },
+    { op: "set", target: { entityType: "flashcard", entityId: originalCard.id }, field: "translations.en.front", value: "What is the role of delta?" },
+  ] });
+  const verified = await verify(patched.importId);
+  await approveProduct(patched.importId, verified, true);
+  const entries = [{ importId: patched.importId, expectedRevision: patched.revision }];
+  const plan = await revisions.planRevisionRelease({ actorId, entries });
+  expect(plan.blockers).toEqual([]);
+  expect((await revisions.publishRevisionRelease({ actorId, entries, expectedPlanHash: plan.planHash })).published).toBe(true);
+
+  const next = await storedBundle(patched.importId);
+  const versionedId = (id: string) => productVersionId(id, next.products.find(product => product.id === id)!.version);
+  const [publishedArticle] = await testDb.select().from(schema.artikel).where(eq(schema.artikel.id, versionedId(article.id)));
+  expect(publishedArticle).toMatchObject({ title: article.title, translations: { en: { title: "Limits" } } });
+  const sections = await testDb.select().from(schema.bagianArtikel).where(eq(schema.bagianArtikel.artikelId, versionedId(article.id)));
+  expect(sections.find(section => section.sectionKey === article.sections[0].id)?.translations).toEqual({ en: { title: "Overview" } });
+  const [publishedDiktat] = await testDb.select().from(schema.diktatMateri).where(eq(schema.diktatMateri.id, versionedId(diktat.id)));
+  expect(publishedDiktat).toMatchObject({ title: diktat.title, translations: { en: { title: "Limits review sheet" } } });
+  const [publishedCard] = await testDb.select().from(schema.flashcard).where(eq(schema.flashcard.id, versionedId(originalCard.id)));
+  expect(publishedCard).toMatchObject({ front: originalCard.front, setFlashcardId: versionedId("release-cards"), translations: { en: { front: "What is the role of delta?" } } });
+  expect((await testDb.select().from(schema.kemajuanFlashcardMurid).where(eq(schema.kemajuanFlashcardMurid.id, "existing-progress")))[0]).toMatchObject({ flashcardId: publishedCard.id, dueAt, intervalDays: 6, repetitions: 3 });
+  expect((await testDb.select().from(schema.reviewFlashcard).where(eq(schema.reviewFlashcard.id, "existing-review")))[0].kemajuanFlashcardMuridId).toBe("existing-progress");
+  expect((await rowFor(liveProductId)).status).toBe("withdrawn");
+}, 30000);
 
 test("a released V4 chapter upgrade preserves routes, prior progress and independent cards", async () => {
   const base = await storedBundle(liveProductId);
@@ -380,6 +466,12 @@ test("a cold card-only V4 revision advances its evidence version and publishes a
   const original = await storedBundle(liveProductId);
   const article = original.products.find(product => product.productType === "article")!;
   const diktat = original.products.find(product => product.productType === "diktat")!;
+  const articleId = productVersionId(article.id, article.version);
+  const translationTarget = { id: articleId, source: "canonical-article", courseIds: ["course-physics"] };
+  const edit = await readCourseDocumentTranslation(testDb, translationTarget);
+  const english = { en: { title: "Limits" } };
+  expect(edit?.canTranslateBody).toBe(false);
+  expect(await testDb.transaction(tx => writeCourseDocumentTranslation(asAppTestTransaction(tx), translationTarget, english, edit!.revision))).toBe(true);
   if (diktat.productType !== "diktat") throw new Error("FIXTURE_DIKTAT_REQUIRED");
   const [oldCanonicalDiktat] = await testDb.select().from(schema.diktatMateri).where(eq(schema.diktatMateri.id, productVersionId(diktat.id, diktat.version)));
   const fork = await revisions.createRevisionDraft({ actorId, kind: "product", baseImportId: liveProductId, expectedRevision: original.checksum, entityIds: ["release-card"] });
@@ -407,7 +499,8 @@ test("a cold card-only V4 revision advances its evidence version and publishes a
   checkpoint("card release published");
   expect((await rowFor(liveProductId)).status).toBe("withdrawn");
   expect((await rowFor(patched.importId)).status).toBe("published");
-  expect((await testDb.select().from(schema.artikel).where(eq(schema.artikel.id, productVersionId(article.id, article.version))))[0]).toMatchObject({ version: article.version, status: "published", generationHash: article.generationHash });
+  expect((await testDb.select().from(schema.artikel).where(eq(schema.artikel.id, articleId)))[0]).toMatchObject({ version: article.version, status: "published", generationHash: article.generationHash, translations: english });
+  expect((await storedBundle(liveProductId)).products.find(product => product.id === article.id)).toEqual(article);
   const [canonical] = await testDb.select().from(schema.diktatMateri).where(eq(schema.diktatMateri.id, productVersionId(nextDiktat.id, nextDiktat.version)));
   expect(canonical).toMatchObject({ fileKey: fresh.selectedKey, generationHash: nextDiktat.generationHash, version: nextDiktat.version, status: "published" });
   const [historical] = await testDb.select().from(schema.diktatMateri).where(eq(schema.diktatMateri.id, productVersionId(diktat.id, diktat.version)));

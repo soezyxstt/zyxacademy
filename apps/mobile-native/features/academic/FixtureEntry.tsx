@@ -13,12 +13,14 @@ import { AssessmentScreen } from "./assessment";
 import { AdminCourseFixtureProvider, CourseScreen } from "./courses";
 import { TutorScreen } from "./tutor";
 import type { AcademicActor, AcademicScenario, AcademicScreenProps } from "./contracts";
+import { AcademicLocaleContext, getAcademicCopy, type AcademicLocale } from "./locale";
 
 type FixtureProps = {
   initialPath: string;
   actor: AcademicActor;
   scenario: AcademicScenario;
   theme: AcademicScreenProps["theme"];
+  locale?: AcademicLocale;
   evidence?: number;
   evidenceNonce?: string;
   onExit(): void;
@@ -26,10 +28,13 @@ type FixtureProps = {
 
 /** Synthetic session. No network or host credentials are accepted by this entry. */
 export function AcademicFixtureEntry(props: FixtureProps) {
-  return <FixtureSession key={JSON.stringify([props.actor.id, props.actor.role, props.scenario, props.initialPath, props.evidence, props.evidenceNonce])} {...props} />;
+  return <AcademicLocaleContext.Provider value={props.locale ?? "id"}>
+    <FixtureSession key={JSON.stringify([props.actor.id, props.actor.role, props.scenario, props.initialPath, props.evidence, props.evidenceNonce])} {...props} />
+  </AcademicLocaleContext.Provider>;
 }
 
-function FixtureSession({ initialPath, actor, scenario, theme, onExit, evidence }: FixtureProps) {
+function FixtureSession({ initialPath, actor, scenario, theme, onExit, evidence, locale = "id" }: FixtureProps) {
+  const localize = getAcademicCopy(locale);
   const [stack, setStack] = useState([initialPath]);
   const [assessment] = useState(createAssessmentFixtureGateway);
   const [tutor] = useState(() => createTutorFixtureData(actor, scenario));
@@ -64,11 +69,11 @@ function FixtureSession({ initialPath, actor, scenario, theme, onExit, evidence 
           const props = { actor, scenario, theme, navigate, replace, back };
           const allowed = match && actor.role === (match.path.startsWith("/admin/") ? "admin" : "tutor");
           function screen() {
-            if (!match) return <AcademicMessage {...props}>Halaman ini berada di luar modul akademik.</AcademicMessage>;
-            if (!allowed) return <AcademicMessage {...props}>Akses ditolak.</AcademicMessage>;
+            if (!match) return <AcademicMessage {...props} locale={locale}>{localize("Halaman ini berada di luar modul akademik.", "This page is outside the academic module.")}</AcademicMessage>;
+            if (!allowed) return <AcademicMessage {...props} locale={locale}>{localize("Akses ditolak.", "Access denied.")}</AcademicMessage>;
             const input = { ...props, ...match };
             switch (match.feature) {
-              case "tutor": return <TutorScreen {...input} dataSource={tutor} />;
+              case "tutor": return <TutorScreen {...input} dataSource={{ ...tutor, locale }} />;
               case "courses": return <CourseScreen {...input} />;
               case "assessment": return <AssessmentScreen {...input} gateway={assessment} />;
               case "administration": return <AdministrationScreen {...input} />;

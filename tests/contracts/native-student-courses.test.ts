@@ -61,7 +61,13 @@ describe("native Student course routes", () => {
     expect(result.status).toBe(403);
     expect(result.headers.get("cache-control")).toBe("private, no-store");
     expect(await result.json()).toEqual({ error: "COURSE_ACCESS_DENIED" });
-    expect(loadCourse).toHaveBeenCalledWith("learner-a", { view: "material-detail", courseId: "math", materialId: "bab-2" });
+    expect(loadCourse).toHaveBeenCalledWith("learner-a", { view: "material-detail", courseId: "math", materialId: "bab-2" }, "id");
+  });
+
+  test("uses the requested language for the same authorized resource identity", async () => {
+    const query = { view: "material-detail", courseId: "math", materialId: "bab-2" } as const;
+    await GET(request(learningEndpoint(query), { headers: { "Accept-Language": "en-GB", "x-app-locale": "id" } }));
+    expect(loadCourse).toHaveBeenCalledWith("learner-a", query, "en");
   });
 });
 

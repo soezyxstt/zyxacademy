@@ -66,6 +66,49 @@ export function validateKaTeXInString(text: string): string[] {
   return errors;
 }
 
+const QuestionTextSchema = QuizQuestionInputSchema.pick({ prompt: true, options: true, explanation: true });
+
+const leakageRegex = /(all|none) of the above|semua (jawaban|pilihan) benar|tidak ada (jawaban|pilihan) yang benar|\b(?:pilihan|option) [A-D]\b/i;
+const stableIdReference = /\bopt_[0-3]\b/i;
+
+function validateGeneratedQuestionReferences(q: z.infer<typeof QuestionTextSchema>): string[] {
+  const references = [q.prompt, ...q.options, q.explanation];
+  return references.some(text => leakageRegex.test(text) || stableIdReference.test(text))
+    ? ["Generated text must refer to choices by content and preserve meaning after shuffle."]
+    : [];
+}
+
+function validateQuestionText(q: z.infer<typeof QuestionTextSchema>): string[] {
+  const errors: string[] = [];
+
+  // 3. Strict duplicate options check (normalized lowercase & trimmed)
+  const uniqueOptions = new Set(q.options.map(opt => opt.trim().toLowerCase()));
+  if (uniqueOptions.size !== q.options.length) {
+    errors.push("Options list contains duplicate choices.");
+  }
+
+  // 3b. Position leakage check (e.g. "All of the above", "Option A", "Semua jawaban benar")
+  q.options.forEach((opt, idx) => {
+    if (leakageRegex.test(opt)) {
+      errors.push(`Option ${idx} contains position-dependent phrase ("${opt.slice(0, 50)}") which breaks after shuffle.`);
+    }
+  });
+
+  // 4. Strict KaTeX compile checking
+  const promptKatexErrors = validateKaTeXInString(q.prompt);
+  errors.push(...promptKatexErrors.map(err => `[Prompt]: ${err}`));
+
+  q.options.forEach((opt, oIdx) => {
+    const optionKatexErrors = validateKaTeXInString(opt);
+    errors.push(...optionKatexErrors.map(err => `[Option ${oIdx}]: ${err}`));
+  });
+
+  const expKatexErrors = validateKaTeXInString(q.explanation);
+  errors.push(...expKatexErrors.map(err => `[Explanation]: ${err}`));
+
+  return errors;
+}
+
 /**
  * Validates a generated question against structural, relational, KaTeX, position leakage, and blueprint gates.
  */
@@ -107,37 +150,24 @@ export async function validateQuestion(
     errors.push("Single-choice format requires exactly 1 correct index.");
   }
 
-  // 3. Strict duplicate options check (normalized lowercase & trimmed)
-  const uniqueOptions = new Set(q.options.map(opt => opt.trim().toLowerCase()));
-  if (uniqueOptions.size !== q.options.length) {
-    errors.push("Options list contains duplicate choices.");
-  }
-
-  // 3b. Position leakage check (e.g. "All of the above", "Option A", "Semua jawaban benar")
-  const leakageRegex = /(all|none) of the above|semua (jawaban|pilihan) benar|tidak ada (jawaban|pilihan) yang benar|pilihan [A-D]|option [A-D]/i;
-  q.options.forEach((opt, idx) => {
-    if (leakageRegex.test(opt)) {
-      errors.push(`Option ${idx} contains position-dependent phrase ("${opt.slice(0, 50)}") which breaks after shuffle.`);
+  errors.push(...validateQuestionText(q));
+  if (question.english !== undefined) {
+    errors.push(...validateGeneratedQuestionReferences(q));
+    const english = QuestionTextSchema.safeParse(question.english);
+    if (!english.success || english.data.options.length !== q.options.length) {
+      errors.push("[English]: Translated text must cover the prompt, all options, and explanation.");
+    } else {
+      for (const error of [...validateQuestionText(english.data), ...validateGeneratedQuestionReferences(english.data)]) {
+        errors.push(`[English]: ${error}`);
+      }
     }
-  });
+  }
 
   // 3c. Distractor map validation when present
   if (question.distractorMap !== undefined) {
     const dmErrors = validateDistractorMap(question.distractorMap, q.options.length, q.correctIndices);
     errors.push(...dmErrors.map((e) => `[distractorMap]: ${e}`));
   }
-
-  // 4. Strict KaTeX compile checking
-  const promptKatexErrors = validateKaTeXInString(q.prompt);
-  errors.push(...promptKatexErrors.map(err => `[Prompt]: ${err}`));
-
-  q.options.forEach((opt, oIdx) => {
-    const optionKatexErrors = validateKaTeXInString(opt);
-    errors.push(...optionKatexErrors.map(err => `[Option ${oIdx}]: ${err}`));
-  });
-
-  const expKatexErrors = validateKaTeXInString(q.explanation);
-  errors.push(...expKatexErrors.map(err => `[Explanation]: ${err}`));
 
   // 5. Strict Traceability & Active check
   let parentKO: any = null;

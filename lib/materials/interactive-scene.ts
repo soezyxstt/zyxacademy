@@ -1,18 +1,20 @@
 import { z } from "zod";
 import { compileSafeExpression } from "@/lib/zyra/canvas/expression";
+import { englishVisualPresentationSchema } from "./content-translations";
 
 const id = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,31}$/).refine(value => !["pi", "e", "__proto__", "constructor", "prototype"].includes(value));
 const text = z.string().trim().min(1).max(240);
 const number = z.number().finite().min(-1e6).max(1e6);
 const value = z.union([number, z.string().trim().min(1).max(180)]);
-const parameter = z.object({ id, label: text, min: number, max: number, step: number.min(0.000001), initial: number, unit: text.optional(), control: z.enum(["range", "toggle", "select"]), options: z.array(z.object({ value: number, label: text }).strict()).min(2).max(20).optional() }).strict();
+const labelTranslation = englishVisualPresentationSchema("label");
+const parameter = z.object({ id, label: text, translations: labelTranslation, min: number, max: number, step: number.min(0.000001), initial: number, unit: text.optional(), control: z.enum(["range", "toggle", "select"]), options: z.array(z.object({ value: number, label: text, translations: labelTranslation }).strict()).min(2).max(20).optional() }).strict();
 const condition = z.object({ left: value, op: z.enum(["eq", "ne", "lt", "lte", "gt", "gte"]), right: value }).strict();
 const action = z.discriminatedUnion("type", [
   z.object({ type: z.literal("cycle"), parameter: id }).strict(),
   z.object({ type: z.literal("set"), parameter: id, value: number }).strict(),
   z.object({ type: z.literal("drag"), xParameter: id, yParameter: id }).strict(),
 ]);
-const common = { color: z.enum(["foreground", "primary", "muted", "success", "warning", "destructive"]).default("foreground"), fill: z.boolean().default(false), visibleWhen: condition.optional(), action: action.optional(), actionLabel: text.optional() };
+const common = { color: z.enum(["foreground", "primary", "muted", "success", "warning", "destructive"]).default("foreground"), fill: z.boolean().default(false), visibleWhen: condition.optional(), action: action.optional(), actionLabel: text.optional(), translations: englishVisualPresentationSchema("actionLabel") };
 const point = z.object({ x: value, y: value }).strict();
 const pathCommand = z.discriminatedUnion("op", [
   z.object({ op: z.literal("M"), x: value, y: value }).strict(),
@@ -27,18 +29,19 @@ const shape = z.discriminatedUnion("type", [
   z.object({ type: z.literal("rect"), x: value, y: value, width: value, height: value, ...common }).strict(),
   z.object({ type: z.literal("polygon"), points: z.array(point).min(2).max(32), closed: z.boolean().default(true), ...common }).strict(),
   z.object({ type: z.literal("path"), commands: z.array(pathCommand).min(1).max(32), ...common }).strict(),
-  z.object({ type: z.literal("text"), x: value, y: value, text, value: value.optional(), ...common }).strict(),
+  z.object({ type: z.literal("text"), x: value, y: value, text, value: value.optional(), ...common, translations: englishVisualPresentationSchema("actionLabel", "text") }).strict(),
 ]);
 
 export const interactiveSceneSchema = z.object({
   id, kind: z.literal("interactive_scene"), label: text, description: text,
+  translations: englishVisualPresentationSchema("label", "description"),
   interactive: z.literal(true).default(true),
   viewBox: z.object({ x: number, y: number, width: number.min(0.01), height: number.min(0.01) }).strict(),
   parameters: z.array(parameter).min(1).max(16),
   time: z.object({ parameter: id, rate: number.positive().max(100) }).strict().optional(),
   shapes: z.array(shape).min(1).max(100),
-  outputs: z.array(z.object({ label: text, value, unit: text.optional() }).strict()).max(20).default([]),
-  staticFallback: z.object({ type: z.literal("text"), summary: text, content: text }).strict(),
+  outputs: z.array(z.object({ label: text, value, unit: text.optional(), translations: labelTranslation }).strict()).max(20).default([]),
+  staticFallback: z.object({ type: z.literal("text"), summary: text, content: text, translations: englishVisualPresentationSchema("summary", "content") }).strict(),
 }).strict().superRefine((scene, ctx) => {
   const fail = (message: string) => ctx.addIssue({ code: "custom", message });
   const ids = scene.parameters.map(p => p.id);

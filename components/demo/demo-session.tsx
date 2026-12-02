@@ -1,4 +1,5 @@
 "use client";
+import { useTranslations } from "@/lib/i18n/client";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { emptyOverlay, overlayKey, scopedDemoReviewId, type DemoEvent, type DemoOverlay } from "@/lib/demo/session-overlay";
 import { getBrowserDemoOverlayStore } from "@/lib/demo/session-store";
@@ -11,6 +12,7 @@ import { demoGamificationChangeEvent } from "@/lib/demo/gamification";
 type Session = { scope: { courseId: string; revision: string }; reviewScope?: {setId: string; offset: number}; overlay: DemoOverlay; overlays: Readonly<Record<string, DemoOverlay>>; record: (kind: DemoEvent["kind"], id: string, grade?: number) => void; reset: () => void; generation: number; ready: boolean };
 const Context = createContext<Session | null>(null);
 export function DemoSession({ courseId, revision, scopes, reviewScope, children }: { courseId: string; revision: string; scopes: readonly { courseId: string; revision: string }[]; reviewScope?: { setId: string; offset: number }; children: ReactNode }) {
+  const t = useTranslations("marketing.demo.controls");
   const key = overlayKey(courseId, revision);
   const [overlay, setOverlay] = useState(emptyOverlay);
   const [overlays, setOverlays] = useState<Record<string, DemoOverlay>>({});
@@ -52,7 +54,7 @@ export function DemoSession({ courseId, revision, scopes, reviewScope, children 
     if (!activeScopes.some(scope => scope.courseId === courseId && scope.revision === revision)) activeScopes.push({ courseId, revision });
     for (const scope of activeScopes) {
       clearDemoTryoutCompletions(scope.courseId);
-      void resetDemoCommunity(scope).catch(() => toast.error("Data jadwal belum dapat dihapus. Periksa penyimpanan browser, lalu coba lagi."));
+      void resetDemoCommunity(scope).catch(() => toast.error(t("resetScheduleFailed")));
     }
     try {
       const owned = ["zyx-demo-quiz-result:v2:", "zyx-demo-profile:", "zyx-demo-gamification:", "zyx-demo-discussions:", "zyx-demo-flashcards:", "zyx-quiz-answers-demo:", "zyx-quiz-flags-demo:", "zyx-quiz-timer-deadline-demo:"];

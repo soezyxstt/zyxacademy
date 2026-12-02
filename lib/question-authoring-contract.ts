@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { questionEnglishSchema } from "@/lib/asesmen/english";
 
 export const questionTypeSchema = z.enum(["multiple_choice", "multiple_choices", "short_answer", "essay"]);
 export const difficultySchema = z.enum(["easy", "medium", "hard"]);
@@ -32,6 +33,7 @@ export const questionAuthoringQuestionSchema = z.object({
   correctIndices: z.array(z.number().int().min(0)).default([]),
   acceptableAnswers: z.array(z.string()).default([]),
   explanation: z.string().default(""),
+  english: questionEnglishSchema,
 });
 
 export const questionAuthoringInputSchema = questionAuthoringQuestionSchema.extend({

@@ -463,7 +463,7 @@ export function AcademicSchedulesDashboard({ initialData, initialWeekOffset = 0 
     try {
       const result = await adminBatchGenerateMeet();
       if (result.success) {
-        toast.success(`Otomasi selesai: ${result.count} tautan Google Meet baru dibuat`);
+        toast.success(translate("academicScheduleUI.automationSuccess", { count: result.count ?? 0 }));
         router.refresh();
       } else toast.error(translate("academicScheduleUI.automationFailure"));
     } catch {

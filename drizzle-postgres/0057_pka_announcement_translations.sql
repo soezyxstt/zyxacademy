@@ -1,0 +1,1 @@
+ALTER TABLE "pka_announcements" ADD COLUMN "translations" jsonb;

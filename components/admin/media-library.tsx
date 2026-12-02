@@ -3,7 +3,7 @@
 import { MediaItemsSkeleton } from "@/components/admin/content-loading-skeletons";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
 import {
   ChevronDown,
@@ -215,6 +215,7 @@ function FolderTreeItem({
 }
 
 export function MediaLibrary() {
+  const locale = useLocale();
   const t = useTranslations("adminMedia");
   const tRef = useRef(t);
   tRef.current = t;
@@ -383,7 +384,7 @@ export function MediaLibrary() {
     const files = Array.from(fileList);
     if (!files.length) return;
     if (files.some((f) => f.size > MEDIA_MAX_UPLOAD_BYTES)) {
-      toast.error(t("media.uploadTooLarge", { size: formatBytes(MEDIA_MAX_UPLOAD_BYTES) }));
+      toast.error(t("media.uploadTooLarge", { size: formatBytes(MEDIA_MAX_UPLOAD_BYTES, locale) }));
       return;
     }
     setUploading(true);
@@ -872,7 +873,7 @@ export function MediaLibrary() {
           <span className="min-w-0">
             <span className="block text-body-sm font-medium text-foreground">{t("media.uploadFiles")}</span>
             <span className="block text-body-xs text-muted-foreground">
-              {t("media.fileTypes", { size: formatBytes(MEDIA_MAX_UPLOAD_BYTES) })}
+              {t("media.fileTypes", { size: formatBytes(MEDIA_MAX_UPLOAD_BYTES, locale) })}
             </span>
           </span>
         </>
@@ -980,7 +981,7 @@ export function MediaLibrary() {
             >
               <p className="line-clamp-2 text-body-sm font-medium leading-snug text-foreground">{item.file.name}</p>
               <p className="text-muted-foreground mt-1 text-body-xs">
-                {formatBytes(item.file.size)} · {t(`media.kind.${item.file.kind}`)}
+                {formatBytes(item.file.size, locale)} · {t(`media.kind.${item.file.kind}`)}
               </p>
             </button>
           </div>
@@ -1056,7 +1057,7 @@ export function MediaLibrary() {
                 <div className="min-w-0 flex-1">
                   <p className="wrap-anywhere text-body-sm font-medium text-foreground">{file.name}</p>
                   <p className="text-body-xs tabular-nums text-muted-foreground">
-                    {formatBytes(file.size)} · {new Date(file.lastModified).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                    {formatBytes(file.size, locale)} · {new Date(file.lastModified).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}
                   </p>
                 </div>
               </button>
@@ -1174,10 +1175,10 @@ export function MediaLibrary() {
                   </button>
                 </td>
                 <td className="text-muted-foreground px-4 py-2 align-middle whitespace-nowrap">
-                  {formatBytes(file.size)}
+                  {formatBytes(file.size, locale)}
                 </td>
                 <td className="text-muted-foreground px-4 py-2 align-middle whitespace-nowrap">
-                  {new Date(file.lastModified).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                  {new Date(file.lastModified).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}
                 </td>
                 <td className="px-3 py-2 align-middle">
                   <ItemMenu

@@ -44,8 +44,9 @@ import { buildFormSteps, formFileSizeLimitMb, formQuestionNumbers, formScaleValu
 import { formFileAccept, type FormFileMime } from "@/lib/forms/file-types";
 import { PageOrnaments } from "@/components/ui/page-ornaments";
 import { customFormMessage, type FormClosure } from "@/lib/forms/response-policy";
-import { useFormatter } from "next-intl";
+import { useFormatter, useLocale } from "next-intl";
 import { useTranslations } from "@/lib/i18n/client";
+import { formChoiceLabel } from "@/packages/forms/labels";
 
 interface QuestionItem {
   title: string;
@@ -54,6 +55,7 @@ interface QuestionItem {
   type: string;
   required?: boolean;
   options?: string[];
+  optionLabels?: Record<string, string>;
   otherOption?: { enabled: boolean; label: string };
   scaleLow?: number;
   scaleHigh?: number;
@@ -61,6 +63,8 @@ interface QuestionItem {
   scaleHighLabel?: string;
   gridRows?: string[];
   gridColumns?: string[];
+  gridRowLabels?: Record<string, string>;
+  gridColumnLabels?: Record<string, string>;
   maxFileSizeMb?: number;
   allowedFileTypes?: FormFileMime[];
 }
@@ -71,7 +75,7 @@ interface FormPayload {
   id: string;
   slug: string;
   title: string;
-  description?: string;
+  description?: string | null;
   category: string;
   questions: QuestionItem[];
   settings?: {
@@ -105,6 +109,7 @@ export function PublicFormViewer({
   initialStepIndex?: number;
 }) {
   const t = useTranslations("publicForms");
+  const locale = useLocale();
   const format = useFormatter();
   const tRef = useRef(t);
   tRef.current = t;
@@ -149,6 +154,7 @@ export function PublicFormViewer({
   const [zoomImageUri, setZoomImageUri] = useState<{ url: string; title: string } | null>(null);
 
   const [isClosed, setIsClosed] = useState(false);
+  const [formRefresh, setFormRefresh] = useState(0);
   const [closure, setClosure] = useState<FormClosure | null>(null);
   const [closedReason, setClosedReason] = useState<string | null>(null);
   const [loginRequired, setLoginRequired] = useState(false);
@@ -193,29 +199,28 @@ export function PublicFormViewer({
     }
   }, [isFlowing]);
 
-  const fetchForm = useCallback(async () => {
+  const fetchForm = useCallback(async (signal: AbortSignal) => {
     if (!idOrSlug) return;
-    setLoading(true);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/forms/${encodeURIComponent(idOrSlug)}${shortEntry ? "?entry=short" : ""}`);
+      const query = new URLSearchParams({ locale, ...(shortEntry ? { entry: "short" } : {}) });
+      const res = await fetch(`/api/forms/${encodeURIComponent(idOrSlug)}?${query}`, { signal });
       const data = await res.json();
+      if (signal.aborted) return;
       if (data.form) {
         setForm(data.form);
-        if (data.isClosed) {
-          setIsClosed(true);
-          setClosure(data.closure ?? null);
-          setClosedReason(data.closedReason || tRef.current("publicForm.closedDescription"));
-        }
+        setIsClosed(data.isClosed === true);
+        setClosure(data.closure ?? null);
+        setClosedReason(data.isClosed ? data.closedReason || tRef.current("publicForm.closedDescription") : null);
       } else {
         setErrorMsg(tRef.current("publicForm.notFoundDescription"));
       }
     } catch {
-      setErrorMsg(tRef.current("publicForm.loadError"));
+      if (!signal.aborted) setErrorMsg(tRef.current("publicForm.loadError"));
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  }, [idOrSlug, shortEntry]);
+  }, [idOrSlug, shortEntry, locale]);
 
   useEffect(() => {
     if (isPreview && previewForm) {
@@ -224,8 +229,10 @@ export function PublicFormViewer({
       setErrorMsg(null);
       return;
     }
-    fetchForm();
-  }, [isPreview, previewForm, fetchForm]);
+    const controller = new AbortController();
+    void fetchForm(controller.signal);
+    return () => controller.abort();
+  }, [isPreview, previewForm, fetchForm, formRefresh]);
 
   const collectEmail = form?.settings?.collectEmail || "none";
 
@@ -323,7 +330,7 @@ export function PublicFormViewer({
     if (uploadInFlightRef.current) return;
     const maxSizeMb = formFileSizeLimitMb(form?.questions[qIdx]?.maxFileSizeMb);
     if (file.size > maxSizeMb * 1024 * 1024) {
-      toast.error(`Maksimal ${maxSizeMb} MB per berkas.`);
+      toast.error(t("publicForm.fileTooLarge", { maxSize: maxSizeMb }));
       return;
     }
     const saveUploadPreview = (storageUrl?: string) => {
@@ -364,9 +371,15 @@ export function PublicFormViewer({
         if (!mounted.current) return;
         saveUploadPreview(data.url);
         toast.success(t("publicForm.uploadSuccess"));
+      } else if (res.status === 401) {
+        setLoginRequired(true);
+      } else if (res.status === 415) {
+        toast.error(t("publicForm.fileInvalidFormat"));
+      } else if (res.status === 403 && data.code === "FORM_CLOSED") {
+        setIsClosed(true);
+        setFormRefresh((version) => version + 1);
       } else {
-        if (res.status === 401) setLoginRequired(true);
-        toast.error(data.error || t("publicForm.uploadFailed"));
+        toast.error(t("publicForm.uploadFailed"));
       }
     } catch {
       toast.error(t("publicForm.uploadError"));
@@ -831,7 +844,7 @@ export function PublicFormViewer({
             {form.title}
           </span>
           <div className="flex items-center gap-2 shrink-0">
-            {currentStep?.kind === "page" && <span>Bagian {stepIndex + 1} / {steps.length}</span>}
+            {currentStep?.kind === "page" && <span>{t("publicForm.sectionProgress", { current: stepIndex + 1, total: steps.length })}</span>}
             {currentStep?.kind === "question" && (
               <span className="font-mono text-body-xs text-muted-foreground">
                 {questionNumberMap.get(currentStep.questionIndex) || 1} / {totalQuestions}
@@ -1238,7 +1251,7 @@ export function PublicFormViewer({
                                   {letter}
                                 </span>
                                 <span className="min-w-0 wrap-anywhere text-body-sm font-medium">
-                                  <MathText as="span">{opt}</MathText>
+                                  <MathText as="span">{formChoiceLabel(opt, q.optionLabels)}</MathText>
                                 </span>
                               </div>
                               {isSelected && <Check className="size-4 shrink-0 text-foreground" aria-hidden />}
@@ -1314,7 +1327,7 @@ export function PublicFormViewer({
                                     {letter}
                                   </span>
                                   <span className="min-w-0 wrap-anywhere text-body-sm font-medium">
-                                    <MathText as="span">{opt}</MathText>
+                                    <MathText as="span">{formChoiceLabel(opt, q.optionLabels)}</MathText>
                                   </span>
                                 </div>
                                 <div
@@ -1420,7 +1433,7 @@ export function PublicFormViewer({
                           <SelectContent className="max-h-56">
                             {(q.options || []).map((opt, oIdx) => (
                               <SelectItem key={oIdx} value={opt} className="text-body-sm py-2.5">
-                                {opt}
+                                {formChoiceLabel(opt, q.optionLabels)}
                               </SelectItem>
                             ))}
                             {q.otherOption?.enabled && (
@@ -1451,7 +1464,7 @@ export function PublicFormViewer({
                     {/* 6. FILE_UPLOAD (Modern Dropzone) */}
                     {q.type === "FILE_UPLOAD" && (
                       <div className="space-y-2">
-                        <p className="text-body-xs text-muted-foreground">Maksimal {formFileSizeLimitMb(q.maxFileSizeMb)} MB per berkas</p>
+                        <p className="text-body-xs text-muted-foreground">{t("publicForm.fileMaximum", { maxSize: formFileSizeLimitMb(q.maxFileSizeMb) })}</p>
                         {!answerVal ? (
                           <label className="flex min-h-12 cursor-pointer items-center justify-center rounded-lg border border-dashed border-input p-(--compact-gap) text-center transition-colors hover:bg-muted/40 focus-within:ring-2 focus-within:ring-ring">
                             <input
@@ -1597,7 +1610,7 @@ export function PublicFormViewer({
                               <th scope="col" className="w-1/3 px-2 py-2">{t("publicForm.gridCriteria")}</th>
                               {(q.gridColumns || []).map((col, cIdx) => (
                                 <th scope="col" key={cIdx} className="px-2 py-2 text-center font-semibold text-foreground">
-                                  {col}
+                                  {formChoiceLabel(col, q.gridColumnLabels)}
                                 </th>
                               ))}
                             </tr>
@@ -1609,7 +1622,7 @@ export function PublicFormViewer({
 
                               return (
                                 <tr key={rIdx} className="hover:bg-muted/20">
-                                  <th scope="row" className="px-2 py-2 font-semibold text-foreground">{rowName}</th>
+                                  <th scope="row" className="px-2 py-2 font-semibold text-foreground">{formChoiceLabel(rowName, q.gridRowLabels)}</th>
                                   {(q.gridColumns || []).map((colName, cIdx) => {
                                     const isChecked = q.type === "GRID_CHECKBOX"
                                       ? Array.isArray(rowAns) && rowAns.includes(colName)
@@ -1621,7 +1634,7 @@ export function PublicFormViewer({
                                           type="button"
                                           variant="outline"
                                           size="icon-sm"
-                                          aria-label={`${rowName}, ${colName}`}
+                                          aria-label={`${formChoiceLabel(rowName, q.gridRowLabels)}, ${formChoiceLabel(colName, q.gridColumnLabels)}`}
                                           aria-pressed={isChecked}
                                           onClick={() => handleGridChoice(qIdx, rowName, colName, q.type === "GRID_CHECKBOX")}
                                           className="mx-auto aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"

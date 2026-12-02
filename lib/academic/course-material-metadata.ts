@@ -5,7 +5,7 @@ import { recordOfflineChange } from "@/lib/offline/server-events";
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Pdf = typeof courseMaterials.$inferSelect;
-type Metadata = Pick<Pdf, "title"> & Partial<Pick<Pdf, "type" | "subcategory" | "year" | "chapterIds">>;
+type Metadata = Pick<Pdf, "title"> & Partial<Pick<Pdf, "type" | "subcategory" | "year" | "chapterIds" | "translations">>;
 
 export async function writeCourseMaterialMetadata(tx: Transaction, id: string, courseId: string, metadata: Metadata, projectionCourseIds?: readonly string[]) {
   const now = new Date();

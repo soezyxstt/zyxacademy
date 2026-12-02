@@ -135,7 +135,7 @@ export function createOfflineSyncController(options: {
   const publishCourseQuery = async (courseId: string, course?: { id: string; title: string }, verifiedAt = now()) => {
     const client = options.queryClient;
     if (!client) return;
-    const key = queryKeys.student.course(options.scope.userId, courseId);
+    const key = queryKeys.student.course(options.scope.userId, courseId, options.scope.locale);
     const previous = client.getQueryData<{ id: string; title: string } | null>(key);
     if ((!course && previous === null) || (course && previous?.id === course.id && previous.title === course.title)) return;
     await client.cancelQueries({ queryKey: key, exact: true });
@@ -316,7 +316,7 @@ export function createOfflineSyncController(options: {
     // The server bounds each course lease by both session and enrollment expiry.
     value!.accessValidUntil = response.leaseExpiresAt;
     if (options.queryClient) {
-      const key = queryKeys.student.enrollments(options.scope.userId);
+      const key = queryKeys.student.enrollments(options.scope.userId, options.scope.locale);
       const data = response.enrollments.map(({ id, title }) => ({ id, title }));
       const previous = options.queryClient.getQueryData<typeof data>(key);
       if (previous?.length !== data.length || previous.some((item, index) => item.id !== data[index]?.id || item.title !== data[index]?.title)) {

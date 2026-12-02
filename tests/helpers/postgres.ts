@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFile
 import { resolve } from "node:path";
 import * as schema from "../../db/schema";
 import * as extras from "../../db/schedule-extras";
+import type { AppDatabase } from "../../lib/db";
 import { parsePostgresNumber } from "../../lib/db/postgres-result";
 
 let template: Promise<Blob> | undefined;
@@ -105,4 +106,18 @@ export async function createPostgresTestDb() {
   await preparePostgresTestDb();
   const client = await PGlite.create({ loadDataDir: await template, parsers: { 20: parsePostgresNumber, 1700: parsePostgresNumber } });
   return { client, testDb: drizzle(client, { schema: { ...schema, ...extras } }) };
+}
+
+type FixtureDatabase = Awaited<ReturnType<typeof createPostgresTestDb>>["testDb"];
+type FixtureTransaction = Parameters<Parameters<FixtureDatabase["transaction"]>[0]>[0];
+type AppTransaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
+
+/** Adapt the fixture for application queries that consume only the returned PostgreSQL rows. */
+export function asAppTestExecutor(testDb: FixtureDatabase): Pick<AppDatabase, "execute"> {
+  return testDb as unknown as Pick<AppDatabase, "execute">;
+}
+
+/** Pass a real fixture transaction to application code that uses Drizzle's shared PostgreSQL builders. */
+export function asAppTestTransaction(tx: FixtureTransaction): AppTransaction {
+  return tx as unknown as AppTransaction;
 }

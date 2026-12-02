@@ -12,6 +12,7 @@ import { storage } from "@/lib/storage";
 import { BADGE_THRESHOLDS } from "@/lib/gamification/catalog";
 import { profileBadgeFamilies } from "@/lib/gamification/profile-badges";
 import { loadCatalog } from "@/lib/i18n/catalogs";
+import { studyMarkdown, studyText, type StudyTranslations } from "@/lib/study/presentation";
 import { OfflineHttpError, assertOfflineActorCurrent, offlineIdentity, type OfflineActor } from "./server-auth";
 import { currentOfflineCursor, readOfflineChanges, readOfflinePolicy } from "./server-events";
 import { OFFLINE_REPRESENTATION_VERSION, offlineResourceKey, type OfflineAchievementCatalog, type OfflineAsset, type OfflineCourseAccess, type OfflineCourseOutline, type OfflineEnrollment, type OfflineManifestResponse, type OfflinePolicy, type OfflineResourceDescriptor, type OfflineResourceEnvelope, type OfflineResourceKind, type OfflineTextMaterial, type OfflineVideoCatalog } from "./sync-contract";
@@ -32,7 +33,7 @@ export function offlineLeaseExpiresAt(actor: Pick<OfflineActor, "sessionExpiresA
 }
 
 export async function offlineEnrollments(actor: OfflineActor): Promise<{ records: StudentEnrollmentRecord[]; summaries: OfflineEnrollment[] }> {
-  const records = await listStudentEnrollments(actor.accountId);
+  const records = await listStudentEnrollments(actor.accountId, undefined, undefined, actor.locale);
   return { records, summaries: records.map(row => ({ id: row.id, title: row.title, expiresAt: row.expiresAt?.getTime() ?? null })) };
 }
 
@@ -46,24 +47,45 @@ export async function offlineCourseAccess(actor: OfflineActor, courseId: string,
   return { access, publicAccess: { courseId, allowed: access.hasCourseAccess, fullContent: access.hasFullContentAccess, chapterIds, leaseExpiresAt } };
 }
 
-type MaterialRow = { id: string; title: string; version: number; generationHash: string; updatedAt: Date; babId: string | null; contentMarkdown?: string; contentDigest?: string; structureStatus?: string };
+type MaterialRow = { id: string; title: string; version: number; generationHash: string; updatedAt: Date; babId: string | null; contentMarkdown?: string; contentDigest?: string; localizedDigest?: string | null; structureStatus?: string };
 function materialDescriptor(kind: "article" | "diktat", row: MaterialRow, courseId: string, actor: OfflineActor, courseTitle: string, chapterTitle: string | null, chapterNumber: number | null, chapterIds: string[]): OfflineResourceDescriptor {
-  return { key: offlineResourceKey(kind, row.id, courseId), kind, id: row.id, courseId, chapterIds, title: row.title, revision: offlineRevision({ representation: OFFLINE_REPRESENTATION_VERSION, locale: actor.locale, kind, id: row.id, version: row.version, hash: row.generationHash, contentDigest: row.contentDigest, updatedAt: row.updatedAt, structureStatus: row.structureStatus, title: row.title, courseTitle, chapterTitle, chapterNumber, chapterIds }), updatedAt: row.updatedAt.getTime(), estimatedBytes: row.contentMarkdown ? Buffer.byteLength(row.contentMarkdown, "utf8") : 0 };
+  const revision = offlineRevision({
+    representation: OFFLINE_REPRESENTATION_VERSION,
+    locale: actor.locale,
+    kind,
+    id: row.id,
+    version: row.version,
+    hash: row.generationHash,
+    contentDigest: row.contentDigest,
+    localizedDigest: actor.locale === "en" ? row.localizedDigest ?? null : undefined,
+    updatedAt: row.updatedAt,
+    structureStatus: row.structureStatus,
+    title: row.title,
+    courseTitle,
+    chapterTitle,
+    chapterNumber,
+    chapterIds,
+  });
+  return {
+    key: offlineResourceKey(kind, row.id, courseId), kind, id: row.id, courseId, chapterIds, title: row.title, revision,
+    updatedAt: row.updatedAt.getTime(), estimatedBytes: row.contentMarkdown ? Buffer.byteLength(row.contentMarkdown, "utf8") : 0,
+  };
 }
 
 async function courseManifestData(actor: OfflineActor, courseId: string, policy: OfflinePolicy) {
   const { access, publicAccess } = await offlineCourseAccess(actor, courseId, policy);
   if (!publicAccess.allowed) throw new OfflineHttpError(403, "OFFLINE_COURSE_ACCESS_DENIED");
-  const course = await resolveStudentCourse(courseId);
+  const course = await resolveStudentCourse(courseId, actor.locale);
   if (!course) throw new OfflineHttpError(404, "OFFLINE_COURSE_NOT_FOUND");
-  const chapterRows = course.canonicalId
-    ? await db.select({ id: bab.id, title: bab.title, orderIndex: bab.orderIndex, legacyId: bab.legacyChapterId }).from(bab).where(and(eq(bab.mataKuliahId, course.canonicalId), eq(bab.status, "active"))).orderBy(asc(bab.orderIndex))
-    : await db.select({ id: chapters.id, title: chapters.title, orderIndex: chapters.orderIndex }).from(chapters).where(eq(chapters.courseId, course.legacyId ?? course.id)).orderBy(asc(chapters.orderIndex));
+  const rawChapters = course.canonicalId
+    ? await db.select({ id: bab.id, title: bab.title, translations: bab.translations, orderIndex: bab.orderIndex, legacyId: bab.legacyChapterId }).from(bab).where(and(eq(bab.mataKuliahId, course.canonicalId), eq(bab.status, "active"))).orderBy(asc(bab.orderIndex))
+    : await db.select({ id: chapters.id, title: chapters.title, translations: chapters.translations, orderIndex: chapters.orderIndex }).from(chapters).where(eq(chapters.courseId, course.legacyId ?? course.id)).orderBy(asc(chapters.orderIndex));
+  const chapterRows = rawChapters.map(({ translations, ...chapter }) => ({ ...chapter, title: studyText(actor.locale, chapter.title, translations, "title") }));
   const chapterMap = new Map(chapterRows.map(row => [row.id, row]));
   const scopesFor = (chapterId: string | null) => { const chapter = chapterId ? chapterMap.get(chapterId) : null; return [chapterId, chapter && "legacyId" in chapter ? chapter.legacyId : null].filter((id): id is string => typeof id === "string"); };
   const [articles, diktats] = course.canonicalId ? await Promise.all([
-    db.select({ id: artikel.id, title: artikel.title, version: artikel.version, generationHash: artikel.generationHash, contentDigest: sql<string>`encode(sha256(convert_to(${artikel.contentMarkdown}, 'UTF8')), 'hex')`, updatedAt: artikel.updatedAt, babId: artikel.babId, examScope: artikel.examScope, structureStatus: artikel.structureStatus }).from(artikel).where(and(eq(artikel.mataKuliahId, course.canonicalId), eq(artikel.status, "published"))).orderBy(asc(artikel.title)),
-    db.select({ id: diktatMateri.id, title: diktatMateri.title, version: diktatMateri.version, generationHash: diktatMateri.generationHash, contentDigest: sql<string>`encode(sha256(convert_to(${diktatMateri.contentMarkdown}, 'UTF8')), 'hex')`, updatedAt: diktatMateri.updatedAt, babId: diktatMateri.babId, examScope: diktatMateri.examScope }).from(diktatMateri).where(and(eq(diktatMateri.mataKuliahId, course.canonicalId), eq(diktatMateri.status, "published"))).orderBy(asc(diktatMateri.title)),
+    db.select({ id: artikel.id, title: artikel.title, englishTitle: sql<string | null>`${artikel.translations}->'en'->>'title'`, localizedDigest: sql<string | null>`encode(sha256(convert_to((${artikel.translations}->'en')::text, 'UTF8')), 'hex')`, version: artikel.version, generationHash: artikel.generationHash, contentDigest: sql<string>`encode(sha256(convert_to(${artikel.contentMarkdown}, 'UTF8')), 'hex')`, updatedAt: artikel.updatedAt, babId: artikel.babId, examScope: artikel.examScope, structureStatus: artikel.structureStatus }).from(artikel).where(and(eq(artikel.mataKuliahId, course.canonicalId), eq(artikel.status, "published"))).orderBy(asc(artikel.title)),
+    db.select({ id: diktatMateri.id, title: diktatMateri.title, englishTitle: sql<string | null>`${diktatMateri.translations}->'en'->>'title'`, localizedDigest: sql<string | null>`encode(sha256(convert_to((${diktatMateri.translations}->'en')::text, 'UTF8')), 'hex')`, version: diktatMateri.version, generationHash: diktatMateri.generationHash, contentDigest: sql<string>`encode(sha256(convert_to(${diktatMateri.contentMarkdown}, 'UTF8')), 'hex')`, updatedAt: diktatMateri.updatedAt, babId: diktatMateri.babId, examScope: diktatMateri.examScope }).from(diktatMateri).where(and(eq(diktatMateri.mataKuliahId, course.canonicalId), eq(diktatMateri.status, "published"))).orderBy(asc(diktatMateri.title)),
   ]) : [[], []];
   const materialRows = [...articles.map(row => ({ kind: "article" as const, row })), ...diktats.map(row => ({ kind: "diktat" as const, row }))];
   const resources = materialRows
@@ -73,7 +95,7 @@ async function courseManifestData(actor: OfflineActor, courseId: string, policy:
       (!row.examScope || chapterIds.every((chapterId) => chapterMap.has(chapterId))) &&
       canAccessCourseContent(access, kind, chapterIds),
     )
-    .map(({ kind, row, chapterIds }) => materialDescriptor(kind, row, courseId, actor, course.title, row.babId ? chapterMap.get(row.babId)?.title ?? null : null, row.babId ? chapterMap.get(row.babId)?.orderIndex ?? null : null, chapterIds));
+    .map(({ kind, row, chapterIds }) => materialDescriptor(kind, { ...row, title: actor.locale === "en" && row.englishTitle?.trim() ? row.englishTitle : row.title }, courseId, actor, course.title, row.babId ? chapterMap.get(row.babId)?.title ?? null : null, row.babId ? chapterMap.get(row.babId)?.orderIndex ?? null : null, chapterIds));
   const versions = new Map(materialRows.map(({ kind, row }) => [offlineResourceKey(kind, row.id, courseId), row.version]));
   return { access, publicAccess, course, chapterRows, resources, versions };
 }
@@ -117,9 +139,11 @@ export async function offlineUnchangedMaterial(actor: OfflineActor, kind: Offlin
   return etag === `"${resource.revision}"` ? { resource, cursor: manifest.cursor, validatedAt: manifest.serverTime, leaseExpiresAt: manifest.leaseExpiresAt } : null;
 }
 
-function readLegacyArticle(row: MaterialRow & { contentMarkdown: string }, courseId: string, courseTitle: string): PublicArticleReadModel {
+function readLegacyArticle(row: MaterialRow & { contentMarkdown: string; translations?: StudyTranslations<"title" | "contentMarkdown"> | null }, courseId: string, courseTitle: string, locale: OfflineActor["locale"]): PublicArticleReadModel {
   if (hasLegacyPrivateFormativeEnvelope(row.contentMarkdown)) throw new OfflineHttpError(409, "OFFLINE_MATERIAL_NOT_READY");
-  return { id: row.id, courseId, title: row.title, slug: row.id, chapterId: row.babId, courseTitle, chapterTitle: null, chapterNumber: null, version: row.version, totalEstimatedReadingMinutes: 0, sections: [{ id: `${row.id}:offline`, slug: "reading", title: row.title, sectionNumber: "", sectionKind: "topic", learningObjective: "", estimatedReadingMinutes: 0, orderIndex: 0, parentSectionId: null, blocks: [{ id: `${row.id}:text`, blockKey: `${row.id}:text`, blockType: "explanation", title: null, orderIndex: 0, content: row.contentMarkdown }] }] };
+  const title = studyText(locale, row.title, row.translations, "title");
+  const content = studyMarkdown(locale, row.contentMarkdown, row.translations, "contentMarkdown");
+  return { id: row.id, courseId, title, slug: row.id, chapterId: row.babId, courseTitle, chapterTitle: null, chapterNumber: null, version: row.version, totalEstimatedReadingMinutes: 0, sections: [{ id: `${row.id}:offline`, slug: "reading", title, sectionNumber: "", sectionKind: "topic", learningObjective: "", estimatedReadingMinutes: 0, orderIndex: 0, parentSectionId: null, blocks: [{ id: `${row.id}:text`, blockKey: `${row.id}:text`, blockType: "explanation", title: null, orderIndex: 0, content }] }] };
 }
 
 async function achievementCatalog(actor: OfflineActor): Promise<OfflineAchievementCatalog> {
@@ -187,18 +211,18 @@ export async function buildOfflineResource(actor: OfflineActor, kind: OfflineRes
       if (!selected) throw new OfflineHttpError(404, "OFFLINE_MATERIAL_UNAVAILABLE");
       descriptor = selected;
       if (kind === "article") {
-        const article = await getCanonicalPublishedArticle(courseId, id, actor.accountId, undefined, { includeProgress: false });
+        const article = await getCanonicalPublishedArticle(courseId, id, actor.accountId, undefined, { includeProgress: false, locale: actor.locale });
         if (article) { const { progress: _progress, ...content } = article; data = content; }
         else {
           const [row] = await db.select().from(artikel).where(and(eq(artikel.id, id), eq(artikel.mataKuliahId, manifest.course.canonicalId!), eq(artikel.status, "published"))).limit(1);
           if (!row || row.structureStatus === "structured") throw new OfflineHttpError(409, "OFFLINE_MATERIAL_CHANGED");
-          data = readLegacyArticle(row, courseId, manifest.course.title);
+          data = readLegacyArticle(row, courseId, manifest.course.title, actor.locale);
         }
       } else {
         const [row] = await db.select().from(diktatMateri).where(and(eq(diktatMateri.id, id), eq(diktatMateri.mataKuliahId, manifest.course.canonicalId!), eq(diktatMateri.status, "published"))).limit(1);
         if (!row) throw new OfflineHttpError(404, "OFFLINE_MATERIAL_UNAVAILABLE");
-        const body = await (await import("@/lib/materials/published-diktat-web")).publishedDiktatWebMarkdown(row, { id: manifest.course.canonicalId!, legacyCourseId: manifest.course.legacyId });
-        data = { id, courseId, title: row.title, body, docCategory: "diktat", kind: "article", contentVersion: row.version } satisfies OfflineTextMaterial;
+        const body = await (await import("@/lib/materials/published-diktat-web")).publishedDiktatWebMarkdown(row, { id: manifest.course.canonicalId!, legacyCourseId: manifest.course.legacyId }, undefined, actor.locale);
+        data = { id, courseId, title: descriptor.title, body, docCategory: "diktat", kind: "article", contentVersion: row.version } satisfies OfflineTextMaterial;
       }
       // A publication racing the multi-query read must never create a mixed-version package.
       const current = await courseManifestData(actor, courseId, policy);

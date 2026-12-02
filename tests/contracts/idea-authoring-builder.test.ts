@@ -45,6 +45,29 @@ test("source bytes, CRLF checksum and UTF-16 quote offsets remain exact", () => 
   expect(provenance.startOffset).toBe(canonicalText.indexOf("Pangkat"));
 });
 
+test("typed bilingual drafts preserve canonical hashes and exact Source Pack evidence", () => {
+  const { input, context } = ideaDraftFixture();
+  input.ideas[0].difficultyMetadata = { level: "introductory", rationale: "Menggunakan perkalian dasar." };
+  const original = built(input, context);
+  input.ideas[0].translations = { en: { canonicalStatement: "An exponent describes repeated multiplication." } };
+  input.ideas[0].difficultyMetadata.translations = { en: { rationale: "Uses basic multiplication." } };
+  input.learningSections[0].translations = { en: { title: "Exponents" } };
+  const bilingual = built(input, context);
+  expect(bilingual.bundle.canonicalChecksum).not.toBe(original.bundle.canonicalChecksum);
+  expect(bilingual.bundle.entities.ideas[0]).toMatchObject({
+    id: original.bundle.entities.ideas[0].id,
+    semanticHash: original.bundle.entities.ideas[0].semanticHash,
+    generationHash: original.bundle.entities.ideas[0].generationHash,
+    translations: input.ideas[0].translations,
+    difficultyMetadata: input.ideas[0].difficultyMetadata,
+  });
+  expect(bilingual.bundle.entities.learningSections[0].translations).toEqual(input.learningSections[0].translations);
+  expect(bilingual.bundle.entities.provenance).toEqual(original.bundle.entities.provenance);
+  expect(validateIdeaBundleZip(bilingual.bytes).success).toBe(true);
+  input.ideas[0].translations.en.canonicalStatement += " It equals $0$.";
+  expect(codes(input, context)).toContain("BUNDLE_ENTITY_INVALID");
+});
+
 test("ambiguous quotes require an explicit exact offset and never choose a match silently", () => {
   const { input, context } = ideaDraftFixture([{ id: "lesson", units: ["Rumus sama. Cek tanda. Rumus sama."] }]);
   input.ideas[0].sourceRefs[0].quote = "Rumus sama.";

@@ -1,4 +1,16 @@
 {
+  "englishContent": {
+    "title": "English title",
+    "description": "English description",
+    "body": "English content",
+    "front": "English front",
+    "back": "English back",
+    "explanation": "English explanation",
+    "edit": "English translation",
+    "save": "Save translation",
+    "saved": "Translation saved",
+    "invalid": "Check the translation and keep the original links and assets."
+  },
   "common": {
     "cancel": "Cancel",
     "save": "Save",
@@ -59,7 +71,20 @@
     "errors": {
       "create": "Could not add the course.",
       "update": "Could not update the course.",
-      "delete": "Could not delete the course."
+      "delete": "Could not delete the course.",
+      "lockedMetadata": "This course’s category and description are locked.",
+      "invalidCategory": "Choose a valid category from the list.",
+      "alreadyExists": "This course ID already exists."
+    },
+    "pricing": {
+      "label": "Access category",
+      "free": "Free",
+      "limited_time_free": "Free for a limited time",
+      "premium": "Premium",
+      "start": "Starts (WIB)",
+      "end": "Ends (WIB)",
+      "invalidDates": "Enter valid start and end times in WIB. The end must be after the start.",
+      "invalidAccess": "Choose a valid access category. For limited-time free access, the end must be after the start."
     }
   },
   "courseDetail": {
@@ -139,7 +164,8 @@
       "pageNumber": "Page {page}",
       "deleteTitle": "Delete question",
       "deleteDescription": "Are you sure you want to delete this question? This cannot be undone.",
-      "deleting": "Deleting..."
+      "deleting": "Deleting...",
+      "questionIndex": "Question {number, number}"
     },
     "flashcards": {
       "errors": {
@@ -220,7 +246,12 @@
       "explanationPlaceholder": "Example: Use L'Hôpital's rule or a Taylor series.",
       "deleteSetDescription": "Delete set “{title}”? All cards in this set will also be deleted.",
       "deleteCardDescription": "Delete this flashcard? This cannot be undone.",
-      "confirmDelete": "Yes, delete"
+      "confirmDelete": "Yes, delete",
+      "setCardCount": "{count, plural, one {# card} other {# cards}}",
+      "updated": "Updated <time></time>",
+      "noCards": "No cards yet",
+      "addFirstCard": "Add the first card",
+      "explanationLabel": "Explanation:"
     },
     "settings": {
       "errors": {
@@ -885,7 +916,10 @@
       },
       "unsupportedExtension": "Unsupported file extension",
       "fileTooLarge": "Exceeds the 50 MB limit",
-      "batchLimit": "Exceeds the limit of {count} documents per batch"
+      "batchLimit": "Exceeds the limit of {count} documents per batch",
+      "sourceName": "Original: {name}",
+      "duplicateInBatch": "Duplicate in batch",
+      "calculatingChecksum": "Calculating checksum..."
     },
     "previewBar": {
       "backToDocuments": "Documents",
@@ -895,9 +929,39 @@
       "delete": "Delete",
       "deleteTitle": "Delete PDF document",
       "deleteDescription": "Document {title} will be deleted from this course."
+    },
+    "legacy": {
+      "uploadPdf": "Upload PDF",
+      "filenameFormat": "Zyx filename format",
+      "automaticFilename": "Filenames are generated automatically.",
+      "titleExample": "Example: Lecture slides, session 1",
+      "pdfFile": "PDF file",
+      "standardFilename": "Standard filename",
+      "resetFilename": "Reset filename",
+      "placeholderFilename": "standard_filename.pdf",
+      "filenameHelp": "The filename includes the course code, chapter, category, description, role, and year. You can edit it before uploading.",
+      "missingChapters": "Add a chapter in the Chapters tab before uploading a document.",
+      "chapterTitle": "Chapter {number, number}: {title}",
+      "unknownChapter": "Unknown chapter",
+      "pdfList": "Uploaded PDFs ({count, number})",
+      "empty": "No PDFs uploaded yet",
+      "emptyHelp": "Use the form above to upload materials, questions, or solutions as PDFs.",
+      "chapterColumn": "Linked chapters",
+      "uploaded": "Uploaded",
+      "actions": "Actions"
+    },
+    "categories": {
+      "materi": "Materials",
+      "materi_kelas": "Materials",
+      "soal": "Questions",
+      "contoh_soal": "Questions",
+      "pembahasan_soal": "Solutions",
+      "solusi": "Solutions",
+      "diktat": "Diktat"
     }
   },
   "editor": {
+    "contentLanguage": "Content language",
     "productTypes": {
       "article": "Article",
       "diktat": "Diktat",

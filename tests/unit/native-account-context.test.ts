@@ -18,6 +18,14 @@ function run(payload: unknown, status = 200) {
 test("returns the current user's scoped roles, locale and role dashboard", async () => {
   expect(await run(context)).toEqual(context);
 });
+test("offers the device language as a fallback and preserves the returned account preference", async () => {
+  const transport = createNativeTransport({ origin, fetcher: async (_url, init) => {
+    expect(new Headers(init?.headers).get("Accept-Language")).toBe("en");
+    return Response.json(context);
+  } });
+  const session = transport.setSession({ origin, accountId: "student", sessionId: "one", readCookie: () => "session=fixture" });
+  expect((await loadNativeAccountContext(session, undefined, "en")).locale).toBe("id");
+});
 test("accepts optional display identity only inside the current session", async () => {
   const display = { name: "Preview account", email: "preview@example.test" };
   expect(await run({ ...context, display })).toEqual({ ...context, display });

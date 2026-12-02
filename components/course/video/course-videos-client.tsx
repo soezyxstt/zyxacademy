@@ -322,11 +322,11 @@ export function CourseVideosClient({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all" className="text-body-sm">
-                    Semua Bab
+                    {t("courseVideos.allChapters")}
                   </SelectItem>
                   {chapters.map((ch) => (
                     <SelectItem key={ch.id} value={ch.id} className="text-body-sm">
-                      Bab {ch.orderIndex}: {ch.title}
+                      {t("courseVideos.numberedChapter", { number: ch.orderIndex, title: ch.title })}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -367,7 +367,7 @@ export function CourseVideosClient({
           <div className="mx-auto flex max-w-md flex-col items-center">
             <VideoIcon className="size-10 text-muted-foreground/40 mb-3" aria-hidden />
             <h3 className="font-heading text-body-base font-bold text-foreground">
-              Belum ada playlist video
+              {t("courseVideos.noPlaylistsTitle")}
             </h3>
             <p className="mt-1 text-body-xs text-muted-foreground leading-relaxed">
               {canManage
@@ -389,10 +389,10 @@ export function CourseVideosClient({
       ) : filteredPlaylists.length === 0 ? (
         <div className="py-10 text-center">
           <p className="font-heading text-body-sm font-semibold text-foreground">
-            Video tidak ditemukan
+            {t("courseVideos.noMatchingVideos")}
           </p>
           <p className="mt-1 text-body-xs text-muted-foreground">
-            Coba sesuaikan kata kunci pencarian atau filter bab.
+            {t("courseVideos.adjustFilters")}
           </p>
         </div>
       ) : (
@@ -425,7 +425,7 @@ export function CourseVideosClient({
                         {playlist.title}
                       </span>
                       <span className="shrink-0 text-body-xs tabular-nums text-muted-foreground">
-                        {playlist.videos.length} video
+                        {t("courseVideos.videoCount", { count: playlist.videos.length })}
                       </span>
                       <ChevronDown
                         className={cn(
@@ -572,7 +572,7 @@ export function CourseVideosClient({
                                       YouTube
                                     </span>
                                   ) : video.fileSize ? (
-                                    <span>{(video.fileSize / (1024 * 1024)).toFixed(1)} MB</span>
+                                    <span>{t("courseVideos.fileSize", { size: Math.round(video.fileSize / (1024 * 1024) * 10) / 10 })}</span>
                                   ) : null}
                                 </p>
                               </div>

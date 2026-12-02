@@ -7,5 +7,5 @@ appId: com.zyx.academy.nativeparity
     commands:
       - tapOn: "Open"
 - extendedWaitUntil:
-    visible: Pemisah bagian
+    visible: 'Pemisah bagian|Section divider'
     timeout: 20000

@@ -4,6 +4,16 @@ export function buildStableOptionIds(questionId: string, optionCount: number): s
   return Array.from({ length: optionCount }, (_, index) => `option-${questionId}-${index}`);
 }
 
+/** Resolve recorded selections to display positions in the original question snapshot. */
+export function optionAnswerIndices(answer: unknown, stableOptionIds?: unknown): number[] {
+  const selected = Array.isArray(answer) ? answer : [answer];
+  const ids: readonly unknown[] = Array.isArray(stableOptionIds) ? stableOptionIds : [];
+  return selected.flatMap(value => {
+    const index = typeof value === "string" ? ids.indexOf(value) : value;
+    return typeof index === "number" && Number.isSafeInteger(index) && index >= 0 ? [index] : [];
+  });
+}
+
 export function answerToStableOptionIds(
   stableOptionIds: readonly string[],
   answer: unknown,

@@ -14,7 +14,7 @@ export function MediaManager() {
       <TabsList>
         <TabsTrigger value="media">
           <Images className="size-4" aria-hidden />
-          Media
+          {t("media.tab")}
         </TabsTrigger>
         <TabsTrigger value="storage">
           <CloudUpload className="size-4" aria-hidden />

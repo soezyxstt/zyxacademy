@@ -16,12 +16,13 @@ import { CourseScreen } from "./courses";
 import { TextDocumentTransport } from "./courses/live-text-document";
 import { TutorScreen } from "./tutor";
 import type { AcademicScreenProps } from "./contracts";
+import { useAcademicCopy, useAcademicLocale, AcademicLocaleContext } from "./locale";
 
-export function AcademicMessage({ theme, back, children }: Pick<AcademicScreenProps, "theme" | "back"> & { children: string }) {
+export function AcademicMessage({ theme, back, children, locale = "id" }: Pick<AcademicScreenProps, "theme" | "back"> & { children: string; locale?: "en" | "id" }) {
   const colors = nativeColors[theme];
   return <View style={{ flex: 1, gap: 12, padding: 16, backgroundColor: colors.background }}>
     <Text accessibilityRole="alert" style={[nativeTypography.bodyMedium, { color: colors.foreground }]}>{children}</Text>
-    <Button theme={theme} variant="outline" onPress={back}>Kembali</Button>
+    <Button theme={theme} variant="outline" onPress={back}>{locale === "en" ? "Back" : "Kembali"}</Button>
   </View>;
 }
 
@@ -83,12 +84,21 @@ function LiveCourseSectionScreen(props: AcademicScreenProps & Pick<AdminCourseLi
 
 /** Product entry. Transport and actor must come from the same authenticated host session. */
 export function AcademicLiveScreen({ href, transport, refresh, ...host }: LiveProps) {
+  const locale = transport.locale === "en" ? "en" : "id";
+  return <AcademicLocaleContext.Provider value={locale}>
+    <AcademicLiveContent href={href} transport={transport} refresh={refresh} {...host} />
+  </AcademicLocaleContext.Provider>;
+}
+
+function AcademicLiveContent({ href, transport, refresh, ...host }: LiveProps) {
+  const localize = useAcademicCopy();
+  const locale = useAcademicLocale();
   const match = matchAcademicRoute(href);
   const client = useMemo(() => createAcademicClient(transport), [transport]);
   const assessment = useMemo(() => createAssessmentReadGateway(transport), [transport]);
   if (!match || transport.accountId !== host.actor.id ||
       host.actor.role !== (match.path.startsWith("/admin/") ? "admin" : "tutor")) {
-    return <AcademicMessage {...host}>Akses ditolak.</AcademicMessage>;
+    return <AcademicMessage {...host} locale={locale}>{localize("Akses ditolak.", "Access denied.")}</AcademicMessage>;
   }
   const props: AcademicScreenProps = { ...host, ...match, scenario: "populated" };
   const key = JSON.stringify([host.actor.id, host.actor.role, transport.origin, transport.locale, match.feature === "administration" ? match.path : href]);
@@ -110,5 +120,5 @@ export function AcademicLiveScreen({ href, transport, refresh, ...host }: LivePr
       </TextDocumentTransport.Provider>;
     }
   }
-  return <AcademicMessage {...host}>Sumber data halaman ini belum terhubung.</AcademicMessage>;
+  return <AcademicMessage {...host} locale={locale}>{localize("Sumber data halaman ini belum terhubung.", "This page is not connected to a data source yet.")}</AcademicMessage>;
 }

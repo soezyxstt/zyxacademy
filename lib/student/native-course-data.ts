@@ -1,3 +1,4 @@
+import type { Locale } from "@/lib/i18n/locale";
 import { db } from "@/db";
 import { progress, studentMaterialProgress, user } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
@@ -8,10 +9,11 @@ import { getCourseOverviewData } from "@/lib/learning-analytics";
 import { PKA_COURSE_ID } from "@/lib/pka-config";
 import { isPkaEnrolled } from "@/lib/pka-enrollment";
 import { canAccessCourseContent, hasChapterScopeWithin } from "@/lib/student/course-access";
-import { listStudentEnrollments, type StudentEnrollmentRecord } from "@/lib/student/course-catalog";
+import { listStudentCourses, listStudentEnrollments, type StudentEnrollmentRecord } from "@/lib/student/course-catalog";
 import { loadStudentCourseCatalog } from "@/lib/student/course-catalog-view-data";
 import { getDashboardCourseMaterialsBatch } from "@/lib/student/dashboard-materials";
 import { loadCourseMaterialData } from "@/lib/student/course-material-list";
+import { resolveCanonicalReadingRevision } from "./canonical-reading-revision";
 import { resolveChapterReadingAlias } from "@/lib/authoring/chapter-migration-aliases";
 import { findCanonicalDetail, findLegacyMaterialDetail } from "@/lib/student/canonical-material-detail";
 import { resolveAuthBaseUrl } from "@/lib/auth-site-url";
@@ -50,9 +52,9 @@ async function findActiveDashboardCourses(studentId: string, enrollments: Studen
   return checks.filter(({ access }) => access?.hasFullContentAccess && access.isEnrolled);
 }
 
-async function loadDashboard(studentId: string): Promise<LearningData> {
+async function loadDashboard(studentId: string, locale: Locale): Promise<LearningData> {
   const [enrollments, [profile]] = await Promise.all([
-    listStudentEnrollments(studentId),
+    listStudentEnrollments(studentId, undefined, undefined, locale),
     db.select({ name: user.name, faculty: user.faculty, major: user.major, entryYear: user.entryYear })
       .from(user).where(eq(user.id, studentId)).limit(1),
   ]);
@@ -60,7 +62,11 @@ async function loadDashboard(studentId: string): Promise<LearningData> {
   const firstName = profile?.name?.trim().split(/\s+/u)[0] ?? "";
 
   if (enrollments.length === 0) {
-    const { catalogCourses, studentTargetCategory } = await loadOnboardingData(userSeed);
+    const { catalogCourses, studentTargetCategory } = await loadOnboardingData(userSeed, {
+      listStudentCourses: () => listStudentCourses(locale),
+      getDashboardCourseMaterialsBatch: (ids, studentId, completed, options) =>
+        getDashboardCourseMaterialsBatch(ids, studentId, completed, { ...options, locale }),
+    });
     return {
       view: "dashboard",
       firstName,
@@ -91,12 +97,12 @@ async function loadDashboard(studentId: string): Promise<LearningData> {
   const [primary, { recommendedCourses }] = await Promise.all([
     loadPrimaryLearningData(studentId, activeCourses, {
       getMaterialsProgress: () => db.select().from(progress).where(eq(progress.userId, studentId)),
-      getDashboardCourseMaterialsBatch: (courseIds) => getDashboardCourseMaterialsBatch(courseIds, studentId),
+      getDashboardCourseMaterialsBatch: (courseIds) => getDashboardCourseMaterialsBatch(courseIds, studentId, undefined, { locale }),
       // The next-step cache is owned by the study path route. This view needs
       // reading resume and active course metadata.
       getNextConceptsForCourses: async () => ({}),
     }),
-    loadRecommendedCoursesData(userSeed, activeCourseIds),
+    loadRecommendedCoursesData(userSeed, activeCourseIds, { listStudentCourses: () => listStudentCourses(locale) }),
   ]);
   const allowedByCourse = new Map(active.map(({ course, access }) => [course.id, access] as const));
 
@@ -166,9 +172,10 @@ async function findLegacyDetail(
   materialId: string,
   course: Course,
   access: Access,
+  locale: Locale,
 ): Promise<MaterialDetailData["material"] | null> {
   const id = course.legacyId ?? course.id;
-  const reference = await findLegacyMaterialDetail(id, materialId);
+  const reference = await findLegacyMaterialDetail(id, materialId, locale);
   if (!reference) return null;
   const { title, chapterIds } = reference;
   const isManual = reference.source === "manual-pdf";
@@ -187,15 +194,15 @@ async function findLegacyDetail(
     ...downloadPdfCapability(access, locked, isDiktat ? reference.fileUrl : undefined) };
 }
 
-export async function loadNativeCourseData(studentId: string, query: LearningQuery): Promise<NativeLearningResult> {
-  if (query.view === "dashboard") return loadDashboard(studentId);
+export async function loadNativeCourseData(studentId: string, query: LearningQuery, locale: Locale = "id"): Promise<NativeLearningResult> {
+  if (query.view === "dashboard") return loadDashboard(studentId, locale);
   if (query.view === "dashboard-extras") {
     const { loadNativeDashboardExtras } = await import("./native-dashboard-extras");
-    const active = await findActiveDashboardCourses(studentId, await listStudentEnrollments(studentId));
+    const active = await findActiveDashboardCourses(studentId, await listStudentEnrollments(studentId, undefined, undefined, locale));
     return loadNativeDashboardExtras(studentId, active.map(({ course }) => course));
   }
   if (query.view === "catalog") {
-    const { groups, studentTargetCategory } = await loadStudentCourseCatalog(studentId);
+    const { groups, studentTargetCategory } = await loadStudentCourseCatalog(studentId, undefined, locale);
     return {
       view: "catalog",
       targetCategory: studentTargetCategory,
@@ -213,7 +220,7 @@ export async function loadNativeCourseData(studentId: string, query: LearningQue
   }
 
   const id = query.courseId;
-  const [course, access] = await Promise.all([getCourse(id), getStudentCourseAccess(studentId, id)]);
+  const [course, access] = await Promise.all([getCourse(id, locale), getStudentCourseAccess(studentId, id)]);
   if (!course) return { status: 404 };
   if (!access) return { status: 403 };
   if (course.id === PKA_COURSE_ID && !(await isPkaEnrolled(studentId))) return { status: 403 };
@@ -224,7 +231,7 @@ export async function loadNativeCourseData(studentId: string, query: LearningQue
   };
 
   if (query.view === "course") {
-    const chapters = await getCourseChapterOutline(id, studentId);
+    const chapters = await getCourseChapterOutline(id, studentId, locale);
     const overview = access.hasFullContentAccess ? await getCourseOverviewData(studentId, id, chapters) : null;
     return {
       view: "course",
@@ -245,19 +252,25 @@ export async function loadNativeCourseData(studentId: string, query: LearningQue
   }
 
   if (query.view === "material-detail") {
-    let canonical = access.canonicalCourseId ? await findCanonicalDetail(access.canonicalCourseId, query.materialId) : null;
+    const englishPdfCourseIds = locale === "en" && access.policy.capabilities.canDownloadDiktat && access.canonicalCourseId
+      ? [access.canonicalCourseId, course.legacyId ?? id] : undefined;
+    let canonical = access.canonicalCourseId ? await findCanonicalDetail(access.canonicalCourseId, query.materialId, locale, englishPdfCourseIds) : null;
     if (!canonical) {
-      const material = await findLegacyDetail(studentId, query.materialId, course, access);
+      const material = await findLegacyDetail(studentId, query.materialId, course, access, locale);
       if (material) return { view: "material-detail", course: courseCard, material };
-      const target = access.canonicalCourseId && await resolveChapterReadingAlias(access.canonicalCourseId,query.materialId,
-        ({kind,chapterId})=>canAccessCourseContent(access.policy,kind,[chapterId]));
-      if (target && access.canonicalCourseId) canonical = await findCanonicalDetail(access.canonicalCourseId,target);
+      const target = access.canonicalCourseId && (
+        await resolveChapterReadingAlias(access.canonicalCourseId, query.materialId,
+          ({ kind, chapterId }) => canAccessCourseContent(access.policy, kind, [chapterId]))
+        ?? await resolveCanonicalReadingRevision(access.canonicalCourseId, query.materialId,
+          (kind, chapterIds) => canAccessCourseContent(access.policy, kind, chapterIds))
+      );
+      if (target && access.canonicalCourseId) canonical = await findCanonicalDetail(access.canonicalCourseId, target, locale, englishPdfCourseIds);
     }
     if (canonical && "ambiguous" in canonical) return { status: 404 };
     if (canonical) {
       const locked = !canAccessCourseContent(access.policy, canonical.policyKind, canonical.examScope?.chapterIds ?? [canonical.chapterId]);
       const [summaries, legacyCompleted] = locked ? [[], false] as const : await Promise.all([
-        canonical.group === "materi" ? getMaterialArticleSummaries(id, studentId, canonical.id) : [],
+        canonical.group === "materi" ? getMaterialArticleSummaries(id, studentId, canonical.id, locale) : [],
         hasCompletedMaterial(studentId, canonical.id),
       ]);
       return {
@@ -272,6 +285,7 @@ export async function loadNativeCourseData(studentId: string, query: LearningQue
           locked,
           ...(!locked && { nativeReading: canonical.policyKind }),
           ...downloadPdfCapability(access, locked, canonical.group === "diktat" ? canonical.fileKey : undefined),
+          ...(!locked && canonical.group === "diktat" && canonical.englishPdf && { pdfLanguage: "en" as const }),
         },
       };
     }
@@ -279,7 +293,7 @@ export async function loadNativeCourseData(studentId: string, query: LearningQue
     return { status: 404 };
   }
 
-  const data = await loadCourseMaterialData({ id, studentId, course });
+  const data = await loadCourseMaterialData({ id, studentId, course, locale });
   return {
     view: "material-list",
     course: courseCard,

@@ -6,6 +6,7 @@ import { solutionCollectionSchema } from "@/lib/materials/solution-collection";
 import { solutionReviewSchema } from "@/lib/solutions/review-contract";
 import { solutionReviewRequestSchema } from "@/lib/authoring/solution-review-request";
 import { visualSpecSchema } from "@/lib/materials/visual-contract";
+import { assessmentTitleEnSchema, questionEnglishSchema } from "@/lib/asesmen/english";
 import { productV4ReviewContextShape } from "@/lib/bundle/product-v4-review";
 import { V4_SCIENTIFIC_PROSE_POLICY } from "@/lib/math/unmarked-scientific";
 import { sourcePackManifestSchema } from "@/lib/authoring/source-pack";
@@ -81,6 +82,8 @@ function buildAuthoringValidationSnapshot() {
     dependency: productDependencySchema,
     article: articleDocumentSchema,
     quizDraft: questionBankDraftSchema,
+    assessmentTitleEn: assessmentTitleEnSchema,
+    questionEnglish: questionEnglishSchema,
     referenceDraft: referenceQuestionDraftSchema,
     pedagogicReview: pedagogicReviewDecisionSchema,
     pdfEvidence: pdfArtifactEvidenceSchema,

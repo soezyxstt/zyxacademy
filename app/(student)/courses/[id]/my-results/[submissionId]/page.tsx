@@ -1,3 +1,4 @@
+import { localizeAssessmentQuestion, localizedAssessmentTitle } from "@/lib/asesmen/english";
 import { readTryoutAttachments } from "@/lib/native/academic/grading-snapshot";
 import { ZyraAssessmentReview } from "@/components/course/zyra-assessment-review";
 import { reviewEvidence, essayReceipt } from "@/lib/student-assessment-review/evidence";
@@ -19,7 +20,7 @@ import { StudentSubmissionReviewView } from "@/components/course/student-submiss
 import { getCourse } from "@/lib/course-utils";
 import { getAuthSession } from "@/lib/auth-session";
 import { TranslatedText } from "@/components/i18n/translated-text";
-import { getTranslations } from "@/lib/i18n/server";
+import { getAppLocale, getTranslations } from "@/lib/i18n/server";
 
 type Props = { params: Promise<{ id: string; submissionId: string }> };
 
@@ -102,6 +103,7 @@ export default async function SubmissionReviewPage({ params }: Props) {
         questionsSnapshot: submissions.questionsSnapshot,
         submittedAt: submissions.submittedAt,
         examTitle: exams.title,
+        examTitleEn: exams.titleEn,
         examCourseId: exams.courseId,
         examType: exams.type,
       })
@@ -115,6 +117,8 @@ export default async function SubmissionReviewPage({ params }: Props) {
       const access = await resolveCourseAccess({ courseId: dbSub.examCourseId, userId: session.user.id });
       if (!access.hasFullContentAccess) notFound();
       leaderboardEligible = dbSub.leaderboardEligible ?? true;
+      const locale = await getAppLocale();
+      const examTitle = localizedAssessmentTitle(dbSub.examTitle, dbSub.examTitleEn, locale);
       const qSnapshot =
         typeof dbSub.questionsSnapshot === "string"
           ? JSON.parse(dbSub.questionsSnapshot)
@@ -128,7 +132,7 @@ export default async function SubmissionReviewPage({ params }: Props) {
         id: dbSub.id,
         courseId: id,
         examId: dbSub.examId,
-        examTitle: dbSub.examTitle,
+        examTitle,
         examType: "tryout",
         status: dbSub.status as any,
         score: dbSub.score,
@@ -139,12 +143,13 @@ export default async function SubmissionReviewPage({ params }: Props) {
         id: dbSub.id,
         courseId: id,
         examId: dbSub.examId,
-        examTitle: dbSub.examTitle,
+        examTitle,
         examType: "tryout",
         leaderboardEligible,
-        items: qSnapshot.map((q: any) => {
+        items: qSnapshot.map((raw: Record<string, any>) => {
+          const q = localizeAssessmentQuestion(raw, locale);
           const ans = aSnapshot[q.id];
-          const evaluated = reviewTryoutQuestion(q, ans);
+          const evaluated = reviewTryoutQuestion(raw, ans);
 
           let userAnswerLabel = "";
           if (q.type === "multiple_choice" && ans?.index !== null && ans?.index !== undefined) {

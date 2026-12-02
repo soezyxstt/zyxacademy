@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { user } from "@/db/schema";
 import { env } from "@/lib/env";
 import { mintStudentLiveJoin } from "@/lib/live-student-join";
+import { resolveLocale } from "@/lib/i18n/locale";
 import { resolveCourseAccess } from "@/lib/student/course-access";
 import { requireNativeStudent } from "../../_session";
 import { readNativeStudentJson } from "../../_request";
@@ -22,7 +23,8 @@ export async function POST(request: Request) {
     if (!access.hasCourseAccess || !access.isEnrolled || !access.legacyCourseId) return json({ error: "Not enrolled in this course" }, 403);
     const [learner] = await db.select({ name: user.name }).from(user).where(eq(user.id, actor.userId)).limit(1);
     if (!learner) return json({ error: "Unauthorized" }, 401);
-    const joined = await mintStudentLiveJoin({ userId: actor.userId, name: learner.name, courseId: access.legacyCourseId, code: input.data.code });
+    const locale = resolveLocale({ acceptLanguage: request.headers.get("accept-language") });
+    const joined = await mintStudentLiveJoin({ userId: actor.userId, name: learner.name, courseId: access.legacyCourseId, code: input.data.code, locale });
     return json(joined.body, joined.status);
   } catch (error) {
     console.error("Native Student live join failed", error instanceof Error ? error.name : "UnknownError");

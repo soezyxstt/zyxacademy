@@ -99,6 +99,7 @@ export function NavItem({
   onArchive?: (e: React.MouseEvent) => void;
   isPinned?: boolean;
 }) {
+  const navCopy = useTranslations("ui.navigation");
   const { navigate } = useSidebar();
   const baseClass = cn(
     "group/item relative flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-body-sm font-medium transition-colors w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -145,7 +146,7 @@ export function NavItem({
                 e.preventDefault();
                 onPin(e);
               }}
-              title={isPinned ? "Lepas sematan" : "Sematkan tab"}
+              title={navCopy(isPinned ? "unpin" : "pin")}
               className={cn(
                 "p-1 rounded-md transition-all cursor-pointer",
                 isPinned
@@ -164,7 +165,7 @@ export function NavItem({
                 e.preventDefault();
                 onArchive(e);
               }}
-              title="Arsipkan tab"
+              title={navCopy("archive")}
               className="opacity-0 group-hover/item:opacity-100 p-1 rounded-md text-muted-foreground/60 hover:text-destructive hover:bg-destructive/10 transition-all cursor-pointer"
             >
               <Archive className="size-3.5" />
@@ -235,6 +236,7 @@ export function NavCollapsible({
   trailing?: ReactNode;
   previewItems?: string[];
 }) {
+  const navCopy = useTranslations("ui.navigation");
   const { isMobile, activePopoverId, setActivePopoverId } = useSidebar();
   const [isOpen, setIsOpen] = useState(defaultOpen || active);
 
@@ -365,13 +367,13 @@ export function NavCollapsible({
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-body-sm font-semibold text-foreground truncate">{label}</p>
-                  <p className="text-body-xs text-muted-foreground">Kategori modul</p>
+                  <p className="text-body-xs text-muted-foreground">{navCopy("moduleCategory")}</p>
                 </div>
               </div>
               {previewItems && previewItems.length > 0 && (
                 <div className="mt-2.5 flex flex-col gap-1.5">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground/70">
-                    Modul di dalamnya:
+                    {navCopy("modules")}
                   </p>
                   <div className="flex flex-col gap-1">
                     {previewItems.map((item, idx) => (
@@ -483,6 +485,8 @@ export function SidebarShell({
   showAccountTools = true,
 }: SidebarShellProps) {
   const t = useTranslations("common");
+  const ui = useTranslations("ui");
+  const navCopy = useTranslations("ui.navigation");
   const actualPathname = usePathname();
   const router = useRouter();
   const experience = useStudentExperience();
@@ -664,22 +668,22 @@ export function SidebarShell({
                 <Logo variant="symbol" className="[--logo-height:1.25rem]" />
               </Link>
 
-              <SidebarTooltip label="Back" collapsed={false}>
+              <SidebarTooltip label={ui("back")} collapsed={false}>
                 <button
                   type="button"
                   onClick={() => window.history.back()}
-                  aria-label="Back"
+                  aria-label={ui("back")}
                   className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors cursor-pointer"
                 >
                   <ArrowLeft className="size-4" />
                 </button>
               </SidebarTooltip>
 
-              <SidebarTooltip label="Forward" collapsed={false}>
+              <SidebarTooltip label={navCopy("forward")} collapsed={false}>
                 <button
                   type="button"
                   onClick={() => window.history.forward()}
-                  aria-label="Forward"
+                  aria-label={navCopy("forward")}
                   className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors cursor-pointer"
                 >
                   <ArrowRight className="size-4" />
@@ -737,21 +741,21 @@ export function SidebarShell({
         {isCollapsed && (
           <div className="px-1 py-1.5 shrink-0 flex flex-col items-center gap-1 border-b border-border/60">
             <div className="flex items-center gap-0.5">
-              <SidebarTooltip label="Back" collapsed={true}>
+              <SidebarTooltip label={ui("back")} collapsed={true}>
                 <button
                   type="button"
                   onClick={() => window.history.back()}
-                  aria-label="Back"
+                  aria-label={ui("back")}
                   className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors cursor-pointer"
                 >
                   <ArrowLeft className="size-3.5" />
                 </button>
               </SidebarTooltip>
-              <SidebarTooltip label="Forward" collapsed={true}>
+              <SidebarTooltip label={navCopy("forward")} collapsed={true}>
                 <button
                   type="button"
                   onClick={() => window.history.forward()}
-                  aria-label="Forward"
+                  aria-label={navCopy("forward")}
                   className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors cursor-pointer"
                 >
                   <ArrowRight className="size-3.5" />

@@ -5,7 +5,7 @@ const source = (path: string) => readFileSync(path, 'utf8');
 test('released analytics and list record before responding', () => {
  const analytics = source('app/api/quiz/attempts/[id]/analytics/route.ts');
  expect(analytics.indexOf('hasDisclosurePayload(analytics.computedMetrics)')).toBeLessThan(analytics.indexOf('recordAttemptDisclosures(tx'));
- expect(analytics.indexOf('recordAttemptDisclosures(tx')).toBeLessThan(analytics.indexOf('return NextResponse.json(analytics)'));
+ expect(analytics.indexOf('recordAttemptDisclosures(tx')).toBeLessThan(analytics.indexOf('return NextResponse.json({\n      ...analytics,'));
  const list = source('app/api/quiz/attempts/route.ts');
  expect(list.lastIndexOf('recordAttemptDisclosures(tx')).toBeLessThan(list.indexOf('return NextResponse.json(serializedAttempts.map(stripAnswerMarkers))'));
  expect(list).toContain('canViewAttemptDiscussion(templateById.get(attempt.templateId), attempt.status)');
@@ -23,7 +23,7 @@ test('authorized review and tutor disclosure precede output', () => {
 test('staff analytics, grading and bank responses record the viewer before release', () => {
  const analytics = source('app/api/quiz/attempts/[id]/analytics/route.ts');
  expect(analytics).toContain('attemptOwnerId: attempt.studentId');
- expect(analytics.indexOf('recordAuthorizedStaffAttemptDisclosures(tx')).toBeLessThan(analytics.indexOf('return NextResponse.json(analytics)'));
+ expect(analytics.indexOf('recordAuthorizedStaffAttemptDisclosures(tx')).toBeLessThan(analytics.indexOf('return NextResponse.json({\n      ...analytics,'));
  const grading = source('lib/tutor/quiz-grading.ts');
  expect(grading.match(/recordAuthorizedStaffAttemptDisclosures\(tx/g)).toHaveLength(2);
  for (const path of ['app/(tutor)/tutor/[courseId]/quizzes/page.tsx', 'app/(tutor)/tutor/[courseId]/quizzes/new/page.tsx', 'app/(tutor)/tutor/[courseId]/quizzes/[templateId]/edit/page.tsx', 'lib/tutor/tryout-grading-read-model.ts', 'app/actions/tutor-management.ts']) {

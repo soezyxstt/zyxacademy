@@ -296,7 +296,7 @@ export function SessionDetailDrawer({
         url: value,
       }));
       if (!result.success) {
-        toast.error(t("session.errors.addLink"));
+        toast.error("error" in result && result.error ? result.error : t("session.errors.addLink"));
         return;
       }
       updateLocalResources(phase, [...resources[phase], result.resource]);
@@ -317,9 +317,9 @@ export function SessionDetailDrawer({
     if (!localOperations && (!isStudent || resource.phase !== "pre" || resource.createdById !== effectiveCurrentUserId)) return;
     setBusyAction(`delete-${resource.id}`);
     try {
-      const result = localOperations ? (await localOperations.deleteResource(booking, resource), { success: true }) : await deleteSessionResourceAction(resource.id);
+      const result = localOperations ? (await localOperations.deleteResource(booking, resource), { success: true as const }) : await deleteSessionResourceAction(resource.id);
       if (!result.success) {
-        toast.error(t("session.errors.deleteResource"));
+        toast.error(result.error || t("session.errors.deleteResource"));
         return;
       }
       updateLocalResources(resource.phase, resources[resource.phase].filter((item) => item.id !== resource.id));
@@ -336,9 +336,9 @@ export function SessionDetailDrawer({
   const handleSavePreContext = async () => {
     setBusyAction("pre-context");
     try {
-      const result = localOperations ? (await localOperations.update(booking, { topic, preSessionNotes: studentNote }), { success: true }) : await updatePreSessionContextAction(booking.id, topic, studentNote);
+      const result = localOperations ? (await localOperations.update(booking, { topic, preSessionNotes: studentNote }), { success: true as const }) : await updatePreSessionContextAction(booking.id, topic, studentNote);
       if (!result.success) {
-        toast.error(t("session.errors.saveContext"));
+        toast.error(result.error || t("session.errors.saveContext"));
         return;
       }
       toast.success(t("session.contextSaved"));
@@ -354,9 +354,9 @@ export function SessionDetailDrawer({
   const handleCompleteSession = async () => {
     setBusyAction("complete");
     try {
-      const result = localOperations ? (await localOperations.update(booking, { postSessionNotes: summary, status: "completed" }), { success: true }) : await completeTutorSessionAction(booking.id, summary);
+      const result = localOperations ? (await localOperations.update(booking, { postSessionNotes: summary, status: "completed" }), { success: true as const }) : await completeTutorSessionAction(booking.id, summary);
       if (!result.success) {
-        toast.error(t("session.errors.saveSummary"));
+        toast.error(result.error || t("session.errors.saveSummary"));
         return;
       }
       toast.success(t("session.summaryCompleted"));

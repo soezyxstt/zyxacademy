@@ -110,10 +110,10 @@ export async function readAdminCourseSection(slug: string, section: string, item
       chapters: data.chapters.map(({ id, title, legacyId }) => ({ id, title, legacyId })),
       legacyChapters: data.legacyChapters.map(({ id, title }) => ({ id, title })),
       sets: data.sets.map(set => ({
-        id: set.id, title: set.title, status: set.status, chapterId: set.chapterId, projection: set.projection,
+        id: set.id, title: set.title, translations: set.translations, status: set.status, chapterId: set.chapterId, projection: set.projection,
         revision: flashcardSetRevision(set), deleteRevision: flashcardSetRevision(set, set.cards),
         cards: set.cards.map(card => ({
-          id: card.id, front: card.front, back: card.back, explanation: card.explanation, status: card.status,
+          id: card.id, front: card.front, back: card.back, explanation: card.explanation, translations: card.translations, status: card.status,
           mirrored: card.mirrored, revision: flashcardRevision(card),
         })),
       })),

@@ -43,6 +43,10 @@ export default async function CourseProductReviewDetailPage({ params }: Props) {
     redirect("/admin");
   }
 
+  const [reviewText, navigationText] = await Promise.all([
+    getTranslations("adminAcademic.materials"),
+    getTranslations("admin.navigation"),
+  ]);
   const { slug, bundleId } = await params;
 
   const [courseData, identity, bundle] = await Promise.all([
@@ -70,10 +74,10 @@ export default async function CourseProductReviewDetailPage({ params }: Props) {
       <CourseDetailHeader
         course={courseData.course}
         breadcrumbs={[
-          { label: "Mata Kuliah", href: "/admin/courses" },
+          { label: navigationText("courses"), href: "/admin/courses" },
           { label: identity.title, href: `/admin/courses/${encodeURIComponent(identity.slug)}` },
-          { label: "Review Materi", href: `/admin/courses/${encodeURIComponent(identity.slug)}/review?tab=product` },
-          { label: "Product Bundle" },
+          { label: reviewText("reviewTitle"), href: `/admin/courses/${encodeURIComponent(identity.slug)}/review?tab=product` },
+          { label: reviewText("productTab") },
         ]}
       />
       <MaterialWorkspace
@@ -82,7 +86,7 @@ export default async function CourseProductReviewDetailPage({ params }: Props) {
         detailId={bundleId}
         lockedCourse={lockedCourse}
         backHref={`/admin/courses/${encodeURIComponent(identity.slug)}/review?tab=product`}
-        backLabel={`Kembali ke Review ${identity.title}`}
+        backLabel={reviewText("backToCourseReview", { title: identity.title })}
         hideHeader
       />
     </div>

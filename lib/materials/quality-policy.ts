@@ -317,6 +317,18 @@ export function computePedagogyContentFingerprint(input: {
   diktat?: Record<string, unknown>;
 }): string {
   const data = extractPedagogyRelevantData(input);
-  const serialized = deterministicCanonicalSerialization(data);
+  // Preserve existing fingerprints when there are no overlays. Bind translated
+  // prose, including authored parts, to its exact review when it is present.
+  function englishOverlays(value: unknown, path: readonly (string | number)[] = []): unknown[] {
+    if (Array.isArray(value)) return value.flatMap((item, index) => englishOverlays(item, [...path, index]));
+    if (!value || typeof value !== "object") return [];
+    const { translations, ...children } = value as Record<string, unknown>;
+    return [
+      ...(translations ? [{ path, translations }] : []),
+      ...Object.entries(children).sort(([left], [right]) => left.localeCompare(right)).flatMap(([key, child]) => englishOverlays(child, [...path, key])),
+    ];
+  }
+  const translations = englishOverlays(input);
+  const serialized = deterministicCanonicalSerialization(translations.length ? { ...data, translations } : data);
   return createHash("sha256").update(serialized, "utf8").digest("hex");
 }

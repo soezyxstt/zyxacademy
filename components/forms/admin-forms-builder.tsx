@@ -74,6 +74,8 @@ import { createStandardFormQuestions } from "@/lib/forms/standard-template";
 import { FormPresetsDialogs, PresetSettingsLoader } from "@/components/forms/form-presets";
 import { PublicFormViewer } from "@/components/forms/public-form-viewer";
 import { QuestionCard, type ExtendedQuestionInput } from "@/components/forms/question-card";
+import { FormTranslationFields } from "@/components/forms/form-translation-fields";
+import { formTranslationDraft, presentPublicForm, remapFormQuestionTranslations, type FormTranslations } from "@/lib/forms/translations";
 
 interface StoredNativeForm {
   id: string;
@@ -82,10 +84,12 @@ interface StoredNativeForm {
   description?: string;
   category: "survey" | "quiz" | "feedback" | "registration";
   questions: ExtendedQuestionInput[];
+  translations?: FormTranslations | null;
   settings?: any;
   googleResponderUri?: string;
   totalResponses: number;
   createdAt: string;
+  updatedAt?: string;
 }
 
 function settingsForSave<T extends { openAt?: string; closeAt?: string }>(settings: T): T {
@@ -133,6 +137,11 @@ export default function AdminFormsBuilder({
 
   const [activeTab, setActiveTab] = useUrlTab("tab", "builder");
   const [editingFormId, setEditingFormId] = useState<string | null>(null);
+  const [revision, setRevision] = useState<string>();
+  const [english, setEnglish] = useState<FormTranslations["en"]>({});
+  const [previewLanguage, setPreviewLanguage] = useState<"id" | "en">("id");
+  const originalQuestions = useRef<string>(undefined);
+  const originalSettings = useRef<StoredNativeForm["settings"]>(undefined);
 
   const [submitting, setSubmitting] = useState(false);
   const [title, setTitle] = useState("");
@@ -238,6 +247,10 @@ export default function AdminFormsBuilder({
   const loadFormIntoEditor = useCallback(
     (formToLoad: StoredNativeForm) => {
       setEditingFormId(formToLoad.id);
+      setRevision(formToLoad.updatedAt);
+      setEnglish(formToLoad.translations?.en ?? {});
+      originalQuestions.current = JSON.stringify(formToLoad.questions);
+      originalSettings.current = formToLoad.settings;
       setTitle(formToLoad.title || "");
       setDescription(formToLoad.description || "");
       setCategory(formToLoad.category || "survey");
@@ -278,6 +291,10 @@ export default function AdminFormsBuilder({
 
   const handleCancelEdit = useCallback(() => {
     setEditingFormId(null);
+    setRevision(undefined);
+    setEnglish({});
+    originalQuestions.current = undefined;
+    originalSettings.current = undefined;
     setTitle("");
     setDescription("");
     setCategory("survey");
@@ -329,6 +346,9 @@ export default function AdminFormsBuilder({
 
   const insertAfterActive = (item: ExtendedQuestionInput) => {
     const insertAt = activeQIndex >= 0 && activeQIndex < questions.length ? activeQIndex + 1 : questions.length;
+    const indices = questions.map((_, index) => index);
+    indices.splice(insertAt, 0, -1);
+    setEnglish(prev => remapFormQuestionTranslations(prev, indices));
     setQuestions((prev) => {
       const next = [...prev];
       next.splice(insertAt, 0, item);
@@ -340,6 +360,10 @@ export default function AdminFormsBuilder({
 
   const moveQuestion = (fromIdx: number, toIdx: number) => {
     if (toIdx < 0 || toIdx >= questions.length || fromIdx === toIdx) return;
+    const indices = questions.map((_, index) => index);
+    indices.splice(fromIdx, 1);
+    indices.splice(toIdx, 0, fromIdx);
+    setEnglish(prev => remapFormQuestionTranslations(prev, indices));
     setQuestions((prev) => {
       const updated = [...prev];
       const [moved] = updated.splice(fromIdx, 1);
@@ -374,6 +398,7 @@ export default function AdminFormsBuilder({
 
   const apply12TypePreset = () => {
     setQuestions(createStandardFormQuestions());
+    setEnglish(prev => ({ ...prev, questions: undefined }));
     setActiveQIndex(0);
     setConfirmPresetDialogOpen(false);
   };
@@ -402,12 +427,16 @@ export default function AdminFormsBuilder({
     const updated = [...questions];
     updated.splice(index + 1, 0, duplicated);
     setQuestions(updated);
+    const indices = questions.map((_, position) => position);
+    indices.splice(index + 1, 0, -1);
+    setEnglish(prev => remapFormQuestionTranslations(prev, indices));
     setActiveQIndex(index + 1);
   };
 
   const handleRemoveQuestion = (index: number) => {
     if (questions.length <= 1) return;
     setQuestions((prev) => prev.filter((_, i) => i !== index));
+    setEnglish(prev => remapFormQuestionTranslations(prev, questions.flatMap((_, i) => i === index ? [] : [i])));
     setActiveQIndex(Math.max(0, index - 1));
   };
 
@@ -612,27 +641,34 @@ export default function AdminFormsBuilder({
 
     setSubmitting(true);
     setErrorMsg(null);
+    const translations = formTranslationDraft(english, questions);
     try {
       if (editingFormId) {
         const res = await fetch(`/api/admin/custom-forms/${editingFormId}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            expectedRevision: revision,
             title: title.trim(),
-            description: description.trim() || undefined,
+            description: description.trim() || null,
             category,
             slug: slug.trim() || undefined,
             questions,
-            settings: settingsForSave(settings),
+            translations,
+            settings: { ...originalSettings.current, ...settingsForSave(settings) },
           }),
         });
         const data = await res.json();
         if (data.success && data.form) {
           fetchForms();
+          setRevision(data.form.updatedAt);
+          originalQuestions.current = JSON.stringify(data.form.questions);
+          originalSettings.current = data.form.settings;
           if (data.form.slug) setSlug(data.form.slug);
           toast.success(t("messages.saved"));
         } else {
-          setErrorMsg(t("messages.updateFailed"));
+          setErrorMsg(t(data.code === "REVISION_CONFLICT" ? "translation.revisionConflict"
+            : data.code === "FORM_HAS_RESPONSES" ? "translation.hasResponses" : "messages.updateFailed"));
         }
       } else {
         const res = await fetch("/api/admin/custom-forms", {
@@ -644,6 +680,7 @@ export default function AdminFormsBuilder({
             category,
             slug: slug.trim() || undefined,
             questions,
+            translations,
             settings: settingsForSave(settings),
           }),
         });
@@ -656,6 +693,7 @@ export default function AdminFormsBuilder({
           setCategory("survey");
           setSlug("");
           setQuestions([createBlankQuestion()]);
+          setEnglish({});
           setSettings({ ...DEFAULT_FORM_SETTINGS });
           setActiveQIndex(0);
           toast.success(t("messages.publishedToast"));
@@ -663,6 +701,35 @@ export default function AdminFormsBuilder({
           setErrorMsg(t("messages.createFailed"));
         }
       }
+    } catch {
+      setErrorMsg(t("messages.networkSaveError"));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const saveEnglish = async () => {
+    if (!editingFormId) return handleSubmitForm();
+    if (originalQuestions.current !== JSON.stringify(questions)) {
+      setErrorMsg(t("translation.saveOriginal"));
+      return;
+    }
+    setSubmitting(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch(`/api/admin/custom-forms/${editingFormId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ expectedRevision: revision, translations: formTranslationDraft(english, questions) }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        setErrorMsg(t(data.code === "REVISION_CONFLICT" ? "translation.revisionConflict" : "messages.updateFailed"));
+        return;
+      }
+      setRevision(data.form.updatedAt);
+      void fetchForms();
+      toast.success(t("messages.saved"));
     } catch {
       setErrorMsg(t("messages.networkSaveError"));
     } finally {
@@ -725,6 +792,7 @@ export default function AdminFormsBuilder({
               <Eye className="size-3.5" />
               {t("ui.preview")}
             </TabsTrigger>
+            <TabsTrigger value="english">English</TabsTrigger>
             <TabsTrigger value="settings">
               <Sliders className="size-3.5" />
               {t("ui.settings")}
@@ -1081,12 +1149,28 @@ export default function AdminFormsBuilder({
             </div>
           </TabsContent>
 
+          <TabsContent value="english">
+            <div className="mx-auto max-w-3xl space-y-4">
+              <FormTranslationFields english={english} questions={questions} index={activeQIndex} onIndex={setActiveQIndex} onChange={setEnglish} />
+              <div className="flex justify-end">
+                <Button onClick={saveEnglish} disabled={submitting}>{t("translation.save")}</Button>
+              </div>
+            </div>
+          </TabsContent>
+
           {/* TAB 2: PREVIEW */}
           <TabsContent value="preview">
             <div className="mx-auto max-w-3xl overflow-hidden">
+              <Select value={previewLanguage} onValueChange={(value: "id" | "en") => setPreviewLanguage(value)}>
+                <SelectTrigger aria-label={t("translation.previewLanguage")} className="mb-2 w-fit"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="id">Bahasa Indonesia</SelectItem>
+                  <SelectItem value="en">English</SelectItem>
+                </SelectContent>
+              </Select>
               <PublicFormViewer
                 key={settings.displayMode}
-                previewForm={{
+                previewForm={presentPublicForm({
                   id: editingFormId || "preview",
                   slug: slug || "preview",
                   title: title || t("ui.formUntitled"),
@@ -1094,7 +1178,8 @@ export default function AdminFormsBuilder({
                   category,
                   questions,
                   settings,
-                }}
+                  translations: formTranslationDraft(english, questions),
+                }, previewLanguage)}
                 isPreview={true}
               />
             </div>
@@ -1153,7 +1238,7 @@ export default function AdminFormsBuilder({
                 {/* Display Mode */}
                 <div className="py-5 space-y-2">
                   <Label htmlFor="form-display-mode" className="text-body-sm font-semibold">
-                    Tampilan formulir
+                    {t("ui.formDisplay")}
                   </Label>
                   <Select
                     value={settings.displayMode}
@@ -1163,12 +1248,12 @@ export default function AdminFormsBuilder({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="question">Satu pertanyaan per halaman</SelectItem>
-                      <SelectItem value="section">Mengalir, satu bagian per halaman</SelectItem>
+                      <SelectItem value="question">{t("ui.displayQuestion")}</SelectItem>
+                      <SelectItem value="section">{t("ui.displaySection")}</SelectItem>
                     </SelectContent>
                   </Select>
                   <p className="text-body-xs text-muted-foreground">
-                    Setiap bagian memulai halaman baru. Tanpa bagian, semua pertanyaan tampil dalam satu halaman.
+                    {t("ui.displaySectionHelp")}
                   </p>
                 </div>
 
@@ -1347,8 +1432,8 @@ export default function AdminFormsBuilder({
                 <SearchBar
                   size="sm"
                   expandable={false}
-                  aria-label="Cari formulir"
-                  placeholder="Cari formulir..."
+                  aria-label={t("ui.searchForms")}
+                  placeholder={t("ui.searchForms")}
                   value={formsQuery}
                   onSearch={setFormsQuery}
                   containerClassName="min-w-[140px] flex-1 sm:max-w-xs"
@@ -1376,7 +1461,7 @@ export default function AdminFormsBuilder({
                 <FormListSkeleton />
               ) : formsLoadError ? (
                 <div role="alert" className="rounded-xl border border-status-error/30 bg-status-error/10 p-4 text-body-sm text-status-error">
-                  Gagal memuat formulir. Muat ulang untuk mencoba lagi.
+                  {t("ui.formsLoadError")}
                 </div>
               ) : forms.length === 0 ? (
                 <AdminEmptyState
@@ -1387,7 +1472,7 @@ export default function AdminFormsBuilder({
               ) : filteredForms.length === 0 ? (
                 <AdminEmptyState
                   icon={Search}
-                  title="Tidak ada formulir yang cocok"
+                  title={t("ui.noMatchingForms")}
                 />
               ) : (
                 <div className="divide-y divide-border border-y border-border">
@@ -1496,6 +1581,7 @@ export default function AdminFormsBuilder({
             onLoadOpenChange={setLoadPresetOpen}
             onApplyQuestions={(qs) => {
               setQuestions(qs);
+              setEnglish(prev => ({ ...prev, questions: undefined }));
               setActiveQIndex(0);
             }}
             onApplySettings={(s) => setSettings((prev) => ({ ...prev, ...s }))}

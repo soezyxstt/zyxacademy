@@ -20,5 +20,9 @@
     "notFoundDescription": "Periksa alamat halaman atau kembali ke beranda.",
     "back": "Kembali",
     "home": "Ke beranda"
+  },
+  "offlineMetadata": {
+    "title": "Bacaan offline | Zyx Academy",
+    "description": "Akses materi teks dan artikel Zyx Academy yang tersimpan di perangkat."
   }
 }

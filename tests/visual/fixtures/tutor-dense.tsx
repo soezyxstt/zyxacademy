@@ -1,3 +1,4 @@
+import search from "@/messages/en/search.json";
 import { createRoot } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
 import "katex/dist/katex.min.css";
@@ -93,7 +94,7 @@ function TutorFixture() {
 }
 
 createRoot(document.getElementById("root")!).render(
-  <NextIntlClientProvider locale="en" timeZone="Asia/Jakarta" messages={{ tutor, ui, core }}>
+  <NextIntlClientProvider locale="en" timeZone="Asia/Jakarta" messages={{ search, tutor, ui, core }}>
     <TutorFixture />
   </NextIntlClientProvider>,
 );

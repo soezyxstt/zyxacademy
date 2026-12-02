@@ -1,4 +1,6 @@
 import { isV5Learning, validInvestigation } from "@/lib/materials/article-v5";
+import { englishPresentationSchema } from "@/lib/materials/content-translations";
+import { assessmentTitleEnSchema, questionEnglishSchema, resolveQuestionEnglish } from "@/lib/asesmen/english";
 import { examProductScopeSchema, readExamProductScope } from "@/lib/materials/exam-product-scope";
 import { articlePartsSchema, collectArticleVisualIds, materializeArticleParts, validateArticlePartReferences } from "@/lib/materials/article-parts";
 import { authoredDiktatUnitsSchema, DiktatVisualReferenceError, materializeAuthoredDiktat, prepareAuthoredDiktatVisuals, validateAuthoredDiktat } from "@/lib/materials/diktat-v4";
@@ -58,6 +60,7 @@ export const productQuestionOptionSchema = z.object({
   id,
   text: z.string().trim().min(1),
   isCorrect: z.boolean(),
+  translations: englishPresentationSchema("text"),
 }).strict();
 
 export const productIdeaLinkSchema = z.object({ id: id, version: positive, semanticHash: hash, weight: z.number().finite().positive().max(1), role: z.enum(["primary", "supporting", "required"]).default("supporting") }).strict();
@@ -86,6 +89,7 @@ export const productArticleV2BlockSchema = z.object({
   blockType: id,
   orderIndex: z.number().int().nonnegative(),
   content: z.string().min(1),
+  translations: englishPresentationSchema("content"),
 }).strict();
 export type ProductArticleV2Block = z.infer<typeof productArticleV2BlockSchema>;
 
@@ -95,6 +99,7 @@ export const productArticleV3BlockSchema = z.object({
   title: z.string().min(1).optional(),
   orderIndex: z.number().int().nonnegative(),
   contentMarkdown: z.string().default(""),
+  translations: englishPresentationSchema("title", "contentMarkdown"),
   parts: articlePartsSchema.optional(),
   ideaIds: z.array(id).min(1),
   sourceRefs: z.array(productSourceRefSchema).min(1),
@@ -113,6 +118,7 @@ export const productArticleV3SectionSchema = z.object({
   slug: id,
   orderIndex: z.number().int().nonnegative(),
   learningObjective: z.string().min(1),
+  translations: englishPresentationSchema("title", "learningObjective"),
   ideaIds: z.array(id).min(1),
   sourceRefs: z.array(productSourceRefSchema).min(1),
   blocks: z.array(productArticleV3BlockSchema).min(1),
@@ -126,19 +132,25 @@ export const productEntitySchema = z.discriminatedUnion("productType", [
     examScope: examProductScopeSchema.optional(),
     slug: id,
     title: z.string().min(1),
+    translations: englishPresentationSchema("title"),
     blocks: z.array(productArticleV2BlockSchema).default([]),
     sections: z.array(productArticleV3SectionSchema).default([]),
     visuals: z.array(visualSpecSchema).default([]).optional(),
   }),
-  commonProduct.extend({ productType: z.literal("diktat"), examScope: examProductScopeSchema.optional(), title: z.string().min(1), contentMarkdown: z.string().min(1), sourceArticleId: id.optional(), sourceArticleVersion: positive.optional(), sourceArticleHash: hash.optional(), visuals: z.array(visualSpecSchema).optional(), units: authoredDiktatUnitsSchema.optional() }),
-  commonProduct.extend({ productType: z.literal("question"), questionType: z.enum(["multiple_choice", "multiple_choices", "short_answer", "essay"]), prompt: z.string().min(1), options: z.array(productQuestionOptionSchema), difficulty: z.enum(["easy", "medium", "hard"]), cognitiveLevel: z.enum(["remember", "understand", "apply", "analyze", "evaluate", "create"]), reasoningPattern: id, relationTypes: z.array(questionRelationTypeSchema).default([]), ideaRelations: z.array(productIdeaRelationSchema).default([]), itbSource: productItbSourceSchema, itbCuration: z.array(productItbCurationSchema).min(1) }),
-  commonProduct.extend({ productType: z.literal("solution"), questionId: id, content: z.string().min(1) }),
-  commonProduct.extend({ productType: z.literal("flashcard_set"), title: z.string().min(1), cards: z.array(id) }),
-  commonProduct.extend({ productType: z.literal("flashcard"), setId: z.string().min(1).optional(), front: z.string().min(1), back: z.string().min(1), explanation: z.string().optional(), atomic: z.literal(true) }),
-  commonProduct.extend({ productType: z.literal("assessment_blueprint"), title: z.string().min(1), assessmentType: z.enum(["quiz", "tryout"]), chapterIds: z.array(id), questionIds: z.array(id).min(1) }),
-  commonProduct.extend({ productType: z.literal("solution_collection"), schemaVersion: z.literal("solution_collection.v1"), chapterId: id, title: z.string().trim().min(1), collection: solutionCollectionSchema }).strict(),
+  commonProduct.extend({ productType: z.literal("diktat"), examScope: examProductScopeSchema.optional(), title: z.string().min(1), contentMarkdown: z.string().min(1), translations: englishPresentationSchema("title", "contentMarkdown"), sourceArticleId: id.optional(), sourceArticleVersion: positive.optional(), sourceArticleHash: hash.optional(), visuals: z.array(visualSpecSchema).optional(), units: authoredDiktatUnitsSchema.optional() }),
+  commonProduct.extend({ productType: z.literal("question"), questionType: z.enum(["multiple_choice", "multiple_choices", "short_answer", "essay"]), prompt: z.string().min(1), translations: englishPresentationSchema("prompt"), options: z.array(productQuestionOptionSchema), difficulty: z.enum(["easy", "medium", "hard"]), cognitiveLevel: z.enum(["remember", "understand", "apply", "analyze", "evaluate", "create"]), reasoningPattern: id, relationTypes: z.array(questionRelationTypeSchema).default([]), ideaRelations: z.array(productIdeaRelationSchema).default([]), itbSource: productItbSourceSchema, itbCuration: z.array(productItbCurationSchema).min(1) }),
+  commonProduct.extend({ productType: z.literal("solution"), questionId: id, content: z.string().min(1), translations: englishPresentationSchema("content") }),
+  commonProduct.extend({ productType: z.literal("flashcard_set"), title: z.string().min(1), translations: englishPresentationSchema("title"), cards: z.array(id) }),
+  commonProduct.extend({ productType: z.literal("flashcard"), setId: z.string().min(1).optional(), front: z.string().min(1), back: z.string().min(1), explanation: z.string().optional(), translations: englishPresentationSchema("front", "back", "explanation"), atomic: z.literal(true) }),
+  commonProduct.extend({ productType: z.literal("assessment_blueprint"), title: z.string().min(1), translations: englishPresentationSchema("title"), assessmentType: z.enum(["quiz", "tryout"]), chapterIds: z.array(id), questionIds: z.array(id).min(1) }),
+  commonProduct.extend({ productType: z.literal("solution_collection"), schemaVersion: z.literal("solution_collection.v1"), chapterId: id, title: z.string().trim().min(1), translations: englishPresentationSchema("title"), collection: solutionCollectionSchema }).strict(),
 ]);
 export type ProductEntity = z.infer<typeof productEntitySchema>;
+
+export function productQuestionEnglish(product: Extract<ProductEntity, { productType: "question" }>) {
+  const options = product.options.map(option => option.translations?.en.text ?? null);
+  return resolveQuestionEnglish({ prompt: product.translations?.en.prompt, options: options.some(option => option !== null) ? options : undefined }, product);
+}
 
 export const productDependencySchema = z.object({
   id,
@@ -348,6 +360,12 @@ export function parseProductBundle(input: SecureZipArchive | ProductBundleFiles,
     const visibleDocumentHashes = new Set<string>();
     const hiddenDocumentHashes = new Set<string>();
     for (const product of products) {
+      if (product.productType === "diktat" && product.units && product.translations?.en.contentMarkdown !== undefined) return { success: false, issues: [issue("PRODUCT_TRANSLATION_AUTHORED_PARTS_REQUIRED", "Translate the original Diktat parts instead of the derived contentMarkdown.", declared.get("products")?.path)] };
+      if (product.productType === "article" && product.sections.some(section => section.blocks.some(block => block.parts && block.translations?.en.contentMarkdown !== undefined))) return { success: false, issues: [issue("PRODUCT_TRANSLATION_AUTHORED_PARTS_REQUIRED", "Translate the original Article parts instead of the derived contentMarkdown.", declared.get("products")?.path)] };
+      if ((product.productType === "solution" && !questionEnglishSchema.safeParse({ explanation: product.translations?.en.content }).success)
+        || (product.productType === "assessment_blueprint" && !assessmentTitleEnSchema.safeParse(product.translations?.en.title).success)) {
+        return { success: false, issues: [issue("PRODUCT_TRANSLATION_TOO_LONG", "English assessment presentation exceeds its field limit.")] };
+      }
       if ((product.productType === "question" || product.productType === "solution") && containsInteractiveDocument(product)) return { success: false, issues: [issue("PRODUCT_QUESTION_INTERACTIVE_DOCUMENT_UNBOUND", "Product Bundle questions cannot bind interactive document assets")] };
       if (
         manifest.schemaVersion !== "product-bundle.v2"
@@ -625,9 +643,11 @@ export function parseProductBundle(input: SecureZipArchive | ProductBundleFiles,
       }
       if (product.productType === "flashcard") {
         if (product.ideaLinks.length !== 1) return { success: false, issues: [issue("PRODUCT_FLASHCARD_IDEA_COUNT_INVALID", `flashcard ${product.id} must reference exactly one Idea`)] };
-        if (product.front.split("?").length > 2) return { success: false, issues: [issue("PRODUCT_FLASHCARD_NOT_ATOMIC", `flashcard ${product.id} contains multiple prompts`)] };
+        if ([product.front, product.translations?.en.front].some(front => front && front.split("?").length > 2)) return { success: false, issues: [issue("PRODUCT_FLASHCARD_NOT_ATOMIC", `flashcard ${product.id} contains multiple prompts`)] };
       }
       if (product.productType === "question") {
+        try { productQuestionEnglish(product); }
+        catch { return { success: false, issues: [issue("PRODUCT_TRANSLATION_TOO_LONG", "English question presentation exceeds its field limits.")] }; }
         const optionIds = product.options.map((option) => option.id);
         const correctCount = product.options.filter((option) => option.isCorrect).length;
         if (new Set(optionIds).size !== optionIds.length) return { success: false, issues: [issue("PRODUCT_QUESTION_OPTION_DUPLICATE", `question ${product.id} contains duplicate option IDs`)] };

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { PkaLifecycleCommand, PkaLifecycleReceipt } from "@/packages/academic/pka-lifecycle";
 import { isValidPkaScheduleText } from "@/packages/academic/pka-schedule-edit";
-import { pkaAnnouncementTitleLimit, pkaAnnouncementBodyLimit } from "@/packages/academic/pka-announcement-edit";
+import { pkaAnnouncementTitleSchema, pkaAnnouncementBodySchema, pkaAnnouncementTranslationsSchema } from "@/lib/pka/announcement-validation";
 import type { NativeAdminViewer } from "./admin-transaction";
 import { nativeAdminIdSchema, readNativeAdminJson } from "./request-validation";
 
@@ -24,8 +24,9 @@ const commandSchema = z.discriminatedUnion("action", [
   }),
   z.strictObject({ action: z.literal("delete-schedule"), id: nativeAdminIdSchema, expectedRevision }),
   z.strictObject({ action: z.literal("send-announcement"),
-    title: z.string().trim().min(1).max(pkaAnnouncementTitleLimit).refine(isValidPkaScheduleText),
-    body: z.string().trim().min(1).max(pkaAnnouncementBodyLimit).refine(isValidPkaScheduleText),
+    title: pkaAnnouncementTitleSchema,
+    body: pkaAnnouncementBodySchema,
+    translations: pkaAnnouncementTranslationsSchema,
   }),
   z.strictObject({
     action: z.literal("announcement-state"), id: nativeAdminIdSchema, expectedRevision,

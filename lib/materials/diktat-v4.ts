@@ -2,6 +2,7 @@ import { z } from "zod";
 import { articlePartSchema, type ArticlePart, materializeArticleParts, flattenArticleParts, collectArticlePartIds, validateArticlePartReferences } from "./article-parts";
 import { inspectPayloadSecurity, type VisualSpec } from "./visual-contract";
 import { buildDiktatVisualSnapshot, matchesDiktatVisualSnapshot } from "./diktat-visual-snapshot";
+import { englishPresentationSchema, hasEnglishPresentation, validatePresentationNotation } from "./content-translations";
 
 const text = z.string().trim().min(1);
 const staticSnapshotSchema = z.object({ rendererVersion: text, visualHash: text, stateHash: text }).strict();
@@ -10,6 +11,7 @@ const printablePartSchema = z.union([
   articlePartSchema.options[1],
   articlePartSchema.options[3],
   z.object({ id: text, kind: z.literal("visual_ref"), visualId: text, staticMarkdown: text,
+    translations: englishPresentationSchema("staticMarkdown"),
     staticSnapshot: staticSnapshotSchema.optional(),
   }).strict(),
 ]);
@@ -24,6 +26,7 @@ export const authoredDiktatUnitsSchema = z.array(z.object({
   if (!inspectPayloadSecurity(units).safe || /https?:|data:image|<script|<iframe/i.test(JSON.stringify(units))) {
     ctx.addIssue({ code: "custom", message: "DIKTAT_UNIT_UNSAFE" });
   }
+  if (hasEnglishPresentation(units)) validatePresentationNotation(units, ctx);
 });
 export type AuthoredDiktatUnits = z.infer<typeof authoredDiktatUnitsSchema>;
 

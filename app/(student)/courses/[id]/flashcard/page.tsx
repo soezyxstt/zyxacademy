@@ -14,7 +14,7 @@ import { EnrollmentForm } from "@/components/enrollment-form";
 import { getCourse, getStudentCourseAccess } from "@/lib/course-utils";
 import { getAuthSession } from "@/lib/auth-session";
 import { TranslatedText } from "@/components/i18n/translated-text";
-import { getTranslations } from "@/lib/i18n/server";
+import { getAppLocale, getTranslations } from "@/lib/i18n/server";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -37,13 +37,13 @@ async function CourseFlashcardContent({
   id: string;
   studentId: string;
 }) {
-  const access = await getStudentCourseAccess(studentId, id);
+  const [access, locale] = await Promise.all([getStudentCourseAccess(studentId, id), getAppLocale()]);
   const canUseFlashcards = Boolean(access?.policy.capabilities.canReviewFlashcard);
 
   let queue: any[] = [];
   if (canUseFlashcards) {
     try {
-      queue = await getReviewQueue(studentId, id);
+      queue = await getReviewQueue(studentId, id, locale);
     } catch (error) {
       console.error("Error fetching flashcard queue:", error);
     }
@@ -66,6 +66,7 @@ async function CourseFlashcardContent({
         </div>
       ) : (
         <FlashcardClient
+          key={locale}
           courseId={id}
           initialQueue={queue}
           studentId={studentId}

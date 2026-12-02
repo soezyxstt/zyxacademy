@@ -6,6 +6,7 @@ import { ADMINISTRATION_API_PREFIX } from "../../../../../packages/native-parity
 import { CourseMarkdown } from "../../student/CourseMarkdown";
 import type { AcademicTransport } from "../client";
 import { Action, CourseDialog, CourseStatus, Field, Ink, Picker, SaveButtons, layout } from "./ui";
+import { useAcademicCopy } from "../locale";
 
 type Pending = { draft: IdeaReviewDraft; requestId: string };
 const statusOptions = Object.entries(ideaReviewStatuses).map(([id, label]) => ({ id, label }));
@@ -17,6 +18,7 @@ type Props = {
 };
 
 export function IdeaReviewEditor({ slug, importId, ideaId, expectedRevision, transport, close, unavailable, saved }: Props) {
+  const localize = useAcademicCopy();
   const path = ADMINISTRATION_API_PREFIX + ["bundle", "idea", slug, importId, "item", ideaId].map(encodeURIComponent).join("/");
   const [load, setLoad] = useState(0);
   const [sourceIndex, setSourceIndex] = useState(0);
@@ -120,35 +122,40 @@ export function IdeaReviewEditor({ slug, importId, ideaId, expectedRevision, tra
   const editable = Boolean(target?.editable && transport.command);
   const source = target?.sources[sourceIndex];
   const markdown = (value: string) => <CourseMarkdown source={value} allowLinks={false} services={{ session: transport }} />;
-  return <CourseDialog title="Review Idea" onClose={close} dismissDisabled={busy}>
+  return <CourseDialog title={localize("Tinjau Idea", "Review Idea")} onClose={close} dismissDisabled={busy}>
     {target && draft ? <>
       <Ink kind="heading">{target.code}</Ink>
       {markdown(target.statement)}
       {markdown(target.explanation)}
+      {target.translations ? <View style={layout.compact}>
+        <Ink kind="meta">{localize("Bahasa Inggris", "English")}</Ink>
+        {target.translations.en.canonicalStatement ? markdown(target.translations.en.canonicalStatement) : null}
+        {target.translations.en.conciseExplanation ? markdown(target.translations.en.conciseExplanation) : null}
+      </View> : null}
       {target.latex ? markdown(`$$\n${target.latex}\n$$`) : null}
       {source ? <View style={layout.compact}>
         <Ink kind="strong">{source.title}</Ink>
         {source.locator ? <Ink kind="meta" tone="muted">{source.locator}</Ink> : null}
         {markdown(source.excerpt)}
         {target.sources.length > 1 ? <View style={layout.row}>
-          <Action label="Sumber sebelumnya" disabled={sourceIndex === 0} onPress={() => setSourceIndex(sourceIndex - 1)} />
+          <Action label={localize("Sumber sebelumnya", "Previous source")} disabled={sourceIndex === 0} onPress={() => setSourceIndex(sourceIndex - 1)} />
           <Ink kind="meta">{`${sourceIndex + 1} / ${target.sources.length}`}</Ink>
-          <Action label="Sumber berikutnya" disabled={sourceIndex + 1 === target.sources.length} onPress={() => setSourceIndex(sourceIndex + 1)} />
+          <Action label={localize("Sumber berikutnya", "Next source")} disabled={sourceIndex + 1 === target.sources.length} onPress={() => setSourceIndex(sourceIndex + 1)} />
         </View> : null}
       </View> : null}
       {busy || uncertain || issue === "conflict" || !editable ? <Ink>{ideaReviewStatuses[draft.status]}</Ink>
-        : <Picker label="Keputusan" options={statusOptions} selected={draft.status}
+        : <Picker label={localize("Keputusan", "Decision")} options={statusOptions} selected={draft.status}
           onSelect={(id) => setDraft({ ...draft, status: id as IdeaReviewStatus })} />}
-      <Field label="Catatan review" value={draft.notes} multiline maxLength={ideaReviewNoteLimit} testID="academic-idea-review-notes"
+      <Field label={localize("Catatan review", "Review notes")} value={draft.notes} multiline maxLength={ideaReviewNoteLimit} testID="academic-idea-review-notes"
         editable={editable && !busy && !uncertain && issue !== "conflict"} onChangeText={(notes) => setDraft({ ...draft, notes })} />
-    </> : !issue ? <CourseStatus label="Memuat Idea…" /> : null}
+    </> : !issue ? <CourseStatus label={localize("Memuat Idea…", "Loading Idea…")} /> : null}
     {issue === "conflict" || issue === "failed" ? <CourseStatus error
-      label={issue === "conflict" ? "Idea atau keputusan review telah berubah." : "Detail Idea gagal dimuat."}
+      label={issue === "conflict" ? localize("Idea atau keputusan review telah berubah.", "The Idea or review decision has changed.") : localize("Detail Idea gagal dimuat.", "Could not load Idea details.")}
       retry={() => setLoad((value) => value + 1)} /> : null}
-    {issue === "invalid" ? <CourseStatus label="Periksa keputusan dan catatan review." error /> : null}
+    {issue === "invalid" ? <CourseStatus label={localize("Periksa keputusan dan catatan review.", "Check the review decision and notes.")} error /> : null}
     {uncertain ? <View style={layout.row}>
-      <Action label="Periksa dengan percobaan ulang" testID="academic-idea-review-retry" disabled={busy} onPress={() => void save(uncertain)} />
-      <Action label="Tutup" disabled={busy} onPress={close} />
+      <Action label={localize("Periksa dengan percobaan ulang", "Retry to check status")} testID="academic-idea-review-retry" disabled={busy} onPress={() => void save(uncertain)} />
+      <Action label={localize("Tutup", "Close")} disabled={busy} onPress={close} />
     </View> : editable && issue !== "conflict" ? <SaveButtons onSave={start} onCancel={close} busy={busy} /> : null}
   </CourseDialog>;
 }

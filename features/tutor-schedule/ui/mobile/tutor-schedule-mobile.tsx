@@ -1082,7 +1082,7 @@ export function TutorScheduleMobile({
               className="min-h-10 flex-1 text-body-sm"
               onClick={() => setFilterSheetOpen(false)}
             >
-              OK
+              {t("confirmFilters")}
             </Button>
           </SheetFooter>
         </SheetContent>

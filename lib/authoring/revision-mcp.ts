@@ -34,7 +34,7 @@ const field = z.string().max(256).refine(value => {
 const stablePatchOperation = z.object({
   op: z.enum(["set", "add", "remove", "move"]),
   target: revisionReadTargetSchema,
-  field: field.optional().describe("Stable selectors such as visuals[scene-id], parts[part-id].markdown or parts[pin-id].visualId. Replace sections, units or parts with a typed array when needed."),
+  field: field.optional().describe("Stable selectors such as visuals[scene-id], parts[part-id].markdown or parts[pin-id].visualId. Replace sections, units or parts with a typed array when needed. Set translations.en.<field> to add or edit English text, or set translations to replace the complete overlay. Use the active Product schema for the allowed fields."),
   value: z.unknown().optional(), beforeId: identifier.nullable().optional(),
 }).strict();
 const articleUpgradeOperation = z.object({
@@ -210,11 +210,11 @@ export function registerRevisionTools(server: McpServer, principal: McpPrincipal
       } catch (error) { return failure(error); }
     });
   }
-  register("authoring.get_edit_context", z.object({ ...identity, responseMode, target: revisionReadTargetSchema.optional() }), "read", "Read an exact V3+ Idea/Product revision. Default full includes review context. Use responseMode compact for identity and impact, or target for one stable entity, section, block, Diktat unit or collection item; compact and targeted reads defer review/readiness. No Source Pack or authoring run is required.", async input => {
+  register("authoring.get_edit_context", z.object({ ...identity, responseMode, target: revisionReadTargetSchema.optional() }), "read", "Read an exact Idea V2/V3 or learning Product V3+ revision. Default full includes review context. Use responseMode compact for identity and impact, or target for one stable entity, section, block, Diktat unit or collection item; compact and targeted reads defer review/readiness. No Source Pack or authoring run is required.", async input => {
     verify(input.kind, input.bootstrapToken);
     return projectRevisionResponse(withExecution(await readContext(input), input.kind, input.bootstrapToken), input);
   });
-  register("authoring.create_revision", z.object({ kind, bootstrapToken: bootstrap, baseImportId: identifier, expectedRevision: revision, entityIds: z.array(identifier).min(1).max(REVISION_MCP_LIMITS.entityIds).optional(), responseMode }), "stage", "Create a durable editable revision from the observed live artifact or editable V3+ draft. Use restore_revision for withdrawn historical content. For a single-product edit, pass entityIds containing its stable product ID. Direct patches outside this selection are rejected. Optional responseMode compact returns identity/impact without a full bundle or readiness computation; read full context before review.", async ({ bootstrapToken, ...input }) => {
+  register("authoring.create_revision", z.object({ kind, bootstrapToken: bootstrap, baseImportId: identifier, expectedRevision: revision, entityIds: z.array(identifier).min(1).max(REVISION_MCP_LIMITS.entityIds).optional(), responseMode }), "stage", "Create a durable editable revision from an observed live artifact or editable draft. Idea V2 supports English presentation edits. Use restore_revision for withdrawn historical content. For a single-product edit, pass entityIds containing its stable product ID. Direct patches outside this selection are rejected. Optional responseMode compact returns identity/impact without a full bundle or readiness computation; read full context before review.", async ({ bootstrapToken, ...input }) => {
     verify(input.kind, bootstrapToken);
     // The service validates actor, kind, scope and exact revision before writing,
     // then repeats its snapshot check under lock. A transport pre-read would
@@ -230,7 +230,7 @@ export function registerRevisionTools(server: McpServer, principal: McpPrincipal
     if (input.refreshPrintEvidence && input.kind !== "product") throw new Error("REVISION_PRINT_REFRESH_V4_REQUIRED");
     return draftResult("patchRevisionDraft", { actorId, ...input }, input.kind, bootstrapToken);
   }, revisionPatchToolSchema);
-  register("authoring.plan_release", z.object(release), "read", "Plan an atomic release manifest across Idea and Product V3+ draft revisions, including mixed V3/V4/V5 references. Returns exact blockers, affected evidence and a planHash; never publishes.", async ({ entries, bootstrapTokens }) => {
+  register("authoring.plan_release", z.object(release), "read", "Plan an atomic release manifest across Idea V2/V3 and learning Product V3/V4/V5 draft revisions. Returns exact blockers, affected evidence and a planHash; never publishes.", async ({ entries, bootstrapTokens }) => {
     for (const item of entries) { verify(item.kind, bootstrapTokens[item.kind]); await readContext(item); }
     return ports.invoke("planRevisionRelease", { actorId, entries: entries.map(({ importId, expectedRevision }) => ({ importId, expectedRevision })) });
   });

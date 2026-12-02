@@ -1,3 +1,4 @@
+import { nativeFormatLocale } from "../../../ui-format";
 import Storage from "expo-sqlite/kv-store";
 import { useMemo, useState } from "react";
 import { Text, View } from "react-native";
@@ -35,7 +36,9 @@ export function PdfReaderControls({ position, scale, outline, go, zoom, theme, l
   const [notes, setNotes] = useState<PdfAnnotations>();
   const [error, setError] = useState(false);
   const { canInteract } = useProtectedInteraction();
-  const en = locale === "en";
+  const formatLocale = nativeFormatLocale(locale);
+  const en = formatLocale === "en-GB";
+  const number = new Intl.NumberFormat(formatLocale);
   const t = (id: string, english: string) => en ? english : id;
   const colors = nativeColors[theme];
   const text = { color: colors.foreground };
@@ -75,7 +78,9 @@ export function PdfReaderControls({ position, scale, outline, go, zoom, theme, l
 
   return <>
     <Button theme={theme} variant="ghost" size="sm" testID={testID} onPress={show}
-      accessibilityLabel={`${t("Halaman dan pengaturan PDF", "Pages and PDF controls")}, ${page} / ${total}`}>{`${page} / ${total}`}</Button>
+      accessibilityLabel={`${t("Halaman dan pengaturan PDF", "Pages and PDF controls")}, ${number.format(page)} / ${number.format(total)}`}>
+      {`${number.format(page)} / ${number.format(total)}`}
+    </Button>
     {open && <SharedDialog open title={t("Navigasi PDF", "PDF navigation")} closeLabel={t("Tutup", "Close")}
       theme={theme} onDismiss={() => setOpen(false)}>
       {(annotations || search || thumbnailSource) && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -100,12 +105,12 @@ export function PdfReaderControls({ position, scale, outline, go, zoom, theme, l
         </View>
         {outline.length > 0 && <Text accessibilityRole="header" style={text}>{t("Daftar isi", "Outline")}</Text>}
         {outline.map((entry, index) => <View key={index} style={{ marginStart: entry.depth * 10 }}>
-          <NativeListRow layout="compact" theme={theme} title={entry.title} subtitle={t("Halaman", "Page") + " " + entry.page}
+          <NativeListRow layout="compact" theme={theme} title={entry.title} subtitle={`${t("Halaman", "Page")} ${number.format(entry.page)}`}
             primary={{ label: entry.title, role: "button", onPress: () => jump(entry.page) }} />
         </View>)}
       </> : tab === "thumbnails" && thumbnailSource ? <PdfThumbnailGrid uri={thumbnailSource} page={page} total={total} en={en} theme={theme} onOpen={jump} />
         : tab === "search" && search ? <PdfTextSearch search={search} total={total} onOpen={jump} theme={theme} en={en} /> : annotations && <>
-        <Text accessibilityRole="header" style={text}>{t("Halaman", "Page")} {editPage}</Text>
+        <Text accessibilityRole="header" style={text}>{t("Halaman", "Page")} {number.format(editPage)}</Text>
         <Button theme={theme} variant="outline" onPress={() => write(() => annotations.toggle(editPage))} testID="student-pdf-bookmark">
           {notes?.bookmarks.includes(editPage) ? t("Hapus penanda", "Remove bookmark") : t("Tandai halaman", "Bookmark page")}
         </Button>
@@ -119,9 +124,9 @@ export function PdfReaderControls({ position, scale, outline, go, zoom, theme, l
           }}>{t("Hapus catatan", "Delete note")}</Button>}
         </View>
         {notes && [...new Set([...notes.bookmarks, ...Object.keys(notes.notes).map(Number)])].sort((a, b) => a - b).map(item =>
-          <NativeListRow layout="compact" key={item} theme={theme} title={t("Halaman", "Page") + " " + item}
+          <NativeListRow layout="compact" key={item} theme={theme} title={`${t("Halaman", "Page")} ${number.format(item)}`}
             subtitle={notes.notes[item] || t("Penanda", "Bookmark")}
-            primary={{ label: t("Buka halaman", "Go to page") + " " + item, role: "button", onPress: () => jump(item) }} />)}
+            primary={{ label: `${t("Buka halaman", "Go to page")} ${number.format(item)}`, role: "button", onPress: () => jump(item) }} />)}
       </>}
       {error && <Text accessibilityRole="alert" style={{ color: colors.destructive }}>{t("Catatan belum dapat disimpan.", "Could not save reader notes.")}</Text>}
     </SharedDialog>}

@@ -74,6 +74,15 @@ export function proxy(request: NextRequest) {
     return NextResponse.rewrite(destination, { request: { headers: requestHeaders } });
   }
 
+  // The service worker fetches these fixed shell variants without credentials.
+  if (pathname === "/offline") {
+    const shellLocale = normalizeLocale(request.nextUrl.searchParams.get("locale"));
+    if (shellLocale) {
+      requestHeaders.set("x-app-locale", shellLocale);
+      return NextResponse.next({ request: { headers: requestHeaders } });
+    }
+  }
+
   // Demo language comes from the browser, without loading a visitor's real account.
   if (pathname === "/demo" || pathname.startsWith("/demo/")) {
     requestHeaders.set("x-app-locale", resolveLocale({ cookieLocale: request.cookies.get(LOCALE_COOKIE_NAME)?.value, acceptLanguage: request.headers.get("accept-language") }));

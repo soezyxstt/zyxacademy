@@ -29,7 +29,8 @@ docs/
 │   ├── authoring-context-pack-v1.md          # Authoring Context Pack V1 Export & Security Contract
 │   ├── authoring-job-pack-v1.md              # Authoring Job Pack V1 and Source Pack Provenance
 │   ├── authoring-revisions.md                # Stable-ID Revisions, Purpose-Bound Evidence, Atomic Releases, and Restore
-│   ├── idea-bundle-v3.md                     # Idea Bundle V3 Contract
+│   ├── idea-bundle-v3.md                     # Idea Bundle V3 Contract and Bilingual Revisions
+│   ├── product-bundle-translations.md        # Bilingual Product Authoring and Revisions
 │   ├── product-bundle-v3.md                  # Product Bundle V3 Compatibility Contract
 │   ├── product-bundle-v4.md                  # Product V4, Shared Learning UI, Browser-Free Logic, and Canonical PDFs
 │   └── product-bundle-v5.md                  # Product Bundle V5 Contract (Artikel V5 and Standalone Solution Collections)
@@ -65,9 +66,9 @@ docs/
 | [README.md](README.md) | Index | `ACTIVE` | Master documentation taxonomy and lifecycle status registry. |
 | [assessment-ui-scene-3d.md](assessment-ui-scene-3d.md) | Feature Contract | `ACTIVE` | Shared interactive scene schema, generated Zyra responses, and released assessment discussion. |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Architecture | `ACTIVE` | Full-stack topology, Google OAuth and database credentials, platform and account boundaries, shared web UI SDK rendering, additive AI response/history contracts, canonical authoring with separate V4 logic/PDF plans, Zyra quota/retrieval, and bilingual routing. The revised anchored inline Zyra flow is marked pending staging rollout. |
-| [features.md](features.md) | Product | `ACTIVE` | Student, Tutor, Admin, Public, Native and MCP workflows, password sign-in setup, docked Zyra launcher, shared AI and learning UI, canonical Diktat PDFs, and custom session token creation. The revised web Article/Playground Zyra and token flows are marked pending staging rollout. |
+| [features.md](features.md) | Product | `ACTIVE` | Student, Tutor, Admin, Public, Native and MCP workflows, password sign-in setup, docked Zyra launcher, shared AI and learning UI, canonical Diktat PDFs, bilingual study products, Live Classroom language selection, and custom session token creation. The revised web Article/Playground Zyra and token flows are marked pending staging rollout. |
 | [DATABASE.md](DATABASE.md) | Database | `ACTIVE` | Neon PostgreSQL staging/production targets, private Neon Object Storage, Drizzle migration workflow (`drizzle-postgres/`), and schema domain overview. |
-| [DB_SCHEMA.md](DB_SCHEMA.md) | Database | `ACTIVE` | PostgreSQL schema reference for `db/schema.ts`, including credential fields from migration `0052_username_credentials.sql`. |
+| [DB_SCHEMA.md](DB_SCHEMA.md) | Database | `ACTIVE` | PostgreSQL schema reference for `db/schema.ts`, including username credentials and study product and Idea translations. |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | Development | `ACTIVE` | Local setup, Bun commands, dependency-scoped CI planner, environment variables, 7 active feature flags, AI Gateway catalog/probes, bilingual catalogs, Google Calendar token rotation, and local V4 verification. |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Infrastructure | `ACTIVE` | Production Vercel (`sin1`), manual staging (Vercel & Cloud Run Bangkok), Neon Functions worker, `QUEUE_PROVIDER` (Inngest / Cloud Tasks), Cloudflare Workers, AI Gateway, Calendar sync, and Nightly/Stable mobile & desktop releases. |
 | [FILE_NAMING_CONVENTIONS.md](FILE_NAMING_CONVENTIONS.md) | Standards | `ACTIVE` | Standard file naming formula, taxonomy, and directory hierarchy for academic assets. |
@@ -93,8 +94,9 @@ docs/
 | [bundle/authoring-agent-workflow.md](bundle/authoring-agent-workflow.md) | Bundle Contract | `ACTIVE` | Typed V4/V5 creation, Source Pack scope for typed Idea drafts, compact discovery, browser-free V4 logic, explicit final PDFs and purpose-aware recovery. |
 | [bundle/authoring-context-pack-v1.md](bundle/authoring-context-pack-v1.md) | Bundle Contract | `ACTIVE` | Export format, determinism, and security boundaries for Authoring Context Packs. |
 | [bundle/authoring-job-pack-v1.md](bundle/authoring-job-pack-v1.md) | Bundle Contract | `ACTIVE` | Authoring Job Pack V1 structure, Source Pack provenance, and skill integration. |
-| [bundle/authoring-revisions.md](bundle/authoring-revisions.md) | Bundle Contract | `ACTIVE` | Stable-ID edits, Product-only derived-content review and print refresh, immutable lineage, separate logic/PDF plans, unchanged PDF reuse and atomic V3+ releases. |
-| [bundle/idea-bundle-v3.md](bundle/idea-bundle-v3.md) | Bundle Contract | `ACTIVE` | Atomic Idea extraction, learning sections, provenance, and revision-bound MCP lifecycle. |
+| [bundle/authoring-revisions.md](bundle/authoring-revisions.md) | Bundle Contract | `ACTIVE` | Stable-ID edits, Idea V2 English revisions, Product derived-content review and print refresh, immutable lineage, and atomic releases with separate logic/PDF plans. |
+| [bundle/idea-bundle-v3.md](bundle/idea-bundle-v3.md) | Bundle Contract | `ACTIVE` | Atomic Idea extraction, learning sections, provenance, bilingual authoring and stable-ID English revisions for V2 and V3. |
+| [bundle/product-bundle-translations.md](bundle/product-bundle-translations.md) | Bundle Contract | `ACTIVE` | English presentation overlays, Indonesian fallback, archive validation, stable-ID revisions, and standalone V2 blueprint title editing. |
 | [bundle/product-bundle-v3.md](bundle/product-bundle-v3.md) | Bundle Contract | `TRANSITIONAL / LEGACY` | Read compatibility and legacy revision lifecycle for Product Bundle V3. |
 | [bundle/product-bundle-v4.md](bundle/product-bundle-v4.md) | Bundle Contract | `ACTIVE` | V4 Articles, Diktats and flashcards, bounded `learning_ui` visuals, historical scene pins, browser-free logic and semantic review, and canonical Diktat PDFs. |
 | [bundle/product-bundle-v5.md](bundle/product-bundle-v5.md) | Bundle Contract | `ACTIVE` | Article V5 learning bundles, guided investigations, and standalone reviewed solution collections. |
@@ -108,7 +110,7 @@ docs/
 | [operations/cloud-run-staging.md](operations/cloud-run-staging.md) | Operations | `ACTIVE` | Cloud Run Bangkok staging container build, Secret Manager import, retired candidate binding cleanup, Cloudflare Edge Worker routing, and rollback. |
 | [operations/vercel-staging.md](operations/vercel-staging.md) | Operations | `ACTIVE` | Manual Vercel custom `staging` deployment, target guards, and recovery procedure. |
 | [operations/offline-data-sync.md](operations/offline-data-sync.md) | Operations | `ACTIVE` | Admin mutation coverage, account-scoped caches, reconnect and revocation checks, and native recovery. |
-| [operations/admin-mcp.md](operations/admin-mcp.md) | Operations | `ACTIVE` | Admin MCP endpoint, OAuth scopes, native outbox isolation, mutation boundaries, custom token quotas and Ops AI operation parity; internal Ops AI response rendering remains UI-only. |
+| [operations/admin-mcp.md](operations/admin-mcp.md) | Operations | `ACTIVE` | Admin MCP endpoint, OAuth scopes, native outbox isolation, mutation boundaries, custom token quotas, bilingual academic metadata and Ops AI operation parity; internal Ops AI response rendering remains UI-only. |
 | [operations/agent-first-content.md](operations/agent-first-content.md) | Operations | `ACTIVE` | Agent-first MCP workflows for blog, forms, media, and committed-mutation receipt recovery. |
 | [operations/authoring-mcp-skills.md](operations/authoring-mcp-skills.md) | Operations | `ACTIVE` | Pinned skills catalog, source 0.5.10 custom token guidance, retained logic/PDF purposes, distribution and separate server, mirror and host verification. |
 | [operations/mcp-host-compatibility.md](operations/mcp-host-compatibility.md) | Operations | `ACTIVE` | Streamable HTTP MCP OAuth consent (46 grouped permissions), tool schemas, and host compatibility boundaries. |
@@ -121,13 +123,14 @@ docs/
 | Document | Category | Status | Purpose and Scope |
 | --- | --- | --- | --- |
 | [audit/admin-operations-coverage-2026-11-29.md](audit/admin-operations-coverage-2026-11-29.md) | Audit | `OPEN / IN PROGRESS` | Source-based Admin, MCP and Ops AI coverage, token corrections, remaining workflow gaps and a staged implementation order. Counts describe source files and registered tools, not a percentage of operational parity. |
+| [audit/bilingual-localization-2026-12-02.md](audit/bilingual-localization-2026-12-02.md) | Audit | `OPEN / IN PROGRESS` | Indonesian and English source copy check, current route and state inventory, remaining presentation candidates and authored content boundaries. |
 
 Implementation plans reside in `plans/`:
 
 | Plan Track | Path | Status |
 | --- | --- | --- |
 | Admin documentation | [admin-documentation.md](../plans/admin-documentation.md) | `OPEN / IN PROGRESS` |
-| Bilingual web app (`id` / `en`) | [bilingual-web-app.md](../plans/bilingual-web-app.md) | `OPEN / IN PROGRESS` |
+| Bilingual products and interface (`id` / `en`) | [bilingual-web-app.md](../plans/bilingual-web-app.md) | `OPEN / IN PROGRESS` |
 | Article and Diktat authoring system design | [article-diktat-authoring-system-design.md](../plans/article-diktat-authoring-system-design.md) | `OPEN / IN PROGRESS` |
 | Authoring MCP distribution and playbooks | [authoring-mcp-distribution-and-playbooks.md](../plans/authoring-mcp-distribution-and-playbooks.md) | `OPEN / IN PROGRESS` |
 | Marketing conversion and portfolio | [marketing-conversion-and-portfolio.md](../plans/marketing-conversion-and-portfolio.md) | `OPEN / IN PROGRESS` |

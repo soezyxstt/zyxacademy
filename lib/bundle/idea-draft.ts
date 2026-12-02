@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { strToU8, zipSync } from "fflate";
 import { ideaSchema, ideaProvenanceSchema, ideaRelationSchema, type Idea, type IdeaProvenance, type IdeaRelation } from "@/lib/ide/contracts";
+import { canonicalContentPresentation } from "@/lib/materials/content-translations";
 import { sha256Bytes } from "@/lib/bundle/validator";
 import {
   computeIdeaBundleChecksum,
@@ -29,18 +30,28 @@ function hash(value: unknown): string {
 }
 
 function editableIdea(original: Idea, submitted: Idea): Idea {
+  const contentOf = (idea: Idea) => ({
+    code: idea.code,
+    canonicalStatement: idea.canonicalStatement,
+    conciseExplanation: idea.conciseExplanation,
+    latex: idea.latex,
+    knowledgeKind: idea.knowledgeKind,
+    instructionalRole: idea.instructionalRole,
+    difficultyMetadata: idea.difficultyMetadata,
+  });
   const content = {
+    ...contentOf(submitted),
     code: submitted.code.trim(),
     canonicalStatement: submitted.canonicalStatement.trim(),
     conciseExplanation: submitted.conciseExplanation.trim(),
     latex: submitted.latex?.trim() || undefined,
-    knowledgeKind: submitted.knowledgeKind,
-    instructionalRole: submitted.instructionalRole,
-    difficultyMetadata: submitted.difficultyMetadata,
   };
-  const semanticHash = hash(content);
-  const merged = { ...original, ...content, semanticHash };
-  return ideaSchema.parse({ ...merged, generationHash: hash({ ...merged, generationHash: undefined }) });
+  const canonical = canonicalContentPresentation(content);
+  const merged = { ...original, ...content, translations: submitted.translations ?? original.translations };
+  if (serializeDeterministically(canonical) === serializeDeterministically(canonicalContentPresentation(contentOf(original)))) return ideaSchema.parse(merged);
+  const semanticHash = hash(canonical);
+  const generationHash = hash(canonicalContentPresentation({ ...merged, semanticHash, generationHash: undefined }));
+  return ideaSchema.parse({ ...merged, semanticHash, generationHash });
 }
 
 function byExactIds<T extends { id: string }>(original: readonly T[], submitted: readonly T[], code: string): Map<string, T> {
@@ -80,6 +91,7 @@ export function finalizeIdeaBundleDraft(original: ValidatedIdeaBundle, draft: Id
       ...item,
       relationType: submitted.relationType,
       explanation: submitted.explanation?.trim() || undefined,
+      translations: submitted.translations ?? item.translations,
     });
   });
   const learningSections = original.entities.learningSections.map((item) => {
@@ -99,6 +111,7 @@ export function finalizeIdeaBundleDraft(original: ValidatedIdeaBundle, draft: Id
       ...item,
       title: submitted.title.trim(),
       learningObjective: submitted.learningObjective.trim(),
+      translations: submitted.translations ?? item.translations,
       parentSectionId: submitted.parentSectionId ? submitted.parentSectionId.trim() : undefined,
       orderIndex: submitted.orderIndex,
     });

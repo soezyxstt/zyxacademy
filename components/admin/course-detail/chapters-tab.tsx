@@ -1,5 +1,6 @@
 "use client";
 
+import type { StudyTranslations } from "@/lib/study/presentation";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "@/lib/i18n/client";
@@ -43,6 +44,7 @@ type Chapter = {
   id: string;
   courseId: string;
   title: string;
+  translations?: StudyTranslations<"title" | "description"> | null;
   orderIndex: number;
   description?: string | null;
   status?: string | null;
@@ -92,6 +94,8 @@ export function ChaptersTab({
   const [editingChapter, setEditingChapter] = useState<Chapter | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editOrder, setEditOrder] = useState(1);
+  const [editEnglishTitle, setEditEnglishTitle] = useState("");
+  const [editEnglishDescription, setEditEnglishDescription] = useState("");
   const [editDescription, setEditDescription] = useState("");
 
   // Delete Confirmation
@@ -123,6 +127,8 @@ export function ChaptersTab({
     setEditTitle(ch.title);
     setEditOrder(ch.orderIndex);
     setEditDescription(ch.description || "");
+    setEditEnglishTitle(ch.translations?.en.title ?? "");
+    setEditEnglishDescription(ch.translations?.en.description ?? "");
   };
 
   const handleSaveEdit = async () => {
@@ -131,13 +137,15 @@ export function ChaptersTab({
       return;
     }
 
+    const en = { title: editEnglishTitle.trim() || undefined, description: editEnglishDescription.trim() || undefined };
     setLoading(true);
     const res = await saveChapter(
       editingChapter.id,
       courseId,
       editTitle.trim(),
       editOrder,
-      editDescription.trim() || null
+      editDescription.trim() || null,
+      en.title || en.description ? { en } : null,
     );
     setLoading(false);
 
@@ -526,6 +534,14 @@ export function ChaptersTab({
                 className="rounded-lg"
               />
             </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="chapter-title-en">{t("englishContent.title")}</Label>
+            <Input id="chapter-title-en" value={editEnglishTitle} onChange={(event) => setEditEnglishTitle(event.target.value)} disabled={loading} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="chapter-description-en">{t("englishContent.description")}</Label>
+            <Textarea id="chapter-description-en" value={editEnglishDescription} onChange={(event) => setEditEnglishDescription(event.target.value)} disabled={loading} rows={2} />
           </div>
           <DialogFooter className="flex-row flex-wrap justify-end">
             <DialogClose asChild>

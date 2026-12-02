@@ -27,7 +27,11 @@ def open_route(platform, device, path):
                        check=True, timeout=120)
         return
 
-    suffix = "?frame=1" if prefix == "internal/public-forms" else ""
+    # The shared web gallery renders the Indonesian reference labels.
+    if prefix == "gallery":
+        suffix = "?locale=id"
+    else:
+        suffix = "?frame=1" if prefix == "internal/public-forms" else ""
     subprocess.run(["adb", "shell", "am", "start", "-W", "-a", "android.intent.action.VIEW",
                     "-d", f"zyx-native-parity://{path}{suffix}", "com.zyx.academy.nativeparity"], check=True)
 

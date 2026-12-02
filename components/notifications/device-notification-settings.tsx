@@ -40,6 +40,7 @@ function formatTimeValue(hour: number, minute: number): string {
 
 export function DeviceNotificationSettings() {
   const t = useTranslations("student");
+  const chromeCopy = useTranslations("notifications.chromeSubscription");
   const { locale } = useAppLocale();
   const { data: session, isPending } = useSession();
   const experience = useStudentExperience();
@@ -292,15 +293,15 @@ export function DeviceNotificationSettings() {
         </div>
         {!isDemo && status?.platform === "android" && status.deliveryReadiness === "ready" && (
           <div className="space-y-2 px-3 py-3 border-t border-border/30">
-            <p className="text-body-sm font-medium">{locale === "en" ? "Already receiving Chrome notifications?" : "Masih menerima notifikasi Chrome?"}</p>
-            <p className="text-body-xs text-muted-foreground">{locale === "en" ? "If you enabled push in Chrome before installing the app, stop the old browser subscription here without affecting other devices." : "Jika Anda pernah mengaktifkan notifikasi Chrome sebelum memasang aplikasi, hentikan notifikasi lama di browser tanpa memengaruhi perangkat lain."}</p>
+            <p className="text-body-sm font-medium">{chromeCopy("title")}</p>
+            <p className="text-body-xs text-muted-foreground">{chromeCopy("description")}</p>
             <Button type="button" variant="outline" size="sm" className="h-auto min-h-9 whitespace-normal text-left" onClick={async () => {
               try {
                 const browser = getCapacitor()?.Plugins?.Browser;
                 if (!browser) throw Error("BROWSER_UNAVAILABLE");
                 await browser.open({url: new URL("/settings/notifications/browser", window.location.origin).href});
-              } catch { toast.error(locale === "en" ? "Could not open the browser" : "Browser belum berhasil dibuka"); }
-            }}>{locale === "en" ? "Stop Chrome notifications" : "Hentikan notifikasi Chrome"}</Button>
+              } catch { toast.error(chromeCopy("openFailed")); }
+            }}>{chromeCopy("stop")}</Button>
           </div>
         )}
       </section>}

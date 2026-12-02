@@ -189,7 +189,7 @@ function GeneralPanel() {
   return <>
     <Copy kind="heading">{tr("Bahasa", "Language")}</Copy>
     <Choices value={selected} options={[{ value: "id", label: "Bahasa Indonesia" }, { value: "en", label: "English" }]}
-      disabled={state.pending} onSelect={locale => void state.run(async () => {
+      disabled={state.pending} onSelect={locale => locale !== selected && void state.run(async () => {
         operationResult(await post(request, "locale", { locale }));
         setSelected(locale);
         tour?.("language");

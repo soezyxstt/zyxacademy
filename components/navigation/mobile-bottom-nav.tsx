@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
 import type { ElementType } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
@@ -43,11 +44,12 @@ const GRID_COLS_CLASS: Record<number, string> = {
  */
 export function MobileBottomNav({
   items,
-  ariaLabel = "Navigasi utama",
+  ariaLabel,
   activeTone = "neutral",
   hidden = false,
   className,
 }: MobileBottomNavProps) {
+  const t = useTranslations("ui.navigation");
   const { hideBottomNav } = useMobileChrome();
 
   if (hidden || hideBottomNav || items.length === 0) {
@@ -60,7 +62,7 @@ export function MobileBottomNav({
 
   return (
     <nav
-      aria-label={ariaLabel}
+      aria-label={ariaLabel ?? t("main")}
       data-mobile-bottom-nav=""
       className={cn(
         "fixed inset-x-0 bottom-0 z-40 bg-gradient-to-t from-background via-background/95 to-background/0 pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-md md:hidden",

@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useTranslations } from "@/lib/i18n/client";
+
+import { useCallback, useEffect, useRef, type ComponentProps } from "react";
 import "@vidstack/react/player/styles/default/theme.css";
 import "@vidstack/react/player/styles/default/layouts/video.css";
 import { MediaPlayer, MediaProvider, type MediaPlayerInstance } from "@vidstack/react";
@@ -39,6 +41,8 @@ export function ZyxVideoPlayer({
   onMediaError,
   className,
 }: ZyxVideoPlayerProps) {
+  const t = useTranslations("studentCourse");
+  const translations = t.raw("videoPlayerControls") as ComponentProps<typeof DefaultVideoLayout>["translations"];
   const playerRef = useRef<MediaPlayerInstance | null>(null);
   const restoredForVideoRef = useRef<string | null>(null);
   const endedRef = useRef(false);
@@ -161,7 +165,7 @@ export function ZyxVideoPlayer({
         className="h-full w-full object-contain"
       >
         <MediaProvider />
-        <DefaultVideoLayout icons={defaultLayoutIcons} />
+        <DefaultVideoLayout icons={defaultLayoutIcons} translations={translations} />
       </MediaPlayer>
     </div>
   );

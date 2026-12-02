@@ -78,11 +78,18 @@ export const operationsCatalog = [
     "reason": "Interactive playback mints a temporary source after the existing course and chapter access checks. Expo plays the source within the signed-in session. Administrative video tools continue to manage course content under their own scopes and consent. Native resume position and playlist navigation are scoped to the interactive learner and reuse the same playback decision for each opened video."
   },
   {
+    "source": "app/api/coding/problems/route.ts",
+    "actions": ["GET", "POST", "PATCH"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "Coding problem authoring uses an active Admin or course-authorized Tutor session. The translation edit targets one stored course and problem version, validates English prose against canonical content and writes an audit record. Product revisions can edit Python example captions through existing authoring scopes."
+  },
+  {
     "source": "app/api/coding/problems/[problemId]/route.ts",
     "actions": ["GET"],
     "tools": [],
     "status": "excluded",
-    "reason": "Student Python exercise reads provide the published public problem snapshot. Live reads also require current participant membership, room and question. Expo Article reads verify the current signed learner, published reading revision, section and exercise. Only public problem fields are returned."
+    "reason": "Student Python exercise reads project public problem prose to the requested locale with Indonesian fallback. Live reads also require current participant membership, room and question. Expo Article reads verify the current signed learner, published reading revision, section and exercise. Only public problem fields are returned."
   },
   {
     "source": "app/api/coding/submissions/route.ts",
@@ -113,11 +120,25 @@ export const operationsCatalog = [
     "reason": "The native Admin document editor requests a course-scoped metadata suggestion through the existing academic document standardizer. An explicit save applies the draft under the existing revision and session checks. MCP materials.update_metadata retains its registered scope and consent."
   },
   {
+    "source": "app/api/live/join/route.ts",
+    "actions": ["POST"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "Web learners join an enrolled course room with a session code and receive a signed participant token carrying their presentation language."
+  },
+  {
+    "source": "app/api/live/sessions/route.ts",
+    "actions": ["GET", "POST"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "Web tutor hosting uses an active course assignment, a published quiz or coding problem and a signed room token with the Tutor's presentation language."
+  },
+  {
     "source": "app/api/native/student/learning/live/route.ts",
     "actions": ["POST"],
     "tools": [],
     "status": "excluded",
-    "reason": "Joining a live room requires an interactive Student session, an active course enrollment and a valid room code. The short-lived token is specific to the learner and room. Tutor hosting remains independently authorized."
+    "reason": "Joining a live room requires an interactive Student session, an active course enrollment and a valid room code. The short-lived token binds the learner, room and presentation language. Tutor hosting remains independently authorized."
   },
   {
     "source": "app/api/admin/course-materials/batch/check-duplicates/route.ts",
@@ -257,14 +278,14 @@ export const operationsCatalog = [
     "actions": ["GET"],
     "tools": [],
     "status": "excluded",
-    "reason": "The interactive Calendar handoff sends only one-time Google OAuth state to the system browser for an account that explicitly chose to link. Better Auth owns scope consent."
+    "reason": "The interactive Calendar handoff sends only one-time Google OAuth state to the system browser for an account that explicitly chose to link. The active display locale localizes expired-link recovery. Better Auth owns scope consent."
   },
   {
     "source": "app/api/auth/native/google-link/complete/route.ts",
     "actions": ["GET"],
     "tools": [],
     "status": "excluded",
-    "reason": "The Calendar browser return only delivers a scoped UI callback. Expo verifies the original session and current Calendar connection before using the existing personal sync operation."
+    "reason": "The Calendar browser return delivers a scoped UI callback and a localized browser outcome. Expo verifies the original session and current Calendar connection before using the existing personal sync operation."
   },
   {
     "source": "app/api/native/student/community/[operation]/route.ts",
@@ -279,6 +300,41 @@ export const operationsCatalog = [
     "tools": [],
     "status": "excluded",
     "reason": "Learner assessment requires the native Student session, course eligibility and attempt ownership. Tryout submission checks publication under the same exam lock as Admin lifecycle writes. The learner API uses existing academic services through app HTTPS and does not accept MCP credentials. Released quiz feedback links only the exact owner’s essay attachment through the same authorization. Learner visual controls consume admitted assets with no MCP authority."
+  },
+  {
+    "source": "app/api/quiz/attempts/[id]/analytics/route.ts",
+    "actions": ["GET", "POST"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "Localized quiz diagnosis carries released attempt evidence. Reads and regeneration use the existing signed session, course eligibility, attempt ownership or staff authority, and discussion release checks."
+  },
+  {
+    "source": "app/api/quiz/attempts/[id]/route.ts",
+    "actions": ["GET", "POST"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "Quiz submission and localized mistake feedback use the learner's interactive session and protected discussion release checks."
+  },
+  {
+    "source": "app/api/student/summarize-chapter/route.ts",
+    "actions": ["POST"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "Chapter summaries are requested by the signed-in learner. Course enrollment authorizes access and the shared generation cache is scoped to locale and material revision."
+  },
+  {
+    "source": "app/api/materials/formative-check/evaluate/route.ts",
+    "actions": ["POST"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "Localized formative feedback evaluates the learner's current answer against the authorized published Article check through the learner session."
+  },
+  {
+    "source": "app/api/materials/formative-check/reveal/route.ts",
+    "actions": ["POST"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "Localized formative reveal is a learner interaction authorized by the signed session and course and chapter access to the published Article. Any short-lived visual grant is bound to the exact revealed field."
   },
   {
     "source": "app/api/tutor/analytics/refresh/route.ts",
@@ -313,7 +369,7 @@ export const operationsCatalog = [
     "actions": ["GET", "POST"],
     "tools": [],
     "status": "excluded",
-    "reason": "Live quiz hosting requires a verified Tutor session, active course assignment and current room ownership. HTTPS commands use the web live room service and host state uses its signed realtime socket. Ad hoc Python sessions use a published course problem version and the same web timing, hints and scoring. These are interactive Tutor operations outside MCP."
+    "reason": "Live quiz hosting requires a verified Tutor session, active course assignment and current room ownership. HTTPS commands use the web live room service and host state uses its signed realtime socket with the Tutor's presentation language. Ad hoc Python sessions use a published course problem version and the same web timing, hints and scoring. These are interactive Tutor operations outside MCP."
   },
   {
     "source": "app/api/native/course-videos/[role]/[courseId]/route.ts",
@@ -379,6 +435,13 @@ export const operationsCatalog = [
     "reason": "Admin hard deletion checks the live session, exact group or token association, observed revision and confirmed impact. Enrollment access keeps its existing independent lifecycle. MCP tokens.revoke retains expiry semantics and group or token hard deletion remains an administrative app operation."
   },
   {
+    "source": "app/api/admin/bundles/product/[id]/route.ts",
+    "actions": ["PATCH"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "The interactive Product review editor changes the English title of an admitted standalone V2 assessment blueprint under the active Admin session and exact target revision. Published archive intake and revision tools retain their registered contracts."
+  },
+  {
     "source": "app/api/admin/bundles/product/[id]/solution-review/route.ts",
     "actions": ["GET", "POST"],
     "tools": [],
@@ -442,6 +505,13 @@ export const operationsCatalog = [
     "reason": "Offline cache policy and manual invalidation currently use the authenticated admin UI with origin checks and revision conflicts. Existing publication, revision, withdrawal, enrollment, course and video services record durable offline changes for their existing Admin and MCP callers. This adds no MCP tools or changes to scopes, consent, discovery, skills, host prompts or staging/production bindings. Device download and storage choices remain local to the signed-in user."
   },
   {
+    "source": "public/sw.js",
+    "actions": ["precacheOfflineShell", "rememberLocale"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "The browser caches anonymous localized shell documents and remembers the active display language on device. Offline library data uses the existing scoped browser storage."
+  },
+  {
     "source": "apps/mobile-native/offline/lifecycle-provider.tsx",
     "actions": ["foregroundSync"],
     "tools": [],
@@ -450,10 +520,10 @@ export const operationsCatalog = [
   },
   {
     "source": "apps/mobile-native/app/offline.tsx",
-    "actions": ["download", "read", "forget", "revalidateSaved", "purgeUnavailable"],
+    "actions": ["download", "read", "forget", "revalidateSaved", "purgeUnavailable", "selectLocale"],
     "tools": [],
     "status": "excluded",
-    "reason": "Expo manages the signed-in learner's local downloads, pins and storage. Course, video and achievement catalog reads use the existing authenticated offline endpoints and scoped resource leases on the configured app origin. MCP tools, scopes, consent, discovery, playbooks, packaged skills, host prompts and environment bindings are unchanged."
+    "reason": "Expo manages the signed-in learner's offline language, downloads, pins and storage. Course, video and achievement catalog reads use the existing authenticated endpoints and scoped resource leases on the configured app origin."
   },
   {
     "source": "app/(student)/feedback/feedback-form.tsx",
@@ -464,10 +534,17 @@ export const operationsCatalog = [
   },
   {
     "source": "apps/desktop/dist/index.html",
-    "actions": ["probeServerReachable", "handleReturnOnline"],
+    "actions": ["probeServerReachable", "handleReturnOnline", "selectLocale"],
     "tools": [],
     "status": "excluded",
-    "reason": "Installed-device launch and offline reading use the existing native origin and reading commands. Connection state and retry behavior do not change MCP tools, scopes, consent, discovery, playbooks, packaged skills, host prompts or environment bindings."
+    "reason": "Installed-device launch, recovery language and offline reading are device actions on the configured native origin."
+  },
+  {
+    "source": "apps/mobile/www/index.html",
+    "actions": ["selectLocale"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "The mobile wrapper stores its recovery language on the device and opens authorized readings in that locale."
   },
   {
     "source": "app/(student)/settings/settings-client.tsx",
@@ -478,10 +555,10 @@ export const operationsCatalog = [
   },
   {
     "source": "apps/mobile-native/device/preferences.ts",
-    "actions": ["setTheme", "setHaptics", "setAppearance", "restoreDisplay"],
+    "actions": ["setLocale", "setTheme", "setHaptics", "setAppearance", "restoreDisplay"],
     "tools": [],
     "status": "excluded",
-    "reason": "Expo reading size, spacing, background, motion, on-screen alert placement, theme and haptics are personal device preferences. The host uses the existing verified account locale, session and origin for app copy. MCP tools, scopes, consent, discovery, playbooks, packaged skills, host prompts and environment bindings are unchanged."
+    "reason": "Expo device language, display and haptic choices are local preferences. Authenticated language changes use the existing personal account endpoint."
   },
   {
     "source": "apps/mobile-native/features/site-search/results.ts",
@@ -600,7 +677,7 @@ export const operationsCatalog = [
     "actions": ["pickDocument", "shareDocument", "shareAuthorizedDownload"],
     "tools": [],
     "status": "excluded",
-    "reason": "The signed-in user selects a local document or downloads using an existing authorized route. Student Diktat PDF downloads use the learner's verified session and the existing download permission. The OS sheet controls sharing on the device. MCP authorization and publication are independent."
+    "reason": "The signed-in user selects a local document or downloads using an existing authorized route. Student Diktat PDF downloads use the learner's verified session and the existing download permission. English downloads check the specific published artifact and signed evidence. The OS sheet controls sharing on the device. MCP authorization and publication are independent."
   },
   {
     "source": "apps/mobile-native/device/audio-controller.ts",
@@ -1236,6 +1313,7 @@ export const operationsCatalog = [
       "updateCourseMaterial",
       "updateDocumentStatusAction",
       "updateArticleContentAction",
+      "updateDocumentTranslationAction",
       "getCourseNavContext",
       "standardizeDocumentTitleAction",
       "batchStandardizeDocumentsAction"
@@ -1267,7 +1345,7 @@ export const operationsCatalog = [
       "videos.update"
     ],
     "status": "partial",
-    "reason": "Related MCP operations are implemented; this source may contain additional UI actions. See docs/operations/admin-mcp.md for exact supported boundaries."
+    "reason": "Course and chapter metadata and uploaded PDF titles share English fields with the existing MCP tools. Direct document translation in the signed-in Admin workspace includes the English title of a structured Article's current record. Archived Product translations use the authoring revision workflow."
   },
   {
     "source": "app/(admin)/admin/(academic)/courses/flashcard-actions.ts",
@@ -1307,7 +1385,7 @@ export const operationsCatalog = [
       "videos.update"
     ],
     "status": "partial",
-    "reason": "Manual flashcard CRUD uses the Admin session and shared course-scoped web and native service. Published bundle and generation tools retain their registered MCP contracts. There is no manual flashcard MCP mutation."
+    "reason": "Manual flashcard CRUD and same-record translations use the Admin session and shared course-scoped web and native service. Bundle translations are managed through the published authoring revision tools."
   },
   {
     "source": "app/(admin)/admin/(academic)/courses/page.tsx",
@@ -1502,7 +1580,7 @@ export const operationsCatalog = [
     ],
     "tools": [],
     "status": "excluded",
-    "reason": "PKA is explicitly excluded from the Admin MCP expansion by product decision; existing PKA behavior is unchanged."
+    "reason": "PKA is excluded from Admin MCP by product decision. Web and Expo Admins edit optional English announcement text under the existing access and publication rules."
   },
   {
     "source": "app/(admin)/admin/(academic)/tutorial-pka/announcements/page.tsx",
@@ -1592,7 +1670,7 @@ export const operationsCatalog = [
       "assessment.update_question"
     ],
     "status": "existing-authoring",
-    "reason": "Existing authoring tools cover related workflows only, not necessarily every page action."
+    "reason": "Existing authoring tools cover their registered question operations. Adding or clearing an English translation on a historical reference is an interactive Admin action with the current source revision. The original text, answer key and question version are preserved."
   },
   {
     "source": "app/(admin)/admin/blog/[id]/edit/page.tsx",

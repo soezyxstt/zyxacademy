@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
+
 import React, { useEffect, useMemo, useState } from "react";
 import {
   CartesianGrid,
@@ -34,6 +36,7 @@ const SVG_W = 540;
 const SVG_H = 310;
 
 export function VibrationSimViewer({ spec: rawSpec }: { spec: Record<string, unknown> }) {
+  const t = useTranslations("learning.physicsSimulation");
   const parsed = useMemo(() => vibrationSimSpecSchema.safeParse(rawSpec), [rawSpec]);
   const baseSpec: VibrationSimSpec = parsed.success
     ? parsed.data
@@ -115,20 +118,20 @@ export function VibrationSimViewer({ spec: rawSpec }: { spec: Record<string, unk
   const views = useMemo<SimulationViewOption[]>(() => {
     if (effectiveSpec.model === "two_dof_mass" && solved.modes) {
       return [
-        { value: "sim", label: "Simulasi" },
-        { value: "mode1", label: "Mode 1" },
-        { value: "mode2", label: "Mode 2 (Node)" },
-        { value: "chart", label: "Grafik x(t)" },
+        { value: "sim", label: t("simulation") },
+        { value: "mode1", label: t("modeOne") },
+        { value: "mode2", label: t("modeTwoNode") },
+        { value: "chart", label: t("positionChart") },
       ];
     }
     return [
-      { value: "sim", label: "Simulasi" },
+      { value: "sim", label: t("simulation") },
       {
         value: "chart",
-        label: effectiveSpec.model === "swinging_bar" ? "Grafik θ(t)" : "Grafik x(t)",
+        label: effectiveSpec.model === "swinging_bar" ? t("angleChart") : t("positionChart"),
       },
     ];
-  }, [effectiveSpec.model, solved.modes]);
+  }, [effectiveSpec.model, solved.modes, t]);
 
   const readouts = useMemo<SimulationReadout[]>(() => {
     if (effectiveSpec.model === "swinging_bar") {
@@ -151,7 +154,7 @@ export function VibrationSimViewer({ spec: rawSpec }: { spec: Record<string, unk
         { label: "$\\omega_{n1}$", value: `${m1.omega.toFixed(2)} rad/s`, tone: "primary" },
         { label: "$\\omega_{n2}$", value: `${m2.omega.toFixed(2)} rad/s`, tone: "secondary" },
         {
-          label: "Node Mode 2",
+          label: t("modeTwoNodeReadout"),
           value:
             m2.nodePositionBetweenMasses !== null
               ? `${(m2.nodePositionBetweenMasses * 100).toFixed(0)}% antara m1 & m2`
@@ -168,12 +171,12 @@ export function VibrationSimViewer({ spec: rawSpec }: { spec: Record<string, unk
       { label: "$x(t)$", value: `${currentSample.q1.toFixed(3)} m` },
       { label: "$v(t)$", value: `${currentSample.v1.toFixed(3)} m/s` },
     ];
-  }, [currentSample.q1, currentSample.q2, currentSample.v1, effectiveSpec.model, solved]);
+  }, [currentSample.q1, currentSample.q2, currentSample.v1, effectiveSpec.model, solved, t]);
 
   const parameters: SimulationParameterControl[] = [
     {
       id: "mass",
-      label: effectiveSpec.model === "two_dof_mass" ? "Massa $m_1$" : "Massa $m$",
+      label: effectiveSpec.model === "two_dof_mass" ? t("massOne") : t("mass"),
       value: mass,
       min: Math.max(0.2, Number((baseSpec.mass * 0.25).toFixed(2))),
       max: Number((baseSpec.mass * 3).toFixed(2)),
@@ -183,7 +186,7 @@ export function VibrationSimViewer({ spec: rawSpec }: { spec: Record<string, unk
     },
     {
       id: "stiffness-scale",
-      label: effectiveSpec.model === "swinging_bar" ? "Skala kekakuan pegas ($k$)" : "Kekakuan pegas ($k$)",
+      label: effectiveSpec.model === "swinging_bar" ? t("springScale") : t("springStiffness"),
       value:
         effectiveSpec.model === "swinging_bar"
           ? stiffnessScale
@@ -201,7 +204,7 @@ export function VibrationSimViewer({ spec: rawSpec }: { spec: Record<string, unk
     },
     {
       id: "damping-scale",
-      label: effectiveSpec.model === "swinging_bar" ? "Skala redaman ($c$)" : "Redaman ($c$)",
+      label: effectiveSpec.model === "swinging_bar" ? t("dampingScale") : t("damping"),
       value: effectiveSpec.model === "swinging_bar" ? dampingScale : damping,
       min: 0,
       max: effectiveSpec.model === "swinging_bar" ? 3 : Math.max(20, baseSpec.damping * 4),
@@ -219,7 +222,7 @@ export function VibrationSimViewer({ spec: rawSpec }: { spec: Record<string, unk
       ? [
           {
             id: "forcing",
-            label: "Amplitudo eksitasi $F_0$",
+            label: t("excitationAmplitude"),
             value: forcingAmp,
             min: 0,
             max: Math.max(50, Math.abs(baseSpec.forcingAmplitude) * 2.5),
@@ -259,7 +262,7 @@ export function VibrationSimViewer({ spec: rawSpec }: { spec: Record<string, unk
       <svg
         viewBox={`0 0 ${SVG_W} ${SVG_H}`}
         role="img"
-        aria-label="Simulasi getaran batang kaku dengan pegas dan peredam"
+        aria-label={t("rigidBar")}
         className="block h-auto w-full select-none"
       >
         {/* Reference vertical equilibrium line */}
@@ -426,7 +429,7 @@ export function VibrationSimViewer({ spec: rawSpec }: { spec: Record<string, unk
       <svg
         viewBox={`0 0 ${SVG_W} ${SVG_H}`}
         role="img"
-        aria-label="Simulasi getaran 2-DOF dengan mode getar dan titik node"
+        aria-label={t("twoDof")}
         className="block h-auto w-full select-none"
       >
         {/* Floor and left wall */}
@@ -597,7 +600,7 @@ export function VibrationSimViewer({ spec: rawSpec }: { spec: Record<string, unk
       <svg
         viewBox={`0 0 ${SVG_W} ${SVG_H}`}
         role="img"
-        aria-label="Simulasi getaran 1-DOF massa pegas peredam"
+        aria-label={t("singleDof")}
         className="block h-auto w-full select-none"
       >
         <EngineeringGround x1={wallX} y1={yMid - 50} x2={wallX} y2={yMid + 42} hatchSide={1} />

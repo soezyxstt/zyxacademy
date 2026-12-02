@@ -31,6 +31,7 @@ import { DropdownMenu } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
+import { AssessmentEnglishTitleField } from "@/components/course/assessment-english-fields";
 import { SearchBar } from "@/components/ui/search-bar";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -68,6 +69,7 @@ import { SolutionCollectionReview } from "@/components/admin/solution-collection
 import { ProductDraftEditor } from "@/components/admin/product-draft-editor";
 import type { PedagogicCriterionId } from "@/lib/materials/quality-policy";
 import type { ProductPreview } from "@/lib/bundle/product-preview";
+import type { IdeaBundlePreview } from "@/lib/bundle/idea-preview";
 import type { ProductDependency, ProductEntity } from "@/lib/bundle/product-validator";
 import { cn } from "@/lib/utils";
 import styles from "./material-review-detail.module.css";
@@ -81,27 +83,9 @@ type DetailProps = {
   showBackButton?: boolean;
 };
 
-type IdeaPreview = {
-  summary: { ideaCount: number; sourceCount: number; excerptCount: number; relationCount: number; learningSectionCount: number; ai: { provider: string; model: string; promptVersion: string } | null };
-  learningSections: { id: string; chapterId: string; parentSectionId: string | null; title: string; slug: string; orderIndex: number; learningObjective: string; primaryIdeaIds: readonly string[]; supportingIdeaIds: readonly string[]; sourceChunkIds: readonly string[] }[];
-  ideas: {
-    id: string;
-    code: string;
-    chapterId: string;
-    canonicalStatement: string;
-    conciseExplanation: string;
-    latex: string | null;
-    knowledgeKind: string;
-    instructionalRole: string;
-    learningSection: { id: string; title: string; slug: string } | null;
-    provenance: { id: string; role: string; sourceTitle: string; excerpt: string; sectionLocator: string | null; pageNumber: number | null; note: string | null }[];
-  }[];
-  relations: { id: string; sourceIdeaId: string; targetIdeaId: string; relationType: string; explanation: string | null }[];
-};
-
 type IdeaDetailPayload = {
   bundle: { id: string; bundleId: string; courseId: string | null; status: string; checksum: string; createdAt: string; reviews?: { status: string; notes: string | null }[]; currentReview?: { status: string; notes: string | null; revisionBound?: boolean } | null };
-  preview: IdeaPreview;
+  preview: IdeaBundlePreview;
   draft: IdeaDraft;
   reviewReset?: { revision: string; itemReviewCount: number; bundleReviewCount: number; fingerprint: string };
   itemReviews: { id: string; targetType: "idea"; targetId: string; status: "pending" | "approved" | "changes_requested"; notes: string | null }[];
@@ -200,6 +184,7 @@ export type ProductDetailPayload = {
   };
   previews: ProductPreview[];
   draft: { products: ProductEntity[] };
+  blueprintEnglish?: { productId: string; productVersion: number; titleEn: string | null; revision: string }[];
   publicationBlocked?: boolean;
   dependencies?: ProductDependency[];
   blockReviews?: ProductBlockReview[];
@@ -215,14 +200,14 @@ export type ProductDetailPayload = {
   v4ReviewContext?: ProductV4AdminReviewContext | null;
 };
 
-type IdeaDraftItem = IdeaPreview["ideas"][number] & {
+type IdeaDraftItem = IdeaBundlePreview["ideas"][number] & {
   difficultyMetadata?: { level: "introductory" | "intermediate" | "advanced"; rationale?: string };
 };
 
 type IdeaDraft = {
   ideas: IdeaDraftItem[];
   provenance: { id: string; provenanceRole: string; note?: string }[];
-  relations: IdeaPreview["relations"];
+  relations: IdeaBundlePreview["relations"];
 };
 
 const statusTones: Record<string, "muted" | "info" | "success" | "warning" | "error" | "brand"> = {
@@ -314,7 +299,7 @@ function shortIdeaCode(code: string): string {
   return code.replace(/^[^-]+-/, "");
 }
 
-function ideaName(idea: IdeaPreview["ideas"][number] | undefined, t: (key: string) => string): string {
+function ideaName(idea: IdeaBundlePreview["ideas"][number] | undefined, t: (key: string) => string): string {
   if (!idea) return t("materials.ideaNotFound");
   const code = shortIdeaCode(idea.code);
   if (!code) return idea.learningSection?.title ?? t("materials.ideaWithoutName");
@@ -351,6 +336,7 @@ export function IdeaBundleReviewDetail({ detailId, backHref }: DetailProps) {
   useHideMobileBottomNav(true);
   const t = useTranslations("adminAcademic");
   const adminT = useTranslations("admin");
+  const commonT = useTranslations("common");
   const { locale } = useAppLocale();
   const router = useRouter();
   const [payload, setPayload] = useState<IdeaDetailPayload | null>(null);
@@ -497,10 +483,11 @@ export function IdeaBundleReviewDetail({ detailId, backHref }: DetailProps) {
   const activeDraftIdea = draft?.ideas.find((idea) => idea.id === activeIdea?.id) ?? null;
 
   const filteredIdeas = useMemo(() => {
-    const statusMatches = (idea: IdeaPreview["ideas"][number]) => statusFilter === "all" || (payload?.itemReviews.find((review) => review.targetId === idea.id)?.status ?? "pending") === statusFilter;
+    const statusMatches = (idea: IdeaBundlePreview["ideas"][number]) => statusFilter === "all" || (payload?.itemReviews.find((review) => review.targetId === idea.id)?.status ?? "pending") === statusFilter;
     if (!searchQuery.trim()) return ideasList.filter(statusMatches);
     const q = searchQuery.toLowerCase().trim();
-    return ideasList.filter((idea) => statusMatches(idea) && (idea.code.toLowerCase().includes(q) || idea.canonicalStatement.toLowerCase().includes(q) || idea.id.toLowerCase().includes(q)));
+    return ideasList.filter((idea) => statusMatches(idea) && [idea.id, idea.code, idea.canonicalStatement, idea.translations?.en.canonicalStatement]
+      .some(value => value?.toLowerCase().includes(q)));
   }, [ideasList, payload?.itemReviews, searchQuery, statusFilter]);
 
   async function saveIdeaItemReview(status: "pending" | "approved" | "changes_requested") {
@@ -754,6 +741,19 @@ export function IdeaBundleReviewDetail({ detailId, backHref }: DetailProps) {
                 </div>
               </div>
 
+              {(activeIdea.translations || activeIdea.difficultyMetadata?.translations || activeIdea.learningSection?.translations) && (
+                <div lang="en" className="space-y-2 border-t border-border pt-3">
+                  <p className="text-body-xs font-semibold text-muted-foreground">{commonT("language.english")}</p>
+                  {[
+                    activeIdea.learningSection?.translations?.en.title,
+                    activeIdea.learningSection?.translations?.en.learningObjective,
+                    activeIdea.translations?.en.canonicalStatement,
+                    activeIdea.translations?.en.conciseExplanation,
+                    activeIdea.difficultyMetadata?.translations?.en.rationale,
+                  ].map((text, index) => text && <MathText key={index} as="div" className="whitespace-pre-wrap text-body-sm leading-relaxed text-foreground">{text}</MathText>)}
+                </div>
+              )}
+
               {activeIdea.latex && (
                 <div className="space-y-2">
                   <span className="text-body-xs font-semibold uppercase tracking-wider text-muted-foreground">{t("materials.katexFormula")}</span>
@@ -824,10 +824,17 @@ export function IdeaBundleReviewDetail({ detailId, backHref }: DetailProps) {
           <CollapsibleContent>
             <div className="mt-3 divide-y divide-border">
               {payload.preview.relations.map((rel) => (
-                <div key={rel.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-body-xs">
-                  <span className="font-medium text-foreground">{ideaName(ideasList.find((idea) => idea.id === rel.sourceIdeaId), t)}</span>
-                  <Badge variant="outline">{displayLabel(rel.relationType, relationLabels, t, "relation")}</Badge>
-                  <span className="font-medium text-foreground">{ideaName(ideasList.find((idea) => idea.id === rel.targetIdeaId), t)}</span>
+                <div key={rel.id} className="space-y-1 py-2 text-body-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium text-foreground">{ideaName(ideasList.find((idea) => idea.id === rel.sourceIdeaId), t)}</span>
+                    <Badge variant="outline">{displayLabel(rel.relationType, relationLabels, t, "relation")}</Badge>
+                    <span className="font-medium text-foreground">{ideaName(ideasList.find((idea) => idea.id === rel.targetIdeaId), t)}</span>
+                  </div>
+                  {rel.explanation && <MathText as="div" className="text-body-sm">{rel.explanation}</MathText>}
+                  {rel.translations?.en.explanation && <div lang="en" className="space-y-1">
+                    <p className="text-body-xs text-muted-foreground">{commonT("language.english")}</p>
+                    <MathText as="div" className="text-body-sm">{rel.translations.en.explanation}</MathText>
+                  </div>}
                 </div>
               ))}
             </div>
@@ -2183,6 +2190,59 @@ export function AssessmentBlueprintProductView({ product }: { product: Extract<P
   );
 }
 
+function StandaloneBlueprintEnglishEditor({ importId, target, refresh }: {
+  importId: string;
+  target: NonNullable<ProductDetailPayload["blueprintEnglish"]>[number];
+  refresh: () => Promise<unknown>;
+}) {
+  const blueprintTitleT = useTranslations("adminReviewProduct");
+  const blueprintActionsT = useTranslations("adminAcademic.documents");
+  const [title, setTitle] = useState(target.titleEn ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<"blueprintTitleConflict" | "blueprintTitleSaveFailed" | null>(null);
+  const titleEn = title.trim() || null;
+
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving || titleEn === target.titleEn) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/admin/bundles/product/${encodeURIComponent(importId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId: target.productId, productVersion: target.productVersion, expectedRevision: target.revision, titleEn }),
+      });
+      if (response.status === 409 || response.status === 404) {
+        setError("blueprintTitleConflict");
+      } else if (!response.ok) {
+        setError("blueprintTitleSaveFailed");
+      } else {
+        await refresh();
+        toast.success(blueprintTitleT("saved"));
+      }
+    } catch {
+      setError("blueprintTitleSaveFailed");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="max-w-lg space-y-2 border-t border-border pt-3" onSubmit={save}>
+      <fieldset className="space-y-2" disabled={saving}>
+        <AssessmentEnglishTitleField value={title} onChange={setTitle} />
+        {error && <p role="alert" className="text-body-xs text-status-error">{blueprintTitleT(error)}</p>}
+        {error === "blueprintTitleConflict" ? (
+          <Button type="button" size="sm" variant="outline" onClick={() => void refresh()}>{blueprintTitleT("reloadBlueprintTitle")}</Button>
+        ) : (
+          <Button type="submit" size="sm" isLoading={saving} disabled={titleEn === target.titleEn}>{blueprintActionsT("saveChanges")}</Button>
+        )}
+      </fieldset>
+    </form>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Product Bundle Main Detail Component (Ultra Space-Efficient & Compact)
 // ---------------------------------------------------------------------------
@@ -2928,6 +2988,9 @@ export function ProductBundleReviewDetail({ detailId, courseLabels = {}, backHre
   if (error && !payload) return <AdminErrorState message={error} onRetry={() => void load()} />;
   if (!payload) return <AdminEmptyState title={t("materials.artifactNotFound")} description={t("materials.artifactUnavailable")} />;
 
+  const blueprintEnglish = activeDraftProduct?.productType === "assessment_blueprint"
+    ? payload.blueprintEnglish?.find(target => target.productId === activeDraftProduct.id && target.productVersion === activeDraftProduct.version)
+    : undefined;
   const collectionProduct = draftProducts.find((product) => product.productType === "solution_collection");
   if (collectionProduct?.productType === "solution_collection") {
     return <div className="space-y-3">
@@ -3128,7 +3191,11 @@ export function ProductBundleReviewDetail({ detailId, courseLabels = {}, backHre
                     <SolutionProductView product={activeDraftProduct} />
                   )}
                   {activeDraftProduct.productType === "assessment_blueprint" && (
-                    <AssessmentBlueprintProductView product={activeDraftProduct} />
+                    <>
+                      <AssessmentBlueprintProductView product={activeDraftProduct} />
+                      {blueprintEnglish && <StandaloneBlueprintEnglishEditor key={blueprintEnglish.revision} importId={payload.bundle.id}
+                        target={blueprintEnglish} refresh={() => load({ preserveReviewDraft: true, preserveContentDraft: true })} />}
+                    </>
                   )}
 
                 </div>

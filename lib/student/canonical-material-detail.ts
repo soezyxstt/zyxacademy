@@ -2,40 +2,52 @@ import { and, eq, notLike, or } from "drizzle-orm";
 import { db } from "@/db";
 import { aiMaterialInstances, artikel, courseMaterials, diktatMateri, diktats, websiteMaterials } from "@/db/schema";
 
-export async function findCanonicalDetail(courseId: string, materialId: string) {
+import type { Locale } from "@/lib/i18n/locale";
+import { studyText, type StudyTranslations } from "@/lib/study/presentation";
+import { hasPublishedEnglishDiktatPdf } from "./diktat-english-pdf";
+
+function presentTitle<T extends { title: string; translations?: StudyTranslations<"title"> | null }>(
+  { translations, ...row }: T, locale: Locale,
+) {
+  return { ...row, title: studyText(locale, row.title, translations, "title") };
+}
+
+export async function findCanonicalDetail(courseId: string, materialId: string, locale: Locale = "id", englishPdfCourseIds?: string[]) {
   const [articles, handbooks] = await Promise.all([
-    db.select({ id: artikel.id, title: artikel.title, chapterId: artikel.babId, examScope: artikel.examScope, version: artikel.version, updatedAt: artikel.updatedAt })
+    db.select({ id: artikel.id, title: artikel.title, translations: artikel.translations, chapterId: artikel.babId, examScope: artikel.examScope, version: artikel.version, updatedAt: artikel.updatedAt })
       .from(artikel)
       .where(and(eq(artikel.mataKuliahId, courseId), eq(artikel.status, "published"), or(eq(artikel.id, materialId), eq(artikel.slug, materialId))))
       .limit(2),
-    db.select({ id: diktatMateri.id, title: diktatMateri.title, chapterId: diktatMateri.babId, examScope: diktatMateri.examScope, fileKey: diktatMateri.fileKey, version: diktatMateri.version, updatedAt: diktatMateri.updatedAt })
+    db.select({ id: diktatMateri.id, title: diktatMateri.title, translations: diktatMateri.translations, chapterId: diktatMateri.babId, examScope: diktatMateri.examScope, fileKey: diktatMateri.fileKey, version: diktatMateri.version, updatedAt: diktatMateri.updatedAt,
+      ...(englishPdfCourseIds && { englishPdf: hasPublishedEnglishDiktatPdf(englishPdfCourseIds) }),
+    })
       .from(diktatMateri)
       .where(and(eq(diktatMateri.mataKuliahId, courseId), eq(diktatMateri.status, "published"), eq(diktatMateri.id, materialId)))
       .limit(1),
   ]);
   // Reuse canonical article precedence and reject an ambiguous id or slug.
   if (articles.length > 1) return { ambiguous: true } as const;
-  if (articles[0]) return { ...articles[0], group: "materi", policyKind: "article" } as const;
-  if (handbooks[0]) return { ...handbooks[0], group: "diktat", policyKind: "diktat" } as const;
+  if (articles[0]) return { ...presentTitle(articles[0], locale), group: "materi", policyKind: "article" } as const;
+  if (handbooks[0]) return { ...presentTitle(handbooks[0], locale), group: "diktat", policyKind: "diktat" } as const;
   return null;
 }
 
 /** Mirror the web viewer's source priority for same-ID compatibility records. */
-export async function findLegacyMaterialDetail(legacyCourseId: string, materialId: string) {
+export async function findLegacyMaterialDetail(legacyCourseId: string, materialId: string, locale: Locale = "id") {
   const [[diktat], [webArticle], [manual], [generatedArticle]] = await Promise.all([
-    db.select({ title: diktats.title, chapterIds: diktats.chapterIds, fileUrl: diktats.fileUrl, revision: diktats.updatedAt }).from(diktats)
+    db.select({ title: diktats.title, translations: diktats.translations, chapterIds: diktats.chapterIds, fileUrl: diktats.fileUrl, revision: diktats.updatedAt }).from(diktats)
       .where(and(eq(diktats.id, materialId), eq(diktats.courseId, legacyCourseId), eq(diktats.status, "ready"))).limit(1),
-    db.select({ title: websiteMaterials.title, chapterId: websiteMaterials.chapterId, version: websiteMaterials.contentVersion, updatedAt: websiteMaterials.updatedAt }).from(websiteMaterials)
+    db.select({ title: websiteMaterials.title, translations: websiteMaterials.translations, chapterId: websiteMaterials.chapterId, version: websiteMaterials.contentVersion, updatedAt: websiteMaterials.updatedAt }).from(websiteMaterials)
       .where(and(eq(websiteMaterials.id, materialId), eq(websiteMaterials.courseId, legacyCourseId), eq(websiteMaterials.status, "published"))).limit(1),
-    db.select({ title: courseMaterials.title, chapterIds: courseMaterials.chapterIds, fileUrl: courseMaterials.fileUrl, revision: courseMaterials.updatedAt }).from(courseMaterials)
+    db.select({ title: courseMaterials.title, translations: courseMaterials.translations, chapterIds: courseMaterials.chapterIds, fileUrl: courseMaterials.fileUrl, revision: courseMaterials.updatedAt }).from(courseMaterials)
       .where(and(eq(courseMaterials.id, materialId), eq(courseMaterials.courseId, legacyCourseId))).limit(1),
-    db.select({ title: aiMaterialInstances.title, chapterIds: aiMaterialInstances.chapterIds, updatedAt: aiMaterialInstances.updatedAt }).from(aiMaterialInstances)
+    db.select({ title: aiMaterialInstances.title, translations: aiMaterialInstances.translations, chapterIds: aiMaterialInstances.chapterIds, updatedAt: aiMaterialInstances.updatedAt }).from(aiMaterialInstances)
       .where(and(eq(aiMaterialInstances.id, materialId), eq(aiMaterialInstances.courseId, legacyCourseId), notLike(aiMaterialInstances.title, "[DRAF]%"))).limit(1),
   ]);
-  if (diktat) return { ...diktat, source: "legacy-diktat", chapterIds: Array.isArray(diktat.chapterIds) ? diktat.chapterIds as string[] : [] } as const;
-  if (webArticle) return { ...webArticle, source: "legacy-article", format: "website", chapterIds: [webArticle.chapterId] } as const;
-  if (manual) return { ...manual, source: "manual-pdf", chapterIds: Array.isArray(manual.chapterIds) ? manual.chapterIds : [] } as const;
-  if (generatedArticle) return { title: generatedArticle.title.replace(/^\[DRAF\]\s*/u, ""), source: "legacy-article", format: "generated", version: 1, updatedAt: generatedArticle.updatedAt,
+  if (diktat) return { ...presentTitle(diktat, locale), source: "legacy-diktat", chapterIds: Array.isArray(diktat.chapterIds) ? diktat.chapterIds as string[] : [] } as const;
+  if (webArticle) return { ...presentTitle(webArticle, locale), source: "legacy-article", format: "website", chapterIds: [webArticle.chapterId] } as const;
+  if (manual) return { ...presentTitle(manual, locale), source: "manual-pdf", chapterIds: Array.isArray(manual.chapterIds) ? manual.chapterIds : [] } as const;
+  if (generatedArticle) return { title: presentTitle(generatedArticle, locale).title.replace(/^\[DRAF\]\s*/u, ""), source: "legacy-article", format: "generated", version: 1, updatedAt: generatedArticle.updatedAt,
     chapterIds: Array.isArray(generatedArticle.chapterIds) ? generatedArticle.chapterIds : [] } as const;
   return null;
 }

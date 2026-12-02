@@ -4,6 +4,7 @@ import { OFFLINE_LIBRARY_COPY } from "../../../packages/offline/library-copy";
 import { nativeColors } from "../../../packages/design-tokens/native-colors";
 import { Button } from "../components/Button";
 import { Input } from "../components/Input";
+import { LanguageChoices } from "../components/LanguageChoices";
 import { NativeCompactShell, NativeListRow, NativeStatusPanel, SharedUiActionButton } from "../features/shared-ui/layout";
 import { nativeTypography } from "../typography";
 import { offlineLibraryCopy, type OfflineLibraryRow } from "./library-model";
@@ -35,6 +36,7 @@ export type OfflineLibraryViewProps = {
   blocked?: ReactNode;
   loading?: boolean;
   onQuery: (query: string) => void;
+  onLocaleChange?: (locale: NativeOfflineLocale) => void;
   onOpen?: (row: OfflineLibraryRow) => void;
   onClearTarget?: () => void;
   onRefresh?: () => void;
@@ -46,7 +48,7 @@ export type OfflineLibraryViewProps = {
 
 export function OfflineLibraryView({
   locale, offline, rows, query, canDownload, syncing, purging, unavailableCount = 0, pending, notices = [], blocked, loading, storageUsage, clearing, management,
-  onQuery, onOpen, onClearTarget, onRefresh, onPurgeUnavailable, onClearDownloads, onAction, onBack,
+  onQuery, onLocaleChange, onOpen, onClearTarget, onRefresh, onPurgeUnavailable, onClearDownloads, onAction, onBack,
 }: OfflineLibraryViewProps) {
   const theme = useColorScheme() ?? "light";
   const colors = nativeColors[theme];
@@ -152,6 +154,7 @@ export function OfflineLibraryView({
   return (
     <NativeCompactShell navigationTitle={shared.title} back={onBack ? { label: copy.back, onPress: onBack } : undefined}>
       {offline && <Text style={[styles.meta, styles.offline, { color: colors.mutedForeground }]}>{shared.offline}</Text>}
+      {onLocaleChange && <LanguageChoices locale={locale} onChange={onLocaleChange} disabled={maintenance || Boolean(pending)} />}
       {!blocked && (
         <View style={styles.tools}>
           {management && <Button ref={managementButton} theme={theme} variant="outline" onPress={() => setManagementOpen(true)}

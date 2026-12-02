@@ -5,6 +5,7 @@ import { bab, concepts, conceptLocalizations, ide, pemahamanIde, relasiIde } fro
 import { resolveStudentCourse } from "@/lib/student/course-catalog";
 import { indexMasteryTopics } from "@/lib/student/mastery-topic-labels";
 import type { Locale } from "@/lib/i18n/locale";
+import { studyText } from "@/lib/study/presentation";
 
 export type StudentMasteryConcept = {
   conceptName: string;
@@ -38,12 +39,14 @@ export async function getStudentIdeaMasteryReadModel(
       id: ide.id,
       chapterId: ide.babId,
       statement: ide.canonicalStatement,
+      translations: ide.translations,
       fallbackName: fallbackNames.displayName,
       conceptDisplayName: conceptLocalizations.displayName,
       conceptSlug: concepts.canonicalSlug,
       score: pemahamanIde.skor,
       confidence: pemahamanIde.keyakinan,
       chapterTitle: bab.title,
+      chapterTranslations: bab.translations,
       chapterOrder: bab.orderIndex,
     })
     .from(ide)
@@ -82,7 +85,11 @@ export async function getStudentIdeaMasteryReadModel(
       ),
     );
 
-  const byId = indexMasteryTopics(rows);
+  const byId = indexMasteryTopics(rows.map(({ translations, chapterTranslations, ...row }) => ({
+    ...row,
+    statement: studyText(locale, row.statement, translations, "canonicalStatement"),
+    chapterTitle: studyText(locale, row.chapterTitle, chapterTranslations, "title"),
+  })));
   const prerequisites = new Map<string, string[]>();
   for (const relation of relations) {
     const source = byId.get(relation.sourceIdeaId);

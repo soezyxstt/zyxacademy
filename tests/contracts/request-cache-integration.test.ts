@@ -13,7 +13,10 @@ internals.A = { getCacheForType(factory: () => unknown) {
 } };
 mock.module("react", () => ({ ...React, cache: serverReact.cache }));
 mock.module("server-only", () => ({}));
-mock.module("next/headers", () => ({ headers: async () => new Headers() }));
+mock.module("next/headers", () => ({
+  headers: async () => new Headers(),
+  cookies: async () => ({ get: () => undefined }),
+}));
 
 let sessionCalls = 0;
 let actor = "alice";

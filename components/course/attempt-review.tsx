@@ -4,7 +4,10 @@ import { useState } from "react";
 import Link from "next/link";
 import { StudentAccountBoundary } from "@/components/student-account-boundary";
 import { useQuizAttempt } from "@/hooks/use-quiz-attempt";
-import { checkReviewAnswerCorrectness } from "@/lib/quiz/review";
+import { checkReviewAnswerCorrectness, hasReleasedReviewAnswer } from "@/lib/quiz/review";
+import { optionAnswerIndices } from "@/lib/asesmen/attempt";
+import { questionAnswerType } from "@/lib/gamification/question-grading";
+import { isMultipleChoiceQuestion } from "@/lib/quiz/player-state";
 import {
  ChevronDown,
  Loader2,
@@ -42,6 +45,7 @@ export function AttemptReview({ attemptId }: { attemptId: string }) {
 
 function LiveAttemptReview({ userId, attemptId }: { userId: string; attemptId: string }) {
  const t = useTranslations("studentCourse");
+ const tLearning = useTranslations("learning");
  const [openFeedback, setOpenFeedback] = useState<Record<number, boolean>>({});
  const { data: attempt, error, retry, isFeedbackPending, isFeedbackTimeout } = useQuizAttempt(userId, attemptId);
 
@@ -72,13 +76,15 @@ function LiveAttemptReview({ userId, attemptId }: { userId: string; attemptId: s
 
  const { questionsSnapshot, answersSnapshot, score, feedback, strongAreas, weakAreas, recommendedNextSteps } = attempt;
 
- // Grade stats
- let correctCount = 0;
- questionsSnapshot.forEach((q) => {
- const submitted = answersSnapshot?.[q.id];
- if (checkReviewAnswerCorrectness(q, submitted)) correctCount++;
+ const reviewedQuestions = questionsSnapshot.map((question) => {
+   const submitted = answersSnapshot[question.id];
+   const isCorrect = attempt.status === "completed" && hasReleasedReviewAnswer(question)
+     ? checkReviewAnswerCorrectness(question, submitted)
+     : undefined;
+   return { question, submitted, isCorrect };
  });
- const totalCount = questionsSnapshot.length;
+ const gradedQuestions = reviewedQuestions.filter(({ isCorrect }) => isCorrect !== undefined);
+ const correctCount = gradedQuestions.filter(({ isCorrect }) => isCorrect).length;
 
  const toggleFeedback = (idx: number) => {
  setOpenFeedback((prev) => ({ ...prev, [idx]: !prev[idx] }));
@@ -93,7 +99,9 @@ function LiveAttemptReview({ userId, attemptId }: { userId: string; attemptId: s
  <span className="text-body-sm font-normal text-muted-foreground ml-1">/100</span>
  </h2>
  <p className="text-body-sm text-muted-foreground mt-1">
- {correctCount} dari {totalCount} benar
+ {gradedQuestions.length > 0
+   ? t("attemptReview.correctOutOf", { count: correctCount, total: gradedQuestions.length })
+   : tLearning("quizTake.discussionUnavailable")}
  </p>
  </div>
 
@@ -188,7 +196,7 @@ function LiveAttemptReview({ userId, attemptId }: { userId: string; attemptId: s
  ))}
  </ul>
  <p className="mt-3 text-body-sm text-muted-foreground">
- Estimasi tinjauan: sekitar {attempt.remediation.estimatedMinutes} menit.
+ {t("attemptReview.estimatedReview", { count: attempt.remediation.estimatedMinutes })}
  </p>
  </div>
  )}
@@ -197,59 +205,42 @@ function LiveAttemptReview({ userId, attemptId }: { userId: string; attemptId: s
 
  {/* Questions List */}
  <div className="divide-y divide-border mt-8">
- {questionsSnapshot.map((q, idx) => {
- const submitted = answersSnapshot[q.id] ?? [];
- const isCorrect = checkReviewAnswerCorrectness(q, submitted);
-
+ {reviewedQuestions.map(({ question: q, submitted, isCorrect }, idx) => {
  const fbItem = feedback?.find((f) => f.questionIndex === idx);
  const hasFb = !!fbItem;
 
- const qType = q.question_type || q.questionType || q.type;
- const submittedOptions = qType !== "short_answer" && qType !== "essay" && Array.isArray(submitted)
-   ? submitted.map((index: number) => q.options?.[index] ?? `Opsi ${index}`)
+ const qType = questionAnswerType(q);
+ const isWritten = qType === "short_answer" || qType === "essay";
+ const submittedOptions = !isWritten
+   ? optionAnswerIndices(submitted, q.stable_option_ids).flatMap((index) => q.options[index] ?? [])
    : null;
- const correctOptionIndices: number[] = Array.isArray(q.correct_indices) ? q.correct_indices : q.correctIndices || [];
- const correctOptions = qType !== "short_answer" && qType !== "essay"
-   ? correctOptionIndices.map((index) => q.options?.[index] ?? `Opsi ${index}`)
+ const correctOptionIndices = q.correct_indices ?? q.correctIndices ?? [];
+ const correctOptions = !isWritten
+   ? correctOptionIndices.flatMap((index) => q.options[index] ?? [])
    : null;
- let submittedLabel = "";
- if (qType === "short_answer" || qType === "essay") {
-   submittedLabel = typeof submitted === "string" ? submitted : Array.isArray(submitted) ? String(submitted[0] ?? "") : "";
- } else {
-   const indices = Array.isArray(submitted) ? submitted : [];
-   submittedLabel = indices.map((i: number) => q.options?.[i] ?? `Opsi ${i}`).join(", ");
- }
+ const submittedLabel = submittedOptions?.join(", ") ?? (
+   typeof submitted === "string" ? submitted : Array.isArray(submitted) ? String(submitted[0] ?? "") : ""
+ );
+ const acceptableArray = qType === "short_answer" ? deduplicateAcceptableAnswers(q.acceptable_answers ?? q.acceptableAnswers ?? []) : [];
+ const correctLabel = qType === "essay" ? q.explanation || t("attemptReview.essayAnswer") : "";
 
- let correctLabel = "";
- let acceptableArray: string[] = [];
- if (qType === "short_answer") {
-   const acc = q.acceptable_answers || q.acceptableAnswers || [];
-   acceptableArray = Array.isArray(acc) ? deduplicateAcceptableAnswers(acc) : [];
-   correctLabel = acceptableArray.join(", ");
- } else if (qType === "essay") {
- correctLabel = q.explanation || t("attemptReview.essayAnswer");
- } else {
-   const correctArr = Array.isArray(q.correct_indices) ? q.correct_indices : q.correctIndices || [];
-   correctLabel = correctArr.map((i: number) => q.options?.[i] ?? `Opsi ${i}`).join(", ");
- }
-
- const isQuestionMultiple = qType === "multiple_choices" || (Array.isArray(q.correct_indices) && q.correct_indices.length > 1) || (Array.isArray(q.correctIndices) && q.correctIndices.length > 1);
+ const isQuestionMultiple = isMultipleChoiceQuestion(qType) || correctOptionIndices.length > 1;
 
  return (
  <div key={q.id} className="py-6 first:pt-0">
  <div className="flex items-start justify-between gap-4">
  <div className="min-w-0 flex-1">
   <div className="flex items-center gap-2">
-   <span className="text-body-sm font-semibold text-muted-foreground">Soal {idx + 1}</span>
+   <span className="text-body-sm font-semibold text-muted-foreground">{t("attemptReview.questionNumber", { number: idx + 1 })}</span>
    {isQuestionMultiple ? (
     <span className="inline-flex items-center gap-1 rounded-md border border-brand-secondary/35 bg-brand-secondary/10 px-2 py-0.5 text-body-2xs font-bold text-brand-secondary">
      <CheckSquare className="size-3" />
-     Pilihan Jamak
+     {t("attemptReview.multipleAnswer")}
     </span>
    ) : qType === "multiple_choice" || (!qType && !isQuestionMultiple) ? (
     <span className="inline-flex items-center gap-1 rounded-md border border-border/80 bg-muted/40 px-2 py-0.5 text-body-2xs font-medium text-muted-foreground">
      <CircleDot className="size-3" />
-     Pilihan Tunggal
+     {t("attemptReview.singleAnswer")}
     </span>
    ) : null}
   </div>
@@ -257,7 +248,7 @@ function LiveAttemptReview({ userId, attemptId }: { userId: string; attemptId: s
  <MarkdownRenderer content={q.prompt} />
  </div>
  </div>
- <span
+ {isCorrect !== undefined && <span
  className={cn(
             "text-body-xs font-semibold px-2 py-0.5 rounded-md border",
  isCorrect
@@ -266,7 +257,7 @@ function LiveAttemptReview({ userId, attemptId }: { userId: string; attemptId: s
  )}
  >
  {isCorrect ? t("attemptReview.correct") : t("attemptReview.incorrect")}
- </span>
+ </span>}
  </div>
 
  {/* Answers */}
@@ -275,7 +266,7 @@ function LiveAttemptReview({ userId, attemptId }: { userId: string; attemptId: s
  <span className="text-muted-foreground">{t("attemptReview.yourAnswer")} </span>
  {submittedOptions ? submittedOptions.length ? submittedOptions.map((option, index) => <MarkdownRenderer key={index} content={option} density="compact" className="font-medium" />) : "-" : <MathText className="font-medium" as="span">{submittedLabel || "-"}</MathText>}
  </div>
- {qType === "short_answer" && acceptableArray.length > 0 ? (
+ {isCorrect !== undefined && (qType === "short_answer" && acceptableArray.length > 0 ? (
  <div className="pt-1">
  <span className="text-muted-foreground block mb-1 text-body-xs font-semibold uppercase tracking-wider text-status-success">
  {t("attemptReview.acceptedAnswers")}{acceptableArray.length > 1 ? ` (${t("attemptReview.formatVariants", { count: acceptableArray.length })})` : ""}:
@@ -297,11 +288,11 @@ function LiveAttemptReview({ userId, attemptId }: { userId: string; attemptId: s
  <span className="text-muted-foreground">{t("attemptReview.correctAnswer")} </span>
  {correctOptions ? correctOptions.map((option, index) => <MarkdownRenderer key={index} content={option} density="compact" className="text-status-success font-semibold" />) : <MarkdownRenderer content={correctLabel} density="compact" className="text-status-success font-semibold" />}
  </div>
- )}
+ ))}
  </div>
 
  {/* Mistake feedback */}
- {!isCorrect && (
+ {isCorrect === false && (
  <div className="mt-5 border-t border-border/80 pt-5">
  {hasFb ? (
  <div className="space-y-4">

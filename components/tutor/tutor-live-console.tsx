@@ -14,11 +14,15 @@ import { QuestionSourceCitation } from "@/components/course/question-source-cita
 import { cn } from "@/lib/utils";
 import { hapticHeavy, hapticLight, hapticMedium } from "@/lib/native/haptics";
 import { useTranslations } from "@/lib/i18n/client";
+import { useLocale } from "next-intl";
+import { normalizeLocale } from "@/lib/i18n/locale";
+import { localizedAssessmentTitle } from "@/lib/asesmen/english";
 import { useHideMobileBottomNav } from "@/components/navigation/mobile-chrome-context";
 
 interface Template {
   id: string;
   title: string;
+  titleEn?: string | null;
   category: string;
   status: string;
   selectionRules?: Record<string, unknown>;
@@ -41,13 +45,14 @@ export interface TutorLiveConsoleProps {
 
 export function TutorLiveConsole({ courseId, courseTitle }: TutorLiveConsoleProps) {
   const t = useTranslations("tutor.live");
+  const locale = normalizeLocale(useLocale()) ?? "id";
   const [codingProblems, setCodingProblems] = useState<CodingProblemPublic[]>([]);
   const [codingChoice, setCodingChoice] = useState("none");
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(`/api/coding/problems?${new URLSearchParams({ courseId })}`, { signal: controller.signal }).then(async (response) => { if (response.ok) setCodingProblems((await response.json()).problems); }).catch(() => {});
+    void fetch(`/api/coding/problems?${new URLSearchParams({ courseId, locale })}`, { signal: controller.signal }).then(async (response) => { if (response.ok) setCodingProblems((await response.json()).problems); }).catch(() => {});
     return () => controller.abort();
-  }, [courseId]);
+  }, [courseId, locale]);
   const [phase, setPhase] = useState<Phase>("setup");
   useHideMobileBottomNav(phase === "session");
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -72,7 +77,7 @@ export function TutorLiveConsole({ courseId, courseTitle }: TutorLiveConsoleProp
       try {
         const [templatesRes, sessionsRes] = await Promise.all([
           fetch(`/api/quiz/templates?courseId=${courseId}`, { signal }),
-          fetch(`/api/live/sessions?courseId=${courseId}`, { signal }),
+          fetch(`/api/live/sessions?${new URLSearchParams({ courseId, locale })}`, { signal }),
         ]);
 
         if (!templatesRes.ok) {
@@ -127,7 +132,7 @@ export function TutorLiveConsole({ courseId, courseTitle }: TutorLiveConsoleProp
         }
       }
     },
-    [courseId, t],
+    [courseId, locale, t],
   );
 
   useEffect(() => {
@@ -146,7 +151,7 @@ export function TutorLiveConsole({ courseId, courseTitle }: TutorLiveConsoleProp
       const res = await fetch("/api/live/sessions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ courseId, ...(codingChoice === "none" ? { templateId: selectedTemplateId } : {}), ...(codingChoice !== "none" ? { codingQuestions: [adHocLiveCodingQuestion({ problemId: JSON.parse(codingChoice)[0], version: JSON.parse(codingChoice)[1] })] } : {}) }),
+        body: JSON.stringify({ courseId, locale, ...(codingChoice === "none" ? { templateId: selectedTemplateId } : {}), ...(codingChoice !== "none" ? { codingQuestions: [adHocLiveCodingQuestion({ problemId: JSON.parse(codingChoice)[0], version: JSON.parse(codingChoice)[1] })] } : {}) }),
       });
       if (!res.ok) {
         throw new Error(t("createFailed"));
@@ -160,7 +165,7 @@ export function TutorLiveConsole({ courseId, courseTitle }: TutorLiveConsoleProp
     } finally {
       setCreating(false);
     }
-  }, [courseId, selectedTemplateId, codingChoice, t]);
+  }, [courseId, selectedTemplateId, codingChoice, locale, t]);
 
   const control = useCallback(
     async (action: "start" | "next" | "reveal" | "end") => {
@@ -250,9 +255,9 @@ export function TutorLiveConsole({ courseId, courseTitle }: TutorLiveConsoleProp
                   <SelectValue placeholder={t("selectTemplate")} />
                 </SelectTrigger>
                 <SelectContent>
-                  {templates.map((t) => (
-                    <SelectItem key={t.id} value={t.id} className="text-body-sm">
-                      {t.title}
+                  {templates.map((template) => (
+                    <SelectItem key={template.id} value={template.id} className="text-body-sm">
+                      {localizedAssessmentTitle(template.title, template.titleEn, locale)}
                     </SelectItem>
                   ))}
                 </SelectContent>

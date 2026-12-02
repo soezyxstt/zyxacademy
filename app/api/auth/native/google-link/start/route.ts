@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { parseSetCookieHeader, toCookieOptions } from "better-auth/cookies";
 import { resolveNativeRequestOrigin } from "@/lib/native/auth-handoff";
+import { getNativeGoogleLinkMessages } from "@/lib/native/google-link-locale";
 import {
   consumeNativeGoogleLinkHandoff,
   isAllowedOAuthStateCookieName,
@@ -9,13 +10,15 @@ import {
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-function buildExpiredHtml(): string {
+type LinkMessages = Awaited<ReturnType<typeof getNativeGoogleLinkMessages>>;
+
+function buildExpiredHtml({ locale, copy }: LinkMessages): string {
   return `<!doctype html>
-<html lang="id">
+<html lang="${locale}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Tautan kedaluwarsa</title>
+    <title>${copy.expiredTitle}</title>
     <style>
       body {
         margin: 0;
@@ -47,8 +50,8 @@ function buildExpiredHtml(): string {
   </head>
   <body>
     <div class="card">
-      <h1>Tautan koneksi tidak valid atau kedaluwarsa</h1>
-      <p class="muted">Kembali ke aplikasi Zyx Academy dan ulangi proses penghubungan akun Google.</p>
+      <h1>${copy.expired}</h1>
+      <p class="muted">${copy.retryExpired}</p>
     </div>
   </body>
 </html>`;
@@ -59,10 +62,12 @@ export async function GET(request: NextRequest) {
   const handoff = token ? await consumeNativeGoogleLinkHandoff(token) : null;
 
   if (!handoff) {
-    return new NextResponse(buildExpiredHtml(), {
+    const messages = await getNativeGoogleLinkMessages(request);
+    return new NextResponse(buildExpiredHtml(messages), {
       status: 410,
       headers: {
         "Content-Type": "text/html; charset=utf-8",
+        "Content-Language": messages.locale,
         "Cache-Control": "no-store",
       },
     });

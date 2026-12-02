@@ -6,12 +6,17 @@ import { hasPeran } from "@/lib/auth/authorization";
 import { createOpsAiRuntimeResponse } from "@/lib/admin-ops-ai/runtime";
 import { z } from "zod";
 import { OPS_AI_POLICY_BOUNDS } from "@/lib/admin-ops-ai/contracts";
+import { getOpsAiSystemText } from "@/lib/admin-ops-ai/localized-output";
+import { LOCALES } from "@/lib/i18n/locale";
 import { isSameOriginAdminRequest } from "@/lib/admin-ops-ai/request-origin";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
+const responseLanguageSchema = z.enum(LOCALES);
+
 const chatRequest = z.object({
+  responseLanguage: responseLanguageSchema.optional(),
   messages: z.array(z.object({
     role: z.enum(["user", "assistant"]),
     content: z.string().max(OPS_AI_POLICY_BOUNDS.maxMessageCharLength),
@@ -35,19 +40,25 @@ export async function POST(req: Request) {
   }
   const session = await auth.api.getSession({ headers: h });
   if (!session?.user || !(await hasPeran(session.user.id, "admin"))) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Unauthorized", code: "UNAUTHORIZED" }, { status: 401 });
   }
 
+  let t = getOpsAiSystemText();
   try {
     if (!isSameOriginAdminRequest(req, h)) {
-      return NextResponse.json({ error: "Buka chat dari halaman admin Zyx." }, { status: 403 });
+      return NextResponse.json({ error: t("wrongOrigin"), code: "FORBIDDEN" }, { status: 403 });
     }
-    const parsed = chatRequest.safeParse(await req.json().catch(() => null));
+    const body: unknown = await req.json().catch(() => null);
+    const requestedLanguage = body && typeof body === "object" && "responseLanguage" in body
+      ? responseLanguageSchema.safeParse(body.responseLanguage).data
+      : undefined;
+    t = getOpsAiSystemText(requestedLanguage);
+    const parsed = chatRequest.safeParse(body);
     if (!parsed.success || parsed.data.messages.at(-1)?.role !== "user") {
-      return NextResponse.json({ error: "Periksa isi pesan dan coba lagi." }, { status: 400 });
+      return NextResponse.json({ error: t("invalidInput"), code: "INVALID_REQUEST" }, { status: 400 });
     }
 
-    const { messages, context, chatId, grantIds, needsTitle } = parsed.data;
+    const { messages, context, chatId, grantIds, needsTitle, responseLanguage } = parsed.data;
     const effectiveChatId = chatId || randomUUID();
     const browserChat = session.session?.id
       ? { chatId: effectiveChatId, grantIds, actorId: session.user.id, sessionId: session.session.id }
@@ -61,6 +72,7 @@ export async function POST(req: Request) {
       },
       chatId: effectiveChatId,
       needsTitle,
+      responseLanguage,
       browserChat,
       ...(browserChat ? { maxToolSteps: 8, maxConsecutiveToolCalls: 8 } : {}),
       abortSignal: req.signal,
@@ -72,7 +84,7 @@ export async function POST(req: Request) {
   } catch {
     console.error("[OpsAi Chat] Unexpected request failure");
     return NextResponse.json(
-      { error: "Terjadi kesalahan internal saat memproses permintaan AI." },
+      { error: t("requestFailure"), code: "INTERNAL_ERROR" },
       { status: 500 }
     );
   }

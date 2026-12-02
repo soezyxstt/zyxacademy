@@ -196,12 +196,42 @@ for (const platform of ["desktop", "android"] as const) test(`${platform} Englis
   await expect(page.locator(platform === "desktop" ? "#retry-button" : "#retry-btn")).toBeVisible();
   for (const lang of ["id", "en"]) {
     await page.locator(`#lang-${lang}`).click();
+    await expect(page.locator("#reading-list .reading-row")).toHaveCount(lang === "en" ? 3 : 0);
     await expect(page.locator("#offline-indicator")).toBeHidden();
     await expect(page.locator("#channel-badge, #conn-pill, #reconnect-banner")).toHaveCount(0);
   }
   expect(page.url()).toContain(`${origin}/native-offline/${platform}/`);
   await expect(page.locator("#reading-list .reading-row")).toHaveCount(3);
   await capture(page, info, "offline-native-sync-error-en", failures);
+});
+
+for (const platform of ["desktop", "android"] as const) test(`${platform} persists recovery language and fences a delayed other-language reading`, async ({ page }) => {
+  const { records } = await launch(page, platform, "light");
+  await expect(page.locator("#reading-list .reading-row")).toHaveCount(3);
+  await page.evaluate(({ platform, reading }) => {
+    const globals = window as unknown as {
+      Capacitor?: { Plugins: { ZyxOfflineStore: { getReading(args: unknown): Promise<unknown> } } };
+      __TAURI__?: { core: { invoke(command: string, args: unknown): Promise<unknown> } };
+      finishReading?: () => void;
+    };
+    const delayed = () => new Promise(resolve => { globals.finishReading = () => resolve({ reading }); });
+    if (platform === "android") globals.Capacitor!.Plugins.ZyxOfflineStore.getReading = delayed;
+    else {
+      const core = globals.__TAURI__!.core;
+      const invoke = core.invoke;
+      core.invoke = (command, args) => command === "get_offline_reading" ? delayed() : invoke(command, args);
+    }
+  }, { platform, reading: records[0] });
+  await page.locator("#reading-list .reading-open").first().click();
+  await page.locator("#lang-en").click();
+  await page.evaluate(() => (window as unknown as { finishReading(): void }).finishReading());
+  await expect(page.locator("#reader-view")).toBeHidden();
+  await expect(page.locator("#reading-list .reading-row")).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("#lang-en")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#reading-list .reading-row")).toHaveCount(0);
+  await page.locator("#lang-id").click();
+  await expect(page.locator("#reading-list .reading-row")).toHaveCount(3);
 });
 
 for (const scenario of ["empty", "expired"] as const) test(`native ${scenario} state is scoped and readable`, async ({ page }, info) => {

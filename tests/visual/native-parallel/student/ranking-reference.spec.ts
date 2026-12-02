@@ -172,7 +172,7 @@ test("participation ranking reference follows scope and period", async ({ browse
   await captureDevices(browser, info, "participation-ranking", async (page, save) => {
     const request = createStudentFixtureRequest(scenario);
     const explanation = page.getByText("Peringkat berdasarkan XP dasar. XP sama mendapat posisi yang sama.", { exact: true });
-    const rank = page.getByRole("tab", { name: "Rank", exact: true });
+    const rank = page.getByRole("tab", { name: "Peringkat", exact: true });
     const empty = page.getByText("Belum ada peringkat", { exact: true });
     const profile = await (await request(endpoint + "profile")).json();
     expect(profile.customization.settings.leaderboardOptIn).toBe(false);

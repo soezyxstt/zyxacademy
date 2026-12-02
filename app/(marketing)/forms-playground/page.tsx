@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
 import * as React from "react";
 import { PageOrnaments } from "@/components/ui/page-ornaments";
 import { SectionContainer } from "@/components/layout/section-container";
@@ -14,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { RefreshCw, AlertTriangle } from "lucide-react";
 
 export default function FormsPlaygroundPage() {
+  const t = useTranslations("marketing.formsPlayground");
   // Form states
   const [fullName, setFullName] = React.useState("");
   const [email, setEmail] = React.useState("");
@@ -48,42 +50,42 @@ export default function FormsPlaygroundPage() {
     const errs: Record<string, string> = {};
 
     if (!vals.fullName.trim()) {
-      errs.fullName = "Full name is required.";
+      errs.fullName = "nameRequired";
     } else if (vals.fullName.trim().length < 3) {
-      errs.fullName = "Full name must be at least 3 characters.";
+      errs.fullName = "nameTooShort";
     }
 
     if (!vals.email.trim()) {
-      errs.email = "Email address is required.";
+      errs.email = "emailRequired";
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(vals.email)) {
-      errs.email = "Please enter a valid email address.";
+      errs.email = "emailInvalid";
     }
 
     if (!vals.password) {
-      errs.password = "Password is required.";
+      errs.password = "passwordRequired";
     } else if (vals.password.length < 8) {
-      errs.password = "Password must be at least 8 characters.";
+      errs.password = "passwordTooShort";
     }
 
     if (!vals.age) {
-      errs.age = "Age is required.";
+      errs.age = "ageRequired";
     } else {
       const numAge = parseInt(vals.age, 10);
       if (isNaN(numAge) || numAge < 15 || numAge > 100) {
-        errs.age = "Age must be a number between 15 and 100.";
+        errs.age = "ageInvalid";
       }
     }
 
     if (!vals.course) {
-      errs.course = "Please select a course.";
+      errs.course = "courseRequired";
     }
 
     if (vals.files.length === 0) {
-      errs.files = "Please upload at least 1 document.";
+      errs.files = "filesRequired";
     }
 
     if (vals.agreed !== true) {
-      errs.agreed = "You must agree to the terms to proceed.";
+      errs.agreed = "termsRequired";
     }
 
     return errs;
@@ -108,7 +110,7 @@ export default function FormsPlaygroundPage() {
 
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
-      toast.error("Form validation failed. Please check the fields.");
+      toast.error(t("validationFailed"));
       return;
     }
 
@@ -117,7 +119,7 @@ export default function FormsPlaygroundPage() {
     // Simulate server request
     setTimeout(() => {
       setIsSubmitting(false);
-      toast.success("Profile registration successful.");
+      toast.success(t("success"));
       resetForm();
     }, 2000);
   };
@@ -125,15 +127,15 @@ export default function FormsPlaygroundPage() {
   // Trigger errors to showcase visual states
   const handleToggleMockErrors = () => {
     setErrors({
-      fullName: "Full name must be at least 3 characters.",
-      email: "Please enter a valid email address.",
-      password: "Password must be at least 8 characters.",
-      age: "Age must be a number between 15 and 100.",
-      course: "Please select a course.",
-      files: "Please upload at least 1 document.",
-      agreed: "You must agree to the terms to proceed.",
+      fullName: "nameTooShort",
+      email: "emailInvalid",
+      password: "passwordTooShort",
+      age: "ageInvalid",
+      course: "courseRequired",
+      files: "filesRequired",
+      agreed: "termsRequired",
     });
-    toast.error("Mock validation errors activated.");
+    toast.error(t("mockErrors"));
   };
 
   // Reset form helper
@@ -148,6 +150,8 @@ export default function FormsPlaygroundPage() {
     setErrors({});
   };
 
+  const translatedErrors = Object.fromEntries(Object.entries(errors).map(([field, key]) => [field, t(key)]));
+
   // Prepare files summary for state viewer
   const fileNames = uploadedFiles.map((f) => f.name);
 
@@ -160,11 +164,8 @@ export default function FormsPlaygroundPage() {
         <header className="relative z-10 border-b border-border bg-background py-16 text-center">
           <div className="marketing-container space-y-4">
             <h1 className="font-heading text-h5 sm:text-h4 font-bold tracking-tight text-foreground max-w-4xl mx-auto">
-              Zyx Form Components Playground
+              {t("title")}
             </h1>
-            <p className="mx-auto max-w-2xl text-body-sm text-muted-foreground md:text-body-base leading-relaxed">
-              Explore our responsive, custom, and keyboard-accessible form elements configured to fit the Zyx brand ecosystem.
-            </p>
           </div>
         </header>
       </Reveal>
@@ -179,20 +180,17 @@ export default function FormsPlaygroundPage() {
               <div className="border-t border-border pt-4">
                 <div className="border-b border-border pb-4 mb-6">
                   <h2 className="font-heading text-h6 font-bold tracking-tight text-foreground">
-                    Register Profile
+                    {t("register")}
                   </h2>
-                  <p className="text-body-sm text-muted-foreground mt-1">
-                    Fill in your credentials to join classes.
-                  </p>
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-5" noValidate>
                   
                   {/* Name field */}
                   <InputField
-                    label="Full name"
-                    description="Enter your legal name as recorded in your student profile."
-                    placeholder="e.g. Adi Haditya Nursyam"
+                    label={t("name")}
+                    description={t("nameHint")}
+                    placeholder={t("namePlaceholder")}
                     value={fullName}
                     onChange={(e) => {
                       setFullName(e.target.value);
@@ -204,7 +202,7 @@ export default function FormsPlaygroundPage() {
                         });
                       }
                     }}
-                    error={errors.fullName}
+                    error={translatedErrors.fullName}
                     required
                   />
 
@@ -212,7 +210,7 @@ export default function FormsPlaygroundPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
                     <div className="sm:col-span-2">
                       <InputField
-                        label="Email address"
+                        label={t("email")}
                         type="email"
                         placeholder="username@email.com"
                         value={email}
@@ -226,13 +224,13 @@ export default function FormsPlaygroundPage() {
                             });
                           }
                         }}
-                        error={errors.email}
+                        error={translatedErrors.email}
                         required
                       />
                     </div>
                     <div>
                       <InputField
-                        label="Age"
+                        label={t("age")}
                         type="number"
                         placeholder="18"
                         min="15"
@@ -248,7 +246,7 @@ export default function FormsPlaygroundPage() {
                             });
                           }
                         }}
-                        error={errors.age}
+                        error={translatedErrors.age}
                         required
                       />
                     </div>
@@ -256,10 +254,10 @@ export default function FormsPlaygroundPage() {
 
                   {/* Password field with built-in toggle */}
                   <InputField
-                    label="Password"
+                    label={t("password")}
                     type="password"
-                    placeholder="Enter security key"
-                    description="Must be at least 8 characters long."
+                    placeholder={t("passwordPlaceholder")}
+                    description={t("passwordHint")}
                     value={password}
                     onChange={(e) => {
                       setPassword(e.target.value);
@@ -271,15 +269,14 @@ export default function FormsPlaygroundPage() {
                         });
                       }
                     }}
-                    error={errors.password}
+                    error={translatedErrors.password}
                     required
                   />
 
                   {/* Select course field */}
                   <SelectField
-                    label="Select course"
-                    description="Choose your primary tutoring subject."
-                    placeholder="Select subject"
+                    label={t("course")}
+                    placeholder={t("coursePlaceholder")}
                     options={courseOptions}
                     value={course}
                     onValueChange={(val) => {
@@ -292,14 +289,14 @@ export default function FormsPlaygroundPage() {
                         });
                       }
                     }}
-                    error={errors.course}
+                    error={translatedErrors.course}
                     required
                   />
 
                   {/* Drag and Drop File Upload field */}
                   <FileUploadField
-                    label="Upload assignment"
-                    description="Submit your solution files for review. Accepted formats: PDF or PNG."
+                    label={t("assignment")}
+                    description={t("assignmentHint")}
                     accept={[".pdf", ".png"]}
                     maxSizeMB={5}
                     multiple={true}
@@ -313,19 +310,17 @@ export default function FormsPlaygroundPage() {
                         });
                       }
                     }}
-                    error={errors.files}
+                    error={translatedErrors.files}
                     required
                   />
 
                   {/* Checkbox field */}
                   <CheckboxField
                     label={
-                      <span>
-                        Agree to the terms and rules of{" "}
-                        <span className="font-semibold text-primary">Zyx Academy</span>
-                      </span>
+                      <span>{t.rich("terms", {
+                        brand: (chunks) => <span className="font-semibold text-primary">{chunks}</span>,
+                      })}</span>
                     }
-                    description="By checking this box, you confirm your alignment with our academic honesty standards and enrollment terms."
                     checked={agreed}
                     onCheckedChange={(checked) => {
                       setAgreed(checked);
@@ -337,7 +332,7 @@ export default function FormsPlaygroundPage() {
                         });
                       }
                     }}
-                    error={errors.agreed}
+                    error={translatedErrors.agreed}
                     required
                   />
 
@@ -350,7 +345,7 @@ export default function FormsPlaygroundPage() {
                       disabled={isSubmitting}
                       className="w-auto"
                     >
-                      {isSubmitting ? "Registering..." : "Submit Registration"}
+                      {isSubmitting ? t("registering") : t("submit")}
                     </Button>
                     <Button 
                       type="button" 
@@ -359,7 +354,7 @@ export default function FormsPlaygroundPage() {
                       onClick={resetForm}
                       disabled={isSubmitting}
                     >
-                      Reset
+                      {t("reset")}
                     </Button>
                   </div>
 
@@ -373,14 +368,11 @@ export default function FormsPlaygroundPage() {
             <Reveal>
               <div className="border-t border-border pt-4">
                 <h2 className="font-heading text-h6 font-bold tracking-tight text-foreground border-b border-border pb-4 mb-4">
-                  Component Inspector
+                  {t("inspector")}
                 </h2>
 
                 <div className="space-y-4">
                   <div>
-                    <h3 className="text-body-sm font-semibold text-foreground mb-2">
-                      Inspector actions
-                    </h3>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <Button
                         type="button"
@@ -390,7 +382,7 @@ export default function FormsPlaygroundPage() {
                         className="w-full flex items-center justify-start text-left"
                       >
                         <AlertTriangle className="h-4 w-4 mr-2 text-status-error" />
-                        Trigger validation errors
+                        {t("triggerErrors")}
                       </Button>
                       <Button
                         type="button"
@@ -400,7 +392,7 @@ export default function FormsPlaygroundPage() {
                         className="w-full flex items-center justify-start text-left"
                       >
                         <RefreshCw className="h-4 w-4 mr-2" />
-                        Reset form state
+                        {t("reset")}
                       </Button>
                     </div>
                   </div>
@@ -408,7 +400,7 @@ export default function FormsPlaygroundPage() {
                   {/* Live values state block */}
                   <div>
                     <h3 className="text-body-sm font-semibold text-foreground mb-2">
-                      Live values (`state`)
+                      {t("values")}
                     </h3>
                     <div className="rounded-lg bg-muted p-4 text-[0.8rem] font-mono overflow-auto max-h-64 ds-scrollbar text-muted-foreground select-text">
                       <pre>
@@ -432,7 +424,7 @@ export default function FormsPlaygroundPage() {
                   {/* Validation errors block */}
                   <div>
                     <h3 className="text-body-sm font-semibold text-foreground mb-2">
-                      Validation errors (`errors`)
+                      {t("errors")}
                     </h3>
                     <div className={cn(
                       "rounded-lg p-4 text-[0.8rem] font-mono overflow-auto max-h-48 ds-scrollbar transition-colors select-text",
@@ -442,8 +434,8 @@ export default function FormsPlaygroundPage() {
                     )}>
                       <pre>
                         {Object.keys(errors).length > 0 
-                          ? JSON.stringify(errors, null, 2) 
-                          : "{} // No active errors"}
+                          ? JSON.stringify(translatedErrors, null, 2)
+                          : `{} ${t("noErrors")}`}
                       </pre>
                     </div>
                   </div>

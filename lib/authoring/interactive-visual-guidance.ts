@@ -83,6 +83,7 @@ export function interactiveVisualGuidance() {
   return {
     schemaDocument,
     schemaRetrieval: "GET the same-origin path and verify sha256 and bytes. JSON Schema is structural; run the relevant validator for semantic refinements.",
+    language: "Use translations.en on the exact label, caption or accessibility node allowed by the live schema. Keep IDs, formulas, code, model values and source assets fixed.",
     capabilities: VISUAL_CAPABILITIES,
     learningUi: {
       kind: "learning_ui",

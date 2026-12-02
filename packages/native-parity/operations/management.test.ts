@@ -40,12 +40,16 @@ test("replays an unchanged article draft save once and rejects stale revisions",
   await expect(local.mutate({ type: "article.save", id: original.id, revision: original.revision, fields: validArticle }, "stale")).rejects.toMatchObject({ code: "conflict" });
   await expect(local.mutate({ ...operation, fields: { ...validArticle, content: "Isi lain" } }, "create")).rejects.toMatchObject({ code: "conflict" });
   expect(validateArticle({ ...validArticle, status: "scheduled" })).toMatch(/belum tersedia/);
+  expect(validateArticle({ ...validArticle, status: "scheduled" }, "en")).toMatch(/Scheduled publishing is unavailable/);
 });
 
 test("keeps form preview separate from responses and preserves response question positions", async () => {
   const admin = createManagementFixture();
   const { form, responses } = await admin.read("form", "form-local");
   expect(validateForm({ ...newForm(), title: "Survei", questions: [{ type: "RADIO", title: "Topik?" }] })).toMatch(/pilihan/);
+  expect(validateForm({ ...newForm(), title: "Survei", questions: [
+    { type: "SECTION", title: "Pengantar" }, { type: "RADIO", title: "Topik?" },
+  ] }, "en")).toBe("Add choices for question 1.");
   expect(validateFormSettings({ openAt: "2026-12-03T10:00:00Z", closeAt: "2026-11-30T12:00:00Z" })).toMatch(/lebih awal/);
   await expect(admin.mutate({ type: "form.save", id: form.id, revision: form.revision, fields: { ...form, questions: form.questions.slice(1) } }, "responses-conflict")).rejects.toMatchObject({ code: "invalid" });
   const saved = await admin.mutate({ type: "form.settings", id: form.id, revision: form.revision, settings: { acceptingResponses: false } }, "close-form");

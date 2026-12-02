@@ -48,17 +48,17 @@ const url = (view: string, query = "") => `http://demo-fixture.local/id/demo/${v
 
 test("leaderboard tabs, filters, legacy links and local social profiles", async ({ page }, info) => {
   await page.goto(url("leaderboard"));
-  await expect(page.getByRole("tab", { name: "Rank" })).toHaveAttribute("data-state", "active");
+  await expect(page.getByRole("tab", { name: "Peringkat" })).toHaveAttribute("data-state", "active");
   await expect(page.getByText("40.000 XP").first()).toBeVisible();
   await expect(page.locator('[data-profile-mascot]')).toHaveCount(0);
   await capture(page, info, "rank");
   await page.getByRole("button", { name: /Citra Maharani/ }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("button", { name: "Follow", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Ikuti", exact: true })).toBeVisible();
   await expect(dialog.locator('[data-profile-mascot="zyra-avatar-studio-cat"]')).toBeVisible();
   await capture(page, info, "profile-dialog");
-  await dialog.getByRole("button", { name: "Follow", exact: true }).click();
-  await expect(dialog.getByRole("button", { name: "Unfollow", exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Ikuti", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Berhenti mengikuti", exact: true })).toBeVisible();
   await capture(page, info, "profile-following");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Filter", exact: true }).click();
@@ -78,8 +78,8 @@ test("leaderboard tabs, filters, legacy links and local social profiles", async 
   await expect(page).toHaveURL(/course=math.*academicCourse=logic/);
   await expect(page.getByRole("heading", { name: "Kalkulus I" })).toHaveCount(0);
   await capture(page, info, "academic-filtered");
-  await page.getByRole("tab", { name: "Rank" }).click();
-  await expect(page.getByRole("tab", { name: "Rank" })).toHaveAttribute("data-state", "active");
+  await page.getByRole("tab", { name: "Peringkat" }).click();
+  await expect(page.getByRole("tab", { name: "Peringkat" })).toHaveAttribute("data-state", "active");
   await expect(page).not.toHaveURL(/academic=1/);
 });
 
@@ -121,9 +121,9 @@ test("profile, follows, group roster and local people search", async ({ page }, 
   await expect(page.getByRole("button", { name: /Ayu Lestari/ })).toBeVisible();
   await capture(page, info, "profile-follow-list");
   await page.getByRole("button", { name: /Ayu Lestari/ }).click();
-  await expect(page.getByRole("dialog").getByRole("button", { name: "Unfollow" })).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Berhenti mengikuti" })).toBeVisible();
   await capture(page, info, "profile-follow-dialog");
-  await page.getByRole("dialog").getByRole("button", { name: "Unfollow" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Berhenti mengikuti" }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: /Ayu Lestari/ })).toHaveCount(0);
   await capture(page, info, "profile-unfollowed");

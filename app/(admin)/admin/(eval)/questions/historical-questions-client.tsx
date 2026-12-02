@@ -26,6 +26,8 @@ import { MarkdownRenderer } from "@/components/course/markdown-renderer";
 import { MathText } from "@/components/course/math-text";
 import { QuestionFilterField, QuestionFilterPopover } from "./question-filter-popover";
 import { QuestionBankToolbar } from "./question-bank-tabs";
+import { QuestionEnglishDialog, type QuestionEnglishDialogSource } from "./question-english-dialog";
+import type { QuestionEnglish } from "@/lib/asesmen/english";
 import { matchingHistoricalQuestionItems } from "./selection-actions";
 import {
   createHistoricalQueryCoordinator,
@@ -55,6 +57,8 @@ interface HistoricalQuestion {
   id: string;
   difficulty: Difficulty;
   questionMarkdown: string;
+  english?: QuestionEnglish | null;
+  englishRevision?: string;
   answerMarkdown: string | null;
   options: unknown[] | null;
   questionType: "multiple_choice" | "multiple_choices" | "short_answer" | "essay";
@@ -140,6 +144,8 @@ export function HistoricalQuestionsClient({
   courseMap,
 }: Props) {
   const t = useTranslations("adminEval.historicalQuestions");
+  const englishTr = useTranslations("adminEval.assessmentEnglish");
+  const [translatingQuestion, setTranslatingQuestion] = useState<QuestionEnglishDialogSource | null>(null);
   const router = useRouter();
   const query = providedQuery ?? DEFAULT_HISTORICAL_QUERY;
   const total = providedTotal ?? questions.length;
@@ -562,7 +568,7 @@ export function HistoricalQuestionsClient({
                           <span className="text-body-xs text-muted-foreground">
                             {t.has(`category.${question.sourceCategory}`) ? t(`category.${question.sourceCategory}`) : question.sourceCategory}
                             {question.sourceYear ? " · " + question.sourceYear : ""}
-                            {question.sourceQuestionNumber ? " · Soal " + question.sourceQuestionNumber + (question.sourceQuestionPart || "") : ""}
+                            {question.sourceQuestionNumber ? ` · ${t("sourceQuestionNumber", { number: `${question.sourceQuestionNumber}${question.sourceQuestionPart ?? ""}` })}` : ""}
                           </span>
                         </div>
                       </td>
@@ -586,7 +592,11 @@ export function HistoricalQuestionsClient({
         {totalPages > 1 && (
           <div className="flex items-center justify-between border-t border-border bg-muted/30 px-4 py-3 text-body-sm">
             <span className="text-body-xs text-muted-foreground">
-              Menampilkan {(safeCurrentPage - 1) * pageSize + 1} - {Math.min(safeCurrentPage * pageSize, total)} dari {total} soal
+              {t("pageRange", {
+                start: (safeCurrentPage - 1) * pageSize + 1,
+                end: Math.min(safeCurrentPage * pageSize, total),
+                total,
+              })}
             </span>
             <div className="flex items-center gap-1.5">
               <Button
@@ -638,6 +648,15 @@ export function HistoricalQuestionsClient({
                 </Button>
               ) : <StatusBadge tone="muted" subtle>{t("noReviewAction")}</StatusBadge>}
             </div>
+            {question.englishRevision ? (
+              <Button type="button" size="sm" variant="outline" onClick={() => {
+                if (!question.englishRevision) return;
+                setTranslatingQuestion({
+                  id: question.id, prompt: question.questionMarkdown, options: options.map(({ text }) => text),
+                  explanation: question.answerMarkdown ?? "", english: question.english, englishRevision: question.englishRevision,
+                });
+              }}>{englishTr("edit")}</Button>
+            ) : null}
             {options.length > 0 ? (
               <div className="grid gap-2 sm:grid-cols-2">
                 {options.map((option, index) => (
@@ -664,6 +683,7 @@ export function HistoricalQuestionsClient({
           </section>
         );
       })}
+      {translatingQuestion ? <QuestionEnglishDialog question={translatingQuestion} close={() => setTranslatingQuestion(null)} /> : null}
     </div>
   );
 }

@@ -118,7 +118,7 @@ function InboxItem({ row, locale, theme, now, divided, disabled, onSelect, testI
   const copy = messages[locale];
   const { icon, tone } = notificationAppearance(row.type);
   const iconColor = tone === "brand-primary" ? colors.brandPrimary : tone === "muted" ? colors.mutedForeground : nativeLinkInks[tone];
-  const time = formatNotificationTime(row.createdAt, locale, (unit, count) => copy.relative[unit].replace("{count}", String(count)), now);
+  const time = formatNotificationTime(row.createdAt, locale, (unit, count) => copy.relative[unit].replace("{count}", new Intl.NumberFormat(locale).format(count)), now);
   return (
     <Pressable testID={testID} accessibilityRole="button" disabled={disabled}
       accessibilityLabel={[row.title, row.body, time, row.read ? null : copy.unread].filter(Boolean).join(". ")}

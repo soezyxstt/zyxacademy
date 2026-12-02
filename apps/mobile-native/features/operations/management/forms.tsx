@@ -1,3 +1,4 @@
+import { formCategoryLabels, formQuestionLabels } from "./form-labels";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import { useProtectedInteraction } from "../../../routing/protected-interaction";
@@ -9,33 +10,32 @@ import { FormAttachment } from "./form-attachment";
 import { useFormPreviewFiles } from "./form-preview-files";
 import { createStandardFormQuestions } from "../../../../../lib/forms/standard-template";
 import { buildFormSteps, formFileSizeLimitMb, formQuestionNumbers, isEmptyFormAnswer } from "../../../../../lib/forms/presentation";
-import { ManagementFailure, formCategories, newForm, newQuestion, questionTypes, validateForm, validateFormSettings, type FormDefinition, type FormDetails, type FormFields, type FormQuestion, type FormSettings } from "../../../../../packages/native-parity/operations/management-contract";
+import { formTranslationDraft, presentPublicForm, remapFormQuestionTranslations } from "../../../../../lib/forms/translations";
+import { formChoiceLabel } from "../../../../../packages/forms/labels";
+import { ManagementFailure, newForm, newQuestion, validateForm, validateFormSettings, type FormDefinition, type FormDetails, type FormFields, type FormQuestion, type FormSettings } from "../../../../../packages/native-parity/operations/management-contract";
 import { formAcceptanceChanged, sameDraftValue } from "../../../../../packages/native-parity/operations/management-revisions";
 import { FormPresets } from "./form-presets";
 import { PublishedFormActions } from "./form-copy";
 import { FormQuestionDistribution } from "./form-distribution";
+import { FormTranslationFields } from "./form-translations";
 import { RevisionReview } from "./revisions";
 import { Action, Choices, Confirm, Copy, Feedback, Field, Heading, Item, LoadState, Screen, Section, Sections, formatTimestamp, styles, useAction, useDraft, useManagement, useRead, type Confirmation } from "./ui";
 
-const builderTabs = [["builder", "Editor pertanyaan"], ["preview", "Pratinjau"], ["settings", "Pengaturan"], ["forms", "Daftar terbit"]] as const;
-const detailTabs = [["summary", "Ringkasan"], ["question", "Pertanyaan"], ["individual", "Individu"], ["settings", "Setelan"]] as const;
-const categories = Object.entries(formCategories) as [FormFields["category"], string][];
-const types = Object.entries(questionTypes) as [FormQuestion["type"], string][];
 const optionTypes: ReadonlySet<FormQuestion["type"]> = new Set(["RADIO", "CHECKBOX", "DROP_DOWN"]);
 const nonAnswers = (q: FormQuestion) => q.type === "SECTION" || q.type === "STATEMENT";
 const fileSizeOptions = [5, 10, 25, 50];
 const otherChoice = "\uE000__other__";
 
 function formFields(form: FormDefinition): FormFields {
-  return { title: form.title, description: form.description, slug: form.slug, category: form.category, questions: form.questions, settings: form.settings };
+  return { title: form.title, description: form.description, slug: form.slug, category: form.category, questions: form.questions, settings: form.settings, translations: form.translations };
 }
 
 export function FormBuilderRoute({ id, tab }: { id?: string; tab?: string }) {
-  const { navigate } = useManagement();
+  const { locale, navigate } = useManagement();
   // The native builder also keeps publication separate from preview and draft edits.
   const read = useRead("form", id ?? "", Boolean(id));
   if (!id || read.data) return <FormBuilder form={read.data?.form} initialTab={tab} />;
-  return <Screen title="Formulir" back={{ label: "Formulir", run: () => navigate("/admin/forms?tab=forms") }}><LoadState {...read} retry={read.reload} /></Screen>;
+  return <Screen title={locale === "en" ? "Forms" : "Formulir"} back={{ label: locale === "en" ? "Forms" : "Formulir", run: () => navigate("/admin/forms?tab=forms") }}><LoadState {...read} retry={read.reload} /></Screen>;
 }
 
 function FormBuilder({ form, initialTab }: { form?: FormDefinition; initialTab?: string }) {
@@ -50,9 +50,12 @@ function FormBuilder({ form, initialTab }: { form?: FormDefinition; initialTab?:
     setUploadingIndex(null);
     return () => { focused.current = false; upload.current?.abort(); upload.current = null; };
   }, [form?.id]));
+  const builderTabs = [["builder", locale === "en" ? "Question editor" : "Editor pertanyaan"], ["preview", locale === "en" ? "Preview" : "Pratinjau"], ["english", "English"], ["settings", locale === "en" ? "Settings" : "Pengaturan"], ["forms", locale === "en" ? "Published forms" : "Daftar terbit"]] as const;
   const [tab, setTab] = useState<typeof builderTabs[number][0]>(builderTabs.find(([key]) => key === initialTab)?.[0] ?? "builder");
+  const number = new Intl.NumberFormat(locale);
   const [search, setSearch] = useState("");
   const [activeQuestion, setActiveQuestion] = useState(0);
+  const [previewLanguage, setPreviewLanguage] = useState<"id" | "en">(locale);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [reading, setReading] = useState(false);
   const read = useRead("forms", undefined, tab === "forms");
@@ -90,47 +93,69 @@ function FormBuilder({ form, initialTab }: { form?: FormDefinition; initialTab?:
         return;
       }
       setImageError({ index, message: {
-        unavailable: "Gambar belum dapat dipilih.", type: "Pilih gambar JPEG, PNG, WebP, atau GIF.",
-        size: "Ukuran gambar maksimal 50 MB.", forbidden: "Sesi Admin diperlukan untuk mengunggah gambar.",
-        uncertain: "Hasil unggahan belum diketahui. Periksa lampiran gambar sebelum memilih ulang.",
+        unavailable: locale === "en" ? "Could not select an image." : "Gambar belum dapat dipilih.", type: locale === "en" ? "Choose a JPEG, PNG, WebP, or GIF image." : "Pilih gambar JPEG, PNG, WebP, atau GIF.",
+        size: locale === "en" ? "Image size must be 50 MB or smaller." : "Ukuran gambar maksimal 50 MB.", forbidden: locale === "en" ? "An admin session is required to upload an image." : "Sesi Admin diperlukan untuk mengunggah gambar.",
+        uncertain: locale === "en" ? "Upload status is unknown. Check the question image before selecting it again." : "Hasil unggahan belum diketahui. Periksa lampiran gambar sebelum memilih ulang.",
       }[result.status] });
     } catch {
-      if (current()) setImageError({ index, message: "Gambar belum dapat diunggah." });
+      if (current()) setImageError({ index, message: locale === "en" ? "Could not upload the image." : "Gambar belum dapat diunggah." });
     } finally {
       if (upload.current === controller) { upload.current = null; setUploadingIndex(null); }
     }
   }
 
   const edit = <K extends keyof FormFields>(key: K, next: FormFields[K]) => { if (!action.busy) draft.change({ ...value, [key]: next }); };
+  const changeQuestions = (questions: FormQuestion[], previousIndices: number[]) => {
+    if (action.busy) return;
+    const translations = value.translations && { en: remapFormQuestionTranslations(value.translations.en, previousIndices) };
+    draft.change({ ...value, questions, translations });
+  };
   const questionEdit = (index: number, changes: Partial<FormQuestion>) => {
     setActiveQuestion(index);
     edit("questions", value.questions.map((question, order) => order === index ? { ...question, ...changes } : question));
   };
   const insertAfter = (index: number, question: FormQuestion) => {
     const at = Math.min(index + 1, value.questions.length);
-    edit("questions", [...value.questions.slice(0, at), question, ...value.questions.slice(at)]);
+    const indices = value.questions.map((_, position) => position);
+    indices.splice(at, 0, -1);
+    changeQuestions([...value.questions.slice(0, at), question, ...value.questions.slice(at)], indices);
     setActiveQuestion(at);
   };
   const move = (index: number, amount: number) => {
     const items = [...value.questions];
+    const indices = value.questions.map((_, position) => position);
     [items[index], items[index + amount]] = [items[index + amount], items[index]];
-    edit("questions", items);
+    [indices[index], indices[index + amount]] = [indices[index + amount], indices[index]];
+    changeQuestions(items, indices);
     setActiveQuestion(index + amount);
   };
 
   function applyStandardPreset() {
-    const apply = () => { edit("questions", createStandardFormQuestions()); setActiveQuestion(0); };
+    const apply = () => { changeQuestions(createStandardFormQuestions(), []); setActiveQuestion(0); };
     const edited = value.questions.length !== 1 || Boolean(value.questions[0].title.trim() || value.questions[0].description?.trim());
-    if (edited) setConfirmation({ title: "Ganti daftar pertanyaan?", description: "Preset 12 jenis soal akan mengganti pertanyaan yang ada di draf.", label: "Muat preset", run: apply });
+    if (edited) setConfirmation({ title: locale === "en" ? "Replace the question list?" : "Ganti daftar pertanyaan?", description: locale === "en" ? "The 12-question-type preset will replace the draft questions." : "Preset 12 jenis soal akan mengganti pertanyaan yang ada di draf.", label: locale === "en" ? "Load preset" : "Muat preset", run: apply });
     else apply();
   }
 
   function submit() {
     if (mustReview || lockedQuestionsChanged) return;
-    const error = validateForm(value);
+    const translations = value.translations ? formTranslationDraft(value.translations.en, value.questions) : value.translations;
+    const expectedRevision = draft.revision;
+    if (tab === "english" && form && expectedRevision) {
+      if (!sameDraftValue(value.questions, draft.baseline.questions)) {
+        return action.setError(new ManagementFailure("invalid", locale === "en"
+          ? "Save changes to the original questions before saving the translations."
+          : "Simpan perubahan pada pertanyaan asli sebelum menyimpan terjemahan."));
+      }
+      return void action.run({ type: "form.translations", id: form.id, revision: expectedRevision, translations: translations ?? null }, result => {
+        draft.resolve({ ...value, translations }, { ...draft.baseline, translations }, result.revision ?? expectedRevision);
+      });
+    }
+    const error = validateForm(value, locale);
     if (error) { setTab("builder"); return action.setError(new ManagementFailure("invalid", error)); }
-    const doSave = () => action.run({ type: "form.save", id: form?.id, revision: draft.revision, fields: value }, result => {
-      draft.saved(value, result.revision);
+    const fields = { ...value, translations };
+    const doSave = () => action.run({ type: "form.save", id: form?.id, revision: draft.revision, fields }, result => {
+      draft.saved(fields, result.revision);
       if (!form) {
         // Following creation, the web switches to the form list.
         navigate("/admin/forms?tab=forms");
@@ -138,14 +163,14 @@ function FormBuilder({ form, initialTab }: { form?: FormDefinition; initialTab?:
       read.reload();
     });
     if (form && formAcceptanceChanged(draft.baseline.settings, value.settings)) {
-      setConfirmation({ title: "Ubah penerimaan respons?", description: "Perubahan berlaku pada halaman formulir.", label: "Simpan perubahan", run: doSave });
+      setConfirmation({ title: locale === "en" ? "Change response availability?" : "Ubah penerimaan respons?", description: locale === "en" ? "The change applies to the public form." : "Perubahan berlaku pada halaman formulir.", label: locale === "en" ? "Save changes" : "Simpan perubahan", run: doSave });
     } else if (form) void doSave();
-    else setConfirmation({ title: "Publikasikan formulir?", description: `${value.title} akan dapat diakses melalui tautan formulir.`, label: "Publikasikan", run: doSave });
+    else setConfirmation({ title: locale === "en" ? "Publish form?" : "Publikasikan formulir?", description: locale === "en" ? `${value.title} will be available through the form link.` : `${value.title} akan dapat diakses melalui tautan formulir.`, label: locale === "en" ? "Publish" : "Publikasikan", run: doSave });
   }
 
   function deleteForm(item: FormDefinition) {
-    setConfirmation({ title: "Hapus formulir?", description: `Formulir ${item.title} akan dihapus dari daftar.`, label: "Hapus formulir", danger: true,
-      run: () => void action.run({ type: "form.delete", id: item.id, revision: item.revision }, read.reload, "Formulir dihapus."),
+    setConfirmation({ title: locale === "en" ? "Delete form?" : "Hapus formulir?", description: locale === "en" ? `${item.title} will be removed from the form list.` : `Formulir ${item.title} akan dihapus dari daftar.`, label: locale === "en" ? "Delete form" : "Hapus formulir", danger: true,
+      run: () => void action.run({ type: "form.delete", id: item.id, revision: item.revision }, read.reload, locale === "en" ? "Form deleted." : "Formulir dihapus."),
     });
   }
 
@@ -163,13 +188,13 @@ function FormBuilder({ form, initialTab }: { form?: FormDefinition; initialTab?:
   }
 
   const listedForms = read.data?.filter(item => `${item.title} ${item.slug} ${item.description}`.toLocaleLowerCase().includes(search.toLocaleLowerCase().trim()));
-  return <Screen title="Formulir">
+  return <Screen title={locale === "en" ? "Forms" : "Formulir"}>
     <Sections values={builderTabs} current={tab} onChange={setTab} />
-    {tab !== "forms" && <View style={styles.row}><Action variant="default" onPress={submit} busy={action.busy} disabled={mustReview || lockedQuestionsChanged || uploadingIndex !== null}>{form ? "Simpan perubahan" : "Publikasikan formulir"}</Action>
-      {form && <Action onPress={() => navigate("/admin/forms?tab=forms")}>Batal</Action>}
+    {tab !== "forms" && <View style={styles.row}><Action variant="default" onPress={submit} busy={action.busy} disabled={mustReview || lockedQuestionsChanged || uploadingIndex !== null}>{form ? (locale === "en" ? "Save changes" : "Simpan perubahan") : (locale === "en" ? "Publish form" : "Publikasikan formulir")}</Action>
+      {form && <Action onPress={() => navigate("/admin/forms?tab=forms")}>{locale === "en" ? "Cancel" : "Batal"}</Action>}
     </View>}
     <Feedback {...action} />
-    {mustReview && !latest && form && <Action onPress={inspectLatest} busy={reading}>Muat revisi terbaru</Action>}
+    {mustReview && !latest && form && <Action onPress={inspectLatest} busy={reading}>{locale === "en" ? "Load latest revision" : "Muat revisi terbaru"}</Action>}
     {latest && <RevisionReview key={latest.revision} baseline={draft.baseline} local={value} saved={formFields(latest)}
       onClose={() => setLatest(null)} onResolve={fields => {
         draft.resolve(fields, formFields(latest), latest.revision);
@@ -178,67 +203,80 @@ function FormBuilder({ form, initialTab }: { form?: FormDefinition; initialTab?:
         action.setError(undefined);
       }} />}
     {lockedQuestionsChanged && !mustReview && <Section>
-      <Copy status="error">Formulir sudah menerima respons. Simpan perubahan lain dengan susunan pertanyaan tersimpan.</Copy>
-      <Action onPress={() => setConfirmation({ title: "Gunakan pertanyaan tersimpan?", description: "Susunan pertanyaan pada draf akan dikembalikan ke revisi tersimpan.", label: "Gunakan pertanyaan tersimpan", run: () => edit("questions", draft.baseline.questions) })}>Gunakan pertanyaan tersimpan</Action>
+      <Copy status="error">{locale === "en" ? "This form has responses. Use the saved questions to save your other changes." : "Formulir sudah menerima respons. Simpan perubahan lain dengan susunan pertanyaan tersimpan."}</Copy>
+      <Action onPress={() => setConfirmation({ title: locale === "en" ? "Use saved questions?" : "Gunakan pertanyaan tersimpan?", description: locale === "en" ? "The draft questions will revert to the saved revision." : "Susunan pertanyaan pada draf akan dikembalikan ke revisi tersimpan.", label: locale === "en" ? "Use saved questions" : "Gunakan pertanyaan tersimpan", run: () => edit("questions", draft.baseline.questions) })}>{locale === "en" ? "Use saved questions" : "Gunakan pertanyaan tersimpan"}</Action>
     </Section>}
     {tab === "builder" && <>
-      <Field label="Judul formulir" value={value.title} onChangeText={next => edit("title", next)} />
-      <Field label="Deskripsi" multiline value={value.description} onChangeText={next => edit("description", next)} />
-      <Field label="Slug tautan" value={value.slug} onChangeText={next => edit("slug", next)} autoCapitalize="none" />
-      <Copy strong>Kategori</Copy><Choices values={categories} current={value.category} onChange={next => edit("category", next)} />
+      <Field label={locale === "en" ? "Form title" : "Judul formulir"} value={value.title} onChangeText={next => edit("title", next)} />
+      <Field label={locale === "en" ? "Description" : "Deskripsi"} multiline value={value.description} onChangeText={next => edit("description", next)} />
+      <Field label={locale === "en" ? "Link slug" : "Slug tautan"} value={value.slug} onChangeText={next => edit("slug", next)} autoCapitalize="none" />
+      <Copy strong>{locale === "en" ? "Category" : "Kategori"}</Copy><Choices values={Object.entries(formCategoryLabels[locale]) as [FormFields["category"], string][]} current={value.category} onChange={next => edit("category", next)} />
       <FormPresets fields={value} questionsLocked={responseCount > 0} disabled={action.busy || mustReview}
-        onApply={fields => { draft.change(fields); setActiveQuestion(0); }} />
-      {!responseCount && <View style={styles.row}><Action disabled={action.busy || mustReview} onPress={applyStandardPreset}>Preset 12 jenis soal</Action></View>}
-      {responseCount > 0 && <Copy muted>Pertanyaan dengan respons tersimpan dipertahankan.</Copy>}
-      {value.questions.map((question, index) => <Section key={index} title={`${index + 1}. ${questionTypes[question.type]}`}>
+        onApply={fields => {
+          const translations = fields.translations && !sameDraftValue(fields.questions, value.questions)
+            ? { en: { ...fields.translations.en, questions: undefined } } : fields.translations;
+          draft.change({ ...fields, translations });
+          setActiveQuestion(0);
+        }} />
+      {!responseCount && <View style={styles.row}><Action disabled={action.busy || mustReview} onPress={applyStandardPreset}>{locale === "en" ? "12-question-type preset" : "Preset 12 jenis soal"}</Action></View>}
+      {responseCount > 0 && <Copy muted>{locale === "en" ? "Questions with saved responses are retained." : "Pertanyaan dengan respons tersimpan dipertahankan."}</Copy>}
+      {value.questions.map((question, index) => <Section key={index} title={`${index + 1}. ${formQuestionLabels[locale][question.type]}`}>
         {pickFormImage && question.imageUrl ? <FormImagePreview url={question.imageUrl} label={question.title} /> : null}
         {responseCount > 0 ? <Copy>{question.title}</Copy> : <>
-        <Field label={nonAnswers(question) ? "Judul" : "Teks pertanyaan"} value={question.title} onFocus={() => setActiveQuestion(index)} onChangeText={next => questionEdit(index, { title: next })} />
+        <Field label={nonAnswers(question) ? (locale === "en" ? "Title" : "Judul") : (locale === "en" ? "Question text" : "Teks pertanyaan")} value={question.title} onFocus={() => setActiveQuestion(index)} onChangeText={next => questionEdit(index, { title: next })} />
         {!nonAnswers(question) && <>
-          <Choices current={question.type} values={types.filter(([type]) => type !== "SECTION" && type !== "STATEMENT")} onChange={type => questionEdit(index, { type })} />
-          <Toggle label="Wajib diisi" value={question.required ?? false} onChange={next => questionEdit(index, { required: next })} />
+          <Choices current={question.type} values={(Object.entries(formQuestionLabels[locale]) as [FormQuestion["type"], string][]).filter(([type]) => type !== "SECTION" && type !== "STATEMENT")} onChange={type => questionEdit(index, { type })} />
+          <Toggle label={locale === "en" ? "Required" : "Wajib diisi"} value={question.required ?? false} onChange={next => questionEdit(index, { required: next })} />
         </>}
         <QuestionOptions question={question} edit={next => questionEdit(index, next)} />
         {question.type !== "SECTION" && (pickFormImage || question.imageUrl) ? <>
           <View style={styles.row}>
             {pickFormImage ? <Action busy={uploadingIndex === index} disabled={mustReview || action.busy || uploadingIndex !== null}
               onPress={() => void uploadQuestionImage(index)} testID={`admin-form-upload-image-${index}`}>
-              {question.imageUrl ? "Ganti gambar" : "Unggah gambar"}
+              {question.imageUrl ? (locale === "en" ? "Replace image" : "Ganti gambar") : (locale === "en" ? "Upload image" : "Unggah gambar")}
             </Action> : null}
             {question.imageUrl ? <Action disabled={action.busy || uploadingIndex !== null}
-              onPress={() => questionEdit(index, { imageUrl: undefined })}>Hapus gambar</Action> : null}
+              onPress={() => questionEdit(index, { imageUrl: undefined })}>{locale === "en" ? "Remove image" : "Hapus gambar"}</Action> : null}
           </View>
           {imageError?.index === index ? <Copy status="error">{imageError.message}</Copy> : null}
         </> : null}
         <View style={styles.row}>
-          <Action disabled={index === 0} onPress={() => move(index, -1)}>Naik</Action>
-          <Action disabled={index === value.questions.length - 1} onPress={() => move(index, 1)}>Turun</Action>
-          <Action onPress={() => insertAfter(index, { ...question })}>Duplikat</Action>
-          <Action disabled={value.questions.length === 1} onPress={() => { edit("questions", value.questions.filter((_, order) => order !== index)); setActiveQuestion(Math.max(0, index - 1)); }}>Hapus</Action>
+          <Action disabled={index === 0} onPress={() => move(index, -1)}>{locale === "en" ? "Move up" : "Naik"}</Action>
+          <Action disabled={index === value.questions.length - 1} onPress={() => move(index, 1)}>{locale === "en" ? "Move down" : "Turun"}</Action>
+          <Action onPress={() => insertAfter(index, { ...question })}>{locale === "en" ? "Duplicate" : "Duplikat"}</Action>
+          <Action disabled={value.questions.length === 1} onPress={() => {
+            changeQuestions(value.questions.filter((_, order) => order !== index), value.questions.flatMap((_, order) => order === index ? [] : [order]));
+            setActiveQuestion(Math.max(0, index - 1));
+          }}>{locale === "en" ? "Delete" : "Hapus"}</Action>
         </View>
         </>}
       </Section>)}
       {!responseCount && <View style={styles.row}>
-        <Action onPress={() => insertAfter(activeQuestion, newQuestion())}>Tambah pertanyaan</Action>
-        <Action onPress={() => insertAfter(activeQuestion, { title: "", type: "STATEMENT" })}>Tambah pernyataan</Action>
-        <Action onPress={() => insertAfter(activeQuestion, { title: "Bagian baru", type: "SECTION" })}>Tambah bagian</Action>
+        <Action onPress={() => insertAfter(activeQuestion, newQuestion())}>{locale === "en" ? "Add question" : "Tambah pertanyaan"}</Action>
+        <Action onPress={() => insertAfter(activeQuestion, { title: "", type: "STATEMENT" })}>{locale === "en" ? "Add statement" : "Tambah pernyataan"}</Action>
+        <Action onPress={() => insertAfter(activeQuestion, { title: "Bagian baru", type: "SECTION" })}>{locale === "en" ? "Add section" : "Tambah bagian"}</Action>
       </View>}
     </>}
-    {tab === "preview" && <FormPreview fields={value} />}
+    {tab === "english" && <FormTranslationFields english={value.translations?.en ?? {}} questions={value.questions}
+      index={activeQuestion} onIndex={setActiveQuestion} onChange={en => edit("translations", { en })} />}
+    {tab === "preview" && <>
+      <Choices current={previewLanguage} values={[["id", "Bahasa Indonesia"], ["en", "English"]]} onChange={setPreviewLanguage} />
+      <FormPreview fields={value} language={previewLanguage} />
+    </>}
     {tab === "settings" && <>
       <FormPresets fields={value} settingsOnly disabled={action.busy || mustReview} onApply={fields => edit("settings", fields.settings)} />
       <Settings settings={value.settings} update={next => edit("settings", next)} />
     </>}
     {tab === "forms" && <>
-      <Field label="Cari formulir" value={search} onChangeText={setSearch} />
+      <Field label={locale === "en" ? "Search forms" : "Cari formulir"} value={search} onChangeText={setSearch} />
       <LoadState {...read} retry={read.reload} />
       {listedForms && <Section>
-        {!listedForms.length && <Copy muted>Belum ada formulir yang sesuai.</Copy>}
-        {listedForms.map(item => <Item key={item.id} title={item.title} meta={`${formCategories[item.category]} · ${item.totalResponses} respons`}
+        {!listedForms.length && <Copy muted>{locale === "en" ? "No matching forms." : "Belum ada formulir yang sesuai."}</Copy>}
+        {listedForms.map(item => <Item key={item.id} title={item.title} meta={locale === "en" ? `${formCategoryLabels[locale][item.category]} · Responses: ${number.format(item.totalResponses)}` : `${formCategoryLabels[locale][item.category]} · ${number.format(item.totalResponses)} respons`}
           onPress={() => navigate(`/admin/forms/${encodeURIComponent(item.id)}`)} actions={<>
             <PublishedFormActions key={JSON.stringify([item.id, item.slug])} id={item.id} slug={item.slug} />
-            <Action onPress={() => navigate(`/admin/forms?edit=${encodeURIComponent(item.id)}`)}>Sunting</Action>
-            <Action onPress={() => deleteForm(item)} disabled={action.busy} variant="destructive">Hapus</Action>
+            <Action onPress={() => navigate(`/admin/forms?edit=${encodeURIComponent(item.id)}`)}>{locale === "en" ? "Edit" : "Sunting"}</Action>
+            <Action onPress={() => deleteForm(item)} disabled={action.busy} variant="destructive">{locale === "en" ? "Delete" : "Hapus"}</Action>
           </>} />)}
       </Section>}
     </>}
@@ -247,76 +285,81 @@ function FormBuilder({ form, initialTab }: { form?: FormDefinition; initialTab?:
 }
 
 function LineField({ label, value, onChange }: { label: string; value?: string[]; onChange: (value: string[]) => void }) {
-  return <Field label={label} value={value?.join("\n") ?? ""} onChangeText={next => onChange(next.split("\n"))} multiline placeholder="Satu pilihan per baris" />;
+  const { locale } = useManagement();
+  return <Field label={label} value={value?.join("\n") ?? ""} onChangeText={next => onChange(next.split("\n"))} multiline placeholder={locale === "en" ? "One choice per line" : "Satu pilihan per baris"} />;
 }
 
 function QuestionOptions({ question, edit }: { question: FormQuestion; edit: (changes: Partial<FormQuestion>) => void }) {
+  const { locale } = useManagement();
   const showDescription = nonAnswers(question) || (question.showDescription ?? Boolean(question.description?.trim()));
   const canAddOther = question.type === "RADIO" || question.type === "CHECKBOX";
   const fileSize = formFileSizeLimitMb(question.maxFileSizeMb);
   const availableFileSizes = fileSizeOptions.includes(fileSize) ? fileSizeOptions : [fileSize, ...fileSizeOptions];
   return <>
-    {showDescription && <Field label="Deskripsi" value={question.description ?? ""} onChangeText={description => edit({ description })} multiline />}
+    {showDescription && <Field label={locale === "en" ? "Description" : "Deskripsi"} value={question.description ?? ""} onChangeText={description => edit({ description })} multiline />}
     {!nonAnswers(question) && <View style={styles.row}>
-      <Action onPress={() => edit({ showDescription: !showDescription })}>{showDescription ? "Sembunyikan deskripsi" : "Tampilkan deskripsi"}</Action>
+      <Action onPress={() => edit({ showDescription: !showDescription })}>{showDescription ? (locale === "en" ? "Hide description" : "Sembunyikan deskripsi") : (locale === "en" ? "Show description" : "Tampilkan deskripsi")}</Action>
       {optionTypes.has(question.type) && <Action onPress={() => edit({ shuffleOptions: !question.shuffleOptions })}>
-        {question.shuffleOptions ? "Nonaktifkan pengacakan pilihan" : "Acak pilihan jawaban"}
+        {question.shuffleOptions ? (locale === "en" ? "Turn off choice shuffling" : "Nonaktifkan pengacakan pilihan") : (locale === "en" ? "Shuffle answer choices" : "Acak pilihan jawaban")}
       </Action>}
     </View>}
     {optionTypes.has(question.type) && <>
-      <LineField label="Pilihan jawaban" value={question.options} onChange={options => edit({ options })} />
+      <LineField label={locale === "en" ? "Answer choices" : "Pilihan jawaban"} value={question.options} onChange={options => edit({ options })} />
       {(canAddOther || question.otherOption?.enabled) && <Action onPress={() => edit({ otherOption: {
         enabled: !question.otherOption?.enabled, label: question.otherOption?.label || "Lainnya",
-      } })}>{question.otherOption?.enabled ? `Hapus pilihan ${question.otherOption.label}` : "Tambah pilihan Lainnya"}</Action>}
+      } })}>{question.otherOption?.enabled ? (locale === "en" ? `Remove choice ${question.otherOption.label}` : `Hapus pilihan ${question.otherOption.label}`) : (locale === "en" ? "Add an Other choice" : "Tambah pilihan Lainnya")}</Action>}
     </>}
     {question.type === "SCALE" && <>
-      <Field label={`Label skala ${question.scaleLow ?? 1}`} value={question.scaleLowLabel ?? ""} onChangeText={scaleLowLabel => edit({ scaleLowLabel })} />
-      <Field label={`Label skala ${question.scaleHigh ?? 5}`} value={question.scaleHighLabel ?? ""} onChangeText={scaleHighLabel => edit({ scaleHighLabel })} />
+      <Field label={locale === "en" ? `Scale label ${question.scaleLow ?? 1}` : `Label skala ${question.scaleLow ?? 1}`} value={question.scaleLowLabel ?? ""} onChangeText={scaleLowLabel => edit({ scaleLowLabel })} />
+      <Field label={locale === "en" ? `Scale label ${question.scaleHigh ?? 5}` : `Label skala ${question.scaleHigh ?? 5}`} value={question.scaleHighLabel ?? ""} onChangeText={scaleHighLabel => edit({ scaleHighLabel })} />
     </>}
     {question.type === "FILE_UPLOAD" && <View style={styles.field}>
-      <Copy strong>Maksimal ukuran berkas</Copy>
+      <Copy strong>{locale === "en" ? "Maximum file size" : "Maksimal ukuran berkas"}</Copy>
       <Choices current={String(fileSize)} values={availableFileSizes.map(size => [String(size), `${size} MB`] as const)} onChange={size => edit({ maxFileSizeMb: Number(size) })} />
     </View>}
     {question.type.startsWith("GRID_") && <>
-      <LineField label="Baris kisi" value={question.gridRows} onChange={gridRows => edit({ gridRows })} />
-      <LineField label="Kolom kisi" value={question.gridColumns} onChange={gridColumns => edit({ gridColumns })} />
+      <LineField label={locale === "en" ? "Grid rows" : "Baris kisi"} value={question.gridRows} onChange={gridRows => edit({ gridRows })} />
+      <LineField label={locale === "en" ? "Grid columns" : "Kolom kisi"} value={question.gridColumns} onChange={gridColumns => edit({ gridColumns })} />
     </>}
   </>;
 }
 
 function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (value: boolean) => void }) {
-  return <View style={styles.field}><Copy strong>{label}</Copy><Choices current={value ? "on" : "off"} values={[["on", "Ya"], ["off", "Tidak"]]} onChange={next => onChange(next === "on")} /></View>;
+  const { locale } = useManagement();
+  return <View style={styles.field}><Copy strong>{label}</Copy><Choices current={value ? "on" : "off"} values={[["on", locale === "en" ? "Yes" : "Ya"], ["off", locale === "en" ? "No" : "Tidak"]]} onChange={next => onChange(next === "on")} /></View>;
 }
 
 function Settings({ settings, update }: { settings: FormSettings; update: (settings: FormSettings) => void }) {
+  const { locale } = useManagement();
   const edit = <K extends keyof FormSettings>(key: K, value: FormSettings[K]) => update({ ...settings, [key]: value });
   return <>
-    <Section title="Status dan jadwal">
-      <Toggle label="Terima respons" value={settings.acceptingResponses ?? true} onChange={next => edit("acceptingResponses", next)} />
-      <Field label="Jadwal buka" value={settings.openAt ?? ""} placeholder="2026-12-01T09:00:00+07:00" autoCapitalize="none" onChangeText={next => edit("openAt", next)} />
-      <Field label="Jadwal tutup" value={settings.closeAt ?? ""} placeholder="2026-12-01T16:00:00+07:00" autoCapitalize="none" onChangeText={next => edit("closeAt", next)} />
-      <Field label="Pesan saat ditutup" value={settings.closedMessage ?? ""} onChangeText={next => edit("closedMessage", next)} />
+    <Section title={locale === "en" ? "Status and schedule" : "Status dan jadwal"}>
+      <Toggle label={locale === "en" ? "Accept responses" : "Terima respons"} value={settings.acceptingResponses ?? true} onChange={next => edit("acceptingResponses", next)} />
+      <Field label={locale === "en" ? "Opening time" : "Jadwal buka"} value={settings.openAt ?? ""} placeholder="2026-12-01T09:00:00+07:00" autoCapitalize="none" onChangeText={next => edit("openAt", next)} />
+      <Field label={locale === "en" ? "Closing time" : "Jadwal tutup"} value={settings.closeAt ?? ""} placeholder="2026-12-01T16:00:00+07:00" autoCapitalize="none" onChangeText={next => edit("closeAt", next)} />
+      <Field label={locale === "en" ? "Closed message" : "Pesan saat ditutup"} value={settings.closedMessage ?? ""} onChangeText={next => edit("closedMessage", next)} />
     </Section>
-    <Section title="Email dan autentikasi">
-      <Copy strong>Kumpulkan alamat email</Copy><Choices values={[["none", "Tidak"], ["input", "Masukan manual"], ["verified", "Terverifikasi"]]} current={settings.collectEmail ?? "none"} onChange={next => edit("collectEmail", next)} />
-      <Toggle label="Izinkan pengeditan respons" value={settings.allowResponseEditing ?? false} onChange={next => edit("allowResponseEditing", next)} />
-      <Toggle label="Batasi ke satu respons" value={settings.limitToOneResponse ?? false} onChange={next => edit("limitToOneResponse", next)} />
-      <Copy strong>Kirim salinan respons</Copy><Choices values={[["off", "Tidak"], ["requested", "Jika diminta"], ["always", "Selalu"]]} current={settings.sendResponseCopy ?? "off"} onChange={next => edit("sendResponseCopy", next)} />
+    <Section title={locale === "en" ? "Email and authentication" : "Email dan autentikasi"}>
+      <Copy strong>{locale === "en" ? "Collect email addresses" : "Kumpulkan alamat email"}</Copy><Choices values={[["none", locale === "en" ? "No" : "Tidak"], ["input", locale === "en" ? "Manual entry" : "Masukan manual"], ["verified", locale === "en" ? "Verified" : "Terverifikasi"]]} current={settings.collectEmail ?? "none"} onChange={next => edit("collectEmail", next)} />
+      <Toggle label={locale === "en" ? "Allow response editing" : "Izinkan pengeditan respons"} value={settings.allowResponseEditing ?? false} onChange={next => edit("allowResponseEditing", next)} />
+      <Toggle label={locale === "en" ? "Limit to one response" : "Batasi ke satu respons"} value={settings.limitToOneResponse ?? false} onChange={next => edit("limitToOneResponse", next)} />
+      <Copy strong>{locale === "en" ? "Send response copy" : "Kirim salinan respons"}</Copy><Choices values={[["off", locale === "en" ? "No" : "Tidak"], ["requested", locale === "en" ? "On request" : "Jika diminta"], ["always", locale === "en" ? "Always" : "Selalu"]]} current={settings.sendResponseCopy ?? "off"} onChange={next => edit("sendResponseCopy", next)} />
     </Section>
-    <Section title="Lampiran">
-      <Copy strong>Batas total ukuran berkas</Copy>
+    <Section title={locale === "en" ? "Attachments" : "Lampiran"}>
+      <Copy strong>{locale === "en" ? "Total file size limit" : "Batas total ukuran berkas"}</Copy>
       <Choices values={[["1GB", "1 GB"], ["10GB", "10 GB"], ["100GB", "100 GB"]]}
         current={settings.maxFileSizeLimit ?? "1GB"} onChange={value => edit("maxFileSizeLimit", value)} />
     </Section>
-    <Section title="Tampilan formulir">
-      <Choices values={[["question", "Per pertanyaan"], ["section", "Per bagian"]]} current={settings.displayMode ?? "question"} onChange={next => edit("displayMode", next)} />
-      <Field label="Pesan konfirmasi" value={settings.customSuccessMessage ?? ""} onChangeText={next => edit("customSuccessMessage", next)} />
+    <Section title={locale === "en" ? "Form display" : "Tampilan formulir"}>
+      <Choices values={[["question", locale === "en" ? "By question" : "Per pertanyaan"], ["section", locale === "en" ? "By section" : "Per bagian"]]} current={settings.displayMode ?? "question"} onChange={next => edit("displayMode", next)} />
+      <Field label={locale === "en" ? "Confirmation message" : "Pesan konfirmasi"} value={settings.customSuccessMessage ?? ""} onChangeText={next => edit("customSuccessMessage", next)} />
     </Section>
   </>;
 }
 
-function FormPreview({ fields }: { fields: FormFields }) {
+function FormPreview({ fields: source, language }: { fields: FormFields; language: "id" | "en" }) {
   const { pickFormImage, locale } = useManagement();
+  const fields = presentPublicForm(source, language);
   const attachments = useFormPreviewFiles(locale);
   const steps = buildFormSteps(fields.questions, fields.settings.displayMode, fields.settings.collectEmail === "input");
   const [index, setIndex] = useState(0);
@@ -336,7 +379,7 @@ function FormPreview({ fields }: { fields: FormFields }) {
     answer(key, multiple ? (selected.includes(option) ? selected.filter(value => value !== option) : [...selected, option]).join("\n") : option);
   }
   function next() {
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((answers.email ?? "").trim())) return setError("Masukkan alamat email yang valid.");
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((answers.email ?? "").trim())) return setError(locale === "en" ? "Enter a valid email address." : "Masukkan alamat email yang valid.");
     for (const questionIndex of shownQuestions) {
       const question = fields.questions[questionIndex];
       if (nonAnswers(question)) continue;
@@ -344,22 +387,22 @@ function FormPreview({ fields }: { fields: FormFields }) {
       let value: unknown = question.type === "FILE_UPLOAD" ? attachments.files[questionIndex]?.document.name : answers[key];
       if (optionTypes.has(question.type) && question.otherOption?.enabled &&
         (answers[key] ?? "").split("\n").includes(otherChoice) && !answers[`other-${key}`]?.trim()) {
-        return setError(`Isi pilihan ${question.otherOption.label} untuk pertanyaan ${question.title || questionTypes[question.type]}.`);
+        return setError(locale === "en" ? `Fill in the ${question.otherOption.label} choice for question ${question.title || formQuestionLabels[locale][question.type]}.` : `Isi pilihan ${question.otherOption.label} untuk pertanyaan ${question.title || formQuestionLabels[locale][question.type]}.`);
       }
       if (question.type.startsWith("GRID_")) {
         value = Object.fromEntries((question.gridRows ?? []).map((row, order) => [row, answers[`${key}-${order}`]]));
       }
-      if (question.required && isEmptyFormAnswer(question, value)) return setError(`Isi pertanyaan ${question.title || questionTypes[question.type]}.`);
+      if (question.required && isEmptyFormAnswer(question, value)) return setError(locale === "en" ? `Answer question ${question.title || formQuestionLabels[locale][question.type]}.` : `Isi pertanyaan ${question.title || formQuestionLabels[locale][question.type]}.`);
     }
     setError("");
     if (index + 1 < steps.length) setIndex(index + 1);
     else { attachments.clear(); setDone(true); }
   }
-  if (done) return <Section title="Pratinjau selesai"><Copy>{fields.settings.customSuccessMessage || "Terima kasih."}</Copy><Action onPress={() => { setDone(false); setIndex(0); setAnswers({}); attachments.clear(); }}>Ulangi</Action></Section>;
+  if (done) return <Section title={locale === "en" ? "Preview complete" : "Pratinjau selesai"}><Copy>{fields.settings.customSuccessMessage || (locale === "en" ? "Thank you." : "Terima kasih.")}</Copy><Action onPress={() => { setDone(false); setIndex(0); setAnswers({}); attachments.clear(); }}>{locale === "en" ? "Start over" : "Ulangi"}</Action></Section>;
   return <Section>
     {error && <Copy status="error">{error}</Copy>}
-    {cover && <><Heading>{fields.title || "Formulir tanpa judul"}</Heading>{fields.description && <Copy muted>{fields.description}</Copy>}</>}
-    {email && <Field label="Alamat email" value={answers.email ?? ""} onChangeText={next => answer("email", next)} keyboardType="email-address" autoCapitalize="none" />}
+    {cover && <><Heading>{fields.title || (locale === "en" ? "Untitled form" : "Formulir tanpa judul")}</Heading>{fields.description && <Copy muted>{fields.description}</Copy>}</>}
+    {email && <Field label={locale === "en" ? "Email address" : "Alamat email"} value={answers.email ?? ""} onChangeText={next => answer("email", next)} keyboardType="email-address" autoCapitalize="none" />}
     {shownQuestions.map(questionIndex => {
       const question = fields.questions[questionIndex];
       const key = String(questionIndex);
@@ -367,26 +410,26 @@ function FormPreview({ fields }: { fields: FormFields }) {
       if (nonAnswers(question)) return <View key={key} style={styles.field}>{question.title && <Heading>{question.title}</Heading>}{question.description && <Copy>{question.description}</Copy>}{picture}</View>;
       const description = question.description ? <Copy muted>{question.description}</Copy> : null;
       if (question.type === "FILE_UPLOAD") return <View key={key} style={styles.field}>
-        <Heading>{question.title || questionTypes[question.type]}</Heading>{description}{picture}
-        <Copy muted>{`Maksimal ${formFileSizeLimitMb(question.maxFileSizeMb)} MB per berkas`}</Copy>
+        <Heading>{question.title || formQuestionLabels[locale][question.type]}</Heading>{description}{picture}
+        <Copy muted>{locale === "en" ? `Up to ${formFileSizeLimitMb(question.maxFileSizeMb)} MB per file` : `Maksimal ${formFileSizeLimitMb(question.maxFileSizeMb)} MB per berkas`}</Copy>
         {attachments.files[questionIndex] && <Copy>{attachments.files[questionIndex].document.name}</Copy>}
         <View style={styles.row}>
           <Action busy={attachments.busy === questionIndex} disabled={!attachments.available || attachments.busy !== undefined}
             onPress={() => attachments.choose(questionIndex, question)} testID={`admin-form-preview-file-${questionIndex}`}>
-            {attachments.files[questionIndex] ? "Ganti berkas" : "Pilih berkas"}
+            {attachments.files[questionIndex] ? (locale === "en" ? "Replace file" : "Ganti berkas") : (locale === "en" ? "Choose file" : "Pilih berkas")}
           </Action>
           {attachments.files[questionIndex] && <>
-            <Action disabled={attachments.busy !== undefined} onPress={() => attachments.share(questionIndex)}>Buka berkas</Action>
-            <Action disabled={attachments.busy !== undefined} onPress={() => attachments.clear(questionIndex)}>Hapus pilihan</Action>
+            <Action disabled={attachments.busy !== undefined} onPress={() => attachments.share(questionIndex)}>{locale === "en" ? "Open file" : "Buka berkas"}</Action>
+            <Action disabled={attachments.busy !== undefined} onPress={() => attachments.clear(questionIndex)}>{locale === "en" ? "Clear selection" : "Hapus pilihan"}</Action>
           </>}
         </View>
         {attachments.error?.index === questionIndex && <Copy status="error">{attachments.error.message}</Copy>}
       </View>;
       if (optionTypes.has(question.type)) {
         const entries = (answers[key] ?? "").split("\n").filter(Boolean);
-        const options = (question.options ?? []).filter(Boolean).map(option => ({ value: option, label: option }));
+        const options = (question.options ?? []).filter(Boolean).map(option => ({ value: option, label: formChoiceLabel(option, question.optionLabels) }));
         if (question.otherOption?.enabled) options.push({ value: otherChoice, label: question.otherOption.label });
-        return <View key={key} style={styles.field}><Heading>{question.title || questionTypes[question.type]}</Heading>{description}{picture}
+        return <View key={key} style={styles.field}><Heading>{question.title || formQuestionLabels[locale][question.type]}</Heading>{description}{picture}
           <View style={styles.row}>{options.map(({ value, label }, order) => {
             const selected = entries.includes(value);
             return <Action key={order} selected={selected} variant={selected ? "default" : "outline"} onPress={() => toggleAnswer(key, value, question.type === "CHECKBOX")}>{label}</Action>;
@@ -395,64 +438,66 @@ function FormPreview({ fields }: { fields: FormFields }) {
         </View>;
       }
       if (question.type.startsWith("GRID_")) return <View key={key} style={styles.field}>
-        <Heading>{question.title || questionTypes[question.type]}</Heading>{description}{picture}
+        <Heading>{question.title || formQuestionLabels[locale][question.type]}</Heading>{description}{picture}
         {question.gridRows?.filter(Boolean).map((row, order) => {
           const rowKey = `${key}-${order}`;
           const selected = (answers[rowKey] ?? "").split("\n");
-          return <View key={order} style={styles.field}><Copy strong>{row}</Copy><View style={styles.row}>
-            {(question.gridColumns ?? []).filter(Boolean).map((column, index) => <Action key={index} variant={selected.includes(column) ? "default" : "outline"} selected={selected.includes(column)} onPress={() => toggleAnswer(rowKey, column, question.type === "GRID_CHECKBOX")}>{column}</Action>)}
+          return <View key={order} style={styles.field}><Copy strong>{formChoiceLabel(row, question.gridRowLabels)}</Copy><View style={styles.row}>
+            {(question.gridColumns ?? []).filter(Boolean).map((column, index) => <Action key={index} variant={selected.includes(column) ? "default" : "outline"} selected={selected.includes(column)} onPress={() => toggleAnswer(rowKey, column, question.type === "GRID_CHECKBOX")}>{formChoiceLabel(column, question.gridColumnLabels)}</Action>)}
           </View></View>;
         })}
       </View>;
       if (question.type === "SCALE" || question.type === "RATING") return <View key={key} style={styles.field}>
-        <Heading>{question.title || questionTypes[question.type]}</Heading>{description}{picture}
+        <Heading>{question.title || formQuestionLabels[locale][question.type]}</Heading>{description}{picture}
         {question.type === "SCALE" && question.scaleLowLabel && <Copy muted>{`${question.scaleLow ?? 1} · ${question.scaleLowLabel}`}</Copy>}
         <Choices current={answers[key] ?? ""} values={Array.from({ length: Math.max(0, (question.scaleHigh ?? 5) - (question.scaleLow ?? 1) + 1) }, (_, offset) => String(offset + (question.scaleLow ?? 1))).map(value => [value, value] as const)} onChange={next => answer(key, next)} />
         {question.type === "SCALE" && question.scaleHighLabel && <Copy muted>{`${question.scaleHigh ?? 5} · ${question.scaleHighLabel}`}</Copy>}
       </View>;
       return <View key={key} style={styles.field}>
         {description}{picture}
-        <Field label={question.title || questionTypes[question.type]} value={answers[key] ?? ""} onChangeText={next => answer(key, next)} multiline={question.type === "PARAGRAPH"} />
+        <Field label={question.title || formQuestionLabels[locale][question.type]} value={answers[key] ?? ""} onChangeText={next => answer(key, next)} multiline={question.type === "PARAGRAPH"} />
       </View>;
     })}
     <View style={styles.row}>
-      {index > 0 && <Action disabled={attachments.busy !== undefined} onPress={() => setIndex(index - 1)}>Kembali</Action>}
-      <Action variant="default" disabled={attachments.busy !== undefined} onPress={next}>{index + 1 < steps.length ? "Berikutnya" : "Selesaikan pratinjau"}</Action>
+      {index > 0 && <Action disabled={attachments.busy !== undefined} onPress={() => setIndex(index - 1)}>{locale === "en" ? "Back" : "Kembali"}</Action>}
+      <Action variant="default" disabled={attachments.busy !== undefined} onPress={next}>{index + 1 < steps.length ? (locale === "en" ? "Next" : "Berikutnya") : (locale === "en" ? "Finish preview" : "Selesaikan pratinjau")}</Action>
     </View>
   </Section>;
 }
 
 export function FormDetailRoute({ id, tab }: { id: string; tab?: string }) {
-  const { navigate } = useManagement();
+  const { locale, navigate } = useManagement();
   const read = useRead("form", id);
-  return <Screen title={read.data?.form.title ?? "Formulir"} back={{ label: "Daftar formulir", run: () => navigate("/admin/forms?tab=forms") }} actions={<Action onPress={read.reload}>Muat ulang</Action>}>
+  return <Screen title={read.data?.form.title ?? (locale === "en" ? "Forms" : "Formulir")} back={{ label: locale === "en" ? "Form list" : "Daftar formulir", run: () => navigate("/admin/forms?tab=forms") }} actions={<Action onPress={read.reload}>{locale === "en" ? "Reload" : "Muat ulang"}</Action>}>
     <LoadState {...read} retry={read.reload} />
     {read.data && <FormDetail details={read.data} initialTab={tab} />}
   </Screen>;
 }
 
-function formatAnswer(value: unknown): string {
-  if (value == null || value === "") return "Belum dijawab";
-  if (Array.isArray(value)) return value.map(formatAnswer).join(", ");
-  if (typeof value === "object") return Object.entries(value).map(([key, item]) => `${key}: ${formatAnswer(item)}`).join(" · ");
+function formatAnswer(value: unknown, locale: "id" | "en"): string {
+  if (value == null || value === "") return locale === "en" ? "Unanswered" : "Belum dijawab";
+  if (Array.isArray(value)) return value.map(item => formatAnswer(item, locale)).join(", ");
+  if (typeof value === "object") return Object.entries(value).map(([key, item]) => `${key}: ${formatAnswer(item, locale)}`).join(" · ");
   return String(value);
 }
 
 function FormResponseItem({ form, response, index, title }: { form: FormDefinition; response: FormDetails["responses"][number]; index: number; title: string }) {
-  const { openFormAttachment } = useManagement();
+  const { locale, openFormAttachment } = useManagement();
   const question = form.questions[index];
   const value = response.answers[index] ?? response.answers[question.title];
-  if (question.type !== "FILE_UPLOAD") return <Item title={title} meta={formatAnswer(value)} />;
+  if (question.type !== "FILE_UPLOAD") return <Item title={title} meta={formatAnswer(value, locale)} />;
   const hasAttachment = formAttachmentUrl(value) !== null;
   const action = hasAttachment && openFormAttachment ? <FormAttachment key={JSON.stringify([response.id, index])}
     open={openFormAttachment} formId={form.id} responseId={response.id} index={index} /> : null;
-  return <Item title={title} meta={action ? undefined : value == null || value === "" ? "Belum dijawab" : "Lampiran tidak tersedia"}
+  return <Item title={title} meta={action ? undefined : value == null || value === "" ? (locale === "en" ? "Unanswered" : "Belum dijawab") : (locale === "en" ? "Attachment unavailable" : "Lampiran tidak tersedia")}
     actions={action} />;
 }
 
 function FormDetail({ details, initialTab }: { details: FormDetails; initialTab?: string }) {
   const { form, responses } = details;
   const { navigate, locale, client } = useManagement();
+  const number = new Intl.NumberFormat(locale);
+  const detailTabs = [["summary", locale === "en" ? "Summary" : "Ringkasan"], ["question", locale === "en" ? "Questions" : "Pertanyaan"], ["individual", locale === "en" ? "Individual" : "Individu"], ["settings", locale === "en" ? "Settings" : "Setelan"]] as const;
   const [tab, setTab] = useState<typeof detailTabs[number][0]>(detailTabs.find(([key]) => key === initialTab)?.[0] ?? "summary");
   const [questionIndex, setQuestionIndex] = useState(0);
   const [respondentIndex, setRespondentIndex] = useState(0);
@@ -476,38 +521,38 @@ function FormDetail({ details, initialTab }: { details: FormDetails; initialTab?
   }
   function saveSettings() {
     if (mustReview) return;
-    const error = validateFormSettings(draft.value);
+    const error = validateFormSettings(draft.value, locale);
     if (error) return action.setError(new ManagementFailure("invalid", error));
     const save = () => action.run({ type: "form.settings", id: form.id, settings: draft.value, revision: draft.revision ?? form.revision }, result => draft.saved(draft.value, result.revision));
-    if (formAcceptanceChanged(draft.baseline, draft.value)) setConfirmation({ title: "Ubah penerimaan respons?", description: "Perubahan berlaku pada halaman formulir.", label: "Simpan setelan", run: save });
+    if (formAcceptanceChanged(draft.baseline, draft.value)) setConfirmation({ title: locale === "en" ? "Change response availability?" : "Ubah penerimaan respons?", description: locale === "en" ? "The change applies to the public form." : "Perubahan berlaku pada halaman formulir.", label: locale === "en" ? "Save settings" : "Simpan setelan", run: save });
     else void save();
   }
   return <>
     <View style={styles.row}>
-      <Action onPress={() => navigate(`/admin/forms?edit=${encodeURIComponent(form.id)}`)}>Sunting formulir</Action>
+      <Action onPress={() => navigate(`/admin/forms?edit=${encodeURIComponent(form.id)}`)}>{locale === "en" ? "Edit form" : "Sunting formulir"}</Action>
       <PublishedFormActions key={JSON.stringify([form.id, form.slug])} id={form.id} slug={form.slug} />
     </View>
     <Sections current={tab} values={detailTabs} onChange={setTab} />
-    {tab === "summary" && <Section title={`${responses.length} respons`}>
+    {tab === "summary" && <Section title={locale === "en" ? `Responses: ${number.format(responses.length)}` : `${number.format(responses.length)} respons`}>
       <FormSheets form={form} />
       {visibleQuestions.map(item => <FormQuestionDistribution key={item.index} index={item.index} question={form.questions[item.index]} responses={responses}
-        answer={(response, index) => <FormResponseItem key={response.id} form={form} response={response} index={item.index} title={`Jawaban ${index + 1}`} />} />)}
+        answer={(response, index) => <FormResponseItem key={response.id} form={form} response={response} index={item.index} title={locale === "en" ? `Answer ${index + 1}` : `Jawaban ${index + 1}`} />} />)}
     </Section>}
-    {tab === "question" && <Section title={question?.title ?? "Belum ada pertanyaan"}>
+    {tab === "question" && <Section title={question?.title ?? (locale === "en" ? "No questions yet" : "Belum ada pertanyaan")}>
       {question && <>
-        <View style={styles.row}><Action disabled={!questionIndex} onPress={() => setQuestionIndex(questionIndex - 1)}>Sebelumnya</Action><Action disabled={questionIndex >= visibleQuestions.length - 1} onPress={() => setQuestionIndex(questionIndex + 1)}>Berikutnya</Action></View>
-        {responses.filter(response => response.answers[question.index] != null || response.answers[question.title] != null).map(response => <FormResponseItem key={response.id} form={form} response={response} index={question.index} title={response.responderEmail ?? "Anonim"} />)}
+        <View style={styles.row}><Action disabled={!questionIndex} onPress={() => setQuestionIndex(questionIndex - 1)}>{locale === "en" ? "Previous" : "Sebelumnya"}</Action><Action disabled={questionIndex >= visibleQuestions.length - 1} onPress={() => setQuestionIndex(questionIndex + 1)}>{locale === "en" ? "Next" : "Berikutnya"}</Action></View>
+        {responses.filter(response => response.answers[question.index] != null || response.answers[question.title] != null).map(response => <FormResponseItem key={response.id} form={form} response={response} index={question.index} title={response.responderEmail ?? (locale === "en" ? "Anonymous" : "Anonim")} />)}
       </>}
     </Section>}
-    {tab === "individual" && <Section title={respondent ? `Responden ${respondentIndex + 1} dari ${responses.length}` : "Belum ada respons"}>
-      {respondent && <><Copy muted>{`${respondent.responderEmail ?? "Anonim"} · ${formatTimestamp(respondent.submittedAt, locale)}`}</Copy>
-        <View style={styles.row}><Action disabled={!respondentIndex} onPress={() => setRespondentIndex(respondentIndex - 1)}>Sebelumnya</Action><Action disabled={respondentIndex >= responses.length - 1} onPress={() => setRespondentIndex(respondentIndex + 1)}>Berikutnya</Action></View>
+    {tab === "individual" && <Section title={respondent ? (locale === "en" ? `Respondent ${number.format(respondentIndex + 1)} of ${number.format(responses.length)}` : `Responden ${number.format(respondentIndex + 1)} dari ${number.format(responses.length)}`) : (locale === "en" ? "No responses yet" : "Belum ada respons")}>
+      {respondent && <><Copy muted>{`${respondent.responderEmail ?? (locale === "en" ? "Anonymous" : "Anonim")} · ${formatTimestamp(respondent.submittedAt, locale)}`}</Copy>
+        <View style={styles.row}><Action disabled={!respondentIndex} onPress={() => setRespondentIndex(respondentIndex - 1)}>{locale === "en" ? "Previous" : "Sebelumnya"}</Action><Action disabled={respondentIndex >= responses.length - 1} onPress={() => setRespondentIndex(respondentIndex + 1)}>{locale === "en" ? "Next" : "Berikutnya"}</Action></View>
         {visibleQuestions.map(item => <FormResponseItem key={item.index} form={form} response={respondent} index={item.index} title={item.title} />)}
       </>}
     </Section>}
     {tab === "settings" && <>
       <Feedback {...action} />
-      {mustReview && !latest && <Action onPress={inspectSettings} busy={reading}>Muat revisi terbaru</Action>}
+      {mustReview && !latest && <Action onPress={inspectSettings} busy={reading}>{locale === "en" ? "Load latest revision" : "Muat revisi terbaru"}</Action>}
       {latest && <RevisionReview key={latest.revision} baseline={draft.baseline} local={draft.value} saved={latest.settings}
         onClose={() => setLatest(null)} onResolve={settings => {
           draft.resolve(settings, latest.settings, latest.revision);
@@ -515,7 +560,7 @@ function FormDetail({ details, initialTab }: { details: FormDetails; initialTab?
           setLatest(null);
           action.setError(undefined);
         }} />}
-      <Action variant="default" busy={action.busy} disabled={mustReview} onPress={saveSettings}>Simpan setelan</Action>
+      <Action variant="default" busy={action.busy} disabled={mustReview} onPress={saveSettings}>{locale === "en" ? "Save settings" : "Simpan setelan"}</Action>
       <Settings settings={draft.value} update={draft.change} />
     </>}
     <Confirm value={confirmation} onClose={() => setConfirmation(null)} />

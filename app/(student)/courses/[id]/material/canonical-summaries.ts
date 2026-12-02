@@ -1,3 +1,5 @@
+import { studyText } from "@/lib/study/presentation";
+import type { Locale } from "@/lib/i18n/locale";
 import { currentCanonicalChapterEdition } from "@/lib/student/current-canonical-chapter-edition";
 import { db } from "@/db";
 import { artikel, bab, bagianArtikel, kemajuanBacaArtikel } from "@/db/schema";
@@ -5,7 +7,7 @@ import { findCanonicalMataKuliah } from "@/lib/course-utils";
 import { and, eq, inArray } from "drizzle-orm";
 
 // The catalogue needs identifiers and reading estimates, not article bodies or blocks.
-export async function getMaterialArticleSummaries(courseId: string, userId: string, materialId?: string) {
+export async function getMaterialArticleSummaries(courseId: string, userId: string, materialId?: string, locale: Locale = "id") {
   try {
     const normalizedCourseId = courseId.trim();
     if (!normalizedCourseId) return [];
@@ -16,6 +18,7 @@ export async function getMaterialArticleSummaries(courseId: string, userId: stri
     const articles = await db.select({
       id: artikel.id,
       title: artikel.title,
+      translations: artikel.translations,
       babId: artikel.babId,
       examScope: artikel.examScope,
       version: artikel.version,
@@ -77,7 +80,7 @@ export async function getMaterialArticleSummaries(courseId: string, userId: stri
       const legacyChapterId = article.babId ? chapterMap.get(article.babId) ?? null : null;
       return {
         id: article.id,
-        title: article.title,
+        title: studyText(locale, article.title, article.translations, "title"),
         babId: article.babId,
         examScope: article.examScope,
         chapterId: legacyChapterId ?? article.babId ?? null,

@@ -35,7 +35,7 @@ bun run build:authoring-skills
 | `bun run typecheck:structured-articles` | Typecheck structured Article contracts and compiler core |
 | `bun run test` | Run Bun unit and contract tests |
 | `bun run test:ai-contracts` | Run deterministic zero-network contract tests (`scripts/test-contracts.ts`) |
-| `bun run i18n:check` | Validate paired `messages/id/` and `messages/en/` catalogs and key usage |
+| `bun run i18n:check` | Validate paired catalogs, static key usage and new literal interface copy |
 | `bun run audit:web-boundaries` | Verify client/server and worker import boundaries |
 | `bun run audit:ui-separation` | Verify mobile/desktop UI separation boundaries |
 | `bun run worker:audit` | Audit background worker dependency graph |
@@ -139,9 +139,9 @@ Supported UI locales are `id` (Indonesian) and `en` (English):
 - `lib/i18n/locale.ts`: Normalization and server-safe preference resolution.
 - `lib/i18n/client.ts` & `lib/i18n/server.ts`: Client hooks and server translation helpers.
 - `messages/id/*.json` & `messages/en/*.json`: Paired JSON catalogs registered in `lib/i18n/catalogs.ts`.
-- Keep API error codes, role values, search category keys, URLs, and stored academic content untranslated.
+- Preserve API error codes, role values, search category keys, URLs and authored source data. Translate display labels and application-owned messages. Use the product's authored language fields for editable prose.
 - Account interface locale persists in `account_locale_preferences`. Zyra conversation language overrides are in-memory only (bounded to 32 sessions per client) and reset on reload or account/course/locale change.
-- Validate catalogs with `bun run i18n:check`.
+- Run `bun run i18n:check` to validate catalogs and covered presentation sinks. Run `bun scripts/check-i18n-coverage.ts --report` for totals or use `--json` for exact locations. The tracked baseline allows existing literals while failing on new occurrences. [Localization source audit](audit/bilingual-localization-2026-12-02.md).
 
 ## Google Calendar Schedule Sync
 

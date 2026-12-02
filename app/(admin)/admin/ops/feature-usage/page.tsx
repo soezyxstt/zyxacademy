@@ -44,11 +44,11 @@ export default async function FeatureUsagePage({ searchParams }: Props) {
       <p className="text-body-xs text-muted-foreground">
         {t("featureUsageUI.publicVisits")}{" "}
         <Link href="/admin/ops/web-analytics" className="font-medium text-brand-primary hover:underline">
-          Web Analytics
+          {t("webAnalytics.title")}
         </Link>{" "}
         ·{" "}
         <Link href="/admin/ops/analytics" className="font-medium text-brand-primary hover:underline">
-          Analitik Zyra
+          {t("analytics.title")}
         </Link>
       </p>
     </div>

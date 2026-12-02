@@ -5,6 +5,7 @@ import { hasPeran } from "@/lib/auth/authorization";
 import { db } from "@/db";
 import { customForms, customFormResponses, googleMeetSessions } from "@/db/schema";
 import { and, isNull, desc, eq, count } from "drizzle-orm";
+import { formTranslationsMatch, formTranslationsSchema } from "@/lib/forms/translations";
 
 function generateShortSlug(): string {
   const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -30,6 +31,7 @@ export async function GET() {
         description: customForms.description,
         category: customForms.category,
         questions: customForms.questions,
+        translations: customForms.translations,
         settings: customForms.settings,
         googleFormId: customForms.googleFormId,
         googleResponderUri: customForms.googleResponderUri,
@@ -68,6 +70,10 @@ export async function POST(req: Request) {
     const description = (body.description || "").trim() || undefined;
     const category = body.category || "survey";
     const questions = Array.isArray(body.questions) ? body.questions : [];
+    const translations = formTranslationsSchema.safeParse(body.translations);
+    if (!translations.success || !formTranslationsMatch(translations.data, questions)) {
+      return NextResponse.json({ error: "Invalid form translations" }, { status: 400 });
+    }
     const settings = body.settings || { acceptingResponses: true };
 
     if (settings.openAt && settings.closeAt) {
@@ -119,6 +125,7 @@ export async function POST(req: Request) {
         description,
         category,
         questions,
+        translations: translations.data,
         settings,
         createdById,
       })

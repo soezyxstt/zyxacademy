@@ -1,3 +1,4 @@
+import { nativeFormatLocale } from "../../../ui-format";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Modal, Text, View } from "react-native";
 import Pdf, { type PdfRef } from "react-native-pdf";
@@ -32,7 +33,7 @@ export function MaterialPdf(props: Props) {
   const testID = props.testIDPrefix ? `${props.testIDPrefix}-open-material-pdf` : "student-open-material-pdf";
   return <>
     <Button theme={props.theme} testID={testID} onPress={() => { if (canInteract()) setOpen(true); }}>
-      {props.buttonLabel ?? (props.locale === "en" ? "Read PDF" : "Baca PDF")}
+      {props.buttonLabel ?? (nativeFormatLocale(props.locale) === "en-GB" ? "Read PDF" : "Baca PDF")}
     </Button>
     <Modal visible={open && !suspended} animationType="none" presentationStyle="fullScreen" onRequestClose={close}>
       {open && !suspended ? <PdfPage {...props} close={close} /> : null}
@@ -54,7 +55,7 @@ function PdfPage({ courseId, materialId, reader, title, page, locale, theme, ope
   const [lease, setLease] = useState(0);
   const release = useRef<() => void>(() => {});
   const colors = nativeColors[theme];
-  const en = locale === "en";
+  const en = nativeFormatLocale(locale) === "en-GB";
   useEffect(() => {
     const controller = new AbortController();
     const target = { courseId, materialId };

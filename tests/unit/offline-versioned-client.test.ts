@@ -64,6 +64,17 @@ test("query persistence projects only small course metadata, without progress or
   expect(parsePersistableQuery(["zyx", "account", "student", "student", "course", "a"], { id: "b", title: "Bad identity" }, "student")).toBeUndefined();
 });
 
+test("English query persistence accepts only the English cache keys", () => {
+  const enrollment = ["zyx", "account", "student", "student", "enrollments"];
+  const course = ["zyx", "account", "student", "student", "course", "a"];
+  const label = { id: "a", title: "Physics" };
+  expect(parsePersistableQuery(enrollment, [label], "student", "en")).toBeUndefined();
+  expect(parsePersistableQuery([...enrollment, "en"], [label], "student", "id")).toBeUndefined();
+  expect(parsePersistableQuery([...enrollment, "en"], [label], "student", "en")).toEqual([label]);
+  expect(parsePersistableQuery(course, label, "student", "en")).toBeUndefined();
+  expect(parsePersistableQuery([...course, "en"], label, "student", "en")).toEqual(label);
+});
+
 test("Friday checks use Jakarta boundaries and catch missed dates and clock regression", () => {
   const schedule = { frequency: "weekly" as const, weekday: 5, hour: 6, timeZone: "Asia/Jakarta" as const };
   const before = Date.parse("2026-11-27T05:59:00+07:00");

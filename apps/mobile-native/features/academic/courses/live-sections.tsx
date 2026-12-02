@@ -21,23 +21,25 @@ import { LiveTextCourseDocument } from "./live-text-document";
 import { LiveCourseArchive } from "./live-management";
 import { QuizAttemptsTable, QuizResultsTable } from "./tables";
 import { Action, CourseDialog, CourseStatus, DataRow, Ink, Metrics, Panel, Picker, SearchBox, Tabs, layout } from "./ui";
+import { academicFormatLocale, type AcademicLocale, useAcademicLocale, type AcademicCopy, useAcademicCopy } from "../locale";
 
 type SectionOf<T extends AdminCourseSectionResult["type"]> = AdminCourseSectionResult & { type: T };
 type Query = Readonly<Record<string, string>>;
 type Navigate = (path: string) => void;
 
-const labels: Record<string, string> = {
-  published: "Terbit", draft: "Draf", in_review: "Dalam tinjauan", validated: "Tervalidasi",
-  approved: "Disetujui", rejected: "Ditolak", changes_requested: "Perlu revisi", retired: "Diarsipkan",
-  withdrawn: "Publikasi ditarik", validation_failed: "Validasi gagal", applied: "Diterapkan",
-  failed: "Gagal", free: "Gratis", premium: "Premium", limited_time_free: "Gratis sementara",
-  zyx_original: "Zyx asli", historical_reference: "Referensi historis", itb_example: "Contoh ITB",
-  easy: "Mudah", medium: "Sedang", hard: "Sulit",
-  in_progress: "Berlangsung", completed: "Selesai", abandoned: "Ditinggalkan",
-};
+const labels = (localize: AcademicCopy): Record<string, string> => ({
+  published: localize("Terbit", "Published"), draft: localize("Draf", "Draft"), in_review: localize("Dalam tinjauan", "In review"), validated: localize("Tervalidasi", "Validated"),
+  approved: localize("Disetujui", "Approved"), rejected: localize("Ditolak", "Rejected"), changes_requested: localize("Perlu revisi", "Needs revision"), retired: localize("Diarsipkan", "Archived"),
+  withdrawn: localize("Publikasi ditarik", "Unpublished"), validation_failed: localize("Validasi gagal", "Validation failed"), applied: localize("Diterapkan", "Applied"),
+  failed: localize("Gagal", "Failed"), free: localize("Gratis", "Free"), premium: "Premium", limited_time_free: localize("Gratis sementara", "Free for a limited time"),
+  zyx_original: localize("Zyx asli", "Zyx original"), historical_reference: localize("Referensi historis", "Historical reference"), itb_example: localize("Contoh ITB", "ITB example"),
+  easy: localize("Mudah", "Easy"), medium: localize("Sedang", "Medium"), hard: localize("Sulit", "Hard"),
+  in_progress: localize("Berlangsung", "In progress"), completed: localize("Selesai", "Completed"), abandoned: localize("Ditinggalkan", "Abandoned"),
+});
 
-function localLabel(value: string | null) {
-  return value && (Object.hasOwn(labels, value) ? labels[value] : value);
+function localLabel(localize: AcademicCopy, value: string | null) {
+  const statusLabels = labels(localize);
+  return value && (Object.hasOwn(statusLabels, value) ? statusLabels[value] : value);
 }
 
 function match(text: string, query: string) {
@@ -48,6 +50,8 @@ export function LiveCourseSection({ data, query, navigate, updateSettings, updat
   data: AdminCourseSectionResult; query: Query; navigate: Navigate; updateSettings?: AdminCourseEditor; updateMaterial?: AdminMaterialEditor; refresh(): void;
   archiveCourse?: AdminCourseArchiver; onArchived(): void;
 }) {
+  const localize = useAcademicCopy();
+  const academicLocale = useAcademicLocale();
   switch (data.type) {
     case "analytics":
     case "results":
@@ -64,12 +68,12 @@ export function LiveCourseSection({ data, query, navigate, updateSettings, updat
       return (
         <Panel title={document.title} action={editTitle}>
           <Ink kind="meta" tone="muted">{document.category}{document.year ? ` · ${document.year}` : ""}</Ink>
-          {document.status ? <DataRow title="Status" detail={localLabel(document.status) ?? undefined} /> : null}
-          {chapters.filter(({ id }) => document.chapterIds.includes(id)).map(({ id, title }) => <DataRow key={id} title={title} description="Bab" />)}
+          {document.status ? <DataRow title="Status" detail={localLabel(localize, document.status) ?? undefined} /> : null}
+          {chapters.filter(({ id }) => document.chapterIds.includes(id)).map(({ id, title }) => <DataRow key={id} title={title} description={localize("Bab", "Chapter")} />)}
           {data.pdfPreview ? <AdminCoursePdfPreview courseId={data.course.id} materialId={document.id} title={document.title} /> : null}
           {document.kind === "article" ? <LiveTextCourseDocument slug={data.course.slug} courseId={data.course.id}
             documentId={document.id} initialEdit={query.mode === "edit"} refresh={refresh} />
-            : !data.pdfPreview ? <CourseStatus label="Pratinjau dokumen tidak tersedia." /> : null}
+            : !data.pdfPreview ? <CourseStatus label={localize("Pratinjau dokumen tidak tersedia.", "Document preview unavailable.")} /> : null}
         </Panel>
       );
     }
@@ -84,21 +88,21 @@ export function LiveCourseSection({ data, query, navigate, updateSettings, updat
     case "settings":
       return (
         <>
-          <Panel title="Informasi mata kuliah" action={updateSettings ? <LiveCourseEdit data={data} save={updateSettings} refresh={refresh} /> : null}>
+          <Panel title={localize("Informasi mata kuliah", "Course information")} action={updateSettings ? <LiveCourseEdit data={data} save={updateSettings} refresh={refresh} /> : null}>
             {data.description ? <Ink>{data.description}</Ink> : null}
-            <DataRow title="Akses peserta" detail={localLabel(data.pricing.category) ?? undefined} />
+            <DataRow title={localize("Akses peserta", "Participant access")} detail={localLabel(localize, data.pricing.category) ?? undefined} />
             {data.pricing.startsAt && data.pricing.endsAt ? (
               <View style={layout.group}>
-                <DataRow title="Mulai gratis" detail={displayWib(data.pricing.startsAt)} />
-                <DataRow title="Akhir gratis" detail={displayWib(data.pricing.endsAt)} />
+                <DataRow title={localize("Mulai gratis", "Get started for free")} detail={displayWib(data.pricing.startsAt, academicLocale)} />
+                <DataRow title={localize("Akhir gratis", "Free access ends")} detail={displayWib(data.pricing.endsAt, academicLocale)} />
               </View>
             ) : null}
           </Panel>
-          <Panel title="Demo publik">
+          <Panel title={localize("Demo publik", "Public demo")}>
             {updateDemo && data.demoSelection && <LiveDemoSelection course={data.course} revision={data.revision} active={data.isDemo}
               selection={data.demoSelection} target={updateDemo(data.course.id)} refresh={refresh} />}
-            <Ink>{data.isDemo ? "Aktif untuk demo publik" : "Belum dipilih untuk demo publik"}</Ink>
-            {data.demoChecks.map((check) => <DataRow key={check.label} title={check.label} description={`${check.count} tersedia`} detail={check.ready ? "Siap" : "Belum siap"} />)}
+            <Ink>{data.isDemo ? localize("Aktif untuk demo publik", "Active in public demo") : localize("Belum dipilih untuk demo publik", "Available for public demo")}</Ink>
+            {data.demoChecks.map((check) => <DataRow key={check.label} title={check.label} description={localize(`${check.count} tersedia`, `${check.count} available`)} detail={check.ready ? localize("Siap", "Ready") : localize("Belum siap", "Not ready")} />)}
           </Panel>
           {archiveCourse ? <LiveCourseArchive target={archiveCourse(data.course.id)} title={data.course.title}
             revision={data.revision} saved={onArchived} refresh={refresh} /> : null}
@@ -109,11 +113,12 @@ export function LiveCourseSection({ data, query, navigate, updateSettings, updat
   }
 }
 
-function displayWib(timestamp: string) {
-  return new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(timestamp));
+function displayWib(timestamp: string, locale: AcademicLocale) {
+  return new Intl.DateTimeFormat(academicFormatLocale(locale), { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(timestamp));
 }
 
 function LiveAnalytics({ data, navigate }: { data: SectionOf<"analytics" | "results">; navigate: Navigate }) {
+  const localize = useAcademicCopy();
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const categories = [...new Set(data.quizzes.map((row) => row.category))];
@@ -121,81 +126,82 @@ function LiveAnalytics({ data, navigate }: { data: SectionOf<"analytics" | "resu
   return (
     <>
       <Metrics values={[
-        { label: "Pengerjaan selesai", value: data.stats.totalAttempts },
-        { label: "Rata-rata skor", value: data.stats.totalAttempts ? data.stats.avgScore : "-" },
-        { label: "Kelulusan", value: data.stats.totalAttempts ? `${data.stats.passRate}%` : "-" },
+        { label: localize("Pengerjaan selesai", "Completed attempts"), value: data.stats.totalAttempts },
+        { label: localize("Rata-rata skor", "Average score"), value: data.stats.totalAttempts ? data.stats.avgScore : "-" },
+        { label: localize("Kelulusan", "Pass rate"), value: data.stats.totalAttempts ? `${data.stats.passRate}%` : "-" },
       ]} />
       {data.type === "analytics" ? (
         <>
-          <SearchBox label="Cari kuis" value={search} onChange={setSearch} testID="course-analytics-search" />
-          <Picker label="Kategori kuis" selected={category} onSelect={setCategory}
-            options={[{ id: "", label: "Semua kategori" }, ...categories.map((id) => ({ id, label: id }))]} />
+          <SearchBox label={localize("Cari kuis", "Search quizzes")} value={search} onChange={setSearch} testID="course-analytics-search" />
+          <Picker label={localize("Kategori kuis", "Quiz category")} selected={category} onSelect={setCategory}
+            options={[{ id: "", label: localize("Semua kategori", "All categories") }, ...categories.map((id) => ({ id, label: id }))]} />
         </>
       ) : null}
-      <Panel title="Hasil per kuis">
+      <Panel title={localize("Hasil per kuis", "Results by quiz")}>
         <QuizResultsTable rows={filtered} slug={data.course.slug} navigate={navigate} />
       </Panel>
     </>
   );
 }
 
-const insightTabs = [
-  { id: "ai-insights", label: "Analisis" }, { id: "questions", label: "Butir soal" }, { id: "score-dist", label: "Distribusi skor" },
-  { id: "attempts-sheet", label: "Pengerjaan" },
+const insightTabs = (localize: AcademicCopy) => [
+  { id: "ai-insights", label: localize("Analisis", "Analysis") }, { id: "questions", label: localize("Butir soal", "Questions") }, { id: "score-dist", label: localize("Distribusi skor", "Score distribution") },
+  { id: "attempts-sheet", label: localize("Pengerjaan", "Attempts") },
 ] as const;
 
 function LiveQuizInsight({ data, initialTab, refresh }: { data: SectionOf<"quiz-insight">; initialTab?: string; refresh(): void }) {
-  const [tab, setTab] = useState(() => insightTabs.find(({ id }) => id === initialTab)?.id ?? "ai-insights");
+  const localize = useAcademicCopy();
+  const [tab, setTab] = useState(() => insightTabs(localize).find(({ id }) => id === initialTab)?.id ?? "ai-insights");
   const [selected, setSelected] = useState<string | null>(null);
   const ranges = ["0 sampai 20", "21 sampai 40", "41 sampai 60", "61 sampai 80", "81 sampai 100"];
   const summary = data.summary;
   return (
     <>
       <Ink kind="heading">{data.quiz.title}</Ink>
-      <Ink kind="meta" tone="muted">{data.quiz.category} · {localLabel(data.quiz.status)}</Ink>
+      <Ink kind="meta" tone="muted">{data.quiz.category} · {localLabel(localize, data.quiz.status)}</Ink>
       <Metrics values={[
-        { label: "Dimulai", value: summary.totalStarted },
-        { label: "Selesai", value: `${summary.totalCompleted} (${summary.completionRate}%)` },
-        { label: "Rata-rata skor", value: summary.totalCompleted ? summary.avgScore : "-" },
+        { label: localize("Dimulai", "Started"), value: summary.totalStarted },
+        { label: localize("Selesai", "Completed"), value: `${summary.totalCompleted} (${summary.completionRate}%)` },
+        { label: localize("Rata-rata skor", "Average score"), value: summary.totalCompleted ? summary.avgScore : "-" },
         { label: "Median", value: summary.totalCompleted ? summary.medianScore : "-" },
       ]} />
-      <Tabs<(typeof insightTabs)[number]["id"]> selected={tab} options={insightTabs} onSelect={setTab} testID="course-analytics-tab" />
+      <Tabs<(ReturnType<typeof insightTabs>)[number]["id"]> selected={tab} options={insightTabs(localize)} onSelect={setTab} testID="course-analytics-tab" />
       {tab === "ai-insights" ? (
-        <Panel title="Analisis performa">
+        <Panel title={localize("Analisis performa", "Performance analysis")}>
           {data.quiz.courseId ? <QuizAnalysisAction quizId={data.quiz.id} courseId={data.quiz.courseId} totalCompleted={summary.totalCompleted} refresh={refresh} /> : null}
           {data.latestInsight ? (
             <>
               <Ink>{data.latestInsight.summary || data.latestInsight.report?.summaryOverview}</Ink>
               {data.latestInsight.report ? <QuizInsightDetails report={data.latestInsight.report} /> : null}
-              <Ink kind="meta" tone="muted">{data.latestInsight.sampleSize} pengerjaan dianalisis</Ink>
+              <Ink kind="meta" tone="muted">{data.latestInsight.sampleSize} {localize("pengerjaan dianalisis", "attempts analysed")}</Ink>
             </>
-          ) : <CourseStatus label="Belum ada analisis tersimpan." />}
+          ) : <CourseStatus label={localize("Belum ada analisis tersimpan.", "No saved analysis yet.")} />}
         </Panel>
       ) : null}
       {tab === "score-dist" ? (
-        <Panel title="Distribusi skor">
+        <Panel title={localize("Distribusi skor", "Score distribution")}>
           {summary.totalCompleted ? ranges.map((label, index) => <DataRow key={label} title={label} detail={String(summary.scoreRanges[index] ?? 0)} />)
-            : <CourseStatus label="Belum ada skor." />}
+            : <CourseStatus label={localize("Belum ada skor.", "No scores yet.")} />}
         </Panel>
       ) : null}
       {tab === "attempts-sheet" && (data.quiz.courseId
         ? <LiveQuizAttempts key={data.quiz.courseId + ":" + data.quiz.id} courseId={data.quiz.courseId} quizId={data.quiz.id} title={data.quiz.title} />
         : <QuizAttemptRows attempts={data.attempts} />)}
       {tab === "questions" ? (
-        <Panel title="Akurasi per soal">
+        <Panel title={localize("Akurasi per soal", "Accuracy by question")}>
           {data.questions.length ? data.questions.map((row) => (
             <View key={row.questionId}>
               <DataRow title={row.prompt} detail={`${row.accuracyRate}%`} expanded={selected === row.questionId}
                 onPress={() => setSelected(selected === row.questionId ? null : row.questionId)} />
               {selected === row.questionId ? (
                 <>
-                  <Ink kind="meta" tone="muted">{row.totalAnswers} jawaban</Ink>
+                  <Ink kind="meta" tone="muted">{row.totalAnswers} {localize("jawaban", "answers")}</Ink>
                   {row.options.map((option, index) => <DataRow key={`${row.questionId}-${index}`} title={option}
-                    description={row.correctIndices.includes(index) ? "Jawaban benar" : undefined} detail={`${row.optionCounts[index] ?? 0} dipilih`} />)}
+                    description={row.correctIndices.includes(index) ? localize("Jawaban benar", "Correct answer") : undefined} detail={localize(`${row.optionCounts[index] ?? 0} dipilih`, `${row.optionCounts[index] ?? 0} selected`)} />)}
                 </>
               ) : null}
             </View>
-          )) : <CourseStatus label="Belum ada hasil per soal." />}
+          )) : <CourseStatus label={localize("Belum ada hasil per soal.", "No question results yet.")} />}
         </Panel>
       ) : null}
     </>
@@ -203,6 +209,8 @@ function LiveQuizInsight({ data, initialTab, refresh }: { data: SectionOf<"quiz-
 }
 
 function QuizAttemptRows({ attempts }: { attempts: SectionOf<"quiz-insight">["attempts"] }) {
+  const academicLocale = useAcademicLocale();
+  const localize = useAcademicCopy();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(0);
@@ -211,54 +219,56 @@ function QuizAttemptRows({ attempts }: { attempts: SectionOf<"quiz-insight">["at
   const pages = Math.ceil(visible.length / size);
   const current = Math.min(page, Math.max(0, pages - 1));
   return (
-    <Panel title="Pengerjaan peserta">
-      <SearchBox label="Cari peserta" value={search} onChange={(value) => { setSearch(value); setPage(0); }} />
-      <Picker label="Status pengerjaan" selected={status}
+    <Panel title={localize("Pengerjaan peserta", "Participant attempts")}>
+      <SearchBox label={localize("Cari peserta", "Search participants")} value={search} onChange={(value) => { setSearch(value); setPage(0); }} />
+      <Picker label={localize("Status pengerjaan", "Attempt status")} selected={status}
         onSelect={(value) => { setStatus(value); setPage(0); }}
-        options={[{ id: "", label: "Semua status" }, ...["completed", "in_progress", "abandoned"].map((id) => ({ id, label: labels[id] }))]} />
+        options={[{ id: "", label: localize("Semua status", "All statuses") }, ...["completed", "in_progress", "abandoned"].map((id) => ({ id, label: labels(localize)[id] }))]} />
       <QuizAttemptsTable rows={visible.slice(current * size, (current + 1) * size).map((item) => ({
-        id: item.id, name: item.name ?? "Peserta", status: localLabel(item.status) || item.status,
-        dateLabel: displayWib(item.submittedAt ?? item.startedAt),
+        id: item.id, name: item.name ?? localize("Peserta", "Participant"), status: localLabel(localize, item.status) || item.status,
+        dateLabel: displayWib(item.submittedAt ?? item.startedAt, academicLocale),
         score: item.status === "completed" ? item.score : null, duration: item.durationSeconds,
       }))} />
       {pages > 1 ? (
         <View style={layout.row}>
-          <Action label="Sebelumnya" onPress={() => setPage(current - 1)} disabled={current === 0} />
+          <Action label={localize("Sebelumnya", "Previous")} onPress={() => setPage(current - 1)} disabled={current === 0} />
           <Ink kind="meta" tone="muted">{current + 1} / {pages}</Ink>
-          <Action label="Berikutnya" onPress={() => setPage(current + 1)} disabled={current + 1 === pages} />
+          <Action label={localize("Berikutnya", "Next")} onPress={() => setPage(current + 1)} disabled={current + 1 === pages} />
         </View>
       ) : null}
     </Panel>
   );
 }
 
-const documentTabs = [
-  { id: "all", label: "Semua" }, { id: "materi", label: "Materi" }, { id: "diktat", label: "Diktat" },
-  { id: "bank_soal", label: "Bank soal" }, { id: "pdf", label: "PDF" },
+const documentTabs = (localize: AcademicCopy) => [
+  { id: "all", label: localize("Semua", "All") }, { id: "materi", label: localize("Materi", "Material") }, { id: "diktat", label: "Diktat" },
+  { id: "bank_soal", label: localize("Bank soal", "Question bank") }, { id: "pdf", label: "PDF" },
 ] as const;
 
 function LiveDocuments({ data, query, navigate, refresh }: { data: SectionOf<"documents">; query: Query; navigate: Navigate; refresh(): void }) {
-  const [tab, setTab] = useState(() => documentTabs.find(({ id }) => id === (query.tab === "bank-soal" ? "bank_soal" : query.tab))?.id ?? "all");
+  const localize = useAcademicCopy();
+  const [tab, setTab] = useState(() => documentTabs(localize).find(({ id }) => id === (query.tab === "bank-soal" ? "bank_soal" : query.tab))?.id ?? "all");
   const [chapter, setChapter] = useState(query.chapter ?? "");
   const [search, setSearch] = useState("");
   const visible = data.documents.filter((row) => (tab === "all" || row.tab === tab || (tab === "pdf" && row.kind === "pdf")) &&
     (!chapter || row.chapterIds.includes(chapter)) && match(row.title, search));
   return (
     <>
-      <Tabs<(typeof documentTabs)[number]["id"]> options={documentTabs} selected={tab} onSelect={setTab} testID="course-document-tab" />
+      <Tabs<(ReturnType<typeof documentTabs>)[number]["id"]> options={documentTabs(localize)} selected={tab} onSelect={setTab} testID="course-document-tab" />
       {data.pdfUpload && data.chapters.length ? <LivePdfIntake courseId={data.course.id} refresh={refresh}
         chapters={data.chapters.map((row, index) => ({ ...row, orderIndex: row.orderIndex ?? index + 1 }))} /> : null}
-      <SearchBox label="Cari dokumen" value={search} onChange={setSearch} />
+      <SearchBox label={localize("Cari dokumen", "Search documents")} value={search} onChange={setSearch} />
       {data.chapters.length ? <ChapterPicker chapters={data.chapters} chapter={chapter} onSelect={setChapter} /> : null}
       {visible.length ? visible.map((row) => (
         <DataRow key={row.id} title={row.title} description={row.year ? `${row.category} · ${row.year}` : row.category}
-          detail={localLabel(row.status) ?? undefined} onPress={() => navigate(adminCoursePath(data.course.slug, "documents", row.id))} />
-      )) : <CourseStatus label="Belum ada dokumen pada pilihan ini." />}
+          detail={localLabel(localize, row.status) ?? undefined} onPress={() => navigate(adminCoursePath(data.course.slug, "documents", row.id))} />
+      )) : <CourseStatus label={localize("Belum ada dokumen pada pilihan ini.", "No documents match your selection.")} />}
     </>
   );
 }
 
 function LiveReview({ data, query, navigate }: { data: SectionOf<"review">; query: Query; navigate: Navigate }) {
+  const localize = useAcademicCopy();
   const [tab, setTab] = useState<"idea" | "product">((query.tab ?? query.section) === "product" ? "product" : "idea");
   const list = data.bundles.filter((row) => row.type === tab);
   return (
@@ -266,9 +276,9 @@ function LiveReview({ data, query, navigate }: { data: SectionOf<"review">; quer
       <Tabs<"idea" | "product"> options={[{ id: "idea", label: "Idea Bundle" }, { id: "product", label: "Product Bundle" }]} selected={tab} onSelect={setTab} />
       {data.bundleUpload?.[tab] ? <LiveBundleIntake key={tab + ":" + data.course.id} courseId={data.course.id} kind={tab}
         onStaged={id => navigate(adminCoursePath(data.course.slug, `review/${tab}`, id))} /> : null}
-      {list.length ? list.map((row) => <DataRow key={row.id} title={row.title} description={row.subtitle} detail={localLabel(row.status) ?? undefined}
+      {list.length ? list.map((row) => <DataRow key={row.id} title={row.title} description={row.subtitle} detail={localLabel(localize, row.status) ?? undefined}
         onPress={() => navigate(adminCoursePath(data.course.slug, `review/${tab}`, row.id))} testID={`course-review-${row.id}`} />)
-        : <CourseStatus label="Belum ada bundle untuk ditinjau." />}
+        : <CourseStatus label={localize("Belum ada bundle untuk ditinjau.", "No bundles to review yet.")} />}
     </>
   );
 }
@@ -280,13 +290,15 @@ type ChapterFilterProps = {
 };
 
 function ChapterPicker({ chapters, chapter, onSelect }: ChapterFilterProps) {
-  return <Picker label="Filter bab" options={[{ id: "", label: "Semua bab" }, ...chapters.map(({ id, title }) => ({ id, label: title }))]}
+  const localize = useAcademicCopy();
+  return <Picker label={localize("Filter bab", "Filter chapters")} options={[{ id: "", label: localize("Semua bab", "All chapters") }, ...chapters.map(({ id, title }) => ({ id, label: title }))]}
     selected={chapter} onSelect={onSelect} />;
 }
 
 function LiveQuestions({ data, query, navigate, remove, refresh }: { data: SectionOf<"questions">; query: Query; navigate: Navigate;
   remove?: AdminCourseLiveRead["removeQuestion"]; refresh(): void;
 }) {
+  const localize = useAcademicCopy();
   const [search, setSearch] = useState("");
   const [chapter, setChapter] = useState(query.chapter ?? "");
   const [difficulty, setDifficulty] = useState("");
@@ -306,37 +318,37 @@ function LiveQuestions({ data, query, navigate, remove, refresh }: { data: Secti
   const target = question?.origin === "zyx_original" && question.deleteRevision ? remove?.(data.course.id, question.id) : undefined;
   return (
     <>
-      <SearchBox label="Cari soal" value={search} onChange={changeFilter(setSearch)} />
+      <SearchBox label={localize("Cari soal", "Search questions")} value={search} onChange={changeFilter(setSearch)} />
       <View style={layout.row}>
         {data.chapters.length ? <ChapterPicker chapters={data.chapters} chapter={chapter} onSelect={changeFilter(setChapter)} /> : null}
-        <Picker label="Asal soal" selected={origin} onSelect={changeFilter(setOrigin)} options={[{ id: "", label: "Semua asal" },
-          { id: "zyx_original", label: "Zyx asli" }, { id: "reference", label: "Referensi" }]} />
-        <Picker label="Kesulitan" selected={difficulty} onSelect={changeFilter(setDifficulty)} options={[{ id: "", label: "Semua tingkat" },
-          ...["easy", "medium", "hard"].map((id) => ({ id, label: labels[id] }))]} />
-        <Picker label="Soal per halaman" selected={String(size)} onSelect={value => { setSize(Number(value)); setPage(1); }}
+        <Picker label={localize("Asal soal", "Question origin")} selected={origin} onSelect={changeFilter(setOrigin)} options={[{ id: "", label: localize("Semua asal", "All origins") },
+          { id: "zyx_original", label: localize("Zyx asli", "Zyx original") }, { id: "reference", label: localize("Referensi", "Reference") }]} />
+        <Picker label={localize("Kesulitan", "Difficulty")} selected={difficulty} onSelect={changeFilter(setDifficulty)} options={[{ id: "", label: localize("Semua tingkat", "All levels") },
+          ...["easy", "medium", "hard"].map((id) => ({ id, label: labels(localize)[id] }))]} />
+        <Picker label={localize("Soal per halaman", "Questions per page")} selected={String(size)} onSelect={value => { setSize(Number(value)); setPage(1); }}
           options={[10, 25, 50].map(value => ({ id: String(value), label: String(value) }))} />
-        <Action label="Buka studio bank soal" onPress={() => navigate("/admin/questions?qCourse=" + encodeURIComponent(data.course.id))} />
+        <Action label={localize("Buka studio bank soal", "Open question bank studio")} onPress={() => navigate("/admin/questions?qCourse=" + encodeURIComponent(data.course.id))} />
       </View>
-      {questions.length ? questions.slice((current - 1) * size, current * size).map((row) => <DataRow key={row.id} title={row.prompt} description={[row.sourceEventName || localLabel(row.origin), localLabel(row.difficulty)].filter(Boolean).join(" · ")}
-        onPress={() => { setAnswers(false); setDeleting(false); setSelected(row.id); }} />) : <CourseStatus label="Tidak ada soal pada pilihan ini." />}
+      {questions.length ? questions.slice((current - 1) * size, current * size).map((row) => <DataRow key={row.id} title={row.prompt} description={[row.sourceEventName || localLabel(localize, row.origin), localLabel(localize, row.difficulty)].filter(Boolean).join(" · ")}
+        onPress={() => { setAnswers(false); setDeleting(false); setSelected(row.id); }} />) : <CourseStatus label={localize("Tidak ada soal pada pilihan ini.", "No questions match your selection.")} />}
       {pageCount > 1 && <Pagination page={current} pageCount={pageCount} onPageChange={setPage} testID="course-questions-page"
-        labels={{ previous: "Halaman sebelumnya", next: "Halaman berikutnya", busy: "Memuat soal" }}
-        formatSummary={(number, total) => `Halaman ${number} dari ${total}`} />}
+        labels={{ previous: localize("Halaman sebelumnya", "Previous page"), next: localize("Halaman berikutnya", "Next page"), busy: localize("Memuat soal", "Loading questions") }}
+        formatSummary={(number, total) => localize(`Halaman ${number} dari ${total}`, `Page ${number} of ${total}`)} />}
       {question && deleting && target && question.deleteRevision ? (
-        <CourseDeleteDialog label="Hapus soal" name={question.prompt} detail="Soal ini akan dihapus permanen."
-          dependencyError="Soal masih digunakan pada kuis, materi, atau referensi terkait."
+        <CourseDeleteDialog label={localize("Hapus soal", "Delete question")} name={question.prompt} detail={localize("Soal ini akan dihapus permanen.", "This question will be permanently deleted.")}
+          dependencyError={localize("Soal masih digunakan pada kuis, materi, atau referensi terkait.", "Quizzes, materials or references still use this question.")}
           revision={question.deleteRevision} target={target} close={() => setDeleting(false)} refresh={() => {
             setSelected(null);
             refresh();
           }} />
       ) : question ? (
-        <CourseDialog title="Detail soal" onClose={() => setSelected(null)}>
+        <CourseDialog title={localize("Detail soal", "Question details")} onClose={() => setSelected(null)}>
           <Ink kind="strong">{question.prompt}</Ink>
           {question.options.map((option, index) => <DataRow key={index} title={option}
-            detail={answers && question.correctIndices.includes(index) ? "Jawaban benar" : undefined} />)}
-          <Action label={answers ? "Sembunyikan pembahasan" : "Lihat pembahasan"} onPress={() => setAnswers(!answers)} />
+            detail={answers && question.correctIndices.includes(index) ? localize("Jawaban benar", "Correct answer") : undefined} />)}
+          <Action label={answers ? localize("Sembunyikan pembahasan", "Hide solution") : localize("Lihat pembahasan", "View explanation")} onPress={() => setAnswers(!answers)} />
           {answers && question.explanation ? <Ink>{question.explanation}</Ink> : null}
-          {target ? <Action label={target.pending() ? "Periksa penghapusan" : "Hapus soal"} variation="ghost"
+          {target ? <Action label={target.pending() ? localize("Periksa penghapusan", "Check deletion") : localize("Hapus soal", "Delete question")} variation="ghost"
             onPress={() => setDeleting(true)} testID="admin-course-question-delete" /> : null}
         </CourseDialog>
       ) : null}

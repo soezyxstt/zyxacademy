@@ -3,15 +3,25 @@ import { externalVideoPath, isFlashcardReviewReceipt, learningApi, learningReque
 import { createStudentFixtureRequest } from "@/packages/native-parity/student/fixture-request";
 import { applyLiveStateSync, type LiveQuizState } from "@/packages/native-parity/student/learning/live-socket";
 import { createLearningFixtureRequest, learningFixtureCases } from "@/packages/native-parity/student/learning/fixtures";
+import { PKA_COURSE_ID } from "@/lib/pka-config";
+import type { Locale } from "@/lib/i18n/locale";
 
 const sessionGuard = mock(async (_request: Request): Promise<{ userId: string } | Response> => ({ userId: "student-a" }));
-const courseRead = mock(async (_courseId: string) => ({ title: "Calculation", legacyId: "calculus" }));
+const courseRead = mock(async (_courseId: string, _locale?: Locale) => ({ title: "Calculation", legacyId: "calculus" }));
 const accessRead = mock(async (_context: { courseId: string; userId: string }) => ({ hasCourseAccess: true, hasFullContentAccess: true }));
 const flashcardAccess = mock(async (_userId: string, _courseId: string) => ({ policy: { capabilities: { canReviewFlashcard: true } } }));
 const conceptRead = mock(async (_id: string, _slug: string, _student: string) => null);
 const reviewQueue = mock(async (_userId: string, _courseId: string) => []);
 const submitReview = mock(async (..._arguments: unknown[]) => ({ nextReviewDue: new Date("2026-07-23T10:00Z"), nextIntervalDays: 3, nextBox: 2 }));
-const videosRead = mock(async (..._arguments: unknown[]) => ({ hasFullContentAccess: true, chapters: [], playlists: [] }));
+const videosRead = mock(async (..._arguments: unknown[]) => ({
+  hasFullContentAccess: false,
+  chapters: [{ id: "limits", title: "Limits" }],
+  playlists: [{ id: "fundamentals", title: "Fundamentals", description: null, videos: [{
+    id: "intro", title: "Introduction", description: null, chapterId: "limits", chapterTitle: "Limits",
+    thumbnailUrl: null, duration: 120, locked: true,
+    videoUrl: "https://example.test/private.mp4", fallbackVideoUrl: "https://example.test/fallback.mp4", videoKey: "private.mp4",
+  }] }],
+}));
 const pkaRead = mock(async (_input: unknown) => null);
 const announceRead = mock(async (_userId: string, _announcementId: string) => "ok");
 const revalidate = mock((_path: string) => {});
@@ -80,21 +90,37 @@ describe("native student learning HTTPS boundary", () => {
     expect(reviewQueue).not.toHaveBeenCalled();
   });
 
-  test("submits the web review operation with session identity, exam fields and the expected course", async () => {
-    const result = await POST(request("", { action: "flashcard-review", courseId: "math", flashcardId: "card", grade: 3, manualAnswer: "left and right", isExamMode: true }));
+  test("submits the web review operation with session identity, exam fields, course and locale", async () => {
+    const review = request("", { action: "flashcard-review", courseId: "math", flashcardId: "card", grade: 3, manualAnswer: "left and right", isExamMode: true });
+    review.headers.set("Accept-Language", "en");
+    const result = await POST(review);
     expect(result.status).toBe(200);
     expect(await result.json()).toEqual({ nextReviewDue: "2026-07-23T10:00:00.000Z", nextIntervalDays: 3, nextBox: 2 });
-    expect(submitReview).toHaveBeenCalledWith("student-a", "card", 3, "left and right", true, "math");
+    expect(submitReview).toHaveBeenCalledWith("student-a", "card", 3, "left and right", true, "math", "en");
     expect(revalidate).toHaveBeenCalledWith("/courses/math/flashcard");
     submitReview.mockRejectedValueOnce(new Error("FLASHCARD_ACCESS_DENIED"));
     expect((await POST(request("", { action: "flashcard-review", courseId: "math", flashcardId: "other-card", grade: 3, isExamMode: false }))).status).toBe(403);
   });
 
-  test("passes only serialized stage locators to PKA and avoids pre-minting video playback URLs", async () => {
-    expect((await GET(request("?view=pka-stage&subject=fisika&stage=2&attemptId=own-attempt"))).status).toBe(404);
-    expect(pkaRead).toHaveBeenCalledWith({ view: "pka-stage", userId: "student-a", courseTitle: "Calculation", stage: { subject: "fisika", number: 2, attemptId: "own-attempt" } });
-    expect((await GET(request("?view=video&courseId=calc"))).status).toBe(200);
+  test("passes the session identity, stage locator and requested language to PKA", async () => {
+    const stage = request("?view=pka-stage&subject=fisika&stage=2&attemptId=own-attempt&locale=en");
+    stage.headers.set("Accept-Language", "id");
+    expect((await GET(stage)).status).toBe(404);
+    expect(courseRead).toHaveBeenCalledWith(PKA_COURSE_ID, "en");
+    expect(pkaRead).toHaveBeenCalledWith({ view: "pka-stage", userId: "student-a", courseTitle: "Calculation", stage: { subject: "fisika", number: 2, attemptId: "own-attempt" }, locale: "en" });
+  });
+
+  test("lists videos without pre-minting playback URLs", async () => {
+    const response = await GET(request("?view=video&courseId=calc"));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(videosRead).toHaveBeenCalledWith("calc", { includePlayback: false });
+    const data = await response.json();
+    expect(data.hasFullContentAccess).toBe(false);
+    expect(data.playlists[0].videos).toEqual([{
+      id: "intro", title: "Introduction", description: null, chapterId: "limits", chapterTitle: "Limits",
+      thumbnailUrl: null, duration: 120, locked: true,
+    }]);
   });
 });
 

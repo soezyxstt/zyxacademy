@@ -1,8 +1,11 @@
 "use client";
 
+import { useTranslations } from "@/lib/i18n/client";
+import { useLocale } from "next-intl";
+import { normalizeLocale } from "@/lib/i18n/locale";
 import { usePanelViewport } from "@/hooks/use-panel-viewport";
 import { useDialogHistory } from "@/hooks/use-dialog-history";
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
   X,
@@ -56,7 +59,7 @@ import { CitationCards } from "./citation-cards";
 import { ActionProposalCard } from "./action-proposal-card";
 import { QuickActionsBar, stripOpsFollowupMarkup } from "./quick-actions-bar";
 import {
-  CAPABILITY_OVERVIEW_PRESET,
+  getCapabilityOverviewPreset,
   resolveDynamicOpsPresets,
   type OpsAiPreset,
   type OpsAiPresetIcon,
@@ -77,6 +80,13 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui-sdk/too
 import { Button as SdkButton } from "@ui-sdk/react/button";
 
 type PresetFilter = "all" | "ask" | "action";
+
+function hasDefaultSessionTitle(session: OpsAiSession) {
+  return !session.title || (
+    session.titleSource !== "ai" && session.titleSource !== "manual" &&
+    (session.title === "Percakapan Baru" || session.title === "Sesi Percakapan")
+  );
+}
 
 function PresetIcon({ icon, className }: { icon: OpsAiPresetIcon; className?: string }) {
   const cls = cn("size-4 shrink-0", className);
@@ -105,6 +115,18 @@ function PresetIcon({ icon, className }: { icon: OpsAiPresetIcon; className?: st
 }
 
 export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: OpsAiMessageV2[]; accountId?: string } = {}) {
+  const t = useTranslations("adminOps.opsAi");
+  const presetText = useTranslations("adminOps.opsAi.presets");
+  const systemText = useTranslations("adminOps.opsAi.system");
+  const responseLanguage = normalizeLocale(useLocale()) ?? "id";
+  const clientMessages = useMemo(() => ({
+    connectFailed: systemText("clientConnectFailed"),
+    streamUnavailable: systemText("clientStreamUnavailable"),
+    interrupted: systemText("clientInterrupted"),
+    cancelled: systemText("clientCancelled"),
+    unauthorized: systemText("unauthorized"),
+    forbidden: systemText("wrongOrigin"),
+  }), [systemText]);
   const {
     isOpen,
     closePanel,
@@ -159,6 +181,8 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
   const tab = useSearchParams()?.get("tab");
   const { messages, setMessages, input, setInput, isStreaming, stop, sendMessage } = useOpsAiChat({
     initialMessages,
+    responseLanguage,
+    clientMessages,
     context: {
       currentPath: pathname || "/admin",
       mode: chatMode,
@@ -505,7 +529,7 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
     setMessages([]);
     setInput("");
     setShowSessionsDropdown(false);
-    toast.success("Sesi percakapan baru telah dimulai.");
+    toast.success(t("newSessionToast"));
   };
 
   // Handle switching active session
@@ -544,7 +568,7 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
         setMessages([]);
       }
     }
-    toast.success("Sesi percakapan berhasil dihapus.");
+    toast.success(t("deletedSession"));
   };
 
   // Handle clearing history of active session
@@ -559,7 +583,7 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
       const reloaded = loadOpsAiSessions(accountId);
       setSessions(reloaded);
     }
-    toast.success("Riwayat percakapan sesi ini telah dibersihkan.");
+    toast.success(t("clearedChat"));
   };
 
   // Handle clearing all sessions completely
@@ -575,7 +599,7 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
     setMessages([]);
     setInput("");
     setShowSessionsDropdown(false);
-    toast.success("Seluruh riwayat sesi telah dibersihkan.");
+    toast.success(t("clearedSessions"));
   };
 
   const handleToggleExpandWidth = () => {
@@ -587,7 +611,7 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
       navigator.clipboard.writeText(stripOpsFollowupMarkup(text));
       setCopiedId(id);
       setTimeout(() => setCopiedId(null), 2000);
-      toast.success("Jawaban berhasil disalin ke papan klip.");
+      toast.success(t("copiedAnswer"));
     }
   };
 
@@ -643,7 +667,7 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
       if (!response.ok) throw new Error();
       setGrants(current => current.filter(grant => !revokeGrantIds.includes(grant.id)));
     } catch {
-      toast.error("Izin chat belum bisa diakhiri. Coba lagi.");
+      toast.error(t("revokeFailed"));
     } finally {
       setRevoking(false);
     }
@@ -652,25 +676,26 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
   if (!shouldRender) return null;
 
   const activeTitle =
-    currentSession?.title && currentSession.title !== "Percakapan Baru"
+    currentSession && !hasDefaultSessionTitle(currentSession)
       ? currentSession.title
       : messages.find(message => message.role === "user")?.content.trim().slice(0, 48) || "Zyx Ops AI";
 
+  const capabilityPreset = getCapabilityOverviewPreset(presetText);
   const dynamicPresets = resolveDynamicOpsPresets({
     pathname,
     mode: chatMode,
     hasMessages: messages.length > 0,
-  });
+  }, presetText);
   const askPresets = resolveDynamicOpsPresets({
     pathname,
     mode: "ask",
     hasMessages: false,
-  }).presets;
+  }, presetText).presets;
   const editPresets = resolveDynamicOpsPresets({
     pathname,
     mode: "edit",
     hasMessages: false,
-  }).presets;
+  }, presetText).presets;
   const actionOnlyPresets = editPresets.filter((item) => item.category === "action");
   const visiblePresets =
     presetFilter === "all"
@@ -699,7 +724,7 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
         ref={panelRef}
         id="ops-ai-panel"
         role="complementary"
-        aria-label="Zyx Ops AI Assistant"
+        aria-label={t("assistant")}
         data-state={isVisible ? "open" : "closed"}
         data-full-width={isFullWidth ? "true" : "false"}
         suppressHydrationWarning
@@ -729,7 +754,7 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
         <div
           role="separator"
           tabIndex={0}
-          aria-label="Ubah ukuran panel Ops AI"
+          aria-label={t("resizePanel")}
           aria-orientation="vertical"
           aria-valuenow={mounted ? width : OPS_AI_DEFAULT_WIDTH}
           aria-valuemin={OPS_AI_MIN_WIDTH}
@@ -757,7 +782,7 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
               type="button"
               onClick={() => setShowSessionsDropdown((prev) => !prev)}
               aria-expanded={showSessionsDropdown}
-              aria-label="Daftar riwayat sesi"
+              aria-label={t("sessionList")}
               className="flex items-center gap-2 text-left text-body-sm font-semibold text-foreground hover:text-primary transition-colors cursor-pointer truncate max-w-full group rounded-md py-0.5 pr-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
@@ -777,26 +802,27 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
             {showSessionsDropdown && (
               <div className="absolute top-full left-0 mt-1.5 w-[min(320px,calc(100vw-2rem))] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg p-2 z-50 space-y-1.5">
                 <div className="flex items-center justify-between px-2 py-1 text-body-xs font-semibold text-muted-foreground">
-                  <span>Riwayat sesi ({sessions.length})</span>
+                  <span>{t("sessionHistory", { count: sessions.length })}</span>
                   <SdkButton
                     type="button"
                     onClick={handleCreateNewSession}
                     disabled={isApproving}
-                    aria-label="Percakapan baru"
+                    aria-label={t("newConversation")}
                     className="text-primary hover:underline text-body-xs font-medium cursor-pointer"
                   >
-                    + Sesi baru
+                    {t("newSession")}
                   </SdkButton>
                 </div>
 
                 <div className="max-h-60 overflow-y-auto space-y-1">
                   {sessions.length === 0 ? (
                     <div className="p-3 text-center text-body-xs text-muted-foreground">
-                      Belum ada sesi.
+                      {t("emptySessions")}
                     </div>
                   ) : (
                     sessions.map((sess) => {
                       const isActive = sess.id === activeSessionId;
+                      const sessionTitle = hasDefaultSessionTitle(sess) ? t("newConversation") : sess.title;
                       return (
                         <div
                           key={sess.id}
@@ -815,18 +841,18 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
                             className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-body-sm cursor-pointer"
                           >
                             <MessageSquare className="size-3.5 shrink-0 opacity-70" aria-hidden="true" />
-                            <span className="truncate">{sess.title || "Percakapan baru"}</span>
+                            <span className="truncate">{sessionTitle}</span>
                           </SdkButton>
 
                           <div className="flex items-center gap-1 shrink-0">
                             <span className="text-body-2xs text-muted-foreground font-mono">
-                              {sess.messages.length}
+                              {t("messageCount", { count: sess.messages.length })}
                             </span>
                             <SdkButton
                               type="button"
                               onClick={(e) => handleDeleteSession(e, sess.id)}
                               disabled={isApproving}
-                              aria-label={`Hapus sesi ${sess.title}`}
+                              aria-label={t("deleteSession", { title: sessionTitle })}
                               className="size-6 inline-flex items-center justify-center text-muted-foreground hover:text-destructive rounded-md cursor-pointer"
                             >
                               <Trash2 className="size-3" aria-hidden="true" />
@@ -846,17 +872,17 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
                       disabled={isApproving}
                       className="text-body-xs text-muted-foreground hover:text-destructive cursor-pointer"
                     >
-                      Hapus semua sesi
+                      {t("clearAllSessions")}
                     </SdkButton>
                     {messages.length > 0 && (
                       <SdkButton
                         type="button"
                         onClick={handleClearActiveHistory}
                         disabled={isApproving}
-                        aria-label="Bersihkan riwayat percakapan"
+                        aria-label={t("clearHistory")}
                         className="text-body-xs text-muted-foreground hover:text-destructive cursor-pointer"
                       >
-                        Bersihkan chat ini
+                        {t("clearChat")}
                       </SdkButton>
                     )}
                   </div>
@@ -871,18 +897,18 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
             <Popover>
               <PopoverTrigger
                   type="button"
-                  aria-label="Bantuan Zyx Ops AI"
-                  title="Bantuan Zyx Ops AI"
+                  aria-label={t("help")}
+                  title={t("help")}
                   className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
                 >
                   <CircleHelp className="size-4" aria-hidden="true" />
               </PopoverTrigger>
               <PopoverContent align="end" className="z-50 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover p-3 text-popover-foreground shadow-lg space-y-2 text-body-xs">
-                <PopoverTitle className="font-heading text-body-sm font-bold text-foreground">Cara pakai Zyx Ops AI</PopoverTitle>
+                <PopoverTitle className="font-heading text-body-sm font-bold text-foreground">{t("howToUse")}</PopoverTitle>
                 <ul className="space-y-1.5 text-body-xs text-muted-foreground list-disc pl-4">
-                  <li>Gunakan mode <span className="font-medium text-foreground">Tanya</span> untuk memeriksa data, SOP, dan fitur tanpa mengubah data.</li>
-                  <li>Gunakan mode <span className="font-medium text-foreground">Aksi</span> untuk menyiapkan perubahan seperti token, bab, formulir, jadwal, atau blog.</li>
-                  <li>Setiap perubahan data selalu menampilkan kartu persetujuan sebelum dijalankan.</li>
+                  <li>{t("helpAsk")}</li>
+                  <li>{t("helpAction")}</li>
+                  <li>{t("helpApproval")}</li>
                 </ul>
               </PopoverContent>
             </Popover>
@@ -892,8 +918,8 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
               type="button"
               onClick={handleCreateNewSession}
               disabled={isApproving}
-              aria-label="Percakapan baru"
-              title="Percakapan baru"
+              aria-label={t("newConversation")}
+              title={t("newConversation")}
               className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
             >
               <Plus className="size-4" aria-hidden="true" />
@@ -903,9 +929,9 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
             <SdkButton
               type="button"
               onClick={handleToggleExpandWidth}
-              aria-label={isFullWidth ? "Kembalikan lebar panel" : "Perbesar ke layar penuh"}
+              aria-label={isFullWidth ? t("restorePanel") : t("maximizePanel")}
               aria-pressed={isFullWidth}
-              title={isFullWidth ? "Kembalikan lebar panel" : "Perbesar ke layar penuh"}
+              title={isFullWidth ? t("restorePanel") : t("maximizePanel")}
               className="hidden lg:inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
             >
               {isFullWidth ? (
@@ -919,8 +945,8 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
             <SdkButton
               type="button"
               onClick={closePanel}
-              aria-label="Ciutkan panel"
-              title="Ciutkan panel"
+              aria-label={t("collapsePanel")}
+              title={t("collapsePanel")}
               className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
             >
               <X className="size-4" aria-hidden="true" />
@@ -930,22 +956,22 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
             <SdkButton
               type="button"
               onClick={closePanel}
-              aria-label="Tutup panel"
+              aria-label={t("closePanel")}
               className="sr-only"
             >
-              Tutup
+              {t("close")}
             </SdkButton>
           </div>
         </ZyraChatHeader>
 
         {/* 2. Conversation Flow */}
-        <ZyraChatHistory ref={scrollContainerRef} aria-label="Riwayat percakapan">
+        <ZyraChatHistory ref={scrollContainerRef} aria-label={t("history")}>
           {messages.length === 0 ? (
             <div className="flex flex-col gap-3">
               {/* Featured Capability Discovery Preset */}
               <SdkButton
                 type="button"
-                onClick={() => handleSelectPreset(CAPABILITY_OVERVIEW_PRESET)}
+                onClick={() => handleSelectPreset(capabilityPreset)}
                 className="group w-full flex items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-3.5 py-3 text-left transition-colors hover:border-primary/60 hover:bg-primary/10 cursor-pointer"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -954,10 +980,10 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
                   </span>
                   <div className="min-w-0">
                     <span className="block font-heading text-body-base font-bold text-foreground">
-                      {CAPABILITY_OVERVIEW_PRESET.label}
+                      {capabilityPreset.label}
                     </span>
                     <span className="block text-body-xs text-muted-foreground">
-                      Lihat daftar pertanyaan dan aksi yang tersedia
+                      {t("browsePresets")}
                     </span>
                   </div>
                 </div>
@@ -969,14 +995,14 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
                 <div className="flex items-center justify-between gap-2">
                   <div
                     role="group"
-                    aria-label="Filter kategori preset"
+                    aria-label={t("presetFilter")}
                     className="inline-flex items-center gap-1 rounded-lg bg-muted/70 p-0.5"
                   >
                     {(
                       [
-                        { key: "all", label: "Semua" },
-                        { key: "ask", label: "Tanya" },
-                        { key: "action", label: "Aksi" },
+                        { key: "all", label: t("all") },
+                        { key: "ask", label: t("ask") },
+                        { key: "action", label: t("action") },
                       ] as const
                     ).map((item) => (
                       <SdkButton
@@ -1027,7 +1053,7 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
                               : "bg-muted text-muted-foreground"
                           )}
                         >
-                          {preset.category === "action" ? "Aksi" : "Tanya"}
+                          {preset.category === "action" ? t("action") : t("ask")}
                         </span>
                         <ChevronRight className="size-3.5 text-muted-foreground/70 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" aria-hidden="true" />
                       </div>
@@ -1068,7 +1094,14 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
                     {msg.workSteps && msg.workSteps.length > 0 && <WorkTraceView steps={msg.workSteps} />}
 
                     {(() => {
-                      const cleanedContent = stripOpsFollowupMarkup(msg.content);
+                      const isSyntheticError = msg.error && (
+                        msg.content === msg.error.message || msg.content === `Terjadi kendala: ${msg.error.message}`
+                      );
+                      const cleanedContent = isSyntheticError
+                        ? ""
+                        : msg.content === "Permintaan dibatalkan."
+                          ? t("requestCancelled")
+                          : stripOpsFollowupMarkup(msg.content);
                       const isLatestAssistant = index === messages.length - 1;
                       const showFollowups =
                         isLatestAssistant &&
@@ -1086,7 +1119,7 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
                           ) : isStreaming && isLatestAssistant ? (
                             <div role="status" className="flex items-center gap-2 py-1 text-body-xs text-muted-foreground">
                               <Loader2 className="size-3.5 animate-spin text-primary" aria-hidden="true" />
-                              <span>Menyiapkan respons</span>
+                              <span>{t("preparing")}</span>
                             </div>
                           ) : null}
 
@@ -1102,9 +1135,9 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
                       );
                     })()}
 
-                    {msg.error && msg.content !== `Terjadi kendala: ${msg.error.message}` && (
+                    {msg.error && (
                       <div role="alert" className="flex items-center justify-between gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-body-xs text-destructive">
-                        <span className="min-w-0 break-words">{msg.error.message}</span>
+                        <span className="min-w-0 break-words">{t(`errors.${msg.error.code}`)}</span>
                         {precedingUserMessage && !isStreaming && (
                           <Button
                             type="button"
@@ -1114,7 +1147,7 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
                             className="h-7 shrink-0 rounded-md px-2 text-body-xs"
                           >
                             <RotateCcw className="size-3" aria-hidden="true" />
-                            <span>Coba lagi</span>
+                            <span>{t("retry")}</span>
                           </Button>
                         )}
                       </div>
@@ -1173,19 +1206,19 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
                         <SdkButton
                           type="button"
                           onClick={() => handleCopyMessage(msg.id, msg.content)}
-                          aria-label="Salin jawaban"
-                          title="Salin jawaban"
+                          aria-label={t("copyAnswer")}
+                          title={t("copyAnswer")}
                           className="inline-flex items-center gap-1 text-body-xs hover:text-foreground transition-colors cursor-pointer py-0.5 px-1.5 rounded-md hover:bg-muted"
                         >
                           {copiedId === msg.id ? (
                             <>
                               <Check className="size-3 text-status-success" aria-hidden="true" />
-                              <span>Tersalin</span>
+                              <span>{t("copied")}</span>
                             </>
                           ) : (
                             <>
                               <Copy className="size-3" aria-hidden="true" />
-                              <span>Salin</span>
+                              <span>{t("copy")}</span>
                             </>
                           )}
                         </SdkButton>
@@ -1207,24 +1240,24 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
             disabled={isStreaming || revoking || isApproving}
             placeholder={
               chatMode === "ask"
-                ? "Tanyakan data, SOP, atau fitur halaman ini"
-                : "Tanyakan atau minta aksi admin"
+                ? t("askPlaceholder")
+                : t("editPlaceholder")
             }
-            aria-label="Ketik pesan untuk Zyx Ops AI"
+            aria-label={t("composer")}
           />
           {input.length > OPS_AI_POLICY_BOUNDS.maxMessageCharLength && (
-            <p role="status" className="px-1 text-body-xs text-destructive">Pesan maksimal {OPS_AI_POLICY_BOUNDS.maxMessageCharLength} karakter.</p>
+            <p role="status" className="px-1 text-body-xs text-destructive">{t("characterLimit", { count: OPS_AI_POLICY_BOUNDS.maxMessageCharLength })}</p>
           )}
           <div className="flex items-center justify-between gap-2 pt-1.5">
             {/* Left controls: Mode toggle + Mid-chat Preset Launcher */}
             <div className="flex items-center gap-1.5 min-w-0">
               <SegmentedControl
-                aria-label="Mode percakapan" value={chatMode} disabled={isStreaming}
+                aria-label={t("conversationMode")} value={chatMode} disabled={isStreaming}
                 onValueChange={(mode) => { setChatMode(mode as "ask" | "edit"); setPresetFilter("all"); }}
                 className="inline-flex items-center gap-0.5 rounded-lg border border-border/70 bg-muted/50 p-0.5"
               >
-                <SegmentedControlItem value="edit" className="rounded-md px-2 py-0.5 text-body-xs font-medium text-muted-foreground data-checked:bg-background data-checked:text-foreground data-checked:shadow-2xs focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">Aksi</SegmentedControlItem>
-                <SegmentedControlItem value="ask" className="rounded-md px-2 py-0.5 text-body-xs font-medium text-muted-foreground data-checked:bg-background data-checked:text-foreground data-checked:shadow-2xs focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">Tanya</SegmentedControlItem>
+                <SegmentedControlItem value="edit" className="rounded-md px-2 py-0.5 text-body-xs font-medium text-muted-foreground data-checked:bg-background data-checked:text-foreground data-checked:shadow-2xs focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">{t("action")}</SegmentedControlItem>
+                <SegmentedControlItem value="ask" className="rounded-md px-2 py-0.5 text-body-xs font-medium text-muted-foreground data-checked:bg-background data-checked:text-foreground data-checked:shadow-2xs focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">{t("ask")}</SegmentedControlItem>
               </SegmentedControl>
 
               {messages.length > 0 && (
@@ -1232,21 +1265,21 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
                   <PopoverTrigger
                       type="button"
                       disabled={isStreaming || revoking || isApproving}
-                      aria-label="Buka daftar preset pertanyaan dan aksi"
+                      aria-label={t("openPresets")}
                       className="inline-flex h-7 items-center gap-1 rounded-md border border-border/70 bg-background px-2 text-body-xs font-medium text-muted-foreground hover:border-primary/50 hover:text-foreground transition-colors cursor-pointer disabled:opacity-50"
                     >
                       <LayoutGrid className="size-3.5" aria-hidden="true" />
-                      <span>Preset</span>
+                      <span>{t("presetButton")}</span>
                   </PopoverTrigger>
                   <PopoverContent align="start" side="top" className="z-50 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover p-1.5 text-popover-foreground shadow-lg space-y-1">
-                    <PopoverTitle className="sr-only">Preset pertanyaan dan aksi</PopoverTitle>
+                    <PopoverTitle className="sr-only">{t("presetsTitle")}</PopoverTitle>
                     <SdkButton
                       type="button"
-                      onClick={() => handleSelectPreset(CAPABILITY_OVERVIEW_PRESET)}
+                      onClick={() => handleSelectPreset(capabilityPreset)}
                       className="w-full flex items-center gap-2 rounded-lg bg-primary/5 px-2.5 py-2 text-left text-body-xs font-semibold text-primary hover:bg-primary/10 transition-colors cursor-pointer"
                     >
                       <Compass className="size-3.5 shrink-0" aria-hidden="true" />
-                      <span>{CAPABILITY_OVERVIEW_PRESET.label}</span>
+                      <span>{capabilityPreset.label}</span>
                     </SdkButton>
                     <div className="max-h-56 overflow-y-auto divide-y divide-border/50">
                       {dynamicPresets.presets.map((preset) => (
@@ -1258,7 +1291,7 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
                         >
                           <span className="truncate">{preset.label}</span>
                           <span className="text-body-2xs text-muted-foreground shrink-0">
-                            {preset.category === "action" ? "Aksi" : "Tanya"}
+                            {preset.category === "action" ? t("action") : t("ask")}
                           </span>
                         </SdkButton>
                       ))}
@@ -1272,18 +1305,18 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
             <div className="flex items-center gap-1.5 shrink-0">
               {activeGrants.length > 0 && (
                 <Button type="button" size="sm" variant="ghost" disabled={isStreaming || revoking || isApproving} onClick={() => void handleRevokeGrants()}>
-                  Akhiri izin chat
+                  {t("revoke")}
                 </Button>
               )}
               {isStreaming ? (
                 <Tooltip>
-                  <TooltipTrigger render={<Button type="button" size="icon-xs" variant="outline" onClick={stop} aria-label="Hentikan respons" className="size-8" />}>
+                  <TooltipTrigger render={<Button type="button" size="icon-xs" variant="outline" onClick={stop} aria-label={t("stop")} className="size-8" />}>
                       <Square className="size-3 fill-current" aria-hidden="true" />
                   </TooltipTrigger>
-                  <TooltipContent>Hentikan respons</TooltipContent>
+                  <TooltipContent>{t("stop")}</TooltipContent>
                 </Tooltip>
               ) : (
-                <ZyraSendButton label="Kirim pesan" onClick={() => handleSendMessage()} disabled={revoking || isApproving || !input.trim() || input.length > OPS_AI_POLICY_BOUNDS.maxMessageCharLength} />
+                <ZyraSendButton label={t("send")} onClick={() => handleSendMessage()} disabled={revoking || isApproving || !input.trim() || input.length > OPS_AI_POLICY_BOUNDS.maxMessageCharLength} />
               )}
             </div>
           </div>

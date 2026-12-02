@@ -16,6 +16,7 @@ test("uses the choices shown in web analytics, including zero counts and legacy 
   ] });
   if (chart.kind === "choice") {
     expect(distributionClipboardText(question.title, chart.items)).toBe("Jalur:\n- Utara: 2 (66.7%)\n- Selatan: 1 (33.3%)\n- Barat: 0 (0%)");
+    expect(distributionClipboardText(question.title, chart.items, "id")).toBe("Jalur:\n- Utara: 2 (66,7%)\n- Selatan: 1 (33,3%)\n- Barat: 0 (0%)");
   }
 });
 

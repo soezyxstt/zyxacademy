@@ -10,7 +10,18 @@
     "loading": "Memuat proposal...",
     "none": "Belum ada proposal untuk scope ini.",
     "confirm": "Konfirmasi",
-    "handoff": "Konfirmasi hanya menyiapkan handoff; mutation service dan audit final tetap wajib tersedia."
+    "handoff": "Konfirmasi hanya menyiapkan handoff; mutation service dan audit final tetap wajib tersedia.",
+    "review": "Tinjau",
+    "status": {
+      "draft": "Draf",
+      "validated": "Tervalidasi",
+      "reviewed": "Ditinjau",
+      "confirmed": "Dikonfirmasi",
+      "applied": "Diterapkan",
+      "rejected": "Ditolak",
+      "expired": "Kedaluwarsa",
+      "failed": "Gagal"
+    }
   },
   "attachmentComposer": {
     "account": "Unggahan gambar memerlukan akun.",
@@ -59,5 +70,62 @@
       "keyIdea": "Intinya begini:",
       "moreDetail": "Kita uraikan dengan lebih lengkap."
     }
+  },
+  "allowanceSummary": {
+    "remaining": "Sisa {count, number} respons",
+    "freeText": "5 pertanyaan teks per hari",
+    "textAndImages": "Termasuk pertanyaan teks dan gambar",
+    "interactions": "{count, number} interaksi hari ini",
+    "cache": "{count, number} jawaban dari cache",
+    "reset": "Reset {date}",
+    "capacity": "Kapasitas layanan AI global dapat berubah."
+  },
+  "messageAttachments": {
+    "count": "{count, number} gambar terlampir",
+    "numberedImage": "Gambar pertanyaan {number, number}",
+    "viewImage": "Lihat gambar pertanyaan {number, number}",
+    "title": "Gambar pertanyaan",
+    "description": "Hanya pemilik percakapan yang dapat membuka gambar."
+  },
+  "inlineExplanation": {
+    "explain": "Jelaskan bagian ini",
+    "stepByStep": "Langkah demi langkah",
+    "visualize": "Buat visualisasi",
+    "customPlaceholder": "Tanya tentang bagian ini…",
+    "customQuestion": "Pertanyaan untuk Zyra",
+    "send": "Kirim ke Zyra",
+    "threadLabel": "Penjelasan Zyra",
+    "updatingVisual": "Memperbarui tampilan",
+    "explaining": "Menjelaskan",
+    "closeThread": "Tutup penjelasan Zyra",
+    "history": "Riwayat diskusi ({count, number})",
+    "you": "Anda",
+    "loading": "Zyra sedang menyiapkan penjelasan…",
+    "failed": "Gagal memuat penjelasan Zyra. Coba kirim ulang.",
+    "retry": "Coba lagi",
+    "followUpPlaceholder": "Tanya lanjutan atau minta ubah tampilan…",
+    "followUpQuestion": "Pertanyaan lanjutan untuk Zyra",
+    "stop": "Hentikan respons Zyra",
+    "sendFollowUp": "Kirim pertanyaan lanjutan",
+    "ask": "Tanya Zyra",
+    "closeAskMenu": "Tutup menu Tanya Zyra",
+    "closeAskBar": "Tutup bilah Tanya Zyra",
+    "closeAskPanel": "Tutup panel Tanya Zyra",
+    "questionSolution": "Pembahasan soal ini"
+  },
+  "pet": {
+    "idle": "Zyra siap membantu",
+    "listening": "Zyra sedang mendengarkan",
+    "uploading": "Zyra sedang memproses gambar",
+    "thinking": "Zyra sedang berpikir",
+    "explaining": "Zyra sedang menjelaskan",
+    "checking": "Zyra sedang memeriksa pemahaman",
+    "success": "Zyra selesai menjawab",
+    "confused": "Zyra membutuhkan penjelasan tambahan",
+    "quota_resting": "Zyra menunggu batas harian berikutnya",
+    "error": "Zyra mengalami kendala",
+    "show": "Tampilkan maskot Zyra",
+    "hide": "Sembunyikan maskot Zyra",
+    "open": "{status}. Seret ke sudut atau klik untuk membuka percakapan."
   }
 }

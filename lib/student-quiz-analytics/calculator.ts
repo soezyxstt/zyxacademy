@@ -6,6 +6,8 @@ import {
   knowledgeObjects,
 } from "@/db/schema";
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import { checkAnswerCorrectness } from "@/lib/gamification/question-grading";
+import { isQuizAnswerComplete } from "@/lib/quiz/player-state";
 import type {
   CognitiveSkillFact,
   ComputedQuizMetrics,
@@ -50,7 +52,7 @@ export async function computeQuizAnalyticsFacts(
   const quizTitle = template?.title || "Kuis Zyx";
 
   const questionsSnapshot = (attempt.questionsSnapshot || []) as QuestionSnapshotItem[];
-  const answersSnapshot = (attempt.answersSnapshot || {}) as Record<string, number[]>;
+  const answersSnapshot = (attempt.answersSnapshot || {}) as Record<string, unknown>;
 
   const questionIds = questionsSnapshot.map((q) => q.id);
 
@@ -90,21 +92,17 @@ export async function computeQuizAnalyticsFacts(
   let fastIncorrectCount = 0;
 
   for (const q of questionsSnapshot) {
-    const submitted = answersSnapshot[q.id] || [];
+    const submitted = answersSnapshot[q.id];
     const bank = bankMap.get(q.id);
 
-    if (!submitted || submitted.length === 0) {
-      unansweredCount++;
-    }
-
-    const isCorrect =
-      submitted.length === q.correct_indices.length &&
-      submitted.every((val) => q.correct_indices.includes(val));
+    const isCorrect = checkAnswerCorrectness(q, submitted);
 
     if (isCorrect) {
       correctCount++;
-    } else if (submitted.length > 0) {
+    } else if (isQuizAnswerComplete(submitted)) {
       incorrectCount++;
+    } else {
+      unansweredCount++;
     }
 
     // Time analysis keeps missing per-question timing explicit instead of inventing precision.
@@ -192,14 +190,11 @@ export async function computeQuizAnalyticsFacts(
       const pastCorrect: number[] = [];
       for (const pAtt of pastAttempts) {
         const pQuestions = (pAtt.questionsSnapshot || []) as QuestionSnapshotItem[];
-        const pAnswers = (pAtt.answersSnapshot || {}) as Record<string, number[]>;
+        const pAnswers = (pAtt.answersSnapshot || {}) as Record<string, unknown>;
         for (const pq of pQuestions) {
           const pBank = bankMap.get(pq.id);
           if ((pBank?.conceptName || "Konsep Umum").trim() === concept) {
-            const pSubmitted = pAnswers[pq.id] || [];
-            const pIsCorrect =
-              pSubmitted.length === pq.correct_indices.length &&
-              pSubmitted.every((val) => pq.correct_indices.includes(val));
+            const pIsCorrect = checkAnswerCorrectness(pq, pAnswers[pq.id]);
             pastCorrect.push(pIsCorrect ? 1 : 0);
           }
         }

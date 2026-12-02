@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const locale = await getAppLocale();
   const t = await getTranslations("marketing");
   const { slug } = await params;
-  const article = await readPublishedBlogArticle(slug);
+  const article = await readPublishedBlogArticle(slug, locale);
   if (!article) {
     return createMetadata({
       title: t("blog.articleNotFoundTitle"),
@@ -43,7 +43,7 @@ export default async function BlogDetailPage({ params }: { params: Promise<{ slu
   const t = await getTranslations("marketing");
   const locale = await getAppLocale();
   const { slug } = await params;
-  let article = await readPublishedBlogArticle(slug);
+  let article = await readPublishedBlogArticle(slug, locale);
 
   if (!article) {
     const h = await headers();
@@ -56,11 +56,11 @@ export default async function BlogDetailPage({ params }: { params: Promise<{ slu
         userRole === "teacher");
 
     if (!isStaff) notFound();
-    article = await readStaffBlogArticle(slug);
+    article = await readStaffBlogArticle(slug, locale);
     if (!article) notFound();
   }
 
-  const otherArticles = await readRelatedPublishedBlogArticles(article.id);
+  const otherArticles = await readRelatedPublishedBlogArticles(article.id, locale);
 
   return (
     <article className="min-h-screen bg-background pb-20">

@@ -22,12 +22,13 @@ export function checkAnswerCorrectness(q: any, submitted: any): boolean {
   const isMultiple = qType === "multiple_choices" || correct.length > 1;
   const submittedCount = Array.isArray(submitted) ? submitted.length : submitted === undefined || submitted === null ? 0 : 1;
   if ((!isMultiple && submittedCount !== 1) || (isMultiple && submittedCount !== correct.length)) return false;
-  if (Array.isArray(q.stable_option_ids)) {
+  const stableOptionIds = q.stable_option_ids ?? q.stableOptionIds;
+  if (Array.isArray(stableOptionIds)) {
     let selected: string[];
-    try { selected = answerToStableOptionIds(q.stable_option_ids, submitted); } catch { return false; }
+    try { selected = answerToStableOptionIds(stableOptionIds, submitted); } catch { return false; }
     if (selected.length !== submittedCount || new Set(selected).size !== selected.length) return false;
     return gradeStableOptionAnswer({
-      stableOptionIds: q.stable_option_ids,
+      stableOptionIds,
       correctIndices: correct,
       submitted,
       questionType: isMultiple ? "multiple_choices" : qType,

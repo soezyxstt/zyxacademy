@@ -1,3 +1,4 @@
+import { localizedAssessmentTitle } from "@/lib/asesmen/english";
 import { StudentCourseResultsList } from "@/components/course/student-course-results-list";
 import { Suspense } from "react";
 import type { Metadata } from "next";
@@ -15,7 +16,7 @@ import { and, eq } from "drizzle-orm";
 import { getCourse } from "@/lib/course-utils";
 import { getAuthSession } from "@/lib/auth-session";
 import { TranslatedText } from "@/components/i18n/translated-text";
-import { getTranslations } from "@/lib/i18n/server";
+import { getAppLocale, getTranslations } from "@/lib/i18n/server";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -77,11 +78,12 @@ async function CourseMyResultsContent({
   }> = [];
 
   if (studentId) {
-    const [dbAttempts, dbTryouts] = await Promise.all([
+    const [dbAttempts, dbTryouts, locale] = await Promise.all([
       db
         .select({
           id: studentQuizAttempts.id,
           title: quizTemplates.title,
+          titleEn: quizTemplates.titleEn,
           status: studentQuizAttempts.status,
           score: studentQuizAttempts.score,
           submittedAt: studentQuizAttempts.submittedAt,
@@ -99,6 +101,7 @@ async function CourseMyResultsContent({
         .select({
           id: submissions.id,
           title: exams.title,
+          titleEn: exams.titleEn,
           status: submissions.status,
           score: submissions.score,
           submittedAt: submissions.submittedAt,
@@ -111,6 +114,7 @@ async function CourseMyResultsContent({
             eq(exams.courseId, legacyCourseId)
           )
         ),
+      getAppLocale(),
     ]);
 
     allSubmissions = [
@@ -118,7 +122,7 @@ async function CourseMyResultsContent({
         id: a.id,
         courseId: id,
         examId: a.id,
-        examTitle: a.title,
+        examTitle: localizedAssessmentTitle(a.title, a.titleEn, locale),
         examType: "quiz" as const,
         status: a.status === "completed" ? "completed" as const : "pending_review" as const,
         score: a.score,
@@ -128,7 +132,7 @@ async function CourseMyResultsContent({
         id: t.id,
         courseId: id,
         examId: t.id,
-        examTitle: t.title,
+        examTitle: localizedAssessmentTitle(t.title, t.titleEn, locale),
         examType: "tryout" as const,
         status: t.status,
         score: t.score,

@@ -27,7 +27,8 @@ const checksum = (bundle: Bundle) => "products" in bundle ? bundle.checksum : bu
 const sorted = <T extends { id: string }>(rows: T[]) => [...rows].sort((a, b) => a.id.localeCompare(b.id));
 const hex = z.string().regex(/^[a-f0-9]{64}$/);
 const entrySchema = z.object({ importId: z.string().min(1), expectedRevision: hex }).strict();
-const identitySchema = z.object({ id: z.string(), revision: hex, bundleId: z.string(), sourceUriOrKey: z.string(), courseId: z.string(), kind: z.enum(["idea", "product"]), version: z.number().int().min(3), lineageHash: hex }).strict();
+const identitySchema = z.object({ id: z.string(), revision: hex, bundleId: z.string(), sourceUriOrKey: z.string(), courseId: z.string(), kind: z.enum(["idea", "product"]), version: z.number().int().min(2), lineageHash: hex }).strict()
+  .refine(({ kind, version }) => kind === "idea" ? version <= 3 : version >= 3);
 const ideaHeadSchema = z.object({ id: z.string(), version: z.number().int().positive(), hash: hex, generationHash: hex, status: z.string(), courseId: z.string(), chapterId: z.string() }).strict();
 const liveRowSchema = z.object({ type: z.enum(["idea", "source_material", "source_chunk", "product"]), id: z.string(), version: z.number().int().positive(), hash: hex, status: z.string(), courseId: z.string(), sourceId: z.string().optional() }).strict();
 export const revisionVerificationPointerSchema = z.object({ schema: z.literal("revision-verification-context.v1"), auditId: z.string().min(1), digest: hex }).strict();
@@ -40,7 +41,7 @@ type Context = z.infer<typeof contextSchema>;
 type Pointer = z.infer<typeof revisionVerificationPointerSchema>;
 
 function identity(row: Row) {
-  if (!row.courseId || !["idea", "product"].includes(row.bundleType) || row.version < 3) throw new Error("REVISION_VERIFICATION_PROFILE_REQUIRED");
+  if (!row.courseId || !["idea", "product"].includes(row.bundleType) || row.version < (row.bundleType === "idea" ? 2 : 3)) throw new Error("REVISION_VERIFICATION_PROFILE_REQUIRED");
   return identitySchema.parse({ id: row.id, revision: row.checksum, bundleId: row.bundleId, sourceUriOrKey: row.sourceUriOrKey, courseId: row.courseId, kind: row.bundleType, version: row.version, lineageHash: hash(row.validationReport.revisionLineage ?? null) });
 }
 async function bundleFor(row: Row): Promise<Bundle> {
@@ -48,7 +49,7 @@ async function bundleFor(row: Row): Promise<Bundle> {
   if (!storage.download) throw new Error("REVISION_VERIFICATION_STORAGE_REQUIRED");
   const bytes = await storage.download(row.sourceUriOrKey);
   const bundle = row.bundleType === "idea" ? parseIdeaBundle(readSecureZip(bytes)) : parseAdmittedProductBundle(bytes, row);
-  if (bundle.manifest.bundleId !== row.bundleId || checksum(bundle) !== row.checksum || bundle.manifest.schemaVersion !== `${row.bundleType}-bundle.v${row.version}` || (row.bundleType === "idea" && row.version !== 3)) throw new Error("REVISION_VERIFICATION_ARTIFACT_CHANGED");
+  if (bundle.manifest.bundleId !== row.bundleId || checksum(bundle) !== row.checksum || bundle.manifest.schemaVersion !== `${row.bundleType}-bundle.v${row.version}`) throw new Error("REVISION_VERIFICATION_ARTIFACT_CHANGED");
   if ("products" in bundle && bundle.products.some(product => !["article", "diktat", "flashcard_set", "flashcard", "solution_collection"].includes(product.productType))) throw new Error("REVISION_VERIFICATION_LEARNING_REQUIRED");
   return bundle;
 }
@@ -80,7 +81,7 @@ async function loadEntries(entries: Entry[], connection: Connection): Promise<Lo
 function prospectiveHeads(ideaDrafts: readonly ValidatedIdeaBundle[], courseId: string, courseAliases: readonly string[] = [courseId]) {
   const heads = new Map<string, z.infer<typeof ideaHeadSchema>>();
   for (const bundle of ideaDrafts) {
-    if (bundle.manifest.schemaVersion !== "idea-bundle.v3" || !courseAliases.includes(bundle.manifest.courseId)) throw new Error("REVISION_VERIFICATION_SCOPE_MISMATCH");
+    if (!courseAliases.includes(bundle.manifest.courseId)) throw new Error("REVISION_VERIFICATION_SCOPE_MISMATCH");
     for (const idea of bundle.entities.ideas) {
       if (idea.courseId !== bundle.manifest.courseId || idea.status !== "published") throw new Error("REVISION_VERIFICATION_IDEA_AMBIGUOUS");
       const head = { id: idea.id, version: idea.version, hash: idea.semanticHash, generationHash: idea.generationHash, status: "published", courseId, chapterId: idea.chapterId };

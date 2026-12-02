@@ -9,12 +9,13 @@ import { Slider } from "../../components/Slider";
 import { useReducedMotion } from "../../device/reduced-motion";
 import { useProtectedInteraction } from "../../routing/protected-interaction";
 import { nativeTypography } from "../../typography";
+import { nativeFormatLocale } from "../../ui-format";
 import { applySceneAction, sceneBoardPoint, sceneReadout, visibleSceneShapes } from "./structured-visual-model";
 
 type Theme = keyof typeof nativeColors;
 type DragAction = Extract<NonNullable<SceneShape["action"]>, { type: "drag" }>;
 
-function sceneShape(shape: SceneShape, box: InteractiveSceneSpec["viewBox"], state: SceneState, theme: Theme) {
+function sceneShape(shape: SceneShape, box: InteractiveSceneSpec["viewBox"], state: SceneState, theme: Theme, format: Intl.NumberFormat) {
   const palette = nativeColors[theme];
   const color = { foreground: palette.foreground, primary: palette.primary, muted: palette.mutedForeground,
     success: nativeLinkInks.success, warning: nativeLinkInks["tertiary-2"], destructive: palette.destructive }[shape.color];
@@ -59,7 +60,7 @@ function sceneShape(shape: SceneShape, box: InteractiveSceneSpec["viewBox"], sta
     case "text": {
       const value = shape.value === undefined ? null : sceneReadout(shape.value, state);
       return <SvgText x={n(shape.x)} y={n(shape.y)} fill={color} fontSize={Math.max(box.width, box.height) * .030}>
-        {value === null ? shape.text : `${shape.text} ${value}`}
+        {value === null ? shape.text : `${shape.text} ${format.format(value)}`}
       </SvgText>;
     }
   }
@@ -74,15 +75,16 @@ export function SolutionInteractiveScene({ spec, locale, theme }: { spec: Intera
   const focused = useIsFocused();
   const { suspended, canInteract } = useProtectedInteraction();
   const en = locale === "en";
+  const number = useMemo(() => new Intl.NumberFormat(nativeFormatLocale(locale), { maximumSignificantDigits: 6 }), [locale]);
   const timeParameter = spec.parameters.find(parameter => parameter.id === spec.time?.parameter);
   const ready = focused && !suspended;
   const colors = nativeColors[theme];
   const text = [nativeTypography.bodyRegular, { color: colors.foreground, lineHeight: 20 }];
   const options = useMemo(() => visibleSceneShapes(spec, state), [spec, state]);
   const drawable = useMemo(() => {
-    try { return options?.map(({ shape, index }) => ({ shape, index, element: sceneShape(shape, spec.viewBox, state, theme) })) ?? null; }
+    try { return options?.map(({ shape, index }) => ({ shape, index, element: sceneShape(shape, spec.viewBox, state, theme, number) })) ?? null; }
     catch { return null; }
-  }, [options, spec.viewBox, state, theme]);
+  }, [options, spec.viewBox, state, theme, number]);
 
   useEffect(() => {
     if (!ready || reducedMotion) setPlaying(false);
@@ -144,20 +146,24 @@ export function SolutionInteractiveScene({ spec, locale, theme }: { spec: Intera
         if (state[timeParameter.id] >= timeParameter.max) change(timeParameter.id, timeParameter.min);
         setPlaying(previous => !previous);
       }}>{playing ? (en ? "Pause" : "Jeda") : (en ? "Play" : "Putar")}</Button>}
-      <Button theme={theme} variant="outline" onPress={() => { if (canInteract()) { setPlaying(false); setDrag(undefined); setState(initialSceneState(spec)); } }}>Reset</Button>
+      <Button theme={theme} variant="outline"
+        onPress={() => { if (canInteract()) { setPlaying(false); setDrag(undefined); setState(initialSceneState(spec)); } }}>
+        {en ? "Reset" : "Atur ulang"}
+      </Button>
       {options?.filter(({ shape }) => shape.action).map(({ shape, index }) => <Button key={index} theme={theme} variant={drag === shape.action ? "default" : "outline"}
         accessibilityState={shape.action?.type === "drag" ? { selected: drag === shape.action } : undefined}
         onPress={() => useShape(shape.action)}>{shape.actionLabel}</Button>)}
     </View>
     {spec.outputs.map((output, index) => {
       const value = sceneReadout(output.value, state);
-      return <Text key={index} style={text}>{`${output.label} · ${value ?? (en ? "unavailable" : "belum tersedia")}${value === null || !output.unit ? "" : ` ${output.unit}`}`}</Text>;
+      const readout = value === null ? (en ? "unavailable" : "belum tersedia") : number.format(value);
+      return <Text key={index} style={text}>{`${output.label} · ${readout}${value === null || !output.unit ? "" : ` ${output.unit}`}`}</Text>;
     })}
     {spec.parameters.map(parameter => {
       const value = state[parameter.id];
       const unit = parameter.unit ? ` ${parameter.unit}` : "";
       return <View key={parameter.id} style={{ gap: 4 }}>
-        <Text style={text}>{parameter.control === "range" ? `${parameter.label} · ${Number(value.toPrecision(6))}${unit}` : parameter.label}</Text>
+        <Text style={text}>{parameter.control === "range" ? `${parameter.label} · ${number.format(value)}${unit}` : parameter.label}</Text>
         {parameter.control === "range" ? <Slider theme={theme} accessibilityLabel={parameter.label} min={parameter.min} max={parameter.max} step={parameter.step}
           value={value} onValueChange={next => change(parameter.id, next)} testID={`student-scene-parameter-${parameter.id}`} /> :
           parameter.control === "toggle" ? <Button theme={theme} variant="outline" accessibilityRole="switch"

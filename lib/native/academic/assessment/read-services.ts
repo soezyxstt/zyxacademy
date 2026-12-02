@@ -1,3 +1,4 @@
+import { questionEnglishSchema } from "@/lib/asesmen/english";
 import "server-only";
 
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
@@ -62,7 +63,7 @@ function iso(value: Date | string | null | undefined): string | null {
 }
 
 function bankQuestion(row: typeof aiQuestionBank.$inferSelect, canWrite: boolean): BankQuestion {
-  const { id, prompt, questionType, difficulty, options, correctIndices, acceptableAnswers, tags, explanation, origin, sourceEventName, reviewStatus, quizEligible } = row;
+  const { id, prompt, questionType, difficulty, options, correctIndices, acceptableAnswers, tags, explanation, english, origin, sourceEventName, reviewStatus, quizEligible } = row;
   return {
     id, revision: 0, prompt, type: type(questionType), difficulty, origin,
     options: array(options).map((option) => {
@@ -70,7 +71,7 @@ function bankQuestion(row: typeof aiQuestionBank.$inferSelect, canWrite: boolean
       return typeof option === "string" ? option : typeof text === "string" ? text : "";
     }),
     correctIndices: integers(correctIndices), acceptableAnswers: strings(acceptableAnswers),
-    tags: strings(tags), explanation, reviewStatus, sourceEventName: sourceEventName ?? undefined,
+    tags: strings(tags), explanation, english, reviewStatus, sourceEventName: sourceEventName ?? undefined,
     quizSelectable: reviewStatus === "published" && (origin !== "historical_reference" || quizEligible),
     ...(canWrite && origin === "zyx_original" ? { bankRevision: questionBankRevision(row) } : {}),
   };
@@ -88,7 +89,7 @@ function quizRow(row: TutorQuizWithAttribution, role: AssessmentReadScope["role"
   const timers = Object.fromEntries(Object.entries(object(rules.perQuestionTimers))
     .filter((entry): entry is [string, number] => typeof entry[1] === "number" && entry[1] > 0));
   return {
-    id: row.id, courseId: row.courseId, title: row.title, category: row.category,
+    id: row.id, courseId: row.courseId, title: row.title, titleEn: row.titleEn, category: row.category,
     creatorName: row.creatorName ?? "Sistem", revision: quizTemplateRevision(row.updatedAt),
     effectiveType: resolveEffectiveAssessmentType(row.category, row.selectionRules),
     visibility: row.visibility, status: row.status, manualStatus: row.manualStatus,
@@ -295,6 +296,8 @@ export const assessmentReadServices: AssessmentReadServices = {
       items.push({
         id: row.id, revision: 0, type: questionType, order: row.order,
         prompt: typeof fields.prompt === "string" ? fields.prompt : "", options: strings(fields.options),
+        explanation: typeof fields.explanation === "string" ? fields.explanation : undefined,
+        english: questionEnglishSchema.safeParse(fields.english).data,
         correctIndices: tryoutCorrectIndices(questionType, fields),
         acceptableAnswers: strings(fields.acceptableAnswers), acceptsFile: fields.acceptsFile === true, bankQuestionId,
       });
@@ -313,7 +316,7 @@ export const assessmentReadServices: AssessmentReadServices = {
         const settings = object(row.settings);
         const authoringRevision = canSaveDraft ? tryoutQuestionSetRevision(row, rowsByExam.get(row.id) ?? []) : undefined;
         return {
-          id: row.id, revision: 0, metadataRevision: tryoutMetadataRevision(row), title: row.title, status: row.status,
+          id: row.id, revision: 0, metadataRevision: tryoutMetadataRevision(row), title: row.title, titleEn: row.titleEn, status: row.status,
           authoringRevision, canDelete: canSaveDraft && !usedIds.has(row.id),
           questionSetRevision: row.status === "draft" && !usedIds.has(row.id) ? authoringRevision : undefined,
           timeLimitMinutes: number(settings.timeLimitMinutes, 90), maxAttempts: number(settings.maxAttempts, 2),

@@ -10,19 +10,29 @@ import {
 import { generateContentWithFallback } from "@/lib/gemini";
 import { USE_CASES } from "@/lib/ai-router";
 import { eq, and } from "drizzle-orm";
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { repairJsonString } from "./ko-utils";
+import { parseCompleteJson } from "@/lib/ai/complete-json";
+import { validStudyMarkdownTranslation } from "@/lib/study/presentation";
+import { validateKaTeXInString } from "@/lib/question-validator";
+
 
 // ==========================================
 // ZOD SCHEMAS FOR GEMINI VALIDATION
 // ==========================================
 
+const FLASHCARD_GENERATION_VERSION = "2.0";
+const flashcardText = z.string().trim().min(1).max(10_000);
+const flashcardExplanation = z.string().trim().min(1).max(20_000).optional();
+
 export const GeneratedFlashcardSchema = z.object({
-  koId: z.string(),
-  front: z.string().min(1),
-  back: z.string().min(1),
-  explanation: z.string().optional(),
+  koId: z.string().trim().min(1),
+  front: flashcardText,
+  back: flashcardText,
+  explanation: flashcardExplanation,
+  translations: z.object({
+    en: z.object({ front: flashcardText, back: flashcardText, explanation: flashcardExplanation }),
+  }),
   cardType: z.enum([
     "definition",
     "formula",
@@ -33,7 +43,22 @@ export const GeneratedFlashcardSchema = z.object({
     "engineering_application",
   ]),
   /** EIF E4: intrinsic recall difficulty 1 (easy) .. 5 (hard). Defaults from KO difficulty. */
-  recallDifficulty: z.coerce.number().int().min(1).max(5).optional(),
+  recallDifficulty: z.number().int().min(1).max(5).optional(),
+}).superRefine((card, context) => {
+  for (const field of ["front", "back", "explanation"] as const) {
+    const canonical = card[field];
+    const english = card.translations.en[field];
+    if (canonical === undefined && english === undefined) continue;
+    if (!canonical || !english || !validStudyMarkdownTranslation(canonical, english)) {
+      context.addIssue({ code: "custom", path: ["translations", "en", field], message: "Provide matching bilingual content with the same Markdown destinations" });
+      continue;
+    }
+    for (const text of [canonical, english]) {
+      for (const message of validateKaTeXInString(text)) {
+        context.addIssue({ code: "custom", path: [field], message });
+      }
+    }
+  }
 });
 
 /** EIF E4: prior recall difficulty seeded from a KO's authoring difficulty. */
@@ -43,8 +68,39 @@ export function difficultyPriorFromKO(koDifficulty: "easy" | "medium" | "hard" |
   return 3;
 }
 
-export const GeneratedFlashcardListSchema = z.array(GeneratedFlashcardSchema);
+export const GeneratedFlashcardListSchema = z.array(GeneratedFlashcardSchema).min(1);
 export type GeneratedFlashcard = z.infer<typeof GeneratedFlashcardSchema>;
+
+export const generatedFlashcardResponseSchema = {
+  type: "ARRAY",
+  items: {
+    type: "OBJECT",
+    properties: {
+      koId: { type: "STRING" },
+      front: { type: "STRING" },
+      back: { type: "STRING" },
+      explanation: { type: "STRING" },
+      translations: {
+        type: "OBJECT",
+        properties: {
+          en: {
+            type: "OBJECT",
+            properties: {
+              front: { type: "STRING" },
+              back: { type: "STRING" },
+              explanation: { type: "STRING" },
+            },
+            required: ["front", "back"],
+          },
+        },
+        required: ["en"],
+      },
+      cardType: { type: "STRING", enum: GeneratedFlashcardSchema.shape.cardType.options },
+      recallDifficulty: { type: "INTEGER", minimum: 1, maximum: 5 },
+    },
+    required: ["koId", "front", "back", "translations", "cardType"],
+  },
+};
 
 // ==========================================
 // GEMINI PROMPT BUILDER
@@ -88,16 +144,60 @@ Output a JSON array containing objects matching this schema:
     "koId": "[Exact KO ID associated with this content]",
     "front": "[Front side text prompt]",
     "back": "[Back side text answer containing details/formulas]",
-    "explanation": "[Optional hint or summary context]",
+    "explanation": "[Optional Indonesian hint or summary context]",
+    "translations": {
+      "en": { "front": "[English question]", "back": "[English answer]", "explanation": "[English hint, if included in Indonesian]" }
+    },
     "cardType": "[one of: definition, formula, parameter_recognition, derivation, cloze, misconception, engineering_application]",
     "recallDifficulty": "[integer 1..5: how hard this card is to recall, 1 trivial, 5 very hard]"
   }
 ]
 
 Format instructions:
+- Return 1 to 3 cards for each input KO. Keep each card focused on one recall target.
+- Write the top-level front, back and optional explanation in Indonesian. Write all translations.en text in English.
+- Use the same facts, numbers, formulas, units, and formatting in both languages. Supply the explanation in both languages or omit it from both.
 - Ensure all LaTeX expressions are centered or wrapped using standard delimiters ($ for inline, $$ for blocks).
 - Every card must link back to its correct input "koId".
 - Do not output markdown code fences (like \`\`\`json). Output raw, parseable JSON text only.`;
+}
+
+export function validateGeneratedFlashcardBatch(output: unknown, koIds: string[]): GeneratedFlashcard[] {
+  const cards = GeneratedFlashcardListSchema.parse(output);
+  const counts = new Map(koIds.map(id => [id, 0]));
+  for (const { koId } of cards) {
+    const count = counts.get(koId);
+    if (count === undefined) throw new Error("Flashcard references an out-of-batch Knowledge Object");
+    counts.set(koId, count + 1);
+  }
+  if ([...counts.values()].some(count => count < 1 || count > 3)) {
+    throw new Error("Flashcard batch must include 1 to 3 cards for every input Knowledge Object");
+  }
+  return cards;
+}
+
+export function buildMockGeneratedFlashcards(ko: Pick<typeof knowledgeObjects.$inferSelect, "id" | "type">): GeneratedFlashcard[] {
+  function card(cardType: GeneratedFlashcard["cardType"], front: string, back: string, frontEn: string, backEn: string): GeneratedFlashcard {
+    return { koId: ko.id, cardType, front, back, translations: { en: { front: frontEn, back: backEn } } };
+  }
+
+  switch (ko.type) {
+    case "definition":
+      return [
+        card("definition", "Apa yang dimaksud dengan massa jenis?", "Massa per satuan volume.", "What is density?", "Mass per unit volume."),
+        card("cloze", "Massa per satuan volume disebut ___.", "Massa jenis.", "Mass per unit volume is called ___.", "Density."),
+      ];
+    case "formula":
+      return [
+        card("formula", "Apa rumus massa jenis?", "$\\rho = \\frac{m}{V}$", "What is the formula for density?", "$\\rho = \\frac{m}{V}$"),
+        card("parameter_recognition", "Apa satuan SI untuk massa jenis?", "$\\mathrm{kg/m^3}$", "What is the SI unit of density?", "$\\mathrm{kg/m^3}$"),
+        card("derivation", "Bagaimana cara memperoleh massa dari massa jenis?", "Kalikan massa jenis dengan volume.", "How do you find mass from density?", "Multiply the density by the volume."),
+      ];
+    case "misconception":
+      return [card("misconception", "Apakah benda yang lebih berat selalu lebih rapat?", "Tidak. Massa jenis bergantung pada massa dan volume.", "Is a heavier object always denser?", "No. Density depends on both mass and volume.")];
+    default:
+      return [card("engineering_application", "Mengapa massa jenis penting saat memilih bahan rangka?", "Massa jenis menentukan massa komponen pada volume yang sama.", "Why does density matter when selecting a frame material?", "Density determines component mass at a given volume.")];
+  }
 }
 
 // ==========================================
@@ -150,113 +250,41 @@ export async function generateFlashcardsForChapter(chapterId: string, userId?: s
     throw new Error(`Source MTD not found: ${mtdId}`);
   }
 
-  // Compute generation hash
+  const mock = process.env.MOCK_GEMINI === "true";
   const activeKOsSorted = [...activeKOs].sort((a, b) => a.id.localeCompare(b.id));
-  const hashInput = activeKOsSorted.map(k => `${k.id}:${k.content}`).join("\n");
-  const crypto = await import("crypto");
-  const generationHash = crypto.createHash("sha256").update(hashInput).digest("hex");
+  const generationHash = createHash("sha256").update(JSON.stringify([
+    FLASHCARD_GENERATION_VERSION, mock, courseRecord.title, chapterRecord.title, mtdId, mtdRecord.version,
+    activeKOsSorted.map(({ id, title, conceptName, type, content, difficulty }) => [id, title, conceptName, type, content, difficulty]),
+  ])).digest("hex");
 
-  let cardsToInsert: GeneratedFlashcard[] = [];
-
-  // 4. Run Mock or Real Gemini Generator
-  if (process.env.MOCK_GEMINI === "true") {
-    console.log(`[Mock Flashcards] Compiling cards for Chapter: ${chapterRecord.title}`);
-    activeKOs.forEach(ko => {
-      if (ko.type === "definition") {
-        cardsToInsert.push({
-          koId: ko.id,
-          front: `Explain the physical concept of: ${ko.title}.`,
-          back: ko.content,
-          cardType: "definition",
-        });
-        cardsToInsert.push({
-          koId: ko.id,
-          front: `What is the key term matching: ${ko.title}?`,
-          back: `The term is [[${ko.conceptName}]].`,
-          cardType: "cloze",
-        });
-      } else if (ko.type === "formula") {
-        cardsToInsert.push({
-          koId: ko.id,
-          front: `State the mathematical equation for: ${ko.title}.`,
-          back: `$$\\rho = \\frac{m}{V}$$`,
-          cardType: "formula",
-        });
-        cardsToInsert.push({
-          koId: ko.id,
-          front: `Identify the variable symbol \\rho in the context of ${ko.title}.`,
-          back: `Name: Density, Unit: kg/m^3`,
-          cardType: "parameter_recognition",
-        });
-        cardsToInsert.push({
-          koId: ko.id,
-          front: `Show derivation stages for ${ko.title}.`,
-          back: `Algebraic integration from base units.`,
-          cardType: "derivation",
-        });
-      } else if (ko.type === "misconception") {
-        cardsToInsert.push({
-          koId: ko.id,
-          front: `Confront the common error regarding: ${ko.title}.`,
-          back: ko.content,
-          cardType: "misconception",
-        });
-      } else {
-        cardsToInsert.push({
-          koId: ko.id,
-          front: `State application cases for ${ko.title}.`,
-          back: `Mechanical turbine shaft control loop systems.`,
-          cardType: "engineering_application",
-        });
-      }
-    });
-  } else {
-    console.log(`[AI Flashcards] Extracting cards from ${activeKOs.length} KOs...`);
-    const prompt = buildFlashcardPrompt(courseRecord.title, chapterRecord.title, activeKOs);
-    const { response } = await generateContentWithFallback({
-      userId,
-      useCase: USE_CASES.FLASHCARD_GEN,
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: "ARRAY",
-          items: {
-            type: "OBJECT",
-            properties: {
-              koId: { type: "STRING" },
-              front: { type: "STRING" },
-              back: { type: "STRING" },
-              cardType: { type: "STRING", enum: GeneratedFlashcardSchema.shape.cardType.options },
-              explanation: { type: "STRING" },
-              recallDifficulty: { type: "INTEGER", minimum: 1, maximum: 5 },
-            },
-            required: ["koId", "front", "back", "cardType"],
-          },
+  // Validate each complete batch before opening the set replacement transaction.
+  const cardsToInsert: GeneratedFlashcard[] = [];
+  const batchSize = 4;
+  for (let offset = 0; offset < activeKOsSorted.length; offset += batchSize) {
+    const batch = activeKOsSorted.slice(offset, offset + batchSize);
+    let output: unknown;
+    if (mock) {
+      output = batch.flatMap(buildMockGeneratedFlashcards);
+    } else {
+      const { response } = await generateContentWithFallback({
+        userId,
+        useCase: USE_CASES.FLASHCARD_GEN,
+        contents: buildFlashcardPrompt(courseRecord.title, chapterRecord.title, batch),
+        config: {
+          responseMimeType: "application/json",
+          responseSchema: generatedFlashcardResponseSchema,
+          maxOutputTokens: 4096,
         },
-      },
-    });
-
-    const outputText = response.text || "";
-    if (!outputText.trim()) {
-      throw new Error("Gemini returned empty flashcard pool.");
+      });
+      output = parseCompleteJson(response);
     }
-
-    // Clean potential markdown enclosing fences
-    const cleanJSONText = repairJsonString(outputText);
-    const parsedJSON = JSON.parse(cleanJSONText);
-    
-    // Explicit Zod schema validation before database insertion
-    const validation = GeneratedFlashcardListSchema.safeParse(parsedJSON);
-    if (!validation.success) {
-      throw new Error(`Gemini flashcards failed schema checks: ${validation.error.message}`);
-    }
-
-    cardsToInsert = validation.data;
+    cardsToInsert.push(...validateGeneratedFlashcardBatch(output, batch.map(({ id }) => id)));
   }
 
   // 5. Commit to database
   return await db.transaction(async tx => {
+    await tx.select({ id: chapters.id }).from(chapters).where(eq(chapters.id, chapterId)).for("update");
+
     // Find or create flashcard set
     const [existingSet] = await tx
       .select()
@@ -271,6 +299,8 @@ export async function generateFlashcardsForChapter(chapterId: string, userId?: s
         .set({
           isStale: false,
           generationHash,
+          sourceMtdId: mtdId,
+          sourceMtdVersion: mtdRecord.version,
           updatedAt: new Date(),
         })
         .where(eq(flashcardSets.id, setId));
@@ -284,13 +314,17 @@ export async function generateFlashcardsForChapter(chapterId: string, userId?: s
         sourceMtdVersion: mtdRecord.version,
         isStale: false,
         generationHash,
-        title: `Flashcards: ${chapterRecord.title}`,
+        title: `Kartu belajar: ${chapterRecord.title}`,
+        translations: {
+          en: { title: `Flashcards: ${chapterRecord.translations?.en.title ?? chapterRecord.title}` },
+        },
         status: "draft",
       });
     }
 
-    // Purge prior AI generated flashcards for this set in one shot
-    await tx.delete(flashcards).where(eq(flashcards.setId, setId));
+    // Retire superseded cards so existing study history keeps its original references.
+    await tx.update(flashcards).set({ status: "retired" })
+      .where(and(eq(flashcards.setId, setId), eq(flashcards.status, "active")));
 
     // E4: map koId -> authoring difficulty for the recall-difficulty prior.
     const koDifficulty = new Map(activeKOs.map((k) => [k.id, k.difficulty]));
@@ -308,6 +342,7 @@ export async function generateFlashcardsForChapter(chapterId: string, userId?: s
         front: card.front,
         back: card.back,
         explanation: card.explanation,
+        translations: card.translations,
         status: "active",
         metadata: { cardType: card.cardType, recallDifficulty },
       });

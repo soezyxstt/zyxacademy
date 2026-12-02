@@ -6,12 +6,9 @@ import { PageHeader } from "@/components/page-header";
 import { ApplicationPage } from "@/components/application-page";
 import { pageTitle } from "@/lib/site";
 import { getTranslations } from "@/lib/i18n/server";
-import { TranslatedText } from "@/components/i18n/translated-text";
 import { requireTutorCourseAccess } from "@/lib/auth/request-cache";
 import { TutorLiveConsole } from "@/components/tutor/tutor-live-console";
-import { db } from "@/db";
-import { courses, mataKuliah } from "@/db/schema";
-import { inArray } from "drizzle-orm";
+import { getCourse } from "@/lib/course-utils";
 
 type Props = { params: Promise<{ courseId: string }> };
 
@@ -42,42 +39,20 @@ export default async function TutorLivePage({ params }: Props) {
     throw error;
   }
 
-  // Fetch course title
-  const courseIdsToCheck = [access.courseId, access.legacyCourseId, courseId].filter(
-    (id): id is string => typeof id === "string" && id.trim().length > 0,
-  );
-
-  let courseTitle = "Mata Kuliah";
-
-  const mkRows = await db
-    .select({ title: mataKuliah.title })
-    .from(mataKuliah)
-    .where(inArray(mataKuliah.id, courseIdsToCheck))
-    .limit(1);
-
-  if (mkRows.length > 0) {
-    courseTitle = mkRows[0].title;
-  } else {
-    const legacyRows = await db
-      .select({ title: courses.title })
-      .from(courses)
-      .where(inArray(courses.id, courseIdsToCheck))
-      .limit(1);
-
-    if (legacyRows.length > 0) {
-      courseTitle = legacyRows[0].title;
-    }
-  }
+  const [course, t] = await Promise.all([
+    getCourse(access.courseId ?? courseId),
+    getTranslations("tutor.routeTitles"),
+  ]);
 
   return (
     <ApplicationPage>
       <PageHeader
-        title={<><TranslatedText namespace="tutor" messageKey="routeTitles.liveQuiz" />: {courseTitle}</>}
+        title={course ? t("courseLiveQuiz", { course: course.title }) : t("liveQuiz")}
         backHref={`/tutor/${courseId}`}
-        backLabel={<TranslatedText namespace="tutor" messageKey="routeTitles.overview" />}
+        backLabel={t("overview")}
       />
 
-      <TutorLiveConsole courseId={courseId} courseTitle={courseTitle} />
+      <TutorLiveConsole courseId={courseId} courseTitle={course?.title} />
     </ApplicationPage>
   );
 }

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { ClipboardList } from "lucide-react";
 import { createMetadata } from "@/lib/site";
-import { getTranslations } from "@/lib/i18n/server";
+import { getAppLocale, getTranslations } from "@/lib/i18n/server";
+import { localizedAssessmentTitle } from "@/lib/asesmen/english";
 import { TranslatedText } from "@/components/i18n/translated-text";
 import { PKA_COURSE_ID } from "@/lib/pka-config";
 import { requirePkaSession } from "@/lib/pka-enrollment";
@@ -21,7 +22,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function PkaSimulasiPage() {
   const userId = await requirePkaSession("/courses/tutorial-pka/simulasi");
-  const hasFullContentAccess = await checkFullCourseContentAccess(PKA_COURSE_ID);
+  const [hasFullContentAccess, locale] = await Promise.all([
+    checkFullCourseContentAccess(PKA_COURSE_ID),
+    getAppLocale(),
+  ]);
 
   // Retrieve published simulation templates for Tutorial PKA
   const templates = await db
@@ -52,7 +56,10 @@ export default async function PkaSimulasiPage() {
         <QuizListClient
           courseId={PKA_COURSE_ID}
           hasFullContentAccess={hasFullContentAccess}
-          templates={templates}
+          templates={templates.map(({ titleEn, ...template }) => ({
+            ...template,
+            title: localizedAssessmentTitle(template.title, titleEn, locale),
+          }))}
           attempts={attempts.map(({ id, templateId, status, score }) => ({ id, templateId, status, score }))}
         />
       </Reveal>

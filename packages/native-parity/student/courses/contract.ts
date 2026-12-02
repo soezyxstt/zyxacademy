@@ -150,6 +150,7 @@ export type MaterialDetailData = {
     nativePdf?: true;
     /** Present only when the signed reader may export this PDF under the current download policy. */
     canDownloadPdf?: true;
+    pdfLanguage?: "en";
   };
 };
 

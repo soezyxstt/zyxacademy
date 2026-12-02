@@ -20,7 +20,9 @@ import {
   relasiIde,
   studentConceptMastery,
 } from "@/db/schema";
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
+import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locale";
+import { studyText } from "@/lib/study/presentation";
 import { resolveStudentCourse } from "@/lib/student/course-catalog";
 
 export interface ConceptRef {
@@ -62,12 +64,14 @@ export async function getConceptExplorerData(
   courseId: string,
   slug: string,
   studentId?: string,
+  locale: Locale = DEFAULT_LOCALE,
 ): Promise<ConceptExplorerData | null> {
   const [conceptRow] = await db
     .select({ id: concepts.id, canonicalSlug: concepts.canonicalSlug, displayName: conceptLocalizations.displayName })
     .from(concepts)
     .innerJoin(conceptLocalizations, eq(conceptLocalizations.conceptId, concepts.id))
     .where(eq(concepts.canonicalSlug, slug))
+    .orderBy(sql`case when ${conceptLocalizations.lang} = ${locale} then 0 when ${conceptLocalizations.lang} = ${DEFAULT_LOCALE} then 1 else 2 end`, asc(conceptLocalizations.lang))
     .limit(1);
 
   if (!conceptRow) return null;
@@ -79,6 +83,7 @@ export async function getConceptExplorerData(
           id: ide.id,
           title: ide.canonicalStatement,
           content: ide.conciseExplanation,
+          translations: ide.translations,
           latex: ide.latex,
           type: ide.knowledgeKind,
         })
@@ -113,13 +118,14 @@ export async function getConceptExplorerData(
           .select({
             id: ide.id,
             name: ide.canonicalStatement,
+            translations: ide.translations,
             slug: concepts.canonicalSlug,
           })
           .from(ide)
           .innerJoin(concepts, eq(ide.conceptId, concepts.id))
           .where(and(inArray(ide.id, otherIds), eq(ide.status, "published")))
       : [];
-    const otherById = new Map(otherIdeas.map((item) => [item.id, item]));
+    const otherById = new Map(otherIdeas.map((item) => [item.id, { ...item, name: studyText(locale, item.name, item.translations, "canonicalStatement") }]));
     const prerequisites: ConceptRef[] = [];
     const unlocks: ConceptRef[] = [];
     const related: ConceptRef[] = [];
@@ -152,10 +158,11 @@ export async function getConceptExplorerData(
     for (const item of canonicalIdeas) {
       const type = typeMap[item.type] ?? "concept_overview";
       const list = kosByType[type] ?? [];
+      const content = studyText(locale, item.content, item.translations, "conciseExplanation");
       list.push({
         id: item.id,
-        title: item.title,
-        content: item.latex ? `${item.content}\n\n$$${item.latex}$$` : item.content,
+        title: studyText(locale, item.title, item.translations, "canonicalStatement"),
+        content: item.latex ? `${content}\n\n$$${item.latex}$$` : content,
       });
       kosByType[type] = list;
     }

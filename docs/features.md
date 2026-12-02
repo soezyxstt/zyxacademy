@@ -43,6 +43,10 @@ This catalog documents the active user-facing and operational capabilities of Zy
 - **Videos**: Course video playlists powered by Vidstack player, streaming via short-lived presigned storage URLs for optimized playback and proxy efficiency.
 - **Offline reader**: Android and desktop open the normal app automatically after the startup probe succeeds. Offline recovery opens to saved Article/Diktat readings, with course lists, video links, achievement definitions and storage under library management. Sync checks versions and access in the background. Readers stay open when connectivity returns. The library and reader show a single muted Offline label when disconnected. Online Article and Diktat readings can be saved automatically from the second distinct visit. The offline library manages explicit downloads and pins. Saved packages include required images and local math assets, with per-account limits and pinned downloads. Admins control schedules, access limits and targeted refresh at `/admin/ops/offline`. The [offline data contract](operations/offline-data-sync.md) defines version checks, missed-event recovery and the physical limit of revoking access on an offline device. These changes ship in the native installer; a web merge alone does not update an installed app.
 
+English mode uses authored translations of course and chapter metadata and published Articles, web Diktats, solution collections and flashcards. Omitted text falls back to Indonesian. Admins can add English to existing records in the document and flashcard workspaces and course settings or chapter editor. Structured product revisions follow the [bundle translation workflow](bundle/product-bundle-translations.md). Previous reading links resolve to the current released edition when the revision chain and course access both match.
+
+English mode uses the separately verified English PDF for structured Diktats when available. Legacy and uploaded PDFs retain their published bytes.
+
 ### Flashcards, Mastery, and Study Paths
 - **SM-2 Flashcards**: Idea-linked spaced-repetition flashcards with flip, grade (1 to 4), due queues, and mastery-based suppression.
 - **Chapter Mastery & Study Path**: Per-Idea mastery tracking, concept explorer (`/courses/[id]/concept/[slug]`), chapter-level mastery browsing, topic feedback, and adaptive study paths.
@@ -56,11 +60,12 @@ This catalog documents the active user-facing and operational capabilities of Zy
 ## 3. Assessments, Quizzes, Tryouts, and Live Classroom
 
 ### Quizzes and Tryouts
+- **English assessment text**: Authors can add an English title to a quiz or tryout and translate question prompts, option labels, and explanations on the existing records. Admins can translate historical references without modifying the source text or answer key. Learner web and mobile assessment views display English when available and use Indonesian for missing fields. New attempts retain the language fields in their question snapshots. Existing snapshots remain usable with their stored text.
 - **Automatic Zyra review (web)**: After submission the owner opens the exact attempt. A visual breakdown uses already-released item results, links to relevant questions, and presents a local next step immediately. Written responses and attachments remain under tutor assessment; before quiz discussion release only the receipt appears. The optional generated teaching strategy uses a reusable language-only prompt. No student, question, answer, score, or attachment data is sent for this card. The existing full quiz diagnosis remains separately release-gated.
 
 - **Reservation and timing**: Quiz attempts reserve canonical items at start. Untimed quizzes (`timeLimitSeconds: null`) omit countdown timers and expiry effects.
 - **Timeout and late submission invariant**: POST `/api/quiz/attempts/[id]` accepts timeout and late submissions and caps the recorded duration at `timeLimitSeconds` when configured, preventing zombie attempts. Drafts are preserved on failed submission and cleared only after server acknowledgement.
-- **Answer safety**: Active attempt GET endpoints redact `correct_indices` and stored explanations until submission.
+- **Answer safety**: Active attempts withhold answer keys and explanations. Completed quiz attempts release them according to the template's discussion policy.
 - **Provenance and grading**: Canonical Idea-linked questions record per-Idea mastery evidence; legacy unprovenanced snapshots remain gradeable without attributing Idea evidence. Essays support manual tutor grading.
 - **Tryouts**: Multi-chapter timed exams with recovery for interrupted submissions and detailed post-submission summaries.
 - **Taking an assessment**: An active quiz or tryout keeps the question controls and timer available without showing the student sidebar, bottom navigation, or helper overlays. Navigating to a result or leaving the attempt restores the normal layout. This does not lock operating-system or browser tabs.
@@ -68,10 +73,12 @@ This catalog documents the active user-facing and operational capabilities of Zy
 - **Tryout essay attachments**: An essay can opt in to PDF, PNG, JPEG, or WebP answers through the modular assessment MCP question configuration, using `acceptsFile: true`. Omission preserves the current value. The checkbox is for tryout essays, not quiz items.
 
 ### Live Classroom (`FEATURE_LIVE`)
-- Real-time host and student quiz sessions (`/courses/[id]/live`, `/courses/[id]/live/host`) powered by `workers/realtime` with durable live answers.
+- Real-time quiz sessions powered by `workers/realtime` with durable live answers. Students join at `/courses/[id]/live`. Tutors host at `/tutor/[courseId]/live` on the web and `/courses/[id]/live/host` in Expo.
+- The signed Live Classroom connection carries the participant's interface language. Each participant receives the corresponding question text with Indonesian fallback, using the same option positions, deadline and grading. Existing connections and stored questions without language data use Indonesian.
 
 ### Tutorial PKA (`FEATURE_PKA`)
 - Free multi-stage PKA simulation campaign (`/courses/tutorial-pka`), registration, schedules, announcements, and progress reports.
+- Completed stages show the score and pass status. The quiz template's discussion policy determines when solutions appear.
 
 ## 4. Zyra AI Tutor and Operations
 
@@ -112,6 +119,7 @@ This catalog documents the active user-facing and operational capabilities of Zy
 ### Admin Surface (`/admin`)
 - **Hybrid domain-grouped sidebar**: Home, Academic & Content (Courses, Materials, Bundles, Schedules, Tutorial PKA, Discussions), Evaluation (Question Bank, Quizzes, Quiz Insights, Distractors, Generation Jobs, Leaderboard), Tools & Communications (Form Studio, Meet, Media Library, Blog, Short Links, Important Links, Pricing & Discounts, Notifications), Users & Access (Users, Groups, Tokens), and System & Ops (Ops Monitor, Models, Analytics, API Keys, Feature Flags, Feature Usage, Web Analytics, Tutor Activity, Admin Docs).
 - **Form Studio (`/admin/forms`)**: Revamped Google Forms style builder with less-cards layout, per-question or per-section publication, upload size labels, submission confirmation, and Google Sheets export with attachment URLs.
+- **Authored translations**: Admins can add English to an existing blog article, Form Studio form, curated public link, or PKA announcement on web and Expo. Missing English fields use the original text. Localized form labels keep the stored response keys and values. PKA board text follows the learner locale. New push, inbox, and email deliveries use the recipient locale.
 - **Pricing & Discounts (`/admin/pricing`)**: Admin-managed platform and tutorial discount schedules backed by singleton `pricing_settings`.
 - **Course Access Categories**: Admin-managed free/paid course access categories and scheduled free access windows.
 - **Expo course intake**: Admin Documents accepts one or several PDFs for an active course with a compatible PDF catalog. Admins choose how to handle checksum matches and link each PDF to course chapters. Private Review accepts Idea and Product ZIPs for the selected course and presents a validation preview before staging. Staged bundles open in the existing review workspace.
@@ -127,6 +135,7 @@ This catalog documents the active user-facing and operational capabilities of Zy
 ## 7. Public Marketing and Interactive Demo
 
 - Marketing routes (`/`, `/about`, `/plans`, `/blog`, `/testimonial`, `/tautan`, `/privacy`, `/terms`, `/f/[slug]`, `/meet/[slug]`).
+- Plan subject labels and the prepared WhatsApp message use the selected language. Both languages use the same subject selections, price calculation, and eligibility.
 - **Interactive Public Demo (`/demo`)**: Reuses the exact student shell, course catalog, dashboard, articles, read-only diktats, flashcards, quizzes, tryout, calendar, groups, achievements, leaderboard, and scripted Zyra with first-chapter Free policy and browser-persistent fictional state. See [operations/public-demo-seeding.md](operations/public-demo-seeding.md).
 
 ### Opening the installed Android app from the browser

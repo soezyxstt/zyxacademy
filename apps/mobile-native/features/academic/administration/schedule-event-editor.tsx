@@ -6,8 +6,9 @@ import type { AcademicTransport } from "../client";
 import { createCourseCommandTarget } from "../courses/write-client";
 import { useCourseWrite } from "../courses/live-write";
 import { Action, CourseDialog, Field, Ink, layout, Picker, splitDateTime, TimeFields } from "./ui";
+import { type AcademicCopy, useAcademicCopy } from "../locale";
 
-const types = { official_exam: "Ujian resmi", tryout: "Tryout", quiz: "Kuis", general: "Umum" };
+const types = (localize: AcademicCopy) => ({ official_exam: localize("Ujian resmi", "Official exam"), tryout: "Tryout", quiz: localize("Kuis", "Quiz"), general: localize("Umum", "General") });
 const targets = new WeakMap<AcademicTransport, ReturnType<typeof createCourseCommandTarget<AcademicEventCommand>>>();
 const blank: AcademicEventFields = { type: "official_exam", title: "", courseId: null, description: null,
   startDate: "", endDate: null, location: null };
@@ -23,6 +24,7 @@ export function ScheduleEventEditor({ row, courses, transport, send, close, relo
   row?: LiveRow; courses: { id: string; label: string }[]; transport: AcademicTransport; send: NonNullable<AcademicTransport["command"]>;
   close(): void; reload(): void;
 }) {
+  const localize = useAcademicCopy();
   let factory = targets.get(transport);
   if (!factory) {
     factory = createCourseCommandTarget<AcademicEventCommand>(send.bind(transport), undefined, "/api/native/academic-administration/schedule-events");
@@ -53,30 +55,30 @@ export function ScheduleEventEditor({ row, courses, transport, send, close, relo
       : { action: "create", fields: data });
   }
   const retry = Boolean(previous);
-  return <CourseDialog title={retry ? "Periksa perubahan agenda" : deleting ? "Hapus agenda?" : row ? "Edit agenda" : "Buat agenda"} onClose={close} dismissDisabled={write.busy}>
-    {retry ? <Ink>{previous?.action === "delete" ? "Penghapusan agenda" : source.title}</Ink> : deleting ? <Ink>{row?.title}</Ink> : <>
-      <Field label="Judul" value={fields.title} onChangeText={title => setFields({ ...fields, title })} maxLength={500} />
-      <Picker label="Jenis" selected={fields.type} options={academicEventTypes.map(id => ({ id, label: types[id] }))}
+  return <CourseDialog title={retry ? localize("Periksa perubahan agenda", "Check event changes") : deleting ? localize("Hapus agenda?", "Delete event?") : row ? localize("Edit agenda", "Edit event") : localize("Buat agenda", "Create event")} onClose={close} dismissDisabled={write.busy}>
+    {retry ? <Ink>{previous?.action === "delete" ? localize("Penghapusan agenda", "Event deletion") : source.title}</Ink> : deleting ? <Ink>{row?.title}</Ink> : <>
+      <Field label={localize("Judul", "Title")} value={fields.title} onChangeText={title => setFields({ ...fields, title })} maxLength={500} />
+      <Picker label={localize("Jenis", "Type")} selected={fields.type} options={academicEventTypes.map(id => ({ id, label: types(localize)[id] }))}
         onSelect={id => setFields({ ...fields, type: academicEventTypes.find(type => type === id) ?? fields.type })} />
-      <Picker label="Mata kuliah" selected={fields.courseId ?? ""} options={[{ id: "", label: "Semua mata kuliah" }, ...courses]}
+      <Picker label={localize("Mata kuliah", "Course")} selected={fields.courseId ?? ""} options={[{ id: "", label: localize("Semua mata kuliah", "All courses") }, ...courses]}
         onSelect={id => setFields({ ...fields, courseId: id || null })} />
-      <TimeFields label="mulai" {...start} setDate={date => setStart({ ...start, date })} setTime={time => setStart({ ...start, time })} />
-      <TimeFields label="selesai (opsional)" {...end} setDate={date => setEnd({ ...end, date })} setTime={time => setEnd({ ...end, time })} />
-      <Field label="Lokasi" value={fields.location ?? ""} onChangeText={location => setFields({ ...fields, location: location || null })} maxLength={1000} />
-      <Field label="Keterangan" value={fields.description ?? ""} onChangeText={description => setFields({ ...fields, description: description || null })} maxLength={20000} multiline />
+      <TimeFields label={localize("mulai", "start")} {...start} setDate={date => setStart({ ...start, date })} setTime={time => setStart({ ...start, time })} />
+      <TimeFields label={localize("selesai (opsional)", "end (optional)")} {...end} setDate={date => setEnd({ ...end, date })} setTime={time => setEnd({ ...end, time })} />
+      <Field label={localize("Lokasi", "Location")} value={fields.location ?? ""} onChangeText={location => setFields({ ...fields, location: location || null })} maxLength={1000} />
+      <Field label={localize("Keterangan", "Legend")} value={fields.description ?? ""} onChangeText={description => setFields({ ...fields, description: description || null })} maxLength={20000} multiline />
     </>}
-    {write.status === "retry" ? <Ink>Hasil perubahan belum diketahui.</Ink> : null}
-    {write.stale ? <Ink>Data agenda telah berubah. Muat ulang untuk melihat perubahan.</Ink> : null}
-    {write.status === "denied" ? <Ink tone="error">Akses Admin diperlukan.</Ink> : null}
-    {write.status === "invalid" ? <Ink tone="error">Periksa judul, mata kuliah dan rentang waktu.</Ink> : null}
+    {write.status === "retry" ? <Ink>{localize("Hasil perubahan belum diketahui.", "Changes have yet to be confirmed.")}</Ink> : null}
+    {write.stale ? <Ink>{localize("Data agenda telah berubah. Muat ulang untuk melihat perubahan.", "The event has changed. Reload to see the changes.")}</Ink> : null}
+    {write.status === "denied" ? <Ink tone="error">{localize("Akses Admin diperlukan.", "Admin access is required.")}</Ink> : null}
+    {write.status === "invalid" ? <Ink tone="error">{localize("Periksa judul, mata kuliah dan rentang waktu.", "Check the title, course and time range.")}</Ink> : null}
     <View style={layout.row}>
-      <Action label="Tutup" onPress={close} disabled={write.busy} />
-      {write.stale || write.status === "denied" ? <Action label="Muat ulang" onPress={reload} />
-        : write.status === "retry" ? <Action label="Coba lagi" onPress={write.retry} />
-        : deleting && row?.academicEvent ? <Action label="Hapus agenda" variation="destructive" disabled={!write.editable}
+      <Action label={localize("Tutup", "Close")} onPress={close} disabled={write.busy} />
+      {write.stale || write.status === "denied" ? <Action label={localize("Muat ulang", "Reload")} onPress={reload} />
+        : write.status === "retry" ? <Action label={localize("Coba lagi", "Try again")} onPress={write.retry} />
+        : deleting && row?.academicEvent ? <Action label={localize("Hapus agenda", "Delete event")} variation="destructive" disabled={!write.editable}
           onPress={() => write.submit({ action: "delete", id: row.id, expectedRevision: row.academicEvent!.revision, confirmed: true })} />
-        : <Action label="Simpan" variation="default" onPress={save} disabled={!write.editable || !valid} />}
-      {row?.academicEvent && !deleting && write.editable ? <Action label="Hapus" onPress={() => setDeleting(true)} /> : null}
+        : <Action label={localize("Simpan", "Save")} variation="default" onPress={save} disabled={!write.editable || !valid} />}
+      {row?.academicEvent && !deleting && write.editable ? <Action label={localize("Hapus", "Delete")} onPress={() => setDeleting(true)} /> : null}
     </View>
   </CourseDialog>;
 }

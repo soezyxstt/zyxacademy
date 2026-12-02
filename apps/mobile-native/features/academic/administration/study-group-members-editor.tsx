@@ -5,6 +5,7 @@ import type { StudyGroupMemberEdit, StudyGroupPerson } from "../../../../../pack
 import type { AcademicTransport } from "../client";
 import { readStudyGroupMembers, writeStudyGroupMember } from "./study-group-members-client";
 import { Action, CourseDialog, Ink, SearchBox, layout } from "./ui";
+import { useAcademicCopy } from "../locale";
 
 type Pending = { draft: StudyGroupMemberEdit; requestId: string };
 type ReadResult = Awaited<ReturnType<typeof readStudyGroupMembers>>;
@@ -13,6 +14,7 @@ const pendingEdits = new WeakMap<AcademicTransport, Map<string, Pending>>();
 export function StudyGroupMembersEditor({ id, transport, close, denied, saved }: {
   id: string; transport: AcademicTransport; close(): void; denied(): void; saved(): void;
 }) {
+  const localize = useAcademicCopy();
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
@@ -73,11 +75,11 @@ export function StudyGroupMembersEditor({ id, transport, close, denied, saved }:
       setConfirmation(undefined);
       if (result === "denied") { denied(); return; }
       if (result === "saved") {
-        setMessage(command.draft.action === "add" ? "Anggota ditambahkan." : "Anggota dikeluarkan.");
+        setMessage(command.draft.action === "add" ? localize("Anggota ditambahkan.", "Member added.") : localize("Anggota dikeluarkan.", "Member removed."));
         setPage(1);
         saved();
       } else {
-        setMessage(result === "stale" ? "Data kelompok berubah. Tinjau daftar terbaru sebelum mencoba lagi." : "Perubahan anggota tidak dapat dilakukan.");
+        setMessage(result === "stale" ? localize("Data kelompok berubah. Tinjau daftar terbaru sebelum mencoba lagi.", "The group has changed. Review the latest list before trying again.") : localize("Perubahan anggota tidak dapat dilakukan.", "Could not change group membership."));
       }
       bump((value) => value + 1);
     } catch {
@@ -93,45 +95,45 @@ export function StudyGroupMembersEditor({ id, transport, close, denied, saved }:
     }
   }
 
-  return <CourseDialog title={selectedPerson ? removing ? "Keluarkan anggota" : "Tambah anggota" : "Anggota kelompok"} onClose={close} dismissDisabled={busy}>
+  return <CourseDialog title={selectedPerson ? removing ? localize("Keluarkan anggota", "Remove member") : localize("Tambah anggota", "Add member") : localize("Anggota kelompok", "Group members")} onClose={close} dismissDisabled={busy}>
     {data?.name ? <Ink kind="strong">{data.name}</Ink> : null}
     {selected && selectedPerson ? <>
       <Ink kind="strong">{selectedPerson.name}</Ink><Ink>{selectedPerson.email}</Ink>
-      {removing ? <Ink>Akses kursus mengikuti masa berlaku yang tersimpan.</Ink> : <Ink>Akses baru mengikuti masa berlaku kelompok.</Ink>}
-      {pending && !busy ? <View accessibilityLiveRegion="polite"><Ink>Hasil perubahan belum diketahui.</Ink></View> : null}
+      {removing ? <Ink>{localize("Akses kursus mengikuti masa berlaku yang tersimpan.", "Course access follows the saved expiry date.")}</Ink> : <Ink>{localize("Akses baru mengikuti masa berlaku kelompok.", "New access follows the group expiry date.")}</Ink>}
+      {pending && !busy ? <View accessibilityLiveRegion="polite"><Ink>{localize("Hasil perubahan belum diketahui.", "Changes have yet to be confirmed.")}</Ink></View> : null}
       <View style={layout.row}>
-        <Action label={pending ? "Tutup" : "Batal"} onPress={pending ? close : () => setConfirmation(undefined)} disabled={busy} />
-        <Action label={busy ? "Menyimpan…" : pending ? "Periksa dengan percobaan ulang" : removing ? "Keluarkan" : "Tambahkan"}
+        <Action label={pending ? localize("Tutup", "Close") : localize("Batal", "Cancel")} onPress={pending ? close : () => setConfirmation(undefined)} disabled={busy} />
+        <Action label={busy ? localize("Menyimpan…", "Saving…") : pending ? localize("Periksa dengan percobaan ulang", "Retry to check status") : removing ? localize("Keluarkan", "Sign out") : localize("Tambahkan", "Add")}
           variation={removing ? "destructive" : "default"} disabled={busy} onPress={() => void submit(selected)} />
       </View>
     </> : <>
       {message ? <View accessibilityLiveRegion="polite"><Ink>{message}</Ink></View> : null}
-      {!current ? <Ink>Memuat anggota…</Ink> : null}
-      {current?.status === "error" ? <View style={layout.row}><Ink>Daftar anggota gagal dimuat.</Ink><Action label="Muat ulang anggota" onPress={() => bump((value) => value + 1)} /></View> : null}
-      {current?.status === "missing" ? <Ink>Kelompok tidak ditemukan.</Ink> : null}
-      {current?.status === "denied" ? <Ink>Akses admin diperlukan.</Ink> : null}
+      {!current ? <Ink>{localize("Memuat anggota…", "Loading members…")}</Ink> : null}
+      {current?.status === "error" ? <View style={layout.row}><Ink>{localize("Daftar anggota gagal dimuat.", "Could not load members.")}</Ink><Action label={localize("Muat ulang anggota", "Reload members")} onPress={() => bump((value) => value + 1)} /></View> : null}
+      {current?.status === "missing" ? <Ink>{localize("Kelompok tidak ditemukan.", "Group not found.")}</Ink> : null}
+      {current?.status === "denied" ? <Ink>{localize("Akses admin diperlukan.", "Admin access is required.")}</Ink> : null}
       {data && pending ? <View style={layout.row}>
-        <Ink>Target percobaan ulang tidak tersedia.</Ink>
-        <Action label="Kembali ke daftar" onPress={() => { pendingEdits.get(transport)?.delete(id); setPending(undefined); }} />
+        <Ink>{localize("Target percobaan ulang tidak tersedia.", "The retry target is unavailable.")}</Ink>
+        <Action label={localize("Kembali ke daftar", "Back to list")} onPress={() => { pendingEdits.get(transport)?.delete(id); setPending(undefined); }} />
       </View> : null}
       {data && !pending ? <>
         {data.canAdd ? <View style={layout.row}>
-          <View style={layout.flex}><SearchBox label="Nama atau email" value={query} onChange={setQuery} /></View>
-          <Action label="Cari peserta" disabled={query.trim().length < 2} onPress={() => setSearch(query.trim())} />
+          <View style={layout.flex}><SearchBox label={localize("Nama atau email", "Name or email")} value={query} onChange={setQuery} /></View>
+          <Action label={localize("Cari peserta", "Search participants")} disabled={query.trim().length < 2} onPress={() => setSearch(query.trim())} />
         </View> : null}
         {search && data.canAdd ? <>
           {data.candidates.length ? data.candidates.map((person) => <View key={person.id} style={layout.row}>
             <View style={layout.flex}><Ink kind="strong">{person.name}</Ink><Ink kind="meta">{person.email}</Ink></View>
-            <Action label="Tambah" onPress={() => select(person, "add")} />
-          </View>) : <Ink>Peserta tidak ditemukan.</Ink>}
+            <Action label={localize("Tambah", "Add")} onPress={() => select(person, "add")} />
+          </View>) : <Ink>{localize("Peserta tidak ditemukan.", "No participants found.")}</Ink>}
         </> : null}
         {data.members.length ? data.members.map((person) => <View key={person.membershipId} style={layout.row}>
-          <View style={layout.flex}><Ink kind="strong">{person.name}</Ink><Ink kind="meta">{person.email}</Ink>{person.role === "leader" ? <Ink kind="meta">Ketua</Ink> : null}</View>
-          <Action label="Keluarkan" onPress={() => select(person, "remove")} />
-        </View>) : <Ink>Belum ada anggota.</Ink>}
+          <View style={layout.flex}><Ink kind="strong">{person.name}</Ink><Ink kind="meta">{person.email}</Ink>{person.role === "leader" ? <Ink kind="meta">{localize("Ketua", "Leader")}</Ink> : null}</View>
+          <Action label={localize("Keluarkan", "Sign out")} onPress={() => select(person, "remove")} />
+        </View>) : <Ink>{localize("Belum ada anggota.", "No members yet.")}</Ink>}
         {page > 1 || data.nextPage ? <View style={layout.row}>
-          <Action label="Sebelumnya" disabled={page <= 1} onPress={() => setPage(page - 1)} />
-          <Action label="Berikutnya" disabled={!data.nextPage} onPress={() => setPage(page + 1)} />
+          <Action label={localize("Sebelumnya", "Previous")} disabled={page <= 1} onPress={() => setPage(page - 1)} />
+          <Action label={localize("Berikutnya", "Next")} disabled={!data.nextPage} onPress={() => setPage(page + 1)} />
         </View> : null}
       </> : null}
     </>}

@@ -9,6 +9,7 @@ import learningEn from "../../../../../messages/en/learning.json";
 import studentCourseId from "../../../../../messages/id/studentCourse.json";
 import studentCourseEn from "../../../../../messages/en/studentCourse.json";
 import { Button } from "../../../components/Button";
+import { nativeFormatLocale } from "../../../ui-format";
 import { nativeTypography } from "../../../typography";
 import { NavigationTabs } from "../../shared-ui/navigation";
 import { NavigationIcon, type NavigationIconName } from "../../shared-ui/navigation-icons";
@@ -32,6 +33,8 @@ export function CourseContent({ data, theme, copy, locale, navigate, pricing, ac
   const colors = nativeColors[theme];
   const { course, chapters, attention } = data;
   const en = locale.startsWith("en");
+  const number = new Intl.NumberFormat(nativeFormatLocale(locale));
+  const percent = new Intl.NumberFormat(nativeFormatLocale(locale), { style: "percent" });
   const lessons = (en ? studentCourseEn : studentCourseId).course.chapterOutline;
   const complete = chapters.filter(chapter => chapter.completed).length;
   const links = [...shortcuts,
@@ -66,16 +69,16 @@ export function CourseContent({ data, theme, copy, locale, navigate, pricing, ac
       {attention.map(({ kind, title, path, count, masteryScore }) => <Pressable key={kind} accessibilityRole="link"
         disabled={!matchStudentRoute(path)} onPress={() => navigate(path)} style={[styles.chapterRow, { borderColor: colors.border }]}>
         <Text style={[styles.title, styles.textColumn, { color: colors.foreground }]}>
-          {kind === "flashcard" && count !== undefined ? `${count} ${copy.reviewDue}` : title}
+          {kind === "flashcard" && count !== undefined ? `${number.format(count)} ${copy.reviewDue}` : title}
         </Text>
-        {masteryScore !== undefined ? <Text style={[styles.meta, { color: colors.mutedForeground }]}>{masteryScore}%</Text> : null}
+        {masteryScore !== undefined ? <Text style={[styles.meta, { color: colors.mutedForeground }]}>{percent.format(masteryScore / 100)}</Text> : null}
       </Pressable>)}
     </View> : null}
     <View style={styles.syllabus}>
       <View style={[styles.sectionHeading, { borderBottomColor: colors.border }]}>
         <Text accessibilityRole="header" style={[styles.eyebrow, { color: colors.mutedForeground }]}>{lessons.title}</Text>
         {chapters.length > 0 ? <Text style={[styles.meta, { color: colors.mutedForeground }]}>
-          {lessons.chapterCount.replace("{completed}", String(complete)).replace("{total}", String(chapters.length))}
+          {lessons.chapterCount.replace("{completed}", number.format(complete)).replace("{total}", number.format(chapters.length))}
         </Text> : null}
       </View>
       {chapters.length === 0 ? <Text style={[styles.empty, { color: colors.mutedForeground }]}>{lessons.empty}</Text> : null}
@@ -83,11 +86,11 @@ export function CourseContent({ data, theme, copy, locale, navigate, pricing, ac
         const materialId = chapter.materialId;
         const percentage = Math.min(100, Math.max(0, chapter.completionPercent));
         const status = !materialId ? lessons.unavailable : chapter.completed ? lessons.completed :
-          percentage > 0 ? lessons.percentRead.replace("{percent}", String(percentage)) : lessons.unread;
+          percentage > 0 ? lessons.percentRead.replace("{percent}", number.format(percentage)) : lessons.unread;
         const row = <>
           <View style={[styles.chapterNumber, { backgroundColor: colors.muted }]}>
             {chapter.completed ? <NavigationIcon name="circle-check" color={colors.primary} size={15} /> :
-              materialId ? <Text style={[styles.badge, { color: colors.foreground }]}>{chapter.orderIndex ?? index + 1}</Text>
+              materialId ? <Text style={[styles.badge, { color: colors.foreground }]}>{number.format(chapter.orderIndex ?? index + 1)}</Text>
                 : <NavigationIcon name="lock" color={colors.mutedForeground} size={14} />}
           </View>
           <View style={styles.textColumn}>
@@ -128,6 +131,7 @@ export function DocumentContent({ data, tab, disclosures, onTab, activation, rec
   const { course, materials } = data;
   const colors = nativeColors[theme];
   const en = locale.startsWith("en");
+  const number = new Intl.NumberFormat(nativeFormatLocale(locale));
   const { documents } = en ? learningEn : learningId;
   const groups = documentGroups(data, tab);
   const open = expandedDocumentGroup(disclosures[tab], groups.chapters, groups.ungrouped.length > 0);
@@ -135,14 +139,14 @@ export function DocumentContent({ data, tab, disclosures, onTab, activation, rec
   const labels = { all: "all", materi: "material", diktat: "handbook", bank_soal: "questions", pdf: "pdfMaterial" } as const;
 
   function section(id: string, title: string, rows: MaterialRow[], chapter?: number) {
-    const count = en ? `${rows.length} ${rows.length === 1 ? "document" : "documents"}` : `${rows.length} dokumen`;
+    const count = `${number.format(rows.length)} ${en ? (rows.length === 1 ? "document" : "documents") : "dokumen"}`;
     return <View key={id} style={[styles.disclosureSection, { borderBottomColor: colors.border }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${count}`} accessibilityState={{ expanded: open === id }}
         testID={`student-documents-chapter-${id}`}
         onPress={() => { disclosures[tab] = open === id ? null : id; renderDisclosure(value => value + 1); }}
         style={({ pressed }) => [styles.disclosure, pressed && { backgroundColor: colors.muted }]}>
         {chapter !== undefined ? <Text style={[styles.badge, styles.chapterBadge, { backgroundColor: colors.muted, color: colors.mutedForeground }]}>
-          {en ? "Ch." : "Bab"} {chapter}
+          {en ? "Ch." : "Bab"} {number.format(chapter)}
         </Text> : null}
         <Text style={[styles.title, styles.textColumn, { color: colors.foreground }]}>{title}</Text>
         <Text style={[styles.meta, { color: colors.mutedForeground }]}>{count}</Text>

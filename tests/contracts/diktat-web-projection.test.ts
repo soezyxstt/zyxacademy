@@ -44,7 +44,7 @@ describe("Diktat learner projection", () => {
   test("nested worked-example references retain their place in the explanation", () => {
     const units: AuthoredDiktatUnits = [{ id: "worked-unit", ideaIds: ["idea"], parts: [{
       id: "example", kind: "worked_example", title: "Periksa gaya", problemMarkdown: "Tentukan reaksi tumpuan.",
-      steps: [{ id: "step", sourceElementRefs: ["source"], operationMarkdown: "Gambar beban.", reasonMarkdown: "Gunakan keseimbangan gaya.", parts: [{ id: "nested-ref", kind: "visual_ref", visualId: LEARNING_UI_STATICS.id }] }],
+      steps: [{ id: "step", translations: { en: { operationMarkdown: "Draw the load." } }, sourceElementRefs: ["source"], operationMarkdown: "Gambar beban.", reasonMarkdown: "Gunakan keseimbangan gaya.", parts: [{ id: "nested-ref", kind: "visual_ref", visualId: LEARNING_UI_STATICS.id }] }],
       verificationMarkdown: "Jumlah gaya vertikal nol.",
     }] }];
     const contentMarkdown = materializeAuthoredDiktat(units);
@@ -52,6 +52,11 @@ describe("Diktat learner projection", () => {
     expect(body.indexOf("Gambar beban.")).toBeLessThan(body.indexOf("```zyx-visual"));
     expect(body.indexOf("```zyx-visual")).toBeLessThan(body.indexOf("Jumlah gaya vertikal nol."));
     expect(body).not.toContain("<!-- visual:");
+    const english = projectDiktatWebMarkdown({ ...LEARNING_UI_DIKTAT_CANONICAL, contentMarkdown },
+      { ...LEARNING_UI_DIKTAT_SOURCE, units, contentMarkdown, visuals: [LEARNING_UI_STATICS] }, undefined, "en");
+    expect(english.indexOf("Draw the load.")).toBeLessThan(english.indexOf("```zyx-visual"));
+    expect(english).toContain("Jumlah gaya vertikal nol.");
+    expect(contentMarkdown).toContain("Gambar beban.");
   });
 
   test("marker admission rejects unsafe, oversized and deeply nested data and preserves code fences as text", () => {

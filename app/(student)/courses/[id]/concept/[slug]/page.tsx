@@ -17,7 +17,7 @@ import { getConceptExplorerData, type ConceptRef } from "@/lib/concept-explorer-
 import { getCourse } from "@/lib/course-utils";
 import { getAuthSession } from "@/lib/auth-session";
 import { TranslatedText } from "@/components/i18n/translated-text";
-import { getTranslations } from "@/lib/i18n/server";
+import { getAppLocale, getTranslations } from "@/lib/i18n/server";
 
 type Props = { params: Promise<{ id: string; slug: string }> };
 
@@ -36,9 +36,8 @@ const TYPE_ORDER = ["concept_overview", "definition", "formula", "example", "mis
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id, slug } = await params;
-  const course = await getCourse(id);
-  const data = await getConceptExplorerData(id, slug);
-  const t = await getTranslations("learning");
+  const locale = await getAppLocale();
+  const [course, data, t] = await Promise.all([getCourse(id, locale), getConceptExplorerData(id, slug, undefined, locale), getTranslations("learning")]);
 
   const title = data ? `${data.conceptName} (${course?.title ?? ""})` : t("metadata.conceptTitleFallback");
   return createMetadata({
@@ -172,16 +171,16 @@ async function ConceptTitle({ dataPromise, courseTitle }: {
 
 export default async function ConceptExplorerPage({ params }: Props) {
   const { id, slug } = await params;
-
+  const locale = await getAppLocale();
   const [course, session] = await Promise.all([
-    getCourse(id),
+    getCourse(id, locale),
     getAuthSession(),
   ]);
   if (!course) notFound();
 
   const dataPromise = checkFullCourseContentAccess(id).then(async (hasFullContentAccess) => {
     if (!hasFullContentAccess) return null;
-    const data = await getConceptExplorerData(id, slug, session?.user?.id);
+    const data = await getConceptExplorerData(id, slug, session?.user?.id, locale);
     if (!data) notFound();
     return data;
   });

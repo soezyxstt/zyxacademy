@@ -1099,7 +1099,10 @@ function StructuredArticleReaderContent({
             >
               {temporaryHighlight ? (
                 <div role="status" className="mb-4 rounded-lg border border-status-warning/40 bg-status-warning/10 px-4 py-3 text-body-sm text-foreground">
-                  Menampilkan hasil untuk <span className="font-semibold">{temporaryHighlight}</span>. Sorotan akan hilang otomatis.
+                  {t.rich("articleReader.searchHighlight", {
+                    query: temporaryHighlight,
+                    term: (chunks) => <span className="font-semibold">{chunks}</span>,
+                  })}
                 </div>
               ) : null}
 

@@ -8,7 +8,10 @@ const { client, testDb } = await createPostgresTestDb();
 let session: { user: { id: string; role: string } } | null = null;
 mock.module("@/db", () => ({ db: testDb }));
 mock.module("@/lib/auth", () => ({ auth: { api: { getSession: async () => session } } }));
-mock.module("next/headers", () => ({ headers: async () => new Headers() }));
+mock.module("next/headers", () => ({
+  headers: async () => new Headers(),
+  cookies: async () => ({ get: () => undefined }),
+}));
 const { resolveCourseAccess } = await import("@/lib/student/course-access");
 const { canAccessQuizSnapshots } = await import("@/lib/quiz/question-scope");
 const { GET: getAttempt, POST: submitAttempt } = await import("@/app/api/quiz/attempts/[id]/route");

@@ -180,6 +180,10 @@ export function buildOfflineReadingSections(record: ReadingSource, options?: Off
               }
               htmlParts.push(scopedMarkdown(part.verificationMarkdown, appendArticleMarkdownScope(exampleScope, "verification")));
             } else if (part.kind === "code_example") {
+              if (part.captionMarkdown) {
+                parts.push(part.captionMarkdown);
+                htmlParts.push(markdown(part.captionMarkdown));
+              }
               htmlParts.push(`<pre><code>${escapeHtml(part.code)}</code></pre>`);
               if (part.runnable && renderCodingAction) htmlParts.push(renderCodingAction(part.id));
             } else if (part.kind === "coding_exercise") {

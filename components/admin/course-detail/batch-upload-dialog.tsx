@@ -1,9 +1,11 @@
 "use client";
 
+import { formatBytes } from "@/lib/media";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "@/components/ui/toast";
 import { useTranslations } from "@/lib/i18n/client";
+import { useLocale } from "next-intl";
 import { explainBundleError } from "@/lib/bundle/admin-errors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -63,7 +65,6 @@ import {
   UPLOAD_CONCURRENCY,
   detectChaptersFromFilename,
   detectMetadataFromFilename,
-  formatBytes,
   generateFileName,
   isHiddenOrSystemFile,
   isSupportedBatchFile,
@@ -233,6 +234,7 @@ export function BatchUploadDialog({
   chapters: Chapter[];
 }) {
   const router = useRouter();
+  const locale = useLocale();
   const t = useTranslations("adminAcademic");
   const bundleT = useTranslations("admin");
   const explainError = useCallback(
@@ -1210,7 +1212,7 @@ export function BatchUploadDialog({
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant="secondary" className="rounded-md text-body-xs font-semibold bg-muted/60 border border-border text-foreground">
-                        {t("documents.batch.documentCount", { count: docs.length, size: formatBytes(totalBytes) })}
+                        {t("documents.batch.documentCount", { count: docs.length, size: formatBytes(totalBytes, locale) })}
                       </Badge>
                       <Button
                         type="button"
@@ -1751,6 +1753,7 @@ function StagedCard({
   onKeyDown: (event: React.KeyboardEvent) => void;
   onDragStartCard: (id: string) => void;
 }) {
+  const locale = useLocale();
   const t = useTranslations("adminAcademic");
   const showYear = TIME_RELATED_CATEGORIES.includes(doc.category);
   const subcategories = getSubcategoriesForLevel1(doc.category);
@@ -1789,7 +1792,7 @@ function StagedCard({
         >
           {doc.generatedName}
         </span>
-        <span className="shrink-0 font-mono text-[10px] text-muted-foreground font-medium">{formatBytes(doc.size)}</span>
+        <span className="shrink-0 font-mono text-[10px] text-muted-foreground font-medium">{formatBytes(doc.size, locale)}</span>
         <Button
           type="button"
           size="icon"
@@ -1863,7 +1866,7 @@ function StagedCard({
           )}
         </div>
         <span className="truncate max-w-[130px]" title={doc.originalName}>
-          Asli: {doc.originalName}
+          {t("documents.batch.sourceName", { name: doc.originalName })}
         </span>
       </div>
 
@@ -1872,7 +1875,7 @@ function StagedCard({
           <div className="flex items-center gap-1.5 flex-wrap">
             {inBatchDuplicate && (
               <span className="px-1.5 py-0.5 rounded-md bg-status-error/15 text-status-error border border-status-error/30 text-[10px] font-bold">
-                Duplikat dalam batch
+                {t("documents.batch.duplicateInBatch")}
               </span>
             )}
             {doc.duplicateOf && (
@@ -1906,7 +1909,7 @@ function StagedCard({
         </p>
         {doc.status === "hashing" && (
           <p className="flex items-center gap-1 text-[10px] text-brand-primary font-medium">
-            <Loader2 className="size-2.5 animate-spin" /> Menghitung checksum...
+            <Loader2 className="size-2.5 animate-spin" /> {t("documents.batch.calculatingChecksum")}
           </p>
         )}
         {doc.status === "uploading" && (

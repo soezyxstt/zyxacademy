@@ -425,7 +425,7 @@ test("Python presets use contextual intents and the editor fills remaining heigh
   await page.getByRole("button", { name: "Buka Zyra" }).click();
   const drawer = page.getByRole("complementary", { name: "Asisten belajar Zyra" });
   await expect(drawer.getByRole("toolbar", { name: "Bantuan Python" })).toBeVisible();
-  await expect(drawer.getByRole("button", { name: "Jelaskan error", exact: true })).toBeDisabled();
+  await expect(drawer.getByRole("button", { name: "Jelaskan kesalahan", exact: true })).toBeDisabled();
   await capture(page, info, "python-presets-idle");
   await drawer.getByRole("button", { name: "Pecah masalah", exact: true }).click();
   await expect.poll(() => requests.length).toBe(1);

@@ -6,12 +6,13 @@ import { sendToMany } from "@/lib/notifications/send";
 import { pkaAnnouncementPayload, pkaSchedulePayload, pkaScheduleUpdatePayload } from "@/lib/notifications/templates";
 import { PKA_COURSE_ID } from "@/lib/pka-config";
 import {
-  pkaAnnouncementEmailHtml, pkaAnnouncementEmailSubject, pkaScheduleEmailSubject, pkaScheduleUpdateEmailSubject, scheduleEmailHtml,
+  renderPkaAnnouncementEmail, pkaScheduleEmailSubject, pkaScheduleUpdateEmailSubject, scheduleEmailHtml,
 } from "@/lib/pka-email-template";
 import type { PkaDeliveryResult } from "@/packages/academic/pka-delivery";
+import type { PkaAnnouncementText } from "@/packages/academic/pka-announcement-edit";
 
 export type PkaDelivery =
-  | { kind: "announcement"; title: string; body: string }
+  | ({ kind: "announcement" } & PkaAnnouncementText)
   | { kind: "schedule-create" | "schedule-update"; title: string; sessionAt: Date; meetLink: string | null };
 
 async function getPkaAudience() {
@@ -32,7 +33,7 @@ export async function deliverPkaMessage(message: PkaDelivery): Promise<PkaDelive
   const course = `/courses/${PKA_COURSE_ID}`;
   const schedule = `${course}/jadwal`;
   const announcement = message.kind === "announcement";
-  const payload = announcement ? pkaAnnouncementPayload(message.title, message.body, course)
+  const payload = announcement ? pkaAnnouncementPayload(message.title, message.body, course, message.translations)
     : (message.kind === "schedule-create" ? pkaSchedulePayload : pkaScheduleUpdatePayload)(message.title, message.sessionAt, schedule);
   const notifications = await sendToMany(push.map(recipient => recipient.userId), payload);
 
@@ -43,9 +44,7 @@ export async function deliverPkaMessage(message: PkaDelivery): Promise<PkaDelive
     const outcomes = await Promise.allSettled(enrolled.slice(offset, offset + batchSize).map(recipient => sendOptionalEmail({
       userId: recipient.userId,
       category: announcement ? "course_updates" : "events_and_schedules",
-      render: locale => announcement ? {
-        subject: pkaAnnouncementEmailSubject(message.title, locale), html: pkaAnnouncementEmailHtml(message.title, message.body, locale),
-      } : {
+      render: locale => announcement ? renderPkaAnnouncementEmail(message, locale) : {
         subject: (message.kind === "schedule-create" ? pkaScheduleEmailSubject : pkaScheduleUpdateEmailSubject)(message.title, locale),
         html: scheduleEmailHtml(message.title, message.sessionAt, message.meetLink, locale),
       },

@@ -1,5 +1,9 @@
 import "server-only";
 
+import { localizeAssessmentQuestion, localizedAssessmentTitle } from "@/lib/asesmen/english";
+import { getAppLocale } from "@/lib/i18n/server";
+import type { Locale } from "@/lib/i18n/locale";
+
 import { and, asc, count, desc, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { readTryoutMode } from "@/lib/asesmen/tryout-archive";
@@ -27,29 +31,29 @@ export function mayUseQuizStage(ctx: Context, quiz: Quiz) {
   return quiz.category !== "simulation" && !ctx.ids.includes(PKA_COURSE_ID) ? true : isPkaStageAttemptAllowed(ctx.userId, quiz.id);
 }
 
-export async function loadAssessmentCourse(courseId: string, userId: string) {
-  const [course, access] = await Promise.all([getCourse(courseId), resolveCourseAccess({ courseId, userId })]);
+export async function loadAssessmentCourse(courseId: string, userId: string, locale: Locale = "id") {
+  const [course, access] = await Promise.all([getCourse(courseId, locale), resolveCourseAccess({ courseId, userId })]);
   if (!course || access.reason || !access.isAuthenticated) return null;
-  return { courseId, userId, access, courseTitle: course.title, ids: [...new Set([course.id, course.legacyId, course.canonicalId, access.legacyCourseId, access.canonicalCourseId].filter((id): id is string => Boolean(id)))] };
+  return { courseId, userId, access, locale, courseTitle: course.title, ids: [...new Set([course.id, course.legacyId, course.canonicalId, access.legacyCourseId, access.canonicalCourseId].filter((id): id is string => Boolean(id)))] };
 }
 
-function quizResult(attempt: Pick<Attempt, "id" | "score" | "status" | "gradingStatus" | "submittedAt" | "durationSeconds">, template: Pick<Quiz, "id" | "title">): AssessmentResult {
+function quizResult(attempt: Pick<Attempt, "id" | "score" | "status" | "gradingStatus" | "submittedAt" | "durationSeconds">, template: Pick<Quiz, "id" | "title" | "titleEn">, locale: Locale): AssessmentResult {
   return {
-    id: attempt.id, assessmentId: template.id, assessmentTitle: template.title, kind: "quiz",
+    id: attempt.id, assessmentId: template.id, assessmentTitle: localizedAssessmentTitle(template.title, template.titleEn, locale), kind: "quiz",
     status: attempt.gradingStatus === "pending" ? "pending_review" : attempt.status,
     score: attempt.score, submittedAt: iso(attempt.submittedAt), durationSeconds: attempt.durationSeconds,
   };
 }
 
-function tryoutResult(submission: Pick<Submission, "id" | "score" | "status" | "submittedAt">, exam: Pick<Exam, "id" | "title">): AssessmentResult {
-  return { id: submission.id, assessmentId: exam.id, assessmentTitle: exam.title, kind: "tryout", status: submission.status, score: submission.score, submittedAt: iso(submission.submittedAt) };
+function tryoutResult(submission: Pick<Submission, "id" | "score" | "status" | "submittedAt">, exam: Pick<Exam, "id" | "title" | "titleEn">, locale: Locale): AssessmentResult {
+  return { id: submission.id, assessmentId: exam.id, assessmentTitle: localizedAssessmentTitle(exam.title, exam.titleEn, locale), kind: "tryout", status: submission.status, score: submission.score, submittedAt: iso(submission.submittedAt) };
 }
 
-function quizRows(template: Quiz, attempts: Pick<Attempt, "id" | "status" | "score">[], allowed: boolean, questionCount?: number): AssessmentRow {
+function quizRows(template: Quiz, attempts: Pick<Attempt, "id" | "status" | "score">[], allowed: boolean, locale: Locale, questionCount?: number): AssessmentRow {
   const rules = objectRecord(template.selectionRules);
   const scores = attempts.flatMap((attempt) => attempt.status === "completed" && attempt.score !== null ? [attempt.score] : []);
   return {
-    id: template.id, title: template.title, availability: assessmentAvailability(allowed, template),
+    id: template.id, title: localizedAssessmentTitle(template.title, template.titleEn, locale), availability: assessmentAvailability(allowed, template),
     durationSeconds: template.timeLimitSeconds, maxAttempts: template.maxAttempts, questionCount: questionCount ?? (positiveInt(rules.count) ?? 10),
     attempts: attempts.filter((attempt) => attempt.status !== "abandoned").length,
     activeAttemptId: attempts.find((attempt) => attempt.status === "in_progress")?.id,
@@ -63,11 +67,11 @@ function quizRows(template: Quiz, attempts: Pick<Attempt, "id" | "status" | "sco
   };
 }
 
-function examRow(exam: Exam, allowed: boolean, questionCount: number | null, attempts: number): AssessmentRow {
+function examRow(exam: Exam, allowed: boolean, questionCount: number | null, attempts: number, locale: Locale): AssessmentRow {
   const settings = objectRecord(exam.settings);
   const availability = assessmentAvailability(allowed, exam);
   return {
-    id: exam.id, title: exam.title, availability: readTryoutMode(settings) !== "tryout" && availability === "open" ? "closed" : availability, questionCount, attempts,
+    id: exam.id, title: localizedAssessmentTitle(exam.title, exam.titleEn, locale), availability: readTryoutMode(settings) !== "tryout" && availability === "open" ? "closed" : availability, questionCount, attempts,
     durationSeconds: (positiveInt(settings.timeLimitMinutes) ?? 90) * 60,
     maxAttempts: positiveInt(settings.maxAttempts), openAt: iso(exam.openAt), closeAt: iso(exam.closeAt),
   };
@@ -97,7 +101,7 @@ export async function readQuizList(ctx: Context, filter: string | null): Promise
     grouped.set(attempt.templateId, group);
   }
   return { kind: "quiz-list", courseTitle: ctx.courseTitle, fullAccess: ctx.access.hasFullContentAccess,
-    rows: templates.map((template) => quizRows(template, grouped.get(template.id) ?? [], allowed.has(template.id))) };
+    rows: templates.map((template) => quizRows(template, grouped.get(template.id) ?? [], allowed.has(template.id), ctx.locale)) };
 }
 
 export async function findQuiz(ctx: Context, quizId: string, { includeDraft = false } = {}) {
@@ -142,7 +146,7 @@ export async function loadInlineAssessmentReview(input: {
   questionId: string;
   attemptId?: string;
 }): Promise<InlineAssessmentReview | null> {
-  const ctx = await loadAssessmentCourse(input.courseId, input.userId);
+  const ctx = await loadAssessmentCourse(input.courseId, input.userId, await getAppLocale());
   if (!ctx?.access.hasCourseAccess) return null;
 
   const { userId, assessmentKind, assessmentId, questionId, attemptId } = input;
@@ -174,8 +178,9 @@ export async function loadInlineAssessmentReview(input: {
       const { snapshot, answers } = submission;
       const question = records(snapshot).find(({ id }) => id === questionId);
       if (!question) return null;
-      return { ...reviewTryoutQuestion(question, objectRecord(answers)[questionId]),
-        explanationSpec: question.explanationUi ?? question.explanation_ui };
+      const localized = localizeAssessmentQuestion(question, ctx.locale);
+      return { ...reviewTryoutQuestion(question, objectRecord(answers)[questionId], ctx.locale),
+        explanationSpec: localized.explanationUi ?? localized.explanation_ui };
     }
     if (exam.status !== "published" || (exam.openAt && now < exam.openAt)) return null;
 
@@ -185,8 +190,9 @@ export async function loadInlineAssessmentReview(input: {
       .where(and(eq(questions.id, questionId), eq(questions.examId, assessmentId))).limit(1);
     if (!row) return null;
     const content = objectRecord(row.content);
-    return { ...reviewTryoutQuestion({ ...content, id: row.id, type: row.type }, undefined),
-      explanationSpec: content.explanationUi ?? content.explanation_ui };
+    const localized = localizeAssessmentQuestion(content, ctx.locale);
+    return { ...reviewTryoutQuestion({ ...content, id: row.id, type: row.type }, undefined, ctx.locale),
+      explanationSpec: localized.explanationUi ?? localized.explanation_ui };
   }
 
   const template = await findQuiz(ctx, assessmentId, { includeDraft: true });
@@ -213,17 +219,17 @@ export async function loadInlineAssessmentReview(input: {
     // The web review enriches the historical snapshot with the authored visual.
     const [authored] = await db.select({ explanationUi: aiQuestionBank.explanationUi }).from(aiQuestionBank)
       .where(and(eq(aiQuestionBank.id, questionId), inArray(aiQuestionBank.courseId, ctx.ids))).limit(1);
-    return { ...reviewQuizQuestion(question, objectRecord(answers)[questionId]),
-      explanationSpec: authored?.explanationUi ?? question.explanationUi ?? question.explanation_ui };
+    return { ...reviewQuizQuestion(question, objectRecord(answers)[questionId], undefined, ctx.locale),
+      explanationSpec: localizeAssessmentQuestion({ ...question, explanationUi: authored?.explanationUi ?? question.explanationUi ?? question.explanation_ui }, ctx.locale).explanationUi };
   }
   if (!await hasOpenedDiscussion()) return null;
   const { where } = await quizQuestionFilters(ctx, template);
   const [question] = await db.select({
     id: aiQuestionBank.id, prompt: aiQuestionBank.prompt, question_type: aiQuestionBank.questionType,
     options: aiQuestionBank.options, correct_indices: aiQuestionBank.correctIndices, acceptable_answers: aiQuestionBank.acceptableAnswers,
-    explanation: aiQuestionBank.explanation, explanationUi: aiQuestionBank.explanationUi,
+    explanation: aiQuestionBank.explanation, english: aiQuestionBank.english, explanationUi: aiQuestionBank.explanationUi,
   }).from(aiQuestionBank).where(and(where, eq(aiQuestionBank.id, questionId))).limit(1);
-  return question ? { ...reviewQuizQuestion(question, undefined), explanationSpec: question.explanationUi } : null;
+  return question ? { ...reviewQuizQuestion(question, undefined, undefined, ctx.locale), explanationSpec: localizeAssessmentQuestion(question, ctx.locale).explanationUi } : null;
 }
 
 async function quizQuestionCount(ctx: Context, template: Quiz) {
@@ -234,7 +240,7 @@ async function quizQuestionCount(ctx: Context, template: Quiz) {
 }
 
 async function quizReview(ctx: Context, template: Quiz, attempt: Attempt | null, released: boolean, includeAdditional: boolean): Promise<Review> {
-  const result = attempt ? quizResult(attempt, template) : null;
+  const result = attempt ? quizResult(attempt, template, ctx.locale) : null;
   if (!released) return { result, discussionAvailable: false, items: [] };
   const snapshot = records(attempt?.questionsSnapshot);
   const questionIds = snapshot.map((row) => String(row.id));
@@ -243,7 +249,7 @@ async function quizReview(ctx: Context, template: Quiz, attempt: Attempt | null,
       const { where, fixedIds } = await quizQuestionFilters(ctx, template, questionIds);
       const rows = await db.select({ id: aiQuestionBank.id, prompt: aiQuestionBank.prompt, question_type: aiQuestionBank.questionType,
         options: aiQuestionBank.options, correct_indices: aiQuestionBank.correctIndices, acceptable_answers: aiQuestionBank.acceptableAnswers,
-        explanation: aiQuestionBank.explanation, sourceEventName: aiQuestionBank.sourceEventName }).from(aiQuestionBank).where(where).orderBy(desc(aiQuestionBank.createdAt));
+        explanation: aiQuestionBank.explanation, english: aiQuestionBank.english, sourceEventName: aiQuestionBank.sourceEventName }).from(aiQuestionBank).where(where).orderBy(desc(aiQuestionBank.createdAt));
       return fixedIds.length ? rows.sort((a, b) => fixedIds.indexOf(a.id) - fixedIds.indexOf(b.id)) : rows;
     })() : [],
     attempt ? db.select({ index: attemptFeedback.questionIndex, payload: attemptFeedback.payload }).from(attemptFeedback).where(eq(attemptFeedback.attemptId, attempt.id)) : [],
@@ -268,16 +274,16 @@ async function quizReview(ctx: Context, template: Quiz, attempt: Attempt | null,
     items: snapshot.map((question, index) => {
       const notes = feedbackByIndex.get(index);
       const note = notes?.feedback ?? notes?.overview ?? notes?.teacherNote;
-      return reviewQuizQuestion(question, answers[String(question.id)], typeof note === "string" ? note : undefined);
+      return reviewQuizQuestion(question, answers[String(question.id)], typeof note === "string" ? note : undefined, ctx.locale);
     }),
-    additionalItems: additionalRows.map((question) => ({ ...reviewQuizQuestion(question, undefined), correct: null })),
+    additionalItems: additionalRows.map((question) => ({ ...reviewQuizQuestion(question, undefined, undefined, ctx.locale), correct: null })),
   };
 }
 
-function quizPlayer(attempt: Attempt, template: Quiz): AssessmentPlayer {
+function quizPlayer(attempt: Attempt, template: Quiz, locale: Locale): AssessmentPlayer {
   const rows = records(attempt.questionsSnapshot);
   const projected = rows.map((raw) => {
-    const question = projectQuestion(raw);
+    const question = projectQuestion(raw, locale);
     return question.type === "essay" ? { ...question, acceptsFile: true, acceptsImage: true } : question;
   });
   const rules = objectRecord(template.selectionRules);
@@ -297,20 +303,20 @@ export async function readQuizDetail(ctx: Context, quizId: string, attemptId: st
   const stageLocked = hasAccess && attemptId === null && !await mayUseQuizStage(ctx, quiz);
   if (!hasAccess || stageLocked) return attemptId ? null : {
     kind: "quiz-detail", courseTitle: ctx.courseTitle,
-    assessment: { ...quizRows(quiz, [], false), stageLocked }, history: [], player: null, review: null,
+    assessment: { ...quizRows(quiz, [], false, ctx.locale), stageLocked }, history: [], player: null, review: null,
   };
   const attempts = await db.select(attemptProjection).from(studentQuizAttempts)
     .where(and(eq(studentQuizAttempts.studentId, ctx.userId), eq(studentQuizAttempts.templateId, quizId)))
     .orderBy(desc(studentQuizAttempts.startedAt));
   const completed = attempts.filter((attempt) => attempt.status === "completed");
-  const history = completed.map((attempt) => quizResult(attempt, quiz));
-  let assessment = quizRows(quiz, attempts, true);
+  const history = completed.map((attempt) => quizResult(attempt, quiz, ctx.locale));
+  let assessment = quizRows(quiz, attempts, true, ctx.locale);
   let player: AssessmentPlayer | null = null;
   let review: Review | null = null;
   if (attemptId) {
     const entry = await findQuizAttempt(ctx, attemptId, quizId);
     if (!entry || entry.attempt.status === "abandoned") return null;
-    if (entry.attempt.status === "in_progress") player = quizPlayer(entry.attempt, quiz);
+    if (entry.attempt.status === "in_progress") player = quizPlayer(entry.attempt, quiz, ctx.locale);
     if (entry.attempt.status === "completed") review = await quizReview(ctx, quiz, entry.attempt, canViewAttemptDiscussion(quiz, entry.attempt.status), true);
   } else if (discussion && assessment.discussionAvailable) {
     const entry = completed[0] ? await findQuizAttempt(ctx, completed[0].id, quizId) : null;
@@ -339,13 +345,13 @@ export async function readTryoutList(ctx: Context): Promise<AssessmentPage> {
   const sizesByExam = new Map(sizes.map(({ examId, size }) => [examId, size]));
   const submittedByExam = new Map(submitted.map(({ examId, size }) => [examId, size]));
   return { kind: "tryout-list", courseTitle: ctx.courseTitle, fullAccess: ctx.access.hasFullContentAccess,
-    rows: list.map((exam) => examRow(exam, ctx.access.hasFullContentAccess, sizesByExam.get(exam.id) ?? 0, submittedByExam.get(exam.id) ?? 0)) };
+    rows: list.map((exam) => examRow(exam, ctx.access.hasFullContentAccess, sizesByExam.get(exam.id) ?? 0, submittedByExam.get(exam.id) ?? 0, ctx.locale)) };
 }
 
 export async function readTryoutDetail(ctx: Context, examId: string): Promise<AssessmentPage | null> {
   const exam = await findTryout(ctx, examId);
   if (!exam) return null;
-  const base = examRow(exam, ctx.access.hasFullContentAccess, null, 0);
+  const base = examRow(exam, ctx.access.hasFullContentAccess, null, 0, ctx.locale);
   const [attempts, questionRows] = await Promise.all([
     ctx.access.hasFullContentAccess ? db.select({ id: submissions.id, status: submissions.status, score: submissions.score, submittedAt: submissions.submittedAt })
       .from(submissions).where(and(eq(submissions.examId, examId), eq(submissions.userId, ctx.userId))).orderBy(desc(submissions.submittedAt)) : [],
@@ -354,23 +360,23 @@ export async function readTryoutDetail(ctx: Context, examId: string): Promise<As
   const assessment = { ...base, attempts: attempts.length, questionCount: base.availability === "open" ? questionRows.length : null };
   const reachedLimit = assessment.maxAttempts !== null && assessment.attempts >= assessment.maxAttempts;
   const player: AssessmentPlayer | null = base.availability === "open" && !reachedLimit && questionRows.length
-    ? { documentCourseId: exam.courseId, questions: questionRows.map((row) => projectQuestion({ ...objectRecord(row.content), id: row.id, type: row.type })), answers: {}, startAt: null,
+    ? { documentCourseId: exam.courseId, questions: questionRows.map((row) => projectQuestion({ ...objectRecord(row.content), id: row.id, type: row.type }, ctx.locale)), answers: {}, startAt: null,
         durationSeconds: base.durationSeconds, closeAt: base.closeAt, canGoBack: true, requireAllAnswered: false, perQuestionSeconds: null }
     : null;
-  return { kind: "tryout-detail", courseTitle: ctx.courseTitle, assessment, player, priorResult: attempts[0] ? tryoutResult(attempts[0], exam) : undefined };
+  return { kind: "tryout-detail", courseTitle: ctx.courseTitle, assessment, player, priorResult: attempts[0] ? tryoutResult(attempts[0], exam, ctx.locale) : undefined };
 }
 
 export async function readResults(ctx: Context): Promise<AssessmentPage> {
   if (!ctx.access.hasFullContentAccess) return { kind: "results", courseTitle: ctx.courseTitle, fullAccess: false, results: [] };
   const [quizResults, tryoutResults] = await Promise.all([
-    db.select({ attempt: attemptProjection, template: { id: quizTemplates.id, title: quizTemplates.title } }).from(studentQuizAttempts)
+    db.select({ attempt: attemptProjection, template: { id: quizTemplates.id, title: quizTemplates.title, titleEn: quizTemplates.titleEn } }).from(studentQuizAttempts)
       .innerJoin(quizTemplates, eq(studentQuizAttempts.templateId, quizTemplates.id)).where(and(eq(studentQuizAttempts.studentId, ctx.userId),
         inArray(quizTemplates.courseId, ctx.ids), eq(studentQuizAttempts.status, "completed"))),
-    db.select({ sub: { id: submissions.id, status: submissions.status, score: submissions.score, submittedAt: submissions.submittedAt }, exam: { id: exams.id, title: exams.title } }).from(submissions)
+    db.select({ sub: { id: submissions.id, status: submissions.status, score: submissions.score, submittedAt: submissions.submittedAt }, exam: { id: exams.id, title: exams.title, titleEn: exams.titleEn } }).from(submissions)
       .innerJoin(exams, eq(submissions.examId, exams.id)).where(and(eq(submissions.userId, ctx.userId), inArray(exams.courseId, ctx.ids), eq(exams.type, "tryout"))),
   ]);
   return { kind: "results", courseTitle: ctx.courseTitle, fullAccess: true,
-    results: [...quizResults.map(({ attempt, template }) => quizResult(attempt, template)), ...tryoutResults.map(({ sub, exam }) => tryoutResult(sub, exam))]
+    results: [...quizResults.map(({ attempt, template }) => quizResult(attempt, template, ctx.locale)), ...tryoutResults.map(({ sub, exam }) => tryoutResult(sub, exam, ctx.locale))]
       .sort((a, b) => (b.submittedAt ?? "").localeCompare(a.submittedAt ?? "")) };
 }
 
@@ -380,12 +386,12 @@ export async function readResultReview(ctx: Context, submissionId: string): Prom
     return { kind: "review", courseTitle: ctx.courseTitle, review: await quizReview(ctx, entry.template, entry.attempt, canViewAttemptDiscussion(entry.template, entry.attempt.status), false) };
   }
   if (!ctx.access.hasFullContentAccess) return null;
-  const [tryout] = await db.select({ sub: submissions, exam: { id: exams.id, title: exams.title } }).from(submissions)
+  const [tryout] = await db.select({ sub: submissions, exam: { id: exams.id, title: exams.title, titleEn: exams.titleEn } }).from(submissions)
     .innerJoin(exams, eq(submissions.examId, exams.id)).where(and(eq(submissions.id, submissionId), eq(submissions.userId, ctx.userId), inArray(exams.courseId, ctx.ids), eq(exams.type, "tryout"))).limit(1);
   if (!tryout) return null;
   const answers = objectRecord(tryout.sub.answersSnapshot);
-  return { kind: "review", courseTitle: ctx.courseTitle, review: { result: tryoutResult(tryout.sub, tryout.exam), discussionAvailable: true,
-    items: records(tryout.sub.questionsSnapshot).map((question) => reviewTryoutQuestion(question, answers[String(question.id)])), teacherNotes: tryout.sub.teacherNotes ?? undefined } };
+  return { kind: "review", courseTitle: ctx.courseTitle, review: { result: tryoutResult(tryout.sub, tryout.exam, ctx.locale), discussionAvailable: true,
+    items: records(tryout.sub.questionsSnapshot).map((question) => reviewTryoutQuestion(question, answers[String(question.id)], ctx.locale)), teacherNotes: tryout.sub.teacherNotes ?? undefined } };
 }
 
 export async function readQuizReviewAttachment(ctx: Context, attemptId: string, questionId: string) {
@@ -400,11 +406,11 @@ export async function readQuizReviewAttachment(ctx: Context, attemptId: string, 
 export async function readSummary(ctx: Context, attemptId: string, quizId?: string) {
   const entry = await findQuizAttempt(ctx, attemptId, quizId);
   if (!entry || entry.attempt.status !== "completed") return null;
-  return { result: quizResult(entry.attempt, entry.template), discussionAvailable: canViewAttemptDiscussion(entry.template, entry.attempt.status) };
+  return { result: quizResult(entry.attempt, entry.template, ctx.locale), discussionAvailable: canViewAttemptDiscussion(entry.template, entry.attempt.status) };
 }
 
 export async function readSolutionCollection(ctx: Context, collectionId: string): Promise<AssessmentPage | null> {
-  const result = await getPublishedSolutionCollection({ courseId: ctx.courseId, collectionId, userId: ctx.userId });
+  const result = await getPublishedSolutionCollection({ courseId: ctx.courseId, collectionId, userId: ctx.userId, locale: ctx.locale });
   if (!result) return null;
   return { kind: "solutions", courseTitle: ctx.courseTitle, ...result, canComplete: ctx.access.isEnrolled && ctx.access.hasFullContentAccess && !ctx.access.isDemo };
 }

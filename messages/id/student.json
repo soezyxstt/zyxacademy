@@ -1,5 +1,6 @@
 {
   "navigation": {
+    "pet": "Pet",
     "dashboard": "Dashboard",
     "schedule": "Jadwal",
     "tutorialSchedule": "Jadwal Tutorial",
@@ -428,6 +429,10 @@
     "closeReflection": "Tutup refleksi mingguan",
     "startLearning": "Mulai belajar, {name}",
     "plans": "Lihat paket",
+    "planPreview": {
+      "title": "Paket belajar",
+      "viewAll": "Lihat semua paket"
+    },
     "exploreAllCourses": "Jelajahi semua course",
     "coursesForYou": "Course untukmu",
     "recommendedTpb": "Rekomendasi TPB",
@@ -637,6 +642,7 @@
     "quizzes": "Kuis"
   },
   "profileCustomization": {
+    "follow": "Ikuti",
     "academicTab": "Akademis",
     "privacyTab": "Privasi",
     "appearanceTab": "Tampilan",
@@ -689,7 +695,8 @@
       "consistency_captain": "Consistency Captain"
     },
     "zyra_skin": "Kulit chat Zyra",
-    "zyra_avatar": "Karakter Zyra"
+    "zyra_avatar": "Karakter Zyra",
+    "unfollow": "Berhenti mengikuti"
   },
   "gamificationUi": {
     "laurelFrame": "Bingkai laurel",
@@ -883,6 +890,7 @@
       "explaining": "Menjelaskan",
       "apologizing": "Meminta maaf",
       "thumbsUp": "Jempol"
-    }
+    },
+    "rotateHelp": "Maskot 3D. Seret atau tekan tombol panah untuk memutar. Tekan Home untuk mengatur ulang."
   }
 }

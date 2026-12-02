@@ -13,6 +13,9 @@
     "quickLinks": "Quick access"
   },
   "navigation": {
+    "courseSwitchTitle": "Choose a course",
+    "courseSwitchCurrent": "Choose a course ({title})",
+    "courseSwitchFallback": "Course",
     "dashboard": "Dashboard",
     "schedule": "Schedule",
     "docs": "Documentation",
@@ -100,6 +103,7 @@
     "tryoutGradingDescription": "Grade and review students' tryout answers.",
     "tryoutGradingDescriptionWithCourse": "Grade and review students' tryout answers for {course}.",
     "liveQuizDescription": "Host a live quiz for course {courseId}.",
+    "courseLiveQuiz": "Live quiz for {course}",
     "studentAttempts": "Student attempts",
     "editQuiz": "Edit quiz",
     "createQuiz": "Create a quiz",
@@ -252,7 +256,9 @@
     "decisionApproved": "approved",
     "decisionRejected": "rejected",
     "copiedSlots": "{count, plural, one {# slot copied from the previous week.} other {# slots copied from the previous week.}}",
-    "slotConflicts": "{count, plural, one { # slot skipped because of a conflict.} other { # slots skipped because of conflicts.}}"
+    "slotConflicts": "{count, plural, one { # slot skipped because of a conflict.} other { # slots skipped because of conflicts.}}",
+    "confirmFilters": "Apply filters",
+    "durationMinutesShort": "{count, number} min"
   },
   "quizForm": {
     "titleRequired": "Enter a quiz title.",
@@ -556,7 +562,9 @@
     "categoryChapter": "Chapter quiz",
     "categoryPremium": "Premium quiz",
     "categorySimulation": "Simulation",
-    "categoryLabel": "Category: {category}"
+    "categoryLabel": "Category: {category}",
+    "durationMinutes": "{count, plural, one {# minute} other {# minutes}}",
+    "maxAttempts": "{count, number}×"
   },
   "tryouts": {
     "titleRequired": "Enter a tryout title.",
@@ -771,5 +779,12 @@
     "highLabel": "High",
     "distributionTitle": "Low (<30): {low} · Medium (30–59): {mid} · High (60+): {high}",
     "distributionAria": "Low: {low}, Medium: {mid}, High: {high}"
+  },
+  "pagination": {
+    "questionBank": "Question bank pages",
+    "tryoutQuestions": "Tryout question pages",
+    "previous": "Previous",
+    "next": "Next",
+    "pageCount": "{current, number} / {total, number}"
   }
 }

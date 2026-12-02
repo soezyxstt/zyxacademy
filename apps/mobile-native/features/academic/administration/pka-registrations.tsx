@@ -10,6 +10,7 @@ import { useProtectedInteraction } from "../../../routing/protected-interaction"
 import type { AcademicTransport } from "../client";
 import { NativeSpreadsheetExport } from "../spreadsheet-export";
 import { Action, Ink } from "./ui";
+import { useAcademicCopy } from "../locale";
 
 export function PkaRegistrationExport({ transport, search, count }: { transport: AcademicTransport; search: string; count: number }) {
   const applied = search.trim().slice(0, 200);
@@ -22,6 +23,7 @@ export function PkaRegistrationExport({ transport, search, count }: { transport:
 }
 
 export function PkaBrowserLink({ row, transport }: { row: LiveRow; transport: AcademicTransport }) {
+  const localize = useAcademicCopy();
   const { transport: session, revalidating } = useNativeSession();
   const { canInteract } = useProtectedInteraction();
   const [failed, setFailed] = useState(false);
@@ -29,17 +31,18 @@ export function PkaBrowserLink({ row, transport }: { row: LiveRow; transport: Ac
   const url = profile ?? pkaMeetingLink(row.pkaScheduleEdit?.meetLink);
   if (!url) return null;
   return <>
-    <Action label={profile ? "Buka profil Instagram" : "Buka pertemuan"} disabled={revalidating} onPress={() => {
+    <Action label={profile ? localize("Buka profil Instagram", "Open Instagram profile") : localize("Buka pertemuan", "Open meeting")} disabled={revalidating} onPress={() => {
       if (!canInteract() || revalidating || !session?.isCurrent() || session.scope.accountId !== transport.accountId ||
           session.scope.origin !== transport.origin) return;
       setFailed(false);
       void openBrowserAsync(url).catch(() => setFailed(true));
     }} />
-    {failed && <Ink kind="meta">Tautan belum dapat dibuka. Coba lagi.</Ink>}
+    {failed && <Ink kind="meta">{localize("Tautan belum dapat dibuka. Coba lagi.", "Could not open the link. Try again.")}</Ink>}
   </>;
 }
 
 export function RegistrationProof({ row, transport }: { row: LiveRow; transport: AcademicTransport }) {
+  const localize = useAcademicCopy();
   const { transport: session, revalidating } = useNativeSession();
   const { suspended } = useProtectedInteraction();
   const [attempt, setAttempt] = useState(0);
@@ -65,12 +68,12 @@ export function RegistrationProof({ row, transport }: { row: LiveRow; transport:
     })();
     return () => job.abort();
   }, [attempt, row.pkaProof, transport, session, available]);
-  if (!pkaProofTarget(row.pkaProof ?? "", transport.origin)) return <Ink kind="meta">Bukti tidak tersedia.</Ink>;
+  if (!pkaProofTarget(row.pkaProof ?? "", transport.origin)) return <Ink kind="meta">{localize("Bukti tidak tersedia.", "Evidence unavailable.")}</Ink>;
   if (!attempt || result === "unavailable") return <>
-    {result === "unavailable" && <Ink kind="meta">Bukti gambar tidak dapat dimuat.</Ink>}
-    <Action label={attempt ? "Muat ulang bukti" : "Lihat bukti follow"} disabled={!available} onPress={() => setAttempt(n => n + 1)} />
+    {result === "unavailable" && <Ink kind="meta">{localize("Bukti gambar tidak dapat dimuat.", "Could not load the evidence image.")}</Ink>}
+    <Action label={attempt ? localize("Muat ulang bukti", "Reload evidence") : localize("Lihat bukti follow", "View follow proof")} disabled={!available} onPress={() => setAttempt(n => n + 1)} />
   </>;
-  if (!available || !result) return <Ink kind="meta">Memuat bukti…</Ink>;
-  return <Image source={{ uri: result.uri }} accessible accessibilityLabel={"Bukti follow " + row.title} resizeMode="contain"
+  if (!available || !result) return <Ink kind="meta">{localize("Memuat bukti…", "Loading evidence…")}</Ink>;
+  return <Image source={{ uri: result.uri }} accessible accessibilityLabel={localize("Bukti follow ", "Proof of following ") + row.title} resizeMode="contain"
     style={{ width: "100%", height: 320 }} onError={() => setResult("unavailable")} />;
 }

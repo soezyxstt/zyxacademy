@@ -5,6 +5,7 @@ import { z } from "zod";
 import { deterministicProductSerialization, type ProductBundleManifest, type ProductDependency, type ProductEntity } from "./product-validator";
 import { parseInteractiveDocumentsInMarkdown } from "@/lib/materials/interactive-document-markdown";
 import { formativeAnswerForReveal } from "@/lib/materials/formative-check-answer";
+import { hasEnglishDiktatPrint, type DiktatPrintLanguage } from "@/lib/materials/diktat-print-presentation";
 
 export const PRODUCT_V4_VERIFICATION_POLICY = "product-v4-verification.v3";
 export type ProductV4VerificationPurpose = "logic" | "pdf";
@@ -68,6 +69,20 @@ export interface ProductV4VerificationPlan {
   planHash: string;
 }
 
+export const PRODUCT_V4_ENGLISH_PRINT_STATE = "pdf-en-fonts-assets-lineage-and-pages";
+
+export function productV4DiktatPrintRequirement(product: { id: string; productType: string; schemaVersion: string }, language: DiktatPrintLanguage) {
+  const check: Omit<ProductV4VerificationRequirement, "id"> = {
+    target: product.id,
+    layer: "print",
+    state: language === "en" ? PRODUCT_V4_ENGLISH_PRINT_STATE : "pdf-fonts-assets-lineage-and-pages",
+    viewport: null,
+    artifactType: "application/pdf",
+    ...(isExamDiktat(product) ? { maxPages: EXAM_DIKTAT_MAX_PAGES } : {}),
+  };
+  return { id: productV4VerificationRequirementId(check), ...check };
+}
+
 export function productV4PrintPageLimit(check: Pick<ProductV4VerificationRequirement, "maxPages">): number {
   return check.maxPages === EXAM_DIKTAT_MAX_PAGES ? EXAM_DIKTAT_MAX_PAGES : CHAPTER_DIKTAT_MAX_PAGES;
 }
@@ -111,10 +126,12 @@ export function deriveProductV4VerificationPlan(input: {
     if (product.productType === "diktat") {
       for (const visual of product.visuals ?? []) add(`${product.id}/${visual.id}`, "model", visual.kind === "interactive_document" ? "document-metadata-only-scientific-review-required" : "domain-units-and-model", null, "application/json");
       if (binding.purpose === "pdf") {
-        if (isExamDiktat(product)) {
-          const check = { target: product.id, layer: "print", state: "pdf-fonts-assets-lineage-and-pages", viewport: null, artifactType: "application/pdf", maxPages: EXAM_DIKTAT_MAX_PAGES } as const;
-          requirements.push({ id: productV4VerificationRequirementId(check), ...check });
-        } else add(product.id, "print", "pdf-fonts-assets-lineage-and-pages", null, "application/pdf");
+        requirements.push(productV4DiktatPrintRequirement(product, "id"));
+        const article = bundle.products.find(candidate => candidate.productType === "article" && candidate.id === product.sourceArticleId
+          && candidate.version === product.sourceArticleVersion && candidate.generationHash === product.sourceArticleHash);
+        if (hasEnglishDiktatPrint(product, article?.productType === "article" ? article : undefined)) {
+          requirements.push(productV4DiktatPrintRequirement(product, "en"));
+        }
       }
     }
   }
@@ -227,7 +244,7 @@ export async function runProductV4Verification(plan: ProductV4VerificationPlan, 
       continue;
     }
     if (requirement.layer === "print" && requirement.state === "every-page-rendering-and-overflow") {
-      const pdfRequirement = plan.requirements.find(candidate => candidate.layer === "print" && candidate.target === requirement.target && candidate.artifactType === "application/pdf");
+      const pdfRequirement = plan.requirements.find(candidate => candidate.layer === "print" && candidate.target === requirement.target && candidate.artifactType === "application/pdf" && candidate.state !== PRODUCT_V4_ENGLISH_PRINT_STATE);
       const captured = capturedPrintPages(requirement, pdfRequirement ? checks.get(pdfRequirement.id) : undefined);
       if (captured) {
         checks.set(requirement.id, captured);
@@ -279,7 +296,7 @@ export function evaluateProductV4Verification(plan: ProductV4VerificationPlan, r
     const printPageCounts = new Map<string, number>();
     for (const check of body.results) {
       const required = plan.requirements.find((requirement) => requirement.id === check.checkId)!;
-      if (required.artifactType === "application/pdf" && check.pageCount) printPageCounts.set(required.target, check.pageCount);
+      if (required.artifactType === "application/pdf" && required.state !== PRODUCT_V4_ENGLISH_PRINT_STATE && check.pageCount) printPageCounts.set(required.target, check.pageCount);
     }
     for (const check of body.results) {
       const required = plan.requirements.find((requirement) => requirement.id === check.checkId)!;

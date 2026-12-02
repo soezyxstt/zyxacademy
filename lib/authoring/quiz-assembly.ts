@@ -30,6 +30,7 @@ export interface CreateQuizInput {
   courseKey: string;
   chapterKey?: string;
   title: string;
+  titleEn?: string | null;
   category?: "chapter" | "weekly" | "daily" | "simulation" | "premium";
   questionIds: string[];
   timeLimitSeconds?: number | null;
@@ -49,6 +50,7 @@ export interface CreateQuizInput {
 export interface UpdateQuizInput {
   quizId: string;
   title?: string;
+  titleEn?: string | null;
   category?: "chapter" | "weekly" | "daily" | "simulation" | "premium";
   timeLimitSeconds?: number | null;
   maxAttempts?: number | null;
@@ -252,6 +254,7 @@ export async function createQuizWithQuestions(input: CreateQuizInput, actorId?: 
   const syncResult = await createAssessmentWithLegacyProjection({
     courseId: legacyCourseId,
     title: input.title.trim(),
+    titleEn: input.titleEn,
     category,
     visibility,
     status,
@@ -273,6 +276,7 @@ export async function createQuizWithQuestions(input: CreateQuizInput, actorId?: 
     ok: true,
     quizId: syncResult.id,
     title: input.title.trim(),
+    ...(input.titleEn ? { titleEn: input.titleEn } : {}),
     courseId: legacyCourseId,
     canonicalCourseId,
     courseTitle,
@@ -340,6 +344,7 @@ export async function getQuizDetail(quizId: string) {
     quiz: {
       id: template.id,
       title: template.title,
+      ...(template.titleEn ? { titleEn: template.titleEn } : {}),
       courseId: template.courseId,
       category: template.category,
       visibility: template.visibility,
@@ -395,6 +400,7 @@ export async function listQuizzes(filter: ListQuizzesInput) {
     return {
       id: r.id,
       title: r.title,
+      ...(r.titleEn ? { titleEn: r.titleEn } : {}),
       courseId: r.courseId,
       category: r.category,
       visibility: r.visibility,
@@ -439,6 +445,7 @@ export async function updateQuizMeta(input: UpdateQuizInput, actorId?: string) {
   };
 
   if (input.title !== undefined) patch.title = input.title.trim();
+  if (input.titleEn !== undefined) patch.titleEn = input.titleEn;
   if (input.category !== undefined) patch.category = input.category;
   if (input.timeLimitSeconds !== undefined) patch.timeLimitSeconds = input.timeLimitSeconds;
   if (input.maxAttempts !== undefined) patch.maxAttempts = input.maxAttempts;

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { getPlanPriceQuote, getPlanPricingPhase, getWhatsAppPlanUrl } from "@/lib/pricing-constants";
-import { CORE_SUBJECTS, MAX_COURSES, MAX_PERSONS, MIN_COURSES, MIN_PERSONS } from "@/lib/pricing-selection";
+import { CORE_SUBJECTS, MAX_COURSES, MAX_PERSONS, MIN_COURSES, MIN_PERSONS, planSubjectName } from "@/lib/pricing-selection";
 import { getPricingDiscounts } from "@/lib/pricing-settings";
 import { planTiers } from "@/lib/plan-tiers";
 import id from "@/messages/id/marketing.json";
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     const { people, subjects, otherSubjects, locale } = result.data;
     const courses = subjects.length + otherSubjects;
     const { pricing } = locale === "id" ? id : en;
-    const subjectList = [...subjects];
+    const subjectList = subjects.map(subject => planSubjectName(subject, locale));
     if (otherSubjects) subjectList.push(otherSubjects === 1 ? pricing.otherCourse : pricing.otherCourseCount.replace("{count}", String(otherSubjects)));
     const settings = await getPricingDiscounts();
     const now = new Date();
@@ -38,7 +38,7 @@ export async function POST(request: Request) {
       quotes: planTiers.map(({ key }) => ({
         key,
         ...getPlanPriceQuote(key, people, courses, phase, settings, now),
-        contactUrl: key === "free" ? null : getWhatsAppPlanUrl(key, pricing.tiers[key].name, people, courses, subjectList, phase, settings),
+        contactUrl: key === "free" ? null : getWhatsAppPlanUrl(key, pricing.tiers[key].name, people, courses, subjectList, phase, settings, locale),
       })),
     };
     return Response.json(data, { headers });

@@ -1,10 +1,9 @@
+import { AdminLoadingStatus } from "@/components/admin/loading-status";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export function ProductCatalogSkeleton() {
   return (
-    <div
-      role="status"
-      aria-label="Memuat"
+    <AdminLoadingStatus
       className="divide-y divide-border border-y border-border"
     >
       {[0, 1, 2, 3].map((row) => (
@@ -20,15 +19,13 @@ export function ProductCatalogSkeleton() {
           <Skeleton className="h-8 w-20 shrink-0" />
         </div>
       ))}
-    </div>
+    </AdminLoadingStatus>
   );
 }
 
 export function VoucherListSkeleton() {
   return (
-    <div
-      role="status"
-      aria-label="Memuat"
+    <AdminLoadingStatus
       className="overflow-x-auto rounded-xl border border-border bg-card"
     >
       <div className="min-w-[700px] divide-y divide-border">
@@ -40,7 +37,7 @@ export function VoucherListSkeleton() {
           </div>
         ))}
       </div>
-    </div>
+    </AdminLoadingStatus>
   );
 }
 
@@ -93,9 +90,8 @@ export function ReviewDetailSkeleton({ label }: { label: string }) {
 
 export function ZyraOpsSkeleton() {
   return (
-    <div
-      role="status"
-      aria-label="Memuat Zyra ops"
+    <AdminLoadingStatus
+      kind="zyraOps"
       className="space-y-4 border-y border-border py-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -130,7 +126,7 @@ export function ZyraOpsSkeleton() {
         <Skeleton className="h-4 w-20" />
         <Skeleton className="h-4 w-36" />
       </div>
-    </div>
+    </AdminLoadingStatus>
   );
 }
 
@@ -154,7 +150,7 @@ export function LeaderboardRowsSkeleton({
   label,
   announce = true,
 }: {
-  label: string;
+  label?: string;
   announce?: boolean;
 }) {
   return (
@@ -177,9 +173,8 @@ export function LeaderboardRowsSkeleton({
 
 export function ZyraUsageSkeleton() {
   return (
-    <div
-      role="status"
-      aria-label="Memuat data penggunaan Zyra"
+    <AdminLoadingStatus
+      kind="zyraUsage"
       className="space-y-6"
     >
       <div className="space-y-4">
@@ -198,15 +193,13 @@ export function ZyraUsageSkeleton() {
           ))}
         </div>
       </div>
-    </div>
+    </AdminLoadingStatus>
   );
 }
 
 export function FormListSkeleton() {
   return (
-    <div
-      role="status"
-      aria-label="Memuat"
+    <AdminLoadingStatus
       className="divide-y divide-border border-y border-border"
     >
       {[0, 1, 2].map((row) => (
@@ -229,7 +222,7 @@ export function FormListSkeleton() {
           </div>
         </div>
       ))}
-    </div>
+    </AdminLoadingStatus>
   );
 }
 
@@ -270,7 +263,7 @@ export function AdminLoadingHeader({ back = false }: { back?: boolean }) {
 
 export function OpsMetricsSkeleton() {
   return (
-    <div role="status" aria-label="Memuat" className="space-y-(--section-gap)">
+    <AdminLoadingStatus className="space-y-(--section-gap)">
       <div className="flex items-center justify-between gap-2">
         <Skeleton className="h-5 w-44 max-w-full" />
         <Skeleton className="hidden size-9 md:block" />
@@ -304,13 +297,13 @@ export function OpsMetricsSkeleton() {
           ))}
         </div>
       </div>
-    </div>
+    </AdminLoadingStatus>
   );
 }
 
 export function FlagsSkeleton() {
   return (
-    <div role="status" aria-label="Memuat" className="space-y-6">
+    <AdminLoadingStatus className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
         <div className="space-y-2">
           <Skeleton className="h-4 w-40" />
@@ -347,13 +340,13 @@ export function FlagsSkeleton() {
           </div>
         ))}
       </div>
-    </div>
+    </AdminLoadingStatus>
   );
 }
 
-export function AiAnalyticsSkeleton({ label = "Memuat" }: { label?: string }) {
+export function AiAnalyticsSkeleton({ label }: { label?: string }) {
   return (
-    <div role="status" aria-label={label} className="space-y-5">
+    <AdminLoadingStatus aria-label={label} className="space-y-5">
       <div className="flex justify-between gap-3">
         <Skeleton className="h-8 w-48" />
         <Skeleton className="h-8 w-24" />
@@ -383,13 +376,13 @@ export function AiAnalyticsSkeleton({ label = "Memuat" }: { label?: string }) {
         ))}
       </div>
       <Skeleton className="h-48 w-full rounded-xl" />
-    </div>
+    </AdminLoadingStatus>
   );
 }
 
 export function KeysSkeleton() {
   return (
-    <div role="status" aria-label="Memuat" className="max-w-5xl space-y-6">
+    <AdminLoadingStatus className="max-w-5xl space-y-6">
       <div className="flex justify-between gap-3">
         <Skeleton className="h-4 w-48" />
         <Skeleton className="h-9 w-24" />
@@ -415,7 +408,7 @@ export function KeysSkeleton() {
           </div>
         </div>
       ))}
-    </div>
+    </AdminLoadingStatus>
   );
 }
 
@@ -425,7 +418,7 @@ export function FormDetailSkeleton({
   showHeader?: boolean;
 }) {
   return (
-    <div role="status" aria-label="Memuat" className="space-y-4">
+    <AdminLoadingStatus className="space-y-4">
       {showHeader && <AdminLoadingHeader back />}
       <Skeleton className="h-10 w-96 max-w-full" />
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -444,7 +437,7 @@ export function FormDetailSkeleton({
           </div>
         ))}
       </div>
-    </div>
+    </AdminLoadingStatus>
   );
 }
 
@@ -454,7 +447,7 @@ export function MeetDetailSkeleton({
   showHeader?: boolean;
 }) {
   return (
-    <div role="status" aria-label="Memuat" className="space-y-6">
+    <AdminLoadingStatus className="space-y-6">
       {showHeader && <AdminLoadingHeader back />}
       <div className="flex flex-col divide-y divide-border/40 border-y border-border/40 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-1.5 sm:divide-y-0 sm:py-2">
         {[0, 1, 2, 3, 4].map((item) => (
@@ -476,13 +469,13 @@ export function MeetDetailSkeleton({
           </div>
         </div>
       ))}
-    </div>
+    </AdminLoadingStatus>
   );
 }
 
 export function MeetPageSkeleton() {
   return (
-    <div role="status" aria-label="Memuat" className="space-y-6">
+    <AdminLoadingStatus className="space-y-6">
       <AdminLoadingHeader />
       <div className="grid gap-4 md:grid-cols-2">
         <div className="space-y-4 border-b border-border pb-4">
@@ -509,15 +502,15 @@ export function MeetPageSkeleton() {
         <Skeleton className="h-9 w-24" />
       </div>
       <div className="overflow-hidden rounded-xl border border-border bg-card">
-        <LeaderboardRowsSkeleton label="Memuat riwayat" announce={false} />
+        <LeaderboardRowsSkeleton announce={false} />
       </div>
-    </div>
+    </AdminLoadingStatus>
   );
 }
 
 export function ShortLinksSkeleton() {
   return (
-    <div role="status" aria-label="Memuat" className="space-y-6">
+    <AdminLoadingStatus className="space-y-6">
       <AdminLoadingHeader />
       <div className="grid items-start gap-4 lg:grid-cols-3">
         <div className="space-y-4 border-b border-border pb-4">
@@ -543,7 +536,7 @@ export function ShortLinksSkeleton() {
           ))}
         </div>
       </div>
-    </div>
+    </AdminLoadingStatus>
   );
 }
 
@@ -553,7 +546,7 @@ export function MediaItemsSkeleton({
   view?: "grid" | "list";
 }) {
   return (
-    <div role="status" aria-label="Memuat">
+    <AdminLoadingStatus>
       {view === "grid" ? (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,160px),1fr))] gap-px overflow-hidden rounded-xl border border-border bg-border">
           {[0, 1, 2, 3, 4, 5].map((item) => (
@@ -580,15 +573,13 @@ export function MediaItemsSkeleton({
           ))}
         </div>
       )}
-    </div>
+    </AdminLoadingStatus>
   );
 }
 
 export function PublicLinksSkeleton() {
   return (
-    <div
-      role="status"
-      aria-label="Memuat"
+    <AdminLoadingStatus
       className="divide-y divide-border border-y border-border"
     >
       {[0, 1, 2, 3].map((row) => (
@@ -608,13 +599,13 @@ export function PublicLinksSkeleton() {
           </div>
         </div>
       ))}
-    </div>
+    </AdminLoadingStatus>
   );
 }
 
 export function DocumentTextSkeleton() {
   return (
-    <div role="status" aria-label="Memuat" className="space-y-4">
+    <AdminLoadingStatus className="space-y-4">
       <div className="flex justify-between gap-3">
         <Skeleton className="h-4 w-36" />
         <Skeleton className="h-8 w-28" />
@@ -627,6 +618,6 @@ export function DocumentTextSkeleton() {
           </div>
         ))}
       </div>
-    </div>
+    </AdminLoadingStatus>
   );
 }

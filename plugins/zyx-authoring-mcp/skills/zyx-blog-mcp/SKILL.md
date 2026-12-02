@@ -1,12 +1,12 @@
 ---
 name: zyx-blog-mcp
-description: Membuat, menyunting, memvalidasi dan menerbitkan blog publik Zyx melalui MCP, termasuk thumbnail serta pemulihan simpan. Gunakan untuk blog, bukan Artikel akademik Product Bundle.
+description: Membuat, menyunting, memvalidasi dan menerbitkan blog publik dwibahasa Zyx melalui MCP, termasuk thumbnail serta pemulihan simpan. Gunakan untuk blog, bukan Artikel akademik Product Bundle.
 ---
 
 # Blog Zyx melalui MCP
 
 <!-- BEGIN:environment-connection -->
-Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.7.1"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
+Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.8.0"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
 
 Panggil nama tool dari `tools/list`. Nama bertitik di skill ini merujuk ke operasi; nama panggilan biasanya mengganti titik dengan `_`, seperti `admin_environment`. Pengecualian: `authoring.get_solution_collection_review_context` memakai `authoring_solution_review_context`. Pertahankan nama bertitik pada argumen `operation` serta identitas konfirmasi dan receipt.
 <!-- END:environment-connection -->
@@ -25,6 +25,8 @@ Cari metadata lewat `blog.search` dengan filter dan pagination; baca isi serta r
 - Buat draft lewat `blog.create`; edit melalui `blog.update` dengan revision terakhir. Server menghitung waktu baca dan dapat mengisi slug/ringkasan kosong tanpa panggilan model. Judul baru tidak mengubah URL kecuali slug dikirim secara eksplisit.
 - Untuk thumbnail, gunakan [skill media](../zyx-media-mcp/SKILL.md) dan `publicPath` dari `media.get`. Bila perlu unggahan baru, tunggu job upload selesai lewat `adminjobs.get` sebelum memasang URL. Jangan memakai raw key atau URL bertoken. Validasi URL dan keberadaan objek tidak membuktikan byte/gambar sudah diperiksa.
 - Untuk setiap mutasi yang sudah diizinkan, kirim `dryRun: true` dengan satu `requestKey`, periksa dampak, lalu jalankan payload/key yang sama dengan `dryRun: false` dan `confirmationToken`. Rencana bertanda tangan bukan alasan meminta izin ulang untuk langkah draft yang sudah termasuk tugas.
+
+Untuk blog baru, isi Bahasa Indonesia dan padanannya di `translations.en.{title,summary,content,tags}` sesuai schema aktif. Untuk menambah Inggris pada blog yang ada, gunakan ID dan revision dari konteks edit. Bila `translations` dikirim, sertakan seluruh terjemahan yang ingin disimpan. Omit field untuk mempertahankannya atau kirim `null` untuk menghapus overlay.
 
 ## Publikasi dan pemulihan
 

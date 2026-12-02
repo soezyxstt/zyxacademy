@@ -46,17 +46,17 @@ for (const browserOnly of [false, true]) test(`Python article examples support e
 
   await editor.fill('raise ValueError("contoh")');
   await first.getByRole("button", { name: "Jalankan", exact: true }).click();
-  await expect(first.getByText("Terjadi error saat menjalankan kode", { exact: false })).toBeVisible({ timeout: 60_000 });
+  await expect(first.getByText("Terjadi kesalahan saat menjalankan kode", { exact: false })).toBeVisible({ timeout: 60_000 });
   await capture(page, info, "article-python-error");
 
   await editor.fill("while True: pass");
   await first.getByRole("button", { name: "Jalankan", exact: true }).click();
-  await expect(first.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+  await expect(first.getByRole("button", { name: "Hentikan", exact: true })).toBeVisible();
   await capture(page, info, "article-python-running");
-  await first.getByRole("button", { name: "Stop", exact: true }).click();
+  await first.getByRole("button", { name: "Hentikan", exact: true }).click();
   await expect(first.getByText("Eksekusi dihentikan", { exact: true })).toBeVisible();
   await capture(page, info, "article-python-stopped");
-  await first.getByRole("button", { name: "Reset", exact: true }).click();
+  await first.getByRole("button", { name: "Reset kode", exact: true }).click();
   await expect(editor).toContainText('nama = input("Nama: ")', { timeout: 30000 });
   await expect(otherEditor).toContainText("print(2 + 3)");
   await expect(first.getByText("Eksekusi dihentikan", { exact: true })).toHaveCount(0);

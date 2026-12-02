@@ -1,3 +1,4 @@
+import { resolveLocale, type Locale } from "@/lib/i18n/locale";
 import { and, eq } from "drizzle-orm";
 import { NextRequest } from "next/server";
 import { z } from "zod";
@@ -36,13 +37,14 @@ function privateResponse(response: Response) {
 
 function upstream(request: Request, path: string, body?: object, method = "POST") {
   const headers = new Headers(request.headers);
+  headers.set("x-app-locale", resolveLocale({ acceptLanguage: headers.get("accept-language") }));
   headers.delete("Content-Length");
   return new NextRequest(new URL(path, request.url), body ? { method, headers, body: JSON.stringify(body), signal: request.signal }
     : { headers, signal: request.signal });
 }
 
-async function readTarget(userId: string, target: z.infer<typeof identity>) {
-  const reading = await loadNativePublishedReading(userId, target, new URL(resolveAuthBaseUrl()).origin);
+async function readTarget(userId: string, target: z.infer<typeof identity>, locale: Locale) {
+  const reading = await loadNativePublishedReading(userId, target, new URL(resolveAuthBaseUrl()).origin, locale);
   if (reading.revision !== target.revision) throw new OfflineHttpError(409, "READING_CHANGED");
   return reading;
 }
@@ -54,7 +56,7 @@ export async function GET(request: Request) {
   const parsed = identity.safeParse(Object.fromEntries(params));
   if (!parsed.success || params.size !== 3) return failure(400);
   try {
-    const reading = await readTarget(actor.userId, parsed.data);
+    const reading = await readTarget(actor.userId, parsed.data, resolveLocale({ acceptLanguage: request.headers.get("accept-language") }));
     if (reading.structured && "sections" in reading.data) {
       const articleId = reading.id;
       const path = `/api/student/articles/${encodeURIComponent(articleId)}/progress?version=${reading.data.version}`;
@@ -95,7 +97,7 @@ export async function POST(request: Request) {
   if (!parsed.success) return failure(400);
   const input = parsed.data;
   try {
-    const reading = await readTarget(actor.userId, input);
+    const reading = await readTarget(actor.userId, input, resolveLocale({ acceptLanguage: request.headers.get("accept-language") }));
     const structured = reading.structured && "sections" in reading.data ? reading.data : null;
     if (input.action === "status") {
       if (structured) return failure(422);

@@ -5,11 +5,26 @@ import Svg, { Circle, Path } from "react-native-svg";
 import { badgePosition, quizInsightsBadgeTabs, type BadgeCaseSpec, type BetaBadgeCaseSpec } from "../../packages/ui-parity/badge-cases";
 import { Badge, BetaBadge } from "./components/Badge";
 import { NavigationTabs } from "./features/shared-ui/navigation";
+import type { NativeAuthLocale } from "./auth/login-intent";
 
-export function BadgeCase({ item }: { item: BadgeCaseSpec }) {
+const englishBadgeLabels = {
+  "badge-default-light": "Recommended",
+  "badge-secondary-dark": "ITB exam",
+  "badge-outline-light": "Unsaved",
+} satisfies Record<BadgeCaseSpec["id"], string>;
+
+const englishTabLabels = { "ai-insights": "AI evaluation", questions: "Question analysis" };
+const navigationCopy = {
+  id: { label: "Analisis kuis", more: "Lebih", close: "Tutup" },
+  en: { label: "Quiz analysis", more: "More", close: "Close" },
+};
+
+export function BadgeCase({ item, locale }: { item: BadgeCaseSpec; locale: NativeAuthLocale }) {
   return (
     <View style={[badgePosition, styles.center]}>
-      <Badge testID={`${item.id}-text`} theme={item.theme} variant={item.variant} style={styles.centeredBadge}>{item.label}</Badge>
+      <Badge testID={`${item.id}-text`} theme={item.theme} variant={item.variant} style={styles.centeredBadge}>
+        {locale === "id" ? item.label : englishBadgeLabels[item.id]}
+      </Badge>
     </View>
   );
 }
@@ -47,10 +62,12 @@ function QuizTabIcon({ ai, color }: { ai: boolean; color: string }) {
   );
 }
 
-export function BetaBadgeCase({ item }: { item: BetaBadgeCaseSpec }) {
+export function BetaBadgeCase({ item, locale }: { item: BetaBadgeCaseSpec; locale: NativeAuthLocale }) {
   const [selected, setSelected] = useState<(typeof quizInsightsBadgeTabs)[number]["value"]>(item.selected);
-  const tabs = quizInsightsBadgeTabs.map(({ value, label }) => {
+  const copy = navigationCopy[locale];
+  const tabs = quizInsightsBadgeTabs.map(({ value, label: sourceLabel }) => {
     const ai = value === "ai-insights";
+    const label = locale === "id" ? sourceLabel : englishTabLabels[value];
     return {
       id: value, label,
       accessibilityLabel: ai ? `${label} Beta` : label,
@@ -61,7 +78,7 @@ export function BetaBadgeCase({ item }: { item: BetaBadgeCaseSpec }) {
   return (
     <View style={[badgePosition, styles.tabFrame]}>
       <NavigationTabs tabs={tabs} activeId={selected} onTabPress={setSelected}
-        variant="inline" accessibilityLabel="Analisis kuis" moreLabel="Lebih" closeLabel="Tutup"
+        variant="inline" accessibilityLabel={copy.label} moreLabel={copy.more} closeLabel={copy.close}
         theme={item.theme} testID={item.id} />
     </View>
   );

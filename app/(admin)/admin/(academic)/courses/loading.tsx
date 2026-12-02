@@ -1,8 +1,9 @@
+import { AdminLoadingStatus } from "@/components/admin/loading-status";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function CoursesLoading() {
   return (
-    <div role="status" aria-label="Memuat" className="@container/courses min-w-0 space-y-(--related-gap)">
+    <AdminLoadingStatus className="@container/courses min-w-0 space-y-(--related-gap)">
       <div className="flex items-center gap-2">
         <Skeleton className="size-9" />
         <Skeleton className="h-9 w-28" />
@@ -20,6 +21,6 @@ export default function CoursesLoading() {
           </div>
         ))}
       </div>
-    </div>
+    </AdminLoadingStatus>
   );
 }

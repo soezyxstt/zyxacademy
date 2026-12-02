@@ -18,10 +18,11 @@ import {
   type ProductValidationIssue,
 } from "@/lib/bundle/product-validator";
 import { sha256Bytes } from "@/lib/bundle/validator";
-import { articlePartSchema, articlePartsSchema, collectArticleVisualIds, materializeArticleParts } from "@/lib/materials/article-parts";
+import { articlePartSchema, articlePartsSchema, collectArticleVisualIds, materializeArticleParts, validateCodeCaption } from "@/lib/materials/article-parts";
 import { authoredDiktatUnitsSchema, materializeAuthoredDiktat, prepareAuthoredDiktatVisuals } from "@/lib/materials/diktat-v4";
 import { visualSpecSchema } from "@/lib/materials/visual-contract";
 import { solutionCollectionItemSchema } from "@/lib/materials/solution-collection";
+import { englishPresentationSchema } from "@/lib/materials/content-translations";
 
 export const PRODUCT_DRAFT_LIMITS = { products: 256, structuredProducts: 16, requestBytes: 524_288, issues: 40 } as const;
 const identifier = z.string().trim().min(1).max(256).regex(/^[^\u0000-\u001f]+$/);
@@ -48,14 +49,16 @@ const worked = articlePartSchema.options[3].omit({ id: true, steps: true }).exte
     id: identifier.optional(), parts: z.array(leaf).min(1).max(30),
   }).array().min(1).max(30),
 });
+const draftCodeExample = z.object({ ...articlePartSchema.options[4].shape, id: identifier.optional() }).strict().superRefine(validateCodeCaption);
 const part = z.discriminatedUnion("kind", [markdown, math, visual, worked,
-  articlePartSchema.options[4].omit({ id: true }).extend({ id: identifier.optional() }),
+  draftCodeExample,
   articlePartSchema.options[5].omit({ id: true }).extend({ id: identifier.optional() }),
 ]);
-const printVisual = z.object({ id: identifier.optional(), kind: z.literal("visual_ref"), visualId: identifier, staticMarkdown: z.string().trim().min(1) }).strict();
+const printVisual = z.object({ id: identifier.optional(), kind: z.literal("visual_ref"), visualId: identifier, staticMarkdown: z.string().trim().min(1), translations: englishPresentationSchema("staticMarkdown") }).strict();
 const printPart = z.discriminatedUnion("kind", [markdown, math, worked, printVisual]);
 
 const authorBlock = productArticleV3BlockSchema.omit({ id: true, orderIndex: true, contentMarkdown: true, parts: true, sourceRefs: true, visualIds: true, ideaIds: true }).extend({
+  translations: englishPresentationSchema("title"),
   id: identifier.optional(), parts: z.array(part).min(1).max(100),
   ideaIds: ids.optional(), sourceRefs: sources.optional(),
 }).strict();
@@ -72,6 +75,7 @@ const sharedInput = {
 };
 const commonInput = {
   ...sharedInput, title: z.string().trim().min(1).max(1000),
+  translations: englishPresentationSchema("title"),
   visuals: z.array(visualSpecSchema).max(64).optional(),
 };
 const articleInput = z.object({ ...commonInput, productType: z.literal("article"), schemaVersion: z.enum(["article.v4", "article.v5"]).optional().describe("Explicitly use article.v5 for new Articles with a guided investigation. Omission retains article.v4 for existing clients."), slug: identifier.optional(), sections: z.array(authorSection).min(1).max(100) }).strict();
@@ -79,15 +83,17 @@ const diktatInput = z.object({ ...commonInput, productType: z.literal("diktat"),
   units: z.array(z.object({ id: identifier.optional(), ideaIds: ids, sourceElementRefs: z.array(identifier).max(256).optional(), parts: z.array(printPart).min(1).max(100) }).strict()).min(1).max(100),
 }).strict();
 const flashcardSetInput = z.object({ ...sharedInput, productType: z.literal("flashcard_set"), title: commonInput.title,
+  translations: commonInput.translations,
   cards: z.array(identifier).max(PRODUCT_DRAFT_LIMITS.products).optional(),
 }).strict();
 const flashcardInput = z.object({ ...sharedInput, productType: z.literal("flashcard"), ideaIds: ids.length(1),
   setId: identifier.optional(), front: z.string().trim().min(1).max(20_000), back: z.string().trim().min(1).max(20_000),
   explanation: z.string().max(20_000).optional(),
+  translations: englishPresentationSchema("front", "back", "explanation"),
 }).strict();
 const solutionId = identifier.max(100);
 const solutionPart = z.discriminatedUnion("kind", [markdown, math, visual, worked,
-  articlePartSchema.options[4].omit({ id: true }).extend({ id: identifier.optional(), runnable: z.literal(false) }),
+  draftCodeExample.safeExtend({ runnable: z.literal(false) }),
 ]);
 const solutionContent = z.array(solutionPart).min(1).max(100);
 const solutionItemInput = solutionCollectionItemSchema.omit({ id: true, prompt: true, options: true, answer: true,
@@ -101,7 +107,7 @@ const solutionItemInput = solutionCollectionItemSchema.omit({ id: true, prompt: 
   misconceptions: solutionCollectionItemSchema.shape.misconceptions.unwrap().element.omit({ id: true }).extend({ id: solutionId.optional() }).array().max(20).optional(),
 }).strict();
 const solutionCollectionInput = z.object({ ...sharedInput, id: solutionId.optional(), productType: z.literal("solution_collection"),
-  title: commonInput.title, items: z.array(solutionItemInput).min(1).max(500),
+  title: commonInput.title, translations: commonInput.translations, items: z.array(solutionItemInput).min(1).max(500),
 }).strict();
 
 /** Initial authoring input. Existing publications must use the revision tools. */
@@ -203,6 +209,7 @@ export function buildProductDraft(rawInput: unknown, rawContext: ProductDraftCon
       version: 1, status: "draft" as const, creatorId: context.creatorId,
       ideaLinks, sourceRefs, sourceHash: contentHash(sourceRefs), generationHash: "0".repeat(64),
       ...("title" in product ? { title: product.title } : {}), ai: product.ai, ...(visuals ? { visuals } : {}),
+      ...(product.translations ? { translations: product.translations } : {}),
     };
   }
   const commonValues = inputs.map(common);

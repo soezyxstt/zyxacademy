@@ -12,6 +12,7 @@ import { requireMcpScope, resolveMcpAdmin, type McpPrincipal } from "@/lib/autho
 import { normalizeDate } from "@/lib/date-utils";
 import { buildFormSteps } from "@/lib/forms/presentation";
 import { formDefinitionSchema, formQuestionSchema, formSettingsSchema, validateFormAnswers, summarizeFormResponses, csvCell } from "@/lib/forms/validation";
+import { presentPublicForm } from "@/lib/forms/translations";
 import { AdminMcpError, mutationPlan, verifyMutationPlan } from "./mutations";
 import { changeForm, changeShortlink, createForm, formView, readActiveForm, shortlinkDefinitionSchema, shortlinkView } from "./forms-service";
 import { registerFormsUi, formsUiMeta, FORMS_PREVIEW_URI, FORMS_SUMMARY_URI } from "./forms-ui";
@@ -72,13 +73,13 @@ export function registerFormsTools(server: McpServer, principal: McpPrincipal): 
   register("forms.list", "forms:read", z.object(pagination), "Daftar formulir aktif.", async ({ limit, offset }) =>
     (await db.select().from(customForms).where(isNull(customForms.deletedAt)).orderBy(asc(customForms.id)).limit(limit).offset(offset)).map(row => { const view = formView(row); return { id: view.id, slug: view.slug, title: view.title, category: view.category, revision: view.revision }; }));
   register("forms.get", "forms:read", z.object({ id }), "Lihat definisi formulir dan revisinya tanpa respons.", async input => formView(await readActiveForm(input.id)));
-  register("forms.preview", "forms:read", z.object({ id }), "Coba formulir tanpa mengirim respons. Berkas tidak diunggah.", async input => {
-    const form = formView(await readActiveForm(input.id));
+  register("forms.preview", "forms:read", z.object({ id, locale: z.enum(["id", "en"]).default("id") }), "Coba formulir dalam bahasa pilihan tanpa mengirim respons. Berkas tidak diunggah.", async input => {
+    const form = presentPublicForm(formView(await readActiveForm(input.id)), input.locale);
     const settings = form.settings as z.infer<typeof formSettingsSchema> | null;
-    return { form, steps: buildFormSteps(form.questions, settings?.displayMode ?? "question", settings?.collectEmail === "input"), simulationOnly: true };
+    return { form, locale: input.locale, steps: buildFormSteps(form.questions, settings?.displayMode ?? "question", settings?.collectEmail === "input"), simulationOnly: true };
   }, false, FORMS_PREVIEW_URI);
-  write("forms.create", "forms:write", z.object({ definition: formDefinitionSchema }), "Buat formulir dengan slug yang tersedia.", (input, key) => createForm(principal, key, input.definition));
-  write("forms.update", "forms:write", z.object({ id, expectedRevision: revision, definition: formDefinitionSchema }), "Ganti definisi formulir setelah memeriksa revisi.", (input, key) => changeForm(principal, key, input));
+  write("forms.create", "forms:write", z.object({ definition: formDefinitionSchema }), "Buat formulir dengan slug yang tersedia. Gunakan translations.en untuk teks dan label bahasa Inggris.", (input, key) => createForm(principal, key, input.definition));
+  write("forms.update", "forms:write", z.object({ id, expectedRevision: revision, definition: formDefinitionSchema }), "Ganti definisi formulir setelah memeriksa revisi. Gunakan translations.en untuk teks Inggris dengan indeks pertanyaan dan nilai pilihan asli.", (input, key) => changeForm(principal, key, input));
   write("forms.archive", "forms:write", z.object({ id, expectedRevision: revision }), "Arsipkan formulir; formulir tidak lagi tersedia untuk pengisian.", (input, key) => changeForm(principal, key, { ...input, archive: true }));
   write("forms.set_acceptance", "forms:write", z.object({ id, expectedRevision: revision, acceptingResponses: z.boolean() }), "Buka atau tutup penerimaan respons. Jadwal tetap berlaku.", (input, key) => changeForm(principal, key, input));
   const answerInput = z.object({ id, answers: z.record(z.string().max(10), z.unknown()).refine(v => JSON.stringify(v).length <= 1000000), responderEmail: z.email().optional(), authenticated: z.boolean().default(false), alreadyResponded: z.boolean().default(false) });

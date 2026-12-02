@@ -3,6 +3,7 @@ import { findFullFormEntry } from "@/lib/forms/short-entry";
 import { createMetadata } from "@/lib/site";
 import { PublicFormViewer } from "@/components/forms/public-form-viewer";
 import { getAppLocale, getTranslations } from "@/lib/i18n/server";
+import { presentPublicForm } from "@/lib/forms/translations";
 
 export async function generateMetadata({
   params,
@@ -12,12 +13,13 @@ export async function generateMetadata({
   const { id } = await params;
   const locale = await getAppLocale();
   const t = await getTranslations("marketing");
-  const form = await findFullFormEntry(id);
+  const entry = await findFullFormEntry(id);
 
-  if (form) {
+  if (entry) {
+    const form = presentPublicForm(entry, locale);
     return createMetadata({
       title: form.title,
-      description: form.description || `Formulir ${form.title} di Zyx Academy.`,
+      description: form.description || t("publicForm.formFor", { title: form.title }),
       path: `/forms/${id}`,
       locale,
     });

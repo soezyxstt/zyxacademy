@@ -83,6 +83,10 @@
     "previousQuestion": "Pertanyaan sebelumnya",
     "nextQuestion": "Pertanyaan berikutnya",
     "imagePreview": "Pratinjau gambar",
-    "emailPlaceholder": "nama@contoh.com"
+    "emailPlaceholder": "nama@contoh.com",
+    "fileMaximum": "Maksimal {maxSize, number} MB per berkas",
+    "fileTooLarge": "Ukuran berkas melebihi {maxSize, number} MB.",
+    "fileInvalidFormat": "Pilih berkas dalam format yang diizinkan.",
+    "sectionProgress": "Bagian {current, number} / {total, number}"
   }
 }

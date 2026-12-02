@@ -1,12 +1,12 @@
 ---
 name: zyx-forms-mcp
-description: Membuat dan mengelola formulir Zyx, menguji perilakunya tanpa respons nyata, serta membaca ringkasan atau mengekspor respons lewat MCP. Gunakan juga untuk tautan pendek terkait, dengan izin data respons terpisah.
+description: Membuat dan mengelola formulir dwibahasa Zyx, menguji perilakunya tanpa respons nyata, serta membaca ringkasan atau mengekspor respons lewat MCP. Gunakan juga untuk tautan pendek terkait, dengan izin data respons terpisah.
 ---
 
 # Formulir Zyx melalui MCP
 
 <!-- BEGIN:environment-connection -->
-Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.7.1"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
+Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.8.0"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
 
 Panggil nama tool dari `tools/list`. Nama bertitik di skill ini merujuk ke operasi; nama panggilan biasanya mengganti titik dengan `_`, seperti `admin_environment`. Pengecualian: `authoring.get_solution_collection_review_context` memakai `authoring_solution_review_context`. Pertahankan nama bertitik pada argumen `operation` serta identitas konfirmasi dan receipt.
 <!-- END:environment-connection -->
@@ -25,6 +25,8 @@ Gunakan `forms.list` untuk mencari target, lalu `forms.get` untuk definisi dan r
 - Untuk mutasi yang sudah diizinkan, baca revision, kirim `dryRun: true` dengan satu `requestKey`, periksa dampak, lalu kirim payload/key identik dengan `dryRun: false` dan `confirmationToken`. Konflik revision memerlukan baca ulang dan rekonsiliasi. Jangan meminta ulang izin langkah yang sudah tercakup tugas.
 - `forms.preview`, `forms.validate_answers` dan `forms.simulate_submission` memakai ID formulir tersimpan. Gunakan contoh jawaban sesuai indeks schema untuk memeriksa wajib/opsi/tipe serta jadwal/akses. Ketiganya tidak mengirim respons, mengunggah file, memakai jatah satu-respons atau menulis Sheets. Nilai `authenticated` dan `alreadyResponded` hanya asumsi simulasi, bukan bukti identitas.
 - Arsipkan formulir, ubah akses atau hapus tautan hanya sesuai izin pengguna. Membuat formulir tidak memberi izin untuk mengirim undangan atau notifikasi.
+
+Untuk formulir baru, isi Bahasa Indonesia dan padanannya di `translations.en`, termasuk judul, deskripsi, pesan tutup/sukses, dan label pertanyaan. Jika schema aktif mendukungnya, `translations.en.questions` memakai string indeks asli berbasis nol. Petakan label opsi atau baris/kolom grid dengan string asli sebagai key. Pertahankan indeks, nilai jawaban dan aturan form. Untuk menambah bahasa pada form lama, baca definisi dan revisi lalu edit ID yang sama.
 
 ## Baca dan ekspor respons
 

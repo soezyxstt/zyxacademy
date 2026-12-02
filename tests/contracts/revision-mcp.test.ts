@@ -49,6 +49,8 @@ test("revision MCP exposes all bounded V3+ tools and explicit headless discovery
   expect(h.tools.get("authoring.request_legacy_diktat_pdf")?.config.annotations.readOnlyHint).toBe(false);
   expect(flexibleRevisionContract("product").legacyDiktatPdf?.tool).toBe("authoring.request_legacy_diktat_pdf");
   expect(flexibleRevisionContract("idea").legacyDiktatPdf).toBeUndefined();
+  expect(flexibleRevisionContract("idea").minimumBundleVersion).toBe(2);
+  expect(flexibleRevisionContract("idea").ideaEdits?.profiles["idea-bundle.v2"]).toBe("English presentation edits");
   expect(h.tools.get("authoring.plan_release")?.config.annotations.readOnlyHint).toBe(true);
   expect(h.tools.get("authoring.publish_release")?.config.annotations.readOnlyHint).toBe(false);
   const contract = flexibleRevisionContract();
@@ -352,4 +354,26 @@ test("legacy PDF rejects bad actors, scopes, stale and foreign revisions, scope 
     expect(h.calls).toHaveLength(0);
     expect(h.pdfRequests).toHaveLength(0);
   }
+});
+
+test("English overlays travel through the same stable-ID patch and checksum guards", async () => {
+  const translation = {
+    op: "set",
+    target: { entityType: "article", entityId: "article", sectionId: "section", blockId: "block" },
+    field: "parts[part-1].translations.en.markdown",
+    value: "Check the result.",
+  };
+  const h = harness();
+  const patched = await h.call("patch_revision", { ...input(), operations: [translation], responseMode: "compact" });
+  expect(patched.isError).toBeUndefined();
+  expect(data(patched)).toMatchObject({ importId: "draft", revision: nextHash });
+  expect(h.calls[0]).toMatchObject({
+    method: "patchRevisionDraft",
+    input: { importId: "product", expectedRevision: hash, operations: [translation] },
+  });
+  const stale = harness({ stale: true });
+  expect(data(await stale.call("patch_revision", { ...input(), operations: [translation] }))).toMatchObject({
+    ok: false,
+    error: "REVISION_STALE_CONTEXT",
+  });
 });

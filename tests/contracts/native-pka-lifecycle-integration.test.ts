@@ -6,6 +6,9 @@ import * as schema from "@/db/schema";
 import { pkaScheduleRevision } from "@/lib/pka/schedule-update";
 import { pkaAnnouncementState } from "@/lib/pka/lifecycle";
 import type { NotificationPayload } from "@/lib/notifications/types";
+import { renderNotificationPayload } from "@/lib/notifications/templates";
+import { presentPkaAnnouncement } from "@/packages/academic/pka-announcement-edit";
+import type { Locale } from "@/lib/i18n/locale";
 
 const { client, testDb: database } = await createPostgresTestDb();
 mock.module("@/db", () => ({ db: database }));
@@ -15,23 +18,32 @@ process.env.QUEUE_PROVIDER = "noop";
 process.env.BETTER_AUTH_URL = "https://pka.example.test";
 process.env.NEXT_PUBLIC_APP_URL = "https://pka.example.test";
 const pushes: string[][] = [];
-const emails: { userId: string; category: string }[] = [];
+const localizedPushes: { userId: string; payload: NotificationPayload }[] = [];
+const emails: { userId: string; category: string; subject: string; html: string }[] = [];
+const notificationLocales = new Map<string, Locale>();
 let interrupt = false;
 mock.module("@/lib/notifications/send", () => ({
-  sendToMany: async (ids: string[], _payload: NotificationPayload) => {
+  sendToMany: async (ids: string[], payload: NotificationPayload) => {
     pushes.push(ids);
+    localizedPushes.push(...ids.map(userId => ({
+      userId, payload: renderNotificationPayload(payload, notificationLocales.get(userId) ?? "id"),
+    })));
     if (interrupt) throw new Error("Lost provider response");
     return { attempted: ids.length, succeeded: ids.length, failedTokens: [], errors: [] };
   },
 }));
 mock.module("@/lib/email-preferences/send", () => ({
-  sendOptionalEmail: async ({ userId, category }: { userId: string; category: string }) => {
-    emails.push({ userId, category });
+  sendOptionalEmail: async ({ userId, category, render }: {
+    userId: string; category: string; render: (locale: Locale) => { subject: string; html: string };
+  }) => {
+    emails.push({ userId, category, ...render(notificationLocales.get(userId) ?? "id") });
     return userId === "pka-opted-out" ? { status: "suppressed" } : { status: "sent", emailId: "fixture" };
   },
 }));
 const { writeNativePkaLifecycle } = await import("@/lib/native/academic/administration/pka-lifecycle-service");
 const { updateNativePkaSchedule } = await import("@/lib/native/academic/administration/pka-schedule-service");
+const { updateNativePkaAnnouncement } = await import("@/lib/native/academic/administration/announcement-edit-service");
+const { announcementRevision } = await import("@/lib/pka/announcement-revision");
 const { collectNativePkaDelivery, processNativePkaDelivery, readPkaDeliveryStatuses } = await import("@/lib/pka/native-delivery-queue");
 
 const admin = { user: { id: "pka-admin" }, session: { id: "pka-admin-session" } };
@@ -105,7 +117,17 @@ test("archive and pin share the row revision and keep the existing announcement 
     id, createdBy: admin.user.id, title: "Pengumuman PKA", body: "Pembahasan", sentAt: new Date("2025-03-01"),
   }).returning();
   await database.insert(schema.pkaAnnouncementReads).values({ announcementId: id, userId: enrolled.user.id });
-  const command = { action: "announcement-state", id, value: true, expectedRevision: pkaAnnouncementState(before).revision } as const;
+  const draft = { title: before.title, body: before.body, translations: { en: { title: "PKA announcement" } },
+    expectedRevision: announcementRevision(id, before).revision };
+  const requestId = crypto.randomUUID();
+  const changed = await updateNativePkaAnnouncement(id, draft, requestId, admin);
+  expect(changed.status).toBe("saved");
+  expect(await updateNativePkaAnnouncement(id, draft, requestId, admin)).toEqual(changed);
+  expect((await updateNativePkaAnnouncement(id, draft, crypto.randomUUID(), admin)).status).toBe("conflict");
+  const [translated] = await database.select().from(schema.pkaAnnouncements).where(eq(schema.pkaAnnouncements.id, id));
+  expect(presentPkaAnnouncement(translated, "en")).toMatchObject({ id, title: "PKA announcement", body: before.body });
+  expect(await collectNativePkaDelivery()).toHaveLength(0);
+  const command = { action: "announcement-state", id, value: true, expectedRevision: pkaAnnouncementState(translated).revision } as const;
   expect(await writeNativePkaLifecycle({ ...command, field: "pinned" }, crypto.randomUUID(), admin)).toEqual({ status: "saved", id });
   const archive = await writeNativePkaLifecycle({ ...command, field: "archived" }, crypto.randomUUID(), admin);
   expect(archive.status).toBe("conflict");
@@ -113,11 +135,17 @@ test("archive and pin share the row revision and keep the existing announcement 
   await writeNativePkaLifecycle({ ...command, field: "archived", expectedRevision: archive.current.revision }, crypto.randomUUID(), admin);
   const [final] = await database.select().from(schema.pkaAnnouncements).where(eq(schema.pkaAnnouncements.id, id));
   expect(final).toMatchObject({ isPinned: true, isArchived: true, body: before.body, sentAt: before.sentAt });
+  expect(final.translations).toEqual(draft.translations);
   expect(await database.select().from(schema.pkaAnnouncementReads).where(eq(schema.pkaAnnouncementReads.announcementId, id))).toHaveLength(1);
 });
 
 test("a new PKA announcement claims one delivery and uses separate push and optional email consent paths", async () => {
-  const command = { action: "send-announcement", title: "Undangan pembahasan", body: "Pembahasan hari ini." } as const;
+  const englishRecipient = "pka-english-learner";
+  await database.insert(schema.user).values({ id: englishRecipient, email: `${englishRecipient}@example.test`, name: englishRecipient });
+  await database.insert(schema.enrollments).values({ id: "enrollment-english", userId: englishRecipient, courseId: "tutorial-pka", expiresAt: new Date("2099-01-01") });
+  notificationLocales.set(englishRecipient, "en");
+  const command = { action: "send-announcement", title: "Undangan pembahasan", body: "Pembahasan hari ini.",
+    translations: { en: { title: "Review invitation", body: "Review today." } } } as const;
   const key = crypto.randomUUID();
   const result = await writeNativePkaLifecycle(command, key, admin);
   expect(result).toEqual({ status: "saved", id: result.id, delivery: "queued" });
@@ -128,9 +156,14 @@ test("a new PKA announcement claims one delivery and uses separate push and opti
   const [job] = queued;
   const attempts = await Promise.all([processNativePkaDelivery(job.id), processNativePkaDelivery(job.id)]);
   expect(attempts.filter(attempt => attempt.claimed)).toHaveLength(1);
-  expect(pushes).toEqual([[enrolled.user.id]]);
-  expect(emails.map(email => email.userId).sort()).toEqual([enrolled.user.id, "pka-opted-out"].sort());
+  expect(pushes).toHaveLength(1);
+  expect([...pushes[0]].sort()).toEqual([enrolled.user.id, englishRecipient].sort());
+  expect(localizedPushes.find(entry => entry.userId === enrolled.user.id)?.payload).toMatchObject({ title: command.title, body: command.body });
+  expect(localizedPushes.find(entry => entry.userId === englishRecipient)?.payload).toMatchObject(command.translations.en);
+  expect(emails.map(email => email.userId).sort()).toEqual([enrolled.user.id, englishRecipient, "pka-opted-out"].sort());
   expect(emails.every(email => email.category === "course_updates")).toBe(true);
+  expect(emails.find(email => email.userId === enrolled.user.id)?.html).toContain(command.body);
+  expect(emails.find(email => email.userId === englishRecipient)).toMatchObject({ subject: expect.stringContaining(command.translations.en.title), html: expect.stringContaining(command.translations.en.body) });
   expect((await readPkaDeliveryStatuses([result.id], "announcements")).get(result.id)).toBe("succeeded");
 });
 

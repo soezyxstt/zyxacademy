@@ -1,5 +1,8 @@
 "use client";
 
+import { TranslatedText } from "@/components/i18n/translated-text";
+import { useTranslations } from "@/lib/i18n/client";
+
 import React, { useState, useId, useMemo, useCallback } from "react";
 import { RotateCcw, Table as TableIcon, LineChart } from "lucide-react";
 import { Button } from "@/components/ui-sdk/button";
@@ -29,7 +32,7 @@ function ScopedInteractiveDocument({ spec }: { spec: InteractiveDocumentSpec }) 
 }
 
 const LazyInteractiveScene = dynamic(() => import("@/components/course/interactive-scene-renderer").then(module => module.InteractiveSceneRenderer), {
-  ssr: false, loading: () => <p role="status" className="text-body-sm text-muted-foreground">Memuat visual...</p>,
+  ssr: false, loading: () => <p role="status" className="text-body-sm text-muted-foreground"><TranslatedText namespace="learning" messageKey="visualControls.loading" /></p>,
 });
 
 function InteractiveSceneVisual({ spec, className, heading }: { spec: InteractiveSceneSpec; className?: string; heading?: React.ReactNode }) {
@@ -55,13 +58,13 @@ const LazyLearningCanvasRenderer = dynamic(
   () => import("@/components/course/learning-canvas/learning-canvas-renderer").then((module) => module.LearningCanvasRenderer),
   {
     ssr: false,
-    loading: () => <p className="p-4 text-body-sm text-muted-foreground">Memuat grafik interaktif...</p>,
+    loading: () => <p className="p-4 text-body-sm text-muted-foreground"><TranslatedText namespace="learning" messageKey="visualControls.loadingInteractiveGraph" /></p>,
   },
 );
 
 const LazyEpsilonDeltaBoard = dynamic(
   () => import("@/components/course/epsilon-delta-board").then((module) => module.EpsilonDeltaBoard),
-  { ssr: false, loading: () => <p role="status" className="text-body-sm text-muted-foreground">Memuat grafik...</p> },
+  { ssr: false, loading: () => <p role="status" className="text-body-sm text-muted-foreground"><TranslatedText namespace="learning" messageKey="visualControls.loadingGraph" /></p> },
 );
 
 export interface ProductLearningVisualProps {
@@ -108,6 +111,7 @@ function CanvasFallback({ spec }: { spec: PublicLearningCanvasVisualSpec }) {
 }
 
 function LearningCanvasVisual({ spec, className }: { spec: PublicLearningCanvasVisualSpec; className?: string }) {
+  const t = useTranslations("learning.visualControls");
   const [isVisible, setIsVisible] = useState(false);
   const [showFallback, setShowFallback] = useState(false);
   const fallbackId = useId();
@@ -136,7 +140,7 @@ function LearningCanvasVisual({ spec, className }: { spec: PublicLearningCanvasV
 
   return (
     <figure id={spec.id} ref={containerRef} aria-label={spec.label} className={`space-y-2 ${className ?? ""}`}>
-      {spec.canvas.type !== "function_plot" ? <Button type="button" variant="outline" size="sm" aria-pressed={showFallback} aria-controls={fallbackId} onClick={() => setShowFallback((value) => !value)}><TableIcon className="mr-2 size-4" />{showFallback ? "Tampilkan visual" : "Tampilkan tabel nilai"}</Button> : null}
+      {spec.canvas.type !== "function_plot" ? <Button type="button" variant="outline" size="sm" aria-pressed={showFallback} aria-controls={fallbackId} onClick={() => setShowFallback((value) => !value)}><TableIcon className="mr-2 size-4" />{showFallback ? t("showVisual") : t("showTable")}</Button> : null}
       <div hidden={showFallback}>{isVisible ? <LazyLearningCanvasRenderer spec={spec.canvas} embedded /> : null}</div>
       <div id={fallbackId} hidden={isVisible && !showFallback}><CanvasFallback spec={spec} /></div>
       <figcaption className="text-body-xs text-muted-foreground"><MathText>{spec.description}</MathText></figcaption>
@@ -145,6 +149,8 @@ function LearningCanvasVisual({ spec, className }: { spec: PublicLearningCanvasV
 }
 
 function EpsilonDeltaVisual({ spec, className, engine }: { spec: PublicEpsilonDeltaGraphSpec; className?: string; engine?: "legacy" | "jsxgraph" }) {
+  const t = useTranslations("learning.visualControls");
+  const epsilonLabels = useTranslations("learning.epsilonDelta");
   const titleId = useId();
   const descId = useId();
   const clipId = useId().replace(/:/g, "");
@@ -234,7 +240,7 @@ function EpsilonDeltaVisual({ spec, className, engine }: { spec: PublicEpsilonDe
           aria-pressed={showFallback}
         >
           <TableIcon className="size-3.5" />
-          <span>{showFallback ? "Tampilkan grafik" : "Tampilkan tabel nilai"}</span>
+          <span>{showFallback ? t("showGraph") : t("showTable")}</span>
         </Button>
       </div>
 
@@ -280,7 +286,7 @@ function EpsilonDeltaVisual({ spec, className, engine }: { spec: PublicEpsilonDe
           {/* SVG Graph Canvas */}
           {deltaResult.status === "resolution_limited" ? (
             <p role="status" className="text-body-sm text-muted-foreground">
-              Delta belum dapat dijamin pada toleransi ini karena batas presisi numerik atau nilai target. Perbesar epsilon atau periksa model.
+              {epsilonLabels("deltaWarning")}
             </p>
           ) : engine === "jsxgraph" ? <LazyEpsilonDeltaBoard spec={spec} epsilon={epsilon} delta={deltaResult.delta} /> : <div className="w-full overflow-x-auto rounded-lg border border-border bg-background p-2">
             <svg
@@ -439,13 +445,13 @@ function EpsilonDeltaVisual({ spec, className, engine }: { spec: PublicEpsilonDe
                 stroke="var(--primary)"
                 strokeWidth="2.5"
               >
-                <title>{`Nilai fungsi terdefinisi: f(${c}) = ${evaluateVisualFunction(spec.functionModel, c)}. Sasaran limit L = ${L}.`}</title>
+                <title>{epsilonLabels("functionValue", { c, value: evaluateVisualFunction(spec.functionModel, c), limit: L })}</title>
               </circle>
 
             </svg>
           </div>}
 
-          {deltaResult.delta !== null ? <div className="grid gap-2 text-body-sm" aria-label="Batas lingkungan dan toleransi">
+          {deltaResult.delta !== null ? <div className="grid gap-2 text-body-sm" aria-label={t("epsilonBounds")}>
             <MathText>{`$c-\\delta\\approx ${scientificNumberToLatex(c - delta)},\\quad c+\\delta\\approx ${scientificNumberToLatex(c + delta)}$`}</MathText>
             <MathText>{`$L-\\varepsilon\\approx ${scientificNumberToLatex(L - epsilon)},\\quad L+\\varepsilon\\approx ${scientificNumberToLatex(L + epsilon)}$`}</MathText>
           </div> : null}
@@ -454,11 +460,11 @@ function EpsilonDeltaVisual({ spec, className, engine }: { spec: PublicEpsilonDe
           <div className="rounded-lg border border-border bg-muted/20 p-3 sm:p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label htmlFor={sliderId} className="text-body-sm font-semibold text-foreground">
-                Toleransi <MathText className="text-primary">{`$\\varepsilon=${scientificNumberToLatex(epsilon)}$`}</MathText>
+                {t("tolerance")} <MathText className="text-primary">{`$\\varepsilon=${scientificNumberToLatex(epsilon)}$`}</MathText>
               </label>
               <div className="flex items-center gap-3">
                 <span className="text-body-sm text-muted-foreground">
-                  <MathText>{deltaResult.delta === null ? "$\\delta$: belum tersedia" : `$\\delta\\approx ${scientificNumberToLatex(delta)}$`}</MathText>
+                  <MathText>{deltaResult.delta === null ? epsilonLabels("deltaUnavailable") : `$\\delta\\approx ${scientificNumberToLatex(delta)}$`}</MathText>
                 </span>
                 {epsilon !== spec.defaultEpsilon ? (
                   <Button
@@ -469,7 +475,7 @@ function EpsilonDeltaVisual({ spec, className, engine }: { spec: PublicEpsilonDe
                     className="h-7 px-2 text-body-sm gap-1 text-muted-foreground hover:text-foreground"
                   >
                     <RotateCcw className="size-3" />
-                    <span>Reset</span>
+                    <span>{t("reset")}</span>
                   </Button>
                 ) : null}
               </div>
@@ -483,7 +489,7 @@ function EpsilonDeltaVisual({ spec, className, engine }: { spec: PublicEpsilonDe
               step={spec.defaultEpsilon / 100 || "any"}
               value={epsilon}
               onChange={(e) => setEpsilon(Number(e.target.value))}
-              aria-label="Toleransi epsilon"
+              aria-label={t("epsilonTolerance")}
               aria-valuemin={minEps}
               aria-valuemax={maxEps}
               aria-valuenow={epsilon}
@@ -492,7 +498,7 @@ function EpsilonDeltaVisual({ spec, className, engine }: { spec: PublicEpsilonDe
 
             {deltaResult.status === "guaranteed" ? (
               <MathText as="p" className="text-body-sm text-muted-foreground leading-relaxed">
-                {"Untuk $0<|x-c|<\\delta$, model menjamin $|f(x)-L|<\\varepsilon$. Nilai $\\delta$ ini cukup dan tidak harus terbesar; nilainya diturunkan dari batas analitis fungsi."}
+                {epsilonLabels("guaranteed")}
               </MathText>
             ) : null}
           </div>
@@ -513,7 +519,7 @@ export function ProductLearningVisual({ spec: specProp, visual, className, engin
   if (spec.kind === "source_figure") return <figure className={`space-y-3 ${className ?? ""}`} aria-label={spec.label} data-source-figure>
     <figcaption className="font-heading text-body-base font-bold"><MathText>{spec.label}</MathText></figcaption>
     <MathText as="p" className="text-body-sm">{spec.description}</MathText>
-    {spec.asset ? <QuestionImage src={spec.asset.imageUrl} alt={spec.label} showCaption={false} /> : <p role="status" className="rounded-lg border border-border p-3 text-body-sm text-muted-foreground">Gambar belum tersedia.</p>}
+    {spec.asset ? <QuestionImage src={spec.asset.imageUrl} alt={spec.label} showCaption={false} /> : <p role="status" className="rounded-lg border border-border p-3 text-body-sm text-muted-foreground"><TranslatedText namespace="learning" messageKey="visualControls.imageUnavailable" /></p>}
     {spec.captionMarkdown ? <MarkdownRenderer content={spec.captionMarkdown} /> : null}
     {spec.asset?.attribution ? <p className="text-body-xs text-muted-foreground">{spec.asset.attribution}</p> : null}
     <div data-visual-fallback className="space-y-2">

@@ -3,6 +3,7 @@ import {
   quizPublishedPayload,
   discussionPayload,
   renderNotificationPayload,
+  tutorScheduleMovedPayload,
   tutorTicketDecisionPayload,
   tutorTicketMessagePayload,
 } from "@/lib/notifications/templates";
@@ -40,6 +41,19 @@ describe("recipient-localized notification templates", () => {
     expect(indonesian.metadata?.locale).toBe("id");
   });
 
+  test("uses translated publication names independently for each recipient", () => {
+    const quiz = quizPublishedPayload("Gaya", "Fisika", "/quiz/q1", { titleEn: "Force", courseTitleEn: "Physics" });
+    expect(renderNotificationPayload(quiz, "en").title).toContain("Force");
+    expect(renderNotificationPayload(quiz, "en").body).toContain("Physics");
+    expect(renderNotificationPayload(quiz, "id").title).toContain("Gaya");
+    const notice = {
+      title: "Usaha", body: "", type: "announcement" as const,
+      systemTemplate: { key: "course_publication" as const, params: { title: "Usaha", titleEn: "Work", courseTitle: "Fisika" } },
+    };
+    expect(renderNotificationPayload(notice, "en")).toMatchObject({ title: "Work", body: "Now available in Fisika." });
+    expect(renderNotificationPayload(notice, "id")).toMatchObject({ title: "Usaha", body: "Kini tersedia di Fisika." });
+  });
+
   test("leaves authored notification content unchanged", () => {
     const payload = {
       title: "Workshop minggu depan",
@@ -64,6 +78,15 @@ describe("recipient-localized notification templates", () => {
     expect(reply.title).toBe("Balasan baru pada diskusi jadwal");
     expect(reply.body).toBe("See you next week.");
     expect(reply.metadata?.locale).toBe("id");
+  });
+
+  test("renders the moved tutorial weekday in the recipient language", () => {
+    const payload = tutorScheduleMovedPayload({
+      dayOfWeek: "Rabu", sessionDate: "2026-12-02", startTime: "09:00", endTime: "10:30",
+    });
+    expect(renderNotificationPayload(payload, "en").body).toContain("Wednesday");
+    expect(renderNotificationPayload(payload, "id").body).toContain("Rabu");
+    expect(payload.systemTemplate?.params).toMatchObject({ dayOfWeek: "Rabu" });
   });
 
   test("renders reflection and PKA system email wrappers in the recipient language", () => {

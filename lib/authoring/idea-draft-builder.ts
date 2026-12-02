@@ -3,7 +3,8 @@ import { z } from "zod";
 import { computeIdeaBundleChecksum, serializeDeterministically, validateIdeaBundle, type IdeaBundleEntityType, type LearningSection, type ValidatedIdeaBundle } from "@/lib/bundle/idea-bundle-v2";
 import { sha256Bytes, sha256Text } from "@/lib/bundle/validator";
 import { DEFAULT_ZIP_SECURITY_LIMITS } from "@/lib/bundle/zip-reader";
-import { ideaDifficultyMetadataSchema, ideaInstructionalRoleSchema, ideaKnowledgeKindSchema, ideaProvenanceRoleSchema, ideaRelationTypeSchema, type Idea, type IdeaProvenance, type IdeaRelation } from "@/lib/ide/contracts";
+import { ideaDifficultyMetadataSchema, ideaInstructionalRoleSchema, ideaKnowledgeKindSchema, ideaProvenanceRoleSchema, ideaRelationTranslationsSchema, ideaRelationTypeSchema, ideaTranslationsSchema, learningSectionTranslationsSchema, type Idea, type IdeaProvenance, type IdeaRelation } from "@/lib/ide/contracts";
+import { canonicalContentPresentation } from "@/lib/materials/content-translations";
 import type { SourceChunk, SourceMaterial } from "@/lib/sumber/contracts";
 import { evaluateIdeaBundleQuality, type IdeaBundleQualityReport } from "./quality/idea-bundle";
 import type { ValidatedSourcePack } from "./source-pack";
@@ -28,17 +29,20 @@ const sourceRef = z.object({
 export const ideaDraftInputSchema = z.object({
   ideas: z.array(z.object({
     key, code: key, canonicalStatement: text, conciseExplanation: text, latex: text.optional(),
+    translations: ideaTranslationsSchema,
     knowledgeKind: ideaKnowledgeKindSchema, instructionalRole: ideaInstructionalRoleSchema,
     difficultyMetadata: ideaDifficultyMetadataSchema.optional(),
     sourceRefs: z.array(sourceRef).min(1).max(64),
   }).strict()).min(1).max(IDEA_DRAFT_LIMITS.ideas),
   learningSections: z.array(z.object({
     key, title: z.string().trim().min(1).max(1000), learningObjective: text,
+    translations: learningSectionTranslationsSchema,
     parentKey: key.optional(), slug: key.optional(),
     primaryIdeaKeys: keys.refine(value => value.length > 0, "At least one primary Idea is required"),
     supportingIdeaKeys: keys.default([]),
   }).strict()).min(1).max(IDEA_DRAFT_LIMITS.sections),
-  relations: z.array(z.object({ sourceIdeaKey: key, targetIdeaKey: key, relationType: ideaRelationTypeSchema, explanation: text }).strict()).max(IDEA_DRAFT_LIMITS.relations).default([]),
+  relations: z.array(z.object({ sourceIdeaKey: key, targetIdeaKey: key, relationType: ideaRelationTypeSchema, explanation: text,
+    translations: ideaRelationTranslationsSchema }).strict()).max(IDEA_DRAFT_LIMITS.relations).default([]),
 }).strict();
 export type IdeaDraftInput = z.input<typeof ideaDraftInputSchema>;
 export type IdeaDraftContext = {
@@ -132,10 +136,10 @@ export function buildIdeaDraft(rawInput: unknown, context: IdeaDraftContext): Id
       latex: idea.latex, knowledgeKind: idea.knowledgeKind, instructionalRole: idea.instructionalRole, difficultyMetadata: idea.difficultyMetadata };
     const value = { id: ideaIds.get(idea.key)!, courseId: context.courseId, chapterId: context.chapterId,
       stableKey: ideaIds.get(idea.key)!, ...content, version: 1, status: "published" as const, schemaVersion: "1.0",
-      semanticHash: hash(content), sourcePolicy: "source_grounded" as const, creatorId: context.creatorId, ...stamps };
+      semanticHash: hash(canonicalContentPresentation(content)), sourcePolicy: "source_grounded" as const, creatorId: context.creatorId, ...stamps };
     // The V3 archive requires publication-ready entity status. This is an inert
     // artifact only; the staging service, review and publish gate own DB state.
-    return { ...value, generationHash: hash(value) };
+    return { ...value, translations: idea.translations, generationHash: hash(canonicalContentPresentation(value)) };
   });
   const provenance: IdeaProvenance[] = [];
   const provenanceIds = new Set<string>();
@@ -170,14 +174,14 @@ export function buildIdeaDraft(rawInput: unknown, context: IdeaDraftContext): Id
     const members = new Set([...primaryIdeaIds, ...supportingIdeaIds]);
     const sourceChunkIds = [...new Set(provenance.filter(item => members.has(item.ideaId)).map(item => item.sourceChunkId))];
     return { id: sectionIds.get(section.key)!, stableKey: sectionIds.get(section.key)!, courseId: context.courseId, chapterId: context.chapterId,
-      title: section.title, learningObjective: section.learningObjective, slug: section.slug ?? section.key, orderIndex,
+      title: section.title, learningObjective: section.learningObjective, translations: section.translations, slug: section.slug ?? section.key, orderIndex,
       ...(parentSectionId ? { parentSectionId } : {}), primaryIdeaIds, supportingIdeaIds, sourceChunkIds };
   });
   const relations: IdeaRelation[] = input.relations.flatMap((relation, index) => {
     const sourceIdeaId = ideaIds.get(relation.sourceIdeaKey), targetIdeaId = ideaIds.get(relation.targetIdeaKey);
     if (!sourceIdeaId || !targetIdeaId) { issue("IDEA_DRAFT_IDEA_NOT_FOUND", `relations.${index}`, "Relations must reference Idea keys in this draft"); return []; }
     return [{ id: idFor("relation", [sourceIdeaId, targetIdeaId, relation.relationType]), sourceIdeaId, targetIdeaId,
-      relationType: relation.relationType, explanation: relation.explanation, version: 1, status: "active", ...stamps }];
+      relationType: relation.relationType, explanation: relation.explanation, translations: relation.translations, version: 1, status: "active", ...stamps }];
   });
   if (issues.length) return failed(issues);
   const entities: Record<IdeaBundleEntityType, readonly { id: string }[]> = { source_materials: sourceMaterials, source_chunks: sourceChunks, ideas, provenance, relations, learning_sections: learningSections };

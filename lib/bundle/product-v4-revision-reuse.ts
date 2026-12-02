@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { deterministicProductSerialization } from "./product-validator";
 import { productVersionId } from "./product-identity";
-import { deriveProductV4VerificationPlan, type ProductV4VerificationAuthority, type ProductV4VerificationBinding } from "./product-v4-verification";
+import { deriveProductV4VerificationPlan, PRODUCT_V4_ENGLISH_PRINT_STATE, type ProductV4VerificationAuthority, type ProductV4VerificationBinding } from "./product-v4-verification";
 import type { ProductV4VerificationSnapshot } from "./product-v4-verification-core";
 import { hasCompleteProductV4PrintCapture, productV4ReuseScope, readProductV4ReuseProof } from "./product-v4-verification-reuse";
 
@@ -44,18 +44,20 @@ export async function selectProductV4ReusableDiktatVersions(input: {
     const authority = ports.authority();
     const preserveUnchangedDiktatIds: string[] = [];
     for (const product of unchanged) {
-      const requirements = plan.requirements.filter(check => check.layer === "print" && check.target === product.id);
-      if (requirements.length !== 1 || requirements[0].artifactType !== "application/pdf") continue;
-      const requirement = requirements.find(check => check.artifactType === "application/pdf")!;
-      const scope = productV4ReuseScope(snapshot, plan, requirement, 0, null);
-      const proof = scope ? await readProductV4ReuseProof({ scope, requirement, authority, read: key => ports.read(key) }) : null;
-      if (!hasCompleteProductV4PrintCapture(proof, requirement)) continue;
-      const pdfs = proof.artifacts.filter(artifact => artifact.mediaType === "application/pdf");
+      const requirements = plan.requirements.filter(check => check.layer === "print" && check.target === product.id && check.artifactType === "application/pdf");
+      const proofs = await Promise.all(requirements.map(async requirement => {
+        const scope = productV4ReuseScope(snapshot, plan, requirement, 0, null);
+        const proof = scope ? await readProductV4ReuseProof({ scope, requirement, authority, read: key => ports.read(key) }) : null;
+        return { requirement, proof: hasCompleteProductV4PrintCapture(proof, requirement) ? proof : null };
+      }));
+      if (proofs.some(({ proof }) => !proof)) continue;
+      const canonicalPdf = proofs.find(({ requirement }) => requirement.state !== PRODUCT_V4_ENGLISH_PRINT_STATE)?.proof?.artifacts.find(artifact => artifact.mediaType === "application/pdf");
+      if (!canonicalPdf) continue;
       const canonical = await ports.canonicalPdf(product, binding.courseId);
       if (canonical.exists) {
         if (!canonical.matching || !canonical.key) continue;
         const bytes = await ports.read(canonical.key);
-        if (!bytes || bytes.byteLength !== pdfs[0].bytes.byteLength || sha(bytes) !== sha(pdfs[0].bytes)) continue;
+        if (!bytes || bytes.byteLength !== canonicalPdf.bytes.byteLength || sha(bytes) !== sha(canonicalPdf.bytes)) continue;
       }
       preserveUnchangedDiktatIds.push(product.id);
     }
