@@ -1,6 +1,6 @@
 # Cloud Run production migration
 
-Status: production schema through 0038 verified on 2026-11-21. Cloud Run currently serves the previous release; the promoted main release is pending deployment.
+This runbook covers the Cloud Run production targets and release gates. The dated checkpoints below record earlier rollout states.
 
 ## Verified inventory, 2026-11-20
 
@@ -83,7 +83,7 @@ apply the checked SQL and ledger entries in one bounded transaction. The
 production Cloud Run gate verifies all 41 entries and the new schema. Keep the
 migration in place if traffic rolls back to the prior application revision.
 
-## Release gate for username credentials and Fly
+## Username credentials and Fly release checkpoint
 
 The production gate pins 53 SQL blobs through `0052_username_credentials`. It
 accepts the exact 52-row production predecessor through `0051` and verifies
@@ -99,3 +99,28 @@ New web candidates use Fly Chromium `151.0.7922.34` at
 Run rollback continues to validate the existing Steel browser and legacy
 renderer bindings on pre-cutover revisions. This release preserves the
 production edge route and apex redirect.
+
+## English and Indonesian release gate through migration 0057
+
+The production Cloud Run gate pins 58 journal entries through
+`0057_pka_announcement_translations`. The exact 53-row predecessor through
+`0052_username_credentials` applies only `0053` through `0057` in one
+transaction. The 52-row predecessor through `0051` also applies `0052`.
+The original nine-row baseline remains supported. Other partial or drifted
+journals fail before any write.
+
+The runner validates the nullable username columns and uniqueness constraint
+when `0052` is already recorded. It requires all 31 bilingual columns to be
+absent before the suffix and verifies their types, nullability and lack of
+defaults after applying it and on completed reruns.
+
+Use `--check` to inspect the ledger and schema, then rehearse against an
+independently verified disposable production clone. Take a fresh backup and
+fence writers before applying. A read-only check must return
+`already complete` before the matching web release can proceed. The five
+migrations add nullable columns so a traffic rollback can retain the schema.
+
+The production Cloud Run workflow binds individual GitHub runtime secrets to
+its preparation step. The serving database and origin credentials come from
+production Secret Manager. Vercel inventory and Sentry source-map upload
+receive their own credentials in their respective steps.

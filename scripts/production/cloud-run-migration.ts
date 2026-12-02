@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COSMETIC_CATALOG } from '../../lib/gamification/catalog';
 import { LEGACY_INDEX_BACKFILL_SQL, PROJECTION_BACKFILL_SQL } from '../staging/question-history-backfill-core';
-import { assertDefinitions, assertEnvironment, assertFiles, BASELINE, classifyJournal, FILES, parseArguments, planCatalog, type CosmeticRow, type Mode } from './cloud-run-migration-core';
+import { assertDefinitions, assertEnvironment, assertFiles, BASELINE, BILINGUAL_MIGRATION_INDEX, classifyJournal, FILES, parseArguments, planCatalog, type CosmeticRow, type Mode } from './cloud-run-migration-core';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const sha256 = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
@@ -172,7 +172,7 @@ async function inspectCompletedSchema(client: SqlClient, newTables: string[]) {
  if (assessmentAccess.rows[0]?.valid !== true) throw new Error('ASSESSMENT_DISCUSSION_SCHEMA_INVALID');
 }
 
-async function inspectUsernameSchema(client: SqlClient, complete: boolean) {
+async function inspectUsernameSchema(client: SqlClient, applied: boolean) {
  const result = await client.query(`/* production:username-schema */
   select (
    select count(*) = case when $1::boolean then 2 else 0 end
@@ -186,8 +186,36 @@ async function inspectUsernameSchema(client: SqlClient, complete: boolean) {
      and c.convalidated and not c.condeferrable and coalesce(i.indisready and i.indisvalid, false)), true)
    from pg_constraint c left join pg_index i on i.indexrelid = c.conindid
    where c.conrelid = 'public."user"'::regclass and c.conname = 'user_username_unique'
-  ) as valid`, [complete]);
+  ) as valid`, [applied]);
  if (result.rows[0]?.valid !== true) throw new Error('USERNAME_CREDENTIALS_SCHEMA_INVALID');
+}
+
+async function inspectBilingualSchema(client: SqlClient, applied: boolean) {
+ const result = await client.query(`/* production:bilingual-schema */
+  with expected as (
+   select unnest(array['ai_question_bank', 'soal', 'pembahasan_soal']) as table_name,
+    'english' as column_name, 'pg_catalog.jsonb'::regtype as column_type
+   union all
+   select unnest(array['quiz_templates', 'blueprint_asesmen', 'asesmen', 'exams']),
+    'title_en', 'pg_catalog.text'::regtype
+   union all
+   select unnest(array[
+    'courses', 'ai_material_instances', 'artikel', 'bab', 'bagian_artikel', 'blok_artikel',
+    'chapters', 'course_materials', 'diktat_materi', 'diktats', 'flashcard', 'flashcard_sets',
+    'flashcards', 'mata_kuliah', 'set_flashcard', 'solution_collections', 'website_materials',
+    'blog_articles', 'custom_forms', 'important_links', 'bagian_pembelajaran', 'ide', 'relasi_ide',
+    'pka_announcements'
+   ]), 'translations', 'pg_catalog.jsonb'::regtype
+  )
+  select bool_and(case when $1::boolean then
+   a.attnum is not null and a.atttypid = expected.column_type and not a.attnotnull
+    and not a.atthasdef and a.attidentity = '' and a.attgenerated = ''
+   else a.attnum is null end) as valid
+  from expected
+  left join pg_class t on t.relnamespace = 'public'::regnamespace and t.relname = expected.table_name
+  left join pg_attribute a on a.attrelid = t.oid and a.attname = expected.column_name
+   and a.attnum > 0 and not a.attisdropped`, [applied]);
+ if (result.rows[0]?.valid !== true) throw new Error('BILINGUAL_SCHEMA_INVALID');
 }
 
 async function inspectExamSchema(client: SqlClient) {
@@ -240,7 +268,8 @@ export async function runMigration(client: SqlClient, mode: Mode, migrations: Mi
   const state = classifyJournal(before.map(row => ({ created_at: row.created_at, hash: row.hash })));
   const fromHistoricalBaseline = state === 'pending';
   const complete = state === 'complete';
-  await inspectUsernameSchema(client, complete);
+  await inspectUsernameSchema(client, before.length >= BILINGUAL_MIGRATION_INDEX);
+  await inspectBilingualSchema(client, complete);
   if (fromHistoricalBaseline) {
    await inspectIndexes(client, false);
    const partial = await client.query(`/* production:tables */ select relname as name from pg_class
@@ -277,6 +306,7 @@ export async function runMigration(client: SqlClient, mode: Mode, migrations: Mi
    await client.query('insert into drizzle.__drizzle_migrations (hash, created_at) values ($1, $2)', [migration.hash, migration.when]);
   }
   await inspectUsernameSchema(client, true);
+  await inspectBilingualSchema(client, true);
   if (fromHistoricalBaseline) {
    await inspectCompletedSchema(client, newTables);
    await inspectExamSchema(client);

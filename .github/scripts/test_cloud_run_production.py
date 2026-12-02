@@ -11,21 +11,33 @@ class ProductionRuntimeTest(unittest.TestCase):
         env = {**os.environ, "CLOUD_RUN_ENVIRONMENT": "production",
                "GITHUB_REPOSITORY": "soezyxstt/zyxacademy", "GITHUB_REF": "refs/heads/main",
                "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_RUNTIME_VARS": "{}"}
-        for source, expected in [("{}", "WORKER_DATABASE_TARGET_MISMATCH:MISSING"),
-                                 ('{"NEXT_PUBLIC_APP_URL":"https://private-value.invalid"}', "WORKER_APP_ORIGIN_MISMATCH")]:
+        for bindings, expected in [({}, "WORKER_DATABASE_TARGET_MISMATCH:MISSING"),
+                                   ({"CLOUD_RUN_RUNTIME_SECRET_NEXT_PUBLIC_APP_URL": "https://private-value.invalid"},
+                                    "WORKER_APP_ORIGIN_MISMATCH")]:
             code = """
-import json, os, sys
-from prepare_cloud_run_production import settings
+import os, sys
+from prepare_cloud_run_production import runtime_secrets, settings
 try:
-    settings(json.loads(os.environ["GITHUB_RUNTIME_SECRETS"]), {})
+    settings(runtime_secrets(os.environ), {})
 except ValueError as error:
     sys.exit(str(error))
 """
             result = subprocess.run([sys.executable, "-c", code], cwd=scripts,
-                                    env={**env, "GITHUB_RUNTIME_SECRETS": source}, capture_output=True, text=True)
+                                    env={**env, **bindings}, capture_output=True, text=True)
             self.assertEqual(result.returncode, 1)
             self.assertEqual(result.stderr.strip(), expected)
             self.assertNotIn("private-value", result.stdout + result.stderr)
+
+    def test_explicit_runtime_bindings_preserve_secret_bytes_and_ignore_other_inputs(self):
+        from prepare_cloud_run_production import runtime_secrets
+
+        self.assertEqual(runtime_secrets({
+            "CLOUD_RUN_RUNTIME_SECRET_FLY_BROWSER_SECRET": "padded==",
+            "CLOUD_RUN_RUNTIME_SECRET_GA_PRIVATE_KEY": "line 1\nline 2\n",
+            "CLOUD_RUN_RUNTIME_SECRET_GOOGLE_REFRESH_TOKEN": "",
+            "GITHUB_RUNTIME_SECRETS": '{"DATABASE_URL":"old"}',
+            "SENTRY_AUTH_TOKEN": "separate-step",
+        }), {"FLY_BROWSER_SECRET": "padded==", "GA_PRIVATE_KEY": "line 1\nline 2\n"})
 
     def test_inventory_accepts_ready_serving_revision_without_candidate_metadata(self):
         code = """
@@ -65,6 +77,9 @@ values, public = settings(source, {"BACKGROUND_VECTORIZE_WORKER_URL": "https://z
 assert values["QUEUE_PROVIDER"] == "cloud-tasks"
 assert values["VECTORIZE_WORKER_URL"] == "https://web.invalid"
 assert values["VECTORIZE_SHARED_SECRET"] == "web-key"
+assert settings(source, {"BACKGROUND_VECTORIZE_WORKER_URL": "https://worker.invalid"}) == (values, public)
+assert settings({key: value for key, value in source.items() if key != "BACKGROUND_VECTORIZE_SHARED_SECRET"},
+                {"BACKGROUND_VECTORIZE_WORKER_URL": "https://zyx-vector-api-background.16922204.workers.dev"}) == (values, public)
 assert values["FEATURE_EXISTING"] == "0"
 assert "DATABASE_URL" not in public
 assert "FLY_BROWSER_SECRET" not in public

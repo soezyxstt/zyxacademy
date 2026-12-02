@@ -12,7 +12,7 @@ The staging entry in `authoring-skills.lock.json` is the authority for the exter
 
 Create new Product Bundles and assessments with Indonesian and English by default. Product nodes use optional `translations.en`. Quiz and tryout tools use optional `titleEn` and `english`. To add English to a stored Product, read its current edit context, patch its stable IDs, and validate and review the returned checksum. Existing grants and bootstrap protocol 1 apply. Read the active contract and tool schemas before using the fields.
 
-The workspace is a release candidate. The staging and production lock entries pin published mirror commits, so keep those entries until the corresponding candidate is published and inspected. Test candidate builds for both connections using the local-candidate instructions below. Neither local validation nor a release number establishes server deployment or host import.
+The staging lock pins the published 0.8.0 mirror and the production lock pins 0.5.11. The workspace package renders both environment variants at 0.8.0. MCP contract tests cover bilingual discovery and the existing authorization checks, and both pinned catalogs build against their configured endpoint. Production mirror publication, server deployment and installed-host refresh are separate release steps.
 
 ## Workspace release 0.6.0
 

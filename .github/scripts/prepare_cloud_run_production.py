@@ -19,10 +19,19 @@ from deploy_cloud_run_staging import (
 
 CANDIDATE_RETIRED_KEYS = (BLOCKED_KEYS | RETIRED_RUNTIME_KEYS | LEGACY_QUEUE_SECRETS | LEGACY_BROWSER_SECRETS
                           | (BROWSER_IDENTITY_KEYS - authoring_browser_settings("production").keys()))
+SECRET_ENV_PREFIX = "CLOUD_RUN_RUNTIME_SECRET_"
+WORKER_VECTORIZE_KEYS = {"BACKGROUND_VECTORIZE_WORKER_URL", "BACKGROUND_VECTORIZE_SHARED_SECRET"}
+
+
+def runtime_secrets(environ):
+    return {name.removeprefix(SECRET_ENV_PREFIX): value for name, value in environ.items()
+            if name.startswith(SECRET_ENV_PREFIX) and value}
 
 
 def settings(secrets, variables, database_url=None, queue_provider="cloud-tasks"):
     require(ENVIRONMENT == "production", "Explicit production environment is required.")
+    secrets = {key: value for key, value in secrets.items() if key not in WORKER_VECTORIZE_KEYS}
+    variables = {key: value for key, value in variables.items() if key not in WORKER_VECTORIZE_KEYS}
     if database_url is not None:
         secrets = {**secrets, "DATABASE_URL": database_url}
     source = {**secrets, **{key: value for key, value in variables.items() if value}}
@@ -122,7 +131,7 @@ def validate_vectorize(values):
 def main():
     require((os.environ.get("GITHUB_REPOSITORY"), os.environ.get("GITHUB_REF"), os.environ.get("GITHUB_EVENT_NAME")) ==
             ("soezyxstt/zyxacademy", "refs/heads/main", "workflow_dispatch"), "Only explicit production releases are supported.")
-    secrets = json.loads(os.environ["GITHUB_RUNTIME_SECRETS"])
+    secrets = runtime_secrets(os.environ)
     variables = json.loads(os.environ["GITHUB_RUNTIME_VARS"])
     revision, current, existing_refs = current_runtime()
     try:
