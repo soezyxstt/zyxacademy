@@ -28,7 +28,9 @@ const model = new MockLanguageModelV3({
     }),
   }),
 });
+mock.module("server-only", () => ({}));
 mock.module("@/db", () => ({ db: testDb }));
+mock.module("@/lib/db", () => ({ db: testDb }));
 mock.module("@/lib/auth", () => ({ auth: { api: { getSession: async () => ({ user: { id: userId } }) } } }));
 mock.module("next/headers", () => ({ headers: async () => new Headers() }));
 mock.module("@/lib/admin-ops-ai/zyx-language-model-adapter", () => ({
@@ -130,7 +132,8 @@ test("a completed staff draft-quiz attempt still requires discussion release", a
   expect(model.doStreamCalls).toHaveLength(callCount);
 });
 
-test("tryout review uses a submitted snapshot or released archive question with the matching answer", async () => {
+test("tryout submission and direct archive reviews use the matching question for the same learner", async () => {
+  const learnerId = "inline-student";
   await testDb.insert(schema.exams).values({
     id: "inline-tryout", courseId: "inline-course", title: "Tryout", type: "tryout", status: "published",
     settings: { reviewOnly: true, showDiscussion: true },
@@ -142,7 +145,7 @@ test("tryout review uses a submitted snapshot or released archive question with 
     id: "inline-tryout-question", examId: "inline-tryout", type: "short_answer", order: 1, content: archiveQuestion,
   });
   await testDb.insert(schema.submissions).values({
-    id: "inline-tryout-submission", userId: "inline-staff", examId: "inline-tryout", status: "completed",
+    id: "inline-tryout-submission", userId: learnerId, examId: "inline-tryout", status: "completed",
     questionsSnapshot: [{
       id: "inline-tryout-question", type: "short_answer", ...archiveQuestion,
       prompt: "Stored submission prompt", acceptableAnswers: ["Stored submission key"], explanation: "Stored submission explanation",
@@ -153,7 +156,7 @@ test("tryout review uses a submitted snapshot or released archive question with 
     assessmentKind: "tryout", assessmentId: "inline-tryout", questionId: "inline-tryout-question",
   } as const;
 
-  const submitted = await requestReview("inline-staff", { ...assessment, attemptId: "inline-tryout-submission" });
+  const submitted = await requestReview(learnerId, { ...assessment, attemptId: "inline-tryout-submission" });
   expect(submitted.status).toBe(200);
   await submitted.text();
   const submittedPrompt = model.doStreamCalls.at(-1)?.prompt.find((message) => message.role === "system")?.content;
@@ -162,7 +165,7 @@ test("tryout review uses a submitted snapshot or released archive question with 
   expect(submittedPrompt).toContain("Kunci jawaban benar: Stored submission key");
   expect(submittedPrompt).toContain("Stored submission explanation");
 
-  const archive = await requestReview("inline-student", assessment);
+  const archive = await requestReview(learnerId, assessment);
   expect(archive.status).toBe(200);
   await archive.text();
   const archivePrompt = model.doStreamCalls.at(-1)?.prompt.find((message) => message.role === "system")?.content;
@@ -170,4 +173,5 @@ test("tryout review uses a submitted snapshot or released archive question with 
   expect(archivePrompt).toContain("Jawaban siswa: Tidak tercatat");
   expect(archivePrompt).toContain("Kunci jawaban benar: Stored archive key");
   expect(archivePrompt).toContain("Stored archive explanation");
+  expect(archivePrompt).not.toContain("Stored submission");
 });

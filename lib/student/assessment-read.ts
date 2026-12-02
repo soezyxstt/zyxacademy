@@ -165,18 +165,19 @@ export async function loadInlineAssessmentReview(input: {
       .where(and(eq(exams.id, assessmentId), inArray(exams.courseId, ctx.ids), eq(exams.type, "tryout"))).limit(1);
     if (!exam) return null;
 
-    const ownedSubmissions = await db.select({ snapshot: submissions.questionsSnapshot, answers: submissions.answersSnapshot }).from(submissions)
-      .where(and(eq(submissions.examId, assessmentId), eq(submissions.userId, userId),
-        inArray(submissions.status, ["completed", "pending_review", "graded", "late"]),
-        attemptId ? eq(submissions.id, attemptId) : undefined)).orderBy(desc(submissions.submittedAt));
-    for (const { snapshot, answers } of ownedSubmissions) {
+    if (attemptId !== undefined) {
+      const [submission] = await db.select({ snapshot: submissions.questionsSnapshot, answers: submissions.answersSnapshot }).from(submissions)
+        .where(and(eq(submissions.examId, assessmentId), eq(submissions.userId, userId),
+          inArray(submissions.status, ["completed", "pending_review", "graded", "late"]),
+          eq(submissions.id, attemptId))).limit(1);
+      if (!submission) return null;
+      const { snapshot, answers } = submission;
       const question = records(snapshot).find(({ id }) => id === questionId);
-      if (question) {
-        return { ...reviewTryoutQuestion(question, objectRecord(answers)[questionId]),
-          explanationSpec: question.explanationUi ?? question.explanation_ui };
-      }
+      if (!question) return null;
+      return { ...reviewTryoutQuestion(question, objectRecord(answers)[questionId]),
+        explanationSpec: question.explanationUi ?? question.explanation_ui };
     }
-    if (attemptId || exam.status !== "published" || (exam.openAt && now < exam.openAt)) return null;
+    if (exam.status !== "published" || (exam.openAt && now < exam.openAt)) return null;
 
     const mode = readTryoutMode(exam.settings);
     if (mode === "archive_unavailable" || (mode === "tryout" && !await hasOpenedDiscussion())) return null;
