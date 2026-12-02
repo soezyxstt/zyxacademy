@@ -35,7 +35,7 @@ class FakeAiAdapter {
     schema?: unknown;
     useCase?: string;
   }): Promise<FakeAiResponse> {
-    // Safety check: ensure no live GEMINI_API_KEY environment variable is required by fake adapter
+    // Safety check: ensure no live AI Gateway credential is required by fake adapter
     if (process.env.TEST_ALLOW_NETWORK === "1") {
       throw new Error("No network guard triggered: TEST_ALLOW_NETWORK must not be set.");
     }

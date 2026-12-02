@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { RequestLifecycleDependencies } from "@/lib/ai/request-lifecycle";
 import type { ControlPlaneClient } from "@/lib/ai/control-plane-client";
 
-const fixtureEnvKeys = ["DATABASE_URL", "GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEY_4", "CF_AI_GATEWAY_URL", "CF_AI_GATEWAY_TOKEN", "ZYRA_CONTROL_PLANE_URL", "ZYRA_CONTROL_PLANE_TOKEN", "MOCK_GEMINI", "SKIP_ENV_VALIDATION"];
+const fixtureEnvKeys = ["DATABASE_URL", "AI_GEMINI_BYOK_ALIASES", "CF_AI_GATEWAY_URL", "CF_AI_GATEWAY_TOKEN", "ZYRA_CONTROL_PLANE_URL", "ZYRA_CONTROL_PLANE_TOKEN", "MOCK_GEMINI", "SKIP_ENV_VALIDATION"];
 const originalEnv = Object.fromEntries(fixtureEnvKeys.map((key) => [key, process.env[key]]));
 for (const key of fixtureEnvKeys) delete process.env[key];
 process.env.SKIP_ENV_VALIDATION = "1";

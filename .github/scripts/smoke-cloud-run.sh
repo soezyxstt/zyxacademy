@@ -35,7 +35,6 @@ docker run --detach --cidfile "$cidfile" --memory=1g --cpus=1 \
   --env GOOGLE_CLIENT_ID=cloud-run-smoke \
   --env GOOGLE_CLIENT_SECRET=cloud-run-smoke \
   --env RESEND_API_KEY=cloud-run-smoke \
-  --env GEMINI_API_KEY=cloud-run-smoke \
   --env INNGEST_EVENT_KEY=cloud-run-smoke \
   --env STORAGE_PROVIDER_MODE=neon \
   --env NEON_STORAGE_BUCKET=zyx-staging \

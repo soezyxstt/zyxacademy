@@ -20,7 +20,7 @@ const environment: Record<string, string> = {
   BETTER_AUTH_SECRET: "isolated-contract-test-secret-with-no-external-access",
   BETTER_AUTH_URL: "http://localhost:3000", NEXT_PUBLIC_APP_URL: "http://localhost:3000",
   GOOGLE_CLIENT_ID: "disabled-contract-tests", GOOGLE_CLIENT_SECRET: "disabled-contract-tests",
-  RESEND_API_KEY: "disabled-contract-tests", GEMINI_API_KEY: "disabled-contract-tests",
+  RESEND_API_KEY: "disabled-contract-tests",
   INNGEST_EVENT_KEY: "disabled-contract-tests", INNGEST_SIGNING_KEY: "disabled-contract-tests",
   FORCE_COLOR: "0", NO_COLOR: "1",
 };
@@ -52,7 +52,7 @@ if (files.some((file) => {
 }
 const isolatedMarkers = [
   "mock.module", "PGlite", "helpers/postgres", "createPostgresTestDb",
-  "process.env", "globalThis.", "bun:sqlite", "chromium", "playwright",
+  "process.env", "globalThis", "bun:sqlite", "chromium", "playwright",
   "puppeteer", "coding-python-runtime", "sharp",
 ];
 const batchSize = 20;

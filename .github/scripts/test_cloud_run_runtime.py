@@ -15,7 +15,7 @@ class RuntimeSettingsTest(unittest.TestCase):
     def setUp(self):
         self.service = {"spec": {"template": {"spec": {"containers": [{"env": []}]}}}}
         self.secrets = {key: "dummy-value" for key in ("TURSO_AUTH_TOKEN", "BETTER_AUTH_SECRET",
-                        "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "RESEND_API_KEY", "GEMINI_API_KEY", "INNGEST_EVENT_KEY")}
+                        "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "RESEND_API_KEY", "INNGEST_EVENT_KEY")}
         self.secrets.update(DATABASE_URL=DATABASE, NEON_STORAGE_BUCKET="staging-bucket",
                             AWS_ENDPOINT_URL_S3=ENDPOINT, AWS_REGION="ap-southeast-1",
                             AWS_ACCESS_KEY_ID="dummy-key", AWS_SECRET_ACCESS_KEY="dummy-secret")

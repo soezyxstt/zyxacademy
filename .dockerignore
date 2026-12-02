@@ -35,3 +35,6 @@ tests/fixtures/product-learning/*
 **/__tests__
 **/*.test.*
 **/*.spec.*
+docs
+apps
+*.md

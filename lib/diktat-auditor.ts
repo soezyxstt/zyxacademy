@@ -227,7 +227,7 @@ export async function auditDiktatStructure(
   allIssues.push(...deterministicFormulaCheck(structure, sourceKOs));
 
   // AI checks (gated)
-  if (process.env.GEMINI_API_KEY) {
+  if (process.env.CF_AI_GATEWAY_URL && process.env.CF_AI_GATEWAY_TOKEN) {
     const { issues, proposedRevisions } = await aiAudit(structure, sourceKOs);
     allIssues.push(...issues);
     allRevisions.push(...proposedRevisions);

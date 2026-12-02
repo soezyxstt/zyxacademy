@@ -42,10 +42,7 @@ export const WorkerEnvSchema = z.object({
   NEXT_PUBLIC_APP_URL: optionalUrl,
 
   // AI & Vector
-  GEMINI_API_KEY: optionalString,
-  GEMINI_API_KEY_2: optionalString,
-  GEMINI_API_KEY_3: optionalString,
-  GEMINI_API_KEY_4: optionalString,
+  AI_GEMINI_BYOK_ALIASES: optionalString,
   GEMINI_PROJECT_ALIAS_1: optionalString,
   GEMINI_PROJECT_ALIAS_2: optionalString,
   GEMINI_PROJECT_ALIAS_3: optionalString,

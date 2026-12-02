@@ -5,21 +5,24 @@ FROM node:24.22.3-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b
 FROM node AS build
 WORKDIR /app
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
-RUN apt-get update && apt-get install --yes --no-install-recommends ca-certificates git && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    rm -f /etc/apt/apt.conf.d/docker-clean && \
+    apt-get update && apt-get install --yes --no-install-recommends ca-certificates git
 COPY package.json bun.lock .npmrc ./
 RUN --mount=type=cache,target=/root/.bun/install/cache \
     PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 bun install --frozen-lockfile
 COPY . .
 ARG CLOUD_RUN_BUILD_ID=local
+# Build standalone bundle with persistent Next.js cache, then retain PDF runtime
+# entry points for both Node export conditions in the same builder layer.
 RUN --mount=type=secret,id=public_config,required=true \
     --mount=type=secret,id=sentry_auth_token \
+    --mount=type=cache,target=/app/.next/cache \
+    set -eu; \
     NEXT_OUTPUT=standalone NEXT_TELEMETRY_DISABLED=1 NEXT_DEPLOYMENT_ID="$CLOUD_RUN_BUILD_ID" \
     ZYX_CLOUD_RUN=1 ZYX_MCP_ENVIRONMENT=staging NODE_OPTIONS=--max-old-space-size=4096 \
-    node deploy/cloud-run/build.mjs
-
-# Keep PDF runtime entry points for both Node export conditions. Standalone
-# tracing can retain one condition while omitting the other or the worker.
-RUN set -eu; \
+    node deploy/cloud-run/build.mjs; \
     package_root=.next/standalone/node_modules; \
     mkdir -p "$package_root/pdf-parse/dist/pdf-parse" "$package_root/pdfjs-dist/legacy/build"; \
     cp node_modules/pdf-parse/package.json "$package_root/pdf-parse/"; \
@@ -39,8 +42,10 @@ ENV NODE_ENV=production \
     ZYX_MCP_ENVIRONMENT=staging \
     HOSTNAME=0.0.0.0 \
     PORT=8080
-RUN apt-get update && apt-get install --yes --no-install-recommends ca-certificates libfontconfig1 fonts-liberation \
-    && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    rm -f /etc/apt/apt.conf.d/docker-clean && \
+    apt-get update && apt-get install --yes --no-install-recommends ca-certificates libfontconfig1 fonts-liberation
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static/
 COPY --from=build --chown=node:node /app/public ./public/

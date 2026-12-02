@@ -45,12 +45,12 @@ function p95(values: readonly number[]): number | null {
   return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.95) - 1)];
 }
 
-function getStagingKeys(): Array<{ keySlot: string; value: string | undefined }> {
+function getStagingSlots(): Array<{ keySlot: string; byokAlias: string }> {
   return [
-    { keySlot: "key1", value: process.env.GEMINI_API_KEY ?? process.env.GEMINI_API_KEY_1 },
-    { keySlot: "key2", value: process.env.GEMINI_API_KEY_2 },
-    { keySlot: "key3", value: process.env.GEMINI_API_KEY_3 },
-    { keySlot: "key4", value: process.env.GEMINI_API_KEY_4 },
+    { keySlot: "key1", byokAlias: "gemini_1" },
+    { keySlot: "key2", byokAlias: "gemini_2" },
+    { keySlot: "key3", byokAlias: "gemini_3" },
+    { keySlot: "key4", byokAlias: "gemini_4" },
   ];
 }
 
@@ -69,8 +69,8 @@ function probeModels(): ModelRegistryEntry[] {
   );
 }
 
-async function probeOne(entry: ModelRegistryEntry, key: string): Promise<{ latencyMs: number; dimensions?: number }> {
-  const client = googleGatewayClient(key);
+async function probeOne(entry: ModelRegistryEntry, byokAlias: string): Promise<{ latencyMs: number; dimensions?: number }> {
+  const client = googleGatewayClient(byokAlias);
   const startedAt = Date.now();
   if (entry.family === "embedding") {
     const adapter = createProfiledEmbeddingAdapter({ profileId: "canonical-content-v2", clients: [{ models: client.models }] });
@@ -137,15 +137,16 @@ async function main(): Promise<void> {
       throw new Error("staging real probe requires four non-secret project aliases; no provider call was made");
     }
 
-    const keySlots = getStagingKeys();
-    if (keySlots.some((slot) => !slot.value)) {
-      throw new Error("staging real probe requires four Gemini key slots; no provider call was made");
+    if (!process.env.CF_AI_GATEWAY_URL?.trim() || !process.env.CF_AI_GATEWAY_TOKEN?.trim()) {
+      throw new Error("staging real probe requires CF_AI_GATEWAY_URL and CF_AI_GATEWAY_TOKEN; no provider call was made");
     }
+
+    const keySlots = getStagingSlots();
 
     let jobs = probeModels().flatMap((entry) => keySlots.map((slot, index) => ({
         entry,
         keySlot: slot.keySlot,
-        key: slot.value as string,
+        byokAlias: slot.byokAlias,
         projectAlias: aliases[index],
       })));
 
@@ -160,16 +161,16 @@ async function main(): Promise<void> {
       const keyIndex = Number(target.keySlot.replace("key", "")) - 1;
       const keySlot = keySlots[keyIndex];
       const entry = MODEL_REGISTRY[target.modelId as ModelId];
-      if (!keySlot || !keySlot.value || !entry || aliases[keyIndex] !== target.projectAlias) {
+      if (!keySlot || !entry || aliases[keyIndex] !== target.projectAlias) {
         throw new Error("retry artifact target does not match the current staging registry");
       }
-      jobs = [{ entry, keySlot: keySlot.keySlot, key: keySlot.value, projectAlias: aliases[keyIndex] }];
+      jobs = [{ entry, keySlot: keySlot.keySlot, byokAlias: keySlot.byokAlias, projectAlias: aliases[keyIndex] }];
     }
 
     for (const job of jobs.slice(0, maxRequests)) {
       networkCalls++;
       try {
-        const result = await probeOne(job.entry, job.key);
+        const result = await probeOne(job.entry, job.byokAlias);
         records.push({
           projectAlias: job.projectAlias,
           keySlot: job.keySlot,

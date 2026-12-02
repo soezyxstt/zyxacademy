@@ -84,8 +84,8 @@ describe("Plan 007 masked startup diagnostics", () => {
   test("scoped Zyra runtime env does not require UploadThing or Resend", () => {
     const runtime = createZyraRuntimeEnv({
       ZYX_ENVIRONMENT: "staging",
-      GEMINI_API_KEY: "test-key",
       CF_AI_GATEWAY_URL: "https://gateway.example.test",
+      CF_AI_GATEWAY_TOKEN: "gateway-fixture",
       ZYRA_CONTROL_PLANE_URL: "https://control.example.test",
       ZYRA_CONTROL_PLANE_TOKEN: "control-fixture",
       VECTORIZE_WORKER_URL: "https://vector.example.test",

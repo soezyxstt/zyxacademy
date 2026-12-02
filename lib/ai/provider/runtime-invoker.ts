@@ -5,17 +5,11 @@ import { classifyProviderError, ProviderAdapterError } from "@/lib/ai/provider/e
 import { createGeminiGenerateAdapter } from "@/lib/ai/provider/gemini-generate-adapter";
 import { createGeminiInteractionsAdapter } from "@/lib/ai/provider/gemini-interactions-adapter";
 import { getModelEntry, getProjectAliases } from "@/lib/ai/provider/model-registry";
+import { geminiByokSlots } from "@/lib/ai/provider/gateway";
 import type { ProviderGenerationResult, ProviderInputPart } from "@/lib/ai/provider/provider-adapter";
 import type { RequestLifecycleDependencies } from "@/lib/ai/request-lifecycle";
 
 type RuntimeEnvironment = Readonly<Record<string, string | undefined>>;
-
-const API_KEY_NAMES = [
-  "GEMINI_API_KEY",
-  "GEMINI_API_KEY_2",
-  "GEMINI_API_KEY_3",
-  "GEMINI_API_KEY_4",
-] as const;
 
 function runtimeConfigurationError(message: string): ProviderAdapterError {
   return new ProviderAdapterError({
@@ -26,12 +20,12 @@ function runtimeConfigurationError(message: string): ProviderAdapterError {
 }
 
 function providerSlots(environment: RuntimeEnvironment) {
-  const slots = new Map<string, Array<{ key: string; byokAlias: string }>>();
-  getProjectAliases(environment).forEach((group, index) => {
-    const key = environment[API_KEY_NAMES[index]]?.trim() ?? "";
-    const byokAlias = `gemini_${index + 1}`;
-    if (key) slots.set(group, [...(slots.get(group) ?? []), { key, byokAlias }]);
-  });
+  const groups = getProjectAliases(environment);
+  const slots = new Map<string, string[]>();
+  for (const { slotIndex, byokAlias } of geminiByokSlots(environment)) {
+    const group = groups[slotIndex];
+    slots.set(group, [...(slots.get(group) ?? []), byokAlias]);
+  }
   return slots;
 }
 
@@ -68,10 +62,9 @@ export function createProviderPreparerFromEnvironment(
     const viaGateway = true;
     const gatewayHeaders = buildAiGatewayHeaders({ ...input, deadlineMs: entry.deadlineMs });
 
-    const selected = slot[Math.floor(Math.random() * slot.length)];
-    const client = await prepareGoogleGatewayClient(selected.key, environment, entry.deadlineMs, gatewayHeaders, {
+    const byokAlias = slot[Math.floor(Math.random() * slot.length)];
+    const client = await prepareGoogleGatewayClient(byokAlias, environment, entry.deadlineMs, gatewayHeaders, {
       modelId: input.modelId,
-      preferByokAlias: selected.byokAlias,
     });
     const adapter = entry.family === "interactions"
       ? createGeminiInteractionsAdapter({ interactions: client.interactions })

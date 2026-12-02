@@ -80,7 +80,7 @@ All environment variables are validated at startup by `lib/env.ts` (`@t3-oss/env
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Yes | Google Web application OAuth credentials |
 | `GOOGLE_REFRESH_TOKEN` | Optional | Shared Google Workspace host token (Meet, Forms, Sheets, Drive, Calendar) |
 | `RESEND_API_KEY` | Yes | Transactional email API key |
-| `GEMINI_API_KEY` (`_2`, `_3`, `_4`) | Yes (primary) | Gemini API keys with optional 4-slot failover and `GEMINI_PROJECT_ALIAS_1..4` |
+| `AI_GEMINI_BYOK_ALIASES` | Optional | Restricts Gemini to specific Cloudflare AI Gateway BYOK aliases (default: `gemini_1..gemini_4`), paired with `GEMINI_PROJECT_ALIAS_1..4` |
 | `QUEUE_PROVIDER` | Optional | `cloud-tasks` (default), `noop`, or `memory` (legacy `inngest` coerces to `cloud-tasks`) |
 | `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY` | Optional | Legacy compatibility keys (unused by Cloud Tasks dispatch) |
 
