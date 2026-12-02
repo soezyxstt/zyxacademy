@@ -140,7 +140,7 @@ function PreferenceGroup({
   );
 }
 
-function GeneralPreferences() {
+function GeneralPreferences({ credentials }: { credentials?: ReactNode }) {
   const t = useTranslations("student");
   const common = useTranslations("common");
   const experience = useStudentExperience();
@@ -168,6 +168,7 @@ function GeneralPreferences() {
           }}
         />
       </PreferenceGroup>
+      {credentials}
       <AccountSessions />
       <PreferenceGroup title={t("preferences.device")} description={t("preferences.deviceScope")}>
         <PreferenceSwitch
@@ -300,10 +301,12 @@ function OnScreenAlertPreferences() {
 }
 
 export function SettingsClient({
+  credentials,
   profile,
   email,
   initialTab = "general",
 }: {
+  credentials?: ReactNode;
   profile?: ReactNode;
   email?: ReactNode;
   initialTab?: SettingsTab | "email";
@@ -325,7 +328,7 @@ export function SettingsClient({
           <TabsTrigger value="notifications">{t("preferences.notifications")}</TabsTrigger>
           <TabsTrigger value="profile">{t("settings.profile")}</TabsTrigger>
         </TabsList>
-        <TabsContent value="general" className="mt-3 space-y-(--section-gap) sm:mt-6"><GeneralPreferences /><ReplayGuidedTour /></TabsContent>
+        <TabsContent value="general" className="mt-3 space-y-(--section-gap) sm:mt-6"><GeneralPreferences credentials={credentials} /><ReplayGuidedTour /></TabsContent>
         <TabsContent value="appearance" className="mt-3 sm:mt-6"><DisplayPreferences /></TabsContent>
         <TabsContent value="profile" forceMount className="mt-3 space-y-4 data-[state=inactive]:hidden sm:mt-6">
           {profile ? (

@@ -4,6 +4,11 @@ This catalog documents the active user-facing and operational capabilities of Zy
 
 ## 1. Authentication, Profiles, and Account Switching
 
+### Sign-in methods
+
+- Register with Google. After signing in, open **Preferences → General** and select **Set up password sign-in** to create a username and password on the existing account. Setup requires a verified email and sign-in within the past 10 minutes.
+- The public Sign in link opens the web sign-in page with both methods. Usernames are case-insensitive. Preferences lets users change a password with the current password. Google remains available if the password is forgotten.
+
 ### Account Switching
 - **Saved sessions**: The sidebar account menu keeps up to 5 signed-in Zyx accounts so users can switch sessions without re-authenticating with Google.
 - **Native Google account chooser**: On Android builds with `ZyxGoogleAuth`, adding an account opens the Credential Manager chooser; older APKs, iOS, Desktop, and Web use the native system browser flow with session `login_hint`.

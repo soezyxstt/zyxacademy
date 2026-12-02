@@ -121,7 +121,7 @@ export function Navbar() {
         <div className="flex shrink-0 items-center gap-0.5 sm:gap-1 lg:ml-2">
           {!desktopNav && searchButton}
           <NotificationBell variant="navbar" />
-          <NavProfileOrSignIn variant="marketing" callbackURL="/dashboard" />
+          <NavProfileOrSignIn variant="marketing" showSignIn={pathname !== "/sign-in" && pathname !== "/sign-up"} />
           <Button ref={toggle} variant="ghost" size="icon" className="size-10 lg:hidden" aria-expanded={open} aria-controls="mobile-navigation"
             aria-label={t(open ? "nav.closeMenu" : "nav.openMenu")} onClick={() => setOpen(!open)}>
             {open ? <X aria-hidden /> : <Menu aria-hidden />}
