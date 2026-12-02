@@ -76,6 +76,6 @@ describe("Neon worker browser provider deployment config", () => {
     };
     const worker = resolveWorkerBrowserEnvironment("production", environment);
     expect(worker.AUTHORING_VERIFICATION_BROWSER_PROVIDER).toBe("cloudflare");
-    expect(verificationBrowserProvider(environment)).toBe(worker.AUTHORING_VERIFICATION_BROWSER_PROVIDER);
+    expect(verificationBrowserProvider(environment)).toBe("cloudflare");
   });
 });

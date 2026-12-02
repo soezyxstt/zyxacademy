@@ -11,7 +11,7 @@ function rendererBase(value: string | undefined): string | undefined {
   }
 }
 
-export function diktatRendererConfig(env = process.env) {
+export function diktatRendererConfig(env: Record<string, string | undefined> = process.env) {
   const base = rendererBase(env.DIKTAT_RENDERER_URL);
   if (!base) return undefined;
   const usesFly = base === rendererBase(env.FLY_BROWSER_URL);
