@@ -8,6 +8,13 @@ from urllib.parse import urlparse
 from cloud_run_runtime import ALIASES, REQUIRED, RUNTIME_KEYS, database_target_issue
 from staging_authoring_browser import staging_browser_settings
 
+STAGING_FLY_ORIGIN = "https://zyx-browser-staging.fly.dev"
+STAGING_PUBLIC_TARGET_KEYS = {
+    "ZYX_ENVIRONMENT", "ZYX_MCP_ENVIRONMENT", "NEXT_PUBLIC_APP_URL", "QUEUE_PROVIDER",
+    "STORAGE_PROVIDER_MODE", "AWS_REGION", "AWS_ENDPOINT_URL_S3", "NEON_STORAGE_BUCKET",
+    "INNGEST_ENV", "DIKTAT_RENDERER_URL", "FLY_BROWSER_URL",
+}
+
 
 TARGETS = {
     "production": {
@@ -40,6 +47,16 @@ def prepare_worker_runtime(environment, secrets, variables):
     if not isinstance(secrets, dict) or not isinstance(variables, dict):
         raise ValueError("WORKER_SETTINGS_INVALID")
     target = TARGETS[environment]
+    browser_settings = staging_browser_settings() if environment == "staging" else {}
+    if browser_settings.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER") == "fly":
+        variables = {name: (value.strip().removeprefix("\uFEFF").strip()
+                            if name in STAGING_PUBLIC_TARGET_KEYS and isinstance(value, str) else value)
+                     for name, value in variables.items()}
+        # The running staging worker already uses Neon. Retire the legacy R2
+        # selector only here; the exact branch, endpoint, region and bucket are
+        # still verified below. Never normalize credentials or production inputs.
+        if variables.get("STORAGE_PROVIDER_MODE") == "r2":
+            variables["STORAGE_PROVIDER_MODE"] = "neon"
     for source in (secrets, variables):
         for marker in ("ZYX_ENVIRONMENT", "ZYX_MCP_ENVIRONMENT"):
             if source.get(marker) not in (None, "", environment):
@@ -106,7 +123,6 @@ def prepare_worker_runtime(environment, secrets, variables):
                 if not isinstance(value, str):
                     raise ValueError("STAGING_EXPO_IOS_APNS_VALUE_INVALID")
                 settings[key] = value
-        browser_settings = staging_browser_settings()
         provider = browser_settings["AUTHORING_VERIFICATION_BROWSER_PROVIDER"]
         if provider == "steel":
             steel_key = secrets.get("STEEL_API_KEY")
@@ -115,14 +131,12 @@ def prepare_worker_runtime(environment, secrets, variables):
             settings["STEEL_API_KEY"] = steel_key
         elif provider == "fly":
             fly_url = variables.get("FLY_BROWSER_URL") or secrets.get("FLY_BROWSER_URL")
-            parsed_fly = urlparse(fly_url) if isinstance(fly_url, str) else None
-            if (not parsed_fly or parsed_fly.scheme != "https" or not parsed_fly.hostname
-                    or parsed_fly.username or parsed_fly.password or parsed_fly.query or parsed_fly.fragment):
+            if not isinstance(fly_url, str) or fly_url.rstrip("/") != STAGING_FLY_ORIGIN:
                 raise ValueError("WORKER_FLY_BROWSER_URL_REQUIRED")
             fly_secret = secrets.get("FLY_BROWSER_SECRET")
             if not isinstance(fly_secret, str) or not fly_secret.strip() or fly_secret == "[SENSITIVE]":
                 raise ValueError("WORKER_FLY_BROWSER_SECRET_REQUIRED")
-            settings["FLY_BROWSER_URL"] = fly_url.strip()
+            settings["FLY_BROWSER_URL"] = STAGING_FLY_ORIGIN
             settings["FLY_BROWSER_SECRET"] = fly_secret
         settings.update(browser_settings)
     else:
