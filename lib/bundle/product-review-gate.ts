@@ -9,7 +9,7 @@ import { reviewPedagogiBundle, buktiPdfBundle, imporBundle, reviewBundle } from 
 import { assertStoredSolutionReview } from "@/lib/solutions/review";
 import { legacyArticlePublicMarkdown } from "@/lib/materials/legacy-article-public";
 import { createHash } from "node:crypto";
-import { deterministicProductSerialization } from "./product-validator";
+import { deterministicProductSerialization, productSchemaIssues } from "./product-validator";
 import type {
   ProductBundleManifest,
   ProductDependency,
@@ -197,14 +197,16 @@ export async function evaluateProductBundleQualityPolicy(
         for (const visual of article.visuals) {
           const parsedVisual = visualSpecSchema.safeParse(visual);
           if (!parsedVisual.success) {
-            for (const issue of parsedVisual.error.issues) {
-              issues.push({
+            for (const issue of productSchemaIssues(parsedVisual.error)) {
+              const diagnostic: DiagnosticIssue = {
                 code: "VISUAL_SPEC_INVALID",
                 severity: "blocking",
                 target: { targetType: "visual", targetId: visual.id },
                 reason: issue.message,
                 remediation: "Correct visual specification according to schema bounds and rules",
-              });
+              };
+              findingIdentity.set(diagnostic, JSON.stringify([issue.path, issue.message]));
+              issues.push(diagnostic);
             }
           }
         }

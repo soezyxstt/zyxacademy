@@ -312,20 +312,29 @@ export function chapterArticleV5UpgradePair(source: ValidRevisionProductBundle, 
   const pair = (bundle: ValidRevisionProductBundle, version: "v4" | "v5") => {
     const articles = bundle.products.filter(product => product.productType === "article");
     const diktats = bundle.products.filter(product => product.productType === "diktat");
-    const article = articles.at(0), diktat = diktats.at(0);
-    if (bundle.manifest.schemaVersion !== `product-bundle.${version}` || !article || articles.length !== 1 || diktats.length > 1
+    const linkedDiktats = diktats.filter(diktat => diktat.sourceArticleId);
+    const standaloneDiktats = diktats.filter(diktat => !diktat.sourceArticleId);
+    const article = articles.at(0), diktat = linkedDiktats.at(0);
+    if (bundle.manifest.schemaVersion !== `product-bundle.${version}` || !article || articles.length !== 1 || linkedDiktats.length > 1
+      || diktats.some(diktat => diktat.schemaVersion !== "diktat.v4")
       || article.schemaVersion !== `article.${version}`
       || !article.chapterId || bundle.products.some(product => !("chapterId" in product) || product.chapterId !== article.chapterId || productExamScope(product))
-      || diktat && (diktat.schemaVersion !== "diktat.v4" || diktat.sourceArticleId !== article.id
+      || diktat && (diktat.sourceArticleId !== article.id
         || diktat.sourceArticleVersion !== article.version || diktat.sourceArticleHash !== article.generationHash)) {
       throw new Error("REVISION_ARTICLE_UPGRADE_PAIR_REQUIRED");
     }
-    return { article, diktat };
+    return { article, diktat, standaloneDiktats };
   };
   const before = pair(source, "v4");
   if (!target) return { before };
   const after = pair(target, "v5");
-  if (before.article.id !== after.article.id
+  const standaloneById = new Map(after.standaloneDiktats.map(diktat => [diktat.id, diktat]));
+  const missingStandalone = before.standaloneDiktats.some(diktat => {
+    const successor = standaloneById.get(diktat.id);
+    return !successor || successor.version < diktat.version
+      || (successor.version === diktat.version && successor.generationHash !== diktat.generationHash);
+  });
+  if (missingStandalone || before.article.id !== after.article.id
     || before.article.courseId !== after.article.courseId || before.article.chapterId !== after.article.chapterId
     || before.article.version >= after.article.version
     || before.diktat && (!after.diktat || before.diktat.id !== after.diktat.id || before.diktat.version >= after.diktat.version)) {

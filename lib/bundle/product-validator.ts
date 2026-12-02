@@ -204,6 +204,32 @@ class ProductValidationError extends Error {
   }
 }
 
+type ProductSchemaIssue = Pick<z.ZodIssue, "code" | "path" | "message">;
+
+export function productSchemaIssues(error: z.ZodError) {
+  return error.issues.flatMap((issue): ProductSchemaIssue[] => {
+    if (issue.code === "unrecognized_keys") {
+      return issue.keys.map(key => ({ code: issue.code, path: [...issue.path, key], message: "Unrecognized field" }));
+    }
+    let message = issue.message;
+    if (issue.code === "invalid_union") {
+      if ("options" in issue && issue.options?.length) {
+        message = `Expected one of: ${issue.options.join(", ")}`;
+      } else if (issue.errors.length && issue.errors.every(branch => branch.length === 1 && !branch[0].path.length)) {
+        const alternatives = new Set(issue.errors.map(([branch]) => branch.message));
+        message = [...alternatives].join(" or ");
+      }
+    }
+    return [{ code: issue.code, path: issue.path, message }];
+  });
+}
+
+class ProductSchemaError extends Error {
+  constructor(readonly issues: ProductValidationIssue[]) {
+    super("BUNDLE_ENTITY_INVALID");
+  }
+}
+
 function issue(code: string, message: string, path?: string): ProductValidationIssue {
   return { code, message, path };
 }
@@ -282,7 +308,14 @@ export function parseProductBundle(input: SecureZipArchive | ProductBundleFiles)
       if (sha256Bytes(content) !== file.checksum) throw new ProductValidationError(issue("PRODUCT_ENTITY_CHECKSUM_MISMATCH", `${file.path} checksum does not match`, file.path));
       const parsed = parseStrictJson<unknown>(content, file.path);
       if (!Array.isArray(parsed)) throw new ProductValidationError(issue("PRODUCT_ENTITY_INVALID", `${file.path} must contain an array`, file.path));
-      const values = parsed.map((value, index) => parseSchema(schema, value, `${file.path}[${index}]`));
+      const values = parsed.map((value, index) => {
+        const path = `${file.path}[${index}]`;
+        if (type !== "products") return parseSchema(schema, value, path);
+        const result = schema.safeParse(value);
+        if (!result.success) throw new ProductSchemaError(productSchemaIssues(result.error).slice(0, 50)
+          .map(item => issue("BUNDLE_ENTITY_INVALID", item.message, [path, ...item.path].join("."))));
+        return result.data;
+      });
       const ids = values.map((value) => String((value as { id: string }).id));
       if (new Set(ids).size !== ids.length || JSON.stringify([...ids].sort()) !== JSON.stringify([...file.stableIds].sort())) throw new ProductValidationError(issue("PRODUCT_STABLE_ID_MISMATCH", `${file.path} stable IDs do not match`, file.path));
       return values;
@@ -711,6 +744,7 @@ export function parseProductBundle(input: SecureZipArchive | ProductBundleFiles)
     if (computeProductBundleChecksum(manifest, files) !== checksum && !matchesLegacyProductBundleChecksum(manifest, files)) return { success: false, issues: [issue("PRODUCT_BUNDLE_CHECKSUM_MISMATCH", "bundle checksum does not match", "manifest.json")] };
     return { success: true, data: { manifest, products, dependencies, files, checksum, publicationBlocked: blocked, issues: v4Pilot ? [issue("PRODUCT_V4_VERIFICATION_REQUIRED", "V4 drafts require trusted verification for the products present before publication")] : blocked ? [issue("PRODUCT_DEPENDENCY_NEEDS_REVIEW", "one or more product dependencies need review")] : [] } };
   } catch (error) {
+    if (error instanceof ProductSchemaError) return { success: false, issues: error.issues };
     const issueValue = error instanceof ProductValidationError ? error.issue : error instanceof BundleValidationError ? issue(error.code, error.message, error.path) : issue("PRODUCT_INVALID", error instanceof Error ? error.message : String(error));
     return { success: false, issues: [issueValue] };
   }

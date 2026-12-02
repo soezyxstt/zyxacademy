@@ -76,6 +76,13 @@ test("compact contract selects the bound stage/profile and skips only the exact 
   expect(v5Product).toHaveProperty("verification");
   expect(v5Product).toHaveProperty("articleV5");
   expect(v5Product).toMatchObject({ articleSchemaVersion: "article.v5", diktatSchemaVersion: "diktat.v4", revisions: { chapterArticleUpgrade: { operation: { op: "upgrade_article_v5" } } } });
+  for (const product of [outputs.productBundle, v5Product, full.outputs.productBundle]) {
+    const capabilities = product?.capabilities as { learning_ui: { scene_3d: Record<string, unknown> } };
+    expect(Object.keys(capabilities.learning_ui.scene_3d)).toEqual([
+      "defaultView", "view2d", "parameters", "animation", "readouts", "spheres", "bonds", "thermalFields", "collision",
+    ]);
+  }
+  expect(v5Product).toMatchObject({ revisions: { chapterArticleUpgrade: { eligible: expect.stringContaining("standalone Diktats") } } });
   expect(v5Product.schemaDocuments).toContainEqual(expect.objectContaining({ name: "diktatUnits" }));
   expect(v5Product.schemaDocuments).toContainEqual(expect.objectContaining({ name: "productDraftInput", path: expect.stringContaining("/product-v4?schema=productDraftInput&sha256="), sha256: expect.stringMatching(/^[a-f0-9]{64}$/) }));
   expect(v5Product.schemaDocuments).toContainEqual(expect.objectContaining({ name: "solutionCollection", path: expect.stringContaining("/product-v5?") }));

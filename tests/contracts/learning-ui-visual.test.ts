@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { parseCanonicalDiktatMarkdownToHtml } from "@/lib/bundle/product-diktat-pdf";
 import { z } from "zod";
 import * as planck from "planck";
 import { learningUiVisualSpecSchema, visualSpecSchema } from "@/lib/materials/visual-contract";
@@ -122,6 +123,101 @@ describe("Persistent learning UI visuals", () => {
     expect(html).toContain("Taksiran volume");
     expect(html).not.toContain("<canvas");
     expect(html).not.toContain("NaN");
+  });
+
+  test("print keeps one matching heading and only unique fallback and pin prose", () => {
+    const visual = learningUiVisualSpecSchema.parse({
+      ...LEARNING_UI_3D, label: "Diagram vektor", description: "Arah panah menunjukkan komponen.",
+      ui: { blocks: [{ type: "scene_3d", title: " Diagram  vektor ", spec: {
+        points: [{ position: [1, 1, 0] }], defaultView: "2d", view2d: { title: "Diagram vektor" },
+        summary: "Arah panah menunjukkan komponen.",
+      } }] },
+      staticFallback: { type: "text", summary: "Arah panah menunjukkan komponen.", content: "Komponen berubah saat arah berubah." },
+    });
+    const html = renderDiktatStaticVisual(visual, {}, text => parseCanonicalDiktatMarkdownToHtml(text, "Diktat"), {
+      staticMarkdown: "## Diagram vektor\n\nKomponen berubah saat arah berubah. Panjang panah menunjukkan besar komponen.\n\n- Baca kedua sumbu.",
+    });
+    expect(html.match(/diagram vektor/gi)).toHaveLength(1);
+    expect(html.match(/>Arah panah menunjukkan komponen\.<\/p>/g)).toHaveLength(1);
+    expect(html.match(/Komponen berubah saat arah berubah\./g)).toHaveLength(1);
+    expect(html).toContain("Panjang panah menunjukkan besar komponen.");
+    expect(html).toContain("<li>Baca kedua sumbu.</li>");
+    const withMath = renderDiktatStaticVisual({
+      ...visual, staticFallback: { type: "text", summary: "Model", content: "Besarnya mengikuti $v_x$." },
+    }, {}, text => parseCanonicalDiktatMarkdownToHtml(text, "Diktat"), {
+      staticMarkdown: "Besarnya mengikuti $v_x$. Komponen vertikal mengikuti $v_y$.",
+    });
+    expect(withMath.match(/Besarnya mengikuti/g)).toHaveLength(1);
+    expect(withMath).toContain("Komponen vertikal mengikuti");
+  });
+
+  test("keeps repeated answers in an authored Diktat passage and removes its duplicate pin", () => {
+    const passage = "Apakah A benar? Ya. Apakah B benar? Ya.";
+    const visual = {
+      ...LEARNING_UI_3D,
+      staticFallback: { type: "text" as const, summary: "Ya.", content: passage },
+    };
+    const html = renderDiktatStaticVisual(visual, {}, text => parseCanonicalDiktatMarkdownToHtml(text, "Diktat"), {
+      staticMarkdown: `${passage}\n\nBandingkan alasannya.`,
+    });
+    expect(html.match(/Ya\./g)).toHaveLength(3);
+    expect(html).toContain(`<p>${passage}</p>`);
+    expect(html).toContain("Bandingkan alasannya.");
+  });
+
+  test("keeps repeated answers across Diktat fallback paragraphs", () => {
+    const passage = "Apakah A benar? Ya.\n\nApakah B benar? Ya.";
+    const visual = {
+      ...LEARNING_UI_3D,
+      staticFallback: { type: "text" as const, summary: "Ya.", content: passage },
+    };
+    const html = renderDiktatStaticVisual(visual, {}, text => parseCanonicalDiktatMarkdownToHtml(text, "Diktat"), {
+      staticMarkdown: `${passage}\n\nBandingkan alasannya.`,
+    });
+    expect(html).toContain("<p>Apakah A benar? Ya.</p><p>Apakah B benar? Ya.</p>");
+    expect(html.match(/Ya\./g)).toHaveLength(3);
+    expect(html).toContain("Bandingkan alasannya.");
+  });
+
+  test("prints a structured summary with display math once when the pin repeats it", () => {
+    const summary = "- **Data awal**\n\n$$x=1$$";
+    const visual = learningUiVisualSpecSchema.parse({
+      ...LEARNING_UI_3D,
+      ui: { version: 1, blocks: [
+        { type: "interactive_visual", kind: "chart", spec: { chartType: "line", data: [[0, 3], [2, 7]], summary } },
+      ] },
+    });
+    const html = renderDiktatStaticVisual(visual, {}, text => parseCanonicalDiktatMarkdownToHtml(text, "Diktat", { preserveText: true }), {
+      staticMarkdown: summary,
+    });
+    expect(html).toContain("<li><strong>Data awal</strong></li>");
+    expect(html.match(/Data awal/g)).toHaveLength(1);
+    expect(html.match(/<annotation encoding="application\/x-tex">x=1<\/annotation>/g)).toHaveLength(1);
+    expect(html.endsWith("</figure>")).toBe(true);
+  });
+
+  test("prints formatted chart and flowchart summaries once across Diktat fields", () => {
+    const chartSummary = "- **Data awal**\n- Titik acuan";
+    const flowSummary = "- *Langkah awal*\n- Periksa hasil";
+    const visual = learningUiVisualSpecSchema.parse({
+      ...LEARNING_UI_3D,
+      ui: { version: 1, blocks: [
+        { type: "interactive_visual", kind: "chart", spec: { chartType: "line", data: [[0, 3], [2, 7]], summary: chartSummary } },
+        { type: "interactive_visual", kind: "flowchart", spec: {
+          nodes: [{ id: "a", label: "Awal" }, { id: "b", label: "Akhir" }], edges: [{ source: "a", target: "b" }],
+          altText: "Urutan proses.", summary: flowSummary,
+        } },
+      ] },
+      staticFallback: { type: "text", summary: chartSummary, content: "Bandingkan data dan urutan proses." },
+    });
+    const html = renderDiktatStaticVisual(visual, {}, text => parseCanonicalDiktatMarkdownToHtml(text, "Diktat"), {
+      staticMarkdown: `${flowSummary}\n\nCatatan tambahan.`,
+    });
+    expect(html).toContain("<li><strong>Data awal</strong></li>");
+    expect(html).toContain("<li><em>Langkah awal</em></li>");
+    expect(html.match(/Data awal/g)).toHaveLength(1);
+    expect(html.match(/Langkah awal/g)).toHaveLength(1);
+    expect(html).toContain("Catatan tambahan.");
   });
 
   test("default-state changes invalidate exact Diktat snapshot pins", () => {

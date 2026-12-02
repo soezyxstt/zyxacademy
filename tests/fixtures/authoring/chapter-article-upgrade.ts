@@ -17,13 +17,11 @@ export const limitScene = learningUiVisualSpecSchema.parse({
 
 export function limitChapterUpgrade(
   article: Extract<ProductEntity, { productType: "article" }>,
-  diktat: Extract<ProductEntity, { productType: "diktat" }>,
+  diktat?: Extract<ProductEntity, { productType: "diktat" }>,
 ): RevisionPatchOperation[] {
   const topic = article.sections.find(section => section.kind === "topic")!;
-  const unit = diktat.units![0];
-  const pin = unit.parts.find(part => part.kind === "visual_ref")!;
   const target = { entityType: "article", entityId: article.id };
-  return [
+  const operations: RevisionPatchOperation[] = [
     { op: "upgrade_article_v5", target },
     { op: "add", target, field: `visuals[${limitScene.id}]`, value: limitScene },
     { op: "add", target: { ...target, sectionId: topic.id, blockId: "guided-limit" }, value: {
@@ -40,6 +38,11 @@ export function limitChapterUpgrade(
           verificationMarkdown: "Kenaikan dua satuan cocok dengan gradien dua dan kenaikan masukan satu satuan." },
       ],
     } },
+  ];
+  if (!diktat) return operations;
+  const unit = diktat.units![0];
+  const pin = unit.parts.find(part => part.kind === "visual_ref")!;
+  return [...operations,
     { op: "set", target: { entityType: "diktat", entityId: diktat.id, unitId: unit.id }, field: "sourceElementRefs",
       value: [...(unit.sourceElementRefs ?? []), "guide-work", "guide-visual"] },
     { op: "set", target: { entityType: "diktat", entityId: diktat.id, unitId: unit.id }, field: `parts[${pin.id}]`,

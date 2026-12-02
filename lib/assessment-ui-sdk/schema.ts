@@ -789,3 +789,10 @@ export function patchAssessmentUiSpec(
     }
   }
 }
+
+/** Suppress repeated visual headings while keeping the enclosing name available. */
+export function distinctVisualTitle(title: string | undefined, ...visibleTitles: (string | undefined)[]): string | undefined {
+  const normalize = (value: string | undefined) => value?.trim().replace(/\s+/g, " ");
+  const normalized = normalize(title);
+  return normalized && !visibleTitles.some(visible => normalize(visible) === normalized) ? title : undefined;
+}

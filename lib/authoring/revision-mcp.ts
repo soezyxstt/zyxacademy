@@ -7,6 +7,7 @@ import { requireMcpScope, type McpPrincipal } from "./mcp-auth";
 import { insufficientScopeChallenge } from "./mcp-oauth";
 import { issueMcpRunToken, readMcpRunToken, verifyMcpExecutionBootstrap } from "./mcp-workflows";
 import { projectRevisionResponse, type RevisionContextOptions } from "./revision-response";
+import { productSchemaIssues } from "@/lib/bundle/product-validator";
 import { authoringFailureDiagnostics } from "./diagnostics";
 import { LEGACY_DIKTAT_PDF_TOOL } from "./mcp-tool-names";
 import { productV4ExecutionCapability } from "@/lib/compute/product-v4-execution";
@@ -39,7 +40,7 @@ const stablePatchOperation = z.object({
 const articleUpgradeOperation = z.object({
   op: z.literal("upgrade_article_v5"),
   target: z.object({ entityType: z.literal("article"), entityId: identifier }).strict(),
-}).strict().describe("Upgrade a V4 chapter Article to the V5 learning envelope and keep any paired Diktat V4. Add a valid guided_investigation in the same patch. Keeps stable product IDs.");
+}).strict().describe("Upgrade a V4 chapter Article to the V5 learning envelope and keep any paired and standalone V4 Diktats. Add a valid guided_investigation in the same patch. Keeps stable product IDs.");
 export const revisionPatchOperationSchema = z.discriminatedUnion("op", [stablePatchOperation, articleUpgradeOperation]);
 const derivedContentReviewSchema = z.object({ entityId: identifier, sourceArticleId: identifier, expectedArticleHash: revision,
   unitIds: z.array(identifier).min(1).max(100).refine(ids => new Set(ids).size === ids.length, "Duplicate Diktat unit"),
@@ -94,7 +95,12 @@ function failure(error: unknown): CallToolResult {
     : /LIMIT|TOO_LARGE/.test(code) ? "Split the change into requests within the advertised limits. After every accepted patch, use its returned successor importId and revision. A release supports at most 16 exact entries."
     : /VERSION|PROFILE/.test(code) ? "Use an Idea or learning Product Bundle V3 or newer. Revision editing does not support V1 or V2."
     : "Read authoring.get_edit_context and authoring.plan_release for current requirements and recovery actions. No publication was implicitly authorized.";
-  return { ...result({ ok: false, error: code, remediation, ...authoringFailureDiagnostics(error, { code }), ...(requiredScope ? { requiredScope } : {}), ...(error instanceof z.ZodError ? { issues: error.issues.map(issue => ({ code: issue.code, path: issue.path })) } : {}) }, true),
+  const schemaIssues = error instanceof z.ZodError ? productSchemaIssues(error) : undefined;
+  const diagnostics = authoringFailureDiagnostics(schemaIssues ? { issues: schemaIssues } : error, { code });
+  const issues = schemaIssues?.slice(0, diagnostics.diagnostics.length).map((issue, index) => ({
+    code: issue.code, path: issue.path, message: diagnostics.diagnostics[index].reason,
+  }));
+  return { ...result({ ok: false, error: code, remediation, ...diagnostics, ...(requiredScope ? { requiredScope } : {}), ...(issues ? { issues } : {}) }, true),
     ...(requiredScope ? { _meta: { "mcp/www_authenticate": [insufficientScopeChallenge(requiredScope)] } } : {}),
   };
 }

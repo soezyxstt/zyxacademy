@@ -22,7 +22,8 @@ import { DiskPartitionLesson } from "./disk-partition-lesson";
 import { scene3dSpecSchema, type Scene3dSpec } from "@/lib/assessment-ui-sdk/scene-3d-schema";
 import { clamp, defaultSceneParameters, formatSceneValue, resolveScene, revolutionSlices } from "@/lib/assessment-ui-sdk/scene-3d-model";
 import { buildSceneFrame, effectiveScenePlane, sceneCollisionTimeline, type RevolutionDisplay, type ScenePlane, type SceneView } from "@/lib/assessment-ui-sdk/scene-3d-geometry";
-import { DEFAULT_SCENE_CAMERA, projectScene, SCENE_HEIGHT, SCENE_WIDTH, scenePaint, shadeScenePaint } from "@/lib/assessment-ui-sdk/scene-3d-projection";
+import { distinctVisualTitle } from "@/lib/assessment-ui-sdk/schema";
+import { DEFAULT_SCENE_CAMERA, projectScene, SCENE_HEIGHT, SCENE_LABEL_TOP_OFFSET, SCENE_WIDTH, scenePaint, shadeScenePaint } from "@/lib/assessment-ui-sdk/scene-3d-projection";
 import { parseLegacyScene3d } from "./legacy-scene-3d";
 import {
   buildDiskPartition, DISK_SAMPLE_LABEL, DISK_SAMPLE_RULES, getDiskTeachingInitialSlice, type DiskSampleRule,
@@ -123,7 +124,7 @@ function SceneDrawing({ drawing, gradientPrefix }: { drawing: ReturnType<typeof 
       {drawing.labels.map((label, i) => label.axis ? (
         <text key={i} x={label.x} y={label.y} fill={scenePaint(label.paint)} stroke="var(--background)" strokeWidth={3} paintOrder="stroke" textAnchor="middle" fontSize={15} fontWeight={600}>{label.label}</text>
       ) : (
-        <foreignObject key={i} x={label.x - 61} y={label.y - 14} width={122} height={34} className="pointer-events-none">
+        <foreignObject key={i} x={label.x - label.width / 2} y={label.y - SCENE_LABEL_TOP_OFFSET} width={label.width} height={label.height} className="pointer-events-none">
           <div className="flex justify-center text-center text-body-xs leading-snug text-foreground">
             <span className="rounded-sm bg-background/90 px-1.5 [overflow-wrap:anywhere]"><MathText>{label.label}</MathText></span>
           </div>
@@ -133,7 +134,7 @@ function SceneDrawing({ drawing, gradientPrefix }: { drawing: ReturnType<typeof 
   );
 }
 
-function ValidSceneViewer({ spec, title }: { spec: Scene3dSpec; title?: string }) {
+function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3dSpec; title?: string; enclosingVisualTitle?: string }) {
   const region = useRef<HTMLDivElement>(null);
   const gradientPrefix = `scene-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const [view, setView] = useState<SceneView>(spec.defaultView ?? "3d");
@@ -210,6 +211,8 @@ function ValidSceneViewer({ spec, title }: { spec: Scene3dSpec; title?: string }
     : projectionOptions;
   const boundaryLegend = view === "3d" || plane !== "profile";
   const viewportTitle = view === "2d" ? spec.view2d?.title : undefined;
+  const visibleViewportTitle = distinctVisualTitle(viewportTitle, title, enclosingVisualTitle);
+  const accessibleTitle = viewportTitle ?? title ?? enclosingVisualTitle;
   const sampleStart = `${count} potongan ${rev ? methodLabels[rev.method] : ""}`;
   const currentSlice = useMemo(() => {
     if (!rev || frame.invalidPartition || diskPartition) return undefined;
@@ -232,7 +235,7 @@ function ValidSceneViewer({ spec, title }: { spec: Scene3dSpec; title?: string }
           </div>
         )}
       </div>
-      {viewportTitle && <p className="font-heading text-body-sm font-semibold"><MathText>{viewportTitle}</MathText></p>}
+      {visibleViewportTitle && <p className="font-heading text-body-sm font-semibold"><MathText>{visibleViewportTitle}</MathText></p>}
       {view === "2d" && plane === "profile" && !rev && model.thermalFields.length > 1 && (
         <Choices label="Bidang suhu" value={String(thermalIndex)}
           options={model.thermalFields.map((item, i) => ({ value: String(i), label: item.label ?? `Bidang ${i + 1}` }))}
@@ -241,7 +244,7 @@ function ValidSceneViewer({ spec, title }: { spec: Scene3dSpec; title?: string }
       <div className="overflow-hidden rounded-lg border border-border bg-background">
         {hasGeometry ? (
           <svg viewBox={`0 0 ${SCENE_WIDTH} ${SCENE_HEIGHT}`} role="img" tabIndex={view === "3d" ? 0 : undefined}
-            aria-label={`Visual ${view.toUpperCase()}${viewportTitle || title ? `: ${viewportTitle ?? title}` : " interaktif"}`}
+            aria-label={`Visual ${view.toUpperCase()}${accessibleTitle ? `: ${accessibleTitle}` : " interaktif"}`}
             aria-describedby={view === "3d" ? `${gradientPrefix}-orbit` : undefined}
             data-scene-profile={view === "2d" && plane === "profile" ? "" : undefined}
             className={`mx-auto block w-full max-w-[44rem] select-none ${view === "3d" ? "cursor-grab touch-none active:cursor-grabbing focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring" : ""}`}
@@ -389,13 +392,13 @@ function ValidSceneViewer({ spec, title }: { spec: Scene3dSpec; title?: string }
   );
 }
 
-export function Scene3dViewer({ spec, title }: { spec: Record<string, unknown>; title?: string }) {
+export function Scene3dViewer({ spec, title, enclosingVisualTitle }: { spec: Record<string, unknown>; title?: string; enclosingVisualTitle?: string }) {
   const parsed = useMemo(() => {
     const scene = scene3dSpecSchema.safeParse(spec);
     return scene.success ? scene.data : parseLegacyScene3d(spec);
   }, [spec]);
   const interactive = useMemo(() => parsed ? null : interactiveSceneSchema.safeParse(spec), [parsed, spec]);
-  if (parsed) return <ValidSceneViewer spec={parsed} title={title} />;
+  if (parsed) return <ValidSceneViewer spec={parsed} title={title} enclosingVisualTitle={enclosingVisualTitle} />;
   if (interactive?.success) return <LazyInteractiveSceneRenderer spec={interactive.data} />;
   return (
     <div role="status" data-assessment-visual-fallback="scene_3d" className="border-l-2 border-border py-1 pl-3 text-body-xs text-muted-foreground">

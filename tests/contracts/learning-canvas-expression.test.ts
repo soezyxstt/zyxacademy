@@ -30,6 +30,13 @@ describe("Learning Canvas safe expressions", () => {
     expect(() => parseSafeExpression(source, { variables: ["x"] })).toThrow(/SAFE_EXPRESSION_TOO_COMPLEX/);
   });
 
+  test("evaluates an exact washer volume difference within the nesting budget", () => {
+    const formula = "pi*((b^5/5+2*b^3/3+b)-(a^5/5+2*a^3/3+a)-((b^3-a^3)/3))";
+    expect(() => compileSafeExpression(formula, { variables: ["a", "b"], maxDepth: 20 })).toThrow("SAFE_EXPRESSION_TOO_DEEP");
+    expect(compileSafeExpression(formula, { variables: ["a", "b"] }).evaluate({ a: 0, b: 2 })).toBeCloseTo(166 * Math.PI / 15);
+    expect(() => parseSafeExpression("(".repeat(40) + "x" + ")".repeat(40), { variables: ["x"] })).toThrow("SAFE_EXPRESSION_TOO_DEEP");
+  });
+
   test("rejects division by zero and non-finite results", () => {
     const expression = compileSafeExpression("1 / x", { variables: ["x"] });
     expect(() => expression.evaluate({ x: 0 })).toThrow(/SAFE_EXPRESSION_DIVISION_BY_ZERO/);

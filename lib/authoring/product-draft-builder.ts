@@ -10,6 +10,7 @@ import {
   productArticleV3SectionSchema,
   productEntitySchema,
   productIdeaLinkSchema,
+  productSchemaIssues,
   productSourceRefSchema,
   type ProductBundleValidation,
   type ProductDependency,
@@ -137,7 +138,7 @@ function failed(issues: readonly ProductValidationIssue[]): ProductDraftBuildRes
   return { success: false, issues: issues.slice(0, PRODUCT_DRAFT_LIMITS.issues), issueCount: issues.length };
 }
 function zodIssues(error: z.ZodError, prefix: string): ProductValidationIssue[] {
-  return error.issues.map(issue => ({ code: "PRODUCT_DRAFT_INPUT_INVALID", path: [prefix, ...issue.path].join("."), message: issue.message }));
+  return productSchemaIssues(error).map(issue => ({ code: "PRODUCT_DRAFT_INPUT_INVALID", path: [prefix, ...issue.path].join("."), message: issue.message }));
 }
 function assignPartIds(value: unknown, prefix: string, maxLength = 256): unknown {
   if (!value || typeof value !== "object" || Array.isArray(value)) return value;

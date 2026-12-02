@@ -36,6 +36,8 @@ The typed path supports Article V5, Diktat V4, same-request Article lineage, fla
 
 Read or patch one Diktat unit with `{ entityType: "diktat", entityId, unitId }`, without section/block/item selectors. Address parts with stable paths such as `parts[summary-part].markdown`. The server rebuilds projections/hashes and invalidates affected evidence. An initial draft without revision lineage advertises `create_revision` before patching.
 
+Archive validation reports separate reasons with field paths for invalid visual bounds and default neighborhoods. Use the full issue list to identify all required corrections for a visual.
+
 ## Compact discovery and contract reuse
 
 Opt-in compact `list_imports` supports course/chapter/query/statuses/headsOnly and a filter-bound keyset cursor. It selects summaries in one database query, without ZIP reads or readiness evaluation. Heads retain the live import and latest editable candidate per lineage. Compact `get_import` returns metadata; inventory and readiness are explicit projections. Full legacy response shapes remain available. Full Product reads share the admitted row/bundle and computed readiness within the request.

@@ -3,10 +3,11 @@ import { splitScientificText } from "@/lib/math/text-segments";
 import { scientificNumberToLatex } from "@/lib/math/scientific-format";
 import { validateCanvasSpec } from "@/lib/zyra/canvas/validator";
 import { CanvasSpecSchema, type CanvasSpec } from "@/lib/zyra/canvas/contracts";
+import { distinctVisualTitle } from "@/lib/assessment-ui-sdk/schema";
 import { parseSafeLearningUiSpec, scene3dSpecSchema } from "@/lib/assessment-ui-sdk/validated-spec";
 import { buildSceneFrame, effectiveScenePlane, thermalProfile, type SceneFrame } from "@/lib/assessment-ui-sdk/scene-3d-geometry";
 import { defaultSceneParameters, formatSceneValue, resolveScene, type Revolution } from "@/lib/assessment-ui-sdk/scene-3d-model";
-import { projectScene, SCENE_HEIGHT, SCENE_WIDTH, scenePaint, shadeScenePaint } from "@/lib/assessment-ui-sdk/scene-3d-projection";
+import { projectScene, SCENE_HEIGHT, SCENE_LABEL_TOP_OFFSET, SCENE_WIDTH, scenePaint, shadeScenePaint } from "@/lib/assessment-ui-sdk/scene-3d-projection";
 import {
   buildDiskPartition, buildDiskPartitionProfile, DISK_SAMPLE_LABEL, formatDiskNumberLatex, getDiskTeachingInitialSlice,
 } from "@/lib/assessment-ui-sdk/revolution-disk-teaching";
@@ -22,7 +23,7 @@ const number = (value: number) => {
   return math(scientificNumberToLatex(value));
 };
 const svg = (content: string, height = 250) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 ${height}" role="img" style="width:100%;height:auto">${content}</svg>`;
-const label = (x: number, y: number, text: string, width = 140) => `<foreignObject x="${x}" y="${y}" width="${width}" height="48"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:17px;line-height:1.4;text-align:center">${prose(text)}</div></foreignObject>`;
+const label = (x: number, y: number, text: string, width = 140, height = 48) => `<foreignObject x="${x}" y="${y}" width="${width}" height="${height}"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:16px;line-height:1.05;text-align:center">${prose(text)}</div></foreignObject>`;
 const table = (headers: string[], rows: Array<Array<string | number>>) => `<table class="diktat-table"><thead><tr>${headers.map(header => `<th>${prose(header)}</th>`).join("")}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${typeof cell === "number" ? number(cell) : prose(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
 
 function renderDiskTeaching(rev: Revolution) {
@@ -74,12 +75,15 @@ function renderSceneFigure(projection: ReturnType<typeof projectScene>, summary:
   }).join("");
   const annotations = projection.labels.map(item => item.axis
     ? `<text x="${item.x}" y="${item.y}" text-anchor="middle" font-size="13" fill="#1f2937" stroke="#fff" stroke-width="2.2" paint-order="stroke">${escape(item.label)}</text>`
-    : label(item.x - 61, item.y - 15, item.label, 122)).join("");
+    : label(item.x - item.width / 2, item.y - SCENE_LABEL_TOP_OFFSET, item.label, item.width, item.height)).join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SCENE_WIDTH} ${SCENE_HEIGHT}" role="img" aria-label="${escape(summary)}" style="width:100%;max-width:145mm;height:auto">${marks}${annotations}</svg>`;
 }
 
 /** Print the authored initial view with default parameters and the initial simulation time. */
-export function renderLearningUiScene3d(input: unknown): string {
+export function renderLearningUiScene3d(input: unknown, options: {
+  visibleTitles?: string[];
+  renderSummary?: (text: string) => string;
+} = {}): string {
   const spec = scene3dSpecSchema.parse(input);
   const parameters = defaultSceneParameters(spec), time = spec.animation?.min ?? 0;
   const model = resolveScene(spec, parameters, time);
@@ -109,11 +113,11 @@ export function renderLearningUiScene3d(input: unknown): string {
     ...(spec.parameters ?? []).map(p => [p.symbol ? `${p.label} (${p.symbol})` : p.label, formatSceneValue(p.defaultValue), p.unit ?? ""]),
     ...frame.readouts.map(readout => [readout.label, readout.value === null ? "Tidak terdefinisi" : formatSceneValue(readout.value, readout.format, readout.digits), readout.unit ?? ""]),
   ];
-  const title = view === "2d" && spec.view2d?.title ? `<h4>${prose(spec.view2d.title)}</h4>` : "";
+  const title = view === "2d" ? distinctVisualTitle(spec.view2d?.title, ...(options.visibleTitles ?? [])) : undefined;
   const caption = view === "2d" && spec.view2d?.caption ? `<p>${prose(spec.view2d.caption)}</p>` : "";
-  return title + figure + caption + heatProfiles +
+  return (title ? `<h4>${prose(title)}</h4>` : "") + figure + caption + heatProfiles +
     (initialValues.length ? table(["Besaran", "Nilai awal", "Satuan"], initialValues) : "") +
-    `<p>${prose(spec.summary)}</p>`;
+    (options.renderSummary ?? (text => `<p>${prose(text)}</p>`))(spec.summary);
 }
 
 function renderInitialKinematics(input: unknown) {
@@ -227,36 +231,48 @@ function renderThermo(input: unknown) {
 }
 
 /** No interactive controls or network assets enter the canonical PDF. All disclosures expand. */
-export function renderLearningUiStatic(input: unknown, options: { renderCanvas: (canvas: CanvasSpec, title: string) => string; renderMarkdown?: (markdown: string) => string }): string {
+export function renderLearningUiStatic(input: unknown, options: {
+  enclosingVisualTitle?: string;
+  renderCanvas: (canvas: CanvasSpec, title: string, hideTitle: boolean) => string;
+  renderMarkdown?: (markdown: string) => string;
+  renderSummary?: (text: string, renderMarkdown?: (markdown: string) => string) => string;
+}): string {
   const spec = parseSafeLearningUiSpec(input);
   if (!spec) throw new Error("LEARNING_UI_PRINT_SPEC_INVALID");
   const markdown = options.renderMarkdown ?? ((text: string) => `<p>${prose(text).replaceAll("\n", "<br/>")}</p>`);
+  const markdownSummary = (text: string) => options.renderSummary ? options.renderSummary(text, markdown) : markdown(text);
   const render = (block: AssessmentUiBlock): string => {
-    const heading = "title" in block && block.title ? `<h4>${prose(block.title)}</h4>` : "";
+    const title = "title" in block ? distinctVisualTitle(block.title, options.enclosingVisualTitle) : undefined;
+    let heading = title ? `<h4>${prose(title)}</h4>` : "";
     let body: string;
     if (block.type === "markdown" || block.type === "callout") body = markdown(block.content);
     else if (block.type === "formula_card") body = `<div class="formula-display">${math(block.latex)}</div>${block.note ? markdown(block.note) : ""}`;
     else if (block.type === "collapsible") body = block.blocks.map(render).join("");
     else if (block.type === "steps") body = block.steps.map((step, i) => `<section><h4>${i + 1}. ${prose(step.title)}</h4>${step.summary ? markdown(step.summary) : ""}${step.blocks.map(render).join("")}</section>`).join("");
-    else if (block.type === "scene_3d") body = renderLearningUiScene3d(block.spec);
+    else if (block.type === "scene_3d") body = renderLearningUiScene3d(block.spec, {
+      visibleTitles: [options.enclosingVisualTitle, title].filter((value): value is string => Boolean(value)),
+      renderSummary: options.renderSummary,
+    });
     else if (block.type === "graph" || (block.type === "interactive_visual" && block.kind === "canvas")) {
       const result = validateCanvasSpec(block.spec);
       if (!result.isValid || !result.spec) throw new Error("LEARNING_UI_PRINT_CANVAS_INVALID");
       // Keep accepted authored units and annotations; the validator's legacy normalizer
       // drops some optional CanvasSpec fields that remain part of the print contract.
       const canvas = CanvasSpecSchema.parse(block.spec);
-      body = options.renderCanvas(canvas, block.title ?? canvas.title);
+      const canvasTitle = block.title ?? canvas.title;
+      heading = "";
+      body = options.renderCanvas(canvas, canvasTitle, !distinctVisualTitle(canvasTitle, options.enclosingVisualTitle));
     } else if (block.type === "interactive_visual") {
       if (block.kind === "kinematics") body = renderInitialKinematics(block.spec);
       else if (block.kind === "vibration") body = renderInitialVibration(block.spec);
       else if (block.kind === "statics") body = renderStatics(block.spec);
       else if (block.kind === "thermo") body = renderThermo(block.spec);
-      else if (block.kind === "chart") body = table([String(block.spec.xLabel ?? "Kategori"), String(block.spec.yLabel ?? "Nilai")], block.spec.data as Array<Array<string | number>>) + markdown(String(block.spec.summary));
+      else if (block.kind === "chart") body = table([String(block.spec.xLabel ?? "Kategori"), String(block.spec.yLabel ?? "Nilai")], block.spec.data as Array<Array<string | number>>) + markdownSummary(String(block.spec.summary));
       else if (block.kind === "flowchart") {
         const nodes = block.spec.nodes as Array<{ id: string; label: string }>;
         const edges = block.spec.edges as Array<{ source: string; target: string; label?: string }>;
         body = table(["Simpul", "Isi"], nodes.map(node => [node.id, node.label]))
-          + table(["Dari", "Ke", "Syarat"], edges.map(edge => [nodes.find(node => node.id === edge.source)!.label, nodes.find(node => node.id === edge.target)!.label, edge.label ?? ""])) + markdown(String(block.spec.summary));
+          + table(["Dari", "Ke", "Syarat"], edges.map(edge => [nodes.find(node => node.id === edge.source)!.label, nodes.find(node => node.id === edge.target)!.label, edge.label ?? ""])) + markdownSummary(String(block.spec.summary));
       } else throw new Error("LEARNING_UI_PRINT_KIND_UNSUPPORTED");
     } else throw new Error("LEARNING_UI_PRINT_KIND_UNSUPPORTED");
     return `<section data-learning-ui-block="${escape(block.id)}">${heading}${body}${"caption" in block && block.caption ? markdown(block.caption) : ""}</section>`;

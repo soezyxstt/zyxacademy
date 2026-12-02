@@ -3,6 +3,7 @@ import { add, clamp, cross, dot, sub, unit, type Vec3 } from "./scene-3d-model";
 
 export const SCENE_WIDTH = 520;
 export const SCENE_HEIGHT = 330;
+export const SCENE_LABEL_TOP_OFFSET = 14;
 export const DEFAULT_SCENE_CAMERA = { yaw: 0.65, pitch: -0.48, zoom: 1 };
 export type SceneCamera = typeof DEFAULT_SCENE_CAMERA;
 
@@ -13,6 +14,43 @@ type Projected =
   | { kind: "ball"; x: number; y: number; radius: number; paint: Paint; opacity?: number; shaded: boolean }
   | Polyline;
 type ProjectedLabel = { x: number; y: number; label: string; paint: Paint; axis?: boolean };
+const labelOffsets = [
+  [0, 0], [0, -23], [0, 23], [-38, -23], [38, -23], [-38, 23], [38, 23],
+  [0, -46], [0, 46], [-68, 0], [68, 0], [-68, -46], [68, -46], [-68, 46], [68, 46],
+] as const;
+
+function placeSceneLabels(labels: ProjectedLabel[], flat: boolean) {
+  const placed: (ProjectedLabel & { width: number; height: number })[] = [];
+  const seen = new Set<string>();
+  for (const label of labels) {
+    if (!Number.isFinite(label.x) || !Number.isFinite(label.y)
+      || label.x < 0 || label.x > SCENE_WIDTH || label.y < 0 || label.y > SCENE_HEIGHT) continue;
+    if (flat) {
+      // The same coordinate precision is used for rendered geometry.
+      const key = JSON.stringify([label.label, svgNumber(label.x), svgNumber(label.y)]);
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
+    const width = Math.min(label.axis ? 95 : 122, label.label.length * 8 + 14);
+    const height = !label.axis && label.label.length > 13 ? 34 : 20;
+    for (const [dx, dy] of labelOffsets) {
+      const x = svgNumber(clamp(label.x + dx, width / 2 + 3, SCENE_WIDTH - width / 2 - 3));
+      const y = svgNumber(clamp(label.y + dy, SCENE_LABEL_TOP_OFFSET + 3, SCENE_HEIGHT + SCENE_LABEL_TOP_OFFSET - height - 2));
+      const top = y - SCENE_LABEL_TOP_OFFSET;
+      const bottom = top + height;
+      const overlaps = placed.some(other => {
+        const otherTop = other.y - SCENE_LABEL_TOP_OFFSET;
+        const otherBottom = otherTop + other.height;
+        return Math.abs(other.x - x) < (other.width + width) / 2 + 3
+          && top < otherBottom + 2 && otherTop < bottom + 2;
+      });
+      if (overlaps) continue;
+      placed.push({ ...label, x, y, width, height });
+      break;
+    }
+  }
+  return placed;
+}
 const svgNumber = (n: number) => Number(n.toFixed(2));
 const coordinate = (p: Pixel) => `${svgNumber(p.x)},${svgNumber(p.y)}`;
 
@@ -87,10 +125,31 @@ export function projectScene(frame: SceneFrame, view: SceneView, plane: ScenePla
     const z1 = x * sy + z * cy;
     return [x * cy - z * sy, y * cp - z1 * sp, y * sp + z1 * cp];
   };
-  const diagonal = Math.max(Math.hypot(...sub(max, min)), 1e-4);
-  const scale = flat ? Math.min(380 / Math.max(spanH, 1e-6), 218 / Math.max(spanV, 1e-6), 390 / Math.max(spanH, spanV, 1e-4))
-    : Math.min(238 / extent, 262 / diagonal) * camera.zoom;
   const perspective = (depth: number) => flat ? 1 : 1 / Math.max(0.24, 1 + depth / (extent * 5));
+  const scale = flat
+    ? Math.min(380 / Math.max(spanH, 1e-6), 218 / Math.max(spanV, 1e-6), 390 / Math.max(spanH, spanV, 1e-4))
+    : fitPerspective() * camera.zoom;
+
+  function fitPerspective() {
+    // Fit against the viewport in camera space and reserve space for axes and annotations.
+    let halfWidth = extent / 4, halfHeight = extent / 6;
+    for (const point of world) {
+      const [x, y, depth] = transform(sub(point, center));
+      const factor = perspective(depth);
+      halfWidth = Math.max(halfWidth, Math.abs(x) * factor);
+      halfHeight = Math.max(halfHeight, Math.abs(y) * factor);
+    }
+    // The drawn sphere has a circular silhouette even when its bounds align with the view direction.
+    for (const mark of frame.marks) {
+      if (mark.kind !== "ball" || mark.dot) continue;
+      const [x, y, depth] = transform(sub(mark.center, center));
+      const factor = perspective(depth);
+      halfWidth = Math.max(halfWidth, (Math.abs(x) + mark.radius) * factor);
+      halfHeight = Math.max(halfHeight, (Math.abs(y) + mark.radius) * factor);
+    }
+    return Math.min(SCENE_WIDTH * 0.36 / halfWidth, SCENE_HEIGHT * 0.35 / halfHeight);
+  }
+
   const project = (point: Vec3): Pixel => {
     const v = sub(point, center);
     const [x, y, z] = flat ? indices.map(i => v[i]) : transform(v);
@@ -162,16 +221,5 @@ export function projectScene(frame: SceneFrame, view: SceneView, plane: ScenePla
     }
   });
   layers.sort((a, b) => flat ? a.order - b.order : b.depth - a.depth || a.order - b.order);
-  // Reserve separate label slots when projected endpoints overlap.
-  const placed: ProjectedLabel[] = [];
-  for (const label of labels) {
-    if (label.x < 14 || label.x > SCENE_WIDTH - 14 || label.y < 5 || label.y > SCENE_HEIGHT - 5) continue;
-    const width = label.axis ? Math.min(95, label.label.length * 8 + 6) : 122;
-    const x = clamp(label.x, width / 2 + 3, SCENE_WIDTH - width / 2 - 3);
-    const clear = (y: number) => placed.every(other => Math.abs(other.x - x) > (other.axis ? 22 : 46) || Math.abs(other.y - y) >= 16);
-    const y = [label.y, label.y - 17, label.y + 17, label.y - 34, label.y + 34].find(y => y >= 16 && y <= SCENE_HEIGHT - 8 && clear(y));
-    // Match the precision of path coordinates across server and browser math engines.
-    if (y !== undefined) placed.push({ ...label, x: svgNumber(x), y: svgNumber(y) });
-  }
-  return { grid, drawing: layers.map(layer => layer.item), labels: placed };
+  return { grid, drawing: layers.map(layer => layer.item), labels: placeSceneLabels(labels, flat) };
 }
