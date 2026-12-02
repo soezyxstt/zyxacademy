@@ -92,17 +92,23 @@ class CloudRunStagingTest(unittest.TestCase):
         self.assertEqual(re.findall(r'^  ([\w_]+):', triggers, re.MULTILINE), ['workflow_dispatch'])
         jobs = re.findall(r'^  ([\w-]+):\n    if: (.+)\n    environment: (.+)$', text, re.MULTILINE)
         self.assertEqual({name: environment for name, _, environment in jobs},
-                         {'release': 'staging-cloud-run', 'import-secrets': 'staging'})
+                         {'release': 'staging-cloud-run', 'import-secrets': 'staging',
+                          'fly-preflight': 'staging', 'fly-cloud-run-readiness': 'staging-cloud-run'})
         for name, condition, _ in jobs:
             for event in ('push', 'pull_request', 'workflow_call', 'workflow_dispatch'):
                 for branch in ('staging', 'main'):
-                    for operation in ('candidate', 'promote', 'rollback', 'import-secrets'):
+                    for operation in ('candidate', 'promote', 'rollback', 'import-secrets', 'fly-preflight'):
                         values = {'github.event_name': event, 'github.repository': 'soezyxstt/zyxacademy',
                                   'github.ref': f'refs/heads/{branch}', 'inputs.operation': operation}
                         expression = re.sub(r'(?:github|inputs)\.[\w.]+',
                                             lambda match: repr(values[match.group()]), condition)
                         with self.subTest(condition=condition, event=event, branch=branch, operation=operation):
-                            expected_operation = (operation == 'import-secrets') == (name == 'import-secrets')
+                            expected_operation = operation in {
+                                'release': ('candidate', 'promote', 'rollback'),
+                                'import-secrets': ('import-secrets',),
+                                'fly-preflight': ('fly-preflight',),
+                                'fly-cloud-run-readiness': ('fly-preflight',),
+                            }[name]
                             self.assertEqual(eval(expression.replace('&&', 'and'), {'__builtins__': {}}),
                                              event == 'workflow_dispatch' and branch == 'staging' and expected_operation)
 

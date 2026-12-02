@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Import required staging secrets, build a candidate, promote, or roll back
+        description: Import secrets, build a candidate, change traffic, or perform an isolated Fly preflight
         required: true
         type: choice
         default: candidate
-        options: [import-secrets, candidate, promote, rollback]
+        options: [import-secrets, candidate, promote, rollback, fly-preflight]
       revision:
         description: Exact revision from the workflow summary (promote or rollback)
         type: string
@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   release:
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'soezyxstt/zyxacademy' && github.ref == 'refs/heads/staging' && inputs.operation != 'import-secrets'
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'soezyxstt/zyxacademy' && github.ref == 'refs/heads/staging' && inputs.operation != 'import-secrets' && inputs.operation != 'fly-preflight'
     environment: staging-cloud-run
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -149,3 +149,99 @@ jobs:
           GA_PRIVATE_KEY: ${{ secrets.GA_PRIVATE_KEY }}
           WHATSAPP_ADMIN_NUMBER: ${{ vars.WHATSAPP_ADMIN_NUMBER || secrets.WHATSAPP_ADMIN_NUMBER }}
         run: python3 .github/scripts/import_cloud_run_staging_secrets.py
+
+  fly-preflight:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'soezyxstt/zyxacademy' && github.ref == 'refs/heads/staging' && inputs.operation == 'fly-preflight'
+    environment: staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Verify Fly Chromium identity and authenticated PDF rendering
+        env:
+          FLY_BROWSER_URL: ${{ vars.FLY_BROWSER_URL || secrets.FLY_BROWSER_URL }}
+          FLY_BROWSER_SECRET: ${{ secrets.FLY_BROWSER_SECRET }}
+          FLY_CHROMIUM_VERSION: ${{ vars.AUTHORING_VERIFICATION_FLY_BROWSER_VERSION }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+
+          origin = "https://zyx-browser-staging.fly.dev"
+          token = os.environ["FLY_BROWSER_SECRET"]
+          expected = os.environ["FLY_CHROMIUM_VERSION"]
+          if os.environ["FLY_BROWSER_URL"].rstrip("/") != origin or not token.strip() or not expected:
+              raise SystemExit("Staging Fly configuration is missing or points to an unexpected origin.")
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          client = urllib.request.build_opener(NoRedirect())
+          try:
+              with client.open(origin + "/health", timeout=45) as response:
+                  health = json.load(response)
+              if health.get("ok") is not True or health.get("browserVersion") != expected:
+                  raise SystemExit("Staging Fly Chromium version mismatch.")
+              request = urllib.request.Request(
+                  origin + "/render", method="POST",
+                  data=json.dumps({"html": "<p>Zyx staging Fly smoke test</p>"}).encode("utf-8"),
+                  headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+              )
+              with client.open(request, timeout=65) as response:
+                  if response.headers.get_content_type() != "application/pdf" or response.read(5) != b"%PDF-":
+                      raise SystemExit("Fly did not return a PDF.")
+          except urllib.error.HTTPError as exc:
+              raise SystemExit(f"Fly preflight failed: HTTP {exc.code}.") from None
+          except (OSError, ValueError):
+              raise SystemExit("Fly preflight did not receive a usable response.") from None
+          print("Staging Fly: pinned Chromium and authenticated sample PDF verified.")
+          PY
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: '1.3.14'
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Verify the staging authoring preview through Fly CDP
+        env:
+          NEXT_PUBLIC_APP_URL: https://staging.zyxacademy.com
+          AUTHORING_VERIFICATION_BROWSER_PROVIDER: fly
+          AUTHORING_VERIFICATION_FLY_BROWSER_VERSION: ${{ vars.AUTHORING_VERIFICATION_FLY_BROWSER_VERSION }}
+          FLY_BROWSER_URL: https://zyx-browser-staging.fly.dev
+          FLY_BROWSER_SECRET: ${{ secrets.FLY_BROWSER_SECRET }}
+        run: bun scripts/authoring/probe-v4-browser.ts
+
+  fly-cloud-run-readiness:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'soezyxstt/zyxacademy' && github.ref == 'refs/heads/staging' && inputs.operation == 'fly-preflight'
+    environment: staging-cloud-run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          project_id: zyx-academy
+          workload_identity_provider: ${{ vars.CLOUD_RUN_STAGING_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: zyx-staging-web-ci@zyx-academy.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
+        with:
+          version: '>= 520.0.0'
+      - name: Check staging Cloud Run Fly bindings without reading secret values
+        run: |
+          set -euo pipefail
+          gcloud run services describe zyx-academy-staging-web --project=zyx-academy --region=asia-southeast3 --format=json |
+            python3 -c '
+          import json, re, sys
+          rows = json.load(sys.stdin)["spec"]["template"]["spec"]["containers"][0].get("env", [])
+          cfg = {item["name"]: item for item in rows}
+          url = cfg.get("FLY_BROWSER_URL", {})
+          secret = cfg.get("FLY_BROWSER_SECRET", {}).get("valueFrom", {}).get("secretKeyRef", {})
+          url_configured = url.get("value", "").rstrip("/") == "https://zyx-browser-staging.fly.dev" or bool(url.get("valueFrom", {}).get("secretKeyRef"))
+          secret_bound = secret.get("name") == "zyx-staging-web-fly-browser-secret" and bool(re.fullmatch(r"[0-9]+", secret.get("key", "")))
+          print(f"Staging Cloud Run Fly URL configured: {url_configured}. Numeric staging Fly secret reference bound: {secret_bound}.")
+          '
