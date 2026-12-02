@@ -23,7 +23,7 @@ import { scene3dSpecSchema, type Scene3dSpec } from "@/lib/assessment-ui-sdk/sce
 import { clamp, defaultSceneParameters, formatSceneValue, resolveScene, revolutionSlices } from "@/lib/assessment-ui-sdk/scene-3d-model";
 import { buildSceneFrame, effectiveScenePlane, sceneCollisionTimeline, type RevolutionDisplay, type ScenePlane, type SceneView } from "@/lib/assessment-ui-sdk/scene-3d-geometry";
 import { distinctVisualTitle } from "@/lib/assessment-ui-sdk/schema";
-import { DEFAULT_SCENE_CAMERA, projectScene, SCENE_HEIGHT, SCENE_WIDTH, scenePaint, shadeScenePaint } from "@/lib/assessment-ui-sdk/scene-3d-projection";
+import { DEFAULT_SCENE_CAMERA, projectScene, SCENE_HEIGHT, SCENE_LABEL_TOP_OFFSET, SCENE_WIDTH, scenePaint, shadeScenePaint } from "@/lib/assessment-ui-sdk/scene-3d-projection";
 import { parseLegacyScene3d } from "./legacy-scene-3d";
 import {
   buildDiskPartition, DISK_SAMPLE_LABEL, DISK_SAMPLE_RULES, getDiskTeachingInitialSlice, type DiskSampleRule,
@@ -124,7 +124,7 @@ function SceneDrawing({ drawing, gradientPrefix }: { drawing: ReturnType<typeof 
       {drawing.labels.map((label, i) => label.axis ? (
         <text key={i} x={label.x} y={label.y} fill={scenePaint(label.paint)} stroke="var(--background)" strokeWidth={3} paintOrder="stroke" textAnchor="middle" fontSize={15} fontWeight={600}>{label.label}</text>
       ) : (
-        <foreignObject key={i} x={label.x - label.width / 2} y={label.y - 14} width={label.width} height={label.height} className="pointer-events-none">
+        <foreignObject key={i} x={label.x - label.width / 2} y={label.y - SCENE_LABEL_TOP_OFFSET} width={label.width} height={label.height} className="pointer-events-none">
           <div className="flex justify-center text-center text-body-xs leading-snug text-foreground">
             <span className="rounded-sm bg-background/90 px-1.5 [overflow-wrap:anywhere]"><MathText>{label.label}</MathText></span>
           </div>

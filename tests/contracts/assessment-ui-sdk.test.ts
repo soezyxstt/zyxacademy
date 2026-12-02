@@ -34,6 +34,7 @@ const {
 const { AssessmentUiRenderer, assessmentJsonRenderRegistry } = await import(
   "@/components/course/assessment-ui-sdk"
 );
+const { renderLearningUiStatic } = await import("@/lib/materials/learning-ui-static");
 
 describe("Assessment UI-SDK schema and deterministic IDs", () => {
   test("parses all 9 block types and auto-generates deterministic IDs when omitted", () => {
@@ -467,6 +468,24 @@ describe("@json-render catalog, bridge, and @ui-sdk/react renderer contract", ()
     expect(renderedAfterIds).toContain("blk-steps");
     expect(renderedAfterIds).toContain("step-1");
     expect(html).not.toMatch(/[\u2013\u2014]/);
+  });
+
+  test("web and print headings preserve the case of scientific symbols", () => {
+    const enclosingVisualTitle = "Arus ($I$)";
+    const spec = parseAssessmentUiSpec({
+      version: 1,
+      blocks: [
+        { type: "formula_card", title: " Arus   ($I$) ", latex: "I=2" },
+        { type: "formula_card", title: "Arus ($i$)", latex: "i=3" },
+      ],
+    });
+    const web = renderToStaticMarkup(React.createElement(AssessmentUiRenderer, { spec, enclosingVisualTitle }));
+    const print = renderLearningUiStatic(spec, { enclosingVisualTitle, renderCanvas: () => "" });
+    for (const html of [web, print]) {
+      expect(html.match(/Arus/g)).toHaveLength(1);
+      expect(html).toContain('<annotation encoding="application/x-tex">i</annotation>');
+      expect(html).not.toContain('<annotation encoding="application/x-tex">I</annotation>');
+    }
   });
 
   test("renders native @json-render Spec directly through AssessmentUiRenderer", () => {

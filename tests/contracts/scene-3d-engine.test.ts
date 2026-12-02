@@ -347,6 +347,37 @@ describe("shared geometry and simulations", () => {
     expect((to - from) / SCENE_WIDTH).toBeLessThanOrEqual(0.75);
   });
 
+  test("fits a unit sphere at the diagonal orbit", () => {
+    const { spec, parameters, model, time } = initial({
+      spheres: [{ position: [0, 0, 0], radius: 1 }], summary: "Bola satuan",
+    });
+    const frame = buildSceneFrame(spec, model, parameters, time, { view: "3d" });
+    const sphere = projectScene(frame, "3d", "xy", false, {
+      yaw: Math.PI / 4, pitch: Math.atan(1 / Math.sqrt(2)), zoom: 1,
+    }).drawing.find(mark => mark.kind === "ball");
+    if (sphere?.kind !== "ball") throw new Error("Expected a projected sphere");
+    expect(sphere.x).toBe(SCENE_WIDTH / 2);
+    expect(sphere.y).toBe(SCENE_HEIGHT / 2);
+    expect(sphere.radius).toBeGreaterThan(SCENE_HEIGHT / 4);
+    expect(sphere.radius).toBeLessThan(SCENE_HEIGHT / 2);
+  });
+
+  test("nudges short labels clear of the bottom of taller labels", () => {
+    const { labels } = projectScene({
+      axes: ["x", "y", "z"],
+      fit: [[-1, -109, 0], [1, 109, 0]],
+      marks: [
+        { kind: "text", position: [0, 0, 0], label: "Keterangan panjang", paint: "foreground" },
+        { kind: "text", position: [0, -30, 0], label: "Acuan", paint: "foreground" },
+      ],
+    }, "2d", "xy", false);
+    expect(labels).toHaveLength(2);
+    const [tall, short] = labels;
+    expect([tall.height, short.height]).toEqual([34, 20]);
+    expect(short.x).toBe(tall.x);
+    expect(short.y - 14).toBeGreaterThanOrEqual(tall.y - 14 + tall.height + 2);
+  });
+
   test("deduplicates labels on the XZ plane and nudges distinct overlapping labels", () => {
     const { spec, parameters, model, time } = initial({
       points: [

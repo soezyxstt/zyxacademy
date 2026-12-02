@@ -80,25 +80,36 @@ function visualPrintProse(title: string) {
   const renderedSentences = new Set<string>();
   return (text: string, markdown = false) => {
     if (markdown && /(?:^|\n)\s{0,3}(?:```|~~~|\$\$|\\\[)/.test(text)) return text;
-    return text.split(/\n[ \t]*\n/).flatMap(paragraph => {
+    const fieldParagraphs = new Set<string>();
+    const fieldSentences = new Set<string>();
+    const result = text.split(/\n[ \t]*\n/).flatMap(paragraph => {
       const heading = paragraph.match(/^#{1,6}[ \t]+([^\n]+?)\s*$/)?.[1];
       const key = collapseWhitespace(paragraph);
-      if (!key || !distinctVisualTitle(heading ?? key, title) || paragraphs.has(key)) return [];
-      paragraphs.add(key);
+      if (!key || !distinctVisualTitle(heading ?? key.replace(/[.!?]+$/, ""), title) || paragraphs.has(key)) return [];
+      fieldParagraphs.add(key);
       // Keep offsets so sentence boundaries never split inline math.
       const proseForSegmentation = paragraph.replace(/(?<!\\)\$(?:\\.|[^$\\\r\n])+\$|\\\(.*?\\\)/g, formula => "X".repeat(formula.length));
       if (markdown && /(?:^|\n)\s*(?:[#>|]|[-+*]\s|\d+[.)]\s)|[\[\]_`*<>]/.test(proseForSegmentation)) return [paragraph];
       if (splitScientificText(proseForSegmentation).some(segment => segment.type !== "text")) return [paragraph];
-      const chunks = Array.from(sentences.segment(proseForSegmentation));
-      const unique = chunks.map(({ index, segment }) => paragraph.slice(index, index + segment.length).trim()).filter(sentence => {
-        const key = collapseWhitespace(sentence);
-        if (!key || !distinctVisualTitle(key.replace(/[.!?]+$/, ""), title) || renderedSentences.has(key)) return false;
-        renderedSentences.add(key);
+      const chunks = Array.from(sentences.segment(proseForSegmentation), ({ index, segment }) => {
+        const text = paragraph.slice(index, index + segment.length).trim();
+        return { text, key: collapseWhitespace(text) };
+      });
+      const counts = new Map<string, number>();
+      for (const { key } of chunks) counts.set(key, (counts.get(key) ?? 0) + 1);
+      const unique = chunks.filter(({ key }) => {
+        // Repeated answers can belong to different questions in the same paragraph.
+        if (!key || (counts.get(key) === 1 && renderedSentences.has(key))) return false;
+        fieldSentences.add(key);
         return true;
       });
       if (unique.length === chunks.length) return [paragraph];
-      return unique.length ? [unique.join(" ")] : [];
+      return unique.length ? [unique.map(({ text }) => text).join(" ")] : [];
     }).join("\n\n");
+    // Only later fields can reuse text from this passage.
+    for (const paragraph of fieldParagraphs) paragraphs.add(paragraph);
+    for (const sentence of fieldSentences) renderedSentences.add(sentence);
+    return result;
   };
 }
 
@@ -109,7 +120,10 @@ export function renderDiktatStaticVisual(input: VisualSpec, assets: DiktatSource
   const visual = visualSpecSchema.parse(input), snapshot = buildDiktatVisualSnapshot(visual);
   const uniqueProse = visualPrintProse(visual.label);
   const renderParagraphs = (text: string) => text.split("\n\n").filter(Boolean).map(paragraph => `<p>${prose(paragraph)}</p>`).join("");
-  const renderProse = (text: string) => renderParagraphs(uniqueProse(text));
+  const renderProse = (text: string, markdown?: (source: string) => string) => {
+    const unique = uniqueProse(text, Boolean(markdown));
+    return unique ? (markdown ?? renderParagraphs)(unique) : "";
+  };
   let content: string;
   if (visual.kind === "learning_ui") {
     content = renderLearningUiStatic(visual.ui, {

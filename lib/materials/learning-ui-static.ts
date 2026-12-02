@@ -7,7 +7,7 @@ import { distinctVisualTitle } from "@/lib/assessment-ui-sdk/schema";
 import { parseSafeLearningUiSpec, scene3dSpecSchema } from "@/lib/assessment-ui-sdk/validated-spec";
 import { buildSceneFrame, effectiveScenePlane, thermalProfile, type SceneFrame } from "@/lib/assessment-ui-sdk/scene-3d-geometry";
 import { defaultSceneParameters, formatSceneValue, resolveScene, type Revolution } from "@/lib/assessment-ui-sdk/scene-3d-model";
-import { projectScene, SCENE_HEIGHT, SCENE_WIDTH, scenePaint, shadeScenePaint } from "@/lib/assessment-ui-sdk/scene-3d-projection";
+import { projectScene, SCENE_HEIGHT, SCENE_LABEL_TOP_OFFSET, SCENE_WIDTH, scenePaint, shadeScenePaint } from "@/lib/assessment-ui-sdk/scene-3d-projection";
 import {
   buildDiskPartition, buildDiskPartitionProfile, DISK_SAMPLE_LABEL, formatDiskNumberLatex, getDiskTeachingInitialSlice,
 } from "@/lib/assessment-ui-sdk/revolution-disk-teaching";
@@ -75,7 +75,7 @@ function renderSceneFigure(projection: ReturnType<typeof projectScene>, summary:
   }).join("");
   const annotations = projection.labels.map(item => item.axis
     ? `<text x="${item.x}" y="${item.y}" text-anchor="middle" font-size="13" fill="#1f2937" stroke="#fff" stroke-width="2.2" paint-order="stroke">${escape(item.label)}</text>`
-    : label(item.x - item.width / 2, item.y - 14, item.label, item.width, item.height)).join("");
+    : label(item.x - item.width / 2, item.y - SCENE_LABEL_TOP_OFFSET, item.label, item.width, item.height)).join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SCENE_WIDTH} ${SCENE_HEIGHT}" role="img" aria-label="${escape(summary)}" style="width:100%;max-width:145mm;height:auto">${marks}${annotations}</svg>`;
 }
 
@@ -235,12 +235,12 @@ export function renderLearningUiStatic(input: unknown, options: {
   enclosingVisualTitle?: string;
   renderCanvas: (canvas: CanvasSpec, title: string, hideTitle: boolean) => string;
   renderMarkdown?: (markdown: string) => string;
-  renderSummary?: (text: string) => string;
+  renderSummary?: (text: string, renderMarkdown?: (markdown: string) => string) => string;
 }): string {
   const spec = parseSafeLearningUiSpec(input);
   if (!spec) throw new Error("LEARNING_UI_PRINT_SPEC_INVALID");
   const markdown = options.renderMarkdown ?? ((text: string) => `<p>${prose(text).replaceAll("\n", "<br/>")}</p>`);
-  const summary = options.renderSummary ?? markdown;
+  const markdownSummary = (text: string) => options.renderSummary ? options.renderSummary(text, markdown) : markdown(text);
   const render = (block: AssessmentUiBlock): string => {
     const title = "title" in block ? distinctVisualTitle(block.title, options.enclosingVisualTitle) : undefined;
     let heading = title ? `<h4>${prose(title)}</h4>` : "";
@@ -267,12 +267,12 @@ export function renderLearningUiStatic(input: unknown, options: {
       else if (block.kind === "vibration") body = renderInitialVibration(block.spec);
       else if (block.kind === "statics") body = renderStatics(block.spec);
       else if (block.kind === "thermo") body = renderThermo(block.spec);
-      else if (block.kind === "chart") body = table([String(block.spec.xLabel ?? "Kategori"), String(block.spec.yLabel ?? "Nilai")], block.spec.data as Array<Array<string | number>>) + summary(String(block.spec.summary));
+      else if (block.kind === "chart") body = table([String(block.spec.xLabel ?? "Kategori"), String(block.spec.yLabel ?? "Nilai")], block.spec.data as Array<Array<string | number>>) + markdownSummary(String(block.spec.summary));
       else if (block.kind === "flowchart") {
         const nodes = block.spec.nodes as Array<{ id: string; label: string }>;
         const edges = block.spec.edges as Array<{ source: string; target: string; label?: string }>;
         body = table(["Simpul", "Isi"], nodes.map(node => [node.id, node.label]))
-          + table(["Dari", "Ke", "Syarat"], edges.map(edge => [nodes.find(node => node.id === edge.source)!.label, nodes.find(node => node.id === edge.target)!.label, edge.label ?? ""])) + summary(String(block.spec.summary));
+          + table(["Dari", "Ke", "Syarat"], edges.map(edge => [nodes.find(node => node.id === edge.source)!.label, nodes.find(node => node.id === edge.target)!.label, edge.label ?? ""])) + markdownSummary(String(block.spec.summary));
       } else throw new Error("LEARNING_UI_PRINT_KIND_UNSUPPORTED");
     } else throw new Error("LEARNING_UI_PRINT_KIND_UNSUPPORTED");
     return `<section data-learning-ui-block="${escape(block.id)}">${heading}${body}${"caption" in block && block.caption ? markdown(block.caption) : ""}</section>`;

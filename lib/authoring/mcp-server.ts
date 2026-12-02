@@ -1507,7 +1507,7 @@ function productValidationIssueToDiagnostic(
 ): DiagnosticIssue {
   const visualValidationMessage =
     issue.code === "BUNDLE_ENTITY_INVALID" &&
-    /(?:xMin must be strictly less than xMax|yMin must be strictly less than yMax|limitPoint .* x bounds|limitValue .* y bounds|delta neighborhood|epsilon band|Forbidden executable or markup pattern)/i.test(
+    /(?:xMin must be strictly less than xMax|yMin must be strictly less than yMax|limitPoint .* x bounds|limitValue .* y bounds|(?:delta|epsilon) neighborhood|epsilon band|Forbidden executable or markup pattern)/i.test(
       issue.message,
     );
 

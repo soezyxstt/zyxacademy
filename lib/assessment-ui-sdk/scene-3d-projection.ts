@@ -3,6 +3,7 @@ import { add, clamp, cross, dot, sub, unit, type Vec3 } from "./scene-3d-model";
 
 export const SCENE_WIDTH = 520;
 export const SCENE_HEIGHT = 330;
+export const SCENE_LABEL_TOP_OFFSET = 14;
 export const DEFAULT_SCENE_CAMERA = { yaw: 0.65, pitch: -0.48, zoom: 1 };
 export type SceneCamera = typeof DEFAULT_SCENE_CAMERA;
 
@@ -34,9 +35,15 @@ function placeSceneLabels(labels: ProjectedLabel[], flat: boolean) {
     const height = !label.axis && label.label.length > 13 ? 34 : 20;
     for (const [dx, dy] of labelOffsets) {
       const x = svgNumber(clamp(label.x + dx, width / 2 + 3, SCENE_WIDTH - width / 2 - 3));
-      const y = svgNumber(clamp(label.y + dy, 17, SCENE_HEIGHT - Math.max(8, height - 12)));
-      const overlaps = placed.some(other => Math.abs(other.x - x) < (other.width + width) / 2 + 3
-        && Math.abs(other.y - y) < (other.height + height) / 2 + 2);
+      const y = svgNumber(clamp(label.y + dy, SCENE_LABEL_TOP_OFFSET + 3, SCENE_HEIGHT + SCENE_LABEL_TOP_OFFSET - height - 2));
+      const top = y - SCENE_LABEL_TOP_OFFSET;
+      const bottom = top + height;
+      const overlaps = placed.some(other => {
+        const otherTop = other.y - SCENE_LABEL_TOP_OFFSET;
+        const otherBottom = otherTop + other.height;
+        return Math.abs(other.x - x) < (other.width + width) / 2 + 3
+          && top < otherBottom + 2 && otherTop < bottom + 2;
+      });
       if (overlaps) continue;
       placed.push({ ...label, x, y, width, height });
       break;
@@ -131,6 +138,14 @@ export function projectScene(frame: SceneFrame, view: SceneView, plane: ScenePla
       const factor = perspective(depth);
       halfWidth = Math.max(halfWidth, Math.abs(x) * factor);
       halfHeight = Math.max(halfHeight, Math.abs(y) * factor);
+    }
+    // The drawn sphere has a circular silhouette even when its bounds align with the view direction.
+    for (const mark of frame.marks) {
+      if (mark.kind !== "ball" || mark.dot) continue;
+      const [x, y, depth] = transform(sub(mark.center, center));
+      const factor = perspective(depth);
+      halfWidth = Math.max(halfWidth, (Math.abs(x) + mark.radius) * factor);
+      halfHeight = Math.max(halfHeight, (Math.abs(y) + mark.radius) * factor);
     }
     return Math.min(SCENE_WIDTH * 0.36 / halfWidth, SCENE_HEIGHT * 0.35 / halfHeight);
   }

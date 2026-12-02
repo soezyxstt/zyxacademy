@@ -204,8 +204,10 @@ class ProductValidationError extends Error {
   }
 }
 
+type ProductSchemaIssue = Pick<z.ZodIssue, "code" | "path" | "message">;
+
 export function productSchemaIssues(error: z.ZodError) {
-  return error.issues.flatMap(issue => {
+  return error.issues.flatMap((issue): ProductSchemaIssue[] => {
     if (issue.code === "unrecognized_keys") {
       return issue.keys.map(key => ({ code: issue.code, path: [...issue.path, key], message: "Unrecognized field" }));
     }
