@@ -78,10 +78,13 @@ export const PRODUCT_V4_RUNTIME_FILES = [
   "lib/markdown-compiler.ts", "lib/ast-validator.ts", "lib/materials/embedded-visuals.ts",
   "components/course/product-learning-visual.tsx", "components/course/epsilon-delta-board.tsx", "components/course/geometry-2d-visual.tsx", "components/course/interactive-scene-renderer.tsx", "components/course/interactive-scene-svg.tsx",
   "components/course/product-learning-ui-visual.tsx", "components/course/assessment-ui-sdk/assessment-ui-renderer.tsx", "components/course/assessment-ui-sdk/block-primitives.tsx", "components/course/assessment-ui-sdk/json-render-registry.tsx", "components/course/assessment-ui-sdk/scene-3d-viewer.tsx", "components/course/assessment-ui-sdk/simulation-shell.tsx", "components/course/assessment-ui-sdk/engineering-svg-primitives.tsx", "components/course/assessment-ui-sdk/kinematics-sim-viewer.tsx", "components/course/assessment-ui-sdk/vibration-sim-viewer.tsx", "components/course/assessment-ui-sdk/statics-sim-viewer.tsx", "components/course/assessment-ui-sdk/thermo-sim-viewer.tsx",
+  "components/course/assessment-ui-sdk/disk-partition-lesson.tsx", "components/course/assessment-ui-sdk/legacy-scene-3d.ts",
+  "lib/assessment-ui-sdk/scene-3d-schema.ts", "lib/assessment-ui-sdk/scene-3d-model.ts", "lib/assessment-ui-sdk/revolution-disk-teaching.ts",
+  "lib/assessment-ui-sdk/scene-3d-collision.ts", "lib/assessment-ui-sdk/scene-3d-geometry.ts", "lib/assessment-ui-sdk/scene-3d-projection.ts",
   "lib/assessment-ui-sdk/index.ts", "lib/assessment-ui-sdk/schema.ts", "lib/assessment-ui-sdk/json-render-catalog.ts", "lib/assessment-ui-sdk/validated-spec.ts", "lib/assessment-ui-sdk/engineering-sim-schema.ts", "lib/assessment-ui-sdk/kinematics-physics.ts", "lib/assessment-ui-sdk/vibration-solver.ts", "lib/assessment-ui-sdk/statics-thermo-solver.ts",
   "components/course/interactive-document-visual.tsx", "components/course/interactive-document-context.tsx", "lib/materials/interactive-document.ts", "lib/materials/interactive-document-server.ts", "lib/materials/interactive-document-png-worker.cjs", "lib/materials/interactive-document-assets.ts", "lib/materials/interactive-document-authorization.ts", "lib/materials/interactive-document-grant.ts", "lib/materials/visual-payload-security.ts",
   "app/api/materials/interactive-document/article/route.ts", "app/api/materials/interactive-document/reveal/route.ts",
-  "components/course/learning-canvas/learning-canvas-renderer.tsx", "components/ui/slider.tsx", "components/ui/button.tsx", "components/ui-sdk/button.tsx", "components/ui-sdk/tooltip.tsx",
+  "components/course/learning-canvas/learning-canvas-renderer.tsx", "components/ui/slider.tsx", "components/ui/checkbox.tsx", "components/ui/button.tsx", "components/ui-sdk/button.tsx", "components/ui-sdk/tooltip.tsx",
   "components/course/markdown/flowchart-node.tsx", "lib/flowchart.ts",
   "components/course/product-learning-blocks.tsx", "components/course/article-reading-canvas.tsx", "components/course/structured-article-reader.tsx",
   "components/course/structured-article-section-content.tsx", "hooks/use-article-reading-progress.ts", "hooks/use-query-account.ts",
@@ -112,7 +115,8 @@ export const PRODUCT_V4_LOGIC_RUNTIME_FILES = PRODUCT_V4_RUNTIME_FILES.filter(pa
   !PRINT_ONLY_RUNTIME_FILES.has(path) && (/^lib\/(authoring|materials|math|bundle|ide|sumber|zyra\/canvas)\//.test(path) ||
   path === "lib/question-authoring-contract.ts" || path === "lib/coding/contracts.ts" || path === "lib/tutor/visual-contracts.ts" || path === "lib/flowchart.ts" ||
   path === "lib/markdown-compiler.ts" || path === "lib/ast-validator.ts" ||
-  ["lib/assessment-ui-sdk/schema.ts", "lib/assessment-ui-sdk/validated-spec.ts", "lib/assessment-ui-sdk/engineering-sim-schema.ts"].includes(path) ||
+  ["lib/assessment-ui-sdk/schema.ts", "lib/assessment-ui-sdk/validated-spec.ts", "lib/assessment-ui-sdk/engineering-sim-schema.ts",
+    "lib/assessment-ui-sdk/scene-3d-schema.ts", "lib/assessment-ui-sdk/scene-3d-model.ts", "lib/assessment-ui-sdk/revolution-disk-teaching.ts"].includes(path) ||
   ["lib/compute/runtime.ts", "lib/compute/product-v4-runtime-binding.ts", "lib/compute/product-v4-execution.ts",
     "lib/compute/product-v4-verification-executor.ts", "lib/compute/product-v4-document-wire.ts",
     "lib/compute/product-v4-http-asset-validation.ts", "lib/compute/product-diktat-worker-assets.ts",

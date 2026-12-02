@@ -1,0 +1,260 @@
+import { describe, expect, test } from "bun:test";
+import { z } from "zod";
+import { scene3dSpecSchema, parseSafeLearningUiSpec } from "@/lib/assessment-ui-sdk/validated-spec";
+import { buildSceneFrame, effectiveScenePlane, revolutionPoint } from "@/lib/assessment-ui-sdk/scene-3d-geometry";
+import { buildCollisionTimeline, sampleCollision } from "@/lib/assessment-ui-sdk/scene-3d-collision";
+import { defaultSceneParameters, kineticEnergy, resolveScene, revolutionSlices, sceneNumber } from "@/lib/assessment-ui-sdk/scene-3d-model";
+import { DEFAULT_SCENE_CAMERA, projectScene } from "@/lib/assessment-ui-sdk/scene-3d-projection";
+import { renderLearningUiScene3d, renderLearningUiStatic } from "@/lib/materials/learning-ui-static";
+import { buildDiktatVisualSnapshot } from "@/lib/materials/diktat-visual-snapshot";
+import { parseLegacyScene3d } from "@/components/course/assessment-ui-sdk/legacy-scene-3d";
+
+const slider = (id: string, defaultValue: number, min = 1, max = 5) => ({ id, label: id, defaultValue, min, max, step: 1 });
+const shell = {
+  summary: "Benda putar dengan kulit tabung.",
+  parameters: [slider("height", 2), slider("limit", 3), slider("count", 4, 3, 12)],
+  revolution: { axis: "y", method: "shell", fn: "height + x", innerFn: "1", from: 1, to: "limit", slices: "count", sampleRule: "left" },
+  view2d: { title: "Daerah pembentuk", caption: "Lebar dan tinggi kulit tabung.", plane: "profile", showSliceControl: true },
+  readouts: [{ label: "Volume dibulatkan", expression: "volume", format: "integer", unit: "m³" }],
+};
+
+const chemistry = {
+  summary: "Molekul dan lintasan atom.",
+  parameters: [slider("spacing", 2)],
+  animation: { min: 0, max: 2, durationSec: 4, loop: true },
+  spheres: [
+    { id: "A", position: ["-spacing", "sin(t)", 0], radius: 0.45, label: "Atom A", trail: true, color: "secondary", opacity: 0.8, velocity: [0, "cos(t)", 0] },
+    { id: "B", position: ["spacing", 0, 1], radius: "spacing/4", label: "Atom B" },
+  ],
+  bonds: [{ from: "A", to: "B", style: "double", label: "Ikatan rangkap" }],
+  surface: { fn: "spacing*x + y + t", xRange: [-1, 1], yRange: [-1, 1], steps: 4 },
+  view2d: { plane: "xz", annotations: [{ position: [0, 0, 0], label: "Anotasi 2D" }] },
+};
+const heat = {
+  summary: "Kalor dalam batang.",
+  parameters: [slider("k", 4)],
+  thermalFields: [{ shape: "rod", axis: "x", hot: 373, cold: 273, thickness: 2, conductivity: "k", area: 0.5 }],
+  animation: { min: 0, max: 4, durationSec: 4, loop: true },
+  readouts: [{ label: "Laju setengah luas", expression: "heatRate / 2", unit: "W" }],
+};
+
+const collision = {
+  summary: "Momentum dalam tumbukan.",
+  animation: { min: 0, max: 4, durationSec: 6 },
+  parameters: [slider("elasticity", 1, 0, 1), slider("massA", 2), slider("impact", 0, -1, 1)],
+  collision: { restitution: "elasticity", bodies: [
+    { position: [-2, "impact", 0], velocity: [1, 0, 0], mass: "massA", radius: 0.5, label: "Bola A" },
+    { position: [2, 0, 0], velocity: [-1, 0, 0], mass: 2, radius: 0.5, label: "Bola B" },
+  ] },
+  readouts: [{ label: "Momentum arah x", expression: "px", unit: "kg m/s" }],
+};
+
+const sceneUi = (spec: unknown) => ({ version: 1, blocks: [{ id: "scene", type: "scene_3d", spec }] });
+const initial = (input: unknown) => {
+  const spec = scene3dSpecSchema.parse(input);
+  const parameters = defaultSceneParameters(spec), time = spec.animation?.min ?? 0;
+  const model = resolveScene(spec, parameters, time);
+  return { spec, parameters, time, model };
+};
+
+describe("shared 3D scene contract", () => {
+  test("retains legacy scenes and adds automatic flat views without mutating stored data", () => {
+    for (const legacy of [
+      { summary: "Vektor", points: [{ position: [0, 0, 0] }], vectors: [{ from: [0, 0, 0], to: [1, 1, 1] }] },
+      { summary: "Benda", objects: [{ type: "box", center: [0, 0, 0], size: [2, 2, 2] }, { type: "cylinder", center: [1, 1, 1], radius: 1, height: 2 }] },
+      { summary: "Kurva lama memakai t", revolution: { axis: "x", method: "washer", range: [1, 2], fn: "t + 1", innerFn: "t" } },
+    ]) {
+      const { spec, parameters, model, time } = initial(legacy);
+      expect(spec).toEqual(legacy);
+      expect(parseSafeLearningUiSpec(sceneUi(legacy))?.blocks[0]).toMatchObject({ spec: legacy });
+      const plane = effectiveScenePlane(model);
+      expect(plane).toBe(model.revolutions.length ? "profile" : "xy");
+      expect(buildSceneFrame(spec, model, parameters, time, { view: "2d", plane }).marks.length).toBeGreaterThan(0);
+    }
+    expect(parseLegacyScene3d({ type: "solid_of_revolution", formula: "y = sqrt(x)", domain: [0, 4] })?.objects?.[0]).toMatchObject({ fn: "sqrt(x)" });
+    expect(parseLegacyScene3d({ vectors: [{ origin: [0, 0, 0], direction: { x: 0, y: 0, z: 2 } }] })?.segments?.[0].to).toEqual([0, 0, 2]);
+  });
+
+  test("passes all new models through shared tools and advertises them in JSON Schema", () => {
+    for (const spec of [shell, chemistry, heat, collision]) {
+      expect(parseSafeLearningUiSpec(sceneUi(spec))?.blocks[0]).toMatchObject({ spec });
+    }
+    const schema = JSON.stringify(z.toJSONSchema(scene3dSpecSchema, { io: "input" }));
+    for (const key of ["defaultView", "view2d", "parameters", "animation", "readouts", "thermalFields", "collision", "spheres", "bonds"]) {
+      expect(schema).toContain(`"${key}"`);
+    }
+  });
+
+  test("rejects unsafe expressions, invalid defaults, missing references and invalid physics", () => {
+    const inputs = [
+      { ...shell, parameters: [slider("t", 2)] },
+      { ...shell, parameters: [...shell.parameters, slider("height", 2)] },
+      { ...shell, parameters: [slider("height", 9), ...shell.parameters.slice(1)] },
+      { ...shell, revolution: { ...shell.revolution, fn: "missing + x" } },
+      { ...shell, revolution: { ...shell.revolution, fn: "height = 2" } },
+      { ...shell, revolution: { ...shell.revolution, fn: "window.alert(x)" } },
+      { ...shell, revolution: { ...shell.revolution, range: [1, 4] } },
+      { ...shell, revolution: { ...shell.revolution, slices: "100" } },
+      { ...chemistry, bonds: [{ from: "A", to: "missing" }] },
+      { ...chemistry, animation: { min: 1, max: 1, durationSec: 2 } },
+      { ...chemistry, spheres: [{ position: [0, 0, 0], radius: "-spacing" }] },
+      { ...heat, thermalFields: [{ ...heat.thermalFields[0], hot: -1 }] },
+      { ...heat, thermalFields: [{ ...heat.thermalFields[0], conductivity: undefined }] },
+      { ...collision, collision: { ...collision.collision, restitution: "1.01" } },
+      { ...collision, collision: { ...collision.collision, restitution: "t" } },
+      { ...collision, collision: { ...collision.collision, bodies: [collision.collision.bodies[0], collision.collision.bodies[0]] } },
+    ];
+    for (const input of inputs) expect(scene3dSpecSchema.safeParse(input).success).toBe(false);
+    expect(() => sceneNumber("x.constructor", { x: 1 })).toThrow();
+    expect(() => sceneNumber("sqrt(-1)", {})).toThrow();
+    expect(() => sceneNumber("1/a", { a: 0 })).toThrow();
+  });
+
+  test("keeps invalid live combinations out of SVG and retains independent primitives", () => {
+    const { spec, parameters, time } = initial({
+      summary: "Parameter yang dapat membatalkan satu bola.",
+      parameters: [slider("a", 2, 1, 4)],
+      points: [{ position: [2, 0, 0] }],
+      spheres: [{ position: [1, 0, 0], radius: "1/(a-1)" }],
+    });
+    const changed = { ...parameters, a: 1 };
+    const model = resolveScene(spec, changed, time);
+    expect(model.errors[0].path).toEqual(["spheres", 0]);
+    expect(model.spheres).toHaveLength(0);
+    expect(buildSceneFrame(spec, model, changed, time, { view: "2d" }).marks).toHaveLength(1);
+  });
+});
+
+describe("shared geometry and simulations", () => {
+  test("shell geometry uses the same radial domain and axial heights in smooth, sliced and profile modes", () => {
+    const { spec, parameters, model, time } = initial(shell);
+    const rev = model.revolutions[0];
+    expect(revolutionPoint(rev, 2, 4)).toEqual([2, 4, 0]);
+    expect(revolutionPoint(rev, 2, 4, Math.PI / 2)[2]).toBeCloseTo(2, 12);
+    const partition = revolutionSlices(rev);
+    expect(partition[0]).toMatchObject({ from: 1, to: 1.5, sample: 1, inner: 1, outer: 3 });
+    expect(partition[0].volume).toBeCloseTo(2 * Math.PI, 12);
+    const smooth = buildSceneFrame(spec, model, parameters, time, { view: "3d", display: "smooth" });
+    const sliced = buildSceneFrame(spec, model, parameters, time, { view: "3d", display: "sliced" });
+    const profile = buildSceneFrame(spec, model, parameters, time, { view: "2d", selectedSlice: 2 });
+    expect(smooth.marks.some(mark => mark.kind === "face" && mark.points.some(([x, y]) => x === 3 && y === 5))).toBe(true);
+    expect(sliced.marks.some(mark => mark.kind === "face" && mark.points.some(([x, y]) => x > 1 && x < 1.5 && y === 3))).toBe(true);
+    expect(profile.marks.some(mark => mark.kind === "line" && mark.dashed && mark.points[0][0] === 1.5 && mark.points[1][1] === 3.5)).toBe(true);
+    expect([smooth.readouts, sliced.readouts, profile.readouts]).toEqual([profile.readouts, profile.readouts, profile.readouts]);
+    const changed = { ...parameters, height: 3, limit: 4, count: 6 };
+    const next = resolveScene(spec, changed, time).revolutions[0];
+    expect(next.range).toEqual([1, 4]);
+    expect(next.evaluate(2)).toEqual([1, 5]);
+    expect(next.slices).toBe(6);
+  });
+
+  test("signed shell profiles keep both sides, with no double-counting in total volume", () => {
+    const { spec, parameters, model, time } = initial({ summary: "Dua sisi", revolution: { axis: "x", method: "shell", fn: "2", range: [-1, 1], slices: 4 } });
+    const profile = buildSceneFrame(spec, model, parameters, time, { view: "2d" });
+    expect(profile.readouts[0].value).toBeCloseTo(2 * Math.PI, 12);
+    expect(profile.marks.some(mark => mark.kind === "line" && mark.points.some(point => point[1] === -1))).toBe(true);
+  });
+
+  test("time animates thermal arrows and position without changing steady-state heat rate", () => {
+    const { spec, parameters, model } = initial(heat);
+    expect(model.thermalFields[0]).toMatchObject({ flux: 200, rate: 100 });
+    const first = buildSceneFrame(spec, model, parameters, 0, { view: "3d" });
+    const second = buildSceneFrame(spec, model, parameters, 2, { view: "3d" });
+    expect(first.marks).not.toEqual(second.marks);
+    expect(first.readouts).toEqual(second.readouts);
+    const profile = buildSceneFrame(spec, model, parameters, 2, { view: "2d" });
+    expect(profile.axes).toEqual(["Posisi", "Suhu (K)", "z"]);
+    expect(profile.readouts.find(item => item.label === "Laju setengah luas")?.value).toBe(50);
+    const convection = initial({ summary: "Konveksi", thermalFields: [{ mode: "convection", hot: 40, cold: 20, temperatureUnit: "°C", coefficient: 5, area: 2, thickness: 1 }] });
+    expect(convection.model.thermalFields[0].rate).toBe(200);
+    const radiation = initial({ summary: "Radiasi", thermalFields: [{ mode: "radiation", hot: 100, cold: 25, temperatureUnit: "°C", emissivity: 0.5, thickness: 1 }] });
+    expect(radiation.model.thermalFields[0].rate).toBeCloseTo(0.5 * 5.670374419e-8 * (373.15 ** 4 - 298.15 ** 4), 10);
+  });
+
+  test("computes elastic, inelastic and angled contact with conserved vector momentum", () => {
+    const { model } = initial(collision);
+    const bodies = model.collision!.bodies;
+    const elastic = buildCollisionTimeline(bodies, 1, 4);
+    expect(elastic.events[1].time).toBeCloseTo(1.5, 12);
+    expect(sampleCollision(elastic, 2).bodies.map(body => body.velocity[0])).toEqual([-1, 1]);
+    expect(sampleCollision(elastic, 3).trails[0]).toHaveLength(3);
+    const inelastic = sampleCollision(buildCollisionTimeline(bodies, 0, 4), 3).bodies;
+    expect(kineticEnergy(inelastic)).toBe(0);
+    const angled = buildCollisionTimeline([{ ...bodies[0], position: [-2, 0.5, 0] }, bodies[1]], 0.7, 4);
+    const after = sampleCollision(angled, 3).bodies;
+    expect(after[0].velocity[1]).not.toBe(0);
+    expect(after[0].velocity[1] * after[0].mass + after[1].velocity[1] * after[1].mass).toBeCloseTo(0, 12);
+    expect(kineticEnergy(after)).toBeLessThan(kineticEnergy(bodies));
+    expect(sampleCollision(elastic, 0).bodies).toEqual(bodies);
+  });
+
+  test("handles a sequence of three body contacts without time-stepping or tunneling", () => {
+    const { model } = initial(collision);
+    const [a, b] = model.collision!.bodies;
+    const start: typeof a[] = [
+      { ...a, velocity: [100, 0, 0] },
+      { ...b, position: [0, 0, 0], velocity: [0, 0, 0] },
+      { ...b, velocity: [0, 0, 0] },
+    ];
+    const timeline = buildCollisionTimeline(start, 1, 1);
+    expect(timeline.events).toHaveLength(3);
+    expect(sampleCollision(timeline, 1).bodies.map(body => body.velocity[0])).toEqual([0, 0, 100]);
+  });
+
+  test("an animated sphere moves within a stable viewport and keeps its parametric trail", () => {
+    const { spec, parameters } = initial({
+      summary: "Lintasan peluru",
+      animation: { min: 0, max: 2, durationSec: 5 },
+      spheres: [{ position: ["t", "2*t-t^2", 0], radius: 0.12, trail: true }],
+    });
+    const at = (t: number) => {
+      const model = resolveScene(spec, parameters, t);
+      const frame = buildSceneFrame(spec, model, parameters, t, { view: "2d" });
+      return projectScene(frame, "2d", "xy", true);
+    };
+    const start = at(0), middle = at(1);
+    expect(start.grid).toEqual(middle.grid);
+    const sphere = (frame: ReturnType<typeof at>) => frame.drawing.find(mark => mark.kind === "ball");
+    expect(sphere(middle)).not.toEqual(sphere(start));
+    expect(middle.drawing.some(mark => mark.kind === "line" && mark.dashed)).toBe(true);
+  });
+
+  test("orthographic planes are independent of orbit and reveal plane-dependent coordinates", () => {
+    const { spec, parameters, model } = initial(chemistry);
+    const frame = buildSceneFrame(spec, model, parameters, 0.5, { view: "2d", plane: "xz" });
+    const xz = projectScene(frame, "2d", "xz", true, DEFAULT_SCENE_CAMERA);
+    expect(projectScene(frame, "2d", "xz", true, { yaw: 1.5, pitch: 1, zoom: 1.8 })).toEqual(xz);
+    expect(projectScene(frame, "2d", "yz", true).drawing).not.toEqual(xz.drawing);
+    expect(xz.labels.some(label => label.label === "Anotasi 2D")).toBe(true);
+  });
+});
+
+describe("Diktat static scene", () => {
+  test("renders motions at deterministic defaults and includes labels and calculated values", () => {
+    for (const [spec, expected] of [
+      [shell, ["<polygon", "Taksiran volume", "Volume dibulatkan"]],
+      [chemistry, ["<circle", "Atom A", "Ikatan rangkap"]],
+      [heat, ["<polygon", "Suhu (K)", "Laju setengah luas", ">50<"]],
+      [collision, ["<circle", "Momentum total", "Bola A", "Energi kinetik"]],
+    ] as const) {
+      const html = renderLearningUiScene3d(spec);
+      expect(renderLearningUiScene3d(spec)).toBe(html);
+      for (const fragment of ["<svg", 'role="img"', "Nilai awal", ...expected]) expect(html).toContain(fragment);
+      expect(html).not.toMatch(/NaN|Infinity|<input|<button|<script|https?:\/\/[^"]+(?:\.js|\.png)/);
+      expect(renderLearningUiStatic(sceneUi(spec), { renderCanvas: () => "" })).toContain(html);
+    }
+  });
+
+  test("prints an authored 2D view and pins the changed renderer through nested disclosures", () => {
+    const spec = { ...shell, defaultView: "2d" };
+    const html = renderLearningUiScene3d(spec);
+    expect(html).toContain("Daerah pembentuk");
+    expect(html).toContain("Lebar dan tinggi kulit tabung.");
+    const snapshot = buildDiktatVisualSnapshot({
+      kind: "learning_ui", id: "shell", label: "Kulit tabung", description: "Benda putar.",
+      learningObjective: "Menghitung volume.", staticFallback: { type: "text", summary: "Kulit tabung.", content: "Gunakan tinggi tiap kulit tabung." },
+      ui: { version: 1, blocks: [{ id: "chapter", type: "collapsible", title: "Geometri", blocks: [{ id: "shell", type: "scene_3d", spec }] }] },
+    });
+    expect(snapshot.rendererVersion).toBe("zyx-learning-ui-static-v3");
+  });
+});

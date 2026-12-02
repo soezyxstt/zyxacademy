@@ -1,10 +1,12 @@
 import katex from "@/lib/math/katex";
 import { splitScientificText } from "@/lib/math/text-segments";
 import { scientificNumberToLatex } from "@/lib/math/scientific-format";
-import { compileSafeExpression, safeExpressionToLatex } from "@/lib/zyra/canvas/expression";
 import { validateCanvasSpec } from "@/lib/zyra/canvas/validator";
 import { CanvasSpecSchema, type CanvasSpec } from "@/lib/zyra/canvas/contracts";
 import { parseSafeLearningUiSpec, scene3dSpecSchema } from "@/lib/assessment-ui-sdk/validated-spec";
+import { buildSceneFrame, effectiveScenePlane, thermalProfile, type SceneFrame } from "@/lib/assessment-ui-sdk/scene-3d-geometry";
+import { defaultSceneParameters, formatSceneValue, resolveScene, type Revolution } from "@/lib/assessment-ui-sdk/scene-3d-model";
+import { projectScene, SCENE_HEIGHT, SCENE_WIDTH, scenePaint, shadeScenePaint } from "@/lib/assessment-ui-sdk/scene-3d-projection";
 import {
   buildDiskPartition, buildDiskPartitionProfile, DISK_SAMPLE_LABEL, formatDiskNumberLatex, getDiskTeachingInitialSlice,
 } from "@/lib/assessment-ui-sdk/revolution-disk-teaching";
@@ -23,153 +25,93 @@ const svg = (content: string, height = 250) => `<svg xmlns="http://www.w3.org/20
 const label = (x: number, y: number, text: string, width = 140) => `<foreignObject x="${x}" y="${y}" width="${width}" height="48"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:17px;line-height:1.4;text-align:center">${prose(text)}</div></foreignObject>`;
 const table = (headers: string[], rows: Array<Array<string | number>>) => `<table class="diktat-table"><thead><tr>${headers.map(header => `<th>${prose(header)}</th>`).join("")}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${typeof cell === "number" ? number(cell) : prose(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
 
-type Vec3 = [number, number, number];
-type Line3 = { from: Vec3; to: Vec3; arrow?: boolean; label?: string };
-const ring = (axis: "x" | "y" | "z", center: Vec3, axial: number, radius: number, angle: number): Vec3 => {
-  const a = radius * Math.cos(angle), b = radius * Math.sin(angle);
-  return axis === "x" ? [center[0] + axial, center[1] + a, center[2] + b]
-    : axis === "y" ? [center[0] + a, center[1] + axial, center[2] + b]
-      : [center[0] + a, center[1] + b, center[2] + axial];
-};
+function renderDiskTeaching(rev: Revolution) {
+  const options = rev.diskTeaching!;
+  const evaluate = (x: number) => rev.evaluate(x)[1];
+  const count = rev.slices ?? 8;
+  const partition = buildDiskPartition(rev.range, count, options.sampleRule, evaluate);
+  if (!partition) throw new Error("LEARNING_UI_PRINT_DOMAIN_INVALID");
+  const active = partition.slices[getDiskTeachingInitialSlice(count, options) - 1];
+  const profile = buildDiskPartitionProfile(rev.range, partition.slices, active, evaluate);
+  if (!profile) throw new Error("LEARNING_UI_PRINT_DOMAIN_INVALID");
+  const { x0, x1, y, widthLeft, widthRight, sampleX, sampleY, boundaries, points } = profile;
+  const n = formatDiskNumberLatex;
+  const ticks = boundaries.map(x => `<path d="M${x} ${y - 2}V${y + 4}" stroke="#334155"/>`).join("");
+  const r = Math.max(2, (y - sampleY) * 0.49);
+  const diskSketch = active.radius > 0 ? `<g fill="#e7ca98" stroke="#755024" stroke-width="1.35">
+    <path d="M374 ${56 - r}H399V${56 + r}H374Z"/>
+    <ellipse cx="374" cy="56" rx="8" ry="${r}"/>
+    <ellipse cx="399" cy="56" rx="8" ry="${r}" fill="#fbefd9"/>
+    <path d="M399 56V${56 - r}" stroke-dasharray="3 2"/><circle cx="399" cy="56" r="1.7"/>
+    </g>` : `<path d="M374 56H399" stroke="#755024" stroke-dasharray="3 2"/>`;
+  const diagram = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 438 104" role="img" aria-label="Profil, partisi dan radius cakram terpilih" style="width:100%;max-width:135mm;height:auto">
+    <polygon points="${x0},${y} ${points} ${x1},${y}" fill="#edf4fc"/>
+    <rect x="${widthLeft}" y="22" width="${widthRight - widthLeft}" height="${y - 22}" fill="#e7ca98" fill-opacity=".42"/>
+    <path d="M${x0} 17V${y}H${x1 + 12}" fill="none" stroke="#334155" stroke-width="1.3"/>
+    ${ticks}<polyline points="${points}" fill="none" stroke="#164e87" stroke-width="1.6"/>
+    <path d="M${sampleX} ${y}V${sampleY}" stroke="#202938" stroke-width="1.4" stroke-dasharray="3 2"/>
+    <circle cx="${sampleX}" cy="${sampleY}" r="3" fill="#202938"/>
+    <text x="333" y="91" fill="#202938" font-size="9">x</text>
+    ${diskSketch}<text x="388" y="98" text-anchor="middle" fill="#202938" font-size="10">Cakram ke-${active.index}</text>
+    </svg>`;
+  return diagram
+    + `<p>${prose(`Contoh tampilan awal: $${count}$ cakram, sampel ${DISK_SAMPLE_LABEL[options.sampleRule].toLowerCase()}. Arsiran menandai cakram ke-$${active.index}$ pada $[${n(active.from)};\\,${n(active.to)}]$.`)}</p>`
+    + `<p>${math(`\\Delta x\\approx${n(partition.dx)},\\quad x_i\\approx${n(active.sample)},\\quad r_i\\approx${n(active.radius)}`)}.</p>`
+    + `<p>${prose(`Volume cakram ini $\\approx${n(active.volume)}$; hingga cakram ini $\\approx${n(active.partialSum)}$; jumlah keseluruhan $\\approx${n(partition.sum)}$. Nilai desimal dibulatkan; jumlah berhingga adalah taksiran.`)}</p>`;
+}
 
-/** Bounded wireframe at the same default viewing angles, without browser/GPU state. */
+function renderSceneFigure(projection: ReturnType<typeof projectScene>, summary: string) {
+  const marks = [...projection.grid, ...projection.drawing].map(mark => {
+    const color = scenePaint(mark.paint, true);
+    if (mark.kind === "face") {
+      return `<polygon points="${mark.points}" fill="${shadeScenePaint(mark.paint, mark.light, true)}" fill-opacity="${mark.opacity ?? 1}" stroke="${color}" stroke-opacity="${mark.wire ? 0.45 : mark.opacity && mark.opacity < 0.5 ? 0 : 0.22}" stroke-width=".5" stroke-linejoin="round"/>`;
+    }
+    if (mark.kind === "ball") {
+      const highlight = mark.shaded ? `<circle cx="${mark.x - mark.radius * 0.25}" cy="${mark.y - mark.radius * 0.27}" r="${mark.radius * 0.39}" fill="${shadeScenePaint(mark.paint, 0.5, true)}" opacity=".55"/>` : "";
+      return `<g opacity="${mark.opacity ?? 1}"><circle cx="${mark.x}" cy="${mark.y}" r="${mark.radius}" fill="${color}" stroke="${shadeScenePaint(mark.paint, -0.25, true)}" stroke-width=".8"/>${highlight}</g>`;
+    }
+    return `<g opacity="${mark.opacity ?? 1}"><polyline points="${mark.points}" fill="none" stroke="${color}" stroke-width="${mark.width}" stroke-linecap="round" stroke-linejoin="round"${mark.dashed ? ' stroke-dasharray="5 4"' : ""}/>${mark.arrow ? `<polygon points="${mark.arrow}" fill="${color}"/>` : ""}</g>`;
+  }).join("");
+  const annotations = projection.labels.map(item => item.axis
+    ? `<text x="${item.x}" y="${item.y}" text-anchor="middle" font-size="13" fill="#1f2937" stroke="#fff" stroke-width="2.2" paint-order="stroke">${escape(item.label)}</text>`
+    : label(item.x - 61, item.y - 15, item.label, 122)).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SCENE_WIDTH} ${SCENE_HEIGHT}" role="img" aria-label="${escape(summary)}" style="width:100%;max-width:145mm;height:auto">${marks}${annotations}</svg>`;
+}
+
+/** Print the authored initial view with default parameters and the initial simulation time. */
 export function renderLearningUiScene3d(input: unknown): string {
   const spec = scene3dSpecSchema.parse(input);
-  if (spec.revolution?.diskTeaching) {
-    const rev = spec.revolution, options = spec.revolution.diskTeaching;
-    const fn = compileSafeExpression(rev.fn, { variables: ["x", "y", "t"] });
-    const evaluate = (x: number) => fn.evaluate({ x, y: x, t: x });
-    const count = rev.slices ?? 8;
-    const partition = buildDiskPartition(rev.range, count, options.sampleRule, evaluate);
-    if (!partition) throw new Error("LEARNING_UI_PRINT_DOMAIN_INVALID");
-    const active = partition.slices[getDiskTeachingInitialSlice(count, options) - 1];
-    const profile = buildDiskPartitionProfile(rev.range, partition.slices, active, evaluate);
-    if (!profile) throw new Error("LEARNING_UI_PRINT_DOMAIN_INVALID");
-    const { x0, x1, y, widthLeft, widthRight, sampleX, sampleY, boundaries, points } = profile;
-    const n = formatDiskNumberLatex;
-    const ticks = boundaries.map(x => `<path d="M${x} ${y - 2}V${y + 4}" stroke="#334155"/>`).join("");
-    const r = Math.max(2, (y - sampleY) * 0.49);
-    const diskSketch = active.radius > 0 ? `<g fill="#e7ca98" stroke="#755024" stroke-width="1.35">
-      <path d="M374 ${56 - r}H399V${56 + r}H374Z"/>
-      <ellipse cx="374" cy="56" rx="8" ry="${r}"/>
-      <ellipse cx="399" cy="56" rx="8" ry="${r}" fill="#fbefd9"/>
-      <path d="M399 56V${56 - r}" stroke-dasharray="3 2"/><circle cx="399" cy="56" r="1.7"/>
-      </g>` : `<path d="M374 56H399" stroke="#755024" stroke-dasharray="3 2"/>`;
-    const diagram = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 438 104" role="img" aria-label="Profil, partisi dan radius cakram terpilih" style="width:100%;max-width:135mm;height:auto">
-      <polygon points="${x0},${y} ${points} ${x1},${y}" fill="#edf4fc"/>
-      <rect x="${widthLeft}" y="22" width="${widthRight - widthLeft}" height="${y - 22}" fill="#e7ca98" fill-opacity=".42"/>
-      <path d="M${x0} 17V${y}H${x1 + 12}" fill="none" stroke="#334155" stroke-width="1.3"/>
-      ${ticks}<polyline points="${points}" fill="none" stroke="#164e87" stroke-width="1.6"/>
-      <path d="M${sampleX} ${y}V${sampleY}" stroke="#202938" stroke-width="1.4" stroke-dasharray="3 2"/>
-      <circle cx="${sampleX}" cy="${sampleY}" r="3" fill="#202938"/>
-      <text x="333" y="91" fill="#202938" font-size="9">x</text>
-      ${diskSketch}<text x="388" y="98" text-anchor="middle" fill="#202938" font-size="10">Cakram ke-${active.index}</text>
-      </svg>`;
-    return diagram
-      + `<p>${prose(`Contoh tampilan awal: $${count}$ cakram, sampel ${DISK_SAMPLE_LABEL[options.sampleRule].toLowerCase()}. Arsiran menandai cakram ke-$${active.index}$ pada $[${n(active.from)};\\,${n(active.to)}]$.`)}</p>`
-      + `<p>${math(`\\Delta x\\approx${n(partition.dx)},\\quad x_i\\approx${n(active.sample)},\\quad r_i\\approx${n(active.radius)}`)}.</p>`
-      + `<p>${prose(`Volume cakram ini $\\approx${n(active.volume)}$; hingga cakram ini $\\approx${n(active.partialSum)}$; jumlah keseluruhan $\\approx${n(partition.sum)}$. Nilai desimal dibulatkan; jumlah berhingga adalah taksiran.`)}</p>`;
-  }
-  const lines: Line3[] = [...spec.segments ?? [], ...(spec.vectors ?? []).map(vector => ({ ...vector, arrow: true }))];
-  const points = spec.points ?? [];
-  const annotations: string[] = [];
-  const addRing = (axis: "x" | "y" | "z", center: Vec3, axial: number, radius: number) => {
-    for (let i = 0; i < 28; i++) lines.push({ from: ring(axis, center, axial, radius, i / 28 * 2 * Math.PI), to: ring(axis, center, axial, radius, (i + 1) / 28 * 2 * Math.PI) });
-  };
-  const objects = [...(spec.revolution ? [{ ...spec.revolution, type: "revolution" as const }] : []), ...spec.objects ?? [], ...(spec.surface ? [{ ...spec.surface, type: "surface" as const }] : [])];
-  const initialSlices = objects.find(object => object.type === "revolution")?.slices ?? 8;
-  const planar = !objects.length && [...lines.flatMap(line => [line.from, line.to]), ...points.map(point => point.position)].every(([, , z]) => Math.abs(z) < 1e-6);
-  for (const object of objects) {
-    if (object.label) annotations.push(object.label);
-    if (object.type === "box") {
-      const corners: Vec3[] = Array.from({ length: 8 }, (_, i) => object.center.map((c, axis) => c + ((i >> axis) & 1 ? 1 : -1) * object.size[axis] / 2) as Vec3);
-      for (let i = 0; i < 8; i++) for (let axis = 0; axis < 3; axis++) if (!(i & (1 << axis))) lines.push({ from: corners[i], to: corners[i | (1 << axis)] });
-      annotations.push(`$(${object.size.map(scientificNumberToLatex).join(",")})$`);
-    } else if (object.type === "cylinder") {
-      const axis = object.axis ?? "y", r2 = object.topRadius ?? object.radius;
-      addRing(axis, object.center, -object.height / 2, object.radius);
-      addRing(axis, object.center, object.height / 2, r2);
-      for (let i = 0; i < 8; i++) lines.push({ from: ring(axis, object.center, -object.height / 2, object.radius, i * Math.PI / 4), to: ring(axis, object.center, object.height / 2, r2, i * Math.PI / 4) });
-      annotations.push(`$r=${scientificNumberToLatex(object.radius)},\\ h=${scientificNumberToLatex(object.height)}$`);
-    } else if (object.type === "revolution") {
-      const fn = compileSafeExpression(object.fn, { variables: ["x", "y", "t"] });
-      const inner = object.innerFn ? compileSafeExpression(object.innerFn, { variables: ["x", "y", "t"] }) : null;
-      const slices = initialSlices;
-      annotations.push(`$f(${object.axis})=${safeExpressionToLatex(object.fn, ["x", "y", "t"])}$`);
-      if (object.innerFn) annotations.push(`$g(${object.axis})=${safeExpressionToLatex(object.innerFn, ["x", "y", "t"])}$`);
-      annotations.push(`$n=${slices}$`);
-      if (object.method === "shell") {
-        for (let i = 0; i < slices; i++) {
-          const r = object.range[0] + (object.range[1] - object.range[0]) * (i + 0.5) / slices;
-          const outer = Math.abs(fn.evaluate({ x: r, y: r, t: r }));
-          const hole = inner ? Math.abs(inner.evaluate({ x: r, y: r, t: r })) : 0;
-          if (!Number.isFinite(outer) || !Number.isFinite(hole) || hole > outer) throw new Error("LEARNING_UI_PRINT_DOMAIN_INVALID");
-          addRing(object.axis, [0, 0, 0], hole, Math.abs(r));
-          addRing(object.axis, [0, 0, 0], outer, Math.abs(r));
-          for (let side = 0; side < 8; side++) lines.push({ from: ring(object.axis, [0, 0, 0], hole, Math.abs(r), side * Math.PI / 4), to: ring(object.axis, [0, 0, 0], outer, Math.abs(r), side * Math.PI / 4) });
-        }
-        annotations.push(`$${scientificNumberToLatex(object.range[0])}\\le r\\le ${scientificNumberToLatex(object.range[1])}$`);
-        continue;
-      }
-      // Match the live viewer's initial sliced model, including midpoint radii.
-      const span = (object.range[1] - object.range[0]) / slices;
-      for (let i = 0; i < slices; i++) {
-        const x = object.range[0] + span * (i + 0.5);
-        const x0 = object.range[0] + span * (i + 0.06), x1 = object.range[0] + span * (i + 0.94);
-        const outer = Math.abs(fn.evaluate({ x, y: x, t: x }));
-        const hole = inner ? Math.abs(inner.evaluate({ x, y: x, t: x })) : 0;
-        if (!Number.isFinite(outer) || !Number.isFinite(hole) || hole > outer) throw new Error("LEARNING_UI_PRINT_DOMAIN_INVALID");
-        for (const radius of hole ? [outer, hole] : [outer]) {
-          addRing(object.axis, [0, 0, 0], x0, radius);
-          addRing(object.axis, [0, 0, 0], x1, radius);
-          for (let side = 0; side < 8; side++) lines.push({ from: ring(object.axis, [0, 0, 0], x0, radius, side * Math.PI / 4), to: ring(object.axis, [0, 0, 0], x1, radius, side * Math.PI / 4) });
-        }
-      }
-      annotations.push(`$${scientificNumberToLatex(object.range[0])}\\le ${object.axis}\\le ${scientificNumberToLatex(object.range[1])}$`);
-    } else {
-      const fn = compileSafeExpression(object.fn, { variables: ["x", "y"] }), steps = object.steps ?? 10;
-      const point = (i: number, j: number): Vec3 => {
-        const x = object.xRange[0] + (object.xRange[1] - object.xRange[0]) * i / steps;
-        const y = object.yRange[0] + (object.yRange[1] - object.yRange[0]) * j / steps;
-        return [x, y, fn.evaluate({ x, y })];
-      };
-      for (let i = 0; i <= steps; i++) for (let j = 0; j <= steps; j++) {
-        if (i < steps) lines.push({ from: point(i, j), to: point(i + 1, j) });
-        if (j < steps) lines.push({ from: point(i, j), to: point(i, j + 1) });
-      }
-      annotations.push(`$z=${safeExpressionToLatex(object.fn, ["x", "y"])}$`);
-      annotations.push(`$${scientificNumberToLatex(object.xRange[0])}\\le x\\le ${scientificNumberToLatex(object.xRange[1])},\\quad ${scientificNumberToLatex(object.yRange[0])}\\le y\\le ${scientificNumberToLatex(object.yRange[1])}$`);
-    }
-  }
-  if (spec.showAxes !== false) {
-    lines.push({ from: [0, 0, 0], to: [1, 0, 0], label: "$x$", arrow: true }, { from: [0, 0, 0], to: [0, 1, 0], label: "$y$", arrow: true }, { from: [0, 0, 0], to: [0, 0, 1], label: "$z$", arrow: true });
-  }
-  const coordinates = [...lines.flatMap(line => [line.from, line.to]), ...points.map(point => point.position)];
-  const maxExtent = Math.max(1, ...coordinates.flatMap(point => point.map(Math.abs)));
-  const yaw = planar ? 0 : 0.62, pitch = planar ? 0 : 0.38;
-  const project = ([x, y, z]: Vec3) => {
-    const horizontal = x * Math.cos(yaw) - z * Math.sin(yaw);
-    const depth = x * Math.sin(yaw) + z * Math.cos(yaw);
-    const vertical = y * Math.cos(pitch) - depth * Math.sin(pitch);
-    const perspective = 1 / (1 + (y * Math.sin(pitch) + depth * Math.cos(pitch)) / (maxExtent * 6));
-    return { x: horizontal * perspective, y: vertical * perspective };
-  };
-  const projected = coordinates.map(project);
-  if (!projected.length || projected.some(point => !Number.isFinite(point.x) || !Number.isFinite(point.y))) throw new Error("LEARNING_UI_PRINT_DOMAIN_INVALID");
-  const xmin = Math.min(...projected.map(point => point.x)), xmax = Math.max(...projected.map(point => point.x));
-  const ymin = Math.min(...projected.map(point => point.y)), ymax = Math.max(...projected.map(point => point.y));
-  const scale = Math.min(390 / Math.max(1, xmax - xmin), 210 / Math.max(1, ymax - ymin));
-  const position = (v: Vec3) => { const p = project(v); return { x: 280 + (p.x - (xmin + xmax) / 2) * scale, y: 135 - (p.y - (ymin + ymax) / 2) * scale }; };
-  const drawing = lines.map(line => {
-    const a = position(line.from), b = position(line.to);
-    let markup = `<path d="M${a.x} ${a.y}L${b.x} ${b.y}" fill="none" stroke="#164e87" stroke-width="1.2"/>`;
-    if (line.arrow) {
-      const angle = Math.atan2(b.y - a.y, b.x - a.x);
-      markup += `<path d="M${b.x - 7 * Math.cos(angle - 0.4)} ${b.y - 7 * Math.sin(angle - 0.4)}L${b.x} ${b.y}L${b.x - 7 * Math.cos(angle + 0.4)} ${b.y - 7 * Math.sin(angle + 0.4)}" fill="none" stroke="#164e87"/>`;
-    }
-    return markup + (line.label ? label(Math.min(420, Math.max(0, b.x - 70)), Math.min(265, b.y + 4), line.label) : "");
-  }).join("") + points.map(point => { const p = position(point.position); return `<circle cx="${p.x}" cy="${p.y}" r="3" fill="#164e87"/>${point.label ? label(Math.min(420, Math.max(0, p.x - 70)), Math.min(265, p.y + 4), point.label) : ""}`; }).join("");
-  return svg(drawing, 310) + annotations.map(text => `<p>${prose(text)}</p>`).join("") + `<p>${prose(spec.summary)}</p>`;
+  const parameters = defaultSceneParameters(spec), time = spec.animation?.min ?? 0;
+  const model = resolveScene(spec, parameters, time);
+  const view = spec.defaultView ?? "3d", plane = effectiveScenePlane(model, spec.view2d?.plane);
+  const rev = model.revolutions[0];
+  const selectedSlice = rev?.diskTeaching ? getDiskTeachingInitialSlice(rev.slices, rev.diskTeaching) : 1;
+  const frame = buildSceneFrame(spec, model, parameters, time, { view, plane, selectedSlice });
+  if (model.errors.length || frame.invalidPartition) throw new Error("LEARNING_UI_PRINT_DOMAIN_INVALID");
+  const project = (picture: SceneFrame, pictureView = view, picturePlane = plane) =>
+    renderSceneFigure(projectScene(picture, pictureView, picturePlane, spec.showAxes !== false), spec.summary);
+  const disk = rev?.diskTeaching ? renderDiskTeaching(rev) : "";
+  const diskOnly = disk && !model.points.length && !model.lines.length && !model.boxes.length && !model.cylinders.length &&
+    !model.surfaces.length && !model.spheres.length && !model.bonds.length && !model.thermalFields.length && !model.collision && !model.annotations.length;
+  const profileOmitsGeometry = view === "2d" && plane === "profile" && Boolean(model.spheres.length || model.bonds.length ||
+    model.surfaces.length || model.boxes.length || model.cylinders.length || model.collision);
+  const supplemental = profileOmitsGeometry ? project(buildSceneFrame(spec, model, parameters, time, { view: "3d", selectedSlice }), "3d") : "";
+  const figure = diskOnly ? disk : project(frame) + supplemental + disk;
+  const heatProfiles = model.thermalFields.flatMap((field, index) => {
+    if (index === 0 && view === "2d" && plane === "profile" && !model.revolutions.length) return [];
+    const profile = thermalProfile(field);
+    return [`<p>${prose(field.label ?? `Profil suhu${model.thermalFields.length > 1 ? " " + (index + 1) : ""}`)}</p>` +
+      renderSceneFigure(projectScene(profile, "2d", "profile", spec.showAxes !== false), field.label ?? "Profil suhu")];
+  }).join("");
+  const initialValues = [
+    ...(spec.parameters ?? []).map(p => [p.symbol ? `${p.label} (${p.symbol})` : p.label, formatSceneValue(p.defaultValue), p.unit ?? ""]),
+    ...frame.readouts.map(readout => [readout.label, readout.value === null ? "Tidak terdefinisi" : formatSceneValue(readout.value, readout.format, readout.digits), readout.unit ?? ""]),
+  ];
+  const title = view === "2d" && spec.view2d?.title ? `<h4>${prose(spec.view2d.title)}</h4>` : "";
+  const caption = view === "2d" && spec.view2d?.caption ? `<p>${prose(spec.view2d.caption)}</p>` : "";
+  return title + figure + caption + heatProfiles +
+    (initialValues.length ? table(["Besaran", "Nilai awal", "Satuan"], initialValues) : "") +
+    `<p>${prose(spec.summary)}</p>`;
 }
 
 function renderInitialKinematics(input: unknown) {
