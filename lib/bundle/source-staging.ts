@@ -385,7 +385,7 @@ export async function resolveSourcePackImport(input: {
       ...toStoredSourcePackRecord(row),
       insertionOrder: Number(insertionOrder ?? 0),
     }))
-    .filter((row) => row.status === "validated" && row.validationReport?.valid !== false)
+    .filter((row) => (row.status === "validated" || row.status === "published") && row.validationReport?.valid !== false)
     .sort(compareSourcePackRows);
 
   if (normalizedChecksum) {

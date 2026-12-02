@@ -60,6 +60,8 @@ The Idea and Product injected-transport clients carry successor identity after s
 
 The common tools are `authoring.get_edit_context`, `authoring.create_revision`, `authoring.patch_revision`, `authoring.prepare_revision_verification`, `authoring.plan_release`, `authoring.review_revision`, `authoring.publish_release`, `authoring.list_revisions` and `authoring.restore_revision`. Runtime discovery supplies their schemas, requirements and bounded inputs.
 
+The `tools/list` schema for `authoring_patch_revision` requires a content operation, a derived content review, or a print evidence refresh. Article upgrades, derived content reviews, and print evidence refreshes require `kind: "product"`. A refresh requires empty `operations` and omitted `derivedContentReviews`.
+
 Every meaningful content patch creates an immutable successor draft with a new import ID and checksum. An unchanged patch retains the current draft. The previous unpublished draft becomes superseded; its artifact and reviews remain historical records. Continue with the returned identity. A repeated identical patch against its superseded predecessor resolves to the existing successor instead of creating duplicate work.
 
 When a V4 Product depends on Idea revisions in the same release, call `authoring.prepare_revision_verification` with those exact entries first. The server binds the prospective dependency graph and current live baseline in an immutable audit. Default `purpose: "logic"` verifies this content without a browser or PDF; a changed candidate or baseline invalidates its plan. Authored semantic review binds the logic receipt. Request `purpose: "pdf"` separately for final Diktat artifacts and keep its plan hash separate. Preparation does not generate artifacts or approve content.

@@ -32,6 +32,8 @@ Patch an Article visual with `visuals[scene-id]` and an investigation's first cu
 
 To upgrade an existing Article V4 chapter, fork the live V4 head or a never-published V4 draft. Include the paired Diktat ID if you will edit it with an explicit entity selection. In one patch send `{op: "upgrade_article_v5", target: {entityType: "article", entityId: "article-id"}}` plus the valid investigation and any paired Diktat edits. Keep the existing stable product IDs, all existing cards and their pins. A withdrawn base or external pins to a retiring edition, including pins in other candidates in the release, block publication. After exact logic, PDF when applicable, and review, release the successor via `authoring.plan_release` and `authoring.publish_release` to retain the old reader links and prior reading history for a published predecessor.
 
+If the client schema for `authoring_patch_revision` omits `upgrade_article_v5`, refresh its tool catalog from `tools/list` on the same environment. Full import and revision reads return diagnostic codes and field paths when stored Product validation fails.
+
 ## 2. Bootstrap, scope and upstream gate
 
 1. Call `workflow.get_playbook` for `zyx-product-bundle-mcp`, stage `product`, with actual host capabilities. Independent Critic and Student POV subagents are required.

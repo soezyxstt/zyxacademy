@@ -26,6 +26,46 @@ const svg = (content: string, height = 250) => `<svg xmlns="http://www.w3.org/20
 const label = (x: number, y: number, text: string, width = 140, height = 48) => `<foreignObject x="${x}" y="${y}" width="${width}" height="${height}"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:16px;line-height:1.05;text-align:center">${prose(text)}</div></foreignObject>`;
 const table = (headers: string[], rows: Array<Array<string | number>>) => `<table class="diktat-table"><thead><tr>${headers.map(header => `<th>${prose(header)}</th>`).join("")}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${typeof cell === "number" ? number(cell) : prose(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
 
+// Reserve space for glyphs, descenders and the white halo in viewBox units.
+const PRINT_LABEL_INSET = 12;
+const SCENE_PRINT_LABEL_SIZE = 13;
+const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
+function svgText(value: string, x: number, y: number, width: number, height: number, fontSize: number, anchor: "start" | "middle" = "middle") {
+  const text = value.replace(/\s+/g, " ").trim();
+  const estimatedWidth = [...text].length * fontSize;
+  const maxWidth = width - 2 * PRINT_LABEL_INSET;
+  const textWidth = Math.min(estimatedWidth, maxWidth);
+  const beforeAnchor = anchor === "middle" ? textWidth / 2 : 0;
+  const afterAnchor = textWidth - beforeAnchor;
+  const safeX = clamp(x, PRINT_LABEL_INSET + beforeAnchor, width - PRINT_LABEL_INSET - afterAnchor);
+  const baseline = clamp(y, PRINT_LABEL_INSET + fontSize * 1.3, height - PRINT_LABEL_INSET - fontSize * 0.5);
+  const fit = estimatedWidth > maxWidth ? ` textLength="${maxWidth}" lengthAdjust="spacingAndGlyphs"` : "";
+  return `<text x="${safeX}" y="${baseline}" text-anchor="${anchor}" font-family="Arial, sans-serif" font-size="${fontSize}" fill="#1f2937" stroke="#fff" stroke-width="2" paint-order="stroke"${fit}>${escape(text)}</text>`;
+}
+
+function sceneLabel(item: ReturnType<typeof projectScene>["labels"][number], legend: string[]) {
+  const top = item.y - SCENE_LABEL_TOP_OFFSET;
+  const baseline = item.axis ? item.y : top + 15;
+  const hasMath = splitScientificText(item.label).some(segment => segment.type === "math");
+  const maxWidth = SCENE_WIDTH - 2 * PRINT_LABEL_INSET;
+  const neededWidth = hasMath ? item.label.length * (SCENE_PRINT_LABEL_SIZE + 1) + 8 : [...item.label].length * SCENE_PRINT_LABEL_SIZE;
+  if (neededWidth > maxWidth) {
+    const marker = `[${legend.length + 1}]`;
+    legend.push(`<li><strong>${marker}</strong> ${prose(item.label)}</li>`);
+    return svgText(marker, item.x, baseline, SCENE_WIDTH, SCENE_HEIGHT, SCENE_PRINT_LABEL_SIZE);
+  }
+  if (!hasMath) {
+    return svgText(item.label, item.x, baseline, SCENE_WIDTH, SCENE_HEIGHT, SCENE_PRINT_LABEL_SIZE);
+  }
+
+  // Math spans need more room than the interactive label's plain-text estimate.
+  const width = Math.max(item.width, neededWidth);
+  const height = 44;
+  const x = clamp(item.x - width / 2, PRINT_LABEL_INSET, SCENE_WIDTH - PRINT_LABEL_INSET - width);
+  const y = clamp(top, PRINT_LABEL_INSET, SCENE_HEIGHT - PRINT_LABEL_INSET - height);
+  return `<foreignObject x="${x}" y="${y}" width="${width}" height="${height}"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:${SCENE_PRINT_LABEL_SIZE}px;line-height:1.1;text-align:center;overflow-wrap:anywhere">${prose(item.label)}</div></foreignObject>`;
+}
+
 function renderDiskTeaching(rev: Revolution) {
   const options = rev.diskTeaching!;
   const evaluate = (x: number) => rev.evaluate(x)[1];
@@ -52,8 +92,8 @@ function renderDiskTeaching(rev: Revolution) {
     ${ticks}<polyline points="${points}" fill="none" stroke="#164e87" stroke-width="1.6"/>
     <path d="M${sampleX} ${y}V${sampleY}" stroke="#202938" stroke-width="1.4" stroke-dasharray="3 2"/>
     <circle cx="${sampleX}" cy="${sampleY}" r="3" fill="#202938"/>
-    <text x="333" y="91" fill="#202938" font-size="9">x</text>
-    ${diskSketch}<text x="388" y="98" text-anchor="middle" fill="#202938" font-size="10">Cakram ke-${active.index}</text>
+    ${svgText("x", 333, 91, 438, 104, 9, "start")}
+    ${diskSketch}${svgText(`Cakram ke-${active.index}`, 388, 98, 438, 104, 10)}
     </svg>`;
   return diagram
     + `<p>${prose(`Contoh tampilan awal: $${count}$ cakram, sampel ${DISK_SAMPLE_LABEL[options.sampleRule].toLowerCase()}. Arsiran menandai cakram ke-$${active.index}$ pada $[${n(active.from)};\\,${n(active.to)}]$.`)}</p>`
@@ -61,7 +101,7 @@ function renderDiskTeaching(rev: Revolution) {
     + `<p>${prose(`Volume cakram ini $\\approx${n(active.volume)}$; hingga cakram ini $\\approx${n(active.partialSum)}$; jumlah keseluruhan $\\approx${n(partition.sum)}$. Nilai desimal dibulatkan; jumlah berhingga adalah taksiran.`)}</p>`;
 }
 
-function renderSceneFigure(projection: ReturnType<typeof projectScene>, summary: string) {
+function renderSceneFigure(projection: ReturnType<typeof projectScene>, summary: string, compact = false) {
   const marks = [...projection.grid, ...projection.drawing].map(mark => {
     const color = scenePaint(mark.paint, true);
     if (mark.kind === "face") {
@@ -73,10 +113,10 @@ function renderSceneFigure(projection: ReturnType<typeof projectScene>, summary:
     }
     return `<g opacity="${mark.opacity ?? 1}"><polyline points="${mark.points}" fill="none" stroke="${color}" stroke-width="${mark.width}" stroke-linecap="round" stroke-linejoin="round"${mark.dashed ? ' stroke-dasharray="5 4"' : ""}/>${mark.arrow ? `<polygon points="${mark.arrow}" fill="${color}"/>` : ""}</g>`;
   }).join("");
-  const annotations = projection.labels.map(item => item.axis
-    ? `<text x="${item.x}" y="${item.y}" text-anchor="middle" font-size="13" fill="#1f2937" stroke="#fff" stroke-width="2.2" paint-order="stroke">${escape(item.label)}</text>`
-    : label(item.x - item.width / 2, item.y - SCENE_LABEL_TOP_OFFSET, item.label, item.width, item.height)).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SCENE_WIDTH} ${SCENE_HEIGHT}" role="img" aria-label="${escape(summary)}" style="width:100%;max-width:145mm;height:auto">${marks}${annotations}</svg>`;
+  const legend: string[] = [];
+  const annotations = projection.labels.map(item => sceneLabel(item, legend)).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SCENE_WIDTH} ${SCENE_HEIGHT}" role="img" aria-label="${escape(summary)}" style="width:100%;max-width:${compact ? 86 : 145}mm;height:auto">${marks}${annotations}</svg>`
+    + (legend.length ? `<ul class="diktat-scene-legend" role="list" style="list-style:none;padding:0;overflow-wrap:anywhere">${legend.join("")}</ul>` : "");
 }
 
 /** Print the authored initial view with default parameters and the initial simulation time. */
@@ -92,8 +132,9 @@ export function renderLearningUiScene3d(input: unknown, options: {
   const selectedSlice = rev?.diskTeaching ? getDiskTeachingInitialSlice(rev.slices, rev.diskTeaching) : 1;
   const frame = buildSceneFrame(spec, model, parameters, time, { view, plane, selectedSlice });
   if (model.errors.length || frame.invalidPartition || frame.invalidProfile) throw new Error("LEARNING_UI_PRINT_DOMAIN_INVALID");
+  const thermal = model.thermalFields.length > 0;
   const project = (picture: SceneFrame, pictureView = view, picturePlane = plane) =>
-    renderSceneFigure(projectScene(picture, pictureView, picturePlane, spec.showAxes !== false), spec.summary);
+    renderSceneFigure(projectScene(picture, pictureView, picturePlane, spec.showAxes !== false), spec.summary, thermal);
   const disk = rev?.diskTeaching ? renderDiskTeaching(rev) : "";
   const diskOnly = disk && !model.points.length && !model.lines.length && !model.boxes.length && !model.cylinders.length &&
     !model.surfaces.length && !model.spheres.length && !model.bonds.length && !model.thermalFields.length && !model.collision && !model.annotations.length;
@@ -102,22 +143,26 @@ export function renderLearningUiScene3d(input: unknown, options: {
     model.surfaces.length || model.boxes.length || model.cylinders.length || model.collision ||
     (thermalProfileOnly && (model.points.length || model.lines.length)));
   const supplemental = profileOmitsGeometry ? project(buildSceneFrame(spec, model, parameters, time, { view: "3d", selectedSlice }), "3d") : "";
-  const figure = diskOnly ? disk : project(frame) + supplemental + disk;
+  const figure = diskOnly ? "" : project(frame);
   const heatProfiles = model.thermalFields.flatMap((field, index) => {
     if (index === 0 && thermalProfileOnly) return [];
     const profile = thermalProfile(field);
-    return [`<p>${prose(field.label ?? `Profil suhu${model.thermalFields.length > 1 ? " " + (index + 1) : ""}`)}</p>` +
-      renderSceneFigure(projectScene(profile, "2d", "profile", spec.showAxes !== false), field.label ?? "Profil suhu")];
-  }).join("");
+    return [`<div><p>${prose(field.label ?? `Profil suhu${model.thermalFields.length > 1 ? " " + (index + 1) : ""}`)}</p>` +
+      renderSceneFigure(projectScene(profile, "2d", "profile", spec.showAxes !== false), field.label ?? "Profil suhu", true) + "</div>"];
+  });
   const initialValues = [
     ...(spec.parameters ?? []).map(p => [p.symbol ? `${p.label} (${p.symbol})` : p.label, formatSceneValue(p.defaultValue), p.unit ?? ""]),
     ...frame.readouts.map(readout => [readout.label, readout.value === null ? "Tidak terdefinisi" : formatSceneValue(readout.value, readout.format, readout.digits), readout.unit ?? ""]),
   ];
   const title = view === "2d" ? distinctVisualTitle(spec.view2d?.title, ...(options.visibleTitles ?? [])) : undefined;
   const caption = view === "2d" && spec.view2d?.caption ? `<p>${prose(spec.view2d.caption)}</p>` : "";
-  return (title ? `<h4>${prose(title)}</h4>` : "") + figure + caption + heatProfiles +
+  const diagrams = thermal
+    ? `<div class="diktat-thermal-figures"><div>${figure}${caption}</div>${supplemental ? `<div>${supplemental}</div>` : ""}${heatProfiles.join("")}</div>${disk}`
+    : figure + supplemental + disk + caption;
+  const content = (title ? `<h4>${prose(title)}</h4>` : "") + diagrams +
     (initialValues.length ? table(["Besaran", "Nilai awal", "Satuan"], initialValues) : "") +
     (options.renderSummary ?? (text => `<p>${prose(text)}</p>`))(spec.summary);
+  return thermal ? `<div class="diktat-thermal-scene">${content}</div>` : content;
 }
 
 function renderInitialKinematics(input: unknown) {

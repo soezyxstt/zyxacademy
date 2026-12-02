@@ -33,6 +33,20 @@ test("lookup binds import and checksum, validates source bytes and derives retry
   expect(first.bundleId).not.toBe((await loadIdeaDraftContext({ ...h.input, principal: { ...h.input.principal, actorId: "another" } }, h.ports)).bundleId);
 });
 
+test.each(["chapter", "course", "shared"] as const)("draft creation accepts a validated or published %s Source Pack bound to the chapter run", async scope => {
+  const h = harness();
+  if (scope !== "chapter") delete h.stored.validationReport.chapterId;
+  if (scope === "shared") {
+    h.stored.courseId = null;
+    delete h.stored.validationReport.courseId;
+  }
+  for (const status of ["validated", "published"]) {
+    h.stored.status = status;
+    const context = await loadIdeaDraftContext(h.input, h.ports);
+    expect(context).toMatchObject({ courseId: "course", chapterId: "chapter", sourcePack: h.sourcePack });
+  }
+});
+
 test.each(["course", "chapter", "status", "valid", "quality", "import", "checksum", "pack", "reportChecksum", "reportPack"])("invalid %s binding rejects before private source download", async kind => {
   const h = harness();
   if (kind === "course") h.stored.validationReport.courseId = "foreign";

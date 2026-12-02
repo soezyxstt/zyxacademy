@@ -1,7 +1,7 @@
 import { isV5Learning, validInvestigation } from "@/lib/materials/article-v5";
 import { examProductScopeSchema, readExamProductScope } from "@/lib/materials/exam-product-scope";
 import { articlePartsSchema, collectArticleVisualIds, materializeArticleParts, validateArticlePartReferences } from "@/lib/materials/article-parts";
-import { authoredDiktatUnitsSchema, materializeAuthoredDiktat, prepareAuthoredDiktatVisuals, validateAuthoredDiktat } from "@/lib/materials/diktat-v4";
+import { authoredDiktatUnitsSchema, DiktatVisualReferenceError, materializeAuthoredDiktat, prepareAuthoredDiktatVisuals, validateAuthoredDiktat } from "@/lib/materials/diktat-v4";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { BundleValidationError, parseSchema, parseStrictJson, sha256Bytes } from "@/lib/bundle/validator";
@@ -292,7 +292,7 @@ function matchesLegacyProductBundleChecksum(manifest: ProductBundleManifest, fil
   return checksum === manifest.bundleChecksum;
 }
 
-export function parseProductBundle(input: SecureZipArchive | ProductBundleFiles): ProductBundleValidation {
+export function parseProductBundle(input: SecureZipArchive | ProductBundleFiles, options: { allowHistoricalRenderer?: boolean } = {}): ProductBundleValidation {
   try {
     const files = "files" in input && input.files instanceof Map ? input.files : input instanceof Map ? input : new Map<string, Uint8Array>();
     const manifestBytes = files.get("manifest.json");
@@ -692,8 +692,18 @@ export function parseProductBundle(input: SecureZipArchive | ProductBundleFiles)
       const sourceArticle = products.find((candidate): candidate is Extract<ProductEntity, { productType: "article" }> => candidate.productType === "article" && candidate.id === product.sourceArticleId && candidate.version === product.sourceArticleVersion);
       if (v4Pilot) {
         if (lineageCount && !sourceArticle) return { success: false, issues: [issue("DIKTAT_SOURCE_ARTICLE_REQUIRED", "V4 Diktat requires its source Article in the same bundle")] };
-        if (product.units) product.units = prepareAuthoredDiktatVisuals(product.units, sourceArticle?.visuals ?? product.visuals ?? []);
-        const errors = validateAuthoredDiktat(sourceArticle, product);
+        if (product.units) {
+          try {
+            product.units = prepareAuthoredDiktatVisuals(product.units, sourceArticle?.visuals ?? product.visuals ?? [], options);
+          } catch (error) {
+            if (!(error instanceof DiktatVisualReferenceError)) throw error;
+            const missing = error.code === "DIKTAT_VISUAL_SOURCE_MISSING";
+            const path = `${declared.get("products")!.path}[${products.indexOf(product)}].units[${error.unitIndex}].parts[${error.partIndex}].${missing ? "visualId" : "staticSnapshot"}`;
+            const message = missing ? "This Diktat visual reference is absent from its visual registry." : "This Diktat print pin does not match the referenced visual, initial state, or renderer.";
+            return { success: false, issues: [issue(error.code, message, path)] };
+          }
+        }
+        const errors = validateAuthoredDiktat(sourceArticle, product, options);
         if (errors.length) return { success: false, issues: errors.map((code) => issue(code, `V4 Diktat ${product.id} fails structural coverage`)) };
         if (product.contentMarkdown !== materializeAuthoredDiktat(product.units!)) return { success: false, issues: [issue("DIKTAT_CONTENT_MISMATCH", "V4 Diktat Markdown must match its authored units")] };
       } else if (product.units) return { success: false, issues: [issue("DIKTAT_UNITS_REQUIRE_V4", "Authored Diktat units require Product Bundle V4")] };

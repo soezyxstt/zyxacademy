@@ -159,8 +159,10 @@ test("unchanged derived content needs explicit reviewer scope and exact bounded 
   const empty = harness();
   expect(data(await empty.call("patch_revision", { ...input(), operations: [] })).error).toBe("REVISION_INPUT_INVALID");
   expect(empty.calls).toHaveLength(0);
-  expect(data(await empty.call("patch_revision", { kind: "idea", bootstrapToken: bootstrap("idea"), importId: "idea", expectedRevision: hash, operations: [], derivedContentReviews: [review] })).error).toBe("REVISION_DERIVED_REVIEW_TARGET_INVALID");
-  expect(empty.calls).toHaveLength(0);
+  const wrong = harness();
+  const ideaReview = await wrong.call("patch_revision", { kind: "idea", bootstrapToken: bootstrap("idea"), importId: "idea", expectedRevision: hash, operations: [], derivedContentReviews: [review] });
+  expect(ideaReview).toMatchObject({ isError: true, structuredContent: { ok: false, error: "REVISION_DERIVED_REVIEW_TARGET_INVALID" } });
+  expect(wrong.calls).toHaveLength(0);
 });
 
 test("print-proof refresh is an explicit stage action without a content patch or caller versions", async () => {
@@ -178,7 +180,8 @@ test("print-proof refresh is an explicit stage action without a content patch or
     expect(denied.calls).toHaveLength(0);
   }
   const wrong = harness();
-  expect(data(await wrong.call("patch_revision", { kind: "idea", importId: "idea", expectedRevision: hash, bootstrapToken: bootstrap("idea"), operations: [], refreshPrintEvidence: true })).error).toBe("REVISION_PRINT_REFRESH_V4_REQUIRED");
+  const ideaRefresh = await wrong.call("patch_revision", { kind: "idea", importId: "idea", expectedRevision: hash, bootstrapToken: bootstrap("idea"), operations: [], refreshPrintEvidence: true });
+  expect(ideaRefresh).toMatchObject({ isError: true, structuredContent: { ok: false, error: "REVISION_PRINT_REFRESH_V4_REQUIRED" } });
   expect(wrong.calls).toHaveLength(0);
 });
 
