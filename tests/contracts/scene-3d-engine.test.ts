@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
-import { scene3dSpecSchema, parseSafeLearningUiSpec } from "@/lib/assessment-ui-sdk/validated-spec";
+import { scene3dSpecSchema, parseSafeLearningUiSpec, type Scene3dSpec } from "@/lib/assessment-ui-sdk/validated-spec";
 import { buildSceneFrame, effectiveScenePlane, revolutionPoint } from "@/lib/assessment-ui-sdk/scene-3d-geometry";
 import { buildCollisionTimeline, sampleCollision } from "@/lib/assessment-ui-sdk/scene-3d-collision";
 import { defaultSceneParameters, kineticEnergy, resolveScene, revolutionSlices, sceneNumber } from "@/lib/assessment-ui-sdk/scene-3d-model";
@@ -59,11 +59,12 @@ const initial = (input: unknown) => {
 
 describe("shared 3D scene contract", () => {
   test("retains legacy scenes and adds automatic flat views without mutating stored data", () => {
-    for (const legacy of [
+    const legacyScenes: Scene3dSpec[] = [
       { summary: "Vektor", points: [{ position: [0, 0, 0] }], vectors: [{ from: [0, 0, 0], to: [1, 1, 1] }] },
       { summary: "Benda", objects: [{ type: "box", center: [0, 0, 0], size: [2, 2, 2] }, { type: "cylinder", center: [1, 1, 1], radius: 1, height: 2 }] },
       { summary: "Kurva lama memakai t", revolution: { axis: "x", method: "washer", range: [1, 2], fn: "t + 1", innerFn: "t" } },
-    ]) {
+    ];
+    for (const legacy of legacyScenes) {
       const { spec, parameters, model, time } = initial(legacy);
       expect(spec).toEqual(legacy);
       expect(parseSafeLearningUiSpec(sceneUi(legacy))?.blocks[0]).toMatchObject({ spec: legacy });
@@ -72,7 +73,20 @@ describe("shared 3D scene contract", () => {
       expect(buildSceneFrame(spec, model, parameters, time, { view: "2d", plane }).marks.length).toBeGreaterThan(0);
     }
     expect(parseLegacyScene3d({ type: "solid_of_revolution", formula: "y = sqrt(x)", domain: [0, 4] })?.objects?.[0]).toMatchObject({ fn: "sqrt(x)" });
-    expect(parseLegacyScene3d({ vectors: [{ origin: [0, 0, 0], direction: { x: 0, y: 0, z: 2 } }] })?.segments?.[0].to).toEqual([0, 0, 2]);
+    expect(parseLegacyScene3d({ vectors: [{ origin: [0, 0, 0], direction: { x: 0, y: 0, z: 2 } }] })?.vectors?.[0].to).toEqual([0, 0, 2]);
+  });
+
+  test("repairs legacy aliases while preserving the independent vector and segment limits", () => {
+    const parsed = parseLegacyScene3d({
+      description: "Vektor dan garis",
+      vectors: Array.from({ length: 24 }, (_, i) => ({ origin: [i, 0, 0], direction: [i, 1, 0] })),
+      segments: Array.from({ length: 25 }, (_, i) => ({ start: [i, 0, 0], end: [i, 0, 1], arrow: i === 0 })),
+    });
+    expect(parsed?.vectors).toHaveLength(24);
+    expect(parsed?.segments).toHaveLength(25);
+    const { model } = initial(parsed);
+    expect(model.lines.slice(0, 24).every(line => line.arrow)).toBe(true);
+    expect(model.lines.slice(24).filter(line => line.arrow)).toHaveLength(1);
   });
 
   test("passes all new models through shared tools and advertises them in JSON Schema", () => {
@@ -110,6 +124,21 @@ describe("shared 3D scene contract", () => {
     expect(() => sceneNumber("1/a", { a: 0 })).toThrow();
   });
 
+  test("validates every thermal expression, including coefficients unused by the current mode", () => {
+    const field = { ...heat.thermalFields[0], coefficient: "k + 1", emissivity: "k / 8" };
+    const withField = (overrides: Partial<NonNullable<Scene3dSpec["thermalFields"]>[number]>) => ({
+      ...heat, thermalFields: [{ ...field, ...overrides }],
+    });
+    expect(initial(withField({})).model.thermalFields[0].rate).toBe(100);
+    for (const key of ["conductivity", "coefficient", "emissivity", "area", "hot", "cold", "thickness"] as const) {
+      expect(scene3dSpecSchema.safeParse(withField({ [key]: "missing" })).success).toBe(false);
+    }
+    expect(scene3dSpecSchema.safeParse(withField({ emissivity: "k" })).success).toBe(false);
+    expect(scene3dSpecSchema.safeParse(withField({ coefficient: "-k" })).success).toBe(false);
+    expect(scene3dSpecSchema.safeParse(withField({ mode: "radiation", conductivity: "-k" })).success).toBe(false);
+    expect(parseSafeLearningUiSpec(sceneUi(withField({ emissivity: "missing" })))).toBeNull();
+  });
+
   test("keeps invalid live combinations out of SVG and retains independent primitives", () => {
     const { spec, parameters, time } = initial({
       summary: "Parameter yang dapat membatalkan satu bola.",
@@ -122,6 +151,29 @@ describe("shared 3D scene contract", () => {
     expect(model.errors[0].path).toEqual(["spheres", 0]);
     expect(model.spheres).toHaveLength(0);
     expect(buildSceneFrame(spec, model, changed, time, { view: "2d" }).marks).toHaveLength(1);
+  });
+
+  test("keeps the profile usable when a slider change hits a singular slice boundary", () => {
+    const { spec, parameters, time } = initial({
+      summary: "Profil dengan batas potongan yang dapat menjadi singular.",
+      parameters: [slider("a", 4, 1, 4)],
+      revolution: { axis: "x", method: "disk", fn: "1/(3*x-a)", range: [0, 1], slices: 3 },
+      points: [{ position: [0, 2, 0] }],
+    });
+    const profileAt = (a: number) => {
+      const values = { ...parameters, a };
+      const model = resolveScene(spec, values, time);
+      expect(model.errors).toEqual([]);
+      return buildSceneFrame(spec, model, values, time, { view: "2d", plane: "profile" });
+    };
+    const valid = profileAt(4);
+    expect(valid.invalidProfile).toBe(false);
+    expect(valid.marks.some(mark => mark.kind === "face")).toBe(true);
+    const singular = profileAt(1);
+    expect(singular.invalidPartition).toBe(false);
+    expect(singular.invalidProfile).toBe(true);
+    expect(singular.marks.map(mark => mark.kind)).toEqual(["ball"]);
+    expect(profileAt(4)).toEqual(valid);
   });
 });
 
@@ -155,6 +207,23 @@ describe("shared geometry and simulations", () => {
     expect(profile.marks.some(mark => mark.kind === "line" && mark.points.some(point => point[1] === -1))).toBe(true);
   });
 
+  test("signed shell endpoints span the axis in every view, and axial volume includes negative heights", () => {
+    for (const [fn, innerFn, lower, upper] of [["2", "-1", -1, 2], ["-4", "-1", -4, -1], ["-2", undefined, -2, 0]] as const) {
+      const { spec, parameters, model, time } = initial({
+        summary: "Kulit tabung dengan dua batas aksial.",
+        revolution: { axis: "y", method: "shell", innerFn, fn, range: [-1, 1], slices: 4 },
+      });
+      expect(revolutionSlices(model.revolutions[0])[0]).toMatchObject({ inner: lower, outer: upper });
+      for (const options of [{ view: "2d" }, { view: "3d", display: "smooth" }, { view: "3d", display: "sliced" }] as const) {
+        const frame = buildSceneFrame(spec, model, parameters, time, options);
+        const vertices = frame.marks.flatMap(mark => mark.kind === "face" ? mark.points : []);
+        expect(Math.min(...vertices.map(point => point[1]))).toBe(lower);
+        expect(Math.max(...vertices.map(point => point[1]))).toBe(upper);
+        expect(frame.readouts[0].value).toBeCloseTo((upper - lower) * Math.PI, 12);
+      }
+    }
+  });
+
   test("time animates thermal arrows and position without changing steady-state heat rate", () => {
     const { spec, parameters, model } = initial(heat);
     expect(model.thermalFields[0]).toMatchObject({ flux: 200, rate: 100 });
@@ -165,6 +234,12 @@ describe("shared geometry and simulations", () => {
     const profile = buildSceneFrame(spec, model, parameters, 2, { view: "2d" });
     expect(profile.axes).toEqual(["Posisi", "Suhu (K)", "z"]);
     expect(profile.readouts.find(item => item.label === "Laju setengah luas")?.value).toBe(50);
+    const labels = projectScene(profile, "2d", "profile", true).labels;
+    const cold = labels.find(label => label.label === "273 K")!;
+    const thickness = labels.find(label => label.label === "2 m")!;
+    const position = labels.find(label => label.label === "Posisi")!;
+    expect(cold.y + 24).toBeLessThan(position.y);
+    expect(position.y + 16).toBeLessThan(thickness.y);
     const convection = initial({ summary: "Konveksi", thermalFields: [{ mode: "convection", hot: 40, cold: 20, temperatureUnit: "°C", coefficient: 5, area: 2, thickness: 1 }] });
     expect(convection.model.thermalFields[0].rate).toBe(200);
     const radiation = initial({ summary: "Radiasi", thermalFields: [{ mode: "radiation", hot: 100, cold: 25, temperatureUnit: "°C", emissivity: 0.5, thickness: 1 }] });
@@ -199,6 +274,22 @@ describe("shared geometry and simulations", () => {
     const timeline = buildCollisionTimeline(start, 1, 1);
     expect(timeline.events).toHaveLength(3);
     expect(sampleCollision(timeline, 1).bodies.map(body => body.velocity[0])).toEqual([0, 0, 100]);
+  });
+
+  test("resolves tiny sphere impacts across a long distance without treating near misses as contacts", () => {
+    const { model } = initial({
+      summary: "Tumbukan dua bola kecil.",
+      collision: { restitution: 1, bodies: [
+        { position: [0, 0, 0], velocity: [1e6, 0, 0], mass: 1, radius: 0.001 },
+        { position: [1e6, 0, 0], velocity: [0, 0, 0], mass: 1, radius: 0.001 },
+      ] },
+    });
+    const [a, b] = model.collision!.bodies;
+    const timeline = buildCollisionTimeline([a, b], 1, 2);
+    expect(timeline.events).toHaveLength(2);
+    expect(timeline.events[1].time).toBeCloseTo((1e6 - 0.002) / 1e6, 15);
+    expect(sampleCollision(timeline, 2).bodies.map(body => body.velocity)).toEqual([[0, 0, 0], [1e6, 0, 0]]);
+    expect(buildCollisionTimeline([a, { ...b, position: [1e6, 0.003, 0] }], 1, 2).events).toHaveLength(1);
   });
 
   test("an animated sphere moves within a stable viewport and keeps its parametric trail", () => {
@@ -242,6 +333,20 @@ describe("Diktat static scene", () => {
       for (const fragment of ["<svg", 'role="img"', "Nilai awal", ...expected]) expect(html).toContain(fragment);
       expect(html).not.toMatch(/NaN|Infinity|<input|<button|<script|https?:\/\/[^"]+(?:\.js|\.png)/);
       expect(renderLearningUiStatic(sceneUi(spec), { renderCanvas: () => "" })).toContain(html);
+    }
+  });
+
+  test("supplements a starting heat profile with authored points, vectors and segments in print", () => {
+    const spec = { ...heat, defaultView: "2d", showAxes: false };
+    for (const geometry of [
+      { points: [{ position: [0, 1.5, 0], label: "Sensor batang" }] },
+      { vectors: [{ from: [0, 0, 0], to: [1.5, 1.5, 0], label: "Arah acuan" }] },
+      { segments: [{ from: [0, 0, 0], to: [-1.5, 1.5, 0], label: "Batas bahan" }] },
+    ]) {
+      const figures = renderLearningUiScene3d({ ...spec, ...geometry }).match(/<svg\b.*?<\/svg>/gs) ?? [];
+      expect(figures).toHaveLength(2);
+      expect(figures[0]).toContain("273 K");
+      expect(figures[1]).toContain(Object.values(geometry)[0][0].label);
     }
   });
 

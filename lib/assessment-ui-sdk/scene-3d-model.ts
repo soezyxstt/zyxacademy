@@ -93,7 +93,7 @@ function revolutionVolume(rev: Revolution, partition: ReturnType<typeof revoluti
   for (let i = 1; i < edges.length; i++) {
     const a = edges[i - 1], b = edges[i];
     const heights = shells.filter(shell => shell.low <= a && shell.high >= b).sort((a, b) => a.inner - b.inner);
-    let top = 0, coveredHeight = 0;
+    let top = -Infinity, coveredHeight = 0;
     for (const shell of heights) {
       coveredHeight += Math.max(0, shell.outer - Math.max(top, shell.inner));
       top = Math.max(top, shell.outer);
@@ -153,7 +153,7 @@ export function resolveScene(spec: Scene3dSpec, parameters: Scope, time: number,
     requireValue(zero ? result >= 0 : result > 0, "Dimensions must be positive (zero is allowed for a top radius)");
     return result;
   };
-  const vector = ([x, y, z]: [Scalar, Scalar, Scalar], at = scope): Vec3 =>
+  const vector = ([x, y, z]: [Scalar, Scalar, Scalar], at: Scope = scope): Vec3 =>
     [sceneNumber(x, at), sceneNumber(y, at), sceneNumber(z, at)];
   const bounds = ([from, to]: [Scalar, Scalar]): Range => {
     const a = value(from), b = value(to);
@@ -180,10 +180,13 @@ export function resolveScene(spec: Scene3dSpec, parameters: Scope, time: number,
         // Legacy revolution expressions use t for the curve coordinate.
         const variables = { ...scope, x: u, y: u, t: spec.animation ? time : u };
         const outer = sceneNumber(raw.fn, variables);
-        const inner = Math.abs(raw.innerFn ? sceneNumber(raw.innerFn, variables) : 0);
-        requireValue((!raw.diskTeaching || outer >= 0) && inner <= Math.abs(outer),
+        const inner = raw.innerFn ? sceneNumber(raw.innerFn, variables) : 0;
+        if (raw.method === "shell") {
+          return [Math.min(inner, outer), Math.max(inner, outer)];
+        }
+        requireValue((!raw.diskTeaching || outer >= 0) && Math.abs(inner) <= Math.abs(outer),
           "Revolution samples must be bounded, with the inner profile no larger than the outer profile");
-        return [inner, Math.abs(outer)];
+        return [Math.abs(inner), Math.abs(outer)];
       };
       // The same function defines every mesh, profile and partition.
       for (let i = 0; i <= 40; i++) evaluate(lerp(...range, i / 40));
@@ -247,17 +250,21 @@ export function resolveScene(spec: Scene3dSpec, parameters: Scope, time: number,
     const hot = value(item.hot), cold = value(item.cold), temperatureUnit = item.temperatureUnit ?? "K";
     const offset = temperatureUnit === "°C" ? 273.15 : 0;
     requireValue(hot + offset >= 0 && cold + offset >= 0, "Temperatures must be at or above absolute zero");
+    const conductivity = item.conductivity === undefined ? undefined : value(item.conductivity);
+    const coefficient = item.coefficient === undefined ? undefined : value(item.coefficient);
+    const emissivity = value(item.emissivity ?? 1);
+    requireValue(conductivity === undefined || conductivity >= 0, "Conductivity must be nonnegative");
+    requireValue(coefficient === undefined || coefficient >= 0, "The heat transfer coefficient must be nonnegative");
+    requireValue(emissivity >= 0 && emissivity <= 1, "Emissivity must be between zero and one");
     let flux: number;
     if (mode === "radiation") {
-      const emissivity = value(item.emissivity ?? 1);
-      requireValue(emissivity >= 0 && emissivity <= 1, "Emissivity must be between zero and one");
       flux = emissivity * 5.670374419e-8 * ((hot + offset) ** 4 - (cold + offset) ** 4);
     } else if (mode === "convection") {
-      requireValue(item.coefficient !== undefined, "Convection requires a heat transfer coefficient");
-      flux = dimension(item.coefficient!, true) * (hot - cold);
+      requireValue(coefficient !== undefined, "Convection requires a heat transfer coefficient");
+      flux = coefficient! * (hot - cold);
     } else {
-      requireValue(item.conductivity !== undefined, "Conduction requires conductivity");
-      flux = dimension(item.conductivity!, true) * (hot - cold) / thickness;
+      requireValue(conductivity !== undefined, "Conduction requires conductivity");
+      flux = conductivity! * (hot - cold) / thickness;
     }
     requireValue(Number.isFinite(flux * area), "Heat rate must be finite");
     return { ...item, mode, shape, center: vector(item.center ?? [0, 0, 0]), axis: item.axis ?? "x", thickness, area, hot, cold, temperatureUnit, flux, rate: flux * area };

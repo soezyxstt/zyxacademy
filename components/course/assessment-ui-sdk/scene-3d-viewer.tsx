@@ -379,7 +379,7 @@ function ValidSceneViewer({ spec, title }: { spec: Scene3dSpec; title?: string }
           ))}
         </dl>
       )}
-      {(model.errors.length > 0 || frame.invalidPartition || frame.limited) && (
+      {(model.errors.length > 0 || frame.invalidPartition || frame.invalidProfile || frame.limited) && (
         <p role="status" className="text-body-xs text-muted-foreground">
           {frame.limited ? "Simulasi mencapai batas jumlah tumbukan. Sesuaikan parameter untuk melanjutkan." : "Sebagian visual tidak tersedia untuk nilai ini. Ubah parameter atau waktu."}
         </p>

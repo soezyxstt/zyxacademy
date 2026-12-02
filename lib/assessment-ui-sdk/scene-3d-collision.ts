@@ -7,12 +7,15 @@ const MAX_EVENTS = 160;
 function contactTime(a: CollisionBody, b: CollisionBody): number {
   const position = sub(b.position, a.position), velocity = sub(b.velocity, a.velocity);
   const radius = a.radius + b.radius;
-  const approach = dot(position, velocity), speed = dot(velocity, velocity);
-  if (approach >= -1e-12 * radius || speed === 0) return Infinity;
-  const separation = Math.max(0, dot(position, position) - radius ** 2);
-  const discriminant = approach ** 2 - speed * separation;
-  if (discriminant <= Number.EPSILON * approach ** 2) return Infinity;
-  return separation / (-approach + Math.sqrt(discriminant));
+  const approach = dot(position, velocity), speedSquared = dot(velocity, velocity);
+  if (approach >= -1e-12 * radius || speedSquared === 0) return Infinity;
+  const closest = -approach / speedSquared;
+  const perpendicular = add(position, mul(velocity, closest));
+  const perpendicularSquared = dot(perpendicular, perpendicular), radiusSquared = radius ** 2;
+  const chordSquared = radiusSquared - perpendicularSquared;
+  // Measure grazing tolerance at contact scale, independent of the distance travelled.
+  if (chordSquared <= Number.EPSILON * Math.max(radiusSquared, perpendicularSquared)) return Infinity;
+  return Math.max(0, closest - Math.sqrt(chordSquared / speedSquared));
 }
 
 const advance = (bodies: CollisionBody[], dt: number) =>

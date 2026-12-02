@@ -104,7 +104,8 @@ function revolutionProfile(rev: Revolution, slices: ReturnType<typeof revolution
   const inner = samples.map(p => at(p.u, p.inner));
   const marks: Mark[] = [face([...outer, ...inner.toReversed()], color, 0.16), line(outer, color, { width: 2.5 }), line(inner, color, { width: 1.5 })];
   for (const [i, slice] of slices.entries()) {
-    marks.push(line([at(slice.from, 0), at(slice.from, rev.evaluate(slice.from)[1])], "muted", { opacity: 0.38, dashed: true }));
+    const [lower, upper] = rev.evaluate(slice.from);
+    marks.push(line([at(slice.from, rev.method === "shell" ? lower : 0), at(slice.from, upper)], "muted", { opacity: 0.38, dashed: true }));
     if ((i === selected || !isolated) && (i === selected || i % 2 === 0)) {
       marks.push(face([at(slice.from, slice.inner), at(slice.from, slice.outer), at(slice.to, slice.outer), at(slice.to, slice.inner)], i === selected ? "secondary" : color, i === selected ? 0.32 : 0.07, false));
     }
@@ -195,10 +196,11 @@ export function thermalProfile(field: Thermal): SceneFrame {
   ];
   if (mode === "conduction") marks.push(line(points, paint, { width: 3 }));
   points.forEach((point, i) => {
+    const labelPosition: Vec3 = i === 0 ? point : [point[0] - 0.06, point[1] + 0.04, 0];
     marks.push(ball(point, 0, paint, 1, true),
-      text(point, `${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(i ? cold : hot)} ${temperatureUnit}`, paint));
+      text(labelPosition, `${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(i ? cold : hot)} ${temperatureUnit}`, paint));
   });
-  marks.push(text([1, 0, 0], mode === "conduction" ? formatSceneValue(thickness) + " m" : "Lingkungan"));
+  marks.push(text([0.94, -0.11, 0], mode === "conduction" ? formatSceneValue(thickness) + " m" : "Lingkungan"));
   return { marks, fit: [...points, zero, [1, 0, 0]], axes: [mode === "conduction" ? "Posisi" : "Permukaan", `Suhu (${temperatureUnit})`, "z"] };
 }
 
@@ -228,6 +230,7 @@ export function buildSceneFrame(spec: Scene3dSpec, model: SceneModel, parameters
   const marks: Mark[] = [];
   const fit: Vec3[] = [];
   let axes: SceneFrame["axes"] = ["x", "y", "z"];
+  let invalidProfile = false;
   const slices = model.revolutions.map((rev, i) => {
     try {
       return revolutionSlices(rev, i === 0 ? options.sliceCount ?? rev.slices : rev.slices, i === 0 ? options.sampleRule : undefined);
@@ -244,18 +247,28 @@ export function buildSceneFrame(spec: Scene3dSpec, model: SceneModel, parameters
   if (profile && !model.revolutions.length && model.thermalFields.length) {
     const thermal = thermalProfile(model.thermalFields[options.thermalIndex ?? 0] ?? model.thermalFields[0]);
     thermal.marks.push(...model.annotations.flatMap(annotation => annotation.label ? [text(annotation.position, annotation.label, annotation.color)] : []));
-    return { ...thermal, readouts, invalidPartition, limited: timeline?.limited && seconds >= timeline.end };
+    return { ...thermal, readouts, invalidPartition, invalidProfile, limited: timeline?.limited && seconds >= timeline.end };
   }
   model.revolutions.forEach((rev, i) => {
     const partition = slices[i], selected = i === 0 && options.selectedSlice !== undefined ? clamp(options.selectedSlice - 1, 0, partition.length - 1) : -1;
     const isolated = Boolean(i === 0 && options.isolated);
-    if (profile) marks.push(...revolutionProfile(rev, partition, selected, isolated));
-    else marks.push(...revolutionMesh(rev, partition, invalidPartition ? "smooth" : options.display ?? "sliced", selected, isolated));
-    if (!profile) {
-      // Fitting stays stable when a single disk is isolated or the sample rule changes.
-      for (let j = 0; j <= 20; j++) {
-        const u = lerp(...rev.range, j / 20), outer = rev.evaluate(u)[1];
-        fit.push(...[0, Math.PI / 2, Math.PI, Math.PI * 1.5].map(angle => revolutionPoint(rev, u, outer, angle)));
+    if (profile) {
+      try {
+        marks.push(...revolutionProfile(rev, partition, selected, isolated));
+      } catch {
+        // Slice boundaries can hit a singularity between valid curve and midpoint samples.
+        invalidProfile = true;
+      }
+      return;
+    }
+    marks.push(...revolutionMesh(rev, partition, invalidPartition ? "smooth" : options.display ?? "sliced", selected, isolated));
+    // Fitting stays stable when a single slice is isolated or the sample rule changes.
+    for (let j = 0; j <= 20; j++) {
+      const u = lerp(...rev.range, j / 20);
+      const [inner, outer] = rev.evaluate(u);
+      for (const angle of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) {
+        fit.push(revolutionPoint(rev, u, outer, angle));
+        if (rev.method === "shell") fit.push(revolutionPoint(rev, u, inner, angle));
       }
     }
   });
@@ -349,5 +362,5 @@ export function buildSceneFrame(spec: Scene3dSpec, model: SceneModel, parameters
     if (annotation.label) marks.push(text(annotation.position, annotation.label, annotation.color));
   });
   return { marks, fit, axes, verticalAxis: model.surfaces.length && !model.revolutions.length ? "z" as const : undefined,
-    readouts, invalidPartition, limited: timeline?.limited && seconds >= timeline.end };
+    readouts, invalidPartition, invalidProfile, limited: timeline?.limited && seconds >= timeline.end };
 }

@@ -12,12 +12,15 @@ interface Scene3dPoint {
   color?: string;
 }
 
-interface Scene3dSegment {
+interface Scene3dVector {
   from: Vec3;
   to: Vec3;
-  arrow?: boolean;
   label?: string;
   color?: string;
+}
+
+interface Scene3dSegment extends Scene3dVector {
+  arrow?: boolean;
 }
 
 interface Scene3dBox {
@@ -60,6 +63,7 @@ interface Scene3dSurface {
 
 interface Parsed3dPrimitives {
   points: Scene3dPoint[];
+  vectors: Scene3dVector[];
   segments: Scene3dSegment[];
   boxes: Scene3dBox[];
   cylinders: Scene3dCylinder[];
@@ -164,6 +168,7 @@ function parseSurfaceSpec(rec: Record<string, unknown>): Scene3dSurface | null {
 
 function extract3dPrimitives(spec: Record<string, unknown>): Parsed3dPrimitives {
   const points: Scene3dPoint[] = [];
+  const vectors: Scene3dVector[] = [];
   const segments: Scene3dSegment[] = [];
   const boxes: Scene3dBox[] = [];
   const cylinders: Scene3dCylinder[] = [];
@@ -208,10 +213,9 @@ function extract3dPrimitives(spec: Record<string, unknown>): Parsed3dPrimitives 
     const from = parseVec3(rec.from ?? rec.origin) ?? [0, 0, 0];
     const to = parseVec3(rec.to ?? rec.end ?? rec.direction ?? rec);
     if (to) {
-      segments.push({
+      vectors.push({
         from,
         to,
-        arrow: true,
         label: typeof rec.label === "string" ? rec.label : undefined,
         color: typeof rec.color === "string" ? rec.color : undefined,
       });
@@ -293,13 +297,14 @@ function extract3dPrimitives(spec: Record<string, unknown>): Parsed3dPrimitives 
       const from = parseVec3(rec.from ?? rec.start) ?? [0, 0, 0];
       const to = parseVec3(rec.to ?? rec.end ?? rec.direction);
       if (to) {
-        segments.push({
+        const endpoints = {
           from,
           to,
-          arrow: kind === "vector" || rec.arrow === true,
           label: typeof rec.label === "string" ? rec.label : undefined,
           color: typeof rec.color === "string" ? rec.color : undefined,
-        });
+        };
+        if (kind === "vector") vectors.push(endpoints);
+        else segments.push({ ...endpoints, arrow: rec.arrow === true });
       }
     } else if (kind === "point" || kind === "sphere") {
       const position = parseVec3(rec.position ?? rec.center);
@@ -322,6 +327,7 @@ function extract3dPrimitives(spec: Record<string, unknown>): Parsed3dPrimitives 
 
   return {
     points,
+    vectors,
     segments,
     boxes,
     cylinders,
@@ -348,6 +354,7 @@ export function parseLegacyScene3d(spec: Record<string, unknown>): Scene3dSpec |
   const legacy = extract3dPrimitives(spec);
   const candidate = scene3dSpecSchema.safeParse({
     points: legacy.points.map(annotation),
+    vectors: legacy.vectors.map(annotation),
     segments: legacy.segments.map(annotation),
     objects: [
       ...legacy.boxes.map(item => ({ ...annotation(item), type: "box" })),

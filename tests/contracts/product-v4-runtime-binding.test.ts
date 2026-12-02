@@ -52,7 +52,7 @@ const learningUiRenderRuntimeFiles = [
   "lib/assessment-ui-sdk/scene-3d-collision.ts", "lib/assessment-ui-sdk/scene-3d-geometry.ts", "lib/assessment-ui-sdk/scene-3d-projection.ts",
   "components/course/product-learning-ui-visual.tsx", "components/course/assessment-ui-sdk/scene-3d-viewer.tsx",
   "components/course/assessment-ui-sdk/disk-partition-lesson.tsx", "components/course/assessment-ui-sdk/legacy-scene-3d.ts",
-  "components/ui-sdk/button.tsx", "components/ui-sdk/tooltip.tsx",
+  "components/ui/checkbox.tsx", "components/ui-sdk/button.tsx", "components/ui-sdk/tooltip.tsx",
 ] as const;
 const learningUiPackageManifests = ["node_modules/@ui-sdk/core/package.json", "node_modules/@ui-sdk/react/package.json", "node_modules/@json-render/core/package.json", "node_modules/@json-render/react/package.json", "node_modules/planck/package.json", "node_modules/recharts/package.json"] as const;
 

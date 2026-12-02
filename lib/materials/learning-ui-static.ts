@@ -87,18 +87,20 @@ export function renderLearningUiScene3d(input: unknown): string {
   const rev = model.revolutions[0];
   const selectedSlice = rev?.diskTeaching ? getDiskTeachingInitialSlice(rev.slices, rev.diskTeaching) : 1;
   const frame = buildSceneFrame(spec, model, parameters, time, { view, plane, selectedSlice });
-  if (model.errors.length || frame.invalidPartition) throw new Error("LEARNING_UI_PRINT_DOMAIN_INVALID");
+  if (model.errors.length || frame.invalidPartition || frame.invalidProfile) throw new Error("LEARNING_UI_PRINT_DOMAIN_INVALID");
   const project = (picture: SceneFrame, pictureView = view, picturePlane = plane) =>
     renderSceneFigure(projectScene(picture, pictureView, picturePlane, spec.showAxes !== false), spec.summary);
   const disk = rev?.diskTeaching ? renderDiskTeaching(rev) : "";
   const diskOnly = disk && !model.points.length && !model.lines.length && !model.boxes.length && !model.cylinders.length &&
     !model.surfaces.length && !model.spheres.length && !model.bonds.length && !model.thermalFields.length && !model.collision && !model.annotations.length;
+  const thermalProfileOnly = view === "2d" && plane === "profile" && !model.revolutions.length && model.thermalFields.length > 0;
   const profileOmitsGeometry = view === "2d" && plane === "profile" && Boolean(model.spheres.length || model.bonds.length ||
-    model.surfaces.length || model.boxes.length || model.cylinders.length || model.collision);
+    model.surfaces.length || model.boxes.length || model.cylinders.length || model.collision ||
+    (thermalProfileOnly && (model.points.length || model.lines.length)));
   const supplemental = profileOmitsGeometry ? project(buildSceneFrame(spec, model, parameters, time, { view: "3d", selectedSlice }), "3d") : "";
   const figure = diskOnly ? disk : project(frame) + supplemental + disk;
   const heatProfiles = model.thermalFields.flatMap((field, index) => {
-    if (index === 0 && view === "2d" && plane === "profile" && !model.revolutions.length) return [];
+    if (index === 0 && thermalProfileOnly) return [];
     const profile = thermalProfile(field);
     return [`<p>${prose(field.label ?? `Profil suhu${model.thermalFields.length > 1 ? " " + (index + 1) : ""}`)}</p>` +
       renderSceneFigure(projectScene(profile, "2d", "profile", spec.showAxes !== false), field.label ?? "Profil suhu")];
