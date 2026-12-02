@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { DISK_SAMPLE_RULES } from "./revolution-disk-teaching";
+import { scene3dSpecSchema } from "./scene-3d-schema";
+export { diskTeachingOptionsSchema, scene3dSpecSchema, type Scene3dSpec } from "./scene-3d-schema";
 import { CanvasSpecSchema } from "@/lib/zyra/canvas/contracts";
-import { compileSafeExpression } from "@/lib/zyra/canvas/expression";
 import { validateCanvasSpec } from "@/lib/zyra/canvas/validator";
 import { inspectPayloadSecurity } from "@/lib/materials/visual-payload-security";
 import { barAttachmentDamperSchema, barAttachmentSpringSchema, kinematicsBodySchema, kinematicsJointSchema, kinematicsSimSpecSchema, staticsLoadSchema, staticsSupportSchema, staticsSimSpecSchema, thermoProcessSchema, thermoStatePointSchema, thermoSimSpecSchema, vibrationSimSpecSchema } from "./engineering-sim-schema";
@@ -9,78 +9,6 @@ import { parseAssessmentUiSpec, type AssessmentUiBlock, type AssessmentUiSpec, t
 
 const label = z.string().trim().min(1).max(400);
 const coordinate = z.number().finite().min(-1e6).max(1e6);
-const vec3 = z.tuple([coordinate, coordinate, coordinate]);
-const range = z.tuple([coordinate, coordinate]).refine(([a, b]) => a < b, "Range must increase");
-const color = z.enum(["primary", "secondary", "success", "warning", "error", "muted"]).optional();
-const annotation = { label: label.optional(), color };
-const expression = (variables: string[]) => z.string().min(1).max(180).refine((value) => {
-  try { compileSafeExpression(value, { variables }); return true; } catch { return false; }
-}, "Use safe arithmetic and declared variables only");
-export const diskTeachingOptionsSchema = z.object({
-  sampleRule: z.enum(DISK_SAMPLE_RULES),
-  activeSlice: z.number().int().min(1).max(24),
-}).strict();
-
-const revolution = z.object({
-  fn: expression(["x", "y", "t"]), innerFn: expression(["x", "y", "t"]).optional(),
-  range, axis: z.enum(["x", "y"]), method: z.enum(["disk", "washer", "shell"]),
-  slices: z.number().int().min(3).max(24).optional(),
-  diskTeaching: diskTeachingOptionsSchema.optional(), ...annotation,
-}).strict().superRefine((value, ctx) => {
-  if (value.diskTeaching && (value.method !== "disk" || value.axis !== "x" || value.innerFn || value.diskTeaching.activeSlice > (value.slices ?? 8))) {
-    ctx.addIssue({ code: "custom", path: ["diskTeaching"], message: "Disk teaching requires one hollow-free disk about x and an active slice inside the initial partition" });
-  }
-  try {
-    const outer = compileSafeExpression(value.fn, { variables: ["x", "y", "t"] });
-    const inner = value.innerFn ? compileSafeExpression(value.innerFn, { variables: ["x", "y", "t"] }) : null;
-    // Match the profile and all supported slider partitions, including slice midpoints.
-    for (const partitions of [40, ...Array.from({ length: 22 }, (_, index) => index + 3)]) {
-      for (let i = 0; i <= partitions * 2; i++) {
-        const t = value.range[0] + (value.range[1] - value.range[0]) * i / (partitions * 2);
-        const scope = { x: t, y: t, t };
-        const rawRadius = outer.evaluate(scope);
-        const radius = Math.abs(rawRadius);
-        if (value.diskTeaching && rawRadius < 0) throw new Error("Disk teaching needs a nonnegative generating profile");
-        const innerRadius = Math.abs(inner?.evaluate(scope) ?? 0);
-        if (!Number.isFinite(radius) || !Number.isFinite(innerRadius) || radius > 1e6 || innerRadius > radius) throw new Error("Unbounded radius");
-      }
-    }
-  } catch { ctx.addIssue({ code: "custom", message: "Revolution radii must stay finite and bounded, with inner radius no larger than outer radius" }); }
-});
-const surface = z.object({
-  fn: expression(["x", "y"]), xRange: range, yRange: range,
-  steps: z.number().int().min(4).max(18).optional(), ...annotation,
-}).strict().superRefine((value, ctx) => {
-  try {
-    const fn = compileSafeExpression(value.fn, { variables: ["x", "y"] });
-    const steps = value.steps ?? 10;
-    for (let i = 0; i <= steps; i++) for (let j = 0; j <= steps; j++) {
-      const result = fn.evaluate({ x: value.xRange[0] + (value.xRange[1] - value.xRange[0]) * i / steps, y: value.yRange[0] + (value.yRange[1] - value.yRange[0]) * j / steps });
-      if (!Number.isFinite(result) || Math.abs(result) > 1e6) throw new Error("Unbounded surface");
-    }
-  } catch { ctx.addIssue({ code: "custom", message: "Surface samples must stay finite and bounded across the authored domain" }); }
-});
-const segment = z.object({ from: vec3, to: vec3, arrow: z.boolean().optional(), ...annotation }).strict();
-export const scene3dSpecSchema = z.object({
-  points: z.array(z.object({ position: vec3, ...annotation }).strict()).max(32).optional(),
-  vectors: z.array(z.object({ from: vec3, to: vec3, ...annotation }).strict()).max(24).optional(),
-  segments: z.array(segment).max(48).optional(),
-  objects: z.array(z.discriminatedUnion("type", [
-    z.object({ type: z.literal("box"), center: vec3, size: z.tuple([coordinate.positive(), coordinate.positive(), coordinate.positive()]), ...annotation }).strict(),
-    z.object({ type: z.literal("cylinder"), center: vec3, radius: coordinate.positive(), topRadius: coordinate.nonnegative().optional(), height: coordinate.positive(), axis: z.enum(["x", "y", "z"]).optional(), ...annotation }).strict(),
-    revolution.safeExtend({ type: z.literal("revolution") }),
-    surface.safeExtend({ type: z.literal("surface") }),
-  ])).max(12).optional(),
-  revolution: revolution.optional(), surface: surface.optional(), showAxes: z.boolean().optional(),
-  summary: label,
-}).strict().superRefine((value, ctx) => {
-  if (value.objects?.some(object => object.type === "revolution" && object.diskTeaching) ||
-      (value.revolution?.diskTeaching && value.objects?.some(object => object.type === "revolution"))) {
-    ctx.addIssue({ code: "custom", path: ["revolution", "diskTeaching"], message: "Disk teaching applies to a single top-level revolution" });
-  }
-}).refine((value) => Boolean(value.points?.length || value.vectors?.length || value.segments?.length || value.objects?.length || value.revolution || value.surface), "At least one 3D primitive is required");
-export type Scene3dSpec = z.infer<typeof scene3dSpecSchema>;
-
 const chartSpecSchema = z.object({
   chartType: z.enum(["bar", "line", "area", "scatter", "pie"]),
   xLabel: label.optional(), yLabel: label.optional(),

@@ -17,12 +17,18 @@ function hasStyledFunctionPlotBlock(block: AssessmentUiBlock): boolean {
   }
   return false;
 }
+function hasScene3d(block: AssessmentUiBlock): boolean {
+  if (block.type === "scene_3d") return true;
+  if (block.type === "collapsible") return block.blocks.some(hasScene3d);
+  return block.type === "steps" && block.steps.some(step => step.blocks.some(hasScene3d));
+}
 export function buildDiktatVisualSnapshot(input: VisualSpec) {
   const visual = visualSpecSchema.parse(input);
   if (visual.kind === "learning_ui") {
     const ui = parseSafeLearningUiSpec(visual.ui);
     if (!ui) throw new Error("LEARNING_UI_PRINT_SPEC_INVALID");
-    const rendererVersion = ui.blocks.some(hasStyledFunctionPlotBlock) ? "zyx-learning-ui-static-v2" : "zyx-learning-ui-static-v1";
+    const rendererVersion = ui.blocks.some(hasScene3d) ? "zyx-learning-ui-static-v3"
+      : ui.blocks.some(hasStyledFunctionPlotBlock) ? "zyx-learning-ui-static-v2" : "zyx-learning-ui-static-v1";
     return { rendererVersion, visualHash: digest(visual), stateHash: digest({ ui, playback: "initial", disclosures: "expanded" }) };
   }
   const state = visual.kind === "epsilon_delta_graph" ? { epsilon: visual.defaultEpsilon, probe: visual.limitPoint }

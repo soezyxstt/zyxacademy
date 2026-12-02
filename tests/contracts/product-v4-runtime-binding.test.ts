@@ -43,8 +43,17 @@ const articleReadingPackageManifests = [
   "node_modules/@tanstack/react-query/package.json", "node_modules/@tanstack/query-core/package.json",
 ] as const;
 const markdownValidationRuntimeFiles = ["lib/markdown-compiler.ts", "lib/ast-validator.ts"] as const;
-const learningUiValidationRuntimeFiles = ["lib/assessment-ui-sdk/schema.ts", "lib/assessment-ui-sdk/validated-spec.ts", "lib/assessment-ui-sdk/engineering-sim-schema.ts"] as const;
-const learningUiRenderRuntimeFiles = ["lib/materials/learning-ui-static.ts", "lib/assessment-ui-sdk/kinematics-physics.ts", "lib/assessment-ui-sdk/statics-thermo-solver.ts", "components/course/product-learning-ui-visual.tsx", "components/course/assessment-ui-sdk/scene-3d-viewer.tsx", "components/ui-sdk/button.tsx", "components/ui-sdk/tooltip.tsx"] as const;
+const learningUiValidationRuntimeFiles = [
+  "lib/assessment-ui-sdk/schema.ts", "lib/assessment-ui-sdk/validated-spec.ts", "lib/assessment-ui-sdk/engineering-sim-schema.ts",
+  "lib/assessment-ui-sdk/scene-3d-schema.ts", "lib/assessment-ui-sdk/scene-3d-model.ts", "lib/assessment-ui-sdk/revolution-disk-teaching.ts",
+] as const;
+const learningUiRenderRuntimeFiles = [
+  "lib/materials/learning-ui-static.ts", "lib/assessment-ui-sdk/kinematics-physics.ts", "lib/assessment-ui-sdk/statics-thermo-solver.ts",
+  "lib/assessment-ui-sdk/scene-3d-collision.ts", "lib/assessment-ui-sdk/scene-3d-geometry.ts", "lib/assessment-ui-sdk/scene-3d-projection.ts",
+  "components/course/product-learning-ui-visual.tsx", "components/course/assessment-ui-sdk/scene-3d-viewer.tsx",
+  "components/course/assessment-ui-sdk/disk-partition-lesson.tsx", "components/course/assessment-ui-sdk/legacy-scene-3d.ts",
+  "components/ui/checkbox.tsx", "components/ui-sdk/button.tsx", "components/ui-sdk/tooltip.tsx",
+] as const;
 const learningUiPackageManifests = ["node_modules/@ui-sdk/core/package.json", "node_modules/@ui-sdk/react/package.json", "node_modules/@json-render/core/package.json", "node_modules/@json-render/react/package.json", "node_modules/planck/package.json", "node_modules/recharts/package.json"] as const;
 
 test("extracted article and query runtime dependencies remain in scoped V4 API source traces without bloating all API routes", async () => {

@@ -1,6 +1,7 @@
 import { defineCatalog, type Spec } from "@json-render/core";
 import { schema } from "@json-render/react/schema";
 import { z } from "zod";
+import { scene3dSpecSchema } from "./scene-3d-schema";
 import {
   ASSESSMENT_UI_CALLOUT_TONES,
   ASSESSMENT_UI_COLLAPSIBLE_VARIANTS,
@@ -110,10 +111,10 @@ export const assessmentJsonRenderCatalog = (defineCatalog as (
         blockId: z.string().optional(),
         title: z.string().optional(),
         caption: z.string().optional(),
-        spec: recordSpecSchema,
+        spec: z.union([scene3dSpecSchema, recordSpecSchema]),
       }),
       slots: [],
-      description: "Interactive 3D scene or geometric projection viewer.",
+      description: "Interactive 3D scene with linked 2D views, parameters, animation and computed readouts.",
     },
     InteractiveVisual: {
       props: z.object({

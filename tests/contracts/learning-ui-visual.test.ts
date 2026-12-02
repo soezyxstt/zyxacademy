@@ -118,7 +118,8 @@ describe("Persistent learning UI visuals", () => {
     const html = renderDiktatStaticVisual(LEARNING_UI_3D);
     expect(html).toContain("data-learning-ui-block=\"area-formula\"");
     expect(html).toContain("Tentukan jari-jari penampang");
-    expect(html.match(/<path /g)!.length).toBeGreaterThan(50);
+    expect(html.match(/<polygon /g)!.length).toBeGreaterThan(50);
+    expect(html).toContain("Taksiran volume");
     expect(html).not.toContain("<canvas");
     expect(html).not.toContain("NaN");
   });

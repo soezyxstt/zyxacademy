@@ -22,6 +22,18 @@ for (const [placement, section] of [["stacked Diktat", "#diktat-web"], ["disk te
 
     await svg.press("ArrowRight");
     await expect.poll(() => svg.innerHTML()).not.toBe(initial);
+    const orbited = await svg.innerHTML();
+    const count = scene.getByRole("slider", { name: "Jumlah potongan" });
+    const initialCount = await count.inputValue();
+    await scene.getByText("2D", { exact: true }).click();
+    await expect(scene.locator("[data-scene-profile]")).toBeVisible();
+    await count.press("ArrowRight");
+    await expect(count).not.toHaveValue(initialCount);
+    await scene.getByText("3D", { exact: true }).click();
+    await expect(count).not.toHaveValue(initialCount);
+    await count.press("ArrowLeft");
+    await expect(count).toHaveValue(initialCount);
+    await expect.poll(() => svg.innerHTML()).toBe(orbited);
     await reset.scrollIntoViewIfNeeded();
     const math = scene.locator("p.math-text .katex").last();
     await expect(math).toBeVisible();
