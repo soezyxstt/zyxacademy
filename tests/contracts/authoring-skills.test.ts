@@ -197,7 +197,7 @@ describe("authoring skills distribution", () => {
     expect(loadSkillCatalog(resolve("dist/skills"), "chatgpt").entries.length).toBeLessThanOrEqual(5);
   });
 
-  it("builds and serves the real local V4 skills, rejecting candidate serving in deployed environments", async () => {
+  it("builds and serves the local Product and revision skills, rejecting candidate serving in deployed environments", async () => {
     const canonicalSource = resolve("plugins/zyx-authoring-mcp");
     const candidateSource = resolve(temporary, "rendered-staging-source");
     const render = Bun.spawnSync(["python3", resolve(canonicalSource, "scripts/configure_environment.py"), "build", "--plugin-root", canonicalSource, "--environment", "staging", "--output-dir", candidateSource, "--json"], { stdout: "pipe", stderr: "pipe" });
@@ -214,7 +214,11 @@ describe("authoring skills distribution", () => {
     expect(candidate.catalogs.all.every((entry) => entry.frontmatter.name.endsWith("-stg"))).toBe(true);
     expect(candidate.catalogs.all.some((entry) => entry.frontmatter.name === "zyx-admin-operations-stg")).toBe(true);
     expect(candidate.catalogs.chatgpt[0].frontmatter.name).toBe("zyx-authoring-stg");
-    const product = loadSkillCatalog(candidateRoot, "all").resources.get("skill://zyx-authoring/all/zyx-product-bundle-mcp-stg/SKILL.md")!.text!;
+    const { resources } = loadSkillCatalog(candidateRoot, "all");
+    const product = resources.get("skill://zyx-authoring/all/zyx-product-bundle-mcp-stg/SKILL.md")!.text!;
+    const revisions = resources.get("skill://zyx-authoring/all/zyx-content-revisions-stg/SKILL.md")!.text!;
+    for (const required of ["upgrade_article_v5", 'purpose: "logic"', "sectionDecisions", 'purpose: "pdf"', "receipt PDF terpisah"]) expect(revisions).toContain(required);
+    expect(revisions.match(/[^.]*expectedReviewVersion[^.]*\./g)).toEqual([expect.stringContaining("hanya berlaku untuk Pembahasan V5 mandiri")]);
     const release = JSON.parse(readFileSync(resolve(candidateSource, "release.json"), "utf8"));
     for (const required of ["productDraftInput", "authoring.create_product_draft", "authoring:preview", "workflow.get_contract", "productBundle.verification.execution", release.version]) expect(product).toContain(required);
     expect(product).toContain('skill: "zyx-product-bundle-mcp"');

@@ -471,17 +471,21 @@ export async function reviewRevisionDraft(input: RevisionReviewInput) {
 
 type LoadedReleaseEntry = { row: Row; bundle: Bundle; base: Row; baseBundle: Bundle; scope: Awaited<ReturnType<typeof scopeFor>>; lineage: Lineage; verification: Awaited<ReturnType<typeof getProductV4VerificationReadiness>> | null; pdfVerification: Awaited<ReturnType<typeof getProductV4VerificationReadiness>> | null; reviewFingerprint?: string; canonicalIdeaFingerprint?: string; canonicalIdeaIds?: string[]; retiredReplacements?: string[]; canonicalAuxiliaryFingerprint?: string };
 
-async function checkChapterUpgrade(entry: LoadedReleaseEntry, connection: typeof db | Tx) {
+async function checkChapterUpgrade(entry: LoadedReleaseEntry, releaseEntries: readonly LoadedReleaseEntry[], connection: typeof db | Tx) {
   const upgrade = entry.row.bundleType === "product" && entry.base.version === 4 && entry.row.version === 5;
   if (!upgrade && !entry.row.validationReport.chapterArticleUpgrade) return;
   if (!upgrade || entry.row.validationReport.chapterArticleUpgrade !== true) throw new Error("REVISION_ARTICLE_UPGRADE_PROFILE_REQUIRED");
   const pair = chapterArticleV5UpgradePair(productBundle(entry.baseBundle), productBundle(entry.bundle));
   if (!pair.after || entry.scope.examScope) throw new Error("REVISION_ARTICLE_UPGRADE_PAIR_REQUIRED");
-  if (entry.base.status !== "published") return;
+  if (entry.base.status === "draft") return;
+  if (entry.base.status !== "published") throw new Error("REVISION_ARTICLE_UPGRADE_BASE_NOT_LIVE");
   const { article, diktat } = pair.before;
+  const retiring = diktat ? [article, diktat] : [article];
+  if (releaseEntries.some(({ bundle }) => "products" in bundle && bundle.dependencies.some(edge =>
+    edge.upstreamEntityType === "product" && retiring.some(product => product.id === edge.upstreamEntityId && product.version === edge.upstreamVersion),
+  ))) throw new Error("REVISION_ARTICLE_UPGRADE_LIVE_DEPENDENCY");
   const dependents = await connection.select().from(ketergantunganProduk).where(and(eq(ketergantunganProduk.upstreamEntityType, "product"), or(
-    and(eq(ketergantunganProduk.upstreamEntityId, article.id), eq(ketergantunganProduk.upstreamVersion, article.version)),
-    diktat ? and(eq(ketergantunganProduk.upstreamEntityId, diktat.id), eq(ketergantunganProduk.upstreamVersion, diktat.version)) : undefined,
+    ...retiring.map(product => and(eq(ketergantunganProduk.upstreamEntityId, product.id), eq(ketergantunganProduk.upstreamVersion, product.version))),
   )));
   if (dependents.some(edge => !diktat || edge.upstreamEntityId !== article.id || edge.upstreamHash !== article.generationHash
     || edge.downstreamEntityType !== "diktat" || edge.downstreamEntityId !== diktat.id
@@ -604,9 +608,14 @@ async function prepareRelease(input: RevisionReleaseInput) {
     const { row, base, bundle, baseBundle, lineage } = entry;
     const live = await latestLive(lineage.rootImportId);
     if (base.status === "published" ? live.length !== 1 || live[0].id !== base.id || live[0].checksum !== base.checksum : live.length > 0) blockers.push({ code: "REVISION_LIVE_HEAD_CHANGED", importId: row.id, action: "Refresh the live revision and create or restore a draft against that exact head." });
-    try { await checkChapterUpgrade(entry, db); } catch (error) {
+    try { await checkChapterUpgrade(entry, entries, db); } catch (error) {
       if (!(error instanceof Error) || !error.message.startsWith("REVISION_ARTICLE_UPGRADE_")) throw error;
-      blockers.push({ code: error.message, importId: row.id, action: "Retain the chapter Article and paired Diktat identities and resolve incompatible published dependency pins before upgrading." });
+      const action = error.message === "REVISION_ARTICLE_UPGRADE_BASE_NOT_LIVE"
+        ? "Create the upgrade from the current published V4 head or an eligible V4 draft."
+        : error.message === "REVISION_ARTICLE_UPGRADE_LIVE_DEPENDENCY"
+          ? "Resolve published and incoming dependency pins to the retiring Article or Diktat before upgrading."
+          : "Retain the chapter Article and paired Diktat identities when upgrading.";
+      blockers.push({ code: error.message, importId: row.id, action });
     }
     const before = new Map(inventory(baseBundle).map(item => [revisionEntityKey(item.entityType, item.entityId), item]));
     const current = inventory(bundle);
@@ -765,7 +774,7 @@ export async function publishRevisionRelease(input: RevisionReleaseInput & { exp
       if (identitySnapshot(row) !== identitySnapshot(entry.row) || identitySnapshot(base) !== identitySnapshot(entry.base)) throw new Error("REVISION_RELEASE_PLAN_STALE");
       const live = await latestLive(entry.lineage.rootImportId, tx);
       if (base.status === "published" ? live.length !== 1 || live[0].id !== base.id : live.length > 0) throw new Error("REVISION_LIVE_HEAD_CHANGED");
-      const upgrade = await checkChapterUpgrade(entry, tx);
+      const upgrade = await checkChapterUpgrade({ ...entry, row, base }, prepared.entries, tx);
       if (upgrade) chapterUpgrades.set(row.id, upgrade);
       const currentReviews = await tx.select().from(reviewBundle).where(and(eq(reviewBundle.imporBundleId, row.id), eq(reviewBundle.reviewerId, input.actorId))).for("share");
       const currentItemReviews = await tx.select().from(reviewItemBundle).where(and(eq(reviewItemBundle.imporBundleId, row.id), eq(reviewItemBundle.reviewerId, input.actorId))).for("share");

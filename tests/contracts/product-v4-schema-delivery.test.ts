@@ -10,8 +10,8 @@ import { visualSpecSchema } from "@/lib/materials/visual-contract";
 test("MCP links complete validator schemas with exact-byte integrity", async () => {
   const contract = productBundleV3Contract();
   const documents = productV4SchemaDocuments();
-  expect(contract.schemaVersion).toBe("product-bundle.v4");
-  expect(contract.articleSchemaVersion).toBe("article.v4");
+  expect(contract.schemaVersion).toBe("product-bundle.v5");
+  expect(contract.articleSchemaVersion).toBe("article.v5");
   expect(contract.diktatSchemaVersion).toBe("diktat.v4");
   expect(contract.schemaDocuments).toHaveLength(10);
   expect(contract.initialDraft.tool).toBe("authoring.create_product_draft");
@@ -19,11 +19,11 @@ test("MCP links complete validator schemas with exact-byte integrity", async () 
   expect(contract.revisions.responseModes.default).toBe("full");
   expect(contract.typedVisuals.supportedKinds).toEqual(Object.keys(contract.capabilities));
   expect(contract.pilot.schemaDocuments).toEqual(contract.schemaDocuments);
-  expect(contract.pilot.semanticRules).toEqual(contract.semanticRules);
+  expect(contract.pilot).toMatchObject({ schemaVersion: "product-bundle.v4", articleSchemaVersion: "article.v4" });
   expect(contract.toolSequence).toContain("authoring.verify_product_bundle");
   expect(contract.toolSequence).toContain("authoring.get_verification");
-  expect(AUTHORING_CONTEXT_CONTRACT.outputContracts.productBundle).toBe("product-bundle.v4");
-  expect(EXTERNAL_AUTHORING_WORKFLOW.outputContracts.productBundle).toBe("product-bundle.v4");
+  expect(AUTHORING_CONTEXT_CONTRACT.outputContracts.productBundle).toBe(contract.schemaVersion);
+  expect(EXTERNAL_AUTHORING_WORKFLOW.outputContracts.productBundle).toBe(contract.schemaVersion);
   expect(AUTHORING_CONTEXT_CONTRACT.outputContracts.compatibleReadVersions).toContain("product-bundle.v3");
   expect(AUTHORING_CONTEXT_CONTRACT.outputContracts.compatibleReadVersions).toContain("product-bundle.v4");
   for (const descriptor of contract.pilot.schemaDocuments) {
@@ -100,7 +100,7 @@ test("product and quiz discover the same typed scene and isolated document contr
   expect(product.publicationScope).toContain("authoring:publish");
   expect(product.publicationScope).toContain("course/chapter run and exact checksum");
   expect(product.publicationScope).toContain("logic verification, semantic review and traceability");
-  expect(product.publicationScope).toContain("PDF evidence when Diktat is present");
+  expect(product.verification.pdf).toMatchObject({ purpose: "pdf", products: ["diktat"], requiredForPublication: true });
   expect(quiz.reviewRequired).toBe(true);
 });
 

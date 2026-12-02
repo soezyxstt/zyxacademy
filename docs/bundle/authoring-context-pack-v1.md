@@ -8,6 +8,8 @@ The pack contains a versioned manifest, course and chapter metadata, published c
 
 Ideas must be published, current, and reviewed. Draft, stale, superseded, withdrawn, needs-review, or unreviewed Ideas are excluded. Source excerpts must belong to an active source version in the selected course.
 
+Both exported authoring contracts advertise `product-bundle.v5` for Article V5, with optional Diktat V4 and flashcards. `product-bundle.v4` remains compatible for Article V4 and for Diktat V4 or flashcards without an Article. Standalone solution collections use their own V5 profile.
+
 ## Excluded content
 
 Holdout benchmark stems, options, answers, solutions, embeddings, and identifying paraphrases are excluded. The manifest records only the number of holdout records excluded. Murid profiles, emails, enrollments, attempts, answers, mastery, chats, credentials, provider secrets, signed URLs, internal URLs, and user identity fields are excluded.

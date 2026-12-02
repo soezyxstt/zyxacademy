@@ -1384,7 +1384,7 @@ export function flexibleRevisionContract(kind?: "idea" | "product") {
       },
       chapterArticleUpgrade: {
         operation: { op: "upgrade_article_v5", target: { entityType: "article", entityId: "article-id" } },
-        eligible: "A single-chapter Product V4 revision with one Article V4 and at most one linked Diktat V4. Existing cards, sets and their dependency pins must stay identical. A published dependent pinned to the old Article or Diktat can block the release.",
+        eligible: "Start from the live Product V4 head or a never-published V4 draft with one Article V4 and at most one linked Diktat V4 in the same chapter. Existing cards, sets and their dependency pins must stay identical. A withdrawn base blocks the upgrade. External dependency pins to either retiring edition block release, including pins in other candidates in the same release.",
         staging: "Fork the exact import. When using entityIds, include the Article and any Diktat you plan to edit. Send the upgrade operation and a valid guided_investigation in the same patch, along with any Diktat unit or visual changes. The server changes the envelope and Article schema, advances the existing reading editions, and preserves the revision root and stable product IDs.",
         release: "Verify current logic and request PDF separately when a Diktat is present. Review the successor, then use plan_release and publish_release. The transaction retires the V4 publication, preserves its reader links and keeps older progress as history. Only exact unchanged prose earns section display credit. Cross-profile restoration is blocked.",
       },
@@ -1450,7 +1450,7 @@ export function productBundleV3Contract() {
           boundary: "Use during content iteration and before semantic review. The exact logic receipt is separate from PDF readiness and does not prove arbitrary mathematics or observed visual behavior.",
         },
         pdf: {
-          purpose: "pdf", execution: pdfExecution, products: ["diktat"],
+          purpose: "pdf", execution: pdfExecution, products: ["diktat"], requiredForPublication: true,
           screenshotsRequired: false, pageImagesRequired: false, visualInspectionRequired: false,
           boundary: "Request explicitly when final Diktat PDFs are needed. The server derives the print plan, checks exact canonical bytes and lineage, and reuses unchanged targets with matching runtime. Changed targets require new artifacts. Article-only bundles need no PDF. Publication still requires current canonical PDFs for every included Diktat.",
         },

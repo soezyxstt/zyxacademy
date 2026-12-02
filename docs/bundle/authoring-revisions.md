@@ -30,7 +30,7 @@ Use `visuals[visual-id]` to add, replace or remove a typed visual, including `le
 
 ### Upgrade one chapter to Article V5
 
-Fork the exact V4 import with `authoring.create_revision`. Use `upgrade_article_v5` with a stable Article target in the same patch as a complete `guided_investigation` and any paired Diktat changes. The scope allows one Article and at most one locally linked Diktat V4. Existing paired products keep their IDs and advance their versions. Existing flashcards, sets and their pins must remain identical. A published external dependency on the prior Article or Diktat blocks release.
+Fork the live V4 head or a never-published V4 draft with `authoring.create_revision`. Use `upgrade_article_v5` with a stable Article target in the same patch as a complete `guided_investigation` and any paired Diktat changes. The scope allows one Article and at most one locally linked Diktat V4. Existing paired products keep their IDs and advance their versions. Existing flashcards, sets and their pins must remain identical. Planning and publication reject a withdrawn base and external pins to either retiring edition, including pins in another candidate in the same release.
 
 Request trusted logic and, when Diktat is included, final PDF verification. Review and publish through `plan_release` and `publish_release`. For a published predecessor, the release transaction promotes the new head, retires the old head, and installs scoped aliases for the prior Article ID and slug and any prior Diktat ID. Existing completion remains on the previous edition and is shown as history. Exact unchanged plain sections can retain display credit. Restoring historical content across profiles is blocked.
 
