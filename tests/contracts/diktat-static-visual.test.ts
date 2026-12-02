@@ -8,16 +8,32 @@ import { LIMIT_EPSILON_DELTA_GRAPH } from "../fixtures/product-learning/limit-ep
 const base = { version: "zyra-learning-canvas-v1", title: "Scientific plot", purpose: "Scientific quantities.", variables: [], controls: [], claimRefs: [], altText: "Scientific plot.", fallback: { summary: "Scientific values.", columns: [{ id: "x", label: "$x$" }], rows: [["1"]] } };
 function render(canvas: object) { return renderDiktatStaticVisual(visualSpecSchema.parse({ id: "v", kind: "learning_canvas", label: "Scientific", description: "Mathematical quantities.", interactive: false, canvas: { ...base, ...canvas } })); }
 describe("Diktat deterministic static visuals", () => {
+  const bytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
+  const hash = createHash("sha256").update(bytes).digest("hex");
+  const document = { id: "document", kind: "interactive_document", version: 1, label: "Bata", description: "Suhu bata", documentSha256: "a".repeat(64), documentBytes: 100, printSha256: hash, printBytes: bytes.length, height: 400, staticFallback: { type: "text", summary: "Suhu bata", content: "Suhu awal 30 C." }, printCaption: "Suhu awal 30 C." };
+  const documentAssets = { [`interactive_document:${hash}`]: { bytes, mimeType: "image/png" as const, sourceChecksum: hash } };
+
   test("prints one document caption and preserves a distinct fallback", () => {
-    const bytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
-    const hash = createHash("sha256").update(bytes).digest("hex");
-    const spec = { id: "document", kind: "interactive_document", version: 1, label: "Bata", description: "Suhu bata", documentSha256: "a".repeat(64), documentBytes: 100, printSha256: hash, printBytes: bytes.length, height: 400, staticFallback: { type: "text", summary: "Suhu bata", content: "Suhu awal 30 C." }, printCaption: "Suhu awal 30 C." };
-    const assets = { [`interactive_document:${hash}`]: { bytes, mimeType: "image/png" as const, sourceChecksum: hash } };
-    expect(renderDiktatStaticVisual(visualSpecSchema.parse(spec), assets).match(/Suhu awal 30 C\./g)).toHaveLength(1);
-    const distinct = { ...spec, staticFallback: { ...spec.staticFallback, content: "Radiasi diabaikan." } };
-    const html = renderDiktatStaticVisual(visualSpecSchema.parse(distinct), assets);
+    expect(renderDiktatStaticVisual(visualSpecSchema.parse(document), documentAssets).match(/Suhu awal 30 C\./g)).toHaveLength(1);
+    const distinct = { ...document, staticFallback: { ...document.staticFallback, content: "Radiasi diabaikan." } };
+    const html = renderDiktatStaticVisual(visualSpecSchema.parse(distinct), documentAssets);
     expect(html).toContain("Suhu awal 30 C.");
     expect(html).toContain("Radiasi diabaikan.");
+  });
+  test.each(["printCaption", "fallback"] as const)("renders a document %s shared with the description and pin as Markdown once", (field) => {
+    const markdown = "- **Data awal**";
+    const renderMarkdown = mock((text: string) => parseCanonicalDiktatMarkdownToHtml(text, "Diktat"));
+    const matchingField = field === "printCaption"
+      ? { printCaption: markdown }
+      : { staticFallback: { ...document.staticFallback, content: markdown } };
+    const visual = visualSpecSchema.parse({ ...document, ...matchingField, description: markdown });
+    const html = renderDiktatStaticVisual(visual, documentAssets, renderMarkdown, { staticMarkdown: markdown });
+
+    expect(renderMarkdown).toHaveBeenCalledTimes(1);
+    expect(renderMarkdown).toHaveBeenCalledWith(markdown);
+    expect(html).toContain("<li><strong>Data awal</strong></li>");
+    expect(html.match(/Data awal/g)).toHaveLength(1);
+    expect(html).not.toContain("**");
   });
   test("suppresses a description that exactly matches a punctuated figure title", () => {
     const title = "Apa itu arus?";
@@ -37,6 +53,24 @@ describe("Diktat deterministic static visuals", () => {
     expect(html).toContain("<li><strong>Data awal</strong></li>");
     expect(html).toContain('class="katex-display"');
     expect(html).not.toContain("**Data awal**");
+  });
+  test("renders a source figure caption shared with its pin as Markdown once", () => {
+    const markdown = "- **Data awal**";
+    const assetId = "a".repeat(64);
+    const visual = visualSpecSchema.parse({
+      id: "figure", kind: "source_figure", label: "Figure", description: "Source figure.",
+      assetId, materialId: "material", sourceChecksum: hash,
+      staticFallback: { type: "text", summary: "Figure.", content: "Original figure." },
+      captionMarkdown: markdown,
+    });
+    const assets = { [assetId]: { bytes, mimeType: "image/png" as const, sourceChecksum: hash } };
+    const renderMarkdown = mock((text: string) => parseCanonicalDiktatMarkdownToHtml(text, "Diktat"));
+    const html = renderDiktatStaticVisual(visual, assets, renderMarkdown, { staticMarkdown: markdown });
+
+    expect(renderMarkdown).toHaveBeenCalledTimes(1);
+    expect(html).toContain("<li><strong>Data awal</strong></li>");
+    expect(html.match(/Data awal/g)).toHaveLength(1);
+    expect(html).not.toContain("**");
   });
   test("renders analytic epsilon/delta bands and pinned state without authored assets", () => {
     const html = renderDiktatStaticVisual(LIMIT_EPSILON_DELTA_GRAPH);
