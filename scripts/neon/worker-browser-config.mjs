@@ -1,3 +1,5 @@
+import { STAGING_FLY_ORIGIN } from "./worker-targets.mjs";
+
 const BROWSER_VERSION_RE = /^\d+\.\d+\.\d+\.\d+$/;
 
 function isValidFlyBrowserUrl(value) {
@@ -28,33 +30,21 @@ export function resolveWorkerBrowserEnvironment(targetName, environment, expecte
   const next = { ...environment };
 
   if (targetName === "staging") {
-    const provider = expectedStagingConfig?.AUTHORING_VERIFICATION_BROWSER_PROVIDER;
-    if (provider === "steel") {
-      if (
-        !BROWSER_VERSION_RE.test(expectedStagingConfig.AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION ?? "") ||
-        next.AUTHORING_VERIFICATION_BROWSER_PROVIDER !== "steel" ||
-        next.AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION !== expectedStagingConfig.AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION ||
-        !isNonEmptySecret(next.STEEL_API_KEY)
-      ) {
-        throw new Error("COMPUTE_STAGING_STEEL_CONFIGURATION_REQUIRED");
-      }
-      return next;
+    if (
+      expectedStagingConfig?.AUTHORING_VERIFICATION_BROWSER_PROVIDER !== "fly" ||
+      !BROWSER_VERSION_RE.test(expectedStagingConfig.AUTHORING_VERIFICATION_FLY_BROWSER_VERSION ?? "") ||
+      next.AUTHORING_VERIFICATION_BROWSER_PROVIDER !== "fly" ||
+      next.AUTHORING_VERIFICATION_FLY_BROWSER_VERSION !== expectedStagingConfig.AUTHORING_VERIFICATION_FLY_BROWSER_VERSION ||
+      ![STAGING_FLY_ORIGIN, STAGING_FLY_ORIGIN + "/"].includes(next.FLY_BROWSER_URL) ||
+      ![STAGING_FLY_ORIGIN, STAGING_FLY_ORIGIN + "/"].includes(next.DIKTAT_RENDERER_URL) ||
+      !isNonEmptySecret(next.FLY_BROWSER_SECRET)
+    ) {
+      throw new Error("COMPUTE_STAGING_FLY_CONFIGURATION_REQUIRED");
     }
-
-    if (provider === "fly") {
-      if (
-        !BROWSER_VERSION_RE.test(expectedStagingConfig.AUTHORING_VERIFICATION_FLY_BROWSER_VERSION ?? "") ||
-        next.AUTHORING_VERIFICATION_BROWSER_PROVIDER !== "fly" ||
-        next.AUTHORING_VERIFICATION_FLY_BROWSER_VERSION !== expectedStagingConfig.AUTHORING_VERIFICATION_FLY_BROWSER_VERSION ||
-        !isValidFlyBrowserUrl(next.FLY_BROWSER_URL) ||
-        !isNonEmptySecret(next.FLY_BROWSER_SECRET)
-      ) {
-        throw new Error("COMPUTE_STAGING_FLY_CONFIGURATION_REQUIRED");
-      }
-      return next;
+    for (const key of ["STEEL_API_KEY", "CF_BROWSER_API_TOKEN", "DIKTAT_RENDERER_SECRET", "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION"]) {
+      delete next[key];
     }
-
-    throw new Error("COMPUTE_STAGING_BROWSER_PROVIDER_UNSUPPORTED");
+    return { ...next, FLY_BROWSER_URL: STAGING_FLY_ORIGIN, DIKTAT_RENDERER_URL: STAGING_FLY_ORIGIN };
   }
 
   const prodProvider = next.AUTHORING_VERIFICATION_BROWSER_PROVIDER || "cloudflare";

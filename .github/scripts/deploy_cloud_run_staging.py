@@ -9,7 +9,9 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from cloud_run_runtime import AI_PROVIDER_SETTINGS, REQUIRED, RUNTIME_KEYS, validate_database
+from cloud_run_runtime import (AI_PROVIDER_SETTINGS, LEGACY_BROWSER_SECRETS, REQUIRED, RUNTIME_KEYS,
+                               STAGING_FLY_ORIGIN as FLY_STAGING_URL, STAGING_FLY_SECRET as FLY_STAGING_SECRET,
+                               validate_database)
 from prepare_worker_runtime import TARGETS
 from staging_authoring_browser import BROWSER_IDENTITY_KEYS, staging_browser_settings
 
@@ -21,8 +23,7 @@ REGISTRY = f"{REGION}-docker.pkg.dev"
 IMAGE = f"{REGISTRY}/{PROJECT}/{REPOSITORY}/{SERVICE}"
 RUNTIME_ACCOUNT = f"zyx-staging-web-runtime@{PROJECT}.iam.gserviceaccount.com"
 SECRET_PREFIX = "zyx-staging-web-"
-FLY_STAGING_URL = "https://zyx-browser-staging.fly.dev"
-FLY_STAGING_SECRET = SECRET_PREFIX + "fly-browser-secret"
+LEGACY_STAGING_RENDERER = "https://zyx-diktat-renderer-staging.16922204.workers.dev"
 STAGING = TARGETS["staging"]
 ORIGIN_TOKEN = "CLOUD_RUN_ORIGIN_TOKEN"
 BUILD_KEYS = {"AUTHORING_VERIFICATION_BROWSER_PROVIDER", "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION",
@@ -39,7 +40,7 @@ PLAIN_RUNTIME_KEYS = BUILD_KEYS | AI_PROVIDER_SETTINGS | {
     "ANDROID_APP_LINKS_NIGHTLY_SHA256_FINGERPRINTS",
 }
 REQUIRED_SECRET_KEYS = set(REQUIRED) - PLAIN_RUNTIME_KEYS | {
-    ORIGIN_TOKEN, "INNGEST_SIGNING_KEY", "COMPUTE_SERVICE_SECRET", "DIKTAT_RENDERER_SECRET",
+    ORIGIN_TOKEN, "INNGEST_SIGNING_KEY", "COMPUTE_SERVICE_SECRET",
     "PYTHON_RUNTIME_TOKEN_SECRET", "CF_AI_GATEWAY_URL", "CF_AI_GATEWAY_TOKEN",
     "ZYRA_CONTROL_PLANE_TOKEN",
 }
@@ -137,29 +138,37 @@ def validate_template(spec, config, *, allow_browser_transition=False):
             refs[key] = ref
     require(plain.get("NODE_ENV", "production") == "production", "Cloud Run must run the production Next.js server.")
     provider = plain.get("QUEUE_PROVIDER", "cloud-tasks")
-    allowed_providers = ("inngest", "cloud-tasks") if allow_browser_transition else ("cloud-tasks",)
-    require(provider in allowed_providers, "Invalid staging queue provider.")
+    allowed_queue_providers = ("inngest", "cloud-tasks") if allow_browser_transition else ("cloud-tasks",)
+    require(provider in allowed_queue_providers, "Invalid staging queue provider.")
     required_secrets = REQUIRED_SECRET_KEYS - ({"INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"} if provider == "cloud-tasks" else set())
     require(required_secrets <= refs.keys(), "Cloud Run staging runtime is missing required Secret Manager references.")
     require("ZYRA_CONTROL_PLANE_URL" in plain or "ZYRA_CONTROL_PLANE_URL" in refs,
             "Cloud Run staging runtime is missing ZYRA_CONTROL_PLANE_URL.")
-    require("CF_ACCOUNT_ID" in plain and bool({"CF_API_TOKEN", "CF_BROWSER_API_TOKEN"} & refs.keys()),
-            "Cloud Run staging Cloudflare Browser Run settings are incomplete.")
+    browser_provider = plain.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER", "cloudflare")
+    fly_renderer = plain.get("DIKTAT_RENDERER_URL") == FLY_STAGING_URL
+    if fly_renderer or (browser_provider == "fly" and not allow_browser_transition):
+        require(fly_renderer and browser_provider == "fly" and plain.get("CODING_BROWSER_PROVIDER") == "fly"
+                and plain.get("FLY_BROWSER_URL") == FLY_STAGING_URL
+                and refs.get("FLY_BROWSER_SECRET", {}).get("name") == FLY_STAGING_SECRET
+                and not (LEGACY_BROWSER_SECRETS & refs.keys()),
+                "Cloud Run staging Fly browser and direct renderer bindings are incomplete.")
+    else:
+        require(plain.get("DIKTAT_RENDERER_URL") == LEGACY_STAGING_RENDERER
+                and "DIKTAT_RENDERER_SECRET" in refs,
+                "Cloud Run staging legacy renderer bindings are incomplete.")
+        require("CF_ACCOUNT_ID" in plain and bool({"CF_API_TOKEN", "CF_BROWSER_API_TOKEN"} & refs.keys()),
+                "Cloud Run staging legacy Cloudflare Browser Run settings are incomplete.")
     expected = {
         "ZYX_ENVIRONMENT": "staging", "ZYX_MCP_ENVIRONMENT": "staging",
         "BETTER_AUTH_URL": config["NEXT_PUBLIC_APP_URL"],
         "STORAGE_PROVIDER_MODE": "neon", "NEON_STORAGE_BUCKET": STAGING["bucket"], "AWS_REGION": "ap-southeast-1",
         "AWS_ENDPOINT_URL_S3": f"https://{STAGING['branch']}.storage.c-3.ap-southeast-1.aws.neon.tech",
-        "INNGEST_ENV": STAGING["inngest"], "DIKTAT_RENDERER_URL": STAGING["renderer"],
+        "INNGEST_ENV": STAGING["inngest"],
         "COMPUTE_SERVICE_URL": f"https://{STAGING['branch']}-zyxcompute.compute.c-3.ap-southeast-1.aws.neon.tech",
     }
     for key, value in expected.items():
         require(plain.get(key) == value, "Cloud Run staging runtime does not match the expected " + key + ".")
     actual_build = {key: value for key, value in plain.items() if is_build_key(key)}
-    if not allow_browser_transition and actual_build.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER") == "fly":
-        require(plain.get("FLY_BROWSER_URL", "").rstrip("/") == FLY_STAGING_URL
-                and refs.get("FLY_BROWSER_SECRET", {}).get("name") == FLY_STAGING_SECRET,
-                "Cloud Run staging Fly browser settings are incomplete.")
     if allow_browser_transition:
         # Only reviewed browser identity keys may differ during candidate preparation
         # or rollback. All other existing runtime/build and secret checks still apply.
@@ -220,6 +229,7 @@ def prepare():
             "Configure CLOUD_RUN_STAGING_PREFLIGHT_DATABASE_VERSION in the staging-cloud-run GitHub environment.")
     config = public_config(os.environ["CLOUD_RUN_PUBLIC_CONFIG"])
     if operation != "rollback":
+        config = {key: value for key, value in config.items() if key not in BROWSER_IDENTITY_KEYS}
         config.update(staging_browser_settings())
     (Path(os.environ["RUNNER_TEMP"]) / "cloud-run-public.json").write_text(json.dumps(config), encoding="utf-8")
     return config
@@ -318,17 +328,22 @@ def candidate_env_flags(queue_provider, browser_settings):
     return flags
 
 
-def fly_candidate_binding_flags(provider, env_rows, supplied_version=""):
+def fly_candidate_binding_flags(provider, env_rows, supplied_version="", bootstrap_version=""):
     if provider != "fly":
-        require(not supplied_version, "A Fly credential version is only valid for a Fly candidate.")
+        require(not supplied_version and not bootstrap_version, "A Fly credential version is only valid for a Fly candidate.")
         return []
     rows = {item["name"]: item for item in env_rows}
     ref = rows.get("FLY_BROWSER_SECRET", {}).get("valueFrom", {}).get("secretKeyRef", {})
-    version = supplied_version or (ref.get("key", "") if ref.get("name") == FLY_STAGING_SECRET else "")
+    inherited_version = ref.get("key", "") if ref.get("name") == FLY_STAGING_SECRET else ""
+    version = supplied_version or inherited_version or bootstrap_version
     require(VERSION.fullmatch(version), "Fly candidate requires the numeric version of the staging Fly secret.")
     require("valueFrom" not in rows.get("FLY_BROWSER_URL", {}),
             "Replace the inherited staging Fly URL secret reference with the approved public URL before deploying.")
-    return ["--update-secrets", f"FLY_BROWSER_SECRET={FLY_STAGING_SECRET}:{version}"]
+    flags = ["--update-secrets", f"FLY_BROWSER_SECRET={FLY_STAGING_SECRET}:{version}"]
+    stale_refs = sorted(key for key in LEGACY_BROWSER_SECRETS if "valueFrom" in rows.get(key, {}))
+    if stale_refs:
+        flags.extend(["--remove-secrets", ",".join(stale_refs)])
+    return flags
 
 
 def candidate(config, before):
@@ -340,9 +355,11 @@ def candidate(config, before):
     browser_settings = staging_browser_settings()
     provider_name = browser_settings["AUTHORING_VERIFICATION_BROWSER_PROVIDER"]
     fly_flags = fly_candidate_binding_flags(provider_name, before["spec"]["template"]["spec"]["containers"][0].get("env", []),
-                                           os.environ.get("CLOUD_RUN_FLY_SECRET_VERSION", ""))
+                                           os.environ.get("CLOUD_RUN_FLY_SECRET_VERSION", ""),
+                                           os.environ.get("CLOUD_RUN_FLY_BOOTSTRAP_SECRET_VERSION", ""))
     if provider_name == "fly":
-        browser_settings = {**browser_settings, "FLY_BROWSER_URL": FLY_STAGING_URL}
+        browser_settings = {**browser_settings, "FLY_BROWSER_URL": FLY_STAGING_URL,
+                            "DIKTAT_RENDERER_URL": FLY_STAGING_URL, "CODING_BROWSER_PROVIDER": "fly"}
     repository = json.loads(gcloud("artifacts", "repositories", "describe", REPOSITORY,
                                    "--location", REGION, "--format=json"))
     require(repository["format"] == "DOCKER", "Cloud Run staging requires a Docker repository.")

@@ -1,3 +1,4 @@
+import { diktatRendererConfig } from "@/lib/compute/diktat-renderer-config";
 import { isAuthoredArticle } from "@/lib/materials/article-v5";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -757,17 +758,17 @@ export async function renderProductDiktatPdf(
   html: string,
   options: { fetchImpl?: typeof fetch; timeoutMs?: number } = {},
 ): Promise<Uint8Array> {
-  const rendererUrl = process.env.DIKTAT_RENDERER_URL;
-  const rendererSecret = process.env.DIKTAT_RENDERER_SECRET;
-  if (!rendererUrl || !rendererSecret) {
+  const renderer = diktatRendererConfig();
+  if (!renderer) {
     throw new Error("PRODUCT_DIKTAT_RENDERER_CONFIG_MISSING");
   }
   let response: Response;
   try {
-    response = await (options.fetchImpl ?? fetch)(`${rendererUrl}/render`, {
+    response = await (options.fetchImpl ?? fetch)(renderer.url, {
       method: "POST",
-      headers: { Authorization: `Bearer ${rendererSecret}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${renderer.secret}`, "Content-Type": "application/json" },
       body: JSON.stringify({ html, printProfile: PRODUCT_DIKTAT_PRINT_PROFILE, footerTemplate: PRODUCT_DIKTAT_FOOTER_TEMPLATE }),
+      redirect: "error",
       signal: AbortSignal.timeout(options.timeoutMs ?? 45_000),
     });
   } catch (error) {

@@ -77,25 +77,15 @@ class WorkerRuntimeTest(unittest.TestCase):
                     self.assertEqual(result["AUTHORING_VERIFICATION_BROWSER_PROVIDER"], "cloudflare")
                 self.assertIn(TARGETS[environment]["branch"], result["COMPUTE_SERVICE_URL"])
 
-    def test_staging_steel_requires_secret_and_overrides_stale_browser_settings(self):
-        steel = {"AUTHORING_VERIFICATION_BROWSER_PROVIDER": "steel",
-                 "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION": "158.0.8127.88"}
-        with patch("prepare_worker_runtime.staging_browser_settings", return_value=steel):
-            self.assert_staging_steel_contract(steel)
-
-    def assert_staging_steel_contract(self, steel):
+    def test_staging_uses_only_fly_for_browser_and_direct_pdf(self):
         source = fixture("staging")
-        result = prepare_worker_runtime("staging", source, {
-            "STEEL_API_KEY": "not-the-secret",
-            "AUTHORING_VERIFICATION_BROWSER_PROVIDER": "cloudflare",
-            "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION": "1.2.3.4",
-        })
-        self.assertEqual(result["STEEL_API_KEY"], source["STEEL_API_KEY"])
-        for name, value in steel.items():
-            self.assertEqual(result[name], value)
-        for invalid in ("", " ", "[SENSITIVE]"):
-            with self.assertRaisesRegex(ValueError, "WORKER_STEEL_API_KEY_REQUIRED"):
-                prepare_worker_runtime("staging", source | {"STEEL_API_KEY": invalid}, {})
+        for key in ("CF_ACCOUNT_ID", "CF_API_TOKEN"):
+            del source[key]
+        result = prepare_worker_runtime("staging", source, {"AUTHORING_VERIFICATION_BROWSER_PROVIDER": "steel"})
+        self.assertEqual(result["AUTHORING_VERIFICATION_BROWSER_PROVIDER"], "fly")
+        self.assertEqual(result["DIKTAT_RENDERER_URL"], result["FLY_BROWSER_URL"])
+        for key in ("DIKTAT_RENDERER_SECRET", "CF_BROWSER_API_TOKEN", "STEEL_API_KEY", "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION"):
+            self.assertNotIn(key, result)
 
     def test_expo_apns_credentials_only_enter_staging_and_private_keys_use_secrets(self):
         private = "APNS_EXPO_IOS_DEVELOPMENT_PRIVATE_KEY"

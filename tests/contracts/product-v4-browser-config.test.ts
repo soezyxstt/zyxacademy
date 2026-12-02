@@ -48,3 +48,11 @@ test("Fly provider defaults to the pinned Playwright Chromium version, validates
   }
   await expect(acquireConfiguredVerificationBrowser({ NODE_ENV: "test", AUTHORING_VERIFICATION_BROWSER_PROVIDER: "fly", CF_ACCOUNT_ID: "a".repeat(32), CF_API_TOKEN: "token", STEEL_API_KEY: "steel-key" })).rejects.toThrow("VERIFICATION_FLY_CONFIGURATION_REQUIRED");
 });
+
+test("Fly defaults only with both bindings and explicit providers retain precedence", () => {
+  const fly = { FLY_BROWSER_URL: "https://fly.example", FLY_BROWSER_SECRET: "test-secret" };
+  expect(verificationBrowserIdentity(fly).browserProvider).toBe("fly");
+  expect(verificationBrowserProvider({ ...fly, AUTHORING_VERIFICATION_BROWSER_PROVIDER: "" })).toBe("fly");
+  expect(verificationBrowserProvider({ FLY_BROWSER_URL: fly.FLY_BROWSER_URL })).toBe("cloudflare");
+  expect(verificationBrowserProvider({ ...fly, AUTHORING_VERIFICATION_BROWSER_PROVIDER: "cloudflare" })).toBe("cloudflare");
+});

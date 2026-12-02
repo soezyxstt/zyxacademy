@@ -4,6 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { sourcePdf, sourceJpeg2000Pdf } from "../../tests/helpers/source-pdf";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { createHash } from "node:crypto";
+import { diktatRendererConfig } from "../../lib/compute/diktat-renderer-config";
 import { workerTarget, assertWorkerEnvironment } from "./worker-targets.mjs";
 
 const target = workerTarget(process.argv[2]);
@@ -120,17 +121,17 @@ async function runChecks() {
     }
   });
   if (queuePilot) return;
-  await check("Cloudflare PDF text extraction", async () => {
+  await check("Browser PDF text extraction", async () => {
     const result = await rpc(key, "text"); assert.equal(result.totalPages, 1); assert.match(result.pages[0].text, /Hello PDF/);
   });
-  await check("Cloudflare PDF page rasterization", async () => {
+  await check("Browser PDF page rasterization", async () => {
     const result = await rpc(key, "image"); const png = Buffer.from(result.pages[0].imageBase64, "base64");
     assert.equal(png.readUInt32BE(0), 0x89504e47); assert.equal(png.readUInt32BE(16), 640); assert.equal(result.pages[0].width, 640);
   });
   await check("out-of-range PDF page remains a client error", async () => {
     assert.equal((await rpc(key, "text", 640, [2])).error, "PAGE_OUT_OF_BOUNDS");
   });
-  await check("JPEG2000 image survives Cloudflare rasterization", async () => {
+  await check("JPEG2000 image survives browser rasterization", async () => {
     const imageKey = joinKey("overhaul", "neon-worker-smoke", `${crypto.randomUUID()}.pdf`);
     objects.push(imageKey);
     await storage.upload(sourceJpeg2000Pdf(), "jpeg2000.pdf", "application/pdf", { key: imageKey });
@@ -140,13 +141,15 @@ async function runChecks() {
     context.drawImage(image, Math.floor(image.width / 2), Math.floor(image.height / 2), 1, 1, 0, 0, 1, 1);
     assert.deepEqual([...context.getImageData(0, 0, 1, 1).data], [255, 0, 0, 255]);
   });
-  await check("Cloudflare PDF combined read and persistent cache", async () => {
+  await check("Browser PDF combined read and persistent cache", async () => {
     const first = await rpc(key, "both", 1280), cached = await rpc(key, "both", 1280);
     assert.equal(first.checksum, cached.checksum); assert.equal(first.pages[0].imageBase64, cached.pages[0].imageBase64); assert.match(first.pages[0].text, /Hello PDF/);
   });
   let rendered: Uint8Array;
-  await check("existing Cloudflare HTML to PDF renderer", async () => {
-    const response = await fetch(`${config.DIKTAT_RENDERER_URL}/render`, { method: "POST", headers: { Authorization: `Bearer ${config.DIKTAT_RENDERER_SECRET}`, "Content-Type": "application/json" },
+  await check("direct HTML to PDF renderer", async () => {
+    const renderer = diktatRendererConfig(config);
+    assert.ok(renderer, "Direct PDF renderer configuration missing");
+    const response = await fetch(renderer.url, { method: "POST", headers: { Authorization: `Bearer ${renderer.secret}`, "Content-Type": "application/json" }, redirect: "error",
       body: JSON.stringify({ html: "<!doctype html><html><body><h1>Neon worker PDF smoke</h1><p>Synthetic fixture.</p></body></html>", printProfile: "legacy-a4" }), signal: AbortSignal.timeout(60_000) });
     assert.equal(response.status, 200); rendered = new Uint8Array(await response.arrayBuffer()); assert.equal(Buffer.from(rendered.subarray(0, 5)).toString(), "%PDF-");
   });

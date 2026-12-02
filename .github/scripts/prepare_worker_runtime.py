@@ -5,10 +5,10 @@ from pathlib import Path
 import sys
 from urllib.parse import urlparse
 
-from cloud_run_runtime import ALIASES, REQUIRED, RUNTIME_KEYS, database_target_issue
+from cloud_run_runtime import (ALIASES, LEGACY_BROWSER_SECRETS, REQUIRED, RUNTIME_KEYS,
+                               STAGING_FLY_ORIGIN, database_target_issue)
 from staging_authoring_browser import staging_browser_settings
 
-STAGING_FLY_ORIGIN = "https://zyx-browser-staging.fly.dev"
 STAGING_PUBLIC_TARGET_KEYS = {
     "ZYX_ENVIRONMENT", "ZYX_MCP_ENVIRONMENT", "NEXT_PUBLIC_APP_URL", "QUEUE_PROVIDER",
     "STORAGE_PROVIDER_MODE", "AWS_REGION", "AWS_ENDPOINT_URL_S3", "NEON_STORAGE_BUCKET",
@@ -31,7 +31,7 @@ TARGETS = {
         "bucket": "zyx-staging",
         "origin": "https://staging.zyxacademy.com",
         "inngest": "staging-40f1da25",
-        "renderer": "https://zyx-diktat-renderer-staging.16922204.workers.dev",
+        "renderer": STAGING_FLY_ORIGIN,
     },
 }
 EXPO_IOS_APNS_KEYS = tuple(f"APNS_EXPO_IOS_{environment}_{field}"
@@ -48,7 +48,10 @@ def prepare_worker_runtime(environment, secrets, variables):
         raise ValueError("WORKER_SETTINGS_INVALID")
     target = TARGETS[environment]
     browser_settings = staging_browser_settings() if environment == "staging" else {}
-    if browser_settings.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER") == "fly":
+    staging_fly = browser_settings.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER") == "fly"
+    if environment == "staging" and not staging_fly:
+        raise ValueError("WORKER_STAGING_FLY_PROVIDER_REQUIRED")
+    if staging_fly:
         variables = {name: (value.strip().removeprefix("\uFEFF").strip()
                             if name in STAGING_PUBLIC_TARGET_KEYS and isinstance(value, str) else value)
                      for name, value in variables.items()}
@@ -96,13 +99,16 @@ def prepare_worker_runtime(environment, secrets, variables):
         raise ValueError("WORKER_INNGEST_ENV_MISMATCH")
     if settings.get("DIKTAT_RENDERER_URL") not in (target["renderer"], target["renderer"] + "/"):
         raise ValueError("WORKER_PDF_RENDERER_MISMATCH")
-    for name in (*REQUIRED, "INNGEST_SIGNING_KEY", "COMPUTE_SERVICE_SECRET", "DIKTAT_RENDERER_SECRET", "CF_ACCOUNT_ID"):
+    required = (*REQUIRED, "INNGEST_SIGNING_KEY", "COMPUTE_SERVICE_SECRET")
+    if not staging_fly:
+        required += ("DIKTAT_RENDERER_SECRET", "CF_ACCOUNT_ID")
+    for name in required:
         if settings.get("QUEUE_PROVIDER") == "cloud-tasks" and name in ("INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"):
             continue
         value = settings.get(name)
         if not value or not value.strip() or value == "[SENSITIVE]":
             raise ValueError("WORKER_SETTING_REQUIRED:" + name)
-    if not settings.get("CF_BROWSER_API_TOKEN") and not settings.get("CF_API_TOKEN"):
+    if not staging_fly and not (settings.get("CF_BROWSER_API_TOKEN") or settings.get("CF_API_TOKEN")):
         raise ValueError("WORKER_BROWSER_TOKEN_REQUIRED")
     writer_url = variables.get("BACKGROUND_VECTORIZE_WORKER_URL") or secrets.get("BACKGROUND_VECTORIZE_WORKER_URL")
     writer_secret = secrets.get("BACKGROUND_VECTORIZE_SHARED_SECRET")
@@ -123,22 +129,16 @@ def prepare_worker_runtime(environment, secrets, variables):
                 if not isinstance(value, str):
                     raise ValueError("STAGING_EXPO_IOS_APNS_VALUE_INVALID")
                 settings[key] = value
-        provider = browser_settings["AUTHORING_VERIFICATION_BROWSER_PROVIDER"]
-        if provider == "steel":
-            steel_key = secrets.get("STEEL_API_KEY")
-            if not isinstance(steel_key, str) or not steel_key.strip() or steel_key == "[SENSITIVE]":
-                raise ValueError("WORKER_STEEL_API_KEY_REQUIRED")
-            settings["STEEL_API_KEY"] = steel_key
-        elif provider == "fly":
-            fly_url = variables.get("FLY_BROWSER_URL") or secrets.get("FLY_BROWSER_URL")
-            if not isinstance(fly_url, str) or fly_url.rstrip("/") != STAGING_FLY_ORIGIN:
-                raise ValueError("WORKER_FLY_BROWSER_URL_REQUIRED")
-            fly_secret = secrets.get("FLY_BROWSER_SECRET")
-            if not isinstance(fly_secret, str) or not fly_secret.strip() or fly_secret == "[SENSITIVE]":
-                raise ValueError("WORKER_FLY_BROWSER_SECRET_REQUIRED")
-            settings.pop("AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION", None)
-            settings["FLY_BROWSER_URL"] = STAGING_FLY_ORIGIN
-            settings["FLY_BROWSER_SECRET"] = fly_secret
+        fly_url = settings.get("FLY_BROWSER_URL")
+        if fly_url not in (STAGING_FLY_ORIGIN, STAGING_FLY_ORIGIN + "/"):
+            raise ValueError("WORKER_FLY_BROWSER_URL_REQUIRED")
+        fly_secret = secrets.get("FLY_BROWSER_SECRET")
+        if not isinstance(fly_secret, str) or not fly_secret.strip() or fly_secret == "[SENSITIVE]":
+            raise ValueError("WORKER_FLY_BROWSER_SECRET_REQUIRED")
+        for key in LEGACY_BROWSER_SECRETS | {"AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION"}:
+            settings.pop(key, None)
+        settings.update(FLY_BROWSER_URL=STAGING_FLY_ORIGIN, DIKTAT_RENDERER_URL=STAGING_FLY_ORIGIN,
+                        FLY_BROWSER_SECRET=fly_secret)
         settings.update(browser_settings)
     else:
         prod_provider = variables.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER") or secrets.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER")

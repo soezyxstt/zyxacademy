@@ -1,8 +1,15 @@
 """Prepare Cloud Run runtime settings without putting credentials in an image."""
 import json
 import os
+import re
 from pathlib import Path
 from urllib.parse import parse_qsl, urlparse
+
+from staging_authoring_browser import BROWSER_IDENTITY_KEYS, staging_browser_settings
+
+STAGING_FLY_ORIGIN = "https://zyx-browser-staging.fly.dev"
+STAGING_FLY_SECRET = "zyx-staging-web-fly-browser-secret"
+LEGACY_BROWSER_SECRETS = {"CF_BROWSER_API_TOKEN", "STEEL_API_KEY", "DIKTAT_RENDERER_SECRET"}
 
 
 # CI credentials, deployment tokens, build-only switches and mutation opt-ins
@@ -133,7 +140,18 @@ def prepare_runtime(service, secrets, variables, origin):
     validate_database(incoming["DATABASE_URL"], variables.get("NEON_EXPECTED_HOST", ""))
     incoming.update(NODE_ENV="production", ZYX_ENVIRONMENT="staging", ZYX_MCP_ENVIRONMENT="staging",
                     BETTER_AUTH_URL=origin.rstrip("/"), NEXT_PUBLIC_APP_URL=origin.rstrip("/"))
-    incoming.setdefault("AUTHORING_VERIFICATION_BROWSER_PROVIDER", "cloudflare")
+    incoming.setdefault("AUTHORING_VERIFICATION_BROWSER_PROVIDER",
+                        existing.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER", {}).get("value", "cloudflare"))
+    if incoming["AUTHORING_VERIFICATION_BROWSER_PROVIDER"] == "fly":
+        ref = existing.get("FLY_BROWSER_SECRET", {}).get("valueFrom", {}).get("secretKeyRef", {})
+        if ref.get("name") != STAGING_FLY_SECRET or not re.fullmatch(r"[1-9][0-9]*", ref.get("key", "")):
+            raise ValueError("Cloud Run staging Fly requires a numeric Secret Manager binding.")
+        for key in LEGACY_BROWSER_SECRETS | BROWSER_IDENTITY_KEYS:
+            existing.pop(key, None)
+            incoming.pop(key, None)
+        incoming.pop("FLY_BROWSER_SECRET", None)
+        incoming.update(staging_browser_settings(), FLY_BROWSER_URL=STAGING_FLY_ORIGIN,
+                        DIKTAT_RENDERER_URL=STAGING_FLY_ORIGIN, CODING_BROWSER_PROVIDER="fly")
     merged = {**existing, **{key: {"name": key, "value": value} for key, value in incoming.items()}}
     validate_staging_target({key: item.get("value", "") for key, item in merged.items()}, variables)
     merged.pop("SKIP_ENV_VALIDATION", None)
