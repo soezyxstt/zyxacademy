@@ -1,6 +1,6 @@
 "use client";
 
-import { type ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
@@ -89,11 +89,13 @@ export function ArticleParts({
   visuals = [],
   density,
   staticCodeLabels,
+  sceneHeading,
 }: {
   parts: ArticlePart[];
   visuals?: PublicVisualSpec[];
   density?: MarkdownDensity;
   staticCodeLabels?: StaticCodeLabels;
+  sceneHeading?: ReactNode;
 }) {
   return (
     <div className={cn("w-full min-w-0 max-w-full", density === "compact" ? "space-y-3" : "space-y-(--paragraph-gap)")} data-article-parts>
@@ -133,7 +135,7 @@ export function ArticleParts({
           </div>
         );
         const visual = visuals.find((candidate) => candidate.id === part.visualId);
-        return visual ? <div key={part.id} id={part.id} data-part-id={part.id} data-part-kind="visual_ref"><InteractiveDocumentArticleLocation partId={part.id} field="visual_ref"><ProductLearningVisual spec={visual} engine="jsxgraph" /></InteractiveDocumentArticleLocation></div> : (
+        return visual ? <div key={part.id} id={part.id} data-part-id={part.id} data-part-kind="visual_ref"><InteractiveDocumentArticleLocation partId={part.id} field="visual_ref"><ProductLearningVisual spec={visual} engine="jsxgraph" sceneHeading={sceneHeading} /></InteractiveDocumentArticleLocation></div> : (
           <p key={part.id} role="status" className="rounded-lg border border-border p-3 text-body-sm text-muted-foreground">Visual belum tersedia.</p>
         );
         };
