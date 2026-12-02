@@ -6,7 +6,7 @@ description: Merevisi Idea V3 dan Product belajar V3/V4/V5 yang tersimpan dengan
 # Revisi konten akademik Zyx
 
 <!-- BEGIN:environment-connection -->
-Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.6.0"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
+Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.7.0"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
 
 Panggil nama tool dari `tools/list`. Nama bertitik di skill ini merujuk ke operasi; nama panggilan biasanya mengganti titik dengan `_`, seperti `admin_environment`. Pengecualian: `authoring.get_solution_collection_review_context` memakai `authoring_solution_review_context`. Pertahankan nama bertitik pada argumen `operation` serta identitas konfirmasi dan receipt.
 <!-- END:environment-connection -->
@@ -17,9 +17,11 @@ Jika akses kedaluwarsa atau izin kurang, ikuti [pemulihan koneksi](../zyx-operat
 
 Verifikasi target lewat `admin.environment`, lalu `admin.capabilities` domain `authoring` dengan `expectedEnvironment` dan `expectedOrigin`. Baca, edit, review dan rilis memakai scope `authoring:read`, `authoring:stage`, `authoring:review`, `authoring:publish`. Discovery tidak memberi izin; gunakan compact/target hanya bila schema server mendukungnya.
 
-Pilih `kind: "idea"` atau `"product"`. Ambil `workflow.get_playbook` dengan `skill: "zyx-idea-bundle-mcp"` atau `skill: "zyx-product-bundle-mcp"`, tahap yang cocok, `bootstrapProtocol: 1`, `pluginVersion: "0.6.0"` dan kemampuan host nyata. Ikuti modul aktif; hentikan saat incompatible. Skill ini bukan ID bootstrap. Product tetap memerlukan Creator, Critic dan Student POV terpisah.
+Pilih `kind: "idea"` atau `"product"`. Ambil `workflow.get_playbook` dengan `skill: "zyx-idea-bundle-mcp"` atau `skill: "zyx-product-bundle-mcp"`, tahap yang cocok, `bootstrapProtocol: 1`, `pluginVersion: "0.7.0"` dan kemampuan host nyata. Ikuti modul aktif; hentikan saat incompatible. Skill ini bukan ID bootstrap. Product tetap memerlukan Creator, Critic dan Student POV terpisah.
 
 Protokol `authoring-revision` memakai bootstrap serta revisi tepat, tanpa `dryRun`, `requestKey`, `confirmationToken` atau field target environment. Artifact tersimpan memberi scope; tidak perlu Source Pack baru atau run lama. Pertahankan versi asal untuk edit biasa. Upgrade Artikel V4 memakai operasi eksplisit di bawah. Revisi V1/V2 tidak didukung.
+
+Periksa kompatibilitas protokol lewat `workflow.get_playbook`. Untuk dukungan fitur, baca `productBundle.revisions.patch.operations` dan `productBundle.revisions.chapterArticleUpgrade` dari `workflow.get_contract` pada koneksi yang sama, dengan token eksekusi Product bila tersedia. Cocokkan tool dengan `tools/list`; saat merevisi artifact tersimpan, konteks dan tool yang diiklankan tetap menjadi acuan akses tanpa membuat Source Pack baru.
 
 Jika hanya ada judul, pakai compact `authoring.list_imports` bila server mengiklankannya: isi `bundleType`, `courseId`/`chapterId` yang sudah diketahui, `query`, `statuses` dan `headsOnly: true`. Ikuti `cursor` hasil tanpa mengubah filter. Baca compact `authoring.get_import` untuk checksum; tambah `projections: ["inventory"]` saat perlu ID isi atau `["readiness"]` saat perlu cek rilis. Daftar dan metadata tidak menghitung readiness. Tanpa dukungan compact, pakai argumen lama `bundleType`/`limit` dan laporkan batas pencarian. Jangan menebak target atau meminta ID internal kepada pengguna.
 
@@ -44,9 +46,107 @@ Contoh field: `parts[part-id].markdown` atau `steps[step-id].reasonMarkdown` pad
 
 Untuk menambah atau mengubah visual UI SDK pada Artikel/Diktat, ikuti [panduan Product](../zyx-product-bundle-mcp/SKILL.md#ui-sdk-dan-visual-belajar) dan schema live `learning_ui`. Baca visual registry serta semua `visual_ref` yang terdampak. Pertahankan ID, tujuan belajar, `ui`, `staticFallback`, dan `staticMarkdown` Diktat yang sepadan. Gunakan patch Product yang diiklankan. Untuk model baru atau berubah, pakai [visual-teknik](../visual-teknik/SKILL.md), dengan 3D dan tampilan 2D tertaut apabila kedalaman membantu. Gunakan [bahasa-ajar](../bahasa-ajar/SKILL.md) untuk penjelasan singkat dan arahan kontrol. Periksa reader sesuai checksum akhir pada 380 px dan 1536 px; rekam QA editorial di luar bundle. Tinjau perubahan model atau nilai awal beserta padanan cetaknya, tanpa mengulang render PDF pada setiap edit.
 
+### Tambah flashcard dengan pin Idea dan sumber
+
+Pada contoh Gradien, buat `authoring.create_revision` dari import V5 dengan `kind: "product"`, `baseImportId`, `expectedRevision` dan `bootstrapToken`. Hilangkan `entityIds` agar bisa menambah ID baru. Ambil konteks penuh draft hasilnya. Dari `bundle.products`, ambil pin Idea published dan kutipan aktif yang mendukung kartu. Cocokkan ID, versi dan hash pada kartu dengan operasi dependensinya.
+
+Contoh berikut adalah argumen lengkap `authoring.patch_revision` untuk satu kartu mandiri pada koleksi bawaan bab. Ganti token, import, checksum, course, bab dan nilai pin contoh dengan hasil pembacaan. Pertahankan satu prompt dan satu Idea. Server mengisi versi dan hash downstream pada pin baru.
+
+```json
+{
+  "kind": "product",
+  "importId": "draft-gradien",
+  "expectedRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "bootstrapToken": "token-product-aktif",
+  "responseMode": "compact",
+  "operations": [
+    {
+      "op": "add", "target": {"entityType": "flashcard", "entityId": "kartu-gradien"},
+      "value": {
+        "id": "kartu-gradien", "productType": "flashcard", "schemaVersion": "flashcard.v1",
+        "courseId": "course-gradien", "chapterId": "chapter-gradien",
+        "front": "Bagaimana mencari kenaikan keluaran dari gradien tetap dan langkah mendatar?",
+        "back": "Kalikan gradien dengan langkah mendatar.", "atomic": true,
+        "ideaLinks": [{"id": "idea-gradien", "version": 1, "semanticHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "weight": 1, "role": "primary"}],
+        "sourceRefs": [{"sourceId": "sumber-garis", "version": 1, "checksum": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "excerptIds": ["kutipan-gradien"]}]
+      }
+    },
+    {
+      "op": "add", "target": {"entityType": "dependency", "entityId": "pin-kartu-idea"},
+      "value": {
+        "id": "pin-kartu-idea", "upstreamEntityType": "idea", "upstreamEntityId": "idea-gradien",
+        "upstreamVersion": 1, "upstreamHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "downstreamEntityType": "flashcard", "downstreamEntityId": "kartu-gradien", "freshness": "UP_TO_DATE"
+      }
+    },
+    {
+      "op": "add", "target": {"entityType": "dependency", "entityId": "pin-kartu-sumber"},
+      "value": {
+        "id": "pin-kartu-sumber", "upstreamEntityType": "source_material", "upstreamEntityId": "sumber-garis",
+        "upstreamVersion": 1, "upstreamHash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "downstreamEntityType": "flashcard", "downstreamEntityId": "kartu-gradien", "freshness": "UP_TO_DATE"
+      }
+    }
+  ]
+}
+```
+
+Baca revisi hasil dan pastikan kartu serta kedua pin muncul. Jika menambah kartu ke set eksplisit, sertakan `setId` dan patch daftar `cards` set pada request yang sama. Ikuti verifikasi dan review di bawah. Tambahkan kartu dalam revisi terpisah dari upgrade V4 ke V5.
+
 ### Upgrade Artikel V4 ke V5
 
-Pastikan kontrak live mengiklankan `upgrade_article_v5`. Buat revisi dari publikasi V4 terkini atau draft V4 yang belum pernah terbit. Dalam satu `authoring.patch_revision`, kirim `op: "upgrade_article_v5"` dengan `target: { entityType: "article", entityId }`, `guided_investigation` yang lengkap, dan perubahan unit Diktat V4 pasangan jika diperlukan. Pertahankan ID Artikel dan Diktat, flashcard, set, dan pin dependensi flashcard. Rilis diblokir jika versi dasar sudah ditarik atau ada dependensi eksternal ke edisi Artikel atau Diktat yang akan diganti, termasuk dari kandidat lain dalam rilis yang sama.
+1. Cari semua import aktif bab dengan `authoring.list_imports` dan baca inventaris setiap import. Periksa pasangan dari isi bundle dan pin Article, bukan judul Diktat. Mulai dari publikasi V4 terkini atau draft V4 yang belum pernah terbit.
+   - **Satu Diktat turunan dalam import Artikel.** Upgrade Artikel dan Diktat V4 pasangan dalam draft yang sama. Dalam contoh Gradien, Artikel dan Diktat sudah memiliki ID pada cetak biru. Topik sudah memiliki `rumus-gradien` dan `cek-gradien`, serta Diktat sudah meringkas rumus di `unit-gradien`.
+   - **Beberapa Diktat mandiri seperti pada bab Pertaksamaan dan Fungsi.** Identifikasi import yang memuat Artikel. Jika Diktat mandiri tersimpan di import terpisah, upgrade import Artikel saja dengan operasi Artikel di bawah. Satu Diktat turunan dalam import Artikel tetap ikut pola pasangan. Revisi tiap Diktat mandiri hanya jika isinya perlu berubah. Gunakan revisi V4 sendiri dengan registry visual sendiri dan tanpa `sourceArticleId` atau `sourceElementRefs`. Jika import Artikel sendiri berisi Diktat mandiri atau lebih dari satu Diktat, laporkan batas `chapterArticleUpgrade.eligible` dan hentikan upgrade in-place untuk import itu.
+2. Fork import Artikel dengan `authoring.create_revision`. Kirim `kind: "product"`, `baseImportId`, `expectedRevision` dan bootstrap Product. Jika membatasi `entityIds`, sertakan Artikel dan Diktat pasangan yang akan diedit. Baca kembali draft hasilnya. Pertahankan ID, flashcard, set dan pin dependensi kartu lama. Jika mengubah jenis blok `explanation` lama, perbarui `explanationBlockIds` ke blok `explanation` lain dalam bagian yang sama.
+3. Contoh berikut membentuk satu payload `authoring.patch_revision`. `blueprint` adalah JSON **Complete chapter draft** dari `product/editorial`. `draft` adalah konteks penuh sesudah fork, dan `bootstrapToken` token Product aktif. Contoh menambah investigasi sebelum retrieval sambil mempertahankan ringkasan rumus yang sudah ada pada Diktat pasangan. Cocokkan ID, bagian, sumber dan isi dengan import nyata sebelum mengirim.
+
+```js
+const article = draft.bundle.products.find(product => product.id === "article-gradien");
+const topic = article.sections.find(section => section.id === "topik-gradien");
+const articleTarget = { entityType: "article", entityId: article.id };
+const model = blueprint.products.find(product => product.id === article.id);
+const visual = model.visuals.find(spec => spec.id === "visual_gradien");
+const investigation = structuredClone(model.sections.find(section => section.id === topic.id)
+  .blocks.find(block => block.id === "selidik-gradien"));
+const workedStep = investigation.parts[3].steps[0];
+workedStep.parts[0].id = "substitusi-gradien";
+
+const operations = [
+  { op: "upgrade_article_v5", target: articleTarget },
+  { op: "add", target: articleTarget, field: "visuals[visual_gradien]", value: visual },
+  {
+    op: "add", beforeId: "cek-gradien",
+    target: { ...articleTarget, sectionId: topic.id, blockId: investigation.id },
+    value: { ...investigation, orderIndex: 0, ideaIds: topic.ideaIds, sourceRefs: topic.sourceRefs }
+  },
+  {
+    op: "set", target: { ...articleTarget, sectionId: topic.id },
+    field: "pedagogy.visualRequirement", value: { status: "required", visualIds: [visual.id] }
+  }
+];
+
+const paired = draft.bundle.products.find(product =>
+  product.productType === "diktat" && product.sourceArticleId === article.id);
+if (paired) {
+  const unit = paired.units.find(entry => entry.id === "unit-gradien");
+  const unitTarget = { entityType: "diktat", entityId: paired.id, unitId: unit.id };
+  const [, caption, substitution] = blueprint.products.find(product => product.id === paired.id).units[0].parts;
+  operations.push(
+    { op: "set", target: unitTarget, field: "sourceElementRefs",
+      value: [...new Set([...unit.sourceElementRefs, "lihat-gradien", "contoh-gradien"])] },
+    { op: "add", target: unitTarget, field: "parts[cetak-gambar]", value: { ...caption, id: "cetak-gambar" } },
+    { op: "add", target: unitTarget, field: "parts[cetak-substitusi]", value: { ...substitution, id: "cetak-substitusi" } }
+  );
+}
+
+const patch = {
+  kind: "product", importId: draft.importId, expectedRevision: draft.revision,
+  bootstrapToken, responseMode: "compact", operations
+};
+```
+
+4. Dari hasil sukses, baca konteks penuh dan jalankan `authoring.plan_release`. Periksa blocker termasuk base yang sudah ditarik, dependensi eksternal ke edisi lama dan unit Diktat yang perlu review derivasi eksplisit. Verifikasi logika semua revisi rilis dan PDF kanonis setiap Diktat yang ikut dirilis. Periksa batas 4 halaman A4 per Diktat bab. Beri review revisi tepat, lalu replan. Jika ada revisi Diktat mandiri dalam rilis yang sama, sertakan import dan checksum masing-masing sebagai entry terpisah. Panggil `authoring.publish_release` dengan plan terbaru setelah rilis diizinkan.
 
 ## Gagal atau respons hilang
 

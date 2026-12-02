@@ -1,6 +1,6 @@
 {
   "name": "zyx-stg",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Zyx staging content and ops",
   "author": {
     "name": "Zyx Academy"
@@ -43,8 +43,8 @@
       "Run or resume the end-to-end authoring pipeline from course sources through validated Idea and Product Bundles.",
       "Build a Source Pack from stored course PDFs and validate it through Zyx MCP.",
       "Create an Idea draft from a validated Source Pack using the connected server's advertised draft contract and exact source quotes.",
-      "Create Artikel V5 with guided_investigation and Diktat V4 when requested. Use casual Indonesian, 3D-by-default learning_ui visuals with a meaningful 2D toggle, and matching print values. Check the exact reader revision, request purpose logic, then purpose pdf for final Diktat artifacts.",
-      "Revise a stored Idea or Product with stable IDs, compact reads and exact revision identity. Use upgrade_article_v5 for an eligible chapter upgrade and inspect full atomic release context before review or publication.",
+      "Check workflow.get_contract for Product and visual features. Use the complete chapter draft in product/editorial for Artikel V5 and Diktat V4. Use Indonesian peer-tutor prose, 3D with linked 2D for spatial concepts, and complementary print captions. Verify logic on the exact revision and request PDF for final Diktat artifacts.",
+      "Revise a stored Idea or Product with stable IDs, exact revision identity and current source pins. Use upgrade_article_v5 on the eligible Article bundle. Inspect full atomic release context before review or publication.",
       "Author an Idea-linked Question Bank draft for admin review.",
       "Ingest stored historical question and solution PDFs into immutable attributed reference records."
     ],

@@ -6,12 +6,24 @@ description: Membuat Artikel V5 dengan guided investigation, Diktat V4, flashcar
 # Zyx Product Bundle MCP
 
 <!-- BEGIN:environment-connection -->
-Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.6.0"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
+Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.7.0"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
 
 Panggil nama tool dari `tools/list`. Nama bertitik di skill ini merujuk ke operasi; nama panggilan biasanya mengganti titik dengan `_`, seperti `admin_environment`. Pengecualian: `authoring.get_solution_collection_review_context` memakai `authoring_solution_review_context`. Pertahankan nama bertitik pada argumen `operation` serta identitas konfirmasi dan receipt.
 <!-- END:environment-connection -->
 
 Jika akses kedaluwarsa atau izin kurang, ikuti [pemulihan koneksi](../zyx-operation-recovery/SKILL.md#koneksi-oauth) pada environment yang sama. Refresh OAuth tidak memperbarui bootstrap atau run authoring.
+
+## Cetak biru bab lengkap
+
+Ambil contoh JSON utuh **Complete chapter draft** dari modul `product/editorial` lewat `workflow.get_playbook`. Contoh Gradien merangkai Artikel V5 dan Diktat V4 turunan hingga cek logika dan PDF. Pakai peta berikut saat memilih ID dan menyusun draft.
+
+| Langkah | Struktur contoh Gradien |
+| --- | --- |
+| Prasyarat | Untuk bab tanpa Source Pack valid, ikuti [Source Pack](../zyx-source-pack-mcp/SKILL.md). Lalu siapkan, review dan terbitkan Idea serta learning section lewat [Idea Bundle](../zyx-idea-bundle-mcp/SKILL.md). |
+| Bagian Artikel | `overview` membuka, `topic` mengikat `learningSectionId` published, dan `summary` menutup dengan `retrieval_close`. Validator saat ini menerima `learningSectionId` hanya pada `topic`. Setiap Idea masuk tepat satu topik. |
+| Blok topik | `explanation` dengan `math_unit` dan `conditionsMarkdown`, lalu `guided_investigation` dan `retrieval_prompt`. `explanationBlockIds` menunjuk blok `explanation`. Jika blok lama diubah menjadi investigasi, pindahkan rujukannya ke blok penjelasan yang masih ada atau buat blok penjelasan baru. |
+| Diktat turunan | `sourceArticleId` menunjuk Artikel dalam request yang sama. `sourceElementRefs` menunjuk ID part Artikel, seperti `rumus-gradien` dan `lihat-gradien`. Pertahankan cakupan formula dengan `math_unit` dan syarat berlakunya. |
+| Bukti | Verifikasi versi staged dengan `purpose: "logic"`. Untuk PDF final, periksa 1 sampai 4 halaman A4 pada 10,5 pt tanpa auto-shrink. Buang judul visual, heading dan uraian berulang. Pertahankan formula, syarat dan petunjuk cetak yang diperlukan. |
 
 ## Artikel V5 dan Diktat V4
 
@@ -28,12 +40,12 @@ Ikuti [bahasa-ajar](../bahasa-ajar/SKILL.md). Pakai suara tutor sebaya, `kamu` d
 
 ## Mulai dari kontrak aktif
 
-1. Panggil `workflow.get_playbook` pada awal tahap dan saat melanjutkan sesi: `skill: "zyx-product-bundle-mcp"`, `stage: "product"`, `bootstrapProtocol: 1`, `pluginVersion: "0.6.0"`. Isi `clientCapabilities.independentSubagents`, `localArtifactFiles` dan `pdfRendering` sesuai kemampuan nyata. Tahap Product memerlukan subagent independen; jangan menyatakan kemampuan yang tidak ada.
+1. Panggil `workflow.get_playbook` pada awal tahap dan saat melanjutkan sesi: `skill: "zyx-product-bundle-mcp"`, `stage: "product"`, `bootstrapProtocol: 1`, `pluginVersion: "0.7.0"`. Isi `clientCapabilities.independentSubagents`, `localArtifactFiles` dan `pdfRendering` sesuai kemampuan nyata. Tahap Product memerlukan subagent independen; jangan menyatakan kemampuan yang tidak ada.
 2. Baca modul `common/execution`, `product/workflow`, `product/editorial`, `product/quality-rubric`, `product/flashcards` dan `product/derivation-audit` yang dikembalikan. Jika bootstrap gagal atau `compatibility.status` adalah `incompatible`, hentikan authoring dan laporkan `remediation`; jangan menggantinya dengan panduan lokal lama.
 3. Untuk produk baru, pilih scope lewat katalog, lalu mulai atau lanjutkan `idea_product` dengan Source Pack valid dan `bootstrapToken`. Ambil `workflow.get_contract` dengan `runToken` dan bootstrap yang sama. Baca Idea dan learning section published serta sumber/kutipan aktif untuk scope tersebut; cek draft yang ada sebelum membuat yang baru.
 4. Gunakan `productBundle.initialDraft` hanya bila tool itu benar-benar tersedia pada koneksi. Ambil schema `productDraftInput` dari `productBundle.schemaDocuments`: GET `path` pada origin MCP yang sama, cocokkan SHA-256 byte respons dengan `sha256`, lalu simpan untuk revisi kontrak itu. Ambil schema lain hanya saat jenis isi memerlukannya. HTTP 409 atau drift mewajibkan playbook/kontrak segar dan validasi ulang. Katalog tool yang ringkas tidak menggantikan schema isi lengkap.
 
-Jika direct draft belum tersedia, gunakan jalur arsip untuk profil yang sama jika diiklankan. Jika server belum mendukung Artikel V5 atau field visual yang diperlukan, laporkan batas dukungan pada koneksi aktif. Periksa kemampuan server, versi paket dan katalog host secara terpisah.
+Hasil `compatibility` dari playbook menguji protokol. Untuk dukungan fitur, baca `productBundle.schemaVersion`, `articleSchemaVersion`, `initialDraft` dan `typedVisuals` dari `workflow.get_contract`, lalu cocokkan tool dengan `tools/list`. Jika direct draft belum tersedia, gunakan jalur arsip untuk profil yang sama jika diiklankan. Laporkan field atau fitur yang belum didukung koneksi aktif.
 
 ## Ringkasan UTS/UAS lintas bab
 
@@ -60,7 +72,7 @@ Petakan visual ke tujuan dan langkah penalaran sebelum menulis. Tandai `wajib`, 
 - Pilih `steps` untuk urutan berpikir, `collapsible` untuk rincian tambahan, `formula_card` untuk relasi utama, serta `callout` untuk syarat atau kekeliruan yang nyata. Mulai dari `scene_3d` dengan `spec.summary`, `defaultView: "3d"` dan `view2d` eksplisit untuk tombol 3D/2D. Isi judul dan keterangan 2D, `plane: "profile"` untuk benda putar dan kalor, atau `xy`, `xz`, `yz` untuk proyeksi yang bermakna. Gunakan 2D langsung untuk konsep yang tidak mendapat manfaat dari kedalaman, seperti garis bilangan, grafik satu variabel, konstruksi planar, bagan alur atau tabel. Pertahankan alasan langkah dan syarat penting agar pembaca tidak perlu membuka semua panel untuk memahami inti materi.
 - `learning_ui` tidak menerima blok `image`, `interactive_visual` berjenis `document`, HTML, JavaScript, SVG mentah atau embed jarak jauh. Figure sumber dan dokumen interaktif tetap memakai jenis visual, aset serta admission khususnya. Jangan menyamakan katalog kuis yang lebih luas dengan izin visual Product.
 - Tulis tindakan pelajar dan hasil yang perlu diamati dekat kontrol. Ikat slider dan pembacaan langsung pada model, misalnya batas dan irisan terhadap volume, restitusi terhadap momentum dan energi, atau tebal batang terhadap laju kalor. Pakai jangkauan yang sah dan mulai animasi dalam keadaan jeda. Cocokkan nilai awal, batas parameter, simbol, satuan, rumus serta asumsi dengan sumber. Gunakan notasi matematika yang didukung pada label dan penjelasan. Jumlah kontrol atau animasi bukan ukuran mutu.
-- Isi `staticFallback` sebagai teks (`type: "text"`, `summary`, `content`) atau tabel (`type: "table"`, `summary`, `headers`, `rows`). Padanan cetak harus mengajarkan hubungan dan hasil yang sama tanpa klik, gerak atau kontrol. Sertakan nilai awal parameter, waktu awal jika ada gerak, pembacaan dengan satuan dan satu pembanding bila relevan. Diktat A4 maksimal 4 halaman bab atau 15 halaman UTS/UAS. Jangan hanya menulis ajakan membuka versi web. Tinjau padanan ini bersama `staticMarkdown` dan lineage Diktat yang terdampak.
+- Isi `staticFallback` sebagai teks (`type: "text"`, `summary`, `content`) atau tabel (`type: "table"`, `summary`, `headers`, `rows`). Sertakan nilai awal parameter dan waktu, besaran dengan satuan, serta pembanding bila relevan. Buat `staticMarkdown` sebagai petunjuk singkat membaca cuplikan cetak. Hindari pengulangan judul dan isi fallback. Periksa pasangan ini dan lineage Diktat yang terdampak.
 - Gunakan field setiap produk sesuai schema: kuis/tryout memakai `promptUi` dan `explanationUi` melalui [skill modular](../zyx-modular-assessment-mcp/SKILL.md); Pembahasan V5 dan flashcard tetap memakai formatnya sendiri. Jangan menambahkan `ui`, `promptUi` atau `explanationUi` ke entity yang tidak mendukungnya, atau merombak kartu recall menjadi penjelasan panjang.
 
 Periksa struktur dan isi UI dari draft yang sama. Verifikasi logika berjalan tanpa browser. PDF akhir Diktat memakai plan terpisah. Untuk review editorial, periksa interaksi di reader dan hitung pembanding secara independen.
