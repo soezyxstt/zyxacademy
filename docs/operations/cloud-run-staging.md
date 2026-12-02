@@ -28,7 +28,7 @@ Bangkok's native Cloud Run domain mapping is unavailable. An origin rule alone s
 
 ### Runtime secret coverage
 
-The `import-secrets` operation reads GitHub Environment `staging`. It imports the required application credentials, including `PYTHON_RUNTIME_TOKEN_SECRET`, `CF_AI_GATEWAY_URL`, `CF_AI_GATEWAY_TOKEN`, `ZYRA_CONTROL_PLANE_URL`, and `ZYRA_CONTROL_PLANE_TOKEN`, along with configured optional Google, Gemini fallback, Vectorize, Live Quiz, and analytics credentials. Companion server settings are versioned with those credentials. Empty optional settings are skipped. CI credentials, unused R2 rollback credentials, public build settings and feature flags are excluded. Existing staging Firebase credentials remain separately managed to preserve project isolation.
+The `import-secrets` operation reads GitHub Environment `staging`. It imports the required application credentials, including `PYTHON_RUNTIME_TOKEN_SECRET`, `CF_AI_GATEWAY_URL`, `CF_AI_GATEWAY_TOKEN`, `ZYRA_CONTROL_PLANE_URL`, and `ZYRA_CONTROL_PLANE_TOKEN`, along with configured optional Google, Vectorize, Live Quiz, and analytics credentials. Companion server settings, including Gemini project aliases, are versioned with those credentials. Gemini uses Cloudflare AI Gateway BYOK. Empty optional settings are skipped. CI credentials, unused R2 rollback credentials, public build settings and feature flags are excluded. Existing staging Firebase credentials remain separately managed to preserve project isolation.
 
 Provision each destination under `zyx-staging-web-`, grant the staging runtime access, then run the approved import. Imports print only secret names and numeric versions. Attach those numeric versions to a candidate before promotion; importing alone does not configure Cloud Run. Preserve existing bindings when repairing missing settings, use the currently serving image, verify the candidate and keep the prior revision available for rollback. Deployment validation requires the Python ticket key, Cloudflare AI Gateway settings (`CF_AI_GATEWAY_URL`, `CF_AI_GATEWAY_TOKEN`), and Zyra control-plane settings (`ZYRA_CONTROL_PLANE_URL`, `ZYRA_CONTROL_PLANE_TOKEN`). This repairs existing API and MCP environment configuration without changing tools, scopes, consent, capability discovery, playbooks or packaged skills.
 
@@ -90,7 +90,7 @@ In Cloud Shell, prepare empty destinations and give CI temporary permission to a
   staging_ci=zyx-staging-web-ci@zyx-academy.iam.gserviceaccount.com
   staging_runtime=zyx-staging-web-runtime@zyx-academy.iam.gserviceaccount.com
   for suffix in aws-access-key-id aws-secret-access-key better-auth-secret cf-api-token \
-      compute-service-secret database-url gemini-api-key \
+      compute-service-secret database-url \
       google-client-id google-client-secret inngest-event-key inngest-signing-key resend-api-key; do
     secret="zyx-staging-web-$suffix"
     gcloud secrets create "$secret" --project="$project" --replication-policy=automatic
@@ -110,7 +110,7 @@ Use the existing staging Fly credential from Infisical `staging /secrets`. The d
 
 Before the first Fly candidate, have a staging Google Cloud administrator inspect the dedicated `zyx-staging-web-fly-browser-secret` resource and create it if necessary. Grant `roles/secretmanager.secretAccessor` on that secret to `zyx-staging-web-runtime@zyx-academy.iam.gserviceaccount.com`. For the `fly-candidate` dispatch, grant `roles/secretmanager.secretVersionAdder` on that same resource to `zyx-staging-web-ci@zyx-academy.iam.gserviceaccount.com`. The workflow sends the GitHub staging secret through standard input and binds the returned numeric version. Remove the version-adder grant after rotation. An administrator can also import a version directly and set the numeric `CLOUD_RUN_STAGING_FLY_SECRET_VERSION` in the `staging-cloud-run` GitHub environment for `candidate`. Later candidates can inherit the numeric binding from the service template. [Secret Manager version permissions](https://docs.cloud.google.com/secret-manager/docs/add-secret-version)
 
-Run `fly-preflight` to check authenticated PDF and CDP session cleanup. The `fly-candidate` deployment sets `CODING_BROWSER_PROVIDER=fly`, removes the legacy renderer and browser credentials from the candidate revision, and leaves existing traffic on the previous revision. Verify the matching Neon worker and run staging acceptance on the candidate before changing traffic.
+Run `fly-preflight` to check authenticated PDF and CDP session cleanup. A Fly candidate sets `CODING_BROWSER_PROVIDER=fly` and removes the legacy renderer and browser credentials and the Steel version pin. Candidate releases also detach explicitly listed retired settings such as direct Gemini keys, the UploadThing token, and Inngest credentials. Preflight rejects unrecognized environment keys. The cleanup only affects the new candidate revision. Existing traffic stays on the previous revision. Verify the matching Neon worker and run staging acceptance on the candidate before changing traffic.
 
 After registering the workflow and provisioning the target, dispatch the candidate from the exact accepted staging ref:
 

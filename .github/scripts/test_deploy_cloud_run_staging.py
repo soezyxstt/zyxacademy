@@ -9,7 +9,7 @@ from staging_authoring_browser import staging_browser_settings
 from deploy_cloud_run_staging import (
     FLY_STAGING_URL, LEGACY_STAGING_RENDERER, REQUIRED_SECRET_KEYS, REVISION, RUNTIME_ACCOUNT, STAGING,
     candidate_env_flags, change_traffic, fly_candidate_binding_flags,
-    IMAGE, prepare, public_config, pushed_image, resolve_candidate_queue_provider,
+    IMAGE, prepare, public_config, pushed_image, release, resolve_candidate_queue_provider,
     traffic, validate_template,
 )
 
@@ -42,7 +42,9 @@ def spec():
         "CF_ACCOUNT_ID": "fake-staging-account",
         "ZYRA_CONTROL_PLANE_URL": "https://zyra-control-plane.example.workers.dev",
     }
-    secrets = REQUIRED_SECRET_KEYS | {"CF_BROWSER_API_TOKEN", "DIKTAT_RENDERER_SECRET"}
+    secrets = REQUIRED_SECRET_KEYS - {"INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"} | {
+        "CF_BROWSER_API_TOKEN", "DIKTAT_RENDERER_SECRET",
+    }
     env = ([{"name": name, "value": value} for name, value in settings.items()] +
            [{"name": name, "valueFrom": {"secretKeyRef": {"name": "zyx-staging-web-" + name.lower().replace("_", "-"),
                                                           "key": "1"}}} for name in secrets])
@@ -197,6 +199,39 @@ class CloudRunStagingTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "public settings do not match"):
             validate_template(candidate, desired)
 
+    def test_live_candidate_preflight_accepts_only_known_retired_bindings(self):
+        live = spec()
+        entries = live["containers"][0]["env"]
+        retired_ref = {"name": "GEMINI_API_KEY", "valueFrom": {"secretKeyRef": {
+            "name": "zyx-staging-web-gemini-api-key", "key": "1"}}}
+        entries.append(retired_ref)
+        config = CONFIG | staging_browser_settings()
+        service = {"spec": {"template": {"spec": live}},
+                   "status": {"conditions": [{"type": "Ready", "status": "True"}]}}
+        with (
+            patch.dict("os.environ", {"CLOUD_RUN_OPERATION": "candidate"}),
+            patch("deploy_cloud_run_staging.prepare", return_value=config),
+            patch("deploy_cloud_run_staging.describe_service", return_value=service),
+            patch("deploy_cloud_run_staging.verify_database") as verify_database,
+            patch("deploy_cloud_run_staging.candidate") as deploy_candidate,
+        ):
+            release()
+            deploy_candidate.assert_called_once_with(config, service)
+            self.assertNotIn("GEMINI_API_KEY", verify_database.call_args.args[0])
+            self.assertIn("CF_AI_GATEWAY_TOKEN", verify_database.call_args.args[0])
+            for unknown in ({**retired_ref, "name": "GEMINI_API_KEY_5"},
+                            {"name": "UPLOADTHING_UNRECOGNIZED", "value": "unexpected"},
+                            {"name": "FEATURE_UNRECOGNIZED", "value": "1"}):
+                entries.append(unknown)
+                with self.subTest(key=unknown["name"]), self.assertRaisesRegex(ValueError, unknown["name"]):
+                    release()
+                entries.pop()
+            deploy_candidate.assert_called_once()
+
+        self.assertIn("GEMINI_API_KEY", validate_template(live, config, allow_browser_transition=True))
+        with self.assertRaisesRegex(ValueError, "contains retired environment settings"):
+            validate_template(live, CONFIG)
+
     def test_accepts_gateway_route_and_byok_aliases_and_rejects_provider_keys_in_plaintext(self):
         candidate = spec()
         entries = candidate["containers"][0]["env"]
@@ -277,9 +312,13 @@ class CloudRunStagingTest(unittest.TestCase):
                     prepare()
 
         legacy_revision = spec()
-        legacy_revision["containers"][0]["env"].append({"name": "QUEUE_PROVIDER", "value": "inngest"})
+        entries = legacy_revision["containers"][0]["env"]
+        entries.append({"name": "QUEUE_PROVIDER", "value": "inngest"})
         with self.assertRaisesRegex(ValueError, "Invalid staging queue provider"):
             validate_template(legacy_revision, CONFIG)
+        for key in ("INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"):
+            entries.append({"name": key, "valueFrom": {"secretKeyRef": {
+                "name": "zyx-staging-web-" + key.lower().replace("_", "-"), "key": "1"}}})
         validate_template(legacy_revision, CONFIG, allow_browser_transition=True)
 
     def test_fly_browser_identity_and_steel_to_fly_transition(self):
@@ -316,8 +355,14 @@ class CloudRunStagingTest(unittest.TestCase):
             {"name": "FLY_BROWSER_SECRET", "valueFrom": {"secretKeyRef": {"name": "zyx-staging-web-fly-browser-secret", "key": "1"}}},
         ])
         validate_template(fly_candidate, fly_config)
+        for key in ("FLY_BROWSER_URL", "FLY_BROWSER_SECRET", "DIKTAT_RENDERER_URL",
+                    "AUTHORING_VERIFICATION_BROWSER_PROVIDER", "AUTHORING_VERIFICATION_FLY_BROWSER_VERSION"):
+            missing = copy.deepcopy(fly_candidate)
+            missing["containers"][0]["env"] = [entry for entry in entries if entry["name"] != key]
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                validate_template(missing, fly_config)
 
-    def test_candidate_env_flags_remove_abandoned_pin_in_both_directions(self):
+    def test_fly_candidate_removes_retired_plain_settings_and_secret_bindings(self):
         def apply_cloud_run_env_flags(template, flags):
             """Simulate Cloud Run inheriting prior revision env with --update-env-vars and --remove-env-vars."""
             next_template = copy.deepcopy(template)
@@ -357,19 +402,27 @@ class CloudRunStagingTest(unittest.TestCase):
 
         # Steel -> Fly: inherited Steel pin must be removed and Fly candidate must pass strict validation.
         steel_live = copy.deepcopy(base)
-        steel_live["containers"][0]["env"].extend([{"name": k, "value": v} for k, v in steel_settings.items()])
+        env_rows = steel_live["containers"][0]["env"]
+        env_rows.extend({"name": k, "value": v} for k, v in steel_settings.items())
+        retired_plain = {"AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION", "UPLOADTHING_TOKEN", "FEATURE_DIKTAT_AI"}
+        retired_secrets = {"CF_BROWSER_API_TOKEN", "DIKTAT_RENDERER_SECRET", "STEEL_API_KEY", "TURSO_AUTH_TOKEN",
+                           "INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_1",
+                           "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEY_4"}
+        env_rows.extend({"name": key, "value": "retired"} for key in retired_plain - steel_settings.keys())
+        env_rows.extend({"name": key, "valueFrom": {"secretKeyRef": {
+            "name": "zyx-staging-web-" + key.lower().replace("_", "-"), "key": "1"}}}
+                        for key in retired_secrets - {row["name"] for row in env_rows})
+        original = copy.deepcopy(steel_live)
+        validate_template(steel_live, CONFIG | fly_settings, allow_browser_transition=True, candidate_source=True)
         to_fly_flags = candidate_env_flags("cloud-tasks", {**fly_settings, "DIKTAT_RENDERER_URL": FLY_STAGING_URL,
-                                                            "CODING_BROWSER_PROVIDER": "fly"})
-        self.assertIn("--remove-env-vars", to_fly_flags)
-        self.assertEqual(to_fly_flags[to_fly_flags.index("--remove-env-vars") + 1], "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION")
-        bindings = fly_candidate_binding_flags("fly", steel_live["containers"][0]["env"])
+                                                            "CODING_BROWSER_PROVIDER": "fly"}, env_rows)
+        self.assertEqual(to_fly_flags[to_fly_flags.index("--remove-env-vars") + 1], ",".join(sorted(retired_plain)))
+        self.assertEqual(to_fly_flags[to_fly_flags.index("--remove-secrets") + 1], ",".join(sorted(retired_secrets)))
+        bindings = fly_candidate_binding_flags("fly", env_rows)
         fly_inherited = apply_cloud_run_env_flags(steel_live, to_fly_flags + bindings)
-        fly_names = {item["name"] for item in fly_inherited["containers"][0]["env"]}
-        self.assertTrue({"AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION", "DIKTAT_RENDERER_SECRET", "CF_BROWSER_API_TOKEN"}.isdisjoint(fly_names))
-        validate_template(fly_inherited, {**CONFIG, **fly_settings})
-
-        # Rollback selects the existing Steel revision without rewriting its settings.
-        validate_template(steel_live, {**CONFIG, **fly_settings}, allow_browser_transition=True)
+        refs = validate_template(fly_inherited, CONFIG | fly_settings)
+        self.assertEqual(refs["FLY_BROWSER_SECRET"], {"name": "zyx-staging-web-fly-browser-secret", "key": "1"})
+        self.assertEqual(steel_live, original)
 
 
 if __name__ == "__main__":
