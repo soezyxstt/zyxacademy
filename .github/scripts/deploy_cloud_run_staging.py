@@ -13,7 +13,7 @@ from cloud_run_runtime import (AI_PROVIDER_SETTINGS, LEGACY_BROWSER_SECRETS, REQ
                                STAGING_FLY_ORIGIN as FLY_STAGING_URL, STAGING_FLY_SECRET as FLY_STAGING_SECRET,
                                validate_database)
 from prepare_worker_runtime import TARGETS
-from staging_authoring_browser import BROWSER_IDENTITY_KEYS, staging_browser_settings
+from staging_authoring_browser import BROWSER_IDENTITY_KEYS, VERSION_RE as BROWSER_VERSION, staging_browser_settings
 
 PROJECT = "zyx-academy"
 REGION = "asia-southeast3"
@@ -52,6 +52,16 @@ VERSION = re.compile(r"[1-9][0-9]*")
 BLOCKED_KEYS = {"SKIP_ENV_VALIDATION", "ZYX_POSTGRES_BUILD_PLACEHOLDER", "TURSO_DATABASE_URL",
                 "TURSO_CONNECTION_URL", "TURSO_AUTH_TOKEN", "GCP_SERVICE_ACCOUNT_KEY",
                 "GITHUB_TOKEN", "VERCEL_TOKEN", "VERCEL_URL", "VERCEL_ENV", "VERCEL"}
+# These settings can still be attached to an older staging revision. Keep the
+# list explicit so unexpected settings still fail staging preflight and rollback.
+RETIRED_RUNTIME_KEYS = {
+    "GEMINI_API_KEY", "GEMINI_API_KEY_1", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEY_4",
+    "UPLOADTHING_TOKEN", "TURSO_DATABASE_URL", "TURSO_CONNECTION_URL", "TURSO_AUTH_TOKEN",
+    "FEATURE_DIKTAT_AI", "FEATURE_DRIVE_EDITOR_SYNC", "FEATURE_REFLECTION_EMAIL",
+    "FEATURE_STRUCTURED_ARTICLE_READER_V1", "FEATURE_ZYRA_SEMANTIC_CACHE_V1",
+    "SENTRY_PUBLIC_KEY", "STAGING_ZYRA_PEDAGOGY_USER_ID",
+}
+LEGACY_QUEUE_SECRETS = {"INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"}
 
 
 def require(condition, message):
@@ -114,23 +124,28 @@ def describe_service():
     return service
 
 
-def validate_template(spec, config, *, allow_browser_transition=False):
+def validate_template(spec, config, *, allow_browser_transition=False, existing_revision=False):
     require(spec.get("serviceAccountName") == RUNTIME_ACCOUNT and len(spec["containers"]) == 1,
             "Cloud Run staging runtime identity or container count mismatch.")
     container = spec["containers"][0]
     require(not any(container.get(key) for key in ("command", "args", "volumeMounts")),
             "Cloud Run container entrypoint or filesystem was overridden.")
-    env = {item["name"]: item for item in container.get("env", [])}
+    env = {item["name"]: item for item in container.get("env", [])
+           if not existing_revision or item["name"] not in RETIRED_RUNTIME_KEYS}
     require(not (env.keys() & BLOCKED_KEYS), "Cloud Run service contains disallowed environment settings.")
+    if not allow_browser_transition:
+        require(not (env.keys() & (RETIRED_RUNTIME_KEYS | LEGACY_QUEUE_SECRETS)),
+                "Cloud Run candidate still contains retired environment settings.")
     plain, refs = {}, {}
     for key, item in env.items():
         if "value" in item:
-            require(key in PLAIN_RUNTIME_KEYS or is_build_key(key) or key.startswith("FEATURE_"),
+            require(key in PLAIN_RUNTIME_KEYS or is_build_key(key) or (key.startswith("FEATURE_") and key in RUNTIME_KEYS),
                     "A staging runtime setting requires a Secret Manager reference: " + key)
             require(key not in REQUIRED_SECRET_KEYS, "A required staging secret is configured in plaintext.")
             plain[key] = item["value"]
         else:
-            require(key in (RUNTIME_KEYS | {ORIGIN_TOKEN}), "Unsupported staging secret environment key: " + key)
+            require(key in (RUNTIME_KEYS | {ORIGIN_TOKEN}) or (allow_browser_transition and key in RETIRED_RUNTIME_KEYS),
+                    "Unsupported staging secret environment key: " + key)
             ref = item.get("valueFrom", {}).get("secretKeyRef", {})
             require(re.fullmatch(SECRET_PREFIX + r"[a-z0-9-]+", ref.get("name", ""))
                     and VERSION.fullmatch(ref.get("key", "")),
@@ -140,17 +155,19 @@ def validate_template(spec, config, *, allow_browser_transition=False):
     provider = plain.get("QUEUE_PROVIDER", "cloud-tasks")
     allowed_queue_providers = ("inngest", "cloud-tasks") if allow_browser_transition else ("cloud-tasks",)
     require(provider in allowed_queue_providers, "Invalid staging queue provider.")
-    required_secrets = REQUIRED_SECRET_KEYS - ({"INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"} if provider == "cloud-tasks" else set())
+    required_secrets = REQUIRED_SECRET_KEYS - (LEGACY_QUEUE_SECRETS if provider == "cloud-tasks" else set())
     require(required_secrets <= refs.keys(), "Cloud Run staging runtime is missing required Secret Manager references.")
     require("ZYRA_CONTROL_PLANE_URL" in plain or "ZYRA_CONTROL_PLANE_URL" in refs,
             "Cloud Run staging runtime is missing ZYRA_CONTROL_PLANE_URL.")
     browser_provider = plain.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER", "cloudflare")
     fly_renderer = plain.get("DIKTAT_RENDERER_URL") == FLY_STAGING_URL
-    if fly_renderer or (browser_provider == "fly" and not allow_browser_transition):
+    if fly_renderer or (not allow_browser_transition and "fly" in
+                        (browser_provider, config.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER"))):
         require(fly_renderer and browser_provider == "fly" and plain.get("CODING_BROWSER_PROVIDER") == "fly"
                 and plain.get("FLY_BROWSER_URL") == FLY_STAGING_URL
                 and refs.get("FLY_BROWSER_SECRET", {}).get("name") == FLY_STAGING_SECRET
-                and not (LEGACY_BROWSER_SECRETS & refs.keys()),
+                and BROWSER_VERSION.fullmatch(plain.get("AUTHORING_VERIFICATION_FLY_BROWSER_VERSION", ""))
+                and (existing_revision or not (LEGACY_BROWSER_SECRETS & env.keys())),
                 "Cloud Run staging Fly browser and direct renderer bindings are incomplete.")
     else:
         require(plain.get("DIKTAT_RENDERER_URL") == LEGACY_STAGING_RENDERER
@@ -318,13 +335,17 @@ def candidate_tag(run_id, attempt):
     return tag
 
 
-def candidate_env_flags(queue_provider, browser_settings):
-    """Build --update-env-vars and --remove-env-vars flags so switching providers drops the abandoned pin."""
+def candidate_env_flags(queue_provider, browser_settings, env_rows):
+    """Update candidate settings and remove inherited bindings by their Cloud Run type."""
     updates = ",".join(f"{key}={value}" for key, value in {"QUEUE_PROVIDER": queue_provider, **browser_settings}.items())
-    stale_pins = sorted(BROWSER_IDENTITY_KEYS - set(browser_settings))
+    retired = RETIRED_RUNTIME_KEYS | LEGACY_QUEUE_SECRETS | (BROWSER_IDENTITY_KEYS - browser_settings.keys())
+    if browser_settings["AUTHORING_VERIFICATION_BROWSER_PROVIDER"] == "fly":
+        retired |= LEGACY_BROWSER_SECRETS
     flags = ["--update-env-vars", updates]
-    if stale_pins:
-        flags.extend(["--remove-env-vars", ",".join(stale_pins)])
+    for flag, secret in (("--remove-env-vars", False), ("--remove-secrets", True)):
+        names = sorted(row["name"] for row in env_rows if row["name"] in retired and ("valueFrom" in row) == secret)
+        if names:
+            flags.extend([flag, ",".join(names)])
     return flags
 
 
@@ -339,11 +360,7 @@ def fly_candidate_binding_flags(provider, env_rows, supplied_version="", bootstr
     require(VERSION.fullmatch(version), "Fly candidate requires the numeric version of the staging Fly secret.")
     require("valueFrom" not in rows.get("FLY_BROWSER_URL", {}),
             "Replace the inherited staging Fly URL secret reference with the approved public URL before deploying.")
-    flags = ["--update-secrets", f"FLY_BROWSER_SECRET={FLY_STAGING_SECRET}:{version}"]
-    stale_refs = sorted(key for key in LEGACY_BROWSER_SECRETS if "valueFrom" in rows.get(key, {}))
-    if stale_refs:
-        flags.extend(["--remove-secrets", ",".join(stale_refs)])
-    return flags
+    return ["--update-secrets", f"FLY_BROWSER_SECRET={FLY_STAGING_SECRET}:{version}"]
 
 
 def candidate(config, before):
@@ -354,7 +371,8 @@ def candidate(config, before):
     tag = candidate_tag(run_id, attempt)
     browser_settings = staging_browser_settings()
     provider_name = browser_settings["AUTHORING_VERIFICATION_BROWSER_PROVIDER"]
-    fly_flags = fly_candidate_binding_flags(provider_name, before["spec"]["template"]["spec"]["containers"][0].get("env", []),
+    env_rows = before["spec"]["template"]["spec"]["containers"][0].get("env", [])
+    fly_flags = fly_candidate_binding_flags(provider_name, env_rows,
                                            os.environ.get("CLOUD_RUN_FLY_SECRET_VERSION", ""),
                                            os.environ.get("CLOUD_RUN_FLY_BOOTSTRAP_SECRET_VERSION", ""))
     if provider_name == "fly":
@@ -371,7 +389,8 @@ def candidate(config, before):
     provider = resolve_candidate_queue_provider()
     require(all(config.get(key) == value for key, value in browser_settings.items() if key in BROWSER_IDENTITY_KEYS),
             "Cloud Run candidate browser configuration is not the reviewed staging identity.")
-    run("deploy", SERVICE, "--image", image, *candidate_env_flags(provider, browser_settings), *fly_flags, "--no-traffic", "--tag", tag, "--revision-suffix", f"r{run_id}a{attempt}",
+    run("deploy", SERVICE, "--image", image, *candidate_env_flags(provider, browser_settings, env_rows), *fly_flags,
+        "--no-traffic", "--tag", tag, "--revision-suffix", f"r{run_id}a{attempt}",
         "--labels", f"{SOURCE_LABEL}={sha},environment=staging",
         "--execution-environment=gen2", "--cpu=1", "--memory=1Gi", "--min=0", "--max=1",
         "--min-instances=0", "--max-instances=1", "--concurrency=8", "--cpu-throttling",
@@ -407,7 +426,8 @@ def change_traffic(config, before, operation):
     if operation == "promote":
         require(data["metadata"]["labels"][SOURCE_LABEL] == os.environ["GITHUB_SHA"],
                 "Promotion requires a candidate built from the dispatched SHA.")
-    refs = validate_template(data["spec"], config, allow_browser_transition=(operation == "rollback"))
+    rollback = operation == "rollback"
+    refs = validate_template(data["spec"], config, allow_browser_transition=rollback, existing_revision=rollback)
     verify_database(refs)
     smoke(read_tag(before, tag, revision), refs)
     previous = traffic(before)
@@ -439,7 +459,8 @@ def release():
     require(is_ready(before), "Pre-provisioned Cloud Run staging service is not ready.")
     operation = os.environ["CLOUD_RUN_OPERATION"]
     if operation == "candidate":
-        refs = validate_template(before["spec"]["template"]["spec"], config, allow_browser_transition=True)
+        refs = validate_template(before["spec"]["template"]["spec"], config, allow_browser_transition=True,
+                                 existing_revision=True)
         verify_database(refs)
         candidate(config, before)
     else:
