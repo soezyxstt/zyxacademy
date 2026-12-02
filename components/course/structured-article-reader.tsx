@@ -43,6 +43,7 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useTutor } from "@/components/course/tutor-drawer";
+import { useReaderToc } from "@/hooks/use-reader-toc";
 import { isZyraSelectionAskEnabled } from "@/lib/zyra/murid";
 import { extractZyraSelection, type ZyraSelectionContext } from "@/lib/zyra/selection-serializer";
 import { ZyraSelectionToolbar } from "@/components/course/zyra-selection-toolbar";
@@ -170,7 +171,8 @@ function StructuredArticleReaderContent({
   }, [article.sections, activeSectionSlug, requestedSlug, article.progress?.lastSectionSlug]);
 
   // TOC sidebar & mobile sheet states
-  const [internalTocOpen, setInternalTocOpen] = useState(true);
+  const { isOpen: isTutorOpen } = useTutor();
+  const [internalTocOpen, setInternalTocOpen] = useReaderToc(isTutorOpen);
   const [internalMobileSheetOpen, setInternalMobileSheetOpen] = useState(false);
 
   const isTocOpen = controlledTocOpen !== undefined ? controlledTocOpen : internalTocOpen;
@@ -287,7 +289,6 @@ function StructuredArticleReaderContent({
   }, [article.id, article.sections, history, hydrated, requestedSlug, sectionProgressMap]);
 
   // Zyra selection hooks & state
-  const { isOpen: isTutorOpen } = useTutor();
   const selectionAskEnabled = isZyraSelectionAskEnabled();
   const [inlineThreads, setInlineThreads] = useState<Record<string, { quote: InlineZyraQuote; request: InlineZyraRequest; open: boolean }>>({});
   const [selectionContext, setSelectionContext] = useState<ZyraSelectionContext | null>(null);
@@ -334,21 +335,6 @@ function StructuredArticleReaderContent({
       document.removeEventListener("selectionchange", handleSelectionChange);
     };
   }, [learnerMode, selectionAskEnabled, isMobileSelection, isTutorOpen, article.title, contentContainerRef]);
-
-  // Auto-collapse TOC ("BAB INI") on laptop screens when Zyra panel opens
-  const tocWasOpenBeforeTutorRef = useRef<boolean | null>(null);
-  useEffect(() => {
-    if (isTutorOpen) {
-      const isConstrained = typeof window !== "undefined" && window.innerWidth < 1440;
-      if (isConstrained && internalTocOpen) {
-        tocWasOpenBeforeTutorRef.current = true;
-        setInternalTocOpen(false);
-      }
-    } else if (tocWasOpenBeforeTutorRef.current) {
-      setInternalTocOpen(true);
-      tocWasOpenBeforeTutorRef.current = null;
-    }
-  }, [isTutorOpen, internalTocOpen]);
 
   // Smooth scroll to section
   const navigateToSection = useCallback(
@@ -860,7 +846,7 @@ function StructuredArticleReaderContent({
       {learnerMode &&
         (isFocusMode ? (
           <header ref={headerRef} className="sticky top-0 z-30 border-b border-border/80 bg-background/95 backdrop-blur-sm">
-            <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
+            <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-3 px-4 py-2 sm:px-8 lg:px-10">
               <div className="flex items-center gap-2.5 min-w-0">
                 <span className="rounded-md bg-primary/10 px-2 py-0.5 text-body-2xs font-semibold text-primary uppercase tracking-wider shrink-0">
                   {t(isV4 ? "articleReader.readingFocus" : "articleReader.focusMode")}
@@ -968,7 +954,7 @@ function StructuredArticleReaderContent({
               </div>
             ) : (
             <TooltipProvider delayDuration={150}>
-              <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
+              <div className="reader-header-row flex w-full items-center justify-between gap-3 py-2" data-reader-toc-open={isTocOpen || undefined}>
                 {/* Left: Chapter Title or Sticky Section Context */}
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="min-w-0">
@@ -1095,16 +1081,15 @@ function StructuredArticleReaderContent({
       </Sheet>
 
       {/* Main Layout Body */}
-      <div className={cn("mx-auto flex w-full flex-1", isFocusMode ? "max-w-3xl" : "max-w-6xl")}>
+      <div className="flex w-full flex-1">
         {/* Main reading content */}
-        <main className="flex-1 min-w-0 px-3.5 sm:px-6 lg:px-8 pt-3.5 sm:pt-6 pb-28 sm:pb-32">
+        <main className="min-w-0 flex-1 pt-3.5 pb-28 sm:pt-6 sm:pb-32">
           {article.sections.length > 0 ? (
             <div
               ref={contentContainerRef}
               id="article-reading-content"
               className={cn(
-                "article-editorial max-w-[66ch]",
-                (isFocusMode || !isTocOpen) && "mx-auto",
+                "article-editorial mx-auto w-full max-w-4xl px-4 sm:px-8 lg:px-10",
                 isV4 && isFocusMode && String.raw`[&_[data-article-exercise]]:hidden [&_[data-part-kind=coding\_exercise]]:hidden`,
                 temporaryHighlight && "ring-2 ring-status-warning/60 ring-offset-4 ring-offset-background",
               )}
@@ -1235,7 +1220,7 @@ function StructuredArticleReaderContent({
               </div>
             </div>
           ) : (
-            <div className="max-w-[68ch] mx-auto text-center py-16 space-y-4">
+            <div className="max-w-[68ch] mx-auto text-center px-4 py-16 space-y-4">
               <BookOpen className="size-12 text-muted-foreground mx-auto" />
               <h2 className="text-body-lg font-bold">{t("articleReader.noSectionContent")}</h2>
               <p className="text-body-sm text-muted-foreground">

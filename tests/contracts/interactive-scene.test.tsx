@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { parseEmbeddedVisual } from "@/lib/materials/embedded-visuals";
 import { visualSpecSchema } from "@/lib/materials/visual-contract";
 import { initialSceneState, sceneValue, sceneVisible, setSceneParameter } from "@/lib/materials/interactive-scene";
+import { layoutInteractiveSceneLabels, sceneLabelBoxesOverlap, sceneSegmentIntersectsBox } from "@/lib/materials/interactive-scene-label-layout";
 import { SceneSvg } from "@/components/course/interactive-scene-svg";
 import { stopSceneKey } from "@/components/course/interactive-scene-renderer";
 import { buildDiktatVisualSnapshot, renderDiktatStaticVisual } from "@/lib/materials/diktat-static-visual";
@@ -11,7 +12,7 @@ import { renderDiktatSceneSvg } from "@/lib/materials/diktat-scene-svg";
 import { sanitizeDemoArticle, sanitizeDemoMarkdown } from "@/lib/demo/public-content-sanitizer";
 import type { PublicArticleReadModel } from "@/lib/articles/structured-read-model";
 import enLearningMessages from "@/messages/en/learning.json";
-import { machine, motion } from "../visual/fixtures/interactive-scene-data";
+import { integralAreaScene, machine, motion, spacedScene } from "../visual/fixtures/interactive-scene-data";
 
 const payload = {
   id: "mechanism", kind: "interactive_scene", label: "Batang", description: "Batang bergerak.",
@@ -36,7 +37,7 @@ const scene = () => { const parsed = visualSpecSchema.parse(payload); if (parsed
 
 describe("bounded interactive scenes", () => {
   test("worker print SVG matches the original React renderer for geometry, math and inaccessible states", () => {
-    const specimens = [payload, machine("fixture", "Diagram"), motion("moving", "Batang"), {
+    const specimens = [payload, integralAreaScene, machine("fixture", "Diagram"), motion("moving", "Batang"), {
       ...payload, label: `Label ' & < >`, description: `Deskripsi ' & < >`,
       shapes: [
         { type: "line", x1: 0, y1: 0, x2: 0, y2: 0, arrow: true, fill: true },
@@ -59,6 +60,46 @@ describe("bounded interactive scenes", () => {
         expect(renderDiktatSceneSvg(spec, state, "en")).toBe(renderToStaticMarkup(<SceneSvg spec={spec} state={state} printable labels={enLearningMessages.visualControls} />));
       }
     }
+  });
+  test("separates Integral labels from axes, the diagonal and one another", () => {
+    const spec = visualSpecSchema.parse(integralAreaScene);
+    if (spec.kind !== "interactive_scene") throw new Error("kind");
+    const initial = initialSceneState(spec);
+    const initialGeometry = spec.shapes.filter(shape => shape.type === "line").map(line => [
+      { x: sceneValue(line.x1, initial), y: sceneValue(line.y1, initial) },
+      { x: sceneValue(line.x2, initial), y: sceneValue(line.y2, initial) },
+    ] as const);
+    expect(sceneSegmentIntersectsBox(initialGeometry[1], { x: 43, y: 137, width: 10, height: 15 })).toBe(true);
+    expect(sceneSegmentIntersectsBox(initialGeometry[2], { x: 68, y: 160, width: 65, height: 15 })).toBe(true);
+    expect(sceneSegmentIntersectsBox(initialGeometry[2], { x: 196, y: 97, width: 55, height: 15 })).toBe(true);
+
+    for (let b = 2; b <= 5; b += 0.25) {
+      const state = setSceneParameter(spec, initial, "b", b);
+      const lines = spec.shapes.filter(shape => shape.type === "line").map(line => [
+        { x: sceneValue(line.x1, state), y: sceneValue(line.y1, state) },
+        { x: sceneValue(line.x2, state), y: sceneValue(line.y2, state) },
+      ] as const);
+      for (const width of [290, 455, 720]) {
+        const laidOut = layoutInteractiveSceneLabels(spec, state, 420 / width * 13);
+        const zero = laidOut.get(8)!.box;
+        expect(zero.x + zero.width).toBeLessThan(45);
+        const boxes = [...laidOut.values()].map(label => label.box);
+        expect(boxes).toHaveLength(state.b === 2 ? 7 : 9);
+        expect(boxes.every((box, index) =>
+          box.x > 0 && box.y > 0 && box.x + box.width < 420 && box.y + box.height < 255 &&
+          !lines.some(line => sceneSegmentIntersectsBox(line, box, 420 / 500)) &&
+          !boxes.slice(0, index).some(other => sceneLabelBoxesOverlap(box, other)))).toBe(true);
+        expect(layoutInteractiveSceneLabels(spec, state, 420 / width * 13)).toEqual(laidOut);
+      }
+    }
+    const crowded = { ...spec, shapes: [...spec.shapes, spec.shapes[11]] };
+    const boxes = [...layoutInteractiveSceneLabels(crowded, initial, 13).values()].map(label => label.box);
+    expect(boxes).toHaveLength(10);
+    expect(boxes.some((box, index) => boxes.slice(0, index).some(other => sceneLabelBoxesOverlap(box, other)))).toBe(false);
+    const web = renderToStaticMarkup(<SceneSvg spec={spec} state={initial} />);
+    expect(web.match(/data-scene-label=""/g)).toHaveLength(9);
+    expect(web).toContain("paint-order:stroke;stroke:var(--background)");
+    expect(web).toContain("background:color-mix(in srgb, var(--background)");
   });
   test("stops scene keyboard events without preventing select keyboard behavior", () => {
     for (const [key, tagName, expectedPrevented] of [["Enter", "INPUT", true], ["Enter", "DIV", false], [" ", "INPUT", false]] as const) {
@@ -146,6 +187,8 @@ describe("bounded interactive scenes", () => {
     expect(svg).toContain(`outline-width:${2 * 100 / 455}px;outline-offset:${4 * 100 / 455}px`);
     const moved = setSceneParameter(spec, initialSceneState(spec), "x", 25);
     expect(renderToStaticMarkup(<SceneSvg spec={spec} state={moved} />)).toContain("Posisi x: 25, Posisi y: 30");
+    const english = renderToStaticMarkup(<SceneSvg spec={spec} state={moved} labels={enLearningMessages.visualControls} />);
+    expect(english).toContain("Use the arrow keys to move. Posisi x: 25, Posisi y: 30");
   });
   test("renders math labels through host KaTeX in interactive and printable scenes", () => {
     const parsed = visualSpecSchema.parse({ ...payload, shapes: [{ type: "text", x: 10, y: 10, text: String.raw`Sudut $\theta$`, value: "t" }] });
@@ -165,15 +208,29 @@ describe("bounded interactive scenes", () => {
       expect(result).toContain("Sudut ");
     }
   });
+  test("accounts for LaTeX spaces when positioning wide labels in web and print", () => {
+    const spec = visualSpecSchema.parse(spacedScene);
+    if (spec.kind !== "interactive_scene") throw new Error("kind");
+    const state = initialSceneState(spec);
+    const size = 13;
+    const label = layoutInteractiveSceneLabels(spec, state, size).get(0)!;
+    expect(label.box.width).toBeGreaterThan(size * 9.6);
+    expect(label.box.x + label.box.width).toBeLessThan(spec.viewBox.width);
+    for (const markup of [renderToStaticMarkup(<SceneSvg spec={spec} state={state} />), renderDiktatSceneSvg(spec, state)]) {
+      expect(markup).toContain("overflow:visible");
+      expect(markup).toContain("width:max-content");
+      expect(markup).toContain("<mi>x</mi>");
+    }
+  });
   test("bounds oversized math labels in web and Diktat output", () => {
     const parsed = visualSpecSchema.parse({ ...payload, shapes: [{ type: "text", x: 10, y: 10, text: String.raw`$\rule{1000000em}{1000000em}$` }] });
     if (parsed.kind !== "interactive_scene") throw new Error("kind");
     const web = renderToStaticMarkup(<SceneSvg spec={parsed} state={initialSceneState(parsed)} />);
     for (const result of [web, renderDiktatStaticVisual(parsed)]) {
       const foreign = result.match(/<foreignObject[^>]*>/)?.[0] ?? "";
-      expect(foreign).toContain('width="57.142857142857146"');
+      expect(Number(foreign.match(/width="([^"]+)"/)?.[1])).toBeLessThan(parsed.viewBox.width);
       expect(foreign).toContain('height="8.571428571428571"');
-      expect(foreign).toContain("overflow:hidden");
+      expect(foreign).toContain("overflow:visible");
       expect(result).toContain("border-right-width:4em");
       expect(result).toContain("border-top-width:4em");
       expect(result).not.toMatch(/(?:width|height):1000000em/);

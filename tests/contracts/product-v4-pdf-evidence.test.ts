@@ -104,6 +104,10 @@ test("plans and compiles an English Diktat only when a referenced visual prints 
   const english = compileProductDiktatHtml({ diktat }, "en");
   expect(english).toContain("<figcaption>Worked explanation</figcaption>");
   expect(english).not.toContain("Identify the initial state.");
+
+  const repeatedDescription = source({ ...learningUi, label: "Gaya", description: "Force", translations: { en: { label: "Force" } } });
+  expect(repeatedDescription.plan.requirements.some(check => check.state === PRODUCT_V4_ENGLISH_PRINT_STATE)).toBe(true);
+  expect(compileProductDiktatHtml({ diktat: repeatedDescription.diktat }, "en")).toContain("<figcaption>Force</figcaption>");
 });
 
 test("rejects stale attempts, untrusted reports, failed checks, wrong targets and changed bytes", async () => {

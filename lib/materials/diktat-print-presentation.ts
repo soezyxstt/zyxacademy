@@ -129,7 +129,7 @@ function visualPrintText(visual: VisualSpec, pin?: string): string[] {
       break;
   }
   text.push(prose(visual.description), pin ? uniqueProse(pin, true) : "");
-  return text.filter(Boolean);
+  return text;
 }
 
 /** A translated print edition needs authored printable copy for this source. */
@@ -144,14 +144,10 @@ export function hasEnglishDiktatPrint(
     const visual = visuals.get(id);
     if (!visual || (pin === englishPin && !hasEnglishPresentation(visual))) return false;
     const original = visualPrintText(visual, pin);
-    let position = 0;
-    return visualPrintText(localizeContentPresentation(visual, "en"), englishPin).some(text => {
-      // An overlay can cause prose to disappear when it repeats a visible title
-      // or fallback. An edition needs changed text that reaches the page.
-      const match = original.indexOf(text, position);
-      position = match + 1;
-      return match < 0;
-    });
+    // Keep the slot for each suppressed field. A translated caption can equal
+    // the old description and still change the text printed in the caption.
+    return visualPrintText(localizeContentPresentation(visual, "en"), englishPin)
+      .some((text, index) => text.length > 0 && text !== original[index]);
   };
   return diktat.units.some(unit => unit.parts.some(part => {
     if (part.kind === "visual_ref") return visualHasEnglish(part.visualId, part.staticMarkdown, localizeContentPresentation(part, "en").staticMarkdown);

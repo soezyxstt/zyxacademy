@@ -35,7 +35,7 @@ const LazyInteractiveScene = dynamic(() => import("@/components/course/interacti
   ssr: false, loading: () => <p role="status" className="text-body-sm text-muted-foreground"><TranslatedText namespace="learning" messageKey="visualControls.loading" /></p>,
 });
 
-function InteractiveSceneVisual({ spec, className }: { spec: InteractiveSceneSpec; className?: string }) {
+function InteractiveSceneVisual({ spec, className, heading }: { spec: InteractiveSceneSpec; className?: string; heading?: React.ReactNode }) {
   const ref = React.useRef<HTMLElement>(null);
   const [visible, setVisible] = useState(false);
   React.useEffect(() => {
@@ -47,7 +47,10 @@ function InteractiveSceneVisual({ spec, className }: { spec: InteractiveSceneSpe
     return () => observer.disconnect();
   }, []);
   return <figure ref={ref} id={spec.id} aria-label={spec.label} className={`space-y-2 ${className ?? ""}`}>
-    {visible ? <LazyInteractiveScene spec={spec} /> : <p className="text-body-sm text-muted-foreground">{spec.staticFallback.summary}</p>}
+    {visible ? <LazyInteractiveScene spec={spec} heading={heading} /> : <>
+      {heading ?? <MathText className="font-heading text-body-base font-bold">{spec.label}</MathText>}
+      <p className="text-body-sm text-muted-foreground">{spec.staticFallback.summary}</p>
+    </>}
   </figure>;
 }
 
@@ -69,6 +72,7 @@ export interface ProductLearningVisualProps {
   visual?: PublicVisualSpec;
   className?: string;
   engine?: "legacy" | "jsxgraph";
+  sceneHeading?: React.ReactNode;
 }
 
 function SvgMathLabel({ x, y, width = 88, children }: { x: number; y: number; width?: number; children: string }) {
@@ -505,12 +509,12 @@ function EpsilonDeltaVisual({ spec, className, engine }: { spec: PublicEpsilonDe
   );
 }
 
-export function ProductLearningVisual({ spec: specProp, visual, className, engine }: ProductLearningVisualProps) {
+export function ProductLearningVisual({ spec: specProp, visual, className, engine, sceneHeading }: ProductLearningVisualProps) {
   const spec = specProp ?? visual;
   if (!spec) return null;
   if (spec.kind === "learning_ui") return <ProductLearningUiVisual spec={spec} className={className} />;
   if (spec.kind === "interactive_document") return <ScopedInteractiveDocument spec={spec} />;
-  if (spec.kind === "interactive_scene") return <InteractiveSceneVisual spec={spec} className={className} />;
+  if (spec.kind === "interactive_scene") return <InteractiveSceneVisual spec={spec} className={className} heading={sceneHeading} />;
   if (spec.kind === "geometry_2d") return <Geometry2dVisual spec={spec} className={className} />;
   if (spec.kind === "source_figure") return <figure className={`space-y-3 ${className ?? ""}`} aria-label={spec.label} data-source-figure>
     <figcaption className="font-heading text-body-base font-bold"><MathText>{spec.label}</MathText></figcaption>

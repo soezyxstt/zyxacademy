@@ -121,6 +121,7 @@ function renderMathSegments(text: string, bareMath = false): ReactNode[] {
     return (
       <span
         key={index}
+        data-display-formula={segment.display ? "" : undefined}
         className={cn(
           segment.display
             ? "my-3 block overflow-x-auto overflow-y-hidden no-scrollbar py-1.5"

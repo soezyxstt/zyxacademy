@@ -796,6 +796,7 @@
     "retry": "Try again",
     "showVisual": "Show visual",
     "showAlternative": "Show alternative",
+    "hideAlternative": "Hide alternative",
     "showTable": "Show value table",
     "showGraph": "Show graph",
     "loadingInteractiveGraph": "Loading interactive graph…",

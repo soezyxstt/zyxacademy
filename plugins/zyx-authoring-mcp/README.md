@@ -4,6 +4,10 @@ This package connects an MCP host to one explicitly named Zyx environment. Focus
 
 Release 0.8.0 guides agents to author Product Bundles and assessments in Indonesian and English by default and add English to existing records through stable-ID edits. Check the server, published package, immutable skill pin and installed host separately.
 
+Release 0.7.1 adds placement rules for region, origin and tick labels on 2D plots and scene projections.
+
+Release 0.7.0 added a chapter bundle blueprint, stable-ID revision examples, clearer STEM visual recipes and a prose-aware Indonesian linter.
+
 Release 0.5.9 added authoring guidance for the shared UI SDK in Articles and Diktats: structured steps, formulas, graphs, 3D scenes and typed simulations through `learning_ui`, with a meaningful static fallback. Read the live visual contract before using a block; this Product wrapper has stricter limits than quiz UI. Quiz/tryout skills use the same block vocabulary through their existing fields, while flashcards and standalone V5 solution collections keep their own schemas.
 
 V4 and V5 learning bundles separate content verification from final Diktat PDFs. Default `purpose: "logic"` checks structure, references, notation and supported models without a browser. Explicit `purpose: "pdf"` generates final artifacts and reuses unchanged current targets. Editorial reader QA and any captures are separate from the official receipts. Semantic review remains required, and included Diktats still need canonical current PDF bytes before publication. Legacy V2/V3 retain their policy. Source changes do not publish a package or update an installed host.

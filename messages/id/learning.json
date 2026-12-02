@@ -796,6 +796,7 @@
     "retry": "Coba lagi",
     "showVisual": "Tampilkan visual",
     "showAlternative": "Tampilkan alternatif",
+    "hideAlternative": "Tutup alternatif",
     "showTable": "Tampilkan tabel nilai",
     "showGraph": "Tampilkan grafik",
     "loadingInteractiveGraph": "Memuat grafik interaktif…",
