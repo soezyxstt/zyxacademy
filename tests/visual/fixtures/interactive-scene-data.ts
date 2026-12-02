@@ -31,6 +31,11 @@ export function motion(id: string, label: string) {
     outputs: [{ label: "Koordinat x", value: "25*cos(t)", unit: "m" }], staticFallback: { type: "text", summary: "Batang pada waktu awal.", content: "Ujung berada 25 m di kanan pusat." },
   };
 }
+export const spacedScene = {
+  ...motion("spaced_scene", "Spaced math"),
+  viewBox: { x: 0, y: 0, width: 420, height: 255 },
+  shapes: [{ type: "text", x: 180, y: 120, text: String.raw`$\qquad\qquad\qquad\qquad\quad\,\:\;x$` }],
+};
 export const drag = {
   id: "drag_point", kind: "interactive_scene", label: "Titik yang dapat dipindahkan", description: "Titik bergerak pada bidang.", viewBox: { x: 0, y: 0, width: 100, height: 60 },
   parameters: [{ id: "x", label: "Posisi x", min: 0, max: 100, step: 1, initial: 20, control: "range" }, { id: "y", label: "Posisi y", min: 0, max: 60, step: 1, initial: 30, control: "range" }],

@@ -1,6 +1,9 @@
 ﻿import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { buildFixture } from "./fixtures/interactive-scene-build";
-import { embed, machine } from "./fixtures/interactive-scene-data";
+import { embed, machine, spacedScene } from "./fixtures/interactive-scene-data";
+import { exerciseProductV4GraphSmoke, inspectProductV4WebDocument, waitForProductV4Visuals } from "@/lib/compute/product-v4-browser-interactions";
+import { interactiveSceneSchema, initialSceneState } from "@/lib/materials/interactive-scene";
+import { renderDiktatSceneSvg } from "@/lib/materials/diktat-scene-svg";
 
 let fixture: Awaited<ReturnType<typeof buildFixture>>;
 test.beforeAll(async () => { fixture = await buildFixture(); });
@@ -35,16 +38,17 @@ async function expectReadableLabels(scene: Locator) {
   const mathLabel = await math.boundingBox();
   expect(lastLabel!.x + lastLabel!.width).toBeLessThanOrEqual(mathLabel!.x);
 }
-async function boot(page: Page) {
+async function boot(page: Page, locale: "id" | "en" = "id", smoke = false) {
   const failures: string[] = [];
   page.on("pageerror", error => failures.push(`page: ${error.message}`));
   page.on("console", message => { if (message.type() === "error") failures.push(`console: ${message.text()}`); });
   page.on("response", response => { if (response.status() >= 400) failures.push(`http ${response.status()}: ${response.url()}`); });
   await page.clock.install({ time: new Date("2026-06-01T00:00:00Z") });
+  const url = smoke ? "http://fixture.invalid/smoke" : "http://fixture.invalid/";
   await page.route("**/*", async route => {
     const request = route.request();
-    if (request.url() === "http://fixture.invalid/" && request.method() === "GET") {
-      await route.fulfill({ contentType: "text/html", body: '<!doctype html><html lang="id"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div></body></html>' });
+    if (request.url() === url && request.method() === "GET") {
+      await route.fulfill({ contentType: "text/html", body: `<!doctype html><html lang="${locale}"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div></body></html>` });
     } else if (request.url() === "http://fixture.invalid/api/materials/formative-check/reveal" && request.method() === "POST") {
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ answer: `A.\n\n${embed(machine("formative_answer", "Diagram jawaban formatif"))}`, explanation: `Perhatikan bentuknya.\n\n${embed(machine("formative_review", "Diagram pembahasan formatif"))}` }) });
     } else {
@@ -52,7 +56,7 @@ async function boot(page: Page) {
       await route.abort();
     }
   });
-  await page.goto("http://fixture.invalid/");
+  await page.goto(url);
   await page.addStyleTag({ content: fixture.styles });
   await page.addScriptTag({ content: fixture.script });
   expect(failures, "Fixture boot errors").toEqual([]);
@@ -60,7 +64,8 @@ async function boot(page: Page) {
   const bootError = new Promise<never>((_, reject) => { rejectBoot = reject; });
   page.on("pageerror", rejectBoot);
   try {
-    await Promise.race([page.locator('[data-fixture="invalid"]').waitFor({ state: "attached", timeout: 10_000 }), bootError]);
+    const marker = smoke ? "figure#spaced_scene" : '[data-fixture="invalid"]';
+    await Promise.race([page.locator(marker).waitFor({ state: "attached", timeout: 10_000 }), bootError]);
     expect(failures, "Fixture boot errors").toEqual([]);
   } finally {
     page.off("pageerror", rejectBoot);
@@ -75,7 +80,7 @@ test("article, structured reference and quiz keep scene controls independent", a
   const articleScene = article.getByRole("figure", { name: "Diagram artikel", exact: true });
   await expect(articleScene.locator("svg rect")).toHaveCount(1);
   await expect(articleScene.locator("svg .katex")).toBeVisible();
-  const reset = articleScene.getByRole("button", { name: "Reset", exact: true });
+  const reset = articleScene.getByRole("button", { name: "Atur ulang", exact: true });
   const alternative = articleScene.getByRole("button", { name: "Tampilkan alternatif", exact: true });
   await expect(reset).toBeDisabled();
   await expect(alternative).toHaveAttribute("aria-pressed", "false");
@@ -167,7 +172,7 @@ test("motion, manipulation, singular recovery and formative explanation", async 
   await page.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, value: true }); document.dispatchEvent(new Event("visibilitychange")); });
   await expect(scene.getByRole("button", { name: "Putar" })).toBeVisible();
   await page.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, value: false }); });
-  await scene.getByRole("button", { name: "Reset", exact: true }).click();
+  await scene.getByRole("button", { name: "Atur ulang", exact: true }).click();
   await expect(arm).toHaveAttribute("x2", "75");
   const timeSlider = scene.getByRole("slider", { name: /Waktu/ });
   await timeSlider.focus(); await timeSlider.press("ArrowRight");
@@ -208,7 +213,7 @@ test("motion, manipulation, singular recovery and formative explanation", async 
   await expect(point).not.toBeFocused();
   await expect(point).toHaveCSS("outline-style", "none");
   await capture(page, info, pointSection, "drag-pointer");
-  await pointSection.getByRole("button", { name: "Reset", exact: true }).click();
+  await pointSection.getByRole("button", { name: "Atur ulang", exact: true }).click();
   await expect(point.locator("circle")).toHaveAttribute("cx", "20");
   const singular = page.locator('[data-fixture="singular"]');
   await singular.scrollIntoViewIfNeeded();
@@ -248,5 +253,94 @@ test("motion, manipulation, singular recovery and formative explanation", async 
   await revealedExplanation.scrollIntoViewIfNeeded();
   await expect(revealedExplanation.locator("svg rect")).toHaveCount(1);
   await capture(page, info, formative, "formative-explanation");
+  expect(failures).toEqual([]);
+});
+
+for (const locale of ["id", "en"] as const) {
+  test(`verifier exercises localized scene controls and restores the initial state (${locale})`, async ({ page }) => {
+    page.setDefaultTimeout(5000);
+    const failures = await boot(page, locale, true);
+    const spec = interactiveSceneSchema.parse(spacedScene);
+    await waitForProductV4Visuals(page, [spec]);
+    const scene = page.getByRole("figure", { name: spec.label });
+    const reset = scene.getByRole("button", { name: locale === "id" ? "Atur ulang" : "Reset", exact: true });
+    const alternative = scene.getByRole("button", { name: locale === "id" ? "Tampilkan alternatif" : "Show alternative", exact: true });
+    await expect(reset).toBeDisabled();
+    await expect(alternative).toHaveAttribute("aria-pressed", "false");
+    await expect(scene.getByRole("button", { name: locale === "id" ? "Putar" : "Play", exact: true })).toBeVisible();
+    await reset.evaluate(button => {
+      button.dataset.testResetClicks = "0";
+      button.addEventListener("click", () => { button.dataset.testResetClicks = String(Number(button.dataset.testResetClicks) + 1); });
+    });
+    const observations = await exerciseProductV4GraphSmoke(page, spec);
+    expect(observations.map(item => item.state)).toEqual(["default", "changed", "reset", "keyboard", "fallback"]);
+    await expect(reset).toBeDisabled();
+    await expect(reset).toHaveAttribute("data-test-reset-clicks", "3");
+    const close = scene.getByRole("button", { name: locale === "id" ? "Tutup alternatif" : "Hide alternative", exact: true });
+    await expect(close).toHaveAttribute("aria-pressed", "true");
+    await close.press("Enter");
+    await expect(scene.getByRole("slider")).toHaveAttribute("aria-valuenow", "0");
+    expect(failures).toEqual([]);
+  });
+}
+
+test("wide math stays visible in web and print, and the verifier measures its rendered bounds", async ({ page }, info) => {
+  const failures = await boot(page, "en", true);
+  const spec = interactiveSceneSchema.parse(spacedScene);
+  await waitForProductV4Visuals(page, [spec]);
+  await page.evaluate(() => document.fonts.ready);
+  const scene = page.getByRole("figure", { name: spec.label });
+  const glyph = scene.locator("foreignObject .katex-html .mathnormal").last();
+  const math = scene.locator("foreignObject");
+  const printSvg = renderDiktatSceneSvg(spec, initialSceneState(spec));
+  await page.evaluate(markup => {
+    const output = document.createElement("section");
+    output.setAttribute("data-test-print", "");
+    output.style.maxWidth = "455px";
+    output.innerHTML = markup;
+    document.querySelector("main")!.append(output);
+  }, printSvg);
+
+  for (const visual of [scene, page.locator("[data-test-print]")]) {
+    const frame = visual.locator("foreignObject");
+    const end = visual.locator("foreignObject .katex-html .mathnormal").last();
+    await expect(frame).toHaveCSS("overflow", "visible");
+    await expect(end).toHaveText("x");
+    const bounds = await frame.boundingBox();
+    const letter = await end.boundingBox();
+    expect(letter!.x - bounds!.x).toBeGreaterThan(100);
+    expect(letter!.x + letter!.width).toBeLessThanOrEqual(bounds!.x + bounds!.width);
+  }
+  const inspect = async () => (await page.evaluate(inspectProductV4WebDocument)).issues;
+  expect(await inspect()).toEqual([]);
+  await capture(page, info, scene, "wide-math");
+  await math.evaluate(frame => {
+    frame.setAttribute("width", "4");
+    (frame as SVGForeignObjectElement).style.overflow = "hidden";
+  });
+  expect(await inspect()).toContain("INTERACTIVE_SCENE_LABEL_CLIPPED");
+  await math.evaluate(frame => { (frame as SVGForeignObjectElement).style.overflow = "visible"; });
+  expect(await inspect()).toEqual([]);
+
+  for (const tag of ["path", "polyline", "polygon", "hidden-path"] as const) {
+    await glyph.evaluate((letter, kind) => {
+      const svg = letter.closest("svg")!;
+      svg.querySelector("[data-test-geometry]")?.remove();
+      const geometry = document.createElementNS(svg.namespaceURI, kind === "hidden-path" ? "path" : kind);
+      const bounds = letter.getBoundingClientRect();
+      const center = new DOMPoint((bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2)
+        .matrixTransform(svg.getScreenCTM()!.inverse());
+      const { x, y } = center;
+      geometry.setAttribute("data-test-geometry", "");
+      geometry.setAttribute("stroke", "black");
+      geometry.setAttribute("fill", kind === "polygon" ? "yellow" : "none");
+      if (kind === "polygon") geometry.setAttribute("points", "2,2 418,2 418,250 2,250");
+      else if (kind === "polyline") geometry.setAttribute("points", `${x - 8},${y - 8} ${x + 8},${y + 8}`);
+      else geometry.setAttribute("d", `M ${x - 8} ${y - 8} L ${x + 8} ${y + 8}`);
+      if (kind === "hidden-path") geometry.setAttribute("visibility", "hidden");
+      svg.prepend(geometry);
+    }, tag);
+    expect(await inspect()).toEqual(tag === "path" || tag === "polyline" ? ["INTERACTIVE_SCENE_LABEL_LINE_OVERLAP"] : []);
+  }
   expect(failures).toEqual([]);
 });

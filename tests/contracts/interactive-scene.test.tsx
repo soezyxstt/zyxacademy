@@ -11,7 +11,7 @@ import { buildDiktatVisualSnapshot, renderDiktatStaticVisual } from "@/lib/mater
 import { renderDiktatSceneSvg } from "@/lib/materials/diktat-scene-svg";
 import { sanitizeDemoArticle, sanitizeDemoMarkdown } from "@/lib/demo/public-content-sanitizer";
 import type { PublicArticleReadModel } from "@/lib/articles/structured-read-model";
-import { integralAreaScene, machine, motion } from "../visual/fixtures/interactive-scene-data";
+import { integralAreaScene, machine, motion, spacedScene } from "../visual/fixtures/interactive-scene-data";
 
 const payload = {
   id: "mechanism", kind: "interactive_scene", label: "Batang", description: "Batang bergerak.",
@@ -204,15 +204,29 @@ describe("bounded interactive scenes", () => {
       expect(result).toContain("Sudut ");
     }
   });
+  test("accounts for LaTeX spaces when positioning wide labels in web and print", () => {
+    const spec = visualSpecSchema.parse(spacedScene);
+    if (spec.kind !== "interactive_scene") throw new Error("kind");
+    const state = initialSceneState(spec);
+    const size = 13;
+    const label = layoutInteractiveSceneLabels(spec, state, size).get(0)!;
+    expect(label.box.width).toBeGreaterThan(size * 9.6);
+    expect(label.box.x + label.box.width).toBeLessThan(spec.viewBox.width);
+    for (const markup of [renderToStaticMarkup(<SceneSvg spec={spec} state={state} />), renderDiktatSceneSvg(spec, state)]) {
+      expect(markup).toContain("overflow:visible");
+      expect(markup).toContain("width:max-content");
+      expect(markup).toContain("<mi>x</mi>");
+    }
+  });
   test("bounds oversized math labels in web and Diktat output", () => {
     const parsed = visualSpecSchema.parse({ ...payload, shapes: [{ type: "text", x: 10, y: 10, text: String.raw`$\rule{1000000em}{1000000em}$` }] });
     if (parsed.kind !== "interactive_scene") throw new Error("kind");
     const web = renderToStaticMarkup(<SceneSvg spec={parsed} state={initialSceneState(parsed)} />);
     for (const result of [web, renderDiktatStaticVisual(parsed)]) {
       const foreign = result.match(/<foreignObject[^>]*>/)?.[0] ?? "";
-      expect(Number(foreign.match(/width="([^"]+)"/)?.[1])).toBeLessThanOrEqual(100 / 455 * 13 * 20);
+      expect(Number(foreign.match(/width="([^"]+)"/)?.[1])).toBeLessThan(parsed.viewBox.width);
       expect(foreign).toContain('height="8.571428571428571"');
-      expect(foreign).toContain("overflow:hidden");
+      expect(foreign).toContain("overflow:visible");
       expect(result).toContain("border-right-width:4em");
       expect(result).toContain("border-top-width:4em");
       expect(result).not.toMatch(/(?:width|height):1000000em/);

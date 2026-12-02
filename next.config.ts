@@ -26,7 +26,7 @@ const V4_RUNTIME_TRACE_INCLUDES = [
   "./next.config.ts", "./scripts/authoring/prepare-web-verification.ts", "./scripts/authoring/local-v4-bundle.ts",
   "./components/coding/**/*", "./lib/coding/**/*", "./public/coding/worker.js",
   "./components/course/**/*.tsx", "./components/course/assessment-ui-sdk/legacy-scene-3d.ts",
-  "./components/ui/{button,checkbox,slider,scientific-input}.tsx", "./components/ui-sdk/*.tsx",
+  "./components/ui/{button,checkbox,slider,scientific-input,tooltip}.tsx", "./components/ui-sdk/*.tsx",
   "./app/globals.css", "./app/layout.tsx", "./app/authoring-verification/page.tsx",
   "./components/providers/{telemetry-boundary,query-provider}.tsx", "./lib/env.ts",
   "./app/api/courses/**/source-figures/**/route.ts", "./jobs/product-verification.ts", "./scripts/authoring/{verification-renderer,build-local-verification-renderer}.ts",

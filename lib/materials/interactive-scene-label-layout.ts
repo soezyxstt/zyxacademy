@@ -55,6 +55,25 @@ function textWidth(text: string): number {
   ), 0);
 }
 
+const mathSpacing: Readonly<Record<string, number>> = {
+  "\\qquad": 2, "\\quad": 1, "\\enspace": 0.5,
+  "\\;": 5 / 18, "\\:": 4 / 18, "\\,": 3 / 18,
+  "\\!": 0, "\\ ": 0.33,
+};
+
+function mathWidth(tex: string): number {
+  let width = 0;
+  for (const token of tex.match(/\\(?:[a-zA-Z]+|.)|[^{}\s^_]/gu) ?? []) {
+    if (Object.hasOwn(mathSpacing, token)) width += mathSpacing[token];
+    else if (token.startsWith("\\")) {
+      const command = token.slice(1);
+      // Count arguments conservatively and leave room for radicals and delimiters.
+      width += /^(?:sin|cos|tan|log|ln|lim|exp|min|max)$/.test(command) ? textWidth(command) : 1.08;
+    } else width += textWidth(token);
+  }
+  return width;
+}
+
 function layoutBox(origin: Box, anchor: Point, viewBox: Box, segments: Segment[], regions: Point[][], placed: Box[], clearance: number, preferNearbyRegion: boolean): Box {
   const clamp = (point: Point): Box => ({
     ...origin,
@@ -200,13 +219,14 @@ export function layoutInteractiveSceneLabels(spec: InteractiveSceneSpec, state: 
     const suffix = shape.value === undefined ? "" : ` ${Number(n(shape.value).toPrecision(6))}`;
     const math = segments.some(segment => segment.type === "math");
     const complexMath = segments.some(segment => segment.type === "math" && segment.value.length > 1);
-    const widthEm = math ? Math.min(20, 0.5 + textWidth(suffix) + segments.reduce((width, segment) =>
+    const widthEm = math ? 0.5 + textWidth(suffix) + segments.reduce((width, segment) =>
       width + (segment.type === "math"
-        ? textWidth(segment.value.replace(/\\[a-zA-Z]+/g, "M").replace(/[{}]/g, "")) * 1.2
-        : textWidth(segment.value)), 0)) : textWidth(shape.text + suffix);
-    const size = Math.min(fontSize, (viewBox.height - 2 * clearance) / 3);
+        ? mathWidth(segment.value) * 1.2
+        : textWidth(segment.value)), 0) : textWidth(shape.text + suffix);
+    const availableWidth = viewBox.width - 2 * clearance;
+    const size = Math.min(fontSize, (viewBox.height - 2 * clearance) / 3, math ? availableWidth / widthEm : Infinity);
     const naturalWidth = size * widthEm;
-    const width = Math.min(naturalWidth, viewBox.width - 2 * clearance);
+    const width = Math.min(naturalWidth, availableWidth);
     const height = size * (math ? complexMath ? 3 : 1.55 : 1.2);
     const anchor = { x: n(shape.x), y: n(shape.y) };
     const baseline = size * (math ? 1.2 : 0.95);

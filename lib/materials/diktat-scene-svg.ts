@@ -40,7 +40,7 @@ export function renderDiktatSceneSvg(spec: InteractiveSceneSpec, state: SceneSta
       if (!math) content = `<text data-scene-label="" x="${box.x}" y="${box.y + baseline}" fill="${color}" font-size="${fontSize}"${length} style="paint-order:stroke;stroke:#fff;stroke-width:${Math.min(4, fontSize * 0.4)};stroke-linejoin:round">${escape(shape.text)}${suffix}</text>`;
       else {
         const text = segments.map(segment => segment.type === "math" ? `<span>${renderKatexToString(segment.value, { throwOnError: false, strict: false, trust: false, maxSize: 4, maxExpand: 1000 })}</span>` : escape(segment.value)).join("");
-        content = `<foreignObject data-scene-label="" x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" style="overflow:hidden;pointer-events:none"><div xmlns="http://www.w3.org/1999/xhtml" style="color:${color};display:inline-block;font-size:20px;line-height:1.2;white-space:nowrap;transform:scale(${fontSize / 20});transform-origin:top left;pointer-events:none;background:#fff;border-radius:4px">${text}${suffix}</div></foreignObject>`;
+        content = `<foreignObject data-scene-label="" x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" style="overflow:visible;pointer-events:none"><div xmlns="http://www.w3.org/1999/xhtml" style="color:${color};display:inline-block;width:max-content;font-size:20px;line-height:1.2;white-space:nowrap;transform:scale(${fontSize / 20});transform-origin:top left;pointer-events:none;background:#fff;border-radius:4px">${text}${suffix}</div></foreignObject>`;
       }
     }
     return `<g pointer-events="none">${content}</g>`;

@@ -10,12 +10,15 @@ test("scene verification waits for the mounted SVG and controls before capture o
   let mounted = false, controls = false, scrolled = false, completed = false;
   const gate = new Promise<void>(resolve => { release = resolve; });
   const original = Object.getOwnPropertyDescriptor(globalThis, "document");
-  const buttons = [
-    { getAttribute: () => "Reset", textContent: "" },
-    { getAttribute: () => "Tampilkan alternatif", textContent: "" },
-    { getAttribute: () => null, textContent: " Putar " },
-  ];
-  const root = { querySelector: (selector: string) => { expect(selector).toBe(":scope > svg[role='group']"); return mounted ? {} : null; }, querySelectorAll: (selector: string) => selector === "button" ? buttons : controls ? [{}] : [] };
+  const actions = { reset: "Reset", alternative: "Show alternative", playback: "Play" };
+  const root = {
+    querySelector: (selector: string) => {
+      if (selector === ":scope > svg[role='group']") return mounted ? {} : null;
+      const action = selector.match(/data-scene-action="([^"]+)"/)?.[1] as keyof typeof actions;
+      return { getAttribute: () => action === "playback" ? null : actions[action], textContent: action === "playback" ? actions[action] : "" };
+    },
+    querySelectorAll: () => controls ? [{}] : [],
+  };
   Object.defineProperty(globalThis, "document", { configurable: true, value: { querySelectorAll: () => [{ id: "scene", querySelector: () => root }] } });
   try {
     const page = { locator: () => ({ all: async () => [{ scrollIntoViewIfNeeded: async () => { scrolled = true; }, getAttribute: async () => "scene" }] }), waitForFunction: async (predicate: (arg: unknown) => boolean, arg: unknown, options: { timeout: number }) => {
@@ -25,6 +28,10 @@ test("scene verification waits for the mounted SVG and controls before capture o
       expect(predicate(arg)).toBe(false);
       await gate;
       expect(predicate(arg)).toBe(true);
+      Object.assign(actions, { reset: "Atur ulang", alternative: "Tampilkan alternatif", playback: "Putar" });
+      expect(predicate(arg)).toBe(true);
+      actions.alternative = " ";
+      expect(predicate(arg)).toBe(false);
     } } as unknown as Page;
     const waiting = waitForProductV4Visuals(page, [visual]).then(() => { completed = true; });
     await new Promise(resolve => setTimeout(resolve, 0));
@@ -43,10 +50,14 @@ test("scene verification waits for the mounted SVG and controls before capture o
 
 test("browser verification flags overlapping scene labels and line strokes", () => {
   const value = (coordinate: number) => ({ baseVal: { value: coordinate } });
-  const line = { getScreenCTM: () => ({ a: 1, b: 0 }), x1: value(45), y1: value(27), x2: value(45), y2: value(204) };
+  const line = { localName: "line", getClientRects: () => [true], getScreenCTM: () => ({ a: 1, b: 0 }), x1: value(45), y1: value(27), x2: value(45), y2: value(204) };
   const label = (left: number) => ({ getBoundingClientRect: () => ({ left, right: left + 9, top: 137, bottom: 152, width: 9, height: 15 }) });
   let labels = [label(43), label(47)];
-  const scene = { getClientRects: () => [true], querySelectorAll: (selector: string) => selector === "line" ? [line] : labels };
+  const scene = {
+    getClientRects: () => [true],
+    getBoundingClientRect: () => ({ left: 0, top: 0, right: 380, bottom: 255 }),
+    querySelectorAll: (selector: string) => selector === "line, polyline, path" ? [line] : labels,
+  };
   const globals = {
     document: {
       documentElement: { scrollWidth: 380, clientWidth: 380 },
@@ -55,7 +66,7 @@ test("browser verification flags overlapping scene labels and line strokes", () 
       images: [],
     },
     DOMPoint: class { constructor(public x: number, public y: number) {} matrixTransform() { return this; } },
-    getComputedStyle: () => ({ strokeWidth: "1.68px" }),
+    getComputedStyle: () => ({ strokeWidth: "1.68px", stroke: "black", visibility: "visible" }),
   };
   const originals = Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const);
   try {
@@ -126,7 +137,7 @@ test("source preview accepts only a verified inline image adapter, never arbitra
 test("epsilon states operate the named tolerance slider rather than the earlier probe slider", async () => {
   let tolerance = 1;
   let probe = 0;
-  const slider = (epsilon: boolean) => ({ count: async () => 1, first() { return this; }, focus: async () => {}, inputValue: async () => String(epsilon ? tolerance : probe),
+  const slider = (epsilon: boolean) => ({ count: async () => 1, first() { return this; }, locator() { return { locator: () => ({ count: async () => 0 }) }; }, focus: async () => {}, inputValue: async () => String(epsilon ? tolerance : probe),
     press: async (key: string) => {
       if (!epsilon) { probe++; return; }
       tolerance = key === "Home" ? 0.1 : key === "End" ? 2.2 : tolerance + 0.01;
@@ -150,7 +161,7 @@ test("epsilon states operate the named tolerance slider rather than the earlier 
 test("verification opens parameter panels before changing and resetting a graph", async () => {
   let open = false;
   let value = 2;
-  const slider = { count: async () => open ? 1 : 0, first() { return this; }, focus: async () => {}, inputValue: async () => String(value), press: async () => { value += 0.25; } };
+  const slider = { count: async () => open ? 1 : 0, first() { return this; }, locator() { return { locator: () => ({ count: async () => 0 }) }; }, focus: async () => {}, inputValue: async () => String(value), press: async () => { value += 0.25; } };
   const page = { getByRole: (role: string, options?: { name?: string | RegExp }) => {
     if (role === "slider" && options?.name === "Toleransi epsilon") return { count: async () => 0 };
     if (role === "slider") return slider;
@@ -209,14 +220,14 @@ test("visual smoke actually exercises each supported state from the restored bas
   const results = await exerciseProductV4VisualSmoke(page, visual, {
     exercise: async (_page, state) => {
       expect(value).toBe(1); exercised.push(state);
-      if (!["default", "fallback"].includes(state)) value = 2;
+      if (!["default", "fallback", "reset"].includes(state)) value = 2;
       return true;
     },
     inspect: async () => observation(),
     restore: async () => { value = 1; restored++; },
   });
   expect(exercised).toEqual(["default", "changed", "reset", "keyboard", "epsilon-minimum", "epsilon-maximum", "resolution-limited", "fallback"]);
-  expect(restored).toBe(6);
+  expect(restored).toBe(5);
   expect(results.every(result => result.exercised && result.document.mathCount === 2)).toBe(true);
   if (visual.kind !== "epsilon_delta_graph") throw new Error("epsilon fixture required");
   const guaranteed = await exerciseProductV4VisualSmoke(page, { ...visual, limitValue: 0 }, {
