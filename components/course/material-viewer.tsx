@@ -66,6 +66,7 @@ import { cn } from "@/lib/utils";
 import { getViewablePdfUrl } from "@/lib/pdf-utils";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
 import { useTutor } from "@/components/course/tutor-drawer";
+import { useReaderToc } from "@/hooks/use-reader-toc";
 import { TermPopover } from "@/components/course/term-popover";
 import { matchTerm, type TermIndexEntry } from "@/lib/term-match";
 import { isZyraSelectionAskEnabled, normalizeZyraSelection } from "@/lib/zyra/murid";
@@ -486,7 +487,8 @@ function MaterialViewerContent({
   // Article states
   const [showSectionContext, setShowSectionContext] = useState(false);
   const [showOutlineSheet, setShowOutlineSheet] = useState(false);
-  const [isArticleTocOpen, setIsArticleTocOpen] = useState(true);
+  const { openExplain, openChatWithQuestion, isOpen: isTutorOpen } = useTutor();
+  const [isArticleTocOpen, setIsArticleTocOpen] = useReaderToc(isTutorOpen);
   const [articleTocSearchQuery, setArticleTocSearchQuery] = useState("");
   const [isArticleMobileSearchOpen, setIsArticleMobileSearchOpen] = useState(false);
   const mobileArticleSearchInputRef = useRef<HTMLInputElement>(null);
@@ -687,7 +689,6 @@ function MaterialViewerContent({
     return done ? 100 : 0;
   }, [material.kind, articleProgress, done]);
 
-  const { openExplain, openChatWithQuestion } = useTutor();
   const selectionAskEnabled = isZyraSelectionAskEnabled();
   const [selectedText, setSelectedText] = useState("");
   const [selectionCoords, setSelectionCoords] = useState<{ top: number; left: number } | null>(null);
@@ -1266,7 +1267,7 @@ function MaterialViewerContent({
                 </div>
               ) : (
                 <TooltipProvider delayDuration={150}>
-                  <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
+                  <div className="reader-header-row flex w-full items-center justify-between gap-3 py-2" data-reader-toc-open={isArticleTocOpen || undefined}>
                     <div className="flex min-w-0 items-center gap-2.5">
                       <div className="min-w-0">
                         <h1 className="truncate font-heading text-body-sm font-bold leading-tight text-foreground">
@@ -1376,7 +1377,7 @@ function MaterialViewerContent({
           </SheetContent>
         </Sheet>
 
-        <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1">
+        <div className="flex min-h-0 w-full flex-1">
           <div className="flex min-w-0 flex-1 flex-col">
             <div
               id="article-paper-content"
@@ -1384,7 +1385,7 @@ function MaterialViewerContent({
               data-theme={theme}
               className="w-full flex-1 overflow-y-auto bg-background text-foreground transition-colors duration-300"
             >
-              <div className={cn("article-editorial max-w-[66ch] px-3.5 sm:px-6 lg:px-8 pt-3.5 sm:pt-6 pb-8 space-y-4 sm:space-y-6", !isArticleTocOpen && "mx-auto")}>
+              <div className="article-editorial mx-auto w-full max-w-4xl space-y-4 px-4 pt-3.5 pb-8 sm:space-y-6 sm:px-8 sm:pt-6 lg:px-10">
                 {/* Continuous Sections */}
                 {articleSections.length > 0 ? (
                   articleSections.map((section, idx) => {
