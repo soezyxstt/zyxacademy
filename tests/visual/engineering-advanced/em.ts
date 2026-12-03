@@ -49,6 +49,11 @@ function sample(values: Values) {
   return { point, ...fieldAt(point, values.time, settings), mean: meanFluxAt(point, settings) };
 }
 
+export function detectorFluxComponents(values: Values): [number, number] {
+  const { flux, mean } = sample(values);
+  return [dot(flux, detectorNormal), dot(mean, detectorNormal)];
+}
+
 function line(points: Vec3[], paint: Mark["paint"], width = 1, opacity = 1): Mark {
   return { kind: "line", points, paint, width, opacity };
 }
@@ -139,7 +144,7 @@ const components = (vector: Vec3, factor: number) => `(${vector.map(value => (va
 export const emLab: AdvancedLab = {
   id: "em",
   title: "When does the detector see reverse power?",
-  prompt: "Two coherent vacuum waves cross in a one-metre-wavelength setup. A detector has a fixed positive normal n pointing along (1, 2, −1). Set the slice to z = 0.30 m, the wave-2 phase to 180°, its ellipticity angle to 30°, and the trigger to 0.35 periods. Inspect both ports. Compare each flux arrow with the detector normal, or take the dot product using the XYZ readings.",
+  prompt: "Two coherent vacuum waves cross in a one-metre-wavelength setup. A detector has a fixed positive normal n pointing along (1, 2, −1). Set the slice to z = 0.30 m, the wave-2 phase to 180°, its ellipticity angle to 30°, and the trigger to 0.35 periods. Inspect both ports. Read the signed projections in the detector-normal view, or check them with the dot product of the XYZ readings and the normal.",
   model: "Both waves use wavelength 1 m and period 3.34 ns. Their propagation directions are (1, 2, 2)/3 and (−2, 2, 1)/3. Wave 1 has a 30 V/m peak. The two transverse components of wave 2 have peaks 25.5 cos β and 25.5 sin β V/m in quadrature. At β = 0° wave 2 is linear; at β = 45° it is circular. The field pair is coherent at one frequency. Cycle-mean flux includes its interference terms.",
   camera: { yaw: 0.74, pitch: -0.48, zoom: 1.17 },
   controls: [

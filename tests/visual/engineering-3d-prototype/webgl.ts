@@ -3,6 +3,7 @@ import type { Mark, SceneFrame } from "../../../lib/assessment-ui-sdk/scene-3d-g
 import { dot, type Vec3 } from "../../../lib/assessment-ui-sdk/scene-3d-model";
 import { SCENE_HEIGHT, SCENE_WIDTH, scenePaint, type SceneCamera } from "../../../lib/assessment-ui-sdk/scene-3d-projection";
 import { fitCamera } from "./camera";
+import { buildPolylineStroke } from "./polyline-geometry";
 
 const colors = {
   foreground: "#20353e",
@@ -88,11 +89,11 @@ export function activateScene(canvas: HTMLCanvasElement, context: WebGL2Renderin
       0, 0, 0, 1,
     );
     camera.matrixWorld.copy(camera.matrixWorldInverse).invert();
-    return Math.min(1, distance / 15);
+    return { strokeScale: Math.min(1, distance / 15), scale };
   }
 
   function draw(frame: SceneFrame, state: SceneCamera, updateGeometry: boolean) {
-    const strokeScale = place(frame, state);
+    const { strokeScale, scale } = place(frame, state);
     if (updateGeometry) {
       clear();
       const vector = (coordinates: Vec3) => new THREE.Vector3(...coordinates);
@@ -116,22 +117,15 @@ export function activateScene(canvas: HTMLCanvasElement, context: WebGL2Renderin
           if (typeof mark.paint === "string") surface.material.color.multiplyScalar(1 + lift);
           continue;
         }
-        const path = new THREE.CurvePath<THREE.Vector3>();
-        for (let i = 1; i < mark.points.length; i++) {
-          const a = vector(mark.points[i - 1]), b = vector(mark.points[i]);
-          if (a.distanceToSquared(b) > 1e-10) path.add(new THREE.LineCurve3(a, b));
-        }
-        if (!path.curves.length) continue;
-        const length = path.getLength();
         const radius = (mark.width ?? 1.5) * 0.008 * strokeScale;
-        mesh(new THREE.TubeGeometry(path, path.curves.length, radius, 5, false), mark);
+        const stroke = buildPolylineStroke(mark.points, radius, mark.dashed ? { on: 4 / scale, off: 3 / scale } : undefined);
+        if (!stroke) continue;
+        mesh(stroke.geometry, mark);
         if (mark.arrow) {
-          const end = path.getPoint(1);
-          const direction = end.clone().sub(path.getPoint(Math.max(0, 1 - 0.07 / length))).normalize();
-          const height = Math.min(0.16 * strokeScale, length * 0.55);
+          const height = Math.min(0.16 * strokeScale, stroke.length * 0.55);
           const head = mesh(new THREE.ConeGeometry(radius * 2.6, height, 12), mark);
-          head.position.copy(end).addScaledVector(direction, -height / 2);
-          head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
+          head.position.copy(stroke.end).addScaledVector(stroke.direction, -height / 2);
+          head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), stroke.direction);
         }
       }
     }

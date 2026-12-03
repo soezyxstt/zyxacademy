@@ -5,6 +5,7 @@ import { projectScene, SCENE_HEIGHT, SCENE_WIDTH, scenePaint, shadeScenePaint, t
 import { fitCamera } from "../engineering-3d-prototype/camera";
 import { initialValues, type AdvancedLab, type Control, type Values } from "./contract";
 import { labs } from "./labs";
+import { renderDetectorProjections } from "./detector-projections";
 
 type Renderer = ReturnType<typeof import("../engineering-3d-prototype/webgl").activateScene>;
 type LabState = { values: Values; camera: SceneCamera; selected: string; answered: boolean };
@@ -109,6 +110,8 @@ function draw(updateGeometry = true) {
   activate.textContent = renderer ? "WebGL enabled" : message.startsWith("WebGL") ? "Retry WebGL" : "Enable WebGL";
 
   if (updateGeometry) {
+    elements("detector-projections").hidden = lab.id !== "em";
+    if (lab.id === "em") renderDetectorProjections(state.values);
     const readouts = lab.readouts(state.values).map(({ label, value }) => {
       const row = create("div");
       row.className = "readout";

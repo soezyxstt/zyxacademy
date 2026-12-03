@@ -36,6 +36,51 @@ async function slide(page: Page, id: string, value: number) {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 
+
+async function assertDetectorProjections(page: Page, renderer: "svg" | "webgl") {
+  await active(page, renderer);
+  const port = page.getByLabel("Detector port");
+  const axes = page.locator("#detector-projections svg[data-component]");
+  const measurements = [];
+  for (const view of ["default", "orbited"]) {
+    if (view === "orbited") {
+      const before = await page.locator("#labels").innerHTML();
+      await page.locator("#stage").press("ArrowRight");
+      await page.locator("#stage").press("ArrowUp");
+      assert.notEqual(await page.locator("#labels").innerHTML(), before, `${renderer} 3D orbit`);
+    }
+    for (const [index, name, snapshotSign] of [[0, "A", -1], [1, "B", 1]] as const) {
+      await port.selectOption(String(index));
+      await page.getByText(`(${index ? "0.35" : "-0.35"}, 0.15, 0.30) m`, { exact: true }).waitFor();
+      const direction = await axes.evaluateAll(figures => {
+        function visibleVector(line: SVGLineElement) {
+          const matrix = line.getScreenCTM()!;
+          const start = new DOMPoint(line.x1.baseVal.value, line.y1.baseVal.value).matrixTransform(matrix);
+          const end = new DOMPoint(line.x2.baseVal.value, line.y2.baseVal.value).matrixTransform(matrix);
+          return { x: end.x - start.x, y: end.y - start.y };
+        }
+        return figures.map(figure => {
+          const positive = visibleVector(figure.querySelector<SVGLineElement>("[data-normal-axis]")!);
+          const arrow = visibleVector(figure.querySelector<SVGLineElement>("[data-projection]")!);
+          return (positive.x * arrow.x + positive.y * arrow.y) / Math.hypot(positive.x, positive.y);
+        });
+      });
+      assert.deepEqual(direction.map(Math.sign), [snapshotSign, 1], `${renderer} ${view} port ${name}`);
+      assert.ok(direction.every(length => Math.abs(length) > 10), `${renderer} ${view} port ${name} has visible shafts`);
+      measurements.push({ renderer, view, port: name, signedScreenPixels: direction.map(value => Number(value.toFixed(1))) });
+      if (view === "default") {
+        const evidence = renderer === "webgl" ? (name === "A" ? "02-em-flux-port-a" : "03-em-flux-port-b") : `01-em-projections-svg-port-${name.toLowerCase()}`;
+        await capture(page, evidence);
+      } else if (name === "A" && renderer === "webgl") {
+        await capture(page, "02-em-projections-orbited");
+      }
+    }
+  }
+  await page.getByRole("button", { name: "Reset view" }).click();
+  await port.selectOption("0");
+  return measurements;
+}
+
 try {
   const page = await browser.newPage({ viewport: { width: 1536, height: 864 }, offline: true });
   observe(page);
@@ -44,6 +89,12 @@ try {
   assert.equal(await page.locator("canvas").count(), 0);
   assert.equal(await page.locator("#feedback").isVisible(), false);
   await capture(page, "01-em-svg");
+
+  await slide(page, "slice", 0.30);
+  await slide(page, "phase", 180);
+  await slide(page, "polarization", 30);
+  await slide(page, "time", 0.35);
+  const svgDetectorProjections = await assertDetectorProjections(page, "svg");
 
   await page.getByRole("button", { name: "Enable WebGL" }).click();
   await active(page, "webgl");
@@ -54,19 +105,14 @@ try {
       version: gl.getParameter(gl.VERSION) };
   });
 
-  await slide(page, "slice", 0.30);
-  await slide(page, "phase", 180);
-  await slide(page, "polarization", 30);
-  await slide(page, "time", 0.35);
+  const webglDetectorProjections = await assertDetectorProjections(page, "webgl");
   const portA = await page.locator("#readouts").innerText();
   assert.match(portA, /\(-0.54, 0.19, 0.81\) W\/m²/);
   assert.match(portA, /\(-0.37, 1.60, 1.67\) W\/m²/);
-  await capture(page, "02-em-flux-port-a");
   await page.getByLabel("Detector port").selectOption("1");
   await page.getByText("(0.17, 3.29, 1.29) W/m²", { exact: true }).waitFor();
   const portB = await page.locator("#readouts").innerText();
   assert.notEqual(portA, portB);
-  await capture(page, "03-em-flux-port-b");
   await page.getByLabel("Detector port").selectOption("0");
   await page.getByLabel("Vectors on the slice").selectOption("1");
   await page.locator('#labels [data-text="E"]').waitFor();
@@ -180,7 +226,8 @@ try {
   assert.deepEqual(warnings, []);
   assert.deepEqual(outgoing, []);
   const report = { file, browser: browser.version(), backend, cases, offline: true, pageErrors: warnings, httpRequests: outgoing,
-    checks: ["EM detector flux values", "fluid collector task", "vibration actuator and mode task", "heat probe ordering", "vortex stretching signs", "E and B display", "yaw and pitch", "one shared active canvas", "380 and 1536 px", "WebGL context loss and retry", "WebGL initialization failure"] };
+    detectorProjections: [...svgDetectorProjections, ...webglDetectorProjections],
+    checks: ["EM detector flux values and visible signed projections", "fluid collector task", "vibration actuator and mode task", "heat probe ordering", "vortex stretching signs", "E and B display", "yaw and pitch", "one shared active canvas", "380 and 1536 px", "WebGL context loss and retry", "WebGL initialization failure"] };
   await Bun.write(`${evidence}/report.json`, JSON.stringify(report, null, 2) + "\n");
   console.log(report);
 } finally {
