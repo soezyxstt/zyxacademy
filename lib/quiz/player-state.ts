@@ -39,22 +39,6 @@ export type QuizQuestion = {
   sourceReferenceId?: string | null;
 };
 
-function normalizePromptMarkdown(text: string): string {
-  const unwrapped = text
-    .replace(/^[ \t]*(?:>[ \t]*)+/gm, "")
-    .replace(/^[ \t]*#{1,6}[ \t]+/gm, "");
-  const normalizedMath = splitScientificText(unwrapped).map((segment) => {
-    if (segment.type !== "math") return segment.value;
-    const delimiter = segment.display ? "$$" : "$";
-    return delimiter + segment.value + delimiter;
-  }).join("");
-  return normalizedMath
-    .replace(/(\*{1,3})(?=\S)([^\r\n]*?\S)\1/g, "$2")
-    .replace(/(?<![\p{L}\p{N}])(_{1,3})(?=\S)([^\r\n]*?\S)\1(?![\p{L}\p{N}])/gu, "$2")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 const inlineCodeSpan = String.raw`(?<!\x60)(\x60+)(?!\x60)([\s\S]*?)(?<!\x60)\1(?!\x60)`;
 
 function closingMarkdownDelimiter(text: string, start: number, open: "[" | "("): number {
@@ -76,28 +60,30 @@ function closingMarkdownDelimiter(text: string, start: number, open: "[" | "("):
 const markdownDestination = String.raw`<(?:\\.|[^<>\\\n])*>|(?:\\.|[^<>\\\s])+`;
 // These patterns are applied to individual paragraphs, so titles cannot cross a blank line.
 const markdownLinkTitle = String.raw`"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\)`;
+const quotePrefix = String.raw`[ \t]*(?:>[ \t]*)+`;
+const blockquotePrefix = new RegExp("^" + quotePrefix, "gm");
 const referenceDefinition = new RegExp(
-  String.raw`^ {0,3}\[((?:\\.|[^\[\]\\\n])+)\]:[ \t]*(?:\n[ \t]*)?(${markdownDestination})(?:(?:[ \t]+|[ \t]*\n[ \t]*)(?:${markdownLinkTitle}))?[ \t]*(?:\n|$)`,
+  String.raw`^(?:${quotePrefix})? {0,3}\[((?:\\.|[^\[\]\\\n])+)\]:[ \t]*(?:\n(?:${quotePrefix})?[ \t]*)?(${markdownDestination})(?:(?:[ \t]+|[ \t]*\n(?:${quotePrefix})?[ \t]*)(?:${markdownLinkTitle}))?[ \t]*(?:\n|$)`,
 );
 
 function promptMarkdownSections(source: string) {
-  const openingFence = /^ {0,3}(?:(`{3,})(?!`)[^`\n]*|(~{3,})[^\n]*)(?:\n|$)/gm;
+  const openingFence = new RegExp(String.raw`^(${quotePrefix})? {0,3}(?:(\x60{3,})(?!\x60)[^\x60\n]*|(~{3,})[^\n]*)(?:\n|$)`, "gm");
   const sections: { text: string; code: boolean }[] = [];
   let cursor = 0;
   for (let match = openingFence.exec(source); match; match = openingFence.exec(source)) {
-    const marker = match[1] ?? match[2];
-    const closingFence = new RegExp(`^ {0,3}${marker[0]}{${marker.length},}[ \\t]*(?:\\n|$)`, "gm");
+    const quote = match[1];
+    const marker = match[2] ?? match[3];
+    const closingFence = new RegExp(`^${quote ? quotePrefix : ""} {0,3}${marker[0]}{${marker.length},}[ \\t]*(?:\\n|$)`, "gm");
     closingFence.lastIndex = openingFence.lastIndex;
     const closing = closingFence.exec(source);
+    const body = source.slice(openingFence.lastIndex, closing?.index).replace(/\n$/, "");
     sections.push({ text: source.slice(cursor, match.index), code: false });
-    sections.push({ text: source.slice(openingFence.lastIndex, closing?.index), code: true });
+    sections.push({ text: quote ? body.replace(blockquotePrefix, "") : body, code: true });
     cursor = closing ? closingFence.lastIndex : source.length;
     openingFence.lastIndex = cursor;
   }
   sections.push({ text: source.slice(cursor), code: false });
-  return sections.flatMap((section) => section.code
-    ? [section]
-    : section.text.split(/\n(?:[ \t]*\n)+/).map((text) => ({ text, code: false })));
+  return sections;
 }
 
 function referenceLabel(label: string): string {
@@ -106,17 +92,25 @@ function referenceLabel(label: string): string {
 
 function visiblePromptInline(source: string, references: Set<string>): string {
   const tokens = new RegExp(
-    String.raw`\\.|${inlineCodeSpan}|<!--[\s\S]*?-->|<img(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>|!?\[`,
+    String.raw`\\[\[(]|\$+|\\.|${inlineCodeSpan}|<!--[\s\S]*?-->|<img(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>|!?\[`,
     "gi",
   );
   let visible = "";
   let cursor = 0;
   for (let match = tokens.exec(source); match; match = tokens.exec(source)) {
     const token = match[0];
-    if (token.startsWith("\\")) continue;
+    if (token[0] === "$" || token === "\\[" || token === "\\(") {
+      const math = matchMarkdownInline(source, match.index);
+      if (math?.kind === "math" && !math.unclosed) {
+        const end = match.index + math.length;
+        tokens.lastIndex = source[end - 1] === "`" ? end - 1 : end;
+      }
+      continue;
+    }
+    if (token[0] === "\\" || token[0] === "`") continue;
 
-    if (token.startsWith("`") || token.startsWith("<")) {
-      visible += source.slice(cursor, match.index) + (match[2] ?? " ");
+    if (token.startsWith("<")) {
+      visible += source.slice(cursor, match.index) + " ";
       cursor = tokens.lastIndex;
       continue;
     }
@@ -152,22 +146,52 @@ function visiblePromptInline(source: string, references: Set<string>): string {
   return visible + source.slice(cursor);
 }
 
-function visiblePromptMarkdown(text: string): string {
-  const source = text.replace(/\r\n?/g, "\n").replace(/^[ \t]*(?:>[ \t]*)+/gm, "");
+function normalizePromptMarkdown(text: string, visibleOnly = false): string {
+  const source = text.replace(/\r\n?/g, "\n");
   const sections = promptMarkdownSections(source);
   const references = new Set<string>();
-  for (const section of sections) {
-    if (section.code) continue;
-    for (let definition = referenceDefinition.exec(section.text); definition; definition = referenceDefinition.exec(section.text)) {
-      references.add(referenceLabel(definition[1]));
-      section.text = section.text.slice(definition[0].length);
+  const paragraphs = sections.map((section) => section.code ? [] : section.text.split(/\n(?:[ \t]*\n)+/));
+  if (visibleOnly) {
+    for (const group of paragraphs) {
+      for (const [index, paragraph] of group.entries()) {
+        let remaining = paragraph;
+        for (let definition = referenceDefinition.exec(remaining); definition; definition = referenceDefinition.exec(remaining)) {
+          references.add(referenceLabel(definition[1]));
+          remaining = remaining.slice(definition[0].length);
+        }
+        group[index] = remaining;
+      }
     }
   }
 
-  const visible = sections.map((section) => section.code
-    ? section.text
-    : visiblePromptInline(section.text, references));
-  return normalizePromptMarkdown(visible.join("\n\n"));
+  // Keep spans opaque while removing prose markup, including emphasis around a span.
+  let marker = "\0";
+  while (source.includes(marker)) marker += "\0";
+  const literals: string[] = [];
+  function protect(value: string) {
+    return marker + (literals.push(value) - 1) + marker;
+  }
+
+  const prose = sections.map((section, index) => {
+    if (section.code) return protect(section.text);
+    const content = visibleOnly
+      ? paragraphs[index].map((paragraph) => visiblePromptInline(paragraph, references)).join("\n\n")
+      : section.text;
+    return splitScientificText(content).map((segment) => {
+      if (segment.type === "text") return segment.value;
+      if (segment.type === "code") return protect(segment.value);
+      const delimiter = segment.display ? "$$" : "$";
+      return protect(delimiter + segment.value.replace(/\s+/g, " ") + delimiter);
+    }).join("");
+  }).join("\n\n");
+  return prose
+    .replace(blockquotePrefix, "")
+    .replace(/^[ \t]*#{1,6}[ \t]+/gm, "")
+    .replace(/(\*{1,3})(?=\S)([^\r\n]*?\S)\1/g, "$2")
+    .replace(/(?<![\p{L}\p{N}])(_{1,3})(?=\S)([^\r\n]*?\S)\1(?![\p{L}\p{N}])/gu, "$2")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(new RegExp(marker + "([0-9]+)" + marker, "g"), (_, index) => literals[Number(index)]);
 }
 
 function extractRenderedImageUrls(source: string): Set<string> | null {
@@ -298,11 +322,11 @@ function hasJsonRenderPromptMarkdown(spec: Spec, matchesStem: (content: unknown)
 
 export function resolveQuizPromptContent(prompt: string, promptUi: unknown) {
   const stem = normalizePromptMarkdown(prompt);
-  const visibleStem = visiblePromptMarkdown(prompt);
+  const visibleStem = normalizePromptMarkdown(prompt, true);
   const stemImages = extractRenderedImageUrls(prompt);
   const matchesStem = (content: unknown) => {
     if (typeof content !== "string" || !stemImages) return false;
-    if (visibleStem && !containsPromptStem(visiblePromptMarkdown(content), visibleStem)) return false;
+    if (visibleStem && !containsPromptStem(normalizePromptMarkdown(content, true), visibleStem)) return false;
     if (stemImages.size) {
       const images = extractRenderedImageUrls(content);
       return images !== null && [...stemImages].every((url) => images.has(url));

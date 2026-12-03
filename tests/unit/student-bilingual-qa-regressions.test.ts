@@ -449,11 +449,31 @@ describe("student bilingual QA regressions", () => {
   });
 
   test.each([
+    ["Evaluate `2*3*4`", "Evaluate `234`"],
+    ["Evaluate `2*3*4`", "Evaluate 2*3*4"],
+    ["Evaluate `a_b_c`", "Evaluate `abc`"],
+    ["Evaluate `a  b`", "Evaluate `a b`"],
+    ["Evaluate\n\n```\n2*3*4\n```", "Evaluate\n\n```\n234\n```"],
+    ["Evaluate\n\n~~~\n> # example\n2*3*4\n~~~", "Evaluate\n\n~~~\nexample\n234\n~~~"],
+    ["Evaluate $a*b*c$.", "Evaluate $abc$."],
+    ["Evaluate $x_1 + y_1$.", "Evaluate $x1 + y1$."],
+    ["Evaluate $$a*b*c$$.", "Evaluate \\[abc\\]."],
+    ["Evaluate $[x](y)$.", "Evaluate $x$."],
+  ])("preserves literal differences in the stem %s", (prompt, content) => {
+    const blocks: AssessmentUiSpec = { version: 1, blocks: [{ id: "stem", type: "markdown", content }] };
+    const jsonRender: Spec = { root: "stem", elements: { stem: { type: "Markdown", props: { content } } } };
+    expect(resolveQuizPromptContent(prompt, blocks).markdown).toBe(prompt);
+    expect(resolveQuizPromptContent(prompt, jsonRender).markdown).toBe(prompt);
+  });
+
+  test.each([
     ["Find $x$.", "Find \\(x\\)."],
     ["Find \\(x\\).", "Find $x$."],
     ["Evaluate $$x^2$$.", "Evaluate \\[x^2\\]."],
     ["Evaluate \\[x^2\\].", "Evaluate $$x^2$$."],
-  ])("compares equivalent math in the stem %s", (prompt, content) => {
+    ["Find $x_1 + y_1$.", "**Find \\( x_1   +   y_1 \\).**"],
+    ["Evaluate `2*3*4`.", "[**Evaluate ``2*3*4``.**](https://example.org)"],
+  ])("deduplicates equivalent formatted stems %s", (prompt, content) => {
     const blocks: AssessmentUiSpec = { version: 1, blocks: [{ id: "stem", type: "markdown", content }] };
     const jsonRender = { root: "stem", elements: { stem: { type: "Markdown", props: { content } } } };
     expect(resolveQuizPromptContent(prompt, blocks).markdown).toBeNull();
