@@ -55,7 +55,7 @@ function checkForUnderstanding(context: PedagogyContext, plan: TeachingPlan) {
   } as const;
 }
 
-function safeAssessmentDecision(context: PedagogyContext) {
+export function safeAssessmentDecision(context: PedagogyContext) {
   if (!context.activeAssessment) {
     return { decision: "allowed" as const, reasonCode: context.assessmentReasonCode };
   }

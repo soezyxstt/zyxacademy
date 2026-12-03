@@ -36,70 +36,46 @@ export function preprocessMarkdown(text: string): string {
   return processed;
 }
 
-/**
- * Fixes single backslashes in JSON strings that represent LaTeX commands or are invalid escape sequences.
- * Example: \theta -> \\theta, \cdot -> \\cdot, \frac -> \\frac.
- * Real JSON escapes like \n or \t (not followed by letters) are preserved.
- */
-export function escapeBackslashesInJsonString(str: string): string {
+// Match whole commands and leave JSON newlines intact, even before code identifiers.
+const LATEX_COMMANDS_WITH_CONTROL_ESCAPE = new Set([
+  "bar", "begin", "beta", "bigr", "biggr", "binom", "boldsymbol", "boxed", "bullet",
+  "fbox", "flat", "frac",
+  "rangle", "rbrace", "rceil", "rVert", "rfloor", "rho", "right", "rightarrow", "rvert",
+  "tag", "tan", "tanh", "tbinom", "text", "textbf", "textit", "textrm", "texttt", "tfrac",
+  "therefore", "theta", "tilde", "times", "to", "top", "triangle", "triangleq",
+]);
+
+/** Escapes unescaped LaTeX commands and, during JSON repair, invalid escape sequences. */
+export function escapeBackslashesInJsonString(str: string, { repairInvalidEscapes = true } = {}): string {
   let result = "";
   let inString = false;
-  let escaped = false;
+  const commandName = /[a-zA-Z]+/y;
 
   for (let i = 0; i < str.length; i++) {
     const char = str[i];
 
-    if (char === '"' && !escaped) {
+    if (char === '"') {
       inString = !inString;
-      result += char;
-      continue;
-    }
-
-    if (inString && char === "\\") {
+    } else if (inString && char === "\\") {
       const next = str[i + 1] ?? "";
 
-      // If it is an escaped backslash itself, keep it and skip the next
-      if (next === "\\") {
-        result += "\\\\";
+      if (next === "\\" || next === '"') {
+        result += char + next;
         i++;
         continue;
       }
 
-      // If it is an escaped quote, keep it
-      if (next === '"') {
-        result += '\\"';
-        i++;
-        continue;
+      if (/^[bfrt]$/.test(next)) {
+        commandName.lastIndex = i + 1;
+        const command = commandName.exec(str)?.[0];
+        if (command && LATEX_COMMANDS_WITH_CONTROL_ESCAPE.has(command)) result += "\\";
+      } else if (repairInvalidEscapes && next !== "n" && next !== "/") {
+        const validUnicodeEscape = next === "u" && /^[0-9a-f]{4}$/i.test(str.slice(i + 2, i + 6));
+        if (!validUnicodeEscape) result += "\\";
       }
-
-      // Check if it is followed by a standard JSON escape char
-      const isEscapeChar = ["b", "f", "n", "r", "t", "u", "/"].includes(next);
-
-      if (isEscapeChar) {
-        // If it's a LaTeX command like \beta or \theta, the escape char is followed by a letter.
-        // E.g., \theta -> next is 't', afterNext is 'h'. \n (newline) -> next is 'n', afterNext is non-letter.
-        const afterNext = str[i + 2] ?? "";
-        const isNextLetter = /[a-zA-Z]/.test(afterNext);
-
-        if (isNextLetter) {
-          result += "\\\\"; // Escape the backslash
-        } else {
-          result += "\\"; // Keep as valid JSON escape
-        }
-      } else {
-        // Non-standard escape (e.g. \c, \p), escape the backslash
-        result += "\\\\";
-      }
-      continue;
     }
 
     result += char;
-
-    if (char === "\\") {
-      escaped = !escaped;
-    } else {
-      escaped = false;
-    }
   }
 
   return result;
@@ -152,10 +128,11 @@ export function escapeRawNewlinesInStrings(str: string): string {
 /**
  * Uses a stack to force close any unclosed braces/brackets in a truncated JSON string.
  */
-export function forceCloseJson(str: string): string {
+export function forceCloseJson(str: string, completeObjectFieldsOnly = false): string {
   const stack: ("{" | "[")[] = [];
   let inString = false;
   let escaped = false;
+  let lastTopLevelComma = -1;
 
   for (let i = 0; i < str.length; i++) {
     const char = str[i];
@@ -188,8 +165,25 @@ export function forceCloseJson(str: string): string {
         if (stack[stack.length - 1] === "[") {
           stack.pop();
         }
+      } else if (char === "," && stack.length === 1 && stack[0] === "{") {
+        lastTopLevelComma = i;
       }
     }
+  }
+
+  if (completeObjectFieldsOnly && stack[0] === "{") {
+    // Keep only complete values. Closing a truncated string or visual can
+    // make unfinished content look valid to a downstream schema.
+    if (stack.length === 1 && !inString && !escaped) {
+      try {
+        const closed = str + "}";
+        JSON.parse(closed);
+        return closed;
+      } catch {
+        // An incomplete final field can still follow a complete object prefix.
+      }
+    }
+    return lastTopLevelComma < 0 ? str : str.slice(0, lastTopLevelComma) + "}";
   }
 
   let repaired = str;
@@ -212,11 +206,18 @@ export function forceCloseJson(str: string): string {
 /**
  * Prepares and repairs a raw JSON string from an LLM.
  */
-export function repairJsonString(rawText: string): string {
+export function repairJsonString(rawText: string, { completeObjectFieldsOnly = false } = {}): string {
   let clean = rawText.trim();
 
   // 1. Strip Markdown fence blocks if present
-  clean = clean.replace(/^```json\s*/i, "").replace(/```\s*$/, "").trim();
+  clean = clean.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
+
+  try {
+    JSON.parse(clean);
+    return clean;
+  } catch {
+    // Only repair syntax after the original JSON fails to parse.
+  }
 
   // 2. Escape backslashes for LaTeX/invalid escapes
   clean = escapeBackslashesInJsonString(clean);
@@ -225,10 +226,10 @@ export function repairJsonString(rawText: string): string {
   clean = escapeRawNewlinesInStrings(clean);
 
   // 4. Remove trailing commas before closing braces/brackets
-  clean = clean.replace(/,(\s*[\]}])/g, "$1");
+  clean = clean.replace(/"(?:[^"\\]|\\[\s\S])*"|,(\s*[\]}])/g, (match, closing: string | undefined) => closing ?? match);
 
   // 5. Close any truncated JSON brackets/braces
-  clean = forceCloseJson(clean);
+  clean = forceCloseJson(clean, completeObjectFieldsOnly);
 
   return clean;
 }
