@@ -9,7 +9,7 @@ import { parseAssessmentUiSpec, type AssessmentUiBlock, type AssessmentUiSpec, t
 
 const label = z.string().trim().min(1).max(400);
 const coordinate = z.number().finite().min(-1e6).max(1e6);
-const chartSpecSchema = z.object({
+export const chartSpecSchema = z.object({
   chartType: z.enum(["bar", "line", "area", "scatter", "pie"]),
   xLabel: label.optional(), yLabel: label.optional(),
   data: z.array(z.tuple([z.union([label, coordinate]), coordinate])).min(1).max(100),
@@ -123,7 +123,7 @@ export const safeLearningUiSpecSchema = z.object({
   const textStack: unknown[] = [value];
   while (textStack.length) {
     const item = textStack.pop();
-    if (typeof item === "string" && (/!\[[^\]]*\]\s*\(/.test(item) || /(?:^|\n)\s*:::\w+/.test(item) || /```\s*(?:zyx-visual|mermaid|graph|chart|flowchart|canvas)\b/i.test(item) || /<!--\s*__ZYX_/i.test(item))) {
+    if (typeof item === "string" && (/!\[[^\]]*\]\s*\(/.test(item) || /(?:^|\n)\s*:::\w+/.test(item) || /```\s*(?:zyx-visual|mermaid|desmos|graph|chart|flowchart|canvas)\b/i.test(item) || /<!--\s*__ZYX_/i.test(item))) {
       ctx.addIssue({ code: "custom", message: "Use typed UI blocks instead of embedded media, article payloads, or visual directives" });
       break;
     }

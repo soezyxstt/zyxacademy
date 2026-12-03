@@ -1,11 +1,9 @@
 "use server";
 
-import { containsLearningUiVisual } from "@/lib/zyra/pedagogy/validators";
 import { recordAttemptDisclosures } from "@/lib/gamification/question-exposure";
 
 import { finalizeTutorFollowups, safeFollowups } from "@/lib/zyra/followup-safety";
 import { inlineConversationIdSchema, inlineTutorRequestKey, inlineTutorSessionId, inlineTurnFingerprint, inlineTutorReceiptSchema, type InlineTutorReceipt } from "@/lib/zyra/inline-turn";
-import { learningUiVisibleText } from "@/lib/assessment-ui-sdk/validated-spec";
 import { validateTutorOutput } from "@/lib/assessment-assistance-policy";
 import { pythonHistoryReply } from "@/lib/coding/python-reply";
 import { zyraLiveTextStream } from "@/lib/zyra/live-progress";
@@ -24,7 +22,8 @@ import { aiQuestionBank, knowledgeObjects, tutorChatMessages, chatSessions, stud
 import { eq, and, asc, desc, gt, inArray, isNull, or } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { exams } from "@/lib/student-course-fixtures";
-import { askTutorRag, type TutorPageContext } from "@/lib/tutor-rag";
+import { askTutorRag, protectedTutorText, type TutorPageContext } from "@/lib/tutor-rag";
+import { containsMarkdownVisual } from "@/lib/ai-ui/schema";
 import { createChatSession, getOrCreateChatSession } from "@/lib/zyra/zyra-context-builder";
 import { getRecentSessions } from "@/lib/zyra/analytics-queries";
 import { isFreeChapterScoped } from "@/lib/course-utils";
@@ -818,6 +817,7 @@ export async function askTutorRagAction(
     await db.transaction(tx => recordAttemptDisclosures(tx, { userId: user.id, ...reviewDisclosure, occurredAt: new Date(), requestId: crypto.randomUUID() }));
   }
   const isCodingGenerate = Boolean(pageContext?.id.startsWith("coding:generate:"));
+  const protectedTurn = hasActiveAttempt || codingHintOnly;
   const inlineRequestFingerprint = inlineConversationId ? inlineTurnFingerprint({
     chapterId, question: normalizedQuestion, attachmentIds: requestedAttachmentIds, pagePath: pagePath ?? null,
     selectionContext: selectionContext ?? null, codingRequest: codingRequest ?? null, responseLanguage: responseLanguage ?? null,
@@ -838,12 +838,10 @@ export async function askTutorRagAction(
       if (receipt.data.contextFingerprint !== inlineContextFingerprint) throw new Error("ZYRA_TURN_CONTEXT_CHANGED");
       const metadata = deserializeTutorMessageSources(saved.sources);
       const sources = access.tier === "free" ? [] : metadata.sources;
-      const protectedTurn = hasActiveAttempt || codingHintOnly;
-      const uiSpec = access.tier === "free" || (protectedTurn && metadata.uiSpec && containsLearningUiVisual(metadata.uiSpec.blocks))
-        ? undefined : metadata.uiSpec;
+      const uiSpec = access.tier === "free" || protectedTurn ? undefined : metadata.uiSpec;
       const canvasSpec = access.tier === "free" || protectedTurn || !isZyraCanvasFeatureEnabled() ? undefined : metadata.canvasSpec;
-      const visible = [receipt.data.answer, uiSpec ? learningUiVisibleText(uiSpec) : "", canvasSpec ? learningUiVisibleText({ version: 1, blocks: [{ id: "canvas", type: "interactive_visual", kind: "canvas", spec: canvasSpec }] }) : ""].join("\n");
-      if (protectedTurn && (!validateTutorOutput(visible, protectedAnswers ?? {}, "socratic_only").valid || /\b(?:jawaban akhir|final answer|solusi lengkap|kunci jawaban|correct option|pilih opsi|hasil akhirnya)\b/i.test(visible))) throw new Error("ZYRA_TURN_CONTEXT_CHANGED");
+      const visible = receipt.data.answer;
+      if (protectedTurn && (containsMarkdownVisual(visible) || !validateTutorOutput(visible, protectedAnswers ?? {}, "socratic_only").valid || /\b(?:jawaban akhir|final answer|solusi lengkap|kunci jawaban|correct option|pilih opsi|hasil akhirnya)\b/i.test(visible))) throw new Error("ZYRA_TURN_CONTEXT_CHANGED");
       return {
         answer: receipt.data.answer, responseLanguage: receipt.data.responseLanguage, sources, uiSpec, canvasSpec,
         matchedConcepts: receipt.data.matchedConcepts, confidence: receipt.data.confidence, grounded: receipt.data.grounded,
@@ -885,6 +883,7 @@ export async function askTutorRagAction(
     activeAssessment: hasActiveAttempt || codingHintOnly,
     protectedAnswers,
   });
+  if (protectedTurn) finalizedAnswer.answer = protectedTutorText(finalizedAnswer.answer, result.responseLanguage);
   if (requestedAttachmentIds.length > 0 && result.answer) {
     await markZyraAttachmentsDispatched(requestedAttachmentIds, user.id);
   }

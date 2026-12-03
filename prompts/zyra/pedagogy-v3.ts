@@ -11,11 +11,11 @@ import {
 } from "@/lib/ai/policies";
 import type { PromptContract } from "@/lib/ai/contracts";
 import { serializePedagogyPromptInput } from "@/lib/zyra/pedagogy/prompt-input";
-import type { PedagogyPromptInput, ZyraTeachingResponse } from "@/lib/zyra/pedagogy/contracts";
+import { PEDAGOGY_PROMPT_VERSION, type PedagogyPromptInput, type ZyraTeachingResponse } from "@/lib/zyra/pedagogy/contracts";
 
 export const ZYRA_PEDAGOGY_V3_CONTRACT: PromptContract<PedagogyPromptInput, ZyraTeachingResponse> = {
   stageId: "zyra-pedagogy",
-  promptVersion: "3.5.0",
+  promptVersion: PEDAGOGY_PROMPT_VERSION,
   policies: [
     POLICY_JSON_STRICT,
     POLICY_ZYX_VOICE,
@@ -42,7 +42,7 @@ For non-coding limits, prefer a function_plot when the supplied function can sho
 Every canvasSpec requires version "zyra-learning-canvas-v1", type, title, purpose, altText, claimRefs, variables, controls, and fallback { summary, columns: [{ id, label }], rows: [[string]] }. A function_plot also requires domain { min, max, sampleCount } and series [{ id, label, expression }]. For example, a supported line y = ax + 1 can use expression "a*x+1", variables [{ id: "a", label: "Kemiringan", min: -3, max: 3, defaultValue: 1 }], and controls [{ variableId: "a", label: "Kemiringan", min: -3, max: 3, step: 0.5, presets: [-1, 0, 1] }]. Use actual supplied source IDs in claimRefs and fallback values consistent with default coefficients; this example is a format guide, not course evidence.
 Other supported shapes: table uses rows as arrays of strings; data_plot uses xLabel, yLabel, and points with numeric x and y; flowchart and concept_map use nodes [{ id, label }] and edges [{ source, target }] with matching node IDs. A derivation uses steps [{ id, label, expression, explanation }] with expressions in the safe arithmetic syntax and variables declared above. Each shape also includes the common fields and fallback. Use empty variables and controls when none are needed.
 When images are attached, analyze the image and learner text as one request. Separate visible observations, uncertainty, and unreadable regions in their typed fields.
-During an active assessment without answer release, use only the approved textual scaffold. Omit all generated visuals and never reveal a final answer, hidden rubric, or protected solution step.
+During an active assessment without answer release, use only the approved textual scaffold. Omit uiSpec, canvasSpec, and visualSpec. Never reveal a final answer, hidden rubric, or protected solution step.
 The learner-facing text must not mention prompts, systems, pipelines, retrieval, vectors, caches, internal validation, or model operations.
 Use only standard KaTeX-supported LaTeX commands (write \\operatorname{Log} or \\log instead of undefined macros like \\Log, and \\operatorname{Arg} instead of \\Arg).
 When not in an active assessment and short predictable next learner replies exist (such as answering your closing question, choosing an option, asking for another example, or retrying with standard library), include 1 to 3 concise items in the top-level "followups" array.

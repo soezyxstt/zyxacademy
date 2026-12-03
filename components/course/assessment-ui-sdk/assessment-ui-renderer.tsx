@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useMemo, type ReactNode } from "react";
+import React, { memo, useMemo, type ReactNode } from "react";
 import { JSONUIProvider, Renderer, type Spec } from "@json-render/react";
 import { distinctVisualTitle } from "@/lib/assessment-ui-sdk/schema";
 import { cn } from "@/lib/utils";
+import type { Locale } from "@/lib/i18n/locale";
 import {
   normalizeToAssessmentUiSpec,
   parseJsonRenderSpec,
@@ -30,22 +31,26 @@ import {
 export interface AssessmentUiRendererProps {
   spec?: AssessmentUiSpec | Spec | unknown;
   fallbackMarkdown?: string | null;
+  leadingMarkdown?: string;
+  chartDataLocale?: Locale;
   enclosingVisualTitle?: string;
   courseId?: string;
   renderBlockAfter?: (blockId: string) => ReactNode;
   className?: string;
 }
 
-function AssessmentBlockNode({
+const AssessmentBlockNode = memo(function AssessmentBlockNode({
   block,
   enclosingVisualTitle,
   isCompact,
   renderBlockAfter,
+  chartDataLocale,
 }: {
   block: AssessmentUiBlock;
   enclosingVisualTitle?: string;
   isCompact: boolean;
   renderBlockAfter?: (blockId: string) => ReactNode;
+  chartDataLocale?: Locale;
 }) {
   const title = "title" in block ? distinctVisualTitle(block.title, enclosingVisualTitle) : undefined;
   const renderContent = (): ReactNode => {
@@ -110,6 +115,7 @@ function AssessmentBlockNode({
             kind={block.kind}
             spec={block.spec}
             isCompact={isCompact}
+            chartDataLocale={chartDataLocale}
           />
         );
 
@@ -129,6 +135,7 @@ function AssessmentBlockNode({
                 enclosingVisualTitle={enclosingVisualTitle}
                 isCompact={isCompact}
                 renderBlockAfter={renderBlockAfter}
+                chartDataLocale={chartDataLocale}
               />
             ))}
           </AssessmentCollapsibleView>
@@ -159,6 +166,7 @@ function AssessmentBlockNode({
                     enclosingVisualTitle={enclosingVisualTitle}
                     isCompact={isCompact}
                     renderBlockAfter={renderBlockAfter}
+                    chartDataLocale={chartDataLocale}
                   />
                 ))}
               </AssessmentStepItemView>
@@ -178,11 +186,13 @@ function AssessmentBlockNode({
       {renderBlockAfter ? renderBlockAfter(block.id) : null}
     </div>
   );
-}
+});
 
 export function AssessmentUiRenderer({
   spec,
   fallbackMarkdown,
+  leadingMarkdown,
+  chartDataLocale,
   enclosingVisualTitle,
   courseId,
   renderBlockAfter,
@@ -211,27 +221,33 @@ export function AssessmentUiRenderer({
     );
   }
 
-  if (!normalized || normalized.blocks.length === 0) {
+  if (!leadingMarkdown && !normalized?.blocks.length) {
     return null;
   }
 
-  const isCompact = normalized.layout === "compact";
+  const isCompact = normalized?.layout === "compact";
 
   return (
     <div
       data-assessment-ui-root=""
       data-assessment-ui-format="blocks"
       data-assessment-course-id={courseId}
-      data-assessment-layout={normalized.layout ?? "standard"}
+      data-assessment-layout={normalized?.layout ?? "standard"}
       className={cn(isCompact ? "space-y-3" : "space-y-4", className)}
     >
-      {normalized.blocks.map((block) => (
+      {leadingMarkdown ? (
+        <div data-assessment-block-id="ai-answer-text" data-assessment-block-type="markdown" className="min-w-0">
+          <AssessmentMarkdownView content={leadingMarkdown} isCompact={isCompact} />
+        </div>
+      ) : null}
+      {normalized?.blocks.map((block) => (
         <AssessmentBlockNode
           key={block.id}
           block={block}
           enclosingVisualTitle={enclosingVisualTitle}
           isCompact={isCompact}
           renderBlockAfter={renderBlockAfter}
+          chartDataLocale={chartDataLocale}
         />
       ))}
     </div>

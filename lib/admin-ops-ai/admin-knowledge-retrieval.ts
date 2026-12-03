@@ -16,7 +16,7 @@ import {
 } from "./admin-knowledge-contracts";
 import {
   getChunksByVectorIds,
-  getKnowledgeSourceById,
+  getKnowledgeSourcesByIds,
 } from "./admin-knowledge-store";
 
 export interface RetrieveAdminKnowledgeOptions {
@@ -50,13 +50,12 @@ function extractQueryTerms(query: string): string[] {
  * Computes deterministic heading and path boost for a retrieved chunk.
  */
 function computeDeterministicBoost(
-  query: string,
+  rawQuery: string,
+  queryTerms: string[],
   chunk: AdminKnowledgeChunk,
   sourcePath: string
 ): number {
   let boost = 0;
-  const rawQuery = query.toLowerCase().trim();
-  const queryTerms = extractQueryTerms(query);
   const headings = chunk.headingHierarchy.join(" ").toLowerCase();
   const lowerPath = sourcePath.toLowerCase();
 
@@ -169,7 +168,7 @@ export async function retrieveAdminOpsKnowledge(
   );
 
   let hydratedChunks: AdminKnowledgeChunk[];
-  const sourceCache = new Map<string, AdminKnowledgeSourceRecord | null>();
+  let sources: AdminKnowledgeSourceRecord[];
 
   if (options.mockHydrationCatalog) {
     const chunkMap = new Map(
@@ -178,17 +177,12 @@ export async function retrieveAdminOpsKnowledge(
     hydratedChunks = candidateVectorIds
       .map((id) => chunkMap.get(id))
       .filter((c): c is AdminKnowledgeChunk => Boolean(c));
-    for (const src of options.mockHydrationCatalog.sources) {
-      sourceCache.set(src.id, src);
-    }
+    sources = options.mockHydrationCatalog.sources;
   } else {
     try {
       hydratedChunks = await getChunksByVectorIds(candidateVectorIds);
       const uniqueSourceIds = Array.from(new Set(hydratedChunks.map((c) => c.sourceId)));
-      for (const sourceId of uniqueSourceIds) {
-        const source = await getKnowledgeSourceById(sourceId);
-        sourceCache.set(sourceId, source);
-      }
+      sources = await getKnowledgeSourcesByIds(uniqueSourceIds);
     } catch (err) {
       throw new AdminKnowledgeRetrievalError(
         "HYDRATION_FAILED",
@@ -207,6 +201,9 @@ export async function retrieveAdminOpsKnowledge(
   }
 
   const validCandidates: ScoredCandidate[] = [];
+  const sourceCache = new Map(sources.map((source) => [source.id, source]));
+  const rawQuery = query.toLowerCase().trim();
+  const queryTerms = extractQueryTerms(rawQuery);
 
   for (const chunk of hydratedChunks) {
     if (chunk.status !== "active") continue;
@@ -217,7 +214,7 @@ export async function retrieveAdminOpsKnowledge(
     }
 
     const rawScore = matchScoreMap.get(chunk.vectorId) ?? 0;
-    const boost = computeDeterministicBoost(query, chunk, source.sourcePath);
+    const boost = computeDeterministicBoost(rawQuery, queryTerms, chunk, source.sourcePath);
     const finalScore = rawScore + boost;
 
     validCandidates.push({
