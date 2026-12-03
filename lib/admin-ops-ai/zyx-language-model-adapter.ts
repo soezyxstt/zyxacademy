@@ -16,6 +16,7 @@ import {
   type OpsAiModelToolDeclaration,
 } from "./model-factory";
 import { OPS_AI_POLICY_BOUNDS } from "./contracts";
+import { getOpsAiProviderErrorMetadata } from "./provider-error";
 import { UsageBudgetService } from "@/lib/usage-budget-service";
 import { recordZyraOperationalEventSafe } from "@/lib/zyra/ops/telemetry";
 import { randomUUID } from "node:crypto";
@@ -112,11 +113,17 @@ export class ZyxLanguageModel implements LanguageModelV3 {
             } catch {
               parsedArgs = {};
             }
+            const thoughtSignature =
+              (part as { providerOptions?: { google?: { thoughtSignature?: string } } }).providerOptions?.google?.thoughtSignature ??
+              (part as { providerMetadata?: { google?: { thoughtSignature?: string } } }).providerMetadata?.google?.thoughtSignature;
             parts.push({
               functionCall: {
                 name: part.toolName,
                 args: parsedArgs,
               },
+              ...(typeof thoughtSignature === "string" && thoughtSignature
+                ? { thoughtSignature }
+                : {}),
             });
           }
         }
@@ -252,12 +259,23 @@ export class ZyxLanguageModel implements LanguageModelV3 {
       start: async (controller) => {
         let emittedVisibleOutput = false;
         let currentTextId: string | null = null;
+        let currentReasoningId: string | null = null;
         let providerAttempt = 0;
 
         controller.enqueue({
           type: "stream-start",
           warnings: [],
         });
+
+        const closeReasoningBlock = () => {
+          if (currentReasoningId) {
+            controller.enqueue({
+              type: "reasoning-end",
+              id: currentReasoningId,
+            });
+            currentReasoningId = null;
+          }
+        };
 
         try {
           while (providerAttempt <= maxRetryIndex) {
@@ -292,7 +310,21 @@ export class ZyxLanguageModel implements LanguageModelV3 {
                   return;
                 }
 
-                if (chunk.type === "text-delta" && chunk.textDelta) {
+                if (chunk.type === "reasoning-delta" && chunk.reasoningDelta) {
+                  if (!currentReasoningId) {
+                    currentReasoningId = `reasoning-${randomUUID().slice(0, 8)}`;
+                    controller.enqueue({
+                      type: "reasoning-start",
+                      id: currentReasoningId,
+                    });
+                  }
+                  controller.enqueue({
+                    type: "reasoning-delta",
+                    id: currentReasoningId,
+                    delta: chunk.reasoningDelta,
+                  });
+                } else if (chunk.type === "text-delta" && chunk.textDelta) {
+                  closeReasoningBlock();
                   emittedVisibleOutput = true;
                   if (!currentTextId) {
                     currentTextId = `text-${randomUUID().slice(0, 8)}`;
@@ -307,6 +339,7 @@ export class ZyxLanguageModel implements LanguageModelV3 {
                     delta: chunk.textDelta,
                   });
                 } else if (chunk.type === "tool-call" && chunk.toolCall) {
+                  closeReasoningBlock();
                   emittedVisibleOutput = true;
                   if (currentTextId) {
                     controller.enqueue({
@@ -321,8 +354,18 @@ export class ZyxLanguageModel implements LanguageModelV3 {
                     toolCallId: chunk.toolCall.id,
                     toolName: chunk.toolCall.name,
                     input: JSON.stringify(chunk.toolCall.args),
+                    ...(chunk.toolCall.thoughtSignature
+                      ? {
+                          providerMetadata: {
+                            google: {
+                              thoughtSignature: chunk.toolCall.thoughtSignature,
+                            },
+                          },
+                        }
+                      : {}),
                   } as any);
                 } else if (chunk.type === "finish") {
+                  closeReasoningBlock();
                   sawFinish = true;
                   if (currentTextId) {
                     controller.enqueue({
@@ -388,6 +431,16 @@ export class ZyxLanguageModel implements LanguageModelV3 {
               return;
             } catch (error) {
               const err = error instanceof Error ? error : new Error(String(error));
+              console.warn("[OpsAi Provider Attempt Error]:", {
+                feature: this.feature,
+                model: activeModelId,
+                runId,
+                attempt: providerAttempt,
+                maxRetryIndex,
+                emittedVisibleOutput,
+                aborted: Boolean(options.abortSignal?.aborted),
+                ...getOpsAiProviderErrorMetadata(error),
+              });
               if (options.abortSignal?.aborted) {
                 await abortHandler();
                 controller.error(err);
@@ -421,6 +474,7 @@ export class ZyxLanguageModel implements LanguageModelV3 {
                 return;
               }
 
+              closeReasoningBlock();
               const failedModelId = activeModelId;
               providerAttempt += 1;
               const nextModelId =

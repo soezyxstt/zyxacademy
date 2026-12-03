@@ -8,9 +8,7 @@ export async function mockFixtureBackground(page: Page, userId = "coding-student
   await page.addInitScript(() => {
     if (window.top !== window) return;
     if (navigator.serviceWorker) {
-      navigator.serviceWorker.register = async () => {
-        throw new DOMException("Service worker registration is disabled in this fixture", "NotAllowedError");
-      };
+      navigator.serviceWorker.register = () => Promise.reject(new DOMException("Service worker registration disabled for the fixture", "AbortError"));
     }
     localStorage.setItem("fcm_consent", "denied");
   });
@@ -40,6 +38,9 @@ export const AI_UI_FIXTURE = { version: 1, blocks: [
     { id: "explanation", type: "markdown", content: "Tentukan nilai awal, lalu periksa tiap langkah secara berurutan." },
     { id: "formula", type: "formula_card", latex: "x^2=4", note: "Periksa kedua nilai yang memenuhi persamaan." },
   ] },
+  { id: "measurements", type: "interactive_visual", kind: "chart", title: "Perpindahan benda", spec: {
+    chartType: "bar", xLabel: "Waktu (s)", yLabel: "Perpindahan (m)", data: [[0, 0], [1, 2]], summary: "Pengukuran perpindahan tiap detik",
+  } },
 ] };
 
 export function tutorEvents(events: unknown[]) {

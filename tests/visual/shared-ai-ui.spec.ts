@@ -1,7 +1,15 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import type { createAgent } from "@ui-sdk/react/agent";
 import { mockTerminal, mockZyraDrawer } from "./terminal-fixture";
 import { AI_UI_FIXTURE, loadVisualFonts, mockFixtureBackground, mockInlineTutor, tutorEvents } from "./inline-zyra-fixture";
 import { selectSceneSvg } from "./scene-3d-fixture";
+
+type OpsAiChartWindow = Window & {
+  opsAiChartFixture?: {
+    snapshot: ReturnType<typeof createAgent>["snapshot"];
+    setOpen: (ref: string, open: boolean) => ReturnType<ReturnType<typeof createAgent>["act"]>;
+  };
+};
 
 test.setTimeout(120_000);
 test.use({ actionTimeout: 10_000 });
@@ -87,7 +95,7 @@ for (const theme of ["light", "dark"] as const) {
     expect(mock.requests).toHaveLength(1);
     expect(mock.requests[0].codingContext).toMatchObject({ kind: "playground", intent: "review", code: expect.stringContaining("input(") });
     await editor.fill("angka = 4\nprint(angka * angka)");
-    await expect(inline.getByRole("status")).toContainText("berubah");
+    await expect(inline.getByRole("status").filter({ hasText: "berubah" })).toBeVisible();
     const composer = inline.getByRole("textbox", { name: "Pertanyaan untuk Zyra" });
     await composer.fill("Apa hasil kode yang baru?");
     await composer.press("Enter");
@@ -108,10 +116,27 @@ for (const theme of ["light", "dark"] as const) {
     const errors = await prepare(page, theme);
     await mockTerminal(page);
     const history = await mockZyraDrawer(page);
-    await page.route("**/api/zyra/chat", route => route.fulfill({ contentType: "text/event-stream", body: tutorEvents([
-      { type: "text-delta", textDelta: "Kamu dapat memeriksa hasil dengan dua langkah berikut." },
-      { type: "data-ui", uiSpec: AI_UI_FIXTURE },
-    ]) }));
+    await page.addInitScript(({ early, finish }) => {
+      const request = window.fetch.bind(window);
+      window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+        if (input !== "/api/zyra/chat") return request(input, init);
+        const encoder = new TextEncoder();
+        const body = new ReadableStream({ start(controller) {
+          controller.enqueue(encoder.encode(early));
+          window.addEventListener("finish-zyra-fixture", () => {
+            controller.enqueue(encoder.encode(finish));
+            controller.close();
+          }, { once: true });
+        } });
+        return Promise.resolve(new Response(body, { headers: { "Content-Type": "text/event-stream" } }));
+      }) as typeof window.fetch;
+    }, {
+      early: tutorEvents([
+        { type: "text-delta", textDelta: "Kamu dapat memeriksa hasil dengan dua langkah berikut." },
+        { type: "data-ui", uiSpec: AI_UI_FIXTURE },
+      ]).replace("data: [DONE]\n\n", ""),
+      finish: tutorEvents([{ type: "text-delta", textDelta: " Benda berpindah 2 meter setelah 1 detik." }]),
+    });
     await open(page, "/visual-fixtures/coding?terminal=1");
     await page.getByRole("button", { name: "Buka Zyra" }).click();
     const drawer = page.getByRole("complementary", { name: "Asisten belajar Zyra" });
@@ -136,6 +161,20 @@ for (const theme of ["light", "dark"] as const) {
     await expect(drawer.locator("[data-ai-ui-root]").last()).toContainText("Kamu dapat memeriksa");
     await drawer.getByRole("button", { name: "Periksa langkah" }).click();
     await expect(drawer).toContainText("Tentukan nilai awal");
+    const name = "Data grafik (Perpindahan benda)";
+    const toggle = drawer.getByRole("button", { name });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.focus();
+    await page.keyboard.press("Space");
+    const table = drawer.getByRole("table", { name });
+    await expect(table.getByRole("columnheader", { name: "Perpindahan (m)" })).toBeVisible();
+    await expect(table.getByRole("row", { name: "0 0" })).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event("finish-zyra-fixture")));
+    await expect(drawer).toContainText("Benda berpindah 2 meter setelah 1 detik.");
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(table.getByRole("row", { name: "1 2" })).toBeVisible();
+    await expect(drawer.getByRole("figure", { name: "Perpindahan benda" }).locator(".recharts-surface")).toBeVisible({ timeout: 20_000 });
     expect(history.saveCalls).toBe(0);
     await capture(page, info, "main-zyra-answer");
     expect(errors).toEqual([]);
@@ -145,21 +184,57 @@ for (const theme of ["light", "dark"] as const) {
     const errors = await prepare(page, theme);
     let executeCalls = 0;
     await page.route("**/api/admin/ops-ai/execute", route => { executeCalls++; return route.fulfill({ json: { ok: true } }); });
-    await page.route("**/api/admin/ops-ai", route => route.fulfill({ contentType: "text/event-stream", body: tutorEvents([
+    const uiSpec = { ...AI_UI_FIXTURE, blocks: [...AI_UI_FIXTURE.blocks, {
+      id: "token-usage", type: "interactive_visual", kind: "chart", title: "Penggunaan token", spec: {
+        chartType: "bar", xLabel: "Hari", yLabel: "Token", summary: "Jumlah token terpakai",
+        data: [["Senin", 0], ["Selasa", 12]],
+      },
+    }] };
+    const earlyParts = [
       { type: "text-delta", textDelta: "Periksa ringkasan data ini sebelum melanjutkan." },
-      { type: "data-ui", uiSpec: AI_UI_FIXTURE },
+      { type: "data-ui", uiSpec },
+    ];
+    const streamedDetails = Array.from({ length: 48 }, (_, index) => `- Catatan penggunaan token ${index + 1}`).join("\n");
+    const extendedUi = { ...uiSpec, blocks: [...uiSpec.blocks, { id: "usage-details", type: "markdown", content: streamedDetails }] };
+    const finishParts = [
+      { type: "data-ui", uiSpec },
+      { type: "text-delta", textDelta: " Totalnya 12 token." },
       { type: "data-proposal", id: "proposal-ui", data: {
         id: "proposal-ui", runId: "visual-run", stepId: "visual-step", type: "create_token",
         title: "Buat token untuk kelas", description: "Tinjau rincian sebelum memberi izin.",
         preview: { summary: "Satu token untuk kelas contoh.", fields: [{ label: "Kapasitas", value: "5 orang" }] },
         status: "pending", createdAt: Date.now(), expiresAt: Date.now() + 1800000,
       } },
-    ]) }));
+    ];
+    await page.addInitScript(({ early, extend, finish }) => {
+      const request = window.fetch.bind(window);
+      window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+        if (input !== "/api/admin/ops-ai") return request(input, init);
+        const encoder = new TextEncoder();
+        const body = new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode(early));
+            window.addEventListener("extend-ops-ai-fixture", () => {
+              controller.enqueue(encoder.encode(extend));
+            }, { once: true });
+            window.addEventListener("finish-ops-ai-fixture", () => {
+              controller.enqueue(encoder.encode(finish));
+              controller.close();
+            }, { once: true });
+          },
+        });
+        return Promise.resolve(new Response(body, { headers: { "Content-Type": "text/event-stream" } }));
+      }) as typeof window.fetch;
+    }, {
+      early: tutorEvents(earlyParts).replace("data: [DONE]\n\n", ""),
+      extend: tutorEvents([{ type: "data-ui", uiSpec: extendedUi }]).replace("data: [DONE]\n\n", ""),
+      finish: tutorEvents(finishParts),
+    });
     await open(page, "/visual-fixtures/admin-ops-ai?state=empty");
-    const panel = page.getByRole("complementary", { name: "Zyx Ops AI Assistant" });
+    const panel = page.getByRole("complementary", { name: "Asisten Zyx Ops AI" });
     const close = panel.getByRole("button", { name: "Ciutkan panel", exact: true });
     await expect(close).toBeVisible();
-    expect(await close.evaluate(element => {
+    await expect.poll(() => close.evaluate(element => {
       const box = element.getBoundingClientRect();
       return box.left >= 0 && box.right <= document.documentElement.clientWidth;
     })).toBe(true);
@@ -167,6 +242,52 @@ for (const theme of ["light", "dark"] as const) {
     await composer.fill("Tampilkan ringkasan dan siapkan token kelas.");
     await composer.press("Enter");
     await expect(panel.locator("[data-ai-ui-root]")).toContainText("Periksa ringkasan data");
+    const chartDataName = "Data grafik (Penggunaan token)";
+    const chartData = panel.getByRole("button", { name: chartDataName });
+    const table = panel.getByRole("table", { name: chartDataName });
+    const chartSurface = panel.getByRole("figure", { name: "Penggunaan token" }).locator(".recharts-responsive-container");
+    await expect(chartSurface).toHaveCSS("height", "240px", { timeout: 20_000 });
+    const axisLabel = chartSurface.getByText("Token", { exact: true });
+    const axisFill = await axisLabel.evaluate(element => {
+      const reference = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      reference.style.fill = "var(--muted-foreground)";
+      element.after(reference);
+      const fill = { actual: getComputedStyle(element).fill, expected: getComputedStyle(reference).fill };
+      reference.remove();
+      return fill;
+    });
+    expect(axisFill.actual).toBe(axisFill.expected);
+    await expect(chartData).toHaveAttribute("aria-expanded", "false");
+    await expect(table).toBeHidden();
+    await capture(page, info, "ops-ai-chart-closed");
+    await chartData.scrollIntoViewIfNeeded();
+    await chartData.focus();
+    await page.keyboard.press("Enter");
+    await expect(chartData).toBeFocused();
+    await expect(chartData).toHaveAttribute("aria-expanded", "true");
+    await expect(table.getByRole("columnheader", { name: "Token" })).toBeVisible();
+    await expect(table.getByRole("row", { name: "Senin 0" })).toBeVisible();
+    await expect(table.getByRole("row", { name: "Selasa 12" })).toBeVisible();
+    await expect(chartData).toBeInViewport({ ratio: 1 });
+    await page.evaluate(() => window.dispatchEvent(new Event("extend-ops-ai-fixture")));
+    await expect(panel.getByText("Catatan penggunaan token 48", { exact: true })).toBeAttached();
+    const history = panel.getByRole("region", { name: "Riwayat percakapan" });
+    expect(await history.evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight)).toBeGreaterThan(140);
+    await expect(chartData).toBeFocused();
+    await expect(chartData).toBeInViewport({ ratio: 1 });
+    await page.evaluate(() => window.dispatchEvent(new Event("finish-ops-ai-fixture")));
+    await expect(panel.locator("[data-ai-ui-root]")).toContainText("Totalnya 12 token.");
+    await expect(chartData).toBeFocused();
+    await expect(chartData).toHaveAttribute("aria-expanded", "true");
+    await capture(page, info, "ops-ai-chart-data");
+    await page.keyboard.press("Space");
+    await expect(table).toBeHidden();
+    const chart = await page.evaluate((name) => (window as OpsAiChartWindow).opsAiChartFixture?.snapshot().find((entry) => entry.label === name), chartDataName);
+    expect(chart).toMatchObject({ component: "collapsible", open: false, actions: expect.arrayContaining(["setOpen"]) });
+    expect((await page.evaluate((ref) => (window as OpsAiChartWindow).opsAiChartFixture?.setOpen(ref, true), chart!.ref))?.ok).toBe(true);
+    await expect(table).toBeVisible();
+    expect((await page.evaluate((ref) => (window as OpsAiChartWindow).opsAiChartFixture?.setOpen(ref, false), chart!.ref))?.ok).toBe(true);
+    await expect(table).toBeHidden();
     await panel.getByRole("button", { name: "Periksa langkah" }).click();
     await expect(panel).toContainText("Tentukan nilai awal");
     await expect(panel.getByRole("button", { name: "Konfirmasi dan eksekusi aksi" })).toBeVisible();

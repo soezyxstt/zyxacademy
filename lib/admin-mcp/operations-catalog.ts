@@ -33,7 +33,7 @@ export const operationsCatalog = [
     "actions": ["POST"],
     "tools": [],
     "status": "excluded",
-    "reason": "Inline Zyra generates interactive help from the authorized quiz or tryout review loaded from the server for the learner session. The tool updates the learner's current chat UI. Authored question explanations retain their separate MCP scopes and consent."
+    "reason": "Inline Zyra generates interactive help from the authorized quiz or tryout review loaded for the learner session. Its internal render_helper_ui tool updates presentation in that chat, including disclosures and chart data. Authored question explanations retain their separate MCP scopes and consent."
   },
   {
     "source": "app/api/zyra/attachments/route.ts",
@@ -840,7 +840,7 @@ export const operationsCatalog = [
       "videos.update"
     ],
     "status": "partial",
-    "reason": "Related MCP operations are implemented; this source may contain additional UI actions. See docs/operations/admin-mcp.md for exact supported boundaries."
+    "reason": "Related MCP operations are implemented. Chapter and exam ordering in Documents is a browser presentation. See docs/operations/admin-mcp.md for exact supported boundaries."
   },
   {
     "source": "app/(admin)/admin/(academic)/courses/[slug]/flashcards/page.tsx",

@@ -108,6 +108,38 @@ export const OPS_AI_SKILL_CATALOG: readonly OpsAiSkillMeta[] = [
     suggestedRoutes: ["/admin/courses"],
     recommendedMode: "edit",
   },
+  {
+    id: "zyx-modular-assessment-mcp",
+    label: "Modular Assessments",
+    shortDescription: "Buat atau perbarui kuis, tryout, soal tunggal, dan pembahasan modular UI-SDK.",
+    category: "authoring",
+    suggestedRoutes: ["/admin/courses", "/admin/quizzes", "/admin/questions"],
+    recommendedMode: "edit",
+  },
+  {
+    id: "bahasa-ajar",
+    label: "Bahasa Ajar (ID)",
+    shortDescription: "Tulis atau sunting bahan ajar Indonesia bergaya tutor sebaya yang jelas dan akurat.",
+    category: "authoring",
+    suggestedRoutes: ["/admin/courses", "/admin/blog"],
+    recommendedMode: "edit",
+  },
+  {
+    id: "instructional-language",
+    label: "Instructional Language (EN)",
+    shortDescription: "Draft or revise English instructional prose in a clear, accurate peer-tutor voice.",
+    category: "authoring",
+    suggestedRoutes: ["/admin/courses", "/admin/blog"],
+    recommendedMode: "edit",
+  },
+  {
+    id: "visual-teknik",
+    label: "Interactive Visuals",
+    shortDescription: "Rancang visual interaktif 3D/2D untuk Artikel V5, Diktat V4, dan Assessment UI-SDK.",
+    category: "authoring",
+    suggestedRoutes: ["/admin/courses", "/admin/quizzes"],
+    recommendedMode: "edit",
+  },
 ] as const;
 
 export const OPS_AI_SKILL_IDS = new Set<string>(OPS_AI_SKILL_CATALOG.map((skill) => skill.id));
@@ -134,14 +166,17 @@ export function getRecommendedSkillIds(pathname: string): string[] {
   if (path.startsWith("/admin/forms")) return ["zyx-forms-mcp", "zyx-admin-operations"];
   if (path.startsWith("/admin/blog")) return ["zyx-blog-mcp", "zyx-media-mcp"];
   if (path.startsWith("/admin/ops")) return ["zyx-admin-operations", "zyx-operation-recovery"];
+  if (path.startsWith("/admin/quizzes") || path.startsWith("/admin/questions")) {
+    return ["zyx-modular-assessment-mcp", "zyx-question-authoring-mcp"];
+  }
   if (/^\/admin\/courses\/[^/]+\/quizzes/.test(path)) {
-    return ["zyx-question-authoring-mcp", "reference-question-ingest"];
+    return ["zyx-modular-assessment-mcp", "zyx-question-authoring-mcp", "reference-question-ingest"];
   }
   if (/^\/admin\/courses\/[^/]+\/materials/.test(path)) {
-    return ["zyx-product-bundle-mcp", "zyx-content-revisions"];
+    return ["zyx-product-bundle-mcp", "zyx-content-revisions", "visual-teknik"];
   }
   if (path.startsWith("/admin/courses")) {
-    return ["zyx-authoring-pipeline", "zyx-product-bundle-mcp"];
+    return ["zyx-authoring-pipeline", "zyx-product-bundle-mcp", "zyx-modular-assessment-mcp"];
   }
   return ["zyx-admin-operations"];
 }

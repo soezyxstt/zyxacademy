@@ -7,6 +7,7 @@ import {
 } from "./admin-knowledge-contracts";
 import { KNOWN_FEATURE_FLAGS } from "@/lib/feature-flags";
 import { OPS_AI_TOOL_SECURITY_REGISTRY } from "@/lib/admin-ops-ai/contracts";
+import { OPS_AI_SKILL_CATALOG } from "@/lib/admin-ops-ai/skills-catalog";
 
 /**
  * Curated Source Registry for Admin Ops Knowledge.
@@ -109,6 +110,30 @@ export const CURATED_ADMIN_KNOWLEDGE_ALLOWLIST: readonly CuratedSourceDefinition
     sourcePath: "docs/bundle/product-bundle-v3.md",
     sourceType: "bundle_contract",
     title: "Product Bundle V3 Contract",
+  },
+  {
+    id: "doc:bundle_product_bundle_v4",
+    sourcePath: "docs/bundle/product-bundle-v4.md",
+    sourceType: "bundle_contract",
+    title: "Product Bundle V4 Contract",
+  },
+  {
+    id: "doc:bundle_product_bundle_v5",
+    sourcePath: "docs/bundle/product-bundle-v5.md",
+    sourceType: "bundle_contract",
+    title: "Product Bundle V5 Contract",
+  },
+  {
+    id: "doc:bundle_authoring_revisions",
+    sourcePath: "docs/bundle/authoring-revisions.md",
+    sourceType: "bundle_contract",
+    title: "Authoring Revisions Contract",
+  },
+  {
+    id: "doc:bundle_product_bundle_translations",
+    sourcePath: "docs/bundle/product-bundle-translations.md",
+    sourceType: "bundle_contract",
+    title: "Product Bundle Translations Contract",
   },
 
   // 4. Safe Structural Projections & Catalogs
@@ -360,6 +385,26 @@ export function generateOpsAiToolsCatalog(): string {
     lines.push(
       `| \`${name}\` | ${tool.toolClass} | ${tool.isModelCallable ? "Yes" : "No"} | ${tool.requiredRole} | ${tool.allowsMutation ? "Yes" : "No"} | ${tool.description} |`
     );
+  }
+
+  lines.push("");
+  lines.push("## Bridge Operasi MCP Admin & Authoring");
+  lines.push("");
+  lines.push("| Tool Name | Fungsi |");
+  lines.push("|---|---|");
+  lines.push("| `discover_admin_operations` | Menemukan daftar domain, operasi MCP aktif, dan skema argumen JSON per operasi. |");
+  lines.push("| `use_admin_operation` | Menjalankan operasi baca MCP atau menyiapkan kartu persetujuan browser untuk mutasi. |");
+  lines.push("| `read_admin_approval_result` | Membaca hasil eksekusi operasi MCP yang sudah disetujui dalam chat aktif. |");
+  lines.push("| `load_admin_skill` | Memuat panduan skill plugin Zyx sesuai konteks tugas admin atau authoring. |");
+  lines.push("");
+  lines.push("Domain MCP aktif yang dapat ditemukan melalui `discover_admin_operations`: `admin`, `analysis`, `analytics`, `assessment`, `authoring`, `blog`, `catalog`, `chapters`, `courses`, `enrollments`, `forms`, `groups`, `jobs`, `knowledge`, `links`, `materials`, `media`, `meet`, `notifications`, `quiz`, `schedules`, `settings`, `shortlinks`, `source`, `tokens`, `users`, `videos`, `workflow`.");
+  lines.push("");
+  lines.push(`## Daftar ${OPS_AI_SKILL_CATALOG.length} Skill Plugin Tersedia (\`load_admin_skill\`)`);
+  lines.push("");
+  lines.push("| Skill ID | Label | Kategori | Ringkasan |");
+  lines.push("|---|---|---|---|");
+  for (const skill of OPS_AI_SKILL_CATALOG) {
+    lines.push(`| \`${skill.id}\` | ${skill.label} | ${skill.category} | ${skill.shortDescription} |`);
   }
 
   lines.push("");

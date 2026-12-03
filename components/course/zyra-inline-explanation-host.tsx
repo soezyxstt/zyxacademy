@@ -1,6 +1,7 @@
 "use client";
 
-import { useTranslations } from "@/lib/i18n/client";
+import { useAppLocale, useTranslations } from "@/lib/i18n/client";
+import { StaticCodeBoundary } from "@/components/coding/article-coding";
 
 import React, {
   createContext,
@@ -254,6 +255,7 @@ function ZyraInlineThreadCard({
   onClose,
 }: ZyraInlineThreadCardProps) {
   const t = useTranslations("zyra.inlineExplanation");
+  const { locale } = useAppLocale();
   const [followUp, setFollowUp] = useState("");
   const sentInitialRef = useRef(false);
 
@@ -386,7 +388,9 @@ function ZyraInlineThreadCard({
 
             {derivedUi.spec && derivedUi.spec.blocks.length > 0 && (
               <div data-zyra-inline-ui className="min-w-0 pt-1">
-                <AssessmentUiRenderer spec={derivedUi.spec} courseId={baseContext.courseId} />
+                <StaticCodeBoundary>
+                  <AssessmentUiRenderer spec={derivedUi.spec} courseId={baseContext.courseId} chartDataLocale={locale} />
+                </StaticCodeBoundary>
               </div>
             )}
 

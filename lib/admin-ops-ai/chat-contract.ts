@@ -216,8 +216,8 @@ export const OPS_AI_POLICY_BOUNDS = {
 
   // Provider Timeout Bounds
   providerTimeoutMs: 45000,
-  stepTimeoutMs: 15000,
-  streamChunkTimeoutMs: 8000,
+  stepTimeoutMs: 30000,
+  streamChunkTimeoutMs: 20000,
 
   // Semantic Retrieval Bounds (Locked Program Contract)
   retrievalCandidateCount: 12,

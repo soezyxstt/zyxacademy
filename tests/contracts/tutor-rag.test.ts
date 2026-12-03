@@ -1,13 +1,23 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 
 process.env.MOCK_GEMINI = "true";
 import {
+  askTutorRag,
   composeUngroundedTeachingAnswer,
   normalizeQuestion,
   sanitizeAnswer,
   shouldRetrieveTutorEvidence,
   selectImageTutorPrompt,
 } from "@/lib/tutor-rag";
+import * as kv from "@/lib/kv-cache";
+import * as canonical from "@/lib/zyra/canonical-runtime";
+import * as learner from "@/lib/learner-profile";
+import * as learningEvents from "@/lib/learning-events";
+import * as personalization from "@/lib/zyra/personalization";
+import * as telemetry from "@/lib/zyra/ops/telemetry";
+import { PromptExecutor, type PromptExecutionResult, type RunParams } from "@/lib/prompt-executor";
+import { composeSafeTeachingResponse, selectTeachingPlan } from "@/lib/zyra/pedagogy";
+import type { PedagogyPromptInput } from "@/lib/zyra/pedagogy/contracts";
 import { latestConversationSources } from "@/lib/zyra/conversation-memory";
 import { normalizeTutorMathMarkdown } from "@/lib/tutor/math-markdown";
 import { loadAiFixture } from "../helpers/ai-fixtures";
@@ -20,6 +30,52 @@ import { classifyEvidence } from "@/lib/tutor/evidence-coverage";
 import { sanitizePromptInput, formatSourceEnvelope, SourceEnvelope } from "@/lib/tutor/prompt-sanitizer";
 
 describe("Tutor RAG Contract Tests", () => {
+  it("delivers a learner-only chart caption privately without writing it to shared KV", async () => {
+    const source = {
+      type: "chapter" as const, id: "momentum-material", entityType: "source_material" as const, version: 1, score: 1,
+      label: "Momentum", href: "/courses/physics/material", content: "Momentum adalah hasil kali massa dan kecepatan.",
+    };
+    const caption = "Pengukuran Nara Wijaya";
+    const uiSpec = { version: 1, blocks: [{ type: "collapsible", title: "Data", blocks: [{
+      type: "interactive_visual", kind: "chart", caption,
+      spec: { chartType: "bar", data: [["Uji awal", 2]], summary: "Hasil pengukuran" },
+    }] }] };
+    const write = spyOn(kv, "kvPut").mockResolvedValue(undefined);
+    const read = spyOn(kv, "kvGet").mockResolvedValue(null);
+    const run = spyOn(PromptExecutor, "run");
+    const stubs = [write, read, run,
+      spyOn(canonical, "retrieveCanonicalEvidence").mockResolvedValue({ rejected: [], sources: [source] }),
+      spyOn(learner, "buildLearnerProfile").mockResolvedValue({ weakConcepts: [], masteredConcepts: [], recentStruggles: [], recentTutorTopics: [] }),
+      spyOn(learner, "updateTutorSessionSummary").mockResolvedValue(undefined),
+      spyOn(learningEvents, "recordLearningEvent").mockResolvedValue(undefined),
+      spyOn(personalization, "getZyraAdaptation").mockResolvedValue(personalization.aggregateZyraEvidence({ events: [] })),
+      spyOn(personalization, "recordZyraLearningEvent").mockImplementation(async () => { throw new Error("Offline fixture"); }),
+      spyOn(telemetry, "recordZyraOperationalEventSafe").mockResolvedValue(undefined),
+    ];
+    const request = { studentId: "cache-contract-student", courseId: "physics", question: "Jelaskan momentum" };
+    const respond = (withUi: boolean) => run.mockImplementationOnce(async <TVars, TOutput>(
+      { variables, schema }: RunParams<TVars, TOutput>,
+    ): Promise<PromptExecutionResult<TOutput>> => {
+      const { context, evidence } = variables as PedagogyPromptInput;
+      const response = composeSafeTeachingResponse(context, selectTeachingPlan(context), evidence, "TEST");
+      const data = schema.parse({ ...response, uiSpec: withUi ? uiSpec : null });
+      return { success: true, outcome: "success", data, errors: [], violationCodes: [], retryCount: 0 };
+    });
+    try {
+      respond(true);
+      const privateAnswer = await askTutorRag({ ...request, question: "Jelaskan momentum dan massa Nara Wijaya" });
+      expect(privateAnswer.grounded).toBe(true);
+      expect(privateAnswer.uiSpec?.blocks).toMatchObject(uiSpec.blocks);
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(write).not.toHaveBeenCalled();
+      respond(false);
+      expect((await askTutorRag(request)).grounded).toBe(true);
+      expect(write).toHaveBeenCalledTimes(1);
+    } finally {
+      for (const stub of stubs) stub.mockRestore();
+    }
+  });
+
   it("uses only the latest exchange's evidence after a topic switch", () => {
     const messages = [
       { role: "student" as const, content: "limit" },

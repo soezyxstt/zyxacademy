@@ -1,5 +1,6 @@
 import { tool, type UIMessage } from "ai";
 import { z } from "zod";
+import { isSafeAiUiText, parseAiResponseUiSpec } from "@/lib/ai-ui/schema";
 import {
   assessmentUiPatchSchema,
   extractPlainMarkdownFromUiSpec,
@@ -32,7 +33,7 @@ const markdownBlockInputSchema = z.object({
   id: z.string().min(1).max(120).optional(),
   type: z.literal("markdown"),
   content: z.string().min(1),
-});
+}).strict();
 
 const calloutBlockInputSchema = z.object({
   id: z.string().min(1).max(120).optional(),
@@ -40,16 +41,7 @@ const calloutBlockInputSchema = z.object({
   tone: z.enum(["info", "tip", "warning", "formula", "mistake"]),
   title: z.string().max(160).optional(),
   content: z.string().min(1),
-});
-
-const imageBlockInputSchema = z.object({
-  id: z.string().min(1).max(120).optional(),
-  type: z.literal("image"),
-  src: z.string().min(1),
-  alt: z.string().min(1),
-  caption: z.string().max(300).optional(),
-  aspect: z.enum(["auto", "video", "square"]).optional(),
-});
+}).strict();
 
 const graphBlockInputSchema = z.object({
   id: z.string().min(1).max(120).optional(),
@@ -57,7 +49,7 @@ const graphBlockInputSchema = z.object({
   title: z.string().max(160).optional(),
   caption: z.string().max(300).optional(),
   spec: z.record(z.string(), z.unknown()),
-});
+}).strict();
 
 const scene3dBlockInputSchema = z.object({
   id: z.string().min(1).max(120).optional(),
@@ -65,16 +57,16 @@ const scene3dBlockInputSchema = z.object({
   title: z.string().max(160).optional(),
   caption: z.string().max(300).optional(),
   spec: z.record(z.string(), z.unknown()),
-});
+}).strict();
 
 const interactiveVisualBlockInputSchema = z.object({
   id: z.string().min(1).max(120).optional(),
   type: z.literal("interactive_visual"),
   title: z.string().max(160).optional(),
   caption: z.string().max(300).optional(),
-  kind: z.enum(["canvas", "document", "chart", "flowchart", "vibration", "kinematics", "statics", "thermo"]),
+  kind: z.enum(["canvas", "chart", "flowchart", "vibration", "kinematics", "statics", "thermo"]),
   spec: z.record(z.string(), z.unknown()),
-});
+}).strict();
 
 const formulaCardBlockInputSchema = z.object({
   id: z.string().min(1).max(120).optional(),
@@ -82,12 +74,11 @@ const formulaCardBlockInputSchema = z.object({
   title: z.string().max(160).optional(),
   latex: z.string().min(1),
   note: z.string().max(400).optional(),
-});
+}).strict();
 
 const leafBlockInputSchema = z.discriminatedUnion("type", [
   markdownBlockInputSchema,
   calloutBlockInputSchema,
-  imageBlockInputSchema,
   graphBlockInputSchema,
   scene3dBlockInputSchema,
   interactiveVisualBlockInputSchema,
@@ -99,7 +90,7 @@ const stepInputSchema = z.object({
   title: z.string().min(1).max(200),
   summary: z.string().max(400).optional(),
   blocks: z.array(leafBlockInputSchema).min(1).max(16),
-});
+}).strict();
 
 const stepsBlockInputSchema = z.object({
   id: z.string().min(1).max(120).optional(),
@@ -107,7 +98,7 @@ const stepsBlockInputSchema = z.object({
   title: z.string().max(160).optional(),
   collapsible: z.boolean().optional(),
   steps: z.array(stepInputSchema).min(1).max(16),
-});
+}).strict();
 
 const collapsibleBlockInputSchema = z.object({
   id: z.string().min(1).max(120).optional(),
@@ -116,14 +107,13 @@ const collapsibleBlockInputSchema = z.object({
   defaultOpen: z.boolean().optional(),
   variant: z.enum(["hint", "derivation", "detail", "note"]).optional(),
   blocks: z.array(leafBlockInputSchema).min(1).max(32),
-});
+}).strict();
 
 export const inlineUiBlockInputSchema = z.discriminatedUnion("type", [
   markdownBlockInputSchema,
   stepsBlockInputSchema,
   collapsibleBlockInputSchema,
   calloutBlockInputSchema,
-  imageBlockInputSchema,
   graphBlockInputSchema,
   scene3dBlockInputSchema,
   interactiveVisualBlockInputSchema,
@@ -134,33 +124,33 @@ export const inlineUiSpecInputSchema = z.object({
   version: z.literal(1).optional(),
   layout: z.enum(["standard", "compact"]).optional(),
   blocks: z.array(inlineUiBlockInputSchema).max(32),
-});
+}).strict();
 
 export const inlineUiPatchInputSchema = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("replace_all"),
     spec: inlineUiSpecInputSchema,
-  }),
+  }).strict(),
   z.object({
     op: z.literal("upsert_block"),
     block: inlineUiBlockInputSchema,
     afterBlockId: z.string().min(1).max(120).optional(),
-  }),
+  }).strict(),
   z.object({
     op: z.literal("remove_block"),
     blockId: z.string().min(1).max(120),
-  }),
+  }).strict(),
   z.object({
     op: z.literal("upsert_step"),
     stepsBlockId: z.string().min(1).max(120),
     step: stepInputSchema,
     afterStepId: z.string().min(1).max(120).optional(),
-  }),
+  }).strict(),
   z.object({
     op: z.literal("remove_step"),
     stepsBlockId: z.string().min(1).max(120),
     stepId: z.string().min(1).max(120),
-  }),
+  }).strict(),
 ]);
 
 export type InlineUiBlockInput = z.infer<typeof inlineUiBlockInputSchema>;
@@ -314,13 +304,14 @@ type ValidHelperUiUpdate = {
 );
 
 function validateGeneratedSpec(spec: AssessmentUiSpec): AssessmentUiSpec | null {
-  return spec.blocks.length ? parseSafeLearningUiSpec(spec) : spec;
+  return spec.blocks.length ? parseAiResponseUiSpec(spec) : spec;
 }
 
 function validateHelperUiUpdate(input: unknown, prefix: string): ValidHelperUiUpdate | null {
   const parsed = renderHelperUiInputSchema.safeParse(input);
   if (!parsed.success) return null;
   const { mode, summary } = parsed.data;
+  if (summary && !isSafeAiUiText(summary)) return null;
 
   if (mode !== "patch") {
     if (!parsed.data.spec || parsed.data.patch) return null;
@@ -338,7 +329,7 @@ function validateHelperUiUpdate(input: unknown, prefix: string): ValidHelperUiUp
   }
   if (patch.op === "upsert_block" || patch.op === "upsert_step") {
     const block = patch.op === "upsert_block" ? patch.block : { id: prefix, type: "steps" as const, steps: [patch.step] };
-    if (!parseSafeLearningUiSpec({ version: 1, blocks: [block] })) return null;
+    if (!parseAiResponseUiSpec({ version: 1, blocks: [block] })) return null;
   }
   const checked = assessmentUiPatchSchema.safeParse(patch);
   return checked.success ? { mode, summary, patch: checked.data } : null;
@@ -517,6 +508,7 @@ ATURAN UTAMA:
 5. Gunakan tool 'render_helper_ui' untuk menampilkan atau memperbarui komponen bantuan interaktif (graph, scene_3d, steps, collapsible, callout, formula_card, interactive_visual) saat visualisasi atau struktur bertahap mempermudah pemahaman, meskipun siswa tidak meminta visual secara eksplisit. Abaikan visual dekoratif. Jangan menggambar dengan ASCII atau mengklaim komponen telah dirender jika tool tidak berhasil. Tunjukkan dengan singkat apa yang harus diamati dan mengapa. Jangan mengarang komponen atau data yang tidak disebut oleh sumber.
 6. Pada pertanyaan lanjutan, pertahankan konteks UI yang sudah berguna dengan memakai mode 'patch' (upsert_block, remove_block, upsert_step, remove_step) atau 'append'. Gunakan mode 'replace' hanya untuk tampilan awal atau jika siswa meminta pendekatan baru sepenuhnya.
 7. Panggil tool sekali per langkah. Jika tool mengembalikan ok: false, pertahankan UI sebelumnya dan perbaiki format atau ID. Setelah tool berhasil, jelaskan singkat apa yang perlu diperhatikan. Untuk menghapus langkah terakhir, hapus blok steps dengan remove_block.
+8. Gunakan judul yang menyebut isi bagian yang dapat dibuka, dan jelaskan alasan pada tiap langkah. Simpan syarat penting di jawaban utama. Gunakan ID blok dan langkah yang stabil. UI hanya berisi konten pembelajaran tanpa HTML, tautan, URL, kode yang bisa dijalankan, atau aksi aplikasi.
 
 FORMAT SPEC VISUAL YANG DIDUKUNG RENDERER (PILIH ENGINE SESUAI DOMAIN SOAL):
 1. GETARAN MEKANIK & MULTI-BODY ('interactive_visual', kind: "vibration"):
@@ -565,6 +557,8 @@ ${ZYRA_SCENE_3D_GUIDE}
 6. GRAFIK FUNGSI 2D ('graph'):
 Gunakan CanvasSpec lengkap termasuk altText, fallback, domain, series, variables, controls, dan claimRefs. Gunakan claimRefs kosong jika konteks tidak menyediakan ID sumber. Contoh blok:
 ${JSON.stringify({ type: "graph", id: "grafik", spec: inlineGraphExample })}
+7. GRAFIK DATA ('interactive_visual', kind: "chart"):
+Gunakan chartType, xLabel, yLabel, data berupa pasangan kategori dan angka, serta summary. Pertahankan urutan, satuan, dan nilai nol dari sumber. Tabel grafik menampilkan nilai yang sama. Pilih chart hanya jika data tersedia.
 
 ARAHAN INTENT SAAT INI:
 ${intentHint}

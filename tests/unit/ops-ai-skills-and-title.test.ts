@@ -47,9 +47,9 @@ describe("Ops AI output language", () => {
   });
 });
 
-describe("Ops AI 12 skills loader", () => {
-  it("loads all 12 skills with YAML frontmatter stripped", async () => {
-    expect(OPS_AI_SKILL_CATALOG).toHaveLength(12);
+describe("Ops AI skills loader", () => {
+  it("loads all 16 skills with YAML frontmatter stripped", async () => {
+    expect(OPS_AI_SKILL_CATALOG).toHaveLength(16);
 
     for (const skill of OPS_AI_SKILL_CATALOG) {
       const markdown = await loadOpsAiSkillMarkdown(skill.id);
@@ -81,9 +81,9 @@ describe("Ops AI 12 skills loader", () => {
     expect(active[0].content.startsWith("---")).toBe(false);
   });
 
-  it("formats a compact 12-skill catalog prompt with route-relevant markers", () => {
+  it("formats a compact 16-skill catalog prompt with route-relevant markers", () => {
     const formsCatalog = buildOpsAiSkillsCatalogPrompt("/admin/forms");
-    expect(formsCatalog).toContain("DAFTAR 12 SKILL PLUGIN (PILIH OTOMATIS VIA load_admin_skill):");
+    expect(formsCatalog).toContain("DAFTAR 16 SKILL PLUGIN (PILIH OTOMATIS VIA load_admin_skill):");
     for (const skill of OPS_AI_SKILL_CATALOG) {
       expect(formsCatalog).toContain(`- ${skill.id}: ${skill.shortDescription}`);
     }
@@ -100,7 +100,11 @@ describe("Ops AI 12 skills loader", () => {
     expect(formsCatalog).not.toContain("–");
 
     const quizCatalog = buildOpsAiSkillsCatalogPrompt("/admin/courses/calc-1/quizzes");
+    expect(quizCatalog).toContain("zyx-modular-assessment-mcp");
     expect(quizCatalog).toContain("zyx-question-authoring-mcp");
+    expect(quizCatalog).toContain(
+      `- zyx-modular-assessment-mcp: ${OPS_AI_SKILL_CATALOG.find((s) => s.id === "zyx-modular-assessment-mcp")!.shortDescription} (relevan untuk halaman ini)`,
+    );
     expect(quizCatalog).toContain(
       `- zyx-question-authoring-mcp: ${OPS_AI_SKILL_CATALOG.find((s) => s.id === "zyx-question-authoring-mcp")!.shortDescription} (relevan untuk halaman ini)`,
     );
@@ -191,14 +195,18 @@ describe("Ops AI operation tools validation and load_admin_skill", () => {
     expect(typeof result.inputSchema).toBe("object");
   });
 
-  it("lists all 12 skills or loads a specific skill guide via load_admin_skill", async () => {
+  it("lists all 16 skills or loads a specific skill guide via load_admin_skill", async () => {
     const tools = createBrowserOperationTools(testChat, "run-test", false);
 
     const listed = (await tools.load_admin_skill.execute!({}, toolOptions)) as {
       summary: string;
       skills: Array<{ skillId: string; label: string }>;
     };
-    expect(listed.skills).toHaveLength(12);
+    expect(listed.skills).toHaveLength(16);
+    expect(listed.skills.map((s) => s.skillId)).toContain("zyx-modular-assessment-mcp");
+    expect(listed.skills.map((s) => s.skillId)).toContain("bahasa-ajar");
+    expect(listed.skills.map((s) => s.skillId)).toContain("instructional-language");
+    expect(listed.skills.map((s) => s.skillId)).toContain("visual-teknik");
 
     const loaded = (await tools.load_admin_skill.execute!(
       { skillId: "zyx-forms-mcp" },
@@ -212,6 +220,27 @@ describe("Ops AI operation tools validation and load_admin_skill", () => {
     expect(loaded.label).toBe("Form Studio");
     expect(loaded.guide.startsWith("---")).toBe(false);
     expect(loaded.guide).toContain("forms.create");
+  });
+
+  it("matches domain aliases and descriptions in discover_admin_operations for non-dotted queries", async () => {
+    const tools = createBrowserOperationTools(testChat, "run-test", true, "en");
+    const discovered = (await tools.discover_admin_operations.execute!(
+      { query: "articles" },
+      toolOptions,
+    )) as {
+      operations: Array<{ name: string }>;
+      domains: string[];
+    };
+    const names = discovered.operations.map((op) => op.name);
+    expect(names).toContain("blog.list");
+    expect(names).toContain("blog.update");
+    expect(names).toContain("knowledge.list_products");
+  });
+
+  it.each(["constructor", "toString", "xyznonexistent"])("returns no operations for unmatched discovery query %s", async (query) => {
+    const tools = createBrowserOperationTools(testChat, "run-test", true, "en");
+    const discovered = await tools.discover_admin_operations.execute!({ query }, toolOptions);
+    expect(discovered).toMatchObject({ operations: [], domains: expect.arrayContaining(["blog"]) });
   });
 });
 
@@ -266,7 +295,7 @@ describe("Ops AI system prompt and stream session title event", () => {
 
     expect(prompt).toContain("load_admin_skill");
     expect(prompt).toContain(OPS_INTERACTIVE_EXECUTION_GUIDE);
-    expect(prompt).toContain("DAFTAR 12 SKILL PLUGIN (PILIH OTOMATIS VIA load_admin_skill):");
+    expect(prompt).toContain("DAFTAR 16 SKILL PLUGIN (PILIH OTOMATIS VIA load_admin_skill):");
     expect(prompt).toContain("pilih otomatis skill yang paling relevan");
     expect(prompt).toContain("load_admin_skill({ skillId })");
     expect(prompt).toContain("zyx-forms-mcp");

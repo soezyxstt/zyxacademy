@@ -1,5 +1,7 @@
-import { beforeEach, expect, mock, test } from "bun:test";
+import { beforeEach, expect, mock, spyOn, test } from "bun:test";
 import type { PromptExecutionResult } from "@/lib/prompt-executor";
+import * as kv from "@/lib/kv-cache";
+import * as canonical from "@/lib/zyra/canonical-runtime";
 
 const run = mock(async (_input: Record<string, unknown>): Promise<PromptExecutionResult<unknown>> => {
   throw new Error("Unexpected generation");
@@ -75,4 +77,30 @@ test("primary tutor keeps deterministic composition when no provider failure pre
   expect(result.failureCode).toBeUndefined();
   expect(result.retryDisposition).toBeUndefined();
   expect(result.budgetExhausted).toBe(false);
+});
+
+test("active tutor retrieval bypasses shared KV reads and writes and preserves a textual hint", async () => {
+  const retrieve = spyOn(canonical, "retrieveCanonicalEvidence").mockResolvedValue({ rejected: [], sources: [{
+    type: "chapter", id: "momentum-source", entityType: "source_material", version: 1, score: 1,
+    label: "Momentum", href: "/courses/python/material", content: "Momentum mengukur gerak suatu benda.",
+  }] });
+  const read = spyOn(kv, "kvGet").mockResolvedValue(null);
+  const write = spyOn(kv, "kvPut").mockResolvedValue(undefined);
+  run.mockResolvedValue({ success: true, outcome: "success", data: {
+    covered: true, answer: "Tentukan besaran gerak yang diketahui.", sourceIds: ["momentum-source"], matchedConcepts: [], confidence: 1,
+  }, errors: [], violationCodes: [], retryCount: 0 });
+  try {
+    const result = await askTutorRag({ ...request, pageContext: undefined, pedagogyMode: "legacy", question: "Jelaskan momentum",
+      activityKind: "quiz", attemptState: "in_progress", answerReleaseState: "hidden", protectedAnswers: { correctOptions: ["42"] },
+    });
+    expect(retrieve.mock.calls[0]?.[0]).toMatchObject({ activityKind: "quiz", attemptState: "in_progress", answerReleaseState: "hidden" });
+    expect(read).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+    expect(result.answer).toBe("Tentukan besaran gerak yang diketahui.");
+    expect(result.uiSpec).toBeNull();
+  } finally {
+    retrieve.mockRestore();
+    read.mockRestore();
+    write.mockRestore();
+  }
 });

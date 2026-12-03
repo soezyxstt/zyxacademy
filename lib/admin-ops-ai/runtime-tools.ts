@@ -1,5 +1,4 @@
-import { aiResponseUiInputSchema } from "@/lib/ai-ui/schema";
-import { parseSafeLearningUiSpec } from "@/lib/assessment-ui-sdk/validated-spec";
+import { aiResponseUiInputSchema, parseOpsAiResponseUiSpec } from "@/lib/ai-ui/schema";
 import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -234,7 +233,7 @@ export const OPS_TOOL_DEFINITIONS: Record<string, OpsToolDefinition<any>> = {
     security: ALL_OPS_AI_TOOL_SECURITY_REGISTRY.render_response_ui,
     inputSchema: z.object({ uiSpec: aiResponseUiInputSchema }).strict(),
     execute: async ({ uiSpec }) => {
-      const validated = parseSafeLearningUiSpec(uiSpec);
+      const validated = parseOpsAiResponseUiSpec(uiSpec);
       if (!validated) throw new Error("INVALID_RESPONSE_UI");
       return { summary: "Tampilan respons siap.", uiSpec: validated };
     },
@@ -1381,5 +1380,9 @@ export function createOpsAiTools(context?: OpsAiToolContext): Record<string, Too
     }
   }
 
+  tools.render_response_ui.toModelOutput = ({ output }) => ({
+    type: "text",
+    value: (output as OpsAiToolExecutionResult).summary,
+  });
   return tools;
 }
