@@ -74,6 +74,38 @@ async function boot(page: Page, locale: "id" | "en" = "id", smoke = false) {
   return failures;
 }
 
+test("compact scenes put a visible selector above the diagram and adjacent equations in scrollable rows", async ({ page }, info) => {
+  const failures = await boot(page);
+  const article = page.locator('[data-fixture="compact-scene"]');
+  await article.scrollIntoViewIfNeeded();
+  const scene = article.getByRole("figure", { name: "Jalur keputusan" });
+  const select = scene.getByRole("combobox", { name: "Spesi" });
+  const description = scene.locator("p").getByText("Pilih spesi untuk mengikuti aturan pertama yang berlaku.");
+  const diagram = scene.locator("svg[viewBox='0 0 360 172']");
+  await expect(description).toBeVisible();
+  await expect(select).toHaveCSS("border-top-style", "solid");
+  expect((await select.boundingBox())!.y).toBeLessThan((await diagram.boundingBox())!.y);
+  expect((await diagram.boundingBox())!.width).toBeLessThanOrEqual(480);
+  expect((await select.boundingBox())!.width).toBeLessThan((await diagram.boundingBox())!.width);
+  const formulas = article.locator('[data-content-kind="formula-group"] [data-content-kind="formula"][data-math-scroll]');
+  await expect(formulas).toHaveCount(2);
+  await formulas.first().focus();
+  await expect(formulas.first()).toBeFocused();
+  await expect(formulas.first().locator("annotation")).not.toContainText("begin{aligned}");
+  await capture(page, info, article, "compact-scene-light");
+
+  await page.evaluate(() => document.documentElement.classList.add("dark"));
+  await select.focus();
+  await select.press("Enter");
+  const option = page.getByRole("option", { name: "Ion monoatomik dengan muatan positif" });
+  await expect(option).toBeVisible();
+  await capture(page, info, page.getByRole("listbox"), "compact-scene-dark-options");
+  await option.click();
+  await expect(scene).toContainText("Biloks: 2");
+  await capture(page, info, article, "compact-scene-dark-changed");
+  expect(failures).toEqual([]);
+});
+
 test("article, structured reference and quiz keep scene controls independent", async ({ page }, info) => {
   test.setTimeout(120_000);
   const failures = await boot(page);
