@@ -39,6 +39,7 @@ export default async function AdminCourseDocumentsPage({ params, searchParams }:
     id: chapter.id,
     title: chapter.title,
     orderIndex: chapter.orderIndex,
+    legacyChapterId: chapter.legacyChapterId,
   }));
 
   return (
