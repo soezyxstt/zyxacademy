@@ -8,22 +8,33 @@ import { createPostgresTestDb } from "../helpers/postgres";
 
 const { client, testDb } = await createPostgresTestDb();
 let userId = "inline-staff";
+let produceVisual = false;
+const finishChunk = {
+  type: "finish",
+  finishReason: { unified: "stop", raw: "stop" },
+  usage: {
+    inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+    outputTokens: { total: 1, text: 1, reasoning: 0 },
+  },
+} satisfies LanguageModelV3StreamPart;
 const model = new MockLanguageModelV3({
-  doStream: async () => ({
+  doStream: async (options) => ({
     stream: simulateReadableStream<LanguageModelV3StreamPart>({
       chunks: [
         { type: "stream-start", warnings: [] },
-        { type: "text-start", id: "text" },
-        { type: "text-delta", id: "text", delta: "Pembahasan dari model" },
-        { type: "text-end", id: "text" },
-        {
-          type: "finish",
-          finishReason: { unified: "stop", raw: "stop" },
-          usage: {
-            inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
-            outputTokens: { total: 1, text: 1, reasoning: 0 },
-          },
-        },
+        ...(produceVisual
+          ? options.toolChoice?.type === "tool" ? [{
+              type: "tool-call", toolCallId: "fresh-visual", toolName: "render_helper_ui",
+              input: JSON.stringify({ mode: "replace", summary: "Amati perubahan jari-jari.", spec: {
+                blocks: [{ id: "generated-washer", type: "scene_3d", spec: zyraSceneExamples.washer }],
+              } }),
+            }, { ...finishChunk, finishReason: { unified: "tool-calls", raw: "tool-calls" } }] as const : [finishChunk]
+          : [
+              { type: "text-start", id: "text" },
+              { type: "text-delta", id: "text", delta: "Pembahasan dari model" },
+              { type: "text-end", id: "text" },
+              finishChunk,
+            ] as const),
       ],
     }),
   }),
@@ -85,12 +96,12 @@ function requestReview(studentId: string, assessment: {
   attemptId?: string;
 } = {
   assessmentKind: "quiz", assessmentId: "inline-quiz", questionId: question.id, attemptId: `${studentId}-attempt`,
-}) {
+}, text = "Jelaskan bagian ini") {
   userId = studentId;
   return POST(new Request("http://localhost/api/zyra/explanation-inline", {
     method: "POST",
     body: JSON.stringify({
-      messages: [{ role: "user", parts: [{ type: "text", text: "Jelaskan bagian ini" }] }],
+      messages: [{ role: "user", parts: [{ type: "text", text }] }],
       context: {
         ...assessment, courseId: "inline-course",
         selectedSnippet: 'Kutipan "siswa"', anchorBlockId: "released-scene", intent: "explain",
@@ -121,6 +132,36 @@ test("a non-staff learner's completed draft-quiz attempt cannot dispatch the mod
   const response = await requestReview("inline-student");
   expect(response.status).toBe(403);
   expect(model.doStreamCalls).toHaveLength(callCount);
+});
+
+test("an explicit review visualization requires the tool and reports when the model supplies only text", async () => {
+  const response = await requestReview("inline-staff", undefined, "Buat visualisasi 3D baru");
+  expect(response.status).toBe(200);
+  const streamed = await response.text();
+  expect(streamed).toContain("Pembahasan dari model");
+  expect(streamed).toContain("Zyra belum bisa membuat visual baru");
+  expect(model.doStreamCalls.at(-1)?.toolChoice).toEqual({ type: "tool", toolName: "render_helper_ui" });
+});
+
+test("a question without authored UI can stream a new scene and a meaningful observation", async () => {
+  await testDb.update(schema.aiQuestionBank).set({ explanationUi: null }).where(eq(schema.aiQuestionBank.id, question.id));
+  produceVisual = true;
+  try {
+    const response = await requestReview("inline-staff", undefined, "Buat adegan 3D dari bagian ini");
+    expect(response.status).toBe(200);
+    const streamed = await response.text();
+    expect(streamed).toContain('"type":"tool-output-available"');
+    expect(streamed).toContain('"ok":true');
+    expect(streamed).toContain("Amati perubahan jari-jari.");
+    expect(streamed).not.toContain("Zyra belum bisa membuat visual baru");
+    expect(model.doStreamCalls.at(-2)?.toolChoice).toEqual({ type: "tool", toolName: "render_helper_ui" });
+    expect(model.doStreamCalls.at(-1)?.toolChoice).toEqual({ type: "none" });
+  } finally {
+    produceVisual = false;
+    await testDb.update(schema.aiQuestionBank).set({ explanationUi: {
+      version: 1, blocks: [{ id: "released-scene", type: "scene_3d", spec: zyraSceneExamples.heat }],
+    } }).where(eq(schema.aiQuestionBank.id, question.id));
+  }
 });
 
 test("an active attempt cannot supply an answer key or chart context to the inline review model", async () => {
