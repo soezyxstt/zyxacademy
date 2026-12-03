@@ -1,3 +1,13 @@
+export type HallOrientation = "forward" | "reverse";
+
+export function hallOrientation(value: unknown): HallOrientation {
+  return value === "reverse" ? "reverse" : "forward";
+}
+
+export function oppositeHallOrientation(orientation: HallOrientation): HallOrientation {
+  return orientation === "forward" ? "reverse" : "forward";
+}
+
 export const hallInspectionBlockId = "hall-compare-prediction";
 
 export const hallQuiz = {
@@ -5,6 +15,6 @@ export const hallQuiz = {
   questionId: "hall-probe-dc-reversal",
   courseId: "engineering-electromagnetics-fixture",
   title: "Hall probe near a straight wire",
-  prompt: "Your Hall probe measures the magnetic field along its marked axis. It reads +40 µT at 5 cm from the axis of a long straight wire carrying 10 A upward. You reverse the DC supply, keeping the current magnitude at 10 A. Then you slide the probe straight out to 10 cm without turning it. What does the probe read now?",
+  prompt: "A long straight wire carries 10 A upward. At 5 cm from the wire axis, the magnetic field has a magnitude of 40 µT. You reverse the DC supply at the same current magnitude and move the Hall probe straight out to 10 cm without turning it. Inspect the final setup to find the probe’s positive axis. What signed reading does the probe report?",
   options: ["+20 µT", "−20 µT", "−40 µT", "+40 µT"],
 };

@@ -1,7 +1,8 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Response } from "@playwright/test";
 import { hallQuiz } from "../fixtures/engineering-3d-hall-review";
 
 const journeyUrl = "/visual-fixtures/engineering-3d-hall-review";
+const answerKeyField = /\bcorrectIndex\b(?:\\?["'])?\s*:/;
 
 test.use({
   launchOptions: {
@@ -10,16 +11,25 @@ test.use({
   },
 });
 
-test("Hall quiz takes an answer, waits for release, then opens the signed-field investigation", async ({ page }, testInfo) => {
+test("Hall quiz takes an answer, waits for release, then opens the signed-field investigation", async ({ page, baseURL }, testInfo) => {
   test.setTimeout(75000);
   const mobile = testInfo.project.name === "mobile-380";
   const theme = mobile ? "dark" : "light";
   const failures: string[] = [];
-  const preReleaseBodies: Promise<string>[] = [];
-  const trackPreRelease = (response: import("@playwright/test").Response) => {
-    if (response.url().includes(journeyUrl) || response.request().resourceType() === "script") {
-      preReleaseBodies.push(response.text().catch(() => ""));
-    }
+  const fixtureOrigin = new URL(journeyUrl, baseURL).origin;
+  const quizPayloadTypes = new Set(["document", "fetch", "xhr"]);
+  const bodylessStatuses = new Set([204, 205, 301, 302, 303, 304, 307, 308]);
+  const preReleasePayloads: { url: string; type: string; content: Promise<PromiseSettledResult<string>> }[] = [];
+  const trackPreRelease = (response: Response) => {
+    const url = new URL(response.url());
+    const type = response.request().resourceType();
+    const carriesQuizContent = type === "script" || (url.pathname === journeyUrl && quizPayloadTypes.has(type));
+    if (url.origin !== fixtureOrigin || !carriesQuizContent || bodylessStatuses.has(response.status())) return;
+    const content = response.text().then<PromiseSettledResult<string>, PromiseSettledResult<string>>(
+      value => ({ status: "fulfilled", value }),
+      reason => ({ status: "rejected", reason }),
+    );
+    preReleasePayloads.push({ url: url.pathname, type, content });
   };
   page.on("pageerror", error => failures.push(error.message));
   page.on("response", trackPreRelease);
@@ -42,10 +52,12 @@ test("Hall quiz takes an answer, waits for release, then opens the signed-field 
   const activate = (element: Locator) => mobile ? element.tap() : element.press("Enter");
   const inspect = page.getByRole("button", { name: "Inspect the field" });
   const figure = page.locator("[data-assessment-scene-3d='hall-probe']");
+  const setup = page.getByRole("region", { name: "Setup for the question" });
   const verifyHidden = async () => {
     await expect(inspect).toHaveCount(0);
     await expect(page.getByText("Track the sign", { exact: true })).toHaveCount(0);
     await expect(figure).toHaveCount(0);
+    await expect(page.getByText(/Hall reading/)).toHaveCount(0);
   };
 
   // An open release schedule still requires this browser to submit an answer.
@@ -58,7 +70,22 @@ test("Hall quiz takes an answer, waits for release, then opens the signed-field 
   await expect(page.getByText(hallQuiz.prompt)).toBeVisible();
   await expect(page.getByRole("button", { name: "Submit answer" })).toBeDisabled();
   await verifyHidden();
+  await expect(setup.getByRole("img", { name: "Final wire and probe setup" })).toBeVisible();
+  await expect(setup.locator('svg polyline[stroke-width="2.7"]')).toHaveCount(1);
+  await expect(setup.locator('svg polyline[stroke-width="3.15"]')).toHaveCount(0);
+  await expect(setup.locator("canvas")).toHaveCount(0);
   await capture("01-hall-question");
+
+  await activate(setup.getByRole("button", { name: "Enable WebGL" }));
+  await expect(setup.locator("canvas")).toBeVisible();
+  const solveStage = setup.getByRole("img", { name: "Final wire and probe setup" });
+  const marker = solveStage.locator("span[style*='left:']").filter({ has: page.locator("annotation").filter({ hasText: /hat n/ }) });
+  const originalMarker = await marker.getAttribute("style");
+  if (mobile) await activate(setup.getByRole("button", { name: "Orbit right" }));
+  else await solveStage.press("ArrowRight");
+  await expect(marker).not.toHaveAttribute("style", originalMarker ?? "");
+  await verifyHidden();
+  await capture("01b-hall-orbit-before-answer");
 
   const wrong = page.getByRole("radio", { name: "+20 µT" });
   if (mobile) await wrong.tap();
@@ -71,13 +98,19 @@ test("Hall quiz takes an answer, waits for release, then opens the signed-field 
   await capture("02-hall-pending");
 
   page.off("response", trackPreRelease);
-  for (const body of await Promise.all(preReleaseBodies)) {
-    expect(body).not.toContain("hall-sign-reason");
-    expect(body).not.toContain("A reading of +20 µT accounts");
-  }
+  expect(preReleasePayloads.filter(payload => payload.type === "document" && payload.url === journeyUrl).length).toBeGreaterThanOrEqual(2);
+  await Promise.all(preReleasePayloads.map(async ({ url, type, content }) => {
+    const result = await content;
+    const source = `${type} payload from ${url}`;
+    if (result.status === "rejected") throw new Error(`Could not inspect ${source}`, { cause: result.reason });
+    expect(result.value, source).not.toMatch(answerKeyField);
+    expect(result.value, source).not.toContain("hall-sign-reason");
+    expect(result.value, source).not.toContain("A reading of +20 µT accounts");
+  }));
 
   // The fixture route simulates the discussion becoming available for this same recorded answer.
-  await page.goto(journeyUrl);
+  const releasedResponse = await page.goto(journeyUrl);
+  expect(await releasedResponse?.text()).toMatch(answerKeyField);
   await expect(page.getByRole("heading", { name: "Answer review" })).toBeFocused();
   await expect(page.getByText("Incorrect", { exact: true })).toBeVisible();
   await expect(page.getByText("Your answer", { exact: true })).toBeVisible();
@@ -184,18 +217,72 @@ test("Hall quiz takes an answer, waits for release, then opens the signed-field 
   expect(failures).toEqual([]);
 });
 
-test("the correct signed answer receives positive review feedback", async ({ page }, testInfo) => {
+test("opposite setups change the grade while camera orbit keeps the selected answer", async ({ page }, testInfo) => {
+  test.setTimeout(75000);
   const mobile = testInfo.project.name === "mobile-380";
+  const activate = (element: Locator) => mobile ? element.tap() : element.press("Enter");
+  const setup = page.getByRole("region", { name: "Setup for the question" });
+  const prompt = page.locator("#hall-quiz-prompt");
+  const solver = setup.getByRole("img", { name: "Final wire and probe setup" });
+  const answerForm = page.getByRole("radiogroup");
+  const projectedNormal = () => setup.locator('svg polyline[stroke-width="2.7"]').evaluate(element => {
+    const [tail, tip] = element.getAttribute("points")!.split(" ").map(point => point.split(",").map(Number));
+    const dx = tip[0] - tail[0], dy = tip[1] - tail[1];
+    const length = Math.hypot(dx, dy);
+    return { x: dx / length, y: dy / length };
+  });
+  const dot2 = (a: { x: number; y: number }, b: { x: number; y: number }) => a.x * b.x + a.y * b.y;
+  const selectAnswer = async (answer: string) => {
+    const option = page.getByRole("radio", { name: answer });
+    if (mobile) await option.tap();
+    else await option.press("Space");
+    await expect(option).toBeChecked();
+    return option;
+  };
+  const submit = async () => {
+    await activate(page.getByRole("button", { name: "Submit answer" }));
+    await expect(page.getByRole("heading", { name: "Answer review" })).toBeFocused();
+  };
+
   await page.goto(journeyUrl);
-  const correct = page.getByRole("radio", { name: "−20 µT" });
-  if (mobile) await correct.tap();
-  else await correct.press("Space");
-  await expect(correct).toBeChecked();
-  const submit = page.getByRole("button", { name: "Submit answer" });
-  if (mobile) await submit.tap();
-  else await submit.press("Enter");
-  await expect(page.getByRole("heading", { name: "Answer review" })).toBeFocused();
+  await expect(prompt).toHaveText(hallQuiz.prompt);
+  const formula = await page.locator("main form annotation").first().textContent();
+  const original = await projectedNormal();
+  await activate(setup.getByRole("button", { name: "Geometry in words" }));
+  await expect(setup.getByText(/positive axis pointing along −z/)).toBeVisible();
+  const answer = await selectAnswer("−20 µT");
+  if (mobile) await activate(setup.getByRole("button", { name: "Orbit right" }));
+  else await solver.press("ArrowRight");
+  await expect.poll(projectedNormal).not.toEqual(original);
+  await expect(setup.getByText(/positive axis pointing along −z/)).toBeVisible();
+  await expect(answer).toBeChecked();
+  await submit();
   await expect(page.getByText("Correct", { exact: true })).toBeVisible();
-  await expect(page.getByText("Incorrect", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("definition").filter({ hasText: "−20 µT" })).toHaveCount(2);
+
+  await page.getByRole("link", { name: "Try the other setup" }).click();
+  await expect(prompt).toHaveText(hallQuiz.prompt);
+  await expect(page.locator("main form annotation").first()).toHaveText(formula ?? "");
+  for (const option of hallQuiz.options) await expect(answerForm.getByRole("radio", { name: option })).toBeVisible();
+  const opposite = await projectedNormal();
+  expect(dot2(original, opposite)).toBeLessThan(-0.99);
+  await activate(setup.getByRole("button", { name: "Geometry in words" }));
+  await expect(setup.getByText(/positive axis pointing along \+z/)).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("02-opposite-probe-before-answer.png"), fullPage: true, style: "nextjs-portal { display: none; }" });
+  await selectAnswer("−20 µT");
+  await submit();
+  await expect(page.getByText("Incorrect", { exact: true })).toBeVisible();
+  await expect(page.getByRole("definition").filter({ hasText: "+20 µT" })).toHaveCount(1);
+
+  // Start again with the first geometry, then turn the sensor itself before selecting.
+  await page.getByRole("link", { name: "Try the other setup" }).click();
+  await expect.poll(async () => dot2(await projectedNormal(), original)).toBeGreaterThan(0.99);
+  const priorChoice = await selectAnswer("−20 µT");
+  await activate(setup.getByRole("button", { name: "Rotate probe 180°" }));
+  await expect(priorChoice).not.toBeChecked();
+  expect(dot2(await projectedNormal(), original)).toBeLessThan(-0.99);
+  await selectAnswer("+20 µT");
+  await submit();
+  await expect(page.getByText("Correct", { exact: true })).toBeVisible();
+  await expect(page.getByRole("definition").filter({ hasText: "+20 µT" })).toHaveCount(2);
 });

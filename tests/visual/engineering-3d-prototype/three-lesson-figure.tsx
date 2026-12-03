@@ -50,7 +50,7 @@ function SvgGeometry({ drawing }: Pick<ReturnType<typeof projectScene>, "drawing
 
 export function ThreeLessonFigure({
   id, locale = "id", title, control, displayReading, onSampleChange, onReverse, reverseLabel,
-  frameAt, distanceLabel, viewLabel, readouts, description, flatDescription,
+  frameAt, distanceLabel, viewLabel, readouts, description, flatDescription, geometryOnly = false,
 }: {
   id: FigureId;
   locale?: "id" | "en";
@@ -66,6 +66,7 @@ export function ThreeLessonFigure({
   readouts?: ReactNode;
   description?: string;
   flatDescription?: string;
+  geometryOnly?: boolean;
 }) {
   const copy = COPY[locale];
   const labels = copy[id];
@@ -174,7 +175,7 @@ export function ThreeLessonFigure({
         <Button size="sm" type="button" onClick={() => void enableWebGL()} disabled={flat || mode === "webgl" || mode === "loading"}>
           {mode === "webgl" ? copy.enabled : mode === "lost" || mode === "unavailable" ? copy.retry : copy.enable}
         </Button>
-        <Button size="sm" type="button" variant="outline" aria-pressed={flat} onClick={() => setFlat(!flat)}>{viewLabel ?? labels.flat}</Button>
+        {!geometryOnly && <Button size="sm" type="button" variant="outline" aria-pressed={flat} onClick={() => setFlat(!flat)}>{viewLabel ?? labels.flat}</Button>}
       </div>
       <span className="text-body-xs text-muted-foreground" role="status">{copy.status[flat ? "flat" : mode]}</span>
     </div>
@@ -220,7 +221,7 @@ export function ThreeLessonFigure({
         <Button size="sm" type="button" variant="ghost" onClick={() => setCamera(lessonCameras[id])}>{copy.reset}</Button>
       </div>
     </div>}
-    <div className="grid items-end gap-3 border-t border-border pt-3 sm:grid-cols-[1fr_auto]">
+    {!geometryOnly && <div className="grid items-end gap-3 border-t border-border pt-3 sm:grid-cols-[1fr_auto]">
       <div className="min-w-0 space-y-2">
         {readouts ?? <output className="block text-body-sm font-semibold tabular-nums" data-engineering-reading>{reading}</output>}
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-body-sm">
@@ -229,6 +230,6 @@ export function ThreeLessonFigure({
         <Slider className="min-h-6" aria-label={distanceLabel ?? labels.distance} min={range.min} max={range.max} step={range.step} value={[sample]} onValueChange={([value]) => sampleAt(value)} />
       </div>
       {id === "wire" && <Button size="sm" type="button" variant="outline" aria-pressed={reversed} onClick={reverse}>{reverseLabel ?? copy.reverse}</Button>}
-    </div>
+    </div>}
   </figure>;
 }

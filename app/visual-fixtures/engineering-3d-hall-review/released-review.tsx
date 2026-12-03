@@ -5,17 +5,17 @@ import { FocusedAssessmentReview } from "@/components/course/focused-assessment-
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { checkAnswerCorrectness } from "@/lib/gamification/question-grading";
-import { hallInspectionBlockId, hallQuiz } from "@/tests/fixtures/engineering-3d-hall-review";
+import { hallInspectionBlockId, hallQuiz, type HallOrientation } from "@/tests/fixtures/engineering-3d-hall-review";
 import type { HallReviewSolution } from "@/tests/fixtures/engineering-3d-hall-solution";
 import { hallProbeFrame, signedHallMicrotesla } from "@/tests/fixtures/engineering-3d-hall-geometry";
 import { ThreeLessonFigure } from "@/tests/visual/engineering-3d-prototype/three-lesson-figure";
 
-function HallProbeFigure() {
+function HallProbeFigure({ orientation }: { orientation: HallOrientation }) {
   const [sample, setSample] = useState(5);
   const [reversed, setReversed] = useState(false);
   const [alongWire, setAlongWire] = useState(false);
   const buildFrame = useCallback((radius: number, reversed: boolean, flat: boolean) =>
-    hallProbeFrame(radius, reversed, flat, alongWire), [alongWire]);
+    hallProbeFrame(radius, reversed, flat, alongWire, orientation), [alongWire, orientation]);
   return (
     <Collapsible className="mt-4 space-y-3">
       <CollapsibleTrigger asChild>
@@ -34,7 +34,7 @@ function HallProbeFigure() {
             reverseLabel="Reverse supply"
             frameAt={buildFrame}
             displayReading={(radius, supplyReversed) => {
-              const reading = signedHallMicrotesla(radius, supplyReversed, alongWire);
+              const reading = signedHallMicrotesla(radius, supplyReversed, alongWire, orientation);
               const sign = reading < 0 ? "−" : reading > 0 ? "+" : "";
               return `Hall reading ${sign}${Math.abs(reading).toFixed(1)} µT`;
             }}
@@ -48,7 +48,11 @@ function HallProbeFigure() {
   );
 }
 
-export default function ReleasedHallReview({ selectedIndex, solution }: { selectedIndex: number; solution: HallReviewSolution }) {
+export default function ReleasedHallReview({ selectedIndex, solution, orientation }: {
+  selectedIndex: number;
+  solution: HallReviewSolution;
+  orientation: HallOrientation;
+}) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, []);
   const correct = checkAnswerCorrectness({
@@ -80,7 +84,7 @@ export default function ReleasedHallReview({ selectedIndex, solution }: { select
         defaultViewMode="all"
         syncQueryParam={false}
         renderExplanationHost={({ children }) => children(blockId =>
-          blockId === hallInspectionBlockId ? <HallProbeFigure /> : null,
+          blockId === hallInspectionBlockId ? <HallProbeFigure orientation={orientation} /> : null,
         )}
       />
     </section>
