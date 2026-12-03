@@ -9,7 +9,7 @@ import { opsGrantTarget } from "./operation-policy";
 import { proposalStore } from "./proposal-store";
 import { browserOperations, type OpsBrowserChat } from "./registered-operations";
 import { listOpsAiSkillsSummary, loadOpsAiSkillMarkdown } from "./skills";
-import { getOpsAiSkillMeta } from "./skills-catalog";
+import { getOpsAiSkillMeta, OPS_AI_SKILL_CATALOG } from "./skills-catalog";
 
 import type { Locale } from "@/lib/i18n/locale";
 import { getOpsAiBridgeText } from "./localized-output";
@@ -56,7 +56,8 @@ export function createBrowserOperationTools(
   responseLanguage?: Locale,
 ): Record<string, Tool> {
   const t = getOpsAiBridgeText(responseLanguage);
-  const registry = browserOperations(chat);
+  let registry: ReturnType<typeof browserOperations> | undefined;
+  const getRegistry = () => (registry ??= browserOperations(chat));
   return {
     read_admin_approval_result: tool({
       description: "Baca hasil aksi yang sebelumnya disetujui dalam chat ini, termasuk ID job atau token alur kerja. Gunakan ID proposal dari kartu persetujuan.",
@@ -71,7 +72,7 @@ export function createBrowserOperationTools(
       },
     }),
     load_admin_skill: tool({
-      description: "Muat panduan skill operasional atau authoring Zyx sesuai kebutuhan (misalnya formulir, blog, media, authoring, atau pemulihan operasi). Panggil tanpa skillId untuk melihat daftar 12 skill yang tersedia.",
+      description: `Muat panduan skill operasional, authoring, bahasa ajar, atau visual interaktif Zyx sesuai kebutuhan. Panggil tanpa skillId untuk melihat daftar ${OPS_AI_SKILL_CATALOG.length} skill yang tersedia.`,
       inputSchema: z.object({
         skillId: z.string().trim().max(100).optional(),
         query: z.string().trim().max(200).optional(),
@@ -130,22 +131,60 @@ export function createBrowserOperationTools(
       },
     }),
     discover_admin_operations: tool({
-      description: "Temukan operasi admin aktif. Gunakan nama domain untuk daftar, atau nama operasi lengkap untuk skema argumen JSON.",
+      description: "Temukan operasi admin dan authoring MCP aktif. Gunakan query kosong untuk semua domain, nama domain atau kata kunci (misalnya 'blog', 'articles', 'quiz', 'authoring', 'forms') untuk daftar operasi, atau nama operasi lengkap (misalnya 'blog.update') untuk skema argumen JSON.",
       inputSchema: z.object({ query: z.string().trim().max(200).default("") }),
       execute: async ({ query }) => {
-        const visible = [...registry].filter(([, entry]) => allowWrites || entry.policy === "read");
+        const visible = [...getRegistry()].filter(([, entry]) => allowWrites || entry.policy === "read");
         const exact = visible.find(([name]) => name === query);
         if (exact) {
           const [name, entry] = exact;
           return { name, summary: t("discoveryExact", { name }), description: entry.description, approval: entry.policy, inputSchema: z.toJSONSchema(entry.input, { io: "input", unrepresentable: "any" }) };
         }
         const normalizedDomainQuery = query.replace(/\.+$/, "");
+        const domainMatches = normalizedDomainQuery
+          ? visible.filter(([name]) => name.startsWith(normalizedDomainQuery + "."))
+          : [];
+        let matched = domainMatches;
+        if (matched.length === 0 && normalizedDomainQuery && !normalizedDomainQuery.includes(".")) {
+          const lowered = normalizedDomainQuery.toLowerCase();
+          const aliasDomains: Record<string, string[]> = {
+            article: ["blog", "knowledge", "authoring"],
+            articles: ["blog", "knowledge", "authoring"],
+            artikel: ["blog", "knowledge", "authoring"],
+            post: ["blog"],
+            posts: ["blog"],
+            tryout: ["authoring", "quiz", "assessment"],
+            tryouts: ["authoring", "quiz", "assessment"],
+            question: ["assessment", "authoring"],
+            questions: ["assessment", "authoring"],
+            soal: ["assessment", "authoring"],
+            diktat: ["knowledge", "authoring"],
+            playlist: ["videos"],
+            playlists: ["videos"],
+            token: ["tokens"],
+            user: ["users"],
+            group: ["groups"],
+            form: ["forms"],
+            course: ["courses", "catalog"],
+            chapter: ["chapters", "catalog"],
+          };
+          const mappedDomains = Object.hasOwn(aliasDomains, lowered) ? aliasDomains[lowered] : undefined;
+          matched = visible.filter(([name, entry]) => {
+            if (mappedDomains && mappedDomains.some((domain) => name.startsWith(domain + "."))) {
+              return true;
+            }
+            return (
+              name.toLowerCase().includes(lowered) ||
+              entry.description.toLowerCase().includes(lowered)
+            );
+          });
+        }
         return {
           summary: normalizedDomainQuery
             ? t("discoveryDomain", { domain: normalizedDomainQuery })
             : t("discoveryDomains"),
           domains: [...new Set(visible.map(([name]) => name.split(".")[0]))].sort(),
-          operations: normalizedDomainQuery ? visible.filter(([name]) => name.startsWith(normalizedDomainQuery + ".")).map(([name, entry]) => ({ name, approval: entry.policy })) : [],
+          operations: matched.map(([name, entry]) => ({ name, approval: entry.policy })),
         };
       },
     }),
@@ -153,7 +192,7 @@ export function createBrowserOperationTools(
       description: "Jalankan operasi baca atau siapkan aksi admin untuk persetujuan. Gunakan nama dan skema dari discover_admin_operations. Hanya kirim argumen bisnis sebagai objek JSON.",
       inputSchema: z.object({ operation: z.string().max(200), argumentsJson: z.string().max(1_000_000) }),
       execute: async ({ operation, argumentsJson }, options) => {
-        const entry = registry.get(operation);
+        const entry = getRegistry().get(operation);
         if (!entry || (!allowWrites && entry.policy !== "read")) return { summary: t("operationUnavailable") };
 
         let raw: unknown;

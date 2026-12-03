@@ -43,6 +43,10 @@ export interface PromptContract<TVars = any, TOutput = any> {
    * Defaults to 'native-only'.
    */
   structuredOutputMode?: "native-only" | "legacy-fallback";
+  /** Normalizes provider text before JSON parsing when the contract opts in. */
+  normalizeStructuredOutput?: (text: string) => string;
+  /** Local JSON repair override for contracts that opt in to legacy fallback. */
+  repairStructuredOutput?: (text: string) => string;
 }
 
 /**

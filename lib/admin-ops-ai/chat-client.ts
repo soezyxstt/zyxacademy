@@ -1,5 +1,5 @@
 import type { Locale } from "@/lib/i18n/locale";
-import { parseSafeLearningUiSpec } from "@/lib/assessment-ui-sdk/validated-spec";
+import { parseOpsAiResponseUiSpec } from "@/lib/ai-ui/schema";
 import { appendAiUiContext } from "@/lib/ai-ui/context";
 import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
 import { useState, useRef, useCallback, useEffect } from "react";
@@ -126,7 +126,7 @@ export async function* consumeOpsAiStream(
           const parsed = JSON.parse(dataStr);
           if (parsed && typeof parsed.type === "string") {
             if (parsed.type === "data-ui") {
-              const uiSpec = parseSafeLearningUiSpec(parsed.uiSpec ?? parsed.data?.uiSpec);
+              const uiSpec = parseOpsAiResponseUiSpec(parsed.uiSpec ?? parsed.data?.uiSpec);
               if (uiSpec) yield { type: "data-ui", uiSpec };
             } else if (parsed.type === "data-followups") {
               const followups = validateOpsFollowups(parsed.followups ?? parsed.data);
@@ -166,6 +166,35 @@ export async function* consumeOpsAiStream(
   } finally {
     reader.releaseLock();
   }
+}
+
+export function createOpsAiTextBuffer(publish: (text: string) => void) {
+  let pending = "";
+  let started = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  function flush() {
+    clearTimeout(timer);
+    timer = undefined;
+    if (!pending) return;
+    const text = pending;
+    pending = "";
+    publish(text);
+  }
+
+  return {
+    push(delta: string) {
+      if (!delta) return;
+      if (!started) {
+        started = true;
+        publish(delta);
+        return;
+      }
+      pending += delta;
+      timer ??= setTimeout(flush, 32);
+    },
+    flush,
+  };
 }
 
 // ============================================================================
@@ -241,6 +270,11 @@ export function useOpsAiChat({
 
       const abortController = new AbortController();
       abortControllerRef.current = abortController;
+      const textBuffer = createOpsAiTextBuffer((text) => {
+        setMessages((prev) => prev.map((m) =>
+          m.id === assistantMsgId ? { ...m, content: m.content + text } : m,
+        ));
+      });
 
       let response: OpsAiChatResponse | undefined;
       try {
@@ -252,7 +286,12 @@ export function useOpsAiChat({
             ? (message.proposals ?? []).filter(proposal => proposal.type === "admin_operation").slice(-8).map(proposal => proposal.id)
             : [];
           const reference = approved.length ? `\n\nID persetujuan dalam chat ini: ${approved.join(", ")}` : "";
-          const narrative = appendAiUiContext(message.content, message.role === "assistant" ? message.uiSpec : undefined, Math.max(0, OPS_AI_POLICY_BOUNDS.maxMessageCharLength - reference.length));
+          const narrative = appendAiUiContext(
+            message.content,
+            message.role === "assistant" ? message.uiSpec : undefined,
+            OPS_AI_POLICY_BOUNDS.maxMessageCharLength - reference.length,
+            parseOpsAiResponseUiSpec,
+          );
           if (!narrative && !reference) continue;
           const content = narrative + reference;
           if (history.length >= OPS_AI_POLICY_BOUNDS.maxMessagesHistory || content.length > remaining) break;
@@ -301,13 +340,7 @@ export function useOpsAiChat({
           if (part.type === "done") {
             completed = true;
           } else if (part.type === "text-delta") {
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === assistantMsgId
-                  ? { ...m, content: m.content + part.textDelta }
-                  : m
-              )
-            );
+            textBuffer.push(part.textDelta);
           } else if (part.type === "data-ui") {
             setMessages((prev) => prev.map((m) => m.id === assistantMsgId ? { ...m, uiSpec: part.uiSpec } : m));
           } else if (part.type === "data-work-step") {
@@ -364,6 +397,7 @@ export function useOpsAiChat({
           } else if (part.type === "data-session-title") {
             onSessionTitle?.(part.title, part.sessionId ?? chat?.chatId);
           } else if (part.type === "data-error") {
+            textBuffer.flush();
             const errData = part.data;
             setMessages((prev: OpsAiMessageV2[]) =>
               prev.map((m: OpsAiMessageV2) =>
@@ -380,6 +414,7 @@ export function useOpsAiChat({
           }
         }
 
+        textBuffer.flush();
         if (abortController.signal.aborted) throw new Error("Permintaan dihentikan.");
         if (!completed && chat) throw new Error(clientMessages.interrupted);
 
@@ -391,6 +426,7 @@ export function useOpsAiChat({
           return prev;
         });
       } catch (err: unknown) {
+        textBuffer.flush();
         if (abortController.signal.aborted) {
           setMessages((prev: OpsAiMessageV2[]) =>
             prev.map((m: OpsAiMessageV2) => {

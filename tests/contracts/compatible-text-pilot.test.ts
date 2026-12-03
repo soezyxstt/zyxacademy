@@ -1,4 +1,6 @@
 import { afterAll, expect, test, spyOn } from "bun:test";
+import { inspect } from "node:util";
+import { getAiStats } from "@/lib/ai/analytics";
 import { ControlPlaneClient } from "@/lib/ai/control-plane-client";
 const health = spyOn(ControlPlaneClient.prototype, "aliasHealth").mockResolvedValue({ failures: 0, cooldownUntil: 0 });
 const record = spyOn(ControlPlaneClient.prototype, "recordAliasAttempt").mockResolvedValue({ failures: 0, cooldownUntil: 0 });
@@ -303,6 +305,30 @@ test("selected GPT models send supported reasoning effort, accept images, and st
       expect(responseHeaders.get("cf-aig-no-wholesale")).toBe("true");
       expect(responseBody).toMatchObject({ model: "gpt-6.2-sol", store: false, reasoning: { effort: "medium" }, max_output_tokens: 512 });
       expect(responseBody.tools[0].name).toBe("render_helper_ui");
+
+      const sentinel = "OPS_PRIVATE_PROVIDER_FRAME_a24c8";
+      fetchMock.mockResolvedValueOnce(new Response(`data: {"content":"${sentinel}"\n\n`, {
+        headers: { "content-type": "text/event-stream" },
+      }));
+      const warn = spyOn(console, "warn").mockImplementation(() => {});
+      const reportError = spyOn(console, "error").mockImplementation(() => {});
+      const log = spyOn(console, "log").mockImplementation(() => {});
+      try {
+        const stream = streamCompatibleOpsModel("gateway:openai:gpt-6.2-astra", {
+          prompt: [{ role: "user", content: [{ type: "text", text: "Hi" }] }],
+        }, 5000);
+        await expect(stream.next()).rejects.toThrow("Gateway streaming gagal");
+        expect(warn).toHaveBeenCalledWith("[OpsAi Compatible Stream Error]:", expect.objectContaining({ category: "malformed_response" }));
+        expect(warn).toHaveBeenCalledWith("[OpsAi Compatible Stream Failure]:", expect.objectContaining({ category: "malformed_response" }));
+        expect(inspect([log.mock.calls, warn.mock.calls, reportError.mock.calls], { depth: null })).not.toContain(sentinel);
+        const recentLogs = getAiStats().recentLogs;
+        expect(recentLogs[0]).toMatchObject({ operation: "chatCompletions", success: false, error: "malformed_response" });
+        expect(JSON.stringify(recentLogs)).not.toContain(sentinel);
+      } finally {
+        warn.mockRestore();
+        reportError.mockRestore();
+        log.mockRestore();
+      }
     } finally {
       for (const [k, v] of Object.entries(prev)) {
         if (v === undefined) delete process.env[k]; else process.env[k] = v;

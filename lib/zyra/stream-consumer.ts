@@ -1,4 +1,4 @@
-import { parseSafeLearningUiSpec } from "@/lib/assessment-ui-sdk/validated-spec";
+import { parseAiResponseUiSpec } from "@/lib/ai-ui/schema";
 import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
 import type { AiRetryDisposition } from "@/lib/ai/retry-disposition";
 import { validateFollowups, type Followup } from "@/lib/zyra/followups";
@@ -45,7 +45,7 @@ export async function* consumeZyraStream<Part extends { type: string } = ZyraStr
     if (event.type === "data-followups") {
       yield { type: "data-followups", followups: validateFollowups(event.followups) };
     } else if (event.type === "data-ui") {
-      const uiSpec = parseSafeLearningUiSpec(event.uiSpec);
+      const uiSpec = parseAiResponseUiSpec(event.uiSpec);
       if (uiSpec) yield { type: "data-ui", uiSpec };
     } else {
       yield event as Part;

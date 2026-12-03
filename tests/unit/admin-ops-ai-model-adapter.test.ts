@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, mock } from "bun:test";
+import { MODEL_IDS } from "@/lib/ai/provider/model-registry";
 mock.module("server-only", () => ({}));
 const {
   ZyxLanguageModel,
@@ -53,6 +54,48 @@ describe("Zyx Ops AI - LanguageModel Adapter (Tahap 3B)", () => {
     const finishPart = parts.find((p) => p.type === "finish");
     expect(finishPart).toBeDefined();
     expect(finishPart.finishReason.unified).toBe("stop");
+  });
+
+  it("closes reasoning from a failed attempt before opening a new block on the fallback model", async () => {
+    const attempts: string[] = [];
+    const model = new ZyxLanguageModel({
+      resolveModelChain: async () => [MODEL_IDS.stableFlash, MODEL_IDS.stableFlashLite],
+      streamMock: async function* ({ modelId }) {
+        attempts.push(modelId!);
+        if (modelId === MODEL_IDS.stableFlash) {
+          yield { type: "reasoning-delta", reasoningDelta: "First attempt" };
+          throw new Error("Provider disconnected");
+        }
+        yield { type: "reasoning-delta", reasoningDelta: "Fallback attempt" };
+        yield { type: "text-delta", textDelta: "Answer" };
+        yield { type: "finish", finishReason: "stop" };
+      },
+    });
+    const { stream } = await model.doStream({
+      prompt: [{ role: "user", content: [{ type: "text", text: "Status sistem" }] }],
+    });
+    const reader = stream.getReader();
+    const parts = [];
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+    }
+    const reasoning = parts.filter((part) => part.type === "reasoning-start" || part.type === "reasoning-delta" || part.type === "reasoning-end");
+    const [first, second] = reasoning.filter((part) => part.type === "reasoning-start").map((part) => part.id);
+    expect(attempts).toEqual([MODEL_IDS.stableFlash, MODEL_IDS.stableFlashLite]);
+    expect(first).toBeDefined();
+    expect(second).toBeDefined();
+    expect(first).not.toBe(second);
+    expect(reasoning).toEqual([
+      { type: "reasoning-start", id: first },
+      { type: "reasoning-delta", id: first, delta: "First attempt" },
+      { type: "reasoning-end", id: first },
+      { type: "reasoning-start", id: second },
+      { type: "reasoning-delta", id: second, delta: "Fallback attempt" },
+      { type: "reasoning-end", id: second },
+    ]);
+    expect(parts.at(-1)).toMatchObject({ type: "finish", finishReason: { unified: "stop" } });
   });
 
   it("generates aggregated text and usage via doGenerate", async () => {
@@ -112,6 +155,85 @@ describe("Zyx Ops AI - LanguageModel Adapter (Tahap 3B)", () => {
 
     const finishPart = parts.find((p) => p.type === "finish");
     expect(finishPart.finishReason.unified).toBe("tool-calls");
+  });
+
+  it("preserves Gemini thoughtSignature on tool calls and echoes it on subsequent turns", async () => {
+    const capturedMessages: any[] = [];
+    setOpsAiModelStreamMock(async function* (options) {
+      capturedMessages.push(options.messages);
+      if (capturedMessages.length === 1) {
+        yield { type: "reasoning-delta", reasoningDelta: "Checking blog tools..." };
+        yield {
+          type: "tool-call",
+          toolCall: {
+            id: "call-discover-1",
+            name: "discover_admin_operations",
+            args: { query: "articles" },
+            thoughtSignature: "sig-gemini-3-5-abc",
+          },
+        };
+        yield { type: "finish", finishReason: "tool-calls" };
+        return;
+      }
+      yield { type: "text-delta", textDelta: "Siap membantu mengganti judul artikel." };
+      yield { type: "finish", finishReason: "stop" };
+    });
+
+    const model = new ZyxLanguageModel("gemini-3.5-flash-lite");
+
+    // Turn 1: emits reasoning-delta and tool-call with thoughtSignature in providerMetadata
+    const turn1 = await model.doStream({
+      prompt: [{ role: "user", content: [{ type: "text", text: "rename articles title" }] }],
+    });
+    const turn1Parts: any[] = [];
+    const reader1 = turn1.stream.getReader();
+    while (true) {
+      const { done, value } = await reader1.read();
+      if (done) break;
+      turn1Parts.push(value);
+    }
+
+    expect(turn1Parts.some((p) => p.type === "reasoning-delta" && p.delta === "Checking blog tools...")).toBe(true);
+    const tc = turn1Parts.find((p) => p.type === "tool-call");
+    expect(tc?.providerMetadata).toEqual({ google: { thoughtSignature: "sig-gemini-3-5-abc" } });
+
+    // Turn 2: AI SDK passes providerOptions.google.thoughtSignature back on the assistant tool-call part
+    const turn2 = await model.doStream({
+      prompt: [
+        { role: "user", content: [{ type: "text", text: "rename articles title" }] },
+        {
+          role: "assistant",
+          content: [
+            {
+              type: "tool-call",
+              toolCallId: "call-discover-1",
+              toolName: "discover_admin_operations",
+              input: { query: "articles" },
+              providerOptions: { google: { thoughtSignature: "sig-gemini-3-5-abc" } },
+            },
+          ],
+        },
+        {
+          role: "tool",
+          content: [
+            {
+              type: "tool-result",
+              toolCallId: "call-discover-1",
+              toolName: "discover_admin_operations",
+              output: { type: "json", value: { operations: [{ name: "blog.update" }] } },
+            },
+          ],
+        },
+      ],
+    });
+    const reader2 = turn2.stream.getReader();
+    while (!(await reader2.read()).done) {}
+
+    const modelTurn = capturedMessages[1].find((m: any) => m.role === "model");
+    expect(modelTurn?.parts?.[0]).toEqual({
+      functionCall: { name: "discover_admin_operations", args: { query: "articles" } },
+      thoughtSignature: "sig-gemini-3-5-abc",
+    });
   });
 
   it("creates an AI SDK 6 ToolLoopAgent instance with unified tools and bounds (Tahap 3A)", () => {

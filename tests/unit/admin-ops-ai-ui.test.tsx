@@ -153,6 +153,48 @@ describe("Admin Ops AI UI Benchmark - CP6 Implementation Tests", () => {
   // Suite 2: LocalStorage Safe Migration (Zero Fake Tool History Invariant)
   // ==========================================================================
   describe("Suite 2: LocalStorage Safe Migration Invariant", () => {
+    it.each([
+      ["id", "Data grafik"],
+      ["en", "Chart data"],
+    ] as const)("renders a named chart disclosure inside nested Ops UI in %s", (opsLocale, label) => {
+      const uiSpec = { version: 1, blocks: [
+        { id: "details", type: "collapsible", title: "Details", defaultOpen: true, blocks: [
+          { id: "activity", type: "interactive_visual", kind: "chart", title: "Activity", spec: {
+            chartType: "bar", xLabel: "Day", yLabel: "Requests", data: [["Monday", 0], ["Tuesday", 17]], summary: "Recorded requests",
+          } },
+        ] },
+      ] };
+      const html = renderToStaticMarkup(<AiMessageRenderer content="Observed requests." uiSpec={uiSpec} opsLocale={opsLocale} />);
+      expect(html).toContain(`aria-label="${label} (Activity)"`);
+      expect(html).toContain('aria-expanded="false"');
+      expect(html).toContain('data-assessment-block-id="activity"');
+      expect(html).toContain("Observed requests.");
+    });
+
+    it.each([
+      "<b>Raw markup</b>",
+      "<div\n class=\"notice\">",
+      '<div title="a < b"\n>',
+      "<div title='a < b > c'\n>",
+      "https://external.example",
+      "mailto:ops@example.test",
+      "geo:37.786971,-122.399677",
+      "news:*",
+      "custom-app:open",
+      "ftp://external.example/files",
+      "[Open](/admin/users)",
+      "[[kecepatan]]",
+      "[[emphasis:definition]]Example[[/emphasis]]",
+    ])(
+      "keeps the answer readable when stored Ops UI includes %s",
+      (content) => {
+        const uiSpec = { version: 1, blocks: [{ id: "unsafe", type: "markdown", content }] };
+        const html = renderToStaticMarkup(<AiMessageRenderer content="Readable answer." uiSpec={uiSpec} opsLocale="en" />);
+        expect(html).toContain("Readable answer.");
+        expect(html).not.toContain('data-assessment-block-id="unsafe"');
+      },
+    );
+
     it("retains typed UI when restoring a session and renders its safe content with the shared SDK", () => {
       const messages: OpsAiMessageV2[] = [{ id: "ui-message", role: "assistant", content: "Jawaban utama.", createdAt: 1700000000000,
         uiSpec: { version: 1, blocks: [{ id: "ui-note", type: "callout", tone: "tip", content: "Periksa sumber sebelum lanjut." }] } }];
