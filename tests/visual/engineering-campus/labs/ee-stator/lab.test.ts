@@ -26,9 +26,9 @@ describe("Three-phase stator physics", () => {
 
   test.each([
     { poles: 2, sequence: 1, rpm: 3000, angle: Math.PI / 2 },
-    { poles: 2, sequence: -1, rpm: 3000, angle: -Math.PI / 2 },
+    { poles: 2, sequence: -1, rpm: 3000, angle: 3 * Math.PI / 2 },
     { poles: 4, sequence: 1, rpm: 1500, angle: Math.PI / 4 },
-    { poles: 4, sequence: -1, rpm: 1500, angle: -Math.PI / 4 },
+    { poles: 4, sequence: -1, rpm: 1500, angle: 7 * Math.PI / 4 },
   ])("advances the $poles-pole rotor at synchronous speed with sequence $sequence", ({ poles, sequence, rpm, angle }) => {
     const frame = sampleStatorModel({ ...lab.defaults, poles, sequence }, fiveMsAt50Hz);
     expect(frame.synchronousRpm).toBe(rpm);
@@ -117,6 +117,53 @@ describe("Three-phase stator scenes", () => {
     expect(flux[8].scalar).toBeCloseTo(0.15, 12);
     expect(flux[24].scalar).toBeCloseTo(-0.15, 12);
     expect(abc.readouts.filter(({ unit }) => unit === "mm").map(({ value }) => Number(value))).toEqual([140, 80, 78, 75]);
+  });
+
+  test.each([
+    { sequence: 1, mechanical: [177.5, 182.5, 357.5, 2.5] },
+    { sequence: -1, mechanical: [182.5, 177.5, 2.5, 357.5] },
+  ])("wraps four-pole angles across two electrical turns with sequence $sequence", ({ sequence, mechanical }) => {
+    const state = { ...lab.defaults, sequence, poles: 4 };
+    for (const [index, degrees] of [355, 365, 715, 725].entries()) {
+      const phase = degrees * Math.PI / 180;
+      const scene = lab.sample(state, phase);
+      const mechanicalText = mechanical[index].toFixed(1).replace(".", ",");
+      const electricalText = `${degrees % 360},0`;
+      expect(scene.readouts.find(({ label }) => label === "Sudut mekanis")?.value).toBe(mechanicalText);
+      expect(scene.readouts.find(({ label }) => label === "Sudut listrik")?.value).toBe(electricalText);
+      expect(scene.linked2d.ariaLabel).toContain(`${electricalText}° listrik`);
+      const cursor = Number(scene.linked2d.svg.match(/<path d="M([\d.]+) 50V161"/)?.[1]);
+      expect(cursor).toBeCloseTo(43 + 279 * (degrees % 360) / 360, 10);
+      expect(lab.buildBaselineSpec(state, phase).readouts).toContainEqual(expect.objectContaining({
+        label: "Sudut mekanis", expression: String(mechanical[index]),
+      }));
+    }
+  });
+
+  test("sets the exact initial electrical angle and adds subsequent animation phase", () => {
+    expect(lab.defaults.phaseDeg).toBe(0);
+    expect(lab.controls).toContainEqual({
+      id: "phaseDeg", kind: "slider", label: "Sudut listrik awal", min: 0, max: 360, step: 15, unit: "°",
+    });
+    const state = { ...lab.defaults, poles: 4 };
+    expect(lab.sample({ ...state, phaseDeg: 90 }, 0)).toEqual(lab.sample(state, Math.PI / 2));
+    expect(lab.sample({ ...state, phaseDeg: 90 }, Math.PI / 2)).toEqual(lab.sample({ ...state, phaseDeg: 180 }, 0));
+    const fullTurn = lab.sample({ ...state, phaseDeg: 360 }, 0);
+    expect(fullTurn.readouts.find(({ label }) => label === "Sudut listrik")?.value).toBe("0,0");
+    expect(fullTurn.readouts.find(({ label }) => label === "Sudut mekanis")?.value).toBe("180,0");
+  });
+
+  test("uses the same geometric scale for all two-pole phase and resultant arrows", () => {
+    for (const sequence of [1, -1]) {
+      const scene = lab.sample({ ...lab.defaults, sequence }, 1.1);
+      const sum = [0, 0, 0];
+      for (const field of scene.vectorFields.filter(({ id }) => id.startsWith("phase-field-"))) {
+        const { dir, length } = field.vectors[0];
+        dir.forEach((component, i) => { sum[i] += component * length; });
+      }
+      const resultant = scene.vectorFields.find(({ id }) => id === "resultant-field")!.vectors[0];
+      expectComponents(sum, resultant.dir.map(component => component * resultant.length));
+    }
   });
 
   test("validates the Phase 1 baseline for both pole counts and phase sequences", () => {

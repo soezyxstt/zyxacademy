@@ -6,9 +6,9 @@ import {
   RotateCw, Sun,
 } from "lucide-react";
 import { buildSceneFrame, effectiveScenePlane } from "@/lib/assessment-ui-sdk/scene-3d-geometry";
-import { clamp, defaultSceneParameters, resolveScene } from "@/lib/assessment-ui-sdk/scene-3d-model";
+import { defaultSceneParameters, resolveScene } from "@/lib/assessment-ui-sdk/scene-3d-model";
 import {
-  DEFAULT_SCENE_CAMERA, projectScene, SCENE_HEIGHT, SCENE_LABEL_TOP_OFFSET, SCENE_WIDTH, scenePaint, shadeScenePaint,
+  projectScene, SCENE_HEIGHT, SCENE_LABEL_TOP_OFFSET, SCENE_WIDTH, scenePaint, shadeScenePaint,
 } from "@/lib/assessment-ui-sdk/scene-3d-projection";
 import { splitScientificText } from "@/lib/math/text-segments";
 import type { CampusCamera, CampusColorbar, CampusLab, CampusSceneData, LabControl } from "./contract";
@@ -39,13 +39,19 @@ const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)
 const initialSvg = new URLSearchParams(window.location.search).get("initial") === "svg";
 const initialLab = campusLabs.find(lab => lab.id === window.location.hash.slice(1)) ?? campusLabs[0];
 const colors = ["primary", "secondary", "success", "warning", "error", "muted"] as const;
-const groups: CampusLab["discipline"][] = ["Teknik Mesin", "Teknik Elektro"];
+const groups: CampusLab["discipline"][] = ["Teknik Mesin", "Teknik Elektro", "Matematika", "Fisika"];
 const switcherLabels: Record<string, string> = {
   "ms3104-torsion": "MS3104 Getaran Mekanik",
   "ms3103-hx": "MS3103 Perpindahan Panas",
   "ms2203-sprinkler": "MS2203 Mekanika Fluida",
   "ee-wr90": "ET2202 Pandu Gelombang WR-90",
   "ee-stator": "EP3001 Stator 3 Fasa",
+  "math-revolution": "MA1201 Benda Putar",
+  "math-curl-div": "MA2021 Curl dan Divergensi",
+  "math-double-integral": "MA1201 Integral Lipat Dua",
+  "phys-collision": "FI1101 Tumbukan 3D",
+  "phys-doppler": "FI1101 Efek Doppler",
+  "phys-gauss-dipole": "FI1201 Dipol dan Hukum Gauss",
 };
 const colorbarNumber = new Intl.NumberFormat("id-ID", { maximumSignificantDigits: 4 });
 const controlNumber = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 6 });
@@ -75,8 +81,14 @@ function IconButton({ label, onClick, children }: {
   );
 }
 
+function cameraOffset(camera: CampusCamera) {
+  const [x, y, z] = camera.position;
+  const [tx, ty, tz] = camera.target;
+  return [x - tx, y - ty, z - tz] as const;
+}
+
 function ProductionProjection({ lab, state, phase, camera }: {
-  lab: CampusLab; state: LabState; phase: number; camera: typeof DEFAULT_SCENE_CAMERA;
+  lab: CampusLab; state: LabState; phase: number; camera: CampusCamera;
 }) {
   const frame = useMemo(() => {
     const spec = lab.buildBaselineSpec(state, phase);
@@ -89,7 +101,17 @@ function ProductionProjection({ lab, state, phase, camera }: {
       plane, axes: spec.showAxes !== false,
     };
   }, [lab, state, phase]);
-  const scene = useMemo(() => projectScene(frame.geometry, "3d", frame.plane, frame.axes, camera), [frame, camera]);
+  const scene = useMemo(() => {
+    const [x, y, z] = cameraOffset(camera);
+    const homeDistance = Math.hypot(...cameraOffset(lab.camera));
+    // The SDK measures increasing depth away from the eye. Reversing the
+    // offset gives that depth and the same screen up, but reverses screen X.
+    return projectScene(frame.geometry, "3d", frame.plane, frame.axes, {
+      yaw: Math.atan2(-x, -z),
+      pitch: Math.atan2(-y, Math.hypot(x, z)),
+      zoom: homeDistance / Math.hypot(x, y, z),
+    });
+  }, [frame, camera, lab]);
   const draw = (mark: typeof scene.drawing[number], index: number) => {
     const color = scenePaint(mark.paint);
     if (mark.kind === "face") return <polygon key={index} points={mark.points} fill={shadeScenePaint(mark.paint, mark.light)}
@@ -116,15 +138,17 @@ function ProductionProjection({ lab, state, phase, camera }: {
           </radialGradient>
         ))}
       </defs>
-      <g>{scene.grid.map(draw)}</g>
-      <g>{scene.drawing.map(draw)}</g>
+      <g transform={`translate(${SCENE_WIDTH} 0) scale(-1 1)`}>
+        <g>{scene.grid.map(draw)}</g>
+        <g>{scene.drawing.map(draw)}</g>
+      </g>
       {scene.labels.map((label, index) => label.axis ? (
-        <text key={index} x={label.x} y={label.y} fill={scenePaint(label.paint)} stroke="var(--background)"
+        <text key={index} x={SCENE_WIDTH - label.x} y={label.y} fill={scenePaint(label.paint)} stroke="var(--background)"
           strokeWidth={3} paintOrder="stroke" textAnchor="middle" fontSize={15} fontWeight={600}>
           {label.label}
         </text>
       ) : (
-        <foreignObject key={index} x={label.x - label.width / 2} y={label.y - SCENE_LABEL_TOP_OFFSET}
+        <foreignObject key={index} x={SCENE_WIDTH - label.x - label.width / 2} y={label.y - SCENE_LABEL_TOP_OFFSET}
           width={label.width} height={label.height}>
           <div className="production-label"><span><ScientificText value={label.label} /></span></div>
         </foreignObject>
@@ -193,8 +217,13 @@ function WorkPanel({ lab, state, data, update }: {
       <section aria-labelledby="controls-title">
         <h2 id="controls-title"><Orbit aria-hidden="true" /> Parameter</h2>
         <div className="controls">
-          {lab.controls.map(control => <Control key={control.id} control={control} value={state[control.id]}
-            update={value => update({ [control.id]: value })} />)}
+          {lab.controls.map(control => (
+            <Control key={control.id}
+              control={lab.id === "math-revolution" && control.kind === "slider" && control.id === "activeSlice"
+                ? { ...control, max: state.partitions }
+                : control}
+              value={state[control.id]} update={value => update({ [control.id]: value })} />
+          ))}
         </div>
       </section>
       <section aria-labelledby="readouts-title">
@@ -283,16 +312,16 @@ function LabWorkspace({ lab, compare, theme, useWebGL, changeRenderer, attachDeb
   attachDebug: (actions: Pick<DebugApp, "setState" | "orbitBy" | "getMode" | "getStats">) => void;
 }) {
   const [state, setState] = useState(() => ({ ...lab.defaults }));
-  const [phase, setPhase] = useState(0);
+  const [phaseRad, setPhaseRad] = useState(0);
   const [playing, setPlaying] = useState(() => Boolean(lab.animation?.defaultPlaying && !prefersReducedMotion.matches));
   const [mode, setMode] = useState<CampusRenderMode>("svg");
   const [visible, setVisible] = useState(true);
-  const [productionCamera, setProductionCamera] = useState(DEFAULT_SCENE_CAMERA);
+  const [productionCamera, setProductionCamera] = useState(lab.camera);
   const stage = useRef<HTMLDivElement>(null);
   const lease = useRef<CampusRendererLease | null>(null);
   const renderedData = useRef<CampusSceneData | undefined>(undefined);
   const previousCamera = useRef<CampusCamera | undefined>(undefined);
-  const data = useMemo(() => lab.sample(state, phase), [lab, state, phase]);
+  const data = useMemo(() => lab.sample(state, phaseRad), [lab, state, phaseRad]);
   const latest = useRef({ data, theme });
 
   useLayoutEffect(() => {
@@ -302,6 +331,7 @@ function LabWorkspace({ lab, compare, theme, useWebGL, changeRenderer, attachDeb
   useLayoutEffect(() => {
     const current = withRendererPreference(useWebGL, () => campusRendererPool.lease(stage.current!, {
       ...latest.current, camera: lab.camera, ariaLabel: lab.title, onModeChange: setMode,
+      onCameraChange: setProductionCamera,
     }));
     lease.current = current;
     renderedData.current = latest.current.data;
@@ -343,20 +373,27 @@ function LabWorkspace({ lab, compare, theme, useWebGL, changeRenderer, attachDeb
       const now = performance.now();
       const elapsed = Math.min(now - previous, 120) / 1000;
       previous = now;
-      if (!document.hidden) setPhase(current => (current + speedRadPerSec * elapsed) % (Math.PI * 2));
+      if (!document.hidden) setPhaseRad(current => current + elapsed * speedRadPerSec);
     }, mode === "webgl" ? 1000 / 24 : 1000 / 12);
     return () => window.clearInterval(timer);
   }, [lab, mode, playing, visible]);
 
   function update(patch: LabState) {
-    setState(current => ({ ...current, ...patch }));
+    const values: LabState = {};
+    for (const control of lab.controls) {
+      if (control.kind === "select" && Object.hasOwn(patch, control.id)) {
+        Object.assign(values, control.options.find(option => option.value === patch[control.id])?.values);
+      }
+    }
+    setState(current => {
+      const next = { ...current, ...values, ...patch };
+      if (lab.id === "math-revolution") next.activeSlice = Math.min(next.activeSlice, next.partitions);
+      return next;
+    });
   }
 
   function orbitBy(yaw: number, pitch = 0) {
     lease.current?.orbitBy(yaw, pitch);
-    setProductionCamera(current => ({
-      ...current, yaw: current.yaw + yaw, pitch: clamp(current.pitch - pitch, -1.4, 1.4),
-    }));
   }
 
   function orbitOnKey(event: KeyboardEvent<HTMLDivElement>) {
@@ -372,7 +409,7 @@ function LabWorkspace({ lab, compare, theme, useWebGL, changeRenderer, attachDeb
 
   function reset() {
     lease.current?.reset();
-    setProductionCamera(DEFAULT_SCENE_CAMERA);
+    setPhaseRad(0);
   }
 
   function toggleRenderer() {
@@ -427,7 +464,7 @@ function LabWorkspace({ lab, compare, theme, useWebGL, changeRenderer, attachDeb
               <section className="stage-panel baseline" aria-labelledby="phase-one">
                 <h2 id="phase-one">Phase 1 <span>SVG produksi</span></h2>
                 <div className="viewport">
-                  <ProductionProjection lab={lab} state={state} phase={phase} camera={productionCamera} />
+                  <ProductionProjection lab={lab} state={state} phase={phaseRad} camera={productionCamera} />
                 </div>
               </section>
             )}
@@ -500,7 +537,7 @@ function App() {
         <div className="shell header-content">
           <div className="brand">
             <span className="brand-mark"><Box aria-hidden="true" /></span>
-            <strong>Zyx Engineering <span>3D Lab</span></strong>
+            <strong>Zyx Campus <span>3D Lab</span></strong>
           </div>
           <div className="select-wrap lab-switcher">
             <label className="sr-only" htmlFor="lab-switcher">Pilih laboratorium</label>
@@ -518,8 +555,9 @@ function App() {
           </div>
           <div className="header-actions">
             <button className="button compare-button" type="button" id="compare-toggle" aria-pressed={compare}
+              aria-label="Bandingkan SVG" title="Bandingkan SVG"
               onClick={() => setCompare(current => !current)}>
-              <Columns2 aria-hidden="true" /> Bandingkan SVG Saat Ini (Phase 1)
+              <Columns2 aria-hidden="true" /> <span>Bandingkan SVG</span>
             </button>
             <IconButton label={theme === "light" ? "Gunakan tema gelap" : "Gunakan tema terang"}
               onClick={() => setTheme(current => current === "light" ? "dark" : "light")}>

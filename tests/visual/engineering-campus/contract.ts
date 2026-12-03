@@ -170,7 +170,7 @@ export type CampusSceneData = {
 type ControlBase = { id: string; label: string };
 export type LabControl = ControlBase & (
   | { kind: "slider"; min: number; max: number; step: number; unit?: string; format?: (value: number) => string }
-  | { kind: "select"; options: Array<{ value: number; label: string }> }
+  | { kind: "select"; options: Array<{ value: number; label: string; values?: Record<string, number> }> }
   /** Toggle values use 0 for off and 1 for on. */
   | { kind: "toggle" }
 );
@@ -179,7 +179,7 @@ export type CampusLab = {
   id: string;
   courseCode: string;
   courseName: string;
-  discipline: "Teknik Mesin" | "Teknik Elektro";
+  discipline: "Teknik Mesin" | "Teknik Elektro" | "Matematika" | "Fisika";
   sourceRef: string;
   title: string;
   subtitle: string;
@@ -188,7 +188,7 @@ export type CampusLab = {
   camera: CampusCamera;
   controls: LabControl[];
   defaults: Record<string, number>;
-  animation?: { defaultPlaying?: boolean; speedRadPerSec: number; label?: string };
+  animation?: { defaultPlaying?: boolean; speedRadPerSec: number; label?: string; continuous?: boolean };
   legend: Array<{ label: string; color: string }>;
   challenge: { question: string; choices: Array<{ id: string; label: string }>; correctId: string; explanation: string };
   sample(state: Record<string, number>, phaseRad: number): CampusSceneData;

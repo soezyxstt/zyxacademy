@@ -32,16 +32,22 @@ describe("MS3104 torsion physics", () => {
     }
   });
 
-  test("rigid motion has zero frequency, uniform angle and no node", () => {
-    const result = solveTorsion({ ...lab.defaults, mode: 0, probeS: 0.37 }, Math.PI);
-    expect(result.omega).toBe(0);
-    expect(result.frequency).toBe(0);
-    expect(result.modeRatio).toBe(1);
-    expect(result.nodeS).toBeNull();
-    expect(result.torque).toBe(0);
-    expect(result.theta1).toBeLessThan(0);
-    expect(result.theta1).toBe(result.theta2);
-    expect(result.probeTheta).toBe(result.theta1);
+  test("the rigid mode holds its initial angle everywhere with zero torque at every phase", () => {
+    const state = { ...lab.defaults, mode: 0, probeS: 0.37, ampRad: 0.4 };
+    for (const phase of [0, Math.PI / 2, Math.PI]) {
+      const result = solveTorsion(state, phase);
+      expect(result.omega).toBe(0);
+      expect(result.frequency).toBe(0);
+      expect(result.modeRatio).toBe(1);
+      expect(result.nodeS).toBeNull();
+      expect(result.torque).toBe(0);
+      expect(result.theta1).toBe(state.ampRad);
+      expect(result.theta2).toBe(state.ampRad);
+      for (const s of [0, state.probeS, SHAFT_LENGTH]) {
+        expect(result.thetaAt(s)).toBe(state.ampRad);
+      }
+      expect(result.probeTheta).toBe(state.ampRad);
+    }
   });
 });
 

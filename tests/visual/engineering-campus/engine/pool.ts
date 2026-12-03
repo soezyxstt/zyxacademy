@@ -13,6 +13,7 @@ export type CampusLeaseOptions = {
   theme?: CampusTheme;
   ariaLabel?: string;
   onModeChange?: (mode: CampusRenderMode) => void;
+  onCameraChange?: (camera: CampusCamera) => void;
 };
 
 export type CampusRendererLease = {
@@ -194,7 +195,7 @@ function createDocumentPool(document: Document) {
               width, height, theme, ariaLabel: options.ariaLabel, includeLabels: false,
             });
             drawLabels(camera);
-          });
+          }, undefined, options.onCameraChange);
         }
         if (state) fallback.setCameraState(state);
         fallback.resize(width, height);
@@ -211,7 +212,10 @@ function createDocumentPool(document: Document) {
           host.insertBefore(canvas, svg);
           canvas.style.display = "block";
           acquired.resize(width, height);
-          acquired.start({ data, theme, camera: options.camera, cameraState: state, onRender: drawLabels });
+          acquired.start({
+            data, theme, camera: options.camera, cameraState: state, onRender: drawLabels,
+            onCameraChange: options.onCameraChange,
+          });
           if (context?.isContextLost()) {
             acquired.stop();
             canvas.style.display = "none";

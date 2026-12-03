@@ -38,6 +38,7 @@ export function createCampusCamera(
 export function createCampusOrbit(
   element: HTMLElement, home: CampusCamera, bounds: CampusBounds, draw: (camera: THREE.PerspectiveCamera) => void,
   camera = createCampusCamera(home, bounds),
+  onCameraChange?: (camera: CampusCamera) => void,
 ) {
   const view = element.ownerDocument.defaultView!;
   const controls = new OrbitControls(camera, element);
@@ -63,8 +64,18 @@ export function createCampusOrbit(
     render();
   }
 
-  function schedule() {
-    if (!settingCamera && frame === undefined) frame = view.requestAnimationFrame(tick);
+  function getCameraState(): CampusCameraState {
+    return { position: camera.position.toArray(), target: controls.target.toArray(), fov: camera.fov };
+  }
+
+  function notifyCameraChange() {
+    onCameraChange?.(getCameraState());
+  }
+
+  function handleControlsChange() {
+    if (settingCamera) return;
+    notifyCameraChange();
+    if (frame === undefined) frame = view.requestAnimationFrame(tick);
   }
 
   function setBounds(value: CampusBounds) {
@@ -88,6 +99,7 @@ export function createCampusOrbit(
     controls.update();
     controls.enableDamping = true;
     settingCamera = false;
+    notifyCameraChange();
   }
 
   function orbitBy(dTheta: number, dPhi: number) {
@@ -99,23 +111,21 @@ export function createCampusOrbit(
     camera.position.copy(controls.target).add(offset.setFromSpherical(spherical));
     camera.lookAt(controls.target);
     render();
+    notifyCameraChange();
   }
 
   setBounds(bounds);
   setCameraState(home);
-  controls.addEventListener("change", schedule);
+  controls.addEventListener("change", handleControlsChange);
   return {
-    camera, render, setBounds, orbitBy, setCameraState,
-    getCameraState(): CampusCameraState {
-      return { position: camera.position.toArray(), target: controls.target.toArray(), fov: camera.fov };
-    },
+    camera, render, setBounds, orbitBy, setCameraState, getCameraState,
     reset() { setCameraState(home); render(); },
     resize(width: number, height: number) {
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
     },
     dispose() {
-      controls.removeEventListener("change", schedule);
+      controls.removeEventListener("change", handleControlsChange);
       controls.dispose();
       if (frame !== undefined) view.cancelAnimationFrame(frame);
     },
@@ -129,6 +139,7 @@ type EngineSession = {
   cameraState?: CampusCamera;
   theme?: CampusTheme;
   onRender?: (camera: THREE.PerspectiveCamera) => void;
+  onCameraChange?: (camera: CampusCamera) => void;
 };
 
 export function createCampusWebGLEngine(canvas: HTMLCanvasElement, context: WebGL2RenderingContext) {
@@ -358,7 +369,7 @@ export function createCampusWebGLEngine(canvas: HTMLCanvasElement, context: WebG
       stop();
       onRender = session.onRender;
       // Three.js keys its transmission render target by camera.
-      orbit = createCampusOrbit(canvas, session.camera, session.data.bounds, draw, camera);
+      orbit = createCampusOrbit(canvas, session.camera, session.data.bounds, draw, camera, session.onCameraChange);
       camera = orbit.camera;
       resize(width, height);
       if (session.cameraState) orbit.setCameraState(session.cameraState);

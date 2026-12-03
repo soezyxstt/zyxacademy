@@ -57,6 +57,12 @@ function expectFiniteGeometry(value: unknown) {
 }
 
 describe("MS2203 campus lab", () => {
+  test("includes the exact exam and textbook citation in the lab notes", () => {
+    expect(ms2203SprinklerLab.modelNotes).toContain(
+      "UTS 2 MS2203 Sem 2 2025/2026 (21 Mei 2026, Soal 1, folder Drive 2026: 1epaSVBDeA2eW58is9Mj220PUAgPm8TOz) dan Bab 5 Munson",
+    );
+  });
+
   test("produces finite geometry and rasterizable SVG across the controls", async () => {
     for (const state of [
       defaults,

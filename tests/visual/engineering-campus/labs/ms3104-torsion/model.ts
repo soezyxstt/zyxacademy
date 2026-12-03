@@ -31,7 +31,8 @@ export function solveTorsion(state: Record<string, number>, phaseRad: number) {
   const frequency = omega / (2 * Math.PI);
   const modeRatio = elastic ? -J1 / j2 : 1;
   const nodeS = elastic ? SHAFT_LENGTH * j2 / (J1 + j2) : null;
-  const theta1 = ampRad * Math.cos(Number.isFinite(phaseRad) ? phaseRad : 0);
+  const phase = Number.isFinite(phaseRad) ? phaseRad : 0;
+  const theta1 = elastic ? ampRad * Math.cos(phase) : ampRad;
   const theta2 = modeRatio * theta1;
   const twist = theta2 - theta1;
   const thetaAt = (s: number) => theta1 + (s / SHAFT_LENGTH) * twist;

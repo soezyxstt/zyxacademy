@@ -24,14 +24,15 @@ function probeRadius(solution: TorsionSolution) {
 }
 
 function readings(solution: TorsionSolution) {
+  const angleState = solution.elastic ? "" : " tetap";
   return [
     { label: "Momen inersia cakram 2", tex: "J_2", value: solution.j2, unit: "kg·m²", digits: 2 },
     { label: "Frekuensi sudut", tex: solution.elastic ? "\\omega_2" : "\\omega_1", value: solution.omega, unit: "rad/s", digits: 6 },
     { label: "Frekuensi", tex: solution.elastic ? "f_2" : "f_1", value: solution.frequency, unit: "Hz", digits: 6 },
     { label: "Rasio bentuk modus", tex: "\\theta_2/\\theta_1", value: solution.modeRatio, digits: 3 },
-    { label: "Sudut cakram 1", tex: "\\theta_1", value: solution.theta1, unit: "rad", digits: 3 },
-    { label: "Sudut cakram 2", tex: "\\theta_2", value: solution.theta2, unit: "rad", digits: 3 },
-    { label: "Sudut probe", tex: "\\theta(s)", value: solution.probeTheta, unit: "rad", digits: 3 },
+    { label: `Sudut cakram 1${angleState}`, tex: "\\theta_1", value: solution.theta1, unit: "rad", digits: 3 },
+    { label: `Sudut cakram 2${angleState}`, tex: "\\theta_2", value: solution.theta2, unit: "rad", digits: 3 },
+    { label: `Sudut probe${angleState}`, tex: "\\theta(s)", value: solution.probeTheta, unit: "rad", digits: 3 },
     { label: "Simpul dari cakram 1", tex: "s_{\\mathrm{simpul}}", value: solution.nodeS, unit: "m", digits: 3, emphasis: probeIsNearNode(solution) },
     { label: "Torsi poros", tex: "T", value: solution.torque, unit: "N·m", digits: 2, emphasis: true },
   ];
@@ -56,7 +57,7 @@ function modeShapePlot(solution: TorsionSolution): CampusLinked2d {
 
   return {
     title: "Bentuk modus poros",
-    ariaLabel: `Sudut puntir terhadap jarak dari cakram 1. Probe pada ${decimal(probeS, 2)} m. ${nodeS === null ? "Modus kaku tanpa simpul." : `Simpul pada ${decimal(nodeS, 3)} m.`}`,
+    ariaLabel: `Sudut puntir terhadap jarak dari cakram 1. Probe pada ${decimal(probeS, 2)} m. ${nodeS === null ? `Pada modus kaku, sudut tetap ${decimal(theta1, 3)} rad di sepanjang poros.` : `Simpul pada ${decimal(nodeS, 3)} m.`}`,
     svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 414 185" aria-hidden="true" focusable="false">
   <g fill="currentColor" font-family="inherit" font-size="14">
     <text x="${left}" y="20">θ(s) (rad)</text>
@@ -222,7 +223,7 @@ function buildBaselineSpec(state: Record<string, number>, phaseRad: number): Sce
     showAxes: false,
     summary: solution.elastic
       ? "Modus elastis. Kedua cakram berputar berlawanan arah dan simpul membagi bagian poros yang berputar berlawanan."
-      : "Modus kaku. Kedua cakram berputar dengan sudut yang sama sepanjang poros. Torsi nol dan tidak ada simpul.",
+      : "Pada modus kaku, kedua cakram dan seluruh poros tetap pada sudut awal. Torsi dan frekuensi alami bernilai nol.",
   };
 }
 
@@ -235,7 +236,7 @@ export const ms3104TorsionLab: CampusLab = {
   title: "Poros Torsi Dua Cakram",
   subtitle: "Modus kaku, modus elastis, dan simpul puntir",
   prompt: `Dua cakram dengan momen inersia awal ${J1} dan 2 kg·m² dihubungkan oleh poros sepanjang 0,8 m dengan kekakuan torsi ${TORSIONAL_STIFFNESS} N·m/rad. Bandingkan gerak kedua cakram pada setiap modus. Pada modus elastis, cari penampang yang paling sedikit berputar sepanjang satu siklus, lalu bandingkan posisi probe dengan bacaan simpul.`,
-  modelNotes: "Massa poros diabaikan sehingga sudut berubah linier antara cakram. Torsi positif mengikuti sumbu +x pada cakram 1. Animasi menyapu fase pada laju tetap. Frekuensi alami modus kaku bernilai nol.",
+  modelNotes: "Massa poros diabaikan sehingga sudut berubah linier antara cakram. Torsi positif mengikuti sumbu +x pada cakram 1. Pada modus kaku, kecepatan awal nol membuat kedua cakram tetap pada sudut awal dengan torsi nol. Pada modus elastis, animasi menyapu fase pada laju tetap.",
   camera: { position: [3.9, 2.45, 6.8], target: [0, -0.16, 0], fov: 32 },
   controls: [
     {
@@ -244,7 +245,7 @@ export const ms3104TorsionLab: CampusLab = {
     },
     { id: "jRatio", kind: "slider", label: "Rasio inersia J₂/J₁", ...torsionSliders.jRatio, format: value => decimal(value, 2) },
     { id: "probeS", kind: "slider", label: "Posisi probe dari cakram 1", ...torsionSliders.probeS, unit: "m", format: value => decimal(value, 2) },
-    { id: "ampRad", kind: "slider", label: "Amplitudo cakram 1", ...torsionSliders.ampRad, unit: "rad", format: value => decimal(value, 2) },
+    { id: "ampRad", kind: "slider", label: "Sudut awal cakram 1", ...torsionSliders.ampRad, unit: "rad", format: value => decimal(value, 2) },
   ],
   defaults: torsionDefaults,
   animation: { speedRadPerSec: Math.sqrt(6), defaultPlaying: false, label: "Putar fase" },

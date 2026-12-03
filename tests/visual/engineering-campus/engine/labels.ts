@@ -37,6 +37,43 @@ const tones = {
   error: { token: "--destructive", light: "#bb4136", dark: "#ff9889" },
 };
 
+type LabelBox = { x: number; y: number; halfWidth: number; halfHeight: number };
+
+const labelGap = 2;
+const overlaps = (a: LabelBox, b: LabelBox) =>
+  Math.abs(a.x - b.x) < a.halfWidth + b.halfWidth + labelGap &&
+  Math.abs(a.y - b.y) < a.halfHeight + b.halfHeight + labelGap;
+
+function findLabelPosition(anchor: LabelBox, placed: LabelBox[], width: number, height: number) {
+  if (!placed.some(box => overlaps(anchor, box))) return anchor;
+
+  let nearest: LabelBox | undefined;
+  let bestDistance = Infinity;
+  // A closest free position is on the anchor's row or column, or against the edge of a placed box.
+  const columns = [anchor.x, ...placed.flatMap(box => {
+    const clearance = anchor.halfWidth + box.halfWidth + labelGap;
+    return [box.x - clearance, box.x + clearance];
+  })];
+  for (const x of columns) {
+    const distanceX = (x - anchor.x) ** 2;
+    if (x < anchor.halfWidth || x > width - anchor.halfWidth || distanceX >= bestDistance) continue;
+    const blockers = placed.filter(box => Math.abs(x - box.x) < anchor.halfWidth + box.halfWidth + labelGap);
+    const rows = [anchor.y, ...blockers.flatMap(box => {
+      const clearance = anchor.halfHeight + box.halfHeight + labelGap;
+      return [box.y - clearance, box.y + clearance];
+    })];
+    for (const y of rows) {
+      const distance = distanceX + (y - anchor.y) ** 2;
+      if (y < anchor.halfHeight || y > height - anchor.halfHeight || distance >= bestDistance) continue;
+      const candidate = { ...anchor, x, y };
+      if (blockers.some(box => overlaps(candidate, box))) continue;
+      nearest = candidate;
+      bestDistance = distance;
+    }
+  }
+  return nearest;
+}
+
 export function createLabelLayer(container: HTMLElement) {
   const layer = container.ownerDocument.createElement("div");
   layer.className = "campus-labels";
@@ -60,7 +97,7 @@ export function createLabelLayer(container: HTMLElement) {
         if (!previous) {
           element.className = "campus-label";
           Object.assign(element.style, {
-            position: "absolute", left: "0", top: "0", whiteSpace: "nowrap", fontSize: "0.75rem",
+            position: "absolute", left: "0", top: "0", visibility: "hidden", whiteSpace: "nowrap", fontSize: "0.75rem",
             fontWeight: "600", lineHeight: "1", padding: "0.24em 0.4em", borderRadius: "0.25rem",
             background: "var(--campus-label-background, var(--background, var(--campus-label-fallback)))",
           });
@@ -87,12 +124,42 @@ export function createLabelLayer(container: HTMLElement) {
       }
     },
     project(camera: Camera, width: number, height: number) {
+      const projected: { element: HTMLSpanElement; box: LabelBox }[] = [];
       for (const { element, position } of elements.values()) {
         const anchor = projectCampusPoint(position, camera, width, height, vector);
-        element.hidden = !anchor.visible;
-        if (anchor.visible) {
-          element.style.transform = `translate3d(${anchor.x.toFixed(2)}px, ${anchor.y.toFixed(2)}px, 0) translate(-50%, -50%)`;
+        if (!anchor.visible) continue;
+        const halfWidth = element.offsetWidth / 2;
+        const halfHeight = element.offsetHeight / 2;
+        if (2 * halfWidth > width || 2 * halfHeight > height) continue;
+        projected.push({ element, box: {
+          x: Math.min(width - halfWidth, Math.max(halfWidth, anchor.x)),
+          y: Math.min(height - halfHeight, Math.max(halfHeight, anchor.y)),
+          halfWidth, halfHeight,
+        } });
+      }
+
+      const placed: LabelBox[] = [];
+      const positions = new Map<HTMLSpanElement, LabelBox>();
+      const crowded: typeof projected = [];
+      for (const entry of projected) {
+        if (projected.some(other => other !== entry && overlaps(entry.box, other.box))) {
+          crowded.push(entry);
+        } else {
+          placed.push(entry.box);
+          positions.set(entry.element, entry.box);
         }
+      }
+      for (const { element, box } of crowded) {
+        const position = findLabelPosition(box, placed, width, height);
+        if (!position) continue;
+        placed.push(position);
+        positions.set(element, position);
+      }
+      for (const { element } of elements.values()) {
+        const position = positions.get(element);
+        element.style.visibility = position ? "visible" : "hidden";
+        if (!position) continue;
+        element.style.transform = `translate3d(${position.x.toFixed(2)}px, ${position.y.toFixed(2)}px, 0) translate(-50%, -50%)`;
       }
     },
     dispose() {

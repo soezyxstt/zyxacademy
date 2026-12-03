@@ -36,6 +36,7 @@ if (fonts.size === 0 || /url\(fonts\//.test(embeddedMathStyles)) {
 
 const script = (await bundle.outputs[0].text()).replace(/<\/script/gi, "<\\/script");
 const output = shell
+  .replace(/<title>[^<]*<\/title>/, "<title>Zyx Campus 3D Lab</title>")
   .replace("<!--STYLE-->", () => `<style>${embeddedMathStyles}\n${styles}</style>`)
   .replace("<!--SCRIPT-->", () => `<script>${script}</script>`);
 await mkdir(dirname(destination), { recursive: true });

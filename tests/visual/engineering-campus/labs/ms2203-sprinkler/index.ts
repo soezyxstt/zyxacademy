@@ -307,7 +307,7 @@ function sample(state: Record<string, number>, phaseRad: number): CampusSceneDat
       points: ages.map((age) => jetPosition(flow, nozzle.angle, age)),
     });
     labels.push({
-      id: `nozzle-${number}`, text: `Nosel ${number}`, position: add(outlet, [0, -0.2, 0]),
+      id: `nozzle-${number}`, text: `Nosel ${number}`, position: add(add(outlet, mul(radial, 0.14)), [0, -0.34, 0]),
     });
     for (const [index, key] of series.entries()) {
       const { symbol, color, tone } = VELOCITIES[key];
@@ -318,7 +318,7 @@ function sample(state: Record<string, number>, phaseRad: number): CampusSceneDat
       const labelBase = add(origin, mul(dir, length / 2));
       labels.push({
         id: `velocity-${key}-${number}`, text: length < 1e-8 ? `${symbol} = 0` : symbol,
-        position: add(labelBase, mul(radial, 0.11)),
+        position: add(add(labelBase, mul(radial, 0.16 + 0.08 * index)), [0, 0.12 + 0.10 * index, 0]),
         tone,
       });
       vectorFields.push({
@@ -417,7 +417,7 @@ export const ms2203SprinklerLab: CampusLab = {
   title: "Sprinkler putar dua nosel",
   subtitle: "Momen momentum pada rotor",
   prompt: "Air mengalir dengan debit total 10 L/s dan terbagi rata ke dua nosel berdiameter 10 mm. Tiap nosel berjarak 0,30 m dari poros. Pada 15 rad/s, apakah kamu perlu rem atau motor untuk mempertahankan putaran? Coba naikkan kecepatan sudut sampai torsi penahan berganti tanda.",
-  modelNotes: "Air bermassa jenis 1000 kg/m³ masuk lewat sumbu dengan momen momentum nol. Untuk laju relatif jet ke belakang, pakai W = Q/(2A) dengan A = πD²/4. Kita pakai Vθ = ωr − W untuk menghitung torsi Tz = ρQrVθ dan daya ωTz. Sumbu fisik +z mengarah ke atas. Lintasan tetes memakai kerangka laboratorium. Putaran diperlambat agar arah jet mudah diamati.",
+  modelNotes: "Rujukan ITB UTS 2 MS2203 Sem 2 2025/2026 (21 Mei 2026, Soal 1, folder Drive 2026: 1epaSVBDeA2eW58is9Mj220PUAgPm8TOz) dan Bab 5 Munson. Air bermassa jenis 1000 kg/m³ masuk lewat sumbu dengan momen momentum nol. Untuk laju relatif jet ke belakang, pakai W = Q/(2A) dengan A = πD²/4. Kita pakai Vθ = ωr − W untuk menghitung torsi Tz = ρQrVθ dan daya ωTz. Sumbu fisik +z mengarah ke atas. Lintasan tetes memakai kerangka laboratorium. Putaran diperlambat agar arah jet mudah diamati.",
   camera: { position: [4.2, 4.05, 5.95], target: [0, 1.13, 0], fov: 38 },
   controls: CONTROLS,
   defaults: DEFAULTS,

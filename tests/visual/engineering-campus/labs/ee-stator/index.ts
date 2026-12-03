@@ -42,6 +42,7 @@ const yokeInner = 1.07;
 const windingRadius = 0.98;
 const slotAngle = (slot: number) => slot * slotPitch;
 const degrees = (angle: number) => angle * 180 / Math.PI;
+const displayDegrees = (angle: number) => Number(degrees(angle).toFixed(1)) % 360;
 
 function decimal(value: number, digits: number) {
   const rounded = value.toFixed(digits);
@@ -173,8 +174,7 @@ function airGapArrows(frame: StatorFrame): VectorField {
   };
 }
 
-const phaseScale = 4.1;
-const resultantScale = 3.6;
+const fieldVectorScale = 3.6;
 
 function phaseAndResultant(frame: StatorFrame) {
   return {
@@ -182,7 +182,7 @@ function phaseAndResultant(frame: StatorFrame) {
       const axis = PHASE_AXES[phase] / frame.polePairs;
       const amplitude = AIR_GAP_TESLA_PER_AMP * frame.currents[phase];
       const vectors: FieldVector[] = frame.poles === 2
-        ? [{ origin: [0, 0, fieldZ], dir: radial(Math.sign(amplitude), axis), length: Math.abs(amplitude) * phaseScale, color }]
+        ? [{ origin: [0, 0, fieldZ], dir: radial(Math.sign(amplitude), axis), length: Math.abs(amplitude) * fieldVectorScale, color }]
         : Array.from({ length: frame.poles }, (_, pole) => {
           const angle = axis + TAU * pole / frame.poles;
           const field = phaseAirGapFields(angle, frame)[phase];
@@ -195,7 +195,7 @@ function phaseAndResultant(frame: StatorFrame) {
     }) : [],
     resultant: frame.resultant && {
       id: "resultant-field", shaftRadius: 0.014, headRadius: 0.035,
-      vectors: [{ origin: [0, 0, fieldZ + 0.075], dir: radial(1, frame.mechanicalAngle), length: PEAK_FIELD_T * resultantScale, color: resultantColor }],
+      vectors: [{ origin: [0, 0, fieldZ + 0.075], dir: radial(1, frame.mechanicalAngle), length: PEAK_FIELD_T * fieldVectorScale, color: resultantColor }],
     } satisfies VectorField,
   };
 }
@@ -230,7 +230,7 @@ const svgGrid = [
 ].join("");
 
 function linkedDiagram(frame: StatorFrame): CampusLinked2d {
-  const psi = ((frame.psi % TAU) + TAU) % TAU;
+  const psi = frame.electricalAngle;
   const x = chartX(psi);
   const currents = phases.map(({ name, plotColor }, index) => `
     <polyline points="${traces[frame.sequence][index]}" fill="none" stroke="${plotColor}" stroke-width="2"/>
@@ -260,7 +260,7 @@ function linkedDiagram(frame: StatorFrame): CampusLinked2d {
   }
   const sequence = frame.sequence === 1 ? "ABC" : "ACB";
   const direction = frame.sequence === 1 ? "berlawanan arah jarum jam" : "searah jarum jam";
-  const ariaLabel = `Arus tiga fasa pada ${decimal(degrees(psi), 1)}° listrik dan pola ${frame.poles} kutub dilihat dari +z. Urutan ${sequence}, ${direction}.`;
+  const ariaLabel = `Arus tiga fasa pada ${decimal(displayDegrees(psi), 1)}° listrik dan pola ${frame.poles} kutub dilihat dari +z. Urutan ${sequence}, ${direction}.`;
   return {
     title: "Arus fasa dan medan putar",
     ariaLabel,
@@ -303,8 +303,8 @@ function sample(state: Record<string, number>, phaseRad: number): CampusSceneDat
     labels.push({ id: "resultant-label", tex: "\\mathbf{B}_{\\mathrm{net}}", position: [x, y, z + 0.44] });
   }
 
-  const mechanicalSweep = frame.mechanicalAngle % TAU;
-  const electricalSweep = frame.psi % TAU;
+  const mechanicalSweep = (frame.sequence * frame.psi / frame.polePairs) % TAU;
+  const electricalSweep = frame.electricalAngle;
   const angleArcs: AngleArc[] = [
     { id: "mechanical-angle", angleRad: mechanicalSweep, radius: 0.71, color: mechanicalColor },
     { id: "electrical-angle", angleRad: electricalSweep, radius: 0.86, color: electricalColor },
@@ -358,8 +358,8 @@ function sample(state: Record<string, number>, phaseRad: number): CampusSceneDat
     readouts: [
       { label: "Kecepatan sinkron", tex: "n_s", value: String(frame.synchronousRpm), unit: "rpm", emphasis: true },
       { label: "Kerapatan fluks puncak", tex: "B_{puncak}", value: decimal(PEAK_FIELD_T, 2), unit: "T", emphasis: true },
-      { label: "Sudut listrik", tex: "\\psi", value: decimal(degrees(frame.psi), 1), unit: "°" },
-      { label: "Sudut mekanis", tex: "\\varphi_m", value: decimal(degrees(frame.mechanicalAngle), 1), unit: "°" },
+      { label: "Sudut listrik", tex: "\\psi", value: decimal(displayDegrees(frame.electricalAngle), 1), unit: "°" },
+      { label: "Sudut mekanis", tex: "\\varphi_m", value: decimal(displayDegrees(frame.mechanicalAngle), 1), unit: "°" },
       { label: "Waktu listrik", tex: "t", value: decimal(frame.elapsedMs, 2), unit: "ms" },
       ...phases.map(({ name }, index) => ({ label: `Arus fasa ${name.toUpperCase()}`, tex: `i_{${name}}`, value: decimal(frame.currents[index], 2), unit: "A" })),
       { label: "Diameter luar stator", tex: "D_o", value: String(fixtureMm.statorOuter), unit: "mm" },
@@ -386,7 +386,7 @@ export const eeStatorLab: CampusLab = {
   sourceRef: "ITB EP3001 Mesin-Mesin Listrik · Chapman, Electric Machinery Fundamentals ed. 5, bab 3 · UM Jobsheet 4 dan Modul Praktikum Mesin Listrik UPNVJ",
   title: "Medan Putar Stator Tiga Fasa",
   subtitle: "Urutan fasa, jumlah kutub, dan kecepatan sinkron",
-  prompt: "Hentikan animasi pada 90° listrik. Amati medan dari +z, lalu tukar urutan ABC menjadi ACB. Pada 50 Hz, bandingkan sudut mekanis dan kecepatan sinkron untuk 2 dan 4 kutub.",
+  prompt: "Sebelum memutar animasi, atur sudut listrik awal ke 90°. Amati medan dari +z, lalu tukar urutan ABC menjadi ACB. Pada 50 Hz, bandingkan sudut mekanis dan kecepatan sinkron untuk 2 dan 4 kutub.",
   modelNotes: "Arus puncak tiap fasa 2 A dan koefisien fundamental 0,05 T/A. Puncak medan total 0,15 T. Rotor mengikuti puncak medan pada kondisi sinkron. Celah radial sebenarnya 1 mm dan diperbesar pada gambar. Animasi diperlambat.",
   camera: { position: [3.55, 2.75, 5.85], target: [0, -0.15, 0.09], fov: 35 },
   defaults: statorDefaults,
@@ -398,9 +398,10 @@ export const eeStatorLab: CampusLab = {
       { value: 2, label: "2 kutub (3000 rpm pada 50 Hz)" }, { value: 4, label: "4 kutub (1500 rpm pada 50 Hz)" },
     ] },
     { id: "freqHz", kind: "slider", label: "Frekuensi", min: 25, max: 60, step: 5, unit: "Hz" },
+    { id: "phaseDeg", kind: "slider", label: "Sudut listrik awal", min: 0, max: 360, step: 15, unit: "°" },
     { id: "showPhaseVectors", kind: "toggle", label: "Medan tiap fasa" },
   ],
-  animation: { defaultPlaying: true, speedRadPerSec: Math.PI / 3, label: "Sudut listrik" },
+  animation: { defaultPlaying: false, speedRadPerSec: Math.PI / 3, label: "Sudut listrik" },
   legend: [
     ...phases.map(({ name, color }) => ({ label: `Fasa ${name.toUpperCase()}`, color })),
     { label: "Resultan (2 kutub)", color: resultantColor },
@@ -416,7 +417,7 @@ export const eeStatorLab: CampusLab = {
       { id: "equal", label: "Berbalik dari CCW ke CW. Keduanya 3000 rpm." },
     ],
     correctId: "reverse",
-    explanation: "Jika urutan berubah dari ABC ke ACB, sudut mekanis untuk 2 kutub berubah dari +90° menjadi −90°. Untuk 4 kutub sudutnya berubah dari +45° menjadi −45°. Rumus nₛ = 120f/p memberi 3000 rpm untuk 2 kutub dan 1500 rpm untuk 4 kutub.",
+    explanation: "Jika urutan berubah dari ABC ke ACB, bacaan sudut mekanis berubah dari 90° ke 270° untuk 2 kutub dan dari 45° ke 315° untuk 4 kutub. Pada ACB, medan berputar searah jarum jam. Rumus nₛ = 120f/p memberi 3000 rpm untuk 2 kutub dan 1500 rpm untuk 4 kutub.",
   },
   sample,
   buildBaselineSpec(state, phaseRad) {
@@ -444,8 +445,8 @@ export const eeStatorLab: CampusLab = {
       readouts: [
         { label: "Kecepatan sinkron", expression: String(frame.synchronousRpm), format: "integer", unit: "rpm" },
         { label: "Kerapatan fluks puncak", expression: String(PEAK_FIELD_T), digits: 2, unit: "T" },
-        { label: "Sudut listrik", expression: String(degrees(frame.psi)), digits: 1, unit: "°" },
-        { label: "Sudut mekanis", expression: String(degrees(frame.mechanicalAngle)), digits: 1, unit: "°" },
+        { label: "Sudut listrik", expression: String(displayDegrees(frame.electricalAngle)), digits: 1, unit: "°" },
+        { label: "Sudut mekanis", expression: String(displayDegrees(frame.mechanicalAngle)), digits: 1, unit: "°" },
         ...phases.map(({ name }, index) => ({ label: `Arus fasa ${name.toUpperCase()}`, expression: String(frame.currents[index]), digits: 2, unit: "A" })),
       ],
     };

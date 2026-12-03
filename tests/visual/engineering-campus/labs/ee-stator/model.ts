@@ -7,7 +7,7 @@ export const PEAK_FIELD_T = 0.15; // 3/2 × k_B × I_p
 export const PHASE_AXES = [0, TAU / 3, -TAU / 3] as const;
 
 export const fixtureMm = { statorOuter: 140, statorBore: 80, rotor: 78, stack: 75 };
-export const statorDefaults = { sequence: 1, poles: 2, freqHz: 50, showPhaseVectors: 1 };
+export const statorDefaults = { sequence: 1, poles: 2, freqHz: 50, phaseDeg: 0, showPhaseVectors: 1 };
 
 export type Sequence = 1 | -1;
 type PoleCount = 2 | 4;
@@ -20,15 +20,22 @@ export function radial(radius: number, angle: number, z = 0): Vec3 {
   return [radius * Math.cos(angle), radius * Math.sin(angle), z];
 }
 
+function wrapAngle(angle: number) {
+  const remainder = angle % TAU;
+  return remainder < 0 ? (remainder + TAU) % TAU : remainder || 0;
+}
+
 export function sampleStatorModel(state: Record<string, number>, phaseRad: number) {
   const sequence: Sequence = state.sequence === -1 ? -1 : 1;
   const poles: PoleCount = state.poles === 4 ? 4 : 2;
   const freqHz = Number.isFinite(state.freqHz) ? Math.min(60, Math.max(25, state.freqHz)) : statorDefaults.freqHz;
-  const psi = Number.isFinite(phaseRad) ? phaseRad : 0;
+  const phaseDeg = state.phaseDeg ?? statorDefaults.phaseDeg;
+  const psi = (Number.isFinite(phaseRad) ? phaseRad : 0) + (Number.isFinite(phaseDeg) ? phaseDeg * Math.PI / 180 : 0);
   const polePairs = poles / 2;
-  const mechanicalAngle = sequence * psi / polePairs;
+  const electricalAngle = wrapAngle(psi);
+  const mechanicalAngle = wrapAngle(sequence * psi / polePairs);
   return {
-    sequence, poles, freqHz, psi, polePairs, mechanicalAngle,
+    sequence, poles, freqHz, psi, polePairs, electricalAngle, mechanicalAngle,
     currents: phaseCurrents(psi, sequence),
     elapsedMs: psi / (TAU * freqHz) * 1000,
     synchronousRpm: 120 * freqHz / poles,
