@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import {
-  Box, ChevronDown, Columns2, FlaskConical, Focus, List, Moon, Orbit, Pause, Play, RotateCcw,
-  RotateCw, Sun, Tag,
+  Box, ChartLine, ChevronDown, Columns2, FlaskConical, Focus, Gauge, Image, List, Moon, Pause, Play,
+  RotateCcw, RotateCw, Sun, Tag,
 } from "lucide-react";
 import { buildSceneFrame, effectiveScenePlane } from "@/lib/assessment-ui-sdk/scene-3d-geometry";
 import { defaultSceneParameters, resolveScene } from "@/lib/assessment-ui-sdk/scene-3d-model";
@@ -19,10 +19,12 @@ import type { CampusTheme } from "./engine/primitives";
 import { campusLabs } from "./labs/registry";
 
 type LabState = Record<string, number>;
+type Overlays = { readouts: boolean; diagram: boolean; legend: boolean; labels: boolean };
 type DebugApp = {
   selectLab(id: string): boolean;
   setState(patch: LabState): void;
   setCompare(enabled: boolean): void;
+  setOverlays(patch: Partial<Overlays>): void;
   setRenderer(renderer: CampusRenderMode): void;
   orbitBy(yaw: number, pitch?: number): void;
   triggerContextLoss(lost: boolean): void;
@@ -56,6 +58,28 @@ const switcherLabels: Record<string, string> = {
 };
 const colorbarNumber = new Intl.NumberFormat("id-ID", { maximumSignificantDigits: 4 });
 const controlNumber = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 6 });
+const keyReadoutLabels: Record<string, readonly string[]> = {
+  "ms3104-torsion": ["Frekuensi sudut", "Sudut cakram 1", "Sudut probe", "Torsi poros"],
+  "ms3103-hx": ["Laju perpindahan kalor", "Suhu air keluar", "Suhu minyak keluar", "Fluks kalor pada irisan"],
+  "ms2203-sprinkler": ["Torsi penahan", "Daya poros penahan", "Kecepatan tangensial absolut", "Kecepatan pembalikan torsi"],
+  "ee-wr90": ["Keadaan mode", "Frekuensi cutoff", "Daya aksial rata-rata", "Panjang gelombang pandu"],
+  "ee-stator": ["Kecepatan sinkron", "Sudut mekanis", "Sudut listrik", "Kerapatan fluks puncak"],
+  "math-revolution": ["Volume eksak", "Volume Riemann", "Volume partisi aktif", "Galat absolut"],
+  "math-curl-div": ["Divergensi", "Curl sepanjang z", "Fluks total", "Sirkulasi"],
+  "math-double-integral": ["Volume eksak", "Jumlah titik tengah", "Elevasi probe", "Gradien"],
+  "phys-collision": ["Waktu", "Sudut hamburan", "Momentum awal", "Momentum akhir", "Selisih vektor momentum"],
+  "phys-doppler": ["Frekuensi depan", "Frekuensi belakang", "Panjang gelombang depan", "Laju sumber"],
+  "phys-gauss-dipole": ["Muatan di dalam bola", "Fluks menurut Gauss", "Fluks hasil integrasi"],
+};
+const detailReadoutLabels: Record<string, readonly string[]> = {
+  "ms3104-torsion": ["Rasio bentuk modus", "Simpul dari cakram 1"],
+  "ms3103-hx": ["Suhu air pada irisan", "Suhu minyak pada irisan"],
+  "ms2203-sprinkler": ["Laju relatif", "Laju nosel"],
+  "ee-wr90": ["Konstanta fase", "Selubung di probe"],
+  "ee-stator": ["Arus fasa A", "Arus fasa B", "Arus fasa C"],
+  "phys-collision": ["Impuls normal"],
+  "phys-doppler": ["Laju sumber", "Panjang gelombang belakang"],
+};
 
 function MathLabel({ tex }: { tex: string }) {
   return <span aria-label={tex} dangerouslySetInnerHTML={{ __html: renderLabelTex(tex) }} />;
@@ -89,8 +113,8 @@ function cameraOffset(camera: CampusCamera) {
   return [x - tx, y - ty, z - tz] as const;
 }
 
-function ProductionProjection({ lab, state, phase, camera }: {
-  lab: CampusLab; state: LabState; phase: number; camera: CampusCamera;
+function ProductionProjection({ lab, state, phase, camera, showLabels }: {
+  lab: CampusLab; state: LabState; phase: number; camera: CampusCamera; showLabels: boolean;
 }) {
   const frame = useMemo(() => {
     const spec = lab.buildBaselineSpec(state, phase);
@@ -144,7 +168,7 @@ function ProductionProjection({ lab, state, phase, camera }: {
         <g>{scene.grid.map(draw)}</g>
         <g>{scene.drawing.map(draw)}</g>
       </g>
-      {scene.labels.map((label, index) => label.axis ? (
+      {showLabels && scene.labels.map((label, index) => label.axis ? (
         <text key={index} x={SCENE_WIDTH - label.x} y={label.y} fill={scenePaint(label.paint)} stroke="var(--background)"
           strokeWidth={3} paintOrder="stroke" textAnchor="middle" fontSize={15} fontWeight={600}>
           {label.label}
@@ -203,6 +227,7 @@ function Control({ control, value, disabled, update }: {
         <select id={id} value={value} disabled={disabled} onChange={event => update(Number(event.currentTarget.value))}>
           {control.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
+        <span className="selected-option" aria-hidden="true">{control.options.find(option => option.value === value)?.label}</span>
         <ChevronDown aria-hidden="true" />
       </div>
     </div>
@@ -216,8 +241,8 @@ function Control({ control, value, disabled, update }: {
   );
 }
 
-function WorkPanel({ lab, state, data, update }: {
-  lab: CampusLab; state: LabState; data: CampusSceneData; update: (patch: LabState) => void;
+function ControlDock({ lab, state, update }: {
+  lab: CampusLab; state: LabState; update: (patch: LabState) => void;
 }) {
   const toggles = lab.controls.filter(control => control.kind === "toggle");
   const renderControl = (control: LabControl) => (
@@ -230,35 +255,61 @@ function WorkPanel({ lab, state, data, update }: {
       update={value => update({ [control.id]: value })} />
   );
   return (
-    <aside className="work-panel" aria-label="Kontrol dan pembacaan">
-      <section aria-labelledby="controls-title">
-        <h2 id="controls-title"><Orbit aria-hidden="true" /> Parameter</h2>
-        <div className="controls">
-          {lab.controls.filter(control => control.kind !== "toggle").map(renderControl)}
-          {toggles.length > 0 && <div className="toggle-chips">{toggles.map(renderControl)}</div>}
-        </div>
-      </section>
-      <section aria-labelledby="readouts-title">
+    <div className="controls" role="group" aria-label="Parameter model">
+      {lab.controls.filter(control => control.kind !== "toggle").map(renderControl)}
+      {toggles.length > 0 && <div className="toggle-chips">{toggles.map(renderControl)}</div>}
+    </div>
+  );
+}
+
+function ReadoutHud({ labId, state, readouts }: { labId: string; state: LabState; readouts: CampusSceneData["readouts"] }) {
+  const [expanded, setExpanded] = useState(false);
+  const byLabel = new Map(readouts.map(readout => [readout.label, readout]));
+  const keyLabels = (keyReadoutLabels[labId] ?? []).map(label => {
+    if (labId === "ms3104-torsion" && !byLabel.has(label) && byLabel.has(`${label} tetap`)) return `${label} tetap`;
+    if (label === "Panjang gelombang pandu" && !byLabel.get(label)?.unit) return "Konstanta peluruhan";
+    if (labId === "phys-doppler" && label === "Laju sumber" && state.mach > 1) return "Setengah sudut Mach";
+    return label;
+  });
+  const detailLabels = (detailReadoutLabels[labId] ?? []).filter(label => !keyLabels.includes(label) && byLabel.has(label));
+  const visibleLabels = expanded ? [...keyLabels, ...detailLabels] : keyLabels;
+
+  return (
+    <section id="readouts-hud" aria-labelledby="readouts-title">
+      <div className="hud-heading">
         <h2 id="readouts-title">Pembacaan</h2>
-        <dl id="readouts" className="readouts">
-          {data.readouts.map(readout => (
-            <div className="readout" key={readout.label} data-label={readout.label} data-tex={readout.tex} data-emphasis={readout.emphasis}>
+        {detailLabels.length > 0 && <button type="button" className="hud-more" aria-expanded={expanded} aria-controls="readouts"
+          onClick={() => setExpanded(current => !current)}>{expanded ? "Ringkas" : "Lainnya"}</button>}
+      </div>
+      <dl id="readouts" className="readouts" tabIndex={expanded ? 0 : undefined}>
+        {visibleLabels.map(label => {
+          const readout = byLabel.get(label);
+          if (!readout) return null;
+          return (
+            <div className="readout" key={label} data-label={label} data-tex={readout.tex} data-emphasis={readout.emphasis}>
               <dt>
-                <ScientificText value={readout.label} />
+                <ScientificText value={label} />
                 {readout.tex && <span className="readout-symbol"><MathLabel tex={readout.tex} /></span>}
               </dt>
               <dd><span data-value>{readout.value}</span>{readout.unit && <span className="readout-unit"> {readout.unit}</span>}</dd>
             </div>
-          ))}
-        </dl>
-      </section>
-      <figure className="linked-diagram">
-        <h2>{data.linked2d.title}</h2>
-        <div id="linked-2d" className="linked-figure" role="img" aria-label={data.linked2d.ariaLabel}
-          dangerouslySetInnerHTML={{ __html: data.linked2d.svg }} />
-        {data.linked2d.caption && <figcaption><ScientificText value={data.linked2d.caption} /></figcaption>}
-      </figure>
-    </aside>
+          );
+        })}
+      </dl>
+    </section>
+  );
+}
+
+function LinkedDiagram({ diagram }: { diagram: CampusSceneData["linked2d"] }) {
+  return (
+    <figure className="linked-diagram">
+      <figcaption>
+        <h2>{diagram.title}</h2>
+        {diagram.caption && <p><ScientificText value={diagram.caption} /></p>}
+      </figcaption>
+      <div id="linked-2d" className="linked-figure" role="img" aria-label={diagram.ariaLabel}
+        dangerouslySetInnerHTML={{ __html: diagram.svg }} />
+    </figure>
   );
 }
 
@@ -319,13 +370,14 @@ function withRendererPreference<T>(useWebGL: boolean, action: () => T): T {
 }
 
 function LabWorkspace({
-  lab, compare, theme, useWebGL, changeRenderer, showLegend, showLabels, toggleLegend, toggleLabels, attachDebug,
+  lab, compare, theme, useWebGL, changeRenderer, overlays, toggleOverlay, attachDebug,
 }: {
   lab: CampusLab; compare: boolean; theme: CampusTheme; useWebGL: boolean;
   changeRenderer: (next: CampusRenderMode) => void;
-  showLegend: boolean; showLabels: boolean; toggleLegend: () => void; toggleLabels: () => void;
+  overlays: Overlays; toggleOverlay: (key: keyof Overlays) => void;
   attachDebug: (actions: Pick<DebugApp, "setState" | "orbitBy" | "getMode" | "getStats" | "getCameraState">) => void;
 }) {
+  const { readouts: showReadouts, diagram: showDiagram, legend: showLegend, labels: showLabels } = overlays;
   const [state, setState] = useState(() => ({ ...lab.defaults }));
   const [phaseRad, setPhaseRad] = useState(0);
   const [playing, setPlaying] = useState(() => Boolean(lab.animation?.defaultPlaying && !prefersReducedMotion.matches));
@@ -449,6 +501,8 @@ function LabWorkspace({
     else changeRenderer("webgl");
   }
 
+  const rendererLabel = mode === "webgl" ? "Gunakan SVG" : "Aktifkan WebGL";
+
   useLayoutEffect(() => {
     attachDebug({
       setState: update, orbitBy,
@@ -469,64 +523,71 @@ function LabWorkspace({
         <h1><ScientificText value={lab.title} /></h1>
         {lab.subtitle && <p><ScientificText value={lab.subtitle} /></p>}
       </header>
-      <div className="workspace">
-        <section className="viewer" aria-label="Visualisasi 3D">
-          <div className="toolbar">
-            <div className="transport">
-              {lab.animation && (
-                <IconButton label={playing ? "Jeda animasi" : "Putar animasi"} onClick={() => setPlaying(current => !current)}>
-                  {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-                </IconButton>
-              )}
-              <IconButton label="Orbit kiri" onClick={() => orbitBy(-0.24)}><RotateCcw aria-hidden="true" /></IconButton>
-              <IconButton label="Orbit kanan" onClick={() => orbitBy(0.24)}><RotateCw aria-hidden="true" /></IconButton>
-              <IconButton label="Atur ulang tampilan" onClick={reset}><Focus aria-hidden="true" /></IconButton>
-              <IconButton id="legend-toggle" label={showLegend ? "Sembunyikan legenda" : "Tampilkan legenda"}
-                pressed={showLegend} onClick={toggleLegend}><List aria-hidden="true" /></IconButton>
-              <IconButton id="labels-toggle" label={showLabels ? "Sembunyikan label 3D" : "Tampilkan label 3D"}
-                pressed={showLabels} onClick={toggleLabels}><Tag aria-hidden="true" /></IconButton>
-            </div>
-            <div className="renderer-actions">
-              <span className="mode" id="renderer-mode" data-mode={mode} role="status">
-                <span aria-hidden="true" />{mode === "webgl" ? "WebGL2 PBR" : "SVG Fallback"}
-              </span>
-              <button type="button" className="button renderer-button" id="renderer-toggle" onClick={toggleRenderer}>
-                {mode === "webgl" ? "Gunakan SVG" : "Aktifkan WebGL"}
-              </button>
-            </div>
-          </div>
-          <div className="stages" data-compare={compare}>
-            {compare && (
-              <section className="stage-panel baseline" aria-labelledby="phase-one">
-                <h2 id="phase-one">Phase 1 <span>SVG produksi</span></h2>
-                <div className="viewport">
-                  <ProductionProjection lab={lab} state={state} phase={phaseRad} camera={productionCamera} />
-                </div>
-              </section>
+      <section className="stage-panel" aria-label="Visualisasi 3D">
+        <div className="toolbar">
+          <div className="transport">
+            {lab.animation && (
+              <IconButton label={playing ? "Jeda animasi" : "Putar animasi"} onClick={() => setPlaying(current => !current)}>
+                {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+              </IconButton>
             )}
-            <div className="stage-panel upgrade">
-              {compare && <h2 id="phase-two">Phase 2 <span>{mode === "webgl" ? "Three.js PBR" : "SVG Fallback"}</span></h2>}
+            <IconButton label="Orbit kiri" onClick={() => orbitBy(-0.24)}><RotateCcw aria-hidden="true" /></IconButton>
+            <IconButton label="Orbit kanan" onClick={() => orbitBy(0.24)}><RotateCw aria-hidden="true" /></IconButton>
+            <IconButton label="Atur ulang tampilan" onClick={reset}><Focus aria-hidden="true" /></IconButton>
+            <span className="toolbar-divider" aria-hidden="true" />
+            <IconButton id="readouts-toggle" label={showReadouts ? "Sembunyikan pembacaan" : "Tampilkan pembacaan"}
+              pressed={showReadouts} onClick={() => toggleOverlay("readouts")}><Gauge aria-hidden="true" /></IconButton>
+            <IconButton id="diagram-toggle" label={showDiagram ? "Sembunyikan grafik 2D" : "Tampilkan grafik 2D"}
+              pressed={showDiagram} onClick={() => toggleOverlay("diagram")}><ChartLine aria-hidden="true" /></IconButton>
+            <IconButton id="legend-toggle" label={showLegend ? "Sembunyikan legenda" : "Tampilkan legenda"}
+              pressed={showLegend} onClick={() => toggleOverlay("legend")}><List aria-hidden="true" /></IconButton>
+            <IconButton id="labels-toggle" label={showLabels ? "Sembunyikan label 3D" : "Tampilkan label 3D"}
+              pressed={showLabels} onClick={() => toggleOverlay("labels")}><Tag aria-hidden="true" /></IconButton>
+          </div>
+          <div className="renderer-actions">
+            <span className="mode" id="renderer-mode" data-mode={mode} role="status">
+              <span aria-hidden="true" />{mode === "webgl" ? "WebGL2 PBR" : "SVG"}
+            </span>
+            <button type="button" className="button renderer-button" id="renderer-toggle" onClick={toggleRenderer}
+              aria-label={rendererLabel} title={rendererLabel}>
+              {mode === "webgl" ? <Image aria-hidden="true" /> : <Box aria-hidden="true" />}
+              <span>{rendererLabel}</span>
+            </button>
+          </div>
+        </div>
+        <div className="stages" data-compare={compare}>
+          {compare && (
+            <section className="baseline" aria-labelledby="phase-one">
+              <h2 className="comparison-heading" id="phase-one">Phase 1 <span>SVG produksi</span></h2>
               <div className="viewport">
-                <div id="stage" ref={stage} tabIndex={0} role="group" aria-label={`Model 3D, ${lab.title}`}
-                  aria-describedby="orbit-help" data-hide-labels={!showLabels || undefined} onKeyDown={orbitOnKey} />
-                {showLegend && data.colorbar && <Colorbar bar={data.colorbar} />}
+                <ProductionProjection lab={lab} state={state} phase={phaseRad} camera={productionCamera} showLabels={showLabels} />
               </div>
+            </section>
+          )}
+          <div className="upgrade">
+            {compare && <h2 className="comparison-heading" id="phase-two">Phase 2 <span>{mode === "webgl" ? "Three.js PBR" : "SVG Fallback"}</span></h2>}
+            <div className="viewport">
+              <div id="stage" ref={stage} tabIndex={0} role="group" aria-label={`Model 3D, ${lab.title}`}
+                aria-describedby="orbit-help" data-hide-labels={!showLabels || undefined} onKeyDown={orbitOnKey} />
+              {showLegend && data.colorbar && <Colorbar bar={data.colorbar} />}
+              {showReadouts && <ReadoutHud labId={lab.id} state={state} readouts={data.readouts} />}
             </div>
           </div>
-          <p className="sr-only" id="orbit-help">Gunakan tombol panah untuk mengorbit model 3D.</p>
-          {showLegend && lab.legend.length > 0 && (
-            <ul className="legend" aria-label="Legenda">
-              {lab.legend.map(item => (
-                <li key={item.label}><span style={{ backgroundColor: item.color }} aria-hidden="true" />
-                  <ScientificText value={item.label} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-        <WorkPanel lab={lab} state={state} data={data} update={update} />
-        <Challenge lab={lab} />
-      </div>
+        </div>
+        <ControlDock lab={lab} state={state} update={update} />
+        {showLegend && lab.legend.length > 0 && (
+          <ul className="legend" aria-label="Legenda">
+            {lab.legend.map(item => (
+              <li key={item.label}><span style={{ backgroundColor: item.color }} aria-hidden="true" />
+                <ScientificText value={item.label} />
+              </li>
+            ))}
+          </ul>
+        )}
+        {showDiagram && <LinkedDiagram diagram={data.linked2d} />}
+        <p className="sr-only" id="orbit-help">Gunakan tombol panah untuk mengorbit model 3D.</p>
+      </section>
+      <Challenge lab={lab} />
     </main>
   );
 }
@@ -536,8 +597,7 @@ function App() {
   const [theme, setTheme] = useState<CampusTheme>(() => prefersDark.matches ? "dark" : "light");
   const [compare, setCompare] = useState(new URLSearchParams(window.location.search).get("compare") === "1");
   const [useWebGL, setUseWebGL] = useState(!initialSvg);
-  const [showLegend, setShowLegend] = useState(true);
-  const [showLabels, setShowLabels] = useState(true);
+  const [overlays, setOverlays] = useState<Overlays>({ readouts: false, diagram: false, legend: true, labels: true });
   const debug = useRef<Pick<DebugApp, "setState" | "orbitBy" | "getMode" | "getStats" | "getCameraState"> | null>(null);
 
   function selectLab(id: string) {
@@ -560,6 +620,7 @@ function App() {
       selectLab: id => flushSync(() => selectLab(id)),
       setState: patch => flushSync(() => debug.current?.setState(patch)),
       setCompare: enabled => flushSync(() => setCompare(enabled)),
+      setOverlays: patch => flushSync(() => setOverlays(current => ({ ...current, ...patch }))),
       setRenderer: renderer => flushSync(() => changeRenderer(renderer)),
       orbitBy: (yaw, pitch) => flushSync(() => debug.current?.orbitBy(yaw, pitch)),
       getMode: () => debug.current?.getMode() ?? "svg",
@@ -605,9 +666,8 @@ function App() {
           </div>
         </div>
       </header>
-      <LabWorkspace key={lab.id} {...{ lab, compare, theme, useWebGL, changeRenderer, showLegend, showLabels }}
-        toggleLegend={() => setShowLegend(current => !current)}
-        toggleLabels={() => setShowLabels(current => !current)}
+      <LabWorkspace key={lab.id} {...{ lab, compare, theme, useWebGL, changeRenderer, overlays }}
+        toggleOverlay={key => setOverlays(current => ({ ...current, [key]: !current[key] }))}
         attachDebug={actions => { debug.current = actions; }} />
     </>
   );

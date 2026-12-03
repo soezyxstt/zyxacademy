@@ -22,11 +22,6 @@ const labs = labGroups.flatMap(({ ids }) => ids);
 const comparisonLabs = new Set([
   "ms3104-torsion", "ms3103-hx", "ee-wr90", "math-revolution", "phys-collision", "phys-doppler",
 ]);
-const mobileCaptures = new Set([
-  "ms3104-torsion", "ms2203-sprinkler", "ee-stator",
-  "math-revolution", "math-curl-div", "math-double-integral",
-  "phys-collision", "phys-doppler", "phys-gauss-dipole",
-]);
 const staticLabs = new Set(["math-revolution", "math-double-integral", "phys-gauss-dipole"]);
 const httpRequests: string[] = [];
 const pageErrors: string[] = [];
@@ -119,14 +114,81 @@ async function assertLayout(page: Page, width: number, theme: "light" | "dark", 
     width: document.documentElement.clientWidth,
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     theme: document.documentElement.dataset.theme,
+    toolbarHeight: document.querySelector(".toolbar")!.getBoundingClientRect().height,
+    docked: document.querySelector(".stage-panel .stages + .controls") !== null,
   }));
-  assert.deepEqual(dimensions, { width, overflow: 0, theme });
-  assert.ok(await page.locator("#linked-2d svg").first().isVisible(), "The linked SVG is visible");
-  assert.ok(await page.locator("#readouts .katex").first().isVisible(), "KaTeX readouts are visible");
+  assert.deepEqual(dimensions, { width, overflow: 0, theme, toolbarHeight: 43, docked: true });
+  await assertDefaultOverlays(page);
   if (!staticLabs.has(id)) {
     assert.ok(await page.getByRole("button", { name: "Putar animasi" }).isVisible(), "Reduced motion starts paused");
   }
   assert.equal(await page.locator("canvas").count(), 1);
+}
+
+async function assertDefaultOverlays(page: Page) {
+  assert.equal(await page.locator("#readouts-hud").count(), 0);
+  assert.equal(await page.locator("#linked-2d").count(), 0);
+  assert.equal(await page.locator("#readouts-toggle").getAttribute("aria-pressed"), "false");
+  assert.equal(await page.locator("#diagram-toggle").getAttribute("aria-pressed"), "false");
+  assert.equal(await page.locator("#legend-toggle").getAttribute("aria-pressed"), "true");
+  assert.equal(await page.locator("#labels-toggle").getAttribute("aria-pressed"), "true");
+}
+
+async function assertHud(page: Page, id: string) {
+  const hud = page.locator(".viewport > #readouts-hud");
+  const [box, viewport] = await Promise.all([hud.boundingBox(), page.locator(".upgrade .viewport").boundingBox()]);
+  assert.ok(box && viewport && box.x > viewport.x && box.y > viewport.y
+    && box.x + box.width < viewport.x + viewport.width && box.y + box.height < viewport.y + viewport.height,
+  `${id}: HUD fits strictly inside the viewport`);
+  const expectedRows = id === "phys-gauss-dipole" ? 3 : id === "phys-collision" ? 5 : 4;
+  assert.equal(await hud.locator("[data-label]").count(), expectedRows, `${id}: compact readout count`);
+  assert.ok(await hud.locator(".katex").first().isVisible());
+  assert.equal(await hud.locator("#readouts").evaluate(list => list.scrollHeight - list.clientHeight), 0,
+    `${id}: compact readouts fit without scrolling`);
+}
+
+async function verifyOverlayStates(page: Page, id: "ms3103-hx" | "ms3104-torsion", touch = false) {
+  const readouts = page.getByRole("button", { name: "Tampilkan pembacaan", pressed: false });
+  const diagram = page.getByRole("button", { name: "Tampilkan grafik 2D", pressed: false });
+  const card = page.locator(".stage-panel");
+  const compactHeight = (await card.boundingBox())!.height;
+  if (touch) await readouts.tap();
+  else await readouts.click();
+  await assertHud(page, id);
+  assert.equal((await card.boundingBox())!.height, compactHeight, "The HUD does not change the card height");
+  assert.ok(await page.getByRole("button", { name: "Sembunyikan pembacaan", pressed: true }).isVisible());
+  assert.ok(await page.locator(".upgrade .viewport").evaluate(viewport => {
+    const box = viewport.getBoundingClientRect();
+    return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.matches("#stage canvas");
+  }), "The center of the stage remains interactive with the HUD open");
+  await capture(page, `overlay-states/${touch ? "mobile" : "desktop"}-hud-readouts.png`);
+
+  const more = page.getByRole("button", { name: "Lainnya", expanded: false });
+  await more.press("Enter");
+  assert.ok(await page.locator("#readouts [data-label]").count() > 4);
+  await page.getByRole("button", { name: "Ringkas", expanded: true }).press("Enter");
+  await assertHud(page, id);
+
+  await diagram.click();
+  assert.ok(await page.locator("#linked-2d svg").isVisible());
+  assert.ok((await card.boundingBox())!.height > compactHeight);
+  await page.getByRole("button", { name: "Sembunyikan grafik 2D", pressed: true }).click();
+  assert.equal(await page.locator("#linked-2d").count(), 0);
+  assert.equal((await card.boundingBox())!.height, compactHeight, "Closing the drawer restores the compact card height");
+
+  await diagram.click();
+  await page.locator("#legend-toggle").click();
+  await page.locator("#labels-toggle").click();
+  await selectLab(page, "ee-stator");
+  await assertHud(page, "ee-stator");
+  assert.ok(await page.locator("#linked-2d svg").isVisible());
+  assert.equal(await page.locator(".legend").count(), 0);
+  assert.equal(await page.locator("#stage").getAttribute("data-hide-labels"), "true");
+  assert.equal(await page.locator('#readouts [data-label="Diameter luar stator"], #readouts [data-label="Panjang inti"]').count(), 0);
+  await page.evaluate(() => window.__CAMPUS_APP__!.setOverlays({ readouts: false, diagram: false, legend: true, labels: true }));
+  await assertDefaultOverlays(page);
+  await selectLab(page, id);
+  await mode(page, "webgl");
 }
 
 async function verifyViewerToggles(page: Page, touch = false) {
@@ -184,10 +246,22 @@ async function verifyToggleChips(page: Page) {
 
 async function capture(page: Page, name: string) {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  const fullPage = !/^(desktop|mobile|compare)-/.test(name);
+  const fullPage = !/^(?:(?:desktop|mobile|compare)-|overlay-states\/)/.test(name);
   if (!fullPage) await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: `${evidence}/${name}`, fullPage });
   screenshots.push(name);
+}
+
+async function assertComparisonSplit(page: Page) {
+  const [baseline, upgrade] = await Promise.all([
+    page.locator(".baseline .viewport").boundingBox(),
+    page.locator(".upgrade .viewport").boundingBox(),
+  ]);
+  assert.ok(baseline && upgrade);
+  assert.equal(upgrade.y, baseline.y);
+  assert.equal(upgrade.height, baseline.height);
+  near(upgrade.width, baseline.width, 1, "Comparison divides the viewport evenly");
+  near(upgrade.x, baseline.x + baseline.width, 1, "Comparison views sit side by side");
 }
 
 async function verifyComparisonCamera(page: Page, id: string) {
@@ -256,8 +330,14 @@ async function measureLabelOverlap(page: Page) {
 }
 
 async function verifyPhysics(page: Page) {
-  await selectLab(page, "ms3104-torsion");
-  await mode(page, "webgl");
+  const selectPhysicsLab = async (id: string) => {
+    await selectLab(page, id);
+    await mode(page, "webgl");
+    await assertHud(page, id);
+  };
+  await page.locator("#readouts-toggle").click();
+  await selectPhysicsLab("ms3104-torsion");
+  await page.locator("#diagram-toggle").click();
   const omega2 = number(await readout(page, "Frekuensi sudut"));
   near(omega2, Math.sqrt(6), 0.01, "Elastic natural frequency");
   assert.equal(await unit(page, "Frekuensi sudut"), "rad/s");
@@ -277,9 +357,11 @@ async function verifyPhysics(page: Page) {
   const twistAtNode = number(await readout(page, "Sudut probe"));
   near(twistAtNode, 0, 0.01, "Twist at the shaft node");
   assert.notEqual(await page.locator("#linked-2d").innerHTML(), diagramAway);
+  await page.locator("#diagram-toggle").click();
+  await page.locator("#control-mode").selectOption("0");
+  assert.equal(await readNumber(page, "Sudut probe tetap"), await readNumber(page, "Sudut cakram 1 tetap"));
 
-  await selectLab(page, "ms3103-hx");
-  await mode(page, "webgl");
+  await selectPhysicsLab("ms3103-hx");
   const temperatures = async () => ({
     water: number(await readout(page, "Suhu air keluar")),
     oil: number(await readout(page, "Suhu minyak keluar")),
@@ -293,8 +375,7 @@ async function verifyPhysics(page: Page) {
   const parallel = await temperatures();
   assert.ok(parallel.water < parallel.oil, "Parallel flow reverses the outlet ordering");
 
-  await selectLab(page, "ms2203-sprinkler");
-  await mode(page, "webgl");
+  await selectPhysicsLab("ms2203-sprinkler");
   const torque = async () => number(await readout(page, "Torsi penahan"));
   await slide(page, "omega", 15);
   const holdingAt15 = await torque();
@@ -304,20 +385,21 @@ async function verifyPhysics(page: Page) {
   const holdingAt250 = await torque();
   assert.ok(holdingAt250 > 0, "Holding torque is positive at 250 rad/s");
 
-  await selectLab(page, "ee-wr90");
-  await mode(page, "webgl");
+  await selectPhysicsLab("ee-wr90");
   await page.locator("#control-mode").selectOption("1");
   await slide(page, "freqGhz", 10);
   const powerAt10 = number(await readout(page, "Daya aksial rata-rata"));
   near(powerAt10, 1.16, 0.01, "TE10 axial power at 10 GHz");
   assert.equal(await unit(page, "Daya aksial rata-rata"), "mW");
+  assert.equal(await unit(page, "Panjang gelombang pandu"), "mm");
   await slide(page, "freqGhz", 5.5);
   const powerAt5_5 = number(await readout(page, "Daya aksial rata-rata"));
   assert.equal(powerAt5_5, 0);
   assert.equal(await readout(page, "Keadaan mode"), "Evanesen");
+  assert.equal(await unit(page, "Konstanta peluruhan"), "m⁻¹");
+  assert.equal(await page.locator('[data-label="Panjang gelombang pandu"]').count(), 0);
 
-  await selectLab(page, "ee-stator");
-  await mode(page, "webgl");
+  await selectPhysicsLab("ee-stator");
   await slide(page, "freqHz", 50);
   await page.locator("#control-poles").selectOption("2");
   const rpm2 = number(await readout(page, "Kecepatan sinkron"));
@@ -326,13 +408,14 @@ async function verifyPhysics(page: Page) {
   await page.locator("#control-poles").selectOption("4");
   const rpm4 = number(await readout(page, "Kecepatan sinkron"));
   assert.equal(rpm4, 1500);
+  await page.locator("#diagram-toggle").click();
   await page.locator("#control-sequence").selectOption("1");
   assert.match(await page.locator("#linked-2d").getAttribute("aria-label") ?? "", /ABC, berlawanan arah jarum jam/);
   await page.locator("#control-sequence").selectOption("-1");
   assert.match(await page.locator("#linked-2d").getAttribute("aria-label") ?? "", /ACB, searah jarum jam/);
 
-  await selectLab(page, "math-revolution");
-  await mode(page, "webgl");
+  await page.locator("#diagram-toggle").click();
+  await selectPhysicsLab("math-revolution");
   await page.locator("#control-method").selectOption("1");
   const washerVolume = await readNumber(page, "Volume eksak");
   near(washerVolume, 8 * Math.PI / 3, 0.0001, "Exact washer volume");
@@ -345,8 +428,7 @@ async function verifyPhysics(page: Page) {
   assert.equal(await page.locator("#control-activeSlice").inputValue(), "4");
   assert.match(await page.locator('[data-label="Volume partisi aktif"]').getAttribute("data-tex") ?? "", /_\{4\}$/);
 
-  await selectLab(page, "math-curl-div");
-  await mode(page, "webgl");
+  await selectPhysicsLab("math-curl-div");
   await page.locator("#control-fieldType").selectOption("1");
   assert.equal(await page.locator("#control-alpha").inputValue(), "1");
   assert.equal(await page.locator("#control-beta").inputValue(), "0");
@@ -367,8 +449,7 @@ async function verifyPhysics(page: Page) {
   near(shearNegative, -1.2, 0.001, "Shear curl at x = -0.6");
   assert.equal(await readNumber(page, "Fluks total"), 0);
 
-  await selectLab(page, "math-double-integral");
-  await mode(page, "webgl");
+  await selectPhysicsLab("math-double-integral");
   await slide(page, "gridN", 6);
   const paraboloidVolume = await readNumber(page, "Volume eksak");
   assert.equal(paraboloidVolume, 48);
@@ -379,8 +460,7 @@ async function verifyPhysics(page: Page) {
   assert.equal(saddleVolume, 32);
   assert.equal(await readNumber(page, "Jumlah titik tengah"), 32);
 
-  await selectLab(page, "phys-collision");
-  await mode(page, "webgl");
+  await selectPhysicsLab("phys-collision");
   await page.locator("#stage").evaluate(stage => stage.scrollIntoView({ block: "center" }));
   await page.getByRole("button", { name: "Putar animasi" }).click();
   await page.waitForFunction(() => Number((document.querySelector('[data-label="Waktu"] [data-value]')?.textContent ?? "").replace(",", ".")) !== 1.35);
@@ -398,8 +478,7 @@ async function verifyPhysics(page: Page) {
   assert.equal(momentum, await readNumber(page, "Momentum awal"));
   assert.equal(await readNumber(page, "Selisih vektor momentum"), 0);
 
-  await selectLab(page, "phys-doppler");
-  await mode(page, "webgl");
+  await selectPhysicsLab("phys-doppler");
   await slide(page, "mach", 0.25);
   await slide(page, "mach", 0.5);
   const dopplerFront = await readNumber(page, "Frekuensi depan");
@@ -408,10 +487,10 @@ async function verifyPhysics(page: Page) {
   near(dopplerRear, 293.3, 0.05, "Receding Doppler frequency");
   await slide(page, "mach", 1.4);
   const machAngle = await readNumber(page, "Setengah sudut Mach");
+  assert.equal(await page.locator('[data-label="Laju sumber"]').count(), 0);
   near(machAngle, 45.58, 0.01, "Mach cone half-angle");
 
-  await selectLab(page, "phys-gauss-dipole");
-  await mode(page, "webgl");
+  await selectPhysicsLab("phys-gauss-dipole");
   const singleChargeFlux = await readNumber(page, "Fluks menurut Gauss");
   near(singleChargeFlux, 225.88, 0.01, "Flux enclosing only the positive charge");
   await slide(page, "gaussX", 0);
@@ -420,6 +499,8 @@ async function verifyPhysics(page: Page) {
   assert.equal(dipoleFlux, 0);
   near(await readNumber(page, "Fluks hasil integrasi"), 0, 0.01, "Integrated flux enclosing the dipole");
 
+  await page.locator("#readouts-toggle").click();
+  await assertDefaultOverlays(page);
   return {
     omega2, twistAway, twistAtNode, counterflow, parallel, holdingAt15, holdingAt250, powerAt10, powerAt5_5, rpm2, rpm4,
     washerVolume, diskVolume, shearPositive, shearNegative, paraboloidVolume, saddleVolume, collisionAngle, momentum,
@@ -429,6 +510,7 @@ async function verifyPhysics(page: Page) {
 
 async function verifyContinuousPhase(page: Page) {
   await selectLab(page, "ee-stator");
+  await page.locator("#readouts-toggle").click();
   await page.getByRole("button", { name: "Gunakan SVG" }).click();
   await mode(page, "svg");
   await page.locator("#control-poles").selectOption("4");
@@ -449,6 +531,8 @@ async function verifyContinuousPhase(page: Page) {
   assert.equal(await readNumber(page, "Sudut mekanis"), 0);
   await page.getByRole("button", { name: "Aktifkan WebGL" }).click();
   await mode(page, "webgl");
+  await page.locator("#readouts-toggle").click();
+  await assertDefaultOverlays(page);
   return mechanicalAngleAfterElectricalTurn;
 }
 
@@ -505,6 +589,7 @@ try {
   await lazy.goto(file + "?initial=svg");
   await mode(lazy, "svg");
   await visibleSvg(lazy);
+  await assertDefaultOverlays(lazy);
   await nextPaint(lazy);
   assert.equal(await lazy.locator("canvas").count(), 0);
   assert.equal(await contextCount(lazy), 0);
@@ -538,7 +623,10 @@ try {
     labStats[id] = await stats(page);
     assert.ok(labStats[id].drawCalls > 0 && labStats[id].triangles > 0, `${id} draws WebGL meshes`);
     await capture(page, `desktop-${id}-light.png`);
-    if (id === "ms3103-hx") await verifyViewerToggles(page);
+    if (id === "ms3103-hx") {
+      await verifyViewerToggles(page);
+      await verifyOverlayStates(page, id);
+    }
 
     if (comparisonLabs.has(id)) {
       await page.locator("#compare-toggle").click();
@@ -546,6 +634,7 @@ try {
       assert.ok(await page.locator(".production-svg polygon, .production-svg polyline, .production-svg circle").count() > 0);
       await visibleCanvas(page);
       await assertLayout(page, desktop.width, "light", id);
+      await assertComparisonSplit(page);
       await capture(page, `compare-${id}-1536.png`);
       await verifyComparisonCamera(page, id);
       comparisonCameraChecks.push(id);
@@ -616,6 +705,7 @@ try {
   await capture(page, "challenge-ms3104-torsion.png");
   await page.locator("#stage").evaluate(stage => stage.scrollIntoView({ block: "center" }));
   await nextPaint(page);
+  await page.locator("#readouts-toggle").click();
   const restingAngle = await readout(page, "Sudut cakram 1");
   await page.getByRole("button", { name: "Putar animasi" }).click();
   await page.waitForFunction(angle => (
@@ -623,6 +713,8 @@ try {
   ), restingAngle);
   await page.getByRole("button", { name: "Jeda animasi" }).click();
   assert.ok(await page.getByRole("button", { name: "Putar animasi" }).isVisible());
+  await page.locator("#readouts-toggle").click();
+  await assertDefaultOverlays(page);
   await page.close();
 
   const phone = await openPage(mobile, "dark");
@@ -637,7 +729,8 @@ try {
     const labels = await measureLabelOverlap(phone);
     assert.equal(labels.overlappingPairs, 0, `${id} labels do not overlap at 380 px`);
     if (id === "ms2203-sprinkler") sprinklerLabels = labels;
-    if (mobileCaptures.has(id)) await capture(phone, `mobile-${id}-dark.png`);
+    await capture(phone, `mobile-${id}-dark.png`);
+    if (id === "ms3104-torsion") await verifyOverlayStates(phone, id, true);
     if (id === "math-curl-div") await verifyViewerToggles(phone, true);
     if (id === "phys-doppler") await verifyToggleChips(phone);
   }
@@ -649,14 +742,17 @@ try {
     await assertLayout(phone, mobile.width, "light", id);
   }
   await phone.getByRole("button", { name: "Gunakan tema gelap" }).tap();
+  await selectLab(phone, "ms3104-torsion");
+  await mode(phone, "webgl");
+  for (const width of [596, 597, 676, 677]) {
+    await phone.setViewportSize({ width, height: mobile.height });
+    await assertLayout(phone, width, "dark", "ms3104-torsion");
+  }
+  await phone.setViewportSize(mobile);
   await selectLab(phone, "ee-wr90");
   await mode(phone, "webgl");
   await phone.getByRole("button", { name: "Bandingkan SVG" }).tap();
-  const [baseline, upgrade] = await Promise.all([
-    phone.locator(".baseline").boundingBox(),
-    phone.locator(".upgrade").boundingBox(),
-  ]);
-  assert.ok(baseline && upgrade && upgrade.y >= baseline.y + baseline.height, "Mobile comparison stacks vertically");
+  await assertComparisonSplit(phone);
   await assertLayout(phone, mobile.width, "dark", "ee-wr90");
   await phone.close();
 
@@ -669,11 +765,14 @@ try {
   await visibleSvg(failed);
   assert.equal(await contextCount(failed), 0);
   assert.equal(await failed.locator("canvas").count(), 0);
+  await failed.locator("#readouts-toggle").tap();
   await slide(failed, "probeS", 0.2);
   assert.ok(Math.abs(number(await readout(failed, "Sudut probe"))) > 0.08);
   const fallbackFrame = await failed.locator("#stage .campus-svg svg").innerHTML();
   await failed.locator("#stage").press("ArrowRight");
   assert.notEqual(await failed.locator("#stage .campus-svg svg").innerHTML(), fallbackFrame);
+  await failed.locator("#readouts-toggle").tap();
+  await assertDefaultOverlays(failed);
   await capture(failed, "fallback-ms3104-torsion.png");
   await failed.close();
 
