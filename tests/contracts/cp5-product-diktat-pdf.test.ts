@@ -6,6 +6,8 @@ import { pathToFileURL } from "node:url";
 import { after, before, describe, test } from "node:test";
 import { chromium, type Browser } from "playwright";
 import type { ArticleDocument } from "@/lib/materials/article-contract";
+import { authoredDiktatUnitsSchema, prepareAuthoredDiktatVisuals } from "@/lib/materials/diktat-v4";
+import { interactiveSceneSchema } from "@/lib/materials/interactive-scene";
 import type { ProductEntity } from "@/lib/bundle/product-validator";
 import {
   compileProductDiktatHtml,
@@ -146,6 +148,51 @@ after(async () => {
 });
 
 describe("CP5 Product Bundle Diktat PDF", () => {
+  test("keeps portrait scene labels readable in print and limits only oversized visuals", async () => {
+    const portrait = interactiveSceneSchema.parse({
+      id: "portrait", kind: "interactive_scene", label: "Diagram tegak", description: "Posisi benda.",
+      viewBox: { x: 0, y: 0, width: 455, height: 490 },
+      parameters: [{ id: "y", label: "Tinggi", min: 100, max: 300, step: 1, initial: 200, control: "range" }],
+      shapes: [{ type: "text", x: 200, y: "y", text: "Benda" }],
+      staticFallback: { type: "text", summary: "Posisi awal benda.", content: "Benda berada di atas tanah." },
+    });
+    const visuals = [portrait, {
+      ...portrait, id: "tall", label: "Diagram tinggi", viewBox: { ...portrait.viewBox, height: 920 },
+    }];
+    const units = authoredDiktatUnitsSchema.parse([{
+      id: "unit", ideaIds: ["position"],
+      parts: visuals.map(({ id }) => ({ id, kind: "visual_ref", visualId: id, staticMarkdown: "Amati posisi benda." })),
+    }]);
+    const html = compileProductDiktatHtml({ diktat: {
+      title: "Posisi", contentMarkdown: "", ideaLinks: [{ id: "position" }],
+      visuals, units: prepareAuthoredDiktatVisuals(units, visuals),
+    } });
+    const page = await browser.newPage({ viewport: { width: 703, height: 1000 } });
+    try {
+      await page.setContent(html, { waitUntil: "load" });
+      const tallSvg = page.locator('[data-visual-id="tall"] > svg');
+      assert.equal(await tallSvg.evaluate(svg => getComputedStyle(svg).maxHeight), "none");
+      const uncappedHeight = await tallSvg.evaluate(svg => svg.getBoundingClientRect().height);
+
+      await page.emulateMedia({ media: "print" });
+      const label = page.locator('[data-visual-id="portrait"] text[data-scene-label]');
+      const printLabel = await label.evaluate(node => {
+        const text = node as SVGTextElement;
+        const style = getComputedStyle(text);
+        const points = Number.parseFloat(style.fontSize) * text.getScreenCTM()!.d * 72 / 96;
+        return { points, stroke: style.stroke, shadow: style.textShadow };
+      });
+      assert.ok(printLabel.points >= 14, `Expected a readable label, got ${printLabel.points} pt`);
+      assert.equal(printLabel.stroke, "none");
+      assert.notEqual(printLabel.shadow, "none");
+      const cappedHeight = await tallSvg.evaluate(svg => svg.getBoundingClientRect().height);
+      assert.ok(cappedHeight < uncappedHeight);
+      assert.ok(cappedHeight <= 220 * 96 / 25.4);
+    } finally {
+      await page.close();
+    }
+  });
+
   test("legacy canonical review markers force a real PDF page boundary", async () => {
     const { PDFParse } = await import("pdf-parse");
     PDFParse.setWorker(pathToFileURL(path.resolve("node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs")).href);
