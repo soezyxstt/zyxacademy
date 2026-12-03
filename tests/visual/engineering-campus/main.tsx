@@ -171,7 +171,9 @@ function Colorbar({ bar }: { bar: CampusColorbar }) {
   );
 }
 
-function Control({ control, value, update }: { control: LabControl; value: number; update: (value: number) => void }) {
+function Control({ control, value, disabled, update }: {
+  control: LabControl; value: number; disabled: boolean; update: (value: number) => void;
+}) {
   const id = `control-${control.id}`;
   if (control.kind === "slider") {
     const formatted = control.format?.(value) ?? controlNumber.format(value);
@@ -179,21 +181,22 @@ function Control({ control, value, update }: { control: LabControl; value: numbe
       ? `${formatted}${control.unit === "°" ? "" : " "}${control.unit}`
       : formatted;
     return (
-      <div className="control slider-control">
+      <div className="control slider-control" data-disabled={disabled || undefined}>
         <div className="control-heading">
           <label htmlFor={id}>{control.label}</label>
           <output htmlFor={id}>{output}</output>
         </div>
         <input id={id} type="range" value={value} min={control.min} max={control.max} step={control.step}
-          aria-valuetext={output} onChange={event => update(event.currentTarget.valueAsNumber)} />
+          disabled={disabled} aria-valuetext={output}
+          onChange={event => update(event.currentTarget.valueAsNumber)} />
       </div>
     );
   }
   if (control.kind === "select") return (
-    <div className="control">
+    <div className="control" data-disabled={disabled || undefined}>
       <label htmlFor={id}>{control.label}</label>
       <div className="select-wrap">
-        <select id={id} value={value} onChange={event => update(Number(event.currentTarget.value))}>
+        <select id={id} value={value} disabled={disabled} onChange={event => update(Number(event.currentTarget.value))}>
           {control.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
         <ChevronDown aria-hidden="true" />
@@ -201,9 +204,9 @@ function Control({ control, value, update }: { control: LabControl; value: numbe
     </div>
   );
   return (
-    <div className="control toggle-control">
+    <div className="control toggle-control" data-disabled={disabled || undefined}>
       <label htmlFor={id}>{control.label}</label>
-      <input id={id} type="checkbox" role="switch" checked={Boolean(value)}
+      <input id={id} type="checkbox" role="switch" checked={Boolean(value)} disabled={disabled}
         onChange={event => update(Number(event.currentTarget.checked))} />
     </div>
   );
@@ -222,7 +225,9 @@ function WorkPanel({ lab, state, data, update }: {
               control={lab.id === "math-revolution" && control.kind === "slider" && control.id === "activeSlice"
                 ? { ...control, max: state.partitions }
                 : control}
-              value={state[control.id]} update={value => update({ [control.id]: value })} />
+              value={state[control.id]}
+              disabled={Boolean(control.disabledWhen?.(state))}
+              update={value => update({ [control.id]: value })} />
           ))}
         </div>
       </section>
@@ -353,6 +358,10 @@ function LabWorkspace({ lab, compare, theme, useWebGL, changeRenderer, attachDeb
     lease.current?.setTheme(theme);
   }, [theme]);
 
+  useLayoutEffect(() => {
+    lease.current?.setPanEnabled(!compare);
+  }, [compare, lab, useWebGL]);
+
   useEffect(() => {
     if (!stage.current) return;
     const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
@@ -380,11 +389,16 @@ function LabWorkspace({ lab, compare, theme, useWebGL, changeRenderer, attachDeb
 
   function update(patch: LabState) {
     const values: LabState = {};
+    let shouldResetPhase = false;
     for (const control of lab.controls) {
-      if (control.kind === "select" && Object.hasOwn(patch, control.id)) {
-        Object.assign(values, control.options.find(option => option.value === patch[control.id])?.values);
+      if (Object.hasOwn(patch, control.id)) {
+        if (control.resetsPhase) shouldResetPhase = true;
+        if (control.kind === "select") {
+          Object.assign(values, control.options.find(option => option.value === patch[control.id])?.values);
+        }
       }
     }
+    if (shouldResetPhase) setPhaseRad(0);
     setState(current => {
       const next = { ...current, ...values, ...patch };
       if (lab.id === "math-revolution") next.activeSlice = Math.min(next.activeSlice, next.partitions);

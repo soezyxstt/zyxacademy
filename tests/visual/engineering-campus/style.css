@@ -336,3 +336,6 @@ details p { margin-top: 6px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }
 }
+
+.control[data-disabled="true"] { opacity: 0.48; }
+.control[data-disabled="true"] input, .control[data-disabled="true"] select { cursor: not-allowed; }

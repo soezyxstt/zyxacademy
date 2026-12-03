@@ -234,7 +234,7 @@ export const physCollisionLab: CampusLab = {
     { id: "restitution", kind: "slider", label: "Koefisien restitusi", ...collisionSliders.restitution, format: value => number.format(value) },
     { id: "mass2", kind: "slider", label: "Massa bola 2", ...collisionSliders.mass2, unit: "kg" },
     { id: "impactFrac", kind: "slider", label: "Rasio simpangan b/(R₁ + R₂)", ...collisionSliders.impactFrac, format: value => number.format(value) },
-    { id: "timeSec", kind: "slider", label: "Waktu", ...collisionSliders.timeSec, unit: "s", format: value => number.format(value) },
+    { id: "timeSec", kind: "slider", label: "Waktu", ...collisionSliders.timeSec, unit: "s", resetsPhase: true, format: value => number.format(value) },
   ],
   defaults: collisionDefaults,
   animation: { defaultPlaying: false, speedRadPerSec: 2 * Math.PI / DURATION_SEC, label: "Putar tumbukan" },
@@ -247,8 +247,8 @@ export const physCollisionLab: CampusLab = {
   challenge: {
     question: "Apa yang terjadi pada momentum total dan arah gerak kedua bola setelah tumbukan?",
     choices: [
-      { id: "a", label: "Momentum total kekal pada keduanya. Kedua bola bergerak saling tegak lurus saat $e=1$ dan membentuk sudut kurang dari $90^\circ$ saat $e=0{,}5$." },
-      { id: "b", label: "Momentum total berkurang saat $e=0{,}5$, tetapi sudut hamburan tetap $90^\circ$." },
+      { id: "a", label: String.raw`Momentum total kekal pada keduanya. Kedua bola bergerak saling tegak lurus saat $e=1$ dan membentuk sudut kurang dari $90^\circ$ saat $e=0{,}5$.` },
+      { id: "b", label: String.raw`Momentum total berkurang saat $e=0{,}5$, tetapi sudut hamburan tetap $90^\circ$.` },
       { id: "c", label: "Energi kinetik kekal pada keduanya, tetapi momentum total berubah saat $e=0{,}5$." },
     ],
     correctId: "a",

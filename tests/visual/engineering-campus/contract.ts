@@ -167,7 +167,12 @@ export type CampusSceneData = {
   colorbar?: CampusColorbar;
 };
 
-type ControlBase = { id: string; label: string };
+type ControlBase = {
+  id: string;
+  label: string;
+  resetsPhase?: boolean;
+  disabledWhen?: (state: Record<string, number>) => boolean;
+};
 export type LabControl = ControlBase & (
   | { kind: "slider"; min: number; max: number; step: number; unit?: string; format?: (value: number) => string }
   | { kind: "select"; options: Array<{ value: number; label: string; values?: Record<string, number> }> }

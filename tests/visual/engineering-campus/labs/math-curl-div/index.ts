@@ -220,8 +220,8 @@ export const mathCurlDivLab: CampusLab = {
   defaults,
   controls: [
     { id: "fieldType", kind: "select", label: "Medan vektor", options: fieldOptions },
-    { id: "alpha", kind: "slider", label: "Kekuatan radial α", min: -coefficientLimit, max: coefficientLimit, step: 0.05 },
-    { id: "beta", kind: "slider", label: "Kekuatan pusaran β", min: -coefficientLimit, max: coefficientLimit, step: 0.05 },
+    { id: "alpha", kind: "slider", label: "Kekuatan radial α", min: -coefficientLimit, max: coefficientLimit, step: 0.05, disabledWhen: state => state.fieldType === 3 },
+    { id: "beta", kind: "slider", label: "Kekuatan pusaran β", min: -coefficientLimit, max: coefficientLimit, step: 0.05, disabledWhen: state => state.fieldType === 3 },
     { id: "probeX", kind: "slider", label: "Pusat probe x₀", min: probeLimits.x[0], max: probeLimits.x[1], step: 0.2 },
     { id: "probeR", kind: "slider", label: "Jari-jari probe R", min: probeLimits.radius[0], max: probeLimits.radius[1], step: 0.05 },
     { id: "showProbes", kind: "toggle", label: "Kincir dan bola" },

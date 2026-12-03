@@ -23,7 +23,9 @@ const comparisonLabs = new Set([
   "ms3104-torsion", "ms3103-hx", "ee-wr90", "math-revolution", "phys-collision", "phys-doppler",
 ]);
 const mobileCaptures = new Set([
-  "ms3104-torsion", "ms2203-sprinkler", "ee-stator", "math-revolution", "phys-collision", "phys-doppler",
+  "ms3104-torsion", "ms2203-sprinkler", "ee-stator",
+  "math-revolution", "math-curl-div", "math-double-integral",
+  "phys-collision", "phys-doppler", "phys-gauss-dipole",
 ]);
 const staticLabs = new Set(["math-revolution", "math-double-integral", "phys-gauss-dipole"]);
 const httpRequests: string[] = [];
@@ -161,6 +163,12 @@ async function verifyComparisonCamera(page: Page, id: string) {
   await nextPaint(page);
   assert.equal(await projection(), home, `${id} reset restores the SVG pose after dragging`);
   await page.mouse.move(x, y);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(x + 48, y + 28, { steps: 4 });
+  await page.mouse.up({ button: "right" });
+  await nextPaint(page);
+  assert.equal(await projection(), home, `${id} right-drag pan stays locked during side-by-side comparison`);
+  await page.mouse.move(x, y);
   await page.mouse.wheel(0, -180);
   await nextPaint(page);
   assert.notEqual(await projection(), home, `${id} canvas zoom updates the SVG`);
@@ -287,6 +295,8 @@ async function verifyPhysics(page: Page) {
   assert.equal(await readNumber(page, "Curl sepanjang z"), -1.4);
   await page.locator("#control-fieldType").selectOption("3");
   assert.equal(await page.locator("#control-beta").inputValue(), "0");
+  assert.ok(await page.locator("#control-alpha").isDisabled(), "Shear preset disables alpha slider");
+  assert.ok(await page.locator("#control-beta").isDisabled(), "Shear preset disables beta slider");
   await slide(page, "probeX", 0.6);
   const shearPositive = await readNumber(page, "Curl sepanjang z");
   near(shearPositive, 1.2, 0.001, "Shear curl at x = 0.6");
@@ -310,6 +320,12 @@ async function verifyPhysics(page: Page) {
 
   await selectLab(page, "phys-collision");
   await mode(page, "webgl");
+  await page.locator("#stage").evaluate(stage => stage.scrollIntoView({ block: "center" }));
+  await page.getByRole("button", { name: "Putar animasi" }).click();
+  await page.waitForFunction(() => Number((document.querySelector('[data-label="Waktu"] [data-value]')?.textContent ?? "").replace(",", ".")) !== 1.35);
+  await page.getByRole("button", { name: "Jeda animasi" }).click();
+  await slide(page, "timeSec", 1.0);
+  near(await readNumber(page, "Waktu"), 1.0, 0.001, "Scrubbing collision time resets playback offset to selected instant");
   await slide(page, "timeSec", 1.55);
   await slide(page, "restitution", 0.5);
   assert.notEqual(await readNumber(page, "Sudut hamburan"), 90);

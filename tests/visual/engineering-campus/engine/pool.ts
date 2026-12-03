@@ -23,6 +23,7 @@ export type CampusRendererLease = {
   reset(): void;
   getCameraState(): CampusCameraState | undefined;
   setCameraState(state: CampusCamera): void;
+  setPanEnabled(enabled: boolean): void;
   getStats(): CampusRenderStats;
   getMode(): CampusRenderMode;
   retryWebGL(): void;
@@ -153,6 +154,7 @@ function createDocumentPool(document: Document) {
       let data = options.data;
       let theme = options.theme ?? "light";
       let mode: CampusRenderMode = "svg";
+      let panEnabled = true;
       let current: Engine | undefined;
       let fallback: ReturnType<typeof createCampusOrbit> | undefined;
       let force = Boolean(view.__CAMPUS_3D_FORCE_WEBGL_FAIL__);
@@ -198,6 +200,7 @@ function createDocumentPool(document: Document) {
           }, undefined, options.onCameraChange);
         }
         if (state) fallback.setCameraState(state);
+        fallback.setPanEnabled(panEnabled);
         fallback.resize(width, height);
         showMode("svg");
         fallback.render();
@@ -216,6 +219,7 @@ function createDocumentPool(document: Document) {
             data, theme, camera: options.camera, cameraState: state, onRender: drawLabels,
             onCameraChange: options.onCameraChange,
           });
+          acquired.setPanEnabled(panEnabled);
           if (context?.isContextLost()) {
             acquired.stop();
             canvas.style.display = "none";
@@ -325,6 +329,12 @@ function createDocumentPool(document: Document) {
             fallback?.setCameraState(state);
             fallback?.render();
           }
+        },
+        setPanEnabled(enabled) {
+          if (!ownsLease()) return;
+          panEnabled = enabled;
+          current?.setPanEnabled(enabled);
+          fallback?.setPanEnabled(enabled);
         },
         getStats() { return ownsLease() && current ? current.getStats() : svgStats; },
         getMode() { return mode; },

@@ -114,11 +114,27 @@ export function createCampusOrbit(
     notifyCameraChange();
   }
 
+  function setPanEnabled(enabled: boolean) {
+    controls.enablePan = enabled;
+    if (!enabled) {
+      const offset = new THREE.Vector3().subVectors(camera.position, controls.target);
+      const homeTarget = new THREE.Vector3(...home.target);
+      if (controls.target.distanceToSquared(homeTarget) > 1e-10) {
+        setCameraState({
+          position: homeTarget.clone().add(offset).toArray(),
+          target: home.target,
+          fov: camera.fov,
+        });
+        render();
+      }
+    }
+  }
+
   setBounds(bounds);
   setCameraState(home);
   controls.addEventListener("change", handleControlsChange);
   return {
-    camera, render, setBounds, orbitBy, setCameraState, getCameraState,
+    camera, render, setBounds, orbitBy, setCameraState, getCameraState, setPanEnabled,
     reset() { setCameraState(home); render(); },
     resize(width: number, height: number) {
       camera.aspect = width / height;
@@ -382,6 +398,7 @@ export function createCampusWebGLEngine(canvas: HTMLCanvasElement, context: WebG
     reset() { orbit?.reset(); },
     getCameraState() { return orbit?.getCameraState(); },
     setCameraState(state: CampusCamera) { orbit?.setCameraState(state); orbit?.render(); },
+    setPanEnabled(enabled: boolean) { orbit?.setPanEnabled(enabled); },
     getStats() { return stats; },
     suspend: releaseResources,
     restore() {
