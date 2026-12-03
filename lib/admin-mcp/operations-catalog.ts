@@ -33,7 +33,7 @@ export const operationsCatalog = [
     "actions": ["POST"],
     "tools": [],
     "status": "excluded",
-    "reason": "Inline Zyra generates interactive help from the authorized quiz or tryout review loaded for the learner session. Its internal render_helper_ui tool updates presentation in that chat, including disclosures and chart data. Authored question explanations retain their separate MCP scopes and consent."
+    "reason": "Inline Zyra generates interactive help from the authorized quiz or tryout review loaded for the learner session. Its internal render_helper_ui tool validates a new visual, including interactive scenes and charts, before updating the chat. A rejected visual leaves the previous presentation available. Authored question explanations retain their separate MCP scopes and consent."
   },
   {
     "source": "app/api/zyra/attachments/route.ts",

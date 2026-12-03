@@ -1,4 +1,4 @@
-import { convertToModelMessages, stepCountIs, streamText, type UIMessage } from "ai";
+import { convertToModelMessages, createUIMessageStreamResponse, stepCountIs, streamText, type UIMessage, type UIMessageChunk } from "ai";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { loadInlineAssessmentReview } from "@/lib/student/assessment-read";
@@ -8,13 +8,17 @@ import {
   createRenderHelperUiTool,
   deriveInlineUiFromMessages,
   inlineExplanationRequestSchema,
+  inlineExplanationTurnIntent,
   RENDER_HELPER_UI_TOOL_NAME,
 } from "@/lib/zyra/inline-explanation";
+import { parseAssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
+import { recordZyraOperationalEventSafe, zyraLatencyBucket } from "@/lib/zyra/ops/telemetry";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
+  const startedAt = Date.now();
   let h: Headers;
   try {
     h = await headers();
@@ -67,7 +71,8 @@ export async function POST(req: Request) {
     })) as UIMessage[];
 
     const derivedUi = deriveInlineUiFromMessages(uiMessages);
-    const systemPrompt = buildInlineExplanationSystemPrompt(context, review, derivedUi.spec);
+    const intent = inlineExplanationTurnIntent(context, uiMessages);
+    const systemPrompt = buildInlineExplanationSystemPrompt({ ...context, intent }, review, derivedUi.spec);
 
     const modelMessages = await convertToModelMessages(uiMessages, {
       ignoreIncompleteToolCalls: true,
@@ -78,29 +83,81 @@ export async function POST(req: Request) {
       feature: "zyra",
     });
 
-    const forceVisualToolOnFirstStep =
-      context.intent === "visualize" && uiMessages.length === 1;
+    const wantsVisual = intent === "visualize";
+    const copy = context.responseLocale === "en" ? {
+      error: "Zyra could not finish this reply. Try again.",
+      noVisual: "Zyra could not make a new visual. Try specifying the function, axis, or relationship you want to see.",
+      observe: "Explore the visual and compare what changes as you adjust it.",
+      noExplanation: "Zyra could not finish the explanation. Try asking about one specific step.",
+    } : {
+      error: "Zyra belum bisa menuntaskan jawaban. Coba lagi.",
+      noVisual: "Zyra belum bisa membuat visual baru. Coba sebutkan fungsi, sumbu, atau hubungan yang ingin kamu lihat.",
+      observe: "Amati hubungan pada visual dan bandingkan apa yang berubah saat kamu berinteraksi.",
+      noExplanation: "Zyra belum bisa menyelesaikan penjelasan. Coba tanyakan satu langkah yang ingin kamu pahami.",
+    };
+    let visualAccepted = false;
+    let visualSummary: string | undefined;
 
     const result = streamText({
       model,
       system: systemPrompt,
       messages: modelMessages,
       tools: {
-        [RENDER_HELPER_UI_TOOL_NAME]: createRenderHelperUiTool(derivedUi.spec),
+        [RENDER_HELPER_UI_TOOL_NAME]: createRenderHelperUiTool(derivedUi.spec, wantsVisual ? {
+          authoredSpec: parseAssessmentUiSpec(review.explanationSpec),
+          onAccepted: (summary) => {
+            visualSummary = summary;
+            visualAccepted = true;
+          },
+        } : undefined),
       },
-      prepareStep: forceVisualToolOnFirstStep
-        ? ({ stepNumber }) =>
-            stepNumber === 0
-              ? { toolChoice: { type: "tool", toolName: RENDER_HELPER_UI_TOOL_NAME } }
-              : { toolChoice: "auto" }
+      prepareStep: wantsVisual
+        ? ({ stepNumber }) => ({
+            toolChoice: stepNumber === 0 ? { type: "tool", toolName: RENDER_HELPER_UI_TOOL_NAME }
+              : visualAccepted || stepNumber === 2 ? "none" : "auto",
+          })
         : undefined,
       stopWhen: stepCountIs(3),
       abortSignal: req.signal,
       maxRetries: 0,
     });
 
-    return result.toUIMessageStreamResponse({
+    const stream = result.toUIMessageStream({
       originalMessages: uiMessages,
+      onError: () => copy.error,
+    });
+    let hasText = false;
+    let interrupted = false;
+    return createUIMessageStreamResponse({
+      stream: stream.pipeThrough(new TransformStream<UIMessageChunk, UIMessageChunk>({
+        transform(chunk, writer) {
+          if (chunk.type === "text-delta" && chunk.delta.trim()) hasText = true;
+          if (chunk.type === "error" || chunk.type === "abort") interrupted = true;
+          if (chunk.type === "finish" && !interrupted && !req.signal.aborted) {
+            if (wantsVisual) void recordZyraOperationalEventSafe({
+              version: "zyra-ops-event-v1",
+              eventType: "learner_outcome",
+              actorRole: "murid",
+              routeClass: "tutor_review",
+              modelClass: "visual",
+              resultCode: visualAccepted ? "VISUAL_GENERATED" : "VISUAL_UNAVAILABLE",
+              latencyBucket: zyraLatencyBucket(Date.now() - startedAt),
+              sizeBucket: "none",
+              cacheResult: "bypass",
+            });
+            const fallback = wantsVisual && !visualAccepted
+              ? copy.noVisual
+              : hasText ? "" : visualSummary || (visualAccepted ? copy.observe : copy.noExplanation);
+            if (fallback) {
+              const id = crypto.randomUUID();
+              writer.enqueue({ type: "text-start", id });
+              writer.enqueue({ type: "text-delta", id, delta: hasText ? `\n\n${fallback}` : fallback });
+              writer.enqueue({ type: "text-end", id });
+            }
+          }
+          writer.enqueue(chunk);
+        },
+      })),
     });
   } catch (error) {
     console.error("[Zyra Inline Explanation Route Error]:", error);

@@ -12,7 +12,7 @@ import {
   selectGatewayCredential,
 } from "@/lib/ai/provider/compatible-text";
 import { getTextProfile } from "@/lib/ai/provider/model-registry";
-import { generationAliasOutcome, withGatewayAlias } from "@/lib/ai/provider/alias-health";
+import { GatewayAliasCooldownError, generationAliasOutcome, withGatewayAlias } from "@/lib/ai/provider/alias-health";
 import type { OpsAiModelStreamChunk } from "./model-factory";
 import { getOpsAiProviderErrorMetadata } from "./provider-error";
 
@@ -180,7 +180,6 @@ export async function* streamCompatibleOpsModel(id: string, options: LanguageMod
       }
     }
   }
-  const alias = await selectGatewayCredential(effectiveSettings, process.env);
   const headers = buildAiGatewayHeaders({ requestId: randomUUID(), userCohort: "admin", feature: "admin-ops-ai", routeClass: "default", modelId: id, deadlineMs: timeoutMs });
   const { fixedSampling, requiresReasoning, defaultReasoningEffort } = openAiRequestPolicy(id, effectiveSettings.model);
   const requestedEffort = (options.providerOptions?.zyxgateway as { reasoningEffort?: string } | undefined)?.reasoningEffort;
@@ -190,10 +189,8 @@ export async function* streamCompatibleOpsModel(id: string, options: LanguageMod
     : undefined;
   const deadline = AbortSignal.timeout(timeoutMs);
   const abortSignal = options.abortSignal ? AbortSignal.any([options.abortSignal, deadline]) : deadline;
-  const startedAt = Date.now();
-  const gatewayHeaders = { ...headers, "cf-aig-authorization": "Bearer " + effectiveSettings.token, "cf-aig-byok-alias": alias, "cf-aig-no-wholesale": "true" };
-
-  try {
+  const streamWithAlias = (alias: string) => {
+    const gatewayHeaders = { ...headers, "cf-aig-authorization": "Bearer " + effectiveSettings.token, "cf-aig-byok-alias": alias, "cf-aig-no-wholesale": "true" };
     // GPT 6.2 only supports function calling on Responses. Keep existing BYOK
     // routing, request attribution, and cooldown behavior on both transports.
     if (requiresReasoning && (options.tools?.length || options.prompt.some(message => message.role === "tool"))) {
@@ -208,7 +205,7 @@ export async function* streamCompatibleOpsModel(id: string, options: LanguageMod
             () => fetch(url, { ...init, headers: forwarded, redirect: "error" }), generationAliasOutcome, true);
         }, { preconnect: fetch.preconnect }),
       });
-      const result = await provider.responses(effectiveSettings.model).doStream({
+      return provider.responses(effectiveSettings.model).doStream({
         ...options,
         abortSignal,
         temperature: undefined,
@@ -218,8 +215,6 @@ export async function* streamCompatibleOpsModel(id: string, options: LanguageMod
           openai: { reasoningEffort: reasoningEffort ?? requestedEffort ?? "medium", store: false },
         },
       });
-      yield* consumeCompatibleOpsStream(result.stream, { model: effectiveSettings.model, startedAt });
-      return;
     }
 
     const provider = createOpenAICompatible({
@@ -241,33 +236,55 @@ export async function* streamCompatibleOpsModel(id: string, options: LanguageMod
           () => fetch(url, { ...init, redirect: "error" }), generationAliasOutcome, true);
       }, { preconnect: fetch.preconnect }),
     });
-    const result = await provider.chatModel(effectiveSettings.model).doStream({
+    return provider.chatModel(effectiveSettings.model).doStream({
       ...options,
       abortSignal,
       ...(reasoningEffort ? {
         providerOptions: { ...options.providerOptions, zyxgateway: { ...options.providerOptions?.zyxgateway, reasoningEffort } },
       } : {}),
     });
-    yield* consumeCompatibleOpsStream(result.stream, {
-      model: effectiveSettings.model,
-      startedAt,
-    });
-  } catch (error) {
-    const err = error instanceof Error ? error : new Error(String(error));
-    const metadata = getOpsAiProviderErrorMetadata(error);
-    console.warn("[OpsAi Compatible Stream Failure]:", {
-      model: effectiveSettings.model,
-      alias,
-      ...metadata,
-    });
-    await logAiRequest({
-      model: effectiveSettings.model,
-      operation: "chatCompletions",
-      viaGateway: true,
-      latencyMs: Date.now() - startedAt,
-      success: false,
-      error: metadata.category,
-    }).catch(() => {});
-    throw err;
+  };
+
+  const firstAlias = await selectGatewayCredential(effectiveSettings, process.env);
+  let alias = firstAlias;
+  for (;;) {
+    abortSignal.throwIfAborted();
+    const startedAt = Date.now();
+    let emitted = false;
+    try {
+      const result = await streamWithAlias(alias);
+      for await (const chunk of consumeCompatibleOpsStream(result.stream, { model: effectiveSettings.model, startedAt })) {
+        emitted = true;
+        yield chunk;
+      }
+      return;
+    } catch (error) {
+      const metadata = getOpsAiProviderErrorMetadata(error);
+      console.warn("[OpsAi Compatible Stream Failure]:", {
+        model: effectiveSettings.model,
+        alias,
+        ...metadata,
+      });
+      await logAiRequest({
+        model: effectiveSettings.model,
+        operation: "chatCompletions",
+        viaGateway: true,
+        latencyMs: Date.now() - startedAt,
+        success: false,
+        error: metadata.category,
+      }).catch(() => {});
+
+      // A confirmed HTTP rejection can try one other known alias within the
+      // same deadline. Never replay a stream after anything was emitted.
+      if (metadata.status !== 429 || emitted || abortSignal.aborted || alias !== firstAlias) throw error;
+      const remaining = effectiveSettings.credentials.filter((key) => key !== firstAlias);
+      if (remaining.length === 0) throw error;
+      try {
+        alias = await selectGatewayCredential({ ...effectiveSettings, credentials: remaining }, process.env);
+      } catch (selectionError) {
+        if (selectionError instanceof GatewayAliasCooldownError) throw error;
+        throw selectionError;
+      }
+    }
   }
 }
