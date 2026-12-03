@@ -1,6 +1,6 @@
 import { chapterProgressEvidenceSchema, type ChapterProgressEvidence } from "./chapter-progress-evidence";
 import { createHash } from "node:crypto";
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import {
@@ -37,6 +37,7 @@ const binding = z.object({
   sourceImportId: text,
   sourceChecksum: digest,
   sourceBundleVersion: z.literal(4).optional(),
+  releasePlanHash: digest.optional(),
   targetImportId: text,
   targetChecksum: digest,
   courseId: text,
@@ -66,6 +67,26 @@ const aliasId = (course: string, route: string) =>
   createHash("sha256")
     .update(JSON.stringify([course, route]))
     .digest("hex");
+const aliasRoutes = (p: RecordV1["pair"]) => new Set(p.oldSlug ? [p.oldId, p.oldSlug] : [p.oldId]);
+
+export async function hasChapterReadingAliasCollision(tx: Reader, courseId: string, pairs: ChapterReadingAliasInput["pairs"]) {
+  const routes = pairs.flatMap(p => [...aliasRoutes(p)]);
+  if (!routes.length) return false;
+  if (new Set(routes).size !== routes.length) return true;
+  const [occupied] = await tx.select({ id: auditMutasi.id }).from(auditMutasi)
+    .where(inArray(auditMutasi.id, routes.map(route => aliasId(courseId, route)))).limit(1);
+  if (occupied) return true;
+  // The retiring editions own these routes until this release withdraws them.
+  const articles = await tx.select({ id: artikel.id }).from(artikel).where(and(
+    eq(artikel.mataKuliahId, courseId), eq(artikel.status, "published"),
+    or(inArray(artikel.id, routes), inArray(artikel.slug, routes)),
+  ));
+  const diktats = await tx.select({ id: diktatMateri.id }).from(diktatMateri).where(and(
+    eq(diktatMateri.mataKuliahId, courseId), eq(diktatMateri.status, "published"), inArray(diktatMateri.id, routes),
+  ));
+  return articles.some(({ id }) => !pairs.some(p => p.kind === "article" && p.oldId === id))
+    || diktats.some(({ id }) => !pairs.some(p => p.kind === "diktat" && p.oldId === id));
+}
 
 function projected(p: RecordV1["pair"]) {
   return (
@@ -79,6 +100,21 @@ function projected(p: RecordV1["pair"]) {
 
 /** Follow exact published lineage, not labels, course names or string suffixes. */
 async function verifyOwners(tx: Reader, b: RecordV1) {
+  const sourceBinding = b.releasePlanHash ? sql`
+      and exists(select 1 from chain where id=${b.targetImportId} and checksum=${b.targetChecksum})
+      and exists(select 1 from ${auditMutasi} release
+        where release.id=${`audit-release-${b.releasePlanHash}`} and release.entity_type='authoring_release'
+          and release.action='release_published' and release.entity_id=${b.releasePlanHash}
+          and release.after_snapshot->'manifest'->'entries' @> ${JSON.stringify([{
+            importId: b.targetImportId, revision: b.targetChecksum, rootImportId: b.rootId,
+            replaces: { importId: b.sourceImportId, sha256: b.sourceChecksum, schemaVersion: "product-bundle.v3",
+              aliases: [{ from: b.pair.oldId, to: b.pair.newId, kind: b.pair.kind, ...(b.pair.oldSlug ? { oldSlug: b.pair.oldSlug } : {}) }] },
+          }])}::jsonb)
+    ` : sql`
+      and exists(select 1 from chain where id=${b.targetImportId} and checksum=${b.targetChecksum}
+        and report->'revisionLineage'->>'baseImportId'=${b.sourceImportId} and report->'revisionLineage'->>'baseRevision'=${b.sourceChecksum})
+      and exists(select 1 from chain where id=${b.sourceImportId} and checksum=${b.sourceChecksum})
+    `;
   const { rows } = await tx.execute<{ id: string; version: number }>(sql`
     with recursive live as (
       select i.* from ${imporBundle} i join ${mataKuliah} c on c.id = ${b.courseId}
@@ -105,18 +141,16 @@ async function verifyOwners(tx: Reader, b: RecordV1) {
         where o.id<>l.id and o.status='published' and o.bundle_type='product' and other.status='published'
           and other.entity_type=it.entity_type and other.entity_id=it.entity_id and other.entity_version=it.entity_version)
       and exists(select 1 from ${publikasiBundle} r where r.impor_bundle_id=l.id and r.status='published')
-      and exists(select 1 from chain where id=${b.targetImportId} and checksum=${b.targetChecksum}
-        and report->'revisionLineage'->>'baseImportId'=${b.sourceImportId} and report->'revisionLineage'->>'baseRevision'=${b.sourceChecksum})
-      and exists(select 1 from chain where id=${b.sourceImportId} and checksum=${b.sourceChecksum})
+      ${sourceBinding}
       and exists(select 1 from chain where id=${b.rootId})
       and exists(select 1 from ${imporBundle} src join ${mataKuliah} c on c.id=${b.courseId}
         join ${itemImporBundle} it on it.impor_bundle_id=src.id join ${publikasiBundle} r on r.impor_bundle_id=src.id
-        where src.id=${b.sourceImportId} and src.checksum=${b.sourceChecksum} and src.version=${b.sourceBundleVersion ?? 3} and src.status='withdrawn'
+        where src.id=${b.sourceImportId} and src.checksum=${b.sourceChecksum} and src.bundle_type='product' and src.version=${b.sourceBundleVersion ?? 3} and src.status='withdrawn'
           and src.course_id in (c.id,c.legacy_course_id) and it.status='withdrawn' and r.status='withdrawn'
           and it.entity_type=${b.pair.kind} and it.entity_id=${b.pair.logicalId} and it.entity_version=${b.pair.oldVersion})
       and exists(select 1 from ${imporBundle} target join ${mataKuliah} c on c.id=${b.courseId}
         join ${itemImporBundle} it on it.impor_bundle_id=target.id join ${publikasiBundle} r on r.impor_bundle_id=target.id
-        where target.id=${b.targetImportId} and target.checksum=${b.targetChecksum} and target.version=5
+        where target.id=${b.targetImportId} and target.checksum=${b.targetChecksum} and target.bundle_type='product' and target.version=5
           and target.validation_report->>'productProfile'='article-learning.v5' and target.validation_report->'valid'='true'::jsonb
           and target.course_id in (c.id,c.legacy_course_id) and target.status in ('published','withdrawn')
           and it.status=target.status and r.status=target.status and it.entity_type=${b.pair.kind} and it.entity_id=${b.pair.logicalId}
@@ -211,9 +245,11 @@ async function verify(tx: Reader, b: RecordV1, install: boolean) {
 /** Call only from the same release transaction after successful publish AND withdrawal. */
 export async function installChapterReadingMigrationAliases(tx: Tx, input: ChapterReadingAliasInput) {
   const { actorId, pairs, progressEvidence, ...ids } = input;
-  const oneArticle = pairs.filter(p => p.kind === "article").length === 1;
+  const articleCount = pairs.filter(p => p.kind === "article").length;
   const uniqueProducts = new Set(pairs.map(p => p.logicalId)).size === pairs.length;
-  if (!actorId || !oneArticle || !uniqueProducts || (ids.sourceBundleVersion !== 4 && pairs.length !== 2))
+  if (!actorId || !uniqueProducts || (ids.releasePlanHash
+    ? ids.sourceBundleVersion !== undefined || pairs.length === 0 || !!progressEvidence
+    : articleCount !== 1 || (ids.sourceBundleVersion !== 4 && pairs.length !== 2)))
     throw new Error("CHAPTER_ALIAS_PAIR_REQUIRED");
   for (const p of pairs) {
     const b = record.parse({
@@ -230,7 +266,7 @@ export async function installChapterReadingMigrationAliases(tx: Tx, input: Chapt
     )
       throw new Error("CHAPTER_PROGRESS_EVIDENCE_IDENTITY");
     if (!(await verify(tx, b, true))) throw new Error("CHAPTER_ALIAS_INVALID_RELEASE");
-    for (const route of new Set([p.oldId, ...(p.oldSlug ? [p.oldSlug] : [])])) {
+    for (const route of aliasRoutes(p)) {
       const id = aliasId(b.courseId, route);
       const existingArticle = await tx
         .select({ id: artikel.id })

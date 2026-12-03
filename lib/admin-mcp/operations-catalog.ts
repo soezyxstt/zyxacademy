@@ -1,6 +1,13 @@
 /** Source-level coverage index. Tool registration is authoritative; partial does not imply every action is exposed. */
 export const operationsCatalog = [
   {
+    "source": "lib/authoring/revision-service.ts",
+    "actions": ["planRevisionRelease", "publishRevisionRelease"],
+    "tools": ["authoring.plan_release", "authoring.publish_release"],
+    "status": "existing-authoring",
+    "reason": "The scoped release plan binds a published V3 predecessor and its reading redirects to the exact V5 revision. Publication and predecessor withdrawal share one authorized transaction."
+  },
+  {
     "source": "app/api/native/mcp/connections/route.ts",
     "actions": ["GET", "DELETE"],
     "tools": [],

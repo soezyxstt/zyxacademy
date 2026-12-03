@@ -1,7 +1,7 @@
 import {chapterReadingLocks} from "@/lib/bundle/chapter-reading-locks";
 import { isLearningBundle, isStandaloneSolutionBundle } from "@/lib/materials/article-v5";
 import { productExamScope } from "@/lib/materials/exam-product-scope";
-import { afterRevisionPublicationCommit, wasPublishedInPreviousRevision, revisionPublicationConnection, revisionPublicationTransaction, dispatchRevisionPublication, revisionPublicationVerification, inRevisionPublication, reusesRevisionProduct } from "@/lib/authoring/revision-publication-context";
+import { afterRevisionPublicationCommit, wasPublishedInPreviousRevision, revisionPublicationConnection, revisionPublicationTransaction, dispatchRevisionPublication, revisionPublicationVerification, inRevisionPublication, reusesRevisionProduct, V3_LINEAGE_SUPERSEDED, wasV3LineageSuperseded } from "@/lib/authoring/revision-publication-context";
 import { recordOfflineChange } from "@/lib/offline/server-events";
 import { assertAuthoringActor } from "@/lib/auth/authoring-actor";
 import { assertSolutionImportScope, lockSolutionImportScope, type SolutionImportScope } from "@/lib/solutions/import-scope";
@@ -13,7 +13,7 @@ import { localizeContentPresentation } from "@/lib/materials/content-translation
 import { resolveQuestionEnglish } from "@/lib/asesmen/english";
 import { createHash } from "node:crypto";
 import { flattenArticleParts } from "@/lib/materials/article-parts";
-import { and, eq, inArray, ne, or } from "drizzle-orm";
+import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   aiQuestionBank,
@@ -206,9 +206,11 @@ async function requireLegacyCourse(tx: Tx, legacyId: string): Promise<void> {
 
 async function resolveChapter(tx: Tx, chapterId: string | undefined, courseTargetId: string): Promise<string | null> {
   if (!chapterId) return null;
-  const [row] = await tx.select({ id: bab.id, courseId: bab.mataKuliahId }).from(bab).where(or(eq(bab.id, chapterId), eq(bab.legacyChapterId, chapterId))).limit(1);
-  if (!row || row.courseId !== courseTargetId) throw new Error(`PRODUCT_BUNDLE_CHAPTER_NOT_FOUND:${chapterId}`);
-  return row.id;
+  const rows = await tx.select({ id: bab.id }).from(bab).where(and(
+    eq(bab.mataKuliahId, courseTargetId), or(eq(bab.id, chapterId), eq(bab.legacyChapterId, chapterId)),
+  )).limit(2);
+  if (rows.length !== 1) throw new Error(`PRODUCT_BUNDLE_CHAPTER_NOT_FOUND:${chapterId}`);
+  return rows[0].id;
 }
 
 async function resolvePublishedExamScope(
@@ -382,7 +384,7 @@ function canonicalProductVectorSpec(product: ProductEntity): CanonicalProductVec
       return null;
   }
 }
-async function insertArticle(tx: Tx, product: Extract<ProductEntity, { productType: "article" }>, originalProduct: Extract<ProductEntity, { productType: "article" }>, course: { targetId: string }, now: Date): Promise<void> {
+async function insertArticle(tx: Tx, product: Extract<ProductEntity, { productType: "article" }>, originalProduct: Extract<ProductEntity, { productType: "article" }>, course: { targetId: string }, chapterId: string | null, now: Date): Promise<void> {
   const exercises = flattenArticleParts(product.sections.flatMap((section) => section.blocks.flatMap((block) => block.parts ?? []))).filter((part) => part.kind === "coding_exercise");
   for (const exercise of exercises) {
     const [problem] = await tx.select({ id: codingProblems.id }).from(codingProblems).where(and(eq(codingProblems.id, exercise.problem.problemId), eq(codingProblems.version, exercise.problem.version), eq(codingProblems.courseId, course.targetId), eq(codingProblems.status, "published"))).limit(1);
@@ -390,7 +392,6 @@ async function insertArticle(tx: Tx, product: Extract<ProductEntity, { productTy
   }
   const articleId = targetId(product);
   const examScope = await resolvePublishedExamScope(tx, product, course.targetId);
-  const chapterId = examScope ? null : await resolveChapter(tx, product.chapterId, course.targetId);
   const [existing] = await tx.select({ id: artikel.id, mataKuliahId: artikel.mataKuliahId, babId: artikel.babId, examScope: artikel.examScope, slug: artikel.slug, title: artikel.title, translations: artikel.translations, contentMarkdown: artikel.contentMarkdown, structureStatus: artikel.structureStatus, version: artikel.version, status: artikel.status, sourceHash: artikel.sourceHash, generationHash: artikel.generationHash, creatorId: artikel.creatorId, curatorId: artikel.curatorId }).from(artikel).where(eq(artikel.id, articleId)).limit(1);
   const baseSlug = product.version === 1 ? product.slug : `${product.slug}-v${product.version}`;
   const [slugOwner] = await tx.select({ id: artikel.id }).from(artikel).where(eq(artikel.slug, baseSlug)).limit(1);
@@ -549,10 +550,9 @@ async function insertArticle(tx: Tx, product: Extract<ProductEntity, { productTy
   for (const batch of chunksOf(blockSourceValues)) await tx.insert(blokArtikelSumber).values(batch);
 }
 
-async function insertDiktat(tx: Tx, product: Extract<ProductEntity, { productType: "diktat" }>, originalProduct: Extract<ProductEntity, { productType: "diktat" }>, course: { targetId: string }, now: Date, fileKey: string, verifiedCanonicalKey?: string): Promise<void> {
+async function insertDiktat(tx: Tx, product: Extract<ProductEntity, { productType: "diktat" }>, originalProduct: Extract<ProductEntity, { productType: "diktat" }>, course: { targetId: string }, chapterId: string | null, now: Date, fileKey: string, verifiedCanonicalKey?: string): Promise<void> {
   const materialId = targetId(product);
   const examScope = await resolvePublishedExamScope(tx, product, course.targetId);
-  const chapterId = examScope ? null : await resolveChapter(tx, product.chapterId, course.targetId);
   const [existing] = await tx.select({ id: diktatMateri.id, mataKuliahId: diktatMateri.mataKuliahId, babId: diktatMateri.babId, examScope: diktatMateri.examScope, title: diktatMateri.title, translations: diktatMateri.translations, contentMarkdown: diktatMateri.contentMarkdown, fileKey: diktatMateri.fileKey, version: diktatMateri.version, status: diktatMateri.status, sourceHash: diktatMateri.sourceHash, generationHash: diktatMateri.generationHash, creatorId: diktatMateri.creatorId, curatorId: diktatMateri.curatorId }).from(diktatMateri).where(eq(diktatMateri.id, materialId)).limit(1);
   const values = { id: materialId, mataKuliahId: course.targetId, babId: chapterId, examScope, title: product.title, translations: product.translations ?? null, contentMarkdown: product.contentMarkdown, fileKey, version: product.version, status: "published" as const, sourceHash: product.sourceHash, generationHash: product.generationHash, creatorId: product.creatorId, curatorId: product.curatorId ?? null, publishedAt: now, createdAt: now, updatedAt: now };
   const ideaValues = product.ideaLinks.map((link) => ({ id: id("diktat-ide", `${materialId}:${link.id}`), diktatMateriId: materialId, ideId: link.id, weight: link.weight }));
@@ -869,6 +869,9 @@ export async function publishProductBundle(input: { importId: string; publishedB
     // Keep the same claimed evidence snapshot for both quality evaluation and insertion.
     const pdfEvidenceRows = await tx.select().from(buktiPdfBundle).where(eq(buktiPdfBundle.imporBundleId, input.importId)) as unknown as PdfArtifactEvidence[];
     await lockCanonicalProducts(tx, bundle.products, bundle.dependencies);
+    const lineage = row.validationReport.revisionLineage as { schema?: unknown; rootImportId?: unknown } | undefined;
+    if (!inRevisionPublication() && lineage?.schema === "authoring-revision.v1" && typeof lineage.rootImportId === "string"
+      && await wasV3LineageSuperseded(tx, lineage.rootImportId)) throw new Error(V3_LINEAGE_SUPERSEDED);
     await requireIdentity(tx, input.publishedBy, "PRODUCT_BUNDLE_PUBLISHER_NOT_FOUND");
     const [review] = await tx.select({ id: reviewBundle.id, reviewerId: reviewBundle.reviewerId, status: reviewBundle.status, notes: reviewBundle.notes }).from(reviewBundle).where(and(eq(reviewBundle.imporBundleId, input.importId), eq(reviewBundle.reviewerId, input.publishedBy), eq(reviewBundle.status, "approved"))).limit(1);
     const usesPedagogicApproval = isV4 || bundle.products.some((p) => p.productType === "article");
@@ -916,6 +919,34 @@ export async function publishProductBundle(input: { importId: string; publishedB
       }
     }
     const course = await resolveCourse(tx, bundle.manifest.courseId);
+    const vectorChapters = new Map<string, string | null>();
+    for (const product of bundle.products) {
+      if ((product.productType === "article" || product.productType === "diktat") && product.chapterId && !vectorChapters.has(product.chapterId)) {
+        vectorChapters.set(product.chapterId, await resolveChapter(tx, product.chapterId, course.targetId));
+      }
+    }
+    const readingChapter = (product: { chapterId?: string }) => product.chapterId ? vectorChapters.get(product.chapterId) ?? null : null;
+    if (row.version === 5 && isV4 && !inRevisionPublication()) {
+      const readings = bundle.products.flatMap(product => {
+        if ((product.productType !== "article" && product.productType !== "diktat") || product.examScope) return [];
+        const chapterId = readingChapter(product);
+        if (!chapterId) return [];
+        const table = product.productType === "article" ? artikel : diktatMateri;
+        return and(eq(itemImporBundle.entityType, product.productType), eq(itemImporBundle.entityId, product.id), sql`exists (
+          select 1 from ${table} where ${table.mataKuliahId} = ${course.targetId} and ${table.babId} = ${chapterId}
+            and ${table.status} = 'published' and ${table.version} = ${itemImporBundle.entityVersion}
+            and ${table.id} = case when ${itemImporBundle.entityVersion} = 1 then ${itemImporBundle.entityId}
+              else ${itemImporBundle.entityId} || ':v' || ${itemImporBundle.entityVersion}::text end
+        )`);
+      });
+      if (readings.length) {
+        const overlap = await tx.select({ id: imporBundle.id }).from(imporBundle)
+          .innerJoin(itemImporBundle, eq(itemImporBundle.imporBundleId, imporBundle.id))
+          .where(and(eq(imporBundle.status, "published"), eq(imporBundle.bundleType, "product"), eq(imporBundle.version, 3),
+            inArray(imporBundle.courseId, [course.targetId, course.legacyId]), eq(itemImporBundle.status, "published"), or(...readings))).limit(1);
+        if (overlap.length) throw new Error("REVISION_V3_PREDECESSOR_RELEASE_REQUIRED");
+      }
+    }
     courseLegacyId = course.legacyId;
     const now = new Date();
     const attribution = { uploaderId: row.requestedBy, approvingReviewerId: review.reviewerId };
@@ -983,7 +1014,7 @@ export async function publishProductBundle(input: { importId: string; publishedB
         case "article": {
           const original = bundle.products.find((candidate) => candidate.productType === "article" && candidate.id === product.id && candidate.version === product.version);
           if (!original || original.productType !== "article") throw new Error(`PRODUCT_BUNDLE_VERSION_CONFLICT:${product.id}`);
-          await insertArticle(tx, product, original, course, now);
+          await insertArticle(tx, product, original, course, readingChapter(product), now);
           break;
         }
         case "diktat": {
@@ -996,7 +1027,7 @@ export async function publishProductBundle(input: { importId: string; publishedB
           if (pdfEvidence?.status !== "ready" || !pdfEvidence.storageKey || pdfEvidence.articleVersion !== lineage.articleVersion || pdfEvidence.articleHash !== lineage.articleHash || pdfEvidence.diktatHash !== product.generationHash) throw new Error(`PRODUCT_DIKTAT_PDF_NOT_READY:${product.id}`);
           const original = bundle.products.find((candidate) => candidate.productType === "diktat" && candidate.id === product.id && candidate.version === product.version);
           if (!original || original.productType !== "diktat") throw new Error(`PRODUCT_BUNDLE_VERSION_CONFLICT:${product.id}`);
-          await insertDiktat(tx, product, original, course, now, pdfEvidence.storageKey, verifiedCanonicalPdfs.get(targetId(product)));
+          await insertDiktat(tx, product, original, course, readingChapter(product), now, pdfEvidence.storageKey, verifiedCanonicalPdfs.get(targetId(product)));
           break;
         }
         case "flashcard":
@@ -1047,7 +1078,6 @@ export async function publishProductBundle(input: { importId: string; publishedB
       if (existing.length && !equal(comparable(existing),comparable(expected))) throw new Error(`PRODUCT_BUNDLE_DEPENDENCY_VERSION_CONFLICT:${product.id}`);
       if (!existing.length && expected.length) for (const batch of chunksOf(expected)) await tx.insert(ketergantunganProduk).values(batch);
     }
-    const vectorChapters = new Map<string, string | null>();
     for (const product of products) if (product.chapterId && !vectorChapters.has(product.chapterId)) vectorChapters.set(product.chapterId, await resolveChapter(tx, product.chapterId, course.targetId));
     const vectorJobs = products.flatMap((product) => {
       const spec = canonicalProductVectorSpec(product);

@@ -6,7 +6,7 @@ description: Membuat Artikel V5, Diktat V4, flashcard dan Pembahasan mandiri V5 
 # Zyx Product Bundle MCP
 
 <!-- BEGIN:environment-connection -->
-Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.8.0"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
+Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.8.1"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
 
 Panggil nama tool dari `tools/list`. Nama bertitik di skill ini merujuk ke operasi; nama panggilan biasanya mengganti titik dengan `_`, seperti `admin_environment`. Pengecualian: `authoring.get_solution_collection_review_context` memakai `authoring_solution_review_context`. Pertahankan nama bertitik pada argumen `operation` serta identitas konfirmasi dan receipt.
 <!-- END:environment-connection -->
@@ -50,7 +50,7 @@ Ikuti [bahasa-ajar](../bahasa-ajar/SKILL.md). Pakai suara tutor sebaya, `kamu` d
 
 ## Mulai dari kontrak aktif
 
-1. Panggil `workflow.get_playbook` pada awal tahap dan saat melanjutkan sesi: `skill: "zyx-product-bundle-mcp"`, `stage: "product"`, `bootstrapProtocol: 1`, `pluginVersion: "0.8.0"`. Isi `clientCapabilities.independentSubagents`, `localArtifactFiles` dan `pdfRendering` sesuai kemampuan nyata. Tahap Product memerlukan subagent independen; jangan menyatakan kemampuan yang tidak ada.
+1. Panggil `workflow.get_playbook` pada awal tahap dan saat melanjutkan sesi: `skill: "zyx-product-bundle-mcp"`, `stage: "product"`, `bootstrapProtocol: 1`, `pluginVersion: "0.8.1"`. Isi `clientCapabilities.independentSubagents`, `localArtifactFiles` dan `pdfRendering` sesuai kemampuan nyata. Tahap Product memerlukan subagent independen; jangan menyatakan kemampuan yang tidak ada.
 2. Baca modul `common/execution`, `product/workflow`, `product/editorial`, `product/quality-rubric`, `product/flashcards` dan `product/derivation-audit` yang dikembalikan. Jika bootstrap gagal atau `compatibility.status` adalah `incompatible`, hentikan authoring dan laporkan `remediation`; jangan menggantinya dengan panduan lokal lama.
 3. Untuk produk baru, pilih scope lewat katalog, lalu mulai atau lanjutkan `idea_product` dengan Source Pack valid dan `bootstrapToken`. Ambil `workflow.get_contract` dengan `runToken` dan bootstrap yang sama. Baca Idea dan learning section published serta sumber/kutipan aktif untuk scope tersebut; cek draft yang ada sebelum membuat yang baru.
 4. Gunakan `productBundle.initialDraft` hanya bila tool itu benar-benar tersedia pada koneksi. Ambil schema `productDraftInput` dari `productBundle.schemaDocuments`: GET `path` pada origin MCP yang sama, cocokkan SHA-256 byte respons dengan `sha256`, lalu simpan untuk revisi kontrak itu. Ambil schema lain hanya saat jenis isi memerlukannya. HTTP 409 atau drift mewajibkan playbook/kontrak segar dan validasi ulang. Katalog tool yang ringkas tidak menggantikan schema isi lengkap.
@@ -112,6 +112,12 @@ Untuk materi tersimpan, gunakan `zyx-content-revisions`: `authoring.get_edit_con
 Jika tersedia, pilih `responseMode: "compact"` saat menulis dan `target` untuk satu unit. Untuk Diktat, gunakan `{ entityType: "diktat", entityId, unitId }` tanpa selector section/block/item. Lanjutkan hanya dengan import ID dan `revision` dari respons sukses; error tidak mengubah identitas yang terakhir diamati. Ambil konteks penuh tanpa `target` sebelum review dan `plan_release` untuk blocker rilis. Respons ringkas menandai review/readiness `not_requested`, bukan lolos.
 
 Ikuti `category`, `diagnostics` dan `nextAction`: perbaiki field pada error isi; baca ulang dan rekonsiliasi konflik; perbarui bootstrap atau izin sesuai error; periksa hasil operasi sebelum retry runtime. Jangan mengganti checksum otomatis atau mengulang write yang hasilnya belum jelas. Helper `lib/authoring/product-authoring-client.ts` tersedia bagi agent dengan checkout dan transport MCP; helper ini membawa identitas sukses, bukan SDK terpasang, review otomatis atau retry otomatis.
+
+### Ganti Product V3 published
+
+Siapkan revisi Product V5 pada lineage terpisah yang belum published. Pertahankan semua ID stabil Artikel dan Diktat dengan versi edisi lebih tinggi dan belum terpakai. Pertahankan produk lain dan selesaikan pin ke edisi lama. Gunakan arsip tervalidasi bila versi awal perlu lebih tinggi dari 1. Draft pilot staging tetap dikarantina.
+
+Gunakan `authoring.plan_release` dan periksa `replaces.importId`, `replaces.sha256`, edisi yang ditarik dan alias. Jika beberapa pendahulu cocok, tentukan `replacesImportId` dengan satu kandidat Product yang memenuhi syarat. Lengkapi bukti logika, review pedagogik dan section, serta PDF Fly untuk setiap Diktat. Saat menyetujui lewat `authoring.review_revision`, isi `evidence.readerBrowserReview` dengan observasi `desktop` dan `mobile` dari revisi Artikel yang sama. Setelah publikasi diizinkan, kirim plan hash terbaru dan `replacesImportId` yang sama jika dipakai. Penerbitan, penarikan V3 dan pemasangan alias terjadi dalam satu transaksi.
 
 ## Jalur arsip dan jenis lain
 

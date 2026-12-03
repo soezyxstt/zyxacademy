@@ -6,7 +6,7 @@ description: Rancang visual belajar interaktif Matematika, Fisika dan Kimia untu
 # Visual teknik
 
 <!-- BEGIN:environment-connection -->
-Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.8.0"`, `bootstrapProtocol: 1`). Cocokkan identitas koneksi dan schema dengan target.
+Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.8.1"`, `bootstrapProtocol: 1`). Cocokkan identitas koneksi dan schema dengan target.
 
 Panggil nama tool dari `tools/list`. Nama bertitik di sini merujuk ke operasi. Pertahankan nama bertitik pada argumen `operation`, konfirmasi dan receipt.
 <!-- END:environment-connection -->
