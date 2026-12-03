@@ -35,12 +35,31 @@ export function activateScene(canvas: HTMLCanvasElement, context: WebGL2Renderin
   }
 
   const tokens = getComputedStyle(document.documentElement);
+  // Application theme tokens can use OKLCH, which Three.js does not parse.
+  const sampler = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const palette = new Map<string, THREE.Color>();
   function color(paint: Mark["paint"]) {
     if (typeof paint !== "string") {
       return new THREE.Color("#2275b5").lerp(new THREE.Color("#b52a2d"), paint.temperature);
     }
     const key = scenePaint(paint).slice(4, -1);
-    return tokens.getPropertyValue(key).trim() || colors[paint];
+    const style = tokens.getPropertyValue(key).trim() || colors[paint];
+    const cached = palette.get(style);
+    if (cached) return cached;
+    const rendered = new THREE.Color();
+    if (style.startsWith("#")) {
+      rendered.setStyle(style);
+    } else if (sampler && CSS.supports("color", style)) {
+      sampler.clearRect(0, 0, 1, 1);
+      sampler.fillStyle = style;
+      sampler.fillRect(0, 0, 1, 1);
+      const [red, green, blue] = sampler.getImageData(0, 0, 1, 1).data;
+      rendered.setRGB(red / 255, green / 255, blue / 255, THREE.SRGBColorSpace);
+    } else {
+      rendered.setStyle(colors[paint]);
+    }
+    palette.set(style, rendered);
+    return rendered;
   }
 
   function mesh(geometry: THREE.BufferGeometry, mark: Exclude<Mark, { kind: "text" }>) {

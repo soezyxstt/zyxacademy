@@ -1,6 +1,6 @@
 import { engineeringDepthScene } from "../../fixtures/engineering-3d-depth";
 import { buildSceneFrame, type Mark, type SceneFrame } from "../../../lib/assessment-ui-sdk/scene-3d-geometry";
-import { resolveScene, type Vec3 } from "../../../lib/assessment-ui-sdk/scene-3d-model";
+import { add, mul, resolveScene, type Vec3 } from "../../../lib/assessment-ui-sdk/scene-3d-model";
 import { DEFAULT_SCENE_CAMERA } from "../../../lib/assessment-ui-sdk/scene-3d-projection";
 
 type Lesson = {
@@ -85,8 +85,16 @@ function pipeFrame(radius: number, _reversed: boolean, flat: boolean): SceneFram
   return { marks, fit, axes: ["x", "y", "z"] };
 }
 
-function fieldMicrotesla(cm: number) {
+export function fieldMicrotesla(cm: number) {
   return 200 / cm;
+}
+
+export function wireProbe(radius: number, flat: boolean) {
+  const angle = -0.37;
+  const radial: Vec3 = [Math.cos(angle), 0, -Math.sin(angle)];
+  const tangent: Vec3 = [Math.sin(angle), 0, Math.cos(angle)];
+  const point: Vec3 = add(mul(radial, radius * 0.16), [0, flat ? 0 : 0.92, 0]);
+  return { point, radial, tangent };
 }
 
 function wireFrame(radius: number, reversed: boolean, flat: boolean): SceneFrame {
@@ -123,12 +131,8 @@ function wireFrame(radius: number, reversed: boolean, flat: boolean): SceneFrame
     }
   }
 
-  const sampleR = radius * 0.16;
-  const angle = -0.37;
-  const point = at(sampleR, flat ? 0 : 0.92, angle);
-  const arrowSize = 0.032 * fieldMicrotesla(radius);
-  const tip: Vec3 = [point[0] + direction * Math.sin(angle) * arrowSize, point[1],
-    point[2] + direction * Math.cos(angle) * arrowSize];
+  const { point, tangent } = wireProbe(radius, flat);
+  const tip = add(point, mul(tangent, 0.032 * fieldMicrotesla(radius) * direction));
   marks.push(line([[0, point[1], 0], point], "secondary", 1.3));
   marks.push(line([point, tip], "secondary", 3.15, true));
   marks.push(...anchor(point, "\\vec{B}"));
