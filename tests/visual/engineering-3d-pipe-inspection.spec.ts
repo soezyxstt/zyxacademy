@@ -2,6 +2,7 @@ import { expect, test, type Locator } from "@playwright/test";
 import {
   PIPE_INSPECTION_CHECK_ID, PIPE_INSPECTION_SECTION_SLUG,
 } from "../fixtures/engineering-3d-pipe-inspection";
+import { mockAnonymousSceneFixture, selectSceneSvg } from "./scene-3d-fixture";
 
 async function findObservedRadius(svg: Locator) {
   const dots = await svg.locator("circle").evaluateAll(circles => Object.fromEntries(circles.map(circle => [
@@ -22,6 +23,7 @@ async function findObservedRadius(svg: Locator) {
 
 test("student inspects two 3D probe placements before drawing different conclusions from the same speed", async ({ page }, testInfo) => {
   test.setTimeout(120_000);
+  await mockAnonymousSceneFixture(page);
   const theme = testInfo.project.name === "mobile-380" ? "dark" : "light";
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: theme });
   await page.addInitScript(value => localStorage.setItem("theme", value), theme);
@@ -43,7 +45,8 @@ test("student inspects two 3D probe placements before drawing different conclusi
     expect(speed).toBe(0.058);
 
     const scene = section.locator("[data-assessment-scene-3d]");
-    const svg = scene.getByRole("img", { name: /Visual 3D/ });
+    const stage = await selectSceneSvg(scene);
+    const svg = stage.locator("svg");
     const check = section.locator(`#block-${PIPE_INSPECTION_CHECK_ID}`);
     const equivalent = scene.locator("p").filter({ hasText: "Dari ujung pipa, ujung probe P" });
     await expect(equivalent).toBeHidden();
@@ -51,7 +54,7 @@ test("student inspects two 3D probe placements before drawing different conclusi
     await expect(check.getByRole("radiogroup")).toBeHidden();
     const shape = () => svg.locator("polyline").first().getAttribute("points");
     const initialShape = await shape();
-    await svg.press("ArrowRight");
+    await stage.press("ArrowRight");
     await expect.poll(shape).not.toBe(initialShape);
     // The observation is made from the projected 3D ticks and probe, before opening the 2D equivalent.
     const observedRadius = await findObservedRadius(svg);

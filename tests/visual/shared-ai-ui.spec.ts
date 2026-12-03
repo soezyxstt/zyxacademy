@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { mockTerminal, mockZyraDrawer } from "./terminal-fixture";
 import { AI_UI_FIXTURE, loadVisualFonts, mockFixtureBackground, mockInlineTutor, tutorEvents } from "./inline-zyra-fixture";
+import { selectSceneSvg } from "./scene-3d-fixture";
 
 test.setTimeout(120_000);
 test.use({ actionTimeout: 10_000 });
@@ -180,6 +181,7 @@ for (const theme of ["light", "dark"] as const) {
 
   test(`article visuals and canonical Diktat share SDK models ${theme}`, async ({ page }, info) => {
     const errors = await prepare(page, theme);
+    await page.route("**/api/auth/get-session**", route => route.fulfill({ json: null }));
     await open(page, "/visual-fixtures/learning-ui");
     const statics = page.locator('#article [data-learning-ui-visual]#beam-reactions');
     await expect(statics.locator('[data-assessment-sim="statics-beam"]')).toBeVisible();
@@ -196,9 +198,7 @@ for (const theme of ["light", "dark"] as const) {
     await statics.getByRole("radio", { name: "Momen M(x)" }).click();
     await expect(statics.locator(".recharts-surface")).toBeVisible();
     const scene = page.locator('#article [data-learning-ui-visual]#revolution-volume');
-    await scene.scrollIntoViewIfNeeded();
-    await expect(scene.getByRole("img", { name: "Visual 3D interaktif" })).toBeVisible();
-    const shape = scene.getByRole("img", { name: "Visual 3D interaktif" });
+    const shape = (await selectSceneSvg(scene.locator("[data-assessment-scene-3d]"))).locator("svg");
     const before = await shape.innerHTML();
     await scene.getByRole("button", { name: "Perbesar visual 3D" }).click();
     await expect.poll(() => shape.innerHTML()).not.toBe(before);
@@ -213,8 +213,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(diktatLoad).toHaveValue("1.05");
     await diktatWeb.getByRole("button", { name: "Periksa keseimbangan" }).click();
     await capture(page, info, "diktat-web-statics");
-    const diktatShape = diktatWeb.getByRole("img", { name: "Visual 3D interaktif" });
-    await diktatShape.scrollIntoViewIfNeeded();
+    const diktatShape = (await selectSceneSvg(diktatWeb.locator("[data-assessment-scene-3d]"))).locator("svg");
     const initialDiktatShape = await diktatShape.innerHTML();
     await diktatWeb.getByRole("button", { name: "Perbesar visual 3D" }).click();
     await expect.poll(() => diktatShape.innerHTML()).not.toBe(initialDiktatShape);

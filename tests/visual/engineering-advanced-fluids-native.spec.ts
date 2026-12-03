@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
+import { mockAnonymousSceneFixture, openSceneReadouts, selectSceneSvg } from "./scene-3d-fixture";
 
 test("current SVG reader follows the prescribed fluid coordinates in 3D and XZ", async ({ page }, testInfo) => {
   test.setTimeout(60_000);
+  await mockAnonymousSceneFixture(page);
   const theme = testInfo.project.name === "mobile-380" ? "dark" : "light";
   await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
   await page.addInitScript(value => localStorage.setItem("theme", value), theme);
@@ -10,7 +12,8 @@ test("current SVG reader follows the prescribed fluid coordinates in 3D and XZ",
   const response = await page.goto("/visual-fixtures/engineering-3d/fluids-baseline");
   expect(response?.ok()).toBe(true);
   const scene = page.locator("[data-assessment-scene-3d]");
-  const readings = scene.locator("dl dd");
+  await selectSceneSvg(scene);
+  const readings = (await openSceneReadouts(scene)).locator("dd");
   const time = scene.getByRole("slider", { name: "Waktu animasi" });
   await expect(readings).toHaveText(["0,450 m", "-0,350 m", "-0,600 m"]);
   await expect(scene.getByRole("img", { name: /Visual 3D/ })).toBeVisible();

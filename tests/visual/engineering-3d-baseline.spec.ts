@@ -1,11 +1,18 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { engineeringDepthProbes } from "../fixtures/engineering-3d-depth";
+import { mockAnonymousSceneFixture, openSceneReadouts, sceneHud, sceneStage } from "./scene-3d-fixture";
+
+test.beforeEach(async ({ page }) => {
+  await mockAnonymousSceneFixture(page);
+  // Keep the SVG benchmark independent of WebGL warm-up and lease transfers.
+  await page.addInitScript(() => { window.__ZYX_SCENE3D_FORCE_SVG__ = true; });
+});
 
 const sceneById = (page: Page, id: string) =>
   page.locator(`#fixture-${id} [data-assessment-scene-3d]`);
 
 async function readouts(scene: Locator) {
-  return (await scene.locator("dl dd").allTextContents()).map(value => Number.parseFloat(value.replace(",", ".")));
+  return (await scene.locator(`${sceneHud} dd`).allTextContents()).map(value => Number.parseFloat(value.replace(",", ".")));
 }
 
 test("records SVG depth and linked engineering readouts", async ({ page }, testInfo) => {
@@ -17,7 +24,7 @@ test("records SVG depth and linked engineering readouts", async ({ page }, testI
   await page.evaluate(() => document.fonts.ready);
 
   const depth = sceneById(page, "depth");
-  const svg = depth.getByRole("img", { name: /Visual 3D/ });
+  const svg = sceneStage(depth).locator("svg");
   await expect(svg).toHaveAttribute("viewBox", "0 0 520 330");
   const visible = await svg.locator("polygon").evaluateAll((faces, probes) =>
     probes.map(({ x, y }) => faces.findLast(face =>
@@ -30,6 +37,7 @@ test("records SVG depth and linked engineering readouts", async ({ page }, testI
   await capture(svg, "svg-depth.png");
 
   const pipe = sceneById(page, "laminar-pipe");
+  await openSceneReadouts(pipe);
   await expect.poll(() => readouts(pipe)).toEqual([4, 3, 0, 2]);
   await pipe.getByText("2D", { exact: true }).click();
   await expect(pipe).toHaveAttribute("data-scene-view", "2d");
@@ -40,6 +48,7 @@ test("records SVG depth and linked engineering readouts", async ({ page }, testI
   await expect(pipe.getByRole("slider", { name: /Laju di pusat/ })).toHaveValue("4.5");
 
   const wire = sceneById(page, "straight-wire");
+  await openSceneReadouts(wire);
   await expect.poll(() => readouts(wire)).toEqual([30, 15]);
   await wire.getByText("2D", { exact: true }).click();
   await expect(wire).toHaveAttribute("data-scene-view", "2d");
@@ -55,13 +64,14 @@ test("samples first and repeated SVG orbit frames", async ({ page }, testInfo) =
   const response = await page.goto("/visual-fixtures/engineering-3d");
   expect(response?.ok()).toBe(true);
   const scene = sceneById(page, "depth");
-  const svg = scene.getByRole("img", { name: /Visual 3D/ });
+  const stage = sceneStage(scene);
+  const svg = stage.locator("svg");
   const reset = scene.getByRole("button", { name: "Atur ulang sudut pandang 3D" });
   await expect(svg).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const initial = await svg.locator("polygon").first().getAttribute("points");
   // Let the page hydrate. A round-trip through the real keyboard and reset handlers confirms readiness.
-  await svg.press("ArrowRight");
+  await stage.press("ArrowRight");
   await expect.poll(() => svg.locator("polygon").first().getAttribute("points")).not.toBe(initial);
   await reset.click();
   await expect.poll(() => svg.locator("polygon").first().getAttribute("points")).toBe(initial);

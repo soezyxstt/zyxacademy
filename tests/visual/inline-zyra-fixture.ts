@@ -1,15 +1,20 @@
 import type { Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
 import { fixtureFontStyles } from "./fixtures/fonts";
 import { DEFAULT_OFFLINE_POLICY } from "../../lib/offline/sync-contract";
+import { mockFixtureServerActions } from "./fixture-server-action";
 
-/** Keep background account sync local to the visual fixture, like chat and drafts. */
+/** Keep background account sync and telemetry local to the visual fixture. */
 export async function mockFixtureBackground(page: Page, userId = "coding-student") {
   await page.addInitScript(() => {
     if (window.top !== window) return;
-    Reflect.deleteProperty(Navigator.prototype, "serviceWorker");
+    if (navigator.serviceWorker) {
+      navigator.serviceWorker.register = async () => {
+        throw new DOMException("Service worker registration is disabled in this fixture", "NotAllowedError");
+      };
+    }
     localStorage.setItem("fcm_consent", "denied");
   });
+  await page.route("https://www.googletagmanager.com/**", route => route.fulfill({ body: "" }));
   const identity = (url: string) => ({ protocolVersion: 1, accountId: userId, sessionId: "session", environment: new URL(url).origin, locale: "id" });
   await page.route("**/api/offline/sync", route => route.fulfill({ json: {
     ...identity(route.request().url()), cursor: "0", reset: false, hasMore: false,
@@ -47,12 +52,9 @@ export async function mockInlineTutor(page: Page, fixturePath: string, userId: s
   let saveCalls = 0;
   await page.route("**/api/auth/get-session**", route => route.fulfill({ json: { user: { id: userId, name: "Test", email: "test@example.test" }, session: { id: "session", userId, expiresAt: "2099-01-01T00:00:00.000Z" } } }));
   await page.route("**/api/zyra/allowance**", route => route.fulfill({ json: { summary: null } }));
-  await page.route(`**${fixturePath}**`, async route => {
-    const action = route.request().headers()["next-action"];
-    if (!action) return route.fallback();
-    const manifest = JSON.parse(readFileSync(".next/dev/server/server-reference-manifest.json", "utf8"));
-    if (manifest.node[action]?.exportedName === "saveTutorMessagesAction") saveCalls++;
-    await route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","b":"development"}\n1:${JSON.stringify({ success: true, sessionId: "inline-session" })}\n` });
+  await mockFixtureServerActions(page, fixturePath, name => {
+    if (name === "saveTutorMessagesAction") saveCalls++;
+    return { success: true, sessionId: "inline-session" };
   });
   await page.route("**/api/zyra/chat", async route => {
     requests.push(route.request().postDataJSON());

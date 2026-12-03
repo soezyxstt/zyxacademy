@@ -1,6 +1,16 @@
 # Shared 3D scene authoring
 
-Use a `scene_3d` block when depth, an orbit, a cross-section, or spatial motion helps explain the subject. A flat diagram or `graph` fits a purely planar concept. The viewer opens in 3D by default and always offers a 2D switch. The viewer keeps the current values, slice, playback time and 3D camera between views.
+Use a `scene_3d` block when depth, an orbit, a cross-section, or spatial motion helps explain the subject. A flat diagram or `graph` fits a purely planar concept.
+
+## Viewer presentation
+
+The viewer opens in the authored starting view, which defaults to 3D, and paints SVG immediately through server rendering. It always offers a 2D switch and keeps the current parameter values, slice, playback time and 3D camera between views.
+
+In Phase 3, the always-on Three.js renderer loads lazily on the client and draws the 3D view with physically based rendering (PBR) in WebGL2. Article viewers and the Zyra sheet share one pooled WebGL2 context. A viewer falls back automatically to SVG if WebGL fails, the context is lost, or its lease passes to another viewer. Learners can also switch between WebGL and SVG.
+
+The viewer docks parameter controls in a compact strip. The optional readout HUD opens inside the canvas and starts closed. Learners can expand it to see more readouts and toggle the legend and 3D labels independently.
+
+The authored `Scene3dSpec` schema, MCP tools and scopes, and static print snapshot contract remain unchanged in Phase 3. Server rendering still uses SVG, and Diktat PDFs still print the static snapshot from the authored starting view.
 
 ## Generated Zyra scenes
 

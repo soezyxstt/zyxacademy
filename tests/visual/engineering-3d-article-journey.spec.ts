@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   PIPE_FLOW_ARTICLE_TITLE, PIPE_FLOW_CHECK_ID, PIPE_FLOW_CONTROL, PIPE_FLOW_READOUTS,
 } from "../fixtures/engineering-3d-pipe-article";
+import { mockAnonymousSceneFixture, openSceneReadouts, selectSceneSvg } from "./scene-3d-fixture";
 
 async function orbit(page: Page, svg: Locator, touch: boolean) {
   await svg.scrollIntoViewIfNeeded();
@@ -29,6 +30,7 @@ async function orbit(page: Page, svg: Locator, touch: boolean) {
 
 test("student uses a pipe probe reading to decide whether the oil pump passes", async ({ page }, testInfo) => {
   test.setTimeout(90_000);
+  await mockAnonymousSceneFixture(page);
   const mobile = testInfo.project.name === "mobile-380";
   const theme = mobile ? "dark" : "light";
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: theme });
@@ -46,9 +48,10 @@ test("student uses a pipe probe reading to decide whether the oil pump passes", 
   await expect(investigation.getByText(/Mana yang kamu perkirakan naik/)).toBeVisible();
 
   const scene = investigation.locator("[data-assessment-scene-3d]");
-  const svg = scene.getByRole("img", { name: /Visual 3D/ });
-  const portrait = () => svg.locator("polyline").first().getAttribute("points");
-  const reading = (label: string) => scene.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) }).locator("dd");
+  const stage = await selectSceneSvg(scene);
+  const portrait = () => stage.locator("svg polyline").first().getAttribute("points");
+  const hud = await openSceneReadouts(scene);
+  const reading = (label: string) => hud.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) }).locator("dd");
   const probeSpeed = reading(PIPE_FLOW_READOUTS.probeSpeed);
   const modelRate = reading(PIPE_FLOW_READOUTS.modelRate);
   const uncheckedRate = reading(PIPE_FLOW_READOUTS.uncheckedRate);
@@ -63,10 +66,10 @@ test("student uses a pipe probe reading to decide whether the oil pump passes", 
   });
   const initial = await portrait();
   // Keyboard interaction confirms learner-view hydration before the mouse or touch orbit.
-  await svg.press("ArrowRight");
+  await stage.press("ArrowRight");
   await expect.poll(portrait).not.toBe(initial);
   const orbitStart = await portrait();
-  await orbit(page, svg, mobile);
+  await orbit(page, stage, mobile);
   await expect.poll(portrait).not.toBe(orbitStart);
   await capture(scene, "1-rotated-probe.png");
 

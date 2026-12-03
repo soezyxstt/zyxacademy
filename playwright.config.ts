@@ -31,6 +31,7 @@ export default defineConfig({
     trace: "retain-on-failure",
     launchOptions: {
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
+      args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
     },
   },
   projects: [
