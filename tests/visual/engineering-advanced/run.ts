@@ -78,6 +78,7 @@ async function assertDetectorProjections(page: Page, renderer: "svg" | "webgl") 
   }
   await page.getByRole("button", { name: "Reset view" }).click();
   await port.selectOption("0");
+  await page.getByText("(-0.35, 0.15, 0.30) m", { exact: true }).waitFor();
   return measurements;
 }
 
