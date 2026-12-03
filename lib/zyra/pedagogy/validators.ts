@@ -93,6 +93,9 @@ export function validateTeachingResponse(
   if (value.hintLevel !== plan.hintLevel) {
     violations.push(violation("HINT_LEVEL_MISMATCH", "hintLevel", "The response changed the server-selected hint level."));
   }
+  if (!value.learnerFacingText.trim()) {
+    violations.push(violation("EMPTY_LEARNER_TEXT", "learnerFacingText", "The response must contain learner-facing text."));
+  }
   if (value.learnerFacingText.length > 5000) {
     violations.push(violation("LEARNER_TEXT_TOO_LONG", "learnerFacingText", "Learner-facing text exceeds the bounded response size."));
   }

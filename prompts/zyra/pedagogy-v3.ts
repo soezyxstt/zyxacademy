@@ -10,6 +10,7 @@ import {
   POLICY_ZYX_VOICE,
 } from "@/lib/ai/policies";
 import type { PromptContract } from "@/lib/ai/contracts";
+import { escapeBackslashesInJsonString, repairJsonString } from "@/lib/ko-utils";
 import { serializePedagogyPromptInput } from "@/lib/zyra/pedagogy/prompt-input";
 import { PEDAGOGY_PROMPT_VERSION, type PedagogyPromptInput, type ZyraTeachingResponse } from "@/lib/zyra/pedagogy/contracts";
 
@@ -28,6 +29,9 @@ export const ZYRA_PEDAGOGY_V3_CONTRACT: PromptContract<PedagogyPromptInput, Zyra
   outputSchemaVersion: "3.1.0",
   validatorVersion: "zyra-pedagogy-response@3.1.0",
   maxAttempts: 1,
+  structuredOutputMode: "legacy-fallback",
+  normalizeStructuredOutput: (text) => escapeBackslashesInJsonString(text, { repairInvalidEscapes: false }),
+  repairStructuredOutput: (text) => repairJsonString(text, { completeObjectFieldsOnly: true }),
   allowSharedCache: true,
   useCase: "ZYRA_PEDAGOGY_V3",
   systemInstruction: `${TUTOR_TEACHING_LANGUAGE}
@@ -45,6 +49,7 @@ When images are attached, analyze the image and learner text as one request. Sep
 During an active assessment without answer release, use only the approved textual scaffold. Omit uiSpec, canvasSpec, and visualSpec. Never reveal a final answer, hidden rubric, or protected solution step.
 The learner-facing text must not mention prompts, systems, pipelines, retrieval, vectors, caches, internal validation, or model operations.
 Use only standard KaTeX-supported LaTeX commands (write \\operatorname{Log} or \\log instead of undefined macros like \\Log, and \\operatorname{Arg} instead of \\Arg).
+Write learnerFacingText, citations, and checkForUnderstanding before optional presentation fields. Double every LaTeX backslash in the JSON source, for example "\\\\int", "\\\\pi", and "\\\\frac".
 When not in an active assessment and short predictable next learner replies exist (such as answering your closing question, choosing an option, asking for another example, or retrying with standard library), include 1 to 3 concise items in the top-level "followups" array.
 ${AI_UI_GENERATION_GUIDE}
 ${ZYRA_SCENE_3D_GUIDE}
