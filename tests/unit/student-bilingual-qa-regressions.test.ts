@@ -2,6 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Spec } from "@json-render/core";
+import { createElement, Fragment } from "react";
+import { AssessmentUiRenderer } from "@/components/course/assessment-ui-sdk/assessment-ui-renderer";
+import { MarkdownRenderer } from "@/components/course/markdown-renderer";
 import { findAssessmentLeakKeys, sanitizeQuizPromptUi, serializeStudentQuizAttempt } from "@/lib/assessment-serialization";
 import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
 import { resolveQuizPromptContent } from "@/lib/quiz/player-state";
@@ -12,6 +15,7 @@ import {
   getMaterialHierarchyTier,
 } from "@/lib/student/material-hierarchy";
 import type { CourseMaterial } from "@/lib/student-course-fixtures";
+import { renderWithMessages } from "@/tests/helpers/render-with-messages";
 
 const protectedVisualFields = {
   answerKey: "private answer key",
@@ -370,6 +374,8 @@ describe("student bilingual QA regressions", () => {
     ["𐐀Find x", "Find x"],
     ["Find x٢", "Find x"],
     ["Find x_1", "Find x"],
+    ["Find x\u0302", "Find x"],
+    ["\u0302Find x", "Find x"],
     ["Find x", null],
     ["Find x.", null],
     ["(Find x)", null],
@@ -386,13 +392,44 @@ describe("student bilingual QA regressions", () => {
   describe("stems with diagrams", () => {
     const diagram = "![Circuit](/series.png)";
     const prompt = `${diagram}\n\nFind x`;
+
+    test.each([
+      ["blocks", (content: string): AssessmentUiSpec => ({ version: 1, blocks: [{ id: "stem", type: "markdown", content }] })],
+      ["JSON Render", (content: string): Spec => ({ root: "stem", elements: { stem: { type: "Markdown", props: { content } } } })],
+    ] as const)("matches the rendered diagram in a %s prompt", (_format, makeSpec) => {
+      const imageTag = /<img\b[^>]*\ssrc="\/series\.png"/g;
+      for (const [imageMarkdown, rendersImage] of [
+        [`[${diagram}](/full.png)`, false],
+        [`\\\\[${diagram}](/full.png)`, true],
+        [`[Example \`](url) ${diagram}\`](https://example.org)`, true],
+        [`\`\`\`\`md\n\`\`\`\n${diagram}\n\`\`\`\``, true],
+        [`- $$x$$\`${diagram}\``, false],
+      ] as const) {
+        const content = `${imageMarkdown}\n\nFind x`;
+        const { markdown, spec } = resolveQuizPromptContent(prompt, makeSpec(content));
+        const renderedSpec = createElement(AssessmentUiRenderer, { spec });
+        expect(renderWithMessages(renderedSpec).match(imageTag) ?? []).toHaveLength(rendersImage ? 1 : 0);
+        expect(markdown).toBe(rendersImage ? null : prompt);
+        const html = renderWithMessages(createElement(Fragment, null,
+          markdown !== null && createElement(MarkdownRenderer, { content: markdown }),
+          renderedSpec,
+        ));
+        expect(html.match(imageTag)).toHaveLength(1);
+      }
+    });
+
     test.each([
       ["text with no diagram", prompt, "Find x", prompt],
       ["diagram with no text", prompt, diagram, prompt],
+      ["diagram shown in inline dollar math", prompt, `$${diagram}$\n\nFind x`, prompt],
+      ["diagram shown in inline LaTeX math", prompt, `\\(${diagram}\\)\n\nFind x`, prompt],
+      ["diagram shown in display math", prompt, `$$${diagram}$$\n\nFind x`, prompt],
+      ["diagram in a glossary token", prompt, `[[${diagram}]]\n\nFind x`, prompt],
+      ["diagram syntax consumed by a raw URL", prompt, `https://example.org/${diagram}\n\nFind x`, prompt],
+      ["diagram inside bold and quote formatting", prompt, `> **${diagram}**\n\nFind x`, null],
       ["diagram shown as inline code", diagram, `\`${diagram}\``, diagram],
-      ["diagram shown in a linked code span", diagram, `[Example \`](url) ${diagram}\`](https://example.org)`, diagram],
       ["diagram shown in a backtick fence", diagram, `\`\`\`md\n${diagram}\n\`\`\``, diagram],
-      ["diagram shown in a longer backtick fence", diagram, `\`\`\`\`md\n\`\`\`\n${diagram}\n\`\`\`\``, diagram],
+      ["diagram shown in a longer backtick fence", diagram, `\`\`\`\`md\n${diagram}\n\`\`\`\``, diagram],
       ["HTML diagram shown in a tilde fence", diagram, '~~~html\n<img src="/series.png">\n~~~', diagram],
       ["reference definition shown in a fence", diagram, "![Circuit][d]\n\n```md\n[d]: /series.png\n```", diagram],
       ["reference definition shown in a code span", diagram, "![Circuit][d]\n\n`Example\n[d]: /series.png\n`", diagram],

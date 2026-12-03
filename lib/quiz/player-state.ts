@@ -2,8 +2,11 @@ import { evaluateVisibility, resolvePropValue, VisibilityConditionSchema, type S
 import { z } from "zod";
 import { parseJsonRenderSpec } from "@/lib/assessment-ui-sdk/json-render-catalog";
 import { parseAssessmentUiSpec, type AssessmentUiBlock, type AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
-import { INLINE_MARKDOWN_IMAGE } from "@/lib/markdown-compiler";
+import { INLINE_MARKDOWN_IMAGE, parseCanonicalMarkdown } from "@/lib/markdown-compiler";
+import { isStandaloneMathBlock, markdownFormulaList, matchMarkdownInline } from "@/lib/markdown-inline";
+import { scientificValueToMathText } from "@/lib/math/scientific-format";
 import { splitScientificText } from "@/lib/math/text-segments";
+import { extractEmbeddedArticleParts } from "@/lib/tutor/answer-sanitizer";
 
 export const quizAnswerSchema = z.union([
   z.number().int().nonnegative(),
@@ -101,7 +104,7 @@ function referenceLabel(label: string): string {
   return label.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-function visiblePromptInline(source: string, references: Set<string>, images: Set<string>): string {
+function visiblePromptInline(source: string, references: Set<string>): string {
   const tokens = new RegExp(
     String.raw`\\.|${inlineCodeSpan}|<!--[\s\S]*?-->|<img(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>|!?\[`,
     "gi",
@@ -118,12 +121,10 @@ function visiblePromptInline(source: string, references: Set<string>, images: Se
       continue;
     }
 
-    const renderedImage = token === "![" ? INLINE_MARKDOWN_IMAGE.exec(source.slice(match.index)) : null;
-    if (renderedImage) {
-      // MarkdownRenderer uses the captured source verbatim. HTML and reference images are text there.
-      if (renderedImage[2]) images.add(renderedImage[2]);
+    const inlineImage = token === "![" ? INLINE_MARKDOWN_IMAGE.exec(source.slice(match.index)) : null;
+    if (inlineImage) {
       visible += source.slice(cursor, match.index) + " ";
-      cursor = match.index + renderedImage[0].length;
+      cursor = match.index + inlineImage[0].length;
       tokens.lastIndex = cursor;
       continue;
     }
@@ -144,14 +145,14 @@ function visiblePromptInline(source: string, references: Set<string>, images: Se
       continue;
     }
     visible += source.slice(cursor, match.index);
-    visible += image ? " " : visiblePromptInline(label, references, images);
+    visible += image ? " " : visiblePromptInline(label, references);
     cursor = (linkEnd < 0 ? labelEnd : linkEnd) + 1;
     tokens.lastIndex = cursor;
   }
   return visible + source.slice(cursor);
 }
 
-function visiblePromptMarkdown(text: string) {
+function visiblePromptMarkdown(text: string): string {
   const source = text.replace(/\r\n?/g, "\n").replace(/^[ \t]*(?:>[ \t]*)+/gm, "");
   const sections = promptMarkdownSections(source);
   const references = new Set<string>();
@@ -163,17 +164,77 @@ function visiblePromptMarkdown(text: string) {
     }
   }
 
-  const images = new Set<string>();
   const visible = sections.map((section) => section.code
     ? section.text
-    : visiblePromptInline(section.text, references, images));
-  return { text: normalizePromptMarkdown(visible.join("\n\n")), images };
+    : visiblePromptInline(section.text, references));
+  return normalizePromptMarkdown(visible.join("\n\n"));
+}
+
+function extractRenderedImageUrls(source: string): Set<string> | null {
+  const images = new Set<string>();
+  if (!source.includes("![")) return images;
+  if (extractEmbeddedArticleParts(source)) return null;
+
+  function collectInline(text: string) {
+    if (!text.includes("![")) return;
+    for (let index = 0; index < text.length;) {
+      const token = matchMarkdownInline(text, index);
+      index += token?.length ?? 1;
+      switch (token?.kind) {
+        case "image":
+          if (token.src) images.add(token.src);
+          break;
+        case "bold":
+        case "italic":
+        case "emphasis":
+          collectInline(token.value);
+          break;
+        case "link":
+          // The first ]( closes the link label, including when it belongs to an image.
+          break;
+      }
+    }
+  }
+
+  for (const block of parseCanonicalMarkdown(source)) {
+    switch (block.type) {
+      case "p":
+        if (!isStandaloneMathBlock(block.content)) collectInline(block.content);
+        break;
+      case "h":
+      case "blockquote":
+        collectInline(block.content);
+        break;
+      case "list": {
+        const formulas = markdownFormulaList(block.items);
+        for (const [index, item] of block.items.entries()) {
+          const formula = formulas?.[index];
+          if (formula) collectInline(formula.note ?? "");
+          else if (formulas || block.items[0]?.ordered || !isStandaloneMathBlock(item.text)) collectInline(item.text);
+        }
+        break;
+      }
+      case "table":
+        for (const header of block.headers) collectInline(header);
+        for (const row of block.rows) {
+          for (const cell of row) collectInline(scientificValueToMathText(cell));
+        }
+        break;
+      case "code":
+      case "hr":
+        break;
+      default:
+        // Preserve the saved stem when a specialized block needs its own renderer.
+        return null;
+    }
+  }
+  return images;
 }
 
 function containsPromptStem(content: string, stem: string): boolean {
-  const wordCharacter = String.raw`[\p{L}\p{N}_]`;
-  const start = /^[\p{L}\p{N}_]/u.test(stem) ? `(?<!${wordCharacter})` : "";
-  const end = /[\p{L}\p{N}_]$/u.test(stem) ? `(?!${wordCharacter})` : "";
+  const wordCharacter = /[\p{L}\p{N}\p{M}_]/u.source;
+  const start = new RegExp(`^${wordCharacter}`, "u").test(stem) ? `(?<!${wordCharacter})` : "";
+  const end = new RegExp(`${wordCharacter}$`, "u").test(stem) ? `(?!${wordCharacter})` : "";
   const literalStem = stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(start + literalStem + end, "u").test(content);
 }
@@ -238,12 +299,15 @@ function hasJsonRenderPromptMarkdown(spec: Spec, matchesStem: (content: unknown)
 export function resolveQuizPromptContent(prompt: string, promptUi: unknown) {
   const stem = normalizePromptMarkdown(prompt);
   const visibleStem = visiblePromptMarkdown(prompt);
+  const stemImages = extractRenderedImageUrls(prompt);
   const matchesStem = (content: unknown) => {
-    if (typeof content !== "string") return false;
-    const visible = visiblePromptMarkdown(content);
-    if (visibleStem.text && !containsPromptStem(visible.text, visibleStem.text)) return false;
-    if (visibleStem.images.size) return [...visibleStem.images].every((url) => visible.images.has(url));
-    return Boolean(visibleStem.text) || containsPromptStem(normalizePromptMarkdown(content), stem);
+    if (typeof content !== "string" || !stemImages) return false;
+    if (visibleStem && !containsPromptStem(visiblePromptMarkdown(content), visibleStem)) return false;
+    if (stemImages.size) {
+      const images = extractRenderedImageUrls(content);
+      return images !== null && [...stemImages].every((url) => images.has(url));
+    }
+    return Boolean(visibleStem) || containsPromptStem(normalizePromptMarkdown(content), stem);
   };
 
   const jsonRender = parseJsonRenderSpec(promptUi);
