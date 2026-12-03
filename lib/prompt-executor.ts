@@ -73,6 +73,31 @@ function failureRetryDisposition(error: unknown, uncertain: boolean): AiRetryDis
   return !uncertain && (error instanceof ProviderNotDispatchedError || isConfirmedHttpFailure(error)) ? "new_request" : "uncertain";
 }
 
+function structuredOutputDiagnostic(error: unknown, schema: z.ZodType): string {
+  const classes: string[] = [];
+  let paths: string[] = [];
+  let cause = error;
+  const objectSchema = schema instanceof z.ZodPipe ? schema.out : schema;
+  const shape = objectSchema instanceof z.ZodObject ? objectSchema.shape : {};
+
+  for (let depth = 0; depth < 4 && cause instanceof Error; depth++) {
+    classes.push(cause instanceof z.ZodError ? "ZodError" : cause.constructor.name);
+    if (cause instanceof z.ZodError) {
+      paths = cause.issues.slice(0, 5).map(({ code, path }) => {
+        const field = path[0];
+        // Only record schema-defined keys. Record keys and issue messages can contain model output.
+        const root = typeof field === "string" && Object.hasOwn(shape, field) ? `$.${field}` : "$";
+        const indexes = path.slice(1, 4).filter((segment) => typeof segment === "number");
+        return `${code}@${root}${indexes.map((index) => `[${index}]`).join("")}`;
+      });
+      break;
+    }
+    cause = cause.cause;
+  }
+
+  return [classes.join("/") || "UnknownError", ...paths].join(" ");
+}
+
 async function commitOwnedAllowance(
   leaseId: string,
   metadata: Parameters<typeof UsageBudgetService.commit>[1],
@@ -354,6 +379,7 @@ export class PromptExecutor {
     let rawText = "";
     let inputTokens = 0;
     let outputTokens = 0;
+    let outputLimitReached = false;
 
     // 5. Initial AI Router Execution
     if (allowanceLeaseId) {
@@ -396,6 +422,7 @@ export class PromptExecutor {
       rawText = result.response?.text || "";
       inputTokens = result.promptTokenCount ?? 0;
       outputTokens = result.candidatesTokenCount ?? 0;
+      outputLimitReached = ["length", "max_tokens"].includes(String(result.response?.finishReason).toLowerCase());
     } catch (err: any) {
       const providerNotDispatched = err instanceof ProviderNotDispatchedError;
       const confirmedLegacyFailure = !!allowanceLeaseId && !options?.singleDispatch && isConfirmedHttpFailure(err);
@@ -500,28 +527,30 @@ export class PromptExecutor {
 
     // Structured Output: Try AI SDK Output.object parser first
     if (schema) {
+      const outputText = contract.normalizeStructuredOutput?.(rawText) ?? rawText;
       try {
         const objectDef = Output.object({ schema });
         zodData = (await (objectDef as any).parseCompleteOutput(
-          { text: rawText },
+          { text: outputText },
           {
             response: { id: "res-0", timestamp: new Date(), modelId: modelUsedName },
             usage: { promptTokens: inputTokens, completionTokens: outputTokens, totalTokens: inputTokens + outputTokens },
-            finishReason: "stop",
+            finishReason: outputLimitReached ? "length" : "stop",
           }
         )) as TOutput;
         candidateJSON = zodData;
         jsonParseOk = true;
         globalStructuredOutputMetrics.structured_output_native_success++;
-      } catch (nativeErr: any) {
+      } catch (nativeErr) {
+        const nativeDiagnostic = structuredOutputDiagnostic(nativeErr, schema);
         if (structuredOutputMode === "legacy-fallback") {
           try {
-            const cleanJSON = repairJsonString(rawText);
+            const cleanJSON = (contract.repairStructuredOutput ?? repairJsonString)(outputText);
             candidateJSON = JSON.parse(cleanJSON);
             jsonParseOk = true;
-          } catch (err: any) {
+          } catch (err) {
             violationCodes.push("JSON_PARSE_ERROR");
-            errors.push(`JSON parse error: ${err.message}`);
+            errors.push(`Structured output parsing failed: ${nativeDiagnostic}; fallback: ${structuredOutputDiagnostic(err, schema)}`);
           }
 
           if (jsonParseOk) {
@@ -532,10 +561,7 @@ export class PromptExecutor {
             } else {
               globalStructuredOutputMetrics.structured_output_fallback_failed++;
               violationCodes.push("ZOD_SCHEMA_MISMATCH");
-              const zodErrorMsg = zodResult.error.issues
-                .map((e) => `[${e.path.join(".")}]: ${e.message}`)
-                .join("; ");
-              errors.push(zodErrorMsg);
+              errors.push(`Structured output schema validation failed: ${structuredOutputDiagnostic(zodResult.error, schema)}`);
             }
           } else {
             globalStructuredOutputMetrics.structured_output_fallback_failed++;
@@ -543,7 +569,16 @@ export class PromptExecutor {
         } else {
           globalStructuredOutputMetrics.structured_output_fallback_failed++;
           violationCodes.push("JSON_PARSE_ERROR");
-          errors.push(`Native structured output parsing failed: ${nativeErr?.message || nativeErr}`);
+          errors.push(`Native structured output parsing failed: ${nativeDiagnostic}`);
+        }
+        if (errors.length) {
+          console.warn("[PromptExecutor] Structured output rejected", {
+            stage: contract.stageId,
+            native: nativeDiagnostic,
+            failure: errors[0],
+            outputLimitReached,
+            outputTokens,
+          });
         }
       }
     }
@@ -858,10 +893,11 @@ Instructions:
     // Structured Output: Try AI SDK Output.object parser first
     const repairStructuredOutputMode = params.contract.structuredOutputMode ?? "native-only";
     if (params.schema) {
+      const outputText = params.contract.normalizeStructuredOutput?.(repairText) ?? repairText;
       try {
         const objectDef = Output.object({ schema: params.schema });
         repairedData = (await (objectDef as any).parseCompleteOutput(
-          { text: repairText },
+          { text: outputText },
           {
             response: { id: "res-repair", timestamp: new Date(), modelId: repairModelUsed },
             usage: { promptTokens: repairInputTokens, completionTokens: repairOutputTokens, totalTokens: repairInputTokens + repairOutputTokens },
@@ -871,22 +907,22 @@ Instructions:
         repairedJSON = repairedData;
         repairJsonOk = true;
         globalStructuredOutputMetrics.structured_output_native_success++;
-      } catch (nativeErr: any) {
+      } catch (nativeErr) {
         if (repairStructuredOutputMode === "legacy-fallback") {
           try {
-            const cleanJSON = repairJsonString(repairText);
+            const cleanJSON = (params.contract.repairStructuredOutput ?? repairJsonString)(outputText);
             repairedJSON = JSON.parse(cleanJSON);
             repairJsonOk = true;
             globalStructuredOutputMetrics.structured_output_fallback_used++;
-          } catch (err: any) {
+          } catch (err) {
             globalStructuredOutputMetrics.structured_output_fallback_failed++;
             repairViolationCodes.push("JSON_PARSE_ERROR");
-            repairErrors.push(`Repair JSON parse error: ${err.message}`);
+            repairErrors.push(`Repair JSON parse error: ${structuredOutputDiagnostic(err, params.schema)}`);
           }
         } else {
           globalStructuredOutputMetrics.structured_output_fallback_failed++;
           repairViolationCodes.push("JSON_PARSE_ERROR");
-          repairErrors.push(`Native structured output repair parsing failed: ${nativeErr?.message || nativeErr}`);
+          repairErrors.push(`Native structured output repair parsing failed: ${structuredOutputDiagnostic(nativeErr, params.schema)}`);
         }
       }
     }
@@ -918,9 +954,7 @@ Instructions:
         repairedData = zodResult.data;
       } else {
         repairViolationCodes.push("ZOD_SCHEMA_MISMATCH");
-        const zodMsg = zodResult.error.issues
-          .map((e) => `[${e.path.join(".")}]: ${e.message}`)
-          .join("; ");
+        const zodMsg = structuredOutputDiagnostic(zodResult.error, params.schema);
         repairErrors.push(`Repair schema validation failed: ${zodMsg}`);
       }
     }
