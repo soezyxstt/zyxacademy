@@ -1,5 +1,9 @@
 import { describe, expect, mock, test } from "bun:test";
+import type { Spec } from "@json-render/core";
 import React from "react";
+import { sanitizeQuizPromptUi } from "@/lib/assessment-serialization";
+import { useTranslations } from "@/lib/i18n/client";
+import type { QuizPlayerProps } from "@/lib/quiz/player-state";
 import { renderWithMessages } from "../helpers/render-with-messages";
 
 // Prevent server-only / DB-bound transitive imports from markdown-renderer during unit SSR tests.
@@ -34,6 +38,7 @@ const {
 const { AssessmentUiRenderer, assessmentJsonRenderRegistry } = await import(
   "@/components/course/assessment-ui-sdk"
 );
+const { QuizQuestionBody } = await import("@/features/student-assessment/ui/shared/quiz-player-parts");
 const { renderLearningUiStatic } = await import("@/lib/materials/learning-ui-static");
 
 describe("Assessment UI-SDK schema and deterministic IDs", () => {
@@ -545,18 +550,70 @@ describe("@json-render catalog, bridge, and @ui-sdk/react renderer contract", ()
     expect(html).toBe("");
   });
 
-  test("renders repeating JSON Render children from the spec's initial state", () => {
-    const spec = {
+  test("renders sanitized repeating JSON Render children from row keys", () => {
+    const spec = sanitizeQuizPromptUi({
       root: "root",
       elements: {
-        root: { type: "Stack", props: {}, children: ["point"], repeat: { statePath: "/points", key: "id" } },
-        point: { type: "Markdown", props: { content: { $item: "label" } }, children: [] },
+        root: { type: "Stack", props: {}, children: ["point"], repeat: { statePath: "/points", key: "key" } },
+        point: { type: "Markdown", props: { content: { $item: "key" } }, children: [] },
       },
-      state: { points: [{ id: "a", label: "First sample point" }, { id: "b", label: "Second sample point" }] },
-    };
+      state: { points: [{ key: "First sample point" }, { key: "Second sample point" }] },
+    });
 
     const html = renderWithMessages(React.createElement(AssessmentUiRenderer, { spec }));
     expect(html).toContain("First sample point");
     expect(html).toContain("Second sample point");
+  });
+
+  test("keys quiz prompt remounts by question and renders each question's own state", () => {
+    const questions = ["First question diagram", "Second question diagram"].map((label, index) => {
+      const promptUi: Spec = {
+        root: "diagram",
+        elements: { diagram: { type: "Markdown", props: { content: { $state: "/label" } } } },
+        state: { label },
+      };
+      return { id: "q" + (index + 1), order: index + 1, type: "multiple_choice", prompt: "Read the diagram.", promptUi, options: ["A", "B"] };
+    });
+    const props: QuizPlayerProps = {
+      courseId: "course-jr",
+      attemptId: "attempt",
+      exam: { id: "quiz", title: "Diagrams", questions },
+    };
+    const rendererKeys: React.Key[] = [];
+    function collectRendererKeys(children: React.ReactNode) {
+      React.Children.forEach(children, (child) => {
+        if (!React.isValidElement<{ children?: React.ReactNode }>(child)) return;
+        if (child.type === AssessmentUiRenderer && child.key !== null) rendererKeys.push(child.key);
+        collectRendererKeys(child.props.children);
+      });
+    }
+
+    function Question({ index }: { index: number }) {
+      const t = useTranslations("learning");
+      const noop = () => {};
+      const body = QuizQuestionBody({
+        props,
+        showFlagRow: false,
+        controller: {
+          t, sorted: questions, index, answers: {}, flags: {}, setIndex: noop,
+          timeLeft: 0, questionTimeLeft: 0, submitting: false, isSubmitted: false,
+          canGoBack: true, perQuestionTimerEnabled: false, showConfirmModal: false,
+          setShowConfirmModal: noop, uploadingFile: {}, uploadProgress: {},
+          answeredCount: 0, unansweredCount: questions.length, flaggedCount: 0, progress: 0,
+          isQuestionAnswered: () => false, setAnswerText: noop, selectOption: noop, toggleFlag: noop,
+          handleFileChange: async () => {}, handleRemoveFile: async () => {},
+          handleRequestSubmit: noop, handleSubmit: async () => {}, goNext: noop, goPrev: noop,
+        },
+      });
+      collectRendererKeys(body);
+      return body;
+    }
+
+    const first = renderWithMessages(React.createElement(Question, { index: 0 }));
+    const second = renderWithMessages(React.createElement(Question, { index: 1 }));
+    expect(rendererKeys).toEqual(["q1", "q2"]);
+    expect(first).toContain("First question diagram");
+    expect(second).toContain("Second question diagram");
+    expect(second).not.toContain("First question diagram");
   });
 });

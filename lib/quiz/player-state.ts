@@ -1,7 +1,8 @@
-import type { Spec } from "@json-render/core";
+import { evaluateVisibility, resolvePropValue, VisibilityConditionSchema, type Spec } from "@json-render/core";
 import { z } from "zod";
 import { parseJsonRenderSpec } from "@/lib/assessment-ui-sdk/json-render-catalog";
 import { parseAssessmentUiSpec, type AssessmentUiBlock, type AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
+import { splitScientificText } from "@/lib/math/text-segments";
 
 export const quizAnswerSchema = z.union([
   z.number().int().nonnegative(),
@@ -35,21 +36,61 @@ export type QuizQuestion = {
 };
 
 function normalizePromptMarkdown(text: string): string {
-  return text
+  const unwrapped = text
     .replace(/^[ \t]*(?:>[ \t]*)+/gm, "")
-    .replace(/^[ \t]*#{1,6}[ \t]+/gm, "")
-    .replace(/(`+)([^`\r\n]+)\1/g, "$2")
+    .replace(/^[ \t]*#{1,6}[ \t]+/gm, "");
+  const normalizedMath = splitScientificText(unwrapped).map((segment) => {
+    if (segment.type !== "math") return segment.value;
+    const delimiter = segment.display ? "$$" : "$";
+    return delimiter + segment.value + delimiter;
+  }).join("");
+  return normalizedMath
     .replace(/(\*{1,3})(?=\S)([^\r\n]*?\S)\1/g, "$2")
     .replace(/(?<![\p{L}\p{N}])(_{1,3})(?=\S)([^\r\n]*?\S)\1(?![\p{L}\p{N}])/gu, "$2")
     .replace(/\s+/g, " ")
     .trim();
 }
 
+function closingMarkdownDelimiter(text: string, start: number, open: "[" | "("): number {
+  const close = open === "[" ? "]" : ")";
+  // Quoted titles and angle-bracket destinations can contain unpaired parentheses.
+  const tokens = open === "["
+    ? /\\.|[\[\]]/g
+    : /\\.|[()]|[ \t]+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|<[^<>\r\n]*>/g;
+  tokens.lastIndex = start + 1;
+  let depth = 1;
+  for (let token = tokens.exec(text); token; token = tokens.exec(text)) {
+    if (token[0] === open) depth++;
+    else if (token[0] === close) depth--;
+    if (depth === 0) return token.index;
+  }
+  return -1;
+}
+
 function visiblePromptMarkdown(text: string): string {
-  return text
+  const source = text
     .replace(/^[ \t]*\[[^\]\r\n]+\]:[ \t]+\S[^\r\n]*$/gm, " ")
-    .replace(/!\[[^\]]*\](?:\([^)\r\n]*\)|\[[^\]\r\n]*\])?/g, " ")
     .replace(/<img\b(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi, " ");
+  const labels = /\\.|!?\[/g;
+  let visible = "";
+  let cursor = 0;
+  for (let match = labels.exec(source); match; match = labels.exec(source)) {
+    if (match[0].startsWith("\\")) continue;
+    const labelStart = labels.lastIndex;
+    const labelEnd = closingMarkdownDelimiter(source, labelStart - 1, "[");
+    if (labelEnd < 0) continue;
+    const suffix = source[labelEnd + 1];
+    const linkEnd = suffix === "(" || suffix === "["
+      ? closingMarkdownDelimiter(source, labelEnd + 1, suffix)
+      : -1;
+    const image = match[0] === "![";
+    if (!image && linkEnd < 0) continue;
+    visible += source.slice(cursor, match.index);
+    visible += image ? " " : visiblePromptMarkdown(source.slice(labelStart, labelEnd));
+    cursor = (linkEnd < 0 ? labelEnd : linkEnd) + 1;
+    labels.lastIndex = cursor;
+  }
+  return visible + source.slice(cursor);
 }
 
 function hasPromptMarkdown(block: AssessmentUiBlock, matchesStem: (content: unknown) => boolean): boolean {
@@ -68,15 +109,20 @@ function hasPromptMarkdown(block: AssessmentUiBlock, matchesStem: (content: unkn
 
 function hasJsonRenderPromptMarkdown(spec: Spec, matchesStem: (content: unknown) => boolean): boolean {
   const visited = new Set<string>();
+  const context = { stateModel: spec.state ?? {} };
 
   function visit(id: string, openStep = false): boolean {
     if (visited.has(id) || !Object.hasOwn(spec.elements, id)) return false;
     visited.add(id);
     const element = spec.elements[id];
-    if (!element || (element.visible !== undefined && element.visible !== true)) return false;
+    if (!element) return false;
+    if (element.visible !== undefined) {
+      const visibility = VisibilityConditionSchema.safeParse(element.visible);
+      if (!visibility.success || !evaluateVisibility(visibility.data, context)) return false;
+    }
 
     const props = element.props ?? {};
-    if (element.type === "Markdown") return matchesStem(props.content);
+    if (element.type === "Markdown") return matchesStem(resolvePropValue(props.content, context));
     if (element.repeat || !Array.isArray(element.children)) return false;
     const children = element.children;
 

@@ -31,7 +31,7 @@ const protectedVisualFields = {
   grading_rubric: { answer: "private grading rubric" },
   explanation_ui: { content: "private explanation UI" },
   answers: ["private answers"],
-  key: "private key",
+  keyAnswer: "private key answer",
 };
 
 describe("student bilingual QA regressions", () => {
@@ -170,7 +170,7 @@ describe("student bilingual QA regressions", () => {
       { chartType: "line", xKey: "time", yKey: "velocity", data: [[0, 0], [1, 2]] },
       { title: "Axes", resolution: 16, objects: [{ id: "origin", type: "point", position: [0, 0, 0] }] },
     ];
-    const safeSpecs = visuals.map((visual) => ({ ...visual, metadata: [{ label: "Velocity" }] }));
+    const safeSpecs = visuals.map((visual) => ({ ...visual, metadata: [{ key: "velocity", label: "Velocity" }] }));
     const expected: AssessmentUiSpec = {
       version: 1,
       blocks: [
@@ -187,7 +187,7 @@ describe("student bilingual QA regressions", () => {
         spec: {
           ...safeSpecs[index],
           ...(index === 0 ? { series: [{ ...graphSeries, correctOptions: ["B"] }] } : {}),
-          metadata: [{ label: "Velocity", ...protectedVisualFields, grading_metadata: { correctIndex: 0 } }],
+          metadata: [{ ...safeSpecs[index].metadata[0], ...protectedVisualFields, grading_metadata: { correctIndex: 0 } }],
         },
       })),
     };
@@ -206,10 +206,11 @@ describe("student bilingual QA regressions", () => {
     const expected: Spec = {
       root: "root",
       elements: {
-        root: { type: "Stack", props: {}, children: ["graph"], repeat: { statePath: "/points", key: "id" } },
+        root: { type: "Stack", props: {}, children: ["graph", "point"], repeat: { statePath: "/points", key: "key" } },
         graph: { type: "Graph", props: { spec: { ...graphSpec, series: [{ label: "Velocity" }] } }, children: [] },
+        point: { type: "Markdown", props: { content: { $item: "key" } } },
       },
-      state: { points: [{ id: "point", velocity: 2 }] },
+      state: { points: [{ key: "Point A" }], review: {} },
     };
     const authored = {
       root: expected.root,
@@ -224,10 +225,27 @@ describe("student bilingual QA regressions", () => {
           children: [],
         },
       },
-      state: { correctOption: "B", points: [{ id: "point", velocity: 2, ...protectedVisualFields }] },
+      state: {
+        correctOption: "B",
+        points: [{ key: "Point A", ...protectedVisualFields }],
+        review: {
+          expected: ["B"],
+          correct: true,
+          feedback: "private feedback",
+          why_wrong: "private rationale",
+          misconceptionName: "private misconception",
+        },
+      },
       topLevelMetadata: "private unknown root field",
     };
 
+    expect(findAssessmentLeakKeys(authored)).toEqual(expect.arrayContaining([
+      "root.state.review.expected",
+      "root.state.review.correct",
+      "root.state.review.feedback",
+      "root.state.review.why_wrong",
+      "root.state.review.misconceptionName",
+    ]));
     const savedPromptUi = sanitizeQuizPromptUi(JSON.stringify(authored));
     expect(savedPromptUi).toEqual(expected);
     const question = { id: "question", prompt: "Read the graph.", options: ["A", "B"] };
@@ -276,9 +294,16 @@ describe("student bilingual QA regressions", () => {
     ["shortcut image reference", "![Determine the acceleration.]\n\n[Determine the acceleration.]: plot.png", "Determine the acceleration."],
     ["reference definition containing the stem", '[plot]: plot.png "Determine the acceleration."', "Determine the acceleration."],
     ["HTML image alt text matching the stem", '<img src="plot.png" alt="x > 0. Determine the acceleration.">', "Determine the acceleration."],
+    ["link title containing the stem", '[diagram](https://example.org "Determine the acceleration.")', "Determine the acceleration."],
+    ["link destination containing the stem", '[diagram](<https://example.org/Determine the acceleration.>)', "Determine the acceleration."],
+    ["parentheses in a link URL and title", "[diagram](https://example.org/a(b(c)) '(\r\nDetermine the acceleration.')", "Determine the acceleration."],
+    ["reference ID containing the stem", "[diagram][Determine the acceleration.]", "Determine the acceleration."],
+    ["linked image with nested alt text", "[![Determine the acceleration. [diagram]](plot.png)](https://example.org)", "Determine the acceleration."],
     ["Markdown caption", "Plot of velocity vs time", "Determine the acceleration."],
     ["matching Markdown", "Determine the acceleration.", null],
     ["bold Markdown", "Determine the **acceleration**.", null],
+    ["formatted link label containing the stem", "[Determine **the acceleration**.](https://example.org/a(b(c)) 'an unmatched (')", null],
+    ["reference link label containing the stem", "[Determine the **acceleration**.][diagram]\n\n[diagram]: https://example.org", null],
     ["formatted blockquote", "> ### _Determine_ __the__ `acceleration`.", null],
     ["embedded stem", "![Velocity plot](plot.png)\n\nDetermine the\nacceleration.", null],
   ])("resolves the question stem with %s in either format", (_label, content, markdown) => {
@@ -308,6 +333,35 @@ describe("student bilingual QA regressions", () => {
       blocks: [{ id: "stem", type: "markdown", content: "Determine the acceleration." }],
     };
     expect(resolveQuizPromptContent("## Determine the *acceleration*.", spec)).toEqual({ markdown: null, spec });
+  });
+
+  test.each([
+    ["Find $x$.", "Find \\(x\\)."],
+    ["Find \\(x\\).", "Find $x$."],
+    ["Evaluate $$x^2$$.", "Evaluate \\[x^2\\]."],
+    ["Evaluate \\[x^2\\].", "Evaluate $$x^2$$."],
+  ])("compares equivalent math in the stem %s", (prompt, content) => {
+    const blocks: AssessmentUiSpec = { version: 1, blocks: [{ id: "stem", type: "markdown", content }] };
+    const jsonRender = { root: "stem", elements: { stem: { type: "Markdown", props: { content } } } };
+    expect(resolveQuizPromptContent(prompt, blocks).markdown).toBeNull();
+    expect(resolveQuizPromptContent(prompt, jsonRender).markdown).toBeNull();
+  });
+
+  test.each([
+    [{ $state: "/stem" }, false, "Find $x$."],
+    [{ $state: "/stem" }, true, null],
+    [{ $state: "/stem" }, { $state: "/shown" }, null],
+    [{ $state: "/stem" }, { $state: "/hidden" }, "Find $x$."],
+    [{ $template: "${/stem} Use the diagram." }, true, null],
+    [{ $state: "/missing" }, true, "Find $x$."],
+  ])("compares resolved Markdown content %j with visibility %s", (content, visible, markdown) => {
+    const prompt = "Find $x$.";
+    const spec: Spec = {
+      root: "stem",
+      elements: { stem: { type: "Markdown", props: { content }, visible } },
+      state: { stem: "Find \\(x\\).", shown: true, hidden: false },
+    };
+    expect(resolveQuizPromptContent(prompt, spec)).toEqual({ markdown, spec });
   });
 
   test("keeps the stem beside callouts in either format", () => {

@@ -159,6 +159,10 @@ export function serializeStudentQuizAttemptList(
 }
 
 const PROTECTED_ASSESSMENT_KEYS = new Set([
+  "expected",
+  "feedback",
+  "whywrong",
+  "misconceptionname",
   "gamificationprovenance",
   "evidencemapping",
   "evidencemappings",
@@ -186,7 +190,9 @@ export function findAssessmentLeakKeys(value: unknown, path = "root"): string[] 
   const findings: string[] = [];
   for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
     const nextPath = `${path}.${key}`;
-    if (isProtectedAssessmentKey(key)) findings.push(nextPath);
+    // The active attempt envelope exposes an empty feedback list.
+    const emptyFeedback = key === "feedback" && Array.isArray(nested) && nested.length === 0;
+    if (!emptyFeedback && isProtectedAssessmentKey(key)) findings.push(nextPath);
     findings.push(...findAssessmentLeakKeys(nested, nextPath));
   }
   return findings;
@@ -200,7 +206,7 @@ function redactPromptValue(value: unknown): unknown {
 
 function redactPromptRecord(record: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(record)
-    .filter(([key]) => !isProtectedAssessmentKey(key) && normalizedAssessmentKey(key) !== "key")
+    .filter(([key]) => !isProtectedAssessmentKey(key))
     .map(([key, value]) => [key, redactPromptValue(value)]));
 }
 
@@ -251,11 +257,7 @@ export function sanitizeQuizPromptUi(input: unknown): AssessmentUiSpec | Spec | 
   if (jsonRender) {
     const elements = Object.fromEntries(Object.entries(jsonRender.elements)
       .filter(([id]) => !isProtectedAssessmentKey(id))
-      .map(([id, element]) => {
-        // The renderer's repeat.key names the row identity field.
-        const { repeat, ...fields } = element ?? {};
-        return [id, { ...redactPromptRecord(fields), ...(repeat === undefined ? {} : { repeat }) }];
-      }));
+      .map(([id, element]) => [id, redactPromptValue(element)]));
     const result = jsonRenderPromptSchema.safeParse({
       root: jsonRender.root,
       elements,
