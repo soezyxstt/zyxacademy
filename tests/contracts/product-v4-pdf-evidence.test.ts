@@ -143,8 +143,8 @@ test("logic receipts never attach PDF evidence", async () => {
   expect(() => deriveProductV4PdfEvidence({ ...input, plan, receipt, snapshot: { ...input.snapshot, binding, verificationPlanHash: plan.planHash } })).toThrow("EVIDENCE_STALE");
 });
 
-test("exam evidence persists a distinct trusted profile at fifteen pages", async () => {
-  const input = await fixture();
+test("exam verification derives separate evidence profiles at the Indonesian and English page counts", async () => {
+  const input = await fixture(true);
   const bundle = { ...input.snapshot.bundle, products: input.snapshot.bundle.products.map(product =>
     product.productType === "diktat" ? { ...product, examScope: { exam: "uts" as const, chapterIds: ["a", "b"] } } : product) };
   const plan = deriveProductV4VerificationPlan({ bundle, binding: input.snapshot.binding });
@@ -152,12 +152,15 @@ test("exam evidence persists a distinct trusted profile at fifteen pages", async
   const receipt = await runProductV4Verification(plan, authority, async requirement => {
     const print = requirement.artifactType === "application/pdf";
     const id = `artifact-${attemptId}-${requirement.id}-0.${print ? "pdf" : "json"}`;
-    const bytes = Buffer.from(print ? "%PDF-1.7\n%%EOF" : "{}");
+    const bytes = Buffer.from(print ? `%PDF-1.7\n${requirement.state}\n%%EOF` : "{}");
+    const pageCount = requirement.state === PRODUCT_V4_ENGLISH_PRINT_STATE ? 11 : 15;
     artifactBytes.set(id, bytes);
     return { checkId: requirement.id, status: "PASS" as const, expected: "rendered pages", observed: "counted pages",
-      artifacts: [{ id, bytes, mediaType: requirement.artifactType }], ...(print ? { pageCount: 15 } : {}) };
+      artifacts: [{ id, bytes, mediaType: requirement.artifactType }], ...(print ? { pageCount } : {}) };
   });
   const rows = deriveProductV4PdfEvidence({ ...input, receipt, plan, artifactBytes, snapshot: { ...input.snapshot, bundle, verificationPlanHash: plan.planHash } });
-  expect(rows).toHaveLength(1);
-  expect(rows[0]).toMatchObject({ printProfile: "a4-exam-review-v1", pageCount: 15 });
+  expect(rows).toMatchObject([
+    { printProfile: "a4-exam-review-v1", pageCount: 15 },
+    { printProfile: "a4-exam-review-v1-en", pageCount: 11 },
+  ]);
 });
