@@ -260,36 +260,18 @@ function extractRenderedImageUrls(source: string): Set<string> | null {
   return images;
 }
 
-function isOutsideProtectedSpan(text: string, index: number): boolean {
-  let fenced = 0;
-  let inlineCode = 0;
-  let math = 0;
-  for (let i = 0; i < index; i++) {
-    switch (text[i]) {
-      case "\uE000": fenced++; break;
-      case "\uE001": fenced = Math.max(0, fenced - 1); break;
-      case "\uE002": inlineCode++; break;
-      case "\uE003": inlineCode = Math.max(0, inlineCode - 1); break;
-      case "\uE004": math++; break;
-      case "\uE005": math = Math.max(0, math - 1); break;
-    }
-  }
-  return fenced === 0 && inlineCode === 0 && math === 0;
-}
+type ProtectedSpan = { start: number; end: number; kind: string };
 
-function stripProtectedDelimiters(text: string): { plain: string; spans: Array<[number, number]> } {
+function stripProtectedDelimiters(text: string): { plain: string; spans: ProtectedSpan[] } {
   let plain = "";
-  const spans: Array<[number, number]> = [];
-  let openStart: number | null = null;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
+  const spans: ProtectedSpan[] = [];
+  let open: { start: number; kind: string } | null = null;
+  for (const ch of text) {
     if (ch === "\uE000" || ch === "\uE002" || ch === "\uE004") {
-      if (openStart === null) openStart = plain.length;
+      open ??= { start: plain.length, kind: ch };
     } else if (ch === "\uE001" || ch === "\uE003" || ch === "\uE005") {
-      if (openStart !== null) {
-        spans.push([openStart, plain.length]);
-        openStart = null;
-      }
+      if (open) spans.push({ ...open, end: plain.length });
+      open = null;
     } else {
       plain += ch;
     }
@@ -297,27 +279,25 @@ function stripProtectedDelimiters(text: string): { plain: string; spans: Array<[
   return { plain, spans };
 }
 
-function cutsProtectedSpan(spans: Array<[number, number]>, start: number, end: number): boolean {
-  return spans.some(([s, e]) => (start > s && start < e) || (end > s && end < e));
-}
-
 function containsPromptStem(content: string, stem: string): boolean {
+  const actual = stripProtectedDelimiters(content);
+  const expected = stripProtectedDelimiters(stem);
+  if (!expected.plain) return false;
   const wordCharacter = /[\p{L}\p{N}\p{M}_]/u.source;
-  const start = new RegExp(`^${wordCharacter}`, "u").test(stem) ? `(?<!${wordCharacter})` : "";
-  const end = new RegExp(`${wordCharacter}$`, "u").test(stem) ? `(?!${wordCharacter})` : "";
-  const literalStem = stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const start = new RegExp(`^${wordCharacter}`, "u").test(expected.plain) ? `(?<!${wordCharacter})` : "";
+  const end = new RegExp(`${wordCharacter}$`, "u").test(expected.plain) ? `(?!${wordCharacter})` : "";
+  const literalStem = expected.plain.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const pattern = new RegExp(start + literalStem + end, "gu");
 
-  if (/[\uE000-\uE005]/.test(stem)) {
-    for (let match = pattern.exec(content); match; match = pattern.exec(content)) {
-      if (isOutsideProtectedSpan(content, match.index)) return true;
-    }
-    return false;
-  }
-
-  const { plain, spans } = stripProtectedDelimiters(content);
-  for (let match = pattern.exec(plain); match; match = pattern.exec(plain)) {
-    if (!cutsProtectedSpan(spans, match.index, match.index + match[0].length)) return true;
+  for (let match = pattern.exec(actual.plain); match; match = pattern.exec(actual.plain)) {
+    const from = match.index;
+    const to = from + match[0].length;
+    const cutsSpan = actual.spans.some(({ start, end }) =>
+      (from > start && from < end) || (to > start && to < end));
+    if (cutsSpan) continue;
+    const preservesLiterals = expected.spans.every((span) => actual.spans.some((candidate) =>
+      candidate.kind === span.kind && candidate.start === from + span.start && candidate.end === from + span.end));
+    if (preservesLiterals) return true;
   }
   return false;
 }

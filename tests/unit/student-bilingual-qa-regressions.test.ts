@@ -461,6 +461,8 @@ describe("student bilingual QA regressions", () => {
     ["> ~~~\n>     return x\n> ~~~", "> ~~~\n> return x\n> ~~~"],
     ["Evaluate $a*b*c$.", "Evaluate $abc$."],
     ["Evaluate $x$.", "Evaluate $x+1$."],
+    ["Compare $x$ with y.", "Compare `$x$` with `y`."],
+    ["Compare $x$ with y.", "Compare $x$ with `y.+1`"],
     ["Evaluate $x_1 + y_1$.", "Evaluate $x1 + y1$."],
     ["Evaluate $$a*b*c$$.", "Evaluate \\[abc\\]."],
     ["Evaluate $[x](y)$.", "Evaluate $x$."],
@@ -478,6 +480,7 @@ describe("student bilingual QA regressions", () => {
     ["Evaluate \\[x^2\\].", "Evaluate $$x^2$$."],
     ["Find $x_1 + y_1$.", "**Find \\( x_1   +   y_1 \\).**"],
     ["Evaluate `2*3*4`.", "[**Evaluate ``2*3*4``.**](https://example.org)"],
+    ["Compare $x$ with y.", "Compare $x$ with `y`."],
   ])("deduplicates equivalent formatted stems %s", (prompt, content) => {
     const blocks: AssessmentUiSpec = { version: 1, blocks: [{ id: "stem", type: "markdown", content }] };
     const jsonRender = { root: "stem", elements: { stem: { type: "Markdown", props: { content } } } };
