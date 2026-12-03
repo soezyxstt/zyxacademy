@@ -61,7 +61,7 @@ export function SceneSvg({ spec, state, onAction, onDrag, printable = false, lab
       onPointerDown={shape.action?.type === "drag" ? event => { event.currentTarget.setPointerCapture(event.pointerId); onDrag?.(shape, event); } : undefined}
       onPointerMove={shape.action?.type === "drag" ? event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) onDrag?.(shape, event); } : undefined}>{drag && !printable ? <desc id={descriptionId}>{labels.dragWithKeys} {spec.parameters.filter(p => p.id === drag.xParameter || p.id === drag.yParameter).map(p => `${p.label}: ${state[p.id]}${p.unit ? ` ${p.unit}` : ""}`).join(", ")}</desc> : null}{drawing}</g>; }); }
   catch { return <p role="status" className="text-body-sm text-muted-foreground">{labels.geometryUnavailable} {spec.description} {labels.resetGeometry}</p>; }
-  return <svg ref={printable ? undefined : setSvg} viewBox={`${spec.viewBox.x} ${spec.viewBox.y} ${spec.viewBox.width} ${spec.viewBox.height}`} className="mx-auto block h-auto w-full" style={printable ? { width: "100%", height: "auto", overflow: "hidden" } : { overflow: "hidden", maxWidth }} role="group" aria-label={spec.label}>
+  return <svg ref={printable ? undefined : setSvg} viewBox={`${spec.viewBox.x} ${spec.viewBox.y} ${spec.viewBox.width} ${spec.viewBox.height}`} className={printable ? "block h-auto w-full" : "mx-auto block h-auto w-full"} style={printable ? { width: "100%", height: "auto", overflow: "hidden" } : { overflow: "hidden", maxWidth }} role="group" aria-label={spec.label}>
     <title>{spec.label}</title><desc>{spec.description}</desc>
     {rendered}
   </svg>;
