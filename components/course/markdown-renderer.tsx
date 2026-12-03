@@ -1478,13 +1478,14 @@ export function ASTRenderer({ blocks, className, density, standaloneInlineMath }
             return (
               <div
                 key={`math-group-${idx}`}
-                className="min-w-0 max-w-full space-y-2 text-left"
+                className="min-w-0 max-w-full divide-y divide-border/60 rounded-lg border-s-2 border-primary/30 bg-muted/20 px-3 py-1 text-left"
                 data-content-kind="formula-group"
               >
                 {item.blocks.map((mathBlock, bIdx) => (
                   <MathRegion
                     key={mathBlock.id || bIdx}
                     className="article-formula-row"
+                    data-content-kind="formula"
                     data-math-scroll role="region" tabIndex={0}
                   >
                     <span className="block" dangerouslySetInnerHTML={{ __html: renderMath(standaloneMathSource(mathBlock.content), true) }} />

@@ -1,10 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { NextIntlClientProvider } from "next-intl";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
 import { ArticleParts, normalizeSingleStatementFormula } from "@/components/course/article-parts";
+import { InteractiveSceneRenderer } from "@/components/course/interactive-scene-renderer";
+import { SceneSvg } from "@/components/course/interactive-scene-svg";
 import { semanticArticleParts } from "@/tests/fixtures/product-learning/article-semantics";
+import { machine } from "@/tests/visual/fixtures/interactive-scene-data";
 import { articlePartSearchEntries } from "@/lib/materials/article-parts";
 import { searchArticleContent, type PublicSectionReadModel } from "@/lib/articles/structured-read-model";
+import { initialSceneState, interactiveSceneSchema } from "@/lib/materials/interactive-scene";
+import learning from "@/messages/id/learning.json";
 
 describe("V4 semantic reader", () => {
  test("renders formulas and step reasons mathematically with stable anchors", () => {
@@ -94,4 +100,69 @@ test("single-statement gathered implications render inline on one line while pre
  expect(normalizeSingleStatementFormula(aligned)).toBe(aligned);
  const cases = String.raw`|x|=\begin{cases}-x,&x<0\\x,&x\ge0\end{cases}`;
  expect(normalizeSingleStatementFormula(cases)).toBe(cases);
+});
+
+test("normalizes a reaction split before its arrow in both structured and Markdown formulas", () => {
+  const left = String.raw`\mathrm{2MnO_4^-+3SO_3^{2-}+H_2O}`;
+  const right = String.raw`\to\mathrm{2MnO_2+3SO_4^{2-}+2OH^-}`;
+  const wrapped = String.raw`\begin{aligned}${left} \\ &${right}\end{aligned}`;
+  expect(normalizeSingleStatementFormula(wrapped)).toBe(`${left} ${right}`);
+  const html = renderToStaticMarkup(<MarkdownRenderer content={`$$\n${wrapped}\n$$`} />);
+  expect(html).toContain(`<annotation encoding="application/x-tex">\n${left} ${right}\n</annotation>`);
+  expect(html).not.toContain("\\begin{aligned}");
+  expect(html).not.toContain("katex-error");
+
+  expect(normalizeSingleStatementFormula(String.raw`\begin{align*}a & \\ \rightarrow b\end{align*}`)).toBe(String.raw`a \rightarrow b`);
+  expect(normalizeSingleStatementFormula(String.raw`\begin{split}a\& \\ &= b\end{split}`)).toBe(String.raw`a\& = b`);
+  expect(normalizeSingleStatementFormula(String.raw`\begin{gathered}a \\ \rightleftharpoons b\end{gathered}`)).toBe(String.raw`a \rightleftharpoons b`);
+});
+
+test("preserves derivations, separate equations and extra alignment tabs", () => {
+  for (const latex of [
+    String.raw`\begin{aligned}n &= cV \\ &= 2\end{aligned}`,
+    String.raw`\begin{aligned}a &= b \\ c &= d\end{aligned}`,
+    String.raw`\begin{aligned}a=b \\ &= c\end{aligned}`,
+    String.raw`\begin{aligned}a\to b \\ &\to c\end{aligned}`,
+    String.raw`\begin{split}a \\ &= b & c\end{split}`,
+    String.raw`\begin{aligned}a \\ &= b \\ &= c\end{aligned}`,
+  ]) {
+    expect(normalizeSingleStatementFormula(latex)).toBe(latex);
+  }
+});
+
+test("adjacent display equations form divided rows with independent scroll regions", () => {
+  const html = renderToStaticMarkup(<MarkdownRenderer content={"$$a=1$$\n\n\\[b=2\\]\n\nTeks di antara rumus.\n\n$$c=3$$"} />);
+  const stack = html.match(/<div[^>]*data-content-kind="formula-group"[^>]*>(.*?)<\/div><p/s)?.[1];
+  expect(html).toContain("divide-border/60");
+  expect(stack?.match(/data-content-kind="formula"/g)).toHaveLength(2);
+  expect(stack?.match(/data-math-scroll="(?:true)?" role="region" tabindex="0"/g)).toHaveLength(2);
+  expect(html.slice(html.indexOf("Teks di antara rumus.")).match(/data-content-kind="formula"/g)).toHaveLength(1);
+  expect(renderToStaticMarkup(<MarkdownRenderer content="$$x=1$$" />)).not.toContain("formula-group");
+});
+
+test("interactive scene frames its description, controls and readout around a compact diagram", () => {
+  const spec = interactiveSceneSchema.parse({ ...machine("scene", "Susunan persegi"), viewBox: { x: 0, y: 0, width: 360, height: 172 } });
+  const renderScene = (description: string) => renderToStaticMarkup(
+    <NextIntlClientProvider locale="id" timeZone="UTC" messages={{ learning }}>
+      <InteractiveSceneRenderer spec={{ ...spec, description }} />
+    </NextIntlClientProvider>,
+  );
+  const html = renderScene(spec.description);
+  const trigger = html.match(/<button[^>]*role="combobox"[^>]*>/)?.[0];
+  expect(trigger).toContain("border border-input bg-background");
+  expect(trigger).toContain("data-scene-control");
+  expect(trigger).toContain("aria-labelledby");
+  expect(html).toContain('data-interactive-scene="true"');
+  expect(html).toMatch(/<p class="[^"]*text-body-xs[^"]*"><span>Pilih langkah untuk membentuk susunan persegi\.<\/span><\/p>/);
+  const diagramStart = html.indexOf('viewBox="0 0 360 172"');
+  expect(html.lastIndexOf("data-scene-control")).toBeLessThan(diagramStart);
+  expect(html.indexOf("tabular-nums")).toBeGreaterThan(diagramStart);
+  expect(html).toContain("Persegi</span></span>: 1");
+  expect(html).toContain("max-width:480px");
+  expect(renderScene(` ${spec.label} `)).not.toMatch(/<p\b/);
+  expect(renderScene(" ")).not.toMatch(/<p\b/);
+
+  const print = renderToStaticMarkup(<SceneSvg spec={spec} state={initialSceneState(spec)} printable />);
+  expect(print).toContain('style="width:100%;height:auto;overflow:hidden"');
+  expect(print).not.toContain("max-width");
 });
