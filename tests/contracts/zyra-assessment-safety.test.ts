@@ -119,7 +119,7 @@ describe("Plan 007 assessment safety", () => {
       await testDb.insert(schema.user).values({ id: userId, name: "Test", email: "protected@example.test", role: "admin" });
       await testDb.insert(schema.pengguna).values({ id: userId });
       await testDb.insert(schema.penggunaPeran).values({ id: "protected-tutor-membership", penggunaId: userId, peranId: "protected-tutor-role", source: "test" });
-      await testDb.insert(schema.courses).values({ id: courseId, title: "Course", category: "Physics" });
+      await testDb.insert(schema.courses).values({ id: courseId, title: "Course", category: "Fisika" });
       await testDb.insert(schema.quizTemplates).values({ id: "protected-tutor-quiz", courseId, title: "Quiz", category: "chapter", status: "draft", selectionRules: {} });
       await testDb.insert(schema.studentQuizAttempts).values({ id: "protected-tutor-attempt", templateId: "protected-tutor-quiz", studentId: userId, status: "in_progress", questionsSnapshot: [] });
 

@@ -15,7 +15,7 @@ import * as learner from "@/lib/learner-profile";
 import * as learningEvents from "@/lib/learning-events";
 import * as personalization from "@/lib/zyra/personalization";
 import * as telemetry from "@/lib/zyra/ops/telemetry";
-import { PromptExecutor } from "@/lib/prompt-executor";
+import { PromptExecutor, type PromptExecutionResult, type RunParams } from "@/lib/prompt-executor";
 import { composeSafeTeachingResponse, selectTeachingPlan } from "@/lib/zyra/pedagogy";
 import type { PedagogyPromptInput } from "@/lib/zyra/pedagogy/contracts";
 import { latestConversationSources } from "@/lib/zyra/conversation-memory";
@@ -48,15 +48,18 @@ describe("Tutor RAG Contract Tests", () => {
       spyOn(learner, "buildLearnerProfile").mockResolvedValue({ weakConcepts: [], masteredConcepts: [], recentStruggles: [], recentTutorTopics: [] }),
       spyOn(learner, "updateTutorSessionSummary").mockResolvedValue(undefined),
       spyOn(learningEvents, "recordLearningEvent").mockResolvedValue(undefined),
-      spyOn(personalization, "getZyraAdaptation").mockResolvedValue(null),
+      spyOn(personalization, "getZyraAdaptation").mockResolvedValue(personalization.aggregateZyraEvidence({ events: [] })),
       spyOn(personalization, "recordZyraLearningEvent").mockImplementation(async () => { throw new Error("Offline fixture"); }),
       spyOn(telemetry, "recordZyraOperationalEventSafe").mockResolvedValue(undefined),
     ];
     const request = { studentId: "cache-contract-student", courseId: "physics", question: "Jelaskan momentum" };
-    const respond = (withUi: boolean) => run.mockImplementationOnce(async ({ variables }) => {
+    const respond = (withUi: boolean) => run.mockImplementationOnce(async <TVars, TOutput>(
+      { variables, schema }: RunParams<TVars, TOutput>,
+    ): Promise<PromptExecutionResult<TOutput>> => {
       const { context, evidence } = variables as PedagogyPromptInput;
-      const data = composeSafeTeachingResponse(context, selectTeachingPlan(context), evidence, "TEST");
-      return { success: true, outcome: "success", data: { ...data, uiSpec: withUi ? uiSpec : null }, errors: [], violationCodes: [], retryCount: 0 };
+      const response = composeSafeTeachingResponse(context, selectTeachingPlan(context), evidence, "TEST");
+      const data = schema.parse({ ...response, uiSpec: withUi ? uiSpec : null });
+      return { success: true, outcome: "success", data, errors: [], violationCodes: [], retryCount: 0 };
     });
     try {
       respond(true);

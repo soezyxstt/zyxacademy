@@ -106,6 +106,7 @@ describe("Shared bounded learning UI", () => {
     for (const destination of ["/notes", "//example.com", "https://example.com", "mailto:reader@example.com", "#section", "x:notes"]) {
       expect(parseAiResponseUiSpec(ui({ type: "formula_card", latex: `[Read notes](${destination})` }))).toBeNull();
     }
+    expect(parseAiResponseUiSpec(ui({ type: "formula_card", latex: "[Read\nnotes](/notes)" }))).toBeNull();
     for (const latex of ["[f+g](x)", "AB:CD=2:3"]) {
       expect(parseAiResponseUiSpec(ui({ type: "formula_card", latex }))?.blocks).toMatchObject([{ type: "formula_card", latex }]);
     }

@@ -8,7 +8,7 @@ const segmentRatio = /^(?:[A-Z]{1,3}\d{0,2}|\d+)(?=$|[\s=,;:)}\]$!?\\]|\.(?![\w.
 const protocolRelativeUrl = /(?:^|[\s(])\/\/(?:[\w-]+\.)+[\w-]+/;
 const mathSpan = /(?<![\\$])\$\$(?!\$)[\s\S]+?\$\$(?!\$)|(?<![\\$])\$(?!\$)[^$\n]+\$(?!\$)|(?<!\\)\\\([\s\S]+?\\\)|(?<!\\)\\\[[\s\S]+?\\\]/;
 const markdownLink = /\[[^\n]*?\]\s*\(|\]\s*\(|^\s*\[[^\]\n]+\]:\s*\S/;
-const latexMarkdownLink = /\[[^\n]*?\]\s*\(\s*(?:[\/#]|[a-z][a-z\d+.-]*:)/i;
+const latexMarkdownLink = /\[[\s\S]*?\]\s*\(\s*(?:[\/#]|[a-z][a-z\d+.-]*:)/i;
 // Match at the opening bracket so a link cannot hide its destination inside math.
 const mathOrMarkdown = new RegExp(`(${mathSpan.source})|${markdownLink.source}`, "gm");
 const uiReference = /\[\[[\s\S]*?\]\]/;

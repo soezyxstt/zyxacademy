@@ -40,12 +40,17 @@ describe("Zyra fallback through the harness", () => {
       const end = source.indexOf("\n          }\n        } else {", start);
       expect(start).toBeGreaterThan(0); expect(end).toBeGreaterThan(start);
       const execute = new (Object.getPrototypeOf(async function() {}).constructor)("deps", `
-        const { runCandidate, teachingResponseToTutorAnswer, PromptExecutor } = deps;
+        const { runCandidate, teachingResponseToTutorAnswer, PromptExecutor, policy } = deps;
         const pedagogyEvidence = []; let result, pedagogyFallback, pedagogyCanvasSpec, pedagogyUiSpec;
         ${source.slice(start,end)}
         return result;
       `);
-      const caller = await execute({ runCandidate: async () => result, teachingResponseToTutorAnswer: () => ({}), PromptExecutor: { run: () => { throw new Error("second provider dispatch"); } } });
+      const caller = await execute({
+        runCandidate: async () => result,
+        teachingResponseToTutorAnswer: () => ({}),
+        PromptExecutor: { run: () => { throw new Error("second provider dispatch"); } },
+        policy: { allowDirectAnswerReveal: context.allowDirectAnswerReveal },
+      });
       expect(caller.success).toBe(false);
       expect(caller.outcome).toBe("uncertain");
       expect(caller.retryDisposition).toBe("unavailable");

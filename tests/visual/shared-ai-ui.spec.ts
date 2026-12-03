@@ -1,6 +1,14 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import type { createAgent } from "@ui-sdk/react/agent";
 import { mockTerminal, mockZyraDrawer } from "./terminal-fixture";
 import { AI_UI_FIXTURE, loadVisualFonts, mockFixtureBackground, mockInlineTutor, tutorEvents } from "./inline-zyra-fixture";
+
+type OpsAiChartWindow = Window & {
+  opsAiChartFixture?: {
+    snapshot: ReturnType<typeof createAgent>["snapshot"];
+    setOpen: (ref: string, open: boolean) => ReturnType<ReturnType<typeof createAgent>["act"]>;
+  };
+};
 
 test.setTimeout(120_000);
 test.use({ actionTimeout: 10_000 });
@@ -273,11 +281,11 @@ for (const theme of ["light", "dark"] as const) {
     await capture(page, info, "ops-ai-chart-data");
     await page.keyboard.press("Space");
     await expect(table).toBeHidden();
-    const chart = await page.evaluate((name) => window.opsAiChartFixture?.snapshot().find((entry) => entry.label === name), chartDataName);
+    const chart = await page.evaluate((name) => (window as OpsAiChartWindow).opsAiChartFixture?.snapshot().find((entry) => entry.label === name), chartDataName);
     expect(chart).toMatchObject({ component: "collapsible", open: false, actions: expect.arrayContaining(["setOpen"]) });
-    expect((await page.evaluate((ref) => window.opsAiChartFixture?.setOpen(ref, true), chart!.ref))?.ok).toBe(true);
+    expect((await page.evaluate((ref) => (window as OpsAiChartWindow).opsAiChartFixture?.setOpen(ref, true), chart!.ref))?.ok).toBe(true);
     await expect(table).toBeVisible();
-    expect((await page.evaluate((ref) => window.opsAiChartFixture?.setOpen(ref, false), chart!.ref))?.ok).toBe(true);
+    expect((await page.evaluate((ref) => (window as OpsAiChartWindow).opsAiChartFixture?.setOpen(ref, false), chart!.ref))?.ok).toBe(true);
     await expect(table).toBeHidden();
     await panel.getByRole("button", { name: "Periksa langkah" }).click();
     await expect(panel).toContainText("Tentukan nilai awal");
