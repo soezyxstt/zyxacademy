@@ -1,5 +1,7 @@
 # Check a chapter reading migration on staging
 
+This operator workflow describes the quarantined staging pilot. The [V3 release cutover](authoring-revisions.md#replace-a-published-v3-chapter-from-a-separate-lineage) uses a separate Product V5 revision and the scoped release tools. Pilot drafts remain quarantined.
+
 Run this read-only check before proposing a chapter migration. It does not
 create a draft, restore or withdraw an edition, update progress, repoint
 URLs, render PDFs, or authorize publication.

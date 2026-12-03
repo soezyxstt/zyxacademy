@@ -208,6 +208,20 @@ test("mixed release verifies both kind bootstraps and forwards only exact manife
   expect(data(await missing.call("plan_release", { entries: [entries[0], entries[0]], bootstrapTokens: tokens })).error).toBe("REVISION_INPUT_INVALID");
 });
 
+test("the optional V3 predecessor reaches planning and publication under the existing scopes", async () => {
+  const entries = [{ kind: "product", importId: "product", expectedRevision: nextHash }];
+  const request = { entries, bootstrapTokens: { product: bootstrap("product") }, replacesImportId: "published-v3" };
+  const h = harness();
+  expect(data(await h.call("plan_release", request)).ok).toBe(true);
+  expect(data(await h.call("publish_release", { ...request, expectedPlanHash: hash })).ok).toBe(true);
+  expect(h.calls.find(call => call.method === "planRevisionRelease")?.input).toMatchObject({ replacesImportId: "published-v3" });
+  expect(h.calls.find(call => call.method === "publishRevisionRelease")?.input).toMatchObject({ replacesImportId: "published-v3", expectedPlanHash: hash });
+  const readOnly = harness({ scopes: ["authoring:read"] });
+  expect(data(await readOnly.call("plan_release", request)).ok).toBe(true);
+  expect(data(await readOnly.call("publish_release", { ...request, expectedPlanHash: hash }))).toMatchObject({ error: "AUTHORING_MCP_SCOPE_REQUIRED", requiredScope: "authoring:publish" });
+  expect(data(await h.call("prepare_revision_verification", request)).error).toBe("REVISION_INPUT_INVALID");
+});
+
 test("the Article upgrade patch accepts only a stable Article target and normal stage scope", async () => {
   const h = harness({ scopes: ["authoring:read", "authoring:stage"] });
   const upgrade = { op: "upgrade_article_v5", target: { entityType: "article", entityId: "article" } };

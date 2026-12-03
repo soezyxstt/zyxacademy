@@ -3,10 +3,11 @@ import { admittedProductProfile, isLearningImport, isSolutionImport } from "@/li
 import { readExamProductScope } from "@/lib/materials/exam-product-scope";
 import { canonicalContentPresentation } from "@/lib/materials/content-translations";
 import { createHash, randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, notExists, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, notExists, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { z } from "zod";
 import { db } from "@/db";
-import { asalIde, artikel, artikelIde, auditMutasi, bab, bagianPembelajaran, bagianPembelajaranIde, relasiIde, diktatIde, flashcard, flashcardIde, ide, imporBundle, itemImporBundle, kemajuanFlashcardMurid, ketergantunganProduk, mataKuliah, reviewBundle, reviewItemBundle, setFlashcard, solutionCollections, vectorSyncQueue } from "@/db/schema";
+import { asalIde, artikel, artikelIde, auditMutasi, bab, bagianPembelajaran, bagianPembelajaranIde, diktatMateri, relasiIde, diktatIde, flashcard, flashcardIde, ide, imporBundle, itemImporBundle, kemajuanFlashcardMurid, ketergantunganProduk, mataKuliah, publikasiBundle, reviewBundle, reviewItemBundle, setFlashcard, solutionCollections, vectorSyncQueue } from "@/db/schema";
 import { assertAuthoringActor } from "@/lib/auth/authoring-actor";
 import { storage } from "@/lib/storage";
 import { buildIdeaBundleKey, buildProductBundleKey } from "@/lib/storage/keys";
@@ -46,7 +47,7 @@ export { prepareRevisionVerification } from "./revision-verification-context";
 
 export type RevisionSelector = { actorId: string; kind: RevisionKind; importId: string; expectedRevision: string };
 export type RevisionReleaseEntry = { importId: string; expectedRevision: string };
-export type RevisionReleaseInput = { actorId: string; entries: RevisionReleaseEntry[] };
+export type RevisionReleaseInput = { actorId: string; entries: RevisionReleaseEntry[]; replacesImportId?: string };
 const MAX_RELEASE_ENTRIES = 16;
 export type CreateRevisionInput = { actorId: string; kind: RevisionKind; baseImportId: string; expectedRevision: string; entityIds?: string[]; responseMode?: RevisionResponseMode };
 export type RestoreRevisionInput = { actorId: string; kind: RevisionKind; historicalImportId: string; expectedRevision: string; currentImportId: string; currentRevision: string; responseMode?: RevisionResponseMode };
@@ -55,6 +56,10 @@ type Row = typeof imporBundle.$inferSelect;
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type ProductBundle = Extract<ProductBundleValidation, { success: true }>["data"];
 type Bundle = ProductBundle | ValidatedIdeaBundle;
+const readerBrowserReview = z.object({
+  desktop: z.string().trim().min(20).max(2000),
+  mobile: z.string().trim().min(20).max(2000),
+}).strict();
 type Lineage = {
   schema: "authoring-revision.v1"; rootImportId: string; baseImportId: string; baseRevision: string;
   previousImportId: string; previousRevision: string; stagingRunId: string; selectedEntityIds: string[];
@@ -97,15 +102,15 @@ async function bundleFor(row: Row): Promise<Bundle> {
 }
 function productBundle(bundle: Bundle): ProductBundle { if (!("products" in bundle)) throw new Error("REVISION_KIND_MISMATCH"); return bundle; }
 function ideaBundle(bundle: Bundle): ValidatedIdeaBundle { if (!("entities" in bundle)) throw new Error("REVISION_KIND_MISMATCH"); return bundle; }
-async function scopeFor(bundle: Bundle) {
-  const courses = await db.select().from(mataKuliah).where(or(eq(mataKuliah.id, bundle.manifest.courseId), eq(mataKuliah.legacyCourseId, bundle.manifest.courseId))).limit(2);
+async function scopeFor(bundle: Bundle, connection: typeof db | Tx = db, allowLegacyChapter = false) {
+  const courses = await connection.select().from(mataKuliah).where(or(eq(mataKuliah.id, bundle.manifest.courseId), eq(mataKuliah.legacyCourseId, bundle.manifest.courseId))).limit(2);
   if (courses.length !== 1) throw new Error("REVISION_COURSE_SCOPE_AMBIGUOUS");
   const [course] = courses;
   if (!course || !course.legacyCourseId) throw new Error("REVISION_COURSE_NOT_FOUND");
   if ("products" in bundle) {
     const examScope = readExamProductScope(bundle.products, bundle.manifest.schemaVersion);
     if (examScope) {
-      const chapters = await db.select({ id: bab.id }).from(bab).where(and(eq(bab.mataKuliahId, course.id), eq(bab.status, "active"), inArray(bab.id, examScope.chapterIds)));
+      const chapters = await connection.select({ id: bab.id }).from(bab).where(and(eq(bab.mataKuliahId, course.id), eq(bab.status, "active"), inArray(bab.id, examScope.chapterIds)));
       if (chapters.length !== examScope.chapterIds.length) throw new Error("REVISION_CHAPTER_SCOPE_MISMATCH");
       return { courseId: course.id, artifactCourseId: bundle.manifest.courseId, legacyCourseId: course.legacyCourseId, chapterId: examScope.chapterIds[0], courseTitle: course.title, chapterTitle: examScope.exam.toUpperCase(), examScope };
     }
@@ -119,9 +124,11 @@ async function scopeFor(bundle: Bundle) {
   }
   if (ids.size !== 1) throw new Error("REVISION_SINGLE_CHAPTER_SCOPE_REQUIRED");
   const chapterId = [...ids][0];
-  const [chapter] = await db.select().from(bab).where(and(eq(bab.id, chapterId), eq(bab.mataKuliahId, course.id))).limit(1);
-  if (!chapter) throw new Error("REVISION_CHAPTER_SCOPE_MISMATCH");
-  return { courseId: course.id, artifactCourseId: bundle.manifest.courseId, legacyCourseId: course.legacyCourseId, chapterId, courseTitle: course.title, chapterTitle: chapter.title };
+  const chapters = await connection.select().from(bab).where(and(eq(bab.mataKuliahId, course.id),
+    allowLegacyChapter ? or(eq(bab.id, chapterId), eq(bab.legacyChapterId, chapterId)) : eq(bab.id, chapterId))).limit(2);
+  if (chapters.length !== 1) throw new Error("REVISION_CHAPTER_SCOPE_MISMATCH");
+  const [chapter] = chapters;
+  return { courseId: course.id, artifactCourseId: bundle.manifest.courseId, legacyCourseId: course.legacyCourseId, chapterId: chapter.id, courseTitle: course.title, chapterTitle: chapter.title };
 }
 function inventory(bundle: Bundle) {
   if ("products" in bundle) return [
@@ -455,30 +462,31 @@ export async function reviewRevisionDraft(input: RevisionReviewInput) {
   const row = await rowFor(input.importId, input.expectedRevision, input.kind);
   const bundle = await bundleFor(row);
   if (!["draft", "validated", "approved", "rejected"].includes(row.status)) throw new Error("REVISION_DRAFT_REQUIRED");
-  const evidence = { ...input.evidence };
+  const { readerBrowserReview: readerEvidence, ...evidence } = input.evidence;
+  const browserReview = readerEvidence === undefined ? undefined : readerBrowserReview.parse(readerEvidence);
+  if (browserReview && (row.bundleType !== "product" || row.version !== 5 || !isLearningImport(row) || evidence.decision !== "approved")) throw new Error("REVISION_V3_PREDECESSOR_BROWSER_REVIEW_INVALID");
   const reuse = await reusableEvidence(row, bundle, input.actorId);
   const reuseRequested = evidence.reuseUnchanged === true;
   if (reuseRequested && evidence.reuseToken !== reuse.token) throw new Error("REVISION_REVIEW_REUSE_STALE");
   const explicitItems = Array.isArray(evidence.items) ? evidence.items as Array<Record<string, unknown>> : [];
   const recordReview = async () => {
-  let result: unknown;
-  if (input.kind === "idea") {
-    const supplied = explicitItems as IdeaReviewItem[];
-    const items = reuseRequested ? [...supplied, ...reuse.ideaItems.filter(item => !supplied.some(candidate => candidate.ideaId === item.ideaId))] : supplied;
-    result = await reviewIdeaBundleRevision({ importId: row.id, reviewerId: input.actorId, expectedRevision: row.checksum, decision: evidence.decision as "approved" | "rejected", items, notes: typeof evidence.notes === "string" ? evidence.notes : undefined });
-  } else if (isSolutionImport(row)) {
-    const supplied = explicitItems as Parameters<typeof reviewSolutionCollection>[0]["items"];
-    const items = reuseRequested ? [...supplied, ...reuse.solutionItems.filter(item => !supplied.some(candidate => candidate.itemId === item.itemId))] : supplied;
-    result = await reviewSolutionCollection({ importId: row.id, reviewerId: input.actorId, expectedRevision: row.checksum, expectedReviewVersion: String(evidence.expectedReviewVersion ?? ""), decision: evidence.decision as "approved" | "rejected", items });
-  } else if (isLearningImport(row) || productBundle(bundle).products.some(product => product.productType === "article")) {
-    const articles = productBundle(bundle).products.filter(product => product.productType === "article");
-    const supplied = normalizeProductSectionDecisions(articles, Array.isArray(evidence.sectionDecisions) ? evidence.sectionDecisions as ProductV4SectionDecision[] : []);
-    const sectionDecisions = reuseRequested ? [...supplied, ...reuse.sectionDecisions.filter(item => !supplied.some(candidate => productSectionReviewKey(candidate.productId, candidate.sectionId) === productSectionReviewKey(item.productId, item.sectionId)))] : supplied;
-    result = await executePedagogicReview({ ...evidence, sectionDecisions, importId: row.id, reviewerId: input.actorId, expectedRevision: row.checksum, strictRevision: true } as ExecutePedagogicReviewInput);
-  } else {
-    result = await reviewProductBundle({ importId: row.id, reviewerId: input.actorId, expectedRevision: row.checksum, decision: evidence.decision as "approved" | "rejected", notes: typeof evidence.notes === "string" ? evidence.notes : undefined });
-  }
-    return result;
+    if (input.kind === "idea") {
+      const supplied = explicitItems as IdeaReviewItem[];
+      const items = reuseRequested ? [...supplied, ...reuse.ideaItems.filter(item => !supplied.some(candidate => candidate.ideaId === item.ideaId))] : supplied;
+      return reviewIdeaBundleRevision({ importId: row.id, reviewerId: input.actorId, expectedRevision: row.checksum, decision: evidence.decision as "approved" | "rejected", items, notes: typeof evidence.notes === "string" ? evidence.notes : undefined });
+    }
+    if (isSolutionImport(row)) {
+      const supplied = explicitItems as Parameters<typeof reviewSolutionCollection>[0]["items"];
+      const items = reuseRequested ? [...supplied, ...reuse.solutionItems.filter(item => !supplied.some(candidate => candidate.itemId === item.itemId))] : supplied;
+      return reviewSolutionCollection({ importId: row.id, reviewerId: input.actorId, expectedRevision: row.checksum, expectedReviewVersion: String(evidence.expectedReviewVersion ?? ""), decision: evidence.decision as "approved" | "rejected", items });
+    }
+    if (isLearningImport(row) || productBundle(bundle).products.some(product => product.productType === "article")) {
+      const articles = productBundle(bundle).products.filter(product => product.productType === "article");
+      const supplied = normalizeProductSectionDecisions(articles, Array.isArray(evidence.sectionDecisions) ? evidence.sectionDecisions as ProductV4SectionDecision[] : []);
+      const sectionDecisions = reuseRequested ? [...supplied, ...reuse.sectionDecisions.filter(item => !supplied.some(candidate => productSectionReviewKey(candidate.productId, candidate.sectionId) === productSectionReviewKey(item.productId, item.sectionId)))] : supplied;
+      return executePedagogicReview({ ...evidence, sectionDecisions, importId: row.id, reviewerId: input.actorId, expectedRevision: row.checksum, strictRevision: true } as ExecutePedagogicReviewInput);
+    }
+    return reviewProductBundle({ importId: row.id, reviewerId: input.actorId, expectedRevision: row.checksum, decision: evidence.decision as "approved" | "rejected", notes: typeof evidence.notes === "string" ? evidence.notes : undefined });
   };
   const result = reuseRequested ? await withRevisionReviewGuard(async tx => {
     if (!reuse.sourceImportId || !reuse.sourceRevision) throw new Error("REVISION_REVIEW_REUSE_STALE");
@@ -492,12 +500,129 @@ export async function reviewRevisionDraft(input: RevisionReviewInput) {
   await db.transaction(async tx => {
     await authorize(input.actorId, tx, true);
     const current = await rowFor(row.id, row.checksum, input.kind, tx, true);
-    await audit(tx, input.actorId, current, "revision_review_recorded", { revision: row.checksum, explicitDecision: evidence.decision, reusedUnits: reuseRequested ? reuse.units : [], sourceImportId: reuseRequested ? reuse.sourceImportId : null, reuseToken: reuseRequested ? reuse.token : null });
+    await audit(tx, input.actorId, current, "revision_review_recorded", { revision: row.checksum, explicitDecision: evidence.decision, reusedUnits: reuseRequested ? reuse.units : [], sourceImportId: reuseRequested ? reuse.sourceImportId : null, reuseToken: reuseRequested ? reuse.token : null,
+      ...(browserReview && result && "createdAt" in result ? { readerBrowserReview: browserReview, reviewedAt: result.createdAt } : {}),
+    });
   });
   return { kind: input.kind, importId: row.id, revision: row.checksum, result, reusedUnits: reuseRequested ? reuse.units : [], nextActions: ["authoring.plan_release"] };
 }
 
-type LoadedReleaseEntry = { row: Row; bundle: Bundle; base: Row; baseBundle: Bundle; scope: Awaited<ReturnType<typeof scopeFor>>; lineage: Lineage; verification: Awaited<ReturnType<typeof getProductV4VerificationReadiness>> | null; pdfVerification: Awaited<ReturnType<typeof getProductV4VerificationReadiness>> | null; reviewFingerprint?: string; canonicalIdeaFingerprint?: string; canonicalIdeaIds?: string[]; retiredReplacements?: string[]; canonicalAuxiliaryFingerprint?: string };
+type LoadedReleaseEntry = { row: Row; bundle: Bundle; base: Row; baseBundle: Bundle; scope: Awaited<ReturnType<typeof scopeFor>>; lineage: Lineage; verification: Awaited<ReturnType<typeof getProductV4VerificationReadiness>> | null; pdfVerification: Awaited<ReturnType<typeof getProductV4VerificationReadiness>> | null; reviewFingerprint?: string; canonicalIdeaFingerprint?: string; canonicalIdeaIds?: string[]; retiredReplacements?: string[]; canonicalAuxiliaryFingerprint?: string; v3Predecessor?: V3Predecessor };
+type ReadingProduct = Extract<ProductEntity, { productType: "article" | "diktat" }>;
+type ReadingAliasPair = Parameters<typeof installChapterReadingMigrationAliases>[1]["pairs"][number];
+type V3Predecessor = { row: Row; bundle: ProductBundle; pairs: ReadingAliasPair[]; withdrawals: string[]; fingerprint: string };
+type ReleaseBlocker = { code: string; importId?: string; entityId?: string; action: string };
+const readingProducts = (bundle: ProductBundle) => bundle.products.filter((product): product is ReadingProduct => product.productType === "article" || product.productType === "diktat");
+const releasedBase = (entry: LoadedReleaseEntry) => entry.v3Predecessor?.row ?? (entry.base.status === "published" ? entry.base : null);
+
+async function cutoverBrowserReview(entry: LoadedReleaseEntry, actorId: string, reviews: (typeof reviewBundle.$inferSelect)[], connection: typeof db | Tx) {
+  if (!entry.v3Predecessor) return null;
+  const review = reviews.find(review => review.status === "approved");
+  if (!review?.reviewedAt) return null;
+  const [latest] = await connection.select({ id: auditMutasi.id, evidence: auditMutasi.afterSnapshot }).from(auditMutasi).where(and(
+    eq(auditMutasi.entityId, entry.row.id), eq(auditMutasi.entityType, "authoring_revision"), eq(auditMutasi.actorId, actorId),
+    eq(auditMutasi.action, "revision_review_recorded"),
+  )).orderBy(desc(auditMutasi.createdAt), desc(auditMutasi.id)).limit(1);
+  if (latest?.evidence?.revision !== entry.row.checksum || latest.evidence.explicitDecision !== "approved"
+    || latest.evidence.reviewedAt !== review.reviewedAt.toISOString() || !readerBrowserReview.safeParse(latest.evidence.readerBrowserReview).success) return null;
+  return latest;
+}
+
+function v3CutoverCandidate(entry: LoadedReleaseEntry) {
+  return entry.row.bundleType === "product" && entry.row.version === 5 && isLearningImport(entry.row)
+    && entry.row.validationReport.valid === true && !entry.row.validationReport.chapterReadingMigration
+    && entry.base.status !== "published" && !entry.scope.examScope;
+}
+
+async function inspectV3Predecessor(entry: LoadedReleaseEntry, row: Row, bundle: ProductBundle, releaseEntries: readonly LoadedReleaseEntry[], connection: typeof db | Tx): Promise<V3Predecessor> {
+  const fail = (code: string): never => { throw new Error(code); };
+  const live = await latestLive(lineageOf(row)?.rootImportId ?? row.id, connection);
+  if (live.length !== 1 || live[0].id !== row.id || live[0].checksum !== row.checksum || row.validationReport.valid !== true) fail("REVISION_V3_PREDECESSOR_NOT_LIVE");
+  const items = await connection.select().from(itemImporBundle).where(eq(itemImporBundle.imporBundleId, row.id)).orderBy(itemImporBundle.id);
+  const receipts = await connection.select().from(publikasiBundle).where(and(eq(publikasiBundle.imporBundleId, row.id), eq(publikasiBundle.status, "published"))).limit(2);
+  const expectedReceipt = digest({ bundleChecksum: bundle.checksum, productIds: bundle.products.map(product => `${product.id}:${product.version}`).sort() });
+  const expectedItems = inventory(bundle);
+  if (receipts.length !== 1 || receipts[0].publicationHash !== expectedReceipt || items.length !== expectedItems.length
+    || items.some(item => item.status !== "published" || !expectedItems.some(expected => expected.entityType === item.entityType
+      && expected.entityId === item.entityId && expected.entityVersion === item.entityVersion && expected.entityHash === item.entityHash))) fail("REVISION_V3_PREDECESSOR_INVENTORY_CHANGED");
+
+  const target = productBundle(entry.bundle);
+  const retained = new Map(target.products.map(product => [revisionEntityKey(product.productType, product.id), product]));
+  const retiring = bundle.products.filter(old => {
+    const next = retained.get(revisionEntityKey(old.productType, old.id));
+    if (!next || next.version < old.version || (next.version === old.version && productEntityHash(next) !== productEntityHash(old))) fail("REVISION_V3_PREDECESSOR_COVERAGE");
+    return next!.version > old.version;
+  });
+  const isRetiring = (type: string, id: string, version: number) => retiring.some(product => product.productType === type && product.id === id && product.version === version);
+  const pins = await connection.select().from(ketergantunganProduk).where(and(eq(ketergantunganProduk.upstreamEntityType, "product"), or(
+    ...retiring.map(product => and(eq(ketergantunganProduk.upstreamEntityId, product.id), eq(ketergantunganProduk.upstreamVersion, product.version))),
+  ))).orderBy(ketergantunganProduk.id);
+  if (pins.some(pin => !isRetiring(pin.downstreamEntityType, pin.downstreamEntityId, pin.downstreamVersion)
+    || !bundle.dependencies.some(edge => edge.upstreamEntityType === "product" && edge.upstreamEntityId === pin.upstreamEntityId
+      && edge.upstreamVersion === pin.upstreamVersion && edge.upstreamHash === pin.upstreamHash && edge.downstreamEntityType === pin.downstreamEntityType
+      && edge.downstreamEntityId === pin.downstreamEntityId && edge.downstreamVersion === pin.downstreamVersion && edge.downstreamHash === pin.downstreamHash))
+    || releaseEntries.some(({ bundle }) => "products" in bundle && bundle.dependencies.some(edge => edge.upstreamEntityType === "product"
+      && retiring.some(product => product.id === edge.upstreamEntityId && product.version === edge.upstreamVersion)))) fail("REVISION_V3_PREDECESSOR_LIVE_DEPENDENCY");
+  const coowners = await connection.select({ type: itemImporBundle.entityType, id: itemImporBundle.entityId, version: itemImporBundle.entityVersion })
+    .from(itemImporBundle).innerJoin(imporBundle, eq(imporBundle.id, itemImporBundle.imporBundleId))
+    .where(and(eq(imporBundle.status, "published"), ne(imporBundle.id, row.id), inArray(itemImporBundle.entityId, retiring.map(product => product.id))));
+  if (coowners.some(owner => isRetiring(owner.type, owner.id, owner.version))) fail("REVISION_V3_PREDECESSOR_SHARED_EDITION");
+
+  const pairs: ReadingAliasPair[] = [];
+  for (const before of readingProducts(bundle).sort((a, b) => a.id.localeCompare(b.id))) {
+    const after = retained.get(revisionEntityKey(before.productType, before.id))!;
+    const table = before.productType === "article" ? artikel : diktatMateri;
+    const oldId = productVersionId(before.id, before.version);
+    const [current] = await connection.select({
+      id: table.id, version: table.version, status: table.status, courseId: table.mataKuliahId, chapterId: table.babId,
+      hash: table.generationHash, examScope: table.examScope, slug: before.productType === "article" ? artikel.slug : sql<null>`null`,
+    }).from(table).where(eq(table.id, oldId)).limit(1);
+    if (!current || current.status !== "published" || current.version !== before.version || current.hash !== before.generationHash
+      || current.courseId !== entry.scope.courseId || current.chapterId !== entry.scope.chapterId || current.examScope !== null) fail("REVISION_V3_PREDECESSOR_CANONICAL_CHANGED");
+    pairs.push({ kind: before.productType, logicalId: before.id, oldId, oldVersion: before.version, oldHash: before.generationHash,
+      ...(current.slug ? { oldSlug: current.slug } : {}), newId: productVersionId(after.id, after.version), newVersion: after.version, newHash: after.generationHash });
+  }
+  for (const product of readingProducts(target)) {
+    const table = product.productType === "article" ? artikel : diktatMateri;
+    const occupied = await connection.select({ id: table.id }).from(table).where(eq(table.id, productVersionId(product.id, product.version))).limit(1);
+    if (occupied.length) fail(`PRODUCT_BUNDLE_VERSION_CONFLICT:${product.id}`);
+  }
+  const withdrawals = retiring.map(product => productVersionId(product.id, product.version)).sort();
+  return { row, bundle, pairs, withdrawals, fingerprint: digest({ import: identitySnapshot(row), updatedAt: row.updatedAt, receipts, items, pairs, pins }) };
+}
+
+async function resolveV3Predecessor(entry: LoadedReleaseEntry, replaceId: string | undefined, releaseEntries: readonly LoadedReleaseEntry[], connection: typeof db | Tx) {
+  const target = productBundle(entry.bundle);
+  const targetReading = readingProducts(target);
+  const eligibleSource = and(eq(imporBundle.bundleType, "product"), eq(imporBundle.version, 3), eq(imporBundle.status, "published"));
+  const matchingCourse = inArray(imporBundle.courseId, [entry.scope.courseId, entry.scope.legacyCourseId]);
+  const candidates = replaceId
+    ? await connection.select().from(imporBundle).where(and(eq(imporBundle.id, replaceId), eligibleSource))
+    : (await connection.selectDistinct({ row: imporBundle }).from(imporBundle).innerJoin(itemImporBundle, eq(itemImporBundle.imporBundleId, imporBundle.id))
+      .where(and(eligibleSource, matchingCourse, inArray(itemImporBundle.entityId, targetReading.map(product => product.id)),
+        inArray(itemImporBundle.entityType, ["article", "diktat"])))).map(candidate => candidate.row);
+  if (replaceId && !candidates.length) throw new Error("REVISION_V3_PREDECESSOR_NOT_LIVE");
+  const matches = [];
+  let incomplete = false;
+  for (const row of candidates) {
+    if (row.courseId !== entry.scope.courseId && row.courseId !== entry.scope.legacyCourseId) throw new Error("REVISION_V3_PREDECESSOR_SCOPE");
+    const bundle = productBundle(await bundleFor(row));
+    const scope = await scopeFor(bundle, connection, true);
+    if (scope.courseId !== entry.scope.courseId || scope.chapterId !== entry.scope.chapterId || scope.examScope) {
+      if (replaceId) throw new Error("REVISION_V3_PREDECESSOR_SCOPE");
+      continue;
+    }
+    if ((lineageOf(row)?.rootImportId ?? row.id) === entry.lineage.rootImportId) throw new Error("REVISION_LIVE_HEAD_CHANGED");
+    const oldReading = readingProducts(bundle);
+    if (oldReading.length && oldReading.every(before => targetReading.some(after => after.productType === before.productType && after.id === before.id && after.version > before.version))) {
+      matches.push({ row, bundle });
+    } else incomplete = true;
+  }
+  if (matches.length > 1) throw new Error("REVISION_V3_PREDECESSOR_AMBIGUOUS");
+  if (!matches.length && incomplete) throw new Error("REVISION_V3_PREDECESSOR_COVERAGE");
+  const match = matches[0];
+  return match && inspectV3Predecessor(entry, match.row, match.bundle, releaseEntries, connection);
+}
 
 async function checkChapterUpgrade(entry: LoadedReleaseEntry, releaseEntries: readonly LoadedReleaseEntry[], connection: typeof db | Tx) {
   const upgrade = entry.row.bundleType === "product" && entry.base.version === 4 && entry.row.version === 5;
@@ -549,7 +674,6 @@ async function installChapterUpgradeAliases(tx: Tx, entry: LoadedReleaseEntry, u
     progressEvidence: computeChapterProgressEvidence(productBundle(entry.baseBundle), productBundle(entry.bundle)),
   });
 }
-type ReleaseBlocker = { code: string; importId?: string; entityId?: string; action: string };
 async function auxiliarySnapshot(entry: LoadedReleaseEntry, connection: typeof db | Tx = db, lock = false) {
   const bundles = [ideaBundle(entry.baseBundle),ideaBundle(entry.bundle)];
   const relationIds = [...new Set(bundles.flatMap(bundle=>bundle.entities.relations.map(value=>value.id)))];
@@ -634,7 +758,27 @@ async function prepareRelease(input: RevisionReleaseInput) {
   if (new Set(entries.map(entry => entry.scope.courseId)).size !== 1) throw new Error("REVISION_RELEASE_COURSE_MISMATCH");
   if (new Set(entries.map(entry => entry.lineage.rootImportId)).size !== entries.length) throw new Error("REVISION_RELEASE_DUPLICATE_LINEAGE");
   const blockers: ReleaseBlocker[] = [], deferredChecks: ReleaseBlocker[] = [];
-  const superseded = new Set(entries.filter(entry => entry.base.status === "published").map(entry => entry.base.id));
+  const cutoverCandidates = entries.filter(v3CutoverCandidate);
+  if (input.replacesImportId && cutoverCandidates.length !== 1) {
+    blockers.push({ code: "REVISION_V3_PREDECESSOR_TARGET_REQUIRED", action: "Select exactly one eligible chapter V5 Product candidate when specifying replacesImportId." });
+  } else for (const entry of cutoverCandidates) {
+    if ((await latestLive(entry.lineage.rootImportId)).length) continue;
+    try {
+      entry.v3Predecessor = await resolveV3Predecessor(entry, input.replacesImportId, entries, db);
+    } catch (error) {
+      if (!(error instanceof Error) || !/^(REVISION_V3_PREDECESSOR_|PRODUCT_BUNDLE_VERSION_CONFLICT:)/.test(error.message)) throw error;
+      const [code, entityId] = error.message.split(":", 2);
+      const action = code === "REVISION_V3_PREDECESSOR_AMBIGUOUS"
+        ? "Pass replacesImportId for the exact published V3 predecessor, then inspect the replacement plan."
+        : code === "PRODUCT_BUNDLE_VERSION_CONFLICT"
+          ? "Build the candidate with unoccupied reading edition versions and verify the new draft."
+          : "Confirm the exact live V3 predecessor, course, chapter, full product coverage and current dependency pins.";
+      blockers.push({ code, importId: entry.row.id, ...(entityId ? { entityId } : {}), action });
+    }
+  }
+  const replacementIds = entries.flatMap(entry => releasedBase(entry)?.id ?? []);
+  if (new Set(replacementIds).size !== replacementIds.length) blockers.push({ code: "REVISION_RELEASE_DUPLICATE_PREDECESSOR", action: "Select one successor per published import." });
+  const superseded = new Set(replacementIds);
   const missingOwnerImports = new Set<string>();
   const selectedKeys = new Map<string, string>();
   const changes: Array<{ importId: string; kind: RevisionKind; changed: ReturnType<typeof inventory>; removed: ReturnType<typeof inventory>; unchanged: string[]; reviewReuse: Awaited<ReturnType<typeof reusableEvidence>> }> = [];
@@ -654,7 +798,7 @@ async function prepareRelease(input: RevisionReleaseInput) {
           : "Retain the chapter Article and paired Diktat identities when upgrading.";
       blockers.push({ code: error.message, importId: row.id, action });
     }
-    const before = new Map(inventory(baseBundle).map(item => [revisionEntityKey(item.entityType, item.entityId), item]));
+    const before = new Map(inventory(entry.v3Predecessor?.bundle ?? baseBundle).map(item => [revisionEntityKey(item.entityType, item.entityId), item]));
     const current = inventory(bundle);
     const presentationOnly = "entities" in baseBundle && "entities" in bundle ? ideaPresentationOnlyKeys(baseBundle, bundle) : new Set<string>();
     const changed = current.filter(item => before.get(revisionEntityKey(item.entityType, item.entityId))?.entityHash !== item.entityHash);
@@ -687,7 +831,15 @@ async function prepareRelease(input: RevisionReleaseInput) {
     }
     const reviews = await db.select().from(reviewBundle).where(and(eq(reviewBundle.imporBundleId, row.id), eq(reviewBundle.reviewerId, input.actorId)));
     const itemReviews = await db.select().from(reviewItemBundle).where(and(eq(reviewItemBundle.imporBundleId, row.id), eq(reviewItemBundle.reviewerId, input.actorId)));
-    entry.reviewFingerprint = digest({ reviews: [...reviews].sort((a,b)=>a.id.localeCompare(b.id)), itemReviews: [...itemReviews].sort((a,b)=>a.id.localeCompare(b.id)) });
+    const browserReview = await cutoverBrowserReview(entry, input.actorId, reviews, db);
+    if (entry.v3Predecessor && !browserReview) blockers.push({ code: "REVISION_V3_PREDECESSOR_BROWSER_REVIEW_REQUIRED", importId: row.id,
+      action: "Verify the exact Article revision in desktop and mobile browsers, then record both observations with authoring.review_revision." });
+    if (entry.v3Predecessor && readingProducts(productBundle(bundle)).some(product => product.productType === "diktat")
+      && (!entry.pdfVerification?.evaluation.ready || entry.pdfVerification.plan.binding.browserProvider !== "fly")) {
+      blockers.push({ code: "REVISION_V3_PREDECESSOR_FLY_PDF_REQUIRED", importId: row.id, action: "Complete trusted Fly PDF verification for this exact Diktat revision." });
+    }
+    entry.reviewFingerprint = digest({ reviews: [...reviews].sort((a,b)=>a.id.localeCompare(b.id)), itemReviews: [...itemReviews].sort((a,b)=>a.id.localeCompare(b.id)),
+      ...(entry.v3Predecessor ? { browserReview } : {}) });
     reviewsForHash.push({ importId: row.id, fingerprint: entry.reviewFingerprint });
     if (row.bundleType === "idea") {
       const own = reviews.find(review => review.status === "approved");
@@ -749,8 +901,18 @@ async function prepareRelease(input: RevisionReleaseInput) {
     missingOwnerCount: missingOwnerImports.size, fits: entries.length + missingOwnerImports.size <= MAX_RELEASE_ENTRIES };
   if (!capacity.fits) blockers.push({ code: "REVISION_RELEASE_CAPACITY_EXCEEDED", importId: entries[0].row.id,
     action: `This change needs at least ${capacity.requiredEntryCount} exact import successors; the atomic release limit is ${MAX_RELEASE_ENTRIES}. Keep the drafts and live versions unchanged, stop automatic retries, and request support for a larger bounded release job. Do not split this Idea update into partial releases.` });
-  const manifest = { schemaVersion: "authoring-release.v1", scopes: entries.map(entry => entry.scope), entries: entries.map(entry => ({ importId: entry.row.id, revision: entry.row.checksum, kind: kindOf(entry.row), schemaVersion: entry.bundle.manifest.schemaVersion, rootImportId: entry.lineage.rootImportId, replaces: entry.base.status === "published" ? { importId: entry.base.id, revision: entry.base.checksum } : null })), changes, dependentProducts, capacity, blockers, deferredChecks };
-  const planHash = digest({ manifest, snapshots: entries.map(entry => ({ incoming: identitySnapshot(entry.row), base: identitySnapshot(entry.base) })), reviewsForHash, canonicalForHash });
+  const manifest = { schemaVersion: "authoring-release.v1", scopes: entries.map(entry => entry.scope), entries: entries.map(entry => ({
+    importId: entry.row.id, revision: entry.row.checksum, kind: kindOf(entry.row), schemaVersion: entry.bundle.manifest.schemaVersion, rootImportId: entry.lineage.rootImportId,
+    replaces: entry.v3Predecessor ? {
+      importId: entry.v3Predecessor.row.id, revision: entry.v3Predecessor.row.checksum, sha256: entry.v3Predecessor.row.checksum,
+      schemaVersion: "product-bundle.v3",
+      withdrawals: entry.v3Predecessor.withdrawals,
+      aliases: entry.v3Predecessor.pairs.map(pair => ({ from: pair.oldId, to: pair.newId, kind: pair.kind, ...(pair.oldSlug ? { oldSlug: pair.oldSlug } : {}) })),
+    } : entry.base.status === "published" ? { importId: entry.base.id, revision: entry.base.checksum } : null,
+  })), changes, dependentProducts, capacity, blockers, deferredChecks };
+  const planHash = digest({ manifest, snapshots: entries.map(entry => ({ incoming: identitySnapshot(entry.row), base: identitySnapshot(entry.base),
+    ...(entry.v3Predecessor ? { v3Predecessor: entry.v3Predecessor.fingerprint } : {}),
+  })), reviewsForHash, canonicalForHash, ...(input.replacesImportId ? { replacesImportId: input.replacesImportId } : {}) });
   return { entries, manifest, planHash };
 }
 
@@ -762,8 +924,10 @@ export async function planRevisionRelease(input: RevisionReleaseInput) {
 async function carryFlashcardSchedules(tx: Tx, entries: readonly LoadedReleaseEntry[]) {
   type Card = Extract<ProductEntity, { productType: "flashcard" }>;
   const transitions = new Map<string, { old: Card; successors: Map<string, Card> }>();
-  for (const { base, baseBundle, bundle } of entries) {
-    if (base.status !== "published" || !("products" in baseBundle) || !("products" in bundle)) continue;
+  for (const entry of entries) {
+    const { bundle } = entry;
+    const baseBundle = entry.v3Predecessor?.bundle ?? entry.baseBundle;
+    if (!releasedBase(entry) || !("products" in baseBundle) || !("products" in bundle)) continue;
     const oldCards = new Map(baseBundle.products.flatMap(product => product.productType === "flashcard" ? [[product.id, product] as const] : []));
     for (const card of bundle.products) {
       if (card.productType !== "flashcard") continue;
@@ -814,7 +978,7 @@ export async function publishRevisionRelease(input: RevisionReleaseInput & { exp
   const [committed] = await db.select().from(auditMutasi).where(and(eq(auditMutasi.entityType, "authoring_release"), eq(auditMutasi.entityId, input.expectedPlanHash), eq(auditMutasi.actorId, input.actorId), eq(auditMutasi.action, "release_published"))).limit(1);
   const requested = [...input.entries].sort((a, b) => a.importId.localeCompare(b.importId));
   if (committed) {
-    if (digest(committed.afterSnapshot?.entries) !== digest(requested)) throw new Error("REVISION_RELEASE_PLAN_MISMATCH");
+    if (digest(committed.afterSnapshot?.entries) !== digest(requested) || committed.afterSnapshot?.replacesImportId !== input.replacesImportId) throw new Error("REVISION_RELEASE_PLAN_MISMATCH");
     return { releaseId: input.expectedPlanHash, published: false, entries: requested, nextActions: ["authoring.list_revisions"] };
   }
   const prepared = await prepareRelease(input);
@@ -829,18 +993,18 @@ export async function publishRevisionRelease(input: RevisionReleaseInput & { exp
     return [...inventory(entry.bundle).filter(item => before.has(revisionEntityKey(item.entityType, item.entityId)) && before.get(revisionEntityKey(item.entityType, item.entityId)) !== item.entityHash).map(item => revisionEntityKey(item.entityType, item.entityId)), ...(entry.retiredReplacements??[])];
   }));
   const previouslyPublishedProducts = new Set(prepared.entries
-    .filter(entry => entry.row.bundleType === "product" && entry.base.status === "published")
-    .flatMap(entry => inventory(entry.baseBundle).map(item => revisionEntityKey(item.entityType, item.entityId))));
-  const unchangedProducts = new Set(prepared.entries.filter(entry => entry.row.bundleType === "product" && entry.base.status === "published").flatMap(entry => {
-    const before = new Map(inventory(entry.baseBundle).map(item => [revisionEntityKey(item.entityType, item.entityId), item.entityHash]));
+    .filter(entry => entry.row.bundleType === "product" && releasedBase(entry))
+    .flatMap(entry => inventory(entry.v3Predecessor?.bundle ?? entry.baseBundle).map(item => revisionEntityKey(item.entityType, item.entityId))));
+  const unchangedProducts = new Set(prepared.entries.filter(entry => entry.row.bundleType === "product" && releasedBase(entry)).flatMap(entry => {
+    const before = new Map(inventory(entry.v3Predecessor?.bundle ?? entry.baseBundle).map(item => [revisionEntityKey(item.entityType, item.entityId), item.entityHash]));
     return inventory(entry.bundle).filter(item => before.get(revisionEntityKey(item.entityType, item.entityId)) === item.entityHash).map(item => JSON.stringify([item.entityType, item.entityId, item.entityVersion]));
   }));
   const results = await db.transaction(async tx => {
     await authorize(input.actorId, tx, true);
-    const importIds = [...new Set(prepared.entries.flatMap(entry => [entry.row.id, entry.base.id]))].sort();
+    const importIds = [...new Set(prepared.entries.flatMap(entry => [entry.row.id, entry.base.id, ...(entry.v3Predecessor ? [entry.v3Predecessor.row.id] : [])]))].sort();
     for (const importId of importIds) await tx.select({ id: imporBundle.id }).from(imporBundle).where(eq(imporBundle.id, importId)).limit(1).for("update");
     const locks: CanonicalLock[] = [];
-    for (const entry of prepared.entries) for (const bundle of [entry.bundle, entry.baseBundle]) {
+    for (const entry of prepared.entries) for (const bundle of [entry.bundle, entry.baseBundle, ...(entry.v3Predecessor ? [entry.v3Predecessor.bundle] : [])]) {
       if ("products" in bundle) locks.push(...await productPublicationLockIdentities(tx, bundle.products, bundle.dependencies));
       else {
         for (const item of inventory(bundle)) locks.push({ domain: "idea", entityType: item.entityType, entityId: item.entityId });
@@ -849,7 +1013,7 @@ export async function publishRevisionRelease(input: RevisionReleaseInput & { exp
     }
     await lockCanonicalIdentities(tx, locks);
     const chapterUpgrades = new Map<string, NonNullable<Awaited<ReturnType<typeof checkChapterUpgrade>>>>();
-    const superseded = new Set(prepared.entries.filter(entry => entry.base.status === "published").map(entry => entry.base.id));
+    const superseded = new Set(prepared.entries.flatMap(entry => releasedBase(entry)?.id ?? []));
     for (const owner of await liveIdeaDependents(ideaDependencyChanges(prepared.entries), tx)) if (!superseded.has(owner.importId)) throw new Error("REVISION_LIVE_DEPENDENT_REQUIRES_UPDATE");
     for (const change of prepared.manifest.changes.filter(change=>change.kind === "idea")) for (const item of [...change.changed, ...change.removed]) {
       const owners = await tx.select({ id: imporBundle.id }).from(itemImporBundle).innerJoin(imporBundle, eq(imporBundle.id, itemImporBundle.imporBundleId)).where(and(eq(imporBundle.status, "published"), eq(itemImporBundle.entityType, item.entityType), eq(itemImporBundle.entityId, item.entityId)));
@@ -861,11 +1025,19 @@ export async function publishRevisionRelease(input: RevisionReleaseInput & { exp
       if (identitySnapshot(row) !== identitySnapshot(entry.row) || identitySnapshot(base) !== identitySnapshot(entry.base)) throw new Error("REVISION_RELEASE_PLAN_STALE");
       const live = await latestLive(entry.lineage.rootImportId, tx);
       if (base.status === "published" ? live.length !== 1 || live[0].id !== base.id : live.length > 0) throw new Error("REVISION_LIVE_HEAD_CHANGED");
+      if (v3CutoverCandidate(entry)) {
+        // Re-resolve even an absent auto-match. Publication must use the same
+        // predecessor decision under the canonical edition and import locks.
+        const predecessor = await resolveV3Predecessor(entry, input.replacesImportId, prepared.entries, tx);
+        if (predecessor?.fingerprint !== entry.v3Predecessor?.fingerprint) throw new Error("REVISION_RELEASE_PLAN_STALE");
+      }
       const upgrade = await checkChapterUpgrade({ ...entry, row, base }, prepared.entries, tx);
       if (upgrade) chapterUpgrades.set(row.id, upgrade);
       const currentReviews = await tx.select().from(reviewBundle).where(and(eq(reviewBundle.imporBundleId, row.id), eq(reviewBundle.reviewerId, input.actorId))).for("share");
       const currentItemReviews = await tx.select().from(reviewItemBundle).where(and(eq(reviewItemBundle.imporBundleId, row.id), eq(reviewItemBundle.reviewerId, input.actorId))).for("share");
-      if (digest({ reviews: [...currentReviews].sort((a,b)=>a.id.localeCompare(b.id)), itemReviews: [...currentItemReviews].sort((a,b)=>a.id.localeCompare(b.id)) }) !== entry.reviewFingerprint) throw new Error("REVISION_RELEASE_PLAN_STALE");
+      const browserReview = await cutoverBrowserReview(entry, input.actorId, currentReviews, tx);
+      if (digest({ reviews: [...currentReviews].sort((a,b)=>a.id.localeCompare(b.id)), itemReviews: [...currentItemReviews].sort((a,b)=>a.id.localeCompare(b.id)),
+        ...(entry.v3Predecessor ? { browserReview } : {}) }) !== entry.reviewFingerprint) throw new Error("REVISION_RELEASE_PLAN_STALE");
       if (entry.canonicalIdeaFingerprint) {
         const ids = entry.canonicalIdeaIds ?? ideaBundle(entry.baseBundle).entities.ideas.map(item => item.id);
         const current = ids.length ? await tx.select().from(ide).where(inArray(ide.id, ids)).for("share") : [];
@@ -903,9 +1075,10 @@ export async function publishRevisionRelease(input: RevisionReleaseInput & { exp
         }
         published.push(entry.row.bundleType === "idea" ? await publishIdeaBundle({ importId: entry.row.id, expectedRevision: entry.row.checksum, publishedBy: input.actorId }) : await publishProductBundle({ importId: entry.row.id, expectedRevision: entry.row.checksum, publishedBy: input.actorId }));
       }
-      for (const entry of [...prepared.entries].sort((a, b) => (a.base.bundleType === "product" ? 0 : 1) - (b.base.bundleType === "product" ? 0 : 1))) if (entry.base.status === "published") {
-        if (entry.base.bundleType === "idea") await withdrawIdeaBundle({ importId: entry.base.id, expectedRevision: entry.base.checksum, withdrawnBy: input.actorId });
-        else await withdrawProductBundle({ importId: entry.base.id, expectedRevision: entry.base.checksum, withdrawnBy: input.actorId });
+      const withdrawals = prepared.entries.flatMap(entry => releasedBase(entry) ?? []);
+      for (const base of withdrawals.sort((a, b) => (a.bundleType === "product" ? 0 : 1) - (b.bundleType === "product" ? 0 : 1))) {
+        if (base.bundleType === "idea") await withdrawIdeaBundle({ importId: base.id, expectedRevision: base.checksum, withdrawnBy: input.actorId });
+        else await withdrawProductBundle({ importId: base.id, expectedRevision: base.checksum, withdrawnBy: input.actorId });
       }
       await carryFlashcardSchedules(tx, prepared.entries);
       for (const entry of prepared.entries) {
@@ -927,7 +1100,16 @@ export async function publishRevisionRelease(input: RevisionReleaseInput & { exp
         ];
         for (const identity of retired) await tx.insert(vectorSyncQueue).values({ id: `revision-retire-${digest([input.expectedPlanHash, identity])}`, courseId: entry.scope.legacyCourseId, koId: null, action: "delete", namespace: identity.namespace, payload: { entityType: identity.entityType, entityId: identity.entityId, version: identity.version } }).onConflictDoNothing();
       }
-      await tx.insert(auditMutasi).values({ id: `audit-release-${input.expectedPlanHash}`, actorId: input.actorId, entityType: "authoring_release", entityId: input.expectedPlanHash, action: "release_published", afterSnapshot: { entries: requested, manifest: prepared.manifest, published, verificationContexts: prepared.entries.map(entry => ({ importId: entry.row.id, context: entry.row.validationReport.revisionVerificationContext ?? null })) }, correlationId: input.expectedPlanHash, courseId: prepared.entries[0].scope.legacyCourseId });
+      await tx.insert(auditMutasi).values({ id: `audit-release-${input.expectedPlanHash}`, actorId: input.actorId, entityType: "authoring_release", entityId: input.expectedPlanHash, action: "release_published", afterSnapshot: { entries: requested, ...(input.replacesImportId ? { replacesImportId: input.replacesImportId } : {}), manifest: prepared.manifest, published, verificationContexts: prepared.entries.map(entry => ({ importId: entry.row.id, context: entry.row.validationReport.revisionVerificationContext ?? null })) }, correlationId: input.expectedPlanHash, courseId: prepared.entries[0].scope.legacyCourseId });
+      for (const entry of prepared.entries) {
+        const predecessor = entry.v3Predecessor;
+        if (!predecessor) continue;
+        await installChapterReadingMigrationAliases(tx, {
+          actorId: input.actorId, rootId: entry.lineage.rootImportId, courseId: entry.scope.courseId, chapterId: entry.scope.chapterId,
+          sourceImportId: predecessor.row.id, sourceChecksum: predecessor.row.checksum, releasePlanHash: input.expectedPlanHash,
+          targetImportId: entry.row.id, targetChecksum: entry.row.checksum, pairs: predecessor.pairs,
+        });
+      }
       return published;
     });
   });

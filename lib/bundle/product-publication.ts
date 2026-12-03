@@ -13,7 +13,7 @@ import { localizeContentPresentation } from "@/lib/materials/content-translation
 import { resolveQuestionEnglish } from "@/lib/asesmen/english";
 import { createHash } from "node:crypto";
 import { flattenArticleParts } from "@/lib/materials/article-parts";
-import { and, eq, inArray, ne, or } from "drizzle-orm";
+import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   aiQuestionBank,
@@ -916,6 +916,25 @@ export async function publishProductBundle(input: { importId: string; publishedB
       }
     }
     const course = await resolveCourse(tx, bundle.manifest.courseId);
+    if (row.version === 5 && isV4 && !inRevisionPublication()) {
+      const readings = bundle.products.flatMap(product => {
+        if ((product.productType !== "article" && product.productType !== "diktat") || !product.chapterId || product.examScope) return [];
+        const table = product.productType === "article" ? artikel : diktatMateri;
+        return and(eq(itemImporBundle.entityType, product.productType), eq(itemImporBundle.entityId, product.id), sql`exists (
+          select 1 from ${table} where ${table.mataKuliahId} = ${course.targetId} and ${table.babId} = ${product.chapterId}
+            and ${table.status} = 'published' and ${table.version} = ${itemImporBundle.entityVersion}
+            and ${table.id} = case when ${itemImporBundle.entityVersion} = 1 then ${itemImporBundle.entityId}
+              else ${itemImporBundle.entityId} || ':v' || ${itemImporBundle.entityVersion}::text end
+        )`);
+      });
+      if (readings.length) {
+        const overlap = await tx.select({ id: imporBundle.id }).from(imporBundle)
+          .innerJoin(itemImporBundle, eq(itemImporBundle.imporBundleId, imporBundle.id))
+          .where(and(eq(imporBundle.status, "published"), eq(imporBundle.bundleType, "product"), eq(imporBundle.version, 3),
+            inArray(imporBundle.courseId, [course.targetId, course.legacyId]), eq(itemImporBundle.status, "published"), or(...readings))).limit(1);
+        if (overlap.length) throw new Error("REVISION_V3_PREDECESSOR_RELEASE_REQUIRED");
+      }
+    }
     courseLegacyId = course.legacyId;
     const now = new Date();
     const attribution = { uploaderId: row.requestedBy, approvingReviewerId: review.reviewerId };

@@ -2,6 +2,8 @@
 
 This package connects an MCP host to one explicitly named Zyx environment. Focused skills route academic authoring, content revisions, blogs, forms, media and recovery to the server's current capabilities.
 
+Release 0.8.1 documents the atomic cutover from published Product V3 chapters to Article V5 and Diktat V4.
+
 Release 0.8.0 guides agents to author Product Bundles and assessments in Indonesian and English by default and add English to existing records through stable-ID edits. Check the server, published package, immutable skill pin and installed host separately.
 
 Release 0.7.1 adds placement rules for region, origin and tick labels on 2D plots and scene projections.
@@ -23,7 +25,7 @@ For a local MCP snapshot, render an environment package with `scripts/configure_
 
 - Environment: `staging`
 - Plugin ID: `zyx-stg`
-- Release version: `0.8.0`
+- Release version: `0.8.1`
 - Bootstrap protocol: `1`
 - MCP server ID: `zyx-stg`
 - Endpoint: `https://staging.zyxacademy.com/api/mcp/authoring`
