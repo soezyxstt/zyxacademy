@@ -247,6 +247,7 @@ describe("authoring skills distribution", () => {
         "Pilih metode dan cek hasil", "Choose a method and check results",
         "Cek cepat jawaban", "Quick answer check",
       ]) expect(guidance).toContain(label);
+      expect(guidance).not.toMatch(/Cek sebelum mengumpulkan|before submitting/i);
     }
     for (const guidance of [product, visual, productPlaybook]) {
       for (const required of [

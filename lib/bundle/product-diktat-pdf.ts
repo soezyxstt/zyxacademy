@@ -222,9 +222,11 @@ blockquote { background: #f3f6fa; border: 1px solid #dce4ef; border-left: 2.5px 
 .diktat-static-visual > :last-child { margin-bottom: 0; }
 .diktat-static-visual h4 { margin: 1.5mm 0 1mm; font-size: 10.8pt; }
 .diktat-static-visual figcaption { color: #002B49; font-weight: 700; margin-bottom: 1mm; }
-/* Static renderers set inline widths for their reusable visuals. */
-.diktat-static-visual > svg, .diktat-static-visual img { display: block; width: auto !important; max-width: 100%; height: auto; max-height: 70mm; margin: 0 auto; }
+.diktat-static-visual > svg, .diktat-static-visual img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 @media print {
+  /* Leave room on the A4 page for captions and surrounding text. */
+  .diktat-static-visual > svg, .diktat-static-visual img { max-height: 220mm; }
+  .diktat-static-visual img { object-fit: contain; }
   /* Chromium records SVG text strokes and fills separately in PDF text. */
   .diktat-static-visual text[data-scene-label] { stroke: none !important; text-shadow: 0 0 3px #fff; }
 }
@@ -509,13 +511,14 @@ export function parseCanonicalDiktatMarkdownToHtml(markdown: string, documentTit
   const lines = text.split(/\r?\n/);
   const out: string[] = [];
   let i = 0;
-  let inCard = false;
+  let card: { className: string; bodyStart: number } | undefined;
 
-  function closeCardIfOpen() {
-    if (inCard) {
+  function finishCard() {
+    if (card && card.bodyStart < out.length) {
+      out.splice(card.bodyStart, 0, `<div class="pedagogical-card ${card.className}">`);
       out.push("</div>");
-      inCard = false;
     }
+    card = undefined;
   }
 
   while (i < lines.length) {
@@ -528,7 +531,7 @@ export function parseCanonicalDiktatMarkdownToHtml(markdown: string, documentTit
     }
 
     if (trimmed.toLowerCase() === "<!-- page-break -->") {
-      closeCardIfOpen();
+      finishCard();
       out.push('<div class="diktat-page-break"></div>');
       i++;
       continue;
@@ -536,7 +539,7 @@ export function parseCanonicalDiktatMarkdownToHtml(markdown: string, documentTit
 
     // Horizontal Rule
     if (trimmed === "---" || trimmed === "***") {
-      closeCardIfOpen();
+      finishCard();
       out.push('<hr class="diktat-divider" />');
       i++;
       continue;
@@ -596,7 +599,7 @@ export function parseCanonicalDiktatMarkdownToHtml(markdown: string, documentTit
     // Heading 1 (#)
     const h1Match = trimmed.match(/^#\s+(.*)/);
     if (h1Match) {
-      closeCardIfOpen();
+      finishCard();
       const h1Text = h1Match[1].trim();
       if (h1Text.toLowerCase() !== documentTitle.toLowerCase()) {
         out.push(`<h1 class="section-h1">${formatInline(h1Text)}</h1>`);
@@ -608,14 +611,11 @@ export function parseCanonicalDiktatMarkdownToHtml(markdown: string, documentTit
     // Heading 2 (##)
     const h2Match = trimmed.match(/^##\s+(.*)/);
     if (h2Match) {
-      closeCardIfOpen();
+      finishCard();
       const h2Text = h2Match[1].trim();
       const cardClass = detectCardClass(h2Text);
       out.push(`<h2 class="section-h2">${formatInline(h2Text)}</h2>`);
-      if (cardClass) {
-        out.push(`<div class="pedagogical-card ${cardClass}">`);
-        inCard = true;
-      }
+      if (cardClass) card = { className: cardClass, bodyStart: out.length };
       i++;
       continue;
     }
@@ -749,7 +749,7 @@ export function parseCanonicalDiktatMarkdownToHtml(markdown: string, documentTit
     i++;
   }
 
-  closeCardIfOpen();
+  finishCard();
 
   let htmlResult = out.join("\n");
 
