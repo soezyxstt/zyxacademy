@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Advanced engineering labs</title>
+  <link rel="icon" href="data:,">
+  <!--STYLE-->
+</head>
+<body>
+  <header class="site-header">
+    <strong>Advanced engineering labs</strong>
+    <nav id="labs" aria-label="Labs"></nav>
+  </header>
+  <main id="lab">
+    <header class="intro">
+      <h1 id="title"></h1>
+      <p id="prompt"></p>
+      <p id="investigation" class="investigation"></p>
+    </header>
+    <div class="workspace">
+      <section class="viewer" aria-label="3D view">
+        <div class="toolbar">
+          <button type="button" id="activate">Enable WebGL</button>
+          <span id="status" role="status"></span>
+        </div>
+        <div id="stage" class="stage" role="img" tabindex="0" aria-describedby="instructions">
+          <div id="geometry" class="layer"></div>
+          <div id="labels" class="layer"></div>
+        </div>
+        <div class="toolbar lower-toolbar">
+          <span id="instructions">Drag or use arrow keys to orbit.</span>
+          <div class="buttons">
+            <button type="button" id="orbit">Orbit right</button>
+            <button type="button" id="reset">Reset view</button>
+          </div>
+        </div>
+        <ul id="legend" class="legend" aria-label="Figure legend" hidden></ul>
+        <section id="detector-projections" class="detector-projections" aria-labelledby="projection-title" hidden>
+          <header>
+            <h2 id="projection-title">Detector-normal flux</h2>
+            <span id="projection-scale"></span>
+          </header>
+          <div id="projection-axes" class="projection-axes"></div>
+        </section>
+      </section>
+      <section class="work-panel" aria-label="Controls and readings">
+        <div id="controls" class="controls"></div>
+        <dl id="readouts" class="readouts"></dl>
+      </section>
+    </div>
+    <form id="answer" class="answer">
+      <fieldset>
+        <legend id="question"></legend>
+        <div id="choices" class="choices"></div>
+      </fieldset>
+      <button type="submit" id="check" disabled>Check answer</button>
+      <div class="feedback" role="status" id="feedback" hidden></div>
+    </form>
+    <details id="model" class="model" hidden>
+      <summary>Model and assumptions</summary>
+      <p id="assumptions"></p>
+    </details>
+    <p id="source" class="source" hidden><a></a></p>
+  </main>
+  <!--SCRIPT-->
+</body>
+</html>

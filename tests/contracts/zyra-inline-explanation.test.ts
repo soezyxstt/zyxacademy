@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { zyraSceneExamples } from "@/prompts/zyra/scene-3d";
+import { evaluateFunctionPlot } from "@/lib/zyra/canvas/evaluator";
 import {
   buildInlineExplanationSystemPrompt,
   createRenderHelperUiTool,
   deriveInlineUiFromMessages,
   inlineExplanationRequestSchema,
+  inlineExplanationTurnIntent,
   inlineGraphExample,
   RENDER_HELPER_UI_TOOL_NAME,
   renderHelperUiInputSchema,
@@ -97,7 +99,8 @@ describe("deriveInlineUiFromMessages", () => {
           {
             type: `tool-${RENDER_HELPER_UI_TOOL_NAME}`,
             state: "output-available",
-            input: {
+            output: {
+              ok: true,
               mode: "append",
               summary: "Tambahkan grafik fungsi",
               spec: {
@@ -115,7 +118,8 @@ describe("deriveInlineUiFromMessages", () => {
           {
             type: `tool-${RENDER_HELPER_UI_TOOL_NAME}`,
             state: "output-available",
-            input: {
+            output: {
+              ok: true,
               mode: "patch",
               summary: "Tambahkan langkah 3 dan perbarui judul grafik",
               patch: {
@@ -135,7 +139,8 @@ describe("deriveInlineUiFromMessages", () => {
           {
             type: `tool-${RENDER_HELPER_UI_TOOL_NAME}`,
             state: "output-available",
-            input: {
+            output: {
+              ok: true,
               mode: "patch",
               summary: "Tambah catatan kesalahan umum",
               patch: {
@@ -384,6 +389,207 @@ describe("interactive 3D helper UI tool and early rendering", () => {
       molecule: { type: "scene_3d" as const, id: "molecule", spec: zyraSceneExamples.molecule },
     };
   }
+
+  test("text-only turns override an initial visual action and a visual follow-up", () => {
+    const context = { courseId: "course", assessmentKind: "quiz", assessmentId: "quiz", questionId: "question", selectedSnippet: "Volume", anchorBlockId: "anchor", intent: "visualize" } as const;
+    for (const text of ["Jangan buat visualisasi, jelaskan dengan teks saja", "Do not create a graph. Explain in text only."]) {
+      const message = { role: "user" as const, parts: [{ type: "text" as const, text }] };
+      expect(inlineExplanationTurnIntent(context, [message])).toBe("custom");
+      expect(inlineExplanationTurnIntent(context, [
+        { role: "user", parts: [{ type: "text", text: "Buat visualisasi" }] },
+        { role: "assistant", parts: [{ type: "text", text: "Amati grafiknya." }] },
+        message,
+      ])).toBe("custom");
+    }
+  });
+
+  test("renamed graph series, variables and references do not count as a new visual", async () => {
+    const graph = {
+      type: "graph" as const, id: "graph", spec: {
+        ...inlineGraphExample,
+        // Different namespaces may deliberately share an internal name.
+        series: [{ ...inlineGraphExample.series[0], id: "a", expression: "a*x^2" }],
+        variables: [{ id: "a", label: "Koefisien", min: 1, max: 3, defaultValue: 1 }],
+        controls: [{ variableId: "a", label: "Koefisien", min: 1, max: 3, step: 0.5 }],
+        pointMarkers: [{ seriesId: "a", x: 0, y: 0, label: "Titik nol", kind: "closed" as const }],
+      },
+    };
+    const copy = {
+      ...graph, id: "copied-graph", spec: {
+        ...graph.spec,
+        series: [{ ...graph.spec.series[0], id: "renamed_series", expression: "scale*x^2" }],
+        variables: [{ ...graph.spec.variables[0], id: "scale" }],
+        controls: [{ ...graph.spec.controls[0], variableId: "scale", presets: [] }],
+        pointMarkers: [{ ...graph.spec.pointMarkers[0], seriesId: "renamed_series" }],
+      },
+    };
+    let accepted = 0;
+    const tool = createRenderHelperUiTool(null, { authoredSpec: { version: 1, blocks: [graph] }, onAccepted: () => { accepted++; } });
+    const input = renderHelperUiInputSchema.parse({ mode: "replace", spec: { blocks: [copy] } });
+    const options = { toolCallId: "renamed", messages: [] };
+    // Establish that rejection comes from duplicate detection, not validation.
+    expect(await createRenderHelperUiTool().execute!(input, options)).toMatchObject({ ok: true });
+    expect(await tool.execute!(input, options)).toMatchObject({ ok: false, error: expect.stringContaining("Belum ada visual baru") });
+    expect(accepted).toBe(0);
+    copy.spec.series[0].expression = "scale*x^3";
+    expect(await tool.execute!(renderHelperUiInputSchema.parse({ mode: "replace", spec: { blocks: [copy] } }), options)).toMatchObject({ ok: true });
+    expect(accepted).toBe(1);
+  });
+
+  test("renamed scene parameters and bond endpoints keep their visual identity", async () => {
+    const { washer, molecule } = examples();
+    const renamedWasher = {
+      ...washer, spec: {
+        ...washer.spec,
+        parameters: [{ ...washer.spec.parameters[0], id: "upper", symbol: "$u$" }],
+        revolution: { ...washer.spec.revolution, range: [0, "upper"] },
+        readouts: [{ ...washer.spec.readouts[0], expression: "pi*(upper^2/2-upper^3/12)" }],
+      },
+    };
+    const renamedMolecule = {
+      ...molecule, spec: {
+        ...molecule.spec,
+        spheres: molecule.spec.spheres.map(sphere => ({ ...sphere, id: `atom_${sphere.id}` })),
+        bonds: molecule.spec.bonds.map(bond => ({ ...bond, from: `atom_${bond.from}`, to: `atom_${bond.to}` })),
+      },
+    };
+    const tool = createRenderHelperUiTool(null, { authoredSpec: { version: 1, blocks: [washer, molecule] }, onAccepted: () => {} });
+    for (const block of [renamedWasher, renamedMolecule]) {
+      const input = renderHelperUiInputSchema.parse({ mode: "replace", spec: { blocks: [block] } });
+      const options = { toolCallId: "renamed", messages: [] };
+      expect(await createRenderHelperUiTool().execute!(input, options)).toMatchObject({ ok: true });
+      expect(await tool.execute!(input, options)).toMatchObject({ ok: false, error: expect.stringContaining("Belum ada visual baru") });
+    }
+    renamedMolecule.spec.bonds[0].to = "atom_H2";
+    const changedTopology = renderHelperUiInputSchema.parse({ mode: "replace", spec: { blocks: [renamedMolecule] } });
+    expect(await tool.execute!(changedTopology, { toolCallId: "topology", messages: [] })).toMatchObject({ ok: true });
+  });
+
+  test.each([
+    { symbol: "pi", original: "a*x", changed: "pi*x" },
+    { symbol: "e", original: "a*x", changed: "e*x" },
+    { symbol: "x", original: "a", changed: "x" },
+  ])("preserves the mathematical meaning of $symbol during comparison", async ({ symbol, original, changed }) => {
+    const graph = { type: "graph" as const, id: "graph", spec: {
+      ...inlineGraphExample,
+      series: [{ ...inlineGraphExample.series[0], expression: original }],
+      variables: [{ id: "a", label: "Koefisien", min: 1, max: 4, defaultValue: 2 }],
+      controls: [{ variableId: "a", label: "Koefisien", min: 1, max: 4, step: 1, presets: [] }],
+    } };
+    const copy = { ...graph, spec: { ...graph.spec,
+      series: [{ ...graph.spec.series[0], expression: changed }],
+      variables: [{ ...graph.spec.variables[0], id: symbol }],
+      controls: [{ ...graph.spec.controls[0], variableId: symbol }],
+    } };
+    // These names are schema-valid, but the renderer does not treat them as
+    // ordinary control variables. Confirm the curves differ before comparing.
+    expect(evaluateFunctionPlot(copy.spec)[0].points[0].y).not.toBeCloseTo(evaluateFunctionPlot(graph.spec)[0].points[0].y!);
+    const input = renderHelperUiInputSchema.parse({ mode: "replace", spec: { blocks: [copy] } });
+    const options = { toolCallId: "math", messages: [] };
+    expect(await createRenderHelperUiTool().execute!(input, options)).toMatchObject({ ok: true });
+    const tool = createRenderHelperUiTool(null, { authoredSpec: { version: 1, blocks: [graph] }, onAccepted: () => {} });
+    expect(await tool.execute!(input, options)).toMatchObject({ ok: true });
+  });
+
+  test("function calls keep their names when a control uses the same name", async () => {
+    const graph = { type: "graph" as const, id: "graph", spec: {
+      ...inlineGraphExample,
+      series: [{ ...inlineGraphExample.series[0], expression: "sin(x)+a" }],
+      variables: [{ id: "a", label: "Koefisien", min: 1, max: 4, defaultValue: 2 }],
+      controls: [{ variableId: "a", label: "Koefisien", min: 1, max: 4, step: 1, presets: [] }],
+    } };
+    const copy = { ...graph, spec: { ...graph.spec,
+      series: [{ ...graph.spec.series[0], expression: "sin(x)+sin" }],
+      variables: [{ ...graph.spec.variables[0], id: "sin" }],
+      controls: [{ ...graph.spec.controls[0], variableId: "sin" }],
+    } };
+    expect(evaluateFunctionPlot(copy.spec)[0].points).toEqual(evaluateFunctionPlot(graph.spec)[0].points);
+    const options = { toolCallId: "function", messages: [] };
+    const input = renderHelperUiInputSchema.parse({ mode: "replace", spec: { blocks: [copy] } });
+    expect(await createRenderHelperUiTool().execute!(input, options)).toMatchObject({ ok: true });
+    const tool = createRenderHelperUiTool(null, { authoredSpec: { version: 1, blocks: [graph] }, onAccepted: () => {} });
+    expect(await tool.execute!(input, options)).toMatchObject({ ok: false, error: expect.stringContaining("Belum ada visual baru") });
+    copy.spec.series[0].expression = "cos(x)+sin";
+    expect(evaluateFunctionPlot(copy.spec)[0].points[0].y).not.toBeCloseTo(evaluateFunctionPlot(graph.spec)[0].points[0].y!);
+    expect(await tool.execute!(renderHelperUiInputSchema.parse({ mode: "replace", spec: { blocks: [copy] } }), options)).toMatchObject({ ok: true });
+  });
+
+  test("renamed flowchart nodes preserve edges while changed connections count as new", async () => {
+    const diagram = { type: "interactive_visual" as const, kind: "flowchart" as const, id: "flow", spec: {
+      nodes: [{ id: "a", label: "Mulai" }, { id: "b", label: "Hitung" }, { id: "c", label: "Periksa" }],
+      edges: [{ source: "a", target: "b" }, { source: "b", target: "c" }], summary: "Ikuti urutan langkah.", altText: "Tiga langkah berurutan.",
+    } };
+    const copy = { ...diagram, spec: { ...diagram.spec,
+      nodes: diagram.spec.nodes.map(node => ({ ...node, id: `node_${node.id}` })),
+      edges: diagram.spec.edges.map(edge => ({ source: `node_${edge.source}`, target: `node_${edge.target}` })),
+    } };
+    const tool = createRenderHelperUiTool(null, { authoredSpec: { version: 1, blocks: [diagram] }, onAccepted: () => {} });
+    const input = renderHelperUiInputSchema.parse({ mode: "replace", spec: { blocks: [copy] } });
+    const options = { toolCallId: "renamed", messages: [] };
+    expect(await createRenderHelperUiTool().execute!(input, options)).toMatchObject({ ok: true });
+    expect(await tool.execute!(input, options)).toMatchObject({ ok: false, error: expect.stringContaining("Belum ada visual baru") });
+    copy.spec.edges[1].source = "node_a";
+    expect(await tool.execute!(renderHelperUiInputSchema.parse({ mode: "replace", spec: { blocks: [copy] } }), options)).toMatchObject({ ok: true });
+  });
+
+  test("diagram branch labels retain their meaning after internal IDs are renamed", async () => {
+    const nodes = [
+      { id: "decision", label: "Apakah x positif?", kind: "decision" as const },
+      { id: "positive", label: "Pakai metode A" },
+      { id: "negative", label: "Pakai metode B" },
+    ];
+    const edges = [{ source: "decision", target: "positive", label: "Ya" }, { source: "decision", target: "negative", label: "Tidak" }];
+    const diagrams = [
+      { type: "interactive_visual" as const, kind: "flowchart" as const, id: "flow", spec: { nodes, edges, summary: "Pilih metode dari tanda x.", altText: "Dua cabang dari keputusan tanda x." } },
+      ...(["flowchart", "concept_map"] as const).map(type => ({ type: "graph" as const, id: type, spec: {
+        version: inlineGraphExample.version, type, title: "Pilih metode", purpose: "Bandingkan cabang keputusan.",
+        altText: "Dua cabang dari keputusan tanda x.", fallback: inlineGraphExample.fallback, nodes, edges,
+      } })),
+    ];
+    for (const diagram of diagrams) {
+      const copy = { ...diagram, spec: { ...diagram.spec,
+        nodes: diagram.spec.nodes.map(node => ({ ...node, id: `renamed_${node.id}` })),
+        edges: diagram.spec.edges.map(edge => ({ ...edge, source: `renamed_${edge.source}`, target: `renamed_${edge.target}` })),
+      } };
+      const tool = createRenderHelperUiTool(null, { authoredSpec: { version: 1, blocks: [diagram] }, onAccepted: () => {} });
+      const options = { toolCallId: "decision", messages: [] };
+      const renamed = renderHelperUiInputSchema.parse({ mode: "replace", spec: { blocks: [copy] } });
+      expect(await createRenderHelperUiTool().execute!(renamed, options)).toMatchObject({ ok: true });
+      expect(await tool.execute!(renamed, options)).toMatchObject({ ok: false, error: expect.stringContaining("Belum ada visual baru") });
+      copy.spec.edges[0].label = "Tidak";
+      copy.spec.edges[1].label = "Ya";
+      expect(await tool.execute!(renderHelperUiInputSchema.parse({ mode: "replace", spec: { blocks: [copy] } }), options)).toMatchObject({ ok: true });
+    }
+  });
+
+  test("explicit follow-ups require a fresh visual and wait for tool approval", async () => {
+    const { washer, heat } = examples();
+    const accepted = { summary: "" };
+    const tool = createRenderHelperUiTool(null, {
+      authoredSpec: { version: 1, blocks: [washer] },
+      onAccepted: (summary) => { accepted.summary = summary ?? ""; },
+    });
+    const user = { role: "user", parts: [{ type: "text", text: "Buat visualisasi 3D yang lain" }] } as const;
+    const retry = renderHelperUiInputSchema.parse({ mode: "replace", spec: {
+      blocks: [{ ...washer, id: "other-id", title: "Judul berbeda", spec: { ...washer.spec, summary: "Hanya teksnya berubah" } }],
+    } });
+    const toolCallId = "duplicate";
+    const pending = { type: toolType, state: "input-available", toolCallId, input: retry };
+    const message = { role: user.role, parts: [...user.parts] };
+    const context = { courseId: "course", assessmentKind: "quiz", assessmentId: "quiz", questionId: "question", selectedSnippet: "Volume", anchorBlockId: "anchor", intent: "explain" } as const;
+    expect(inlineExplanationTurnIntent(context, [
+      { role: "user", parts: [{ type: "text", text: "Jelaskan bagian ini" }] },
+      message,
+    ])).toBe("visualize");
+    expect(inlineExplanationTurnIntent({ ...context, intent: "visualize" }, [
+      message, { role: "user", parts: [{ type: "text", text: "Mengapa volume berubah?" }] },
+    ])).toBe("custom");
+    expect(deriveInlineUiFromMessages([message, { role: "assistant", parts: [pending] }]).spec).toBeNull();
+    expect(await tool.execute!(retry, { toolCallId, messages: [] })).toMatchObject({ ok: false });
+    const fresh = renderHelperUiInputSchema.parse({ mode: "replace", summary: "Amati perbedaan suhu.", spec: { blocks: [heat] } });
+    expect(await tool.execute!(fresh, { toolCallId: "fresh", messages: [] })).toMatchObject({ ok: true });
+    expect(accepted.summary).toBe("Amati perbedaan suhu.");
+  });
 
   test("uses stable IDs and identical scene data before and after server output", async () => {
     const tool = createRenderHelperUiTool();

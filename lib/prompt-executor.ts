@@ -19,6 +19,8 @@ export interface SystemPrompt<TVars> {
   userPrompt: (vars: TVars) => string;
   responseSchema?: any;
   structuredOutputMode?: "native-only" | "legacy-fallback";
+  normalizeStructuredOutput?: PromptContract<TVars, unknown>["normalizeStructuredOutput"];
+  repairStructuredOutput?: PromptContract<TVars, unknown>["repairStructuredOutput"];
 }
 
 export type ExecutionOutcome =
@@ -174,6 +176,8 @@ export class PromptExecutor {
         useCase: params.useCase,
         maxAttempts: params.maxAttempts,
         structuredOutputMode: params.prompt.structuredOutputMode ?? params.structuredOutputMode ?? "legacy-fallback",
+        normalizeStructuredOutput: params.prompt.normalizeStructuredOutput,
+        repairStructuredOutput: params.prompt.repairStructuredOutput,
       };
     } else {
       return {
