@@ -50,7 +50,7 @@ function SvgGeometry({ drawing }: Pick<ReturnType<typeof projectScene>, "drawing
 
 export function ThreeLessonFigure({
   id, locale = "id", title, control, displayReading, onSampleChange, onReverse, reverseLabel,
-  frameAt, distanceLabel, viewLabel, readouts,
+  frameAt, distanceLabel, viewLabel, readouts, description, flatDescription,
 }: {
   id: FigureId;
   locale?: "id" | "en";
@@ -64,6 +64,8 @@ export function ThreeLessonFigure({
   distanceLabel?: string;
   viewLabel?: string;
   readouts?: ReactNode;
+  description?: string;
+  flatDescription?: string;
 }) {
   const copy = COPY[locale];
   const labels = copy[id];
@@ -82,6 +84,7 @@ export function ThreeLessonFigure({
   const drawnFrame = useRef<SceneFrame | null>(null);
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
   const instructions = useId();
+  const captionId = useId();
   const heading = useId();
   const isAccelerated = !flat && mode === "webgl";
   const buildFrame = frameAt ?? lesson.frame;
@@ -122,6 +125,7 @@ export function ThreeLessonFigure({
       canvas.removeEventListener("webglcontextlost", lost);
       current.renderer?.dispose();
       context.getExtension("WEBGL_lose_context")?.loseContext();
+      canvas.remove();
     } };
     function lost() {
       if (session.current !== current) return;
@@ -160,9 +164,8 @@ export function ThreeLessonFigure({
     onReverse?.();
   }
 
-  const reading = displayReading?.(sample, reversed, flat) ?? (locale === "id" && id === "pipe"
-    ? `Laju aksial ${(0.08 * (1 - (sample / range.max) ** 2)).toLocaleString("id", { minimumFractionDigits: 3, maximumFractionDigits: 3 })} m/s`
-    : lesson.readout(sample, reversed, flat));
+  const reading = displayReading?.(sample, reversed, flat) ?? lesson.readout(sample, reversed, flat);
+  const caption = flat ? flatDescription ?? description : description;
 
   return <figure className="min-w-0 space-y-3" aria-labelledby={heading} data-engineering-figure={id}>
     <figcaption id={heading} className="font-heading text-body-base font-bold">{title ?? labels.title}</figcaption>
@@ -177,7 +180,8 @@ export function ThreeLessonFigure({
     </div>
     <div className="relative aspect-[520/330] overflow-hidden rounded-md border border-border bg-muted/35 focus-visible:outline-2 focus-visible:outline-ring"
       data-assessment-scene-3d data-renderer={isAccelerated ? "webgl" : "svg"} data-scene-view={flat ? "2d" : "3d"}
-      role="img" aria-label={flat ? labels.flat : title ?? labels.title} aria-describedby={flat ? undefined : instructions}
+      role="img" aria-label={flat ? labels.flat : title ?? labels.title}
+      aria-describedby={[flat ? null : instructions, caption ? captionId : null].filter(Boolean).join(" ") || undefined}
       tabIndex={flat ? -1 : 0}
       style={{ touchAction: flat ? "auto" : "none" }}
       onKeyDown={event => {
@@ -204,10 +208,11 @@ export function ThreeLessonFigure({
       {(isAccelerated ? webglLabels : svg?.labels)?.map(({ x, y, label }) =>
         <span key={label} className="pointer-events-none absolute -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-sm bg-background px-1 text-body-xs"
           style={{ left: `${x / SCENE_WIDTH * 100}%`, top: `${y / SCENE_HEIGHT * 100}%` }}>
-          <MathText>{`$${label}$`}</MathText>
+          <MathText>{`$${label.replace(/^\$+|\$+$/g, "")}$`}</MathText>
         </span>,
       )}
     </div>
+    {caption && <p id={captionId} className="text-body-xs text-muted-foreground">{caption}</p>}
     {!flat && <div className="flex flex-wrap items-center justify-between gap-2">
       <span id={instructions} className="text-body-xs text-muted-foreground">{copy.help}</span>
       <div className="flex flex-wrap gap-2">

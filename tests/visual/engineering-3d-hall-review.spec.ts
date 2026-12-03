@@ -119,7 +119,39 @@ test("Hall quiz takes an answer, waits for release, then opens the signed-field 
   await expect(figure.getByText("Hall reading +40.0 µT", { exact: true })).toBeVisible();
   expect(Number(await page.locator("html").getAttribute("data-hall-webgl-requests"))).toBe(0);
   await activate(figure.getByRole("button", { name: "Enable WebGL" }));
-  await expect(figure.locator("canvas")).toHaveCount(1);
+  const canvas = figure.locator("canvas");
+  await expect(canvas).toBeVisible();
+  const paintedProbeBounds = () => canvas.evaluate(element => {
+    const gl = (element as HTMLCanvasElement).getContext("webgl2")!;
+    const width = gl.drawingBufferWidth;
+    const height = gl.drawingBufferHeight;
+    const pixels = new Uint8Array(width * height * 4);
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    let left = width, right = 0, bottom = height, top = 0, count = 0;
+    for (let pixel = 0; pixel < width * height; pixel++) {
+      const offset = pixel * 4;
+      const [r, g, b, a] = pixels.subarray(offset, offset + 4);
+      if (a < 252 || g <= r + 12 || g <= b + 10) continue;
+      const x = pixel % width;
+      const y = Math.floor(pixel / width);
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      bottom = Math.min(bottom, y);
+      top = Math.max(top, y);
+      count++;
+    }
+    return { count, width: right - left, height: top - bottom };
+  });
+  const tangentPixels = await paintedProbeBounds();
+  expect(tangentPixels.count).toBeGreaterThan(20);
+  await activate(align);
+  await expect(figure.getByText("Hall reading 0.0 µT", { exact: true })).toBeVisible();
+  const alignedPixels = await paintedProbeBounds();
+  expect(alignedPixels.count).toBeGreaterThan(20);
+  expect(alignedPixels.height).toBeGreaterThan(2 * alignedPixels.width);
+  expect(alignedPixels.width).toBeLessThan(tangentPixels.width);
+  await activate(align);
+  await expect(figure.getByText("Hall reading +40.0 µT", { exact: true })).toBeVisible();
   const view = figure.getByRole("img", { name: "Field at the Hall probe" });
   const projectedLabel = view.locator("span[style*='left:']").first();
   const initialPosition = await projectedLabel.getAttribute("style");
@@ -150,4 +182,20 @@ test("Hall quiz takes an answer, waits for release, then opens the signed-field 
   await capture("07-hall-axis-along-wire");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()?.width);
   expect(failures).toEqual([]);
+});
+
+test("the correct signed answer receives positive review feedback", async ({ page }, testInfo) => {
+  const mobile = testInfo.project.name === "mobile-380";
+  await page.goto(journeyUrl);
+  const correct = page.getByRole("radio", { name: "−20 µT" });
+  if (mobile) await correct.tap();
+  else await correct.press("Space");
+  await expect(correct).toBeChecked();
+  const submit = page.getByRole("button", { name: "Submit answer" });
+  if (mobile) await submit.tap();
+  else await submit.press("Enter");
+  await expect(page.getByRole("heading", { name: "Answer review" })).toBeFocused();
+  await expect(page.getByText("Correct", { exact: true })).toBeVisible();
+  await expect(page.getByText("Incorrect", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("definition").filter({ hasText: "−20 µT" })).toHaveCount(2);
 });
