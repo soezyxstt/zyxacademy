@@ -1,8 +1,7 @@
 import { localizeAssessmentQuestion, localizedAssessmentTitle, readQuestionEnglish } from "@/lib/asesmen/english";
 import { ZyraAssessmentReview } from "@/components/course/zyra-assessment-review";
 import { reviewEvidence, essayReceipt } from "@/lib/student-assessment-review/evidence";
-import { projectQuestion, readQuizAnswers, records, reviewQuizQuestion } from "@/lib/student/assessment-projection";
-import { normalizeQuestionProvenance } from "@/lib/asesmen/question-provenance";
+import { projectQuizPlayerQuestion, readQuizAnswers, records, reviewQuizQuestion } from "@/lib/student/assessment-projection";
 import { StudentQuizReview } from "@/components/course/student-quiz-review";
 import { StudentQuizGateway } from "@/components/course/student-quiz-gateway";
 import type { Metadata } from "next";
@@ -519,10 +518,7 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
         shuffleQuestions: parsedRules?.shuffleQuestions,
         shuffleOptions: parsedRules?.shuffleOptions,
       },
-      questions: questions.map((raw, idx) => {
-        const { id, type, prompt, options } = projectQuestion(raw, locale);
-        return { id, order: idx + 1, type, prompt, options, ...normalizeQuestionProvenance(raw) };
-      }),
+      questions: questions.map((raw, idx) => projectQuizPlayerQuestion(raw, idx + 1, locale)),
     };
 
     const startedAtMs = targetAttempt.startedAt

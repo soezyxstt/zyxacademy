@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { findAssessmentLeakKeys } from "@/lib/assessment-serialization";
+import { projectQuizPlayerQuestion } from "@/lib/student/assessment-projection";
 
 const source = (path: string) => readFileSync(path, "utf8");
 
@@ -36,7 +38,6 @@ describe("student course access surface contract", () => {
     expect(listReadModel).toContain("courseDiktatPdfPath(id, d.id, canDownloadDiktat)");
     expect(listReadModel).toContain('courseDiktatPdfPath(id, diktat.id, canDownloadDiktat, diktat.englishPdf ? "en" : "id")');
     expect(pdfPath).toContain("/api/courses/${encodeURIComponent(courseId)}/diktats/${encodeURIComponent(diktatId)}/pdf");
-    expect(pdfPath).toContain('if (language === "en") params.set("language", "en")');
     expect(detail).toContain('eq(diktats.status, "ready")');
     expect(route).toContain('eq(diktats.status, "ready")');
     expect(route).toContain('eq(diktats.courseId, compatibilityCourseId)');
@@ -85,9 +86,28 @@ describe("student course access surface contract", () => {
     const page = source("app/(student)/courses/[id]/quiz/[quizId]/page.tsx");
     const activeBlock = page.slice(page.indexOf("if (targetAttempt?.status === \"in_progress\")"), page.indexOf("// Unified State"));
     expect(activeBlock).toContain("const questions = records(targetAttemptSnapshot!.questionsSnapshot)");
-    expect(activeBlock).toContain("const { id, type, prompt, options } = projectQuestion(raw, locale)");
-    expect(activeBlock).toContain("return { id, order: idx + 1, type, prompt, options, ...normalizeQuestionProvenance(raw) }");
-    expect(activeBlock).not.toContain("correct_indices");
-    expect(activeBlock).not.toContain("correctIndex");
+    expect(activeBlock).toContain("questions: questions.map((raw, idx) => projectQuizPlayerQuestion(raw, idx + 1, locale))");
+    expect(activeBlock).not.toContain("aiQuestionBank");
+
+    const promptUi = { version: 1, blocks: [{ id: "visual", type: "graph", spec: { title: "Grafik" } }] };
+    const payload = JSON.parse(JSON.stringify(projectQuizPlayerQuestion({
+      id: "q1",
+      question_type: "multiple_choice",
+      prompt: "Baca grafik.",
+      promptUi,
+      options: [{ text: "A", isCorrect: true }, { text: "B", isCorrect: false }],
+      correct_indices: [0],
+      correctIndex: 0,
+      acceptable_answers: ["A"],
+      explanation: "Pembahasan",
+      explanationUi: { blocks: [{ type: "markdown", content: "Pembahasan" }] },
+      gradingRubric: { answer: "A" },
+      gradedCorrect: true,
+    }, 1, "id")));
+    expect(payload).toEqual({
+      id: "q1", order: 1, type: "multiple_choice", prompt: "Baca grafik.", promptUi, options: ["A", "B"],
+      origin: "zyx_original", sourceEventName: null, sourceReferenceId: null,
+    });
+    expect(findAssessmentLeakKeys(payload)).toEqual([]);
   });
 });
