@@ -13,6 +13,7 @@ import {
   UploadCloud,
 } from "lucide-react";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
+import { AssessmentUiRenderer } from "@/components/course/assessment-ui-sdk/assessment-ui-renderer";
 import { InteractiveDocumentAttempt } from "@/components/course/interactive-document-context";
 import { quizOptionIndicatorClasses } from "@/components/course/quiz-option-styles";
 import { QuestionSourceCitation } from "@/components/course/question-source-citation";
@@ -190,7 +191,15 @@ export function QuizQuestionBody({
               : { courseId: visualCourseId, attemptId, questionId: q.id, field: "prompt" }
           }
         >
-          <MarkdownRenderer content={q.prompt} />
+          {q.promptUi ? (
+            <AssessmentUiRenderer
+              spec={q.promptUi}
+              fallbackMarkdown={q.prompt}
+              courseId={visualCourseId}
+            />
+          ) : (
+            <MarkdownRenderer content={q.prompt} />
+          )}
         </InteractiveDocumentAttempt>
       </div>
 

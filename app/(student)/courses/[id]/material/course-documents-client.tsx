@@ -47,6 +47,12 @@ import { courseListRowClass } from "@/components/course/course-surfaces";
 import { useTranslations } from "@/lib/i18n/client";
 import { prioritizeAuthoredDocuments } from "@/lib/document-order";
 import type { CourseMaterial } from "@/lib/student-course-fixtures";
+import {
+  cleanDocTitle,
+  getMaterialHierarchyTier,
+  isSoalMaterial,
+  type MaterialHierarchyTier,
+} from "@/lib/student/material-hierarchy";
 import { getSubcategoryLabel, type CourseMaterialSubcategory } from "@/lib/course-materials";
 
 type Chapter = {
@@ -94,36 +100,7 @@ function materialChapterIds(material: CourseMaterial): string[] {
   return material.chapterId ? [material.chapterId] : [];
 }
 
-export type MaterialHierarchyTier = "solution_collection" | "article" | "diktat" | "materi_pdf" | "soal_pdf";
-
-export function getMaterialHierarchyTier(material: CourseMaterial): MaterialHierarchyTier {
-  if (material.kind === "solution_collection") return "solution_collection";
-  // 1. Artikel: Structured / canonical article, or written interactive reading
-  if (
-    material.kind === "article" ||
-    material.source === "canonical-article" ||
-    (material.docCategory === "materi" && material.kind !== "pdf")
-  ) {
-    return "article";
-  }
-
-  // 2. Diktat: Canonical diktat or diktat review document
-  if (
-    material.docCategory === "diktat" ||
-    material.source === "canonical-diktat" ||
-    (material as { kind?: string }).kind === "diktat"
-  ) {
-    return "diktat";
-  }
-
-  // 4. Soal PDF: Problem sheets, quizzes, exam papers, SCL, latihan soal, solusi
-  if (isSoalMaterial(material)) {
-    return "soal_pdf";
-  }
-
-  // 3. Materi PDF: Lecture slides, notes, textbook chapters, or generic PDF reading
-  return "materi_pdf";
-}
+export { cleanDocTitle, getMaterialHierarchyTier, type MaterialHierarchyTier };
 
 export const HIERARCHY_TIER_STYLES: Record<
   MaterialHierarchyTier,
@@ -172,15 +149,6 @@ export const HIERARCHY_TIER_STYLES: Record<
   },
 };
 
-function cleanDocTitle(title: string, courseTitle?: string) {
-  let cleaned = title.trim();
-  if (courseTitle && cleaned.toLowerCase().startsWith(courseTitle.toLowerCase())) {
-    cleaned = cleaned.slice(courseTitle.length).replace(/^[\s:,-]+/, "").trim();
-  }
-  cleaned = cleaned.replace(/^Bab\s+\d+[:\s,-]+/i, "").trim();
-  return cleaned || title;
-}
-
 function getDocumentSecondaryMeta(material: CourseMaterial, t: ReturnType<typeof useTranslations>): string[] {
   const subcategory = material.subcategory
     ? getSubcategoryLabel(material.subcategory as CourseMaterialSubcategory) ?? material.subcategory
@@ -196,9 +164,12 @@ function getDocumentSecondaryMeta(material: CourseMaterial, t: ReturnType<typeof
     "PDF File": "pdfFile",
     "Disusun otomatis": "autoPrepared",
   };
-  const translatedFileSize = rawFileSize && fileLabelKeys[rawFileSize]
-    ? t(`documents.fileLabels.${fileLabelKeys[rawFileSize]}`)
-    : rawFileSize;
+  const readingMinutesMatch = rawFileSize?.match(/^(\d+)\s+menit baca$/i);
+  const translatedFileSize = readingMinutesMatch
+    ? t("documents.readingMinutes", { count: Number(readingMinutesMatch[1]) })
+    : rawFileSize && fileLabelKeys[rawFileSize]
+      ? t(`documents.fileLabels.${fileLabelKeys[rawFileSize]}`)
+      : rawFileSize;
   const isRedundantFileSize =
     !rawFileSize ||
     /^diktat(\s+resmi|\s+canonical)?$/i.test(rawFileSize) ||
@@ -288,7 +259,7 @@ function HierarchyDocumentCard({
             className="wrap-break-word text-body-sm font-semibold leading-snug text-foreground transition-colors group-hover:text-primary"
             title={material.title}
           >
-            {cleanDocTitle(material.title, courseTitle)}
+            {cleanDocTitle(material.title, courseTitle, tier)}
           </p>
           <p className="mt-1 break-words text-body-xs leading-tight text-muted-foreground">
             <span className={isAdmin ? tierStyle.textColor : "font-medium text-foreground/75"}>{t(`documents.materialTypes.${tier}`)}</span>
@@ -376,17 +347,6 @@ function HierarchyDocumentCard({
       )}
     </Link>
   );
-}
-
-/** Determines if a material is a question, quiz, tryout, or assessment asset. */
-function isSoalMaterial(material: CourseMaterial): boolean {
-  if (material.kind === "quiz" || material.kind === "tryout") return true;
-  if (material.docCategory === "soal" || material.docCategory === "solusi") return true;
-  if (material.tabGroup === "bank_soal") return true;
-  const sub = material.subcategory?.toLowerCase().trim();
-  if (sub && ["kuis", "kbf", "tutorial", "tryout", "scl"].includes(sub)) return true;
-  if (/\b(soal|latihan|pembahasan|kuis|uts|uas|scl)\b/i.test(material.title)) return true;
-  return false;
 }
 
 /** Determines if a material belongs to the UTS subcategory or exam scope. */

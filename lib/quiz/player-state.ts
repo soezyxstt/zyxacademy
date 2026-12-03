@@ -21,6 +21,7 @@ export type QuizQuestion = {
   order: number;
   type: string;
   prompt: string;
+  promptUi?: Record<string, unknown> | null;
   options: string[];
   question_type?: string;
   questionType?: string;

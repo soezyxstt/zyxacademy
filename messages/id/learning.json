@@ -446,6 +446,7 @@
     "manageReview": "Kelola review",
     "locked": "Terkunci",
     "documentCount": "{count, plural, one {# dokumen} other {# dokumen}}",
+    "readingMinutes": "{count} menit baca",
     "examBadges": {
       "midterm": "UTS",
       "final": "UAS"
