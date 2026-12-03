@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { materialMatchesDocumentFilters, type DocumentFilterState } from "@/lib/document-filters";
+import { createDocumentChapterResolver } from "@/lib/document-order";
 import { rankFlashcardQueue } from "@/lib/flashcard-ranking";
 import { selectDailyTrivia, validateDailyTriviaCandidate, type DailyTriviaCandidate } from "@/lib/daily-trivia";
 import type { CourseMaterial } from "@/lib/student-course-fixtures";
@@ -32,6 +33,21 @@ describe("document filters", () => {
     expect(materialMatchesDocumentFilters(material, filters({ categories: ["materi", "soal"], chapters: ["bab-2"], years: ["2025"] }), "integral")).toBe(true);
     expect(materialMatchesDocumentFilters(material, filters({ categories: ["materi", "soal"], chapters: ["bab-3"] }), "")).toBe(false);
     expect(materialMatchesDocumentFilters(material, filters({ categories: ["materi"], chapters: ["bab-2"] }), "")).toBe(false);
+  });
+
+  it("uses the same chapter fallback as ordering and respects explicit exam coverage", () => {
+    const resolveChapter = createDocumentChapterResolver([
+      { id: "bab-1", title: "Real numbers", orderIndex: 1 },
+      { id: "bab-2", title: "Limits", orderIndex: 2 },
+      { id: "bab-10", title: "Integrals", orderIndex: 10 },
+    ]);
+    const chapter10 = filters({ chapters: ["bab-10"] });
+    const byTitle = { ...material, title: "Chapter 10. Integrals", chapterIds: [] };
+    expect(materialMatchesDocumentFilters(byTitle, chapter10, "", resolveChapter)).toBe(true);
+    expect(materialMatchesDocumentFilters({ ...byTitle, chapterIds: ["bab-1"] }, chapter10, "", resolveChapter)).toBe(false);
+    expect(materialMatchesDocumentFilters({ ...byTitle, subcategory: "uas" }, chapter10, "", resolveChapter)).toBe(false);
+    expect(materialMatchesDocumentFilters({ ...byTitle, subcategory: "uas", chapterId: "bab-10" }, chapter10, "", resolveChapter)).toBe(true);
+    expect(materialMatchesDocumentFilters(material, filters({ chapters: ["bab-2"] }), "", resolveChapter)).toBe(true);
   });
 });
 

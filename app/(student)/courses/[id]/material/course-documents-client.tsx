@@ -45,17 +45,16 @@ import { useUrlTab } from "@/hooks/use-url-tab";
 import { cn } from "@/lib/utils";
 import { courseListRowClass } from "@/components/course/course-surfaces";
 import { useTranslations } from "@/lib/i18n/client";
-import { prioritizeAuthoredDocuments } from "@/lib/document-order";
+import {
+  createDocumentChapterResolver,
+  getDocumentExam,
+  isSoalMaterial,
+  prioritizeAuthoredDocuments,
+  type DocumentChapter,
+} from "@/lib/document-order";
 import type { CourseMaterial } from "@/lib/student-course-fixtures";
 import { getSubcategoryLabel, type CourseMaterialSubcategory } from "@/lib/course-materials";
 
-type Chapter = {
-  id: string;
-  title: string;
-  orderIndex: number;
-  canonicalId?: string | null;
-  legacyChapterId?: string | null;
-};
 type TabKey = "all" | "materi" | "diktat" | "bank_soal" | "pdf";
 
 type CourseDocumentsClientProps = {
@@ -63,7 +62,7 @@ type CourseDocumentsClientProps = {
   courseSlug?: string;
   courseTitle?: string;
   materials: CourseMaterial[];
-  chapters: Chapter[];
+  chapters: DocumentChapter[];
   defaultTab?: string;
   accessTier?: "free" | "standard";
   lockedMaterialCount?: number;
@@ -85,13 +84,6 @@ function normalizeTabKey(tab?: string | null): TabKey {
   if (tab === "pdf") return "pdf";
   if (tab === "bank_soal" || tab === "bank-soal") return "bank_soal";
   return "all";
-}
-
-function materialChapterIds(material: CourseMaterial): string[] {
-  if (Array.isArray(material.chapterIds) && material.chapterIds.length > 0) {
-    return material.chapterIds.filter(Boolean);
-  }
-  return material.chapterId ? [material.chapterId] : [];
 }
 
 export type MaterialHierarchyTier = "solution_collection" | "article" | "diktat" | "materi_pdf" | "soal_pdf";
@@ -378,41 +370,6 @@ function HierarchyDocumentCard({
   );
 }
 
-/** Determines if a material is a question, quiz, tryout, or assessment asset. */
-function isSoalMaterial(material: CourseMaterial): boolean {
-  if (material.kind === "quiz" || material.kind === "tryout") return true;
-  if (material.docCategory === "soal" || material.docCategory === "solusi") return true;
-  if (material.tabGroup === "bank_soal") return true;
-  const sub = material.subcategory?.toLowerCase().trim();
-  if (sub && ["kuis", "kbf", "tutorial", "tryout", "scl"].includes(sub)) return true;
-  if (/\b(soal|latihan|pembahasan|kuis|uts|uas|scl)\b/i.test(material.title)) return true;
-  return false;
-}
-
-/** Determines if a material belongs to the UTS subcategory or exam scope. */
-function isUtsMaterial(material: CourseMaterial): boolean {
-  const sub = material.subcategory?.toLowerCase().trim();
-  if (sub === "uts") return true;
-  if (isSoalMaterial(material) && /\b(uts)\b/i.test(material.title)) return true;
-  return false;
-}
-
-/** Determines if a material belongs to the UAS subcategory or exam scope. */
-function isUasMaterial(material: CourseMaterial): boolean {
-  const sub = material.subcategory?.toLowerCase().trim();
-  if (sub === "uas") return true;
-  if (isSoalMaterial(material) && /\b(uas)\b/i.test(material.title)) return true;
-  return false;
-}
-
-/** Determines if a material belongs to the UP subcategory or exam scope. */
-function isUpMaterial(material: CourseMaterial): boolean {
-  const sub = material.subcategory?.toLowerCase().trim();
-  if (sub === "up") return true;
-  if (isSoalMaterial(material) && /\b(up)\b/i.test(material.title)) return true;
-  return false;
-}
-
 const HIERARCHY_TIER_RANK: Record<MaterialHierarchyTier, number> = {
   solution_collection: 2,
   article: 1,
@@ -559,24 +516,10 @@ export function CourseDocumentsClient({
   const [urlTab, setUrlTab] = useUrlTab("tab", "all", initialTab);
   const activeTab = normalizeTabKey(urlTab);
 
-  const { chapterKeyById } = useMemo(() => {
-    const keyMap = new Map<string, string>();
-    const allKnown = new Set<string>();
-
-    for (const chapter of chapters) {
-      keyMap.set(chapter.id, chapter.id);
-      allKnown.add(chapter.id);
-      if (chapter.canonicalId) {
-        keyMap.set(chapter.canonicalId, chapter.id);
-        allKnown.add(chapter.canonicalId);
-      }
-      if (chapter.legacyChapterId) {
-        keyMap.set(chapter.legacyChapterId, chapter.id);
-        allKnown.add(chapter.legacyChapterId);
-      }
-    }
-    return { chapterKeyById: keyMap, knownChapterIds: allKnown };
-  }, [chapters]);
+  const orderedChapters = useMemo(
+    () => [...chapters].sort((a, b) => a.orderIndex - b.orderIndex),
+    [chapters],
+  );
 
   const {
     chapterGroups,
@@ -586,74 +529,45 @@ export function CourseDocumentsClient({
     soalLainnyaMaterials,
     lainLainMaterials,
   } = useMemo(() => {
-    const uts: CourseMaterial[] = [];
-    const uas: CourseMaterial[] = [];
-    const up: CourseMaterial[] = [];
+    const exams = { uts: [] as CourseMaterial[], uas: [] as CourseMaterial[], up: [] as CourseMaterial[] };
     const soalLainnya: CourseMaterial[] = [];
     const lainLain: CourseMaterial[] = [];
 
     const chapterMaterialMap = new Map<string, CourseMaterial[]>();
-    for (const chapter of chapters) {
+    for (const chapter of orderedChapters) {
       chapterMaterialMap.set(chapter.id, []);
     }
+    const resolveChapter = createDocumentChapterResolver(orderedChapters);
 
     for (const material of materials) {
-      if (isUtsMaterial(material)) {
-        uts.push(material);
-        continue;
-      }
-      if (isUasMaterial(material)) {
-        uas.push(material);
-        continue;
-      }
-      if (isUpMaterial(material)) {
-        up.push(material);
+      const exam = getDocumentExam(material);
+      if (exam) {
+        exams[exam].push(material);
         continue;
       }
 
-      // Check chapter relationship
-      const rawIds = materialChapterIds(material);
-      const resolvedChapterIds = Array.from(
-        new Set(
-          rawIds
-            .map((id) => chapterKeyById.get(id))
-            .filter((id): id is string => Boolean(id))
-        )
-      );
-
-      if (resolvedChapterIds.length === 1) {
-        const list = chapterMaterialMap.get(resolvedChapterIds[0]);
-        if (list) {
-          list.push(material);
-        } else {
-          if (isSoalMaterial(material)) {
-            soalLainnya.push(material);
-          } else {
-            lainLain.push(material);
-          }
-        }
+      const { chapter } = resolveChapter(material);
+      if (chapter) {
+        chapterMaterialMap.get(chapter.id)?.push(material);
+      } else if (isSoalMaterial(material)) {
+        soalLainnya.push(material);
       } else {
-        // One-to-many (>1 chapters) or 0 chapters (unassigned/general)
-        if (isSoalMaterial(material)) {
-          soalLainnya.push(material);
-        } else {
-          lainLain.push(material);
-        }
+        lainLain.push(material);
       }
     }
 
     return {
-      chapterGroups: chapters.map((chapter) => ({
+      chapterGroups: orderedChapters.map((chapter) => ({
         chapter,
         materials: sortMaterials(chapterMaterialMap.get(chapter.id) ?? []),
       })),
-      utsMaterials: sortMaterials(uts),
-      uasMaterials: sortMaterials(uas),
-      upMaterials: sortMaterials(up),
+      utsMaterials: sortMaterials(exams.uts),
+      uasMaterials: sortMaterials(exams.uas),
+      upMaterials: sortMaterials(exams.up),
       soalLainnyaMaterials: sortMaterials(soalLainnya),
       lainLainMaterials: sortMaterials(lainLain),
     };
-  }, [chapterKeyById, chapters, materials]);
+  }, [orderedChapters, materials]);
 
   const firstPopulatedSectionKey = useMemo(() => {
     const firstChapter = chapterGroups.find(({ materials: chMats }) => chMats.length > 0);
@@ -826,7 +740,7 @@ export function CourseDocumentsClient({
           courseSlug={courseSlug}
           courseTitle={courseTitle}
           materials={materials}
-          chapters={chapters}
+          chapters={orderedChapters}
           defaultTab={activeTab}
           accessTier={accessTier}
           lockedMaterialCount={lockedMaterialCount}
@@ -843,7 +757,7 @@ export function CourseDocumentsClient({
             onOpenChange={setUploadOpen}
             courseId={courseId}
             courseTitle={courseTitle || t("courseCatalog.genericCourse")}
-            chapters={chapters}
+            chapters={orderedChapters}
             existingTitles={materials.map((m) => m.title)}
           />
           {deleteTarget ? (

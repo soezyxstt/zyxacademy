@@ -840,7 +840,7 @@ export const operationsCatalog = [
       "videos.update"
     ],
     "status": "partial",
-    "reason": "Related MCP operations are implemented; this source may contain additional UI actions. See docs/operations/admin-mcp.md for exact supported boundaries."
+    "reason": "Related MCP operations are implemented. Chapter and exam ordering in Documents is a browser presentation. See docs/operations/admin-mcp.md for exact supported boundaries."
   },
   {
     "source": "app/(admin)/admin/(academic)/courses/[slug]/flashcards/page.tsx",

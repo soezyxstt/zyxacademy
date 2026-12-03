@@ -33,6 +33,7 @@ This catalog documents the active user-facing and operational capabilities of Zy
 - Windows background notifications are off by default. In the desktop app control, enable the setting to hide Zyx in the Windows notification area when closing its window. The running app can still check its notification inbox; choosing Quit actually stops it. This does not add automatic startup, closed-process push, or persistent local reminders.
 
 ### Courses, Articles, Diktats, and Videos
+- **Web course documents**: Admin and Student tabs show numbered chapters in course order, followed by UTS, UAS, remedial exams and unassigned documents. Documents linked to multiple chapters appear under the earliest linked chapter.
 - **Structured Articles (V4 default)**: Ordered scientific sections, catalogue-based headings, chapter numbering, decoded canonical product URLs, compact formula rows with KaTeX macros, and subsection navigation.
 - **Embedded Learning Visuals**: Always-on typed `zyx-visual` Markdown embeds (interactive function plots, 2D geometry, reading-first graphs with optional parameter controls and explicit interaction activation) plus sandboxed `interactive_document` widgets that preserve state while scrolling and pause offscreen playback.
 - **Shared learning UI**: Article and Diktat `learning_ui` visuals use the quiz and solution UI SDK renderer for steps, disclosures, formula cards, callouts, graphs, bounded 3D and supported simulations. Authors keep the existing `visual_ref` placement and provide a meaningful text or table fallback.
