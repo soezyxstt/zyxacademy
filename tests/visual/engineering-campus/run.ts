@@ -129,6 +129,59 @@ async function assertLayout(page: Page, width: number, theme: "light" | "dark", 
   assert.equal(await page.locator("canvas").count(), 1);
 }
 
+async function verifyViewerToggles(page: Page, touch = false) {
+  const legendToggle = page.locator("#legend-toggle");
+  const labelsToggle = page.locator("#labels-toggle");
+  const colorbar = page.locator(".viewport .colorbar");
+  const legend = page.locator(".legend");
+  const visibleLabels = page.locator("#stage .campus-label:visible");
+  const pressLegend = () => touch ? legendToggle.tap() : legendToggle.click();
+  const pressLabels = () => touch ? labelsToggle.tap() : labelsToggle.press("Space");
+
+  assert.ok(await page.getByRole("button", { name: "Sembunyikan legenda", pressed: true }).isVisible());
+  assert.ok(await colorbar.isVisible());
+  assert.ok(await legend.isVisible());
+  await visibleLabels.first().waitFor();
+  await pressLegend();
+  assert.ok(await page.getByRole("button", { name: "Tampilkan legenda", pressed: false }).isVisible());
+  assert.ok(!await colorbar.isVisible());
+  assert.ok(!await legend.isVisible());
+  await visibleLabels.first().waitFor();
+  await pressLegend();
+  assert.ok(await page.getByRole("button", { name: "Sembunyikan legenda", pressed: true }).isVisible());
+  assert.ok(await colorbar.isVisible());
+  assert.ok(await legend.isVisible());
+
+  assert.ok(await page.getByRole("button", { name: "Sembunyikan label 3D", pressed: true }).isVisible());
+  await pressLabels();
+  assert.ok(await page.getByRole("button", { name: "Tampilkan label 3D", pressed: false }).isVisible());
+  assert.equal(await page.locator("#stage").getAttribute("data-hide-labels"), "true");
+  await page.getByRole("button", { name: "Orbit kanan" }).click();
+  assert.equal(await visibleLabels.count(), 0);
+  assert.ok(await colorbar.isVisible());
+  assert.ok(await legend.isVisible());
+  await pressLabels();
+  assert.ok(await page.getByRole("button", { name: "Sembunyikan label 3D", pressed: true }).isVisible());
+  assert.equal(await page.locator("#stage").getAttribute("data-hide-labels"), null);
+  await visibleLabels.first().waitFor();
+  await page.getByRole("button", { name: "Atur ulang tampilan" }).click();
+}
+
+async function verifyToggleChips(page: Page) {
+  const cutaway = page.getByRole("switch", { name: "Potongan muka gelombang" });
+  const cone = page.getByRole("switch", { name: "Tampilkan kerucut Mach" });
+  assert.equal(await page.locator(".toggle-chips").getByRole("switch").count(), 2);
+  assert.equal(await cutaway.getAttribute("id"), "control-cutaway");
+  assert.equal(await cone.getAttribute("id"), "control-showMachCone");
+  const before = await cutaway.isChecked();
+  const coneBefore = await cone.isChecked();
+  await page.locator(".toggle-chip").filter({ has: cutaway }).tap();
+  assert.equal(await cutaway.isChecked(), !before);
+  assert.equal(await cone.isChecked(), coneBefore);
+  await cutaway.press("Space");
+  assert.equal(await cutaway.isChecked(), before);
+}
+
 async function capture(page: Page, name: string) {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const fullPage = !/^(desktop|mobile|compare)-/.test(name);
@@ -188,9 +241,8 @@ async function verifyComparisonCamera(page: Page, id: string) {
 async function measureLabelOverlap(page: Page) {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await nextPaint(page);
-  const { visible, overlappingPairs } = await page.locator("#stage .campus-label").evaluateAll(labels => {
-    const boxes = labels.filter(label => getComputedStyle(label).visibility === "visible")
-      .map(label => label.getBoundingClientRect());
+  return page.locator("#stage .campus-label:visible").evaluateAll(labels => {
+    const boxes = labels.map(label => label.getBoundingClientRect());
     let overlappingPairs = 0;
     boxes.forEach((box, index) => {
       for (const other of boxes.slice(index + 1)) {
@@ -201,9 +253,6 @@ async function measureLabelOverlap(page: Page) {
     });
     return { visible: boxes.length, overlappingPairs };
   });
-  assert.ok(visible > 1, "Sprinkler label check measures multiple visible labels");
-  assert.equal(overlappingPairs, 0, "Sprinkler labels do not overlap at 380 px");
-  return { visible, overlappingPairs };
 }
 
 async function verifyPhysics(page: Page) {
@@ -213,7 +262,14 @@ async function verifyPhysics(page: Page) {
   near(omega2, Math.sqrt(6), 0.01, "Elastic natural frequency");
   assert.equal(await unit(page, "Frekuensi sudut"), "rad/s");
   assert.equal(await page.locator('#readouts [data-label="Frekuensi sudut"]').getAttribute("data-tex"), "\\omega_2");
+  const probe = page.getByRole("slider", { name: "Posisi probe dari cakram 1" });
+  const probeFill = () => probe.evaluate(input => (input as HTMLInputElement).style.getPropertyValue("--pct"));
+  await probe.press("Home");
+  assert.equal(await probeFill(), "0%");
+  await probe.press("End");
+  assert.equal(await probeFill(), "100%");
   await slide(page, "probeS", 0.2);
+  assert.equal(await probeFill(), "25%");
   const twistAway = number(await readout(page, "Sudut probe"));
   const diagramAway = await page.locator("#linked-2d").innerHTML();
   assert.ok(Math.abs(twistAway) > 0.08);
@@ -482,6 +538,7 @@ try {
     labStats[id] = await stats(page);
     assert.ok(labStats[id].drawCalls > 0 && labStats[id].triangles > 0, `${id} draws WebGL meshes`);
     await capture(page, `desktop-${id}-light.png`);
+    if (id === "ms3103-hx") await verifyViewerToggles(page);
 
     if (comparisonLabs.has(id)) {
       await page.locator("#compare-toggle").click();
@@ -577,10 +634,14 @@ try {
     await selectLab(phone, id);
     await mode(phone, "webgl");
     await assertLayout(phone, mobile.width, "dark", id);
-    if (id === "ms2203-sprinkler") sprinklerLabels = await measureLabelOverlap(phone);
+    const labels = await measureLabelOverlap(phone);
+    assert.equal(labels.overlappingPairs, 0, `${id} labels do not overlap at 380 px`);
+    if (id === "ms2203-sprinkler") sprinklerLabels = labels;
     if (mobileCaptures.has(id)) await capture(phone, `mobile-${id}-dark.png`);
+    if (id === "math-curl-div") await verifyViewerToggles(phone, true);
+    if (id === "phys-doppler") await verifyToggleChips(phone);
   }
-  assert.ok(sprinklerLabels);
+  assert.ok(sprinklerLabels && sprinklerLabels.visible > 1, "Sprinkler label check measures multiple visible labels");
   await phone.getByRole("button", { name: "Gunakan tema terang" }).tap();
   for (const id of labs) {
     await selectLab(phone, id);

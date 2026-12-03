@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import {
-  Box, ChevronDown, Columns2, FlaskConical, Focus, Moon, Orbit, Pause, Play, RotateCcw,
-  RotateCw, Sun,
+  Box, ChevronDown, Columns2, FlaskConical, Focus, List, Moon, Orbit, Pause, Play, RotateCcw,
+  RotateCw, Sun, Tag,
 } from "lucide-react";
 import { buildSceneFrame, effectiveScenePlane } from "@/lib/assessment-ui-sdk/scene-3d-geometry";
 import { defaultSceneParameters, resolveScene } from "@/lib/assessment-ui-sdk/scene-3d-model";
@@ -72,11 +72,12 @@ function ScientificText({ value }: { value: string }) {
   });
 }
 
-function IconButton({ label, onClick, children }: {
-  label: string; onClick: () => void; children: ReactNode;
+function IconButton({ id, label, pressed, onClick, children }: {
+  id?: string; label: string; pressed?: boolean; onClick: () => void; children: ReactNode;
 }) {
   return (
-    <button type="button" className="button icon-button" aria-label={label} title={label} onClick={onClick}>
+    <button type="button" className="button icon-button" id={id} aria-label={label} aria-pressed={pressed}
+      title={label} onClick={onClick}>
       {children}
     </button>
   );
@@ -181,6 +182,8 @@ function Control({ control, value, disabled, update }: {
     const output = control.unit && !formatted.endsWith(control.unit)
       ? `${formatted}${control.unit === "°" ? "" : " "}${control.unit}`
       : formatted;
+    const range = control.max - control.min;
+    const pct = range > 0 ? Math.min(100, Math.max(0, 100 * (value - control.min) / range)) : 0;
     return (
       <div className="control slider-control" data-disabled={disabled || undefined}>
         <div className="control-heading">
@@ -188,7 +191,7 @@ function Control({ control, value, disabled, update }: {
           <output htmlFor={id}>{output}</output>
         </div>
         <input id={id} type="range" value={value} min={control.min} max={control.max} step={control.step}
-          disabled={disabled} aria-valuetext={output}
+          disabled={disabled} aria-valuetext={output} style={{ "--pct": `${pct}%` } as CSSProperties}
           onChange={event => update(event.currentTarget.valueAsNumber)} />
       </div>
     );
@@ -205,31 +208,34 @@ function Control({ control, value, disabled, update }: {
     </div>
   );
   return (
-    <div className="control toggle-control" data-disabled={disabled || undefined}>
-      <label htmlFor={id}>{control.label}</label>
+    <label className="control toggle-chip" data-disabled={disabled || undefined}>
       <input id={id} type="checkbox" role="switch" checked={Boolean(value)} disabled={disabled}
         onChange={event => update(Number(event.currentTarget.checked))} />
-    </div>
+      <span>{control.label}</span>
+    </label>
   );
 }
 
 function WorkPanel({ lab, state, data, update }: {
   lab: CampusLab; state: LabState; data: CampusSceneData; update: (patch: LabState) => void;
 }) {
+  const toggles = lab.controls.filter(control => control.kind === "toggle");
+  const renderControl = (control: LabControl) => (
+    <Control key={control.id}
+      control={lab.id === "math-revolution" && control.kind === "slider" && control.id === "activeSlice"
+        ? { ...control, max: state.partitions }
+        : control}
+      value={state[control.id]}
+      disabled={Boolean(control.disabledWhen?.(state))}
+      update={value => update({ [control.id]: value })} />
+  );
   return (
     <aside className="work-panel" aria-label="Kontrol dan pembacaan">
       <section aria-labelledby="controls-title">
         <h2 id="controls-title"><Orbit aria-hidden="true" /> Parameter</h2>
         <div className="controls">
-          {lab.controls.map(control => (
-            <Control key={control.id}
-              control={lab.id === "math-revolution" && control.kind === "slider" && control.id === "activeSlice"
-                ? { ...control, max: state.partitions }
-                : control}
-              value={state[control.id]}
-              disabled={Boolean(control.disabledWhen?.(state))}
-              update={value => update({ [control.id]: value })} />
-          ))}
+          {lab.controls.filter(control => control.kind !== "toggle").map(renderControl)}
+          {toggles.length > 0 && <div className="toggle-chips">{toggles.map(renderControl)}</div>}
         </div>
       </section>
       <section aria-labelledby="readouts-title">
@@ -312,9 +318,12 @@ function withRendererPreference<T>(useWebGL: boolean, action: () => T): T {
   }
 }
 
-function LabWorkspace({ lab, compare, theme, useWebGL, changeRenderer, attachDebug }: {
+function LabWorkspace({
+  lab, compare, theme, useWebGL, changeRenderer, showLegend, showLabels, toggleLegend, toggleLabels, attachDebug,
+}: {
   lab: CampusLab; compare: boolean; theme: CampusTheme; useWebGL: boolean;
   changeRenderer: (next: CampusRenderMode) => void;
+  showLegend: boolean; showLabels: boolean; toggleLegend: () => void; toggleLabels: () => void;
   attachDebug: (actions: Pick<DebugApp, "setState" | "orbitBy" | "getMode" | "getStats" | "getCameraState">) => void;
 }) {
   const [state, setState] = useState(() => ({ ...lab.defaults }));
@@ -333,6 +342,13 @@ function LabWorkspace({ lab, compare, theme, useWebGL, changeRenderer, attachDeb
   useLayoutEffect(() => {
     latest.current = { data, theme };
   }, [data, theme]);
+
+  useLayoutEffect(() => {
+    // Hidden labels have no layout boxes. Reproject their measured sizes when they return.
+    const current = lease.current;
+    const camera = showLabels ? current?.getCameraState() : undefined;
+    if (camera) current?.setCameraState(camera);
+  }, [showLabels]);
 
   useLayoutEffect(() => {
     const current = withRendererPreference(useWebGL, () => campusRendererPool.lease(stage.current!, {
@@ -465,6 +481,10 @@ function LabWorkspace({ lab, compare, theme, useWebGL, changeRenderer, attachDeb
               <IconButton label="Orbit kiri" onClick={() => orbitBy(-0.24)}><RotateCcw aria-hidden="true" /></IconButton>
               <IconButton label="Orbit kanan" onClick={() => orbitBy(0.24)}><RotateCw aria-hidden="true" /></IconButton>
               <IconButton label="Atur ulang tampilan" onClick={reset}><Focus aria-hidden="true" /></IconButton>
+              <IconButton id="legend-toggle" label={showLegend ? "Sembunyikan legenda" : "Tampilkan legenda"}
+                pressed={showLegend} onClick={toggleLegend}><List aria-hidden="true" /></IconButton>
+              <IconButton id="labels-toggle" label={showLabels ? "Sembunyikan label 3D" : "Tampilkan label 3D"}
+                pressed={showLabels} onClick={toggleLabels}><Tag aria-hidden="true" /></IconButton>
             </div>
             <div className="renderer-actions">
               <span className="mode" id="renderer-mode" data-mode={mode} role="status">
@@ -488,13 +508,13 @@ function LabWorkspace({ lab, compare, theme, useWebGL, changeRenderer, attachDeb
               {compare && <h2 id="phase-two">Phase 2 <span>{mode === "webgl" ? "Three.js PBR" : "SVG Fallback"}</span></h2>}
               <div className="viewport">
                 <div id="stage" ref={stage} tabIndex={0} role="group" aria-label={`Model 3D, ${lab.title}`}
-                  aria-describedby="orbit-help" onKeyDown={orbitOnKey} />
-                {data.colorbar && <Colorbar bar={data.colorbar} />}
+                  aria-describedby="orbit-help" data-hide-labels={!showLabels || undefined} onKeyDown={orbitOnKey} />
+                {showLegend && data.colorbar && <Colorbar bar={data.colorbar} />}
               </div>
             </div>
           </div>
           <p className="sr-only" id="orbit-help">Gunakan tombol panah untuk mengorbit model 3D.</p>
-          {lab.legend.length > 0 && (
+          {showLegend && lab.legend.length > 0 && (
             <ul className="legend" aria-label="Legenda">
               {lab.legend.map(item => (
                 <li key={item.label}><span style={{ backgroundColor: item.color }} aria-hidden="true" />
@@ -516,6 +536,8 @@ function App() {
   const [theme, setTheme] = useState<CampusTheme>(() => prefersDark.matches ? "dark" : "light");
   const [compare, setCompare] = useState(new URLSearchParams(window.location.search).get("compare") === "1");
   const [useWebGL, setUseWebGL] = useState(!initialSvg);
+  const [showLegend, setShowLegend] = useState(true);
+  const [showLabels, setShowLabels] = useState(true);
   const debug = useRef<Pick<DebugApp, "setState" | "orbitBy" | "getMode" | "getStats" | "getCameraState"> | null>(null);
 
   function selectLab(id: string) {
@@ -583,7 +605,9 @@ function App() {
           </div>
         </div>
       </header>
-      <LabWorkspace key={lab.id} {...{ lab, compare, theme, useWebGL, changeRenderer }}
+      <LabWorkspace key={lab.id} {...{ lab, compare, theme, useWebGL, changeRenderer, showLegend, showLabels }}
+        toggleLegend={() => setShowLegend(current => !current)}
+        toggleLabels={() => setShowLabels(current => !current)}
         attachDebug={actions => { debug.current = actions; }} />
     </>
   );
