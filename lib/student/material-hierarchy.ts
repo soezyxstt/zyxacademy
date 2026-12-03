@@ -51,7 +51,10 @@ export function getMaterialHierarchyTier(material: CourseMaterial): MaterialHier
 export function cleanDocTitle(title: string, courseTitle?: string, tier?: MaterialHierarchyTier) {
   let cleaned = title.trim();
   if (courseTitle && cleaned.toLowerCase().startsWith(courseTitle.toLowerCase())) {
-    cleaned = cleaned.slice(courseTitle.length).replace(/^[\s:,-]+/, "").trim();
+    const rest = cleaned.slice(courseTitle.length);
+    if (/^(?:[\s:,-]|$)/.test(rest)) {
+      cleaned = rest.replace(/^[\s:,-]+/, "").trim();
+    }
   }
   // Keep authored chapter prefixes ("Bab X: ..." / "Chapter X: ...") on articles for ID/EN parity.
   if (tier !== "article") {

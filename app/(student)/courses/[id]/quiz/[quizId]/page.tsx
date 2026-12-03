@@ -1,8 +1,7 @@
 import { localizeAssessmentQuestion, localizedAssessmentTitle, readQuestionEnglish } from "@/lib/asesmen/english";
 import { ZyraAssessmentReview } from "@/components/course/zyra-assessment-review";
 import { reviewEvidence, essayReceipt } from "@/lib/student-assessment-review/evidence";
-import { projectQuestion, readQuizAnswers, records, reviewQuizQuestion } from "@/lib/student/assessment-projection";
-import { normalizeQuestionProvenance } from "@/lib/asesmen/question-provenance";
+import { projectQuizPlayerQuestion, readQuizAnswers, records, reviewQuizQuestion } from "@/lib/student/assessment-projection";
 import { StudentQuizReview } from "@/components/course/student-quiz-review";
 import { StudentQuizGateway } from "@/components/course/student-quiz-gateway";
 import type { Metadata } from "next";
@@ -502,19 +501,6 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
   if (targetAttempt?.status === "in_progress") {
     const questions = records(targetAttemptSnapshot!.questionsSnapshot);
     const initialAnswers = readQuizAnswers(targetAttemptSnapshot!.answersSnapshot, questions);
-    const activeQuestionIds = questions
-      .map((raw) => (typeof raw.id === "string" ? raw.id : null))
-      .filter((value): value is string => Boolean(value));
-    const activePromptUiRows = activeQuestionIds.length > 0
-      ? await db
-          .select({
-            id: aiQuestionBank.id,
-            promptUi: aiQuestionBank.promptUi,
-          })
-          .from(aiQuestionBank)
-          .where(inArray(aiQuestionBank.id, activeQuestionIds))
-      : [];
-    const activePromptUiById = new Map(activePromptUiRows.map((row) => [row.id, row.promptUi]));
     const formattedExam = {
       id: template.id,
       courseId: template.courseId,
@@ -532,14 +518,7 @@ export default async function CourseQuizTakePage({ params, searchParams }: Props
         shuffleQuestions: parsedRules?.shuffleQuestions,
         shuffleOptions: parsedRules?.shuffleOptions,
       },
-      questions: questions.map((raw, idx) => {
-        const { id, type, prompt, options } = projectQuestion(raw, locale);
-        const englishPrompt = locale === "en" ? readQuestionEnglish(raw.english)?.prompt : undefined;
-        const promptUi = englishPrompt
-          ? null
-          : (activePromptUiById.get(id) as Record<string, unknown> | null) ?? null;
-        return { id, order: idx + 1, type, prompt, promptUi, options, ...normalizeQuestionProvenance(raw) };
-      }),
+      questions: questions.map((raw, idx) => projectQuizPlayerQuestion(raw, idx + 1, locale)),
     };
 
     const startedAtMs = targetAttempt.startedAt

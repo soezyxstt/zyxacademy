@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseAssessmentUiSpec, type AssessmentUiBlock, type AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
 
 export const quizAnswerSchema = z.union([
   z.number().int().nonnegative(),
@@ -21,7 +22,7 @@ export type QuizQuestion = {
   order: number;
   type: string;
   prompt: string;
-  promptUi?: Record<string, unknown> | null;
+  promptUi?: AssessmentUiSpec | null;
   options: string[];
   question_type?: string;
   questionType?: string;
@@ -30,6 +31,29 @@ export type QuizQuestion = {
   sourceEventName?: string | null;
   sourceReferenceId?: string | null;
 };
+
+function hasVisiblePromptText(block: AssessmentUiBlock): boolean {
+  switch (block.type) {
+    case "markdown":
+    case "callout":
+      return Boolean(block.content.trim());
+    case "collapsible":
+      return block.defaultOpen === true && block.blocks.some(hasVisiblePromptText);
+    case "steps": {
+      const visibleSteps = block.collapsible ? block.steps.slice(0, 1) : block.steps;
+      return visibleSteps.some((step) => Boolean(step.summary?.trim()) || step.blocks.some(hasVisiblePromptText));
+    }
+    default:
+      return false;
+  }
+}
+
+export function resolveQuizPromptContent(prompt: string, promptUi: unknown) {
+  const spec = parseAssessmentUiSpec(promptUi);
+  if (!spec?.blocks.length) return { markdown: prompt, spec: null };
+  const markdown = prompt.trim() && !spec.blocks.some(hasVisiblePromptText) ? prompt : null;
+  return { markdown, spec };
+}
 
 export type QuizPlayerProps = {
   courseId: string;

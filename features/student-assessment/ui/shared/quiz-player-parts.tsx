@@ -21,6 +21,7 @@ import type { useQuizPlayer } from "@/hooks/use-quiz-player";
 import {
   asEssayAnswer,
   isMultipleChoiceQuestion,
+  resolveQuizPromptContent,
   type QuizPlayerProps,
 } from "@/lib/quiz/player-state";
 
@@ -175,6 +176,7 @@ export function QuizQuestionBody({
   );
   const currentFlagged = !!flags[q.id];
   const locked = submitting || isSubmitted;
+  const { markdown, spec } = resolveQuizPromptContent(q.prompt, q.promptUi);
 
   return (
     <div className="min-w-0 space-y-(--compact-gap)">
@@ -191,14 +193,13 @@ export function QuizQuestionBody({
               : { courseId: visualCourseId, attemptId, questionId: q.id, field: "prompt" }
           }
         >
-          {q.promptUi ? (
+          {markdown !== null && <MarkdownRenderer content={markdown} />}
+          {spec && (
             <AssessmentUiRenderer
-              spec={q.promptUi}
-              fallbackMarkdown={q.prompt}
+              spec={spec}
+              fallbackMarkdown={markdown === null ? q.prompt : undefined}
               courseId={visualCourseId}
             />
-          ) : (
-            <MarkdownRenderer content={q.prompt} />
           )}
         </InteractiveDocumentAttempt>
       </div>

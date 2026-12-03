@@ -316,11 +316,25 @@ export const operationsCatalog = [
     "reason": "Localized quiz diagnosis carries released attempt evidence. Reads and regeneration use the existing signed session, course eligibility, attempt ownership or staff authority, and discussion release checks."
   },
   {
+    "source": "app/api/quiz/attempts/route.ts",
+    "actions": ["GET", "POST"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "Quiz attempts require a learner session and course access. Starting an attempt saves the authored prompt UI, and active learner responses exclude answer and grading fields."
+  },
+  {
     "source": "app/api/quiz/attempts/[id]/route.ts",
     "actions": ["GET", "POST"],
     "tools": [],
     "status": "excluded",
-    "reason": "Quiz submission and localized mistake feedback use the learner's interactive session and protected discussion release checks."
+    "reason": "Quiz submission, saved prompts and localized mistake feedback use the learner's interactive session and protected discussion release checks."
+  },
+  {
+    "source": "app/api/courses/[id]/diktats/[diktatId]/pdf/route.ts",
+    "actions": ["GET"],
+    "tools": [],
+    "status": "excluded",
+    "reason": "Published Diktat PDF reads and alias redirects use the learner session, course entitlement and requested language. Downloads require a separate course capability."
   },
   {
     "source": "app/api/student/summarize-chapter/route.ts",

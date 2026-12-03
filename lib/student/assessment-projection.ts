@@ -1,9 +1,12 @@
 import { localizeAssessmentQuestion } from "@/lib/asesmen/english";
 import { optionAnswerIndices } from "@/lib/asesmen/attempt";
+import { normalizeQuestionProvenance } from "@/lib/asesmen/question-provenance";
+import { sanitizeQuizPromptUi } from "@/lib/assessment-serialization";
 import type { Locale } from "@/lib/i18n/locale";
 import type { Answer, Answers, AssessmentQuestion, Availability, ReviewedQuestion, TryoutAnswer } from "@/packages/native-parity/student/assessment/contract";
 import { checkAnswerCorrectness, questionAnswerType } from "@/lib/gamification/question-grading";
 import { publicQuizOptionTexts } from "@/lib/quiz/review-release";
+import type { QuizQuestion } from "@/lib/quiz/player-state";
 
 export type InlineAssessmentReview = Pick<ReviewedQuestion, "prompt" | "selected" | "expected" | "explanation"> & {
   explanationSpec: unknown;
@@ -46,6 +49,16 @@ export function projectQuestion(source: Record<string, unknown>, locale: Locale 
     sourceEventName: typeof raw.sourceEventName === "string" ? raw.sourceEventName : undefined,
     acceptsImage: raw.acceptsImage === true,
     acceptsFile: raw.acceptsFile === true,
+  };
+}
+
+export function projectQuizPlayerQuestion(source: Record<string, unknown>, order: number, locale: Locale): QuizQuestion {
+  const raw = localizeAssessmentQuestion(source, locale);
+  const { id, type, prompt, options } = projectQuestion(raw);
+  return {
+    id, order, type, prompt, options,
+    promptUi: sanitizeQuizPromptUi(raw.promptUi),
+    ...normalizeQuestionProvenance(raw),
   };
 }
 

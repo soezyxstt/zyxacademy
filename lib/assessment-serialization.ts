@@ -4,6 +4,8 @@
  */
 
 import { localizeAssessmentQuestion } from "./asesmen/english";
+import { publicQuizOptionTexts } from "./asesmen/question-options";
+import { parseAssessmentUiSpec, type AssessmentUiSpec } from "./assessment-ui-sdk/schema";
 import type { Locale } from "./i18n/locale";
 import { AnswerReleaseState } from './assessment-assistance-policy';
 import { normalizeQuestionProvenance, type QuestionOrigin } from './asesmen/question-provenance';
@@ -11,6 +13,7 @@ import { normalizeQuestionProvenance, type QuestionOrigin } from './asesmen/ques
 export interface QuestionClientView {
   id: string;
   prompt: string;
+  promptUi?: AssessmentUiSpec | null;
   options: string[];
   difficulty?: string;
   question_type?: string;
@@ -51,7 +54,7 @@ export function sanitizeQuestionsSnapshot(
     const clean: QuestionClientView = {
       id: String(q.id ?? ''),
       prompt: String(q.prompt ?? ''),
-      options: Array.isArray(q.options) ? q.options.map(String) : [],
+      options: publicQuizOptionTexts(q.options),
       ...normalizeQuestionProvenance(q),
     };
 
@@ -65,6 +68,7 @@ export function sanitizeQuestionsSnapshot(
     if (Array.isArray(q.stableOptionIds)) clean.stable_option_ids = q.stableOptionIds.map(String);
 
     if (isInProgress) {
+      if ("promptUi" in q) clean.promptUi = sanitizeQuizPromptUi(q.promptUi);
       // In-progress or submitted attempts MUST NEVER reveal answers or explanations
       return clean;
     }
@@ -152,19 +156,25 @@ export function serializeStudentQuizAttemptList(
 }
 
 const PROTECTED_ASSESSMENT_KEYS = new Set([
-  "correct_indices",
-  "correctIndices",
-  "acceptable_answers",
-  "acceptableAnswers",
+  "answer",
+  "correct",
+  "correctindices",
+  "correctindex",
+  "iscorrect",
+  "acceptableanswers",
   "explanation",
-  "gradingRubric",
-  "gradingPolicy",
-  "correctStableOptionIds",
-  "correct_stable_option_ids",
-  "evidenceMappings",
-  "evidence_mapping",
-  "holdoutContent",
-  "holdout_content",
+  "explanationui",
+  "gradingrubric",
+  "gradingpolicy",
+  "gradingmetadata",
+  "gradingstatus",
+  "gradedcorrect",
+  "gamificationprovenance",
+  "distractormap",
+  "correctstableoptionids",
+  "evidencemapping",
+  "evidencemappings",
+  "holdoutcontent",
 ]);
 
 export function findAssessmentLeakKeys(value: unknown, path = "root"): string[] {
@@ -176,8 +186,15 @@ export function findAssessmentLeakKeys(value: unknown, path = "root"): string[] 
   const findings: string[] = [];
   for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
     const nextPath = `${path}.${key}`;
-    if (PROTECTED_ASSESSMENT_KEYS.has(key)) findings.push(nextPath);
+    if (PROTECTED_ASSESSMENT_KEYS.has(key.replaceAll("_", "").toLowerCase())) findings.push(nextPath);
     findings.push(...findAssessmentLeakKeys(nested, nextPath));
   }
   return findings;
+}
+
+/** Copy the authored prompt for students. Visual specs allow nested extension fields. */
+export function sanitizeQuizPromptUi(input: unknown): AssessmentUiSpec | null {
+  const spec = parseAssessmentUiSpec(input);
+  if (!spec?.blocks.length || findAssessmentLeakKeys(spec).length) return null;
+  return structuredClone(spec);
 }

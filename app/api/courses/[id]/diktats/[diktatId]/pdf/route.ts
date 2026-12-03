@@ -1,8 +1,9 @@
 import { canonicalDiktatDisplayTitle } from "@/lib/student/diktat-display-title";
-import { getAppLocale } from "@/lib/i18n/server";
-import { headers } from "next/headers";
+import { DEFAULT_LOCALE, normalizeLocale, resolveLocale } from "@/lib/i18n/locale";
+import { getUserLocalePreference } from "@/lib/i18n/preferences";
+import { LOCALE_COOKIE_NAME } from "@/lib/i18n/shared";
 import { and, eq } from "drizzle-orm";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { bab, diktatMateri, diktats } from "@/db/schema";
 import { resolveChapterReadingAlias } from "@/lib/authoring/chapter-migration-aliases";
@@ -21,20 +22,31 @@ import { storage } from "@/lib/storage";
 
 export const runtime = "nodejs";
 
+async function getDiktatPdfRequestLocale(request: Request, userId: string) {
+  const explicitUrlLocale = normalizeLocale(request.headers.get("x-app-locale"));
+  if (explicitUrlLocale) return explicitUrlLocale;
+  const { cookies } = request instanceof NextRequest ? request : new NextRequest(request);
+  return resolveLocale({
+    accountPreference: await getUserLocalePreference(userId),
+    cookieLocale: cookies.get(LOCALE_COOKIE_NAME)?.value,
+    acceptLanguage: request.headers.get("accept-language"),
+  });
+}
+
 export async function GET(request: Request, context: { params: Promise<{ id: string; diktatId: string }> }) {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await auth.api.getSession({ headers: request.headers });
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id: courseId, diktatId } = await context.params;
-  const course = await getCourse(courseId);
+  const course = await getCourse(courseId, DEFAULT_LOCALE);
   if (!course) return NextResponse.json({ error: "COURSE_NOT_FOUND" }, { status: 404 });
   const compatibilityCourseId = course?.legacyId ?? courseId;
   const params = new URL(request.url).searchParams;
   const languages = params.getAll("language");
-  const explicitLanguage = languages[0] as "id" | "en" | undefined;
-  const explicitEnglish = explicitLanguage === "en";
-  if (languages.length > 1 || languages.some(language => language !== "id" && language !== "en")) {
+  const [explicitLanguage] = languages;
+  if (languages.length > 1 || (explicitLanguage !== undefined && explicitLanguage !== "id" && explicitLanguage !== "en")) {
     return NextResponse.json({ error: "DIKTAT_PDF_LANGUAGE_INVALID" }, { status: 400 });
   }
+  const explicitEnglish = explicitLanguage === "en";
 
   // 1. Try finding published canonical diktat in diktatMateri
   const [row] = course.canonicalId
@@ -115,7 +127,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
         kind === "diktat" && (!download || access.capabilities.canDownloadDiktat) &&
         canAccessDiktatPdf(access, {kind:"canonical",chapterIds:[chapterId,legacyChapterId]}));
       if (target) return new Response(null,{status:307,headers:{
-        Location: courseDiktatPdfPath(courseId, target, download, explicitLanguage ?? "id"),
+        Location: courseDiktatPdfPath(courseId, target, download, explicitLanguage, { preserveExplicitLanguage: true }),
         "Cache-Control":"private, no-store",
       }});
     }
@@ -134,18 +146,19 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (wantsDownload && !access.capabilities.canDownloadDiktat) {
     return NextResponse.json({ error: "Unduhan diktat tersedia setelah aktivasi kelas." }, { status: 403 });
   }
-  const implicitEnglish = !explicitLanguage && Boolean(course.canonicalId && row?.fileKey)
-    && (await getAppLocale()) === "en";
-  if ((explicitEnglish || implicitEnglish) && course.canonicalId && row?.fileKey) {
+  if (explicitLanguage !== "id" && course.canonicalId && row?.fileKey) {
     const responseHeaders = { "Cache-Control": "private, no-store" };
     try {
-      const { readPublishedEnglishDiktatPdf } = await import("@/lib/student/diktat-english-pdf");
-      const edition = await readPublishedEnglishDiktatPdf({
-        id: diktatId, courseId: course.canonicalId, courseIds: [course.canonicalId, compatibilityCourseId],
-        fileKey: row.fileKey, version: row.version, generationHash: row.generationHash,
-      });
-      if (edition) return buildDiktatPdfResponse(edition.bytes, edition.title, wantsDownload, "en");
-      if (explicitEnglish) return NextResponse.json({ error: "DIKTAT_PDF_NOT_FOUND" }, { status: 404, headers: responseHeaders });
+      const language = explicitLanguage ?? await getDiktatPdfRequestLocale(request, session.user.id);
+      if (language === "en") {
+        const { readPublishedEnglishDiktatPdf } = await import("@/lib/student/diktat-english-pdf");
+        const edition = await readPublishedEnglishDiktatPdf({
+          id: diktatId, courseId: course.canonicalId, courseIds: [course.canonicalId, compatibilityCourseId],
+          fileKey: row.fileKey, version: row.version, generationHash: row.generationHash,
+        });
+        if (edition) return buildDiktatPdfResponse(edition.bytes, edition.title, wantsDownload, "en");
+        if (explicitEnglish) return NextResponse.json({ error: "DIKTAT_PDF_NOT_FOUND" }, { status: 404, headers: responseHeaders });
+      }
     } catch (err) {
       if (explicitEnglish) return NextResponse.json({ error: "DIKTAT_PDF_UNAVAILABLE" }, { status: 503, headers: responseHeaders });
       console.error("[Course Diktat PDF GET] Implicit English lookup failed, falling back to canonical PDF:", err);
