@@ -235,7 +235,7 @@ describe('offline transaction protocol, not PostgreSQL execution', () => {
     ]));
     expect(client.ledger).toEqual(mode === 'apply' ? rows(true) : predecessor);
     expect(client.bilingualColumns).toBe(mode === 'apply' ? 31 : beforeBilingualColumns);
-    expect(client.pdfBudget).toBe(mode === 'apply' ? 'bilingual exam' : 'indonesian exam');
+    expect<OfflineClient['pdfBudget']>(client.pdfBudget).toBe(mode === 'apply' ? 'bilingual exam' : 'indonesian exam');
     expect(client.calls.at(-1)?.text).toBe(mode === 'apply' ? 'commit' : 'rollback');
    }
   });
