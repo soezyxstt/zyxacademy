@@ -85,11 +85,15 @@ describe("Admin Ops Knowledge Pipeline - Curated Source Registry & Security Guar
     expect(paths).toContain("docs/bundle/authoring-job-pack-v1.md");
     expect(paths).toContain("docs/bundle/idea-bundle-v3.md");
     expect(paths).toContain("docs/bundle/product-bundle-v3.md");
+    expect(paths).toContain("docs/bundle/product-bundle-v4.md");
+    expect(paths).toContain("docs/bundle/product-bundle-v5.md");
+    expect(paths).toContain("docs/bundle/authoring-revisions.md");
+    expect(paths).toContain("docs/bundle/product-bundle-translations.md");
     expect(paths).toContain("virtual:schema_projection");
     expect(paths).toContain("virtual:feature_flags_catalog");
     expect(paths).toContain("virtual:admin_routes_catalog");
     expect(paths).toContain("virtual:ops_ai_tools_catalog");
-    expect(paths.length).toBe(15);
+    expect(paths.length).toBe(19);
   });
 
   test("allows registered curated paths", () => {

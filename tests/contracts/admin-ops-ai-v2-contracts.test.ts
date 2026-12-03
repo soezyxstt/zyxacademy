@@ -319,8 +319,8 @@ describe("Ops AI v2 Contracts - Locked Program Policy Bounds", () => {
 
   test("enforces explicit timeout and retry bounds", () => {
     expect(OPS_AI_POLICY_BOUNDS.providerTimeoutMs).toBe(45000);
-    expect(OPS_AI_POLICY_BOUNDS.stepTimeoutMs).toBe(15000);
-    expect(OPS_AI_POLICY_BOUNDS.streamChunkTimeoutMs).toBe(8000);
+    expect(OPS_AI_POLICY_BOUNDS.stepTimeoutMs).toBe(30000);
+    expect(OPS_AI_POLICY_BOUNDS.streamChunkTimeoutMs).toBe(20000);
     expect(OPS_AI_POLICY_BOUNDS.maxRetryAttempts).toBe(2);
     expect(OPS_AI_POLICY_BOUNDS.retryInitialDelayMs).toBe(500);
     expect(OPS_AI_POLICY_BOUNDS.retryMaxDelayMs).toBe(3000);

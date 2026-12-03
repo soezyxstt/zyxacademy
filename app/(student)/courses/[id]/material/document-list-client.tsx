@@ -60,15 +60,8 @@ import { getSubcategoryLabel, type CourseMaterialSubcategory } from "@/lib/cours
 import { materialMatchesDocumentFilters, type DocumentFilterState } from "@/lib/document-filters";
 import { saveAuthorizedFile } from "@/lib/native/files";
 import { useTranslations } from "@/lib/i18n/client";
-import { prioritizeAuthoredDocuments } from "@/lib/document-order";
+import { createDocumentChapterResolver, sortDocumentsByChapter, type DocumentChapter } from "@/lib/document-order";
 
-type Chapter = {
-  id: string;
-  title: string;
-  orderIndex: number;
-  canonicalId?: string | null;
-  legacyChapterId?: string | null;
-};
 type TabKey = "materi" | "diktat" | "pdf" | "bank_soal";
 
 type DocumentListClientProps = {
@@ -76,7 +69,7 @@ type DocumentListClientProps = {
   courseSlug?: string;
   courseTitle?: string;
   materials: CourseMaterial[];
-  chapters: Chapter[];
+  chapters: DocumentChapter[];
   defaultTab?: string;
   forcePageNavigation?: boolean;
   isAdmin?: boolean;
@@ -560,10 +553,13 @@ export function DocumentListClient({
     }
   }, [activeTab]);
 
-  // Filter materials for current active tab
-  const tabMaterials = useMemo(() => {
-    return materials.filter((m) => resolveTabGroup(m) === activeTab);
-  }, [materials, activeTab]);
+  const tabMaterials = useMemo(
+    () => sortDocumentsByChapter(
+      materials.filter((material) => resolveTabGroup(material) === activeTab),
+      chapters,
+    ),
+    [materials, activeTab, chapters],
+  );
 
   // Contextual options for active tab
   const years = useMemo(() => {
@@ -587,14 +583,14 @@ export function DocumentListClient({
   const filteredMaterials = useMemo(() => {
     const chapterFilters = new Set(filters.chapters);
     for (const chapter of chapters) {
-      if (filters.chapters.has(chapter.id) && chapter.canonicalId) {
-        chapterFilters.add(chapter.canonicalId);
-      }
+      if (!filters.chapters.has(chapter.id)) continue;
+      if (chapter.canonicalId) chapterFilters.add(chapter.canonicalId);
+      if (chapter.legacyChapterId) chapterFilters.add(chapter.legacyChapterId);
     }
-    return prioritizeAuthoredDocuments(
-      tabMaterials.filter((material) =>
-        materialMatchesDocumentFilters(material, { ...filters, chapters: chapterFilters }, searchQuery)
-      )
+    const resolvedFilters = { ...filters, chapters: chapterFilters };
+    const resolveChapter = chapterFilters.size > 0 ? createDocumentChapterResolver(chapters) : undefined;
+    return tabMaterials.filter((material) =>
+      materialMatchesDocumentFilters(material, resolvedFilters, searchQuery, resolveChapter)
     );
   }, [chapters, tabMaterials, filters, searchQuery]);
 

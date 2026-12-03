@@ -318,6 +318,8 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (!isOpen || !el) return;
+    const focusedAnswer = document.activeElement?.closest("[data-ai-ui-root]");
+    if (focusedAnswer && el.contains(focusedAnswer)) return;
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     if (distanceFromBottom < 140 || messages.length <= 2) {
       el.scrollTop = el.scrollHeight;
@@ -1114,7 +1116,7 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
                         <>
                           {cleanedContent || msg.uiSpec ? (
                             <div className="min-w-0 max-w-full wrap-break-word text-body-base text-foreground">
-                              <AiMessageRenderer content={cleanedContent} uiSpec={msg.uiSpec} />
+                              <AiMessageRenderer content={cleanedContent} uiSpec={msg.uiSpec} opsLocale={responseLanguage} />
                             </div>
                           ) : isStreaming && isLatestAssistant ? (
                             <div role="status" className="flex items-center gap-2 py-1 text-body-xs text-muted-foreground">

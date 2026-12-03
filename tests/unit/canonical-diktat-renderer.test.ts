@@ -86,6 +86,20 @@ Koreksi: Tanda dari $(x-2)$ bergantung pada $x$. Perkalian silang variabel dilar
     expect(html).toContain("Langkah Cepat");
   });
 
+  it("wraps a pedagogical heading's body only when the Markdown part has one", () => {
+    const heading = "## 11 Pilih metode dan cek hasil";
+    const renderedHeading = '<h2 class="section-h2">11 Pilih metode dan cek hasil</h2>';
+    expect(parseCanonicalDiktatMarkdownToHtml(`${heading}\n\n`, "Diktat")).toBe(renderedHeading);
+
+    const renderedCard = parseCanonicalDiktatMarkdownToHtml(`${heading}\n\nPeriksa syarat metode.`, "Diktat");
+    expect(renderedCard).toBe([
+      renderedHeading,
+      '<div class="pedagogical-card card-steps">',
+      "<p>Periksa syarat metode.</p>",
+      "</div>",
+    ].join("\n"));
+  });
+
   it("parses markdown tables into HTML tables", () => {
     const html = compileCanonicalDiktatHtml("Pertaksamaan dan Fungsi - Review Cepat", sampleMarkdown);
     expect(html).toContain("<table");

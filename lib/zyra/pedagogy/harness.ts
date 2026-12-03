@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { parseAiResponseUiSpec } from "@/lib/ai-ui/schema";
 import type { ProtectedItemPayload } from "@/lib/assessment-assistance-policy";
 import { PromptExecutor } from "@/lib/prompt-executor";
 import type { AiRetryDisposition } from "@/lib/ai/retry-disposition";
@@ -8,9 +10,9 @@ import {
   type PedagogySource,
   type ZyraTeachingResponse,
 } from "./contracts";
-import { composeSafeTeachingResponse } from "./composer";
+import { composeSafeTeachingResponse, safeAssessmentDecision } from "./composer";
 import { buildPedagogyPromptInput, codingProviderResponseSchema, codingTextProviderResponseSchema, type PedagogyEvidenceInput } from "./prompt-input";
-import { selectTeachingPlan, type TeachingPlan } from "./state-machine";
+import { isActiveAssessmentContext, selectTeachingPlan, type TeachingPlan } from "./state-machine";
 import { createTeachingResponseValidator, validateTeachingResponse } from "./validators";
 import { ZYRA_PEDAGOGY_V3_CONTRACT } from "@/prompts/zyra/pedagogy-v3";
 import type { ProviderInputPart } from "@/lib/ai/provider/provider-adapter";
@@ -43,6 +45,42 @@ export interface PedagogicalTurnResult {
 
 function sourceMap(sources: readonly PedagogySource[]): ReadonlyMap<string, number> {
   return new Map(sources.map((source) => [source.id, source.version]));
+}
+
+function recoverableTeachingResponseSchema(context: PedagogyContext, plan: TeachingPlan) {
+  const { shape } = ZyraTeachingResponseSchema;
+  return z.preprocess((candidate) => {
+    if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return candidate;
+    const value = candidate as Record<string, unknown>;
+    const text = shape.learnerFacingText.safeParse(value.learnerFacingText);
+    if (!text.success || !text.data.trim()) return candidate;
+
+    const protectedAssessment = isActiveAssessmentContext(context);
+    return {
+      ...value,
+      selectedState: value.selectedState === undefined ? plan.state : value.selectedState,
+      teachingMove: value.teachingMove === undefined ? plan.teachingMove : value.teachingMove,
+      hintLevel: value.hintLevel === undefined ? plan.hintLevel : value.hintLevel,
+      nextAllowedAction: value.nextAllowedAction === undefined ? plan.nextAllowedAction : value.nextAllowedAction,
+      assessmentSafety: value.assessmentSafety === undefined ? safeAssessmentDecision(context) : value.assessmentSafety,
+      learningGoal: shape.learningGoal.safeParse(value.learningGoal).data ?? context.explicitTopic,
+      observedFacts: shape.observedFacts.safeParse(value.observedFacts).data ?? [],
+      diagnosisHypotheses: shape.diagnosisHypotheses.safeParse(value.diagnosisHypotheses).data ?? [],
+      explanationBlocks: shape.explanationBlocks.safeParse(value.explanationBlocks).data
+        ?? [{ kind: "concept", text: text.data.trim().slice(0, 1200) }],
+      citations: value.citations === undefined ? [] : value.citations,
+      checkForUnderstanding: value.checkForUnderstanding === undefined ? null : value.checkForUnderstanding,
+      imageObservations: shape.imageObservations.safeParse(value.imageObservations).data ?? [],
+      uncertainties: shape.uncertainties.safeParse(value.uncertainties).data ?? [],
+      unreadableRegions: shape.unreadableRegions.safeParse(value.unreadableRegions).data ?? [],
+      followups: shape.followups.safeParse(value.followups).data,
+      ...(protectedAssessment ? {} : {
+        uiSpec: parseAiResponseUiSpec(value.uiSpec) ?? undefined,
+        canvasSpec: shape.canvasSpec.safeParse(value.canvasSpec).data,
+        visualSpec: shape.visualSpec.safeParse(value.visualSpec).data,
+      }),
+    };
+  }, ZyraTeachingResponseSchema);
 }
 
 function applyFeatureGates(response: ZyraTeachingResponse): ZyraTeachingResponse {
@@ -106,7 +144,7 @@ export async function runPedagogicalTurn(params: RunPedagogicalTurnParams): Prom
     userId: params.userId,
     contract,
     variables: parsedInput,
-    schema: ZyraTeachingResponseSchema,
+    schema: recoverableTeachingResponseSchema(params.context, plan),
     evidenceContext: {
       courseId: params.context.courseId,
       selectedState: plan.state,

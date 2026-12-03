@@ -137,19 +137,17 @@ export async function markChunksStale(
     .where(inArray(adminOpsKnowledgeChunks.id, chunkIds));
 }
 
-export async function getKnowledgeSourceById(
-  sourceId: string,
+export async function getKnowledgeSourcesByIds(
+  sourceIds: string[],
   db: DatabaseContext = defaultDb
-): Promise<AdminKnowledgeSourceRecord | null> {
+): Promise<AdminKnowledgeSourceRecord[]> {
+  if (sourceIds.length === 0) return [];
   const rows = await db
     .select()
     .from(adminOpsKnowledgeSources)
-    .where(eq(adminOpsKnowledgeSources.id, sourceId))
-    .limit(1);
+    .where(inArray(adminOpsKnowledgeSources.id, sourceIds));
 
-  if (rows.length === 0) return null;
-  const row = rows[0];
-  return {
+  return rows.map((row) => ({
     id: row.id,
     sourcePath: row.sourcePath,
     sourceType: row.sourceType,
@@ -163,7 +161,7 @@ export async function getKnowledgeSourceById(
     lastSyncedAt: row.lastSyncedAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
-  };
+  }));
 }
 
 export async function listAllKnowledgeSources(

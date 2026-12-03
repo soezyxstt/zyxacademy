@@ -1,5 +1,6 @@
 import type { AssessmentUiBlock } from "@/lib/assessment-ui-sdk/schema";
-import { learningUiVisibleText, mapLearningUiText, parseSafeLearningUiSpec } from "@/lib/assessment-ui-sdk/validated-spec";
+import { learningUiVisibleText, mapLearningUiText } from "@/lib/assessment-ui-sdk/validated-spec";
+import { parseAiResponseUiSpec } from "@/lib/ai-ui/schema";
 import { validateTutorOutput, type ProtectedItemPayload } from "@/lib/assessment-assistance-policy";
 import { validateVisualSpec } from "@/lib/tutor/visual-contracts";
 import { validateCanvasSpec } from "@/lib/zyra/canvas";
@@ -34,7 +35,7 @@ function validateNoProtectedAnswer(
 ): SemanticViolation[] {
   if (!context.activeAssessment || context.allowDirectAnswerReveal) return [];
 
-  const ui = parseSafeLearningUiSpec(response.uiSpec);
+  const ui = parseAiResponseUiSpec(response.uiSpec);
   const text = [response.learnerFacingText, ui ? learningUiVisibleText(ui) : ""].join("\n");
   const result = validateTutorOutput(text, protectedAnswers ?? {}, "socratic_only");
   const violations = result.violations.map((code) => violation("ACTIVE_ASSESSMENT_LEAK", "learnerFacingText", code));
@@ -92,6 +93,9 @@ export function validateTeachingResponse(
   if (value.hintLevel !== plan.hintLevel) {
     violations.push(violation("HINT_LEVEL_MISMATCH", "hintLevel", "The response changed the server-selected hint level."));
   }
+  if (!value.learnerFacingText.trim()) {
+    violations.push(violation("EMPTY_LEARNER_TEXT", "learnerFacingText", "The response must contain learner-facing text."));
+  }
   if (value.learnerFacingText.length > 5000) {
     violations.push(violation("LEARNER_TEXT_TOO_LONG", "learnerFacingText", "Learner-facing text exceeds the bounded response size."));
   }
@@ -128,7 +132,7 @@ export function validateTeachingResponse(
     }
   }
   if (value.uiSpec) {
-    const ui = parseSafeLearningUiSpec(value.uiSpec);
+    const ui = parseAiResponseUiSpec(value.uiSpec);
     if (!ui) {
       violations.push(violation("INVALID_UI_SPEC", "uiSpec", "UI must match the shared bounded presentation contract."));
     } else {
@@ -169,6 +173,7 @@ export function validateTeachingResponse(
   }
 
   violations.push(...validateNoProtectedAnswer(value, context, protectedAnswers));
+  if (protectedAssessment) value.uiSpec = null;
   const rawFollowups = Array.isArray(value.followups) && value.followups.length > 0
     ? value.followups
     : parsedAnswer.followups;

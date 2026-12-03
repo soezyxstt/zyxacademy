@@ -123,6 +123,21 @@ test("a non-staff learner's completed draft-quiz attempt cannot dispatch the mod
   expect(model.doStreamCalls).toHaveLength(callCount);
 });
 
+test("an active attempt cannot supply an answer key or chart context to the inline review model", async () => {
+  const attemptId = "inline-active-attempt";
+  await testDb.insert(schema.studentQuizAttempts).values({
+    id: attemptId, studentId: "inline-staff", templateId: "inline-quiz", status: "in_progress",
+    questionsSnapshot: [question], answersSnapshot: {},
+  });
+  const callCount = model.doStreamCalls.length;
+  const response = await requestReview("inline-staff", {
+    assessmentKind: "quiz", assessmentId: "inline-quiz", questionId: question.id, attemptId,
+  });
+  expect(response.status).toBe(403);
+  expect(await response.text()).not.toMatch(/Stored key|Stored quiz explanation/);
+  expect(model.doStreamCalls).toHaveLength(callCount);
+});
+
 test("a completed staff draft-quiz attempt still requires discussion release", async () => {
   await testDb.update(schema.quizTemplates).set({ selectionRules: { explanationRelease: "never" } })
     .where(eq(schema.quizTemplates.id, "inline-quiz"));

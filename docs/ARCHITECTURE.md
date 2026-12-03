@@ -118,7 +118,13 @@ All LLM requests route through Cloudflare AI Gateway (`CF_AI_GATEWAY_URL`, `CF_A
 ### Additive response and history contracts
 Optional `uiSpec` and SSE `data-ui` events extend the existing text/canvas flow. Clients validate UI before display and retain the text when a spec is absent or invalid. Tutor history writes `zyra-chat-sources-v3` when UI is present and still reads legacy source arrays and v2 canvas envelopes through the existing JSON field, without a database migration. Ops AI adds optional UI to `OpsAiMessageV2` and its account-scoped history. Tutor cache keys include the updated prompt/schema versions, and stored UI passes the same validation on read. Assessment safety checks cover structured UI as well as prose.
 
+Grounded Zyra turns can recover complete response fields from malformed provider JSON within the original provider attempt. A missing or incomplete optional visual can leave a prose-only answer after server validation. Teaching-state requirements for citations and checkpoints still apply, and protected assessment replies use the existing text guard and answer-leak checks.
+
+Zyra chat and inline explanations render named disclosures, interactive steps, and a keyboard-accessible table for typed chart values. Open controls keep their state and focus as prose streams. Post-submit review shows its results table only after release. Protected tutor turns use text hints and bypass shared response caches. The inline review tool validates its UI within the existing authorized learner session.
+
 Ops AI's internal `render_response_ui` tool returns a safe response spec to the web stream. It executes no domain mutation and adds no public MCP tool or scope. Citations, work traces and action proposals keep their existing authority and confirmation paths. This repository contract does not establish deployment or native renderer support.
+
+Ops AI seeds the first model call with matching local excerpts from the curated documentation index. Official citations come from `retrieve_admin_knowledge`, which queries the isolated semantic index and hydrates the candidate source records in one batch. The web client renders complete, validated response specs as they arrive and exposes chart values in a keyboard-accessible disclosure. Text streams independently of rendered blocks.
 
 Authenticated web and native admin chat requests send the selected interface language as an optional `responseLanguage` of `id` or `en`. Ops AI uses it for generated responses, follow-ups, session titles, work traces, and browser bridge summaries. The default for requests without a language is Indonesian. Exact operation IDs, schemas, source text, and approval bindings keep their original values.
 
