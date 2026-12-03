@@ -52,6 +52,35 @@ Use the existing `three` dependency and the scene model's evaluated coordinates.
 
 **Pass when** a GPU-backed run shows the correct foreground solid at both probe points, orbit keeps the label attached, and a forced-failure run keeps the figure and controls usable. Capture which runs used hardware or software rendering. This phase can be discarded independently of the learner viewer.
 
+### Advanced lab results
+
+The isolated Phase 2 lab at commit `2aa658618` packages five investigations in one offline HTML file. Chrome 155 with SwiftShader completed all five tasks at 380 px and 1536 px, with zero HTTP requests or page errors. A single canvas served all labs. Forced WebGL initialization failure and context loss preserved the SVG diagrams and controls. A thermal check confirmed that the opaque slice hid a probe at one height and exposed it at another. The numerical suite passed 24 checks.
+
+| Investigation | Verified result |
+| --- | --- |
+| Oblique electromagnetic waves | At port A the detector's normal flux was −0.396 W/m² at the trigger and +0.474 W/m² over a full cycle. Both components were positive at port B. |
+| Unsteady fluid trajectories | The 1.5 s release from P hit the collector after 4.56 s. The frozen field line missed it. |
+| Transient anisotropic heat | At 30 s probe B was warmer with the original conductivities. Swapping the x and z conductivities made probe A warmer. |
+| Coupled heave and roll | Pad P excited the 2.81 Hz upper mode less. The sensors moved in opposite directions in that free mode. |
+| Periodic Taylor-Green flow | Stretching was positive at B at t = 0 and at both probes at t = 1 on the 16³ grid at Re = 20. |
+
+The current SVG comparison reproduced selected readouts from four cases in printable snapshots using authored expressions or prerecorded geometry. The lab models supply continuous trajectories, coherent vector fields, thermal slices, modal response and the low-resolution vortex solve. Three.js supplies per-pixel depth for their geometry. The production comparison records projection CPU timings separately from browser inputs. Hardware-backed rendering and learner outcomes require separate evidence. Learner integration and MCP compatibility review are covered by the following phases.
+
+From the repository root, use the frozen dependencies with Bun 1.4.5. The browser commands default to `/usr/bin/google-chrome`. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to use a different executable.
+
+```sh
+bun tests/visual/engineering-advanced/build.ts
+bun test tests/visual/engineering-advanced/em.test.ts \
+  tests/contracts/engineering-advanced-fluids.test.ts \
+  tests/unit/engineering-advanced-heat.test.ts \
+  tests/visual/engineering-advanced/vibration.test.ts \
+  tests/visual/engineering-advanced/vortex.test.ts
+bun tests/visual/engineering-advanced/run.ts
+bun tests/visual/engineering-advanced/production-svg-baseline.ts --capture
+```
+
+Open `artifacts/visual-quality/engineering-advanced/engineering-advanced.html` directly in a browser. The standalone browser report and captures are in the same directory. The production comparison writes `baseline.json`, `comparison.html`, `matched-challenges.html` and captures under `artifacts/visual-quality/engineering-advanced-production-svg/`.
+
 ## 3. Integrate the shared viewer with existing content
 
 Before wiring the learner viewer, decide whether interaction-triggered activation ships as the default or needs a temporary rollout flag. Reuse the existing viewer state for camera, parameters, time and selected slice. Start with one active WebGL canvas across article and sheet. Other scenes retain their SVG view and state when the learner moves between them. Retain SVG for 2D and the deterministic Diktat print path. Use the existing renderer for any scene whose WebGL representation has yet to pass parity checks.
