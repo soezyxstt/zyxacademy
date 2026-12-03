@@ -81,7 +81,8 @@ export function InteractiveSceneRenderer({ spec, heading }: { spec: InteractiveS
   const resetLabel = t("reset");
   const playbackLabel = t(playing ? "pause" : "play");
   const canReset = playing || spec.parameters.some(parameter => state[parameter.id] !== parameter.initial);
-  return <div ref={root} data-interactive-scene className="min-w-0 space-y-3" onClick={event => event.stopPropagation()} onKeyDown={stopSceneKey}>
+  const description = spec.description.trim();
+  return <div ref={root} data-interactive-scene className="min-w-0 space-y-3 rounded-xl border border-border bg-card p-3 sm:p-4" onClick={event => event.stopPropagation()} onKeyDown={stopSceneKey}>
     <div className="flex min-h-8 items-center justify-between gap-2">
       <div className="min-w-0 break-words">{heading ?? <MathText className="font-heading text-body-base font-bold">{spec.label}</MathText>}</div>
       <TooltipProvider>
@@ -105,23 +106,42 @@ export function InteractiveSceneRenderer({ spec, heading }: { spec: InteractiveS
         </div>
       </TooltipProvider>
     </div>
+    {description && description !== spec.label.trim() ? <MathText as="p" labelOnly className="break-words text-body-xs text-muted-foreground">{description}</MathText> : null}
     {showFallback ? <div data-visual-fallback className="space-y-1 text-body-sm"><MathText as="p">{spec.staticFallback.summary}</MathText><MathText as="p">{spec.staticFallback.content}</MathText></div> : <>
+    <div className="flex flex-wrap items-end gap-2">
+      {spec.parameters.map(p => {
+        const labelId = `${prefix}-${p.id}`;
+        const value = state[p.id];
+        return <div key={p.id} className={p.control === "range" ? "w-full max-w-full space-y-1 sm:w-52" : "min-w-[min(8rem,100%)] max-w-full space-y-1 sm:max-w-64"}>
+          <span id={labelId} className="block wrap-break-word text-body-sm font-semibold"><MathText>{p.label}</MathText>{p.control === "range" ? `: ${Number(value.toPrecision(6))}${p.unit ? ` ${p.unit}` : ""}` : ""}</span>
+          {p.control === "range" ? (
+            <Slider aria-labelledby={labelId} min={p.min} max={p.max} step={p.step} value={[value]} onValueChange={([next]) => { if (spec.time?.parameter === p.id) setPlaying(false); change(p.id, next); }} className="h-10" />
+          ) : p.control === "toggle" ? (
+            <Button data-scene-control type="button" variant="outline" aria-labelledby={labelId} aria-pressed={value === p.options![1].value} onClick={() => change(p.id, value === p.options![0].value ? p.options![1].value : p.options![0].value)} className="h-auto min-h-10 max-w-full wrap-anywhere whitespace-normal">{p.options!.find(o => o.value === value)?.label}</Button>
+          ) : (
+            <Select value={String(value)} onValueChange={next => change(p.id, Number(next))}>
+              <SelectTrigger variant="outline" data-scene-control aria-labelledby={labelId} className="h-auto min-h-10 [&>span]:wrap-anywhere [&>span]:whitespace-normal"><SelectValue /></SelectTrigger>
+              <SelectContent>{p.options!.map(option => <SelectItem key={option.value} value={String(option.value)}>{option.label}</SelectItem>)}</SelectContent>
+            </Select>
+          )}
+        </div>;
+      })}
+      {spec.time ? <Button type="button" variant="outline" data-scene-action="playback" disabled={reduced} onClick={() => { const p = spec.parameters.find(item => item.id === spec.time!.parameter)!; if (state[p.id] >= p.max) setState(current => ({ ...current, [p.id]: p.min })); setPlaying(value => !value); }}>{playbackLabel}</Button> : null}
+    </div>
+    {reduced && spec.time ? <p className="text-body-xs text-muted-foreground">{t("motionPaused")}</p> : null}
     <SceneSvg spec={spec} state={state} onAction={action} onDrag={drag} labels={{
       dragWithKeys: t("dragWithKeys"),
       geometryUnavailable: t("geometryUnavailable"),
       resetGeometry: t("resetGeometry"),
     }} />
-    {spec.time || spec.outputs.length > 0 ? <div className="flex flex-wrap items-center gap-3">
-      {spec.time ? <Button type="button" size="sm" variant="outline" data-scene-action="playback" disabled={reduced} onClick={() => { const p = spec.parameters.find(item => item.id === spec.time!.parameter)!; if (state[p.id] >= p.max) setState(current => ({ ...current, [p.id]: p.min })); setPlaying(value => !value); }}>{playbackLabel}</Button> : null}
-      {spec.outputs.map((output, index) => { let result: string; try { result = String(Number(sceneValue(output.value, state).toPrecision(6))); } catch { result = t("valueUnavailable"); } return <span key={index} className="text-body-sm"><MathText>{output.label}</MathText>: {result}{output.unit ? ` ${output.unit}` : ""}</span>; })}
+    {spec.outputs.length > 0 ? <div className="flex flex-wrap items-center gap-2">
+      {spec.outputs.map((output, index) => {
+        let result: string;
+        try { result = String(Number(sceneValue(output.value, state).toPrecision(6))); }
+        catch { result = t("valueUnavailable"); }
+        return <span key={index} className="min-w-0 rounded-md bg-muted/50 px-2.5 py-1 wrap-break-word text-body-xs font-medium tabular-nums"><MathText>{output.label}</MathText>: {result}{output.unit ? ` ${output.unit}` : ""}</span>;
+      })}
     </div> : null}
-    {reduced && spec.time ? <p className="text-body-xs text-muted-foreground">{t("motionPaused")}</p> : null}
-    <div className="flex flex-wrap items-end gap-3">
-      {spec.parameters.map(p => <div key={p.id} className="min-w-[140px] max-w-full flex-1 space-y-1">
-        <span id={`${prefix}-${p.id}`} className="block text-body-sm font-semibold"><MathText>{p.label}</MathText>{p.control === "range" ? `: ${Number(state[p.id].toPrecision(6))}${p.unit ? ` ${p.unit}` : ""}` : ""}</span>
-        {p.control === "range" ? <Slider aria-labelledby={`${prefix}-${p.id}`} min={p.min} max={p.max} step={p.step} value={[state[p.id]]} onValueChange={([value]) => { if (spec.time?.parameter === p.id) setPlaying(false); change(p.id, value); }} className="h-10" /> : p.control === "toggle" ? <Button data-scene-control type="button" variant="outline" aria-labelledby={`${prefix}-${p.id}`} aria-pressed={state[p.id] === p.options![1].value} onClick={() => change(p.id, state[p.id] === p.options![0].value ? p.options![1].value : p.options![0].value)}>{p.options!.find(o => o.value === state[p.id])?.label}</Button> : <Select value={String(state[p.id])} onValueChange={value => change(p.id, Number(value))}><SelectTrigger data-scene-control aria-labelledby={`${prefix}-${p.id}`}><SelectValue /></SelectTrigger><SelectContent>{p.options!.map(option => <SelectItem key={option.value} value={String(option.value)}>{option.label}</SelectItem>)}</SelectContent></Select>}
-      </div>)}
-    </div>
     </>}
   </div>;
 }

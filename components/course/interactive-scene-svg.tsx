@@ -27,8 +27,10 @@ export function SceneSvg({ spec, state, onAction, onDrag, printable = false, lab
   }, [svg, printable]);
   const n = (value: number | string) => sceneValue(value, state);
   const width = spec.viewBox.width / 250;
-  const unitsPerPixel = renderedWidth > 0 && !printable ? spec.viewBox.width / renderedWidth : spec.viewBox.width / 455;
-  const backdrop = printable ? "#fff" : "var(--background)";
+  // Keep the geometry at a readable scale even when a short viewBox has a wide aspect ratio.
+  const maxWidth = Math.min(640, Math.max(480, spec.viewBox.width));
+  const unitsPerPixel = spec.viewBox.width / (printable ? 455 : renderedWidth || maxWidth);
+  const backdrop = printable ? "#fff" : "var(--card)";
   const draw = (shape: SceneShape, label?: SceneLabelPosition) => {
     if (!sceneVisible(shape, state)) return null;
     const color = (printable ? printColors : colors)[shape.color];
@@ -47,7 +49,7 @@ export function SceneSvg({ spec, state, onAction, onDrag, printable = false, lab
     const { box, baseline, fontSize, textLength, math, segments, suffix } = label;
     if (!math) return <text data-scene-label="" x={box.x} y={box.y + baseline} fill={color} fontSize={fontSize} textLength={textLength} lengthAdjust={textLength === undefined ? undefined : "spacingAndGlyphs"} style={{ paintOrder: "stroke", stroke: backdrop, strokeWidth: Math.min(4, fontSize * 0.4), strokeLinejoin: "round" }}>{shape.text}{suffix}</text>;
     return <foreignObject data-scene-label="" x={box.x} y={box.y} width={box.width} height={box.height} style={{ overflow: "visible", pointerEvents: "none" }}>
-      <div {...{ xmlns: "http://www.w3.org/1999/xhtml" }} style={{ color, display: "inline-block", width: "max-content", fontSize: 20, lineHeight: 1.2, whiteSpace: "nowrap", transform: `scale(${fontSize / 20})`, transformOrigin: "top left", pointerEvents: shape.action && !printable ? "auto" : "none", background: printable ? backdrop : "color-mix(in srgb, var(--background) 94%, transparent)", borderRadius: 4 }}>{segments.map((segment, index) => segment.type === "math" ? <span key={index} dangerouslySetInnerHTML={{ __html: renderKatexToString(segment.value, { throwOnError: false, strict: false, trust: false, maxSize: 4, maxExpand: 1000 }) }} /> : <React.Fragment key={index}>{segment.value}</React.Fragment>)}{suffix}</div>
+      <div {...{ xmlns: "http://www.w3.org/1999/xhtml" }} style={{ color, display: "inline-block", width: "max-content", fontSize: 20, lineHeight: 1.2, whiteSpace: "nowrap", transform: `scale(${fontSize / 20})`, transformOrigin: "top left", pointerEvents: shape.action && !printable ? "auto" : "none", background: printable ? backdrop : "color-mix(in srgb, var(--card) 94%, transparent)", borderRadius: 4 }}>{segments.map((segment, index) => segment.type === "math" ? <span key={index} dangerouslySetInnerHTML={{ __html: renderKatexToString(segment.value, { throwOnError: false, strict: false, trust: false, maxSize: 4, maxExpand: 1000 }) }} /> : <React.Fragment key={index}>{segment.value}</React.Fragment>)}{suffix}</div>
     </foreignObject>;
   };
   let rendered: React.ReactNode[];
@@ -59,7 +61,7 @@ export function SceneSvg({ spec, state, onAction, onDrag, printable = false, lab
       onPointerDown={shape.action?.type === "drag" ? event => { event.currentTarget.setPointerCapture(event.pointerId); onDrag?.(shape, event); } : undefined}
       onPointerMove={shape.action?.type === "drag" ? event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) onDrag?.(shape, event); } : undefined}>{drag && !printable ? <desc id={descriptionId}>{labels.dragWithKeys} {spec.parameters.filter(p => p.id === drag.xParameter || p.id === drag.yParameter).map(p => `${p.label}: ${state[p.id]}${p.unit ? ` ${p.unit}` : ""}`).join(", ")}</desc> : null}{drawing}</g>; }); }
   catch { return <p role="status" className="text-body-sm text-muted-foreground">{labels.geometryUnavailable} {spec.description} {labels.resetGeometry}</p>; }
-  return <svg ref={printable ? undefined : setSvg} viewBox={`${spec.viewBox.x} ${spec.viewBox.y} ${spec.viewBox.width} ${spec.viewBox.height}`} className="block h-auto w-full" style={printable ? { width: "100%", height: "auto", overflow: "hidden" } : { overflow: "hidden", maxWidth: Math.max(480, 480 * spec.viewBox.width / spec.viewBox.height) }} role="group" aria-label={spec.label}>
+  return <svg ref={printable ? undefined : setSvg} viewBox={`${spec.viewBox.x} ${spec.viewBox.y} ${spec.viewBox.width} ${spec.viewBox.height}`} className={printable ? "block h-auto w-full" : "mx-auto block h-auto w-full"} style={printable ? { width: "100%", height: "auto", overflow: "hidden" } : { overflow: "hidden", maxWidth }} role="group" aria-label={spec.label}>
     <title>{spec.label}</title><desc>{spec.description}</desc>
     {rendered}
   </svg>;

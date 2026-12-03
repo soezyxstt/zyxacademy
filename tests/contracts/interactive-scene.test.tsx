@@ -98,8 +98,8 @@ describe("bounded interactive scenes", () => {
     expect(boxes.some((box, index) => boxes.slice(0, index).some(other => sceneLabelBoxesOverlap(box, other)))).toBe(false);
     const web = renderToStaticMarkup(<SceneSvg spec={spec} state={initial} />);
     expect(web.match(/data-scene-label=""/g)).toHaveLength(9);
-    expect(web).toContain("paint-order:stroke;stroke:var(--background)");
-    expect(web).toContain("background:color-mix(in srgb, var(--background)");
+    expect(web).toContain("paint-order:stroke;stroke:var(--card)");
+    expect(web).toContain("background:color-mix(in srgb, var(--card)");
   });
   test("stops scene keyboard events without preventing select keyboard behavior", () => {
     for (const [key, tagName, expectedPrevented] of [["Enter", "INPUT", true], ["Enter", "DIV", false], [" ", "INPUT", false]] as const) {
@@ -120,10 +120,11 @@ describe("bounded interactive scenes", () => {
     expect(right).toContain('x2="55" y2="9"');
     expect(right).toContain('x2="52" y2="36"');
     const printable = renderDiktatStaticVisual(branch);
-    for (const output of [left, printable]) expect(output).toContain(`font-size="${100 / 455 * 13}"`);
+    expect(left).toContain(`font-size="${100 / 480 * 13}"`);
+    expect(printable).toContain(`font-size="${100 / 455 * 13}"`);
     expect(printable).not.toContain("focus-visible:outline");
     expect((renderToStaticMarkup(<SceneSvg spec={branch} state={setSceneParameter(branch, initial, "step", 4)} />).match(/<rect/g) ?? [])).toHaveLength(16);
-    expect(renderToStaticMarkup(<SceneSvg spec={moving} state={initialSceneState(moving)} />)).toContain("max-width:600px");
+    expect(renderToStaticMarkup(<SceneSvg spec={moving} state={initialSceneState(moving)} />)).toContain("max-width:480px");
     expect(moving.outputs[0].unit).toBe("m");
     expect(sceneValue(moving.outputs[0].value, initialSceneState(moving))).toBe(25);
     expect(sceneValue(moving.outputs[0].value, setSceneParameter(moving, initialSceneState(moving), "t", 3.1))).toBeCloseTo(25 * Math.cos(3.1));
@@ -184,7 +185,7 @@ describe("bounded interactive scenes", () => {
     expect(svg).toContain("Gunakan tombol panah untuk menggeser. Posisi x: 20, Posisi y: 30");
     expect(svg).not.toContain('role="button" tabindex="0" aria-label="Pindahkan titik"');
     expect(svg).toContain("focus-visible:outline-primary");
-    expect(svg).toContain(`outline-width:${2 * 100 / 455}px;outline-offset:${4 * 100 / 455}px`);
+    expect(svg).toContain(`outline-width:${2 * 100 / 480}px;outline-offset:${4 * 100 / 480}px`);
     const moved = setSceneParameter(spec, initialSceneState(spec), "x", 25);
     expect(renderToStaticMarkup(<SceneSvg spec={spec} state={moved} />)).toContain("Posisi x: 25, Posisi y: 30");
     const english = renderToStaticMarkup(<SceneSvg spec={spec} state={moved} labels={enLearningMessages.visualControls} />);
@@ -195,7 +196,7 @@ describe("bounded interactive scenes", () => {
     if (parsed.kind !== "interactive_scene") throw new Error("kind");
     const web = renderToStaticMarkup(<SceneSvg spec={parsed} state={initialSceneState(parsed)} />);
     const printed = renderDiktatStaticVisual(parsed);
-    expect(web).toContain(`transform:scale(${(100 / 455 * 13) / 20})`);
+    expect(web).toContain(`transform:scale(${(100 / 480 * 13) / 20})`);
     expect(printed).toContain(`transform:scale(${(100 / 455 * 13) / 20})`);
     for (const result of [web, printed]) {
       expect(result).toContain("<foreignObject");
@@ -226,10 +227,12 @@ describe("bounded interactive scenes", () => {
     const parsed = visualSpecSchema.parse({ ...payload, shapes: [{ type: "text", x: 10, y: 10, text: String.raw`$\rule{1000000em}{1000000em}$` }] });
     if (parsed.kind !== "interactive_scene") throw new Error("kind");
     const web = renderToStaticMarkup(<SceneSvg spec={parsed} state={initialSceneState(parsed)} />);
-    for (const result of [web, renderDiktatStaticVisual(parsed)]) {
+    const printed = renderDiktatStaticVisual(parsed);
+    expect(web).toContain('height="8.125"');
+    expect(printed).toContain('height="8.571428571428571"');
+    for (const result of [web, printed]) {
       const foreign = result.match(/<foreignObject[^>]*>/)?.[0] ?? "";
       expect(Number(foreign.match(/width="([^"]+)"/)?.[1])).toBeLessThan(parsed.viewBox.width);
-      expect(foreign).toContain('height="8.571428571428571"');
       expect(foreign).toContain("overflow:visible");
       expect(result).toContain("border-right-width:4em");
       expect(result).toContain("border-top-width:4em");

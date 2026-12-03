@@ -36,6 +36,20 @@ export const spacedScene = {
   viewBox: { x: 0, y: 0, width: 420, height: 255 },
   shapes: [{ type: "text", x: 180, y: 120, text: String.raw`$\qquad\qquad\qquad\qquad\quad\,\:\;x$` }],
 };
+export const compactScene = {
+  id: "compact_scene", kind: "interactive_scene", label: "Jalur keputusan", description: "Pilih spesi untuk mengikuti aturan pertama yang berlaku.",
+  viewBox: { x: 0, y: 0, width: 360, height: 172 },
+  parameters: [{ id: "species", label: "Spesi", min: 0, max: 1, step: 1, initial: 0, control: "select", options: [{ value: 0, label: "Unsur bebas" }, { value: 1, label: "Ion monoatomik dengan muatan positif" }] }],
+  shapes: [
+    { type: "text", x: 24, y: 90, text: "Spesi" },
+    { type: "circle", cx: 80, cy: 86, r: 4, fill: true },
+    { type: "line", x1: 80, y1: 86, x2: 210, y2: "54+64*species", arrow: true, color: "primary" },
+    { type: "text", x: 223, y: 54, text: "Unsur bebas" },
+    { type: "text", x: 223, y: 118, text: "Ion monoatomik" },
+  ],
+  outputs: [{ label: "Biloks", value: "2*species" }],
+  staticFallback: { type: "text", summary: "Biloks bergantung pada spesi.", content: "Unsur bebas memiliki biloks nol." },
+};
 export const drag = {
   id: "drag_point", kind: "interactive_scene", label: "Titik yang dapat dipindahkan", description: "Titik bergerak pada bidang.", viewBox: { x: 0, y: 0, width: 100, height: 60 },
   parameters: [{ id: "x", label: "Posisi x", min: 0, max: 100, step: 1, initial: 20, control: "range" }, { id: "y", label: "Posisi y", min: 0, max: 60, step: 1, initial: 30, control: "range" }],
