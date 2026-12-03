@@ -39,11 +39,11 @@ export function activateScene(canvas: HTMLCanvasElement, context: WebGL2Renderin
   const sampler = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   const palette = new Map<string, THREE.Color>();
   function color(paint: Mark["paint"]) {
-    if (typeof paint !== "string") {
-      return new THREE.Color("#2275b5").lerp(new THREE.Color("#b52a2d"), paint.temperature);
-    }
-    const key = scenePaint(paint).slice(4, -1);
-    const style = tokens.getPropertyValue(key).trim() || colors[paint];
+    const cssPaint = scenePaint(paint);
+    const fallback = typeof paint === "string" ? colors[paint] : colors.muted;
+    const style = cssPaint.startsWith("var(")
+      ? tokens.getPropertyValue(cssPaint.slice(4, -1)).trim() || fallback
+      : cssPaint;
     const cached = palette.get(style);
     if (cached) return cached;
     const rendered = new THREE.Color();
@@ -56,7 +56,7 @@ export function activateScene(canvas: HTMLCanvasElement, context: WebGL2Renderin
       const [red, green, blue] = sampler.getImageData(0, 0, 1, 1).data;
       rendered.setRGB(red / 255, green / 255, blue / 255, THREE.SRGBColorSpace);
     } else {
-      rendered.setStyle(colors[paint]);
+      rendered.setStyle(fallback);
     }
     palette.set(style, rendered);
     return rendered;
@@ -112,7 +112,7 @@ export function activateScene(canvas: HTMLCanvasElement, context: WebGL2Renderin
           const surface = mesh(geometry, mark);
           const normal = vector(mark.points[1]).sub(vector(mark.points[0])).cross(vector(mark.points[2]).sub(vector(mark.points[0]))).normalize();
           const lift = 0.17 * Math.abs(normal.dot(new THREE.Vector3(0.27, 0.75, -0.6))) - 0.13;
-          surface.material.color.multiplyScalar(1 + lift);
+          if (typeof mark.paint === "string") surface.material.color.multiplyScalar(1 + lift);
           continue;
         }
         const path = new THREE.CurvePath<THREE.Vector3>();

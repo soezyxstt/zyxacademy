@@ -1,0 +1,145 @@
+import { strict as assert } from "node:assert";
+import { mkdir } from "node:fs/promises";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { chromium, type Page } from "playwright-core";
+import { labs } from "./labs";
+
+const evidence = resolve(import.meta.dir, "../../../artifacts/visual-quality/engineering-advanced");
+const file = pathToFileURL(resolve(process.argv[2] ?? `${evidence}/engineering-advanced.html`)).href;
+await mkdir(evidence, { recursive: true });
+const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ?? "/usr/bin/google-chrome";
+const software = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
+const browser = await chromium.launch({ executablePath, args: software });
+const warnings: string[] = [];
+const outgoing: string[] = [];
+
+const selectLab = (page: Page, id: string) => page.locator(`#labs a[href="#${id}"]`).click();
+const active = (page: Page, renderer: string) => page.locator(`#stage[data-renderer="${renderer}"]`).waitFor();
+const capture = (page: Page, name: string) => page.screenshot({ path: `${evidence}/${name}.png`, fullPage: true });
+
+function observe(page: Page) {
+  page.on("pageerror", error => warnings.push(error.message));
+  page.on("request", request => {
+    if (/^https?:/.test(request.url())) outgoing.push(request.url());
+  });
+}
+
+async function slide(page: Page, id: string, value: number) {
+  await page.locator(`#control-${id}`).evaluate((element, value) => {
+    const slider = element as HTMLInputElement;
+    slider.value = String(value);
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+  }, value);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
+try {
+  const page = await browser.newPage({ viewport: { width: 1536, height: 864 }, offline: true });
+  observe(page);
+  await page.goto(file + "#em");
+  await active(page, "svg");
+  assert.equal(await page.locator("canvas").count(), 0);
+  assert.equal(await page.locator("#feedback").isVisible(), false);
+  await capture(page, "01-em-svg");
+
+  await page.getByRole("button", { name: "Enable WebGL" }).click();
+  await active(page, "webgl");
+  const backend = await page.locator("#geometry canvas").evaluate(canvas => {
+    const gl = (canvas as HTMLCanvasElement).getContext("webgl2")!;
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    return { renderer: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
+      version: gl.getParameter(gl.VERSION) };
+  });
+
+  await slide(page, "slice", 0.30);
+  await slide(page, "phase", 180);
+  await slide(page, "polarization", 30);
+  await slide(page, "time", 0.35);
+  const portA = await page.locator("#readouts").innerText();
+  assert.match(portA, /\(-0.54, 0.19, 0.81\) W\/m²/);
+  assert.match(portA, /\(-0.37, 1.60, 1.67\) W\/m²/);
+  await capture(page, "02-em-flux-port-a");
+  await page.getByLabel("Detector port").selectOption("1");
+  await page.getByText("(0.17, 3.29, 1.29) W/m²", { exact: true }).waitFor();
+  const portB = await page.locator("#readouts").innerText();
+  assert.notEqual(portA, portB);
+  await capture(page, "03-em-flux-port-b");
+  await page.getByLabel("Detector port").selectOption("0");
+  await page.getByLabel("Vectors on the slice").selectOption("1");
+  await page.locator('#labels [data-text="\\\\mathbf E"]').waitFor();
+  const before = await page.locator("#labels").innerHTML();
+  await page.locator("#stage").press("ArrowRight");
+  await page.locator("#stage").press("ArrowUp");
+  assert.notEqual(await page.locator("#labels").innerHTML(), before);
+  await capture(page, "04-em-fields-orbited");
+  await page.getByRole("radio", { name: "Port A only" }).check();
+  await page.getByRole("button", { name: "Check answer" }).click();
+  await page.getByText("−0.396 W/m²", { exact: false }).waitFor();
+
+  const cases = [];
+  for (const lab of labs) {
+    await selectLab(page, lab.id);
+    await page.locator(`main[data-lab="${lab.id}"]`).waitFor();
+    await active(page, "webgl");
+    assert.equal(await page.locator("#geometry canvas").count(), 1);
+    await capture(page, `desktop-${lab.id}`);
+    const target = lab.controls[0];
+    if ("choices" in target) {
+      if (target.choices.length > 1) await page.locator(`#control-${target.id}`).selectOption(String(target.choices[1].value));
+    } else {
+      await page.locator(`#control-${target.id}`).press("ArrowRight");
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 1536);
+    cases.push(lab.id);
+  }
+
+  await page.locator("#geometry canvas").evaluate(canvas => {
+    const gl = (canvas as HTMLCanvasElement).getContext("webgl2")!;
+    const contextLoss = gl.getExtension("WEBGL_lose_context");
+    if (!contextLoss) throw new Error("Context-loss extension missing");
+    contextLoss.loseContext();
+  });
+  await active(page, "svg");
+  await page.getByText("WebGL context lost. Showing SVG.", { exact: true }).waitFor();
+  assert.equal(await page.locator("#geometry canvas").count(), 0);
+  await page.getByRole("button", { name: "Retry WebGL" }).click();
+  await active(page, "webgl");
+  await page.close();
+
+  const mobile = await browser.newPage({ viewport: { width: 380, height: 844 }, hasTouch: true, colorScheme: "dark", offline: true });
+  observe(mobile);
+  await mobile.goto(file + "#em");
+  await mobile.getByRole("button", { name: "Enable WebGL" }).tap();
+  await active(mobile, "webgl");
+  for (const lab of labs) {
+    await selectLab(mobile, lab.id);
+    await mobile.locator(`main[data-lab="${lab.id}"]`).waitFor();
+    assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth), 380);
+    await capture(mobile, `mobile-${lab.id}`);
+  }
+
+  const disabled = await chromium.launch({ executablePath, args: ["--disable-webgl"] });
+  try {
+    const svg = await disabled.newPage({ offline: true, viewport: { width: 380, height: 844 } });
+    observe(svg);
+    await svg.goto(file + "#em");
+    await svg.getByRole("button", { name: "Enable WebGL" }).click();
+    await svg.getByText("WebGL2 unavailable. Showing SVG.", { exact: true }).waitFor();
+    await active(svg, "svg");
+    assert.equal(await svg.locator("canvas").count(), 0);
+    await slide(svg, "time", 0.35);
+    await svg.locator("#stage").press("ArrowRight");
+    await capture(svg, "05-em-svg-fallback");
+  } finally {
+    await disabled.close();
+  }
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(outgoing, []);
+  const report = { file, browser: browser.version(), backend, cases, offline: true, pageErrors: warnings, httpRequests: outgoing,
+    checks: ["EM detector flux values", "E and B display", "yaw and pitch", "one shared active canvas", "380 and 1536 px", "WebGL context loss and retry", "WebGL initialization failure"] };
+  await Bun.write(`${evidence}/report.json`, JSON.stringify(report, null, 2) + "\n");
+  console.log(report);
+} finally {
+  await browser.close();
+}
