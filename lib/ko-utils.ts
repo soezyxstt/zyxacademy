@@ -36,10 +36,14 @@ export function preprocessMarkdown(text: string): string {
   return processed;
 }
 
-// Match whole commands and leave JSON newlines intact, even before code identifiers.
+// Match whole commands so newline escapes such as \nprint stay intact.
 const LATEX_COMMANDS_WITH_CONTROL_ESCAPE = new Set([
   "bar", "begin", "beta", "bigr", "biggr", "binom", "boldsymbol", "boxed", "bullet",
-  "fbox", "flat", "frac",
+  "fallingdotseq", "fbox", "fcolorbox", "flat", "forall", "frac", "frown",
+  "nabla", "natural", "ncong", "ne", "neg", "neq", "ngeq", "ngtr", "ni",
+  "nLeftarrow", "nleftarrow", "nLeftrightarrow", "nleftrightarrow", "nleq", "nless",
+  "nmid", "not", "notin", "nparallel", "nprec", "nRightarrow", "nrightarrow",
+  "nsim", "nsubseteq", "nsucc", "nsupseteq", "nu", "nvdash", "nvDash", "nVdash", "nVDash",
   "rangle", "rbrace", "rceil", "rVert", "rfloor", "rho", "right", "rightarrow", "rvert",
   "tag", "tan", "tanh", "tbinom", "text", "textbf", "textit", "textrm", "texttt", "tfrac",
   "therefore", "theta", "tilde", "times", "to", "top", "triangle", "triangleq",
@@ -65,11 +69,11 @@ export function escapeBackslashesInJsonString(str: string, { repairInvalidEscape
         continue;
       }
 
-      if (/^[bfrt]$/.test(next)) {
+      if (/^[bfnrt]$/.test(next)) {
         commandName.lastIndex = i + 1;
         const command = commandName.exec(str)?.[0];
         if (command && LATEX_COMMANDS_WITH_CONTROL_ESCAPE.has(command)) result += "\\";
-      } else if (repairInvalidEscapes && next !== "n" && next !== "/") {
+      } else if (repairInvalidEscapes && next !== "/") {
         const validUnicodeEscape = next === "u" && /^[0-9a-f]{4}$/i.test(str.slice(i + 2, i + 6));
         if (!validUnicodeEscape) result += "\\";
       }

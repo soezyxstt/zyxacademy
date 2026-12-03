@@ -41,14 +41,21 @@ describe("PromptExecutor Contract Tests", () => {
     expect(() => JSON.parse(repaired)).not.toThrow();
   });
 
-  it.each([false, true])("preserves Python newlines in fenced JSON (repair needed: %s)", (needsRepair) => {
+  it.each([false, true])("preserves Python and prose newlines in fenced JSON (repair needed: %s)", (needsRepair) => {
     const code = 'print("first")\nprint("second")';
-    const output = { code, formula: String.raw`$\frac{1}{2}$` };
+    const prose = "The expressions differ.\nequations follow.";
+    const output = { code, prose, formula: String.raw`$\frac{1}{2}$` };
     const json = needsRepair
       ? JSON.stringify(output).replace(/}$/, String.raw`,"anotherFormula":"$\pi$",}`)
       : JSON.stringify(output);
 
     expect(JSON.parse(repairJsonString("```json\n" + json + "\n```"))).toMatchObject(output);
+  });
+
+  it("preserves an unescaped inequality when repairing a trailing comma", () => {
+    const rawMalformedJson = String.raw`{"formula":"$a \neq b$",}`;
+
+    expect(JSON.parse(repairJsonString(rawMalformedJson))).toEqual({ formula: String.raw`$a \neq b$` });
   });
 
   it("characterization: validates schema version in prompt executor fixtures", () => {
@@ -837,6 +844,7 @@ describe("Zyra grounded structured output recovery", () => {
 
   it.each([
     String.raw`The fraction is $\frac{1}{2}$.`,
+    String.raw`\forall x`,
     String.raw`Use $\tan\theta=\frac{\beta}{\rho}$ and $\binom{n}{k}\times 2\text{ combinations}$.`,
   ])("preserves unescaped LaTeX in otherwise valid JSON: %s", async (learnerFacingText) => {
     const result = await generate(unescapedJson({ ...required, learnerFacingText }));
