@@ -174,7 +174,6 @@ function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3d
   const [camera, setCamera] = useState<SceneCamera>(DEFAULT_SCENE_CAMERA);
   const [zoom2d, setZoom2d] = useState(1);
   const [preferWebGL, setPreferWebGL] = useState(true);
-  const [webglRequested, setWebglRequested] = useState(false);
   const [webglMode, setWebglMode] = useState<ProductionRenderMode>("svg");
   const [projectedLabels, setProjectedLabels] = useState<ProjectedSceneLabel[]>([]);
   const [showReadouts, setShowReadouts] = useState(false);
@@ -206,7 +205,7 @@ function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3d
     [spec, model, parameters, time, view, plane, display, count, selectedSlice, rule, isolateSlice, thermalIndex, timeline]);
   const hasGeometry = frame.marks.length > 0;
   const webglEnabled = view === "3d" && hasGeometry && preferWebGL;
-  const shouldLeaseWebGL = webglEnabled && (visible || webglRequested);
+  const shouldLeaseWebGL = webglEnabled && visible;
   const renderMode = shouldLeaseWebGL ? webglMode : "svg";
   const showAxes = spec.showAxes !== false;
   const adaptedScene = useMemo(() => shouldLeaseWebGL ? adaptProductionScene(model, frame, {
@@ -222,10 +221,7 @@ function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3d
       setVisible(true);
       return;
     }
-    const observer = new IntersectionObserver(([entry]) => {
-      setVisible(entry.isIntersecting);
-      if (!entry.isIntersecting) setWebglRequested(false);
-    });
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
     observer.observe(region.current);
     return () => observer.disconnect();
   }, []);
@@ -267,11 +263,10 @@ function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3d
   }, [camera]);
 
   const requestWebGL = useCallback(() => {
-    if (!webglEnabled) return;
-    setWebglRequested(true);
+    if (!shouldLeaseWebGL) return;
     const lease = leaseRef.current;
     if (lease && (!leaseActive.current || lease.getMode() === "svg")) lease.retryWebGL();
-  }, [webglEnabled]);
+  }, [shouldLeaseWebGL]);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -319,7 +314,6 @@ function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3d
   const chooseView = (next: SceneView) => {
     if (next === view) return;
     pointers.current.clear();
-    setWebglRequested(next === "3d" && preferWebGL);
     setView(next);
   };
   const claimFromControl = (event: React.SyntheticEvent<HTMLDivElement>) => {
@@ -329,12 +323,10 @@ function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3d
   const toggleRenderer = () => {
     if (renderMode === "webgl") {
       setPreferWebGL(false);
-      setWebglRequested(false);
     } else if (preferWebGL) {
       requestWebGL();
     } else {
       setPreferWebGL(true);
-      setWebglRequested(true);
     }
   };
   const twoDOptions = rev || model.thermalFields.length

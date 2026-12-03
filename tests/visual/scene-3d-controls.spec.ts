@@ -260,6 +260,11 @@ test("an interacted viewer releases WebGL when scrolled past a second visible vi
   await expect(second).toBeInViewport();
   await expectWebGL(second);
   await expect(first).toHaveAttribute("data-scene3d-render-mode", "svg");
+  await firstStage.evaluate(element => element.focus({ preventScroll: true }));
+  await page.keyboard.press("Shift");
+  await expect(first).not.toBeInViewport();
+  await expect(first).toHaveAttribute("data-scene3d-render-mode", "svg");
+  await expectWebGL(second);
   await expect(page.locator(sceneCanvas)).toHaveCount(1);
   expect(await page.evaluate(() => window.scene3dAudit.contexts.size)).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
