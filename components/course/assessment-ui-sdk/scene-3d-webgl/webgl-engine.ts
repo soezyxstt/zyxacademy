@@ -3,6 +3,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { clamp, dot, sub, type Vec3 } from "@/lib/assessment-ui-sdk/scene-3d-model";
 import { SCENE_HEIGHT, SCENE_WIDTH, type SceneCamera } from "@/lib/assessment-ui-sdk/scene-3d-projection";
 import { readScenePalette, ScenePrimitives } from "./primitives";
+import { createWebGLResourceCheck } from "./resource-check";
 import type {
   ProductionScene, ProjectedSceneLabel, ProjectedScenePoint, SceneProjectionFrame,
 } from "./types";
@@ -107,6 +108,7 @@ function projectLabels(
 
 export function createProductionWebGLEngine(canvas: HTMLCanvasElement, context: WebGL2RenderingContext) {
   const window = canvas.ownerDocument.defaultView!;
+  const resourceCheck = createWebGLResourceCheck(context);
   const renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: true });
   let shaderError = false;
   renderer.debug.checkShaderErrors = true;
@@ -135,11 +137,15 @@ export function createProductionWebGLEngine(canvas: HTMLCanvasElement, context: 
     const room = new RoomEnvironment();
     const pmrem = new THREE.PMREMGenerator(renderer);
     try {
+      resourceCheck.invalidate();
       shaderError = false;
       const target = pmrem.fromScene(room, 0.04);
-      if (shaderError) {
+      try {
+        resourceCheck.assertReady();
+        if (shaderError) throw new Error("Could not compile or link the WebGL environment shaders");
+      } catch (error) {
         target.dispose();
-        throw new Error("Could not compile or link the WebGL environment shaders");
+        throw error;
       }
       environment = target;
       scene.environment = environment.texture;
@@ -154,6 +160,7 @@ export function createProductionWebGLEngine(canvas: HTMLCanvasElement, context: 
     buildEnvironment();
   } catch (error) {
     renderer.dispose();
+    resourceCheck.clearErrors();
     throw error;
   }
 
@@ -183,6 +190,7 @@ export function createProductionWebGLEngine(canvas: HTMLCanvasElement, context: 
     if (sizeDirty || width !== nextWidth || height !== nextHeight || dpr !== renderer.getPixelRatio()) {
       width = nextWidth;
       height = nextHeight;
+      resourceCheck.invalidate();
       renderer.setDrawingBufferSize(width, height, dpr);
       sizeDirty = false;
     }
@@ -208,8 +216,12 @@ export function createProductionWebGLEngine(canvas: HTMLCanvasElement, context: 
         incoming.set(id, old);
         return;
       }
+      resourceCheck.invalidate();
       const object = build();
-      if (object) incoming.set(id, { signature, object });
+      if (object) {
+        resourceCheck.trackFirstRender(object);
+        incoming.set(id, { signature, object });
+      }
     }
 
     try {
@@ -264,9 +276,15 @@ export function createProductionWebGLEngine(canvas: HTMLCanvasElement, context: 
       const { distance, cssScale } = configureProjection(camera, data.projection, state, width, height);
       shaderError = false;
       renderer.render(scene, camera);
+      if (context.isContextLost()) {
+        ready = false;
+        return undefined;
+      }
+      // Three can complete a render after a nullable allocation or failed upload.
+      // Do not hide the SVG until new GPU resources have produced a valid frame.
+      resourceCheck.assertReady();
       if (shaderError) throw new Error("Could not compile or link the WebGL scene shaders");
-      ready = !context.isContextLost();
-      if (!ready) return undefined;
+      ready = true;
       return includeLabels ? projectLabels(data.labels, distance, cssScale, camera, width, height) : [];
     },
     projectPoint(point: Vec3) { return ready ? projectProductionPoint(point, camera, width, height) : undefined; },
@@ -279,6 +297,7 @@ export function createProductionWebGLEngine(canvas: HTMLCanvasElement, context: 
     dispose() {
       suspend();
       renderer.dispose();
+      resourceCheck.clearErrors();
     },
   };
 }

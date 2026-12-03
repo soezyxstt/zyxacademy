@@ -326,15 +326,8 @@ function normalizeModelMessages(
 }
 
 function classifyProviderError(error: unknown): OpsAiErrorCode {
-  const message = error instanceof Error ? error.message : String(error || "");
-  if (
-    message.includes("429") ||
-    message.toLowerCase().includes("quota") ||
-    message.includes("RESOURCE_EXHAUSTED")
-  ) {
-    return "RATE_LIMITED";
-  }
-  return "PROVIDER_UNAVAILABLE";
+  const { status, category } = getOpsAiProviderErrorMetadata(error);
+  return status === 429 || category === "rate_limited" ? "RATE_LIMITED" : "PROVIDER_UNAVAILABLE";
 }
 
 const privateOperationTools = new Set([

@@ -848,6 +848,7 @@
     "svgMode": "SVG",
     "useWebgl": "Aktifkan 3D WebGL",
     "useSvg": "Gunakan SVG",
+    "reloadPage": "Muat ulang halaman",
     "projectionPlane": "Bidang proyeksi",
     "zoomOut": "Perkecil",
     "zoomIn": "Perbesar",

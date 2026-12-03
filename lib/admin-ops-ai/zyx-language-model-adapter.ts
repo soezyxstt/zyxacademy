@@ -18,7 +18,7 @@ import {
 import { OPS_AI_POLICY_BOUNDS } from "./contracts";
 import { getOpsAiProviderErrorMetadata } from "./provider-error";
 import { UsageBudgetService } from "@/lib/usage-budget-service";
-import { recordZyraOperationalEventSafe } from "@/lib/zyra/ops/telemetry";
+import { recordZyraOperationalEventSafe, zyraLatencyBucket, zyraSizeBucket } from "@/lib/zyra/ops/telemetry";
 import { randomUUID } from "node:crypto";
 
 // ============================================================================
@@ -227,24 +227,31 @@ export class ZyxLanguageModel implements LanguageModelV3 {
       // In isolated mock test environments, allowance may be bypassed.
     }
 
+    const emitProviderAttempt = (resultCode: string, attemptStartedAt: number) => {
+      void recordZyraOperationalEventSafe({
+        version: "zyra-ops-event-v1",
+        eventType: "provider_attempt",
+        actorRole: this.feature === "admin-ops-ai" ? "admin" : "unknown",
+        routeClass: "fast",
+        modelClass: activeModelId.toLowerCase().replace(/[^a-z0-9._-]/g, "_").slice(0, 96),
+        resultCode,
+        latencyBucket: zyraLatencyBucket(Date.now() - attemptStartedAt),
+        sizeBucket: zyraSizeBucket(0),
+        cacheResult: "bypass",
+        attachmentCount: 0,
+      });
+    };
+
+    let aborted = false;
     const abortHandler = async () => {
+      if (aborted) return;
+      aborted = true;
       if (leaseId) {
         const idToRefund = leaseId;
         leaseId = null;
         await UsageBudgetService.refund(idToRefund).catch(() => undefined);
       }
-      void recordZyraOperationalEventSafe({
-        version: "zyra-ops-event-v1",
-        eventType: "provider_attempt",
-        actorRole: "admin",
-        routeClass: "fast",
-        modelClass: activeModelId,
-        resultCode: "ABORTED",
-        latencyMs: Date.now() - startedAt,
-        sizeBytes: 0,
-        cacheResult: "bypass",
-        attachmentCount: 0,
-      });
+      emitProviderAttempt("ABORTED", startedAt);
     };
 
     if (options.abortSignal) {
@@ -406,18 +413,7 @@ export class ZyxLanguageModel implements LanguageModelV3 {
                       requestType: "provider:success",
                     }).catch(() => undefined);
                   }
-                  void recordZyraOperationalEventSafe({
-                    version: "zyra-ops-event-v1",
-                    eventType: "provider_attempt",
-                    actorRole: "admin",
-                    routeClass: "fast",
-                    modelClass: activeModelId,
-                    resultCode: "PROVIDER_SUCCESS",
-                    latencyMs: Date.now() - attemptStartedAt,
-                    sizeBytes: 0,
-                    cacheResult: "bypass",
-                    attachmentCount: 0,
-                  });
+                  emitProviderAttempt(providerAttempt === 0 ? "PROVIDER_SUCCESS" : "PROVIDER_FALLBACK_SUCCESS", attemptStartedAt);
                 } else if (chunk.type === "error" && chunk.error) {
                   throw chunk.error;
                 }
@@ -431,6 +427,7 @@ export class ZyxLanguageModel implements LanguageModelV3 {
               return;
             } catch (error) {
               const err = error instanceof Error ? error : new Error(String(error));
+              const metadata = getOpsAiProviderErrorMetadata(error);
               console.warn("[OpsAi Provider Attempt Error]:", {
                 feature: this.feature,
                 model: activeModelId,
@@ -439,7 +436,7 @@ export class ZyxLanguageModel implements LanguageModelV3 {
                 maxRetryIndex,
                 emittedVisibleOutput,
                 aborted: Boolean(options.abortSignal?.aborted),
-                ...getOpsAiProviderErrorMetadata(error),
+                ...metadata,
               });
               if (options.abortSignal?.aborted) {
                 await abortHandler();
@@ -451,18 +448,11 @@ export class ZyxLanguageModel implements LanguageModelV3 {
                 !emittedVisibleOutput &&
                 providerAttempt < maxRetryIndex;
 
-              void recordZyraOperationalEventSafe({
-                version: "zyra-ops-event-v1",
-                eventType: "provider_attempt",
-                actorRole: "admin",
-                routeClass: "fast",
-                modelClass: activeModelId,
-                resultCode: canRetry ? "PROVIDER_FALLBACK" : "PROVIDER_ERROR",
-                latencyMs: Date.now() - attemptStartedAt,
-                sizeBytes: 0,
-                cacheResult: "bypass",
-                attachmentCount: 0,
-              });
+              const resultCode = metadata.status === 429 || metadata.category === "rate_limited"
+                ? "PROVIDER_429" : metadata.status === 503
+                  ? "PROVIDER_503" : metadata.category === "timeout"
+                    ? "PROVIDER_TIMEOUT" : "PROVIDER_ERROR";
+              emitProviderAttempt(canRetry ? `${resultCode}_FALLBACK` : resultCode, attemptStartedAt);
 
               if (!canRetry) {
                 if (leaseId) {

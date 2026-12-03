@@ -2,6 +2,7 @@ import { beforeEach, expect, mock, spyOn, test } from "bun:test";
 import type { PromptExecutionResult } from "@/lib/prompt-executor";
 import * as kv from "@/lib/kv-cache";
 import * as canonical from "@/lib/zyra/canonical-runtime";
+import { zyraSceneExamples } from "@/prompts/zyra/scene-3d";
 
 const run = mock(async (_input: Record<string, unknown>): Promise<PromptExecutionResult<unknown>> => {
   throw new Error("Unexpected generation");
@@ -42,6 +43,33 @@ const unavailable: PromptExecutionResult<unknown> = {
 };
 
 beforeEach(() => run.mockReset());
+
+test("ungrounded study answers carry validated visuals and active attempts stay text only", async () => {
+  const retrieve = spyOn(canonical, "retrieveCanonicalEvidence").mockResolvedValue({ rejected: [], sources: [] });
+  const uiSpec = { version: 1, blocks: [{ id: "washer", type: "scene_3d", spec: zyraSceneExamples.washer }] };
+  run.mockResolvedValue({
+    success: true, outcome: "success", data: { inScope: true, answer: "Amati perubahan luas penampang.", matchedConcepts: [], confidence: 1, uiSpec },
+    errors: [], violationCodes: [], retryCount: 0,
+  });
+  const original = { ...request, pageContext: undefined, question: "Bantu saya mengerti volume benda putar, bububkan visual elemen yang membantu." };
+  try {
+    const study = await askTutorRag(original);
+    expect(study.uiSpec?.blocks).toMatchObject([{ type: "scene_3d", id: "washer" }]);
+    expect(study.answer).toBe("Amati perubahan luas penampang.");
+    expect(run.mock.calls[0][0]).toMatchObject({ variables: { allowVisual: true, protectedHelp: false } });
+
+    const active = await askTutorRag({ ...original, activityKind: "quiz", attemptState: "in_progress" });
+    expect(active.uiSpec).toBeNull();
+    expect(active.answer).toContain("Visual belum tersedia selama asesmen berlangsung");
+    expect(run.mock.calls[1][0]).toMatchObject({ variables: { allowVisual: false, protectedHelp: true } });
+
+    const free = await askTutorRag({ ...original, accessTier: "free" });
+    expect(free.uiSpec).toBeNull();
+    expect(run.mock.calls[2][0]).toMatchObject({ variables: { allowVisual: false } });
+  } finally {
+    retrieve.mockRestore();
+  }
+});
 
 for (const scenario of [
   { disposition: "new_request", outcome: "provider_failure", error: "Confirmed HTTP 503", code: "PROVIDER_REQUEST_FAILED" },

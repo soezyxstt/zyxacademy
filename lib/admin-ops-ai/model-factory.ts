@@ -8,8 +8,9 @@ import {
 import { logAiRequest } from "@/lib/ai/analytics";
 import { getOpsAiProviderErrorMetadata } from "./provider-error";
 import { ProviderAdapterError } from "@/lib/ai/provider/errors";
-import { type GoogleGenAI } from "@google/genai";
+import { FunctionCallingConfigMode, type GoogleGenAI } from "@google/genai";
 import { randomUUID } from "node:crypto";
+import { RENDER_HELPER_UI_TOOL_NAME } from "@/lib/zyra/inline-explanation";
 
 // ============================================================================
 // 1. Interfaces & Types
@@ -191,9 +192,20 @@ export async function* streamOpsAiModel(
     const functionDeclarations = options.tools.map((t) => ({
       name: t.name,
       description: t.description || "",
-      parameters: t.parameters || { type: "object", properties: {} },
+      ...(t.name === RENDER_HELPER_UI_TOOL_NAME && t.parameters
+        ? { parametersJsonSchema: t.parameters }
+        : { parameters: t.parameters || { type: "object", properties: {} } }),
     }));
     config.tools = [{ functionDeclarations }];
+    const choice = options.sdkOptions?.toolChoice;
+    if (choice && choice.type !== "auto") {
+      config.toolConfig = {
+        functionCallingConfig: {
+          mode: choice.type === "none" ? FunctionCallingConfigMode.NONE : FunctionCallingConfigMode.ANY,
+          ...(choice.type === "tool" ? { allowedFunctionNames: [choice.toolName] } : {}),
+        },
+      };
+    }
   }
 
   // 3. Stream from Gemini client

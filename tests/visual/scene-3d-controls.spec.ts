@@ -272,7 +272,7 @@ test("an interacted viewer releases WebGL when scrolled past a second visible vi
   expect(errors).toEqual([]);
 });
 
-for (const failure of ["initial allocation", "shader link"] as const) {
+for (const failure of ["initial allocation", "shader link", "buffer allocation"] as const) {
   test(`keeps SVG visible after ${failure} fails and recovers on explicit retry`, async ({ page }, testInfo) => {
     test.setTimeout(90_000);
     await page.addInitScript(failure => {
@@ -286,7 +286,7 @@ for (const failure of ["initial allocation", "shader link"] as const) {
           }
           return Reflect.apply(getContext, this, args);
         };
-      } else {
+      } else if (failure === "shader link") {
         // Inject the failure on the scene framebuffer, after offscreen environment generation.
         const getProgramParameter = WebGL2RenderingContext.prototype.getProgramParameter;
         WebGL2RenderingContext.prototype.getProgramParameter = function (program, parameter) {
@@ -299,6 +299,24 @@ for (const failure of ["initial allocation", "shader link"] as const) {
           }
           return result;
         };
+      } else {
+        const sawOffscreen = new WeakSet<WebGL2RenderingContext>();
+        const bindFramebuffer = WebGL2RenderingContext.prototype.bindFramebuffer;
+        WebGL2RenderingContext.prototype.bindFramebuffer = function (target, framebuffer) {
+          if (window.scene3dAudit.contexts.has(this) && framebuffer !== null) sawOffscreen.add(this);
+          bindFramebuffer.call(this, target, framebuffer);
+        };
+        const createBuffer = WebGL2RenderingContext.prototype.createBuffer;
+        WebGL2RenderingContext.prototype.createBuffer = function () {
+          const audit = window.scene3dAudit;
+          if (audit.contexts.has(this) && sawOffscreen.has(this) && audit.injectedFailures === 0
+            && this.getParameter(this.DRAW_FRAMEBUFFER_BINDING) === null && !this.isContextLost()) {
+            audit.injectedFailures++;
+            // Simulate allocation failure despite the DOM type's non-null return.
+            return null as unknown as WebGLBuffer;
+          }
+          return createBuffer.call(this);
+        };
       }
     }, failure);
     const theme = testInfo.project.name === "mobile-380" ? "dark" : "light";
@@ -308,12 +326,14 @@ for (const failure of ["initial allocation", "shader link"] as const) {
     await stage.scrollIntoViewIfNeeded();
     await expect.poll(() => page.evaluate(() => window.scene3dAudit.injectedFailures)).toBe(1);
     const contextStatus = () => page.evaluate(() => [...window.scene3dAudit.contexts].map(context => context.isContextLost()));
-    expect(await contextStatus()).toEqual(failure === "shader link" ? [false] : []);
+    expect(await contextStatus()).toEqual(failure === "initial allocation" ? [] : [false]);
     await expect(scene).toHaveAttribute("data-scene3d-render-mode", "svg");
     await expect(stage.locator("svg")).toBeVisible();
     await expect(page.locator(sceneCanvas)).toHaveCount(0);
-    if (failure === "shader link") {
-      await page.screenshot({ path: `${captureDirectory}/${testInfo.project.name}-shader-fallback.png` });
+    const captureName = failure === "buffer allocation" ? "buffer" : "shader";
+    if (failure !== "initial allocation") {
+      await scene.evaluate(element => window.scrollBy(0, element.getBoundingClientRect().top - 64));
+      await page.screenshot({ path: `${captureDirectory}/${testInfo.project.name}-${captureName}-fallback.png` });
     }
 
     await scene.getByRole("button", { name: "Aktifkan 3D WebGL" }).click();
@@ -321,8 +341,8 @@ for (const failure of ["initial allocation", "shader link"] as const) {
     await expect(stage.locator("svg")).toBeHidden();
     expect(await contextStatus()).toEqual([false]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    if (failure === "shader link") {
-      await page.screenshot({ path: `${captureDirectory}/${testInfo.project.name}-shader-retry.png` });
+    if (failure !== "initial allocation") {
+      await page.screenshot({ path: `${captureDirectory}/${testInfo.project.name}-${captureName}-retry.png` });
     }
     expect(errors).toEqual([]);
   });

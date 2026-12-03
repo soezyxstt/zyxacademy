@@ -20,6 +20,7 @@ import {
 } from "@ui-sdk/react/slider";
 import { Button } from "@/components/ui-sdk/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { MathText } from "@/components/course/math-text";
 import { DiskPartitionLesson } from "./disk-partition-lesson";
 import { scene3dSpecSchema, type Scene3dSpec } from "@/lib/assessment-ui-sdk/scene-3d-schema";
@@ -58,8 +59,18 @@ const sliceCountKeys = { disk: "diskSlices", washer: "washerSlices", shell: "she
 const orbitKeys: Partial<Record<string, [number, number]>> = {
   ArrowLeft: [-0.15, 0], ArrowRight: [0.15, 0], ArrowUp: [0, -0.12], ArrowDown: [0, 0.12],
 };
-const toolbarIconClass = "size-6 @md:size-7";
-const toggleClass = `${toolbarIconClass} aria-pressed:border-border aria-pressed:bg-muted aria-pressed:text-foreground`;
+const toggleClass = "aria-pressed:border-border aria-pressed:bg-muted aria-pressed:text-foreground";
+
+function SceneIconButton({ label, children, ...props }: React.ComponentProps<typeof Button> & { label: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button type="button" variant="ghost" size="icon-lg" aria-label={label} {...props}>{children}</Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 function Choices<T extends string>({ label, value, options, onChange, compact = false }: {
   label: string; value: T; options: readonly { value: T; label: string }[]; onChange: (value: T) => void; compact?: boolean;
@@ -175,6 +186,8 @@ function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3d
   const [zoom2d, setZoom2d] = useState(1);
   const [preferWebGL, setPreferWebGL] = useState(true);
   const [webglMode, setWebglMode] = useState<ProductionRenderMode>("svg");
+  const [webglLoadState, setWebglLoadState] = useState<"idle" | "loading" | "ready" | "failed" | "reload">("idle");
+  const [webglLoadAttempt, setWebglLoadAttempt] = useState(0);
   const [projectedLabels, setProjectedLabels] = useState<ProjectedSceneLabel[]>([]);
   const [showReadouts, setShowReadouts] = useState(false);
   const [showAllReadouts, setShowAllReadouts] = useState(false);
@@ -242,17 +255,24 @@ function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3d
   useEffect(() => {
     if (!shouldLeaseWebGL) return;
     let cancelled = false;
+    setWebglLoadState("loading");
     void import("./scene-3d-webgl/pool").then(({ leaseProductionWebGL }) => {
-      if (!cancelled) attachWebGL(leaseProductionWebGL);
+      if (cancelled) return;
+      attachWebGL(leaseProductionWebGL);
+      setWebglLoadState("ready");
     }).catch(() => {
-      if (!cancelled) setWebglMode("svg");
+      if (cancelled) return;
+      setWebglMode("svg");
+      // A chunk request can recover, but a cached module evaluation failure may
+      // need a fresh page. Offer that action only after an explicit load retry.
+      setWebglLoadState(webglLoadAttempt === 0 ? "failed" : "reload");
     });
     return () => {
       cancelled = true;
       leaseRef.current?.release();
       leaseRef.current = null;
     };
-  }, [shouldLeaseWebGL]);
+  }, [shouldLeaseWebGL, webglLoadAttempt]);
 
   useEffect(() => {
     if (adaptedScene) leaseRef.current?.update(adaptedScene);
@@ -323,6 +343,11 @@ function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3d
   const toggleRenderer = () => {
     if (renderMode === "webgl") {
       setPreferWebGL(false);
+    } else if (webglLoadState === "reload") {
+      window.location.reload();
+    } else if (webglLoadState === "failed" && shouldLeaseWebGL) {
+      // Incidental focus, pointer and wheel events must not restart a load.
+      setWebglLoadAttempt(attempt => attempt + 1);
     } else if (preferWebGL) {
       requestWebGL();
     } else {
@@ -346,7 +371,8 @@ function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3d
   const readouts = diskPartition && showRevolutionControls ? frame.readouts.slice(1) : frame.readouts;
   const hasSceneLabels = view === "3d" && frame.marks.some(mark => mark.kind === "text");
   const hasDock = (showRevolutionControls && rev) || animation || Boolean(spec.parameters?.length);
-  const rendererLabel = renderMode === "webgl" ? t("useSvg") : t("useWebgl");
+  const needsPageReload = webglLoadState === "reload";
+  const rendererLabel = renderMode === "webgl" ? t("useSvg") : needsPageReload ? t("reloadPage") : t("useWebgl");
   const readoutLabel = showReadouts ? t("hideReadouts") : t("showReadouts");
   const legendLabel = showLegend ? t("hideLegend") : t("showLegend");
   const labelsLabel = showLabels ? t("hideLabels") : t("showLabels");
@@ -355,8 +381,10 @@ function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3d
   const svgHeight = SCENE_HEIGHT / svgZoom;
 
   return (
+    <TooltipProvider>
     <div ref={region} className="@container isolate min-w-0 overflow-hidden rounded-xl border border-border bg-card"
       data-assessment-scene-3d="" data-scene-view={view} data-scene3d-render-mode={renderMode}
+      data-scene3d-load-state={webglLoadState}
       onFocusCapture={claimFromControl} onPointerDownCapture={claimFromControl}
       onClickCapture={claimFromControl} onKeyDownCapture={claimFromControl}>
       <div className="relative z-20 flex flex-wrap items-center gap-0.5 border-b border-border px-1 py-1.5 @md:gap-1 @md:px-2">
@@ -365,38 +393,44 @@ function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3d
           <Choices compact label={t("projectionPlane")} value={plane} options={twoDOptions} onChange={setPlaneChoice} />
         )}
         <div className="flex items-center">
-          <Button type="button" variant="ghost" size="icon-sm" className={toolbarIconClass} aria-label={view === "3d" ? t("zoomIn3d") : t("zoomIn")} title={t("zoomIn")}
-            disabled={!hasGeometry} onClick={() => changeZoom(0.2)}><ZoomIn aria-hidden /></Button>
-          <Button type="button" variant="ghost" size="icon-sm" className={toolbarIconClass} aria-label={view === "3d" ? t("zoomOut3d") : t("zoomOut")} title={t("zoomOut")}
-            disabled={!hasGeometry} onClick={() => changeZoom(-0.2)}><ZoomOut aria-hidden /></Button>
-          <Button type="button" variant="ghost" size="icon-sm" className={toolbarIconClass} aria-label={view === "3d" ? t("reset3dCamera") : t("resetCamera")} title={t("resetCamera")}
-            onClick={resetView}><RotateCcw aria-hidden /></Button>
+          <SceneIconButton label={view === "3d" ? t("zoomIn3d") : t("zoomIn")}
+            disabled={!hasGeometry} onClick={() => changeZoom(0.2)}><ZoomIn aria-hidden /></SceneIconButton>
+          <SceneIconButton label={view === "3d" ? t("zoomOut3d") : t("zoomOut")}
+            disabled={!hasGeometry} onClick={() => changeZoom(-0.2)}><ZoomOut aria-hidden /></SceneIconButton>
+          <SceneIconButton label={view === "3d" ? t("reset3dCamera") : t("resetCamera")}
+            onClick={resetView}><RotateCcw aria-hidden /></SceneIconButton>
         </div>
         {(readouts.length > 0 || boundaryLegend || collisionLegend || hasSceneLabels) && (
           <div className="flex items-center border-l border-border pl-1">
             {readouts.length > 0 && (
-              <Button type="button" variant="ghost" size="icon-sm" className={toggleClass} aria-pressed={showReadouts}
-                aria-label={readoutLabel} title={readoutLabel} onClick={() => setShowReadouts(!showReadouts)}><Gauge aria-hidden /></Button>
+              <SceneIconButton className={toggleClass} aria-pressed={showReadouts}
+                label={readoutLabel} onClick={() => setShowReadouts(!showReadouts)}><Gauge aria-hidden /></SceneIconButton>
             )}
             {(boundaryLegend || collisionLegend) && (
-              <Button type="button" variant="ghost" size="icon-sm" className={toggleClass} aria-pressed={showLegend}
-                aria-label={legendLabel} title={legendLabel} onClick={() => setShowLegend(!showLegend)}><List aria-hidden /></Button>
+              <SceneIconButton className={toggleClass} aria-pressed={showLegend}
+                label={legendLabel} onClick={() => setShowLegend(!showLegend)}><List aria-hidden /></SceneIconButton>
             )}
             {hasSceneLabels && (
-              <Button type="button" variant="ghost" size="icon-sm" className={toggleClass} aria-pressed={showLabels}
-                aria-label={labelsLabel} title={labelsLabel} onClick={() => setShowLabels(!showLabels)}><Tag aria-hidden /></Button>
+              <SceneIconButton className={toggleClass} aria-pressed={showLabels}
+                label={labelsLabel} onClick={() => setShowLabels(!showLabels)}><Tag aria-hidden /></SceneIconButton>
             )}
           </div>
         )}
         {view === "3d" && hasGeometry && (
-          <Button ref={rendererToggleRef} type="button" variant="ghost" size="sm" className="ml-auto px-1.5"
-            aria-label={rendererLabel} aria-describedby={`${gradientPrefix}-renderer`} title={rendererLabel} onClick={toggleRenderer}>
-            <span aria-hidden className={`size-1.5 rounded-full ${renderMode === "webgl" ? "bg-status-success" : "bg-muted-foreground"}`} />
-            <span id={`${gradientPrefix}-renderer`} className="text-muted-foreground @md:sr-only">
-              {renderMode === "webgl" ? t("webglMode") : t("svgMode")}
-            </span>
-            <span className="hidden @md:inline">{rendererLabel}</span>
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button ref={rendererToggleRef} type="button" variant="ghost" size="sm" className="ml-auto h-9 px-1.5"
+                aria-label={rendererLabel} aria-describedby={`${gradientPrefix}-renderer`} onClick={toggleRenderer}
+                disabled={shouldLeaseWebGL && webglLoadState === "loading"} aria-busy={shouldLeaseWebGL && webglLoadState === "loading"}>
+                <span aria-hidden className={`size-1.5 rounded-full ${renderMode === "webgl" ? "bg-status-success" : "bg-muted-foreground"}`} />
+                <span id={`${gradientPrefix}-renderer`} className={`text-muted-foreground ${needsPageReload ? "sr-only" : "@md:sr-only"}`}>
+                  {renderMode === "webgl" ? t("webglMode") : t("svgMode")}
+                </span>
+                <span className={needsPageReload ? undefined : "hidden @md:inline"}>{rendererLabel}</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{rendererLabel}</TooltipContent>
+          </Tooltip>
         )}
       </div>
       {(visibleViewportTitle || showThermalPlanes) && (
@@ -588,6 +622,7 @@ function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3d
         <MathText as="p" className="text-body-xs text-muted-foreground">{spec.summary}</MathText>
       </div>
     </div>
+    </TooltipProvider>
   );
 }
 

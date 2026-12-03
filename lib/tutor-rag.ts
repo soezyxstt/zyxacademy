@@ -1,6 +1,10 @@
 import { PEDAGOGY_PROMPT_VERSION } from "@/lib/zyra/pedagogy/contracts";
 import { containsMarkdownVisual, parseAiResponseUiSpec } from "@/lib/ai-ui/schema";
 import { appendAiUiContext } from "@/lib/ai-ui/context";
+import { AI_UI_GENERATION_GUIDE } from "@/lib/ai-ui/prompt";
+import { requestsZyraVisual } from "@/lib/zyra/visual-intent";
+import { ZYRA_SCENE_3D_GUIDE } from "@/prompts/zyra/scene-3d";
+import { escapeBackslashesInJsonString, repairJsonString } from "@/lib/ko-utils";
 import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
 import type { AiRetryDisposition } from "@/lib/ai/retry-disposition";
 import { TUTOR_TEACHING_LANGUAGE } from "@/lib/tutor/teaching-language";
@@ -102,6 +106,7 @@ import {
 import {
   buildPedagogyContext,
   runPedagogicalTurn,
+  containsLearningUiVisual,
   teachingResponseToTutorAnswer,
   PedagogyShadowGuardError,
   recordPedagogyShadowComparison,
@@ -385,10 +390,14 @@ interface UngroundedVars {
  question: string;
  conversationHistory: string;
  responseLanguage: ResponseLanguage;
+ allowVisual?: boolean;
+ protectedHelp?: boolean;
 }
 
 const tutorUngroundedAnswer: SystemPrompt<UngroundedVars> = {
- version: "tutor_rag/ungrounded_answer/v2.0.0",
+ version: "tutor_rag/ungrounded_answer/v2.1.0",
+ normalizeStructuredOutput: (text) => escapeBackslashesInJsonString(text, { repairInvalidEscapes: false }),
+ repairStructuredOutput: (text) => repairJsonString(text, { completeObjectFieldsOnly: true }),
  systemInstruction:
  TUTOR_TEACHING_LANGUAGE + "\n" + "You are Zyra, a study assistant made by Zyx. For a clearly unrelated request, set inScope=false and redirect briefly. For a related question, teach using general knowledge when evidence is missing. Mention the missing material only when the learner needs a course-specific fact or explicitly asks about their material. Do not claim that the answer came from Zyx course material and never fabricate citations. Do not open with a greeting, excitement, or filler. Speak naturally like a helpful kakak tingkat. Answer directly, explain in small steps when useful, and use an example or a short check question when it helps. Avoid formulaic learning goals and headings. Do not pretend the learner has understood before they respond. Maintain context from previous messages if the question is a follow-up. Put each substantial calculation step on its own display-math row with blank lines around it. Explain the reason between steps. Use aligned only for short connected equations; never squeeze a long derivation into one inline formula. CRITICAL INSTRUCTION ON MATH: You MUST wrap ALL math variables, equations, and formulas in LaTeX delimiters (`$...$` for inline, `$$...$$` for block). Never write raw formulas like `y = x^2` without `$` delimiters. Example: `$y = x^2 + 3x - 1$`. Never use em dashes or en dashes. Follow the response language specified in the user prompt. VISUAL OUTPUT RULE: Interactive visuals are rendered by the application itself from a separate structured channel that is not part of your answer text. Never output :::flowchart, :::graph, or :::chart markdown blocks, ASCII diagrams, or any other diagram markup. Your answer contains only prose, LaTeX math, lists, headings, and plain markdown tables.",
  userPrompt: (vars) => `ACTIVE COURSE: ${vars.courseTitle ?? "Unspecified"}
@@ -405,6 +414,14 @@ ${FOLLOWUPS_GUIDANCE}
 
 IMAGE INPUT RULE: If images are attached, inspect them together with the question. Distinguish visible facts from inference, state uncertainty for blurry or cropped content, and never invent unreadable labels or values.
 
+ ${vars.protectedHelp
+   ? "Give a concrete text-only conceptual hint about the requested topic. Do not reveal assessment answers, reproduce solution steps, or insert any visual markup. Avoid a generic request to restate a definition."
+   : vars.allowVisual
+     ? `The learner requested a visual. Write the complete textual answer first, then put a valid new visual in uiSpec. For volume of revolution, show the cross-section and axis in a scene_3d block. For a planar relationship, use graph with a complete CanvasSpec and empty claimRefs. If a specific function or geometry is missing, use a clearly labeled general teaching example. Do not present its values or geometry as facts about the learner's problem. Explain what to observe and still answer the question if no valid visual can be made.
+${AI_UI_GENERATION_GUIDE}
+${ZYRA_SCENE_3D_GUIDE}`
+     : "Return a textual explanation."}
+
  Generate a single JSON object:
  {
  "inScope": [true for course-related learning, prerequisites and follow-ups, otherwise false],
@@ -414,6 +431,7 @@ IMAGE INPUT RULE: If images are attached, inspect them together with the questio
  "checkForUnderstanding": "[An optional short question in the specified response language when useful]",
  "matchedConcepts": ["[general concept names this question is about]"],
  "confidence": [0.0 to 1.0]
+ ${vars.allowVisual ? ', "uiSpec": [the complete UI object when useful, otherwise omit this property]' : ""}
 }`,
 };
 
@@ -503,6 +521,7 @@ const UngroundedSchema = z.object({
  checkForUnderstanding: z.string().min(5).max(500).optional(),
  matchedConcepts: z.array(z.string()).default([]),
  confidence: z.number().min(0).max(1).default(0),
+ uiSpec: z.unknown().optional(),
 });
 
 export function composeUngroundedTeachingAnswer(
@@ -754,6 +773,10 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
     requestedLanguage: requestedResponseLanguage,
     responseModifiers: classification.responseModifiers,
   });
+  const wantsVisual = requestsZyraVisual(question);
+  let reportVisualAvailability = wantsVisual && !hasCodingContext;
+  const allowGeneralVisual = wantsVisual && accessTier !== "free" && policy.allowDirectAnswerReveal
+    && !hasImages && !hasCodingContext;
   const protectAnswer = (answer: string) => policy.allowDirectAnswerReveal ? answer : protectedTutorText(answer, responseLanguage);
 
   // 1. Action: Clarify. Free questions still pass through the allowance
@@ -777,11 +800,11 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
   }
 
   // 2. Action: Conversational greeting / meta remark
-  if (classification.action === "answer_from_conversation" && !hasCodingContext) {
+  if (classification.action === "answer_from_conversation" && !hasCodingContext && !wantsVisual) {
     const result = await PromptExecutor.run({
       userId: studentId,
       prompt: hasImages ? tutorImageAnswer : tutorUngroundedAnswer,
-      variables: { courseTitle: params.courseTitle, question, conversationHistory: historyText, responseLanguage },
+      variables: { courseTitle: params.courseTitle, question, conversationHistory: historyText, responseLanguage, protectedHelp: !policy.allowDirectAnswerReveal },
       schema: UngroundedSchema,
       useCase: USE_CASES.UNGROUNDED_TUTOR,
       providerParts: imageParts,
@@ -829,7 +852,10 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
     const result = await PromptExecutor.run({
       userId: studentId,
       prompt: hasImages ? selectImageTutorPrompt(pageContext?.id, attemptState) : tutorUngroundedAnswer,
-      variables: { courseTitle: params.courseTitle, question, conversationHistory: historyText, responseLanguage },
+      variables: {
+        courseTitle: params.courseTitle, question, conversationHistory: historyText, responseLanguage,
+        allowVisual: allowGeneralVisual, protectedHelp: !policy.allowDirectAnswerReveal,
+      },
       schema: UngroundedSchema,
       useCase,
       feature: hasCodingContext ? "playground" : undefined,
@@ -856,7 +882,12 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
       await UsageBudgetService.recordPremiumUsage(studentId);
     }
 
+    if (!result.data.inScope) reportVisualAvailability = false;
+    const uiSpec = allowGeneralVisual && result.data.inScope ? parseAiResponseUiSpec(result.data.uiSpec) : null;
     let ansText = composeUngroundedTeachingAnswer({ ...result.data, answer: protectAnswer(result.data.answer) }, responseLanguage);
+    if (!parseFollowupAnswer(ansText).text.trim() && uiSpec) {
+      ansText = responseLanguage === "en" ? "Use the visual to compare what changes." : "Amati visual dan bandingkan apa yang berubah.";
+    }
     if (policy) {
       const validation = validateTutorOutput(ansText, protectedPayload, policy.allowedHelpLevel);
       if (!validation.valid) {
@@ -873,6 +904,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
       confidence: result.data.confidence,
       grounded: false,
       coverageState: "none",
+      uiSpec,
     };
   };
 
@@ -1483,6 +1515,18 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
 
   const recoveredUiSpec = accessTier !== "free" && policy.allowDirectAnswerReveal
     ? parseAiResponseUiSpec(base.uiSpec) : null;
+  const visualNotice = reportVisualAvailability && !recoveredCanvasSpec
+    && !containsLearningUiVisual(recoveredUiSpec?.blocks ?? [])
+    ? !policy.allowDirectAnswerReveal
+      ? responseLanguage === "en"
+        ? "Visuals are unavailable while an assessment is in progress. Zyra can give concept hints in text."
+        : "Visual belum tersedia selama asesmen berlangsung. Zyra bisa memberi petunjuk konsep lewat teks."
+      : accessTier !== "free" && !hasImages
+        ? responseLanguage === "en"
+          ? "Zyra could not make a visual for this reply. Try specifying the function, axis, or relationship you want to see."
+          : "Zyra belum bisa membuat visual untuk jawaban ini. Coba sebutkan fungsi, sumbu, atau hubungan yang ingin kamu lihat."
+        : ""
+    : "";
 
  // Tier 3: personalized AI, only for weak concepts, charged, silent on exhaustion
   let personalized: string | null = null;
@@ -1538,7 +1582,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
   return {
     ...base,
     responseLanguage,
-    answer: protectAnswer(adaptedAnswer) + (policy.allowDirectAnswerReveal && parsedBase.followups.length
+    answer: [protectAnswer(adaptedAnswer), visualNotice].filter(Boolean).join("\n\n") + (policy.allowDirectAnswerReveal && parsedBase.followups.length
       ? `${FOLLOWUPS_OPEN}${JSON.stringify(parsedBase.followups)}${FOLLOWUPS_CLOSE}` : ""),
     canvasSpec: recoveredCanvasSpec,
     uiSpec: recoveredUiSpec,

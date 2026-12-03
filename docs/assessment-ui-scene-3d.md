@@ -8,7 +8,11 @@ The viewer opens in the authored starting view, which defaults to 3D, and paints
 
 In Phase 3, the always-on Three.js renderer loads lazily on the client and draws the 3D view with physically based rendering (PBR) in WebGL2. Article viewers and the Zyra sheet share one pooled WebGL2 context. A viewer falls back automatically to SVG if WebGL fails, the context is lost, or its lease passes to another viewer. Learners can also switch between WebGL and SVG.
 
+SVG stays visible until the renderer validates new GPU resources and draws a valid frame. An allocation or upload error discards the failed renderer resources; the WebGL action can rebuild them on the existing context. If a lazy module fails to load, the same action starts one fresh load attempt. A second failed attempt offers an explicit page reload. Using the SVG controls never reloads the page.
+
 The viewer docks parameter controls in a compact strip. The optional readout HUD opens inside the canvas and starts closed. Learners can expand it to see more readouts and toggle the legend and 3D labels independently.
+
+Toolbar icon controls keep a 36 px hit area, localized accessible names, and the shared tooltip. The toolbar wraps at narrow widths.
 
 The authored `Scene3dSpec` schema, MCP tools and scopes, and static print snapshot contract remain unchanged in Phase 3. Server rendering still uses SVG, and Diktat PDFs still print the static snapshot from the authored starting view.
 
@@ -16,7 +20,11 @@ The authored `Scene3dSpec` schema, MCP tools and scopes, and static print snapsh
 
 Sheet Zyra and Article Inline Zyra use validated `scene_3d` blocks in `uiSpec`. The `data-ui` stream and eligible conversation history carry the complete spec. Planar plots use CanvasSpec. The existing text-only Free policy and protected assessment scaffolds still apply.
 
+For an explicit visual request with no retrieved references, eligible study chats can generate a validated UI SDK visual from the learner's information or a clearly labeled teaching example. The response uses general knowledge and carries no course citations. When a visual is unavailable, Zyra gives a textual response and explains how to narrow the request.
+
 Tryout and Kuis Pembahasan render authored `explanationUi` alongside the separate Inline Zyra helper. The server loads the released question, answer key, explanation, and any submitted answer from the authorized review for each request. The selection and anchor identify the learner’s focus. The helper uses the same scene and CanvasSpec validation before applying each update. An incomplete or rejected update, including a patch with a missing anchor, leaves the last valid UI available.
+
+Explicit visual requests, including follow-ups, start with the internal `render_helper_ui` tool. A visual has to add something to the published explanation and the helper's existing display. A missing authored visual does not block generation. If the tool cannot make a valid new visual, Zyra keeps the explanation visible and gives a next step. This behavior stays within the learner's released review session.
 
 ## Spec fields
 

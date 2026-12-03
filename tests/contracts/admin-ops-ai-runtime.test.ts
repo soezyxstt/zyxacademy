@@ -715,6 +715,32 @@ describe("Admin Ops AI Runtime - CP3 Native Streaming Agent & Contracts", () => 
         recordModelSuccess(key.id, modelId);
       }
     });
+
+    it("passes named tool choice and text-only follow-up to the Gemini transport", async () => {
+      const { key, client, modelId } = getOpsAiModelKey();
+      const select = spyOn(geminiKeyPool, "getBestKey").mockReturnValue(key);
+      const generate = spyOn(client.models, "generateContentStream").mockImplementation(async function () {
+        return (async function* () {})();
+      });
+      try {
+        for (const [toolChoice, expected] of [
+          [{ type: "tool", toolName: "render_helper_ui" }, { mode: "ANY", allowedFunctionNames: ["render_helper_ui"] }],
+          [{ type: "none" }, { mode: "NONE" }],
+        ] as const) {
+          const stream = streamOpsAiModel({
+            modelId,
+            sdkOptions: { prompt: [], toolChoice },
+            messages: [{ role: "user", content: "Buat diagram." }],
+            tools: [{ name: "render_helper_ui" }],
+          });
+          await stream.next();
+          expect(generate.mock.calls.at(-1)?.[0].config?.toolConfig?.functionCallingConfig).toMatchObject(expected);
+        }
+      } finally {
+        generate.mockRestore();
+        select.mockRestore();
+      }
+    });
   });
 
   // ==========================================================================

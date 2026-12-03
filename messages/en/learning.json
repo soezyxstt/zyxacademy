@@ -848,6 +848,7 @@
     "svgMode": "SVG",
     "useWebgl": "Enable 3D WebGL",
     "useSvg": "Use SVG",
+    "reloadPage": "Reload page",
     "projectionPlane": "Projection plane",
     "zoomOut": "Zoom out",
     "zoomIn": "Zoom in",
