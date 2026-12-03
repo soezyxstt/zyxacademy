@@ -7,6 +7,7 @@
   --border: #c9dadd;
   --brand-primary: #167e99;
   --color-brand-secondary: #c46a17;
+  --color-status-success: #257553;
   --button: #0e5265;
   --button-text: #fff;
   --focus: #147994;
@@ -20,6 +21,7 @@
     --border: #43606a;
     --brand-primary: #69cce1;
     --color-brand-secondary: #edaa65;
+    --color-status-success: #79d5a7;
     --button: #77cfe1;
     --button-text: #102a32;
     --focus: #82def0;
@@ -27,6 +29,7 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 body {
   margin: 0;
   background: var(--surface);

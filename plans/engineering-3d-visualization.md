@@ -1,10 +1,12 @@
 # Engineering 3D visualization rollout
 
-Status: `OPEN / IN PROGRESS`. Proposed sequence. Implementation starts with phase 1.
+Status: `OPEN / IN PROGRESS`. Phase 1 is recorded. Phase 2 has software evidence and a pending hardware run.
 
 The learner goal is to see spatial relationships clearly while retaining the linked 2D view, math labels and worked values. The author goal is to change one existing figure through the current revision tools and see exactly what needs review. Measure these outcomes independently. Run one phase at a time and record its result before starting the next. A failed check stays in its phase.
 
 ## 1. Establish the baseline
+
+The seven SVG fixtures reproduce the old scene, disk, thermal and animated displays, both engineering lessons and the known depth failure. At (187, 154) and (285, 180) the SVG paints the farther of two opaque boxes in front. Use the wire's linked XY view for the right-hand-rule orientation. The 3D SVG retains the current camera convention. [Baseline results and initial identities](engineering-3d-visualization-baseline.md)
 
 Use local fixtures for an older scene, a disk or washer lesson, a thermal field, and an animated scene with labels. Add a pair of intersecting opaque solids as a depth test. Record which solid should be visible at two known points from a fixed camera. Capture the current SVG behavior, including any known occlusion error. Record the initial readouts, projection, static print output and snapshot identity for the existing scenes.
 
@@ -17,11 +19,34 @@ bun test tests/contracts/diktat-static-visual.test.ts
 bun run test:visual tests/visual/scene-3d-controls.spec.ts --workers=1
 ```
 
+Run the engineering assertions and regenerate initial projections, print HTML, snapshots and local editing timings from the repository root. Use Bun 1.4.5, the frozen repository dependencies and a Chromium browser. The recorded runs used Chrome 155. For system Chrome set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to its executable. Playwright can start Next locally using the project's development environment. For an already running local Next development server, set `PLAYWRIGHT_BASE_URL` to its loopback URL.
+
+```sh
+bun install --frozen-lockfile
+export PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/google-chrome
+bun run test:visual tests/visual/engineering-3d-baseline.spec.ts --workers=1
+bun scripts/engineering-3d-baseline.ts
+SKIP_ENV_VALIDATION=1 DATABASE_URL=postgresql://fixture:fixture@127.0.0.1:1/fixture \
+  bun scripts/engineering-3d-baseline.ts --authoring
+```
+
+The authoring command uses an in-memory question store and a loopback placeholder for adapter initialization. It records results and the linked local PDF in `artifacts/visual-quality/engineering-3d-baseline/`. The Playwright run captures the SVG and readout states under `artifacts/visual-quality/results/`. The four existing suites passed 27, 6, 12 and 4 checks respectively. The engineering Playwright suite passed all four checks.
+
 For the editing baseline, time a repeat edit to an existing scene in a local article draft and a question explanation fixture. Record time to a valid preview, patch count, retries and the units requiring review. Track review and PDF time separately. Record the browser, device and scene used for activation and orbit measurements, and agree on acceptable performance for those conditions before comparing renderers.
 
 **Pass when** the fixtures reproduce the current behavior, discrepancies have an expected result, and another contributor can repeat the rendering and editing measurements.
 
 ## 2. Prove Three.js depth rendering in one fixture
+
+Run the isolated fixture with the same Bun and browser from the repository root. It starts its own loopback server and writes `report.json` and screenshots to `artifacts/visual-quality/engineering-3d-prototype/`.
+
+```sh
+bun tests/visual/engineering-3d-prototype/run.ts
+```
+
+The default runner selects SwiftShader. For a candidate hardware run, use `PROTOTYPE_GL=default bun tests/visual/engineering-3d-prototype/run.ts` on a hardware-backed browser and check the reported WebGL renderer. The recorded tangerine VM runs used SwiftShader. They verified both corrected foreground probes, label tracking and recovery after forced initialization failure and context loss. The hardware requirement remains pending.
+
+The lab budgets agreed for this comparison are a 100 ms p95 for orbit and a 250 ms p95 for warm WebGL activation on the fixed two-box fixture at 1536 × 864. The p95 uses 20 samples per measured interaction. SVG starts visible and had a warm first input of 36.2 ms and orbit p95 of 39.4 ms. SwiftShader WebGL had orbit p95 of 33.5 ms and warm activation p95 of 142.2 ms. One cold activation took 99.1 ms. These measurements describe this VM and browser.
 
 Use the existing `three` dependency and the scene model's evaluated coordinates. Draw the intersecting solids in an isolated fixture. Use the same camera convention as the SVG projection and project a math label onto a known point. Exercise lazy activation and SVG recovery when WebGL2 initialization fails or its context is lost.
 

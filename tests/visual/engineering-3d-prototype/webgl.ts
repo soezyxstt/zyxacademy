@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Mark, SceneFrame } from "../../../lib/assessment-ui-sdk/scene-3d-geometry";
 import { dot, type Vec3 } from "../../../lib/assessment-ui-sdk/scene-3d-model";
-import { SCENE_HEIGHT, SCENE_WIDTH, type SceneCamera } from "../../../lib/assessment-ui-sdk/scene-3d-projection";
+import { SCENE_HEIGHT, SCENE_WIDTH, scenePaint, type SceneCamera } from "../../../lib/assessment-ui-sdk/scene-3d-projection";
 import { fitCamera } from "./camera";
 
 const colors = {
@@ -14,14 +14,9 @@ const colors = {
   warning: "#a47315",
 };
 
-function color(paint: Mark["paint"]) {
-  if (typeof paint === "string") return colors[paint];
-  const fraction = paint.temperature;
-  return new THREE.Color("#2275b5").lerp(new THREE.Color("#b52a2d"), fraction);
-}
-
 export function activateScene(canvas: HTMLCanvasElement, context: WebGL2RenderingContext) {
   const renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true });
+  renderer.setPixelRatio(2);
   renderer.setSize(SCENE_WIDTH, SCENE_HEIGHT, false);
   renderer.setClearColor("#eff5f5", 0);
 
@@ -37,6 +32,15 @@ export function activateScene(canvas: HTMLCanvasElement, context: WebGL2Renderin
       child.material.dispose();
       contents.remove(child);
     }
+  }
+
+  const tokens = getComputedStyle(document.documentElement);
+  function color(paint: Mark["paint"]) {
+    if (typeof paint !== "string") {
+      return new THREE.Color("#2275b5").lerp(new THREE.Color("#b52a2d"), paint.temperature);
+    }
+    const key = scenePaint(paint).slice(4, -1);
+    return tokens.getPropertyValue(key).trim() || colors[paint];
   }
 
   function mesh(geometry: THREE.BufferGeometry, mark: Exclude<Mark, { kind: "text" }>) {
@@ -97,8 +101,8 @@ export function activateScene(canvas: HTMLCanvasElement, context: WebGL2Renderin
           const a = vector(mark.points[i - 1]), b = vector(mark.points[i]);
           if (a.distanceToSquared(b) > 1e-10) path.add(new THREE.LineCurve3(a, b));
         }
+        if (!path.curves.length) continue;
         const length = path.getLength();
-        if (length <= 0) continue;
         const radius = (mark.width ?? 1.5) * 0.008;
         mesh(new THREE.TubeGeometry(path, path.curves.length, radius, 5, false), mark);
         if (mark.arrow) {

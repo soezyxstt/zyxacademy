@@ -7,23 +7,30 @@ import { buildPublicArticleReadModel } from "@/lib/articles/structured-read-mode
 import { buildRevisionArtifact, type RevisionPatchOperation, type ValidRevisionProductBundle } from "@/lib/authoring/revision-artifact";
 import type { ModularAssessmentStore, StoredQuizQuestion } from "@/lib/authoring/modular-assessment-mcp";
 import { buildSceneFrame, effectiveScenePlane, type SceneView } from "@/lib/assessment-ui-sdk/scene-3d-geometry";
-import { defaultSceneParameters, resolveScene } from "@/lib/assessment-ui-sdk/scene-3d-model";
+import { defaultSceneParameters, resolveScene, type Vec3 } from "@/lib/assessment-ui-sdk/scene-3d-model";
 import { DEFAULT_SCENE_CAMERA, projectScene } from "@/lib/assessment-ui-sdk/scene-3d-projection";
 import { scene3dSpecSchema, type Scene3dSpec } from "@/lib/assessment-ui-sdk/scene-3d-schema";
 import { buildDiskPartition, getDiskTeachingInitialSlice } from "@/lib/assessment-ui-sdk/revolution-disk-teaching";
-import { compileProductDiktatHtml } from "@/lib/bundle/product-diktat-pdf";
+import { buildSelfContainedKatexCss, compileProductDiktatHtml } from "@/lib/bundle/product-diktat-pdf";
 import { inspectDiktatPrintReadiness } from "@/lib/materials/diktat-print-readiness";
 import { renderDiktatStaticVisual } from "@/lib/materials/diktat-static-visual";
 import { buildDiktatVisualSnapshot } from "@/lib/materials/diktat-visual-snapshot";
 import { renderLearningUiStatic } from "@/lib/materials/learning-ui-static";
 import { limitChapterUpgrade, limitScene } from "../tests/fixtures/authoring/chapter-article-upgrade";
-import { engineeringDepthProbes } from "../tests/fixtures/engineering-3d-depth";
+import { engineeringDepthProbes, engineeringDepthScene } from "../tests/fixtures/engineering-3d-depth";
 import { engineeringBaselineScenes, laminarPipeScene, straightWireScene } from "../tests/fixtures/engineering-3d-scenes";
 import { buildLocalVerificationFixture } from "./authoring/local-verification-fixture";
 
 const output = "artifacts/visual-quality/engineering-3d-baseline";
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 const elapsed = (start: number) => Number((performance.now() - start).toFixed(2));
+const katexCss = buildSelfContainedKatexCss();
+
+function previewDocument(html: string, title: string) {
+  return `<!doctype html><html lang="id"><meta charset="utf-8"><title>${title}</title>
+  <style>${katexCss}body{max-width:48rem;margin:1.5rem auto;padding:0 1rem;font:1rem/1.5 system-ui}
+  td,th{padding:.1em .5em;text-align:left}</style><body>${html}</body></html>`;
+}
 
 function inspectScene(input: Scene3dSpec, overrides: Record<string, number> = {}, timeOverride?: number) {
   const spec = scene3dSpecSchema.parse(input);
@@ -78,6 +85,39 @@ function checkEngineeringScenes() {
   }
 }
 
+function checkDepthRays() {
+  const { yaw, pitch } = DEFAULT_SCENE_CAMERA;
+  const horizontal: Vec3 = [Math.cos(yaw), 0, -Math.sin(yaw)];
+  const vertical: Vec3 = [-Math.sin(yaw) * Math.sin(pitch), Math.cos(pitch), -Math.cos(yaw) * Math.sin(pitch)];
+  const forward: Vec3 = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
+  const boxes = inspectScene(engineeringDepthScene).model.boxes;
+  // Centered boxes span 6 units, and the current projector fits x/y to 36%/35% half-extents.
+  const focalDepth = 6 * 5;
+  const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const corners = boxes.flatMap(({ size }) => Array.from({ length: 8 }, (_, i) =>
+    size.map((length, axis) => (i & (1 << axis) ? 1 : -1) * length / 2) as Vec3));
+  const halfSpan = (axis: Vec3, minimum: number) => Math.max(minimum,
+    ...corners.map(corner => Math.abs(dot(axis, corner)) / (1 + dot(forward, corner) / focalDepth)));
+  const scale = Math.min(520 * 0.36 / halfSpan(horizontal, 1.5), 330 * 0.35 / halfSpan(vertical, 1));
+  const eye = forward.map(unit => -focalDepth * unit);
+  for (const probe of engineeringDepthProbes) {
+    const direction = forward.map((unit, axis) => unit + horizontal[axis] * (probe.x - 260) / (scale * focalDepth)
+      - vertical[axis] * (probe.y - 165) / (scale * focalDepth));
+    const depths = boxes.map(({ size }) => {
+      const spans = size.map((length, axis) => {
+        const near = (-length / 2 - eye[axis]) / direction[axis];
+        const far = (length / 2 - eye[axis]) / direction[axis];
+        return [Math.min(near, far), Math.max(near, far)];
+      });
+      const entry = Math.max(...spans.map(span => span[0]));
+      assert(entry > 0 && entry < Math.min(...spans.map(span => span[1])));
+      return entry;
+    });
+    depths.forEach((depth, index) => assert(Math.abs(depth - probe.depths[index]) < 0.0006));
+    assert.equal(boxes[depths.indexOf(Math.min(...depths))].color, probe.expected);
+  }
+}
+
 function onlyProduct<T extends "article" | "diktat">(bundle: ValidRevisionProductBundle, type: T) {
   const product = bundle.products.find(item => item.productType === type);
   assert(product?.productType === type);
@@ -89,15 +129,15 @@ async function authoringMeasurements() {
   const setupStart = performance.now();
   const seed = buildLocalVerificationFixture().bundle;
   const revision = (original: ValidRevisionProductBundle, operations: RevisionPatchOperation[]) =>
-    buildRevisionArtifact({ kind: "product", original, bundleId: "engineering-local-baseline", operations });
+    buildRevisionArtifact({ kind: "product", original, bundleId: "engineering-local-baseline", operations, incrementVersions: true });
   const upgraded = revision(seed, limitChapterUpgrade(onlyProduct(seed, "article"), onlyProduct(seed, "diktat"))).bundle as ValidRevisionProductBundle;
   const article = onlyProduct(upgraded, "article");
-  // Seed the existing fixture's guided scene with an editable drive value before timing a second edit.
+  // Preserve the guided investigation's two fixed points and add a separate editable point.
   const originalScene: Scene3dSpec = {
-    summary: "Sudut pandang ruang memperlihatkan perpindahan sepanjang sumbu z.",
-    parameters: [{ id: "rise", label: "Perpindahan vertikal", unit: "m", min: 0, max: 4, step: 1, defaultValue: 2 }],
-    vectors: [{ from: [0, 0, 0], to: [0, 0, "rise"], label: "$\\Delta z$" }],
-    readouts: [{ label: "Perpindahan vertikal", expression: "rise", unit: "m" }],
+    summary: "Titik uji $P$ mengikuti hubungan yang sama dengan dua titik tetap, yaitu $y=2x+1$.",
+    parameters: [{ id: "probe", label: "Masukan titik uji", min: 5, max: 8, step: 1, defaultValue: 5 }],
+    points: [{ position: [3, 7, 0] }, { position: [4, 9, 0] }, { position: ["probe", "2*probe+1", 0], label: "$P$" }],
+    readouts: [{ label: "Keluaran titik uji", expression: "2*probe+1" }],
   };
   const forArticle = (spec: Scene3dSpec) => ({
     ...limitScene,
@@ -117,20 +157,23 @@ async function authoringMeasurements() {
     const page = await browser.newPage();
     const assertPreview = async (html: string, expected: [string, string]) => {
       assert(!html.includes("katex-error"));
-      await page.setContent(html);
-      const visible = await page.locator("tr").allTextContents();
-      assert(visible.some(row => row.includes(expected[0]) && row.includes(expected[1])));
+      await page.setContent(previewDocument(html, "Visual revisi"));
+      await page.evaluate(() => document.fonts.ready);
+      const visible = await page.locator("tr").evaluateAll(rows =>
+        rows.map(row => [...row.querySelectorAll("td")].map(cell => cell.textContent?.trim())));
+      assert(visible.some(([label, value]) => label === expected[0] && value === expected[1]));
       assert(await page.locator("svg[role=img]").count() > 0);
     };
 
     const original = setup.bundle as ValidRevisionProductBundle;
     // Warm the same renderer and page separately from the timed editing operation.
     const warmupStart = performance.now();
-    await assertPreview(renderDiktatStaticVisual(forArticle(originalScene)), ["Perpindahan vertikal", "2"]);
+    await assertPreview(renderDiktatStaticVisual(forArticle(originalScene)), ["Keluaran titik uji", "11"]);
     const warmupMs = elapsed(warmupStart);
     const articleStart = performance.now();
-    const revisedScene = { ...originalScene, parameters: originalScene.parameters!.map(p => ({ ...p, defaultValue: 3 })) };
+    const revisedScene = { ...originalScene, parameters: originalScene.parameters!.map(p => ({ ...p, defaultValue: 6 })) };
     const articleResult = revision(original, [edit(revisedScene)]);
+    assert(articleResult.bytes.length > 0);
     const bundle = articleResult.bundle as ValidRevisionProductBundle;
     const changed = onlyProduct(bundle, "article");
     const sections = changed.sections.map(section => ({ ...section, sectionKind: section.kind }));
@@ -139,7 +182,7 @@ async function authoringMeasurements() {
     const preview = projected.sections.flatMap(section => section.blocks).flatMap(block => block.visuals ?? [])
       .find(visual => visual.id === limitScene.id);
     assert(preview?.kind === "learning_ui");
-    await assertPreview(renderDiktatStaticVisual(preview), ["Perpindahan vertikal", "3"]);
+    await assertPreview(renderDiktatStaticVisual(preview), ["Keluaran titik uji", "13"]);
     const articlePreviewMs = elapsed(articleStart);
     await page.screenshot({ path: join(output, "article-preview.png") });
 
@@ -217,6 +260,7 @@ async function authoringMeasurements() {
 }
 
 checkEngineeringScenes();
+checkDepthRays();
 await mkdir(output, { recursive: true });
 const scenes = await Promise.all(engineeringBaselineScenes.map(async ({ id, scene, visual }) => {
   const { model: _model, ...geometry } = inspectScene(scene);
@@ -226,7 +270,7 @@ const scenes = await Promise.all(engineeringBaselineScenes.map(async ({ id, scen
   const snapshot = buildDiktatVisualSnapshot(visual);
   assert.equal(snapshot.rendererVersion, "zyx-learning-ui-static-v4");
   const filename = `${id}-print.html`;
-  await writeFile(join(output, filename), `<!doctype html><html lang="id"><meta charset="utf-8"><title>${id}</title><body>${print}</body></html>`);
+  await writeFile(join(output, filename), previewDocument(print, id));
   return { id, ...geometry, print: { filename, sha256: digest(print) }, snapshot };
 }));
 const baseline = { camera: DEFAULT_SCENE_CAMERA, depthProbes: engineeringDepthProbes, scenes };

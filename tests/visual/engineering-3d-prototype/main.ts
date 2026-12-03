@@ -94,7 +94,7 @@ function draw(updateGeometry = false) {
   byId("camera-help").hidden = flat;
   byId("sample-value").textContent = lesson.control ? `${sample} ${lesson.control.unit}` : "";
   slider.setAttribute("aria-valuetext", byId("sample-value").textContent ?? "");
-  byId("reading").textContent = lesson.readout?.(sample, reversed) ?? "";
+  byId("reading").textContent = lesson.readout?.(sample, reversed, flat) ?? "";
   reverse.setAttribute("aria-pressed", String(reversed));
 }
 
@@ -123,6 +123,7 @@ function selectLesson() {
   });
   byId("title").textContent = lesson.title;
   byId("description").textContent = lesson.description;
+  byId("figure-annotation").textContent = lesson.annotation;
   const formula = byId("formula");
   formula.hidden = !lesson.formula;
   if (lesson.formula) katex.render(lesson.formula, formula, { throwOnError: false });
@@ -141,9 +142,13 @@ function selectLesson() {
   const source = byId("source");
   source.hidden = !lesson.source;
   if (lesson.source) {
-    const link = source.querySelector("a")!;
-    link.href = lesson.source.url;
-    link.textContent = lesson.source.label;
+    source.textContent = lesson.source.label;
+    if (lesson.source.url) {
+      const link = document.createElement("a");
+      link.href = lesson.source.url;
+      link.textContent = lesson.source.label;
+      source.replaceChildren(link);
+    }
   }
   draw(true);
 }
@@ -201,14 +206,17 @@ stage.addEventListener("keydown", event => {
   event.preventDefault();
   rotate(...rotations[event.key]);
 });
-let pointer: number | null = null;
+let pointer: { id: number; x: number; y: number } | null = null;
 stage.addEventListener("pointerdown", event => {
   if (flat || !event.isPrimary || event.button !== 0) return;
-  pointer = event.pointerId;
-  stage.setPointerCapture(pointer);
+  pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  stage.setPointerCapture(pointer.id);
 });
 stage.addEventListener("pointermove", event => {
-  if (pointer === event.pointerId) rotate(event.movementX * 0.007, event.movementY * 0.007);
+  if (pointer?.id !== event.pointerId) return;
+  rotate((event.clientX - pointer.x) * 0.007, (event.clientY - pointer.y) * 0.007);
+  pointer.x = event.clientX;
+  pointer.y = event.clientY;
 });
 stage.addEventListener("lostpointercapture", () => { pointer = null; });
 window.addEventListener("hashchange", selectLesson);

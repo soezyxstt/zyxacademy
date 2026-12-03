@@ -1,8 +1,11 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { engineeringDepthProbes } from "../fixtures/engineering-3d-depth";
 
+const sceneById = (page: Page, id: string) =>
+  page.locator(`#fixture-${id} [data-assessment-scene-3d]`);
+
 async function readouts(scene: Locator) {
-  return scene.locator("dl dd").allTextContents();
+  return (await scene.locator("dl dd").allTextContents()).map(value => Number.parseFloat(value.replace(",", ".")));
 }
 
 test("records SVG depth and linked engineering readouts", async ({ page }, testInfo) => {
@@ -13,41 +16,45 @@ test("records SVG depth and linked engineering readouts", async ({ page }, testI
   expect(response?.ok()).toBe(true);
   await page.evaluate(() => document.fonts.ready);
 
-  const depth = page.locator("#depth [data-assessment-scene-3d]");
+  const depth = sceneById(page, "depth");
   const svg = depth.getByRole("img", { name: /Visual 3D/ });
   await expect(svg).toHaveAttribute("viewBox", "0 0 520 330");
-  const visible = await svg.locator("polygon").evaluateAll((faces: SVGPolygonElement[], probes) =>
-    probes.map(({ x, y }) => faces.findLast(face => face.isPointInFill(new DOMPoint(x, y)))?.getAttribute("stroke")),
+  const visible = await svg.locator("polygon").evaluateAll((faces, probes) =>
+    probes.map(({ x, y }) => faces.findLast(face =>
+      face instanceof SVGPolygonElement && face.isPointInFill(new DOMPoint(x, y)))?.getAttribute("stroke")),
   engineeringDepthProbes.map(({ x, y }) => ({ x, y })));
-  expect(visible).toEqual(["var(--color-brand-secondary)", "var(--brand-primary)"]);
-  await svg.screenshot({ path: testInfo.outputPath("svg-depth.png") });
+  const colors = { primary: "var(--brand-primary)", secondary: "var(--color-brand-secondary)" };
+  expect(visible).toEqual(engineeringDepthProbes.map(probe => colors[probe.svg]));
+  const capture = (element: Locator, name: string) =>
+    element.screenshot({ path: testInfo.outputPath(name), style: "nextjs-portal { display: none; }" });
+  await capture(svg, "svg-depth.png");
 
-  const pipe = page.locator("#laminar-pipe [data-assessment-scene-3d]");
-  expect((await readouts(pipe)).map(value => Number.parseFloat(value))).toEqual([4, 3, 0, 2]);
+  const pipe = sceneById(page, "laminar-pipe");
+  await expect.poll(() => readouts(pipe)).toEqual([4, 3, 0, 2]);
   await pipe.getByText("2D", { exact: true }).click();
   await expect(pipe).toHaveAttribute("data-scene-view", "2d");
   await pipe.getByRole("slider", { name: /Laju di pusat/ }).press("ArrowRight");
-  expect((await readouts(pipe)).map(value => Number.parseFloat(value.replace(",", ".")))).toEqual([4.5, 3.375, 0, 2.25]);
+  await expect.poll(() => readouts(pipe)).toEqual([4.5, 3.375, 0, 2.25]);
   await pipe.getByText("3D", { exact: true }).click();
   await expect(pipe).toHaveAttribute("data-scene-view", "3d");
   await expect(pipe.getByRole("slider", { name: /Laju di pusat/ })).toHaveValue("4.5");
 
-  const wire = page.locator("#straight-wire [data-assessment-scene-3d]");
-  expect((await readouts(wire)).map(value => Number.parseFloat(value))).toEqual([30, 15]);
+  const wire = sceneById(page, "straight-wire");
+  await expect.poll(() => readouts(wire)).toEqual([30, 15]);
   await wire.getByText("2D", { exact: true }).click();
   await expect(wire).toHaveAttribute("data-scene-view", "2d");
   await wire.getByRole("slider", { name: /Arus bertanda/ }).press("ArrowRight");
-  await expect.poll(async () => (await readouts(wire)).map(value => Number.parseFloat(value))).toEqual([40, 20]);
+  await expect.poll(() => readouts(wire)).toEqual([40, 20]);
 
-  await page.locator("#laminar-pipe").screenshot({ path: testInfo.outputPath("laminar-pipe.png") });
-  await page.locator("#straight-wire").screenshot({ path: testInfo.outputPath("straight-wire.png") });
+  await capture(pipe, "laminar-pipe.png");
+  await capture(wire, "straight-wire.png");
 });
 
 test("samples first and repeated SVG orbit frames", async ({ page }, testInfo) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const response = await page.goto("/visual-fixtures/engineering-3d");
   expect(response?.ok()).toBe(true);
-  const scene = page.locator("#depth [data-assessment-scene-3d]");
+  const scene = sceneById(page, "depth");
   const svg = scene.getByRole("img", { name: /Visual 3D/ });
   const reset = scene.getByRole("button", { name: "Atur ulang sudut pandang 3D" });
   await expect(svg).toBeVisible();
