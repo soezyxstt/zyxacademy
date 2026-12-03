@@ -27,6 +27,7 @@ type DebugApp = {
   orbitBy(yaw: number, pitch?: number): void;
   triggerContextLoss(lost: boolean): void;
   getStats(): ReturnType<CampusRendererLease["getStats"]> | undefined;
+  getCameraState(): ReturnType<CampusRendererLease["getCameraState"]>;
   getMode(): CampusRenderMode;
 };
 
@@ -314,7 +315,7 @@ function withRendererPreference<T>(useWebGL: boolean, action: () => T): T {
 function LabWorkspace({ lab, compare, theme, useWebGL, changeRenderer, attachDebug }: {
   lab: CampusLab; compare: boolean; theme: CampusTheme; useWebGL: boolean;
   changeRenderer: (next: CampusRenderMode) => void;
-  attachDebug: (actions: Pick<DebugApp, "setState" | "orbitBy" | "getMode" | "getStats">) => void;
+  attachDebug: (actions: Pick<DebugApp, "setState" | "orbitBy" | "getMode" | "getStats" | "getCameraState">) => void;
 }) {
   const [state, setState] = useState(() => ({ ...lab.defaults }));
   const [phaseRad, setPhaseRad] = useState(0);
@@ -436,6 +437,7 @@ function LabWorkspace({ lab, compare, theme, useWebGL, changeRenderer, attachDeb
     attachDebug({
       setState: update, orbitBy,
       getStats: () => lease.current?.getStats(),
+      getCameraState: () => lease.current?.getCameraState(),
       getMode: () => lease.current?.getMode() ?? "svg",
     });
   });
@@ -514,7 +516,7 @@ function App() {
   const [theme, setTheme] = useState<CampusTheme>(() => prefersDark.matches ? "dark" : "light");
   const [compare, setCompare] = useState(new URLSearchParams(window.location.search).get("compare") === "1");
   const [useWebGL, setUseWebGL] = useState(!initialSvg);
-  const debug = useRef<Pick<DebugApp, "setState" | "orbitBy" | "getMode" | "getStats"> | null>(null);
+  const debug = useRef<Pick<DebugApp, "setState" | "orbitBy" | "getMode" | "getStats" | "getCameraState"> | null>(null);
 
   function selectLab(id: string) {
     const selected = campusLabs.find(entry => entry.id === id);
@@ -540,6 +542,7 @@ function App() {
       orbitBy: (yaw, pitch) => flushSync(() => debug.current?.orbitBy(yaw, pitch)),
       getMode: () => debug.current?.getMode() ?? "svg",
       getStats: () => debug.current?.getStats(),
+      getCameraState: () => debug.current?.getCameraState(),
       triggerContextLoss: lost => window.__CAMPUS_3D_SIMULATE_CONTEXT_LOSS__?.(lost),
     };
     return () => { delete window.__CAMPUS_APP__; };

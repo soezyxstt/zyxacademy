@@ -162,11 +162,16 @@ async function verifyComparisonCamera(page: Page, id: string) {
   await reset.click();
   await nextPaint(page);
   assert.equal(await projection(), home, `${id} reset restores the SVG pose after dragging`);
+  const beforePan = await page.evaluate(() => window.__CAMPUS_APP__!.getCameraState());
+  assert.ok(beforePan, `${id} reports camera state before right-drag`);
   await page.mouse.move(x, y);
   await page.mouse.down({ button: "right" });
   await page.mouse.move(x + 48, y + 28, { steps: 4 });
   await page.mouse.up({ button: "right" });
   await nextPaint(page);
+  const afterPan = await page.evaluate(() => window.__CAMPUS_APP__!.getCameraState());
+  assert.deepEqual(afterPan?.target, beforePan.target, `${id} right-drag pan keeps camera target locked in comparison mode`);
+  assert.deepEqual(afterPan?.position, beforePan.position, `${id} right-drag pan keeps camera position locked in comparison mode`);
   assert.equal(await projection(), home, `${id} right-drag pan stays locked during side-by-side comparison`);
   await page.mouse.move(x, y);
   await page.mouse.wheel(0, -180);
