@@ -9,7 +9,7 @@ for (const [placement, section] of [["stacked Diktat", "#diktat-web"], ["disk te
     expect((await page.goto("/visual-fixtures/learning-ui"))?.ok()).toBe(true);
     const scene = page.locator(`${section} [data-assessment-scene-3d]`);
     const svg = scene.getByRole("img", { name: /Visual 3D/ });
-    const reset = scene.getByRole("button", { name: "Reset sudut pandang 3D" });
+    const reset = scene.getByRole("button", { name: "Atur ulang sudut pandang 3D" });
     const zoomIn = scene.getByRole("button", { name: "Perbesar visual 3D" });
     const zoomOut = scene.getByRole("button", { name: "Perkecil visual 3D" });
     await expect(svg).toBeVisible();
@@ -40,7 +40,7 @@ for (const [placement, section] of [["stacked Diktat", "#diktat-web"], ["disk te
     // Reproduce the collision independently of font metrics and caption wrapping.
     const overlapping = await math.evaluate((glyph: HTMLElement) => {
       const button = glyph.closest("[data-assessment-scene-3d]")!
-        .querySelector('button[aria-label="Reset sudut pandang 3D"]')!;
+        .querySelector('button[aria-label="Atur ulang sudut pandang 3D"]')!;
       const target = button.getBoundingClientRect();
       const x = target.x + target.width / 2;
       const y = target.y + target.height / 2;

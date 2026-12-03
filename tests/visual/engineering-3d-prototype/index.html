@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Engineering 3D laboratory</title>
+  <link rel="stylesheet" href="/katex/katex.min.css">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/main.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="site-name" href="#depth">Engineering 3D laboratory</a>
+    <nav aria-label="Figures">
+      <a href="#depth">Depth test</a>
+      <a href="#pipe">Pipe flow</a>
+      <a href="#wire">Wire field</a>
+    </nav>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="title">
+      <h1 id="title"></h1>
+      <p id="description"></p>
+      <div id="formula" class="formula" hidden></div>
+    </section>
+    <section class="experiment" aria-labelledby="title">
+      <div class="viewer">
+        <div class="toolbar">
+          <div class="toolbar-group">
+            <button id="activate" type="button">Enable WebGL</button>
+            <button id="view" type="button" aria-pressed="false" hidden></button>
+          </div>
+          <span id="status" role="status"></span>
+        </div>
+        <div id="stage" class="stage" tabindex="0" role="img" aria-describedby="description camera-help">
+          <div id="graphic" class="layer"></div>
+          <div id="labels" class="layer labels"></div>
+        </div>
+        <div class="camera">
+          <span id="camera-help">Drag or use arrow keys to orbit.</span>
+          <div class="toolbar-group">
+            <button id="orbit" type="button">Orbit right</button>
+            <button id="reset" type="button">Reset view</button>
+          </div>
+        </div>
+      </div>
+      <div class="values" hidden id="values">
+        <div class="measurement">
+          <output id="reading" for="sample"></output>
+          <label for="sample"><span id="control-label"></span><span id="sample-value"></span></label>
+          <input id="sample" type="range">
+        </div>
+        <button id="reverse" type="button" aria-pressed="false" hidden>Reverse current</button>
+      </div>
+    </section>
+    <p class="source" id="source" hidden><a></a></p>
+  </main>
+</body>
+</html>
