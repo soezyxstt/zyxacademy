@@ -88,10 +88,11 @@ export function activateScene(canvas: HTMLCanvasElement, context: WebGL2Renderin
       0, 0, 0, 1,
     );
     camera.matrixWorld.copy(camera.matrixWorldInverse).invert();
+    return Math.min(1, distance / 15);
   }
 
   function draw(frame: SceneFrame, state: SceneCamera, updateGeometry: boolean) {
-    place(frame, state);
+    const strokeScale = place(frame, state);
     if (updateGeometry) {
       clear();
       const vector = (coordinates: Vec3) => new THREE.Vector3(...coordinates);
@@ -122,12 +123,12 @@ export function activateScene(canvas: HTMLCanvasElement, context: WebGL2Renderin
         }
         if (!path.curves.length) continue;
         const length = path.getLength();
-        const radius = (mark.width ?? 1.5) * 0.008;
+        const radius = (mark.width ?? 1.5) * 0.008 * strokeScale;
         mesh(new THREE.TubeGeometry(path, path.curves.length, radius, 5, false), mark);
         if (mark.arrow) {
           const end = path.getPoint(1);
           const direction = end.clone().sub(path.getPoint(Math.max(0, 1 - 0.07 / length))).normalize();
-          const height = Math.min(0.16, length * 0.55);
+          const height = Math.min(0.16 * strokeScale, length * 0.55);
           const head = mesh(new THREE.ConeGeometry(radius * 2.6, height, 12), mark);
           head.position.copy(end).addScaledVector(direction, -height / 2);
           head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);

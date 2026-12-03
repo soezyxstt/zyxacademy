@@ -106,9 +106,16 @@ const coordinates = (sample: FluidSample) =>
 
 export const fluidsLab: AdvancedLab = {
   id: "fluids",
+  locale: "id",
   title: "Ke mana partikel keluar?",
-  prompt: "Pada model kinematik tak termampatkan ini, sumbu regangan berputar dan kecepatan ke atas berubah menurut posisi. Lepaskan partikel dari P pada kedua fase. Geser waktu dan putar gambar untuk menemukan titik tembus lintasan biru. Jejak berhenti pada tembus pertama. Kolektor hijau berada di kuadran x < 0 dan y < 0 pada z = 0,80 m. Bandingkan dengan garis jingga, yang memakai medan tetap pada saat pelepasan.",
+  prompt: "Pada model tak termampatkan, laju ke atas berubah menurut posisi saat sumbu regangan berputar. Kamu melepas partikel dari P pada kedua fase. Coba geser waktu dan putar gambar untuk menemukan titik tembus biru. Kolektor hijau ada di x < 0 dan y < 0 pada z = 0,80 m. Kamu bisa membandingkannya dengan garis jingga, hasil medan yang dibekukan saat pelepasan. Jejak biru berhenti saat menembus.",
   camera: { yaw: 0.72, pitch: -0.59, zoom: 1.04 },
+  model: "Medan kecepatan mengikuti sumbu yang berputar terhadap z sebesar 0,90 rad/s. Dalam koordinat yang ikut berputar, laju relatifnya (0,28 z′, 0, 0,40 + 0,28 x′) m/s. Partikel mengikuti medan yang diberikan ini. Model mengabaikan dinding, difusi, dan dinamika tekanan.",
+  legend: [
+    { label: "Lintasan partikel", color: "var(--brand-primary)" },
+    { label: "Garis medan beku", color: "var(--color-brand-secondary)" },
+    { label: "Kolektor", color: "var(--color-status-success)" },
+  ],
   source: {
     label: "MIT Unified Engineering, Fluid Kinematics",
     url: "https://web.mit.edu/16.unified/www/FALL/fluids/Lectures/f08.pdf",
@@ -133,13 +140,13 @@ export const fluidsLab: AdvancedLab = {
     ];
   },
   challenge: {
-    question: "Untuk pencuplikan dalam 5 s dari P, fase mana yang membawa partikel ke kolektor hijau dan kapan partikel pertama kali menembus bidang?",
+    question: "Fase mana yang kamu pilih agar partikel dari P mencapai kolektor dalam 5 s? Kapan partikel pertama kali menembus bidang?",
     choices: [
       { id: "phase-a-pathline", label: "Fase 0 s, sekitar 2,74 s setelah pelepasan." },
       { id: "phase-b-frozen", label: "Fase 1,5 s, sekitar 2,89 s setelah pelepasan." },
       { id: "phase-b-pathline", label: "Fase 1,5 s, sekitar 4,56 s setelah pelepasan." },
     ],
     correct: "phase-b-pathline",
-    explanation: "Pada fase 0 s, lintasan menembus bidang di x = −0,19 m dan y = +0,60 m setelah 2,74 s. Fase 1,5 s memberi x = −0,47 m dan y = −0,25 m setelah 4,56 s, sehingga partikel masuk kolektor. Garis jingga untuk fase 1,5 s memotong bidang di y = +0,72 m. Garis itu membekukan arah medan pada saat pelepasan. Lintasan partikel mengikuti medan yang terus berubah. Medan ini diberikan sebagai model kinematik tak termampatkan, tanpa dinding, difusi, atau penyelesaian tekanan.",
+    explanation: "Fase 0 s menembus di (−0,19, +0,60) m setelah 2,74 s. Fase 1,5 s menembus di (−0,47, −0,25) m setelah 4,56 s dan masuk kolektor. Garis jingga untuk fase 1,5 s memotong bidang di y = +0,72 m. Saat kamu menggambar garis jingga, medan ditahan pada fase pelepasan. Pada lintasan partikel, medan ikut berubah seiring waktu.",
   },
 };

@@ -47,5 +47,9 @@ export function fitCamera(frame: SceneFrame, camera: SceneCamera) {
     halfHeight = Math.max(halfHeight, (Math.abs(y) + mark.radius) / w);
   }
   const scale = zoom * Math.min(SCENE_WIDTH * 0.36 / halfWidth, SCENE_HEIGHT * 0.35 / halfHeight);
-  return { center, right, up, forward, distance, scale };
+  const project = (point: Vec3) => {
+    const { x, y, w } = projectToCamera(point);
+    return { x: SCENE_WIDTH / 2 + x * scale / w, y: SCENE_HEIGHT / 2 - y * scale / w };
+  };
+  return { center, right, up, forward, distance, scale, project };
 }

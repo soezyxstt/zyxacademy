@@ -19,7 +19,7 @@ const fontPattern = /url\(fonts\/([\w.-]+\.woff2)\)/g;
 const fonts = new Set(Array.from(mathStyles.matchAll(fontPattern), match => match[1]));
 const encoded = new Map(await Promise.all([...fonts].map(async file => [
   file, (await readFile(join(katex, "fonts", file))).toString("base64"),
-])));
+] as const)));
 const embeddedMathStyles = mathStyles
   .replace(/,url\(fonts\/[\w.-]+\.(?:woff|ttf)\) format\("[^"]+"\)/g, "")
   .replace(fontPattern, (_, file: string) => `url(data:font/woff2;base64,${encoded.get(file)})`);

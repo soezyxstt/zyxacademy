@@ -4,6 +4,8 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium, type Page } from "playwright-core";
 import { labs } from "./labs";
+import { verifyFluidTask } from "./fluids-browser";
+import { verifyVibrationTask } from "./vibration-browser";
 
 const evidence = resolve(import.meta.dir, "../../../artifacts/visual-quality/engineering-advanced");
 const file = pathToFileURL(resolve(process.argv[2] ?? `${evidence}/engineering-advanced.html`)).href;
@@ -67,7 +69,7 @@ try {
   await capture(page, "03-em-flux-port-b");
   await page.getByLabel("Detector port").selectOption("0");
   await page.getByLabel("Vectors on the slice").selectOption("1");
-  await page.locator('#labels [data-text="\\\\mathbf E"]').waitFor();
+  await page.locator('#labels [data-text="E"]').waitFor();
   const before = await page.locator("#labels").innerHTML();
   await page.locator("#stage").press("ArrowRight");
   await page.locator("#stage").press("ArrowUp");
@@ -93,6 +95,47 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 1536);
     cases.push(lab.id);
   }
+
+  await verifyFluidTask(page, name => capture(page, name));
+  await selectLab(page, "vibration");
+  await verifyVibrationTask(page, name => capture(page, name));
+
+  await selectLab(page, "heat");
+  await page.locator('main[data-lab="heat"]').waitFor();
+  await slide(page, "time", 30);
+  await slide(page, "slice", 25);
+  await page.getByText("49.43 °C", { exact: true }).waitFor();
+  await capture(page, "heat-original-probe-b");
+  await slide(page, "slice", 75);
+  await page.getByText("44.63 °C", { exact: true }).waitFor();
+  await page.getByLabel("Conductivity").selectOption("1");
+  await page.getByText("42.59 °C", { exact: true }).waitFor();
+  await capture(page, "heat-swapped-probe-a");
+  await slide(page, "slice", 25);
+  await page.getByText("33.01 °C", { exact: true }).waitFor();
+  await page.getByRole("radio", { name: "B in the original, A after the swap", exact: true }).check();
+  await page.getByRole("button", { name: "Check answer" }).click();
+  await page.locator("#feedback strong").getByText("Correct", { exact: true }).waitFor();
+
+  await selectLab(page, "vortex");
+  await page.locator('main[data-lab="vortex"]').waitFor();
+  await page.getByLabel("Layers").selectOption("2");
+  await slide(page, "time", 0);
+  await slide(page, "slice", 2);
+  const stretching = (probe: string) => page.locator(".readout").filter({
+    has: page.getByText(`Probe ${probe} · ω·Sω`, { exact: true }),
+  });
+  await stretching("A").getByText("-0.088", { exact: true }).waitFor();
+  await slide(page, "slice", 6);
+  await stretching("B").getByText("+0.088", { exact: true }).waitFor();
+  await slide(page, "time", 1);
+  await stretching("B").getByText("+0.120", { exact: true }).waitFor();
+  await slide(page, "slice", 2);
+  await stretching("A").getByText("+0.103", { exact: true }).waitFor();
+  await capture(page, "vortex-probe-a-time-1");
+  await page.getByRole("radio", { name: "B only, then both", exact: true }).check();
+  await page.getByRole("button", { name: "Check answer" }).click();
+  await page.locator("#feedback strong").getByText("Correct", { exact: true }).waitFor();
 
   await page.locator("#geometry canvas").evaluate(canvas => {
     const gl = (canvas as HTMLCanvasElement).getContext("webgl2")!;
@@ -137,7 +180,7 @@ try {
   assert.deepEqual(warnings, []);
   assert.deepEqual(outgoing, []);
   const report = { file, browser: browser.version(), backend, cases, offline: true, pageErrors: warnings, httpRequests: outgoing,
-    checks: ["EM detector flux values", "E and B display", "yaw and pitch", "one shared active canvas", "380 and 1536 px", "WebGL context loss and retry", "WebGL initialization failure"] };
+    checks: ["EM detector flux values", "fluid collector task", "vibration actuator and mode task", "heat probe ordering", "vortex stretching signs", "E and B display", "yaw and pitch", "one shared active canvas", "380 and 1536 px", "WebGL context loss and retry", "WebGL initialization failure"] };
   await Bun.write(`${evidence}/report.json`, JSON.stringify(report, null, 2) + "\n");
   console.log(report);
 } finally {

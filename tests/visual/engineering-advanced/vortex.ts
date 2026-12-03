@@ -150,7 +150,7 @@ export const vortexCase: AdvancedLab = {
   prompt: "Orbit to locate probes A and B, which have the same x and y but different heights. Move the XY slice through each probe at t = 0 and t = 1. Compare the local stretching signs while the kinetic energy of the entire box falls.",
   model: "Unforced incompressible flow in a periodic cube of side 2π. A 16³ Fourier grid with fourth-order time stepping follows the early evolution at Re = 20 through t = 4. All quantities are nondimensional. The slice shows ω·Sω, the local enstrophy production from strain, with in-plane velocity arrows.",
   legend: [
-    { label: "Vorticity surface |ω| = 0.60", color: "#167e99" },
+    { label: "Vorticity surface |ω| = 0.60", color: "var(--brand-primary)" },
     { label: "Compression (−0.16)", color: "#2275b5" },
     { label: "Zero", color: "#f4d8a0" },
     { label: "Stretching (+0.16)", color: "#b52a2d" },

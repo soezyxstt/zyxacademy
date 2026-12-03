@@ -98,6 +98,7 @@ button:not(:disabled):hover, select:hover { border-color: var(--focus); }
 .layer { position: absolute; inset: 0; }
 #geometry > * { display: block; width: 100%; height: 100%; }
 #labels { pointer-events: none; }
+.leaders { display: block; width: 100%; height: 100%; stroke-opacity: 0.62; stroke-width: 0.85; }
 .scene-label {
   position: absolute;
   transform: translate(-50%, -58%);

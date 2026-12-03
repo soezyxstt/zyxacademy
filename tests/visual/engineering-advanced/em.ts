@@ -115,11 +115,11 @@ function emFrame(values: Values): SceneFrame {
     ...vector(point, mul(detectorNormal, 0.42), "warning", String.raw`\hat n`));
 
   if (values.overlay === 1) {
-    marks.push(...vector(point, mul(electric, 0.30), "primary", String.raw`\mathbf E`, 3.1),
-      ...vector(point, mul(magnetic, 0.30), "secondary", String.raw`c\mathbf B`, 3.1));
+    marks.push(...vector(point, mul(electric, 0.30), "primary", "E", 3.1),
+      ...vector(point, mul(magnetic, 0.30), "secondary", "cB", 3.1));
   } else {
-    marks.push(...vector(point, mul(flux, 0.32 / fluxScale), "success", String.raw`\mathbf S`, 3.1),
-      ...vector(point, mul(mean, 0.32 / fluxScale), "error", String.raw`\langle\mathbf S\rangle`, 3.1));
+    marks.push(...vector(point, mul(flux, 0.32 / fluxScale), "success", "S", 3.1),
+      ...vector(point, mul(mean, 0.32 / fluxScale), "error", String.raw`\bar S`, 3.1));
   }
 
   const axes: Vec3 = [-0.63, -0.62, -0.61];
@@ -128,8 +128,8 @@ function emFrame(values: Values): SceneFrame {
     ...vector(axes, [0, 0, 0.31], "muted", "z", 1.4));
 
   const incident: Vec3 = [0.04, -0.30, -0.60];
-  marks.push(...vector(incident, mul(kA, 0.37), "primary", String.raw`\hat k_1`, 1.7),
-    ...vector(incident, mul(kB, 0.37), "secondary", String.raw`\hat k_2`, 1.7));
+  marks.push(...vector(incident, mul(kA, 0.37), "primary", "k_1", 1.7),
+    ...vector(incident, mul(kB, 0.37), "secondary", "k_2", 1.7));
 
   return { marks, fit: [[-0.64, -0.64, -0.64], [0.64, 0.64, 0.64]], axes: ["x", "y", "z"], verticalAxis: "z" };
 }

@@ -2,6 +2,7 @@ import katex from "katex";
 import type { Mark, SceneFrame } from "../../../lib/assessment-ui-sdk/scene-3d-geometry";
 import { clamp, type Vec3 } from "../../../lib/assessment-ui-sdk/scene-3d-model";
 import { projectScene, SCENE_HEIGHT, SCENE_WIDTH, scenePaint, shadeScenePaint, type SceneCamera } from "../../../lib/assessment-ui-sdk/scene-3d-projection";
+import { fitCamera } from "../engineering-3d-prototype/camera";
 import { initialValues, type AdvancedLab, type Control, type Values } from "./contract";
 import { labs } from "./labs";
 
@@ -71,7 +72,26 @@ function draw(updateGeometry = true) {
     geometry.innerHTML = `<svg aria-hidden="true" viewBox="0 0 ${SCENE_WIDTH} ${SCENE_HEIGHT}">${svgDrawing(projected.drawing)}</svg>`;
   }
 
+  const anchorPositions = new Map(frame.marks.flatMap(mark => mark.kind === "text" ? [[mark.label, mark.position] as const] : []));
+  const camera = fitCamera(frame, state.camera);
+  const leaders = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  leaders.setAttribute("viewBox", `0 0 ${SCENE_WIDTH} ${SCENE_HEIGHT}`);
+  leaders.setAttribute("aria-hidden", "true");
+  leaders.classList.add("leaders");
   const overlays = projected.labels.map(label => {
+    const anchor = anchorPositions.get(label.label);
+    if (anchor) {
+      const point = camera.project(anchor);
+      if (Math.hypot(label.x - point.x, label.y - point.y) > 14) {
+        const leader = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        leader.setAttribute("x1", String(point.x));
+        leader.setAttribute("y1", String(point.y));
+        leader.setAttribute("x2", String(label.x));
+        leader.setAttribute("y2", String(label.y));
+        leader.setAttribute("stroke", scenePaint(label.paint));
+        leaders.append(leader);
+      }
+    }
     const marker = create("span");
     marker.className = "scene-label";
     marker.style.left = `${100 * label.x / SCENE_WIDTH}%`;
@@ -82,7 +102,7 @@ function draw(updateGeometry = true) {
     else marker.textContent = label.label;
     return marker;
   });
-  labels.replaceChildren(...overlays);
+  labels.replaceChildren(leaders, ...overlays);
   stage.dataset.renderer = renderer ? "webgl" : "svg";
   status.textContent = loading ? "Starting WebGL…" : message;
   activate.disabled = loading || Boolean(renderer);
