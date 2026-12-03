@@ -58,6 +58,12 @@ describe("PromptExecutor Contract Tests", () => {
     expect(JSON.parse(repairJsonString(rawMalformedJson))).toEqual({ formula: String.raw`$a \neq b$` });
   });
 
+  it("preserves newlines before single-letter variables like i when repairing trailing commas", () => {
+    const rawMalformedJson = '{"code":"print(1)\\ni = 2",}';
+
+    expect(JSON.parse(repairJsonString(rawMalformedJson))).toEqual({ code: "print(1)\ni = 2" });
+  });
+
   it("characterization: validates schema version in prompt executor fixtures", () => {
     const fixture = loadAiFixture("source-coverage.json");
     expect(fixture.schemaVersion).toBe("1.0");

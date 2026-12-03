@@ -40,10 +40,10 @@ export function preprocessMarkdown(text: string): string {
 const LATEX_COMMANDS_WITH_CONTROL_ESCAPE = new Set([
   "bar", "begin", "beta", "bigr", "biggr", "binom", "boldsymbol", "boxed", "bullet",
   "fallingdotseq", "fbox", "fcolorbox", "flat", "forall", "frac", "frown",
-  "nabla", "natural", "ncong", "ne", "neg", "neq", "ngeq", "ngtr", "ni",
+  "nabla", "natural", "ncong", "neg", "neq", "ngeq", "ngtr",
   "nLeftarrow", "nleftarrow", "nLeftrightarrow", "nleftrightarrow", "nleq", "nless",
   "nmid", "not", "notin", "nparallel", "nprec", "nRightarrow", "nrightarrow",
-  "nsim", "nsubseteq", "nsucc", "nsupseteq", "nu", "nvdash", "nvDash", "nVdash", "nVDash",
+  "nsim", "nsubseteq", "nsucc", "nsupseteq", "nvdash", "nvDash", "nVdash", "nVDash",
   "rangle", "rbrace", "rceil", "rVert", "rfloor", "rho", "right", "rightarrow", "rvert",
   "tag", "tan", "tanh", "tbinom", "text", "textbf", "textit", "textrm", "texttt", "tfrac",
   "therefore", "theta", "tilde", "times", "to", "top", "triangle", "triangleq",
