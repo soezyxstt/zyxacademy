@@ -34,8 +34,22 @@ export type QuizQuestion = {
   sourceReferenceId?: string | null;
 };
 
-function normalizePromptWhitespace(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
+function normalizePromptMarkdown(text: string): string {
+  return text
+    .replace(/^[ \t]*(?:>[ \t]*)+/gm, "")
+    .replace(/^[ \t]*#{1,6}[ \t]+/gm, "")
+    .replace(/(`+)([^`\r\n]+)\1/g, "$2")
+    .replace(/(\*{1,3})(?=\S)([^\r\n]*?\S)\1/g, "$2")
+    .replace(/(?<![\p{L}\p{N}])(_{1,3})(?=\S)([^\r\n]*?\S)\1(?![\p{L}\p{N}])/gu, "$2")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function visiblePromptMarkdown(text: string): string {
+  return text
+    .replace(/^[ \t]*\[[^\]\r\n]+\]:[ \t]+\S[^\r\n]*$/gm, " ")
+    .replace(/!\[[^\]]*\](?:\([^)\r\n]*\)|\[[^\]\r\n]*\])?/g, " ")
+    .replace(/<img\b(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi, " ");
 }
 
 function hasPromptMarkdown(block: AssessmentUiBlock, matchesStem: (content: unknown) => boolean): boolean {
@@ -91,9 +105,9 @@ function hasJsonRenderPromptMarkdown(spec: Spec, matchesStem: (content: unknown)
 }
 
 export function resolveQuizPromptContent(prompt: string, promptUi: unknown) {
-  const stem = normalizePromptWhitespace(prompt);
+  const stem = normalizePromptMarkdown(prompt);
   const matchesStem = (content: unknown) =>
-    typeof content === "string" && normalizePromptWhitespace(content.replace(/!\[[^\]]*\]\([^)]*\)/g, " ")).includes(stem);
+    typeof content === "string" && normalizePromptMarkdown(visiblePromptMarkdown(content)).includes(stem);
 
   const jsonRender = parseJsonRenderSpec(promptUi);
   if (jsonRender) {

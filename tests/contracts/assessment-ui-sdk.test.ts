@@ -544,4 +544,19 @@ describe("@json-render catalog, bridge, and @ui-sdk/react renderer contract", ()
     );
     expect(html).toBe("");
   });
+
+  test("renders repeating JSON Render children from the spec's initial state", () => {
+    const spec = {
+      root: "root",
+      elements: {
+        root: { type: "Stack", props: {}, children: ["point"], repeat: { statePath: "/points", key: "id" } },
+        point: { type: "Markdown", props: { content: { $item: "label" } }, children: [] },
+      },
+      state: { points: [{ id: "a", label: "First sample point" }, { id: "b", label: "Second sample point" }] },
+    };
+
+    const html = renderWithMessages(React.createElement(AssessmentUiRenderer, { spec }));
+    expect(html).toContain("First sample point");
+    expect(html).toContain("Second sample point");
+  });
 });

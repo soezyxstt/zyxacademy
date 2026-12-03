@@ -196,6 +196,7 @@ export function QuizQuestionBody({
           {markdown !== null && <MarkdownRenderer content={markdown} />}
           {spec && (
             <AssessmentUiRenderer
+              key={q.id}
               spec={spec}
               fallbackMarkdown={markdown === null ? q.prompt : undefined}
               courseId={visualCourseId}

@@ -203,7 +203,7 @@ export function AssessmentUiRenderer({
         className={cn("min-w-0", className)}
       >
         <AssessmentRenderContext.Provider value={{ isCompact: false, renderBlockAfter }}>
-          <JSONUIProvider registry={assessmentJsonRenderRegistry}>
+          <JSONUIProvider registry={assessmentJsonRenderRegistry} initialState={jsonRenderSpec.state}>
             <Renderer spec={jsonRenderSpec} registry={assessmentJsonRenderRegistry} />
           </JSONUIProvider>
         </AssessmentRenderContext.Provider>

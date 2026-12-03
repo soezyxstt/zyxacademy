@@ -159,16 +159,7 @@ export function serializeStudentQuizAttemptList(
 }
 
 const PROTECTED_ASSESSMENT_KEYS = new Set([
-  "answer",
-  "answers",
-  "correct",
-  "correctindices",
-  "correctindex",
-  "iscorrect",
-  "gradedcorrect",
   "gamificationprovenance",
-  "distractormap",
-  "correctstableoptionids",
   "evidencemapping",
   "evidencemappings",
   "holdoutcontent",
@@ -180,8 +171,10 @@ function normalizedAssessmentKey(key: string): string {
 
 function isProtectedAssessmentKey(key: string): boolean {
   const normalized = normalizedAssessmentKey(key);
+  // Legacy 3D scenes use resolution for the number of interpolation steps.
+  if (normalized === "resolution") return false;
   return PROTECTED_ASSESSMENT_KEYS.has(normalized)
-    || /^(?:answerkey|correctanswer|expectedanswer|acceptableanswer|solution|explanation|rubric|grading)/.test(normalized);
+    || /correct|answer|solution|explanation|rubric|grading|distractor/.test(normalized);
 }
 
 export function findAssessmentLeakKeys(value: unknown, path = "root"): string[] {
@@ -212,7 +205,20 @@ function redactPromptRecord(record: Record<string, unknown>): Record<string, unk
 }
 
 const visualRecordSchema = z.record(z.string(), z.unknown());
-const actionBindingsSchema = z.record(z.string(), z.union([ActionBindingSchema, z.array(ActionBindingSchema)]));
+
+// Validate library fields with their own Zod instance before using the parsed value.
+function jsonRenderField<T>(parse: (input: unknown) => { success: true; data: T } | { success: false }) {
+  return z.unknown().transform((input, ctx) => {
+    const result = parse(input);
+    if (result.success) return result.data;
+    ctx.addIssue({ code: "custom", message: "Invalid JSON Render field" });
+    return z.NEVER;
+  });
+}
+
+const actionBindingSchema = jsonRenderField((input) => ActionBindingSchema.safeParse(input));
+const actionBindingsSchema = z.record(z.string(), z.union([actionBindingSchema, z.array(actionBindingSchema)]));
+const visibilitySchema = jsonRenderField((input) => VisibilityConditionSchema.safeParse(input));
 const jsonRenderPromptSchema = z.object({
   root: z.string(),
   elements: z.record(z.string(), z.object({
@@ -220,7 +226,7 @@ const jsonRenderPromptSchema = z.object({
     props: visualRecordSchema,
     children: z.array(z.string()).optional(),
     slots: z.record(z.string(), z.array(z.string())).optional(),
-    visible: VisibilityConditionSchema.optional(),
+    visible: visibilitySchema.optional(),
     on: actionBindingsSchema.optional(),
     watch: actionBindingsSchema.optional(),
     repeat: z.object({
@@ -229,7 +235,7 @@ const jsonRenderPromptSchema = z.object({
     }).optional(),
   })),
   state: visualRecordSchema.optional(),
-});
+}) satisfies z.ZodType<Spec>;
 
 /** Copy student-visible prompt data before it enters a snapshot or leaves the server. */
 export function sanitizeQuizPromptUi(input: unknown): AssessmentUiSpec | Spec | null {
@@ -255,7 +261,8 @@ export function sanitizeQuizPromptUi(input: unknown): AssessmentUiSpec | Spec | 
       elements,
       ...(jsonRender.state === undefined ? {} : { state: redactPromptValue(jsonRender.state) }),
     });
-    return result.success && Object.hasOwn(result.data.elements, result.data.root) ? result.data : null;
+    if (!result.success || !Object.hasOwn(result.data.elements, result.data.root)) return null;
+    return parseJsonRenderSpec(result.data);
   }
 
   const spec = parseAssessmentUiSpec(redactPromptValue(input));

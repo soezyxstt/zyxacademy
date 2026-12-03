@@ -19,11 +19,15 @@ const protectedVisualFields = {
   Correct_Answers: ["private correct answers"],
   acceptableAnswers: ["private acceptable answers"],
   expectedAnswer: "private expected answer",
+  sampleAnswer: "private sample answer",
+  model_answer: "private model answer",
   rubric: "private rubric",
   solution: "private solution",
   explanation: "private explanation",
+  explanationText: "private stored explanation",
   correct_indices: [42],
   isCorrect: true,
+  distractorDetails: { option: "B" },
   grading_rubric: { answer: "private grading rubric" },
   explanation_ui: { content: "private explanation UI" },
   answers: ["private answers"],
@@ -160,10 +164,11 @@ describe("student bilingual QA regressions", () => {
   });
 
   test("redacts answer fields inside graph, interactive visual and 3D blocks", () => {
+    const graphSeries = { label: "Velocity", dataKey: "velocity" };
     const visuals = [
-      { formula: "y = 2*x" },
+      { formula: "y = 2*x", series: [graphSeries] },
       { chartType: "line", xKey: "time", yKey: "velocity", data: [[0, 0], [1, 2]] },
-      { title: "Axes", objects: [{ id: "origin", type: "point", position: [0, 0, 0] }] },
+      { title: "Axes", resolution: 16, objects: [{ id: "origin", type: "point", position: [0, 0, 0] }] },
     ];
     const safeSpecs = visuals.map((visual) => ({ ...visual, metadata: [{ label: "Velocity" }] }));
     const expected: AssessmentUiSpec = {
@@ -181,6 +186,7 @@ describe("student bilingual QA regressions", () => {
         ignoredMetadata: "private unknown block field",
         spec: {
           ...safeSpecs[index],
+          ...(index === 0 ? { series: [{ ...graphSeries, correctOptions: ["B"] }] } : {}),
           metadata: [{ label: "Velocity", ...protectedVisualFields, grading_metadata: { correctIndex: 0 } }],
         },
       })),
@@ -213,12 +219,12 @@ describe("student bilingual QA regressions", () => {
           type: "Graph",
           props: {
             ...protectedVisualFields,
-            spec: { ...graphSpec, series: [{ label: "Velocity", ...protectedVisualFields }] },
+            spec: { ...graphSpec, series: [{ label: "Velocity", correctOptions: ["B"], ...protectedVisualFields }] },
           },
           children: [],
         },
       },
-      state: { points: [{ id: "point", velocity: 2, ...protectedVisualFields }] },
+      state: { correctOption: "B", points: [{ id: "point", velocity: 2, ...protectedVisualFields }] },
       topLevelMetadata: "private unknown root field",
     };
 
@@ -237,6 +243,20 @@ describe("student bilingual QA regressions", () => {
     }
   });
 
+  test("preserves JSON Render visibility and valid action bindings after redaction", () => {
+    const root = {
+      type: "Callout",
+      props: { tone: "tip", content: "Check the slope." },
+      visible: { $state: "/expanded", eq: true },
+      on: { press: [{ action: "set", params: { path: "/expanded", value: false } }] },
+      watch: { "/expanded": { action: "report" } },
+    };
+    const spec = { root: "root", elements: { root }, state: { expanded: true } };
+
+    expect(sanitizeQuizPromptUi(spec)).toEqual(spec);
+    expect(sanitizeQuizPromptUi({ ...spec, elements: { root: { ...root, on: { press: false } } } })).toBeNull();
+  });
+
   test("keeps the Markdown stem alongside a visual-only prompt", () => {
     const spec: AssessmentUiSpec = {
       version: 1,
@@ -252,8 +272,14 @@ describe("student bilingual QA regressions", () => {
   test.each([
     ["image-only Markdown", "![Velocity plot](plot.png)", "Determine the acceleration."],
     ["image alt text matching the stem", "![Determine the acceleration.](plot.png)", "Determine the acceleration."],
+    ["reference image alt text matching the stem", "![Determine the acceleration.][plot]\n\n[plot]: plot.png", "Determine the acceleration."],
+    ["shortcut image reference", "![Determine the acceleration.]\n\n[Determine the acceleration.]: plot.png", "Determine the acceleration."],
+    ["reference definition containing the stem", '[plot]: plot.png "Determine the acceleration."', "Determine the acceleration."],
+    ["HTML image alt text matching the stem", '<img src="plot.png" alt="x > 0. Determine the acceleration.">', "Determine the acceleration."],
     ["Markdown caption", "Plot of velocity vs time", "Determine the acceleration."],
     ["matching Markdown", "Determine the acceleration.", null],
+    ["bold Markdown", "Determine the **acceleration**.", null],
+    ["formatted blockquote", "> ### _Determine_ __the__ `acceleration`.", null],
     ["embedded stem", "![Velocity plot](plot.png)\n\nDetermine the\nacceleration.", null],
   ])("resolves the question stem with %s in either format", (_label, content, markdown) => {
     const prompt = "Determine the acceleration.";
@@ -274,6 +300,14 @@ describe("student bilingual QA regressions", () => {
     };
     expect(resolveQuizPromptContent(prompt, spec)).toEqual({ markdown, spec });
     expect(resolveQuizPromptContent(prompt, jsonRender)).toEqual({ markdown, spec: jsonRender });
+  });
+
+  test("compares a formatted question stem with plain structured Markdown", () => {
+    const spec: AssessmentUiSpec = {
+      version: 1,
+      blocks: [{ id: "stem", type: "markdown", content: "Determine the acceleration." }],
+    };
+    expect(resolveQuizPromptContent("## Determine the *acceleration*.", spec)).toEqual({ markdown: null, spec });
   });
 
   test("keeps the stem beside callouts in either format", () => {
