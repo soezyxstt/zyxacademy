@@ -2,6 +2,7 @@ import { safeLearningUiSpecSchema } from "@/lib/assessment-ui-sdk/validated-spec
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { CanvasSpecSchema } from "@/lib/zyra/canvas";
+import { containsMarkdownVisual } from "@/lib/ai-ui/schema";
 
 export const ZYRA_CACHE_SCHEMA_VERSION = "zyra-cache-scaffold-v1" as const;
 export const ZYRA_CACHE_POLICY_VERSION = "zyra-cache-policy-v1" as const;
@@ -94,6 +95,21 @@ export type SharedScaffold = z.infer<typeof sharedScaffoldSchema>;
 
 const forbiddenKeyPattern = /^(?:user|student|learner|profile|mastery|history|session|attempt|answer|selected|chat|offset|token|secret|auth|api[_-]?key)(?:id|name|email|score|level|value|history|profile|answer|option|index)?$/i;
 const forbiddenValuePattern = /\b(?:student|learner|user)[_-]?(?:id|name|email)\b|\bmastery(?:[_ -](?:score|level|value))?\b|\b(?:chat|session|attempt)[_-]?(?:history|id)?\b|\b(?:correct|selected)[_-]?(?:answer|option|index)\b/i;
+const generatedVisualKey = /^(?:uiSpec|canvasSpec|visualSpec)$/i;
+const personalDetail = /\b(?:my (?:name|e-?mail|phone|address|birthday|school|student (?:number|id))|i live (?:at|in)|(?:nama|e-?mail|alamat|tanggal lahir|nomor (?:hp|telepon)|nim) (?:saya|aku)|(?:namaku|alamatku|nimku)|(?:saya|aku) tinggal di)\b|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/iu;
+
+export function hasPersonalCacheText(text: string): boolean {
+  return personalDetail.test(text.normalize("NFKC"));
+}
+
+/** Generated visual slots have no trusted source for their labels, captions, or data. */
+export function hasUnshareableResponseContent(value: unknown): boolean {
+  if (typeof value === "string") return hasPersonalCacheText(value) || containsMarkdownVisual(value);
+  if (!value || typeof value !== "object") return false;
+  return Object.entries(value).some(([key, child]) => (
+    (child != null && generatedVisualKey.test(key)) || hasUnshareableResponseContent(child)
+  ));
+}
 
 function stableSerialize(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
@@ -212,6 +228,7 @@ export function validateSharedScaffold(value: unknown): SharedScaffold {
 }
 
 export function assertProfileFreeSharedPayload(value: unknown): void {
+  if (hasUnshareableResponseContent(value)) throw new Error("Shared scaffolds require profile-free text without generated visuals");
   const visit = (current: unknown, path: string): void => {
     if (Array.isArray(current)) {
       current.forEach((item, index) => visit(item, `${path}[${index}]`));

@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, mock } from "bun:test";
 import {
   assertProfileFreeSharedPayload,
   buildSharedScaffoldMetadata,
   buildSharedScaffoldHash,
   validateSharedScaffold,
 } from "@/lib/ai/cache/contracts";
+import { ZyraRemoteCache } from "@/lib/ai/cache/remote-client";
+import { ControlPlaneClient } from "@/lib/ai/control-plane-client";
 
 const identity = {
   courseId: "mat-i",
@@ -61,5 +63,23 @@ describe("Plan 006 profile-free shared scaffold", () => {
       ...scaffold(),
       assessmentAnswer: "B",
     })).toThrow();
+  });
+
+  it("does not send a shared KV write with a learner name in a nested chart caption", async () => {
+    const value = validateSharedScaffold(scaffold());
+    const key = value.cacheMetadata.cacheKey;
+    const fetchImpl = mock(async () => Response.json({ status: "stored", cacheKey: key, kvWrites: 1 }));
+    const client = new ControlPlaneClient({ baseUrl: "https://cache.example.test", token: "test-token", fetchImpl });
+    const cache = new ZyraRemoteCache(client);
+    await expect(cache.put(key, {
+      ...value,
+      uiSpec: { version: 1, blocks: [{ type: "collapsible", title: "Data", blocks: [{
+        type: "interactive_visual", kind: "chart", caption: "Pengukuran Nara Wijaya",
+        spec: { chartType: "bar", data: [["Uji awal", 2]], summary: "Hasil pengukuran" },
+      }] }] },
+    }, 600)).rejects.toThrow("profile-free text");
+    expect(fetchImpl).not.toHaveBeenCalled();
+    await cache.put(key, value, 600);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });

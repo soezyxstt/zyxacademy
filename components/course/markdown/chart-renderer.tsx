@@ -179,16 +179,21 @@ export function ChartRenderer({
   title,
   caption,
   density,
+  height = 300,
+  className,
 }: {
   data: any;
   title?: string;
   caption?: string;
   density?: MarkdownDensity;
+  height?: number;
+  className?: string;
 }) {
   const isCompact = density === "compact";
   const chartType = data.chartType;
   const xLabel = data.xLabel;
   const yLabel = data.yLabel;
+  const yAxisLabel = yLabel ? { value: yLabel, angle: -90, position: "insideLeft", textAnchor: "middle" } as const : undefined;
 
   const formattedData = (data.data || []).map((point: any) => {
     if (chartType === "box") {
@@ -227,7 +232,7 @@ export function ChartRenderer({
             <XAxis dataKey="x" interval={0} height={xLabel ? 68 : 52}
               tick={({ x, y, payload }) => <BarCategoryTick x={x} y={y} payload={payload} count={formattedData.length} />}
               label={xLabel ? { value: xLabel, position: "insideBottom" } : undefined} />
-            <YAxis label={yLabel ? { value: yLabel, angle: -90, position: "insideLeft" } : undefined} />
+            <YAxis label={yAxisLabel} />
             <Tooltip contentStyle={{ backgroundColor: "var(--color-card)", borderColor: "var(--color-border)", borderRadius: "12px" }} />
             <Bar dataKey="y" fill="var(--color-brand-primary)" radius={[4, 4, 0, 0]} />
           </BarChart>
@@ -265,7 +270,7 @@ export function ChartRenderer({
             </defs>
             <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" />
             <XAxis dataKey="x" label={xLabel ? { value: xLabel, position: "insideBottom", offset: -5 } : undefined} />
-            <YAxis label={yLabel ? { value: yLabel, angle: -90, position: "insideLeft" } : undefined} />
+            <YAxis label={yAxisLabel} />
             <Tooltip contentStyle={{ backgroundColor: "var(--color-card)", borderColor: "var(--color-border)", borderRadius: "12px" }} />
             <Area type="monotone" dataKey="y" stroke="var(--color-brand-primary)" fillOpacity={1} fill="url(#colorArea)" strokeWidth={2} />
           </AreaChart>
@@ -276,7 +281,7 @@ export function ChartRenderer({
           <LineChart data={formattedData}>
             <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" />
             <XAxis dataKey="x" label={xLabel ? { value: xLabel, position: "insideBottom", offset: -5 } : undefined} />
-            <YAxis label={yLabel ? { value: yLabel, angle: -90, position: "insideLeft" } : undefined} />
+            <YAxis label={yAxisLabel} />
             <Tooltip contentStyle={{ backgroundColor: "var(--color-card)", borderColor: "var(--color-border)", borderRadius: "12px" }} />
             <Line type="monotone" dataKey="y" stroke="var(--color-brand-primary)" strokeWidth={2} dot={{ r: 4 }} activeDot={{ r: 6 }} />
           </LineChart>
@@ -286,7 +291,7 @@ export function ChartRenderer({
 
   if (chartType === "box") {
     return (
-      <div className={cn("border border-border bg-card shadow-xs text-center", isCompact ? "my-3 p-3.5 rounded-lg" : "my-6 p-5 rounded-xl")}>
+      <div className={cn("border border-border bg-card shadow-xs text-center", isCompact ? "my-3 p-3.5 rounded-lg" : "my-6 p-5 rounded-xl", className)}>
         {title && <h4 className={cn("font-heading text-body-base font-bold text-foreground", isCompact ? "mb-2" : "mb-4")}>{renderRichText(title)}</h4>}
         <BoxPlotChart data={formattedData} xLabel={xLabel} yLabel={yLabel} />
         {caption && <p className={cn("text-body-sm text-muted-foreground italic", isCompact ? "mt-2" : "mt-3")}>{renderRichText(caption)}</p>}
@@ -295,11 +300,11 @@ export function ChartRenderer({
   }
 
   return (
-    <div className={cn("border border-border bg-card shadow-xs text-center", isCompact ? "my-3 p-3.5 rounded-lg" : "my-6 p-5 rounded-xl")}>
+    <div className={cn("border border-border bg-card shadow-xs text-center", isCompact ? "my-3 p-3.5 rounded-lg" : "my-6 p-5 rounded-xl", className)}>
       {title && <h4 className={cn("font-heading text-body-base font-bold text-foreground", isCompact ? "mb-2" : "mb-4")}>{renderRichText(title)}</h4>}
       <div className="min-w-0 overflow-x-auto">
         <div style={chartType === "bar" && formattedData.length > 3 ? { minWidth: 72 + formattedData.length * 58 } : undefined}>
-          <ResponsiveContainer width="100%" height={300} minWidth={0}>
+          <ResponsiveContainer width="100%" height={height} minWidth={0}>
             {renderChart()}
           </ResponsiveContainer>
         </div>

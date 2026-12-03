@@ -84,7 +84,7 @@ docs/
 | [coding-foundation.md](coding-foundation.md) | Feature Contract | `ACTIVE` | Article Python, Playground execution and grading, deterministic contextual help, isolated AI snippets, code proposals with explicit Apply, owned replay and typed retry recovery. The revised inline web interaction section is `OPEN / IN PROGRESS` until staging rollout and live verification. |
 | [discussions.md](discussions.md) | Feature Contract | `ACTIVE` | Bilingual scoped Q&A discussions, compact composer, immutable retries, mention handles, full-text search, single-dispatch `@Zyra` AI cooldowns, and course launcher visibility. |
 | [gamification.md](gamification.md) | Feature Contract | `ACTIVE` | Student-only ranks, XP/LP ledgers, achievements, animated frames, 6 Zyra chat skins, Pet Studio (4 GLB pets + 15 fitted suits), leaderboards, and public profile privacy boundaries. |
-| [notifications.md](notifications.md) | Feature Contract | `ACTIVE` | Notification policy, preference controls, delivery, and the native Admin broadcast workflow. |
+| [notifications.md](notifications.md) | Feature Contract | `ACTIVE` | Notification policy, preference controls, scheduled email delivery limits, and the native Admin broadcast workflow. |
 | [notifications-quiet-hours.md](notifications-quiet-hours.md) | Feature Contract | `ACTIVE` | Per-account quiet-hour push digests, native push isolation, and signed-in device session management. |
 
 ### Canonical Authoring Bundle Contracts

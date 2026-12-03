@@ -11,6 +11,22 @@ import {
 } from "@/lib/zyra/inline-explanation";
 
 describe("deriveInlineUiFromMessages", () => {
+  test("does not stage an unsafe streamed chart or accept it at the tool boundary", async () => {
+    const tool = createRenderHelperUiTool();
+    const initial = renderHelperUiInputSchema.parse({ mode: "replace", spec: { blocks: [{ type: "markdown", content: "Gunakan data yang tersedia." }] } });
+    const options = { toolCallId: "initial", messages: [] };
+    const output = await tool.execute!(initial, options);
+    const applied = { type: `tool-${RENDER_HELPER_UI_TOOL_NAME}`, state: "output-available", toolCallId: options.toolCallId, output };
+    const unsafe = renderHelperUiInputSchema.parse({ mode: "append", spec: { blocks: [{
+      type: "interactive_visual", kind: "chart", spec: { chartType: "bar", data: [["news:*", 0]], summary: "Nilai awal" },
+    }] } });
+    const part = { type: applied.type, state: "input-available", toolCallId: "chart", input: unsafe };
+    const expected = deriveInlineUiFromMessages([{ role: "assistant", parts: [applied] }]);
+    expect(deriveInlineUiFromMessages([{ role: "assistant", parts: [applied, part] }])).toEqual(expected);
+    expect(await tool.execute!(unsafe, { ...options, toolCallId: part.toolCallId })).toMatchObject({ ok: false });
+    expect(renderHelperUiInputSchema.safeParse({ mode: "append", spec: { blocks: [{ type: "markdown", content: "Data", onClick: "publish" }] } }).success).toBe(false);
+  });
+
   test("returns empty state when no tool parts exist", () => {
     const result = deriveInlineUiFromMessages([
       {

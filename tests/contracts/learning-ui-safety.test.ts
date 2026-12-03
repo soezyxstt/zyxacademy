@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { safeLearningUiSpecSchema, parseSafeLearningUiSpec, learningUiVisibleText } from "@/lib/assessment-ui-sdk/validated-spec";
-import { aiResponseUiInputSchema } from "@/lib/ai-ui/schema";
+import { aiResponseUiInputSchema, parseAiResponseUiSpec } from "@/lib/ai-ui/schema";
+import { deserializeTutorMessageSources, serializeTutorMessageSources } from "@/lib/zyra/canvas/chat";
 import { consumeZyraStream } from "@/lib/zyra/stream-consumer";
 import { consumeOpsAiStream } from "@/lib/admin-ops-ai/chat-client";
 import { appendAiUiContext } from "@/lib/ai-ui/context";
@@ -25,6 +26,7 @@ describe("Shared bounded learning UI", () => {
       ui({ type: "markdown", content: "![Image](https://example.test/private)" }),
       ui({ type: "markdown", content: ":::media src=\"https://example.test/private\"\n:::" }),
       ui({ type: "markdown", content: "```zyx-visual\n{}\n```" }),
+      ui({ type: "markdown", content: "```desmos-graph\nx^2\n```" }),
       ui({ type: "formula_card", latex: "x", note: "<script>alert(1)</script>" }),
       ui({ type: "graph", spec: { expression: "x^2" } }),
       ui({ type: "scene_3d", spec: { summary: "Graph", surface: { fn: "fetch(x)", xRange: [0, 1], yRange: [0, 1] } } }),
@@ -70,6 +72,45 @@ describe("Shared bounded learning UI", () => {
     expect(JSON.stringify(z.toJSONSchema(aiResponseUiInputSchema)).length).toBeLessThan(1500);
   });
 
+  test("rejects unsafe content in chart labels at tool and history boundaries", () => {
+    const sources = [{ type: "ko", id: "source", label: "Momentum", href: "/courses/course/concept/source" }];
+    for (const label of ["news:*", "NEWS:*", "geo:0,0", "mailto:person@example.test", "javascript:alert(1)", "custom-app:open", "custom:*", "http://example.test", "https://example.test", "//example.test", "www.example.test", "<i\n title='a < b > c'>", "[Open] \n(/admin)", "[$](/admin)$", "[[kecepatan]]", ":::chart\n[]"]) {
+      const spec = visual("chart", { chartType: "bar", data: [[label, 0]], summary: "Observed values" });
+      expect(aiResponseUiInputSchema.safeParse(spec).success).toBe(false);
+      expect(serializeTutorMessageSources(sources, undefined, spec)).toEqual(sources);
+      expect(deserializeTutorMessageSources({ version: "zyra-chat-sources-v3", sources, uiSpec: spec })).toEqual({ sources });
+    }
+    const math = ui({ type: "markdown", content: "Compare: $a < b$. The ratio is $3:4$. Use $\\text{total}$." });
+    expect(aiResponseUiInputSchema.safeParse(math).success).toBe(true);
+    expect(deserializeTutorMessageSources(serializeTutorMessageSources(sources, undefined, math)).uiSpec).toEqual(parseAiResponseUiSpec(math) ?? undefined);
+  });
+
+  test("keeps segment ratios and function notation alongside sibling UI blocks", () => {
+    const sources = [{ type: "ko", id: "source", label: "Geometry", href: "/courses/course/concept/source" }];
+    const blocks = [
+      { type: "formula_card", latex: "AB:CD=2:3" },
+      { type: "markdown", content: "The ratio is AB:CD. Evaluate $[f+g](x)$." },
+      { type: "markdown", content: String.raw`Evaluate $$[f+g](x)$$, \([f+g](x)\), and \[[f+g](x)\].` },
+    ];
+    const spec = { version: 1, blocks };
+    const parsed = parseAiResponseUiSpec(spec);
+    expect(parsed?.blocks).toMatchObject(blocks);
+    expect(deserializeTutorMessageSources(serializeTutorMessageSources(sources, undefined, spec)).uiSpec).toEqual(parsed ?? undefined);
+    for (const unsafe of ["$news:*$", "$geo:0,0$", String.raw`\(mailto:person@example.test\)`, "$$custom-app:open$$"]) {
+      expect(parseAiResponseUiSpec({ version: 1, blocks: [...blocks, { type: "markdown", content: unsafe }] })).toBeNull();
+      expect(parseAiResponseUiSpec(ui({ type: "formula_card", latex: unsafe }))).toBeNull();
+    }
+  });
+
+  test("rejects Markdown link destinations in formula cards and accepts math notation", () => {
+    for (const destination of ["/notes", "//example.com", "https://example.com", "mailto:reader@example.com", "#section", "x:notes"]) {
+      expect(parseAiResponseUiSpec(ui({ type: "formula_card", latex: `[Read notes](${destination})` }))).toBeNull();
+    }
+    for (const latex of ["[f+g](x)", "AB:CD=2:3"]) {
+      expect(parseAiResponseUiSpec(ui({ type: "formula_card", latex }))?.blocks).toMatchObject([{ type: "formula_card", latex }]);
+    }
+  });
+
   test("keeps UI details in follow-up context within the original character budget", () => {
     const context = appendAiUiContext("Uraian utama. ".repeat(100), ui({ type: "formula_card", latex: "E=mc^2", note: "Gunakan satuan SI." }), 800);
     expect(context.length).toBeLessThanOrEqual(800);
@@ -84,6 +125,7 @@ describe("Shared bounded learning UI", () => {
         { type: "text-delta", textDelta: "Jawaban utama." },
         { type: "data-ui", uiSpec: ui({ type: "markdown", content: "Detail sah." }) },
         { type: "data-ui", uiSpec: ui({ type: "action", name: "execute" }) },
+        { type: "data-ui", uiSpec: ui({ type: "markdown", content: "news:*" }) },
       ];
       const stream = new ReadableStream<Uint8Array>({ start(controller) {
         for (const event of events) controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));

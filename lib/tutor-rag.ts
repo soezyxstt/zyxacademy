@@ -1,6 +1,5 @@
 import { PEDAGOGY_PROMPT_VERSION } from "@/lib/zyra/pedagogy/contracts";
-import { containsLearningUiVisual } from "@/lib/zyra/pedagogy/validators";
-import { parseSafeLearningUiSpec, learningUiVisibleText } from "@/lib/assessment-ui-sdk/validated-spec";
+import { containsMarkdownVisual, parseAiResponseUiSpec } from "@/lib/ai-ui/schema";
 import { appendAiUiContext } from "@/lib/ai-ui/context";
 import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
 import type { AiRetryDisposition } from "@/lib/ai/retry-disposition";
@@ -12,7 +11,7 @@ import { CODING_COACHING_INSTRUCTIONS } from "@/lib/coding/zyra";
  * P3 grounded tutor pipeline. Three tiers:
  *
  * Tier 1 (shared, cacheable): KV cache -> (miss) vector search -> Gemini JSON.
- * Prompt contains ZERO student data; cached values are profile-free.
+ * The prompt uses the learner question; only eligible profile-free outputs are shared.
  * Tier 2 (deterministic, per request, zero AI): weak-concept addendum
  * built by string template on top of Tier 1, hits AND misses.
  * Tier 3 (personalized AI, uncached): only for weak concepts within the
@@ -56,7 +55,7 @@ import {
 import {
   buildTutorCacheKey,
   computeEvidenceVersion,
-  assertNoStudentTextInSharedCache,
+  canShareTutorAnswer,
   SHARED_TUTOR_TTL_SECONDS,
   TUTOR_POLICY_VERSION,
   TUTOR_PROMPT_VERSION,
@@ -65,6 +64,7 @@ import {
 import {
   buildSharedScaffoldMetadata,
   buildZyraCacheIdentity,
+  hasPersonalCacheText,
   type SharedScaffold,
 } from "@/lib/ai/cache/contracts";
 import { ZyraRemoteCache } from "@/lib/ai/cache/remote-client";
@@ -187,6 +187,10 @@ function assessmentSafeFallback(language: ResponseLanguage): string {
     : "Fokus pada pemahaman konsep dasarnya. Coba definisikan dulu rumus atau sifat yang berlaku.";
 }
 
+export function protectedTutorText(text: string, language: ResponseLanguage): string {
+  return containsMarkdownVisual(text) ? assessmentSafeFallback(language) : text;
+}
+
 function tutorAnswerToSharedScaffold(answer: TutorRagAnswer, identity: ReturnType<typeof buildZyraCacheIdentity>): SharedScaffold {
   const claims = answer.sources.map((source) => ({
     ideaId: source.id,
@@ -198,8 +202,6 @@ function tutorAnswerToSharedScaffold(answer: TutorRagAnswer, identity: ReturnTyp
     claims,
     sourceRefs: answer.sources,
     teachingMove: "grounded_explanation",
-    canvasSpec: isZyraCanvasFeatureEnabled() ? answer.canvasSpec ?? undefined : undefined,
-    uiSpec: parseSafeLearningUiSpec(answer.uiSpec) ?? undefined,
     examples: [],
     validation: {
       status: answer.grounded ? "grounded" : "abstain",
@@ -227,7 +229,7 @@ function sharedScaffoldToTutorAnswer(scaffold: SharedScaffold): TutorRagAnswer {
     grounded: scaffold.validation.status === "grounded",
     coverageState: scaffold.validation.status === "grounded" ? "full" : "none",
     canvasSpec: isZyraCanvasFeatureEnabled() ? scaffold.canvasSpec ?? null : null,
-    uiSpec: parseSafeLearningUiSpec(scaffold.uiSpec),
+    uiSpec: parseAiResponseUiSpec(scaffold.uiSpec),
   };
 }
 
@@ -731,7 +733,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
     : { recentMessages: [] };
   const conversation = history.recentMessages
     .filter((message) => attemptState !== "in_progress" || message.role === "student")
-    .map((message) => ({ role: message.role, content: appendAiUiContext(message.content, accessTier === "free" ? undefined : message.uiSpec, 800) }));
+    .map((message) => ({ role: message.role, content: appendAiUiContext(message.content, accessTier === "free" ? undefined : message.uiSpec, 800, parseAiResponseUiSpec) }));
   const historyText = conversation.map((message) => `${message.role === "student" ? "STUDENT" : "ZYRA"}: ${message.content}`).join("\n\n");
   const requestedResponseLanguage: ResponseLanguage = params.responseLanguage === "en" || params.responseLanguage === "id"
     ? params.responseLanguage
@@ -752,6 +754,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
     requestedLanguage: requestedResponseLanguage,
     responseModifiers: classification.responseModifiers,
   });
+  const protectAnswer = (answer: string) => policy.allowDirectAnswerReveal ? answer : protectedTutorText(answer, responseLanguage);
 
   // 1. Action: Clarify. Free questions still pass through the allowance
   // boundary, so deterministic clarification cannot bypass the daily limit.
@@ -786,7 +789,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
       idempotencyKey,
     });
     let ansText = result.success && result.data
-      ? sanitizeGeneratedAnswer(result.data.answer)
+      ? sanitizeGeneratedAnswer(protectAnswer(result.data.answer))
       : responseLanguage === "en" ? "Hi, what would you like help learning today?" : "Halo, ada yang bisa aku bantu mengenai materi kuliah hari ini?";
 
     if (policy) {
@@ -800,7 +803,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
 
     emitOperationalOutcome(result.outcome === "uncertain" ? "PROVIDER_OUTCOME_UNCERTAIN" : result.success ? "CONVERSATION" : "CONVERSATION_FALLBACK");
     return {
-      answer: result.outcome === "uncertain" ? "" : ansText,
+      answer: result.outcome === "uncertain" ? "" : protectAnswer(ansText),
       ...(result.outcome === "uncertain" ? { failureCode: "provider_unavailable" as const, retryDisposition: result.retryDisposition ?? "uncertain" as const } : {}),
       responseLanguage,
       sources: [],
@@ -853,7 +856,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
       await UsageBudgetService.recordPremiumUsage(studentId);
     }
 
-    let ansText = composeUngroundedTeachingAnswer(result.data, responseLanguage);
+    let ansText = composeUngroundedTeachingAnswer({ ...result.data, answer: protectAnswer(result.data.answer) }, responseLanguage);
     if (policy) {
       const validation = validateTutorOutput(ansText, protectedPayload, policy.allowedHelpLevel);
       if (!validation.valid) {
@@ -876,7 +879,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
   let retrieved: RetrievedSource[] = [];
   if (hasCodingContext || !shouldRetrieveTutorEvidence(hasImages)) {
     retrieved = [];
-  } else if (classification.action === "reuse_previous_evidence") {
+  } else if (classification.action === "reuse_previous_evidence" && policy.allowDirectAnswerReveal) {
     // Reuse only the active exchange. An ungrounded latest reply must not
     // inherit evidence from an older topic; empty rehydration retrieves below.
     const historySources = latestConversationSources(history.recentMessages);
@@ -903,7 +906,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
     if (retrieved.length === 0) {
       retrieved = await retrieve(courseId, chapterId, searchQuestion, { studentId, accessTier, freeChapterIds: params.freeChapterIds, activityKind, attemptState, answerReleaseState, matchState });
     }
-  } else if (accessTier !== "free" && await isMetaExamQuery(searchQuestion)) {
+  } else if (accessTier !== "free" && policy.allowDirectAnswerReveal && await isMetaExamQuery(searchQuestion)) {
     const statsSummary = await executeMetaQuery(courseId, searchQuestion);
     retrieved = [
       {
@@ -950,13 +953,19 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
     responseLanguage,
   });
 
-  const remoteCacheEnabled = conversation.length === 0 && !hasImages
+  const sharedCacheEligible = conversation.length === 0 && !hasImages
     && accessTier !== "free"
     && !hasPageContext
-    && Boolean(zyraRuntimeEnv.ZYRA_CONTROL_PLANE_URL)
     && classification.action === "retrieve"
     && retrieved.length > 0
-    && attemptState === "none";
+    && attemptState === "none"
+    && policy.allowDirectAnswerReveal
+    && !protectedAnswers
+    && !hasPersonalCacheText(question);
+  const sharedAnswerAllowed = (answer: TutorRagAnswer) => canShareTutorAnswer(
+    cacheKey, answer, question, retrieved.map((source) => `${source.label}\n${source.content}`).join("\n"), [studentId, sessionId ?? ""],
+  );
+  const remoteCacheEnabled = sharedCacheEligible && Boolean(zyraRuntimeEnv.ZYRA_CONTROL_PLANE_URL);
   const remoteCache = remoteCacheEnabled ? new ZyraRemoteCache() : null;
   const evidenceHash = sha256(retrieved
     .map((source) => `${source.id}:${source.content ?? ""}`)
@@ -990,7 +999,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
   let pedagogyUiSpec: AssessmentUiSpec | null = null;
 
   // Shared Tier 1 cache lookup: ONLY for direct 'retrieve' actions
-  if (conversation.length === 0 && accessTier !== "free" && classification.action === "retrieve" && !hasImages && !hasPageContext) {
+  if (sharedCacheEligible) {
     if (remoteCache && remoteCacheKey) {
       try {
         let shared = await remoteCache.get(remoteCacheKey);
@@ -1001,13 +1010,12 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
           } else if (flight.status === "completed") {
             shared = await remoteCache.get(remoteCacheKey);
           } else {
+            // A leader may release the flight after producing a private answer.
             shared = await remoteCache.waitForResult(remoteCacheKey, 10_000);
-            if (!shared) remoteCacheGateClosed = true;
           }
         }
         if (shared) {
           base = sharedScaffoldToTutorAnswer(shared);
-          cached = true;
         }
       } catch (error) {
         remoteCacheGateClosed = true;
@@ -1018,7 +1026,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
     } else {
       base = await kvGet<TutorRagAnswer>(cacheKey);
     }
-    if (base && typeof base.answer === "string") {
+    if (base && typeof base.answer === "string" && sharedAnswerAllowed(base)) {
       let ansText = sanitizeGeneratedAnswer(base.answer, base.sources);
 
       if (policy) {
@@ -1032,9 +1040,8 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
         ...base,
         answer: ansText,
         canvasSpec: isZyraCanvasFeatureEnabled() ? base.canvasSpec ?? null : null,
-        uiSpec: parseSafeLearningUiSpec(base.uiSpec),
+        uiSpec: parseAiResponseUiSpec(base.uiSpec),
       };
-      assertNoStudentTextInSharedCache(cacheKey, base, [studentId, sessionId ?? ""]);
       const cacheAllowance = await logCacheHit(
         studentId,
         "tutor_rag",
@@ -1055,6 +1062,8 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
         // allowance rejection. The cached bytes are an answer interaction too.
         remoteCacheGateClosed = true;
         base = null;
+      } else {
+        cached = true;
       }
     } else {
       base = null;
@@ -1126,7 +1135,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
         const sourceList = contextSources.map((s) => `${s.id} | ${s.type} | ${s.label}`).join("\n");
         const sanitizedQuestion = sanitizePromptInput(question);
 
-        // Tier 1 shared generation: ZERO student history in prompt
+        // Shared cache admission happens after generation.
         let result: {
           success: boolean;
           outcome?: ExecutionOutcome;
@@ -1173,8 +1182,6 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
             evidence: pedagogyEvidence,
             protectedAnswers,
             generate: true,
-            cacheKey: pedagogyMode === "shadow" ? undefined : remoteCacheKey,
-            cacheTtlSeconds: pedagogyMode === "shadow" ? undefined : remoteCache ? SHARED_TUTOR_TTL_SECONDS : undefined,
             idempotencyKey: pedagogyMode === "shadow"
               ? `pedagogy-shadow:${params.pedagogyShadowRunId}:${params.pedagogyShadowCaseId}:candidate`
               : idempotencyKey,
@@ -1232,6 +1239,9 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
             pedagogyFallback = pedagogyResult.usedFallback;
             const pedagogySources = pedagogyEvidence.map((source) => ({ ...source, version: source.version ?? 1 }));
             const legacy = teachingResponseToTutorAnswer(pedagogyResult.response, pedagogySources);
+            if (!policy.allowDirectAnswerReveal && containsMarkdownVisual(pedagogyResult.response.learnerFacingText)) {
+              legacy.answer = assessmentSafeFallback(responseLanguage);
+            }
             pedagogyCanvasSpec = legacy.canvasSpec ?? null;
             pedagogyUiSpec = legacy.uiSpec ?? null;
 
@@ -1260,9 +1270,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
                 schema: GroundedSchema,
                 useCase: USE_CASES.GROUNDED_RAG,
                 feature: hasCodingContext ? "playground" : undefined,
-                cachePolicy: conversation.length ? "bypass" : remoteCache ? "public_scaffold" : undefined,
-                cacheKey: remoteCacheKey,
-                cacheTtlSeconds: remoteCache ? SHARED_TUTOR_TTL_SECONDS : undefined,
+                cachePolicy: "bypass",
                 idempotencyKey,
                 structuredOutputMode: "legacy-fallback",
               });
@@ -1319,9 +1327,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
             schema: GroundedSchema,
             useCase: USE_CASES.GROUNDED_RAG,
             feature: hasCodingContext ? "playground" : undefined,
-            cachePolicy: conversation.length ? "bypass" : remoteCache ? "public_scaffold" : undefined,
-            cacheKey: remoteCacheKey,
-            cacheTtlSeconds: remoteCache ? SHARED_TUTOR_TTL_SECONDS : undefined,
+            cachePolicy: "bypass",
             providerParts: imageParts,
             maxAttempts: hasImages ? 1 : undefined,
             idempotencyKey,
@@ -1347,7 +1353,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
               return { type: s.type, id: s.id, label: s.label, href: s.href };
             });
 
-            let ansText = sanitizeGeneratedAnswer(d.answer, sources, d.followups);
+            let ansText = sanitizeGeneratedAnswer(protectAnswer(d.answer), sources, d.followups);
 
             if (policy) {
               const validation = validateTutorOutput(ansText, protectedPayload, policy.allowedHelpLevel);
@@ -1367,7 +1373,9 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
               uiSpec: pedagogyUiSpec,
             };
           } else {
-            let ansText = sanitizeGeneratedAnswer(d.answer, retrieved, d.followups);
+            const sanitizedAnswer = sanitizeGeneratedAnswer(protectAnswer(d.answer), retrieved, d.followups);
+            const ansText = validateTutorOutput(sanitizedAnswer, protectedPayload, policy.allowedHelpLevel).valid
+              ? sanitizedAnswer : assessmentSafeFallback(responseLanguage);
 
             base = {
               answer: ansText,
@@ -1382,16 +1390,13 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
           }
 
           const isEligibleToCache =
-            conversation.length === 0 && classification.action === "retrieve" &&
-            accessTier !== "free" &&
-            !hasPageContext &&
+            sharedCacheEligible &&
             base.grounded &&
             (base.coverageState === "full" || base.coverageState === "partial") &&
             base.sources.length > 0 &&
             !pedagogyFallback;
 
-          if (isEligibleToCache) {
-            assertNoStudentTextInSharedCache(cacheKey, base, [studentId, sessionId ?? ""]);
+          if (isEligibleToCache && sharedAnswerAllowed(base)) {
             if (remoteCache && remoteFlightId) {
               remoteCacheCandidate = base;
             } else if (!remoteCache) {
@@ -1476,11 +1481,8 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
     ? base.canvasSpec ?? null
     : null;
 
-  let recoveredUiSpec = accessTier === "free" ? null : parseSafeLearningUiSpec(base.uiSpec);
-  if (recoveredUiSpec && (
-    (!policy.allowDirectAnswerReveal && containsLearningUiVisual(recoveredUiSpec.blocks)) ||
-    !validateTutorOutput(learningUiVisibleText(recoveredUiSpec), protectedPayload, policy.allowedHelpLevel).valid
-  )) recoveredUiSpec = null;
+  const recoveredUiSpec = accessTier !== "free" && policy.allowDirectAnswerReveal
+    ? parseAiResponseUiSpec(base.uiSpec) : null;
 
  // Tier 3: personalized AI, only for weak concepts, charged, silent on exhaustion
   let personalized: string | null = null;
@@ -1505,7 +1507,7 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
   if (useCase === USE_CASES.WEAK_CONCEPT_GUIDANCE) {
   await UsageBudgetService.recordPremiumUsage(studentId);
   }
-          let guidanceText = sanitizeAnswer(result.data.guidance);
+          let guidanceText = protectAnswer(sanitizeAnswer(protectAnswer(result.data.guidance)));
           if (policy) {
             const val = validateTutorOutput(guidanceText, protectedPayload, policy.allowedHelpLevel);
             if (!val.valid) {
@@ -1536,7 +1538,8 @@ export async function askTutorRag(params: AskTutorParams): Promise<TutorRagResul
   return {
     ...base,
     responseLanguage,
-    answer: adaptedAnswer + (parsedBase.followups.length ? `${FOLLOWUPS_OPEN}${JSON.stringify(parsedBase.followups)}${FOLLOWUPS_CLOSE}` : ""),
+    answer: protectAnswer(adaptedAnswer) + (policy.allowDirectAnswerReveal && parsedBase.followups.length
+      ? `${FOLLOWUPS_OPEN}${JSON.stringify(parsedBase.followups)}${FOLLOWUPS_CLOSE}` : ""),
     canvasSpec: recoveredCanvasSpec,
     uiSpec: recoveredUiSpec,
     cached,

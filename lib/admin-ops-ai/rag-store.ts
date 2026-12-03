@@ -12,6 +12,8 @@ export interface DocChunk {
 }
 
 let cachedChunks: DocChunk[] | null = null;
+let cachedSearchIndex: { chunks: DocChunk[]; entries: SearchEntry[] } | undefined;
+let pendingLoad: Promise<DocChunk[]> | undefined;
 let lastLoadedTime = 0;
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes in dev/prod
 
@@ -137,48 +139,67 @@ export async function buildDocsKnowledgeBase(): Promise<DocChunk[]> {
  * Loads and indexes all documentation files in memory, using prebuilt index if available.
  */
 export async function getDocsKnowledgeBase(): Promise<DocChunk[]> {
-  const now = Date.now();
-  if (cachedChunks && now - lastLoadedTime < CACHE_TTL_MS) {
+  if (cachedChunks && Date.now() - lastLoadedTime < CACHE_TTL_MS) {
     return cachedChunks;
   }
 
-  // 1. Attempt to load precomputed static index
+  pendingLoad ??= loadDocsKnowledgeBase().then((chunks) => {
+    cachedChunks = chunks;
+    lastLoadedTime = Date.now();
+    return chunks;
+  }).finally(() => { pendingLoad = undefined; });
+  return pendingLoad;
+}
+
+async function loadDocsKnowledgeBase(): Promise<DocChunk[]> {
   try {
     const raw = await fs.readFile(PREBUILT_INDEX_PATH, "utf-8");
     const parsed = JSON.parse(raw) as DocChunk[];
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      cachedChunks = parsed;
-      lastLoadedTime = now;
-      return parsed;
-    }
+    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
   } catch {
     // Fall back to scanning docs directory
   }
+  return buildDocsKnowledgeBase();
+}
 
-  // 2. Scan docs directory on demand
-  const chunks = await buildDocsKnowledgeBase();
-  cachedChunks = chunks;
-  lastLoadedTime = now;
-  return chunks;
+interface SearchEntry {
+  chunk: DocChunk;
+  lowerContent: string;
+  lowerSection: string;
+  lowerTitle: string;
+  lowerPath: string;
+}
+
+function getSearchIndex(chunks: DocChunk[]): SearchEntry[] {
+  if (cachedSearchIndex?.chunks === chunks) return cachedSearchIndex.entries;
+  const entries = chunks.map((chunk) => ({
+    chunk,
+    lowerContent: chunk.content.toLowerCase(),
+    lowerSection: chunk.section.toLowerCase(),
+    lowerTitle: chunk.docTitle.toLowerCase(),
+    lowerPath: chunk.filePath.toLowerCase(),
+  }));
+  cachedSearchIndex = { chunks, entries };
+  return entries;
 }
 
 /**
  * Hybrid search over docs: BM25/keyword scoring + Exact phrase & heading boosts
  */
-export async function searchDocs(query: string, limit = 5): Promise<OpsAiDocumentSource[]> {
-  const chunks = await getDocsKnowledgeBase();
-  if (chunks.length === 0) return [];
-
+export async function searchDocs(
+  query: string,
+  limit = 5,
+  acceptsPath?: (path: string) => boolean,
+): Promise<OpsAiDocumentSource[]> {
   const rawQuery = query.toLowerCase().trim();
   const queryWords = extractKeywords(rawQuery);
   if (queryWords.length === 0) return [];
+  const terms = queryWords.map((word) => ({ word, pattern: new RegExp(`\\b${word}\\b`, "g") }));
+  const index = getSearchIndex(await getDocsKnowledgeBase());
+  const candidates = acceptsPath ? index.filter(({ chunk }) => acceptsPath(chunk.filePath)) : index;
 
-  const scored = chunks.map((chunk) => {
+  const scored = candidates.map(({ chunk, lowerContent, lowerSection, lowerTitle, lowerPath }) => {
     let score = 0;
-    const lowerContent = chunk.content.toLowerCase();
-    const lowerSection = chunk.section.toLowerCase();
-    const lowerTitle = chunk.docTitle.toLowerCase();
-    const lowerPath = chunk.filePath.toLowerCase();
 
     // Exact phrase match in content or header
     if (lowerContent.includes(rawQuery)) score += 15;
@@ -186,12 +207,12 @@ export async function searchDocs(query: string, limit = 5): Promise<OpsAiDocumen
     if (lowerPath.includes(rawQuery)) score += 10;
 
     // Word frequency & heading matches
-    for (const word of queryWords) {
+    for (const { word, pattern } of terms) {
       if (lowerSection.includes(word)) score += 6;
       if (lowerTitle.includes(word)) score += 4;
       if (lowerPath.includes(word)) score += 3;
 
-      const count = (lowerContent.match(new RegExp(`\\b${word}\\b`, "g")) || []).length;
+      const count = lowerContent.match(pattern)?.length ?? 0;
       score += Math.min(count * 1.5, 9);
     }
 
