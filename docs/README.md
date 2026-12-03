@@ -132,6 +132,7 @@ Implementation plans reside in `plans/`:
 | Admin documentation | [admin-documentation.md](../plans/admin-documentation.md) | `OPEN / IN PROGRESS` |
 | Bilingual products and interface (`id` / `en`) | [bilingual-web-app.md](../plans/bilingual-web-app.md) | `OPEN / IN PROGRESS` |
 | Article and Diktat authoring system design | [article-diktat-authoring-system-design.md](../plans/article-diktat-authoring-system-design.md) | `OPEN / IN PROGRESS` |
+| Engineering 3D visualization rollout | [engineering-3d-visualization.md](../plans/engineering-3d-visualization.md) | `OPEN / IN PROGRESS` |
 | Authoring MCP distribution and playbooks | [authoring-mcp-distribution-and-playbooks.md](../plans/authoring-mcp-distribution-and-playbooks.md) | `OPEN / IN PROGRESS` |
 | Marketing conversion and portfolio | [marketing-conversion-and-portfolio.md](../plans/marketing-conversion-and-portfolio.md) | `OPEN / IN PROGRESS` |
 | Web navigation and performance | [navigation-performance-plan.md](../plans/navigation-performance-plan.md) | `OPEN / IN PROGRESS` |
