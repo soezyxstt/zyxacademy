@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { CanvasSpecSchema, type CanvasSpec } from "./contracts";
-import { parseSafeLearningUiSpec } from "@/lib/assessment-ui-sdk/validated-spec";
+import { parseAiResponseUiSpec } from "@/lib/ai-ui/schema";
 import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
 
 const TutorMessageSourceSchema = z.object({
@@ -23,7 +23,7 @@ export interface DecodedTutorMessageSources {
 /** Old arrays and v2 canvas envelopes remain readable without a database migration. */
 export function serializeTutorMessageSources(sources: unknown, canvasSpec?: unknown, uiSpec?: unknown): unknown {
   const canvas = CanvasSpecSchema.safeParse(canvasSpec);
-  const ui = parseSafeLearningUiSpec(uiSpec);
+  const ui = parseAiResponseUiSpec(uiSpec);
   if (!canvas.success && !ui) return sources ?? null;
   const parsedSources = sourcesSchema.safeParse(sources ?? []);
   return {
@@ -42,6 +42,6 @@ export function deserializeTutorMessageSources(value: unknown): DecodedTutorMess
   const parsed = envelopeSchema.safeParse(value);
   if (!parsed.success) return { sources: [] };
   const canvas = CanvasSpecSchema.safeParse(parsed.data.canvasSpec);
-  const ui = parseSafeLearningUiSpec(parsed.data.uiSpec);
+  const ui = parseAiResponseUiSpec(parsed.data.uiSpec);
   return { sources: parsed.data.sources, ...(canvas.success ? { canvasSpec: canvas.data } : {}), ...(ui ? { uiSpec: ui } : {}) };
 }

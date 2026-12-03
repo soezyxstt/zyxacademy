@@ -1,6 +1,8 @@
 import { createPostgresTestDb } from "../helpers/postgres";
-import { user } from "@/db/schema";
-import { describe, it, expect, beforeEach, afterEach, afterAll, mock } from "bun:test";
+import { adminOpsKnowledgeSources, user } from "@/db/schema";
+import { describe, it, expect, beforeEach, afterEach, afterAll, mock, spyOn } from "bun:test";
+import { inspect } from "node:util";
+import { JSONParseError } from "@ai-sdk/provider";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -39,11 +41,14 @@ import { FakeCanonicalVectorProvider } from "@/lib/vectorize/fake-adapter";
 import { CANONICAL_VECTOR_PROFILE } from "@/lib/vectorize/contracts";
 import type { CanonicalContentV2EmbeddingAdapter } from "@/lib/vectorize/embedding";
 import type { AdminKnowledgeChunk, AdminKnowledgeSourceRecord } from "@/lib/admin-ops-ai/admin-knowledge-contracts";
+import { aiResponseUiInputSchema } from "@/lib/ai-ui/schema";
+import { getAiStats } from "@/lib/ai/analytics";
 
 // Keep database-read tools isolated from deployment credentials and exercise
 // their PII projection against a nonempty canonical test result.
 const { client, testDb } = await createPostgresTestDb();
 mock.module("@/db", () => ({ db: testDb }));
+const { getKnowledgeSourcesByIds } = await import("@/lib/admin-ops-ai/admin-knowledge-store");
 await testDb.insert(user).values({ id: "runtime-admin", name: "admin_test", email: "runtime-admin@example.test", role: "admin" });
 afterAll(async () => { await client.close(); });
 
@@ -133,22 +138,87 @@ describe("Admin Ops AI Runtime - CP3 Native Streaming Agent & Contracts", () => 
   describe("Suite 2: UI Message Stream Response & Incremental Parts Delivery", () => {
     it("emits validated response UI without exposing a raw tool payload or adding mutation authority", async () => {
       let calls = 0;
-      setOpsAiModelStreamMock(async function* () {
+      let nextToolOutput: unknown;
+      setOpsAiModelStreamMock(async function* (options) {
         if (calls++ === 0) {
           yield { type: "tool-call", toolCall: { id: "ui-render-1", name: "render_response_ui", args: {
             uiSpec: { version: 1, blocks: [{ id: "details", type: "collapsible", title: "Rincian", blocks: [{ id: "note", type: "markdown", content: "Langkah audit yang telah dibaca." }] }] },
           } } };
           yield { type: "finish", finishReason: "tool-calls" };
         } else {
+          nextToolOutput = options.messages.at(-1)?.parts?.[0]?.functionResponse;
           yield { type: "text-delta", textDelta: "Buka rincian untuk melihat langkah audit." };
           yield { type: "finish", finishReason: "stop" };
         }
       });
       const events = await parseSseEvents(createOpsAiRuntimeResponse({ messages: [{ role: "user", content: "Jelaskan audit" }] }));
+      expect(nextToolOutput).toEqual({ name: "render_response_ui", response: { output: "Tampilan respons siap." } });
       expect(events.find((event) => event.type === "data-ui")?.uiSpec.blocks[0].type).toBe("collapsible");
+      expect(events.findIndex((event) => event.type === "data-ui")).toBeLessThan(events.findIndex((event) => event.type === "text-delta"));
       expect(events.filter((event) => event.type === "tool-call" || event.type === "tool-result")).toHaveLength(0);
       expect(events.filter((event) => event.type === "data-proposal")).toHaveLength(0);
       expect(OPS_AI_TOOL_SECURITY_REGISTRY.render_response_ui).toMatchObject({ toolClass: "read-only", allowsMutation: false, requiresHumanConfirmation: false });
+    });
+
+    it("starts the first model pass with curated context and embeds only for the citation tool", async () => {
+      const embedQuery = mock(createMockEmbeddingAdapter().embedQuery);
+      const vectorProvider = new FakeCanonicalVectorProvider();
+      const embedCounts: number[] = [];
+      let firstPrompt: string | undefined;
+      setOpsAiModelStreamMock(async function* (options) {
+        embedCounts.push(embedQuery.mock.calls.length);
+        if (embedCounts.length === 1) {
+          firstPrompt = options.systemPrompt;
+          yield { type: "tool-call", toolCall: { id: "lookup-1", name: "retrieve_admin_knowledge", args: { query: "token aktivasi" } } };
+          yield { type: "finish", finishReason: "tool-calls" };
+        } else {
+          yield { type: "text-delta", textDelta: "Gunakan kartu persetujuan untuk membuat token." };
+          yield { type: "finish", finishReason: "stop" };
+        }
+      });
+      const events = await parseSseEvents(createOpsAiRuntimeResponse({
+        messages: [{ role: "user", content: "token aktivasi" }],
+        toolContext: {
+          callerRole: "admin",
+          vectorProvider,
+          embeddingAdapter: { ...createMockEmbeddingAdapter(), embedQuery },
+          mockHydrationCatalog: { sources: [], chunks: [] },
+        },
+      }));
+      expect(firstPrompt).toContain("KONTEKS AWAL DARI DOKUMEN Zyx");
+      expect(embedCounts).toEqual([0, 1]);
+      expect(vectorProvider.calls.query).toHaveLength(1);
+      expect(events.some((event) => event.type === "data-error")).toBe(false);
+    });
+
+    it.each([
+      { type: "markdown", content: "<a href='/admin'>Admin</a>" },
+      { type: "markdown", content: "<div\n class=\"notice\">" },
+      { type: "markdown", content: '<div title="a < b"\n>' },
+      { type: "markdown", content: "<div title='a < b > c'\n>" },
+      { type: "markdown", content: "mailto:ops@example.test" },
+      { type: "markdown", content: "geo:37.786971,-122.399677" },
+      { type: "markdown", content: "news:*" },
+      { type: "markdown", content: "custom-app:open" },
+      { type: "markdown", content: "ftp://external.example/files" },
+      { type: "markdown", content: "[[kecepatan]]" },
+      { type: "markdown", content: "[[emphasis:definition]]Example[[/emphasis]]" },
+      { type: "markdown", content: "See [details](/admin/users)." },
+      { type: "markdown", content: "```desmos\nx^2\n```" },
+      { type: "callout", tone: "info", content: "Buka detail.", action: { operation: "users.update" } },
+    ])("rejects generated response blocks with links, embedded visuals or actions", async (block) => {
+      const uiSpec = { version: 1, blocks: [block] };
+      expect(aiResponseUiInputSchema.safeParse(uiSpec).success).toBe(false);
+      await expect(executeOpsAiTool("render_response_ui", { uiSpec })).rejects.toThrow("INVALID_RESPONSE_UI");
+    });
+
+    it("accepts prose colons, comparisons and LaTeX in generated response blocks", async () => {
+      const uiSpec = { version: 1, blocks: [
+        { type: "markdown", content: "Compare: a < b or x < 5 > y. The ratio is AB:CD. Evaluate $[f+g](x)$." },
+        { type: "formula_card", latex: "AB:CD=2:3,\\quad f\\colon X\\to Y,\\quad \\max:x,\\quad x:=y" },
+      ] };
+      expect(aiResponseUiInputSchema.safeParse(uiSpec).success).toBe(true);
+      expect((await executeOpsAiTool("render_response_ui", { uiSpec })).uiSpec?.blocks).toMatchObject(uiSpec.blocks);
     });
 
     it("delivers incremental text deltas and completes with [DONE]", async () => {
@@ -416,6 +486,27 @@ describe("Admin Ops AI Runtime - CP3 Native Streaming Agent & Contracts", () => 
   // Suite 6: Provider Failure, Retry & Circuit Resilience
   // ==========================================================================
   describe("Suite 6: Provider Failure, Retry & Circuit Resilience", () => {
+    it("keeps provider parse text out of adapter, SDK and runtime logs", async () => {
+      const sentinel = "OPS_PRIVATE_TOOL_ARGS_RUNTIME_19fa7";
+      const error = new JSONParseError({ text: sentinel, cause: new SyntaxError(sentinel) });
+      setOpsAiModelStreamMock(async function* () { throw error; });
+      const log = spyOn(console, "log").mockImplementation(() => {});
+      const warn = spyOn(console, "warn").mockImplementation(() => {});
+      const reportError = spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const response = createOpsAiRuntimeResponse({ messages: [{ role: "user", content: "Trigger parse error" }] });
+        const events = await parseSseEvents(response);
+        expect(events.find((event) => event.type === "data-error")?.data.code).toBe("PROVIDER_UNAVAILABLE");
+        expect(warn).toHaveBeenCalledWith("[OpsAi Provider Attempt Error]:", expect.objectContaining({ category: "malformed_response" }));
+        expect(reportError).toHaveBeenCalledWith("[OpsAi Runtime Provider Error]:", expect.objectContaining({ category: "malformed_response" }));
+        expect(inspect([log.mock.calls, warn.mock.calls, reportError.mock.calls], { depth: null })).not.toContain(sentinel);
+      } finally {
+        log.mockRestore();
+        warn.mockRestore();
+        reportError.mockRestore();
+      }
+    }, { timeout: 10000 });
+
     it(
       "handles provider failure gracefully, attempts retry, and emits data-error part",
       async () => {
@@ -547,6 +638,18 @@ describe("Admin Ops AI Runtime - CP3 Native Streaming Agent & Contracts", () => 
       expect(res.summary).toContain("sumber dokumentasi");
     });
 
+    it("loads the requested source records together and returns no records for empty IDs", async () => {
+      const ids = ["batch-source-1", "batch-source-2", "batch-source-other"];
+      await testDb.insert(adminOpsKnowledgeSources).values(ids.map((id) => ({
+        id, sourcePath: `docs/${id}.md`, sourceType: "doc" as const, title: id,
+        contentHash: id, manifestHash: id, metadata: { fixture: true },
+      })));
+      const records = await getKnowledgeSourcesByIds([...ids.slice(0, 2), "missing"]);
+      expect(records.map((source) => source.id).sort()).toEqual(ids.slice(0, 2));
+      expect(records.every((source) => source.metadata?.fixture === true && source.status === "active")).toBe(true);
+      expect(await getKnowledgeSourcesByIds([])).toEqual([]);
+    });
+
     it("strictly rejects non-callable or mutating tools", async () => {
       await expect(
         executeOpsAiTool("execute_confirmed_proposal", { proposalId: "prop-1" })
@@ -593,6 +696,24 @@ describe("Admin Ops AI Runtime - CP3 Native Streaming Agent & Contracts", () => 
       recordModelSuccess(keyId, modelId);
       const afterSuccess = geminiKeyPool.getStats().find((s) => s.id === keyId);
       expect(afterSuccess?.errorCount).toBe(0);
+    });
+
+    it("records only a safe classification when Gemini returns malformed provider output", async () => {
+      const sentinel = "OPS_PRIVATE_GEMINI_OUTPUT_37d1b";
+      const { key, client, modelId } = getOpsAiModelKey();
+      const select = spyOn(geminiKeyPool, "getBestKey").mockReturnValue(key);
+      const generate = spyOn(client.models, "generateContentStream").mockRejectedValue(new SyntaxError(sentinel));
+      try {
+        const stream = streamOpsAiModel({ modelId, messages: [{ role: "user", content: "Inspect" }] });
+        await expect(stream.next()).rejects.toThrow(SyntaxError);
+        const recentLogs = getAiStats().recentLogs;
+        expect(recentLogs[0]).toMatchObject({ operation: "generateContent", success: false, error: "malformed_response" });
+        expect(JSON.stringify(recentLogs)).not.toContain(sentinel);
+      } finally {
+        generate.mockRestore();
+        select.mockRestore();
+        recordModelSuccess(key.id, modelId);
+      }
     });
   });
 

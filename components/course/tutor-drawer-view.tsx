@@ -600,9 +600,11 @@ function TutorDrawerContent({
 
   // Internal container auto-scroll: strictly scrolls drawer container without moving main page
   React.useEffect(() => {
-    if (isOpen && scrollContainerRef.current) {
-      scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
-    }
+    const container = scrollContainerRef.current;
+    if (!isOpen || !container) return;
+    const focusedAnswer = document.activeElement?.closest("[data-ai-ui-root]");
+    if (focusedAnswer && container.contains(focusedAnswer)) return;
+    container.scrollTop = container.scrollHeight;
   }, [messages, isOpen, chatLoading]);
 
   // Load chat history smoothly in background when in chat mode (non-blocking)

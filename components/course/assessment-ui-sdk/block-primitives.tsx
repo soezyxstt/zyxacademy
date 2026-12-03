@@ -44,6 +44,9 @@ import { ZyraInlineAskButton } from "@/components/course/zyra-inline-explanation
 import { InteractiveDocumentVisual } from "@/components/course/interactive-document-visual";
 import { interactiveDocumentSchema } from "@/lib/materials/interactive-document";
 import { validateCanvasSpec } from "@/lib/zyra/canvas";
+import type { Locale } from "@/lib/i18n/locale";
+import { chartSpecSchema } from "@/lib/assessment-ui-sdk/validated-spec";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type {
   AssessmentUiCalloutTone,
   AssessmentUiCollapsibleVariant,
@@ -464,18 +467,77 @@ export function AssessmentScene3dView({
   );
 }
 
+export function AssessmentChartDataDisclosure({ spec, title, locale }: {
+  spec: Record<string, unknown>;
+  title?: string;
+  locale: Locale;
+}) {
+  const chart = chartSpecSchema.safeParse(spec);
+  if (!chart.success) return null;
+  const { data, summary, xLabel, yLabel } = chart.data;
+  const labels = locale === "en"
+    ? { data: "Chart data", category: "Category", value: "Value" }
+    : { data: "Data grafik", category: "Kategori", value: "Nilai" };
+  const name = `${labels.data} (${title ?? summary})`;
+  const numberFormat = new Intl.NumberFormat(locale, { maximumSignificantDigits: 21 });
+  const scientificFormat = new Intl.NumberFormat(locale, { notation: "scientific", maximumSignificantDigits: 21 });
+  const formatValue = (value: string | number) => {
+    if (typeof value === "string") return value;
+    return (value !== 0 && Math.abs(value) < 1e-6 ? scientificFormat : numberFormat).format(value);
+  };
+  const occurrences = new Map<string, number>();
+  const rows = data.map(([category, value]) => {
+    const pair = JSON.stringify([category, value]);
+    const occurrence = (occurrences.get(pair) ?? 0) + 1;
+    occurrences.set(pair, occurrence);
+    return { key: `${pair}-${occurrence}`, category, value };
+  });
+
+  return (
+    <Collapsible>
+      <CollapsibleTrigger
+        aria-label={name}
+        className="group inline-flex min-h-9 items-center gap-2 rounded-md px-2 text-body-sm font-medium text-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+      >
+        {labels.data}
+        <ChevronDown aria-hidden className="size-4 transition-transform group-data-open:rotate-180 motion-reduce:transition-none" />
+      </CollapsibleTrigger>
+      <CollapsiblePanel>
+        <Table aria-label={name} className="table-fixed">
+          <TableHeader>
+            <TableRow>
+              <TableHead scope="col" className="wrap-anywhere">{xLabel ?? labels.category}</TableHead>
+              <TableHead scope="col" className="wrap-anywhere text-right">{yLabel ?? labels.value}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map(({ key, category, value }) => (
+              <TableRow key={key}>
+                <TableCell className="wrap-anywhere">{formatValue(category)}</TableCell>
+                <TableCell className="wrap-anywhere text-right tabular-nums">{formatValue(value)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CollapsiblePanel>
+    </Collapsible>
+  );
+}
+
 export function AssessmentInteractiveVisualView({
   title,
   caption,
   kind,
   spec,
   isCompact,
+  chartDataLocale,
 }: {
   title?: string;
   caption?: string;
   kind: AssessmentUiVisualKind;
   spec: Record<string, unknown>;
   isCompact: boolean;
+  chartDataLocale?: Locale;
 }) {
   const fallbackText = readFallbackText(spec);
   const density = isCompact ? "compact" : "default";
@@ -528,6 +590,8 @@ export function AssessmentInteractiveVisualView({
           <LazyChartRenderer
             data={spec}
             density={density}
+            height={chartDataLocale ? 240 : undefined}
+            className={chartDataLocale ? "[&_.recharts-cartesian-axis-tick-value]:fill-muted-foreground [&_.recharts-label]:fill-muted-foreground" : undefined}
           />
         );
       }
@@ -616,6 +680,7 @@ export function AssessmentInteractiveVisualView({
             <MathText>{caption}</MathText>
           </p>
         ) : null}
+        {kind === "chart" && chartDataLocale ? <AssessmentChartDataDisclosure spec={spec} title={title} locale={chartDataLocale} /> : null}
       </figure>
     );
   }
@@ -756,6 +821,7 @@ export function AssessmentStepsContainerView({
             </div>
           ) : null}
           <Accordion
+            aria-label={title ?? t("stepCount", { count: totalSteps })}
             multiple
             collapsible
             hiddenUntilFound

@@ -18,6 +18,7 @@ for (const state of ["released","essay","held"]) {
     if (state === "held") {
       await expect(panel.getByText(/release schedule/)).toBeVisible();
       await expect(panel.getByRole("link")).toHaveCount(0);
+      await expect(panel.getByRole("button", { name: /Chart data/ })).toHaveCount(0);
       await expect(panel.getByText(/Volume tetap/)).toHaveCount(0);
     } else {
       await expect(panel.getByText("Lampiran diterima:")).toBeVisible();
@@ -26,6 +27,13 @@ for (const state of ["released","essay","held"]) {
       if (state === "released") {
         await expect(panel.getByText("B. Volume tetap")).toBeVisible();
         await expect(panel.getByRole("link",{name:"Bahas soal 2"})).toBeVisible();
+      } else {
+        const name = "Data grafik (Hasil penilaian)";
+        const data = panel.getByRole("button", { name });
+        await expect(data).toHaveAttribute("aria-expanded", "false");
+        await data.press("Enter");
+        await expect(data).toBeFocused();
+        await expect(panel.getByRole("table", { name }).getByRole("row", { name: "Benar 0" })).toBeVisible();
       }
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);

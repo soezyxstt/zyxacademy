@@ -6,6 +6,7 @@ import {
   assertOrdinaryRoutingAllowed,
 } from "@/lib/ai/provider/model-registry";
 import { logAiRequest } from "@/lib/ai/analytics";
+import { getOpsAiProviderErrorMetadata } from "./provider-error";
 import { ProviderAdapterError } from "@/lib/ai/provider/errors";
 import { type GoogleGenAI } from "@google/genai";
 import { randomUUID } from "node:crypto";
@@ -15,12 +16,14 @@ import { randomUUID } from "node:crypto";
 // ============================================================================
 
 export interface OpsAiModelStreamChunk {
-  type: "text-delta" | "tool-call" | "finish" | "error";
+  type: "text-delta" | "reasoning-delta" | "tool-call" | "finish" | "error";
   textDelta?: string;
+  reasoningDelta?: string;
   toolCall?: {
     id: string;
     name: string;
     args: Record<string, unknown>;
+    thoughtSignature?: string;
   };
   finishReason?: string;
   usage?: {
@@ -225,33 +228,86 @@ export async function* streamOpsAiModel(
         throw new Error("Model stream aborted by user");
       }
 
+      // Inspect raw candidate parts first so thoughtSignature on functionCall
+      // parts (required by Gemini 3+ and 4+ thinking models on subsequent tool
+      // turns) and thought deltas are preserved.
+      const candidateParts = (
+        chunk.candidates?.[0]?.content?.parts as
+          | Array<{
+              text?: string;
+              thought?: boolean;
+              thoughtSignature?: string;
+              functionCall?: { id?: string; name?: string; args?: Record<string, unknown> };
+            }>
+          | undefined
+      );
+
+      let yieldedFunctionCallFromParts = false;
+      let yieldedTextFromParts = false;
+
+      if (Array.isArray(candidateParts) && candidateParts.length > 0) {
+        for (const part of candidateParts) {
+          if (part.thought && typeof part.text === "string" && part.text) {
+            yield {
+              type: "reasoning-delta",
+              reasoningDelta: part.text,
+            };
+          } else if (part.functionCall) {
+            yieldedFunctionCallFromParts = true;
+            sawFunctionCall = true;
+            finishReason = "tool-calls";
+            yield {
+              type: "tool-call",
+              toolCall: {
+                id: part.functionCall.id || `call-${randomUUID().slice(0, 8)}`,
+                name: part.functionCall.name || "",
+                args: (part.functionCall.args as Record<string, unknown>) || {},
+                ...(typeof part.thoughtSignature === "string" && part.thoughtSignature
+                  ? { thoughtSignature: part.thoughtSignature }
+                  : {}),
+              },
+            };
+          } else if (!part.thought && typeof part.text === "string" && part.text) {
+            yieldedTextFromParts = true;
+            yield {
+              type: "text-delta",
+              textDelta: part.text,
+            };
+          }
+        }
+      }
+
       // Function-call presence is authoritative for agent-loop continuation.
       // Gemini commonly reports candidate finishReason=STOP even when the
       // candidate content contains functionCall parts, so do not let that STOP
       // overwrite tool-call semantics required by AI SDK ToolLoopAgent.
-      const functionCalls = chunk.functionCalls;
-      if (functionCalls && functionCalls.length > 0) {
-        sawFunctionCall = true;
-        finishReason = "tool-calls";
-        for (const fc of functionCalls) {
-          yield {
-            type: "tool-call",
-            toolCall: {
-              id: (fc as any).id || `call-${randomUUID().slice(0, 8)}`,
-              name: fc.name || "",
-              args: (fc.args as Record<string, unknown>) || {},
-            },
-          };
+      if (!yieldedFunctionCallFromParts) {
+        const functionCalls = chunk.functionCalls;
+        if (functionCalls && functionCalls.length > 0) {
+          sawFunctionCall = true;
+          finishReason = "tool-calls";
+          for (const fc of functionCalls) {
+            yield {
+              type: "tool-call",
+              toolCall: {
+                id: (fc as any).id || `call-${randomUUID().slice(0, 8)}`,
+                name: fc.name || "",
+                args: (fc.args as Record<string, unknown>) || {},
+              },
+            };
+          }
         }
       }
 
-      // Check for text delta
-      const text = chunk.text;
-      if (text) {
-        yield {
-          type: "text-delta",
-          textDelta: text,
-        };
+      // Check for text delta when candidate parts were not populated (e.g. unit mocks)
+      if (!yieldedTextFromParts && !Array.isArray(candidateParts)) {
+        const text = chunk.text;
+        if (text) {
+          yield {
+            type: "text-delta",
+            textDelta: text,
+          };
+        }
       }
 
       // Capture usage metadata if present
@@ -292,7 +348,7 @@ export async function* streamOpsAiModel(
       viaGateway,
       latencyMs: Date.now() - startedAt,
       success: false,
-      error: err.message,
+      error: getOpsAiProviderErrorMetadata(error).category,
     });
     throw err;
   }

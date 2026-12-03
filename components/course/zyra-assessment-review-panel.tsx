@@ -2,6 +2,7 @@ import Link from "next/link";
 import { MathText } from "@/components/course/math-text";
 import type { ReactNode } from "react";
 import { AssessmentUiRenderer } from "@/components/course/assessment-ui-sdk";
+import { AssessmentChartDataDisclosure } from "@/components/course/assessment-ui-sdk/block-primitives";
 import { summarizeReview, type ReviewEvidence } from "@/lib/student-assessment-review/evidence";
 import type { Locale } from "@/lib/i18n/locale";
 
@@ -18,7 +19,8 @@ export function ZyraAssessmentReviewPanel({ items, released = true, pendingManua
     { value: counts.correct, label: en ? "Correct" : "Benar", style: "bg-status-success" },
     { value: counts.revisit, label: en ? "Revisit" : "Pelajari ulang", style: "bg-status-warning" },
     { value: counts.manual, label: en ? "Tutor assessment" : "Penilaian tutor", style: "bg-muted-foreground" },
-  ].filter(b => b.value > 0);
+  ];
+  const visibleBuckets = buckets.filter(b => b.value > 0);
   const receiptLabels = en
     ? { text: "Written answer received", file: "Attachment received", both: "Written answer and attachment received", blank: "No answer submitted" }
     : { text: "Jawaban tertulis diterima", file: "Lampiran diterima", both: "Jawaban tertulis dan lampiran diterima", blank: "Tidak ada jawaban terkirim" };
@@ -32,9 +34,16 @@ export function ZyraAssessmentReviewPanel({ items, released = true, pendingManua
     : (en ? "Refer to the tutor’s assessment for written responses." : "Untuk jawaban uraian, lihat hasil penilaian tutor.");
   return <section aria-label={en ? "Zyra review" : "Ulasan Zyra"} className="my-4 rounded-xl border border-border bg-card p-4">
     <h2 className="font-heading text-body-base font-semibold">{en ? "Zyra review" : "Ulasan Zyra"}</h2>
-    {buckets.length > 0 && <div className="my-3">
-      <div aria-hidden="true" className="flex h-1.5 gap-0.5 overflow-hidden rounded-full">{buckets.map(b => <span key={b.label} className={b.style} style={{flex: b.value}} />)}</div>
-      <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-body-xs">{buckets.map(b => <li key={b.label}>{b.label}: <strong>{b.value}</strong></li>)}</ul>
+    {released && visibleBuckets.length > 0 && <div className="my-3 space-y-2">
+      <div aria-hidden="true" className="flex h-1.5 gap-0.5 overflow-hidden rounded-md">{visibleBuckets.map(b => <span key={b.label} className={b.style} style={{flex: b.value}} />)}</div>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-body-xs">{visibleBuckets.map(b => <li key={b.label}>{b.label}: <strong>{b.value}</strong></li>)}</ul>
+      <AssessmentChartDataDisclosure locale={locale} spec={{
+        chartType: "bar",
+        xLabel: en ? "Result" : "Hasil",
+        yLabel: en ? "Questions" : "Jumlah soal",
+        data: buckets.map(({ label, value }) => [label, value]),
+        summary: en ? "Assessment results" : "Hasil penilaian",
+      }} />
     </div>}
     <AssessmentUiRenderer spec={{version: 1, blocks: [{ id: "review-next-step", type: "callout", tone: "tip", content: hint }]}} />
     {receipts.length > 0 && <dl className="mt-3 space-y-1 text-body-sm">

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect } from "react";
+import { createAgent } from "@ui-sdk/react/agent";
 import { OpsAiProvider, useOpsAiContext } from "@/components/admin/ops-ai/ops-ai-context";
 import { OpsAiPanel } from "@/components/admin/ops-ai/ops-ai-panel";
 import { OpsAiTrigger } from "@/components/admin/ops-ai/ops-ai-trigger";
@@ -17,8 +18,30 @@ interface FixtureProps {
   initialWidth?: number;
 }
 
+function isChartDisclosure(component: { component: string; label?: string }) {
+  return component.component === "collapsible" && component.label?.startsWith("Data grafik (") === true;
+}
+
+declare global {
+  interface Window {
+    opsAiChartFixture?: {
+      snapshot: () => ReturnType<ReturnType<typeof createAgent>["snapshot"]>;
+      setOpen: (ref: string, open: boolean) => ReturnType<ReturnType<typeof createAgent>["act"]>;
+    };
+  }
+}
+
 function FixtureContent({ state }: { state: string }) {
   const { openPanel, closePanel, setWidth } = useOpsAiContext();
+
+  useEffect(() => {
+    const agent = createAgent({ allow: (step) => isChartDisclosure(step) && step.action === "setOpen" });
+    window.opsAiChartFixture = {
+      snapshot: () => agent.snapshot().filter(isChartDisclosure),
+      setOpen: (ref, open) => agent.act({ steps: [{ ref, action: "setOpen", args: [open] }] }),
+    };
+    return () => { delete window.opsAiChartFixture; };
+  }, []);
 
   useEffect(() => {
     if (state === "closed") {
