@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { add, dot, mul, norm, sub, type Vec3 } from "../../../lib/assessment-ui-sdk/scene-3d-model";
-import { detectorNormal, emChallengeSettings, emLab, fieldAt, meanFluxAt } from "./em";
+import { detectorFluxComponents, detectorNormal, emChallengeSettings, emLab, fieldAt, meanFluxAt } from "./em";
 
 const e = 1e-6;
 const settings = { phase: 132, polarization: 23 };
@@ -53,4 +53,34 @@ test("the oblique detector distinguishes snapshot and mean directions only at po
   expect(b[0]).toBeCloseTo(2.228, 3);
   expect(b[1]).toBeCloseTo(1.437, 3);
   expect(emLab.challenge.correct).toBe("only-a");
+});
+
+test("a grazing snapshot reverses its normal flux while total flux and cycle mean stay nonzero", () => {
+  const point: Vec3 = [-0.35, 0.15, 0.30];
+  const grazingTime = 0.25570578590121;
+  const normalFlux = (time: number) => {
+    const { electric: [ex, ey, ez], magnetic: [bx, by, bz] } = fieldAt(point, time, emChallengeSettings);
+    // E and B are normalized by 30 V/m and (30 V/m)/c. Convert E × B to W/m².
+    const watts = 30 ** 2 / 376.730313668;
+    const sx = watts * (ey * bz - ez * by);
+    const sy = watts * (ez * bx - ex * bz);
+    const sz = watts * (ex * by - ey * bx);
+    return { normal: (sx + 2 * sy - sz) / Math.sqrt(6), magnitude: Math.hypot(sx, sy, sz) };
+  };
+
+  for (const [time, expectedSign] of [
+    [0.25, 1],
+    [grazingTime - 1e-5, 1],
+    [grazingTime, 0],
+    [grazingTime + 1e-5, -1],
+    [0.30, -1],
+  ]) {
+    const reference = normalFlux(time);
+    const [snapshot, mean] = detectorFluxComponents({ ...emChallengeSettings, time, port: 0 });
+    expect(snapshot).toBeCloseTo(reference.normal, 12);
+    expect(reference.magnitude).toBeGreaterThan(1.6);
+    expect(mean).toBeCloseTo(0.47401309383610446, 12);
+    if (expectedSign === 0) expect(Math.abs(snapshot)).toBeLessThan(1e-12);
+    else expect(snapshot * expectedSign).toBeGreaterThan(9e-5);
+  }
 });

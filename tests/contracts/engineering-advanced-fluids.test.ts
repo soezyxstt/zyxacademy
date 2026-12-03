@@ -96,6 +96,21 @@ describe("three-dimensional unsteady fluid lab", () => {
     expect(fluidsLab.challenge.correct).toBe("phase-b-pathline");
   });
 
+  test("resolves opposite collector decisions for release phases 10 microseconds apart", () => {
+    // The closed-form crossing reaches y = 0 at release phase 1.223857719632 s.
+    const entersCollector = ([x, y]: Vec3) => x < 0 && y < 0;
+    for (const [phase, expected] of [[1.22385, false], [1.22386, true]] as const) {
+      const reference = exactCrossing(t => exactFluidPosition(FLUID_SEED, phase, t));
+      const crossing = fluidCrossing(traceFluid(FLUID_SEED, phase))!;
+      expect(reference.position[0]).toBeLessThan(-0.55);
+      expect(Math.abs(reference.position[1])).toBeLessThan(8e-6);
+      expect(entersCollector(reference.position)).toBe(expected);
+      expect(entersCollector(crossing.position)).toBe(expected);
+      expect(distance(crossing.position, reference.position)).toBeLessThan(8e-8);
+      expect(Math.abs(crossing.elapsed - reference.elapsed)).toBeLessThan(3e-8);
+    }
+  });
+
   test("exposes first crossings after the time control reaches them and separates the frozen comparison", () => {
     const before = fluidsLab.readouts({ phase: 1.5, elapsed: 4.5, comparison: 1 });
     const after = fluidsLab.readouts({ phase: 1.5, elapsed: 4.6, comparison: 1 });

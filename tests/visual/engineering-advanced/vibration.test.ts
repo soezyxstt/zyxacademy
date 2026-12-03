@@ -46,6 +46,53 @@ test("modal superposition satisfies the coupled complex harmonic force balance a
   }
 });
 
+test("drive at pad Q gives sensor B a damped antiresonance near 1.81 Hz", () => {
+  const { mass, inertia, stiffness: [kHeave, kCoupling, kRoll], dampingTime, forcePeak } = vibrationModel;
+  const pad = vibrationSites.Q[1];
+  const sensor = vibrationSites.B[1];
+  const responseAt = (frequency: number) => sensorResponse(drivenChassis(frequency, pad), sensor);
+  const amplitude = (frequency: number) => {
+    const { real, imaginary } = responseAt(frequency);
+    return Math.hypot(real, imaginary);
+  };
+
+  // Cramer's rule for the two coupled coordinates, evaluated directly as a transfer to the sensor.
+  function directTransfer(frequency: number) {
+    const omega = 2 * Math.PI * frequency;
+    const damping = omega * dampingTime;
+    const a = kHeave - mass * omega ** 2;
+    const d = kRoll - inertia * omega ** 2;
+    const determinantReal = a * d - kCoupling ** 2 + damping ** 2 * (kCoupling ** 2 - kHeave * kRoll);
+    const determinantImaginary = damping * (a * kRoll + d * kHeave - 2 * kCoupling ** 2);
+    const numeratorReal = forcePeak * (d + pad * sensor * a - (pad + sensor) * kCoupling);
+    const numeratorImaginary = damping * forcePeak * (kRoll + pad * sensor * kHeave - (pad + sensor) * kCoupling);
+    const denominator = determinantReal ** 2 + determinantImaginary ** 2;
+    return {
+      real: (numeratorReal * determinantReal + numeratorImaginary * determinantImaginary) / denominator,
+      imaginary: (numeratorImaginary * determinantReal - numeratorReal * determinantImaginary) / denominator,
+    };
+  }
+
+  const sweep = Array.from({ length: 25 }, (_, index) => (170 + index) / 100);
+  const minimum = sweep.reduce((best, frequency) => amplitude(frequency) < amplitude(best) ? frequency : best);
+  expect(minimum).toBe(1.81);
+  expect(amplitude(minimum) * 1000).toBeCloseTo(0.325, 3);
+  expect(amplitude(minimum)).toBeLessThan(amplitude(1.80));
+  expect(amplitude(minimum)).toBeLessThan(amplitude(1.82));
+
+  for (const frequency of [1.76, minimum, 1.86]) {
+    const measured = responseAt(frequency);
+    const direct = directTransfer(frequency);
+    expect(measured.real).toBeCloseTo(direct.real, 10);
+    expect(measured.imaginary).toBeCloseTo(direct.imaginary, 10);
+  }
+  const phase = (frequency: number) => {
+    const { real, imaginary } = responseAt(frequency);
+    return Math.atan2(imaginary, real) * 180 / Math.PI;
+  };
+  expect(phase(1.86) - phase(1.76)).toBeGreaterThan(60);
+});
+
 test("the candidate near the upper node weakens excitation and the opposite corners reverse relative motion", () => {
   const [{ vector: lower }, { vector: upper, frequency }] = vibrationModes;
   const modalMotion = ([a, b]: [number, number]) => localVertical([a, b], vibrationSites.A[1]) * localVertical([a, b], vibrationSites.B[1]);

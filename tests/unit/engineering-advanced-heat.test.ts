@@ -53,6 +53,40 @@ describe("advanced transient heat conduction", () => {
     }
   });
 
+  test("keeps the entire sampled field within the initial temperature bounds as both materials cool", () => {
+    const sampleRange = (time: number, material: number, steps: number) => {
+      const { temperature } = heatSolution(time, material);
+      const [dx, dy, dz] = heatBoxMetres.map(length => length / steps);
+      let minimum = Infinity, maximum = -Infinity;
+      for (let i = 0; i <= steps; i++) {
+        for (let j = 0; j <= steps; j++) {
+          for (let k = 0; k <= steps; k++) {
+            const value = temperature([i * dx, j * dy, k * dz]);
+            minimum = Math.min(minimum, value);
+            maximum = Math.max(maximum, value);
+          }
+        }
+      }
+      return { minimum, maximum };
+    };
+
+    for (const material of [0, 1]) {
+      const initial = sampleRange(0, material, 48);
+      expect(initial.maximum).toBeGreaterThan(125.75);
+      expect(initial.maximum).toBeLessThan(125.86);
+      // The spatial grid uses 12 subdivisions per axis and samples each slider time.
+      for (let time = 1; time <= 120; time++) {
+        const sampled = sampleRange(time, material, 12);
+        expect(sampled.minimum).toBeGreaterThanOrEqual(bathCelsius - 1e-10);
+        expect(sampled.maximum).toBeLessThanOrEqual(initial.maximum + 1e-10);
+      }
+      const sliderEnd = sampleRange(120, material, 48);
+      expect(sliderEnd.maximum).toBeCloseTo(material === 0 ? 31.37 : 22.20, 1);
+      const late = sampleRange(600, material, 24);
+      expect(late.maximum - bathCelsius).toBeLessThan(material === 0 ? 0.0014 : 0.000001);
+    }
+  });
+
   test("matches the independent finite-difference temperature gradient and converges to local heat balance", () => {
     const gradientStep = 1e-7; // m
     for (const material of [0, 1]) {
