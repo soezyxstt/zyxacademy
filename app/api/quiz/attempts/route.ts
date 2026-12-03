@@ -20,7 +20,7 @@ import { isPkaStageAttemptAllowed } from '@/lib/pka-simulation';
 import { PKA_COURSE_ID } from '@/lib/pka-config';
 import { getAdaptiveDifficultyProportions } from '@/lib/adaptive-quiz';
 import { canViewAttemptDiscussion } from '@/lib/quiz/review-release';
-import { serializeStudentQuizAttempt } from '@/lib/assessment-serialization';
+import { sanitizeQuizPromptUi, serializeStudentQuizAttempt } from '@/lib/assessment-serialization';
 import { dualWriteQuizAttempt } from '@/lib/migrasi/repository-kompatibilitas';
 import { buildStableOptionIds } from '@/lib/asesmen/attempt';
 import { lockQuestionExposureUser, recordAttemptDisclosures } from '@/lib/gamification/question-exposure';
@@ -507,6 +507,7 @@ export async function POST(req: NextRequest) {
       id: q.id,
       ...questionProvenanceSnapshot(q),
       prompt: q.prompt,
+      promptUi: sanitizeQuizPromptUi(q.promptUi),
       question_type: q.questionType,
       options: publicOptionTexts(q.options),
       correct_indices: q.correctIndices,
@@ -604,17 +605,18 @@ export async function POST(req: NextRequest) {
   // Return questions WITHOUT correct_indices, correctIndex, correctIndices,
   // acceptableAnswers, or option-level answer markers to the client.
   const locale = await getAppLocale();
-  const clientQuestions = selected.map((q) => localizeAssessmentQuestion(q, locale)).map((q) => ({
+  const clientQuestions = snapshot.map((q) => localizeAssessmentQuestion(q, locale)).map((q, index) => ({
     id: q.id,
     ...questionProvenanceSnapshot(q),
     prompt: q.prompt,
-    question_type: q.questionType,
+    promptUi: q.promptUi,
+    question_type: q.question_type,
     options: publicOptionTexts(q.options),
     difficulty: q.difficulty,
-    tags: q.tags,
-    ...(assessmentV2Enabled
-      ? { stable_option_ids: buildStableOptionIds(q.id, Array.isArray(q.options) ? q.options.length : 0) }
-      : {}),
+    tags: Array.isArray(selected[index].tags)
+      ? selected[index].tags.filter((tag: unknown) => typeof tag === "string")
+      : [],
+    ...(q.stable_option_ids ? { stable_option_ids: q.stable_option_ids } : {}),
   }));
 
  return NextResponse.json(

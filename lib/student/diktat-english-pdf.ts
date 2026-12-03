@@ -7,11 +7,11 @@ function englishPdfPublication(courseIds: string[]) {
   return and(
     inArray(imporBundle.courseId, courseIds), eq(imporBundle.bundleType, "product"),
     eq(imporBundle.status, "published"), inArray(imporBundle.version, [4, 5]),
-    sql`${imporBundle.validationReport} ? 'productV4PdfEvidence'`,
+    sql`(${imporBundle.validationReport} -> 'productV4PdfEvidence') is not null`,
     eq(publikasiBundle.status, "published"), eq(itemImporBundle.status, "published"), eq(itemImporBundle.entityType, "diktat"),
     eq(itemImporBundle.entityVersion, diktatMateri.version),
     eq(diktatMateri.id, sql`case when ${itemImporBundle.entityVersion} = 1 then ${itemImporBundle.entityId}
-      else ${itemImporBundle.entityId} || ':v' || ${itemImporBundle.entityVersion} end`),
+      else ${itemImporBundle.entityId} || ':v' || ${itemImporBundle.entityVersion}::text end`),
     eq(buktiPdfBundle.productId, itemImporBundle.entityId),
     eq(buktiPdfBundle.diktatHash, diktatMateri.generationHash),
     eq(buktiPdfBundle.printProfile, sql`case when ${diktatMateri.examScope} is null then ${PRODUCT_DIKTAT_ENGLISH_PROFILE} else ${PRODUCT_EXAM_DIKTAT_ENGLISH_PROFILE} end`),

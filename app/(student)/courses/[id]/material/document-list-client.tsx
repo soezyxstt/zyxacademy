@@ -85,7 +85,12 @@ const tabConfig: Array<{ key: TabKey; label: string; icon: typeof FileText }> = 
   { key: "bank_soal", label: "questionBank", icon: ClipboardList },
 ];
 
-function displayFileSizeLabel(value: string, t: (key: string) => string): string {
+function displayFileSizeLabel(value: string, t: ReturnType<typeof useTranslations>): string {
+  const trimmed = value.trim();
+  const readingMinutesMatch = trimmed.match(/^(\d+)\s+menit baca$/i);
+  if (readingMinutesMatch) {
+    return t("documents.readingMinutes", { count: Number(readingMinutesMatch[1]) });
+  }
   const labels: Record<string, string> = {
     "PDF Diktat": "diktatPdf",
     "Rangkuman Materi": "materialSummary",
@@ -95,7 +100,7 @@ function displayFileSizeLabel(value: string, t: (key: string) => string): string
     "PDF File": "pdfFile",
     "Disusun otomatis": "autoPrepared",
   };
-  const key = labels[value.trim()];
+  const key = labels[trimmed];
   return key ? t(`documents.fileLabels.${key}`) : value;
 }
 

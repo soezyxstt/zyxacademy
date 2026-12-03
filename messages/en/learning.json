@@ -446,6 +446,7 @@
     "manageReview": "Manage review",
     "locked": "Locked",
     "documentCount": "{count, plural, one {# document} other {# documents}}",
+    "readingMinutes": "{count} min read",
     "examBadges": {
       "midterm": "Midterm",
       "final": "Final"

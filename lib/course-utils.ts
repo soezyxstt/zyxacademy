@@ -1,3 +1,5 @@
+import { canonicalDiktatDisplayTitle } from "@/lib/student/diktat-display-title";
+import { courseDiktatPdfPath } from "@/lib/student/diktat-pdf";
 import { getAppLocale } from "@/lib/i18n/server";
 import type { Locale } from "@/lib/i18n/locale";
 import { studyText } from "@/lib/study/presentation";
@@ -451,6 +453,7 @@ export type AssembleCourseMaterialsInput = {
     id: string;
     title: string;
     fileKey: string | null;
+    englishPdf?: boolean;
     babId: string | null;
     legacyChapterId: string | null;
     updatedAt?: Date | null;
@@ -522,7 +525,7 @@ export function assembleCourseMaterialRows({
     isPastYear: false,
     isPreview: false,
     url: diktat.fileKey
-      ? `/api/courses/${encodeURIComponent(courseId)}/diktats/${encodeURIComponent(diktat.id)}/pdf${canDownloadDiktat ? "?download=1" : ""}`
+      ? courseDiktatPdfPath(courseId, diktat.id, canDownloadDiktat, diktat.englishPdf ? "en" : "id")
       : undefined,
     chapterIds: [diktat.babId, diktat.legacyChapterId].filter((id): id is string => Boolean(id)),
   }));

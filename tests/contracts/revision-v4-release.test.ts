@@ -984,13 +984,11 @@ test("V3 cutover commits publication, withdrawal and both reader aliases togethe
     expect(diktats).toEqual([{ id: newDiktat, fileKey: expect.any(String) }]);
     const [aliasedPdf] = diktats;
     expect(objects.has(aliasedPdf.fileKey!)).toBe(true);
-    const originalHeaders = { ...await import("next/headers") };
     const originalAuth = { ...await import("@/lib/auth") };
     const originalCourse = { ...await import("@/lib/course-utils") };
     const originalAccess = { ...await import("@/lib/student/course-access") };
     const access = { hasCourseAccess: true, hasFullContentAccess: true, tier: "enrolled", scopedChapterIds: [article.chapterId],
       capabilities: { canDownloadDiktat: true, canReadDiktat: true }, freeChapterIds: [] };
-    mock.module("next/headers", () => ({ ...originalHeaders, headers: async () => new Headers() }));
     mock.module("@/lib/auth", () => ({ ...originalAuth, auth: { api: { getSession: async () => ({ user: { id: actorId } }) } } }));
     mock.module("@/lib/course-utils", () => ({ ...originalCourse, getCourse: async () => ({ id: "legacy-physics", canonicalId: article.courseId }) }));
     mock.module("@/lib/student/course-access", () => ({ ...originalAccess, resolveCourseAccess: async () => access }));
@@ -1006,7 +1004,6 @@ test("V3 cutover commits publication, withdrawal and both reader aliases togethe
       access.capabilities.canDownloadDiktat = false;
       expect((await pdf(oldDiktat)).status).toBe(404);
     } finally {
-      mock.module("next/headers", () => originalHeaders);
       mock.module("@/lib/auth", () => originalAuth);
       mock.module("@/lib/course-utils", () => originalCourse);
       mock.module("@/lib/student/course-access", () => originalAccess);

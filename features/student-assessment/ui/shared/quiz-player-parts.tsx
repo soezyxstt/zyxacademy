@@ -13,6 +13,7 @@ import {
   UploadCloud,
 } from "lucide-react";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
+import { AssessmentUiRenderer } from "@/components/course/assessment-ui-sdk/assessment-ui-renderer";
 import { InteractiveDocumentAttempt } from "@/components/course/interactive-document-context";
 import { quizOptionIndicatorClasses } from "@/components/course/quiz-option-styles";
 import { QuestionSourceCitation } from "@/components/course/question-source-citation";
@@ -20,6 +21,7 @@ import type { useQuizPlayer } from "@/hooks/use-quiz-player";
 import {
   asEssayAnswer,
   isMultipleChoiceQuestion,
+  resolveQuizPromptContent,
   type QuizPlayerProps,
 } from "@/lib/quiz/player-state";
 
@@ -174,6 +176,7 @@ export function QuizQuestionBody({
   );
   const currentFlagged = !!flags[q.id];
   const locked = submitting || isSubmitted;
+  const { markdown, spec } = resolveQuizPromptContent(q.prompt, q.promptUi);
 
   return (
     <div className="min-w-0 space-y-(--compact-gap)">
@@ -190,7 +193,15 @@ export function QuizQuestionBody({
               : { courseId: visualCourseId, attemptId, questionId: q.id, field: "prompt" }
           }
         >
-          <MarkdownRenderer content={q.prompt} />
+          {markdown !== null && <MarkdownRenderer content={markdown} />}
+          {spec && (
+            <AssessmentUiRenderer
+              key={q.id}
+              spec={spec}
+              fallbackMarkdown={markdown === null ? q.prompt : undefined}
+              courseId={visualCourseId}
+            />
+          )}
         </InteractiveDocumentAttempt>
       </div>
 

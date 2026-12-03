@@ -3,7 +3,12 @@
  * Guarantees active attempts never leak correct_indices, stored explanations, or grading feedback.
  */
 
+import { ActionBindingSchema, VisibilityConditionSchema, type Spec } from "@json-render/core";
+import { z } from "zod";
 import { localizeAssessmentQuestion } from "./asesmen/english";
+import { publicQuizOptionTexts } from "./asesmen/question-options";
+import { assessmentJsonRenderCatalog, parseJsonRenderSpec } from "./assessment-ui-sdk/json-render-catalog";
+import { parseAssessmentUiSpec, type AssessmentUiSpec } from "./assessment-ui-sdk/schema";
 import type { Locale } from "./i18n/locale";
 import { AnswerReleaseState } from './assessment-assistance-policy';
 import { normalizeQuestionProvenance, type QuestionOrigin } from './asesmen/question-provenance';
@@ -11,6 +16,7 @@ import { normalizeQuestionProvenance, type QuestionOrigin } from './asesmen/ques
 export interface QuestionClientView {
   id: string;
   prompt: string;
+  promptUi?: AssessmentUiSpec | Spec | null;
   options: string[];
   difficulty?: string;
   question_type?: string;
@@ -51,7 +57,7 @@ export function sanitizeQuestionsSnapshot(
     const clean: QuestionClientView = {
       id: String(q.id ?? ''),
       prompt: String(q.prompt ?? ''),
-      options: Array.isArray(q.options) ? q.options.map(String) : [],
+      options: publicQuizOptionTexts(q.options),
       ...normalizeQuestionProvenance(q),
     };
 
@@ -65,6 +71,7 @@ export function sanitizeQuestionsSnapshot(
     if (Array.isArray(q.stableOptionIds)) clean.stable_option_ids = q.stableOptionIds.map(String);
 
     if (isInProgress) {
+      if ("promptUi" in q) clean.promptUi = sanitizeQuizPromptUi(q.promptUi);
       // In-progress or submitted attempts MUST NEVER reveal answers or explanations
       return clean;
     }
@@ -152,20 +159,28 @@ export function serializeStudentQuizAttemptList(
 }
 
 const PROTECTED_ASSESSMENT_KEYS = new Set([
-  "correct_indices",
-  "correctIndices",
-  "acceptable_answers",
-  "acceptableAnswers",
-  "explanation",
-  "gradingRubric",
-  "gradingPolicy",
-  "correctStableOptionIds",
-  "correct_stable_option_ids",
-  "evidenceMappings",
-  "evidence_mapping",
-  "holdoutContent",
-  "holdout_content",
+  "review",
+  "feedback",
+  "whywrong",
+  "misconceptionname",
+  "gamificationprovenance",
+  "evidencemapping",
+  "evidencemappings",
+  "holdoutcontent",
 ]);
+
+function normalizedAssessmentKey(key: string): string {
+  return key.replace(/[^a-z0-9]/gi, "").toLowerCase();
+}
+
+function isProtectedAssessmentKey(key: string): boolean {
+  const normalized = normalizedAssessmentKey(key);
+  // Legacy 3D scenes use resolution for the number of interpolation steps.
+  if (normalized === "resolution") return false;
+  return PROTECTED_ASSESSMENT_KEYS.has(normalized)
+    || normalized.startsWith("expected")
+    || /correct|answer|solution|explanation|rubric|grading|distractor/.test(normalized);
+}
 
 export function findAssessmentLeakKeys(value: unknown, path = "root"): string[] {
   if (Array.isArray(value)) {
@@ -173,11 +188,92 @@ export function findAssessmentLeakKeys(value: unknown, path = "root"): string[] 
   }
   if (!value || typeof value !== "object") return [];
 
+  const record = value as Record<string, unknown>;
+  const isAttemptEnvelope = (path === "root" || /^root\[\d+\]$/.test(path))
+    && Array.isArray(record.questionsSnapshot)
+    && record.submittedAt === null && record.score === null
+    && Object.hasOwn(record, "studentId") && Object.hasOwn(record, "templateId");
   const findings: string[] = [];
-  for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+  for (const [key, nested] of Object.entries(record)) {
     const nextPath = `${path}.${key}`;
-    if (PROTECTED_ASSESSMENT_KEYS.has(key)) findings.push(nextPath);
+    const allowedEnvelopeField = isAttemptEnvelope && (
+      key === "answersSnapshot" || (key === "feedback" && Array.isArray(nested) && nested.length === 0)
+    );
+    if (!allowedEnvelopeField && isProtectedAssessmentKey(key)) findings.push(nextPath);
     findings.push(...findAssessmentLeakKeys(nested, nextPath));
   }
   return findings;
+}
+
+function redactPromptValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactPromptValue);
+  if (!value || typeof value !== "object") return value;
+  return redactPromptRecord(value as Record<string, unknown>);
+}
+
+function redactPromptRecord(record: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(record)
+    .filter(([key]) => !isProtectedAssessmentKey(key))
+    .map(([key, value]) => [key, redactPromptValue(value)]));
+}
+
+const visualRecordSchema = z.record(z.string(), z.unknown());
+
+// Validate library fields with their own Zod instance before using the parsed value.
+function jsonRenderField<T>(parse: (input: unknown) => { success: true; data: T } | { success: false }) {
+  return z.unknown().transform((input, ctx) => {
+    const result = parse(input);
+    if (result.success) return result.data;
+    ctx.addIssue({ code: "custom", message: "Invalid JSON Render field" });
+    return z.NEVER;
+  });
+}
+
+const actionBindingSchema = jsonRenderField((input) => ActionBindingSchema.safeParse(input));
+const actionBindingsSchema = z.record(z.string(), z.union([actionBindingSchema, z.array(actionBindingSchema)]));
+const visibilitySchema = jsonRenderField((input) => VisibilityConditionSchema.safeParse(input));
+const jsonRenderPromptSchema = z.object({
+  root: z.string(),
+  elements: z.record(z.string(), z.object({
+    type: z.enum(assessmentJsonRenderCatalog.componentNames),
+    props: visualRecordSchema,
+    children: z.array(z.string()).optional(),
+    slots: z.record(z.string(), z.array(z.string())).optional(),
+    visible: visibilitySchema.optional(),
+    on: actionBindingsSchema.optional(),
+    watch: actionBindingsSchema.optional(),
+    repeat: z.object({
+      statePath: z.union([z.string(), z.object({ $item: z.string() })]),
+      key: z.string().optional(),
+    }).optional(),
+  })),
+  state: visualRecordSchema.optional(),
+}) satisfies z.ZodType<Spec>;
+
+/** Copy student-visible prompt data before it enters a snapshot or leaves the server. */
+export function sanitizeQuizPromptUi(input: unknown): AssessmentUiSpec | Spec | null {
+  if (typeof input === "string") {
+    try {
+      input = JSON.parse(input);
+    } catch {
+      return null;
+    }
+  }
+
+  const jsonRender = parseJsonRenderSpec(input);
+  if (jsonRender) {
+    const elements = Object.fromEntries(Object.entries(jsonRender.elements)
+      .filter(([id]) => !isProtectedAssessmentKey(id))
+      .map(([id, element]) => [id, redactPromptValue(element)]));
+    const result = jsonRenderPromptSchema.safeParse({
+      root: jsonRender.root,
+      elements,
+      ...(jsonRender.state === undefined ? {} : { state: redactPromptValue(jsonRender.state) }),
+    });
+    if (!result.success || !Object.hasOwn(result.data.elements, result.data.root)) return null;
+    return parseJsonRenderSpec(result.data);
+  }
+
+  const spec = parseAssessmentUiSpec(redactPromptValue(input));
+  return spec?.blocks.length ? spec : null;
 }
