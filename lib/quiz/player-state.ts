@@ -72,13 +72,18 @@ function promptMarkdownSections(source: string) {
   let cursor = 0;
   for (let match = openingFence.exec(source); match; match = openingFence.exec(source)) {
     const quote = match[1];
+    const quoteDepth = quote ? (quote.match(/>/g)?.length ?? 0) : 0;
     const marker = match[2] ?? match[3];
-    const closingFence = new RegExp(`^${quote ? quotePrefix : ""} {0,3}${marker[0]}{${marker.length},}[ \\t]*(?:\\n|$)`, "gm");
+    const closingQuote = quoteDepth > 0 ? `(?:[ \\t]*>[ \\t]*){${quoteDepth}}` : "";
+    const closingFence = new RegExp(`^${closingQuote} {0,3}${marker[0]}{${marker.length},}[ \\t]*(?:\\n|$)`, "gm");
     closingFence.lastIndex = openingFence.lastIndex;
     const closing = closingFence.exec(source);
     const body = source.slice(openingFence.lastIndex, closing?.index).replace(/\n$/, "");
+    const strippedBody = quoteDepth > 0
+      ? body.replace(new RegExp(`^(?: {0,3}> ?){1,${quoteDepth}}`, "gm"), "")
+      : body;
     sections.push({ text: source.slice(cursor, match.index), code: false });
-    sections.push({ text: quote ? body.replace(blockquotePrefix, "") : body, code: true });
+    sections.push({ text: strippedBody, code: true });
     cursor = closing ? closingFence.lastIndex : source.length;
     openingFence.lastIndex = cursor;
   }
@@ -168,20 +173,20 @@ function normalizePromptMarkdown(text: string, visibleOnly = false): string {
   let marker = "\0";
   while (source.includes(marker)) marker += "\0";
   const literals: string[] = [];
-  function protect(value: string) {
-    return marker + (literals.push(value) - 1) + marker;
+  function protect(open: string, value: string, close: string) {
+    return marker + (literals.push(open + value + close) - 1) + marker;
   }
 
   const prose = sections.map((section, index) => {
-    if (section.code) return protect(section.text);
+    if (section.code) return protect("\uE000", section.text, "\uE001");
     const content = visibleOnly
       ? paragraphs[index].map((paragraph) => visiblePromptInline(paragraph, references)).join("\n\n")
       : section.text;
     return splitScientificText(content).map((segment) => {
       if (segment.type === "text") return segment.value;
-      if (segment.type === "code") return protect(segment.value);
+      if (segment.type === "code") return protect("\uE002", segment.value, "\uE003");
       const delimiter = segment.display ? "$$" : "$";
-      return protect(delimiter + segment.value.replace(/\s+/g, " ") + delimiter);
+      return protect("\uE004", delimiter + segment.value.replace(/\s+/g, " ") + delimiter, "\uE005");
     }).join("");
   }).join("\n\n");
   return prose
@@ -255,12 +260,66 @@ function extractRenderedImageUrls(source: string): Set<string> | null {
   return images;
 }
 
+function isOutsideProtectedSpan(text: string, index: number): boolean {
+  let fenced = 0;
+  let inlineCode = 0;
+  let math = 0;
+  for (let i = 0; i < index; i++) {
+    switch (text[i]) {
+      case "\uE000": fenced++; break;
+      case "\uE001": fenced = Math.max(0, fenced - 1); break;
+      case "\uE002": inlineCode++; break;
+      case "\uE003": inlineCode = Math.max(0, inlineCode - 1); break;
+      case "\uE004": math++; break;
+      case "\uE005": math = Math.max(0, math - 1); break;
+    }
+  }
+  return fenced === 0 && inlineCode === 0 && math === 0;
+}
+
+function stripProtectedDelimiters(text: string): { plain: string; spans: Array<[number, number]> } {
+  let plain = "";
+  const spans: Array<[number, number]> = [];
+  let openStart: number | null = null;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "\uE000" || ch === "\uE002" || ch === "\uE004") {
+      if (openStart === null) openStart = plain.length;
+    } else if (ch === "\uE001" || ch === "\uE003" || ch === "\uE005") {
+      if (openStart !== null) {
+        spans.push([openStart, plain.length]);
+        openStart = null;
+      }
+    } else {
+      plain += ch;
+    }
+  }
+  return { plain, spans };
+}
+
+function cutsProtectedSpan(spans: Array<[number, number]>, start: number, end: number): boolean {
+  return spans.some(([s, e]) => (start > s && start < e) || (end > s && end < e));
+}
+
 function containsPromptStem(content: string, stem: string): boolean {
   const wordCharacter = /[\p{L}\p{N}\p{M}_]/u.source;
   const start = new RegExp(`^${wordCharacter}`, "u").test(stem) ? `(?<!${wordCharacter})` : "";
   const end = new RegExp(`${wordCharacter}$`, "u").test(stem) ? `(?!${wordCharacter})` : "";
   const literalStem = stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(start + literalStem + end, "u").test(content);
+  const pattern = new RegExp(start + literalStem + end, "gu");
+
+  if (/[\uE000-\uE005]/.test(stem)) {
+    for (let match = pattern.exec(content); match; match = pattern.exec(content)) {
+      if (isOutsideProtectedSpan(content, match.index)) return true;
+    }
+    return false;
+  }
+
+  const { plain, spans } = stripProtectedDelimiters(content);
+  for (let match = pattern.exec(plain); match; match = pattern.exec(plain)) {
+    if (!cutsProtectedSpan(spans, match.index, match.index + match[0].length)) return true;
+  }
+  return false;
 }
 
 function hasPromptMarkdown(block: AssessmentUiBlock, matchesStem: (content: unknown) => boolean): boolean {
