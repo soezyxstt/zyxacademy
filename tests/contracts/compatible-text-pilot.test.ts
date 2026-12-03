@@ -2,6 +2,8 @@ import { afterAll, expect, test, spyOn } from "bun:test";
 import { inspect } from "node:util";
 import { getAiStats } from "@/lib/ai/analytics";
 import { ControlPlaneClient } from "@/lib/ai/control-plane-client";
+import { ZyraOperationalEventSchema } from "@/lib/zyra/ops/contracts";
+import * as zyraTelemetry from "@/lib/zyra/ops/telemetry";
 const health = spyOn(ControlPlaneClient.prototype, "aliasHealth").mockResolvedValue({ failures: 0, cooldownUntil: 0 });
 const record = spyOn(ControlPlaneClient.prototype, "recordAliasAttempt").mockResolvedValue({ failures: 0, cooldownUntil: 0 });
 afterAll(() => { health.mockRestore(); record.mockRestore(); });
@@ -63,6 +65,64 @@ test("does not replay a failed request or cool an alias after only one failure",
     const auth = fetchMock.mock.calls.map(call => new Headers(call[1]?.headers).get("cf-aig-byok-alias"));
     expect(auth[0]).toBe(auth[1]);
   } finally { fetchMock.mockRestore(); }
+});
+
+test("Ops AI moves from a Gemini 503 to a different OpenAI alias after an HTTP 429", async () => {
+  const { streamCompatibleOpsModel } = await import("@/lib/admin-ops-ai/compatible-stream");
+  const { ZyxLanguageModel } = await import("@/lib/admin-ops-ai/zyx-language-model-adapter");
+  const modelId = "gateway:openai:gpt-6-luna";
+  const overrides = {
+    BETTER_AUTH_URL: env.BETTER_AUTH_URL,
+    ZYX_ENVIRONMENT: "staging",
+    ZYRA_CONTROL_PLANE_URL: env.ZYRA_CONTROL_PLANE_URL,
+    ZYRA_CONTROL_PLANE_TOKEN: env.ZYRA_CONTROL_PLANE_TOKEN,
+    CF_AI_GATEWAY_URL: env.CF_AI_GATEWAY_URL,
+    CF_AI_GATEWAY_TOKEN: env.CF_AI_GATEWAY_TOKEN,
+    AI_OPENAI_BYOK_ALIASES: "test-primary,test-secondary",
+  };
+  const previous = Object.fromEntries(Object.keys(overrides).map(key => [key, process.env[key]]));
+  Object.assign(process.env, overrides);
+  const record = spyOn(zyraTelemetry, "recordZyraOperationalEventSafe").mockResolvedValue(undefined);
+  const sse = [
+    { choices: [{ delta: { content: "Provider fallback is working." } }] },
+    { choices: [{ delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 4, completion_tokens: 1 } },
+  ].map(event => `data: ${JSON.stringify(event)}\n\n`).join("") + "data: [DONE]\n\n";
+  const request = spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json({ error: { message: "Rate limited" } }, { status: 429 }))
+    .mockResolvedValueOnce(new Response(sse, { headers: { "content-type": "text/event-stream" } }));
+  const models: string[] = [];
+  try {
+    const model = new ZyxLanguageModel({
+      resolveModelChain: async () => [MODEL_IDS.stableFlashLite, modelId],
+      streamMock: async function* (options) {
+        models.push(options.modelId!);
+        if (options.modelId === MODEL_IDS.stableFlashLite) {
+          throw Object.assign(new Error("Temporarily unavailable"), { status: 503 });
+        }
+        yield* streamCompatibleOpsModel(modelId, options.sdkOptions!, 5000);
+      },
+    });
+    const result = await model.doGenerate({ prompt: [{ role: "user", content: [{ type: "text", text: "Review current status." }] }] });
+    expect(result.content).toContainEqual({ type: "text", text: "Provider fallback is working." });
+    expect(models).toEqual([MODEL_IDS.stableFlashLite, modelId]);
+    const aliases = request.mock.calls
+      .filter(([url]) => String(url).endsWith("/openai/chat/completions"))
+      .map(([, init]) => new Headers(init?.headers).get("cf-aig-byok-alias"));
+    expect(aliases.toSorted()).toEqual(["test-primary", "test-secondary"]);
+    const events = record.mock.calls.map(([event]) => ZyraOperationalEventSchema.parse(event));
+    expect(events).toMatchObject([
+      { resultCode: "PROVIDER_503_FALLBACK", modelClass: MODEL_IDS.stableFlashLite },
+      { resultCode: "PROVIDER_FALLBACK_SUCCESS", modelClass: "gateway_openai_gpt-6-luna" },
+    ]);
+  } finally {
+    request.mockRestore();
+    record.mockRestore();
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    resetAliasHealthForTests();
+  }
 });
 
 test("skips a cooling alias before dispatch and uses another configured alias once", async () => {

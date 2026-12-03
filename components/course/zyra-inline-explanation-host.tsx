@@ -265,8 +265,9 @@ function ZyraInlineThreadCard({
       selectedSnippet: thread.snippet,
       anchorBlockId: thread.anchorBlockId,
       intent: thread.intent,
+      responseLocale: locale,
     }),
-    [baseContext, thread.anchorBlockId, thread.intent, thread.snippet],
+    [baseContext, locale, thread.anchorBlockId, thread.intent, thread.snippet],
   );
 
   const transport = useMemo(

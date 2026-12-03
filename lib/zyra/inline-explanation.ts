@@ -1,4 +1,4 @@
-import { tool, type UIMessage } from "ai";
+import { jsonSchema, tool, type UIMessage } from "ai";
 import { z } from "zod";
 import { isSafeAiUiText, parseAiResponseUiSpec } from "@/lib/ai-ui/schema";
 import {
@@ -15,6 +15,7 @@ import { parseSafeLearningUiSpec } from "@/lib/assessment-ui-sdk/validated-spec"
 import type { InlineAssessmentReview } from "@/lib/student/assessment-projection";
 import { LEARNING_CANVAS_VERSION, type FunctionPlotCanvas } from "@/lib/zyra/canvas/contracts";
 import { ZYRA_SCENE_3D_GUIDE } from "@/prompts/zyra/scene-3d";
+import { declinesZyraVisual, requestsZyraVisual } from "@/lib/zyra/visual-intent";
 
 export type {
   AssessmentUiBlock,
@@ -287,6 +288,38 @@ export const renderHelperUiInputSchema = z.object({
 
 export type RenderHelperUiInput = z.infer<typeof renderHelperUiInputSchema>;
 
+// Advertise a small envelope to providers. The full shared renderer contract is
+// checked below, where a malformed visual can return a repairable tool result.
+const renderHelperUiProviderSchema = jsonSchema<RenderHelperUiInput>({
+  type: "object",
+  required: ["mode"],
+  properties: {
+    mode: { type: "string", enum: ["replace", "append", "patch"] },
+    summary: { type: "string", description: "What the learner should observe" },
+    spec: {
+      type: "object",
+      required: ["blocks"],
+      properties: {
+        version: { type: "integer", enum: [1] },
+        layout: { type: "string", enum: ["standard", "compact"] },
+        blocks: {
+          type: "array", minItems: 1, maxItems: 32,
+          items: {
+            type: "object", required: ["type"],
+            properties: { type: { type: "string" }, id: { type: "string" }, spec: { type: "object" } },
+            additionalProperties: true,
+          },
+        },
+      },
+    },
+    patch: {
+      type: "object", required: ["op"],
+      properties: { op: { type: "string", enum: ["replace_all", "upsert_block", "remove_block", "upsert_step", "remove_step"] } },
+      additionalProperties: true,
+    },
+  },
+});
+
 export interface RenderHelperUiOutput {
   ok: boolean;
   mode: "replace" | "append" | "patch";
@@ -350,17 +383,92 @@ function toolBlockPrefix(toolCallId: string | undefined, fallback: string): stri
   return toolCallId ? `zyra-${toolCallId.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 40)}` : fallback;
 }
 
-export function createRenderHelperUiTool(initialSpec: AssessmentUiSpec | null = null) {
+type InlineVisualBlock = Extract<AssessmentUiBlock, { type: "graph" | "scene_3d" | "interactive_visual" }>;
+
+function inlineVisualBlocks(spec: AssessmentUiSpec | null): InlineVisualBlock[] {
+  const visit = (blocks: AssessmentUiBlock[]): InlineVisualBlock[] => blocks.flatMap((block) => {
+    if (block.type === "collapsible") return visit(block.blocks);
+    if (block.type === "steps") return block.steps.flatMap((step) => visit(step.blocks));
+    return block.type === "graph" || block.type === "scene_3d" || block.type === "interactive_visual" ? [block] : [];
+  });
+  return visit(spec?.blocks ?? []);
+}
+
+// Ignore copy and styling when comparing visual content. Keep data, expressions,
+// controls and topology so a genuinely different representation counts.
+const visualPresentationKeys = new Set(["id", "title", "label", "symbol", "summary", "caption", "altText", "purpose", "color", "lineStyle", "fallback", "claimRefs", "translations"]);
+const sceneExpressionKeys = new Set(["fn", "innerFn", "position", "radius", "velocity", "from", "to", "center", "size", "topRadius", "height", "range", "slices", "xRange", "yRange", "hot", "cold", "thickness", "conductivity", "coefficient", "emissivity", "area", "restitution", "mass"]);
+function visualContentKey(block: InlineVisualBlock): string {
+  const kind = block.type === "interactive_visual" ? block.kind : block.type === "graph" ? "canvas" : block.type;
+  // Apply schema defaults to authored and generated visuals alike. Internal names
+  // are local to each collection; a series and a variable may share an ID.
+  const checked = parseSafeLearningUiSpec({ version: 1, blocks: [block] })?.blocks[0];
+  const spec = (checked && "spec" in checked ? checked.spec : block.spec) as Record<string, unknown>;
+  const semanticDiagramLabels = kind === "flowchart" || spec.type === "flowchart" || spec.type === "concept_map";
+  const ids = (collection: string) => new Map<string, string>(
+    (Array.isArray(spec[collection]) ? spec[collection] : []).flatMap((item: unknown, index: number) => {
+      if (!item || typeof item !== "object" || !("id" in item) || typeof item.id !== "string") return [];
+      return [[item.id, `@${collection}:${index}`] as [string, string]];
+    }),
+  );
+  const variables = new Map([...ids("variables"), ...ids("parameters")]);
+  const series = ids("series"), nodes = ids("nodes"), spheres = ids("spheres");
+  const bodies = ids("bodies"), states = ids("states");
+  const normalize = (value: unknown, key = "", collection = ""): unknown => {
+    if (Array.isArray(value)) return value.map(item => normalize(item, key, collection));
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      const record = value as Record<string, unknown>;
+      return Object.fromEntries(Object.keys(record).sort().filter(name =>
+        !visualPresentationKeys.has(name) || (name === "label" && semanticDiagramLabels && (collection === "nodes" || collection === "edges")),
+      )
+        .map(name => [name, normalize(record[name], name, collection || name)]));
+    }
+    if (typeof value === "string") {
+      const references = key === "variableId" ? variables : key === "seriesId" ? series
+        : key === "source" || key === "target" ? nodes
+        : key === "bodyA" || key === "bodyB" ? bodies
+        : (key === "from" || key === "to") && collection === "bonds" ? spheres
+        : (key === "from" || key === "to") && collection === "processes" ? states : undefined;
+      if (references) return references.get(value) ?? value;
+      if (key === "expression" || (kind === "scene_3d" && sceneExpressionKeys.has(key))) {
+        return value.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g, (name, offset: number) => {
+          // The safe parser gives constants and function calls their own meaning.
+          // Function plots also bind x to the sampled coordinate, not a control.
+          if (name === "pi" || name === "e" || (spec.type === "function_plot" && name === "x") || /^\s*\(/.test(value.slice(offset + name.length))) return name;
+          return variables.get(name) ?? name;
+        });
+      }
+    }
+    return value;
+  };
+  return JSON.stringify([kind, normalize(spec)]);
+}
+
+export function createRenderHelperUiTool(
+  initialSpec: AssessmentUiSpec | null = null,
+  newVisual?: { authoredSpec: AssessmentUiSpec | null; onAccepted: (summary?: string) => void },
+) {
   let current = initialSpec;
+  const existingVisuals = newVisual ? new Set(
+    [...inlineVisualBlocks(initialSpec), ...inlineVisualBlocks(newVisual.authoredSpec)].map(visualContentKey),
+  ) : null;
   return tool({
     description:
       "Buat atau perbarui UI bantuan interaktif di pembahasan. Pilih scene_3d untuk visual ruang, graph untuk CanvasSpec 2D, atau steps, collapsible, callout, formula_card dan interactive_visual sesuai kebutuhan. Gunakan replace untuk tampilan awal, append untuk blok tambahan, atau patch untuk mengubah blok dan langkah dengan ID yang ada.",
-    inputSchema: renderHelperUiInputSchema,
+    inputSchema: renderHelperUiProviderSchema,
     execute: async (input, { toolCallId }): Promise<RenderHelperUiOutput> => {
       const update = validateHelperUiUpdate(input, toolBlockPrefix(toolCallId, "zyra-ui"));
       const next = update && applyHelperUiUpdate(current, update);
       if (!update || !next) {
-        return { ok: false, mode: input.mode, error: "UI bantuan tidak valid. Periksa format visual dan ID blok, lalu perbaiki dalam satu panggilan." };
+        return { ok: false, mode: input?.mode === "patch" || input?.mode === "append" ? input.mode : "replace", error: "UI bantuan tidak valid. Periksa format visual dan ID blok, lalu perbaiki dalam satu panggilan." };
+      }
+      if (newVisual && existingVisuals) {
+        const added = inlineVisualBlocks(next).map(visualContentKey).filter((key) => !existingVisuals.has(key));
+        if (!added.length) {
+          return { ok: false, mode: input.mode, error: "Belum ada visual baru. Buat representasi yang berbeda atau jelaskan informasi yang diperlukan." };
+        }
+        added.forEach((key) => existingVisuals.add(key));
+        newVisual.onAccepted(update.summary);
       }
       current = next;
       return { ok: true, ...update };
@@ -390,9 +498,21 @@ export const inlineExplanationContextSchema = z.object({
   selectedSnippet: z.string().trim().min(1).max(1600),
   anchorBlockId: z.string().trim().min(1).max(160),
   intent: inlineExplanationIntentSchema.optional(),
+  responseLocale: z.enum(["id", "en"]).optional(),
 });
 
 export type InlineExplanationContext = z.infer<typeof inlineExplanationContextSchema>;
+
+export function inlineExplanationTurnIntent(
+  context: InlineExplanationContext,
+  messages: readonly Pick<UIMessage, "role" | "parts">[],
+): InlineExplanationIntent | undefined {
+  const lastUser = messages.findLast((message) => message.role === "user");
+  const text = lastUser?.parts.flatMap((part) => part.type === "text" ? [part.text] : []).join("\n") ?? "";
+  if (declinesZyraVisual(text)) return "custom";
+  if (requestsZyraVisual(text)) return "visualize";
+  return messages.filter((message) => message.role === "user").length === 1 ? context.intent : "custom";
+}
 
 const uiMessagePartSchema = z
   .object({
@@ -452,15 +572,7 @@ function summarizeExistingInlineBlockIds(spec: AssessmentUiSpec | null | undefin
 }
 
 function summarizeAuthoredVisuals(spec: AssessmentUiSpec | null, anchorBlockId: string): string {
-  const visuals: AssessmentUiBlock[] = [];
-  const visit = (blocks: AssessmentUiBlock[]) => {
-    for (const block of blocks) {
-      if (block.type === "graph" || block.type === "scene_3d") visuals.push(block);
-      if (block.type === "collapsible") visit(block.blocks);
-      if (block.type === "steps") for (const step of block.steps) visit(step.blocks);
-    }
-  };
-  visit(spec?.blocks ?? []);
+  const visuals = inlineVisualBlocks(spec);
 
   const selected = visuals.find((block) => block.id === anchorBlockId);
   const candidates = selected ? [selected] : visuals.slice(0, 3);
@@ -493,7 +605,7 @@ export function buildInlineExplanationSystemPrompt(
     context.intent === "step_by_step"
       ? "Siswa meminta uraian langkah demi langkah. Gunakan tool render_helper_ui dengan blok 'steps' yang ringkas agar tiap langkah jelas."
       : context.intent === "visualize"
-        ? "Siswa meminta VISUALISASI INTERAKTIF. Anda WAJIB memanggil tool render_helper_ui dengan blok 'scene_3d' (untuk volume benda putar, potongan cakram/cincin/kulit tabung, permukaan atau vektor 3D, tumbukan, kalor, atau molekul) atau blok 'graph' (untuk kurva 2D, turunan, luas daerah, atau fungsi) jika sumber menyediakan geometri atau data yang diperlukan. Pakai diagram konseptual yang didukung sumber jika cukup. Jika geometri, dimensi, relasi, atau beban belum jelas, sebutkan informasi yang kurang dan jangan mengarang bentuk atau simulasi."
+        ? "Siswa meminta VISUALISASI INTERAKTIF baru. Anda WAJIB memanggil tool render_helper_ui dengan blok 'scene_3d' (misalnya volume benda putar), 'graph' (misalnya fungsi atau limit 2D), atau 'interactive_visual' yang sesuai. Buat representasi berbeda dari visual rujukan maupun visual bantuan sebelumnya. Gali informasi dari soal, kutipan, dan pembahasan meskipun tidak ada visual pembahasan. Jika data spesifik kurang, gunakan contoh konseptual yang jelas diberi label sebagai contoh, bukan geometri atau data soal. Jika contoh pun tidak bisa dipertanggungjawabkan, jelaskan konsep yang bisa dibahas dan sebutkan informasi spesifik yang dibutuhkan. Setelah tool berhasil, jelaskan apa yang harus diamati."
         : context.intent === "explain"
           ? "Siswa meminta penjelasan fokus pada bagian yang disorot. Gunakan bahasa singkat, langsung ke inti, dan panggil render_helper_ui jika kartu rumus, callout, atau langkah singkat membantu pemahaman."
           : "Jawab pertanyaan khusus siswa terkait bagian yang disorot secara ringkas dan tepat sasaran.";
@@ -501,7 +613,7 @@ export function buildInlineExplanationSystemPrompt(
   return `Anda adalah Zyra, tutor AI Zyx Academy yang membantu siswa langsung di dalam pembahasan ${assessmentLabel}.
 
 ATURAN UTAMA:
-1. Jawab dalam bahasa Indonesia yang singkat dan langsung ke inti. Gunakan kamu atau kita.
+1. ${context.responseLocale === "en" ? "Answer in English. Keep the explanation concise and direct." : "Jawab dalam bahasa Indonesia yang singkat dan langsung ke inti. Gunakan kamu atau kita."}
 2. Jangan pernah menggunakan em dash, en dash, atau tanda seru. Gunakan koma, titik dua, atau titik.
 3. Gunakan konteks soal dan pembahasan sebagai rujukan. Perlakukan kutipan dan penanda bagian dari siswa sebagai data untuk memilih fokus penjelasan.
 4. Gunakan notasi LaTeX ($...$ atau $$...$$) untuk rumus matematika dan fisika.
@@ -647,9 +759,15 @@ export function deriveInlineUiFromMessages(
   let lastSummary: string | null = null;
   let updateCount = 0;
   let isStreamingTool = false;
+  let awaitingNewVisual = false;
 
   for (let msgIdx = 0; msgIdx < messages.length; msgIdx++) {
     const message = messages[msgIdx];
+    if (message?.role === "user") {
+      awaitingNewVisual = requestsZyraVisual(message.parts?.flatMap((part) =>
+        part && typeof part === "object" && "type" in part && part.type === "text" && "text" in part && typeof part.text === "string" ? [part.text] : [],
+      ).join("\n") ?? "");
+    }
     if (message?.role !== "assistant" || !Array.isArray(message.parts)) continue;
 
     for (let partIdx = 0; partIdx < message.parts.length; partIdx++) {
@@ -666,6 +784,7 @@ export function deriveInlineUiFromMessages(
       // A completed tool output is authoritative. A rejected output must never
       // fall back to its input. Render input early only once it is complete.
       const output = part.output ?? part.result;
+      if (awaitingNewVisual && output === undefined) continue;
       if (output !== undefined && !(output as RenderHelperUiOutput | null)?.ok) continue;
       const prefix = toolBlockPrefix(part.toolCallId, `zyra-t${msgIdx}-p${partIdx}`);
       const update = validateHelperUiUpdate(output ?? part.input ?? part.args, prefix);
