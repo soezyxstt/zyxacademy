@@ -44,6 +44,8 @@ Prepare a chapter Product V5 revision with no published head in its own lineage.
 
 After explicit publication authorization, repeat any supplied `replacesImportId` on `authoring.publish_release` with the exact entries and plan hash. Under the canonical publication locks the server resolves the predecessor again. It then publishes the new Article and Diktat editions, withdraws the V3 import and installs aliases for Article IDs and slugs and Diktat IDs in one transaction. Previous completions appear as reading history. Existing enrolment and PDF download checks apply to the redirected target.
 
+An occupied alias route blocks planning. Publication repeats the collision check before commit. A committed cutover closes the V3 lineage to drafts, including those approved before the cutover. For `REVISION_V3_LINEAGE_SUPERSEDED`, create a revision from the current V5 publication.
+
 The source documents and excerpt archives themselves remain immutable in this editing workflow. Provenance changes must reference admitted active sources. Ingesting a new source follows the source-grounded authoring workflow. Existing V3 rules for unique section and block IDs within an artifact remain enforced; the review persistence also records the owning Product ID.
 
 The release plan reports the exact revision manifest, changed and preserved units, review requirements, affected dependencies, stale evidence, blockers and next actions. Metadata and semantic no-ops must not cause every entity to receive a new version. A changed Article can invalidate its derived Diktat and PDF. The server does not invent replacement Diktat content or a verification receipt.

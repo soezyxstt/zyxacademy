@@ -220,12 +220,12 @@ async function verify(importId: string) {
   expect(objects.has(selectedKey)).toBe(true);
   return { ...logic, selectedKey, pdf };
 }
-async function approveProduct(importId: string, verification: Awaited<ReturnType<typeof verifyPurpose>>, throughRevision: boolean,
+async function approveProduct(importId: string, verification: Awaited<ReturnType<typeof verifyPurpose>> | null, throughRevision: boolean,
   readerBrowserReview?: { desktop: string; mobile: string }) {
   const row = await rowFor(importId), bundle = await storedBundle(importId);
   const article = bundle.products.find(product => product.productType === "article");
   const anchor = article ? { targetType: "section" as const, targetId: article.sections[0].id } : { targetType: "document" as const, targetId: bundle.products[0].id };
-  const evidence = { decision: "approved" as const, policyVersion: QUALITY_POLICY_VERSION, contentFingerprint: productPedagogyFingerprint(bundle.products), verificationPlanHash: verification.plan.planHash, verificationReceiptSignature: verification.receipt.signature,
+  const evidence = { decision: "approved" as const, policyVersion: QUALITY_POLICY_VERSION, contentFingerprint: productPedagogyFingerprint(bundle.products), verificationPlanHash: verification?.plan.planHash, verificationReceiptSignature: verification?.receipt.signature,
     sectionDecisions: article?.sections.map(section => ({ productId: article.id, sectionId: section.id, semanticHash: computeProductV4SectionSemanticHash(article, section.id), decision: "approved" as const })) ?? [],
     criteria: PEDAGOGIC_CRITERION_IDS.map(criterionId => ({ criterionId, status: "met" as const, contentAnchors: [anchor], reason: "Explicit synthetic-boundary integration review" })),
     ...(readerBrowserReview ? { readerBrowserReview } : {}),
@@ -707,14 +707,18 @@ function v3Archive(importId: string, { version = 3, courseId = "course-physics",
     const { generationHash: _hash, ...body } = product;
     return productEntitySchema.parse({ ...body, generationHash: generationHash(body) });
   };
-  const article = rehash({ ...oldArticle, id: nextArticle.id, courseId, chapterId, version });
-  const diktat = rehash({ ...oldDiktat, id: nextDiktat.id, courseId, chapterId, version,
+  const references = { ideaLinks: nextArticle.ideaLinks, sourceRefs: nextArticle.sourceRefs, sourceHash: nextArticle.sourceHash };
+  const sections = oldArticle.sections.map(section => ({ ...section, ideaIds: references.ideaLinks.map(link => link.id), sourceRefs: references.sourceRefs, blocks: section.blocks.map(block => ({
+    ...block, ideaIds: references.ideaLinks.map(link => link.id), sourceRefs: references.sourceRefs,
+  })) }));
+  const article = rehash({ ...oldArticle, ...references, sections, id: nextArticle.id, courseId, chapterId, version });
+  const diktat = rehash({ ...oldDiktat, ...references, id: nextDiktat.id, courseId, chapterId, version,
     sourceArticleId: article.id, sourceArticleVersion: article.version, sourceArticleHash: article.generationHash });
   const more = extraDiktat ? [rehash({ ...diktat, id: "uncovered-diktat" })] : [];
   const products = articleOnly ? [article] : [article, diktat, ...more];
   const dependencies = products.flatMap(product => {
-    const oldId = product.productType === "article" ? oldArticle.id : oldDiktat.id;
-    return old.bundle.dependencies.filter(edge => edge.downstreamEntityId === oldId).map(edge => ({
+    const fixtureId = product.productType === "article" ? nextArticle.id : nextDiktat.id;
+    return v4.dependencies.filter(edge => edge.downstreamEntityId === fixtureId).map(edge => ({
       ...edge, id: `${product.id}-${edge.id}`, downstreamEntityId: product.id, downstreamVersion: product.version, downstreamHash: product.generationHash,
       ...(edge.upstreamEntityType === "product" ? { upstreamEntityId: article.id, upstreamVersion: article.version, upstreamHash: article.generationHash } : {}),
     }));
@@ -820,16 +824,61 @@ test("separate-lineage V3 cutover plans exact aliases and rejects unsafe predece
   expect(collision.blockers).toContainEqual(expect.objectContaining({ code: "PRODUCT_BUNDLE_VERSION_CONFLICT", entityId: diktat.id }));
 }, 30000);
 
-test("explicit Article-only V3 cutover binds the selector and needs no Diktat verification", async () => {
-  const { release, article, importId } = await stageSeparateV5Upgrade(true);
+test("direct publication detects a canonical V3 predecessor through the candidate's legacy chapter ID", async () => {
+  const { article, importId } = await stageSeparateV5Upgrade(true);
   await seedPublishedV3("article-only-v3", { articleOnly: true });
+  const legacyChapterId = "legacy-kinematics";
+  await testDb.insert(schema.chapters).values({ id: legacyChapterId, courseId: "legacy-physics", title: "Gerak", orderIndex: 0 });
+  await testDb.update(schema.bab).set({ legacyChapterId }).where(eq(schema.bab.id, article.chapterId!));
   const candidate = await storedBundle(importId);
-  const direct = productArchive(candidate, "direct-v5-draft", candidate.products, candidate.dependencies);
+  const products = candidate.products.map(({ generationHash: _hash, ...product }) => {
+    const body = { ...product, chapterId: legacyChapterId };
+    return productEntitySchema.parse({ ...body, generationHash: generationHash(body) });
+  });
+  const hashes = new Map(products.map(product => [product.id, product.generationHash]));
+  const dependencies = candidate.dependencies.map(edge => ({ ...edge, downstreamHash: hashes.get(edge.downstreamEntityId)!,
+    ...(edge.upstreamEntityType === "product" ? { upstreamHash: hashes.get(edge.upstreamEntityId)! } : {}) }));
+  const direct = productArchive(candidate, "direct-v5-draft", products, dependencies);
   const staged = await stageProductBundle({ runId: "direct-v5-run", bundleId: direct.bundle.manifest.bundleId,
     courseId: article.courseId, checksum: direct.bundle.checksum, bytes: direct.bytes, bundle: direct.bundle, requestedBy: actorId });
   await approveProduct(staged.importId, await verifyPurpose(staged.importId, "logic"), false);
   await expect(publishProductBundle({ importId: staged.importId, expectedRevision: staged.checksum, publishedBy: actorId }))
     .rejects.toThrow("REVISION_V3_PREDECESSOR_RELEASE_REQUIRED");
+  expect((await rowFor("article-only-v3")).status).toBe("published");
+  expect((await rowFor(staged.importId)).status).toBe("draft");
+  expect(await testDb.select().from(schema.artikel).where(eq(schema.artikel.id, `${article.id}:v4`))).toEqual([]);
+}, 30000);
+
+test("an explicit Article-only cutover permanently closes the V3 lineage to an approved draft", async () => {
+  const { release, article, importId } = await stageSeparateV5Upgrade(true);
+  const previous = await seedPublishedV3("article-only-v3", { articleOnly: true });
+  const fork = await revisions.createRevisionDraft({ actorId, kind: "product", baseImportId: "article-only-v3", expectedRevision: previous.checksum, responseMode: "compact" });
+  const patchTitle = (draft: { importId: string; revision: string }, title: string) => revisions.patchRevisionDraft({
+    actorId, kind: "product", importId: draft.importId, expectedRevision: draft.revision, responseMode: "compact",
+    operations: [{ op: "set", target: { entityType: "article", entityId: article.id }, field: "title", value: title }],
+  });
+  const obsolete = await patchTitle(await patchTitle(fork, "Versi awal pembaruan"), "Edisi lama yang tertunda");
+  const [obsoleteArticle] = (await storedBundle(obsolete.importId)).products;
+  expect(obsoleteArticle.version).toBe(5);
+  await approveProduct(obsolete.importId, null, true);
+  await testDb.insert(schema.buktiPdfBundle).values({
+    id: "obsolete-article-pdf", imporBundleId: obsolete.importId, productId: article.id,
+    articleVersion: obsoleteArticle.version, articleHash: obsoleteArticle.generationHash, diktatHash: obsoleteArticle.generationHash,
+    rendererVersion: "legacy", printProfile: PRODUCT_DIKTAT_PRINT_PROFILE, storageKey: "fixture/obsolete.pdf", pageCount: 1, status: "ready",
+  });
+  const obsoleteRelease = { actorId, entries: [{ importId: obsolete.importId, expectedRevision: obsolete.revision }] };
+  const beforeCutover = await revisions.planRevisionRelease(obsoleteRelease);
+  expect(beforeCutover.blockers).toEqual([]);
+  // Expose the retirement record after planning and under the release locks.
+  afterCanonicalLocks = async tx => {
+    await tx.insert(schema.auditMutasi).values({ id: "fixture-racing-cutover", entityType: "authoring_revision",
+      entityId: "article-only-v3", action: "v3_lineage_superseded" });
+  };
+  await expect(revisions.publishRevisionRelease({ ...obsoleteRelease, expectedPlanHash: beforeCutover.planHash }))
+    .rejects.toThrow("REVISION_V3_LINEAGE_SUPERSEDED");
+  expect(afterCanonicalLocks).toBeUndefined();
+  expect((await rowFor("article-only-v3")).status).toBe("published");
+
   const pinned = { ...release, replacesImportId: "article-only-v3" };
   const logic = await verifyPurpose(importId, "logic");
   await approveProduct(importId, logic, true, { desktop: "Synthetic desktop observation of the exact fixture", mobile: "Synthetic mobile observation of the exact fixture" });
@@ -840,6 +889,16 @@ test("explicit Article-only V3 cutover binds the selector and needs no Diktat ve
   expect((await revisions.publishRevisionRelease({ ...pinned, expectedPlanHash: plan.planHash })).published).toBe(true);
   expect((await rowFor("article-only-v3")).status).toBe("withdrawn");
   expect(await resolveChapterReadingAlias(article.courseId, `${article.id}:v3`, () => true)).toBe(`${article.id}:v4`);
+  const afterCutover = await revisions.planRevisionRelease(obsoleteRelease);
+  expect(afterCutover.publicationReady).toBe(false);
+  expect(afterCutover.blockers).toContainEqual(expect.objectContaining({ code: "REVISION_V3_LINEAGE_SUPERSEDED", importId: obsolete.importId }));
+  for (const expectedPlanHash of [beforeCutover.planHash, afterCutover.planHash]) {
+    await expect(revisions.publishRevisionRelease({ ...obsoleteRelease, expectedPlanHash })).rejects.toThrow("REVISION_V3_LINEAGE_SUPERSEDED");
+  }
+  await expect(publishProductBundle({ importId: obsolete.importId, expectedRevision: obsolete.revision, publishedBy: actorId }))
+    .rejects.toThrow("REVISION_V3_LINEAGE_SUPERSEDED");
+  expect((await rowFor(obsolete.importId)).status).toBe("draft");
+  expect(await testDb.select().from(schema.artikel).where(eq(schema.artikel.id, `${article.id}:v5`))).toEqual([]);
 }, 30000);
 
 test("V3 cutover commits publication, withdrawal and both reader aliases together", async () => {
@@ -876,15 +935,27 @@ test("V3 cutover commits publication, withdrawal and both reader aliases togethe
 
     const [latest] = await testDb.select().from(schema.artikel).where(eq(schema.artikel.id, oldArticle));
     const aliasKey = "chapter-route-" + createHash("sha256").update(JSON.stringify([article.courseId, latest.slug])).digest("hex");
-    await testDb.insert(schema.auditMutasi).values({ id: aliasKey, entityType: "fixture_collision", entityId: latest.slug, action: "fixture" });
+    const collision = { id: aliasKey, entityType: "fixture_collision", entityId: latest.slug, action: "fixture" };
+    await testDb.insert(schema.auditMutasi).values(collision);
+    const blocked = await revisions.planRevisionRelease(release);
+    expect(blocked.publicationReady).toBe(false);
+    expect(blocked.blockers).toContainEqual(expect.objectContaining({ code: "CHAPTER_ALIAS_ROUTE_COLLISION" }));
+    await testDb.delete(schema.auditMutasi).where(eq(schema.auditMutasi.id, aliasKey));
+
     const beforeRollback = await revisions.planRevisionRelease(release);
+    expect(beforeRollback.publicationReady).toBe(true);
+    await testDb.insert(schema.auditMutasi).values(collision);
     await expect(revisions.publishRevisionRelease({ ...release, expectedPlanHash: beforeRollback.planHash })).rejects.toThrow("CHAPTER_ALIAS_ROUTE_COLLISION");
+    await testDb.delete(schema.auditMutasi).where(eq(schema.auditMutasi.id, aliasKey));
+    afterCanonicalLocks = async tx => { await tx.insert(schema.auditMutasi).values(collision); };
+    await expect(revisions.publishRevisionRelease({ ...release, expectedPlanHash: beforeRollback.planHash })).rejects.toThrow("CHAPTER_ALIAS_ROUTE_COLLISION");
+    expect(afterCanonicalLocks).toBeUndefined();
     expect((await rowFor(importId)).status).toBe("draft");
     expect((await rowFor("old-v3")).status).toBe("published");
     expect(await testDb.select().from(schema.artikel).where(eq(schema.artikel.id, newArticle))).toEqual([]);
     expect(await testDb.select().from(schema.diktatMateri).where(eq(schema.diktatMateri.id, newDiktat))).toEqual([]);
     expect(await resolveChapterReadingAlias(article.courseId, oldArticle, () => true)).toBeNull();
-    await testDb.delete(schema.auditMutasi).where(eq(schema.auditMutasi.id, aliasKey));
+    expect(await testDb.select().from(schema.auditMutasi).where(eq(schema.auditMutasi.id, aliasKey))).toEqual([]);
 
     expect((await revisions.publishRevisionRelease({ ...release, expectedPlanHash: beforeRollback.planHash })).published).toBe(true);
     expect((await revisions.publishRevisionRelease({ ...release, expectedPlanHash: beforeRollback.planHash })).published).toBe(false);

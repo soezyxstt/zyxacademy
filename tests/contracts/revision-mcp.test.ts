@@ -222,6 +222,14 @@ test("the optional V3 predecessor reaches planning and publication under the exi
   expect(data(await h.call("prepare_revision_verification", request)).error).toBe("REVISION_INPUT_INVALID");
 });
 
+test.each(["REVISION_V3_LINEAGE_SUPERSEDED", "CHAPTER_ALIAS_ROUTE_COLLISION"])("release exposes the %s cutover error", async code => {
+  const h = harness({ failure: new Error(code) });
+  expect(data(await h.call("publish_release", {
+    entries: [{ kind: "product", importId: "product", expectedRevision: nextHash }],
+    bootstrapTokens: { product: bootstrap("product") }, expectedPlanHash: hash,
+  }))).toMatchObject({ ok: false, error: code });
+});
+
 test("the Article upgrade patch accepts only a stable Article target and normal stage scope", async () => {
   const h = harness({ scopes: ["authoring:read", "authoring:stage"] });
   const upgrade = { op: "upgrade_article_v5", target: { entityType: "article", entityId: "article" } };

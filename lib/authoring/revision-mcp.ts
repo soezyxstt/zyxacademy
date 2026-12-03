@@ -122,13 +122,15 @@ function result(payload: Record<string, unknown>, isError = false): CallToolResu
 function failure(error: unknown): CallToolResult {
   const message = error instanceof Error ? error.message : "";
   const rawCode = message.split(":", 1)[0];
-  const code = error instanceof z.ZodError ? "REVISION_INPUT_INVALID" : /^(?:AUTHORING_MCP|REVISION|IDEA_BUNDLE|PRODUCT_BUNDLE|PRODUCT_DIKTAT|PRODUCT_REVIEW|PRODUCT_V[345]|DIKTAT_VISUAL|SOLUTION_COLLECTION)_[A-Z0-9_]+$/.test(rawCode) ? rawCode : "REVISION_REQUEST_FAILED";
+  const code = error instanceof z.ZodError ? "REVISION_INPUT_INVALID" : /^(?:AUTHORING_MCP|REVISION|IDEA_BUNDLE|PRODUCT_BUNDLE|PRODUCT_DIKTAT|PRODUCT_REVIEW|PRODUCT_V[345]|DIKTAT_VISUAL|SOLUTION_COLLECTION|CHAPTER_ALIAS)_[A-Z0-9_]+$/.test(rawCode) ? rawCode : "REVISION_REQUEST_FAILED";
   const scope = code === "AUTHORING_MCP_SCOPE_REQUIRED" ? message.slice(message.indexOf(":") + 1).trim() : undefined;
   const requiredScope = scope && /^authoring:(read|stage|review|publish|withdraw)$/.test(scope) ? scope : undefined;
   const remediation = requiredScope ? "Reauthorize this client with the required scope and retry with fresh consent."
     : /BOOTSTRAP|TOKEN|SESSION/.test(code) ? "Read workflow.get_playbook for the matching Idea or Product stage and pass its fresh bootstrapToken from this account and session."
     : code.startsWith("REVISION_ARTICLE_UPGRADE_") ? "Read productBundle.revisions.chapterArticleUpgrade for the required pair, stable IDs and release workflow."
     : code.startsWith("REVISION_V3_PREDECESSOR_") ? "Read productBundle.revisions.v3ReleaseCutover. Confirm the published V3 predecessor before requesting a new plan."
+    : code === "REVISION_V3_LINEAGE_SUPERSEDED" ? "Create a revision from the current V5 publication."
+    : code === "CHAPTER_ALIAS_ROUTE_COLLISION" ? "Resolve the existing reader alias collision before requesting a fresh release plan."
     : code.startsWith("DIKTAT_VISUAL_") ? "Check the pin against the final Article visual registry for linked Diktats or the Diktat registry for standalone ones. Update the registry and affected pins together."
     : /^PRODUCT_DIKTAT_/.test(code) ? "Read authoring.get_edit_context and plan_release for this exact Product and PDF status. After an uncertain outcome keep the same requestId; use a new requestId only after a terminal retryable failure."
     : /STALE|CONFLICT|PLAN_CHANGED/.test(code) ? "Read authoring.get_edit_context again, reconcile the returned revision, and rerun authoring.plan_release before retrying."

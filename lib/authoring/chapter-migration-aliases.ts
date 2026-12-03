@@ -1,6 +1,6 @@
 import { chapterProgressEvidenceSchema, type ChapterProgressEvidence } from "./chapter-progress-evidence";
 import { createHash } from "node:crypto";
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import {
@@ -67,6 +67,26 @@ const aliasId = (course: string, route: string) =>
   createHash("sha256")
     .update(JSON.stringify([course, route]))
     .digest("hex");
+const aliasRoutes = (p: RecordV1["pair"]) => new Set(p.oldSlug ? [p.oldId, p.oldSlug] : [p.oldId]);
+
+export async function hasChapterReadingAliasCollision(tx: Reader, courseId: string, pairs: ChapterReadingAliasInput["pairs"]) {
+  const routes = pairs.flatMap(p => [...aliasRoutes(p)]);
+  if (!routes.length) return false;
+  if (new Set(routes).size !== routes.length) return true;
+  const [occupied] = await tx.select({ id: auditMutasi.id }).from(auditMutasi)
+    .where(inArray(auditMutasi.id, routes.map(route => aliasId(courseId, route)))).limit(1);
+  if (occupied) return true;
+  // The retiring editions own these routes until this release withdraws them.
+  const articles = await tx.select({ id: artikel.id }).from(artikel).where(and(
+    eq(artikel.mataKuliahId, courseId), eq(artikel.status, "published"),
+    or(inArray(artikel.id, routes), inArray(artikel.slug, routes)),
+  ));
+  const diktats = await tx.select({ id: diktatMateri.id }).from(diktatMateri).where(and(
+    eq(diktatMateri.mataKuliahId, courseId), eq(diktatMateri.status, "published"), inArray(diktatMateri.id, routes),
+  ));
+  return articles.some(({ id }) => !pairs.some(p => p.kind === "article" && p.oldId === id))
+    || diktats.some(({ id }) => !pairs.some(p => p.kind === "diktat" && p.oldId === id));
+}
 
 function projected(p: RecordV1["pair"]) {
   return (
@@ -246,7 +266,7 @@ export async function installChapterReadingMigrationAliases(tx: Tx, input: Chapt
     )
       throw new Error("CHAPTER_PROGRESS_EVIDENCE_IDENTITY");
     if (!(await verify(tx, b, true))) throw new Error("CHAPTER_ALIAS_INVALID_RELEASE");
-    for (const route of new Set([p.oldId, ...(p.oldSlug ? [p.oldSlug] : [])])) {
+    for (const route of aliasRoutes(p)) {
       const id = aliasId(b.courseId, route);
       const existingArticle = await tx
         .select({ id: artikel.id })

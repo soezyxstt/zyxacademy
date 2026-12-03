@@ -34,10 +34,10 @@ import { getSolutionCollectionReviewContext, reviewSolutionCollection } from "@/
 import { solutionItemHash } from "@/lib/solutions/review-contract";
 import { ideaReviewTargets, type IdeaReviewItem } from "./idea-review";
 import { buildRevisionArtifact, chapterArticleV5UpgradePair, revisionValidationError, type RevisionKind, type RevisionPatchOperation } from "./revision-artifact";
-import { installChapterReadingMigrationAliases } from "./chapter-migration-aliases";
+import { hasChapterReadingAliasCollision, installChapterReadingMigrationAliases } from "./chapter-migration-aliases";
 import { computeChapterProgressEvidence } from "./chapter-progress-evidence";
 import type { DerivedContentReview, DerivedReviewRequirement } from "./revision-derived";
-import { withRevisionPublication, revisionEntityKey } from "./revision-publication-context";
+import { V3_LINEAGE_SUPERSEDED, wasV3LineageSuperseded, withRevisionPublication, revisionEntityKey } from "./revision-publication-context";
 import { withRevisionReviewGuard } from "./revision-review-context";
 import { dispatchVectorSync } from "@/lib/vector-sync-dispatch";
 import { lockCanonicalIdentities, type CanonicalLock } from "@/lib/vectorize/canonical-locks";
@@ -765,6 +765,9 @@ async function prepareRelease(input: RevisionReleaseInput) {
     if ((await latestLive(entry.lineage.rootImportId)).length) continue;
     try {
       entry.v3Predecessor = await resolveV3Predecessor(entry, input.replacesImportId, entries, db);
+      if (entry.v3Predecessor && await hasChapterReadingAliasCollision(db, entry.scope.courseId, entry.v3Predecessor.pairs)) {
+        blockers.push({ code: "CHAPTER_ALIAS_ROUTE_COLLISION", importId: entry.row.id, action: "Resolve the existing reader alias collision before requesting a fresh release plan." });
+      }
     } catch (error) {
       if (!(error instanceof Error) || !/^(REVISION_V3_PREDECESSOR_|PRODUCT_BUNDLE_VERSION_CONFLICT:)/.test(error.message)) throw error;
       const [code, entityId] = error.message.split(":", 2);
@@ -787,6 +790,10 @@ async function prepareRelease(input: RevisionReleaseInput) {
   for (const entry of entries) {
     if (entry.row.validationReport.chapterReadingMigration) blockers.push({ code:"CHAPTER_MIGRATION_RELEASE_NOT_ENABLED", importId:entry.row.id, action:"This staged migration is quarantined pending route, learner progress, and exact verification proof." });
     const { row, base, bundle, baseBundle, lineage } = entry;
+    if (row.bundleType === "product" && await wasV3LineageSuperseded(db, lineage.rootImportId)) {
+      blockers.push({ code: V3_LINEAGE_SUPERSEDED, importId: row.id, action: "Create a revision from the current V5 publication. This draft belongs to the retired V3 lineage." });
+      continue;
+    }
     const live = await latestLive(lineage.rootImportId);
     if (base.status === "published" ? live.length !== 1 || live[0].id !== base.id || live[0].checksum !== base.checksum : live.length > 0) blockers.push({ code: "REVISION_LIVE_HEAD_CHANGED", importId: row.id, action: "Refresh the live revision and create or restore a draft against that exact head." });
     try { await checkChapterUpgrade(entry, entries, db); } catch (error) {
@@ -982,6 +989,8 @@ export async function publishRevisionRelease(input: RevisionReleaseInput & { exp
     return { releaseId: input.expectedPlanHash, published: false, entries: requested, nextActions: ["authoring.list_revisions"] };
   }
   const prepared = await prepareRelease(input);
+  const cutoverConflict = prepared.manifest.blockers.find(blocker => blocker.code === V3_LINEAGE_SUPERSEDED || blocker.code === "CHAPTER_ALIAS_ROUTE_COLLISION");
+  if (cutoverConflict) throw new Error(cutoverConflict.code);
   if (prepared.planHash !== input.expectedPlanHash) throw new Error("REVISION_RELEASE_PLAN_STALE");
   if (prepared.manifest.blockers.length) throw new Error(`REVISION_RELEASE_BLOCKED:${prepared.manifest.blockers.map(blocker => blocker.code).join(",")}`);
   const dispatchCourses = new Set<string>();
@@ -1001,7 +1010,11 @@ export async function publishRevisionRelease(input: RevisionReleaseInput & { exp
   }));
   const results = await db.transaction(async tx => {
     await authorize(input.actorId, tx, true);
-    const importIds = [...new Set(prepared.entries.flatMap(entry => [entry.row.id, entry.base.id, ...(entry.v3Predecessor ? [entry.v3Predecessor.row.id] : [])]))].sort();
+    const importIds = [...new Set(prepared.entries.flatMap(entry => {
+      const predecessor = entry.v3Predecessor?.row;
+      return [entry.row.id, entry.base.id, ...(entry.row.bundleType === "product" ? [entry.lineage.rootImportId] : []),
+        ...(predecessor ? [predecessor.id, lineageOf(predecessor)?.rootImportId ?? predecessor.id] : [])];
+    }))].sort();
     for (const importId of importIds) await tx.select({ id: imporBundle.id }).from(imporBundle).where(eq(imporBundle.id, importId)).limit(1).for("update");
     const locks: CanonicalLock[] = [];
     for (const entry of prepared.entries) for (const bundle of [entry.bundle, entry.baseBundle, ...(entry.v3Predecessor ? [entry.v3Predecessor.bundle] : [])]) {
@@ -1022,6 +1035,7 @@ export async function publishRevisionRelease(input: RevisionReleaseInput & { exp
     for (const entry of [...prepared.entries].sort((a, b) => a.row.id.localeCompare(b.row.id))) {
       const row = await rowFor(entry.row.id, entry.row.checksum, kindOf(entry.row), tx, true);
       const base = await rowFor(entry.base.id, entry.base.checksum, kindOf(entry.base), tx, true);
+      if (row.bundleType === "product" && await wasV3LineageSuperseded(tx, entry.lineage.rootImportId)) throw new Error(V3_LINEAGE_SUPERSEDED);
       if (identitySnapshot(row) !== identitySnapshot(entry.row) || identitySnapshot(base) !== identitySnapshot(entry.base)) throw new Error("REVISION_RELEASE_PLAN_STALE");
       const live = await latestLive(entry.lineage.rootImportId, tx);
       if (base.status === "published" ? live.length !== 1 || live[0].id !== base.id : live.length > 0) throw new Error("REVISION_LIVE_HEAD_CHANGED");
@@ -1108,6 +1122,14 @@ export async function publishRevisionRelease(input: RevisionReleaseInput & { exp
           actorId: input.actorId, rootId: entry.lineage.rootImportId, courseId: entry.scope.courseId, chapterId: entry.scope.chapterId,
           sourceImportId: predecessor.row.id, sourceChecksum: predecessor.row.checksum, releasePlanHash: input.expectedPlanHash,
           targetImportId: entry.row.id, targetChecksum: entry.row.checksum, pairs: predecessor.pairs,
+        });
+        const retiredRoot = lineageOf(predecessor.row)?.rootImportId ?? predecessor.row.id;
+        await tx.insert(auditMutasi).values({
+          id: `audit-v3-lineage-superseded-${retiredRoot}`, actorId: input.actorId,
+          entityType: "authoring_revision", entityId: retiredRoot, action: "v3_lineage_superseded",
+          courseId: entry.scope.legacyCourseId, correlationId: input.expectedPlanHash,
+          afterSnapshot: { predecessorImportId: predecessor.row.id, predecessorRevision: predecessor.row.checksum,
+            successorImportId: entry.row.id, successorRevision: entry.row.checksum, releasePlanHash: input.expectedPlanHash },
         });
       }
       return published;
