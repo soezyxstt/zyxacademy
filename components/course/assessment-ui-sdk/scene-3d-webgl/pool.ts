@@ -106,6 +106,9 @@ function createDocumentPool(document: Document, view: Window & typeof globalThis
       if (changed && active === lease && generation === token) lease.options.onModeChange?.("webgl");
     } catch {
       fail(lease);
+      // Discard cached programs so a retry can compile them on the same context.
+      engine?.dispose();
+      engine = undefined;
     }
   }
 
@@ -313,6 +316,7 @@ function createDocumentPool(document: Document, view: Window & typeof globalThis
           if (!leases.delete(lease)) return;
           leases.add(lease);
           lease.failed = false;
+          unavailable = false;
           claim(lease);
           schedule();
         },

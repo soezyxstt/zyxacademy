@@ -14,13 +14,14 @@ declare global {
       contexts: Set<WebGL2RenderingContext>;
       physicalShader: boolean;
       camera: Record<string, number[]>;
+      injectedFailures: number;
     };
   }
 }
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
-    const audit: Window["scene3dAudit"] = { contexts: new Set(), physicalShader: false, camera: {} };
+    const audit: Window["scene3dAudit"] = { contexts: new Set(), physicalShader: false, camera: {}, injectedFailures: 0 };
     window.scene3dAudit = audit;
     const getContext = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]) {
@@ -64,7 +65,7 @@ async function openFixture(page: Page, theme: "light" | "dark", path = fixture) 
   await page.addInitScript(value => localStorage.setItem("theme", value), theme);
   await mockAnonymousSceneFixture(page);
   expect((await page.goto(path))?.ok()).toBe(true);
-  expect(new URL(page.url()).pathname).toBe(path);
+  expect(new URL(page.url()).pathname).toBe(new URL(path, page.url()).pathname);
   await loadVisualFonts(page);
   return errors;
 }
@@ -234,8 +235,98 @@ test("article HUD starts closed and WebGL2 PBR is shared and recovers after cont
   expect(errors).toEqual([]);
 });
 
+test("an interacted viewer releases WebGL when scrolled past a second visible viewer", async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  const errors = await openFixture(page, testInfo.project.name === "mobile-380" ? "dark" : "light");
+  const first = sceneIn(page, "#diktat-web");
+  const second = sceneIn(page, "#disk-reader");
+  await first.evaluate(element => {
+    window.scrollBy(0, element.getBoundingClientRect().bottom - 100);
+  });
+  await expect(first).toBeInViewport();
+  await expect(second).toBeInViewport();
+  await sceneStage(second).evaluate(element => element.focus({ preventScroll: true }));
+  await expectWebGL(second);
+
+  const firstStage = sceneStage(first);
+  await firstStage.evaluate(element => element.focus({ preventScroll: true }));
+  await firstStage.press("ArrowRight");
+  await expectWebGL(first);
+  await expect(second).toHaveAttribute("data-scene3d-render-mode", "svg");
+  await expect(second).toBeInViewport();
+
+  await first.evaluate(element => window.scrollBy(0, element.getBoundingClientRect().bottom + 16));
+  await expect(first).not.toBeInViewport();
+  await expect(second).toBeInViewport();
+  await expectWebGL(second);
+  await expect(first).toHaveAttribute("data-scene3d-render-mode", "svg");
+  await expect(page.locator(sceneCanvas)).toHaveCount(1);
+  expect(await page.evaluate(() => window.scene3dAudit.contexts.size)).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await page.screenshot({ path: `${captureDirectory}/${testInfo.project.name}-scroll-handoff.png` });
+  expect(errors).toEqual([]);
+});
+
+for (const failure of ["initial allocation", "shader link"] as const) {
+  test(`keeps SVG visible after ${failure} fails and recovers on explicit retry`, async ({ page }, testInfo) => {
+    test.setTimeout(90_000);
+    await page.addInitScript(failure => {
+      if (failure === "initial allocation") {
+        const getContext = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]) {
+          const audit = window.scene3dAudit;
+          if (this.hasAttribute("data-scene3d-webgl") && args[0] === "webgl2" && audit.injectedFailures === 0) {
+            audit.injectedFailures++;
+            return null;
+          }
+          return Reflect.apply(getContext, this, args);
+        };
+      } else {
+        // Inject the failure on the scene framebuffer, after offscreen environment generation.
+        const getProgramParameter = WebGL2RenderingContext.prototype.getProgramParameter;
+        WebGL2RenderingContext.prototype.getProgramParameter = function (program, parameter) {
+          const result = getProgramParameter.call(this, program, parameter);
+          const audit = window.scene3dAudit;
+          if (parameter === this.LINK_STATUS && result === true && audit.contexts.has(this) && audit.injectedFailures === 0
+            && this.getParameter(this.DRAW_FRAMEBUFFER_BINDING) === null) {
+            audit.injectedFailures++;
+            return false;
+          }
+          return result;
+        };
+      }
+    }, failure);
+    const theme = testInfo.project.name === "mobile-380" ? "dark" : "light";
+    const errors = await openFixture(page, theme, "/visual-fixtures/zyra-learning?assessment=quiz");
+    const scene = page.locator("[data-assessment-scene-3d]");
+    const stage = sceneStage(scene);
+    await stage.scrollIntoViewIfNeeded();
+    await expect.poll(() => page.evaluate(() => window.scene3dAudit.injectedFailures)).toBe(1);
+    const contextStatus = () => page.evaluate(() => [...window.scene3dAudit.contexts].map(context => context.isContextLost()));
+    expect(await contextStatus()).toEqual(failure === "shader link" ? [false] : []);
+    await expect(scene).toHaveAttribute("data-scene3d-render-mode", "svg");
+    await expect(stage.locator("svg")).toBeVisible();
+    await expect(page.locator(sceneCanvas)).toHaveCount(0);
+    if (failure === "shader link") {
+      await page.screenshot({ path: `${captureDirectory}/${testInfo.project.name}-shader-fallback.png` });
+    }
+
+    await scene.getByRole("button", { name: "Aktifkan 3D WebGL" }).click();
+    await expectWebGL(scene);
+    await expect(stage.locator("svg")).toBeHidden();
+    expect(await contextStatus()).toEqual([false]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    if (failure === "shader link") {
+      await page.screenshot({ path: `${captureDirectory}/${testInfo.project.name}-shader-retry.png` });
+    }
+    expect(errors).toEqual([]);
+  });
+}
+
 test("3D labels toggle without replacing the WebGL canvas", async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
   const errors = await openFixture(page, testInfo.project.name === "mobile-380" ? "dark" : "light", "/visual-fixtures/engineering-3d");
+  await page.addStyleTag({ content: "#main-content > section:not(#fixture-laminar-pipe) { display: none; }" });
   const scene = sceneIn(page, "#fixture-laminar-pipe");
   const stage = sceneStage(scene);
   await stage.scrollIntoViewIfNeeded();

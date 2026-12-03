@@ -2,6 +2,9 @@ import { defineConfig } from "@playwright/test";
 
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:3000";
 const useExternalServer = Boolean(process.env.PLAYWRIGHT_BASE_URL);
+// SwiftShader is the default for headless runs. Set PLAYWRIGHT_GL=hardware to use the browser's default GPU backend.
+const useHardwareGl = process.env.PLAYWRIGHT_GL === "hardware";
+const swiftShaderArgs = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
 
 export default defineConfig({
   testDir: "./tests/visual",
@@ -31,7 +34,8 @@ export default defineConfig({
     trace: "retain-on-failure",
     launchOptions: {
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
-      args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+      args: useHardwareGl ? [] : swiftShaderArgs,
+      ignoreDefaultArgs: useHardwareGl ? swiftShaderArgs : undefined,
     },
   },
   projects: [

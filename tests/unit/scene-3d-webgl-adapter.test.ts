@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { Box3, Color, Vector3 } from "three";
 import { coolwarm, normalizeTemperature } from "@/components/course/assessment-ui-sdk/scene-3d-webgl/colormaps";
+import { ScenePrimitives } from "@/components/course/assessment-ui-sdk/scene-3d-webgl/primitives";
 import { adaptProductionScene } from "@/components/course/assessment-ui-sdk/scene-3d-webgl/scene-adapter";
 import type { ProductionSceneOptions } from "@/components/course/assessment-ui-sdk/scene-3d-webgl/types";
 import { buildDiskPartition } from "@/lib/assessment-ui-sdk/revolution-disk-teaching";
@@ -169,6 +171,42 @@ describe("production WebGL scene adapter", () => {
     expect(normalizeTemperature(300, 300, 300)).toBe(0.5);
     for (const [sample, rgb] of [[0, [34, 117, 181]], [0.5, [244, 216, 160]], [1, [181, 42, 45]]] as const) {
       expect(coolwarm(sample).map(channel => Math.round(channel * 255))).toEqual([...rgb]);
+    }
+  });
+
+  test.each(["x", "y", "z"] as const)("centers the conduction surface strip on the canonical %s-axis plate", axis => {
+    const { scene, frame } = adapt({
+      thermalFields: [{ mode: "conduction", shape: "surface", axis, center: [3, -5, 7],
+        hot: 373, cold: 273, thickness: 2, area: 9, conductivity: 4 }],
+    }, noAxes);
+    const color = new Color();
+    const primitives = new ScenePrimitives({
+      foreground: color, muted: color, primary: color, secondary: color, success: color, warning: color, error: color,
+    });
+    const mesh = primitives.solid(scene.solids[0]);
+    try {
+      mesh.updateMatrixWorld();
+      const positions = mesh.geometry.getAttribute("position");
+      const normals = mesh.geometry.getAttribute("normal");
+      for (const isPlate of [true, false]) {
+        const actual = new Box3();
+        for (let i = 0; i < positions.count; i++) {
+          if ((Math.abs(normals.getY(i)) > 0.5) !== isPlate) continue;
+          actual.expandByPoint(new Vector3().fromBufferAttribute(positions, i).applyMatrix4(mesh.matrixWorld));
+        }
+        const expected = new Box3().setFromPoints(frame.marks.flatMap(mark =>
+          mark.kind === "face" && Boolean(mark.wire) === isPlate ? mark.points.map(point => new Vector3(...point)) : []));
+        const actualCenter = actual.getCenter(new Vector3());
+        const expectedCenter = expected.getCenter(new Vector3());
+        for (const coordinate of ["x", "y", "z"] as const) {
+          expect(actual.min[coordinate]).toBeCloseTo(expected.min[coordinate], 6);
+          expect(actual.max[coordinate]).toBeCloseTo(expected.max[coordinate], 6);
+          expect(actualCenter[coordinate]).toBeCloseTo(expectedCenter[coordinate], 6);
+        }
+      }
+    } finally {
+      primitives.release(mesh);
+      primitives.dispose();
     }
   });
 

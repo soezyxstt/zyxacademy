@@ -130,7 +130,7 @@ function thermalGeometry(field: Extract<SceneSolid, { kind: "thermal" }>) {
       ? ringGeometry(0, radius, y, top)
       : new THREE.PlaneGeometry(width, width).rotateX(top ? -Math.PI / 2 : Math.PI / 2).translate(0, y, 0);
     const parts = [plate(-half, false), plate(half, true)];
-    if (mode === "conduction") parts.push(new THREE.PlaneGeometry(width, thickness, 1, steps).translate(0, 0, -width / 2));
+    if (mode === "conduction") parts.push(new THREE.PlaneGeometry(width, thickness, 1, steps));
     geometry = mergedGeometry(parts);
   } else {
     geometry = shape === "rod"

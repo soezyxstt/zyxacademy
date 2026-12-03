@@ -222,7 +222,10 @@ function ValidSceneViewer({ spec, title, enclosingVisualTitle }: { spec: Scene3d
       setVisible(true);
       return;
     }
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    const observer = new IntersectionObserver(([entry]) => {
+      setVisible(entry.isIntersecting);
+      if (!entry.isIntersecting) setWebglRequested(false);
+    });
     observer.observe(region.current);
     return () => observer.disconnect();
   }, []);

@@ -108,6 +108,9 @@ function projectLabels(
 export function createProductionWebGLEngine(canvas: HTMLCanvasElement, context: WebGL2RenderingContext) {
   const window = canvas.ownerDocument.defaultView!;
   const renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: true });
+  let shaderError = false;
+  renderer.debug.checkShaderErrors = true;
+  renderer.debug.onShaderError = () => { shaderError = true; };
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
@@ -132,7 +135,13 @@ export function createProductionWebGLEngine(canvas: HTMLCanvasElement, context: 
     const room = new RoomEnvironment();
     const pmrem = new THREE.PMREMGenerator(renderer);
     try {
-      environment = pmrem.fromScene(room, 0.04);
+      shaderError = false;
+      const target = pmrem.fromScene(room, 0.04);
+      if (shaderError) {
+        target.dispose();
+        throw new Error("Could not compile or link the WebGL environment shaders");
+      }
+      environment = target;
       scene.environment = environment.texture;
       scene.environmentIntensity = 1.15;
     } finally {
@@ -253,7 +262,9 @@ export function createProductionWebGLEngine(canvas: HTMLCanvasElement, context: 
     render(state: SceneCamera, includeLabels: boolean) {
       if (!data || context.isContextLost()) return undefined;
       const { distance, cssScale } = configureProjection(camera, data.projection, state, width, height);
+      shaderError = false;
       renderer.render(scene, camera);
+      if (shaderError) throw new Error("Could not compile or link the WebGL scene shaders");
       ready = !context.isContextLost();
       if (!ready) return undefined;
       return includeLabels ? projectLabels(data.labels, distance, cssScale, camera, width, height) : [];
