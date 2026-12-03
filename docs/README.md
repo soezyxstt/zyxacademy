@@ -64,7 +64,7 @@ docs/
 | Document | Category | Status | Purpose and Scope |
 | --- | --- | --- | --- |
 | [README.md](README.md) | Index | `ACTIVE` | Master documentation taxonomy and lifecycle status registry. |
-| [assessment-ui-scene-3d.md](assessment-ui-scene-3d.md) | Feature Contract | `ACTIVE` | Shared interactive scene schema, visual requests with or without retrieved references, and generated visuals in released assessment discussion. |
+| [assessment-ui-scene-3d.md](assessment-ui-scene-3d.md) | Feature Contract | `ACTIVE` | Shared scene schema, generated visuals in released assessment discussion, WebGL resource and module-load recovery, and accessible viewer controls. |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Architecture | `ACTIVE` | Full-stack topology, Google OAuth and database credentials, platform and account boundaries, shared web UI SDK rendering, additive AI response/history contracts, canonical authoring with separate V4 logic/PDF plans, Zyra quota/retrieval, and bilingual routing. The revised anchored inline Zyra flow is marked pending staging rollout. |
 | [features.md](features.md) | Product | `ACTIVE` | Student, Tutor, Admin, Public, Native and MCP workflows, web document ordering, password sign-in setup, docked Zyra launcher, shared AI and learning UI, canonical Diktat PDFs, bilingual study products, structured quiz prompts, Live Classroom language selection, and custom session token creation. The revised web Article/Playground Zyra and token flows are marked pending staging rollout. |
 | [DATABASE.md](DATABASE.md) | Database | `ACTIVE` | Neon PostgreSQL staging/production targets, private Neon Object Storage, Drizzle migration workflow (`drizzle-postgres/`), and schema domain overview. |
@@ -133,6 +133,8 @@ Implementation plans reside in `plans/`:
 | Admin documentation | [admin-documentation.md](../plans/admin-documentation.md) | `OPEN / IN PROGRESS` |
 | Bilingual products and interface (`id` / `en`) | [bilingual-web-app.md](../plans/bilingual-web-app.md) | `OPEN / IN PROGRESS` |
 | Article and Diktat authoring system design | [article-diktat-authoring-system-design.md](../plans/article-diktat-authoring-system-design.md) | `OPEN / IN PROGRESS` |
+| Engineering 3D visualization rollout and advanced lab results | [engineering-3d-visualization.md](../plans/engineering-3d-visualization.md) | `OPEN / IN PROGRESS` |
+| Engineering 3D SVG baseline | [engineering-3d-visualization-baseline.md](../plans/engineering-3d-visualization-baseline.md) | `COMPLETED / RESOLVED` |
 | Authoring MCP distribution and playbooks | [authoring-mcp-distribution-and-playbooks.md](../plans/authoring-mcp-distribution-and-playbooks.md) | `OPEN / IN PROGRESS` |
 | Marketing conversion and portfolio | [marketing-conversion-and-portfolio.md](../plans/marketing-conversion-and-portfolio.md) | `OPEN / IN PROGRESS` |
 | Web navigation and performance | [navigation-performance-plan.md](../plans/navigation-performance-plan.md) | `OPEN / IN PROGRESS` |

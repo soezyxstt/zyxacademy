@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { zyraSceneExamples } from "../../prompts/zyra/scene-3d";
 import { loadVisualFonts, mockFixtureBackground, mockInlineTutor, tutorEvents } from "./inline-zyra-fixture";
 import { mockTerminal, mockZyraDrawer } from "./terminal-fixture";
+import { openSceneReadouts, sceneCanvas, selectSceneSvg } from "./scene-3d-fixture";
 
 type Placement = "quiz" | "tryout" | "article" | "sheet";
 type Capture = (scene: Locator, filename: string) => Promise<unknown>;
@@ -21,18 +22,21 @@ async function open(page: Page, path: string) {
 async function checkScene(scene: Locator, label: string, capture: Capture, verifyAnimation = false) {
   await expect(scene).toHaveAttribute("data-scene-view", "3d");
   const slider = scene.getByRole("slider", { name: label });
-  const readouts = scene.getByRole("definition").nth(verifyAnimation ? 1 : 0);
+  const viewport = await selectSceneSvg(scene);
+  const svg = viewport.locator("svg");
+  const readouts = (await openSceneReadouts(scene)).getByRole("definition").nth(verifyAnimation ? 1 : 0);
   const initial = await slider.inputValue();
   const firstReadout = await readouts.textContent();
-  const viewport = scene.getByRole("img");
-  const geometry = await viewport.innerHTML();
+  const geometry = await svg.innerHTML();
   await viewport.press("ArrowRight");
-  await expect.poll(() => viewport.innerHTML()).not.toBe(geometry);
+  await expect.poll(() => svg.innerHTML()).not.toBe(geometry);
   await slider.press("ArrowRight");
   const changed = await slider.inputValue();
   expect(changed).not.toBe(initial);
   if (!verifyAnimation) await expect(readouts).not.toHaveText(firstReadout ?? "");
   await scene.scrollIntoViewIfNeeded();
+  await scene.getByRole("button", { name: "Aktifkan 3D WebGL" }).click();
+  await expect(scene.locator(sceneCanvas)).toBeVisible({ timeout: 15_000 });
   await capture(scene, "3d");
 
   await scene.getByText("2D", { exact: true }).click();
