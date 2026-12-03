@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COSMETIC_CATALOG } from '../../lib/gamification/catalog';
 import { LEGACY_INDEX_BACKFILL_SQL, PROJECTION_BACKFILL_SQL } from '../staging/question-history-backfill-core';
-import { assertDefinitions, assertEnvironment, assertFiles, BASELINE, BILINGUAL_MIGRATION_INDEX, classifyJournal, FILES, parseArguments, planCatalog, type CosmeticRow, type Mode } from './cloud-run-migration-core';
+import { assertDefinitions, assertEnvironment, assertFiles, BASELINE, BILINGUAL_MIGRATION_INDEX, classifyJournal, EXAM_PDF_BUDGET_MIGRATION_INDEX, FILES, parseArguments, planCatalog, type CosmeticRow, type Mode } from './cloud-run-migration-core';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const sha256 = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
@@ -219,18 +219,26 @@ async function inspectBilingualSchema(client: SqlClient, applied: boolean) {
 }
 
 async function inspectExamSchema(client: SqlClient) {
- const pageLimit = "CHECK (((page_count IS NULL) OR ((page_count >= 1) AND (page_count <= CASE WHEN (print_profile = 'a4-exam-review-v1'::text) THEN 15 ELSE 4 END))))";
  const result = await client.query(`/* production:exam-scope */
-  select (
-   select count(*) = 2 and bool_and(data_type = 'jsonb' and is_nullable = 'YES' and column_default is null)
+  select count(*) = 2 and bool_and(data_type = 'jsonb' and is_nullable = 'YES' and column_default is null) as valid
    from information_schema.columns where table_schema = 'public'
-    and table_name in ('artikel', 'diktat_materi') and column_name = 'exam_scope'
-  ) and exists (
+    and table_name in ('artikel', 'diktat_materi') and column_name = 'exam_scope'`);
+ if (result.rows[0]?.valid !== true) throw new Error('EXAM_DOCUMENT_SCOPE_SCHEMA_INVALID');
+}
+
+async function inspectExamPdfPageBudget(client: SqlClient, journalLength: number) {
+ const pageLimit = journalLength === BASELINE.length ? '4'
+  : journalLength <= EXAM_PDF_BUDGET_MIGRATION_INDEX
+   ? "CASE WHEN (print_profile = 'a4-exam-review-v1'::text) THEN 15 ELSE 4 END"
+   : "CASE WHEN (print_profile = ANY (ARRAY['a4-exam-review-v1'::text, 'a4-exam-review-v1-en'::text])) THEN 15 ELSE 4 END";
+ const definition = `CHECK (((page_count IS NULL) OR ((page_count >= 1) AND (page_count <= ${pageLimit}))))`;
+ const result = await client.query(`/* production:exam-pdf-budget */
+  select exists (
    select 1 from pg_constraint where conrelid = 'public.bukti_pdf_bundle'::regclass
     and conname = 'bukti_pdf_bundle_page_count_check' and contype = 'c' and convalidated
     and regexp_replace(pg_get_constraintdef(oid), '[[:space:]]+', ' ', 'g') = $1
-  ) as valid`, [pageLimit]);
- if (result.rows[0]?.valid !== true) throw new Error('EXAM_DOCUMENT_SCOPE_SCHEMA_INVALID');
+  ) as valid`, [definition]);
+ if (result.rows[0]?.valid !== true) throw new Error('DIKTAT_PDF_PAGE_BUDGET_SCHEMA_INVALID');
 }
 
 async function readCatalog(client: SqlClient) {
@@ -269,7 +277,8 @@ export async function runMigration(client: SqlClient, mode: Mode, migrations: Mi
   const fromHistoricalBaseline = state === 'pending';
   const complete = state === 'complete';
   await inspectUsernameSchema(client, before.length >= BILINGUAL_MIGRATION_INDEX);
-  await inspectBilingualSchema(client, complete);
+  await inspectBilingualSchema(client, before.length >= EXAM_PDF_BUDGET_MIGRATION_INDEX);
+  await inspectExamPdfPageBudget(client, before.length);
   if (fromHistoricalBaseline) {
    await inspectIndexes(client, false);
    const partial = await client.query(`/* production:tables */ select relname as name from pg_class
@@ -307,6 +316,7 @@ export async function runMigration(client: SqlClient, mode: Mode, migrations: Mi
   }
   await inspectUsernameSchema(client, true);
   await inspectBilingualSchema(client, true);
+  await inspectExamPdfPageBudget(client, migrations.length);
   if (fromHistoricalBaseline) {
    await inspectCompletedSchema(client, newTables);
    await inspectExamSchema(client);

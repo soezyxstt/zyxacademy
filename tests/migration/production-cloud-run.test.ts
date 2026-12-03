@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { COSMETIC_CATALOG } from '../../lib/gamification/catalog';
 import { EXPECTED_JOURNAL } from '../../scripts/staging/gamification-migration-core';
 import { LEGACY_INDEX_BACKFILL_SQL, PROJECTION_BACKFILL_SQL } from '../../scripts/staging/question-history-backfill-core';
-import { assertDefinitions, assertEnvironment, assertFiles, BASELINE, BILINGUAL_MIGRATION_INDEX, classifyJournal, FILES, parseArguments, planCatalog, PRODUCTION_BRANCH, PRODUCTION_HOST, USERNAME_MIGRATION_INDEX, type CosmeticRow } from '../../scripts/production/cloud-run-migration-core';
+import { assertDefinitions, assertEnvironment, assertFiles, BASELINE, BILINGUAL_MIGRATION_INDEX, classifyJournal, EXAM_PDF_BUDGET_MIGRATION_INDEX, FILES, parseArguments, planCatalog, PRODUCTION_BRANCH, PRODUCTION_HOST, USERNAME_MIGRATION_INDEX, type CosmeticRow } from '../../scripts/production/cloud-run-migration-core';
 import { BASELINE_INDEXES, FINAL_CONSTRAINTS, FINAL_INDEXES, loadMigrations, runMigration, type SqlClient } from '../../scripts/production/cloud-run-migration';
 
 const migrations = loadMigrations();
@@ -29,21 +29,24 @@ describe('production baseline and checked-in bytes', () => {
   expect(classifyJournal(rows())).toBe('pending');
   expect(classifyJournal(rows(true).slice(0, USERNAME_MIGRATION_INDEX))).toBe('username pending');
   expect(classifyJournal(rows(true).slice(0, BILINGUAL_MIGRATION_INDEX))).toBe('bilingual pending');
+  expect(classifyJournal(rows(true).slice(0, EXAM_PDF_BUDGET_MIGRATION_INDEX))).toBe('exam PDF budget pending');
   expect(classifyJournal(rows(true))).toBe('complete');
   for (const invalid of [rows().slice(0, 8), rows(true).slice(0, 11), rows(true).slice(0, 36), rows(true).slice(0, 37), rows(true).slice(0, 38), rows(true).slice(0, 41), rows(true).slice(0, 42), rows(true).slice(0, 49), rows(true).slice(0, 50), rows(true).slice(0, 51), rows(true).slice(0, USERNAME_MIGRATION_INDEX).map((row, i) => i === 51 ? { ...row, hash: 'wrong' } : row), [...rows(true), rows()[0]],
    ...[54, 55, 56, 57].map(length => rows(true).slice(0, length)),
    rows(true).slice(0, BILINGUAL_MIGRATION_INDEX).map((row, i) => i === 52 ? { ...row, hash: 'wrong' } : row),
+   rows(true).slice(0, EXAM_PDF_BUDGET_MIGRATION_INDEX).map((row, i) => i === 57 ? { ...row, hash: 'wrong' } : row),
+   rows(true).map((row, i) => i === 58 ? { ...row, created_at: '0' } : row),
    rows().reverse(), rows().map((row, i) => i === 3 ? { ...row, hash: EXPECTED_JOURNAL[3][1] } : row),
    rows().map((row, i) => i === 4 ? rows()[3] : row)]) expect(() => classifyJournal(invalid)).toThrow('UNEXPECTED_MIGRATION_HISTORY');
  });
- test('pins all 58 Git SQL blobs and timestamps, independent of checkout line endings', () => {
-  expect(migrations).toHaveLength(58);
+ test('pins all 59 Git SQL blobs and timestamps, independent of checkout line endings', () => {
+  expect(migrations).toHaveLength(59);
   expect(migrations.slice(9).map(m => m.tag)).toEqual(FILES.slice(9).map(([, tag]) => tag));
   expect(migrations[35].sql).toContain('CREATE TABLE "queue_task_checkpoints"');
   expect(migrations[36].sql).toContain('"equipped_pet_suit_id"');
   const hashes = migrations.map(m => m.hash);
   assertFiles(entries(), hashes, names);
-  for (const index of [0, 3, 9, 35, 36, 37, 38, 50, 51, 52, 53, 54, 55, 56, 57]) {
+  for (const index of [0, 3, 9, 35, 36, 37, 38, 50, 51, 52, 53, 54, 55, 56, 57, 58]) {
    const changed = [...hashes]; changed[index] = 'edited';
    expect(() => assertFiles(entries(), changed, names)).toThrow();
    const altered = entries(); altered[index].when++;
@@ -106,6 +109,8 @@ class OfflineClient implements SqlClient {
  bilingualColumns = 0;
  invalidBilingualColumns = false;
  invalidExamScope = false;
+ pdfBudget: 'chapter' | 'indonesian exam' | 'bilingual exam' = 'chapter';
+ keepOldExamPdfBudget = false;
  partialCutover = false;
  invalidPrerequisites = false;
  database = 'neondb';
@@ -114,7 +119,7 @@ class OfflineClient implements SqlClient {
   this.calls.push({ text, values });
   if (this.failOn && text.includes(this.failOn)) throw new Error('INJECTED_FAILURE');
   const result = (data: Record<string, unknown>[] = []) => ({ rows: data });
-  if (text.startsWith('begin')) this.snapshot = JSON.stringify({ ledger: this.ledger, cosmetics: this.cosmetics, ready: this.ready, complete: this.complete, usernameSchema: this.usernameSchema, bilingualColumns: this.bilingualColumns });
+  if (text.startsWith('begin')) this.snapshot = JSON.stringify({ ledger: this.ledger, cosmetics: this.cosmetics, ready: this.ready, complete: this.complete, usernameSchema: this.usernameSchema, bilingualColumns: this.bilingualColumns, pdfBudget: this.pdfBudget });
   if (text === 'rollback') Object.assign(this, JSON.parse(this.snapshot));
   if (text.includes('current_database()')) return result([{ database: this.database }]);
   if (text.startsWith('select relname from pg_class')) return result([{ relname: 'student_quiz_attempts' }, { relname: 'review_item_bundle' }]);
@@ -131,6 +136,19 @@ class OfflineClient implements SqlClient {
   }
   if (text.includes('ADD COLUMN "english"') || text.includes('ADD COLUMN "title_en"') || text.includes('ADD COLUMN "translations"')) this.bilingualColumns++;
   if (text.includes('production:exam-scope')) return result([{ valid: !this.invalidExamScope }]);
+  if (text.includes('production:exam-pdf-budget')) {
+   const expected = {
+    chapter: 'CHECK (((page_count IS NULL) OR ((page_count >= 1) AND (page_count <= 4))))',
+    'indonesian exam': "CHECK (((page_count IS NULL) OR ((page_count >= 1) AND (page_count <= CASE WHEN (print_profile = 'a4-exam-review-v1'::text) THEN 15 ELSE 4 END))))",
+    'bilingual exam': "CHECK (((page_count IS NULL) OR ((page_count >= 1) AND (page_count <= CASE WHEN (print_profile = ANY (ARRAY['a4-exam-review-v1'::text, 'a4-exam-review-v1-en'::text])) THEN 15 ELSE 4 END))))",
+   };
+   return result([{ valid: expected[this.pdfBudget] === values?.[0] }]);
+  }
+  if (text.includes('ADD CONSTRAINT "bukti_pdf_bundle_page_count_check"')) {
+   if (text.includes("'a4-exam-review-v1-en'")) {
+    if (!this.keepOldExamPdfBudget) this.pdfBudget = 'bilingual exam';
+   } else this.pdfBudget = 'indonesian exam';
+  }
   if (text.includes('ADD CONSTRAINT "user_username_unique"')) this.usernameSchema = true;
   if (text.includes('production:prerequisites')) return result([{ valid: !this.invalidPrerequisites }]);
   if (text.includes('production:cutover-counts')) return result([{ ready: 0, projections: this.partialCutover ? 1 : 0, observations: 0, legacy: 0 }]);
@@ -153,16 +171,16 @@ class OfflineClient implements SqlClient {
 describe('offline transaction protocol, not PostgreSQL execution', () => {
  test('check is read only, acquires share locks, and emits no SQL/seed/ledger writes', async () => {
   const client = new OfflineClient();
-  expect(await runMigration(client, 'check', migrations)).toMatchObject({ state: 'pending', migrations: 49 });
+  expect(await runMigration(client, 'check', migrations)).toMatchObject({ state: 'pending', migrations: 50 });
   expect(client.calls[0].text).toBe('begin isolation level repeatable read read only');
   expect(client.calls.some(c => c.text.startsWith('lock table') && c.text.includes('access share mode'))).toBe(true);
   expect(client.calls.some(c => /^(insert|update|alter|create|drop)/i.test(c.text))).toBe(false);
   expect(client.calls.at(-1)?.text).toBe('rollback');
  });
- test('apply executes the pinned 0009 through 0057, appends true timestamps/hashes, backfills, seeds, and preserves every historical row', async () => {
+ test('apply executes the pinned 0009 through 0058, appends true timestamps/hashes, backfills, seeds, and preserves every historical row', async () => {
   const client = new OfflineClient();
   const before = structuredClone(client.ledger);
-  expect(await runMigration(client, 'apply', migrations)).toMatchObject({ state: 'applied', migrations: 49 });
+  expect(await runMigration(client, 'apply', migrations)).toMatchObject({ state: 'applied', migrations: 50 });
   expect(client.ledger.slice(0, 9)).toEqual(before);
   expect(classifyJournal(client.ledger)).toBe('complete');
   const writes = client.calls.filter(c => c.text.startsWith('insert into drizzle.'));
@@ -189,12 +207,12 @@ describe('offline transaction protocol, not PostgreSQL execution', () => {
  test('an exact complete rerun verifies schema/marker/catalog and never rewrites or backfills', async () => {
   for (const mode of ['check', 'rehearse', 'apply'] as const) {
    const client = new OfflineClient();
-   client.ledger = rows(true); client.complete = true; client.usernameSchema = true; client.bilingualColumns = 31; client.ready = true; client.cosmetics = catalogRows();
+   client.ledger = rows(true); client.complete = true; client.usernameSchema = true; client.bilingualColumns = 31; client.pdfBudget = 'bilingual exam'; client.ready = true; client.cosmetics = catalogRows();
    expect(await runMigration(client, mode, migrations)).toMatchObject({ state: 'already complete', migrations: 0 });
    expect(client.calls.some(c => /^(insert|update|alter|create|drop)/i.test(c.text))).toBe(false);
   }
  });
- for (const predecessorLength of [USERNAME_MIGRATION_INDEX, BILINGUAL_MIGRATION_INDEX]) {
+ for (const predecessorLength of [USERNAME_MIGRATION_INDEX, BILINGUAL_MIGRATION_INDEX, EXAM_PDF_BUDGET_MIGRATION_INDEX]) {
   test(`a verified ${predecessorLength}-row predecessor applies only its suffix and preserves every ledger row`, async () => {
    const predecessor = rows(true).slice(0, predecessorLength);
    const suffix = migrations.slice(predecessorLength);
@@ -202,7 +220,10 @@ describe('offline transaction protocol, not PostgreSQL execution', () => {
     const client = new OfflineClient();
     client.ledger = structuredClone(predecessor);
     client.complete = true;
-    client.usernameSchema = predecessorLength === BILINGUAL_MIGRATION_INDEX;
+    client.usernameSchema = predecessorLength >= BILINGUAL_MIGRATION_INDEX;
+    client.bilingualColumns = predecessorLength === EXAM_PDF_BUDGET_MIGRATION_INDEX ? 31 : 0;
+    const beforeBilingualColumns = client.bilingualColumns;
+    client.pdfBudget = 'indonesian exam';
     client.ready = true;
     client.cosmetics = catalogRows();
     const state = { check: 'pending', rehearse: 'rehearsed and rolled back', apply: 'applied' };
@@ -213,11 +234,41 @@ describe('offline transaction protocol, not PostgreSQL execution', () => {
      { text: 'insert into drizzle.__drizzle_migrations (hash, created_at) values ($1, $2)', values: [migration.hash, migration.when] },
     ]));
     expect(client.ledger).toEqual(mode === 'apply' ? rows(true) : predecessor);
-    expect(client.bilingualColumns).toBe(mode === 'apply' ? 31 : 0);
+    expect(client.bilingualColumns).toBe(mode === 'apply' ? 31 : beforeBilingualColumns);
+    expect<OfflineClient['pdfBudget']>(client.pdfBudget).toBe(mode === 'apply' ? 'bilingual exam' : 'indonesian exam');
     expect(client.calls.at(-1)?.text).toBe(mode === 'apply' ? 'commit' : 'rollback');
    }
   });
  }
+ test('rejects a PDF constraint that disagrees with the 0057 or 0058 ledger', async () => {
+  for (const length of [EXAM_PDF_BUDGET_MIGRATION_INDEX, FILES.length]) {
+   const client = new OfflineClient();
+   client.ledger = rows(true).slice(0, length);
+   client.complete = client.usernameSchema = client.ready = true;
+   client.bilingualColumns = 31;
+   client.cosmetics = catalogRows();
+   client.pdfBudget = length === EXAM_PDF_BUDGET_MIGRATION_INDEX ? 'bilingual exam' : 'indonesian exam';
+   for (const mode of ['check', 'apply'] as const) {
+    await expect(runMigration(client, mode, migrations)).rejects.toThrow('DIKTAT_PDF_PAGE_BUDGET_SCHEMA_INVALID');
+    expect(client.calls.some(call => /^\s*(insert|alter)/i.test(call.text))).toBe(false);
+    expect(client.calls.at(-1)?.text).toBe('rollback');
+   }
+  }
+ });
+ test('rolls back the 0058 ledger write if the new PDF constraint fails verification', async () => {
+  const client = new OfflineClient();
+  const predecessor = rows(true).slice(0, EXAM_PDF_BUDGET_MIGRATION_INDEX);
+  client.ledger = structuredClone(predecessor);
+  client.complete = client.usernameSchema = client.ready = true;
+  client.bilingualColumns = 31;
+  client.cosmetics = catalogRows();
+  client.pdfBudget = 'indonesian exam';
+  client.keepOldExamPdfBudget = true;
+  await expect(runMigration(client, 'apply', migrations)).rejects.toThrow('DIKTAT_PDF_PAGE_BUDGET_SCHEMA_INVALID');
+  expect(client.calls.some(call => call.text.startsWith('insert into drizzle.'))).toBe(true);
+  expect(client.ledger).toEqual(predecessor);
+  expect(client.calls.at(-1)?.text).toBe('rollback');
+ });
  test('a 0052 predecessor requires valid username columns and rejects partially applied bilingual SQL', async () => {
   for (const issue of ['missing username', 'existing bilingual column']) {
    const client = new OfflineClient();
@@ -227,6 +278,7 @@ describe('offline transaction protocol, not PostgreSQL execution', () => {
    client.cosmetics = catalogRows();
    client.usernameSchema = issue !== 'missing username';
    client.bilingualColumns = issue === 'existing bilingual column' ? 1 : 0;
+   client.pdfBudget = 'indonesian exam';
    await expect(runMigration(client, 'apply', migrations)).rejects.toThrow(
     issue === 'missing username' ? 'USERNAME_CREDENTIALS_SCHEMA_INVALID' : 'BILINGUAL_SCHEMA_INVALID',
    );
@@ -240,6 +292,7 @@ describe('offline transaction protocol, not PostgreSQL execution', () => {
   client.ledger = structuredClone(predecessor);
   client.complete = true;
   client.usernameSchema = true;
+  client.pdfBudget = 'indonesian exam';
   client.ready = true;
   client.cosmetics = catalogRows();
   client.failOn = 'ALTER TABLE "pka_announcements"';
@@ -255,6 +308,7 @@ describe('offline transaction protocol, not PostgreSQL execution', () => {
    client.complete = true;
    client.ready = true;
    client.cosmetics = catalogRows();
+   client.pdfBudget = 'indonesian exam';
    client[field] = true;
    await expect(runMigration(client, 'apply', migrations)).rejects.toThrow(
     field === 'usernameSchema' ? 'USERNAME_CREDENTIALS_SCHEMA_INVALID' : 'EXAM_DOCUMENT_SCOPE_SCHEMA_INVALID',
@@ -305,6 +359,7 @@ describe('offline transaction protocol, not PostgreSQL execution', () => {
    const client = new OfflineClient(); client.ledger = rows(true); client.complete = true; client.usernameSchema = true;
    client.ready = issue !== 'marker'; client.cosmetics = issue === 'catalog' ? [] : catalogRows();
    client.bilingualColumns = issue === 'missing bilingual column' ? 30 : 31;
+   client.pdfBudget = 'bilingual exam';
    client.invalidBilingualColumns = issue === 'bilingual type or nullability';
    client.invalidDefinition = issue === 'index'; client.invalidColumns = issue === 'columns';
    await expect(runMigration(client, 'apply', migrations)).rejects.toThrow();
