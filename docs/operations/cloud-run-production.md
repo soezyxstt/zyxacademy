@@ -100,25 +100,30 @@ Run rollback continues to validate the existing Steel browser and legacy
 renderer bindings on pre-cutover revisions. This release preserves the
 production edge route and apex redirect.
 
-## English and Indonesian release gate through migration 0057
+## English and Indonesian release gate through migration 0058
 
-The production Cloud Run gate pins 58 journal entries through
-`0057_pka_announcement_translations`. The exact 53-row predecessor through
-`0052_username_credentials` applies only `0053` through `0057` in one
-transaction. The 52-row predecessor through `0051` also applies `0052`.
-The original nine-row baseline remains supported. Other partial or drifted
-journals fail before any write.
+The production Cloud Run gate pins 59 journal entries through
+`0058_exam_review_en_pdf_budget`. The exact 58-row predecessor through
+`0057_pka_announcement_translations` applies only `0058`. The 53-row predecessor
+through `0052_username_credentials` applies `0053` through `0058` in one
+transaction. The 52-row predecessor through `0051` also applies `0052`. The
+original nine-row baseline remains supported. Other partial or drifted journals
+fail before any write.
 
 The runner validates the nullable username columns and uniqueness constraint
 when `0052` is already recorded. It requires all 31 bilingual columns to be
-absent before the suffix and verifies their types, nullability and lack of
-defaults after applying it and on completed reruns.
+absent at accepted states before `0053` and verifies their types, nullability
+and lack of defaults from the `0057` predecessor onward. The PDF evidence
+constraint must match the journal before applying, after applying and on
+completed reruns. With `0058` applied, both `a4-exam-review-v1` and
+`a4-exam-review-v1-en` allow 1 to 15 pages. Other profiles allow 1 to 4 pages,
+and evidence may still have a null page count while rendering is pending.
 
 Use `--check` to inspect the ledger and schema, then rehearse against an
 independently verified disposable production clone. Take a fresh backup and
 fence writers before applying. A read-only check must return
-`already complete` before the matching web release can proceed. The five
-migrations add nullable columns so a traffic rollback can retain the schema.
+`already complete` before the matching web release can proceed. A traffic
+rollback can retain the nullable columns and the expanded PDF constraint.
 
 The production Cloud Run workflow binds individual GitHub runtime secrets to
 its preparation step. The serving database and origin credentials come from
