@@ -14,17 +14,18 @@
       "sourceRefs": [{"sourceId": "sumber-garis", "excerptIds": ["kutipan-gradien"]}],
       "visuals": [{
         "id": "visual_gradien", "kind": "interactive_scene", "label": "Perubahan keluaran",
-        "description": "Geser langkah mendatar untuk membandingkan kenaikan kedua sumbu.",
+        "description": "Ruas mendatar dan ruas tegak menunjukkan perubahan pada kedua sumbu.",
+        "translations": {"en": {"label": "Vertical change", "description": "The horizontal and vertical segments show the change along each axis."}},
         "viewBox": {"x": 0, "y": 0, "width": 120, "height": 100},
-        "parameters": [{"id": "dx", "label": "Langkah mendatar", "min": 1, "max": 3, "step": 1, "initial": 1, "control": "range"}],
+        "parameters": [{"id": "dx", "label": "Langkah mendatar", "min": 1, "max": 3, "step": 1, "initial": 1, "control": "range", "translations": {"en": {"label": "Horizontal step"}}}],
         "shapes": [
           {"type": "line", "x1": 20, "y1": 80, "x2": 50, "y2": 20},
           {"type": "line", "x1": 20, "y1": 80, "x2": "20+10*dx", "y2": 80, "color": "muted"},
           {"type": "line", "x1": "20+10*dx", "y1": 80, "x2": "20+10*dx", "y2": "80-20*dx", "color": "primary"},
           {"type": "circle", "cx": "20+10*dx", "cy": "80-20*dx", "r": 3, "fill": true}
         ],
-        "outputs": [{"label": "Kenaikan keluaran", "value": "2*dx"}],
-        "staticFallback": {"type": "text", "summary": "Kenaikan keluaran dua kali langkah mendatar.", "content": "Satu langkah mendatar memberi kenaikan 2. Dua langkah memberi kenaikan 4."}
+        "outputs": [{"label": "Kenaikan keluaran", "value": "2*dx", "translations": {"en": {"label": "Rise"}}}],
+        "staticFallback": {"type": "text", "summary": "Kenaikan keluaran dua kali langkah mendatar.", "content": "Satu langkah mendatar memberi kenaikan 2. Dua langkah memberi kenaikan 4.", "translations": {"en": {"summary": "The rise is twice the horizontal step.", "content": "A horizontal step of 1 gives a rise of 2. A step of 2 gives a rise of 4."}}}
       }],
       "sections": [
         {
@@ -47,7 +48,7 @@
               {"id": "rumus-gradien", "kind": "math_unit", "latex": "\\Delta y=m\\Delta x", "meaningMarkdown": "$m$ adalah gradien, $\\Delta x$ langkah mendatar, dan $\\Delta y$ perubahan keluaran.", "conditionsMarkdown": "Pakai saat kedua titik ada pada garis lurus yang sama dengan gradien tetap. Menentukan $m$ dari pembagian memerlukan $\\Delta x\\ne0$.", "translations": {"en": {"meaningMarkdown": "$m$ is the slope, $\\Delta x$ is the horizontal change, and $\\Delta y$ is the vertical change.", "conditionsMarkdown": "Use this when both points lie on the same straight line. To find $m$ by dividing, we need $\\Delta x\\ne0$."}}}
             ]},
             {"id": "selidik-gradien", "blockType": "guided_investigation", "parts": [
-              {"id": "prediksi-gradien", "kind": "markdown", "markdown": "Kalau **Langkah mendatar** naik dari 1 ke 2, berapa kenaikan keluarannya? Coba tebak sebelum menggeser.", "translations": {"en": {"markdown": "If you move the horizontal-step slider (**Langkah mendatar**) from 1 to 2, what rise do you expect? Predict it before you move the slider."}}},
+              {"id": "prediksi-gradien", "kind": "markdown", "markdown": "Kalau **Langkah mendatar** naik dari 1 ke 2, berapa kenaikan keluarannya? Coba tebak sebelum menggeser.", "translations": {"en": {"markdown": "If **Horizontal step** goes from 1 to 2, what rise do you expect? Predict it before you move the slider."}}},
               {"id": "lihat-gradien", "kind": "visual_ref", "visualId": "visual_gradien"},
               {"id": "makna-gradien", "kind": "markdown", "markdown": "Kenaikan berubah dari 2 ke 4. Kita bisa menjumlahkan kenaikan dua langkah: masing-masing memberi 2 satuan.", "translations": {"en": {"markdown": "The rise changes from 2 to 4. Add the rise from each step: two units per step."}}},
               {"id": "contoh-gradien", "kind": "worked_example", "title": "Periksa tiga langkah", "problemMarkdown": "Berapa kenaikan keluaran untuk tiga langkah mendatar saat gradiennya 2?",
@@ -200,8 +201,10 @@ Diktat uses the same registry, with `staticMarkdown` and the derived default-sta
 
 ### Review sheet and PDF evidence
 
-- Diktat is a selective exam-review sheet, not an Article copy. Keep the complete Idea coverage and truth conditions, formulas/definitions, necessary symbols, method decisions, risky traps, and recall cues. Remove repeated introductions, long analogies, full derivations, and long examples already taught in the Article.
-- Keep body font fixed at 10.5 pt and disable auto-shrink. A chapter Diktat permits 1 to 4 pages with no minimum-filling target. For UTS/UAS, aim for 10 to 12 pages with a maximum of 15. Do not shrink text, drop formulas, or remove important conditions to meet the page budget; revise content selection or report a scope/layout conflict.
+- Write for the last few minutes before the exam. Use `markdown` parts for numbered topic headings (`## 01 ...`, `## 02 ...`) and short `###` subheadings. Use compact Markdown tables for comparisons, lookup rules, constants and method decisions. Put each key formula in a `math_unit` with `conditionsMarkdown` for its validity conditions, domain, units and sign conventions as applicable. Keep a one- or two-line **Pola soal.** / **Worked pattern.** and a concrete **Hati-hati** / **Watch out** check beside the formula or rule it guards.
+- Give each `unit` one formula, rule, worked pattern or method decision with its local context. Aim for about 15% to 35% of A4 height per unit, commonly 2 to 4 units per page. Split a whole-chapter unit or a unit occupying 60% to 75% of a page so it can flow across pages in smaller units. Retain Idea coverage and source pins when splitting. Trim repeated introductions, long analogies and repeated derivations first.
+- Open UTS/UAS Diktats with a topic map. Always end with a master method-selection table titled **Pilih metode dan cek hasil** / **Choose a method and check results** that maps each problem type to the main step and numbered topic. Follow it with a short checklist titled **Cek cepat jawaban** / **Quick answer check** (avoid submission wording such as "Cek sebelum mengumpulkan" or "before submitting" because a Diktat is an exam reference, not a homework submission).
+- For UTS/UAS, aim for 30 to 45 units across 10 to 12 A4 pages, with about 83% to 90% of page height used and at most 20% bottom whitespace as editorial targets. Inspect every page for oversized units, gaps and clipping. Keep body font fixed at 10.5 pt with auto-shrink disabled. UTS/UAS has a hard cap of 15 pages. A chapter Diktat permits 1 to 4 pages with no minimum-filling target. Split or tighten units before cutting substantive coverage. Keep all essential formulas and their conditions.
 - Generate final V4 Diktat artifacts through explicit `purpose: "pdf"`; ordinary `purpose: "logic"` performs no rendering. Canonical PDF readiness requires exact bytes, current lineage and the applicable A4 page profile. On staging after the Fly cutover, the live PDF execution contract reports the Fly provider when configured; verify the active environment, plan and job result. Reuse unchanged authenticated artifacts; regenerate changed targets when the final PDF is needed. Reader QA and any captures are editorial evidence outside the MCP publication gates. Do not label an unrendered or stale PDF as current.
 - Use `PASS`, `FAIL`, `NOT_APPLICABLE`, and `NOT_TESTED` for author checks, with item, evidence location, and reason. Human, student, browser, platform, and tagged-PDF checks remain `NOT_TESTED` until actually performed. Do not equate MCP validation, author preflight, admin review, PDF verification, or publication readiness.
 
@@ -212,4 +215,6 @@ Diktat uses the same registry, with `staticMarkdown` and the derived default-sta
 - Graphs need accessible descriptions, meaningful bounds, axes/units where relevant, labels, and static text/table fallback. Before/after curves use dashed original and solid result. Interactive controls need ID, label, min/max/step/default and a supported binding; use static visuals when interaction adds no learning insight.
 - Admin preview and learner rendering use the same section/block visual references. Check both surfaces before claiming runtime parity.
 
-Author Diktat V4 units with Idea IDs and ordered printable parts. Give the fallback the modeled default parameters, initial time if animated, readouts with units, and a comparison state if the relationship depends on change. Give the print caption a cue specific to the snapshot. Preserve `sourceElementRefs` for explicit Article lineage. Inspect the canonical PDF for clipping, legibility and the applicable page budget. Derive `contentMarkdown` from units.
+Author Diktat V4 units with Idea IDs and ordered printable parts. Preserve `sourceElementRefs` for explicit Article lineage. Derive `contentMarkdown` from units. Include `visual_ref` only when a compact diagram makes a spatial relationship, shape or direction clearer. Keep it beside the reasoning and avoid full-page graphics. Give the fallback the modeled default parameters, initial time if animated, readouts with units and a comparison state when needed. Use `staticMarkdown` for a complementary observation specific to the snapshot. Keep web controls, calls to action and instructions such as “Change the slider”, “Open 2D”, “Move the cross-section position”, “Move the exponential input” and “Click to compare” out of all printed text, including `staticMarkdown` and `staticFallback`.
+
+Check each PDF edition page by page. Keep `id` and `en` prose isolated, including headings, formula conditions, table headers and cells, captions, visual labels and all fallback text. Supply `translations.en` on supported fields. Use `Besaran | Nilai awal | Satuan` only in Indonesian and `Quantity | Initial value | Unit` in English. Prefer a localizable print representation if the current schema cannot localize a visual. Check that each page remains legible and meets the applicable profile budget.
