@@ -46,6 +46,12 @@ Contoh field: `parts[part-id].markdown` atau `steps[step-id].reasonMarkdown` pad
 
 Untuk menambah atau mengubah visual UI SDK pada Artikel/Diktat, ikuti [panduan Product](../zyx-product-bundle-mcp/SKILL.md#ui-sdk-dan-visual-belajar) dan schema live `learning_ui`. Baca visual registry serta semua `visual_ref` yang terdampak. Pertahankan ID, tujuan belajar, `ui`, `staticFallback`, dan `staticMarkdown` Diktat yang sepadan. Gunakan patch Product yang diiklankan. Untuk model baru atau berubah, pakai [visual-teknik](../visual-teknik/SKILL.md), dengan 3D dan tampilan 2D tertaut apabila kedalaman membantu. Gunakan [bahasa-ajar](../bahasa-ajar/SKILL.md) untuk penjelasan singkat dan arahan kontrol. Periksa reader sesuai checksum akhir pada 380 px dan 1536 px; rekam QA editorial di luar bundle. Tinjau perubahan model atau nilai awal beserta padanan cetaknya, tanpa mengulang render PDF pada setiap edit.
 
+### Rapikan cetak Diktat V4
+
+Ikuti [panduan Diktat V4](../zyx-product-bundle-mcp/SKILL.md#diktat-v4-untuk-review-cepat). Jika unit besar meninggalkan ruang bawah, pecah menurut rumus atau keputusan metode. Pertahankan ID unit dan part yang masih merujuk ke isi yang sama, beri ID baru pada pecahan, dan tinjau `ideaIds` serta `sourceElementRefs` tiap unit. Jika nomor topik berubah, cocokkan tabel pilihan metode dan cek akhir UTS/UAS dengan urutan baru.
+
+Periksa semua halaman dari PDF revisi final untuk edisi yang disertakan. Cek ruang bawah, pemenggalan, keterbacaan rumus dan tabel, serta skala visual. Pastikan isi `id` dan `en` terpisah, termasuk pada tabel, label visual, `staticMarkdown` dan `staticFallback`. Hapus instruksi kontrol web dari isi cetak.
+
 ### Tambah flashcard dengan pin Idea dan sumber
 
 Pada contoh Gradien, buat `authoring.create_revision` dari import V5 dengan `kind: "product"`, `baseImportId`, `expectedRevision` dan `bootstrapToken`. Hilangkan `entityIds` agar bisa menambah ID baru. Ambil konteks penuh draft hasilnya. Dari `bundle.products`, ambil pin Idea published dan kutipan aktif yang mendukung kartu. Cocokkan ID, versi dan hash pada kartu dengan operasi dependensinya.

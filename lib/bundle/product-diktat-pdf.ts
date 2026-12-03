@@ -187,19 +187,20 @@ body { margin: 0; color: #172033; background: #fff; font-family: Arial, sans-ser
 .diktat, .diktat-running-header, .diktat-running-footer { position: relative; z-index: 1; }
 .diktat-running-header { display: flex; align-items: center; gap: 2mm; border-bottom: 1.5px solid #cf5127; padding-bottom: 2mm; margin-bottom: 4mm; color: #002B49; font-size: 9pt; font-weight: 700; }
 .diktat-running-header svg { width: 7mm; height: 4.1mm; }
-.diktat-header { background: #002B49; border-left: 4mm solid #cf5127; color: #fff; padding: 3mm 4mm; margin-bottom: 4mm; break-inside: avoid; break-after: avoid; }
+.diktat-header { background: #002B49; border-left: 4mm solid #cf5127; color: #fff; padding: 3mm 4mm; margin-bottom: 4mm; break-after: avoid; }
 h1 { color: #fff; font-size: 18pt; line-height: 1.2; margin: 0; overflow-wrap: anywhere; }
 .diktat { column-count: 1; }
-.diktat-unit { margin: 0 0 4mm; padding: 3mm 4mm; background: rgba(241,244,249,.75); border-bottom: 1px solid #cbd5e1; break-inside: avoid; }
-.section-h1, .section-h2 { color: #b64420; font-size: 12pt; line-height: 1.25; margin: 4mm 0 2mm; padding-bottom: 1mm; border-bottom: 1px solid #e5b3a1; break-after: avoid; }
-.diktat-unit > :first-child { margin-top: 0; }
-.section-h3, .section-h4 { color: #002B49; font-size: 10.8pt; line-height: 1.3; margin: 3mm 0 1.5mm; break-after: avoid; }
+.diktat-unit { margin: 0 0 3.5mm; }
+.section-h1, .section-h2 { color: #b64420; font-size: 13.5pt; font-weight: 700; line-height: 1.25; margin: 4mm 0 2mm; padding-bottom: 1mm; border-bottom: 1px solid #e5b3a1; break-after: avoid; }
+.section-h3, .section-h4 { color: #002B49; font-size: 10.8pt; font-weight: 700; line-height: 1.3; margin: 2.8mm 0 1.2mm; break-after: avoid; }
 p { margin: 0 0 2mm; }
 ol, ul { margin: 0 0 2mm; padding-left: 5.5mm; }
 li { margin-bottom: 1mm; padding-left: .5mm; break-inside: avoid; }
 .pedagogical-card { background: rgba(241,244,249,.75); border-bottom: 1px solid #cbd5e1; padding: 3mm 4mm; margin: 0 0 3mm; }
-.diktat-unit .pedagogical-card { background: none; padding: 0; border: 0; }
-.card-trap { border-left: 2px solid #cf5127; background: rgba(253,240,234,.75); }
+.diktat-unit .pedagogical-card:not(.card-trap) { background: none; padding: 0; border: 0; }
+blockquote, .card-trap { padding: 2mm 3mm; margin: 2mm 0; border-radius: 1.5mm; break-inside: avoid; }
+blockquote { background: #f3f6fa; border: 1px solid #dce4ef; border-left: 2.5px solid #002B49; }
+.card-trap { background: #fdf3ef; border: 1px solid #f0c9ba; border-left: 2.5px solid #cf5127; }
 .formula-display { margin: 2mm 0; text-align: center; break-inside: avoid; }
 .katex-display { margin: 0; overflow: visible; }
 .katex { font-size: 1.05em; }
@@ -213,7 +214,7 @@ li { margin-bottom: 1mm; padding-left: .5mm; break-inside: avoid; }
 .diktat-page-break { break-before: page; page-break-before: always; column-span: all; }
 .table-container { margin: 2mm 0; break-inside: avoid; }
 .diktat-table { width: 100%; border-collapse: collapse; font-size: 10pt; }
-.diktat-table th, .diktat-table td { border-bottom: 1px solid #cbd5e1; padding: 1.5mm 2mm; vertical-align: top; }
+.diktat-table th, .diktat-table td { border-bottom: 1px solid #cbd5e1; padding: 1mm 2mm; vertical-align: top; }
 .diktat-table th { background: #e8edf5; color: #002B49; text-align: left; }
 .diktat-static-visual { margin: 2mm 0; break-inside: avoid; }
 .diktat-static-visual .diktat-static-visual { margin: 1mm 0; }
@@ -221,7 +222,14 @@ li { margin-bottom: 1mm; padding-left: .5mm; break-inside: avoid; }
 .diktat-static-visual > :last-child { margin-bottom: 0; }
 .diktat-static-visual h4 { margin: 1.5mm 0 1mm; font-size: 10.8pt; }
 .diktat-static-visual figcaption { color: #002B49; font-weight: 700; margin-bottom: 1mm; }
-.diktat-static-visual > svg, .diktat-static-visual img { display: block; max-width: 100%; height: auto; }
+.diktat-static-visual > svg, .diktat-static-visual img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+@media print {
+  /* Leave room on the A4 page for captions and surrounding text. */
+  .diktat-static-visual > svg, .diktat-static-visual img { max-height: 220mm; }
+  .diktat-static-visual img { object-fit: contain; }
+  /* Chromium records SVG text strokes and fills separately in PDF text. */
+  .diktat-static-visual text[data-scene-label] { stroke: none !important; text-shadow: 0 0 3px #fff; }
+}
 ${THERMAL_PRINT_CSS}
 .misconception-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm; margin: 2mm 0; break-inside: avoid; }
 .box-misconception, .box-correction { padding: 2mm; border-left: 2px solid #cf5127; }
@@ -237,7 +245,7 @@ ${THERMAL_PRINT_CSS}
 .diktat-running-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2mm; border-top: 1px solid #cbd5e1; margin-top: 4mm; padding-top: 2mm; color: #64748b; font-size: 7pt; }
 @media print { .diktat-running-footer { display: none; } }
 @media screen { body { max-width: 186mm; margin: 0 auto; padding: 4mm; } }
-@media screen and (max-width: 600px) { .diktat-header { padding: 3mm; } .diktat-unit, .pedagogical-card { padding: 2mm; } .misconception-grid { grid-template-columns: 1fr; } }
+@media screen and (max-width: 600px) { .diktat-header { padding: 3mm; } .pedagogical-card:not(.card-trap) { padding: 2mm; } .misconception-grid { grid-template-columns: 1fr; } }
 </style></head><body>
 <div class="diktat-watermark" aria-hidden="true">${ZYX_MAIN_LOGO_SVG}</div>
 <header class="diktat-running-header">${ZYX_MAIN_LOGO_SVG}<span>Zyx Academy</span></header>
@@ -503,13 +511,14 @@ export function parseCanonicalDiktatMarkdownToHtml(markdown: string, documentTit
   const lines = text.split(/\r?\n/);
   const out: string[] = [];
   let i = 0;
-  let inCard = false;
+  let card: { className: string; bodyStart: number } | undefined;
 
-  function closeCardIfOpen() {
-    if (inCard) {
+  function finishCard() {
+    if (card && card.bodyStart < out.length) {
+      out.splice(card.bodyStart, 0, `<div class="pedagogical-card ${card.className}">`);
       out.push("</div>");
-      inCard = false;
     }
+    card = undefined;
   }
 
   while (i < lines.length) {
@@ -522,7 +531,7 @@ export function parseCanonicalDiktatMarkdownToHtml(markdown: string, documentTit
     }
 
     if (trimmed.toLowerCase() === "<!-- page-break -->") {
-      closeCardIfOpen();
+      finishCard();
       out.push('<div class="diktat-page-break"></div>');
       i++;
       continue;
@@ -530,7 +539,7 @@ export function parseCanonicalDiktatMarkdownToHtml(markdown: string, documentTit
 
     // Horizontal Rule
     if (trimmed === "---" || trimmed === "***") {
-      closeCardIfOpen();
+      finishCard();
       out.push('<hr class="diktat-divider" />');
       i++;
       continue;
@@ -590,7 +599,7 @@ export function parseCanonicalDiktatMarkdownToHtml(markdown: string, documentTit
     // Heading 1 (#)
     const h1Match = trimmed.match(/^#\s+(.*)/);
     if (h1Match) {
-      closeCardIfOpen();
+      finishCard();
       const h1Text = h1Match[1].trim();
       if (h1Text.toLowerCase() !== documentTitle.toLowerCase()) {
         out.push(`<h1 class="section-h1">${formatInline(h1Text)}</h1>`);
@@ -602,14 +611,11 @@ export function parseCanonicalDiktatMarkdownToHtml(markdown: string, documentTit
     // Heading 2 (##)
     const h2Match = trimmed.match(/^##\s+(.*)/);
     if (h2Match) {
-      closeCardIfOpen();
+      finishCard();
       const h2Text = h2Match[1].trim();
       const cardClass = detectCardClass(h2Text);
       out.push(`<h2 class="section-h2">${formatInline(h2Text)}</h2>`);
-      if (cardClass) {
-        out.push(`<div class="pedagogical-card ${cardClass}">`);
-        inCard = true;
-      }
+      if (cardClass) card = { className: cardClass, bodyStart: out.length };
       i++;
       continue;
     }
@@ -743,7 +749,7 @@ export function parseCanonicalDiktatMarkdownToHtml(markdown: string, documentTit
     i++;
   }
 
-  closeCardIfOpen();
+  finishCard();
 
   let htmlResult = out.join("\n");
 
