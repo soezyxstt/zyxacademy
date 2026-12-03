@@ -67,9 +67,11 @@ function closingMarkdownDelimiter(text: string, start: number, open: "[" | "("):
   return -1;
 }
 
+const referenceDefinition = /^ {0,3}\[(?:\\.|[^\[\]\\\r\n])+\]:[ \t]*(?:\r?\n[ \t]*)?(?:<(?:\\.|[^<>\\\r\n])*>|[^<\s]\S*)(?:(?:[ \t]+|\r?\n[ \t]*)(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|\((?:\\.|[^()\\\r\n])*\)))?[ \t]*(?=\r?$)/gm;
+
 function visiblePromptMarkdown(text: string): string {
   const source = text
-    .replace(/^[ \t]*\[[^\]\r\n]+\]:[ \t]+\S[^\r\n]*$/gm, " ")
+    .replace(referenceDefinition, " ")
     .replace(/<img\b(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi, " ");
   const labels = /\\.|!?\[/g;
   let visible = "";
@@ -152,8 +154,11 @@ function hasJsonRenderPromptMarkdown(spec: Spec, matchesStem: (content: unknown)
 
 export function resolveQuizPromptContent(prompt: string, promptUi: unknown) {
   const stem = normalizePromptMarkdown(prompt);
+  const visibleStem = normalizePromptMarkdown(visiblePromptMarkdown(prompt));
   const matchesStem = (content: unknown) =>
-    typeof content === "string" && normalizePromptMarkdown(visiblePromptMarkdown(content)).includes(stem);
+    typeof content === "string" && (visibleStem
+      ? normalizePromptMarkdown(visiblePromptMarkdown(content)).includes(visibleStem)
+      : normalizePromptMarkdown(content).includes(stem));
 
   const jsonRender = parseJsonRenderSpec(promptUi);
   if (jsonRender) {

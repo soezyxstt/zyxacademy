@@ -83,8 +83,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     targetScope = row.examScope
       ? { kind: "canonical-exam", chapterIds: row.examScope.chapterIds }
       : { kind: "canonical", chapterIds: [row.chapterId, row.legacyChapterId] };
-  } else if (!explicitEnglish) {
-    // 2. Fallback to compiled legacy diktat in diktats table
+  } else {
+    // Check for an exact legacy edition before considering a reading alias.
     const [legacyRow] = await db
       .select({
         fileUrl: diktats.fileUrl,
@@ -100,8 +100,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       ))
       .limit(1);
 
-    if (legacyRow) {
-      exactLegacyRow = true;
+    exactLegacyRow = Boolean(legacyRow);
+    if (legacyRow && !explicitEnglish) {
       targetFileKey = legacyRow.fileUrl;
       targetTitle = legacyRow.title;
       targetScope = {

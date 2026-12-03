@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from "bun:test";
 import type { Spec } from "@json-render/core";
 import React from "react";
-import { sanitizeQuizPromptUi } from "@/lib/assessment-serialization";
+import { findAssessmentLeakKeys, sanitizeQuizPromptUi, serializeStudentQuizAttempt } from "@/lib/assessment-serialization";
 import { useTranslations } from "@/lib/i18n/client";
 import type { QuizPlayerProps } from "@/lib/quiz/player-state";
 import { renderWithMessages } from "../helpers/render-with-messages";
@@ -563,6 +563,55 @@ describe("@json-render catalog, bridge, and @ui-sdk/react renderer contract", ()
     const html = renderWithMessages(React.createElement(AssessmentUiRenderer, { spec }));
     expect(html).toContain("First sample point");
     expect(html).toContain("Second sample point");
+  });
+
+  test.each(["in_progress", "submitted"])("scans a full %s quiz attempt for leaked grading fields", (status) => {
+    const promptUi: Spec = {
+      root: "stem",
+      elements: { stem: { type: "Markdown", props: { content: "Find x." } } },
+      state: {
+        points: [{ key: "Point A" }],
+        review: { key: "B", expectedIndices: [1], expected: ["B"], correct: true },
+        expectedIndices: [1],
+        feedback: [],
+        answersSnapshot: { answerKey: "B" },
+      },
+    };
+    const answersSnapshot = { q1: ["opt-b"] };
+    const activeAttempt = serializeStudentQuizAttempt({
+      id: "attempt",
+      studentId: "student",
+      templateId: "quiz",
+      startedAt: new Date("2026-01-01"),
+      status,
+      questionsSnapshot: [{ id: "q1", prompt: "Find x.", options: ["A", "B"], correct_indices: [1], promptUi }],
+      answersSnapshot,
+      feedback: [{ explanation: "Private rationale" }],
+    });
+
+    expect(activeAttempt.answersSnapshot).toEqual(answersSnapshot);
+    expect(activeAttempt.feedback).toEqual([]);
+    expect(activeAttempt.questionsSnapshot[0].promptUi.state).toEqual({ points: [{ key: "Point A" }] });
+    expect(findAssessmentLeakKeys(activeAttempt)).toEqual([]);
+    expect(findAssessmentLeakKeys([activeAttempt])).toEqual([]);
+
+    const withLeaks = {
+      ...activeAttempt,
+      questionsSnapshot: [{ ...activeAttempt.questionsSnapshot[0], promptUi }],
+      feedback: [{ explanation: "Private rationale" }],
+    };
+    expect(findAssessmentLeakKeys(withLeaks)).toEqual([
+      "root.questionsSnapshot[0].promptUi.state.review",
+      "root.questionsSnapshot[0].promptUi.state.review.expectedIndices",
+      "root.questionsSnapshot[0].promptUi.state.review.expected",
+      "root.questionsSnapshot[0].promptUi.state.review.correct",
+      "root.questionsSnapshot[0].promptUi.state.expectedIndices",
+      "root.questionsSnapshot[0].promptUi.state.feedback",
+      "root.questionsSnapshot[0].promptUi.state.answersSnapshot",
+      "root.questionsSnapshot[0].promptUi.state.answersSnapshot.answerKey",
+      "root.feedback",
+      "root.feedback[0].explanation",
+    ]);
   });
 
   test("keys quiz prompt remounts by question and renders each question's own state", () => {

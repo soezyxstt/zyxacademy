@@ -18,7 +18,11 @@ const protectedVisualFields = {
   correctAnswer: "private correct answer",
   Correct_Answers: ["private correct answers"],
   acceptableAnswers: ["private acceptable answers"],
+  acceptedAnswer: "private accepted answer",
+  referenceAnswer: "private reference answer",
   expectedAnswer: "private expected answer",
+  expectedIndices: [1],
+  expectedValue: "private expected value",
   sampleAnswer: "private sample answer",
   model_answer: "private model answer",
   rubric: "private rubric",
@@ -210,7 +214,7 @@ describe("student bilingual QA regressions", () => {
         graph: { type: "Graph", props: { spec: { ...graphSpec, series: [{ label: "Velocity" }] } }, children: [] },
         point: { type: "Markdown", props: { content: { $item: "key" } } },
       },
-      state: { points: [{ key: "Point A" }], review: {} },
+      state: { points: [{ key: "Point A" }] },
     };
     const authored = {
       root: expected.root,
@@ -229,7 +233,9 @@ describe("student bilingual QA regressions", () => {
         correctOption: "B",
         points: [{ key: "Point A", ...protectedVisualFields }],
         review: {
+          key: "B",
           expected: ["B"],
+          expectedIndices: [1],
           correct: true,
           feedback: "private feedback",
           why_wrong: "private rationale",
@@ -240,7 +246,9 @@ describe("student bilingual QA regressions", () => {
     };
 
     expect(findAssessmentLeakKeys(authored)).toEqual(expect.arrayContaining([
+      "root.state.review",
       "root.state.review.expected",
+      "root.state.review.expectedIndices",
       "root.state.review.correct",
       "root.state.review.feedback",
       "root.state.review.why_wrong",
@@ -293,6 +301,10 @@ describe("student bilingual QA regressions", () => {
     ["reference image alt text matching the stem", "![Determine the acceleration.][plot]\n\n[plot]: plot.png", "Determine the acceleration."],
     ["shortcut image reference", "![Determine the acceleration.]\n\n[Determine the acceleration.]: plot.png", "Determine the acceleration."],
     ["reference definition containing the stem", '[plot]: plot.png "Determine the acceleration."', "Determine the acceleration."],
+    ["double-quoted reference title on the next line", '[diagram][d]\n\n[d]: https://example.org\n  "Determine the acceleration."', "Determine the acceleration."],
+    ["single-quoted reference title on the next line", "[diagram][d]\n\n[d]: https://example.org\n  'Determine the acceleration.'", "Determine the acceleration."],
+    ["parenthesized reference title on the next line", "[diagram][d]\r\n\r\n[d]: https://example.org\r\n  (Determine the acceleration.)", "Determine the acceleration."],
+    ["visible text after a reference definition", '[diagram][d]\n\n[d]: https://example.org\n"Determine the acceleration." Then check the units.', null],
     ["HTML image alt text matching the stem", '<img src="plot.png" alt="x > 0. Determine the acceleration.">', "Determine the acceleration."],
     ["link title containing the stem", '[diagram](https://example.org "Determine the acceleration.")', "Determine the acceleration."],
     ["link destination containing the stem", '[diagram](<https://example.org/Determine the acceleration.>)', "Determine the acceleration."],
@@ -333,6 +345,18 @@ describe("student bilingual QA regressions", () => {
       blocks: [{ id: "stem", type: "markdown", content: "Determine the acceleration." }],
     };
     expect(resolveQuizPromptContent("## Determine the *acceleration*.", spec)).toEqual({ markdown: null, spec });
+  });
+
+  test.each([
+    ["[Find x](https://example.org)", "[Find x](https://example.org)", null],
+    ["[Find x](https://example.org)", "Find x", null],
+    ["![diagram](diagram.png)", "![diagram](another.png)", "![diagram](diagram.png)"],
+    ["![diagram](diagram.png)", "![diagram](diagram.png)", null],
+  ])("compares visible stem text and preserves image-only stems %s", (prompt, content, markdown) => {
+    const blocks: AssessmentUiSpec = { version: 1, blocks: [{ id: "stem", type: "markdown", content }] };
+    const jsonRender: Spec = { root: "stem", elements: { stem: { type: "Markdown", props: { content } } } };
+    expect(resolveQuizPromptContent(prompt, blocks).markdown).toBe(markdown);
+    expect(resolveQuizPromptContent(prompt, jsonRender).markdown).toBe(markdown);
   });
 
   test.each([

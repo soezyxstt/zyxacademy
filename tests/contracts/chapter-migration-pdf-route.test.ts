@@ -1,4 +1,5 @@
 import { afterAll, expect, mock, test } from "bun:test";
+import { diktatMateri, diktats } from "@/db/schema";
 import type { Locale } from "@/lib/i18n/locale";
 import type { CourseAccessResult } from "@/lib/student/course-access";
 const courseId = "course",
@@ -9,6 +10,7 @@ let user = true,
   chapter = "chapter";
 let attempts = 0;
 let publishedPdf = false;
+let legacyPdf = false;
 let accountLocale: Locale | null = null;
 let englishEditionAvailable = true;
 const scope = () =>
@@ -21,12 +23,22 @@ const scope = () =>
     freeChapterIds: [],
   }) as unknown as CourseAccessResult;
 const queries = {
-  from: () => queries,
-  leftJoin: () => queries,
-  where: () => queries,
-  limit: async () => publishedPdf ? [{
-    fileKey: "materials/diktat.pdf", title: "Diktat", version: 2, generationHash: "fixture", chapterId: "chapter",
-  }] : [],
+  from: (table: unknown) => {
+    const query = {
+      leftJoin: () => query,
+      where: () => query,
+      limit: async () => {
+        if (table === diktatMateri && publishedPdf) return [{
+          fileKey: "materials/diktat.pdf", title: "Diktat", version: 2, generationHash: "fixture", chapterId: "chapter",
+        }];
+        if (table === diktats && legacyPdf) return [{
+          fileUrl: "materials/legacy.pdf", title: "Legacy Diktat", courseId, chapterIds: ["chapter"],
+        }];
+        return [];
+      },
+    };
+    return query;
+  },
 };
 const modules = [
   ["@/db", { db: { select: () => queries } }],
@@ -105,6 +117,21 @@ test("Diktat historical redirects preserve the requested PDF language", async ()
     const response = await get(query);
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe(target + expected);
+  }
+});
+
+test("explicit English keeps an exact legacy Diktat bound to its edition", async () => {
+  legacyPdf = true;
+  const aliasLookups = attempts;
+  try {
+    const response = await get("?language=en");
+    expect(response.status).toBe(404);
+    expect(response.headers.get("location")).toBeNull();
+    expect(await response.json()).toEqual({ error: "DIKTAT_PDF_NOT_FOUND" });
+    expect(await (await get("?language=id")).text()).toBe("Indonesian PDF");
+    expect(attempts).toBe(aliasLookups);
+  } finally {
+    legacyPdf = false;
   }
 });
 

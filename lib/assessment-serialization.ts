@@ -159,7 +159,7 @@ export function serializeStudentQuizAttemptList(
 }
 
 const PROTECTED_ASSESSMENT_KEYS = new Set([
-  "expected",
+  "review",
   "feedback",
   "whywrong",
   "misconceptionname",
@@ -178,6 +178,7 @@ function isProtectedAssessmentKey(key: string): boolean {
   // Legacy 3D scenes use resolution for the number of interpolation steps.
   if (normalized === "resolution") return false;
   return PROTECTED_ASSESSMENT_KEYS.has(normalized)
+    || normalized.startsWith("expected")
     || /correct|answer|solution|explanation|rubric|grading|distractor/.test(normalized);
 }
 
@@ -187,12 +188,17 @@ export function findAssessmentLeakKeys(value: unknown, path = "root"): string[] 
   }
   if (!value || typeof value !== "object") return [];
 
+  const record = value as Record<string, unknown>;
+  const isAttemptEnvelope = Array.isArray(record.questionsSnapshot)
+    && record.submittedAt === null && record.score === null
+    && Object.hasOwn(record, "studentId") && Object.hasOwn(record, "templateId");
   const findings: string[] = [];
-  for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+  for (const [key, nested] of Object.entries(record)) {
     const nextPath = `${path}.${key}`;
-    // The active attempt envelope exposes an empty feedback list.
-    const emptyFeedback = key === "feedback" && Array.isArray(nested) && nested.length === 0;
-    if (!emptyFeedback && isProtectedAssessmentKey(key)) findings.push(nextPath);
+    const allowedEnvelopeField = isAttemptEnvelope && (
+      key === "answersSnapshot" || (key === "feedback" && Array.isArray(nested) && nested.length === 0)
+    );
+    if (!allowedEnvelopeField && isProtectedAssessmentKey(key)) findings.push(nextPath);
     findings.push(...findAssessmentLeakKeys(nested, nextPath));
   }
   return findings;
