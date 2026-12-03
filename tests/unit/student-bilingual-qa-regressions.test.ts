@@ -364,6 +364,25 @@ describe("student bilingual QA regressions", () => {
     expect(resolveQuizPromptContent(prompt, jsonRender).markdown).toBe(markdown);
   });
 
+  test.each([
+    ["Find xy", "Find x"],
+    ["reFind x", "Find x"],
+    ["𐐀Find x", "Find x"],
+    ["Find x٢", "Find x"],
+    ["Find x_1", "Find x"],
+    ["Find x", null],
+    ["Find x.", null],
+    ["(Find x)", null],
+    ["Question: Find x?", null],
+    ["Find xy. Then find y. Finally: Find x.", null],
+  ])("matches the complete stem in %s in either structured format", (content, markdown) => {
+    const prompt = "Find x";
+    const blocks: AssessmentUiSpec = { version: 1, blocks: [{ id: "stem", type: "markdown", content }] };
+    const jsonRender: Spec = { root: "stem", elements: { stem: { type: "Markdown", props: { content } } } };
+    expect(resolveQuizPromptContent(prompt, blocks).markdown).toBe(markdown);
+    expect(resolveQuizPromptContent(prompt, jsonRender).markdown).toBe(markdown);
+  });
+
   describe("stems with diagrams", () => {
     const diagram = "![Circuit](/series.png)";
     const prompt = `${diagram}\n\nFind x`;
@@ -377,9 +396,12 @@ describe("student bilingual QA regressions", () => {
       ["HTML diagram shown in a tilde fence", diagram, '~~~html\n<img src="/series.png">\n~~~', diagram],
       ["reference definition shown in a fence", diagram, "![Circuit][d]\n\n```md\n[d]: /series.png\n```", diagram],
       ["reference definition shown in a code span", diagram, "![Circuit][d]\n\n`Example\n[d]: /series.png\n`", diagram],
-      ["both text and diagram via a reference", prompt, '![Series circuit][D]\n\n[d]: </series.png> "Diagram\nfrom the prompt"\n\nFind x', null],
-      ["both text and diagram via HTML", prompt, '<img alt="Circuit" src="/series.png">\n\nFind x', null],
-      ["reference resolves to a different diagram", "![Circuit][d]\n\n[d]: /series.png", "![Circuit][d]\n\n[d]: /parallel.png", "![Circuit][d]\n\n[d]: /series.png"],
+      ["both text and an inline diagram", prompt, "![Series circuit](/series.png)\n\nFind x", null],
+      ["text with reference-style image syntax", prompt, "![Circuit][img]\n\n[img]: /series.png\n\nFind x", prompt],
+      ["text with a shortcut image reference", prompt, "![Circuit]\n\n[Circuit]: /series.png\n\nFind x", prompt],
+      ["text with raw HTML image syntax", prompt, '<img src="/series.png">\n\nFind x', prompt],
+      ["an image rendered with a different source", prompt, '![Circuit](/series.png "title")\n\nFind x', prompt],
+      ["text with a different inline diagram", prompt, "![Circuit](/parallel.png)\n\nFind x", prompt],
       ["only one of two diagrams", `${diagram}\n\n![Parallel circuit](/parallel.png)`, diagram, `${diagram}\n\n![Parallel circuit](/parallel.png)`],
     ])("compares %s in either structured format", (_label, stem, content, markdown) => {
       const blocks: AssessmentUiSpec = { version: 1, blocks: [{ id: "stem", type: "markdown", content }] };

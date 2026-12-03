@@ -3,7 +3,7 @@ import type { Spec } from "@json-render/core";
 import React from "react";
 import { findAssessmentLeakKeys, sanitizeQuizPromptUi, serializeStudentQuizAttempt } from "@/lib/assessment-serialization";
 import { useTranslations } from "@/lib/i18n/client";
-import type { QuizPlayerProps } from "@/lib/quiz/player-state";
+import { resolveQuizPromptContent, type QuizPlayerProps } from "@/lib/quiz/player-state";
 import { renderWithMessages } from "../helpers/render-with-messages";
 
 // Prevent server-only / DB-bound transitive imports from markdown-renderer during unit SSR tests.
@@ -38,6 +38,7 @@ const {
 const { AssessmentUiRenderer, assessmentJsonRenderRegistry } = await import(
   "@/components/course/assessment-ui-sdk"
 );
+const { MarkdownRenderer } = await import("@/components/course/markdown-renderer");
 const { QuizQuestionBody } = await import("@/features/student-assessment/ui/shared/quiz-player-parts");
 const { renderLearningUiStatic } = await import("@/lib/materials/learning-ui-static");
 
@@ -637,6 +638,29 @@ describe("@json-render catalog, bridge, and @ui-sdk/react renderer contract", ()
       "root[0].questionsSnapshot[0].promptUi.state.answersSnapshot",
       "root[0].questionsSnapshot[0].promptUi.state.feedback",
     ]);
+  });
+
+  test.each([
+    '<img src="/series.png">',
+    "![Circuit][img]\n\n[img]: /series.png",
+    "![Circuit](/series.png)",
+  ])("renders the saved quiz diagram alongside structured Markdown containing %s", (imageSource) => {
+    const prompt = "![Circuit](/series.png)\n\nFind x";
+    const content = `${imageSource}\n\nFind x`;
+    const imageTag = /<img\b[^>]*\ssrc="\/series\.png"/g;
+    const quizSpecs = [
+      { version: 1, blocks: [{ id: "stem", type: "markdown", content }] },
+      { root: "stem", elements: { stem: { type: "Markdown", props: { content } } } },
+    ];
+    for (const quizSpec of quizSpecs) {
+      const { markdown, spec } = resolveQuizPromptContent(prompt, quizSpec);
+      expect(spec).not.toBeNull();
+      const html = renderWithMessages(React.createElement(React.Fragment, null,
+        markdown === null ? null : React.createElement(MarkdownRenderer, { content: markdown }),
+        React.createElement(AssessmentUiRenderer, { spec }),
+      ));
+      expect(html.match(imageTag)).toHaveLength(1);
+    }
   });
 
   test("keys quiz prompt remounts by question and renders each question's own state", () => {

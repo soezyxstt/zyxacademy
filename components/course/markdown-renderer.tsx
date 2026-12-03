@@ -18,7 +18,7 @@ import enLearningMessages from "@/messages/en/learning.json";
 import { cn } from "@/lib/utils";
 import { getYoutubeEmbedUrl } from "@/lib/youtube";
 import dynamic from "next/dynamic";
-import { compileMarkdown } from "@/lib/markdown-compiler";
+import { compileMarkdown, INLINE_MARKDOWN_IMAGE } from "@/lib/markdown-compiler";
 import { ASTBlock } from "@/lib/ast-validator";
 import { compileSafeExpression, normalizeLegacyGraphExpression } from "@/lib/zyra/canvas";
 import { splitScientificText } from "@/lib/math/text-segments";
@@ -381,7 +381,7 @@ function parseInline(text: string): ReactNode[] {
     }
 
     // 3. Image (e.g. ![alt](src))
-    const imgMatch = remaining.match(/^!\[(.*?)\]\((.*?)\)/);
+    const imgMatch = remaining.match(INLINE_MARKDOWN_IMAGE);
     if (imgMatch) {
       flushText();
       const alt = imgMatch[1];

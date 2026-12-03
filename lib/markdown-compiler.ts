@@ -8,6 +8,8 @@ import {
   CompilerResult 
 } from "./ast-validator";
 
+export const INLINE_MARKDOWN_IMAGE = /^!\[(.*?)\]\((.*?)\)/;
+
 // ==========================================
 // STRING ATTRIBUTE PARSER UTILITY
 // ==========================================

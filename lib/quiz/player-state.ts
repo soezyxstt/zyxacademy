@@ -2,6 +2,7 @@ import { evaluateVisibility, resolvePropValue, VisibilityConditionSchema, type S
 import { z } from "zod";
 import { parseJsonRenderSpec } from "@/lib/assessment-ui-sdk/json-render-catalog";
 import { parseAssessmentUiSpec, type AssessmentUiBlock, type AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
+import { INLINE_MARKDOWN_IMAGE } from "@/lib/markdown-compiler";
 import { splitScientificText } from "@/lib/math/text-segments";
 
 export const quizAnswerSchema = z.union([
@@ -75,9 +76,6 @@ const markdownLinkTitle = String.raw`"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\
 const referenceDefinition = new RegExp(
   String.raw`^ {0,3}\[((?:\\.|[^\[\]\\\n])+)\]:[ \t]*(?:\n[ \t]*)?(${markdownDestination})(?:(?:[ \t]+|[ \t]*\n[ \t]*)(?:${markdownLinkTitle}))?[ \t]*(?:\n|$)`,
 );
-const inlineImageDestination = new RegExp(
-  String.raw`^[ \t\n]*(${markdownDestination})(?:[ \t\n]+(?:${markdownLinkTitle}))?[ \t\n]*$`,
-);
 
 function promptMarkdownSections(source: string) {
   const openingFence = /^ {0,3}(?:(`{3,})(?!`)[^`\n]*|(~{3,})[^\n]*)(?:\n|$)/gm;
@@ -103,11 +101,7 @@ function referenceLabel(label: string): string {
   return label.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-function markdownImageUrl(destination: string): string {
-  return destination.replace(/^<|>$/g, "").replace(/\\([!-/:-@\[-`{-~])/g, "$1");
-}
-
-function visiblePromptInline(source: string, references: Map<string, string>, images: Set<string>): string {
+function visiblePromptInline(source: string, references: Set<string>, images: Set<string>): string {
   const tokens = new RegExp(
     String.raw`\\.|${inlineCodeSpan}|<!--[\s\S]*?-->|<img(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>|!?\[`,
     "gi",
@@ -121,12 +115,16 @@ function visiblePromptInline(source: string, references: Map<string, string>, im
     if (token.startsWith("`") || token.startsWith("<")) {
       visible += source.slice(cursor, match.index) + (match[2] ?? " ");
       cursor = tokens.lastIndex;
-      if (/^<img/i.test(token)) {
-        const attributes = /\s+([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
-        const src = [...token.matchAll(attributes)].find((attribute) => attribute[1].toLowerCase() === "src");
-        const url = src?.[2] ?? src?.[3] ?? src?.[4];
-        if (url?.trim()) images.add(url.trim());
-      }
+      continue;
+    }
+
+    const renderedImage = token === "![" ? INLINE_MARKDOWN_IMAGE.exec(source.slice(match.index)) : null;
+    if (renderedImage) {
+      // MarkdownRenderer uses the captured source verbatim. HTML and reference images are text there.
+      if (renderedImage[2]) images.add(renderedImage[2]);
+      visible += source.slice(cursor, match.index) + " ";
+      cursor = match.index + renderedImage[0].length;
+      tokens.lastIndex = cursor;
       continue;
     }
 
@@ -141,12 +139,7 @@ function visiblePromptInline(source: string, references: Map<string, string>, im
     const image = token === "![";
     if (image) {
       const target = linkEnd < 0 ? "" : source.slice(labelEnd + 2, linkEnd);
-      const destination = suffix === "(" && linkEnd >= 0
-        ? inlineImageDestination.exec(target)?.[1]
-        : references.get(referenceLabel(target || label));
-      if (destination === undefined) continue;
-      const url = markdownImageUrl(destination);
-      if (url) images.add(url);
+      if (suffix === "(" || !references.has(referenceLabel(target || label))) continue;
     } else if (linkEnd < 0 && !references.has(referenceLabel(label))) {
       continue;
     }
@@ -161,12 +154,11 @@ function visiblePromptInline(source: string, references: Map<string, string>, im
 function visiblePromptMarkdown(text: string) {
   const source = text.replace(/\r\n?/g, "\n").replace(/^[ \t]*(?:>[ \t]*)+/gm, "");
   const sections = promptMarkdownSections(source);
-  const references = new Map<string, string>();
+  const references = new Set<string>();
   for (const section of sections) {
     if (section.code) continue;
     for (let definition = referenceDefinition.exec(section.text); definition; definition = referenceDefinition.exec(section.text)) {
-      const label = referenceLabel(definition[1]);
-      if (!references.has(label)) references.set(label, definition[2]);
+      references.add(referenceLabel(definition[1]));
       section.text = section.text.slice(definition[0].length);
     }
   }
@@ -176,6 +168,14 @@ function visiblePromptMarkdown(text: string) {
     ? section.text
     : visiblePromptInline(section.text, references, images));
   return { text: normalizePromptMarkdown(visible.join("\n\n")), images };
+}
+
+function containsPromptStem(content: string, stem: string): boolean {
+  const wordCharacter = String.raw`[\p{L}\p{N}_]`;
+  const start = /^[\p{L}\p{N}_]/u.test(stem) ? `(?<!${wordCharacter})` : "";
+  const end = /[\p{L}\p{N}_]$/u.test(stem) ? `(?!${wordCharacter})` : "";
+  const literalStem = stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(start + literalStem + end, "u").test(content);
 }
 
 function hasPromptMarkdown(block: AssessmentUiBlock, matchesStem: (content: unknown) => boolean): boolean {
@@ -241,9 +241,9 @@ export function resolveQuizPromptContent(prompt: string, promptUi: unknown) {
   const matchesStem = (content: unknown) => {
     if (typeof content !== "string") return false;
     const visible = visiblePromptMarkdown(content);
-    if (visibleStem.text && !visible.text.includes(visibleStem.text)) return false;
+    if (visibleStem.text && !containsPromptStem(visible.text, visibleStem.text)) return false;
     if (visibleStem.images.size) return [...visibleStem.images].every((url) => visible.images.has(url));
-    return Boolean(visibleStem.text) || normalizePromptMarkdown(content).includes(stem);
+    return Boolean(visibleStem.text) || containsPromptStem(normalizePromptMarkdown(content), stem);
   };
 
   const jsonRender = parseJsonRenderSpec(promptUi);
