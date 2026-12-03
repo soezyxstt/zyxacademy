@@ -614,6 +614,31 @@ describe("@json-render catalog, bridge, and @ui-sdk/react renderer contract", ()
     ]);
   });
 
+  test("flags protected fields in attempt-shaped prompt state", () => {
+    const nestedAttempt = {
+      studentId: "student",
+      templateId: "quiz",
+      submittedAt: null,
+      score: null,
+      questionsSnapshot: [],
+      answersSnapshot: ["B"],
+      feedback: [],
+    };
+    const attempt = {
+      ...nestedAttempt,
+      answersSnapshot: ["A"],
+      questionsSnapshot: [{ promptUi: { state: nestedAttempt } }],
+    };
+    expect(findAssessmentLeakKeys(attempt)).toEqual([
+      "root.questionsSnapshot[0].promptUi.state.answersSnapshot",
+      "root.questionsSnapshot[0].promptUi.state.feedback",
+    ]);
+    expect(findAssessmentLeakKeys([attempt])).toEqual([
+      "root[0].questionsSnapshot[0].promptUi.state.answersSnapshot",
+      "root[0].questionsSnapshot[0].promptUi.state.feedback",
+    ]);
+  });
+
   test("keys quiz prompt remounts by question and renders each question's own state", () => {
     const questions = ["First question diagram", "Second question diagram"].map((label, index) => {
       const promptUi: Spec = {

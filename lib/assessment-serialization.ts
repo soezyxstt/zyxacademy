@@ -189,7 +189,8 @@ export function findAssessmentLeakKeys(value: unknown, path = "root"): string[] 
   if (!value || typeof value !== "object") return [];
 
   const record = value as Record<string, unknown>;
-  const isAttemptEnvelope = Array.isArray(record.questionsSnapshot)
+  const isAttemptEnvelope = (path === "root" || /^root\[\d+\]$/.test(path))
+    && Array.isArray(record.questionsSnapshot)
     && record.submittedAt === null && record.score === null
     && Object.hasOwn(record, "studentId") && Object.hasOwn(record, "templateId");
   const findings: string[] = [];

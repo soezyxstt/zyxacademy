@@ -304,6 +304,11 @@ describe("student bilingual QA regressions", () => {
     ["double-quoted reference title on the next line", '[diagram][d]\n\n[d]: https://example.org\n  "Determine the acceleration."', "Determine the acceleration."],
     ["single-quoted reference title on the next line", "[diagram][d]\n\n[d]: https://example.org\n  'Determine the acceleration.'", "Determine the acceleration."],
     ["parenthesized reference title on the next line", "[diagram][d]\r\n\r\n[d]: https://example.org\r\n  (Determine the acceleration.)", "Determine the acceleration."],
+    ["multiline double-quoted reference title on the next line", '[diagram][d]\n\n[d]: https://example.org\n  "Diagram for\nDetermine the acceleration."', "Determine the acceleration."],
+    ["multiline single-quoted reference title on the URL line", "[diagram][d]\n\n[d]: https://example.org 'Diagram for\nDetermine the acceleration.\nusing the plot'", "Determine the acceleration."],
+    ["multiline parenthesized reference title on the next line", "[diagram][d]\r\n\r\n[d]: https://example.org  \r\n  (Diagram for\r\nDetermine the acceleration.)", "Determine the acceleration."],
+    ["blank line inside a possible reference title", '[diagram][d]\n\n[d]: https://example.org\n"Diagram for\n\nDetermine the acceleration."', null],
+    ["definition-like text inside a paragraph", 'Read the diagram.\n[d]: https://example.org "Diagram for\nDetermine the acceleration."', null],
     ["visible text after a reference definition", '[diagram][d]\n\n[d]: https://example.org\n"Determine the acceleration." Then check the units.', null],
     ["HTML image alt text matching the stem", '<img src="plot.png" alt="x > 0. Determine the acceleration.">', "Determine the acceleration."],
     ["link title containing the stem", '[diagram](https://example.org "Determine the acceleration.")', "Determine the acceleration."],
@@ -357,6 +362,31 @@ describe("student bilingual QA regressions", () => {
     const jsonRender: Spec = { root: "stem", elements: { stem: { type: "Markdown", props: { content } } } };
     expect(resolveQuizPromptContent(prompt, blocks).markdown).toBe(markdown);
     expect(resolveQuizPromptContent(prompt, jsonRender).markdown).toBe(markdown);
+  });
+
+  describe("stems with diagrams", () => {
+    const diagram = "![Circuit](/series.png)";
+    const prompt = `${diagram}\n\nFind x`;
+    test.each([
+      ["text with no diagram", prompt, "Find x", prompt],
+      ["diagram with no text", prompt, diagram, prompt],
+      ["diagram shown as inline code", diagram, `\`${diagram}\``, diagram],
+      ["diagram shown in a linked code span", diagram, `[Example \`](url) ${diagram}\`](https://example.org)`, diagram],
+      ["diagram shown in a backtick fence", diagram, `\`\`\`md\n${diagram}\n\`\`\``, diagram],
+      ["diagram shown in a longer backtick fence", diagram, `\`\`\`\`md\n\`\`\`\n${diagram}\n\`\`\`\``, diagram],
+      ["HTML diagram shown in a tilde fence", diagram, '~~~html\n<img src="/series.png">\n~~~', diagram],
+      ["reference definition shown in a fence", diagram, "![Circuit][d]\n\n```md\n[d]: /series.png\n```", diagram],
+      ["reference definition shown in a code span", diagram, "![Circuit][d]\n\n`Example\n[d]: /series.png\n`", diagram],
+      ["both text and diagram via a reference", prompt, '![Series circuit][D]\n\n[d]: </series.png> "Diagram\nfrom the prompt"\n\nFind x', null],
+      ["both text and diagram via HTML", prompt, '<img alt="Circuit" src="/series.png">\n\nFind x', null],
+      ["reference resolves to a different diagram", "![Circuit][d]\n\n[d]: /series.png", "![Circuit][d]\n\n[d]: /parallel.png", "![Circuit][d]\n\n[d]: /series.png"],
+      ["only one of two diagrams", `${diagram}\n\n![Parallel circuit](/parallel.png)`, diagram, `${diagram}\n\n![Parallel circuit](/parallel.png)`],
+    ])("compares %s in either structured format", (_label, stem, content, markdown) => {
+      const blocks: AssessmentUiSpec = { version: 1, blocks: [{ id: "stem", type: "markdown", content }] };
+      const jsonRender: Spec = { root: "stem", elements: { stem: { type: "Markdown", props: { content } } } };
+      expect(resolveQuizPromptContent(stem, blocks).markdown).toBe(markdown);
+      expect(resolveQuizPromptContent(stem, jsonRender).markdown).toBe(markdown);
+    });
   });
 
   test.each([

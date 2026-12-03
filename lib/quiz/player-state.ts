@@ -51,11 +51,13 @@ function normalizePromptMarkdown(text: string): string {
     .trim();
 }
 
+const inlineCodeSpan = String.raw`(?<!\x60)(\x60+)(?!\x60)([\s\S]*?)(?<!\x60)\1(?!\x60)`;
+
 function closingMarkdownDelimiter(text: string, start: number, open: "[" | "("): number {
   const close = open === "[" ? "]" : ")";
   // Quoted titles and angle-bracket destinations can contain unpaired parentheses.
   const tokens = open === "["
-    ? /\\.|[\[\]]/g
+    ? new RegExp(String.raw`\\.|${inlineCodeSpan}|[\[\]]`, "g")
     : /\\.|[()]|[ \t]+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|<[^<>\r\n]*>/g;
   tokens.lastIndex = start + 1;
   let depth = 1;
@@ -67,32 +69,113 @@ function closingMarkdownDelimiter(text: string, start: number, open: "[" | "("):
   return -1;
 }
 
-const referenceDefinition = /^ {0,3}\[(?:\\.|[^\[\]\\\r\n])+\]:[ \t]*(?:\r?\n[ \t]*)?(?:<(?:\\.|[^<>\\\r\n])*>|[^<\s]\S*)(?:(?:[ \t]+|\r?\n[ \t]*)(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|\((?:\\.|[^()\\\r\n])*\)))?[ \t]*(?=\r?$)/gm;
+const markdownDestination = String.raw`<(?:\\.|[^<>\\\n])*>|(?:\\.|[^<>\\\s])+`;
+// These patterns are applied to individual paragraphs, so titles cannot cross a blank line.
+const markdownLinkTitle = String.raw`"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\)`;
+const referenceDefinition = new RegExp(
+  String.raw`^ {0,3}\[((?:\\.|[^\[\]\\\n])+)\]:[ \t]*(?:\n[ \t]*)?(${markdownDestination})(?:(?:[ \t]+|[ \t]*\n[ \t]*)(?:${markdownLinkTitle}))?[ \t]*(?:\n|$)`,
+);
+const inlineImageDestination = new RegExp(
+  String.raw`^[ \t\n]*(${markdownDestination})(?:[ \t\n]+(?:${markdownLinkTitle}))?[ \t\n]*$`,
+);
 
-function visiblePromptMarkdown(text: string): string {
-  const source = text
-    .replace(referenceDefinition, " ")
-    .replace(/<img\b(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi, " ");
-  const labels = /\\.|!?\[/g;
+function promptMarkdownSections(source: string) {
+  const openingFence = /^ {0,3}(?:(`{3,})(?!`)[^`\n]*|(~{3,})[^\n]*)(?:\n|$)/gm;
+  const sections: { text: string; code: boolean }[] = [];
+  let cursor = 0;
+  for (let match = openingFence.exec(source); match; match = openingFence.exec(source)) {
+    const marker = match[1] ?? match[2];
+    const closingFence = new RegExp(`^ {0,3}${marker[0]}{${marker.length},}[ \\t]*(?:\\n|$)`, "gm");
+    closingFence.lastIndex = openingFence.lastIndex;
+    const closing = closingFence.exec(source);
+    sections.push({ text: source.slice(cursor, match.index), code: false });
+    sections.push({ text: source.slice(openingFence.lastIndex, closing?.index), code: true });
+    cursor = closing ? closingFence.lastIndex : source.length;
+    openingFence.lastIndex = cursor;
+  }
+  sections.push({ text: source.slice(cursor), code: false });
+  return sections.flatMap((section) => section.code
+    ? [section]
+    : section.text.split(/\n(?:[ \t]*\n)+/).map((text) => ({ text, code: false })));
+}
+
+function referenceLabel(label: string): string {
+  return label.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function markdownImageUrl(destination: string): string {
+  return destination.replace(/^<|>$/g, "").replace(/\\([!-/:-@\[-`{-~])/g, "$1");
+}
+
+function visiblePromptInline(source: string, references: Map<string, string>, images: Set<string>): string {
+  const tokens = new RegExp(
+    String.raw`\\.|${inlineCodeSpan}|<!--[\s\S]*?-->|<img(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>|!?\[`,
+    "gi",
+  );
   let visible = "";
   let cursor = 0;
-  for (let match = labels.exec(source); match; match = labels.exec(source)) {
-    if (match[0].startsWith("\\")) continue;
-    const labelStart = labels.lastIndex;
+  for (let match = tokens.exec(source); match; match = tokens.exec(source)) {
+    const token = match[0];
+    if (token.startsWith("\\")) continue;
+
+    if (token.startsWith("`") || token.startsWith("<")) {
+      visible += source.slice(cursor, match.index) + (match[2] ?? " ");
+      cursor = tokens.lastIndex;
+      if (/^<img/i.test(token)) {
+        const attributes = /\s+([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+        const src = [...token.matchAll(attributes)].find((attribute) => attribute[1].toLowerCase() === "src");
+        const url = src?.[2] ?? src?.[3] ?? src?.[4];
+        if (url?.trim()) images.add(url.trim());
+      }
+      continue;
+    }
+
+    const labelStart = tokens.lastIndex;
     const labelEnd = closingMarkdownDelimiter(source, labelStart - 1, "[");
     if (labelEnd < 0) continue;
     const suffix = source[labelEnd + 1];
     const linkEnd = suffix === "(" || suffix === "["
       ? closingMarkdownDelimiter(source, labelEnd + 1, suffix)
       : -1;
-    const image = match[0] === "![";
-    if (!image && linkEnd < 0) continue;
+    const label = source.slice(labelStart, labelEnd);
+    const image = token === "![";
+    if (image) {
+      const target = linkEnd < 0 ? "" : source.slice(labelEnd + 2, linkEnd);
+      const destination = suffix === "(" && linkEnd >= 0
+        ? inlineImageDestination.exec(target)?.[1]
+        : references.get(referenceLabel(target || label));
+      if (destination === undefined) continue;
+      const url = markdownImageUrl(destination);
+      if (url) images.add(url);
+    } else if (linkEnd < 0 && !references.has(referenceLabel(label))) {
+      continue;
+    }
     visible += source.slice(cursor, match.index);
-    visible += image ? " " : visiblePromptMarkdown(source.slice(labelStart, labelEnd));
+    visible += image ? " " : visiblePromptInline(label, references, images);
     cursor = (linkEnd < 0 ? labelEnd : linkEnd) + 1;
-    labels.lastIndex = cursor;
+    tokens.lastIndex = cursor;
   }
   return visible + source.slice(cursor);
+}
+
+function visiblePromptMarkdown(text: string) {
+  const source = text.replace(/\r\n?/g, "\n").replace(/^[ \t]*(?:>[ \t]*)+/gm, "");
+  const sections = promptMarkdownSections(source);
+  const references = new Map<string, string>();
+  for (const section of sections) {
+    if (section.code) continue;
+    for (let definition = referenceDefinition.exec(section.text); definition; definition = referenceDefinition.exec(section.text)) {
+      const label = referenceLabel(definition[1]);
+      if (!references.has(label)) references.set(label, definition[2]);
+      section.text = section.text.slice(definition[0].length);
+    }
+  }
+
+  const images = new Set<string>();
+  const visible = sections.map((section) => section.code
+    ? section.text
+    : visiblePromptInline(section.text, references, images));
+  return { text: normalizePromptMarkdown(visible.join("\n\n")), images };
 }
 
 function hasPromptMarkdown(block: AssessmentUiBlock, matchesStem: (content: unknown) => boolean): boolean {
@@ -154,11 +237,14 @@ function hasJsonRenderPromptMarkdown(spec: Spec, matchesStem: (content: unknown)
 
 export function resolveQuizPromptContent(prompt: string, promptUi: unknown) {
   const stem = normalizePromptMarkdown(prompt);
-  const visibleStem = normalizePromptMarkdown(visiblePromptMarkdown(prompt));
-  const matchesStem = (content: unknown) =>
-    typeof content === "string" && (visibleStem
-      ? normalizePromptMarkdown(visiblePromptMarkdown(content)).includes(visibleStem)
-      : normalizePromptMarkdown(content).includes(stem));
+  const visibleStem = visiblePromptMarkdown(prompt);
+  const matchesStem = (content: unknown) => {
+    if (typeof content !== "string") return false;
+    const visible = visiblePromptMarkdown(content);
+    if (visibleStem.text && !visible.text.includes(visibleStem.text)) return false;
+    if (visibleStem.images.size) return [...visibleStem.images].every((url) => visible.images.has(url));
+    return Boolean(visibleStem.text) || normalizePromptMarkdown(content).includes(stem);
+  };
 
   const jsonRender = parseJsonRenderSpec(promptUi);
   if (jsonRender) {
