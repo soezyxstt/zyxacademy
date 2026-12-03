@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Spec } from "@json-render/core";
 import { findAssessmentLeakKeys, sanitizeQuizPromptUi, serializeStudentQuizAttempt } from "@/lib/assessment-serialization";
+import type { AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
 import { resolveQuizPromptContent } from "@/lib/quiz/player-state";
 import { projectQuizPlayerQuestion } from "@/lib/student/assessment-projection";
 import { courseDiktatPdfPath } from "@/lib/student/diktat-pdf";
@@ -10,6 +12,23 @@ import {
   getMaterialHierarchyTier,
 } from "@/lib/student/material-hierarchy";
 import type { CourseMaterial } from "@/lib/student-course-fixtures";
+
+const protectedVisualFields = {
+  answerKey: "private answer key",
+  correctAnswer: "private correct answer",
+  Correct_Answers: ["private correct answers"],
+  acceptableAnswers: ["private acceptable answers"],
+  expectedAnswer: "private expected answer",
+  rubric: "private rubric",
+  solution: "private solution",
+  explanation: "private explanation",
+  correct_indices: [42],
+  isCorrect: true,
+  grading_rubric: { answer: "private grading rubric" },
+  explanation_ui: { content: "private explanation UI" },
+  answers: ["private answers"],
+  key: "private key",
+};
 
 describe("student bilingual QA regressions", () => {
   test("classifies canonical diktats as diktat even when kind is article for interactive web reading", () => {
@@ -104,7 +123,7 @@ describe("student bilingual QA regressions", () => {
 
   test("active quiz payloads use the saved prompt UI after the bank changes", () => {
     const bankVisual = { series: [{ label: "Saved curve" }] };
-    const bankPromptUi = { version: 1, blocks: [{ id: "curve", type: "graph", spec: bankVisual }] };
+    const bankPromptUi: AssessmentUiSpec = { version: 1, blocks: [{ id: "curve", type: "graph", spec: bankVisual }] };
     const snapshot = {
       id: "question",
       prompt: "Baca grafik.",
@@ -140,17 +159,89 @@ describe("student bilingual QA regressions", () => {
     expect(projectQuizPlayerQuestion(legacy, 1, "id")).toMatchObject({ prompt: snapshot.prompt, promptUi: null });
   });
 
-  test("rejects protected fields nested inside an otherwise valid visual", () => {
-    const promptUi = { blocks: [{ type: "graph", spec: { series: [{ grading_metadata: { correctIndex: 0 } }] } }] };
+  test("redacts answer fields inside graph, interactive visual and 3D blocks", () => {
+    const visuals = [
+      { formula: "y = 2*x" },
+      { chartType: "line", xKey: "time", yKey: "velocity", data: [[0, 0], [1, 2]] },
+      { title: "Axes", objects: [{ id: "origin", type: "point", position: [0, 0, 0] }] },
+    ];
+    const safeSpecs = visuals.map((visual) => ({ ...visual, metadata: [{ label: "Velocity" }] }));
+    const expected: AssessmentUiSpec = {
+      version: 1,
+      blocks: [
+        { id: "graph", type: "graph", spec: safeSpecs[0] },
+        { id: "chart", type: "interactive_visual", kind: "chart", spec: safeSpecs[1] },
+        { id: "scene", type: "scene_3d", spec: safeSpecs[2] },
+      ],
+    };
+    const promptUi = {
+      version: 1,
+      blocks: expected.blocks.map((block, index) => ({
+        ...block,
+        ignoredMetadata: "private unknown block field",
+        spec: {
+          ...safeSpecs[index],
+          metadata: [{ label: "Velocity", ...protectedVisualFields, grading_metadata: { correctIndex: 0 } }],
+        },
+      })),
+    };
     const question = { id: "question", prompt: "Baca grafik.", promptUi, options: ["A", "B"] };
-    expect(sanitizeQuizPromptUi(promptUi)).toBeNull();
-    expect(projectQuizPlayerQuestion(question, 1, "id").promptUi).toBeNull();
-    expect(serializeStudentQuizAttempt({ status: "in_progress", questionsSnapshot: [question] }).questionsSnapshot[0].promptUi).toBeNull();
+    const active = serializeStudentQuizAttempt({ status: "in_progress", questionsSnapshot: [question] }).questionsSnapshot[0];
+    expect(sanitizeQuizPromptUi(promptUi)).toEqual(expected);
+    expect(projectQuizPlayerQuestion(question, 1, "id").promptUi).toEqual(expected);
+    expect(active.promptUi).toEqual(expected);
+    expect(findAssessmentLeakKeys(active)).toEqual([]);
+    expect(JSON.stringify(active)).not.toContain("private");
+    expect(promptUi.blocks[0].spec.metadata[0].answerKey).toBe(protectedVisualFields.answerKey);
+  });
+
+  test("snapshots and active student views preserve JSON render visuals and redact props and state", () => {
+    const graphSpec = { formula: "y = 2*x", xKey: "time", yKey: "velocity" };
+    const expected: Spec = {
+      root: "root",
+      elements: {
+        root: { type: "Stack", props: {}, children: ["graph"], repeat: { statePath: "/points", key: "id" } },
+        graph: { type: "Graph", props: { spec: { ...graphSpec, series: [{ label: "Velocity" }] } }, children: [] },
+      },
+      state: { points: [{ id: "point", velocity: 2 }] },
+    };
+    const authored = {
+      root: expected.root,
+      elements: {
+        ...expected.elements,
+        graph: {
+          type: "Graph",
+          props: {
+            ...protectedVisualFields,
+            spec: { ...graphSpec, series: [{ label: "Velocity", ...protectedVisualFields }] },
+          },
+          children: [],
+        },
+      },
+      state: { points: [{ id: "point", velocity: 2, ...protectedVisualFields }] },
+      topLevelMetadata: "private unknown root field",
+    };
+
+    const savedPromptUi = sanitizeQuizPromptUi(JSON.stringify(authored));
+    expect(savedPromptUi).toEqual(expected);
+    const question = { id: "question", prompt: "Read the graph.", options: ["A", "B"] };
+    for (const promptUi of [savedPromptUi, authored]) {
+      const snapshot = { ...question, promptUi };
+      expect(projectQuizPlayerQuestion(snapshot, 1, "id").promptUi).toEqual(expected);
+      for (const status of ["in_progress", "submitted"]) {
+        const [active] = serializeStudentQuizAttempt({ status, questionsSnapshot: [snapshot] }).questionsSnapshot;
+        expect(active.promptUi).toEqual(expected);
+        expect(findAssessmentLeakKeys(active)).toEqual([]);
+        expect(JSON.stringify(active)).not.toContain("private");
+      }
+    }
   });
 
   test("keeps the Markdown stem alongside a visual-only prompt", () => {
-    const visual = { id: "graph", type: "graph", caption: "Grafik kecepatan", spec: {} };
-    const spec = { version: 1, blocks: [visual] };
+    const spec: AssessmentUiSpec = {
+      version: 1,
+      blocks: [{ id: "graph", type: "graph", caption: "Grafik kecepatan", spec: {} }],
+    };
     const prompt = "Berapakah percepatannya?";
     expect(resolveQuizPromptContent(prompt, spec)).toEqual({ markdown: prompt, spec });
     expect(resolveQuizPromptContent(" ", spec)).toEqual({ markdown: null, spec });
@@ -158,16 +249,57 @@ describe("student bilingual QA regressions", () => {
     expect(resolveQuizPromptContent(prompt, null)).toEqual({ markdown: prompt, spec: null });
   });
 
-  test("renders a complete structured stem once", () => {
-    const prompt = "Berapakah percepatannya?";
-    const spec = {
+  test.each([
+    ["image-only Markdown", "![Velocity plot](plot.png)", "Determine the acceleration."],
+    ["image alt text matching the stem", "![Determine the acceleration.](plot.png)", "Determine the acceleration."],
+    ["Markdown caption", "Plot of velocity vs time", "Determine the acceleration."],
+    ["matching Markdown", "Determine the acceleration.", null],
+    ["embedded stem", "![Velocity plot](plot.png)\n\nDetermine the\nacceleration.", null],
+  ])("resolves the question stem with %s in either format", (_label, content, markdown) => {
+    const prompt = "Determine the acceleration.";
+    const spec: AssessmentUiSpec = {
       version: 1,
       blocks: [
-        { id: "stem", type: "markdown", content: prompt },
+        { id: "stem", type: "markdown", content },
         { id: "graph", type: "graph", spec: {} },
       ],
     };
-    expect(resolveQuizPromptContent(prompt, spec)).toEqual({ markdown: null, spec });
+    const jsonRender: Spec = {
+      root: "root",
+      elements: {
+        root: { type: "Stack", props: {}, children: ["stem", "graph"] },
+        stem: { type: "Markdown", props: { content } },
+        graph: { type: "Graph", props: { spec: { formula: "y = 2*x" } } },
+      },
+    };
+    expect(resolveQuizPromptContent(prompt, spec)).toEqual({ markdown, spec });
+    expect(resolveQuizPromptContent(prompt, jsonRender)).toEqual({ markdown, spec: jsonRender });
+  });
+
+  test("keeps the stem beside callouts in either format", () => {
+    const prompt = "Determine the acceleration.";
+    const content = "Hint: check the slope";
+    const spec: AssessmentUiSpec = {
+      version: 1,
+      blocks: [{ id: "hint", type: "callout", tone: "tip", content }],
+    };
+    const jsonRender: Spec = { root: "hint", elements: { hint: { type: "Callout", props: { tone: "tip", content } } } };
+    expect(resolveQuizPromptContent(prompt, spec)).toEqual({ markdown: prompt, spec });
+    expect(resolveQuizPromptContent(prompt, jsonRender)).toEqual({ markdown: prompt, spec: jsonRender });
+  });
+
+  test("keeps the stem when JSON render Markdown is hidden or unreachable", () => {
+    const prompt = "Determine the acceleration.";
+    const spec: Spec = {
+      root: "root",
+      elements: {
+        root: { type: "Stack", props: {}, children: ["hidden", "graph"] },
+        hidden: { type: "Markdown", props: { content: prompt }, visible: false },
+        unreachable: { type: "Markdown", props: { content: prompt } },
+        graph: { type: "Graph", props: { spec: { formula: "y = 2*x" } } },
+      },
+    };
+    expect(resolveQuizPromptContent(prompt, spec)).toEqual({ markdown: prompt, spec });
   });
 
   test("learning message bundles define localized readingMinutes in both Indonesian and English", () => {

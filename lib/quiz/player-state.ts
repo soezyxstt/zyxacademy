@@ -1,4 +1,6 @@
+import type { Spec } from "@json-render/core";
 import { z } from "zod";
+import { parseJsonRenderSpec } from "@/lib/assessment-ui-sdk/json-render-catalog";
 import { parseAssessmentUiSpec, type AssessmentUiBlock, type AssessmentUiSpec } from "@/lib/assessment-ui-sdk/schema";
 
 export const quizAnswerSchema = z.union([
@@ -22,7 +24,7 @@ export type QuizQuestion = {
   order: number;
   type: string;
   prompt: string;
-  promptUi?: AssessmentUiSpec | null;
+  promptUi?: AssessmentUiSpec | Spec | null;
   options: string[];
   question_type?: string;
   questionType?: string;
@@ -32,26 +34,75 @@ export type QuizQuestion = {
   sourceReferenceId?: string | null;
 };
 
-function hasVisiblePromptText(block: AssessmentUiBlock): boolean {
+function normalizePromptWhitespace(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+function hasPromptMarkdown(block: AssessmentUiBlock, matchesStem: (content: unknown) => boolean): boolean {
   switch (block.type) {
     case "markdown":
-    case "callout":
-      return Boolean(block.content.trim());
+      return matchesStem(block.content);
     case "collapsible":
-      return block.defaultOpen === true && block.blocks.some(hasVisiblePromptText);
-    case "steps": {
-      const visibleSteps = block.collapsible ? block.steps.slice(0, 1) : block.steps;
-      return visibleSteps.some((step) => Boolean(step.summary?.trim()) || step.blocks.some(hasVisiblePromptText));
-    }
+      return block.defaultOpen === true && block.blocks.some((child) => hasPromptMarkdown(child, matchesStem));
+    case "steps":
+      // Both step presentations initially show the first step.
+      return block.steps[0]?.blocks.some((child) => hasPromptMarkdown(child, matchesStem)) ?? false;
     default:
       return false;
   }
 }
 
+function hasJsonRenderPromptMarkdown(spec: Spec, matchesStem: (content: unknown) => boolean): boolean {
+  const visited = new Set<string>();
+
+  function visit(id: string, openStep = false): boolean {
+    if (visited.has(id) || !Object.hasOwn(spec.elements, id)) return false;
+    visited.add(id);
+    const element = spec.elements[id];
+    if (!element || (element.visible !== undefined && element.visible !== true)) return false;
+
+    const props = element.props ?? {};
+    if (element.type === "Markdown") return matchesStem(props.content);
+    if (element.repeat || !Array.isArray(element.children)) return false;
+    const children = element.children;
+
+    switch (element.type) {
+      case "Stack":
+        return children.some((child) => visit(child));
+      case "CollapsibleSection":
+        return props.defaultOpen === true && children.some((child) => visit(child));
+      case "Steps": {
+        if (props.collapsible === undefined || props.collapsible === false) {
+          return children.length > 0 && visit(children[0]);
+        }
+        const defaultStepId = props.defaultOpenStepId;
+        if (props.collapsible !== true || typeof defaultStepId !== "string") return false;
+        const defaultStep = children.find((child) => spec.elements[child]?.props?.stepId === defaultStepId);
+        return defaultStep !== undefined && visit(defaultStep, true);
+      }
+      case "StepItem":
+        return (openStep || !props.collapsible) && children.some((child) => visit(child));
+      default:
+        return false;
+    }
+  }
+
+  return visit(spec.root);
+}
+
 export function resolveQuizPromptContent(prompt: string, promptUi: unknown) {
+  const stem = normalizePromptWhitespace(prompt);
+  const matchesStem = (content: unknown) =>
+    typeof content === "string" && normalizePromptWhitespace(content.replace(/!\[[^\]]*\]\([^)]*\)/g, " ")).includes(stem);
+
+  const jsonRender = parseJsonRenderSpec(promptUi);
+  if (jsonRender) {
+    return { markdown: stem && !hasJsonRenderPromptMarkdown(jsonRender, matchesStem) ? prompt : null, spec: jsonRender };
+  }
+
   const spec = parseAssessmentUiSpec(promptUi);
   if (!spec?.blocks.length) return { markdown: prompt, spec: null };
-  const markdown = prompt.trim() && !spec.blocks.some(hasVisiblePromptText) ? prompt : null;
+  const markdown = stem && !spec.blocks.some((block) => hasPromptMarkdown(block, matchesStem)) ? prompt : null;
   return { markdown, spec };
 }
 
