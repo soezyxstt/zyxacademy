@@ -56,8 +56,10 @@ for (const role of ["admin", "student"]) {
         await capture("materials-grid");
         await page.getByRole("button", { name: "Filter", exact: true }).click();
         await page.getByRole("checkbox", { name: "Bab 10: Transcendental functions" }).click();
-        await expect(rows).toHaveCount(1);
-        await expect(rows.first()).toHaveAttribute("href", expected[2]);
+        await expect(rows).toHaveCount(2);
+        expect(await rows.evaluateAll((links) => links.map((link) => link.getAttribute("href")))).toEqual([
+          expected[2], expected[4],
+        ]);
         await page.keyboard.press("Escape");
         await capture("materials-chapter-filter");
       }
