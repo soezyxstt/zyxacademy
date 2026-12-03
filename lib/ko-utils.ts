@@ -49,10 +49,15 @@ const LATEX_COMMANDS_WITH_CONTROL_ESCAPE = new Set([
   "therefore", "theta", "tilde", "times", "to", "top", "triangle", "triangleq",
 ]);
 
+// Short \n* LaTeX commands that could otherwise collide with a newline before
+// single-letter variables (e.g. "\ni = 2") are only escaped inside math spans.
+const MATH_ONLY_LATEX_CONTROL_COMMANDS = new Set(["ne", "ni", "nu"]);
+
 /** Escapes unescaped LaTeX commands and, during JSON repair, invalid escape sequences. */
 export function escapeBackslashesInJsonString(str: string, { repairInvalidEscapes = true } = {}): string {
   let result = "";
   let inString = false;
+  let inMath = false;
   const commandName = /[a-zA-Z]+/y;
 
   for (let i = 0; i < str.length; i++) {
@@ -60,6 +65,14 @@ export function escapeBackslashesInJsonString(str: string, { repairInvalidEscape
 
     if (char === '"') {
       inString = !inString;
+      if (!inString) inMath = false;
+    } else if (inString && char === "$") {
+      inMath = !inMath;
+      if (str[i + 1] === "$") {
+        result += "$$";
+        i++;
+        continue;
+      }
     } else if (inString && char === "\\") {
       const next = str[i + 1] ?? "";
 
@@ -72,7 +85,13 @@ export function escapeBackslashesInJsonString(str: string, { repairInvalidEscape
       if (/^[bfnrt]$/.test(next)) {
         commandName.lastIndex = i + 1;
         const command = commandName.exec(str)?.[0];
-        if (command && LATEX_COMMANDS_WITH_CONTROL_ESCAPE.has(command)) result += "\\";
+        if (
+          command &&
+          (LATEX_COMMANDS_WITH_CONTROL_ESCAPE.has(command) ||
+            (inMath && MATH_ONLY_LATEX_CONTROL_COMMANDS.has(command)))
+        ) {
+          result += "\\";
+        }
       } else if (repairInvalidEscapes && next !== "/") {
         const validUnicodeEscape = next === "u" && /^[0-9a-f]{4}$/i.test(str.slice(i + 2, i + 6));
         if (!validUnicodeEscape) result += "\\";

@@ -64,6 +64,11 @@ describe("PromptExecutor Contract Tests", () => {
     expect(JSON.parse(repairJsonString(rawMalformedJson))).toEqual({ code: "print(1)\ni = 2" });
   });
 
+  it("preserves short math-only LaTeX commands like \\nu and \\ni inside math delimiters", () => {
+    expect(JSON.parse(repairJsonString(String.raw`{"formula":"$\nu$",}`))).toEqual({ formula: String.raw`$\nu$` });
+    expect(JSON.parse(repairJsonString(String.raw`{"formula":"$A \ni x$",}`))).toEqual({ formula: String.raw`$A \ni x$` });
+  });
+
   it("characterization: validates schema version in prompt executor fixtures", () => {
     const fixture = loadAiFixture("source-coverage.json");
     expect(fixture.schemaVersion).toBe("1.0");
