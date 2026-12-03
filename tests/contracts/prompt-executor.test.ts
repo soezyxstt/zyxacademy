@@ -59,9 +59,8 @@ describe("PromptExecutor Contract Tests", () => {
   });
 
   it("preserves newlines before single-letter variables like i when repairing trailing commas", () => {
-    const rawMalformedJson = '{"code":"print(1)\\ni = 2",}';
-
-    expect(JSON.parse(repairJsonString(rawMalformedJson))).toEqual({ code: "print(1)\ni = 2" });
+    expect(JSON.parse(repairJsonString('{"code":"print(1)\\ni = 2",}'))).toEqual({ code: "print(1)\ni = 2" });
+    expect(JSON.parse(repairJsonString('{"code":"print(\'$5\')\\ni = 2",}'))).toEqual({ code: "print('$5')\ni = 2" });
   });
 
   it("preserves short math-only LaTeX commands like \\nu and \\ni inside math delimiters", () => {

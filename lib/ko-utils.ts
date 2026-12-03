@@ -53,11 +53,30 @@ const LATEX_COMMANDS_WITH_CONTROL_ESCAPE = new Set([
 // single-letter variables (e.g. "\ni = 2") are only escaped inside math spans.
 const MATH_ONLY_LATEX_CONTROL_COMMANDS = new Set(["ne", "ni", "nu"]);
 
+function hasClosingMathDelimiter(str: string, startIndex: number, delimiter: "$" | "$$"): boolean {
+  for (let j = startIndex; j < str.length; j++) {
+    const ch = str[j];
+    if (ch === "\\") {
+      j++;
+      continue;
+    }
+    if (ch === '"') return false;
+    if (ch === "$") {
+      if (delimiter === "$$") {
+        if (str[j + 1] === "$") return true;
+      } else if (str[j + 1] !== "$") {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 /** Escapes unescaped LaTeX commands and, during JSON repair, invalid escape sequences. */
 export function escapeBackslashesInJsonString(str: string, { repairInvalidEscapes = true } = {}): string {
   let result = "";
   let inString = false;
-  let inMath = false;
+  let mathDelimiter: "$" | "$$" | null = null;
   const commandName = /[a-zA-Z]+/y;
 
   for (let i = 0; i < str.length; i++) {
@@ -65,10 +84,15 @@ export function escapeBackslashesInJsonString(str: string, { repairInvalidEscape
 
     if (char === '"') {
       inString = !inString;
-      if (!inString) inMath = false;
+      if (!inString) mathDelimiter = null;
     } else if (inString && char === "$") {
-      inMath = !inMath;
-      if (str[i + 1] === "$") {
+      const token: "$" | "$$" = str[i + 1] === "$" ? "$$" : "$";
+      if (mathDelimiter === token) {
+        mathDelimiter = null;
+      } else if (mathDelimiter === null && hasClosingMathDelimiter(str, i + token.length, token)) {
+        mathDelimiter = token;
+      }
+      if (token === "$$") {
         result += "$$";
         i++;
         continue;
@@ -88,7 +112,7 @@ export function escapeBackslashesInJsonString(str: string, { repairInvalidEscape
         if (
           command &&
           (LATEX_COMMANDS_WITH_CONTROL_ESCAPE.has(command) ||
-            (inMath && MATH_ONLY_LATEX_CONTROL_COMMANDS.has(command)))
+            (mathDelimiter !== null && MATH_ONLY_LATEX_CONTROL_COMMANDS.has(command)))
         ) {
           result += "\\";
         }
