@@ -281,4 +281,10 @@ describe("bounded interactive scenes", () => {
     expect(sanitizeDemoMarkdown(`Baca https://example.test\n${fence}`)).not.toContain("https://example.test");
     expect(sanitizeDemoMarkdown(fence.replace("Batang bergerak.", "https://example.test"))).not.toContain("https://example.test");
   });
+  test("accepts optional time.loop while remaining backwards compatible with existing time specs", () => {
+    const withoutLoop = visualSpecSchema.parse(payload);
+    expect(withoutLoop.kind === "interactive_scene" && withoutLoop.time?.loop).toBeUndefined();
+    const withLoop = visualSpecSchema.parse({ ...payload, time: { parameter: "t", rate: 1.5, loop: true } });
+    expect(withLoop.kind === "interactive_scene" && withLoop.time).toEqual({ parameter: "t", rate: 1.5, loop: true });
+  });
 });

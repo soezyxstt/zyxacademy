@@ -27,7 +27,8 @@ import { plotAnnotations } from "@/lib/zyra/canvas/plot-annotations";
 import { computeValueTableSampling, explicitFunctionPlotRanges, fitNumericRange, isRepresentableRange, niceStep, normalizedVectorComponent, zoomNumericRange } from "@/lib/zyra/canvas/viewport";
 export { computeValueTableSampling };
 import { scientificNumberToLatex, scientificNumberToText, scientificValueToMathText } from "@/lib/math/scientific-format";
-import { Check, ChevronDown, RotateCcw, SlidersHorizontal, ZoomIn, ZoomOut } from "lucide-react";
+import { Check, ChevronDown, Pause, Play, RotateCcw, SlidersHorizontal, ZoomIn, ZoomOut } from "lucide-react";
+import { useAppReducedMotion } from "@/components/appearance-preferences";
 import { useTranslations } from "@/lib/i18n/client";
 import {
   evaluateFunctionPlot,
@@ -579,12 +580,14 @@ function VariableControls({
   values,
   setValues,
   onResetAll,
+  onManualChange,
   compact = false,
 }: {
   spec: FunctionPlotCanvas;
   values: Record<string, number>;
   setValues: Dispatch<SetStateAction<Record<string, number>>>;
   onResetAll: () => void;
+  onManualChange?: (variableId: string, value: number) => void;
   compact?: boolean;
 }) {
   const t = useTranslations("studentCourse");
@@ -615,7 +618,7 @@ function VariableControls({
                         type="button"
                         aria-label={t("learningCanvas.setParameter", { parameter: parameterLabel, value: p })}
                         aria-pressed={value === p}
-                        onClick={() => setValues((curr) => ({ ...curr, [variable.id]: p }))}
+                        onClick={() => { onManualChange?.(variable.id, p); setValues((curr) => ({ ...curr, [variable.id]: p })); }}
                         className={cn(
                           "min-h-8 rounded-md border border-transparent px-2 py-1 text-body-sm font-sans font-normal transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           value === p
@@ -638,7 +641,7 @@ function VariableControls({
                 className="flex w-full items-center"
                 onValueChange={(next) => {
                   const value = Array.isArray(next) ? next[0] : next;
-                  if (typeof value === "number" && Number.isFinite(value)) setValues(current => ({ ...current, [variable.id]: value }));
+                  if (typeof value === "number" && Number.isFinite(value)) { onManualChange?.(variable.id, value); setValues(current => ({ ...current, [variable.id]: value })); }
                 }}
               >
                 {/* Keep the 14px thumb and focus ring inside the collapsible panel at both ends. */}
@@ -677,6 +680,116 @@ function FunctionPlot({ spec, embedded = false }: { spec: FunctionPlotCanvas; em
   const interactionButtonRef = useRef<HTMLButtonElement | null>(null);
   const [showParameters, setShowParameters] = useState(false);
   const [values, setValues] = useState(() => valuesForSpec(spec));
+  const [playing, setPlaying] = useState(false);
+  const reducedMotion = useAppReducedMotion();
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const rawProgressRef = useRef<number | null>(null);
+  const playbackTarget = useMemo(() => {
+    if (spec.animation) {
+      const variable = spec.variables.find((item) => item.id === spec.animation!.variableId);
+      if (!variable) return null;
+      const control = spec.controls.find((item) => item.variableId === variable.id);
+      const min = control ? control.min : variable.min;
+      const max = control ? control.max : variable.max;
+      if (max <= min) return null;
+      return {
+        variableId: variable.id,
+        min,
+        max,
+        step: control?.step,
+        durationSeconds: spec.animation.durationSeconds ?? 6,
+        loop: spec.animation.loop ?? true,
+        explicit: true,
+      };
+    }
+    const firstControl = spec.controls[0];
+    if (!firstControl) return null;
+    const variable = spec.variables.find((item) => item.id === firstControl.variableId);
+    if (!variable || firstControl.max <= firstControl.min) return null;
+    return {
+      variableId: variable.id,
+      min: firstControl.min,
+      max: firstControl.max,
+      step: firstControl.step,
+      durationSeconds: 6,
+      loop: true,
+      explicit: false,
+    };
+  }, [spec]);
+  useEffect(() => {
+    setValues(valuesForSpec(spec));
+    setPlaying(false);
+    rawProgressRef.current = null;
+  }, [spec]);
+  useEffect(() => {
+    if (reducedMotion) setPlaying(false);
+  }, [reducedMotion]);
+  useEffect(() => {
+    const onHidden = () => { if (document.hidden) setPlaying(false); };
+    document.addEventListener("visibilitychange", onHidden);
+    const observer = typeof IntersectionObserver === "undefined"
+      ? null
+      : new IntersectionObserver(([entry]) => { if (!entry?.isIntersecting) setPlaying(false); });
+    if (rootRef.current) observer?.observe(rootRef.current);
+    return () => {
+      document.removeEventListener("visibilitychange", onHidden);
+      observer?.disconnect();
+    };
+  }, []);
+  useEffect(() => {
+    if (reducedMotion || !playing || !playbackTarget) return;
+    const { variableId, min, max, step, durationSeconds, loop } = playbackTarget;
+    const span = max - min;
+    if (span <= 0) { setPlaying(false); return; }
+    if (rawProgressRef.current === null) rawProgressRef.current = values[variableId] ?? min;
+    const rate = span / Math.max(durationSeconds, 0.5);
+    let frame = 0;
+    let last: number | null = null;
+    const tick = (now: number) => {
+      if (last !== null) {
+        const delta = ((now - last) / 1000) * rate;
+        let nextRaw = (rawProgressRef.current ?? min) + delta;
+        let finished = false;
+        if (nextRaw >= max) {
+          if (loop) {
+            nextRaw = min + ((nextRaw - min) % span);
+          } else {
+            nextRaw = max;
+            finished = true;
+          }
+        }
+        rawProgressRef.current = nextRaw;
+        const quantized = step && step >= 1
+          ? Math.min(max, Math.max(min, min + Math.round((nextRaw - min) / step) * step))
+          : Math.min(max, Math.max(min, Number(nextRaw.toPrecision(6))));
+        setValues((current) => ({ ...current, [variableId]: quantized }));
+        if (finished) { setPlaying(false); return; }
+      }
+      last = now;
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [playing, reducedMotion, playbackTarget]);
+  const togglePlayback = useCallback(() => {
+    if (!playbackTarget) return;
+    if (!playing) {
+      const currentValue = values[playbackTarget.variableId] ?? playbackTarget.min;
+      if (currentValue >= playbackTarget.max) {
+        rawProgressRef.current = playbackTarget.min;
+        setValues((current) => ({ ...current, [playbackTarget.variableId]: playbackTarget.min }));
+      } else {
+        rawProgressRef.current = currentValue;
+      }
+    }
+    setPlaying((value) => !value);
+  }, [playbackTarget, playing, values]);
+  const handleManualVariableChange = useCallback((variableId: string, value: number) => {
+    if (playbackTarget?.variableId === variableId) {
+      setPlaying(false);
+      rawProgressRef.current = value;
+    }
+  }, [playbackTarget]);
   const [expressions, setExpressions] = useState<Record<string, string>>(() => (
     Object.fromEntries(spec.series.map((series) => [series.id, series.expression]))
   ));
@@ -855,6 +968,8 @@ function FunctionPlot({ spec, embedded = false }: { spec: FunctionPlotCanvas; em
   }, [interactive, nudge, resetView, zoomBy]);
 
   const resetAll = useCallback(() => {
+    setPlaying(false);
+    rawProgressRef.current = null;
     setValues(valuesForSpec(spec));
     setExpressions(Object.fromEntries(spec.series.map((s) => [s.id, s.expression])));
     setVisibleSeriesIds(new Set(spec.series.map((series) => series.id)));
@@ -866,6 +981,7 @@ function FunctionPlot({ spec, embedded = false }: { spec: FunctionPlotCanvas; em
 
   return (
     <div
+      ref={rootRef}
       className="relative mx-auto w-full min-w-0 max-w-full space-y-2"
       onKeyDown={(event) => {
         if (embedded && interactionActive && event.key === "Escape") {
@@ -885,6 +1001,23 @@ function FunctionPlot({ spec, embedded = false }: { spec: FunctionPlotCanvas; em
           compact={embedded}
         />
         <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+        {playbackTarget && (
+          <Button
+            type="button"
+            variant={playing ? "secondary" : "ghost"}
+            size="sm"
+            data-canvas-action="playback"
+            disabled={reducedMotion}
+            aria-pressed={playing}
+            aria-label={playing ? t("learningCanvas.pauseAnimation") : t("learningCanvas.playAnimation")}
+            title={reducedMotion ? t("learningCanvas.motionPaused") : playing ? t("learningCanvas.pauseAnimation") : t("learningCanvas.playAnimation")}
+            onClick={togglePlayback}
+            className="h-8 gap-1.5 text-body-sm text-muted-foreground hover:text-foreground aria-pressed:bg-primary/10 aria-pressed:text-primary"
+          >
+            {playing ? <Pause className="size-3.5 shrink-0" aria-hidden /> : <Play className="size-3.5 shrink-0" aria-hidden />}
+            <span>{playing ? t("learningCanvas.pause") : t("learningCanvas.play")}</span>
+          </Button>
+        )}
         {embedded && (
           <Button
             ref={interactionButtonRef}
@@ -1179,7 +1312,18 @@ function FunctionPlot({ spec, embedded = false }: { spec: FunctionPlotCanvas; em
 
       {embedded && spec.controls.length > 0 && (
         <CollapsiblePanel hiddenUntilFound>
-          <VariableControls spec={spec} values={values} setValues={setValues} compact onResetAll={() => setValues(valuesForSpec(spec))} />
+          <VariableControls
+            spec={spec}
+            values={values}
+            setValues={setValues}
+            onManualChange={handleManualVariableChange}
+            compact
+            onResetAll={() => {
+              setPlaying(false);
+              rawProgressRef.current = null;
+              setValues(valuesForSpec(spec));
+            }}
+          />
         </CollapsiblePanel>
       )}
       {showValues ? (
@@ -1194,6 +1338,7 @@ function FunctionPlot({ spec, embedded = false }: { spec: FunctionPlotCanvas; em
         spec={spec}
         values={values}
         setValues={setValues}
+        onManualChange={handleManualVariableChange}
         onResetAll={resetAll}
       />}
 

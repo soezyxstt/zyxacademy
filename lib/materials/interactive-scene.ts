@@ -38,7 +38,7 @@ export const interactiveSceneSchema = z.object({
   interactive: z.literal(true).default(true),
   viewBox: z.object({ x: number, y: number, width: number.min(0.01), height: number.min(0.01) }).strict(),
   parameters: z.array(parameter).min(1).max(16),
-  time: z.object({ parameter: id, rate: number.positive().max(100) }).strict().optional(),
+  time: z.object({ parameter: id, rate: number.positive().max(100), loop: z.boolean().optional() }).strict().optional(),
   shapes: z.array(shape).min(1).max(100),
   outputs: z.array(z.object({ label: text, value, unit: text.optional(), translations: labelTranslation }).strict()).max(20).default([]),
   staticFallback: z.object({ type: z.literal("text"), summary: text, content: text, translations: englishVisualPresentationSchema("summary", "content") }).strict(),

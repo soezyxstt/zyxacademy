@@ -1716,7 +1716,7 @@ export function productBundleV3Contract() {
         functionModel: "For epsilon_delta_graph, constant (c), linear (m, b), or quadratic (a, b, c).",
         staticFallback: "For epsilon_delta_graph, table (summary, headers, rows) or text (summary, content).",
         interactive: "For learning_canvas, whether the bounded canvas exposes controls; interactive plots require a static fallback.",
-        canvas: "For learning_canvas, application-owned CanvasSpec with bounded function/data/derivation/diagram/vector/chemistry payload, controls, labels, domain, and fallback.",
+        canvas: "For learning_canvas, application-owned CanvasSpec with bounded function/data/derivation/diagram/vector/chemistry payload, controls, optional animation {variableId, durationSeconds, loop} for Play/Pause time playback, labels, domain, and fallback.",
         ui: "For learning_ui, version 1 blocks rendered by the shared UI SDK. Use the exact bounded visual schema for steps, disclosures, formulas, graphs, 3D and engineering models; staticFallback is required.",
         learningObjective: "For learning_ui, the concept or relationship this interaction helps the learner understand.",
       },
