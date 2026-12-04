@@ -73,6 +73,22 @@ describe("Learning Canvas schema", () => {
     expect(result.success).toBe(false);
   });
 
+  test("accepts bounded time animation on declared variables and rejects unknown animation targets", () => {
+    const animated = validateCanvasSpec({
+      ...functionPlot,
+      animation: { variableId: "a", durationSeconds: 5, loop: true },
+    }, ["claim-1"]);
+    expect(animated.isValid).toBe(true);
+    expect(animated.spec?.animation).toEqual({ variableId: "a", durationSeconds: 5, loop: true });
+
+    const missingVar = validateCanvasSpec({
+      ...functionPlot,
+      animation: { variableId: "missing", durationSeconds: 5, loop: true },
+    }, ["claim-1"]);
+    expect(missingVar.isValid).toBe(false);
+    expect(missingVar.reasonCodes).toContain("ANIMATION_VARIABLE_UNKNOWN");
+  });
+
   test("requires units on vector quantities", () => {
     const result = CanvasSpecSchema.safeParse({
       ...functionPlot,

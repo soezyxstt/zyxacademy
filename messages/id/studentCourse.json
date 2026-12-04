@@ -672,7 +672,12 @@
     "variablePlot": "{y} terhadap {x}",
     "edgeDescription": "{source} menuju {target}: {label}",
     "flowchartSteps": "Langkah diagram alur",
-    "flowchart": "Diagram alur"
+    "flowchart": "Diagram alur",
+    "play": "Putar",
+    "pause": "Jeda",
+    "playAnimation": "Putar animasi",
+    "pauseAnimation": "Jeda animasi",
+    "motionPaused": "Animasi dijeda sesuai pengaturan gerakan."
   },
   "selectionToolbar": {
     "loadFailed": "Gagal memuat penjelasan singkat.",

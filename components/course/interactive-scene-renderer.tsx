@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useId, useRef, useState } from "react";
-import { List, RotateCcw } from "lucide-react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import { List, Pause, Play, RotateCcw } from "lucide-react";
 import { useAppReducedMotion } from "@/components/appearance-preferences";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
@@ -25,7 +25,16 @@ export function InteractiveSceneRenderer({ spec, heading }: { spec: InteractiveS
   const [showFallback, setShowFallback] = useState(false);
   const prefix = useId();
   const root = useRef<HTMLDivElement>(null);
-  useEffect(() => { setState(initialSceneState(spec)); setPlaying(false); }, [spec]);
+  const rawProgressRef = useRef<number | null>(null);
+  const playbackTarget = useMemo(() => {
+    if (spec.time) {
+      const parameter = spec.parameters.find(item => item.id === spec.time!.parameter);
+      return parameter ? { parameter, rate: spec.time.rate, loop: Boolean(spec.time.loop), explicit: true } : null;
+    }
+    const firstRange = spec.parameters.find(item => item.control === "range");
+    return firstRange ? { parameter: firstRange, rate: (firstRange.max - firstRange.min) / 4, loop: true, explicit: false } : null;
+  }, [spec]);
+  useEffect(() => { setState(initialSceneState(spec)); setPlaying(false); rawProgressRef.current = null; }, [spec]);
   useEffect(() => {
     const hidden = () => { if (document.hidden) setPlaying(false); };
     document.addEventListener("visibilitychange", hidden);
@@ -37,23 +46,42 @@ export function InteractiveSceneRenderer({ spec, heading }: { spec: InteractiveS
     if (reduced) setPlaying(false);
   }, [reduced]);
   useEffect(() => {
-    if (reduced || !playing || !spec.time) return;
-    const time = spec.time, p = spec.parameters.find(item => item.id === time.parameter)!;
+    if (reduced || !playing || !playbackTarget) return;
+    const { parameter: p, rate, loop } = playbackTarget;
+    const span = p.max - p.min;
+    if (span <= 0) { setPlaying(false); return; }
+    if (rawProgressRef.current === null) rawProgressRef.current = state[p.id];
     let frame = 0, last: number | null = null;
     const tick = (now: number) => {
       if (last !== null) {
-        const elapsed = (now - last) / 1000 * time.rate;
-        setState(current => ({ ...current, [p.id]: Math.min(p.max, current[p.id] + elapsed) }));
+        const elapsed = (now - last) / 1000 * rate;
+        let nextRaw = (rawProgressRef.current ?? p.min) + elapsed;
+        let finished = false;
+        if (nextRaw >= p.max) {
+          if (loop) {
+            nextRaw = p.min + ((nextRaw - p.min) % span);
+          } else {
+            nextRaw = p.max;
+            finished = true;
+          }
+        }
+        rawProgressRef.current = nextRaw;
+        setState(current => (
+          playbackTarget.explicit && p.step < 1
+            ? { ...current, [p.id]: Math.min(p.max, Math.max(p.min, nextRaw)) }
+            : setSceneParameter(spec, current, p.id, nextRaw)
+        ));
+        if (finished) { setPlaying(false); return; }
       }
       last = now; frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [playing, spec, reduced]);
-  useEffect(() => {
-    if (spec.time && state[spec.time.parameter] >= spec.parameters.find(p => p.id === spec.time!.parameter)!.max) setPlaying(false);
-  }, [state, spec]);
-  const change = (id: string, value: number) => setState(current => setSceneParameter(spec, current, id, value));
+  }, [playing, spec, reduced, playbackTarget]);
+  const change = (id: string, value: number) => {
+    if (playbackTarget?.parameter.id === id) rawProgressRef.current = value;
+    setState(current => setSceneParameter(spec, current, id, value));
+  };
   const action = (shape: SceneShape, direction?: string) => {
     const a = shape.action;
     if (!a) return;
@@ -80,6 +108,17 @@ export function InteractiveSceneRenderer({ spec, heading }: { spec: InteractiveS
   const alternativeLabel = t(showFallback ? "hideAlternative" : "showAlternative");
   const resetLabel = t("reset");
   const playbackLabel = t(playing ? "pause" : "play");
+  const togglePlayback = () => {
+    if (!playbackTarget) return;
+    const p = playbackTarget.parameter;
+    if (!playing && state[p.id] >= p.max) {
+      rawProgressRef.current = p.min;
+      setState(current => ({ ...current, [p.id]: p.min }));
+    } else if (!playing) {
+      rawProgressRef.current = state[p.id];
+    }
+    setPlaying(value => !value);
+  };
   const canReset = playing || spec.parameters.some(parameter => state[parameter.id] !== parameter.initial);
   const description = spec.description.trim();
   return <div ref={root} data-interactive-scene className="min-w-0 space-y-3 rounded-xl border border-border bg-card p-3 sm:p-4" onClick={event => event.stopPropagation()} onKeyDown={stopSceneKey}>
@@ -87,6 +126,16 @@ export function InteractiveSceneRenderer({ spec, heading }: { spec: InteractiveS
       <div className="min-w-0 break-words">{heading ?? <MathText className="font-heading text-body-base font-bold">{spec.label}</MathText>}</div>
       <TooltipProvider>
         <div className="flex shrink-0 items-center gap-1">
+          {playbackTarget ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button type="button" size="icon-sm" variant={playing ? "secondary" : "ghost"} data-scene-action="playback" aria-label={playbackLabel} aria-pressed={playing} disabled={reduced || showFallback} onClick={togglePlayback}>
+                  {playing ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{playbackLabel}</TooltipContent>
+            </Tooltip>
+          ) : null}
           <Tooltip>
             <TooltipTrigger asChild>
               <Button type="button" size="icon-sm" variant="ghost" data-scene-action="alternative" aria-label={alternativeLabel} aria-pressed={showFallback} onClick={() => { setPlaying(false); setShowFallback(value => !value); }}>
@@ -97,7 +146,7 @@ export function InteractiveSceneRenderer({ spec, heading }: { spec: InteractiveS
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button type="button" size="icon-sm" variant="ghost" data-scene-action="reset" aria-label={resetLabel} disabled={!canReset} onClick={() => { setPlaying(false); setState(initialSceneState(spec)); }}>
+              <Button type="button" size="icon-sm" variant="ghost" data-scene-action="reset" aria-label={resetLabel} disabled={!canReset} onClick={() => { setPlaying(false); rawProgressRef.current = null; setState(initialSceneState(spec)); }}>
                 <RotateCcw aria-hidden />
               </Button>
             </TooltipTrigger>
@@ -115,7 +164,7 @@ export function InteractiveSceneRenderer({ spec, heading }: { spec: InteractiveS
         return <div key={p.id} className={p.control === "range" ? "w-full max-w-full space-y-1 sm:w-52" : "min-w-[min(8rem,100%)] max-w-full space-y-1 sm:max-w-64"}>
           <span id={labelId} className="block wrap-break-word text-body-sm font-semibold"><MathText>{p.label}</MathText>{p.control === "range" ? `: ${Number(value.toPrecision(6))}${p.unit ? ` ${p.unit}` : ""}` : ""}</span>
           {p.control === "range" ? (
-            <Slider aria-labelledby={labelId} min={p.min} max={p.max} step={p.step} value={[value]} onValueChange={([next]) => { if (spec.time?.parameter === p.id) setPlaying(false); change(p.id, next); }} className="h-10" />
+            <Slider aria-labelledby={labelId} min={p.min} max={p.max} step={p.step} value={[value]} onValueChange={([next]) => { if (playbackTarget?.parameter.id === p.id) setPlaying(false); change(p.id, next); }} className="h-10" />
           ) : p.control === "toggle" ? (
             <Button data-scene-control type="button" variant="outline" aria-labelledby={labelId} aria-pressed={value === p.options![1].value} onClick={() => change(p.id, value === p.options![0].value ? p.options![1].value : p.options![0].value)} className="h-auto min-h-10 max-w-full wrap-anywhere whitespace-normal">{p.options!.find(o => o.value === value)?.label}</Button>
           ) : (
@@ -126,7 +175,6 @@ export function InteractiveSceneRenderer({ spec, heading }: { spec: InteractiveS
           )}
         </div>;
       })}
-      {spec.time ? <Button type="button" variant="outline" data-scene-action="playback" disabled={reduced} onClick={() => { const p = spec.parameters.find(item => item.id === spec.time!.parameter)!; if (state[p.id] >= p.max) setState(current => ({ ...current, [p.id]: p.min })); setPlaying(value => !value); }}>{playbackLabel}</Button> : null}
     </div>
     {reduced && spec.time ? <p className="text-body-xs text-muted-foreground">{t("motionPaused")}</p> : null}
     <SceneSvg spec={spec} state={state} onAction={action} onDrag={drag} labels={{

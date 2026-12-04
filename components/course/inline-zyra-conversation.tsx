@@ -22,6 +22,22 @@ import type { AiRetryDisposition } from "@/lib/ai/retry-disposition";
 import type { codingHelpRequestSchema } from "@/lib/coding/http-contracts";
 import type { z } from "zod";
 
+export function createInlineUuid(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 type CodingContext = z.infer<typeof codingHelpRequestSchema>;
 type CodeCapture = ReturnType<PlaygroundBridge["capture"]>;
 /** No question opens the local composer without starting a paid request. */
@@ -246,7 +262,7 @@ function InlineZyraConversationContent({ courseId, quote, codingContext, initial
     const turnQuote = request.quote ?? source.quote;
     const turn: Turn = { id: request.id, question: request.question.trim().slice(0, 4000), answer: "", sources: [],
       sourceKey: JSON.stringify(context ? { ...context, intent: undefined } : turnQuote ? { ...turnQuote, intent: undefined } : null), quote: turnQuote };
-    conversationId.current ??= crypto.randomUUID();
+    conversationId.current ??= createInlineUuid();
     void run({ turn, applyCode: intent === "generate" ? capture?.apply : undefined, body: {
       courseId: source.courseId, question: turn.question, sessionId: sessionId.current,
       requestId: request.id, inlineConversationId: conversationId.current, pathname: source.pathname, responseLanguage: source.locale,
@@ -268,7 +284,7 @@ function InlineZyraConversationContent({ courseId, quote, codingContext, initial
     return () => clearTimeout(timer);
   }, [initialRequest, controlledOpen, ask, disabled, busy, focusComposer, setOpen]);
 
-  const submit = () => { if (question.trim()) ask({ id: crypto.randomUUID(), question }); };
+  const submit = () => { if (question.trim()) ask({ id: createInlineUuid(), question }); };
 
   return <section data-inline-zyra="" aria-label={t("region")} className={cn("min-w-0 max-w-full", open && "border-l-2 border-primary/50 bg-muted/20 py-2 pl-3 pr-2 sm:pl-4 sm:pr-3")}>
     <Collapsible open={open} onOpenChange={changeOpen}>
@@ -311,12 +327,12 @@ function InlineZyraConversationContent({ courseId, quote, codingContext, initial
         {turns.length > 0 && turns.at(-1)?.sourceKey !== sourceKey ? <p role="status" className="text-body-xs text-muted-foreground">{t("sourceChanged")}</p> : null}
         {busy ? <p role="status" className="flex items-center gap-2 text-body-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden />{status || t("loading")}</p> : status ? <p role="status" className="text-body-xs text-muted-foreground">{status}</p> : null}
         {error ? <div role="alert" className="flex flex-wrap items-center gap-2 text-body-sm text-destructive"><span>{error}</span>{retry ? <Button className={buttonVariants({ variant: "outline", size: "sm" })} disabled={busy || disabled} onClick={() => run(retryDisposition === "new_request"
-          ? { ...retry, body: { ...retry.body, requestId: crypto.randomUUID() } }
+          ? { ...retry, body: { ...retry.body, requestId: createInlineUuid() } }
           : retry)}><RotateCcw className="size-3.5" aria-hidden />{t(retryDisposition === "new_request" ? "sendAgain" : retryDisposition === "same_request" ? "checkAgain" : "retry")}</Button> : null}</div> : null}
         {historyWarning ? <p role="status" className="text-body-xs text-muted-foreground">{t("historyWarning")}</p> : null}
         {quote && turns.at(-1)?.quote?.snippet !== quote.snippet ? <blockquote className="break-words border-l-2 border-border pl-2.5 text-body-sm text-muted-foreground"><MathText>{quote.snippet}</MathText></blockquote> : null}
         {!turns.length && presets.length ? <div className="flex flex-wrap gap-x-3 gap-y-0.5" role="group" aria-label={t("presets")}>
-          {presets.map(preset => <Button key={preset.id} className={buttonVariants({ variant: "ghost", size: "sm", className: "min-h-9 whitespace-normal px-0 text-primary hover:bg-transparent hover:underline" })} disabled={busy || disabled || preset.disabled} onClick={() => ask({ id: crypto.randomUUID(), question: preset.question, intent: preset.intent })}>{preset.icon}{preset.label}</Button>)}
+          {presets.map(preset => <Button key={preset.id} className={buttonVariants({ variant: "ghost", size: "sm", className: "min-h-9 whitespace-normal px-0 text-primary hover:bg-transparent hover:underline" })} disabled={busy || disabled || preset.disabled} onClick={() => ask({ id: createInlineUuid(), question: preset.question, intent: preset.intent })}>{preset.icon}{preset.label}</Button>)}
         </div> : null}
         <form onSubmit={event => { event.preventDefault(); submit(); }} className="flex min-w-0 items-end gap-2 border-t border-border/70 pt-2">
           <Textarea ref={composer} aria-label={t("question")} placeholder={t("placeholder")} rows={1} autoResize submitShortcut="enter" value={question} onValueChange={setQuestion} maxLength={4000} disabled={disabled}
