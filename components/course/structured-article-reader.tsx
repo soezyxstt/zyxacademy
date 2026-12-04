@@ -13,12 +13,16 @@ import {
   PanelRight,
   X,
   Award,
+  LineChart,
   List,
+  ListOrdered,
   Menu,
   Maximize2,
   Minimize2,
   MessageSquareText,
+  PenLine,
   Search,
+  Send,
 } from "lucide-react";
 import {
   MobileTopNavActionButton,
@@ -27,11 +31,13 @@ import {
 } from "@/components/navigation";
 import { useViewportMode } from "@/hooks/use-viewport-mode";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Button as SdkButton } from "@/components/ui-sdk/button";
 import { SearchBar } from "@/components/ui/search-bar";
 import {
   Sheet,
   SheetContent,
+  SheetDescription,
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
@@ -48,7 +54,7 @@ import { useReaderToc } from "@/hooks/use-reader-toc";
 import { isZyraSelectionAskEnabled } from "@/lib/zyra/murid";
 import { extractZyraSelection, type ZyraSelectionContext } from "@/lib/zyra/selection-serializer";
 import { ZyraSelectionToolbar } from "@/components/course/zyra-selection-toolbar";
-import { InlineZyraConversation, type InlineZyraQuote, type InlineZyraRequest } from "@/components/course/inline-zyra-conversation";
+import { InlineZyraConversation, createInlineUuid, type InlineZyraQuote, type InlineZyraRequest } from "@/components/course/inline-zyra-conversation";
 import {
   type PublicArticleReadModel,
   type PublicSectionReadModel,
@@ -292,7 +298,10 @@ function StructuredArticleReaderContent({
   // Zyra selection hooks & state
   const selectionAskEnabled = isZyraSelectionAskEnabled();
   const [inlineThreads, setInlineThreads] = useState<Record<string, { quote: InlineZyraQuote; request: InlineZyraRequest; open: boolean }>>({});
+  const [pendingScrollTarget, setPendingScrollTarget] = useState<{ blockId: string; requestId: string } | null>(null);
   const [selectionContext, setSelectionContext] = useState<ZyraSelectionContext | null>(null);
+  const [mobileAskContext, setMobileAskContext] = useState<ZyraSelectionContext | null>(null);
+  const [mobileCustomInput, setMobileCustomInput] = useState("");
   const [selectionCoords, setSelectionCoords] = useState<{
     top: number;
     left: number;
@@ -303,13 +312,35 @@ function StructuredArticleReaderContent({
   const [isMobileSelection, setIsMobileSelection] = useState(false);
   const selectionActionPressedRef = useRef(false);
 
+  const validBlockIds = useMemo(
+    () => new Set(article.sections.flatMap((section) => section.blocks.map((block) => block.id).filter(Boolean))),
+    [article.sections],
+  );
+
   useEffect(() => {
-    const media = window.matchMedia("(max-width: 767px)");
+    const media = window.matchMedia("(max-width: 767.98px), (pointer: coarse)");
     const update = () => setIsMobileSelection(media.matches);
     update();
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
+
+  useEffect(() => {
+    if (!pendingScrollTarget) return;
+    const targetId = `inline-zyra-${article.id}-${pendingScrollTarget.blockId}`;
+    let frame = requestAnimationFrame(() => {
+      const el = document.getElementById(targetId);
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        const inView = rect.top >= 64 && rect.bottom <= window.innerHeight - 24;
+        if (!inView) {
+          el.scrollIntoView({ block: "center", behavior: prefersAppReducedMotion() ? "auto" : "smooth" });
+        }
+      }
+      setPendingScrollTarget((current) => (current?.requestId === pendingScrollTarget.requestId ? null : current));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [article.id, pendingScrollTarget]);
 
   useEffect(() => {
     if (!learnerMode || !selectionAskEnabled || !isMobileSelection || isTutorOpen) return;
@@ -625,13 +656,15 @@ function StructuredArticleReaderContent({
     }
   };
 
-  const handleAskZyra = (intent: string, customQuestion?: string) => {
-    if (!learnerMode || !selectionContext) return;
-    const currentContext = selectionContext;
+  const handleAskZyra = (intent: string, customQuestion?: string, overrideContext?: ZyraSelectionContext | null) => {
+    const currentContext = overrideContext ?? selectionContext;
+    if (!learnerMode || !currentContext) return;
 
-    // Close the toolbar popover and clear selection
+    // Close the toolbar popover / mobile sheet and clear selection
     handleToolbarOpenChange(false);
-    if (!isMobileSelection) window.getSelection()?.removeAllRanges();
+    setMobileAskContext(null);
+    setMobileCustomInput("");
+    window.getSelection()?.removeAllRanges();
 
     const sectionTitle = currentContext.sectionTitle || activeSection?.title || "";
     let questionText = customQuestion?.trim();
@@ -646,6 +679,10 @@ function StructuredArticleReaderContent({
         questionText = t("articleReader.zyraPrompts.intuition");
       } else if (intent === "define") {
         questionText = t("articleReader.zyraPrompts.define");
+      } else if (intent === "simplify") {
+        questionText = t("inlineZyra.paraphrasePrompt");
+      } else if (intent === "visualize") {
+        questionText = t("inlineZyra.visualizePrompt");
       } else {
         questionText = t("inlineZyra.explainPrompt");
       }
@@ -659,14 +696,18 @@ function StructuredArticleReaderContent({
       surroundingText: currentContext.surroundingText,
       intent,
     };
-    const anchorBlockId = currentContext.blockId || activeSection?.blocks[0]?.id;
-    if (!anchorBlockId) return;
-    setInlineThreads(previous => ({ ...previous, [anchorBlockId]: {
+    const resolvedBlockId =
+      (currentContext.blockId && validBlockIds.has(currentContext.blockId) ? currentContext.blockId : undefined) ||
+      activeSection?.blocks[0]?.id ||
+      article.sections.find((section) => section.blocks.length > 0)?.blocks[0]?.id;
+    if (!resolvedBlockId) return;
+    const requestId = createInlineUuid();
+    setInlineThreads(previous => ({ ...previous, [resolvedBlockId]: {
       quote: quotedContext,
       open: true,
-      request: { id: crypto.randomUUID(), ...(questionText ? { question: questionText } : {}), quote: quotedContext },
+      request: { id: requestId, ...(questionText ? { question: questionText } : {}), quote: quotedContext },
     } }));
-    requestAnimationFrame(() => document.getElementById(`inline-zyra-${article.id}-${anchorBlockId}`)?.scrollIntoView({ block: "nearest", behavior: prefersAppReducedMotion() ? "auto" : "smooth" }));
+    setPendingScrollTarget({ blockId: resolvedBlockId, requestId });
   };
 
   // Compute live search matches
@@ -1294,14 +1335,14 @@ function StructuredArticleReaderContent({
       )}
 
       {/* Selection actions open the conversation beside the source block. */}
-      {learnerMode && selectionAskEnabled && isMobileSelection && !isTutorOpen && isSelectionToolbarOpen && selectionContext && (
+      {learnerMode && selectionAskEnabled && isMobileSelection && !isTutorOpen && isSelectionToolbarOpen && selectionContext && !mobileAskContext && (
         <div
           data-slot="zyra-mobile-selection"
-          className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 flex items-center gap-2 rounded-xl border border-border bg-card p-2 shadow-lg md:hidden"
+          className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md items-center justify-between gap-2 rounded-full border border-border bg-card/95 px-3 py-2 shadow-lg backdrop-blur-sm"
         >
-          <SdkButton
+          <button
             type="button"
-            className="min-h-11 flex-1 text-body-sm"
+            className="flex min-h-9 min-w-0 flex-1 items-center gap-2 text-left text-body-xs font-semibold text-foreground"
             onPointerDown={(event) => {
               selectionActionPressedRef.current = true;
               event.preventDefault();
@@ -1312,18 +1353,127 @@ function StructuredArticleReaderContent({
             }}
             onClick={() => {
               selectionActionPressedRef.current = false;
-              handleAskZyra("ask");
+              setMobileAskContext(selectionContext);
+              handleToolbarOpenChange(false);
             }}
           >
-            <MessageSquareText className="size-4" />
-            {t("selectionToolbar.askZyra")}
-          </SdkButton>
-          <SdkButton type="button" variant="ghost" size="icon-lg" className="size-11"
+            <MessageSquareText className="size-4 shrink-0 text-brand-primary" aria-hidden />
+            <span className="shrink-0 text-brand-primary">{t("selectionToolbar.askZyra")}</span>
+            <span className="truncate font-normal text-muted-foreground">
+              {selectionContext.cleanText}
+            </span>
+          </button>
+          <SdkButton type="button" variant="ghost" size="icon-lg" className="size-8 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
             aria-label={t("articleReader.closeAskZyra")} title={t("articleReader.close")}
             onClick={() => handleToolbarOpenChange(false)}>
-            <X className="size-4" />
+            <X className="size-3.5" aria-hidden />
           </SdkButton>
         </div>
+      )}
+      {learnerMode && selectionAskEnabled && (
+        <Sheet
+          open={Boolean(mobileAskContext)}
+          onOpenChange={(open) => {
+            if (!open) {
+              setMobileAskContext(null);
+              setMobileCustomInput("");
+            }
+          }}
+        >
+          <SheetContent
+            side="bottom"
+            closeLabel={t("articleReader.closeAskZyra")}
+            className="mx-auto w-full max-w-lg overflow-y-auto rounded-t-2xl border-border bg-card px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 text-foreground"
+          >
+            {mobileAskContext && (() => {
+              const shortSelection = mobileAskContext.wordCount <= 4 && !mobileAskContext.hasMath;
+              const mobilePresets = [
+                {
+                  intent: shortSelection ? "define" : "clarify",
+                  label: t(shortSelection ? "selectionToolbar.define" : "inlineZyra.explain"),
+                  icon: BookOpen,
+                  question: shortSelection ? undefined : t("inlineZyra.explainPrompt"),
+                },
+                {
+                  intent: "step_by_step",
+                  label: t("selectionToolbar.steps"),
+                  icon: ListOrdered,
+                  question: t("selectionToolbar.stepsPrompt"),
+                },
+                {
+                  intent: "visualize",
+                  label: t("inlineZyra.visualize"),
+                  icon: LineChart,
+                  question: t("inlineZyra.visualizePrompt"),
+                },
+                {
+                  intent: "simplify",
+                  label: t("inlineZyra.paraphrase"),
+                  icon: PenLine,
+                  question: t("inlineZyra.paraphrasePrompt"),
+                },
+              ];
+              return (
+                <div className="space-y-3" data-slot="zyra-mobile-ask-sheet">
+                  <div className="min-w-0 space-y-0.5 pr-8">
+                    <SheetTitle className="flex items-center gap-1.5 text-body-sm font-bold">
+                      <MessageSquareText className="size-4 shrink-0 text-brand-primary" aria-hidden />
+                      {t("selectionToolbar.askZyra")}
+                    </SheetTitle>
+                    <SheetDescription className="line-clamp-2 text-body-xs">
+                      {mobileAskContext.cleanText}
+                    </SheetDescription>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {mobilePresets.map((preset) => (
+                        <Button
+                          key={preset.intent}
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleAskZyra(preset.intent, preset.question, mobileAskContext)}
+                          className="h-8 gap-1.5 px-2.5 text-body-xs"
+                        >
+                          <preset.icon className="size-3.5 text-brand-primary" aria-hidden />
+                          <span>{preset.label}</span>
+                        </Button>
+                      ))}
+                    </div>
+
+                    <form
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const trimmed = mobileCustomInput.trim();
+                        if (!trimmed) return;
+                        handleAskZyra("ask", trimmed, mobileAskContext);
+                      }}
+                      className="flex items-center gap-1.5"
+                    >
+                      <Input
+                        value={mobileCustomInput}
+                        onChange={(event) => setMobileCustomInput(event.target.value)}
+                        placeholder={t("inlineZyra.placeholder")}
+                        className="h-9 bg-background text-body-sm"
+                        aria-label={t("inlineZyra.question")}
+                      />
+                      <Button
+                        type="submit"
+                        size="icon"
+                        disabled={!mobileCustomInput.trim()}
+                        aria-label={t("inlineZyra.send")}
+                        className="size-9 shrink-0"
+                      >
+                        <Send className="size-3.5" aria-hidden />
+                      </Button>
+                    </form>
+                  </div>
+                </div>
+              );
+            })()}
+          </SheetContent>
+        </Sheet>
       )}
       {learnerMode && selectionAskEnabled && !isMobileSelection && selectionCoords && selectionContext && (
         <ZyraSelectionToolbar

@@ -52,6 +52,13 @@ export const CanvasControlSchema = z.object({
 });
 export type CanvasControl = z.infer<typeof CanvasControlSchema>;
 
+export const CanvasAnimationSchema = z.object({
+  variableId: IdentifierSchema,
+  durationSeconds: z.number().finite().min(1).max(30).default(6),
+  loop: z.boolean().default(true),
+}).strict();
+export type CanvasAnimation = z.infer<typeof CanvasAnimationSchema>;
+
 export const CanvasFallbackSchema = z.object({
   summary: z.string().trim().min(5).max(1000),
   translations: englishVisualPresentationSchema("summary"),
@@ -71,6 +78,7 @@ const CanvasBaseSchema = z.object({
   purpose: z.string().trim().min(5).max(500),
   variables: z.array(CanvasVariableSchema).max(12).default([]),
   controls: z.array(CanvasControlSchema).max(8).default([]),
+  animation: CanvasAnimationSchema.optional(),
   claimRefs: z.array(z.string().trim().min(1).max(160)).max(12).default([]),
   altText: z.string().trim().min(5).max(500),
   translations: englishVisualPresentationSchema("title", "purpose", "altText"),
