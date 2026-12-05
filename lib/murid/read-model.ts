@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, count, eq, inArray, or } from "drizzle-orm";
 import { db } from "@/db";
 import {
   artikel,
@@ -7,13 +7,14 @@ import {
   enrollments,
   ide,
   mataKuliah,
+  pemahamanIde,
   pendaftaranMurid,
   pkaRegistrations,
   pkaStageProgress,
   soal,
   studentQuizAttempts,
 } from "@/db/schema";
-import { getIdeaMasteryWithFallback, resolveIdeaMasteryRecord, type IdeaMasteryRead } from "@/lib/pemahaman/compatibility";
+import { resolveIdeaMasteryRecord, type IdeaMasteryRead } from "@/lib/pemahaman/compatibility";
 import { stableChecksum } from "@/lib/migrasi/pemetaan-legacy";
 
 export interface MuridIdeaRead {
@@ -150,7 +151,7 @@ async function readCourse(studentId: string, course: { id: string; canonicalId: 
     };
   }
 
-  const [ideaRows, articleRows, diktatRows, questionRows] = await Promise.all([
+  const [ideaRows, articleRows, diktatCountRows, questionCountRows] = await Promise.all([
     db.select({
       id: ide.id,
       code: ide.code,
@@ -159,19 +160,36 @@ async function readCourse(studentId: string, course: { id: string; canonicalId: 
       status: ide.status,
     }).from(ide).where(and(eq(ide.mataKuliahId, course.canonicalId), eq(ide.status, "published"))).orderBy(asc(ide.code), asc(ide.id)),
     db.select({ id: artikel.id, slug: artikel.slug, title: artikel.title, version: artikel.version }).from(artikel).where(and(eq(artikel.mataKuliahId, course.canonicalId), eq(artikel.status, "published"))).orderBy(asc(artikel.slug)),
-    db.select({ id: diktatMateri.id }).from(diktatMateri).where(and(eq(diktatMateri.mataKuliahId, course.canonicalId), eq(diktatMateri.status, "published"))),
-    db.select({ id: soal.id }).from(soal).where(and(
+    db.select({ value: count() }).from(diktatMateri).where(and(eq(diktatMateri.mataKuliahId, course.canonicalId), eq(diktatMateri.status, "published"))),
+    db.select({ value: count() }).from(soal).where(and(
       eq(soal.mataKuliahId, course.canonicalId),
       eq(soal.status, "published"),
       or(eq(soal.origin, "zyx_original"), eq(soal.origin, "itb_example"), eq(soal.quizEligible, true)),
     )),
   ]);
 
-  const ideas = await Promise.all(ideaRows.map(async (row) => ({
+  const masteryByIdeaId = new Map<string, IdeaMasteryRead>();
+  if (ideaRows.length > 0) {
+    const masteryRows = await db.select({
+      ideId: pemahamanIde.ideId,
+      skor: pemahamanIde.skor,
+      keyakinan: pemahamanIde.keyakinan,
+      evidenceCount: pemahamanIde.evidenceCount,
+      inputWatermark: pemahamanIde.inputWatermark,
+      algorithmVersion: pemahamanIde.algorithmVersion,
+    }).from(pemahamanIde).where(and(eq(pemahamanIde.penggunaId, studentId), inArray(pemahamanIde.ideId, ideaRows.map((row) => row.id))));
+    for (const row of masteryRows) {
+      if (!masteryByIdeaId.has(row.ideId)) {
+        masteryByIdeaId.set(row.ideId, resolveIdeaMasteryRecord({ idea: row, baseline: null }));
+      }
+    }
+  }
+
+  const ideas = ideaRows.map((row) => ({
     ...row,
     status: "published" as const,
-    mastery: await getIdeaMasteryWithFallback(studentId, row.id),
-  })));
+    mastery: masteryByIdeaId.get(row.id) ?? resolveIdeaMasteryRecord({ idea: null, baseline: null }),
+  }));
 
   return {
     id: course.id,
@@ -181,14 +199,14 @@ async function readCourse(studentId: string, course: { id: string; canonicalId: 
     ideas,
     products: {
       articles: articleRows,
-      diktatCount: diktatRows.length,
-      publishedQuestionCount: questionRows.length,
+      diktatCount: Number(diktatCountRows[0]?.value ?? 0),
+      publishedQuestionCount: Number(questionCountRows[0]?.value ?? 0),
     },
   };
 }
 
 export async function getMuridDashboardReadModel(studentId: string): Promise<MuridDashboardReadModel> {
-  const [canonicalEnrollments, legacyEnrollments, canonicalCourses] = await Promise.all([
+  const [canonicalEnrollments, legacyEnrollments] = await Promise.all([
     db.select({ id: pendaftaranMurid.id, courseId: pendaftaranMurid.mataKuliahId, enrolledAt: pendaftaranMurid.startAt, title: mataKuliah.title })
       .from(pendaftaranMurid)
       .innerJoin(mataKuliah, eq(pendaftaranMurid.mataKuliahId, mataKuliah.id))
@@ -197,8 +215,11 @@ export async function getMuridDashboardReadModel(studentId: string): Promise<Mur
       .from(enrollments)
       .innerJoin(courses, eq(enrollments.courseId, courses.id))
       .where(eq(enrollments.userId, studentId)),
-    db.select({ id: mataKuliah.id, legacyCourseId: mataKuliah.legacyCourseId }).from(mataKuliah),
   ]);
+  const legacyCourseIds = [...new Set(legacyEnrollments.map((row) => row.courseId))];
+  const canonicalCourses = legacyCourseIds.length > 0
+    ? await db.select({ id: mataKuliah.id, legacyCourseId: mataKuliah.legacyCourseId }).from(mataKuliah).where(inArray(mataKuliah.legacyCourseId, legacyCourseIds))
+    : [];
   const canonicalByLegacy = new Map(canonicalCourses.filter((course) => course.legacyCourseId).map((course) => [course.legacyCourseId!, course.id]));
   const coursesById = new Map<string, { id: string; canonicalId: string | null; title: string; enrolledAt: Date | null }>();
   for (const row of canonicalEnrollments) {
