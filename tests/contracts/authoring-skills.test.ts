@@ -219,16 +219,14 @@ describe("authoring skills distribution", () => {
     const visual = resources.get("skill://zyx-authoring/all/visual-teknik-stg/SKILL.md")!.text!;
     const revisions = resources.get("skill://zyx-authoring/all/zyx-content-revisions-stg/SKILL.md")!.text!;
     const idea = resources.get("skill://zyx-authoring/all/zyx-idea-bundle-mcp-stg/SKILL.md")!.text!;
-    expect(idea).toContain("Source Pack bersama dapat dipakai");
-    for (const required of ["upgrade_article_v5", "Muat ulang `tools/list`", 'purpose: "logic"', "sectionDecisions", 'purpose: "pdf"', "receipt PDF terpisah"]) expect(revisions).toContain(required);
-    expect(revisions.match(/[^.]*expectedReviewVersion[^.]*\./g)).toEqual([expect.stringContaining("hanya berlaku untuk Pembahasan V5 mandiri")]);
+    expect(idea).toContain("BUNDLE_AUTHORING_DISABLED");
+    expect(idea).toContain("idea.upsert");
+    for (const required of ["article.patch_block", "diktat.patch", "flashcard.upsert_card", "solution.patch_item", "content.migrate_bundle_draft"]) expect(revisions).toContain(required);
     const release = JSON.parse(readFileSync(resolve(candidateSource, "release.json"), "utf8"));
-    for (const required of ["productDraftInput", "authoring.create_product_draft", "authoring:preview", "workflow.get_contract", "productBundle.verification.execution", release.version]) expect(product).toContain(required);
+    for (const required of ["article.get_outline", "article.patch_block", "diktat.patch", "flashcard.upsert_card", "solution.patch_item", "workflow.get_playbook", release.version]) expect(product).toContain(required);
     expect(product).toContain('skill: "zyx-product-bundle-mcp"');
     expect(product).toContain("../visual-teknik-stg/SKILL.md");
-    expect(product.match(/^## Ringkasan UTS\/UAS lintas bab$/gm)).toHaveLength(1);
-    expect(revisions).toContain("../zyx-product-bundle-mcp-stg/SKILL.md#diktat-v4-untuk-review-cepat");
-    expect(product).toContain("## Diktat V4 untuk review cepat");
+    expect(revisions).toContain("../zyx-product-bundle-mcp-stg/SKILL.md");
     const router = loadSkillCatalog(candidateRoot, "chatgpt").resources.get("skill://zyx-authoring/chatgpt/zyx-authoring-stg/SKILL.md")!.text!;
     expect(router).toContain("3D-by-default");
     expect(router).toContain("references/visual-teknik-stg/SKILL.md");
@@ -236,20 +234,20 @@ describe("authoring skills distribution", () => {
     const [modular, bank] = ["zyx-modular-assessment-mcp-stg", "zyx-question-authoring-mcp-stg"]
       .map(name => resources.get(`skill://zyx-authoring/all/${name}/SKILL.md`)!.text!);
     expect(product).toContain("translations.en");
-    expect(revisions).toContain("parts[prediksi-gradien].translations");
+    expect(revisions).toContain("replaceText");
     expect(modular).toContain("titleEn");
     expect(bank).toContain("english: { prompt, options, explanation }");
 
     const productPlaybook = buildPlaybookResponse({ skill: "zyx-product-bundle-mcp" }).instructionsMarkdown;
-    for (const required of ["product-bundle.v5", "guided_investigation", "view2d", "math_unit", "visual_ref"]) expect(productPlaybook).toContain(required);
-    for (const guidance of [product, productPlaybook]) {
+    for (const required of ["article.patch_block", "diktat.patch", "product-bundle.v5", "guided_investigation", "view2d", "math_unit", "visual_ref"]) expect(productPlaybook).toContain(required);
+    for (const guidance of [productPlaybook]) {
       for (const label of [
         "Pilih metode dan cek hasil", "Choose a method and check results",
         "Cek cepat jawaban", "Quick answer check",
       ]) expect(guidance).toContain(label);
       expect(guidance).not.toMatch(/Cek sebelum mengumpulkan|before submitting/i);
     }
-    for (const guidance of [product, visual, productPlaybook]) {
+    for (const guidance of [visual, productPlaybook]) {
       for (const required of [
         "`interactive_scene`", "`geometry_2d`", "`scene_3d.view2d`", "centroid",
         "((x1+x2+x3)/3, (y1+y2+y3)/3)",

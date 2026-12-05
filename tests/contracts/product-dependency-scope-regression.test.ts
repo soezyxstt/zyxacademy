@@ -159,20 +159,19 @@ test("Idea and Product submit and restage bind both token and run bootstrap to t
     const runToken = issueMcpRunToken({ workflow: "idea_product", courseId: "legacy-main", chapterId: "chapter" });
     const boundRunToken = issueMcpRunToken({ workflow: "idea_product", courseId: "legacy-main", chapterId: "chapter", bootstrap });
     const common = { filename: "invalid.zip", bundleBase64: Buffer.from(zipSync({ "manifest.json": new TextEncoder().encode("{}") }, { level: 0 })).toString("base64") };
-    for (const action of ["submit", "restage"] as const) {
-      const extra = action === "restage" ? { importId: "import", expectedRevision: a } : {};
+    const submitName = `authoring.submit_${stage}_bundle`;
+    expect((await invoke(submitName, { ...common, runToken, bootstrapToken: token })).error).toBe("BUNDLE_AUTHORING_DISABLED");
+    for (const action of ["restage"] as const) {
+      const extra = { importId: "import", expectedRevision: a };
       const name = `authoring.${action}_${stage}_bundle`;
       expect((await invoke(name, { ...common, ...extra, runToken, bootstrapToken: token })).error).toBe("AUTHORING_MCP_BOOTSTRAP_SESSION_MISMATCH");
       expect((await invoke(name, { ...common, ...extra, runToken: boundRunToken })).error).toBe("AUTHORING_MCP_BOOTSTRAP_SESSION_MISMATCH");
       const validToken = issueMcpBootstrapToken({ actorId: "admin", sessionId: "current-session", stage, clientCapabilities: capabilities });
       expect((await invoke(name, { ...common, ...extra, runToken: boundRunToken, bootstrapToken: validToken })).error).toBe("AUTHORING_MCP_BOOTSTRAP_SESSION_MISMATCH");
       const authorized = await invoke(name, { ...common, ...extra, runToken, bootstrapToken: validToken });
-      if (action === "restage") {
-        expect(authorized.error).toBe("AUTHORING_MCP_LEGACY_RUN_RESTART_REQUIRED");
-        const currentRun = issueBoundMcpRunToken({ workflow: "idea_product", courseId: "legacy-main", chapterId: "chapter" }, validToken);
-        expect((await invoke(name, { ...common, ...extra, runToken: currentRun, bootstrapToken: validToken })).error).toBe(stage === "idea" ? "IDEA_BUNDLE_NOT_FOUND" : "PRODUCT_BUNDLE_NOT_FOUND");
-      }
-      else expect(authorized).toMatchObject({ ok: false, valid: false, staged: false });
+      expect(authorized.error).toBe("AUTHORING_MCP_LEGACY_RUN_RESTART_REQUIRED");
+      const currentRun = issueBoundMcpRunToken({ workflow: "idea_product", courseId: "legacy-main", chapterId: "chapter" }, validToken);
+      expect((await invoke(name, { ...common, ...extra, runToken: currentRun, bootstrapToken: validToken })).error).toBe(stage === "idea" ? "IDEA_BUNDLE_NOT_FOUND" : "PRODUCT_BUNDLE_NOT_FOUND");
     }
   }
 });

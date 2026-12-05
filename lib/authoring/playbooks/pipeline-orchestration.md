@@ -1,5 +1,17 @@
 # Zyx Authoring Pipeline: End-to-End Orchestration Playbook
 
+## 0. Direct Entity Authoring (Active Default)
+
+Bundle-based creation (`authoring.create_idea_draft`, `authoring.submit_idea_bundle`, `authoring.create_product_draft`, `authoring.submit_product_bundle`) is disabled (`BUNDLE_AUTHORING_DISABLED`). Use direct entity MCP tools instead:
+- **Idea**: `idea.list`, `idea.get`, `idea.upsert`, `idea.upsert_section`, `idea.upsert_relation`, `idea.set_status`
+- **Article**: `article.list`, `article.get_outline`, `article.get_block`, `article.upsert`, `article.upsert_section`, `article.patch_block`, `article.set_status`
+- **Diktat**: `diktat.list`, `diktat.get`, `diktat.upsert`, `diktat.patch`, `diktat.set_status`
+- **Flashcard**: `flashcard.list_sets`, `flashcard.get_set`, `flashcard.upsert_set`, `flashcard.upsert_card`, `flashcard.set_status`
+- **Solution Collection**: `solution.list`, `solution.get`, `solution.upsert`, `solution.patch_item`, `solution.set_status`
+- **Migration**: `content.migration_status`, `content.migrate_bundle_draft`
+
+Small edits on already-published entities go live immediately with an audit snapshot in `audit_mutasi` when `authoring:publish` is granted. The legacy bundle checkpoint sequence below is retained for historical reference only.
+
 ## 1. Scope and Purpose
 
 Use this playbook when orchestrating the complete Zyx authoring pipeline from raw course documents to a validated Source Pack, a staged Idea Bundle V3, and a validated or staged Product Bundle with Artikel V5 and Diktat V4, or a standalone solution collection V5, or when resuming the pipeline from an existing checkpoint.
