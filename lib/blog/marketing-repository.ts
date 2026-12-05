@@ -55,7 +55,7 @@ export async function readMarketingBlogList(category: BlogCategory | null, page:
 
 export const readPublishedBlogArticle = cache(async (slug: string, locale: Locale = "id") => {
   const row = await relational(db).query.blogArticles.findFirst({
-  columns: { ...cardColumns, content: true },
+  columns: { ...cardColumns, content: true, updatedAt: true, tags: true },
   where: and(eq(blogArticles.slug, slug), eq(blogArticles.status, "published")),
   with: { author: { columns: { name: true } } },
   });
@@ -64,7 +64,7 @@ export const readPublishedBlogArticle = cache(async (slug: string, locale: Local
 
 export const readStaffBlogArticle = cache(async (slug: string, locale: Locale = "id") => {
   const row = await relational(db).query.blogArticles.findFirst({
-  columns: { ...cardColumns, content: true },
+  columns: { ...cardColumns, content: true, updatedAt: true, tags: true },
   where: eq(blogArticles.slug, slug),
   with: { author: { columns: { name: true } } },
   });

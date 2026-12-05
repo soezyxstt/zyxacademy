@@ -86,7 +86,7 @@ describe("public demo course contract", () => {
     const plans = source("lib/plan-tiers.ts");
     expect(plans).toContain("Bab pertama di setiap mata kuliah");
     expect(plans).toContain("Diktat dapat dibaca, tanpa unduhan");
-    expect(plans).toContain("1 pertanyaan Zyra per hari");
+    expect(plans).toContain("5 pertanyaan Zyra per hari");
     expect(source("components/landing/landing-faq.tsx")).toContain('"faq.preview"');
     expect(JSON.parse(source("messages/id/marketing.json")).faq.preview.question).toBe("Bisa melihat fitur sebelum membuat akun?");
   });

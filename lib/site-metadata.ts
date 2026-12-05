@@ -7,12 +7,14 @@ export async function createLocalizedMetadata({
   path,
   titleKey,
   descriptionKey,
+  keywords,
   noIndex = false,
   type = "website",
 }: {
   path: string;
   titleKey: string;
   descriptionKey: string;
+  keywords?: string[];
   noIndex?: boolean;
   type?: "website" | "article";
 }): Promise<Metadata> {
@@ -21,6 +23,7 @@ export async function createLocalizedMetadata({
   return createMetadata({
     title: t(titleKey),
     description: t(descriptionKey),
+    keywords,
     path,
     locale,
     translated: true,
