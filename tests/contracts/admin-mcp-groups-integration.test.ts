@@ -23,7 +23,7 @@ test("token creation is idempotent, prefix is exact, audit receipt does not cont
   const input = { ...definition, capacity: 1, requestKey: "one-token-create" };
   const created = await commit("tokens.create", input); expect(created.ok).toBe(true); token = created.data;
   expect(token.token).toBeUndefined(); expect((await commit("tokens.create", input)).data.id).toBe(token.id);
-  const revealed = await call("tokens.reveal", { id: token.id }); expect(revealed.data.token).toMatch(/^Zyx-[0-9A-F]{8}-1-1$/);
+  const revealed = await call("tokens.reveal", { id: token.id }); expect(revealed.data.token).toMatch(/^Zyx-[0-9A-F]{32}-1-1$/);
   expect(JSON.stringify(await database.select().from(schema.auditMutasi))).not.toContain(revealed.data.token);
 });
 test("membership creates enrollment and enforces the token's capacity transactionally", async () => {
