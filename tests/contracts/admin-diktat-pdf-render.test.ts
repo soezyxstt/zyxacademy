@@ -29,6 +29,12 @@ beforeAll(async () => {
     create table impor_bundle (id text primary key, bundle_type text, version bigint);
     create table item_impor_bundle (id text primary key, impor_bundle_id text, entity_type text,
       entity_id text, entity_version bigint, status text);
+    create table pengguna (id text primary key, status text not null default 'active');
+    create table peran (id text primary key, code text not null);
+    create table pengguna_peran (id text primary key, pengguna_id text, peran_id text);
+    insert into peran values ('peran-admin', 'admin');
+    insert into pengguna values ('fixture-admin', 'active');
+    insert into pengguna_peran values ('fixture-membership', 'fixture-admin', 'peran-admin');
     insert into mata_kuliah values ('course', 'COURSE');
     insert into diktat_materi values
       ('canonical:v2', 'Canonical', 'Text', 2, 'hash-1', 'course', 'published', 'signed.pdf', now()),

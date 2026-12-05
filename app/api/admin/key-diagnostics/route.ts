@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { hasPeran } from "@/lib/auth/authorization";
 import { headers } from "next/headers";
 import { compatibleDiagnostics } from "@/lib/ai/provider/compatible-text";
 import { geminiKeyPool } from "@/lib/gemini-keys";
@@ -11,7 +12,7 @@ import { startOfDayUtc } from "@/lib/date-utils";
 
 export async function GET() {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session?.user || session.user.role !== "admin") {
+  if (!session?.user || !(await hasPeran(session.user.id, "admin"))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

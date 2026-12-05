@@ -166,7 +166,7 @@ describe("CP5: Retirement of browser manual authoring and clean global navigatio
 
       for (const apiPath of apis) {
         const apiContent = source(apiPath);
-        expect(apiContent).toContain("session.user.role !== \"admin\"");
+        expect(apiContent).toContain("hasPeran(session.user.id, \"admin\")");
         expect(apiContent).toContain("{ status: 410 }");
         expect(apiContent).toContain("BROWSER_MANUAL_AUTHORING_RETIRED");
         expect(apiContent).toContain("/admin/courses");
