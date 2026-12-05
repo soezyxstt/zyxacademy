@@ -1,7 +1,7 @@
 import { SectionContainer } from "@/components/layout/section-container";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { LandingVisible } from "@/components/landing/landing-visible";
-import { MasteryPathDemo } from "@/components/landing/demo/mastery-path-demo";
+import { MasteryPathDemoLazy } from "@/components/landing/landing-demo-path-client";
 import { getTranslations } from "@/lib/i18n/server";
 
 export async function LandingDemoPath() {
@@ -21,7 +21,7 @@ export async function LandingDemoPath() {
  </div>
 
  <LandingVisible className="mt-12">
- <MasteryPathDemo />
+ <MasteryPathDemoLazy />
  </LandingVisible>
  </SectionContainer>
  );

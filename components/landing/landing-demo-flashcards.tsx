@@ -5,7 +5,8 @@ import { SectionContainer } from "@/components/layout/section-container";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { DemoFrame } from "@/components/landing/demo/demo-frame";
 import { LandingVisible } from "@/components/landing/landing-visible";
-import { FlashcardDemo, type FlashcardDemoCard } from "@/components/landing/demo/flashcard-demo";
+import type { FlashcardDemoCard } from "@/components/landing/demo/flashcard-demo";
+import { FlashcardDemoLazy } from "@/components/landing/landing-demo-flashcards-client";
 import { getTranslations } from "@/lib/i18n/server";
 
 async function StreakStrip() {
@@ -80,7 +81,7 @@ export async function LandingDemoFlashcards() {
  <LandingVisible className="min-w-0">
  <div className="landing-rise">
   <DemoFrame title={t("home.flashcardsFrameTitle")}>
- <FlashcardDemo cards={cards} />
+ <FlashcardDemoLazy cards={cards} />
  <StreakStrip />
  </DemoFrame>
  </div>

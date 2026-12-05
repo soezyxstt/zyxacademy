@@ -4,7 +4,8 @@ import { MathText } from "@/components/course/math-text";
 import { SectionContainer } from "@/components/layout/section-container";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { LandingVisible } from "@/components/landing/landing-visible";
-import { TutorChatDemo, type TutorChatMessage } from "@/components/landing/demo/tutor-chat-demo";
+import type { TutorChatMessage } from "@/components/landing/demo/tutor-chat-demo";
+import { TutorChatDemoLazy } from "@/components/landing/landing-demo-tutor-client";
 import { getTranslations } from "@/lib/i18n/server";
 
 function SourceTag({ icon, children }: { icon: ReactNode; children: ReactNode }) {
@@ -39,7 +40,7 @@ export async function LandingDemoTutor() {
  <div className="grid items-center gap-section-sm lg:grid-cols-2 lg:gap-marketing-section">
  <LandingVisible className="order-2 lg:order-1">
  <div className="landing-rise">
- <TutorChatDemo messages={messages} />
+ <TutorChatDemoLazy messages={messages} />
  </div>
  </LandingVisible>
 

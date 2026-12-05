@@ -3,7 +3,8 @@ import { MathText } from "@/components/course/math-text";
 import { SectionContainer } from "@/components/layout/section-container";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { LandingVisible } from "@/components/landing/landing-visible";
-import { QuizDemo, type QuizDemoOption } from "@/components/landing/demo/quiz-demo";
+import type { QuizDemoOption } from "@/components/landing/demo/quiz-demo";
+import { QuizDemoLazy } from "@/components/landing/landing-demo-quiz-client";
 import { landingQuizOptions } from "@/lib/marketing-learning-previews";
 import { getTranslations } from "@/lib/i18n/server";
 
@@ -82,7 +83,7 @@ export async function LandingDemoQuiz() {
  <LandingVisible className="relative min-w-0">
  <div className="bg-landing-dots pointer-events-none absolute -inset-6 -z-10 rounded-3xl opacity-70" aria-hidden />
  <div className="landing-rise">
- <QuizDemo
+ <QuizDemoLazy
  prompt={<MathText>{t("home.quizDemoPrompt")}</MathText>}
  options={options}
  correctPanel={<CorrectPanel />}
