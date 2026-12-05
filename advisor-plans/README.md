@@ -34,7 +34,7 @@ DB index validation (schema-derived only).
 | 010 | Quiz submission durable outbox (CORR-03) | P1 | M | — | IN PROGRESS |
 | 011 | Storage key safety on all R2 operations (CORR-05) | P2 | S | — | IN PROGRESS |
 | 012 | Murid read model batching (PERF-03) | P2 | S | — | IN PROGRESS |
-| 013 | Quiz attempts list batch access (PERF-06) | P2 | S | — | IN PROGRESS |
+| 013 | Quiz attempts list batch access (PERF-06) | P2 | S | — | DONE |
 | 014 | Single FEATURE_LIVE definition (5-04) | P3 | S | — | DONE |
 | 015 | UTC date sites via date-utils (5-06) | P3 | S | — | DONE |
 | 016 | README, env templates, docs registry truth (DOC-01/DX-05/DOC-02) | P3 | S | — | DONE |
