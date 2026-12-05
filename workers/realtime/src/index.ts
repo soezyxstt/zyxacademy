@@ -4,7 +4,7 @@ export { LiveQuizRoom };
 
 interface Env {
   LIVE_QUIZ_ROOM: DurableObjectNamespace;
-  LIVE_HMAC_SECRET: string;
+  LIVE_HMAC_SECRET: string | undefined;
   NEXT_APP_URL: string;
 }
 

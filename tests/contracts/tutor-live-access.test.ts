@@ -131,7 +131,7 @@ const { POST: callbackLiveSession } = await import("@/app/api/live/callback/rout
 import { buildLiveQuizLearningEventId } from "@/lib/live-quiz-learning-event";
 import { recordLearningEvents } from "@/lib/learning-events";
 
-const { LiveQuizRoom, verifyHmacToken } = await import("@/workers/realtime/src/room");
+const { LiveQuizRoom, verifyHmacToken, isLiveAuthorized } = await import("@/workers/realtime/src/room");
 
 // Seeds a legacy courses row plus its active canonical mata_kuliah mapping,
 // mirroring production data for the legacy course foreign keys.
@@ -1965,6 +1965,109 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     expect(inngestSentEvents.length).toBe(1);
   });
 
+  it("fails closed on callback when the live secret is missing and when FEATURE_LIVE is off", async () => {
+    const makeReq = (authorization?: string) =>
+      new NextRequest("http://localhost/api/live/callback", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(authorization !== undefined ? { Authorization: authorization } : {}),
+        },
+        body: JSON.stringify({ sessionId: "sess-secret-missing", courseId: "crs-x", leaderboard: [] }),
+      });
+
+    (env as any).LIVE_HMAC_SECRET = undefined;
+    expect((await callbackLiveSession(makeReq("Bearer undefined"))).status).toBe(503);
+    expect((await callbackLiveSession(makeReq("Bearer "))).status).toBe(503);
+    expect((await callbackLiveSession(makeReq("Bearer anything"))).status).toBe(503);
+
+    (env as any).LIVE_HMAC_SECRET = "";
+    expect((await callbackLiveSession(makeReq("Bearer "))).status).toBe(503);
+    expect((await callbackLiveSession(makeReq("Bearer undefined"))).status).toBe(503);
+
+    (env as any).LIVE_HMAC_SECRET = "test-secret-key-1234567890123456";
+    expect((await callbackLiveSession(makeReq("Bearer wrong-secret"))).status).toBe(401);
+    expect((await callbackLiveSession(makeReq(undefined))).status).toBe(401);
+    // Correct secret passes auth and reaches session lookup (404 for unknown session).
+    expect((await callbackLiveSession(makeReq("Bearer test-secret-key-1234567890123456"))).status).toBe(404);
+
+    (env as any).FEATURE_LIVE = "0";
+    const disabledRes = await callbackLiveSession(makeReq("Bearer test-secret-key-1234567890123456"));
+    expect(disabledRes.status).toBe(404);
+    expect((await disabledRes.json()).error).toBe("Disabled");
+  });
+
+  it("fails closed on control when the live secret is missing without calling the realtime worker", async () => {
+    const now = new Date();
+    await testDb.insert(schema.user).values({
+      id: "usr-tutor-ctlsec",
+      name: "Tutor Control Secret",
+      email: "tutorctlsec@zyx.test",
+      role: "teacher",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await testDb.insert(schema.pengguna).values({
+      id: "usr-tutor-ctlsec",
+      status: "active",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await testDb.insert(schema.penggunaPeran).values({
+      id: "pp-ctlsec",
+      penggunaId: "usr-tutor-ctlsec",
+      peranId: "peran-tutor",
+      source: "seed",
+      createdAt: now,
+    });
+    await seedCoursePair("mk-ctlsec", "crs-ctlsec", {
+      code: "MC-CTLSEC",
+      title: "Control Secret Course",
+    });
+    await testDb.insert(schema.penugasanTutor).values({
+      id: "pt-ctlsec",
+      penggunaId: "usr-tutor-ctlsec",
+      mataKuliahId: "mk-ctlsec",
+      status: "active",
+      assignmentScope: "course",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await testDb.insert(schema.liveQuizSessions).values({
+      id: "sess-ctlsec-1",
+      courseId: "crs-ctlsec",
+      tutorId: "usr-tutor-ctlsec",
+      code: "CTLSEC",
+      state: "lobby",
+      questionsSnapshot: "[]",
+      participantCount: 0,
+    });
+
+    mockSession = { user: { id: "usr-tutor-ctlsec", name: "Tutor Control Secret", role: "teacher" } };
+
+    let workerFetchCount = 0;
+    globalThis.fetch = mock(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/room/")) workerFetchCount++;
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }) as any;
+
+    (env as any).LIVE_HMAC_SECRET = undefined;
+    const res = await controlLiveSession(
+      new NextRequest("http://localhost/api/live/sess-ctlsec-1/control", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "start" }),
+      }),
+      { params: Promise.resolve({ sessionId: "sess-ctlsec-1" }) },
+    );
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toBe("Server not configured for live quiz");
+    expect(workerFetchCount).toBe(0);
+
+    const audits = await testDb.select().from(schema.auditMutasi);
+    expect(audits.some((a: any) => a.reason === "LIVE_HMAC_SECRET_NOT_CONFIGURED" && a.outcome === "failed")).toBe(true);
+  });
+
   it("authenticates /init with HMAC and compensates orphan Durable Object if database insert fails", async () => {
     const now = new Date();
 
@@ -2155,11 +2258,33 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     );
 
     const responses = await Promise.all(requests.map((r) => callbackLiveSession(r)));
+    let deliveredCount = 0;
     for (const res of responses) {
-      expect(res.status).toBe(200);
+      // The claim winner (and any caller arriving after delivery) answers 200; callers that
+      // arrive while the winner holds the lease answer retryable 503 instead of silent success.
+      expect([200, 503]).toContain(res.status);
       const json = await res.json();
-      expect(json.ok).toBe(true);
+      if (res.status === 200) {
+        deliveredCount++;
+        expect(json.ok).toBe(true);
+      } else {
+        expect(json.error).toBe("Delivery already in progress");
+      }
     }
+    expect(deliveredCount).toBeGreaterThan(0);
+
+    // A retry after delivery converges on the idempotent 200.
+    const retryReq = new NextRequest("http://localhost/api/live/callback", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${(env as any).LIVE_HMAC_SECRET}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const retryRes = await callbackLiveSession(retryReq);
+    expect(retryRes.status).toBe(200);
+    expect((await retryRes.json()).ok).toBe(true);
 
     // Results in DB must be exactly 2 (one per student), no duplicates
     const results = await testDb
@@ -2433,9 +2558,12 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     });
 
     const res2 = await callbackLiveSession(req2);
-    expect(res2.status).toBe(200);
+    // Handler 2 must be told to retry, not silently thanked: if Handler 1 dies while holding
+    // the lease, a 200 here would stop the Durable Object retrying before the lease expires.
+    expect(res2.status).toBe(503);
     const json2 = await res2.json();
-    expect(json2.ok).toBe(true);
+    expect(json2.ok).toBeUndefined();
+    expect(json2.error).toBe("Delivery already in progress");
 
     // Handler 2 must NOT have triggered any dispatch
     expect(sendDispatchCount).toBe(1);
@@ -2524,6 +2652,193 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
 
     // Restore original mock
     (inngestModule.inngest as any).send = originalSend;
+  });
+
+  it("answers retryable while another handler holds the lease and recovers by takeover after expiry", async () => {
+    const now = new Date();
+    await testDb.insert(schema.user).values([
+      {
+        id: "usr-tutor-held",
+        name: "Tutor Held",
+        email: "tutorheld@zyx.test",
+        role: "teacher",
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: "usr-student-held-1",
+        name: "Student Held 1",
+        email: "studentheld1@zyx.test",
+        role: "student",
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+    await seedCoursePair("mk-held-can", "crs-held-leg", {
+      code: "MK-HELD",
+      title: "Held Lease Course",
+    });
+
+    // A handler that claimed the lease moments ago but never dispatched (for example it died).
+    await testDb.insert(schema.liveQuizSessions).values({
+      id: "sess-held-1",
+      courseId: "crs-held-leg",
+      tutorId: "usr-tutor-held",
+      code: "HLD001",
+      state: "ended",
+      questionsSnapshot: [{ prompt: "Q1", options: ["A", "B"], correctIndex: 0 }],
+      participantCount: 1,
+      deliveryStatus: "processing",
+      deliveryClaimedAt: new Date(Date.now() - 5_000),
+      deliveryClaimToken: "other-handler-token",
+    });
+
+    const payload = {
+      sessionId: "sess-held-1",
+      courseId: "crs-held-leg",
+      leaderboard: [{ userId: "usr-student-held-1", name: "Student Held 1", score: 1000, rank: 1 }],
+      answersByQuestion: {
+        0: { "usr-student-held-1": { choice: 0, receivedTs: Date.now() } },
+      },
+      questions: [{ prompt: "Q1", options: ["A", "B"], correctIndex: 0 }],
+    };
+    const makeReq = () =>
+      new NextRequest("http://localhost/api/live/callback", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${(env as any).LIVE_HMAC_SECRET}`,
+        },
+        body: JSON.stringify(payload),
+      });
+
+    const heldRes = await callbackLiveSession(makeReq());
+    expect(heldRes.status).toBe(503);
+    expect((await heldRes.json()).error).toBe("Delivery already in progress");
+    expect(recordedEventsList.length).toBe(0);
+    expect(inngestSentEvents.length).toBe(0);
+
+    const [sessHeld] = await testDb
+      .select()
+      .from(schema.liveQuizSessions)
+      .where(eq(schema.liveQuizSessions.id, "sess-held-1"));
+    expect(sessHeld.deliveryStatus).toBe("processing");
+    expect(sessHeld.deliveryClaimToken).toBe("other-handler-token");
+
+    // After the lease expires, the retrying caller takes over and delivers exactly once.
+    await testDb
+      .update(schema.liveQuizSessions)
+      .set({ deliveryClaimedAt: new Date(Date.now() - 45_000) })
+      .where(eq(schema.liveQuizSessions.id, "sess-held-1"));
+
+    const retryRes = await callbackLiveSession(makeReq());
+    expect(retryRes.status).toBe(200);
+    expect(recordedEventsList.length).toBe(1);
+    expect(inngestSentEvents.length).toBe(1);
+
+    const [sessRecovered] = await testDb
+      .select()
+      .from(schema.liveQuizSessions)
+      .where(eq(schema.liveQuizSessions.id, "sess-held-1"));
+    expect(sessRecovered.deliveryStatus).toBe("delivered");
+    expect(sessRecovered.deliveryClaimToken).not.toBe("other-handler-token");
+
+    const recoveredResults = await testDb
+      .select()
+      .from(schema.liveQuizResults)
+      .where(eq(schema.liveQuizResults.sessionId, "sess-held-1"));
+    expect(recoveredResults.length).toBe(1);
+  });
+
+  it("propagates mastery queue insert failure out of the callback transaction", async () => {
+    const now = new Date();
+    await testDb.insert(schema.user).values([
+      {
+        id: "usr-tutor-qfail",
+        name: "Tutor Queue Fail",
+        email: "tutorqfail@zyx.test",
+        role: "teacher",
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: "usr-student-qfail-1",
+        name: "Student Queue Fail 1",
+        email: "studentqfail1@zyx.test",
+        role: "student",
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+    await seedCoursePair("mk-qfail-can", "crs-qfail-leg", {
+      code: "MK-QFAIL",
+      title: "Queue Fail Course",
+    });
+    await testDb.insert(schema.liveQuizSessions).values({
+      id: "sess-qfail-1",
+      courseId: "crs-qfail-leg",
+      tutorId: "usr-tutor-qfail",
+      code: "QFL001",
+      state: "lobby",
+      questionsSnapshot: [{ prompt: "Q1", options: ["A", "B"], correctIndex: 0 }],
+      participantCount: 0,
+    });
+
+    const payload = {
+      sessionId: "sess-qfail-1",
+      courseId: "crs-qfail-leg",
+      leaderboard: [{ userId: "usr-student-qfail-1", name: "Student Queue Fail 1", score: 1000, rank: 1 }],
+      answersByQuestion: {
+        0: { "usr-student-qfail-1": { choice: 0, receivedTs: Date.now() } },
+      },
+      questions: [{ prompt: "Q1", options: ["A", "B"], correctIndex: 0 }],
+    };
+    const makeReq = () =>
+      new NextRequest("http://localhost/api/live/callback", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${(env as any).LIVE_HMAC_SECRET}`,
+        },
+        body: JSON.stringify(payload),
+      });
+
+    try {
+      await client.query(`ALTER TABLE mastery_recompute_queue RENAME TO mastery_recompute_queue_hidden`);
+      const failRes = await callbackLiveSession(makeReq());
+      expect(failRes.status).toBe(500);
+
+      // The whole claim transaction rolled back instead of committing partial state.
+      const [sessAfterFail] = await testDb
+        .select()
+        .from(schema.liveQuizSessions)
+        .where(eq(schema.liveQuizSessions.id, "sess-qfail-1"));
+      expect(sessAfterFail.deliveryStatus).toBe("pending");
+      expect(sessAfterFail.state).toBe("lobby");
+
+      const failResults = await testDb
+        .select()
+        .from(schema.liveQuizResults)
+        .where(eq(schema.liveQuizResults.sessionId, "sess-qfail-1"));
+      expect(failResults.length).toBe(0);
+      expect(recordedEventsList.length).toBe(0);
+      expect(inngestSentEvents.length).toBe(0);
+    } finally {
+      await client.query(`ALTER TABLE mastery_recompute_queue_hidden RENAME TO mastery_recompute_queue`);
+    }
+
+    const retryRes = await callbackLiveSession(makeReq());
+    expect(retryRes.status).toBe(200);
+    const [sessAfterRetry] = await testDb
+      .select()
+      .from(schema.liveQuizSessions)
+      .where(eq(schema.liveQuizSessions.id, "sess-qfail-1"));
+    expect(sessAfterRetry.deliveryStatus).toBe("delivered");
+    const retryResults = await testDb
+      .select()
+      .from(schema.liveQuizResults)
+      .where(eq(schema.liveQuizResults.sessionId, "sess-qfail-1"));
+    expect(retryResults.length).toBe(1);
   });
 
   it("prevents duplicate learning events on retry after partial downstream Inngest failure", async () => {
@@ -2989,8 +3304,21 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       callbackLiveSession(req2),
     ]);
 
-    expect(res1.status).toBe(200);
-    expect(res2.status).toBe(200);
+    // Exactly one caller wins the claim; the other answers 200 after delivery or retryable
+    // 503 while the winner holds the lease, and converges to 200 on retry below.
+    expect([200, 503]).toContain(res1.status);
+    expect([200, 503]).toContain(res2.status);
+    expect([res1.status, res2.status].filter((s) => s === 200).length).toBeGreaterThan(0);
+
+    const convergedRes = await callbackLiveSession(new NextRequest("http://localhost/api/live/callback", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${(env as any).LIVE_HMAC_SECRET}`,
+      },
+      body: JSON.stringify(payload),
+    }));
+    expect(convergedRes.status).toBe(200);
 
     // Exactly one CAS winner dispatched side effects
     expect(inngestDispatchCount).toBe(1);
@@ -3524,6 +3852,77 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       expect(result.attempts).toBe(3);
       expect(fetchCount).toBe(3);
       expect(result.error).toContain("HTTP 503");
+    });
+
+    it("fails closed when the realtime worker secret is missing on every guarded path", async () => {
+      const ctx = createMockDurableObjectState();
+      for (const missingSecret of [undefined, ""] as Array<string | undefined>) {
+        const room = new LiveQuizRoom(ctx as any, {
+          LIVE_HMAC_SECRET: missingSecret,
+          NEXT_APP_URL: "https://realtime.zyx.test",
+          LIVE_QUIZ_ROOM: {} as any,
+        });
+
+        for (const authorization of ["Bearer undefined", "Bearer ", "Bearer anything"]) {
+          const initRes = await room.fetch(new Request("https://realtime.zyx.test/room/sess-nosecret/init", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: authorization },
+            body: JSON.stringify({ sessionId: "sess-nosecret", courseId: "crs-1", questions: [] }),
+          }));
+          expect(initRes.status).toBe(401);
+
+          const controlRes = await room.fetch(new Request("https://realtime.zyx.test/room/sess-nosecret/control", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: authorization },
+            body: JSON.stringify({ action: "start" }),
+          }));
+          expect(controlRes.status).toBe(401);
+
+          const codingRes = await room.fetch(new Request("https://realtime.zyx.test/room/sess-nosecret/coding-state", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: authorization },
+            body: JSON.stringify({ userId: "usr-1", questionIndex: 0 }),
+          }));
+          expect(codingRes.status).toBe(401);
+        }
+
+        expect(isLiveAuthorized("Bearer undefined", missingSecret)).toBe(false);
+        expect(isLiveAuthorized("Bearer ", missingSecret)).toBe(false);
+
+        const emptySecretToken = createMockToken(
+          { userId: "usr-rt-1", name: "Realtime User", sessionId: "sess-nosecret", exp: Date.now() + 60_000 },
+          "",
+        );
+        expect(await verifyHmacToken(emptySecretToken, missingSecret)).toBeNull();
+      }
+
+      // Configured secret still works, and wrong bearer is rejected.
+      expect(isLiveAuthorized("Bearer configured-secret", "configured-secret")).toBe(true);
+      expect(isLiveAuthorized("Bearer wrong-secret", "configured-secret")).toBe(false);
+
+      // sendCallback refuses to send with a missing secret instead of interpolating undefined.
+      const secret = (env as any).LIVE_HMAC_SECRET;
+      const room = new LiveQuizRoom(createMockDurableObjectState() as any, {
+        LIVE_HMAC_SECRET: secret,
+        NEXT_APP_URL: "https://realtime.zyx.test",
+        LIVE_QUIZ_ROOM: {} as any,
+      });
+      await room.fetch(new Request("https://realtime.zyx.test/room/sess-nosecret-cb/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${secret}` },
+        body: JSON.stringify({ sessionId: "sess-nosecret-cb", courseId: "crs-1", questions: [] }),
+      }));
+      (room as any).env.LIVE_HMAC_SECRET = undefined;
+      let callbackFetchCount = 0;
+      globalThis.fetch = mock(async (input: RequestInfo | URL) => {
+        if (String(input).includes("/api/live/callback")) callbackFetchCount++;
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }) as any;
+      const callbackResult = await room.sendCallback([{ userId: "usr-rt-1", name: "Student 1", score: 1000, rank: 1 }]);
+      expect(callbackResult.success).toBe(false);
+      expect(callbackResult.attempts).toBe(0);
+      expect(callbackResult.error).toBe("MISSING_LIVE_HMAC_SECRET");
+      expect(callbackFetchCount).toBe(0);
     });
   });
 });
