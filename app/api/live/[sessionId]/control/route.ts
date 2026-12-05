@@ -13,6 +13,7 @@ import { db } from "@/db";
 import { liveQuizSessions } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { env } from "@/lib/env";
+import { isFeatureFlagActive } from "@/lib/feature-flags";
 import { headers } from "next/headers";
 import { eq } from "drizzle-orm";
 import { resolveTutorCourseAccess } from "@/lib/auth/tutor-access";
@@ -25,7 +26,7 @@ const ControlSchema = z.object({
 });
 
 export async function POST(req: NextRequest, { params }: Context) {
-  if (env.FEATURE_LIVE !== "1" && process.env.FEATURE_LIVE !== "1") return NextResponse.json({ error: "Disabled" }, { status: 404 });
+  if (!isFeatureFlagActive(env.FEATURE_LIVE) && !isFeatureFlagActive(process.env.FEATURE_LIVE)) return NextResponse.json({ error: "Disabled" }, { status: 404 });
 
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

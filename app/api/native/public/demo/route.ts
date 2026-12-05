@@ -1,11 +1,12 @@
 import { getDemoSummaries } from "@/lib/demo/summary-repository";
 import { env } from "@/lib/env";
+import { isFeatureFlagActive } from "@/lib/feature-flags";
 import type { PublicDemoList } from "@/packages/native-parity/operations/public-contract";
 
 export async function GET() {
   const summaries = await getDemoSummaries();
   const result: PublicDemoList = {
-    showLive: env.FEATURE_LIVE === "1",
+    showLive: isFeatureFlagActive(env.FEATURE_LIVE),
     courses: summaries.map(({ content: { course, article } }) => ({
       id: course.id,
       title: course.title,
