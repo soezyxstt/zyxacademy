@@ -216,9 +216,8 @@ async function resolveQuizAttachmentAuthorization(key: string): Promise<QuizAtta
     const session = await auth.api.getSession({ headers: await nextHeaders() });
     if (!session?.user?.id) return { matched: true, allowed: false };
     const userId = session.user.id;
-    const role = (session.user as { role?: string | null }).role;
 
-    if (role === "admin") return { matched: true, allowed: true };
+    if (await hasPeran(userId, "admin")) return { matched: true, allowed: true };
 
     const quizSegment = key.split("/")[1] ?? "";
     const directTemplate = quizSegment
