@@ -47,11 +47,7 @@ export function PageTransition({ children }: { children: ReactNode }) {
   return (
     <Suspense
       fallback={
-        <div
-          data-page-transition=""
-          className="min-w-0"
-          style={{ opacity: 0, transform: `translateY(${initialY}px)` }}
-        >
+        <div data-page-transition="" className="min-w-0">
           {children}
         </div>
       }

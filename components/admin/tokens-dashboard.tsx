@@ -488,11 +488,11 @@ export function TokensDashboard({ initialTokens, initialTotal, coursesList, page
       )}
 
       {!failed && total > pageSize && (
-        <div className="flex items-center justify-end gap-2">
+        <nav aria-label={translate("tokensUI.pagination")} className="flex flex-wrap items-center justify-end gap-2">
           <Button variant="outline" size="sm" disabled={page <= 1 || listLoading} onClick={() => setPage(page - 1)}>{translate("notificationUI.previous")}</Button>
-          <span className={`text-body-xs ${stale ? "invisible" : ""}`}>{page} / {Math.ceil(total / pageSize)}</span>
+          <span className="text-body-xs" aria-live="polite">{page} / {Math.ceil(total / pageSize)}</span>
           <Button variant="outline" size="sm" disabled={page * pageSize >= total || listLoading} onClick={() => setPage(page + 1)}>{translate("notificationUI.next")}</Button>
-        </div>
+        </nav>
       )}
 
       {/* Create Token Dialog */}

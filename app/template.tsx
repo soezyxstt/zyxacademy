@@ -5,10 +5,29 @@ import { useAppReducedMotion } from "@/components/appearance-preferences";
 import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
 
+type PreloadableComponent = {
+  preload?: () => Promise<unknown>;
+};
+
+function RouteTransitionOverlayLoading() {
+  return (
+    <div
+      aria-hidden={true}
+      className="fixed inset-0 z-99999 bg-background backdrop-blur-sm pointer-events-none dark:backdrop-blur-md"
+    />
+  );
+}
+
 const RouteTransitionOverlay = dynamic(
   () => import("./route-transition-overlay").then((module) => module.RouteTransitionOverlay),
-  { ssr: false }
-);
+  { ssr: false, loading: RouteTransitionOverlayLoading }
+) as React.ComponentType & PreloadableComponent;
+
+function preloadRouteTransitionOverlay() {
+  void Promise.resolve(RouteTransitionOverlay.preload?.()).catch(() => {
+    // The dynamic loader keeps rendering its visual-only loading fallback.
+  });
+}
 
 // Global tracker for initial bundle load
 let isInitialLoad = true;
@@ -71,6 +90,7 @@ export default function RouteTemplate({
       setShouldAnimate(false);
     } else if (prevGroup !== null && prevGroup !== currentGroup) {
       // Opt into animation only when transitioning across different layout groups
+      preloadRouteTransitionOverlay();
       setShouldAnimate(true);
     } else {
       // Same layout group navigation: keep overlay hidden
