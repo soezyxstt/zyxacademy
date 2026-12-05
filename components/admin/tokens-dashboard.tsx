@@ -285,7 +285,7 @@ export function TokensDashboard({ initialTokens, initialTotal, coursesList, page
                     <p className="text-body-xs text-muted-foreground">
                       {membersCount}/{t.capacity} {translate("tokensUI.students")}
                       {" · "}
-                      {new Date(t.expiresAt).toLocaleDateString(locale === "id" ? "id-ID" : "en-US", {
+                      {new Date(t.expiresAt).toLocaleDateString(locale === "id" ? "id-ID" : "en-US", { timeZone: "Asia/Jakarta",
                         day: "numeric",
                         month: "short",
                         year: "numeric",
@@ -419,7 +419,7 @@ export function TokensDashboard({ initialTokens, initialTotal, coursesList, page
                       </div>
                     </td>
                     <td className="px-4 py-2.5 text-body-xs text-muted-foreground whitespace-nowrap">
-                      {new Date(t.expiresAt).toLocaleDateString(locale === "id" ? "id-ID" : "en-US", {
+                      {new Date(t.expiresAt).toLocaleDateString(locale === "id" ? "id-ID" : "en-US", { timeZone: "Asia/Jakarta",
                         day: "numeric",
                         month: "short",
                         year: "numeric",
