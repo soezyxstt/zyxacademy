@@ -61,7 +61,7 @@ export function routeCandidate(path: string) {
 }
 
 async function scan(root: string, ref?: string, onlyPaths?: string[]) {
-  const allPaths = onlyPaths ?? gitFiles(root, ref);
+  const allPaths = [...new Set(onlyPaths ?? gitFiles(root, ref))];
   const paths = allPaths.filter(isCopySource);
   const refContents = ref ? blobsAtRef(root, ref, paths) : undefined;
   const findings: CopyFinding[] = [];
@@ -130,7 +130,10 @@ export async function checkCopySources(root: string, args: string[], onlyPaths?:
   }
   const count = result.findings.length;
   const reviewCount = result.kinds.review ?? 0;
-  console.log(`Audited ${count - reviewCount} literal copy candidates and ${reviewCount} review-only candidates in ${Object.values(result.areas).reduce((sum, area) => sum + area.files, 0)} source files (${result.routes.length} route/state entries).`);
+  const auditedFiles = Object.values(result.areas).reduce((sum, area) => sum + area.files, 0);
+  const scopedCount = onlyPaths ? new Set(onlyPaths).size : 0;
+  const scopeNote = scopedCount ? ` Scoped to ${scopedCount} file${scopedCount === 1 ? "" : "s"}.` : "";
+  console.log(`Audited ${count - reviewCount} literal copy candidates and ${reviewCount} review-only candidates in ${auditedFiles} source files (${result.routes.length} route/state entries).${scopeNote}`);
   if (mode === "--report") {
     console.table(result.areas);
     console.table(result.routeAreas);

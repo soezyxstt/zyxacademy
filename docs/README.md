@@ -86,7 +86,7 @@ docs/
 | [DB_SCHEMA.md](DB_SCHEMA.md) | Database | `ACTIVE` | PostgreSQL schema reference for `db/schema.ts`, including username credentials and study product and Idea translations. |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | Development | `ACTIVE` | Local setup, Bun commands, affected-only local checks, dependency-scoped CI planner, documentation index guard, environment variables, the single cataloged feature flag (`FEATURE_LIVE`), AI Gateway catalog/probes, bilingual catalogs, Google Calendar token rotation, and local V4 verification. |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Infrastructure | `ACTIVE` | Production Vercel (`sin1`), manual staging (Vercel & Cloud Run Bangkok), Neon Functions worker, `QUEUE_PROVIDER` (Inngest / Cloud Tasks), Cloudflare Workers, AI Gateway, Calendar sync, the production Fly browser cutover, and Nightly/Stable mobile & desktop releases. |
-| [Cloud Run production](operations/cloud-run-production.md) | Operations | `ACTIVE` | Production targets, rollback controls, Fly candidates, scoped deploy credentials and feature settings, and migration gates through 0057. |
+| [Cloud Run production](operations/cloud-run-production.md) | Operations | `ACTIVE` | Production targets, rollback controls, Fly candidates, scoped deploy credentials and feature settings, and migration gates through 0059. |
 | [FILE_NAMING_CONVENTIONS.md](FILE_NAMING_CONVENTIONS.md) | Standards | `ACTIVE` | Standard file naming formula, taxonomy, and directory hierarchy for academic assets. |
 | [public-showcase.md](public-showcase.md) | Showcase | `ACTIVE` | Sanitized public-facing engineering case study. |
 

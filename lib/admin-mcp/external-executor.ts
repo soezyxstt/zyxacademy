@@ -4,6 +4,7 @@ import { adminOperationJobs, customForms, googleMeetSessions, knowledgeObjects, 
 import { AdminMcpError, revisionOf } from "./mutations";
 import { formExportSnapshot, generationPayload, meetCreatePayload, meetEndPayload, notificationPayload, sheetPayload, mediaUploadPayload } from "./external-contracts";
 import type { AdminOperationExecutor } from "./external-jobs";
+import { resolveQueueProvider } from "@/lib/queue/provider";
 export async function generationSnapshot(input: { courseId: string; chapterId: string; koId?: string }) {
   const rows = await db.select().from(knowledgeObjects).where(and(eq(knowledgeObjects.courseId, input.courseId), eq(knowledgeObjects.chapterId, input.chapterId), eq(knowledgeObjects.status, "active"), input.koId ? eq(knowledgeObjects.id, input.koId) : undefined)).orderBy(asc(knowledgeObjects.id)).limit(1001);
   if (!rows.length) throw new AdminMcpError("NO_ACTIVE_KNOWLEDGE_OBJECTS");
@@ -12,8 +13,9 @@ export async function generationSnapshot(input: { courseId: string; chapterId: s
 }
 export const executeAdminOperation: AdminOperationExecutor = async job => {
   // The selected queue adapter owns its credential and environment checks.
-  const queueProvider = process.env.QUEUE_PROVIDER ?? "inngest";
-  const required = job.kind === "media_upload" ? (process.env.STORAGE_PROVIDER_MODE === "neon" ? ["AWS_ENDPOINT_URL_S3", "AWS_REGION", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "NEON_STORAGE_BUCKET"] : ["R2_ENDPOINT", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET"]) : job.kind === "notification_send" ? ["FIREBASE_SERVICE_ACCOUNT_JSON"] : ["form_sheet", "meet_create", "meet_end"].includes(job.kind) ? ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN"] : queueProvider === "inngest" ? ["INNGEST_EVENT_KEY"] : [];
+  // resolveQueueProvider maps unset and legacy inngest values to cloud-tasks, which needs no INNGEST_EVENT_KEY here.
+  resolveQueueProvider();
+  const required = job.kind === "media_upload" ? (process.env.STORAGE_PROVIDER_MODE === "neon" ? ["AWS_ENDPOINT_URL_S3", "AWS_REGION", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "NEON_STORAGE_BUCKET"] : ["R2_ENDPOINT", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET"]) : job.kind === "notification_send" ? ["FIREBASE_SERVICE_ACCOUNT_JSON"] : ["form_sheet", "meet_create", "meet_end"].includes(job.kind) ? ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN"] : [];
   if (required.some(key => !process.env[key]?.trim())) throw new AdminMcpError("PROVIDER_NOT_CONFIGURED");
   switch (job.kind) {
     case "media_upload": {

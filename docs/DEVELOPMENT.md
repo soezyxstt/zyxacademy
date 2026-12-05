@@ -4,7 +4,7 @@ This guide covers local setup, core commands, CI scope, environment variables, f
 
 ## Prerequisites and Quick Start
 
-- **Runtime**: Bun `1.4.5` (pinned via `packageManager` in `package.json`; CI installs the same version), Node.js 24
+- **Runtime**: Bun `1.4.5` (pinned via `packageManager` in `package.json`; core CI jobs install the same version; the Cloud Run deploy workflows still pin Bun `1.3.14`), Node.js 24 (core CI; the release-apps workflow uses Node 22 in three jobs; the Cloud Run image pins Node 24)
 - **Database**: PostgreSQL (`DATABASE_URL`); isolated contract tests use PGlite automatically
 - **Optional native wrappers**: Android Studio / Xcode for `apps/mobile`, Rust + Tauri v2 prerequisites for `apps/desktop`
 

@@ -65,15 +65,13 @@ Background jobs run on Neon Functions (`@neon/functions`), replacing the retired
 
 `QUEUE_PROVIDER` selects how background tasks are dispatched:
 
-- `inngest` (default): Uses Inngest Cloud with per-environment `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY`, and `INNGEST_ENV`.
-- `cloud-tasks`: Uses Google Cloud Tasks queues (default queue + concurrency-2 PDF queue in Singapore) and Cloud Scheduler (`POST /internal/cron/tick` authenticated via Google OIDC ID token). Requires migration `0035_queue_task_checkpoints.sql`.
+- `cloud-tasks` (default): Uses Google Cloud Tasks queues (default queue + concurrency-2 PDF queue in Singapore) and Cloud Scheduler (`POST /internal/cron/tick` authenticated via Google OIDC ID token). Requires migration `0035_queue_task_checkpoints.sql`. Unset, empty, or the legacy `inngest` value resolves to `cloud-tasks`. Inngest is no longer a dispatch target, and restoring `QUEUE_PROVIDER=inngest` is not a rollback.
 - `noop` / `memory`: Local test and development modes.
 
-**Cloud Tasks rollback procedure**:
+**Cloud Tasks operational pause procedure** (pause delivery; there is no provider rollback to a removed Inngest path):
 1. Pause the Cloud Scheduler dispatcher and stop new Cloud Tasks enqueues.
-2. Record outstanding task identities and restore `QUEUE_PROVIDER=inngest` with verified Inngest function registration.
-3. Reconcile pending outbox, PDF, and verification rows against terminal states before replaying.
-4. Resume a single cron owner and confirm end-to-end delivery.
+2. Record outstanding task identities; reconcile pending outbox, PDF, and verification rows against terminal states before replaying.
+3. Resume a single cron owner and confirm end-to-end delivery.
 
 ## Cloudflare Workers and AI Gateway
 

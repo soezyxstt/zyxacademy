@@ -58,15 +58,8 @@ test("Cloud Tasks generation reaches the existing pipeline without an Inngest ke
   expect(startGenerationJob).toHaveBeenCalledWith({ courseId: "course", chapterId: "chapter", koId: "ko", tutorId: "author", targetCount: 1 });
 });
 
-test.each(["inngest", undefined])("legacy or default queue %s rejects a missing Inngest key before dispatch", async provider => {
+test.each(["inngest", undefined])("legacy or default queue %s resolves to cloud-tasks and dispatches without an Inngest key", async provider => {
   if (provider !== undefined) process.env.QUEUE_PROVIDER = provider;
-  await expect(executeAdminOperation(await generationJob())).rejects.toThrow("PROVIDER_NOT_CONFIGURED");
-  expect(startGenerationJob).not.toHaveBeenCalled();
-});
-
-test("legacy Inngest generation still dispatches with its key", async () => {
-  process.env.QUEUE_PROVIDER = "inngest";
-  process.env.INNGEST_EVENT_KEY = "local-test-key";
   expect(await executeAdminOperation(await generationJob())).toEqual({ jobId: "generation-result", targetCount: 1 });
   expect(startGenerationJob).toHaveBeenCalledTimes(1);
 });
