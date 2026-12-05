@@ -38,3 +38,6 @@ tests/fixtures/product-learning/*
 docs
 apps
 *.md
+# Development-only fixture routes import test files excluded above; they return 404 outside development.
+app/visual-fixtures/engineering-3d
+app/visual-fixtures/engineering-3d-hall-review

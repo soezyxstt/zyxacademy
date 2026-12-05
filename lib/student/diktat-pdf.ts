@@ -10,10 +10,18 @@ export type DiktatPdfChapterScope =
   | { kind: "canonical"; chapterIds: readonly (string | null | undefined)[] }
   | { kind: "legacy" | "canonical-exam"; chapterIds: readonly (string | null | undefined)[] };
 
-export function courseDiktatPdfPath(courseId: string, diktatId: string, download: boolean, language: DiktatPrintLanguage = "id") {
+export function courseDiktatPdfPath(
+  courseId: string,
+  diktatId: string,
+  download: boolean,
+  language?: DiktatPrintLanguage,
+  options?: { preserveExplicitLanguage?: boolean },
+) {
   const params = new URLSearchParams();
   if (download) params.set("download", "1");
-  if (language === "en") params.set("language", "en");
+  if (language && (language === "en" || options?.preserveExplicitLanguage)) {
+    params.set("language", language);
+  }
   const query = params.toString();
   return `/api/courses/${encodeURIComponent(courseId)}/diktats/${encodeURIComponent(diktatId)}/pdf${query ? `?${query}` : ""}`;
 }

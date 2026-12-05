@@ -119,6 +119,9 @@ function validateVariables(spec: CanvasSpec): string[] {
     if (control.min < variable.min || control.max > variable.max) reasons.push("CONTROL_RANGE_OUTSIDE_VARIABLE");
     if (control.min >= control.max) reasons.push("INVALID_CONTROL_RANGE");
   }
+  if (spec.animation && !variables.has(spec.animation.variableId)) {
+    reasons.push("ANIMATION_VARIABLE_UNKNOWN");
+  }
   return reasons;
 }
 

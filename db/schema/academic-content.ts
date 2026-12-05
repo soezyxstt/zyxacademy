@@ -1986,7 +1986,7 @@ export const buktiPdfBundle = pgTable(
     index("bukti_pdf_bundle_article_hash_idx").on(table.articleHash),
     check(
       "bukti_pdf_bundle_page_count_check",
-      sql`${table.pageCount} IS NULL OR (${table.pageCount} >= 1 AND ${table.pageCount} <= CASE WHEN ${table.printProfile} = 'a4-exam-review-v1' THEN 15 ELSE 4 END)`,
+      sql`${table.pageCount} IS NULL OR (${table.pageCount} >= 1 AND ${table.pageCount} <= CASE WHEN ${table.printProfile} IN ('a4-exam-review-v1', 'a4-exam-review-v1-en') THEN 15 ELSE 4 END)`,
     ),
     check(
       "bukti_pdf_bundle_status_check",

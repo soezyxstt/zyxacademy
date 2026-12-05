@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
+import { auditMutasi } from "@/db/schema";
 import { dispatchVectorSync } from "@/lib/vector-sync-dispatch";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -15,6 +17,16 @@ type ReleaseContext = {
 };
 const releaseContext = new AsyncLocalStorage<ReleaseContext>();
 export const revisionEntityKey = (type: string, id: string) => JSON.stringify([type, id]);
+export const V3_LINEAGE_SUPERSEDED = "REVISION_V3_LINEAGE_SUPERSEDED";
+
+export async function wasV3LineageSuperseded(connection: typeof db | Tx, rootImportId: string) {
+  const [cutover] = await connection.select({ id: auditMutasi.id }).from(auditMutasi).where(and(
+    eq(auditMutasi.entityType, "authoring_revision"),
+    eq(auditMutasi.entityId, rootImportId),
+    eq(auditMutasi.action, "v3_lineage_superseded"),
+  )).limit(1);
+  return !!cutover;
+}
 
 /** Internal release coordinator only. Context is isolated per asynchronous request. */
 export function withRevisionPublication<T>(context: ReleaseContext, operation: () => Promise<T>) {

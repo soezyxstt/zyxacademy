@@ -6,7 +6,7 @@ description: Merevisi Idea dan Product belajar dengan ID stabil, termasuk menamb
 # Revisi konten akademik Zyx
 
 <!-- BEGIN:environment-connection -->
-Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.8.0"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
+Gunakan koneksi MCP `zyx-stg` untuk environment `staging` di endpoint `https://staging.zyxacademy.com/api/mcp/authoring` (`pluginVersion: "0.8.1"`, `bootstrapProtocol: 1`). Jangan gunakan koneksi Zyx dari environment lain. Verifikasi identitas koneksi sebelum memulai run atau melakukan staging.
 
 Panggil nama tool dari `tools/list`. Nama bertitik di skill ini merujuk ke operasi; nama panggilan biasanya mengganti titik dengan `_`, seperti `admin_environment`. Pengecualian: `authoring.get_solution_collection_review_context` memakai `authoring_solution_review_context`. Pertahankan nama bertitik pada argumen `operation` serta identitas konfirmasi dan receipt.
 <!-- END:environment-connection -->
@@ -17,7 +17,7 @@ Jika akses kedaluwarsa atau izin kurang, ikuti [pemulihan koneksi](../zyx-operat
 
 Verifikasi target lewat `admin.environment`, lalu `admin.capabilities` domain `authoring` dengan `expectedEnvironment` dan `expectedOrigin`. Baca, edit, review dan rilis memakai scope `authoring:read`, `authoring:stage`, `authoring:review`, `authoring:publish`. Discovery tidak memberi izin; gunakan compact/target hanya bila schema server mendukungnya.
 
-Pilih `kind: "idea"` atau `"product"`. Ambil `workflow.get_playbook` dengan `skill: "zyx-idea-bundle-mcp"` atau `skill: "zyx-product-bundle-mcp"`, tahap yang cocok, `bootstrapProtocol: 1`, `pluginVersion: "0.8.0"` dan kemampuan host nyata. Ikuti modul aktif; hentikan saat incompatible. Skill ini bukan ID bootstrap. Product tetap memerlukan Creator, Critic dan Student POV terpisah.
+Pilih `kind: "idea"` atau `"product"`. Ambil `workflow.get_playbook` dengan `skill: "zyx-idea-bundle-mcp"` atau `skill: "zyx-product-bundle-mcp"`, tahap yang cocok, `bootstrapProtocol: 1`, `pluginVersion: "0.8.1"` dan kemampuan host nyata. Ikuti modul aktif; hentikan saat incompatible. Skill ini bukan ID bootstrap. Product tetap memerlukan Creator, Critic dan Student POV terpisah.
 
 Protokol `authoring-revision` memakai bootstrap serta revisi tepat, tanpa `dryRun`, `requestKey`, `confirmationToken` atau field target environment. Artifact tersimpan memberi scope; tidak perlu Source Pack baru atau run lama. Pertahankan versi asal untuk edit biasa. Idea V2 menerima edit bahasa Inggris melalui `translations.en`; edit lengkap tersedia mulai Idea V3. Revisi Product belajar mulai V3. Upgrade Artikel V4 memakai operasi eksplisit di bawah.
 
@@ -45,6 +45,12 @@ Draft awal dari tool creation belum tentu punya lineage revisi. Ikuti `nextActio
 Contoh field: `parts[part-id].markdown` atau `steps[step-id].reasonMarkdown` pada unit yang mendukungnya. Selector ID memakai huruf, angka, underscore, titik dua atau tanda hubung, bukan angka indeks. Untuk ID valid lain, baca lalu ganti array bertipe induknya. Source material/chunk hanya dibaca; sumber baru mengikuti workflow sumber.
 
 Untuk menambah atau mengubah visual UI SDK pada Artikel/Diktat, ikuti [panduan Product](../zyx-product-bundle-mcp/SKILL.md#ui-sdk-dan-visual-belajar) dan schema live `learning_ui`. Baca visual registry serta semua `visual_ref` yang terdampak. Pertahankan ID, tujuan belajar, `ui`, `staticFallback`, dan `staticMarkdown` Diktat yang sepadan. Gunakan patch Product yang diiklankan. Untuk model baru atau berubah, pakai [visual-teknik](../visual-teknik/SKILL.md), dengan 3D dan tampilan 2D tertaut apabila kedalaman membantu. Gunakan [bahasa-ajar](../bahasa-ajar/SKILL.md) untuk penjelasan singkat dan arahan kontrol. Periksa reader sesuai checksum akhir pada 380 px dan 1536 px; rekam QA editorial di luar bundle. Tinjau perubahan model atau nilai awal beserta padanan cetaknya, tanpa mengulang render PDF pada setiap edit.
+
+### Rapikan cetak Diktat V4
+
+Ikuti [panduan Diktat V4](../zyx-product-bundle-mcp/SKILL.md#diktat-v4-untuk-review-cepat). Jika unit besar meninggalkan ruang bawah, pecah menurut rumus atau keputusan metode. Pertahankan ID unit dan part yang masih merujuk ke isi yang sama, beri ID baru pada pecahan, dan tinjau `ideaIds` serta `sourceElementRefs` tiap unit. Jika nomor topik berubah, cocokkan tabel pilihan metode dan cek akhir UTS/UAS dengan urutan baru.
+
+Periksa semua halaman dari PDF revisi final untuk edisi yang disertakan. Cek ruang bawah, pemenggalan, keterbacaan rumus dan tabel, serta skala visual. Pastikan isi `id` dan `en` terpisah, termasuk pada tabel, label visual, `staticMarkdown` dan `staticFallback`. Hapus instruksi kontrol web dari isi cetak.
 
 ### Tambah flashcard dengan pin Idea dan sumber
 
@@ -179,7 +185,9 @@ Jika bukti cetak hilang atau runtime berubah setelah draft terbentuk, gunakan `p
 
 Artikel belajar V4 dan V5, termasuk hasil upgrade, memakai `purpose: "logic"` secara bawaan pada `verify_product_bundle` dan `get_verification`. Struktur, rujukan, notasi dan model yang didukung dapat diperiksa tanpa browser, PNG atau PDF. Ikat review pedagogik ke receipt logika revisi tepat, periksa sumber, hitungan dan alasan, lalu kirim `sectionDecisions` yang mencakup setiap bagian Artikel. Jika Product merujuk Idea kandidat dalam rilis yang sama, panggil `authoring.prepare_revision_verification` dahulu. `not_started` atau plan berubah perlu request untuk tujuan dan identitas kini. Lima keputusan per item dan `expectedReviewVersion` terbaru hanya berlaku untuk Pembahasan V5 mandiri (`solution_collection`).
 
-Jika rilis menyertakan Diktat V4, minta `purpose: "pdf"` dan ikuti `verification.pdf.execution` untuk memperoleh receipt PDF terpisah. Ikuti konfigurasi provider yang teramati pada koneksi aktif, termasuk Fly pada staging setelah cutover. Server memakai ulang target yang tetap cocok serta membuat ulang target yang berubah. Publikasi Diktat memerlukan byte PDF kanonis dan lineage kini. Artikel V4 atau V5 yang berdiri sendiri cukup memakai bukti logika dan review. V2/V3 tetap memakai bukti profil lama.
+Jika rilis menyertakan Diktat V4, minta `purpose: "pdf"` dan ikuti `verification.pdf.execution` untuk memperoleh receipt PDF terpisah. Ikuti konfigurasi provider yang teramati pada koneksi aktif. Server memakai ulang target yang tetap cocok serta membuat ulang target yang berubah. Publikasi Diktat memerlukan byte PDF kanonis dan lineage kini. Artikel V4 atau V5 tanpa Diktat memakai bukti logika dan review. V2/V3 tetap memakai bukti profil lama.
+
+Untuk penggantian Product V3 published dari lineage terpisah, ikuti [panduan Product](../zyx-product-bundle-mcp/SKILL.md#ganti-product-v3-published). Periksa pendahulu dan alias dalam plan, catat observasi browser desktop dan mobile, serta gunakan Fly untuk setiap Diktat. Jika memakai `replacesImportId`, ulangi nilainya saat publikasi.
 
 Replan setelah review/verifikasi. Dengan publikasi yang sudah diizinkan, panggil `authoring.publish_release` memakai entry sama dan `expectedPlanHash` terbaru. Rilis atomik memeriksa ulang reviewer, revisi, dependensi dan bukti; kegagalan mempertahankan versi live lama. Patch sukses bukan approval.
 

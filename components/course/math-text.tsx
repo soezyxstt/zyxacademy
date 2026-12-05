@@ -11,6 +11,8 @@ type MathTextProps = {
   as?: "span" | "div" | "p";
   /** Render a formula-only field that contains LaTeX without delimiters. */
   bareMath?: boolean;
+  /** Render labels and headings without embedded links, images, or block math. */
+  labelOnly?: boolean;
 };
 
 const katexOptions = {
@@ -100,7 +102,7 @@ function renderMath(value: string, displayMode: boolean): string {
   return renderKatexToString(value, { ...katexOptions, displayMode });
 }
 
-function renderMathSegments(text: string, bareMath = false): ReactNode[] {
+function renderMathSegments(text: string, bareMath = false, labelOnly = false): ReactNode[] {
   const segments = bareMath && text.trim()
     ? [{ type: "math" as const, value: text.trim(), display: true }]
     : splitScientificText(text).flatMap((segment) => segment.type === "text"
@@ -109,38 +111,39 @@ function renderMathSegments(text: string, bareMath = false): ReactNode[] {
 
   return segments.map((segment, index): ReactNode => {
     if (segment.type === "code") {
+      if (labelOnly) return <span key={index}>{segment.value}</span>;
       return segment.display
         ? <span key={index} className="block overflow-x-auto whitespace-pre-wrap"><code>{segment.value}</code></span>
         : <code key={index} className="rounded bg-muted px-1.5 py-0.5 font-mono text-body-xs">{segment.value}</code>;
     }
     if (segment.type === "text") {
-      const rendered = renderInlineMarkdown(segment.value, `seg-${index}`);
+      const rendered = labelOnly ? segment.value : renderInlineMarkdown(segment.value, `seg-${index}`);
       return <span key={index}>{rendered}</span>;
     }
 
     return (
       <span
         key={index}
-        data-display-formula={segment.display ? "" : undefined}
+        data-display-formula={segment.display && !labelOnly ? "" : undefined}
         className={cn(
-          segment.display
+          segment.display && !labelOnly
             ? "my-3 block overflow-x-auto overflow-y-hidden no-scrollbar py-1.5"
             : "inline",
         )}
-        dangerouslySetInnerHTML={{ __html: renderMath(segment.value, segment.display) }}
+        dangerouslySetInnerHTML={{ __html: renderMath(segment.value, segment.display && !labelOnly) }}
       />
     );
   });
 }
 
-export function MathText({ children, className, as = "span", bareMath = false }: MathTextProps) {
+export function MathText({ children, className, as = "span", bareMath = false, labelOnly = false }: MathTextProps) {
   const rawText = children ?? "";
   const Component = as;
 
-  if (!rawText.includes("![")) {
+  if (labelOnly || !rawText.includes("![")) {
     return (
       <Component className={cn("math-text", className)}>
-        {renderMathSegments(rawText, bareMath)}
+        {renderMathSegments(rawText, bareMath, labelOnly)}
       </Component>
     );
   }

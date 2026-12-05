@@ -1429,6 +1429,12 @@ export function flexibleRevisionContract(kind?: "idea" | "product") {
         staging: "Fork the exact import. When using entityIds, include the Article and any Diktat you plan to edit. Send the upgrade operation and a valid guided_investigation in the same patch, along with any Diktat unit or visual changes. The server changes the envelope and Article schema, advances the existing reading editions, and preserves the revision root and stable product IDs.",
         release: "Verify current logic and request PDF separately when a Diktat is present. Review the successor, then use plan_release and publish_release. The transaction retires the V4 publication, preserves reader links for the Article and every superseded Diktat, and keeps older Article progress as history. Only exact unchanged prose earns section display credit. Cross-profile restoration is blocked.",
       },
+      v3ReleaseCutover: {
+        candidate: "Use a chapter product-bundle.v5 revision with Article V5 and optional Diktat V4. Fork the exact staged archive or upgrade a separate, unpublished V4 draft. Preserve the V3 reading stable IDs at strictly higher, unoccupied edition versions and carry the predecessor's other products and dependencies forward.",
+        planning: "Without a live head in the candidate's own lineage, plan_release resolves one matching published V3 import in the same course and chapter. If multiple match, point replacesImportId at the intended predecessor. With this selector, supply exactly one eligible Product candidate. Check replaces.importId, replaces.sha256, withdrawals and aliases before requesting publication.",
+        evidence: "Complete current logic and independent pedagogic and section review. In review_revision evidence.readerBrowserReview, give separate desktop and mobile observations from the browser for the exact Article revision (20 to 2000 characters each). Complete trusted purpose pdf with Fly for every included Diktat.",
+        publication: "With explicit publication authority, use publish_release with the exact entries, latest expectedPlanHash and the same replacesImportId if supplied. Alias collisions block planning and publication. The transaction rechecks the live predecessor, publishes the candidate, withdraws the V3 import and installs reader and PDF aliases. Outstanding drafts in the retired V3 lineage are blocked by REVISION_V3_LINEAGE_SUPERSEDED. Pilot drafts marked CHAPTER_MIGRATION_RELEASE_NOT_ENABLED stay quarantined.",
+      },
       legacyDiktatPdf: {
         tool: LEGACY_DIKTAT_PDF_TOOL, callName: portableMcpToolName(LEGACY_DIKTAT_PDF_TOOL), scopes: ["authoring:read", "authoring:stage"],
         input: ["importId", "expectedRevision", "productId", "bootstrapToken", "runToken", "requestId"],
@@ -1710,7 +1716,7 @@ export function productBundleV3Contract() {
         functionModel: "For epsilon_delta_graph, constant (c), linear (m, b), or quadratic (a, b, c).",
         staticFallback: "For epsilon_delta_graph, table (summary, headers, rows) or text (summary, content).",
         interactive: "For learning_canvas, whether the bounded canvas exposes controls; interactive plots require a static fallback.",
-        canvas: "For learning_canvas, application-owned CanvasSpec with bounded function/data/derivation/diagram/vector/chemistry payload, controls, labels, domain, and fallback.",
+        canvas: "For learning_canvas, application-owned CanvasSpec with bounded function/data/derivation/diagram/vector/chemistry payload, controls, optional animation {variableId, durationSeconds, loop} for Play/Pause time playback, labels, domain, and fallback.",
         ui: "For learning_ui, version 1 blocks rendered by the shared UI SDK. Use the exact bounded visual schema for steps, disclosures, formulas, graphs, 3D and engineering models; staticFallback is required.",
         learningObjective: "For learning_ui, the concept or relationship this interaction helps the learner understand.",
       },

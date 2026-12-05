@@ -3,7 +3,7 @@ import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { zipSync } from "fflate";
 import * as schema from "@/db/schema";
 import { readCourseDocumentTranslation, writeCourseDocumentTranslation } from "@/lib/academic/course-text-document";
@@ -12,6 +12,8 @@ import { computeProductBundleChecksum, parseProductBundle, productEntitySchema, 
 import { finalizeProductBundleDraft } from "@/lib/bundle/product-draft";
 import { materializeAuthoredDiktat } from "@/lib/materials/diktat-v4";
 import { productVersionId } from "@/lib/bundle/product-identity";
+import { productEntityHash } from "@/lib/bundle/product-bundle-v2";
+import { buildRevisionArtifact } from "@/lib/authoring/revision-artifact";
 import { parseAdmittedProductBundle } from "@/lib/bundle/product-staged-worker";
 import { buildLocalVerificationFixture } from "../../scripts/authoring/local-verification-fixture";
 import { limitChapterUpgrade } from "../fixtures/authoring/chapter-article-upgrade";
@@ -23,6 +25,9 @@ import { PEDAGOGIC_CRITERION_IDS, QUALITY_POLICY_VERSION } from "@/lib/materials
 import { PRODUCT_DIKTAT_PRINT_PROFILE } from "@/lib/bundle/product-diktat-pdf";
 import { buildProductVerificationKey } from "@/lib/storage/keys";
 import { asAppTestTransaction, createPostgresTestDb } from "../helpers/postgres";
+import { chapterMigrationArchives } from "../helpers/chapter-migration-writer-archives";
+import { currentCanonicalChapterEdition } from "@/lib/student/current-canonical-chapter-edition";
+import * as canonicalLocks from "@/lib/vectorize/canonical-locks";
 
 // Integration boundary: real PostgreSQL constraints, archive parsing, runtime
 // dependency binding, signed receipt machinery, PDF persistence, review gates,
@@ -36,6 +41,8 @@ const originalStorage = { ...await import("@/lib/storage") };
 const originalDispatch = { ...await import("@/lib/vector-sync-dispatch") };
 const originalJobs = { ...await import("@/jobs/client") };
 const originalRuntime = { ...realRuntime };
+const originalLocks = { ...canonicalLocks };
+let afterCanonicalLocks: ((tx: Parameters<typeof canonicalLocks.lockCanonicalIdentities>[0]) => Promise<void>) | undefined;
 const buildRealBinding = realRuntime.buildProductV4RuntimeBinding;
 const previousSecret = process.env.BETTER_AUTH_SECRET;
 const previousBrowser = process.env.AUTHORING_VERIFICATION_BROWSER_PROVIDER;
@@ -56,6 +63,14 @@ mock.module("@/lib/storage", () => ({ ...originalStorage, storage: {
   upload: async (bytes: Uint8Array, _filename: string, _mime: string, input: { key: string }) => { objects.set(input.key, new Uint8Array(bytes)); return { key: input.key, url: "memory", size: bytes.length }; },
 } }));
 mock.module("@/lib/vector-sync-dispatch", () => ({ dispatchVectorSync: async () => undefined }));
+mock.module("@/lib/vectorize/canonical-locks", () => ({ ...originalLocks,
+  async lockCanonicalIdentities(...args: Parameters<typeof canonicalLocks.lockCanonicalIdentities>) {
+    await originalLocks.lockCanonicalIdentities(...args);
+    const change = afterCanonicalLocks;
+    afterCanonicalLocks = undefined;
+    await change?.(args[0]);
+  },
+}));
 mock.module("@/jobs/client", () => ({ inngest: { send: async () => { deliveries++; return { ids: [] }; } } }));
 const fixedHash = "a".repeat(64);
 async function fixtureBinding(input: Parameters<typeof buildRealBinding>[0], read?: Parameters<typeof buildRealBinding>[2], connection?: Parameters<typeof buildRealBinding>[3], unstaged = false) {
@@ -113,6 +128,7 @@ afterAll(async () => {
   mock.module("@/db", () => originalDb);
   mock.module("@/lib/storage", () => originalStorage);
   mock.module("@/lib/vector-sync-dispatch", () => originalDispatch);
+  mock.module("@/lib/vectorize/canonical-locks", () => originalLocks);
   mock.module("@/jobs/client", () => originalJobs);
   mock.module("@/lib/compute/product-v4-runtime-binding", () => originalRuntime);
   if (previousSecret === undefined) delete process.env.BETTER_AUTH_SECRET; else process.env.BETTER_AUTH_SECRET = previousSecret;
@@ -163,7 +179,7 @@ function productFixture(ideas: ValidatedIdeaBundle) {
   ];
   return productArchive(finalized.bundle, finalized.bundle.manifest.bundleId, products, dependencies);
 }
-function productArchive(base: Extract<ProductBundleValidation, { success: true }>["data"], bundleId: string, products: ProductEntity[], dependencies: ProductDependency[]) {
+function productArchive(base: Extract<ProductBundleValidation, { success: true }>["data"], bundleId: string, products: readonly ProductEntity[], dependencies: readonly ProductDependency[]) {
   const files = new Map(base.files);
   const entityFiles = base.manifest.entityFiles.map(file => { const values = file.entityType === "products" ? products : dependencies; files.set(file.path, encode(values)); return { ...file, stableIds: values.map(value => value.id), checksum: sha(files.get(file.path)!) }; });
   const manifest = { ...base.manifest, bundleId, entityFiles };
@@ -204,13 +220,15 @@ async function verify(importId: string) {
   expect(objects.has(selectedKey)).toBe(true);
   return { ...logic, selectedKey, pdf };
 }
-async function approveProduct(importId: string, verification: Awaited<ReturnType<typeof verifyPurpose>>, throughRevision: boolean) {
+async function approveProduct(importId: string, verification: Awaited<ReturnType<typeof verifyPurpose>> | null, throughRevision: boolean,
+  readerBrowserReview?: { desktop: string; mobile: string }) {
   const row = await rowFor(importId), bundle = await storedBundle(importId);
   const article = bundle.products.find(product => product.productType === "article");
   const anchor = article ? { targetType: "section" as const, targetId: article.sections[0].id } : { targetType: "document" as const, targetId: bundle.products[0].id };
-  const evidence = { decision: "approved" as const, policyVersion: QUALITY_POLICY_VERSION, contentFingerprint: productPedagogyFingerprint(bundle.products), verificationPlanHash: verification.plan.planHash, verificationReceiptSignature: verification.receipt.signature,
+  const evidence = { decision: "approved" as const, policyVersion: QUALITY_POLICY_VERSION, contentFingerprint: productPedagogyFingerprint(bundle.products), verificationPlanHash: verification?.plan.planHash, verificationReceiptSignature: verification?.receipt.signature,
     sectionDecisions: article?.sections.map(section => ({ productId: article.id, sectionId: section.id, semanticHash: computeProductV4SectionSemanticHash(article, section.id), decision: "approved" as const })) ?? [],
     criteria: PEDAGOGIC_CRITERION_IDS.map(criterionId => ({ criterionId, status: "met" as const, contentAnchors: [anchor], reason: "Explicit synthetic-boundary integration review" })),
+    ...(readerBrowserReview ? { readerBrowserReview } : {}),
   };
   return throughRevision ? revisions.reviewRevisionDraft({ actorId, kind: "product", importId, expectedRevision: row.checksum, evidence }) : executePedagogicReview({ ...evidence, importId, reviewerId: actorId, expectedRevision: row.checksum });
 }
@@ -676,4 +694,327 @@ test.each([false, true])("published chapter upgrade preserves two standalone Dik
   }
   expect(await resolveChapterReadingAlias(article.courseId, productVersionId(article.id, article.version), () => true))
     .toBe(productVersionId(article.id, article.version + 1));
+}, 30000);
+
+function v3Archive(importId: string, { version = 3, courseId = "course-physics", chapterId = "chapter-kinematics", extraDiktat = false, articleOnly = false } = {}) {
+  const { old } = chapterMigrationArchives({ structuredLegacy: true });
+  const v4 = initialProduct.bundle;
+  const oldArticle = old.bundle.products.find(product => product.productType === "article")!;
+  const oldDiktat = old.bundle.products.find(product => product.productType === "diktat")!;
+  const nextArticle = v4.products.find(product => product.productType === "article")!;
+  const nextDiktat = v4.products.find(product => product.productType === "diktat")!;
+  const rehash = (product: Record<string, unknown>) => {
+    const { generationHash: _hash, ...body } = product;
+    return productEntitySchema.parse({ ...body, generationHash: generationHash(body) });
+  };
+  const references = { ideaLinks: nextArticle.ideaLinks, sourceRefs: nextArticle.sourceRefs, sourceHash: nextArticle.sourceHash };
+  const sections = oldArticle.sections.map(section => ({ ...section, ideaIds: references.ideaLinks.map(link => link.id), sourceRefs: references.sourceRefs, blocks: section.blocks.map(block => ({
+    ...block, ideaIds: references.ideaLinks.map(link => link.id), sourceRefs: references.sourceRefs,
+  })) }));
+  const article = rehash({ ...oldArticle, ...references, sections, id: nextArticle.id, courseId, chapterId, version });
+  const diktat = rehash({ ...oldDiktat, ...references, id: nextDiktat.id, courseId, chapterId, version,
+    sourceArticleId: article.id, sourceArticleVersion: article.version, sourceArticleHash: article.generationHash });
+  const more = extraDiktat ? [rehash({ ...diktat, id: "uncovered-diktat" })] : [];
+  const products = articleOnly ? [article] : [article, diktat, ...more];
+  const dependencies = products.flatMap(product => {
+    const fixtureId = product.productType === "article" ? nextArticle.id : nextDiktat.id;
+    return v4.dependencies.filter(edge => edge.downstreamEntityId === fixtureId).map(edge => ({
+      ...edge, id: `${product.id}-${edge.id}`, downstreamEntityId: product.id, downstreamVersion: product.version, downstreamHash: product.generationHash,
+      ...(edge.upstreamEntityType === "product" ? { upstreamEntityId: article.id, upstreamVersion: article.version, upstreamHash: article.generationHash } : {}),
+    }));
+  });
+  return productArchive({ ...old.bundle, manifest: { ...old.bundle.manifest, courseId } }, importId, products, dependencies);
+}
+
+async function seedPublishedV3(importId = "old-v3", options: Parameters<typeof v3Archive>[1] & { legacyCourseId?: string; status?: "published" | "withdrawn" } = {}) {
+  const { bytes, bundle } = v3Archive(importId, options);
+  const { legacyCourseId = "legacy-physics", status = "published" } = options;
+  const key = `${importId}.zip`;
+  objects.set(key, bytes);
+  await testDb.insert(schema.imporBundle).values({ id: importId, bundleId: bundle.manifest.bundleId, version: 3, bundleType: "product",
+    courseId: legacyCourseId, sourceUriOrKey: key, status, requestedBy: actorId, checksum: bundle.checksum, validationReport: { valid: true } });
+  await testDb.insert(schema.itemImporBundle).values([
+    ...bundle.products.map(product => ({ id: `${importId}-${product.id}`, imporBundleId: importId, entityType: product.productType,
+      entityId: product.id, entityVersion: product.version, entityHash: productEntityHash(product), status })),
+    ...bundle.dependencies.map(edge => ({ id: `${importId}-${edge.id}`, imporBundleId: importId, entityType: "dependency",
+      entityId: edge.id, entityVersion: edge.downstreamVersion, entityHash: generationHash(edge), status })),
+  ]);
+  await testDb.insert(schema.reviewBundle).values({ id: `${importId}-review`, imporBundleId: importId, reviewerId: actorId, status: "approved" });
+  await testDb.insert(schema.publikasiBundle).values({ id: `${importId}-publication`, imporBundleId: importId, approvedReviewId: `${importId}-review`,
+    version: 1, status, publishedBy: actorId, publishedAt: new Date(), publicationHash: generationHash({
+      bundleChecksum: bundle.checksum, productIds: bundle.products.map(product => `${product.id}:${product.version}`).sort(),
+    }) });
+  for (const product of bundle.products) {
+    const common = { id: productVersionId(product.id, product.version), title: importId,
+      mataKuliahId: product.courseId, babId: product.chapterId, status, version: product.version,
+      creatorId: actorId, contentMarkdown: "Materi historis", generationHash: product.generationHash, sourceHash: product.sourceHash };
+    if (product.productType === "article") await testDb.insert(schema.artikel).values({ ...common, slug: `${product.slug}-${importId}` });
+    if (product.productType === "diktat") await testDb.insert(schema.diktatMateri).values({ ...common, fileKey: `historical/${common.id}.pdf` });
+  }
+  for (const pin of bundle.dependencies.filter(edge => edge.upstreamEntityType === "product")) {
+    await testDb.insert(schema.ketergantunganProduk).values({ ...pin, id: `${importId}-live-${pin.id}` });
+  }
+  return bundle;
+}
+
+async function stageSeparateV5Upgrade(articleOnly = false) {
+  const initial = initialProduct.bundle;
+  const bundle = articleOnly ? productArchive(initial, "fixture-article-only",
+    initial.products.filter(product => product.productType !== "diktat"),
+    initial.dependencies.filter(edge => edge.downstreamEntityType !== "diktat")).bundle : initial;
+  const article = bundle.products.find(product => product.productType === "article")!;
+  const diktat = initial.products.find(product => product.productType === "diktat")!;
+  const built = buildRevisionArtifact({ kind: "product", original: bundle, bundleId: "separate-v4-start", operations: [],
+    versionOverrides: { [article.id]: 3, ...(articleOnly ? {} : { [diktat.id]: 3 }) } });
+  if (!("products" in built.bundle)) throw new Error("FIXTURE_PRODUCT_REQUIRED");
+  for (const section of article.sections) if (section.learningSectionId) {
+    await testDb.insert(schema.bagianPembelajaran).values({ id: section.learningSectionId, mataKuliahId: article.courseId,
+      babId: article.chapterId!, stableKey: section.learningSectionId, title: section.title, slug: section.slug, orderIndex: section.orderIndex, learningObjective: section.learningObjective });
+  }
+  const base = await stageProductBundle({ runId: "v4-separate-run", bundleId: built.bundle.manifest.bundleId,
+    courseId: article.courseId, checksum: built.bundle.checksum, bytes: built.bytes, bundle: built.bundle, requestedBy: actorId });
+  const fork = await revisions.createRevisionDraft({ actorId, kind: "product", baseImportId: base.importId, expectedRevision: base.checksum,
+    entityIds: articleOnly ? [article.id] : [article.id, diktat.id], responseMode: "compact" });
+  const stored = await storedBundle(fork.importId);
+  const upgrade = await revisions.patchRevisionDraft({ actorId, kind: "product", importId: fork.importId, expectedRevision: fork.revision,
+    operations: limitChapterUpgrade(stored.products.find(product => product.productType === "article")!, stored.products.find(product => product.productType === "diktat")),
+    responseMode: "compact" });
+  return { release: { actorId, entries: [{ importId: upgrade.importId, expectedRevision: upgrade.revision }] }, base,
+    article, diktat, importId: upgrade.importId };
+}
+
+test("separate-lineage V3 cutover plans exact aliases and rejects unsafe predecessor selection", async () => {
+  const { release, article, diktat } = await stageSeparateV5Upgrade();
+  const previous = await seedPublishedV3();
+  const plan = await revisions.planRevisionRelease(release);
+  expect(plan.entries[0].replaces).toMatchObject({
+    importId: "old-v3", sha256: previous.checksum, withdrawals: expect.arrayContaining([`${article.id}:v3`, `${diktat.id}:v3`]),
+    aliases: expect.arrayContaining([{ from: `${diktat.id}:v3`, to: `${diktat.id}:v4`, kind: "diktat" },
+      expect.objectContaining({ from: `${article.id}:v3`, to: `${article.id}:v4`, kind: "article" })]),
+  });
+  expect(plan.blockers).toContainEqual(expect.objectContaining({ code: "REVISION_V3_PREDECESSOR_BROWSER_REVIEW_REQUIRED" }));
+  expect(plan.blockers).toContainEqual(expect.objectContaining({ code: "REVISION_V3_PREDECESSOR_FLY_PDF_REQUIRED" }));
+  const explicit = await revisions.planRevisionRelease({ ...release, replacesImportId: "old-v3" });
+  expect(explicit.entries[0].replaces).toEqual(plan.entries[0].replaces);
+  expect(explicit.planHash).not.toBe(plan.planHash);
+
+  await testDb.insert(schema.bab).values({ id: "other-chapter", mataKuliahId: article.courseId, code: "OTHER", title: "Bab lain", orderIndex: 2 });
+  await testDb.insert(schema.courses).values({ id: "legacy-other", title: "Lain", category: "Fisika" });
+  await testDb.insert(schema.mataKuliah).values({ id: "course-other", code: "OTHER", title: "Lain", legacyCourseId: "legacy-other" });
+  await testDb.insert(schema.bab).values({ id: "other-course-chapter", mataKuliahId: "course-other", code: "OTHER", title: "Bab lain", orderIndex: 0 });
+  await seedPublishedV3("wrong-chapter", { chapterId: "other-chapter", version: 5 });
+  await seedPublishedV3("wrong-course", { courseId: "course-other", chapterId: "other-course-chapter", legacyCourseId: "legacy-other", version: 6 });
+  await seedPublishedV3("withdrawn-v3", { status: "withdrawn", version: 7 });
+  await seedPublishedV3("uncovered-v3", { extraDiktat: true, version: 1 });
+  for (const [id, code] of [["wrong-chapter", "SCOPE"], ["wrong-course", "SCOPE"], ["withdrawn-v3", "NOT_LIVE"], ["uncovered-v3", "COVERAGE"]]) {
+    const invalid = await revisions.planRevisionRelease({ ...release, replacesImportId: id });
+    expect(invalid.entries[0].replaces).toBeNull();
+    expect(invalid.blockers).toContainEqual(expect.objectContaining({ code: `REVISION_V3_PREDECESSOR_${code}` }));
+  }
+  await seedPublishedV3("another-v3", { version: 2 });
+  const ambiguous = await revisions.planRevisionRelease(release);
+  expect(ambiguous.entries[0].replaces).toBeNull();
+  expect(ambiguous.blockers).toContainEqual(expect.objectContaining({ code: "REVISION_V3_PREDECESSOR_AMBIGUOUS", action: expect.stringContaining("replacesImportId") }));
+  expect((await revisions.planRevisionRelease({ ...release, replacesImportId: "old-v3" })).entries[0].replaces).toMatchObject({ importId: "old-v3" });
+
+  await testDb.insert(schema.diktatMateri).values({ id: `${diktat.id}:v4`, mataKuliahId: article.courseId, babId: article.chapterId,
+    title: "Occupied edition", contentMarkdown: "Occupied", status: "withdrawn", version: 4, creatorId: actorId,
+    sourceHash: diktat.sourceHash, generationHash: diktat.generationHash });
+  const collision = await revisions.planRevisionRelease({ ...release, replacesImportId: "old-v3" });
+  expect(collision.blockers).toContainEqual(expect.objectContaining({ code: "PRODUCT_BUNDLE_VERSION_CONFLICT", entityId: diktat.id }));
+}, 30000);
+
+test("direct publication detects a canonical V3 predecessor through the candidate's legacy chapter ID", async () => {
+  const { article, importId } = await stageSeparateV5Upgrade(true);
+  await seedPublishedV3("article-only-v3", { articleOnly: true });
+  const legacyChapterId = "legacy-kinematics";
+  await testDb.insert(schema.chapters).values({ id: legacyChapterId, courseId: "legacy-physics", title: "Gerak", orderIndex: 0 });
+  await testDb.update(schema.bab).set({ legacyChapterId }).where(eq(schema.bab.id, article.chapterId!));
+  const candidate = await storedBundle(importId);
+  const products = candidate.products.map(({ generationHash: _hash, ...product }) => {
+    const body = { ...product, chapterId: legacyChapterId };
+    return productEntitySchema.parse({ ...body, generationHash: generationHash(body) });
+  });
+  const hashes = new Map(products.map(product => [product.id, product.generationHash]));
+  const dependencies = candidate.dependencies.map(edge => ({ ...edge, downstreamHash: hashes.get(edge.downstreamEntityId)!,
+    ...(edge.upstreamEntityType === "product" ? { upstreamHash: hashes.get(edge.upstreamEntityId)! } : {}) }));
+  const direct = productArchive(candidate, "direct-v5-draft", products, dependencies);
+  const staged = await stageProductBundle({ runId: "direct-v5-run", bundleId: direct.bundle.manifest.bundleId,
+    courseId: article.courseId, checksum: direct.bundle.checksum, bytes: direct.bytes, bundle: direct.bundle, requestedBy: actorId });
+  await approveProduct(staged.importId, await verifyPurpose(staged.importId, "logic"), false);
+  await expect(publishProductBundle({ importId: staged.importId, expectedRevision: staged.checksum, publishedBy: actorId }))
+    .rejects.toThrow("REVISION_V3_PREDECESSOR_RELEASE_REQUIRED");
+  expect((await rowFor("article-only-v3")).status).toBe("published");
+  expect((await rowFor(staged.importId)).status).toBe("draft");
+  expect(await testDb.select().from(schema.artikel).where(eq(schema.artikel.id, `${article.id}:v4`))).toEqual([]);
+}, 30000);
+
+test("an explicit Article-only cutover permanently closes the V3 lineage to an approved draft", async () => {
+  const { release, article, importId } = await stageSeparateV5Upgrade(true);
+  const previous = await seedPublishedV3("article-only-v3", { articleOnly: true });
+  const fork = await revisions.createRevisionDraft({ actorId, kind: "product", baseImportId: "article-only-v3", expectedRevision: previous.checksum, responseMode: "compact" });
+  const patchTitle = (draft: { importId: string; revision: string }, title: string) => revisions.patchRevisionDraft({
+    actorId, kind: "product", importId: draft.importId, expectedRevision: draft.revision, responseMode: "compact",
+    operations: [{ op: "set", target: { entityType: "article", entityId: article.id }, field: "title", value: title }],
+  });
+  const obsolete = await patchTitle(await patchTitle(fork, "Versi awal pembaruan"), "Edisi lama yang tertunda");
+  const [obsoleteArticle] = (await storedBundle(obsolete.importId)).products;
+  expect(obsoleteArticle.version).toBe(5);
+  await approveProduct(obsolete.importId, null, true);
+  await testDb.insert(schema.buktiPdfBundle).values({
+    id: "obsolete-article-pdf", imporBundleId: obsolete.importId, productId: article.id,
+    articleVersion: obsoleteArticle.version, articleHash: obsoleteArticle.generationHash, diktatHash: obsoleteArticle.generationHash,
+    rendererVersion: "legacy", printProfile: PRODUCT_DIKTAT_PRINT_PROFILE, storageKey: "fixture/obsolete.pdf", pageCount: 1, status: "ready",
+  });
+  const obsoleteRelease = { actorId, entries: [{ importId: obsolete.importId, expectedRevision: obsolete.revision }] };
+  const beforeCutover = await revisions.planRevisionRelease(obsoleteRelease);
+  expect(beforeCutover.blockers).toEqual([]);
+  // Expose the retirement record after planning and under the release locks.
+  afterCanonicalLocks = async tx => {
+    await tx.insert(schema.auditMutasi).values({ id: "fixture-racing-cutover", entityType: "authoring_revision",
+      entityId: "article-only-v3", action: "v3_lineage_superseded" });
+  };
+  await expect(revisions.publishRevisionRelease({ ...obsoleteRelease, expectedPlanHash: beforeCutover.planHash }))
+    .rejects.toThrow("REVISION_V3_LINEAGE_SUPERSEDED");
+  expect(afterCanonicalLocks).toBeUndefined();
+  expect((await rowFor("article-only-v3")).status).toBe("published");
+
+  const pinned = { ...release, replacesImportId: "article-only-v3" };
+  const logic = await verifyPurpose(importId, "logic");
+  await approveProduct(importId, logic, true, { desktop: "Synthetic desktop observation of the exact fixture", mobile: "Synthetic mobile observation of the exact fixture" });
+  const plan = await revisions.planRevisionRelease(pinned);
+  expect(plan.blockers).toEqual([]);
+  expect(plan.entries[0].replaces).toMatchObject({ importId: "article-only-v3", withdrawals: [`${article.id}:v3`] });
+  await expect(revisions.publishRevisionRelease({ ...release, expectedPlanHash: plan.planHash })).rejects.toThrow("REVISION_RELEASE_PLAN_STALE");
+  expect((await revisions.publishRevisionRelease({ ...pinned, expectedPlanHash: plan.planHash })).published).toBe(true);
+  expect((await rowFor("article-only-v3")).status).toBe("withdrawn");
+  expect(await resolveChapterReadingAlias(article.courseId, `${article.id}:v3`, () => true)).toBe(`${article.id}:v4`);
+  const afterCutover = await revisions.planRevisionRelease(obsoleteRelease);
+  expect(afterCutover.publicationReady).toBe(false);
+  expect(afterCutover.blockers).toContainEqual(expect.objectContaining({ code: "REVISION_V3_LINEAGE_SUPERSEDED", importId: obsolete.importId }));
+  for (const expectedPlanHash of [beforeCutover.planHash, afterCutover.planHash]) {
+    await expect(revisions.publishRevisionRelease({ ...obsoleteRelease, expectedPlanHash })).rejects.toThrow("REVISION_V3_LINEAGE_SUPERSEDED");
+  }
+  await expect(publishProductBundle({ importId: obsolete.importId, expectedRevision: obsolete.revision, publishedBy: actorId }))
+    .rejects.toThrow("REVISION_V3_LINEAGE_SUPERSEDED");
+  expect((await rowFor(obsolete.importId)).status).toBe("draft");
+  expect(await testDb.select().from(schema.artikel).where(eq(schema.artikel.id, `${article.id}:v5`))).toEqual([]);
+}, 30000);
+
+test("V3 cutover commits publication, withdrawal and both reader aliases together", async () => {
+  const { release, base, article, diktat, importId } = await stageSeparateV5Upgrade();
+  const previous = await seedPublishedV3();
+  const oldArticle = `${article.id}:v3`, oldDiktat = `${diktat.id}:v3`;
+  const newArticle = `${article.id}:v4`, newDiktat = `${diktat.id}:v4`;
+  const [old] = await testDb.select().from(schema.artikel).where(eq(schema.artikel.id, oldArticle));
+  await testDb.insert(schema.bagianArtikel).values({ id: "previous-v3-section", artikelId: oldArticle, version: 3, sectionKey: "previous-key",
+    sectionKind: "overview", slug: "previous", title: "Sebelumnya", learningObjective: "Materi awal", orderIndex: 0, estimatedReadingMinutes: 1 });
+  await testDb.insert(schema.kemajuanBacaArtikel).values({ id: "previous-v3-progress", penggunaId: actorId, artikelId: oldArticle,
+    artikelVersion: 3, bagianArtikelId: "previous-v3-section", maxReadPercent: 100, completedAt: new Date(), timeSpentSeconds: 60 });
+  const browser = process.env.AUTHORING_VERIFICATION_BROWSER_PROVIDER;
+  process.env.AUTHORING_VERIFICATION_BROWSER_PROVIDER = "fly";
+  try {
+    const verified = await verify(importId);
+    await approveProduct(importId, verified, true, { desktop: "Synthetic desktop observation of the exact fixture", mobile: "Synthetic mobile observation of the exact fixture" });
+    const plan = await revisions.planRevisionRelease(release);
+    expect(plan.entries[0].replaces).toMatchObject({ importId: "old-v3", sha256: previous.checksum });
+    expect(plan.blockers).toEqual([]);
+    const cas = { ...release, expectedPlanHash: plan.planHash };
+    const oldRow = await rowFor("old-v3");
+    afterCanonicalLocks = async tx => {
+      await tx.update(schema.imporBundle).set({ validationReport: { ...oldRow.validationReport, fixtureLockedChange: true } }).where(eq(schema.imporBundle.id, "old-v3"));
+    };
+    await expect(revisions.publishRevisionRelease(cas)).rejects.toThrow("REVISION_RELEASE_PLAN_STALE");
+    expect(afterCanonicalLocks).toBeUndefined();
+    expect((await rowFor("old-v3")).validationReport).toEqual(oldRow.validationReport);
+
+    await testDb.update(schema.imporBundle).set({ validationReport: { ...oldRow.validationReport, fixtureConcurrentChange: true } }).where(eq(schema.imporBundle.id, "old-v3"));
+    await expect(revisions.publishRevisionRelease(cas)).rejects.toThrow("REVISION_RELEASE_PLAN_STALE");
+    expect((await rowFor(importId)).status).toBe("draft");
+    expect((await rowFor("old-v3")).status).toBe("published");
+
+    const [latest] = await testDb.select().from(schema.artikel).where(eq(schema.artikel.id, oldArticle));
+    const aliasKey = "chapter-route-" + createHash("sha256").update(JSON.stringify([article.courseId, latest.slug])).digest("hex");
+    const collision = { id: aliasKey, entityType: "fixture_collision", entityId: latest.slug, action: "fixture" };
+    await testDb.insert(schema.auditMutasi).values(collision);
+    const blocked = await revisions.planRevisionRelease(release);
+    expect(blocked.publicationReady).toBe(false);
+    expect(blocked.blockers).toContainEqual(expect.objectContaining({ code: "CHAPTER_ALIAS_ROUTE_COLLISION" }));
+    await testDb.delete(schema.auditMutasi).where(eq(schema.auditMutasi.id, aliasKey));
+
+    const beforeRollback = await revisions.planRevisionRelease(release);
+    expect(beforeRollback.publicationReady).toBe(true);
+    await testDb.insert(schema.auditMutasi).values(collision);
+    await expect(revisions.publishRevisionRelease({ ...release, expectedPlanHash: beforeRollback.planHash })).rejects.toThrow("CHAPTER_ALIAS_ROUTE_COLLISION");
+    await testDb.delete(schema.auditMutasi).where(eq(schema.auditMutasi.id, aliasKey));
+    afterCanonicalLocks = async tx => { await tx.insert(schema.auditMutasi).values(collision); };
+    await expect(revisions.publishRevisionRelease({ ...release, expectedPlanHash: beforeRollback.planHash })).rejects.toThrow("CHAPTER_ALIAS_ROUTE_COLLISION");
+    expect(afterCanonicalLocks).toBeUndefined();
+    expect((await rowFor(importId)).status).toBe("draft");
+    expect((await rowFor("old-v3")).status).toBe("published");
+    expect(await testDb.select().from(schema.artikel).where(eq(schema.artikel.id, newArticle))).toEqual([]);
+    expect(await testDb.select().from(schema.diktatMateri).where(eq(schema.diktatMateri.id, newDiktat))).toEqual([]);
+    expect(await resolveChapterReadingAlias(article.courseId, oldArticle, () => true)).toBeNull();
+    expect(await testDb.select().from(schema.auditMutasi).where(eq(schema.auditMutasi.id, aliasKey))).toEqual([]);
+
+    expect((await revisions.publishRevisionRelease({ ...release, expectedPlanHash: beforeRollback.planHash })).published).toBe(true);
+    expect((await revisions.publishRevisionRelease({ ...release, expectedPlanHash: beforeRollback.planHash })).published).toBe(false);
+    expect((await rowFor(importId)).status).toBe("published");
+    expect((await rowFor(base.importId)).status).toBe("withdrawn");
+    expect((await rowFor("old-v3")).status).toBe("withdrawn");
+    const live = await testDb.select({ id: schema.imporBundle.id }).from(schema.imporBundle)
+      .where(and(eq(schema.imporBundle.bundleType, "product"), eq(schema.imporBundle.status, "published")));
+    expect(live).toEqual([{ id: importId }]);
+    expect((await testDb.select().from(schema.publikasiBundle).where(eq(schema.publikasiBundle.imporBundleId, "old-v3")))[0].status).toBe("withdrawn");
+    for (const [route, target, kind] of [[oldArticle, newArticle, "article"], [old.slug, newArticle, "article"], [oldDiktat, newDiktat, "diktat"]]) {
+      expect(await resolveChapterReadingAlias(article.courseId, route, context => context.kind === kind && context.chapterId === article.chapterId)).toBe(target);
+      expect(await resolveChapterReadingAlias(article.courseId, route, () => false)).toBeNull();
+    }
+    const { getCanonicalPublishedArticle } = await import("@/lib/articles/structured-repository");
+    expect(await getCanonicalPublishedArticle(article.courseId, oldArticle)).toBeNull();
+    const articleTarget = await resolveChapterReadingAlias(article.courseId, oldArticle, context => context.kind === "article");
+    expect(await getCanonicalPublishedArticle(article.courseId, articleTarget!)).toMatchObject({ id: newArticle, version: 4 });
+    expect(await readChapterReadingHistory(actorId, { id: newArticle, version: 4, courseId: article.courseId, chapterId: article.chapterId! }, async () => true))
+      .toMatchObject({ sourceVersion: 3, completedSections: 1, unchangedCompletedSections: 0 });
+    const articles = await testDb.select({ id: schema.artikel.id }).from(schema.artikel)
+      .where(and(eq(schema.artikel.status, "published"), currentCanonicalChapterEdition("article")));
+    const diktats = await testDb.select({ id: schema.diktatMateri.id, fileKey: schema.diktatMateri.fileKey }).from(schema.diktatMateri)
+      .where(and(eq(schema.diktatMateri.status, "published"), currentCanonicalChapterEdition("diktat")));
+    expect(articles).toEqual([{ id: newArticle }]);
+    expect(diktats).toEqual([{ id: newDiktat, fileKey: expect.any(String) }]);
+    const [aliasedPdf] = diktats;
+    expect(objects.has(aliasedPdf.fileKey!)).toBe(true);
+    const originalAuth = { ...await import("@/lib/auth") };
+    const originalCourse = { ...await import("@/lib/course-utils") };
+    const originalAccess = { ...await import("@/lib/student/course-access") };
+    const access = { hasCourseAccess: true, hasFullContentAccess: true, tier: "enrolled", scopedChapterIds: [article.chapterId],
+      capabilities: { canDownloadDiktat: true, canReadDiktat: true }, freeChapterIds: [] };
+    mock.module("@/lib/auth", () => ({ ...originalAuth, auth: { api: { getSession: async () => ({ user: { id: actorId } }) } } }));
+    mock.module("@/lib/course-utils", () => ({ ...originalCourse, getCourse: async () => ({ id: "legacy-physics", canonicalId: article.courseId }) }));
+    mock.module("@/lib/student/course-access", () => ({ ...originalAccess, resolveCourseAccess: async () => access }));
+    try {
+      const { GET } = await import("@/app/api/courses/[id]/diktats/[diktatId]/pdf/route");
+      const pdf = (edition: string) => GET(new Request("https://example.test/api/pdf?download=1"), { params: Promise.resolve({ id: "legacy-physics", diktatId: edition }) });
+      const redirected = await pdf(oldDiktat);
+      expect(redirected.status).toBe(307);
+      expect(redirected.headers.get("location")).toBe(`/api/courses/legacy-physics/diktats/${encodeURIComponent(newDiktat)}/pdf?download=1`);
+      const served = await pdf(newDiktat);
+      expect(served.status).toBe(200);
+      expect(sha(new Uint8Array(await served.arrayBuffer()))).toBe(sha(objects.get(aliasedPdf.fileKey!)!));
+      access.capabilities.canDownloadDiktat = false;
+      expect((await pdf(oldDiktat)).status).toBe(404);
+    } finally {
+      mock.module("@/lib/auth", () => originalAuth);
+      mock.module("@/lib/course-utils", () => originalCourse);
+      mock.module("@/lib/student/course-access", () => originalAccess);
+    }
+
+    const next = await revisions.createRevisionDraft({ actorId, kind: "product", baseImportId: importId, expectedRevision: release.entries[0].expectedRevision });
+    expect(next.draftLineage).toMatchObject({ baseImportId: importId, rootImportId: base.importId });
+    expect(await resolveChapterReadingAlias(article.courseId, oldDiktat, () => true)).toBe(newDiktat);
+  } finally {
+    afterCanonicalLocks = undefined;
+    if (browser === undefined) delete process.env.AUTHORING_VERIFICATION_BROWSER_PROVIDER;
+    else process.env.AUTHORING_VERIFICATION_BROWSER_PROVIDER = browser;
+  }
 }, 30000);

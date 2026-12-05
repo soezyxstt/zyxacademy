@@ -11,7 +11,7 @@ import ui from "@/messages/id/ui.json";
 import { ProductFormativeCheck } from "@/components/course/product-learning-blocks";
 import { QuizPlayer } from "@/components/course/quiz-player";
 import { visualSpecSchema } from "@/lib/materials/visual-contract";
-import { drag, embed, machine, motion, singular, spacedScene } from "./interactive-scene-data";
+import { compactScene, drag, embed, machine, motion, singular, spacedScene } from "./interactive-scene-data";
 import "katex/dist/katex.min.css";
 
 const parsed = visualSpecSchema.parse(machine("structured", "Diagram artikel terstruktur"));
@@ -23,6 +23,13 @@ function App() {
   return <main className="mx-auto max-w-4xl min-w-0 space-y-8 p-4 text-foreground">
     <section data-fixture="article"><h1>Artikel</h1><MarkdownRenderer content={`Hubungan $n^2$ terlihat pada diagram.\n\n${embed(machine("article", "Diagram artikel"))}`} /></section>
     <section data-fixture="structured"><h2>Artikel terstruktur</h2><ArticleParts parts={[{ id: "structured-part", kind: "visual_ref", visualId: "structured" }]} visuals={[parsed]} /></section>
+    <section data-fixture="compact-scene"><MarkdownRenderer content={String.raw`${embed(compactScene)}
+
+$$
+\begin{aligned}\mathrm{2MnO_4^-+3SO_3^{2-}+H_2O} \\ &\to\mathrm{2MnO_2+3SO_4^{2-}+2OH^-}\end{aligned}
+$$
+
+$$\mathrm{Mg}\to\mathrm{Mg^{2+}}+2e^-$$`} /></section>
     <section data-fixture="quiz"><h2>Latihan</h2><QuizPlayer courseId="fixture" attemptId="fixture" transport={transport} exam={{ id: "fixture", title: "Latihan", settings: { timeLimitSeconds: 3600, shuffleOptions: false, shuffleQuestions: false }, questions: [{ id: "q1", order: 1, type: "multiple_choice", prompt: `Amati diagram.\n\n${embed(machine("prompt", "Diagram soal"))}`, options: [`Amati pilihan.\n\n${embed(machine("option", "Diagram pilihan"))}`, "Pilihan lain"] }] }} /></section>
     <section data-fixture="formative"><ProductFormativeCheck title="Cek pemahaman" content={`Amati cabang.\n\n${embed(machine("formative", "Diagram formatif"))}`} locator={{ articleId: "a", articleVersion: 1, sectionId: "s", blockId: "b" }} formativeCheck={{ checkKind: "multiple_choice", evaluationMode: null, options: [{ id: "a", text: `Pertama.\n\n${embed(machine("formative_option", "Diagram pilihan formatif"))}` }, { id: "b", text: "Kedua" }] }} /></section>
     <section data-fixture="explanation"><h2>Pembahasan</h2><MarkdownRenderer content={`Jumlah mengikuti $n^2$.\n\n${embed(motion("motion", "Batang berputar"))}`} /></section>

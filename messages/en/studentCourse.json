@@ -672,7 +672,12 @@
     "variablePlot": "{y} versus {x}",
     "edgeDescription": "{source} to {target}: {label}",
     "flowchartSteps": "Flowchart steps",
-    "flowchart": "Flowchart"
+    "flowchart": "Flowchart",
+    "play": "Play",
+    "pause": "Pause",
+    "playAnimation": "Play animation",
+    "pauseAnimation": "Pause animation",
+    "motionPaused": "Animation is paused according to your motion preferences."
   },
   "selectionToolbar": {
     "loadFailed": "Could not load the quick explanation.",

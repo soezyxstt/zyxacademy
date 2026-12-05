@@ -1,5 +1,9 @@
 import { describe, expect, mock, test } from "bun:test";
+import type { Spec } from "@json-render/core";
 import React from "react";
+import { findAssessmentLeakKeys, sanitizeQuizPromptUi, serializeStudentQuizAttempt } from "@/lib/assessment-serialization";
+import { useTranslations } from "@/lib/i18n/client";
+import { resolveQuizPromptContent, type QuizPlayerProps } from "@/lib/quiz/player-state";
 import { renderWithMessages } from "../helpers/render-with-messages";
 
 // Prevent server-only / DB-bound transitive imports from markdown-renderer during unit SSR tests.
@@ -34,6 +38,8 @@ const {
 const { AssessmentUiRenderer, assessmentJsonRenderRegistry } = await import(
   "@/components/course/assessment-ui-sdk"
 );
+const { MarkdownRenderer } = await import("@/components/course/markdown-renderer");
+const { QuizQuestionBody } = await import("@/features/student-assessment/ui/shared/quiz-player-parts");
 const { renderLearningUiStatic } = await import("@/lib/materials/learning-ui-static");
 
 describe("Assessment UI-SDK schema and deterministic IDs", () => {
@@ -543,5 +549,169 @@ describe("@json-render catalog, bridge, and @ui-sdk/react renderer contract", ()
       }),
     );
     expect(html).toBe("");
+  });
+
+  test("renders sanitized repeating JSON Render children from row keys", () => {
+    const spec = sanitizeQuizPromptUi({
+      root: "root",
+      elements: {
+        root: { type: "Stack", props: {}, children: ["point"], repeat: { statePath: "/points", key: "key" } },
+        point: { type: "Markdown", props: { content: { $item: "key" } }, children: [] },
+      },
+      state: { points: [{ key: "First sample point" }, { key: "Second sample point" }] },
+    });
+
+    const html = renderWithMessages(React.createElement(AssessmentUiRenderer, { spec }));
+    expect(html).toContain("First sample point");
+    expect(html).toContain("Second sample point");
+  });
+
+  test.each(["in_progress", "submitted"])("scans a full %s quiz attempt for leaked grading fields", (status) => {
+    const promptUi: Spec = {
+      root: "stem",
+      elements: { stem: { type: "Markdown", props: { content: "Find x." } } },
+      state: {
+        points: [{ key: "Point A" }],
+        review: { key: "B", expectedIndices: [1], expected: ["B"], correct: true },
+        expectedIndices: [1],
+        feedback: [],
+        answersSnapshot: { answerKey: "B" },
+      },
+    };
+    const answersSnapshot = { q1: ["opt-b"] };
+    const activeAttempt = serializeStudentQuizAttempt({
+      id: "attempt",
+      studentId: "student",
+      templateId: "quiz",
+      startedAt: new Date("2026-01-01"),
+      status,
+      questionsSnapshot: [{ id: "q1", prompt: "Find x.", options: ["A", "B"], correct_indices: [1], promptUi }],
+      answersSnapshot,
+      feedback: [{ explanation: "Private rationale" }],
+    });
+
+    expect(activeAttempt.answersSnapshot).toEqual(answersSnapshot);
+    expect(activeAttempt.feedback).toEqual([]);
+    expect(activeAttempt.questionsSnapshot[0].promptUi.state).toEqual({ points: [{ key: "Point A" }] });
+    expect(findAssessmentLeakKeys(activeAttempt)).toEqual([]);
+    expect(findAssessmentLeakKeys([activeAttempt])).toEqual([]);
+
+    const withLeaks = {
+      ...activeAttempt,
+      questionsSnapshot: [{ ...activeAttempt.questionsSnapshot[0], promptUi }],
+      feedback: [{ explanation: "Private rationale" }],
+    };
+    expect(findAssessmentLeakKeys(withLeaks)).toEqual([
+      "root.questionsSnapshot[0].promptUi.state.review",
+      "root.questionsSnapshot[0].promptUi.state.review.expectedIndices",
+      "root.questionsSnapshot[0].promptUi.state.review.expected",
+      "root.questionsSnapshot[0].promptUi.state.review.correct",
+      "root.questionsSnapshot[0].promptUi.state.expectedIndices",
+      "root.questionsSnapshot[0].promptUi.state.feedback",
+      "root.questionsSnapshot[0].promptUi.state.answersSnapshot",
+      "root.questionsSnapshot[0].promptUi.state.answersSnapshot.answerKey",
+      "root.feedback",
+      "root.feedback[0].explanation",
+    ]);
+  });
+
+  test("flags protected fields in attempt-shaped prompt state", () => {
+    const nestedAttempt = {
+      studentId: "student",
+      templateId: "quiz",
+      submittedAt: null,
+      score: null,
+      questionsSnapshot: [],
+      answersSnapshot: ["B"],
+      feedback: [],
+    };
+    const attempt = {
+      ...nestedAttempt,
+      answersSnapshot: ["A"],
+      questionsSnapshot: [{ promptUi: { state: nestedAttempt } }],
+    };
+    expect(findAssessmentLeakKeys(attempt)).toEqual([
+      "root.questionsSnapshot[0].promptUi.state.answersSnapshot",
+      "root.questionsSnapshot[0].promptUi.state.feedback",
+    ]);
+    expect(findAssessmentLeakKeys([attempt])).toEqual([
+      "root[0].questionsSnapshot[0].promptUi.state.answersSnapshot",
+      "root[0].questionsSnapshot[0].promptUi.state.feedback",
+    ]);
+  });
+
+  test.each([
+    '<img src="/series.png">',
+    "![Circuit][img]\n\n[img]: /series.png",
+    "![Circuit](/series.png)",
+  ])("renders the saved quiz diagram alongside structured Markdown containing %s", (imageSource) => {
+    const prompt = "![Circuit](/series.png)\n\nFind x";
+    const content = `${imageSource}\n\nFind x`;
+    const imageTag = /<img\b[^>]*\ssrc="\/series\.png"/g;
+    const quizSpecs = [
+      { version: 1, blocks: [{ id: "stem", type: "markdown", content }] },
+      { root: "stem", elements: { stem: { type: "Markdown", props: { content } } } },
+    ];
+    for (const quizSpec of quizSpecs) {
+      const { markdown, spec } = resolveQuizPromptContent(prompt, quizSpec);
+      expect(spec).not.toBeNull();
+      const html = renderWithMessages(React.createElement(React.Fragment, null,
+        markdown === null ? null : React.createElement(MarkdownRenderer, { content: markdown }),
+        React.createElement(AssessmentUiRenderer, { spec }),
+      ));
+      expect(html.match(imageTag)).toHaveLength(1);
+    }
+  });
+
+  test("keys quiz prompt remounts by question and renders each question's own state", () => {
+    const questions = ["First question diagram", "Second question diagram"].map((label, index) => {
+      const promptUi: Spec = {
+        root: "diagram",
+        elements: { diagram: { type: "Markdown", props: { content: { $state: "/label" } } } },
+        state: { label },
+      };
+      return { id: "q" + (index + 1), order: index + 1, type: "multiple_choice", prompt: "Read the diagram.", promptUi, options: ["A", "B"] };
+    });
+    const props: QuizPlayerProps = {
+      courseId: "course-jr",
+      attemptId: "attempt",
+      exam: { id: "quiz", title: "Diagrams", questions },
+    };
+    const rendererKeys: React.Key[] = [];
+    function collectRendererKeys(children: React.ReactNode) {
+      React.Children.forEach(children, (child) => {
+        if (!React.isValidElement<{ children?: React.ReactNode }>(child)) return;
+        if (child.type === AssessmentUiRenderer && child.key !== null) rendererKeys.push(child.key);
+        collectRendererKeys(child.props.children);
+      });
+    }
+
+    function Question({ index }: { index: number }) {
+      const t = useTranslations("learning");
+      const noop = () => {};
+      const body = QuizQuestionBody({
+        props,
+        showFlagRow: false,
+        controller: {
+          t, sorted: questions, index, answers: {}, flags: {}, setIndex: noop,
+          timeLeft: 0, questionTimeLeft: 0, submitting: false, isSubmitted: false,
+          canGoBack: true, perQuestionTimerEnabled: false, showConfirmModal: false,
+          setShowConfirmModal: noop, uploadingFile: {}, uploadProgress: {},
+          answeredCount: 0, unansweredCount: questions.length, flaggedCount: 0, progress: 0,
+          isQuestionAnswered: () => false, setAnswerText: noop, selectOption: noop, toggleFlag: noop,
+          handleFileChange: async () => {}, handleRemoveFile: async () => {},
+          handleRequestSubmit: noop, handleSubmit: async () => {}, goNext: noop, goPrev: noop,
+        },
+      });
+      collectRendererKeys(body);
+      return body;
+    }
+
+    const first = renderWithMessages(React.createElement(Question, { index: 0 }));
+    const second = renderWithMessages(React.createElement(Question, { index: 1 }));
+    expect(rendererKeys).toEqual(["q1", "q2"]);
+    expect(first).toContain("First question diagram");
+    expect(second).toContain("Second question diagram");
+    expect(second).not.toContain("First question diagram");
   });
 });

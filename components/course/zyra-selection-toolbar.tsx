@@ -33,11 +33,11 @@ export function ZyraSelectionToolbar({ selectionContext, coords, open, onOpenCha
     { intent: "step_by_step", label: t("selectionToolbar.steps"), icon: ListOrdered, question: t("selectionToolbar.stepsPrompt") },
     { intent: "visualize", label: t("inlineZyra.visualize"), icon: LineChart, question: t("inlineZyra.visualizePrompt") },
   ];
-  return <Popover open={open} onOpenChange={onOpenChange} presentation="popover">
+  return <Popover open={open} modal={false} onOpenChange={onOpenChange} presentation="popover">
     <PopoverContent anchor={anchor} side="top" align="center" sideOffset={8} collisionPadding={12} initialFocus="none" finalFocus="none"
       className="z-50 max-w-[calc(100vw-1.5rem)] rounded-lg border border-border bg-card p-1.5 text-foreground shadow-lg">
       <PopoverTitle className="sr-only">{t("selectionToolbar.askZyra")}</PopoverTitle>
-      <div className="flex flex-wrap items-center gap-1" onMouseDown={event => event.preventDefault()}>
+      <div className="flex flex-wrap items-center gap-1" onMouseDown={event => event.preventDefault()} onPointerDown={event => event.preventDefault()}>
         {actions.map(action => <Button key={action.intent} onClick={() => onAskZyra(action.intent, action.question)} className={buttonVariants({ variant: "ghost", size: "sm", className: "min-h-9" })}>
           <action.icon className="size-3.5" aria-hidden />{action.label}
         </Button>)}

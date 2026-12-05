@@ -19,9 +19,9 @@ import { cn } from "@/lib/utils";
 import { getYoutubeEmbedUrl } from "@/lib/youtube";
 import dynamic from "next/dynamic";
 import { compileMarkdown } from "@/lib/markdown-compiler";
+import { isStandaloneMathBlock, markdownFormulaList, matchMarkdownInline, type SemanticEmphasisTone } from "@/lib/markdown-inline";
 import { ASTBlock } from "@/lib/ast-validator";
 import { compileSafeExpression, normalizeLegacyGraphExpression } from "@/lib/zyra/canvas";
-import { splitScientificText } from "@/lib/math/text-segments";
 import { scientificValueToMathText } from "@/lib/math/scientific-format";
 import { MathText } from "@/components/course/math-text";
 import { ArticleParts, isShortArticleFormula, normalizeSingleStatementFormula } from "@/components/course/article-parts";
@@ -132,51 +132,21 @@ const katexOptions = {
 
 const semanticEmphasis = {
   remember: {
-    label: "Ingat",
     className: "border-status-success/60 bg-status-success/10 text-status-success dark:text-emerald-300",
   },
   avoid: {
-    label: "Hindari",
     className: "border-status-error/60 bg-status-error/10 text-status-error dark:text-rose-300",
   },
   caution: {
-    label: "Hati-hati",
     className: "text-foreground",
   },
   definition: {
-    label: "Definisi",
     className: "border-border/80 bg-muted/60 text-foreground font-semibold px-1.5 py-0.5 rounded",
   },
   formula: {
-    label: "Rumus",
     className: "border-border/70 bg-muted/40 text-foreground font-mono font-medium px-1.5 py-0.5 rounded",
   },
 } as const;
-
-type SemanticEmphasisTone = keyof typeof semanticEmphasis;
-
-/** Detects a whole formula paragraph, optionally promoting inline delimiters with closing punctuation. */
-function isStandaloneMathBlock(content: string, includeInline = false): boolean {
-  const trimmed = content.trim().replace(/[.,]$/, "").trimEnd();
-  if (trimmed.startsWith("$$") && trimmed.endsWith("$$") && trimmed.length > 4) {
-    const inner = trimmed.slice(2, -2);
-    return inner.trim().length > 0 && !inner.includes("$$") && !inner.includes("\\[") && !inner.includes("\\]");
-  }
-  if (trimmed.startsWith("\\[") && trimmed.endsWith("\\]") && trimmed.length > 4) {
-    const inner = trimmed.slice(2, -2);
-    return inner.trim().length > 0 && !inner.includes("$$") && !inner.includes("\\[") && !inner.includes("\\]");
-  }
-  if (!includeInline) return false;
-  if (trimmed.startsWith("$") && trimmed.endsWith("$") && trimmed.length > 2) {
-    const inner = trimmed.slice(1, -1);
-    return inner.trim().length > 0 && !inner.includes("$");
-  }
-  if (trimmed.startsWith("\\(") && trimmed.endsWith("\\)") && trimmed.length > 4) {
-    const inner = trimmed.slice(2, -2);
-    return inner.trim().length > 0 && !inner.includes("\\(") && !inner.includes("\\)");
-  }
-  return false;
-}
 
 /** Removes delimiters and closing prose punctuation from a standalone formula. */
 function standaloneMathSource(content: string): string {
@@ -220,13 +190,11 @@ function InlineGlossaryReference({ term }: { term: string }) {
 function InlineEmphasis({ tone, text }: { tone: SemanticEmphasisTone; text: string }) {
   const label = useLocalizedLearningMessages().markdown.emphasis[tone];
   const config = semanticEmphasis[tone];
-  const translated = enLearningMessages.markdown.emphasis[tone];
-  const prefix = new RegExp(`^\\s*(?:${config.label}|${translated})(?=\\s|[:.!-]|$)\\s*[:.!-]?\\s*`, "i");
   return (
     <span className={cn("inline align-baseline", config.className)} data-semantic-emphasis={tone} role="note">
       <span className="mr-1 font-heading text-body-sm font-semibold" aria-hidden="true">{label}</span>
       <span className="sr-only">{label}: </span>
-      {parseInline(text.replace(prefix, ""))}
+      {parseInline(text)}
     </span>
   );
 }
@@ -248,257 +216,122 @@ function parseInline(text: string): ReactNode[] {
   };
 
   while (index < text.length) {
-    const remaining = text.slice(index);
-    if (remaining.startsWith("\\$") || remaining.startsWith("\\[") || remaining.startsWith("\\(")) {
-      let slashCount = 1;
-      for (let before = index - 1; before >= 0 && text[before] === "\\"; before--) slashCount++;
-      if (remaining.startsWith("\\$") ? slashCount % 2 === 1 : slashCount % 2 === 0) {
-        textAccumulator += remaining.slice(0, 2);
-        index += 2;
-        continue;
-      }
-    }
-    if (remaining.startsWith("`")) {
-      const first = splitScientificText(remaining)[0];
-      if (first?.type === "code") {
-        flushText();
-        result.push(<code key={`literal-code-${index}`} className={cn("rounded bg-muted px-1.5 py-0.5 font-mono text-code", first.display && "block whitespace-pre-wrap overflow-x-auto")}>{first.value}</code>);
-        index += first.sourceLength;
-        continue;
-      }
-    }
-
-
-    // Typed inline emphasis. This is intentionally allowlisted and rendered
-    // as text, so author content cannot inject HTML or CSS. Example:
-    // [[emphasis:remember]]syarat domain[[/emphasis]]
-    const emphasisMatch = remaining.match(/^\[\[emphasis:(remember|avoid|caution|definition|formula)\]\]([\s\S]*?)\[\[\/emphasis\]\]/i);
-    if (emphasisMatch) {
-      flushText();
-      const tone = emphasisMatch[1].toLowerCase() as SemanticEmphasisTone;
-      result.push(<InlineEmphasis key={`emphasis-${index}`} tone={tone} text={emphasisMatch[2]} />);
-      index += emphasisMatch[0].length;
+    const token = matchMarkdownInline(text, index);
+    if (!token || token.kind === "escape") {
+      textAccumulator += token?.value ?? text[index];
+      index += token?.length ?? 1;
       continue;
     }
 
-    // 1. Math Block (e.g. $$...$$ or \[...\])
-    let mathBlockMatch = remaining.match(/^`?\$\$([\s\S]+?)\$\$`?/) || remaining.match(/^`?\\\[([\s\S]+?)\\\]`?/);
-    let isUnclosedBlock = false;
-    if (!mathBlockMatch) {
-      const unclosedBlock = remaining.match(/^`?\$\$([\s\S]*)$/) || remaining.match(/^`?\\\[([\s\S]*)$/);
-      if (unclosedBlock) {
-        mathBlockMatch = unclosedBlock;
-        isUnclosedBlock = true;
-      }
-    }
-    if (mathBlockMatch) {
-      flushText();
-      let content = mathBlockMatch[1] || mathBlockMatch[2] || "";
-      if (content.endsWith("`")) content = content.substring(0, content.length - 1);
-      const renderedHtml = isUnclosedBlock ? tryRenderStreamingMath(content, true) : renderMath(content, true);
-      if (renderedHtml !== null) {
-        result.push(
-          <MathRegion as="span"
-            key={`mathblk-${index}`}
-            data-math-scroll role="region" tabIndex={0}
-            className="my-2 block max-w-full overflow-x-auto overflow-y-hidden py-1 text-left [&_.katex-display]:my-0 [&_.katex-display]:text-left"
-            dangerouslySetInnerHTML={{ __html: renderedHtml }}
-          />
-        );
-      } else {
-        result.push(
-          <span key={`mathblk-raw-${index}`} className="my-2 block max-w-full overflow-x-auto font-mono text-body-xs text-muted-foreground">
-            {content}
-          </span>
-        );
-      }
-      index += mathBlockMatch[0].length;
-      continue;
-    }
-
-    // 2. Math Inline (e.g. $...$ or \(...\))
-    let mathInlineMatch = remaining.match(/^`?\$([^$]+?)\$`?/) || remaining.match(/^`?\\\(([\s\S]+?)\\\)`?/);
-    let isUnclosedInline = false;
-    if (!mathInlineMatch) {
-      const unclosedInline = remaining.match(/^`?\$([^$]+)$/) || remaining.match(/^`?\\\(([\s\S]+)$/);
-      if (unclosedInline) {
-        let content = unclosedInline[1] || unclosedInline[2] || "";
-        if (content.endsWith("`")) content = content.substring(0, content.length - 1);
-        const looksLikeMath = /[\+\-\*\/=\\_\^<>]/g.test(content) || content.includes(" ") || content.length > 5;
-        if (looksLikeMath) {
-          mathInlineMatch = unclosedInline;
-          isUnclosedInline = true;
+    flushText();
+    switch (token.kind) {
+      case "literal-code":
+        result.push(<code key={`literal-code-${index}`} className={cn("rounded bg-muted px-1.5 py-0.5 font-mono text-code", token.display && "block whitespace-pre-wrap overflow-x-auto")}>{token.value}</code>);
+        break;
+      case "emphasis":
+        result.push(<InlineEmphasis key={`emphasis-${index}`} tone={token.tone} text={token.value} />);
+        break;
+      case "math": {
+        const renderedHtml = token.unclosed
+          ? tryRenderStreamingMath(token.value, token.display)
+          : renderMath(token.value, token.display);
+        if (token.display && renderedHtml !== null) {
+          result.push(
+            <MathRegion as="span"
+              key={`mathblk-${index}`}
+              data-math-scroll role="region" tabIndex={0}
+              className="my-2 block max-w-full overflow-x-auto overflow-y-hidden py-1 text-left [&_.katex-display]:my-0 [&_.katex-display]:text-left"
+              dangerouslySetInnerHTML={{ __html: renderedHtml }}
+            />
+          );
+        } else if (renderedHtml !== null) {
+          result.push(
+            <span key={`mathinline-${index}`} className="inline-block max-w-full align-baseline px-0.5" dangerouslySetInnerHTML={{ __html: renderedHtml }} />
+          );
+        } else {
+          result.push(
+            <span key={token.display ? `mathblk-raw-${index}` : `mathinline-raw-${index}`} className={token.display
+              ? "my-2 block max-w-full overflow-x-auto font-mono text-body-xs text-muted-foreground"
+              : "inline font-mono text-body-xs text-muted-foreground"}>
+              {token.value}
+            </span>
+          );
         }
+        break;
       }
-    }
-    if (mathInlineMatch) {
-      flushText();
-      let content = mathInlineMatch[1] || mathInlineMatch[2] || "";
-      if (content.endsWith("`")) content = content.substring(0, content.length - 1);
-      const renderedHtml = isUnclosedInline ? tryRenderStreamingMath(content, false) : renderMath(content, false);
-      if (renderedHtml !== null) {
+      case "reference": {
+        if (token.value.toLowerCase().startsWith("visual:")) {
+          const visualId = token.value.slice(7).trim();
+          result.push(
+            <a
+              key={`visref-${index}`}
+              href={`#${visualId}`}
+              className="text-brand-primary font-semibold hover:underline decoration-brand-primary/40 underline-offset-4"
+            >
+              Visual [{visualId}]
+            </a>
+          );
+        } else {
+          result.push(<InlineGlossaryReference key={`termref-${index}`} term={token.value} />);
+        }
+        break;
+      }
+      case "image": {
+        const { alt, src } = token;
         result.push(
-          <span
-            key={`mathinline-${index}`}
-            className="inline-block max-w-full align-baseline px-0.5"
-            dangerouslySetInnerHTML={{ __html: renderedHtml }}
-          />
-        );
-      } else {
-        result.push(
-          <span key={`mathinline-raw-${index}`} className="inline font-mono text-body-xs text-muted-foreground">
-            {content}
+          <span key={`img-${index}`} className="block my-4 text-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={src}
+              alt={alt}
+              className="photo-inline mx-auto rounded-2xl border border-border shadow-sm max-w-full h-auto max-h-[450px]"
+            />
+            {alt && <span className="block mt-2 text-support text-muted-foreground italic font-sans">{alt}</span>}
           </span>
         );
+        break;
       }
-      index += mathInlineMatch[0].length;
-      continue;
-    }
-
-    // 2b. Visual and Glossary Reference (e.g. [[visual:step-response]] or [[kecepatan]])
-    const doubleBracketMatch = remaining.match(/^\[\[(.*?)\]\]/);
-    if (doubleBracketMatch) {
-      flushText();
-      const rawRef = doubleBracketMatch[1].trim();
-      if (rawRef.toLowerCase().startsWith("visual:")) {
-        const visualId = rawRef.slice(7).trim();
+      case "link":
         result.push(
           <a
-            key={`visref-${index}`}
-            href={`#${visualId}`}
+            key={`link-${index}`}
+            href={token.href}
+            target="_blank"
+            rel="noopener noreferrer"
             className="text-brand-primary font-semibold hover:underline decoration-brand-primary/40 underline-offset-4"
           >
-            Visual [{visualId}]
+            {parseInline(token.value)}
           </a>
         );
-      } else {
+        break;
+      case "url":
         result.push(
-          <InlineGlossaryReference key={`termref-${index}`} term={rawRef} />
+          <a
+            key={`rawurl-${index}`}
+            href={token.value}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-brand-primary font-semibold hover:underline decoration-brand-primary/40 underline-offset-4 break-all cursor-pointer"
+          >
+            {token.value}
+          </a>
         );
-      }
-      index += doubleBracketMatch[0].length;
-      continue;
+        break;
+      case "bold":
+        result.push(<strong key={`bold-${index}`} className="font-bold">{parseInline(token.value)}</strong>);
+        break;
+      case "italic":
+        result.push(<em key={`italic-${index}`} className="italic">{parseInline(token.value)}</em>);
+        break;
+      case "code":
+        result.push(
+          <code key={`code-${index}`} className="px-1.5 py-0.5 rounded bg-muted text-code font-mono border border-border text-foreground">
+            {token.value}
+          </code>
+        );
+        break;
     }
-
-    // 3. Image (e.g. ![alt](src))
-    const imgMatch = remaining.match(/^!\[(.*?)\]\((.*?)\)/);
-    if (imgMatch) {
-      flushText();
-      const alt = imgMatch[1];
-      const src = imgMatch[2];
-      result.push(
-        <span key={`img-${index}`} className="block my-4 text-center">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={src}
-            alt={alt}
-            className="photo-inline mx-auto rounded-2xl border border-border shadow-sm max-w-full h-auto max-h-[450px]"
-          />
-          {alt && <span className="block mt-2 text-support text-muted-foreground italic font-sans">{alt}</span>}
-        </span>
-      );
-      index += imgMatch[0].length;
-      continue;
-    }
-
-    // 4. Link (e.g. [text](href))
-    const linkMatch = remaining.match(/^\[(.*?)\]\((.*?)\)/);
-    if (linkMatch) {
-      flushText();
-      const linkText = linkMatch[1];
-      const href = linkMatch[2];
-      result.push(
-        <a
-          key={`link-${index}`}
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-brand-primary font-semibold hover:underline decoration-brand-primary/40 underline-offset-4"
-        >
-          {parseInline(linkText)}
-        </a>
-      );
-      index += linkMatch[0].length;
-      continue;
-    }
-
-    // 4b. Raw URL (e.g. https://... or http://...)
-    const rawUrlMatch = remaining.match(/^(https?:\/\/[^\s<)]+)/);
-    if (rawUrlMatch) {
-      flushText();
-      const rawUrl = rawUrlMatch[1];
-      result.push(
-        <a
-          key={`rawurl-${index}`}
-          href={rawUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-brand-primary font-semibold hover:underline decoration-brand-primary/40 underline-offset-4 break-all cursor-pointer"
-        >
-          {rawUrl}
-        </a>
-      );
-      index += rawUrl.length;
-      continue;
-    }
-
-    // 5. Bold (e.g. **text** or __text__)
-    let boldMatch = remaining.match(/^\*\*([\s\S]+?)\*\*/) || remaining.match(/^__([\s\S]+?)__/);
-    if (!boldMatch) {
-      boldMatch = remaining.match(/^\*\*([\s\S]+)$/) || remaining.match(/^__([\s\S]+)$/);
-    }
-    if (boldMatch) {
-      flushText();
-      const content = boldMatch[1] || boldMatch[2] || "";
-      result.push(
-        <strong key={`bold-${index}`} className="font-bold">
-          {parseInline(content)}
-        </strong>
-      );
-      index += boldMatch[0].length;
-      continue;
-    }
-
-    // 6. Italic (e.g. *text* or _text_)
-    let italicMatch = remaining.match(/^\*([^\*]+?)\*/) || remaining.match(/^_(.+?)_/);
-    if (!italicMatch) {
-      italicMatch = remaining.match(/^\*([^\*]+)$/) || remaining.match(/^_(.+)$/);
-    }
-    if (italicMatch) {
-      flushText();
-      const content = italicMatch[1] || italicMatch[2] || "";
-      result.push(
-        <em key={`italic-${index}`} className="italic">
-          {parseInline(content)}
-        </em>
-      );
-      index += italicMatch[0].length;
-      continue;
-    }
-
-    // 7. Inline Code (e.g. `code`)
-    let codeMatch = remaining.match(/^`([^`]+?)`/);
-    if (!codeMatch) {
-      codeMatch = remaining.match(/^`([^`]+)$/);
-    }
-    if (codeMatch) {
-      flushText();
-      const content = codeMatch[1] || "";
-      result.push(
-        <code
-          key={`code-${index}`}
-          className="px-1.5 py-0.5 rounded bg-muted text-code font-mono border border-border text-foreground"
-        >
-          {content}
-        </code>
-      );
-      index += codeMatch[0].length;
-      continue;
-    }
-
-    // No match, accumulate character
-    textAccumulator += text[index];
-    index++;
+    index += token.length;
   }
 
   flushText();
@@ -928,40 +761,26 @@ function ASTBlockRenderer({ block, density, standaloneInlineMath = false }: { bl
 
     case "list": {
       const isOrdered = block.items?.[0]?.ordered || false;
-      const parseFormulaItem = (text: string) => {
-        const trimmed = text.trim();
-        if (isStandaloneMathBlock(trimmed, standaloneInlineMath)) {
-          return { math: standaloneMathSource(trimmed), note: undefined };
-        }
-        const match = trimmed.match(/^(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\])\s*(?:[:—–-]|untuk|dengan)?\s*([\s\S]*)$/i);
-        if (match && match[1]) {
-          return { math: standaloneMathSource(match[1]), note: match[2]?.trim() || undefined };
-        }
-        return null;
-      };
-
-      const parsedItems = block.items?.map((it: any) => parseFormulaItem(it.text || ""));
-      const mathItemCount = parsedItems?.filter(Boolean).length || 0;
-      const isMathList = !isOrdered && Boolean(block.items?.length) && mathItemCount >= Math.ceil((block.items?.length || 1) / 2);
-
-      if (isMathList) {
+      const parsedItems = markdownFormulaList(block.items, standaloneInlineMath);
+      if (parsedItems) {
         return (
           <div
             className="min-w-0 max-w-full space-y-4 text-left"
             data-content-kind="formula-property-list"
           >
             {block.items?.map((item: any, itemIdx: number) => {
-              const parsed = parsedItems?.[itemIdx];
+              const parsed = parsedItems[itemIdx];
               if (parsed) {
+                const math = standaloneMathSource(parsed.math);
                 return (
                   <div
                     key={itemIdx}
-                    data-math-pair={parsed.note && isShortArticleFormula(parsed.math) ? "compact" : undefined}
+                    data-math-pair={parsed.note && isShortArticleFormula(math) ? "compact" : undefined}
                     className="min-w-0 space-y-2"
                   >
                     <MathRegion className="article-formula-row"
                     data-math-scroll role="region" tabIndex={0}>
-                      <span className="block" dangerouslySetInnerHTML={{ __html: renderMath(parsed.math, true) }} />
+                      <span className="block" dangerouslySetInnerHTML={{ __html: renderMath(math, true) }} />
                     </MathRegion>
                     {parsed.note ? (
                       <div className="text-body-base text-muted-foreground">
@@ -1478,13 +1297,14 @@ export function ASTRenderer({ blocks, className, density, standaloneInlineMath }
             return (
               <div
                 key={`math-group-${idx}`}
-                className="min-w-0 max-w-full space-y-2 text-left"
+                className="min-w-0 max-w-full divide-y divide-border/60 rounded-lg border-s-2 border-primary/30 bg-muted/20 px-3 py-1 text-left"
                 data-content-kind="formula-group"
               >
                 {item.blocks.map((mathBlock, bIdx) => (
                   <MathRegion
                     key={mathBlock.id || bIdx}
                     className="article-formula-row"
+                    data-content-kind="formula"
                     data-math-scroll role="region" tabIndex={0}
                   >
                     <span className="block" dangerouslySetInnerHTML={{ __html: renderMath(standaloneMathSource(mathBlock.content), true) }} />

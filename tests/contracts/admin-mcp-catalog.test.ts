@@ -123,6 +123,16 @@ test("Student assessment operations are limited to learner app sessions", () => 
   expect(entry.actions).toContain("submitTryout");
 });
 
+test("Learner quiz attempts and Diktat PDF reads require app sessions", () => {
+  for (const [source, actions] of [
+    ["app/api/quiz/attempts/route.ts", ["GET", "POST"]],
+    ["app/api/quiz/attempts/[id]/route.ts", ["GET", "POST"]],
+    ["app/api/courses/[id]/diktats/[diktatId]/pdf/route.ts", ["GET"]],
+  ] as const) {
+    expect(operationsCatalog.find(item => item.source === source)).toMatchObject({ status: "excluded", actions, tools: [] });
+  }
+});
+
 test("Expo download and storage recovery stay device-local", () => {
   const entry = operationsCatalog.find(item => item.source === "apps/mobile-native/app/offline.tsx");
   expect(entry?.status).toBe("excluded");

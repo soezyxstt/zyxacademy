@@ -121,8 +121,9 @@ export function createRevisionAuthoringClient(options: {
         ...(patchOptions.refreshPrintEvidence !== undefined ? { refreshPrintEvidence: patchOptions.refreshPrintEvidence } : {}),
       }), "successor");
     },
-    planRelease() {
-      return operation("authoring.plan_release", () => ({ entries: [{ kind, importId: identity.importId, expectedRevision: identity.revision }], bootstrapTokens: { [kind]: bootstrapToken } }));
+    planRelease(replacesImportId?: string) {
+      return operation("authoring.plan_release", () => ({ entries: [{ kind, importId: identity.importId, expectedRevision: identity.revision }],
+        bootstrapTokens: { [kind]: bootstrapToken }, ...(replacesImportId ? { replacesImportId } : {}) }));
     },
     /** Build the public verifier request from an observed plan; never infer its hashes from a bundle revision. */
     verificationInput(plan: { contentHash: string; planHash: string }) {
