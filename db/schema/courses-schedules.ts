@@ -238,6 +238,7 @@ export const enrollmentTokens = pgTable(
 	{
 		id: text("id").primaryKey(),
 		token: text("token").notNull().unique(),
+		tokenHash: text("token_hash").unique(),
 		groupId: text("group_id")
 			.notNull()
 			.references(() => groups.id, { onDelete: "cascade" }),

@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
@@ -23,6 +24,8 @@ describe.skipIf(!databaseUrl)("student group token redemption on PostgreSQL", ()
   let dashboard: typeof import("@/app/(student)/dashboard/actions").enrollWithToken;
   let groups: typeof import("@/app/(student)/dashboard/groups/actions").joinGroupWithToken;
   let resolveAccess: typeof import("@/lib/student/course-access").resolveCourseAccess;
+  let issueEnrollmentTokenWithGroup: typeof import("@/lib/groups/enrollment-token-lifecycle").issueEnrollmentTokenWithGroup;
+  let hashEnrollmentTokenCode: typeof import("@/lib/groups/enrollment-token-lifecycle").hashEnrollmentTokenCode;
 
   beforeAll(async () => {
     const target = new URL(databaseUrl!);
@@ -39,6 +42,7 @@ describe.skipIf(!databaseUrl)("student group token redemption on PostgreSQL", ()
     for (const file of files) await pool.query(await readFile(new URL(file, migrations), "utf8"));
     db = drizzle(pool, { schema });
 
+    mock.module("server-only", () => ({}));
     mock.module("@/db", () => ({ db }));
     mock.module("@/lib/auth-session", () => ({ requireAuthUser: async () => sessionUser() }));
     mock.module("@/lib/auth", () => ({ auth: { api: { getSession: async () => ({ user: sessionUser() }) } } }));
@@ -57,6 +61,9 @@ describe.skipIf(!databaseUrl)("student group token redemption on PostgreSQL", ()
     dashboard = dashboardActions.enrollWithToken;
     groups = groupActions.joinGroupWithToken;
     resolveAccess = (await import("@/lib/student/course-access")).resolveCourseAccess;
+    const lifecycle = await import("@/lib/groups/enrollment-token-lifecycle");
+    issueEnrollmentTokenWithGroup = lifecycle.issueEnrollmentTokenWithGroup;
+    hashEnrollmentTokenCode = lifecycle.hashEnrollmentTokenCode;
 
     await db.insert(schema.courses).values({ id: courseId, title: "Premium course", category: "Matematika" });
     await db.insert(schema.mataKuliah).values({ id: canonicalId, title: "Premium course", code: "PREMIUM", legacyCourseId: courseId });
@@ -133,6 +140,7 @@ describe.skipIf(!databaseUrl)("student group token redemption on PostgreSQL", ()
     const results = await redemptions;
     expect(blocked).toBe(2);
     expect(results.filter(result => result.success)).toHaveLength(1);
+    expect(results.filter(result => !result.success)).toHaveLength(1);
     const memberRows = await memberships("last-seat");
     expect(memberRows).toHaveLength(1);
     const winner = memberRows[0].userId;
@@ -202,5 +210,45 @@ describe.skipIf(!databaseUrl)("student group token redemption on PostgreSQL", ()
     await db.insert(schema.mataKuliah).values({ id: "mapped-after-retry", title: "Mapped", code: "MAPPED", legacyCourseId: "unmapped-course" });
     expect((await actor.run(id, () => dashboard(key))).success).toBe(true);
     expect(await memberships("rollback-group")).toHaveLength(1);
+  });
+
+  test("hashed tokens redeem by hash while legacy plaintext tokens still redeem by fallback", async () => {
+    await student("hashed-student");
+    const plaintext = "Zyx-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA-1-1";
+    await db.insert(schema.groups).values({ id: "hashed-group", name: "hashed-group", endDate: termEnd });
+    await db.insert(schema.enrollmentTokens).values({
+      id: "hashed-token", token: "stored-plaintext-mismatch", tokenHash: hashEnrollmentTokenCode(plaintext),
+      groupId: "hashed-group", capacity: 5, expiresAt: termEnd,
+    });
+    await db.insert(schema.enrollmentTokenCourses).values({ tokenId: "hashed-token", courseId });
+    expect((await actor.run("hashed-student", () => dashboard(plaintext))).success).toBe(true);
+    expect(await memberships("hashed-group")).toHaveLength(1);
+
+    await student("legacy-student");
+    const legacy = await token("legacy-group");
+    const [legacyRow] = await db.select().from(schema.enrollmentTokens).where(eq(schema.enrollmentTokens.id, legacy));
+    expect(legacyRow.tokenHash).toBeNull();
+    expect((await actor.run("legacy-student", () => dashboard(legacy))).success).toBe(true);
+    expect(await memberships("legacy-group")).toHaveLength(1);
+  });
+
+  test("newly issued tokens carry 128 bits, store the sha256 hash, and stay out of the group name", async () => {
+    const issued = await db.transaction(tx => issueEnrollmentTokenWithGroup(
+      tx as unknown as Parameters<typeof issueEnrollmentTokenWithGroup>[0],
+      { courseIds: [courseId], capacity: 2, totalQuotaSessions: 15, weeklyQuotaSessions: 15, packageType: "reguler_15" },
+    ));
+    expect(issued.token).toMatch(/^Zyx-[A-F0-9]{32}-2-1$/);
+    const [row] = await db.select().from(schema.enrollmentTokens).where(eq(schema.enrollmentTokens.id, issued.id));
+    expect(row.tokenHash).toBe(createHash("sha256").update(issued.token).digest("hex"));
+    const [group] = await db.select().from(schema.groups).where(eq(schema.groups.id, issued.groupId));
+    expect(group.name).not.toContain(issued.token);
+  });
+
+  test("wrong tokens are invalid", async () => {
+    await student("wrong-token-student");
+    const key = await token("wrong-token-group");
+    expect((await actor.run("wrong-token-student", () => dashboard(`${key}-wrong`))).success).toBe(false);
+    expect((await actor.run("wrong-token-student", () => dashboard("Zyx-00000000000000000000000000000000-1-1"))).success).toBe(false);
+    expect(await memberships("wrong-token-group")).toHaveLength(0);
   });
 });

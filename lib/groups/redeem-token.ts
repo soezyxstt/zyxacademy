@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
@@ -15,7 +15,13 @@ import { getSemesterEndDate } from "@/lib/utils";
 import { sendToUser, sendTransactionalEmail } from "@/lib/notifications/send";
 import { paymentSuccessPayload } from "@/lib/notifications/templates";
 import { renderPaymentSuccessEmail } from "@/lib/notifications/email-templates";
-import { lockStudyGroupMembership } from "./study-group-members";
+import { hashEnrollmentTokenCode, lockStudyGroupMembership } from "./study-group-members";
+
+function tokenMaterialEqual(left: string, right: string) {
+  const leftBytes = Buffer.from(left);
+  const rightBytes = Buffer.from(right);
+  return leftBytes.length === rightBytes.length && timingSafeEqual(leftBytes, rightBytes);
+}
 
 type ErrorCode = "empty" | "invalid" | "alreadyMember" | "capacityReached" | "expired" | "noCourses" | "alreadyEnrolled";
 type Redemption = { success: true; errorCode?: never } | { success: false; errorCode: ErrorCode };
@@ -31,8 +37,23 @@ export async function redeemGroupToken(
   let notificationContext: { groupName: string; courseCount: number } | null = null;
 
   const outcome = await db.transaction(async (tx): Promise<Redemption> => {
-    const [target] = await tx.select({ groupId: enrollmentTokens.groupId }).from(enrollmentTokens)
-      .where(eq(enrollmentTokens.token, cleanToken));
+    const tokenHash = hashEnrollmentTokenCode(cleanToken);
+    const targetColumns = {
+      id: enrollmentTokens.id,
+      groupId: enrollmentTokens.groupId,
+      token: enrollmentTokens.token,
+      tokenHash: enrollmentTokens.tokenHash,
+    };
+    const [hashTarget] = await tx.select(targetColumns).from(enrollmentTokens)
+      .where(eq(enrollmentTokens.tokenHash, tokenHash)).limit(1);
+    let target = hashTarget && hashTarget.tokenHash && tokenMaterialEqual(hashTarget.tokenHash, tokenHash)
+      ? hashTarget
+      : undefined;
+    if (!target) {
+      const [legacy] = await tx.select(targetColumns).from(enrollmentTokens)
+        .where(eq(enrollmentTokens.token, cleanToken)).limit(1);
+      if (legacy && tokenMaterialEqual(legacy.token, cleanToken)) target = legacy;
+    }
     if (!target) return { success: false, errorCode: "invalid" };
 
     // The group owns the seats, even when it has multiple tokens. Read its
@@ -44,11 +65,17 @@ export async function redeemGroupToken(
       id: enrollmentTokens.id,
       capacity: enrollmentTokens.capacity,
       expiresAt: enrollmentTokens.expiresAt,
+      token: enrollmentTokens.token,
+      tokenHash: enrollmentTokens.tokenHash,
     }).from(enrollmentTokens).where(and(
-      eq(enrollmentTokens.token, cleanToken),
+      eq(enrollmentTokens.id, target.id),
       eq(enrollmentTokens.groupId, target.groupId),
     )).for("share");
     if (!record) return { success: false, errorCode: "invalid" };
+    const secretMatches = record.tokenHash
+      ? tokenMaterialEqual(record.tokenHash, tokenHash)
+      : tokenMaterialEqual(record.token, cleanToken);
+    if (!secretMatches) return { success: false, errorCode: "invalid" };
 
     const members = await tx.select({ userId: groupMembers.userId }).from(groupMembers)
       .where(eq(groupMembers.groupId, target.groupId));
