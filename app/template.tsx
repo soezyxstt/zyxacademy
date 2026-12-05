@@ -5,10 +5,6 @@ import { useAppReducedMotion } from "@/components/appearance-preferences";
 import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
 
-type PreloadableComponent = {
-  preload?: () => Promise<unknown>;
-};
-
 function RouteTransitionOverlayLoading() {
   return (
     <div
@@ -21,12 +17,12 @@ function RouteTransitionOverlayLoading() {
 const RouteTransitionOverlay = dynamic(
   () => import("./route-transition-overlay").then((module) => module.RouteTransitionOverlay),
   { ssr: false, loading: RouteTransitionOverlayLoading }
-) as React.ComponentType & PreloadableComponent;
+);
 
 function preloadRouteTransitionOverlay() {
-  void Promise.resolve(RouteTransitionOverlay.preload?.()).catch(() => {
-    // The dynamic loader keeps rendering its visual-only loading fallback.
-  });
+  // Warm the same chunk next/dynamic will request, so the overlay is ready
+  // before the first cross-group render; the loader keeps a visual fallback.
+  void import("./route-transition-overlay").catch(() => {});
 }
 
 // Global tracker for initial bundle load
