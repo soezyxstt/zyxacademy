@@ -61,6 +61,8 @@ DB index validation (schema-derived only).
 | 040 | Token plaintext surface follow-ups | P1 | M | 004 | DONE |
 | 041 | MCP suspension revokes sessions | P1 | S | 003 | DONE |
 | 042 | Lease deadline unification (unblocks 029 P1) | P1 | M | 029 | DONE |
+| 043 | Web essay textarea maxLength (follow-up from 026) | P3 | S | 026 | DONE |
+| 044 | DO callback redelivery alarm (follow-up from 017) | P2 | M | 017 | BLOCKED (deferred: needs DO alarm design review; residual window narrow and now visibly fails) |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with one-line rationale)
 
@@ -150,5 +152,3 @@ Direction (grounded options, not ranked findings):
 - Remove single-file deps (`@t3-oss/env-nextjs`, `clsx`, `tailwind-merge`, `culori`, `eventsource-parser`, dual firebase client/admin): rejected — intentional boundaries (env singleton, client/server split), removal saves nothing.
 - Delete retired `drizzle/` Turso snapshot history: rejected for now — AGENTS.md explicitly preserves it as rollback units; needs a separate retention decision (DX-08).
 - Flag settled invariants (Neon storage modes, Vectorize canonical retrieval, Cloud Tasks + retained Inngest compat names, unified sidebars, V3 read-compat): not findings — re-auditing them wastes cycles.
-| 043 | Web essay textarea maxLength (follow-up from 026) | P3 | S | 026 | DONE |
-| 044 | DO callback redelivery alarm (follow-up from 017) | P2 | M | 017 | BLOCKED (deferred: needs DO alarm design review; residual window narrow and now visibly fails) |
