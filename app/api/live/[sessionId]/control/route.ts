@@ -173,7 +173,23 @@ export async function POST(req: NextRequest, { params }: Context) {
     });
     return NextResponse.json({ error: "Realtime worker not configured" }, { status: 503 });
   }
-  const secret = env.LIVE_HMAC_SECRET ?? "";
+  const secret = env.LIVE_HMAC_SECRET;
+  if (!secret) {
+    await recordTutorMutationAuditSafe({
+      actorId: session.user.id,
+      actorRoles: roles,
+      courseId: auditCourseId,
+      entityType: "live_quiz_session",
+      entityId: sessionId,
+      entityVersion: 1,
+      action: "live_session.control",
+      outcome: "failed",
+      reason: "LIVE_HMAC_SECRET_NOT_CONFIGURED",
+      before: { state: liveSession.state },
+      after: { action },
+    });
+    return NextResponse.json({ error: "Server not configured for live quiz" }, { status: 503 });
+  }
 
   let workerRes: Response;
   try {

@@ -4,7 +4,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { randomUUID } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { db } from "@/db";
 import { liveQuizSessions, liveQuizResults, masteryRecomputeQueue } from "@/db/schema";
@@ -45,8 +45,15 @@ const CallbackBodySchema = z.object({
 const CLAIM_LEASE_TTL_MS = 30_000;
 
 export async function POST(req: NextRequest) {
+  if (env.FEATURE_LIVE !== "1") return NextResponse.json({ error: "Disabled" }, { status: 404 });
+
+  const secret = env.LIVE_HMAC_SECRET;
+  if (!secret) return NextResponse.json({ error: "Server not configured for live quiz" }, { status: 503 });
+
   const auth = req.headers.get("Authorization");
-  if (!auth || auth !== `Bearer ${env.LIVE_HMAC_SECRET ?? ""}`) {
+  const received = Buffer.from(auth ?? "", "utf8");
+  const expected = Buffer.from(`Bearer ${secret}`, "utf8");
+  if (!auth || expected.length !== received.length || !timingSafeEqual(expected, received)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

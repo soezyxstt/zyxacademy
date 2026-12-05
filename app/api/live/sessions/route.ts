@@ -453,7 +453,23 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Realtime worker not configured" }, { status: 503 });
   }
 
-  const secret = env.LIVE_HMAC_SECRET ?? "";
+  const secret = env.LIVE_HMAC_SECRET;
+  if (!secret) {
+    await recordTutorMutationAuditSafe({
+      actorId: session.user.id,
+      actorRoles: roles,
+      courseId: effectiveCourseId,
+      entityType: "live_quiz_session",
+      entityId: sessionId,
+      entityVersion: 1,
+      action: "live_session.create",
+      outcome: "failed",
+      reason: "LIVE_HMAC_SECRET_NOT_CONFIGURED",
+      before: null,
+      after: { courseId: effectiveCourseId, templateId },
+    });
+    return NextResponse.json({ error: "Server not configured for live quiz" }, { status: 503 });
+  }
 
   // Init the Durable Object room before saving session in database
   let initRes: Response;
@@ -657,7 +673,7 @@ export async function GET(req: NextRequest) {
     .limit(20);
 
   const realtimeUrl = env.NEXT_PUBLIC_REALTIME_URL;
-  const secret = env.LIVE_HMAC_SECRET ?? "";
+  const secret = env.LIVE_HMAC_SECRET;
   const locale = normalizeLocale(req.nextUrl.searchParams.get("locale")) ?? undefined;
 
   const payload = rows.map((r) => {
