@@ -48,6 +48,18 @@ DB index validation (schema-derived only).
 | 025 | Error leakage tranche 1 + search role demotion | P2 | M | 021, 022 | TODO |
 | 026 | Bounded JSON answers (finder P2) | P2 | M | — | IN PROGRESS |
 | 027 | BETTER_AUTH_SECRET length outside local dev (finder P2) | P2 | S | — | IN PROGRESS |
+| 028 | Cap zip inflation output (finder P1) | P1 | S | — | IN PROGRESS |
+| 029 | Control-plane lease TTL + fallback relink (finder P1/P2, incl 030) | P1 | M | — | IN PROGRESS |
+| 031 | source.ingest requires stage scope (MCP) | P2 | S | — | IN PROGRESS |
+| 032 | MCP doc drift count and scopes | P2 | S | — | DONE |
+| 033 | Distractors read model pagination (finder P2) | P2 | M | — | IN PROGRESS |
+| 034 | Tokens/schedules loaders pagination (finder P2) | P2 | M | — | IN PROGRESS |
+| 036 | Discount voucher action tests (finder P2) | P2 | S | — | IN PROGRESS |
+| 037 | Lint correctness staged warn-first (DX) | P3 | M | 016 | TODO |
+| 038 | Single Bun version pin (finder P2) | P3 | S | 016 | TODO |
+| 039 | Lazy images, eager thumbnails (FE-06) | P2 | M | — | IN PROGRESS |
+| 040 | Token plaintext surface follow-ups | P1 | M | 004 | IN PROGRESS |
+| 041 | MCP suspension revokes sessions | P1 | S | 003 | IN PROGRESS |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with one-line rationale)
 
