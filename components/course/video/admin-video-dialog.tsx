@@ -40,7 +40,7 @@ import {
   getCanonicalYouTubeUrl,
   getYouTubeThumbnailUrl,
 } from "@/lib/video/youtube";
-import { FaYoutube } from "react-icons/fa6";
+import { YoutubeIcon } from "@/components/brand-icons";
 import {
   Upload,
   Video as VideoIcon,
@@ -505,7 +505,7 @@ export function AdminVideoDialog({
               value="youtube"
               className="flex items-center gap-1.5 text-body-sm font-semibold"
             >
-              <FaYoutube className="size-4 text-red-600" />
+              <YoutubeIcon className="size-4 text-red-600" />
               <span>{t("youtubeLink")}</span>
             </TabsTrigger>
             <TabsTrigger
@@ -526,7 +526,7 @@ export function AdminVideoDialog({
                 </Label>
                 <div className="flex gap-2">
                   <div className="relative flex-1">
-                    <FaYoutube className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+                    <YoutubeIcon className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
                     <Input
                       id="youtube-url"
                       placeholder={t("youtubePlaceholder")}
@@ -569,7 +569,7 @@ export function AdminVideoDialog({
                       />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center text-muted-foreground">
-                        <FaYoutube className="size-6 text-red-500 opacity-60" />
+                        <YoutubeIcon className="size-6 text-red-500 opacity-60" />
                       </div>
                     )}
                     <div className="absolute bottom-1 right-1 rounded bg-black/80 px-1 py-0.5 text-[10px] font-mono text-white">

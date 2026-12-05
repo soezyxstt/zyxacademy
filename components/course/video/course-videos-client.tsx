@@ -21,7 +21,7 @@ import {
   Trash2,
   Filter,
 } from "lucide-react";
-import { FaYoutube } from "react-icons/fa6";
+import { YoutubeIcon } from "@/components/brand-icons";
 import { Button } from "@/components/ui/button";
 import { SearchBar } from "@/components/ui/search-bar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -568,7 +568,7 @@ export function CourseVideosClient({
                                     <span>{t("courseVideos.classAccessRequired")}</span>
                                   ) : isYouTube ? (
                                     <span className="inline-flex items-center gap-1 text-red-600 dark:text-red-400 font-medium">
-                                      <FaYoutube className="size-3" />
+                                      <YoutubeIcon className="size-3" />
                                       YouTube
                                     </span>
                                   ) : video.fileSize ? (
