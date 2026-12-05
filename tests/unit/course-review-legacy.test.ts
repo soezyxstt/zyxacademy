@@ -3,7 +3,7 @@ import { describe, expect, test, mock } from "bun:test";
 mock.module("server-only", () => ({}));
 
 const { resolveFirstLegacyBundleTarget, resolveLegacyBundleTarget } = await import(
-  "@/app/(admin)/admin/(academic)/courses/[slug]/review/legacy-redirect"
+  "@/lib/admin/course-review-shared"
 );
 
 describe("resolveLegacyBundleTarget", () => {

@@ -11,7 +11,7 @@ import {
   resolveCourseReviewKind,
 } from "@/lib/admin/course-review-shared";
 import { pageTitle } from "@/lib/site";
-import { getTranslations } from "@/lib/i18n/server";
+import { getAppLocale, getTranslations } from "@/lib/i18n/server";
 import { getCourseDetailData } from "../../actions";
 
 export const dynamic = "force-dynamic";
@@ -59,6 +59,18 @@ export default async function AdminCourseReviewPage({ params, searchParams }: Pr
   const { slug } = await params;
   const { kind, tab, section, status, chapter, item } = await searchParams;
 
+  // Canonicalize legacy ?tab=/?section= links to ?kind= so the client kind
+  // state (whose default deletes the param) resolves identically on refresh.
+  const legacyKindSource = tab ?? section;
+  if (!kind && legacyKindSource) {
+    const params = new URLSearchParams();
+    params.set("kind", legacyKindSource === "product" ? "article" : "idea");
+    if (status) params.set("status", status);
+    if (chapter) params.set("chapter", chapter);
+    if (item) params.set("item", item);
+    redirect(`/admin/courses/${encodeURIComponent(slug)}/review?${params.toString()}`);
+  }
+
   const [courseData, identity] = await Promise.all([
     getCourseDetailData(slug),
     resolveCourseIdentity(slug),
@@ -69,9 +81,10 @@ export default async function AdminCourseReviewPage({ params, searchParams }: Pr
   }
 
   const resolvedKind = resolveCourseReviewKind(kind, tab ?? section);
+  const locale = await getAppLocale();
   const [data, detail] = await Promise.all([
-    loadCourseReview(identity),
-    item ? loadCourseReviewDetail(identity, resolvedKind, item) : Promise.resolve(null),
+    loadCourseReview(identity, locale),
+    item ? loadCourseReviewDetail(identity, resolvedKind, item, locale) : Promise.resolve(null),
   ]);
 
   if (item && !detail) {

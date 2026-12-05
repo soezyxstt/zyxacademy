@@ -56,10 +56,12 @@ export type CourseReviewData = {
   legacyPending: LegacyPendingBundle[];
 };
 
-function chapterLabel(title: string, orderIndex: number): string {
+export type CourseReviewLocale = "id" | "en";
+
+function chapterLabel(title: string, orderIndex: number, locale: CourseReviewLocale): string {
   const trimmed = title.trim();
-  if (/^bab\s+\d+/i.test(trimmed) || orderIndex <= 0) return trimmed;
-  return `Bab ${orderIndex} · ${trimmed}`;
+  if (/^(bab|chapter)\s+\d+/i.test(trimmed) || orderIndex <= 0) return trimmed;
+  return `${locale === "en" ? "Chapter" : "Bab"} ${orderIndex} · ${trimmed}`;
 }
 
 function readableExcerpt(excerpt: string): string {
@@ -80,7 +82,10 @@ function reportTitle(report: Record<string, unknown> | null | undefined): string
   return null;
 }
 
-export async function loadCourseReview(identity: ResolvedCourseIdentity): Promise<CourseReviewData> {
+export async function loadCourseReview(
+  identity: ResolvedCourseIdentity,
+  locale: CourseReviewLocale = "id",
+): Promise<CourseReviewData> {
   const canonicalId = identity.canonicalId;
   const chapterRows = canonicalId
     ? await db
@@ -91,7 +96,7 @@ export async function loadCourseReview(identity: ResolvedCourseIdentity): Promis
     : [];
   const chapters: CourseReviewChapter[] = chapterRows.map((row) => ({
     id: row.id,
-    label: chapterLabel(row.title, row.orderIndex),
+    label: chapterLabel(row.title, row.orderIndex, locale),
     orderIndex: row.orderIndex,
   }));
   const labelById = new Map(chapters.map((chapter) => [chapter.id, chapter.label]));
@@ -105,7 +110,7 @@ export async function loadCourseReview(identity: ResolvedCourseIdentity): Promis
     };
   }
 
-  const [ideaRows, articleRows, diktatRows, flashcardRows, solutionRows, cardCounts, legacyPending, ideaReviewCountRows, articleReviewCountRows, diktatReviewCountRows, flashcardReviewCountRows] = await Promise.all([
+  const [ideaRows, articleRows, diktatRows, flashcardRows, solutionRows, cardCounts, legacyPending, ideaReviewCountRows, articleReviewCountRows, diktatReviewCountRows, flashcardReviewCountRows, latestSolutionRows] = await Promise.all([
     db
       .select({
         id: ide.id,
@@ -198,6 +203,20 @@ export async function loadCourseReview(identity: ResolvedCourseIdentity): Promis
       .select({ value: count() })
       .from(setFlashcard)
       .where(and(eq(setFlashcard.mataKuliahId, canonicalId), inArray(setFlashcard.status, [...REVIEW_BUCKET_STATUSES.flashcard] as never[]))),
+    // Latest version per product, so the solution count stays correct past
+    // the item limit and duplicate versions count once.
+    db
+      .selectDistinctOn([solutionCollections.productId], {
+        productId: solutionCollections.productId,
+        status: solutionCollections.status,
+      })
+      .from(solutionCollections)
+      .where(eq(solutionCollections.courseId, canonicalId))
+      .orderBy(
+        asc(solutionCollections.productId),
+        desc(solutionCollections.version),
+        desc(solutionCollections.updatedAt),
+      ),
   ]);
 
   const cardCountBySet = new Map(cardCounts.map((row) => [row.setId, row.value]));
@@ -277,15 +296,14 @@ export async function loadCourseReview(identity: ResolvedCourseIdentity): Promis
     })),
   ];
 
-  // Idea, article, diktat, and flashcard counts come from DB count queries so
-  // they stay correct past the item limit. The solution count uses the
-  // deduped rows above so duplicate versions of one product count once.
+  // Counts come from DB queries over the full tables so they stay correct
+  // past the item limit. Solutions count only the latest version per product.
   const needsReviewCounts: Record<CourseReviewKind, number> = {
     idea: ideaReviewCountRows[0]?.value ?? 0,
     article: articleReviewCountRows[0]?.value ?? 0,
     diktat: diktatReviewCountRows[0]?.value ?? 0,
     flashcard: flashcardReviewCountRows[0]?.value ?? 0,
-    solution: dedupedSolutionRows.filter((row) =>
+    solution: latestSolutionRows.filter((row) =>
       (REVIEW_BUCKET_STATUSES.solution as readonly string[]).includes(row.status),
     ).length,
   };
@@ -325,7 +343,7 @@ async function loadLegacyPending(identity: ResolvedCourseIdentity): Promise<Lega
     }));
 }
 
-async function chapterInfo(identity: ResolvedCourseIdentity) {
+async function chapterInfo(identity: ResolvedCourseIdentity, locale: CourseReviewLocale = "id") {
   if (!identity.canonicalId) return new Map<string, CourseReviewChapter>();
   const rows = await db
     .select({ id: bab.id, title: bab.title, orderIndex: bab.orderIndex })
@@ -334,7 +352,7 @@ async function chapterInfo(identity: ResolvedCourseIdentity) {
   return new Map(
     rows.map((row) => [
       row.id,
-      { id: row.id, label: chapterLabel(row.title, row.orderIndex), orderIndex: row.orderIndex },
+      { id: row.id, label: chapterLabel(row.title, row.orderIndex, locale), orderIndex: row.orderIndex },
     ]),
   );
 }
@@ -343,8 +361,9 @@ export async function loadCourseReviewDetail(
   identity: ResolvedCourseIdentity,
   kind: CourseReviewKind,
   itemId: string,
+  locale: CourseReviewLocale = "id",
 ): Promise<CourseReviewDetail | null> {
-  const chapterById = await chapterInfo(identity);
+  const chapterById = await chapterInfo(identity, locale);
   const labelFor = (chapterId: string | null) => (chapterId ? chapterById.get(chapterId)?.label ?? null : null);
 
   try {

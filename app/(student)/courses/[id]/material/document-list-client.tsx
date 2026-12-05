@@ -76,6 +76,7 @@ type DocumentListClientProps = {
   accessTier?: "free" | "standard";
   lockedMaterialCount?: number;
   tabsSlot?: React.ReactNode;
+  onResetAdminView?: () => void;
 };
 
 const tabConfig: Array<{ key: TabKey; label: string; icon: typeof FileText }> = [
@@ -454,6 +455,7 @@ export function DocumentListClient({
   accessTier,
   lockedMaterialCount = 0,
   tabsSlot,
+  onResetAdminView,
 }: DocumentListClientProps) {
   const t = useTranslations("learning");
   const common = useTranslations("common");
@@ -1197,6 +1199,11 @@ export function DocumentListClient({
           <p className="mt-1 text-body-xs text-muted-foreground">
             {t(`documents.empty.${activeTab}`)}
           </p>
+          {onResetAdminView ? (
+            <Button type="button" size="sm" variant="outline" className="mt-3" onClick={onResetAdminView}>
+              {t("documents.viewAll")}
+            </Button>
+          ) : null}
         </div>
       ) : filteredMaterials.length === 0 ? (
         /* Empty State when search or filter returns no results */

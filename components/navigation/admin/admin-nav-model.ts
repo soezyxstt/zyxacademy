@@ -552,6 +552,21 @@ const PRESERVABLE_COURSE_SUBPAGES = new Set([
   "settings",
 ]);
 
+/** Decodes each path segment (tolerating malformed escapes) and strips one trailing slash. */
+export function decodePathnameSegments(pathname: string): string {
+  const trimmed = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+  return trimmed
+    .split("/")
+    .map((segment) => {
+      try {
+        return decodeURIComponent(segment);
+      } catch {
+        return segment;
+      }
+    })
+    .join("/");
+}
+
 function normalizePath(pathname: string): string {
   const withoutQuery = pathname.split("?")[0]?.split("#")[0] ?? "/";
   if (withoutQuery.length > 1 && withoutQuery.endsWith("/")) {
@@ -772,7 +787,7 @@ export function buildAdminCourseSubTabs({
 }): AdminSubTabDescriptor<AdminCourseSubTabId>[] {
   const base = `/admin/courses/${encodeURIComponent(slug)}`;
   return [
-    { id: "bab", href: base, label: labels.bab, exact: true },
+    { id: "bab", href: `${base}/bab`, label: labels.bab, exact: true },
     { id: "documents", href: `${base}/documents`, label: labels.documents },
     { id: "videos", href: `${base}/videos`, label: labels.videos },
     { id: "quizzes", href: `${base}/quizzes`, label: labels.quizzes },

@@ -746,6 +746,7 @@ export function CourseDocumentsClient({
           forcePageNavigation={forcePageNavigation}
           isAdmin={isAdmin}
           tabsSlot={categoryTabs}
+          onResetAdminView={isAdmin && activeView !== "all" ? () => setUrlView("all") : undefined}
         />
       )}
 

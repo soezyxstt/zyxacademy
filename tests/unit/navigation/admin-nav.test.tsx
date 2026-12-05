@@ -268,7 +268,9 @@ describe("Admin Course, People, and Ops Sub-Tab Builders", () => {
 
     const babTab = tabs[0];
     const documentsTab = tabs[1];
-    expect(isAdminSubTabActive(babTab, "/admin/courses/calc-1")).toBe(true);
+    expect(babTab.href).toBe("/admin/courses/calc-1/bab");
+    expect(isAdminSubTabActive(babTab, "/admin/courses/calc-1/bab")).toBe(true);
+    expect(isAdminSubTabActive(babTab, "/admin/courses/calc-1")).toBe(false);
     expect(isAdminSubTabActive(babTab, "/admin/courses/calc-1/documents")).toBe(
       false
     );

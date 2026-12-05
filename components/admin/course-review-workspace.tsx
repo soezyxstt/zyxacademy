@@ -91,7 +91,7 @@ export function CourseReviewWorkspace(props: Props) {
   const { slug, chapters, items, needsReviewCounts, legacyPending, detail } = props;
   const t = useTranslations("adminAcademic");
   const router = useRouter();
-  const [kindValue, setKindValue] = useUrlTab("kind", props.initialKind, props.initialKind);
+  const [kindValue, setKindValue] = useUrlTab("kind", "idea", props.initialKind);
   const kind: CourseReviewKind = isCourseReviewKind(kindValue) ? kindValue : props.initialKind;
   const [statusFilter, setStatusFilter] = useState<CourseReviewStatusFilter>(props.initialStatus);
   const [chapterId, setChapterId] = useState<string | null>(props.initialChapterId);

@@ -33,7 +33,7 @@ import {
   SidebarTooltip,
 } from "@/components/sidebar-shell";
 import { DesktopSidebarShell } from "@/components/navigation/desktop-sidebar-shell";
-import { ADMIN_PINNED_SYNC_EVENT, resolveAdminCourseSwitchHref } from "@/components/navigation/admin/admin-nav-model";
+import { ADMIN_PINNED_SYNC_EVENT, decodePathnameSegments, resolveAdminCourseSwitchHref } from "@/components/navigation/admin/admin-nav-model";
 import { useViewportMode } from "@/hooks/use-viewport-mode";
 import {
   DropdownMenu,
@@ -117,28 +117,14 @@ const COURSE_SECTION_LABEL_KEYS: Record<string, string> = {
   pantau: "courseSectionMonitor",
 };
 
-function decodePathSegments(path: string): string {
-  const trimmed = path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
-  return trimmed
-    .split("/")
-    .map((segment) => {
-      try {
-        return decodeURIComponent(segment);
-      } catch {
-        return segment;
-      }
-    })
-    .join("/");
-}
-
 export function isCourseSidebarItemActive(item: CourseSidebarItem, pathname: string): boolean {
-  const currentPath = decodePathSegments(pathname);
-  const itemHref = decodePathSegments(item.href);
+  const currentPath = decodePathnameSegments(pathname);
+  const itemHref = decodePathnameSegments(item.href);
   if (item.exact) return currentPath === itemHref;
   if (currentPath === itemHref || currentPath.startsWith(`${itemHref}/`)) return true;
   return (
     item.paths?.some((path) => {
-      const candidate = decodePathSegments(path);
+      const candidate = decodePathnameSegments(path);
       return currentPath === candidate || currentPath.startsWith(`${candidate}/`);
     }) ?? false
   );
@@ -596,7 +582,7 @@ function AdminSidebarInner({
                 icon={item.icon}
                 label={t(COURSE_SECTION_LABEL_KEYS[item.id] ?? item.id)}
                 active={isCourseSidebarItemActive(item, pathname)}
-                ariaCurrent={pathname === item.href || pathname === `${item.href}/` ? "page" : "true"}
+                ariaCurrent={decodePathnameSegments(pathname) === decodePathnameSegments(item.href) ? "page" : "true"}
                 collapsed={c}
               />
             ))}

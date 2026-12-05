@@ -36,6 +36,7 @@ import { useViewportMode } from "@/hooks/use-viewport-mode";
 import { useTranslations } from "@/lib/i18n/client";
 import {
   buildAdminCourseSections,
+  decodePathnameSegments,
   buildAdminOpsSubTabs,
   buildAdminPeopleSubTabs,
   getAdminSubTabContext,
@@ -106,7 +107,7 @@ export function AdminMobileSubTabNav() {
           label: tab.label,
           icon: Icon ? <Icon className="size-3.5 shrink-0" aria-hidden="true" /> : undefined,
           active: isAdminSubTabActive(tab, pathname),
-          ariaCurrent: tab.href === pathname ? ("page" as const) : ("true" as const),
+          ariaCurrent: decodePathnameSegments(tab.href) === decodePathnameSegments(pathname) ? ("page" as const) : ("true" as const),
         };
       });
 
@@ -131,7 +132,7 @@ export function AdminMobileSubTabNav() {
             label: tNav("settings"),
             icon: <Settings className="size-3.5 shrink-0" aria-hidden="true" />,
             active: isAdminSubTabActive({ href: settingsHref }, pathname),
-            ariaCurrent: settingsHref === pathname ? ("page" as const) : ("true" as const),
+            ariaCurrent: decodePathnameSegments(settingsHref) === decodePathnameSegments(pathname) ? ("page" as const) : ("true" as const),
           },
         ],
       };

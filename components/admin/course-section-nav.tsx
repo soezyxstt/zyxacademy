@@ -19,6 +19,7 @@ import { TabNav, type TabNavItem } from "@/components/ui/tabs";
 import { useTranslations } from "@/lib/i18n/client";
 import {
   buildAdminCourseSectionChildren,
+  decodePathnameSegments,
   isAdminSubTabActive,
   type AdminCourseSectionId,
   type AdminCourseSubTabId,
@@ -73,6 +74,7 @@ export function CourseSectionNav({
     },
   });
 
+  const normalizedCurrent = decodePathnameSegments(currentPathname);
   const tabs: TabNavItem[] = descriptors.map((tab) => {
     const Icon = CHILD_ICONS[tab.id];
     return {
@@ -80,6 +82,7 @@ export function CourseSectionNav({
       label: tab.label,
       icon: Icon ? <Icon className="size-3.5 shrink-0" aria-hidden="true" /> : undefined,
       active: isAdminSubTabActive(tab, currentPathname),
+      ariaCurrent: decodePathnameSegments(tab.href) === normalizedCurrent ? "page" : "true",
     };
   });
 

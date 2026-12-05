@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { pageTitle } from "@/lib/site";
-import { getTranslations } from "@/lib/i18n/server";
+import { getAppLocale, getTranslations } from "@/lib/i18n/server";
 import { assertAdmin } from "@/lib/auth/admin-guards-server";
 import { getCourseDetailData } from "../actions";
 import { getCourseTitleOnly } from "./metadata";
@@ -77,7 +77,7 @@ export default async function AdminCourseDetailPage({
 
   const [catalog, review] = await Promise.all([
     listAdminCourseMaterials(identity),
-    loadCourseReview(identity),
+    loadCourseReview(identity, await getAppLocale()),
   ]);
 
   const aliases = new Map(

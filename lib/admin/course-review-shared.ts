@@ -1,5 +1,6 @@
 import type { ArticlePart } from "@/lib/materials/article-parts";
 import type { SolutionCollectionItem } from "@/lib/materials/solution-collection";
+import { productVersionId } from "@/lib/bundle/product-identity";
 
 export const COURSE_REVIEW_KINDS = ["idea", "article", "diktat", "flashcard", "solution"] as const;
 export type CourseReviewKind = (typeof COURSE_REVIEW_KINDS)[number];
@@ -130,4 +131,50 @@ export function matchesCourseReviewStatusFilter(status: string, filter: CourseRe
 export function parseCourseReviewStatusFilter(value: string | null | undefined): CourseReviewStatusFilter {
   if (value === "all" || value === "draft" || value === "published" || value === "withdrawn") return value;
   return "review";
+}
+
+export type LegacyBundleTarget = {
+  kind: CourseReviewKind;
+  itemId: string;
+};
+
+/**
+ * Pure mapping from a legacy bundle item to a review workspace target.
+ * Published product entities persist as productVersionId(id, version):
+ * v1 keeps the raw id, v>=2 appends ":v{version}". Solutions keep using
+ * the bundle id as the item; the detail loader resolves it via importId.
+ */
+export function resolveLegacyBundleTarget(
+  entityType: string,
+  entityId: string,
+  entityVersion: number,
+  bundleId: string,
+): LegacyBundleTarget | null {
+  switch (entityType) {
+    case "idea":
+      return { kind: "idea", itemId: entityId };
+    case "article":
+      return { kind: "article", itemId: productVersionId(entityId, entityVersion) };
+    case "diktat":
+      return { kind: "diktat", itemId: productVersionId(entityId, entityVersion) };
+    case "flashcard_set":
+      return { kind: "flashcard", itemId: productVersionId(entityId, entityVersion) };
+    case "solution_collection":
+    case "solution":
+      return { kind: "solution", itemId: bundleId };
+    default:
+      return null;
+  }
+}
+
+/** First mappable item wins; unmappable entity types are skipped. */
+export function resolveFirstLegacyBundleTarget(
+  items: readonly { entityType: string; entityId: string; entityVersion: number }[],
+  bundleId: string,
+): LegacyBundleTarget | null {
+  for (const item of items) {
+    const target = resolveLegacyBundleTarget(item.entityType, item.entityId, item.entityVersion, bundleId);
+    if (target) return target;
+  }
+  return null;
 }

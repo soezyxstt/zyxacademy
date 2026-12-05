@@ -1,5 +1,5 @@
 import "server-only";
-import { asc, eq, or } from "drizzle-orm";
+import { asc, desc, eq, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   artikel,
@@ -11,54 +11,14 @@ import {
   solutionCollections,
 } from "@/db/schema";
 import { matchesCourseIdentity, type ResolvedCourseIdentity } from "@/lib/admin/course-identity";
-import type { CourseReviewKind } from "@/lib/admin/course-review-shared";
-import { productVersionId } from "@/lib/bundle/product-identity";
+import {
+  resolveLegacyBundleTarget,
+  type CourseReviewKind,
+  type LegacyBundleTarget,
+} from "@/lib/admin/course-review-shared";
 
-export type LegacyBundleTarget = {
-  kind: CourseReviewKind;
-  itemId: string;
-};
-
-/**
- * Pure mapping from a legacy bundle item to a review workspace target.
- * Published product entities persist as productVersionId(id, version):
- * v1 keeps the raw id, v>=2 appends ":v{version}". Solutions keep using
- * the bundle id as the item; the detail loader resolves it via importId.
- */
-export function resolveLegacyBundleTarget(
-  entityType: string,
-  entityId: string,
-  entityVersion: number,
-  bundleId: string,
-): LegacyBundleTarget | null {
-  switch (entityType) {
-    case "idea":
-      return { kind: "idea", itemId: entityId };
-    case "article":
-      return { kind: "article", itemId: productVersionId(entityId, entityVersion) };
-    case "diktat":
-      return { kind: "diktat", itemId: productVersionId(entityId, entityVersion) };
-    case "flashcard_set":
-      return { kind: "flashcard", itemId: productVersionId(entityId, entityVersion) };
-    case "solution_collection":
-    case "solution":
-      return { kind: "solution", itemId: bundleId };
-    default:
-      return null;
-  }
-}
-
-/** First mappable item wins; unmappable entity types are skipped. */
-export function resolveFirstLegacyBundleTarget(
-  items: readonly { entityType: string; entityId: string; entityVersion: number }[],
-  bundleId: string,
-): LegacyBundleTarget | null {
-  for (const item of items) {
-    const target = resolveLegacyBundleTarget(item.entityType, item.entityId, item.entityVersion, bundleId);
-    if (target) return target;
-  }
-  return null;
-}
+export { resolveFirstLegacyBundleTarget, resolveLegacyBundleTarget } from "@/lib/admin/course-review-shared";
+export type { LegacyBundleTarget } from "@/lib/admin/course-review-shared";
 
 async function verifyLegacyTarget(
   identity: ResolvedCourseIdentity,
@@ -79,6 +39,7 @@ async function verifyLegacyTarget(
       .select({ courseId: artikel.mataKuliahId })
       .from(artikel)
       .where(or(eq(artikel.id, target.itemId), eq(artikel.slug, target.itemId)))
+      .orderBy(desc(artikel.version))
       .limit(1);
     return Boolean(row && matchesCourseIdentity(row.courseId, identity));
   }
@@ -110,6 +71,7 @@ async function verifyLegacyTarget(
         eq(solutionCollections.productId, entityId),
       ),
     )
+    .orderBy(desc(solutionCollections.version), desc(solutionCollections.updatedAt))
     .limit(1);
   return Boolean(row && matchesCourseIdentity(row.courseId, identity));
 }

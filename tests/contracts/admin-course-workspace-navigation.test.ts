@@ -134,6 +134,13 @@ describe("Admin Course Workspace Navigation & Mobile Route Titles Contract", () 
       // Settings lives in the sidebar footer, so no main section is active there
       const settingsPath = `/admin/courses/${slug}/settings`;
       expect(items.every((i) => !isItemActive(i, settingsPath))).toBe(true);
+
+      // Encoded slugs and trailing slashes still resolve the active section
+      const encodedItems = getAdminCourseNavItems("kalkulus 1");
+      const encodedContent = encodedItems.find((i) => i.id === "siapkan")!;
+      expect(encodedContent.href).toBe("/admin/courses/kalkulus%201/bab");
+      expect(isItemActive(encodedContent, "/admin/courses/kalkulus%201/documents/")).toBe(true);
+      expect(isItemActive(encodedItems[0], "/admin/courses/kalkulus%201/")).toBe(true);
     });
   });
 

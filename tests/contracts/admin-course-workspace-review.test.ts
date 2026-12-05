@@ -26,7 +26,7 @@ describe("CP3B Admin Course Workspace Review Materi Contract", () => {
       expect(content).toContain("resolveCourseIdentity");
       expect(content).toContain("getCourseDetailData");
       expect(content).toContain("notFound()");
-      expect(content).toContain("loadCourseReview(identity)");
+      expect(content).toContain("loadCourseReview(identity, locale)");
       expect(content).toContain("loadCourseReviewDetail");
       expect(content).toContain("CourseDetailHeader");
       expect(content).toContain("<CourseReviewWorkspace");

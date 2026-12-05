@@ -32,9 +32,9 @@ async function assertBundleCourseMatches(
 ): Promise<void> {
   const manifestCourse = await resolveCourse(dbArg, manifestCourseId);
   const matches =
-    manifestCourse.id === bundleCourseId ||
-    manifestCourse.legacyCourseId === bundleCourseId ||
-    bundleCourseId === manifestCourse.id;
+    Boolean(bundleCourseId) &&
+    (bundleCourseId === manifestCourse.id ||
+      (manifestCourse.legacyCourseId !== null && bundleCourseId === manifestCourse.legacyCourseId));
   if (!matches) {
     throw new DirectAuthoringError(
       "BUNDLE_COURSE_MISMATCH",
@@ -179,7 +179,13 @@ export async function migrateBundleDraftToDirect(
     const txDb = tx as unknown as DirectDb;
 
     const [locked] = await tx
-      .select({ id: imporBundle.id, status: imporBundle.status })
+      .select({
+        id: imporBundle.id,
+        status: imporBundle.status,
+        bundleType: imporBundle.bundleType,
+        courseId: imporBundle.courseId,
+        sourceUriOrKey: imporBundle.sourceUriOrKey,
+      })
       .from(imporBundle)
       .where(eq(imporBundle.id, bundleRow.id))
       .limit(1)
@@ -191,6 +197,16 @@ export async function migrateBundleDraftToDirect(
       throw new DirectAuthoringError(
         "BUNDLE_STATUS_NOT_MIGRATABLE",
         `Bundle import '${bundleRow.id}' has status '${locked.status}' and cannot be migrated.`,
+      );
+    }
+    if (
+      locked.bundleType !== bundleRow.bundleType ||
+      locked.courseId !== bundleRow.courseId ||
+      locked.sourceUriOrKey !== bundleRow.sourceUriOrKey
+    ) {
+      throw new DirectAuthoringError(
+        "BUNDLE_CHANGED_DURING_MIGRATION",
+        `Bundle import '${bundleRow.id}' changed while its archive was being read. Retry the migration.`,
       );
     }
 
