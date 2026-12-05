@@ -358,7 +358,7 @@ export function DiscussionMessage({ message, questionId, viewer, sourceChannel, 
 
   const avatarVisual = message.author.avatarUrl && !avatarFailed ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={message.author.avatarUrl} alt={message.author.name} className="size-7 md:size-9 rounded-full object-cover" referrerPolicy="no-referrer" onError={() => setAvatarFailed(true)} />
+    <img loading="lazy" decoding="async" src={message.author.avatarUrl} alt={message.author.name} className="size-7 md:size-9 rounded-full object-cover" referrerPolicy="no-referrer" onError={() => setAvatarFailed(true)} />
   ) : (
     <span aria-hidden="true" className="flex size-7 md:size-9 items-center justify-center rounded-full bg-primary/10 font-heading text-body-2xs md:text-body-xs font-bold text-primary">{message.author.name.trim().slice(0, 2).toUpperCase()}</span>
   );

@@ -65,7 +65,7 @@ function UserAvatar({ name, image }: { name: string; image: string | null }) {
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const src = image?.trim() || null;
   if (src && failedImage !== src) {
-    return <Image unoptimized loading="eager" width={32} height={32} src={src} alt="" onError={() => setFailedImage(src)} className="size-8 rounded-full object-cover shrink-0 border border-border bg-muted" />;
+    return <Image unoptimized loading="lazy" width={32} height={32} src={src} alt="" onError={() => setFailedImage(src)} className="size-8 rounded-full object-cover shrink-0 border border-border bg-muted" />;
   }
   return (
     <div aria-hidden className="size-8 rounded-full bg-muted text-foreground font-bold text-body-xs flex items-center justify-center shrink-0 border border-border">
