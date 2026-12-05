@@ -42,7 +42,7 @@ DB index validation (schema-derived only).
 | 018 | Ornament canvas pause + Bun install cache (FE-09/FE-10) | P3 | S | — | DONE |
 | 019 | Backlog dispositions for remaining items | P3 | S | — | IN PROGRESS |
 | 020 | Orphaned queue test + pricing route test (TEST-08) | P2 | S | — | DONE |
-| 021 | Quiz attachment proxy authorization IDOR (finder P1) | P1 | M | — | IN PROGRESS |
+| 021 | Quiz attachment proxy authorization IDOR (finder P1) | P1 | M | — | DONE |
 | 022 | Upload sniffing, bounded multipart extension, serving headers, batch presign | P1 | M | 021 | TODO |
 | 024 | Live secret fail-closed (finder P2, with 017) | P1 | S | 017 | DONE |
 | 025 | Error leakage tranche 1 + search role demotion | P2 | M | 021, 022 | TODO |
