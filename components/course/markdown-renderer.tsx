@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, type ReactNode } from "react";
+import "katex/dist/katex.min.css";
 import { renderKatexToString } from "@/lib/math/katex-render";
 import { 
   Info, 

@@ -8,6 +8,7 @@ import { Slider } from "@/components/ui/slider";
 import type { PublicEpsilonDeltaGraphSpec } from "@/lib/articles/structured-read-model";
 import { evaluateVisualFunction } from "@/lib/materials/visual-contract";
 import { MathText } from "@/components/course/math-text";
+import "katex/dist/katex.min.css";
 import katex from "@/lib/math/katex";
 import { scientificNumberToLatex } from "@/lib/math/scientific-format";
 import { visualFunctionToLatex } from "@/lib/math/visual-function-latex";
