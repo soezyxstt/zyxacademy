@@ -37,7 +37,6 @@ import {
   type CanonicalUpsertRequest,
   type CanonicalVectorRecord,
 } from "../../lib/vectorize/contracts";
-import { timingSafeEqual } from "node:crypto";
 
 interface Env {
 	VECTORIZE?: VectorizeIndex;
@@ -48,12 +47,16 @@ interface Env {
 }
 
 // Fail closed when SHARED_SECRET is missing, and compare in constant time.
+// TextEncoder keeps this portable across Workers runtimes and type configs
+// without node:crypto/Buffer typings.
 function isAuthorized(auth: string | null, secret: string | undefined): boolean {
 	if (!secret || !auth) return false;
-	const expected = Buffer.from(`Bearer ${secret}`, "utf8");
-	const received = Buffer.from(auth, "utf8");
+	const expected = new TextEncoder().encode(`Bearer ${secret}`);
+	const received = new TextEncoder().encode(auth);
 	if (expected.length !== received.length) return false;
-	return timingSafeEqual(expected, received);
+	let diff = 0;
+	for (let i = 0; i < expected.length; i++) diff |= expected[i] ^ received[i];
+	return diff === 0;
 }
 
 // Vectorize limits physical IDs to 64 bytes; callers keep the complete canonical identity.

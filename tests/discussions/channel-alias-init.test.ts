@@ -112,10 +112,10 @@ test("newly entitled course channels are provisioned on the next catalog read", 
  resolveCalls.length = 0;
  const listed = await listChannels("viewer");
  expect(resolveCalls).toHaveLength(1);
- expect(resolveCalls[0]).toEqual(expect.arrayContaining(["canonical", "legacy", "canonical-conflict", "legacy-conflict", "canonical-new", "legacy-new"]));
+ for (const seeded of ["canonical", "legacy", "canonical-conflict", "legacy-conflict", "canonical-new", "legacy-new"]) expect(resolveCalls[0]).toContain(seeded);
  expect(inserted).toHaveLength(1);
  expect(inserted[0]).toMatchObject({ kind: "course", courseId: "canonical-new", legacyCourseId: "legacy-new", title: "New course" });
- expect(listed.map(channel => channel.id)).toContain(inserted[0].id);
+ expect(listed.map(channel => channel.id)).toContain((inserted[0] as { id: string }).id);
  await listChannels("viewer");
  expect(resolveCalls).toHaveLength(1);
  expect(inserted).toHaveLength(1);

@@ -336,7 +336,7 @@ describe("native Student assessment against PostgreSQL and legacy quiz/tryout ha
     const segments = ["tryout", exam, "attachment"];
     const upload = (name: string, type: string) => {
       const body = new FormData();
-      body.set("file", new File(["synthetic bytes"], name, { type }));
+      body.set("file", new File([type === "image/png" ? new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]) : "synthetic bytes"], name, { type }));
       return POST(new Request(`http://localhost:3000/api/native/student/assessment/${courseId}/${segments.join("/")}?questionId=${question}&requestId=${tryoutKey}`, {
         method: "POST", headers: { "x-student-id": userId! }, body,
       }), { params: Promise.resolve({ courseId, segments }) });
