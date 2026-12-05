@@ -5,6 +5,8 @@ import { db } from "@/db";
 import { relational } from "@/db/relational";
 import { bookings, groupMembers } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
+import { readBoundedMultipart } from "@/lib/bounded-multipart";
+import { matchesScheduleFile } from "@/lib/native/schedule/resource-file";
 import { INVALID_OBJECT_KEY } from "@/lib/storage/keys";
 import { scheduleUploadMime, uploadScheduleAttachment } from "@/lib/schedule/attachment-upload";
 import { scheduleFilePolicy } from "@/packages/native-parity/schedule/resources";
@@ -24,12 +26,17 @@ export async function POST(req: Request) {
     );
   }
 
-  let formData: FormData;
-  try {
-    formData = await req.formData();
-  } catch {
+  const parsed = await readBoundedMultipart(req, scheduleFilePolicy.maxBytes + 64 * 1024);
+  if (parsed.status === "size") {
+    return NextResponse.json(
+      { error: "Ukuran berkas melebihi batas 10MB." },
+      { status: 413 }
+    );
+  }
+  if (parsed.status !== "parsed") {
     return NextResponse.json({ error: "Payload tidak valid." }, { status: 400 });
   }
+  const formData = parsed.form;
 
   const file = formData.get("file");
   if (!(file instanceof File)) {
@@ -91,6 +98,10 @@ export async function POST(req: Request) {
   }
   const mime = scheduleUploadMime(file);
   if (!mime) {
+    return NextResponse.json({ error: "Format berkas tidak didukung. Gunakan PDF, PNG, JPG, atau WebP." }, { status: 415 });
+  }
+  const headerBytes = new Uint8Array(await file.slice(0, 32).arrayBuffer());
+  if (!matchesScheduleFile(headerBytes, mime)) {
     return NextResponse.json({ error: "Format berkas tidak didukung. Gunakan PDF, PNG, JPG, atau WebP." }, { status: 415 });
   }
 
