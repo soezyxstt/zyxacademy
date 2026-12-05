@@ -9,6 +9,7 @@ import {
   quizTemplates,
 } from "@/db/schema";
 import { and, eq, gte, lt, sql, count, desc } from "drizzle-orm";
+import { formatIsoDateUtc } from "@/lib/date-utils";
 
 export interface LearningMemorySummary {
   completedMaterials: number;
@@ -166,7 +167,7 @@ export async function getWeeklyActivitySummary(
     ]);
 
     results.push({
-      weekStart: startDate.toISOString().slice(0, 10),
+      weekStart: formatIsoDateUtc(startDate),
       materialsCompleted: materials[0]?.count ?? 0,
       flashcardsReviewed: reviews[0]?.count ?? 0,
       quizzesTaken: quizzes[0]?.count ?? 0,

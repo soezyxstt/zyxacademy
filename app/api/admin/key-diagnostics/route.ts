@@ -7,6 +7,7 @@ import { MODEL_REGISTRY } from "@/lib/ai/provider/model-registry";
 import { db } from "@/db";
 import { aiUsageEvents } from "@/db/schema";
 import { and, gte, eq, sql } from "drizzle-orm";
+import { startOfDayUtc } from "@/lib/date-utils";
 
 export async function GET() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -17,8 +18,7 @@ export async function GET() {
   try {
     const diagnostics = geminiKeyPool.getDiagnostics();
 
-    const todayUtc = new Date().toISOString().slice(0, 10);
-    const startOfDay = new Date(`${todayUtc}T00:00:00.000Z`);
+    const startOfDay = startOfDayUtc();
 
     const usageByModel = await db
       .select({
