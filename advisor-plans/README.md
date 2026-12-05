@@ -51,6 +51,8 @@ DB index validation (schema-derived only).
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with one-line rationale)
 
+Operator constraint (2026-12-05, binding for all plans): no breaking changes. Only improvements to performance, size, response behavior, and security. No large migrations and no sweeping changes. No new feature flags; everything is always-on. Existing FEATURE_LIVE stays as-is (plan 014 only unifies its definition). Migrations are generate-only and additive; applying any migration needs separate explicit authorization.
+
 ## Dependency notes
 
 - No hard dependencies. Suggested sequencing for reviewer load: 001 and 002 first (small, high-severity), then 003/004 (auth surfaces), then 005 (frees CI budget), then 006/007 (perf), then 008 (cleanup).
