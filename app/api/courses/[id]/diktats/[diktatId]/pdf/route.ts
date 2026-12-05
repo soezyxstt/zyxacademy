@@ -1,5 +1,3 @@
-import { headers } from "next/headers";
-import { canonicalDiktatDisplayTitle } from "@/lib/student/diktat-display-title";
 import { DEFAULT_LOCALE, normalizeLocale, resolveLocale } from "@/lib/i18n/locale";
 import { getUserLocalePreference } from "@/lib/i18n/preferences";
 import { LOCALE_COOKIE_NAME } from "@/lib/i18n/shared";

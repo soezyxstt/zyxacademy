@@ -1,4 +1,3 @@
-import { canonicalDiktatDisplayTitle } from "@/lib/student/diktat-display-title";
 import { courseDiktatPdfPath } from "@/lib/student/diktat-pdf";
 import { getAppLocale } from "@/lib/i18n/server";
 import type { Locale } from "@/lib/i18n/locale";
