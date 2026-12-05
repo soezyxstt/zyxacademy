@@ -43,7 +43,10 @@ export function AnimatedOrnamentCanvas({
     let width = 0;
     let height = 0;
     let raf = 0;
+    let frameScheduled = false;
     let time = 0;
+    let isIntersecting = true;
+    let isDocumentVisible = !document.hidden;
     const baseColor = tone === "light" ? "42,60,106" : "255,255,255";
 
     const particles: Array<{ x: number; y: number; vx: number; vy: number; r: number; alpha: number }> = [];
@@ -114,8 +117,9 @@ export function AnimatedOrnamentCanvas({
           const q = particles[j];
           const dx = p.x - q.x;
           const dy = p.y - q.y;
-          const dist = Math.hypot(dx, dy);
-          if (dist < 90) {
+          const distSq = dx * dx + dy * dy;
+          if (distSq < 8100) {
+            const dist = Math.sqrt(distSq);
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
             ctx.lineTo(q.x, q.y);
@@ -153,15 +157,42 @@ export function AnimatedOrnamentCanvas({
           ctx.fill();
         }
       }
+    }
 
-      if (!reducedMotion) raf = window.requestAnimationFrame(draw);
+    function canAnimate() {
+      return !reducedMotion && isIntersecting && isDocumentVisible;
+    }
+
+    function stopAnimation() {
+      if (!frameScheduled) return;
+      window.cancelAnimationFrame(raf);
+      frameScheduled = false;
+      raf = 0;
+    }
+
+    function scheduleFrame() {
+      if (frameScheduled || !canAnimate()) return;
+      frameScheduled = true;
+      raf = window.requestAnimationFrame(tick);
+    }
+
+    function tick() {
+      frameScheduled = false;
+      raf = 0;
+      draw();
+      scheduleFrame();
+    }
+
+    function syncAnimation() {
+      if (canAnimate()) scheduleFrame();
+      else stopAnimation();
     }
 
     resize();
     initParticles();
 
     if (reducedMotion) draw();
-    else raf = window.requestAnimationFrame(draw);
+    else scheduleFrame();
 
     const onResize = () => {
       resize();
@@ -169,10 +200,29 @@ export function AnimatedOrnamentCanvas({
       if (reducedMotion) draw();
     };
 
+    const onVisibilityChange = () => {
+      isDocumentVisible = !document.hidden;
+      syncAnimation();
+    };
+
+    let intersectionObserver: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      intersectionObserver = new IntersectionObserver((entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        isIntersecting = entry.isIntersecting;
+        syncAnimation();
+      });
+      intersectionObserver.observe(canvasElement);
+    }
+
     window.addEventListener("resize", onResize);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       window.removeEventListener("resize", onResize);
-      window.cancelAnimationFrame(raf);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      intersectionObserver?.disconnect();
+      stopAnimation();
     };
   }, [lineOpacity, particleCount, particleOpacity, reducedMotion, solidBackground, symbolSet, tone, variant, waveOpacity]);
 
