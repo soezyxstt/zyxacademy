@@ -29,7 +29,7 @@ import {
 } from "@/lib/native/local-reminders";
 import { cn } from "@/lib/utils";
 import { getCapacitor } from "@/lib/native/runtime";
-import { isBrowserPushPaused } from "@/lib/firebase/messaging";
+import { isBrowserPushPaused } from "@/lib/firebase/push-pause";
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 const TUTOR_LEAD_OPTIONS = [15, 30, 60] as const;
