@@ -29,7 +29,7 @@ DB index validation (schema-derived only).
 | 005 | Prune low-value tests phase 1 (archives, grep contracts, screenshots, expo demote) | P2 | M | — | TODO |
 | 006 | Discussions read path: provision off reads, version once | P2 | M | — | TODO |
 | 007 | Defer non-critical client JS (motion, demos, charts, Firebase, KaTeX CSS) | P2 | M | — | TODO |
-| 008 | Remove dead deps, declare fflate (embla, react-icons, pngjs) | P3 | S | — | TODO |
+| 008 | Remove dead deps, declare fflate (embla, react-icons, pngjs) | P3 | S | — | DONE (revised: pngjs stays prod dep; brand icons inline SVG) |
 | 009 | Bound multipart uploads (SEC-04, forms + Zyra) | P1 | M | — | DONE |
 | 010 | Quiz submission durable outbox (CORR-03) | P1 | M | — | IN PROGRESS |
 | 011 | Storage key safety on all R2 operations (CORR-05) | P2 | S | — | DONE |
@@ -38,19 +38,19 @@ DB index validation (schema-derived only).
 | 014 | Single FEATURE_LIVE definition (5-04) | P3 | S | — | DONE |
 | 015 | UTC date sites via date-utils (5-06) | P3 | S | — | DONE |
 | 016 | README, env templates, docs registry truth (DOC-01/DX-05/DOC-02) | P3 | S | — | DONE |
-| 017 | Live callback lease-loss handling (CORR-04) | P1 | M | — | IN PROGRESS |
+| 017 | Live callback lease-loss handling (CORR-04) | P1 | M | — | DONE |
 | 018 | Ornament canvas pause + Bun install cache (FE-09/FE-10) | P3 | S | — | IN PROGRESS |
 | 019 | Backlog dispositions for remaining items | P3 | S | — | IN PROGRESS |
-| 020 | Orphaned queue test + pricing route test (TEST-08) | P2 | S | — | IN PROGRESS |
+| 020 | Orphaned queue test + pricing route test (TEST-08) | P2 | S | — | DONE |
 | 021 | Quiz attachment proxy authorization IDOR (finder P1) | P1 | M | — | IN PROGRESS |
 | 022 | Upload sniffing, bounded multipart extension, serving headers, batch presign | P1 | M | 021 | TODO |
-| 024 | Live secret fail-closed (finder P2, with 017) | P1 | S | 017 | IN PROGRESS |
+| 024 | Live secret fail-closed (finder P2, with 017) | P1 | S | 017 | DONE |
 | 025 | Error leakage tranche 1 + search role demotion | P2 | M | 021, 022 | TODO |
 | 026 | Bounded JSON answers (finder P2) | P2 | M | — | IN PROGRESS |
 | 027 | BETTER_AUTH_SECRET length outside local dev (finder P2) | P2 | S | — | DONE |
 | 028 | Cap zip inflation output (finder P1) | P1 | S | — | DONE |
 | 029 | Control-plane lease TTL + fallback relink (finder P1/P2, incl 030) | P1 | M | — | BLOCKED (P1 deadline source not unified; unblock plan 042. P2 was already correct, assertion test merged) |
-| 031 | source.ingest requires stage scope (MCP) | P2 | S | — | IN PROGRESS |
+| 031 | source.ingest requires stage scope (MCP) | P2 | S | — | DONE |
 | 032 | MCP doc drift count and scopes | P2 | S | — | DONE |
 | 033 | Distractors read model pagination (finder P2) | P2 | M | — | DONE |
 | 034 | Tokens/schedules loaders pagination (finder P2) | P2 | M | — | IN PROGRESS |
@@ -58,7 +58,7 @@ DB index validation (schema-derived only).
 | 037 | Lint correctness staged warn-first (DX) | P3 | M | 016 | TODO |
 | 038 | Single Bun version pin (finder P2) | P3 | S | 016 | DONE |
 | 039 | Lazy images, eager thumbnails (FE-06) | P2 | M | — | DONE |
-| 040 | Token plaintext surface follow-ups | P1 | M | 004 | IN PROGRESS |
+| 040 | Token plaintext surface follow-ups | P1 | M | 004 | DONE |
 | 041 | MCP suspension revokes sessions | P1 | S | 003 | DONE |
 | 042 | Lease deadline unification (unblocks 029 P1) | P1 | M | 029 | IN PROGRESS |
 
