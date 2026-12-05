@@ -573,7 +573,7 @@ function handleStorageProxyError(err: any, isScopedFile: boolean): Response {
     });
   }
   console.error("Storage proxy route error:", err);
-  return new Response(err?.message || "Internal server error", {
+  return new Response("Internal server error", {
     status: 500,
     headers: { "Access-Control-Allow-Origin": "*" },
   });

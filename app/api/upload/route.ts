@@ -114,7 +114,7 @@ export async function POST(req: Request) {
     }
     console.error("Schedule attachment upload error:", err);
     return NextResponse.json(
-      { error: err?.message || "Gagal mengunggah berkas." },
+      { error: "Gagal mengunggah berkas." },
       { status: 500 }
     );
   }

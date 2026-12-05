@@ -238,7 +238,7 @@ export async function POST(req: Request) {
     }
     console.error("Quiz attachment upload error:", err);
     return NextResponse.json(
-      { error: err?.message || "Gagal mengunggah berkas." },
+      { error: "Gagal mengunggah berkas." },
       { status: 500 }
     );
   }
@@ -358,7 +358,7 @@ export async function DELETE(req: Request) {
   } catch (err: any) {
     console.error("Quiz attachment delete error:", err);
     return NextResponse.json(
-      { error: err?.message || "Gagal menghapus berkas." },
+      { error: "Gagal menghapus berkas." },
       { status: 500 }
     );
   }

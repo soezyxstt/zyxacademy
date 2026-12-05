@@ -41,7 +41,8 @@ export async function GET(
 
     return NextResponse.json({ success: true, form, isClosed: false });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message || "Gagal mengambil data formulir." }, { status: 500 });
+    console.error("[api/forms] Gagal mengambil data formulir:", error);
+    return NextResponse.json({ error: "Gagal mengambil data formulir." }, { status: 500 });
   }
 }
 
@@ -215,6 +216,7 @@ export async function POST(
       message: settings.customSuccessMessage || "Jawaban Anda telah berhasil disimpan.",
     });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message || "Gagal menyimpan pengisian formulir." }, { status: 500 });
+    console.error("[api/forms] Gagal menyimpan pengisian formulir:", error);
+    return NextResponse.json({ error: "Gagal menyimpan pengisian formulir." }, { status: 500 });
   }
 }

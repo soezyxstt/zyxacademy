@@ -143,7 +143,7 @@ export async function POST(req: Request) {
     }
     console.error("Error in blog media upload:", error);
     return NextResponse.json(
-      { error: error.message || "Internal server error" },
+      { error: "Internal server error" },
       { status: error.status || 500 }
     );
   }
