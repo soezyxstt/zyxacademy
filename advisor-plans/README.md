@@ -25,7 +25,7 @@ DB index validation (schema-derived only).
 | 001 | Preserve full event envelope in internal queue relay | P1 | S | — | DONE |
 | 002 | Fail closed on missing worker shared secrets | P1 | S | — | DONE |
 | 003 | Revoke existing sessions when an account is suspended | P1 | M | — | DONE |
-| 004 | Harden enrollment-token redemption (race, entropy, hash, throttle) | P1 | M | — | TODO |
+| 004 | Harden enrollment-token redemption (race, entropy, hash, throttle) | P1 | M | — | DONE (Step 4 throttle BLOCKED: no reusable limiter exists; migration 0060 generated only, not applied) |
 | 005 | Prune low-value tests phase 1 (archives, grep contracts, screenshots, expo demote) | P2 | M | — | TODO |
 | 006 | Discussions read path: provision off reads, version once | P2 | M | — | TODO |
 | 007 | Defer non-critical client JS (motion, demos, charts, Firebase, KaTeX CSS) | P2 | M | — | TODO |
