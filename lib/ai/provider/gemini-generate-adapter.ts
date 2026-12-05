@@ -10,6 +10,7 @@ import {
   type ProviderGenerateRequest,
   type ProviderGenerationResult,
 } from "@/lib/ai/provider/provider-adapter";
+import { resolveProviderDeadlineMs } from "@/lib/ai/provider/deadline";
 import { classifyProviderError } from "@/lib/ai/provider/errors";
 import type { ModelThinkingPolicy } from "@/lib/ai/provider/model-registry";
 
@@ -78,7 +79,7 @@ export function createGeminiGenerateAdapter(client: GeminiGenerateClient) {
       const parts = normalizeInputParts(request.parts, entry);
       const startedAt = Date.now();
       try {
-        const deadlineMs = zyraLiveProgress.getStore() ? Math.max(entry.deadlineMs, 30_000) : entry.deadlineMs;
+        const deadlineMs = resolveProviderDeadlineMs(entry.deadlineMs, "live-floor", { liveProgress: Boolean(zyraLiveProgress.getStore()) });
         const response = await withProviderDeadline(
           async (signal) => {
             const params = {

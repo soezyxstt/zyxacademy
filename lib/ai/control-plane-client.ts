@@ -92,6 +92,7 @@ export type ControlPlaneReserveInput = {
   readonly modelId: ModelId;
   probeProjectAlias?: string;
   readonly cacheStatus: "hit" | "miss" | "bypass";
+  readonly deadlineMs?: number;
 };
 
 export type ControlPlaneReserveResult = z.infer<typeof reserveSchema>;
@@ -179,8 +180,8 @@ export class ControlPlaneClient {
     return this.post("/quota/reserve", input, reserveSchema);
   }
 
-  async dispatch(leaseId: string): Promise<ControlPlaneTransitionResult> {
-    return this.post("/quota/dispatch", { leaseId }, transitionSchema);
+  async dispatch(leaseId: string, deadlineMs?: number): Promise<ControlPlaneTransitionResult> {
+    return this.post("/quota/dispatch", deadlineMs === undefined ? { leaseId } : { leaseId, deadlineMs }, transitionSchema);
   }
 
   async commit(input: {

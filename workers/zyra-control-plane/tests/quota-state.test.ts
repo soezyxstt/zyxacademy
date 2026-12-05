@@ -1,9 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { QuotaLedger } from "../src/quota/ledger";
 import { ensureQuotaSchema } from "../src/quota/schema";
+import {
+  LEASE_COMMIT_BUFFER_MS,
+  LEASE_PREPARE_ALLOWANCE_MS,
+  MAX_PROVIDER_DEADLINE_MS
+} from "../src/quota/contracts";
 import { BunSqliteHarness } from "./sqlite-harness";
 
-function reserveInput(idempotencyKey: string) {
+function reserveInput(idempotencyKey: string, deadlineMs?: number) {
   return {
     idempotencyKey,
     userHash: "a".repeat(64),
@@ -11,7 +16,8 @@ function reserveInput(idempotencyKey: string) {
     feature: "quota-test",
     routeClass: "stable-fallback" as const,
     modelId: "gemini-2.5-flash" as const,
-    cacheStatus: "miss" as const
+    cacheStatus: "miss" as const,
+    deadlineMs
   };
 }
 
@@ -61,12 +67,89 @@ describe("Plan 003 lease transitions", () => {
     expect(dispatched.status).toBe("reserved");
     if (dispatched.status !== "reserved") return;
     ledger.dispatch(dispatched.lease.leaseId);
-    now += 31_000;
+    now += MAX_PROVIDER_DEADLINE_MS + LEASE_COMMIT_BUFFER_MS + 1_000;
     expect(ledger.expire()).toBe(1);
     const counters = ledger.diagnostics().counters.filter((counter) => counter.modelId === "gemini-2.5-flash");
     expect(counters.reduce((total, counter) => total + counter.committedCount, 0)).toBe(1);
     expect(ledger.commit({
       leaseId: dispatched.lease.leaseId,
+      outcomeCode: "LATE",
+      outcomeClass: "success"
+    }).status).toBe("idempotent");
+    harness.close();
+  });
+
+  test("reserve expiry covers prepare allowance plus deadline plus commit buffer", () => {
+    const harness = new BunSqliteHarness();
+    ensureQuotaSchema(harness);
+    let now = Date.parse("2026-08-05T12:00:00.000Z");
+    const ledger = new QuotaLedger(harness, () => now);
+
+    const declared = ledger.reserve(reserveInput("deadline-reserve-1", 30_000));
+    expect(declared.status).toBe("reserved");
+    if (declared.status !== "reserved") return;
+    expect(declared.lease.expiresAtMs).toBe(now + LEASE_PREPARE_ALLOWANCE_MS + 30_000 + LEASE_COMMIT_BUFFER_MS);
+
+    const defaulted = ledger.reserve(reserveInput("deadline-reserve-default"));
+    expect(defaulted.status).toBe("reserved");
+    if (defaulted.status !== "reserved") return;
+    expect(defaulted.lease.expiresAtMs).toBe(now + LEASE_PREPARE_ALLOWANCE_MS + MAX_PROVIDER_DEADLINE_MS + LEASE_COMMIT_BUFFER_MS);
+
+    for (const invalid of [0, -1, 1.5, 600_001]) {
+      const fallback = ledger.reserve(reserveInput(`deadline-reserve-invalid-${invalid}`, invalid));
+      expect(fallback.status).toBe("reserved");
+      if (fallback.status !== "reserved") continue;
+      expect(fallback.lease.expiresAtMs).toBe(now + LEASE_PREPARE_ALLOWANCE_MS + MAX_PROVIDER_DEADLINE_MS + LEASE_COMMIT_BUFFER_MS);
+    }
+
+    now += LEASE_PREPARE_ALLOWANCE_MS + MAX_PROVIDER_DEADLINE_MS + LEASE_COMMIT_BUFFER_MS - 1_000;
+    expect(ledger.expire()).toBe(0);
+    now += 1_001;
+    expect(ledger.expire()).toBeGreaterThanOrEqual(2);
+    harness.close();
+  });
+
+  test("prepare and provider beyond the old flat TTL still commit, stuck leases still expire", () => {
+    const harness = new BunSqliteHarness();
+    ensureQuotaSchema(harness);
+    const start = Date.parse("2026-08-05T12:00:00.000Z");
+    let now = start;
+    const ledger = new QuotaLedger(harness, () => now);
+
+    const reserved = ledger.reserve(reserveInput("deadline-lifecycle-1", 15_000));
+    expect(reserved.status).toBe("reserved");
+    if (reserved.status !== "reserved") return;
+
+    now += 35_000;
+    expect(ledger.expire()).toBe(0);
+    const dispatched = ledger.dispatch(reserved.lease.leaseId, 30_000);
+    expect(dispatched.status).toBe("updated");
+    if (dispatched.status !== "updated") return;
+    expect(dispatched.lease.expiresAtMs).toBe(now + 30_000 + LEASE_COMMIT_BUFFER_MS);
+
+    now += 25_000;
+    expect(ledger.expire()).toBe(0);
+    const committed = ledger.commit({
+      leaseId: reserved.lease.leaseId,
+      providerAttemptId: "provider-attempt-deadline",
+      outcomeCode: "PROVIDER_SUCCESS",
+      outcomeClass: "success",
+      latencyMs: 25_000
+    });
+    expect(committed.status).toBe("updated");
+    const health = ledger.diagnostics().health.filter((row) => row.modelId === "gemini-2.5-flash");
+    expect(health.reduce((total, row) => total + row.failureCount, 0)).toBe(0);
+
+    const stuck = ledger.reserve(reserveInput("deadline-stuck-1", 15_000));
+    expect(stuck.status).toBe("reserved");
+    if (stuck.status !== "reserved") return;
+    ledger.dispatch(stuck.lease.leaseId, 15_000);
+    now += 15_000 + LEASE_COMMIT_BUFFER_MS - 1_000;
+    expect(ledger.expire()).toBe(0);
+    now += 1_001;
+    expect(ledger.expire()).toBe(1);
+    expect(ledger.commit({
+      leaseId: stuck.lease.leaseId,
       outcomeCode: "LATE",
       outcomeClass: "success"
     }).status).toBe("idempotent");

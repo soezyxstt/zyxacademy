@@ -6,6 +6,8 @@ import { createGeminiGenerateAdapter } from "@/lib/ai/provider/gemini-generate-a
 import { createGeminiInteractionsAdapter } from "@/lib/ai/provider/gemini-interactions-adapter";
 import { getModelEntry, getProjectAliases } from "@/lib/ai/provider/model-registry";
 import { geminiByokSlots } from "@/lib/ai/provider/gateway";
+import { resolveProviderDeadlineMs } from "@/lib/ai/provider/deadline";
+import { zyraLiveProgress } from "@/lib/zyra/live-progress";
 import type { ProviderGenerationResult, ProviderInputPart } from "@/lib/ai/provider/provider-adapter";
 import type { RequestLifecycleDependencies } from "@/lib/ai/request-lifecycle";
 
@@ -60,16 +62,20 @@ export function createProviderPreparerFromEnvironment(
 
     const entry = getModelEntry(input.modelId);
     const viaGateway = true;
-    const gatewayHeaders = buildAiGatewayHeaders({ ...input, deadlineMs: entry.deadlineMs });
+    const gatewayDeadlineMs = resolveProviderDeadlineMs(entry.deadlineMs, "registry-only");
+    const gatewayHeaders = buildAiGatewayHeaders({ ...input, deadlineMs: gatewayDeadlineMs });
 
     const byokAlias = slot[Math.floor(Math.random() * slot.length)];
-    const client = await prepareGoogleGatewayClient(byokAlias, environment, entry.deadlineMs, gatewayHeaders, {
+    const client = await prepareGoogleGatewayClient(byokAlias, environment, gatewayDeadlineMs, gatewayHeaders, {
       modelId: input.modelId,
     });
     const adapter = entry.family === "interactions"
       ? createGeminiInteractionsAdapter({ interactions: client.interactions })
       : createGeminiGenerateAdapter({ models: client.models });
-    return async (): Promise<ProviderGenerationResult> => {
+    const declaredDeadlineMs = entry.family === "interactions"
+      ? resolveProviderDeadlineMs(entry.deadlineMs, "registry-only")
+      : resolveProviderDeadlineMs(entry.deadlineMs, "live-floor", { liveProgress: Boolean(zyraLiveProgress.getStore()) });
+    const prepared = async (): Promise<ProviderGenerationResult> => {
       try {
         const result = await adapter.generate({
           modelId: input.modelId,
@@ -81,6 +87,7 @@ export function createProviderPreparerFromEnvironment(
         throw classifyProviderError(error, input.modelId);
       }
     };
+    return Object.assign(prepared, { deadlineMs: declaredDeadlineMs });
   };
 }
 

@@ -1,4 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
+import { createHash } from "node:crypto";
+import { QuotaLedger } from "../../workers/zyra-control-plane/src/quota/ledger";
+import { ensureQuotaSchema } from "../../workers/zyra-control-plane/src/quota/schema";
+import { BunSqliteHarness } from "../../workers/zyra-control-plane/tests/sqlite-harness";
 import { prepareCompatibleText } from "@/lib/ai/provider/compatible-text";
 import { setModelSettingsReaderForTests } from "@/lib/ai/model-settings-store";
 import { ControlPlaneClient } from "@/lib/ai/control-plane-client";
@@ -400,5 +404,105 @@ describe("Plan 005 request lifecycle", () => {
       expect(fixture.events).toContain("provider:openai-gpt");
       expect(fixture.events).toContain("provider:gemini-3.5-flash-lite");
     }
+  });
+
+  it("passes derived and declared deadlines and commits beyond the old flat lease TTL", async () => {
+    const harness = new BunSqliteHarness();
+    ensureQuotaSchema(harness);
+    let now = Date.parse("2026-08-05T12:00:00.000Z");
+    const ledger = new QuotaLedger(harness, () => now);
+    const reserveDeadlines: Array<number | undefined> = [];
+    const dispatchDeadlines: Array<number | undefined> = [];
+    let expiredDuringPrepare = -1;
+    let expiredDuringProvider = -1;
+    try {
+      const controlPlane = {
+        reserve: async (input: { idempotencyKey: string; userId: string; role: "murid" | "tutor" | "admin"; feature: string; routeClass: "stable-fallback"; modelId: "gemini-2.5-flash"; cacheStatus: "miss" | "bypass"; deadlineMs?: number }) => {
+          reserveDeadlines.push(input.deadlineMs);
+          return ledger.reserve({
+            idempotencyKey: input.idempotencyKey,
+            userHash: createHash("sha256").update(input.userId).digest("hex"),
+            role: input.role,
+            feature: input.feature,
+            routeClass: input.routeClass,
+            modelId: input.modelId,
+            cacheStatus: input.cacheStatus,
+            deadlineMs: input.deadlineMs,
+          });
+        },
+        dispatch: async (leaseId: string, deadlineMs?: number) => {
+          dispatchDeadlines.push(deadlineMs);
+          return ledger.dispatch(leaseId, deadlineMs);
+        },
+        commit: async (input: Parameters<QuotaLedger["commit"]>[0]) => ledger.commit(input),
+        refund: async (leaseId: string, reason: string) => ledger.refund(leaseId, reason),
+      } as unknown as ControlPlaneClient;
+      const fixture = dependencies({
+        controlPlane,
+        resolveModelChain: async () => ["gemini-2.5-flash"],
+        prepareProvider: async (input) => {
+          now += 35_000;
+          expiredDuringPrepare = ledger.expire();
+          return Object.assign(async () => {
+            now += 25_000;
+            expiredDuringProvider = ledger.expire();
+            return result(input.modelId);
+          }, { deadlineMs: 30_000 });
+        },
+      });
+
+      const output = await new RequestLifecycle(fixture.dependencies).execute({
+        userId: "user-1",
+        feature: "playground",
+        parts: [{ type: "text", text: "Explain" }],
+      });
+
+      expect(output.modelId).toBe("gemini-2.5-flash");
+      expect(reserveDeadlines).toEqual([15_000]);
+      expect(dispatchDeadlines).toEqual([30_000]);
+      expect(expiredDuringPrepare).toBe(0);
+      expect(expiredDuringProvider).toBe(0);
+      const counters = ledger.diagnostics().counters.filter((counter) => counter.modelId === "gemini-2.5-flash");
+      expect(counters.reduce((total, counter) => total + counter.committedCount, 0)).toBe(1);
+      const health = ledger.diagnostics().health.filter((row) => row.modelId === "gemini-2.5-flash");
+      expect(health.reduce((total, row) => total + row.failureCount, 0)).toBe(0);
+    } finally {
+      harness.close();
+    }
+  });
+
+  it("falls back to the derived deadline when the preparer declares none", async () => {
+    const reserveDeadlines: Array<number | undefined> = [];
+    const dispatchDeadlines: Array<number | undefined> = [];
+    const controlPlane = {
+      reserve: async (input: { modelId: string; routeClass: string; deadlineMs?: number }) => {
+        reserveDeadlines.push(input.deadlineMs);
+        return { status: "reserved" as const, lease: controlLease(input.modelId, input.routeClass) };
+      },
+      dispatch: async (_leaseId: string, deadlineMs?: number) => {
+        dispatchDeadlines.push(deadlineMs);
+        return { status: "updated" as const, lease: controlLease("gemini-3.5-flash-lite", "default") };
+      },
+      commit: async ({ leaseId, outcomeCode }: { leaseId: string; outcomeCode: string }) => ({
+        status: "updated" as const,
+        lease: { ...controlLease("gemini-3.5-flash-lite", "default"), leaseId, state: "committed", providerOutcomeCode: outcomeCode },
+      }),
+      refund: async (leaseId: string) => ({ status: "updated" as const, lease: { ...controlLease("gemini-3.5-flash-lite", "default"), leaseId, state: "refunded" } }),
+    } as unknown as ControlPlaneClient;
+    const fixture = dependencies({
+      controlPlane,
+      resolveModelChain: async () => ["gemini-3.5-flash-lite"],
+      prepareProvider: input => async () => result(input.modelId),
+    });
+
+    const output = await new RequestLifecycle(fixture.dependencies).execute({
+      userId: "user-1",
+      feature: "playground",
+      parts: [{ type: "text", text: "Explain" }],
+    });
+
+    expect(output.modelId).toBe("gemini-3.5-flash-lite");
+    expect(reserveDeadlines).toEqual([15_000]);
+    expect(dispatchDeadlines).toEqual([15_000]);
   });
 });
