@@ -57,7 +57,7 @@ DB index validation (schema-derived only).
 | 036 | Discount voucher action tests (finder P2) | P2 | S | — | IN PROGRESS |
 | 037 | Lint correctness staged warn-first (DX) | P3 | M | 016 | TODO |
 | 038 | Single Bun version pin (finder P2) | P3 | S | 016 | TODO |
-| 039 | Lazy images, eager thumbnails (FE-06) | P2 | M | — | IN PROGRESS |
+| 039 | Lazy images, eager thumbnails (FE-06) | P2 | M | — | DONE |
 | 040 | Token plaintext surface follow-ups | P1 | M | 004 | IN PROGRESS |
 | 041 | MCP suspension revokes sessions | P1 | S | 003 | IN PROGRESS |
 
