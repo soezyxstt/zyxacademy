@@ -30,6 +30,24 @@ DB index validation (schema-derived only).
 | 006 | Discussions read path: provision off reads, version once | P2 | M | — | TODO |
 | 007 | Defer non-critical client JS (motion, demos, charts, Firebase, KaTeX CSS) | P2 | M | — | TODO |
 | 008 | Remove dead deps, declare fflate (embla, react-icons, pngjs) | P3 | S | — | TODO |
+| 009 | Bound multipart uploads (SEC-04, forms + Zyra) | P1 | M | — | IN PROGRESS |
+| 010 | Quiz submission durable outbox (CORR-03) | P1 | M | — | IN PROGRESS |
+| 011 | Storage key safety on all R2 operations (CORR-05) | P2 | S | — | IN PROGRESS |
+| 012 | Murid read model batching (PERF-03) | P2 | S | — | IN PROGRESS |
+| 013 | Quiz attempts list batch access (PERF-06) | P2 | S | — | IN PROGRESS |
+| 014 | Single FEATURE_LIVE definition (5-04) | P3 | S | — | IN PROGRESS |
+| 015 | UTC date sites via date-utils (5-06) | P3 | S | — | IN PROGRESS |
+| 016 | README, env templates, docs registry truth (DOC-01/DX-05/DOC-02) | P3 | S | — | IN PROGRESS |
+| 017 | Live callback lease-loss handling (CORR-04) | P1 | M | — | IN PROGRESS |
+| 018 | Ornament canvas pause + Bun install cache (FE-09/FE-10) | P3 | S | — | IN PROGRESS |
+| 019 | Backlog dispositions for remaining items | P3 | S | — | IN PROGRESS |
+| 020 | Orphaned queue test + pricing route test (TEST-08) | P2 | S | — | IN PROGRESS |
+| 021 | Quiz attachment proxy authorization IDOR (finder P1) | P1 | M | — | IN PROGRESS |
+| 022 | Upload sniffing, bounded multipart extension, serving headers, batch presign | P1 | M | 021 | TODO |
+| 024 | Live secret fail-closed (finder P2, with 017) | P1 | S | 017 | IN PROGRESS |
+| 025 | Error leakage tranche 1 + search role demotion | P2 | M | 021, 022 | TODO |
+| 026 | Bounded JSON answers (finder P2) | P2 | M | — | IN PROGRESS |
+| 027 | BETTER_AUTH_SECRET length outside local dev (finder P2) | P2 | S | — | IN PROGRESS |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with one-line rationale)
 
