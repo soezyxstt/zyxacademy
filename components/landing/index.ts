@@ -7,6 +7,7 @@ export { LandingDemoFlashcards } from "./landing-demo-flashcards";
 export { LandingDemoPath } from "./landing-demo-path";
 export { LandingForTutors } from "./landing-for-tutors";
 export { LandingCoursePreview } from "./landing-course-preview";
+export { LandingMajorSupport } from "./landing-major-support";
 export { LandingSubjectShowcase } from "./landing-subject-showcase";
 export { LandingPricingPreview } from "./landing-pricing-preview";
 export { LandingClosingCta } from "./landing-closing-cta";

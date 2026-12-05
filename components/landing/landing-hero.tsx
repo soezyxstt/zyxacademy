@@ -48,10 +48,17 @@ export function LandingHero() {
             <Button asChild variant="marketingPrimary" size="marketing">
               <LocalizedAuthLink href="/sign-up">{t("home.startFree")}</LocalizedAuthLink>
             </Button>
+            <Button asChild variant="marketingSecondary" size="marketing" className="bg-background">
+              <LocalizedPublicLink href="/plans">{t("home.viewPlans")}</LocalizedPublicLink>
+            </Button>
             <Button asChild variant="ghost" size="marketing" className="text-foreground">
               <LocalizedPublicLink href="/demo">{t("home.tryDemo")}</LocalizedPublicLink>
             </Button>
           </div>
+
+          <p className="mt-6 border-t border-border/80 pt-4 text-body-xs text-muted-foreground">
+            {t("home.heroCoverage")}
+          </p>
         </div>
 
         <HeroGraphCard />

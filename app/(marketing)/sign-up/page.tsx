@@ -12,7 +12,7 @@ import { getTranslations } from "@/lib/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("auth");
-  return createMetadata({ title: t("metadata.signUpTitle"), description: t("metadata.description"), path: "/sign-up" });
+  return createMetadata({ title: t("metadata.signUpTitle"), description: t("metadata.description"), path: "/sign-up", noIndex: true });
 }
 
 
