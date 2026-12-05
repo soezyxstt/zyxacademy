@@ -36,6 +36,7 @@ import { matchesCourseIdentity, resolveCourseIdentity } from '@/lib/admin/course
 import {
   canAccessCourseContent,
   resolveCourseAccess,
+  resolveCourseAccessBatch,
   type CourseAccessResult,
   type CourseAccessTier,
 } from '@/lib/student/course-access';
@@ -642,6 +643,9 @@ export async function GET(req: NextRequest) {
  const conditions = [eq(studentQuizAttempts.studentId, session.user.id)];
  if (templateId) conditions.push(eq(studentQuizAttempts.templateId, templateId));
 
+ // Bare select() calls are retained in this handler: completed-attempt
+ // serialization spreads the whole attempt row into the response, so
+ // projecting attempt columns would change the response shape.
  const attempts = await db
  .select()
  .from(studentQuizAttempts)
@@ -657,30 +661,32 @@ export async function GET(req: NextRequest) {
       .from(quizTemplates)
       .where(inArray(quizTemplates.id, [...new Set(templateIds)]))
     : [];
-  const role = (session.user as { role?: string | null }).role;
+  const uniqueCourseIds = [...new Set(templates.map((template) => template.courseId.trim()))].filter(Boolean);
+  const accessByCourseId = await resolveCourseAccessBatch(session.user.id, uniqueCourseIds);
   const accessByTemplate = new Map<string, CourseAccessResult>();
+  for (const template of templates) {
+    const access = accessByCourseId.get(template.courseId.trim());
+    if (access) accessByTemplate.set(template.id, access);
+  }
   const policyEntries = await Promise.all(
     templates.map(async (template) => [
       template.id,
       await (async (): Promise<FreeQuizPolicy> => {
         // Resolve staff access against the template's already bound active
         // course. A tutor assignment is required; raw session role strings do
-        // not grant access to another course's attempts.
-        const access = await resolveCourseAccess({
-          courseId: template.courseId,
-          userId: session.user.id,
-          roleHint: role,
-        });
-        accessByTemplate.set(template.id, access);
-        const isStaff = access.tier === 'staff';
-        if (!access.hasCourseAccess) {
+        // not grant access to another course's attempts. Access for every
+        // template course was resolved once above; templates sharing a
+        // course share that result.
+        const access = accessByCourseId.get(template.courseId.trim());
+        if (!access || !access.hasCourseAccess) {
           return {
-            tier: access.tier,
+            tier: access?.tier ?? 'anonymous',
             allowed: false,
             chapterIds: [],
             error: 'Akses mata kuliah ini belum tersedia.',
           };
         }
+        const isStaff = access.tier === 'staff';
         if (!canAccessStudentQuizTemplate(access, template)) {
           return { tier: access.tier, allowed: false, chapterIds: [], error: 'Kuis ini belum tersedia.' };
         }
