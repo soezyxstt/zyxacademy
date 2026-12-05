@@ -32,7 +32,7 @@ DB index validation (schema-derived only).
 | 008 | Remove dead deps, declare fflate (embla, react-icons, pngjs) | P3 | S | — | TODO |
 | 009 | Bound multipart uploads (SEC-04, forms + Zyra) | P1 | M | — | IN PROGRESS |
 | 010 | Quiz submission durable outbox (CORR-03) | P1 | M | — | IN PROGRESS |
-| 011 | Storage key safety on all R2 operations (CORR-05) | P2 | S | — | IN PROGRESS |
+| 011 | Storage key safety on all R2 operations (CORR-05) | P2 | S | — | DONE |
 | 012 | Murid read model batching (PERF-03) | P2 | S | — | IN PROGRESS |
 | 013 | Quiz attempts list batch access (PERF-06) | P2 | S | — | DONE |
 | 014 | Single FEATURE_LIVE definition (5-04) | P3 | S | — | DONE |
@@ -48,7 +48,7 @@ DB index validation (schema-derived only).
 | 025 | Error leakage tranche 1 + search role demotion | P2 | M | 021, 022 | TODO |
 | 026 | Bounded JSON answers (finder P2) | P2 | M | — | IN PROGRESS |
 | 027 | BETTER_AUTH_SECRET length outside local dev (finder P2) | P2 | S | — | IN PROGRESS |
-| 028 | Cap zip inflation output (finder P1) | P1 | S | — | IN PROGRESS |
+| 028 | Cap zip inflation output (finder P1) | P1 | S | — | DONE |
 | 029 | Control-plane lease TTL + fallback relink (finder P1/P2, incl 030) | P1 | M | — | IN PROGRESS |
 | 031 | source.ingest requires stage scope (MCP) | P2 | S | — | IN PROGRESS |
 | 032 | MCP doc drift count and scopes | P2 | S | — | DONE |
