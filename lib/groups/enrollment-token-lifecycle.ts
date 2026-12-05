@@ -13,7 +13,7 @@ import { resolveEnrollmentTokenQuota } from "./quota-policy";
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export function generateEnrollmentTokenCode(capacity: number, courseCount: number) {
-  return `Zyx-${randomBytes(4).toString("hex").toUpperCase()}-${capacity}-${courseCount}`;
+  return `Zyx-${randomBytes(16).toString("hex").toUpperCase()}-${capacity}-${courseCount}`;
 }
 
 export async function issueEnrollmentTokenWithGroup(tx: Transaction, input: {
@@ -26,7 +26,7 @@ export async function issueEnrollmentTokenWithGroup(tx: Transaction, input: {
   const quota = resolveEnrollmentTokenQuota(input);
   await tx.insert(groups).values({
     id: groupId,
-    name: `Kelompok Token ${token}`,
+    name: `Kelompok Token ${id.slice(0, 6)}`,
     ...quota,
     usedQuotaSessions: 0,
     academicYear: "2026/2027",
