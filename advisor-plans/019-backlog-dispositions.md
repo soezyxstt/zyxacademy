@@ -54,7 +54,7 @@ This file records, per backlog item in `advisor-plans/README.md`, the dispositio
 
 ## Migration chain notes (2026-12-05)
 
-- `drizzle-postgres/meta/0059_snapshot.json` is historically absent while `drizzle-postgres/0059_direct_entity_authoring.sql` exists and `_journal.json` references it. This is a historical gap in its own right, not only a side effect. Current code pins 0059 bytes explicitly in `scripts/production/cloud-run-migration-core.ts` and re-emits those `solution_collections` alters inside generated 0060, which was empirically verified harmless once. Regenerating a correct 0059 snapshot remains a future cleanup; `bun run db:generate` history since 0060/0061 depends on current snapshot 0061.
+- `drizzle-postgres/meta/0059_snapshot.json` is historically absent while `drizzle-postgres/0059_direct_entity_authoring.sql` exists and `_journal.json` references it. This is a historical gap in its own right, not only a side effect. Current code pins 0059 bytes explicitly in `scripts/production/cloud-run-migration-core.ts` and re-emits those `solution_collections` alters inside generated 0060, which was empirically verified harmless once. Regenerating a correct 0059 snapshot remains a future cleanup; `bun run db:generate` history since 0060/0061 depends on current snapshot 0061. Reviewer additionally verified `drizzle-kit check` reports everything fine and `drizzle-kit generate` reports no schema changes at head; migration FILES hashes match Git blobs. Regenerating a correct 0059 snapshot remains a future cleanup, not a current chain failure.
 
 ## Done criteria for this file
 Every backlog code in advisor-plans/README.md maps to exactly one disposition above or a numbered plan 001-027. Update this file if a disposition changes during remediation.
