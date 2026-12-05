@@ -93,59 +93,15 @@ test("the chapter blueprint builds a canonical Article V5 and linked Diktat V4",
   expect(diktat.units?.[0].sourceElementRefs).toContain("rumus-gradien");
 });
 
-test("the documented flashcard patch builds a card with exact Idea and source pins", () => {
-  const { operations } = JSON.parse(revisionExample("json"));
-  const result = buildRevisionArtifact({
-    kind: "product", original: buildChapter(), bundleId: "add-gradien-card",
-    operations: z.array(revisionPatchOperationSchema).parse(operations),
+test("the documented direct article.patch_block example in zyx-content-revisions is valid JSON with replaceText", () => {
+  const example = JSON.parse(revisionExample("json"));
+  expect(example).toMatchObject({
+    articleId: expect.any(String),
+    expectedRevision: expect.any(String),
+    blockId: expect.any(String),
+    replaceText: {
+      find: expect.any(String),
+      replace: expect.any(String),
+    },
   });
-  if (!("products" in result.bundle)) throw new Error("Expected Product bundle");
-  const card = result.bundle.products.find(product => product.id === "kartu-gradien");
-  if (!card) throw new Error("Expected the kartu-gradien flashcard");
-  expect(card.productType).toBe("flashcard");
-  const pins = result.bundle.dependencies.filter(pin => pin.downstreamEntityId === card.id);
-  expect(pins.map(pin => [pin.upstreamEntityType, pin.upstreamHash, pin.downstreamHash])).toEqual([
-    ["idea", "b".repeat(64), card.generationHash],
-    ["source_material", "c".repeat(64), card.generationHash],
-  ]);
 });
-
-for (const linkedDiktat of [false, true]) {
-  test(`the documented upgrade patch works with ${linkedDiktat ? "a linked Diktat" : "an Article-only import"}`, () => {
-    const initial = chapterBlueprint();
-    const [article, diktat] = initial.products;
-    article.schemaVersion = "article.v4";
-    delete article.visuals;
-    const topic = article.sections[1];
-    topic.blocks.splice(1, 1);
-    topic.pedagogy.visualRequirement = { status: "not_required", reason: "Pada versi ini, latihan memakai angka." };
-    if (linkedDiktat) {
-      diktat.units[0].sourceElementRefs = ["rumus-gradien"];
-      diktat.units[0].parts.splice(1);
-    } else {
-      initial.products.pop();
-    }
-
-    const original = buildChapter(initial);
-    const makePatch = new Function("blueprint", "draft", "bootstrapToken", revisionExample("js") + "\nreturn patch;");
-    const patch = makePatch(chapterBlueprint(), { bundle: original, importId: "upgrade", revision: original.checksum }, "bootstrap");
-    const { bundle } = buildRevisionArtifact({
-      kind: "product", original, bundleId: "upgrade-gradien",
-      operations: z.array(revisionPatchOperationSchema).parse(patch.operations),
-    });
-    if (!("products" in bundle)) throw new Error("Expected Product bundle");
-    expect(bundle.manifest.schemaVersion).toBe("product-bundle.v5");
-    expect(bundle.products.map(product => product.id)).toEqual(original.products.map(product => product.id));
-    const upgraded = bundle.products[0];
-    if (upgraded.productType !== "article") throw new Error("Expected Article");
-    expect(upgraded.sections[1].blocks.map(block => block.blockType)).toEqual([
-      "explanation", "guided_investigation", "retrieval_prompt",
-    ]);
-    if (linkedDiktat) {
-      const updatedDiktat = bundle.products[1];
-      if (updatedDiktat.productType !== "diktat") throw new Error("Expected Diktat");
-      expect(updatedDiktat.sourceArticleHash).toBe(upgraded.generationHash);
-      expect(updatedDiktat.units?.[0].sourceElementRefs).toContain("lihat-gradien");
-    }
-  });
-}

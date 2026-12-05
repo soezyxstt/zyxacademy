@@ -139,22 +139,10 @@ test("actual Product V4 packages through the in-memory MCP SDK", async () => {
       const validation = await call("authoring.validate_product_bundle", args);
       expect(validation.valid).toBe(true);
       expect(validation.publicationReady).toBe(false);
-      const before = inserted.length;
-      const staged = await call("authoring.submit_product_bundle", args);
-      expect(staged.staged).toBe(true);
-      expect(staged.publicationReady).toBe(false);
-      const stored = inserted.slice(before).find(row => row.table === tables.imporBundle)?.values;
-      const items = inserted.slice(before).find(row => row.table === tables.itemImporBundle)?.values;
-      expect(stored).toMatchObject({ bundleId: validation.bundleId, checksum: validation.checksum, courseId: article.courseId, status: "draft", validationReport: { articleId: article.id, chapterId: article.chapterId } });
-      expect(items).toEqual(expect.arrayContaining([expect.objectContaining({ entityType: "article", entityId: article.id, imporBundleId: stored.id })]));
-      const storedZip = objects.get(stored.sourceUriOrKey)!;
-      expect(Buffer.from(storedZip)).toEqual(Buffer.from(archive.zip));
-      const storedFiles = unzipSync(storedZip);
-      const storedArticle = JSON.parse(new TextDecoder().decode(storedFiles["products.json"]))[0];
-      expect(storedArticle.visuals).toContainEqual(archive.pair.spec);
-      expect(Buffer.from(await readInteractiveDocumentAsset(storedArticle.visuals.find((v: any) => v.id === archive.pair.spec.id), "document"))).toEqual(Buffer.from(archive.pair.document));
-      expect(Buffer.from(await readInteractiveDocumentAsset(storedArticle.visuals.find((v: any) => v.id === archive.pair.spec.id), "print"))).toEqual(Buffer.from(archive.pair.print));
-      results.cases[id] = { zipBytes: archive.zip.byteLength, requestBytes: requestSizes.get(`authoring.validate_product_bundle:${args.filename}`), response: validation, stageRequestBytes: requestSizes.get(`authoring.submit_product_bundle:${args.filename}`), stage: { staged: staged.staged, publicationReady: staged.publicationReady, bundleId: stored.bundleId, articleId: article.id, courseId: article.courseId, chapterId: article.chapterId } };
+      const disabledSubmit = await client.callTool({ name: "authoring.submit_product_bundle", arguments: args });
+      expect(disabledSubmit.isError).toBe(true);
+      expect((disabledSubmit.structuredContent as any)?.error).toBe("BUNDLE_AUTHORING_DISABLED");
+      results.cases[id] = { zipBytes: archive.zip.byteLength, requestBytes: requestSizes.get(`authoring.validate_product_bundle:${args.filename}`), response: validation };
       if (id === "museum") {
         const files = unzipSync(archive.zip);
         delete files[`visuals/${archive.pair.spec.printSha256}.png`];
@@ -218,15 +206,9 @@ test("synthetic Source Pack starts and stages a scoped Product workflow", async 
     const validation = await call("authoring.validate_product_bundle", args);
     expect(validation.valid).toBe(true);
     expect(validation.publicationReady).toBe(false);
-    const before = inserted.length;
-    const staged = await call("authoring.submit_product_bundle", args);
-    expect(staged.staged).toBe(true);
-    expect(staged.publicationReady).toBe(false);
-    const stored = inserted.slice(before).find(row => row.table === tables.imporBundle)?.values;
-    expect(stored).toMatchObject({ bundleId: "synthetic-product", courseId: currentCourse, validationReport: { articleId: article.id, chapterId: currentChapter } });
-    expect(Buffer.from(objects.get(stored.sourceUriOrKey)!)).toEqual(Buffer.from(archive.zip));
-    expect(Buffer.from(await readInteractiveDocumentAsset(spec, "document"))).toEqual(document);
-    expect(Buffer.from(await readInteractiveDocumentAsset(spec, "print"))).toEqual(print);
+    const disabledSubmit = await client.callTool({ name: "authoring.submit_product_bundle", arguments: args });
+    expect(disabledSubmit.isError).toBe(true);
+    expect((disabledSubmit.structuredContent as any)?.error).toBe("BUNDLE_AUTHORING_DISABLED");
   } finally { sourceLookup = false; await client.close(); await server.close(); }
 });
 

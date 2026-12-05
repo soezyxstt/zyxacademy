@@ -1,4 +1,4 @@
 interface:
   display_name: "Zyx Idea Bundle MCP"
-  short_description: "Susun Idea dengan bukti sumber dan revisi yang tepat"
-  default_prompt: "Use $zyx-idea-bundle-mcp with the live contract and truthful host capabilities. Author Indonesian and English Idea text with translations.en, stable keys and exact source quotes. Use stable-ID revisions to add English to stored Idea V2 or V3. Read both languages at the exact checksum and review atomicity, coverage and provenance before authorized publication. Use host OAuth recovery without duplicate writes. Use only the zyx-stg MCP connection; use advertised tool names and keep dotted operation arguments unchanged."
+  short_description: "Buat dan edit Idea, relasi, dan section langsung tanpa bundle"
+  default_prompt: "Use $zyx-idea-bundle-mcp with direct entity tools (idea.list, idea.get, idea.upsert, idea.upsert_section, idea.upsert_relation, idea.set_status) without creating Idea Bundle ZIPs. Author Indonesian and English with translations.en, pass expectedRevision for edits, and apply small edits live when authorized. Use only the zyx-stg MCP connection; use advertised tool names and keep dotted operation arguments unchanged."
