@@ -5,8 +5,9 @@ import { getAppLocale } from "@/lib/i18n/server";
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 import { db } from '@/db';
+import { readBoundedJson } from '@/lib/bounded-json';
+import { QUIZ_SUBMIT_MAX_BYTES, quizSubmitSchema, validateQuizSubmitAnswers } from '@/lib/quiz/submit-answers';
 import { lockCanonicalQuestions, lockQuestionExposureUser, lockQuestionExposures, recordAttemptDisclosures } from '@/lib/gamification/question-exposure';
 import { lockQuestionBankRows } from '@/lib/question-row-locks';
 import { studentQuizAttempts, aiQuestionBank, quizTemplates, knowledgeObjects, attemptFeedback, soal, soalIde, ide } from '@/db/schema';
@@ -166,27 +167,6 @@ export async function GET(req: NextRequest, { params }: Context) {
   return NextResponse.json(payload);
 }
 
-const AnswerValueSchema = z.union([
-  z.number(),
-  z.string(),
-  z.array(z.number()),
-  z.array(z.string()),
-  z.object({
-    text: z.string().optional().default(""),
-    fileName: z.string().nullable().optional(),
-    fileSize: z.string().optional(),
-    fileKey: z.string().nullable().optional(),
-  }),
-]);
-
-const SubmitSchema = z.object({
-  answers: z.record(
-    z.string(),
-    AnswerValueSchema
-  ),
-  durationSeconds: z.number().int().min(0).optional(),
-});
-
 export async function POST(req: NextRequest, { params }: Context) {
  const session = await auth.api.getSession({ headers: await headers() });
  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -217,13 +197,26 @@ export async function POST(req: NextRequest, { params }: Context) {
   const access = templateMeta && await resolveCourseAccess({ courseId: templateMeta.courseId, userId: session.user.id });
   if (!templateMeta || !access || !canAccessStudentQuizTemplate(access, templateMeta) || !await canAccessQuizSnapshot(access, attempt.questionsSnapshot)) return NextResponse.json({ error: "Akses kuis tidak tersedia." }, { status: 403 });
 
- const body = await req.json();
- const parsed = SubmitSchema.safeParse(body);
+ const bounded = await readBoundedJson(req, QUIZ_SUBMIT_MAX_BYTES);
+ if (bounded.status !== "parsed") {
+ return bounded.status === "size"
+  ? NextResponse.json({ error: "Ukuran data melebihi batas." }, { status: 413 })
+  : NextResponse.json({ error: "Data asesmen tidak valid." }, { status: 400 });
+ }
+ const parsed = quizSubmitSchema.safeParse(bounded.value);
  if (!parsed.success) {
  return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
  }
 
   const { answers } = parsed.data;
+  const snapshot = attempt.questionsSnapshot as LegacyQuizQuestionSnapshot[];
+  const invalidQuestionId = validateQuizSubmitAnswers(answers, snapshot);
+  if (invalidQuestionId) {
+    return NextResponse.json(
+      { error: `Kunci jawaban tidak valid untuk soal ${invalidQuestionId}.` },
+      { status: 400 },
+    );
+  }
 
   // Validate that any attached fileKey belongs to this quiz template and was registered by this attempt
   const expectedAttachmentPrefix = quizAttachmentPrefix(attempt.templateId);
@@ -243,9 +236,6 @@ export async function POST(req: NextRequest, { params }: Context) {
       }
     }
   }
-
-  const snapshot = attempt.questionsSnapshot as LegacyQuizQuestionSnapshot[];
-
 
   // Auto-grade
   let correct = 0;

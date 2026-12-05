@@ -19,7 +19,7 @@ type Form = {
   id: string;
   slug: string;
   title: string;
-  questions: Array<{ type: string; maxFileSizeMb?: number; allowedFileTypes?: fileTypes.FormFileMime[] }>;
+  questions: Array<{ type: string; title?: string; maxFileSizeMb?: number; allowedFileTypes?: fileTypes.FormFileMime[] }>;
   settings: FormSettings;
   deletedAt: Date | null;
 };
@@ -34,7 +34,7 @@ function fixture() {
     questions: [{ type: "TEXT" }, { type: "FILE_UPLOAD", maxFileSizeMb: 0.001 }],
   };
   const current = { user: null as typeof verifiedUser | null, isAdmin: false };
-  const submissions: Array<{ responderEmail: string | null; responderUserId: string | null }> = [];
+  const submissions: Array<{ responderEmail: string | null; responderUserId: string | null; answers?: unknown }> = [];
   const uploads: Array<{ key: string; mime: string }> = [];
   const customForms = {
     id: "id", slug: "slug", title: "title", questions: "questions", settings: "settings", deletedAt: "deletedAt",
@@ -78,7 +78,7 @@ function fixture() {
     } };
     const source = readFileSync(path, "utf8");
     runInNewContext(transformSync(source, { loader: "ts", format: "cjs" }).code, {
-      module, exports: module.exports, require: (name: string) => modules[name] ?? require(name), File, crypto, console, URL,
+      module, exports: module.exports, require: (name: string) => modules[name] ?? require(name), File, crypto, console, URL, process, Buffer, TextDecoder,
     });
     return module.exports.POST;
   }
@@ -118,6 +118,50 @@ test("submission stores only the address permitted by the form's email mode", as
   form.settings.requireLogin = true;
   expect((await submit("input@example.test")).status).toBe(401);
   expect(submissions).toHaveLength(4);
+});
+
+test("submission rejects oversize bodies with 413 and stores nothing", async () => {
+  const { form, route, submissions } = fixture();
+  const post = route("app/api/forms/[idOrSlug]/route.ts");
+  const response = await post(new Request(`${origin}/api/forms/f1`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ answers: { "0": "x".repeat(1024 * 1024) } }),
+  }), { params: Promise.resolve({ idOrSlug: form.id }) });
+  expect(response.status).toBe(413);
+  expect(((await response.json()) as { error?: string }).error).toContain("Ukuran data melebihi batas");
+  expect(submissions).toHaveLength(0);
+});
+
+test("submission accepts index, legacy title, and protected file answers", async () => {
+  const { form, route, submissions } = fixture();
+  form.questions[0].title = "Name";
+  form.questions[1].title = "Receipt";
+  const post = route("app/api/forms/[idOrSlug]/route.ts");
+  const submit = (answers: unknown) => post(new Request(`${origin}/api/forms/f1`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ answers }),
+  }), { params: Promise.resolve({ idOrSlug: form.id }) });
+  const fileUrl = `/api/storage/file/forms/${formResponseAttachmentFolder(form.id)}/question-2/receipt.pdf`;
+  expect((await submit({ "0": "Bob", "1": fileUrl })).status).toBe(200);
+  expect(submissions.at(-1)?.answers).toEqual({ "0": "Bob", "1": fileUrl });
+  expect((await submit({ Name: "Ana" })).status).toBe(200);
+  expect(submissions.at(-1)?.answers).toEqual({ Name: "Ana" });
+});
+
+test("submission rejects unknown keys, wrong kinds, and unprotected file answers", async () => {
+  const { form, route, submissions } = fixture();
+  const post = route("app/api/forms/[idOrSlug]/route.ts");
+  const submit = (answers: unknown) => post(new Request(`${origin}/api/forms/f1`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ answers }),
+  }), { params: Promise.resolve({ idOrSlug: form.id }) });
+  for (const answers of [{ "9": "x" }, { bogus: "x" }, { "0": 123 }, { "1": "https://evil.test/file" }]) {
+    expect((await submit(answers)).status).toBe(400);
+  }
+  expect(submissions).toHaveLength(0);
 });
 
 test("public upload requires an open form and validates the stored question and its size limit", async () => {
