@@ -33,7 +33,8 @@ beforeAll(async () => {
   const listed = await rpc("tools/list", {});
   expect(listed.error).toBeUndefined();
   tools = listed.result.tools;
-  expect(tools.length).toBeGreaterThan(190);
+  // Exact count from the real tools/list above; regenerate when tools change and update docs/operations/mcp-host-compatibility.md in the same change.
+  expect(tools.length).toBe(232);
 });
 
 describe("public MCP JSON Schema compatibility", () => {
