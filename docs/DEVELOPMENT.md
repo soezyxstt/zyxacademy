@@ -4,7 +4,7 @@ This guide covers local setup, core commands, CI scope, environment variables, f
 
 ## Prerequisites and Quick Start
 
-- **Runtime**: Bun `1.3.14` (pinned in `package.json`), Node.js 22+
+- **Runtime**: Bun `1.4.5` (pinned in `package.json`; `bun check` requires it), Node.js 22+
 - **Database**: PostgreSQL (`DATABASE_URL`); isolated contract tests use PGlite automatically
 - **Optional native wrappers**: Android Studio / Xcode for `apps/mobile`, Rust + Tauri v2 prerequisites for `apps/desktop`
 
