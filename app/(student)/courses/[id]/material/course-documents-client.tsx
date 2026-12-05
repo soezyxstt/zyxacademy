@@ -59,6 +59,9 @@ import {
   type MaterialHierarchyTier,
 } from "@/lib/student/material-hierarchy";
 import { getSubcategoryLabel, type CourseMaterialSubcategory } from "@/lib/course-materials";
+import { isCanonicalProductMaterial, normalizeViewKey } from "@/lib/course-documents-view";
+
+export { isCanonicalProductMaterial, isProductMaterial, normalizeViewKey } from "@/lib/course-documents-view";
 
 type TabKey = "all" | "materi" | "diktat" | "bank_soal" | "pdf";
 
@@ -90,17 +93,6 @@ function normalizeTabKey(tab?: string | null): TabKey {
   if (tab === "pdf") return "pdf";
   if (tab === "bank_soal" || tab === "bank-soal") return "bank_soal";
   return "all";
-}
-
-type AdminViewKey = "all" | "sumber" | "produk";
-
-function normalizeViewKey(view?: string | null): AdminViewKey {
-  if (view === "sumber" || view === "produk") return view;
-  return "all";
-}
-
-function isProductMaterial(material: CourseMaterial): boolean {
-  return material.source === "canonical-article" || material.source === "canonical-diktat";
 }
 
 export { cleanDocTitle, getMaterialHierarchyTier, type MaterialHierarchyTier };
@@ -329,7 +321,7 @@ function HierarchyDocumentCard({
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>
-                  <Link href={`/admin/courses/${encodeURIComponent(courseSlug || courseId)}/review?kind=article`}>
+                  <Link href={`/admin/courses/${encodeURIComponent(courseSlug || courseId)}/review?kind=${material.source === "canonical-diktat" ? "diktat" : "article"}&item=${encodeURIComponent(material.id)}`}>
                     <BookOpenCheck className="size-3.5 mr-2" />
                     {t("documents.manageReview")}
                   </Link>
@@ -502,7 +494,7 @@ export function CourseDocumentsClient({
   const activeView = normalizeViewKey(urlView);
   const visibleMaterials = useMemo(() => {
     if (!isAdmin || activeView === "all") return materials;
-    return materials.filter((material) => (activeView === "produk" ? isProductMaterial(material) : !isProductMaterial(material)));
+    return materials.filter((material) => (activeView === "product" ? isCanonicalProductMaterial(material) : !isCanonicalProductMaterial(material)));
   }, [materials, isAdmin, activeView]);
 
   const orderedChapters = useMemo(
@@ -606,11 +598,11 @@ export function CourseDocumentsClient({
   );
 
   const viewTabs = isAdmin ? (
-    <Tabs value={activeView} onValueChange={(value) => setUrlView(normalizeViewKey(value))} syncUrl={false}>
-      <TabsList variant="inline" flush={false} aria-label={t("documents.viewLabel")}>
+    <Tabs value={activeView} onValueChange={(value) => setUrlView(normalizeViewKey(value))}>
+      <TabsList variant="page" flush={false} sticky={false} aria-label={t("documents.viewLabel")}>
         <TabsTrigger value="all">{t("documents.viewAll")}</TabsTrigger>
-        <TabsTrigger value="sumber">{t("documents.viewSource")}</TabsTrigger>
-        <TabsTrigger value="produk">{t("documents.viewProduct")}</TabsTrigger>
+        <TabsTrigger value="source">{t("documents.viewSource")}</TabsTrigger>
+        <TabsTrigger value="product">{t("documents.viewProduct")}</TabsTrigger>
       </TabsList>
     </Tabs>
   ) : null;
@@ -725,6 +717,13 @@ export function CourseDocumentsClient({
                 onOpenChange={(nextOpen) => setOpenSection(nextOpen ? "special:lain_lain" : null)}
               />
             )}
+          </div>
+        ) : isAdmin && activeView !== "all" && materials.length > 0 ? (
+          <div className="flex flex-col items-center py-5 text-center">
+            <h2 className="font-heading text-body-sm font-bold">{t("documents.viewEmpty")}</h2>
+            <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setUrlView("all")}>
+              {t("documents.viewAll")}
+            </Button>
           </div>
         ) : (
           <div className="flex flex-col items-center py-5 text-center">

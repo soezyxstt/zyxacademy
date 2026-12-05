@@ -33,7 +33,7 @@ import {
   SidebarTooltip,
 } from "@/components/sidebar-shell";
 import { DesktopSidebarShell } from "@/components/navigation/desktop-sidebar-shell";
-import { ADMIN_PINNED_SYNC_EVENT } from "@/components/navigation/admin/admin-nav-model";
+import { ADMIN_PINNED_SYNC_EVENT, resolveAdminCourseSwitchHref } from "@/components/navigation/admin/admin-nav-model";
 import { useViewportMode } from "@/hooks/use-viewport-mode";
 import {
   DropdownMenu,
@@ -72,8 +72,9 @@ export type CourseSidebarItem = {
   paths?: string[];
 };
 
+// item.label is the id-ID fallback overridden by COURSE_SECTION_LABEL_KEYS at render.
 export function getAdminCourseNavItems(slug: string): CourseSidebarItem[] {
-  const base = `/admin/courses/${slug}`;
+  const base = `/admin/courses/${encodeURIComponent(slug)}`;
   const child = (subpath: string) => `${base}/${subpath}`;
   return [
     { id: "ringkasan", label: "Ringkasan", href: base, icon: LayoutDashboard, exact: true },
@@ -116,10 +117,31 @@ const COURSE_SECTION_LABEL_KEYS: Record<string, string> = {
   pantau: "courseSectionMonitor",
 };
 
-function isCourseSidebarItemActive(item: CourseSidebarItem, pathname: string): boolean {
-  if (item.exact) return pathname === item.href;
-  if (pathname === item.href || pathname.startsWith(`${item.href}/`)) return true;
-  return item.paths?.some((path) => pathname === path || pathname.startsWith(`${path}/`)) ?? false;
+function decodePathSegments(path: string): string {
+  const trimmed = path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
+  return trimmed
+    .split("/")
+    .map((segment) => {
+      try {
+        return decodeURIComponent(segment);
+      } catch {
+        return segment;
+      }
+    })
+    .join("/");
+}
+
+export function isCourseSidebarItemActive(item: CourseSidebarItem, pathname: string): boolean {
+  const currentPath = decodePathSegments(pathname);
+  const itemHref = decodePathSegments(item.href);
+  if (item.exact) return currentPath === itemHref;
+  if (currentPath === itemHref || currentPath.startsWith(`${itemHref}/`)) return true;
+  return (
+    item.paths?.some((path) => {
+      const candidate = decodePathSegments(path);
+      return currentPath === candidate || currentPath.startsWith(`${candidate}/`);
+    }) ?? false
+  );
 }
 
 const ARCHIVED_STORAGE_KEY = "zyx_admin_sidebar_archived_tabs";
@@ -216,26 +238,7 @@ function AdminSidebarInner({
 
   const switchAdminCourse = (targetSlug: string) => {
     if (targetSlug === courseSlug) return;
-    const parts = pathname.split("/").filter(Boolean);
-    if (parts.length >= 3 && parts[0] === "admin" && parts[1] === "courses") {
-      const subpage = parts[3];
-      const standardSubpages = [
-        "documents",
-        "quizzes",
-        "questions",
-        "flashcards",
-        "results",
-        "leaderboard",
-        "analytics",
-        "review",
-        "settings",
-      ];
-      if (subpage && standardSubpages.includes(subpage)) {
-        router.push(`/admin/courses/${encodeURIComponent(targetSlug)}/${subpage}`);
-        return;
-      }
-    }
-    router.push(`/admin/courses/${encodeURIComponent(targetSlug)}`);
+    router.push(resolveAdminCourseSwitchHref(pathname, targetSlug));
   };
 
   const [archivedTabs, setArchivedTabs] = useState<string[]>(DEFAULT_ARCHIVED);
@@ -593,6 +596,7 @@ function AdminSidebarInner({
                 icon={item.icon}
                 label={t(COURSE_SECTION_LABEL_KEYS[item.id] ?? item.id)}
                 active={isCourseSidebarItemActive(item, pathname)}
+                ariaCurrent={pathname === item.href || pathname === `${item.href}/` ? "page" : "true"}
                 collapsed={c}
               />
             ))}

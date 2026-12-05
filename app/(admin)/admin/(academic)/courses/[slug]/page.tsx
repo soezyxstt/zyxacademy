@@ -34,12 +34,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 }
 
-function chapterLabel(title: string, orderIndex: number): string {
-  const trimmed = title.trim();
-  if (/^bab\s+\d+/i.test(trimmed) || orderIndex <= 0) return trimmed;
-  return `Bab ${orderIndex} · ${trimmed}`;
-}
-
 export default async function AdminCourseDetailPage({
   params,
   searchParams,
@@ -48,6 +42,13 @@ export default async function AdminCourseDetailPage({
     await assertAdmin();
   } catch {
     redirect("/admin");
+  }
+
+  const t = await getTranslations("adminAcademic");
+  function chapterLabel(title: string, orderIndex: number): string {
+    const trimmed = title.trim();
+    if (/^(bab|chapter)\s+\d+/i.test(trimmed) || orderIndex <= 0) return trimmed;
+    return t("courseOverview.chapterLabel", { order: orderIndex, title: trimmed });
   }
 
   const { slug } = await params;

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 mock.module("server-only", () => ({}));
 
-const { parseAdminCourseSlug, getAdminCourseNavItems } = await import("@/components/admin-sidebar");
+const { parseAdminCourseSlug, getAdminCourseNavItems, isCourseSidebarItemActive } = await import("@/components/admin-sidebar");
 const { getRouteTitle } = await import("@/components/mobile-navbar");
 const routeTitle = (path: string) => getRouteTitle(path, undefined, (key) => key);
 const adminMessages = JSON.parse(readFileSync("messages/id/admin.json", "utf8"));
@@ -105,13 +105,7 @@ describe("Admin Course Workspace Navigation & Mobile Route Titles Contract", () 
     });
 
     test("resolves active state correctly across routes", () => {
-      const isItemActive = (item: (typeof items)[number], currentPath: string) => {
-        if (item.exact) {
-          return currentPath === item.href;
-        }
-        if (currentPath === item.href || currentPath.startsWith(item.href + "/")) return true;
-        return item.paths?.some((path) => currentPath === path || currentPath.startsWith(path + "/")) ?? false;
-      };
+      const isItemActive = isCourseSidebarItemActive;
 
       // Root course route: only Ringkasan is active
       const rootPath = `/admin/courses/${slug}`;

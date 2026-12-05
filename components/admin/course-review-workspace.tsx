@@ -91,7 +91,7 @@ export function CourseReviewWorkspace(props: Props) {
   const { slug, chapters, items, needsReviewCounts, legacyPending, detail } = props;
   const t = useTranslations("adminAcademic");
   const router = useRouter();
-  const [kindValue, setKindValue] = useUrlTab("kind", "idea", props.initialKind);
+  const [kindValue, setKindValue] = useUrlTab("kind", props.initialKind, props.initialKind);
   const kind: CourseReviewKind = isCourseReviewKind(kindValue) ? kindValue : props.initialKind;
   const [statusFilter, setStatusFilter] = useState<CourseReviewStatusFilter>(props.initialStatus);
   const [chapterId, setChapterId] = useState<string | null>(props.initialChapterId);
@@ -155,7 +155,7 @@ export function CourseReviewWorkspace(props: Props) {
     const groups = new Map<string, CourseReviewItem[]>();
     const order: string[] = [];
     for (const item of visibleItems) {
-      const key = item.chapterLabel ?? t("courseReview.allChapters");
+      const key = item.chapterLabel ?? t("courseReview.noChapter");
       if (!groups.has(key)) {
         groups.set(key, []);
         order.push(key);
@@ -171,12 +171,16 @@ export function CourseReviewWorkspace(props: Props) {
     const detailIndex = visibleItems.findIndex((item) => item.id === detail.id && item.kind === detail.kind);
     const ordered = detailIndex >= 0 ? visibleItems : items.filter((item) => item.kind === detail.kind);
     const position = ordered.findIndex((item) => item.id === detail.id && item.kind === detail.kind);
+    const previousItem = position > 0 ? ordered[position - 1] : null;
+    const nextItem = position >= 0 && position < ordered.length - 1 ? ordered[position + 1] : null;
     return (
       <DetailView
         slug={slug}
         detail={detail}
-        previous={position > 0 ? ordered[position - 1] : null}
-        next={position >= 0 && position < ordered.length - 1 ? ordered[position + 1] : null}
+        previous={previousItem}
+        next={nextItem}
+        previousHref={previousItem ? itemHref(previousItem) : null}
+        nextHref={nextItem ? itemHref(nextItem) : null}
         listHref={listHref(detail.kind)}
         onSelectItem={props.onSelectItem}
         onStatusChange={props.onStatusChange}
@@ -221,7 +225,7 @@ export function CourseReviewWorkspace(props: Props) {
       ) : null}
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
-        <aside className="sticky top-4 hidden max-h-[calc(100vh-2rem)] overflow-y-auto lg:block" aria-label={t("courseReview.allChapters")}>
+        <aside className="sticky top-4 hidden max-h-[calc(100vh-2rem)] overflow-y-auto lg:block" aria-label={t("courseReview.chaptersLabel")}>
           <div className="divide-y divide-border border-y border-border">
             <ChapterRow
               label={t("courseReview.allChapters")}
@@ -254,7 +258,7 @@ export function CourseReviewWorkspace(props: Props) {
             />
             <div className="lg:hidden">
               <Select value={chapterId ?? "all"} onValueChange={(value) => changeChapter(value === "all" ? null : value)}>
-                <SelectTrigger variant="inline" className="max-w-44 shrink-0" aria-label={t("courseReview.allChapters")}>
+                <SelectTrigger variant="inline" className="max-w-44 shrink-0" aria-label={t("courseReview.chaptersLabel")}>
                   <SelectValue placeholder={t("courseReview.allChapters")} />
                 </SelectTrigger>
                 <SelectContent>
@@ -432,6 +436,8 @@ function DetailView({
   detail,
   previous,
   next,
+  previousHref,
+  nextHref,
   listHref,
   onSelectItem,
   onStatusChange,
@@ -441,6 +447,8 @@ function DetailView({
   detail: CourseReviewDetail;
   previous: CourseReviewItem | null;
   next: CourseReviewItem | null;
+  previousHref?: string | null;
+  nextHref?: string | null;
   listHref: string;
   onSelectItem?: (item: CourseReviewItem | null) => void;
   onStatusChange?: (detail: CourseReviewDetail, status: StatusTarget) => Promise<boolean> | boolean;
@@ -520,7 +528,7 @@ function DetailView({
               </Button>
             ) : (
               <Button asChild size="sm" variant="outline">
-                <Link href={`/admin/courses/${encodeURIComponent(slug)}/review?kind=${detail.kind}&item=${encodeURIComponent(previous.id)}`} aria-label={t("courseReview.previousItem")}>
+                <Link href={previousHref ?? `/admin/courses/${encodeURIComponent(slug)}/review?kind=${detail.kind}&item=${encodeURIComponent(previous.id)}`} aria-label={t("courseReview.previousItem")}>
                   <ChevronLeft className="size-4" />
                   <span className="hidden sm:inline">{t("courseReview.previousItem")}</span>
                 </Link>
@@ -535,7 +543,7 @@ function DetailView({
               </Button>
             ) : (
               <Button asChild size="sm" variant="outline">
-                <Link href={`/admin/courses/${encodeURIComponent(slug)}/review?kind=${detail.kind}&item=${encodeURIComponent(next.id)}`} aria-label={t("courseReview.nextItem")}>
+                <Link href={nextHref ?? `/admin/courses/${encodeURIComponent(slug)}/review?kind=${detail.kind}&item=${encodeURIComponent(next.id)}`} aria-label={t("courseReview.nextItem")}>
                   <span className="hidden sm:inline">{t("courseReview.nextItem")}</span>
                   <ChevronRight className="size-4" />
                 </Link>

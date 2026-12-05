@@ -180,7 +180,6 @@
     "results": "Hasil",
     "leaderboard": "Papan peringkat",
     "analytics": "Insight kuis",
-    "courseSectionAssessment": "Asesmen",
     "materialReview": "Review materi",
     "settings": "Pengaturan",
     "allCourses": "Semua mata kuliah",
@@ -723,11 +722,9 @@
       "newQuiz": "Kuis baru",
       "editQuiz": "Edit kuis",
       "editDocument": "Dokumen",
-      "ideaReview": "Review ide",
-      "productReview": "Review produk",
       "newPost": "Artikel baru",
       "editPost": "Edit artikel",
-      "quizAnalytics": "Analitik kuis"
+      "quizAnalytics": "Insight kuis"
     }
   }
 }

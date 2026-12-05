@@ -106,6 +106,7 @@ export function AdminMobileSubTabNav() {
           label: tab.label,
           icon: Icon ? <Icon className="size-3.5 shrink-0" aria-hidden="true" /> : undefined,
           active: isAdminSubTabActive(tab, pathname),
+          ariaCurrent: tab.href === pathname ? ("page" as const) : ("true" as const),
         };
       });
 
@@ -120,9 +121,19 @@ export function AdminMobileSubTabNav() {
           pantau: tNav("courseSectionMonitor"),
         },
       });
+      const settingsHref = `/admin/courses/${encodeURIComponent(courseSlug)}/settings`;
       return {
         label: tMobile("courseTabsLabel"),
-        tabs: mapWithIcons(descriptors),
+        tabs: [
+          ...mapWithIcons(descriptors),
+          {
+            href: settingsHref,
+            label: tNav("settings"),
+            icon: <Settings className="size-3.5 shrink-0" aria-hidden="true" />,
+            active: isAdminSubTabActive({ href: settingsHref }, pathname),
+            ariaCurrent: settingsHref === pathname ? ("page" as const) : ("true" as const),
+          },
+        ],
       };
     }
 

@@ -180,7 +180,6 @@
     "results": "Results",
     "leaderboard": "Leaderboard",
     "analytics": "Quiz insights",
-    "courseSectionAssessment": "Assessment",
     "materialReview": "Material review",
     "settings": "Settings",
     "allCourses": "All courses",
@@ -723,11 +722,9 @@
       "newQuiz": "New quiz",
       "editQuiz": "Edit quiz",
       "editDocument": "Document",
-      "ideaReview": "Idea review",
-      "productReview": "Product review",
       "newPost": "New post",
       "editPost": "Edit post",
-      "quizAnalytics": "Quiz analytics"
+      "quizAnalytics": "Quiz insights"
     }
   }
 }

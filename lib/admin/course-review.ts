@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { count } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
@@ -29,7 +29,6 @@ import { getDirectSolution } from "@/lib/authoring/direct/solution-service";
 import { normalizeDate } from "@/lib/date-utils";
 import type { ArticlePart } from "@/lib/materials/article-parts";
 import {
-  courseReviewStatusBucket,
   type CourseReviewChapter,
   type CourseReviewDetail,
   type CourseReviewItem,
@@ -39,6 +38,16 @@ import {
 
 const PENDING_BUNDLE_STATUSES = ["received", "validated", "approved", "draft"] as const;
 const ITEM_LIMIT = 1000;
+
+// Statuses in the review bucket per kind. Solution collections only ever
+// carry draft, published, or withdrawn, so only draft needs review there.
+const REVIEW_BUCKET_STATUSES: Record<CourseReviewKind, readonly string[]> = {
+  idea: ["draft", "in_review", "needs_review"],
+  article: ["draft", "in_review", "needs_review"],
+  diktat: ["draft", "in_review", "needs_review"],
+  flashcard: ["draft", "in_review", "needs_review"],
+  solution: ["draft"],
+};
 
 export type CourseReviewData = {
   chapters: CourseReviewChapter[];
@@ -96,7 +105,7 @@ export async function loadCourseReview(identity: ResolvedCourseIdentity): Promis
     };
   }
 
-  const [ideaRows, articleRows, diktatRows, flashcardRows, solutionRows, cardCounts, legacyPending] = await Promise.all([
+  const [ideaRows, articleRows, diktatRows, flashcardRows, solutionRows, cardCounts, legacyPending, ideaReviewCountRows, articleReviewCountRows, diktatReviewCountRows, flashcardReviewCountRows] = await Promise.all([
     db
       .select({
         id: ide.id,
@@ -108,7 +117,7 @@ export async function loadCourseReview(identity: ResolvedCourseIdentity): Promis
       })
       .from(ide)
       .where(eq(ide.mataKuliahId, canonicalId))
-      .orderBy(desc(ide.updatedAt))
+      .orderBy(sql`case when ${ide.status} in ('draft', 'in_review', 'needs_review') then 0 else 1 end`, desc(ide.updatedAt))
       .limit(ITEM_LIMIT),
     db
       .select({
@@ -121,7 +130,7 @@ export async function loadCourseReview(identity: ResolvedCourseIdentity): Promis
       })
       .from(artikel)
       .where(eq(artikel.mataKuliahId, canonicalId))
-      .orderBy(desc(artikel.updatedAt))
+      .orderBy(sql`case when ${artikel.status} in ('draft', 'in_review', 'needs_review') then 0 else 1 end`, desc(artikel.updatedAt))
       .limit(ITEM_LIMIT),
     db
       .select({
@@ -133,7 +142,7 @@ export async function loadCourseReview(identity: ResolvedCourseIdentity): Promis
       })
       .from(diktatMateri)
       .where(eq(diktatMateri.mataKuliahId, canonicalId))
-      .orderBy(desc(diktatMateri.updatedAt))
+      .orderBy(sql`case when ${diktatMateri.status} in ('draft', 'in_review', 'needs_review') then 0 else 1 end`, desc(diktatMateri.updatedAt))
       .limit(ITEM_LIMIT),
     db
       .select({
@@ -145,11 +154,13 @@ export async function loadCourseReview(identity: ResolvedCourseIdentity): Promis
       })
       .from(setFlashcard)
       .where(eq(setFlashcard.mataKuliahId, canonicalId))
-      .orderBy(desc(setFlashcard.updatedAt))
+      .orderBy(sql`case when ${setFlashcard.status} in ('draft', 'in_review', 'needs_review') then 0 else 1 end`, desc(setFlashcard.updatedAt))
       .limit(ITEM_LIMIT),
     db
       .select({
         id: solutionCollections.id,
+        productId: solutionCollections.productId,
+        version: solutionCollections.version,
         title: solutionCollections.title,
         chapterId: solutionCollections.chapterId,
         status: solutionCollections.status,
@@ -158,7 +169,11 @@ export async function loadCourseReview(identity: ResolvedCourseIdentity): Promis
       })
       .from(solutionCollections)
       .where(eq(solutionCollections.courseId, canonicalId))
-      .orderBy(desc(solutionCollections.updatedAt))
+      .orderBy(
+        sql`case when ${solutionCollections.status} in ('draft') then 0 else 1 end`,
+        desc(solutionCollections.version),
+        desc(solutionCollections.updatedAt),
+      )
       .limit(ITEM_LIMIT),
     db
       .select({ setId: flashcard.setFlashcardId, value: count() })
@@ -167,9 +182,40 @@ export async function loadCourseReview(identity: ResolvedCourseIdentity): Promis
       .where(eq(setFlashcard.mataKuliahId, canonicalId))
       .groupBy(flashcard.setFlashcardId),
     loadLegacyPending(identity),
+    db
+      .select({ value: count() })
+      .from(ide)
+      .where(and(eq(ide.mataKuliahId, canonicalId), inArray(ide.status, [...REVIEW_BUCKET_STATUSES.idea] as never[]))),
+    db
+      .select({ value: count() })
+      .from(artikel)
+      .where(and(eq(artikel.mataKuliahId, canonicalId), inArray(artikel.status, [...REVIEW_BUCKET_STATUSES.article] as never[]))),
+    db
+      .select({ value: count() })
+      .from(diktatMateri)
+      .where(and(eq(diktatMateri.mataKuliahId, canonicalId), inArray(diktatMateri.status, [...REVIEW_BUCKET_STATUSES.diktat] as never[]))),
+    db
+      .select({ value: count() })
+      .from(setFlashcard)
+      .where(and(eq(setFlashcard.mataKuliahId, canonicalId), inArray(setFlashcard.status, [...REVIEW_BUCKET_STATUSES.flashcard] as never[]))),
   ]);
 
   const cardCountBySet = new Map(cardCounts.map((row) => [row.setId, row.value]));
+
+  // Keep only the highest version per productId (latest updatedAt on a tie).
+  const keptSolutionByProduct = new Map<string, (typeof solutionRows)[number]>();
+  for (const row of solutionRows) {
+    const kept = keptSolutionByProduct.get(row.productId);
+    if (
+      !kept ||
+      row.version > kept.version ||
+      (row.version === kept.version && normalizeDate(row.updatedAt).getTime() > normalizeDate(kept.updatedAt).getTime())
+    ) {
+      keptSolutionByProduct.set(row.productId, row);
+    }
+  }
+  const keptSolutionIds = new Set([...keptSolutionByProduct.values()].map((row) => row.id));
+  const dedupedSolutionRows = solutionRows.filter((row) => keptSolutionIds.has(row.id));
 
   const items: CourseReviewItem[] = [
     ...ideaRows.map((row) => ({
@@ -214,7 +260,7 @@ export async function loadCourseReview(identity: ResolvedCourseIdentity): Promis
       metaCount: cardCountBySet.get(row.id) ?? 0,
       metaKind: "cards" as const,
     })),
-    ...solutionRows.map((row) => ({
+    ...dedupedSolutionRows.map((row) => ({
       kind: "solution" as const,
       id: row.id,
       title: row.title,
@@ -231,16 +277,18 @@ export async function loadCourseReview(identity: ResolvedCourseIdentity): Promis
     })),
   ];
 
+  // Idea, article, diktat, and flashcard counts come from DB count queries so
+  // they stay correct past the item limit. The solution count uses the
+  // deduped rows above so duplicate versions of one product count once.
   const needsReviewCounts: Record<CourseReviewKind, number> = {
-    idea: 0,
-    article: 0,
-    diktat: 0,
-    flashcard: 0,
-    solution: 0,
+    idea: ideaReviewCountRows[0]?.value ?? 0,
+    article: articleReviewCountRows[0]?.value ?? 0,
+    diktat: diktatReviewCountRows[0]?.value ?? 0,
+    flashcard: flashcardReviewCountRows[0]?.value ?? 0,
+    solution: dedupedSolutionRows.filter((row) =>
+      (REVIEW_BUCKET_STATUSES.solution as readonly string[]).includes(row.status),
+    ).length,
   };
-  for (const item of items) {
-    if (courseReviewStatusBucket(item.status) === "review") needsReviewCounts[item.kind] += 1;
-  }
 
   return { chapters, items, needsReviewCounts, legacyPending };
 }

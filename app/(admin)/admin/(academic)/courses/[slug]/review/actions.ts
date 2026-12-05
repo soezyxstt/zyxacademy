@@ -14,7 +14,7 @@ import { setDirectFlashcardStatus } from "@/lib/authoring/direct/flashcard-servi
 import { setDirectIdeaStatus } from "@/lib/authoring/direct/idea-service";
 import { setDirectSolutionStatus } from "@/lib/authoring/direct/solution-service";
 import { DirectAuthoringError } from "@/lib/authoring/direct/shared";
-import type { CourseReviewKind } from "@/lib/admin/course-review-shared";
+import { COURSE_REVIEW_KINDS, type CourseReviewKind } from "@/lib/admin/course-review-shared";
 
 export type CourseReviewActionResult =
   | { success: true }
@@ -29,6 +29,18 @@ export async function setCourseReviewItemStatusAction(input: {
   revision: string;
   status: TargetStatus;
 }): Promise<CourseReviewActionResult> {
+  if (
+    typeof input?.slug !== "string" ||
+    !input.slug.trim() ||
+    typeof input.id !== "string" ||
+    !input.id.trim() ||
+    typeof input.revision !== "string" ||
+    !input.revision.trim() ||
+    !(COURSE_REVIEW_KINDS as readonly string[]).includes(input.kind) ||
+    (input.status !== "draft" && input.status !== "published" && input.status !== "withdrawn")
+  ) {
+    return { success: false, code: "FAILED" };
+  }
   try {
     const { user } = await assertAdmin();
     const identity = await resolveCourseIdentity(input.slug);
@@ -72,6 +84,14 @@ export async function migrateLegacyBundleAction(input: {
   slug: string;
   importId: string;
 }): Promise<CourseReviewActionResult> {
+  if (
+    typeof input?.slug !== "string" ||
+    !input.slug.trim() ||
+    typeof input.importId !== "string" ||
+    !input.importId.trim()
+  ) {
+    return { success: false, code: "FAILED" };
+  }
   try {
     const { user } = await assertAdmin();
     const identity = await resolveCourseIdentity(input.slug);

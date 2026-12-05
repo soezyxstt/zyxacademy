@@ -151,7 +151,7 @@ export function AdminDocumentWorkspace({
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
 
   const documentsHref = `/admin/courses/${encodeURIComponent(courseSlug)}/documents`;
-  const reviewHref = `/admin/courses/${encodeURIComponent(courseSlug)}/review?kind=article`;
+  const reviewHref = `/admin/courses/${encodeURIComponent(courseSlug)}/review?kind=${source === "canonical-diktat" ? "diktat" : "article"}&item=${encodeURIComponent(material.id)}`;
   const isCanonical = source === "canonical-article" || source === "canonical-diktat";
   const isPdf = source === "legacy-pdf" || material.kind === "pdf";
   const isArticleOrDiktat =

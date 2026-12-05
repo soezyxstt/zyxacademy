@@ -909,18 +909,3 @@ export function buildAdminCourseSectionChildren({
     })
     .filter((tab): tab is AdminSubTabDescriptor<AdminCourseSubTabId> => Boolean(tab));
 }
-
-export function getAdminCourseSectionForPathname(
-  pathname: string
-): AdminCourseSectionId | "settings" | null {
-  const normalized = normalizePath(pathname);
-  const match = normalized.match(/^\/admin\/courses\/[^/]+(?:\/(bab|documents|videos|review|flashcards|quizzes|tryouts|questions|analytics|results|leaderboard|settings))?(?:\/|$)/);
-  if (!match) return null;
-  const subpage = match[1];
-  if (!subpage) return "ringkasan";
-  if (subpage === "bab" || subpage === "documents" || subpage === "videos") return "siapkan";
-  if (subpage === "review" || subpage === "flashcards") return "tulis";
-  if (subpage === "quizzes" || subpage === "tryouts" || subpage === "questions" || subpage === "analytics") return "nilai";
-  if (subpage === "results" || subpage === "leaderboard") return "pantau";
-  return "settings";
-}

@@ -10,6 +10,16 @@ async function open(page: Page, query = "") {
   await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
 }
 
+async function clickKindTab(page: Page, name: RegExp) {
+  const tab = page.getByRole("tab", { name });
+  if ((await tab.count()) > 0 && (await tab.first().isVisible())) {
+    await tab.first().click();
+  } else {
+    await page.getByRole("button", { name: "Lebih" }).click();
+    await page.getByRole("menuitem", { name }).click();
+  }
+}
+
 async function capture(page: Page, info: TestInfo, state: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   const path = info.outputPath(`screenshots/${state}.png`);
@@ -34,6 +44,16 @@ test("review queue lists ideas by chapter and opens the reading detail", async (
   await expect(page.getByRole("button", { name: /Kalkulus · limit-fungsi/ })).toBeVisible();
 });
 
+test("publishing the idea fixture removes the publish action", async ({ page }, info) => {
+  await open(page);
+  await page.getByRole("button", { name: /Kalkulus · limit-fungsi/ }).click();
+  await expect(page.getByRole("button", { name: "Terbitkan" })).toBeVisible();
+  await page.getByRole("button", { name: "Terbitkan" }).click();
+  await expect(page.getByRole("button", { name: "Terbitkan" })).not.toBeVisible();
+  await expect(page.getByRole("button", { name: "Kembalikan ke draf" })).toBeVisible();
+  await capture(page, info, "course-review-idea-published");
+});
+
 test("kind tabs switch between entity lists", async ({ page }, info) => {
   await open(page);
   await page.getByRole("tab", { name: /Artikel/ }).click();
@@ -56,4 +76,19 @@ test("kind tabs switch between entity lists", async ({ page }, info) => {
   await expect(page.getByRole("heading", { name: "Limit dasar" })).toBeVisible();
   await expect(page.getByText("Kedua limit satu sisi ada dan sama.")).toBeVisible();
   await capture(page, info, "course-review-flashcard-detail");
+
+  await page.getByRole("button", { name: "Kembali ke daftar review" }).click();
+  await clickKindTab(page, /Diktat/);
+  await page.getByRole("button", { name: /Diktat Limit dan Kontinuitas/ }).click();
+  await expect(page.getByRole("heading", { name: "Diktat Limit dan Kontinuitas" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Limit dan kontinuitas", exact: true })).toBeVisible();
+  await capture(page, info, "course-review-diktat-detail");
+
+  await page.getByRole("button", { name: "Kembali ke daftar review" }).click();
+  await clickKindTab(page, /Pembahasan/);
+  await page.getByRole("button", { name: /Pembahasan limit fungsi rasional/ }).click();
+  await expect(page.getByRole("heading", { name: "Pembahasan limit fungsi rasional" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Limit fungsi rasional saat x menuju 2/ })).toBeVisible();
+  await expect(page.getByText(/Faktorkan pembilang/)).toBeVisible();
+  await capture(page, info, "course-review-solution-detail");
 });

@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { CourseReviewWorkspace } from "@/components/admin/course-review-workspace";
-import type {
-  CourseReviewChapter,
-  CourseReviewDetail,
-  CourseReviewItem,
-  CourseReviewKind,
-  LegacyPendingBundle,
+import {
+  courseReviewStatusBucket,
+  type CourseReviewChapter,
+  type CourseReviewDetail,
+  type CourseReviewItem,
+  type CourseReviewKind,
+  type LegacyPendingBundle,
 } from "@/lib/admin/course-review-shared";
 import type { SolutionCollectionItem } from "@/lib/materials/solution-collection";
 
@@ -335,7 +336,7 @@ const INITIAL_LEGACY: LegacyPendingBundle[] = [
 
 function needsReviewCount(items: CourseReviewItem[], kind: CourseReviewKind): number {
   return items.filter(
-    (item) => item.kind === kind && item.status !== "published" && item.status !== "withdrawn" && item.status !== "retired",
+    (item) => item.kind === kind && courseReviewStatusBucket(item.status) === "review",
   ).length;
 }
 
