@@ -46,7 +46,7 @@ describe.skipIf(!databaseUrl)("student group token redemption on PostgreSQL", ()
     mock.module("@/db", () => ({ db }));
     mock.module("@/lib/auth-session", () => ({ requireAuthUser: async () => sessionUser() }));
     mock.module("@/lib/auth", () => ({ auth: { api: { getSession: async () => ({ user: sessionUser() }) } } }));
-    mock.module("next/headers", () => ({ headers: async () => new Headers() }));
+    mock.module("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }));
     mock.module("next/cache", () => ({ revalidatePath: () => undefined }));
     mock.module("@/lib/learning-events", () => ({ recordLearningEvent: () => undefined }));
     mock.module("@/jobs/client", () => ({ inngest: {} }));
