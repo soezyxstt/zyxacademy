@@ -1,3 +1,4 @@
+import { canonicalDiktatDisplayTitle } from "@/lib/student/diktat-display-title";
 import { createHash } from "node:crypto";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -82,12 +83,17 @@ async function courseManifestData(actor: OfflineActor, courseId: string, policy:
     : await db.select({ id: chapters.id, title: chapters.title, translations: chapters.translations, orderIndex: chapters.orderIndex }).from(chapters).where(eq(chapters.courseId, course.legacyId ?? course.id)).orderBy(asc(chapters.orderIndex));
   const chapterRows = rawChapters.map(({ translations, ...chapter }) => ({ ...chapter, title: studyText(actor.locale, chapter.title, translations, "title") }));
   const chapterMap = new Map(chapterRows.map(row => [row.id, row]));
+  const canonicalChapterTitles = new Map(rawChapters.map(row => [row.id, row.title]));
   const scopesFor = (chapterId: string | null) => { const chapter = chapterId ? chapterMap.get(chapterId) : null; return [chapterId, chapter && "legacyId" in chapter ? chapter.legacyId : null].filter((id): id is string => typeof id === "string"); };
   const [articles, diktats] = course.canonicalId ? await Promise.all([
     db.select({ id: artikel.id, title: artikel.title, englishTitle: sql<string | null>`${artikel.translations}->'en'->>'title'`, localizedDigest: sql<string | null>`encode(sha256(convert_to((${artikel.translations}->'en')::text, 'UTF8')), 'hex')`, version: artikel.version, generationHash: artikel.generationHash, contentDigest: sql<string>`encode(sha256(convert_to(${artikel.contentMarkdown}, 'UTF8')), 'hex')`, updatedAt: artikel.updatedAt, babId: artikel.babId, examScope: artikel.examScope, structureStatus: artikel.structureStatus }).from(artikel).where(and(eq(artikel.mataKuliahId, course.canonicalId), eq(artikel.status, "published"))).orderBy(asc(artikel.title)),
     db.select({ id: diktatMateri.id, title: diktatMateri.title, englishTitle: sql<string | null>`${diktatMateri.translations}->'en'->>'title'`, localizedDigest: sql<string | null>`encode(sha256(convert_to((${diktatMateri.translations}->'en')::text, 'UTF8')), 'hex')`, version: diktatMateri.version, generationHash: diktatMateri.generationHash, contentDigest: sql<string>`encode(sha256(convert_to(${diktatMateri.contentMarkdown}, 'UTF8')), 'hex')`, updatedAt: diktatMateri.updatedAt, babId: diktatMateri.babId, examScope: diktatMateri.examScope }).from(diktatMateri).where(and(eq(diktatMateri.mataKuliahId, course.canonicalId), eq(diktatMateri.status, "published"))).orderBy(asc(diktatMateri.title)),
   ]) : [[], []];
-  const materialRows = [...articles.map(row => ({ kind: "article" as const, row })), ...diktats.map(row => ({ kind: "diktat" as const, row }))];
+  const materialRows = [...articles.map(row => ({ kind: "article" as const, row })), ...diktats.map(row => {
+    const chapter = row.babId ? chapterMap.get(row.babId) : undefined;
+    const title = canonicalDiktatDisplayTitle(row.title, { courseId: course.canonicalId, examScope: row.examScope, chapterTitle: row.babId ? canonicalChapterTitles.get(row.babId) : null, chapterOrder: chapter?.orderIndex });
+    return { kind: "diktat" as const, row: { ...row, title } };
+  })];
   const resources = materialRows
     .map(({ kind, row }) => ({ kind, row, chapterIds: row.examScope?.chapterIds ?? scopesFor(row.babId) }))
     .filter(({ kind, row, chapterIds }) =>

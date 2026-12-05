@@ -174,7 +174,7 @@ jobs:
           node-version: '24'
       - name: Check Cloud Run gateway, edge worker, and public media contracts
         run: |
-          node --test deploy/cloud-run/origin-gateway.test.mjs workers/staging-web-edge/index.test.mjs
+          node --test deploy/cloud-run/*.test.mjs workers/staging-web-edge/index.test.mjs
           node scripts/cloud-run/publish-public-media.mjs
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -273,7 +273,7 @@ jobs:
       actions: read
       id-token: write
     needs: [impact, gate]
-    if: ${{ !cancelled() && needs.impact.result == 'success' && needs.gate.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.impact.outputs.worker == 'true' || needs.impact.outputs.v4 == 'true') }}
+    if: ${{ !cancelled() && needs.impact.result == 'success' && needs.gate.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.HOLD_WEB_DEPLOYMENT != 'true' && (needs.impact.outputs.worker == 'true' || needs.impact.outputs.v4 == 'true') }}
     uses: ./.github/workflows/deploy.yml
     with:
       check_worker: ${{ needs.impact.outputs.worker == 'true' }}

@@ -5,7 +5,7 @@ import { prefersAppReducedMotion } from "@/components/appearance-preferences";
 
 import { useStudentExperience } from "@/components/student-experience-provider";
 
-import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback, useId } from "react";
 import Image from "next/image";
 import { useSearchParams, usePathname } from "next/navigation";
 import { 
@@ -65,13 +65,14 @@ import type { CourseMaterial } from "@/lib/student-course-fixtures";
 import { cn } from "@/lib/utils";
 import { getViewablePdfUrl } from "@/lib/pdf-utils";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
+import { MathText } from "@/components/course/math-text";
 import { useTutor } from "@/components/course/tutor-drawer";
 import { ZyraLauncher } from "@/components/course/zyra-launcher";
 import { useReaderToc } from "@/hooks/use-reader-toc";
 import { TermPopover } from "@/components/course/term-popover";
 import { matchTerm, type TermIndexEntry } from "@/lib/term-match";
 import { isZyraSelectionAskEnabled, normalizeZyraSelection } from "@/lib/zyra/murid";
-import { formatReaderTocTitle } from "@/lib/materials/reader-toc";
+import { formatReaderTocTitle, readerMathControlName } from "@/lib/materials/reader-toc";
 import { readerPersonalStorageKeys } from "@/lib/materials/reader-personal-storage";
 import { isLearnerReaderMode, type MaterialReaderMode } from "@/lib/materials/reader-mode";
 import { useTranslations } from "@/lib/i18n/client";
@@ -496,6 +497,7 @@ function MaterialViewerContent({
   const [isArticleTocOpen, setIsArticleTocOpen] = useReaderToc(isTutorOpen);
   const [articleTocSearchQuery, setArticleTocSearchQuery] = useState("");
   const [isArticleMobileSearchOpen, setIsArticleMobileSearchOpen] = useState(false);
+  const articleSearchSnippetPrefix = useId();
   const mobileArticleSearchInputRef = useRef<HTMLInputElement>(null);
   const mobileArticleSearchTriggerRef = useRef<HTMLButtonElement>(null);
 
@@ -535,15 +537,22 @@ function MaterialViewerContent({
     } catch {}
   }, []);
 
+  const scrollToArticleSection = useCallback((index: number) => {
+    const container = articleScrollRef.current;
+    const section = container?.querySelector<HTMLElement>(`[data-section-idx="${index}"]`);
+    if (!container || !section) return;
+    // Land just inside the reading edge so subpixel scroll rounding does not
+    // make the scroll observer reselect the previous outline row.
+    const top = container.scrollTop + section.getBoundingClientRect().top - container.getBoundingClientRect().top - 24;
+    container.scrollTo({ top, behavior: prefersAppReducedMotion() ? "auto" : "smooth" });
+  }, []);
+
   const jumpToArticleSection = useCallback((index: number) => {
     activeSectionIdxRef.current = index;
     setActiveSectionIdx(index);
     syncSectionUrl(index);
-    const el = document.getElementById(`diktat-section-${index}`);
-    if (el) {
-      el.scrollIntoView({ behavior: prefersAppReducedMotion() ? "auto" : "smooth", block: "start" });
-    }
-  }, [syncSectionUrl]);
+    scrollToArticleSection(index);
+  }, [scrollToArticleSection, syncSectionUrl]);
 
   const usesArticleReaderHeader = material.kind === "article" && Boolean(material.body);
   const mobileTopNavConfig = useMemo(() => {
@@ -621,16 +630,11 @@ function MaterialViewerContent({
         initialScrolledRef.current = true;
         activeSectionIdxRef.current = targetIdx;
         setActiveSectionIdx(targetIdx);
-        const timer = setTimeout(() => {
-          const el = document.getElementById(`diktat-section-${targetIdx}`);
-          if (el) {
-            el.scrollIntoView({ behavior: prefersAppReducedMotion() ? "auto" : "smooth", block: "start" });
-          }
-        }, 80);
+        const timer = setTimeout(() => scrollToArticleSection(targetIdx), 80);
         return () => clearTimeout(timer);
       }
     }
-  }, [articleSections.length, material.kind, requestedSectionParam]);
+  }, [articleSections.length, material.kind, requestedSectionParam, scrollToArticleSection]);
 
   const visibleArticleSections = useMemo(() => {
     const query = articleTocSearchQuery.trim().toLocaleLowerCase("id");
@@ -1160,11 +1164,13 @@ function MaterialViewerContent({
         ) : (
           visibleArticleSections.map(({ section, index }) => {
             const isActive = index === activeSectionIdx;
+            const title = formatReaderTocTitle(section.title);
             return (
               <button
                 key={`${section.title}-${index}`}
                 type="button"
                 aria-current={isActive ? "location" : undefined}
+                aria-label={readerMathControlName(title)}
                 onClick={() => {
                   setShowOutlineSheet(false);
                   jumpToArticleSection(index);
@@ -1181,8 +1187,8 @@ function MaterialViewerContent({
                 ) : (
                   <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground/50" />
                 )}
-                <span className="min-w-0 break-words py-0.5 font-semibold leading-snug">
-                  {formatReaderTocTitle(section.title)}
+                <span className="min-w-0 flex-1 break-words py-0.5 font-semibold leading-snug">
+                  <MathText labelOnly>{title}</MathText>
                 </span>
               </button>
             );
@@ -1244,10 +1250,15 @@ function MaterialViewerContent({
                           {visibleArticleSections.map(({ section, index }) => {
                             const isCurrent = index === activeSectionIdx;
                             const snippet = extractSectionSnippet(section.content, articleTocSearchQuery);
+                            const title = formatReaderTocTitle(section.title);
+                            const controlName = readerMathControlName(title);
+                            const snippetId = controlName && snippet ? `${articleSearchSnippetPrefix}-${index}` : undefined;
                             return (
                               <button
                                 key={`${section.title}-${index}`}
                                 type="button"
+                                aria-label={controlName}
+                                aria-describedby={snippetId}
                                 onClick={() => {
                                   jumpToArticleSection(index);
                                   closeArticleMobileSearch(false);
@@ -1260,10 +1271,10 @@ function MaterialViewerContent({
                                 )}
                               >
                                 <p className="line-clamp-1 font-semibold">
-                                  {formatReaderTocTitle(section.title)}
+                                  <MathText labelOnly>{title}</MathText>
                                 </p>
                                 {snippet ? (
-                                  <p className="mt-0.5 line-clamp-2 text-body-xs font-normal text-muted-foreground">
+                                  <p id={snippetId} className="mt-0.5 line-clamp-2 text-body-xs font-normal text-muted-foreground">
                                     {snippet}
                                   </p>
                                 ) : null}
@@ -1281,9 +1292,9 @@ function MaterialViewerContent({
                     <div className="flex min-w-0 items-center gap-2.5">
                       <div className="min-w-0">
                         <h1 className="truncate font-heading text-body-sm font-bold leading-tight text-foreground">
-                          {showSectionContext && articleSections[activeSectionIdx]
+                          <MathText labelOnly>{showSectionContext && articleSections[activeSectionIdx]
                             ? `${String(activeSectionIdx + 1).padStart(2, "0")} ${formatReaderTocTitle(articleSections[activeSectionIdx].title)}`
-                            : articleDisplayTitle}
+                            : articleDisplayTitle}</MathText>
                         </h1>
                       </div>
                     </div>
@@ -1412,7 +1423,7 @@ function MaterialViewerContent({
                               {String(idx + 1).padStart(2, "0")}
                             </span>
                             <h2 className="font-heading text-reading-major font-bold text-foreground">
-                              {section.title}
+                              <MathText labelOnly>{section.title}</MathText>
                             </h2>
                           </div>
 
@@ -1480,7 +1491,7 @@ function MaterialViewerContent({
             </div>
           </div>
           {isArticleTocOpen && !isMobile && (
-            <aside className="hidden w-64 shrink-0 overflow-hidden border-l border-border/60 md:flex md:flex-col lg:w-68">
+            <aside className="hidden w-64 shrink-0 overflow-hidden border-l border-border/60 md:flex md:flex-col lg:w-68" aria-label={t("reader.tableOfContents")}>
               <div className="group/toc flex items-center gap-2 border-b border-border/60 px-3 py-1.5">
                 <h2 className="min-w-0 flex-1 text-body-sm font-semibold group-has-[[data-search-expanded=true]]/toc:sr-only">{t("reader.tableOfContents")}</h2>
                 {articleTocPosition}

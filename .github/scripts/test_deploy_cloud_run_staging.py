@@ -284,6 +284,7 @@ class CloudRunStagingTest(unittest.TestCase):
             patch("deploy_cloud_run_staging.describe_service", side_effect=[before, after]),
             patch("deploy_cloud_run_staging.run") as cli,
             patch("deploy_cloud_run_staging.summarize"),
+            patch("deploy_cloud_run_staging.build_opener") as fly_opener,
         ):
             for unknown in ({"name": "UPLOADTHING_UNRECOGNIZED", "value": "unexpected"},
                             {"name": "GEMINI_API_KEY_5", "valueFrom": {"secretKeyRef": {
@@ -298,6 +299,7 @@ class CloudRunStagingTest(unittest.TestCase):
 
             change_traffic(CONFIG, before, "rollback")
 
+        fly_opener.assert_not_called()
         self.assertEqual(cli.call_count, 1)
         self.assertIn(f"--to-revisions={PREVIOUS}=100", cli.call_args.args)
         self.assertIn(f"--update-tags=rollback={CANDIDATE}", cli.call_args.args)

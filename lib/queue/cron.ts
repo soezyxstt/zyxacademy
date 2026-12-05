@@ -13,6 +13,7 @@ const recoveryJobs = [
 ];
 
 const scheduledJobs = [
+  { job: "public-page-analytics-cron", hour: 0, minute: 0 },
   { job: "offline-change-retention", hour: 18, minute: 30 },
   { job: "ai-model-catalog-cron", hour: 0, minute: 0 },
   { job: "ai-model-catalog-cron", hour: 12, minute: 0 },

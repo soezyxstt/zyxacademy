@@ -218,5 +218,5 @@ test("mixed Article V5 does not publish without verified exact Diktat; real proj
  expect(got?.sections.flatMap(s=>s.blocks).find(b=>b.blockType==="guided_investigation")?.parts?.map(p=>p.kind)).toEqual(["markdown","visual_ref","markdown","worked_example"]);
  const dropped=await (await import("@/lib/bundle/product-publication")).withdrawProductBundle({importId,withdrawnBy:publisherId,expectedRevision:bundle.checksum});
  expect(dropped.withdrawn).toBe(true);
- expect((await testDb.select().from(schema.offlineContentChanges)).some(e=>e.kind==="article" && e.resourceId===actual.id && e.action==="delete")).toBe(true); 
+ expect((await testDb.select().from(schema.offlineContentChanges)).some(e=>e.kind==="article" && e.resourceId===actual.id && e.action==="delete")).toBe(true);
 },60000);

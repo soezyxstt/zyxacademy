@@ -1,6 +1,7 @@
+import { canonicalDiktatDisplayTitle } from "@/lib/student/diktat-display-title";
 import { and, eq, notLike, or } from "drizzle-orm";
 import { db } from "@/db";
-import { aiMaterialInstances, artikel, courseMaterials, diktatMateri, diktats, websiteMaterials } from "@/db/schema";
+import { aiMaterialInstances, artikel, bab, courseMaterials, diktatMateri, diktats, websiteMaterials } from "@/db/schema";
 
 import type { Locale } from "@/lib/i18n/locale";
 import { studyText, type StudyTranslations } from "@/lib/study/presentation";
@@ -19,16 +20,22 @@ export async function findCanonicalDetail(courseId: string, materialId: string, 
       .where(and(eq(artikel.mataKuliahId, courseId), eq(artikel.status, "published"), or(eq(artikel.id, materialId), eq(artikel.slug, materialId))))
       .limit(2),
     db.select({ id: diktatMateri.id, title: diktatMateri.title, translations: diktatMateri.translations, chapterId: diktatMateri.babId, examScope: diktatMateri.examScope, fileKey: diktatMateri.fileKey, version: diktatMateri.version, updatedAt: diktatMateri.updatedAt,
+      chapterTitle: bab.title, chapterOrder: bab.orderIndex,
       ...(englishPdfCourseIds && { englishPdf: hasPublishedEnglishDiktatPdf(englishPdfCourseIds) }),
     })
       .from(diktatMateri)
+      .leftJoin(bab, eq(diktatMateri.babId, bab.id))
       .where(and(eq(diktatMateri.mataKuliahId, courseId), eq(diktatMateri.status, "published"), eq(diktatMateri.id, materialId)))
       .limit(1),
   ]);
   // Reuse canonical article precedence and reject an ambiguous id or slug.
   if (articles.length > 1) return { ambiguous: true } as const;
   if (articles[0]) return { ...presentTitle(articles[0], locale), group: "materi", policyKind: "article" } as const;
-  if (handbooks[0]) return { ...presentTitle(handbooks[0], locale), group: "diktat", policyKind: "diktat" } as const;
+  if (handbooks[0]) {
+    const { chapterTitle, chapterOrder, ...handbook } = handbooks[0];
+    const title = canonicalDiktatDisplayTitle(handbook.title, { courseId, chapterTitle, chapterOrder, examScope: handbook.examScope });
+    return { ...presentTitle({ ...handbook, title }, locale), group: "diktat", policyKind: "diktat" } as const;
+  }
   return null;
 }
 

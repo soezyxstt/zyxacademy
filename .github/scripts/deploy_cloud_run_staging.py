@@ -1,4 +1,4 @@
-"""Build release inputs and deploy only the isolated Cloud Run staging web service."""
+"""Release an explicitly selected Cloud Run environment with pinned targets."""
 import json
 import os
 from pathlib import Path
@@ -13,18 +13,23 @@ from cloud_run_runtime import (AI_PROVIDER_SETTINGS, LEGACY_BROWSER_SECRETS, REQ
                                STAGING_FLY_ORIGIN as FLY_STAGING_URL, STAGING_FLY_SECRET as FLY_STAGING_SECRET,
                                validate_database)
 from prepare_worker_runtime import TARGETS
-from staging_authoring_browser import BROWSER_IDENTITY_KEYS, VERSION_RE as BROWSER_VERSION, staging_browser_settings
+from staging_authoring_browser import BROWSER_IDENTITY_KEYS, VERSION_RE as BROWSER_VERSION, authoring_browser_settings, staging_browser_settings
 
 PROJECT = "zyx-academy"
 REGION = "asia-southeast3"
-SERVICE = "zyx-academy-staging-web"
-REPOSITORY = "zyx-staging-web"
+ENVIRONMENT = os.environ.get("CLOUD_RUN_ENVIRONMENT", "staging")
+if ENVIRONMENT not in ("staging", "production"):
+    raise ValueError("Invalid Cloud Run environment.")
+SERVICE = f"zyx-academy-{ENVIRONMENT}-web"
+REPOSITORY = f"zyx-{ENVIRONMENT}-web"
 REGISTRY = f"{REGION}-docker.pkg.dev"
 IMAGE = f"{REGISTRY}/{PROJECT}/{REPOSITORY}/{SERVICE}"
-RUNTIME_ACCOUNT = f"zyx-staging-web-runtime@{PROJECT}.iam.gserviceaccount.com"
-SECRET_PREFIX = "zyx-staging-web-"
+RUNTIME_ACCOUNT = f"zyx-{ENVIRONMENT}-web-runtime@{PROJECT}.iam.gserviceaccount.com"
+SECRET_PREFIX = f"zyx-{ENVIRONMENT}-web-"
 LEGACY_STAGING_RENDERER = "https://zyx-diktat-renderer-staging.16922204.workers.dev"
+LEGACY_PRODUCTION_RENDERER = "https://zyx-diktat-renderer.16922204.workers.dev"
 STAGING = TARGETS["staging"]
+TARGET = TARGETS[ENVIRONMENT]
 ORIGIN_TOKEN = "CLOUD_RUN_ORIGIN_TOKEN"
 BUILD_KEYS = {"AUTHORING_VERIFICATION_BROWSER_PROVIDER", "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION",
               "AUTHORING_VERIFICATION_FLY_BROWSER_VERSION",
@@ -36,15 +41,18 @@ PLAIN_RUNTIME_KEYS = BUILD_KEYS | AI_PROVIDER_SETTINGS | {
     "CF_ACCOUNT_ID", "CF_KV_NAMESPACE_ID", "VECTORIZE_WORKER_URL", "VECTOR_SYNC_BATCH_SIZE",
     "AUTHORING_VERIFICATION_RENDERER_URL", "AUTHORING_VERIFICATION_ACCESS_URL", "CODING_BROWSER_PROVIDER",
     "FLY_BROWSER_URL",
-    "ZYRA_CONTROL_PLANE_URL", "ANDROID_APP_LINKS_EXPO_STAGING_SHA256_FINGERPRINTS",
+    "ZYRA_CONTROL_PLANE_URL",
+    "ANDROID_APP_LINKS_SHA256_FINGERPRINTS",  # Public Digital Asset Links certificate identifiers.
+    "ANDROID_APP_LINKS_EXPO_STAGING_SHA256_FINGERPRINTS",
     "ANDROID_APP_LINKS_NIGHTLY_SHA256_FINGERPRINTS",
 }
+PRODUCTION_FEATURE_FLAGS = {"FEATURE_LIVE", "FEATURE_ZYRA_IMAGE_INPUT_V1"}
 REQUIRED_SECRET_KEYS = set(REQUIRED) - PLAIN_RUNTIME_KEYS | {
     ORIGIN_TOKEN, "INNGEST_SIGNING_KEY", "COMPUTE_SERVICE_SECRET",
     "PYTHON_RUNTIME_TOKEN_SECRET", "CF_AI_GATEWAY_URL", "CF_AI_GATEWAY_TOKEN",
     "ZYRA_CONTROL_PLANE_TOKEN",
 }
-REVISION = re.compile(r"zyx-academy-staging-web-r([1-9][0-9]*)a([1-9][0-9]*)")
+REVISION = re.compile(re.escape(SERVICE) + r"-r([1-9][0-9]*)a([1-9][0-9]*)")
 COMMIT_SHA = re.compile(r"[a-f0-9]{40}")
 SOURCE_LABEL = "zyx-source-sha"
 DIGEST = re.compile(r"sha256:[a-f0-9]{64}")
@@ -52,14 +60,17 @@ VERSION = re.compile(r"[1-9][0-9]*")
 BLOCKED_KEYS = {"SKIP_ENV_VALIDATION", "ZYX_POSTGRES_BUILD_PLACEHOLDER", "TURSO_DATABASE_URL",
                 "TURSO_CONNECTION_URL", "TURSO_AUTH_TOKEN", "GCP_SERVICE_ACCOUNT_KEY",
                 "GITHUB_TOKEN", "VERCEL_TOKEN", "VERCEL_URL", "VERCEL_ENV", "VERCEL"}
-# These settings can still be attached to an older staging revision. Keep the
-# list explicit so unexpected settings still fail staging preflight and rollback.
+# These settings can still be attached to older revisions. Only known retired keys
+# are tolerated during rollback.
 RETIRED_RUNTIME_KEYS = {
     "GEMINI_API_KEY", "GEMINI_API_KEY_1", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEY_4",
     "UPLOADTHING_TOKEN", "TURSO_DATABASE_URL", "TURSO_CONNECTION_URL", "TURSO_AUTH_TOKEN",
     "FEATURE_DIKTAT_AI", "FEATURE_DRIVE_EDITOR_SYNC", "FEATURE_REFLECTION_EMAIL",
     "FEATURE_STRUCTURED_ARTICLE_READER_V1", "FEATURE_ZYRA_SEMANTIC_CACHE_V1",
     "SENTRY_PUBLIC_KEY", "STAGING_ZYRA_PEDAGOGY_USER_ID",
+}
+PRODUCTION_RETIRED_RUNTIME_KEYS = RETIRED_RUNTIME_KEYS | {
+    "FEATURE_GRAPH", "FEATURE_MATERIAL_LIVE", "FEATURE_PKA", "FEATURE_REFLECTION",
 }
 LEGACY_QUEUE_SECRETS = {"INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"}
 
@@ -83,12 +94,24 @@ def is_build_key(key):
     return key in BUILD_KEYS or key.startswith("NEXT_PUBLIC_") and key in RUNTIME_KEYS
 
 
+def is_plain_runtime_key(key):
+    if key in PLAIN_RUNTIME_KEYS or is_build_key(key):
+        return True
+    if ENVIRONMENT == "production":
+        return key in PRODUCTION_FEATURE_FLAGS
+    return key.startswith("FEATURE_") and key in RUNTIME_KEYS
+
+
 def public_config(raw):
     config = json.loads(raw)
     require(isinstance(config, dict), "Cloud Run public configuration must be a JSON object.")
     require(all(is_build_key(key) and isinstance(value, str) and value.strip() and "\x00" not in value
                 for key, value in config.items()), "Invalid key or value in Cloud Run public configuration.")
     canonical = config.get("NEXT_PUBLIC_APP_URL", "")
+    if ENVIRONMENT == "production":
+        require(canonical == TARGET["origin"] and "NEXT_PUBLIC_STAGING_MEDIA_ORIGIN" not in config,
+                "Cloud Run production requires its exact public origin and production media.")
+        return config
     require(re.fullmatch(r"https://(?:staging\.zyxacademy\.com|zyx-academy-staging-edge\.[a-z0-9-]+\.workers\.dev)", canonical),
             "Cloud Run public origin must be the staging domain or the dedicated staging Worker.")
     require(config.get("NEXT_PUBLIC_STAGING_MEDIA_ORIGIN", "https://cdn-staging.zyxacademy.com")
@@ -130,21 +153,22 @@ def validate_template(spec, config, *, allow_browser_transition=False, existing_
     container = spec["containers"][0]
     require(not any(container.get(key) for key in ("command", "args", "volumeMounts")),
             "Cloud Run container entrypoint or filesystem was overridden.")
+    retired_keys = PRODUCTION_RETIRED_RUNTIME_KEYS if ENVIRONMENT == "production" else RETIRED_RUNTIME_KEYS
     env = {item["name"]: item for item in container.get("env", [])
-           if not existing_revision or item["name"] not in RETIRED_RUNTIME_KEYS}
+           if not existing_revision or item["name"] not in retired_keys}
     require(not (env.keys() & BLOCKED_KEYS), "Cloud Run service contains disallowed environment settings.")
     if not allow_browser_transition:
-        require(not (env.keys() & (RETIRED_RUNTIME_KEYS | LEGACY_QUEUE_SECRETS)),
+        require(not (env.keys() & (retired_keys | LEGACY_QUEUE_SECRETS)),
                 "Cloud Run candidate still contains retired environment settings.")
     plain, refs = {}, {}
     for key, item in env.items():
         if "value" in item:
-            require(key in PLAIN_RUNTIME_KEYS or is_build_key(key) or (key.startswith("FEATURE_") and key in RUNTIME_KEYS),
+            require(is_plain_runtime_key(key),
                     "A staging runtime setting requires a Secret Manager reference: " + key)
             require(key not in REQUIRED_SECRET_KEYS, "A required staging secret is configured in plaintext.")
             plain[key] = item["value"]
         else:
-            require(key in (RUNTIME_KEYS | {ORIGIN_TOKEN}) or (allow_browser_transition and key in RETIRED_RUNTIME_KEYS),
+            require(key in (RUNTIME_KEYS | {ORIGIN_TOKEN}) or (allow_browser_transition and key in retired_keys),
                     "Unsupported staging secret environment key: " + key)
             ref = item.get("valueFrom", {}).get("secretKeyRef", {})
             require(re.fullmatch(SECRET_PREFIX + r"[a-z0-9-]+", ref.get("name", ""))
@@ -160,32 +184,41 @@ def validate_template(spec, config, *, allow_browser_transition=False, existing_
     require("ZYRA_CONTROL_PLANE_URL" in plain or "ZYRA_CONTROL_PLANE_URL" in refs,
             "Cloud Run staging runtime is missing ZYRA_CONTROL_PLANE_URL.")
     browser_provider = plain.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER", "cloudflare")
-    fly_renderer = plain.get("DIKTAT_RENDERER_URL") == FLY_STAGING_URL
-    if fly_renderer or (not allow_browser_transition and "fly" in
-                        (browser_provider, config.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER"))):
+    fly_origin = TARGET["renderer"]
+    fly_renderer = plain.get("DIKTAT_RENDERER_URL") == fly_origin
+    if ENVIRONMENT == "production" and not allow_browser_transition:
+        reviewed = authoring_browser_settings(ENVIRONMENT)
+        require({key: plain[key] for key in BROWSER_IDENTITY_KEYS if key in plain} == reviewed,
+                "Cloud Run production browser identity does not match the reviewed Fly pin.")
+    if browser_provider == "fly" or fly_renderer or (
+        not allow_browser_transition and config.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER") == "fly"
+    ):
         require(fly_renderer and browser_provider == "fly" and plain.get("CODING_BROWSER_PROVIDER") == "fly"
-                and plain.get("FLY_BROWSER_URL") == FLY_STAGING_URL
-                and refs.get("FLY_BROWSER_SECRET", {}).get("name") == FLY_STAGING_SECRET
+                and plain.get("FLY_BROWSER_URL") == fly_origin
+                and refs.get("FLY_BROWSER_SECRET", {}).get("name") == SECRET_PREFIX + "fly-browser-secret"
                 and BROWSER_VERSION.fullmatch(plain.get("AUTHORING_VERIFICATION_FLY_BROWSER_VERSION", ""))
                 and (existing_revision or not (LEGACY_BROWSER_SECRETS & env.keys())),
                 "Cloud Run staging Fly browser and direct renderer bindings are incomplete.")
     else:
-        require(plain.get("DIKTAT_RENDERER_URL") == LEGACY_STAGING_RENDERER
+        legacy_renderer = LEGACY_PRODUCTION_RENDERER if ENVIRONMENT == "production" else LEGACY_STAGING_RENDERER
+        require(plain.get("DIKTAT_RENDERER_URL") == legacy_renderer
                 and "DIKTAT_RENDERER_SECRET" in refs,
                 "Cloud Run staging legacy renderer bindings are incomplete.")
         require("CF_ACCOUNT_ID" in plain and bool({"CF_API_TOKEN", "CF_BROWSER_API_TOKEN"} & refs.keys()),
                 "Cloud Run staging legacy Cloudflare Browser Run settings are incomplete.")
     expected = {
-        "ZYX_ENVIRONMENT": "staging", "ZYX_MCP_ENVIRONMENT": "staging",
+        "ZYX_ENVIRONMENT": ENVIRONMENT, "ZYX_MCP_ENVIRONMENT": ENVIRONMENT,
         "BETTER_AUTH_URL": config["NEXT_PUBLIC_APP_URL"],
-        "STORAGE_PROVIDER_MODE": "neon", "NEON_STORAGE_BUCKET": STAGING["bucket"], "AWS_REGION": "ap-southeast-1",
-        "AWS_ENDPOINT_URL_S3": f"https://{STAGING['branch']}.storage.c-3.ap-southeast-1.aws.neon.tech",
-        "INNGEST_ENV": STAGING["inngest"],
-        "COMPUTE_SERVICE_URL": f"https://{STAGING['branch']}-zyxcompute.compute.c-3.ap-southeast-1.aws.neon.tech",
+        "STORAGE_PROVIDER_MODE": "neon", "NEON_STORAGE_BUCKET": TARGET["bucket"], "AWS_REGION": "ap-southeast-1",
+        "AWS_ENDPOINT_URL_S3": f"https://{TARGET['branch']}.storage.c-3.ap-southeast-1.aws.neon.tech",
+        "INNGEST_ENV": TARGET["inngest"],
+        "COMPUTE_SERVICE_URL": f"https://{TARGET['branch']}-zyxcompute.compute.c-3.ap-southeast-1.aws.neon.tech",
     }
     for key, value in expected.items():
         require(plain.get(key) == value, "Cloud Run staging runtime does not match the expected " + key + ".")
     actual_build = {key: value for key, value in plain.items() if is_build_key(key)}
+    if ENVIRONMENT == "production" and plain.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER") == "steel":
+        require("STEEL_API_KEY" in refs, "Steel requires a versioned Secret Manager reference.")
     if allow_browser_transition:
         # Only reviewed browser identity keys may differ during candidate preparation
         # or rollback. All other existing runtime/build and secret checks still apply.
@@ -211,6 +244,13 @@ def read_secret(ref):
 
 def verify_database(refs):
     runtime_url = read_secret(refs["DATABASE_URL"])
+    if ENVIRONMENT == "production":
+        validate_database(runtime_url, TARGET["host"])
+        result = command(["bun", "scripts/production/cloud-run-migration.ts", "--check", "--source-metadata", "scripts/production/cloud-run-source.json"], "Read-only production database gate",
+                env={**os.environ, "DATABASE_URL": runtime_url, "NEON_BRANCH_ID": TARGET["branch"],
+                     "NEON_EXPECTED_HOST": TARGET["host"], "NEON_EXPECTED_DATABASE": "neondb"})
+        require(json.loads(result).get("state") == "already complete", "Production database migration and history cutover must be complete before deployment.")
+        return
     validate_database(runtime_url, STAGING["host"])
     require(urlsplit(runtime_url).scheme == "postgresql" and urlsplit(runtime_url).username == "zyx_staging_app_20261115",
             "The staged runtime database URL must use the dedicated application role.")
@@ -227,8 +267,8 @@ def verify_database(refs):
 
 def prepare():
     require(os.environ.get("GITHUB_REPOSITORY") == "soezyxstt/zyxacademy"
-            and os.environ.get("GITHUB_REF") == "refs/heads/staging"
-            and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch", "Only manual staging releases are supported.")
+            and os.environ.get("GITHUB_REF") == ("refs/heads/main" if ENVIRONMENT == "production" else "refs/heads/staging")
+            and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch", "Only manual releases from the selected environment branch are supported.")
     sha = os.environ["GITHUB_SHA"]
     require(COMMIT_SHA.fullmatch(sha) and command(["git", "rev-parse", "HEAD"], "Read checkout") == sha,
             "Cloud Run checkout does not match the dispatched SHA.")
@@ -242,12 +282,18 @@ def prepare():
     require(re.fullmatch(r"projects/[1-9][0-9]*/locations/global/workloadIdentityPools/[a-z0-9-]+/providers/[a-z0-9-]+",
                          os.environ["CLOUD_RUN_WORKLOAD_IDENTITY_PROVIDER"]),
             "Configure CLOUD_RUN_STAGING_WORKLOAD_IDENTITY_PROVIDER in the staging-cloud-run GitHub environment.")
-    require(VERSION.fullmatch(os.environ["CLOUD_RUN_PREFLIGHT_DATABASE_VERSION"]),
+    require(ENVIRONMENT == "production" or VERSION.fullmatch(os.environ.get("CLOUD_RUN_PREFLIGHT_DATABASE_VERSION", "")),
             "Configure CLOUD_RUN_STAGING_PREFLIGHT_DATABASE_VERSION in the staging-cloud-run GitHub environment.")
-    config = public_config(os.environ["CLOUD_RUN_PUBLIC_CONFIG"])
+    raw_config = os.environ.get("CLOUD_RUN_PUBLIC_CONFIG")
+    if ENVIRONMENT == "production" and operation != "candidate":
+        data, _ = check_revision(revision)
+        raw_config = json.dumps({entry["name"]: entry["value"]
+                                 for entry in data["spec"]["containers"][0].get("env", [])
+                                 if is_build_key(entry["name"])})
+    config = public_config(raw_config)
     if operation != "rollback":
         config = {key: value for key, value in config.items() if key not in BROWSER_IDENTITY_KEYS}
-        config.update(staging_browser_settings())
+        config.update(authoring_browser_settings(ENVIRONMENT))
     (Path(os.environ["RUNNER_TEMP"]) / "cloud-run-public.json").write_text(json.dumps(config), encoding="utf-8")
     return config
 
@@ -305,7 +351,7 @@ def smoke(url, refs):
             require(response.status == expected, f"Unexpected HTTP status at {path}: {response.status}.")
             return response.read(2_000_000).decode("utf-8", errors="replace"), response.headers
 
-    request("/", 403, {"X-Forwarded-Host": "staging.zyxacademy.com", "X-Forwarded-Proto": "https"})
+    request("/", 403, {"X-Forwarded-Host": urlsplit(TARGET["origin"]).hostname, "X-Forwarded-Proto": "https"})
     headers = {"X-Zyx-Origin-Token": token}
     home, _ = request("/", 200, headers)
     require("<html" in home.lower(), "Cloud Run did not return the application landing page.")
@@ -369,29 +415,34 @@ def candidate(config, before):
     revision = f"{SERVICE}-r{run_id}a{attempt}"
     require(REVISION.fullmatch(revision), "Invalid GitHub run identity.")
     tag = candidate_tag(run_id, attempt)
-    browser_settings = staging_browser_settings()
-    provider_name = browser_settings["AUTHORING_VERIFICATION_BROWSER_PROVIDER"]
-    env_rows = before["spec"]["template"]["spec"]["containers"][0].get("env", [])
-    fly_flags = fly_candidate_binding_flags(provider_name, env_rows,
-                                           os.environ.get("CLOUD_RUN_FLY_SECRET_VERSION", ""),
-                                           os.environ.get("CLOUD_RUN_FLY_BOOTSTRAP_SECRET_VERSION", ""))
-    if provider_name == "fly":
-        browser_settings = {**browser_settings, "FLY_BROWSER_URL": FLY_STAGING_URL,
-                            "DIKTAT_RENDERER_URL": FLY_STAGING_URL, "CODING_BROWSER_PROVIDER": "fly"}
+    if ENVIRONMENT == "production":
+        directory = Path(os.environ["RUNNER_TEMP"])
+        runtime_args = ["--env-vars-file", str(directory / "cloud-run-runtime.json"),
+                        "--set-secrets", (directory / "cloud-run-secret-refs.txt").read_text(),
+                        "--service-account", RUNTIME_ACCOUNT]
+    else:
+        browser_settings = staging_browser_settings()
+        provider_name = browser_settings["AUTHORING_VERIFICATION_BROWSER_PROVIDER"]
+        env_rows = before["spec"]["template"]["spec"]["containers"][0].get("env", [])
+        fly_flags = fly_candidate_binding_flags(provider_name, env_rows,
+                                               os.environ.get("CLOUD_RUN_FLY_SECRET_VERSION", ""),
+                                               os.environ.get("CLOUD_RUN_FLY_BOOTSTRAP_SECRET_VERSION", ""))
+        require(all(config.get(key) == value for key, value in browser_settings.items()),
+                "Cloud Run candidate browser configuration is not the reviewed staging identity.")
+        if provider_name == "fly":
+            browser_settings.update(FLY_BROWSER_URL=FLY_STAGING_URL, DIKTAT_RENDERER_URL=FLY_STAGING_URL,
+                                    CODING_BROWSER_PROVIDER="fly")
+        runtime_args = candidate_env_flags(resolve_candidate_queue_provider(), browser_settings, env_rows) + fly_flags
     repository = json.loads(gcloud("artifacts", "repositories", "describe", REPOSITORY,
                                    "--location", REGION, "--format=json"))
     require(repository["format"] == "DOCKER", "Cloud Run staging requires a Docker repository.")
     gcloud("auth", "configure-docker", REGISTRY)
     tagged_image = f"{IMAGE}:{sha}-{run_id}-{attempt}"
-    command(["docker", "tag", f"zyx-staging-web:{sha}", tagged_image], "Tag staging image")
-    push_output = command(["docker", "push", tagged_image], "Push staging image")
+    command(["docker", "tag", f"zyx-{ENVIRONMENT}-web:{sha}", tagged_image], "Tag release image")
+    push_output = command(["docker", "push", tagged_image], "Push Cloud Run image")
     image = pushed_image(tagged_image, push_output)
-    provider = resolve_candidate_queue_provider()
-    require(all(config.get(key) == value for key, value in browser_settings.items() if key in BROWSER_IDENTITY_KEYS),
-            "Cloud Run candidate browser configuration is not the reviewed staging identity.")
-    run("deploy", SERVICE, "--image", image, *candidate_env_flags(provider, browser_settings, env_rows), *fly_flags,
-        "--no-traffic", "--tag", tag, "--revision-suffix", f"r{run_id}a{attempt}",
-        "--labels", f"{SOURCE_LABEL}={sha},environment=staging",
+    run("deploy", SERVICE, "--image", image, *runtime_args, "--no-traffic", "--tag", tag, "--revision-suffix", f"r{run_id}a{attempt}",
+        "--labels", f"{SOURCE_LABEL}={sha},environment={ENVIRONMENT}",
         "--execution-environment=gen2", "--cpu=1", "--memory=1Gi", "--min=0", "--max=1",
         "--min-instances=0", "--max-instances=1", "--concurrency=8", "--cpu-throttling",
         "--no-cpu-boost", "--timeout=300", "--port=8080")
@@ -430,6 +481,7 @@ def change_traffic(config, before, operation):
     refs = validate_template(data["spec"], config, allow_browser_transition=rollback, existing_revision=rollback)
     verify_database(refs)
     smoke(read_tag(before, tag, revision), refs)
+    verify_fly_browser(data["spec"], refs)
     previous = traffic(before)
     require(traffic(describe_service()) == previous, "Traffic changed during verification. Retry after review.")
     require(len(previous) == 1 and list(previous.values()) == [100],
@@ -459,17 +511,66 @@ def release():
     require(is_ready(before), "Pre-provisioned Cloud Run staging service is not ready.")
     operation = os.environ["CLOUD_RUN_OPERATION"]
     if operation == "candidate":
-        refs = validate_template(before["spec"]["template"]["spec"], config, allow_browser_transition=True,
-                                 existing_revision=True)
+        spec = (json.loads((Path(os.environ["RUNNER_TEMP"]) / "cloud-run-spec.json").read_text())
+                if ENVIRONMENT == "production" else before["spec"]["template"]["spec"])
+        staging = ENVIRONMENT == "staging"
+        refs = validate_template(spec, config, allow_browser_transition=staging, existing_revision=staging)
         verify_database(refs)
         candidate(config, before)
     else:
         change_traffic(config, before, operation)
 
 
+def verify_model_catalog(spec, refs):
+    catalog_keys = AI_PROVIDER_SETTINGS | {"ZYX_ENVIRONMENT", "BETTER_AUTH_URL"}
+    runtime = {item["name"]: item["value"] for item in spec["containers"][0]["env"]
+               if item["name"] in catalog_keys and "value" in item}
+    runtime.update({key: read_secret(refs[key]) for key in ("CF_AI_GATEWAY_URL", "CF_AI_GATEWAY_TOKEN")})
+    probe = subprocess.run(["bun", "scripts/production/check-text-model-catalog.ts"],
+                           env={**os.environ, **runtime}, capture_output=True, text=True, check=False)
+    counts = json.loads(probe.stdout)
+    require(set(counts) == {"openai", "muse"} and all(count is None or type(count) is int and count >= 0 for count in counts.values()),
+            "Unexpected production model catalog probe result.")
+    for provider, count in counts.items():
+        print(f"Production {provider} model catalog: {count if count is not None else 'disabled'}", flush=True)
+    require(probe.returncode == 0, "Production OpenAI or Muse model discovery failed.")
+
+
+def verify_fly_browser(spec, refs):
+    browser_config = {entry["name"]: entry["value"] for entry in spec["containers"][0].get("env", [])
+                      if entry["name"] in BROWSER_IDENTITY_KEYS and "value" in entry}
+    if browser_config.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER") != "fly":
+        return
+    origin = TARGET["renderer"]
+    expected_version = browser_config["AUTHORING_VERIFICATION_FLY_BROWSER_VERSION"]
+    opener = build_opener(NoRedirect())
+    with opener.open(origin + "/health", timeout=45) as response:
+        health = json.load(response)
+    require(health.get("ok") is True and health.get("browserVersion") == expected_version,
+            "Fly health did not report the target revision's Chromium version.")
+    token = read_secret(refs["FLY_BROWSER_SECRET"])
+    request = Request(origin + "/render", method="POST",
+                      data=json.dumps({"html": "<p>Zyx Cloud Run Fly preflight</p>"}).encode("utf-8"),
+                      headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+    with opener.open(request, timeout=65) as response:
+        require(response.headers.get_content_type() == "application/pdf" and response.read(5) == b"%PDF-",
+                "Fly did not return a PDF.")
+    print(f"Verified {ENVIRONMENT} Fly health, Chromium version and authenticated PDF rendering.")
+
+
+def preflight():
+    require(ENVIRONMENT == "production", "Production preflight requires an explicit environment.")
+    config = prepare()
+    spec = json.loads((Path(os.environ["RUNNER_TEMP"]) / "cloud-run-spec.json").read_text())
+    refs = validate_template(spec, config)
+    verify_database(refs)
+    verify_fly_browser(spec, refs)
+    verify_model_catalog(spec, refs)
+
+
 if __name__ == "__main__":
     try:
-        {"prepare": prepare, "release": release}[sys.argv[1]]()
+        {"prepare": prepare, "preflight": preflight, "release": release}[sys.argv[1]]()
     except (ValueError, KeyError, IndexError, OSError) as error:
         # URL/JSON exceptions and subprocess output may contain runtime data.
         sys.exit(str(error) if type(error) is ValueError else "Cloud Run staging operation failed. Check its prerequisites.")

@@ -52,7 +52,7 @@ async function googleModels(): Promise<Pick<Snapshot, "ids" | "aliases" | "dates
   return { ids: [...ids], aliases: [], dates };
 }
 
-async function textModels(provider: Exclude<GatewayModelProvider, "gemini">): Promise<Pick<Snapshot, "ids" | "aliases" | "dates">> {
+export async function discoverTextModels(provider: Exclude<GatewayModelProvider, "gemini">): Promise<Pick<Snapshot, "ids" | "aliases" | "dates">> {
   const base = provider === "openai" ? MODEL_IDS.openai : provider === "muse" ? MODEL_IDS.meta : MODEL_IDS.deepseek;
   const profile = getTextProfile(base)!;
   const explicit = (process.env[profile.prefix + "_BYOK_ALIASES"] ?? "").split(",").map(value => value.trim()).filter(Boolean);
@@ -115,7 +115,7 @@ async function cachedModels(provider: GatewayModelProvider, refresh: boolean): P
     const retained = previous && now - previous.checkedAt < RETAIN_MS ? previous : undefined;
     if (!refresh && retained && (now - retained.checkedAt < FRESH_MS || now < (retained.retryAt ?? 0))) { snapshots.set(key, retained); return retained; }
     try {
-      const result = provider === "gemini" ? await googleModels() : await textModels(provider);
+      const result = provider === "gemini" ? await googleModels() : await discoverTextModels(provider);
       const snapshot = snapshotSchema.parse({ ...result, checkedAt: Date.now() });
       snapshots.set(key, snapshot);
       aliasLookupMissUntil.delete(key);

@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { and, eq, or } from "drizzle-orm";
+import { canonicalDiktatDisplayTitle } from "@/lib/student/diktat-display-title";
 import { db } from "@/db";
 import { artikel, bab, diktatMateri, mataKuliah } from "@/db/schema";
 import { createMaterialCoverSvg } from "@/lib/material-cover";
@@ -58,6 +60,7 @@ export async function GET(
           id: diktatMateri.id,
           title: diktatMateri.title,
           babId: diktatMateri.babId,
+          examScope: diktatMateri.examScope,
           generationHash: diktatMateri.generationHash,
           version: diktatMateri.version,
         })
@@ -78,7 +81,7 @@ export async function GET(
 
   const [chapter] = product.babId
     ? await db
-        .select({ title: bab.title })
+        .select({ title: bab.title, orderIndex: bab.orderIndex })
         .from(bab)
         .where(and(
           eq(bab.id, product.babId),
@@ -89,14 +92,18 @@ export async function GET(
     : [null];
   if (product.babId && !chapter) return new Response("Material not found", { status: 404 });
 
-  const etag = `\"${product.generationHash}-${product.version}\"`;
+  const title = diktat ? canonicalDiktatDisplayTitle(diktat.title, {
+    courseId: course.id, chapterTitle: chapter?.title, chapterOrder: chapter?.orderIndex, examScope: diktat.examScope,
+  }) : product.title;
+  const titleVersion = title === product.title ? "" : `-${createHash("sha256").update(title).digest("hex").slice(0, 12)}`;
+  const etag = `"${product.generationHash}-${product.version}${titleVersion}"`;
   if (request.headers.get("if-none-match") === etag) {
     return new Response(null, { status: 304, headers: { ETag: etag } });
   }
 
   const svg = createMaterialCoverSvg({
     kind: article ? "article" : "diktat",
-    title: displayTitle(product.title),
+    title: displayTitle(title),
     courseCode: course.code,
     courseTitle: course.title,
     chapterTitle: chapter?.title ?? null,

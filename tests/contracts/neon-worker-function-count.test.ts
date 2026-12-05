@@ -34,6 +34,7 @@ const EXPECTED_COMPUTE_FUNCTIONS = [
   "ideaMasteryRecomputeWorker",
   "feedbackWorker",
   "courseAnalyticsSnapshotCron",
+  "publicPageAnalyticsCron",
   "weeklyReflectionCron",
   "studyReengagementCron",
   "flashcardReminderCron",

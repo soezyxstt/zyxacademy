@@ -30,6 +30,8 @@ Jika akses kedaluwarsa atau izin kurang, ikuti [pemulihan koneksi](../zyx-operat
 
 ## Jawaban, validasi, dan publikasi
 
+Untuk pembahasan baru yang ditulis terpisah setelah ingest, ikuti [cakupan visual dan review hasil render](../zyx-product-bundle-mcp/SKILL.md#cakupan-visual-dan-review-hasil-render). Saat hanya mengimpor soal atau mengikat span PDF sumber, pertahankan provenance dan jangan menambah visual atau pembahasan yang tidak didukung kontrak ingest.
+
 Pisahkan bukti jawaban dari bukti pembahasan. `official` berasal dari dokumen soal; `source_solution` harus cocok dengan bagian pada PDF pembahasan; `zyx_generated` menandai solusi buatan yang sudah diperiksa; `unavailable` menyatakan tidak ada bukti. Jangan mengubah label hanya agar validasi lolos. Jangan menyalin seluruh pembahasan PDF ke satu soal. Setiap essay wajib memakai `quizEligible: false`, termasuk jika solusinya diketahui. Jawaban yang belum lengkap atau `unavailable` juga tidak eligible. Payload ini tidak menerima `solutionMarkdown`, `explanation` atau `tags`; server hanya menyimpan span pembahasan bernomor yang cocok dari PDF pasangan. Laporkan span yang tidak terbaca, jangan mengubah provenance agar terlihat berhasil.
 
 Kirim `draftJson`, `runToken` dan `bootstrapToken` ke `assessment.validate_reference_draft`. Periksa fidelity, locator, provenance dan eligibility tiap row sebelum `assessment.submit_reference_draft`; bereskan semua blocker.

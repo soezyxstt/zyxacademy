@@ -47,35 +47,29 @@ describe("Neon worker browser provider deployment config", () => {
     }
   });
 
-  test("production defaults to cloudflare and preserves fly when configured", () => {
-    const defaultProd = resolveWorkerBrowserEnvironment("production", {});
-    expect(defaultProd.AUTHORING_VERIFICATION_BROWSER_PROVIDER).toBe("cloudflare");
-
-    const flyProd = resolveWorkerBrowserEnvironment("production", {
+  test("production worker requires the reviewed Fly pin and exact origins", () => {
+    const expected = {
       AUTHORING_VERIFICATION_BROWSER_PROVIDER: "fly",
       AUTHORING_VERIFICATION_FLY_BROWSER_VERSION: "151.0.7922.34",
-      FLY_BROWSER_URL: "https://zyx-browser.fly.dev",
-      FLY_BROWSER_SECRET: "prod-secret",
-    });
-    expect(flyProd.AUTHORING_VERIFICATION_BROWSER_PROVIDER).toBe("fly");
-
-    expect(() =>
-      resolveWorkerBrowserEnvironment("production", {
-        AUTHORING_VERIFICATION_BROWSER_PROVIDER: "fly",
-        FLY_BROWSER_URL: "https://zyx-browser.fly.dev",
-      }),
-    ).toThrow("COMPUTE_PRODUCTION_FLY_CONFIGURATION_REQUIRED");
-  });
-
-  test("production web and worker select Cloudflare when only Fly credentials are present", () => {
-    const environment: NodeJS.ProcessEnv = {
-      ZYX_ENVIRONMENT: "production",
-      NODE_ENV: "production",
-      FLY_BROWSER_URL: "https://zyx-browser.fly.dev",
+    };
+    const origin = "https://zyx-browser.fly.dev";
+    const environment = {
+      ...expected,
+      FLY_BROWSER_URL: origin,
+      DIKTAT_RENDERER_URL: origin,
       FLY_BROWSER_SECRET: "prod-secret",
     };
-    const worker = resolveWorkerBrowserEnvironment("production", environment);
-    expect(worker.AUTHORING_VERIFICATION_BROWSER_PROVIDER).toBe("cloudflare");
-    expect(verificationBrowserProvider(environment)).toBe("cloudflare");
+    const worker = resolveWorkerBrowserEnvironment("production", environment, expected);
+    expect(verificationBrowserProvider(worker)).toBe("fly");
+    for (const patch of [
+      { AUTHORING_VERIFICATION_BROWSER_PROVIDER: "steel" },
+      { AUTHORING_VERIFICATION_FLY_BROWSER_VERSION: "1.2.3.4" },
+      { FLY_BROWSER_SECRET: "" },
+      { FLY_BROWSER_URL: "https://zyx-browser-staging.fly.dev" },
+      { DIKTAT_RENDERER_URL: "https://zyx-browser-staging.fly.dev" },
+    ]) {
+      expect(() => resolveWorkerBrowserEnvironment("production", { ...environment, ...patch }, expected))
+        .toThrow("COMPUTE_PRODUCTION_FLY_CONFIGURATION_REQUIRED");
+    }
   });
 });

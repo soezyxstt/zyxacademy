@@ -5,9 +5,9 @@ import os
 from pathlib import Path
 from urllib.parse import urlparse
 
-from cloud_run_runtime import (ALIASES, LEGACY_BROWSER_SECRETS, REQUIRED, RUNTIME_KEYS,
+from cloud_run_runtime import (ALIASES, LEGACY_BROWSER_SECRETS, PRODUCTION_FLY_ORIGIN, REQUIRED, RUNTIME_KEYS,
                                STAGING_FLY_ORIGIN, database_target_issue)
-from staging_authoring_browser import staging_browser_settings
+from staging_authoring_browser import BROWSER_IDENTITY_KEYS, authoring_browser_settings
 
 STAGING_PUBLIC_TARGET_KEYS = {
     "ZYX_ENVIRONMENT", "ZYX_MCP_ENVIRONMENT", "NEXT_PUBLIC_APP_URL", "QUEUE_PROVIDER",
@@ -23,7 +23,7 @@ TARGETS = {
         "bucket": "zyx-production",
         "origin": "https://www.zyxacademy.com",
         "inngest": "production-1bedaa8a",
-        "renderer": "https://zyx-diktat-renderer.16922204.workers.dev",
+        "renderer": PRODUCTION_FLY_ORIGIN,
     },
     "staging": {
         "host": "ep-sparkling-lab-azrp3ymj-pooler.c-3.ap-southeast-1.aws.neon.tech",
@@ -48,11 +48,10 @@ def prepare_worker_runtime(environment, secrets, variables):
     if not isinstance(secrets, dict) or not isinstance(variables, dict):
         raise ValueError("WORKER_SETTINGS_INVALID")
     target = TARGETS[environment]
-    browser_settings = staging_browser_settings() if environment == "staging" else {}
-    staging_fly = browser_settings.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER") == "fly"
-    if environment == "staging" and not staging_fly:
-        raise ValueError("WORKER_STAGING_FLY_PROVIDER_REQUIRED")
-    if staging_fly:
+    browser_settings = authoring_browser_settings(environment)
+    if browser_settings["AUTHORING_VERIFICATION_BROWSER_PROVIDER"] != "fly":
+        raise ValueError("WORKER_FLY_PROVIDER_REQUIRED")
+    if environment == "staging":
         variables = {name: (value.strip().removeprefix("\uFEFF").strip()
                             if name in STAGING_PUBLIC_TARGET_KEYS and isinstance(value, str) else value)
                      for name, value in variables.items()}
@@ -101,16 +100,12 @@ def prepare_worker_runtime(environment, secrets, variables):
     if settings.get("DIKTAT_RENDERER_URL") not in (target["renderer"], target["renderer"] + "/"):
         raise ValueError("WORKER_PDF_RENDERER_MISMATCH")
     required = (*REQUIRED, "INNGEST_SIGNING_KEY", "COMPUTE_SERVICE_SECRET")
-    if not staging_fly:
-        required += ("DIKTAT_RENDERER_SECRET", "CF_ACCOUNT_ID")
     for name in required:
-        if settings.get("QUEUE_PROVIDER") == "cloud-tasks" and name in ("INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"):
+        if name in ("INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"):
             continue
         value = settings.get(name)
         if not value or not value.strip() or value == "[SENSITIVE]":
             raise ValueError("WORKER_SETTING_REQUIRED:" + name)
-    if not staging_fly and not (settings.get("CF_BROWSER_API_TOKEN") or settings.get("CF_API_TOKEN")):
-        raise ValueError("WORKER_BROWSER_TOKEN_REQUIRED")
     writer_url = variables.get("BACKGROUND_VECTORIZE_WORKER_URL") or secrets.get("BACKGROUND_VECTORIZE_WORKER_URL")
     writer_secret = secrets.get("BACKGROUND_VECTORIZE_SHARED_SECRET")
     if writer_url or writer_secret:
@@ -121,8 +116,7 @@ def prepare_worker_runtime(environment, secrets, variables):
         settings.update(VECTORIZE_WORKER_URL=writer_url, VECTORIZE_SHARED_SECRET=writer_secret)
     settings.update(NODE_ENV="production", ZYX_ENVIRONMENT=environment, ZYX_MCP_ENVIRONMENT=environment,
                     NEXT_PUBLIC_APP_URL=target["origin"], BETTER_AUTH_URL=target["origin"],
-                    COMPUTE_SERVICE_URL=f"https://{target['branch']}-zyxcompute.compute.c-3.ap-southeast-1.aws.neon.tech",
-                    AUTHORING_VERIFICATION_BROWSER_PROVIDER="cloudflare")
+                    COMPUTE_SERVICE_URL=f"https://{target['branch']}-zyxcompute.compute.c-3.ap-southeast-1.aws.neon.tech")
     if environment == "staging":
         for key in EXPO_IOS_APNS_KEYS:
             value = secrets.get(key) if key.endswith("_PRIVATE_KEY") else variables.get(key) or secrets.get(key)
@@ -130,34 +124,16 @@ def prepare_worker_runtime(environment, secrets, variables):
                 if not isinstance(value, str):
                     raise ValueError("STAGING_EXPO_IOS_APNS_VALUE_INVALID")
                 settings[key] = value
-        fly_url = settings.get("FLY_BROWSER_URL")
-        if fly_url not in (STAGING_FLY_ORIGIN, STAGING_FLY_ORIGIN + "/"):
-            raise ValueError("WORKER_FLY_BROWSER_URL_REQUIRED")
-        fly_secret = secrets.get("FLY_BROWSER_SECRET")
-        if not isinstance(fly_secret, str) or not fly_secret.strip() or fly_secret == "[SENSITIVE]":
-            raise ValueError("WORKER_FLY_BROWSER_SECRET_REQUIRED")
-        for key in LEGACY_BROWSER_SECRETS | {"AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION"}:
-            settings.pop(key, None)
-        settings.update(FLY_BROWSER_URL=STAGING_FLY_ORIGIN, DIKTAT_RENDERER_URL=STAGING_FLY_ORIGIN,
-                        FLY_BROWSER_SECRET=fly_secret)
-        settings.update(browser_settings)
-    else:
-        prod_provider = variables.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER") or secrets.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER")
-        if prod_provider == "fly":
-            fly_url = variables.get("FLY_BROWSER_URL") or secrets.get("FLY_BROWSER_URL")
-            parsed_fly = urlparse(fly_url) if isinstance(fly_url, str) else None
-            if (not parsed_fly or parsed_fly.scheme != "https" or not parsed_fly.hostname
-                    or parsed_fly.username or parsed_fly.password or parsed_fly.query or parsed_fly.fragment):
-                raise ValueError("WORKER_FLY_BROWSER_URL_REQUIRED")
-            fly_secret = secrets.get("FLY_BROWSER_SECRET")
-            if not isinstance(fly_secret, str) or not fly_secret.strip() or fly_secret == "[SENSITIVE]":
-                raise ValueError("WORKER_FLY_BROWSER_SECRET_REQUIRED")
-            settings["AUTHORING_VERIFICATION_BROWSER_PROVIDER"] = "fly"
-            settings["FLY_BROWSER_URL"] = fly_url.strip()
-            settings["FLY_BROWSER_SECRET"] = fly_secret
-            fly_version = variables.get("AUTHORING_VERIFICATION_FLY_BROWSER_VERSION") or secrets.get("AUTHORING_VERIFICATION_FLY_BROWSER_VERSION")
-            if fly_version:
-                settings["AUTHORING_VERIFICATION_FLY_BROWSER_VERSION"] = fly_version
+    fly_origin = target["renderer"]
+    if settings.get("FLY_BROWSER_URL") not in (fly_origin, fly_origin + "/"):
+        raise ValueError("WORKER_FLY_BROWSER_URL_REQUIRED")
+    fly_secret = secrets.get("FLY_BROWSER_SECRET")
+    if not isinstance(fly_secret, str) or not fly_secret.strip() or fly_secret == "[SENSITIVE]":
+        raise ValueError("WORKER_FLY_BROWSER_SECRET_REQUIRED")
+    for key in LEGACY_BROWSER_SECRETS | BROWSER_IDENTITY_KEYS:
+        settings.pop(key, None)
+    settings.update(browser_settings, FLY_BROWSER_URL=fly_origin, DIKTAT_RENDERER_URL=fly_origin,
+                    FLY_BROWSER_SECRET=fly_secret, QUEUE_PROVIDER="cloud-tasks")
     if settings.keys() & CI_KEYS:
         raise ValueError("WORKER_CI_CREDENTIAL_LEAK")
     return settings
@@ -177,11 +153,27 @@ def main():
             # Maintenance and acceptance workflows still use the JSON input.
             secrets = json.loads(os.environ["GITHUB_RUNTIME_SECRETS"])
         variables = json.loads(os.environ["GITHUB_RUNTIME_VARS"])
-        settings = prepare_worker_runtime(os.environ.get("GITHUB_ENVIRONMENT_NAME"), secrets, variables)
+        environment = os.environ.get("GITHUB_ENVIRONMENT_NAME")
+        if environment == "production" and os.environ.get("REUSE_PRODUCTION_WEB_RUNTIME") == "1":
+            from prepare_cloud_run_production import current_runtime
+            from deploy_cloud_run_staging import read_secret
+
+            if os.environ.get("GITHUB_REF") != "refs/heads/main":
+                raise ValueError("WORKER_PRODUCTION_BRANCH_REQUIRED")
+            _, current, refs = current_runtime()
+            variables["QUEUE_PROVIDER"] = current.get("QUEUE_PROVIDER", {}).get("value", "inngest")
+            for name in ("DATABASE_URL", "COMPUTE_SERVICE_SECRET", "BETTER_AUTH_SECRET"):
+                if name not in refs:
+                    raise ValueError("WORKER_PRODUCTION_WEB_SECRET_REQUIRED:" + name)
+                secrets[name] = read_secret(refs[name])
+        settings = prepare_worker_runtime(environment, secrets, variables)
         path = args.output
         path.parent.mkdir(parents=True, exist_ok=True)
         with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as output:
             json.dump({"environment": settings, "sourceRevision": os.environ.get("GITHUB_SHA")}, output)
+        if os.environ.get("GITHUB_OUTPUT"):
+            with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+                output.write(f"queue_provider={settings.get('QUEUE_PROVIDER', 'inngest')}\n")
         print("Verified worker settings prepared; values were not printed.")
     except (KeyError, ValueError) as error:
         message = str(error) if isinstance(error, ValueError) and str(error).startswith("WORKER_") else "WORKER_SETTINGS_INVALID"
