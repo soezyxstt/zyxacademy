@@ -40,7 +40,7 @@ DB index validation (schema-derived only).
 | 016 | README, env templates, docs registry truth (DOC-01/DX-05/DOC-02) | P3 | S | — | DONE |
 | 017 | Live callback lease-loss handling (CORR-04) | P1 | M | — | DONE |
 | 018 | Ornament canvas pause + Bun install cache (FE-09/FE-10) | P3 | S | — | DONE |
-| 019 | Backlog dispositions for remaining items | P3 | S | — | IN PROGRESS |
+| 019 | Backlog dispositions for remaining items | P3 | S | — | DONE |
 | 020 | Orphaned queue test + pricing route test (TEST-08) | P2 | S | — | DONE |
 | 021 | Quiz attachment proxy authorization IDOR (finder P1) | P1 | M | — | DONE |
 | 022 | Upload sniffing, bounded multipart extension, serving headers, batch presign | P1 | M | 021 | DONE |
@@ -150,3 +150,5 @@ Direction (grounded options, not ranked findings):
 - Remove single-file deps (`@t3-oss/env-nextjs`, `clsx`, `tailwind-merge`, `culori`, `eventsource-parser`, dual firebase client/admin): rejected — intentional boundaries (env singleton, client/server split), removal saves nothing.
 - Delete retired `drizzle/` Turso snapshot history: rejected for now — AGENTS.md explicitly preserves it as rollback units; needs a separate retention decision (DX-08).
 - Flag settled invariants (Neon storage modes, Vectorize canonical retrieval, Cloud Tasks + retained Inngest compat names, unified sidebars, V3 read-compat): not findings — re-auditing them wastes cycles.
+| 043 | Web essay textarea maxLength (follow-up from 026) | P3 | S | 026 | DONE |
+| 044 | DO callback redelivery alarm (follow-up from 017) | P2 | M | 017 | BLOCKED (deferred: needs DO alarm design review; residual window narrow and now visibly fails) |
