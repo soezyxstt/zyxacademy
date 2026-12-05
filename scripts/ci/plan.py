@@ -29,6 +29,7 @@ AUTHORING_TESTS = {
     'tests/contracts/authoring-mcp.test.ts',
     'tests/contracts/authoring-mcp-playbook.test.ts',
     'tests/contracts/question-authoring.test.ts',
+    'tests/integration/authoring-oauth-consent.ts',
 }
 # Imports, exports, require(), and file-reading contracts all contain literals.
 # Only existing repository paths are followed. Comments may add work, not hide it.
@@ -237,7 +238,10 @@ def plan(changed, head, base=None, force=False):
     postgres_migration_changed = any(p.startswith('drizzle-postgres/') for p in changed)
     # Select all Bun tests whose literal dependency closure is affected. Removed
     # files are considered through the base closure; only surviving tests run.
-    for test in sorted(head.under('tests/')):
+    # Lib-colocated tests are enumerated like tests/ so their closure selects
+    # them when a lib dependency changes; check.py runs them outside the
+    # contracts shard (bun test sets NODE_ENV=test, so no credential loads).
+    for test in sorted(head.under('tests/', 'lib/')):
         if not re.search(r'\.test\.[cm]?[jt]sx?$', test) or test in SCHEDULE_TESTS | AUTHORING_TESTS:
             continue
         if '@playwright/test' in head.read(test):
@@ -272,6 +276,7 @@ def plan(changed, head, base=None, force=False):
         compiler_tests |= AUTHORING_TESTS
     if broad or 'tsconfig.test.json' in changed:
         compiler_tests = {p for p in head.under('tests/') if PurePosixPath(p).suffix in CODE}
+        compiler_tests |= {p for p in head.under('lib/') if re.search(r'\.test\.[cm]?[jt]sx?$', p)}
     result['compiler_tests'] = sorted(compiler_tests & head.files)
     result['lint_all'] = broad or '.oxlintrc.json' in changed
     result['lint_files'] = sorted(p for p in changed & head.files if PurePosixPath(p).suffix in CODE
