@@ -37,15 +37,21 @@ const job: GenerationJob = {
   targetCount: 1, generatedCount: 1, tokenUsage: 328, errorMessage: null, createdAt: timestamp, updatedAt: timestamp,
 };
 
-const distractors: Distractors = [{
-  id: activeQuestion.id, prompt: activeQuestion.prompt, course: course.title, total: 20,
-  options: [
-    { text: "3 J", percentage: 10, isCorrect: false, misconception: "Menggunakan perpindahan sebagai nilai usaha." },
-    { text: "13 J", percentage: 15, isCorrect: false, misconception: "Menjumlahkan gaya dan perpindahan." },
-    { text: "30 J", percentage: 70, isCorrect: true, misconception: null },
-    { text: "300 J", percentage: 5, isCorrect: false, misconception: null },
-  ],
-}];
+const distractors: Distractors = {
+  questions: [{
+    id: activeQuestion.id, prompt: activeQuestion.prompt, course: course.title, total: 20,
+    options: [
+      { text: "3 J", percentage: 10, isCorrect: false, misconception: "Menggunakan perpindahan sebagai nilai usaha." },
+      { text: "13 J", percentage: 15, isCorrect: false, misconception: "Menjumlahkan gaya dan perpindahan." },
+      { text: "30 J", percentage: 70, isCorrect: true, misconception: null },
+      { text: "300 J", percentage: 5, isCorrect: false, misconception: null },
+    ],
+  }],
+  total: 1,
+  page: 1,
+  pageSize: 30,
+  totalPages: 1,
+};
 
 type Mode = "populated" | "empty" | "denied" | "recovery";
 type FixtureCase = { id: string; component: "EvaluationScreen"; route: string; theme: "light" | "dark"; mode: Mode };
@@ -99,7 +105,17 @@ export function createEvaluationFixtureRequest(mode: Mode = "populated"): Evalua
         return answer(destination);
       }
       if (match.route.id === "ast-inspector") return answer({ authorized: true });
-      if (match.route.id === "distractors") return answer(mode === "empty" ? [] : distractors);
+      if (match.route.id === "distractors") {
+        const all = mode === "empty" ? [] : distractors.questions;
+        const requested = Number(match.search.get("page") ?? 1);
+        const page = Number.isSafeInteger(requested) && requested >= 1 ? requested : 1;
+        const totalPages = Math.max(1, Math.ceil(all.length / distractors.pageSize));
+        const clamped = Math.min(page, totalPages);
+        return answer({
+          questions: all.slice((clamped - 1) * distractors.pageSize, clamped * distractors.pageSize),
+          total: all.length, page: clamped, pageSize: distractors.pageSize, totalPages,
+        } satisfies Distractors);
+      }
       if (match.route.id === "jobs") {
         return answer({
           jobs, courses: [course], chapters: [chapter], knowledgeObjects: [ko], courseMap: { [course.id]: course.title },
