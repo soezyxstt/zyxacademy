@@ -12,6 +12,7 @@ import { visualSpecSchema } from "@/lib/materials/visual-contract";
 import {
   applyTextReplace,
   assertExpectedRevision,
+  assertStatusTransitionScope,
   computeRevisionToken,
   DirectAuthoringError,
   generateDirectId,
@@ -111,7 +112,7 @@ export function encodeBlockContent(decoded: DecodedBlockPayload): string {
 
   if (!hasPayload) return base;
 
-  const payloadVersion = decoded.payloadVersion ?? (decoded.parts ? "4" : "3");
+  const payloadVersion = decoded.parts !== undefined ? "4" : "3";
   const payload: Record<string, unknown> = {};
   if (decoded.workedExamplePayload !== undefined) payload.workedExamplePayload = decoded.workedExamplePayload;
   if (decoded.formativeCheckPayload !== undefined) payload.formativeCheckPayload = decoded.formativeCheckPayload;
@@ -577,11 +578,23 @@ export async function upsertDirectArticleSection(
         .set({ generationHash: nextHash, curatorId: input.actorId })
         .where(eq(artikel.id, articleRow.id))
         .returning();
+      await recordDirectAudit(tx, {
+        actorId: input.actorId,
+        entityType: "article_section",
+        entityId: existing.id,
+        action: "direct_delete",
+        courseId: articleRow.mataKuliahId,
+        beforeSnapshot: { title: existing.title, orderIndex: existing.orderIndex },
+        afterSnapshot: null,
+      });
       return { removed: true, sectionId: existing.id, articleRevision: articleRevision(updatedArticle) };
     }
 
     let sectionRecord: typeof bagianArtikel.$inferSelect;
     if (existing) {
+      if (existing.artikelId !== articleRow.id) {
+        throw new DirectAuthoringError("SECTION_NOT_FOUND", "Article section does not belong to the specified article.");
+      }
       const currentPed = decodeSectionPedagogy(existing.learningObjective);
       const nextObj = encodeSectionPedagogy(
         input.learningObjective ?? currentPed.cleanObjective,
@@ -749,6 +762,23 @@ export async function patchDirectArticleBlock(
       };
     }
 
+    if (input.sectionId !== undefined && input.sectionId !== null) {
+      const [targetSection] = await tx
+        .select({ id: bagianArtikel.id })
+        .from(bagianArtikel)
+        .where(
+          and(
+            eq(bagianArtikel.id, input.sectionId),
+            eq(bagianArtikel.artikelId, articleRow.id),
+            eq(bagianArtikel.version, articleRow.version),
+          ),
+        )
+        .limit(1);
+      if (!targetSection) {
+        throw new DirectAuthoringError("SECTION_NOT_FOUND", `Section '${input.sectionId}' does not belong to article '${articleRow.id}'.`);
+      }
+    }
+
     const blockStatus = articleRow.status === "published" ? ("published" as const) : ("draft" as const);
 
     if (existing) {
@@ -795,23 +825,20 @@ export async function patchDirectArticleBlock(
         }
         nextParts = parsed.data;
       } else if (input.replaceText) {
-        // Apply replaceText to cleanContent; if cleanContent doesn't contain it and block has markdown parts, try finding unique match in parts!
-        if (nextCleanContent.includes(input.replaceText.find)) {
-          nextCleanContent = applyTextReplace(nextCleanContent, input.replaceText);
-        } else if (nextParts && nextParts.length > 0) {
-          const matchingIndices = nextParts
-            .map((p, idx) => (p.kind === "markdown" && p.markdown.includes(input.replaceText!.find) ? idx : -1))
-            .filter((idx) => idx >= 0);
-          if (matchingIndices.length === 0) {
-            throw new DirectAuthoringError("TEXT_TARGET_NOT_FOUND", "Target text was not found in block content or parts.");
-          }
+        // For V4/V5 blocks with structured parts, target parts first (what students read), then fall back to cleanContent.
+        const matchingIndices = nextParts && nextParts.length > 0
+          ? nextParts
+              .map((p, idx) => (p.kind === "markdown" && p.markdown.includes(input.replaceText!.find) ? idx : -1))
+              .filter((idx) => idx >= 0)
+          : [];
+        if (matchingIndices.length > 0) {
           if (matchingIndices.length > 1 && !input.replaceText.replaceAll) {
             throw new DirectAuthoringError(
               "TEXT_TARGET_AMBIGUOUS",
               `Target text matched in ${matchingIndices.length} parts. Specify partId or provide more surrounding context.`,
             );
           }
-          const nextPartsCopy = [...nextParts];
+          const nextPartsCopy = [...nextParts!];
           for (const idx of matchingIndices) {
             const p = nextPartsCopy[idx];
             if (p.kind === "markdown") {
@@ -823,8 +850,10 @@ export async function patchDirectArticleBlock(
             throw new DirectAuthoringError("ARTICLE_PARTS_INVALID", parsed.error.issues[0]?.message ?? "Invalid article parts.");
           }
           nextParts = parsed.data;
-        } else {
+        } else if (nextCleanContent.includes(input.replaceText.find)) {
           nextCleanContent = applyTextReplace(nextCleanContent, input.replaceText);
+        } else {
+          throw new DirectAuthoringError("TEXT_TARGET_NOT_FOUND", "Target text was not found in block parts or content.");
         }
       } else if (input.content !== undefined) {
         nextCleanContent = input.content;
@@ -982,6 +1011,8 @@ export async function setDirectArticleStatus(
   db: DirectDb = defaultDb,
   input: {
     actorId: string;
+    canPublish?: boolean;
+    canWithdraw?: boolean;
     id: string;
     expectedRevision?: string;
     status: "draft" | "published" | "withdrawn";
@@ -994,6 +1025,12 @@ export async function setDirectArticleStatus(
       throw new DirectAuthoringError("ARTICLE_NOT_FOUND", `Article '${input.id}' was not found.`);
     }
     assertExpectedRevision(articleRevision(existing), input.expectedRevision);
+    assertStatusTransitionScope({
+      currentStatus: existing.status,
+      targetStatus: input.status,
+      canPublish: input.canPublish ?? true,
+      canWithdraw: input.canWithdraw ?? true,
+    });
 
     const now = new Date();
     const [updated] = await tx

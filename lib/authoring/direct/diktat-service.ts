@@ -4,6 +4,7 @@ import { diktatIde, diktatMateri } from "@/db/schema";
 import {
   applyTextReplace,
   assertExpectedRevision,
+  assertStatusTransitionScope,
   computeRevisionToken,
   DirectAuthoringError,
   generateDirectId,
@@ -295,7 +296,7 @@ export async function patchDirectDiktat(
     actorId: input.actorId,
     canPublish: input.canPublish,
     id: input.id,
-    expectedRevision: input.expectedRevision,
+    expectedRevision: input.expectedRevision ?? existing.revision,
     title: input.title,
     contentMarkdown: nextMarkdown,
     translations: input.translations,
@@ -309,6 +310,8 @@ export async function setDirectDiktatStatus(
   db: DirectDb = defaultDb,
   input: {
     actorId: string;
+    canPublish?: boolean;
+    canWithdraw?: boolean;
     id: string;
     expectedRevision?: string;
     status: "draft" | "published" | "withdrawn";
@@ -321,6 +324,12 @@ export async function setDirectDiktatStatus(
       throw new DirectAuthoringError("DIKTAT_NOT_FOUND", `Diktat '${input.id}' was not found.`);
     }
     assertExpectedRevision(diktatRevision(existing), input.expectedRevision);
+    assertStatusTransitionScope({
+      currentStatus: existing.status,
+      targetStatus: input.status,
+      canPublish: input.canPublish ?? true,
+      canWithdraw: input.canWithdraw ?? true,
+    });
     const now = new Date();
     const [updated] = await tx
       .update(diktatMateri)

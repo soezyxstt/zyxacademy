@@ -7,6 +7,7 @@ import {
 import {
   applyTextReplace,
   assertExpectedRevision,
+  assertStatusTransitionScope,
   computeRevisionToken,
   decodeArticleVisuals,
   decodeBlockContent,
@@ -66,6 +67,14 @@ describe("Direct entity authoring contracts", () => {
       expect((error as DirectAuthoringError).code).toBe("TEXT_TARGET_AMBIGUOUS");
     }
     expect(applyTextReplace(dup, { find: "foo", replace: "baz", replaceAll: true })).toBe("baz bar baz");
+
+    // Preserve LaTeX dollar patterns ($$, $', $&) literally
+    const mathSrc = "Rumus lama: $f(x) = x^2$.";
+    const mathEdited = applyTextReplace(mathSrc, {
+      find: "$f(x) = x^2$",
+      replace: "$$f'(x) = 2x$$ dan $&$",
+    });
+    expect(mathEdited).toBe("Rumus lama: $$f'(x) = 2x$$ dan $&$.");
   });
 
   test("article reader markers round-trip cleanly without losing structured payloads", () => {
@@ -93,6 +102,15 @@ describe("Direct entity authoring contracts", () => {
     expect(decodedBlk.cleanContent).toBe("Ringkasan blok");
     expect(decodedBlk.visualIds).toEqual(["vis-1"]);
     expect(decodedBlk.parts).toEqual(parts);
+
+    // Removing parts downgrades payload marker to V3 so reader does not throw ARTICLE_V4_PAYLOAD_INVALID
+    const downgraded = encodeBlockContent({
+      payloadVersion: "4",
+      cleanContent: "Hanya teks dan visual",
+      visualIds: ["vis-1"],
+      parts: undefined,
+    });
+    expect(downgraded).toContain("<!--__ZYX_V3_BLOCK_PAYLOAD__:");
   });
 
   test("optimistic locking detects stale revisions", () => {
@@ -115,6 +133,21 @@ describe("Direct entity authoring contracts", () => {
 
     try {
       resolvePublishTarget({ isNew: false, currentStatus: "published", canPublish: false });
+      expect.unreachable();
+    } catch (error) {
+      expect((error as DirectAuthoringError).code).toBe("AUTHORING_MCP_SCOPE_REQUIRED:authoring:publish");
+    }
+
+    // Stage-only caller cannot unpublish live content either
+    try {
+      resolvePublishTarget({ isNew: false, currentStatus: "published", publish: false, canPublish: false });
+      expect.unreachable();
+    } catch (error) {
+      expect((error as DirectAuthoringError).code).toBe("AUTHORING_MCP_SCOPE_REQUIRED:authoring:publish");
+    }
+
+    try {
+      assertStatusTransitionScope({ currentStatus: "published", targetStatus: "draft", canPublish: false, canWithdraw: false });
       expect.unreachable();
     } catch (error) {
       expect((error as DirectAuthoringError).code).toBe("AUTHORING_MCP_SCOPE_REQUIRED:authoring:publish");

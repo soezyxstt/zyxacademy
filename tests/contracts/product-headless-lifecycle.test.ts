@@ -78,13 +78,13 @@ test("scoped learning reviews and publication bind V2 and V3 to the exact staged
     const staleLink = fixture(3, "Stale Idea link", false, `-stale-${position}`, undefined, "chapter", position);
     const objectCount = objects.size;
     const wrongProductId = position === "first" ? "set-3" : "card-3";
-    for (const name of ["authoring.validate_product_bundle", "authoring.submit_product_bundle"]) {
-      const result = await invoke(name, { runToken, bootstrapToken, filename: "stale.zip", bundleBase64: Buffer.from(staleLink.bytes).toString("base64") });
-      expect(result.structuredContent.valid).toBe(false);
-      const issue = result.structuredContent.issues.find((item: any) => item.code === "PRODUCT_BUNDLE_IDEA_VERSION_MISMATCH");
-      expect(issue).toBeDefined();
-      expect(issue.target.targetId).toContain(wrongProductId);
-    }
+    const result = await invoke("authoring.validate_product_bundle", { runToken, bootstrapToken, filename: "stale.zip", bundleBase64: Buffer.from(staleLink.bytes).toString("base64") });
+    expect(result.structuredContent.valid).toBe(false);
+    const issue = result.structuredContent.issues.find((item: any) => item.code === "PRODUCT_BUNDLE_IDEA_VERSION_MISMATCH");
+    expect(issue).toBeDefined();
+    expect(issue.target.targetId).toContain(wrongProductId);
+    const disabledSubmit = await invoke("authoring.submit_product_bundle", { runToken, bootstrapToken, filename: "stale.zip", bundleBase64: Buffer.from(staleLink.bytes).toString("base64") });
+    expect(disabledSubmit.structuredContent.error).toBe("BUNDLE_AUTHORING_DISABLED");
     expect(await testDb.select().from(schema.imporBundle).where(eq(schema.imporBundle.bundleId, staleLink.data.manifest.bundleId))).toHaveLength(0);
     expect(objects.size).toBe(objectCount);
   }

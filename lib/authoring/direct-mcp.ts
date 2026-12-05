@@ -17,6 +17,7 @@ import {
   listDirectFlashcardSets,
   listDirectIdeas,
   listDirectSolutions,
+  mapDirectDbError,
   migrateBundleDraftToDirect,
   patchDirectArticleBlock,
   patchDirectDiktat,
@@ -56,14 +57,21 @@ function formatDirectResult(data: unknown, isError = false): CallToolResult {
   };
 }
 
+const SCOPE_ERROR_PREFIX = "AUTHORING_MCP_SCOPE_REQUIRED:";
+
+function extractRequiredScope(value: string, fallback: string): string {
+  const extracted = value.slice(SCOPE_ERROR_PREFIX.length).trim();
+  return extracted || fallback;
+}
+
 async function runDirectTool(fn: () => Promise<unknown>): Promise<CallToolResult> {
   try {
     const result = await fn();
     return formatDirectResult({ ok: true, ...(typeof result === "object" && result !== null ? result : { data: result }) });
   } catch (error) {
     if (error instanceof DirectAuthoringError) {
-      if (error.code.startsWith("AUTHORING_MCP_SCOPE_REQUIRED:")) {
-        const scope = error.code.split(":")[1] ?? "authoring:publish";
+      if (error.code.startsWith(SCOPE_ERROR_PREFIX)) {
+        const scope = extractRequiredScope(error.code, "authoring:publish");
         return {
           content: [{ type: "text", text: JSON.stringify({ ok: false, error: error.code, message: error.message }) }],
           _meta: { "mcp/www_authenticate": [insufficientScopeChallenge(scope)] },
@@ -80,16 +88,20 @@ async function runDirectTool(fn: () => Promise<unknown>): Promise<CallToolResult
         true,
       );
     }
+    const mappedDb = mapDirectDbError(error);
+    if (mappedDb) {
+      return formatDirectResult({ ok: false, error: mappedDb.code, message: mappedDb.message }, true);
+    }
     const message = error instanceof Error ? error.message : String(error);
-    if (message.startsWith("AUTHORING_MCP_SCOPE_REQUIRED:")) {
-      const scope = message.split(":")[1] ?? "authoring:read";
+    if (message.startsWith(SCOPE_ERROR_PREFIX)) {
+      const scope = extractRequiredScope(message, "authoring:read");
       return {
         content: [{ type: "text", text: JSON.stringify({ ok: false, error: message }) }],
         _meta: { "mcp/www_authenticate": [insufficientScopeChallenge(scope)] },
         isError: true,
       };
     }
-    return formatDirectResult({ ok: false, error: "DIRECT_AUTHORING_ERROR", message }, true);
+    return formatDirectResult({ ok: false, error: "DIRECT_AUTHORING_ERROR", message: "The direct authoring operation failed." }, true);
   }
 }
 
@@ -120,6 +132,7 @@ export function registerDirectAuthoringTools(
   db: DirectDb = defaultDb,
 ): void {
   const canPublish = principal.scopes.includes("authoring:publish");
+  const canWithdraw = principal.scopes.includes("authoring:withdraw");
   const reg = server as unknown as {
     registerTool: (
       name: string,
@@ -222,7 +235,7 @@ export function registerDirectAuthoringTools(
     },
     async (input) =>
       runDirectTool(async () => {
-        requireMcpScope(principal, "authoring:stage");
+        requireMcpScope(principal, "authoring:publish");
         return upsertDirectLearningSection(db, { ...input, actorId: principal.actorId });
       }),
   );
@@ -266,7 +279,7 @@ export function registerDirectAuthoringTools(
         if (input.status === "published") requireMcpScope(principal, "authoring:publish");
         else if (input.status === "withdrawn") requireMcpScope(principal, "authoring:withdraw");
         else requireMcpScope(principal, "authoring:stage");
-        return setDirectIdeaStatus(db, { ...input, actorId: principal.actorId });
+        return setDirectIdeaStatus(db, { ...input, actorId: principal.actorId, canPublish, canWithdraw });
       }),
   );
 
@@ -437,7 +450,7 @@ export function registerDirectAuthoringTools(
         if (input.status === "published") requireMcpScope(principal, "authoring:publish");
         else if (input.status === "withdrawn") requireMcpScope(principal, "authoring:withdraw");
         else requireMcpScope(principal, "authoring:stage");
-        return setDirectArticleStatus(db, { ...input, actorId: principal.actorId });
+        return setDirectArticleStatus(db, { ...input, actorId: principal.actorId, canPublish, canWithdraw });
       }),
   );
 
@@ -548,7 +561,7 @@ export function registerDirectAuthoringTools(
         if (input.status === "published") requireMcpScope(principal, "authoring:publish");
         else if (input.status === "withdrawn") requireMcpScope(principal, "authoring:withdraw");
         else requireMcpScope(principal, "authoring:stage");
-        return setDirectDiktatStatus(db, { ...input, actorId: principal.actorId });
+        return setDirectDiktatStatus(db, { ...input, actorId: principal.actorId, canPublish, canWithdraw });
       }),
   );
 
@@ -661,7 +674,7 @@ export function registerDirectAuthoringTools(
         if (input.status === "published") requireMcpScope(principal, "authoring:publish");
         else if (input.status === "retired") requireMcpScope(principal, "authoring:withdraw");
         else requireMcpScope(principal, "authoring:stage");
-        return setDirectFlashcardStatus(db, { ...input, actorId: principal.actorId });
+        return setDirectFlashcardStatus(db, { ...input, actorId: principal.actorId, canPublish, canWithdraw });
       }),
   );
 
@@ -776,7 +789,7 @@ export function registerDirectAuthoringTools(
         if (input.status === "published") requireMcpScope(principal, "authoring:publish");
         else if (input.status === "withdrawn") requireMcpScope(principal, "authoring:withdraw");
         else requireMcpScope(principal, "authoring:stage");
-        return setDirectSolutionStatus(db, { ...input, actorId: principal.actorId });
+        return setDirectSolutionStatus(db, { ...input, actorId: principal.actorId, canPublish, canWithdraw });
       }),
   );
 
@@ -813,6 +826,7 @@ export function registerDirectAuthoringTools(
     async ({ importId }) =>
       runDirectTool(async () => {
         requireMcpScope(principal, "authoring:stage");
+        requireMcpScope(principal, "authoring:withdraw");
         return migrateBundleDraftToDirect(db, { actorId: principal.actorId, importId });
       }),
   );

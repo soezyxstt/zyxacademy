@@ -4,6 +4,7 @@ import { flashcard, flashcardIde, setFlashcard } from "@/db/schema";
 import {
   applyTextReplace,
   assertExpectedRevision,
+  assertStatusTransitionScope,
   computeRevisionToken,
   DirectAuthoringError,
   generateDirectId,
@@ -400,6 +401,8 @@ export async function setDirectFlashcardStatus(
   db: DirectDb = defaultDb,
   input: {
     actorId: string;
+    canPublish?: boolean;
+    canWithdraw?: boolean;
     targetType: "set" | "card";
     id: string;
     expectedRevision?: string;
@@ -415,6 +418,12 @@ export async function setDirectFlashcardStatus(
         throw new DirectAuthoringError("FLASHCARD_SET_NOT_FOUND", `Flashcard set '${input.id}' was not found.`);
       }
       assertExpectedRevision(setRevision(existing), input.expectedRevision);
+      assertStatusTransitionScope({
+        currentStatus: existing.status,
+        targetStatus: input.status,
+        canPublish: input.canPublish ?? true,
+        canWithdraw: input.canWithdraw ?? true,
+      });
       const [updated] = await tx
         .update(setFlashcard)
         .set({
@@ -449,11 +458,27 @@ export async function setDirectFlashcardStatus(
       throw new DirectAuthoringError("FLASHCARD_NOT_FOUND", `Flashcard '${input.id}' was not found.`);
     }
     assertExpectedRevision(cardRevision(existing), input.expectedRevision);
+    assertStatusTransitionScope({
+      currentStatus: existing.status,
+      targetStatus: input.status,
+      canPublish: input.canPublish ?? true,
+      canWithdraw: input.canWithdraw ?? true,
+    });
     const [updated] = await tx
       .update(flashcard)
       .set({ status: input.status })
       .where(eq(flashcard.id, existing.id))
       .returning();
+
+    await recordDirectAudit(tx, {
+      actorId: input.actorId,
+      entityType: "flashcard",
+      entityId: updated.id,
+      action: `direct_status_${input.status}`,
+      beforeSnapshot: { status: existing.status },
+      afterSnapshot: { status: updated.status },
+      reason: input.reason ?? null,
+    });
 
     return { targetType: "card" as const, id: updated.id, status: updated.status, revision: cardRevision(updated) };
   });

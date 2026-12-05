@@ -1,4 +1,4 @@
-import { and, asc, eq, ilike, or } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, ne, or } from "drizzle-orm";
 import { db as defaultDb } from "@/lib/db";
 import { solutionCollections } from "@/db/schema";
 import {
@@ -8,6 +8,7 @@ import {
 import {
   applyTextReplace,
   assertExpectedRevision,
+  assertStatusTransitionScope,
   computeRevisionToken,
   DirectAuthoringError,
   generateDirectId,
@@ -102,6 +103,7 @@ export async function getDirectSolution(
     .select()
     .from(solutionCollections)
     .where(or(eq(solutionCollections.id, input.id), eq(solutionCollections.productId, input.id)))
+    .orderBy(desc(solutionCollections.version))
     .limit(1);
   if (!row) {
     throw new DirectAuthoringError("SOLUTION_NOT_FOUND", `Solution collection '${input.id}' was not found.`);
@@ -174,6 +176,7 @@ export async function upsertDirectSolution(
         .select()
         .from(solutionCollections)
         .where(or(eq(solutionCollections.id, input.id), eq(solutionCollections.productId, input.id)))
+        .orderBy(desc(solutionCollections.version))
         .limit(1);
       if (!existing) {
         throw new DirectAuthoringError("SOLUTION_NOT_FOUND", `Solution collection '${input.id}' was not found.`);
@@ -186,13 +189,25 @@ export async function upsertDirectSolution(
         canPublish: input.canPublish,
       });
 
+      if (nextStatus === "published" && existing.status !== "published") {
+        await tx
+          .update(solutionCollections)
+          .set({ status: "withdrawn", updatedAt: now })
+          .where(
+            and(
+              eq(solutionCollections.productId, existing.productId),
+              eq(solutionCollections.status, "published"),
+              ne(solutionCollections.id, existing.id),
+            ),
+          );
+      }
+
       const currentContent = parseStoredContent(existing.content);
       const nextTitle = input.title?.trim() ?? existing.title;
       const nextTranslations = input.translations === undefined ? existing.translations : input.translations;
       const nextContentRaw = {
         ...currentContent,
         title: nextTitle,
-        ...(nextTranslations !== null && nextTranslations !== undefined ? { translations: nextTranslations } : {}),
         items: input.items ?? currentContent.items,
       };
       const validated = parseStoredContent(nextContentRaw);
@@ -251,11 +266,13 @@ export async function upsertDirectSolution(
     const rowId = `${productId}-v1`;
     const title = input.title.trim();
     const contentRaw = {
+      schemaVersion: "solution_collection.v1" as const,
+      productType: "solution_collection" as const,
+      release: "released_learning_content" as const,
       id: productId,
       title,
-      courseTitle: course.name,
-      chapterTitle: chapter.title,
-      ...(input.translations ? { translations: input.translations } : {}),
+      course: { id: course.id, title: course.name },
+      chapter: { id: chapter.id, title: chapter.title },
       items: input.items,
     };
     const validated = parseStoredContent(contentRaw);
@@ -339,6 +356,9 @@ export async function patchDirectSolutionItem(
     if (!parsedItem.success) {
       throw new DirectAuthoringError("SOLUTION_ITEM_INVALID", parsedItem.error.issues[0]?.message ?? "Invalid solution item.");
     }
+    if (parsedItem.data.id !== input.itemId) {
+      throw new DirectAuthoringError("SOLUTION_ITEM_ID_MISMATCH", `item.id ('${parsedItem.data.id}') must match itemId ('${input.itemId}').`);
+    }
     if (idx >= 0) {
       items[idx] = parsedItem.data;
     } else {
@@ -356,44 +376,58 @@ export async function patchDirectSolutionItem(
       if (!step) {
         throw new DirectAuthoringError("SOLUTION_STEP_NOT_FOUND", `Step '${input.stepId}' was not found in item '${input.itemId}'.`);
       }
-      if (step.operationMarkdown.includes(input.replaceText.find)) {
-        step.operationMarkdown = applyTextReplace(step.operationMarkdown, input.replaceText);
-      } else if (step.reasonMarkdown.includes(input.replaceText.find)) {
-        step.reasonMarkdown = applyTextReplace(step.reasonMarkdown, input.replaceText);
-      } else if (step.conditionsMarkdown?.includes(input.replaceText.find)) {
-        step.conditionsMarkdown = applyTextReplace(step.conditionsMarkdown, input.replaceText);
-      } else {
+      const stepHits: Array<"operationMarkdown" | "reasonMarkdown" | "conditionsMarkdown"> = [];
+      if (step.operationMarkdown.includes(input.replaceText.find)) stepHits.push("operationMarkdown");
+      if (step.reasonMarkdown.includes(input.replaceText.find)) stepHits.push("reasonMarkdown");
+      if (step.conditionsMarkdown?.includes(input.replaceText.find)) stepHits.push("conditionsMarkdown");
+      if (stepHits.length === 0) {
         throw new DirectAuthoringError("TEXT_TARGET_NOT_FOUND", `Target text was not found in step '${input.stepId}'.`);
       }
-    } else if (input.replaceText) {
-      // Search across title, hintMarkdown, and steps
-      let replaced = false;
-      if (target.title.includes(input.replaceText.find)) {
-        target.title = applyTextReplace(target.title, input.replaceText);
-        replaced = true;
-      } else if (target.hintMarkdown?.includes(input.replaceText.find)) {
-        target.hintMarkdown = applyTextReplace(target.hintMarkdown, input.replaceText);
-        replaced = true;
-      } else {
-        for (const step of target.steps) {
-          if (step.operationMarkdown.includes(input.replaceText.find)) {
-            step.operationMarkdown = applyTextReplace(step.operationMarkdown, input.replaceText);
-            replaced = true;
-            break;
-          }
-          if (step.reasonMarkdown.includes(input.replaceText.find)) {
-            step.reasonMarkdown = applyTextReplace(step.reasonMarkdown, input.replaceText);
-            replaced = true;
-            break;
-          }
+      if (stepHits.length > 1 && !input.replaceText.replaceAll) {
+        throw new DirectAuthoringError("TEXT_TARGET_AMBIGUOUS", `Target text matched multiple fields in step '${input.stepId}'.`);
+      }
+      for (const hit of stepHits) {
+        if (hit === "conditionsMarkdown" && step.conditionsMarkdown !== undefined) {
+          step.conditionsMarkdown = applyTextReplace(step.conditionsMarkdown, input.replaceText);
+        } else if (hit === "operationMarkdown") {
+          step.operationMarkdown = applyTextReplace(step.operationMarkdown, input.replaceText);
+        } else if (hit === "reasonMarkdown") {
+          step.reasonMarkdown = applyTextReplace(step.reasonMarkdown, input.replaceText);
         }
       }
-      if (!replaced) {
+    } else if (input.replaceText) {
+      const find = input.replaceText.find;
+      const matches: Array<() => void> = [];
+      if (target.title.includes(find)) {
+        matches.push(() => { target.title = applyTextReplace(target.title, input.replaceText!); });
+      }
+      if (target.hintMarkdown?.includes(find)) {
+        matches.push(() => { target.hintMarkdown = applyTextReplace(target.hintMarkdown!, input.replaceText!); });
+      }
+      for (const step of target.steps) {
+        if (step.operationMarkdown.includes(find)) {
+          matches.push(() => { step.operationMarkdown = applyTextReplace(step.operationMarkdown, input.replaceText!); });
+        }
+        if (step.reasonMarkdown.includes(find)) {
+          matches.push(() => { step.reasonMarkdown = applyTextReplace(step.reasonMarkdown, input.replaceText!); });
+        }
+        if (step.conditionsMarkdown?.includes(find)) {
+          matches.push(() => { step.conditionsMarkdown = applyTextReplace(step.conditionsMarkdown!, input.replaceText!); });
+        }
+      }
+      if (matches.length === 0) {
         throw new DirectAuthoringError(
           "TEXT_TARGET_NOT_FOUND",
           "Target text was not found in item title, hint, or steps. Pass full item to edit nested parts.",
         );
       }
+      if (matches.length > 1 && !input.replaceText.replaceAll) {
+        throw new DirectAuthoringError(
+          "TEXT_TARGET_AMBIGUOUS",
+          `Target text matched ${matches.length} fields across item '${input.itemId}'. Specify stepId or provide more context.`,
+        );
+      }
+      for (const apply of matches) apply();
     }
     items[idx] = target;
   }
@@ -413,6 +447,8 @@ export async function setDirectSolutionStatus(
   db: DirectDb = defaultDb,
   input: {
     actorId: string;
+    canPublish?: boolean;
+    canWithdraw?: boolean;
     id: string;
     expectedRevision?: string;
     status: "draft" | "published" | "withdrawn";
@@ -424,12 +460,31 @@ export async function setDirectSolutionStatus(
       .select()
       .from(solutionCollections)
       .where(or(eq(solutionCollections.id, input.id), eq(solutionCollections.productId, input.id)))
+      .orderBy(desc(solutionCollections.version))
       .limit(1);
     if (!existing) {
       throw new DirectAuthoringError("SOLUTION_NOT_FOUND", `Solution collection '${input.id}' was not found.`);
     }
     assertExpectedRevision(solutionRevision(existing), input.expectedRevision);
+    assertStatusTransitionScope({
+      currentStatus: existing.status,
+      targetStatus: input.status,
+      canPublish: input.canPublish ?? true,
+      canWithdraw: input.canWithdraw ?? true,
+    });
     const now = new Date();
+    if (input.status === "published" && existing.status !== "published") {
+      await tx
+        .update(solutionCollections)
+        .set({ status: "withdrawn", updatedAt: now })
+        .where(
+          and(
+            eq(solutionCollections.productId, existing.productId),
+            eq(solutionCollections.status, "published"),
+            ne(solutionCollections.id, existing.id),
+          ),
+        );
+    }
     const [updated] = await tx
       .update(solutionCollections)
       .set({

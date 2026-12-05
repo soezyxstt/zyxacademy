@@ -142,8 +142,11 @@ export async function migrateBundleDraftToDirect(
       migratedEntities: [],
     };
   }
-  if (bundleRow.status === "withdrawn") {
-    throw new DirectAuthoringError("BUNDLE_ALREADY_WITHDRAWN", `Bundle import '${bundleRow.id}' is already withdrawn.`);
+  if (!(PENDING_BUNDLE_STATUSES as readonly string[]).includes(bundleRow.status)) {
+    throw new DirectAuthoringError(
+      "BUNDLE_STATUS_NOT_MIGRATABLE",
+      `Bundle import '${bundleRow.id}' has status '${bundleRow.status}' and cannot be migrated.`,
+    );
   }
 
   const provider = input.storageProvider ?? defaultStorage;
@@ -154,189 +157,188 @@ export async function migrateBundleDraftToDirect(
   const bytes = await provider.download(bundleRow.sourceUriOrKey);
   const migratedEntities: Array<{ entityType: string; id: string; titleOrCode: string }> = [];
 
-  if (bundleRow.bundleType === "idea") {
-    const validation = validateIdeaBundleZip(bytes);
-    if (!validation.success) {
-      throw new DirectAuthoringError(
-        "LEGACY_IDEA_BUNDLE_INVALID",
-        validation.issues[0]?.message ?? "Legacy idea bundle failed validation.",
-      );
-    }
-    const validated = validation.data;
-    const courseId = validated.manifest.courseId;
+  await db.transaction(async (tx) => {
+    const txDb = tx as unknown as DirectDb;
 
-    for (const ideaItem of validated.entities.ideas) {
-      const created = await upsertDirectIdea(db, {
-        actorId: input.actorId,
-        canPublish: false,
-        courseId,
-        chapterId: ideaItem.chapterId,
-        code: ideaItem.code,
-        stableKey: `${ideaItem.stableKey}-migrated`,
-        canonicalStatement: ideaItem.canonicalStatement,
-        conciseExplanation: ideaItem.conciseExplanation,
-        translations: ideaItem.translations ?? null,
-        latex: ideaItem.latex ?? null,
-        knowledgeKind: ideaItem.knowledgeKind,
-        instructionalRole: ideaItem.instructionalRole,
-        difficultyMetadata: ideaItem.difficultyMetadata ?? {},
-        sourcePolicy: ideaItem.sourcePolicy,
-        publish: false,
-        reason: `Migrated from idea bundle draft ${bundleRow.id}`,
-      });
-      migratedEntities.push({ entityType: "idea", id: created.id, titleOrCode: created.code });
-    }
-
-    for (const section of validated.entities.learningSections ?? []) {
-      const createdSec = await upsertDirectLearningSection(db, {
-        actorId: input.actorId,
-        courseId,
-        chapterId: section.chapterId,
-        title: section.title,
-        learningObjective: section.learningObjective,
-        orderIndex: section.orderIndex,
-        slug: `${section.slug}-migrated`,
-      });
-      migratedEntities.push({ entityType: "learning_section", id: createdSec.id, titleOrCode: section.title });
-    }
-  } else {
-    const validation = validateProductBundle(bytes);
-    if (!validation.success) {
-      throw new DirectAuthoringError(
-        "LEGACY_PRODUCT_BUNDLE_INVALID",
-        validation.issues[0]?.message ?? "Legacy product bundle failed validation.",
-      );
-    }
-    const validated = validation.data;
-    const courseId = validated.manifest.courseId;
-    const flashcardSetIdMap = new Map<string, string>();
-
-    for (const product of validated.products) {
-      if (product.productType === "article") {
-        const createdArt = await upsertDirectArticle(db, {
-          actorId: input.actorId,
-          canPublish: false,
-          courseId,
-          chapterId: product.chapterId ?? null,
-          title: product.title,
-          contentMarkdown: "contentMarkdown" in product && typeof product.contentMarkdown === "string"
-            ? product.contentMarkdown
-            : `# ${product.title}`,
-          translations: product.translations ?? null,
-          visuals: "visuals" in product && Array.isArray(product.visuals) ? product.visuals : [],
-          publish: false,
-          reason: `Migrated from product bundle draft ${bundleRow.id}`,
-        });
-
-        const sectionIdMap = new Map<string, string>();
-        for (const sec of product.sections ?? []) {
-          const createdSec = await upsertDirectArticleSection(db, {
-            actorId: input.actorId,
-            canPublish: false,
-            articleId: createdArt.id,
-            sectionKey: sec.id,
-            sectionKind: sec.kind,
-            title: sec.title,
-            learningObjective: sec.learningObjective,
-            orderIndex: sec.orderIndex,
-            estimatedReadingMinutes: "estimatedMinutes" in sec && typeof sec.estimatedMinutes === "number" ? sec.estimatedMinutes : 3,
-            slug: sec.slug,
-          });
-          sectionIdMap.set(sec.id, createdSec.sectionId);
-          for (const blk of sec.blocks ?? []) {
-            await patchDirectArticleBlock(db, {
-              actorId: input.actorId,
-              canPublish: false,
-              articleId: createdArt.id,
-              sectionId: createdSec.sectionId,
-              blockKey: blk.id,
-              blockType: blk.blockType,
-              title: blk.title ?? null,
-              orderIndex: blk.orderIndex,
-              content: blk.contentMarkdown,
-              parts: "parts" in blk && Array.isArray(blk.parts) ? blk.parts : undefined,
-              visualIds: "visualIds" in blk && Array.isArray(blk.visualIds) ? blk.visualIds : undefined,
-              reason: `Migrated block from bundle draft ${bundleRow.id}`,
-            });
-          }
-        }
-        migratedEntities.push({ entityType: "article", id: createdArt.id, titleOrCode: createdArt.title });
-      } else if (product.productType === "diktat") {
-        const createdDik = await upsertDirectDiktat(db, {
-          actorId: input.actorId,
-          canPublish: false,
-          courseId,
-          chapterId: product.chapterId ?? null,
-          title: product.title,
-          contentMarkdown: product.contentMarkdown,
-          translations: product.translations ?? null,
-          publish: false,
-          reason: `Migrated from product bundle draft ${bundleRow.id}`,
-        });
-        migratedEntities.push({ entityType: "diktat", id: createdDik.id, titleOrCode: createdDik.title });
-      } else if (product.productType === "flashcard_set") {
-        const createdSet = await upsertDirectFlashcardSet(db, {
-          actorId: input.actorId,
-          canPublish: false,
-          courseId,
-          chapterId: product.chapterId ?? null,
-          title: product.title,
-          translations: product.translations ?? null,
-          publish: false,
-          reason: `Migrated from product bundle draft ${bundleRow.id}`,
-        });
-        flashcardSetIdMap.set(product.id, createdSet.id);
-        migratedEntities.push({ entityType: "flashcard_set", id: createdSet.id, titleOrCode: createdSet.title });
-      } else if (product.productType === "solution_collection") {
-        const createdSol = await upsertDirectSolution(db, {
-          actorId: input.actorId,
-          canPublish: false,
-          courseId,
-          chapterId: product.chapterId,
-          title: product.title,
-          translations: product.translations ?? null,
-          items: product.collection.items,
-          publish: false,
-          reason: `Migrated from product bundle draft ${bundleRow.id}`,
-        });
-        migratedEntities.push({ entityType: "solution_collection", id: createdSol.id, titleOrCode: createdSol.title });
+    if (bundleRow.bundleType === "idea") {
+      const validation = validateIdeaBundleZip(bytes);
+      if (!validation.success) {
+        throw new DirectAuthoringError(
+          "LEGACY_IDEA_BUNDLE_INVALID",
+          validation.issues[0]?.message ?? "Legacy idea bundle failed validation.",
+        );
       }
-    }
+      const validated = validation.data;
+      const courseId = validated.manifest.courseId;
 
-    // Second pass for flashcards so sets exist
-    for (const product of validated.products) {
-      if (product.productType === "flashcard") {
-        let targetSetId = product.setId ? flashcardSetIdMap.get(product.setId) : undefined;
-        if (!targetSetId) {
-          const fallbackSet = await upsertDirectFlashcardSet(db, {
+      for (const ideaItem of validated.entities.ideas) {
+        const created = await upsertDirectIdea(txDb, {
+          actorId: input.actorId,
+          canPublish: false,
+          courseId,
+          chapterId: ideaItem.chapterId,
+          code: ideaItem.code,
+          stableKey: `${ideaItem.stableKey}-migrated`,
+          canonicalStatement: ideaItem.canonicalStatement,
+          conciseExplanation: ideaItem.conciseExplanation,
+          translations: ideaItem.translations ?? null,
+          latex: ideaItem.latex ?? null,
+          knowledgeKind: ideaItem.knowledgeKind,
+          instructionalRole: ideaItem.instructionalRole,
+          difficultyMetadata: ideaItem.difficultyMetadata ?? {},
+          sourcePolicy: ideaItem.sourcePolicy,
+          publish: false,
+          reason: `Migrated from idea bundle draft ${bundleRow.id}`,
+        });
+        migratedEntities.push({ entityType: "idea", id: created.id, titleOrCode: created.code });
+      }
+
+      for (const section of validated.entities.learningSections ?? []) {
+        const createdSec = await upsertDirectLearningSection(txDb, {
+          actorId: input.actorId,
+          courseId,
+          chapterId: section.chapterId,
+          title: section.title,
+          learningObjective: section.learningObjective,
+          orderIndex: section.orderIndex,
+          slug: `${section.slug}-migrated`,
+        });
+        migratedEntities.push({ entityType: "learning_section", id: createdSec.id, titleOrCode: section.title });
+      }
+    } else {
+      const validation = validateProductBundle(bytes);
+      if (!validation.success) {
+        throw new DirectAuthoringError(
+          "LEGACY_PRODUCT_BUNDLE_INVALID",
+          validation.issues[0]?.message ?? "Legacy product bundle failed validation.",
+        );
+      }
+      const validated = validation.data;
+      const courseId = validated.manifest.courseId;
+      const flashcardSetIdMap = new Map<string, string>();
+
+      for (const product of validated.products) {
+        if (product.productType === "article") {
+          const createdArt = await upsertDirectArticle(txDb, {
             actorId: input.actorId,
             canPublish: false,
             courseId,
             chapterId: product.chapterId ?? null,
-            title: "Flashcard",
+            title: product.title,
+            contentMarkdown: "contentMarkdown" in product && typeof product.contentMarkdown === "string"
+              ? product.contentMarkdown
+              : `# ${product.title}`,
+            translations: product.translations ?? null,
+            visuals: "visuals" in product && Array.isArray(product.visuals) ? product.visuals : [],
             publish: false,
-            reason: `Migrated fallback set from product bundle draft ${bundleRow.id}`,
+            reason: `Migrated from product bundle draft ${bundleRow.id}`,
           });
-          targetSetId = fallbackSet.id;
-          if (product.setId) flashcardSetIdMap.set(product.setId, targetSetId);
+
+          for (const sec of product.sections ?? []) {
+            const createdSec = await upsertDirectArticleSection(txDb, {
+              actorId: input.actorId,
+              canPublish: false,
+              articleId: createdArt.id,
+              sectionKey: sec.id,
+              sectionKind: sec.kind,
+              title: sec.title,
+              learningObjective: sec.learningObjective,
+              orderIndex: sec.orderIndex,
+              estimatedReadingMinutes: "estimatedMinutes" in sec && typeof sec.estimatedMinutes === "number" ? sec.estimatedMinutes : 3,
+              slug: sec.slug,
+            });
+            for (const blk of sec.blocks ?? []) {
+              await patchDirectArticleBlock(txDb, {
+                actorId: input.actorId,
+                canPublish: false,
+                articleId: createdArt.id,
+                sectionId: createdSec.sectionId,
+                blockKey: blk.id,
+                blockType: blk.blockType,
+                title: blk.title ?? null,
+                orderIndex: blk.orderIndex,
+                content: blk.contentMarkdown,
+                parts: "parts" in blk && Array.isArray(blk.parts) ? blk.parts : undefined,
+                visualIds: "visualIds" in blk && Array.isArray(blk.visualIds) ? blk.visualIds : undefined,
+                reason: `Migrated block from bundle draft ${bundleRow.id}`,
+              });
+            }
+          }
+          migratedEntities.push({ entityType: "article", id: createdArt.id, titleOrCode: createdArt.title });
+        } else if (product.productType === "diktat") {
+          const createdDik = await upsertDirectDiktat(txDb, {
+            actorId: input.actorId,
+            canPublish: false,
+            courseId,
+            chapterId: product.chapterId ?? null,
+            title: product.title,
+            contentMarkdown: product.contentMarkdown,
+            translations: product.translations ?? null,
+            publish: false,
+            reason: `Migrated from product bundle draft ${bundleRow.id}`,
+          });
+          migratedEntities.push({ entityType: "diktat", id: createdDik.id, titleOrCode: createdDik.title });
+        } else if (product.productType === "flashcard_set") {
+          const createdSet = await upsertDirectFlashcardSet(txDb, {
+            actorId: input.actorId,
+            canPublish: false,
+            courseId,
+            chapterId: product.chapterId ?? null,
+            title: product.title,
+            translations: product.translations ?? null,
+            publish: false,
+            reason: `Migrated from product bundle draft ${bundleRow.id}`,
+          });
+          flashcardSetIdMap.set(product.id, createdSet.id);
+          migratedEntities.push({ entityType: "flashcard_set", id: createdSet.id, titleOrCode: createdSet.title });
+        } else if (product.productType === "solution_collection") {
+          const createdSol = await upsertDirectSolution(txDb, {
+            actorId: input.actorId,
+            canPublish: false,
+            courseId,
+            chapterId: product.chapterId,
+            title: product.title,
+            translations: product.translations ?? null,
+            items: product.collection.items,
+            publish: false,
+            reason: `Migrated from product bundle draft ${bundleRow.id}`,
+          });
+          migratedEntities.push({ entityType: "solution_collection", id: createdSol.id, titleOrCode: createdSol.title });
         }
-        const createdCard = await upsertDirectFlashcard(db, {
-          actorId: input.actorId,
-          canPublish: false,
-          setId: targetSetId,
-          front: product.front,
-          back: product.back,
-          explanation: product.explanation ?? null,
-          translations: product.translations ?? null,
-          publish: false,
-          reason: `Migrated from product bundle draft ${bundleRow.id}`,
-        });
-        migratedEntities.push({ entityType: "flashcard", id: createdCard.id, titleOrCode: product.front.slice(0, 60) });
+      }
+
+      for (const product of validated.products) {
+        if (product.productType === "flashcard") {
+          let targetSetId = product.setId ? flashcardSetIdMap.get(product.setId) : undefined;
+          if (!targetSetId) {
+            const fallbackSet = await upsertDirectFlashcardSet(txDb, {
+              actorId: input.actorId,
+              canPublish: false,
+              courseId,
+              chapterId: product.chapterId ?? null,
+              title: "Flashcard",
+              publish: false,
+              reason: `Migrated fallback set from product bundle draft ${bundleRow.id}`,
+            });
+            targetSetId = fallbackSet.id;
+            if (product.setId) flashcardSetIdMap.set(product.setId, targetSetId);
+          }
+          const createdCard = await upsertDirectFlashcard(txDb, {
+            actorId: input.actorId,
+            canPublish: false,
+            setId: targetSetId,
+            front: product.front,
+            back: product.back,
+            explanation: product.explanation ?? null,
+            translations: product.translations ?? null,
+            publish: false,
+            reason: `Migrated from product bundle draft ${bundleRow.id}`,
+          });
+          migratedEntities.push({ entityType: "flashcard", id: createdCard.id, titleOrCode: product.front.slice(0, 60) });
+        }
       }
     }
-  }
 
-  await db.transaction(async (tx) => {
     await tx
       .update(imporBundle)
       .set({ status: "withdrawn" })

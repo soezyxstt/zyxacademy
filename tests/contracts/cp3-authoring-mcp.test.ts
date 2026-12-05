@@ -9,6 +9,7 @@ import type { McpPrincipal } from "@/lib/authoring/mcp-auth";
 import {
   issueMcpRunToken,
   issueMcpBootstrapToken,
+  readMcpRunToken,
   workflowContract,
 } from "@/lib/authoring/mcp-workflows";
 import { requestedScopes } from "@/lib/authoring/mcp-oauth";
@@ -25,7 +26,7 @@ import {
   type ProductDependency,
   type ProductEntity,
 } from "@/lib/bundle/product-validator";
-import { parseStagedProductBundle } from "@/lib/bundle/product-staging";
+import { parseStagedProductBundle, stageProductBundle } from "@/lib/bundle/product-staging";
 import { computeProductV4SectionSemanticHash } from "@/lib/bundle/product-v4-review";
 import { evaluateProductBundleQualityPolicy } from "@/lib/bundle/product-review-gate";
 import { provisionPenggunaForNewUser } from "@/lib/auth/authorization";
@@ -847,24 +848,16 @@ describe("PB-CP3 Authoring MCP Contract and Quality Parity", () => {
         bundleBase64: Buffer.from(bundle.bytes).toString("base64"),
       });
 
-      expect(submitRes.data.error).toBeUndefined();
-      expect(submitRes.isError).toBe(false);
-      expect(submitRes.data.ok).toBe(true);
-      expect(submitRes.data.valid).toBe(true);
-      expect(submitRes.data.staged).toBe(true);
-      expect(submitRes.data.publicationReady).toBe(false);
-      expect(submitRes.data.result.sourceKey).toBeUndefined();
-      expect(submitRes.data.result.status).toBe("draft");
-      expect(submitRes.data.result.bundleId).toBe("bundle-submit-001");
+      expect(submitRes.isError).toBe(true);
+      expect(submitRes.data.ok).toBe(false);
+      expect(submitRes.data.error).toBe("BUNDLE_AUTHORING_DISABLED");
 
-      // Verify in DB
-      const [stagedRow] = await testDb
+      // Verify no DB record was created by disabled legacy submit tool
+      const rows = await testDb
         .select()
         .from(schema.imporBundle)
-        .where(eq(schema.imporBundle.id, submitRes.data.result.importId));
-      expect(stagedRow).toBeDefined();
-      expect(stagedRow.status).toBe("draft");
-      expect(stagedRow.bundleId).toBe("bundle-submit-001");
+        .where(eq(schema.imporBundle.bundleId, "bundle-submit-001"));
+      expect(rows).toHaveLength(0);
     });
 
     test("blocks staging mutation when product bundle is deterministically invalid", async () => {
@@ -889,8 +882,7 @@ describe("PB-CP3 Authoring MCP Contract and Quality Parity", () => {
       });
 
       expect(submitRes.data.ok).toBe(false);
-      expect(submitRes.data.valid).toBe(false);
-      expect(submitRes.data.staged).toBe(false);
+      expect(submitRes.data.error).toBe("BUNDLE_AUTHORING_DISABLED");
 
       // Verify database has zero records for this bundleId
       const rows = await testDb
@@ -913,14 +905,19 @@ describe("PB-CP3 Authoring MCP Contract and Quality Parity", () => {
         chapterId: "bab-cp3-001",
       }, bootstrapToken);
 
-      const submitRes = await callMcpTool(authorPrincipal, "authoring.submit_product_bundle", {
-        runToken,
-        bootstrapToken,
+      const parsed1 = validateProductBundle(bundle1.bytes);
+      if (!parsed1.success) throw new Error("Expected valid bundle1 fixture");
+      const staged1 = await stageProductBundle({
+        runId: readMcpRunToken(runToken).runId,
+        bundleId: parsed1.data.manifest.bundleId,
+        courseId: "course-cp3",
+        checksum: parsed1.data.checksum,
+        bytes: bundle1.bytes,
+        requestedBy: authorPrincipal.actorId,
+        bundle: parsed1.data,
         filename: "bundle-restage-001.zip",
-        bundleBase64: Buffer.from(bundle1.bytes).toString("base64"),
       });
-      expect(submitRes.data.ok).toBe(true);
-      const importId = submitRes.data.result.importId;
+      const importId = staged1.importId;
 
       // Amend article title for restaging
       const article2 = createV3Article("article-restage-001");
@@ -967,13 +964,19 @@ describe("PB-CP3 Authoring MCP Contract and Quality Parity", () => {
         chapterId: "bab-cp3-001",
       });
 
-      const submitRes = await callMcpTool(authorPrincipal, "authoring.submit_product_bundle", {
-        runToken,
+      const parsed = validateProductBundle(bundle.bytes);
+      if (!parsed.success) throw new Error("Expected valid bundle-review-001 fixture");
+      const staged = await stageProductBundle({
+        runId: readMcpRunToken(runToken).runId,
+        bundleId: parsed.data.manifest.bundleId,
+        courseId: "course-cp3",
+        checksum: parsed.data.checksum,
+        bytes: bundle.bytes,
+        requestedBy: authorPrincipal.actorId,
+        bundle: parsed.data,
         filename: "bundle-review-001.zip",
-        bundleBase64: Buffer.from(bundle.bytes).toString("base64"),
       });
-      expect(submitRes.data.ok).toBe(true);
-      stagedImportId = submitRes.data.result.importId;
+      stagedImportId = staged.importId;
     });
 
     test("records complete 8-criterion review into reviewPedagogiBundle without publishing", async () => {
@@ -1235,7 +1238,7 @@ describe("PB-CP3 Authoring MCP Contract and Quality Parity", () => {
 
       const submitJson = JSON.stringify(submitRes);
       expect(submitJson).not.toContain("overhaul/product-bundles/");
-      expect(submitRes.data.result.sourceKey).toBeUndefined();
+      expect(submitRes.data.error).toBe("BUNDLE_AUTHORING_DISABLED");
     });
   });
 
@@ -1257,13 +1260,19 @@ describe("PB-CP3 Authoring MCP Contract and Quality Parity", () => {
         chapterId: "bab-cp3-001",
       });
 
-      const submitRes = await callMcpTool(authorPrincipal, "authoring.submit_product_bundle", {
-        runToken,
+      const parsed = validateProductBundle(bundle.bytes);
+      if (!parsed.success) throw new Error("Expected valid bundle-bug2-001 fixture");
+      const staged = await stageProductBundle({
+        runId: readMcpRunToken(runToken).runId,
+        bundleId: parsed.data.manifest.bundleId,
+        courseId: "course-cp3",
+        checksum: parsed.data.checksum,
+        bytes: bundle.bytes,
+        requestedBy: authorPrincipal.actorId,
+        bundle: parsed.data,
         filename: "bundle-bug2-001.zip",
-        bundleBase64: Buffer.from(bundle.bytes).toString("base64"),
       });
-      expect(submitRes.data.ok).toBe(true);
-      const importId = submitRes.data.result.importId;
+      const importId = staged.importId;
 
       // Before review approval, currentReadiness reports PEDAGOGIC_REVIEW_MISSING
       const beforeInspect = await callMcpTool(adminPrincipal, "authoring.get_import", {

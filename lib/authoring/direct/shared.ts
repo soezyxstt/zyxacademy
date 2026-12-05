@@ -75,7 +75,9 @@ export function applyTextReplace(source: string, spec: TextReplaceSpec): string 
       { occurrences },
     );
   }
-  return spec.replaceAll ? source.replaceAll(spec.find, spec.replace) : source.replace(spec.find, spec.replace);
+  return spec.replaceAll
+    ? source.replaceAll(spec.find, () => spec.replace)
+    : source.replace(spec.find, () => spec.replace);
 }
 
 export async function resolveCourse(db: DirectDb, courseId: string) {
@@ -156,15 +158,15 @@ export function resolvePublishTarget(input: {
   }
 
   if (input.currentStatus === "published") {
-    // Minor edits on an already-live entity can stay live immediately when caller has publish scope.
-    if (input.publish === false) {
-      return "draft";
-    }
+    // Both live edits and unpublishing a live entity require authoring:publish scope.
     if (!input.canPublish) {
       throw new DirectAuthoringError(
         "AUTHORING_MCP_SCOPE_REQUIRED:authoring:publish",
-        "Updating a live entity requires authoring:publish scope.",
+        "Modifying or unpublishing a live entity requires authoring:publish scope.",
       );
+    }
+    if (input.publish === false) {
+      return "draft";
     }
     return "published";
   }
@@ -176,4 +178,42 @@ export function resolvePublishTarget(input: {
     return "published";
   }
   return "draft";
+}
+
+export function assertStatusTransitionScope(input: {
+  currentStatus: string;
+  targetStatus: string;
+  canPublish: boolean;
+  canWithdraw: boolean;
+}): void {
+  if (input.targetStatus === "published" && !input.canPublish) {
+    throw new DirectAuthoringError("AUTHORING_MCP_SCOPE_REQUIRED:authoring:publish");
+  }
+  if ((input.targetStatus === "withdrawn" || input.targetStatus === "retired") && !input.canWithdraw) {
+    throw new DirectAuthoringError("AUTHORING_MCP_SCOPE_REQUIRED:authoring:withdraw");
+  }
+  if (input.currentStatus === "published" && input.targetStatus === "draft" && !input.canPublish && !input.canWithdraw) {
+    throw new DirectAuthoringError(
+      "AUTHORING_MCP_SCOPE_REQUIRED:authoring:publish",
+      "Unpublishing a live entity to draft requires authoring:publish or authoring:withdraw scope.",
+    );
+  }
+}
+
+export function mapDirectDbError(error: unknown): DirectAuthoringError | null {
+  if (!error || typeof error !== "object") return null;
+  const candidate = (error as { cause?: unknown }).cause ?? error;
+  const pgCode = typeof (candidate as { code?: unknown })?.code === "string"
+    ? (candidate as { code: string }).code
+    : undefined;
+  if (pgCode === "23505") {
+    return new DirectAuthoringError("UNIQUE_CONSTRAINT_CONFLICT", "A record with the same unique key, code, slug, or order already exists.");
+  }
+  if (pgCode === "23503") {
+    return new DirectAuthoringError("REFERENCE_NOT_FOUND", "One or more referenced records (course, chapter, idea, or section) do not exist.");
+  }
+  if (pgCode === "23514") {
+    return new DirectAuthoringError("CONSTRAINT_VIOLATION", "The supplied values violate a database domain constraint.");
+  }
+  return null;
 }

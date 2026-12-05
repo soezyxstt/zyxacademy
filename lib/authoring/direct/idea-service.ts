@@ -9,6 +9,7 @@ import {
 } from "@/db/schema";
 import {
   assertExpectedRevision,
+  assertStatusTransitionScope,
   computeRevisionToken,
   DirectAuthoringError,
   generateDirectId,
@@ -434,6 +435,14 @@ export async function upsertDirectIdeaRelation(
         .set({ explanation: input.explanation ?? existing.explanation, status: "active" })
         .where(eq(relasiIde.id, existing.id))
         .returning();
+      await recordDirectAudit(tx, {
+        actorId: input.actorId,
+        entityType: "idea_relation",
+        entityId: updated.id,
+        action: "direct_update",
+        beforeSnapshot: { explanation: existing.explanation, status: existing.status },
+        afterSnapshot: { explanation: updated.explanation, status: updated.status },
+      });
       return { id: updated.id, status: updated.status, created: false };
     }
 
@@ -449,6 +458,15 @@ export async function upsertDirectIdeaRelation(
         status: "active",
       })
       .returning();
+
+    await recordDirectAudit(tx, {
+      actorId: input.actorId,
+      entityType: "idea_relation",
+      entityId: created.id,
+      action: "direct_create",
+      beforeSnapshot: null,
+      afterSnapshot: { sourceIdeaId: created.sourceIdeaId, targetIdeaId: created.targetIdeaId, relationType: created.relationType },
+    });
 
     return { id: created.id, status: created.status, created: true };
   });
@@ -523,6 +541,15 @@ export async function upsertDirectLearningSection(
       }
     }
 
+    await recordDirectAudit(tx, {
+      actorId: input.actorId,
+      entityType: "learning_section",
+      entityId: sectionId,
+      action: input.id ? "direct_update" : "direct_create",
+      courseId: course.id,
+      afterSnapshot: { title: input.title.trim(), slug, orderIndex: input.orderIndex },
+    });
+
     return { id: sectionId, courseId: course.id, chapterId: chapter.id, slug };
   });
 }
@@ -531,6 +558,8 @@ export async function setDirectIdeaStatus(
   db: DirectDb = defaultDb,
   input: {
     actorId: string;
+    canPublish?: boolean;
+    canWithdraw?: boolean;
     id: string;
     expectedRevision?: string;
     status: "draft" | "published" | "withdrawn";
@@ -543,6 +572,12 @@ export async function setDirectIdeaStatus(
       throw new DirectAuthoringError("IDEA_NOT_FOUND", `Idea '${input.id}' was not found.`);
     }
     assertExpectedRevision(ideaRevision(existing), input.expectedRevision);
+    assertStatusTransitionScope({
+      currentStatus: existing.status,
+      targetStatus: input.status,
+      canPublish: input.canPublish ?? true,
+      canWithdraw: input.canWithdraw ?? true,
+    });
 
     const [updated] = await tx
       .update(ide)
