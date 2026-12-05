@@ -27,7 +27,7 @@ const channels = [
 const threads = Array.from({ length: 10000 }, (_, id) => ({ id: `thread-${id}`, channelId: "global", status: "open", messages: [{ seq: 1, deleted: false }] }));
 threads.push({ id: "course-thread", channelId: "course", status: "open", messages: [{ seq: 1, deleted: false }] });
 const state = { allowed: new Set(channels.map(channel => channel.id)), role: "student", reads: new Map([["thread-0", 1]]),
- readVersions: new Map(), aggregates: 0, aggregateVisits: 0, statements: [], failAggregate: false, revokeDuringAggregate: false, addDuringAggregate: null, bumpReadDuringAggregate: false, accessCalls: 0, revokeAtAccess: 0 };
+ readVersions: new Map(), aggregates: 0, aggregateVisits: 0, statements: [], failAggregate: false, revokeDuringAggregate: false, addDuringAggregate: null, insertChannelDuringAggregate: null, bumpReadDuringAggregate: false, accessCalls: 0, revokeAtAccess: 0 };
 const currentActor = id => {
  if (!state.role) throw new Error("DISCUSSION_UNAVAILABLE");
  return { id, role: state.role };
@@ -54,6 +54,7 @@ const db = drizzle(async (query, params) => {
   });
   if (state.revokeDuringAggregate) { state.revokeDuringAggregate = false; state.allowed.delete("course"); }
   if (state.addDuringAggregate) { threads.push(state.addDuringAggregate); channels.find(c => c.id === state.addDuringAggregate.channelId).countRevision++; state.addDuringAggregate = null; }
+  if (state.insertChannelDuringAggregate) { const { channel, thread } = state.insertChannelDuringAggregate; channels.push(channel); state.allowed.add(channel.id); threads.push(thread); state.insertChannelDuringAggregate = null; }
   if (state.bumpReadDuringAggregate) { state.bumpReadDuringAggregate = false; state.readVersions.set("global", (state.readVersions.get("global") ?? 0n) + 1n); }
   return { rows };
  }
@@ -251,4 +252,19 @@ test("each admitted scope replaces its obsolete revision without blocking curren
    assert.equal(state.aggregates, before + 1, "new version must replace this scope's stale admission");
   }
  } finally { Date.now = now; }
+});
+
+test("a newly inserted visible thread-bearing channel between aggregate and revalidation triggers a retry", async () => {
+ const id = "late-channel";
+ const before = state.aggregates;
+ state.insertChannelDuringAggregate = {
+  channel: { id, kind: "global", courseId: null, legacyCourseId: null, countRevision: 1n },
+  thread: { id: "late-thread", channelId: id, status: "open", messages: [{ seq: 1, deleted: false }] },
+ };
+ const result = await getDiscussionCounts("late-viewer");
+ assert.equal(state.insertChannelDuringAggregate, null);
+ assert.equal(state.aggregates, before + 2, "a newly inserted visible thread-bearing channel between aggregate and revalidation must trigger a retry");
+ // The retry recomputes with a freshly rebuilt visibility predicate, so the
+ // late-arriving channel's thread is counted rather than served stale.
+ assert.ok(result.scopes.global.activeThreads >= 1);
 });

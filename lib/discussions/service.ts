@@ -139,7 +139,7 @@ async function provisionChannelsForActor(actor: DiscussionActor) {
  const pairKeys = new Set<string>();
  const pairs: Array<{ canonicalCourseId: string | null; legacyCourseId: string | null }> = [];
  const addPair = (canonicalCourseId: string | null, legacyCourseId: string | null) => {
-  const key = `${canonicalCourseId ?? ""}|${legacyCourseId ?? ""}`;
+  const key = JSON.stringify([canonicalCourseId ?? null, legacyCourseId ?? null]);
   if (pairKeys.has(key)) return;
   pairKeys.add(key);
   pairs.push({ canonicalCourseId, legacyCourseId });
@@ -438,15 +438,19 @@ export async function getDiscussionCounts(actorId: string, options: { courseId?:
   const { key, channels: authorized } = await fingerprint(actor, channels);
   return { key, channels: authorized, actor, predicate };
  };
- // Cheap revalidation replacing a second full version(): reuse the captured
- // visibility predicate for thread-bearing discovery instead of resolving
- // every channel scope again, then recheck the actor role, fresh candidate
- // access and read revisions, and rebuild the same fingerprint. Revocation,
- // newly thread-bearing channels, count revisions, read revisions and role
- // changes therefore still mismatch and retry, as a second version() did.
+ // Cheap revalidation replacing a second full version(): rebuild visibility
+ // fresh for thread-bearing discovery instead of reusing a captured
+ // predicate, then recheck the actor role, fresh candidate access and read
+ // revisions, and rebuild the same fingerprint. Revocation, newly inserted or
+ // scope-changed channels, newly thread-bearing channels, count revisions,
+ // read revisions and role changes therefore still mismatch and retry, as a
+ // second version() did.
  const revalidateVersion = async (before: Awaited<ReturnType<typeof version>>) => {
   if ((await getDiscussionActor(actorId)).role !== before.actor.role) return null;
-  const candidates = await db.select({ id: sql<string>`"discussion_channels"."id"` }).from(discussionChannels).where(and(before.predicate, threadBearing));
+  const { predicate } = options.channelIds
+   ? { predicate: matches }
+   : await getDiscussionChannelVisibility(actorId, { scope: matches, discoveryScope: threadBearing });
+  const candidates = await db.select({ id: sql<string>`"discussion_channels"."id"` }).from(discussionChannels).where(and(predicate, threadBearing));
   const channels = await accessibleForCandidates(candidates.map(row => row.id));
   return (await fingerprint(before.actor, channels)).key;
  };

@@ -3,6 +3,7 @@ import * as schema from "@/db/schema";
 import { createPostgresTestDb } from "../helpers/postgres";
 
 const { client, testDb } = await createPostgresTestDb();
+mock.module("server-only", () => ({}));
 mock.module("@/db", () => ({ db: testDb }));
 mock.module("@/lib/auth/admin-guards", () => ({
   assertAdmin: async () => ({ user: { id: "admin-1" } }),

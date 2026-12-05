@@ -224,3 +224,14 @@ test("authorized course tutor path is unchanged", async () => {
   expect(fetches).toBe(1);
   expect(heads).toBe(0);
 });
+
+test("suspended admin without an active peran is denied quiz attachment", async () => {
+  resetScenario();
+  // Legacy session role says admin, but there is no active admin peran in the DB.
+  session = { user: { id: "admin-1", role: "admin" } };
+  attemptRows = [];
+  const response = await get(A_KEY);
+  expect(response.status).toBe(404);
+  expect(fetches).toBe(0);
+  expect(heads).toBe(0);
+});

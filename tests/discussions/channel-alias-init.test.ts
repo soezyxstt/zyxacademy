@@ -120,3 +120,15 @@ test("newly entitled course channels are provisioned on the next catalog read", 
  expect(resolveCalls).toHaveLength(1);
  expect(inserted).toHaveLength(1);
 });
+
+test("distinct alias pairs that collide under a raw pipe key are both provisioned", async () => {
+ const insertedBefore = inserted.length;
+ // Pair P1 = ("a", "b|c") already has a channel; pair P2 = ("a|b", "c") does not.
+ // Under a raw `${a}|${b}` key both collapse to "a|b|c"; JSON keys keep them distinct.
+ channels.push({ id: "p1", kind: "course", title: "P1", courseId: "a", legacyCourseId: "b|c", requesterId: null, countRevision: 0 });
+ scopes.push({ canonicalCourseId: "a", legacyCourseId: "b|c", courseTitle: "P1", hasFullContentAccess: true });
+ scopes.push({ canonicalCourseId: "a|b", legacyCourseId: "c", courseTitle: "P2", hasFullContentAccess: true });
+ await listChannels("viewer");
+ const provisioned = inserted.slice(insertedBefore);
+ expect(provisioned.some(row => row.courseId === "a|b" && row.legacyCourseId === "c")).toBe(true);
+});
