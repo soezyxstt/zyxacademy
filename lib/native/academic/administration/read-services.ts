@@ -44,10 +44,6 @@ async function withPkaDelivery(page: LivePage, section: "announcements" | "sessi
   const statuses = await readPkaDeliveryStatuses(page.rows.map(row => row.id), section);
   return { ...page, rows: page.rows.map(row => ({ ...row, pkaDelivery: statuses.get(row.id) })) };
 }
-function matches(term: string, values: (string | null | undefined)[]) {
-  const query = term.toLocaleLowerCase("id-ID");
-  return !query || values.some((value) => value?.toLocaleLowerCase("id-ID").includes(query));
-}
 const roleLabels = { admin: "Admin", tutor: "Tutor", murid: "Peserta" };
 const groupStatus: Record<string, string> = { active: "Aktif", inactive: "Nonaktif", completed: "Selesai", archived: "Diarsipkan" };
 const bundleStatus: Record<string, string> = {
@@ -206,14 +202,16 @@ export const administrationReadServices: AdministrationReadServices = {
         })), total > page * 25, [field("Kelompok aktif", stats.activeGroups), field("Anggota", stats.totalMembers)]);
       }
       case "tokens": {
-        const entries = await getEnrollmentTokens();
-        return paginate(entries.filter((entry) => matches(query.search, [entry.token, ...entry.courses.map((course) => course.title)])).map((entry) => ({
+        const { tokens: entries, total, pageSize } = await getEnrollmentTokens({
+          page: query.page, search: query.search, includeExpired: true, pageSize: listPageSize,
+        });
+        return rowsPage(entries.map((entry) => ({
           id: entry.id, title: entry.token, subtitle: entry.courses.map((course) => course.title).join(", "),
           tokenActive: Boolean(entry.group && Math.min(entry.expiresAt.getTime(), entry.group.endDate?.getTime() ?? Infinity) > Date.now()),
           detail: `${entry.group?.members.length ?? 0}/${entry.capacity} terpakai`,
           fields: [field("Kelompok", entry.group?.name), field("Kedaluwarsa", jakDateTime(entry.expiresAt)),
             field("Kuota sesi", entry.group?.totalQuotaSessions), field("Batas per minggu", entry.group?.weeklyQuotaSessions)],
-        })), query.page);
+        })), total > query.page * pageSize);
       }
       case "schedules":
         return schedules(query);

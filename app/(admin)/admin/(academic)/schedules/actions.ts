@@ -129,11 +129,21 @@ export async function getAdminScheduleData(rawWeekOffset = 0) {
           },
         });
       })(),
-      db.select().from(courses),
+      db.select({ id: courses.id, title: courses.title }).from(courses),
       relational(db).query.groups.findMany({
+        where: and(
+          or(isNull(groups.startDate), lte(groups.startDate, rangeEnd)),
+          or(isNull(groups.endDate), gte(groups.endDate, rangeStart)),
+        ),
         with: {
-          courses: { with: { course: true } },
-          members: { with: { user: true } },
+          courses: {
+            columns: { courseId: true },
+            with: { course: { columns: { id: true, title: true } } },
+          },
+          members: {
+            columns: { userId: true, joinedAt: true, role: true },
+            with: { user: { columns: { id: true, name: true, email: true } } },
+          },
         },
       }),
       relational(db).query.tutorSlots.findMany({
@@ -171,7 +181,7 @@ export async function getAdminScheduleData(rawWeekOffset = 0) {
         with: {
           slot: { with: { tutor: true } },
           course: true,
-          group: { with: { members: { with: { user: true } } } },
+          group: { with: { members: { columns: { userId: true, joinedAt: true, role: true }, with: { user: { columns: { id: true, name: true, email: true } } } } } },
           student: true,
           lastModifier: true,
           completedBy: true,

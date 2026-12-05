@@ -1,17 +1,18 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/lib/i18n/client";
 import { useAppLocale } from "@/lib/i18n/client";
-import { useRouter } from "next/navigation";
 import { toast } from "@/components/ui/toast";
+import { adminListRequestState, scheduleAdminListRequest } from "@/lib/admin/list-request";
+import { ENROLLMENT_TOKENS_PAGE_SIZE } from "@/lib/admin/enrollment-token-list";
 import { Copy, Trash2, KeyRound, Check, RefreshCw, User, Users, Plus, MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AdminIconAction } from "@/components/admin/icon-action";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { SearchBar } from "@/components/ui/search-bar";
-import { AdminEmptyState } from "@/components/admin/state-panels";
+import { AdminEmptyState, AdminErrorState } from "@/components/admin/state-panels";
 import { AdminTable, AdminTableHead } from "@/components/admin/table";
 import { StatusBadge } from "@/components/admin/status-badges";
 import { AdminConfirmDialog } from "@/components/admin/confirm-dialog";
@@ -36,7 +37,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { generateEnrollmentToken, deleteEnrollmentToken } from "@/app/(admin)/admin/(academic)/tokens/actions";
+import { generateEnrollmentToken, deleteEnrollmentToken, getEnrollmentTokens } from "@/app/(admin)/admin/(academic)/tokens/actions";
 
 type TokenRow = {
   id: string;
@@ -59,6 +60,7 @@ type TokenRow = {
       userId: string;
       joinedAt: Date;
       user: {
+        id: string;
         name: string;
         email: string;
       };
@@ -74,17 +76,28 @@ type CourseOption = {
 type Props = {
   initialTokens: TokenRow[];
   coursesList: CourseOption[];
+  initialTotal?: number;
+  pageSize?: number;
 };
 
 /**
  * Dashboard for administrative management of class enrollment tokens,
  * supporting flexible session quota and custom group capacity.
  */
-export function TokensDashboard({ initialTokens, coursesList }: Props) {
+export function TokensDashboard({ initialTokens, initialTotal, coursesList, pageSize = ENROLLMENT_TOKENS_PAGE_SIZE }: Props) {
   const translate = useTranslations("adminOps");
   const { locale } = useAppLocale();
-  const router = useRouter();
+  const [tokens, setTokens] = useState<TokenRow[]>(initialTokens);
+  const [total, setTotal] = useState(initialTotal ?? initialTokens.length);
+  const [page, setPage] = useState(1);
+  const [revision, setRevision] = useState(0);
+  const [fetching, setFetching] = useState(false);
+  const [loadedKey, setLoadedKey] = useState(() => JSON.stringify([1, "", 0]));
+  const [failedKey, setFailedKey] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const requestKey = JSON.stringify([page, searchQuery, revision]);
+  const { failed, stale, loading: listLoading } = adminListRequestState(loadedKey, requestKey, failedKey, fetching);
+  const initial = useRef(true);
   const [selectedCourseIds, setSelectedCourseIds] = useState<string[]>(
     coursesList[0] ? [coursesList[0].id] : []
   );
@@ -97,20 +110,35 @@ export function TokensDashboard({ initialTokens, coursesList }: Props) {
   const [pendingDelete, setPendingDelete] = useState<{ id: string; token: string } | null>(null);
   const [isDeletingToken, setIsDeletingToken] = useState(false);
 
-  const filteredTokens = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return initialTokens;
-    return initialTokens.filter((t) => {
-      const matchToken = t.token.toLowerCase().includes(q);
-      const matchCourse = t.courses.some(
-        (c) => c.title.toLowerCase().includes(q) || c.id.toLowerCase().includes(q)
-      );
-      const matchMember = t.group?.members.some(
-        (m) => m.user.name.toLowerCase().includes(q) || m.user.email.toLowerCase().includes(q)
-      );
-      return matchToken || matchCourse || matchMember;
-    });
-  }, [initialTokens, searchQuery]);
+  useEffect(() => {
+    if (initial.current) { initial.current = false; return; }
+    setFetching(true);
+    setFailedKey(null);
+    return scheduleAdminListRequest(
+      () => getEnrollmentTokens({ page, search: searchQuery, includeExpired: true }),
+      {
+        onSuccess: (result) => {
+          if (page > 1 && result.tokens.length === 0 && result.total > 0) {
+            setPage(Math.ceil(result.total / pageSize));
+            return;
+          }
+          setTokens(result.tokens);
+          setTotal(result.total);
+          setLoadedKey(requestKey);
+        },
+        onError: () => setFailedKey(requestKey),
+        onSettled: () => setFetching(false),
+      },
+    );
+  }, [page, searchQuery, revision, pageSize, requestKey]);
+
+  const filteredTokens = tokens;
+
+  const refreshList = () => {
+    setPage(1);
+    setSearchQuery("");
+    setRevision((value) => value + 1);
+  };
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -147,6 +175,7 @@ export function TokensDashboard({ initialTokens, coursesList }: Props) {
         setTotalQuota(15);
         setWeeklyQuota(1);
         setCreateOpen(false);
+        refreshList();
       } else {
         toast.error(translate("tokensUI.createFailure"));
       }
@@ -167,6 +196,7 @@ export function TokensDashboard({ initialTokens, coursesList }: Props) {
       if (res.success) {
         toast.success(translate("tokensUI.deleteSuccess"));
         setPendingDelete(null);
+        setRevision((value) => value + 1);
       } else {
         toast.error(translate("tokensUI.deleteFailure"));
       }
@@ -194,12 +224,13 @@ export function TokensDashboard({ initialTokens, coursesList }: Props) {
           collapsible
           size="sm"
           value={searchQuery}
-          onSearch={setSearchQuery}
-          onClear={() => setSearchQuery("")}
+          onSearch={(value) => { setPage(1); setSearchQuery(value); }}
+          onClear={() => { setPage(1); setSearchQuery(""); }}
+          isLoading={listLoading}
           placeholder={translate("tokensUI.search")}
         />
         <span className="text-body-xs text-muted-foreground">
-          {translate("tokensUI.count", { filtered: filteredTokens.length, total: initialTokens.length })}
+          {translate("tokensUI.count", { filtered: filteredTokens.length, total })}
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
           <Tooltip>
@@ -208,7 +239,7 @@ export function TokensDashboard({ initialTokens, coursesList }: Props) {
                 variant="outline"
                 size="icon"
                 onClick={() => {
-                  router.refresh();
+                  setRevision((value) => value + 1);
                   toast.success(translate("tokensUI.updated"));
                 }}
                 aria-label={translate("tokensUI.refresh")}
@@ -227,10 +258,12 @@ export function TokensDashboard({ initialTokens, coursesList }: Props) {
       </div>
 
       {/* Tokens List */}
-      {filteredTokens.length === 0 ? (
+      {failed ? (
+        <AdminErrorState message={translate("tokensUI.connectionError")} onRetry={() => setRevision((value) => value + 1)} />
+      ) : filteredTokens.length === 0 ? (
         <AdminEmptyState icon={KeyRound} title={searchQuery ? translate("tokensUI.notFound") : translate("tokensUI.empty")} />
       ) : (
-        <AdminTable>
+        <AdminTable className={stale ? "opacity-60" : undefined}>
           <div className="divide-y divide-border/60 md:hidden">
             {filteredTokens.map((t) => {
               const isExpired = new Date(t.expiresAt) < new Date();
@@ -452,6 +485,14 @@ export function TokensDashboard({ initialTokens, coursesList }: Props) {
           </table>
           </div>
         </AdminTable>
+      )}
+
+      {!failed && total > pageSize && (
+        <div className="flex items-center justify-end gap-2">
+          <Button variant="outline" size="sm" disabled={page <= 1 || listLoading} onClick={() => setPage(page - 1)}>{translate("notificationUI.previous")}</Button>
+          <span className={`text-body-xs ${stale ? "invisible" : ""}`}>{page} / {Math.ceil(total / pageSize)}</span>
+          <Button variant="outline" size="sm" disabled={page * pageSize >= total || listLoading} onClick={() => setPage(page + 1)}>{translate("notificationUI.next")}</Button>
+        </div>
       )}
 
       {/* Create Token Dialog */}
