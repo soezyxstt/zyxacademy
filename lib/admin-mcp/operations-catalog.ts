@@ -166,7 +166,7 @@ export const operationsCatalog = [
     "actions": ["POST"],
     "tools": [],
     "status": "excluded",
-    "reason": "Interactive Admin PDF intake commits metadata and chapter relationships. Native batches verify uploaded bytes, revisions and same-session receipts."
+    "reason": "Interactive Admin PDF intake commits metadata and chapter relationships. Web commits verify the uploaded object size and PDF bytes before publishing rows. Native batches verify uploaded bytes, revisions and same-session receipts."
   },
   {
     "source": "app/api/admin/bundles/idea/route.ts",
