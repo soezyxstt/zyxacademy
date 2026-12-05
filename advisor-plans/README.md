@@ -53,9 +53,9 @@ DB index validation (schema-derived only).
 | 031 | source.ingest requires stage scope (MCP) | P2 | S | — | DONE |
 | 032 | MCP doc drift count and scopes | P2 | S | — | DONE |
 | 033 | Distractors read model pagination (finder P2) | P2 | M | — | DONE |
-| 034 | Tokens/schedules loaders pagination (finder P2) | P2 | M | — | IN PROGRESS |
+| 034 | Tokens/schedules loaders pagination (finder P2) | P2 | M | — | DONE |
 | 036 | Discount voucher action tests (finder P2) | P2 | S | — | DONE |
-| 037 | Lint correctness staged warn-first (DX) | P3 | M | 016 | TODO |
+| 037 | Lint correctness staged warn-first (DX) | P3 | M | 016 | DONE |
 | 038 | Single Bun version pin (finder P2) | P3 | S | 016 | DONE |
 | 039 | Lazy images, eager thumbnails (FE-06) | P2 | M | — | DONE |
 | 040 | Token plaintext surface follow-ups | P1 | M | 004 | DONE |
