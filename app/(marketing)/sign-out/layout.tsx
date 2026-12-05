@@ -7,6 +7,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: pageTitle(t("signOut.title")),
     description: t("signOut.description"),
+    robots: { index: false, follow: false },
   };
 }
 

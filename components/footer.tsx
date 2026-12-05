@@ -30,18 +30,28 @@ export async function Footer() {
             <h3 className="font-heading text-body-sm font-semibold tracking-tight text-foreground">{t("footer.company")}</h3>
             <ul className="mt-4 space-y-3">
               <li>
-                <Link href={localizedPublicPath(locale, "/about") ?? "/about"} className="interactive text-body-sm text-muted-foreground transition-colors hover:text-foreground">
-                  {t("nav.about")}
-                </Link>
-              </li>
-              <li>
                 <Link href={localizedPublicPath(locale, "/plans") ?? "/plans"} className="interactive text-body-sm text-muted-foreground transition-colors hover:text-foreground">
                   {t("footer.plans")}
                 </Link>
               </li>
               <li>
+                <Link href={localizedPublicPath(locale, "/about") ?? "/about"} className="interactive text-body-sm text-muted-foreground transition-colors hover:text-foreground">
+                  {t("nav.about")}
+                </Link>
+              </li>
+              <li>
                 <Link href={localizedPublicPath(locale, "/testimonial") ?? "/testimonial"} className="interactive text-body-sm text-muted-foreground transition-colors hover:text-foreground">
                   {t("nav.testimonials")}
+                </Link>
+              </li>
+              <li>
+                <Link href={localizedPublicPath(locale, "/blog") ?? "/blog"} className="interactive text-body-sm text-muted-foreground transition-colors hover:text-foreground">
+                  {t("nav.blog")}
+                </Link>
+              </li>
+              <li>
+                <Link href={localizedPublicPath(locale, "/demo") ?? "/demo"} className="interactive text-body-sm text-muted-foreground transition-colors hover:text-foreground">
+                  {t("footer.demo")}
                 </Link>
               </li>
             </ul>

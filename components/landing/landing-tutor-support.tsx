@@ -15,13 +15,16 @@ export async function LandingTutorSupport() {
   const t = await getTranslations("marketing");
   return (
     <SectionContainer
-      className="border-y border-border/80 bg-muted/45"
+      className="bg-background"
       aria-labelledby="landing-tutor-support-heading"
     >
       <div className="mx-auto max-w-2xl text-center">
         <SectionHeading as="h2" id="landing-tutor-support-heading" className="text-foreground">
           {t("support.title")}
         </SectionHeading>
+        <p className="mt-3 text-body-base text-muted-foreground">
+          {t("support.description")}
+        </p>
       </div>
 
       <div className="mx-auto mt-8 grid max-w-6xl divide-y divide-border border-y border-border md:grid-cols-3 md:divide-x md:divide-y-0">

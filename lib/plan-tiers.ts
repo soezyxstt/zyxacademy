@@ -50,7 +50,7 @@ export const planTiers: readonly PlanTier[] = [
       "Bab pertama di setiap mata kuliah",
       "Artikel, Diktat, Kuis, dan Flashcard terkait",
       "Diktat dapat dibaca, tanpa unduhan",
-      "1 pertanyaan Zyra per hari",
+      "5 pertanyaan Zyra per hari",
       "Progres belajar tersimpan",
     ],
   },

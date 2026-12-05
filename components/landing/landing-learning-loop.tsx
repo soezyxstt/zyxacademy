@@ -48,10 +48,10 @@ function StepCopy({
 /* ── Pane 1: mastery diagnosis ──────────────────────────── */
 
 const masteryRows = [
- { name: "Limit Fungsi", score: 92, tone: "success", trend: "up" },
- { name: "Turunan", score: 78, tone: "success", trend: "up" },
- { name: "Integral Parsial", score: 41, tone: "warning", trend: "flat" },
- { name: "Volume Benda Putar", score: 23, tone: "error", trend: "down" },
+ { key: "limit", score: 92, tone: "success", trend: "up" },
+ { key: "derivative", score: 78, tone: "success", trend: "up" },
+ { key: "partial", score: 41, tone: "warning", trend: "flat" },
+ { key: "volume", score: 23, tone: "error", trend: "down" },
 ] as const;
 
 const masteryBarTone = {
@@ -71,10 +71,10 @@ async function MasteryPane() {
  return (
  <DemoFrame title={t("home.loop.masteryTitle")} className="h-full" bodyClassName="flex h-[calc(100%-2.25rem)] flex-col justify-center gap-4">
  {masteryRows.map((row, index) => (
- <div key={row.name}>
+ <div key={row.key}>
  <div className="flex items-center justify-between gap-2 text-body-sm">
  <span className="flex items-center gap-1.5 font-medium text-foreground">
- {row.name}
+ {t(`home.loop.masteryConcepts.${row.key}`)}
  <TrendIcon trend={row.trend} label={t(`home.loop.trend.${row.trend}`)} />
  </span>
  <span className="font-mono text-body-xs font-semibold text-muted-foreground">{row.score}</span>
@@ -173,7 +173,7 @@ async function PracticePane() {
  </li>
  </ul>
  <p className="mt-4 text-body-xs text-muted-foreground">
- {t("home.loop.weakConcept", { concept: "aturan hasil kali" })}
+ {t("home.loop.weakConcept", { concept: t("home.loop.weakConceptName") })}
  </p>
  </DemoFrame>
  );
@@ -182,9 +182,9 @@ async function PracticePane() {
 /* ── Pane 4: mastery unlock path ────────────────────────── */
 
 const pathNodes = [
- { name: "Turunan", status: "done", note: "dikuasai · 88" },
- { name: "Aturan Rantai", status: "active", note: "sedang dipelajari · 54" },
- { name: "Integral", status: "locked", note: "terbuka setelah Aturan Rantai" },
+ { key: "derivative", status: "done", score: "88" },
+ { key: "chainRule", status: "active", score: "54" },
+ { key: "integral", status: "locked", unlockAfterKey: "chainRule" },
 ] as const;
 
 async function UnlockPane() {
@@ -192,8 +192,11 @@ async function UnlockPane() {
  return (
  <DemoFrame title={t("home.loop.pathTitle")} className="h-full" bodyClassName="flex h-[calc(100%-2.25rem)] flex-col justify-center">
  <div className="flex flex-col">
- {pathNodes.map((node, index) => (
- <div key={node.name} className="flex gap-4">
+ {pathNodes.map((node, index) => {
+ const nodeName = t(`home.loop.pathNodes.${node.key}`);
+ const unlockTopic = "unlockAfterKey" in node ? t(`home.loop.pathNodes.${node.unlockAfterKey}`) : nodeName;
+ return (
+ <div key={node.key} className="flex gap-4">
  <div className="flex flex-col items-center">
  <span
  className={cn(
@@ -223,12 +226,13 @@ async function UnlockPane() {
  node.status === "locked" ? "text-muted-foreground" : "text-foreground",
  )}
  >
- {node.name}
+ {nodeName}
  </p>
- <p className="mt-0.5 text-body-xs text-muted-foreground">{t(`home.loop.nodeNotes.${node.status}`, { topic: node.name, score: node.note.split("·")[1]?.trim() ?? "" })}</p>
+ <p className="mt-0.5 text-body-xs text-muted-foreground">{t(`home.loop.nodeNotes.${node.status}`, { topic: unlockTopic, score: "score" in node ? node.score : "" })}</p>
  </div>
  </div>
- ))}
+ );
+ })}
  </div>
  <p className="text-body-xs text-muted-foreground">
  {t("home.loop.unlockDescription")}

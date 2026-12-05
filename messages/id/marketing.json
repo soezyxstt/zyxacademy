@@ -45,10 +45,11 @@
     "empty": "Rilis {channel} belum tersedia."
   },
   "footer": {
-    "description": "Dikembangkan oleh mahasiswa ITB untuk mahasiswa S1 ITB tahun pertama dan kedua. Pelajari materi TPB dan jurusan lewat modul kuliah, latihan soal, dan tutorial bersama tutor ITB.",
+    "description": "Les TPB ITB dan tutorial kuliah tingkat 2 yang dikembangkan mahasiswa ITB untuk mahasiswa S1 ITB. Gabungkan materi sesuai silabus, diktat, latihan soal, AI Zyra, dan tutorial tatap muka bersama tutor ITB di Bandung maupun online.",
     "companyLinks": "Tentang Zyx Academy",
     "company": "Zyx Academy",
-    "plans": "Paket belajar",
+    "plans": "Paket & harga",
+    "demo": "Coba demo",
     "legalLinks": "Informasi hukum",
     "legal": "Informasi hukum",
     "privacy": "Kebijakan privasi",
@@ -59,24 +60,24 @@
   },
   "meta": {
     "home": {
-      "title": "Zyx Academy",
-      "description": "Tutorial dan pembelajaran untuk mahasiswa ITB tahun pertama dan kedua, dengan materi, kuis, dan pendampingan yang terstruktur."
+      "title": "Les TPB ITB & Tutorial Kuliah ITB",
+      "description": "Les TPB ITB dan tutorial kuliah tingkat 2 bersama tutor ITB. Lengkap dengan modul sesuai silabus, diktat, bank soal, kuis, flashcard, dan AI Zyra."
     },
     "about": {
-      "title": "Tentang kami",
-      "description": "Kami membangun pengalaman belajar yang tenang dan terukur dari TPB hingga jurusan."
+      "title": "Tentang Zyx Academy, Pendiri & Tutor ITB",
+      "description": "Dibangun mahasiswa dan asisten akademik ITB untuk membantu mahasiswa TPB dan tingkat 2 memahami kuliah lewat materi terstruktur dan tutorial tatap muka."
     },
     "plans": {
-      "title": "Pilihan paket",
-      "description": "Paket tutorial Zyx Academy, kombinasi kursus, jadwal pertemuan, dan akses materi akademik."
+      "title": "Paket & Harga Les TPB ITB",
+      "description": "Bandingkan paket les TPB dan jurusan ITB di Zyx Academy: Free, Minimal belajar mandiri, Essential 15x tutorial tatap muka, dan Premium 30x tutorial per semester."
     },
     "testimonial": {
-      "title": "Testimoni",
-      "description": "Cerita dari siswa Zyx Academy tentang proses belajar yang mereka jalani."
+      "title": "Testimoni Mahasiswa ITB tentang Les di Zyx",
+      "description": "Cerita nyata mahasiswa ITB dari berbagai fakultas tentang pengalaman les TPB, pemahaman konsep kuliah, dan belajar bersama tutor Zyx Academy."
     },
     "blog": {
-      "title": "Blog",
-      "description": "Artikel terbaru seputar tips kuliah, pojok kampus, fakta seru, dan kegiatan Zyx Academy."
+      "title": "Blog & Panduan Kuliah TPB ITB",
+      "description": "Tips kuliah TPB ITB, strategi belajar Kalkulus, Fisika Dasar, dan Kimia Dasar, cerita kampus, serta kabar terbaru Zyx Academy."
     },
     "privacy": {
       "title": "Kebijakan privasi",
@@ -101,13 +102,40 @@
     "flashcardChainFront": "Aturan rantai: $(f \\circ g)'(x) = \\;?$",
     "flashcardChainNote": "Turunkan fungsi luar, lalu kalikan turunan fungsi dalam.",
     "practiceDerivativePrompt": "Turunan dari $f(x) = x^2 \\sin x$ adalah …",
-    "coursesTitle": "Selaras silabus ITB.",
-    "coursesDescription": "Kalkulus, Fisika Dasar, Kimia Dasar, sampai mata kuliah jurusan; materi mengikuti urutan kuliahmu, bukan urutan buku teks.",
-    "coursesCta": "Lihat katalog",
-    "pathTitle": "Dua mahasiswa, dua jalur berbeda.",
+    "coursesTitle": "Fokus ke empat mata kuliah utama TPB ITB.",
+    "coursesDescription": "Ritme kuliah TPB cepat dan materinya padat. Di Zyx, kamu bisa belajar Matematika, Fisika, Kimia, dan Berpikir Komputasi per bab sesuai jadwal kuliah, lengkap dengan bahas soal latihan untuk persiapan kuis, UTS, dan UAS.",
+    "coursesCta": "Lihat paket les",
+    "coursesSecondaryCta": "Coba contoh materi",
+    "majorSectionTitle": "Sudah masuk jurusan? Zyx tetap temani kuliahmu.",
+    "majorSectionDescription": "Les di Zyx tidak berhenti di tahun pertama. Buat kamu yang sudah masuk jurusan, kami juga mendampingi mata kuliah tingkat 2 dan lanjutan bersama tutor ITB yang paham alur materi di kelasmu.",
+    "majorSectionCta": "Pilih mata kuliah jurusan",
+    "majorItems": [
+      {
+        "title": "Mata kuliah dasar tingkat 2",
+        "description": "Mulai dari Aljabar Linear, Statistika, sampai Matematika Rekayasa yang sering jadi fondasi kuliah di banyak prodi ITB."
+      },
+      {
+        "title": "Bisa request mata kuliah prodimu",
+        "description": "Butuh pendampingan mata kuliah jurusan di luar daftar utama? Kamu bisa menambahkannya langsung saat menyusun paket belajar, sendiri atau berkelompok."
+      },
+      {
+        "title": "Tutor dan bahasan ikut silabus kelas",
+        "description": "Kalau kelompok belajarmu butuh fokus ke bab tertentu, tugas kuliah, atau persiapan UTS dan UAS jurusan, paket Custom bisa menyesuaikan tutor serta jadwalnya."
+      }
+    ],
+    "pathTitle": "Dua mahasiswa di kelas sama, jalur belajar berbeda.",
+    "pathDescription": "Setiap mahasiswa punya bagian yang sudah dikuasai dan bagian yang masih tertinggal. Jalur belajar menyesuaikan skor penguasaanmu per konsep.",
     "flashcardsTitle": "Diulang tepat sebelum kamu lupa.",
-    "flashcardsDescription": "Algoritma SM-2 menjadwalkan tiap kartu; yang sulit muncul lebih cepat, yang lancar muncul dengan jeda lebih panjang.",
+    "flashcardsDescription": "Algoritma SM-2 menjadwalkan tiap kartu secara otomatis; konsep yang sulit muncul lebih cepat, yang sudah lancar diberi jeda lebih panjang.",
     "flashcardsFrameTitle": "Review Harian · Kalkulus IA",
+    "flashcardsCards": {
+      "sinxFront": "Turunan dari $\\sin x$?",
+      "sinxBack": "$\\cos x$",
+      "sinxNote": "Ingat siklusnya: $\\sin \\to \\cos \\to -\\sin \\to -\\cos$.",
+      "chainFront": "Aturan rantai: $(f \\circ g)'(x) = \\;?$",
+      "chainBack": "$f'(g(x)) \\cdot g'(x)$",
+      "chainNote": "Turunkan fungsi luar, lalu kalikan turunan fungsi dalam."
+    },
     "days": {
       "mon": "Sen",
       "tue": "Sel",
@@ -134,30 +162,30 @@
       "good": "Bagus",
       "easy": "Mudah"
     },
-    "quizCorrect": "Benar!",
+    "quizCorrect": "Benar",
     "quizWhyWrong": "Kenapa salah?",
     "quizMisconception": "Miskonsepsi: lupa mengevaluasi batas integral",
     "quizReview": "Ulas kembali",
-    "quizTitle": "Salah itu bagian dari rencana.",
-    "quizDescription": "Setiap jawaban salah dijelaskan: di mana keliru, miskonsepsi apa yang terjadi, dan harus mengulang materi yang mana.",
-    "quizChecklistMaterial": "Disusun dari materi kuliah yang dipilih dan konsep yang sedang dilatih.",
-    "quizChecklistExplanation": "Pembahasan langkah demi langkah untuk tiap jawaban salah.",
-    "quizChecklistReview": "Terhubung ke bab materi untuk ulasan cepat.",
+    "quizTitle": "Salah di latihan, bukan saat UTS.",
+    "quizDescription": "Setiap jawaban salah langsung dibedah: bagian mana yang keliru, miskonsepsi apa yang muncul, dan bab materi mana yang perlu dibuka lagi.",
+    "quizChecklistMaterial": "Soal disusun dari mata kuliah ITB yang kamu ambil dan konsep yang sedang dilatih.",
+    "quizChecklistExplanation": "Pembahasan langkah demi langkah untuk setiap jawaban yang keliru.",
+    "quizChecklistReview": "Terhubung langsung ke bab materi agar ulasan cepat dan tepat sasaran.",
     "weeklyQuizFrameTitle": "Kuis Mingguan · Kalkulus IA",
     "quizTryAgain": "Coba lagi",
     "tutorQuestion1": "Kenapa jawabanku salah di soal volume benda putar kemarin?",
     "tutorAnswer1": "Kamu memakai metode cakram, padahal daerahnya diputar mengelilingi sumbu $y$; di kasus ini metode cangkang lebih tepat: $V = 2\\pi\\int_a^b x\\,f(x)\\,dx$.",
     "tutorQuestion2": "Bedanya kapan pakai cakram vs cangkang?",
     "tutorAnswer2": "Irisan tegak lurus sumbu putar menggunakan cakram; irisan sejajar sumbu putar menggunakan cangkang.",
-    "tutorTitle": "Jawaban bertumpu pada materi yang tersedia.",
-    "tutorDescription": "Zyra dapat menjawab berdasarkan materi kuliah yang tersedia dan menyebutkan sumbernya: bab, contoh soal, sampai kuis yang terkait.",
-    "tutorCaveat": "Jika materi yang tersedia belum cukup, batas jawabannya perlu diperiksa kembali.",
+    "tutorTitle": "AI Zyra yang merujuk materi kuliahmu, bukan jawaban generik.",
+    "tutorDescription": "Saat stuck mengerjakan soal tengah malam, Zyra menjawab berdasarkan modul kelasmu sendiri dan menautkan sumber bab, contoh soal, sampai kuis terkait.",
+    "tutorCaveat": "Jika materi yang tersedia belum mencakup topikmu, batas jawabannya tetap perlu diperiksa kembali.",
     "tutorFrameTitle": "Zyra",
     "tutorTyping": "Zyra sedang mengetik",
     "sourceLabel": "Sumber",
     "replay": "Putar ulang",
-    "pricingTitle": "Pilih dukungan belajar yang cocok",
-    "pricingDescription": "Mulai dari akses belajar mandiri, lalu tambah tutorial dan konsultasi sesuai kebutuhan kelompokmu.",
+    "pricingTitle": "Paket les TPB ITB yang fleksibel per semester",
+    "pricingDescription": "Estimasi di bawah untuk 3 orang dan 3 mata kuliah per semester. Harga per orang turun saat kamu mendaftar berkelompok, dan bisa diatur penuh di halaman paket.",
     "path": {
       "profileA": "Mahasiswa A",
       "profileB": "Mahasiswa B",
@@ -172,6 +200,12 @@
     },
     "loop": {
       "masteryTitle": "Peta Penguasaan · Kalkulus IA",
+      "masteryConcepts": {
+        "limit": "Limit Fungsi",
+        "derivative": "Turunan",
+        "partial": "Integral Parsial",
+        "volume": "Volume Benda Putar"
+      },
       "trend": {
         "up": "Tren naik",
         "flat": "Tren stabil",
@@ -190,9 +224,16 @@
         "12_minutes": "12 mnt baca"
       },
       "weeklyQuizTitle": "Kuis Mingguan #4",
+      "practicePrompt": "Turunan dari $f(x) = x^2 \\sin x$ adalah ...",
       "correctAnswer": "Jawaban benar",
       "weakConcept": "Soal dipilih dari konsep terlemahmu minggu ini: {concept}.",
+      "weakConceptName": "aturan hasil kali",
       "pathTitle": "Jalur Belajar · Kalkulus IA",
+      "pathNodes": {
+        "derivative": "Turunan",
+        "chainRule": "Aturan Rantai",
+        "integral": "Integral"
+      },
       "nodeNotes": {
         "done": "dikuasai · {score}",
         "active": "sedang dipelajari · {score}",
@@ -201,35 +242,36 @@
       "unlockDescription": "Skor stabil di atas 70 membuka konsep berikutnya secara otomatis.",
       "steps": {
         "diagnosis": {
-          "title": "Diagnosa",
-          "body": "Setiap kuis dan flashcard yang kamu kerjakan memperbarui skor penguasaan per konsep, bukan sekadar nilai akhir."
+          "title": "Diagnosa per konsep",
+          "body": "Setiap kuis dan flashcard memperbarui skor penguasaan tiap topik, sehingga kamu tahu persis bab mana yang masih lemah sebelum ujian."
         },
         "plan": {
-          "title": "Rencana harian",
-          "body": "Dashboard merangkum agenda: 12 flashcard, 1 kuis, dan 1 materi, supaya kamu punya titik mulai yang jelas."
+          "title": "Agenda harian yang jelas",
+          "body": "Dashboard merangkum 12 flashcard, 1 kuis, dan 1 materi prioritas supaya kamu tidak bingung mulai belajar dari mana."
         },
         "practice": {
-          "title": "Latihan terarah",
-          "body": "Kuis disusun dari materi kuliahmu sendiri, menyesuaikan konsep yang paling lemah, lengkap dengan pembahasan."
+          "title": "Latihan fokus kelemahan",
+          "body": "Kuis disusun dari materi kuliah ITB yang kamu ambil, mengulang konsep terlemahmu lengkap dengan pembahasan."
         },
         "mastery": {
-          "title": "Kuasai, lalu lanjut",
-          "body": "Konsep dianggap dikuasai saat skornya stabil di atas 70. Jalur belajarmu membuka konsep berikutnya secara otomatis."
+          "title": "Kuasai dulu, baru lanjut",
+          "body": "Konsep dianggap dikuasai saat skornya stabil di atas 70, lalu jalur belajarmu membuka konsep berikutnya secara otomatis."
         }
       },
-      "title": "Belajar dari apa yang perlu kamu kuasai."
+      "title": "Bukan sekadar tumpukan PDF, tapi alur belajar yang tahu apa yang perlu kamu kuasai."
     },
-    "heroTitle": "Belajar lebih terarah",
-    "heroEmphasis": "setiap hari.",
-    "heroDescription": "Temukan alur belajar yang membantumu memahami materi, berlatih, dan melihat kemajuanmu.",
+    "heroTitle": "Les TPB & kuliah ITB yang bikin kamu",
+    "heroEmphasis": "paham konsep.",
+    "heroDescription": "Gabungkan sesi tutorial tatap muka bersama tutor ITB dengan platform belajar harian: modul sesuai urutan kuliah, diktat, bank soal, kuis, flashcard, dan AI Zyra.",
+    "heroCoverage": "Matematika · Fisika · Kimia · Berpikir Komputasi · Mata kuliah tingkat jurusan",
     "startFree": "Mulai gratis",
     "tryDemo": "Coba demo",
-    "closingTitle": "Mulai belajar dengan langkah yang jelas",
-    "closingDescription": "Bangun kebiasaan belajar yang lebih terarah bersama Zyx Academy.",
-    "viewPlans": "Lihat paket",
-    "proofTitle": "Belajar lebih baik, bersama Zyx",
-    "proofDescription": "Dengarkan pengalaman mahasiswa yang belajar bersama Zyx Academy.",
-    "readStories": "Baca cerita mahasiswa",
+    "closingTitle": "Siap jalani TPB dan kuliah ITB dengan lebih tenang?",
+    "closingDescription": "Coba bab pertama secara gratis di platform, atau konsultasikan paket les tatap muka untuk kelompok belajarmu.",
+    "viewPlans": "Lihat paket & harga",
+    "proofTitle": "Cerita mahasiswa ITB yang belajar bersama Zyx.",
+    "proofDescription": "Pengalaman nyata mahasiswa dari berbagai jurusan ITB yang mengikuti les dan pendampingan belajar di Zyx Academy.",
+    "readStories": "Lihat halaman testimoni",
     "quizWorkedStep1": "Antiturunan dari $2x$ adalah $x^2$, tetapi ini integral tentu.",
     "quizWorkedStep2": "Evaluasi batasnya:",
     "quizDemoPrompt": "Hitung $\\int_0^1 2x\\,dx$",
@@ -239,11 +281,11 @@
     "tutorSourceMethod": "Bab 5.2 · Memilih Metode"
   },
   "about": {
-    "title": "Tentang Zyx",
-    "intro": "Kami membangun ruang belajar yang membantu mahasiswa ITB memahami materi, berlatih dengan arah, dan mencari bantuan saat dibutuhkan.",
-    "storyTitle": "Belajar lebih terarah, tanpa kehilangan kedalaman.",
-    "storyOne": "Zyx lahir dari pengalaman menghadapi materi TPB yang padat dan kebutuhan akan pendampingan yang lebih terstruktur. Kami ingin mahasiswa dapat melihat hubungan antar konsep, bukan hanya mengumpulkan catatan untuk ujian berikutnya.",
-    "storyTwo": "Karena itu, produk Zyx menghubungkan materi, latihan, pembahasan, dan pilihan tutorial dalam satu alur. Sasaran utamanya adalah mahasiswa ITB tahun pertama dan kedua yang membutuhkan fondasi belajar yang lebih jelas.",
+    "title": "Tentang Zyx Academy",
+    "intro": "Dibangun mahasiswa dan asisten akademik ITB untuk membantu mahasiswa TPB dan tingkat 2 memahami kuliah lewat materi terstruktur dan tutorial tatap muka.",
+    "storyTitle": "Lahir dari pengalaman langsung menghadapi TPB ITB.",
+    "storyOne": "Zyx berawal dari pengalaman menjalani materi TPB ITB yang padat dan kebutuhan akan les yang tidak berhenti pada hafalan rumus cepat. Kami ingin mahasiswa memahami hubungan antarkonsep, sehingga siap menghadapi soal baru saat UTS dan UAS.",
+    "storyTwo": "Karena itu, Zyx menggabungkan modul sesuai urutan kuliah, diktat, latihan soal, pembahasan, AI Zyra, dan tutorial tatap muka bersama tutor ITB dalam satu alur. Fokus utama kami adalah mahasiswa ITB tahun pertama (TPB) dan tingkat kedua.",
     "principlesTitle": "Prinsip yang terlihat di produk.",
     "principlesIntro": "Praktik ini menjadi batas yang bisa diperiksa dari alur belajar Zyx, bukan janji hasil akademik.",
     "principleAligned": "Materi yang selaras",
@@ -745,83 +787,131 @@
     }
   },
   "testimonial": {
-    "title": "Testimoni",
-    "intro": "Cerita dari siswa Zyx Academy tentang proses belajar yang mereka jalani.",
+    "title": "Testimoni mahasiswa ITB",
+    "intro": "Cerita nyata mahasiswa ITB tentang pengalaman les TPB, pendampingan tutor, dan proses belajar bersama Zyx Academy.",
     "storiesTitle": "Cerita dari proses belajar",
     "studentPhoto": "Foto {name}",
-    "ctaTitle": "Lihat cara belajar di Zyx",
-    "ctaDescription": "Mulai dari materi dan latihan mandiri, lalu pilih pendampingan tambahan jika sesuai kebutuhanmu."
+    "ctaTitle": "Mulai dari bab pertama atau pilih jadwal lesmu",
+    "ctaDescription": "Coba materi dan latihan mandiri gratis terlebih dahulu, lalu tambahkan sesi tutorial tatap muka sesuai kebutuhan semestermu."
   },
   "support": {
-    "title": "Saat belajar mandiri belum cukup, pilih dukungan yang tepat.",
-    "selfStudyTitle": "Belajar mandiri",
-    "selfStudyBody": "Free membuka bab pertama di setiap mata kuliah, termasuk Artikel, Diktat, Kuis, dan Flashcard. Diktat hanya dapat dibaca, Zyra 5 pertanyaan per hari.",
-    "scheduledTitle": "Tutorial terjadwal",
-    "scheduledBody": "Essential menambahkan 15 kali tutorial tatap muka untuk satu semester.",
-    "intensiveTitle": "Intensitas penuh",
-    "intensiveBody": "Premium menambahkan konsultasi tugas kuliah on-demand dan total 30 kali tutorial tatap muka.",
+    "title": "Belajar mandiri setiap hari, atau didampingi tutor ITB.",
+    "description": "Kamu bisa mulai dari akses platform gratis, lalu menambah tutorial tatap muka bersama tutor ITB untuk sendiri maupun berkelompok hingga 5 orang.",
+    "selfStudyTitle": "Belajar mandiri (Free & Minimal)",
+    "selfStudyBody": "Akses bab pertama gratis termasuk Artikel, Diktat baca di situs, Kuis, Flashcard, dan 5 pertanyaan Zyra per hari, atau buka seluruh bab dan tryout satu semester di paket Minimal.",
+    "scheduledTitle": "Tutorial tatap muka (Essential)",
+    "scheduledBody": "Semua akses platform Minimal ditambah video pembahasan soal dan 15 sesi les tatap muka bersama tutor ITB untuk satu semester.",
+    "intensiveTitle": "Pendampingan intensif (Premium)",
+    "intensiveBody": "Total 30 sesi tutorial tatap muka per semester ditambah konsultasi tugas kuliah sesuai kebutuhan menjelang kuis, UTS, dan UAS.",
     "comparePlans": "Bandingkan semua paket"
   },
   "faq": {
-    "title": "Pertanyaan tentang akses dan paket.",
+    "title": "Pertanyaan tentang les TPB ITB, akses, dan paket.",
+    "subjects": {
+      "question": "Mata kuliah TPB dan jurusan ITB apa saja yang tersedia?",
+      "answer": "Zyx mencakup mata kuliah wajib TPB ITB seperti Matematika I dan II (Kalkulus), Fisika Dasar I dan II, Kimia Dasar I dan II, Berpikir Komputasional, serta Literasi Data dan Intelegensi Artifisial. Untuk tingkat 2 dan jurusan tersedia Statistika, Matematika Rekayasa, Aljabar Linear, serta opsi mata kuliah lain sesuai kebutuhan kelompok."
+    },
+    "format": {
+      "question": "Bagaimana format les di Zyx Academy dan siapa tutornya?",
+      "answer": "Tutor Zyx adalah mahasiswa dan asisten akademik ITB yang berpengalaman mendampingi mata kuliah sains dan teknik. Sesi tutorial tatap muka pada paket Essential (15 sesi) dan Premium (30 sesi) disesuaikan dengan jadwal serta kebutuhan kelompokmu, dan terhubung langsung dengan modul serta latihan di platform."
+    },
+    "group": {
+      "question": "Apakah bisa ikut les TPB ITB secara berkelompok bersama teman?",
+      "answer": "Bisa. Kamu bisa mendaftar sendiri (1 orang) atau membentuk kelompok belajar hingga 5 orang di halaman Paket, sehingga biaya per orang per semester jauh lebih hemat. Untuk kelompok lebih dari 5 orang atau kebutuhan kurikulum khusus, tersedia paket Custom melalui admin."
+    },
     "free": {
       "question": "Apa yang termasuk akses Free?",
-      "answer": "Paket Free memberi akses penuh ke bab pertama setiap mata kuliah, termasuk Artikel, Diktat, Kuis, dan Flashcard. Diktat dapat dibaca tanpa unduhan. Zyra tersedia 5 pertanyaan per hari."
+      "answer": "Paket Free memberi akses ke bab pertama setiap mata kuliah, termasuk Artikel, Diktat, Kuis, dan Flashcard. Diktat dapat dibaca di situs tanpa unduhan, progres belajar tersimpan, dan Zyra tersedia 5 pertanyaan per hari."
     },
     "preview": {
       "question": "Bisa melihat fitur sebelum membuat akun?",
-      "answer": "Bisa. Coba demo untuk melihat satu mata kuliah pilihan dengan Artikel lengkap, dua bagian pertama Diktat, lima Flashcard, tiga soal Kuis, dan contoh percakapan Zyra."
+      "answer": "Bisa. Coba demo untuk melihat satu mata kuliah pilihan dengan Artikel lengkap, dua bagian pertama Diktat, lima Flashcard, tiga soal Kuis, dan contoh percakapan Zyra tanpa perlu login."
     },
     "paid": {
-      "question": "Apa perbedaan paket berbayar?",
-      "answer": "Minimal berfokus pada akses belajar mandiri. Essential menambahkan pembahasan video dan 15 kali tutorial tatap muka untuk satu semester. Premium menambahkan konsultasi tugas kuliah on-demand dan total 30 kali tutorial tatap muka."
+      "question": "Apa perbedaan paket Minimal, Essential, dan Premium?",
+      "answer": "Minimal berfokus pada akses belajar mandiri satu semester penuh di platform. Essential menambahkan video pembahasan soal dan 15 sesi tutorial tatap muka per semester. Premium menambahkan konsultasi tugas kuliah sesuai kebutuhan dan total 30 sesi tutorial tatap muka."
     },
     "pricing": {
-      "question": "Harga yang ditampilkan dihitung bagaimana?",
-      "answer": "Harga utama ditampilkan per orang per semester. Total mengikuti jumlah orang dan mata kuliah yang dipilih."
+      "question": "Bagaimana harga paket dihitung?",
+      "answer": "Harga utama ditampilkan per orang per semester. Total biaya menyesuaikan jumlah anggota kelompok (1 sampai 5 orang) dan jumlah mata kuliah yang dipilih (1 sampai 5 mata kuliah) di kalkulator paket."
     },
     "tutorial": {
-      "question": "Bagaimana tutorial berlangsung?",
-      "answer": "Essential dan Premium mencantumkan tutorial tatap muka. Detail jadwal, kebutuhan kelompok, dan aktivasi dibahas dengan admin."
+      "question": "Bagaimana penjadwalan tutorial berlangsung?",
+      "answer": "Setelah memilih paket Essential, Premium, atau Custom, kamu dapat menghubungi admin melalui WhatsApp untuk menyepakati jadwal, susunan kelompok, pilihan mata kuliah, dan aktivasi akses."
     },
     "activation": {
-      "question": "Bagaimana cara mengaktifkan paket?",
-      "answer": "Pembayaran dilakukan di luar website melalui admin. Hubungi admin untuk membahas konfigurasi kelompok, konfirmasi harga yang berlaku, lalu akses diaktifkan sesuai paket."
+      "question": "Bagaimana cara mendaftar dan mengaktifkan paket?",
+      "answer": "Pembayaran dilakukan di luar situs melalui admin WhatsApp. Diskusikan konfigurasi kelompok dan mata kuliahmu, konfirmasi harga yang berlaku saat pembayaran, lalu admin mengaktifkan akses akun sesuai paket yang dipilih."
     }
   },
   "subjects": {
-    "calculus": "Kalkulus",
-    "calculusTitle": "Kalkulus & metode numerik",
-    "calculusDescription": "Limit, turunan, integral, dan aplikasi ke model sederhana.",
+    "calculus": "Matematika",
+    "calculusTag": "TPB ITB",
+    "calculusTitle": "Matematika",
+    "calculusDescription": "Matematika I & II (Kalkulus). Dibahas perlahan dari konsep dasar sampai latihan soal penalaran, jadi kamu tidak sekadar hafal rumus.",
+    "calculusTopics": [
+      "Limit, kekontinuan, dan turunan",
+      "Aplikasi turunan dan optimasi",
+      "Integral tentu, tak tentu, dan volume benda putar",
+      "Barisan, deret, dan kalkulus peubah banyak"
+    ],
     "physics": "Fisika",
-    "physicsTitle": "Fisika dasar",
-    "physicsDescription": "Mekanika, gelombang, termodinamika pengantar, dengan latihan terarah.",
+    "physicsTag": "TPB ITB",
+    "physicsTitle": "Fisika",
+    "physicsDescription": "Fisika Dasar I & II. Fokus ke cara membaca soal, menurunkan persamaan dari konsep fisis, dan latihan soal bertahap.",
+    "physicsTopics": [
+      "Kinematika, dinamika, dan hukum Newton",
+      "Usaha, energi, momentum, dan rotasi",
+      "Fluida, getaran, gelombang, dan termodinamika",
+      "Listrik statis, rangkaian, dan magnetisme"
+    ],
     "chemistry": "Kimia",
-    "chemistryTitle": "Kimia dasar",
-    "chemistryDescription": "Stokiometri, kesetimbangan, dan dasar laboratorium.",
-    "algebra": "Aljabar",
-    "algebraTitle": "Aljabar linear",
-    "algebraDescription": "Vektor, matriks, dan ruang vektor untuk persiapan kuliah lanjut.",
-    "regionLabel": "Bidang studi",
+    "chemistryTag": "TPB ITB",
+    "chemistryTitle": "Kimia",
+    "chemistryDescription": "Kimia Dasar I & II. Mengurai hitungan dan konsep reaksi secara runtut supaya tidak bingung saat ketemu variasi soal ujian.",
+    "chemistryTopics": [
+      "Struktur atom, stoikiometri, dan reaksi larutan",
+      "Ikatan kimia, struktur molekul, dan sifat gas",
+      "Termokimia, kinetika, dan kesetimbangan",
+      "Asam basa, kelarutan, dan elektrokimia"
+    ],
+    "computing": "Berpikir Komputasi",
+    "computingTag": "TPB ITB",
+    "computingTitle": "Berpikir Komputasi",
+    "computingDescription": "Membantu kamu membiasakan logika pemrograman dari nol, mulai dari menyusun algoritma sampai menyelesaikan latihan kode Python.",
+    "computingTopics": [
+      "Dekomposisi masalah dan alur algoritma",
+      "Percabangan, perulangan, dan dasar Python",
+      "Fungsi, array, dan pengolahan data",
+      "Latihan soal pemrograman bertahap"
+    ],
+    "regionLabel": "Mata kuliah TPB ITB",
     "diagramLabel": "Diagram konsep & latihan interaktif",
-    "topics": "Topik",
-    "catalogLink": "Lihat katalog lengkap"
+    "topics": "Cakupan topik utama",
+    "catalogLink": "Lihat paket belajar"
   },
   "tutors": {
     "calculusNotes": "Diktat Kalkulus IA, bab 1-5",
     "liveQuizTitle": "Kuis Langsung",
     "joinCode": "Kode gabung",
     "start": "Mulai",
-    "analyticsTitle": "Analitik Kohort",
-    "weakestConcepts": "Konsep paling bermasalah:",
+    "analyticsTitle": "Analitik Kelas",
+    "weakestConcepts": "Konsep yang paling banyak salah:",
+    "cohortConcepts": {
+      "shell": "Metode Cangkang",
+      "partial": "Integral Parsial",
+      "chain": "Aturan Rantai"
+    },
+    "diktatTitle": "Diktat Kalkulus IA · Bab 1-5",
     "averageScore": "rata-rata {score}",
     "pageCount": "{count} halaman",
     "downloadPdf": "Unduh PDF",
-    "sectionTitle": "Bantu kelas melihat konsep yang perlu dibahas."
+    "sectionTitle": "Sesi tutorial tidak menebak-nebak topik mana yang sulit.",
+    "sectionDescription": "Tutor Zyx memakai kuis langsung, analitik konsep terlemah, dan diktat terstruktur agar waktu les tatap muka langsung membedah materi yang paling sering menjebak mahasiswa."
   },
   "plans": {
     "title": "Paket belajar",
-    "description": "Bandingkan paket untuk belajar mandiri atau bersama tutor. Pembayaran dilakukan di luar situs, lalu admin mengaktifkan paket yang dipilih.",
+    "description": "Bandingkan paket les TPB dan jurusan ITB untuk belajar mandiri maupun tutorial tatap muka bersama tutor ITB. Atur jumlah anggota kelompok dan mata kuliah di bawah, lalu hubungi admin untuk aktivasi.",
     "priceConfiguration": "Harga untuk {people} orang dan {courses} mata kuliah.",
     "peopleLabel": "Jumlah anggota kelompok",
     "group": "Kelompok",
@@ -898,7 +988,7 @@
           "Bab pertama di setiap mata kuliah",
           "Artikel, Diktat, kuis, dan flashcard dari bab tersebut",
           "Diktat bisa dibaca di situs, tanpa unduhan",
-          "1 pertanyaan Zyra per hari",
+          "5 pertanyaan Zyra per hari",
           "Progres belajar tersimpan"
         ]
       },
@@ -957,7 +1047,11 @@
     "shareDialogDescription": "Bagikan artikel ini ke media sosial atau salin tautan langsung.",
     "articleNotFoundTitle": "Artikel",
     "articleNotFoundDescription": "Artikel blog Zyx Academy.",
-    "articleMetaDescription": "Baca “{title}” di Blog Zyx Academy."
+    "articleMetaDescription": "Baca “{title}” di Blog Zyx Academy.",
+    "ctaTitle": "Butuh pendampingan untuk mata kuliah TPB atau tingkat 2 ITB?",
+    "ctaDescription": "Pelajari modul sesuai silabus ITB secara gratis atau jadwalkan les tatap muka bersama tutor ITB.",
+    "ctaProgram": "Lihat paket & harga",
+    "ctaFree": "Mulai gratis"
   },
   "signOut": {
     "title": "Keluar",

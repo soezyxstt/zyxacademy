@@ -14,12 +14,18 @@ import { Reveal } from "@/components/ui/reveal";
 import { cn } from "@/lib/utils";
 import { createLocalizedMetadata } from "@/lib/site-metadata";
 import { getAppLocale, getTranslations } from "@/lib/i18n/server";
+import { buildBreadcrumbJsonLd, serializeJsonLd } from "@/lib/seo-jsonld";
 import { LocalizedPublicLink } from "@/components/localized-public-link";
 import { BlogThumbnail } from "@/components/blog/blog-thumbnail";
 import { storage } from "@/lib/storage";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return createLocalizedMetadata({ path: "/blog", titleKey: "meta.blog.title", descriptionKey: "meta.blog.description" });
+  return createLocalizedMetadata({
+    path: "/blog",
+    titleKey: "meta.blog.title",
+    descriptionKey: "meta.blog.description",
+    keywords: ["blog tpb itb", "tips kuliah itb", "panduan kalkulus itb", "zyx academy blog"],
+  });
 }
 
 
@@ -30,9 +36,13 @@ interface BlogPageProps {
 }
 
 export default async function BlogPage({ searchParams }: BlogPageProps) {
-  const t = await getTranslations("marketing");
+  const [locale, t] = await Promise.all([getAppLocale(), getTranslations("marketing")]);
   const resolvedParams = await searchParams;
   const { category: activeCategory, page } = parseBlogQuery(resolvedParams.category ?? null, resolvedParams.page ?? null);
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd(locale, [
+    { name: t("nav.home"), path: "/" },
+    { name: t("nav.blog"), path: "/blog" },
+  ]);
 
   const h = await headers();
   const session = await auth.api.getSession({ headers: h });
@@ -50,6 +60,10 @@ export default async function BlogPage({ searchParams }: BlogPageProps) {
 
   return (
     <div className="relative overflow-hidden bg-background">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbJsonLd) }}
+      />
       <PageOrnaments variant="about" />
 
       <div className="relative z-10">
@@ -163,8 +177,8 @@ export default async function BlogPage({ searchParams }: BlogPageProps) {
                 <section aria-labelledby="blog-courses-heading" className="flex flex-wrap items-center justify-between gap-3 border-y border-border bg-card px-4 py-4 sm:px-6">
                   <h2 id="blog-courses-heading" className="font-heading text-body-base font-bold">{t("blog.coursesTitle")}</h2>
                   <Button asChild size="marketing" variant="outline">
-                    <LocalizedPublicLink href="/courses">
-                      {t("blog.courses")}
+                    <LocalizedPublicLink href="/plans">
+                      {t("blog.ctaProgram")}
                       <ArrowRight aria-hidden="true" />
                     </LocalizedPublicLink>
                   </Button>

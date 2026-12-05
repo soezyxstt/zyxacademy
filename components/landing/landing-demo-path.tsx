@@ -15,6 +15,9 @@ export async function LandingDemoPath() {
  <SectionHeading as="h2" id="landing-path-heading" className="text-foreground">
  {t("home.pathTitle")}
  </SectionHeading>
+ <p className="mt-3 text-body-base text-muted-foreground">
+ {t("home.pathDescription")}
+ </p>
  </div>
 
  <LandingVisible className="mt-12">
