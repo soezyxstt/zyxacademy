@@ -535,7 +535,7 @@ function buildStorageResponseHeaders(
   } else {
     headers.set("Cache-Control", "public, max-age=300, stale-while-revalidate=86400");
   }
-  if (isScopedFile || isFormFile) {
+  if (isScopedFile || isFormFile || diktatAuthorization.matched || quizAuthorization.matched || videoAuthorization.matched) {
     headers.set("Content-Security-Policy", "sandbox");
     headers.set("X-Content-Type-Options", "nosniff");
   }
