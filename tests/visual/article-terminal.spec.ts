@@ -19,7 +19,7 @@ test("article Python example supports delayed interactive input and autocomplete
   await expect(example.locator('pre[aria-live="polite"]')).toContainText("Nama:");
   await expect(input).toBeVisible();
 
-  await page.waitForTimeout(6500);
+  await expect.poll(async () => input.evaluate((element) => document.activeElement === element), { timeout: 10_000 }).toBe(true);
   await input.fill("Ayu"); await input.press("Enter");
   await expect(example.getByText("Halo, Ayu", { exact: false })).toBeVisible();
 

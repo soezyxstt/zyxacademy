@@ -18,7 +18,7 @@ test("Playground terminal, delayed input, repeated input and autocomplete", asyn
   await expect(terminal).toContainText("Nama:");
   await expect(input).toBeVisible();
 
-  await page.waitForTimeout(6500);
+  await expect.poll(async () => input.evaluate((element) => document.activeElement === element), { timeout: 10_000 }).toBe(true);
   await input.fill("Áyu");
   await expect(input).toBeFocused();
   expect(await input.evaluate(element => getComputedStyle(element).outlineStyle)).toBe("none");
