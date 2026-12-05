@@ -58,6 +58,7 @@ function result(modelId: string): ProviderGenerationResult {
 
 function dependencies(overrides: Partial<RequestLifecycleDependencies> = {}) {
   const events: string[] = [];
+  const attached = { controlPlaneLeaseId: null as string | null };
   const allowance = {
     reserve: async () => {
       events.push("allowance.reserve");
@@ -67,7 +68,11 @@ function dependencies(overrides: Partial<RequestLifecycleDependencies> = {}) {
       events.push("allowance.cache");
       return { accepted: true as const, idempotent: false, lease: { ...appLease(), status: "committed" as const, units: 0 }, remaining: { providerTurns: 20, totalInteractions: 59, premiumTurns: 2 } };
     },
-    attachControlPlaneLease: async () => { events.push("allowance.attach"); return true; },
+    attachControlPlaneLease: async (_leaseId: string, controlPlaneLeaseId: string) => {
+      events.push(`allowance.attach:${controlPlaneLeaseId}`);
+      attached.controlPlaneLeaseId = controlPlaneLeaseId;
+      return true;
+    },
     markDispatched: async () => { events.push("allowance.dispatch"); return { leaseId: "aal-1", status: "dispatched" as const, changed: true }; },
     commit: async () => { events.push("allowance.commit"); return { leaseId: "aal-1", status: "committed" as const, changed: true }; },
     refund: async () => { events.push("allowance.refund"); return { leaseId: "aal-1", status: "refunded" as const, changed: true }; },
@@ -89,6 +94,7 @@ function dependencies(overrides: Partial<RequestLifecycleDependencies> = {}) {
 
   return {
     events,
+    attached,
     dependencies: {
       allowance,
       controlPlane,
@@ -375,6 +381,11 @@ describe("Plan 005 request lifecycle", () => {
     expect(fixture.events.filter((event) => event === "allowance.commit")).toHaveLength(1);
     expect(fixture.events).toContain("provider:gemini-3.6-flash");
     expect(fixture.events).toContain("provider:gemini-2.5-flash");
+    expect(fixture.events.filter((event) => event.startsWith("allowance.attach:"))).toEqual([
+      "allowance.attach:cp-gemini-3.6-flash",
+      "allowance.attach:cp-gemini-2.5-flash",
+    ]);
+    expect(fixture.attached.controlPlaneLeaseId).toBe("cp-gemini-2.5-flash");
   });
 
   it("falls back on confirmed gateway HTTP 400 missing BYOK credentials and HTTP 404", async () => {
