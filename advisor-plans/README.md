@@ -49,12 +49,12 @@ DB index validation (schema-derived only).
 | 026 | Bounded JSON answers (finder P2) | P2 | M | — | IN PROGRESS |
 | 027 | BETTER_AUTH_SECRET length outside local dev (finder P2) | P2 | S | — | IN PROGRESS |
 | 028 | Cap zip inflation output (finder P1) | P1 | S | — | DONE |
-| 029 | Control-plane lease TTL + fallback relink (finder P1/P2, incl 030) | P1 | M | — | IN PROGRESS |
+| 029 | Control-plane lease TTL + fallback relink (finder P1/P2, incl 030) | P1 | M | — | BLOCKED (P1 deadline source not unified; unblock plan 042. P2 was already correct, assertion test merged) |
 | 031 | source.ingest requires stage scope (MCP) | P2 | S | — | IN PROGRESS |
 | 032 | MCP doc drift count and scopes | P2 | S | — | DONE |
 | 033 | Distractors read model pagination (finder P2) | P2 | M | — | IN PROGRESS |
 | 034 | Tokens/schedules loaders pagination (finder P2) | P2 | M | — | IN PROGRESS |
-| 036 | Discount voucher action tests (finder P2) | P2 | S | — | IN PROGRESS |
+| 036 | Discount voucher action tests (finder P2) | P2 | S | — | DONE |
 | 037 | Lint correctness staged warn-first (DX) | P3 | M | 016 | TODO |
 | 038 | Single Bun version pin (finder P2) | P3 | S | 016 | TODO |
 | 039 | Lazy images, eager thumbnails (FE-06) | P2 | M | — | DONE |
