@@ -30,7 +30,7 @@ DB index validation (schema-derived only).
 | 006 | Discussions read path: provision off reads, version once | P2 | M | — | TODO |
 | 007 | Defer non-critical client JS (motion, demos, charts, Firebase, KaTeX CSS) | P2 | M | — | TODO |
 | 008 | Remove dead deps, declare fflate (embla, react-icons, pngjs) | P3 | S | — | TODO |
-| 009 | Bound multipart uploads (SEC-04, forms + Zyra) | P1 | M | — | IN PROGRESS |
+| 009 | Bound multipart uploads (SEC-04, forms + Zyra) | P1 | M | — | DONE |
 | 010 | Quiz submission durable outbox (CORR-03) | P1 | M | — | IN PROGRESS |
 | 011 | Storage key safety on all R2 operations (CORR-05) | P2 | S | — | DONE |
 | 012 | Murid read model batching (PERF-03) | P2 | S | — | IN PROGRESS |
