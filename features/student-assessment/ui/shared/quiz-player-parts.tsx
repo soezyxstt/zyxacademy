@@ -223,6 +223,7 @@ export function QuizQuestionBody({
               <textarea
                 id={writtenAnswerId}
                 rows={4}
+                maxLength={20_000}
                 disabled={locked}
                 value={answerText}
                 onChange={(event) => setAnswerText(q.id, event.target.value, true)}
