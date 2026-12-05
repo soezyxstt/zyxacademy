@@ -698,9 +698,17 @@ type TabNavItem = {
   href: string;
   label: React.ReactNode;
   active?: boolean;
+  ariaCurrent?: "page" | "true";
+  currentPage?: boolean;
   icon?: React.ReactNode;
   badge?: React.ReactNode;
 };
+
+function tabNavAriaCurrent(tab: TabNavItem): "page" | "true" {
+  if (tab.ariaCurrent) return tab.ariaCurrent;
+  if (tab.currentPage !== undefined) return tab.currentPage ? "page" : "true";
+  return "page";
+}
 
 function TabNav({
   tabs,
@@ -847,7 +855,7 @@ function TabNav({
             >
               <Link
                 href={tab.href}
-                aria-current={tab.isActive ? "page" : undefined}
+                aria-current={tab.isActive ? tabNavAriaCurrent(tab) : undefined}
                 onClick={() => {
                   if (!tab.isActive) void hapticSelection();
                 }}
@@ -908,7 +916,7 @@ function TabNav({
                     >
                       <Link
                         href={tab.href}
-                        aria-current={tab.isActive ? "page" : undefined}
+                        aria-current={tab.isActive ? tabNavAriaCurrent(tab) : undefined}
                         onClick={() => {
                           if (!tab.isActive) void hapticSelection();
                           setMoreOpen(false);

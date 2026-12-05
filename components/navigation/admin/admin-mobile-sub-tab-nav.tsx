@@ -14,6 +14,9 @@ import {
   ClipboardList,
   Cpu,
   FileText,
+  FolderOpen,
+  LayoutDashboard,
+  PenLine,
   Flag,
   Globe,
   GraduationCap,
@@ -32,7 +35,8 @@ import { useMobileChrome } from "@/components/navigation/mobile-chrome-context";
 import { useViewportMode } from "@/hooks/use-viewport-mode";
 import { useTranslations } from "@/lib/i18n/client";
 import {
-  buildAdminCourseSubTabs,
+  buildAdminCourseSections,
+  decodePathnameSegments,
   buildAdminOpsSubTabs,
   buildAdminPeopleSubTabs,
   getAdminSubTabContext,
@@ -41,6 +45,12 @@ import {
 } from "./admin-nav-model";
 
 const ADMIN_SUB_TAB_ICONS: Record<string, ElementType> = {
+  // Course sections
+  ringkasan: LayoutDashboard,
+  siapkan: FolderOpen,
+  tulis: PenLine,
+  nilai: ClipboardCheck,
+  pantau: BarChart3,
   // Course sub-tabs
   bab: BookOpen,
   documents: FileText,
@@ -97,30 +107,34 @@ export function AdminMobileSubTabNav() {
           label: tab.label,
           icon: Icon ? <Icon className="size-3.5 shrink-0" aria-hidden="true" /> : undefined,
           active: isAdminSubTabActive(tab, pathname),
+          ariaCurrent: decodePathnameSegments(tab.href) === decodePathnameSegments(pathname) ? ("page" as const) : ("true" as const),
         };
       });
 
     if (context === "course" && courseSlug) {
-      const descriptors = buildAdminCourseSubTabs({
+      const descriptors = buildAdminCourseSections({
         slug: courseSlug,
         labels: {
-          bab: tNav("bab"),
-          documents: tNav("documents"),
-          videos: tNav("videos"),
-          quizzes: tNav("quizzes"),
-          tryouts: tNav("tryouts"),
-          questions: tNav("questions"),
-          flashcards: tNav("flashcards"),
-          results: tNav("results"),
-          leaderboard: tTabs("leaderboardShort"),
-          analytics: tNav("analytics"),
-          review: tTabs("reviewShort"),
-          settings: tNav("settings"),
+          ringkasan: tNav("courseSectionSummary"),
+          siapkan: tNav("courseSectionPrepare"),
+          tulis: tNav("courseSectionWrite"),
+          nilai: tNav("courseSectionAssess"),
+          pantau: tNav("courseSectionMonitor"),
         },
       });
+      const settingsHref = `/admin/courses/${encodeURIComponent(courseSlug)}/settings`;
       return {
         label: tMobile("courseTabsLabel"),
-        tabs: mapWithIcons(descriptors),
+        tabs: [
+          ...mapWithIcons(descriptors),
+          {
+            href: settingsHref,
+            label: tNav("settings"),
+            icon: <Settings className="size-3.5 shrink-0" aria-hidden="true" />,
+            active: isAdminSubTabActive({ href: settingsHref }, pathname),
+            ariaCurrent: decodePathnameSegments(settingsHref) === decodePathnameSegments(pathname) ? ("page" as const) : ("true" as const),
+          },
+        ],
       };
     }
 

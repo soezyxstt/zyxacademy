@@ -21,11 +21,14 @@ export type CourseDocumentRow = {
   year: number | null;
 };
 
+export type CourseReviewKind = "idea" | "article" | "diktat" | "flashcard" | "solution";
+
 export type CourseReviewRow = {
   id: string;
-  type: "idea" | "product";
+  kind: CourseReviewKind;
   title: string;
   subtitle: string | null;
+  chapterId: string | null;
   status: string;
 };
 
@@ -54,7 +57,7 @@ export type CourseSectionPayload =
         durationSeconds: number | null; startedAt: string; submittedAt: string | null }[]; latestInsight: { summary: string | null; sampleSize: number; report?: QuizInsightReport } | null }
   | { type: "documents"; chapters: (CourseChapterLabel & { orderIndex?: number })[]; documents: CourseDocumentRow[]; pdfUpload?: boolean }
   | { type: "document"; document: CourseDocumentRow; chapters: CourseChapterLabel[]; titleEdit?: AdminMaterialTitleEdit | null; pdfPreview?: boolean }
-  | { type: "review"; bundles: CourseReviewRow[]; bundleUpload?: { idea: boolean; product: boolean } }
+  | { type: "review"; items: CourseReviewRow[]; chapters: CourseChapterLabel[]; legacyPendingCount: number }
   | { type: "leaderboard"; attempts: CourseLeaderboardAttempt[]; participants?: { id: string; email: string }[] }
   | { type: "videos"; playlists: { id: string; title: string; description: string | null; revision?: string | null; videos:
       { id: string; title: string; description: string | null; playable: boolean; revision?: string | null }[] }[] }

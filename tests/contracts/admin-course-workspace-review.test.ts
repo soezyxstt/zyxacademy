@@ -17,7 +17,7 @@ const globalReviewRoot = "app/(admin)/admin/(academic)/materials/review";
 
 describe("CP3B Admin Course Workspace Review Materi Contract", () => {
   describe("Route presence and server-side structure", () => {
-    test("provides course-scoped review list route with server-side identity resolution", () => {
+    test("provides course-scoped entity review route with server-side identity resolution", () => {
       const pagePath = `${courseReviewRoot}/page.tsx`;
       expect(existsSync(pagePath)).toBe(true);
 
@@ -26,70 +26,65 @@ describe("CP3B Admin Course Workspace Review Materi Contract", () => {
       expect(content).toContain("resolveCourseIdentity");
       expect(content).toContain("getCourseDetailData");
       expect(content).toContain("notFound()");
-      expect(content).toContain("loadMaterialWorkspaceData");
-      expect(content).toContain("courseIds: identity.allIds");
+      expect(content).toContain("loadCourseReview(identity, locale)");
+      expect(content).toContain("loadCourseReviewDetail");
       expect(content).toContain("CourseDetailHeader");
-      expect(content).toContain("<MaterialWorkspace");
-      expect(content).toContain('mode="review"');
-      expect(content).toContain("lockedCourse={lockedCourse}");
+      expect(content).toContain("<CourseReviewWorkspace");
+      expect(content).not.toContain("<MaterialWorkspace");
+      expect(content).not.toContain("loadMaterialWorkspaceData");
     });
 
-    test("provides course-scoped Idea Bundle detail route with ownership validation", () => {
+    test("legacy Idea Bundle detail route redirects into the entity review workspace", () => {
       const pagePath = `${courseReviewRoot}/idea/[bundleId]/page.tsx`;
       expect(existsSync(pagePath)).toBe(true);
 
       const content = source(pagePath);
       expect(content).toContain("assertAdmin");
       expect(content).toContain("resolveCourseIdentity");
-      expect(content).toContain("getIdeaBundleImport");
-      expect(content).toContain("matchesCourseIdentity");
-      expect(content).toContain("notFound()");
-      expect(content).toContain("loadMaterialWorkspaceData");
-      expect(content).toContain("courseIds: identity.allIds");
-      expect(content).toContain("CourseDetailHeader");
-      expect(content).toContain("<MaterialWorkspace");
-      expect(content).toContain('mode="idea-detail"');
-      expect(content).toContain("detailId={bundleId}");
-      expect(content).toContain("lockedCourse={lockedCourse}");
+      expect(content).toContain("resolveLegacyBundleReviewHref");
+      expect(content).toContain("redirect(");
+      expect(content).not.toContain("<MaterialWorkspace");
     });
 
-    test("provides course-scoped Product Bundle detail route with ownership validation", () => {
+    test("legacy Product Bundle detail route redirects into the entity review workspace", () => {
       const pagePath = `${courseReviewRoot}/product/[bundleId]/page.tsx`;
       expect(existsSync(pagePath)).toBe(true);
 
       const content = source(pagePath);
       expect(content).toContain("assertAdmin");
       expect(content).toContain("resolveCourseIdentity");
-      expect(content).toContain("getProductBundleImport");
-      expect(content).toContain("matchesCourseIdentity");
-      expect(content).toContain("notFound()");
-      expect(content).toContain("loadMaterialWorkspaceData");
-      expect(content).toContain("courseIds: identity.allIds");
-      expect(content).toContain("CourseDetailHeader");
-      expect(content).toContain("<MaterialWorkspace");
-      expect(content).toContain('mode="product-detail"');
-      expect(content).toContain("detailId={bundleId}");
-      expect(content).toContain("lockedCourse={lockedCourse}");
+      expect(content).toContain("resolveLegacyBundleReviewHref");
+      expect(content).toContain("redirect(");
+      expect(content).not.toContain("<MaterialWorkspace");
     });
   });
 
   describe("Server-side course filtering contracts", () => {
-    test("staging loaders accept courseIds filtering", () => {
-      const ideaStaging = source("lib/bundle/staging.ts");
-      expect(ideaStaging).toContain("courseIds?: string[]");
-      expect(ideaStaging).toContain("inArray(imporBundle.courseId, courseIds)");
-
-      const productStaging = source("lib/bundle/product-staging.ts");
-      expect(productStaging).toContain("courseIds?: string[]");
-      expect(productStaging).toContain("inArray(imporBundle.courseId, courseIds)");
+    test("course review loader reads direct entities for the canonical course only", () => {
+      const loader = source("lib/admin/course-review.ts");
+      expect(loader).toContain("eq(ide.mataKuliahId, canonicalId)");
+      expect(loader).toContain("eq(artikel.mataKuliahId, canonicalId)");
+      expect(loader).toContain("eq(diktatMateri.mataKuliahId, canonicalId)");
+      expect(loader).toContain("eq(setFlashcard.mataKuliahId, canonicalId)");
+      expect(loader).toContain("eq(solutionCollections.courseId, canonicalId)");
+      expect(loader).not.toContain("listIdeaBundleImports");
+      expect(loader).not.toContain("listProductBundleImports");
     });
 
-    test("loadMaterialWorkspaceData accepts courseIds and passes to staging loaders", () => {
-      const dataModule = source("app/(admin)/admin/(academic)/materials/data.ts");
-      expect(dataModule).toContain("courseIds?: string[]");
-      expect(dataModule).toContain("const bundleOptions = courseIds && courseIds.length > 0 ? { limit: 50, courseIds } : 50");
-      expect(dataModule).toContain("listIdeaBundleImports(bundleOptions)");
-      expect(dataModule).toContain("listProductBundleImports(bundleOptions)");
+    test("course review loader surfaces pending legacy bundles for migration", () => {
+      const loader = source("lib/admin/course-review.ts");
+      expect(loader).toContain("PENDING_BUNDLE_STATUSES");
+      expect(loader).toContain("inArray(imporBundle.courseId, identity.allIds)");
+    });
+
+    test("status actions re-verify ownership and reuse direct entity services", () => {
+      const actions = source(`${courseReviewRoot}/actions.ts`);
+      expect(actions).toContain("assertAdmin");
+      expect(actions).toContain("loadCourseReviewDetail");
+      expect(actions).toContain("setDirectIdeaStatus");
+      expect(actions).toContain("setDirectArticleStatus");
+      expect(actions).toContain("setDirectFlashcardStatus");
+      expect(actions).toContain("migrateBundleDraftToDirect");
     });
   });
 
@@ -122,26 +117,13 @@ describe("CP3B Admin Course Workspace Review Materi Contract", () => {
     });
   });
 
-  describe("Component locking and course-scoped navigation", () => {
-    test("MaterialWorkspace keeps navigation course-scoped when lockedCourse is set", () => {
-      const workspace = source("components/admin/material-workspace.tsx");
-      expect(workspace).toContain("lockedCourse?: LockedCourseInfo");
-      expect(workspace).toContain("`/admin/courses/${encodeURIComponent(lockedCourse.slug)}/review/${kind}/${encodeURIComponent(id)}`");
-      expect(workspace).toContain("`/admin/courses/${encodeURIComponent(lockedCourse.slug)}/review`");
-      expect(workspace).toContain("lockedCourse={lockedCourse}");
-    });
-
-    test("MaterialArtifactList hides course filter dropdown when lockedCourse is present", () => {
-      const artifactList = source("components/admin/material-artifact-list.tsx");
-      expect(artifactList).toContain("lockedCourse?: LockedCourseInfo");
-      expect(artifactList).toContain("!lockedCourse &&");
-    });
-
-    test("ProductCatalogPanel locks course selection when lockedCourse is present", () => {
-      const catalogPanel = source("components/admin/product-catalog-panel.tsx");
-      expect(catalogPanel).toContain("lockedCourse?: LockedCourseInfo");
-      expect(catalogPanel).toContain("!lockedCourse &&");
-      expect(catalogPanel).toContain("lockedCourse ? lockedCourse.id :");
+  describe("Component course scoping", () => {
+    test("CourseReviewWorkspace builds course-scoped item links from the slug prop", () => {
+      const workspace = source("components/admin/course-review-workspace.tsx");
+      expect(workspace).toContain("slug: string");
+      expect(workspace).toContain("`/admin/courses/${encodeURIComponent(slug)}/review?${params.toString()}`");
+      expect(workspace).toContain("kind: item.kind, item: item.id");
+      expect(workspace).not.toContain("lockedCourse");
     });
   });
 
@@ -154,12 +136,13 @@ describe("CP3B Admin Course Workspace Review Materi Contract", () => {
   });
 
   describe("Sidebar and navbar integration", () => {
-    test("sidebar navigation includes Review Materi linking to course-scoped route", () => {
+    test("sidebar navigation reaches Review Materi through the Tulis section", () => {
       const items = getAdminCourseNavItems("kalkulus-1");
-      const reviewItem = items.find((item) => item.id === "review");
-      expect(reviewItem).toBeDefined();
-      expect(reviewItem?.href).toBe("/admin/courses/kalkulus-1/review");
-      expect(reviewItem?.label).toBe("Review Materi");
+      const tulisItem = items.find((item) => item.id === "tulis");
+      expect(tulisItem).toBeDefined();
+      expect(tulisItem?.href).toBe("/admin/courses/kalkulus-1/review");
+      expect(tulisItem?.paths).toContain("/admin/courses/kalkulus-1/review");
+      expect(items.map((item) => item.id)).toEqual(["ringkasan", "siapkan", "tulis", "nilai", "pantau"]);
     });
 
     test("mobile navbar maps course review path to Review Materi title", () => {

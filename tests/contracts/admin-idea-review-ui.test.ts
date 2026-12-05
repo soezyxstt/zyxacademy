@@ -15,11 +15,13 @@ describe("Admin Idea review workspace contract", () => {
     expect(courseDashboard).not.toContain("{c.description && (");
   });
 
-  test("course-scoped bundle detail routes hide the duplicate workspace header", () => {
+  test("course-scoped bundle detail routes redirect into the entity review workspace", () => {
     const ideaPage = source("app/(admin)/admin/(academic)/courses/[slug]/review/idea/[bundleId]/page.tsx");
     const productPage = source("app/(admin)/admin/(academic)/courses/[slug]/review/product/[bundleId]/page.tsx");
-    expect(ideaPage).toContain("hideHeader");
-    expect(productPage).toContain("hideHeader");
+    expect(ideaPage).toContain("resolveLegacyBundleReviewHref");
+    expect(productPage).toContain("resolveLegacyBundleReviewHref");
+    expect(ideaPage).not.toContain("MaterialWorkspace");
+    expect(productPage).not.toContain("MaterialWorkspace");
   });
 
   test("Idea review uses one selector, local item updates, readable evidence, and lifecycle actions", () => {

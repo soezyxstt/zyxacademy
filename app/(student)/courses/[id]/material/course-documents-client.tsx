@@ -59,6 +59,9 @@ import {
   type MaterialHierarchyTier,
 } from "@/lib/student/material-hierarchy";
 import { getSubcategoryLabel, type CourseMaterialSubcategory } from "@/lib/course-materials";
+import { isCanonicalProductMaterial, normalizeViewKey } from "@/lib/course-documents-view";
+
+export { isCanonicalProductMaterial, isProductMaterial, normalizeViewKey } from "@/lib/course-documents-view";
 
 type TabKey = "all" | "materi" | "diktat" | "bank_soal" | "pdf";
 
@@ -69,6 +72,7 @@ type CourseDocumentsClientProps = {
   materials: CourseMaterial[];
   chapters: DocumentChapter[];
   defaultTab?: string;
+  defaultView?: string;
   accessTier?: "free" | "standard";
   lockedMaterialCount?: number;
   forcePageNavigation?: boolean;
@@ -317,7 +321,7 @@ function HierarchyDocumentCard({
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>
-                  <Link href={`/admin/courses/${encodeURIComponent(courseSlug || courseId)}/review?tab=product`}>
+                  <Link href={`/admin/courses/${encodeURIComponent(courseSlug || courseId)}/review?kind=${material.source === "canonical-diktat" ? "diktat" : "article"}&item=${encodeURIComponent(material.id)}`}>
                     <BookOpenCheck className="size-3.5 mr-2" />
                     {t("documents.manageReview")}
                   </Link>
@@ -452,6 +456,7 @@ export function CourseDocumentsClient({
   materials,
   chapters,
   defaultTab,
+  defaultView,
   accessTier,
   lockedMaterialCount = 0,
   forcePageNavigation = false,
@@ -485,6 +490,12 @@ export function CourseDocumentsClient({
   const initialTab = normalizeTabKey(defaultTab);
   const [urlTab, setUrlTab] = useUrlTab("tab", "all", initialTab);
   const activeTab = normalizeTabKey(urlTab);
+  const [urlView, setUrlView] = useUrlTab("view", "all", normalizeViewKey(defaultView));
+  const activeView = normalizeViewKey(urlView);
+  const visibleMaterials = useMemo(() => {
+    if (!isAdmin || activeView === "all") return materials;
+    return materials.filter((material) => (activeView === "product" ? isCanonicalProductMaterial(material) : !isCanonicalProductMaterial(material)));
+  }, [materials, isAdmin, activeView]);
 
   const orderedChapters = useMemo(
     () => [...chapters].sort((a, b) => a.orderIndex - b.orderIndex),
@@ -509,7 +520,7 @@ export function CourseDocumentsClient({
     }
     const resolveChapter = createDocumentChapterResolver(orderedChapters);
 
-    for (const material of materials) {
+    for (const material of visibleMaterials) {
       const exam = getDocumentExam(material);
       if (exam) {
         exams[exam].push(material);
@@ -537,7 +548,7 @@ export function CourseDocumentsClient({
       soalLainnyaMaterials: sortMaterials(soalLainnya),
       lainLainMaterials: sortMaterials(lainLain),
     };
-  }, [orderedChapters, materials]);
+  }, [orderedChapters, visibleMaterials]);
 
   const firstPopulatedSectionKey = useMemo(() => {
     const firstChapter = chapterGroups.find(({ materials: chMats }) => chMats.length > 0);
@@ -586,8 +597,19 @@ export function CourseDocumentsClient({
     </Tabs>
   );
 
+  const viewTabs = isAdmin ? (
+    <Tabs value={activeView} onValueChange={(value) => setUrlView(normalizeViewKey(value))}>
+      <TabsList variant="page" flush={false} sticky={false} aria-label={t("documents.viewLabel")}>
+        <TabsTrigger value="all">{t("documents.viewAll")}</TabsTrigger>
+        <TabsTrigger value="source">{t("documents.viewSource")}</TabsTrigger>
+        <TabsTrigger value="product">{t("documents.viewProduct")}</TabsTrigger>
+      </TabsList>
+    </Tabs>
+  ) : null;
+
   return (
     <div className="space-y-3 font-sans">
+      {viewTabs}
       {activeTab === "all" && accessTier === "free" && lockedMaterialCount > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/30 px-3 py-2.5">
           <div className="flex min-w-0 items-center gap-2 text-body-xs text-muted-foreground">
@@ -603,7 +625,7 @@ export function CourseDocumentsClient({
         <>
           {categoryTabs}
 
-          {materials.length > 0 ? (
+          {visibleMaterials.length > 0 ? (
           <div>
             {chapterGroups
               .filter(({ materials: chapterMaterials }) => isAdmin || chapterMaterials.length > 0)
@@ -696,6 +718,13 @@ export function CourseDocumentsClient({
               />
             )}
           </div>
+        ) : isAdmin && activeView !== "all" && materials.length > 0 ? (
+          <div className="flex flex-col items-center py-5 text-center">
+            <h2 className="font-heading text-body-sm font-bold">{t("documents.viewEmpty")}</h2>
+            <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setUrlView("all")}>
+              {t("documents.viewAll")}
+            </Button>
+          </div>
         ) : (
           <div className="flex flex-col items-center py-5 text-center">
             <FileText className="size-6 text-muted-foreground" aria-hidden />
@@ -709,7 +738,7 @@ export function CourseDocumentsClient({
           courseId={courseId}
           courseSlug={courseSlug}
           courseTitle={courseTitle}
-          materials={materials}
+          materials={visibleMaterials}
           chapters={orderedChapters}
           defaultTab={activeTab}
           accessTier={accessTier}
@@ -717,6 +746,7 @@ export function CourseDocumentsClient({
           forcePageNavigation={forcePageNavigation}
           isAdmin={isAdmin}
           tabsSlot={categoryTabs}
+          onResetAdminView={isAdmin && activeView !== "all" ? () => setUrlView("all") : undefined}
         />
       )}
 

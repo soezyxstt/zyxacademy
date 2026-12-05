@@ -431,6 +431,11 @@
       "moreQuestions": "Soal lainnya",
       "other": "Lain-lain"
     },
+    "viewLabel": "Jenis dokumen",
+    "viewAll": "Semua",
+    "viewSource": "Sumber",
+    "viewProduct": "Produk",
+    "viewEmpty": "Tidak ada dokumen pada tampilan ini.",
     "noCourseDocuments": "Belum ada dokumen",
     "noCourseDocumentsDescription": "Dokumen mata kuliah ini belum tersedia.",
     "materialTypes": {

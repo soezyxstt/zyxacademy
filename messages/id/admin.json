@@ -179,7 +179,7 @@
     "flashcards": "Flashcard",
     "results": "Hasil",
     "leaderboard": "Papan peringkat",
-    "analytics": "Analitik",
+    "analytics": "Insight kuis",
     "materialReview": "Review materi",
     "settings": "Pengaturan",
     "allCourses": "Semua mata kuliah",
@@ -195,7 +195,12 @@
     "analyticsMonitor": "Analitik dan monitor",
     "system": "Sistem",
     "systemOps": "Sistem dan ops",
-    "pka": "Tutorial PKA"
+    "pka": "Tutorial PKA",
+    "courseSectionSummary": "Ringkasan",
+    "courseSectionPrepare": "Siapkan",
+    "courseSectionWrite": "Tulis",
+    "courseSectionAssess": "Nilai",
+    "courseSectionMonitor": "Pantau"
   },
   "routeTitles": {
     "docs": "Dokumentasi",
@@ -211,7 +216,7 @@
     "flashcards": "Flashcard",
     "results": "Hasil",
     "leaderboard": "Papan peringkat",
-    "analytics": "Analitik",
+    "analytics": "Insight kuis",
     "review": "Review materi",
     "settings": "Pengaturan",
     "schedules": "Jadwal umum",
@@ -242,7 +247,8 @@
     "pkaSchedules": "Jadwal Live PKA",
     "pka": "Tutorial PKA",
     "ideaBundles": "Idea Bundles",
-    "productBundles": "Product Bundles"
+    "productBundles": "Product Bundles",
+    "overview": "Ringkasan"
   },
   "states": {
     "retry": "Coba lagi",
@@ -716,11 +722,9 @@
       "newQuiz": "Kuis baru",
       "editQuiz": "Edit kuis",
       "editDocument": "Dokumen",
-      "ideaReview": "Review ide",
-      "productReview": "Review produk",
       "newPost": "Artikel baru",
       "editPost": "Edit artikel",
-      "quizAnalytics": "Analitik kuis"
+      "quizAnalytics": "Insight kuis"
     }
   }
 }

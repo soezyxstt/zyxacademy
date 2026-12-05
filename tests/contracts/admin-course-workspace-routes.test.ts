@@ -8,9 +8,10 @@ function source(path: string) {
 const courseRoot = "app/(admin)/admin/(academic)/courses/[slug]";
 
 describe("admin course workspace routes", () => {
-  test("renders Bab at the root without the former tab client", () => {
+  test("renders the course overview at the root without the former tab client", () => {
     const page = source(`${courseRoot}/page.tsx`);
-    expect(page).toContain("<ChaptersTab");
+    expect(page).toContain("<CourseOverviewTab");
+    expect(page).not.toContain("<ChaptersTab");
     expect(page).not.toContain("CourseDetailClient");
     expect(page).not.toContain("<Tabs");
     expect(existsSync("components/admin/course-detail/course-detail-client.tsx")).toBe(false);
@@ -25,9 +26,10 @@ describe("admin course workspace routes", () => {
     expect(page).toContain('settings: "settings"');
   });
 
-  test("provides all six direct management pages", () => {
+  test("provides all direct management pages", () => {
     const pages = [
-      ["page.tsx", "ChaptersTab"],
+      ["page.tsx", "CourseOverviewTab"],
+      ["bab/page.tsx", "ChaptersTab"],
       ["documents/page.tsx", "CourseDocumentsClient"],
       ["quizzes/page.tsx", "QuizzesTab"],
       ["questions/page.tsx", "QuestionsTab"],
@@ -84,7 +86,7 @@ describe("admin course workspace routes", () => {
     const sidebar = source("components/admin-sidebar.tsx");
     const mobileNavbar = source("components/navigation/route-title-model.ts");
 
-    expect(sidebar).toContain('id: "tryouts", label: "Tryout"');
+    expect(sidebar).toContain('child("tryouts")');
     expect(mobileNavbar).toContain('if (subpath.startsWith("/tryouts")) return roleTitle("admin", "tryouts", "Tryouts");');
   });
 

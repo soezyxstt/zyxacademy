@@ -71,6 +71,7 @@ export function NavItem({
   icon: Icon,
   label,
   active,
+  ariaCurrent = "page",
   onClick,
   className,
   collapsed,
@@ -87,6 +88,7 @@ export function NavItem({
   icon: React.ElementType;
   label: string;
   active?: boolean;
+  ariaCurrent?: "page" | "true";
   onClick?: (e: React.MouseEvent) => void;
   className?: string;
   collapsed: boolean;
@@ -180,7 +182,7 @@ export function NavItem({
     collapsed && badge && typeof badge === "string" ? `${label} (${badge})` : label;
 
   const inner = href ? (
-    <Link href={href} prefetch={prefetch} onClick={onClick as undefined} onNavigate={event => { if (onNavigate?.(event) !== false) navigate?.(event, href); }} className={baseClass} aria-label={collapsed ? tooltipLabel : undefined} aria-current={active ? "page" : undefined}>
+    <Link href={href} prefetch={prefetch} onClick={onClick as undefined} onNavigate={event => { if (onNavigate?.(event) !== false) navigate?.(event, href); }} className={baseClass} aria-label={collapsed ? tooltipLabel : undefined} aria-current={active ? ariaCurrent : undefined}>
       {content}
     </Link>
   ) : (
