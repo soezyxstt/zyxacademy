@@ -8,7 +8,8 @@ import {
 } from "@/lib/storage/keys";
 import { requireTutorCourseAccess } from "@/lib/auth/tutor-access";
 import { resolveCourseIdentity } from "@/lib/admin/course-identity";
-import { ALLOWED_VIDEO_EXTENSIONS, ALLOWED_IMAGE_EXTENSIONS, ALLOWED_VIDEO_MIME_TYPES, ALLOWED_IMAGE_MIME_TYPES, MAX_VIDEO_SIZE_BYTES, MAX_THUMBNAIL_SIZE_BYTES } from "@/lib/video/upload-policy";
+import { readBoundedMultipart } from "@/lib/bounded-multipart";
+import { ALLOWED_VIDEO_EXTENSIONS, ALLOWED_IMAGE_EXTENSIONS, ALLOWED_VIDEO_MIME_TYPES, ALLOWED_IMAGE_MIME_TYPES, MAX_VIDEO_SIZE_BYTES, MAX_THUMBNAIL_SIZE_BYTES, matchesCourseVideoUploadHeader } from "@/lib/video/upload-policy";
 
 async function verifyVideoUploaderAccess(
   userId: string,
@@ -127,11 +128,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ key: storageKey, uploadUrl, url }, { status: 200 });
   }
 
-  // 2. Multipart FormData Upload Fallback
-  const formData = await req.formData();
-  const file = formData.get("file") as File | null;
-  const courseId = formData.get("courseId")?.toString().trim();
-  const fileType = formData.get("fileType") === "thumbnail" ? "thumbnail" : "video";
+  // 2. Multipart FormData Upload Fallback. The video ceiling bounds the
+  // whole body; the stricter thumbnail limit still applies to the file below.
+  const parsed = await readBoundedMultipart(req, MAX_VIDEO_SIZE_BYTES + 64 * 1024);
+  if (parsed.status === "size") {
+    return NextResponse.json({ error: "Ukuran berkas video melebihi batas 100 MB" }, { status: 413 });
+  }
+  const formData = parsed.status === "parsed" ? parsed.form : null;
+  const file = formData?.get("file") as File | null;
+  const courseId = formData?.get("courseId")?.toString().trim();
+  const fileType = formData?.get("fileType") === "thumbnail" ? "thumbnail" : "video";
 
   if (!file) {
     return NextResponse.json({ error: "Berkas tidak ditemukan" }, { status: 400 });
@@ -177,6 +183,14 @@ export async function POST(req: NextRequest) {
     if (file.size > MAX_THUMBNAIL_SIZE_BYTES) {
       return NextResponse.json({ error: "Ukuran thumbnail melebihi batas 5 MB" }, { status: 413 });
     }
+  }
+
+  const headerBytes = new Uint8Array(await file.slice(0, 32).arrayBuffer());
+  if (!matchesCourseVideoUploadHeader(headerBytes, matchedMime)) {
+    return NextResponse.json(
+      { error: "Tipe MIME berkas tidak didukung atau tidak sesuai" },
+      { status: 400 }
+    );
   }
 
   const storageKey =

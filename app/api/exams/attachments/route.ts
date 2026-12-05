@@ -4,6 +4,8 @@ import { auth } from "@/lib/auth";
 import { db } from "@/db";
 import { exams, questions } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
+import { readBoundedMultipart } from "@/lib/bounded-multipart";
+import { detectFormFileMime } from "@/lib/forms/file-types";
 import { storage } from "@/lib/storage";
 import { buildExamAttachmentKey, INVALID_OBJECT_KEY } from "@/lib/storage/keys";
 import { resolveCourseAccess } from "@/lib/student/course-access";
@@ -42,12 +44,17 @@ export async function POST(req: Request) {
     );
   }
 
-  let formData: FormData;
-  try {
-    formData = await req.formData();
-  } catch {
+  const parsed = await readBoundedMultipart(req, MAX_SIZE_BYTES + 64 * 1024);
+  if (parsed.status === "size") {
+    return NextResponse.json(
+      { error: "Ukuran berkas melebihi batas 10MB." },
+      { status: 413 }
+    );
+  }
+  if (parsed.status !== "parsed") {
     return NextResponse.json({ error: "Payload tidak valid." }, { status: 400 });
   }
+  const formData = parsed.form;
 
   const file = formData.get("file");
   if (!(file instanceof File)) {
@@ -111,6 +118,13 @@ export async function POST(req: Request) {
     return NextResponse.json(
       { error: "Ukuran berkas melebihi batas 10MB." },
       { status: 413 }
+    );
+  }
+
+  if (await detectFormFileMime(file, [expectedMime]) !== expectedMime) {
+    return NextResponse.json(
+      { error: "Tipe berkas tidak cocok dengan format yang diizinkan." },
+      { status: 415 }
     );
   }
 
