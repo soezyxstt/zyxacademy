@@ -39,6 +39,7 @@ import {
   type CanonicalQuestionForLegacyEvidence,
   type LegacyQuizQuestionSnapshot,
 } from '@/lib/asesmen/live-idea-evidence';
+import { insertQuizSubmissionOutboxRows, markQuizSubmissionOutboxDispatched, quizSubmissionDispatchId, recordQuizSubmissionOutboxDispatchError } from "@/lib/quiz/submission-outbox";
 import { requestIdeaMasteryRecompute } from '@/lib/pemahaman/evidence';
 import { writeLegacyIdeaEvidence } from '@/lib/asesmen/write-legacy-idea-evidence';
 import {
@@ -401,6 +402,12 @@ export async function POST(req: NextRequest, { params }: Context) {
 
     const evidenceIdeas = await writeLegacyIdeaEvidence(tx, { assessmentId: attempt.templateId, attemptId: id, snapshot, answers, mappings: validMappings, canonicalRows: lockedCanonical, now });
     evidenceIdeas.forEach(ideaId => canonicalEvidenceIdeaIds.add(ideaId));
+    await insertQuizSubmissionOutboxRows(tx, {
+      attemptId: id,
+      studentId: attempt.studentId,
+      courseId,
+      masteryCourseId: template?.courseId ?? null,
+    });
     return true;
   });
   if (submitted === 'limit_reached') return NextResponse.json({ error: 'Max attempts reached' }, { status: 409 });
@@ -431,13 +438,19 @@ export async function POST(req: NextRequest, { params }: Context) {
       };
     });
 
+  const masteryDispatchId = quizSubmissionDispatchId("mastery/recompute.requested", id);
   const recomputePromise = inngest
     .send({
       name: "mastery/recompute.requested",
+      id: masteryDispatchId,
       data: { studentId: attempt.studentId, courseId: template.courseId },
     })
-    .catch((err) => {
+    .then(async () => {
+      await markQuizSubmissionOutboxDispatched(masteryDispatchId).catch(() => undefined);
+    })
+    .catch(async (err) => {
       console.error("Failed to trigger mastery recompute:", err);
+      await recordQuizSubmissionOutboxDispatchError(masteryDispatchId, err).catch(() => undefined);
     });
 
   await Promise.all([
@@ -467,28 +480,40 @@ export async function POST(req: NextRequest, { params }: Context) {
 
   // Fire mistake feedback generation background event (skip for PKA course)
   if (template.courseId !== PKA_COURSE_ID) {
+    const feedbackDispatchId = quizSubmissionDispatchId("quiz/feedback.requested", id);
     await inngest
       .send({
         name: "quiz/feedback.requested",
+        id: feedbackDispatchId,
         data: { attemptId: id },
       })
-      .catch((err) => {
+      .then(async () => {
+        await markQuizSubmissionOutboxDispatched(feedbackDispatchId).catch(() => undefined);
+      })
+      .catch(async (err) => {
         console.error("Failed to trigger mistake feedback:", err);
+        await recordQuizSubmissionOutboxDispatchError(feedbackDispatchId, err).catch(() => undefined);
       });
   }
 
   // Fire student quiz analytics & learning diagnosis background worker (all courses, including PKA)
+  const analyticsDispatchId = quizSubmissionDispatchId("quiz/analytics.requested", id);
   await inngest
     .send({
       name: "quiz/analytics.requested",
+      id: analyticsDispatchId,
       data: {
         attemptId: id,
         studentId: attempt.studentId,
         courseId,
       },
     })
-    .catch((err) => {
+    .then(async () => {
+      await markQuizSubmissionOutboxDispatched(analyticsDispatchId).catch(() => undefined);
+    })
+    .catch(async (err) => {
       console.error("Failed to trigger student quiz analytics:", err);
+      await recordQuizSubmissionOutboxDispatchError(analyticsDispatchId, err).catch(() => undefined);
     });
 
   // Auto-complete today's quiz recommendation when student passes
