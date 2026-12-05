@@ -37,8 +37,8 @@ export const STATIC_PAGES: Omit<SiteSearchDocument, "id">[] = [
     subtitle: "Landing",
     href: "/",
     group: "Halaman",
-    keywords: "home utama zyx academy landing",
-    content: "Program tutorial online kalkulus fisika kimia aljabar linear persiapan kuliah",
+    keywords: "home utama zyx academy landing les tpb itb les itb bimbel tpb tutorial itb",
+    content: "Les TPB ITB dan tutorial kuliah tingkat 2 untuk kalkulus, fisika dasar, kimia dasar, berpikir komputasional, dan aljabar linear",
   },
   {
     title: "Katalog course",

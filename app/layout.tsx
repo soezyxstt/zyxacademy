@@ -9,7 +9,7 @@ import { DialogHistoryRuntime } from "@/components/ui/dialog-history-runtime";
 import { OfflineShellRegister } from "@/components/offline/offline-shell-register";
 import { appearanceBootstrapScript } from "@/lib/appearance-preferences";
 import { AppToaster } from "@/components/app-toaster";
-import { pageTitle, siteOgImage } from "@/lib/site";
+import { getSiteBaseUrl, pageTitle, siteOgImage } from "@/lib/site";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { QueryProvider } from "@/components/providers/query-provider";
 import { TelemetryBoundary } from "@/components/providers/telemetry-boundary";
@@ -34,7 +34,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const title = pageTitle(t("site.title"));
   const description = t("site.description");
   const siteName = t("site.name");
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://www.zyxacademy.com";
+  const baseUrl = getSiteBaseUrl();
   return {
     metadataBase: new URL(baseUrl),
     title,

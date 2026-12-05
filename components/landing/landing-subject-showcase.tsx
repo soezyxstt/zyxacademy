@@ -1,120 +1,82 @@
-"use client";
+import { Check } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { getTranslations } from "@/lib/i18n/server";
 
-import { useState } from "react";
-import { cn } from "@/lib/utils";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { useTranslations } from "@/lib/i18n/client";
-
-const subjects = [
+const subjectSpecs = [
   {
     id: "calc",
-    labelKey: "subjects.calculus",
+    tagKey: "subjects.calculusTag",
     titleKey: "subjects.calculusTitle",
-    tag: "TPB",
     blurbKey: "subjects.calculusDescription",
-    courses: [
-      "Limit & kontinuitas",
-      "Turunan & aplikasi",
-      "Integral tentu",
-      "Deret & pendekatan numerik",
-    ],
-    accent: "from-brand-primary/40 to-tertiary-3/30",
-    bar: "bg-brand-primary",
+    topicsKey: "subjects.calculusTopics",
   },
   {
     id: "phys",
-    labelKey: "subjects.physics",
+    tagKey: "subjects.physicsTag",
     titleKey: "subjects.physicsTitle",
-    tag: "TPB",
     blurbKey: "subjects.physicsDescription",
-    courses: ["Kinematika & dinamika", "Energi & momentum", "Fluida & gelombang", "Termodinamika pengantar"],
-    accent: "from-status-info/35 to-brand-primary/20",
-    bar: "bg-status-info",
+    topicsKey: "subjects.physicsTopics",
   },
   {
     id: "chem",
-    labelKey: "subjects.chemistry",
+    tagKey: "subjects.chemistryTag",
     titleKey: "subjects.chemistryTitle",
-    tag: "TPB",
     blurbKey: "subjects.chemistryDescription",
-    courses: ["Atom & stoikiometri", "Ikatan & struktur", "Larutan & kesetimbangan", "Elektrokimia pengantar"],
-    accent: "from-tertiary-1/40 to-status-success/20",
-    bar: "bg-tertiary-1",
+    topicsKey: "subjects.chemistryTopics",
   },
   {
-    id: "linalg",
-    labelKey: "subjects.algebra",
-    titleKey: "subjects.algebraTitle",
-    tag: "Jurusan",
-    blurbKey: "subjects.algebraDescription",
-    courses: ["Sistem linear", "Matriks & determinan", "Ruang vektor", "Nilai eigen pengantar"],
-    accent: "from-tertiary-3/40 to-brand-secondary/25",
-    bar: "bg-tertiary-3",
+    id: "comp",
+    tagKey: "subjects.computingTag",
+    titleKey: "subjects.computingTitle",
+    blurbKey: "subjects.computingDescription",
+    topicsKey: "subjects.computingTopics",
   },
 ] as const;
 
-function SubjectVisual({ accent, bar, label }: { accent: string; bar: string; label: string }) {
-  return (
-      <div className={cn("relative flex min-h-[220px] flex-col justify-between rounded-2xl p-6 md:min-h-[260px]", "bg-linear-to-br", accent)}>
-        <div className="flex items-center gap-2">
-          <span className={cn("h-1.5 w-12 rounded", bar)} />
-        </div>
-      <div className="grid grid-cols-3 gap-2 rounded-xl bg-black-2/25 p-3 ring-1 ring-white/20 backdrop-blur-sm">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="aspect-square rounded-md bg-white/15" />
-        ))}
-      </div>
-      <p className="text-body-sm font-medium text-white/85">{label}</p>
-    </div>
-  );
-}
-
-export function LandingSubjectShowcase() {
-  const t = useTranslations("marketing");
-  const [active, setActive] = useState(0);
-  const s = subjects[active];
+export async function LandingSubjectShowcase() {
+  const t = await getTranslations("marketing");
 
   return (
-    <div>
-      <div className="bg-background" role="region" aria-label={t("subjects.regionLabel")}>
-        <div className="w-full overflow-x-auto scrollbar-hide">
-          <ToggleGroup
-            type="single"
-            defaultValue={subjects[0].id}
-            onValueChange={(value) => {
-              if (!value) return;
-              const idx = subjects.findIndex((item) => item.id === value);
-              if (idx >= 0) setActive(idx);
-            }}
-            className="flex gap-2"
+    <div
+      role="region"
+      aria-label={t("subjects.regionLabel")}
+      className="divide-y divide-border border-y border-border"
+    >
+      {subjectSpecs.map((subject) => {
+        const topics = t.raw(subject.topicsKey) as string[];
+        return (
+          <article
+            key={subject.id}
+            className="grid gap-4 py-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] md:items-start md:gap-8"
           >
-            {subjects.map((sub) => (
-              <ToggleGroupItem key={sub.id} value={sub.id} className="whitespace-nowrap">
-                {t(sub.labelKey)}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-heading text-body-base font-bold text-foreground">
+                  {t(subject.titleKey)}
+                </h3>
+                <Badge variant="outline" className="text-body-2xs">
+                  {t(subject.tagKey)}
+                </Badge>
+              </div>
+              <p className="mt-2 text-body-sm leading-relaxed text-muted-foreground">
+                {t(subject.blurbKey)}
+              </p>
+            </div>
 
-        <div className="mt-4 grid gap-5 border-t border-border pt-4 transition-opacity duration-200 md:grid-cols-2">
-          <div className="flex min-h-0 flex-col">
-            <h3 className="font-heading text-body-base font-bold text-card-foreground">{t(s.titleKey)}</h3>
-            <p className="mt-2 text-body-base text-muted-foreground">{t(s.blurbKey)}</p>
-            <p className="mt-4 font-heading text-body-sm font-semibold text-card-foreground">{t("subjects.topics")}</p>
-            <ul className="mt-2 flex flex-1 flex-col divide-y divide-border overflow-y-auto">
-              {s.courses.map((c) => (
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {topics.map((topic) => (
                 <li
-                  key={c}
-                  className="py-2 text-body-sm font-medium text-foreground"
+                  key={topic}
+                  className="flex items-start gap-2 text-body-sm text-foreground"
                 >
-                  {c}
+                  <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+                  <span>{topic}</span>
                 </li>
               ))}
             </ul>
-          </div>
-          <SubjectVisual accent={s.accent} bar={s.bar} label={t("subjects.diagramLabel")} />
-        </div>
-      </div>
+          </article>
+        );
+      })}
     </div>
   );
 }

@@ -3,7 +3,17 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { SectionHeading } from "@/components/ui/section-heading";
 import { getTranslations } from "@/lib/i18n/server";
 
-const faqItems = ["faq.free", "faq.preview", "faq.paid", "faq.pricing", "faq.tutorial", "faq.activation"] as const;
+export const landingFaqKeys = [
+  "faq.subjects",
+  "faq.format",
+  "faq.group",
+  "faq.free",
+  "faq.preview",
+  "faq.paid",
+  "faq.pricing",
+  "faq.tutorial",
+  "faq.activation",
+] as const;
 
 export async function LandingFaq() {
   const t = await getTranslations("marketing");
@@ -17,7 +27,7 @@ export async function LandingFaq() {
 
       <div className="mx-auto mt-10 max-w-3xl">
         <Accordion type="single" collapsible className="border-t border-border">
-          {faqItems.map((key) => (
+          {landingFaqKeys.map((key) => (
             <AccordionItem key={key} value={key} className="border-b border-border last:border-b">
               <AccordionTrigger className="py-5 font-heading text-body-base font-semibold text-foreground hover:text-foreground focus-visible:ring-[var(--zx-accent)]">
                 <span>{t(`${key}.question`)}</span>

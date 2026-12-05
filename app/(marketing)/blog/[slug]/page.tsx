@@ -9,6 +9,9 @@ import { Calendar, Clock, User, Share2 } from "lucide-react";
 import { ShareDialog, ShareBlock } from "@/components/blog/share-widget";
 import { getAppLocale, getTranslations } from "@/lib/i18n/server";
 import { LocalizedPublicLink } from "@/components/localized-public-link";
+import { LocalizedAuthLink } from "@/components/localized-auth-link";
+import { Button } from "@/components/ui/button";
+import { buildBlogPostingJsonLd, buildBreadcrumbJsonLd, serializeJsonLd } from "@/lib/seo-jsonld";
 import { storage } from "@/lib/storage";
 
 import { createMetadata, siteOgImage } from "@/lib/site";
@@ -31,6 +34,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return createMetadata({
     title: article.title,
     description: article.summary || t("blog.articleMetaDescription", { title: article.title }),
+    keywords: article.tags?.length ? article.tags : undefined,
     path: `/blog/${article.slug}`,
     image: article.thumbnailUrl?.startsWith("http") ? storage.getUrl(article.thumbnailUrl) : article.thumbnailUrl || siteOgImage,
     type: "article",
@@ -61,9 +65,38 @@ export default async function BlogDetailPage({ params }: { params: Promise<{ slu
   }
 
   const otherArticles = await readRelatedPublishedBlogArticles(article.id, locale);
+  const resolvedImage = article.thumbnailUrl?.startsWith("http")
+    ? storage.getUrl(article.thumbnailUrl)
+    : article.thumbnailUrl || siteOgImage;
+  const structuredData = article.status === "published"
+    ? [
+        buildBlogPostingJsonLd({
+          slug: article.slug,
+          title: article.title,
+          description: article.summary || t("blog.articleMetaDescription", { title: article.title }),
+          image: resolvedImage,
+          authorName: article.author?.name || t("blog.authorFallback"),
+          publishedAt: article.publishedAt ? new Date(article.publishedAt) : null,
+          updatedAt: article.updatedAt ? new Date(article.updatedAt) : null,
+          tags: article.tags,
+          locale,
+        }),
+        buildBreadcrumbJsonLd(locale, [
+          { name: t("nav.home"), path: "/" },
+          { name: t("nav.blog"), path: "/blog" },
+          { name: article.title, path: `/blog/${article.slug}` },
+        ]),
+      ]
+    : null;
 
   return (
     <article className="min-h-screen bg-background pb-20">
+      {structuredData ? (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(structuredData) }}
+        />
+      ) : null}
       {/* Outer Wrapper with tight top padding (SiteMain handles header space) */}
       <div className="max-w-7xl mx-auto px-(--page-gutter) py-6 md:py-8">
 
@@ -144,6 +177,23 @@ export default async function BlogDetailPage({ params }: { params: Promise<{ slu
                 locale={locale}
                 />
               </div>
+
+              <section aria-labelledby="blog-article-cta-heading" className="border-y border-border bg-muted/35 px-5 py-6 sm:px-6">
+                <h2 id="blog-article-cta-heading" className="font-heading text-body-base font-bold text-foreground">
+                  {t("blog.ctaTitle")}
+                </h2>
+                <p className="mt-2 max-w-2xl text-body-sm text-muted-foreground">
+                  {t("blog.ctaDescription")}
+                </p>
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <Button asChild variant="marketingPrimary" size="marketing">
+                    <LocalizedAuthLink href="/sign-up">{t("blog.ctaFree")}</LocalizedAuthLink>
+                  </Button>
+                  <Button asChild variant="marketingSecondary" size="marketing" className="bg-background">
+                    <LocalizedPublicLink href="/plans">{t("blog.ctaProgram")}</LocalizedPublicLink>
+                  </Button>
+                </div>
+              </section>
             </div>
           </div>
 

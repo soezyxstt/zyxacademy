@@ -3,9 +3,18 @@ import { publicMediaUrl } from "@/lib/storage/public-media";
 export const siteName = "Zyx Academy";
 
 export const siteDescription =
-  "Tutorial dan pembelajaran untuk mahasiswa ITB tahun pertama dan kedua, materi, kuis, dan pendampingan yang terstruktur.";
+  "Les TPB ITB dan tutorial kuliah tingkat 2 bersama tutor ITB, lengkap dengan modul sesuai silabus, diktat, bank soal, kuis, flashcard, dan AI Zyra.";
 
 export const siteOgImage = publicMediaUrl("siteOgImage");
+
+export function getSiteBaseUrl(): string {
+  return (
+    process.env.NEXT_PUBLIC_APP_URL ||
+    (process.env.NEXT_PUBLIC_VERCEL_URL
+      ? `https://${process.env.NEXT_PUBLIC_VERCEL_URL}`
+      : "https://www.zyxacademy.com")
+  ).replace(/\/+$/, "");
+}
 
 export function pageTitle(segment?: string) {
   if (!segment) return siteName;
@@ -22,6 +31,7 @@ import { PUBLIC_LOCALE_ROUTES, localizedPublicPath } from "@/lib/public-locale-r
 export interface CreateMetadataOptions {
   title?: string;
   description?: string;
+  keywords?: string[];
   path?: string;
   image?: string;
   type?: "website" | "article";
@@ -33,6 +43,7 @@ export interface CreateMetadataOptions {
 export function createMetadata({
   title,
   description = siteDescription,
+  keywords,
   path,
   image = siteOgImage,
   type = "website",
@@ -41,7 +52,7 @@ export function createMetadata({
   translated = false,
 }: CreateMetadataOptions = {}): Metadata {
   const fullTitle = pageTitle(title);
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://www.zyxacademy.com";
+  const baseUrl = getSiteBaseUrl();
   const localizedPath = path && translated ? localizedPublicPath(locale, path) : null;
   const canonicalPath = localizedPath ?? path;
   const canonicalUrl = canonicalPath
@@ -50,16 +61,22 @@ export function createMetadata({
   const imageUrl = image.startsWith("http")
     ? image
     : `${baseUrl}${image.startsWith("/") ? "" : "/"}${image}`;
+  const isTranslatedPublicRoute = Boolean(
+    translated && path && PUBLIC_LOCALE_ROUTES.includes(path as (typeof PUBLIC_LOCALE_ROUTES)[number]),
+  );
+  const idUrl = isTranslatedPublicRoute && path ? `${baseUrl}${localizedPublicPath("id", path)}` : undefined;
+  const enUrl = isTranslatedPublicRoute && path ? `${baseUrl}${localizedPublicPath("en", path)}` : undefined;
 
   return {
     title: fullTitle,
     description,
-    ...(canonicalUrl ? { alternates: { canonical: canonicalUrl } } : {}),
+    ...(keywords?.length ? { keywords } : {}),
     openGraph: {
       title: fullTitle,
       description,
       siteName,
       locale: locale === "en" ? "en_US" : "id_ID",
+      ...(isTranslatedPublicRoute ? { alternateLocale: [locale === "en" ? "id_ID" : "en_US"] } : {}),
       type,
       ...(canonicalUrl ? { url: canonicalUrl } : {}),
       images: [
@@ -77,14 +94,27 @@ export function createMetadata({
       description,
       images: [imageUrl],
     },
-    ...(noIndex ? { robots: { index: false, follow: false } } : {}),
-    ...(translated && path && PUBLIC_LOCALE_ROUTES.includes(path as (typeof PUBLIC_LOCALE_ROUTES)[number])
+    robots: noIndex
+      ? { index: false, follow: false }
+      : {
+          index: true,
+          follow: true,
+          googleBot: {
+            index: true,
+            follow: true,
+            "max-video-preview": -1,
+            "max-image-preview": "large",
+            "max-snippet": -1,
+          },
+        },
+    ...(isTranslatedPublicRoute && idUrl && enUrl
       ? {
           alternates: {
             canonical: canonicalUrl,
             languages: {
-              id: `${baseUrl}${localizedPublicPath("id", path)}`,
-              en: `${baseUrl}${localizedPublicPath("en", path)}`,
+              id: idUrl,
+              en: enUrl,
+              "x-default": idUrl,
             },
           },
         }

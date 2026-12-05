@@ -7,20 +7,35 @@ import { Button } from "@/components/ui/button";
 import { Reveal } from "@/components/ui/reveal";
 import { PageOrnaments } from "@/components/ui/page-ornaments";
 import { createLocalizedMetadata } from "@/lib/site-metadata";
-import { getTranslations } from "@/lib/i18n/server";
+import { getAppLocale, getTranslations } from "@/lib/i18n/server";
+import { buildBreadcrumbJsonLd, serializeJsonLd } from "@/lib/seo-jsonld";
+import { getSiteBaseUrl, siteName } from "@/lib/site";
 import { LocalizedPublicLink } from "@/components/localized-public-link";
 import { LocalizedAuthLink } from "@/components/localized-auth-link";
 import { testimonialStories } from "@/lib/testimonials";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return createLocalizedMetadata({ path: "/testimonial", titleKey: "meta.testimonial.title", descriptionKey: "meta.testimonial.description" });
+  return createLocalizedMetadata({
+    path: "/testimonial",
+    titleKey: "meta.testimonial.title",
+    descriptionKey: "meta.testimonial.description",
+    keywords: ["testimoni zyx academy", "review les tpb itb", "pengalaman les itb"],
+  });
 }
 
-
 export default async function TestimonialPage() {
- const t = await getTranslations("marketing");
+ const [locale, t] = await Promise.all([getAppLocale(), getTranslations("marketing")]);
+ const baseUrl = getSiteBaseUrl();
+ const breadcrumbJsonLd = buildBreadcrumbJsonLd(locale, [
+   { name: t("nav.home"), path: "/" },
+   { name: t("nav.testimonials"), path: "/testimonial" },
+ ]);
  return (
  <div className="flex flex-col">
+ <script
+ type="application/ld+json"
+ dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbJsonLd) }}
+ />
  <Reveal>
  <MarketingPageHero
  sectionId="testimonial"
@@ -50,6 +65,10 @@ export default async function TestimonialPage() {
  itemType="https://schema.org/Review"
  className="flex flex-col gap-(--related-gap) border-t border-border py-(--group-gap)"
  >
+ <span itemProp="itemReviewed" itemScope itemType="https://schema.org/EducationalOrganization" className="sr-only">
+ <meta itemProp="name" content={siteName} />
+ <link itemProp="url" href={baseUrl} />
+ </span>
  <blockquote
  itemProp="reviewBody"
  className="flex-1 text-body-base text-foreground/90"

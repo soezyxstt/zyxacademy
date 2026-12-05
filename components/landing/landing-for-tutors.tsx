@@ -44,10 +44,10 @@ async function LiveQuizVignette() {
 /* ── Vignette 2: cohort analytics ───────────────────────── */
 
 const cohortRows = [
- { rank: 1, name: "Metode Cangkang", score: 38, tone: "bg-status-error" },
- { rank: 2, name: "Integral Parsial", score: 47, tone: "bg-status-warning" },
- { rank: 3, name: "Aturan Rantai", score: 61, tone: "bg-status-warning" },
-];
+ { rank: 1, key: "shell", score: 38, tone: "bg-status-error" },
+ { rank: 2, key: "partial", score: 47, tone: "bg-status-warning" },
+ { rank: 3, key: "chain", score: 61, tone: "bg-status-warning" },
+] as const;
 
 async function AnalyticsVignette() {
  const t = await getTranslations("marketing");
@@ -56,10 +56,10 @@ async function AnalyticsVignette() {
  <p className="text-body-sm font-semibold text-white">{t("tutors.weakestConcepts")}</p>
  <div className="mt-3 space-y-3">
  {cohortRows.map((row, index) => (
- <div key={row.name}>
+ <div key={row.key}>
  <div className="flex items-center justify-between gap-2 text-body-sm">
  <span className="text-white/85">
- {row.rank}. {row.name}
+ {row.rank}. {t(`tutors.cohortConcepts.${row.key}`)}
  </span>
  <span className="font-mono text-body-xs font-semibold text-white/60">
  {t("tutors.averageScore", { score: row.score })}
@@ -132,6 +132,9 @@ export async function LandingForTutors() {
  <SectionHeading as="h2" id="landing-tutors-heading" className="text-white">
           {t("tutors.sectionTitle")}
  </SectionHeading>
+ <p className="mt-3 text-body-base text-white/75">
+ {t("tutors.sectionDescription")}
+ </p>
  </div>
 
  <LandingVisible className="mt-14">

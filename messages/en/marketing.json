@@ -45,10 +45,11 @@
     "empty": "No {channel} release is available yet."
   },
   "footer": {
-    "description": "Built by ITB students for first- and second-year ITB undergraduates. Study first-year and major courses with modules, practice questions, and tutorials from ITB tutors.",
+    "description": "ITB first-year (TPB) and second-year tutoring built by ITB students for ITB undergraduates. Combine syllabus-aligned modules, Diktat, practice questions, Zyra AI, and in-person tutorials with ITB tutors.",
     "companyLinks": "About Zyx Academy",
     "company": "Zyx Academy",
-    "plans": "Plans",
+    "plans": "Plans & pricing",
+    "demo": "Try the demo",
     "legalLinks": "Legal links",
     "legal": "Legal",
     "privacy": "Privacy policy",
@@ -59,24 +60,24 @@
   },
   "meta": {
     "home": {
-      "title": "Zyx Academy",
-      "description": "Tutorials and learning for first- and second-year ITB students, with structured materials, quizzes, and guidance."
+      "title": "ITB TPB Tutoring & Study Platform",
+      "description": "Structured TPB and second-year ITB tutoring with ITB tutors, syllabus-aligned modules, Diktat, question banks, quizzes, flashcards, and Zyra AI."
     },
     "about": {
-      "title": "About us",
-      "description": "We are building a calm, measurable learning experience from the first-year common program through the major."
+      "title": "About Zyx Academy, Founders & ITB Tutors",
+      "description": "Built by ITB students and academic assistants to help first- and second-year ITB undergraduates master coursework through structured materials and tutorials."
     },
     "plans": {
-      "title": "Choose a plan",
-      "description": "Zyx Academy tutorial plans combine courses, meeting schedules, and access to academic materials."
+      "title": "ITB TPB Tutoring Plans & Pricing",
+      "description": "Compare Zyx Academy study plans for ITB TPB and major courses: Free, Minimal self-study, Essential with 15 tutorials, and Premium with 30 tutorials per semester."
     },
     "testimonial": {
-      "title": "Testimonials",
-      "description": "Stories from Zyx Academy students about their learning process."
+      "title": "ITB Student Testimonials",
+      "description": "Real stories from ITB students across faculties about their TPB tutoring experience, concept mastery, and studying with Zyx Academy tutors."
     },
     "blog": {
-      "title": "Blog",
-      "description": "Recent articles with study tips, campus notes, interesting facts, and Zyx Academy activities."
+      "title": "ITB TPB Study Guides & Blog",
+      "description": "Study tips for ITB first-year (TPB) Calculus, Basic Physics, and Basic Chemistry, campus notes, and updates from Zyx Academy."
     },
     "privacy": {
       "title": "Privacy policy",
@@ -101,13 +102,40 @@
     "flashcardChainFront": "Chain rule: $(f \\circ g)'(x) = \\;?$",
     "flashcardChainNote": "Differentiate the outer function, then multiply by the derivative of the inner function.",
     "practiceDerivativePrompt": "What is the derivative of $f(x) = x^2 \\sin x$?",
-    "coursesTitle": "Aligned with the ITB syllabus.",
-    "coursesDescription": "From Calculus, Basic Physics, and Basic Chemistry to major courses, materials follow your course sequence rather than a textbook's order.",
-    "coursesCta": "View catalog",
-    "pathTitle": "Two students, two different paths.",
+    "coursesTitle": "Focused on the four core ITB TPB courses.",
+    "coursesDescription": "ITB's first-year pace moves fast. At Zyx, study Mathematics, Physics, Chemistry, and Computational Thinking chapter by chapter in line with your lectures, backed by worked problems for quizzes, midterms, and finals.",
+    "coursesCta": "View tutoring plans",
+    "coursesSecondaryCta": "Try a sample lesson",
+    "majorSectionTitle": "Already in your major? Zyx still has your back.",
+    "majorSectionDescription": "Tutoring at Zyx does not stop after freshman year. Once you enter your major, we continue supporting second-year and upper-year coursework with ITB tutors who know how your classes run.",
+    "majorSectionCta": "Pick major courses",
+    "majorItems": [
+      {
+        "title": "Second-year core courses",
+        "description": "From Linear Algebra and Statistics to Engineering Mathematics that form the backbone of many ITB majors."
+      },
+      {
+        "title": "Request courses from your major",
+        "description": "Need help with a department course outside the main list? Add it directly when configuring your study plan, solo or with a group."
+      },
+      {
+        "title": "Tutors and sessions match your syllabus",
+        "description": "When your group needs focus on specific chapters, assignments, or major exams, Custom plans match the tutor and schedule to your class."
+      }
+    ],
+    "pathTitle": "Two students in the same class, two different paths.",
+    "pathDescription": "Every student has topics they already master and gaps that still need work. Your learning path adapts to your mastery score per concept.",
     "flashcardsTitle": "Review just before you forget.",
-    "flashcardsDescription": "The SM-2 algorithm schedules each card: difficult cards return sooner, while familiar cards appear after longer intervals.",
+    "flashcardsDescription": "The SM-2 algorithm schedules each card automatically: difficult cards return sooner, while familiar cards appear after longer intervals.",
     "flashcardsFrameTitle": "Daily review · Calculus IA",
+    "flashcardsCards": {
+      "sinxFront": "Derivative of $\\sin x$?",
+      "sinxBack": "$\\cos x$",
+      "sinxNote": "Remember the cycle: $\\sin \\to \\cos \\to -\\sin \\to -\\cos$.",
+      "chainFront": "Chain rule: $(f \\circ g)'(x) = \\;?$",
+      "chainBack": "$f'(g(x)) \\cdot g'(x)$",
+      "chainNote": "Differentiate the outer function, then multiply by the derivative of the inner function."
+    },
     "days": {
       "mon": "Mon",
       "tue": "Tue",
@@ -134,30 +162,30 @@
       "good": "Good",
       "easy": "Easy"
     },
-    "quizCorrect": "Correct!",
+    "quizCorrect": "Correct",
     "quizWhyWrong": "Why is this wrong?",
     "quizMisconception": "Misconception: the integral bounds were not evaluated",
     "quizReview": "Review",
-    "quizTitle": "Mistakes are part of the plan.",
-    "quizDescription": "Each incorrect answer explains what went wrong, which misconception caused it, and what to review.",
-    "quizChecklistMaterial": "Built from the selected course materials and the concept being practiced.",
+    "quizTitle": "Catch mistakes in practice, not during midterms.",
+    "quizDescription": "Each incorrect answer breaks down what went wrong, which misconception caused it, and which chapter to review next.",
+    "quizChecklistMaterial": "Built from your selected ITB courses and the concept being practiced.",
     "quizChecklistExplanation": "Step-by-step explanations for each incorrect answer.",
-    "quizChecklistReview": "Linked to a chapter for a quick review.",
+    "quizChecklistReview": "Linked straight to the relevant chapter for quick review.",
     "weeklyQuizFrameTitle": "Weekly quiz · Calculus IA",
     "quizTryAgain": "Try again",
     "tutorQuestion1": "Why was my answer to yesterday's solids of revolution problem wrong?",
     "tutorAnswer1": "You used the disk method, but the region is rotated around the $y$-axis. In this case, the shell method is a better fit: $V = 2\\pi\\int_a^b x\\,f(x)\\,dx$.",
     "tutorQuestion2": "When should I use disks versus shells?",
     "tutorAnswer2": "Use disks when slices are perpendicular to the axis of rotation; use shells when slices are parallel to the axis.",
-    "tutorTitle": "Answers grounded in available materials.",
-    "tutorDescription": "Zyra can answer from available course materials and cite its sources, including chapters, example questions, and related quizzes.",
-    "tutorCaveat": "If the available material is not enough, check the limits of the answer.",
+    "tutorTitle": "Zyra AI grounded in your course materials, not generic answers.",
+    "tutorDescription": "When you get stuck on a problem late at night, Zyra answers from your available course modules and cites the exact chapter, worked examples, and related quizzes.",
+    "tutorCaveat": "If the available material does not cover your topic yet, verify the limits of the answer.",
     "tutorFrameTitle": "Zyra",
     "tutorTyping": "Zyra is typing",
     "sourceLabel": "Sources",
     "replay": "Replay",
-    "pricingTitle": "Choose the learning support that fits",
-    "pricingDescription": "Start with self-paced access, then add tutorials and consultation to fit your group's needs.",
+    "pricingTitle": "Flexible ITB TPB study plans per semester",
+    "pricingDescription": "Prices below reflect a default group of 3 students and 3 courses per semester. Per-person cost drops when you study in a group, and can be configured on the plans page.",
     "path": {
       "profileA": "Student A",
       "profileB": "Student B",
@@ -172,6 +200,12 @@
     },
     "loop": {
       "masteryTitle": "Mastery map · Calculus IA",
+      "masteryConcepts": {
+        "limit": "Limits",
+        "derivative": "Derivatives",
+        "partial": "Integration by Parts",
+        "volume": "Solids of Revolution"
+      },
       "trend": {
         "up": "Trending up",
         "flat": "Stable trend",
@@ -190,9 +224,16 @@
         "12_minutes": "12 min read"
       },
       "weeklyQuizTitle": "Weekly quiz #4",
+      "practicePrompt": "The derivative of $f(x) = x^2 \\sin x$ is ...",
       "correctAnswer": "Correct answer",
       "weakConcept": "Selected from your weakest concept this week: {concept}.",
+      "weakConceptName": "product rule",
       "pathTitle": "Learning path · Calculus IA",
+      "pathNodes": {
+        "derivative": "Derivatives",
+        "chainRule": "Chain Rule",
+        "integral": "Integrals"
+      },
       "nodeNotes": {
         "done": "mastered · {score}",
         "active": "in progress · {score}",
@@ -201,35 +242,36 @@
       "unlockDescription": "A stable score above 70 automatically unlocks the next concept.",
       "steps": {
         "diagnosis": {
-          "title": "Diagnosis",
-          "body": "Each quiz and flashcard you complete updates mastery scores by concept, not just an overall grade."
+          "title": "Concept diagnosis",
+          "body": "Each quiz and flashcard updates mastery scores by concept so you know which topics need attention before exams."
         },
         "plan": {
-          "title": "Daily plan",
-          "body": "The dashboard brings together 12 flashcards, one quiz, and one topic, giving you a clear place to start."
+          "title": "Clear daily agenda",
+          "body": "The dashboard brings together 12 flashcards, one quiz, and one priority topic so you always know where to start."
         },
         "practice": {
-          "title": "Focused practice",
-          "body": "Quizzes use your course materials, focus on your weakest concepts, and include explanations."
+          "title": "Targeted practice",
+          "body": "Quizzes draw from your ITB course materials, focus on your weakest concepts, and include full explanations."
         },
         "mastery": {
           "title": "Master it, then move on",
-          "body": "A concept is mastered when its score stays above 70. Your learning path then unlocks the next concept automatically."
+          "body": "A concept is mastered when its score stays above 70, unlocking the next concept on your path automatically."
         }
       },
-      "title": "Learn from what you need to master."
+      "title": "Not just another folder of PDFs, but a study flow built around what you need to master."
     },
-    "heroTitle": "Make learning more focused",
-    "heroEmphasis": "every day.",
-    "heroDescription": "Find a learning path that helps you understand material, practice, and see your progress.",
+    "heroTitle": "ITB TPB and undergraduate tutoring built for",
+    "heroEmphasis": "real understanding.",
+    "heroDescription": "Combine in-person tutorials with ITB tutors and a daily study platform featuring syllabus-aligned modules, Diktat, question banks, quizzes, flashcards, and Zyra AI.",
+    "heroCoverage": "Mathematics · Physics · Chemistry · Computational Thinking · Major-level courses",
     "startFree": "Get started for free",
     "tryDemo": "Try the demo",
-    "closingTitle": "Take a clear next step in your learning",
-    "closingDescription": "Build a more focused study habit with Zyx Academy.",
-    "viewPlans": "View plans",
-    "proofTitle": "Learn better, with Zyx",
-    "proofDescription": "Hear from students who study with Zyx Academy.",
-    "readStories": "Read student stories",
+    "closingTitle": "Ready for a calmer, more structured semester at ITB?",
+    "closingDescription": "Try the first chapter for free on the platform, or consult our team to set up in-person tutorials for your study group.",
+    "viewPlans": "View plans & pricing",
+    "proofTitle": "Stories from ITB students studying with Zyx.",
+    "proofDescription": "Real experiences from ITB undergraduates across faculties learning TPB and major courses with Zyx Academy.",
+    "readStories": "Read all testimonials",
     "quizWorkedStep1": "The antiderivative of $2x$ is $x^2$, but this is a definite integral.",
     "quizWorkedStep2": "Evaluate the bounds:",
     "quizDemoPrompt": "Evaluate $\\int_0^1 2x\\,dx$",
@@ -239,11 +281,11 @@
     "tutorSourceMethod": "Chapter 5.2 · Choosing a method"
   },
   "about": {
-    "title": "About Zyx",
-    "intro": "We are building a learning space that helps ITB students understand their coursework, practice with direction, and get help when they need it.",
-    "storyTitle": "Learn with more direction and depth.",
-    "storyOne": "Zyx grew from the experience of facing a demanding first-year common program and the need for more structured guidance. We want students to see how concepts connect, rather than only collect notes for the next exam.",
-    "storyTwo": "That is why Zyx brings materials, practice, explanations, and tutorial options into one flow. We focus on first- and second-year ITB students who need a clearer foundation for learning.",
+    "title": "About Zyx Academy",
+    "intro": "Built by ITB students and academic assistants to help first- and second-year ITB undergraduates master coursework through structured materials and in-person tutorials.",
+    "storyTitle": "Born from firsthand experience with ITB's first-year program.",
+    "storyOne": "Zyx grew from navigating a demanding ITB TPB curriculum and seeing the need for tutoring that goes beyond memorizing shortcuts. We want students to understand how concepts connect so they can handle unfamiliar exam problems.",
+    "storyTwo": "That is why Zyx unites syllabus-aligned modules, Diktat, practice questions, explanations, Zyra AI, and in-person tutorials with ITB tutors in one flow for first- and second-year ITB students.",
     "principlesTitle": "Principles you can see in the product.",
     "principlesIntro": "These practices are visible in Zyx's learning flow. They are not promises of academic results.",
     "principleAligned": "Aligned materials",
@@ -271,12 +313,12 @@
     "founderAdiRole": "Co-Founder & Academic Lead"
   },
   "testimonial": {
-    "title": "Testimonials",
-    "intro": "Stories from Zyx Academy students about their learning process.",
+    "title": "ITB student testimonials",
+    "intro": "Real stories from ITB students about TPB tutoring, studying with tutors, and their learning process at Zyx Academy.",
     "storiesTitle": "Stories from the learning process",
     "studentPhoto": "Photo of {name}",
-    "ctaTitle": "See how learning works at Zyx",
-    "ctaDescription": "Start with independent materials and practice, then choose additional guidance if it fits your needs."
+    "ctaTitle": "Start with the first chapter or schedule your tutorial",
+    "ctaDescription": "Try the materials and independent practice for free first, then add in-person tutorials if they fit your semester."
   },
   "privacy": {
     "pageDescription": "How Zyx Academy manages and protects your personal data.",
@@ -639,7 +681,7 @@
       "ctaDescription": "Create an account to save your progress and access the full learning experience."
     },
     "diktat": {
-      "title": "Dictation",
+      "title": "Diktat",
       "start": "Start practice",
       "empty": "No practice is available yet.",
       "ctaTitle": "More practice is waiting",
@@ -753,75 +795,123 @@
     }
   },
   "support": {
-    "title": "When self-study is not enough, choose the right support.",
-    "selfStudyTitle": "Self-study",
-    "selfStudyBody": "Free opens the first chapter of every course, including articles, Diktat materials, quizzes, and flashcards. Diktat materials are read-only, and Zyra includes 5 questions per day.",
-    "scheduledTitle": "Scheduled tutorials",
-    "scheduledBody": "Essential adds 15 in-person tutorials for one semester.",
-    "intensiveTitle": "More intensive support",
-    "intensiveBody": "Premium adds on-demand assignment consultations and 30 in-person tutorials in total.",
+    "title": "Study independently every day, or learn with an ITB tutor.",
+    "description": "Start with free platform access, then add in-person tutorials with ITB tutors individually or in groups of up to 5 students.",
+    "selfStudyTitle": "Self-study (Free & Minimal)",
+    "selfStudyBody": "Free opens the first chapter of every course with articles, read-only Diktat, quizzes, flashcards, and 5 Zyra questions per day, or unlock full chapters and practice exams for the semester with Minimal.",
+    "scheduledTitle": "In-person tutorials (Essential)",
+    "scheduledBody": "Includes everything in Minimal plus video explanations and 15 in-person tutorial sessions with ITB tutors per semester.",
+    "intensiveTitle": "Intensive guidance (Premium)",
+    "intensiveBody": "Includes 30 total in-person tutorial sessions per semester plus on-demand assignment consultations before quizzes, midterms, and finals.",
     "comparePlans": "Compare all plans"
   },
   "faq": {
-    "title": "Questions about access and plans.",
+    "title": "Questions about ITB TPB tutoring, access, and plans.",
+    "subjects": {
+      "question": "Which ITB TPB and major courses are covered?",
+      "answer": "Zyx covers core ITB first-year (TPB) courses including Mathematics I and II (Calculus), Basic Physics I and II, Basic Chemistry I and II, Computational Thinking, and Data Literacy and AI. Second-year coverage includes Statistics, Engineering Mathematics, Linear Algebra, and additional courses as needed."
+    },
+    "format": {
+      "question": "How do tutorials work at Zyx Academy and who teaches them?",
+      "answer": "Zyx tutors are ITB students and academic assistants experienced in science and engineering coursework. In-person tutorial sessions in Essential (15 sessions) and Premium (30 sessions) are arranged around your group's schedule and connect directly to the platform's modules and exercises."
+    },
+    "group": {
+      "question": "Can I join ITB TPB tutoring in a group with classmates?",
+      "answer": "Yes. You can register individually (1 student) or form a study group of up to 5 students on the Plans page, which lowers the cost per person per semester. Groups larger than 5 or with custom curriculum needs can arrange a Custom plan with our admin."
+    },
     "free": {
       "question": "What comes with Free access?",
-      "answer": "Free gives full access to the first chapter of each course, including articles, Diktat materials, quizzes, and flashcards. Diktat materials can be read without downloading. Zyra includes 5 questions per day."
+      "answer": "Free gives access to the first chapter of each course, including articles, Diktat materials, quizzes, and flashcards. Diktat materials can be read online without downloading, progress is saved, and Zyra includes 5 questions per day."
     },
     "preview": {
       "question": "Can I see the features before creating an account?",
-      "answer": "Yes. Try the demo for one selected course with a full article, the first two Diktat sections, five flashcards, three quiz questions, and a sample Zyra conversation."
+      "answer": "Yes. Try the demo for one selected course with a full article, the first two Diktat sections, five flashcards, three quiz questions, and a sample Zyra conversation without signing in."
     },
     "paid": {
-      "question": "How do the paid plans differ?",
-      "answer": "Minimal focuses on self-paced learning. Essential adds video explanations and 15 in-person tutorials per semester. Premium adds on-demand assignment consultations and 30 in-person tutorials in total."
+      "question": "How do Minimal, Essential, and Premium plans differ?",
+      "answer": "Minimal focuses on full-semester self-paced platform access. Essential adds video explanations and 15 in-person tutorials per semester. Premium adds on-demand assignment consultations and 30 in-person tutorials in total."
     },
     "pricing": {
       "question": "How are the displayed prices calculated?",
-      "answer": "The main price is shown per person per semester. The total depends on the selected number of people and courses."
+      "answer": "The main price is shown per person per semester. The total adjusts to the number of group members (1 to 5 students) and selected courses (1 to 5 courses) in the plan calculator."
     },
     "tutorial": {
-      "question": "How do tutorials work?",
-      "answer": "Essential and Premium include in-person tutorials. Discuss scheduling, group needs, and activation with an administrator."
+      "question": "How are tutorial schedules arranged?",
+      "answer": "After choosing Essential, Premium, or Custom, message our admin on WhatsApp to coordinate scheduling, group size, selected courses, and account activation."
     },
     "activation": {
-      "question": "How do I activate a plan?",
-      "answer": "Payment is handled outside the website through an administrator. Discuss your group setup, confirm the current price, and access will be activated for the selected plan."
+      "question": "How do I register and activate a plan?",
+      "answer": "Payment is handled outside the website through our WhatsApp admin. Confirm your group setup, courses, and current pricing, and access will be activated for your selected plan."
     }
   },
   "subjects": {
-    "calculus": "Calculus",
-    "calculusTitle": "Calculus and numerical methods",
-    "calculusDescription": "Limits, derivatives, integrals, and applications to simple models.",
+    "calculus": "Mathematics",
+    "calculusTag": "ITB TPB",
+    "calculusTitle": "Mathematics",
+    "calculusDescription": "Mathematics I & II (Calculus). Walked through step by step from fundamentals to reasoning problems so you do not rely on memorized formulas.",
+    "calculusTopics": [
+      "Limits, continuity, and derivatives",
+      "Applications of derivatives and optimization",
+      "Definite and indefinite integrals, solids of revolution",
+      "Sequences, series, and multivariable calculus"
+    ],
     "physics": "Physics",
-    "physicsTitle": "Basic physics",
-    "physicsDescription": "Mechanics, waves, introductory thermodynamics, with focused practice.",
+    "physicsTag": "ITB TPB",
+    "physicsTitle": "Physics",
+    "physicsDescription": "Basic Physics I & II. Focused on reading problems carefully, deriving equations from physical principles, and building up through graded exercises.",
+    "physicsTopics": [
+      "Kinematics, dynamics, and Newton's laws",
+      "Work, energy, momentum, and rotation",
+      "Fluids, oscillations, waves, and thermodynamics",
+      "Electrostatics, circuits, and magnetism"
+    ],
     "chemistry": "Chemistry",
-    "chemistryTitle": "Basic chemistry",
-    "chemistryDescription": "Stoichiometry, equilibrium, and laboratory fundamentals.",
-    "algebra": "Linear algebra",
-    "algebraTitle": "Linear algebra",
-    "algebraDescription": "Vectors, matrices, and vector spaces for advanced coursework.",
-    "regionLabel": "Study areas",
+    "chemistryTag": "ITB TPB",
+    "chemistryTitle": "Chemistry",
+    "chemistryDescription": "Basic Chemistry I & II. Breaks down calculations and reaction concepts cleanly so unfamiliar exam variations feel manageable.",
+    "chemistryTopics": [
+      "Atomic structure, stoichiometry, and aqueous reactions",
+      "Chemical bonding, molecular structure, and gases",
+      "Thermochemistry, kinetics, and equilibrium",
+      "Acids, bases, solubility, and electrochemistry"
+    ],
+    "computing": "Computational Thinking",
+    "computingTag": "ITB TPB",
+    "computingTitle": "Computational Thinking",
+    "computingDescription": "Helps you build programming logic from scratch, from designing algorithms to solving Python exercises with confidence.",
+    "computingTopics": [
+      "Problem decomposition and algorithm flow",
+      "Conditionals, loops, and Python fundamentals",
+      "Functions, arrays, and data processing",
+      "Step-by-step programming exercises"
+    ],
+    "regionLabel": "ITB TPB subjects",
     "diagramLabel": "Concept map and interactive practice",
-    "topics": "Topics",
-    "catalogLink": "View full catalog"
+    "topics": "Core topic coverage",
+    "catalogLink": "View study plans"
   },
   "tutors": {
     "calculusNotes": "Calculus IA notes, chapters 1-5",
     "liveQuizTitle": "Live quiz",
     "joinCode": "Join code",
     "start": "Start",
-    "analyticsTitle": "Cohort analytics",
+    "analyticsTitle": "Class analytics",
     "weakestConcepts": "Most challenging concepts:",
+    "cohortConcepts": {
+      "shell": "Shell Method",
+      "partial": "Integration by Parts",
+      "chain": "Chain Rule"
+    },
+    "diktatTitle": "Calculus IA Diktat · Chapters 1-5",
     "averageScore": "average {score}",
     "pageCount": "{count} pages",
     "downloadPdf": "Download PDF",
-    "sectionTitle": "Help the class see which concepts need discussion."
+    "sectionTitle": "Tutorial sessions do not guess which topics are hard.",
+    "sectionDescription": "Zyx tutors use live quizzes, weakest-concept analytics, and compiled Diktat so in-person time focuses directly on where students struggle most."
   },
   "plans": {
     "title": "Study plans",
-    "description": "Compare plans for independent study or learning with a tutor. Pay outside the site, then an administrator activates your plan.",
+    "description": "Compare ITB TPB and major study plans for self-paced learning or in-person tutoring with ITB tutors. Configure your group size and courses below, then contact our admin to activate.",
     "priceConfiguration": "Price configuration: {people} people and {courses} courses.",
     "peopleLabel": "Group size",
     "group": "Group",
@@ -898,7 +988,7 @@
           "The first chapter of every course",
           "Related articles, Diktat materials, quizzes, and flashcards",
           "Diktat materials are read-only, with no downloads",
-          "1 Zyra question per day",
+          "5 Zyra questions per day",
           "Learning progress is saved"
         ]
       },
@@ -957,7 +1047,11 @@
     "shareDialogDescription": "Share this article on social media or copy the direct link.",
     "articleNotFoundTitle": "Article",
     "articleNotFoundDescription": "Zyx Academy blog article.",
-    "articleMetaDescription": "Read “{title}” on the Zyx Academy blog."
+    "articleMetaDescription": "Read “{title}” on the Zyx Academy blog.",
+    "ctaTitle": "Need structured support for ITB TPB or second-year courses?",
+    "ctaDescription": "Study syllabus-aligned ITB modules for free or schedule in-person tutorials with ITB tutors.",
+    "ctaProgram": "View plans & pricing",
+    "ctaFree": "Get started for free"
   },
   "signOut": {
     "title": "Sign out",
