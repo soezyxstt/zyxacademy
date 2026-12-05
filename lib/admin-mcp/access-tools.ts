@@ -8,6 +8,7 @@ import { requireMcpScope, type McpPrincipal } from "@/lib/authoring/mcp-auth";
 import { adminId, adminPagination, adminRevision, adminToolkit } from "./toolkit";
 import { AdminMcpError, revisionOf, type AdminTransaction } from "./mutations";
 import { lockAuthoringIdentityChange } from "@/lib/auth/authoring-actor";
+import { lockAdminUserStatus, lockAdminUserStatusActors, updateAdminUserStatus } from "@/lib/admin/user-status";
 import { recordOfflineChange } from "@/lib/offline/server-events";
 
 async function identity(client: typeof db | AdminTransaction, id: string) {
@@ -46,11 +47,20 @@ export function registerAccessTools(server: McpServer, principal: McpPrincipal):
     return { ...data, revision: revisionOf(data), ...(includeEmail ? { email } : {}) };
   });
   write("users.set_status", "users:status:write", z.object({ id: adminId, expectedRevision: adminRevision, status: z.enum(["active", "suspended"]) }), "Change user status.", async (tx, input) => {
-    const current = await identity(tx, input.id);
-    if (revisionOf(current) !== input.expectedRevision) throw new AdminMcpError("REVISION_CONFLICT");
-    if (input.status === "suspended") await guardAdmin(tx, principal.actorId, current);
-    await tx.update(pengguna).set({ status: input.status, updatedAt: new Date() }).where(eq(pengguna.id, input.id));
-    await recordOfflineChange(tx, { kind: "access", userId: input.id, action: "invalidate" });
+    try {
+      // Same sorted actor/target locks and shared status write as the web and native paths, so suspension revokes sessions in this transaction. The MCP authority check already holds these user locks; reacquiring them keeps the handler correct on its own.
+      await lockAdminUserStatusActors(tx, principal.actorId, input.id);
+      const locked = await lockAdminUserStatus(tx, input.id);
+      const current = await identity(tx, input.id);
+      if (revisionOf(current) !== input.expectedRevision) throw new AdminMcpError("REVISION_CONFLICT");
+      if (input.status === "suspended") await guardAdmin(tx, principal.actorId, current);
+      await updateAdminUserStatus(tx, locked, principal.actorId, input.status);
+    } catch (error) {
+      if (error instanceof AdminMcpError) throw error;
+      if (error instanceof Error && error.message === "SELF_SUSPENSION") throw new AdminMcpError("SELF_ADMIN_CHANGE");
+      if (error instanceof Error && (error.message === "USER_NOT_FOUND" || error.message === "USER_IDENTITY_UNAVAILABLE")) throw new AdminMcpError("NOT_FOUND");
+      throw error;
+    }
     return { id: input.id, revision: revisionOf(await identity(tx, input.id)) };
   });
   write("users.set_roles", "users:roles:write", z.object({ id: adminId, expectedRevision: adminRevision, roles: z.array(z.enum(["admin", "tutor", "murid"])).min(1).max(3).refine(v => new Set(v).size === v.length) }), "Replace user roles. Granting admin requires users:roles:admin.", async (tx, input) => {
