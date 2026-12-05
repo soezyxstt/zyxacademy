@@ -67,6 +67,7 @@ export const FILES: ReadonlyArray<readonly [number, string, string]> = [
  [1796214191939, '0056_idea_translations', '0c79fa50af5c47ee0050098219df9fe8897c0b50123f5dcec2a0a38f9a3571e5'],
  [1796214808427, '0057_pka_announcement_translations', '84490dfaf678df91592a09773967be13e6b4c1efefdafa0b6f3dc286bf8d5d70'],
  [1796274442747, '0058_exam_review_en_pdf_budget', 'eff31773ad5035a223123470c543f4b508787e16bd3a94c45fbb8a08c681fc2d'],
+ [1796452800000, '0059_direct_entity_authoring', '0e240cf11580358c8e4f5ad2e7414a12cc3d0277f9d72390e87b3044f7f94503'],
 ];
 
 export const BASELINE: ReadonlyArray<readonly [number, string]> = [
