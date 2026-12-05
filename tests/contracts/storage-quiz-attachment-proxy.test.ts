@@ -9,6 +9,8 @@ let headMetadata: Record<string, string> | undefined;
 let courseAccessAllowed = true;
 let snapshotAllowed = true;
 let tutorAllowed = false;
+let activePeranAdminIds = new Set<string>();
+let peranChecks: Array<{ userId: string; required: string }> = [];
 
 type Row = Record<string, unknown>;
 let templateRows: Row[] = [];
@@ -55,6 +57,12 @@ mock.module("@/db", () => ({
   db: { select: () => ({ from: (table: unknown) => makeQuery(rowsFor(table)) }) },
 }));
 mock.module("@/lib/auth", () => ({ auth: { api: { getSession: async () => session } } }));
+mock.module("@/lib/auth/authorization", () => ({
+  hasPeran: async (userId: string, required: string) => {
+    peranChecks.push({ userId, required });
+    return required === "admin" && activePeranAdminIds.has(userId);
+  },
+}));
 mock.module("next/headers", () => ({ headers: async () => new Headers() }));
 mock.module("@/lib/admin/course-identity", () => ({ resolveCourseIdentity: async () => null }));
 mock.module("@/lib/auth/tutor-access", () => ({
@@ -113,6 +121,8 @@ function resetScenario() {
   courseAccessAllowed = true;
   snapshotAllowed = true;
   tutorAllowed = false;
+  activePeranAdminIds = new Set<string>();
+  peranChecks = [];
   headMetadata = { uploadedby: "student-a" };
   templateRows = [{
     id: "tpl-1",
@@ -223,4 +233,26 @@ test("authorized course tutor path is unchanged", async () => {
   expect(response.status).toBe(200);
   expect(fetches).toBe(1);
   expect(heads).toBe(0);
+});
+
+test("suspended admin without active peran is denied quiz attachment while active admin is allowed", async () => {
+  resetScenario();
+  session = { user: { id: "admin-active", role: "admin", status: "active" } };
+  activePeranAdminIds = new Set(["admin-active"]);
+  attemptRows = [];
+  const activeAdmin = await get(A_KEY);
+  expect(activeAdmin.status).toBe(200);
+  expect(fetches).toBe(1);
+  expect(heads).toBe(0);
+  expect(peranChecks).toContainEqual({ userId: "admin-active", required: "admin" });
+
+  resetScenario();
+  session = { user: { id: "admin-suspended", role: "admin", status: "suspended" } };
+  activePeranAdminIds = new Set<string>();
+  attemptRows = [];
+  const suspendedAdmin = await get(A_KEY);
+  expect(suspendedAdmin.status).toBe(404);
+  expect(fetches).toBe(0);
+  expect(heads).toBe(0);
+  expect(peranChecks).toContainEqual({ userId: "admin-suspended", required: "admin" });
 });
