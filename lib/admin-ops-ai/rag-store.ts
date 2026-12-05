@@ -98,6 +98,7 @@ async function scanDocsRecursively(dir: string, baseDir: string = dir): Promise<
   const chunks: DocChunk[] = [];
   try {
     const entries = await fs.readdir(dir, { withFileTypes: true });
+    entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {

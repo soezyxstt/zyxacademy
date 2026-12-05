@@ -100,12 +100,14 @@ Run rollback continues to validate the existing Steel browser and legacy
 renderer bindings on pre-cutover revisions. This release preserves the
 production edge route and apex redirect.
 
-## English and Indonesian release gate through migration 0058
+## English and Indonesian release gate through migration 0059
 
-The production Cloud Run gate pins 59 journal entries through
-`0058_exam_review_en_pdf_budget`. The exact 58-row predecessor through
-`0057_pka_announcement_translations` applies only `0058`. The 53-row predecessor
-through `0052_username_credentials` applies `0053` through `0058` in one
+The production Cloud Run gate pins 60 journal entries through
+`0059_direct_entity_authoring`. The exact 59-row predecessor through
+`0058_exam_review_en_pdf_budget` applies only `0059`. The exact 58-row
+predecessor through `0057_pka_announcement_translations` applies `0058` and
+`0059` in one transaction. The 53-row predecessor
+through `0052_username_credentials` applies `0053` through `0059` in one
 transaction. The 52-row predecessor through `0051` also applies `0052`. The
 original nine-row baseline remains supported. Other partial or drifted journals
 fail before any write.

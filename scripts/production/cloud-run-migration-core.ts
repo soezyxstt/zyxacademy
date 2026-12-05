@@ -67,6 +67,7 @@ export const FILES: ReadonlyArray<readonly [number, string, string]> = [
  [1796214191939, '0056_idea_translations', '0c79fa50af5c47ee0050098219df9fe8897c0b50123f5dcec2a0a38f9a3571e5'],
  [1796214808427, '0057_pka_announcement_translations', '84490dfaf678df91592a09773967be13e6b4c1efefdafa0b6f3dc286bf8d5d70'],
  [1796274442747, '0058_exam_review_en_pdf_budget', 'eff31773ad5035a223123470c543f4b508787e16bd3a94c45fbb8a08c681fc2d'],
+ [1796452800000, '0059_direct_entity_authoring', '0e240cf11580358c8e4f5ad2e7414a12cc3d0277f9d72390e87b3044f7f94503'],
 ];
 
 export const BASELINE: ReadonlyArray<readonly [number, string]> = [
@@ -84,15 +85,17 @@ export const BASELINE: ReadonlyArray<readonly [number, string]> = [
 export const USERNAME_MIGRATION_INDEX = 52;
 export const BILINGUAL_MIGRATION_INDEX = 53;
 export const EXAM_PDF_BUDGET_MIGRATION_INDEX = 58;
+export const DIRECT_ENTITY_AUTHORING_INDEX = 59;
 const PRODUCTION_JOURNAL = [...BASELINE, ...FILES.slice(BASELINE.length).map(([time, , hash]) => [time, hash] as const)];
 
 export function classifyJournal(rows: ReadonlyArray<{ created_at: unknown; hash: unknown }>) {
  const length = rows.length;
- if (![BASELINE.length, USERNAME_MIGRATION_INDEX, BILINGUAL_MIGRATION_INDEX, EXAM_PDF_BUDGET_MIGRATION_INDEX, FILES.length].includes(length) ||
+ if (![BASELINE.length, USERNAME_MIGRATION_INDEX, BILINGUAL_MIGRATION_INDEX, EXAM_PDF_BUDGET_MIGRATION_INDEX, DIRECT_ENTITY_AUTHORING_INDEX, FILES.length].includes(length) ||
      rows.some((row, i) => String(row.created_at) !== String(PRODUCTION_JOURNAL[i][0]) || row.hash !== PRODUCTION_JOURNAL[i][1])) {
   throw new Error('UNEXPECTED_MIGRATION_HISTORY');
  }
  if (length === FILES.length) return 'complete';
+ if (length === DIRECT_ENTITY_AUTHORING_INDEX) return 'direct entity authoring pending';
  if (length === EXAM_PDF_BUDGET_MIGRATION_INDEX) return 'exam PDF budget pending';
  if (length === BILINGUAL_MIGRATION_INDEX) return 'bilingual pending';
  return length === USERNAME_MIGRATION_INDEX ? 'username pending' : 'pending';
