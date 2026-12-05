@@ -70,6 +70,50 @@ export function validateFormAnswers(questions: FormQuestion[], answers: Record<s
   return { valid: issues.length === 0, issues };
 }
 
+/** Operator picked body limit for public form submissions. */
+export const FORM_SUBMISSION_MAX_BYTES = 1024 * 1024;
+
+/**
+ * Server submission validation on top of validateFormAnswers. Keys may be
+ * question indices or legacy question titles, matching the fallback reads in
+ * the route and in response summaries. File answers are delegated to the
+ * caller predicate, which checks the protected storage key shape for the
+ * exact question slot. The pure validator above remains simulation only and
+ * still rejects every file answer.
+ */
+export function validateSubmittedFormAnswers(
+  questions: FormQuestion[],
+  answers: Record<string, unknown>,
+  options?: { isValidFileAnswer?: (value: unknown, questionIndex: number) => boolean },
+) {
+  const titleKeys = new Set<string>();
+  questions.forEach((q) => {
+    if (!["SECTION", "STATEMENT"].includes(q.type) && typeof q.title === "string" && q.title) titleKeys.add(q.title);
+  });
+  const issues: { questionIndex: number; code: string }[] = [];
+  for (const key of Object.keys(answers)) {
+    const indexed = /^\d+$/.test(key) ? questions[Number(key)] : undefined;
+    const knownIndex = indexed && !["SECTION", "STATEMENT"].includes(indexed.type);
+    if (!knownIndex && !titleKeys.has(key)) issues.push({ questionIndex: /^\d+$/.test(key) ? Number(key) : -1, code: "UNKNOWN_ANSWER" });
+  }
+  const normalized: Record<string, unknown> = {};
+  questions.forEach((q, i) => {
+    if (["SECTION", "STATEMENT"].includes(q.type)) return;
+    const v = answers[String(i)] ?? (typeof q.title === "string" ? answers[q.title] : undefined);
+    if (v !== undefined) normalized[String(i)] = v;
+  });
+  for (const issue of validateFormAnswers(questions, normalized).issues) {
+    if (issue.code === "FILE_REQUIRES_UPLOAD_VERIFICATION") {
+      if (!options?.isValidFileAnswer?.(normalized[String(issue.questionIndex)], issue.questionIndex)) {
+        issues.push({ questionIndex: issue.questionIndex, code: "INVALID_ANSWER" });
+      }
+      continue;
+    }
+    issues.push(issue);
+  }
+  return { valid: issues.length === 0, issues };
+}
+
 export function summarizeFormResponses(questions: FormQuestion[], responses: { answers: Record<string, unknown> }[]) {
   return { totalResponses: responses.length, questions: questions.flatMap((q, index) => {
     if (["SECTION", "STATEMENT"].includes(q.type)) return [];

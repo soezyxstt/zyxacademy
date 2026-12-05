@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { csvCell, formDefinitionSchema, validateFormAnswers, summarizeFormResponses } from "@/lib/forms/validation";
+import { FORM_SUBMISSION_MAX_BYTES, csvCell, formDefinitionSchema, validateFormAnswers, validateSubmittedFormAnswers, summarizeFormResponses } from "@/lib/forms/validation";
 const base = { title: "Form", slug: "form", questions: [{ title: "Text", type: "TEXT" }] };
 test("definitions reject ambiguous schedules, unsupported types and duplicate options", () => {
   expect(formDefinitionSchema.safeParse({ ...base, settings: { openAt: "2026-11-02T10:00" } }).success).toBe(false);
@@ -32,6 +32,25 @@ test("file questions can narrow uploads to supported MIME types", () => {
     .toEqual(["application/pdf"]);
   expect(formDefinitionSchema.safeParse(definition([])).success).toBe(false);
   expect(formDefinitionSchema.safeParse(definition(["text/html"])).success).toBe(false);
+});
+test("submitted answers reuse existing per-kind bounds and the operator picked body limit", () => {
+  expect(FORM_SUBMISSION_MAX_BYTES).toBe(1024 * 1024);
+  const questions = formDefinitionSchema.parse({ ...base, questions: [
+    { title: "Name", type: "TEXT", required: true }, { title: "Pick", type: "RADIO", options: ["A", "B"] },
+    { title: "When", type: "DATE" }, { title: "File", type: "FILE_UPLOAD" },
+  ] }).questions;
+  const fileOk = (value: unknown) => typeof value === "string" && value.startsWith("/api/storage/file/forms/");
+  expect(validateSubmittedFormAnswers(questions, { "0": "Bob", "1": "A", "2": "2026-01-02" }).valid).toBe(true);
+  expect(validateSubmittedFormAnswers(questions, { Name: "Bob", Pick: "B" }).valid).toBe(true);
+  expect(validateSubmittedFormAnswers(questions, { "0": 123 }).issues.map(i => i.code)).toContain("INVALID_ANSWER");
+  expect(validateSubmittedFormAnswers(questions, { "0": "Bob", "1": "Unknown" }).valid).toBe(false);
+  expect(validateSubmittedFormAnswers(questions, { "0": "Bob", "2": "2026-02-30" }).valid).toBe(false);
+  expect(validateSubmittedFormAnswers(questions, { "0": "Bob", "9": "x" }).issues).toEqual([{ questionIndex: 9, code: "UNKNOWN_ANSWER" }]);
+  expect(validateSubmittedFormAnswers(questions, { bogus: "x" }).issues[0].code).toBe("UNKNOWN_ANSWER");
+  expect(validateSubmittedFormAnswers(questions, { "0": "Bob", "3": "/api/storage/file/forms/f/question-4/a.pdf" }, { isValidFileAnswer: fileOk }).valid).toBe(true);
+  expect(validateSubmittedFormAnswers(questions, { "0": "Bob", "3": "https://evil.test/file" }, { isValidFileAnswer: fileOk }).issues).toEqual([{ questionIndex: 3, code: "INVALID_ANSWER" }]);
+  expect(validateSubmittedFormAnswers(questions, { "0": "Bob", "3": "https://evil.test/file" }).valid).toBe(false);
+  expect(validateSubmittedFormAnswers(questions, { "0": "Bob" }).valid).toBe(true);
 });
 test("summary handles malicious option names without prototypes or open-text leaks", () => {
   const questions = formDefinitionSchema.parse({ ...base, questions: [{ title: "Pick", type: "CHECKBOX", options: ["__proto__", "constructor", "A"] }] }).questions;
