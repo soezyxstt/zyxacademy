@@ -94,3 +94,8 @@ __pycache__/
 /apps/desktop/dist/offline-shell.css
 /apps/desktop/dist/offline-origin.js
 /apps/desktop/dist/vendor/fonts/
+
+# Native run archives are historical evidence, not committed baselines.
+tests/visual/native-parallel/operations/*-run-*/
+tests/visual/native-parallel/operations/ios-smoke-*/
+tests/visual/native-parallel/**/*.tar.xz
