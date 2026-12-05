@@ -19,6 +19,7 @@ import {
 import { and, desc, eq, gt, gte, inArray, ne, sql, count, avg } from "drizzle-orm";
 import { QUESTION_TOTAL_INDEX } from "@/lib/option-stats";
 import { checkAnswerCorrectness, questionAnswerType } from "@/lib/gamification/question-grading";
+import { formatIsoDateUtc } from "@/lib/date-utils";
 
 const MIN_STUDENTS = 5;
 const MIN_QUESTION_ATTEMPTS = 5;
@@ -208,8 +209,8 @@ export async function readCourseSnapshot(courseId: string): Promise<SnapshotRow 
 // ─── P6B: Snapshot compute + upsert ──────────────────────────────────────────
 
 export async function computeSnapshotPayload(courseId: string): Promise<SnapshotPayload> {
-  const today = new Date().toISOString().slice(0, 10);
   const now = new Date();
+  const today = formatIsoDateUtc(now);
   const twentyEightDaysAgo = new Date(Date.now() - 28 * 24 * 60 * 60 * 1000);
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
@@ -238,7 +239,7 @@ export async function computeSnapshotPayload(courseId: string): Promise<Snapshot
       .where(
         and(
           eq(studentConceptMasteryHistory.courseId, courseId),
-          gte(studentConceptMasteryHistory.snapshotDate, twentyEightDaysAgo.toISOString().slice(0, 10))
+          gte(studentConceptMasteryHistory.snapshotDate, formatIsoDateUtc(twentyEightDaysAgo))
         )
       )
       .groupBy(

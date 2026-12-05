@@ -6,14 +6,16 @@ import { enrollmentTokenCourses, enrollmentTokens, groupCourses, groups } from "
 import { minutesAgo } from "@/lib/date-utils";
 import type { PackageType } from "@/lib/group-constants";
 import { getSemesterEndDate } from "@/lib/utils";
-import { lockStudyGroupMembership } from "./study-group-members";
+import { hashEnrollmentTokenCode, lockStudyGroupMembership } from "./study-group-members";
 import { deleteStudyGroupRecord } from "./study-group-records";
 import { resolveEnrollmentTokenQuota } from "./quota-policy";
+
+export { hashEnrollmentTokenCode };
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export function generateEnrollmentTokenCode(capacity: number, courseCount: number) {
-  return `Zyx-${randomBytes(4).toString("hex").toUpperCase()}-${capacity}-${courseCount}`;
+  return `Zyx-${randomBytes(16).toString("hex").toUpperCase()}-${capacity}-${courseCount}`;
 }
 
 export async function issueEnrollmentTokenWithGroup(tx: Transaction, input: {
@@ -26,7 +28,7 @@ export async function issueEnrollmentTokenWithGroup(tx: Transaction, input: {
   const quota = resolveEnrollmentTokenQuota(input);
   await tx.insert(groups).values({
     id: groupId,
-    name: `Kelompok Token ${token}`,
+    name: `Kelompok Token ${id.slice(0, 6)}`,
     ...quota,
     usedQuotaSessions: 0,
     academicYear: "2026/2027",
@@ -36,7 +38,9 @@ export async function issueEnrollmentTokenWithGroup(tx: Transaction, input: {
     status: "active",
     createdAt: now,
   });
-  await tx.insert(enrollmentTokens).values({ id, token, groupId, capacity: input.capacity, expiresAt, createdAt: now });
+  // Plaintext token is retained while admin and MCP reveal readers depend on
+  // it; redemption resolves by tokenHash first and falls back to plaintext.
+  await tx.insert(enrollmentTokens).values({ id, token, tokenHash: hashEnrollmentTokenCode(token), groupId, capacity: input.capacity, expiresAt, createdAt: now });
   await tx.insert(enrollmentTokenCourses).values(input.courseIds.map((courseId) => ({ tokenId: id, courseId })));
   await tx.insert(groupCourses).values(input.courseIds.map((courseId) => ({ id: randomUUID(), groupId, courseId, createdAt: now })));
   return { id, groupId, token };

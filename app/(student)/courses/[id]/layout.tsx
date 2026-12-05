@@ -5,6 +5,7 @@ import { CourseMobileTabNav } from "@/components/navigation/student";
 import { getCourse } from "@/lib/course-utils";
 import { getAuthSession } from "@/lib/auth-session";
 import { env } from "@/lib/env";
+import { isFeatureFlagActive } from "@/lib/feature-flags";
 
 type Props = {
   children: ReactNode;
@@ -41,7 +42,7 @@ export default async function CourseLayout({ children, params }: Props) {
         courseTitle={course.title}
         showStudyPath
         showMastery
-        showLive={env.FEATURE_LIVE === "1"}
+        showLive={isFeatureFlagActive(env.FEATURE_LIVE)}
       />
       {children}
     </>

@@ -8,6 +8,7 @@ import { recordOfflineChange } from "@/lib/offline/server-events";
 import { db } from "@/db";
 import { courseMaterials } from "@/db/schema";
 import { auth } from "@/lib/auth";
+import { hasPeran } from "@/lib/auth/authorization";
 import { headers } from "next/headers";
 import { storage } from "@/lib/storage";
 import { enqueuePdfThumbnail } from "@/lib/thumbnail";
@@ -46,7 +47,7 @@ export async function POST(req: NextRequest) {
     return handleNativeCoursePdfIntake(req, "commit");
   }
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session?.user || session.user.role !== "admin") {
+  if (!session?.user || !(await hasPeran(session.user.id, "admin"))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

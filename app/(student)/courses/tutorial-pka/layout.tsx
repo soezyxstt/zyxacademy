@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { MobileNavTitle } from "@/components/mobile-nav-title";
 import { CourseMobileTabNav } from "@/components/navigation/student";
 import { env } from "@/lib/env";
+import { isFeatureFlagActive } from "@/lib/feature-flags";
 import { getCourse } from "@/lib/course-utils";
 import { PKA_COURSE_ID } from "@/lib/pka-config";
 
@@ -24,7 +25,7 @@ export default async function PkaCourseLayout({ children }: { children: ReactNod
         courseId={course.id}
         courseTitle={course.title}
         isPka
-        showLive={env.FEATURE_LIVE === "1"}
+        showLive={isFeatureFlagActive(env.FEATURE_LIVE)}
       />
       {children}
     </>

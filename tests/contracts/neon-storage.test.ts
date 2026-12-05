@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
-import { PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
+import { PutObjectCommand, GetObjectCommand, DeleteObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { getS3StorageConfig, R2Provider } from "@/lib/storage/r2";
 
 const names = ["NEON_STORAGE_BUCKET", "AWS_ENDPOINT_URL_S3", "AWS_REGION", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "R2_PUBLIC_URL"] as const;
@@ -49,6 +49,51 @@ describe("Neon S3 storage", () => {
     expect(await provider.download("files/x")).toEqual(new Uint8Array([1, 2]));
     await provider.delete("files/x");
     expect(send.mock.calls[2][0]).toBeInstanceOf(DeleteObjectCommand);
+  });
+
+  test("rejects unsafe keys on delete, exists, copy, signed url, and list before contacting storage", async () => {
+    configureNeon();
+    const send = mock(async (command: any) => command instanceof ListObjectsV2Command
+      ? { Contents: [{ Key: "files/x", Size: 1, LastModified: new Date(0) }], IsTruncated: false }
+      : {});
+    const provider = new R2Provider("neon");
+    (provider as any).s3.send = send;
+    for (const key of ["../evil", "/abs", "a\\b", ""]) {
+      await expect(provider.delete(key)).rejects.toThrow("INVALID_OBJECT_KEY");
+      await expect(provider.exists(key)).rejects.toThrow("INVALID_OBJECT_KEY");
+      await expect(provider.copy(key, "files/y")).rejects.toThrow("INVALID_OBJECT_KEY");
+      await expect(provider.copy("files/x", key)).rejects.toThrow("INVALID_OBJECT_KEY");
+      await expect(provider.getSignedUrl(key, "get")).rejects.toThrow("INVALID_OBJECT_KEY");
+      await expect(provider.getSignedUrl(key, "put", "text/plain")).rejects.toThrow("INVALID_OBJECT_KEY");
+    }
+    for (const prefix of ["../evil", "/abs", "a\\b", "/"]) {
+      await expect(provider.list(prefix)).rejects.toThrow("INVALID_OBJECT_KEY");
+    }
+    expect(send).not.toHaveBeenCalled();
+
+    await provider.delete("files/x");
+    expect(await provider.exists("files/x")).toBe(true);
+    expect(await provider.copy("files/x", "files/y")).toEqual({ url: "files/y", key: "files/y" });
+    expect((await provider.list("files/")).map((object) => object.key)).toEqual(["files/x"]);
+    // Empty prefix is the list-all form used by the admin storage browser, not a key.
+    expect((await provider.list("")).map((object) => object.key)).toEqual(["files/x"]);
+    const signed = await new R2Provider("neon").getSignedUrl("files/x", "get");
+    expect(signed).toContain("files");
+  });
+
+  test("exists keeps 404 as false and throws INVALID_OBJECT_KEY for unsafe keys", async () => {
+    configureNeon();
+    const send = mock(async () => {
+      const error: Error & { $metadata?: { httpStatusCode: number } } = new Error("missing") as never;
+      error.name = "NotFound";
+      error.$metadata = { httpStatusCode: 404 };
+      throw error;
+    });
+    const provider = new R2Provider("neon");
+    (provider as any).s3.send = send;
+    expect(await provider.exists("files/missing")).toBe(false);
+    await expect(provider.exists("../evil")).rejects.toThrow("INVALID_OBJECT_KEY");
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   test("preserves external URLs and routes legacy R2_PUBLIC_URL and object keys through the storage proxy", () => {

@@ -18,6 +18,7 @@ import { db } from "@/db";
 import { liveQuizSessions, mataKuliah, quizTemplates, aiQuestionBank } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { env } from "@/lib/env";
+import { isFeatureFlagActive } from "@/lib/feature-flags";
 import { makeHostToken } from "@/lib/live-host-token";
 import { headers } from "next/headers";
 import { and, desc, eq, inArray, or } from "drizzle-orm";
@@ -28,7 +29,7 @@ import { publicQuizOptionTexts } from "@/lib/asesmen/question-options";
 import { normalizeLocale } from "@/lib/i18n/locale";
 
 function featureEnabled() {
-  return env.FEATURE_LIVE === "1" || process.env.FEATURE_LIVE === "1";
+  return isFeatureFlagActive(env.FEATURE_LIVE) || isFeatureFlagActive(process.env.FEATURE_LIVE);
 }
 
 function generateCode(): string {

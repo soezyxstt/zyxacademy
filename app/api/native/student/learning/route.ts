@@ -4,6 +4,7 @@ import { getCourseVideosData } from "@/app/actions/video-actions";
 import { getConceptExplorerData } from "@/lib/concept-explorer-service";
 import { getCourse, getStudentCourseAccess } from "@/lib/course-utils";
 import { env } from "@/lib/env";
+import { isFeatureFlagActive } from "@/lib/feature-flags";
 import { getReviewQueue, submitReview } from "@/lib/flashcard-actions";
 import { getCourseLearningSummary } from "@/lib/learning-analytics";
 import { resolveLocale, type Locale } from "@/lib/i18n/locale";
@@ -49,7 +50,7 @@ async function readCourse(options: {
   const courseTitle = course.title;
   const base = { state: "ready" as const, courseTitle };
   if (view === "live") {
-    return { ...base, view, enabled: env.FEATURE_LIVE === "1" && Boolean(env.NEXT_PUBLIC_REALTIME_URL), joinCourseId: course.legacyId ?? courseId };
+    return { ...base, view, enabled: isFeatureFlagActive(env.FEATURE_LIVE) && Boolean(env.NEXT_PUBLIC_REALTIME_URL), joinCourseId: course.legacyId ?? courseId };
   }
   if (view === "video") {
     const data = await getCourseVideosData(courseId, { includePlayback: false });

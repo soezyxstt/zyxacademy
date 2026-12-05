@@ -1,5 +1,7 @@
 # Plan 008: Remove dead dependencies and declare the undeclared one (embla, react-icons, pngjs move, fflate)
 
+> REVISED after executor STOP (verified defects): pngjs is a production runtime dependency (`lib/materials/interactive-document-png-worker.cjs` requires it; `lib/compute/product-v4-runtime-binding.ts` fingerprints its version), so pngjs STAYS in dependencies and both next.config.ts tracing entries STAY. Installed lucide-react@1.20.0 has no Youtube/Instagram/Linkedin, so all five brand glyphs (YouTube, Instagram, LinkedIn, TikTok, LINE) become inline SVG components in one shared `components/brand-icons.tsx`, then react-icons is removed. Steps 1 (dead primitives + embla) and 4 (fflate devDep) proceed as originally written.
+
 > **Executor instructions**: Follow this plan step by step. Run every
 > verification command and confirm the expected result before moving to the
 > next step. If anything in the "STOP conditions" section occurs, stop and

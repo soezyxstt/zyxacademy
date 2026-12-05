@@ -1,3 +1,5 @@
+import { formatIsoDateUtc } from "@/lib/date-utils";
+
 type Publisher = "google" | "openai" | "meta" | "deepseek";
 
 interface Release {
@@ -60,7 +62,7 @@ export function modelDisplayName(id: string) {
 export function recentlyReleased(date: string | undefined, now = new Date()): boolean {
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
   const release = new Date(date + "T00:00:00Z");
-  if (!Number.isFinite(release.getTime()) || release.toISOString().slice(0, 10) !== date) return false;
+  if (!Number.isFinite(release.getTime()) || formatIsoDateUtc(release) !== date) return false;
   const cutoff = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 0));
   cutoff.setUTCDate(Math.min(now.getUTCDate(), cutoff.getUTCDate()));
   return release >= cutoff && release <= now;
@@ -70,6 +72,6 @@ export function recentlyReleased(date: string | undefined, now = new Date()): bo
 export function eligibleSelectorModel(id: string, now = new Date()): boolean {
   const release = officialRelease(id);
   if (!release) return false;
-  if (id === "gemma-4-31b-it") return release.released <= now.toISOString().slice(0, 10);
+  if (id === "gemma-4-31b-it") return release.released <= formatIsoDateUtc(now);
   return recentlyReleased(release.released, now);
 }

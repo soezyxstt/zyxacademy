@@ -57,7 +57,11 @@ test("quiz staff access is assignment-bound, not a raw session-role bypass", () 
   expect(route).not.toContain("hasAnyPeran");
   expect(route).not.toContain("role === 'admin'");
   expect(route).not.toContain("role === 'teacher'");
-  expect(route).toContain("courseId: template.courseId");
+  const getHandler = route.slice(route.indexOf("export async function GET"));
+  expect(getHandler).toContain("resolveCourseAccessBatch(session.user.id, uniqueCourseIds)");
+  expect(getHandler).toContain("accessByCourseId.get(template.courseId.trim())");
+  expect(getHandler).not.toContain("resolveCourseAccess({");
+  expect(getHandler).not.toContain("roleHint");
   expect(route).toContain("!policyByTemplate.get(template.id)?.allowed");
   expect(route).toContain("canAccessQuizSnapshots(access, group.map((attempt) => attempt.questionsSnapshot))");
 });

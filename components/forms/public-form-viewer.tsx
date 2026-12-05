@@ -1018,6 +1018,8 @@ export function PublicFormViewer({
                       <img
                         src={q.imageUrl}
                         alt={q.title}
+                        loading="lazy"
+                        decoding="async"
                         className="max-h-64 rounded-lg object-contain cursor-pointer"
                         onClick={() => setZoomImageUri({ url: q.imageUrl!, title: q.title })}
                       />
@@ -1089,6 +1091,8 @@ export function PublicFormViewer({
                       <img
                         src={q.imageUrl}
                         alt={q.title || t("publicForm.information")}
+                        loading="lazy"
+                        decoding="async"
                         className="max-h-72 rounded-lg object-contain cursor-pointer"
                         onClick={() => setZoomImageUri({ url: q.imageUrl!, title: q.title || t("publicForm.information") })}
                       />
@@ -1174,6 +1178,8 @@ export function PublicFormViewer({
                       <img
                         src={q.imageUrl}
                         alt={q.title}
+                        loading="lazy"
+                        decoding="async"
                         className="max-h-60 rounded-lg object-contain cursor-pointer"
                         onClick={() => setZoomImageUri({ url: q.imageUrl!, title: q.title })}
                       />

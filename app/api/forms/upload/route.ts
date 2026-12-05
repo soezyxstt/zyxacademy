@@ -3,12 +3,18 @@ import { and, eq, isNull, or } from "drizzle-orm";
 import { db } from "@/db";
 import { customForms } from "@/db/schema";
 import { auth } from "@/lib/auth";
+import { readBoundedMultipart } from "@/lib/bounded-multipart";
 import { detectFormFileMime } from "@/lib/forms/file-types";
-import { formFileSizeLimitMb } from "@/lib/forms/presentation";
+import { formFileSizeLimitMb, PUBLIC_FORM_MAX_FILE_SIZE_MB } from "@/lib/forms/presentation";
 import { expectsFormWriteSession, formWriteSessionError, getFormClosedReason, getFormRespondentError, matchesFormWriteSession } from "@/lib/forms/response-policy";
 import { storage } from "@/lib/storage";
 import { formResponseAttachmentFolder } from "@/lib/forms/response-attachment-key";
 import { buildFormStorageKey } from "@/lib/forms/storage-utils";
+
+// The per-question limit is only known after the form lookup, so the body is
+// first bounded by the absolute file size ceiling plus multipart overhead.
+// The per-question size check below still applies to the parsed file.
+const formUploadMultipartMaxBytes = PUBLIC_FORM_MAX_FILE_SIZE_MB * 1024 * 1024 + 64 * 1024;
 
 export async function POST(req: Request) {
   try {
@@ -20,7 +26,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: formWriteSessionError }, { status: 401 });
     }
 
-    const formData = await req.formData().catch(() => null);
+    const parsed = await readBoundedMultipart(req, formUploadMultipartMaxBytes);
+    if (parsed.status === "size") {
+      return NextResponse.json({ error: `Maksimal ${PUBLIC_FORM_MAX_FILE_SIZE_MB} MB per berkas.` }, { status: 400 });
+    }
+    const formData = parsed.status === "parsed" ? parsed.form : null;
     const file = formData?.get("file");
     const formIdentifier = formData?.get("formSlug");
     const questionField = formData?.get("questionNumber");

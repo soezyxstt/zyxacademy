@@ -28,7 +28,7 @@ bun run build:authoring-skills
 | `bun run dev` | Start Next.js 16.3 dev server (Turbopack) |
 | `bun run build` | Build authoring skills, prepare V4 verification fingerprint, and run `next build` |
 | `bun run start` | Start production server |
-| `bun run lint` | Run ESLint |
+| `bun run lint` | Run oxlint |
 | `bun run typegen` | Generate Next.js route types without building |
 | `bun run typecheck` | Incremental application TypeScript check (`.cache/typecheck/app.tsbuildinfo`) |
 | `bun run typecheck:tests` | TypeScript check for the full test project (`tsconfig.test.json`) |
@@ -51,7 +51,7 @@ bun run build:authoring-skills
 
 | Changed Input | Selected CI Work |
 | --- | --- |
-| Frontend / API / `lib/` code | Application typecheck, ESLint on changed files, affected Bun tests and test compilation; web release on `main` push |
+| Frontend / API / `lib/` code | Application typecheck, oxlint on changed files, affected Bun tests and test compilation; web release on `main` push |
 | Background worker modules (`workers/neon-background`, `jobs/`) | Worker dependency audit, typecheck, and asset checks; worker release on `main` push |
 | V4 renderer or fingerprinted CSS | V4 binding/verification contracts; coordinated web and worker release on `main` push |
 | Schedule or Authoring domains | Dedicated schedule or authoring contract suites and locked skills checks |
@@ -119,17 +119,11 @@ The model registry in `/admin/ops/models` reads provider model lists through Clo
 
 ## Feature Flags
 
-Only 7 optional feature flags are retained in `lib/feature-flags.ts`. All other foundational capabilities (Zyra tutoring, AI Ops dashboard, gamification, discussions, V4 articles, embedded visuals, bilingual UI) are always-on.
+Only 1 optional feature flag is retained in `lib/feature-flags.ts`. All other foundational capabilities (Zyra tutoring, AI Ops dashboard, gamification, discussions, V4 articles, embedded visuals, bilingual UI) are always-on.
 
 | Flag Key | Category | Description |
 | --- | --- | --- |
-| `FEATURE_REFLECTION_EMAIL` | Academic & Student | Weekly reflection reminder and summary emails |
-| `FEATURE_LIVE` | Quiz & Live | Real-time Live Classroom interactive quizzes (`workers/realtime`) |
-| `FEATURE_DIKTAT_AI` | AI & Architecture | AI-assisted audit suggestions during Diktat review |
-| `FEATURE_ZYRA_IMAGE_INPUT_V1` | AI & Architecture | Private learner image input for multimodal Zyra tutoring (mirror with `NEXT_PUBLIC_FEATURE_ZYRA_IMAGE_INPUT_V1`) |
-| `FEATURE_ZYRA_SEMANTIC_CACHE_V1` | AI & Architecture | Profile-free semantic cache with scope validation |
-| `FEATURE_DRIVE_EDITOR_SYNC` | Platform | Auto-grant Drive editor access to active admins on exported spreadsheets/folders |
-| `FEATURE_STRUCTURED_ARTICLE_READER_V1` | Platform | Transitional V3 subtopic Article authoring/review gate |
+| `FEATURE_LIVE` | Quiz & Live | Real-time Live Classroom interactive quizzes (`workers/realtime`); enabled when exactly `1` |
 
 Do not add or remove a `FEATURE_*` flag without documenting its key, rationale, default, scope, rollback path, owner, and removal condition.
 
