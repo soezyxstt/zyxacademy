@@ -1,3 +1,4 @@
+import { canonicalDiktatDisplayTitle } from "@/lib/student/diktat-display-title";
 import { db } from "@/db";
 import { aiMaterialInstances, artikel, bab, bagianArtikel, courseMaterials, diktatMateri, diktats, websiteMaterials } from "@/db/schema";
 import { findCanonicalMataKuliah } from "@/lib/course-utils";
@@ -75,7 +76,8 @@ export async function getMaterialMetadataTitle(courseId: string, materialId: str
           eq(artikel.status, "published"),
           or(eq(artikel.id, productId), eq(artikel.slug, productId)),
         )).limit(1),
-        db.select({ title: diktatMateri.title }).from(diktatMateri).where(and(
+        db.select({ title: diktatMateri.title, examScope: diktatMateri.examScope, chapterTitle: bab.title, chapterOrder: bab.orderIndex })
+          .from(diktatMateri).leftJoin(bab, eq(diktatMateri.babId, bab.id)).where(and(
           eq(diktatMateri.mataKuliahId, matchedCourse.id),
           eq(diktatMateri.status, "published"),
           eq(diktatMateri.id, productId),
@@ -85,7 +87,8 @@ export async function getMaterialMetadataTitle(courseId: string, materialId: str
       const article = articleResult.value[0];
       if (article && article.structureStatus !== "structured") return sanitizeCanonicalTitle(article.title);
       if (diktatResult.status === "rejected") throw diktatResult.reason;
-      return diktatResult.value[0] ? sanitizeCanonicalTitle(diktatResult.value[0].title) : null;
+      const diktat = diktatResult.value[0];
+      return diktat ? sanitizeCanonicalTitle(canonicalDiktatDisplayTitle(diktat.title, { ...diktat, courseId: matchedCourse.id })) : null;
     } catch (error) {
       console.error("Error fetching canonical text product metadata:", error);
       return null;

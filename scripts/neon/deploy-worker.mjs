@@ -38,10 +38,8 @@ await mkdir(target.output, { recursive: true });
 await writeFile(`${target.output}/before.json`, JSON.stringify({ project, branch, functions: previous.functions?.map(fn => ({ slug: fn.slug, invocation_url: fn.invocation_url, deployment: fn.latest_deployment?.id })) ?? [], sourceRevision: source.sourceRevision }, null, 2), { flag: "wx" }).catch(error => { if (error.code !== "EEXIST") throw error; });
 const allowed = new Set([...Object.keys(WorkerEnvSchema.shape), "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_ENDPOINT_URL_S3", "AWS_REGION", "NEON_STORAGE_BUCKET", "STORAGE_PROVIDER_MODE", "INNGEST_ENV", "CF_BROWSER_API_TOKEN", "AUTHORING_VERIFICATION_ACCESS_URL", "ZYX_ENVIRONMENT", "ZYX_MCP_ENVIRONMENT"]);
 const runtimeEnvironment = Object.fromEntries(Object.entries(raw).filter(([name]) => allowed.has(name) || name.startsWith("FEATURE_") || name === "VECTOR_SYNC_BATCH_SIZE"));
-const expectedStagingConfig = target.name === "staging"
-  ? JSON.parse(await readFile(".github/config/staging-authoring-browser.json", "utf8"))
-  : null;
-const environment = resolveWorkerBrowserEnvironment(target.name, runtimeEnvironment, expectedStagingConfig);
+const reviewedBrowser = JSON.parse(await readFile(`.github/config/${target.name}-authoring-browser.json`, "utf8"));
+const environment = resolveWorkerBrowserEnvironment(target.name, runtimeEnvironment, reviewedBrowser);
 environment.ZYX_COMPUTE_RUNTIME = "neon";
 environment.ZYX_COMPUTE_BUILD_RUNTIME = await readFile("artifacts/authoring-verification/web-runtime.json", "utf8");
 // No scheduler is registered until the returned URL is independently read back and tested.
@@ -50,7 +48,7 @@ environment.WORKER_ORIGIN = target.origin;
 environment.INNGEST_SERVE_ORIGIN = target.origin;
 environment.INNGEST_SERVE_PATH = "/api/inngest";
 environment.ZYX_COMPUTE_REVISION = createHash("sha256").update(await readFile("artifacts/neon-worker/worker.zip")).digest("hex");
-for (const name of [...(raw.QUEUE_PROVIDER === "cloud-tasks" ? [] : ["INNGEST_SIGNING_KEY"]), "COMPUTE_SERVICE_SECRET", ...(target.name === "staging" ? ["FLY_BROWSER_SECRET"] : ["DIKTAT_RENDERER_SECRET"]), "AWS_SECRET_ACCESS_KEY"]) if (!environment[name]) throw new Error(`COMPUTE_ENV_REQUIRED:${name}`);
+for (const name of [...(raw.QUEUE_PROVIDER === "cloud-tasks" ? [] : ["INNGEST_SIGNING_KEY"]), "COMPUTE_SERVICE_SECRET", "FLY_BROWSER_SECRET", "AWS_SECRET_ACCESS_KEY"]) if (!environment[name]) throw new Error(`COMPUTE_ENV_REQUIRED:${name}`);
 await writeFile(`${target.output}/.env.${target.name}.json`, JSON.stringify(environment));
 const form = new FormData();
 form.set("zip", new Blob([await readFile("artifacts/neon-worker/worker.zip")], { type: "application/zip" }), "worker.zip");

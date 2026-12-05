@@ -1,3 +1,4 @@
+import { canonicalDiktatDisplayTitle } from "@/lib/student/diktat-display-title";
 import { localizeContentPresentation } from "@/lib/materials/content-translations";
 import { studyMarkdown, studyText } from "@/lib/study/presentation";
 import type { Locale } from "@/lib/i18n/locale";
@@ -44,6 +45,7 @@ export interface CanonicalTextProduct {
   title: string;
   contentMarkdown: string;
   fileKey?: string | null;
+  displayTitle?: string;
   pdfLanguage?: "en";
   productType: "article" | "diktat";
   chapterId: string | null;
@@ -411,6 +413,8 @@ export async function getCanonicalPublishedTextProduct(
             babId: diktatMateri.babId,
             examScope: diktatMateri.examScope,
             legacyChapterId: bab.legacyChapterId,
+            chapterTitle: bab.title,
+            chapterOrder: bab.orderIndex,
           })
           .from(diktatMateri)
           .leftJoin(bab, eq(diktatMateri.babId, bab.id))
@@ -439,6 +443,7 @@ export async function getCanonicalPublishedTextProduct(
         ? {
             id: diktatRecord.id,
             title: studyText(locale, diktatRecord.title, diktatRecord.translations, "title"),
+            displayTitle: studyText(locale, canonicalDiktatDisplayTitle(diktatRecord.title, { ...diktatRecord, courseId: matchedCourse.id }), diktatRecord.translations, "title"),
             contentMarkdown: await (await import("@/lib/materials/published-diktat-web")).publishedDiktatWebMarkdown(diktatRecord, matchedCourse, undefined, locale),
             fileKey: diktatRecord.fileKey ?? null,
             ...(diktatRecord.englishPdf && { pdfLanguage: "en" as const }),

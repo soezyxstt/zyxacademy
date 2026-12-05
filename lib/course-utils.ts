@@ -1,3 +1,4 @@
+import { canonicalDiktatDisplayTitle } from "@/lib/student/diktat-display-title";
 import { courseDiktatPdfPath } from "@/lib/student/diktat-pdf";
 import { getAppLocale } from "@/lib/i18n/server";
 import type { Locale } from "@/lib/i18n/locale";
@@ -437,6 +438,7 @@ export async function getCourse(id: string, locale?: Locale) {
 }
 
 export type AssembleCourseMaterialsInput = {
+  locale?: Locale;
   courseId: string;
   canonicalArticles: ReadonlyArray<{
     id: string;
@@ -451,6 +453,11 @@ export type AssembleCourseMaterialsInput = {
   canonicalDiktats: ReadonlyArray<{
     id: string;
     title: string;
+    translations?: typeof diktatMateri.$inferSelect["translations"];
+    mataKuliahId?: string;
+    chapterTitle?: string | null;
+    chapterOrder?: number | null;
+    examScope?: object | null;
     fileKey: string | null;
     englishPdf?: boolean;
     babId: string | null;
@@ -480,6 +487,7 @@ export type AssembleCourseMaterialsInput = {
 
 export function assembleCourseMaterialRows({
   courseId,
+  locale = "id",
   canonicalArticles,
   canonicalDiktats,
   courseDiktats,
@@ -516,7 +524,7 @@ export function assembleCourseMaterialRows({
     id: diktat.id,
     courseId,
     chapterId: diktat.legacyChapterId ?? diktat.babId,
-    title: diktat.title,
+    title: studyText(locale, canonicalDiktatDisplayTitle(diktat.title, { ...diktat, courseId: diktat.mataKuliahId }), diktat.translations, "title"),
     kind: "article" as const,
     docCategory: "diktat" as const,
     completed: completedSet.has(diktat.id),
@@ -634,6 +642,10 @@ export async function getCourseMaterials(courseId: string, studentId?: string, p
           .select({
             id: diktatMateri.id,
             title: diktatMateri.title,
+            mataKuliahId: diktatMateri.mataKuliahId,
+            chapterTitle: bab.title,
+            chapterOrder: bab.orderIndex,
+            examScope: diktatMateri.examScope,
             fileKey: diktatMateri.fileKey,
             babId: diktatMateri.babId,
             legacyChapterId: bab.legacyChapterId,

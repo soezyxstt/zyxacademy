@@ -199,4 +199,3 @@ export function parseSolutionCollection(input: unknown): SolutionCollection {
 export function validateSolutionCollection(input: unknown) {
   return solutionCollectionSchema.safeParse(input);
 }
-

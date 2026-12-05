@@ -1,4 +1,4 @@
-"""Shared, reviewed staging-only authoring browser identity; never contains a secret."""
+"""Reviewed authoring browser identities; never contain a secret."""
 import json
 import os
 from pathlib import Path
@@ -18,23 +18,30 @@ PROVIDER_VERSION_KEY = {
 }
 
 
-def staging_browser_settings(config_path=None):
-    path = Path(config_path) if config_path else Path(__file__).resolve().parents[1] / "config/staging-authoring-browser.json"
+def authoring_browser_settings(environment, config_path=None):
+    if environment not in {"staging", "production"}:
+        raise ValueError("Invalid authoring browser environment.")
+    path = Path(config_path) if config_path else Path(__file__).resolve().parents[1] / f"config/{environment}-authoring-browser.json"
     settings = json.loads(path.read_text())
     if not isinstance(settings, dict):
-        raise ValueError("Invalid reviewed staging browser identity.")
+        raise ValueError("Invalid reviewed authoring browser identity.")
     provider = settings.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER")
     version_key = PROVIDER_VERSION_KEY.get(provider)
     if (not version_key
             or set(settings) != {"AUTHORING_VERIFICATION_BROWSER_PROVIDER", version_key}
             or not isinstance(settings[version_key], str)
             or not VERSION_RE.fullmatch(settings[version_key])):
-        raise ValueError("Invalid reviewed staging browser identity.")
+        raise ValueError("Invalid reviewed authoring browser identity.")
     return settings
 
 
+def staging_browser_settings(config_path=None):
+    return authoring_browser_settings("staging", config_path)
+
+
 if __name__ == "__main__":
-    if os.environ.get("ZYX_ENVIRONMENT") != "staging" or len(sys.argv) < 2:
-        raise SystemExit("Staging browser settings require an explicit staging command.")
-    os.environ.update(staging_browser_settings())
+    environment = os.environ.get("ZYX_ENVIRONMENT")
+    if environment not in {"staging", "production"} or len(sys.argv) < 2:
+        raise SystemExit("Authoring browser settings require an explicit deployed environment and command.")
+    os.environ.update(authoring_browser_settings(environment))
     os.execvp(sys.argv[1], sys.argv[1:])

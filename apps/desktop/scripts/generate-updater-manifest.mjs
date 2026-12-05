@@ -118,6 +118,15 @@ if (isMain) {
     artifactsDir,
   });
 
+  if (channel === "stable") {
+    const missing = PLATFORM_CANDIDATES.map(({ target }) => target)
+      .filter((target) => !manifest?.platforms[target]);
+    if (missing.length > 0) {
+      console.error(`[Zyx Desktop] Refusing to publish an incomplete stable updater manifest: ${missing.join(", ")}`);
+      process.exit(1);
+    }
+  }
+
   if (!manifest) {
     console.log("[Zyx Desktop] No signed updater artifacts (.sig) found; skipping updater manifest generation.");
     process.exit(0);

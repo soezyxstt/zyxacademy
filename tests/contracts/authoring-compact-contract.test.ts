@@ -62,6 +62,13 @@ test("compact contract selects the bound stage/profile and skips only the exact 
   expect(full.outputs.ideaBundle).toBeDefined();
   expect(full.outputs.productBundle?.pilot).toBeDefined();
   expect(full.outputs.productBundle).toMatchObject({ schemaVersion: "product-bundle.v5", articleSchemaVersion: "article.v5", diktatSchemaVersion: "diktat.v4", initialDraft: { boundary: expect.stringContaining("For new Articles set schemaVersion: article.v5") } });
+  expect(full.outputs.productBundle?.examReview).toMatchObject({
+    products: ["article.v5", "article.v4", "diktat.v4"],
+    flashcards: false,
+    standaloneDiktat: true,
+    start: { input: { examScope: { exam: ["uts", "uas"] } }, legacyHost: expect.stringContaining("base64url") },
+    diktatPages: { recommendedMin: 10, recommendedMax: 12, maximum: 15, measuredOn: "canonical PDF" },
+  });
   expect(full.rules.some(rule => rule.includes("Artikel V5 dan Diktat V4"))).toBe(true);
   expect(outputs.productBundle).toMatchObject({ schemaVersion: "product-bundle.v4", articleSchemaVersion: "article.v4" });
   const cached = workflowContract(runToken, { ...options, responseMode: "compact", productProfile: "v4", knownViewChecksum: compact.viewChecksum });

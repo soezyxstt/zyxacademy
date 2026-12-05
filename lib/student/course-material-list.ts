@@ -1,3 +1,4 @@
+import { canonicalDiktatDisplayTitle } from "@/lib/student/diktat-display-title";
 import { localizedAssessmentTitle } from "@/lib/asesmen/english";
 import { getAppLocale } from "@/lib/i18n/server";
 import type { Locale } from "@/lib/i18n/locale";
@@ -99,6 +100,7 @@ export async function loadCourseMaterialData({
     course.canonicalId
       ? db
           .select({ id: diktatMateri.id, title: diktatMateri.title, translations: diktatMateri.translations, fileKey: diktatMateri.fileKey, babId: diktatMateri.babId, examScope: diktatMateri.examScope, legacyChapterId: bab.legacyChapterId,
+            chapterTitle: bab.title, chapterOrder: bab.orderIndex,
             ...(locale === "en" && { englishPdf: hasPublishedEnglishDiktatPdf([course.canonicalId, compatibilityCourseId]) }),
           })
           .from(diktatMateri)
@@ -183,7 +185,7 @@ export async function loadCourseMaterialData({
   const mappedCanonicalDiktats = canonicalDiktats.map((diktat) => ({
     id: diktat.id,
     courseId: id,
-    title: studyText(locale, sanitizeMaterialTitle(diktat.title), diktat.translations, "title"),
+    title: studyText(locale, sanitizeMaterialTitle(canonicalDiktatDisplayTitle(diktat.title, { ...diktat, courseId: course.canonicalId })), diktat.translations, "title"),
     kind: "article" as const,
     docCategory: "diktat" as const,
     tabGroup: "diktat" as const,

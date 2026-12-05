@@ -165,7 +165,7 @@ test("the manual verify job keeps branch isolation and uses the deployed Bun run
     `  export NEON_STORAGE_BUCKET="\${NEON_STORAGE_BUCKET#$'\\uFEFF'}"`,
     `  export AWS_REGION="\${AWS_REGION#$'\\uFEFF'}"`,
     "fi",
-    'if [ "$ZYX_ENVIRONMENT" = staging ] && [ "$V4_PURPOSE" = pdf ]; then',
+    'if [ "$V4_PURPOSE" = pdf ]; then',
     "  python3 .github/scripts/staging_authoring_browser.py bun --conditions=react-server scripts/authoring/operate-v4-verification.ts",
     "else",
     "  bun --conditions=react-server scripts/authoring/operate-v4-verification.ts",

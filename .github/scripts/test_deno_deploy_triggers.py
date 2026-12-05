@@ -48,9 +48,10 @@ class BackgroundDeployTriggersTest(unittest.TestCase):
         text = (ROOT / '.github/workflows/deploy-neon-worker.yml').read_text()
         condition = re.search(r'^    if: (.+)$', text, re.MULTILINE).group(1)
 
-        def allowed(event, branch, environment):
-            values = {'github.event_name': event, 'github.ref_name': branch, 'inputs.environment': environment}
-            expression = re.sub(r'(?:github|inputs)\.[\w.]+', lambda match: repr(values[match.group()]), condition)
+        def allowed(event, branch, environment, hold="false"):
+            values = {'github.event_name': event, 'github.ref_name': branch, 'inputs.environment': environment,
+                      'vars.HOLD_WEB_DEPLOYMENT': hold}
+            expression = re.sub(r'(?:github|inputs|vars)\.[\w.]+', lambda match: repr(values[match.group()]), condition)
             return eval(expression.replace('&&', 'and').replace('||', 'or'), {'__builtins__': {}})
 
         for branch in ('main', 'staging', 'agent/worker-repair'):
@@ -58,7 +59,9 @@ class BackgroundDeployTriggersTest(unittest.TestCase):
                 with self.subTest(branch=branch, environment=environment):
                     self.assertEqual(allowed('push', branch, environment),
                                      (branch, environment) == ('main', 'production'))
-                    self.assertTrue(allowed('workflow_dispatch', branch, environment))
+                    self.assertFalse(allowed('push', branch, environment, hold="true"))
+                    self.assertEqual(allowed('workflow_dispatch', branch, environment),
+                                     environment == 'staging' or branch == 'main')
         inputs = text.split('  workflow_call:', 1)[1].split('permissions:', 1)[0]
         self.assertIn('environment:', inputs)
         self.assertIn('required: true', inputs)

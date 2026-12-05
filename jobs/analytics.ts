@@ -8,6 +8,22 @@ import type { z } from "zod";
 import { QUIZ_DIAGNOSIS_VERSION, localizedQuizDiagnosesSchema } from "@/lib/student-quiz-analytics/diagnosis-schema";
 import { gt, sql, eq, and } from "drizzle-orm";
 
+export const publicPageAnalyticsCron = defineJob(
+  { id: "public-page-analytics-cron", triggers: [{ cron: "0 0 * * *" }] },
+  async ({ step }) => step.run("sync-public-page-analytics", async () => {
+    const origin = process.env.NEXT_PUBLIC_APP_URL;
+    const secret = process.env.COMPUTE_SERVICE_SECRET;
+    if (!["https://www.zyxacademy.com", "https://staging.zyxacademy.com"].includes(origin ?? "") || !secret) {
+      throw new Error("PUBLIC_PAGE_ANALYTICS_CONFIGURATION_REQUIRED");
+    }
+    const response = await fetch(`${origin}/api/cron/analytics`, {
+      headers: { Authorization: `Bearer ${secret}` }, redirect: "error", signal: AbortSignal.timeout(120000),
+    });
+    if (!response.ok || !(await response.json()).success) throw new Error("PUBLIC_PAGE_ANALYTICS_SYNC_FAILED");
+    return { success: true };
+  }),
+);
+
 export const courseAnalyticsSnapshotCron = defineJob(
   {
     id: "course-analytics-snapshot-cron",

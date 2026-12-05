@@ -49,6 +49,8 @@ Validasi/submission soal tidak menerbitkan soal original. Laporkan ID dan status
 
 ## Visual dan data privat
 
+Jika menyusun pembahasan baru, ikuti [cakupan visual dan review hasil render](../zyx-product-bundle-mcp/SKILL.md#cakupan-visual-dan-review-hasil-render): gambar asli soal bukan pengganti visual penalaran, dan visual penting muncul tepat pada langkah yang memakainya. Verifikasi field visual terhadap schema live seperti di atas.
+
 Baca `outputs.quizDraft.visualAuthoring` dan schema visual berpinned checksum hanya bila perlu visual. Gunakan data bertipe dalam `zyx-visual` atau field modular yang diiklankan. Untuk visual ruang gunakan `scene_3d` dengan `defaultView: "3d"` dan `view2d` bermakna untuk tombol 3D/2D. Pilih 2D jika kedalaman tidak membantu. Lihat [visual-teknik](../visual-teknik/SKILL.md). Simpan jawaban dan seluruh keadaan khusus solusi di pembahasan, termasuk label, nilai awal, proyeksi dan fallback. Gunakan [bahasa-ajar](../bahasa-ajar/SKILL.md) untuk pembahasan tutor sebaya yang singkat dan terhubung dengan tindakan siswa. Artikel V5 dan Diktat V4 memakai [workflow Product](../zyx-product-bundle-mcp/SKILL.md).
 
 Untuk `interactive_document` baru atau berubah, kirim `visualAssets` pada validate, submit atau update: satu `{ path, sha256, bytes, base64 }` per HTML/PNG unik yang dirujuk. Pertahankan batas kontrak, jangan sisipkan byte di teks soal, dan jangan berbagi hash aset antara prompt/opsi dan pembahasan. Spec lama yang tetap terikat dapat memakai aset yang diverifikasi server. `scripts/authoring/package-interactive-document.ts` membantu kemasan lokal, bukan memberi persetujuan.

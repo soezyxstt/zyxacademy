@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.event_name == 'workflow_dispatch' || (github.ref_name == 'main' && inputs.environment == 'production')
+    if: (github.event_name == 'workflow_dispatch' && inputs.environment == 'staging') || (github.ref_name == 'main' && inputs.environment == 'production' && (github.event_name == 'workflow_dispatch' || vars.HOLD_WEB_DEPLOYMENT != 'true'))
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     timeout-minutes: 25
@@ -48,9 +48,22 @@ jobs:
         run: |
           bun scripts/authoring/prepare-web-verification.ts
           node scripts/neon/build-worker.mjs
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        if: inputs.environment == 'production' && github.ref == 'refs/heads/main'
+        with:
+          project_id: zyx-academy
+          workload_identity_provider: projects/307641710075/locations/global/workloadIdentityPools/zyx-web-production/providers/github
+          service_account: zyx-production-web-ci@zyx-academy.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
+        if: inputs.environment == 'production' && github.ref == 'refs/heads/main'
+        with:
+          version: '>= 520.0.0'
       - name: Prepare verified environment configuration
+        id: runtime
         env:
           GITHUB_ENVIRONMENT_NAME: ${{ inputs.environment }}
+          CLOUD_RUN_ENVIRONMENT: ${{ inputs.environment }}
+          REUSE_PRODUCTION_WEB_RUNTIME: ${{ inputs.environment == 'production' && '1' || '0' }}
           GITHUB_RUNTIME_VARS: ${{ toJSON(vars) }}
           # Add new worker secrets explicitly. Public runtime settings come from vars.
           NEON_RUNTIME_SECRET_APNS_EXPO_IOS_DEVELOPMENT_KEY_ID: ${{ inputs.environment == 'staging' && secrets.APNS_EXPO_IOS_DEVELOPMENT_KEY_ID || '' }}
@@ -59,7 +72,6 @@ jobs:
           NEON_RUNTIME_SECRET_APNS_EXPO_IOS_PRODUCTION_KEY_ID: ${{ inputs.environment == 'staging' && secrets.APNS_EXPO_IOS_PRODUCTION_KEY_ID || '' }}
           NEON_RUNTIME_SECRET_APNS_EXPO_IOS_PRODUCTION_PRIVATE_KEY: ${{ inputs.environment == 'staging' && secrets.APNS_EXPO_IOS_PRODUCTION_PRIVATE_KEY || '' }}
           NEON_RUNTIME_SECRET_APNS_EXPO_IOS_PRODUCTION_TEAM_ID: ${{ inputs.environment == 'staging' && secrets.APNS_EXPO_IOS_PRODUCTION_TEAM_ID || '' }}
-          NEON_RUNTIME_SECRET_AUTHORING_VERIFICATION_BROWSER_PROVIDER: ${{ inputs.environment == 'production' && secrets.AUTHORING_VERIFICATION_BROWSER_PROVIDER || '' }}
           NEON_RUNTIME_SECRET_AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           NEON_RUNTIME_SECRET_AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           NEON_RUNTIME_SECRET_BACKGROUND_VECTORIZE_SHARED_SECRET: ${{ secrets.BACKGROUND_VECTORIZE_SHARED_SECRET }}
@@ -68,11 +80,9 @@ jobs:
           NEON_RUNTIME_SECRET_CF_AI_GATEWAY_TOKEN: ${{ secrets.CF_AI_GATEWAY_TOKEN }}
           NEON_RUNTIME_SECRET_CF_AI_GATEWAY_URL: ${{ secrets.CF_AI_GATEWAY_URL }}
           NEON_RUNTIME_SECRET_CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-          NEON_RUNTIME_SECRET_CF_BROWSER_API_TOKEN: ${{ inputs.environment == 'production' && secrets.CF_BROWSER_API_TOKEN || '' }}
           NEON_RUNTIME_SECRET_CF_KV_NAMESPACE_ID: ${{ secrets.CF_KV_NAMESPACE_ID }}
           NEON_RUNTIME_SECRET_COMPUTE_SERVICE_SECRET: ${{ secrets.COMPUTE_SERVICE_SECRET }}
           NEON_RUNTIME_SECRET_DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          NEON_RUNTIME_SECRET_DIKTAT_RENDERER_SECRET: ${{ inputs.environment == 'production' && secrets.DIKTAT_RENDERER_SECRET || '' }}
           NEON_RUNTIME_SECRET_FEATURE_DIKTAT_AI: ${{ secrets.FEATURE_DIKTAT_AI }}
           NEON_RUNTIME_SECRET_FEATURE_DRIVE_EDITOR_SYNC: ${{ secrets.FEATURE_DRIVE_EDITOR_SYNC }}
           NEON_RUNTIME_SECRET_FEATURE_GRAPH: ${{ secrets.FEATURE_GRAPH }}
@@ -97,7 +107,6 @@ jobs:
           NEON_RUNTIME_SECRET_LIVE_HMAC_SECRET: ${{ secrets.LIVE_HMAC_SECRET }}
           NEON_RUNTIME_SECRET_PYTHON_RUNTIME_TOKEN_SECRET: ${{ secrets.PYTHON_RUNTIME_TOKEN_SECRET }}
           NEON_RUNTIME_SECRET_RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
-          NEON_RUNTIME_SECRET_STEEL_API_KEY: ${{ inputs.environment == 'production' && secrets.STEEL_API_KEY || '' }}
           NEON_RUNTIME_SECRET_VECTORIZE_SHARED_SECRET: ${{ secrets.VECTORIZE_SHARED_SECRET }}
           NEON_RUNTIME_SECRET_VECTORIZE_WORKER_SECRET: ${{ secrets.VECTORIZE_WORKER_SECRET }}
           NEON_RUNTIME_SECRET_VECTORIZE_WORKER_URL: ${{ secrets.VECTORIZE_WORKER_URL }}
@@ -116,15 +125,16 @@ jobs:
       - name: Verify PDF and authentication before routing Inngest
         env:
           COMPUTE_ENVIRONMENT: ${{ inputs.environment }}
-          QUEUE_SMOKE_PROVIDER: ${{ inputs.environment == 'staging' && 'cloud-tasks' || 'inngest' }}
+          QUEUE_SMOKE_PROVIDER: ${{ steps.runtime.outputs.queue_provider }}
         run: bun scripts/neon/smoke-worker.ts "$COMPUTE_ENVIRONMENT" --preflight
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
-        if: inputs.environment == 'staging' && (github.event_name == 'workflow_dispatch' || inputs.queue_smoke)
+        if: inputs.environment == 'staging' && steps.runtime.outputs.queue_provider == 'cloud-tasks' && (github.event_name == 'workflow_dispatch' || inputs.queue_smoke)
         with:
           project_id: zyx-academy
-          workload_identity_provider: projects/307641710075/locations/global/workloadIdentityPools/zyx-worker-staging/providers/github
+          workload_identity_provider: ${{ inputs.environment == 'staging' && 'projects/307641710075/locations/global/workloadIdentityPools/zyx-worker-staging/providers/github' || 'projects/307641710075/locations/global/workloadIdentityPools/zyx-web-production/providers/github' }}
+          service_account: ${{ inputs.environment == 'production' && 'zyx-production-web-ci@zyx-academy.iam.gserviceaccount.com' || '' }}
       - name: Route the verified Inngest environment
-        if: inputs.environment != 'staging' && vars.QUEUE_PROVIDER != 'cloud-tasks'
+        if: steps.runtime.outputs.queue_provider != 'cloud-tasks'
         env:
           COMPUTE_ENVIRONMENT: ${{ inputs.environment }}
         run: node scripts/neon/sync-worker.mjs "$COMPUTE_ENVIRONMENT"
@@ -132,10 +142,10 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || inputs.queue_smoke
         env:
           COMPUTE_ENVIRONMENT: ${{ inputs.environment }}
-          QUEUE_SMOKE_PROVIDER: ${{ inputs.environment == 'staging' && 'cloud-tasks' || 'inngest' }}
+          QUEUE_SMOKE_PROVIDER: ${{ steps.runtime.outputs.queue_provider }}
         run: bun scripts/neon/smoke-worker.ts "$COMPUTE_ENVIRONMENT"
       - name: Exercise remote thumbnail persistence and quiz feedback
-        if: inputs.environment == 'staging' && github.event_name == 'workflow_dispatch' && !inputs.queue_smoke && vars.QUEUE_PROVIDER == 'inngest'
+        if: inputs.environment == 'staging' && github.event_name == 'workflow_dispatch' && !inputs.queue_smoke && steps.runtime.outputs.queue_provider != 'cloud-tasks'
         run: bun scripts/neon/smoke-business-workers.ts staging
       - name: Inspect PDF text and source figure geometry in Browser Run
         if: inputs.environment == 'staging' && github.event_name == 'workflow_dispatch' && !inputs.queue_smoke
@@ -160,4 +170,5 @@ jobs:
             artifacts/neon-worker/production/sync.json
             artifacts/neon-worker/production/http-smoke.json
             artifacts/neon-worker/production/inngest-smoke.json
+            artifacts/neon-worker/production/cloud-tasks-smoke.json
           retention-days: 7

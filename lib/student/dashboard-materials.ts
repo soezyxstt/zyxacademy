@@ -172,7 +172,11 @@ export async function getDashboardCourseMaterialsBatch(
               .select({
                 id: diktatMateri.id,
                 mataKuliahId: diktatMateri.mataKuliahId,
-                title: diktatMateri.title, translations: diktatMateri.translations,
+                title: diktatMateri.title,
+                translations: diktatMateri.translations,
+                chapterTitle: bab.title,
+                chapterOrder: bab.orderIndex,
+                examScope: diktatMateri.examScope,
                 fileKey: diktatMateri.fileKey,
                 babId: diktatMateri.babId,
                 legacyChapterId: bab.legacyChapterId,
@@ -387,9 +391,10 @@ export async function getDashboardCourseMaterialsBatch(
 
       const materials = assembleCourseMaterialRows({
         courseId: entry.courseId,
+        locale,
         canonicalArticles,
         canonicalDiktats: entry.canonicalCourseId
-          ? (canonicalDiktatsByCanonicalId.get(entry.canonicalCourseId) ?? []).map(present)
+          ? (canonicalDiktatsByCanonicalId.get(entry.canonicalCourseId) ?? [])
           : [],
         courseDiktats: (diktatsByLegacyId.get(entry.legacyCourseId) ?? []).map(present),
         dbMaterials: (dbByLegacyId.get(entry.legacyCourseId) ?? []).map(present),

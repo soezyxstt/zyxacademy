@@ -95,11 +95,14 @@ AI requests route through Cloudflare AI Gateway (`CF_AI_GATEWAY_URL`, `CF_AI_GAT
 
 ## V4 Authoring Verification Providers
 
-Product Bundle V4 verification supports three browser providers configured via `AUTHORING_VERIFICATION_BROWSER_PROVIDER`:
+Product Bundle V4 verification supports four browser providers configured via `AUTHORING_VERIFICATION_BROWSER_PROVIDER`:
 
 - `local_playwright` (recommended production operator path): Runs Chromium locally on the operator machine against the deployed `/authoring-verification` client shell with build-fingerprint verification and signed receipt submission. See [DEVELOPMENT.md](DEVELOPMENT.md#local-v4-verification).
 - `cloudflare`: Uses Cloudflare Browser Rendering (`CF_ACCOUNT_ID`, `CF_API_TOKEN` or `CF_BROWSER_API_TOKEN`).
 - `steel`: Uses Steel CDP sessions (`STEEL_API_KEY`, pinned `AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION`).
+- `fly`: Uses Fly Chromium sessions and direct PDF rendering (`FLY_BROWSER_URL`, `FLY_BROWSER_SECRET`, and the pinned `AUTHORING_VERIFICATION_FLY_BROWSER_VERSION`).
+
+For hosted verification, Cloud Run and the Neon worker use the reviewed `.github/config/<environment>-authoring-browser.json` pin. The production release targets `https://zyx-browser.fly.dev` for authoring, coding and direct Diktat PDFs, with Chromium `151.0.7922.34`. The Cloud Run candidate uses a numeric `zyx-production-web-fly-browser-secret` version and preflights Fly health and an authenticated sample PDF. The matching Neon worker uses the production Actions `FLY_BROWSER_SECRET`. Provision the production Secret Manager resource and grant the runtime identity access before candidate preparation. Deploy a no-traffic web candidate, deploy the matching worker, then promote the exact web candidate and verify a draft PDF. Keep the previous web and worker revisions and their credentials available through release acceptance.
 
 Switching providers changes verification plan hashes and requires a fresh verification attempt and PDF receipt before publication.
 

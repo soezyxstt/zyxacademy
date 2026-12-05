@@ -11,6 +11,39 @@ test.beforeAll(async () => {
  });
 });
 
+test("article keeps a centered reading measure beside the outline", async ({page}, info) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
+  await page.route("http://reader.test/**", route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/fixture.css") return route.fulfill({ contentType: "text/css", body: fixture.styles });
+    if (path === "/fixture.js") return route.fulfill({ contentType: "application/javascript", body: fixture.script });
+    return route.fulfill({ contentType: "text/html", body: '<!doctype html><html lang="id" class="dark"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/fixture.css"></head><body><div id="root"></div><script src="/fixture.js"></script></body></html>' });
+  });
+  await page.goto("http://reader.test/");
+  const column=page.locator("#article-reading-content");
+  await expect(column).toBeVisible();
+  const assertGutters = async () => {
+    const gutters = await column.evaluate(el => {
+      const {left,right} = el.getBoundingClientRect();
+      const outer = el.parentElement!.getBoundingClientRect();
+      return Math.abs((left - outer.left) - (outer.right - right));
+    });
+    expect(gutters).toBeLessThanOrEqual(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  };
+  await assertGutters();
+  await page.screenshot({path:info.outputPath("article-centered.png"),animations:"disabled"});
+  if (page.viewportSize()!.width >= 1024) {
+    await page.getByRole("button",{name:"Sembunyikan daftar isi"}).click();
+    await assertGutters();
+    await page.screenshot({path:info.outputPath("article-centered-outline-closed.png"),animations:"disabled"});
+  }
+  expect(errors).toEqual([]);
+});
+
 test("editorial reader preserves answers across disclosure and reading focus", async ({ page }, info) => {
   test.setTimeout(300_000);
   const errors: string[] = [];

@@ -1,3 +1,4 @@
+export const PRODUCTION_FLY_ORIGIN = "https://zyx-browser.fly.dev";
 export const STAGING_FLY_ORIGIN = "https://zyx-browser-staging.fly.dev";
 
 const project = "muddy-sky-44104897", slug = "zyxcompute";
@@ -7,7 +8,7 @@ const profiles = {
     inngestEnvironment: "staging-40f1da25", rendererOrigin: STAGING_FLY_ORIGIN, output: "artifacts/neon-worker" },
   production: { branch: "br-wandering-butterfly-azi11h8r", branchName: "production", protected: true,
     databaseHost: "ep-quiet-math-azyey0mb-pooler.c-3.ap-southeast-1.aws.neon.tech", bucket: "zyx-production", appOrigin: "https://www.zyxacademy.com",
-    inngestEnvironment: "production-1bedaa8a", rendererOrigin: "https://zyx-diktat-renderer.16922204.workers.dev", output: "artifacts/neon-worker/production" },
+    inngestEnvironment: "production-1bedaa8a", rendererOrigin: PRODUCTION_FLY_ORIGIN, output: "artifacts/neon-worker/production" },
 };
 
 export function workerTarget(name) {

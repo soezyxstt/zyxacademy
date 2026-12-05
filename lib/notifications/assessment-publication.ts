@@ -32,4 +32,3 @@ export async function processAssessmentPublication(input: { kind: "quiz" | "tryo
   url: `/courses/${encodeURIComponent(input.courseId)}/${input.kind}/${encodeURIComponent(input.id)}`,
  });
 }
-

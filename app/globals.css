@@ -1540,6 +1540,20 @@ body:has([data-quiz-pending], [data-tryout-pending]) :is([data-desktop-sidebar],
 [data-application-page]:has([data-quiz-layout="mobile"], [data-tryout-layout="mobile"]) {
   padding-block: 0;
 }
+/* Keep the reading column centered independently of the desktop outline. */
+.editorial-reader-shell { max-inline-size: 88rem; }
+.editorial-reading-measure {
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: max(76ch, 52rem);
+  margin-inline: auto;
+}
+.diktat-editorial > * + * { margin-block-start: var(--paragraph-gap); }
+.diktat-editorial .markdown-article :is(p, li, td) { line-height: 1.82; }
+.diktat-editorial .markdown-article > :is(p, ul, ol) { margin-block: var(--paragraph-gap); }
+.diktat-editorial .markdown-article > :is([data-learning-visual], figure) { margin-block: var(--section-gap); }
+.diktat-editorial h2 { overflow-wrap: anywhere; }
+
 /* Editorial reading surfaces retain authored content and semantic callout accents. */
 .article-editorial {
   font-family: var(--font-sans);
@@ -1689,6 +1703,10 @@ body:has([data-quiz-pending], [data-tryout-pending]) :is([data-desktop-sidebar],
     margin-block: 0.45rem;
     padding-block: 0.2rem;
   }
+}
+
+@media (max-width: 767.98px) {
+  .diktat-editorial .markdown-article :is(p, li, td) { line-height: 1.76; }
 }
 
 .article-editorial [data-math-symbols] dd .markdown-article :is(p, li) { color: var(--muted-foreground); }
