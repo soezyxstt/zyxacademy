@@ -10,10 +10,18 @@ import {
   studentQuizAttempts,
 } from "@/db/schema";
 import { eq, desc, ilike, or } from "drizzle-orm";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { getSemesterEndDate } from "@/lib/utils";
+import { generateEnrollmentTokenCode } from "@/lib/groups/enrollment-token-lifecycle";
 import { resolveGroupQuota, type GroupQuotaInput } from "@/lib/groups/quota-policy";
 import { opsTokenCapacity } from "./token-input";
+
+// Local copy of the plan 004 SHA-256 helper, identical algorithm: this base
+// has no token_hash column export yet. Replace with the lifecycle import
+// when plan 004 merges; do not diverge the algorithm.
+export function hashEnrollmentTokenCode(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
 
 export interface ListStudyGroupsInput {
   courseId?: string;
@@ -188,22 +196,20 @@ export async function executeCreateEnrollmentToken(input: CreateEnrollmentTokenI
 
   const now = new Date();
   const expiresAt = getSemesterEndDate(now);
-  const unique8 = randomUUID().split("-")[0].toUpperCase();
-  const tokenString = `Zyx-${unique8}-${capacity}-${rawCourses.length}`;
-
   const tokenId = randomUUID();
   const groupId = randomUUID();
+  const tokenString = generateEnrollmentTokenCode(capacity, rawCourses.length);
 
   await db.transaction(async (tx) => {
     await tx.insert(groups).values({
       id: groupId,
-      name: `Kelompok Token ${tokenString}`,
+      name: `Kelompok Token ${tokenId.slice(0, 6)}`,
       ...quota,
       usedQuotaSessions: 0,
       startDate: now,
       endDate: expiresAt,
       status: "active",
-      notes: `Token aktivasi: ${tokenString}`,
+      notes: "Dibuat via Zyx Ops AI",
     });
 
     for (const cId of rawCourses) {
@@ -217,6 +223,7 @@ export async function executeCreateEnrollmentToken(input: CreateEnrollmentTokenI
     await tx.insert(enrollmentTokens).values({
       id: tokenId,
       token: tokenString,
+      tokenHash: hashEnrollmentTokenCode(tokenString),
       capacity,
       groupId,
       createdAt: now,

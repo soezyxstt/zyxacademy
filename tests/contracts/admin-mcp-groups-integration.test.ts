@@ -4,10 +4,11 @@ import { createPostgresTestDb } from "../helpers/postgres";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 const { client, testDb: database } = await createPostgresTestDb();
+mock.module("server-only", () => ({}));
 mock.module("@/lib/db", () => ({ db: database })); mock.module("@/db", () => ({ db: database }));
 mock.module("@/lib/authoring/mcp-auth", () => ({ MCP_MANUAL_CLIENT_ID: "zyx-admin-connection", requireMcpScope: (p: { scopes: string[] }, scope: string) => { if (!p.scopes.includes(scope)) throw new Error(`AUTHORING_MCP_SCOPE_REQUIRED:${scope}`); }, resolveMcpAdmin: async () => undefined }));
 process.env.BETTER_AUTH_SECRET = "local-only-group-integration-signing-key";
-const { registerGroupTools } = await import("@/lib/admin-mcp/group-tools");
+const { hashEnrollmentTokenCode, registerGroupTools } = await import("@/lib/admin-mcp/group-tools");
 const { saveCourseWithCanonicalProjection } = await import("@/lib/academic/course-canonical-sync");
 const handlers = new Map<string, (input: Record<string, unknown>) => Promise<any>>();
 const principal = adminMcpTestPrincipal({ userId: "admin", actorId: "admin", sessionId: "session", authMethod: "oauth" as const, scopes: ["groups:read", "groups:write", "access:read", "access:write", "access:secrets:read"] });
@@ -24,6 +25,8 @@ test("token creation is idempotent, prefix is exact, audit receipt does not cont
   const created = await commit("tokens.create", input); expect(created.ok).toBe(true); token = created.data;
   expect(token.token).toBeUndefined(); expect((await commit("tokens.create", input)).data.id).toBe(token.id);
   const revealed = await call("tokens.reveal", { id: token.id }); expect(revealed.data.token).toMatch(/^Zyx-[0-9A-F]{8}-1-1$/);
+  const [stored] = await database.select().from(schema.enrollmentTokens).where(eq(schema.enrollmentTokens.id, token.id));
+  expect((stored as { tokenHash?: string }).tokenHash).toBe(hashEnrollmentTokenCode(revealed.data.token));
   expect(JSON.stringify(await database.select().from(schema.auditMutasi))).not.toContain(revealed.data.token);
 });
 test("membership creates enrollment and enforces the token's capacity transactionally", async () => {
