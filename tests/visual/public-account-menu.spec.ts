@@ -25,7 +25,7 @@ for (const user of [
     const container = page.getByRole("navigation", { name: /navigasi utama|primary navigation/i });
     const trigger = container.getByRole("button", { name: new RegExp(user.name, "i") });
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
-    await page.screenshot({ path: testInfo.outputPath(`${user.name}-closed.png`) });
+
     await trigger.click();
     const menu = page.getByRole("menu");
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
@@ -34,7 +34,7 @@ for (const user of [
     await expect(menu.locator('a[href="/tutor"]')).toHaveCount(user.tutor ? 1 : 0);
     await expect(menu.locator('a[href="/admin"]')).toHaveCount(user.admin ? 1 : 0);
     await expect(menu.getByRole("menuitem", { name: /sign out|keluar/i })).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath(`${user.name}-open.png`) });
+
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await page.keyboard.press("Escape");
     await expect(trigger).toHaveAttribute("aria-expanded", "false");

@@ -47,21 +47,21 @@ for (const state of ["disconnected", "ready", "pending", "failed", "reconnect", 
     });
     expect(overlaps).toEqual([]);
     await trigger.focus();
-    await page.screenshot({ path: testInfo.outputPath("closed.png") });
+
     await trigger.press("Enter");
     await expect(page.getByRole("dialog")).toBeVisible();
     const action = page.getByRole("button", { name: /Hubungkan|Sinkronkan sekarang|Muat ulang status/ });
     if (["pending", "unconfigured"].includes(state)) await expect(action).toBeDisabled();
     else await expect(action).toBeEnabled();
     await expect(page.locator("html")).toHaveJSProperty("scrollWidth", await page.locator("html").evaluate(e => e.clientWidth));
-    await page.screenshot({ path: testInfo.outputPath("open.png") });
+
     if (state === "central-reconnect") await expect(page.getByRole("status")).toContainText("token Google pusat");
     if (state === "status-failed") {
       await expect(action).toHaveText("Muat ulang status");
       await page.evaluate(() => { (window as any).statusFailure = false; });
       await action.click();
       await expect(page.getByRole("button", { name: "Sinkronkan sekarang", exact: true })).toBeVisible();
-      await page.screenshot({ path: testInfo.outputPath("status-recovered.png") });
+
     }
     if (state === "ready") {
       await page.clock.install();
@@ -72,7 +72,7 @@ for (const state of ["disconnected", "ready", "pending", "failed", "reconnect", 
       await action.click();
       await expect(action).toBeDisabled();
       await expect(page.getByRole("status")).toContainText("dalam antrean");
-      await page.screenshot({ path: testInfo.outputPath("queued.png") });
+
       await page.evaluate(() => { (window as any).syncStatus.pending = false; });
       await page.clock.fastForward(10_001);
       await expect(action).toBeEnabled();
@@ -98,5 +98,5 @@ test("denied consent stays visible after successful status refresh", async ({ pa
   await expect(page.getByRole("status")).toContainText("Sinkronisasi gagal");
   await page.clock.fastForward(11000);
   await expect(page.getByRole("status")).toContainText("Sinkronisasi gagal");
-  await page.screenshot({ path: testInfo.outputPath("denied-after-refresh.png") });
+
 });

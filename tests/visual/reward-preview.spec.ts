@@ -60,7 +60,7 @@ for (const mode of ["photo", "badge", "empty"]) {
     await page.addScriptTag({ content: script });
     const capture = async (state: string) => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-      await page.screenshot({ path: info.outputPath(`${mode}-${state}.png`), fullPage: true, animations: "disabled" });
+
     };
     if (mode === "empty") await expect(page.getByText("Belum ada hadiah")).toBeVisible();
     else {

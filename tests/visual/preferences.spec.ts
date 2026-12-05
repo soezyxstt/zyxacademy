@@ -22,7 +22,7 @@ test("student demo preferences update the interface and survive reload", async (
   await expect(page.getByRole("tab", { name: "General", selected: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Language", exact: true })).toBeVisible();
   await expect(page.getByRole("switch", { name: "Vibration", exact: true })).toBeDisabled();
-  await page.screenshot({ path: info.outputPath("general-preferences.png"), fullPage: true, animations: "disabled" });
+
   await page.getByRole("tab", { name: "Appearance", exact: true }).click();
   const spacing = page.getByRole("combobox", { name: "Spacing", exact: true });
   await expect(spacing).toHaveText("Normal");
@@ -39,7 +39,7 @@ test("student demo preferences update the interface and survive reload", async (
   await expect(spacing).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("option", { name: "Tightest", exact: true })).toBeVisible();
-  await page.screenshot({ path: info.outputPath("appearance-menu.png"), fullPage: true, animations: "disabled" });
+
   await page.keyboard.press("Escape");
   await expect(spacing).toBeFocused();
 
@@ -69,7 +69,6 @@ test("student demo preferences update the interface and survive reload", async (
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     await page.evaluate(() => document.documentElement.clientWidth),
   );
-  await page.screenshot({ path: info.outputPath("appearance-applied.png"), fullPage: true, animations: "disabled" });
 
   await page.reload();
   await expect(spacing).toHaveText("Tightest");
@@ -79,7 +78,6 @@ test("student demo preferences update the interface and survive reload", async (
   await page.getByRole("tab", { name: "Profile", exact: true }).click();
   await expect(page).toHaveURL(/tab=profile/);
   await expect(page.getByRole("link", { name: "Edit profile", exact: true })).toBeVisible();
-  await page.screenshot({ path: info.outputPath("demo-profile-settings.png"), fullPage: true, animations: "disabled" });
 
   await page.getByRole("tab", { name: "Notifications", exact: true }).click();
   await expect(page).toHaveURL(/tab=notifications/);
@@ -87,7 +85,7 @@ test("student demo preferences update the interface and survive reload", async (
   const previewToast = page.locator('[data-sonner-toast][data-x-position="left"][data-y-position="top"]');
   await expect(previewToast.getByText("Notifications will appear here")).toBeVisible();
   await expect(page.getByRole("link", { name: "Manage notifications" })).toBeVisible();
-  await page.screenshot({ path: info.outputPath("demo-notification-settings.png"), fullPage: true, animations: "disabled" });
+
   await page.getByRole("link", { name: "Manage notifications" }).click();
   const emailReminder = page.getByRole("switch", { name: "Tutorial reminder emails", exact: true });
   await expect(emailReminder).toBeChecked();
@@ -95,7 +93,7 @@ test("student demo preferences update the interface and survive reload", async (
   await expect(frequency).toHaveValue("once");
   await expect(page.getByRole("spinbutton", { name: "Hours", exact: true })).toHaveValue("1");
   await expect(page.getByRole("spinbutton", { name: "Minutes", exact: true })).toHaveValue("0");
-  await page.screenshot({ path: info.outputPath("tutorial-reminder-once.png"), fullPage: true, animations: "disabled" });
+
   await frequency.selectOption("repeat");
   await page.getByRole("spinbutton", { name: "Hours", exact: true }).fill("2");
   const interval = page.getByRole("spinbutton", { name: "Repeat every (minutes)", exact: true });
@@ -105,17 +103,17 @@ test("student demo preferences update the interface and survive reload", async (
   await interval.fill("30");
   await expect(page.getByText("Emails per session: 4.")).toBeVisible();
   await expect(saveReminder).toBeEnabled();
-  await page.screenshot({ path: info.outputPath("tutorial-reminder-repeat.png"), fullPage: true, animations: "disabled" });
+
   await saveReminder.click();
   await expect(saveReminder).toBeDisabled();
   await emailReminder.click();
   await expect(frequency).toBeHidden();
-  await page.screenshot({ path: info.outputPath("tutorial-reminder-disabled.png"), fullPage: true, animations: "disabled" });
+
   await emailReminder.click();
   await expect(frequency).toHaveValue("repeat");
   await page.getByRole("button", { name: "Save preferences", exact: true }).click();
   const toaster = page.locator('[data-sonner-toaster][data-x-position="left"][data-y-position="top"]');
   await expect(toaster.locator("[data-sonner-toast]")).toBeVisible();
-  await page.screenshot({ path: info.outputPath("on-screen-alert.png"), fullPage: true, animations: "disabled" });
+
   expect(errors).toEqual([]);
 });

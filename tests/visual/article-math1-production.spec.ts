@@ -37,7 +37,7 @@ test("production Math 1 chapter renders all sections locally",async({page},info)
   await Promise.all(Array.from(document.fonts).map(font=>font.load()));
   await document.fonts.ready;
  });
- await page.screenshot({path:info.outputPath("screenshots/math1-start.png"),animations:"disabled"});
+
  const pair=sections.nth(1).locator('[data-math-pair="compact"]').first();
  await expect(pair).toHaveCSS("display","grid");
  const positions=await pair.evaluate(el=>Array.from(el.children).map(child=>child.getBoundingClientRect().x));
@@ -56,7 +56,7 @@ test("production Math 1 chapter renders all sections locally",async({page},info)
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   if(i===2) await expect(section.locator('[data-block-type="worked_example"]').first().getByRole("heading",{name:"Contoh",exact:true})).toHaveCount(1);
   observations.push(await section.evaluate(el=>({id:el.id,height:el.scrollHeight,width:el.scrollWidth})));
-  await page.screenshot({path:info.outputPath(`screenshots/math1-section-${String(i+1).padStart(2,"0")}.png`),animations:"disabled"});
+
   if (i === 12) {
    const formulaUnit=section.locator('[data-part-kind="math_unit"]').filter({hasText:"h(x)"}).first();
    await expect(formulaUnit).not.toHaveAttribute("data-math-pair","compact");
@@ -75,7 +75,7 @@ test("production Math 1 chapter renders all sections locally",async({page},info)
    await expect(formulaUnit.locator('[data-math-symbols]')).toBeVisible();
    await section.evaluate(el=>el.scrollIntoView({block:"start"}));
    expect((await formulaUnit.locator('[data-math-symbols]').boundingBox())!.y).toBeGreaterThan((await formulaUnit.locator('[data-math-scroll]').first().boundingBox())!.y);
-   await page.screenshot({path:info.outputPath("screenshots/math1-section-13-symbols-expanded.png"),animations:"disabled"});
+
    await symbolToggle.click();
    await expect(symbolToggle).toHaveAttribute("aria-expanded","false");
   }
@@ -83,11 +83,11 @@ test("production Math 1 chapter renders all sections locally",async({page},info)
   const passedHeading = await section.locator("h2").first().evaluate(el => el.getBoundingClientRect().bottom <= (document.querySelector("header:not([data-mobile-navbar])")?.getBoundingClientRect().bottom ?? 52));
   if (passedHeading) await expect(page.locator("header:visible").first()).toContainText(title);
   if([4,5,12].includes(i)) {
-   await page.screenshot({path:info.outputPath(`screenshots/math1-context-${i+1}.png`),animations:"disabled"});
+
    const visual=section.locator('[data-part-kind="visual_ref"]').first();
    if(await visual.count()) {
     await visual.scrollIntoViewIfNeeded();
-    await page.screenshot({path:info.outputPath(`screenshots/math1-graph-${i+1}.png`),animations:"disabled"});
+
     if(i===12) {
      const parameters=visual.getByRole("button",{name:"Parameter",exact:true});
      const interaction=visual.getByRole("button",{name:"Interaksi grafik",exact:true});
@@ -113,7 +113,7 @@ test("production Math 1 chapter renders all sections locally",async({page},info)
      expect((await sliders.first().boundingBox())!.y).toBeGreaterThan(plotBottom);
      await plot.evaluate(el=>scrollBy(0,el.getBoundingClientRect().top-64));
      expect((await sliders.last().boundingBox())!.y+24).toBeLessThan(page.viewportSize()!.height);
-     await page.screenshot({path:info.outputPath("screenshots/math1-parameters.png"),animations:"disabled"});
+
      await visual.getByRole("button",{name:"Reset parameter",exact:true}).click();
      await expect(slider).toHaveValue(before);
      const table=visual.getByRole("button",{name:"Tabel nilai",exact:true});
@@ -122,7 +122,7 @@ test("production Math 1 chapter renders all sections locally",async({page},info)
      await expect(visual.locator('[id^="graph-values-"]')).toBeVisible();
      await expect(plot).toHaveAttribute("tabindex","0");
      await plot.evaluate(el=>scrollBy(0,el.getBoundingClientRect().top-64));
-     await page.screenshot({path:info.outputPath("screenshots/math1-graph-all-expanded.png"),animations:"disabled"});
+
      await visual.getByRole("button",{name:"Selesai",exact:true}).click();
      await table.click();
      await parameters.click();
@@ -147,13 +147,13 @@ test("production Math 1 chapter renders all sections locally",async({page},info)
     expect(Math.abs(lineCenter-marker!.x-marker!.width/2)).toBeLessThan(1);
    }
    await example.scrollIntoViewIfNeeded();
-    await page.screenshot({path:info.outputPath(`screenshots/math1-example-${i+1}.png`),animations:"disabled"});
+
    }
    const check=section.locator('[data-article-exercise]').first();
    if(await check.count()) {
     await check.getByRole("button",{name:"Kerjakan",exact:true}).click();
     await check.scrollIntoViewIfNeeded();
-    await page.screenshot({path:info.outputPath(`screenshots/math1-check-${i+1}.png`),animations:"disabled"});
+
    }
   }
  }
@@ -167,7 +167,7 @@ test("production Math 1 chapter renders all sections locally",async({page},info)
  await expect(page.getByRole("heading",{name:"Akhir bab",exact:true})).toHaveCount(1);
  await expect(page.getByText("Kamu telah menyelesaikan seluruh materi",{exact:false})).toHaveCount(0);
  await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
- await page.screenshot({path:info.outputPath("screenshots/math1-end.png"),animations:"disabled"});
+
  await page.getByRole("button",{name:"Fokus baca",exact:true}).click();
  await expect(page.getByRole("button",{name:"Kerjakan",exact:true})).toHaveCount(0);
  await page.keyboard.press("Escape");

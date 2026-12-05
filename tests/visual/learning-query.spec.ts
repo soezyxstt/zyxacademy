@@ -1,6 +1,5 @@
 import { expect, test, type Page, type Route, type TestInfo } from "@playwright/test";
-import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { buildLearningFixture } from "./fixtures/learning-query-build";
 import type {} from "./fixtures/learning-query";
 import { flashcardEvidence, flashcardEvidenceCards } from "../../packages/native-parity/student/learning/flashcard-fixture";
@@ -45,9 +44,6 @@ async function boot(page: Page, config: Window["learningFixture"], respond?: (ro
 async function capture(page: Page, info: TestInfo, name: string, errors: string[], animations: "disabled" | "allow" = "disabled") {
   await page.evaluate(() => document.fonts.ready);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  const path = info.outputPath(`${name}.png`);
-  await page.screenshot({ path, fullPage: true, animations });
-  await info.attach(name, { path, contentType: "image/png" });
   expect(errors).toEqual([]);
 }
 
@@ -121,14 +117,9 @@ test("flashcard reference matches the device inputs", async ({ browser }, info) 
       });
       expect(await page.evaluate(() => ({ viewport: { width: innerWidth, height: innerHeight }, deviceScaleFactor: devicePixelRatio,
         font: getComputedStyle(document.body).fontFamily.includes("FixtureInter") }))).toEqual({ viewport, deviceScaleFactor, font: true });
-      const output = info.outputPath(platform);
-      await mkdir(output, { recursive: true });
-      const captures: Record<string, string> = {};
       async function save(state: string) {
+        void state;
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-        const filename = `flashcard-${state}.png`;
-        const bytes = await page.screenshot({ path: info.outputPath(platform, filename), animations: "disabled", scale: "device" });
-        captures[filename] = createHash("sha256").update(bytes).digest("hex");
         expect(errors).toEqual([]);
       }
       const dock = page.locator("[data-flashcard-rating-dock]");
@@ -164,10 +155,6 @@ test("flashcard reference matches the device inputs", async ({ browser }, info) 
       await save("review-failed");
       await expect(back.getByText(first.back, { exact: true })).toBeVisible();
       expect(requests).toHaveLength(1);
-      await writeFile(info.outputPath(platform, "flashcard-reference.json"), JSON.stringify({
-        platform, viewport, deviceScaleFactor, ...flashcardEvidence, font: "Inter from native assets", motion: "reduced",
-        webComposition: "Student application and course navigation with fixture transport", captures,
-      }, null, 2) + "\n");
     } finally {
       await context.close();
     }

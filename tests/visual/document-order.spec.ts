@@ -30,7 +30,7 @@ for (const role of ["admin", "student"]) {
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
           await page.evaluate(() => document.documentElement.clientWidth),
         );
-        await page.screenshot({ path: info.outputPath(`${name}-${colorScheme}.png`), fullPage: true });
+
       }
     }
 

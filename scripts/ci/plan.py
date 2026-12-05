@@ -31,6 +31,9 @@ AUTHORING_TESTS = {
     'tests/contracts/question-authoring.test.ts',
     'tests/integration/authoring-oauth-consent.ts',
 }
+# React Native development is paused; dispatch-only native workflows run
+# these suites by explicit path or glob, so keep them out of the default gate.
+EXPO_TEST = re.compile(r'tests/unit/expo-.*\.test\.[cm]?[jt]sx?')
 # Imports, exports, require(), and file-reading contracts all contain literals.
 # Only existing repository paths are followed. Comments may add work, not hide it.
 IMPORT = re.compile(r'''\bfrom\s*["']([^"']+)["']|\bimport\s*["']([^"']+)["']|\b(?:import|require)\s*\(\s*["']([^"']+)["']''')
@@ -241,8 +244,9 @@ def plan(changed, head, base=None, force=False):
     # Lib-colocated tests are enumerated like tests/ so their closure selects
     # them when a lib dependency changes; check.py runs them outside the
     # contracts shard (bun test sets NODE_ENV=test, so no credential loads).
+    # Expo suites are demoted from the default gate (dispatch workflows only).
     for test in sorted(head.under('tests/', 'lib/')):
-        if not re.search(r'\.test\.[cm]?[jt]sx?$', test) or test in SCHEDULE_TESTS | AUTHORING_TESTS:
+        if not re.search(r'\.test\.[cm]?[jt]sx?$', test) or test in SCHEDULE_TESTS | AUTHORING_TESTS or EXPO_TEST.fullmatch(test):
             continue
         if '@playwright/test' in head.read(test):
             continue

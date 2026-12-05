@@ -11,9 +11,6 @@ async function assertAndCapture(page: Page, testInfo: TestInfo, name: string) {
   }));
   expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
 
-  const path = testInfo.outputPath(`screenshots/${name}.png`);
-  await page.screenshot({ caret: "initial", fullPage: true, path, scale: "css" });
-  await testInfo.attach(name, { contentType: "image/png", path });
 }
 
 test("bank soal toolbar and filter states", async ({ page }, testInfo) => {

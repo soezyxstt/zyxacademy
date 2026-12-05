@@ -35,11 +35,11 @@ test("article keeps a centered reading measure beside the outline", async ({page
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   };
   await assertGutters();
-  await page.screenshot({path:info.outputPath("article-centered.png"),animations:"disabled"});
+
   if (page.viewportSize()!.width >= 1024) {
     await page.getByRole("button",{name:"Sembunyikan daftar isi"}).click();
     await assertGutters();
-    await page.screenshot({path:info.outputPath("article-centered-outline-closed.png"),animations:"disabled"});
+
   }
   expect(errors).toEqual([]);
 });
@@ -91,7 +91,7 @@ test("editorial reader preserves answers across disclosure and reading focus", a
       await expect(page.locator("header:visible").first()).not.toContainText("01 Bilangan real");
     }
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-    await page.screenshot({ path: info.outputPath(`screenshots/${name}.png`), fullPage: name !== "editorial-context", animations: "disabled" });
+
   };
   const proseFont = await page.locator("#article-reading-content p").first().evaluate(el => getComputedStyle(el).fontFamily);
   expect(proseFont).toMatch(/sans-serif/i);

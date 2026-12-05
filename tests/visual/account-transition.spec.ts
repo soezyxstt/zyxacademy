@@ -45,7 +45,6 @@ test("remote account change freezes forms and portals until cancellation", async
   expect(await page.evaluate(() => (window as unknown as { fixtureWrites: number }).fixtureWrites)).toBe(1);
   expect(await page.evaluate(() => (window as unknown as { fixturePortalWrites: number }).fixturePortalWrites)).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  await page.screenshot({ path: info.outputPath("remote-account-paused.png"), fullPage: true, animations: "disabled" });
 
   await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", {
     key: "zyx-account-transition-v1",
@@ -61,6 +60,6 @@ test("remote account change freezes forms and portals until cancellation", async
   await page.evaluate(() => (window as unknown as { fixtureLocalTransition: (pending: boolean) => void }).fixtureLocalTransition(true));
   await expect(page.getByRole("status")).toHaveCount(0);
   await page.evaluate(() => (window as unknown as { fixtureLocalTransition: (pending: boolean) => void }).fixtureLocalTransition(false));
-  await page.screenshot({ path: info.outputPath("remote-account-restored.png"), fullPage: true, animations: "disabled" });
+
   expect(issues).toEqual([]);
 });

@@ -24,7 +24,7 @@ function failures(page: Page) {
 async function capture(page: Page, info: TestInfo, name: string) {
   await page.addStyleTag({ content: "nextjs-portal { display:none !important; }" });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  await page.screenshot({ path: info.outputPath(`screenshots/${name}.png`), animations: "disabled" });
+
 }
 function reply(text: string) {
   return `data: ${JSON.stringify({ type: "text-delta", textDelta: text })}\n\ndata: ${JSON.stringify({ type: "data-history", saved: true })}\n\ndata: [DONE]\n\n`;
@@ -173,7 +173,6 @@ test("mixed math renders inline while prose, currency and code remain literal", 
   await expect(composer.locator("img,b")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
-
 
 test("typing, navigating and deleting math keeps the draft intact", async ({ page }, info) => {
   const errors = failures(page);

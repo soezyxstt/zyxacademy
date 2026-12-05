@@ -47,8 +47,7 @@ async function capture(page: Page, info: TestInfo, name: string) {
   if (!(await page.evaluate(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches))) await page.waitForTimeout(350);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   const path = info.outputPath(`screenshots/${name}.png`);
-  await page.screenshot({ path, animations: "disabled" });
-  await info.attach(name, { path, contentType: "image/png" });
+
 }
 
 async function assertTargetLayout(page: Page) {

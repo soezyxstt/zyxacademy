@@ -2,9 +2,6 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
 async function capture(page: Page, info: TestInfo, name: string) {
   await page.evaluate(async () => document.fonts.ready);
-  const path = info.outputPath(`screenshots/${name}.png`);
-  await page.screenshot({ path, fullPage: true, animations: "disabled" });
-  await info.attach(name, { path, contentType: "image/png" });
 }
 
 test("sidebar navigation retains readable labels and accessible collapsed controls", async ({ page }, info) => {

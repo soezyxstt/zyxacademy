@@ -28,9 +28,6 @@ async function stabilize(page: Page) {
 
 async function capture(page: Page, testInfo: TestInfo, name: string) {
   await stabilize(page);
-  const path = testInfo.outputPath(`screenshots/${name}.png`);
-  await page.screenshot({ path, fullPage: true, animations: "disabled", caret: "hide" });
-  await testInfo.attach(name, { path, contentType: "image/png" });
 }
 
 function observeFailures(page: Page) {

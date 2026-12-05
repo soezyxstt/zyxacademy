@@ -28,14 +28,13 @@ test("course pricing fixture", async ({ page }, testInfo) => {
   async function capture(name: string) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     const path = testInfo.outputPath(`screenshots/${name}.png`);
-    await page.screenshot({ path, fullPage: name === "catalog-admin-overview", animations: "disabled" });
-    await testInfo.attach(name, { path, contentType: "image/png" });
+
   }
   await capture("catalog-admin-overview");
   for (const [index, name] of [[0, "admin-list"], [1, "admin-settings"], [2, "student-dashboard"], [3, "student-catalog"], [4, "student-overview-unlocked"], [5, "student-overview-locked"]] as const) {
     const path = testInfo.outputPath(`screenshots/${name}.png`);
     await page.locator('[data-testid="pricing-fixture"] > section').nth(index).screenshot({ path, animations: "disabled" });
-    await testInfo.attach(name, { path, contentType: "image/png" });
+
   }
   await page.getByRole("button", { name: "Tambah mata kuliah" }).first().click();
   const dialog = page.getByRole("dialog");

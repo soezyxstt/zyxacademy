@@ -21,7 +21,7 @@ test("inline filter keeps selection, focus and long options usable", async ({ pa
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       await page.evaluate(() => document.documentElement.clientWidth),
     );
-    await page.screenshot({ path: info.outputPath(`${state}.png`), animations: "disabled" });
+
   };
 
   await capture("closed");
@@ -80,7 +80,7 @@ test("shared selects are borderless with a visible form and validation outline",
   for (const theme of ["light", "dark"]) {
     if (theme === "dark") await page.getByRole("button", { name: "Ganti tema" }).click();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    await page.screenshot({ path: info.outputPath(`select-fields-${theme}.png`), animations: "disabled" });
+
   }
   expect(errors).toEqual([]);
 });

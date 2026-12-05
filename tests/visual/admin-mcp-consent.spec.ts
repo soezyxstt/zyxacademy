@@ -27,8 +27,7 @@ async function capture(page: Page, testInfo: TestInfo, name: string) {
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   const path = testInfo.outputPath(`${name}.png`);
-  await page.screenshot({ path, fullPage: true, animations: "disabled" });
-  await testInfo.attach(name, { path, contentType: "image/png" });
+
 }
 
 for (const theme of ["light", "dark"] as const) {

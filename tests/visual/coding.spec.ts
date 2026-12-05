@@ -25,7 +25,7 @@ async function setup(page: import("@playwright/test").Page) {
 async function capture(page: import("@playwright/test").Page, info: import("@playwright/test").TestInfo, state: string) {
   await page.addStyleTag({ content: "nextjs-portal { display:none !important; }" });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  await page.screenshot({ path: info.outputPath(`screenshots/${state}.png`), fullPage: true, animations: "disabled" });
+
 }
 
 test("Playground runs Python, handles errors, Stop, timeout, empty output and reset", async ({ page }, info) => {
@@ -112,7 +112,6 @@ test("article examples, repeated submissions, contextual flowchart, history and 
   await capture(page, info, "live-closed");
   expect(failures).toEqual([]);
 });
-
 
 test("tutor can choose a Python problem without an unrelated quiz template", async ({ page }, info) => {
   const failures: string[] = [];
@@ -223,7 +222,6 @@ test("coding consultation renders the structured canvas channel and reuses its c
   expect(failures).toEqual([]);
 });
 
-
 test("compact Zyra toolbar keeps the question input visible and highlights current execution errors", async ({ page }, info) => {
   test.setTimeout(120000);
   const failures: string[] = [];
@@ -278,7 +276,6 @@ test("compact Zyra toolbar keeps the question input visible and highlights curre
   await capture(page, info, "answer");
   expect(failures).toEqual([]);
 });
-
 
 test("compact Zyra controls remain available in Article and Live Quiz", async ({ page }, info) => {
   const failures: string[] = [];

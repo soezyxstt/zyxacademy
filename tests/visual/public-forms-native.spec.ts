@@ -42,7 +42,7 @@ for (const [caseId, sample] of Object.entries(publicFormCases)) {
     if (sample.status === "ready") {
       await expect(page.getByText(publicFormFixtureTitle, { exact: true })).toBeVisible();
       await expect(page.getByText(publicFormFixtureQuestion, { exact: true })).toBeVisible();
-      await page.screenshot({ path: info.outputPath(`${caseId}-ready.png`), animations: "disabled", fullPage: true });
+
       const field = page.getByRole("textbox");
       await field.fill("Peserta pengujian");
       await page.getByRole("button", { name: "Kirim tanggapan", exact: true }).click();
@@ -56,7 +56,7 @@ for (const [caseId, sample] of Object.entries(publicFormCases)) {
       await expect(page.getByRole("heading", { name: "Formulir tidak ditemukan" })).toBeVisible();
     }
     await expect(page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    await page.screenshot({ path: info.outputPath(`${caseId}.png`), animations: "disabled", fullPage: true });
+
   });
 }
 
@@ -87,6 +87,6 @@ for (const width of [380, 1536]) {
     await expect(last).toHaveAttribute("aria-pressed", "true");
     await expect(first).toHaveAttribute("aria-pressed", "false");
     await expect(page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    await page.screenshot({ path: info.outputPath(`authored-scale-${width}.png`), animations: "disabled", fullPage: true });
+
   });
 }

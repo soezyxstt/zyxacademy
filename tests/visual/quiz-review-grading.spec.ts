@@ -38,6 +38,6 @@ test('review status and mistake actions follow the recorded score', async ({ pag
  }
  await expect(page.getByText('25%', { exact: true })).toBeVisible();
  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
- await page.screenshot({ path: testInfo.outputPath('screenshots/review-grading.png'), fullPage: true, animations: 'disabled' });
+
  expect(failures).toEqual([]);
 });

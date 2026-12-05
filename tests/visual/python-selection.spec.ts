@@ -55,7 +55,7 @@ test(`selected Python and global launcher use inline Zyra without changing code 
   await expect(launcher).not.toHaveAttribute("aria-controls");
   expect(mock.requests).toHaveLength(1);
   await composer.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: info.outputPath("screenshots/python-inline-selection.png"), animations: "disabled" });
+
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   expect(errors).toEqual([]);
 });

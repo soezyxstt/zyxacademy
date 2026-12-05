@@ -12,13 +12,13 @@ for (const [tab, path] of [["overview", "/achievements"], ["badges", "/achieveme
     expect(response?.status()).toBeLessThan(400);
     await expect(page).toHaveURL(new RegExp(path.replace("?", "\\?")));
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await page.screenshot({ path: info.outputPath(`screenshots/${tab}.png`), fullPage: true, animations: "disabled" });
+
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     expect(errors).toEqual([]);
     if (tab === "badges") {
       await page.getByRole("button", { name: "Warrior Reader" }).first().click();
       await expect(page.getByRole("dialog")).toBeVisible();
-      await page.screenshot({ path: info.outputPath("screenshots/badge-detail.png"), fullPage: true, animations: "disabled" });
+
     }
   });
 }
@@ -26,6 +26,6 @@ for (const [tab, path] of [["overview", "/achievements"], ["badges", "/achieveme
 test("dashboard summary", async ({ page }, info) => {
   await page.goto("/dashboard");
   await expect(page.locator('a[href="/achievements"]').first()).toBeVisible();
-  await page.screenshot({ path: info.outputPath("screenshots/dashboard-summary.png"), fullPage: true, animations: "disabled" });
+
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });

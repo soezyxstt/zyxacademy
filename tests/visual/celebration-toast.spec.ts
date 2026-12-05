@@ -18,7 +18,7 @@ for (const event of [
     await expect(page).toHaveURL(/\/dashboard/);
     await expect(page.locator('a[href="/achievements"]').first()).toBeVisible();
     await expect(page.getByRole("status").filter({ hasText: event.kind === "badge" ? "Warrior Reader" : "Kades" })).toBeVisible();
-    await page.screenshot({ path: info.outputPath(`screenshots/dashboard-${event.kind}.png`), fullPage: true, animations: "disabled" });
+
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     expect(errors).toEqual([]);
   });
