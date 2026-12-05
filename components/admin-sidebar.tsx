@@ -6,21 +6,19 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "@/lib/i18n/client";
 
 import {
+  Activity,
   ClipboardCheck,
-  ListChecks,
   GraduationCap,
   BarChart3,
   Megaphone,
-  Video,
-  FileText,
+  FolderOpen,
   BookOpen,
-  NotebookPen,
-  Library,
+  LayoutDashboard,
+  PenLine,
   Settings,
   Archive,
   ArchiveRestore,
-  Trophy,
-  Layers,
+  UserCog,
   Check,
   ChevronDown,
   Search,
@@ -70,24 +68,58 @@ export type CourseSidebarItem = {
   href: string;
   icon: React.ElementType;
   exact?: boolean;
+  /** Additional hrefs that should activate this section item. */
+  paths?: string[];
 };
 
 export function getAdminCourseNavItems(slug: string): CourseSidebarItem[] {
   const base = `/admin/courses/${slug}`;
+  const child = (subpath: string) => `${base}/${subpath}`;
   return [
-    { id: "bab", label: "Bab", href: base, icon: BookOpen, exact: true },
-    { id: "documents", label: "Dokumen", href: `${base}/documents`, icon: FileText },
-    { id: "videos", label: "Video", href: `${base}/videos`, icon: Video },
-    { id: "quizzes", label: "Kuis", href: `${base}/quizzes`, icon: NotebookPen },
-    { id: "tryouts", label: "Tryout", href: `${base}/tryouts`, icon: ClipboardCheck },
-    { id: "questions", label: "Soal", href: `${base}/questions`, icon: Library },
-    { id: "flashcards", label: "Flashcard", href: `${base}/flashcards`, icon: Layers },
-    { id: "results", label: "Hasil", href: `${base}/results`, icon: ListChecks },
-    { id: "leaderboard", label: "Papan Peringkat", href: `${base}/leaderboard`, icon: Trophy },
-    { id: "analytics", label: "Analitik", href: `${base}/analytics`, icon: BarChart3 },
-    { id: "review", label: "Review Materi", href: `${base}/review`, icon: ClipboardCheck },
-    { id: "settings", label: "Pengaturan", href: `${base}/settings`, icon: Settings },
+    { id: "ringkasan", label: "Ringkasan", href: base, icon: LayoutDashboard, exact: true },
+    {
+      id: "siapkan",
+      label: "Siapkan",
+      href: child("bab"),
+      icon: FolderOpen,
+      paths: [child("bab"), child("documents"), child("videos")],
+    },
+    {
+      id: "tulis",
+      label: "Tulis",
+      href: child("review"),
+      icon: PenLine,
+      paths: [child("review"), child("flashcards")],
+    },
+    {
+      id: "nilai",
+      label: "Nilai",
+      href: child("quizzes"),
+      icon: ClipboardCheck,
+      paths: [child("quizzes"), child("tryouts"), child("questions"), child("analytics")],
+    },
+    {
+      id: "pantau",
+      label: "Pantau",
+      href: child("results"),
+      icon: BarChart3,
+      paths: [child("results"), child("leaderboard")],
+    },
   ];
+}
+
+const COURSE_SECTION_LABEL_KEYS: Record<string, string> = {
+  ringkasan: "courseSectionSummary",
+  siapkan: "courseSectionPrepare",
+  tulis: "courseSectionWrite",
+  nilai: "courseSectionAssess",
+  pantau: "courseSectionMonitor",
+};
+
+function isCourseSidebarItemActive(item: CourseSidebarItem, pathname: string): boolean {
+  if (item.exact) return pathname === item.href;
+  if (pathname === item.href || pathname.startsWith(`${item.href}/`)) return true;
+  return item.paths?.some((path) => pathname === path || pathname.startsWith(`${path}/`)) ?? false;
 }
 
 const ARCHIVED_STORAGE_KEY = "zyx_admin_sidebar_archived_tabs";
@@ -396,23 +428,6 @@ function AdminSidebarInner({
   const navContent = (c: boolean) => {
     if (courseSlug) {
       const courseItems = getAdminCourseNavItems(courseSlug);
-      const courseGroups = [
-        {
-          key: "content",
-          label: t("courseGroupContent"),
-          ids: new Set(["bab", "documents", "videos"]),
-        },
-        {
-          key: "evaluation",
-          label: t("courseGroupEvaluation"),
-          ids: new Set(["quizzes", "tryouts", "questions", "flashcards", "results"]),
-        },
-        {
-          key: "manage",
-          label: t("courseGroupManage"),
-          ids: new Set(["leaderboard", "analytics", "review", "settings"]),
-        },
-      ];
 
       return (
         <nav
@@ -571,41 +586,31 @@ function AdminSidebarInner({
           </div>
 
           <div className={cn("flex flex-col gap-0.5 pt-1", c && "w-full items-center")}>
-            {courseGroups.map((group, idx) => {
-              const items = courseItems.filter((item) => group.ids.has(item.id));
-              return (
-                <div key={group.key} className={cn("flex flex-col gap-0.5 w-full", c && "items-center")}>
-                  {idx === 0 && !c ? (
-                    <div className="px-2.5 pt-1.5 pb-1">
-                      <p className="text-body-2xs font-semibold tracking-wider text-muted-foreground/80 uppercase font-sans truncate">
-                        {group.label}
-                      </p>
-                    </div>
-                  ) : (
-                    <NavGroup label={group.label} collapsed={c} />
-                  )}
-                  {items.map((item) => {
-                    const active = item.exact
-                      ? pathname === item.href
-                      : pathname === item.href || pathname.startsWith(item.href + "/");
-
-                    return (
-                      <NavItem
-                        key={item.id}
-                        href={item.href}
-                        icon={item.icon}
-                        label={t(item.id === "review" ? "materialReview" : item.id)}
-                        active={active}
-                        collapsed={c}
-                      />
-                    );
-                  })}
-                </div>
-              );
-            })}
+            {courseItems.map((item) => (
+              <NavItem
+                key={item.id}
+                href={item.href}
+                icon={item.icon}
+                label={t(COURSE_SECTION_LABEL_KEYS[item.id] ?? item.id)}
+                active={isCourseSidebarItemActive(item, pathname)}
+                collapsed={c}
+              />
+            ))}
           </div>
 
           <div className="flex-1" />
+          <div className={cn("flex flex-col gap-0.5", c && "w-full items-center")}>
+            <NavItem
+              href={`/admin/courses/${encodeURIComponent(courseSlug)}/settings`}
+              icon={Settings}
+              label={t("settings")}
+              active={pathname === `/admin/courses/${courseSlug}/settings` || pathname.startsWith(`/admin/courses/${courseSlug}/settings/`)}
+              collapsed={c}
+            />
+            <NavItem href="/admin/courses" icon={GraduationCap} label={t("courses")} active={false} collapsed={c} />
+            <NavItem href="/admin/users" icon={UserCog} label={t("users")} active={false} collapsed={c} />
+            <NavItem href="/admin/ops/web-analytics" icon={Activity} label={t("opsMonitor")} active={false} collapsed={c} />
+          </div>
           <NavItem href="/admin/docs" icon={BookOpen} label={t("docs")} active={false} collapsed={c} />
         </nav>
       );

@@ -9,6 +9,7 @@ import { StudentExperienceProvider, type StudentExperienceAdapter } from "@/comp
 import { StudentSidebar } from "@/components/student-sidebar";
 import { TutorSidebar, type AssignedTutorCourse } from "@/components/tutor/tutor-sidebar";
 import { AdminSidebar } from "@/components/admin-sidebar";
+import { CourseSectionNav } from "@/components/admin/course-section-nav";
 import { ApplicationShell } from "@/components/application-shell";
 import { StudentMobileBottomNav, StudentMobileTopNav } from "@/components/navigation/student";
 import { PKA_COURSE_ID } from "@/lib/pka-config";
@@ -177,6 +178,15 @@ function SidebarCasesContent() {
             ) : <div className="mx-auto max-w-4xl px-6 py-8">
               <h1 className="font-heading text-h5 font-bold text-foreground">{meta.heading}</h1>
               <p className="mt-1 text-body-xs text-muted-foreground">{meta.subtitle}</p>
+              {activeCase === "admin-course" && (searchParams.get("section") === "siapkan" || searchParams.get("section") === "tulis" || searchParams.get("section") === "nilai" || searchParams.get("section") === "pantau") ? (
+                <div className="mt-4">
+                  <CourseSectionNav
+                    slug="ma1101"
+                    section={searchParams.get("section") as "siapkan" | "tulis" | "nilai" | "pantau"}
+                    pathnameOverride="/admin/courses/ma1101/documents"
+                  />
+                </div>
+              ) : null}
               <div className="mt-6 grid gap-4 sm:grid-cols-2">
                 <div className="rounded-xl border border-border bg-card p-4">
                   <p className="text-body-sm font-semibold text-foreground">Konten utama</p>

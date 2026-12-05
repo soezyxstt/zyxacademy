@@ -69,6 +69,7 @@ type CourseDocumentsClientProps = {
   materials: CourseMaterial[];
   chapters: DocumentChapter[];
   defaultTab?: string;
+  defaultView?: string;
   accessTier?: "free" | "standard";
   lockedMaterialCount?: number;
   forcePageNavigation?: boolean;
@@ -89,6 +90,17 @@ function normalizeTabKey(tab?: string | null): TabKey {
   if (tab === "pdf") return "pdf";
   if (tab === "bank_soal" || tab === "bank-soal") return "bank_soal";
   return "all";
+}
+
+type AdminViewKey = "all" | "sumber" | "produk";
+
+function normalizeViewKey(view?: string | null): AdminViewKey {
+  if (view === "sumber" || view === "produk") return view;
+  return "all";
+}
+
+function isProductMaterial(material: CourseMaterial): boolean {
+  return material.source === "canonical-article" || material.source === "canonical-diktat";
 }
 
 export { cleanDocTitle, getMaterialHierarchyTier, type MaterialHierarchyTier };
@@ -317,7 +329,7 @@ function HierarchyDocumentCard({
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>
-                  <Link href={`/admin/courses/${encodeURIComponent(courseSlug || courseId)}/review?tab=product`}>
+                  <Link href={`/admin/courses/${encodeURIComponent(courseSlug || courseId)}/review?kind=article`}>
                     <BookOpenCheck className="size-3.5 mr-2" />
                     {t("documents.manageReview")}
                   </Link>
@@ -452,6 +464,7 @@ export function CourseDocumentsClient({
   materials,
   chapters,
   defaultTab,
+  defaultView,
   accessTier,
   lockedMaterialCount = 0,
   forcePageNavigation = false,
@@ -485,6 +498,12 @@ export function CourseDocumentsClient({
   const initialTab = normalizeTabKey(defaultTab);
   const [urlTab, setUrlTab] = useUrlTab("tab", "all", initialTab);
   const activeTab = normalizeTabKey(urlTab);
+  const [urlView, setUrlView] = useUrlTab("view", "all", normalizeViewKey(defaultView));
+  const activeView = normalizeViewKey(urlView);
+  const visibleMaterials = useMemo(() => {
+    if (!isAdmin || activeView === "all") return materials;
+    return materials.filter((material) => (activeView === "produk" ? isProductMaterial(material) : !isProductMaterial(material)));
+  }, [materials, isAdmin, activeView]);
 
   const orderedChapters = useMemo(
     () => [...chapters].sort((a, b) => a.orderIndex - b.orderIndex),
@@ -509,7 +528,7 @@ export function CourseDocumentsClient({
     }
     const resolveChapter = createDocumentChapterResolver(orderedChapters);
 
-    for (const material of materials) {
+    for (const material of visibleMaterials) {
       const exam = getDocumentExam(material);
       if (exam) {
         exams[exam].push(material);
@@ -537,7 +556,7 @@ export function CourseDocumentsClient({
       soalLainnyaMaterials: sortMaterials(soalLainnya),
       lainLainMaterials: sortMaterials(lainLain),
     };
-  }, [orderedChapters, materials]);
+  }, [orderedChapters, visibleMaterials]);
 
   const firstPopulatedSectionKey = useMemo(() => {
     const firstChapter = chapterGroups.find(({ materials: chMats }) => chMats.length > 0);
@@ -586,8 +605,19 @@ export function CourseDocumentsClient({
     </Tabs>
   );
 
+  const viewTabs = isAdmin ? (
+    <Tabs value={activeView} onValueChange={(value) => setUrlView(normalizeViewKey(value))} syncUrl={false}>
+      <TabsList variant="inline" flush={false} aria-label={t("documents.viewLabel")}>
+        <TabsTrigger value="all">{t("documents.viewAll")}</TabsTrigger>
+        <TabsTrigger value="sumber">{t("documents.viewSource")}</TabsTrigger>
+        <TabsTrigger value="produk">{t("documents.viewProduct")}</TabsTrigger>
+      </TabsList>
+    </Tabs>
+  ) : null;
+
   return (
     <div className="space-y-3 font-sans">
+      {viewTabs}
       {activeTab === "all" && accessTier === "free" && lockedMaterialCount > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/30 px-3 py-2.5">
           <div className="flex min-w-0 items-center gap-2 text-body-xs text-muted-foreground">
@@ -603,7 +633,7 @@ export function CourseDocumentsClient({
         <>
           {categoryTabs}
 
-          {materials.length > 0 ? (
+          {visibleMaterials.length > 0 ? (
           <div>
             {chapterGroups
               .filter(({ materials: chapterMaterials }) => isAdmin || chapterMaterials.length > 0)
@@ -709,7 +739,7 @@ export function CourseDocumentsClient({
           courseId={courseId}
           courseSlug={courseSlug}
           courseTitle={courseTitle}
-          materials={materials}
+          materials={visibleMaterials}
           chapters={orderedChapters}
           defaultTab={activeTab}
           accessTier={accessTier}

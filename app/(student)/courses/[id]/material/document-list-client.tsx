@@ -945,7 +945,7 @@ export function DocumentListClient({
                             <>
                               <DropdownMenuSeparator />
                               <DropdownMenuItem asChild>
-                                <Link href={`/admin/courses/${encodeURIComponent(courseSlug || courseId)}/review?tab=product`}>
+                                <Link href={`/admin/courses/${encodeURIComponent(courseSlug || courseId)}/review?kind=article`}>
                                   <BookOpenCheck className="size-3.5 mr-2" />
                                   {t("documents.manageReview")}
                                 </Link>
@@ -1130,7 +1130,7 @@ export function DocumentListClient({
                             <>
                               <DropdownMenuSeparator />
                               <DropdownMenuItem asChild>
-                                <Link href={`/admin/courses/${encodeURIComponent(courseSlug || courseId)}/review?tab=product`}>
+                                <Link href={`/admin/courses/${encodeURIComponent(courseSlug || courseId)}/review?kind=article`}>
                                   <BookOpenCheck className="size-3.5 mr-2" />
                                   {t("documents.manageReview")}
                                 </Link>

@@ -179,7 +179,8 @@
     "flashcards": "Flashcards",
     "results": "Results",
     "leaderboard": "Leaderboard",
-    "analytics": "Analytics",
+    "analytics": "Quiz insights",
+    "courseSectionAssessment": "Assessment",
     "materialReview": "Material review",
     "settings": "Settings",
     "allCourses": "All courses",
@@ -195,7 +196,12 @@
     "analyticsMonitor": "Analytics and monitor",
     "system": "System",
     "systemOps": "System and ops",
-    "pka": "PKA tutorials"
+    "pka": "PKA tutorials",
+    "courseSectionSummary": "Overview",
+    "courseSectionPrepare": "Prepare",
+    "courseSectionWrite": "Write",
+    "courseSectionAssess": "Assess",
+    "courseSectionMonitor": "Monitor"
   },
   "routeTitles": {
     "docs": "Documentation",
@@ -211,7 +217,7 @@
     "flashcards": "Flashcards",
     "results": "Results",
     "leaderboard": "Leaderboard",
-    "analytics": "Analytics",
+    "analytics": "Quiz insights",
     "review": "Material review",
     "settings": "Settings",
     "schedules": "Shared schedule",
@@ -242,7 +248,8 @@
     "pkaSchedules": "PKA live schedule",
     "pka": "PKA tutorials",
     "ideaBundles": "Idea Bundles",
-    "productBundles": "Product Bundles"
+    "productBundles": "Product Bundles",
+    "overview": "Overview"
   },
   "states": {
     "retry": "Try again",

@@ -14,6 +14,9 @@ import {
   ClipboardList,
   Cpu,
   FileText,
+  FolderOpen,
+  LayoutDashboard,
+  PenLine,
   Flag,
   Globe,
   GraduationCap,
@@ -32,7 +35,7 @@ import { useMobileChrome } from "@/components/navigation/mobile-chrome-context";
 import { useViewportMode } from "@/hooks/use-viewport-mode";
 import { useTranslations } from "@/lib/i18n/client";
 import {
-  buildAdminCourseSubTabs,
+  buildAdminCourseSections,
   buildAdminOpsSubTabs,
   buildAdminPeopleSubTabs,
   getAdminSubTabContext,
@@ -41,6 +44,12 @@ import {
 } from "./admin-nav-model";
 
 const ADMIN_SUB_TAB_ICONS: Record<string, ElementType> = {
+  // Course sections
+  ringkasan: LayoutDashboard,
+  siapkan: FolderOpen,
+  tulis: PenLine,
+  nilai: ClipboardCheck,
+  pantau: BarChart3,
   // Course sub-tabs
   bab: BookOpen,
   documents: FileText,
@@ -101,21 +110,14 @@ export function AdminMobileSubTabNav() {
       });
 
     if (context === "course" && courseSlug) {
-      const descriptors = buildAdminCourseSubTabs({
+      const descriptors = buildAdminCourseSections({
         slug: courseSlug,
         labels: {
-          bab: tNav("bab"),
-          documents: tNav("documents"),
-          videos: tNav("videos"),
-          quizzes: tNav("quizzes"),
-          tryouts: tNav("tryouts"),
-          questions: tNav("questions"),
-          flashcards: tNav("flashcards"),
-          results: tNav("results"),
-          leaderboard: tTabs("leaderboardShort"),
-          analytics: tNav("analytics"),
-          review: tTabs("reviewShort"),
-          settings: tNav("settings"),
+          ringkasan: tNav("courseSectionSummary"),
+          siapkan: tNav("courseSectionPrepare"),
+          tulis: tNav("courseSectionWrite"),
+          nilai: tNav("courseSectionAssess"),
+          pantau: tNav("courseSectionMonitor"),
         },
       });
       return {

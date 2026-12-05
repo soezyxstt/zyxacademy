@@ -6,7 +6,11 @@ import { assertAdmin } from "@/lib/auth/admin-guards-server";
 import { getCourseDetailData } from "../actions";
 import { getCourseTitleOnly } from "./metadata";
 import { CourseDetailHeader } from "@/components/admin/course-detail/course-detail-header";
-import { ChaptersTab } from "@/components/admin/course-detail/chapters-tab";
+import { CourseOverviewTab } from "@/components/admin/course-detail/course-overview-tab";
+import { resolveCourseIdentity } from "@/lib/admin/course-identity";
+import { loadCourseReview } from "@/lib/admin/course-review";
+import { courseReviewStatusBucket } from "@/lib/admin/course-review-shared";
+import { listAdminCourseMaterials } from "@/lib/admin/course-material-preview";
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -28,6 +32,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   } catch {
     return { title: pageTitle(t("metadata.pages.manageCourseFallbackTitle")) };
   }
+}
+
+function chapterLabel(title: string, orderIndex: number): string {
+  const trimmed = title.trim();
+  if (/^bab\s+\d+/i.test(trimmed) || orderIndex <= 0) return trimmed;
+  return `Bab ${orderIndex} · ${trimmed}`;
 }
 
 export default async function AdminCourseDetailPage({
@@ -56,20 +66,73 @@ export default async function AdminCourseDetailPage({
     redirect(`/admin/courses/${encodeURIComponent(slug)}/${legacyTarget}`);
   }
 
-  const data = await getCourseDetailData(slug);
-  if (!data) {
+  const [data, identity] = await Promise.all([
+    getCourseDetailData(slug),
+    resolveCourseIdentity(slug),
+  ]);
+  if (!data || !identity) {
     notFound();
   }
+
+  const [catalog, review] = await Promise.all([
+    listAdminCourseMaterials(identity),
+    loadCourseReview(identity),
+  ]);
+
+  const aliases = new Map(
+    data.chapters.flatMap((chapter) =>
+      chapter.legacyChapterId && chapter.legacyChapterId !== chapter.id
+        ? [[chapter.legacyChapterId, chapter.id] as const]
+        : [],
+    ),
+  );
+  const materialsByChapter = new Map<string, number>();
+  for (const material of catalog) {
+    const rawIds = [...(material.chapterIds ?? []), ...(material.chapterId ? [material.chapterId] : [])];
+    const resolved = new Set(rawIds.map((id) => aliases.get(id) ?? id));
+    for (const chapterId of resolved) {
+      materialsByChapter.set(chapterId, (materialsByChapter.get(chapterId) ?? 0) + 1);
+    }
+  }
+
+  const toOverviewItem = (item: (typeof review.items)[number]) => ({
+    kind: item.kind,
+    id: item.id,
+    title: item.title,
+    chapterLabel: item.chapterLabel,
+    updatedAt: item.updatedAt,
+  });
+  const needsReviewItems = review.items
+    .filter((item) => courseReviewStatusBucket(item.status) === "review")
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .slice(0, 6)
+    .map(toOverviewItem);
+  const recentItems = [...review.items]
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .slice(0, 4)
+    .map(toOverviewItem);
+  const needsReviewTotal = Object.values(review.needsReviewCounts).reduce((sum, count) => sum + count, 0);
 
   return (
     <div className="min-w-0 space-y-(--compact-gap)">
       <CourseDetailHeader course={data.course} />
-      <ChaptersTab
-        courseId={data.course.id}
-        courseTitle={data.course.title}
-        initialChapters={data.chapters}
-        materials={data.materials}
-        questions={data.questions as any}
+      <CourseOverviewTab
+        slug={slug}
+        stats={{
+          chapters: data.stats.totalChapters,
+          materials: catalog.length,
+          questions: data.stats.totalQuestions,
+          quizzes: data.stats.totalQuizzes,
+          passRate: data.stats.passRate,
+        }}
+        needsReviewTotal={needsReviewTotal}
+        needsReviewItems={needsReviewItems}
+        recentItems={recentItems}
+        chapterRows={data.chapters.map((chapter) => ({
+          id: chapter.id,
+          label: chapterLabel(chapter.title, chapter.orderIndex),
+          materials: materialsByChapter.get(chapter.id) ?? 0,
+        }))}
       />
     </div>
   );

@@ -5,6 +5,7 @@ import { assertAdmin } from "@/lib/auth/admin-guards-server";
 import { pageTitle } from "@/lib/site";
 import { getTranslations } from "@/lib/i18n/server";
 import { CourseDetailHeader } from "@/components/admin/course-detail/course-detail-header";
+import { CourseSectionNav } from "@/components/admin/course-section-nav";
 import { CourseVideosClient } from "@/components/course/video/course-videos-client";
 import { getCourseVideosData } from "@/app/actions/video-actions";
 
@@ -40,6 +41,7 @@ export default async function AdminCourseVideosPage({ params }: Props) {
           category: data.course.category,
         }}
       />
+      <CourseSectionNav slug={slug} section="siapkan" />
       <Suspense fallback={null}>
         <CourseVideosClient
           courseId={data.course.id}

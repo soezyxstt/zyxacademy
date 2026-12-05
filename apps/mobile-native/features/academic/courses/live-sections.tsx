@@ -16,7 +16,6 @@ import { LivePdfTitleEdit } from "./live-material";
 import { LiveDemoSelection } from "./live-demo-selection";
 import { LiveCourseEdit } from "./live-settings";
 import { LivePdfIntake } from "./live-pdf-intake";
-import { LiveBundleIntake } from "./live-bundle-intake";
 import { LiveTextCourseDocument } from "./live-text-document";
 import { LiveCourseArchive } from "./live-management";
 import { QuizAttemptsTable, QuizResultsTable } from "./tables";
@@ -28,7 +27,7 @@ type Query = Readonly<Record<string, string>>;
 type Navigate = (path: string) => void;
 
 const labels = (localize: AcademicCopy): Record<string, string> => ({
-  published: localize("Terbit", "Published"), draft: localize("Draf", "Draft"), in_review: localize("Dalam tinjauan", "In review"), validated: localize("Tervalidasi", "Validated"),
+  published: localize("Terbit", "Published"), draft: localize("Draf", "Draft"), in_review: localize("Dalam tinjauan", "In review"), needs_review: localize("Perlu ditinjau", "Needs review"), validated: localize("Tervalidasi", "Validated"),
   approved: localize("Disetujui", "Approved"), rejected: localize("Ditolak", "Rejected"), changes_requested: localize("Perlu revisi", "Needs revision"), retired: localize("Diarsipkan", "Archived"),
   withdrawn: localize("Publikasi ditarik", "Unpublished"), validation_failed: localize("Validasi gagal", "Validation failed"), applied: localize("Diterapkan", "Applied"),
   failed: localize("Gagal", "Failed"), free: localize("Gratis", "Free"), premium: "Premium", limited_time_free: localize("Gratis sementara", "Free for a limited time"),
@@ -267,18 +266,29 @@ function LiveDocuments({ data, query, navigate, refresh }: { data: SectionOf<"do
   );
 }
 
-function LiveReview({ data, query, navigate }: { data: SectionOf<"review">; query: Query; navigate: Navigate }) {
+type ReviewKind = SectionOf<"review">["items"][number]["kind"];
+
+function LiveReview({ data, query }: { data: SectionOf<"review">; query: Query; navigate: Navigate }) {
   const localize = useAcademicCopy();
-  const [tab, setTab] = useState<"idea" | "product">((query.tab ?? query.section) === "product" ? "product" : "idea");
-  const list = data.bundles.filter((row) => row.type === tab);
+  const kinds: { id: ReviewKind; label: string }[] = [
+    { id: "idea", label: localize("Ide", "Ideas") },
+    { id: "article", label: localize("Artikel", "Articles") },
+    { id: "diktat", label: "Diktat" },
+    { id: "flashcard", label: "Flashcard" },
+    { id: "solution", label: localize("Pembahasan", "Solutions") },
+  ];
+  const initialKind = query.kind === "article" || query.kind === "diktat" || query.kind === "flashcard" || query.kind === "solution"
+    ? query.kind
+    : (query.tab ?? query.section) === "product" ? "article" : "idea";
+  const [tab, setTab] = useState<ReviewKind>(initialKind);
+  const list = data.items.filter((row) => row.kind === tab);
   return (
     <>
-      <Tabs<"idea" | "product"> options={[{ id: "idea", label: "Idea Bundle" }, { id: "product", label: "Product Bundle" }]} selected={tab} onSelect={setTab} />
-      {data.bundleUpload?.[tab] ? <LiveBundleIntake key={tab + ":" + data.course.id} courseId={data.course.id} kind={tab}
-        onStaged={id => navigate(adminCoursePath(data.course.slug, `review/${tab}`, id))} /> : null}
+      <Tabs<ReviewKind> options={kinds} selected={tab} onSelect={setTab} testID="course-review-kind" />
+      {data.legacyPendingCount > 0 ? <CourseStatus label={localize(`${data.legacyPendingCount} draf bundle lama menunggu migrasi di web.`, `${data.legacyPendingCount} legacy bundle drafts await migration on the web.`)} /> : null}
       {list.length ? list.map((row) => <DataRow key={row.id} title={row.title} description={row.subtitle} detail={localLabel(localize, row.status) ?? undefined}
-        onPress={() => navigate(adminCoursePath(data.course.slug, `review/${tab}`, row.id))} testID={`course-review-${row.id}`} />)
-        : <CourseStatus label={localize("Belum ada bundle untuk ditinjau.", "No bundles to review yet.")} />}
+        testID={`course-review-${row.id}`} />)
+        : <CourseStatus label={localize("Belum ada konten untuk ditinjau.", "No content to review yet.")} />}
     </>
   );
 }
