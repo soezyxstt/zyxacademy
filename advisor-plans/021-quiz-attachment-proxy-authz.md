@@ -15,5 +15,8 @@ Out: grading, snapshot format for stored attempts (legacy attempts must still se
 3. Re-check current course access for caller on the attempt template course (mirror submit access path minimally) if branch currently skips it.
 4. MCP: none expected; state grep result.
 
+## Amendment after executor STOP (primary decision)
+Executor proved three writer shapes: registry (current main submit), historical structured-fileKey no-registry (25-min window 2026-09-21, deployment unknown), daily route current no-registry scalars-only. Legitimate consumers read ONLY structured fileKey (`lib/student/assessment-projection.ts:111-117`, `lib/tutor/quiz-grading.ts:516-526`), never free text. Uploads have written S3 `uploadedBy` metadata across all eras. Therefore authorization = (exact key in caller attempt `_attachments` registry) OR (exact structured `fileKey` field == key found by structured JSON traversal of caller attempt answers, NOT substring over raw snapshot text), AND HeadObject `uploadedby` metadata == attempt owner, AND caller course access re-checked. Planted essay text never matches structured traversal; planted structured fileKey fails metadata owner check. Daily text-only keys have no legitimate consumer and are denied. No DB counts needed. Implement this amended design.
+
 ## Verify
-Tests: A cannot fetch B key even with key planted in A answers; owner can fetch own legacy+new attachments; non-member denied. typecheck/lint exit 0. Visual not required (API). STOP on legacy shape uncertainty as above.
+Tests: A cannot fetch B key even with key planted as essay text or structured fileKey in A answers; owner can fetch own registry + structured-legacy attachments (metadata match); missing/mismatched metadata denied; non-member denied. typecheck/lint exit 0. Visual not required (API).
