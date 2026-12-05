@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const fixture = "/visual-fixtures/course-summary";
 
@@ -10,14 +10,11 @@ async function open(page: Page, query = "") {
   await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
 }
 
-async function capture(page: Page, info: TestInfo, state: string) {
+async function capture(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  const path = info.outputPath(`screenshots/${state}.png`);
-  await page.screenshot({ path, fullPage: false, animations: "disabled" });
-  await info.attach(state, { path, contentType: "image/png" });
 }
 
-test("course summary shows stats, quick actions, review queue, and chapter completeness", async ({ page }, info) => {
+test("course summary shows stats, quick actions, review queue, and chapter completeness", async ({ page }) => {
   await open(page);
   await expect(page.getByText("Tingkat lulus")).toBeVisible();
   await expect(page.getByText("76%")).toBeVisible();
@@ -27,5 +24,5 @@ test("course summary shows stats, quick actions, review queue, and chapter compl
   await expect(page.getByText("Bab 4 · Integral")).toBeVisible();
   await expect(page.getByText("Terakhir diperbarui")).toBeVisible();
   await expect(page.getByRole("link", { name: /Diktat Limit dan Kontinuitas/ })).toBeVisible();
-  await capture(page, info, "course-summary");
+  await capture(page);
 });

@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const fixture = "/visual-fixtures/desktop-sidebar-cases?case=admin-course";
 
@@ -10,14 +10,11 @@ async function open(page: Page, query = "") {
   await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
 }
 
-async function capture(page: Page, info: TestInfo, state: string) {
+async function capture(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  const path = info.outputPath(`screenshots/${state}.png`);
-  await page.screenshot({ path, fullPage: false, animations: "disabled" });
-  await info.attach(state, { path, contentType: "image/png" });
 }
 
-test("admin course sidebar shows pipeline sections and siapkan strip lists bab documents videos", async ({ page }, info) => {
+test("admin course sidebar shows pipeline sections and siapkan strip lists bab documents videos", async ({ page }) => {
   await open(page, "&section=siapkan");
   if (page.viewportSize()!.width >= 1024) {
     const sidebar = page.locator("aside[data-desktop-sidebar]").first();
@@ -32,22 +29,22 @@ test("admin course sidebar shows pipeline sections and siapkan strip lists bab d
     await expect(page.locator("main").getByRole("link", { name: /^Bab/ })).toBeVisible();
   }
   await expect(page.locator("main").getByRole("link", { name: /Dokumen/ })).toBeVisible();
-  await capture(page, info, "course-section-siapkan");
+  await capture(page);
 });
 
-test("nilai strip contains quiz insights and pantau strip contains results and ranking", async ({ page }, info) => {
+test("nilai strip contains quiz insights and pantau strip contains results and ranking", async ({ page }) => {
   await open(page, "&section=nilai");
   await expect(page.locator("main").getByRole("link", { name: /Kuis/ }).first()).toBeVisible();
   if (page.viewportSize()!.width >= 1024) {
     await expect(page.locator("main").getByRole("link", { name: /Insight kuis/ })).toBeVisible();
     await expect(page.locator("main").getByRole("link", { name: /Soal/ })).toBeVisible();
   }
-  await capture(page, info, "course-section-nilai");
+  await capture(page);
 
   await open(page, "&section=pantau");
   await expect(page.locator("main").getByRole("link", { name: /Hasil/ })).toBeVisible();
   if (page.viewportSize()!.width >= 1024) {
     await expect(page.locator("main").getByRole("link", { name: /Peringkat/ })).toBeVisible();
   }
-  await capture(page, info, "course-section-pantau");
+  await capture(page);
 });
