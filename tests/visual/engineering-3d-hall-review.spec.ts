@@ -46,9 +46,6 @@ test("Hall quiz takes an answer, waits for release, then opens the signed-field 
       return Reflect.apply(getContext, this, [kind, options]);
     } as typeof getContext;
   }, theme);
-  const capture = (name: string) => page.screenshot({
-    path: testInfo.outputPath(name + ".png"), fullPage: true, style: "nextjs-portal { display: none; }",
-  });
   const activate = (element: Locator) => mobile ? element.tap() : element.press("Enter");
   const inspect = page.getByRole("button", { name: "Inspect the field" });
   const figure = page.locator("[data-assessment-scene-3d='hall-probe']");
@@ -74,8 +71,6 @@ test("Hall quiz takes an answer, waits for release, then opens the signed-field 
   await expect(setup.locator('svg polyline[stroke-width="2.7"]')).toHaveCount(1);
   await expect(setup.locator('svg polyline[stroke-width="3.15"]')).toHaveCount(0);
   await expect(setup.locator("canvas")).toHaveCount(0);
-  await capture("01-hall-question");
-
   await activate(setup.getByRole("button", { name: "Enable WebGL" }));
   await expect(setup.locator("canvas")).toBeVisible();
   const solveStage = setup.getByRole("img", { name: "Final wire and probe setup" });
@@ -85,8 +80,6 @@ test("Hall quiz takes an answer, waits for release, then opens the signed-field 
   else await solveStage.press("ArrowRight");
   await expect(marker).not.toHaveAttribute("style", originalMarker ?? "");
   await verifyHidden();
-  await capture("01b-hall-orbit-before-answer");
-
   const wrong = page.getByRole("radio", { name: "+20 µT" });
   if (mobile) await wrong.tap();
   else await wrong.press("Space");
@@ -95,8 +88,6 @@ test("Hall quiz takes an answer, waits for release, then opens the signed-field 
   await expect(page.getByRole("heading", { name: "Answer submitted" })).toBeVisible();
   await expect(page.getByText("Review opens when the quiz discussion is released.")).toBeVisible();
   await verifyHidden();
-  await capture("02-hall-pending");
-
   page.off("response", trackPreRelease);
   expect(preReleasePayloads.filter(payload => payload.type === "document" && payload.url === journeyUrl).length).toBeGreaterThanOrEqual(2);
   await Promise.all(preReleasePayloads.map(async ({ url, type, content }) => {
@@ -124,8 +115,6 @@ test("Hall quiz takes an answer, waits for release, then opens the signed-field 
   await activate(page.getByRole("button", { name: "Show all" }));
   await expect(inspect).toHaveAttribute("aria-expanded", "false");
   await expect(figure).toHaveCount(0);
-  await capture("03-hall-released-review");
-
   await activate(inspect);
   await expect(inspect).toHaveAttribute("aria-expanded", "true");
   await expect(figure.getByText("Hall reading +40.0 µT", { exact: true })).toBeVisible();
@@ -191,28 +180,22 @@ test("Hall quiz takes an answer, waits for release, then opens the signed-field 
   if (mobile) await activate(figure.getByRole("button", { name: "Orbit right" }));
   else await view.press("ArrowRight");
   await expect(projectedLabel).not.toHaveAttribute("style", initialPosition ?? "");
-  await capture("04-hall-inspection-webgl");
-
   await activate(figure.getByRole("button", { name: "Reverse supply" }));
   await expect(figure.getByText("Hall reading −40.0 µT", { exact: true })).toBeVisible();
   const radius = figure.getByRole("slider", { name: "Distance from wire axis" });
   await radius.press("End");
   await radius.press("ArrowLeft");
   await expect(figure.getByText("Hall reading −20.0 µT", { exact: true })).toBeVisible();
-  await capture("05-hall-reversed-and-moved");
-
   await activate(figure.getByRole("button", { name: "Cross-section" }));
   await expect(figure.getByText("Hall reading −20.0 µT", { exact: true })).toBeVisible();
   await expect(figure.getByRole("img", { name: "Cross-section" })).toHaveAttribute("data-scene-view", "2d");
   expect(await projectedAlignment()).toBeLessThan(-0.99);
   const beforeAlign = await projectedDirection(3.15);
-  await capture("06-hall-cross-section");
   await activate(align);
   await expect(figure.getByText("Hall reading 0.0 µT", { exact: true })).toBeVisible();
   expect(await projectedDirection(3.15)).toEqual(beforeAlign);
   await expect(figure.locator('svg polyline[stroke-width="2.7"]')).toHaveCount(0);
   await expect(figure.locator("annotation").filter({ hasText: /hat n.*odot/ })).toHaveCount(1);
-  await capture("07-hall-axis-along-wire");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()?.width);
   expect(failures).toEqual([]);
 });
@@ -268,7 +251,7 @@ test("opposite setups change the grade while camera orbit keeps the selected ans
   expect(dot2(original, opposite)).toBeLessThan(-0.99);
   await activate(setup.getByRole("button", { name: "Geometry in words" }));
   await expect(setup.getByText(/positive axis pointing along \+z/)).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("02-opposite-probe-before-answer.png"), fullPage: true, style: "nextjs-portal { display: none; }" });
+
   await selectAnswer("−20 µT");
   await submit();
   await expect(page.getByText("Incorrect", { exact: true })).toBeVisible();

@@ -53,8 +53,7 @@ async function capture(page: Page, info: TestInfo, name: string, failures: strin
   await page.evaluate(() => document.fonts.ready);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   const path = info.outputPath(`${name}.png`);
-  await page.screenshot({ path, fullPage, animations: "disabled" });
-  await info.attach(name, { path, contentType: "image/png" });
+
   expect(failures).toEqual([]);
 }
 

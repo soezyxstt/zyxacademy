@@ -11,10 +11,7 @@ test("document workspace edit controls are responsive and labelled", async ({ pa
   await expect(page.locator('[data-fixture-ready="true"]')).toBeVisible({ timeout: 60_000 });
   await expect(page.locator("#workspace-pdf-title")).toBeVisible();
   async function capture(name: string) {
-    const path = info.outputPath(`screenshots/${name}.png`);
-    await page.screenshot({ path, fullPage: true, animations: "disabled" });
-    await info.attach(name, { path, contentType: "image/png" });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   }
   await capture("edit");
   await page.locator("#workspace-pdf-category").click();

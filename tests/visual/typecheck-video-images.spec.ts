@@ -14,7 +14,7 @@ test("video thumbnails retain their sizing in the playlist and editor", async ({
   const player = page.locator("[data-slot='dialog-content']").first();
   await player.getByRole("button", { name: /Daftar video/i }).first().click();
   await expect(page.locator("aside[aria-label='Daftar video']")).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("playlist-thumbnails.png"), animations: "disabled" });
+
   await player.getByRole("button", { name: /Tutup pemutar video/i }).evaluate((button) => (button as HTMLButtonElement).click());
   await page.getByTestId("btn-open-admin-add").click();
   const dialog = page.getByRole("dialog");
@@ -22,6 +22,6 @@ test("video thumbnails retain their sizing in the playlist and editor", async ({
   const preview = dialog.getByAltText("Pratinjau YouTube");
   await expect(preview).toBeVisible();
   await expect.poll(() => preview.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-  await page.screenshot({ path: testInfo.outputPath("editor-thumbnail.png"), animations: "disabled" });
+
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });

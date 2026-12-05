@@ -119,7 +119,7 @@ async function capture(page: Page, info: TestInfo, id: string, state: string) {
   const screenshot = await figure.screenshot({ path, animations: "disabled" });
   const pixels = await sharp(screenshot).stats();
   expect(Math.max(...pixels.channels.slice(0, 3).map(channel => channel.stdev)), "Captured visual must not be blank").toBeGreaterThan(3);
-  await info.attach(`${id}-${state}`, { path, contentType: "image/png" });
+
 }
 
 test("document retries and receives theme and motion preferences", async ({ page }, info) => {

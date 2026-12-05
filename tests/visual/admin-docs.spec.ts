@@ -15,9 +15,6 @@ async function openSearch(page: Page, name: string) {
 async function capture(page: Page, testInfo: TestInfo, name: string) {
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
   await page.evaluate(async () => document.fonts.ready);
-  const path = testInfo.outputPath(`screenshots/${name}.png`);
-  await page.screenshot({ path, fullPage: true, animations: "disabled", caret: "initial" });
-  await testInfo.attach(name, { path, contentType: "image/png" });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 }
 

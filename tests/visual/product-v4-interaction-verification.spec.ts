@@ -52,9 +52,6 @@ for (const lane of ["article", "formative"] as const) {
       expect(errors).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.clientWidth)).toBe(page.viewportSize()!.width);
       expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
-      const screenshot = info.outputPath(`${lane}-${mode}.png`);
-      await page.screenshot({ path: screenshot });
-      await info.attach(`${lane}-${mode}-${info.project.name}`, { path: screenshot, contentType: "image/png" });
     });
   }
 }

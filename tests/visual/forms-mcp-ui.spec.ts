@@ -20,20 +20,20 @@ test("preview and aggregate summary states", async ({ page }, testInfo) => {
   await page.setContent(formsUiHtml);
   await deliver(page, { form: { title: '<img src=x onerror=alert(1)>', questions } });
   await expect(page.getByRole("heading", { name: '<img src=x onerror=alert(1)>' })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("preview.png"), fullPage: true });
+
   await page.getByRole("button", { name: "Periksa jawaban" }).click();
   await expect(page.getByText("Pertanyaan ini wajib diisi.").first()).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("validation.png"), fullPage: true });
+
   await page.getByRole("textbox", { name: "Nama" }).fill("Test");
   await page.getByLabel("Satu").check();
   await page.getByLabel("Ya").first().check();
   await page.getByLabel("Ya").nth(1).check();
   await page.getByRole("button", { name: "Periksa jawaban" }).click();
   await expect(page.getByRole("status")).toHaveText("Simulasi selesai. Jawaban tidak dikirim.");
-  await page.screenshot({ path: testInfo.outputPath("success.png"), fullPage: true });
+
   await deliver(page, { totalResponses: 4, questions: [{ title: "Pilihan", answered: 2, denominator: 4, counts: { Satu: 2, Dua: 1 } }] });
   await expect(page.getByText("50.0%").first()).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("summary.png"), fullPage: true });
+
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   expect(errors).toEqual([]);
 });
@@ -46,10 +46,10 @@ test("empty, error and unsupported submission states", async ({ page }, testInfo
   await page.setContent(formsUiHtml);
   await deliver(page, { totalResponses: 0, questions: [] });
   await expect(page.getByRole("heading", { name: "Belum ada respons" })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("summary-empty.png"), fullPage: true });
+
   await page.evaluate(() => window.postMessage({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { isError: true } }, "*"));
   await expect(page.getByRole("heading", { name: "Data tidak tersedia" })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("resource-error.png"), fullPage: true });
+
   await deliver(page, { form: { title: "Berkas dan pilihan lain", questions: [
     { type: "FILE_UPLOAD", title: "Bukti", required: true },
     { type: "CHECKBOX", title: "Topik", options: ["A"], otherOption: { enabled: true, label: "Topik lain" } },
@@ -59,7 +59,7 @@ test("empty, error and unsupported submission states", async ({ page }, testInfo
   await page.getByRole("button", { name: "Periksa jawaban" }).click();
   await expect(page.getByText("Jelaskan pilihan lainnya.")).toBeVisible();
   await expect(page.getByText("Berkas wajib tidak dapat diperiksa dalam simulasi.")).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("file-and-other-validation.png"), fullPage: true });
+
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   expect(errors).toEqual([]);
 });
@@ -71,10 +71,10 @@ test("long labels wrap and dark mode remains readable", async ({ page }, testInf
   const long = "Label".repeat(80);
   await deliver(page, { form: { title: long, questions: [{ type: "RADIO", title: long, options: [long] }] } });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath("long-labels.png"), fullPage: true });
+
   await page.emulateMedia({ colorScheme: "dark" });
   await deliver(page, { totalResponses: 2, questions: [{ title: "Pilihan jadwal", answered: 2, denominator: 2, counts: { Sabtu: 1, Minggu: 1 } }] });
-  await page.screenshot({ path: testInfo.outputPath("dark-summary.png"), fullPage: true });
+
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   expect(errors).toEqual([]);
 });

@@ -40,19 +40,15 @@ test.describe("Sticky full-width horizontal tabs with GitHub-style More popover"
     await expect(moreTrigger).toBeVisible();
     await expect(page.getByRole("tab", { name: "Question Editor" })).toBeVisible();
 
-    await page.screenshot({ path: testInfo.outputPath("mobile-default.png") });
-
     // 3. Open More popover
     await moreTrigger.click();
     const responsesOption = page.getByRole("menuitem", { name: /Responses/i });
     await expect(responsesOption).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath("mobile-more-open.png") });
 
     // 4. Select an overflowed tab -> More gets active underline & content switches
     await responsesOption.click();
     await expect(page.getByRole("heading", { name: "Responses" })).toBeVisible();
     await expect(moreTrigger).toHaveAttribute("data-active", "true");
-    await page.screenshot({ path: testInfo.outputPath("mobile-overflow-active.png") });
 
     // 5. Re-open More to verify active left-bar indicator inside popover
     await moreTrigger.click();
@@ -60,7 +56,7 @@ test.describe("Sticky full-width horizontal tabs with GitHub-style More popover"
       "aria-current",
       "true"
     );
-    await page.screenshot({ path: testInfo.outputPath("mobile-more-active-open.png") });
+
     await page.keyboard.press("Escape");
 
     // 6. Scroll down and verify tab bar remains sticky directly below MobileNavbar
@@ -75,7 +71,7 @@ test.describe("Sticky full-width horizontal tabs with GitHub-style More popover"
       };
     });
     expect(Math.abs(stickyMetrics.listTop - stickyMetrics.navBottom)).toBeLessThanOrEqual(1);
-    await page.screenshot({ path: testInfo.outputPath("mobile-scrolled-sticky.png") });
+
   });
 
   test("tabs recover when a flex container grows after collapsing", async ({ page }, testInfo) => {
@@ -90,12 +86,11 @@ test.describe("Sticky full-width horizontal tabs with GitHub-style More popover"
     await page.setViewportSize({ width: 1536, height: 864 });
     await expect(bar.getByRole("tab")).toHaveCount(7);
     await expect(moreTrigger).toHaveCount(0);
-    await page.screenshot({ path: testInfo.outputPath("tabs-after-widening.png") });
 
     await page.setViewportSize({ width: 380, height: 844 });
     await expect(moreTrigger).toBeVisible();
     await expect(bar.getByRole("tab", { name: "Question Editor" })).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath("tabs-after-narrowing.png") });
+
   });
 
   test("desktop 1536x864: full main-column sticky bar without overflow", async ({
@@ -119,8 +114,6 @@ test.describe("Sticky full-width horizontal tabs with GitHub-style More popover"
     expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth);
     expect(metrics.listTop).toBe(0);
 
-    await page.screenshot({ path: testInfo.outputPath("desktop-default.png") });
-
     // Scroll down -> sticks at top: 0
     await page.evaluate(() => window.scrollTo(0, 420));
     await page.waitForTimeout(150);
@@ -128,7 +121,7 @@ test.describe("Sticky full-width horizontal tabs with GitHub-style More popover"
       Math.round(document.querySelector('[data-slot="tabs-list"]')!.getBoundingClientRect().top)
     );
     expect(scrolledTop).toBe(0);
-    await page.screenshot({ path: testInfo.outputPath("desktop-scrolled-sticky.png") });
+
   });
 
   test("question bank toolbar has flush sticky tabs with zero overflow on mobile and desktop", async ({
@@ -148,7 +141,6 @@ test.describe("Sticky full-width horizontal tabs with GitHub-style More popover"
     });
     expect(qbMobile.scrollWidth).toBeLessThanOrEqual(qbMobile.clientWidth);
     expect(qbMobile.listTop).toBe(0);
-    await page.screenshot({ path: testInfo.outputPath("mobile-question-bank.png") });
 
     await page.setViewportSize({ width: 1536, height: 864 });
     await page.waitForTimeout(100);
@@ -162,7 +154,7 @@ test.describe("Sticky full-width horizontal tabs with GitHub-style More popover"
     });
     expect(qbDesktop.scrollWidth).toBeLessThanOrEqual(qbDesktop.clientWidth);
     expect(qbDesktop.listTop).toBe(0);
-    await page.screenshot({ path: testInfo.outputPath("desktop-question-bank.png") });
+
   });
 
   test("dual adjacent tabs: both full-width on mobile, only primary stays sticky on scroll, secondary sticks on desktop", async ({
@@ -207,7 +199,6 @@ test.describe("Sticky full-width horizontal tabs with GitHub-style More popover"
     expect(Math.abs(mobileInitial.primaryTop - mobileInitial.navBottom)).toBeLessThanOrEqual(1);
     expect(Math.abs(mobileInitial.secondaryTop - mobileInitial.primaryBottom)).toBeLessThanOrEqual(1);
     expect(mobileInitial.secondaryPosition).toBe("relative");
-    await page.screenshot({ path: testInfo.outputPath("mobile-dual-default.png") });
 
     await page.evaluate(() => window.scrollTo(0, 420));
     await page.waitForTimeout(150);
@@ -224,7 +215,6 @@ test.describe("Sticky full-width horizontal tabs with GitHub-style More popover"
 
     expect(Math.abs(mobileScrolled.primaryTop - mobileScrolled.navBottom)).toBeLessThanOrEqual(1);
     expect(mobileScrolled.secondaryTop).toBeLessThan(mobileScrolled.navBottom);
-    await page.screenshot({ path: testInfo.outputPath("mobile-dual-scrolled.png") });
 
     // On desktop, primary mobile nav is hidden so the page tab bar becomes the single sticky bar.
     await page.setViewportSize({ width: 1536, height: 864 });
@@ -248,7 +238,7 @@ test.describe("Sticky full-width horizontal tabs with GitHub-style More popover"
     expect(desktopScrolled.scrollWidth).toBeLessThanOrEqual(desktopScrolled.clientWidth);
     expect(desktopScrolled.secondaryPosition).toBe("sticky");
     expect(desktopScrolled.secondaryTop).toBe(0);
-    await page.screenshot({ path: testInfo.outputPath("desktop-dual-scrolled.png") });
+
   });
 
   test("mid-page tabs: full-width below content on mobile without double-sticking", async ({
@@ -285,7 +275,6 @@ test.describe("Sticky full-width horizontal tabs with GitHub-style More popover"
     expect(initial.midRight).toBe(380);
     expect(initial.midTop).toBeGreaterThanOrEqual(initial.summaryBottom);
     expect(initial.midPosition).toBe("relative");
-    await page.screenshot({ path: testInfo.outputPath("mobile-midpage-default.png") });
 
     await page.evaluate(() => window.scrollTo(0, 420));
     await page.waitForTimeout(150);
@@ -302,6 +291,6 @@ test.describe("Sticky full-width horizontal tabs with GitHub-style More popover"
 
     expect(Math.abs(scrolled.primaryTop - scrolled.navBottom)).toBeLessThanOrEqual(1);
     expect(scrolled.midTop).toBeLessThan(scrolled.navBottom);
-    await page.screenshot({ path: testInfo.outputPath("mobile-midpage-scrolled.png") });
+
   });
 });

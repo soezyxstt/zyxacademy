@@ -15,7 +15,7 @@ test("public download page keeps Apple installers unavailable in both locales", 
     await expect(marks).toHaveCount(6);
     await expect.poll(() => marks.evaluateAll(images => images.every(image => (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.screenshot({ path: testInfo.outputPath(`download-${locale}.png`), animations: "disabled" });
+
   }
 });
 

@@ -4,9 +4,6 @@ test.setTimeout(120_000);
 
 async function capture(page: Page, info: TestInfo, name: string) {
   await page.evaluate(async () => document.fonts.ready);
-  const path = info.outputPath(`screenshots/${name}.png`);
-  await page.screenshot({ path, fullPage: true, animations: "disabled" });
-  await info.attach(name, { path, contentType: "image/png" });
 }
 
 test("admin navigation opens, closes and keeps accessible names", async ({ page }, info) => {

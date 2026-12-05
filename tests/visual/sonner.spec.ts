@@ -88,7 +88,6 @@ for (const theme of ["light", "dark"] as const) {
     }));
     expect(layoutIssues).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    await page.screenshot({ path: info.outputPath(`toasts-${theme}.png`), animations: "disabled" });
 
     await dismiss.press("Enter");
     await expect(error).toHaveCount(0);
@@ -115,7 +114,7 @@ test("passive notification expires even while Sonner is expanded", async ({ page
   await expect(notice).toBeVisible();
   await page.keyboard.press("Alt+t");
   await expect(notice).toHaveAttribute("data-expanded", "true");
-  await page.screenshot({ path: info.outputPath("passive-notification-visible.png"), animations: "disabled" });
+
   await expect(notice).toHaveCount(0, { timeout: 8000 });
-  await page.screenshot({ path: info.outputPath("passive-notification-expired.png"), animations: "disabled" });
+
 });

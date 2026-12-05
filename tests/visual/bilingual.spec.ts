@@ -47,7 +47,7 @@ test("language switch keeps draft, quiz answer, and reader position", async ({ p
   await expect(reader).toHaveJSProperty("scrollTop", 54);
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await waitForVisualReadiness(page);
-  await page.screenshot({ path: test.info().outputPath("bilingual-state.png"), fullPage: true });
+
   await page.getByRole("link", { name: "Indonesia route" }).click();
   await expect(page.getByTestId("locale-heading")).toHaveText("Uji perpindahan bahasa");
   await expect(page.getByTestId("draft-input")).toHaveValue("draft in progress");
@@ -80,5 +80,5 @@ test("guest language selection persists in the locale cookie across reload", asy
   const width = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
   expect(width.document).toBeLessThanOrEqual(width.viewport);
   await waitForVisualReadiness(page);
-  await page.screenshot({ path: test.info().outputPath("bilingual-cookie.png"), fullPage: true });
+
 });

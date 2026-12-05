@@ -32,7 +32,7 @@ async function visit(page: Page, state: string) {
 
 async function capture(page: Page, path: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  await page.screenshot({ path, animations: "disabled" });
+
 }
 
 test("quiz gateway and results fit with pending and exhausted attempts", async ({ page }, testInfo) => {

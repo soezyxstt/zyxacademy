@@ -16,7 +16,7 @@ test("typed geometry preserves equal units and mathematical labels", async ({ pa
   await expect(page.getByRole("table")).toBeVisible();
   await page.evaluate(async () => { await Promise.all([...document.fonts].filter((font) => font.family.includes("KaTeX")).map((font) => font.load())); await document.fonts.ready; });
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
-  await page.screenshot({ path: testInfo.outputPath("screenshots/geometry-2d.png"), fullPage: true, animations: "disabled" });
+
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   expect(failures).toEqual([]);
 });

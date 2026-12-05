@@ -32,7 +32,7 @@ for (const platform of ["android", "windows", "web"] as const) {
       return;
     }
     await expect(action).toBeVisible();
-    await page.screenshot({ path: info.outputPath(`course-shortcut-${platform}-button.png`), animations: "disabled", fullPage: false });
+
     await action.click();
     const dialog = page.getByRole("dialog", { name: "Tambah pintasan" });
     const confirm = dialog.getByRole("button", { name: "Tambah pintasan" });
@@ -41,7 +41,7 @@ for (const platform of ["android", "windows", "web"] as const) {
       Array.from((canvas as HTMLCanvasElement).getContext("2d")!.getImageData(96, 134, 1, 1).data),
     );
     expect(accent).toEqual([204, 84, 43, 255]);
-    await page.screenshot({ path: info.outputPath(`course-shortcut-${platform}-dialog.png`), animations: "disabled", fullPage: false });
+
     await confirm.click();
     await expect(dialog.getByRole("status")).toContainText(platform === "android" ? "Konfirmasikan" : "ditambahkan ke desktop");
     const [payload] = await page.evaluate(() => (window as unknown as { __courseShortcutRequests: { courseId: string; label: string; iconPng: string }[] }).__courseShortcutRequests);

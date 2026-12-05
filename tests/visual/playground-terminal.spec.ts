@@ -11,30 +11,30 @@ test("Playground terminal, delayed input, repeated input and autocomplete", asyn
   await page.goto("/visual-fixtures/coding?terminal=1");
   const editor = page.getByRole("textbox", { name: "Kode Python" });
   await editor.fill('nama=input("Nama: ")\nkota=input("Kota: ")\nprint(nama,kota)');
-  await page.screenshot({ path: info.outputPath("screenshots/idle.png"), fullPage: true });
+
   await page.getByRole("button", { name: "Jalankan" }).click();
   const terminal = page.locator('pre[aria-live="polite"]');
   const input = page.getByRole("textbox", { name: "Input terminal" });
   await expect(terminal).toContainText("Nama:");
   await expect(input).toBeVisible();
-  await page.screenshot({ path: info.outputPath("screenshots/waiting.png"), fullPage: true, caret: "initial" });
+
   await page.waitForTimeout(6500);
   await input.fill("Áyu");
   await expect(input).toBeFocused();
   expect(await input.evaluate(element => getComputedStyle(element).outlineStyle)).toBe("none");
-  await page.screenshot({ path: info.outputPath("screenshots/input-typed.png"), fullPage: true, caret: "initial" });
+
   await page.locator("html").evaluate(element => element.classList.add("dark"));
-  await page.screenshot({ path: info.outputPath("screenshots/input-typed-dark.png"), fullPage: true, caret: "initial" });
+
   await page.locator("html").evaluate(element => element.classList.remove("dark"));
   await input.press("Enter");
   await expect(terminal).toContainText("Kota:");
   await input.fill("Bandung"); await input.press("Enter");
   await expect(terminal).toContainText("Halo Áyu dari Bandung");
   await expect(page.getByText("Eksekusi selesai")).toBeVisible();
-  await page.screenshot({ path: info.outputPath("screenshots/success.png"), fullPage: true });
+
   await editor.fill("pri"); await editor.press("Control+Space");
   await expect(page.getByRole("listbox")).toBeVisible();
-  await page.screenshot({ path: info.outputPath("screenshots/autocomplete.png"), fullPage: true });
+
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   expect(errors).toEqual([]);
 });
@@ -47,9 +47,9 @@ test("Playground stop and error states", async ({ page }, info) => {
   await expect(page.locator('pre[aria-live="polite"]')).toContainText("mulai");
   await page.getByRole("button", { name: "Hentikan" }).click();
   await expect(page.getByText("Eksekusi dihentikan")).toBeVisible();
-  await page.screenshot({ path: info.outputPath("screenshots/stopped.png"), fullPage: true });
+
   await editor.fill('raise ValueError("contoh")');
   await page.getByRole("button", { name: "Jalankan" }).click();
   await expect(page.getByText("Terjadi kesalahan saat menjalankan kode", { exact: false })).toBeVisible();
-  await page.screenshot({ path: info.outputPath("screenshots/error.png"), fullPage: true });
+
 });

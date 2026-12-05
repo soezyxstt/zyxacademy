@@ -6,12 +6,6 @@ test.setTimeout(120_000);
 async function capture(page: Page, testInfo: TestInfo, name: string) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.evaluate(async () => document.fonts.ready);
-  const path = testInfo.outputPath(`screenshots/${name}.png`);
-  await page.screenshot({
-    path, fullPage: true, animations: "disabled", caret: "hide", scale: "css",
-    style: "nextjs-portal { display: none; }",
-  });
-  await testInfo.attach(name, { path, contentType: "image/png" });
 }
 
 test.describe("Admin course grid", () => {

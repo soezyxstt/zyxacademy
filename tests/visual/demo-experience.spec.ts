@@ -35,8 +35,7 @@ async function capture(page: Page, info: TestInfo, name: string) {
  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
  await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
  const path = info.outputPath(`screenshots/${name}.png`);
- await page.screenshot({ path, fullPage: true, caret: "initial", animations: "disabled" });
- await info.attach(name, { path, contentType: "image/png" });
+
 }
 for (const view of routes) test(`student page ${view || "dashboard"}`, async ({ page }, info) => {
  const failures = guard(page);
@@ -292,7 +291,6 @@ test("fabricated quiz history opens the shared student review", async ({ page },
  await expect(page).toHaveURL(/\/demo\/quiz-review.*attempt=fictional-result-/);
  await capture(page, info, "baseline-quiz-review"); expect(failures).toEqual([]);
 });
-
 
 test("Diktat summary and completion use fictional account state", async ({ page }, info) => {
  const failures = guard(page); await visit(page, "diktat");

@@ -13,7 +13,7 @@ test.beforeAll(async () => {
   const stubs: Record<string, string> = {
     "@/lib/i18n/client": 'export {useTranslations} from "next-intl";',
     "@/components/ui/toast": "export const toast=Object.assign(()=>{},{error:()=>{}});",
-    "@/lib/native/notifications": "export const sendDesktopNativeNotification=async()=>{};",
+    "@/lib/native/notifications": "export",
   };
   const result = await build({
     stdin: {
@@ -79,12 +79,12 @@ for (const { theme, locale, available, manual, installer, update } of [
     await trigger.press("Enter");
     await expect(page.getByText("Nightly · 0.1.0-alpha.18", { exact: true })).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: info.outputPath("available.png"), animations: "disabled" });
+
     await page.getByRole("button", { name: update, exact: true }).click();
     await expect(page.getByRole("alert")).toContainText(manual);
     await expect(page.getByRole("link", { name: installer })).toHaveAttribute("href", "/download");
     await expect(page.getByRole("button", { name: update, exact: true })).toHaveCount(0);
-    await page.screenshot({ path: info.outputPath("manual.png"), animations: "disabled" });
+
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const panel = await page.locator("[data-slot=popover-content]").boundingBox();
     expect(panel!.x).toBeGreaterThanOrEqual(0);

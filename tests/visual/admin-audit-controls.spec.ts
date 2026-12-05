@@ -16,11 +16,11 @@ test("assessment identifies its course and groups consequential actions", async 
   await actions.click();
   await expect(page.getByRole("menuitem", { name: "Ingest ulang soal" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Hapus permanen" })).toBeVisible();
-  await page.screenshot({ path: info.outputPath("assessment-actions.png"), style: "nextjs-portal { display: none }" });
+
   await page.getByRole("menuitem", { name: "Arsipkan ujian" }).click();
   const confirmation = page.getByRole("dialog", { name: "Arsipkan ujian" });
   await expect(confirmation).toContainText("Ujian kalkulus dan penerapannya");
-  await page.screenshot({ path: info.outputPath("assessment-archive-confirmation.png"), style: "nextjs-portal { display: none }" });
+
   await confirmation.getByRole("button", { name: "Batal" }).click();
   await expect(confirmation).toBeHidden();
   expect(mutations).toEqual([]);
@@ -32,7 +32,7 @@ test("flashcard search preserves an active chapter and offers one create menu", 
   await create.click();
   await expect(page.getByRole("menuitem", { name: "Tambah set", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Tambah kartu", exact: true })).toBeVisible();
-  await page.screenshot({ path: info.outputPath("flashcard-create-menu.png"), style: "nextjs-portal { display: none }" });
+
   await page.keyboard.press("Escape");
   const chapter = page.locator("button[role=combobox]").first();
   await chapter.click();
@@ -41,7 +41,7 @@ test("flashcard search preserves an active chapter and offers one create menu", 
   await expect(page.getByRole("textbox", { name: /Cari/ })).toBeFocused();
   await expect(chapter).toContainText("Limit fungsi dan kekontinuan");
   await expect(chapter).toBeVisible();
-  await page.screenshot({ path: info.outputPath("flashcard-active-filter.png"), style: "nextjs-portal { display: none }" });
+
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 
@@ -82,6 +82,6 @@ test("attempt scores are readable on mobile and the desktop matrix remains avail
     await expect(page.getByRole("table")).toBeVisible();
     await expect(page.getByRole("columnheader", { name: "Nilai" })).toBeVisible();
   }
-  await page.screenshot({ path: info.outputPath("attempt-results.png"), style: "nextjs-portal { display: none }" });
+
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
