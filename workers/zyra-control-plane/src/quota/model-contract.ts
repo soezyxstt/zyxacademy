@@ -15,6 +15,7 @@ export type WorkerModelContract = {
   perProjectRpd: number;
   initialUsableRpd: number;
   providerManaged?: boolean;
+  deadlineMs: number;
 };
 
 export const WORKER_MODEL_CONTRACT: Readonly<Record<ModelId, WorkerModelContract>> = Object.freeze(
@@ -29,6 +30,7 @@ export const WORKER_MODEL_CONTRACT: Readonly<Record<ModelId, WorkerModelContract
         perProjectRpd: entry.limits.perProjectRpd,
         initialUsableRpd: entry.limits.initialUsableRpd,
         providerManaged: entry.limits.providerManaged,
+        deadlineMs: entry.deadlineMs,
       }
     ])
   ) as Record<ModelId, WorkerModelContract>
@@ -39,7 +41,7 @@ export function getWorkerModelContract(modelId: string): WorkerModelContract | u
   try {
     const entry = getModelEntry(modelId);
     return { id: entry.id, routeClasses: entry.routeClasses, ordinaryRoutingAllowed: entry.ordinaryRoutingAllowed,
-      perProjectRpm: entry.limits.perProjectRpm, perProjectRpd: entry.limits.perProjectRpd, initialUsableRpd: entry.limits.initialUsableRpd, providerManaged: entry.limits.providerManaged };
+      perProjectRpm: entry.limits.perProjectRpm, perProjectRpd: entry.limits.perProjectRpd, initialUsableRpd: entry.limits.initialUsableRpd, providerManaged: entry.limits.providerManaged, deadlineMs: entry.deadlineMs };
   } catch { return undefined; }
 }
 

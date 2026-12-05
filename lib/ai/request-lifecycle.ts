@@ -7,6 +7,8 @@ import {
   type ControlPlaneReserveResult,
   type ControlPlaneTransitionResult,
 } from "@/lib/ai/control-plane-client";
+import { isValidProviderDeadlineMs, resolveProviderDeadlineMs } from "@/lib/ai/provider/deadline";
+import { zyraLiveProgress } from "@/lib/zyra/live-progress";
 import { getModelEntry, type ModelId, type ModelRouteClass } from "@/lib/ai/provider/model-registry";
 import { ProviderAdapterError, type ProviderRetryClassification } from "@/lib/ai/provider/errors";
 import { getProviderRoutePlan, type ProviderRouteRequest } from "@/lib/ai-router";
@@ -146,6 +148,18 @@ function allowanceRejected(result: AllowanceReserveResult): RequestLifecycleErro
     "application allowance rejected the request",
     result.accepted ? undefined : result.reason,
   );
+}
+
+function lifecycleProviderDeadlineMs(modelId: ModelId, userCohort: string): number {
+  const entry = getModelEntry(modelId);
+  const liveProgress = Boolean(zyraLiveProgress.getStore());
+  if (entry.family === "chat-completions") {
+    return resolveProviderDeadlineMs(entry.deadlineMs, "compatible-text", { liveProgress, cohort: userCohort });
+  }
+  if (entry.family === "interactions") {
+    return resolveProviderDeadlineMs(entry.deadlineMs, "registry-only");
+  }
+  return resolveProviderDeadlineMs(entry.deadlineMs, "live-floor", { liveProgress });
 }
 
 function controlPlaneRouteClass(modelId: ModelId, requested: ModelRouteClass): ModelRouteClass {
@@ -415,6 +429,7 @@ export class RequestLifecycle {
       try {
         const providerFeature = getModelEntry(model).family === "chat-completions"
           ? modelFeature(input.feature, input.useCase) ?? input.feature : input.feature;
+        const providerDeadlineMs = lifecycleProviderDeadlineMs(model, hashUserCohort(input.userId));
         const reservation = await this.controlPlane.reserve({
           idempotencyKey: `${requestId}:${model}`,
           userId: input.userId,
@@ -423,6 +438,7 @@ export class RequestLifecycle {
           routeClass: controlPlaneRouteClass(model, route.routeClass),
           modelId: model,
           cacheStatus,
+          deadlineMs: providerDeadlineMs,
         });
         reservationResolved = true;
         if (reservation.status === "idempotent") {
@@ -476,7 +492,11 @@ export class RequestLifecycle {
           );
         }
 
-        const controlDispatch = await this.controlPlane.dispatch(controlPlaneLease.leaseId);
+        const declaredDeadlineMs = (invokePreparedProvider as (() => Promise<ProviderGenerationResult>) & { readonly deadlineMs?: unknown }).deadlineMs;
+        const controlDispatch = await this.controlPlane.dispatch(
+          controlPlaneLease.leaseId,
+          isValidProviderDeadlineMs(declaredDeadlineMs) ? declaredDeadlineMs : providerDeadlineMs,
+        );
         if (controlDispatch.status === "idempotent") {
           controlPlaneLease = null;
           refundApplication = false;
