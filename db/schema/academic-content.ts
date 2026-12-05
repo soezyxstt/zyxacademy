@@ -1873,14 +1873,14 @@ export const solutionCollections = pgTable("solution_collections", {
   version: bigint("version", { mode: "number" }).notNull(),
   courseId: text("course_id").notNull().references(() => mataKuliah.id, { onDelete: "restrict" }),
   chapterId: text("chapter_id").notNull().references(() => bab.id, { onDelete: "restrict" }),
-  importId: text("import_id").notNull().references(() => imporBundle.id, { onDelete: "restrict" }),
+  importId: text("import_id").references(() => imporBundle.id, { onDelete: "restrict" }),
   title: text("title").notNull(),
   translations: jsonb("translations").$type<import("@/lib/study/presentation").StudyTranslations<"title">>(),
   content: jsonb("content").$type<unknown>().notNull(),
   trace: jsonb("trace").$type<unknown>().notNull(),
   generationHash: text("generation_hash").notNull(),
-  status: text("status").$type<"published" | "withdrawn">().notNull(),
-  publishedAt: timestamp("published_at", { withTimezone: true }).notNull(),
+  status: text("status").$type<"draft" | "published" | "withdrawn">().notNull(),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, table => [
   uniqueIndex("solution_collections_product_version_idx").on(table.productId, table.version),
@@ -1888,7 +1888,7 @@ export const solutionCollections = pgTable("solution_collections", {
   uniqueIndex("solution_collections_import_idx").on(table.importId),
   index("solution_collections_course_chapter_status_idx").on(table.courseId, table.chapterId, table.status),
   check("solution_collections_version_check", sql`${table.version} > 0`),
-  check("solution_collections_status_check", sql`${table.status} IN ('published', 'withdrawn')`),
+  check("solution_collections_status_check", sql`${table.status} IN ('draft', 'published', 'withdrawn')`),
 ]);
 
 export const reviewPedagogiBundle = pgTable(

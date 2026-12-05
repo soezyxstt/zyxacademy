@@ -1,6 +1,6 @@
-# Flexible Idea and Product revisions
+# Flexible Idea and Product revisions (Legacy Bundle Path)
 
-Status: `ACTIVE`. Implemented and verified with focused local contracts. Remote migrations, deployment and live-service acceptance remain separate.
+Status: `LEGACY`. Replaced by [Direct Entity Authoring](direct-entity-authoring.md) for all new Idea and Product authoring and edits. Bundle creation tools now return `BUNDLE_AUTHORING_DISABLED`; use `idea.*`, `article.*`, `diktat.*`, `flashcard.*`, `solution.*`, and `content.migrate_bundle_draft` instead.
 
 Use the same workflow to add English to a stored Product. The node-local [Product translation contract](product-bundle-translations.md) shows where to set `translations` or patch `translations.en.<field>` on existing stable IDs. Review the changed text at the returned checksum.
 

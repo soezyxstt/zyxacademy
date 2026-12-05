@@ -30,6 +30,7 @@ import { PortableMcpServer } from "./mcp-portable-server";
 import { LEGACY_DIKTAT_PDF_TOOL, MCP_SERVER_IDS, portableMcpToolName } from "./mcp-tool-names";
 import { registerAuthoringSkills, modularAssessmentGuideResource } from "./mcp-skills";
 import { registerModularAssessmentTools } from "./modular-assessment-mcp";
+import { bundleDisabledResponse, registerDirectAuthoringTools } from "./direct-mcp";
 import { registerProductV4Tools } from "./mcp-v4-tools";
 import { registerRevisionTools } from "./revision-mcp";
 import { getCompactImport, listImportMetadata } from "./import-discovery";
@@ -2175,17 +2176,15 @@ function registerValidationTools(server: McpServer, principal: McpPrincipal): vo
   }));
 
   (server as any).registerTool("authoring.create_idea_draft", {
-    title: "Create Idea draft",
-    description: "Create an initial Idea V3 draft from atomic Ideas, teaching sections, explained relations and exact source quotes. Fetch the pinned ideaDraftInput schema from workflow.get_contract on demand. The server reads the bound validated Source Pack, resolves provenance and stable IDs, builds hashes and ZIP, then applies the existing coverage, admission and staging gates. Reuse draftKey only for the same unchanged request/run token. No review or publication.",
+    title: "Create Idea draft (Disabled)",
+    description: "DISABLED: Bundle-based Idea creation is retired. Use direct entity tools instead: idea.list, idea.get, idea.upsert, idea.upsert_section, idea.upsert_relation, idea.set_status.",
     inputSchema: createIdeaDraftToolSchema.shape,
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-  }, async (input: z.infer<typeof createIdeaDraftToolSchema>) => safeTool(() => createIdeaDraft(input, principal, {
-    loadContext: loadIdeaDraftContext, stage: stageIdeaArtifact,
-  })));
+  }, async () => bundleDisabledResponse("authoring.create_idea_draft"));
 
   (server as any).registerTool("authoring.submit_idea_bundle", {
-    title: "Submit Idea Bundle for review",
-    description: "Memvalidasi lalu menaruh Idea Bundle sebagai import tervalidasi untuk review admin. Tool ini tidak dapat mempublikasikan bundle.",
+    title: "Submit Idea Bundle (Disabled)",
+    description: "DISABLED: Bundle-based Idea submission is retired. Use direct entity tools instead: idea.upsert and idea.set_status.",
     inputSchema: {
       runToken: z.string().min(1),
       filename: z.string().min(1).max(255),
@@ -2193,10 +2192,7 @@ function registerValidationTools(server: McpServer, principal: McpPrincipal): vo
       bootstrapToken: z.string().min(1).optional(),
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-  }, async ({ runToken, filename, bundleBase64, bootstrapToken }: any) => safeTool(async () => {
-    requireMcpScope(principal, "authoring:stage");
-    return stageIdeaArtifact({ principal, runToken, filename, bundleBase64, bootstrapToken });
-  }));
+  }, async () => bundleDisabledResponse("authoring.submit_idea_bundle"));
 
   (server as any).registerTool("authoring.validate_product_bundle", {
     title: "Validate Product Bundle",
@@ -2317,17 +2313,15 @@ function registerValidationTools(server: McpServer, principal: McpPrincipal): vo
   }));
 
   (server as any).registerTool("authoring.create_product_draft", {
-    title: "Create learning Product draft",
-    description: "Create a chapter learning draft with article.v5 and optional diktat.v4 or flashcards, or one standalone V5 solution collection. Set article.v5 explicitly. Author both Indonesian and English using the optional node-local translations.en fields. Use stable-ID revision tools for a stored Product. Fetch the current pinned productDraftInput schema on demand; this small catalog envelope does not replace strict validation. The server binds versions, IDs, projections, dependencies and ZIP, then applies existing admission and staging gates. Reuse draftKey only for an unchanged request/run token; use revisions for edits. No review or publication.",
+    title: "Create learning Product draft (Disabled)",
+    description: "DISABLED: Bundle-based Product creation is retired. Use direct entity tools instead: article.*, diktat.*, flashcard.*, and solution.*.",
     inputSchema: createProductDraftToolSchema.shape,
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-  }, async (input: z.infer<typeof createProductDraftToolSchema>) => safeTool(() => createProductDraft(input, principal, {
-    loadContext: loadProductDraftContext, stage: stageProductArtifact,
-  })));
+  }, async () => bundleDisabledResponse("authoring.create_product_draft"));
 
   (server as any).registerTool("authoring.submit_product_bundle", {
-    title: "Submit Product Bundle for review",
-    description: "Memvalidasi lalu menaruh Product Bundle sebagai draft untuk review admin. Tool ini tidak dapat mempublikasikan bundle.",
+    title: "Submit Product Bundle (Disabled)",
+    description: "DISABLED: Bundle-based Product submission is retired. Use direct entity tools instead: article.*, diktat.*, flashcard.*, and solution.*.",
     inputSchema: {
       runToken: z.string().min(1),
       filename: z.string().min(1).max(255),
@@ -2335,10 +2329,7 @@ function registerValidationTools(server: McpServer, principal: McpPrincipal): vo
       bootstrapToken: z.string().min(1).optional(),
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-  }, async ({ runToken, filename, bundleBase64, bootstrapToken }: any) => safeTool(async () => {
-    requireMcpScope(principal, "authoring:stage");
-    return stageProductArtifact({ principal, runToken, filename, bundleBase64, bootstrapToken });
-  }));
+  }, async () => bundleDisabledResponse("authoring.submit_product_bundle"));
 
   (server as any).registerTool("assessment.list_ideas", {
     title: "List published Ideas for question authoring",
@@ -4698,6 +4689,7 @@ export function registerAuthoringMcpTools(server: McpServer, principal: McpPrinc
   registerAssessmentAnalysisTools(server, principal);
   registerQuizAssemblyTools(server, principal);
   registerModularAssessmentTools(server, principal);
+  registerDirectAuthoringTools(server, principal);
   registerAgentTools(server, principal);
 }
 
@@ -4710,7 +4702,7 @@ export function createAuthoringMcpServer(principal: McpPrincipal, requestId?: st
       instructions:
         `Koneksi ini adalah ${identity.environment} di ${identity.origin}. ` +
         `Panggil nama tool dari tools/list: titik menjadi garis bawah, misalnya ${portableMcpToolName(LEGACY_DIKTAT_PDF_TOOL)} untuk PDF Diktat V3. Panggil authoring_solution_review_context untuk review solution_collection. ID operasi pada parameter operation, receipt, dan token konfirmasi tetap memakai titik. Nama panggilan lama tetap diterima. Muat ulang tools/list jika schema klien belum memuat field yang diperlukan. ` +
-        "Sebelum operasi admin, panggil admin.environment dan cocokkan dengan target yang diminta pengguna. Jika target belum disebutkan, pastikan target dahulu; jangan memilih production secara default. Jangan substitusi staging dan production. Operasi data wajib menyebut expectedEnvironment dan expectedOrigin. Baca admin.capabilities untuk menemukan operasi dan scope yang tersedia. Periksa admin.operation_receipt atau status job jika hasil operasi belum pasti. Tulis Product Bundle dan asesmen baru dalam Bahasa Indonesia dan Inggris secara bawaan. Gunakan translations.en untuk Product, titleEn dan english untuk asesmen. Untuk menambah bahasa pada Product tersimpan, gunakan authoring.get_edit_context dan patch revisi dengan ID yang sama. Operasi admin memakai scope eksplisit; baca revisi target dan siapkan dryRun sebelum mutasi. Untuk authoring bertahap, panggil workflow.get_playbook pada awal setiap tahap dan saat melanjutkan run untuk mengambil playbook terbaru serta bootstrapToken bertanda tangan. Untuk kuis atau tryout modular, baca schema pada tools/list.",
+        "Sebelum operasi admin, panggil admin.environment dan cocokkan dengan target yang diminta pengguna. Jika target belum disebutkan, pastikan target dahulu; jangan memilih production secara default. Jangan substitusi staging dan production. Operasi data wajib menyebut expectedEnvironment dan expectedOrigin. Baca admin.capabilities untuk menemukan operasi dan scope yang tersedia. Periksa admin.operation_receipt atau status job jika hasil operasi belum pasti. Untuk membuat atau mengedit Idea, Artikel, Diktat, Flashcard, dan Pembahasan, gunakan tool langsung per entitas (idea.*, article.*, diktat.*, flashcard.*, solution.*) tanpa membuat bundle. Gunakan article.get_outline lalu article.get_block dan article.patch_block untuk mengedit paragraf secara spesifik; edit kecil pada entitas published langsung live dengan catatan audit. Gunakan content.migration_status dan content.migrate_bundle_draft untuk memigrasikan draft bundle lama. Operasi admin memakai scope eksplisit; baca revisi target dan siapkan dryRun sebelum mutasi. Untuk kuis atau tryout modular, baca schema pada tools/list.",
     },
   );
   registerAuthoringMcpTools(server, principal, requestId);
