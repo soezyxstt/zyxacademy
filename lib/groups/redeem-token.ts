@@ -7,7 +7,6 @@ import {
   enrollmentTokens,
   groupCourses,
   groupMembers,
-  groups,
   pendaftaranMurid,
 } from "@/db/schema";
 import { dualWriteEnrollment } from "@/lib/migrasi/repository-kompatibilitas";
@@ -16,6 +15,7 @@ import { getSemesterEndDate } from "@/lib/utils";
 import { sendToUser, sendTransactionalEmail } from "@/lib/notifications/send";
 import { paymentSuccessPayload } from "@/lib/notifications/templates";
 import { renderPaymentSuccessEmail } from "@/lib/notifications/email-templates";
+import { lockStudyGroupMembership } from "./study-group-members";
 
 type ErrorCode = "empty" | "invalid" | "alreadyMember" | "capacityReached" | "expired" | "noCourses" | "alreadyEnrolled";
 type Redemption = { success: true; errorCode?: never } | { success: false; errorCode: ErrorCode };
@@ -37,8 +37,7 @@ export async function redeemGroupToken(
 
     // The group owns the seats, even when it has multiple tokens. Read its
     // membership in a separate statement after acquiring the row lock.
-    const [group] = await tx.select({ name: groups.name, endDate: groups.endDate }).from(groups)
-      .where(eq(groups.id, target.groupId)).for("no key update");
+    const group = await lockStudyGroupMembership(tx, target.groupId);
     if (!group) return { success: false, errorCode: "invalid" };
 
     const [record] = await tx.select({
