@@ -2,6 +2,7 @@ import { getAuthSession } from "@/lib/auth-session";
 import { getCourse } from "@/lib/course-utils";
 import { listStudentEnrollments } from "@/lib/student/course-catalog";
 import { env } from "@/lib/env";
+import { isFeatureFlagActive } from "@/lib/feature-flags";
 import { getAppLocale } from "@/lib/i18n/server";
 
 /** Small sidebar reads avoid serialized Server Action requests. */
@@ -13,7 +14,7 @@ export async function GET(request: Request) {
     return Response.json({ error: "Account changed" }, { status: 409 });
   }
   const courseId = new URL(request.url).searchParams.get("courseId");
-  const headers = { "Cache-Control": "private, no-store", "X-Zyx-Course-Live": env.FEATURE_LIVE === "1" ? "1" : "0" };
+  const headers = { "Cache-Control": "private, no-store", "X-Zyx-Course-Live": isFeatureFlagActive(env.FEATURE_LIVE) ? "1" : "0" };
   const locale = await getAppLocale();
   if (courseId) {
     // Match getCourseAction's metadata boundary. No learning bodies are returned.

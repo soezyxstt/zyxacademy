@@ -7,6 +7,7 @@ import { liveQuizSessions, user } from "@/db/schema";
 import { resolveAuthBaseUrl } from "@/lib/auth-site-url";
 import { requireTutorCourseAccess } from "@/lib/auth/request-cache";
 import { env } from "@/lib/env";
+import { isFeatureFlagActive } from "@/lib/feature-flags";
 import { adHocLiveCodingQuestion, liveCodingConfigSchema } from "@/lib/coding/live-config";
 import { makeHostToken } from "@/lib/live-host-token";
 import { resolveLocale } from "@/lib/i18n/locale";
@@ -22,7 +23,7 @@ async function handle(request: Request, { params }: { params: Promise<{ courseId
   });
   const baseUrl = env.NEXT_PUBLIC_REALTIME_URL;
   const secret = env.LIVE_HMAC_SECRET;
-  const configured = env.FEATURE_LIVE === "1" && Boolean(baseUrl && secret);
+  const configured = isFeatureFlagActive(env.FEATURE_LIVE) && Boolean(baseUrl && secret);
   function web(path: string, body: object) {
     return new NextRequest(new URL(path, origin), {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: request.signal,

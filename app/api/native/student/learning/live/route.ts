@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { user } from "@/db/schema";
 import { env } from "@/lib/env";
+import { isFeatureFlagActive } from "@/lib/feature-flags";
 import { mintStudentLiveJoin } from "@/lib/live-student-join";
 import { resolveLocale } from "@/lib/i18n/locale";
 import { resolveCourseAccess } from "@/lib/student/course-access";
@@ -13,7 +14,7 @@ const joinSchema = z.object({ code: z.string().trim().length(6), courseId: z.str
 const json = (body: unknown, status: number) => Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 
 export async function POST(request: Request) {
-  if (env.FEATURE_LIVE !== "1" || !env.NEXT_PUBLIC_REALTIME_URL) return json({ error: "Disabled" }, 404);
+  if (!isFeatureFlagActive(env.FEATURE_LIVE) || !env.NEXT_PUBLIC_REALTIME_URL) return json({ error: "Disabled" }, 404);
   const actor = await requireNativeStudent(request);
   if (actor instanceof Response) return actor;
   const input = joinSchema.safeParse(await readNativeStudentJson(request, 4 * 1024).catch(() => null));
