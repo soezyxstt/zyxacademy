@@ -26,10 +26,11 @@ export function getRouteTitle(
       if (subpath.startsWith("/flashcards")) return roleTitle("admin", "flashcards", "Flashcards");
       if (subpath.startsWith("/results")) return roleTitle("admin", "results", "Results");
       if (subpath.startsWith("/leaderboard")) return roleTitle("admin", "leaderboard", "Leaderboard");
-      if (subpath.startsWith("/analytics")) return roleTitle("admin", "analytics", "Analytics");
+      if (subpath.startsWith("/analytics")) return roleTitle("admin", "analytics", "Quiz insights");
       if (subpath.startsWith("/review")) return roleTitle("admin", "review", "Material review");
       if (subpath.startsWith("/settings")) return roleTitle("admin", "settings", "Settings");
-      if (subpath === "" || subpath === "/") return roleTitle("admin", "chapters", "Chapters");
+      if (subpath.startsWith("/bab")) return roleTitle("admin", "chapters", "Chapters");
+      if (subpath === "" || subpath === "/") return roleTitle("admin", "overview", "Overview");
       return roleTitle("admin", "courses", "Courses");
     }
   }

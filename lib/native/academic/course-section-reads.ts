@@ -4,10 +4,10 @@ import { db } from "@/db";
 import { aiQuestionBank, knowledgeObjects, quizTemplates, soal, studentQuizAttempts } from "@/db/schema";
 import { getCourseDetailData, getCourseSettingsData } from "@/app/(admin)/admin/(academic)/courses/actions";
 import { getCourseFlashcardsData } from "@/app/(admin)/admin/(academic)/courses/flashcard-actions";
-import { loadMaterialWorkspaceData } from "@/app/(admin)/admin/(academic)/materials/data";
+import { countLegacyPendingBundles, loadCourseReview } from "@/lib/admin/course-review";
 import { readQuestionDeleteRevisions } from "@/lib/academic/admin-question-delete";
 import { getCourseVideosData } from "@/app/actions/video-actions";
-import { matchesCourseIdentity, resolveCourseIdentity } from "@/lib/admin/course-identity";
+import { resolveCourseIdentity } from "@/lib/admin/course-identity";
 import { readAdminCourseLeaderboard } from "@/lib/admin/leaderboard-course-read-model";
 import { listAdminCourseMaterials } from "@/lib/admin/course-material-preview";
 import { parseQuizInsight } from "@/packages/academic/quiz-insight";
@@ -172,18 +172,17 @@ export async function readAdminCourseSection(slug: string, section: string, item
   }
 
   if (section === "review") {
-    const workspace = await loadMaterialWorkspaceData({ courseIds: identity.allIds });
+    const [review, legacyPendingCount] = await Promise.all([
+      loadCourseReview(identity),
+      countLegacyPendingBundles(identity),
+    ]);
     return {
       type: "review", course,
-      bundleUpload: { idea: identity.status === "active" && workspace.ideaEnabled, product: identity.status === "active" && workspace.productEnabled },
-      bundles: [
-        ...(workspace.ideaEnabled ? workspace.initialIdeaImports : []).filter((row) => matchesCourseIdentity(row.courseId, identity)).map((row) => ({
-          id: row.id, type: "idea" as const, title: row.bundleTitle ?? row.bundleId, subtitle: row.chapterLabel ?? null, status: row.status,
-        })),
-        ...(workspace.productEnabled ? workspace.initialProductImports : []).filter((row) => matchesCourseIdentity(row.courseId, identity)).map((row) => ({
-          id: row.id, type: "product" as const, title: row.bundleTitle ?? row.bundleId, subtitle: row.chapterLabel ?? null, status: row.status,
-        })),
-      ],
+      chapters: review.chapters.map(({ id, label }) => ({ id, title: label })),
+      legacyPendingCount,
+      items: review.items.map((row) => ({
+        id: row.id, kind: row.kind, title: row.title, subtitle: row.chapterLabel, chapterId: row.chapterId, status: row.status,
+      })),
     };
   }
 

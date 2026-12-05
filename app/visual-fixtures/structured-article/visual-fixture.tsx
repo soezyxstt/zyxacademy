@@ -272,7 +272,7 @@ export function StructuredArticleVisualFixture({ mode, catalogueTitle = false, e
             breadcrumbs={[
               { label: "Mata Kuliah", href: "/admin/courses" },
               { label: "Matematika I: Sistem Bilangan Real, Pertaksamaan, dan Nilai Mutlak", href: "/admin/courses/matematika-1" },
-              { label: "Review", href: "/admin/courses/matematika-1/review?tab=product" },
+              { label: "Review", href: "/admin/courses/matematika-1/review?kind=article" },
               { label: "Product Bundle" },
             ]}
           />

@@ -26,7 +26,7 @@ const safeSegment = /^[A-Za-z0-9][A-Za-z0-9:_-]{0,159}$/;
 
 export function solutionReviewWebPath(courseId: string, importId: string) {
   if (!safeSegment.test(courseId) || !safeSegment.test(importId)) return null;
-  return `/admin/courses/${encodeURIComponent(courseId)}/review/product/${encodeURIComponent(importId)}`;
+  return `/admin/courses/${encodeURIComponent(courseId)}/review?kind=solution&item=${encodeURIComponent(importId)}`;
 }
 
 export class SolutionReviewFailure extends Error {

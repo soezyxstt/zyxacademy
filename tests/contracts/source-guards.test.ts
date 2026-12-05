@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { operationsCatalog } from "../../lib/admin-mcp/operations-catalog";
 
 // Consolidated source guards demoted from deleted pure-grep contracts.
@@ -28,10 +28,11 @@ describe("source guards: admin authentication", () => {
     expect(source("app/(admin)/admin/(academic)/courses/page.tsx")).toContain("await assertAdmin()");
   });
 
-  test("all six direct course management pages require admin", () => {
+  test("all direct course management pages require admin", () => {
     const courseRoot = "app/(admin)/admin/(academic)/courses/[slug]";
     for (const path of [
       "page.tsx",
+      "bab/page.tsx",
       "documents/page.tsx",
       "quizzes/page.tsx",
       "questions/page.tsx",
@@ -41,6 +42,24 @@ describe("source guards: admin authentication", () => {
     ]) {
       expect(source(`${courseRoot}/${path}`)).toContain("assertAdmin");
     }
+  });
+
+  test("course root renders overview tab and bundle review routes redirect into entity workspace", () => {
+    const courseRoot = "app/(admin)/admin/(academic)/courses/[slug]";
+    const page = source(`${courseRoot}/page.tsx`);
+    expect(page).toContain("<CourseOverviewTab");
+    expect(page).not.toContain("<ChaptersTab");
+    expect(page).not.toContain("CourseDetailClient");
+    expect(page).not.toContain("<Tabs");
+    expect(existsSync("components/admin/course-detail/course-detail-client.tsx")).toBe(false);
+    expect(source(`${courseRoot}/bab/page.tsx`)).toContain("<ChaptersTab");
+    expect(source("components/admin-sidebar.tsx")).toContain('child("tryouts")');
+    const ideaPage = source(`${courseRoot}/review/idea/[bundleId]/page.tsx`);
+    const productPage = source(`${courseRoot}/review/product/[bundleId]/page.tsx`);
+    expect(ideaPage).toContain("resolveLegacyBundleReviewHref");
+    expect(productPage).toContain("resolveLegacyBundleReviewHref");
+    expect(ideaPage).not.toContain("MaterialWorkspace");
+    expect(productPage).not.toContain("MaterialWorkspace");
   });
 
   test("course workspace flashcards route and actions require admin", () => {

@@ -5,6 +5,7 @@ import { assertAdmin } from "@/lib/auth/admin-guards-server";
 import { pageTitle } from "@/lib/site";
 import { getTranslations } from "@/lib/i18n/server";
 import { CourseDetailHeader } from "@/components/admin/course-detail/course-detail-header";
+import { CourseSectionNav } from "@/components/admin/course-section-nav";
 import { CourseDocumentsClient } from "@/app/(student)/courses/[id]/material/course-documents-client";
 import { resolveCourseIdentity } from "@/lib/admin/course-identity";
 import { listAdminCourseMaterials } from "@/lib/admin/course-material-preview";
@@ -12,7 +13,7 @@ import { getCourseDetailData } from "../../actions";
 
 type Props = {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; view?: string }>;
 };
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -28,7 +29,7 @@ export default async function AdminCourseDocumentsPage({ params, searchParams }:
   }
 
   const { slug } = await params;
-  const { tab } = await searchParams;
+  const { tab, view } = await searchParams;
   const [data, identity] = await Promise.all([
     getCourseDetailData(slug),
     resolveCourseIdentity(slug),
@@ -45,6 +46,7 @@ export default async function AdminCourseDocumentsPage({ params, searchParams }:
   return (
     <div className="min-w-0 space-y-(--compact-gap)">
       <CourseDetailHeader course={data.course} />
+      <CourseSectionNav slug={slug} section="siapkan" />
       <Suspense fallback={null}>
         <CourseDocumentsClient
           courseId={identity.primaryId}
@@ -53,6 +55,7 @@ export default async function AdminCourseDocumentsPage({ params, searchParams }:
           materials={materials}
           chapters={chapters}
           defaultTab={tab}
+          defaultView={view}
           forcePageNavigation
           isAdmin
         />

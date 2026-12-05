@@ -21,7 +21,7 @@ const transport = (result: unknown) => ({ origin, accountId: reviewerId, locale:
 } });
 
 test("visual browser handoff accepts only known course and bundle route identifiers", () => {
-  expect(solutionReviewWebPath("course-1", "bundle-1")).toBe("/admin/courses/course-1/review/product/bundle-1");
+  expect(solutionReviewWebPath("course-1", "bundle-1")).toBe("/admin/courses/course-1/review?kind=solution&item=bundle-1");
   expect(solutionReviewWebPath("..", "bundle-1")).toBeNull();
   expect(solutionReviewWebPath("course-1", "https://outside.example/?token=fixture")).toBeNull();
 });

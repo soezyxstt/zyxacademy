@@ -4,6 +4,7 @@ import { assertAdmin } from "@/lib/auth/admin-guards-server";
 import { pageTitle } from "@/lib/site";
 import { getTranslations } from "@/lib/i18n/server";
 import { CourseDetailHeader } from "@/components/admin/course-detail/course-detail-header";
+import { CourseSectionNav } from "@/components/admin/course-section-nav";
 import { QuizInsightsListClient } from "@/app/(admin)/admin/(eval)/quiz-insights/quiz-insights-list-client";
 import { getCourseDetailData } from "../../actions";
 import { resolveCourseIdentity } from "@/lib/admin/course-identity";
@@ -46,6 +47,7 @@ export default async function AdminCourseAnalyticsPage({ params }: Props) {
   return (
     <div className="min-w-0 space-y-(--compact-gap)">
       <CourseDetailHeader course={data.course} />
+      <CourseSectionNav slug={slug} section="nilai" />
       <QuizInsightsListClient
         lockedCourse={{
           id: data.course.id,
