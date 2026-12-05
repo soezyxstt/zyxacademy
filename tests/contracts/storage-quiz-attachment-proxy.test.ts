@@ -256,3 +256,14 @@ test("suspended admin without active peran is denied quiz attachment while activ
   expect(heads).toBe(0);
   expect(peranChecks).toContainEqual({ userId: "admin-suspended", required: "admin" });
 });
+
+test("suspended admin without an active peran is denied quiz attachment", async () => {
+  resetScenario();
+  // Legacy session role says admin, but there is no active admin peran in the DB.
+  session = { user: { id: "admin-1", role: "admin" } };
+  attemptRows = [];
+  const response = await get(A_KEY);
+  expect(response.status).toBe(404);
+  expect(fetches).toBe(0);
+  expect(heads).toBe(0);
+});
