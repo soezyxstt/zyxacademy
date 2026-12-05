@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
+import { hasPeran } from "@/lib/auth/authorization";
 import { getProductBundleImport, parseStagedProductBundle } from "@/lib/bundle/product-staging";
 import { authorizeDraftArticleDocument } from "@/lib/materials/interactive-document-authorization";
 import { readInteractiveDocumentAsset } from "@/lib/materials/interactive-document-assets";
@@ -14,7 +15,7 @@ const unavailable = (status: number) => new Response(null, { status, headers: { 
 
 async function deliver(request: Request, context: { params: Promise<{ id: string }> }, head: boolean) {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session?.user || session.user.role !== "admin") return unavailable(401);
+  if (!session?.user || !(await hasPeran(session.user.id, "admin"))) return unavailable(401);
   const search = new URL(request.url).searchParams;
   if ([...search.keys()].some((key) => search.getAll(key).length !== 1)) return unavailable(400);
   const parsed = querySchema.safeParse(Object.fromEntries(search));
