@@ -39,7 +39,7 @@ DB index validation (schema-derived only).
 | 015 | UTC date sites via date-utils (5-06) | P3 | S | — | DONE |
 | 016 | README, env templates, docs registry truth (DOC-01/DX-05/DOC-02) | P3 | S | — | DONE |
 | 017 | Live callback lease-loss handling (CORR-04) | P1 | M | — | DONE |
-| 018 | Ornament canvas pause + Bun install cache (FE-09/FE-10) | P3 | S | — | IN PROGRESS |
+| 018 | Ornament canvas pause + Bun install cache (FE-09/FE-10) | P3 | S | — | DONE |
 | 019 | Backlog dispositions for remaining items | P3 | S | — | IN PROGRESS |
 | 020 | Orphaned queue test + pricing route test (TEST-08) | P2 | S | — | DONE |
 | 021 | Quiz attachment proxy authorization IDOR (finder P1) | P1 | M | — | IN PROGRESS |
