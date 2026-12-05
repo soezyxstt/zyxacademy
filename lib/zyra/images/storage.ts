@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, gt, inArray, lt, ne } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNull, lt, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { zyraMessageAttachments } from "@/db/schema";
 import { daysFrom } from "@/lib/date-utils";
@@ -44,6 +44,21 @@ export async function createZyraImageAttachment(input: {
   bytes: Uint8Array;
   declaredMimeType: string;
 }): Promise<ZyraImageAttachmentRecord> {
+  // Cap pending uploads per session. Dispatched rows belong to sent messages
+  // and must not block later turns in the same session.
+  const [pending] = await db
+    .select({ count: count() })
+    .from(zyraMessageAttachments)
+    .where(and(
+      eq(zyraMessageAttachments.studentId, input.studentId),
+      eq(zyraMessageAttachments.courseId, input.courseId),
+      eq(zyraMessageAttachments.sessionId, input.sessionId),
+      eq(zyraMessageAttachments.status, "uploaded"),
+      isNull(zyraMessageAttachments.messageId),
+      gt(zyraMessageAttachments.expiresAt, new Date()),
+    ));
+  assertZyraImageCount(Number(pending?.count ?? 0) + 1);
+
   const sanitized = await sanitizeZyraImage(input.bytes, input.declaredMimeType);
   const id = randomUUID();
   const createdAt = new Date();

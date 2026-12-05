@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
+import * as boundedMultipart from "@/lib/bounded-multipart";
 import * as fileTypes from "@/lib/forms/file-types";
 import * as presentation from "@/lib/forms/presentation";
 import * as responsePolicy from "@/lib/forms/response-policy";
@@ -55,6 +56,7 @@ function fixture() {
       } }) }),
     } },
     "@/db/schema": { customForms, customFormResponses: {} },
+    "@/lib/bounded-multipart": boundedMultipart,
     "@/lib/auth": { auth: { api: { getSession: async () => current.user ? { user: current.user } : null } } },
     "@/lib/auth/authorization": { hasPeran: async (_id: string, role: string) => role === "admin" && current.isAdmin },
     "@/lib/forms/short-entry": { findShortFormEntry: async () => null, findFullFormEntry: async () => form },
@@ -172,6 +174,32 @@ test("public upload requires an open form and validates the stored question and 
   expect(uploads[1].mime).toBe("application/pdf");
   expect(uploads[1].key).toMatch(new RegExp(`^forms/${formResponseAttachmentFolder(form.id)}/question-2/`));
   expect((await response.json()).url).toBe(`/api/storage/file/${uploads[1].key}`);
+});
+
+test("public upload rejects an oversize or invalid multipart body before storage", async () => {
+  const { route, uploads } = fixture();
+  const post = route("app/api/forms/upload/route.ts");
+  const oversizeBound = presentation.PUBLIC_FORM_MAX_FILE_SIZE_MB * 1024 * 1024 + 64 * 1024;
+  const forged = new Request(`${origin}/api/forms/upload`, {
+    method: "POST",
+    headers: {
+      "content-length": String(oversizeBound + 1),
+      "content-type": "multipart/form-data; boundary=x",
+    },
+    body: Buffer.alloc(1024),
+  });
+  const oversize = await post(forged);
+  expect(oversize.status).toBe(400);
+  expect((await oversize.json()).error).toBe(`Maksimal ${presentation.PUBLIC_FORM_MAX_FILE_SIZE_MB} MB per berkas.`);
+
+  const invalid = await post(new Request(`${origin}/api/forms/upload`, {
+    method: "POST",
+    headers: { "content-type": "text/plain" },
+    body: "not multipart",
+  }));
+  expect(invalid.status).toBe(400);
+  expect((await invalid.json()).error).toBe("Pilih berkas yang akan diunggah.");
+  expect(uploads).toHaveLength(0);
 });
 
 test("a draft question image requires canonical admin access and a supported raster image", async () => {
