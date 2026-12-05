@@ -30,6 +30,9 @@ AUTHORING_TESTS = {
     'tests/contracts/authoring-mcp-playbook.test.ts',
     'tests/contracts/question-authoring.test.ts',
 }
+# React Native development is paused; dispatch-only native workflows run
+# these suites by explicit path or glob, so keep them out of the default gate.
+EXPO_TEST = re.compile(r'tests/unit/expo-.*\.test\.[cm]?[jt]sx?')
 # Imports, exports, require(), and file-reading contracts all contain literals.
 # Only existing repository paths are followed. Comments may add work, not hide it.
 IMPORT = re.compile(r'''\bfrom\s*["']([^"']+)["']|\bimport\s*["']([^"']+)["']|\b(?:import|require)\s*\(\s*["']([^"']+)["']''')
@@ -238,7 +241,7 @@ def plan(changed, head, base=None, force=False):
     # Select all Bun tests whose literal dependency closure is affected. Removed
     # files are considered through the base closure; only surviving tests run.
     for test in sorted(head.under('tests/')):
-        if not re.search(r'\.test\.[cm]?[jt]sx?$', test) or test in SCHEDULE_TESTS | AUTHORING_TESTS:
+        if not re.search(r'\.test\.[cm]?[jt]sx?$', test) or test in SCHEDULE_TESTS | AUTHORING_TESTS or EXPO_TEST.fullmatch(test):
             continue
         if '@playwright/test' in head.read(test):
             continue
