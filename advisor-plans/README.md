@@ -31,7 +31,7 @@ DB index validation (schema-derived only).
 | 007 | Defer non-critical client JS (motion, demos, charts, Firebase, KaTeX CSS) | P2 | M | — | TODO |
 | 008 | Remove dead deps, declare fflate (embla, react-icons, pngjs) | P3 | S | — | DONE (revised: pngjs stays prod dep; brand icons inline SVG) |
 | 009 | Bound multipart uploads (SEC-04, forms + Zyra) | P1 | M | — | DONE |
-| 010 | Quiz submission durable outbox (CORR-03) | P1 | M | — | IN PROGRESS |
+| 010 | Quiz submission durable outbox (CORR-03) | P1 | M | — | DONE (migration 0061 generated, not applied) |
 | 011 | Storage key safety on all R2 operations (CORR-05) | P2 | S | — | DONE |
 | 012 | Murid read model batching (PERF-03) | P2 | S | — | DONE |
 | 013 | Quiz attempts list batch access (PERF-06) | P2 | S | — | DONE |
@@ -49,7 +49,7 @@ DB index validation (schema-derived only).
 | 026 | Bounded JSON answers (finder P2) | P2 | M | — | DONE |
 | 027 | BETTER_AUTH_SECRET length outside local dev (finder P2) | P2 | S | — | DONE |
 | 028 | Cap zip inflation output (finder P1) | P1 | S | — | DONE |
-| 029 | Control-plane lease TTL + fallback relink (finder P1/P2, incl 030) | P1 | M | — | BLOCKED (P1 deadline source not unified; unblock plan 042. P2 was already correct, assertion test merged) |
+| 029 | Control-plane lease TTL + fallback relink (finder P1/P2, incl 030) | P1 | M | — | DONE (P1 fixed via 042; P2 already correct + assertion) |
 | 031 | source.ingest requires stage scope (MCP) | P2 | S | — | DONE |
 | 032 | MCP doc drift count and scopes | P2 | S | — | DONE |
 | 033 | Distractors read model pagination (finder P2) | P2 | M | — | DONE |
