@@ -1,6 +1,15 @@
-# Zyx Idea Bundle V3: Workflow and Contract Playbook
+# Zyx Idea Authoring: Workflow and Contract Playbook
 
-## 1. Stage Objective
+## 0. Direct Entity Authoring (Active Default)
+
+Bundle-based Idea creation (`authoring.create_idea_draft`, `authoring.submit_idea_bundle`) is disabled (`BUNDLE_AUTHORING_DISABLED`). Use direct Idea tools instead:
+- Inspect existing Ideas: `idea.list`, `idea.get`
+- Create or edit Ideas directly: `idea.upsert` (supports `translations.en`, `expectedRevision`, and direct live updates on published Ideas when `authoring:publish` is granted)
+- Manage learning sections and relations: `idea.upsert_section`, `idea.upsert_relation`
+- Publish or withdraw: `idea.set_status`
+- Migrate unpublished legacy Idea bundle drafts: `content.migration_status`, `content.migrate_bundle_draft`
+
+## 1. Stage Objective (Legacy Bundle Reference)
 
 Transform a validated Source Pack into an `idea-bundle.v3` ZIP archive containing pedagogical `learningSections`, atomic `ideas`, exact UTF-16 source spans in `provenance` (`sourceMaterials`, `sourceChunks`, `ideaProvenance`), and justified `relations` whose active prerequisite graph is acyclic, then validate, stage, review and publish the exact revision through authorized MCP tools.
 

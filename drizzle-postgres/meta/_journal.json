@@ -414,6 +414,13 @@
       "when": 1796274442747,
       "tag": "0058_exam_review_en_pdf_budget",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796452800000,
+      "tag": "0059_direct_entity_authoring",
+      "breakpoints": true
     }
   ]
 }

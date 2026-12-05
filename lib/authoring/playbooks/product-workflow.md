@@ -1,6 +1,17 @@
-# Zyx Product Bundle: Workflow and Contract Playbook
+# Zyx Product Authoring: Workflow and Contract Playbook
 
-## 1. Stage objective and compatibility
+## 0. Direct Entity Authoring (Active Default)
+
+Bundle-based Product creation (`authoring.create_product_draft`, `authoring.submit_product_bundle`) is disabled (`BUNDLE_AUTHORING_DISABLED`). Create and edit Products directly per entity:
+- **Article**: `article.list` -> `article.get_outline` -> `article.get_block` -> `article.patch_block` (use `replaceText: { find, replace }` for targeted paragraph edits, or `partId` + `partMarkdown` for structured parts), `article.upsert`, `article.upsert_section`, `article.set_status`
+- **Diktat**: `diktat.list`, `diktat.get`, `diktat.upsert`, `diktat.patch`, `diktat.set_status`
+- **Flashcard**: `flashcard.list_sets`, `flashcard.get_set`, `flashcard.upsert_set`, `flashcard.upsert_card`, `flashcard.set_status`
+- **Solution Collection**: `solution.list`, `solution.get`, `solution.upsert`, `solution.patch_item`, `solution.set_status`
+- **Migration**: `content.migration_status`, `content.migrate_bundle_draft`
+
+Small edits on already-published entities go live immediately with an audit snapshot in `audit_mutasi` when `authoring:publish` is granted.
+
+## 1. Stage objective and compatibility (Legacy Bundle Reference)
 
 For new Articles use `product-bundle.v5` and explicitly set `article.v5`. Pair with `diktat.v4` when requested. Author at least one `guided_investigation` with a prediction cue, visual reference, distinct prose interpretation, and verified worked example in that order. Follow `product/editorial` for natural Indonesian and English peer-tutor prose and 3D-by-default `learning_ui` with a meaningful linked 2D view. Use directly planar visuals when depth adds no learning value. Diktat V4 and flashcards without an Article use the V4 envelope. Earlier Article profiles remain readable and editable in supported revisions.
 

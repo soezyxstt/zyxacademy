@@ -25,6 +25,39 @@ export const MODULAR_ASSESSMENT_TOOL_NAMES = [
   "authoring.update_question_explanation",
 ] as const;
 
+export const DIRECT_AUTHORING_TOOL_NAMES = [
+  "idea.list",
+  "idea.get",
+  "idea.upsert",
+  "idea.upsert_section",
+  "idea.upsert_relation",
+  "idea.set_status",
+  "article.list",
+  "article.get_outline",
+  "article.get_block",
+  "article.upsert",
+  "article.upsert_section",
+  "article.patch_block",
+  "article.set_status",
+  "diktat.list",
+  "diktat.get",
+  "diktat.upsert",
+  "diktat.patch",
+  "diktat.set_status",
+  "flashcard.list_sets",
+  "flashcard.get_set",
+  "flashcard.upsert_set",
+  "flashcard.upsert_card",
+  "flashcard.set_status",
+  "solution.list",
+  "solution.get",
+  "solution.upsert",
+  "solution.patch_item",
+  "solution.set_status",
+  "content.migration_status",
+  "content.migrate_bundle_draft",
+] as const;
+
 const portableNamePattern = new RegExp(MCP_TOOL_NAMING.pattern);
 
 /** Call names are portable; persisted operation IDs and OAuth scopes stay unchanged. */
