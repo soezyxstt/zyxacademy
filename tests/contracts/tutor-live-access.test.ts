@@ -2258,11 +2258,33 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     );
 
     const responses = await Promise.all(requests.map((r) => callbackLiveSession(r)));
+    let deliveredCount = 0;
     for (const res of responses) {
-      expect(res.status).toBe(200);
+      // The claim winner (and any caller arriving after delivery) answers 200; callers that
+      // arrive while the winner holds the lease answer retryable 503 instead of silent success.
+      expect([200, 503]).toContain(res.status);
       const json = await res.json();
-      expect(json.ok).toBe(true);
+      if (res.status === 200) {
+        deliveredCount++;
+        expect(json.ok).toBe(true);
+      } else {
+        expect(json.error).toBe("Delivery already in progress");
+      }
     }
+    expect(deliveredCount).toBeGreaterThan(0);
+
+    // A retry after delivery converges on the idempotent 200.
+    const retryReq = new NextRequest("http://localhost/api/live/callback", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${(env as any).LIVE_HMAC_SECRET}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const retryRes = await callbackLiveSession(retryReq);
+    expect(retryRes.status).toBe(200);
+    expect((await retryRes.json()).ok).toBe(true);
 
     // Results in DB must be exactly 2 (one per student), no duplicates
     const results = await testDb
@@ -2536,9 +2558,12 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     });
 
     const res2 = await callbackLiveSession(req2);
-    expect(res2.status).toBe(200);
+    // Handler 2 must be told to retry, not silently thanked: if Handler 1 dies while holding
+    // the lease, a 200 here would stop the Durable Object retrying before the lease expires.
+    expect(res2.status).toBe(503);
     const json2 = await res2.json();
-    expect(json2.ok).toBe(true);
+    expect(json2.ok).toBeUndefined();
+    expect(json2.error).toBe("Delivery already in progress");
 
     // Handler 2 must NOT have triggered any dispatch
     expect(sendDispatchCount).toBe(1);
@@ -2627,6 +2652,193 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
 
     // Restore original mock
     (inngestModule.inngest as any).send = originalSend;
+  });
+
+  it("answers retryable while another handler holds the lease and recovers by takeover after expiry", async () => {
+    const now = new Date();
+    await testDb.insert(schema.user).values([
+      {
+        id: "usr-tutor-held",
+        name: "Tutor Held",
+        email: "tutorheld@zyx.test",
+        role: "teacher",
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: "usr-student-held-1",
+        name: "Student Held 1",
+        email: "studentheld1@zyx.test",
+        role: "student",
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+    await seedCoursePair("mk-held-can", "crs-held-leg", {
+      code: "MK-HELD",
+      title: "Held Lease Course",
+    });
+
+    // A handler that claimed the lease moments ago but never dispatched (for example it died).
+    await testDb.insert(schema.liveQuizSessions).values({
+      id: "sess-held-1",
+      courseId: "crs-held-leg",
+      tutorId: "usr-tutor-held",
+      code: "HLD001",
+      state: "ended",
+      questionsSnapshot: [{ prompt: "Q1", options: ["A", "B"], correctIndex: 0 }],
+      participantCount: 1,
+      deliveryStatus: "processing",
+      deliveryClaimedAt: new Date(Date.now() - 5_000),
+      deliveryClaimToken: "other-handler-token",
+    });
+
+    const payload = {
+      sessionId: "sess-held-1",
+      courseId: "crs-held-leg",
+      leaderboard: [{ userId: "usr-student-held-1", name: "Student Held 1", score: 1000, rank: 1 }],
+      answersByQuestion: {
+        0: { "usr-student-held-1": { choice: 0, receivedTs: Date.now() } },
+      },
+      questions: [{ prompt: "Q1", options: ["A", "B"], correctIndex: 0 }],
+    };
+    const makeReq = () =>
+      new NextRequest("http://localhost/api/live/callback", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${(env as any).LIVE_HMAC_SECRET}`,
+        },
+        body: JSON.stringify(payload),
+      });
+
+    const heldRes = await callbackLiveSession(makeReq());
+    expect(heldRes.status).toBe(503);
+    expect((await heldRes.json()).error).toBe("Delivery already in progress");
+    expect(recordedEventsList.length).toBe(0);
+    expect(inngestSentEvents.length).toBe(0);
+
+    const [sessHeld] = await testDb
+      .select()
+      .from(schema.liveQuizSessions)
+      .where(eq(schema.liveQuizSessions.id, "sess-held-1"));
+    expect(sessHeld.deliveryStatus).toBe("processing");
+    expect(sessHeld.deliveryClaimToken).toBe("other-handler-token");
+
+    // After the lease expires, the retrying caller takes over and delivers exactly once.
+    await testDb
+      .update(schema.liveQuizSessions)
+      .set({ deliveryClaimedAt: new Date(Date.now() - 45_000) })
+      .where(eq(schema.liveQuizSessions.id, "sess-held-1"));
+
+    const retryRes = await callbackLiveSession(makeReq());
+    expect(retryRes.status).toBe(200);
+    expect(recordedEventsList.length).toBe(1);
+    expect(inngestSentEvents.length).toBe(1);
+
+    const [sessRecovered] = await testDb
+      .select()
+      .from(schema.liveQuizSessions)
+      .where(eq(schema.liveQuizSessions.id, "sess-held-1"));
+    expect(sessRecovered.deliveryStatus).toBe("delivered");
+    expect(sessRecovered.deliveryClaimToken).not.toBe("other-handler-token");
+
+    const recoveredResults = await testDb
+      .select()
+      .from(schema.liveQuizResults)
+      .where(eq(schema.liveQuizResults.sessionId, "sess-held-1"));
+    expect(recoveredResults.length).toBe(1);
+  });
+
+  it("propagates mastery queue insert failure out of the callback transaction", async () => {
+    const now = new Date();
+    await testDb.insert(schema.user).values([
+      {
+        id: "usr-tutor-qfail",
+        name: "Tutor Queue Fail",
+        email: "tutorqfail@zyx.test",
+        role: "teacher",
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: "usr-student-qfail-1",
+        name: "Student Queue Fail 1",
+        email: "studentqfail1@zyx.test",
+        role: "student",
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+    await seedCoursePair("mk-qfail-can", "crs-qfail-leg", {
+      code: "MK-QFAIL",
+      title: "Queue Fail Course",
+    });
+    await testDb.insert(schema.liveQuizSessions).values({
+      id: "sess-qfail-1",
+      courseId: "crs-qfail-leg",
+      tutorId: "usr-tutor-qfail",
+      code: "QFL001",
+      state: "lobby",
+      questionsSnapshot: [{ prompt: "Q1", options: ["A", "B"], correctIndex: 0 }],
+      participantCount: 0,
+    });
+
+    const payload = {
+      sessionId: "sess-qfail-1",
+      courseId: "crs-qfail-leg",
+      leaderboard: [{ userId: "usr-student-qfail-1", name: "Student Queue Fail 1", score: 1000, rank: 1 }],
+      answersByQuestion: {
+        0: { "usr-student-qfail-1": { choice: 0, receivedTs: Date.now() } },
+      },
+      questions: [{ prompt: "Q1", options: ["A", "B"], correctIndex: 0 }],
+    };
+    const makeReq = () =>
+      new NextRequest("http://localhost/api/live/callback", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${(env as any).LIVE_HMAC_SECRET}`,
+        },
+        body: JSON.stringify(payload),
+      });
+
+    try {
+      await client.query(`ALTER TABLE mastery_recompute_queue RENAME TO mastery_recompute_queue_hidden`);
+      const failRes = await callbackLiveSession(makeReq());
+      expect(failRes.status).toBe(500);
+
+      // The whole claim transaction rolled back instead of committing partial state.
+      const [sessAfterFail] = await testDb
+        .select()
+        .from(schema.liveQuizSessions)
+        .where(eq(schema.liveQuizSessions.id, "sess-qfail-1"));
+      expect(sessAfterFail.deliveryStatus).toBe("pending");
+      expect(sessAfterFail.state).toBe("lobby");
+
+      const failResults = await testDb
+        .select()
+        .from(schema.liveQuizResults)
+        .where(eq(schema.liveQuizResults.sessionId, "sess-qfail-1"));
+      expect(failResults.length).toBe(0);
+      expect(recordedEventsList.length).toBe(0);
+      expect(inngestSentEvents.length).toBe(0);
+    } finally {
+      await client.query(`ALTER TABLE mastery_recompute_queue_hidden RENAME TO mastery_recompute_queue`);
+    }
+
+    const retryRes = await callbackLiveSession(makeReq());
+    expect(retryRes.status).toBe(200);
+    const [sessAfterRetry] = await testDb
+      .select()
+      .from(schema.liveQuizSessions)
+      .where(eq(schema.liveQuizSessions.id, "sess-qfail-1"));
+    expect(sessAfterRetry.deliveryStatus).toBe("delivered");
+    const retryResults = await testDb
+      .select()
+      .from(schema.liveQuizResults)
+      .where(eq(schema.liveQuizResults.sessionId, "sess-qfail-1"));
+    expect(retryResults.length).toBe(1);
   });
 
   it("prevents duplicate learning events on retry after partial downstream Inngest failure", async () => {
@@ -3092,8 +3304,21 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       callbackLiveSession(req2),
     ]);
 
-    expect(res1.status).toBe(200);
-    expect(res2.status).toBe(200);
+    // Exactly one caller wins the claim; the other answers 200 after delivery or retryable
+    // 503 while the winner holds the lease, and converges to 200 on retry below.
+    expect([200, 503]).toContain(res1.status);
+    expect([200, 503]).toContain(res2.status);
+    expect([res1.status, res2.status].filter((s) => s === 200).length).toBeGreaterThan(0);
+
+    const convergedRes = await callbackLiveSession(new NextRequest("http://localhost/api/live/callback", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${(env as any).LIVE_HMAC_SECRET}`,
+      },
+      body: JSON.stringify(payload),
+    }));
+    expect(convergedRes.status).toBe(200);
 
     // Exactly one CAS winner dispatched side effects
     expect(inngestDispatchCount).toBe(1);
