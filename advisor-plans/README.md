@@ -22,7 +22,7 @@ DB index validation (schema-derived only).
 
 | Plan | Title | Priority | Effort | Depends on | Status |
 |------|-------|----------|--------|------------|--------|
-| 001 | Preserve full event envelope in internal queue relay | P1 | S | — | TODO |
+| 001 | Preserve full event envelope in internal queue relay | P1 | S | — | DONE |
 | 002 | Fail closed on missing worker shared secrets | P1 | S | — | TODO |
 | 003 | Revoke existing sessions when an account is suspended | P1 | M | — | TODO |
 | 004 | Harden enrollment-token redemption (race, entropy, hash, throttle) | P1 | M | — | TODO |

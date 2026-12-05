@@ -29,6 +29,6 @@ export async function POST(request: Request) {
   if (!secret || expected.length !== received.length || !timingSafeEqual(expected, received)) return new Response(null, { status: 401 });
   const event = childEvent.safeParse(await request.json().catch(() => null));
   if (!event.success) return new Response(null, { status: 400 });
-  const id = await enqueueTask(event.data);
+  const id = await enqueueTask({ name: event.data.name, id: event.data.id, data: event.data.data, delaySeconds: event.data.delaySeconds });
   return Response.json({ id });
 }
