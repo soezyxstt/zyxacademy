@@ -69,7 +69,7 @@ Migration `0053_assessment_english.sql` adds nullable question and explanation o
 | `percobaan_asesmen`, `jawaban_murid`, `bukti_ide_jawaban` | Canonical student assessment attempts, answers, and per-Idea mastery evidence. |
 | `bukti_pembelajaran`, `pemahaman_ide`, `perubahan_pemahaman`, `rekomendasi_flashcard` | Learning evidence events, per-Idea mastery state, mastery deltas, and flashcard recommendations. |
 | `kemajuan_flashcard_murid`, `review_flashcard` | SM-2 spaced-repetition flashcard progress and review logs. |
-| `quiz_templates`, `student_quiz_attempts`, `quiz_ai_insights`, `student_quiz_analytics` | Compatibility quiz projections, attempt records, and analytics. |
+| `quiz_templates`, `student_quiz_attempts`, `quiz_ai_insights`, `student_quiz_analytics`, `quiz_submission_outbox` | Compatibility quiz projections, attempt records, analytics, and durable quiz submission dispatch rows. |
 | `ai_question_bank`, `distractor_provenance`, `question_option_stats`, `questions`, `submissions` | Legacy/compatibility question bank, distractor provenance, and submission tables. |
 | `live_quiz_sessions`, `live_quiz_results` | Real-time classroom quiz sessions and durable student answers (`FEATURE_LIVE`). |
 | `coding_problems`, `coding_drafts`, `coding_attempts` | Interactive Python coding problems, guarded drafts, and graded submissions. |

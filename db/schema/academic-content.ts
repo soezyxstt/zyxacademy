@@ -1,5 +1,5 @@
 import { relations, sql } from "drizzle-orm";
-import { pgTable, text, bigint, boolean, timestamp, jsonb, doublePrecision, check, index, unique, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, text, bigint, boolean, timestamp, jsonb, doublePrecision, integer, check, index, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import { driveItem, migrationRuns, pengguna, user } from "./core-auth";
 import { courses, enrollments, exams, tutorCourses } from "./courses-schedules";
 import type { QuestionEnglish } from "@/lib/asesmen/english";
@@ -439,6 +439,45 @@ export const studentQuizAnalytics = pgTable(
     index("idx_sqa_student").on(table.studentId),
     index("idx_sqa_template").on(table.templateId),
   ]
+);
+
+// I. quiz_submission_outbox ; durable post-commit dispatch rows for quiz submit side effects
+export const quizSubmissionOutbox = pgTable(
+  "quiz_submission_outbox",
+  {
+    id: text("id").primaryKey(),
+    attemptId: text("attempt_id")
+      .notNull()
+      .references(() => studentQuizAttempts.id, { onDelete: "cascade" }),
+    eventName: text("event_name")
+      .$type<"quiz/feedback.requested" | "quiz/analytics.requested" | "mastery/recompute.requested">()
+      .notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    status: text("status")
+      .$type<"pending" | "claimed" | "dispatched">()
+      .default("pending")
+      .notNull(),
+    attempts: integer("attempts").default(0).notNull(),
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+    dispatchedAt: timestamp("dispatched_at", { withTimezone: true }),
+  },
+  (table) => [
+    unique("quiz_submission_outbox_attempt_event_unique").on(table.attemptId, table.eventName),
+    index("quiz_submission_outbox_pending_idx").on(table.status, table.createdAt, table.id),
+    check(
+      "quiz_submission_outbox_status_check",
+      sql`${table.status} in ('pending', 'claimed', 'dispatched') and ${table.attempts} >= 0`,
+    ),
+    check(
+      "quiz_submission_outbox_event_check",
+      sql`${table.eventName} in ('quiz/feedback.requested', 'quiz/analytics.requested', 'mastery/recompute.requested')`,
+    ),
+  ],
 );
 
 

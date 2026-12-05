@@ -9,7 +9,7 @@ export function isCronJobName(name: string | undefined, environment: QueueEnviro
 const recoveryJobs = [
   "admin-operations-outbox", "discussion-notifications", "discussion-ai-cron",
   "gamification-outbox-cron", "discussion-image-sweep", "vector-sync-cron-worker",
-  "pka-native-delivery",
+  "pka-native-delivery", "quiz-submission-outbox-cron",
 ];
 
 const scheduledJobs = [
