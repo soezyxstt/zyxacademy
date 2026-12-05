@@ -120,8 +120,13 @@ async function collectTypeScriptFiles(directory: string): Promise<string[]> {
 }
 
 let checkedCalls = 0;
+// Optional positional args scope the source audit to those files (CI uses
+// this for code-only diffs). Catalog validation above always runs in full.
+const scopedFiles = process.argv.slice(2);
+const scopedAbsolute = new Set(scopedFiles.map((path) => resolve(process.cwd(), path)));
 for (const root of sourceFiles) {
   for (const path of await collectTypeScriptFiles(resolve(process.cwd(), root))) {
+    if (scopedAbsolute.size && !scopedAbsolute.has(path)) continue;
     const source = ts.createSourceFile(path, await readFile(path, "utf8"), ts.ScriptTarget.Latest, true, path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
     const translators = new Map<string, string>();
     const clientHookNames = new Set<string>();
@@ -229,4 +234,4 @@ if (errors.length) {
   console.log(`Checked ${namespaces.length} bilingual message namespaces and ${checkedCalls} static translation calls.`);
 }
 
-await checkCopySources(process.cwd(), []);
+await checkCopySources(process.cwd(), [], scopedFiles.length ? scopedFiles : undefined);

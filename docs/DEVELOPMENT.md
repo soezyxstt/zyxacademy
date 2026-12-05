@@ -4,7 +4,7 @@ This guide covers local setup, core commands, CI scope, environment variables, f
 
 ## Prerequisites and Quick Start
 
-- **Runtime**: Bun `1.3.14` (pinned in `package.json`), Node.js 22+
+- **Runtime**: Bun `1.4.5` (pinned via `packageManager` in `package.json`; CI installs the same version), Node.js 24
 - **Database**: PostgreSQL (`DATABASE_URL`); isolated contract tests use PGlite automatically
 - **Optional native wrappers**: Android Studio / Xcode for `apps/mobile`, Rust + Tauri v2 prerequisites for `apps/desktop`
 
@@ -28,9 +28,9 @@ bun run build:authoring-skills
 | `bun run dev` | Start Next.js 16.3 dev server (Turbopack) |
 | `bun run build` | Build authoring skills, prepare V4 verification fingerprint, and run `next build` |
 | `bun run start` | Start production server |
-| `bun run lint` | Run ESLint |
+| `bun run lint` | Run oxlint |
 | `bun run typegen` | Generate Next.js route types without building |
-| `bun run typecheck` | Incremental application TypeScript check (`.cache/typecheck/app.tsbuildinfo`) |
+| `bun run typecheck` | Full application TypeScript check via `bun check` (`tsconfig.json`; tests, scripts, workers, and apps excluded) |
 | `bun run typecheck:tests` | TypeScript check for the full test project (`tsconfig.test.json`) |
 | `bun run typecheck:structured-articles` | Typecheck structured Article contracts and compiler core |
 | `bun run test` | Run Bun unit and contract tests |
@@ -44,6 +44,10 @@ bun run build:authoring-skills
 | `bun run db:migrate` | Apply PostgreSQL migrations via `db/postgres-migrate.ts` |
 | `bun run db:seed` | Seed local database with development fixtures |
 | `bun run ci:plan -- --base <sha> --head HEAD` | Preview dependency-scoped CI plan locally |
+| `bun run check:affected` | Run only the static checks and tests affected by the current diff (same planner as CI, uncommitted changes included) |
+| `bun run check:affected:static` | Affected static checks only |
+| `bun run check:affected:tests` | Affected tests only |
+| `bun run docs:check` | Verify every Markdown file under `docs/` and `plans/` is linked from `docs/README.md` |
 
 ## CI Scope and Incremental Checks
 
@@ -51,11 +55,11 @@ bun run build:authoring-skills
 
 | Changed Input | Selected CI Work |
 | --- | --- |
-| Frontend / API / `lib/` code | Application typecheck, ESLint on changed files, affected Bun tests and test compilation; web release on `main` push |
+| Frontend / API / `lib/` code | Application typecheck, oxlint on changed files, affected Bun tests and test compilation; web release on `main` push |
 | Background worker modules (`workers/neon-background`, `jobs/`) | Worker dependency audit, typecheck, and asset checks; worker release on `main` push |
 | V4 renderer or fingerprinted CSS | V4 binding/verification contracts; coordinated web and worker release on `main` push |
 | Schedule or Authoring domains | Dedicated schedule or authoring contract suites and locked skills checks |
-| Documentation (`docs/`) | Web release on `main` push (for Admin Ops Knowledge); skips compiler checks when only prose changed |
+| Documentation (`docs/`, `plans/`) | Documentation index coverage check in the impact job (no package installation); web release on `main` push (for Admin Ops Knowledge); skips compiler checks when only prose changed |
 | Lockfiles or CI planner | Full check suite conservatively |
 
 Staging pushes run CI validation only and never auto-deploy web or workers. Use manual `workflow_dispatch` on branch `staging` for `deploy-cloud-run-staging.yml`, `deploy-web.yml`, or `deploy-neon-worker.yml`.
@@ -65,6 +69,19 @@ Test the CI planner locally:
 ```bash
 python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
 ```
+
+### Fast local loop
+
+`bun run test` runs every Bun test file. For a change in progress, run only the checks CI would select for the diff:
+
+```bash
+bun run check:affected                    # affected static checks + affected tests
+bun run check:affected:static             # affected static checks only
+bun run check:affected:tests              # affected tests only
+bun run check:affected -- --base <sha>    # override the diff base (default: merge base with origin/main)
+```
+
+The wrapper reuses `scripts/ci/plan.py` and `scripts/ci/check.py` against the working tree, including uncommitted changes, and writes the plan to `artifacts/ci/plan.json`. A docs-only diff selects no compiler checks. Run `bun run docs:check` to verify documentation index coverage locally; CI runs the same check in the impact job.
 
 ## Environment Variables
 
@@ -119,17 +136,13 @@ The model registry in `/admin/ops/models` reads provider model lists through Clo
 
 ## Feature Flags
 
-Only 7 optional feature flags are retained in `lib/feature-flags.ts`. All other foundational capabilities (Zyra tutoring, AI Ops dashboard, gamification, discussions, V4 articles, embedded visuals, bilingual UI) are always-on.
+The approved optional capability catalog in `lib/feature-flags.ts` contains 1 flag: `FEATURE_LIVE`. All other foundational capabilities (Zyra tutoring, AI Ops dashboard, gamification, discussions, V4 articles, embedded visuals, bilingual UI) are always-on.
 
 | Flag Key | Category | Description |
 | --- | --- | --- |
-| `FEATURE_REFLECTION_EMAIL` | Academic & Student | Weekly reflection reminder and summary emails |
 | `FEATURE_LIVE` | Quiz & Live | Real-time Live Classroom interactive quizzes (`workers/realtime`) |
-| `FEATURE_DIKTAT_AI` | AI & Architecture | AI-assisted audit suggestions during Diktat review |
-| `FEATURE_ZYRA_IMAGE_INPUT_V1` | AI & Architecture | Private learner image input for multimodal Zyra tutoring (mirror with `NEXT_PUBLIC_FEATURE_ZYRA_IMAGE_INPUT_V1`) |
-| `FEATURE_ZYRA_SEMANTIC_CACHE_V1` | AI & Architecture | Profile-free semantic cache with scope validation |
-| `FEATURE_DRIVE_EDITOR_SYNC` | Platform | Auto-grant Drive editor access to active admins on exported spreadsheets/folders |
-| `FEATURE_STRUCTURED_ARTICLE_READER_V1` | Platform | Transitional V3 subtopic Article authoring/review gate |
+
+One additional `FEATURE_*` env var gates behavior directly in its owning module and is not part of the admin catalog: `FEATURE_ZYRA_IMAGE_INPUT_V1` (private learner image input for multimodal Zyra tutoring, read in `lib/zyra/images/contracts.ts`). Other `FEATURE_*` names in alerts and runbooks are rollback labels, not live gates, unless their owning module reads them.
 
 Do not add or remove a `FEATURE_*` flag without documenting its key, rationale, default, scope, rollback path, owner, and removal condition.
 

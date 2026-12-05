@@ -60,8 +60,8 @@ export function routeCandidate(path: string) {
   return { path, kind, area: area(path), url: "/" + segments.filter(segment => !/^\([^)]+\)$|^@/.test(segment)).join("/") };
 }
 
-async function scan(root: string, ref?: string) {
-  const allPaths = gitFiles(root, ref);
+async function scan(root: string, ref?: string, onlyPaths?: string[]) {
+  const allPaths = onlyPaths ?? gitFiles(root, ref);
   const paths = allPaths.filter(isCopySource);
   const refContents = ref ? blobsAtRef(root, ref, paths) : undefined;
   const findings: CopyFinding[] = [];
@@ -112,12 +112,12 @@ async function scan(root: string, ref?: string) {
   };
 }
 
-export async function checkCopySources(root: string, args: string[]) {
+export async function checkCopySources(root: string, args: string[], onlyPaths?: string[]) {
   const [mode, ref, ...extra] = args;
   if (extra.length || ref?.startsWith("--") || mode && !["--report", "--json", "--baseline-candidate"].includes(mode)) {
     throw new Error("Usage: bun scripts/check-i18n-coverage.ts [--report|--json|--baseline-candidate] [git-ref]");
   }
-  const result = await scan(root, ref);
+  const result = await scan(root, ref, onlyPaths);
   if (mode === "--baseline-candidate") {
     console.log(JSON.stringify(countCopy(result.findings), null, 2));
     return;

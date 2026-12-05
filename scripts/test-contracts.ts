@@ -86,7 +86,7 @@ for (let start = 0; start < batchableFiles.length; start += batchSize) {
   });
 }
 const requestedConcurrency = Number(process.env.TEST_CONTRACTS_CONCURRENCY ?? 0);
-const defaultConcurrency = Math.min(4, Math.max(2, availableParallelism()));
+const defaultConcurrency = Math.min(8, Math.max(2, availableParallelism()));
 const concurrency = Math.max(1, Math.min(workItems.length, Number.isFinite(requestedConcurrency) && requestedConcurrency > 0 ? requestedConcurrency : defaultConcurrency));
 let cursor = 0;
 let completedFiles = 0;
