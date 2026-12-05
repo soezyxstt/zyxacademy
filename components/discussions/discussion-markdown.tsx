@@ -1,4 +1,5 @@
 import { memo, type ReactNode } from "react";
+import "katex/dist/katex.min.css";
 import { renderKatexToString } from "@/lib/math/katex-render";
 import { DISCUSSION_HEADING_LINE, DISCUSSION_INLINE_PATTERN, safeDiscussionLink } from "@/packages/student-community/discussion-markdown";
 

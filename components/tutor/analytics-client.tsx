@@ -26,8 +26,13 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { DistributionBar } from "@/components/tutor/distribution-bar";
 import { ConceptRanking } from "@/components/tutor/concept-ranking";
 import { WatchlistTable } from "@/components/tutor/watchlist-table";
-import { ConceptDrilldown } from "@/components/tutor/concept-drilldown";
+import dynamic from "next/dynamic";
 import type { SnapshotPayload, WeakConcept } from "@/lib/cohort-analytics";
+
+const ConceptDrilldown = dynamic(
+  () => import("@/components/tutor/concept-drilldown").then((module) => module.ConceptDrilldown),
+  { ssr: false, loading: () => null }
+);
 
 function relativeTime(date: Date, locale: string, justNow: string): string {
   const hours = Math.floor((Date.now() - date.getTime()) / (1000 * 60 * 60));
@@ -54,6 +59,7 @@ export function AnalyticsClient({ courseId, analytics, updatedAt }: Props) {
   const { locale } = useAppLocale();
   const [isPending, startTransition] = useTransition();
   const [drillConcept, setDrillConcept] = useState<WeakConcept | null>(null);
+  const [drillMounted, setDrillMounted] = useState(false);
   const conceptLabelPrefix = useId();
   const drillTrigger = useRef<HTMLButtonElement | null>(null);
   const refreshLabel = t("refresh");
@@ -169,6 +175,7 @@ export function AnalyticsClient({ courseId, analytics, updatedAt }: Props) {
                           aria-labelledby={`${labelId}-action ${labelId}`}
                           onClick={(event) => {
                             drillTrigger.current = event.currentTarget;
+                            setDrillMounted(true);
                             setDrillConcept(concept);
                           }}
                         >
@@ -254,18 +261,20 @@ export function AnalyticsClient({ courseId, analytics, updatedAt }: Props) {
         </div>
       </Reveal>
 
-      <ConceptDrilldown
-        open={drillConcept !== null}
-        onClose={() => setDrillConcept(null)}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          drillTrigger.current?.focus();
-        }}
-        concept={drillConcept}
-        trends={drillTrends}
-        mostMissed={drillMissed}
-        courseId={courseId}
-      />
+      {drillMounted && (
+        <ConceptDrilldown
+          open={drillConcept !== null}
+          onClose={() => setDrillConcept(null)}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            drillTrigger.current?.focus();
+          }}
+          concept={drillConcept}
+          trends={drillTrends}
+          mostMissed={drillMissed}
+          courseId={courseId}
+        />
+      )}
     </div>
   );
 }
