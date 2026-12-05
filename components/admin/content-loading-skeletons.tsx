@@ -171,7 +171,7 @@ export function LeaderboardRowsSkeleton({
   );
 }
 
-export function ZyraUsageSkeleton() {
+export function ZyraUsageSkeleton({ variant = "default" }: { variant?: "default" | "responsiveChart" }) {
   return (
     <AdminLoadingStatus
       kind="zyraUsage"
@@ -179,7 +179,7 @@ export function ZyraUsageSkeleton() {
     >
       <div className="space-y-4">
         <Skeleton className="h-4 w-48" />
-        <Skeleton className="h-72 w-full" />
+        <Skeleton className={variant === "responsiveChart" ? "h-56 w-full md:h-72" : "h-72 w-full"} />
       </div>
       <div className="space-y-4">
         <Skeleton className="h-5 w-40" />

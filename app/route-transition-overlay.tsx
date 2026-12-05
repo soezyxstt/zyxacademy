@@ -7,6 +7,7 @@ export function RouteTransitionOverlay() {
     <motion.div
       key="route-loader-layer"
       className="fixed inset-0 z-99999 flex items-center justify-center pointer-events-none"
+      aria-hidden={true}
       initial={{ display: "flex" }}
       animate={{ transitionEnd: { display: "none" } }}
       transition={{ delay: 1.8 }} // Keeps layer alive until the logo fully finishes
@@ -33,6 +34,8 @@ export function RouteTransitionOverlay() {
             fill="none"
             className="w-full h-full"
             style={{ overflow: "visible" }}
+            aria-hidden={true}
+            focusable={false}
           >
             {/* Path 1 (Z) */}
             <motion.path

@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { useAppLocale, useTranslations } from "@/lib/i18n/client";
 
 function ZyraUsageChartsLoading() {
-  return <ZyraUsageSkeleton />;
+  return <ZyraUsageSkeleton variant="responsiveChart" />;
 }
 
 const ZyraUsageCharts = dynamic(
