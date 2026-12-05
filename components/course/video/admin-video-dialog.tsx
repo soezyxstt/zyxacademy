@@ -562,7 +562,7 @@ export function AdminVideoDialog({
                 <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 rounded-xl border border-border/70 bg-muted/20 p-2.5">
                   <div className="relative aspect-video w-full sm:w-40 shrink-0 overflow-hidden rounded-lg bg-black/10 border border-border/50">
                     {thumbnailPreviewUrl ? (
-                      <Image unoptimized loading="eager" width={160} height={90}
+                      <Image unoptimized loading="lazy" width={160} height={90}
                         src={thumbnailPreviewUrl}
                         alt={t("youtubePreview")}
                         className="h-full w-full object-cover"
@@ -696,7 +696,7 @@ export function AdminVideoDialog({
                               : "border-border/60 hover:border-border"
                           )}
                         >
-                          <Image unoptimized loading="eager" width={160} height={90}
+                          <Image unoptimized loading="lazy" width={160} height={90}
                             src={cand.dataUrl}
                             alt={t("numberedFrame", { number: idx + 1 })}
                             className="h-full w-full object-cover"
@@ -739,7 +739,7 @@ export function AdminVideoDialog({
 
                       {scrubPreviewUrl && (
                         <div className="flex items-center gap-3 pt-1">
-                          <Image unoptimized loading="eager" width={80} height={48}
+                          <Image unoptimized loading="lazy" width={80} height={48}
                             src={scrubPreviewUrl}
                             alt={t("framePreview")}
                             className="h-12 w-20 rounded border border-border/60 object-cover"
@@ -895,7 +895,7 @@ export function AdminVideoDialog({
 
                 {thumbnailPreviewUrl && (
                   <div className="flex items-center gap-3 rounded-lg border border-border/60 p-2 bg-muted/10">
-                    <Image unoptimized loading="eager" width={96} height={56}
+                    <Image unoptimized loading="lazy" width={96} height={56}
                       src={thumbnailPreviewUrl}
                       alt={t("thumbnail")}
                       className="h-14 w-24 rounded border border-border/70 object-cover"
