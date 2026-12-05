@@ -27,7 +27,7 @@ DB index validation (schema-derived only).
 | 003 | Revoke existing sessions when an account is suspended | P1 | M | — | DONE |
 | 004 | Harden enrollment-token redemption (race, entropy, hash, throttle) | P1 | M | — | DONE (Step 4 throttle BLOCKED: no reusable limiter exists; migration 0060 generated only, not applied) |
 | 005 | Prune low-value tests phase 1 (archives, grep contracts, screenshots, expo demote) | P2 | M | — | DONE |
-| 006 | Discussions read path: provision off reads, version once | P2 | M | — | TODO |
+| 006 | Discussions read path: provision off reads, version once | P2 | M | — | DONE |
 | 007 | Defer non-critical client JS (motion, demos, charts, Firebase, KaTeX CSS) | P2 | M | — | TODO |
 | 008 | Remove dead deps, declare fflate (embla, react-icons, pngjs) | P3 | S | — | DONE (revised: pngjs stays prod dep; brand icons inline SVG) |
 | 009 | Bound multipart uploads (SEC-04, forms + Zyra) | P1 | M | — | DONE |
