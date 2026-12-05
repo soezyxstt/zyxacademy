@@ -6,16 +6,25 @@ import { Activity, CheckCircle2, Clock, Cpu, Globe, RefreshCw } from "lucide-rea
 import { aiModelBreakdown, formatAiLatency } from "@/lib/ai/model-breakdown";
 import { modelDisplayName } from "@/lib/ai/provider/recent-models";
 import { AdminIconAction } from "@/components/admin/icon-action";
-import { AiAnalyticsSkeleton } from "@/components/admin/content-loading-skeletons";
+import { AiAnalyticsSkeleton, ZyraUsageSkeleton } from "@/components/admin/content-loading-skeletons";
 import { adminAnalyticsQuery, type AiRequestLog } from "@/lib/admin/ops-query";
 import { useQueryAccountId } from "@/hooks/use-query-account";
-import { ZyraUsageCharts } from "@/components/admin/zyra-usage-charts";
+import dynamic from "next/dynamic";
 import { AdminEmptyState, AdminErrorState } from "@/components/admin/state-panels";
 import { AdminSectionTitle } from "@/components/admin/section-title";
 import { AdminStatStrip, AdminStatStripItem } from "@/components/admin/stat-card";
 import { AdminTable, AdminTableHead } from "@/components/admin/table";
 import { Button } from "@/components/ui/button";
 import { useAppLocale, useTranslations } from "@/lib/i18n/client";
+
+function ZyraUsageChartsLoading() {
+  return <ZyraUsageSkeleton />;
+}
+
+const ZyraUsageCharts = dynamic(
+  () => import("@/components/admin/zyra-usage-charts").then((module) => module.ZyraUsageCharts),
+  { ssr: false, loading: ZyraUsageChartsLoading }
+);
 
 const LOGS_PER_PAGE = 15;
 
