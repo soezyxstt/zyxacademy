@@ -98,4 +98,5 @@ __pycache__/
 # Native run archives are historical evidence, not committed baselines.
 tests/visual/native-parallel/operations/*-run-*/
 tests/visual/native-parallel/operations/ios-smoke-*/
+tests/visual/native-parallel/academic/device/*/
 tests/visual/native-parallel/**/*.tar.xz

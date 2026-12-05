@@ -13,7 +13,7 @@ test.beforeAll(async () => {
   const stubs: Record<string, string> = {
     "@/lib/i18n/client": 'export {useTranslations} from "next-intl";',
     "@/components/ui/toast": "export const toast=Object.assign(()=>{},{error:()=>{}});",
-    "@/lib/native/notifications": "export",
+    "@/lib/native/notifications": "export const sendDesktopNativeNotification=async()=>{};",
   };
   const result = await build({
     stdin: {

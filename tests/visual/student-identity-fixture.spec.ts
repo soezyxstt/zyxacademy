@@ -19,7 +19,6 @@ for (const view of ['leaderboard', 'group', 'search']) {
    await page.goto(url.href);
    expect(page.url()).toBe(url.href);
    if (view === 'group') await expect(page.getByText('Anggota privat')).toBeVisible();
-   if (state === 'ready')
    await page.getByRole('button', { name: /Alya Putri/ }).click();
    const dialog = page.getByRole('dialog', { name: 'Profil siswa' });
    await expect(dialog).toBeVisible();
