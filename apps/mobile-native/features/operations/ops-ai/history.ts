@@ -66,7 +66,7 @@ export function readOpsAiHistory(raw: string | null, blank: OpsAiChat): OpsAiHis
 
 export function redactOpsAiTokens(value: string) {
   // Streams and generated titles can end before the final token suffix arrives.
-  return value.replace(/Zyx-[0-9a-f]{8}(?:-\d*)?(?:-\d*)?|Zyx-[0-9a-f]{1,7}(?=$|\s)/gi, "[token]");
+  return value.replace(/Zyx-(?:[0-9a-f]{32}|[0-9a-f]{8})(?:-\d*)?(?:-\d*)?|Zyx-[0-9a-f]{1,31}(?=$|\s)/gi, "[token]");
 }
 
 export function serializeOpsAiHistory(history: OpsAiHistory): string {

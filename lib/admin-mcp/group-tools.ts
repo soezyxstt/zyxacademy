@@ -8,7 +8,7 @@ import { dualWriteEnrollment } from "@/lib/migrasi/repository-kompatibilitas";
 import { GroupQuotaError, groupQuotaInputShape, resolveGroupQuota } from "@/lib/groups/quota-policy";
 import { normalizeGroupName, validateGroupName } from "@/lib/groups/group-name-policy";
 import { normalizeDate } from "@/lib/date-utils";
-import { expireEnrollmentToken, generateEnrollmentTokenCode } from "@/lib/groups/enrollment-token-lifecycle";
+import { expireEnrollmentToken, generateEnrollmentTokenCode, hashEnrollmentTokenCode } from "@/lib/groups/enrollment-token-lifecycle";
 import { insertStudyGroupMember, lockStudyGroupMembership, removeStudyGroupMember } from "@/lib/groups/study-group-members";
 import { replaceStudyGroupCourses } from "@/lib/groups/study-group-records";
 import { adminToolkit, adminId, adminRevision } from "./toolkit";
@@ -25,7 +25,7 @@ function packageValues(input: z.infer<typeof groupDefinition>, preservedQuota?: 
     throw error;
   }
 }
-export function redactActivationToken(text: string) { return text.replace(/Zyx-[A-Za-z0-9]{8}-\d+-\d+/g, "Token aktivasi"); }
+export function redactActivationToken(text: string) { return text.replace(/Zyx-(?:[A-Za-z0-9]{32}|[A-Za-z0-9]{8})-\d+-\d+/g, "Token aktivasi"); }
 export async function inspectGroup(id: string, source: Source = db) {
   const [group] = await source.select().from(groups).where(eq(groups.id, id)).limit(1); if (!group) throw new AdminMcpError("NOT_FOUND");
   const assigned = await source.select({ courseId: groupCourses.courseId }).from(groupCourses).where(eq(groupCourses.groupId, id)).orderBy(asc(groupCourses.courseId));
@@ -116,7 +116,7 @@ export function registerGroupTools(server: McpServer, principal: McpPrincipal) {
     const groupId = crypto.randomUUID(), id = crypto.randomUUID(); const now = new Date();
     const token = generateEnrollmentTokenCode(input.capacity, input.courseIds.length);
     await tx.insert(groups).values({ ...values, id: groupId, usedQuotaSessions: 0, status: "active", createdAt: now, updatedAt: now });
-    const [row] = await tx.insert(enrollmentTokens).values({ id, token, groupId, capacity: input.capacity, expiresAt: values.endDate, createdAt: now }).returning();
+    const [row] = await tx.insert(enrollmentTokens).values({ id, token, tokenHash: hashEnrollmentTokenCode(token), groupId, capacity: input.capacity, expiresAt: values.endDate, createdAt: now }).returning();
     for (const courseId of input.courseIds) { await tx.insert(enrollmentTokenCourses).values({ tokenId: id, courseId }); await tx.insert(groupCourses).values({ id: crypto.randomUUID(), groupId, courseId, createdAt: now }); }
     return { ...tokenView(row), packageType: values.packageType, totalQuotaSessions: values.totalQuotaSessions, weeklyQuotaSessions: values.weeklyQuotaSessions };
   }, async input => {

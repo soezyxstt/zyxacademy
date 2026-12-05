@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterAll, beforeAll, expect, mock, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
@@ -128,7 +129,10 @@ for (const total of [0, 5, 10, 37]) {
     expect(executed.success).toBe(true);
     const { group, token } = await readTokenGroup(String(executed.result!.groupId));
     expect(executed.result!.token).toBe(token.token);
-    expect(executed.result!.token).toMatch(/^Zyx-[A-Z0-9]{8}-80-1$/);
+    expect(executed.result!.token).toMatch(/^Zyx-[A-Z0-9]{8,32}-80-1$/);
+    expect((token as { tokenHash?: string }).tokenHash).toBe(createHash("sha256").update(String(executed.result!.token)).digest("hex"));
+    expect(group.name).not.toContain(String(executed.result!.token));
+    expect(group.notes ?? "").not.toContain(String(executed.result!.token));
     expect(group.totalQuotaSessions).toBe(total);
     expect(group.weeklyQuotaSessions).toBe(total);
     expect(token.capacity).toBe(80);
