@@ -16,6 +16,8 @@ const scopes = [
  { canonicalCourseId: "canonical-conflict", legacyCourseId: "legacy-conflict", courseTitle: "Conflict", hasFullContentAccess: true },
 ];
 let updates = 0;
+const inserted: Array<Record<string, unknown>> = [];
+const resolveCalls: string[][] = [];
 class Query {
  table = "";
  condition: unknown;
@@ -28,12 +30,14 @@ class Query {
  limit() { return this; }
  then(resolve: (rows: unknown[]) => unknown, reject?: (error: unknown) => unknown) {
   let rows: unknown[] = [];
-  if (this.table === "mata_kuliah") rows = scopes.map(scope => ({ id: scope.canonicalCourseId }));
+  if (this.table === "mata_kuliah") rows = scopes.map(scope => ({ id: scope.canonicalCourseId, legacyCourseId: scope.legacyCourseId }));
   else if (this.table === "courses") rows = scopes.map(scope => ({ id: scope.legacyCourseId }));
   else if (this.table === "discussion_channels") {
    if (this.selection && "channel" in this.selection) {
     const ids = dialect.sqlToQuery(this.condition as never).params;
     rows = channels.filter(channel => ids.includes(channel.id)).map(channel => ({ channel, muted: false }));
+   } else if (this.selection && "kind" in this.selection) {
+    rows = channels;
    } else if (this.selection && "id" in this.selection) {
     const ids = dialect.sqlToQuery(this.condition as never).params.flat();
     rows = channels.filter(channel => ids.includes(channel.id)).map(channel => ({ id: channel.id }));
@@ -47,7 +51,12 @@ class Query {
 mock.module("server-only", () => ({}));
 mock.module("@/db", () => ({ db: {
  select: (selection?: unknown) => new Query(selection as Record<string, unknown> | undefined),
- insert: () => { throw new Error("unexpected provisioning"); },
+ insert: () => ({ values: (values: Array<Record<string, unknown>> | Record<string, unknown>) => {
+  const batch = Array.isArray(values) ? values : [values];
+  inserted.push(...batch);
+  for (const row of batch) channels.push({ requesterId: null, countRevision: 0, ...row } as typeof channels[number]);
+  return { onConflictDoNothing: async () => {} };
+ } }),
  update: () => ({ set: (values: { courseId: string; legacyCourseId: string }) => ({ where: async (condition: never) => {
   const params = dialect.sqlToQuery(condition).params;
   const channel = channels.find(row => params.includes(row.id));
@@ -63,10 +72,13 @@ mock.module("@/lib/discussions/access", () => ({
  requireDiscussionChannelAccess: async () => ({}), requireDiscussionCourse: async () => ({}),
  requireDiscussionMessageAccess: async () => ({}), requireDiscussionThreadAccess: async () => ({}),
  getDiscussionActor: async (id: string) => ({ id, role: "student" }),
- resolveDiscussionCourses: async (_actor: unknown, ids: string[]) => new Map(ids.flatMap(id => {
-  const scope = scopes.find(row => row.canonicalCourseId === id || row.legacyCourseId === id);
-  return scope ? [[id, scope]] : [];
- })),
+ resolveDiscussionCourses: async (_actor: unknown, ids: string[]) => {
+  resolveCalls.push([...ids]);
+  return new Map(ids.flatMap(id => {
+   const scope = scopes.find(row => row.canonicalCourseId === id || row.legacyCourseId === id);
+   return scope ? [[id, scope]] : [];
+  }));
+ },
  getAccessibleDiscussionChannels: async () => channels.filter(channel => channel.kind !== "course" || scopes.some(scope =>
   scope.canonicalCourseId === channel.courseId && scope.legacyCourseId === channel.legacyCourseId)),
 }));
@@ -81,4 +93,30 @@ test("initial catalog repairs an unambiguous canonical channel once without merg
  expect(first.some(channel => channel.id.startsWith("conflict-"))).toBe(false);
  await listChannels("viewer");
  expect(updates).toBe(1);
+ expect(inserted).toEqual([]);
+});
+
+test("provisioned catalog reads skip entitlement resolution and writes", async () => {
+ channels.find(channel => channel.id === "conflict-a")!.legacyCourseId = "legacy-conflict";
+ channels.find(channel => channel.id === "conflict-b")!.courseId = "canonical-conflict";
+ resolveCalls.length = 0;
+ const listed = await listChannels("viewer");
+ expect(listed.some(channel => channel.id === "growth")).toBe(true);
+ expect(resolveCalls).toEqual([]);
+ expect(updates).toBe(1);
+ expect(inserted).toEqual([]);
+});
+
+test("newly entitled course channels are provisioned on the next catalog read", async () => {
+ scopes.push({ canonicalCourseId: "canonical-new", legacyCourseId: "legacy-new", courseTitle: "New course", hasFullContentAccess: true });
+ resolveCalls.length = 0;
+ const listed = await listChannels("viewer");
+ expect(resolveCalls).toHaveLength(1);
+ expect(resolveCalls[0]).toEqual(expect.arrayContaining(["canonical", "legacy", "canonical-conflict", "legacy-conflict", "canonical-new", "legacy-new"]));
+ expect(inserted).toHaveLength(1);
+ expect(inserted[0]).toMatchObject({ kind: "course", courseId: "canonical-new", legacyCourseId: "legacy-new", title: "New course" });
+ expect(listed.map(channel => channel.id)).toContain(inserted[0].id);
+ await listChannels("viewer");
+ expect(resolveCalls).toHaveLength(1);
+ expect(inserted).toHaveLength(1);
 });

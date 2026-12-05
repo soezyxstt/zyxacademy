@@ -27,7 +27,7 @@ const channels = [
 const threads = Array.from({ length: 10000 }, (_, id) => ({ id: `thread-${id}`, channelId: "global", status: "open", messages: [{ seq: 1, deleted: false }] }));
 threads.push({ id: "course-thread", channelId: "course", status: "open", messages: [{ seq: 1, deleted: false }] });
 const state = { allowed: new Set(channels.map(channel => channel.id)), role: "student", reads: new Map([["thread-0", 1]]),
- readVersions: new Map(), aggregates: 0, aggregateVisits: 0, statements: [], failAggregate: false, revokeDuringAggregate: false, addDuringAggregate: null, accessCalls: 0, revokeAtAccess: 0 };
+ readVersions: new Map(), aggregates: 0, aggregateVisits: 0, statements: [], failAggregate: false, revokeDuringAggregate: false, addDuringAggregate: null, bumpReadDuringAggregate: false, accessCalls: 0, revokeAtAccess: 0 };
 const currentActor = id => {
  if (!state.role) throw new Error("DISCUSSION_UNAVAILABLE");
  return { id, role: state.role };
@@ -54,6 +54,7 @@ const db = drizzle(async (query, params) => {
   });
   if (state.revokeDuringAggregate) { state.revokeDuringAggregate = false; state.allowed.delete("course"); }
   if (state.addDuringAggregate) { threads.push(state.addDuringAggregate); channels.find(c => c.id === state.addDuringAggregate.channelId).countRevision++; state.addDuringAggregate = null; }
+  if (state.bumpReadDuringAggregate) { state.bumpReadDuringAggregate = false; state.readVersions.set("global", (state.readVersions.get("global") ?? 0n) + 1n); }
   return { rows };
  }
  throw new Error(`Unexpected query: ${query}`);
@@ -178,6 +179,15 @@ test("authorized count cache avoids repeat aggregate and invalidates on writes, 
  const beforeRace = state.aggregates;
  assert.deepEqual((await counts()).scopes.academic, { unreadThreads: 2, activeThreads: 2 });
  assert.equal(state.aggregates, beforeRace + 2, "a newly thread-bearing channel during aggregation must trigger a retry");
+});
+
+test("read revision bump during aggregation triggers a retry", async () => {
+ channels[0].countRevision++;
+ const beforeReadBump = state.aggregates;
+ state.bumpReadDuringAggregate = true;
+ await getDiscussionCounts("viewer");
+ assert.equal(state.bumpReadDuringAggregate, false);
+ assert.equal(state.aggregates, beforeReadBump + 2, "a read revision change during aggregation must trigger a retry");
 });
 
 test("two-minute polls do not extend the five-minute aggregate lifetime", async () => {
