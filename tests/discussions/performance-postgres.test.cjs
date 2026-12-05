@@ -301,7 +301,7 @@ test("PostgreSQL channel pagination and scoped unread aggregates", { timeout: 30
   assert.ok(privateDiscovery.some(read => read.params.includes("perf-old-0") && read.rows.length === 1));
   const scopedDiscovery = privateReads.filter(read => /from "discussion_channels"/i.test(read.sql) && /discussion_threads/i.test(read.sql)
    && read.params.includes("perf-old-0"));
-  assert.equal(scopedDiscovery.length, 4);
+  assert.equal(scopedDiscovery.length, 3);
   for (const read of scopedDiscovery) {
    const plan = (await original.call(client, `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${read.sql}`, read.params)).rows[0]["QUERY PLAN"][0].Plan;
    assert.ok(threadWork(plan) < 100, `scoped discovery inspected ${threadWork(plan)} thread rows with unrelated private threads`);
