@@ -60,7 +60,7 @@ DB index validation (schema-derived only).
 | 039 | Lazy images, eager thumbnails (FE-06) | P2 | M | — | DONE |
 | 040 | Token plaintext surface follow-ups | P1 | M | 004 | DONE |
 | 041 | MCP suspension revokes sessions | P1 | S | 003 | DONE |
-| 042 | Lease deadline unification (unblocks 029 P1) | P1 | M | 029 | IN PROGRESS |
+| 042 | Lease deadline unification (unblocks 029 P1) | P1 | M | 029 | DONE |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with one-line rationale)
 
