@@ -37,6 +37,7 @@ import {
   type CanonicalUpsertRequest,
   type CanonicalVectorRecord,
 } from "../../lib/vectorize/contracts";
+import { timingSafeEqual } from "node:crypto";
 
 interface Env {
 	VECTORIZE?: VectorizeIndex;
@@ -44,6 +45,15 @@ interface Env {
 	VECTORIZE_SEARCH?: VectorizeIndex;
 	SHARED_SECRET: string;
 	RESTRICTED_SOLUTION_CAPABILITY?: string;
+}
+
+// Fail closed when SHARED_SECRET is missing, and compare in constant time.
+function isAuthorized(auth: string | null, secret: string | undefined): boolean {
+	if (!secret || !auth) return false;
+	const expected = Buffer.from(`Bearer ${secret}`, "utf8");
+	const received = Buffer.from(auth, "utf8");
+	if (expected.length !== received.length) return false;
+	return timingSafeEqual(expected, received);
 }
 
 // Vectorize limits physical IDs to 64 bytes; callers keep the complete canonical identity.
@@ -289,7 +299,7 @@ const worker = {
 	async fetch(request: Request, env: Env): Promise<Response> {
 	// Shared-secret auth
 	const auth = request.headers.get('Authorization');
-	if (!auth || auth !== `Bearer ${env.SHARED_SECRET}`) {
+	if (!isAuthorized(auth, env.SHARED_SECRET)) {
 		return new Response('Unauthorized', { status: 401 });
 	}
 

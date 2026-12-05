@@ -117,6 +117,19 @@ describe("vector-api binding routing", () => {
     });
   });
 
+  it("fails closed when SHARED_SECRET is missing or wrong", async () => {
+    const index = new FakeIndex();
+    const undefinedBearer = new Request("https://vector.test/upsert", {
+      method: "POST",
+      headers: { Authorization: "Bearer undefined", "Content-Type": "application/json" },
+      body: JSON.stringify({ vectors: [{ id: "legacy-1", values: [0.1], namespace: "course" }] }),
+    });
+    expect((await worker.fetch(undefinedBearer, { VECTORIZE: index } as any)).status).toBe(401);
+    expect((await worker.fetch(request("/upsert", { vectors: [] }), { VECTORIZE: index, SHARED_SECRET: "" } as any)).status).toBe(401);
+    expect((await worker.fetch(request("/upsert", { vectors: [] }), { VECTORIZE: index, SHARED_SECRET: "other-secret" } as any)).status).toBe(401);
+    expect(index.upsertCalls).toHaveLength(0);
+  });
+
   it("fails closed when the canonical v2 binding is missing", async () => {
     const legacyIndex = new FakeIndex();
     const response = await worker.fetch(request("/v2/upsert", {
