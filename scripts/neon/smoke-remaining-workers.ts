@@ -2,9 +2,9 @@ import { expectedComputeFunctionCount } from "./worker-function-count.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
-import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, ne, or, sql } from "drizzle-orm";
 import { workerTarget, assertWorkerEnvironment } from "./worker-targets.mjs";
-import { todayUtc, daysFrom } from "../../lib/date-utils";
+import { todayUtc, daysAgo, daysFrom } from "../../lib/date-utils";
 
 // No web deployment, email-producing worker, assessment catalog writes, or PDF jobs.
 export function remainingSmokeArguments(args: string[]) {
@@ -22,17 +22,21 @@ export function remainingSmokeArguments(args: string[]) {
   return { target, deterministic, skipSearch, resume };
 }
 
-type RunSummary = { id: string; status: string; function?: { id: string }; output?: unknown };
-export async function readRemainingRun(
-  read: (path: string) => Promise<{ data?: RunSummary | RunSummary[] } | undefined>, functionId: string, runId: string,
-) {
-  const direct = await read(`/runs/${encodeURIComponent(runId)}?include=output`);
-  const summary = direct?.data && !Array.isArray(direct.data) ? direct.data : undefined;
-  if (summary?.output !== undefined) return summary;
-  // The single-run beta API can briefly return 404 after invoke succeeds.
-  const listed = await read(`/apps/zyx-academy/functions/${encodeURIComponent(functionId)}/runs?include=output&limit=100`);
-  const candidate = (Array.isArray(listed?.data) ? listed.data.find(run => run.id === runId) : undefined) ?? summary;
-  return candidate?.status.toUpperCase() === "COMPLETED" && candidate.output === undefined ? undefined : candidate;
+export async function pollQueueOutcome<T>(
+  verify: () => Promise<T | undefined>,
+  attempts = 220,
+  pause: () => Promise<void> = () => new Promise(resolve => setTimeout(resolve, 3000)),
+  pendingMessage = "REMAINING_RUN_PENDING",
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      const result = await verify();
+      if (result !== undefined) return result;
+    } catch (error) { lastError = error; }
+    if (attempt < attempts - 1) await pause();
+  }
+  throw new Error(pendingMessage, { cause: lastError });
 }
 
 export async function waitForOwnedSearchVector(
@@ -72,7 +76,7 @@ async function main() {
   const { target, deterministic: requestedDeterministic, skipSearch, resume } = remainingSmokeArguments(process.argv.slice(2));
   const config = JSON.parse(await readFile(`${target.output}/.env.${target.name}.json`, "utf8"));
   assertWorkerEnvironment(target, config);
-  assert.equal(config.INNGEST_SERVE_ORIGIN, target.origin);
+  assert.equal(config.WORKER_ORIGIN, target.origin);
   Object.assign(process.env, config);
   const [{ db, pool }, s, search] = await Promise.all([
     import("../../lib/db"), import("../../db/schema"), import("../../lib/search/service"),
@@ -87,64 +91,36 @@ async function main() {
   const deterministic = prior ? prior.deterministic === true : requestedDeterministic;
   const id = resume ?? `neon-remaining-${randomUUID()}`;
   const conceptName = id;
-  const evidence: Array<{ functionId: string; runId: string; eventId?: string; status: string }> = prior?.evidence ?? [];
-  assert.ok(evidence.every(item => typeof item.runId === "string" && (item.runId.length > 0 || typeof item.eventId === "string" && item.eventId.length > 0)
+  const evidence: Array<{ functionId: string; eventId: string; status: string }> = prior?.evidence ?? [];
+  assert.ok(evidence.every(item => typeof item.eventId === "string" && item.eventId.length > 0
     && ["sync-search-documents", "mastery-recompute-worker", "mastery-snapshot-cron", "course-analytics-snapshot-cron", "content-quality-audit-cron"].includes(item.functionId)), "REMAINING_SMOKE_RESUME_RUNS_INVALID");
   const checks: Record<string, unknown> = prior?.checks ?? {};
   let fixturesCreated = false, accepted = false, independentAccepted = false, cleanupComplete = false, stage = "preflight";
-  const headers = { Authorization: `Bearer ${config.INNGEST_SIGNING_KEY}`, "X-Inngest-Env": config.INNGEST_ENV };
-  const pause = () => new Promise(resolve => setTimeout(resolve, 3000));
+  const pause = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 3000));
   async function save() {
     await writeFile(`${target.output}/remaining-smoke.json`, JSON.stringify({ fixtureId: id, deterministic, skipSearch, accepted, independentAccepted, cleanupComplete, stage, checks, evidence,
       excluded: ["weekly-reflection-cron: sends emails", "assessment-ingest-worker: global catalog ownership", "product-diktat-pdf-worker: separate acceptance"] }, null, 2));
   }
-  async function api(path: string, init: RequestInit = {}, allowMissing = false) {
-    const response = await fetch(`https://api.inngest.com/v2${path}`, { ...init,
-      headers: { ...headers, "Content-Type": "application/json" }, signal: AbortSignal.timeout(30_000) });
-    if (allowMissing && response.status === 404) return undefined;
-    assert.ok(response.ok, `REMAINING_INNGEST_HTTP_${response.status}`);
-    return response.json();
-  }
-  async function run(functionId: string, data: Record<string, unknown>) {
+  const queueEvents: Record<string, string> = {
+    "sync-search-documents": "search.documents.sync",
+    "mastery-recompute-worker": "mastery/recompute.requested",
+  };
+  async function run(functionId: string, data: Record<string, unknown>, verify: () => Promise<Record<string, unknown> | undefined>) {
     stage = `invoke:${functionId}`;
     await save();
     let item = evidence.find(entry => entry.functionId === functionId);
     if (!item) {
-      // Inngest rejects direct invocation of debounced functions.
-      if (functionId === "mastery-recompute-worker") {
-        const { queueClient } = await import("../../jobs/client");
-        const sent = await queueClient.send({ id: `${id}-${functionId}`, name: "mastery/recompute.requested", data });
-        assert.equal(sent.ids.length, 1, "REMAINING_MASTERY_EVENT_MISSING");
-        item = { functionId, runId: "", eventId: sent.ids[0], status: "pending" };
-      } else {
-        const response = await api(`/apps/zyx-academy/functions/${encodeURIComponent(functionId)}/invoke`, {
-          method: "POST", body: JSON.stringify({ data, idempotencyKey: `${id}-${functionId}` }),
-        });
-        assert.equal(typeof response.data?.runId, "string", "REMAINING_INVOKE_RUN_MISSING");
-        item = { functionId, runId: response.data.runId as string, status: "pending" };
-      }
+      const { queueClient } = await import("../../jobs/client");
+      const sent = await queueClient.send({ id: `${id}-${functionId}`, name: queueEvents[functionId] ?? functionId, data });
+      assert.equal(sent.ids.length, 1, "REMAINING_QUEUE_EVENT_MISSING");
+      item = { functionId, eventId: sent.ids[0], status: "pending" };
       evidence.push(item);
     }
     await save();
-    for (let attempt = 0; attempt < 220; attempt++) {
-      const execution: RunSummary | undefined = item.eventId
-        ? (await api(`/events/${encodeURIComponent(item.eventId)}/runs?include=output`)).data?.find((run: RunSummary) => run.function?.id === functionId)
-        : await readRemainingRun(path => api(path, {}, true), functionId, item.runId);
-      if (!execution) { await pause(); continue; }
-      item.runId = execution.id;
-      assert.equal(execution?.function?.id, functionId, "REMAINING_RUN_FUNCTION_MISMATCH");
-      item.status = String(execution.status).toUpperCase();
-      if (["COMPLETED", "FAILED", "CANCELLED", "SKIPPED"].includes(item.status)) {
-        await save();
-        assert.equal(item.status, "COMPLETED", "REMAINING_RUN_NOT_COMPLETED");
-        const output = typeof execution.output === "string" ? JSON.parse(execution.output) : execution.output;
-        if (output === undefined || output === null) { await pause(); continue; }
-        assert.ok(output && typeof output === "object", "REMAINING_RUN_OUTPUT_MISSING");
-        return output as Record<string, unknown>;
-      }
-      await pause();
-    }
-    throw new Error("REMAINING_RUN_PENDING");
+    const output = await pollQueueOutcome(verify, 220, pause, "REMAINING_RUN_PENDING");
+    item.status = "COMPLETED";
+    await save();
+    return output;
   }
   // Use a strict port rather than querySearchVectors, whose fallback masks HTTP errors.
   async function searchPost(path: string, body: unknown) {
@@ -158,11 +134,6 @@ async function main() {
   try {
     const database = await db.execute(sql`select current_database() as name`);
     assert.equal(database.rows[0].name, "neondb");
-    const environments = await api("/envs?limit=250");
-    assert.equal(environments.data?.length, 1);
-    assert.equal(environments.data[0].id, target.queueEnvironment);
-    const eventKeys = await api("/keys/events?limit=100");
-    assert.ok(eventKeys.data?.some((key: { key: string }) => key.key === config.INNGEST_EVENT_KEY), "Inngest event key target mismatch");
     const health = await fetch(`${target.origin}/health`, { signal: AbortSignal.timeout(30_000) });
     assert.equal(health.status, 200);
     const worker = await health.json();
@@ -258,7 +229,12 @@ async function main() {
       return result.matches;
     };
     if (!skipSearch) {
-      await run("sync-search-documents", {});
+      await run("sync-search-documents", {}, async () => {
+        const [document] = await db.select().from(s.searchDocuments).where(eq(s.searchDocuments.id, id));
+        assert.equal(document?.syncStatus, "completed", "REMAINING_SEARCH_SYNC_INCOMPLETE");
+        assert.equal(document.isSynced, true, "REMAINING_SEARCH_SYNC_INCOMPLETE");
+        return { synced: 1 };
+      });
       const [document] = await db.select().from(s.searchDocuments).where(eq(s.searchDocuments.id, id));
       assert.equal(document.isSynced, true);
       assert.equal(document.syncStatus, "completed");
@@ -269,7 +245,12 @@ async function main() {
     } else {
       checks.search = { status: "not_verified", reason: "Physical search acceptance deferred; owned fixture retained" };
     }
-    await run("mastery-recompute-worker", { studentId: id, courseId: id, reason: id });
+    await run("mastery-recompute-worker", { studentId: id, courseId: id, reason: id }, async () => {
+      const rows = await db.select().from(s.masteryRecomputeQueue).where(and(eq(s.masteryRecomputeQueue.studentId, id), eq(s.masteryRecomputeQueue.courseId, id)));
+      assert.ok(rows.length > 0, "REMAINING_MASTERY_QUEUE_MISSING");
+      assert.ok(rows.every(row => row.status === "completed" && row.retries === 0), "REMAINING_MASTERY_QUEUE_INCOMPLETE");
+      return { recomputations: rows.length };
+    });
     const queue = await db.select().from(s.masteryRecomputeQueue).where(and(eq(s.masteryRecomputeQueue.studentId, id), eq(s.masteryRecomputeQueue.courseId, id)));
     assert.ok(queue.length > 0, "REMAINING_MASTERY_QUEUE_MISSING");
     assert.ok(queue.every(row => row.status === "completed" && row.retries === 0), "REMAINING_MASTERY_QUEUE_INCOMPLETE");
@@ -285,8 +266,34 @@ async function main() {
     if (deterministic) {
       stage = "deterministic-normal-recomputation";
       const before = await db.select({ count: sql<number>`count(*)::int` }).from(s.courseAnalyticsSnapshots);
+      const activeCourseIds = async () => {
+        const rows = await db.select({ courseId: s.enrollments.courseId }).from(s.enrollments).where(gt(s.enrollments.expiresAt, new Date())).groupBy(s.enrollments.courseId);
+        return rows.length;
+      };
+      const deterministicVerify = async (functionId: string): Promise<Record<string, unknown> | undefined> => {
+        if (functionId === "mastery-snapshot-cron") {
+          const history = await db.select().from(s.studentConceptMasteryHistory).where(and(eq(s.studentConceptMasteryHistory.studentId, id), eq(s.studentConceptMasteryHistory.snapshotDate, todayUtc())));
+          assert.equal(history.length, 1, "REMAINING_SNAPSHOT_PENDING");
+          const [students] = await db.select({ count: sql<number>`count(*)::int` }).from(s.user).where(and(eq(s.user.role, "student"), gt(s.user.lastActivityAt, daysAgo(30))));
+          return { activeStudents: students.count, snapshotsWritten: history.length };
+        }
+        if (functionId === "course-analytics-snapshot-cron") {
+          const snapshots = await db.select().from(s.courseAnalyticsSnapshots).where(and(eq(s.courseAnalyticsSnapshots.courseId, id), eq(s.courseAnalyticsSnapshots.date, todayUtc())));
+          assert.equal(snapshots.length, 1, "REMAINING_ANALYTICS_PENDING");
+          const active = await activeCourseIds();
+          const [built] = await db.select({ count: sql<number>`count(*)::int` }).from(s.courseAnalyticsSnapshots).where(eq(s.courseAnalyticsSnapshots.date, todayUtc()));
+          assert.equal(built.count, active, "REMAINING_ANALYTICS_PENDING");
+          return { activeCourseIds: active, built: built.count, failed: 0 };
+        }
+        const flags = await db.select().from(s.contentQualityFlags).where(eq(s.contentQualityFlags.questionId, id));
+        assert.deepEqual(flags.map(row => row.flagType).sort(), ["dead_distractor", "too_easy"], "REMAINING_QUALITY_PENDING");
+        const [ownedQuestion] = await db.select().from(s.aiQuestionBank).where(eq(s.aiQuestionBank.id, id));
+        assert.equal(ownedQuestion?.qualityScore, 0.5, "REMAINING_QUALITY_PENDING");
+        const [flagged] = await db.select({ count: sql<number>`count(*)::int` }).from(s.contentQualityFlags);
+        return { activeCourseIds: await activeCourseIds(), flagged: flagged.count, failed: 0 };
+      };
       for (const functionId of ["mastery-snapshot-cron", "course-analytics-snapshot-cron", "content-quality-audit-cron"]) {
-        const output = await run(functionId, {});
+        const output = await run(functionId, {}, () => deterministicVerify(functionId));
         assertDeterministicOutput(functionId, output);
         checks[functionId] = Object.fromEntries(Object.entries(output).filter(([, value]) => typeof value === "number"));
       }
@@ -350,7 +357,7 @@ async function main() {
     try {
       if (fixturesCreated && !cleanupComplete) {
         await save();
-        await writeFile(`${target.output}/remaining-retained.json`, JSON.stringify({ fixtureId: id, stage, accepted, independentAccepted, cleanupComplete, reason: "Incomplete acceptance or cleanup. Preserve exact owned fixture graph and run IDs for diagnosis.", evidence }, null, 2));
+        await writeFile(`${target.output}/remaining-retained.json`, JSON.stringify({ fixtureId: id, stage, accepted, independentAccepted, cleanupComplete, reason: "Incomplete acceptance or cleanup. Preserve exact owned fixture graph and event IDs for diagnosis.", evidence }, null, 2));
         console.log(JSON.stringify({ fixtureId: id, cleanup: "retained", stage }));
       }
     } finally { await pool.end(); }

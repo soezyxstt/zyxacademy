@@ -10,7 +10,7 @@ import { workerTarget, assertWorkerEnvironment } from "./worker-targets.mjs";
 const target = workerTarget(process.argv[2]);
 const config = JSON.parse(await readFile(`${target.output}/.env.${target.name}.json`, "utf8"));
 assertWorkerEnvironment(target, config);
-assert.equal(config.INNGEST_SERVE_ORIGIN, target.origin);
+assert.equal(config.WORKER_ORIGIN, target.origin);
 Object.assign(process.env, config);
 // The smoke client runs outside Neon and enqueues with the runner's Google identity.
 delete process.env.ZYX_COMPUTE_RUNTIME;
@@ -27,7 +27,7 @@ async function check(name: string, run: () => Promise<void>) {
 }
 async function rpc(key: string, representation: "text" | "image" | "both", imageWidth = 640, pages = [1]) {
   for (let attempt = 0; attempt < 6; attempt++) {
-  const response = await fetch(`${config.INNGEST_SERVE_ORIGIN}/internal/pdf/pages`, { method: "POST", headers: { Authorization: `Bearer ${config.COMPUTE_SERVICE_SECRET}`, "Content-Type": "application/json" },
+  const response = await fetch(`${config.WORKER_ORIGIN}/internal/pdf/pages`, { method: "POST", headers: { Authorization: `Bearer ${config.COMPUTE_SERVICE_SECRET}`, "Content-Type": "application/json" },
     body: JSON.stringify({ storageKey: key, pages, representation, imageWidth }), signal: AbortSignal.timeout(180_000) });
   if (response.status === 429) {
     const seconds = Math.min(60, Math.max(1, Number(response.headers.get("Retry-After")) || 30));
@@ -44,7 +44,7 @@ async function rpc(key: string, representation: "text" | "image" | "both", image
 async function runChecks() {
   await check("health and all function registration", async () => {
     for (let attempt = 0; attempt < 15; attempt++) {
-      const response = await fetch(`${config.INNGEST_SERVE_ORIGIN}/health?probe=${crypto.randomUUID()}`, { cache: "no-store", signal: AbortSignal.timeout(30_000) });
+      const response = await fetch(`${config.WORKER_ORIGIN}/health?probe=${crypto.randomUUID()}`, { cache: "no-store", signal: AbortSignal.timeout(30_000) });
       assert.equal(response.status, 200);
       const health = await response.json();
       assert.equal(health.functions, expectedComputeFunctionCount);
@@ -55,7 +55,7 @@ async function runChecks() {
   });
   await check("internal and queue authentication", async () => {
     for (const path of ["/internal/pdf/pages", "/internal/authoring/source-pack/resolve", "/internal/tasks/source.pdf.page.requested"]) {
-      const response = await fetch(`${config.INNGEST_SERVE_ORIGIN}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const response = await fetch(`${config.WORKER_ORIGIN}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
       assert.equal(response.status, 401, path);
     }
   });
@@ -104,30 +104,25 @@ async function runChecks() {
     }
     const sent = await queueClient.send(event);
     assert.equal(sent.ids.length, 1);
-    await writeFile(`${target.output}/inngest-pending.json`, JSON.stringify({ eventId: sent.ids[0], jobId, sourceKey: key, stateKey }));
+    await writeFile(`${target.output}/queue-pending.json`, JSON.stringify({ eventId: sent.ids[0], jobId, sourceKey: key, stateKey }));
     let terminal = false;
     for (let attempt = 0; attempt < 60; attempt++) {
-      const response = await fetch(`https://api.inngest.com/v2/events/${encodeURIComponent(sent.ids[0])}/runs?include=output`, {
-        headers: { Authorization: `Bearer ${config.INNGEST_SIGNING_KEY}`, "X-Inngest-Env": config.INNGEST_ENV }, signal: AbortSignal.timeout(20_000),
-      });
-      assert.equal(response.status, 200);
-      const result = await response.json();
-      const run = result.data?.find((item: { function?: { id: string } }) => item.function?.id === "source-read-page");
-      if (run && ["COMPLETED", "FAILED", "CANCELLED"].includes(run.status.toUpperCase())) {
-        terminal = true;
-        pendingSources.delete(key);
-        objects.push(stateKey);
-        await writeFile(`${target.output}/inngest-smoke.json`, JSON.stringify({ eventId: sent.ids[0], runId: run.id, status: run.status }));
-        assert.equal(run.status.toUpperCase(), "COMPLETED");
+      if (await storage.exists(stateKey)) {
         const state = JSON.parse(Buffer.from(await storage.download!(stateKey)).toString("utf8"));
-        assert.equal(state.status, "complete");
-        assert.match(state.page.text, /Hello PDF/);
-        break;
+        if (state.status === "complete" || state.status === "failed") {
+          terminal = true;
+          pendingSources.delete(key);
+          objects.push(stateKey);
+          await writeFile(`${target.output}/queue-smoke.json`, JSON.stringify({ eventId: sent.ids[0], taskName: sent.ids[0], status: state.status }));
+          assert.equal(state.status, "complete");
+          assert.match(state.page.text, /Hello PDF/);
+          break;
+        }
       }
       await new Promise(resolve => setTimeout(resolve, 3000));
     }
     if (!terminal) {
-      throw new Error(`INNGEST_SMOKE_PENDING:${sent.ids[0]}`);
+      throw new Error(`QUEUE_SMOKE_PENDING:${sent.ids[0]}`);
     }
   });
   if (queuePilot) return;

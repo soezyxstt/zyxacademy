@@ -10,16 +10,7 @@ import { workerTarget, assertWorkerEnvironment } from "./worker-targets.mjs";
 const target = workerTarget(process.argv[2]);
 const config = JSON.parse(await readFile(`${target.output}/.env.${target.name}.json`, "utf8"));
 assertWorkerEnvironment(target, config);
-assert.equal(config.INNGEST_SERVE_ORIGIN, target.origin);
-const queueHeaders = { Authorization: `Bearer ${config.INNGEST_SIGNING_KEY}`, "X-Inngest-Env": config.INNGEST_ENV };
-const identity = await fetch("https://api.inngest.com/v2/envs?limit=250", { headers: queueHeaders, signal: AbortSignal.timeout(30_000) });
-assert.equal(identity.status, 200, "Inngest identity preflight failed");
-const environments = await identity.json();
-assert.equal(environments.data?.length, 1);
-assert.equal(environments.data[0].id, target.queueEnvironment);
-const eventKeys = await fetch("https://api.inngest.com/v2/keys/events?limit=100", { headers: queueHeaders, signal: AbortSignal.timeout(30_000) });
-assert.equal(eventKeys.status, 200, "Inngest event key preflight failed");
-assert.ok((await eventKeys.json()).data?.some((entry: { key: string }) => entry.key === config.INNGEST_EVENT_KEY), "Inngest event key target mismatch");
+assert.equal(config.WORKER_ORIGIN, target.origin);
 const health = await fetch(`${target.origin}/health`, { signal: AbortSignal.timeout(30_000) });
 assert.equal(health.status, 200, "Worker health preflight failed");
 const worker = await health.json();
@@ -32,36 +23,31 @@ const [{ db, pool }, schema, { storage }, { joinKey, slugifySegment, buildCourse
 const id = `neon-worker-${randomUUID()}`;
 const key = joinKey("courses", id, "materials", "synthetic.pdf");
 const thumbnailKey = buildCourseThumbnailKey({ courseSlug: id, materialId: id, extension: "png" });
-const evidence: Array<{ functionId: string; eventId: string; runId: string; status: string }> = [];
+const evidence: Array<{ functionId: string; eventId: string; status: string }> = [];
 const ownedObjects = [key, thumbnailKey];
 const digest = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
 const pdf = sourcePdf(), checksum = digest(pdf);
 let sourceImportId: string | undefined;
 let pending = false;
 let fixturesCreated = false;
-async function run(functionId: string, name: string, data: Record<string, unknown>) {
+async function run(functionId: string, name: string, data: Record<string, unknown>, verify: () => Promise<void>) {
   pending = true;
   const sent = await queueClient.send({ id: `${id}-${functionId}`, name, data });
   assert.equal(sent.ids.length, 1);
   await writeFile(`${target.output}/business-pending.json`, JSON.stringify({ environment: target.name, fixtureId: id, functionId, eventId: sent.ids[0], key, thumbnailKey }));
+  let lastError: unknown;
   for (let attempt = 0; attempt < 80; attempt++) {
-    const response = await fetch(`https://api.inngest.com/v2/events/${encodeURIComponent(sent.ids[0])}/runs?include=output`, {
-      headers: queueHeaders, signal: AbortSignal.timeout(20_000),
-    });
-    assert.equal(response.status, 200);
-    const result = await response.json();
-    const execution = result.data?.find((item: { function?: { id: string } }) => item.function?.id === functionId);
-    if (execution && ["COMPLETED", "FAILED", "CANCELLED"].includes(execution.status.toUpperCase())) {
+    try {
+      await verify();
       pending = false;
-      evidence.push({ functionId, eventId: sent.ids[0], runId: execution.id, status: execution.status });
+      evidence.push({ functionId, eventId: sent.ids[0], status: "COMPLETED" });
       await writeFile(`${target.output}/business-smoke.json`, JSON.stringify(evidence, null, 2));
-      assert.equal(execution.status.toUpperCase(), "COMPLETED");
       console.log(JSON.stringify(evidence.at(-1)));
       return;
-    }
-    await new Promise(resolve => setTimeout(resolve, 3000));
+    } catch (error) { lastError = error; }
+    if (attempt < 79) await new Promise(resolve => setTimeout(resolve, 3000));
   }
-  throw new Error(`WORKER_SMOKE_PENDING:${functionId}`);
+  throw new Error(`WORKER_SMOKE_PENDING:${functionId}`, { cause: lastError });
 }
 try {
   const database = await db.execute(sql`select current_database() as name`);
@@ -87,14 +73,18 @@ try {
   });
   fixturesCreated = true;
   await storage.upload(pdf, "synthetic.pdf", "application/pdf", { key });
-  await run("pdf-thumbnail-worker", "pdf/thumbnail.requested", { materialId: id, sourceType: "course_material", sourceVersion: key });
-  const [material] = await db.select().from(schema.courseMaterials).where(eq(schema.courseMaterials.id, id));
-  assert.equal(material.thumbnailUrl, thumbnailKey);
-  const png = Buffer.from(await storage.download!(thumbnailKey));
-  assert.equal(png.readUInt32BE(0), 0x89504e47);
-  assert.equal(png.readUInt32BE(16), 720);
-  await run("quiz-feedback-worker", "quiz/feedback.requested", { attemptId: id });
-  assert.equal((await db.select().from(schema.attemptFeedback).where(eq(schema.attemptFeedback.attemptId, id))).length, 0);
+  let materialRow: typeof schema.courseMaterials.$inferSelect | undefined;
+  await run("pdf-thumbnail-worker", "pdf/thumbnail.requested", { materialId: id, sourceType: "course_material", sourceVersion: key }, async () => {
+    const [material] = await db.select().from(schema.courseMaterials).where(eq(schema.courseMaterials.id, id));
+    assert.equal(material.thumbnailUrl, thumbnailKey);
+    const png = Buffer.from(await storage.download!(thumbnailKey));
+    assert.equal(png.readUInt32BE(0), 0x89504e47);
+    assert.equal(png.readUInt32BE(16), 720);
+    materialRow = material;
+  });
+  await run("quiz-feedback-worker", "quiz/feedback.requested", { attemptId: id }, async () => {
+    assert.equal((await db.select().from(schema.attemptFeedback).where(eq(schema.attemptFeedback.attemptId, id))).length, 0);
+  });
   const [{ validateSourcePack }, { stageSourcePack }, { sourceFigureManifestSchema }, { SOURCE_FIGURE_RENDERER }] = await Promise.all([
     import("../../lib/authoring/source-pack"), import("../../lib/bundle/source-staging"),
     import("../../lib/authoring/source-figures"), import("../../lib/compute/source-figure"),
@@ -113,14 +103,15 @@ try {
   ownedObjects.push(staged.sourceKey);
   const identity = { pageNumber: 1, crop: [0.05, 0.1, 0.95, 0.9], attribution: "Synthetic worker fixture", permission: "owned", sourceVisualId: "figure-1",
     sourcePackChecksum: staged.checksum, sourcePackImportId: staged.importId, sourceDocumentId: "doc-1", actorId: id, sessionId: id,
-    courseId: id, materialId: id, storageKey: key, sourceVersion: material.updatedAt.getTime(), sourceChecksum: checksum, renderer: SOURCE_FIGURE_RENDERER };
+    courseId: id, materialId: id, storageKey: key, sourceVersion: materialRow!.updatedAt.getTime(), sourceChecksum: checksum, renderer: SOURCE_FIGURE_RENDERER };
   const assetId = digest(JSON.stringify(identity));
   for (const leaf of ["request.json", "state.json", "manifest.json", "preview.png", "print.png"] as const) ownedObjects.push(buildSourceFigureKey({ courseId: id, materialId: id, assetId, leaf }));
-  await run("source-figure-extraction", "source.figure.requested", { ...identity, assetId });
-  const figure = sourceFigureManifestSchema.parse(JSON.parse(Buffer.from(await storage.download!(buildSourceFigureKey({ courseId: id, materialId: id, assetId, leaf: "manifest.json" }))).toString("utf8")));
-  assert.equal(figure.sourceChecksum, checksum);
-  assert.deepEqual(figure.variants.map(variant => variant.width), [1152, 2304]);
-  for (const variant of figure.variants) assert.equal(digest(await storage.download!(variant.key)), variant.checksum);
+  await run("source-figure-extraction", "source.figure.requested", { ...identity, assetId }, async () => {
+    const figure = sourceFigureManifestSchema.parse(JSON.parse(Buffer.from(await storage.download!(buildSourceFigureKey({ courseId: id, materialId: id, assetId, leaf: "manifest.json" }))).toString("utf8")));
+    assert.equal(figure.sourceChecksum, checksum);
+    assert.deepEqual(figure.variants.map(variant => variant.width), [1152, 2304]);
+    for (const variant of figure.variants) assert.equal(digest(await storage.download!(variant.key)), variant.checksum);
+  });
   const { generateDiktatStructure } = await import("../../lib/diktat-generator");
   const structure = await generateDiktatStructure(id, [id]);
   const diktatId = `${id}-diktat`;
@@ -128,13 +119,14 @@ try {
   ownedObjects.push(expectedPdfKey, buildCourseThumbnailKey({ courseSlug: id, materialId: diktatId, extension: "png" }));
   await db.insert(schema.diktats).values({ id: diktatId, courseId: id, sourceMtdId: id, sourceMtdVersion: 1, generationHash: structure.generationHash,
     title: structure.title, chapterIds: [id], settings: { compiledStructure: structure }, status: "generating" });
-  await run("diktat-pdf-worker", "diktat/pdf.generate.requested", { diktatId });
-  const [diktat] = await db.select().from(schema.diktats).where(eq(schema.diktats.id, diktatId));
-  assert.equal(diktat.status, "ready");
-  assert.ok(diktat.fileUrl);
-  const pdfKey = extractStorageKey(diktat.fileUrl);
-  assert.equal(pdfKey, expectedPdfKey);
-  assert.equal(Buffer.from(await storage.download!(pdfKey)).subarray(0, 5).toString(), "%PDF-");
+  await run("diktat-pdf-worker", "diktat/pdf.generate.requested", { diktatId }, async () => {
+    const [diktat] = await db.select().from(schema.diktats).where(eq(schema.diktats.id, diktatId));
+    assert.equal(diktat.status, "ready");
+    assert.ok(diktat.fileUrl);
+    const pdfKey = extractStorageKey(diktat.fileUrl);
+    assert.equal(pdfKey, expectedPdfKey);
+    assert.equal(Buffer.from(await storage.download!(pdfKey)).subarray(0, 5).toString(), "%PDF-");
+  });
   pending = true;
   for (let attempt = 0; attempt < 60; attempt++) {
     const [current] = await db.select().from(schema.diktats).where(eq(schema.diktats.id, diktatId));
