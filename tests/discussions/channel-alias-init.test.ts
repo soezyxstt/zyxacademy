@@ -3,7 +3,8 @@ import { getTableName } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 
 const dialect = new PgDialect();
-const channels = [
+type TestChannel = { id: string; kind: string; title: string; courseId: string | null; legacyCourseId: string | null; requesterId: string | null; countRevision: number };
+const channels: TestChannel[] = [
  { id: "global", kind: "global", title: "Global", courseId: null, legacyCourseId: null, requesterId: null, countRevision: 0 },
  { id: "academic", kind: "academic", title: "Academic", courseId: null, legacyCourseId: null, requesterId: "viewer", countRevision: 0 },
  { id: "technical", kind: "technical", title: "Technical", courseId: null, legacyCourseId: null, requesterId: "viewer", countRevision: 0 },

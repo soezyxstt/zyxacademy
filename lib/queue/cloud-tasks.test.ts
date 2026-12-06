@@ -44,28 +44,25 @@ test("test process exits before loading credentials even with Cloud Tasks select
   }
 });
 
-test("resolveQueueProvider defaults unset values to cloud-tasks while preserving explicit and unknown values", () => {
+test("resolveQueueProvider aligns unset and legacy inngest values with cloud-tasks while preserving noop/memory", () => {
   expect(resolveQueueProvider(undefined)).toBe("cloud-tasks");
   expect(resolveQueueProvider("")).toBe("cloud-tasks");
-  expect(resolveQueueProvider("inngest")).toBe("inngest");
+  expect(resolveQueueProvider("inngest")).toBe("cloud-tasks");
   expect(resolveQueueProvider("cloud-tasks")).toBe("cloud-tasks");
   expect(resolveQueueProvider("noop")).toBe("noop");
   expect(resolveQueueProvider("memory")).toBe("memory");
   expect(resolveQueueProvider("invalid")).toBe("invalid");
 });
 
-test("outbox wakeups follow resolved provider for cloud-tasks, legacy inngest and noop modes", async () => {
+test("outbox wakeups follow resolved provider for legacy inngest and noop modes", async () => {
   const before = process.env.QUEUE_PROVIDER;
   try {
-    process.env.QUEUE_PROVIDER = "cloud-tasks";
+    process.env.QUEUE_PROVIDER = "inngest";
     expect(() => wakeOutbox("discussion/notifications.continue")).toThrow("QUEUE_WAKEUP_OUTSIDE_TRANSACTION");
     await expect(withQueueWakeups(async () => {
       wakeOutbox("discussion/notifications.continue");
       return "ok";
     })).resolves.toBe("ok");
-
-    process.env.QUEUE_PROVIDER = "inngest";
-    expect(() => wakeOutbox("discussion/notifications.continue")).not.toThrow();
 
     process.env.QUEUE_PROVIDER = "noop";
     expect(() => wakeOutbox("discussion/notifications.continue")).not.toThrow();
