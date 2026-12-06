@@ -383,6 +383,15 @@ async function captureEntry(
         );
       }
       await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => undefined);
+      const emptyDemoCount = await page
+        .getByText("Demo belum tersedia", { exact: false })
+        .count()
+        .catch(() => 0);
+      if (emptyDemoCount > 0) {
+        failures.push(
+          'loaded state shows the "Demo belum tersedia" empty demo state instead of real content',
+        );
+      }
     }
 
     await stabilize(page);
