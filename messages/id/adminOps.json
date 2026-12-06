@@ -1218,6 +1218,7 @@
     "createError": "Gagal membuat Google Meet space.",
     "networkError": "Terjadi kesalahan jaringan.",
     "endError": "Gagal mengakhiri meeting.",
+    "alreadyEnded": "Meeting ini sudah berakhir.",
     "deleteConfirm": "Apakah Anda yakin ingin menghapus log meeting ini dari daftar?",
     "deleteSuccess": "Log meeting berhasil dihapus.",
     "deleteError": "Gagal menghapus log meeting.",

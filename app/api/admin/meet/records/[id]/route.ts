@@ -8,6 +8,7 @@ import {
   listMeetingTranscripts,
 } from "@/lib/google-meet";
 import { grantAdminEditorAccessToDriveItems } from "@/lib/google-drive-permissions";
+import { googleOperationError } from "@/lib/google-operation-error";
 
 export async function GET(
   _req: Request,
@@ -51,7 +52,11 @@ export async function GET(
     }
 
     return NextResponse.json({ success: true, analytics });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || "Failed to fetch meeting analytics" }, { status: 500 });
+  } catch (error) {
+    console.error("Failed to fetch Google Meet meeting analytics", error instanceof Error ? error.message : error);
+    return NextResponse.json(
+      { error: "Failed to fetch meeting analytics", code: googleOperationError(error) },
+      { status: 500 },
+    );
   }
 }
