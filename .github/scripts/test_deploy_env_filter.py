@@ -71,7 +71,6 @@ class DeployEnvFilterTest(unittest.TestCase):
                     self.assertIn("!inputs." + flag, block)
         block = job(workflow, "browser-diagnostics")
         self.assertNotIn("scripts/neon/deploy-worker.mjs", block)
-        self.assertNotIn("scripts/neon/sync-worker.mjs", block)
 
     def test_reusable_workflow_passes_the_selected_environment_before_cutover(self):
         workflow = (WORKFLOWS / "deploy-neon-worker.yml").read_text()
@@ -80,7 +79,7 @@ class DeployEnvFilterTest(unittest.TestCase):
         self.assertIn("GITHUB_RUNTIME_VARS: ${{ toJSON(vars) }}", workflow)
         self.assertIn("prepare_worker_runtime.py artifacts/neon-worker/.env.runtime.json --explicit-secrets", workflow)
         self.assertLess(workflow.index('smoke-worker.ts "$COMPUTE_ENVIRONMENT" --preflight'),
-                        workflow.index('sync-worker.mjs "$COMPUTE_ENVIRONMENT"'))
+                        workflow.index('Exercise deployed PDF and authentication boundaries'))
         self.assertNotIn("deno run", workflow)
 
     def test_reusable_workflow_maps_each_secret_to_its_consumer(self):

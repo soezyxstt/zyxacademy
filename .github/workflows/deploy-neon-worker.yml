@@ -136,11 +136,6 @@ jobs:
           project_id: zyx-academy
           workload_identity_provider: ${{ inputs.environment == 'staging' && 'projects/307641710075/locations/global/workloadIdentityPools/zyx-worker-staging/providers/github' || 'projects/307641710075/locations/global/workloadIdentityPools/zyx-web-production/providers/github' }}
           service_account: ${{ inputs.environment == 'production' && 'zyx-production-web-ci@zyx-academy.iam.gserviceaccount.com' || '' }}
-      - name: Route the verified queue environment
-        if: steps.runtime.outputs.queue_provider != 'cloud-tasks'
-        env:
-          COMPUTE_ENVIRONMENT: ${{ inputs.environment }}
-        run: node scripts/neon/sync-worker.mjs "$COMPUTE_ENVIRONMENT"
       - name: Exercise deployed PDF and authentication boundaries
         if: github.event_name == 'workflow_dispatch' || inputs.queue_smoke
         env:

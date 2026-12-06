@@ -104,11 +104,6 @@ jobs:
           args=("$COMPUTE_ENVIRONMENT")
           if [ -n "$RESUME_ID" ]; then args+=(--resume "$RESUME_ID"); fi
           bun scripts/neon/smoke-content-workers.ts "${args[@]}"
-      - name: Inspect scheduled and other worker runs without invoking global jobs
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        env:
-          COMPUTE_ENVIRONMENT: ${{ inputs.environment }}
-        run: node scripts/neon/inspect-worker-runs.mjs "$COMPUTE_ENVIRONMENT"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -120,7 +115,6 @@ jobs:
             artifacts/neon-worker/learning-pending.json
             artifacts/neon-worker/business-retained.json
             artifacts/neon-worker/learning-retained.json
-            artifacts/neon-worker/worker-runs.json
             artifacts/neon-worker/content-smoke.json
             artifacts/neon-worker/content-pending.json
             artifacts/neon-worker/content-retained.json
