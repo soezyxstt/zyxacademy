@@ -24,7 +24,7 @@ Dokumen ini menetapkan target representasi, pilihan library, kontrak visual dan 
 | Otoritas panduan | Schema dan playbook server sebagai sumber normatif; skills merupakan bootstrap dan adapter orkestrasi host. |
 | Transisi | Pembaca V2/V3 dipertahankan. V4 diperkenalkan melalui draft dan pilot yang eksplisit. |
 
-Yang dipertahankan: Turso/SQLite, R2, Inngest/compute, identitas dan provenance, batas otorisasi, serta pemisahan learning Product dari bank soal. Rancangan ini tidak mencakup penggantian database, retrieval cutover, auth, atau penyusunan seluruh materi yang telah terbit.
+Yang dipertahankan: Turso/SQLite, R2, compute queue, identitas dan provenance, batas otorisasi, serta pemisahan learning Product dari bank soal. Rancangan ini tidak mencakup penggantian database, retrieval cutover, auth, atau penyusunan seluruh materi yang telah terbit.
 
 ## 2. Dasar perubahan pada sistem saat ini
 
@@ -273,7 +273,7 @@ Mapping `(sourcePackChecksum, sourceDocumentId, sourceVisualId)` ke `(assetId, a
 
 ### 9.2 Job, storage, dan akses
 
-Reuse source-read compute adapter dan Inngest. Dedupe input mencakup checksum dokumen, halaman, crop, extractor, serta profil output. Retry input sama tidak membuat versi logis baru. Unique key/lease dan commit bersyarat melindungi concurrency; output bytes lengkap ditulis sebelum manifest ready, mengikuti pola cache halaman.
+Reuse source-read compute adapter dan antrean server. Dedupe input mencakup checksum dokumen, halaman, crop, extractor, serta profil output. Retry input sama tidak membuat versi logis baru. Unique key/lease dan commit bersyarat melindungi concurrency; output bytes lengkap ditulis sebelum manifest ready, mengikuti pola cache halaman.
 
 Usulan tool figure dijelaskan pada bagian MCP. Ekstraksi membutuhkan stage scope; list/get hanya membaca artifact yang sudah ada. Job tetap terikat actor/session dan course/source yang sah. Dedupe compute tidak menggabungkan hak akses antar-course.
 

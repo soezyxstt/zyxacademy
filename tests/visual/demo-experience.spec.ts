@@ -12,7 +12,7 @@ function guard(page: Page) {
  page.context().on("request", request => {
    const url = new URL(request.url());
    const runtimeAsset = request.method() === "GET" && url.pathname.startsWith(`/api/coding/runtime/${PYTHON_RUNTIME_REVISION}/`) && Object.hasOwn(PYTHON_RUNTIME_ASSETS, url.pathname.split("/").at(-1)!);
-   if ((url.pathname.startsWith("/api/") && !runtimeAsset && (url.pathname !== "/api/demo/quiz" || request.method() !== "POST")) || /(?:generativelanguage|openai|anthropic|inngest)/i.test(url.hostname)) failures.push(`private request: ${request.method()} ${url.pathname}`);
+   if ((url.pathname.startsWith("/api/") && !runtimeAsset && (url.pathname !== "/api/demo/quiz" || request.method() !== "POST")) || /(?:generativelanguage|openai|anthropic)/i.test(url.hostname)) failures.push(`private request: ${request.method()} ${url.pathname}`);
    if (!["GET", "HEAD"].includes(request.method()) && !(url.pathname === "/api/demo/quiz" && request.method() === "POST")) failures.push(`mutation: ${request.method()} ${url.pathname}`);
  });
  return failures;

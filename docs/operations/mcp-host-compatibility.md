@@ -66,7 +66,7 @@ The explicit `skill` argument in `workflow_get_playbook` remains a canonical boo
 
 ## Job and OAuth recovery
 
-Skills use the server's existing job and receipt tools. Cloud Tasks and Scheduler manage delivery through the shared queue adapter; retained Inngest symbols do not identify the active provider. Keep job IDs, verification attempt IDs, operation receipts and bootstrap tokens in their own fields. Respect returned retry times, inspect uncertain outcomes before repeating a mutation, and retain trusted verification and publication checks.
+Skills use the server's existing job and receipt tools. Cloud Tasks and Scheduler manage delivery through the shared queue adapter. Keep job IDs, verification attempt IDs, operation receipts and bootstrap tokens in their own fields. Respect returned retry times, inspect uncertain outcomes before repeating a mutation, and retain trusted verification and publication checks.
 
 OAuth access refresh belongs to the configured host connection. Waiting for a job does not require reconnecting. If the server reports missing consent, revoked refresh authorization or an expired plan, apply that specific remedy and recheck the same target before resuming.
 

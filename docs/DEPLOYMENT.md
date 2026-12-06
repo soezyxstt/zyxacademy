@@ -13,7 +13,7 @@ Clients (Web Browser / Capacitor Mobile / Tauri Desktop)
  │    ├── Neon PostgreSQL (separate staging & production branches)
  │    └── Neon Object Storage (private buckets, STORAGE_PROVIDER_MODE=neon)
  ├── Background Execution
- │    ├── Queue Provider: Inngest Cloud (default) or Google Cloud Tasks + Scheduler
+ │    ├── Queue Provider: Google Cloud Tasks + Scheduler (default)
  │    └── Compute Worker: Neon Functions (workers/neon-background, function zyxcompute)
  └── Cloudflare Edge & AI Services
       ├── Cloudflare AI Gateway (dynamic multi-provider routing & BYOK)
@@ -65,10 +65,10 @@ Background jobs run on Neon Functions (`@neon/functions`), replacing the retired
 
 `QUEUE_PROVIDER` selects how background tasks are dispatched:
 
-- `cloud-tasks` (default): Uses Google Cloud Tasks queues (default queue + concurrency-2 PDF queue in Singapore) and Cloud Scheduler (`POST /internal/cron/tick` authenticated via Google OIDC ID token). Requires migration `0035_queue_task_checkpoints.sql`. Unset or empty resolves to `cloud-tasks`. The legacy `inngest` value is no longer accepted and must be removed from environment configuration.
+- `cloud-tasks` (default): Uses Google Cloud Tasks queues (default queue + concurrency-2 PDF queue in Singapore) and Cloud Scheduler (`POST /internal/cron/tick` authenticated via Google OIDC ID token). Requires migration `0035_queue_task_checkpoints.sql`. Unset or empty resolves to `cloud-tasks`.
 - `noop` / `memory`: Local test and development modes.
 
-**Cloud Tasks operational pause procedure** (pause delivery; there is no provider rollback to a removed Inngest path):
+**Cloud Tasks operational pause procedure** (pause delivery; there is no provider rollback):
 1. Pause the Cloud Scheduler dispatcher and stop new Cloud Tasks enqueues.
 2. Record outstanding task identities; reconcile pending outbox, PDF, and verification rows against terminal states before replaying.
 3. Resume a single cron owner and confirm end-to-end delivery.

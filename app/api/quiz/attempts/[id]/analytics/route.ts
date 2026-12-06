@@ -125,7 +125,7 @@ export async function GET(req: NextRequest, { params }: Context) {
     if (inserted.length) await queueClient.send({
       name: "quiz/analytics.requested",
       data: { attemptId, studentId: attempt.studentId, courseId },
-    }).catch((err) => console.error("Inngest send error:", err));
+    }).catch((err) => console.error("Queue send error:", err));
 
     return NextResponse.json({
       id: recordId,

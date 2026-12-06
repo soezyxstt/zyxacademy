@@ -10,7 +10,7 @@ mock.module("@/lib/generation-pipeline", () => ({ startGenerationJob }));
 const { executeAdminOperation, generationSnapshot } = await import("@/lib/admin-mcp/external-executor");
 
 const providerKeys = [
-  "QUEUE_PROVIDER", "INNGEST_EVENT_KEY", "STORAGE_PROVIDER_MODE", "R2_ENDPOINT", "R2_ACCESS_KEY_ID",
+  "QUEUE_PROVIDER", "STORAGE_PROVIDER_MODE", "R2_ENDPOINT", "R2_ACCESS_KEY_ID",
   "R2_SECRET_ACCESS_KEY", "R2_BUCKET", "AWS_ENDPOINT_URL_S3", "AWS_REGION", "AWS_ACCESS_KEY_ID",
   "AWS_SECRET_ACCESS_KEY", "NEON_STORAGE_BUCKET", "FIREBASE_SERVICE_ACCOUNT_JSON", "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN",
@@ -51,7 +51,7 @@ async function generationJob(): Promise<typeof schema.adminOperationJobs.$inferS
   };
 }
 
-test("Cloud Tasks generation reaches the existing pipeline without an Inngest key", async () => {
+test("Cloud Tasks generation reaches the existing pipeline", async () => {
   process.env.QUEUE_PROVIDER = "cloud-tasks";
   expect(await executeAdminOperation(await generationJob())).toEqual({ jobId: "generation-result", targetCount: 1 });
   expect(startGenerationJob).toHaveBeenCalledTimes(1);

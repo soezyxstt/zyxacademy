@@ -29,7 +29,7 @@ Jika bootstrap gagal atau tidak kompatibel, hentikan tahap dan sampaikan `remedi
 4. Hash binary asli serta byte Markdown akhir, lalu rakit ZIP deterministik berisi manifest, Markdown, dan coverage yang dideklarasikan. Utamakan `storedOriginals` untuk PDF tersimpan agar server membaca binary tanpa unggahan ulang. Sumber lokal memakai `originals`; ikuti bentuk array pada tool. Binary asli berada di luar ZIP.
 5. Panggil `source.ingest` (memerlukan `authoring:stage` selain `authoring:read`) dengan `filename`, `contentBase64`, referensi binary asli, dan `bootstrapToken`. Perbaiki diagnosis dan hitung ulang hash dari byte hasil. Selesai saat `ok: true`, kualitas valid, dan `persisted.importId` tersedia.
 
-Ekstraksi halaman memakai antrean server. Ikuti [status job menurut jenisnya](../zyx-operation-recovery/SKILL.md#antrean-dan-status-job); jangan mengirim task Google Cloud Tasks atau event Inngest sendiri. Simpan `id` dan `source-unit` pada setiap `:::visual-explanation` secara tepat agar ekstraksi figure nanti dapat mengikat visual ke Source Pack yang sudah tersimpan.
+Ekstraksi halaman memakai antrean server. Ikuti [status job menurut jenisnya](../zyx-operation-recovery/SKILL.md#antrean-dan-status-job); jangan mengirim task Google Cloud Tasks atau event antrean sendiri. Simpan `id` dan `source-unit` pada setiap `:::visual-explanation` secara tepat agar ekstraksi figure nanti dapat mengikat visual ke Source Pack yang sudah tersimpan.
 
 ## Mutu dan pemulihan
 

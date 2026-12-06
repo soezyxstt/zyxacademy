@@ -33,7 +33,7 @@ export async function acquireVerificationBrowser(account: string, token: string,
   const headers = { Authorization: `Bearer ${token}` };
   const response = await ports.fetch(`${endpoint}?keep_alive=60000`, { method: "POST", headers, redirect: "error", signal: AbortSignal.timeout(30_000) });
   if (!response.ok) {
-    // Never propagate provider bodies, URLs or headers into Inngest error logs.
+    // Never propagate provider bodies, URLs or headers into queue error logs.
     const body = await response.text();
     if (response.status === 429) {
       if (/browser time limit exceeded|daily.*(?:limit|quota)|(?:limit|quota).*today/i.test(body)) throw new NonRetriableError("VERIFICATION_BROWSER_DAILY_QUOTA_EXCEEDED");

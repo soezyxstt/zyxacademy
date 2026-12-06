@@ -1960,7 +1960,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       .where(eq(schema.liveQuizResults.sessionId, "sess-aljabar-1"));
     expect(resultsAfterRepeat.length).toBe(1);
 
-    // Learning events and Inngest events must NOT be recorded or fired again
+    // Learning events and Queue events must NOT be recorded or fired again
     expect(recordedEventsList.length).toBe(1);
     expect(queueSentEvents.length).toBe(1);
   });
@@ -2293,7 +2293,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       .where(eq(schema.liveQuizResults.sessionId, "sess-conc-1"));
     expect(results.length).toBe(2);
 
-    // Learning events and Inngest events must only be dispatched once
+    // Learning events and Queue events must only be dispatched once
     expect(recordedEventsList.length).toBe(2);
     expect(queueSentEvents.length).toBe(2);
   });
@@ -2353,13 +2353,13 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       ],
     };
 
-    // 1. Simulate downstream Inngest outage: queueClient.send throws an error
+    // 1. Simulate downstream queue outage: queueClient.send throws an error
     const queueModule = await import("@/jobs/client");
     const originalSend = queueModule.queueClient.send;
-    let shouldFailInngest = true;
+    let shouldFailQueue = true;
     (queueModule.queueClient as any).send = mock(async (p: any) => {
-      if (shouldFailInngest) {
-        throw new Error("Inngest simulated outage");
+      if (shouldFailQueue) {
+        throw new Error("Queue simulated outage");
       }
       queueSentEvents.push(p);
       return {};
@@ -2394,7 +2394,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     expect(resultsAfterFail.length).toBe(1);
 
     // 2. Downstream service recovers: retry callback
-    shouldFailInngest = false;
+    shouldFailQueue = false;
 
     const retryReq = new NextRequest("http://localhost/api/live/callback", {
       method: "POST",
@@ -2425,7 +2425,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       .where(eq(schema.liveQuizResults.sessionId, "sess-retry-1"));
     expect(resultsAfterRetry.length).toBe(1);
 
-    // Inngest received exactly 1 recompute event
+    // Queue received exactly 1 recompute event
     expect(queueSentEvents.length).toBe(1);
     expect(queueSentEvents[0].name).toBe("mastery/recompute.requested");
 
@@ -2841,7 +2841,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     expect(retryResults.length).toBe(1);
   });
 
-  it("prevents duplicate learning events on retry after partial downstream Inngest failure", async () => {
+  it("prevents duplicate learning events on retry after partial downstream queue failure", async () => {
     const now = new Date();
 
     await testDb.insert(schema.user).values([
@@ -2915,13 +2915,13 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     const queueModule = await import("@/jobs/client");
     const originalSend = queueModule.queueClient.send;
 
-    // 1. First attempt: learning events succeed, but Inngest dispatch fails
-    let inngestShouldFail = true;
+    // 1. First attempt: learning events succeed, but Queue dispatch fails
+    let queueShouldFail = true;
     const sentEventsList: any[] = [];
 
     (queueModule.queueClient as any).send = mock(async (event: any) => {
-      if (inngestShouldFail) {
-        throw new Error("Inngest simulated network exception");
+      if (queueShouldFail) {
+        throw new Error("Queue simulated network exception");
       }
       sentEventsList.push(event);
       return {};
@@ -2960,8 +2960,8 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       .where(eq(schema.liveQuizSessions.id, "sess-part-fail-1"));
     expect(sessAfterFail.deliveryStatus).toBe("failed");
 
-    // 2. Second attempt (retry): Inngest succeeds
-    inngestShouldFail = false;
+    // 2. Second attempt (retry): Queue succeeds
+    queueShouldFail = false;
 
     const req2 = new NextRequest("http://localhost/api/live/callback", {
       method: "POST",
@@ -2989,7 +2989,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       .where(eq(schema.liveQuizResults.sessionId, "sess-part-fail-1"));
     expect(resultsAfterRetry.length).toBe(2);
 
-    // Inngest received exactly 2 student recompute events with stable idempotency IDs
+    // Queue received exactly 2 student recompute events with stable idempotency IDs
     expect(sentEventsList.length).toBe(2);
     expect(sentEventsList.map((e) => e.id)).toEqual([
       "mastery-recompute-sess-part-fail-1-usr-st-part-1",
@@ -3069,13 +3069,13 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       resolveOwnerA = res;
     });
 
-    let ownerAEnteredInngest = false;
-    const dispatchedInngestEvents: any[] = [];
+    let ownerAEnteredQueue = false;
+    const dispatchedQueueEvents: any[] = [];
 
     (queueModule.queueClient as any).send = mock(async (event: any) => {
-      dispatchedInngestEvents.push(event);
-      if (!ownerAEnteredInngest) {
-        ownerAEnteredInngest = true;
+      dispatchedQueueEvents.push(event);
+      if (!ownerAEnteredQueue) {
+        ownerAEnteredQueue = true;
         // Pause Owner A to simulate TTL expiration and takeover
         await ownerAPaused;
       }
@@ -3095,7 +3095,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     const ownerAPromise = callbackLiveSession(reqA);
 
     // Wait until Owner A claims the lease and pauses
-    while (!ownerAEnteredInngest) {
+    while (!ownerAEnteredQueue) {
       await new Promise((r) => setTimeout(r, 5));
     }
 
@@ -3156,10 +3156,10 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       .where(eq(schema.learningEvents.courseId, "crs-fence-leg"));
     expect(learningEvents.length).toBe(1);
 
-    // Inngest calls from both handlers carried identical stable event IDs
-    expect(dispatchedInngestEvents.length).toBe(2);
-    expect(dispatchedInngestEvents[0].id).toBe("mastery-recompute-sess-fence-1-usr-st-fence-1");
-    expect(dispatchedInngestEvents[1].id).toBe("mastery-recompute-sess-fence-1-usr-st-fence-1");
+    // Queue calls from both handlers carried identical stable event IDs
+    expect(dispatchedQueueEvents.length).toBe(2);
+    expect(dispatchedQueueEvents[0].id).toBe("mastery-recompute-sess-fence-1-usr-st-fence-1");
+    expect(dispatchedQueueEvents[1].id).toBe("mastery-recompute-sess-fence-1-usr-st-fence-1");
 
     (queueModule.queueClient as any).send = originalSend;
   });
@@ -3274,9 +3274,9 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     const queueModule = await import("@/jobs/client");
     const originalSend = queueModule.queueClient.send;
 
-    let inngestDispatchCount = 0;
+    let queueDispatchCount = 0;
     (queueModule.queueClient as any).send = mock(async (event: any) => {
-      inngestDispatchCount++;
+      queueDispatchCount++;
       return {};
     });
 
@@ -3321,7 +3321,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     expect(convergedRes.status).toBe(200);
 
     // Exactly one CAS winner dispatched side effects
-    expect(inngestDispatchCount).toBe(1);
+    expect(queueDispatchCount).toBe(1);
 
     // Results in DB must be exactly 1 row (from the single CAS winner)
     const results = await testDb

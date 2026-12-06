@@ -96,7 +96,7 @@ Blog creation always starts as a draft. Search and edit context provide revision
 
 Admin writes use the exact payload, `requestKey`, `dryRun` plan and confirmation token. Existing authorization for ordinary draft work remains valid across those steps. A lost response uses `admin.operation_receipt`: `committed` attests only the database transaction, while `not_recorded` is inconclusive. Reuse the same key and payload, obtaining a fresh plan if necessary. Queued provider work is separate; inspect its job and never automatically replay an `unknown` provider outcome.
 
-Background work uses the Google Cloud Tasks adapter. Agents use the advertised domain tools and application job status; they do not create queue tasks or configure Inngest. Some internal adapter and event names still use Inngest terms for compatibility. Queue acceptance is not completion, and an admin operation receipt does not certify a provider result.
+Background work uses the Google Cloud Tasks adapter. Agents use the advertised domain tools and application job status; they do not create queue tasks. Queue acceptance is not completion, and an admin operation receipt does not certify a provider result.
 
 ## Host manifests and CLI helpers
 

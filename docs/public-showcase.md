@@ -38,7 +38,7 @@ Auth     Services       Admin Operations
           |
           +-- Neon PostgreSQL          structured domain, auth, and outbox data
           +-- Neon Object Storage      private S3-compatible academic and user assets
-          +-- Neon Functions           background compute via Inngest / Cloud Tasks
+          +-- Neon Functions           background compute via Cloud Tasks
           +-- Cloudflare AI Gateway    multi-provider LLM routing, BYOK, and cooldowns
           +-- Cloudflare Vectorize     768d semantic retrieval (canonical & ops knowledge)
           +-- Cloudflare Workers       vector API, Zyra control plane, realtime, PDF renderer
@@ -63,7 +63,7 @@ All AI traffic routes through Cloudflare AI Gateway with dynamic catalog discove
 - **Web**: Next.js 16.3, React 19, TypeScript, Tailwind CSS v4, TanStack Query 5, `next-intl`
 - **Native**: Capacitor 7 (Android/iOS), Tauri v2 (Windows/macOS/Linux)
 - **Data & Storage**: Drizzle ORM, Neon PostgreSQL, Neon Object Storage, Better Auth
-- **Background & Edge**: Neon Functions, Inngest, Google Cloud Tasks, Cloudflare Workers, AI Gateway, Vectorize, Workers KV
+- **Background & Edge**: Neon Functions, Google Cloud Tasks, Cloudflare Workers, AI Gateway, Vectorize, Workers KV
 - **AI & Scientific**: Gemini & multi-provider BYOK via AI Gateway, KaTeX, JSXGraph, Pyodide, Three.js / React Three Fiber
 - **Authoring**: Model Context Protocol (MCP) SDK, Playwright Chromium verification
 

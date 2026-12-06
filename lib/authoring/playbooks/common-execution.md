@@ -28,7 +28,7 @@ Use compact `authoring.list_imports` with known course/chapter, query, statuses 
 
 ### Managed jobs and connection recovery
 
-Cloud Tasks delivery, Scheduler dispatch and durable checkpoints belong to the server's queue adapter. Retained Inngest API names are compatibility details. Use the returned job or attempt identity and its documented MCP status tool; do not enqueue Google tasks, call an Inngest dashboard, or infer provider job IDs. A queued response is not completion. Respect `pollAfterMs` and `retryAt`, retain completed work, and recover uncertain mutations using their original request key and receipt before retrying. A local preview does not create trusted verification evidence.
+Cloud Tasks delivery, Scheduler dispatch and durable checkpoints belong to the server's queue adapter. Use the returned job or attempt identity and its documented MCP status tool; do not enqueue provider tasks directly or infer provider job IDs. A queued response is not completion. Respect `pollAfterMs` and `retryAt`, retain completed work, and recover uncertain mutations using their original request key and receipt before retrying. A local preview does not create trusted verification evidence.
 
 For Product verification, `not_started` or a changed plan requires `authoring.verify_product_bundle` with the current execution identity. It is not a content failure and polling does not enqueue work. Follow the advertised execution mode and environment; use a local operator only when that target supports it.
 

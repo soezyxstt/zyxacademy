@@ -96,7 +96,7 @@ export async function startGenerationJob(params: GenerationJobParams): Promise<s
 }
 
 /**
- * Executes the KO question-generation pipeline under Inngest step control.
+ * Executes the KO question-generation pipeline under queue step control.
  * Each KO batch is its own durable step so long jobs survive across
  * serverless invocations and are retried independently.
  */

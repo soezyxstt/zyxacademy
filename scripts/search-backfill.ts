@@ -509,7 +509,7 @@ export async function runSearchBackfill(): Promise<{
   try {
     await queueClient.send({ name: "search.documents.sync" });
   } catch (err) {
-    console.warn("Failed to trigger search.documents.sync via Inngest:", err);
+    console.warn("Failed to trigger search.documents.sync via the queue:", err);
   }
 
   return { total, stats };

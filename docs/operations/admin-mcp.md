@@ -29,7 +29,7 @@ See the [operations coverage audit](../audit/admin-operations-coverage-2026-11-2
 
 ## External effects
 
-`admin_operation_jobs` is the durable outbox. The existing Deno Inngest registry runs `admin-operations-outbox` every minute, processes at most 25 queued jobs and allows only one function instance at a time. Jobs bind the originating live admin session, OAuth client, resource, required scopes and environment. Enqueue and execution both check persisted OAuth consent, including secondary response-read permission for exports. Revoked or narrowed consent prevents queued provider effects. Manual/session connections cannot delegate these admin provider operations; legacy jobs without client/resource binding fail closed. No bearer token is stored. Missing provider configuration fails before an effect.
+`admin_operation_jobs` is the durable outbox. The queue worker runs `admin-operations-outbox` every minute, processes at most 25 queued jobs and allows only one function instance at a time. Jobs bind the originating live admin session, OAuth client, resource, required scopes and environment. Enqueue and execution both check persisted OAuth consent, including secondary response-read permission for exports. Revoked or narrowed consent prevents queued provider effects. Manual/session connections cannot delegate these admin provider operations; legacy jobs without client/resource binding fail closed. No bearer token is stored. Missing provider configuration fails before an effect.
 
 A claim commits before provider work. A provider timeout or crash is marked `unknown`; claims older than 15 minutes become `unknown`. These attempts are never replayed automatically. Use `adminjobs.get`, inspect the provider, then use `adminjobs.reconcile` with a reason and evidence reference. This records an operator assertion, not automated provider verification. Only queued jobs can be cancelled. A queued tool result is not delivery or provider success.
 
@@ -201,7 +201,7 @@ Course and chapter create and update operations accept optional `translations.en
 
 ## Local verification
 
-PostgreSQL integration adaptation covers real transactions, canonical projections, replay protection, revision conflicts, scope denial, role escalation, group capacity, token redaction, simulation side effects, response export and outbox claims. MCP transport tests cover the real catalog and resource handlers after skill registration. Provider tests use mocks; they do not certify Google, FCM, R2 or a deployed Inngest runner.
+PostgreSQL integration adaptation covers real transactions, canonical projections, replay protection, revision conflicts, scope denial, role escalation, group capacity, token redaction, simulation side effects, response export and outbox claims. MCP transport tests cover the real catalog and resource handlers after skill registration. Provider tests use mocks; they do not certify Google, FCM, R2 or a deployed queue runner.
 
 Account-switch follow-up: the standalone `tests/integration/authoring-oauth-consent.ts` process passed locally, including changed-account, changed-session and missing-binding denial with no consent/code writes, and retention of an existing token's original actor after the browser changes accounts. The focused consent rendering contract also passed. These are local PostgreSQL and component checks; they do not establish a live MCP host or Google OAuth flow.
 

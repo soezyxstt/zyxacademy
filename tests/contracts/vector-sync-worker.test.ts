@@ -75,7 +75,7 @@ function steps(claimed: Row[], retryWrite = false, beforeWrite?: () => void, bef
     if (name === "canonical-vectorize-write-and-finalize-v2") beforeWrite?.();
     let result;
     try { result = await callback(); } catch (error) {
-      // Inngest retries a step before exposing its exhausted error to the handler.
+      // The queue retries a step before exposing its exhausted error to the handler.
       if (name !== "canonical-vectorize-write-and-finalize-v2" || !retryWrite) throw error;
       beforeRetry?.();
       result = await callback();
