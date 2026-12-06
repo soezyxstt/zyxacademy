@@ -145,9 +145,9 @@ export function OfflineCacheSettings({ initialData }: { initialData?: OfflinePol
         <span>{t("revision", { revision: saved.revision })}</span>
         {saved.policy.updatedAt > 0 && <FormattedDate date={saved.policy.updatedAt} options={{ dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }} />}
       </div>
-      <Button type="button" onClick={() => void save()} disabled={!dirty || !valid || saving || conflict} className="gap-2">
-        {saving ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Check className="size-4" aria-hidden />}
-        {t(saving ? "saving" : "save")}
+      <Button type="button" onClick={() => void save()} disabled={!dirty || !valid || saving || conflict} isLoading={saving} className="gap-2">
+        <Check className="size-4" aria-hidden />
+        {t("save")}
       </Button>
     </div>
     {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-body-sm"><p>{error}</p>{conflict && <Button variant="outline" onClick={() => void load()} disabled={loading}>{t("reload")}</Button>}</div>}
@@ -179,7 +179,7 @@ export function OfflineCacheSettings({ initialData }: { initialData?: OfflinePol
         <Field id="offline-scope" label={t("scope")}><Select value={scope} onValueChange={value => { setScope(value as Scope); setResourceKey(""); }}><SelectTrigger id="offline-scope"><SelectValue /></SelectTrigger><SelectContent>{(["all", "course", "resource"] as const).map(value => <SelectItem key={value} value={value}>{t(`scopes.${value}`)}</SelectItem>)}</SelectContent></Select></Field>
         {scope !== "all" && <Field id="offline-course" label={t("course")}><Select value={courseId} onValueChange={value => { setCourseId(value); setResourceKey(""); }} disabled={catalogPending}><SelectTrigger id="offline-course"><SelectValue placeholder={t("chooseCourse")} /></SelectTrigger><SelectContent>{catalog.courses.map(course => <SelectItem key={course.id} value={course.id}>{course.title}</SelectItem>)}</SelectContent></Select></Field>}
         {scope === "resource" && <Field id="offline-resource" label={t("resource")}><Select value={resourceKey} onValueChange={setResourceKey} disabled={!courseId || catalogPending}><SelectTrigger id="offline-resource"><SelectValue placeholder={t("chooseResource")} /></SelectTrigger><SelectContent>{catalog.resources.map(resource => <SelectItem key={resource.key} value={resource.key}>{resource.title}</SelectItem>)}</SelectContent></Select></Field>}
-        <Button variant="outline" onClick={() => void refresh()} disabled={refreshing || !canRefresh} className="gap-2">{refreshing ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <RefreshCw className="size-4" aria-hidden />}{t(refreshing ? "refreshing" : "refresh")}</Button>
+        <Button variant="outline" onClick={() => void refresh()} disabled={refreshing || !canRefresh} isLoading={refreshing} className="gap-2"><RefreshCw className="size-4" aria-hidden />{t("refresh")}</Button>
       </div>
       {catalogError && <div role="alert" className="flex flex-wrap items-center gap-3 text-body-sm"><span>{t("catalogFailed")}</span><Button variant="outline" onClick={() => setCatalogAttempt(value => value + 1)}>{t("retry")}</Button></div>}
     </section>

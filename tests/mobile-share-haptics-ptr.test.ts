@@ -41,6 +41,7 @@ import {
   calculatePullDistance,
   canStartPullToRefresh,
   shouldCommitPullGesture,
+  shouldCommitPullOnRelease,
 } from "@/lib/pull-to-refresh-gesture";
 
 const originalWindow = globalThis.window;
@@ -567,6 +568,23 @@ describe("Item #13: Smartphone Pull-to-Refresh", () => {
     expect(shouldCommitPullGesture(30, 10)).toBe("cancel");
     expect(shouldCommitPullGesture(0, -18)).toBe("cancel");
   });
+
+  test("shouldCommitPullOnRelease commits on distance or downward flick velocity", () => {
+    expect(shouldCommitPullOnRelease({ distance: 64, velocityPxPerSecond: 0 })).toBe(true);
+    expect(shouldCommitPullOnRelease({ distance: 80, velocityPxPerSecond: 0, threshold: 72 })).toBe(true);
+    expect(shouldCommitPullOnRelease({ distance: 40, velocityPxPerSecond: 399 })).toBe(false);
+    expect(shouldCommitPullOnRelease({ distance: 40, velocityPxPerSecond: 400 })).toBe(true);
+    expect(shouldCommitPullOnRelease({ distance: 28, velocityPxPerSecond: 800 })).toBe(true);
+    expect(shouldCommitPullOnRelease({ distance: 27, velocityPxPerSecond: 1000 })).toBe(false);
+    expect(shouldCommitPullOnRelease({ distance: 40, velocityPxPerSecond: 0 })).toBe(false);
+    expect(shouldCommitPullOnRelease({ distance: 40, velocityPxPerSecond: Number.NaN })).toBe(false);
+    expect(shouldCommitPullOnRelease({ distance: Number.NaN, velocityPxPerSecond: 1000 })).toBe(false);
+  });
+
+  test("shouldCommitPullOnRelease keeps distance only under reduced motion", () => {
+    expect(shouldCommitPullOnRelease({ distance: 40, velocityPxPerSecond: 1000, reducedMotion: true })).toBe(false);
+    expect(shouldCommitPullOnRelease({ distance: 64, velocityPxPerSecond: 0, reducedMotion: true })).toBe(true);
+  });
 });
 
 describe("Integration wiring & AGENTS.md compliance", () => {
@@ -668,7 +686,6 @@ describe("Integration wiring & AGENTS.md compliance", () => {
       ["hooks/use-flashcard-session.ts", ["hapticLight", "hapticSuccess", "hapticWarning", "hapticSelection", "hapticMedium"]],
       ["components/navigation/tutor/tutor-mobile-course-sheet.tsx", ["hapticMedium"]],
       ["components/tutor/tutor-live-console.tsx", ["hapticHeavy", "hapticMedium", "hapticLight"]],
-      ["components/tutor/concept-drilldown.tsx", ["hapticLight"]],
       ["features/tutor-dashboard/ui/tutor-dashboard-content.tsx", ["hapticMedium", "hapticLight"]],
       ["components/admin/confirm-dialog.tsx", ["hapticWarning", "hapticHeavy", "hapticMedium"]],
       ["components/navigation/admin/admin-mobile-course-sheet.tsx", ["hapticMedium"]],

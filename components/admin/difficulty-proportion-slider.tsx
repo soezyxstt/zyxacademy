@@ -46,6 +46,8 @@ export function DifficultyProportionSlider({
 }: DifficultyProportionSliderProps) {
   const t = useTranslations(translationNamespace);
   const trackRef = useRef<HTMLDivElement>(null);
+  const activePointerIdRef = useRef<number | null>(null);
+  const activeKnobElementRef = useRef<HTMLDivElement | null>(null);
   const [activeKnob, setActiveKnob] = useState<1 | 2 | null>(null);
   const [hoveredKnob, setHoveredKnob] = useState<1 | 2 | null>(null);
 
@@ -116,28 +118,37 @@ export function DifficultyProportionSlider({
     [safeTotal, numEasy, numMedium, numHard, isSynced, onChange]
   );
 
-  const handlePointerDown = (knobIndex: 1 | 2, e: React.PointerEvent) => {
+  const handlePointerDown = (knobIndex: 1 | 2, e: React.PointerEvent<HTMLDivElement>) => {
     if (disabled) return;
     e.preventDefault();
     e.stopPropagation();
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Pointer capture is best effort. Move tracking continues on the track.
+    }
+    activePointerIdRef.current = e.pointerId;
+    activeKnobElementRef.current = e.currentTarget;
     setActiveKnob(knobIndex);
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
-    if (!activeKnob || disabled) return;
+    if (!activeKnob || disabled || e.pointerId !== activePointerIdRef.current) return;
     updateFromPointer(e.clientX, activeKnob);
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
-    if (activeKnob) {
-      try {
-        (e.target as HTMLElement).releasePointerCapture(e.pointerId);
-      } catch {
-        // Ignore if pointer capture release fails
+    if (!activeKnob || e.pointerId !== activePointerIdRef.current) return;
+    try {
+      if (activeKnobElementRef.current?.hasPointerCapture(e.pointerId)) {
+        activeKnobElementRef.current.releasePointerCapture(e.pointerId);
       }
-      setActiveKnob(null);
+    } catch {
+      // Ignore if pointer capture release fails
     }
+    activePointerIdRef.current = null;
+    activeKnobElementRef.current = null;
+    setActiveKnob(null);
   };
 
   // Track click handler (moves nearest knob)
@@ -329,6 +340,7 @@ export function DifficultyProportionSlider({
             onClick={handleTrackClick}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
             className={cn(
               "relative h-10 w-full rounded-xl bg-muted/60 p-1 border border-border select-none shadow-inner cursor-pointer",
               disabled && "opacity-60 pointer-events-none"
@@ -396,7 +408,7 @@ export function DifficultyProportionSlider({
                 }
               }}
               className={cn(
-                "absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-6 h-12 rounded-lg bg-card border-2 shadow-md flex items-center justify-center cursor-ew-resize transition-transform duration-75 z-20 outline-none",
+                "absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-6 h-12 touch-none rounded-lg bg-card border-2 shadow-md flex items-center justify-center cursor-ew-resize transition-transform duration-75 z-20 outline-none",
                 activeKnob === 1 || hoveredKnob === 1
                   ? "border-brand-primary scale-110 shadow-lg ring-2 ring-brand-primary/30"
                   : "border-border hover:border-brand-primary/80"
@@ -435,7 +447,7 @@ export function DifficultyProportionSlider({
                 }
               }}
               className={cn(
-                "absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-6 h-12 rounded-lg bg-card border-2 shadow-md flex items-center justify-center cursor-ew-resize transition-transform duration-75 z-20 outline-none",
+                "absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-6 h-12 touch-none rounded-lg bg-card border-2 shadow-md flex items-center justify-center cursor-ew-resize transition-transform duration-75 z-20 outline-none",
                 activeKnob === 2 || hoveredKnob === 2
                   ? "border-brand-primary scale-110 shadow-lg ring-2 ring-brand-primary/30"
                   : "border-border hover:border-brand-primary/80"

@@ -470,7 +470,7 @@ export function VideoPlayerModal({
                             </span>
                           </div>
                         ) : (
-                          <div className="absolute inset-0 flex items-center justify-center bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <div className="absolute inset-0 flex items-center justify-center bg-black/20 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 focus-within:opacity-100 transition-opacity">
                             <Play className="size-4 fill-white text-white ml-0.5" />
                           </div>
                         )}

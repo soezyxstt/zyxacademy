@@ -68,7 +68,7 @@ export interface MobileTopNavActionButtonProps
 }
 
 export const MOBILE_TOP_NAV_ICON_BUTTON_CLASS =
-  "relative size-9 shrink-0 rounded-xl border-border/60 bg-card/85 text-muted-foreground shadow-xs backdrop-blur-md transition-all duration-150 hover:border-border hover:bg-muted/85 hover:text-foreground active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 after:absolute after:-inset-1 after:content-['']";
+  "relative size-9 shrink-0 rounded-xl border-border/60 bg-card/85 text-muted-foreground shadow-xs backdrop-blur-md transition-[opacity,background-color,border-color,color,transform,scale] duration-150 ease-[var(--ease-out)] hover:border-border hover:bg-muted/85 hover:text-foreground active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 after:absolute after:-inset-1 after:content-['']";
 
 interface MobileTopNavSearchControlValue {
   isSearchExpanded: boolean;
@@ -192,14 +192,31 @@ export function MobileTopNavbar({
   const headerRef = useRef<HTMLElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const pullStripInnerRef = useRef<HTMLDivElement | null>(null);
+  const pullRingRef = useRef<SVGCircleElement | null>(null);
+  const pullArrowRef = useRef<HTMLSpanElement | null>(null);
+  const pullProgressBarRef = useRef<HTMLDivElement | null>(null);
+  const pullProgressFillRef = useRef<HTMLDivElement | null>(null);
 
   const registerNavbarHost = pull?.registerNavbarHost;
+  const registerNavbarPullRefs = pull?.registerNavbarPullRefs;
   const isHiddenTopNav = Boolean(topNav.hideTopNav);
 
   useEffect(() => {
     if (!registerNavbarHost || isHiddenTopNav) return;
     return registerNavbarHost(headerRef.current);
   }, [isHiddenTopNav, registerNavbarHost]);
+
+  useEffect(() => {
+    if (!registerNavbarPullRefs || isHiddenTopNav) return;
+    return registerNavbarPullRefs({
+      stripInnerRef: pullStripInnerRef,
+      ringRef: pullRingRef,
+      arrowRef: pullArrowRef,
+      progressBarRef: pullProgressBarRef,
+      progressFillRef: pullProgressFillRef,
+    });
+  }, [isHiddenTopNav, registerNavbarPullRefs]);
 
   const pullStatus = pull?.status ?? "idle";
   const isPullDragging = pullStatus === "pulling" || pullStatus === "ready";
@@ -435,14 +452,7 @@ export function MobileTopNavbar({
         style={
           pull
             ? {
-                paddingTop:
-                  isPullDragging && !reducedMotion
-                    ? "calc(env(safe-area-inset-top, 0px) + var(--pull-distance, 0px) * 0.35)"
-                    : "env(safe-area-inset-top, 0px)",
-                transition:
-                  reducedMotion || isPullDragging
-                    ? "none"
-                    : "padding-top 240ms cubic-bezier(0.22, 1, 0.36, 1), background-color 200ms ease",
+                paddingTop: "env(safe-area-inset-top, 0px)",
               }
             : undefined
         }
@@ -453,7 +463,7 @@ export function MobileTopNavbar({
             aria-hidden={activeSearchExpanded || undefined}
             inert={activeSearchExpanded || undefined}
             className={cn(
-              "flex h-full w-full items-center justify-between gap-2 transition-[opacity,transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+              "flex h-full w-full items-center justify-between gap-2 transition-[opacity,transform,translate,scale] duration-250 ease-[var(--ease-out)] motion-reduce:transition-none",
               activeSearchExpanded
                 ? "pointer-events-none scale-[0.98] opacity-0"
                 : "scale-100 opacity-100"
@@ -504,7 +514,7 @@ export function MobileTopNavbar({
             aria-hidden={!activeSearchExpanded || undefined}
             inert={!activeSearchExpanded || undefined}
             className={cn(
-              "absolute inset-0 flex items-center gap-2 px-3 sm:px-4 transition-[opacity,transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+              "absolute inset-0 flex items-center gap-2 px-3 sm:px-4 transition-[opacity,transform,translate,scale] duration-250 ease-[var(--ease-out)] motion-reduce:transition-none",
               activeSearchExpanded
                 ? "pointer-events-auto translate-x-0 scale-100 opacity-100"
                 : "pointer-events-none translate-x-4 scale-[0.97] opacity-0"
@@ -575,7 +585,7 @@ export function MobileTopNavbar({
           aria-hidden={!activeSearchExpanded || undefined}
           inert={!activeSearchExpanded || undefined}
           className={cn(
-            "grid transition-[grid-template-rows,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+            "grid transition-[grid-template-rows,opacity] duration-250 ease-[var(--ease-out)] motion-reduce:transition-none",
             activeSearchExpanded
               ? "grid-rows-[1fr] opacity-100"
               : "pointer-events-none grid-rows-[0fr] opacity-0"
@@ -619,23 +629,31 @@ export function MobileTopNavbar({
             <div
               data-pull-indicator=""
               aria-hidden="true"
-              className="pointer-events-none flex w-full items-center justify-center overflow-hidden px-3 sm:px-4"
+              className="pointer-events-none absolute inset-x-0 top-full h-8 overflow-hidden"
               style={{
-                height: isPullStripVisible
-                  ? isPullDragging && !reducedMotion
-                    ? "calc(var(--pull-distance, 0px) * 0.65)"
-                    : "32px"
-                  : "0px",
-                opacity:
-                  isPullDragging && !reducedMotion
-                    ? "var(--pull-opacity, 0)"
-                    : Number(isPullStripVisible),
+                ...(isPullDragging ? {} : { opacity: Number(isPullStripVisible) }),
                 transition:
-                  reducedMotion || isPullDragging
-                    ? "none"
-                    : "height 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out",
+                  reducedMotion || isPullDragging ? "none" : "opacity 180ms ease-out",
               }}
             >
+              <div
+                ref={pullStripInnerRef}
+                className="flex h-full w-full items-center justify-center border-b border-border/60 bg-background/95 px-3 sm:px-4"
+                style={{
+                  ...(isPullDragging
+                    ? {}
+                    : {
+                        transform: isPullStripVisible
+                          ? "translate3d(0px, 0px, 0px)"
+                          : "translate3d(0px, -32px, 0px)",
+                        opacity: Number(isPullStripVisible),
+                      }),
+                  transition:
+                    reducedMotion || isPullDragging
+                      ? "none"
+                      : "transform 240ms var(--ease-out), opacity 180ms ease-out",
+                }}
+              >
               <span
                 className={cn(
                   "inline-flex items-center gap-2 text-body-xs transition-colors duration-150 motion-reduce:transition-none",
@@ -676,6 +694,7 @@ export function MobileTopNavbar({
                         className="text-border"
                       />
                       <circle
+                        ref={pullRingRef}
                         cx="10"
                         cy="10"
                         r={PTR_RING_RADIUS}
@@ -690,34 +709,45 @@ export function MobileTopNavbar({
                             : "text-muted-foreground/75"
                         )}
                         style={{
-                          strokeDashoffset:
-                            displayPullStatus === "ready"
-                              ? 0
-                              : reducedMotion
-                                ? PTR_RING_CIRCUMFERENCE * 0.5
-                                : `calc(${PTR_RING_CIRCUMFERENCE} * (1 - var(--pull-progress, 0)))`,
+                          ...(isPullDragging
+                            ? {}
+                            : {
+                                strokeDashoffset:
+                                  displayPullStatus === "ready"
+                                    ? 0
+                                    : PTR_RING_CIRCUMFERENCE * 0.5,
+                              }),
                         }}
                       />
                     </svg>
-                    <ArrowDown
-                      className={cn(
-                        "absolute size-2.5 transition-colors duration-150 motion-reduce:transition-none",
-                        displayPullStatus === "ready"
-                          ? "text-primary"
-                          : "text-muted-foreground"
-                      )}
+                    <span
+                      ref={pullArrowRef}
+                      className="absolute inline-flex"
                       style={{
-                        transform: reducedMotion
-                          ? displayPullStatus === "ready"
-                            ? "rotate(180deg)"
-                            : undefined
-                          : "rotate(var(--pull-turn, 0deg))",
+                        ...(isPullDragging
+                          ? {}
+                          : {
+                              transform:
+                                displayPullStatus === "ready"
+                                  ? "rotate(180deg)"
+                                  : "rotate(0deg)",
+                            }),
                       }}
-                    />
+                    >
+                      <ArrowDown
+                        className={cn(
+                          "size-2.5 transition-colors duration-150 motion-reduce:transition-none",
+                          displayPullStatus === "ready"
+                            ? "text-primary"
+                            : "text-muted-foreground"
+                        )}
+                      />
+                    </span>
                   </span>
                 )}
                 <span>{pullDisplayText}</span>
               </span>
+              </div>
             </div>
 
             {pullStatus === "error" ? (
@@ -754,14 +784,12 @@ export function MobileTopNavbar({
             ) : null}
 
             <div
+              ref={pullProgressBarRef}
               aria-hidden="true"
               data-pull-progress-bar=""
               className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 w-full overflow-hidden bg-border/40"
               style={{
-                opacity:
-                  isPullDragging && !reducedMotion
-                    ? "var(--pull-opacity, 0)"
-                    : Number(isPullStripVisible),
+                ...(isPullDragging ? {} : { opacity: Number(isPullStripVisible) }),
                 transition:
                   reducedMotion || isPullDragging
                     ? "none"
@@ -779,6 +807,7 @@ export function MobileTopNavbar({
                 />
               ) : (
                 <div
+                  ref={pullProgressFillRef}
                   className={cn(
                     "h-full w-full origin-center transition-colors duration-150 motion-reduce:transition-none",
                     displayPullStatus === "ready"
@@ -786,12 +815,12 @@ export function MobileTopNavbar({
                       : "bg-muted-foreground/45"
                   )}
                   style={{
-                    transform:
-                      displayPullStatus === "ready"
-                        ? "scaleX(1)"
-                        : reducedMotion
-                          ? "scaleX(0.5)"
-                          : "scaleX(var(--pull-progress, 0))",
+                    ...(isPullDragging
+                      ? {}
+                      : {
+                          transform:
+                            displayPullStatus === "ready" ? "scaleX(1)" : "scaleX(0.5)",
+                        }),
                   }}
                 />
               )}

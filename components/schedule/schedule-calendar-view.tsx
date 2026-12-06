@@ -379,7 +379,7 @@ function EventCard({
                 clickEvent.stopPropagation();
                 onDeleteSlot(event.source.id);
               }}
-              className="shrink-0 rounded p-0.5 text-current/65 opacity-0 transition-opacity hover:bg-black/5 group-hover:opacity-100 focus:opacity-100 dark:hover:bg-white/10"
+              className="shrink-0 rounded p-0.5 text-current/65 opacity-0 transition-opacity hover:bg-black/5 group-hover:opacity-100 pointer-coarse:opacity-100 focus-within:opacity-100 focus:opacity-100 dark:hover:bg-white/10"
               aria-label={labels.deleteSlot}
             >
               <Trash2 className="size-3" />

@@ -41,7 +41,7 @@ function DialogOverlay({
     <DialogNs.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 z-50 bg-black/40 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=open]:opacity-100 motion-reduce:data-[state=closed]:animate-none supports-backdrop-filter:backdrop-blur-xs",
+        "fixed inset-0 z-50 bg-black/40 duration-[200ms] ease-[var(--ease-out)] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-[150ms] supports-backdrop-filter:backdrop-blur-xs",
         className
       )}
       {...props}
@@ -63,11 +63,11 @@ function DialogContent({
   return (
     <DialogPortal>
       <DialogOverlay />
-      <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto p-4 md:p-10 pointer-events-none">
+      <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center overflow-y-auto overscroll-contain pt-[max(1rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] md:p-10">
         <DialogNs.Content
           data-slot="dialog-content"
           className={cn(
-            "pointer-events-auto relative grid w-full max-w-lg gap-(--related-gap) rounded-xl border border-border bg-popover p-(--panel-padding) text-popover-foreground shadow-lg duration-200 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=open]:opacity-100 motion-reduce:data-[state=open]:scale-100",
+            "pointer-events-auto relative grid w-full max-w-lg origin-center gap-(--related-gap) rounded-xl border border-border bg-popover p-(--panel-padding) text-popover-foreground shadow-lg duration-[200ms] ease-[var(--ease-out)] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:duration-[150ms] motion-reduce:data-[state=open]:zoom-in-100 motion-reduce:data-[state=closed]:zoom-out-100",
             className
           )}
           {...props}
@@ -77,7 +77,7 @@ function DialogContent({
             <DialogNs.Close data-slot="dialog-close" asChild>
               <Button
                 variant="ghost"
-                className="absolute top-3 right-3"
+                className="absolute top-3 right-3 after:absolute after:-inset-2 after:content-['']"
                 size="icon-sm"
               >
                 <XIcon />

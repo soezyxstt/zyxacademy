@@ -458,15 +458,30 @@ export function ProductFormativeCheck({
                   : "bg-primary text-primary-foreground",
               )}
             >
-              {isSubmitting ? <Loader2 className="size-3.5 animate-spin" /> : <CheckCircle2 className="size-3.5" />}
-              {isSubmitting ? tFormative("checking") : tFormative("checkAnswer")}
+              <span className="grid grid-cols-1">
+                <span className={cn("col-start-1 row-start-1 inline-flex items-center gap-1.5 transition-opacity duration-[160ms] ease-[var(--ease-out)]", isSubmitting ? "opacity-0" : "opacity-100")}>
+                  <CheckCircle2 className="size-3.5" aria-hidden />{tFormative("checkAnswer")}
+                </span>
+                <span aria-hidden={!isSubmitting} className={cn("col-start-1 row-start-1 inline-flex items-center gap-1.5 transition-opacity duration-[160ms] ease-[var(--ease-out)]", isSubmitting ? "opacity-100" : "opacity-0")}>
+                  <Loader2 className="size-3.5 animate-spin" aria-hidden />{tFormative("checking")}
+                </span>
+              </span>
             </Button>
           ) : null}
 
           {isLegacy || result?.revealAllowed ? (
             <Button type="button" variant="outline" size="sm" disabled={isRevealing} onClick={() => void revealAnswer()} className="gap-1.5 text-body-sm" aria-expanded={Boolean(reveal)}>
-              {isRevealing ? <Loader2 className="size-3.5 animate-spin" /> : reveal ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
-              {reveal ? tFormative("hideSolution") : isRevealing ? tFormative("openingSolution") : tFormative("revealSolution")}
+              <span className="grid grid-cols-1">
+                <span aria-hidden={Boolean(reveal) || isRevealing} className={cn("col-start-1 row-start-1 inline-flex items-center gap-1.5 transition-opacity duration-[160ms] ease-[var(--ease-out)]", !reveal && !isRevealing ? "opacity-100" : "opacity-0")}>
+                  <ChevronDown className="size-3.5" aria-hidden />{tFormative("revealSolution")}
+                </span>
+                <span aria-hidden={!isRevealing} className={cn("col-start-1 row-start-1 inline-flex items-center gap-1.5 transition-opacity duration-[160ms] ease-[var(--ease-out)]", isRevealing ? "opacity-100" : "opacity-0")}>
+                  <Loader2 className="size-3.5 animate-spin" aria-hidden />{tFormative("openingSolution")}
+                </span>
+                <span aria-hidden={!reveal} className={cn("col-start-1 row-start-1 inline-flex items-center gap-1.5 transition-opacity duration-[160ms] ease-[var(--ease-out)]", reveal ? "opacity-100" : "opacity-0")}>
+                  <ChevronUp className="size-3.5" aria-hidden />{tFormative("hideSolution")}
+                </span>
+              </span>
             </Button>
           ) : null}
 

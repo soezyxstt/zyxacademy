@@ -29,29 +29,46 @@ describe("mobile sidebar controller contract", () => {
     expect(shell).toContain("MobileSidebarController");
   });
 
-  test("hamburger events and edge swipes share the same open/close channel", () => {
+  test("hamburger events and shell-owned edge drags share the same open/close channel", () => {
     const controller = source("components/mobile-sidebar-controller.tsx");
     const navbar = source("components/mobile-navbar.tsx");
+    const sidebar = source("components/sidebar-shell.tsx");
 
     expect(navbar).toContain("openMobileSidebar");
     expect(controller).toContain("zyx:open-mobile-sidebar");
     expect(controller).toContain("zyx:close-mobile-sidebar");
-    expect(controller).toContain("onSwipeRight");
-    expect(controller).toContain("onSwipeLeft");
+    expect(controller).not.toContain("onSwipeRight");
+    expect(controller).not.toContain("onSwipeLeft");
+    expect(controller).not.toContain("useSwipe");
+    expect(sidebar).toContain("use-drag-dismiss");
+    expect(sidebar).toContain("drawerDragRef");
+    expect(sidebar).toContain("handlePointerMove");
     expect(MOBILE_SIDEBAR_QUERY).toBe("(width < 48rem)");
     expect(controller).toContain("matchMedia(MOBILE_SIDEBAR_QUERY)");
-    expect(source("components/sidebar-shell.tsx")).toContain("matchMedia(MOBILE_SIDEBAR_QUERY)");
+    expect(sidebar).toContain("matchMedia(MOBILE_SIDEBAR_QUERY)");
   });
 
-  test("mobile drawer overrides Tailwind v4 translate instead of transform", () => {
+  test("controller owns Escape, outside-tap, store events, and haptics without drawer style writes", () => {
+    const controller = source("components/mobile-sidebar-controller.tsx");
+
+    expect(controller).toContain('event.key === "Escape"');
+    expect(controller).toContain("isSidebarOverlayTarget");
+    expect(controller).toContain("hapticLight");
+    expect(controller).toContain("zyx:close-mobile-sidebar");
+    expect(controller).not.toContain(".style.translate");
+    expect(controller).not.toContain(".style.transform");
+    expect(controller).not.toContain("useSwipe");
+  });
+
+  test("SidebarShell owns drawer drag through the translate property", () => {
     const sidebar = source("components/sidebar-shell.tsx");
     const controller = source("components/mobile-sidebar-controller.tsx");
 
     expect(sidebar).toContain('translate: mobileOpen ? "0 0" : "-100% 0"');
-    expect(sidebar).toContain('transition-[translate,width]');
-    expect(controller).toContain('sidebar.style.translate = open ? "0 0" : "-100% 0"');
-    expect(controller).toContain('sidebar.style.translate = ""');
-    expect(controller).not.toContain("sidebar.style.transform");
+    expect(sidebar).toContain("transition-transform");
+    expect(sidebar).toContain("md:transition-[width]");
+    expect(sidebar).toContain("sidebar.style.translate");
+    expect(controller).not.toContain(".style.translate");
   });
 
   test("controller and shell both ignore interactions inside portaled sidebar overlays", () => {

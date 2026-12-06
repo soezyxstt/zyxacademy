@@ -2213,7 +2213,8 @@ function ChapterTableView({
 }) {
   const t = useTranslations("adminAcademic");
   return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-xs">
+    <>
+    <div className="hidden overflow-x-auto rounded-xl border border-border bg-card shadow-xs md:block">
       <table className="w-full text-left text-body-xs">
         <thead className="bg-muted/80 font-bold text-foreground border-b border-border">
           <tr>
@@ -2290,7 +2291,7 @@ function ChapterTableView({
                           disabled={disabled}
                           aria-pressed={isLinked}
                           onClick={() => onToggleChapter(doc.id, ch.id)}
-                          className={`px-2.5 py-1 rounded-md border text-body-sm font-semibold transition-all cursor-pointer ${
+                          className={`px-2.5 py-1 rounded-md border text-body-sm font-semibold transition-[opacity,background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer ${
                             isLinked
                               ? "border-brand-primary bg-primary text-primary-foreground shadow-2xs"
                               : "border-border/80 bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -2333,6 +2334,106 @@ function ChapterTableView({
         </tbody>
       </table>
     </div>
+
+    <div className="divide-y divide-border/50 rounded-xl border border-border bg-card shadow-xs md:hidden">
+      <div className="flex items-center gap-2 px-3.5 py-2.5">
+        <Checkbox
+          checked={docs.length > 0 && selection.size === docs.length}
+          onCheckedChange={() => {
+            if (selection.size === docs.length) {
+              for (const d of docs) onToggleSelect(d.id, true);
+            } else {
+              for (const d of docs) {
+                if (!selection.has(d.id)) onToggleSelect(d.id, true);
+              }
+            }
+          }}
+          aria-label={t("documents.batch.selectAllLabel")}
+        />
+      </div>
+      {docs.map((doc) => {
+        const isSelected = selection.has(doc.id);
+        const catTheme = CATEGORY_THEME[doc.category];
+        const subcatBadgeClass = getSubcategoryBadgeClass(doc.subcategory);
+
+        return (
+          <div key={doc.id} className={isSelected ? "bg-brand-primary/[0.06]" : ""}>
+            <div className="flex items-start gap-2 px-3.5 py-2.5">
+              <Checkbox
+                checked={isSelected}
+                disabled={disabled}
+                onCheckedChange={() => onToggleSelect(doc.id, true)}
+                aria-label={t("documents.batch.selectFileNamed", { name: doc.generatedName })}
+                className="mt-0.5"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="break-words font-mono text-body-xs font-semibold text-foreground">
+                  {doc.generatedName}
+                </p>
+                <p className="break-words text-body-2xs text-muted-foreground mt-0.5">
+                  {doc.title ? `${doc.title} (${doc.originalName})` : doc.originalName}
+                </p>
+                <div className="mt-1.5 flex items-center gap-1.5">
+                  <span className={`px-2 py-0.5 rounded-md text-body-2xs font-bold border capitalize ${catTheme.badgeBg}`}>
+                    {t(`documents.batch.categories.${doc.category}`)}
+                  </span>
+                  {doc.subcategory && (
+                    <span className={`px-2 py-0.5 rounded-md text-[10px] border uppercase ${subcatBadgeClass}`}>
+                      {t(`documents.batch.subcategories.${doc.subcategory}`)}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-2 flex items-center gap-1 flex-wrap">
+                  {chapters.map((ch) => {
+                    const isLinked = doc.chapterIds.includes(ch.id);
+                    return (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        disabled={disabled}
+                        aria-pressed={isLinked}
+                        onClick={() => onToggleChapter(doc.id, ch.id)}
+                        className={`px-2.5 py-1 rounded-md border text-body-sm font-semibold transition-[opacity,background-color,border-color,color] duration-150 ease-[var(--ease-out)] cursor-pointer ${
+                          isLinked
+                            ? "border-brand-primary bg-primary text-primary-foreground shadow-2xs"
+                            : "border-border/80 bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
+                        }`}
+                        title={t("documents.batch.chapterWithTitle", { number: ch.orderIndex, title: ch.title })}
+                      >
+                        {t("documents.batch.chapterWithNumber", { number: ch.orderIndex })}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-7 rounded-md text-muted-foreground hover:text-foreground"
+                  onClick={() => onPreview(doc)}
+                  aria-label={t("documents.batch.previewFile")}
+                >
+                  <Eye className="size-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-7 rounded-md text-destructive hover:text-destructive hover:bg-destructive/10"
+                  onClick={() => onRemove(doc.id)}
+                  aria-label={t("documents.batch.removeFromQueue")}
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+    </>
   );
 }
 

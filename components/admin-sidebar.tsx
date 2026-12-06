@@ -794,7 +794,7 @@ function AdminSidebarInner({
                           type="button"
                           onClick={(e) => restoreTab(tab.id, tabLabel(tab), e)}
                           title={`${t("restoreTab")} ${tabLabel(tab)}`}
-                          className="opacity-0 group-hover/item:opacity-100 p-1 hover:bg-brand-primary/10 rounded-md text-brand-primary transition-all cursor-pointer shrink-0"
+                          className="opacity-0 group-hover/item:opacity-100 group-focus-within/item:opacity-100 focus-within:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 p-1 hover:bg-brand-primary/10 rounded-md text-brand-primary transition-[opacity,background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer shrink-0"
                         >
                           <ArchiveRestore className="size-3.5" />
                         </button>

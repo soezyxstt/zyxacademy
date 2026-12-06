@@ -1377,7 +1377,7 @@ function MaterialViewerContent({
                   </div>
                 </TooltipProvider>
               )}
-              <div className="h-0.5 w-full bg-border/40" role="progressbar" aria-label={articleLabels("articleReader.readingPosition")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent}><div className="h-full bg-primary transition-all duration-300 motion-reduce:transition-none" style={{ width: `${progressPercent}%` }} /></div>
+              <div className="h-0.5 w-full bg-border/40" role="progressbar" aria-label={articleLabels("articleReader.readingPosition")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent}><div className="h-full w-full origin-left bg-primary transition-transform duration-300 ease-[var(--ease-out)] motion-reduce:transition-none" style={{ transform: `scaleX(${progressPercent / 100})` }} /></div>
             </header>
           )}
 
@@ -1644,7 +1644,7 @@ function MaterialViewerContent({
       {(!hideHeader && (learnerMode || material.kind === "pdf")) && (
         <div className="relative min-h-10 w-full border-b border-border bg-background/80 backdrop-blur-sm flex flex-wrap items-center justify-between gap-2 px-4 py-1 shrink-0">
           {learnerMode && (
-            <div className="absolute bottom-0 left-0 h-1 bg-primary transition-all duration-300 ease-out" style={{ width: `${progressPercent}%` }} />
+            <div className="absolute bottom-0 left-0 h-1 w-full origin-left bg-primary transition-transform duration-300 ease-[var(--ease-out)]" style={{ transform: `scaleX(${progressPercent / 100})` }} />
           )}
           
           <div className="flex items-center gap-2">
@@ -1693,15 +1693,15 @@ function MaterialViewerContent({
                 ref={viewerRef}
                 className={cn(
                   "flex flex-1 min-h-0 bg-background overflow-hidden w-full select-none transition-all duration-300 relative",
-                  isFullscreen ? "fixed inset-0 z-50 rounded-none w-screen h-screen" : "rounded-none"
+                  isFullscreen ? "fixed inset-0 z-50 rounded-none w-screen h-dvh" : "rounded-none"
                 )}
               >
                 {/* Custom minimalist integrated PDF reader shell */}
                 {/* Sleek Reading Progress bar (topmost border) */}
                 <div className="absolute top-0 left-0 right-0 h-1 bg-border/20 z-20 overflow-hidden">
                   <div 
-                    className="h-full bg-brand-primary transition-all duration-500 ease-out" 
-                    style={{ width: `${readingProgress}%` }}
+                    className="h-full w-full origin-left bg-brand-primary transition-transform duration-100 ease-[var(--ease-out)] motion-reduce:transition-none"
+                    style={{ transform: `scaleX(${readingProgress / 100})` }}
                   />
                 </div>
 
@@ -1711,7 +1711,7 @@ function MaterialViewerContent({
                   {/* Collapsible Interactive Sidebar */}
                   <div 
                     className={cn(
-                      "border-r border-border bg-card/95 backdrop-blur-xs flex flex-col shrink-0 transition-all duration-350 z-10",
+                      "border-r border-border bg-card/95 backdrop-blur-xs flex flex-col shrink-0 transition-[width,transform,translate] duration-[250ms] ease-[var(--ease-out)] z-10",
                       showSidebar 
                         ? "w-80 translate-x-0 relative" 
                         : "w-0 -translate-x-full absolute md:relative overflow-hidden border-r-0"

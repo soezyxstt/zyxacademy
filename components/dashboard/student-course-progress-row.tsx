@@ -29,8 +29,8 @@ export function StudentCourseProgressRow({ href, category, title, doneCount, tot
                                       style={{ width: `${progressPct}%` }}
                                     />
                                   </div>
-                                  <span className="text-body-xs font-semibold text-foreground shrink-0">{progressPct}%</span>
-                                  <span className="text-body-xs text-muted-foreground"><TranslatedText namespace="student" messageKey="dashboard.enrolledMaterialProgress" values={{ done: doneCount, total: total }} /></span>
+                                  <span className="text-body-xs font-semibold tabular-nums text-foreground shrink-0">{progressPct}%</span>
+                                  <span className="text-body-xs tabular-nums text-muted-foreground"><TranslatedText namespace="student" messageKey="dashboard.enrolledMaterialProgress" values={{ done: doneCount, total: total }} /></span>
                                 </div>
 
                                 {nextConcept && (

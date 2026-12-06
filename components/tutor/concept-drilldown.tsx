@@ -14,8 +14,6 @@ import { DistributionBar } from "@/components/tutor/distribution-bar";
 import { MathText } from "@/components/course/math-text";
 import { LineChart, Line, XAxis, YAxis, ResponsiveContainer } from "recharts";
 import type { WeakConcept, ConceptTrend, MostMissedQuestion } from "@/lib/cohort-analytics";
-import { useSwipe } from "@/hooks/use-swipe";
-import { hapticLight } from "@/lib/native/haptics";
 
 interface Props {
   open: boolean;
@@ -32,14 +30,6 @@ const subheadingClass =
 
 export function ConceptDrilldown({ open, onClose, onCloseAutoFocus, concept, trends, mostMissed, courseId }: Props) {
   const t = useTranslations("tutor.analytics");
-  useSwipe({
-    onSwipeRight: () => {
-      if (open) {
-        void hapticLight();
-        onClose();
-      }
-    }
-  });
 
   if (!concept) return null;
 

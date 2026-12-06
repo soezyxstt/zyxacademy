@@ -800,9 +800,7 @@ function CommandMenuDialogContent({ open, initialQuery = "", onOpenChange, onSel
         <Dialog.Overlay
           className={cn(
             "fixed inset-0 z-[200] bg-black/45",
-            "supports-backdrop-filter:backdrop-blur-xs",
-            "data-[state=open]:animate-in data-[state=open]:fade-in-0",
-            "data-[state=closed]:animate-out data-[state=closed]:fade-out-0"
+            "supports-backdrop-filter:backdrop-blur-xs"
           )}
         />
 
@@ -811,9 +809,7 @@ function CommandMenuDialogContent({ open, initialQuery = "", onOpenChange, onSel
             aria-label={t("dialogLabel")}
             onInteractOutside={event => { if (tour.active) event.preventDefault(); }}
             className={cn(
-              "pointer-events-auto relative w-full max-w-xl overflow-hidden rounded-2xl border border-border/80 bg-popover/98 text-popover-foreground shadow-2xl backdrop-blur-xl outline-none",
-              "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
-              "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95"
+              "pointer-events-auto relative w-full max-w-xl overflow-hidden rounded-2xl border border-border/80 bg-popover/98 text-popover-foreground shadow-2xl backdrop-blur-xl outline-none"
             )}
           >
             <Dialog.Title className="sr-only">{t("dialogLabel")}</Dialog.Title>
@@ -847,7 +843,7 @@ function CommandMenuDialogContent({ open, initialQuery = "", onOpenChange, onSel
                 )}
 
                 {parsedQuery.isScoped && activePrefixLabel ? (
-                  <div className="inline-flex shrink-0 select-none items-center gap-1 rounded-md border border-brand-secondary/30 bg-brand-secondary/10 px-2.5 py-0.5 text-body-xs font-medium text-brand-secondary animate-in fade-in zoom-in-95 duration-150">
+                  <div className="inline-flex shrink-0 select-none items-center gap-1 rounded-md border border-brand-secondary/30 bg-brand-secondary/10 px-2.5 py-0.5 text-body-xs font-medium text-brand-secondary">
                     <span>{activePrefixLabel}</span>
                     <button
                       type="button"

@@ -26,8 +26,11 @@ import { Button } from "@/components/ui/button";
 import {
   PULL_THRESHOLD_PX,
   usePullToRefresh,
+  type NavbarPullRefs,
   type PullToRefreshStatus,
 } from "@/hooks/use-pull-to-refresh";
+
+export type { NavbarPullRefs };
 import { useTranslations } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 
@@ -49,6 +52,7 @@ export interface PullToRefreshContextValue {
   retry: () => void;
   dismissError: () => void;
   registerNavbarHost: (element: HTMLElement | null) => () => void;
+  registerNavbarPullRefs: (refs: NavbarPullRefs | null) => () => void;
 }
 
 const PullToRefreshContext = createContext<PullToRefreshContextValue | null>(null);
@@ -85,6 +89,7 @@ export function PullToRefresh({
   const containerRef = useRef<HTMLDivElement>(null);
   const indicatorRef = useRef<HTMLDivElement>(null);
   const navbarHostRef = useRef<HTMLElement | null>(null);
+  const navbarPullRefsRef = useRef<NavbarPullRefs | null>(null);
   const scopedRefresh = useRef<Refresh | null>(null);
   const [navbarHostCount, setNavbarHostCount] = useState(0);
   const [hydrated, setHydrated] = useState(false);
@@ -109,6 +114,15 @@ export function PullToRefresh({
         navbarHostRef.current = null;
       }
       setNavbarHostCount((count) => Math.max(0, count - 1));
+    };
+  }, []);
+
+  const registerNavbarPullRefs = useCallback((refs: NavbarPullRefs | null) => {
+    navbarPullRefsRef.current = refs;
+    return () => {
+      if (navbarPullRefsRef.current === refs) {
+        navbarPullRefsRef.current = null;
+      }
     };
   }, []);
 
@@ -146,6 +160,7 @@ export function PullToRefresh({
     containerRef,
     indicatorRef,
     hostRef: navbarHostRef,
+    navbarRefs: navbarPullRefsRef,
   });
 
   const contextValue = useMemo<PullToRefreshContextValue>(
@@ -155,8 +170,9 @@ export function PullToRefresh({
       retry,
       dismissError,
       registerNavbarHost,
+      registerNavbarPullRefs,
     }),
-    [status, labels, retry, dismissError, registerNavbarHost],
+    [status, labels, retry, dismissError, registerNavbarHost, registerNavbarPullRefs],
   );
 
   const hasNavbarHost = navbarHostCount > 0 || (expectNavbarHost && !hydrated);
@@ -179,7 +195,7 @@ export function PullToRefresh({
     <div
       ref={containerRef}
       data-pull-to-refresh={status}
-      className={cn("relative min-w-0 flex-1", className)}
+      className={cn("relative min-w-0 flex-1 overscroll-y-contain", className)}
     >
       <div
         ref={indicatorRef}

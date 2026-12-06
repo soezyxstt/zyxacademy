@@ -317,7 +317,7 @@ export function TutorProvider({ children }: { children: React.ReactNode }) {
         setSuppressPet,
       }}
     >
-      <div className="relative flex min-h-screen w-full flex-row overflow-x-clip bg-background">
+      <div className="relative flex min-h-svh w-full flex-row overflow-x-clip bg-background">
         <TutorAppearanceContext.Provider value={appearance}>{children}</TutorAppearanceContext.Provider>
 
         {(isOpen || hasOpened) && (

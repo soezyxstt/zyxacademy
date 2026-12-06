@@ -126,10 +126,11 @@ try {
       await expect(bar).toHaveAttribute("aria-valuemin", "0");
       await expect(bar).toHaveAttribute("aria-valuemax", String(item.max));
       await expect(bar).toHaveAttribute("aria-valuenow", String(item.value));
-      await expect(bar.locator('[data-slot="progress-indicator"]')).toHaveCSS(
-        "width",
-        `${getProgressPosition().width * item.value / item.max}px`,
+      const indicator = bar.locator('[data-slot="progress-indicator"]');
+      const indicatorWidth = await indicator.evaluate(
+        (element) => element.getBoundingClientRect().width,
       );
+      expect(indicatorWidth).toBeCloseTo(getProgressPosition().width * item.value / item.max, 0);
     }
     if (item.family === "slider") {
       const thumb = frame.getByRole("slider", { name: item.label });

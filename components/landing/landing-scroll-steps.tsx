@@ -60,8 +60,8 @@ export function LandingScrollSteps({ steps, renderPanel, className }: LandingScr
  key={step.id}
  aria-hidden={active !== index}
  className={cn(
- "absolute inset-0 transition-opacity duration-500 ease-out",
- active === index ? "opacity-100" : "pointer-events-none opacity-0",
+ "absolute inset-0 transition-[opacity,transform,translate] duration-[300ms] ease-[var(--ease-out)] motion-reduce:duration-[150ms]",
+ active === index ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-1 opacity-0 motion-reduce:translate-y-0",
  )}
  >
  {step.pane}
@@ -91,7 +91,7 @@ export function LandingScrollSteps({ steps, renderPanel, className }: LandingScr
  <div className="w-full min-w-0">
  <div
  className={cn(
- "border-l-2 pl-5 transition-all duration-300 md:pl-6",
+ "border-l-2 pl-5 transition-[border-color,opacity] duration-[250ms] ease-[var(--ease-out)] md:pl-6",
  active === index
  ? "border-[var(--zx-accent)] opacity-100"
  : "border-border opacity-100 lg:opacity-40",

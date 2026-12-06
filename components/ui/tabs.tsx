@@ -691,7 +691,7 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
 }
 
 function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Content>) {
-  return <TabsPrimitive.Content className={cn("mt-4 min-w-0 outline-hidden", className)} {...props} />;
+  return <TabsPrimitive.Content className={cn("mt-4 min-w-0 outline-hidden motion-safe:data-[state=active]:animate-in motion-safe:data-[state=active]:fade-in-0 motion-safe:duration-[150ms] motion-safe:ease-[var(--ease-out)]", className)} {...props} />;
 }
 
 type TabNavItem = {

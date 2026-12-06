@@ -23,6 +23,12 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  interactiveWidget: "resizes-content",
+  colorScheme: "light dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#1d1d1d" },
+  ],
 };
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -85,7 +91,7 @@ export default async function RootLayout({
    <script dangerouslySetInnerHTML={{ __html: appearanceBootstrapScript }} />
    <link rel="manifest" href="/manifest.webmanifest" crossOrigin="use-credentials" />
  </head>
-  <body className="font-sans min-h-screen flex flex-col overflow-x-clip">
+  <body className="font-sans min-h-svh flex flex-col overflow-x-clip">
     <QueryProvider>
       <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
       <LocaleProvider initialLocale={locale} initialMessages={messages} accountPreference={accountPreference}>

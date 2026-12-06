@@ -13,6 +13,7 @@ type ProgressProps = Omit<ComponentPropsWithoutRef<"div">,
 
 export function Progress({ value, max, className, ...props }: ProgressProps) {
   const progress = getProgressValue(value, max);
+  const fraction = Math.min(1, Math.max(0, progress.percent / 100));
   return (
     <div
       {...props}
@@ -25,8 +26,8 @@ export function Progress({ value, max, className, ...props }: ProgressProps) {
     >
       <div
         data-slot="progress-indicator"
-        className="h-full rounded-md bg-primary"
-        style={{ width: `${progress.percent}%` }}
+        className="h-full w-full origin-left rounded-md bg-primary transition-transform duration-[200ms] ease-[var(--ease-out)]"
+        style={{ transform: `scaleX(${fraction})` }}
       />
     </div>
   );

@@ -115,7 +115,7 @@ export function OpsAiTrigger({
     return (
       <aside
         aria-label={t("quickAccess")}
-        className={cn("fixed bottom-5 right-5 z-40 pointer-events-auto", className)}
+        className={cn("fixed bottom-[calc(var(--mobile-bottom-nav-height,0px)+1.25rem)] right-5 z-40 pointer-events-auto", className)}
       >
         <Tooltip>
             <TooltipTrigger render={<SdkButton

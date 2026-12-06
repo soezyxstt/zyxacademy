@@ -130,7 +130,7 @@ export function useArticleReadingProgress({ article, studentId, courseId, active
     const keyboard = (event: KeyboardEvent) => {
       if (["PageDown", "PageUp", "ArrowDown", "ArrowUp", "Home", "End", " "].includes(event.key)) indicate();
     };
-    const handleScroll = () => {
+    const measureScroll = () => {
       if (!contentContainerRef.current || Date.now() - interactedAt > 1500) return;
       const windowHeight = window.innerHeight;
       for (const section of article.sections) {
@@ -145,11 +145,21 @@ export function useArticleReadingProgress({ article, studentId, courseId, active
         if (isReadThrough) completeSection(section.id, "scroll");
       }
     };
+    // Coalesce scroll events into one layout read per frame.
+    let scrollFrame = 0;
+    const handleScroll = () => {
+      if (scrollFrame) return;
+      scrollFrame = window.requestAnimationFrame(() => {
+        scrollFrame = 0;
+        measureScroll();
+      });
+    };
     window.addEventListener("scroll", handleScroll, { passive: true });
     window.addEventListener("wheel", indicate, { passive: true });
     window.addEventListener("touchmove", indicate, { passive: true });
     window.addEventListener("keydown", keyboard);
     return () => {
+      if (scrollFrame) window.cancelAnimationFrame(scrollFrame);
       window.removeEventListener("scroll", handleScroll);
       window.removeEventListener("wheel", indicate);
       window.removeEventListener("touchmove", indicate);

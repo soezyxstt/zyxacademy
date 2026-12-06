@@ -66,7 +66,7 @@ function Toaster({ className, icons, toastOptions, ...props }: ToasterProps) {
         ...toastOptions,
         classNames: {
           toast:
-            "rounded-xl border border-border bg-card text-card-foreground shadow-lg transition-all duration-200 motion-reduce:transition-none",
+            "rounded-xl border border-border bg-card text-card-foreground shadow-lg motion-reduce:transition-none",
           ...toastOptions?.classNames,
         },
       }}

@@ -19,9 +19,9 @@ export function PageTransitionAnimated({
       key={pathname}
       data-page-transition=""
       suppressHydrationWarning
-      initial={{ opacity: 0, y: initialY }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration, ease: "easeOut" }}
+      initial={{ opacity: 0, transform: `translateY(${initialY}px)` }}
+      animate={{ opacity: 1, transform: "translateY(0px)" }}
+      transition={{ duration, ease: [0.23, 1, 0.32, 1] }}
       className="min-w-0"
     >
       {children}

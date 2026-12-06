@@ -17,7 +17,7 @@ export type QuizChoiceControl = "single" | "multiple";
 
 export function quizOptionClasses(state: QuizOptionState, className?: string) {
   return cn(
-    "group flex w-full items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-body-sm font-medium transition-all duration-200 cursor-pointer disabled:cursor-not-allowed md:gap-3 md:rounded-xl md:px-4 md:py-3",
+    "group flex w-full items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-body-sm font-medium transition-[background-color,border-color,transform,scale] duration-[160ms] ease-[var(--ease-out)] active:scale-[0.98] motion-reduce:active:scale-100 cursor-pointer disabled:cursor-not-allowed md:gap-3 md:rounded-xl md:px-4 md:py-3",
     optionStateClasses[state],
     className,
   );
@@ -61,7 +61,7 @@ export function quizOptionIndicatorClasses(
           : "border-muted-foreground/35 bg-background group-hover:border-brand-primary/60";
 
   return cn(
-    "flex size-4 shrink-0 items-center justify-center border-2 transition-all md:size-5",
+    "flex size-4 shrink-0 items-center justify-center border-2 transition-[background-color,border-color,transform,scale] duration-[160ms] ease-[var(--ease-out)] md:size-5",
     shape,
     stateColor,
     className,

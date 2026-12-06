@@ -24,7 +24,7 @@ export function getTransitionConfig(pathname: string | null, reduceMotion: boole
       pathname.startsWith("/profile") ||
       pathname.startsWith("/settings"));
 
-  const duration = reduceMotion ? 0 : isStudent ? 0.2 : 0.45;
+  const duration = reduceMotion ? 0 : isStudent ? 0.2 : 0.25;
   const initialY = reduceMotion ? 0 : isStudent ? 6 : 12;
 
   return { duration, initialY, isStudent };

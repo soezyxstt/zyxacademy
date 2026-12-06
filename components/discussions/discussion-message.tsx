@@ -228,10 +228,13 @@ export function DiscussionMessage({ message, questionId, viewer, sourceChannel, 
   const forwardLocked = !!forwardDraft && forwardDraft.status !== "ready";
   const [retry, setRetry] = useState<(() => Promise<void | false>) | null>(null);
   const forwardInFlight = useRef(false);
-  const gesture = useRef<{ pointerId: number; x: number; y: number; moved: boolean; vertical: boolean; longPressed: boolean; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const gesture = useRef<{ pointerId: number; x: number; y: number; moved: boolean; vertical: boolean; longPressed: boolean; timer: ReturnType<typeof setTimeout>; startTime: number; samples: Array<{ t: number; dx: number }>; reducedMotion: boolean } | null>(null);
+  const bubbleRef = useRef<HTMLDivElement>(null);
+  const replyIconRef = useRef<HTMLSpanElement>(null);
+  const snapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const canDelete = message.canDelete && (viewer.role === "admin" || viewer.id === message.author.id);
 
-  useEffect(() => () => { if (gesture.current) clearTimeout(gesture.current.timer); }, []);
+  useEffect(() => () => { if (gesture.current) clearTimeout(gesture.current.timer); if (snapTimerRef.current) clearTimeout(snapTimerRef.current); }, []);
   useEffect(() => {
     if (activeDialog !== "forward") return;
     let cancelled = false;
@@ -251,22 +254,54 @@ export function DiscussionMessage({ message, questionId, viewer, sourceChannel, 
     return () => { cancelled = true; clearTimeout(timer); };
   }, [activeDialog, filterChannelId, targetSearch, targetPageIndex, targetCursors, targetRetry, questionId]);
 
+  function snapBubbleBack(reducedMotion: boolean) {
+    const bubble = bubbleRef.current;
+    const icon = replyIconRef.current;
+    const duration = reducedMotion ? 120 : 200;
+    if (snapTimerRef.current) clearTimeout(snapTimerRef.current);
+    if (bubble) {
+      bubble.style.transition = `transform ${duration}ms cubic-bezier(0.23, 1, 0.32, 1)`;
+      bubble.style.transform = "";
+    }
+    if (icon) {
+      icon.style.transition = `opacity ${duration}ms cubic-bezier(0.23, 1, 0.32, 1)`;
+      icon.style.opacity = "0";
+    }
+    snapTimerRef.current = setTimeout(() => {
+      snapTimerRef.current = null;
+      if (bubbleRef.current) bubbleRef.current.style.transition = "";
+      if (replyIconRef.current) replyIconRef.current.style.transition = "";
+    }, duration + 20);
+  }
+
   function startGesture(event: ReactPointerEvent<HTMLDivElement>) {
     if (gesture.current || event.pointerType !== "touch" || event.clientX < 28 || event.clientX > window.innerWidth - 28 || (event.target as HTMLElement).closest("button,a,input,textarea,select")) return;
-    const state = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, moved: false, vertical: false, longPressed: false, timer: setTimeout(() => { state.longPressed = true; void hapticMedium(); setMenuOpen(true); }, 550) };
+    if (snapTimerRef.current) { clearTimeout(snapTimerRef.current); snapTimerRef.current = null; }
+    if (bubbleRef.current) bubbleRef.current.style.transition = "";
+    const state = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, moved: false, vertical: false, longPressed: false, timer: setTimeout(() => { state.longPressed = true; void hapticMedium(); setMenuOpen(true); }, 550), startTime: performance.now(), samples: [] as Array<{ t: number; dx: number }>, reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches };
     gesture.current = state;
   }
 
   function moveGesture(event: ReactPointerEvent<HTMLDivElement>) {
     const state = gesture.current;
     if (!state || event.pointerId !== state.pointerId) return;
-    const dx = Math.abs(event.clientX - state.x);
+    const rawDx = event.clientX - state.x;
+    const dx = Math.abs(rawDx);
     const dy = Math.abs(event.clientY - state.y);
     if (dy > 10 && dy > dx) state.vertical = true;
     if (dx > 10 || dy > 10) {
       state.moved = true;
       clearTimeout(state.timer);
     }
+    if (state.vertical || state.longPressed || dx <= 10) return;
+    const damped = dx <= 80 ? rawDx : Math.sign(rawDx) * (80 + (dx - 80) * 0.3);
+    const bubble = bubbleRef.current;
+    if (bubble) bubble.style.transform = `translate3d(${damped}px, 0px, 0px)`;
+    const icon = replyIconRef.current;
+    if (icon) icon.style.opacity = String(Math.min(1, dx / 65));
+    const now = performance.now();
+    state.samples.push({ t: now, dx: rawDx });
+    while (state.samples.length > 1 && now - state.samples[0]!.t > 100) state.samples.shift();
   }
 
   function endGesture(event: ReactPointerEvent<HTMLDivElement>, cancelled = false) {
@@ -275,10 +310,23 @@ export function DiscussionMessage({ message, questionId, viewer, sourceChannel, 
     clearTimeout(state.timer);
     const dx = event.clientX - state.x;
     const dy = event.clientY - state.y;
-    if (canReply && !replyDisabled && !cancelled && !state.vertical && !state.longPressed && state.moved && Math.abs(dx) >= 65 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+    const now = performance.now();
+    state.samples.push({ t: now, dx });
+    const recent = state.samples.filter((sample) => now - sample.t <= 100);
+    let velocity = 0;
+    if (recent.length >= 2) {
+      const first = recent[0]!;
+      const last = recent[recent.length - 1]!;
+      const dt = last.t - first.t;
+      if (dt > 0) velocity = Math.abs(last.dx - first.dx) / dt;
+    }
+    const passesDistance = Math.abs(dx) >= 65;
+    const passesVelocity = !state.reducedMotion && velocity > 0.5 && Math.abs(dx) >= 32;
+    if (canReply && !replyDisabled && !cancelled && !state.vertical && !state.longPressed && state.moved && (passesDistance || passesVelocity) && Math.abs(dx) > Math.abs(dy) * 1.5) {
       void hapticMedium();
       onReply(message);
     }
+    snapBubbleBack(state.reducedMotion);
     gesture.current = null;
   }
 
@@ -391,11 +439,15 @@ export function DiscussionMessage({ message, questionId, viewer, sourceChannel, 
       ) : null}
       <div className={cn("flex min-w-0 flex-1 flex-col gap-1", isOwn ? "items-end" : "items-start")}>
         <div className={cn("relative min-w-0 w-fit max-w-[92%] md:max-w-[85%]", isOwn && "mr-1.5")}>
+          <span ref={replyIconRef} aria-hidden="true" className={cn("pointer-events-none absolute top-1/2 z-0 flex -translate-y-1/2 items-center justify-center opacity-0 text-muted-foreground", isOwn ? "right-2" : "left-2")}>
+            <MessageSquareReply className="size-4" />
+          </span>
+          <div ref={bubbleRef} className="relative z-10">
           <ZyraBubbleSkin
             skinId={message.skinId}
             role={message.author.role === "zyra" ? "assistant" : "user"}
             className={cn(
-              "min-w-0 w-full",
+              "relative z-10 min-w-0 w-full",
               isOwn && "!rounded-tr-none",
               hasBubbleSkin
                 ? undefined
@@ -479,6 +531,7 @@ export function DiscussionMessage({ message, questionId, viewer, sourceChannel, 
               />
             </svg>
           ) : null}
+          </div>
         </div>
         {showReactionRow && <div className={cn("flex flex-wrap items-center gap-1", isOwn && "justify-end")}>
           {zyraReaction?.emoji && (

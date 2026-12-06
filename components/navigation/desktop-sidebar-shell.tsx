@@ -20,6 +20,7 @@ import { useStudentExperience } from "@/components/student-experience-provider";
 import { useTranslations } from "@/lib/i18n/client";
 import { isMaterialReaderPathname } from "@/lib/materials/reader-layout";
 import { SidebarTooltip } from "@/components/sidebar-shell";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { useViewportMode } from "@/hooks/use-viewport-mode";
 
 export interface DesktopSidebarShellProps {
@@ -116,12 +117,12 @@ export function DesktopSidebarShell({
   }
 
   return (
+    <TooltipProvider>
     <aside
       data-desktop-sidebar=""
       data-sidebar-ready={mounted ? "true" : undefined}
-      style={{ top: 0, height: "100svh" }}
       className={cn(
-        "hidden shrink-0 flex-col overflow-hidden border-r border-border bg-card transition-[width] duration-300 ease-in-out md:sticky md:top-0 md:z-30 md:flex md:self-start",
+        "hidden h-dvh shrink-0 flex-col overflow-hidden border-r border-border bg-card transition-[width] duration-[200ms] ease-[var(--ease-out)] motion-reduce:transition-none md:sticky md:top-0 md:z-30 md:flex md:self-start",
         isCollapsed ? "md:w-[64px]" : "md:w-[248px]",
         className
       )}
@@ -228,5 +229,6 @@ export function DesktopSidebarShell({
         {showAccountTools && <DesktopSidebarUserMenu collapsed={isCollapsed} />}
       </div>
     </aside>
+    </TooltipProvider>
   );
 }

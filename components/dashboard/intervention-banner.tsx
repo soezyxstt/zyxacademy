@@ -60,7 +60,7 @@ function AccountInterventionBanner({ userId }: { userId: string }) {
   return (
     <div
       className={cn(
-        "border-l-4 border-status-warning bg-status-warning/10 rounded-md px-4 py-3 mb-6 transition-all duration-200",
+        "border-l-4 border-status-warning bg-status-warning/10 rounded-md px-4 py-3 mt-6 transition-[opacity,transform] duration-200 ease-[var(--ease-out)] motion-reduce:transition-opacity",
         isExiting ? "animate-out fade-out duration-200" : "animate-in fade-in duration-300"
       )}
     >
