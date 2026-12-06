@@ -93,11 +93,12 @@ test.afterEach(async ({ page }) => {
 
 async function selectTab(page: Page, name: string) {
   const direct = page.getByRole("tab", { name, exact: true });
-  if (await direct.isVisible().catch(() => false)) {
+  if ((await direct.count()) > 0) {
+    await direct.scrollIntoViewIfNeeded();
     await direct.click();
     return;
   }
-  await page.getByRole("button", { name: /Lebih|More/i }).click();
+  await page.locator('[data-slot="tabs-more-trigger"]').click();
   await page.getByRole("menuitem", { name, exact: true }).click();
 }
 

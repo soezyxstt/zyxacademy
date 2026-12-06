@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 
 test.setTimeout(120_000);
 
-test.describe("Sticky full-width horizontal tabs with GitHub-style More popover", () => {
-  test("mobile 380x844: flush sticky bar, overflow More popover, active overflow indicator, and scroll stickiness", async ({
+test.describe("Sticky full-width horizontal tabs with mobile scroll strip and desktop More overflow, plus secondary mobile pills", () => {
+  test("mobile 380x844: flush sticky bar, scrollable tab strip without More trigger, direct tab activation, and scroll stickiness", async ({
     page,
   }, testInfo) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -35,31 +35,44 @@ test.describe("Sticky full-width horizontal tabs with GitHub-style More popover"
     // Flush directly below MobileNavbar
     expect(Math.abs(metrics.listTop - metrics.navBottom)).toBeLessThanOrEqual(1);
 
-    // 2. More button should be visible because 7 tabs exceed 380px
-    const moreTrigger = page.locator('[data-slot="tabs-more-trigger"]');
-    await expect(moreTrigger).toBeVisible();
+    // 2. Mobile uses a horizontally scrollable strip: no More trigger, all 7 tabs mounted
+    await expect(page.locator('[data-slot="tabs-more-trigger"]')).toHaveCount(0);
+    await expect(page.getByRole("tab")).toHaveCount(7);
     await expect(page.getByRole("tab", { name: "Question Editor" })).toBeVisible();
 
-    // 3. Open More popover
-    await moreTrigger.click();
-    const responsesOption = page.getByRole("menuitem", { name: /Responses/i });
-    await expect(responsesOption).toBeVisible();
+    const stripMetrics = await page.evaluate(() => {
+      const strip = document.querySelector('[data-slot="tabs-scroll-strip"]')!;
+      return {
+        scrollWidth: strip.scrollWidth,
+        clientWidth: strip.clientWidth,
+        docScrollWidth: document.documentElement.scrollWidth,
+        docClientWidth: document.documentElement.clientWidth,
+      };
+    });
+    expect(stripMetrics.scrollWidth).toBeGreaterThan(stripMetrics.clientWidth);
+    expect(stripMetrics.docScrollWidth).toBeLessThanOrEqual(stripMetrics.docClientWidth);
 
-    // 4. Select an overflowed tab -> More gets active underline & content switches
-    await responsesOption.click();
+    // 3. Activate an off-screen tab directly inside the strip
+    const responsesTab = page.getByRole("tab", { name: /Responses/i });
+    await responsesTab.scrollIntoViewIfNeeded();
+    await responsesTab.click();
     await expect(page.getByRole("heading", { name: "Responses" })).toBeVisible();
-    await expect(moreTrigger).toHaveAttribute("data-active", "true");
+    await expect(responsesTab).toHaveAttribute("aria-selected", "true");
 
-    // 5. Re-open More to verify active left-bar indicator inside popover
-    await moreTrigger.click();
-    await expect(page.getByRole("menuitem", { name: /Responses/i })).toHaveAttribute(
-      "aria-current",
-      "true"
-    );
+    // 4. The active tab ends up fully inside the strip viewport
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const strip = document.querySelector('[data-slot="tabs-scroll-strip"]')!;
+          const active = strip.querySelector('[data-state="active"]')!;
+          const stripRect = strip.getBoundingClientRect();
+          const activeRect = active.getBoundingClientRect();
+          return activeRect.left >= stripRect.left - 1 && activeRect.right <= stripRect.right + 1;
+        })
+      )
+      .toBe(true);
 
-    await page.keyboard.press("Escape");
-
-    // 6. Scroll down and verify tab bar remains sticky directly below MobileNavbar
+    // 5. Scroll down and verify tab bar remains sticky directly below MobileNavbar
     await page.evaluate(() => window.scrollTo(0, 420));
     await page.waitForTimeout(150);
     const stickyMetrics = await page.evaluate(() => {
@@ -74,22 +87,37 @@ test.describe("Sticky full-width horizontal tabs with GitHub-style More popover"
 
   });
 
-  test("tabs recover when a flex container grows after collapsing", async ({ page }, testInfo) => {
+  test("tabs recover across mobile and desktop widths without a More trigger", async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 380, height: 844 });
     await page.goto("/visual-fixtures/sticky-tabs", { waitUntil: "domcontentloaded" });
 
     const bar = page.locator('[data-slot="tabs-list"]');
     const moreTrigger = bar.locator('[data-slot="tabs-more-trigger"]');
-    await expect(moreTrigger).toBeVisible();
+    const strip = bar.locator('[data-slot="tabs-scroll-strip"]');
+
+    await expect(bar.getByRole("tab")).toHaveCount(7);
+    await expect(moreTrigger).toHaveCount(0);
     await expect(bar.getByRole("tab", { name: "Question Editor" })).toBeVisible();
+    await expect
+      .poll(() =>
+        strip.evaluate((element) => element.scrollWidth > element.clientWidth)
+      )
+      .toBe(true);
 
     await page.setViewportSize({ width: 1536, height: 864 });
     await expect(bar.getByRole("tab")).toHaveCount(7);
     await expect(moreTrigger).toHaveCount(0);
+    await expect(strip).toHaveCount(0);
 
     await page.setViewportSize({ width: 380, height: 844 });
-    await expect(moreTrigger).toBeVisible();
+    await expect(bar.getByRole("tab")).toHaveCount(7);
+    await expect(moreTrigger).toHaveCount(0);
     await expect(bar.getByRole("tab", { name: "Question Editor" })).toBeVisible();
+    await expect
+      .poll(() =>
+        strip.evaluate((element) => element.scrollWidth > element.clientWidth)
+      )
+      .toBe(true);
 
   });
 
@@ -199,6 +227,32 @@ test.describe("Sticky full-width horizontal tabs with GitHub-style More popover"
     expect(Math.abs(mobileInitial.primaryTop - mobileInitial.navBottom)).toBeLessThanOrEqual(1);
     expect(Math.abs(mobileInitial.secondaryTop - mobileInitial.primaryBottom)).toBeLessThanOrEqual(1);
     expect(mobileInitial.secondaryPosition).toBe("relative");
+
+    // Secondary bar is a scrollable pill strip without a More trigger on mobile
+    await expect(secondaryBar.getByRole("tab")).toHaveCount(7);
+    await expect(secondaryBar.locator('[data-slot="tabs-more-trigger"]')).toHaveCount(0);
+    const secondaryStrip = page.locator('[data-application-page] [data-slot="tabs-scroll-strip"]');
+    await expect
+      .poll(() =>
+        secondaryStrip.evaluate((element) => element.scrollWidth > element.clientWidth)
+      )
+      .toBe(true);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const triggers = document.querySelectorAll(
+            '[data-application-page] [data-slot="tabs-list"] [data-slot="tabs-trigger"]'
+          );
+          return (
+            triggers.length > 0 &&
+            [...triggers].every(
+              (trigger) =>
+                parseFloat(window.getComputedStyle(trigger).borderTopLeftRadius) >= 999
+            )
+          );
+        })
+      )
+      .toBe(true);
 
     await page.evaluate(() => window.scrollTo(0, 420));
     await page.waitForTimeout(150);

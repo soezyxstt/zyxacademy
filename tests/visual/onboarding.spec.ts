@@ -64,7 +64,14 @@ async function assertTargetLayout(page: Page) {
     const inside = b.left >= 0 && b.top >= 0 && b.right <= window.innerWidth + 1 && b.bottom <= window.innerHeight + 1;
     const separate = b.right <= a.left || b.left >= a.right || b.bottom <= a.top || b.top >= a.bottom;
     const outlined = c.left <= a.left + 1 && c.right >= a.right - 1 && c.top <= a.top + 1 && c.bottom >= a.bottom - 1;
-    return inside && separate && outlined;
+    // On mobile the target may sit in a horizontally scrollable tab strip.
+    // A mounted but scrolled out tab still has a bounding box, so require
+    // the full target inside both the viewport and the strip viewport.
+    const strip = target.closest('[data-slot="tabs-scroll-strip"]');
+    const stripRect = strip?.getBoundingClientRect();
+    const horizontallyVisible = a.left >= 0 && a.right <= window.innerWidth + 1 &&
+      (!stripRect || (a.left >= stripRect.left - 1 && a.right <= stripRect.right + 1));
+    return inside && separate && outlined && horizontallyVisible;
   }), { message: "The guide stays inside the viewport and leaves its target unobscured", timeout: 5000 }).toBe(true);
 }
 

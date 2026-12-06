@@ -11,6 +11,9 @@ export const tabListStickyBarClassName = `sticky top-(--mobile-navbar-height,0px
 export const tabTriggerClassName =
   "interactive relative inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-body-sm font-medium text-muted-foreground transition-[color,background-color,border-color] duration-[150ms] ease-[var(--ease-out)] hover:bg-muted/40 hover:text-foreground active:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11 after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-transparent after:transition-colors";
 
+export const tabScrollStripClassName =
+  "flex-1 min-w-0 overflow-x-auto";
+
 export const tabTriggerActiveClassName =
   "text-foreground after:bg-[var(--workspace-tab-indicator,var(--primary))] hover:bg-transparent";
 
