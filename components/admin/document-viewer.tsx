@@ -383,7 +383,19 @@ export function DocumentViewer({ file, onClose }: DocumentViewerProps) {
         );
       }
       if (text === null) {
-        return <DocumentTextSkeleton />;
+        return (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <p className="text-body-sm text-muted-foreground">
+                {file.kind === "markdown" ? t("markdownPreview") : t("textContent")}
+              </p>
+              <Button variant="ghost" size="sm" className="rounded-lg" disabled>
+                {showRaw ? t("viewRendered") : t("viewRaw")}
+              </Button>
+            </div>
+            <DocumentTextSkeleton showToolbar={false} />
+          </div>
+        );
       }
       return (
         <div className="space-y-3">

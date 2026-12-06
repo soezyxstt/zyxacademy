@@ -36,25 +36,27 @@ export function ScheduleCalendarSkeleton() {
     <div data-testid="schedule-calendar-skeleton" className="space-y-(--related-gap)" aria-hidden="true">
       {/* Mobile week-strip & daily agenda skeleton */}
       <div className="space-y-3 md:hidden">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <Skeleton className="size-8 rounded-lg" />
-            <Skeleton className="h-5 w-36" />
-            <Skeleton className="size-8 rounded-lg" />
+        <div className="-mx-4 border-b border-border/70 bg-background/95 px-4 pt-1 pb-2.5">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-1">
+              <Skeleton className="size-9 shrink-0 rounded-lg" />
+              <Skeleton className="h-4 min-w-0 flex-1 max-w-44" />
+              <Skeleton className="size-9 shrink-0 rounded-lg" />
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Skeleton className="size-9 rounded-lg" />
+              <Skeleton className="size-9 rounded-lg" />
+            </div>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <Skeleton className="size-10 rounded-xl" />
-            <Skeleton className="size-10 rounded-xl" />
+          <div className="grid grid-cols-7 gap-1">
+            {[1, 2, 3, 4, 5, 6, 7].map((day) => (
+              <Skeleton key={day} className="h-14 w-full rounded-lg" />
+            ))}
           </div>
-        </div>
-        <div className="grid grid-cols-7 gap-1 border-b border-border/60 pb-3">
-          {[1, 2, 3, 4, 5, 6, 7].map((day) => (
-            <Skeleton key={day} className="h-14 w-full rounded-xl" />
-          ))}
         </div>
         <div className="flex items-center justify-between gap-2 pt-1">
-          <Skeleton className="h-5 w-44" />
-          <Skeleton className="h-4 w-16" />
+          <Skeleton className="h-5 w-44 max-w-full" />
+          <Skeleton className="h-4 w-16 shrink-0" />
         </div>
         <div className="space-y-2.5">
           <Skeleton className="h-24 w-full rounded-xl" />

@@ -1,5 +1,8 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { Calculator } from "lucide-react";
+import { AdminLoadingStatus } from "@/components/admin/loading-status";
+import { Skeleton } from "@/components/ui/skeleton";
 import { CustomPriceEstimator } from "@/components/admin/custom-price-estimator";
 import { TutorFeeEstimator } from "@/components/admin/tutor-fee-estimator";
 import { VoucherManagementTab } from "@/components/admin/voucher-management-tab";
@@ -17,15 +20,45 @@ export async function generateMetadata() {
   return { title: pageTitle(t("pricing.title")), description: t("pricing.description") };
 }
 
-export default async function AdminPricingPage() {
-  const t = await getTranslations("adminOps");
+async function DiscountsContent() {
   try {
     await assertAdmin();
   } catch {
     redirect("/");
   }
-
   const discounts = await getPricingDiscounts();
+  return <PricingDiscountSettings initialSettings={discounts} />;
+}
+
+export function DiscountsFallback() {
+  return (
+    <AdminLoadingStatus className="space-y-4">
+      <Skeleton className="h-4 w-80 max-w-full" />
+      <div className="divide-y divide-border/60 border-y border-border/60">
+        {[0, 1].map((row) => (
+          <div
+            key={row}
+            className="grid min-w-0 grid-cols-2 items-end gap-(--compact-gap) py-(--row-padding) lg:grid-cols-[1fr_100px_1fr_1fr]"
+          >
+            <Skeleton className="h-5 w-24 max-w-full self-center" />
+            {[0, 1, 2].map((field) => (
+              <div key={field} className="min-w-0 space-y-1.5">
+                <Skeleton className="h-3.5 w-20 max-w-full" />
+                <Skeleton className="h-10 w-full" />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <Skeleton className="h-9 w-28 max-w-full shrink-0" />
+      </div>
+    </AdminLoadingStatus>
+  );
+}
+
+export default async function AdminPricingPage() {
+  const t = await getTranslations("adminOps");
   return (
     <div>
       <AdminPageHeader
@@ -53,7 +86,9 @@ export default async function AdminPricingPage() {
           <VoucherManagementTab />
         </TabsContent>
         <TabsContent value="discounts">
-          <PricingDiscountSettings initialSettings={discounts} />
+          <Suspense fallback={<DiscountsFallback />}>
+            <DiscountsContent />
+          </Suspense>
         </TabsContent>
       </Tabs>
     </div>

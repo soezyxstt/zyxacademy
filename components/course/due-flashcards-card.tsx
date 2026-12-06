@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { CheckCircle2, Award } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { DueFlashcardsData } from "@/types/course-learning";
 import { studentSectionClass } from "@/components/course/course-surfaces";
 import { MathText } from "@/components/course/math-text";
@@ -10,19 +11,25 @@ import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n/client";
 
 export function DueFlashcardsSkeleton() {
+  const t = useTranslations("learning");
   return (
-    <div className={cn(studentSectionClass(), "flex flex-col justify-between gap-3")}>
+    <div className={cn(studentSectionClass(), "flex flex-col justify-between gap-3")} aria-busy="true">
       <div>
-        <div className="flex items-center gap-2 mb-4">
-          <div className="size-5 bg-muted rounded-md animate-pulse" />
-          <div className="h-5 w-36 bg-muted rounded-md animate-pulse" />
-        </div>
-        <div className="space-y-3">
-          <div className="h-10 w-full bg-muted rounded-md animate-pulse" />
-          <div className="h-4 w-3/4 bg-muted rounded-md animate-pulse" />
+        <h3 className="font-heading text-body-base font-bold text-foreground flex items-center gap-2 mb-3">
+          <CheckCircle2 className="size-4.5 text-tertiary-3" aria-hidden="true" />
+          {t("flashcards.reviewTitle")}
+        </h3>
+        <div className="space-y-3" aria-hidden="true">
+          <Skeleton className="h-5 w-3/4" />
+          <div className="space-y-1">
+            <Skeleton className="h-4 w-11/12" />
+            <Skeleton className="h-4 w-2/3" />
+          </div>
         </div>
       </div>
-      <div className="h-9 w-full bg-muted rounded-md animate-pulse mt-4" />
+      <div className="mt-4" aria-hidden="true">
+        <Skeleton className="h-7 w-full rounded-md" />
+      </div>
     </div>
   );
 }

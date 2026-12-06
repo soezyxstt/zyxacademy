@@ -185,6 +185,18 @@ The following visual sizes are the approved cross-surface baseline. Keep semanti
 - Checkbox and combobox list-item labels must keep the same font size and weight across checked and unchecked states. Changing `font-medium` on selection is a bug.
 - Badges, relationship rows and descriptive metadata retain `text-body-xs` even when nearby controls use `text-body-sm`. Prose follows its role in the typography table; main reading content remains `text-body-base`. Do not change unrelated typography as a side effect of fixing controls.
 
+### Skeleton and loading boundaries
+
+- Skeleton is only for regions that genuinely wait on a database query, worker, or client fetch. Static chrome on the same page (page title, tabs, toolbars, filters, section headings and labels known without data, back links) renders immediately as real content, never as skeleton, even while another region is still loading.
+- Prefer a synchronous page shell with the awaited data moved into an async child component inside a `Suspense` boundary, as on the student course sub-pages (`CoursePageShell` outside `Suspense`), the student dashboard sections, the admin pricing page, and `DiscussionWorkspaceShell`. Delete the route `loading.tsx` when the shell already renders synchronously.
+- Keep a route `loading.tsx` only when an auth, redirect, or data gate must run before any chrome, or when visible chrome genuinely depends on awaited data. In that case the skeleton must mirror the real page structure exactly, including the real container, spacing tokens, and responsive behavior, and the reason must be stated in the handoff.
+- `PageHeader` without `actions`, `backHref`, or `breadcrumbs` renders only a zero-height sr-only `h1` on app surfaces. Never reserve a visible title band in a skeleton for it. The same applies to any heading whose real form is sr-only.
+- Copy the real component's layout into the skeleton: same wrapper and spacing tokens, grid and container-query breakpoints, dividers, and row or card anatomy (icon and thumbnail sizes, title and meta line heights, badge and button heights). Match the real responsive pairing, so a desktop table skeleton pairs with the mobile stacked rows at narrow widths and a desktop two-pane skeleton collapses on mobile exactly like the real view.
+- Use `max-w-full` with percentage or flex widths instead of fixed pixel widths that overflow at 380px. Do not lock wrapping content into fixed pixel heights. Use a known row count when available; otherwise cap rows to a typical first screen and give the section container a `min-h` equal to the skeleton so content below does not jump when the real content is shorter or empty.
+- Where real text is already known (headings, tab labels, toolbar labels, a greeting built from the session name), render the real text and skeletonize only the values. Client components must not return a whole-page skeleton that unmounts static chrome; keep the chrome mounted and skeletonize only the dynamic region, and render no skeleton branch when the data arrived via server props.
+- A mid-page `fallback={null}` is a pop-in shift. Reserve a sized fallback matching the real section; `null` is acceptable only for trailing or genuinely conditional sections that render nothing when absent.
+- Preserve the sr-only loading status, `aria-busy`, and `data-testid` hooks used by the visual and performance harnesses when changing a skeleton. Update the owning contract test in the same change instead of deleting its assertions silently.
+
 ### Tabs and route transitions
 
 - `components/ui/tabs.tsx` is the only reusable content-tab primitive. Do not create surface-specific wrappers such as Admin or Tutor tabs, and do not hand-roll a button group that behaves as tabs.

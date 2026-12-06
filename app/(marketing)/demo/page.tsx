@@ -34,7 +34,7 @@ export default async function DemoPage({ searchParams }: { searchParams: Promise
   if (!selected) notFound();
   return <DemoShell showLive={ui.showLive} experiences={summaries} selected={selected} activeView="dashboard" selection={parsed.selection}>
     <DemoDashboard experiences={summaries} selected={selected}
-      todayPlan={<Suspense key={`${courseId}:${JSON.stringify(parsed.selection)}`} fallback={<DemoTodayPlanSkeleton />}><DemoTodayPlanContent courseId={courseId} selection={parsed.selection} /></Suspense>}
+      todayPlan={<Suspense key={`${courseId}:${JSON.stringify(parsed.selection)}`} fallback={<DemoTodayPlanSkeleton firstName={selected.snapshot.displayName.split(" ")[0]} />}><DemoTodayPlanContent courseId={courseId} selection={parsed.selection} /></Suspense>}
       masterySection={<Suspense fallback={<DemoMasterySkeleton />}><DemoMasteryContent experiences={summaries} /></Suspense>}
     />
   </DemoShell>;

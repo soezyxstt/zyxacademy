@@ -36,12 +36,12 @@ export default async function SettingsPage({
       initialTab={initialTab}
       credentials={<UsernameCredentials key={account.id} accountId={account.id} initialUsername={account.username} verified={account.emailVerified} />}
       profile={(
-        <Suspense fallback={<SettingsPanelSkeleton />}>
+        <Suspense fallback={<SettingsProfilePanelSkeleton />}>
           <AccountProfile account={account} />
         </Suspense>
       )}
       email={(
-        <Suspense fallback={<SettingsPanelSkeleton />}>
+        <Suspense fallback={<SettingsEmailPanelSkeleton />}>
           <AccountEmailPreferences account={account} />
         </Suspense>
       )}
@@ -61,12 +61,45 @@ async function AccountEmailPreferences({ account }: { account: AuthUser }) {
   return <NotificationPreferencesForm accountEmail={account.email} initialPreferences={preferences} initialActivityPreferences={activityPreferences} isTutor={await hasPeran(account.id, "tutor")} />;
 }
 
-function SettingsPanelSkeleton() {
+function SettingsProfilePanelSkeleton() {
   return (
-    <div aria-busy="true" className="space-y-(--related-gap)">
-      <Skeleton className="h-6 w-40 max-w-full" />
-      <Skeleton className="h-11 w-full" />
-      <Skeleton className="h-11 w-full" />
+    <div aria-busy="true" className="space-y-(--group-gap)">
+      <div aria-hidden="true" className="space-y-(--group-gap)">
+        <div className="space-y-1">
+          <Skeleton className="h-6 w-40 max-w-full" />
+          <Skeleton className="h-4 w-64 max-w-full" />
+        </div>
+        {[1, 2, 3].map((field) => (
+          <div key={field} className="space-y-2">
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-11 w-full" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SettingsEmailPanelSkeleton() {
+  return (
+    <div aria-busy="true" className="w-full space-y-6">
+      <div aria-hidden="true" className="space-y-6">
+        <div className="space-y-1 border-b border-border/40 pb-3">
+          <Skeleton className="h-6 w-44 max-w-full" />
+          <Skeleton className="h-4 w-72 max-w-full" />
+        </div>
+        <div className="divide-y divide-border/25">
+          {[1, 2, 3].map((row) => (
+            <div key={row} className="flex items-center justify-between gap-4 rounded-lg px-3 py-(--row-padding)">
+              <div className="min-w-0 flex-1">
+                <Skeleton className="h-4 w-40 max-w-full" />
+                <Skeleton className="mt-0.5 h-4 w-56 max-w-full" />
+              </div>
+              <Skeleton className="h-6 w-11 shrink-0 rounded-full" />
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

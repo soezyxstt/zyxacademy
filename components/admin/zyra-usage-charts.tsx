@@ -109,7 +109,7 @@ export function ZyraUsageCharts() {
       </div>
 
       {isPending || !userId ? (
-        <ZyraUsageSkeleton variant="responsiveChart" />
+        <ZyraUsageSkeleton />
       ) : (
         <>
           <div className="min-w-0 space-y-3">

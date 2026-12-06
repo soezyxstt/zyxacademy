@@ -1,6 +1,7 @@
 "use client";
 
 import { History, BookOpen, CheckCircle2, ClipboardList, Target } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { RecentActivityData } from "@/types/course-learning";
 import { useTranslations, useAppLocale } from "@/lib/i18n/client";
 
@@ -23,17 +24,23 @@ function formatRelativeTime(isoString: string, locale: "id" | "en", t: ReturnTyp
 }
 
 export function RecentActivitySkeleton() {
+  const t = useTranslations("studentCourse");
   return (
-    <div className="min-w-0" aria-hidden="true">
-      <div className="mb-1 h-4 w-28 rounded bg-muted motion-safe:animate-pulse" />
-      <div className="divide-y divide-border/30">
+    <div className="min-w-0" aria-busy="true">
+      <h2 className="mb-1 font-heading text-body-base font-bold text-foreground">
+        {t("course.recentActivity.title")}
+      </h2>
+      <div className="divide-y divide-border/30" aria-hidden="true">
         {[1, 2, 3].map((i) => (
-          <div key={i} className="flex items-center justify-between gap-(--related-gap) py-(--row-padding)">
-            <div className="flex min-w-0 flex-1 items-center gap-(--compact-gap)">
-              <div className="size-4 shrink-0 rounded bg-muted motion-safe:animate-pulse" />
-              <div className="h-4 w-1/2 rounded bg-muted motion-safe:animate-pulse" />
+          <div key={i} className="flex items-start justify-between gap-(--compact-gap) py-(--row-padding)">
+            <div className="flex min-w-0 flex-1 items-start gap-(--compact-gap)">
+              <Skeleton className="mt-0.5 size-4 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <Skeleton className="h-5 w-1/2" />
+                {i === 1 && <Skeleton className="mt-0.5 h-4 w-1/3" />}
+              </div>
             </div>
-            <div className="h-3 w-16 shrink-0 rounded bg-muted motion-safe:animate-pulse" />
+            <Skeleton className="mt-0.5 h-3 w-16 shrink-0" />
           </div>
         ))}
       </div>
