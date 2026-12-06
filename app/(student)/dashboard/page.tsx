@@ -113,7 +113,7 @@ export default async function DashboardPage() {
                 <DashboardSectionErrorBoundary variant="silent">
                   <Suspense
                     fallback={
-                      <div aria-hidden="true" className="flex items-center gap-3 border-b border-border/40 px-2 pb-4 pt-1">
+                      <div aria-hidden="true" className="flex -mx-2 items-center gap-3 border-b border-border/40 px-2 pb-4 pt-1">
                         <Skeleton className="size-14 shrink-0 rounded-md" />
                         <div className="min-w-0 flex-1 space-y-1">
                           <Skeleton className="h-4 w-32 max-w-full" />

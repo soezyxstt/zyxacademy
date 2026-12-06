@@ -576,6 +576,7 @@ describe("Item #13: Smartphone Pull-to-Refresh", () => {
     expect(shouldCommitPullOnRelease({ distance: 40, velocityPxPerSecond: 400 })).toBe(true);
     expect(shouldCommitPullOnRelease({ distance: 28, velocityPxPerSecond: 800 })).toBe(true);
     expect(shouldCommitPullOnRelease({ distance: 27, velocityPxPerSecond: 1000 })).toBe(false);
+    expect(shouldCommitPullOnRelease({ distance: 40, velocityPxPerSecond: 0 })).toBe(false);
     expect(shouldCommitPullOnRelease({ distance: 40, velocityPxPerSecond: Number.NaN })).toBe(false);
     expect(shouldCommitPullOnRelease({ distance: Number.NaN, velocityPxPerSecond: 1000 })).toBe(false);
   });

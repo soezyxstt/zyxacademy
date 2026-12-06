@@ -311,12 +311,12 @@ export function DiscussionMessage({ message, questionId, viewer, sourceChannel, 
     const dx = event.clientX - state.x;
     const dy = event.clientY - state.y;
     const now = performance.now();
+    state.samples.push({ t: now, dx });
     const recent = state.samples.filter((sample) => now - sample.t <= 100);
-    const usable = recent.length >= 2 ? recent : state.samples;
     let velocity = 0;
-    if (usable.length >= 2) {
-      const first = usable[0]!;
-      const last = usable[usable.length - 1]!;
+    if (recent.length >= 2) {
+      const first = recent[0]!;
+      const last = recent[recent.length - 1]!;
       const dt = last.t - first.t;
       if (dt > 0) velocity = Math.abs(last.dx - first.dx) / dt;
     }

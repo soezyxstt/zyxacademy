@@ -217,6 +217,7 @@ export function usePullToRefresh({
     startY: number;
     distance: number;
     startTime: number;
+    lastRawDeltaY: number;
     samples: Array<{ t: number; rawDeltaY: number }>;
     reducedMotion: boolean;
   }>({
@@ -226,6 +227,7 @@ export function usePullToRefresh({
     startY: 0,
     distance: 0,
     startTime: 0,
+    lastRawDeltaY: 0,
     samples: [],
     reducedMotion: false,
   });
@@ -287,6 +289,7 @@ export function usePullToRefresh({
       gestureRef.current.active = false;
       gestureRef.current.committed = false;
       gestureRef.current.distance = 0;
+      gestureRef.current.lastRawDeltaY = 0;
       gestureRef.current.samples = [];
       if (statusRef.current === "pulling" || statusRef.current === "ready") updateStatus("idle");
     };
@@ -322,6 +325,7 @@ export function usePullToRefresh({
         startY: touch.clientY,
         distance: 0,
         startTime: performance.now(),
+        lastRawDeltaY: 0,
         samples: [],
         reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
       };
@@ -366,6 +370,7 @@ export function usePullToRefresh({
 
       const distance = calculatePullDistance(deltaY);
       gesture.distance = distance;
+      gesture.lastRawDeltaY = deltaY;
       const now = performance.now();
       gesture.samples.push({ t: now, rawDeltaY: deltaY });
       while (gesture.samples.length > 1 && now - gesture.samples[0]!.t > 100) gesture.samples.shift();
@@ -377,17 +382,14 @@ export function usePullToRefresh({
       const gesture = gestureRef.current;
       if (!gesture.active) return;
       const now = performance.now();
+      gesture.samples.push({ t: now, rawDeltaY: gesture.lastRawDeltaY });
       const recent = gesture.samples.filter((sample) => now - sample.t <= 100);
-      const usable = recent.length >= 2 ? recent : gesture.samples;
       let velocityPxPerSecond = 0;
-      if (usable.length >= 2) {
-        const first = usable[0]!;
-        const last = usable[usable.length - 1]!;
+      if (recent.length >= 2) {
+        const first = recent[0]!;
+        const last = recent[recent.length - 1]!;
         const dt = last.t - first.t;
         if (dt > 0) velocityPxPerSecond = Math.max(0, ((last.rawDeltaY - first.rawDeltaY) / dt) * 1000);
-      } else if (usable.length === 1 && gesture.startTime > 0) {
-        const only = usable[0]!;
-        velocityPxPerSecond = Math.max(0, (only.rawDeltaY / Math.max(1, now - gesture.startTime)) * 1000);
       }
       const shouldRefresh =
         gesture.committed &&

@@ -631,7 +631,7 @@ export function MobileTopNavbar({
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-0 top-full h-8 overflow-hidden"
               style={{
-                opacity: isPullDragging ? undefined : Number(isPullStripVisible),
+                ...(isPullDragging ? {} : { opacity: Number(isPullStripVisible) }),
                 transition:
                   reducedMotion || isPullDragging ? "none" : "opacity 180ms ease-out",
               }}
@@ -640,12 +640,14 @@ export function MobileTopNavbar({
                 ref={pullStripInnerRef}
                 className="flex h-full w-full items-center justify-center border-b border-border/60 bg-background/95 px-3 sm:px-4"
                 style={{
-                  transform: isPullDragging
-                    ? undefined
-                    : isPullStripVisible
-                      ? "translate3d(0px, 0px, 0px)"
-                      : "translate3d(0px, -32px, 0px)",
-                  opacity: isPullDragging ? undefined : Number(isPullStripVisible),
+                  ...(isPullDragging
+                    ? {}
+                    : {
+                        transform: isPullStripVisible
+                          ? "translate3d(0px, 0px, 0px)"
+                          : "translate3d(0px, -32px, 0px)",
+                        opacity: Number(isPullStripVisible),
+                      }),
                   transition:
                     reducedMotion || isPullDragging
                       ? "none"
@@ -707,11 +709,14 @@ export function MobileTopNavbar({
                             : "text-muted-foreground/75"
                         )}
                         style={{
-                          strokeDashoffset: isPullDragging
-                            ? undefined
-                            : displayPullStatus === "ready"
-                              ? 0
-                              : PTR_RING_CIRCUMFERENCE * 0.5,
+                          ...(isPullDragging
+                            ? {}
+                            : {
+                                strokeDashoffset:
+                                  displayPullStatus === "ready"
+                                    ? 0
+                                    : PTR_RING_CIRCUMFERENCE * 0.5,
+                              }),
                         }}
                       />
                     </svg>
@@ -719,11 +724,14 @@ export function MobileTopNavbar({
                       ref={pullArrowRef}
                       className="absolute inline-flex"
                       style={{
-                        transform: isPullDragging
-                          ? undefined
-                          : displayPullStatus === "ready"
-                            ? "rotate(180deg)"
-                            : "rotate(0deg)",
+                        ...(isPullDragging
+                          ? {}
+                          : {
+                              transform:
+                                displayPullStatus === "ready"
+                                  ? "rotate(180deg)"
+                                  : "rotate(0deg)",
+                            }),
                       }}
                     >
                       <ArrowDown
@@ -781,7 +789,7 @@ export function MobileTopNavbar({
               data-pull-progress-bar=""
               className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 w-full overflow-hidden bg-border/40"
               style={{
-                opacity: isPullDragging ? undefined : Number(isPullStripVisible),
+                ...(isPullDragging ? {} : { opacity: Number(isPullStripVisible) }),
                 transition:
                   reducedMotion || isPullDragging
                     ? "none"
@@ -807,11 +815,12 @@ export function MobileTopNavbar({
                       : "bg-muted-foreground/45"
                   )}
                   style={{
-                    transform: isPullDragging
-                      ? undefined
-                      : displayPullStatus === "ready"
-                        ? "scaleX(1)"
-                        : "scaleX(0.5)",
+                    ...(isPullDragging
+                      ? {}
+                      : {
+                          transform:
+                            displayPullStatus === "ready" ? "scaleX(1)" : "scaleX(0.5)",
+                        }),
                   }}
                 />
               )}

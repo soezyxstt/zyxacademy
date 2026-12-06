@@ -51,7 +51,7 @@ export function shouldDismissDrag(params: {
   const trailingVelocity = Number.isFinite(velocity) ? velocity : 0;
   if (offset > 24 && trailingVelocity > 500) return true;
   const elapsed = params.elapsedMs ?? 0;
-  if (elapsed > 0 && offset > 24 && trailingVelocity >= 0 && offset / elapsed > 0.11) return true;
+  if (elapsed > 0 && offset > 24 && trailingVelocity > 0 && offset / elapsed > 0.11) return true;
   return false;
 }
 
@@ -177,6 +177,14 @@ export function useDragDismiss({ side, panelRef, overlayRef, onDismiss, disabled
   }, [onDismiss]);
 
   const settleRef = useRef<SettleState | null>(null);
+  const vetoRestoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const cancelVetoRestore = useCallback(() => {
+    if (vetoRestoreTimerRef.current !== null) {
+      clearTimeout(vetoRestoreTimerRef.current);
+      vetoRestoreTimerRef.current = null;
+    }
+  }, []);
 
   const cancelSettle = useCallback(() => {
     const settle = settleRef.current;
@@ -248,6 +256,39 @@ export function useDragDismiss({ side, panelRef, overlayRef, onDismiss, disabled
     [cancelSettle],
   );
 
+  // A controlled consumer can veto the dismiss in onOpenChange. Radix then
+  // stays open while the panel sits off-screen under drag-dismissed styles,
+  // so restore it visibly instead of leaving an invisible open sheet.
+  const scheduleVetoRestore = useCallback(
+    (panel: HTMLElement) => {
+      cancelVetoRestore();
+      vetoRestoreTimerRef.current = setTimeout(() => {
+        vetoRestoreTimerRef.current = null;
+        if (!panel.isConnected || panel.getAttribute("data-state") !== "open") return;
+        const overlay = findOverlay(panel, overlayRef);
+        delete panel.dataset.dragDismissed;
+        delete panel.dataset.dragReleased;
+        if (overlay) {
+          delete overlay.dataset.dragDismissed;
+          delete overlay.dataset.dragReleased;
+        }
+        panel.style.transition = "transform 240ms var(--ease-drawer)";
+        if (overlay) overlay.style.transition = "opacity 240ms var(--ease-drawer)";
+        void panel.offsetWidth;
+        panel.style.transform = "translate3d(0px, 0px, 0px)";
+        if (overlay) overlay.style.opacity = "1";
+        scheduleSettle(panel, "transform", 240, () => {
+          clearDragStyles(panel, overlay);
+          // Match the snap-back terminal state so the open enter animation
+          // does not replay over the restored panel.
+          panel.dataset.dragReleased = "true";
+          if (overlay) overlay.dataset.dragReleased = "true";
+        });
+      }, 50);
+    },
+    [cancelVetoRestore, clearDragStyles, overlayRef, scheduleSettle],
+  );
+
   const activateDrag = useCallback(
     (event: ReactPointerEvent<HTMLElement>, state: DragState) => {
       const panel = panelRef.current;
@@ -264,6 +305,7 @@ export function useDragDismiss({ side, panelRef, overlayRef, onDismiss, disabled
         state.samples = [{ t: state.startTime, offset: state.initialOffset }];
       }
       cancelSettle();
+      cancelVetoRestore();
       state.activated = true;
       if (state.samples.length === 0) {
         state.samples = [{ t: state.startTime, offset: state.initialOffset }];
@@ -277,7 +319,7 @@ export function useDragDismiss({ side, panelRef, overlayRef, onDismiss, disabled
       paintDrag(panel, state, rawOffset);
       return true;
     },
-    [panelRef, overlayRef, side, cancelSettle, paintDrag],
+    [panelRef, overlayRef, side, cancelSettle, cancelVetoRestore, paintDrag],
   );
 
   const handlePointerDown = useCallback(
@@ -411,6 +453,7 @@ export function useDragDismiss({ side, panelRef, overlayRef, onDismiss, disabled
           onDismissRef.current();
           panel.style.transition = "";
           if (overlay) overlay.style.transition = "";
+          scheduleVetoRestore(panel);
         });
         return;
       }
@@ -426,7 +469,7 @@ export function useDragDismiss({ side, panelRef, overlayRef, onDismiss, disabled
         clearDragStyles(panel, overlay);
       });
     },
-    [side, panelRef, overlayRef, scheduleSettle, clearDragStyles],
+    [side, panelRef, overlayRef, scheduleSettle, clearDragStyles, scheduleVetoRestore],
   );
 
   const handlePointerUp = useCallback(
@@ -441,13 +484,14 @@ export function useDragDismiss({ side, panelRef, overlayRef, onDismiss, disabled
   useEffect(
     () => () => {
       cancelSettle();
+      cancelVetoRestore();
       const panel = panelRef.current;
       if (panel) {
         clearDragStyles(panel, findOverlay(panel, overlayRef));
       }
       dragRef.current = null;
     },
-    [panelRef, overlayRef, cancelSettle, clearDragStyles],
+    [panelRef, overlayRef, cancelSettle, cancelVetoRestore, clearDragStyles],
   );
 
   return {

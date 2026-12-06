@@ -132,16 +132,17 @@ function CodingWorkspaceContent({ account, courseId, draftKey, initialCode = "",
     const handle = event.currentTarget, host = splitHost.current;
     if (!host || event.button !== 0) return;
     event.preventDefault();
-    handle.setPointerCapture(event.pointerId);
     const pointerId = event.pointerId;
+    try { handle.setPointerCapture(pointerId); } catch { /* Pointer capture is best effort. */ }
     const box = host.getBoundingClientRect();
     let latestSplit = clampSplit(((event.clientX - box.left) / Math.max(1, box.width)) * 100);
     const move = (moveEvent: PointerEvent) => {
       if (moveEvent.pointerId !== pointerId) return;
-      latestSplit = clampSplit(((moveEvent.clientX - box.left) / Math.max(1, box.width)) * 100);
+      const currentBox = host.getBoundingClientRect();
+      latestSplit = clampSplit(((moveEvent.clientX - currentBox.left) / Math.max(1, currentBox.width)) * 100);
       host.style.setProperty("--split", `${latestSplit}%`);
     };
-    const stop = () => { handle.removeEventListener("pointermove", move); handle.removeEventListener("pointerup", stop); handle.removeEventListener("pointercancel", stop); setSplit(latestSplit); };
+    const stop = (stopEvent: PointerEvent) => { if (stopEvent.pointerId !== pointerId) return; handle.removeEventListener("pointermove", move); handle.removeEventListener("pointerup", stop); handle.removeEventListener("pointercancel", stop); setSplit(latestSplit); };
     handle.addEventListener("pointermove", move); handle.addEventListener("pointerup", stop); handle.addEventListener("pointercancel", stop);
   }
   useEffect(() => {

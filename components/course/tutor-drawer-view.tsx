@@ -872,8 +872,9 @@ function TutorDrawerContent({
         }
       };
 
-      const handleUp = () => {
+      const handleUp = (ev?: MouseEvent | PointerEvent) => {
         if (!isDraggingRef.current) return;
+        if (ev && "pointerId" in ev && ev.pointerId !== pointerId) return;
         isDraggingRef.current = false;
         setIsDragging(false);
 

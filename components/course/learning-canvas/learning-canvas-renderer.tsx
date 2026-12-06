@@ -193,20 +193,26 @@ function useInteractiveViewport(defaultView: Viewport, enabled = true) {
   }, [cancelPendingViewFrame, defaultView]);
 
   const resetView = useCallback(() => {
+    cancelPendingViewFrame();
+    pendingViewRef.current = null;
     setView({ ...defaultViewRef.current });
-  }, []);
+  }, [cancelPendingViewFrame]);
 
   const nudge = useCallback((xFraction: number, yFraction: number) => {
+    cancelPendingViewFrame();
+    pendingViewRef.current = null;
     setView((current) => translated(
       current,
       finiteSpan(current.xMin, current.xMax) * xFraction,
       finiteSpan(current.yMin, current.yMax) * yFraction,
     ));
-  }, []);
+  }, [cancelPendingViewFrame]);
 
   const zoomBy = useCallback((factor: number) => {
+    cancelPendingViewFrame();
+    pendingViewRef.current = null;
     setView((current) => anchoredZoom(current, factor, 0.5, 0.5));
-  }, []);
+  }, [cancelPendingViewFrame]);
 
   const svgScale = useCallback(() => {
     const svg = svgRef.current;
@@ -228,11 +234,13 @@ function useInteractiveViewport(defaultView: Viewport, enabled = true) {
       const fx = clamp01((px - PAD_L) / PLOT_W);
       const fy = clamp01((py - PAD_T) / PLOT_H);
       const factor = Math.exp(event.deltaY * 0.0012);
+      cancelPendingViewFrame();
+      pendingViewRef.current = null;
       setView((current) => anchoredZoom(current, factor, fx, fy));
     };
     svg.addEventListener("wheel", onWheel, { passive: false });
     return () => svg.removeEventListener("wheel", onWheel);
-  }, [enabled]);
+  }, [cancelPendingViewFrame, enabled]);
 
   const onPointerDown = useCallback((event: ReactPointerEvent<SVGSVGElement>) => {
     if (!enabled) return;

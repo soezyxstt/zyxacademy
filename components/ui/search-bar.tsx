@@ -348,7 +348,7 @@ export const SearchBar = React.forwardRef<HTMLInputElement, SearchBarProps>(
           {/* Right Actions: Clear Button or Keyboard Shortcut or Custom Section */}
           <div
             className={cn(
-              "flex shrink-0 items-center gap-1.5 transition-[opacity,transform] duration-200 motion-reduce:transition-none",
+              "flex shrink-0 items-center gap-1.5 transition-[opacity,transform,scale] duration-200 motion-reduce:transition-none",
               isExpanded
                 ? cn("ml-auto opacity-100 scale-100", currentSize.rightPad)
                 : "w-0 overflow-hidden opacity-0 scale-90 pointer-events-none"

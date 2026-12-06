@@ -122,7 +122,11 @@ export function DifficultyProportionSlider({
     if (disabled) return;
     e.preventDefault();
     e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Pointer capture is best effort. Move tracking continues on the track.
+    }
     activePointerIdRef.current = e.pointerId;
     activeKnobElementRef.current = e.currentTarget;
     setActiveKnob(knobIndex);
