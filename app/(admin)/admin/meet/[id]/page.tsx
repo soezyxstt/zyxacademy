@@ -26,8 +26,13 @@ import { Button } from "@/components/ui/button";
 import { AdminIconAction } from "@/components/admin/icon-action";
 import { AdminStatStrip, AdminStatStripItem } from "@/components/admin/stat-card";
 import { useTranslations, useAppLocale } from "@/lib/i18n/client";
+import { googleErrorKey } from "@/lib/google-operation-error";
 
-function meetErrorKey(rawError: string): "oauthError" | "loadError" {
+function meetErrorKey(code?: unknown, raw?: string): "oauthError" | "loadError" {
+  if (code === "credentials") {
+    return "oauthError";
+  }
+  const rawError = raw ?? "";
   if (rawError.includes("invalid_grant") || rawError.includes("OAuth") || rawError.includes("expired or revoked")) {
     return "oauthError";
   }
@@ -42,6 +47,7 @@ export default function DetailedMeetingLogPage({
   const resolvedParams = use(params);
   const conferenceRecordId = resolvedParams.id;
   const translate = useTranslations("adminOps");
+  const googleError = useTranslations("admin.googleSetup");
   const { locale } = useAppLocale();
 
   const [analytics, setAnalytics] = useState<ComprehensiveMeetingAnalytics | null>(null);
@@ -53,18 +59,24 @@ export default function DetailedMeetingLogPage({
     setError(null);
     try {
       const res = await fetch(`/api/admin/meet/records/${conferenceRecordId}`);
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (data.success && data.analytics) {
         setAnalytics(data.analytics);
       } else {
-        setError(meetErrorKey(data.error || ""));
+        setError(
+          res.status === 401 || res.status === 403
+            ? googleError("adminAccess")
+            : data.code && data.code !== "credentials"
+              ? googleError(googleErrorKey(data.code))
+              : translate(`meetDetailUI.${meetErrorKey(data.code, typeof data.error === "string" ? data.error : "")}`)
+        );
       }
     } catch {
-      setError("loadError");
+      setError(translate("meetDetailUI.loadError"));
     } finally {
       setLoading(false);
     }
-  }, [conferenceRecordId]);
+  }, [conferenceRecordId, googleError, translate]);
 
   useEffect(() => {
     fetchAnalytics();
@@ -112,7 +124,7 @@ export default function DetailedMeetingLogPage({
       {error && (
         <div role="alert" className="flex items-start gap-2 border-b border-status-error/30 pb-(--compact-gap) text-body-sm text-status-error">
           <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <p className="min-w-0 flex-1">{translate(`meetDetailUI.${error}`)}</p>
+          <p className="min-w-0 flex-1">{error}</p>
           {reloadAction}
         </div>
       )}
