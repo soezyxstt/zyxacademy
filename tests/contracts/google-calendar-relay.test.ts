@@ -3,7 +3,8 @@ const saved = { provider: process.env.QUEUE_PROVIDER, secret: process.env.COMPUT
 process.env.QUEUE_PROVIDER = "cloud-tasks";
 process.env.COMPUTE_SERVICE_SECRET = "fixture-relay-secret";
 const relayed: string[] = [];
-mock.module("@/lib/queue/cloud-tasks", () => ({ enqueueTask: async (event: { name: string }) => { relayed.push(event.name); return "fixture-task"; } }));
+const envelopes: Array<{ name: string; id?: string; delaySeconds?: number; data: Record<string, unknown> }> = [];
+mock.module("@/lib/queue/cloud-tasks", () => ({ enqueueTask: async (event: { name: string; id?: string; delaySeconds?: number; data: Record<string, unknown> }) => { relayed.push(event.name); envelopes.push(event); return "fixture-task"; } }));
 const { POST } = await import("@/app/api/internal/queue/route");
 afterAll(() => {
   for (const [key, value] of [["QUEUE_PROVIDER", saved.provider], ["COMPUTE_SERVICE_SECRET", saved.secret]]) {
@@ -16,6 +17,7 @@ test("authenticated compute can relay both the daily cron and manual calendar ev
     expect(response.status).toBe(200);
   }
   expect(relayed).toEqual(["google-calendar-sync-cron", "google-calendar/sync.requested", "ai-model-catalog-cron"]);
+  expect(envelopes[0]).toEqual({ name: "google-calendar-sync-cron", id: "fixture-google-calendar-sync-cron", data: {}, delaySeconds: undefined });
   expect((await POST(new Request("https://fixture.test/api/internal/queue", { method: "POST" }))).status).toBe(401);
 
   for (const provider of [undefined, "cloud-tasks"] as const) {
@@ -35,4 +37,15 @@ test("authenticated compute can relay both the daily cron and manual calendar ev
     headers: { Authorization: "Bearer fixture-relay-secret", "Content-Type": "application/json" },
     body: JSON.stringify({ name: "google-calendar-sync-cron", id: "fixture-noop", data: {} }),
   }))).status).toBe(404);
+});
+test("relay preserves deterministic id and delaySeconds", async () => {
+  process.env.QUEUE_PROVIDER = "cloud-tasks";
+  const before = envelopes.length;
+  const response = await POST(new Request("https://fixture.test/api/internal/queue", {
+    method: "POST",
+    headers: { Authorization: "Bearer fixture-relay-secret", "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "google-calendar-sync-cron", id: "cron:google-calendar-sync-cron:2026-12-05T00:00:00Z", data: { region: "fixture" }, delaySeconds: 3600 }),
+  }));
+  expect(response.status).toBe(200);
+  expect(envelopes[before]).toEqual({ name: "google-calendar-sync-cron", id: "cron:google-calendar-sync-cron:2026-12-05T00:00:00Z", data: { region: "fixture" }, delaySeconds: 3600 });
 });

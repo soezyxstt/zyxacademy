@@ -19,7 +19,7 @@ test('catalogue chapter title stays concise in normal and focus modes', async ({
   await page.evaluate(() => document.fonts.ready);
   const width=await page.evaluate(() => ({ scroll:document.documentElement.scrollWidth, client:document.documentElement.clientWidth }));
   expect(width.scroll).toBeLessThanOrEqual(width.client);
-  await page.screenshot({path:testInfo.outputPath(`screenshots/title-${state}.png`),fullPage:true,animations:'disabled',caret:'initial'});
+
  }
  expect(errors).toEqual([]);
 });

@@ -22,7 +22,8 @@ import {
   academicSchedules,
 } from "@/db/schema";
 import { STATIC_PAGES, LANDING_SUBJECTS } from "@/lib/site-search-index";
-import { inngest } from "@/jobs/client";
+import { redactActivationTokens } from "@/lib/admin-mcp/sensitive-data";
+import { queueClient } from "@/jobs/client";
 
 type SearchDocInsert = typeof searchDocuments.$inferInsert;
 
@@ -64,6 +65,26 @@ function determineNavMinRole(href: string): number {
     return 1;
   }
   return 0;
+}
+
+/**
+ * Token values are bearer credentials and must never become searchable
+ * documents. The builder deliberately receives no token value, so no
+ * indexed field can contain it. Documents indexed before this change
+ * still hold token strings until an operator reruns the backfill.
+ */
+export function buildEnrollmentTokenSearchDocument(token: { id: string; capacity: number }): SearchDocInsert {
+  return {
+    id: `token_${token.id}`,
+    entityType: "token",
+    entityId: token.id,
+    courseId: null,
+    title: `Token aktivasi (${token.capacity} siswa)`,
+    searchableText: [`kapasitas ${token.capacity}`, "token voucher aktivasi pendaftaran kelas"].join(" "),
+    path: "/admin/tokens",
+    minRole: 3,
+    isSynced: false,
+  };
 }
 
 export async function runSearchBackfill(): Promise<{
@@ -338,19 +359,22 @@ export async function runSearchBackfill(): Promise<{
   // 11. Study Groups (Kelompok Belajar)
   const allGroups = await db.select().from(groups);
   for (const g of allGroups) {
+    // Legacy group names and notes can embed an activation token; redact
+    // before indexing so the credential never becomes searchable text.
+    const redactedGroupName = redactActivationTokens(g.name) as string;
     const doc: SearchDocInsert = {
       id: `group_${g.id}`,
       entityType: "group",
       entityId: g.id,
       courseId: null,
-      title: g.name,
+      title: redactedGroupName,
       searchableText: [
-        g.name,
+        redactedGroupName,
         g.packageName,
         g.packageType,
         g.academicYear,
         g.semester,
-        g.notes,
+        redactActivationTokens(g.notes) as string | null,
         "kelompok belajar grup study group",
       ]
         .filter(Boolean)
@@ -443,27 +467,10 @@ export async function runSearchBackfill(): Promise<{
   console.log(`Indexed ${stats.user} user accounts.`);
 
   // 14. Enrollment Tokens (Voucher & Token - Admin Only)
-  const allTokens = await db.select().from(enrollmentTokens);
+  // Only id and capacity enter the index; the token value never does.
+  const allTokens = await db.select({ id: enrollmentTokens.id, capacity: enrollmentTokens.capacity }).from(enrollmentTokens);
   for (const t of allTokens) {
-    const doc: SearchDocInsert = {
-      id: `token_${t.id}`,
-      entityType: "token",
-      entityId: t.id,
-      courseId: null,
-      title: `Token: ${t.token} (${t.capacity} siswa)`,
-      searchableText: [
-        t.token,
-        `kapasitas ${t.capacity}`,
-        "token voucher aktivasi pendaftaran kelas",
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .trim(),
-      path: `/admin/tokens`,
-      minRole: 3,
-      isSynced: false,
-    };
-    await upsertSearchDocument(doc);
+    await upsertSearchDocument(buildEnrollmentTokenSearchDocument(t));
     stats.token++;
   }
   console.log(`Indexed ${stats.token} enrollment tokens.`);
@@ -500,9 +507,9 @@ export async function runSearchBackfill(): Promise<{
   console.log(`Search backfill completed successfully. Total indexed documents: ${total}`);
 
   try {
-    await inngest.send({ name: "search.documents.sync" });
+    await queueClient.send({ name: "search.documents.sync" });
   } catch (err) {
-    console.warn("Failed to trigger search.documents.sync via Inngest:", err);
+    console.warn("Failed to trigger search.documents.sync via the queue:", err);
   }
 
   return { total, stats };

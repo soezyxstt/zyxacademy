@@ -59,11 +59,7 @@ async function capture(page: Page, info: TestInfo, name: string) {
       .map((el) => `${el.tagName}.${el.className}`),
   }));
   expect(overflow.scroll, JSON.stringify(overflow)).toBeLessThanOrEqual(overflow.width);
-  await page.screenshot({
-    path: info.outputPath(`${name}.png`),
-    fullPage: true,
-    animations: "disabled",
-  });
+
 }
 
 const runtimeErrors = new WeakMap<Page, string[]>();

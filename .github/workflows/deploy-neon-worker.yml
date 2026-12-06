@@ -41,6 +41,11 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.5'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-1.4.5-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-1.4.5-
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Build bounded worker archive
         env:
@@ -102,8 +107,6 @@ jobs:
           NEON_RUNTIME_SECRET_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           NEON_RUNTIME_SECRET_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           NEON_RUNTIME_SECRET_GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
-          NEON_RUNTIME_SECRET_INNGEST_EVENT_KEY: ${{ secrets.INNGEST_EVENT_KEY }}
-          NEON_RUNTIME_SECRET_INNGEST_SIGNING_KEY: ${{ secrets.INNGEST_SIGNING_KEY }}
           NEON_RUNTIME_SECRET_LIVE_HMAC_SECRET: ${{ secrets.LIVE_HMAC_SECRET }}
           NEON_RUNTIME_SECRET_PYTHON_RUNTIME_TOKEN_SECRET: ${{ secrets.PYTHON_RUNTIME_TOKEN_SECRET }}
           NEON_RUNTIME_SECRET_RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
@@ -122,7 +125,7 @@ jobs:
           umask 077
           node --input-type=module -e 'import fs from "node:fs"; if (!process.env.NEON_API_KEY) throw new Error("NEON_API_KEY_REQUIRED"); fs.writeFileSync("artifacts/neon-worker/.env.credentials", "NEON_API_KEY=" + process.env.NEON_API_KEY + "\n", {mode: 0o600});'
           node scripts/neon/deploy-worker.mjs artifacts/neon-worker/.env.runtime.json artifacts/neon-worker/.env.credentials "$COMPUTE_ENVIRONMENT"
-      - name: Verify PDF and authentication before routing Inngest
+      - name: Verify PDF and authentication before routing queue
         env:
           COMPUTE_ENVIRONMENT: ${{ inputs.environment }}
           QUEUE_SMOKE_PROVIDER: ${{ steps.runtime.outputs.queue_provider }}
@@ -133,11 +136,6 @@ jobs:
           project_id: zyx-academy
           workload_identity_provider: ${{ inputs.environment == 'staging' && 'projects/307641710075/locations/global/workloadIdentityPools/zyx-worker-staging/providers/github' || 'projects/307641710075/locations/global/workloadIdentityPools/zyx-web-production/providers/github' }}
           service_account: ${{ inputs.environment == 'production' && 'zyx-production-web-ci@zyx-academy.iam.gserviceaccount.com' || '' }}
-      - name: Route the verified Inngest environment
-        if: steps.runtime.outputs.queue_provider != 'cloud-tasks'
-        env:
-          COMPUTE_ENVIRONMENT: ${{ inputs.environment }}
-        run: node scripts/neon/sync-worker.mjs "$COMPUTE_ENVIRONMENT"
       - name: Exercise deployed PDF and authentication boundaries
         if: github.event_name == 'workflow_dispatch' || inputs.queue_smoke
         env:
@@ -163,12 +161,12 @@ jobs:
             artifacts/neon-worker/sync.json
             artifacts/neon-worker/http-smoke.json
             artifacts/neon-worker/cloud-tasks-smoke.json
-            artifacts/neon-worker/inngest-smoke.json
+            artifacts/neon-worker/queue-smoke.json
             artifacts/neon-worker/business-smoke.json
             artifacts/neon-worker/production/before.json
             artifacts/neon-worker/production/after.json
             artifacts/neon-worker/production/sync.json
             artifacts/neon-worker/production/http-smoke.json
-            artifacts/neon-worker/production/inngest-smoke.json
+            artifacts/neon-worker/production/queue-smoke.json
             artifacts/neon-worker/production/cloud-tasks-smoke.json
           retention-days: 7

@@ -35,7 +35,7 @@ test("app page tabs sit flush under mobile chrome before and after scrolling", a
   };
   await expectFlush();
   expect((await nav.getByRole("button", { name: "All" }).boundingBox())!.x).toBeGreaterThanOrEqual(0);
-  await page.screenshot({ path: info.outputPath("native-sticky-tabs-dark.png") });
+
   await page.evaluate(() => window.scrollTo(0, 400));
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(200);
   await expectFlush();

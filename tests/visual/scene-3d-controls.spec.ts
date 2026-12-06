@@ -186,11 +186,7 @@ test("article HUD starts closed and WebGL2 PBR is shared and recovers after cont
   const prefix = mobile ? "mobile-380-dark" : "article-1536-light";
   const capture = async (state: string) => {
     await article.evaluate(element => window.scrollBy(0, element.getBoundingClientRect().top - 64));
-    await page.screenshot({
-      path: `${captureDirectory}/${prefix}-${state}.png`,
-      animations: "disabled",
-      style: "nextjs-portal { display: none; }",
-    });
+
   };
   await capture("default");
   await openSceneReadouts(article);
@@ -268,7 +264,7 @@ test("an interacted viewer releases WebGL when scrolled past a second visible vi
   await expect(page.locator(sceneCanvas)).toHaveCount(1);
   expect(await page.evaluate(() => window.scene3dAudit.contexts.size)).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  await page.screenshot({ path: `${captureDirectory}/${testInfo.project.name}-scroll-handoff.png` });
+
   expect(errors).toEqual([]);
 });
 
@@ -333,7 +329,7 @@ for (const failure of ["initial allocation", "shader link", "buffer allocation"]
     const captureName = failure === "buffer allocation" ? "buffer" : "shader";
     if (failure !== "initial allocation") {
       await scene.evaluate(element => window.scrollBy(0, element.getBoundingClientRect().top - 64));
-      await page.screenshot({ path: `${captureDirectory}/${testInfo.project.name}-${captureName}-fallback.png` });
+
     }
 
     await scene.getByRole("button", { name: "Aktifkan 3D WebGL" }).click();
@@ -342,7 +338,7 @@ for (const failure of ["initial allocation", "shader link", "buffer allocation"]
     expect(await contextStatus()).toEqual([false]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     if (failure !== "initial allocation") {
-      await page.screenshot({ path: `${captureDirectory}/${testInfo.project.name}-${captureName}-retry.png` });
+
     }
     expect(errors).toEqual([]);
   });

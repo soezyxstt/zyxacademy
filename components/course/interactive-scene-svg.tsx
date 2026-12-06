@@ -1,6 +1,7 @@
 import React from "react";
 import { sceneValue, sceneVisible, type InteractiveSceneSpec, type SceneShape, type SceneState } from "@/lib/materials/interactive-scene";
 import { layoutInteractiveSceneLabels, type SceneLabelPosition } from "@/lib/materials/interactive-scene-label-layout";
+import "katex/dist/katex.min.css";
 import { renderKatexToString } from "@/lib/math/katex-render";
 import idLearningMessages from "@/messages/id/learning.json";
 

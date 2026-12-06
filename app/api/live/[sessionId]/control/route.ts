@@ -13,6 +13,7 @@ import { db } from "@/db";
 import { liveQuizSessions } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { env } from "@/lib/env";
+import { isFeatureFlagActive } from "@/lib/feature-flags";
 import { headers } from "next/headers";
 import { eq } from "drizzle-orm";
 import { resolveTutorCourseAccess } from "@/lib/auth/tutor-access";
@@ -25,7 +26,7 @@ const ControlSchema = z.object({
 });
 
 export async function POST(req: NextRequest, { params }: Context) {
-  if (env.FEATURE_LIVE !== "1" && process.env.FEATURE_LIVE !== "1") return NextResponse.json({ error: "Disabled" }, { status: 404 });
+  if (!isFeatureFlagActive(env.FEATURE_LIVE) && !isFeatureFlagActive(process.env.FEATURE_LIVE)) return NextResponse.json({ error: "Disabled" }, { status: 404 });
 
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -173,7 +174,23 @@ export async function POST(req: NextRequest, { params }: Context) {
     });
     return NextResponse.json({ error: "Realtime worker not configured" }, { status: 503 });
   }
-  const secret = env.LIVE_HMAC_SECRET ?? "";
+  const secret = env.LIVE_HMAC_SECRET;
+  if (!secret) {
+    await recordTutorMutationAuditSafe({
+      actorId: session.user.id,
+      actorRoles: roles,
+      courseId: auditCourseId,
+      entityType: "live_quiz_session",
+      entityId: sessionId,
+      entityVersion: 1,
+      action: "live_session.control",
+      outcome: "failed",
+      reason: "LIVE_HMAC_SECRET_NOT_CONFIGURED",
+      before: { state: liveSession.state },
+      after: { action },
+    });
+    return NextResponse.json({ error: "Server not configured for live quiz" }, { status: 503 });
+  }
 
   let workerRes: Response;
   try {

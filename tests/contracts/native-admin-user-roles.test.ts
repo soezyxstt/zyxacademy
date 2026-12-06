@@ -8,8 +8,15 @@ const { testDb, client } = await createPostgresTestDb();
 mock.module("@/db", () => ({ db: testDb }));
 mock.module("server-only", () => ({}));
 mock.module("next/cache", () => ({ revalidatePath() {} }));
+let mockRouteSession: { user: { id: string; role: string } } | null = null;
+mock.module("@/lib/auth", () => ({
+  auth: { api: { getSession: async () => mockRouteSession } },
+}));
+mock.module("next/headers", () => ({ headers: async () => new Headers() }));
 const { saveNativeUserRoles } = await import("@/lib/native/academic/administration/user-roles-service");
 const { lockAdminUserRoles } = await import("@/lib/admin/user-roles");
+const { lockAdminUserStatus, lockAdminUserStatusActors, updateAdminUserStatus } = await import("@/lib/admin/user-status");
+const { GET: authoringContextGet } = await import("@/app/api/admin/authoring-context/route");
 const admin = "roles-admin", target = "roles-target";
 const origin = "https://roles.example.test";
 beforeAll(async () => {
@@ -65,4 +72,64 @@ test("checks live Admin authority, session, account binding and self-demotion be
   expect((await patch(target, draft, crypto.randomUUID(), admin, "missing")).status).toBe(401);
   expect((await patch(admin, { ...draft, accountId: target })).status).toBe(403);
   expect((await testDb.transaction(tx => lockAdminUserRoles(tx as unknown as Parameters<typeof lockAdminUserRoles>[0], admin))).roles).toEqual(["admin"]);
+});
+
+type AppTransaction = Parameters<typeof lockAdminUserStatus>[0];
+async function changeUserStatus(targetId: string, status: "active" | "suspended", actorId = admin) {
+  return testDb.transaction(async (tx) => {
+    const appTx = tx as unknown as AppTransaction;
+    await lockAdminUserStatusActors(appTx, actorId, targetId);
+    const locked = await lockAdminUserStatus(appTx, targetId);
+    return updateAdminUserStatus(appTx, locked, actorId, status);
+  });
+}
+const sessionsOf = (userId: string) => testDb.select({ id: tables.session.id }).from(tables.session).where(eq(tables.session.userId, userId));
+
+test("self-suspension throws SELF_SUSPENSION and deletes nothing", async () => {
+  let error: unknown;
+  try {
+    await changeUserStatus(admin, "suspended", admin);
+  } catch (caught) {
+    error = caught;
+  }
+  expect(error).toBeInstanceOf(Error);
+  expect((error as Error).message).toBe("SELF_SUSPENSION");
+  expect(await sessionsOf(admin)).toHaveLength(1);
+  const [row] = await testDb.select({ status: tables.pengguna.status }).from(tables.pengguna).where(eq(tables.pengguna.id, admin));
+  expect(row.status).toBe("active");
+});
+
+test("migrated admin route rejects a suspended admin and still serves an active admin", async () => {
+  mockRouteSession = { user: { id: target, role: "admin" } };
+  const suspended = await authoringContextGet();
+  expect(suspended.status).toBe(403);
+  expect(await suspended.json()).toEqual({ error: "AUTHORING_CONTEXT_FORBIDDEN" });
+
+  mockRouteSession = { user: { id: admin, role: "admin" } };
+  const active = await authoringContextGet();
+  expect(active.status).toBe(410);
+});
+
+test("suspending a user deletes only that user's sessions in the same transaction", async () => {
+  await changeUserStatus(target, "active");
+  await testDb.insert(tables.session).values({
+    id: target + "-session-2", userId: target, token: target + "-token-2", expiresAt: new Date(Date.now() + 300000),
+  });
+  expect(await sessionsOf(target)).toHaveLength(2);
+
+  await changeUserStatus(target, "suspended");
+
+  expect(await sessionsOf(target)).toHaveLength(0);
+  expect(await sessionsOf(admin)).toHaveLength(1);
+  const [row] = await testDb.select({ status: tables.pengguna.status }).from(tables.pengguna).where(eq(tables.pengguna.id, target));
+  expect(row.status).toBe("suspended");
+});
+
+test("reactivating a suspended user recreates no sessions and does not error", async () => {
+  const revision = await changeUserStatus(target, "active");
+  expect(revision.status).toBe("active");
+  expect(await sessionsOf(target)).toHaveLength(0);
+
+  mockRouteSession = { user: { id: target, role: "admin" } };
+  expect((await authoringContextGet()).status).toBe(410);
 });

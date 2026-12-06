@@ -3,49 +3,9 @@ import { isLearningImport } from "@/lib/materials/article-v5";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { buildProductVerificationKey } from "@/lib/storage/keys";
-import { normalizeDate, toIsoTimestamp } from "@/lib/date-utils";
+import { toIsoTimestamp } from "@/lib/date-utils";
 import { assertV4OperationTarget } from "./v4-operation-target";
 import { operateCloudTask, v4OperationQueueProvider } from "./v4-queue-operations";
-
-async function inspectRunTrace(planHash: string, attemptId: string, createdAt: Date) {
-  const signingKey = process.env.INNGEST_SIGNING_KEY, apiKey = process.env.INNGEST_API_KEY;
-  if (!signingKey || !apiKey) return;
-  const get = async (path: string, key: string) => {
-    const response = await fetch(`https://api.inngest.com${path}`, { headers: { Authorization: `Bearer ${key}` }, redirect: "error", signal: AbortSignal.timeout(30_000) });
-    if (!response.ok) { console.log(JSON.stringify({ traceHttpStatus: response.status })); return null; }
-    return response.json();
-  };
-  const events = await get(`/v1/events?name=product.verification.requested&limit=100&received_after=${encodeURIComponent(normalizeDate(createdAt).toISOString())}`, signingKey);
-  const event = events?.data?.find((item: { data?: { planHash?: string; attemptId?: string } }) => item.data?.planHash === planHash && item.data?.attemptId === attemptId);
-  if (!event?.internal_id) return;
-  const runs = await get(`/v1/events/${encodeURIComponent(event.internal_id)}/runs`, signingKey);
-  const run = runs?.data?.length === 1 ? runs.data[0] : undefined;
-  if (!run?.run_id) return;
-  console.log(JSON.stringify({ inngestStatus: run.status }));
-  const queued = await get(`/v1/runs/${encodeURIComponent(run.run_id)}/jobs`, signingKey);
-  for (const job of queued?.data ?? []) console.log(JSON.stringify({ retryScheduledAt: job.at, queuePosition: job.position, retryAttempt: job.attempt }));
-  const trace = await get(`/v2/runs/${encodeURIComponent(run.run_id)}/trace?include=output&includeOutput=true`, apiKey);
-  const sanitize = (value: string) => {
-    let result = value;
-    for (const secret of [signingKey, apiKey, process.env.BETTER_AUTH_SECRET, process.env.TURSO_AUTH_TOKEN, process.env.R2_SECRET_ACCESS_KEY, process.env.DATABASE_URL, process.env.AWS_ACCESS_KEY_ID, process.env.AWS_SECRET_ACCESS_KEY, process.env.STEEL_API_KEY, process.env.CF_API_TOKEN]) if (secret) result = result.replaceAll(secret, "[redacted]");
-    return result.replace(/(?:https?|wss?):\/\/[^\s"<>]+/g, "[url]").replace(/[a-f0-9]{32,}/gi, "[hash]").replace(/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/gi, "[id]").slice(0, 1500);
-  };
-  const errors = (output: unknown, depth = 0): string[] => {
-    if (depth > 8) return [];
-    if (typeof output === "string") {
-      try { return errors(JSON.parse(output), depth + 1); } catch { return /error|fail|timeout|timed out|limit/i.test(output) ? [sanitize(output)] : []; }
-    }
-    if (!output || typeof output !== "object") return [];
-    return Object.entries(output).flatMap(([key, value]) => /authorization|headers|token|secret/i.test(key) ? [] : key === "message" && typeof value === "string" ? [sanitize(value)] : errors(value, depth + 1));
-  };
-  interface Span { name?: string; status?: string; durationMs?: number; output?: unknown; children?: Span[] }
-  const walk = (span: Span) => {
-    console.log(JSON.stringify({ step: sanitize(span.name ?? ""), status: span.status, durationMs: span.durationMs, errors: span.status === "FAILED" ? errors(span.output).slice(0, 5) : [], outputFields: span.status === "FAILED" && span.output && typeof span.output === "object" ? Object.keys(span.output) : undefined }));
-    for (const child of span.children ?? []) walk(child);
-  };
-  if (trace?.data?.rootSpan) walk(trace.data.rootSpan);
-  return { runId: String(run.run_id), status: String(run.status) };
-}
 
 // Maintenance entrypoint. No review or publication writes are available here.
 async function main() {
@@ -88,27 +48,14 @@ async function main() {
   if (!staging?.correlationId || staging.afterSnapshot?.checksum !== row.checksum) throw new Error("V4_OPERATION_EXACT_STAGING_RUN_REQUIRED");
   const runId = staging.correlationId;
   console.log(JSON.stringify({ course, title: row.validationReport.bundleTitle, revision: row.checksum, status: row.status }));
-  const queueProvider = v4OperationQueueProvider();
+  v4OperationQueueProvider();
   let result = await getProductV4VerificationReadiness(row.id, runId, purpose);
   if (action === "cancel") {
     if (typeof ref?.planHash !== "string" || !/^[a-f0-9]{64}$/.test(ref.planHash) || typeof ref.attemptId !== "string" || !/^[a-f0-9-]{36}$/.test(ref.attemptId)) throw new Error("V4_OPERATION_ATTEMPT_INVALID");
     if (result.plan.planHash !== ref.planHash || !("attemptId" in result) || result.attemptId !== ref.attemptId) throw new Error("V4_OPERATION_ATTEMPT_STALE");
-    if (queueProvider === "cloud-tasks") {
-      const delivery = await operateCloudTask({ importId: row.id, runId, planHash: ref.planHash, attemptId: ref.attemptId, purpose, environment: target.environment, action: "cancel", verificationStatus: result.state.status });
-      const cancelled = await cancelProductV4VerificationJob({ importId: row.id, runId, planHash: ref.planHash, attemptId: ref.attemptId, purpose });
-      console.log(JSON.stringify({ ...delivery, attemptRevoked: cancelled.state.status === "cancelled", retryAvailable: true }));
-      return;
-    }
-    const current = await inspectRunTrace(ref.planHash, ref.attemptId, row.createdAt);
-    if (!current || !["Running", "Queued"].includes(current.status) || !process.env.INNGEST_API_KEY) throw new Error("V4_OPERATION_CANCELLABLE_RUN_REQUIRED");
-    const endpoint = `https://api.inngest.com/v2/runs/${encodeURIComponent(current.runId)}`;
-    const headers = { Authorization: `Bearer ${process.env.INNGEST_API_KEY}`, "Content-Type": "application/json" };
-    const response = await fetch(`${endpoint}/cancel`, { method: "POST", headers, body: "{}", redirect: "error", signal: AbortSignal.timeout(30_000) });
-    if (!response.ok) throw new Error("V4_OPERATION_CANCEL_FAILED");
-    const after = await fetch(endpoint, { headers, redirect: "error", signal: AbortSignal.timeout(30_000) });
-    const observed = after.ok ? await after.json() : null;
+    const delivery = await operateCloudTask({ importId: row.id, runId, planHash: ref.planHash, attemptId: ref.attemptId, purpose, environment: target.environment, action: "cancel", verificationStatus: result.state.status });
     const cancelled = await cancelProductV4VerificationJob({ importId: row.id, runId, planHash: ref.planHash, attemptId: ref.attemptId, purpose });
-    console.log(JSON.stringify({ cancellationRequested: true, before: current.status, after: observed?.data?.status ?? null, attemptRevoked: cancelled.state.status === "cancelled", executionStopped: false, retryAvailable: true }));
+    console.log(JSON.stringify({ ...delivery, attemptRevoked: cancelled.state.status === "cancelled", retryAvailable: true }));
     return;
   }
   const report = () => console.log(JSON.stringify({ status: result.state.status, completedChecks: "completedChecks" in result.state ? result.state.completedChecks : 0, totalChecks: result.plan.requirements.length, ready: result.evaluation.ready, failureCode: "failureCode" in result.state ? result.state.failureCode : null, retryAt: "retryAt" in result.state ? toIsoTimestamp(result.state.retryAt) : null }));
@@ -121,10 +68,7 @@ async function main() {
     const artifacts = attemptId && storage.list ? (await storage.list(root)).filter(item => item.key.startsWith(`${root}artifact-${attemptId}-`)) : [];
     console.log(JSON.stringify({ currentLayer: currentCheck?.layer, currentState: currentCheck?.state, viewport: currentCheck?.viewport,
       updatedAt: "updatedAt" in result.state ? result.state.updatedAt : null, persistedArtifacts: artifacts.length, persistedBytes: artifacts.reduce((sum, item) => sum + item.size, 0) }));
-    if (attemptId) {
-      if (queueProvider === "cloud-tasks") console.log(JSON.stringify(await operateCloudTask({ importId: row.id, runId, planHash: result.plan.planHash, attemptId, purpose, environment: target.environment, action: "inspect" })));
-      else await inspectRunTrace(result.plan.planHash, attemptId, row.createdAt);
-    }
+    if (attemptId) console.log(JSON.stringify(await operateCloudTask({ importId: row.id, runId, planHash: result.plan.planHash, attemptId, purpose, environment: target.environment, action: "inspect" })));
     return;
   }
   if (action === "retry") {

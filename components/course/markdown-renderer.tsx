@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, type ReactNode } from "react";
+import "katex/dist/katex.min.css";
 import { renderKatexToString } from "@/lib/math/katex-render";
 import { 
   Info, 
@@ -284,6 +285,8 @@ function parseInline(text: string): ReactNode[] {
             <img
               src={src}
               alt={alt}
+              loading="lazy"
+              decoding="async"
               className="photo-inline mx-auto rounded-2xl border border-border shadow-sm max-w-full h-auto max-h-[450px]"
             />
             {alt && <span className="block mt-2 text-support text-muted-foreground italic font-sans">{alt}</span>}
@@ -887,6 +890,8 @@ function ASTBlockRenderer({ block, density, standaloneInlineMath = false }: { bl
           <img
             src={src}
             alt={caption || labels.media}
+            loading="lazy"
+            decoding="async"
             className="mx-auto rounded-2xl border border-border shadow-sm max-w-full h-auto max-h-[450px]"
           />
         );

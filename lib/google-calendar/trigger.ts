@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
 import { account, bookingRescheduleTickets, bookings, googleCalendarSync, groupMembers, tutorSlots } from "@/db/schema";
-import { inngest } from "@/jobs/client";
+import { queueClient } from "@/jobs/client";
 import { minutesFrom } from "@/lib/date-utils";
 import { centralCalendarConfigured } from "./central";
 import { hasCalendarScope } from "./shared";
@@ -30,7 +30,7 @@ async function enqueueSingleTarget(target: string, userId: string | null): Promi
   if (!shouldEnqueue) return false;
 
   try {
-    await inngest.send({
+    await queueClient.send({
       name: "google-calendar/sync.requested",
       data: { target },
     });

@@ -23,21 +23,15 @@ import {
  markPushTokenRegistered,
  shouldRegisterPushToken,
 } from "@/lib/notifications/transport";
+import { WEB_PUSH_PAUSE_KEY, isBrowserPushPaused, resumeBrowserPush } from "@/lib/firebase/push-pause";
+
+export { isBrowserPushPaused, resumeBrowserPush };
 
 export {
  clearRegisteredPushTokenIdentity,
  markPushTokenRegistered,
  shouldRegisterPushToken,
 };
-
-const WEB_PUSH_PAUSE_KEY = "zyx_web_push_paused_v1";
-export function isBrowserPushPaused(): boolean {
- try { return canUseBrowserPush() && window.localStorage.getItem(WEB_PUSH_PAUSE_KEY) === "true"; } catch { return false; }
-}
-export function resumeBrowserPush(): void {
- if (!canUseBrowserPush()) return;
- try { window.localStorage.removeItem(WEB_PUSH_PAUSE_KEY); } catch { /* browser storage unavailable */ }
-}
 
 /** Explicit action in the original browser only. Never reads another device's token.
  * Retire both the FCM registration and the PushSubscription, leaving offline caching intact. */

@@ -26,7 +26,7 @@ for (const total of [0, 5, 10, 37]) {
     if (!result.groupId) throw new Error("Token missing group");
     const [group] = await testDb.select().from(schema.groups).where(eq(schema.groups.id, result.groupId));
     expect(group).toMatchObject({ packageType: "custom", totalQuotaSessions: total, weeklyQuotaSessions: total, usedQuotaSessions: 0 });
-    expect(result.token).toMatch(/^Zyx-[A-F0-9]{8}-8-1$/);
+    expect(result.token).toMatch(/^Zyx-[A-F0-9]{32}-8-1$/);
   });
 }
 

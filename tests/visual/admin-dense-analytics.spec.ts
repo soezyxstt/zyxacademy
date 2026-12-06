@@ -103,9 +103,6 @@ async function prepare(page: Page, colorScheme: "light" | "dark") {
 async function capture(page: Page, info: TestInfo, name: string) {
   await waitForVisualReadiness(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => document.documentElement.clientWidth));
-  const path = info.outputPath(`${name}.png`);
-  await page.screenshot({ path, fullPage: true, animations: "disabled" });
-  await info.attach(name, { path, contentType: "image/png" });
 }
 
 async function selectTab(page: Page, name: RegExp) {

@@ -838,6 +838,7 @@ export function BatchUploadDialog({
           files: uploadableDocs.map((d) => ({
             id: d.id,
             filename: d.generatedName,
+            size: d.size,
           })),
         }),
       });

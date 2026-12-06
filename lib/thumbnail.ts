@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { inngest } from "@/jobs/client";
+import { queueClient } from "@/jobs/client";
 import { buildCourseThumbnailKey, joinKey, slugifySegment } from "@/lib/storage/keys";
 
 export type PdfThumbnailSourceType = "course_material" | "diktat";
@@ -105,7 +105,7 @@ export async function enqueuePdfThumbnail(
 ): Promise<void> {
   const attempts = Math.max(1, options?.attempts ?? 3);
   const retryDelayMs = options?.retryDelayMs ?? 150;
-  const sender = options?.sender ?? ((event) => inngest.send(event));
+  const sender = options?.sender ?? ((event) => queueClient.send(event));
   const attemptId = options?.attemptId;
   const event = {
     id: buildThumbnailEventId(attemptId ? { ...params, attemptId } : params),

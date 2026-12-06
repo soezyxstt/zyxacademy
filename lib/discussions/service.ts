@@ -126,21 +126,79 @@ export async function ensureDiscussionTeamChannel(actorId: string, _team: "techn
  throw unavailable();
 }
 
-async function ensureVisibleChannels(actor: DiscussionActor) {
+// Provisioning stays available to the unscoped catalog reads that rely on it,
+// but scoped to the courses this actor can actually reach: enrollments and
+// free-now courses for students, assignments for tutors, and the full active
+// catalog only for admins. The entitlement resolver runs only when a cheap
+// set comparison shows work: a missing global channel, a partial (single
+// alias) course channel in scope, or a scoped course pair with no channel
+// row at all. A provisioned actor therefore pays scoped seed/projected
+// selects and no catalog entitlement resolution on a pure read.
+async function provisionChannelsForActor(actor: DiscussionActor) {
+ const now = new Date();
+ const pairKeys = new Set<string>();
+ const pairs: Array<{ canonicalCourseId: string | null; legacyCourseId: string | null }> = [];
+ const addPair = (canonicalCourseId: string | null, legacyCourseId: string | null) => {
+  const key = JSON.stringify([canonicalCourseId ?? null, legacyCourseId ?? null]);
+  if (pairKeys.has(key)) return;
+  pairKeys.add(key);
+  pairs.push({ canonicalCourseId, legacyCourseId });
+ };
+ let candidateIds: string[] = [];
+ if (actor.role === "admin") {
+  const [canonical, legacy] = await Promise.all([
+   db.select({ id: mataKuliah.id, legacyCourseId: mataKuliah.legacyCourseId }).from(mataKuliah).where(eq(mataKuliah.status, "active")),
+   db.select({ id: courses.id }).from(courses),
+  ]);
+  for (const row of canonical) addPair(row.id, row.legacyCourseId);
+  const covered = new Set(pairs.flatMap(pair => [pair.canonicalCourseId, pair.legacyCourseId].filter((value): value is string => !!value)));
+  for (const row of legacy) if (!covered.has(row.id)) addPair(null, row.id);
+  candidateIds = [...covered, ...legacy.map(row => row.id)];
+ } else {
+  const seeds = new Set<string>();
+  if (actor.role === "tutor") {
+   const [assignments, fallback] = await Promise.all([
+    db.select({ id: penugasanTutor.mataKuliahId }).from(penugasanTutor).where(eq(penugasanTutor.penggunaId, actor.id)),
+    db.select({ id: tutorCourses.courseId }).from(tutorCourses).where(eq(tutorCourses.tutorId, actor.id)),
+   ]);
+   for (const row of assignments) seeds.add(row.id);
+   for (const row of fallback) seeds.add(row.id);
+  } else {
+   const [legacyEnrollments, canonicalEnrollments, freeCourses] = await Promise.all([
+    db.select({ id: enrollments.courseId }).from(enrollments).where(and(eq(enrollments.userId, actor.id), gt(enrollments.expiresAt, now))),
+    db.select({ id: pendaftaranMurid.mataKuliahId }).from(pendaftaranMurid).where(and(eq(pendaftaranMurid.penggunaId, actor.id),
+     inArray(pendaftaranMurid.status, ["active", "completed"]), or(isNull(pendaftaranMurid.endAt), gt(pendaftaranMurid.endAt, now)))),
+    db.select({ id: mataKuliah.id, legacyCourseId: mataKuliah.legacyCourseId }).from(mataKuliah).where(and(eq(mataKuliah.status, "active"),
+     or(eq(mataKuliah.pricingCategory, "free"), and(eq(mataKuliah.pricingCategory, "limited_time_free"), lte(mataKuliah.freeStartsAt, now), gt(mataKuliah.freeEndsAt, now))))),
+   ]);
+   for (const row of legacyEnrollments) seeds.add(row.id);
+   for (const row of canonicalEnrollments) seeds.add(row.id);
+   for (const row of freeCourses) { addPair(row.id, row.legacyCourseId); seeds.add(row.id); if (row.legacyCourseId) seeds.add(row.legacyCourseId); }
+  }
+  const seedIds = [...seeds];
+  if (seedIds.length) {
+   const canonical = await db.select({ id: mataKuliah.id, legacyCourseId: mataKuliah.legacyCourseId }).from(mataKuliah)
+    .where(or(inArray(mataKuliah.id, seedIds), inArray(mataKuliah.legacyCourseId, seedIds)));
+   const covered = new Set<string>();
+   for (const row of canonical) { addPair(row.id, row.legacyCourseId); covered.add(row.id); if (row.legacyCourseId) covered.add(row.legacyCourseId); }
+   for (const seed of seedIds) if (!covered.has(seed)) addPair(null, seed);
+   candidateIds = [...new Set([...seedIds, ...canonical.flatMap(row => [row.id, row.legacyCourseId].filter((value): value is string => !!value))])];
+  }
+ }
+ candidateIds = [...new Set(candidateIds)];
+ const existing = await db.select({ id: discussionChannels.id, kind: discussionChannels.kind, courseId: discussionChannels.courseId,
+  legacyCourseId: discussionChannels.legacyCourseId, requesterId: discussionChannels.requesterId, title: discussionChannels.title })
+  .from(discussionChannels).where(and(inArray(discussionChannels.kind, ["global", "course"]),
+   or(eq(discussionChannels.kind, "global"), candidateIds.length ? or(inArray(discussionChannels.courseId, candidateIds), inArray(discussionChannels.legacyCourseId, candidateIds)) : sql`false`)));
+ if (!existing.some(row => row.kind === "global"))
+  await db.insert(discussionChannels).values({ id: id(), kind: "global", title: "Umum" }).onConflictDoNothing();
+ const existingAliases = new Set(existing.flatMap(row => [row.courseId, row.legacyCourseId].filter((value): value is string => !!value)));
+ const partialRows = existing.filter(row => row.kind === "course" && Boolean(row.courseId) !== Boolean(row.legacyCourseId));
+ const missingPair = pairs.some(pair => !(pair.canonicalCourseId && existingAliases.has(pair.canonicalCourseId)) && !(pair.legacyCourseId && existingAliases.has(pair.legacyCourseId)));
+ if (!partialRows.length && !missingPair) return false;
  let repairedAliases = false;
- const [canonical, legacy, existing] = await Promise.all([
-  db.select({ id: mataKuliah.id }).from(mataKuliah).where(eq(mataKuliah.status, "active")),
-  db.select({ id: courses.id }).from(courses),
-  db.select().from(discussionChannels).where(inArray(discussionChannels.kind, ["global", "course"])),
- ]);
- const base: Array<typeof discussionChannels.$inferInsert> = [];
- if (!existing.some(row => row.kind === "global")) base.push({ id: id(), kind: "global", title: "Umum" });
- if (base.length) await db.insert(discussionChannels).values(base).onConflictDoNothing();
- const ids = [...new Set([...canonical, ...legacy].map(row => row.id))];
- const access = await resolveDiscussionCourses(actor, ids);
- for (const row of existing) {
-  if (Boolean(row.courseId) === Boolean(row.legacyCourseId)) continue;
-  if (row.kind !== "course") continue;
+ const access = await resolveDiscussionCourses(actor, candidateIds);
+ for (const row of partialRows) {
   const entry = access.get((row.courseId ?? row.legacyCourseId)!);
   if (!entry?.hasFullContentAccess || entry.reason || !entry.canonicalCourseId || !entry.legacyCourseId ||
    (row.courseId && row.courseId !== entry.canonicalCourseId) || (row.legacyCourseId && row.legacyCourseId !== entry.legacyCourseId)) continue;
@@ -205,7 +263,7 @@ async function repairChannelAliases(actor: DiscussionActor, rows: ChannelRow[]) 
 export async function listChannelMetadata(actorId: string, channelIds?: string[]): Promise<DiscussionChannelMetadata[]> {
  const actor = await getDiscussionActor(actorId);
  if (channelIds !== undefined && (!Array.isArray(channelIds) || channelIds.length > 31 || !channelIds.every(validDiscussionId))) throw invalid();
- if (channelIds === undefined) await ensureVisibleChannels(actor);
+ if (channelIds === undefined) await provisionChannelsForActor(actor);
  const allowed = await getAccessibleDiscussionChannels(actor.id, channelIds === undefined ? {} : { channelIds });
  if (!allowed.length) return [];
  const rows = await db.select({ channel: discussionChannels, muted: discussionChannelPreferences.muted,
@@ -280,7 +338,7 @@ async function listChannelPage<T extends DiscussionChannelMetadata>(
    } catch (error) {
     if (!(error instanceof Error && error.message === "DISCUSSION_UNAVAILABLE")) throw error;
    }
-  } else if (!options.kind && !options.kinds) repairedAliases = await ensureVisibleChannels(actor);
+  } else if (!options.kind && !options.kinds) repairedAliases = await provisionChannelsForActor(actor);
  }
  const search = options.search?.trim().replace(/[\\%_]/g, "\\$&");
  const pattern = search ? `%${search}%` : null;
@@ -332,21 +390,26 @@ export async function getDiscussionCounts(actorId: string, options: { courseId?:
  if (options.channelIds !== undefined && (!Array.isArray(options.channelIds) || !options.channelIds.every(validDiscussionId))) throw invalid();
  const matches = and(options.channelIds ? (options.channelIds.length ? inArray(discussionChannels.id, options.channelIds) : sql`false`) : undefined,
   options.courseId ? and(eq(discussionChannels.kind, "course"), or(eq(discussionChannels.courseId, options.courseId), eq(discussionChannels.legacyCourseId, options.courseId))) : undefined);
- const discoverStaffThreads = !options.courseId && !options.channelIds && (await getDiscussionActor(actorId)).role !== "student";
+ // The actor is resolved once up front for staff thread discovery and the
+ // explicit-channel branch; the visibility variant resolves it internally
+ // for other scopes. The in-version role recheck and the revalidation
+ // probe each take one fresh reading, so a role change during a version
+ // computation still fails there, and a change between attempts retries
+ // with a fresh resolution instead of reusing the stale one.
+ let attemptActor: DiscussionActor | null = await getDiscussionActor(actorId);
+ const discoverStaffThreads = !options.courseId && !options.channelIds && attemptActor.role !== "student";
  const cacheScope = createHash("sha256").update(JSON.stringify([actorId, options.courseId ?? null, options.channelIds ? [...options.channelIds].sort() : null])).digest("hex");
- const version = async () => {
-  const threadBearing = and(discoverStaffThreads ? sql`${discussionChannels.countRevision} > 0` : undefined,
-   sql`(select 1 from ${discussionThreads} where ${discussionThreads.channelId} = ${discussionChannels.id}
-    order by ${discussionThreads.lastActivityAt}, ${discussionThreads.id} limit 1) is not null`)!;
-  const { actor, predicate } = options.channelIds
-   ? { actor: await getDiscussionActor(actorId), predicate: matches }
-   : await getDiscussionChannelVisibility(actorId, { scope: matches, discoveryScope: threadBearing });
-  const candidates = await db.select({ id: sql<string>`"discussion_channels"."id"` }).from(discussionChannels).where(and(predicate, threadBearing));
+ const threadBearing = and(discoverStaffThreads ? sql`${discussionChannels.countRevision} > 0` : undefined,
+  sql`(select 1 from ${discussionThreads} where ${discussionThreads.channelId} = ${discussionChannels.id}
+   order by ${discussionThreads.lastActivityAt}, ${discussionThreads.id} limit 1) is not null`)!;
+ const accessibleForCandidates = async (candidateIds: string[]) => {
   const channels: ChannelRow[] = [];
-  for (let offset = 0; offset < candidates.length; offset += 500) {
-   channels.push(...await getAccessibleDiscussionChannels(actorId, { channelIds: candidates.slice(offset, offset + 500).map(row => row.id) }));
+  for (let offset = 0; offset < candidateIds.length; offset += 500) {
+   channels.push(...await getAccessibleDiscussionChannels(actorId, { channelIds: candidateIds.slice(offset, offset + 500) }));
   }
-  if ((await getDiscussionActor(actorId)).role !== actor.role) throw unavailable();
+  return channels;
+ };
+ const fingerprint = async (actor: DiscussionActor, channels: ChannelRow[]) => {
   const authorized = channels.filter(channel => (!options.channelIds || options.channelIds.includes(channel.id)) && (!options.courseId || (channel.kind === "course" &&
    (channel.courseId === options.courseId || channel.legacyCourseId === options.courseId)))).sort((a, b) => a.id.localeCompare(b.id));
   const reads = authorized.length ? await db.select({ channelId: discussionChannelPreferences.channelId, revision: discussionChannelPreferences.readRevision })
@@ -360,6 +423,36 @@ export async function getDiscussionCounts(actorId: string, options: { courseId?:
   });
   const key = createHash("sha256").update(JSON.stringify([actorId, actor.role, options.courseId ?? null, options.channelIds ? [...options.channelIds].sort() : null, revisions])).digest("hex");
   return { key, channels: authorized };
+ };
+ const version = async () => {
+  // The visibility variant resolves the actor internally; the explicit
+  // channel branch reuses the hoisted resolution. Either way the actor
+  // returned here is the one the role recheck and fingerprint compare to.
+  const { actor, predicate } = options.channelIds
+   ? { actor: attemptActor ?? (attemptActor = await getDiscussionActor(actorId)), predicate: matches }
+   : await getDiscussionChannelVisibility(actorId, { scope: matches, discoveryScope: threadBearing });
+  attemptActor = actor;
+  const candidates = await db.select({ id: sql<string>`"discussion_channels"."id"` }).from(discussionChannels).where(and(predicate, threadBearing));
+  const channels = await accessibleForCandidates(candidates.map(row => row.id));
+  if ((await getDiscussionActor(actorId)).role !== actor.role) throw unavailable();
+  const { key, channels: authorized } = await fingerprint(actor, channels);
+  return { key, channels: authorized, actor, predicate };
+ };
+ // Cheap revalidation replacing a second full version(): rebuild visibility
+ // fresh for thread-bearing discovery instead of reusing a captured
+ // predicate, then recheck the actor role, fresh candidate access and read
+ // revisions, and rebuild the same fingerprint. Revocation, newly inserted or
+ // scope-changed channels, newly thread-bearing channels, count revisions,
+ // read revisions and role changes therefore still mismatch and retry, as a
+ // second version() did.
+ const revalidateVersion = async (before: Awaited<ReturnType<typeof version>>) => {
+  if ((await getDiscussionActor(actorId)).role !== before.actor.role) return null;
+  const { predicate } = options.channelIds
+   ? { predicate: matches }
+   : await getDiscussionChannelVisibility(actorId, { scope: matches, discoveryScope: threadBearing });
+  const candidates = await db.select({ id: sql<string>`"discussion_channels"."id"` }).from(discussionChannels).where(and(predicate, threadBearing));
+  const channels = await accessibleForCandidates(candidates.map(row => row.id));
+  return (await fingerprint(before.actor, channels)).key;
  };
  for (let attempt = 0; attempt < 3; attempt++) {
   const before = await version();
@@ -384,7 +477,7 @@ export async function getDiscussionCounts(actorId: string, options: { courseId?:
    result = { total, scopes, course: options.courseId ? { ...total } : null,
     ...(options.channelIds ? { channels: Object.fromEntries(rows.filter(row => kinds.has(row.channelId)).map(row => [row.channelId, { unreadThreads: Number(row.unreadThreads), activeThreads: Number(row.activeThreads) }])) } : {}) };
   }
-  if ((await version()).key !== before.key) continue;
+  if ((await revalidateVersion(before)) !== before.key) { attemptActor = null; continue; }
   if (!cached) cacheDiscussionCounts(cacheScope, result, before.key);
   return result;
  }

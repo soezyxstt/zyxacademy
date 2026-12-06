@@ -73,8 +73,7 @@ async function capture(page: Page, info: TestInfo, name: string, failures: strin
   if (!mobile || !name.includes("targeted")) await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   const path = info.outputPath(`${name}.png`);
-  await page.screenshot({ path, fullPage: !mobile, animations: "disabled" });
-  await info.attach(name, { path, contentType: "image/png" });
+
   expect(failures).toEqual([]);
 }
 

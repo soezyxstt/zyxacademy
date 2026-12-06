@@ -25,8 +25,8 @@ async function loadLegacyContext(scope: LegacyPdfRequest) {
 }
 
 async function dispatch(data: Attempt) {
-  const { inngest } = await import("@/jobs/client");
-  await inngest.send({ id: data.attemptId, name: "product.diktat.pdf.requested", data });
+  const { queueClient } = await import("@/jobs/client");
+  await queueClient.send({ id: data.attemptId, name: "product.diktat.pdf.requested", data });
 }
 
 /** The Admin web route and MCP both use the existing actor/revision/attempt-bound queue. */

@@ -11,6 +11,7 @@ export function ProfileAvatar({ image, name }: { image?: string | null; name: st
       <img
         src={image}
         alt={name}
+        decoding="async"
         className="size-full rounded-full border-2 border-background object-cover ring-2 ring-brand-primary/20"
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}

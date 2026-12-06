@@ -91,9 +91,6 @@ async function renderScenario(
   });
   expect(checkboxBorderContrast).toBeGreaterThanOrEqual(3);
 
-  const path = info.outputPath(`${name}.png`);
-  await page.screenshot({ path, fullPage: true, animations: "disabled" });
-  await info.attach(name, { path, contentType: "image/png" });
   expect(errors).toEqual([]);
 }
 

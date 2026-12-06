@@ -68,13 +68,11 @@ for (const colorScheme of ["light", "dark"] as const) {
     await expect(page.locator("#offline-indicator")).toBeHidden();
     await expect(page.locator("#library-section")).toBeHidden();
     await expect(page.locator("#retry-button")).toBeDisabled();
-    await page.screenshot({ path: info.outputPath(`desktop-connecting-${colorScheme}.png`), fullPage: true, animations: "disabled" });
 
     await page.evaluate(() => (window as unknown as { __desktopProbe: { reject: () => void } }).__desktopProbe.reject());
     await expect(page.locator("#title")).toHaveText("Zyx belum dapat dibuka");
     await expect(page.locator("#offline-indicator")).toBeHidden();
     await expect(page.locator("#retry-button")).toBeEnabled();
-    await page.screenshot({ path: info.outputPath(`desktop-unavailable-${colorScheme}.png`), fullPage: true, animations: "disabled" });
 
     await page.evaluate(() => {
       (window as unknown as { __desktopOnline: boolean }).__desktopOnline = false;
@@ -82,7 +80,6 @@ for (const colorScheme of ["light", "dark"] as const) {
     });
     await expect(page.locator("#offline-indicator")).toHaveText("Offline");
     await expect(page.locator("#library-section")).toBeVisible();
-    await page.screenshot({ path: info.outputPath(`desktop-offline-${colorScheme}.png`), fullPage: true, animations: "disabled" });
 
     await page.evaluate(() => {
       (window as unknown as { __desktopOnline: boolean }).__desktopOnline = true;
@@ -94,7 +91,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await expect(page.getByRole("button", { name: "Buka aplikasi", exact: true })).toBeEnabled();
     await expect(page.locator("#title")).toHaveText("Bacaan tersimpan");
     await expect(page).toHaveURL("http://desktop-shell.test/");
-    await page.screenshot({ path: info.outputPath(`desktop-restored-${colorScheme}.png`), fullPage: true, animations: "disabled" });
+
     expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
     expect(errors).toEqual([]);
   });

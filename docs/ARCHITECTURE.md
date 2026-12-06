@@ -18,7 +18,7 @@ Web Tier: Next.js 16.3 App Router
   |      |-- Neon Object Storage (private S3-compatible buckets, STORAGE_PROVIDER_MODE=neon)
   |
   +--> Background Compute & Queues
-  |      |-- Queue Abstraction (QUEUE_PROVIDER): Google Cloud Tasks + Scheduler (default; legacy `inngest` value coerces to cloud-tasks) | noop | memory
+  |      |-- Queue Abstraction (QUEUE_PROVIDER): Google Cloud Tasks + Scheduler (default) | noop | memory
   |      |-- Worker Runtime: Neon Functions (workers/neon-background, function zyxcompute)
   |
   +--> Cloudflare Edge & AI Platform

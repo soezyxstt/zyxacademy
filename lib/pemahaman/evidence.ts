@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { inngest } from "@/jobs/client";
+import { queueClient } from "@/jobs/client";
 import {
   buktiIdeJawaban,
   buktiPembelajaran,
@@ -114,7 +114,7 @@ export async function requestIdeaMasteryRecompute(input: {
   evidenceId?: string;
 }): Promise<void> {
   try {
-    await inngest.send({
+    await queueClient.send({
       name: "mastery/idea-recompute.requested.v1",
       data: {
         studentId: input.penggunaId,

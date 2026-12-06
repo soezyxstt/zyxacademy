@@ -1,30 +1,23 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { assessmentSmokeArguments, assessmentProvenance, assessmentRunOutput, waitForAssessmentVectors } from "../../scripts/neon/smoke-assessment-worker";
+import { assessmentSmokeArguments, assessmentProvenance, waitForAssessmentVectors } from "../../scripts/neon/smoke-assessment-worker";
 
 const fixtureId = "neon-assessment-9a113ea0-b0ea-458e-aa22-3436f0230016";
-const runId = "01M739D273Q2ZPN9N1MGB6XW67";
+const eventId = "projects/zyx-academy/locations/asia-southeast1/queues/zyx-production-default/tasks/abc123";
 
 test("assessment smoke requires an explicit production target before private config", () => {
   for (const args of [[], ["prod"], ["staging"], ["production", "extra"]]) expect(() => assessmentSmokeArguments(args)).toThrow();
   expect(assessmentSmokeArguments(["production"]).target.name).toBe("production");
 });
-test("assessment resume requires the exact fixture prefix, UUIDv4 and paired ULID", () => {
-  const args = ["production", "--resume", fixtureId, "--run-id", runId];
-  expect(assessmentSmokeArguments(args)).toMatchObject({ resume: fixtureId, runId });
-  for (const invalid of [args.slice(0, 3), ["production", "--run-id", runId], [...args, "extra"],
-    ["production", "--resume", "other-fixture", "--run-id", runId],
-    ["production", "--resume", fixtureId, "--run-id", "not-a-run"],
-    ["production", "--resume", fixtureId.replace("458e", "358e"), "--run-id", runId],
-    ["production", "--resume", fixtureId, "--run-id", runId.toLowerCase()]]) {
+test("assessment resume requires the exact fixture prefix, UUIDv4 and paired event id", () => {
+  const args = ["production", "--resume", fixtureId, "--event-id", eventId];
+  expect(assessmentSmokeArguments(args)).toMatchObject({ resume: fixtureId, eventId });
+  for (const invalid of [args.slice(0, 3), ["production", "--run-id", eventId], [...args, "extra"],
+    ["production", "--resume", "other-fixture", "--event-id", eventId],
+    ["production", "--resume", fixtureId, "--event-id", "not a run"],
+    ["production", "--resume", fixtureId.replace("458e", "358e"), "--event-id", eventId]]) {
     expect(() => assessmentSmokeArguments(invalid)).toThrow("ASSESSMENT_SMOKE_ARGUMENTS_INVALID");
   }
-});
-test("a completed run without persisted nonempty output cannot finish acceptance", () => {
-  for (const value of [undefined, null, "", " ", "null", "{}", {}, []]) expect(assessmentRunOutput(value)).toBeUndefined();
-  const output = { sourceId: fixtureId, status: "accepted", objectIds: ["owned-object"], createdConcepts: [] };
-  expect(assessmentRunOutput(output)).toEqual(output);
-  expect(assessmentRunOutput(JSON.stringify(output))).toEqual(output);
 });
 test("assessment provenance rejects missing, malformed, or duplicate ownership IDs", () => {
   const created = { conceptId: "12345678-1234-4234-8234-123456789abc", localizationId: "cl-12345678-1234-4234-8234-123456789abc" };
@@ -49,8 +42,8 @@ test("assessment acceptance requires the exact vector hash, dimensions, and obse
 test("assessment smoke guards production identity and preserves uncertain catalog ownership", () => {
   const source = readFileSync("scripts/neon/smoke-assessment-worker.ts", "utf8");
   const write = source.indexOf("await db.transaction(");
-  for (const guard of ["assertWorkerEnvironment(target, config)", 'assert.equal(environments.data[0].id, target.inngestEnvironment)',
-    "ASSESSMENT_SMOKE_EVENT_KEY_MISMATCH", "assert.equal(worker.version, config.ZYX_COMPUTE_REVISION)"]) {
+  for (const guard of ["assertWorkerEnvironment(target, config)", "assert.equal(config.WORKER_ORIGIN, target.origin)",
+    "assert.equal(worker.version, config.ZYX_COMPUTE_REVISION)"]) {
     expect(source.indexOf(guard)).toBeGreaterThan(-1); expect(source.indexOf(guard)).toBeLessThan(write);
   }
   expect(source.indexOf("if (createdConcepts.length)")).toBeLessThan(source.indexOf("await vectors.delete("));
@@ -68,9 +61,9 @@ test("resume validates the owned graph and source hash before reusing a run with
     expect(source.indexOf(guard)).toBeGreaterThan(-1); expect(source.indexOf(guard)).toBeLessThan(ready);
   }
   expect(source).toMatch(/}\s*else\s*{\s*await db\.transaction\(/);
-  expect(source).toContain('await run("assessment-ingest-worker", { sourceId: id }, runId)');
-  expect(source).toContain("if (!executionId) {");
-  expect(source).toContain('if (!resume) await run("vector-sync-worker"');
-  expect(source).toContain("const output = assessmentRunOutput(execution.output)");
-  expect(source).toContain("if (!output) {");
+  expect(source).toContain('await run("assessment-ingest-worker", "assessment.ingest", { sourceId: id }, resumeEventId)');
+  expect(source).toContain("if (!eventId) {");
+  expect(source).toContain('await run("vector-sync-worker", "vector.sync.dispatch", { courseId: id })');
+  expect(source).toContain('pendingSource?.ingestionStatus === "completed"');
+  expect(source).toContain('throw new Error("ASSESSMENT_SMOKE_RUN_FAILED")');
 });

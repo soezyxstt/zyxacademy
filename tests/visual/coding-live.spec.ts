@@ -9,7 +9,7 @@ async function capture(page: Page, info: TestInfo, state: string) {
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, {timeout:30000});
   await page.addStyleTag({ content: "nextjs-portal { display:none !important; }" });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  await page.screenshot({ path: info.outputPath(`screenshots/${state}.png`), fullPage: true, animations: "disabled" });
+
 }
 function events(body: string) {
   return body.split("\n").filter(line => line.startsWith("data: {")).map(line => JSON.parse(line.slice(6)));

@@ -11,14 +11,14 @@ from cloud_run_runtime import ALIASES, LEGACY_BROWSER_SECRETS, RUNTIME_KEYS, val
 from prepare_worker_runtime import prepare_worker_runtime
 from staging_authoring_browser import BROWSER_IDENTITY_KEYS, authoring_browser_settings
 from deploy_cloud_run_staging import (
-    BLOCKED_KEYS, ENVIRONMENT, LEGACY_QUEUE_SECRETS, ORIGIN_TOKEN, PRODUCTION_FEATURE_FLAGS,
+    BLOCKED_KEYS, ENVIRONMENT, ORIGIN_TOKEN, PRODUCTION_FEATURE_FLAGS,
     PRODUCTION_RETIRED_RUNTIME_KEYS, PROJECT, RUNTIME_ACCOUNT, SECRET_PREFIX, SERVICE, TARGET, VERSION,
     describe_service, is_build_key, is_plain_runtime_key, is_ready,
     public_config, read_secret, require, run, traffic,
 )
 
 
-CANDIDATE_RETIRED_KEYS = (BLOCKED_KEYS | PRODUCTION_RETIRED_RUNTIME_KEYS | LEGACY_QUEUE_SECRETS | LEGACY_BROWSER_SECRETS
+CANDIDATE_RETIRED_KEYS = (BLOCKED_KEYS | PRODUCTION_RETIRED_RUNTIME_KEYS | LEGACY_BROWSER_SECRETS
                           | (BROWSER_IDENTITY_KEYS - authoring_browser_settings("production").keys()))
 SECRET_ENV_PREFIX = "CLOUD_RUN_RUNTIME_SECRET_"
 WORKER_VECTORIZE_KEYS = {"BACKGROUND_VECTORIZE_WORKER_URL", "BACKGROUND_VECTORIZE_SHARED_SECRET"}
@@ -146,7 +146,7 @@ def main():
     except (ValueError, KeyError) as error:
         raise ValueError("PRODUCTION_RUNTIME_DATABASE_REF_UNVERIFIED") from error
     existing_refs["DATABASE_URL"] = database_ref
-    queue_provider = current.get("QUEUE_PROVIDER", {}).get("value", "inngest")
+    queue_provider = current.get("QUEUE_PROVIDER", {}).get("value", "cloud-tasks")
     values, public = settings(secrets, variables, database, queue_provider)
     print(f"Current production revision: {revision} (100%)")
     print(f"Current production queue provider: {queue_provider}")

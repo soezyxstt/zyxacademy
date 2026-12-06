@@ -116,7 +116,7 @@ The configured 1 MB tool result/input bound, list pagination, 512 KiB media uplo
 
 `admin.operation_receipt` proves a database commit recorded under the original operation and request key. It does not prove Google, FCM, storage or generation completed. A `queued` result only confirms enqueue. After a timeout or unknown provider outcome, read the original receipt and job; do not create a new key to repeat a possible side effect.
 
-The existing external outbox binds the actor, live session, environment, OAuth client/resource and required scopes. It rechecks authority before provider work. Browser Ops needs a deliberate session-based equivalent if it is to support those same effects. Reusing internal credentials or deleting the OAuth check is not a parity fix. The queue adapter and deployment configuration determine the runner; historical Inngest names in documentation do not establish the active provider.
+The existing external outbox binds the actor, live session, environment, OAuth client/resource and required scopes. It rechecks authority before provider work. Browser Ops needs a deliberate session-based equivalent if it is to support those same effects. Reusing internal credentials or deleting the OAuth check is not a parity fix. The queue adapter and deployment configuration determine the runner; historical provider names in documentation do not establish the active provider.
 
 ## Recommended implementation order
 

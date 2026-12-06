@@ -5,7 +5,6 @@ import { readFile, writeFile } from "node:fs/promises";
 import { workerTarget, assertWorkerEnvironment } from "./worker-targets.mjs";
 import { assertCanonicalDimensions, CANONICAL_VECTOR_PROFILE, parseVersionedVectorId, type CanonicalVectorRecord } from "../../lib/vectorize/contracts";
 import type { AdminKnowledgeChunk } from "../../lib/admin-ops-ai/admin-knowledge-contracts";
-import { readRemainingRun } from "./smoke-remaining-workers";
 
 export function adminKnowledgeSmokeArguments(args: string[]) {
   const target = workerTarget(args[0]);
@@ -46,36 +45,22 @@ async function main() {
   const { target, dryRunOnly } = adminKnowledgeSmokeArguments(process.argv.slice(2));
   const config = JSON.parse(await readFile(`${target.output}/.env.production.json`, "utf8"));
   assertWorkerEnvironment(target, config);
-  assert.equal(config.INNGEST_SERVE_ORIGIN, target.origin);
+  assert.equal(config.WORKER_ORIGIN, target.origin);
   assert.equal(config.VECTORIZE_WORKER_URL, "https://zyx-vector-api-background.16922204.workers.dev");
-  assert.ok(config.INNGEST_SIGNING_KEY && config.INNGEST_EVENT_KEY && config.VECTORIZE_SHARED_SECRET, "ADMIN_KNOWLEDGE_CREDENTIALS_REQUIRED");
+  assert.ok(config.VECTORIZE_SHARED_SECRET, "ADMIN_KNOWLEDGE_CREDENTIALS_REQUIRED");
   Object.assign(process.env, config);
-  const [{ pool }, sourceLoader, chunker, catalog, sync, vectorClient] = await Promise.all([
+  const [{ pool }, sourceLoader, chunker, catalog, sync, vectorClient, { queueClient }] = await Promise.all([
     import("../../lib/db"), import("../../lib/admin-ops-ai/admin-knowledge-sources"),
     import("../../lib/admin-ops-ai/admin-knowledge-chunker"), import("../../lib/admin-ops-ai/admin-knowledge-store"),
-    import("../../lib/admin-ops-ai/admin-knowledge-sync"), import("../../lib/vectorize-client"),
+    import("../../lib/admin-ops-ai/admin-knowledge-sync"), import("../../lib/vectorize-client"), import("../../jobs/client"),
   ]);
   const functionId = "admin-ops-knowledge-sync-worker";
   const fixtureId = `neon-admin-knowledge-${randomUUID()}`;
   const report: Record<string, unknown> = { fixtureId, dryRunOnly, accepted: false, stage: "preflight", functionId };
   const save = () => writeFile(`${target.output}/admin-knowledge-smoke.json`, JSON.stringify(report, null, 2));
   const pause = () => new Promise(resolve => setTimeout(resolve, 3000));
-  async function api(path: string, init: RequestInit = {}, allowMissing = false) {
-    const response = await fetch(`https://api.inngest.com/v2${path}`, { ...init,
-      headers: { Authorization: `Bearer ${config.INNGEST_SIGNING_KEY}`, "X-Inngest-Env": config.INNGEST_ENV, "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (allowMissing && response.status === 404) return undefined;
-    assert.ok(response.ok, `ADMIN_KNOWLEDGE_INNGEST_HTTP_${response.status}`);
-    return response.json();
-  }
   try {
     assert.equal((await pool.query("SELECT current_database() AS name")).rows[0].name, "neondb");
-    const environments = await api("/envs?limit=250");
-    assert.equal(environments.data?.length, 1, "ADMIN_KNOWLEDGE_INNGEST_ENVIRONMENT_COUNT");
-    assert.equal(environments.data[0].id, target.inngestEnvironment, "ADMIN_KNOWLEDGE_INNGEST_ENVIRONMENT_MISMATCH");
-    const eventKeys = await api("/keys/events?limit=100");
-    assert.ok(eventKeys.data?.some((key: { key: string }) => key.key === config.INNGEST_EVENT_KEY), "ADMIN_KNOWLEDGE_EVENT_KEY_MISMATCH");
     const health = await fetch(`${target.origin}/health`, { cache: "no-store", signal: AbortSignal.timeout(30_000) });
     assert.equal(health.status, 200, "ADMIN_KNOWLEDGE_HEALTH_FAILED");
     const worker = await health.json();
@@ -106,39 +91,32 @@ async function main() {
     if (dryRunOnly) return;
 
     // Only the normal curated sync worker performs catalog/vector writes or archives obsolete sources.
-    const invocation = await api(`/apps/zyx-academy/functions/${functionId}/invoke`, {
-      method: "POST", body: JSON.stringify({ data: {}, idempotencyKey: fixtureId }),
-    });
-    assert.equal(typeof invocation.data?.runId, "string", "ADMIN_KNOWLEDGE_RUN_MISSING");
-    const runId = invocation.data.runId as string;
-    report.runId = runId;
+    const sent = await queueClient.send({ id: fixtureId, name: "admin/knowledge.sync", data: {} });
+    assert.equal(sent.ids.length, 1, "ADMIN_KNOWLEDGE_EVENT_MISSING");
+    const eventId = sent.ids[0];
+    report.eventId = eventId;
     report.stage = "worker-running";
     await save();
+    let activeSources: Awaited<ReturnType<typeof catalog.listAllKnowledgeSources>> = [];
+    let activeChunks: Awaited<ReturnType<typeof catalog.listChunksForSource>> = [];
     let completed = false;
     for (let attempt = 0; attempt < 300; attempt++) {
-      const execution = await readRemainingRun(path => api(path, {}, true), functionId, runId);
-      if (!execution) { await pause(); continue; }
-      assert.equal(execution?.function?.id, functionId, "ADMIN_KNOWLEDGE_RUN_FUNCTION_MISMATCH");
-      const status = String(execution.status).toUpperCase();
-      if (["COMPLETED", "FAILED", "CANCELLED", "SKIPPED"].includes(status)) {
-        report.status = status;
-        await save();
-        assert.equal(status, "COMPLETED", "ADMIN_KNOWLEDGE_RUN_NOT_COMPLETED");
-        const output = typeof execution.output === "string" ? JSON.parse(execution.output) : execution.output;
-        assert.equal(output?.success, true, "ADMIN_KNOWLEDGE_WORKER_NOT_SUCCESSFUL");
-        assert.equal(output.sourcesTotal, manifests.length, "ADMIN_KNOWLEDGE_WORKER_SOURCE_COUNT_MISMATCH");
-        assert.equal(output.chunksTotal, expectedChunks.length, "ADMIN_KNOWLEDGE_WORKER_CHUNK_COUNT_MISMATCH");
+      activeSources = (await catalog.listAllKnowledgeSources()).filter(source => source.status === "active");
+      activeChunks = (await Promise.all(activeSources.map(source => catalog.listChunksForSource(source.id)))).flat().filter(chunk => chunk.status === "active");
+      if (activeSources.length === manifests.length && activeChunks.length === expectedChunks.length
+        && manifests.every(manifest => activeSources.some(source => source.id === manifest.sourceId))
+        && expectedChunks.every(chunk => activeChunks.some(active => active.id === chunk.id))) {
         completed = true;
         break;
       }
       await pause();
     }
     assert.ok(completed, "ADMIN_KNOWLEDGE_RUN_PENDING");
+    report.status = "COMPLETED";
+    await save();
     report.stage = "verify-catalog-and-vectors";
     await save();
-    const activeSources = (await catalog.listAllKnowledgeSources()).filter(source => source.status === "active");
     assert.deepEqual(activeSources.map(source => source.id).sort(), manifests.map(manifest => manifest.sourceId).sort(), "ADMIN_KNOWLEDGE_CATALOG_SOURCE_SET_MISMATCH");
-    const activeChunks = (await Promise.all(activeSources.map(source => catalog.listChunksForSource(source.id)))).flat().filter(chunk => chunk.status === "active");
     assert.deepEqual(activeChunks.map(chunk => chunk.id).sort(), expectedChunks.map(chunk => chunk.id).sort(), "ADMIN_KNOWLEDGE_CATALOG_CHUNK_SET_MISMATCH");
     for (const manifest of manifests) {
       const source = activeSources.find(source => source.id === manifest.sourceId)!;
@@ -177,7 +155,7 @@ async function main() {
     report.verifiedVectors = expectedIds.size;
     report.verifiedObsoleteVectorDeletions = obsoleteIds.length;
     await save();
-    console.log(JSON.stringify({ fixtureId, runId, accepted: true, sources: activeSources.length, chunks: activeChunks.length, vectors: expectedIds.size }));
+    console.log(JSON.stringify({ fixtureId, eventId, accepted: true, sources: activeSources.length, chunks: activeChunks.length, vectors: expectedIds.size }));
   } finally { await pool.end(); }
 }
 

@@ -3,7 +3,7 @@ import { diktats, masterTeachingDocuments, knowledgeObjects } from "@/db/schema"
 import { generateDiktatStructure } from "./diktat-generator";
 import { eq, and, inArray } from "drizzle-orm";
 import { randomUUID } from "crypto";
-import { inngest } from "@/jobs/client";
+import { queueClient } from "@/jobs/client";
 
 /**
  * Extracts the unique file key from an UploadThing CDN URL.
@@ -132,7 +132,7 @@ export async function publishDiktat(
 
     console.log(`[Tutor Action] Publishing Diktat ${diktatId} (enqueued for background compilation).`);
 
-    await inngest.send({
+    await queueClient.send({
       name: "diktat/pdf.generate.requested",
       data: { diktatId },
     });

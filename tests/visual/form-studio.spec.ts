@@ -33,7 +33,7 @@ async function capture(page: Page, info: TestInfo, name: string) {
     nodes: [...document.querySelectorAll("body *")].filter((el) => el.getBoundingClientRect().right > document.documentElement.clientWidth + 1 && getComputedStyle(el).position !== "fixed").slice(0, 10).map((el) => `${el.tagName}.${el.className}`),
   }));
   expect(overflow.scroll, JSON.stringify(overflow)).toBeLessThanOrEqual(overflow.width);
-  await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: name !== "admin-mode-menu", animations: "disabled" });
+
 }
 
 const runtimeErrors = new WeakMap<Page, string[]>();

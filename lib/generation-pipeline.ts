@@ -13,7 +13,7 @@ import { db } from '@/db';
 import { aiGenerationJobs, knowledgeObjects } from '@/db/schema';
 import { eq, and } from 'drizzle-orm';
 import { generateQuestionsForKOBatch } from '@/lib/question-generator';
-import { inngest } from '@/jobs/client';
+import { queueClient } from '@/jobs/client';
 
 export interface GenerationJobParams {
  courseId: string;
@@ -62,10 +62,10 @@ export async function updateJobProgress(jobId: string, step: string): Promise<vo
 }
 
 /**
- * Creates a job row and dispatches the pipeline to Inngest. Returns the job ID.
+ * Creates a job row and dispatches the pipeline to the queue. Returns the job ID.
  *
- * The actual work runs in the `ai.generation.job.start` Inngest worker
- * (see lib/inngest-functions.ts). This is required on Vercel: a fire-and-forget
+ * The actual work runs in the `ai.generation.job.start` queue worker.
+ * This is required on Vercel: a fire-and-forget
  * promise is killed the moment the HTTP response is sent, leaving jobs stuck.
  */
 export async function startGenerationJob(params: GenerationJobParams): Promise<string> {
@@ -87,7 +87,7 @@ export async function startGenerationJob(params: GenerationJobParams): Promise<s
  tokenUsage: 0,
  });
 
- await inngest.send({
+ await queueClient.send({
  name: 'ai.generation.job.start',
  data: { jobId, params },
  });
@@ -96,7 +96,7 @@ export async function startGenerationJob(params: GenerationJobParams): Promise<s
 }
 
 /**
- * Executes the KO question-generation pipeline under Inngest step control.
+ * Executes the KO question-generation pipeline under queue step control.
  * Each KO batch is its own durable step so long jobs survive across
  * serverless invocations and are retried independently.
  */

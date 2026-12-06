@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
+import * as boundedMultipart from "@/lib/bounded-multipart";
 import * as fileTypes from "@/lib/forms/file-types";
 import * as presentation from "@/lib/forms/presentation";
 import * as responsePolicy from "@/lib/forms/response-policy";
@@ -18,7 +19,7 @@ type Form = {
   id: string;
   slug: string;
   title: string;
-  questions: Array<{ type: string; maxFileSizeMb?: number; allowedFileTypes?: fileTypes.FormFileMime[] }>;
+  questions: Array<{ type: string; title?: string; maxFileSizeMb?: number; allowedFileTypes?: fileTypes.FormFileMime[] }>;
   settings: FormSettings;
   deletedAt: Date | null;
 };
@@ -33,7 +34,7 @@ function fixture() {
     questions: [{ type: "TEXT" }, { type: "FILE_UPLOAD", maxFileSizeMb: 0.001 }],
   };
   const current = { user: null as typeof verifiedUser | null, isAdmin: false };
-  const submissions: Array<{ responderEmail: string | null; responderUserId: string | null }> = [];
+  const submissions: Array<{ responderEmail: string | null; responderUserId: string | null; answers?: unknown }> = [];
   const uploads: Array<{ key: string; mime: string }> = [];
   const customForms = {
     id: "id", slug: "slug", title: "title", questions: "questions", settings: "settings", deletedAt: "deletedAt",
@@ -55,6 +56,7 @@ function fixture() {
       } }) }),
     } },
     "@/db/schema": { customForms, customFormResponses: {} },
+    "@/lib/bounded-multipart": boundedMultipart,
     "@/lib/auth": { auth: { api: { getSession: async () => current.user ? { user: current.user } : null } } },
     "@/lib/auth/authorization": { hasPeran: async (_id: string, role: string) => role === "admin" && current.isAdmin },
     "@/lib/forms/short-entry": { findShortFormEntry: async () => null, findFullFormEntry: async () => form },
@@ -76,7 +78,7 @@ function fixture() {
     } };
     const source = readFileSync(path, "utf8");
     runInNewContext(transformSync(source, { loader: "ts", format: "cjs" }).code, {
-      module, exports: module.exports, require: (name: string) => modules[name] ?? require(name), File, crypto, console, URL,
+      module, exports: module.exports, require: (name: string) => modules[name] ?? require(name), File, crypto, console, URL, process, Buffer, TextDecoder,
     });
     return module.exports.POST;
   }
@@ -116,6 +118,50 @@ test("submission stores only the address permitted by the form's email mode", as
   form.settings.requireLogin = true;
   expect((await submit("input@example.test")).status).toBe(401);
   expect(submissions).toHaveLength(4);
+});
+
+test("submission rejects oversize bodies with 413 and stores nothing", async () => {
+  const { form, route, submissions } = fixture();
+  const post = route("app/api/forms/[idOrSlug]/route.ts");
+  const response = await post(new Request(`${origin}/api/forms/f1`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ answers: { "0": "x".repeat(1024 * 1024) } }),
+  }), { params: Promise.resolve({ idOrSlug: form.id }) });
+  expect(response.status).toBe(413);
+  expect(((await response.json()) as { error?: string }).error).toContain("Ukuran data melebihi batas");
+  expect(submissions).toHaveLength(0);
+});
+
+test("submission accepts index, legacy title, and protected file answers", async () => {
+  const { form, route, submissions } = fixture();
+  form.questions[0].title = "Name";
+  form.questions[1].title = "Receipt";
+  const post = route("app/api/forms/[idOrSlug]/route.ts");
+  const submit = (answers: unknown) => post(new Request(`${origin}/api/forms/f1`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ answers }),
+  }), { params: Promise.resolve({ idOrSlug: form.id }) });
+  const fileUrl = `/api/storage/file/forms/${formResponseAttachmentFolder(form.id)}/question-2/receipt.pdf`;
+  expect((await submit({ "0": "Bob", "1": fileUrl })).status).toBe(200);
+  expect(submissions.at(-1)?.answers).toEqual({ "0": "Bob", "1": fileUrl });
+  expect((await submit({ Name: "Ana" })).status).toBe(200);
+  expect(submissions.at(-1)?.answers).toEqual({ Name: "Ana" });
+});
+
+test("submission rejects unknown keys, wrong kinds, and unprotected file answers", async () => {
+  const { form, route, submissions } = fixture();
+  const post = route("app/api/forms/[idOrSlug]/route.ts");
+  const submit = (answers: unknown) => post(new Request(`${origin}/api/forms/f1`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ answers }),
+  }), { params: Promise.resolve({ idOrSlug: form.id }) });
+  for (const answers of [{ "9": "x" }, { bogus: "x" }, { "0": 123 }, { "1": "https://evil.test/file" }]) {
+    expect((await submit(answers)).status).toBe(400);
+  }
+  expect(submissions).toHaveLength(0);
 });
 
 test("public upload requires an open form and validates the stored question and its size limit", async () => {
@@ -172,6 +218,32 @@ test("public upload requires an open form and validates the stored question and 
   expect(uploads[1].mime).toBe("application/pdf");
   expect(uploads[1].key).toMatch(new RegExp(`^forms/${formResponseAttachmentFolder(form.id)}/question-2/`));
   expect((await response.json()).url).toBe(`/api/storage/file/${uploads[1].key}`);
+});
+
+test("public upload rejects an oversize or invalid multipart body before storage", async () => {
+  const { route, uploads } = fixture();
+  const post = route("app/api/forms/upload/route.ts");
+  const oversizeBound = presentation.PUBLIC_FORM_MAX_FILE_SIZE_MB * 1024 * 1024 + 64 * 1024;
+  const forged = new Request(`${origin}/api/forms/upload`, {
+    method: "POST",
+    headers: {
+      "content-length": String(oversizeBound + 1),
+      "content-type": "multipart/form-data; boundary=x",
+    },
+    body: Buffer.alloc(1024),
+  });
+  const oversize = await post(forged);
+  expect(oversize.status).toBe(400);
+  expect((await oversize.json()).error).toBe(`Maksimal ${presentation.PUBLIC_FORM_MAX_FILE_SIZE_MB} MB per berkas.`);
+
+  const invalid = await post(new Request(`${origin}/api/forms/upload`, {
+    method: "POST",
+    headers: { "content-type": "text/plain" },
+    body: "not multipart",
+  }));
+  expect(invalid.status).toBe(400);
+  expect((await invalid.json()).error).toBe("Pilih berkas yang akan diunggah.");
+  expect(uploads).toHaveLength(0);
 });
 
 test("a draft question image requires canonical admin access and a supported raster image", async () => {

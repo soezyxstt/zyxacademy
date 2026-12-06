@@ -5,8 +5,9 @@ import { getAppLocale } from "@/lib/i18n/server";
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 import { db } from '@/db';
+import { readBoundedJson } from '@/lib/bounded-json';
+import { QUIZ_SUBMIT_MAX_BYTES, quizSubmitSchema, validateQuizSubmitAnswers } from '@/lib/quiz/submit-answers';
 import { lockCanonicalQuestions, lockQuestionExposureUser, lockQuestionExposures, recordAttemptDisclosures } from '@/lib/gamification/question-exposure';
 import { lockQuestionBankRows } from '@/lib/question-row-locks';
 import { studentQuizAttempts, aiQuestionBank, quizTemplates, knowledgeObjects, attemptFeedback, soal, soalIde, ide } from '@/db/schema';
@@ -14,7 +15,7 @@ import { auth } from '@/lib/auth';
 import { headers } from 'next/headers';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { recordLearningEvents } from '@/lib/learning-events';
-import { inngest } from '@/jobs/client';
+import { queueClient } from '@/jobs/client';
 import { markRecommendationDone, buildPlanForConcepts } from '@/lib/recommendation-service';
 import { recordQuestionOptionStats } from '@/lib/option-stats';
 import { normalizeLocale } from "@/lib/i18n/locale";
@@ -39,6 +40,7 @@ import {
   type CanonicalQuestionForLegacyEvidence,
   type LegacyQuizQuestionSnapshot,
 } from '@/lib/asesmen/live-idea-evidence';
+import { insertQuizSubmissionOutboxRows, markQuizSubmissionOutboxDispatched, quizSubmissionDispatchId, recordQuizSubmissionOutboxDispatchError } from "@/lib/quiz/submission-outbox";
 import { requestIdeaMasteryRecompute } from '@/lib/pemahaman/evidence';
 import { writeLegacyIdeaEvidence } from '@/lib/asesmen/write-legacy-idea-evidence';
 import {
@@ -166,27 +168,6 @@ export async function GET(req: NextRequest, { params }: Context) {
   return NextResponse.json(payload);
 }
 
-const AnswerValueSchema = z.union([
-  z.number(),
-  z.string(),
-  z.array(z.number()),
-  z.array(z.string()),
-  z.object({
-    text: z.string().optional().default(""),
-    fileName: z.string().nullable().optional(),
-    fileSize: z.string().optional(),
-    fileKey: z.string().nullable().optional(),
-  }),
-]);
-
-const SubmitSchema = z.object({
-  answers: z.record(
-    z.string(),
-    AnswerValueSchema
-  ),
-  durationSeconds: z.number().int().min(0).optional(),
-});
-
 export async function POST(req: NextRequest, { params }: Context) {
  const session = await auth.api.getSession({ headers: await headers() });
  if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -217,13 +198,26 @@ export async function POST(req: NextRequest, { params }: Context) {
   const access = templateMeta && await resolveCourseAccess({ courseId: templateMeta.courseId, userId: session.user.id });
   if (!templateMeta || !access || !canAccessStudentQuizTemplate(access, templateMeta) || !await canAccessQuizSnapshot(access, attempt.questionsSnapshot)) return NextResponse.json({ error: "Akses kuis tidak tersedia." }, { status: 403 });
 
- const body = await req.json();
- const parsed = SubmitSchema.safeParse(body);
+ const bounded = await readBoundedJson(req, QUIZ_SUBMIT_MAX_BYTES);
+ if (bounded.status !== "parsed") {
+ return bounded.status === "size"
+  ? NextResponse.json({ error: "Ukuran data melebihi batas." }, { status: 413 })
+  : NextResponse.json({ error: "Data asesmen tidak valid." }, { status: 400 });
+ }
+ const parsed = quizSubmitSchema.safeParse(bounded.value);
  if (!parsed.success) {
  return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
  }
 
   const { answers } = parsed.data;
+  const snapshot = attempt.questionsSnapshot as LegacyQuizQuestionSnapshot[];
+  const invalidQuestionId = validateQuizSubmitAnswers(answers, snapshot);
+  if (invalidQuestionId) {
+    return NextResponse.json(
+      { error: `Kunci jawaban tidak valid untuk soal ${invalidQuestionId}.` },
+      { status: 400 },
+    );
+  }
 
   // Validate that any attached fileKey belongs to this quiz template and was registered by this attempt
   const expectedAttachmentPrefix = quizAttachmentPrefix(attempt.templateId);
@@ -243,9 +237,6 @@ export async function POST(req: NextRequest, { params }: Context) {
       }
     }
   }
-
-  const snapshot = attempt.questionsSnapshot as LegacyQuizQuestionSnapshot[];
-
 
   // Auto-grade
   let correct = 0;
@@ -401,6 +392,12 @@ export async function POST(req: NextRequest, { params }: Context) {
 
     const evidenceIdeas = await writeLegacyIdeaEvidence(tx, { assessmentId: attempt.templateId, attemptId: id, snapshot, answers, mappings: validMappings, canonicalRows: lockedCanonical, now });
     evidenceIdeas.forEach(ideaId => canonicalEvidenceIdeaIds.add(ideaId));
+    await insertQuizSubmissionOutboxRows(tx, {
+      attemptId: id,
+      studentId: attempt.studentId,
+      courseId,
+      masteryCourseId: template?.courseId ?? null,
+    });
     return true;
   });
   if (submitted === 'limit_reached') return NextResponse.json({ error: 'Max attempts reached' }, { status: 409 });
@@ -431,13 +428,19 @@ export async function POST(req: NextRequest, { params }: Context) {
       };
     });
 
-  const recomputePromise = inngest
+  const masteryDispatchId = quizSubmissionDispatchId("mastery/recompute.requested", id);
+  const recomputePromise = queueClient
     .send({
       name: "mastery/recompute.requested",
+      id: masteryDispatchId,
       data: { studentId: attempt.studentId, courseId: template.courseId },
     })
-    .catch((err) => {
+    .then(async () => {
+      await markQuizSubmissionOutboxDispatched(masteryDispatchId).catch(() => undefined);
+    })
+    .catch(async (err) => {
       console.error("Failed to trigger mastery recompute:", err);
+      await recordQuizSubmissionOutboxDispatchError(masteryDispatchId, err).catch(() => undefined);
     });
 
   await Promise.all([
@@ -467,28 +470,40 @@ export async function POST(req: NextRequest, { params }: Context) {
 
   // Fire mistake feedback generation background event (skip for PKA course)
   if (template.courseId !== PKA_COURSE_ID) {
-    await inngest
+    const feedbackDispatchId = quizSubmissionDispatchId("quiz/feedback.requested", id);
+    await queueClient
       .send({
         name: "quiz/feedback.requested",
+        id: feedbackDispatchId,
         data: { attemptId: id },
       })
-      .catch((err) => {
+      .then(async () => {
+        await markQuizSubmissionOutboxDispatched(feedbackDispatchId).catch(() => undefined);
+      })
+      .catch(async (err) => {
         console.error("Failed to trigger mistake feedback:", err);
+        await recordQuizSubmissionOutboxDispatchError(feedbackDispatchId, err).catch(() => undefined);
       });
   }
 
   // Fire student quiz analytics & learning diagnosis background worker (all courses, including PKA)
-  await inngest
+  const analyticsDispatchId = quizSubmissionDispatchId("quiz/analytics.requested", id);
+  await queueClient
     .send({
       name: "quiz/analytics.requested",
+      id: analyticsDispatchId,
       data: {
         attemptId: id,
         studentId: attempt.studentId,
         courseId,
       },
     })
-    .catch((err) => {
+    .then(async () => {
+      await markQuizSubmissionOutboxDispatched(analyticsDispatchId).catch(() => undefined);
+    })
+    .catch(async (err) => {
       console.error("Failed to trigger student quiz analytics:", err);
+      await recordQuizSubmissionOutboxDispatchError(analyticsDispatchId, err).catch(() => undefined);
     });
 
   // Auto-complete today's quiz recommendation when student passes

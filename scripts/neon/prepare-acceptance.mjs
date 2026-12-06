@@ -17,7 +17,7 @@ assert.match(proof.checksum, /^[a-f0-9]{64}$/);
 await mkdir(target.output, { recursive: true });
 await writeFile(`${target.output}/.env.${target.name}.json`, JSON.stringify({
   ...runtime.environment,
-  INNGEST_SERVE_ORIGIN: target.origin,
+  WORKER_ORIGIN: target.origin,
   ZYX_COMPUTE_REVISION: proof.checksum,
 }), { mode: 0o600 });
 console.log("Verified acceptance configuration prepared; credential values omitted.");

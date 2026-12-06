@@ -52,7 +52,7 @@ for (const state of ["released","essay","held"]) {
       }
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    await page.screenshot({path:info.outputPath("zyra-review-"+state+".png"),animations:"disabled"});
+
   });
 }
 

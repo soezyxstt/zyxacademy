@@ -46,7 +46,7 @@ const nextConfig: NextConfig = {
   env: { NEXT_PUBLIC_V4_WEB_RUNTIME: existsSync(webRuntimePath) ? readFileSync(webRuntimePath, "utf8") : "" },
   serverExternalPackages: ["pyodide", "@napi-rs/canvas", "pdfjs-dist", "pdf-parse", "pg", "drizzle-orm", "katex"],
   experimental: {
-    optimizePackageImports: ["lucide-react", "date-fns", "recharts", "motion", "radix-ui", "react-icons"],
+    optimizePackageImports: ["lucide-react", "date-fns", "recharts", "motion", "radix-ui"],
   },
   outputFileTracingIncludes: {
     "/coding/runtime-frame": ["./lib/coding/frame.html"],

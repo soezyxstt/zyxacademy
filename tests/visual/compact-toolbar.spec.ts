@@ -25,7 +25,7 @@ test("toolbar search expands in place, clears, and restores keyboard focus", asy
     );
     const [navigation, action] = await Promise.all([back.boundingBox(), add.boundingBox()]);
     expect(Math.abs(navigation!.y - action!.y)).toBeLessThan(4);
-    await page.screenshot({ path: info.outputPath(`${state}.png`), animations: "disabled" });
+
   };
 
   await expect(input).toBeHidden();

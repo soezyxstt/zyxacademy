@@ -8,7 +8,7 @@ let failSend = false;
 
 mock.module("@/db", () => ({ db: testDb }));
 mock.module("@/jobs/client", () => ({
-  inngest: {
+  queueClient: {
     send: async (event: { name: string; data: Record<string, unknown> }) => {
       if (failSend) throw new Error("queue unavailable");
       sentEvents.push(event);

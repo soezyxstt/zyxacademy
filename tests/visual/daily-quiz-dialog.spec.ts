@@ -17,8 +17,7 @@ test("daily quiz exposes selection and feedback in a keyboard-accessible dialog"
 
   async function capture(name: string) {
     const path = info.outputPath(`screenshots/${name}.png`);
-    await page.screenshot({ path, animations: "disabled" });
-    await info.attach(name, { path, contentType: "image/png" });
+
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   }
 
@@ -49,8 +48,7 @@ test("daily quiz explains an incorrect answer in dark mode", async ({ page }, in
   await dialog.getByRole("button", { name: /kirim/i }).click();
   await expect(dialog.getByText("4", { exact: true })).toBeVisible();
   const path = info.outputPath("screenshots/incorrect-dark.png");
-  await page.screenshot({ path, animations: "disabled" });
-  await info.attach("incorrect-dark", { path, contentType: "image/png" });
+
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await expect(page).toHaveURL(/[?&]dialog=/);
   await page.mouse.click(8, 100);

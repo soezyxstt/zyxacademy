@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { getCourse, getCourseChapterOutline, getStudentCourseAccess, normalizeChapterIds } from "@/lib/course-utils";
 import { getMaterialArticleSummaries } from "@/app/(student)/courses/[id]/material/canonical-summaries";
 import { env } from "@/lib/env";
+import { isFeatureFlagActive } from "@/lib/feature-flags";
 import { getCourseOverviewData } from "@/lib/learning-analytics";
 import { PKA_COURSE_ID } from "@/lib/pka-config";
 import { isPkaEnrolled } from "@/lib/pka-enrollment";
@@ -247,7 +248,7 @@ export async function loadNativeCourseData(studentId: string, query: LearningQue
         count: item.count,
         masteryScore: item.masteryScore,
       })),
-      liveEnabled: env.FEATURE_LIVE === "1",
+      liveEnabled: isFeatureFlagActive(env.FEATURE_LIVE),
     };
   }
 

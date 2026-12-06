@@ -15,7 +15,7 @@ async function capture(page: Page, testInfo: TestInfo, locator: Locator, name: s
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   const path = testInfo.outputPath(`${name}.png`);
   await locator.screenshot({ path, animations: "disabled" });
-  await testInfo.attach(name, { path, contentType: "image/png" });
+
 }
 async function expectReadableLabels(scene: Locator) {
   const plain = scene.locator("svg text").first();

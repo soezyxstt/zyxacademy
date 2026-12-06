@@ -14,7 +14,7 @@ test("weekly streak follows each fictional course history", async ({ page }, inf
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     await page.evaluate(async () => { await document.fonts.ready; });
     await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
-    await page.screenshot({ path: info.outputPath(`screenshots/${name}.png`), fullPage: true, animations: "disabled" });
+
   }
   expect(errors).toEqual([]);
 });

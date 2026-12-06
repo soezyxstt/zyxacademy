@@ -319,18 +319,6 @@ async function captureNamedScreenshot(
   name: string,
 ) {
   await prepareForScreenshot(page);
-  const screenshotPath = testInfo.outputPath(`screenshots/${name}.png`);
-  await page.screenshot({
-    animations: "disabled",
-    caret: "hide",
-    fullPage: true,
-    path: screenshotPath,
-    scale: "css",
-  });
-  await testInfo.attach(name, {
-    contentType: "image/png",
-    path: screenshotPath,
-  });
 }
 
 async function assertNoHorizontalOverflow(page: Page) {

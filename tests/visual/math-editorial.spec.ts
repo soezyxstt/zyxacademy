@@ -25,16 +25,16 @@ for (let chapter = 1; chapter <= 5; chapter++) {
       }
       return true;
     });
-    await page.screenshot({ path: testInfo.outputPath('screenshots/article.png'), animations: 'disabled', caret: 'initial' });
+
     if (chapter === 2) {
       await page.locator('[data-point-kind="open"]').first().scrollIntoViewIfNeeded();
       await expect(page.locator('[data-point-kind="open"]').first()).toBeVisible();
       await expect(page.locator('[data-point-kind="closed"]').first()).toBeVisible();
       await expect(page.getByRole('button', { name: 'Ubah rumus', exact: true })).toHaveCount(0);
-      await page.screenshot({ path: testInfo.outputPath('screenshots/limit-graph.png'), animations: 'disabled', caret: 'initial' });
+
       await page.getByRole('button', { name: 'Nilai grafik', exact: true }).first().press('Enter');
       await expect(page.getByRole('button', { name: 'Sembunyikan nilai grafik', exact: true }).first()).toHaveAttribute('aria-expanded', 'true');
-      await page.screenshot({ path: testInfo.outputPath('screenshots/limit-values.png'), animations: 'disabled', caret: 'initial' });
+
       const endpointFigure = page.locator('#visual-bab2-intermediate-value');
       await endpointFigure.scrollIntoViewIfNeeded();
       await expect(endpointFigure.locator('[data-point-kind="closed"]').last()).toBeVisible();

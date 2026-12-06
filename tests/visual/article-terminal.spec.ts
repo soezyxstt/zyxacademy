@@ -13,20 +13,20 @@ test("article Python example supports delayed interactive input and autocomplete
   await expect(page.locator('[data-part-id="static"] pre code')).toContainText("for angka");
   const editor = example.getByRole("textbox", { name: "Kode Python" });
   await editor.fill('nama=input("Nama: ")\nprint("Halo,",nama)');
-  await page.screenshot({ path: info.outputPath("screenshots/article-idle.png"), fullPage: true });
+
   await example.getByRole("button", { name: "Jalankan", exact: true }).click();
   const input = example.getByRole("textbox", { name: "Input terminal" });
   await expect(example.locator('pre[aria-live="polite"]')).toContainText("Nama:");
   await expect(input).toBeVisible();
-  await page.screenshot({ path: info.outputPath("screenshots/article-input.png"), fullPage: true });
-  await page.waitForTimeout(6500);
+
+  await expect.poll(async () => input.evaluate((element) => document.activeElement === element), { timeout: 10_000 }).toBe(true);
   await input.fill("Ayu"); await input.press("Enter");
   await expect(example.getByText("Halo, Ayu", { exact: false })).toBeVisible();
-  await page.screenshot({ path: info.outputPath("screenshots/article-success.png"), fullPage: true });
+
   await example.scrollIntoViewIfNeeded();
   await editor.fill("pri"); await editor.press("Control+Space");
   await expect(example.getByRole("listbox")).toBeVisible();
-  await page.screenshot({ path: info.outputPath("screenshots/article-autocomplete.png"), fullPage: false });
+
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   expect(errors).toEqual([]);
 });
@@ -40,9 +40,9 @@ test("article terminal stop and error states", async ({ page }, info) => {
   await expect(example.locator('pre[aria-live="polite"]')).toContainText("mulai");
   await example.getByRole("button", { name: "Hentikan" }).click();
   await expect(example.getByText("Eksekusi dihentikan")).toBeVisible();
-  await page.screenshot({ path: info.outputPath("screenshots/article-stopped.png"), fullPage: true });
+
   await editor.fill('raise ValueError("contoh")');
   await example.getByRole("button", { name: "Jalankan", exact: true }).click();
   await expect(example.getByText("Terjadi kesalahan saat menjalankan kode", { exact: false })).toBeVisible();
-  await page.screenshot({ path: info.outputPath("screenshots/article-error.png"), fullPage: true });
+
 });

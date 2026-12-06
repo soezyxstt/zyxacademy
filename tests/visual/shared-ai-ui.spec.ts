@@ -36,7 +36,7 @@ async function open(page: Page, path: string) {
 
 async function capture(page: Page, info: TestInfo, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  await page.screenshot({ path: info.outputPath(`screenshots/${name}.png`), animations: "disabled" });
+
 }
 
 for (const theme of ["light", "dark"] as const) {

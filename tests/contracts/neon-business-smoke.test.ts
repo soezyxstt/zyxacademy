@@ -18,8 +18,8 @@ test("business smoke requires an exact explicit environment before reading crede
 test("production fixture writes require resource, key and deployed revision preflights", () => {
   const source = readFileSync(script, "utf8");
   const firstWrite = source.indexOf("await db.transaction(");
-  for (const guard of ["assertWorkerEnvironment(target, config)", "assert.equal(environments.data[0].id, target.inngestEnvironment)",
-    "Inngest event key target mismatch", "assert.equal(worker.version, config.ZYX_COMPUTE_REVISION)",
+  for (const guard of ["assertWorkerEnvironment(target, config)", "assert.equal(config.WORKER_ORIGIN, target.origin)",
+    "assert.equal(worker.version, config.ZYX_COMPUTE_REVISION)",
     'assert.equal(database.rows[0].name, "neondb")']) {
     expect(source.indexOf(guard)).toBeGreaterThan(-1);
     expect(source.indexOf(guard)).toBeLessThan(firstWrite);

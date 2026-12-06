@@ -1,19 +1,6 @@
 import { expect, test } from "@playwright/test";
-import path from "node:path";
-import fs from "node:fs";
 
 const ROUTE = "/visual-fixtures/video-player";
-
-const ARTIFACT_DIR = "C:/Users/adiha/.gemini/antigravity/brain/ef42427b-bae1-457f-8b0e-4864a4301094";
-
-function saveScreenshot(name: string, buffer: Buffer, testInfo: any) {
-  const artifactPath = path.join(ARTIFACT_DIR, name);
-  const outputPath = testInfo.outputPath(name);
-  fs.mkdirSync(path.dirname(artifactPath), { recursive: true });
-  fs.writeFileSync(artifactPath, buffer);
-  fs.writeFileSync(outputPath, buffer);
-  testInfo.attach(name, { path: artifactPath, contentType: "image/png" });
-}
 
 test.describe("Video Player and Dual-Mode Admin Visuals", () => {
   test("capture player modal, playlist drawer, and dual-mode admin dialogs", async ({ page }, testInfo) => {
@@ -29,9 +16,6 @@ test.describe("Video Player and Dual-Mode Admin Visuals", () => {
     await expect(page.getByText("Bagian A - Soal 1 s.d. 5")).toBeVisible();
     await page.waitForTimeout(1000);
 
-    const shot1 = await page.screenshot();
-    saveScreenshot("video-player-modal.png", shot1, testInfo);
-
     // 2. Open Playlist Drawer
     const drawerTrigger = dialog.getByRole("button", { name: /Daftar Video/i }).first();
     await expect(drawerTrigger).toBeVisible();
@@ -41,9 +25,6 @@ test.describe("Video Player and Dual-Mode Admin Visuals", () => {
     await expect(drawer).toBeVisible();
     await expect(drawer.getByText("Putar otomatis berikutnya")).toBeVisible();
     await page.waitForTimeout(600);
-
-    const shot2 = await page.screenshot();
-    saveScreenshot("video-player-playlist-drawer.png", shot2, testInfo);
 
     await page.evaluate(() => history.back());
     await expect(drawer).toBeHidden();
@@ -67,18 +48,12 @@ test.describe("Video Player and Dual-Mode Admin Visuals", () => {
     await expect(page.getByText("Tambah Video Mata Kuliah")).toBeVisible();
     await page.waitForTimeout(500);
 
-    const shot3 = await page.screenshot();
-    saveScreenshot("admin-dialog-youtube-mode.png", shot3, testInfo);
-
     // 4. Switch to "Unggah Berkas" mode
     const uploadTab = adminDialog.getByRole("tab", { name: /Unggah Berkas/i });
     await expect(uploadTab).toBeVisible();
     await uploadTab.click();
     await expect(page.getByText("Pilih berkas video dari perangkat")).toBeVisible();
     await page.waitForTimeout(500);
-
-    const shot4 = await page.screenshot();
-    saveScreenshot("admin-dialog-upload-mode.png", shot4, testInfo);
 
     // Close admin dialog
     await page.keyboard.press("Escape");
@@ -91,8 +66,6 @@ test.describe("Video Player and Dual-Mode Admin Visuals", () => {
     await expect(page.getByText("courses/ma1101/videos/sample.mp4")).toBeVisible();
     await page.waitForTimeout(500);
 
-    const shot5 = await page.screenshot();
-    saveScreenshot("admin-dialog-r2-editing.png", shot5, testInfo);
   });
 });
 
@@ -109,5 +82,5 @@ test("mobile video search keeps the selected chapter visible", async ({ page }, 
   await expect(chapter).toBeVisible();
   await expect(chapter).toContainText("Sistem Bilangan");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath("screenshots/active-chapter-during-search.png"), animations: "disabled" });
+
 });

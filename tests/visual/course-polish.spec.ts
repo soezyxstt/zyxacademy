@@ -24,8 +24,7 @@ for (const [section, text] of [
         return document.documentElement.scrollWidth <= viewportWidth && document.body.scrollWidth <= viewportWidth;
       })).toBe(true);
       const path = info.outputPath(`${view}.png`);
-      await page.screenshot({ path, fullPage: true, animations: "disabled" });
-      await info.attach(view, { path, contentType: "image/png" });
+
     }
 
     const path = section === "overview" ? fixture : `${fixture}/study`;

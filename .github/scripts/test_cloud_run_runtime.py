@@ -15,7 +15,7 @@ class RuntimeSettingsTest(unittest.TestCase):
     def setUp(self):
         self.service = {"spec": {"template": {"spec": {"containers": [{"env": []}]}}}}
         self.secrets = {key: "dummy-value" for key in ("TURSO_AUTH_TOKEN", "BETTER_AUTH_SECRET",
-                        "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "RESEND_API_KEY", "INNGEST_EVENT_KEY")}
+                        "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "RESEND_API_KEY")}
         self.secrets.update(DATABASE_URL=DATABASE, NEON_STORAGE_BUCKET="staging-bucket",
                             AWS_ENDPOINT_URL_S3=ENDPOINT, AWS_REGION="ap-southeast-1",
                             AWS_ACCESS_KEY_ID="dummy-key", AWS_SECRET_ACCESS_KEY="dummy-secret")
@@ -85,7 +85,7 @@ class RuntimeSettingsTest(unittest.TestCase):
             prepare_runtime(self.service, self.secrets, VARIABLES, "https://www.zyxacademy.com")
 
     def test_neon_and_optional_runtime_values_are_copied(self):
-        keys = ("INNGEST_ENV", "CF_BROWSER_API_TOKEN", "AUTHORING_VERIFICATION_ACCESS_URL")
+        keys = ("QUEUE_ENVIRONMENT", "CF_BROWSER_API_TOKEN", "AUTHORING_VERIFICATION_ACCESS_URL")
         self.secrets.update({key: "dummy-" + key for key in keys})
         plain, _ = prepare_runtime(self.service, self.secrets, VARIABLES, ORIGIN)
         for key in (*keys, "DATABASE_URL", "NEON_STORAGE_BUCKET", "AWS_ENDPOINT_URL_S3",

@@ -18,7 +18,7 @@ for (const [lang, theme] of [["id", "light"], ["en", "dark"]] as const) {
     async function capture(state: string) {
       await page.evaluate(() => document.fonts.ready);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-      await page.screenshot({ path: info.outputPath(`${state}.png`), animations: "disabled" });
+
     }
     for (const state of ["loading", "empty", "early", "strong", "review"]) {
       const url = `http://mastery.test/courses/math/mastery/${state}`;

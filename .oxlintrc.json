@@ -6,7 +6,7 @@
     "react"
   ],
   "categories": {
-    "correctness": "off"
+    "correctness": "warn"
   },
   "env": {
     "builtin": true
@@ -21,10 +21,7 @@
     "artifacts/**",
     ".temp/**",
     "dist/**",
-    "tests/**",
-    "apps/**",
-    "**/*.test.*",
-    "**/*.spec.*"
+    "apps/**"
   ],
   "rules": {
     "no-array-constructor": "error",
@@ -352,6 +349,38 @@
       ],
       "rules": {
         "react/use-memo": "off"
+      }
+    },
+    {
+      "files": [
+        "tests/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
+        "**/*.test.{js,jsx,mjs,ts,tsx,mts,cts}",
+        "**/*.spec.{js,jsx,mjs,ts,tsx,mts,cts}"
+      ],
+      "env": {
+        "jest": true
+      },
+      "globals": {
+        "afterAll": "readonly",
+        "afterEach": "readonly",
+        "beforeAll": "readonly",
+        "beforeEach": "readonly",
+        "describe": "readonly",
+        "expect": "readonly",
+        "it": "readonly",
+        "mock": "readonly",
+        "setSystemTime": "readonly",
+        "spyOn": "readonly",
+        "test": "readonly"
+      },
+      "rules": {
+        "nextjs/no-assign-module-variable": "warn",
+        "nextjs/no-html-link-for-pages": "warn",
+        "react/no-children-prop": "warn",
+        "react/purity": "warn",
+        "react/rules-of-hooks": "warn",
+        "typescript/no-this-alias": "warn",
+        "typescript/no-unsafe-function-type": "warn"
       }
     }
   ]

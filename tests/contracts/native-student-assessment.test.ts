@@ -36,7 +36,7 @@ mock.module("@/db", () => ({ db: dbProxy }));
 mock.module("@/lib/auth", () => ({ auth: { api: { getSession: async () => userId ? { user: { id: userId, role: "student" } } : null } } }));
 mock.module("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }));
 mock.module("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: <Args extends unknown[], Result>(callback: (...args: Args) => Result) => callback }));
-mock.module("@/jobs/client", () => ({ inngest: { send: async () => ({ ids: [] }) } }));
+mock.module("@/jobs/client", () => ({ queueClient: { send: async () => ({ ids: [] }) } }));
 const uploads = new Map<string, string>();
 mock.module("@/lib/storage", () => ({ STORAGE_PROVIDER_MODE: "r2", storage: {
   async upload(file: File, _name: string, type: string, { key }: { key: string }) {
@@ -336,7 +336,7 @@ describe("native Student assessment against PostgreSQL and legacy quiz/tryout ha
     const segments = ["tryout", exam, "attachment"];
     const upload = (name: string, type: string) => {
       const body = new FormData();
-      body.set("file", new File(["synthetic bytes"], name, { type }));
+      body.set("file", new File([type === "image/png" ? new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]) : "synthetic bytes"], name, { type }));
       return POST(new Request(`http://localhost:3000/api/native/student/assessment/${courseId}/${segments.join("/")}?questionId=${question}&requestId=${tryoutKey}`, {
         method: "POST", headers: { "x-student-id": userId! }, body,
       }), { params: Promise.resolve({ courseId, segments }) });

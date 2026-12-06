@@ -6,7 +6,7 @@ import { db } from "@/db";
 import { imporBundle } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { storage } from "@/lib/storage";
-import { inngest } from "@/jobs/client";
+import { queueClient } from "@/jobs/client";
 import { resolveAuthSecret } from "@/lib/auth-secret";
 import { buildProductV4RuntimeBinding } from "@/lib/compute/product-v4-runtime-binding";
 import { persistProductV4PdfEvidence } from "@/lib/compute/product-v4-pdf-evidence-shared";
@@ -43,7 +43,7 @@ function applicationService(execute?: ProductV4VerificationPorts["execute"], pur
     async enqueue(data) {
       if ((data.purpose ?? "logic") !== purpose) throw new Error("PRODUCT_V4_VERIFICATION_PURPOSE_INVALID");
       if (purpose === "pdf" && process.env.AUTHORING_VERIFICATION_BROWSER_PROVIDER === "local_playwright") return;
-      await inngest.send({ id: `product-verification-${data.planHash}-${data.attemptId}`, name: "product.verification.requested", data: { ...data, purpose } });
+      await queueClient.send({ id: `product-verification-${data.planHash}-${data.attemptId}`, name: "product.verification.requested", data: { ...data, purpose } });
     },
     async attach(snapshot, planHash, attemptId, expectedAttemptId) {
       return attachProductV4VerificationSnapshot(db, snapshot, planHash, attemptId, expectedAttemptId, purpose);

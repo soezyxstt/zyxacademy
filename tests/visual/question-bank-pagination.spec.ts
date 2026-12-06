@@ -15,7 +15,7 @@ test("question query draft, filter, clear and history on active tab", async ({ p
   const capture = async (name: string) => {
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await page.waitForTimeout(200);
-    await page.screenshot({ path: testInfo.outputPath(`${name}.png`), fullPage: true, animations: "disabled" });
+
   };
   await capture("default");
   await page.getByRole("button", { name: /Cari isi soal|Search question text, tags/ }).click();
@@ -65,7 +65,7 @@ test("historical reference question pagination, filter popover, detail view, emp
   const capture = async (name: string) => {
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await page.waitForTimeout(200);
-    await page.screenshot({ path: testInfo.outputPath(`${name}.png`), fullPage: true, animations: "disabled" });
+
   };
 
   await capture("historical-default");

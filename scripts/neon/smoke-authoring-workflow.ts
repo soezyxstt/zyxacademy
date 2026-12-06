@@ -18,7 +18,7 @@ import { assertTarget } from "./import-core";
 process.env.NODE_ENV = "production";
 assertTarget(process.env.DATABASE_URL!, process.env.NEON_EXPECTED_HOST!, process.env.NEON_EXPECTED_DATABASE!);
 assert.equal(process.env.NEON_BRANCH_ID, "br-cool-water-az2xxbul");
-assert.equal(process.env.INNGEST_ENV, "neon-migration");
+assert.equal(process.env.QUEUE_ENVIRONMENT, "neon-migration");
 const share = new URL(process.env.NEON_HTTP_SHARE_URL!);
 assert.equal(share.origin, "https://zyx-neon-migration.vercel.app");
 const cleanupOnly = process.argv.includes("--cleanup-only");
@@ -60,7 +60,7 @@ const article = finalized.bundle.products.find(product => product.productType ==
 const diktat = finalized.bundle.products.find(product => product.productType === "diktat")!;
 assert.equal(article.productType, "article");
 const cookies = new Map<string, string>(), tokens = new Map<string, string>();
-let importId: string | undefined, planHash: string | undefined, stage = "seed", verificationSent = false, verificationComplete = false, seeded = false, terminalRunId: string | undefined;
+let importId: string | undefined, planHash: string | undefined, stage = "seed", verificationSent = false, verificationComplete = false, seeded = false;
 const ownedObjects = new Set<string>();
 
 async function request(path: string, init: RequestInit = {}, redirects = 0): Promise<Response> {
@@ -78,9 +78,9 @@ async function json(path: string, method: string, body?: unknown) { return reque
 try {
   if (cleanupOnly) {
     const proof = JSON.parse(readFileSync("artifacts/neon-migration/authoring-workflow.json", "utf8"));
-    assert.equal(proof.status, "passed"); assert.ok(proof.terminalRunId);
-    const response = await fetch(`https://api.inngest.com/v2/runs/${proof.terminalRunId}`, { headers: { Authorization: `Bearer ${process.env.INNGEST_SIGNING_KEY}`, "X-Inngest-Env": "neon-migration" } });
-    assert.equal(response.status, 200); assert.equal((await response.json()).data.status, "COMPLETED");
+    assert.equal(proof.status, "passed");
+    const terminal = await getProductV4Verification({ importId: resume.importId, runId: id, planHash: resume.planHash });
+    assert.equal(terminal.state.status, "complete"); assert.equal(terminal.evaluation.ready, true);
     importId = resume.importId; planHash = resume.planHash; seeded = true; verificationSent = true; verificationComplete = true;
     assert.equal(resume.articleId, article.id); assert.equal(resume.diktatId, diktat.id);
     for (const key of resume.sourceKeys) ownedObjects.add(key);
@@ -141,14 +141,10 @@ try {
   writeFileSync("artifacts/neon-migration/authoring-verification-result.json",JSON.stringify(current));
   assert.equal(current.evaluation.ready,true,"Real worker verification must be ready");
   stage="worker-terminal-state";
-  const apiHeaders={Authorization:`Bearer ${process.env.INNGEST_SIGNING_KEY}`,"X-Inngest-Env":"neon-migration"};
-  const [row]=await db.select({createdAt:s.imporBundle.createdAt}).from(s.imporBundle).where(eq(s.imporBundle.id,importId));
-  const listed=await fetch("https://api.inngest.com/v2/apps/zyx-academy/functions/product-v4-verification/runs?limit=100",{headers:apiHeaders});assert.equal(listed.status,200);
-  const candidates=(await listed.json()).data.filter((run:{queuedAt:string})=>Date.parse(run.queuedAt)>=row.createdAt.getTime());
-  assert.equal(candidates.length,1,"Exactly one verification run must belong to the owned import window");terminalRunId=candidates[0].id;
   for(let attempt=0;attempt<40;attempt++) {
-    const response=await fetch(`https://api.inngest.com/v2/runs/${terminalRunId}`,{headers:apiHeaders});assert.equal(response.status,200);const run=(await response.json()).data;
-    if(["COMPLETED","FAILED","CANCELLED"].includes(run.status)) {verificationComplete=true;assert.equal(run.status,"COMPLETED");break;}
+    current=await getProductV4Verification({importId,runId:id,planHash});
+    if(current.state.status==="complete") {verificationComplete=true;break;}
+    if(current.state.status==="failed"||current.state.status==="stale"||current.state.status==="cancelled") break;
     await new Promise(resolve=>setTimeout(resolve,3000));
   }
   assert.equal(verificationComplete,true,"Retain fixture until worker termination is confirmed");
@@ -160,7 +156,7 @@ try {
   assert.equal((await db.select().from(s.artikel).where(eq(s.artikel.id,article.id)))[0].status,"published");
   assert.equal((await db.select().from(s.diktatMateri).where(eq(s.diktatMateri.id,diktat.id)))[0].status,"published");
   stage="download";const pdf=await request(`/api/admin/bundles/product/${importId}/pdf?download=1`);assert.equal(pdf.status,200);assert.match(pdf.headers.get("content-type")??"",/application\/pdf/);const bytes=Buffer.from(await pdf.arrayBuffer());assert.ok(bytes.subarray(0,5).toString()==="%PDF-");
-  const evidence={status:"passed",invalidUploadRejected:true,staleEditRejectedAndRecovered:true,prematurePublicationBlocked:true,realWorkerVerification:true,verifiedChecks:current.receipt?.results.length,terminalRunId,review:true,published:true,pdfDownload:true,pdfBytes:bytes.length};writeFileSync("artifacts/neon-migration/authoring-workflow.json",JSON.stringify(evidence));console.log(JSON.stringify(evidence));
+  const evidence={status:"passed",invalidUploadRejected:true,staleEditRejectedAndRecovered:true,prematurePublicationBlocked:true,realWorkerVerification:true,verifiedChecks:current.receipt?.results.length,planHash,verificationAttemptId:"attemptId" in current?current.attemptId:null,review:true,published:true,pdfDownload:true,pdfBytes:bytes.length};writeFileSync("artifacts/neon-migration/authoring-workflow.json",JSON.stringify(evidence));console.log(JSON.stringify(evidence));
   }
 } catch(error) { console.error(JSON.stringify({status:"failed",stage,message:error instanceof assert.AssertionError?error.message:error instanceof Error&&/^[A-Z][A-Z_]+$/.test(error.message)?error.message:"AUTHORING_SMOKE_FAILED"}));process.exitCode=1;
 } finally {

@@ -6,14 +6,13 @@ import {
 } from "@/lib/feature-flags";
 
 describe("Feature Flags Registry Contract", () => {
-  test("isFeatureFlagActive evaluates truthy values correctly", () => {
+  test("isFeatureFlagActive enables only exact 1", () => {
     expect(isFeatureFlagActive("1")).toBe(true);
-    expect(isFeatureFlagActive("true")).toBe(true);
-    expect(isFeatureFlagActive("TRUE")).toBe(true);
-    expect(isFeatureFlagActive(" 1 ")).toBe(true);
 
+    expect(isFeatureFlagActive("true")).toBe(false);
+    expect(isFeatureFlagActive("TRUE")).toBe(false);
+    expect(isFeatureFlagActive(" 1 ")).toBe(false);
     expect(isFeatureFlagActive("0")).toBe(false);
-    expect(isFeatureFlagActive("false")).toBe(false);
     expect(isFeatureFlagActive("")).toBe(false);
     expect(isFeatureFlagActive(undefined)).toBe(false);
   });
@@ -49,10 +48,16 @@ describe("Feature Flags Registry Contract", () => {
     try {
       delete process.env.FEATURE_LIVE;
       expect(status()).toBe(false);
+      expect(status()).toBe(isFeatureFlagActive(process.env.FEATURE_LIVE));
       process.env.FEATURE_LIVE = "1";
       expect(status()).toBe(true);
+      expect(status()).toBe(isFeatureFlagActive(process.env.FEATURE_LIVE));
+      process.env.FEATURE_LIVE = "true";
+      expect(status()).toBe(false);
+      expect(status()).toBe(isFeatureFlagActive(process.env.FEATURE_LIVE));
       process.env.FEATURE_LIVE = "0";
       expect(status()).toBe(false);
+      expect(status()).toBe(isFeatureFlagActive(process.env.FEATURE_LIVE));
     } finally {
       if (previous === undefined) delete process.env.FEATURE_LIVE;
       else process.env.FEATURE_LIVE = previous;

@@ -13,7 +13,7 @@ afterAll(() => {
 test("analytics requires configured auth and limits compute credentials to the Tasks cutover", async () => {
   delete process.env.CRON_SECRET;
   process.env.COMPUTE_SERVICE_SECRET = "synthetic-compute";
-  process.env.QUEUE_PROVIDER = "inngest";
+  process.env.QUEUE_PROVIDER = "noop";
   const request = (secret: string) => new Request("https://www.zyxacademy.com/api/cron/analytics", { headers: { Authorization: `Bearer ${secret}` } });
   expect((await GET(request("undefined"))).status).toBe(401);
   expect((await GET(request("synthetic-compute"))).status).toBe(401);

@@ -39,7 +39,7 @@ mock.module("@/lib/storage", () => ({ storage: {
   },
   upload: async (bytes: Uint8Array, _filename: string, _type: string, options: { key: string }) => { objects.set(options.key, new Uint8Array(bytes)); return { key: options.key, url: "local-only", size: bytes.length }; },
 } }));
-mock.module("@/jobs/client", () => ({ inngest: { send: async () => ({ ids: [] }) } }));
+mock.module("@/jobs/client", () => ({ queueClient: { send: async () => ({ ids: [] }) } }));
 mock.module("@/lib/bundle/product-staging", () => ({
   getProductBundleImport: async (id: string) => (await local.select().from(schema.imporBundle).where(eq(schema.imporBundle.id, id)))[0],
   parseStagedProductBundle: async () => ({ ...input.snapshot.bundle, checksum: input.snapshot.checksum }),

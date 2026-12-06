@@ -421,6 +421,20 @@
       "when": 1796452800000,
       "tag": "0059_direct_entity_authoring",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796478425345,
+      "tag": "0060_neat_fenris",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1796480145974,
+      "tag": "0061_solid_wallop",
+      "breakpoints": true
     }
   ]
 }

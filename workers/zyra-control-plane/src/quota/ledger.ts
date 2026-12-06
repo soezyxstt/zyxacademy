@@ -5,10 +5,16 @@ import {
   providerMinuteBucket
 } from "./clock";
 import {
+  isValidProviderDeadlineMs,
+  providerDeadlineUpperBoundMs
+} from "../../../../lib/ai/provider/deadline";
+import {
   CIRCUIT_CONSECUTIVE_FAILURE_THRESHOLD,
   CIRCUIT_COOLDOWN_MS,
   CIRCUIT_ROLLING_FAILURE_RATE,
   CIRCUIT_ROLLING_SAMPLE_SIZE,
+  LEASE_COMMIT_BUFFER_MS,
+  LEASE_PREPARE_ALLOWANCE_MS,
   type CacheStatus,
   type CircuitState,
   type CommitInput,
@@ -137,6 +143,12 @@ function asLeaseState(value: string): LeaseState {
   return value === "dispatched" ? "dispatched" : "reserved";
 }
 
+function leaseDeadlineMs(supplied: number | undefined, registryDeadlineMs: number): number {
+  return isValidProviderDeadlineMs(supplied)
+    ? supplied
+    : providerDeadlineUpperBoundMs(registryDeadlineMs);
+}
+
 function buildLeaseSummary(row: LeaseRow): LeaseSummary {
   return {
     leaseId: row.lease_id,
@@ -210,7 +222,10 @@ export class QuotaLedger {
     }
 
     const leaseId = crypto.randomUUID();
-    const expiresAtMs = nowMs + 30_000;
+    const expiresAtMs = nowMs
+      + LEASE_PREPARE_ALLOWANCE_MS
+      + leaseDeadlineMs(input.deadlineMs, model.deadlineMs)
+      + LEASE_COMMIT_BUFFER_MS;
     this.sql.exec(
       `INSERT INTO zyra_quota_leases (
         lease_id, idempotency_key, user_hash, role, feature, route_class, model_id, project_alias,
@@ -271,7 +286,7 @@ export class QuotaLedger {
     return { status: "reserved", lease: buildLeaseSummary(row) };
   }
 
-  dispatch(leaseId: string): TransitionResult {
+  dispatch(leaseId: string, deadlineMs?: number): TransitionResult {
     const row = this.findLease(leaseId);
     if (!row) return { status: "rejected", code: "LEASE_NOT_FOUND" };
     if (row.state === "dispatched") return { status: "idempotent", lease: buildLeaseSummary(row) };
@@ -279,12 +294,15 @@ export class QuotaLedger {
     if (row.state !== "reserved") return { status: "rejected", code: "INVALID_LEASE_STATE" };
 
     const nowMs = this.now();
+    const registryDeadlineMs = getWorkerModelContract(row.model_id)?.deadlineMs ?? 15_000;
+    const expiresAtMs = nowMs + leaseDeadlineMs(deadlineMs, registryDeadlineMs) + LEASE_COMMIT_BUFFER_MS;
     this.sql.exec(
-      `UPDATE zyra_quota_leases SET state = 'dispatched', dispatched_at_ms = ? WHERE lease_id = ? AND state = 'reserved'`,
+      `UPDATE zyra_quota_leases SET state = 'dispatched', dispatched_at_ms = ?, expires_at_ms = ? WHERE lease_id = ? AND state = 'reserved'`,
       nowMs,
+      expiresAtMs,
       leaseId
     );
-    return { status: "updated", lease: buildLeaseSummary({ ...row, state: "dispatched", dispatched_at_ms: nowMs }) };
+    return { status: "updated", lease: buildLeaseSummary({ ...row, state: "dispatched", dispatched_at_ms: nowMs, expires_at_ms: expiresAtMs }) };
   }
 
   commit(input: CommitInput): TransitionResult {
@@ -351,6 +369,11 @@ export class QuotaLedger {
     };
   }
 
+  // Expiry is now_ms based on expires_at_ms, which reserve sets to
+  // prepare allowance plus deadline plus buffer and dispatch refreshes to
+  // deadline plus buffer. A healthy dispatched call therefore cannot be
+  // due before its provider deadline and commit leg have elapsed. Stuck
+  // leases still expire here after that extended deadline.
   expire(nowMs = this.now()): number {
     const due = this.sql.exec<LeaseRow>(
       `SELECT lease_id, idempotency_key, user_hash, role, feature, route_class, model_id, project_alias,

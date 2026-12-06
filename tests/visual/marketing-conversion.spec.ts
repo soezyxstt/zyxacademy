@@ -35,7 +35,6 @@ async function capture(page: Page, testInfo: TestInfo, target: Locator, name: st
   await stabilize(page, options);
   const path = testInfo.outputPath(`screenshots/${name}.png`);
   await target.screenshot({ path, animations: "disabled", caret: "hide" });
-  await testInfo.attach(name, { path, contentType: "image/png" });
 
   const bounds = await page.evaluate(() => ({
     client: document.documentElement.clientWidth,
@@ -213,10 +212,6 @@ test.describe("Marketing conversion homepage", () => {
       }
 
       await stabilize(page);
-      const screenshotPath = testInfo.outputPath(`screenshots/${testInfo.project.name}-${entry.slug}-full.png`);
-      await page.screenshot({ path: screenshotPath, fullPage: true, animations: "disabled", caret: "hide" });
-      await testInfo.attach(`${entry.slug}-full`, { path: screenshotPath, contentType: "image/png" });
-
       const bounds = await page.evaluate(() => ({
         client: document.documentElement.clientWidth,
         scroll: document.documentElement.scrollWidth,

@@ -22,7 +22,7 @@ Pada rute materi offline, `VerifiedStudentEntry` membuka dokumen tersimpan di pu
 
 ## Menjalankan fixture lokal
 
-Dari root repo dengan Node 24 dan Bun 1.3.14, pasang dependensi dengan `bun install --frozen-lockfile` dan `npm ci --prefix apps/mobile-native`. Di checkout uji, pasang route fixture sementara sebelum bundling.
+Dari root repo dengan Node 24 dan Bun 1.4.5, pasang dependensi dengan `bun install --frozen-lockfile` dan `npm ci --prefix apps/mobile-native`. Di checkout uji, pasang route fixture sementara sebelum bundling.
 
 ```sh
 printf '%s\n' 'export { default } from "../features/student/StudentFixtureRoute";' > apps/mobile-native/app/student-fixture.tsx

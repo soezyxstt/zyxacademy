@@ -16,7 +16,7 @@ import { assertTarget } from "./import-core";
 
 assertTarget(process.env.DATABASE_URL ?? "", process.env.NEON_EXPECTED_HOST ?? "", process.env.NEON_EXPECTED_DATABASE ?? "");
 assert.equal(process.env.NEON_BRANCH_ID, "br-cool-water-az2xxbul");
-assert.equal(process.env.INNGEST_ENV, "neon-migration");
+assert.equal(process.env.QUEUE_ENVIRONMENT, "neon-migration");
 assert.equal(process.env.COMPUTE_SERVICE_URL, "https://zyx-background-neon-migration.soezyxst.deno.net");
 const share = new URL(process.env.NEON_HTTP_SHARE_URL!);
 assert.equal(share.origin, "https://zyx-neon-migration.vercel.app");

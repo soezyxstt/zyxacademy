@@ -15,16 +15,6 @@ async function capture(page: Page, info: TestInfo, name: string) {
   await page.evaluate(async () => { await document.fonts.ready; });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   expect(overflow).toBe(false);
-  const path = info.outputPath(`screenshots/${name}.png`);
-  if (name.startsWith("landing")) {
-    // Capture the document region without scrolling the fixed navbar over it.
-    await page.evaluate(() => window.scrollTo(0, 0));
-    const clip = await page.locator('[aria-labelledby="pricing-preview-heading"]').boundingBox();
-    await page.screenshot({ path, fullPage: true, clip: clip!, animations: "disabled" });
-  } else {
-    await page.screenshot({ path, fullPage: true, animations: "disabled" });
-  }
-  await info.attach(name, { contentType: "image/png", path });
 }
 
 for (const [name, route] of [
@@ -178,12 +168,11 @@ test("plans configurator clears the fixed navbar when sticky", async ({ page }, 
   await expect(courses).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
-  await page.screenshot({ path: info.outputPath("plans-sticky-dark.png") });
 
   await courses.press("Enter");
   await expect(courses).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByText("Courses covered (3/5)")).toBeInViewport();
-  await page.screenshot({ path: info.outputPath("plans-sticky-courses-open.png") });
+
   await page.getByRole("button", { name: "Close", exact: true }).press("Enter");
   await expect(courses).toBeFocused();
   await expect(courses).toHaveAttribute("aria-expanded", "false");

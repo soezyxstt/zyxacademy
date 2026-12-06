@@ -14,11 +14,11 @@ test("public V4 preview presents typeset learning content and an actual PDF", as
   await expect(page.getByTestId("epsilon-delta-board").locator("svg")).toBeVisible();
   await expect(page.locator(".katex-error")).toHaveCount(0);
   await page.evaluate(async () => { await document.fonts.ready; });
-  await page.screenshot({ path: info.outputPath("screenshots/v4-preview.png"), fullPage: true, animations: "disabled" });
+
   const slider = page.getByRole("slider", { name: "Toleransi epsilon", exact: true });
   await slider.focus();
   await slider.press("End");
-  await page.screenshot({ path: info.outputPath("screenshots/v4-preview-changed.png"), fullPage: true, animations: "disabled" });
+
   const pdf = await page.request.get("/v4/diktat.pdf");
   expect(pdf.status()).toBe(200);
   expect((await pdf.body()).subarray(0, 5).toString()).toBe("%PDF-");

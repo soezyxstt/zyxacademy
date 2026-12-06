@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { ExternalLink, Globe } from "lucide-react";
-import { FaInstagram, FaLinkedin } from "react-icons/fa6";
+import { InstagramIcon, LinkedinIcon } from "@/components/brand-icons";
 import { SectionContainer } from "@/components/layout/section-container";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { Reveal } from "@/components/ui/reveal";
@@ -163,12 +163,12 @@ export function AboutClient() {
                         </ExternalProfileLink>
                       ) : null}
                       {founder.socials.linkedin ? (
-                        <ExternalProfileLink href={founder.socials.linkedin} icon={<FaLinkedin className="size-3.5" />}>
+                        <ExternalProfileLink href={founder.socials.linkedin} icon={<LinkedinIcon className="size-3.5" />}>
                           LinkedIn
                         </ExternalProfileLink>
                       ) : null}
                       {founder.socials.instagram ? (
-                        <ExternalProfileLink href={founder.socials.instagram} icon={<FaInstagram className="size-3.5" />}>
+                        <ExternalProfileLink href={founder.socials.instagram} icon={<InstagramIcon className="size-3.5" />}>
                           Instagram
                         </ExternalProfileLink>
                       ) : null}

@@ -23,9 +23,7 @@ async function capture(page: Page, testInfo: TestInfo, name: string) {
     });
     await Promise.all(finiteAnimations.map((animation) => animation.finished.catch(() => undefined)));
   });
-  await page.screenshot({
-    path: testInfo.outputPath(`screenshots/${name}.png`),
-  });
+
 }
 
 test("admin can create a tryout from the empty state", async ({ page }, testInfo) => {

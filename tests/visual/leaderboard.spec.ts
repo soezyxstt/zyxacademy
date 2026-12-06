@@ -39,7 +39,7 @@ test.afterEach(async ({ page }) => {
 
 async function capture(page: Page, info: TestInfo, state: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  await page.screenshot({ path: info.outputPath(`screenshots/${state}.png`), fullPage: true, animations: "disabled" });
+
 }
 
 test("rank and academic filters follow URL state", async ({ page }, info) => {

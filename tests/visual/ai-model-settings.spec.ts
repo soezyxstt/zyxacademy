@@ -17,7 +17,7 @@ async function prepare(page: Page) {
 async function capture(page: Page, name: string, errors: string[], path: string) {
   await page.evaluate(() => document.fonts.ready);
   await page.addStyleTag({ content: "nextjs-portal { display:none !important; }" });
-  await page.screenshot({ path, fullPage: name !== "open", animations: "disabled" });
+
   expect(new URL(page.url()).pathname).toContain("/visual-fixtures/");
   const overflow = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, wide: [...document.querySelectorAll("*")].filter(e => e.getBoundingClientRect().right > document.documentElement.clientWidth && !e.closest("table")).slice(0,10).map(e => ({ tag:e.tagName, classes:e.className, width:e.getBoundingClientRect().width, overflow:getComputedStyle(e).overflowX, parent: e.parentElement?.className, parentOverflow: e.parentElement ? getComputedStyle(e.parentElement).overflowX : "", parentW: e.parentElement?.getBoundingClientRect().width })) }));
   expect(overflow.scroll, JSON.stringify(overflow)).toBeLessThanOrEqual(overflow.width);

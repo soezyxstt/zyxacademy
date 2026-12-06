@@ -46,6 +46,19 @@ interface Env {
 	RESTRICTED_SOLUTION_CAPABILITY?: string;
 }
 
+// Fail closed when SHARED_SECRET is missing, and compare in constant time.
+// TextEncoder keeps this portable across Workers runtimes and type configs
+// without node:crypto/Buffer typings.
+function isAuthorized(auth: string | null, secret: string | undefined): boolean {
+	if (!secret || !auth) return false;
+	const expected = new TextEncoder().encode(`Bearer ${secret}`);
+	const received = new TextEncoder().encode(auth);
+	if (expected.length !== received.length) return false;
+	let diff = 0;
+	for (let i = 0; i < expected.length; i++) diff |= expected[i] ^ received[i];
+	return diff === 0;
+}
+
 // Vectorize limits physical IDs to 64 bytes; callers keep the complete canonical identity.
 export async function physicalVectorId(id: string): Promise<string> {
   if (new TextEncoder().encode(id).length <= 64) return id;
@@ -289,7 +302,7 @@ const worker = {
 	async fetch(request: Request, env: Env): Promise<Response> {
 	// Shared-secret auth
 	const auth = request.headers.get('Authorization');
-	if (!auth || auth !== `Bearer ${env.SHARED_SECRET}`) {
+	if (!isAuthorized(auth, env.SHARED_SECRET)) {
 		return new Response('Unauthorized', { status: 401 });
 	}
 

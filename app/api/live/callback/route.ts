@@ -4,14 +4,14 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { randomUUID } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { db } from "@/db";
 import { liveQuizSessions, liveQuizResults, masteryRecomputeQueue } from "@/db/schema";
 import { env } from "@/lib/env";
 import { and, eq, isNull } from "drizzle-orm";
 import { recordLearningEvents } from "@/lib/learning-events";
-import { inngest } from "@/jobs/client";
+import { queueClient } from "@/jobs/client";
 import { buildLiveQuizLearningEventId } from "@/lib/live-quiz-learning-event";
 
 const LeaderboardEntrySchema = z.object({
@@ -45,8 +45,15 @@ const CallbackBodySchema = z.object({
 const CLAIM_LEASE_TTL_MS = 30_000;
 
 export async function POST(req: NextRequest) {
+  if (env.FEATURE_LIVE !== "1") return NextResponse.json({ error: "Disabled" }, { status: 404 });
+
+  const secret = env.LIVE_HMAC_SECRET;
+  if (!secret) return NextResponse.json({ error: "Server not configured for live quiz" }, { status: 503 });
+
   const auth = req.headers.get("Authorization");
-  if (!auth || auth !== `Bearer ${env.LIVE_HMAC_SECRET ?? ""}`) {
+  const received = Buffer.from(auth ?? "", "utf8");
+  const expected = Buffer.from(`Bearer ${secret}`, "utf8");
+  if (!auth || expected.length !== received.length || !timingSafeEqual(expected, received)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -70,6 +77,7 @@ export async function POST(req: NextRequest) {
   type ClaimResult = {
     found: boolean;
     alreadyDelivered: boolean;
+    leaseHeldByOther: boolean;
     legacyCourseId: string;
     shouldDispatchSideEffects: boolean;
     claimToken: string;
@@ -144,6 +152,7 @@ export async function POST(req: NextRequest) {
           return {
             found: false,
             alreadyDelivered: false,
+            leaseHeldByOther: false,
             legacyCourseId: "",
             shouldDispatchSideEffects: false,
             claimToken: "",
@@ -159,6 +168,7 @@ export async function POST(req: NextRequest) {
           return {
             found: true,
             alreadyDelivered: true,
+            leaseHeldByOther: false,
             legacyCourseId,
             shouldDispatchSideEffects: false,
             claimToken: sessionRow.deliveryClaimToken ?? "",
@@ -174,10 +184,13 @@ export async function POST(req: NextRequest) {
           now.getTime() - new Date(sessionRow.deliveryClaimedAt).getTime() < CLAIM_LEASE_TTL_MS;
 
         if (isLeaseActive) {
-          // Another concurrent handler currently holds an active lease and is actively dispatching
+          // Another concurrent handler currently holds an active lease and is actively dispatching.
+          // The caller must retry rather than treat this as a completed delivery: if the lease
+          // holder dies before dispatching, a later retry can take over once the lease expires.
           return {
             found: true,
             alreadyDelivered: false,
+            leaseHeldByOther: true,
             legacyCourseId,
             shouldDispatchSideEffects: false,
             claimToken: sessionRow.deliveryClaimToken ?? "",
@@ -223,6 +236,7 @@ export async function POST(req: NextRequest) {
             return {
               found: true,
               alreadyDelivered: false,
+              leaseHeldByOther: true,
               legacyCourseId,
               shouldDispatchSideEffects: false,
               claimToken: "",
@@ -269,20 +283,18 @@ export async function POST(req: NextRequest) {
           }
 
           for (const studentId of studentIdsFromPayload) {
-            try {
-              await tx.insert(masteryRecomputeQueue).values({
-                id: `req-${randomUUID()}`,
-                studentId,
-                courseId: legacyCourseId,
-                status: "pending",
-                reason: "live_quiz_completed",
-                retries: 0,
-                createdAt: now,
-                updatedAt: now,
-              });
-            } catch {
-              // Queue insert is best-effort within tx if table not present in lightweight test harnesses
-            }
+            // A failed insert must propagate: in Postgres it aborts the transaction, so
+            // swallowing it here would silently lose the claim and result rows above.
+            await tx.insert(masteryRecomputeQueue).values({
+              id: `req-${randomUUID()}`,
+              studentId,
+              courseId: legacyCourseId,
+              status: "pending",
+              reason: "live_quiz_completed",
+              retries: 0,
+              createdAt: now,
+              updatedAt: now,
+            });
           }
         } else {
           // Attempt CAS claim for stale lease takeover or failed attempt retry
@@ -301,6 +313,7 @@ export async function POST(req: NextRequest) {
             return {
               found: true,
               alreadyDelivered: false,
+              leaseHeldByOther: true,
               legacyCourseId,
               shouldDispatchSideEffects: false,
               claimToken: "",
@@ -319,6 +332,7 @@ export async function POST(req: NextRequest) {
         return {
           found: true,
           alreadyDelivered: false,
+          leaseHeldByOther: false,
           legacyCourseId,
           shouldDispatchSideEffects: true,
           claimToken,
@@ -361,6 +375,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true });
   }
 
+  if (claim.leaseHeldByOther || !claim.shouldDispatchSideEffects) {
+    // Another handler holds the active delivery lease. Answer retryable instead of 200 so the
+    // Durable Object does not record a successful callback for a delivery that has not happened;
+    // a retry after delivery returns 200 above, and a retry after lease expiry can take over.
+    return NextResponse.json(
+      { error: "Delivery already in progress" },
+      { status: 503 },
+    );
+  }
+
   if (claim.shouldDispatchSideEffects) {
     try {
       if (claim.learningEventInputs.length > 0) {
@@ -370,7 +394,7 @@ export async function POST(req: NextRequest) {
       if (claim.studentIds.length > 0) {
         await Promise.all(
           claim.studentIds.map((studentId) =>
-            inngest.send({
+            queueClient.send({
               id: `mastery-recompute-${sessionId}-${studentId}`,
               name: "mastery/recompute.requested",
               data: {

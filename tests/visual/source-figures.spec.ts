@@ -26,10 +26,10 @@ test("source figure shows verified image, mathematical caption, fallback and zoo
   await expect(page.locator(".katex-error")).toHaveCount(0);
   await page.evaluate(async () => { await Promise.all([...document.fonts].filter((font) => font.family.includes("KaTeX")).map((font) => font.load())); await document.fonts.ready; window.scrollTo(0, 0); });
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
-  await page.screenshot({ path: testInfo.outputPath("screenshots/source-figure-states.png"), fullPage: true, animations: "disabled" });
+
   await loaded.getByRole("button", { name: "Perbesar gambar diagram" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("screenshots/source-figure-zoom.png"), animations: "disabled" });
+
   await page.keyboard.press("Escape");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   expect(failures).toEqual([]);

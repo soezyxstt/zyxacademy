@@ -85,7 +85,7 @@ docs/
 | [DATABASE.md](DATABASE.md) | Database | `ACTIVE` | Neon PostgreSQL staging/production targets, private Neon Object Storage, Drizzle migration workflow (`drizzle-postgres/`), and schema domain overview. |
 | [DB_SCHEMA.md](DB_SCHEMA.md) | Database | `ACTIVE` | PostgreSQL schema reference for `db/schema.ts`, including username credentials and study product and Idea translations. |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | Development | `ACTIVE` | Local setup, Bun commands, affected-only local checks, dependency-scoped CI planner, documentation index guard, environment variables, the single cataloged feature flag (`FEATURE_LIVE`), AI Gateway catalog/probes, bilingual catalogs, Google Calendar token rotation, and local V4 verification. |
-| [DEPLOYMENT.md](DEPLOYMENT.md) | Infrastructure | `ACTIVE` | Production Vercel (`sin1`), manual staging (Vercel & Cloud Run Bangkok), Neon Functions worker, `QUEUE_PROVIDER` (Inngest / Cloud Tasks), Cloudflare Workers, AI Gateway, Calendar sync, the production Fly browser cutover, and Nightly/Stable mobile & desktop releases. |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | Infrastructure | `ACTIVE` | Production Vercel (`sin1`), manual staging (Vercel & Cloud Run Bangkok), Neon Functions worker, `QUEUE_PROVIDER` (Cloud Tasks), Cloudflare Workers, AI Gateway, Calendar sync, the production Fly browser cutover, and Nightly/Stable mobile & desktop releases. |
 | [Cloud Run production](operations/cloud-run-production.md) | Operations | `ACTIVE` | Production targets, rollback controls, Fly candidates, scoped deploy credentials and feature settings, and migration gates through 0059. |
 | [FILE_NAMING_CONVENTIONS.md](FILE_NAMING_CONVENTIONS.md) | Standards | `ACTIVE` | Standard file naming formula, taxonomy, and directory hierarchy for academic assets. |
 | [public-showcase.md](public-showcase.md) | Showcase | `ACTIVE` | Sanitized public-facing engineering case study. |
@@ -116,15 +116,15 @@ docs/
 | [bundle/chapter-reading-edition-display.md](bundle/chapter-reading-edition-display.md) | Bundle Contract | `ACTIVE` | How the student catalogue selects the current published chapter edition when separate Product imports published two editions. |
 | [bundle/chapter-reading-migration-alias.md](bundle/chapter-reading-migration-alias.md) | Bundle Contract | `ACTIVE` | Scoped Article/Diktat aliases installed by the exact chapter migration release transaction to preserve original links. |
 | [bundle/chapter-reading-progress-history.md](bundle/chapter-reading-progress-history.md) | Bundle Contract | `ACTIVE` | Narrow section-evidence rules for carrying reading progress across an exact same-root chapter upgrade. |
-| [bundle/v4-v5-reading-eligibility.md](bundle/v4-v5-reading-eligibility.md) | Bundle Contract | `ACTIVE` | Staging archive eligibility proof for exact V4-to-V5 chapter reading candidates. It always reports `releaseAuthorized: false`. |
-| [bundle/synthetic-pdf-runner-qa.md](bundle/synthetic-pdf-runner-qa.md) | Bundle Contract | `ACTIVE` | GitHub-hosted synthetic Article V5 and Diktat PDF QA workflow, artifact checksums, and local reproduction commands. |
-| [bundle/native-archive-v5-canary.md](bundle/native-archive-v5-canary.md) | Bundle Contract | `OPEN / IN PROGRESS` | Disabled staging design experiment for native archive reasoning presentation. Nothing in the application calls it yet. |
-| [bundle/native-archive-v5-receipt-admission.md](bundle/native-archive-v5-receipt-admission.md) | Bundle Contract | `OPEN / IN PROGRESS` | Synthetic-only rehearsal of server receipt admission for native archive V5. No live adapter, endpoint, or learner route exists yet. |
 | [bundle/idea-bundle-v3.md](bundle/idea-bundle-v3.md) | Bundle Contract | `ACTIVE` | Atomic Idea extraction, learning sections, provenance, bilingual authoring and stable-ID English revisions for V2 and V3. |
+| [bundle/native-archive-v5-canary.md](bundle/native-archive-v5-canary.md) | Bundle Contract | `OPEN / IN PROGRESS` | Disabled staging design for native archive reasoning presentation; no learner route calls it yet. |
+| [bundle/native-archive-v5-receipt-admission.md](bundle/native-archive-v5-receipt-admission.md) | Bundle Contract | `OPEN / IN PROGRESS` | Synthetic-only rehearsal of server-side receipt admission for native archive V5 reasoning. |
 | [bundle/product-bundle-translations.md](bundle/product-bundle-translations.md) | Bundle Contract | `ACTIVE` | English presentation overlays, Indonesian fallback, archive validation, stable-ID revisions, and standalone V2 blueprint title editing. |
 | [bundle/product-bundle-v3.md](bundle/product-bundle-v3.md) | Bundle Contract | `TRANSITIONAL / LEGACY` | Read compatibility and legacy revision lifecycle for Product Bundle V3. |
 | [bundle/product-bundle-v4.md](bundle/product-bundle-v4.md) | Bundle Contract | `ACTIVE` | V4 Articles, Diktats and flashcards, bounded `learning_ui` visuals, historical scene pins, browser-free logic and semantic review, and canonical Diktat PDFs. |
 | [bundle/product-bundle-v5.md](bundle/product-bundle-v5.md) | Bundle Contract | `ACTIVE` | Article V5 learning bundles, guided investigations, and standalone reviewed solution collections. |
+| [bundle/synthetic-pdf-runner-qa.md](bundle/synthetic-pdf-runner-qa.md) | Bundle Contract | `ACTIVE` | GitHub-hosted synthetic Article V5 and Diktat PDF QA workflow and local runner checks. |
+| [bundle/v4-v5-reading-eligibility.md](bundle/v4-v5-reading-eligibility.md) | Bundle Contract | `ACTIVE` | Archive eligibility proof for exact V4 to V5 reading candidates; it never authorizes release. |
 
 ### Operational Runbooks
 

@@ -15,10 +15,7 @@ test("quiz access filters show the current URL selection", async ({ page }, info
   await expect(page.getByText("Memuat mata kuliah…")).toHaveCount(0, { timeout: 30_000 });
   const filters = page.getByRole("navigation", { name: "Filter akses kuis" });
   async function capture(name: string) {
-    const path = info.outputPath(`screenshots/${name}.png`);
-    await page.screenshot({ path, fullPage: true, animations: "disabled" });
-    await info.attach(name, { path, contentType: "image/png" });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   }
   await expect(filters.getByRole("link", { name: "Semua" })).toHaveAttribute("aria-current", "page");
   await capture("all");

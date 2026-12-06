@@ -75,7 +75,10 @@ const fixture = await buildFixture(`${root}/fixture.tsx`, "", {
   "@/app/(admin)/admin/(academic)/groups/actions": stubActions(
     "getAdminStudyGroups getAdminGroupDetail createStudyGroup updateStudyGroup deleteStudyGroup addGroupMember removeGroupMember searchStudents",
   ),
-  "@/app/(admin)/admin/(academic)/tokens/actions": stubActions("generateEnrollmentToken deleteEnrollmentToken"),
+  "@/app/(admin)/admin/(academic)/tokens/actions": `
+    ${stubActions("generateEnrollmentToken deleteEnrollmentToken")}
+    export { getEnrollmentTokens } from "./${root}/administration";
+  `,
   "@/app/(admin)/admin/(academic)/users/actions": `
     ${stubActions("updateUserRolesAction updateUserStatusAction")}
     export { getAdminUsersData } from "./${root}/administration";

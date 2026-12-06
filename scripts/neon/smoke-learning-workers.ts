@@ -12,49 +12,36 @@ assert.equal(process.argv.length, resume ? 5 : 3, "LEARNING_SMOKE_ARGUMENTS_INVA
 if (resume) assert.match(process.argv[4], /^neon-learning-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/, "LEARNING_FIXTURE_ID_INVALID");
 const config = JSON.parse(await readFile(`${target.output}/.env.${target.name}.json`, "utf8"));
 assertWorkerEnvironment(target, config);
-assert.equal(config.INNGEST_SERVE_ORIGIN, target.origin);
+assert.equal(config.WORKER_ORIGIN, target.origin);
 Object.assign(process.env, config);
-const [{ db, pool }, s, { inngest }, { vectorizeCanonicalDelete }, { CANONICAL_VECTOR_PROFILE }] = await Promise.all([
+const [{ db, pool }, s, { queueClient }, { vectorizeCanonicalDelete }, { CANONICAL_VECTOR_PROFILE }] = await Promise.all([
   import("../../lib/db"), import("../../db/schema"), import("../../jobs/client"),
   import("../../lib/vectorize-client"), import("../../lib/vectorize/contracts"),
 ]);
 const id = resume ? process.argv[4] : `neon-learning-${randomUUID()}`;
-const evidence: Array<{ functionId: string; eventId: string; runId: string; status: string }> = [];
+const evidence: Array<{ functionId: string; eventId: string; status: string }> = [];
 let fixturesCreated = false, accepted = false;
-const headers = { Authorization: `Bearer ${config.INNGEST_SIGNING_KEY}`, "X-Inngest-Env": config.INNGEST_ENV };
-async function api(path: string) {
-  const response = await fetch(`https://api.inngest.com/v2${path}`, { headers, signal: AbortSignal.timeout(20_000) });
-  assert.equal(response.status, 200, "Inngest read failed");
-  return response.json();
-}
 async function run(functionId: string, name: string, data: Record<string, unknown>, suffix = functionId) {
   const eventId = `${id}-${suffix}`;
   await writeFile(`${target.output}/learning-pending.json`, JSON.stringify({ fixtureId: id, functionId, eventId }));
-  const sent = await inngest.send({ id: eventId, name, data });
+  const sent = await queueClient.send({ id: eventId, name, data });
   assert.equal(sent.ids.length, 1);
+  evidence.push({ functionId, eventId: sent.ids[0], status: "sent" });
   await writeFile(`${target.output}/learning-pending.json`, JSON.stringify({ fixtureId: id, functionId, eventId: sent.ids[0] }));
+  await writeFile(`${target.output}/learning-smoke.json`, JSON.stringify({ fixtureId: id, accepted: false, evidence }, null, 2));
+  console.log(JSON.stringify(evidence.at(-1)));
+}
+async function pollOutcome(verify: () => Promise<void>, pendingMessage: string) {
+  let lastError: unknown;
   for (let attempt = 0; attempt < 160; attempt++) {
-    const runs = await api(`/events/${encodeURIComponent(sent.ids[0])}/runs?include=output`);
-    const execution = runs.data?.find((item: { function?: { id: string } }) => item.function?.id === functionId);
-    if (execution && ["COMPLETED", "FAILED", "CANCELLED"].includes(execution.status.toUpperCase())) {
-      evidence.push({ functionId, eventId: sent.ids[0], runId: execution.id, status: execution.status });
-      await writeFile(`${target.output}/learning-smoke.json`, JSON.stringify({ fixtureId: id, accepted: false, evidence }, null, 2));
-      assert.equal(execution.status.toUpperCase(), "COMPLETED", functionId);
-      console.log(JSON.stringify(evidence.at(-1)));
-      return;
-    }
-    await new Promise(resolve => setTimeout(resolve, 3000));
+    try { await verify(); return; } catch (error) { lastError = error; }
+    if (attempt < 159) await new Promise(resolve => setTimeout(resolve, 3000));
   }
-  throw new Error(`WORKER_SMOKE_PENDING:${functionId}`);
+  throw new Error(pendingMessage, { cause: lastError });
 }
 try {
   const database = await db.execute(sql`select current_database() as name`);
   assert.equal(database.rows[0].name, "neondb");
-  const environments = await api("/envs?limit=250");
-  assert.equal(environments.data?.length, 1);
-  assert.equal(environments.data[0].id, target.inngestEnvironment);
-  const eventKeys = await api("/keys/events?limit=100");
-  assert.ok(eventKeys.data?.some((key: { key: string }) => key.key === config.INNGEST_EVENT_KEY), "Inngest event key target mismatch");
   const health = await fetch(`${target.origin}/health`, { signal: AbortSignal.timeout(30_000) });
   assert.equal(health.status, 200);
   const worker = await health.json();
@@ -130,41 +117,52 @@ try {
   });
   fixturesCreated = true;
   if (!resume) await run("idea-mastery-recompute-v1", "mastery/idea-recompute.requested.v1", { studentId: id, ideaId: id, idempotencyKey: `${id}-initial` });
-  const [first] = await db.select().from(s.pemahamanIde).where(and(eq(s.pemahamanIde.penggunaId, id), eq(s.pemahamanIde.ideId, id)));
-  assert.ok(first);
-  assert.equal(first.skor, 100);
-  assert.equal(first.evidenceCount, 1);
-  assert.ok(first.keyakinan > 0);
-  const changes = await db.select().from(s.perubahanPemahaman).where(eq(s.perubahanPemahaman.pemahamanIdeId, first.id));
-  assert.equal(changes.length, 1);
+  let first: typeof s.pemahamanIde.$inferSelect | undefined;
+  let changes: Array<typeof s.perubahanPemahaman.$inferSelect> = [];
+  await pollOutcome(async () => {
+    const [row] = await db.select().from(s.pemahamanIde).where(and(eq(s.pemahamanIde.penggunaId, id), eq(s.pemahamanIde.ideId, id)));
+    assert.ok(row);
+    assert.equal(row.skor, 100);
+    assert.equal(row.evidenceCount, 1);
+    assert.ok(row.keyakinan > 0);
+    const rows = await db.select().from(s.perubahanPemahaman).where(eq(s.perubahanPemahaman.pemahamanIdeId, row.id));
+    assert.equal(rows.length, 1);
+    first = row; changes = rows;
+  }, "WORKER_SMOKE_PENDING:idea-mastery-recompute-v1");
   const replayKey = resume ? `resume-replay-${randomUUID()}` : "mastery-replay";
   await run("idea-mastery-recompute-v1", "mastery/idea-recompute.requested.v1", { studentId: id, ideaId: id, idempotencyKey: `${id}-${replayKey}` }, replayKey);
-  const [replay] = await db.select().from(s.pemahamanIde).where(eq(s.pemahamanIde.id, first.id));
-  assert.equal(replay.version, first.version);
-  assert.equal(replay.inputWatermark, first.inputWatermark);
-  assert.equal((await db.select().from(s.perubahanPemahaman).where(eq(s.perubahanPemahaman.pemahamanIdeId, first.id))).length, changes.length);
+  const [replay] = await db.select().from(s.pemahamanIde).where(eq(s.pemahamanIde.id, first!.id));
+  assert.equal(replay.version, first!.version);
+  assert.equal(replay.inputWatermark, first!.inputWatermark);
+  assert.equal((await db.select().from(s.perubahanPemahaman).where(eq(s.perubahanPemahaman.pemahamanIdeId, first!.id))).length, changes.length);
 
   if (!resume) await run("student-quiz-analytics-worker", "quiz/analytics.requested", { attemptId: id, studentId: id, courseId: id });
-  const [analytics] = await db.select().from(s.studentQuizAnalytics).where(eq(s.studentQuizAnalytics.attemptId, id));
-  assert.equal(analytics?.status, "completed");
-  const metrics = analytics.computedMetrics as { correctCount: number; totalQuestions: number };
-  const diagnosis = analytics.aiDiagnosis as { headline: string; overall_summary: string };
-  assert.equal(metrics.correctCount, 1);
-  assert.equal(metrics.totalQuestions, 1);
-  assert.ok(diagnosis.headline?.trim());
-  assert.ok(diagnosis.overall_summary?.trim());
+  await pollOutcome(async () => {
+    const [analytics] = await db.select().from(s.studentQuizAnalytics).where(eq(s.studentQuizAnalytics.attemptId, id));
+    assert.equal(analytics?.status, "completed");
+    const metrics = analytics.computedMetrics as { correctCount: number; totalQuestions: number };
+    const diagnosis = analytics.aiDiagnosis as { headline: string; overall_summary: string };
+    assert.equal(metrics.correctCount, 1);
+    assert.equal(metrics.totalQuestions, 1);
+    assert.ok(diagnosis.headline?.trim());
+    assert.ok(diagnosis.overall_summary?.trim());
+  }, "WORKER_SMOKE_PENDING:student-quiz-analytics-worker");
 
   if (!resume) await run("question-generation-worker", "ai.generation.job.start", { jobId: id, params: { courseId: id, tutorId: id, chapterId: id, koId: id, targetCount: 1 } });
-  const [job] = await db.select().from(s.aiGenerationJobs).where(eq(s.aiGenerationJobs.id, id));
-  assert.equal(job?.status, "completed");
-  assert.ok(job.generatedCount > 0);
-  const questions = await db.select().from(s.aiQuestionBank).where(and(eq(s.aiQuestionBank.courseId, id), eq(s.aiQuestionBank.knowledgeObjectId, id)));
-  assert.equal(questions.length, job.generatedCount);
-  for (const question of questions) {
-    assert.ok(question.prompt.trim());
-    assert.ok(Array.isArray(question.options) && question.options.length >= 2);
-    assert.ok(Array.isArray(question.correctIndices) && question.correctIndices.length > 0);
-  }
+  let questions: Array<typeof s.aiQuestionBank.$inferSelect> = [];
+  await pollOutcome(async () => {
+    const [job] = await db.select().from(s.aiGenerationJobs).where(eq(s.aiGenerationJobs.id, id));
+    assert.equal(job?.status, "completed");
+    assert.ok(job.generatedCount > 0);
+    const rows = await db.select().from(s.aiQuestionBank).where(and(eq(s.aiQuestionBank.courseId, id), eq(s.aiQuestionBank.knowledgeObjectId, id)));
+    assert.equal(rows.length, job.generatedCount);
+    for (const question of rows) {
+      assert.ok(question.prompt.trim());
+      assert.ok(Array.isArray(question.options) && question.options.length >= 2);
+      assert.ok(Array.isArray(question.correctIndices) && question.correctIndices.length > 0);
+    }
+    questions = rows;
+  }, "WORKER_SMOKE_PENDING:question-generation-worker");
   // Durable runs can interleave between steps despite concurrency=1; await actual owned row completion.
   await run("vector-sync-worker", "vector.sync.dispatch", { courseId: id }, resume ? `owned-vector-resume-${randomUUID()}` : "owned-vector-finalize");
   let outbox: Array<typeof s.vectorSyncQueue.$inferSelect> = [];

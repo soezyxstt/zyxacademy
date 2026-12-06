@@ -41,7 +41,7 @@ Jika hasil lama belum jelas, jangan mengganti isi atau `requestKey`. Sesudah has
 
 ## Antrean dan status job
 
-Google Cloud Tasks mengantar pekerjaan melalui adapter server. Nama `inngest` dan bentuk event lama dapat tetap muncul sebagai lapisan kompatibilitas di kode; itu bukan instruksi untuk menyiapkan akun Inngest, memanggil `/api/inngest` atau membuat task Google langsung. Gunakan tool domain dan ID aplikasi yang dikembalikan. Receipt antrean hanya membuktikan permintaan tersimpan; hasil backend tetap perlu diperiksa.
+Google Cloud Tasks mengantar pekerjaan melalui adapter server. Jangan menyiapkan akun provider antrean, memanggil endpoint antrean internal, atau membuat task Google langsung. Gunakan tool domain dan ID aplikasi yang dikembalikan. Receipt antrean hanya membuktikan permintaan tersimpan; hasil backend tetap perlu diperiksa.
 
 | Pekerjaan | Status dan tindakan berikutnya |
 | --- | --- |

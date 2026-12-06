@@ -30,9 +30,6 @@ async function capture(page: Page, info: TestInfo, name: string) {
   await page.evaluate(async () => { await document.fonts.ready; });
   await page.addStyleTag({ content: "nextjs-portal { display:none !important; }" });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-  const path = info.outputPath(`screenshots/${name}.png`);
-  await page.screenshot({ path, fullPage: !(await page.getByRole("dialog").count()), animations: "disabled", caret: "initial" });
-  await info.attach(name, { path, contentType: "image/png" });
 }
 async function openSession(page: Page) {
   await page.getByRole("button").filter({ hasText: "Diskusi materi" }).first().click();

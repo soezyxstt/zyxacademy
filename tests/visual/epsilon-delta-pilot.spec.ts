@@ -16,7 +16,7 @@ for (const engine of ["jsxgraph", "legacy"]) test(`epsilon delta ${engine} coord
   await page.evaluate(() => document.fonts.ready);
   const capture = async (name: string) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    await page.screenshot({ path: testInfo.outputPath(`screenshots/${name}.png`), fullPage: true, animations: "disabled", caret: "initial" });
+
   };
   await capture("default-and-resolution-limited");
   const epsilon = graph.getByRole("slider", { name: "Toleransi epsilon", exact: true });

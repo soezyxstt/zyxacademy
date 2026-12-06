@@ -19,7 +19,6 @@ test("demo progress stays reset after browser history restores a previous page",
   await expect(page).toHaveURL(/\/demo\/documents/);
   await expect.poll(() => page.evaluate(storageKey => sessionStorage.getItem(storageKey), key)).toContain('"article"');
   await expect(page.getByRole("link", { name: /Mengenal konsep dasar/ }).locator('[aria-label="Selesai dipelajari"]')).toBeVisible();
-  await page.screenshot({ path: info.outputPath("screenshots/history-completed.png"), fullPage: true, animations: "disabled" });
 
   if (info.project.name === "mobile-380") await page.getByRole("button", { name: "Buka navigasi", exact: true }).click();
   await page.getByRole("button", { name: /Pelajar Demo/ }).click();
@@ -31,6 +30,6 @@ test("demo progress stays reset after browser history restores a previous page",
   await expect.poll(() => page.evaluate(storageKey => sessionStorage.getItem(storageKey), key)).toBeNull();
   await expect(page.getByRole("link", { name: /Mengenal konsep dasar/ }).locator('[aria-label="Selesai dipelajari"]')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-  await page.screenshot({ path: info.outputPath("screenshots/history-reset.png"), fullPage: true, animations: "disabled" });
+
   expect(failures).toEqual([]);
 });

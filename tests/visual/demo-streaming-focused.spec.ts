@@ -17,7 +17,7 @@ async function capture(page: Page, info: TestInfo, name: string, target: Locator
     await document.fonts.ready;
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   });
-  await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true });
+
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 }
 

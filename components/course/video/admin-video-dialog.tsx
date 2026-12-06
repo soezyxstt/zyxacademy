@@ -40,7 +40,7 @@ import {
   getCanonicalYouTubeUrl,
   getYouTubeThumbnailUrl,
 } from "@/lib/video/youtube";
-import { FaYoutube } from "react-icons/fa6";
+import { YoutubeIcon } from "@/components/brand-icons";
 import {
   Upload,
   Video as VideoIcon,
@@ -505,7 +505,7 @@ export function AdminVideoDialog({
               value="youtube"
               className="flex items-center gap-1.5 text-body-sm font-semibold"
             >
-              <FaYoutube className="size-4 text-red-600" />
+              <YoutubeIcon className="size-4 text-red-600" />
               <span>{t("youtubeLink")}</span>
             </TabsTrigger>
             <TabsTrigger
@@ -526,7 +526,7 @@ export function AdminVideoDialog({
                 </Label>
                 <div className="flex gap-2">
                   <div className="relative flex-1">
-                    <FaYoutube className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+                    <YoutubeIcon className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
                     <Input
                       id="youtube-url"
                       placeholder={t("youtubePlaceholder")}
@@ -562,14 +562,14 @@ export function AdminVideoDialog({
                 <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 rounded-xl border border-border/70 bg-muted/20 p-2.5">
                   <div className="relative aspect-video w-full sm:w-40 shrink-0 overflow-hidden rounded-lg bg-black/10 border border-border/50">
                     {thumbnailPreviewUrl ? (
-                      <Image unoptimized loading="eager" width={160} height={90}
+                      <Image unoptimized loading="lazy" width={160} height={90}
                         src={thumbnailPreviewUrl}
                         alt={t("youtubePreview")}
                         className="h-full w-full object-cover"
                       />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center text-muted-foreground">
-                        <FaYoutube className="size-6 text-red-500 opacity-60" />
+                        <YoutubeIcon className="size-6 text-red-500 opacity-60" />
                       </div>
                     )}
                     <div className="absolute bottom-1 right-1 rounded bg-black/80 px-1 py-0.5 text-[10px] font-mono text-white">
@@ -696,7 +696,7 @@ export function AdminVideoDialog({
                               : "border-border/60 hover:border-border"
                           )}
                         >
-                          <Image unoptimized loading="eager" width={160} height={90}
+                          <Image unoptimized loading="lazy" width={160} height={90}
                             src={cand.dataUrl}
                             alt={t("numberedFrame", { number: idx + 1 })}
                             className="h-full w-full object-cover"
@@ -739,7 +739,7 @@ export function AdminVideoDialog({
 
                       {scrubPreviewUrl && (
                         <div className="flex items-center gap-3 pt-1">
-                          <Image unoptimized loading="eager" width={80} height={48}
+                          <Image unoptimized loading="lazy" width={80} height={48}
                             src={scrubPreviewUrl}
                             alt={t("framePreview")}
                             className="h-12 w-20 rounded border border-border/60 object-cover"
@@ -895,7 +895,7 @@ export function AdminVideoDialog({
 
                 {thumbnailPreviewUrl && (
                   <div className="flex items-center gap-3 rounded-lg border border-border/60 p-2 bg-muted/10">
-                    <Image unoptimized loading="eager" width={96} height={56}
+                    <Image unoptimized loading="lazy" width={96} height={56}
                       src={thumbnailPreviewUrl}
                       alt={t("thumbnail")}
                       className="h-14 w-24 rounded border border-border/70 object-cover"

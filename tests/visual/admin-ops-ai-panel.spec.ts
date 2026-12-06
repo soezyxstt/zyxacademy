@@ -167,19 +167,6 @@ async function capture(page: Page, testInfo: TestInfo, name: string) {
   await mkdir(outDir, { recursive: true });
   const screenshotPath = path.join(outDir, `${name}.png`);
 
-  await page.screenshot({
-    path: screenshotPath,
-    fullPage: true,
-    animations: "disabled",
-    caret: "hide",
-    scale: "css",
-  });
-
-  await testInfo.attach(name, {
-    path: screenshotPath,
-    contentType: "image/png",
-  });
-
   // Verify horizontal overflow invariant
   const bounds = await page.evaluate(() => ({
     client: document.documentElement.clientWidth,

@@ -301,7 +301,7 @@ export const STATIC_PAGES: Omit<SiteSearchDocument, "id">[] = [
     subtitle: "Admin",
     href: "/admin/jobs",
     group: "Halaman",
-    keywords: "generasi soal queue job gemini inngest otomatis ai",
+    keywords: "generasi soal queue job gemini otomatis ai",
     content: "Pantau antrean job kompilasi dan generasi soal kecerdasan buatan",
   },
   {

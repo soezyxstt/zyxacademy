@@ -16,8 +16,7 @@ test("short link load failure can be retried", async ({ page }, info) => {
   await expect(page.getByText("Tautan pendek tidak dapat dimuat.")).toBeVisible({ timeout: 60_000 });
   async function capture(name: string) {
     const path = info.outputPath(`screenshots/${name}.png`);
-    await page.screenshot({ path, fullPage: true, animations: "disabled" });
-    await info.attach(name, { path, contentType: "image/png" });
+
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   }
   await capture("error");
@@ -53,14 +52,10 @@ test("creating a link after a load failure refreshes the list", async ({ page },
   await expect(page.getByText(link.url)).toHaveAttribute("title", link.url);
   expect(reads).toBeGreaterThanOrEqual(2);
   const path = info.outputPath("screenshots/created-after-error.png");
-  await page.screenshot({ path, fullPage: true, animations: "disabled" });
-  await info.attach("created-after-error", { path, contentType: "image/png" });
+
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await page.getByRole("button", { name: "Kode QR" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  const qrPath = info.outputPath("screenshots/qr-open.png");
-  await page.screenshot({ path: qrPath, fullPage: true, animations: "disabled" });
-  await info.attach("qr-open", { path: qrPath, contentType: "image/png" });
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Kode QR" })).toBeFocused();
   expect(errors).toEqual([]);

@@ -29,7 +29,7 @@ See the [operations coverage audit](../audit/admin-operations-coverage-2026-11-2
 
 ## External effects
 
-`admin_operation_jobs` is the durable outbox. The existing Deno Inngest registry runs `admin-operations-outbox` every minute, processes at most 25 queued jobs and allows only one function instance at a time. Jobs bind the originating live admin session, OAuth client, resource, required scopes and environment. Enqueue and execution both check persisted OAuth consent, including secondary response-read permission for exports. Revoked or narrowed consent prevents queued provider effects. Manual/session connections cannot delegate these admin provider operations; legacy jobs without client/resource binding fail closed. No bearer token is stored. Missing provider configuration fails before an effect.
+`admin_operation_jobs` is the durable outbox. The queue worker runs `admin-operations-outbox` every minute, processes at most 25 queued jobs and allows only one function instance at a time. Jobs bind the originating live admin session, OAuth client, resource, required scopes and environment. Enqueue and execution both check persisted OAuth consent, including secondary response-read permission for exports. Revoked or narrowed consent prevents queued provider effects. Manual/session connections cannot delegate these admin provider operations; legacy jobs without client/resource binding fail closed. No bearer token is stored. Missing provider configuration fails before an effect.
 
 A claim commits before provider work. A provider timeout or crash is marked `unknown`; claims older than 15 minutes become `unknown`. These attempts are never replayed automatically. Use `adminjobs.get`, inspect the provider, then use `adminjobs.reconcile` with a reason and evidence reference. This records an operator assertion, not automated provider verification. Only queued jobs can be cancelled. A queued tool result is not delivery or provider success.
 
@@ -60,10 +60,10 @@ Media listing uses bounded provider pagination. Small media uploads support at m
 | `admin.capabilities` | Live admin session, metadata only |
 | `admin.operation_receipt` | Original operation scopes and live authority |
 | `admin.environment` | Live admin session, no data grant required |
-| `adminjobs.cancel` | `jobs:write` |
-| `adminjobs.get` | `jobs:read` |
-| `adminjobs.list` | `jobs:read` |
-| `adminjobs.reconcile` | `jobs:write` |
+| `adminjobs.cancel` | `jobs:write`; conditional originating job operation scope |
+| `adminjobs.get` | `jobs:read`; conditional originating job operation scope |
+| `adminjobs.list` | `jobs:read`; conditional originating job operation scope |
+| `adminjobs.reconcile` | `jobs:write`; conditional originating job operation scope |
 | `analytics.courses` | `analytics:read` |
 | `analytics.overview` | `analytics:read` |
 | `blog.create` | `blog:write` |
@@ -98,11 +98,11 @@ Media listing uses bounded provider pagination. Small media uploads support at m
 | `forms.presets.list` | `forms:read` |
 | `forms.presets.update` | `forms:write` |
 | `forms.preview` | `forms:read` |
-| `forms.responses.export` | `forms:responses:export` |
-| `forms.responses.export_sheet` | `forms:responses:export` |
+| `forms.responses.export` | `forms:responses:export`; secondary `forms:responses:read` |
+| `forms.responses.export_sheet` | `forms:responses:export`; secondary `forms:responses:read` |
 | `forms.responses.get` | `forms:responses:read` |
 | `forms.responses.list` | `forms:responses:read` |
-| `forms.responses.sheet_state` | `forms:responses:export` |
+| `forms.responses.sheet_state` | `forms:responses:export`; secondary `forms:responses:read` |
 | `forms.responses.summarize` | `forms:responses:read` |
 | `forms.set_acceptance` | `forms:write` |
 | `forms.simulate_submission` | `forms:read` |
@@ -160,9 +160,9 @@ Media listing uses bounded provider pagination. Small media uploads support at m
 | `tutorial.bookings.get` | `schedules:read` |
 | `tutorial.bookings.list` | `schedules:read` |
 | `tutorial.slots.list` | `schedules:read` |
-| `users.get` | `users:read` |
-| `users.list` | `users:read` |
-| `users.set_roles` | `users:roles:write` |
+| `users.get` | `users:read`; conditional `users:pii:read` when `includeEmail` is true |
+| `users.list` | `users:read`; conditional `users:pii:read` when `includeEmail` is true |
+| `users.set_roles` | `users:roles:write`; conditional `users:roles:admin` when granting admin |
 | `users.set_status` | `users:status:write` |
 | `videos.create` | `videos:write` |
 | `videos.delete` | `videos:write` |
@@ -201,7 +201,7 @@ Course and chapter create and update operations accept optional `translations.en
 
 ## Local verification
 
-PostgreSQL integration adaptation covers real transactions, canonical projections, replay protection, revision conflicts, scope denial, role escalation, group capacity, token redaction, simulation side effects, response export and outbox claims. MCP transport tests cover the real catalog and resource handlers after skill registration. Provider tests use mocks; they do not certify Google, FCM, R2 or a deployed Inngest runner.
+PostgreSQL integration adaptation covers real transactions, canonical projections, replay protection, revision conflicts, scope denial, role escalation, group capacity, token redaction, simulation side effects, response export and outbox claims. MCP transport tests cover the real catalog and resource handlers after skill registration. Provider tests use mocks; they do not certify Google, FCM, R2 or a deployed queue runner.
 
 Account-switch follow-up: the standalone `tests/integration/authoring-oauth-consent.ts` process passed locally, including changed-account, changed-session and missing-binding denial with no consent/code writes, and retention of an existing token's original actor after the browser changes accounts. The focused consent rendering contract also passed. These are local PostgreSQL and component checks; they do not establish a live MCP host or Google OAuth flow.
 

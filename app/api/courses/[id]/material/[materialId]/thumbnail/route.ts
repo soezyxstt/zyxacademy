@@ -4,7 +4,7 @@ import { courseMaterials, diktats } from "@/db/schema";
 import { resolveCourseIdentity } from "@/lib/admin/course-identity";
 import { storage } from "@/lib/storage";
 import { buildCourseThumbnailKey, extractStorageKey } from "@/lib/storage/keys";
-import { inngest } from "@/jobs/client";
+import { queueClient } from "@/jobs/client";
 import { buildThumbnailEventId, buildVersionedThumbnailKey, canUseLegacyThumbnail, thumbnailRecoveryAttemptId, type PdfThumbnailRequest } from "@/lib/thumbnail";
 
 function legacyThumbnailKeys(courseIds: readonly string[], materialId: string): string[] {
@@ -91,7 +91,7 @@ export async function GET(
     if (existingKey) return Response.redirect(storage.getUrl(existingKey), 307);
     if (!thumbnailRequest) return new Response("Source file not found", { status: 404 });
 
-    await inngest.send({
+    await queueClient.send({
       id: buildThumbnailEventId({
         ...thumbnailRequest,
         attemptId: thumbnailRecoveryAttemptId(),

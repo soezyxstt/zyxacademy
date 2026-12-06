@@ -12,7 +12,7 @@ function guard(page: Page) {
  page.context().on("request", request => {
    const url = new URL(request.url());
    const runtimeAsset = request.method() === "GET" && url.pathname.startsWith(`/api/coding/runtime/${PYTHON_RUNTIME_REVISION}/`) && Object.hasOwn(PYTHON_RUNTIME_ASSETS, url.pathname.split("/").at(-1)!);
-   if ((url.pathname.startsWith("/api/") && !runtimeAsset && (url.pathname !== "/api/demo/quiz" || request.method() !== "POST")) || /(?:generativelanguage|openai|anthropic|inngest)/i.test(url.hostname)) failures.push(`private request: ${request.method()} ${url.pathname}`);
+   if ((url.pathname.startsWith("/api/") && !runtimeAsset && (url.pathname !== "/api/demo/quiz" || request.method() !== "POST")) || /(?:generativelanguage|openai|anthropic)/i.test(url.hostname)) failures.push(`private request: ${request.method()} ${url.pathname}`);
    if (!["GET", "HEAD"].includes(request.method()) && !(url.pathname === "/api/demo/quiz" && request.method() === "POST")) failures.push(`mutation: ${request.method()} ${url.pathname}`);
  });
  return failures;
@@ -35,8 +35,7 @@ async function capture(page: Page, info: TestInfo, name: string) {
  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
  await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
  const path = info.outputPath(`screenshots/${name}.png`);
- await page.screenshot({ path, fullPage: true, caret: "initial", animations: "disabled" });
- await info.attach(name, { path, contentType: "image/png" });
+
 }
 for (const view of routes) test(`student page ${view || "dashboard"}`, async ({ page }, info) => {
  const failures = guard(page);
@@ -292,7 +291,6 @@ test("fabricated quiz history opens the shared student review", async ({ page },
  await expect(page).toHaveURL(/\/demo\/quiz-review.*attempt=fictional-result-/);
  await capture(page, info, "baseline-quiz-review"); expect(failures).toEqual([]);
 });
-
 
 test("Diktat summary and completion use fictional account state", async ({ page }, info) => {
  const failures = guard(page); await visit(page, "diktat");

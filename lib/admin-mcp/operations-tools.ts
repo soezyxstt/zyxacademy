@@ -63,7 +63,7 @@ export function registerOperationsTools(server: McpServer, principal: McpPrincip
       academicYear ? eq(groups.academicYear, academicYear) : undefined,
       semester ? eq(groups.semester, semester) : undefined,
       // Search the redacted label so legacy activation strings cannot be probed by prefix.
-      search ? contains(sql`regexp_replace(${groups.name}, 'Zyx-[A-Za-z0-9]{8}-[0-9]+-[0-9]+', 'Token aktivasi', 'g')`, search) : undefined,
+      search ? contains(sql`regexp_replace(${groups.name}, 'Zyx-(?:[A-Za-z0-9]{32}|[A-Za-z0-9]{8})-[0-9]+-[0-9]+', 'Token aktivasi', 'g')`, search) : undefined,
     )).orderBy(asc(groups.name), asc(groups.id)).limit(limit).offset(offset));
   register("tokens.list", "access:read", z.object({ ...page, id: idFilter, groupId: idFilter, courseId: idFilter, expiry: z.enum(["unexpired", "expired"]).optional() }), "List enrollment token metadata without token values; filter by id, group, course or expiry. Unexpired does not imply remaining capacity.", async ({ id, groupId, courseId, expiry, limit, offset }) =>
     db.select({ id: enrollmentTokens.id, groupId: enrollmentTokens.groupId, capacity: enrollmentTokens.capacity, createdAt: enrollmentTokens.createdAt, expiresAt: enrollmentTokens.expiresAt }).from(enrollmentTokens).where(and(

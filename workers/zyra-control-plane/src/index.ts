@@ -26,6 +26,7 @@ import {
   type SemanticCacheMetadata,
 } from "./cache/contracts";
 import type { ModelId, ModelRouteClass } from "../../../lib/ai/provider/model-registry";
+import { isValidProviderDeadlineMs } from "../../../lib/ai/provider/deadline";
 
 const MAX_BODY_BYTES = 32 * 1024;
 
@@ -219,7 +220,8 @@ export class ZyraQuotaCoordinator extends DurableObject<WorkerEnv> {
       const cacheStatus = body.cacheStatus === undefined ? "miss" : body.cacheStatus;
       if (!userId || !modelId || !routeClass || !role || !idempotencyKey || !feature
         || !oneOf(role, ["murid", "tutor", "admin"] as const)
-        || !oneOf(cacheStatus, ["hit", "miss", "bypass"] as const)) {
+        || !oneOf(cacheStatus, ["hit", "miss", "bypass"] as const)
+        || (body.deadlineMs !== undefined && !isValidProviderDeadlineMs(body.deadlineMs))) {
         return invalidRequest("invalid_reserve_request");
       }
 
@@ -232,7 +234,8 @@ export class ZyraQuotaCoordinator extends DurableObject<WorkerEnv> {
         routeClass: routeClass as ModelRouteClass,
         modelId: modelId as ModelId,
         probeProjectAlias: stringField(body, "probeProjectAlias") || undefined,
-        cacheStatus: cacheStatus as CacheStatus
+        cacheStatus: cacheStatus as CacheStatus,
+        deadlineMs: isValidProviderDeadlineMs(body.deadlineMs) ? body.deadlineMs : undefined
       };
       const result = ledger.reserve(input);
       await this.scheduleAlarm(ledger);
@@ -241,8 +244,10 @@ export class ZyraQuotaCoordinator extends DurableObject<WorkerEnv> {
 
     if (url.pathname === "/quota/dispatch") {
       const leaseId = stringField(body, "leaseId");
-      if (!leaseId) return invalidRequest("invalid_dispatch_request");
-      const result = ledger.dispatch(leaseId);
+      if (!leaseId || (body.deadlineMs !== undefined && !isValidProviderDeadlineMs(body.deadlineMs))) {
+        return invalidRequest("invalid_dispatch_request");
+      }
+      const result = ledger.dispatch(leaseId, isValidProviderDeadlineMs(body.deadlineMs) ? body.deadlineMs : undefined);
       await this.scheduleAlarm(ledger);
       return jsonResponse(result, responseStatus(result));
     }

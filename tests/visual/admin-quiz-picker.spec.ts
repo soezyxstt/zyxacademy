@@ -22,10 +22,6 @@ test("quiz filters and bulk actions retain their scope", async ({ page }, info) 
       options: ["Satu", "Dua"],
     })),
   }));
-  const capture = (name: string) => page.screenshot({
-    path: info.outputPath(`${name}.png`), animations: "disabled",
-    style: "nextjs-portal { display: none; }",
-  });
   await page.goto("/visual-fixtures/admin-quiz-picker");
   const questionTab = page.getByRole("tab", { name: /^Pilihan soal/ });
   await expect(questionTab).toHaveText("0");
@@ -37,11 +33,8 @@ test("quiz filters and bulk actions retain their scope", async ({ page }, info) 
   const searchButton = page.getByRole("button", { name: "Cari teks pertanyaan, tag, atau ID..." });
   await expect(limit).toBeVisible();
   expect(Math.abs((await mode.boundingBox())!.y - (await searchButton.boundingBox())!.y)).toBeLessThan(2);
-  await capture("admin-picker");
-
   const filter = page.getByRole("button", { name: /^Filter soal/ });
   await filter.click();
-  await capture("admin-filters");
   await page.getByRole("combobox", { name: "Filter tingkat kesulitan" }).click();
   await page.getByRole("option", { name: "Sulit", exact: true }).click();
   await page.keyboard.press("Escape");
@@ -50,7 +43,6 @@ test("quiz filters and bulk actions retain their scope", async ({ page }, info) 
 
   const bulk = page.getByRole("button", { name: "Pilihan massal" });
   await bulk.click();
-  await capture("admin-bulk-actions");
   await page.getByRole("menuitem", { name: "Pilih semua hasil filter" }).click();
   await expect(questionTab).toHaveText("1");
   await expect(derivative).toBeChecked();
@@ -66,10 +58,8 @@ test("quiz filters and bulk actions retain their scope", async ({ page }, info) 
 
   await mode.click();
   await expect(page.getByRole("option", { name: "Pilih manual" })).toBeVisible();
-  await capture("admin-selection-mode");
   await page.getByRole("option", { name: "Distribusi otomatis" }).click();
   await expect(page.getByText("Proporsi Tingkat Kesulitan Soal")).toBeVisible();
-  await capture("admin-auto-distribution");
   await mode.click();
   await page.getByRole("option", { name: "Pilih manual" }).click();
   await expect(derivative).toBeVisible();

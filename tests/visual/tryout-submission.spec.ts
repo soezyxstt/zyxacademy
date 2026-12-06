@@ -79,7 +79,7 @@ for (const mode of ["rejected", "exception", "custom-timeout"] as const) {
       await submit.click();
       await expect(page.getByRole("button", { name: "Periksa kembali", exact: true })).toBeFocused();
       if (!custom && mode === "rejected") {
-        await page.screenshot({ path: info.outputPath("tryout-confirmation.png"), animations: "disabled" });
+
       }
       return page.getByRole("button", { name: "Ya, kumpulkan", exact: true });
     };
@@ -116,7 +116,6 @@ for (const mode of ["rejected", "exception", "custom-timeout"] as const) {
       expect((await status()).requests).toHaveLength(1);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    await page.screenshot({ path: info.outputPath("tryout-recovery.png"), fullPage: true, animations: "disabled" });
 
     await (await openConfirmation()).click();
     await expect.poll(async () => (await status()).destination).toBe(custom ? "/custom-results" : "/courses/fixture-course/my-results/fixture-submission-42");
