@@ -295,17 +295,20 @@ export function QuestionPickerSkeleton({ label }: { label: string }) {
 export function OpsMetricsSkeleton() {
   return (
     <AdminLoadingStatus className="space-y-(--section-gap)">
-      <div className="flex items-center justify-between gap-2">
-        <Skeleton className="h-5 w-44 max-w-full" />
-        <Skeleton className="hidden size-9 md:block" />
-      </div>
-      <div className="flex flex-col divide-y divide-border/40 border-y border-border/40 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-1.5 sm:divide-y-0 sm:py-2">
-        {[0, 1].map((stat) => (
-          <div key={stat} className="flex items-center justify-between gap-3 py-1.5 sm:inline-flex sm:justify-start sm:gap-2 sm:py-0">
-            <Skeleton className="h-3.5 w-20 max-w-full" />
-            <Skeleton className="h-4 w-10" />
-          </div>
-        ))}
+      <div className="flex flex-col gap-2 border-y border-border/40 py-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3 sm:py-2">
+        <div className="flex min-w-0 flex-col divide-y divide-border/40 sm:flex-1 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-6 sm:gap-y-1.5 sm:divide-y-0">
+          {[0, 1].map((stat) => (
+            <div key={stat} className="flex items-center justify-between gap-3 py-1.5 sm:inline-flex sm:justify-start sm:gap-2 sm:py-0">
+              <Skeleton className="h-3.5 w-20 max-w-full" />
+              <Skeleton className="h-4 w-10" />
+            </div>
+          ))}
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:ml-auto sm:justify-end">
+          <Skeleton className="h-5 w-16 shrink-0" />
+          <Skeleton className="h-3.5 w-24 max-w-full" />
+          <Skeleton className="hidden size-9 shrink-0 md:block" />
+        </div>
       </div>
       <div className="space-y-1">
         <Skeleton className="mb-2 h-4 w-36" />
@@ -382,7 +385,7 @@ export function AiAnalyticsSkeleton({ label }: { label?: string }) {
 export function KeysSkeleton() {
   return (
     <AdminLoadingStatus className="space-y-(--section-gap)">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center gap-2">
         <Skeleton className="h-4 w-48 max-w-full" />
         <Skeleton className="size-9 shrink-0" />
       </div>
@@ -452,16 +455,19 @@ export function FormDetailSkeleton() {
 export function MeetDetailSkeleton() {
   return (
     <AdminLoadingStatus className="space-y-(--section-gap)">
-      <div className="flex flex-col divide-y divide-border/40 border-y border-border/40 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-6 sm:gap-y-1.5 sm:divide-y-0 sm:py-2">
-        {[0, 1, 2, 3, 4].map((item) => (
-          <div
-            key={item}
-            className="flex items-baseline justify-between gap-3 py-1.5 sm:inline-flex sm:justify-start sm:gap-2 sm:py-0"
-          >
-            <Skeleton className="h-3.5 w-20 max-w-full" />
-            <Skeleton className="h-4 w-12 shrink-0" />
-          </div>
-        ))}
+      <div className="flex flex-col gap-2 border-y border-border/40 py-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3 sm:py-2">
+        <div className="flex min-w-0 flex-col divide-y divide-border/40 sm:flex-1 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-6 sm:gap-y-1.5 sm:divide-y-0">
+          {[0, 1, 2, 3, 4].map((item) => (
+            <div
+              key={item}
+              className="flex items-baseline justify-between gap-3 py-1.5 sm:inline-flex sm:justify-start sm:gap-2 sm:py-0"
+            >
+              <Skeleton className="h-3.5 w-20 max-w-full" />
+              <Skeleton className="h-4 w-12 shrink-0" />
+            </div>
+          ))}
+        </div>
+        <Skeleton className="size-9 shrink-0 sm:ml-auto" />
       </div>
       {[0, 1, 2].map((section) => (
         <div key={section} className="space-y-4">

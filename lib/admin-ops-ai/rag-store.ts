@@ -23,7 +23,7 @@ const DOCS_DIR = path.join(process.cwd(), "docs");
  * Extracts sections and chunks from Markdown content
  */
 function parseMarkdownToChunks(filePath: string, relativePath: string, rawText: string): DocChunk[] {
-  const lines = rawText.split("\n");
+  const lines = rawText.replace(/\r\n/g, "\n").split("\n");
   const chunks: DocChunk[] = [];
   
   let currentDocTitle = path.basename(filePath, ".md");
@@ -105,8 +105,8 @@ async function scanDocsRecursively(dir: string, baseDir: string = dir): Promise<
         const subChunks = await scanDocsRecursively(fullPath, baseDir);
         chunks.push(...subChunks);
       } else if (entry.isFile() && entry.name.endsWith(".md")) {
-        const relativePath = path.relative(process.cwd(), fullPath);
-        const text = await fs.readFile(fullPath, "utf-8");
+        const relativePath = path.relative(process.cwd(), fullPath).split(path.sep).join("/");
+        const text = (await fs.readFile(fullPath, "utf-8")).replace(/\r\n/g, "\n");
         chunks.push(...parseMarkdownToChunks(fullPath, relativePath, text));
       }
     }
@@ -127,7 +127,7 @@ export async function buildDocsKnowledgeBase(): Promise<DocChunk[]> {
   // Also include AGENTS.md for durable repository rules
   try {
     const agentsPath = path.join(process.cwd(), "AGENTS.md");
-    const agentsText = await fs.readFile(agentsPath, "utf-8");
+    const agentsText = (await fs.readFile(agentsPath, "utf-8")).replace(/\r\n/g, "\n");
     chunks.push(...parseMarkdownToChunks(agentsPath, "AGENTS.md", agentsText));
   } catch {
     // Optional

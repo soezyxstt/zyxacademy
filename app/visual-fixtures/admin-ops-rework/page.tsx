@@ -14,6 +14,7 @@ import { AiAnalyticsClient } from "@/app/(admin)/admin/ops/analytics/analytics-c
 import { KeysClient } from "@/app/(admin)/admin/ops/keys/keys-client";
 import { ActivityTable } from "@/app/(admin)/admin/ops/tutor-activity/_components/activity-table";
 import { FeatureUsageOverview } from "@/app/(admin)/admin/ops/feature-usage/feature-usage-overview";
+import { UsageRangeSelect } from "@/app/(admin)/admin/ops/feature-usage/usage-range-select";
 import type { TutorActivityItem } from "@/app/(admin)/admin/ops/tutor-activity/dal";
 import { MOCK_FEATURE_USAGE } from "./feature-usage-data";
 
@@ -172,7 +173,7 @@ function AdminOpsReworkContent() {
                 />
               )}
               {view === "analytics" && <AiAnalyticsClient />}
-              {view === "feature-usage" && <FeatureUsageOverview metrics={MOCK_FEATURE_USAGE} />}
+              {view === "feature-usage" && <FeatureUsageOverview metrics={MOCK_FEATURE_USAGE} rangeControl={<UsageRangeSelect current={30} />} />}
               {view === "keys" && <KeysClient />}
               {view === "mobile-ops" && <OpsClient />}
             </ApplicationPage>

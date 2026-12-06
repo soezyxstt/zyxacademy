@@ -85,13 +85,13 @@ describe("Course Video Playlists Contract", () => {
   });
 
   describe("Admin Navigation Contract", () => {
-    test("Video lives in the Siapkan section right after Dokumen", () => {
+    test("Video is a direct item right after Dokumen in the Prepare group", () => {
       const items = getAdminCourseNavItems("kalkulus-1");
-      const siapkan = items.find((i) => i.id === "siapkan");
+      const videos = items.find((i) => i.id === "videos");
+      const ids = items.map((i) => i.id);
 
-      expect(siapkan?.href).toBe("/admin/courses/kalkulus-1/bab");
-      expect(siapkan?.paths?.[1]).toBe("/admin/courses/kalkulus-1/documents");
-      expect(siapkan?.paths?.[2]).toBe("/admin/courses/kalkulus-1/videos");
+      expect(videos?.href).toBe("/admin/courses/kalkulus-1/videos");
+      expect(ids.indexOf("videos")).toBe(ids.indexOf("documents") + 1);
     });
   });
 

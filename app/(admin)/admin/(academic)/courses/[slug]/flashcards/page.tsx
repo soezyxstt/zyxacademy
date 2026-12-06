@@ -4,7 +4,6 @@ import { assertAdmin } from "@/lib/auth/admin-guards-server";
 import { pageTitle } from "@/lib/site";
 import { getTranslations } from "@/lib/i18n/server";
 import { CourseDetailHeader } from "@/components/admin/course-detail/course-detail-header";
-import { CourseSectionNav } from "@/components/admin/course-section-nav";
 import { FlashcardsTab } from "@/components/admin/course-detail/flashcards-tab";
 import { getCourseDetailData } from "../../actions";
 import { getCourseFlashcardsData } from "../../flashcard-actions";
@@ -49,8 +48,7 @@ export default async function AdminCourseFlashcardsPage({ params }: Props) {
 
   return (
     <div className="min-w-0 space-y-(--compact-gap)">
-      <CourseDetailHeader course={courseData.course} />
-      <CourseSectionNav slug={slug} section="tulis" />
+      <CourseDetailHeader title={courseData.course.title} />
       <FlashcardsTab
         courseId={flashcardData.course.id}
         courseTitle={flashcardData.course.title}

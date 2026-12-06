@@ -5,7 +5,6 @@ import { assertAdmin } from "@/lib/auth/admin-guards-server";
 import { pageTitle } from "@/lib/site";
 import { getTranslations } from "@/lib/i18n/server";
 import { CourseDetailHeader } from "@/components/admin/course-detail/course-detail-header";
-import { CourseSectionNav } from "@/components/admin/course-section-nav";
 import { CourseDocumentsClient } from "@/app/(student)/courses/[id]/material/course-documents-client";
 import { resolveCourseIdentity } from "@/lib/admin/course-identity";
 import { listAdminCourseMaterials } from "@/lib/admin/course-material-preview";
@@ -45,8 +44,7 @@ export default async function AdminCourseDocumentsPage({ params, searchParams }:
 
   return (
     <div className="min-w-0 space-y-(--compact-gap)">
-      <CourseDetailHeader course={data.course} />
-      <CourseSectionNav slug={slug} section="siapkan" />
+      <CourseDetailHeader title={data.course.title} />
       <Suspense fallback={null}>
         <CourseDocumentsClient
           courseId={identity.primaryId}

@@ -1,5 +1,4 @@
 import { AdminLoadingStatus } from "@/components/admin/loading-status";
-import { CourseLoadingHeader } from "./course-loading-header";
 import { Skeleton } from "@/components/ui/skeleton";
 
 function Toolbar() {
@@ -41,10 +40,9 @@ function Stats() {
   );
 }
 
-function Shell({ children, courseHeader = true, showSectionNav = true }: { children: React.ReactNode; courseHeader?: boolean; showSectionNav?: boolean }) {
+function Shell({ children }: { children: React.ReactNode }) {
   return (
     <AdminLoadingStatus className="min-w-0 space-y-(--compact-gap)">
-      {courseHeader && <CourseLoadingHeader showSectionNav={showSectionNav} />}
       {children}
     </AdminLoadingStatus>
   );
@@ -83,7 +81,7 @@ function ChapterRows({ count = 5 }: { count?: number }) {
 
 export function CourseOverviewLoading() {
   return (
-    <Shell showSectionNav={false}>
+    <Shell>
       <div className="space-y-4" aria-hidden="true">
         <dl className="grid grid-cols-3 gap-x-4 gap-y-3 border-y border-border/60 py-3 lg:flex lg:flex-wrap lg:gap-x-8">
           {[0, 1, 2, 3, 4, 5].map((item) => (
@@ -209,7 +207,7 @@ export function CourseLeaderboardLoading() {
 }
 
 export function CourseReviewLoading() {
-  return <Shell><Skeleton className="h-9 w-64 max-w-full" aria-hidden="true" /><Toolbar /><Rows /></Shell>;
+  return <Shell><Toolbar /><Rows /></Shell>;
 }
 
 export function CourseReviewDetailLoading() {
@@ -238,7 +236,7 @@ export function CourseReviewDetailLoading() {
 
 export function CourseQuizFormLoading() {
   return (
-    <Shell courseHeader={false}>
+    <Shell>
       <div className="flex flex-wrap items-center justify-between gap-2" aria-hidden="true">
         <div className="flex gap-2">
           <Skeleton className="h-9 w-32 max-w-full" />
@@ -267,7 +265,7 @@ export function CourseTryoutsLoading() {
 
 export function CourseAnalyticsDetailLoading() {
   return (
-    <Shell courseHeader={false}>
+    <Shell>
       <div className="hidden justify-end md:flex" aria-hidden="true">
         <Skeleton className="size-9 shrink-0" />
       </div>

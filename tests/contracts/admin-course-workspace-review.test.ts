@@ -136,13 +136,25 @@ describe("CP3B Admin Course Workspace Review Materi Contract", () => {
   });
 
   describe("Sidebar and navbar integration", () => {
-    test("sidebar navigation reaches Review Materi through the Tulis section", () => {
+    test("sidebar navigation reaches Review Materi as a direct item", () => {
       const items = getAdminCourseNavItems("kalkulus-1");
-      const tulisItem = items.find((item) => item.id === "tulis");
-      expect(tulisItem).toBeDefined();
-      expect(tulisItem?.href).toBe("/admin/courses/kalkulus-1/review");
-      expect(tulisItem?.paths).toContain("/admin/courses/kalkulus-1/review");
-      expect(items.map((item) => item.id)).toEqual(["ringkasan", "siapkan", "tulis", "nilai", "pantau"]);
+      const reviewItem = items.find((item) => item.id === "review");
+      expect(reviewItem).toBeDefined();
+      expect(reviewItem?.href).toBe("/admin/courses/kalkulus-1/review");
+      expect(items.map((item) => item.id)).toEqual([
+        "overview",
+        "bab",
+        "documents",
+        "videos",
+        "review",
+        "flashcards",
+        "quizzes",
+        "tryouts",
+        "questions",
+        "analytics",
+        "results",
+        "leaderboard",
+      ]);
     });
 
     test("mobile navbar maps course review path to Review Materi title", () => {

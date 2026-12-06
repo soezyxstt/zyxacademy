@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { CourseDetailHeader } from "@/components/admin/course-detail/course-detail-header";
-import { CourseSectionNav } from "@/components/admin/course-section-nav";
 import { CourseReviewWorkspace } from "@/components/admin/course-review-workspace";
 import { assertAdmin } from "@/lib/auth/admin-guards-server";
 import { resolveCourseIdentity } from "@/lib/admin/course-identity";
@@ -52,10 +51,6 @@ export default async function AdminCourseReviewPage({ params, searchParams }: Pr
     redirect("/admin");
   }
 
-  const [reviewText, navigationText] = await Promise.all([
-    getTranslations("adminAcademic.materials"),
-    getTranslations("admin.navigation"),
-  ]);
   const { slug } = await params;
   const { kind, tab, section, status, chapter, item } = await searchParams;
 
@@ -93,15 +88,7 @@ export default async function AdminCourseReviewPage({ params, searchParams }: Pr
 
   return (
     <div className="min-w-0 space-y-(--compact-gap)">
-      <CourseDetailHeader
-        course={courseData.course}
-        breadcrumbs={[
-          { label: navigationText("courses"), href: "/admin/courses" },
-          { label: identity.title, href: `/admin/courses/${encodeURIComponent(identity.slug)}` },
-          { label: reviewText("reviewTitle") },
-        ]}
-      />
-      <CourseSectionNav slug={slug} section="tulis" />
+      <CourseDetailHeader title={courseData.course.title} />
       <CourseReviewWorkspace
         slug={identity.slug}
         chapters={data.chapters}

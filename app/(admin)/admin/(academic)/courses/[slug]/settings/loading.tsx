@@ -1,11 +1,9 @@
 import { AdminLoadingStatus } from "@/components/admin/loading-status";
-import { CourseLoadingHeader } from "@/components/admin/course-detail/course-loading-header";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function SettingsLoading() {
   return (
     <AdminLoadingStatus className="min-w-0 space-y-(--compact-gap)">
-      <CourseLoadingHeader />
       <div className="max-w-4xl space-y-(--section-gap)" aria-hidden="true">
         <div className="space-y-(--compact-gap) border-b border-border/60 pb-(--section-gap)">
           <Skeleton className="h-6 w-36" />

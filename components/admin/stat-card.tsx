@@ -71,18 +71,35 @@ export type AdminStatStripItemProps = {
 export type AdminStatStripProps = {
   children: ReactNode;
   className?: string;
+  trailing?: ReactNode;
 };
 
-export function AdminStatStrip({ children, className }: AdminStatStripProps) {
+export function AdminStatStrip({ children, className, trailing }: AdminStatStripProps) {
+  if (!trailing) {
+    return (
+      <dl
+        className={cn(
+          "flex flex-col divide-y divide-border/40 border-y border-border/40 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-6 sm:gap-y-1.5 sm:divide-y-0 sm:py-2",
+          className
+        )}
+      >
+        {children}
+      </dl>
+    );
+  }
+
   return (
-    <dl
+    <div
       className={cn(
-        "flex flex-col divide-y divide-border/40 border-y border-border/40 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-6 sm:gap-y-1.5 sm:divide-y-0 sm:py-2",
+        "flex flex-col gap-2 border-y border-border/40 py-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3 sm:py-2",
         className
       )}
     >
-      {children}
-    </dl>
+      <dl className="flex min-w-0 flex-col divide-y divide-border/40 sm:flex-1 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-6 sm:gap-y-1.5 sm:divide-y-0">
+        {children}
+      </dl>
+      <div className="flex shrink-0 flex-wrap items-center gap-2 sm:ml-auto sm:justify-end">{trailing}</div>
+    </div>
   );
 }
 

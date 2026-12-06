@@ -63,7 +63,7 @@ export default async function TryoutAuthoringVisualFixturePage({
   ) : (
     <main id="main-content" className="min-h-screen bg-background p-4 text-foreground sm:p-6">
       <div className="mx-auto max-w-5xl space-y-4">
-        <CourseDetailHeader course={course} />
+        <CourseDetailHeader title={course.title} />
         <TryoutsClient
           courseId={course.id}
           initialTryouts={emptyAdmin ? [] : [exam]}

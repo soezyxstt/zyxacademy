@@ -657,6 +657,7 @@
     "searchLabel": "Cari {kind}",
     "allChapters": "Semua bab",
     "chaptersLabel": "Bab",
+    "kindLabel": "Jenis konten",
     "noChapter": "Tanpa bab",
     "filterNeedsReview": "Perlu review",
     "filterAll": "Semua",

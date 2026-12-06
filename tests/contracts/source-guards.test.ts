@@ -53,7 +53,8 @@ describe("source guards: admin authentication", () => {
     expect(page).not.toContain("<Tabs");
     expect(existsSync("components/admin/course-detail/course-detail-client.tsx")).toBe(false);
     expect(source(`${courseRoot}/bab/page.tsx`)).toContain("<ChaptersTab");
-    expect(source("components/admin-sidebar.tsx")).toContain('child("tryouts")');
+    expect(source("components/admin-sidebar.tsx")).toContain("buildAdminCourseSidebarGroups");
+    expect(source("components/navigation/admin/admin-nav-model.ts")).toContain('assess: ["quizzes", "tryouts", "questions", "analytics"]');
     const ideaPage = source(`${courseRoot}/review/idea/[bundleId]/page.tsx`);
     const productPage = source(`${courseRoot}/review/product/[bundleId]/page.tsx`);
     expect(ideaPage).toContain("resolveLegacyBundleReviewHref");
