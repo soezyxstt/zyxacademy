@@ -475,6 +475,7 @@ function ScrollTabStripArrows({
   canScrollLeft: boolean;
   canScrollRight: boolean;
 }) {
+  const t = useTranslations("ui");
   const scrollLeft = () => {
     const strip = stripRef.current;
     if (!strip) return;
@@ -506,7 +507,7 @@ function ScrollTabStripArrows({
           type="button"
           data-slot="tabs-scroll-left"
           tabIndex={-1}
-          aria-label="Scroll tabs left"
+          aria-label={t("scrollTabsLeft")}
           onClick={scrollLeft}
           className="absolute left-0.5 z-10 flex size-6 items-center justify-center rounded-full border border-border/60 bg-background/90 text-muted-foreground shadow-xs backdrop-blur-xs transition-colors hover:text-foreground active:scale-95"
         >
@@ -518,7 +519,7 @@ function ScrollTabStripArrows({
           type="button"
           data-slot="tabs-scroll-right"
           tabIndex={-1}
-          aria-label="Scroll tabs right"
+          aria-label={t("scrollTabsRight")}
           onClick={scrollRight}
           className="absolute right-0.5 z-10 flex size-6 items-center justify-center rounded-full border border-border/60 bg-background/90 text-muted-foreground shadow-xs backdrop-blur-xs transition-colors hover:text-foreground active:scale-95"
         >

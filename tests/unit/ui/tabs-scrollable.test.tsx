@@ -300,8 +300,8 @@ describe("scroll strip arrow contract", () => {
 
     expect(tabsHtml).not.toContain('data-slot="tabs-scroll-left"');
     expect(tabsHtml).not.toContain('data-slot="tabs-scroll-right"');
-    expect(tabsHtml).not.toContain('aria-label="Scroll tabs left"');
-    expect(tabsHtml).not.toContain('aria-label="Scroll tabs right"');
+    expect(tabsHtml).not.toContain('aria-label="Geser tab ke kiri"');
+    expect(tabsHtml).not.toContain('aria-label="Geser tab ke kanan"');
 
     const navHtml = renderAtViewport(
       false,
@@ -319,8 +319,8 @@ describe("scroll strip arrow contract", () => {
 
     expect(navHtml).not.toContain('data-slot="tabs-scroll-left"');
     expect(navHtml).not.toContain('data-slot="tabs-scroll-right"');
-    expect(navHtml).not.toContain('aria-label="Scroll tabs left"');
-    expect(navHtml).not.toContain('aria-label="Scroll tabs right"');
+    expect(navHtml).not.toContain('aria-label="Geser tab ke kiri"');
+    expect(navHtml).not.toContain('aria-label="Geser tab ke kanan"');
   });
 
   test("defines chevron arrow buttons gated on canScrollLeft and canScrollRight", () => {
@@ -328,8 +328,8 @@ describe("scroll strip arrow contract", () => {
     expect(tabsSource).toContain("ChevronRight");
     expect(tabsSource).toContain('data-slot="tabs-scroll-left"');
     expect(tabsSource).toContain('data-slot="tabs-scroll-right"');
-    expect(tabsSource).toContain('aria-label="Scroll tabs left"');
-    expect(tabsSource).toContain('aria-label="Scroll tabs right"');
+    expect(tabsSource).toContain('aria-label={t("scrollTabsLeft")}');
+    expect(tabsSource).toContain('aria-label={t("scrollTabsRight")}');
     expect(tabsSource).toContain("tabIndex={-1}");
     expect(tabsSource).toContain("canScrollLeft &&");
     expect(tabsSource).toContain("canScrollRight &&");

@@ -6,6 +6,8 @@
   "selectPlaceholder": "Pilih opsi",
   "sectionNavigation": "Navigasi bagian",
   "moreTabs": "Lebih",
+  "scrollTabsLeft": "Geser tab ke kiri",
+  "scrollTabsRight": "Geser tab ke kanan",
   "theme": {
     "switch": "Ubah tema",
     "light": "Terang",
