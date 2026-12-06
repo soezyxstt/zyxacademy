@@ -219,7 +219,7 @@ export function QuizInsightDetailClient({
             </div>
           ))}
         </div>
-        <Skeleton className="h-10 w-80 max-w-full" />
+        <Skeleton className="h-4 w-80 max-w-full" />
         <div className="grid gap-(--section-gap) md:grid-cols-2">
           {[0, 1].map((i) => <div key={i} className="space-y-3"><Skeleton className="h-5 w-40" /><Skeleton className="h-32 w-full" /></div>)}
         </div>

@@ -39,13 +39,14 @@ test("dashboard streams its plan and mastery independently", async ({ page }, in
   await expect(mastery).toBeAttached();
   const progress = page.locator('#main-content a[href="/id/demo/overview?course=fictional-fisika"]');
   await expect(progress).toBeVisible();
+  const skeletonBounds = await plan.boundingBox(); // capture before `capture()`/screenshot drains streaming
   await capture(page, info, "dashboard-partial", plan);
   const before = await progress.boundingBox();
-  const skeletonBounds = await plan.boundingBox();
   await expect(plan).toBeHidden({ timeout: 60000 });
   await expect(mastery).toBeAttached();
   const after = await progress.boundingBox();
-  const planBounds = await page.locator("main header:has(h1)").locator("..").boundingBox();
+  // Ready plan is `<section>` inside TodayPlan; PageHeader is sr-only, not a `<header>`.
+  const planBounds = await page.locator("main section").first().boundingBox();
   expect(before).not.toBeNull();
   expect(after).not.toBeNull();
   expect(skeletonBounds).not.toBeNull();

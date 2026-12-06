@@ -5,17 +5,42 @@ import {
   DashboardSectionSkeleton,
 } from "./dashboard-skeletons";
 
+// Desktop keeps the two-column anatomy (primary: activeAndReading +
+// weakConcepts; secondary: todayPlan, gamification, reviewQueue,
+// availableAssessments, recommendedCourses). On mobile the ready feed order is
+// todayPlan, gamification, activeAndReading, reviewQueue,
+// availableAssessments, weakConcepts, recommendedCourses, so the column
+// wrappers dissolve (`contents`) and the blocks take that order instead of
+// stacking column by column.
 export default function DashboardLoading() {
   return (
-    <ApplicationPage role="status" className="pb-16">
+    <ApplicationPage role="status" spacing="space-y-0" className="pb-16">
       <TranslatedText namespace="ui" messageKey="status.loading" className="sr-only" />
-      <div className="grid w-full min-w-0 gap-5 md:gap-(--section-gap) lg:grid-cols-12" aria-hidden="true">
-        <div className="min-w-0 space-y-5 md:space-y-(--section-gap) lg:col-span-7">
-          <DashboardPrimaryLearningSkeleton count={2} />
+      <div className="grid w-full min-w-0 gap-8 lg:grid-cols-12 lg:gap-10" aria-hidden="true">
+        <div className="contents min-w-0 lg:block lg:col-span-7 lg:space-y-10">
+          <div className="order-3 lg:order-none">
+            <DashboardPrimaryLearningSkeleton count={2} />
+          </div>
+          <div className="order-6 lg:order-none">
+            <DashboardSectionSkeleton rows={2} />
+          </div>
         </div>
-        <div className="min-w-0 space-y-5 md:space-y-(--section-gap) lg:col-span-5">
-          <DashboardSectionSkeleton rows={3} />
-          <DashboardSectionSkeleton rows={2} />
+        <div className="contents min-w-0 lg:block lg:col-span-5 lg:space-y-10 lg:border-l lg:border-border/35 lg:pl-10">
+          <div className="order-1 lg:order-none">
+            <DashboardSectionSkeleton rows={3} />
+          </div>
+          <div className="order-2 lg:order-none">
+            <DashboardSectionSkeleton rows={2} />
+          </div>
+          <div className="order-[4] lg:order-none">
+            <DashboardSectionSkeleton rows={3} />
+          </div>
+          <div className="order-5 lg:order-none">
+            <DashboardSectionSkeleton rows={2} />
+          </div>
+          <div className="order-7 lg:order-none">
+            <DashboardSectionSkeleton rows={2} />
+          </div>
         </div>
       </div>
     </ApplicationPage>

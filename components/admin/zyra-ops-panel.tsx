@@ -21,8 +21,6 @@ export function ZyraOpsPanel() {
   if (error) {
     return <p className="flex items-center gap-2 text-body-sm text-status-warning"><TriangleAlert className="size-4" /> {t("zyraOps.unavailable")}</p>;
   }
-  if (!metrics) return <ZyraOpsSkeleton />;
-
   const formatCount = (value: number | null) => value === null
     ? t("zyraOps.noNumber")
     : t("zyraOps.number", { value });
@@ -35,10 +33,11 @@ export function ZyraOpsPanel() {
             <Activity className="size-5 text-brand-primary" aria-hidden="true" /> {t("zyraOps.title")}
           </h2>
         </div>
-        <AdminIconAction variant="outline" label={t("analyticsUI.refresh")} onClick={() => void refetch()} disabled={loading}>
+        <AdminIconAction variant="outline" label={t("analyticsUI.refresh")} onClick={() => void refetch()} disabled={loading || !metrics}>
             <RefreshCw aria-hidden className={loading ? "size-4 animate-spin" : "size-4"} />
           </AdminIconAction>
       </div>
+      {!metrics ? <ZyraOpsSkeleton showHeader={false} /> : (<>
       <div className="space-y-2" aria-live="polite">
         <h3 className="font-semibold text-body-sm text-foreground">{t("zyraOps.alerts")}</h3>
         {metrics.alerts.length === 0 ? (
@@ -149,6 +148,7 @@ export function ZyraOpsPanel() {
           )}
         </div>
       </div>
+      </>)}
     </section>
   );
 }

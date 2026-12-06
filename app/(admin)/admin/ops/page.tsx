@@ -14,14 +14,12 @@ export async function generateMetadata() {
   return { title: pageTitle(t("ops.title")), description: t("ops.description") };
 }
 
-export default async function OpsPage() {
-  const t = await getTranslations("adminOps");
+export default function OpsPage() {
   return (
     <div className="space-y-5">
       <AdminPageHeader
         icon={Activity}
         title={<TranslatedText namespace="adminOps" messageKey="ops.title" />}
-        description={t("ops.description")}
       />
       <OpsClient />
       <ZyraOpsPanel />

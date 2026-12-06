@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { BookOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ContinueReadingData } from "@/types/course-learning";
 import { studentSectionClass } from "@/components/course/course-surfaces";
 import { MathText } from "@/components/course/math-text";
@@ -10,23 +11,28 @@ import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n/client";
 
 export function ContinueReadingSkeleton() {
+  const t = useTranslations("studentCourse");
   return (
     <div className={cn(studentSectionClass(), "flex flex-col justify-between gap-3")}>
       <div>
-        <div className="flex items-center gap-2 mb-4">
-          <div className="size-5 bg-muted rounded-md animate-pulse" />
-          <div className="h-5 w-36 bg-muted rounded-md animate-pulse" />
-        </div>
+        <h3 className="font-heading text-body-base font-bold text-foreground flex items-center gap-2 mb-3">
+          <BookOpen className="size-4.5 text-brand-primary" aria-hidden="true" />
+          {t("course.continueReading.title")}
+        </h3>
         <div className="space-y-3">
-          <div className="h-5 w-3/4 bg-muted rounded-md animate-pulse" />
-          <div className="h-4 w-1/2 bg-muted rounded-md animate-pulse" />
-          <div className="space-y-1.5 pt-2">
-            <div className="h-1.5 w-full bg-muted rounded-md animate-pulse" />
-            <div className="h-3 w-16 bg-muted rounded-md animate-pulse" />
+          <div>
+            <Skeleton className="h-5 w-3/4" />
+            <Skeleton className="mt-0.5 h-4 w-1/2" />
+          </div>
+          <div className="space-y-1">
+            <Skeleton className="h-1.5 w-full rounded-md" />
+            <Skeleton className="h-4 w-16" />
           </div>
         </div>
       </div>
-      <div className="h-9 w-full bg-muted rounded-md animate-pulse mt-4" />
+      <div className="mt-4">
+        <Skeleton className="h-7 w-full rounded-md" />
+      </div>
     </div>
   );
 }

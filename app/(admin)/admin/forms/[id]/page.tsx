@@ -413,7 +413,7 @@ export default function DetailedFormAnalyticsPage({
       )}
 
       {loading ? (
-        <FormDetailSkeleton showHeader={!form} />
+        <FormDetailSkeleton />
       ) : !form ? (
         <AdminEmptyState icon={AlertCircle} title={t("formDetailsUI.formNotFound")} />
       ) : (

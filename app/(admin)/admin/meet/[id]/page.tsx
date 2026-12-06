@@ -113,7 +113,7 @@ export default function DetailedMeetingLogPage({
       )}
 
       {loading ? (
-        <MeetDetailSkeleton showHeader={false} />
+        <MeetDetailSkeleton />
       ) : !analytics ? (
         <AdminEmptyState compact icon={AlertCircle} title={translate("meetDetailUI.notFound")} />
       ) : (

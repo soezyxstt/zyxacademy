@@ -11,8 +11,7 @@ import { getStudentDiscussionListScope, requireDiscussionCourse, resolveDiscussi
 import { getSessionDiscussionActor } from "@/lib/discussions/session";
 import { getEquippedZyraAppearance } from "@/lib/gamification/queries";
 import { getTranslations } from "@/lib/i18n/server";
-import { DiscussionClient } from "./discussion-client";
-import { DiscussionWorkspaceSkeleton } from "./discussion-skeleton";
+import { DiscussionClient, DiscussionWorkspaceShell } from "./discussion-client";
 
 export async function DiscussionPage({ courseId, surface }: { courseId?: string; surface: "student" | "tutor" | "admin" }) {
   const session = await getAuthSession();
@@ -44,10 +43,11 @@ export async function DiscussionPage({ courseId, surface }: { courseId?: string;
   ]);
   const listScope = listAccess && session.session?.id ? { ...listAccess, sessionId: session.session.id } : undefined;
   const backHref = courseId ? surface === "tutor" ? `/tutor/${encodeURIComponent(courseId)}` : `/courses/${encodeURIComponent(courseId)}` : undefined;
+  const viewer = { id: actor.id, name: session.user.name || t("unknownUser"), role: actor.role, skinId: appearance.skinId };
   return <ApplicationPage data-discussion-page spacing="space-y-(--compact-gap)" className={pageClassName}>
     <PageHeader title={t("title")} backHref={backHref} className={backHref ? "px-3 md:px-0" : undefined} />
-    <Suspense fallback={<DiscussionWorkspaceSkeleton label={t("loadingThread")} />}>
-      <DiscussionClient key={`${actor.id}:${courseKey ?? "all"}:${surface}`} viewer={{ id: actor.id, name: session.user.name || t("unknownUser"), role: actor.role, skinId: appearance.skinId }} courseId={courseKey} listScope={listScope} />
+    <Suspense fallback={<DiscussionWorkspaceShell viewer={viewer} label={t("loadingThread")} channelLocked={Boolean(courseId)} />}>
+      <DiscussionClient key={`${actor.id}:${courseKey ?? "all"}:${surface}`} viewer={viewer} courseId={courseKey} listScope={listScope} />
     </Suspense>
   </ApplicationPage>;
 }

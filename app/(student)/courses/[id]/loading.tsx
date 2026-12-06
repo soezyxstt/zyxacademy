@@ -4,7 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export default function CourseLoading() {
   return (
-    <ApplicationPage role="status" spacing="space-y-4">
+    <ApplicationPage role="status" spacing="space-y-(--compact-gap)">
       <TranslatedText namespace="ui" messageKey="status.loading" className="sr-only" />
       <div className="divide-y divide-border/50 border-t border-border/50" aria-hidden="true">
         {[1, 2, 3, 4, 5].map((item) => (

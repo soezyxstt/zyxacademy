@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ApplicationPage } from "@/components/application-page";
 import { DiscussionWorkspace } from "@/components/discussions/discussion-workspace";
-import { DiscussionWorkspaceSkeleton } from "@/components/discussions/discussion-skeleton";
 import { mentionHandle } from "@/components/discussions/discussion-adapter";
 import type { DiscussionChannel, DiscussionDraftInput, DiscussionMessage, DiscussionPerson, DiscussionQuestion, DiscussionWorkspaceProps } from "@/components/discussions/view-model";
 import { useStudentSocial } from "@/components/gamification/social-provider";
@@ -47,7 +46,6 @@ export function DemoDiscussions({ courseId }: { courseId?: string }) {
   const { state: rewards } = useDemoGamification();
   const query = useSearchParams();
   const [state, setState] = useState(emptyDemoDiscussion);
-  const [ready, setReady] = useState(false);
   const [search, setSearch] = useState("");
   const [resolvedOpen, setResolvedOpen] = useState(false);
   const name = experience.account?.name ?? "Pelajar Demo";
@@ -57,7 +55,6 @@ export function DemoDiscussions({ courseId }: { courseId?: string }) {
   useEffect(() => {
     function sync() {
       try { setState(readState()); } catch { /* Keep the seed visible when storage is unavailable. */ }
-      setReady(true);
     }
     function onStorage(event: StorageEvent) {
       if (event.key === demoDiscussionKey || event.key === null) sync();
@@ -187,7 +184,7 @@ export function DemoDiscussions({ courseId }: { courseId?: string }) {
 
   return <ApplicationPage data-discussion-page spacing="space-y-2" className="pb-2 pt-2 sm:pb-3 sm:pt-3">
     <PageHeader title={t("title")} backHref={courseId ? experience.href?.(`/courses/${encodeURIComponent(courseId)}`) : undefined} className="mb-2" />
-    {!ready ? <DiscussionWorkspaceSkeleton label={t("loadingThread")} /> : <DiscussionWorkspace
+    <DiscussionWorkspace
       viewer={viewer} channels={channels} questions={filtered.filter(item => item.status !== "resolved")}
       resolvedQuestions={resolvedOpen ? filtered.filter(item => item.status === "resolved") : []} resolvedOpen={resolvedOpen} onResolvedOpenChange={setResolvedOpen}
       selectedQuestion={selectedQuestion} selectedChannelId={selectedChannelId} channelFilterLocked={Boolean(courseId)} selectedQuestionId={selectedQuestion?.id ?? null}
@@ -213,6 +210,6 @@ export function DemoDiscussions({ courseId }: { courseId?: string }) {
       })}
       onSearchForwardTargets={noForwardTargets} onEditMessage={unavailable} onDeleteMessage={unavailable}
       onForwardMessage={unavailable} onReportMessage={unavailable} onLoadAuthorProfile={loadProfile}
-    />}
+    />
   </ApplicationPage>;
 }

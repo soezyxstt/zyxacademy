@@ -751,7 +751,39 @@ export default function AdminMeetPage() {
         </div>
 
         {loadingRecords ? (
-          <AdminLoadingStatus className="divide-y divide-border border-y border-border">{[0, 1, 2, 3].map((i) => <div key={i} className="flex items-center gap-4 px-4 py-(--table-row-padding)"><div className="min-w-0 flex-1 space-y-2"><Skeleton className="h-4 w-40 max-w-full" /><Skeleton className="h-3 w-24" /></div><Skeleton className="hidden h-4 w-24 sm:block" /><Skeleton className="hidden h-4 w-16 md:block" /><Skeleton className="h-8 w-8" /></div>)}</AdminLoadingStatus>
+          <AdminLoadingStatus className="divide-y divide-border border-y border-border">
+            <div className="divide-y divide-border/60 md:hidden" aria-hidden="true">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="space-y-1.5 py-(--row-padding)">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <Skeleton className="h-4 w-3/4" />
+                      <Skeleton className="h-3 w-1/2" />
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Skeleton className="h-8 w-24 max-w-full" />
+                      <Skeleton className="size-8 shrink-0" />
+                    </div>
+                  </div>
+                  <Skeleton className="h-3 w-24" />
+                </div>
+              ))}
+            </div>
+            <div className="hidden md:block" aria-hidden="true">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="flex items-center gap-4 px-4 py-(--table-row-padding)">
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <Skeleton className="h-4 w-40 max-w-full" />
+                    <Skeleton className="h-3 w-24" />
+                  </div>
+                  <Skeleton className="h-4 w-24 shrink-0" />
+                  <Skeleton className="h-4 w-20 shrink-0" />
+                  <Skeleton className="h-4 w-20 shrink-0" />
+                  <Skeleton className="size-8 shrink-0" />
+                </div>
+              ))}
+            </div>
+          </AdminLoadingStatus>
         ) : records.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-6 text-center">
             <Clock className="size-10 text-muted-foreground/60" />

@@ -2,31 +2,54 @@ import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { DocsIndexView } from "@/components/docs/docs-index-view";
 import { DocsShell } from "@/components/docs/docs-shell";
-import FormsLoading from "@/app/(admin)/admin/forms/loading";
-import FormDetailLoading from "@/app/(admin)/admin/forms/[id]/loading";
-import MeetLoading from "@/app/(admin)/admin/meet/loading";
-import MeetDetailLoading from "@/app/(admin)/admin/meet/[id]/loading";
-import OpsLoading from "@/app/(admin)/admin/ops/loading";
-import AnalyticsLoading from "@/app/(admin)/admin/ops/analytics/loading";
-import KeysLoading from "@/app/(admin)/admin/ops/keys/loading";
-import ShortLinksLoading from "@/app/(admin)/admin/ops/short-links/loading";
-import DocsLoading from "@/app/(admin)/admin/docs/loading";
+import { AdminLoadingStatus } from "@/components/admin/loading-status";
+import { Skeleton } from "@/components/ui/skeleton";
+import { FormsBuilderSkeleton } from "@/app/(admin)/admin/forms/loading-skeleton";
 import DocLoading from "@/app/(admin)/admin/docs/[slug]/loading";
 import {
+  AiAnalyticsSkeleton,
   DocumentTextSkeleton,
+  FormDetailSkeleton,
+  FlagsSkeleton,
   FormListSkeleton,
+  KeysSkeleton,
   LeaderboardRowsSkeleton,
   MediaItemsSkeleton,
+  MeetDetailSkeleton,
+  MeetPageSkeleton,
+  OpsMetricsSkeleton,
   ParticipantPickerSkeleton,
   ProductCatalogSkeleton,
   PublicLinksSkeleton,
   QuestionPickerSkeleton,
   QuizPreviewSkeleton,
   ReviewDetailSkeleton,
+  ShortLinksSkeleton,
   VoucherListSkeleton,
   ZyraOpsSkeleton,
   ZyraUsageSkeleton,
 } from "@/components/admin/content-loading-skeletons";
+
+function DocsIndexLoading() {
+  return (
+    <AdminLoadingStatus className="max-w-3xl space-y-(--section-gap)">
+      <Skeleton className="h-9 w-full" />
+      {[0, 1, 2].map((section) => (
+        <div key={section} className="space-y-2.5">
+          <Skeleton className="h-5 w-44" />
+          <div className="divide-y divide-border border-t border-border/55">
+            {[0, 1, 2].map((row) => (
+              <div key={row} className="space-y-2 py-(--row-padding)">
+                <Skeleton className="h-4 w-56 max-w-full" />
+                <Skeleton className="h-3.5 w-3/4" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </AdminLoadingStatus>
+  );
+}
 
 export default async function AdminSkeletonFixture({
   searchParams,
@@ -36,14 +59,20 @@ export default async function AdminSkeletonFixture({
   if (process.env.NODE_ENV !== "development") notFound();
   const { state } = await searchParams;
   const states: Record<string, ReactNode> = {
-    "route-forms": <FormsLoading />,
-    "route-form-detail": <FormDetailLoading />,
-    "route-meet": <MeetLoading />,
-    "route-meet-detail": <MeetDetailLoading />,
-    "route-ops": <OpsLoading />,
-    "route-analytics": <AnalyticsLoading />,
-    "route-keys": <KeysLoading />,
-    "route-short-links": <ShortLinksLoading />,
+    "route-forms": <FormsBuilderSkeleton />,
+    "route-form-detail": <FormDetailSkeleton />,
+    "route-meet": <MeetPageSkeleton />,
+    "route-meet-detail": <MeetDetailSkeleton />,
+    "route-ops": (
+      <div className="space-y-5">
+        <OpsMetricsSkeleton />
+        <ZyraOpsSkeleton />
+      </div>
+    ),
+    "route-analytics": <AiAnalyticsSkeleton />,
+    "route-flags": <FlagsSkeleton />,
+    "route-keys": <KeysSkeleton />,
+    "route-short-links": <ShortLinksSkeleton />,
     docs: (
       <DocsShell surface="admin" basePath="/visual-fixtures/docs-showcase/admin">
         <DocsIndexView surface="admin" basePath="/visual-fixtures/docs-showcase/admin" />
@@ -51,7 +80,7 @@ export default async function AdminSkeletonFixture({
     ),
     "docs-loading": (
       <DocsShell surface="admin" basePath="/visual-fixtures/docs-showcase/admin">
-        <DocsLoading />
+        <DocsIndexLoading />
       </DocsShell>
     ),
     "article-loading": (

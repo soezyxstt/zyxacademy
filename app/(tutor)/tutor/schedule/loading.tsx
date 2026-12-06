@@ -8,24 +8,34 @@ export default function TutorScheduleLoading() {
       <TranslatedText namespace="tutor.quizForm" messageKey="loading" className="sr-only" />
       {/* Mobile week-strip & daily agenda skeleton */}
       <div className="space-y-(--related-gap) md:hidden" aria-hidden="true">
+        <div className="flex h-11 items-center gap-1 border-b border-border/70">
+          <Skeleton className="h-4 w-16 max-w-full" />
+          <Skeleton className="h-4 w-20 max-w-full" />
+          <Skeleton className="h-4 w-16 max-w-full" />
+          <Skeleton className="ml-auto size-9 shrink-0" />
+        </div>
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Skeleton className="size-8 rounded-lg" />
-            <Skeleton className="h-5 w-36" />
-            <Skeleton className="size-8 rounded-lg" />
+          <div className="flex min-w-0 items-center gap-1">
+            <Skeleton className="size-9 shrink-0" />
+            <Skeleton className="h-5 w-36 max-w-full" />
+            <Skeleton className="size-9 shrink-0" />
           </div>
-          <Skeleton className="size-9" />
+          <div className="flex shrink-0 items-center gap-1">
+            <Skeleton className="h-6 w-10" />
+            <Skeleton className="size-9" />
+            <Skeleton className="size-9" />
+          </div>
         </div>
         <div className="grid grid-cols-7 gap-1 border-b border-border/60 pb-3">
           {Array.from({ length: 7 }, (_, day) => (
-            <Skeleton key={day} className="h-14 w-full rounded-md" />
+            <Skeleton key={day} className="h-13 w-full rounded-lg" />
           ))}
         </div>
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2 border-b border-border/40 pb-2">
           <Skeleton className="h-5 w-40 max-w-full" />
           <Skeleton className="size-9 shrink-0" />
         </div>
-        <div className="divide-y divide-border/55 border-y border-border/55">
+        <div className="divide-y divide-border/40">
           {[0, 1].map((row) => (
             <div key={row} className="flex items-start justify-between gap-2 py-(--row-padding)">
               <div className="min-w-0 flex-1 space-y-1.5">

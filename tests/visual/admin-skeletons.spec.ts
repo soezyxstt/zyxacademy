@@ -43,10 +43,14 @@ for (const state of [
     await expect(page).toHaveURL(new RegExp(`state=${state}$`));
     if (state !== "docs")
       await expect(page.getByRole("status").first()).toBeVisible();
-    else
+    else {
+      await page
+        .getByRole("button", { name: /cari dokumentasi|search documentation/i })
+        .click();
       await expect(
         page.getByRole("textbox", { name: /dokumentasi|documentation/i }),
       ).toBeVisible();
+    }
     await page.addStyleTag({
       content: "nextjs-portal { display: none !important; }",
     });
@@ -77,6 +81,9 @@ test("documentation navigation and search", async ({ page }, testInfo) => {
   });
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
   await page.goto("/visual-fixtures/admin-skeletons?state=docs");
+  await page
+    .getByRole("button", { name: /cari dokumentasi|search documentation/i })
+    .click();
   const search = page.getByRole("textbox", {
     name: /dokumentasi|documentation/i,
   });

@@ -1,5 +1,8 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { Calculator } from "lucide-react";
+import { AdminLoadingStatus } from "@/components/admin/loading-status";
+import { Skeleton } from "@/components/ui/skeleton";
 import { CustomPriceEstimator } from "@/components/admin/custom-price-estimator";
 import { TutorFeeEstimator } from "@/components/admin/tutor-fee-estimator";
 import { VoucherManagementTab } from "@/components/admin/voucher-management-tab";
@@ -17,15 +20,35 @@ export async function generateMetadata() {
   return { title: pageTitle(t("pricing.title")), description: t("pricing.description") };
 }
 
-export default async function AdminPricingPage() {
-  const t = await getTranslations("adminOps");
+async function DiscountsContent() {
   try {
     await assertAdmin();
   } catch {
     redirect("/");
   }
-
   const discounts = await getPricingDiscounts();
+  return <PricingDiscountSettings initialSettings={discounts} />;
+}
+
+export function DiscountsFallback() {
+  return (
+    <AdminLoadingStatus className="space-y-4">
+      <Skeleton className="h-5 w-40 max-w-full" />
+      <div className="grid gap-4 sm:grid-cols-2">
+        {[0, 1, 2, 3].map((field) => (
+          <div key={field} className="space-y-2">
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-9 w-full" />
+          </div>
+        ))}
+      </div>
+      <Skeleton className="h-9 w-32 max-w-full" />
+    </AdminLoadingStatus>
+  );
+}
+
+export default async function AdminPricingPage() {
+  const t = await getTranslations("adminOps");
   return (
     <div>
       <AdminPageHeader
@@ -53,7 +76,9 @@ export default async function AdminPricingPage() {
           <VoucherManagementTab />
         </TabsContent>
         <TabsContent value="discounts">
-          <PricingDiscountSettings initialSettings={discounts} />
+          <Suspense fallback={<DiscountsFallback />}>
+            <DiscountsContent />
+          </Suspense>
         </TabsContent>
       </Tabs>
     </div>

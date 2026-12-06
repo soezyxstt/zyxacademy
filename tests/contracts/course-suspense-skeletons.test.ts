@@ -117,6 +117,48 @@ describe("student course Suspense boundary and tailored skeleton contracts", () 
     expect(readerPage).toContain("<MaterialDetailContent");
   });
 
+  it("keeps static headers real in student top-level loading boundaries", () => {
+    const scheduleLoading = readSource("app/(student)/dashboard/schedule/loading.tsx");
+    expect(scheduleLoading).toContain("<PageHeader");
+    expect(scheduleLoading).toContain('messageKey="schedule.title"');
+    expect(scheduleLoading).toContain("<ScheduleCalendarSkeleton />");
+
+    const groupsPage = readSource("app/(student)/dashboard/groups/page.tsx");
+    expect(groupsPage).toContain("<PageHeader");
+    expect(groupsPage).toContain("<Suspense fallback={<StudentGroupsSkeleton />}>");
+    expect(groupsPage.indexOf("<PageHeader")).toBeLessThan(groupsPage.indexOf("<Suspense"));
+    expect(readSource("app/(student)/dashboard/groups/groups-skeleton.tsx")).toContain("StudentGroupsSkeleton");
+
+    const groupsLoading = readSource("app/(student)/dashboard/groups/loading.tsx");
+    expect(groupsLoading).toContain("<PageHeader");
+    expect(groupsLoading).toContain("<StudentGroupsSkeleton />");
+
+    const coursesLoading = readSource("app/(student)/courses/loading.tsx");
+    expect(coursesLoading).toContain("<PageHeader");
+    expect(coursesLoading).toContain('messageKey="catalog.pageTitle"');
+
+    const profileLoading = readSource("app/(student)/profile/loading.tsx");
+    expect(profileLoading).toContain("<PageHeader");
+    expect(profileLoading).toContain('messageKey="profile.pageTitle"');
+    expect(profileLoading).toContain("size-28");
+
+    const dashboardLoading = readSource("app/(student)/dashboard/loading.tsx");
+    expect(dashboardLoading).toContain("lg:gap-10");
+    expect(dashboardLoading).toContain("lg:border-l");
+  });
+
+  it("mirrors the assessment grid anatomy in quiz and tryout pending skeletons", () => {
+    const quizPlayer = readSource("components/course/quiz-player.tsx");
+    expect(quizPlayer).toContain('data-quiz-pending=""');
+    expect(quizPlayer).toContain("lg:grid-cols-12");
+    expect(quizPlayer).toContain("min-h-11");
+
+    const tryoutForm = readSource("components/course/tryout-form.tsx");
+    expect(tryoutForm).toContain('data-tryout-pending=""');
+    expect(tryoutForm).toContain("lg:grid-cols-12");
+    expect(tryoutForm).toContain("min-h-11");
+  });
+
   it("uses tailored skeletons in StudyPathTimeline and ScheduleClient instead of generic blocks or spinners", () => {
     const studyPath = readSource("components/course/study-path-timeline.tsx");
     expect(studyPath).toContain("CourseStudyPathSkeleton");
