@@ -337,24 +337,26 @@ export function CourseMasteryContentSkeleton({ announce = true }: AnnounceProp) 
           <Skeleton className="h-8 w-24 shrink-0 rounded-md" />
         </div>
         <div className="space-y-(--compact-gap)">
-          <CourseSkeletonSectionHeader />
+          <CourseSkeletonSectionHeader showMeta={false} />
           <div className="divide-y divide-border/50 border-b border-border/50">
             {[0, 1, 2].map((index) => (
               <div key={index}>
-                <div className="flex min-h-11 items-center gap-(--compact-gap)">
-                  <Skeleton className="h-4 min-w-0 flex-1 max-w-xs" />
-                  <Skeleton className="h-3 w-16 shrink-0" />
-                  <Skeleton className="size-4 shrink-0" />
+                <div className="flex min-h-11 items-center justify-between gap-(--compact-gap)">
+                  <Skeleton className="h-4 w-2/5 max-w-xs" />
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Skeleton className="h-3.5 w-16" />
+                    <Skeleton className="size-4" />
+                  </div>
                 </div>
                 {index === 0 && (
                   <div className="divide-y divide-border/30 pb-1">
                     {[0, 1].map((nestedIndex) => (
                       <div
                         key={nestedIndex}
-                        className="flex min-h-11 items-center gap-(--compact-gap) pl-6"
+                        className="flex items-center justify-between gap-(--compact-gap) py-2 pl-4"
                       >
                         <Skeleton className="h-3.5 w-40 max-w-full" />
-                        <Skeleton className="h-3 w-12 shrink-0" />
+                        <Skeleton className="h-3.5 w-12 shrink-0" />
                       </div>
                     ))}
                   </div>
@@ -378,7 +380,7 @@ export function CourseProgressContentSkeleton({ announce = true }: AnnounceProp)
             <RecentActivitySkeleton />
           </div>
           <div className="min-w-0 space-y-(--compact-gap) lg:col-span-5">
-            <CourseSkeletonSectionHeader />
+            <CourseSkeletonSectionHeader showMeta={false} />
             <div className="divide-y divide-border/50">
               {[0, 1].map((index) => (
                 <div key={index} className="flex min-h-11 items-center gap-3 py-(--row-padding)">
@@ -399,7 +401,7 @@ export function CourseLeaderboardContentSkeleton({ announce = true }: AnnouncePr
     <CourseSkeletonRegion testId="course-leaderboard-skeleton" announce={announce}>
       <div className="space-y-(--section-gap)">
         <section className="min-w-0 space-y-(--compact-gap)">
-          <CourseSkeletonSectionHeader />
+          <CourseSkeletonSectionHeader showMeta={false} />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Skeleton className="h-4 w-44 max-w-full" />
             <div className="flex shrink-0 items-center gap-2">
@@ -409,11 +411,12 @@ export function CourseLeaderboardContentSkeleton({ announce = true }: AnnouncePr
           </div>
         </section>
         <section className="min-w-0 space-y-(--compact-gap)">
-          <CourseSkeletonSectionHeader />
+          <CourseSkeletonSectionHeader showMeta={false} />
           <ol className="divide-y divide-border/50">
             {[0, 1, 2].map((index) => (
               <li key={index} className="flex items-start gap-3 py-(--row-padding)">
                 <Skeleton className="size-8 shrink-0 rounded-lg" />
+                <Skeleton className="size-9 shrink-0 rounded-full" />
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <Skeleton className="h-4 w-36 max-w-full" />
                   <Skeleton className="mt-1 h-3 w-48 max-w-full" />

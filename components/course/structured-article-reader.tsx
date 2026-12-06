@@ -282,6 +282,14 @@ function StructuredArticleReaderContent({
     enabled: learnerMode && !adapter,
   });
 
+  // The finish button must render the same disabled state on the server and
+  // during hydration. Adapter readiness and reading progress only become
+  // client-known after mount, so keep the button disabled until then.
+  const [readerMounted, setReaderMounted] = useState(false);
+  useEffect(() => {
+    setReaderMounted(true);
+  }, []);
+
   const historyResume = useRef<string | null>(null);
   useEffect(() => {
     if (!hydrated || !history || requestedSlug || historyResume.current === article.id) return;
@@ -727,6 +735,10 @@ function StructuredArticleReaderContent({
   }, [article.sections, sectionProgressMap, history, adapter?.completed]);
 
   const overallPercent = Math.min(100, Math.round((completedCount / totalSections) * 100));
+
+  const finishArticleDisabled = adapter
+    ? !readerMounted || !adapter.ready || adapter.completed
+    : !readerMounted || !hydrated || overallPercent >= 100;
 
   const handleFinishArticle = () => {
     if (adapter) {
@@ -1251,7 +1263,7 @@ function StructuredArticleReaderContent({
                       variant={learnerMode && (backHref || course?.id) ? "outline" : "default"}
                       size="default"
                       onClick={handleFinishArticle}
-                      disabled={adapter ? (!adapter.ready || adapter.completed) : (!hydrated || overallPercent >= 100)}
+                      disabled={finishArticleDisabled}
                       className="rounded-lg font-semibold gap-1.5"
                     >
                       <CheckCircle2 className="size-4" />
@@ -1325,7 +1337,7 @@ function StructuredArticleReaderContent({
               variant="default"
               size="sm"
               onClick={handleFinishArticle}
-              disabled={adapter ? !adapter.ready || adapter.completed : (!hydrated || overallPercent >= 100)}
+              disabled={finishArticleDisabled}
               className="min-h-10 gap-1.5 rounded-lg text-body-sm font-semibold"
             >
               <CheckCircle2 className="size-4" aria-hidden />
