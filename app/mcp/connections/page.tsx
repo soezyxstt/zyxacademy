@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { getTranslations } from "@/lib/i18n/server";
 import { listOAuthConnections, revokeOAuthConnection } from "@/lib/authoring/mcp-oauth";
 import { Button } from "@/components/ui/button";
+import { formatIsoDateUtc } from "@/lib/date-utils";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,7 @@ export default async function McpConnectionsPage() {
             <div key={connection.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div className="min-w-0 flex-1">
                 <p className="wrap-anywhere font-medium">{connection.name}</p>
-                <p className="text-body-xs text-muted-foreground">{t("connectionExpires", { date: connection.expiresAt.toISOString().slice(0, 10) })}</p>
+                <p className="text-body-xs text-muted-foreground">{t("connectionExpires", { date: formatIsoDateUtc(connection.expiresAt) })}</p>
                 <p className="wrap-anywhere text-body-xs text-muted-foreground">{connection.scopes.join(", ")}</p>
               </div>
               <form action={disconnect}>

@@ -768,7 +768,7 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
                                 title={`${m.user.name} (${m.role})`}
                                 className="size-6 rounded-full bg-muted border-2 border-card flex items-center justify-center text-body-2xs font-bold text-foreground shrink-0 uppercase"
                               >
-                                {m.user.name.charAt(0)}
+                                {Array.from(m.user.name.trim())[0]}
                               </div>
                             ))}
                             {g.memberCount > 4 && (
@@ -1343,7 +1343,7 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
                       <div key={m.userId} className="flex items-center justify-between gap-2 p-3 transition-colors hover:bg-muted/20">
                         <div className="flex min-w-0 items-center gap-3">
                           <div className="size-8 rounded-full bg-brand-primary/10 text-brand-primary flex items-center justify-center font-bold text-body-xs shrink-0 uppercase">
-                            {m.user.name.charAt(0)}
+                            {Array.from(m.user.name.trim())[0]}
                           </div>
                           <div className="min-w-0">
                             <p className="break-words text-body-sm font-semibold text-foreground leading-tight">

@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { chatSessions } from "@/db/schema";
 import { auth } from "@/lib/auth";
+import { readBoundedMultipart } from "@/lib/bounded-multipart";
 import { resolveCourseAccess } from "@/lib/student/course-access";
 import { createChatSession } from "@/lib/zyra/zyra-context-builder";
 import {
@@ -11,9 +12,13 @@ import {
   isZyraImageFeatureEnabled,
   ZyraImageSanitizationError,
   ZyraImageUploadInputSchema,
+  ZYRA_IMAGE_MAX_SOURCE_BYTES,
 } from "@/lib/zyra/images";
 
 export const dynamic = "force-dynamic";
+
+// Source limit plus multipart overhead for the remaining fields.
+const zyraAttachmentMultipartMaxBytes = ZYRA_IMAGE_MAX_SOURCE_BYTES + 64 * 1024;
 
 function errorResponse(code: string, status: number): NextResponse {
   return NextResponse.json({ error: code }, { status });
@@ -28,7 +33,10 @@ export async function POST(request: Request): Promise<NextResponse> {
   if (!user?.id) return errorResponse("UNAUTHORIZED", 401);
 
   try {
-    const form = await request.formData();
+    const parsed = await readBoundedMultipart(request, zyraAttachmentMultipartMaxBytes);
+    if (parsed.status === "size") return errorResponse("SOURCE_TOO_LARGE", 400);
+    if (parsed.status !== "parsed") return errorResponse("ATTACHMENT_UPLOAD_FAILED", 400);
+    const form = parsed.form;
     const rawCourseId = typeof form.get("courseId") === "string" ? String(form.get("courseId")).trim() : "";
     const rawSessionId = typeof form.get("sessionId") === "string" ? String(form.get("sessionId")).trim() : "";
     const file = form.get("file");

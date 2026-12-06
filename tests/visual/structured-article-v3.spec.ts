@@ -4,7 +4,6 @@ const ROUTE = "/visual-fixtures/structured-article";
 const HASH_A = "a".repeat(64);
 const HASH_B = "b".repeat(64);
 
-
 async function mockArticleProgress(page: Page) {
   const sectionProgress: Record<string, { maxReadPercent: number; completed: boolean; timeSpentSeconds: number }> = {
     "sec-overview": { maxReadPercent: 100, completed: true, timeSpentSeconds: 180 },
@@ -37,8 +36,7 @@ async function stabilize(page: Page) {
 async function capture(page: Page, testInfo: TestInfo, name: string) {
   await stabilize(page);
   const path = testInfo.outputPath(`screenshots/${name}.png`);
-  await page.screenshot({ path, fullPage: true, animations: "disabled", caret: "initial", scale: "css" });
-  await testInfo.attach(name, { path, contentType: "image/png" });
+
   const width = await page.evaluate(() => ({ client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
   expect(width.scroll, `Horizontal overflow: ${width.scroll}px in ${width.client}px`).toBeLessThanOrEqual(width.client);
 }

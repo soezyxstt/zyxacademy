@@ -22,7 +22,7 @@ import {
   SkipForward,
   X,
 } from "lucide-react";
-import { FaYoutube } from "react-icons/fa6";
+import { YoutubeIcon } from "@/components/brand-icons";
 import type { VideoItem, VideoPlaylistItem } from "@/app/actions/video-actions";
 import {
   extractYouTubeVideoId,
@@ -254,7 +254,7 @@ export function VideoPlayerModal({
                     variant="outline"
                     className="rounded-md text-body-xs text-red-600 dark:text-red-400 border-red-200 dark:border-red-900/50 gap-1"
                   >
-                    <FaYoutube className="size-3" />
+                    <YoutubeIcon className="size-3" />
                     <span>YouTube</span>
                   </Badge>
                 )}
@@ -300,7 +300,7 @@ export function VideoPlayerModal({
                   rel="noopener noreferrer"
                   className="inline-flex h-8 items-center gap-1 px-2.5 rounded-lg border border-border/60 bg-muted/30 text-body-xs text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
                 >
-                  <FaYoutube className="size-3.5 text-red-600" />
+                  <YoutubeIcon className="size-3.5 text-red-600" />
                   <span className="hidden sm:inline">YouTube</span>
                   <ExternalLink className="size-3 ml-0.5" />
                 </a>
@@ -470,7 +470,7 @@ export function VideoPlayerModal({
                             </span>
                           </div>
                         ) : (
-                          <div className="absolute inset-0 flex items-center justify-center bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <div className="absolute inset-0 flex items-center justify-center bg-black/20 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 focus-within:opacity-100 transition-opacity">
                             <Play className="size-4 fill-white text-white ml-0.5" />
                           </div>
                         )}

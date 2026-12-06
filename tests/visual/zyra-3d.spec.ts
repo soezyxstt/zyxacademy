@@ -9,7 +9,7 @@ for (const placement of ["quiz", "tryout", "article", "sheet"] as const) {
       await verifyZyraScenes(page, placement, theme, async (scene, view) => {
         expect(await scene.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-        await page.screenshot({ path: info.outputPath(`screenshots/${view}.png`), animations: "disabled" });
+
         if (placement === "sheet" && theme === "light" && view === "3d" && info.project.name === "laptop-fhd-125") {
           await expect.poll(async () => (await scene.boundingBox())?.width).toBe(328);
           await expectSceneHudInStage(scene);

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import {
   EXPECTED_ORIGINAL_BUILD_ID,
@@ -23,10 +23,25 @@ export function sourceHash(root = process.cwd()): string {
   const hash = createHash("sha256");
   for (const path of paths) {
     hash.update(path).update("\0");
-    hash.update(existsSync(resolve(root, path)) ? readFileSync(resolve(root, path)) : "<deleted>");
+    hash.update(readEntryForHash(resolve(root, path)));
     hash.update("\0");
   }
   return hash.digest("hex");
+}
+
+// Committed parity fixtures include symlinks to directories (mode 120000).
+// readFileSync would follow them and throw EISDIR, so hash the link itself.
+function readEntryForHash(fullPath: string): string | Buffer {
+  let stats;
+  try {
+    stats = lstatSync(fullPath);
+  } catch {
+    return "<deleted>";
+  }
+  if (stats.isSymbolicLink()) return `symlink:${readlinkSync(fullPath)}`;
+  if (stats.isDirectory()) return "<directory>";
+  if (!stats.isFile()) return "<other>";
+  return readFileSync(fullPath);
 }
 
 function targetIdentity(target: SanitizedTargetVerification): string {

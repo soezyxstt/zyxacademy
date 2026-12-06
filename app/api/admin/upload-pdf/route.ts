@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
+import { hasPeran } from '@/lib/auth/authorization';
 import { headers } from 'next/headers';
+import { readBoundedMultipart } from '@/lib/bounded-multipart';
 import { storage } from '@/lib/storage';
 import { joinKey, slugifySegment, userFileLeaf } from '@/lib/storage/keys';
 
 export async function POST(req: NextRequest) {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session?.user || session.user.role !== 'admin') {
+  if (!session?.user || !(await hasPeran(session.user.id, 'admin'))) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -58,8 +60,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ key: storageKey, uploadUrl, url }, { status: 200 });
   }
 
-  const formData = await req.formData();
-  const file = formData.get('file') as File | null;
+  const parsed = await readBoundedMultipart(req, MAX_SIZE_BYTES + 64 * 1024);
+  if (parsed.status === 'size') {
+    return NextResponse.json({ error: 'File size exceeds 50 MB limit' }, { status: 413 });
+  }
+  const formData = parsed.status === 'parsed' ? parsed.form : null;
+  const file = formData?.get('file') as File | null;
 
   if (!file) {
     return NextResponse.json({ error: 'No file provided' }, { status: 400 });
@@ -73,8 +79,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'File size exceeds 50 MB limit' }, { status: 413 });
   }
 
-  const courseId = formData.get('courseId')?.toString().trim();
-  const customFilename = formData.get('filename')?.toString().trim();
+  const headerBytes = new Uint8Array(await file.slice(0, 5).arrayBuffer());
+  const isPdfHeader = headerBytes.length === 5
+    && headerBytes[0] === 0x25 && headerBytes[1] === 0x50 && headerBytes[2] === 0x44
+    && headerBytes[3] === 0x46 && headerBytes[4] === 0x2d;
+  if (!isPdfHeader) {
+    return NextResponse.json({ error: 'Only PDF files are accepted' }, { status: 400 });
+  }
+
+  const courseId = formData?.get('courseId')?.toString().trim();
+  const customFilename = formData?.get('filename')?.toString().trim();
   const targetFilename =
     customFilename && customFilename.toLowerCase().endsWith('.pdf')
       ? customFilename

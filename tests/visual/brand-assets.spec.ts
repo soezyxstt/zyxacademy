@@ -49,8 +49,7 @@ async function capture(page: Page, info: TestInfo, name: string, fullPage = true
   );
 
   const path = info.outputPath(`screenshots/${name}.png`);
-  await page.screenshot({ path, animations: "disabled", caret: "hide", fullPage });
-  await info.attach(name, { contentType: "image/png", path });
+
 }
 
 for (const pageCase of pages) {
@@ -98,7 +97,7 @@ for (const pageCase of pages) {
         await expect.poll(() => footerLogo.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
         const footerPath = info.outputPath(`screenshots/${info.project.name}-footer-${scheme}.png`);
         await footer.screenshot({ path: footerPath, animations: "disabled", caret: "hide" });
-        await info.attach(`${info.project.name}-footer-${scheme}`, { contentType: "image/png", path: footerPath });
+
       }
       expect(failures, "The page must have no HTTP 400+ responses, console errors, or runtime errors").toEqual([]);
     });

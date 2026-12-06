@@ -13,13 +13,13 @@ test("create and reply return serializable allowlisted failures without exposing
     if (failure) throw failure;
     return { threadId: "thread", messageId: "message" };
   };
-  const inngestCalls: unknown[] = [];
+  const queueCalls: unknown[] = [];
   const afterCalls: Array<() => unknown> = [];
   const titleCalls: unknown[] = [];
   let profileCall: unknown[] = [];
   const dependencies: Record<string, unknown> = {
     "next/server": { after: (fn: () => unknown) => { afterCalls.push(fn); } },
-    "@/jobs/client": { inngest: { send: async (payload: unknown) => { inngestCalls.push(payload); } } },
+    "@/jobs/client": { queueClient: { send: async (payload: unknown) => { queueCalls.push(payload); } } },
     "./session": { getSessionDiscussionActor: async () => ({ id: "viewer" }) },
     "./policy": {
       validDiscussionId: (value: unknown) => typeof value === "string" && value.length > 0 && value.length <= 160,
@@ -37,14 +37,14 @@ test("create and reply return serializable allowlisted failures without exposing
   const output = ts.transpileModule(readFileSync("lib/discussions/actions.ts", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
   runInNewContext(output, { exports, Error, require: (name: string) => dependencies[name] });
   expect(JSON.parse(JSON.stringify(await exports.createThread({ body: "Mengapa limit perlu difaktorkan? Jelaskan.", attachmentIds: [] })))).toEqual({ ok: true, value: { threadId: "thread", messageId: "message" } });
-  expect(inngestCalls).toEqual([{ id: "discussion-thread-title-thread", name: "discussion/thread.title.requested", data: { threadId: "thread", expectedTitle: "Mengapa limit perlu difaktorkan" } }]);
+  expect(queueCalls).toEqual([{ id: "discussion-thread-title-thread", name: "discussion/thread.title.requested", data: { threadId: "thread", expectedTitle: "Mengapa limit perlu difaktorkan" } }]);
   expect(afterCalls).toHaveLength(1);
   await afterCalls[0]();
   expect(titleCalls).toEqual([["thread", "Mengapa limit perlu difaktorkan"]]);
-  inngestCalls.length = 0;
+  queueCalls.length = 0;
   afterCalls.length = 0;
   expect(JSON.parse(JSON.stringify(await exports.createThread({ body: "Teks", title: "Judul manual", attachmentIds: [] })))).toEqual({ ok: true, value: { threadId: "thread", messageId: "message" } });
-  expect(inngestCalls).toEqual([]);
+  expect(queueCalls).toEqual([]);
   expect(afterCalls).toEqual([]);
   for (const [code, expected] of [["DISCUSSION_INVALID", "invalid"], ["DISCUSSION_UNAVAILABLE", "unavailable"], ["DISCUSSION_RATE_LIMITED", "rate_limited"], ["DISCUSSION_CONFLICT", "conflict"], ["DISCUSSION_RESOLVED", "resolved"], ["DISCUSSION_ATTACHMENT_EXPIRED", "attachment_expired"], ["DISCUSSION_IMAGE_SCOPE", "unknown"], ["PRIVATE BACKEND DETAIL", "unknown"]]) {
     failure = new Error(code);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import "katex/dist/katex.min.css";
 import type { NativeOfflineSnapshot } from "@/lib/offline/reading-cache";
 
 /** Native snapshots originate from the shared renderer; keep stored markup inert too. */

@@ -12,8 +12,7 @@ test("quiz list and question bank pages are readable and navigable", async ({ pa
   await expect(page.getByText(/Durasi: 30 menit/)).toBeVisible();
   async function capture(name: string) {
     const path = info.outputPath(`screenshots/${name}.png`);
-    await page.screenshot({ path, fullPage: true, animations: "disabled" });
-    await info.attach(name, { path, contentType: "image/png" });
+
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   }
   await capture("quiz-list");
@@ -41,7 +40,6 @@ test("question bank remains readable in dark mode", async ({ page }, info) => {
   await page.getByRole("tab", { name: /bank soal/i }).click();
   await expect(page.getByText("Pertanyaan contoh 1", { exact: true })).toBeVisible();
   const path = info.outputPath("screenshots/bank-dark.png");
-  await page.screenshot({ path, animations: "disabled" });
-  await info.attach("bank-dark", { path, contentType: "image/png" });
+
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });

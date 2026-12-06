@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import "katex/dist/katex.min.css";
 import { renderKatexToString } from "@/lib/math/katex-render";
 import { cn } from "@/lib/utils";
 import { normalizeMathInText } from "@/lib/math/math-normalizer";
@@ -124,7 +125,7 @@ function renderMathSegments(text: string, bareMath = false, labelOnly = false): 
     return (
       <span
         key={index}
-        data-display-formula={segment.display ? "" : undefined}
+        data-display-formula={segment.display && !labelOnly ? "" : undefined}
         className={cn(
           segment.display && !labelOnly
             ? "my-3 block overflow-x-auto overflow-y-hidden no-scrollbar py-1.5"

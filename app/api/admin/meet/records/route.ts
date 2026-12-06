@@ -7,6 +7,7 @@ import { db } from "@/db";
 import { googleMeetSessions } from "@/db/schema";
 import { isNull } from "drizzle-orm";
 import { grantAdminEditorAccessToDriveItems } from "@/lib/google-drive-permissions";
+import { googleOperationError } from "@/lib/google-operation-error";
 
 export async function GET(req: Request) {
   try {
@@ -75,7 +76,11 @@ export async function GET(req: Request) {
       conferenceRecords,
       nextPageToken: data.nextPageToken,
     });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || "Failed to list conference records" }, { status: 500 });
+  } catch (error) {
+    console.error("Failed to list Google Meet conference records", error instanceof Error ? error.message : error);
+    return NextResponse.json(
+      { error: "Failed to list conference records", code: googleOperationError(error) },
+      { status: 500 },
+    );
   }
 }

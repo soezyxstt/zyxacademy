@@ -566,7 +566,7 @@ export function StorageBrowser() {
                             type="button"
                             aria-label={t("storage.folderActions", { name: f.name })}
                             onClick={(e) => e.stopPropagation()}
-                            className="bg-background absolute top-1 right-1 z-10 cursor-pointer rounded-md border border-border p-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
+                            className="bg-background absolute top-1 right-1 z-10 cursor-pointer rounded-md border border-border p-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 pointer-coarse:opacity-100 focus-within:opacity-100"
                           >
                             <MoreVertical className="size-4" />
                           </button>
@@ -618,7 +618,7 @@ export function StorageBrowser() {
                             type="button"
                             aria-label={t("media.selectItemActions", { name: file.name })}
                             onClick={(e) => e.stopPropagation()}
-                            className="bg-background absolute top-1 right-1 z-10 cursor-pointer rounded-md border border-border p-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
+                            className="bg-background absolute top-1 right-1 z-10 cursor-pointer rounded-md border border-border p-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 pointer-coarse:opacity-100 focus-within:opacity-100"
                           >
                             <MoreVertical className="size-4" />
                           </button>

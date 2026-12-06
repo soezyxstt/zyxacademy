@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { RetryAfterError } from "@/lib/queue/errors";
 import { storage } from "@/lib/storage";
 import { isSafeKey } from "@/lib/storage/keys";
@@ -15,10 +15,13 @@ function sha256(bytes: Uint8Array): string {
 
 function verifyAuth(c: Context): boolean {
   const secret = process.env.COMPUTE_SERVICE_SECRET;
-  if (!secret) return true;
+  if (!secret) return false;
   const authHeader = c.req.header("Authorization");
   if (!authHeader) return false;
-  return authHeader === `Bearer ${secret}`;
+  const expected = Buffer.from(`Bearer ${secret}`, "utf8");
+  const received = Buffer.from(authHeader, "utf8");
+  if (expected.length !== received.length) return false;
+  return timingSafeEqual(expected, received);
 }
 
 export async function handlePdfPagesRpc(c: Context) {

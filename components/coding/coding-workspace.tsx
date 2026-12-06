@@ -132,9 +132,17 @@ function CodingWorkspaceContent({ account, courseId, draftKey, initialCode = "",
     const handle = event.currentTarget, host = splitHost.current;
     if (!host || event.button !== 0) return;
     event.preventDefault();
-    handle.setPointerCapture(event.pointerId);
-    const move = (moveEvent: PointerEvent) => { const box = host.getBoundingClientRect(); setSplit(clampSplit(((moveEvent.clientX - box.left) / box.width) * 100)); };
-    const stop = () => { handle.removeEventListener("pointermove", move); handle.removeEventListener("pointerup", stop); handle.removeEventListener("pointercancel", stop); };
+    const pointerId = event.pointerId;
+    try { handle.setPointerCapture(pointerId); } catch { /* Pointer capture is best effort. */ }
+    const box = host.getBoundingClientRect();
+    let latestSplit = clampSplit(((event.clientX - box.left) / Math.max(1, box.width)) * 100);
+    const move = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointerId) return;
+      const currentBox = host.getBoundingClientRect();
+      latestSplit = clampSplit(((moveEvent.clientX - currentBox.left) / Math.max(1, currentBox.width)) * 100);
+      host.style.setProperty("--split", `${latestSplit}%`);
+    };
+    const stop = (stopEvent: PointerEvent) => { if (stopEvent.pointerId !== pointerId) return; handle.removeEventListener("pointermove", move); handle.removeEventListener("pointerup", stop); handle.removeEventListener("pointercancel", stop); setSplit(latestSplit); };
     handle.addEventListener("pointermove", move); handle.addEventListener("pointerup", stop); handle.addEventListener("pointercancel", stop);
   }
   useEffect(() => {
@@ -245,7 +253,7 @@ function CodingWorkspaceContent({ account, courseId, draftKey, initialCode = "",
         </div>
         <PythonEditor value={draft.code} onChange={setEditorCode} onExplainSelection={allowHelp ? explainSelection : undefined} fillAvailableHeight={!playgroundLink} className="flex-1 rounded-none border-0 focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring" />
       </div>
-      {terminalOpen ? <div role="separator" tabIndex={0} aria-orientation="vertical" aria-label={copy("resize")} aria-valuemin={25} aria-valuemax={75} aria-valuenow={Math.round(split)} onPointerDown={dragSplit} onDoubleClick={() => setSplit(50)} onKeyDown={(event) => { if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); setSplit((value) => clampSplit(value + (event.key === "ArrowLeft" ? -5 : 5))); } }} className="relative hidden w-px shrink-0 cursor-col-resize touch-none bg-border transition-colors after:absolute after:inset-y-0 after:-inset-x-1.5 after:content-[''] hover:bg-ring focus-visible:bg-ring focus-visible:outline-none @min-[640px]/python:block" /> : null}
+      {terminalOpen ? <div role="separator" tabIndex={0} aria-orientation="vertical" aria-label={copy("resize")} aria-valuemin={25} aria-valuemax={75} aria-valuenow={Math.round(split)} onPointerDown={dragSplit} onDoubleClick={() => setSplit(50)} onKeyDown={(event) => { if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); setSplit((value) => clampSplit(value + (event.key === "ArrowLeft" ? -5 : 5))); } }} className="relative hidden w-px shrink-0 cursor-col-resize touch-none bg-border transition-colors after:absolute after:inset-y-0 after:-inset-x-4 after:content-[''] hover:bg-ring focus-visible:bg-ring focus-visible:outline-none @min-[640px]/python:block" /> : null}
       <div ref={terminalRef} id={inputId + "-terminal"} className={cn("min-w-0 flex-1 flex-col border-t border-border @min-[640px]/python:border-t-0", mobilePane === "output" ? "flex" : "hidden", terminalOpen ? "md:flex" : "md:hidden")}>
         <div className="flex h-10 items-center border-b border-border px-3"><h2 className="font-heading text-body-xs font-semibold">{copy("terminal")}</h2></div>
         <div className="min-h-[220px] flex-1 bg-muted/30 p-3 font-mono text-code text-foreground">

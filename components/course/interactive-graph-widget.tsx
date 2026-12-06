@@ -2,7 +2,7 @@
 
 import { useTranslations } from "@/lib/i18n/client";
 
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import {
   compileMarkdownGraphFormula,
@@ -69,6 +69,13 @@ export function InteractiveGraphWidget({ initialFormula }: { initialFormula: str
   const [focusId, setFocusId] = useState<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
+  const pointFrameRef = useRef<number | null>(null);
+  const activePointerIdRef = useRef<number | null>(null);
+  const pendingPointRef = useRef<{ id: string; x: number; y: number } | null>(null);
+
+  useEffect(() => () => {
+    if (pointFrameRef.current !== null) cancelAnimationFrame(pointFrameRef.current);
+  }, []);
 
   const parsed = useMemo(
     () =>
@@ -149,17 +156,40 @@ export function InteractiveGraphWidget({ initialFormula }: { initialFormula: str
 
   const onPointPointerDown = (event: React.PointerEvent<SVGCircleElement>, id: string) => {
     event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Pointer capture is best effort. Move tracking continues on the point.
+    }
+    activePointerIdRef.current = event.pointerId;
     setDraggingId(id);
   };
 
   const onPointPointerMove = (event: React.PointerEvent<SVGCircleElement>, id: string) => {
-    if (draggingId !== id) return;
+    if (draggingId !== id || event.pointerId !== activePointerIdRef.current) return;
     const coords = unmapClient(event.clientX, event.clientY);
-    if (coords) updatePoint(id, coords.x, coords.y);
+    if (!coords) return;
+    pendingPointRef.current = { id, x: coords.x, y: coords.y };
+    if (pointFrameRef.current === null) {
+      pointFrameRef.current = requestAnimationFrame(() => {
+        pointFrameRef.current = null;
+        const pending = pendingPointRef.current;
+        pendingPointRef.current = null;
+        if (pending) updatePoint(pending.id, pending.x, pending.y);
+      });
+    }
   };
 
   const endDrag = (event: React.PointerEvent<SVGCircleElement>) => {
+    if (event.pointerId !== activePointerIdRef.current) return;
+    activePointerIdRef.current = null;
+    if (pointFrameRef.current !== null) {
+      cancelAnimationFrame(pointFrameRef.current);
+      pointFrameRef.current = null;
+    }
+    const pending = pendingPointRef.current;
+    pendingPointRef.current = null;
+    if (pending) updatePoint(pending.id, pending.x, pending.y);
     try {
       event.currentTarget.releasePointerCapture(event.pointerId);
     } catch {}
@@ -277,7 +307,7 @@ export function InteractiveGraphWidget({ initialFormula }: { initialFormula: str
         <svg
           ref={svgRef}
           viewBox={`0 0 ${SVG_W} ${SVG_H}`}
-          className={`w-full h-auto touch-none ${draggingId ? "cursor-grabbing" : ""}`}
+          className={`w-full h-auto touch-pan-y ${draggingId ? "cursor-grabbing" : ""}`}
         >
           {xTicks.map((tick) => (
             <line
@@ -347,7 +377,7 @@ export function InteractiveGraphWidget({ initialFormula }: { initialFormula: str
                 fill={color}
                 stroke="white"
                 strokeWidth={2}
-                style={{ cursor: draggingId === id ? "grabbing" : "grab" }}
+                style={{ cursor: draggingId === id ? "grabbing" : "grab", touchAction: "none" }}
                 onPointerDown={(event) => onPointPointerDown(event, id)}
                 onPointerMove={(event) => onPointPointerMove(event, id)}
                 onPointerUp={endDrag}

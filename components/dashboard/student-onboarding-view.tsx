@@ -147,9 +147,9 @@ export function StudentOnboardingView({
                           </div>
                           <div className="mt-1"><CoursePricingLabel pricing={course.pricing} /></div>
                           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-body-xs text-muted-foreground">
-                            <span>{t("dashboard.freeChapters", { count: course.freeChapters.length })}</span>
-                            <span>{t("dashboard.materialsCount", { count: course.freeMaterialCount })}</span>
-                            <span>{t("dashboard.quizzesCount", { count: course.freeQuizCount })}</span>
+                            <span className="tabular-nums">{t("dashboard.freeChapters", { count: course.freeChapters.length })}</span>
+                            <span className="tabular-nums">{t("dashboard.materialsCount", { count: course.freeMaterialCount })}</span>
+                            <span className="tabular-nums">{t("dashboard.quizzesCount", { count: course.freeQuizCount })}</span>
                           </div>
                         </div>
                         <Button asChild size="sm" className="shrink-0 rounded-lg text-body-sm">
@@ -167,8 +167,8 @@ export function StudentOnboardingView({
                             style={{ width: `${progressPercent}%` }}
                           />
                         </div>
-                        <span className="text-body-xs font-semibold text-foreground">{progressPercent}%</span>
-                        <span className="text-body-xs text-muted-foreground">
+                        <span className="text-body-xs font-semibold tabular-nums text-foreground">{progressPercent}%</span>
+                        <span className="text-body-xs tabular-nums text-muted-foreground">
                           {t("dashboard.onboardingMaterialProgress", { complete: completedMaterials, total: totalMaterials })}
                         </span>
                       </div>
@@ -182,7 +182,7 @@ export function StudentOnboardingView({
                             {chapter.completed ? (
                               <CheckCircle2 className="size-4 shrink-0 text-status-success" aria-hidden="true" />
                             ) : (
-                              <span className="flex size-4 shrink-0 items-center justify-center rounded-full border border-brand-primary/40 text-body-2xs font-semibold text-brand-primary">
+                              <span className="flex size-4 shrink-0 items-center justify-center rounded-full border border-brand-primary/40 text-body-2xs font-semibold tabular-nums text-brand-primary">
                                 {index + 1}
                               </span>
                             )}

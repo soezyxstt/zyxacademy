@@ -3,6 +3,7 @@ import { StudentTabReuse } from "@/components/navigation/student/student-tab-reu
 import { StudentApplicationShell } from "@/components/student-application-shell";
 import { LocaleMessagesScope } from "@/components/providers/locale-provider";
 import { env } from "@/lib/env";
+import { isFeatureFlagActive } from "@/lib/feature-flags";
 import { CelebrationListener } from "@/components/gamification/celebration-listener";
 import { AppDownloadReminder } from "@/components/native/app-download-reminder";
 import { getDownloadChannel } from "@/lib/native/published-release";
@@ -16,7 +17,7 @@ export default async function StudentLayout({ children }: { children: ReactNode 
   return (
     <LocaleMessagesScope initialLocale={locale} messages={messages}>
       <StudentTabReuse>
-        <StudentApplicationShell personalizeTypographyAndSpacing showLive={env.FEATURE_LIVE === "1"} overlays={<><PushPermissionInit /><CelebrationListener /><AppDownloadReminder channel={getDownloadChannel()} /></>}>
+        <StudentApplicationShell personalizeTypographyAndSpacing showLive={isFeatureFlagActive(env.FEATURE_LIVE)} overlays={<><PushPermissionInit /><CelebrationListener /><AppDownloadReminder channel={getDownloadChannel()} /></>}>
           {children}
         </StudentApplicationShell>
       </StudentTabReuse>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { LoaderCircle, SquareArrowOutUpRight } from "lucide-react";
+import { SquareArrowOutUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useTranslations } from "@/lib/i18n/client";
@@ -82,8 +82,7 @@ export function CourseShortcutAction({ courseId, title }: { courseId: string; ti
           )}
           <DialogFooter>
             <DialogClose asChild><Button type="button" variant="outline" disabled={busy}>{t("close")}</Button></DialogClose>
-            {!done && <Button type="button" disabled={!ready || busy || outcome === "unsupported"} onClick={addShortcut}>
-              {busy && <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
+            {!done && <Button type="button" disabled={!ready || busy || outcome === "unsupported"} isLoading={busy} onClick={addShortcut}>
               {t("confirm")}
             </Button>}
           </DialogFooter>

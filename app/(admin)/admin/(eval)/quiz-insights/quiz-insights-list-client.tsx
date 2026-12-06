@@ -151,12 +151,18 @@ export function QuizInsightsListClient({
           </Button>
         </div>
       ) : (
-        <AdminPageHeader
-          icon={BarChart3}
-          title={tx("title")}
-          backHref={backHref}
-          backLabel={backLabel}
-          actions={
+        <>
+          <AdminPageHeader
+            icon={BarChart3}
+            title={tx("title")}
+            backHref={backHref}
+            backLabel={backLabel}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="flex items-center gap-2 font-heading text-body-base font-bold text-foreground">
+              <BarChart3 className="size-4 text-brand-primary" aria-hidden />
+              <span>{tx("title")}</span>
+            </p>
             <Button
               variant="outline"
               size="sm"
@@ -167,8 +173,8 @@ export function QuizInsightsListClient({
               <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
               <span>{tx("refresh")}</span>
             </Button>
-          }
-        />
+          </div>
+        </>
       )}
 
       {/* KPI Strip */}
@@ -265,7 +271,12 @@ export function QuizInsightsListClient({
       <AdminTable>
         {loading ? (
           <div role="status" aria-label={tx("loading")} className="divide-y divide-border">
-            {[0, 1, 2, 3, 4].map((row) => <div key={row} className="flex items-center gap-4 px-4 py-3.5"><div className="min-w-0 flex-1 space-y-2"><Skeleton className="h-4 w-40 max-w-full" /><Skeleton className="h-3 w-20" /></div><Skeleton className="hidden h-5 w-24 sm:block" /><Skeleton className="hidden h-5 w-20 md:block" /><Skeleton className="h-5 w-12" /><Skeleton className="hidden h-5 w-16 lg:block" /><Skeleton className="h-8 w-8" /></div>)}
+            <div className="divide-y divide-border md:hidden" aria-hidden="true">
+              {[0, 1, 2, 3, 4].map((row) => <div key={row} className="space-y-2 px-3.5 py-3"><div className="flex items-start justify-between gap-2"><div className="min-w-0 flex-1 space-y-2"><Skeleton className="h-4 w-2/3" /><Skeleton className="h-3 w-1/2" /></div><Skeleton className="h-5 w-12 shrink-0" /></div><Skeleton className="h-3 w-24" /></div>)}
+            </div>
+            <div className="hidden md:block" aria-hidden="true">
+              {[0, 1, 2, 3, 4].map((row) => <div key={row} className="flex items-center gap-4 px-4 py-3.5"><div className="min-w-0 flex-1 space-y-2"><Skeleton className="h-4 w-40 max-w-full" /><Skeleton className="h-3 w-20" /></div><Skeleton className="h-5 w-24 shrink-0" /><Skeleton className="h-5 w-20 shrink-0" /><Skeleton className="h-5 w-12 shrink-0" /><Skeleton className="h-8 w-8 shrink-0" /></div>)}
+            </div>
           </div>
         ) : filteredItems.length === 0 ? (
           <AdminEmptyState

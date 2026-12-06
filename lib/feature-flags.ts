@@ -47,11 +47,9 @@ export const KNOWN_FEATURE_FLAGS: FeatureFlagMeta[] = [
   flag("FEATURE_LIVE", "Real-time Live Classroom", "quiz_live", "Kuis interaktif langsung berbasis Worker real-time."),
 ];
 
-/** Returns true if a retained flag is active ("1" or "true"). */
+/** Returns true if a retained flag is active (exactly "1"). */
 export function isFeatureFlagActive(value: string | undefined): boolean {
-  if (!value) return false;
-  const trimmed = value.trim().toLowerCase();
-  return trimmed === "1" || trimmed === "true";
+  return value === "1";
 }
 
 /** Returns statuses only for the approved optional capability catalog. */
@@ -59,7 +57,7 @@ export function getAllFeatureFlagsStatus(): FeatureFlagStatus[] {
   const envObj = (typeof process !== "undefined" ? process.env : {}) as Record<string, string | undefined>;
   return KNOWN_FEATURE_FLAGS.map((meta) => {
     const rawValue = envObj[meta.key];
-    const enabled = rawValue === "1";
+    const enabled = isFeatureFlagActive(rawValue);
     return { ...meta, rawValue, enabled };
   });
 }

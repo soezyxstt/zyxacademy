@@ -4,6 +4,7 @@ import { DemoMasterySkeleton, DemoTodayPlanSkeleton } from "@/components/demo/de
 import { getDemoMastery } from "@/lib/demo/mastery-repository";
 import type { DemoSummary } from "@/components/demo/demo-shell";
 import { env } from "@/lib/env";
+import { isFeatureFlagActive } from "@/lib/feature-flags";
 import { notFound } from "next/navigation";
 import { parseDemoSelection, type DemoSearchParams } from "@/lib/demo/selection";
 import { getDemoExperience as loadDemoExperience } from "./demo-data";
@@ -23,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export const dynamic = "force-dynamic";
 
 export default async function DemoPage({ searchParams }: { searchParams: Promise<DemoSearchParams> }) {
-  const ui = { showLive: env.FEATURE_LIVE === "1" };
+  const ui = { showLive: isFeatureFlagActive(env.FEATURE_LIVE) };
   const summaries = await getDemoSummaries();
   if (!summaries.length) return <DemoEmptyState />;
   const parsed = parseDemoSelection(await searchParams);
@@ -33,7 +34,7 @@ export default async function DemoPage({ searchParams }: { searchParams: Promise
   if (!selected) notFound();
   return <DemoShell showLive={ui.showLive} experiences={summaries} selected={selected} activeView="dashboard" selection={parsed.selection}>
     <DemoDashboard experiences={summaries} selected={selected}
-      todayPlan={<Suspense key={`${courseId}:${JSON.stringify(parsed.selection)}`} fallback={<DemoTodayPlanSkeleton />}><DemoTodayPlanContent courseId={courseId} selection={parsed.selection} /></Suspense>}
+      todayPlan={<Suspense key={`${courseId}:${JSON.stringify(parsed.selection)}`} fallback={<DemoTodayPlanSkeleton firstName={selected.snapshot.displayName.split(" ")[0]} />}><DemoTodayPlanContent courseId={courseId} selection={parsed.selection} /></Suspense>}
       masterySection={<Suspense fallback={<DemoMasterySkeleton />}><DemoMasteryContent experiences={summaries} /></Suspense>}
     />
   </DemoShell>;

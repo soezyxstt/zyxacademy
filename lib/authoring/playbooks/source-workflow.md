@@ -17,7 +17,7 @@ Create a faithful `zyx-source-pack.v1` archive, verify it against every original
 - With a repository checkout, `bun scripts/download-source-pdf.ts descriptor.json output.pdf` supports resumable downloads. Keep the descriptor private; retain partial bytes and ETag, and refresh an expired descriptor for the same source. Verify the complete binary hash.
 - Follow `source/reconciliation` to transcribe all units, inventories, visuals, questions and solutions. Preserve source language and content. Do not guess missing symbols, silently correct errors, or omit repeated content from the source.
 
-Page extraction and job polling require `authoring:stage` as well as read access. An insufficient-scope response requires the advertised authorization step, not another source path that bypasses the check.
+Page extraction, job polling, and `source.ingest` require `authoring:stage` as well as read access. An insufficient-scope response requires the advertised authorization step, not another source path that bypasses the check.
 
 ## 3. Archive contract
 

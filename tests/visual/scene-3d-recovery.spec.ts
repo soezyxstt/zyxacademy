@@ -35,11 +35,7 @@ async function openFixture(page: Page, theme: "light" | "dark", expectedChunkFai
 
 async function capture(page: Page, testInfo: TestInfo, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  await page.screenshot({
-    path: `${captureDirectory}/${testInfo.project.name}-${name}.png`,
-    animations: "disabled",
-    style: "nextjs-portal { display: none; }",
-  });
+
 }
 
 for (const module of ["pool", "webgl-engine"] as const) {

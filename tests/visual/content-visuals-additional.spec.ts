@@ -21,7 +21,7 @@ async function openFixture(page: Page, mode: string) {
 async function capture(page: Page, testInfo: TestInfo, state: string) {
   await page.evaluate(async () => document.fonts.ready);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath(`screenshots/${state}.png`), fullPage: true, animations: "disabled" });
+
 }
 
 test("tryout visual controls preserve the selected answer", async ({ page }, testInfo) => {
@@ -151,5 +151,5 @@ test("PDF keeps one open action and respects download access", async ({ page }, 
   await expect(open).toHaveCount(1);
   await expect(download).toBeVisible();
   await expect(download).toHaveAttribute("download", "");
-  await page.screenshot({ path: info.outputPath("pdf-actions.png"), style: "nextjs-portal { display: none }" });
+
 });

@@ -1,9 +1,12 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { motion } from "motion/react";
+import { Suspense, lazy, type ReactNode } from "react";
 import { useAppReducedMotion } from "@/components/appearance-preferences";
 import { usePathname } from "next/navigation";
+
+const PageTransitionAnimated = lazy(() =>
+  import("./page-transition-animated").then((module) => ({ default: module.PageTransitionAnimated }))
+);
 
 export function getTransitionConfig(pathname: string | null, reduceMotion: boolean) {
   const isStudent =
@@ -21,7 +24,7 @@ export function getTransitionConfig(pathname: string | null, reduceMotion: boole
       pathname.startsWith("/profile") ||
       pathname.startsWith("/settings"));
 
-  const duration = reduceMotion ? 0 : isStudent ? 0.2 : 0.45;
+  const duration = reduceMotion ? 0 : isStudent ? 0.2 : 0.25;
   const initialY = reduceMotion ? 0 : isStudent ? 6 : 12;
 
   return { duration, initialY, isStudent };
@@ -42,16 +45,16 @@ export function PageTransition({ children }: { children: ReactNode }) {
   }
 
   return (
-    <motion.div
-      key={pathname}
-      data-page-transition=""
-      suppressHydrationWarning
-      initial={{ opacity: 0, y: initialY }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration, ease: "easeOut" }}
-      className="min-w-0"
+    <Suspense
+      fallback={
+        <div data-page-transition="" className="min-w-0">
+          {children}
+        </div>
+      }
     >
-      {children}
-    </motion.div>
+      <PageTransitionAnimated key={pathname} pathname={pathname} duration={duration} initialY={initialY}>
+        {children}
+      </PageTransitionAnimated>
+    </Suspense>
   );
 }

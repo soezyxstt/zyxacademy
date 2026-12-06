@@ -6,11 +6,12 @@ import * as React from "react";
 import { Tabs as TabsPrimitive } from "radix-ui";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { hapticSelection } from "@/lib/native/haptics";
 import { registerMobileTabSwipe } from "@/lib/navigation/mobile-tab-swipe";
 import { useUrlTab } from "@/hooks/use-url-tab";
+import { useViewportMode } from "@/hooks/use-viewport-mode";
 import { useTranslations } from "@/lib/i18n/client";
 import {
   DropdownMenu,
@@ -22,6 +23,7 @@ import {
   tabListClassName,
   tabListPageBarClassName,
   tabListStickyBarClassName,
+  tabScrollStripClassName,
   tabTriggerClassName,
   tabTriggerActiveClassName,
   tabOverflowItemClassName,
@@ -385,6 +387,172 @@ function useOverflowTabs(
   return isMeasuring ? itemCount : visibleCount;
 }
 
+function useScrollableTabStrip(
+  stripRef: React.RefObject<HTMLElement | null>,
+  enabled: boolean,
+  activeSignature: string
+) {
+  const [fadeState, setFadeState] = React.useState({
+    canScrollLeft: false,
+    canScrollRight: false,
+  });
+  const hasAutoScrolledRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (enabled) return;
+    hasAutoScrolledRef.current = false;
+  }, [enabled]);
+
+  React.useEffect(() => {
+    if (!enabled) return;
+    const strip = stripRef.current;
+    if (!strip) return;
+
+    const update = () => {
+      const threshold = 2;
+      const maxScrollLeft = Math.max(0, strip.scrollWidth - strip.clientWidth);
+      const canScrollLeft = strip.scrollLeft > threshold;
+      const canScrollRight = strip.scrollLeft < maxScrollLeft - threshold;
+      setFadeState((prev) =>
+        prev.canScrollLeft === canScrollLeft && prev.canScrollRight === canScrollRight
+          ? prev
+          : { canScrollLeft, canScrollRight }
+      );
+    };
+
+    update();
+    strip.addEventListener("scroll", update, { passive: true });
+    const observer =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => update()) : null;
+    observer?.observe(strip);
+    const inner = strip.firstElementChild;
+    if (inner) observer?.observe(inner);
+    window.addEventListener("resize", update);
+
+    return () => {
+      strip.removeEventListener("scroll", update);
+      observer?.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [enabled, stripRef, activeSignature]);
+
+  React.useLayoutEffect(() => {
+    if (!enabled) return;
+    const strip = stripRef.current;
+    if (!strip) return;
+    const activeEl = strip.querySelector<HTMLElement>('[data-state="active"], [aria-current]');
+    if (!activeEl) return;
+
+    const isFirstAutoScroll = !hasAutoScrolledRef.current;
+    hasAutoScrolledRef.current = true;
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const behavior: ScrollBehavior =
+      isFirstAutoScroll || prefersReducedMotion ? "instant" : "smooth";
+
+    const stripRect = strip.getBoundingClientRect();
+    const activeRect = activeEl.getBoundingClientRect();
+    const maxScrollLeft = Math.max(0, strip.scrollWidth - strip.clientWidth);
+    const rawLeft =
+      strip.scrollLeft +
+      (activeRect.left - stripRect.left) -
+      (strip.clientWidth - activeRect.width) / 2;
+    const left = Math.min(maxScrollLeft, Math.max(0, rawLeft));
+    strip.scrollTo({ left, behavior });
+  }, [enabled, activeSignature, stripRef]);
+
+  return fadeState;
+}
+
+function ScrollTabStripArrows({
+  stripRef,
+  canScrollLeft,
+  canScrollRight,
+}: {
+  stripRef: React.RefObject<HTMLElement | null>;
+  canScrollLeft: boolean;
+  canScrollRight: boolean;
+}) {
+  const t = useTranslations("ui");
+  const scrollLeft = () => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    const delta = Math.max(120, Math.round(strip.clientWidth * 0.65));
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const behavior: ScrollBehavior = prefersReducedMotion ? "instant" : "smooth";
+    strip.scrollBy({ left: -delta, behavior });
+  };
+
+  const scrollRight = () => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    const delta = Math.max(120, Math.round(strip.clientWidth * 0.65));
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const behavior: ScrollBehavior = prefersReducedMotion ? "instant" : "smooth";
+    strip.scrollBy({ left: +delta, behavior });
+  };
+
+  return (
+    <>
+      {canScrollLeft && (
+        <button
+          type="button"
+          data-slot="tabs-scroll-left"
+          tabIndex={-1}
+          aria-label={t("scrollTabsLeft")}
+          onClick={scrollLeft}
+          className="absolute left-0.5 z-10 flex size-6 items-center justify-center rounded-full border border-border/60 bg-background/90 text-muted-foreground shadow-xs backdrop-blur-xs transition-colors hover:text-foreground active:scale-95"
+        >
+          <ChevronLeft className="size-3.5" aria-hidden="true" />
+        </button>
+      )}
+      {canScrollRight && (
+        <button
+          type="button"
+          data-slot="tabs-scroll-right"
+          tabIndex={-1}
+          aria-label={t("scrollTabsRight")}
+          onClick={scrollRight}
+          className="absolute right-0.5 z-10 flex size-6 items-center justify-center rounded-full border border-border/60 bg-background/90 text-muted-foreground shadow-xs backdrop-blur-xs transition-colors hover:text-foreground active:scale-95"
+        >
+          <ChevronRight className="size-3.5" aria-hidden="true" />
+        </button>
+      )}
+    </>
+  );
+}
+
+function ScrollableTabStrip({
+  stripRef,
+  canScrollLeft,
+  canScrollRight,
+  children,
+}: {
+  stripRef: React.RefObject<HTMLElement | null>;
+  canScrollLeft: boolean;
+  canScrollRight: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="relative flex min-w-0 flex-1 items-center">
+      {children}
+      <ScrollTabStripArrows
+        stripRef={stripRef}
+        canScrollLeft={canScrollLeft}
+        canScrollRight={canScrollRight}
+      />
+    </div>
+  );
+}
+
 function useMoreLabel(override?: string) {
   const t = useTranslations("ui");
   return override ?? t("moreTabs");
@@ -436,6 +604,7 @@ function TabsList({
   ...props
 }: TabsListProps) {
   const { activeValue, selectTab, rootRef } = React.useContext(TabsContext);
+  const viewportMode = useViewportMode();
   const moreLabel = useMoreLabel(moreLabelProp);
   const [moreOpen, setMoreOpen] = React.useState(false);
   const tour = useOnboardingTour();
@@ -446,6 +615,7 @@ function TabsList({
   }, []);
 
   const barRef = React.useRef<HTMLDivElement>(null);
+  const stripRef = React.useRef<HTMLDivElement>(null);
   const itemRefs = React.useRef<Array<HTMLElement | null>>([]);
   const moreRef = React.useRef<HTMLDivElement>(null);
   const trailingRef = React.useRef<HTMLDivElement>(null);
@@ -496,10 +666,12 @@ function TabsList({
     disableOverflow || (variant === "inline" && className && /\b(grid|flex-wrap)\b/.test(className))
   );
 
+  const isMobileScroll = viewportMode === "mobile" && !isCustomLayout;
+
   const rawVisibleCount = useOverflowTabs(
     items.length,
     contentSignature,
-    !isCustomLayout,
+    !isCustomLayout && !isMobileScroll,
     barRef,
     itemRefs,
     moreRef,
@@ -508,7 +680,7 @@ function TabsList({
 
   // Never hide items whose metadata could not be extracted for the overflow menu.
   const overflowEntries = React.useMemo(() => {
-    if (isCustomLayout || rawVisibleCount >= items.length) return [];
+    if (isMobileScroll || isCustomLayout || rawVisibleCount >= items.length) return [];
     const result: Array<{ index: number; meta: ExtractedTabMeta }> = [];
     for (let i = rawVisibleCount; i < items.length; i++) {
       const meta = itemMetas[i];
@@ -517,15 +689,34 @@ function TabsList({
       }
     }
     return result;
-  }, [isCustomLayout, rawVisibleCount, items.length, itemMetas]);
+  }, [isMobileScroll, isCustomLayout, rawVisibleCount, items.length, itemMetas]);
 
   const overflowIndexSet = React.useMemo(
     () => new Set(overflowEntries.map((entry) => entry.index)),
     [overflowEntries]
   );
 
-  const hasOverflow = overflowEntries.length > 0;
+  const hasOverflow = !isMobileScroll && overflowEntries.length > 0;
   const hasActiveOverflow = overflowEntries.some((entry) => entry.meta.value === activeValue);
+
+  const { canScrollLeft, canScrollRight } = useScrollableTabStrip(
+    stripRef,
+    isMobileScroll,
+    activeValue ?? ""
+  );
+
+  const renderTabItem = (item: React.ReactElement, index: number) => (
+    <div
+      key={item.key ?? index}
+      role="none"
+      ref={(el) => {
+        itemRefs.current[index] = el;
+      }}
+      className="flex shrink-0 items-stretch"
+    >
+      {item}
+    </div>
+  );
 
   if (isCustomLayout) {
     return (
@@ -558,33 +749,45 @@ function TabsList({
         className
       )}
     >
-      <TabsPrimitive.List
-        aria-label={ariaLabel}
-        aria-labelledby={ariaLabelledBy}
-        className="flex min-w-0 flex-nowrap items-stretch gap-0.5"
-        {...props}
-      >
-        {items.map((item, index) => {
-          if (overflowIndexSet.has(index)) return null;
-          return (
-            <div
-              key={item.key ?? index}
-              role="none"
-              ref={(el) => {
-                itemRefs.current[index] = el;
-              }}
-              className="flex shrink-0 items-stretch"
+      {isMobileScroll ? (
+        <ScrollableTabStrip
+          stripRef={stripRef}
+          canScrollLeft={canScrollLeft}
+          canScrollRight={canScrollRight}
+        >
+          <div
+            ref={stripRef}
+            data-slot="tabs-scroll-strip"
+            data-swipe-lock="true"
+            data-fade-left={canScrollLeft ? "true" : undefined}
+            data-fade-right={canScrollRight ? "true" : undefined}
+            className={tabScrollStripClassName}
+          >
+            <TabsPrimitive.List
+              aria-label={ariaLabel}
+              aria-labelledby={ariaLabelledBy}
+              className="flex w-max min-w-full flex-nowrap items-stretch gap-0.5"
+              {...props}
             >
-              {item}
-            </div>
-          );
-        })}
-      </TabsPrimitive.List>
+              {items.map(renderTabItem)}
+            </TabsPrimitive.List>
+          </div>
+        </ScrollableTabStrip>
+      ) : (
+        <TabsPrimitive.List
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledBy}
+          className="flex min-w-0 flex-nowrap items-stretch gap-0.5"
+          {...props}
+        >
+          {items.map((item, index) =>
+            overflowIndexSet.has(index) ? null : renderTabItem(item, index)
+          )}
+        </TabsPrimitive.List>
+      )}
 
-      {(hasOverflow || trailing) && (
-        <div className="ml-auto flex shrink-0 items-stretch">
-          {hasOverflow && (
-            <div ref={moreRef} className="flex shrink-0 items-center">
+      {hasOverflow && (
+        <div ref={moreRef} className="flex shrink-0 items-center">
               <span aria-hidden className="my-2.5 h-4 w-px shrink-0 bg-border/70" />
               <DropdownMenu modal={!tour.active} open={moreOpen} onOpenChange={setMoreOpen}>
                 <DropdownMenuTrigger asChild>
@@ -659,17 +862,17 @@ function TabsList({
             </div>
           )}
 
-          {trailing && (
-            <div
-              ref={trailingRef}
-              className={cn(
-                "flex shrink-0 items-center gap-1 pl-1.5",
-                variant === "page" && "pr-2 md:pr-0"
-              )}
-            >
-              {trailing}
-            </div>
+      {trailing && (
+        <div
+          ref={trailingRef}
+          data-slot="tabs-trailing"
+          className={cn(
+            "ml-auto flex shrink-0 items-center gap-1 pl-1.5",
+            isMobileScroll && canScrollRight && "border-l border-border/60",
+            variant === "page" && "pr-2 md:pr-0"
           )}
+        >
+          {trailing}
         </div>
       )}
     </div>
@@ -691,16 +894,24 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
 }
 
 function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Content>) {
-  return <TabsPrimitive.Content className={cn("mt-4 min-w-0 outline-hidden", className)} {...props} />;
+  return <TabsPrimitive.Content className={cn("mt-4 min-w-0 outline-hidden motion-safe:data-[state=active]:animate-in motion-safe:data-[state=active]:fade-in-0 motion-safe:duration-[150ms] motion-safe:ease-[var(--ease-out)]", className)} {...props} />;
 }
 
 type TabNavItem = {
   href: string;
   label: React.ReactNode;
   active?: boolean;
+  ariaCurrent?: "page" | "true";
+  currentPage?: boolean;
   icon?: React.ReactNode;
   badge?: React.ReactNode;
 };
+
+function tabNavAriaCurrent(tab: TabNavItem): "page" | "true" {
+  if (tab.ariaCurrent) return tab.ariaCurrent;
+  if (tab.currentPage !== undefined) return tab.currentPage ? "page" : "true";
+  return "page";
+}
 
 function TabNav({
   tabs,
@@ -731,6 +942,7 @@ function TabNav({
   const activeOverflowClass = cn(tabOverflowItemActiveClassName, activeTone === "neutral" && "before:bg-foreground");
   const pathname = usePathname();
   const router = useRouter();
+  const viewportMode = useViewportMode();
   const t = useTranslations("ui");
   const moreLabel = moreLabelProp ?? t("moreTabs");
   const [moreOpen, setMoreOpen] = React.useState(false);
@@ -742,6 +954,7 @@ function TabNav({
   }, []);
 
   const navRef = React.useRef<HTMLDivElement>(null);
+  const stripRef = React.useRef<HTMLDivElement>(null);
   const itemRefs = React.useRef<Array<HTMLElement | null>>([]);
   const moreRef = React.useRef<HTMLDivElement>(null);
   const trailingRef = React.useRef<HTMLDivElement>(null);
@@ -751,10 +964,12 @@ function TabNav({
     [tabs]
   );
 
+  const isMobileScroll = viewportMode === "mobile" && !disableOverflow;
+
   const visibleCount = useOverflowTabs(
     tabs.length,
     contentSignature,
-    !disableOverflow,
+    !disableOverflow && !isMobileScroll,
     navRef,
     itemRefs,
     moreRef,
@@ -810,11 +1025,44 @@ function TabNav({
   }, []);
 
   const overflowTabs =
-    !disableOverflow && visibleCount < resolvedTabs.length
+    !isMobileScroll && !disableOverflow && visibleCount < resolvedTabs.length
       ? resolvedTabs.slice(visibleCount)
       : [];
   const hasOverflow = overflowTabs.length > 0;
   const hasActiveOverflow = overflowTabs.some((tab) => tab.isActive);
+
+  const activeTabSignature = resolvedTabs.find((tab) => tab.isActive)?.href ?? "";
+  const { canScrollLeft, canScrollRight } = useScrollableTabStrip(
+    stripRef,
+    isMobileScroll,
+    activeTabSignature
+  );
+
+  const renderTabNavItem = (tab: (typeof resolvedTabs)[number], index: number) => (
+    <div
+      key={tab.href}
+      ref={(el) => {
+        itemRefs.current[index] = el;
+      }}
+      className="flex shrink-0 items-stretch"
+    >
+      <Link
+        href={tab.href}
+        aria-current={tab.isActive ? tabNavAriaCurrent(tab) : undefined}
+        onClick={() => {
+          if (!tab.isActive) void hapticSelection();
+        }}
+        className={cn(
+          tabTriggerClassName,
+          tab.isActive ? activeTriggerClass : "text-muted-foreground"
+        )}
+      >
+        {tab.icon}
+        <span>{tab.label}</span>
+        {tab.badge}
+      </Link>
+    </div>
+  );
 
   return (
     <nav
@@ -834,41 +1082,35 @@ function TabNav({
       )}
       ref={navRef}
     >
-      <div className="flex min-w-0 flex-nowrap items-stretch gap-0.5">
-        {resolvedTabs.map((tab, index) => {
-          if (hasOverflow && index >= visibleCount) return null;
-          return (
-            <div
-              key={tab.href}
-              ref={(el) => {
-                itemRefs.current[index] = el;
-              }}
-              className="flex shrink-0 items-stretch"
-            >
-              <Link
-                href={tab.href}
-                aria-current={tab.isActive ? "page" : undefined}
-                onClick={() => {
-                  if (!tab.isActive) void hapticSelection();
-                }}
-                className={cn(
-                  tabTriggerClassName,
-                  tab.isActive ? activeTriggerClass : "text-muted-foreground"
-                )}
-              >
-                {tab.icon}
-                <span>{tab.label}</span>
-                {tab.badge}
-              </Link>
+      {isMobileScroll ? (
+        <ScrollableTabStrip
+          stripRef={stripRef}
+          canScrollLeft={canScrollLeft}
+          canScrollRight={canScrollRight}
+        >
+          <div
+            ref={stripRef}
+            data-slot="tabs-scroll-strip"
+            data-swipe-lock="true"
+            data-fade-left={canScrollLeft ? "true" : undefined}
+            data-fade-right={canScrollRight ? "true" : undefined}
+            className={tabScrollStripClassName}
+          >
+            <div className="flex w-max min-w-full flex-nowrap items-stretch gap-0.5">
+              {resolvedTabs.map(renderTabNavItem)}
             </div>
-          );
-        })}
-      </div>
+          </div>
+        </ScrollableTabStrip>
+      ) : (
+        <div className="flex min-w-0 flex-nowrap items-stretch gap-0.5">
+          {resolvedTabs.map((tab, index) =>
+            hasOverflow && index >= visibleCount ? null : renderTabNavItem(tab, index)
+          )}
+        </div>
+      )}
 
-      {(hasOverflow || trailing) && (
-        <div className="ml-auto flex shrink-0 items-stretch">
-          {hasOverflow && (
-            <div ref={moreRef} className="flex shrink-0 items-center">
+      {hasOverflow && (
+        <div ref={moreRef} className="flex shrink-0 items-center">
               <span aria-hidden className="my-2.5 h-4 w-px shrink-0 bg-border/70" />
               <DropdownMenu modal={!tour.active} open={moreOpen} onOpenChange={setMoreOpen}>
                 <DropdownMenuTrigger asChild>
@@ -908,7 +1150,7 @@ function TabNav({
                     >
                       <Link
                         href={tab.href}
-                        aria-current={tab.isActive ? "page" : undefined}
+                        aria-current={tab.isActive ? tabNavAriaCurrent(tab) : undefined}
                         onClick={() => {
                           if (!tab.isActive) void hapticSelection();
                           setMoreOpen(false);
@@ -925,17 +1167,17 @@ function TabNav({
             </div>
           )}
 
-          {trailing && (
-            <div
-              ref={trailingRef}
-              className={cn(
-                "flex shrink-0 items-center gap-1 pl-1.5",
-                variant === "page" && "pr-2 md:pr-0"
-              )}
-            >
-              {trailing}
-            </div>
+      {trailing && (
+        <div
+          ref={trailingRef}
+          data-slot="tabs-trailing"
+          className={cn(
+            "ml-auto flex shrink-0 items-center gap-1 pl-1.5",
+            isMobileScroll && canScrollRight && "border-l border-border/60",
+            variant === "page" && "pr-2 md:pr-0"
           )}
+        >
+          {trailing}
         </div>
       )}
     </nav>
@@ -951,6 +1193,7 @@ export {
   tabListClassName,
   tabListPageBarClassName,
   tabListStickyBarClassName,
+  tabScrollStripClassName,
   tabTriggerClassName,
   tabTriggerActiveClassName,
   tabOverflowItemClassName,

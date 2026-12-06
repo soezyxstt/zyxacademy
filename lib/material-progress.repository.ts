@@ -4,7 +4,7 @@ import { studentMaterialProgress, websiteMaterials, progress as legacyProgress }
 import { and, eq } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { recordLearningEvent } from "@/lib/learning-events";
-import { inngest } from "@/jobs/client";
+import { queueClient } from "@/jobs/client";
 import { getStudentMaterialAccess, isFreeChapterScoped } from "@/lib/course-utils";
 
 export async function getStudentMaterialProgress(studentId: string, materialId: string) {
@@ -157,7 +157,7 @@ export async function updateMaterialProgress(progress: {
           courseId: persistedMaterial.courseId,
           eventType: "material_completed",
         }),
-        inngest.send({
+        queueClient.send({
           name: "mastery/recompute.requested",
           data: { studentId: progress.studentId, courseId: persistedMaterial.courseId },
         }),

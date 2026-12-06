@@ -266,8 +266,8 @@ function StudentSidebarContent({
           className={cn(
             "flex min-h-0 flex-1 flex-col gap-1 py-2.5 font-sans text-left",
             c
-              ? "px-1 items-center overflow-y-auto overflow-x-hidden sidebar-scroll-hidden"
-              : "px-3 overflow-y-auto overflow-x-hidden sidebar-scroll"
+              ? "px-1 items-center overflow-y-auto overscroll-contain overflow-x-hidden sidebar-scroll-hidden"
+              : "px-3 overflow-y-auto overscroll-contain overflow-x-hidden sidebar-scroll"
           )}
         >
           <div className={cn("flex flex-col gap-1.5 pb-2 border-b border-border/60", c && "w-full items-center")}>
@@ -385,8 +385,8 @@ function StudentSidebarContent({
         className={cn(
           "flex min-h-0 flex-1 flex-col gap-0.5 py-3 font-sans text-left",
           c
-            ? "px-1 items-center overflow-y-auto overflow-x-hidden sidebar-scroll-hidden"
-            : "px-3 overflow-y-auto overflow-x-hidden sidebar-scroll"
+            ? "px-1 items-center overflow-y-auto overscroll-contain overflow-x-hidden sidebar-scroll-hidden"
+            : "px-3 overflow-y-auto overscroll-contain overflow-x-hidden sidebar-scroll"
         )}
       >
         {/* Primary global hubs */}

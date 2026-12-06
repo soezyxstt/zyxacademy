@@ -20,7 +20,7 @@ export const masteryRecomputeWorker = defineJob(
     const { studentId, courseId, reason } = event.data as { studentId: string; courseId: string; reason?: string };
 
     await step.run("process-recompute-job", async () => {
-      await enqueueRecompute(studentId, courseId, reason || "inngest_trigger");
+      await enqueueRecompute(studentId, courseId, reason || "queue_trigger");
       await processQueueBatch();
     });
 

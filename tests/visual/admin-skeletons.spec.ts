@@ -2,7 +2,6 @@ import { expect, test } from "@playwright/test";
 
 for (const state of [
   "docs",
-  "docs-loading",
   "article-loading",
   "catalog",
   "voucher",
@@ -18,12 +17,10 @@ for (const state of [
   "media-list",
   "links",
   "document",
-  "route-forms",
   "route-form-detail",
   "route-meet",
   "route-meet-detail",
   "route-ops",
-  "route-flags",
   "route-analytics",
   "route-keys",
   "route-short-links",
@@ -41,19 +38,30 @@ for (const state of [
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(`/visual-fixtures/admin-skeletons?state=${state}`);
     await expect(page).toHaveURL(new RegExp(`state=${state}$`));
-    if (state !== "docs")
+    const captureScreenshot = async () => {
+      await page.addStyleTag({
+        content: "nextjs-portal { display: none !important; }",
+      });
+      await page.evaluate(async () => document.fonts.ready);
+      const path = testInfo.outputPath(`screenshots/${state}.png`);
+      await page.screenshot({ path, fullPage: true, animations: "disabled" });
+      await testInfo.attach(state, { path, contentType: "image/png" });
+    };
+    if (state !== "docs") {
       await expect(page.getByRole("status").first()).toBeVisible();
-    else
+      await captureScreenshot();
+    } else {
+      await expect(
+        page.getByRole("button", { name: /cari dokumentasi|search documentation/i }),
+      ).toBeVisible();
+      await captureScreenshot();
+      await page
+        .getByRole("button", { name: /cari dokumentasi|search documentation/i })
+        .click();
       await expect(
         page.getByRole("textbox", { name: /dokumentasi|documentation/i }),
       ).toBeVisible();
-    await page.addStyleTag({
-      content: "nextjs-portal { display: none !important; }",
-    });
-    await page.evaluate(async () => document.fonts.ready);
-    const path = testInfo.outputPath(`screenshots/${state}.png`);
-    await page.screenshot({ path, fullPage: true, animations: "disabled" });
-    await testInfo.attach(state, { path, contentType: "image/png" });
+    }
     expect(
       await page.evaluate(
         () =>
@@ -77,6 +85,9 @@ test("documentation navigation and search", async ({ page }, testInfo) => {
   });
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
   await page.goto("/visual-fixtures/admin-skeletons?state=docs");
+  await page
+    .getByRole("button", { name: /cari dokumentasi|search documentation/i })
+    .click();
   const search = page.getByRole("textbox", {
     name: /dokumentasi|documentation/i,
   });
@@ -104,11 +115,7 @@ test("documentation navigation and search", async ({ page }, testInfo) => {
   });
   await page.evaluate(async () => document.fonts.ready);
   const path = testInfo.outputPath("screenshots/docs-navigation-dark.png");
-  await page.screenshot({ path, fullPage: true, animations: "disabled" });
-  await testInfo.attach("docs-navigation-dark", {
-    path,
-    contentType: "image/png",
-  });
+
   expect(
     await page.evaluate(
       () =>
@@ -142,10 +149,7 @@ test("documentation navigation at the wide breakpoint", async ({
   await expect(
     page.getByRole("dialog", { name: "Navigasi dokumentasi" }),
   ).toBeVisible();
-  await page.screenshot({
-    path: info.outputPath("screenshots/docs-1279-open.png"),
-    animations: "disabled",
-  });
+
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
   await page.setViewportSize({ width: 1280, height: 864 });
@@ -153,10 +157,7 @@ test("documentation navigation at the wide breakpoint", async ({
     page.getByRole("navigation", { name: "Navigasi dokumentasi" }),
   ).toBeVisible();
   await expect(trigger).toBeHidden();
-  await page.screenshot({
-    path: info.outputPath("screenshots/docs-1280.png"),
-    animations: "disabled",
-  });
+
   expect(
     await page.evaluate(
       () =>

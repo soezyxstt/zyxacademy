@@ -6,21 +6,15 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "@/lib/i18n/client";
 
 import {
-  ClipboardCheck,
-  ListChecks,
+  Activity,
   GraduationCap,
   BarChart3,
   Megaphone,
-  Video,
-  FileText,
   BookOpen,
-  NotebookPen,
-  Library,
   Settings,
   Archive,
   ArchiveRestore,
-  Trophy,
-  Layers,
+  UserCog,
   Check,
   ChevronDown,
   Search,
@@ -35,7 +29,9 @@ import {
   SidebarTooltip,
 } from "@/components/sidebar-shell";
 import { DesktopSidebarShell } from "@/components/navigation/desktop-sidebar-shell";
-import { ADMIN_PINNED_SYNC_EVENT } from "@/components/navigation/admin/admin-nav-model";
+import { ADMIN_PINNED_SYNC_EVENT, buildAdminCourseSidebarGroups, decodePathnameSegments, isAdminSubTabActive, resolveAdminCourseSwitchHref } from "@/components/navigation/admin/admin-nav-model";
+import { ADMIN_COURSE_NAV_ICONS } from "@/components/navigation/admin/admin-course-nav-icons";
+import { CourseStudentPreviewLink } from "@/components/admin/course-detail/course-student-preview-link";
 import { useViewportMode } from "@/hooks/use-viewport-mode";
 import {
   DropdownMenu,
@@ -70,24 +66,52 @@ export type CourseSidebarItem = {
   href: string;
   icon: React.ElementType;
   exact?: boolean;
+  /** Additional hrefs that should activate this section item. */
+  paths?: string[];
 };
 
+// Flattened direct course destinations. Labels are the id-ID fallbacks; the
+// sidebar renders localized labels from buildAdminCourseSidebarGroups.
 export function getAdminCourseNavItems(slug: string): CourseSidebarItem[] {
-  const base = `/admin/courses/${slug}`;
-  return [
-    { id: "bab", label: "Bab", href: base, icon: BookOpen, exact: true },
-    { id: "documents", label: "Dokumen", href: `${base}/documents`, icon: FileText },
-    { id: "videos", label: "Video", href: `${base}/videos`, icon: Video },
-    { id: "quizzes", label: "Kuis", href: `${base}/quizzes`, icon: NotebookPen },
-    { id: "tryouts", label: "Tryout", href: `${base}/tryouts`, icon: ClipboardCheck },
-    { id: "questions", label: "Soal", href: `${base}/questions`, icon: Library },
-    { id: "flashcards", label: "Flashcard", href: `${base}/flashcards`, icon: Layers },
-    { id: "results", label: "Hasil", href: `${base}/results`, icon: ListChecks },
-    { id: "leaderboard", label: "Papan Peringkat", href: `${base}/leaderboard`, icon: Trophy },
-    { id: "analytics", label: "Analitik", href: `${base}/analytics`, icon: BarChart3 },
-    { id: "review", label: "Review Materi", href: `${base}/review`, icon: ClipboardCheck },
-    { id: "settings", label: "Pengaturan", href: `${base}/settings`, icon: Settings },
-  ];
+  const groups = buildAdminCourseSidebarGroups({
+    slug,
+    overviewLabel: "Ringkasan",
+    groupLabels: { prepare: "Siapkan", write: "Tulis", assess: "Nilai", monitor: "Pantau" },
+    labels: {
+      bab: "Bab",
+      documents: "Dokumen",
+      videos: "Video",
+      quizzes: "Kuis",
+      tryouts: "Tryout",
+      questions: "Soal",
+      flashcards: "Flashcard",
+      results: "Hasil",
+      leaderboard: "Papan peringkat",
+      analytics: "Insight kuis",
+      review: "Review materi",
+      settings: "Pengaturan",
+    },
+  });
+  return groups.flatMap((group) => group.items).map((item) => ({
+    id: item.id,
+    label: item.label,
+    href: item.href,
+    icon: ADMIN_COURSE_NAV_ICONS[item.icon],
+    exact: item.exact,
+  }));
+}
+
+export function isCourseSidebarItemActive(item: CourseSidebarItem, pathname: string): boolean {
+  const currentPath = decodePathnameSegments(pathname);
+  const itemHref = decodePathnameSegments(item.href);
+  if (item.exact) return currentPath === itemHref;
+  if (currentPath === itemHref || currentPath.startsWith(`${itemHref}/`)) return true;
+  return (
+    item.paths?.some((path) => {
+      const candidate = decodePathnameSegments(path);
+      return currentPath === candidate || currentPath.startsWith(`${candidate}/`);
+    }) ?? false
+  );
 }
 
 const ARCHIVED_STORAGE_KEY = "zyx_admin_sidebar_archived_tabs";
@@ -122,14 +146,14 @@ function AdminSidebarInner({
   const courseSlug = useMemo(() => parseAdminCourseSlug(pathname), [pathname]);
   const [courseNav, setCourseNav] = useState<{
     slug: string;
-    data: { slug: string; title: string; category: string } | null;
+    data: { id: string; slug: string; title: string; category: string } | null;
     isLoading: boolean;
     isNotFound: boolean;
   } | null>(() =>
     courseSlug && initialCourseTitle
       ? {
           slug: courseSlug,
-          data: { slug: courseSlug, title: initialCourseTitle, category: "" },
+          data: { id: courseSlug, slug: courseSlug, title: initialCourseTitle, category: "" },
           isLoading: false,
           isNotFound: false,
         }
@@ -184,26 +208,7 @@ function AdminSidebarInner({
 
   const switchAdminCourse = (targetSlug: string) => {
     if (targetSlug === courseSlug) return;
-    const parts = pathname.split("/").filter(Boolean);
-    if (parts.length >= 3 && parts[0] === "admin" && parts[1] === "courses") {
-      const subpage = parts[3];
-      const standardSubpages = [
-        "documents",
-        "quizzes",
-        "questions",
-        "flashcards",
-        "results",
-        "leaderboard",
-        "analytics",
-        "review",
-        "settings",
-      ];
-      if (subpage && standardSubpages.includes(subpage)) {
-        router.push(`/admin/courses/${encodeURIComponent(targetSlug)}/${subpage}`);
-        return;
-      }
-    }
-    router.push(`/admin/courses/${encodeURIComponent(targetSlug)}`);
+    router.push(resolveAdminCourseSwitchHref(pathname, targetSlug));
   };
 
   const [archivedTabs, setArchivedTabs] = useState<string[]>(DEFAULT_ARCHIVED);
@@ -219,7 +224,7 @@ function AdminSidebarInner({
     if (initialCourseTitle) {
       setCourseNav({
         slug: courseSlug,
-        data: { slug: courseSlug, title: initialCourseTitle, category: "" },
+        data: { id: courseSlug, slug: courseSlug, title: initialCourseTitle, category: "" },
         isLoading: false,
         isNotFound: false,
       });
@@ -239,6 +244,7 @@ function AdminSidebarInner({
           setCourseNav({
             slug: courseSlug,
             data: {
+              id: res.id || res.slug || courseSlug,
               slug: res.slug || courseSlug,
               title: res.title,
               category: res.category,
@@ -395,24 +401,38 @@ function AdminSidebarInner({
 
   const navContent = (c: boolean) => {
     if (courseSlug) {
-      const courseItems = getAdminCourseNavItems(courseSlug);
-      const courseGroups = [
-        {
-          key: "content",
-          label: t("courseGroupContent"),
-          ids: new Set(["bab", "documents", "videos"]),
+      const courseGroups = buildAdminCourseSidebarGroups({
+        slug: courseSlug,
+        overviewLabel: t("courseSectionSummary"),
+        groupLabels: {
+          prepare: t("courseSectionPrepare"),
+          write: t("courseSectionWrite"),
+          assess: t("courseSectionAssess"),
+          monitor: t("courseSectionMonitor"),
         },
-        {
-          key: "evaluation",
-          label: t("courseGroupEvaluation"),
-          ids: new Set(["quizzes", "tryouts", "questions", "flashcards", "results"]),
+        labels: {
+          bab: t("bab"),
+          documents: t("documents"),
+          videos: t("videos"),
+          quizzes: t("quizzes"),
+          tryouts: t("tryouts"),
+          questions: t("questions"),
+          flashcards: t("flashcards"),
+          results: t("results"),
+          leaderboard: t("leaderboard"),
+          analytics: t("analytics"),
+          review: t("materialReview"),
+          settings: t("settings"),
         },
-        {
-          key: "manage",
-          label: t("courseGroupManage"),
-          ids: new Set(["leaderboard", "analytics", "review", "settings"]),
-        },
-      ];
+      });
+      const courseTitleText = courseNav?.data?.title || courseSlug;
+      const courseMetaText = [courseNav?.data?.id, courseNav?.data?.category]
+        .filter((value): value is string => Boolean(value?.trim()))
+        .join(" · ");
+      const courseSwitcherLabel = t("chooseCurrentCourse", {
+        name: courseMetaText ? `${courseTitleText} · ${courseMetaText}` : courseTitleText,
+      });
+      const coursePreviewId = courseNav?.data?.id || courseNav?.data?.slug || courseSlug;
 
       return (
         <nav
@@ -431,15 +451,16 @@ function AdminSidebarInner({
             />
 
             {c ? (
+              <>
               <DropdownMenu onOpenChange={setCourseDropdownOpen}>
                 <SidebarTooltip
-                  label={t("chooseCurrentCourse", { name: courseNav?.data?.title || courseSlug })}
+                  label={courseSwitcherLabel}
                   collapsed={c}
                 >
                   <DropdownMenuTrigger asChild>
                     <button
                       type="button"
-                      aria-label={t("chooseCurrentCourse", { name: courseNav?.data?.title || courseSlug })}
+                      aria-label={courseSwitcherLabel}
                       className="flex size-10 items-center justify-center rounded-lg border border-border/70 bg-muted/30 text-foreground hover:bg-muted/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                     >
                       <GraduationCap className="size-4" />
@@ -491,6 +512,13 @@ function AdminSidebarInner({
                   </div>
                 </DropdownMenuContent>
               </DropdownMenu>
+              {!courseNav?.isLoading && !courseNav?.isNotFound ? (
+                <CourseStudentPreviewLink
+                  courseId={coursePreviewId}
+                  className="size-10 rounded-lg border border-border/70 bg-muted/30 hover:bg-muted/60"
+                />
+              ) : null}
+              </>
             ) : courseNav?.isLoading ? (
               <div className="flex w-full items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/30 px-2.5 py-2">
                 <div className="h-3.5 w-32 animate-pulse rounded bg-muted-foreground/20" />
@@ -506,22 +534,27 @@ function AdminSidebarInner({
                 </p>
               </div>
             ) : (
-              <DropdownMenu onOpenChange={setCourseDropdownOpen}>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label={t("chooseCurrentCourse", { name: courseNav?.data?.title || courseSlug })}
-                    className="group flex w-full items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/30 px-2.5 py-2 text-left transition-colors hover:bg-muted/60 hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <BookOpen className="size-4 shrink-0 text-brand-primary" />
-                      <span className="truncate text-body-sm font-semibold text-foreground font-heading leading-tight">
-                        {courseNav?.data?.title || courseSlug}
+              <div className="flex w-full min-w-0 items-center gap-1">
+                <DropdownMenu onOpenChange={setCourseDropdownOpen}>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={courseSwitcherLabel}
+                      className="group flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/30 px-2.5 py-2 text-left transition-colors hover:bg-muted/60 hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                    >
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate text-body-sm font-semibold text-foreground font-heading leading-tight">
+                          {courseTitleText}
+                        </span>
+                        {courseMetaText ? (
+                          <span className="truncate font-mono text-body-xs text-muted-foreground">
+                            {courseMetaText}
+                          </span>
+                        ) : null}
                       </span>
-                    </span>
-                    <ChevronDown className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180" />
-                  </button>
-                </DropdownMenuTrigger>
+                      <ChevronDown className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180" />
+                    </button>
+                  </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" sideOffset={4} className="w-64 min-w-56 p-1">
                   <DropdownMenuLabel>{t("chooseCourse")}</DropdownMenuLabel>
                   {adminCourses.length > 5 && (
@@ -566,46 +599,52 @@ function AdminSidebarInner({
                     )}
                   </div>
                 </DropdownMenuContent>
-              </DropdownMenu>
+                </DropdownMenu>
+                <CourseStudentPreviewLink
+                  courseId={coursePreviewId}
+                  className="size-10 shrink-0 rounded-lg border border-border/70 bg-muted/30 hover:bg-muted/60"
+                />
+              </div>
             )}
           </div>
 
-          <div className={cn("flex flex-col gap-0.5 pt-1", c && "w-full items-center")}>
-            {courseGroups.map((group, idx) => {
-              const items = courseItems.filter((item) => group.ids.has(item.id));
-              return (
-                <div key={group.key} className={cn("flex flex-col gap-0.5 w-full", c && "items-center")}>
-                  {idx === 0 && !c ? (
-                    <div className="px-2.5 pt-1.5 pb-1">
-                      <p className="text-body-2xs font-semibold tracking-wider text-muted-foreground/80 uppercase font-sans truncate">
-                        {group.label}
-                      </p>
-                    </div>
-                  ) : (
-                    <NavGroup label={group.label} collapsed={c} />
-                  )}
-                  {items.map((item) => {
-                    const active = item.exact
-                      ? pathname === item.href
-                      : pathname === item.href || pathname.startsWith(item.href + "/");
-
-                    return (
-                      <NavItem
-                        key={item.id}
-                        href={item.href}
-                        icon={item.icon}
-                        label={t(item.id === "review" ? "materialReview" : item.id)}
-                        active={active}
-                        collapsed={c}
-                      />
-                    );
-                  })}
-                </div>
-              );
-            })}
-          </div>
+          {courseGroups.map((group) => (
+            <div
+              key={group.id ?? "overview"}
+              className={cn(
+                "flex flex-col gap-0.5",
+                group.id === null && "pt-1",
+                c && "w-full items-center"
+              )}
+            >
+              {group.label ? <NavGroup label={group.label} collapsed={c} /> : null}
+              {group.items.map((item) => (
+                <NavItem
+                  key={item.id}
+                  href={item.href}
+                  icon={ADMIN_COURSE_NAV_ICONS[item.icon]}
+                  label={item.label}
+                  active={isAdminSubTabActive(item, pathname)}
+                  ariaCurrent={decodePathnameSegments(pathname) === decodePathnameSegments(item.href) ? "page" : "true"}
+                  collapsed={c}
+                />
+              ))}
+            </div>
+          ))}
 
           <div className="flex-1" />
+          <div className={cn("flex flex-col gap-0.5", c && "w-full items-center")}>
+            <NavItem
+              href={`/admin/courses/${encodeURIComponent(courseSlug)}/settings`}
+              icon={Settings}
+              label={t("settings")}
+              active={pathname === `/admin/courses/${courseSlug}/settings` || pathname.startsWith(`/admin/courses/${courseSlug}/settings/`)}
+              collapsed={c}
+            />
+            <NavItem href="/admin/courses" icon={GraduationCap} label={t("courses")} active={false} collapsed={c} />
+            <NavItem href="/admin/users" icon={UserCog} label={t("users")} active={false} collapsed={c} />
+            <NavItem href="/admin/ops/web-analytics" icon={Activity} label={t("opsMonitor")} active={false} collapsed={c} />
+          </div>
           <NavItem href="/admin/docs" icon={BookOpen} label={t("docs")} active={false} collapsed={c} />
         </nav>
       );
@@ -799,7 +838,7 @@ function AdminSidebarInner({
                           type="button"
                           onClick={(e) => restoreTab(tab.id, tabLabel(tab), e)}
                           title={`${t("restoreTab")} ${tabLabel(tab)}`}
-                          className="opacity-0 group-hover/item:opacity-100 p-1 hover:bg-brand-primary/10 rounded-md text-brand-primary transition-all cursor-pointer shrink-0"
+                          className="opacity-0 group-hover/item:opacity-100 group-focus-within/item:opacity-100 focus-within:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 p-1 hover:bg-brand-primary/10 rounded-md text-brand-primary transition-[opacity,background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer shrink-0"
                         >
                           <ArchiveRestore className="size-3.5" />
                         </button>

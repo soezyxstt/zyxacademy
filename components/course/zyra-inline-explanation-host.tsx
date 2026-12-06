@@ -734,8 +734,8 @@ export function ZyraInlineExplanationHost({
                 key={thread.id}
                 initial={prefersReducedMotion ? false : { opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: "auto" }}
-                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0, transition: { duration: 0.15, ease: [0.23, 1, 0.32, 1] } }}
+                transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
                 className="overflow-hidden"
               >
                 <ZyraInlineThreadCard
@@ -840,10 +840,10 @@ export function ZyraInlineExplanationHost({
         <AnimatePresence>
           {touchSelection && !drawerRequest && (
             <motion.div
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
-              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              initial={prefersReducedMotion ? false : { opacity: 0, transform: "translateY(16px)" }}
+              animate={{ opacity: 1, transform: "translateY(0px)" }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, transform: "translateY(16px)" }}
+              transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
               className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md items-center justify-between gap-2 rounded-full border border-border bg-card/95 px-3 py-2 shadow-lg backdrop-blur-sm"
             >
               <button

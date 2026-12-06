@@ -27,7 +27,7 @@ test("learning smoke guards targets, retains failed acceptance, and deletes only
   const source = readFileSync(script, "utf8");
   const write = source.indexOf("await db.transaction(");
   for (const guard of ["assertWorkerEnvironment(target, config)", 'assert.equal(database.rows[0].name, "neondb")',
-    "assert.equal(environments.data[0].id, target.inngestEnvironment)", "Inngest event key target mismatch",
+    "assert.equal(config.WORKER_ORIGIN, target.origin)",
     "assert.equal(worker.version, config.ZYX_COMPUTE_REVISION)"]) {
     expect(source.indexOf(guard)).toBeGreaterThan(-1);
     expect(source.indexOf(guard)).toBeLessThan(write);

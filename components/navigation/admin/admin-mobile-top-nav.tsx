@@ -28,6 +28,7 @@ import {
 import { useViewportMode } from "@/hooks/use-viewport-mode";
 import { useTranslations } from "@/lib/i18n/client";
 import { AdminMobileCourseSheet } from "./admin-mobile-course-sheet";
+import { CourseStudentPreviewLink } from "@/components/admin/course-detail/course-student-preview-link";
 import {
   getActiveAdminCourseContext,
   getAdminDetailTitleKey,
@@ -41,7 +42,7 @@ import {
   type AdminCourseSummary,
 } from "./admin-nav-model";
 
-export function AdminMobileTopNav() {
+export function AdminMobileTopNav({ pathnameOverride }: { pathnameOverride?: string } = {}) {
   const viewportMode = useViewportMode();
 
   if (viewportMode === "desktop") {
@@ -50,17 +51,20 @@ export function AdminMobileTopNav() {
 
   return (
     <StudentAccountBoundary>
-      {({ data }) => <AdminMobileTopNavContent session={data} />}
+      {({ data }) => <AdminMobileTopNavContent session={data} pathnameOverride={pathnameOverride} />}
     </StudentAccountBoundary>
   );
 }
 
 function AdminMobileTopNavContent({
   session,
+  pathnameOverride,
 }: {
   session: StudentAccountState["data"];
+  pathnameOverride?: string;
 }) {
-  const pathname = usePathname();
+  const actualPathname = usePathname();
+  const pathname = pathnameOverride ?? actualPathname;
   const router = useRouter();
   const viewportMode = useViewportMode();
   const tAdmin = useTranslations("admin");
@@ -72,6 +76,7 @@ function AdminMobileTopNavContent({
   const opsAi = useOptionalOpsAiContext();
 
   const [courseSheetOpen, setCourseSheetOpen] = useState(false);
+  const [courseContextResolved, setCourseContextResolved] = useState(false);
   const [courses, setCourses] = useState<AdminCourseSummary[]>([]);
   const [eventTitle, setEventTitle] = useState<string | null>(null);
 
@@ -107,9 +112,11 @@ function AdminMobileTopNavContent({
     }
     if (!courseSlug) {
       setActiveAdminCourseContext(null);
+      setCourseContextResolved(false);
       return;
     }
 
+    setCourseContextResolved(false);
     let cancelled = false;
     getCourseNavContext(courseSlug)
       .then((res) => {
@@ -121,12 +128,14 @@ function AdminMobileTopNavContent({
             title: res.title,
             category: res.category,
           });
+          setCourseContextResolved(true);
         } else {
           setActiveAdminCourseContext({
             id: courseSlug,
             slug: courseSlug,
             title: courseSlug,
           });
+          setCourseContextResolved(false);
         }
       })
       .catch(() => {
@@ -136,6 +145,7 @@ function AdminMobileTopNavContent({
           slug: courseSlug,
           title: courseSlug,
         });
+        setCourseContextResolved(false);
       });
 
     return () => {
@@ -232,6 +242,22 @@ function AdminMobileTopNavContent({
   const showCourseSwitcher =
     isCourseRoute && !isDeepDetail && !hasChildLeftOverride;
 
+  const activeCourseMeta = [
+    activeCourseContext?.id,
+    activeCourseContext?.category,
+  ]
+    .filter((value): value is string => Boolean(value?.trim()))
+    .join(" · ");
+  const courseSwitcherAriaLabel = `${tAdmin("mobile.switchCourse")}: ${courseTitle}${
+    activeCourseMeta ? ` (${activeCourseMeta})` : ""
+  }`;
+  const showStudentPreview =
+    courseContextResolved &&
+    Boolean(activeCourseContext) &&
+    Boolean(courseSlug) &&
+    (activeCourseContext?.slug === courseSlug || activeCourseContext?.id === courseSlug) &&
+    !isDeepDetail;
+
   const courseLeftSlot = showCourseSwitcher ? (
     <div className="flex min-w-0 flex-1 items-center gap-1.5">
       <Button
@@ -248,7 +274,7 @@ function AdminMobileTopNavContent({
         type="button"
         variant="outline"
         onClick={() => setCourseSheetOpen(true)}
-        aria-label={`${tAdmin("mobile.switchCourse")}: ${courseTitle}`}
+        aria-label={courseSwitcherAriaLabel}
         aria-haspopup="dialog"
         aria-expanded={courseSheetOpen}
         className="h-9 min-w-0 max-w-full flex-1 rounded-xl border-border/60 bg-card/85 px-2.5 text-left text-body-sm font-medium text-foreground shadow-xs backdrop-blur-md transition-all duration-150 hover:border-border hover:bg-muted/70 hover:text-foreground active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 [&>span]:justify-between"
@@ -268,6 +294,13 @@ function AdminMobileTopNavContent({
   const rightActions = (
     <>
       <AppUpdateControl variant="mobile" />
+
+      {showStudentPreview && activeCourseContext ? (
+        <CourseStudentPreviewLink
+          courseId={activeCourseContext.id}
+          className="size-9 rounded-xl border-border/60 bg-card/85 text-muted-foreground shadow-xs backdrop-blur-md hover:bg-muted/85 hover:text-foreground"
+        />
+      ) : null}
 
       <MobileTopNavActionButton
         label={tAdmin("mobile.opsAi")}

@@ -2459,6 +2459,7 @@ function ProductBundleMetadataPanel({
           </div>
         </div>
 
+        <div className="hidden md:block">
         <AdminTable>
           <table className="w-full text-left text-body-xs">
             <AdminTableHead>
@@ -2513,6 +2514,43 @@ function ProductBundleMetadataPanel({
             </tbody>
           </table>
         </AdminTable>
+        </div>
+
+        <div className="divide-y divide-border/60 border-y border-border/60 md:hidden">
+          {payload.previews.map((preview) => (
+            <div key={preview.id} className="space-y-1.5 py-3">
+              <div className="flex items-center justify-between gap-2">
+                <Badge variant="secondary" className="text-body-2xs">
+                  {t(`editor.productTypes.${preview.productType}`)}
+                </Badge>
+                <span className="text-body-xs font-medium tabular-nums text-foreground">v{preview.version}</span>
+              </div>
+              <p className="break-words text-body-xs font-medium text-foreground">{preview.title || "-"}</p>
+              <div className="flex items-center justify-between gap-2">
+                <span className="min-w-0 break-all font-mono text-body-xs text-muted-foreground">{preview.id}</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 shrink-0 px-2 text-body-sm gap-1"
+                  onClick={() => void copyToClipboard(preview.id, `prod-${preview.id}`)}
+                >
+                  {copiedKey === `prod-${preview.id}` ? (
+                    <>
+                      <Check className="size-3 text-status-success" />
+                      <span className="text-status-success">{t("materials.bundleMetadata.copiedLabel")}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="size-3" />
+                      <span>{t("materials.bundleMetadata.copyId")}</span>
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* Dependencies Table if any */}
@@ -2523,6 +2561,7 @@ function ProductBundleMetadataPanel({
             <p className="text-body-xs text-muted-foreground mt-0.5">{t("materials.bundleMetadata.dependenciesDescription")}</p>
           </div>
 
+          <div className="hidden md:block">
           <AdminTable>
             <table className="w-full text-left text-body-xs">
               <AdminTableHead>
@@ -2551,6 +2590,21 @@ function ProductBundleMetadataPanel({
               </tbody>
             </table>
           </AdminTable>
+          </div>
+
+          <div className="space-y-2 md:hidden">
+            {payload.dependencies.map((dep) => (
+              <div key={dep.id} className="space-y-1.5 rounded-md border border-border/60 px-3 py-2">
+                <p className="text-body-xs text-muted-foreground">{t("materials.bundleMetadata.upstreamEntity")}</p>
+                <p className="break-all font-mono text-body-xs text-muted-foreground">{dep.upstreamEntityId}</p>
+                <p className="text-body-xs text-muted-foreground">{t("materials.bundleMetadata.downstreamEntity")}</p>
+                <p className="break-all font-mono text-body-xs text-muted-foreground">{dep.downstreamEntityId}</p>
+                <StatusBadge tone={dep.freshness === "UP_TO_DATE" ? "success" : dep.freshness === "NEEDS_REVIEW" ? "warning" : "error"}>
+                  {t(`materials.readiness.freshness.${dep.freshness}`)}
+                </StatusBadge>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>

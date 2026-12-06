@@ -47,7 +47,7 @@ function AccordionTrigger({
       >
         {children}
         <ChevronDown
-          className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none"
+          className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-[var(--ease-out)] motion-reduce:transition-none"
           aria-hidden="true"
         />
       </AccordionPrimitive.Trigger>
@@ -63,7 +63,7 @@ function AccordionContent({
   return (
     <AccordionPrimitive.Content
       data-slot="accordion-content"
-      className="overflow-hidden text-body-sm data-[state=open]:animate-accordion-down data-[state=closed]:animate-accordion-up motion-reduce:animate-none"
+      className="overflow-hidden text-body-sm ease-[var(--ease-out)] data-[state=open]:animate-accordion-down data-[state=open]:duration-[200ms] data-[state=closed]:animate-accordion-up data-[state=closed]:duration-[160ms] motion-reduce:animate-none"
       {...props}
     >
       <div className={cn("pb-4 pt-0", className)}>{children}</div>

@@ -56,7 +56,7 @@ Mengapa nilai fungsi pada titik tidak menentukan nilai limitnya?
   expect(await page.locator(".diktat-watermark svg").count()).toBe(1);
   await expect(page.locator(".diktat-header")).toHaveText("Bab 2: Aljabar, pertaksamaan, fungsi dan limit");
   await expect(page.locator(".diktat-running-header")).toHaveText("Zyx Academy");
-  await page.screenshot({ path: testInfo.outputPath("cheatsheet-admin.png"), fullPage: true });
+
   if (testInfo.project.name === "laptop-fhd-125") {
     mkdirSync("artifacts/visual-quality/diktat-v4", { recursive: true });
     await page.emulateMedia({ media: "print" });
@@ -86,13 +86,13 @@ test("Diktat math uses embedded KaTeX fonts and bounded radicals", async ({page}
   expect(Math.max(...radicalWidths)).toBeLessThan(160);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBe(true);
   expect(errors).toEqual([]);
-  await page.screenshot({path:testInfo.outputPath("math-fonts.png"),fullPage:true});
+
   if(testInfo.project.name==="laptop-fhd-125") {
     for (const width of [600, 601]) {
       await page.setViewportSize({width,height:864});
       expect(await page.locator('.diktat').evaluate(element=>getComputedStyle(element).columnCount)).toBe('1');
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBe(true);
-      await page.screenshot({path:testInfo.outputPath(`breakpoint-${width}.png`),fullPage:true});
+
     }
     const sourcePath=process.env.DIKTAT_PRINT_SOURCE;
     if(sourcePath){

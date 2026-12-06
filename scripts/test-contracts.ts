@@ -21,7 +21,6 @@ const environment: Record<string, string> = {
   BETTER_AUTH_URL: "http://localhost:3000", NEXT_PUBLIC_APP_URL: "http://localhost:3000",
   GOOGLE_CLIENT_ID: "disabled-contract-tests", GOOGLE_CLIENT_SECRET: "disabled-contract-tests",
   RESEND_API_KEY: "disabled-contract-tests",
-  INNGEST_EVENT_KEY: "disabled-contract-tests", INNGEST_SIGNING_KEY: "disabled-contract-tests",
   FORCE_COLOR: "0", NO_COLOR: "1",
 };
 for (const key of ["PATH", "Path", "SystemRoot", "WINDIR", "TEMP", "TMP", "COMSPEC", "USERPROFILE", "HOME", "LOCALAPPDATA", "APPDATA"]) {
@@ -86,7 +85,7 @@ for (let start = 0; start < batchableFiles.length; start += batchSize) {
   });
 }
 const requestedConcurrency = Number(process.env.TEST_CONTRACTS_CONCURRENCY ?? 0);
-const defaultConcurrency = Math.min(4, Math.max(2, availableParallelism()));
+const defaultConcurrency = Math.min(8, Math.max(2, availableParallelism()));
 const concurrency = Math.max(1, Math.min(workItems.length, Number.isFinite(requestedConcurrency) && requestedConcurrency > 0 ? requestedConcurrency : defaultConcurrency));
 let cursor = 0;
 let completedFiles = 0;

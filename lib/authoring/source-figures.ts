@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { normalizeDate } from "@/lib/date-utils";
 import { storage, type StorageProvider } from "@/lib/storage";
 import { buildSourceFigureKey, isSafeKey, slugifySegment } from "@/lib/storage/keys";
-import { inngest } from "@/jobs/client";
+import { queueClient } from "@/jobs/client";
 import { resolveStoredSourceFile } from "./mcp-source-files";
 import { figureChecksum, normalizedCropSchema, renderSourceFigure, SOURCE_FIGURE_RENDERER, LEGACY_SOURCE_FIGURE_RENDERER } from "@/lib/compute/source-figure";
 import { getSourcePackImport, readStoredSourcePack } from "@/lib/bundle/source-staging";
@@ -30,7 +30,7 @@ export const sourceFigureManifestSchema = requestSchema.omit({ actorId: true, se
 type Store = Pick<StorageProvider, "download" | "upload" | "exists" | "list" | "getSignedUrl">;
 type SourceFigureConnection = Pick<typeof db, "select">;
 type Dependencies = { store: Store; resolve: typeof resolveStoredSourceFile; enqueue: (request: z.infer<typeof requestSchema> & { attemptId?: string }) => Promise<unknown>; render: typeof renderSourceFigure; loadPack: (importId: string, connection?: SourceFigureConnection) => Promise<{ courseId: string | null; pack: ValidatedSourcePack }> };
-const defaults: Dependencies = { store: storage, resolve: resolveStoredSourceFile, enqueue: request => inngest.send({ id: `source-figure-${request.assetId}-${request.attemptId ?? "initial"}`, name: "source.figure.requested", data: request }), render: renderSourceFigure,
+const defaults: Dependencies = { store: storage, resolve: resolveStoredSourceFile, enqueue: request => queueClient.send({ id: `source-figure-${request.assetId}-${request.attemptId ?? "initial"}`, name: "source.figure.requested", data: request }), render: renderSourceFigure,
   async loadPack(importId, connection) {
     // Figure references carry the exact import ID, never a latest-pack selector.
     // A caller already holding a transaction must keep this read on that client.

@@ -25,6 +25,7 @@ import {
 import { cn } from "@/lib/utils";
 import { MathText } from "@/components/course/math-text";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
   SelectContent,
@@ -688,13 +689,24 @@ export function PublicFormViewer({
 
   if (loading) {
     return (
-      <div className="relative flex h-screen h-[100dvh] flex-col items-center justify-center space-y-4 overflow-hidden bg-background">
+      <div role="status" className="relative flex min-h-dvh flex-col overflow-hidden bg-background px-(--page-gutter) py-(--section-gap)">
+        <span className="sr-only">{t("publicForm.loading")}</span>
         <PageOrnaments variant="plans" />
-        <div className="relative z-10 flex flex-col items-center justify-center space-y-4">
-          <RefreshCw className="size-8 animate-spin text-brand-primary" />
-          <p className="text-body-sm font-medium text-muted-foreground animate-pulse">
-            {t("publicForm.loading")}
-          </p>
+        <div className="relative z-10 mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center" aria-hidden="true">
+          <div className="space-y-(--related-gap)">
+            <div className="space-y-2">
+              <Skeleton className="h-8 w-3/4 max-w-full" />
+              <Skeleton className="h-4 w-1/2 max-w-full" />
+              <Skeleton className="h-4 w-2/3 max-w-full" />
+            </div>
+            {[0, 1, 2].map((field) => (
+              <div key={field} className="space-y-2">
+                <Skeleton className="h-4 w-28" />
+                <Skeleton className="h-10 w-full" />
+              </div>
+            ))}
+            <Skeleton className="h-11 w-36 max-w-full shrink-0" />
+          </div>
         </div>
       </div>
     );
@@ -1018,6 +1030,8 @@ export function PublicFormViewer({
                       <img
                         src={q.imageUrl}
                         alt={q.title}
+                        loading="lazy"
+                        decoding="async"
                         className="max-h-64 rounded-lg object-contain cursor-pointer"
                         onClick={() => setZoomImageUri({ url: q.imageUrl!, title: q.title })}
                       />
@@ -1089,6 +1103,8 @@ export function PublicFormViewer({
                       <img
                         src={q.imageUrl}
                         alt={q.title || t("publicForm.information")}
+                        loading="lazy"
+                        decoding="async"
                         className="max-h-72 rounded-lg object-contain cursor-pointer"
                         onClick={() => setZoomImageUri({ url: q.imageUrl!, title: q.title || t("publicForm.information") })}
                       />
@@ -1174,6 +1190,8 @@ export function PublicFormViewer({
                       <img
                         src={q.imageUrl}
                         alt={q.title}
+                        loading="lazy"
+                        decoding="async"
                         className="max-h-60 rounded-lg object-contain cursor-pointer"
                         onClick={() => setZoomImageUri({ url: q.imageUrl!, title: q.title })}
                       />

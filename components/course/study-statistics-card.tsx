@@ -1,18 +1,20 @@
 "use client";
 
 import type { StudyStatisticsData } from "@/types/course-learning";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useTranslations } from "@/lib/i18n/client";
 
 const comparisonLayout = "flex min-w-0 flex-col divide-y divide-border/40 border-y border-border/40 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-6 sm:gap-y-1.5 sm:divide-y-0 sm:py-2";
 const metricRow = "flex min-w-0 items-baseline justify-between gap-x-3 py-1.5 sm:inline-flex sm:justify-start sm:gap-x-1.5 sm:py-0";
 
 export function StudyStatisticsSkeleton() {
+  const t = useTranslations("studentCourse");
   return (
-    <div className={comparisonLayout} aria-hidden="true">
-      {[1, 2, 3, 4].map((i) => (
-        <div key={i} className={metricRow}>
-          <div className="h-4 w-24 rounded bg-muted motion-safe:animate-pulse" />
-          <div className="h-4 w-16 rounded bg-muted motion-safe:animate-pulse" />
+    <div className={comparisonLayout} aria-busy="true">
+      {(["studyTime", "completedDocuments", "reviewedCards", "streak"] as const).map((id) => (
+        <div key={id} className={metricRow}>
+          <span className="min-w-0 wrap-anywhere text-body-sm text-muted-foreground">{t(`course.statistics.${id}`)}</span>
+          <Skeleton className="h-5 w-16 shrink-0" />
         </div>
       ))}
     </div>

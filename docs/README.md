@@ -14,6 +14,7 @@ docs/
 ├── DEVELOPMENT.md                            # Local Setup, Commands, CI Scope, Env Vars, and Feature Flags
 ├── DEPLOYMENT.md                             # Production/Staging Topology, Workers, AI Gateway, and Native Releases
 ├── FILE_NAMING_CONVENTIONS.md                # Academic Asset Naming Formula and Directory Hierarchy
+├── assessment-ui-scene-3d.md                 # Shared Assessment Scene Schema and 3D Viewer Recovery
 ├── data-fetching.md                          # Client Data Fetching and TanStack Query Standard
 ├── native-readiness.md                       # Expo readiness evidence and scope
 ├── mobile-native.md                          # Expo and Next.js Mobile Migration Roadmap
@@ -29,23 +30,37 @@ docs/
 │   ├── authoring-context-pack-v1.md          # Authoring Context Pack V1 Export & Security Contract
 │   ├── authoring-job-pack-v1.md              # Authoring Job Pack V1 and Source Pack Provenance
 │   ├── authoring-revisions.md                # Stable-ID Revisions, Purpose-Bound Evidence, Atomic Releases, and Restore
+│   ├── chapter-migration-preflight.md        # Read-only Staging Checks Before a Chapter Migration
+│   ├── chapter-reading-edition-display.md    # Current Chapter Edition Selection in the Student Catalogue
+│   ├── chapter-reading-migration-alias.md    # Scoped Aliases Preserving Links After Chapter Migration
+│   ├── chapter-reading-progress-history.md   # Reading Progress Across a Same-Root Chapter Upgrade
+│   ├── direct-entity-authoring.md            # Direct Entity Authoring Replacing Bundle Creation
 │   ├── idea-bundle-v3.md                     # Idea Bundle V3 Contract and Bilingual Revisions
+│   ├── native-archive-v5-canary.md           # Disabled Native Archive Reasoning Canary (Staging Design)
+│   ├── native-archive-v5-receipt-admission.md # Synthetic Native Archive V5 Receipt Admission Rehearsal
 │   ├── product-bundle-translations.md        # Bilingual Product Authoring and Revisions
 │   ├── product-bundle-v3.md                  # Product Bundle V3 Compatibility Contract
 │   ├── product-bundle-v4.md                  # Product V4, Shared Learning UI, Browser-Free Logic, and Canonical PDFs
-│   └── product-bundle-v5.md                  # Product Bundle V5 Contract (Artikel V5 and Standalone Solution Collections)
+│   ├── product-bundle-v5.md                  # Product Bundle V5 Contract (Artikel V5 and Standalone Solution Collections)
+│   ├── synthetic-pdf-runner-qa.md            # Synthetic Article V5 and Diktat PDF QA on GitHub-Hosted Runners
+│   └── v4-v5-reading-eligibility.md          # Exact V4-to-V5 Reading Candidate Eligibility Proof
 │
-└── operations/                               # Active Operational Runbooks and Checklists
-    ├── zyra-ops-runbooks.md                  # Zyra AI, AI Gateway, Vector Recovery, and Admin Ops Runbooks
-    ├── production-readiness-checklist.md     # Pre-Deployment Validation Gates and Invariants
-    ├── cloud-run-staging.md                  # Cloud Run Bangkok Staging & Edge Worker Runbook
-    ├── vercel-staging.md                     # Manual Vercel Staging Release & Recovery Runbook
-    ├── offline-data-sync.md                  # Offline cache and native recovery
-    ├── admin-mcp.md                          # Admin MCP Operations, Scopes, Tool Catalog, and UI-Only Boundaries
-    ├── agent-first-content.md                # Agent-First Content Operations (Blog, Forms, Media, Recovery)
-    ├── authoring-mcp-skills.md               # Authoring MCP Skills, Purpose Contracts, Build, Pinning, and Distribution
-    ├── mcp-host-compatibility.md             # MCP OAuth Consent, Tool Schemas, and Host Compatibility
-    └── public-demo-seeding.md                # Public Demo Snapshot Policy and Guarded Seeding
+├── operations/                               # Active Operational Runbooks and Checklists
+│   ├── zyra-ops-runbooks.md                  # Zyra AI, AI Gateway, Vector Recovery, and Admin Ops Runbooks
+│   ├── production-readiness-checklist.md     # Pre-Deployment Validation Gates and Invariants
+│   ├── cloud-run-production.md               # Cloud Run Production Targets, Rollback, and Migration Gates
+│   ├── cloud-run-staging.md                  # Cloud Run Bangkok Staging & Edge Worker Runbook
+│   ├── vercel-staging.md                     # Manual Vercel Staging Release & Recovery Runbook
+│   ├── offline-data-sync.md                  # Offline cache and native recovery
+│   ├── admin-mcp.md                          # Admin MCP Operations, Scopes, Tool Catalog, and UI-Only Boundaries
+│   ├── agent-first-content.md                # Agent-First Content Operations (Blog, Forms, Media, Recovery)
+│   ├── authoring-mcp-skills.md               # Authoring MCP Skills, Purpose Contracts, Build, Pinning, and Distribution
+│   ├── mcp-host-compatibility.md             # MCP OAuth Consent, Tool Schemas, and Host Compatibility
+│   └── public-demo-seeding.md                # Public Demo Snapshot Policy and Guarded Seeding
+│
+└── audit/                                    # Open Source-Based Audits
+    ├── admin-operations-coverage-2026-11-29.md # Admin, MCP, and Ops AI Coverage Audit
+    └── bilingual-localization-2026-12-02.md  # Bilingual Localization Source Audit
 ```
 
 ## 2. Document Status Definitions
@@ -66,12 +81,12 @@ docs/
 | [README.md](README.md) | Index | `ACTIVE` | Master documentation taxonomy and lifecycle status registry. |
 | [assessment-ui-scene-3d.md](assessment-ui-scene-3d.md) | Feature Contract | `ACTIVE` | Shared scene schema, generated visuals in released assessment discussion, WebGL resource and module-load recovery, and accessible viewer controls. |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Architecture | `ACTIVE` | Full-stack topology, Google OAuth and database credentials, platform and account boundaries, shared web UI SDK rendering, additive AI response/history contracts, canonical authoring with separate V4 logic/PDF plans, Zyra quota/retrieval, and bilingual routing. The revised anchored inline Zyra flow is marked pending staging rollout. |
-| [features.md](features.md) | Product | `ACTIVE` | Student, Tutor, Admin, Public, Native and MCP workflows, web document ordering, password sign-in setup, docked Zyra launcher, shared AI and learning UI, canonical Diktat PDFs, bilingual study products, structured quiz prompts, Live Classroom language selection, and custom session token creation. The revised web Article/Playground Zyra and token flows are marked pending staging rollout. |
+| [features.md](features.md) | Product | `ACTIVE` | Student, Tutor, Admin, Public, Native and MCP workflows, web document ordering, password sign-in setup, docked Zyra launcher, shared AI and learning UI, canonical Diktat PDFs, bilingual study products, structured quiz prompts, Live Classroom language selection, custom session token creation, entity-first course review without bundles, and pipeline-based admin course navigation. The revised web Article/Playground Zyra and token flows are marked pending staging rollout. |
 | [DATABASE.md](DATABASE.md) | Database | `ACTIVE` | Neon PostgreSQL staging/production targets, private Neon Object Storage, Drizzle migration workflow (`drizzle-postgres/`), and schema domain overview. |
 | [DB_SCHEMA.md](DB_SCHEMA.md) | Database | `ACTIVE` | PostgreSQL schema reference for `db/schema.ts`, including username credentials and study product and Idea translations. |
-| [DEVELOPMENT.md](DEVELOPMENT.md) | Development | `ACTIVE` | Local setup, Bun commands, dependency-scoped CI planner, environment variables, 7 active feature flags, AI Gateway catalog/probes, bilingual catalogs, Google Calendar token rotation, and local V4 verification. |
-| [DEPLOYMENT.md](DEPLOYMENT.md) | Infrastructure | `ACTIVE` | Production Vercel (`sin1`), manual staging (Vercel & Cloud Run Bangkok), Neon Functions worker, `QUEUE_PROVIDER` (Inngest / Cloud Tasks), Cloudflare Workers, AI Gateway, Calendar sync, the production Fly browser cutover, and Nightly/Stable mobile & desktop releases. |
-| [Cloud Run production](operations/cloud-run-production.md) | Operations | `ACTIVE` | Production targets, rollback controls, Fly candidates, scoped deploy credentials and feature settings, and migration gates through 0057. |
+| [DEVELOPMENT.md](DEVELOPMENT.md) | Development | `ACTIVE` | Local setup, Bun commands, affected-only local checks, dependency-scoped CI planner, documentation index guard, environment variables, the single cataloged feature flag (`FEATURE_LIVE`), AI Gateway catalog/probes, bilingual catalogs, Google Calendar token rotation, and local V4 verification. |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | Infrastructure | `ACTIVE` | Production Vercel (`sin1`), manual staging (Vercel & Cloud Run Bangkok), Neon Functions worker, `QUEUE_PROVIDER` (Cloud Tasks), Cloudflare Workers, AI Gateway, Calendar sync, the production Fly browser cutover, and Nightly/Stable mobile & desktop releases. |
+| [Cloud Run production](operations/cloud-run-production.md) | Operations | `ACTIVE` | Production targets, rollback controls, Fly candidates, scoped deploy credentials and feature settings, and migration gates through 0059. |
 | [FILE_NAMING_CONVENTIONS.md](FILE_NAMING_CONVENTIONS.md) | Standards | `ACTIVE` | Standard file naming formula, taxonomy, and directory hierarchy for academic assets. |
 | [public-showcase.md](public-showcase.md) | Showcase | `ACTIVE` | Sanitized public-facing engineering case study. |
 
@@ -96,11 +111,20 @@ docs/
 | [bundle/authoring-context-pack-v1.md](bundle/authoring-context-pack-v1.md) | Bundle Contract | `ACTIVE` | Export format, determinism, and security boundaries for Authoring Context Packs. |
 | [bundle/authoring-job-pack-v1.md](bundle/authoring-job-pack-v1.md) | Bundle Contract | `ACTIVE` | Authoring Job Pack V1 structure, Source Pack provenance, and skill integration. |
 | [bundle/authoring-revisions.md](bundle/authoring-revisions.md) | Bundle Contract | `ACTIVE` | Stable-ID edits, Idea V2 English revisions, Product derived-content review and print refresh, immutable lineage, and atomic releases with separate logic/PDF plans. |
+| [bundle/direct-entity-authoring.md](bundle/direct-entity-authoring.md) | Bundle Contract | `ACTIVE` | Entity-first MCP creation and editing for Ideas and learning Products. Bundle submission tools are disabled and return `BUNDLE_AUTHORING_DISABLED`. |
+| [bundle/chapter-migration-preflight.md](bundle/chapter-migration-preflight.md) | Bundle Contract | `ACTIVE` | Read-only staging checks before proposing a chapter reading migration. Pilot drafts remain quarantined; the check authorizes nothing. |
+| [bundle/chapter-reading-edition-display.md](bundle/chapter-reading-edition-display.md) | Bundle Contract | `ACTIVE` | How the student catalogue selects the current published chapter edition when separate Product imports published two editions. |
+| [bundle/chapter-reading-migration-alias.md](bundle/chapter-reading-migration-alias.md) | Bundle Contract | `ACTIVE` | Scoped Article/Diktat aliases installed by the exact chapter migration release transaction to preserve original links. |
+| [bundle/chapter-reading-progress-history.md](bundle/chapter-reading-progress-history.md) | Bundle Contract | `ACTIVE` | Narrow section-evidence rules for carrying reading progress across an exact same-root chapter upgrade. |
 | [bundle/idea-bundle-v3.md](bundle/idea-bundle-v3.md) | Bundle Contract | `ACTIVE` | Atomic Idea extraction, learning sections, provenance, bilingual authoring and stable-ID English revisions for V2 and V3. |
+| [bundle/native-archive-v5-canary.md](bundle/native-archive-v5-canary.md) | Bundle Contract | `OPEN / IN PROGRESS` | Disabled staging design for native archive reasoning presentation; no learner route calls it yet. |
+| [bundle/native-archive-v5-receipt-admission.md](bundle/native-archive-v5-receipt-admission.md) | Bundle Contract | `OPEN / IN PROGRESS` | Synthetic-only rehearsal of server-side receipt admission for native archive V5 reasoning. |
 | [bundle/product-bundle-translations.md](bundle/product-bundle-translations.md) | Bundle Contract | `ACTIVE` | English presentation overlays, Indonesian fallback, archive validation, stable-ID revisions, and standalone V2 blueprint title editing. |
 | [bundle/product-bundle-v3.md](bundle/product-bundle-v3.md) | Bundle Contract | `TRANSITIONAL / LEGACY` | Read compatibility and legacy revision lifecycle for Product Bundle V3. |
 | [bundle/product-bundle-v4.md](bundle/product-bundle-v4.md) | Bundle Contract | `ACTIVE` | V4 Articles, Diktats and flashcards, bounded `learning_ui` visuals, historical scene pins, browser-free logic and semantic review, and canonical Diktat PDFs. |
 | [bundle/product-bundle-v5.md](bundle/product-bundle-v5.md) | Bundle Contract | `ACTIVE` | Article V5 learning bundles, guided investigations, and standalone reviewed solution collections. |
+| [bundle/synthetic-pdf-runner-qa.md](bundle/synthetic-pdf-runner-qa.md) | Bundle Contract | `ACTIVE` | GitHub-hosted synthetic Article V5 and Diktat PDF QA workflow and local runner checks. |
+| [bundle/v4-v5-reading-eligibility.md](bundle/v4-v5-reading-eligibility.md) | Bundle Contract | `ACTIVE` | Archive eligibility proof for exact V4 to V5 reading candidates; it never authorizes release. |
 
 ### Operational Runbooks
 
@@ -139,3 +163,10 @@ Implementation plans reside in `plans/`:
 | Marketing conversion and portfolio | [marketing-conversion-and-portfolio.md](../plans/marketing-conversion-and-portfolio.md) | `OPEN / IN PROGRESS` |
 | Web navigation and performance | [navigation-performance-plan.md](../plans/navigation-performance-plan.md) | `OPEN / IN PROGRESS` |
 | Product Bundle self-study | [product-bundle-sumber-belajar-mandiri.md](../plans/product-bundle-sumber-belajar-mandiri.md) | `COMPLETED / RESOLVED` |
+| Native migration parallel track | [native-parallel/README.md](../plans/native-parallel/README.md) | `OPEN / IN PROGRESS` |
+| Native parallel: student | [student.md](../plans/native-parallel/student.md) | `OPEN / IN PROGRESS` |
+| Native parallel: academic | [academic.md](../plans/native-parallel/academic.md) | `OPEN / IN PROGRESS` |
+| Native parallel: operations | [operations.md](../plans/native-parallel/operations.md) | `OPEN / IN PROGRESS` |
+| Native parallel: shared UI | [shared-ui.md](../plans/native-parallel/shared-ui.md) | `OPEN / IN PROGRESS` |
+| Native parallel: auth entry | [auth-entry.md](../plans/native-parallel/auth-entry.md) | `OPEN / IN PROGRESS` |
+| Native parallel: integration routes | [integration-routes.md](../plans/native-parallel/integration-routes.md) | `OPEN / IN PROGRESS` |

@@ -18,6 +18,10 @@ const accountReveal = { selector: anchor("account"), copy: "accountMenu" as cons
 /** All URLs are internal and course IDs are encoded as a single path segment. */
 export function getTourSteps(role: TourRole, courseId: string | null, mobile: boolean): TourStep[] {
   const root = role === "tutor" ? "/tutor" : "/dashboard";
+  // Mobile tab strips scroll horizontally and render every tab, so the
+  // desktop overflow trigger is never expected there. Desktop keeps the
+  // reveal so a narrow viewport can open More to reach the tab.
+  const moreReveal: TourStep["reveal"] = mobile ? undefined : [more];
   const profileReveal = { selector: link("/profile"), copy: "profileMenu" as const };
   const account: TourStep = { id: "account", selector: anchor("account"), reveal: role === "student" && mobile ? [profileReveal] : undefined };
   const preferences: TourStep = { id: "preferences", selector: link("/settings"), href: "/settings", reveal: [accountReveal, ...(role === "student" && mobile ? [profileReveal] : [])] };
@@ -26,9 +30,9 @@ export function getTourSteps(role: TourRole, courseId: string | null, mobile: bo
     if (courseId) {
       const course = `/courses/${encodeURIComponent(courseId)}`;
       return [
-        { id: "documents", path: course, selector: link(`${course}/material`), href: `${course}/material`, reveal: [more] },
-        { id: "quiz", path: `${course}/material`, selector: link(`${course}/quiz`), href: `${course}/quiz`, reveal: [more] },
-        { id: "flashcards", path: `${course}/quiz`, selector: link(`${course}/flashcard`), href: `${course}/flashcard`, reveal: [more] },
+        { id: "documents", path: course, selector: link(`${course}/material`), href: `${course}/material`, reveal: moreReveal },
+        { id: "quiz", path: `${course}/material`, selector: link(`${course}/quiz`), href: `${course}/quiz`, reveal: moreReveal },
+        { id: "flashcards", path: `${course}/quiz`, selector: link(`${course}/flashcard`), href: `${course}/flashcard`, reveal: moreReveal },
         { id: "zyra", path: `${course}/flashcard`, selector: anchor("zyra") },
         { id: "zyraClose", path: `${course}/flashcard`, selector: anchor("zyra-close"), reveal: [{ selector: anchor("zyra"), copy: "zyraMenu" }] },
         { id: "schedule", selector: navigationLink("/dashboard/schedule"), href: "/dashboard/schedule", reveal: [{ selector: link(root), copy: "homeMenu" }] },
@@ -47,7 +51,7 @@ export function getTourSteps(role: TourRole, courseId: string | null, mobile: bo
       { id: "searchClose", path: "/dashboard/discussions", selector: anchor("search-close"), reveal: [{ selector: anchor("search"), copy: "searchMenu" }, { selector: anchor("search-page"), copy: "searchMenu" }] },
       account,
       preferences,
-      { id: "language", path: "/settings", selector: anchor("language"), reveal: [{ selector: anchor("settings-general"), copy: "generalMenu" }, more] },
+      { id: "language", path: "/settings", selector: anchor("language"), reveal: [{ selector: anchor("settings-general"), copy: "generalMenu" }, ...(mobile ? [] : [more])] },
       notifications,
     ];
   }
@@ -57,15 +61,15 @@ export function getTourSteps(role: TourRole, courseId: string | null, mobile: bo
     id,
     path: schedule,
     selector: anchor(`tutor-${id}`),
-    reveal: [{ selector: anchor("tutor-schedule-view"), copy: "viewMenu" }, more],
+    reveal: [{ selector: anchor("tutor-schedule-view"), copy: "viewMenu" }, ...(mobile ? [] : [more])],
   });
   if (courseId) {
     const course = `/tutor/${encodeURIComponent(courseId)}`;
     return [
       { id: "course", path: root, selector: `#main-content ${link(course)}`, href: course },
-      { id: "documents", path: course, selector: link(`${course}/materials`), href: `${course}/materials`, reveal: [more] },
-      { id: "quizzes", path: `${course}/materials`, selector: link(`${course}/quizzes`), href: `${course}/quizzes`, reveal: [more] },
-      { id: "grading", path: `${course}/quizzes`, selector: link(`${course}/quizzes/grading`), href: `${course}/quizzes/grading`, reveal: [more] },
+      { id: "documents", path: course, selector: link(`${course}/materials`), href: `${course}/materials`, reveal: moreReveal },
+      { id: "quizzes", path: `${course}/materials`, selector: link(`${course}/quizzes`), href: `${course}/quizzes`, reveal: moreReveal },
+      { id: "grading", path: `${course}/quizzes`, selector: link(`${course}/quizzes/grading`), href: `${course}/quizzes/grading`, reveal: moreReveal },
       { id: "schedule", selector: navigationLink(schedule), href: schedule, reveal: [{ selector: link(root), copy: "homeMenu" }] },
       scheduleChoice("tickets"),
       { id: "discussions", path: schedule, selector: navigationLink("/tutor/discussions"), href: "/tutor/discussions" },
@@ -96,4 +100,21 @@ export function findVisibleTourTarget(selector: string, root: ParentNode = docum
       !element.closest('[hidden], [aria-hidden="true"]') && !element.matches(':disabled, [aria-disabled="true"]')) return element;
   }
   return null;
+}
+
+/**
+ * Center a target inside a horizontally scrollable mobile tab strip before
+ * the spotlight measures it. Targets outside a strip, and targets already
+ * fully inside the strip viewport, are left untouched. The scroll is
+ * instant so the next measurement already reads the final position.
+ */
+export function scrollTourTargetIntoTabsStrip(target: HTMLElement): void {
+  const strip = target.closest<HTMLElement>('[data-slot="tabs-scroll-strip"]');
+  if (!strip) return;
+  const stripRect = strip.getBoundingClientRect();
+  const targetRect = target.getBoundingClientRect();
+  if (targetRect.width <= 0 || (targetRect.left >= stripRect.left && targetRect.right <= stripRect.right)) return;
+  const maxScrollLeft = Math.max(0, strip.scrollWidth - strip.clientWidth);
+  const centered = strip.scrollLeft + (targetRect.left - stripRect.left) - (strip.clientWidth - targetRect.width) / 2;
+  strip.scrollTo({ left: Math.min(maxScrollLeft, Math.max(0, centered)), behavior: "auto" });
 }

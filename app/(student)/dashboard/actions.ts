@@ -16,7 +16,7 @@ import {
 import { auth } from "@/lib/auth";
 import { eq, and, or, sql } from "drizzle-orm";
 import { recordLearningEvent } from "@/lib/learning-events";
-import { inngest } from "@/jobs/client";
+import { queueClient } from "@/jobs/client";
 import { redeemGroupToken } from "@/lib/groups/redeem-token";
 import { getAppLocale } from "@/lib/i18n/server";
 import { listStudentEnrollments, resolveStudentCourse } from "@/lib/student/course-catalog";
@@ -141,7 +141,7 @@ export async function updateMaterialProgress(materialId: string, status: "in_pro
       ?? resolvedCanonicalDiktat?.courseId;
 
     if (courseId) {
-      const recomputePromise = inngest
+      const recomputePromise = queueClient
         .send({
           name: "mastery/recompute.requested",
           data: { studentId: user.id, courseId },

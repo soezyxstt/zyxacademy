@@ -82,7 +82,14 @@ export async function POST(req: Request) {
       if (parsed.status !== "parsed" || parsed.form.getAll("file").length !== 1) return nativeReply({ error: "invalid-multipart" }, 400);
       formData = parsed.form;
     } else {
-      formData = await req.formData();
+      const parsed = await readBoundedMultipart(req, nativeMultipartMaxBytes);
+      if (parsed.status === "size") {
+        return NextResponse.json({ error: "File size exceeds the 20MB limit." }, { status: 400 });
+      }
+      if (parsed.status !== "parsed") {
+        return NextResponse.json({ error: "No file uploaded" }, { status: 400 });
+      }
+      formData = parsed.form;
     }
     const file = formData.get("file");
 
@@ -100,11 +107,12 @@ export async function POST(req: Request) {
       if (native) return nativeReply({ error: "payload-too-large" }, 413);
       return NextResponse.json({ error: "File size exceeds the 20MB limit." }, { status: 400 });
     }
-    if (native) {
-      const verified = file.size > 0 && (file.type.startsWith("image/")
-        ? await detectFormFileMime(file, blogThumbnailMimeTypes) === file.type
-        : matchesCourseVideoUploadHeader(new Uint8Array(await file.slice(0, 32).arrayBuffer()), file.type));
-      if (!file.name || !verified) return nativeReply({ error: "invalid-type" }, 400);
+    const verified = file.size > 0 && (file.type.startsWith("image/")
+      ? await detectFormFileMime(file, blogThumbnailMimeTypes) === file.type
+      : matchesCourseVideoUploadHeader(new Uint8Array(await file.slice(0, 32).arrayBuffer()), file.type));
+    if (!file.name || !verified) {
+      if (native) return nativeReply({ error: "invalid-type" }, 400);
+      return NextResponse.json({ error: "Invalid file type. Only JPEG, PNG, WEBP, GIF, MP4, and WEBM are allowed." }, { status: 400 });
     }
 
     // Retries of the same editor upload address the same object. Keep the
@@ -135,7 +143,7 @@ export async function POST(req: Request) {
     }
     console.error("Error in blog media upload:", error);
     return NextResponse.json(
-      { error: error.message || "Internal server error" },
+      { error: "Internal server error" },
       { status: error.status || 500 }
     );
   }

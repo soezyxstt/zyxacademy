@@ -3,7 +3,7 @@ import { afterAll, expect, mock, test } from "bun:test";
 const originalAuthoringActor = { ...await import("@/lib/auth/authoring-actor") };
 const originalAuth = { ...await import("@/lib/auth") };
 const originalHeaders = { ...await import("next/headers") };
-const originalInngest = { ...await import("@/jobs/client") };
+const originalQueueClient = { ...await import("@/jobs/client") };
 const originalEvidence = { ...await import("@/lib/bundle/product-diktat-evidence") };
 const originalQueue = { ...await import("@/lib/bundle/product-diktat-queue") };
 const originalStorage = { ...await import("@/lib/storage") };
@@ -18,7 +18,7 @@ let requestOutcome: "unknown" | "processing" | "accepted" | "rejected" = "unknow
 mock.module("@/lib/auth/authoring-actor", () => ({ ...originalAuthoringActor, hasAuthoringActor: async () => true }));
 mock.module("next/headers", () => ({ ...originalHeaders, headers: async () => new Headers() }));
 mock.module("@/lib/auth", () => ({ ...originalAuth, auth: { api: { getSession: async () => ({ user: { id: "admin", role: "admin" } }) } } }));
-mock.module("@/jobs/client", () => ({ ...originalInngest, inngest: { send: async (event: unknown) => { sent = event; if (queueRejects) throw new Error("private provider error"); } } }));
+mock.module("@/jobs/client", () => ({ ...originalQueueClient, queueClient: { send: async (event: unknown) => { sent = event; if (queueRejects) throw new Error("private provider error"); } } }));
 mock.module("@/lib/bundle/product-diktat-evidence", () => ({ ...originalEvidence,
   getDiktatPdfContext: async (_id: string, productId: string, revision: string) => ({ row: { version, status: "draft" }, bundle: {}, productId, revision, status: "ready", evidence: { id: "evidence", storageKey: "private.pdf" } }),
   assertDiktatPdfStillCurrent: async () => { if (staleAfterDownload) throw new Error("PRODUCT_DIKTAT_PDF_STALE"); },
@@ -43,7 +43,7 @@ afterAll(() => {
   mock.module("@/lib/auth/authoring-actor", () => originalAuthoringActor);
   mock.module("next/headers", () => originalHeaders);
   mock.module("@/lib/auth", () => originalAuth);
-  mock.module("@/jobs/client", () => originalInngest);
+  mock.module("@/jobs/client", () => originalQueueClient);
   mock.module("@/lib/bundle/product-diktat-evidence", () => originalEvidence);
   mock.module("@/lib/bundle/product-diktat-queue", () => originalQueue);
   mock.module("@/lib/storage", () => originalStorage);

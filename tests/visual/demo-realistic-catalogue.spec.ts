@@ -9,7 +9,7 @@ async function capture(page: Page, info: TestInfo, name: string) {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await page.evaluate(async () => { await document.fonts.ready; window.scrollTo(0, 0); });
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
-  await page.screenshot({ path: info.outputPath(`screenshots/${name}.png`), fullPage: true, animations: "disabled" });
+
 }
 test("realistic chapter catalogue and locked later materials", async ({ page }, info) => {
   const errors: string[] = [];

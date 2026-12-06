@@ -26,9 +26,6 @@ async function capture(page: Page, info: TestInfo, name: string) {
   await waitForVisualReadiness(page);
   await expect.poll(() => page.locator("[data-page-transition]").evaluate(el => getComputedStyle(el).opacity)).toBe("1");
   await expect.poll(() => page.evaluate(() => document.body.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  const path = info.outputPath(`${name}.png`);
-  await page.screenshot({ path, animations: "disabled", caret: "initial" });
-  await info.attach(name, { path, contentType: "image/png" });
 }
 
 test("quiz keeps focus, selections, flags, progress and submit confirmation", async ({ page }, info) => {
@@ -122,10 +119,12 @@ test.describe("quiz first paint", () => {
       await route.fulfill({ status: response.status(), contentType: "text/html", body: html });
     });
     expect((await page.goto(quizFixture, { waitUntil: "domcontentloaded" }))?.status()).toBe(200);
-    await expect(page.locator("[data-quiz-pending]")).toBeVisible();
+    // The streamed Suspense segment is hidden until hydration swaps it in;
+    // without JavaScript the visible first paint is the fallback copy.
+    await expect(page.locator("[data-quiz-pending]:visible")).toBeVisible();
     await expect(page.locator("[data-quiz-layout]")).toHaveCount(0);
     for (const selector of ["[data-mobile-bottom-nav]", "[data-mobile-navbar]", "[data-desktop-sidebar]"]) await expect(page.locator(selector)).toBeHidden();
-    await page.screenshot({ path: info.outputPath("quiz-loading.png"), animations: "disabled" });
+
   });
 });
 

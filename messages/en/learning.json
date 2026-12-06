@@ -431,6 +431,11 @@
       "moreQuestions": "More questions",
       "other": "Other"
     },
+    "viewLabel": "Document kind",
+    "viewAll": "All",
+    "viewSource": "Sources",
+    "viewProduct": "Products",
+    "viewEmpty": "No documents in this view.",
     "noCourseDocuments": "No documents yet",
     "noCourseDocumentsDescription": "Documents for this course are not available yet.",
     "materialTypes": {

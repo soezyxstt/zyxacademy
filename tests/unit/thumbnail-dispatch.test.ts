@@ -191,7 +191,7 @@ describe("enqueuePdfThumbnail", () => {
       sender: async (event) => {
         calls += 1;
         seenIds.push(event.id);
-        if (calls < 3) throw new Error("INNGEST_DOWN");
+        if (calls < 3) throw new Error("QUEUE_DOWN");
       },
     });
     expect(calls).toBe(3);
@@ -207,7 +207,7 @@ describe("enqueuePdfThumbnail", () => {
         retryDelayMs: 0,
         sender: async () => {
           calls += 1;
-          throw new Error("INNGEST_DOWN");
+          throw new Error("QUEUE_DOWN");
         },
       }),
     ).resolves.toBeUndefined();

@@ -22,16 +22,13 @@ export default async function AdminTokensPage() {
     redirect("/");
   }
 
-  // Fetch initial token rows and list of courses for dropdown selector
-  const [tokensList, allCourses] = await Promise.all([
-    getEnrollmentTokens(),
-    db.select().from(courses),
+  // Fetch the first token page and list of courses for dropdown selector.
+  // The dashboard displays expired tokens with their status and delete action,
+  // so it explicitly requests them instead of using the loader default.
+  const [{ tokens: tokensList, total }, coursesList] = await Promise.all([
+    getEnrollmentTokens({ includeExpired: true }),
+    db.select({ id: courses.id, title: courses.title }).from(courses),
   ]);
-
-  const coursesList = allCourses.map((c) => ({
-    id: c.id,
-    title: c.title,
-  }));
 
   return (
     <div className="space-y-4">
@@ -39,7 +36,7 @@ export default async function AdminTokensPage() {
         icon={KeyRound}
         title={<TranslatedText namespace="adminOps" messageKey="tokens.title" />}
       />
-      <TokensDashboard initialTokens={tokensList} coursesList={coursesList} />
+      <TokensDashboard initialTokens={tokensList} initialTotal={total} coursesList={coursesList} />
     </div>
   );
 }

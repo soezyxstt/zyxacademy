@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { syncPopularPages } from "@/lib/analytics-sync";
 import { auth } from "@/lib/auth";
+import { hasPeran } from "@/lib/auth/authorization";
 import { headers } from "next/headers";
 
 export async function POST() {
@@ -8,7 +9,7 @@ export async function POST() {
     const h = await headers();
     const session = await auth.api.getSession({ headers: h });
     
-    if (!session || session.user.role !== "admin") {
+    if (!session?.user || !(await hasPeran(session.user.id, "admin"))) {
       return new NextResponse("Unauthorized", { status: 401 });
     }
 

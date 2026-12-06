@@ -6,6 +6,7 @@ import { useQuizAnalytics } from "@/hooks/use-quiz-analytics";
 import { ApiError } from "@/lib/query/http";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { CourseSkeletonRegion } from "@/components/course/skeletons/primitives";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useMobilePageActions } from "@/components/navigation/mobile-chrome-context";
@@ -44,11 +45,44 @@ interface QuizAnalyticsViewProps {
   courseId: string;
 }
 
+export function QuizAnalyticsLoadingSkeleton({ announce = true }: { announce?: boolean }) {
+  return (
+    <CourseSkeletonRegion announce={announce}>
+      <div className="@container space-y-(--major-gap)">
+        <div className="grid gap-(--related-gap) @3xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] @3xl:gap-x-(--major-gap)">
+          <div className="space-y-2">
+            <Skeleton className="h-4 w-28" />
+            <Skeleton className="h-6 w-1/2" />
+            <Skeleton className="h-5 w-3/4" />
+            <Skeleton className="h-5 w-1/2" />
+          </div>
+          <div className="divide-y divide-border/30">
+            {Array.from({ length: 5 }, (_, index) => (
+              <div key={index} className="flex items-baseline justify-between gap-(--compact-gap) py-(--table-row-padding)">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-4 w-12" />
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="space-y-(--compact-gap)">
+          <div className="flex items-center gap-2">
+            <Skeleton className="size-4 rounded-sm" />
+            <Skeleton className="h-6 w-44" />
+          </div>
+          <Skeleton className="h-4 w-1/2" />
+          <Skeleton className="h-5 w-2/3" />
+        </div>
+      </div>
+    </CourseSkeletonRegion>
+  );
+}
+
 export function QuizAnalyticsView({ attemptId, courseId, initialData }: QuizAnalyticsViewProps) {
   if (initialData) return <QuizAnalyticsContent courseId={courseId} data={initialData} loading={false} recomputing={false} />;
   return <StudentAccountBoundary>{({ data }) => data?.user
     ? <LiveQuizAnalytics key={`${data.user.id}:${attemptId}`} userId={data.user.id} attemptId={attemptId} courseId={courseId} />
-    : <Skeleton className="h-40" aria-busy="true" />}
+    : <QuizAnalyticsLoadingSkeleton />}
   </StudentAccountBoundary>;
 }
 
@@ -120,31 +154,7 @@ function QuizAnalyticsContent({ courseId, data, loading, recomputing, error, fet
   }
 
   if (loading && !data) {
-    return (
-      <div className="@container space-y-(--major-gap)" role="status" aria-busy="true">
-        <span className="sr-only">{t("quizAnalytics.loadingTitle")}</span>
-        <div aria-hidden className="grid gap-(--related-gap) @3xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] @3xl:gap-x-(--major-gap)">
-          <div className="space-y-2">
-            <Skeleton className="h-4 w-28" />
-            <Skeleton className="h-5 w-1/2" />
-            <Skeleton className="h-4 w-3/4" />
-          </div>
-          <div className="divide-y divide-border/30">
-            {Array.from({ length: 5 }, (_, index) => (
-              <div key={index} className="flex items-center justify-between py-(--table-row-padding)">
-                <Skeleton className="h-4 w-24" />
-                <Skeleton className="h-4 w-12" />
-              </div>
-            ))}
-          </div>
-        </div>
-        <div aria-hidden className="space-y-(--compact-gap)">
-          <Skeleton className="h-5 w-44" />
-          <Skeleton className="h-4 w-1/2" />
-          <Skeleton className="h-4 w-2/3" />
-        </div>
-      </div>
-    );
+    return <QuizAnalyticsLoadingSkeleton />;
   }
 
   if (!metrics && !diagnosis) {

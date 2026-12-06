@@ -29,6 +29,7 @@ export default async function StudentSchedulePage({ searchParams }: { searchPara
     <Suspense
       fallback={
         <ApplicationPage spacing="space-y-(--related-gap)">
+          <TranslatedText namespace="ui" messageKey="status.loading" className="sr-only" />
           <PageHeader icon={CalendarDays} title={<TranslatedText namespace="student" messageKey="schedule.title" />} />
           <ScheduleCalendarSkeleton />
         </ApplicationPage>

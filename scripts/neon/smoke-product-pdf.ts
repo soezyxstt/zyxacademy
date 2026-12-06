@@ -8,7 +8,6 @@ import { workerTarget, assertWorkerEnvironment } from "./worker-targets.mjs";
 import { computeProductBundleChecksum, deterministicProductSerialization, validateProductBundle, type ProductEntity } from "../../lib/bundle/product-validator";
 import { buildProductBundleKey, joinKey, slugifySegment } from "../../lib/storage/keys";
 import { LIMIT_ARTICLE_FIXTURE } from "../../tests/fixtures/product-learning/limit-epsilon-delta";
-import { readRemainingRun } from "./smoke-remaining-workers";
 
 const digest = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
 export function productPdfSmokeTarget(args: string[]) {
@@ -87,7 +86,7 @@ async function main() {
   const target = productPdfSmokeTarget(process.argv.slice(2));
   const config = JSON.parse(await readFile(`${target.output}/.env.${target.name}.json`, "utf8"));
   assertWorkerEnvironment(target, config);
-  assert.equal(config.INNGEST_SERVE_ORIGIN, target.origin);
+  assert.equal(config.WORKER_ORIGIN, target.origin);
   Object.assign(process.env, config);
   const [{ db, pool }, s, { storage }] = await Promise.all([import("../../lib/db"), import("../../db/schema"), import("../../lib/storage")]);
   const id = `neon-product-pdf-${randomUUID()}`;
@@ -95,22 +94,10 @@ async function main() {
   const sourceKey = buildProductBundleKey({ runId: id, bundleId: id, checksum: fixture.bundle.checksum });
   const evidence: Record<string, unknown> = { fixtureId: id, accepted: false, cleanupComplete: false };
   let fixturesCreated = false, importId: string | undefined, pdfKey: string | undefined, stage = "preflight";
-  const headers = { Authorization: `Bearer ${config.INNGEST_SIGNING_KEY}`, "X-Inngest-Env": config.INNGEST_ENV, "Content-Type": "application/json" };
   const save = () => writeFile(`${target.output}/product-pdf-smoke.json`, JSON.stringify({ ...evidence, stage, importId, ownedObjects: [sourceKey, pdfKey].filter(Boolean) }, null, 2));
-  async function api(path: string, init: RequestInit = {}, allowMissing = false) {
-    const response = await fetch(`https://api.inngest.com/v2${path}`, { ...init, headers, signal: AbortSignal.timeout(30_000) });
-    if (allowMissing && response.status === 404) return undefined;
-    assert.ok(response.ok, `PRODUCT_PDF_SMOKE_INNGEST_HTTP_${response.status}`);
-    return response.json();
-  }
   try {
     const database = await db.execute(sql`select current_database() as name`);
     assert.equal(database.rows[0].name, "neondb");
-    const environments = await api("/envs?limit=250");
-    assert.equal(environments.data?.length, 1);
-    assert.equal(environments.data[0].id, target.inngestEnvironment);
-    const eventKeys = await api("/keys/events?limit=100");
-    assert.ok(eventKeys.data?.some((key: { key: string }) => key.key === config.INNGEST_EVENT_KEY), "Inngest event key target mismatch");
     const health = await fetch(`${target.origin}/health`, { signal: AbortSignal.timeout(30_000) });
     assert.equal(health.status, 200);
     const worker = await health.json();
@@ -141,26 +128,19 @@ async function main() {
     pdfKey = joinKey("overhaul", importId, "diktat-pdf", `${slugifySegment(fixture.diktat.id)}-${fixture.diktat.generationHash.slice(0, 16)}.pdf`);
     stage = "invoke-product-pdf-worker";
     await save();
-    const invoked = await api("/apps/zyx-academy/functions/product-diktat-pdf-worker/invoke", {
-      method: "POST", body: JSON.stringify({ data: { importId, requestedBy: id }, idempotencyKey: `${id}-render` }),
-    });
-    assert.equal(typeof invoked.data?.runId, "string", "PRODUCT_PDF_SMOKE_RUN_MISSING");
-    evidence.runId = invoked.data.runId;
+    const { requestLegacyDiktatPdf } = await import("../../lib/bundle/product-diktat-request");
+    const dispatch = await requestLegacyDiktatPdf({ requestId: randomUUID(), importId: importId!, requestedBy: id, productId: fixture.diktat.id, expectedRevision: fixture.bundle.checksum });
+    assert.equal(dispatch.outcome, "accepted", "PRODUCT_PDF_SMOKE_RUN_MISSING");
+    assert.equal(typeof dispatch.attemptId, "string", "PRODUCT_PDF_SMOKE_RUN_MISSING");
+    evidence.attemptId = dispatch.attemptId;
+    evidence.eventId = dispatch.attemptId;
     await save();
     let completed = false;
     for (let attempt = 0; attempt < 220; attempt++) {
-      const run = await readRemainingRun(path => api(path, {}, true), "product-diktat-pdf-worker", invoked.data.runId);
-      if (!run) { await new Promise(resolve => setTimeout(resolve, 3000)); continue; }
-      assert.equal(run?.function?.id, "product-diktat-pdf-worker", "PRODUCT_PDF_SMOKE_FUNCTION_MISMATCH");
-      evidence.runStatus = String(run.status).toUpperCase();
-      if (["COMPLETED", "FAILED", "CANCELLED", "SKIPPED"].includes(String(evidence.runStatus))) {
-        await save();
-        assert.equal(evidence.runStatus, "COMPLETED", "PRODUCT_PDF_SMOKE_RUN_FAILED");
-        const output = (typeof run.output === "string" ? JSON.parse(run.output) : run.output) as { status?: string } | undefined;
-        assert.equal(output?.status, "ready", "PRODUCT_PDF_SMOKE_OUTPUT_NOT_READY");
-        completed = true;
-        break;
-      }
+      const pendingRows = await db.select().from(s.buktiPdfBundle).where(eq(s.buktiPdfBundle.imporBundleId, importId!));
+      const pending = pendingRows.find(row => row.id === dispatch.attemptId) ?? pendingRows[0];
+      if (pending?.status === "failed") { evidence.runStatus = "FAILED"; await save(); throw new Error("PRODUCT_PDF_SMOKE_RUN_FAILED"); }
+      if (pending?.status === "ready") { evidence.runStatus = "COMPLETED"; completed = true; break; }
       await new Promise(resolve => setTimeout(resolve, 3000));
     }
     assert.equal(completed, true, "PRODUCT_PDF_SMOKE_RUN_PENDING");
@@ -213,13 +193,13 @@ async function main() {
     evidence.cleanupComplete = true;
     stage = "complete";
     await save();
-    console.log(JSON.stringify({ fixtureId: id, accepted: true, cleanupComplete: true, runId: evidence.runId }));
+    console.log(JSON.stringify({ fixtureId: id, accepted: true, cleanupComplete: true, attemptId: evidence.attemptId }));
   } finally {
     try {
       if (fixturesCreated && !evidence.cleanupComplete) {
         await save();
         await writeFile(`${target.output}/product-pdf-retained.json`, JSON.stringify({ fixtureId: id, stage, importId,
-          ownedObjects: [sourceKey, pdfKey].filter(Boolean), runId: evidence.runId, reason: "Incomplete acceptance or cleanup; retain owned draft and outputs for diagnosis" }, null, 2));
+          ownedObjects: [sourceKey, pdfKey].filter(Boolean), attemptId: evidence.attemptId, reason: "Incomplete acceptance or cleanup; retain owned draft and outputs for diagnosis" }, null, 2));
         console.log(JSON.stringify({ fixtureId: id, cleanup: "retained", stage }));
       }
     } finally { await pool.end(); }

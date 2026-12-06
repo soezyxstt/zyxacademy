@@ -1706,7 +1706,7 @@ function registerWorkflowTools(server: McpServer, principal: McpPrincipal, trace
 
   (server as any).registerTool("source.ingest", {
     title: "Ingest Source Pack",
-    description: "Menerima Source Pack sebagai base64 melalui MCP, menjalankan compatibility checking, menyimpan ke R2 dan database, dan mengembalikan token sumber tervalidasi.",
+    description: "Menerima Source Pack sebagai base64 melalui MCP, menjalankan compatibility checking, menyimpan ke R2 dan database, dan mengembalikan token sumber tervalidasi. Memerlukan authoring:stage selain authoring:read.",
     inputSchema: {
       filename: z.string().min(1).max(255),
       contentBase64: z.string().min(1).max(96 * 1024 * 1024),
@@ -1717,6 +1717,7 @@ function registerWorkflowTools(server: McpServer, principal: McpPrincipal, trace
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, async ({ filename, contentBase64, originals, storedOriginals, bootstrapToken }: any) => safeTool(async () => {
     requireMcpScope(principal, "authoring:read");
+    requireMcpScope(principal, "authoring:stage");
     verifyMcpExecutionBootstrap({
       actorId: principal.actorId,
       sessionId: principal.sessionId,

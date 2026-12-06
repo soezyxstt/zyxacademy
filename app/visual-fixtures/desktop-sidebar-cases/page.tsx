@@ -86,6 +86,13 @@ function SidebarCasesContent() {
   const activeCase = (searchParams.get("case") as SidebarCase) || "student-global";
   const meta = CASE_TITLES[activeCase] ?? CASE_TITLES["student-global"];
   const showMobileChrome = activeCase === "student-mobile" || activeCase === "student-course-mobile";
+  const adminSectionPaths: Record<string, string> = {
+    siapkan: "/admin/courses/ma1101/documents",
+    tulis: "/admin/courses/ma1101/review",
+    nilai: "/admin/courses/ma1101/analytics",
+    pantau: "/admin/courses/ma1101/leaderboard",
+  };
+  const adminPathname = adminSectionPaths[searchParams.get("section") ?? ""] ?? "/admin/courses/ma1101/documents";
   const showEmptyArticle = activeCase === "student-course-mobile" && searchParams.get("article") === "empty";
 
   const studentPathname = useMemo(() => {
@@ -151,7 +158,7 @@ function SidebarCasesContent() {
       case "admin-course":
         return (
           <AdminSidebar
-            pathnameOverride="/admin/courses/ma1101/documents"
+            pathnameOverride={adminPathname}
             initialCourseTitle="Matematika I (MA1101)"
           />
         );

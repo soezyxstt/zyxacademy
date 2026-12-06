@@ -48,7 +48,7 @@ export default async function AdminCourseFlashcardsPage({ params }: Props) {
 
   return (
     <div className="min-w-0 space-y-(--compact-gap)">
-      <CourseDetailHeader course={courseData.course} />
+      <CourseDetailHeader title={courseData.course.title} />
       <FlashcardsTab
         courseId={flashcardData.course.id}
         courseTitle={flashcardData.course.title}

@@ -23,7 +23,7 @@ const diktatPreview = { id: "diktat-one", productType: "diktat", title: "Diktat 
 async function capture(page: Page, info: TestInfo, name: string) {
   await page.evaluate(async () => { await document.fonts.ready; });
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
-  await page.screenshot({ path: info.outputPath(`screenshots/${name}.png`), fullPage: true, animations: "disabled" });
+
 }
 function track(page: Page) {
   const errors: string[] = [];
@@ -122,7 +122,6 @@ test("Idea decisions and publication remain bound to the displayed checksum", as
   expect(new URL(page.url()).pathname).toBe(route);
   expect(errors).toEqual([]);
 });
-
 
 test("English rubric labels and legacy Idea review handoff use the existing surfaces", async ({ page }, info) => {
   const errors = track(page);
@@ -314,7 +313,6 @@ test("a second Idea reviewer can approve a revision rejected by another admin", 
   expect(errors).toEqual([]);
 });
 
-
 test("an Idea publisher keeps their approved decision after another reviewer rejects", async ({ page }, info) => {
   const errors = track(page);
   let published = false;
@@ -382,7 +380,6 @@ test("PDF readiness refresh preserves an Article review draft and confirms revis
   await capture(page, info, "article-pdf-new-revision-starts-fresh");
   expect(errors).toEqual([]);
 });
-
 
 test("legacy Idea reaffirmation stays editable until revision evidence locks the item", async ({ page }, info) => {
   const errors = track(page);
@@ -528,7 +525,6 @@ test("rubric and decision notes cannot change while a review submission is pendi
   await capture(page, info, "article-review-submit-retains-saved-snapshot");
   expect(errors).toEqual([]);
 });
-
 
 test("legacy rejection is shown explicitly before reaffirming a different global status", async ({ page }, info) => {
   const errors = track(page);

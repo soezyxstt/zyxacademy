@@ -34,6 +34,11 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: '1.4.5'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-1.4.5-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-1.4.5-
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
       - run: bun run build:authoring-skills
@@ -72,6 +77,11 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: '1.4.5'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-1.4.5-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-1.4.5-
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
       - name: Run isolated demo visual checks
@@ -125,8 +135,6 @@ jobs:
       GOOGLE_CLIENT_ID: disabled-build
       GOOGLE_CLIENT_SECRET: disabled-build
       RESEND_API_KEY: disabled-build
-      INNGEST_EVENT_KEY: disabled-build
-      INNGEST_SIGNING_KEY: disabled-build
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -137,6 +145,11 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: '1.4.5'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-1.4.5-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-1.4.5-
       - run: bun install --frozen-lockfile
       - name: Prepare disposable PostgreSQL build fixture
         run: |
@@ -188,6 +201,11 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.5'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-1.4.5-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-1.4.5-
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
       - name: Check reconciled loading states with synthetic data

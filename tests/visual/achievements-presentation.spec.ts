@@ -22,7 +22,7 @@ async function capture(page: Page, info: TestInfo, state: string) {
   });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   expect(await page.locator('img').evaluateAll(images => images.filter(image => !(image instanceof HTMLImageElement) || !image.complete || image.naturalWidth === 0).map(image => image.getAttribute('src')))).toEqual([]);
-  await page.screenshot({ path: info.outputPath(`${state}.png`), fullPage: true, animations: "disabled" });
+
 }
 
 test.beforeEach(async ({ page }) => {
@@ -147,7 +147,6 @@ test("dark rewards and badge dialog", async ({ page }, info) => {
   await page.getByRole("button", { name: "Warrior Reader", exact: true }).click();
   await capture(page, info, "badge-family-dark");
 });
-
 
 test("frame motion enabled", async ({ page }, info) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });

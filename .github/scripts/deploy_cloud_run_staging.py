@@ -37,7 +37,7 @@ BUILD_KEYS = {"AUTHORING_VERIFICATION_BROWSER_PROVIDER", "AUTHORING_VERIFICATION
 PLAIN_RUNTIME_KEYS = BUILD_KEYS | AI_PROVIDER_SETTINGS | {
     "ZYX_ENVIRONMENT", "ZYX_MCP_ENVIRONMENT", "NODE_ENV", "BETTER_AUTH_URL",
     "STORAGE_PROVIDER_MODE", "NEON_STORAGE_BUCKET", "AWS_ENDPOINT_URL_S3", "AWS_REGION",
-    "QUEUE_PROVIDER", "INNGEST_ENV", "DIKTAT_RENDERER_URL", "COMPUTE_SERVICE_URL", "R2_ENDPOINT", "R2_BUCKET", "R2_PUBLIC_URL",
+    "QUEUE_PROVIDER", "QUEUE_ENVIRONMENT", "DIKTAT_RENDERER_URL", "COMPUTE_SERVICE_URL", "R2_ENDPOINT", "R2_BUCKET", "R2_PUBLIC_URL",
     "CF_ACCOUNT_ID", "CF_KV_NAMESPACE_ID", "VECTORIZE_WORKER_URL", "VECTOR_SYNC_BATCH_SIZE",
     "AUTHORING_VERIFICATION_RENDERER_URL", "AUTHORING_VERIFICATION_ACCESS_URL", "CODING_BROWSER_PROVIDER",
     "FLY_BROWSER_URL",
@@ -48,7 +48,7 @@ PLAIN_RUNTIME_KEYS = BUILD_KEYS | AI_PROVIDER_SETTINGS | {
 }
 PRODUCTION_FEATURE_FLAGS = {"FEATURE_LIVE", "FEATURE_ZYRA_IMAGE_INPUT_V1"}
 REQUIRED_SECRET_KEYS = set(REQUIRED) - PLAIN_RUNTIME_KEYS | {
-    ORIGIN_TOKEN, "INNGEST_SIGNING_KEY", "COMPUTE_SERVICE_SECRET",
+    ORIGIN_TOKEN, "COMPUTE_SERVICE_SECRET",
     "PYTHON_RUNTIME_TOKEN_SECRET", "CF_AI_GATEWAY_URL", "CF_AI_GATEWAY_TOKEN",
     "ZYRA_CONTROL_PLANE_TOKEN",
 }
@@ -72,7 +72,6 @@ RETIRED_RUNTIME_KEYS = {
 PRODUCTION_RETIRED_RUNTIME_KEYS = RETIRED_RUNTIME_KEYS | {
     "FEATURE_GRAPH", "FEATURE_MATERIAL_LIVE", "FEATURE_PKA", "FEATURE_REFLECTION",
 }
-LEGACY_QUEUE_SECRETS = {"INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"}
 
 
 def require(condition, message):
@@ -85,7 +84,7 @@ def resolve_candidate_queue_provider(raw=None):
     provider = value.strip() or "cloud-tasks"
     require(
         provider == "cloud-tasks",
-        f"Unsupported staging QUEUE_PROVIDER '{provider}'. Legacy 'inngest' was retired; use 'cloud-tasks' or unset vars.QUEUE_PROVIDER.",
+        f"Unsupported staging QUEUE_PROVIDER '{provider}'. The legacy queue provider was retired; use 'cloud-tasks' or unset vars.QUEUE_PROVIDER.",
     )
     return provider
 
@@ -158,7 +157,7 @@ def validate_template(spec, config, *, allow_browser_transition=False, existing_
            if not existing_revision or item["name"] not in retired_keys}
     require(not (env.keys() & BLOCKED_KEYS), "Cloud Run service contains disallowed environment settings.")
     if not allow_browser_transition:
-        require(not (env.keys() & (retired_keys | LEGACY_QUEUE_SECRETS)),
+        require(not (env.keys() & retired_keys),
                 "Cloud Run candidate still contains retired environment settings.")
     plain, refs = {}, {}
     for key, item in env.items():
@@ -177,10 +176,8 @@ def validate_template(spec, config, *, allow_browser_transition=False, existing_
             refs[key] = ref
     require(plain.get("NODE_ENV", "production") == "production", "Cloud Run must run the production Next.js server.")
     provider = plain.get("QUEUE_PROVIDER", "cloud-tasks")
-    allowed_queue_providers = ("inngest", "cloud-tasks") if allow_browser_transition else ("cloud-tasks",)
-    require(provider in allowed_queue_providers, "Invalid staging queue provider.")
-    required_secrets = REQUIRED_SECRET_KEYS - (LEGACY_QUEUE_SECRETS if provider == "cloud-tasks" else set())
-    require(required_secrets <= refs.keys(), "Cloud Run staging runtime is missing required Secret Manager references.")
+    require(provider == "cloud-tasks", "Invalid staging queue provider.")
+    require(REQUIRED_SECRET_KEYS <= refs.keys(), "Cloud Run staging runtime is missing required Secret Manager references.")
     require("ZYRA_CONTROL_PLANE_URL" in plain or "ZYRA_CONTROL_PLANE_URL" in refs,
             "Cloud Run staging runtime is missing ZYRA_CONTROL_PLANE_URL.")
     browser_provider = plain.get("AUTHORING_VERIFICATION_BROWSER_PROVIDER", "cloudflare")
@@ -211,7 +208,7 @@ def validate_template(spec, config, *, allow_browser_transition=False, existing_
         "BETTER_AUTH_URL": config["NEXT_PUBLIC_APP_URL"],
         "STORAGE_PROVIDER_MODE": "neon", "NEON_STORAGE_BUCKET": TARGET["bucket"], "AWS_REGION": "ap-southeast-1",
         "AWS_ENDPOINT_URL_S3": f"https://{TARGET['branch']}.storage.c-3.ap-southeast-1.aws.neon.tech",
-        "INNGEST_ENV": TARGET["inngest"],
+        "QUEUE_ENVIRONMENT": TARGET["queueEnvironment"],
         "COMPUTE_SERVICE_URL": f"https://{TARGET['branch']}-zyxcompute.compute.c-3.ap-southeast-1.aws.neon.tech",
     }
     for key, value in expected.items():
@@ -384,7 +381,7 @@ def candidate_tag(run_id, attempt):
 def candidate_env_flags(queue_provider, browser_settings, env_rows):
     """Update candidate settings and remove inherited bindings by their Cloud Run type."""
     updates = ",".join(f"{key}={value}" for key, value in {"QUEUE_PROVIDER": queue_provider, **browser_settings}.items())
-    retired = RETIRED_RUNTIME_KEYS | LEGACY_QUEUE_SECRETS | (BROWSER_IDENTITY_KEYS - browser_settings.keys())
+    retired = RETIRED_RUNTIME_KEYS | (BROWSER_IDENTITY_KEYS - browser_settings.keys())
     if browser_settings["AUTHORING_VERIFICATION_BROWSER_PROVIDER"] == "fly":
         retired |= LEGACY_BROWSER_SECRETS
     flags = ["--update-env-vars", updates]

@@ -1,7 +1,42 @@
-import { readFile, readdir } from "node:fs/promises";
-import { resolve } from "node:path";
+import { readFile, readdir, stat } from "node:fs/promises";
+import { relative, resolve, sep } from "node:path";
 import ts from "typescript";
 import { checkCopySources } from "./check-i18n-coverage.ts";
+
+// Validate and normalize scoped file arguments up front. Any bad entry
+// fails loudly here so a scoped run can never silently match zero files.
+// Normalized entries are repo relative POSIX paths, deduped in order, and
+// are the single list forwarded to both the translation call audit below
+// and the literal copy audit in check-i18n-coverage.ts.
+const normalizedScopedFiles: string[] = [];
+const seenScopedFiles = new Set<string>();
+for (const entry of process.argv.slice(2)) {
+  if (entry.startsWith("-")) {
+    console.error(`Invalid argument "${entry}": this script takes only file paths, no options.`);
+    process.exit(1);
+  }
+  const absolutePath = resolve(process.cwd(), entry);
+  let info: Awaited<ReturnType<typeof stat>>;
+  try {
+    info = await stat(absolutePath);
+  } catch {
+    console.error(`Invalid scoped file "${entry}": file does not exist (resolved to ${absolutePath}).`);
+    process.exit(1);
+  }
+  if (!info.isFile()) {
+    console.error(`Invalid scoped file "${entry}": not a file (resolved to ${absolutePath}).`);
+    process.exit(1);
+  }
+  const relativePath = relative(process.cwd(), absolutePath).split(sep).join("/");
+  if (!relativePath || relativePath === ".." || relativePath.startsWith("../") || relativePath.startsWith("/")) {
+    console.error(`Invalid scoped file "${entry}": path is outside the repository (resolved to ${absolutePath}).`);
+    process.exit(1);
+  }
+  if (!seenScopedFiles.has(relativePath)) {
+    seenScopedFiles.add(relativePath);
+    normalizedScopedFiles.push(relativePath);
+  }
+}
 
 const baseNamespaces = ["core", "common", "auth", "student", "studentCourse", "learning", "zyra", "admin", "adminAcademic", "adminOps", "adminEval", "adminForms", "adminMedia", "tutor", "studentExtras", "consent", "notifications", "search", "publicForms", "marketing"];
 const locales = ["id", "en"];
@@ -120,8 +155,12 @@ async function collectTypeScriptFiles(directory: string): Promise<string[]> {
 }
 
 let checkedCalls = 0;
+// Optional positional args scope the source audit to those files (CI uses
+// this for code-only diffs). Catalog validation above always runs in full.
+const scopedAbsolute = new Set(normalizedScopedFiles.map((path) => resolve(process.cwd(), path)));
 for (const root of sourceFiles) {
   for (const path of await collectTypeScriptFiles(resolve(process.cwd(), root))) {
+    if (scopedAbsolute.size && !scopedAbsolute.has(path)) continue;
     const source = ts.createSourceFile(path, await readFile(path, "utf8"), ts.ScriptTarget.Latest, true, path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
     const translators = new Map<string, string>();
     const clientHookNames = new Set<string>();
@@ -226,7 +265,10 @@ if (errors.length) {
   }
   process.exitCode = 1;
 } else {
-  console.log(`Checked ${namespaces.length} bilingual message namespaces and ${checkedCalls} static translation calls.`);
+  const scopeNote = normalizedScopedFiles.length
+    ? ` Scoped to ${normalizedScopedFiles.length} file${normalizedScopedFiles.length === 1 ? "" : "s"}.`
+    : "";
+  console.log(`Checked ${namespaces.length} bilingual message namespaces and ${checkedCalls} static translation calls.${scopeNote}`);
 }
 
-await checkCopySources(process.cwd(), []);
+await checkCopySources(process.cwd(), [], normalizedScopedFiles.length ? normalizedScopedFiles : undefined);

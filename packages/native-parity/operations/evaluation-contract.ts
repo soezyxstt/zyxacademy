@@ -82,13 +82,21 @@ export type GenerationJobs = {
   courseMap: Record<string, string>;
 };
 
-export type Distractors = {
+export type DistractorQuestion = {
   id: string;
   prompt: string;
   course: string;
   total: number;
   options: { text: string; percentage: number; isCorrect: boolean; misconception: string | null }[];
-}[];
+};
+
+export type Distractors = {
+  questions: DistractorQuestion[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+};
 
 export type Chapter = { id: string; code: string; title: string };
 export type Idea = { id: string; code: string; statement: string };

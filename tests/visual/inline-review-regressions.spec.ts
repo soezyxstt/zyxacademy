@@ -48,7 +48,7 @@ async function openArticleInline(page: Page, mobile: boolean) {
 
 async function capture(page: Page, testInfo: TestInfo, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath(`screenshots/${name}.png`), animations: "disabled" });
+
 }
 
 for (const theme of ["light", "dark"] as const) {

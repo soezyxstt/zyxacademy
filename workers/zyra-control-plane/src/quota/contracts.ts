@@ -1,5 +1,18 @@
 import type { ModelId, ModelRouteClass } from "../../../../lib/ai/provider/model-registry";
+import { PROVIDER_DEADLINE_FLOOR_MS } from "../../../../lib/ai/provider/deadline";
 
+// Reserve legs cover prepare before dispatch. The previous flat 30s TTL is
+// retained as the prepare allowance and now sits in addition to, not instead
+// of, the provider deadline. Preparation performs alias health and gateway
+// client setup after reserve, so it needs its own budget.
+export const LEASE_PREPARE_ALLOWANCE_MS = 30_000;
+// Commit leg after the provider finishes or times out. Covers the control
+// plane commit round trip, whose client deadline is 5s, plus alarm slack.
+export const LEASE_COMMIT_BUFFER_MS = 10_000;
+// Maximum effective provider deadline across paths for the current registry
+// values. Sourced from the shared deadline helper so the worker default
+// stays in sync with the lib override rules.
+export const MAX_PROVIDER_DEADLINE_MS = PROVIDER_DEADLINE_FLOOR_MS;
 export const LEASE_TTL_MS = 30_000;
 export const MAX_IDEMPOTENCY_KEY_LENGTH = 160;
 export const MAX_FEATURE_LENGTH = 80;
@@ -40,6 +53,7 @@ export type ReserveInput = {
   modelId: ModelId;
   probeProjectAlias?: string;
   cacheStatus: CacheStatus;
+  deadlineMs?: number;
 };
 
 export type LeaseSummary = {

@@ -33,14 +33,18 @@ export default async function AdminBlogDashboard() {
       <AdminPageHeader
         icon={PenLine}
         title={<TranslatedText namespace="adminOps" messageKey="blog.title" />}
-        actions={
-          <AdminIconAction asChild label={t("blogList.write")}>
-            <Link href="/admin/blog/new">
-              <Plus className="size-4" />
-            </Link>
-          </AdminIconAction>
-        }
       />
+
+      <div className="flex items-center justify-between gap-2">
+        <p className="min-w-0 text-body-sm text-muted-foreground tabular-nums">
+          {t("blog.title")} <span aria-hidden>{`·`}</span> {articles.length}
+        </p>
+        <AdminIconAction asChild label={t("blogList.write")} className="shrink-0">
+          <Link href="/admin/blog/new">
+            <Plus className="size-4" />
+          </Link>
+        </AdminIconAction>
+      </div>
 
       {/* Mobile stacked rows */}
       <div className="divide-y divide-border/60 border-y border-border md:hidden">

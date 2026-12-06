@@ -14,7 +14,7 @@ export function AppToaster() {
     <Toaster
       position={viewportMode === "mobile" ? "top-right" : preferences.toastPosition}
       mobileOffset={{
-        top: "calc(var(--mobile-navbar-height, 0px) + 8px)",
+        top: "max(calc(var(--mobile-navbar-height, 0px) + 8px), calc(env(safe-area-inset-top, 0px) + 8px))",
         right: "12px",
         left: "12px",
       }}

@@ -3,7 +3,7 @@
 import { claimLatencyCycle } from "@/lib/ai/model-latency-cooldown";
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "node:crypto";
-import { inngest } from "@/jobs/client";
+import { queueClient } from "@/jobs/client";
 import { assertAdmin } from "@/lib/auth/admin-guards";
 import {
   ModelSettingConflictError,
@@ -73,7 +73,7 @@ export async function refreshAiModelLatenciesAction(): Promise<ModelSettingMutat
     const views = await listModelSettingViews();
     const requestedAt = Date.now(), requestId = randomUUID();
     const accepted = await claimLatencyCycle(requestId, () =>
-      inngest.send({ name: "ai-model-catalog-cron", id: requestId, data: { requestId } }));
+      queueClient.send({ name: "ai-model-catalog-cron", id: requestId, data: { requestId } }));
     if (!accepted) return { ok: false, code: "LATENCY_COOLDOWN", error: "Pengujian latensi dibatasi sekali setiap 3 jam." };
     return { ok: true, views, latencyRefreshRequestedAt: requestedAt };
   } catch (error) {

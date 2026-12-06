@@ -115,6 +115,18 @@ export interface AdminSubTabDescriptor<TId extends string = string> {
   href: string;
   label: string;
   exact?: boolean;
+  /** Additional hrefs that should activate this tab, used by course sections. */
+  paths?: string[];
+}
+
+export type AdminCourseSectionId = "ringkasan" | "siapkan" | "tulis" | "nilai" | "pantau";
+
+export interface AdminCourseSectionLabels {
+  ringkasan: string;
+  siapkan: string;
+  tulis: string;
+  nilai: string;
+  pantau: string;
 }
 
 export type AdminMoreCategoryId =
@@ -526,6 +538,7 @@ const MORE_HUB_PREFIXES = [
 ];
 
 const PRESERVABLE_COURSE_SUBPAGES = new Set([
+  "bab",
   "documents",
   "videos",
   "quizzes",
@@ -538,6 +551,21 @@ const PRESERVABLE_COURSE_SUBPAGES = new Set([
   "review",
   "settings",
 ]);
+
+/** Decodes each path segment (tolerating malformed escapes) and strips one trailing slash. */
+export function decodePathnameSegments(pathname: string): string {
+  const trimmed = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+  return trimmed
+    .split("/")
+    .map((segment) => {
+      try {
+        return decodeURIComponent(segment);
+      } catch {
+        return segment;
+      }
+    })
+    .join("/");
+}
 
 function normalizePath(pathname: string): string {
   const withoutQuery = pathname.split("?")[0]?.split("#")[0] ?? "/";
@@ -590,9 +618,6 @@ export function isAdminFocusEditorRoute(pathname: string): boolean {
     return true;
   }
   if (/^\/admin\/courses\/[^/]+\/documents\/[^/]+$/.test(normalized)) {
-    return true;
-  }
-  if (/^\/admin\/courses\/[^/]+\/review\/(?:idea|product)\/.+$/.test(normalized)) {
     return true;
   }
   if (normalized === "/admin/blog/new") return true;
@@ -707,8 +732,6 @@ export type AdminDetailTitleKey =
   | "newQuiz"
   | "editQuiz"
   | "editDocument"
-  | "ideaReview"
-  | "productReview"
   | "newPost"
   | "editPost"
   | "quizAnalytics";
@@ -725,12 +748,6 @@ export function getAdminDetailTitleKey(
   }
   if (/^\/admin\/courses\/[^/]+\/documents\/[^/]+$/.test(normalized)) {
     return "editDocument";
-  }
-  if (/^\/admin\/courses\/[^/]+\/review\/idea\/.+$/.test(normalized)) {
-    return "ideaReview";
-  }
-  if (/^\/admin\/courses\/[^/]+\/review\/product\/.+$/.test(normalized)) {
-    return "productReview";
   }
   if (/^\/admin\/courses\/[^/]+\/analytics\/[^/]+$/.test(normalized)) {
     return "quizAnalytics";
@@ -770,7 +787,7 @@ export function buildAdminCourseSubTabs({
 }): AdminSubTabDescriptor<AdminCourseSubTabId>[] {
   const base = `/admin/courses/${encodeURIComponent(slug)}`;
   return [
-    { id: "bab", href: base, label: labels.bab, exact: true },
+    { id: "bab", href: `${base}/bab`, label: labels.bab, exact: true },
     { id: "documents", href: `${base}/documents`, label: labels.documents },
     { id: "videos", href: `${base}/videos`, label: labels.videos },
     { id: "quizzes", href: `${base}/quizzes`, label: labels.quizzes },
@@ -828,7 +845,7 @@ export function buildAdminOpsSubTabs(
 }
 
 export function isAdminSubTabActive(
-  tab: Pick<AdminSubTabDescriptor, "href" | "exact">,
+  tab: Pick<AdminSubTabDescriptor, "href" | "exact" | "paths">,
   pathname: string
 ): boolean {
   const normalized = normalizePath(pathname);
@@ -836,5 +853,162 @@ export function isAdminSubTabActive(
   if (tab.exact) {
     return normalized === target;
   }
-  return matchesPrefix(normalized, target);
+  if (matchesPrefix(normalized, target)) return true;
+  return tab.paths?.some((path) => matchesPrefix(normalized, normalizePath(path))) ?? false;
+}
+
+export function buildAdminCourseSections({
+  slug,
+  labels,
+}: {
+  slug: string;
+  labels: AdminCourseSectionLabels;
+}): AdminSubTabDescriptor<AdminCourseSectionId>[] {
+  const base = `/admin/courses/${encodeURIComponent(slug)}`;
+  const child = (subpath: string) => `${base}/${subpath}`;
+  return [
+    { id: "ringkasan", href: base, label: labels.ringkasan, exact: true },
+    {
+      id: "siapkan",
+      href: child("bab"),
+      label: labels.siapkan,
+      paths: [child("bab"), child("documents"), child("videos")],
+    },
+    {
+      id: "tulis",
+      href: child("review"),
+      label: labels.tulis,
+      paths: [child("review"), child("flashcards")],
+    },
+    {
+      id: "nilai",
+      href: child("quizzes"),
+      label: labels.nilai,
+      paths: [child("quizzes"), child("tryouts"), child("questions"), child("analytics")],
+    },
+    {
+      id: "pantau",
+      href: child("results"),
+      label: labels.pantau,
+      paths: [child("results"), child("leaderboard")],
+    },
+  ];
+}
+
+const ADMIN_COURSE_SECTION_CHILD_IDS: Record<
+  Exclude<AdminCourseSectionId, "ringkasan">,
+  AdminCourseSubTabId[]
+> = {
+  siapkan: ["bab", "documents", "videos"],
+  tulis: ["review", "flashcards"],
+  nilai: ["quizzes", "tryouts", "questions", "analytics"],
+  pantau: ["results", "leaderboard"],
+};
+
+export function buildAdminCourseSectionChildren({
+  slug,
+  section,
+  labels,
+}: {
+  slug: string;
+  section: Exclude<AdminCourseSectionId, "ringkasan">;
+  labels: AdminCourseSubTabLabels;
+}): AdminSubTabDescriptor<AdminCourseSubTabId>[] {
+  const base = `/admin/courses/${encodeURIComponent(slug)}`;
+  const allTabs = buildAdminCourseSubTabs({ slug, labels });
+  return ADMIN_COURSE_SECTION_CHILD_IDS[section]
+    .map((id) => {
+      const tab = allTabs.find((candidate) => candidate.id === id);
+      // Chapter management lives on its own route since the course root became the Ringkasan home.
+      return tab && id === "bab" ? { ...tab, href: `${base}/bab` } : tab;
+    })
+    .filter((tab): tab is AdminSubTabDescriptor<AdminCourseSubTabId> => Boolean(tab));
+}
+
+export type AdminCourseSidebarGroupId = "prepare" | "write" | "assess" | "monitor";
+
+export interface AdminCourseSidebarGroupLabels {
+  prepare: string;
+  write: string;
+  assess: string;
+  monitor: string;
+}
+
+/** Child icon key for a course sidebar item. Values match the destination ids. */
+export type AdminCourseNavIconId = AdminCourseSubTabId | "overview";
+
+export interface AdminCourseSidebarItemDescriptor
+  extends AdminSubTabDescriptor<AdminCourseNavIconId> {
+  icon: AdminCourseNavIconId;
+}
+
+export interface AdminCourseSidebarGroup {
+  id: AdminCourseSidebarGroupId | null;
+  label: string | null;
+  items: AdminCourseSidebarItemDescriptor[];
+}
+
+export const ADMIN_COURSE_SIDEBAR_GROUP_CHILD_IDS: Record<
+  AdminCourseSidebarGroupId,
+  AdminCourseSubTabId[]
+> = {
+  prepare: ["bab", "documents", "videos"],
+  write: ["review", "flashcards"],
+  assess: ["quizzes", "tryouts", "questions", "analytics"],
+  monitor: ["results", "leaderboard"],
+};
+
+/**
+ * Grouped direct destinations for the desktop course sidebar. The first group
+ * has no label and holds only the course overview. Settings stays in the
+ * sidebar footer, so it is excluded here.
+ */
+export function buildAdminCourseSidebarGroups({
+  slug,
+  overviewLabel,
+  groupLabels,
+  labels,
+}: {
+  slug: string;
+  overviewLabel: string;
+  groupLabels: AdminCourseSidebarGroupLabels;
+  labels: AdminCourseSubTabLabels;
+}): AdminCourseSidebarGroup[] {
+  const base = `/admin/courses/${encodeURIComponent(slug)}`;
+  const allTabs = buildAdminCourseSubTabs({ slug, labels });
+  const byId = new Map<AdminCourseSubTabId, AdminSubTabDescriptor<AdminCourseSubTabId>>(
+    allTabs.map((tab) => [tab.id, tab])
+  );
+  const toItem = (id: AdminCourseSubTabId): AdminCourseSidebarItemDescriptor | null => {
+    const tab = byId.get(id);
+    return tab ? { ...tab, icon: id } : null;
+  };
+  const group = (
+    id: AdminCourseSidebarGroupId
+  ): AdminCourseSidebarGroup => ({
+    id,
+    label: groupLabels[id],
+    items: ADMIN_COURSE_SIDEBAR_GROUP_CHILD_IDS[id]
+      .map(toItem)
+      .filter((item): item is AdminCourseSidebarItemDescriptor => Boolean(item)),
+  });
+  return [
+    {
+      id: null,
+      label: null,
+      items: [
+        {
+          id: "overview",
+          href: base,
+          label: overviewLabel,
+          exact: true,
+          icon: "overview",
+        },
+      ],
+    },
+    group("prepare"),
+    group("write"),
+    group("assess"),
+    group("monitor"),
+  ];
 }

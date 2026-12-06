@@ -16,7 +16,7 @@ Always target `--target=staging`. Never pass `--prod` or write production/generi
 ## Release Procedure
 
 1. **Pre-release checks**: Confirm pending `drizzle-postgres/` migrations are applied to the staging Neon branch and that `staging` CI checks pass.
-2. **Verify secrets**: Ensure GitHub Environment `staging` has current runtime secrets, `VERCEL_TOKEN`, and `ANDROID_APP_LINKS_NIGHTLY_SHA256_FINGERPRINTS`. The deploy workflow validates target guards (rejecting production database, storage, Inngest, and renderer identities) and syncs only allowed variables to the custom `staging` environment.
+2. **Verify secrets**: Ensure GitHub Environment `staging` has current runtime secrets, `VERCEL_TOKEN`, and `ANDROID_APP_LINKS_NIGHTLY_SHA256_FINGERPRINTS`. The deploy workflow validates target guards (rejecting production database, storage, and renderer identities) and syncs only allowed variables to the custom `staging` environment.
 3. **Dispatch staging web release**:
    ```bash
    gh workflow run deploy-web.yml --repo soezyxstt/zyxacademy --ref staging

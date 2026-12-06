@@ -2,7 +2,9 @@ import { isNativeIntake } from "@/lib/native/academic/intake-scope";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
+import { hasPeran } from "@/lib/auth/authorization";
 import { headers } from "next/headers";
+import { BATCH_MAX_FILE_BYTES } from "@/lib/course-batch-upload";
 import { storage } from "@/lib/storage";
 import { joinKey, slugifySegment, userFileLeaf } from "@/lib/storage/keys";
 
@@ -15,6 +17,9 @@ const BodySchema = z.object({
       z.object({
         id: z.string().min(1),
         filename: z.string().min(1).max(255),
+        // Optional for clients that predate per file size binding; when
+        // present it is signed into the presigned PUT as contentLength.
+        size: z.number().int().positive().max(BATCH_MAX_FILE_BYTES).optional(),
       })
     )
     .min(1)
@@ -27,7 +32,7 @@ export async function POST(req: NextRequest) {
     return handleNativeCoursePdfIntake(req, "presign");
   }
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session?.user || session.user.role !== "admin") {
+  if (!session?.user || !(await hasPeran(session.user.id, "admin"))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -58,7 +63,10 @@ export async function POST(req: NextRequest) {
   const data = await Promise.all(
     files.map(async (file) => {
       const key = joinKey(prefix, userFileLeaf(file.filename));
-      const uploadUrl = await storage.getSignedUrl!(key, "put", "application/pdf", 3600);
+      const uploadUrl = await storage.getSignedUrl!(
+        key, "put", "application/pdf", 3600,
+        file.size !== undefined ? { contentLength: file.size } : undefined,
+      );
       return { id: file.id, key, uploadUrl };
     })
   );

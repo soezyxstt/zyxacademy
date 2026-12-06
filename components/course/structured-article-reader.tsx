@@ -73,6 +73,7 @@ import { useQueryAccountCurrent } from "@/hooks/use-query-account";
 import { OfflineReadingActions, useOfflineReadingActions } from "@/components/offline/offline-reading-actions";
 import { useOfflineReadingVisit } from "@/components/offline/use-offline-reading-visit";
 import { ShareLinkButton } from "@/components/share-link-button";
+import { MaterialReaderContentSkeleton } from "@/components/course/course-skeletons";
 import {
   buildOfflineReadingKey,
   computeScrollRatio,
@@ -112,7 +113,7 @@ export function StructuredArticleReader(props: StructuredArticleReaderProps) {
   const currentAccount = useQueryAccountCurrent(props.studentId ?? "");
   const offlineUserId = currentAccount && !props.adapter && isLearnerReaderMode(props.mode ?? "learner") ? props.studentId : undefined;
   useOfflineReadingVisit(offlineUserId, props.article.courseId, props.article.id, "article");
-  if (props.studentId && !props.adapter && !currentAccount) return null;
+  if (props.studentId && !props.adapter && !currentAccount) return <MaterialReaderContentSkeleton />;
   return <StructuredArticleReaderContent key={JSON.stringify([props.studentId ?? "preview", props.article.id, props.article.version])} {...props} />;
 }
 
@@ -280,6 +281,14 @@ function StructuredArticleReaderContent({
     activeSection,
     enabled: learnerMode && !adapter,
   });
+
+  // The finish button must render the same disabled state on the server and
+  // during hydration. Adapter readiness and reading progress only become
+  // client-known after mount, so keep the button disabled until then.
+  const [readerMounted, setReaderMounted] = useState(false);
+  useEffect(() => {
+    setReaderMounted(true);
+  }, []);
 
   const historyResume = useRef<string | null>(null);
   useEffect(() => {
@@ -727,6 +736,10 @@ function StructuredArticleReaderContent({
 
   const overallPercent = Math.min(100, Math.round((completedCount / totalSections) * 100));
 
+  const finishArticleDisabled = adapter
+    ? !readerMounted || !adapter.ready || adapter.completed
+    : !readerMounted || !hydrated || overallPercent >= 100;
+
   const handleFinishArticle = () => {
     if (adapter) {
       if (adapter.ready) adapter.onComplete();
@@ -883,7 +896,7 @@ function StructuredArticleReaderContent({
   return (
     <ArticleCodingProvider value={{ courseId: article.courseId, articleId: article.id, articleVersion: article.version, enabled: learnerMode && !adapter, browserOnly: pythonBrowserOnly }}>
     <InteractiveDocumentArticle value={learnerMode && !adapter ? { courseId: article.courseId, articleId: article.id, articleVersion: article.version } : null}>
-    <div className="min-h-screen w-full min-w-0 flex-1 bg-background text-foreground flex flex-col">
+    <div className="min-h-svh w-full min-w-0 flex-1 bg-background text-foreground flex flex-col">
       {/* Sticky Reader Header / Focus Header - only rendered in learner mode */}
       {learnerMode &&
         (isFocusMode ? (
@@ -912,7 +925,7 @@ function StructuredArticleReaderContent({
                 </kbd>
               </Button>
             </div>
-            <div className="h-0.5 bg-border/40" role="progressbar" aria-label={t("articleReader.readingPosition")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={readingPosition}><div className="h-full bg-primary" style={{ width: `${readingPosition}%` }} /></div>
+            <div className="h-0.5 bg-border/40" role="progressbar" aria-label={t("articleReader.readingPosition")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={readingPosition}><div className="h-full w-full origin-left bg-primary" style={{ transform: `scaleX(${readingPosition / 100})` }} /></div>
           </header>
         ) : (
           <header ref={headerRef} className="sticky top-0 z-30 border-b border-border/80 bg-background/95 backdrop-blur-sm">
@@ -1098,8 +1111,8 @@ function StructuredArticleReaderContent({
             {/* Bottom progress track */}
             <div className="w-full h-0.5 bg-border/40" role="progressbar" aria-label={t("articleReader.readingPosition")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={readingPosition}>
               <div
-                className="h-full bg-primary transition-all duration-300 motion-reduce:transition-none"
-                style={{ width: `${readingPosition}%` }}
+                className="h-full w-full origin-left bg-primary transition-transform duration-300 ease-[var(--ease-out)] motion-reduce:transition-none"
+                style={{ transform: `scaleX(${readingPosition / 100})` }}
               />
             </div>
           </header>
@@ -1250,7 +1263,7 @@ function StructuredArticleReaderContent({
                       variant={learnerMode && (backHref || course?.id) ? "outline" : "default"}
                       size="default"
                       onClick={handleFinishArticle}
-                      disabled={adapter ? (!adapter.ready || adapter.completed) : (!hydrated || overallPercent >= 100)}
+                      disabled={finishArticleDisabled}
                       className="rounded-lg font-semibold gap-1.5"
                     >
                       <CheckCircle2 className="size-4" />
@@ -1276,7 +1289,7 @@ function StructuredArticleReaderContent({
 
         {/* Desktop Collapsible Table of Contents */}
         {!isFocusMode && isTocOpen && !isMobile && (
-          <aside className="hidden md:flex flex-col w-64 lg:w-68 shrink-0 border-l border-border/60 h-[calc(100vh-49px)] sticky top-[49px] overflow-hidden">
+          <aside className="hidden md:flex flex-col w-64 lg:w-68 shrink-0 border-l border-border/60 h-[calc(100svh-49px)] sticky top-[49px] overflow-hidden">
             <div className="group/toc flex items-center gap-2 border-b border-border/60 px-3 py-1.5">
               <h2 className="min-w-0 flex-1 text-body-sm font-semibold group-has-[[data-search-expanded=true]]/toc:sr-only">{t("articleReader.thisChapter")}</h2>
               {tocSearch}
@@ -1324,7 +1337,7 @@ function StructuredArticleReaderContent({
               variant="default"
               size="sm"
               onClick={handleFinishArticle}
-              disabled={adapter ? !adapter.ready || adapter.completed : (!hydrated || overallPercent >= 100)}
+              disabled={finishArticleDisabled}
               className="min-h-10 gap-1.5 rounded-lg text-body-sm font-semibold"
             >
               <CheckCircle2 className="size-4" aria-hidden />

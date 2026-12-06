@@ -29,7 +29,7 @@ test("authored V4 Diktat renders traced formulas and conditions at fixed print s
       });
       expect(readingOrder).toBe(true);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-      await page.screenshot({ path: testInfo.outputPath(`screenshots/diktat-${width}.png`), fullPage: true });
+
       expect(failures).toEqual([]);
       if (width === 1536) {
         await page.emulateMedia({ media: "print" });

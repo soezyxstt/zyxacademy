@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Flame, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { localWeekdayIndex } from "@/lib/date-utils";
@@ -16,11 +16,24 @@ export function StreakCalendarStrip({ current, weeklyActivity = [] }: StreakCale
   const hasStreak = current > 0;
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  const [celebrateToday, setCelebrateToday] = useState(false);
+  const previousTodayActive = useRef<boolean | null>(null);
   
   // Day initials for Monday - Sunday (Senin, Selasa, Rabu, Kamis, Jumat, Sabtu, Minggu)
   const days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
   const currentDayIndex = mounted ? localWeekdayIndex(new Date()) : null;
+
+  // Celebrate only a live incomplete -> complete transition for today while
+  // mounted. The ref starts null, so a day already complete on first render
+  // is recorded without animating.
+  useEffect(() => {
+    if (currentDayIndex === null) return;
+    const todayActive = weeklyActivity[currentDayIndex] || false;
+    const previous = previousTodayActive.current;
+    previousTodayActive.current = todayActive;
+    if (previous === false && todayActive) setCelebrateToday(true);
+  }, [currentDayIndex, weeklyActivity]);
 
   return (
     <div className="flex items-center justify-between gap-2 border-b border-border/60 px-3 py-2 select-none">
@@ -51,12 +64,14 @@ export function StreakCalendarStrip({ current, weeklyActivity = [] }: StreakCale
                 {t(`dashboard.weekdaysShort.${day}`)}
               </span>
               <span
+                onAnimationEnd={isToday ? () => setCelebrateToday(false) : undefined}
                 className={cn(
                   "flex size-3.5 items-center justify-center rounded-full transition-colors",
                   isActive
                     ? "bg-brand-secondary text-white"
                     : "bg-muted/70 text-muted-foreground/40",
-                  isToday && "ring-1 ring-brand-secondary/80 ring-offset-1 ring-offset-card"
+                  isToday && "ring-1 ring-brand-secondary/80 ring-offset-1 ring-offset-card",
+                  isToday && celebrateToday && "animate-in fade-in zoom-in-90 duration-200 ease-[var(--ease-out)] motion-reduce:zoom-in-100"
                 )}
               >
                 {isActive ? (

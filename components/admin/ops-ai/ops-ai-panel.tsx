@@ -419,7 +419,7 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
     [setWidth, maxWidth]
   );
 
-  // Bulletproof Drag Resize: Direct 120fps DOM mutation + Dual target/window listeners
+  // Drag resize: direct DOM mutation on the captured handle, window fallback only without capture
   const handlePointerDownResize = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       e.preventDefault();
@@ -461,6 +461,7 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
 
       const handleMove = (ev: MouseEvent | PointerEvent) => {
         if (!isDraggingRef.current) return;
+        if ("pointerId" in ev && ev.pointerId !== pointerId) return;
         ev.preventDefault();
         const delta = dragStartRef.current.startX - ev.clientX; // Leftward drag expands right panel
         const newWidth = clampOpsAiWidth(dragStartRef.current.startWidth + delta, window.innerWidth);
@@ -473,8 +474,9 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
         }
       };
 
-      const handleUp = () => {
+      const handleUp = (ev?: MouseEvent | PointerEvent) => {
         if (!isDraggingRef.current) return;
+        if (ev && "pointerId" in ev && ev.pointerId !== pointerId) return;
         isDraggingRef.current = false;
 
         if (hasCapture) {
@@ -507,15 +509,16 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
         setWidth(currentWidth);
       };
 
-      // Listen on BOTH targetEl (for captured events) AND window (for bubbling / fallback)
       targetEl.addEventListener("pointermove", handleMove as EventListener, { passive: false });
       targetEl.addEventListener("pointerup", handleUp as EventListener);
       targetEl.addEventListener("pointercancel", handleUp as EventListener);
 
-      window.addEventListener("pointermove", handleMove as EventListener, { passive: false });
-      window.addEventListener("mousemove", handleMove as EventListener, { passive: false });
-      window.addEventListener("pointerup", handleUp as EventListener);
-      window.addEventListener("mouseup", handleUp as EventListener);
+      if (!hasCapture) {
+        window.addEventListener("pointermove", handleMove as EventListener, { passive: false });
+        window.addEventListener("mousemove", handleMove as EventListener, { passive: false });
+        window.addEventListener("pointerup", handleUp as EventListener);
+        window.addEventListener("mouseup", handleUp as EventListener);
+      }
     },
     [width, setWidth]
   );
@@ -737,7 +740,7 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
         } as React.CSSProperties}
         className={cn(
           "flex flex-col overflow-hidden border-border bg-background select-text relative min-w-0",
-          "transition-[transform,width,opacity,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+          "transition-[transform,translate,width,opacity,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
           "fixed inset-y-0 left-0 right-0 z-50 w-full top-[var(--panel-visible-top,0px)] h-[var(--panel-visible-height,100dvh)]",
           !isFullWidth && "sm:border-l sm:left-auto sm:w-[480px] sm:shadow-2xl lg:sticky lg:self-start lg:shrink-0 lg:z-40 lg:shadow-none",
           isVisible
@@ -767,7 +770,7 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
           onPointerDown={handlePointerDownResize}
           style={{ touchAction: "none" }}
           className={cn(
-            "hidden sm:flex absolute left-0 inset-y-0 w-3.5 cursor-col-resize items-center justify-center group select-none z-50 hover:bg-primary/5 active:bg-primary/10 transition-colors",
+            "hidden sm:flex absolute left-0 inset-y-0 w-3.5 cursor-col-resize items-center justify-center group select-none z-50 hover:bg-primary/5 active:bg-primary/10 transition-colors after:absolute after:-inset-x-2 after:inset-y-0 after:content-['']",
             isFullWidth && "lg:hidden"
           )}
         >

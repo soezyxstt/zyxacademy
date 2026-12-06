@@ -156,7 +156,7 @@ test("the manual verify job keeps branch isolation and uses the deployed Bun run
   };
   const verify = workflow.jobs.verify;
   const runtimeVersion = readFileSync("Dockerfile.cloud-run", "utf8").match(/^FROM oven\/bun:([\d.]+)-/m)?.[1];
-  expect(runtimeVersion).toBe("1.3.14");
+  expect(runtimeVersion).toBe("1.4.5");
   expect(verify.steps.find(step => step.uses === "oven-sh/setup-bun@v2")?.with?.["bun-version"]).toBe(runtimeVersion);
   const operation = verify.steps.find(step => step.run?.includes("operate-v4-verification.ts"));
   expect(operation?.run).toBe([

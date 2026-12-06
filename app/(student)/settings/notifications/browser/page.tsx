@@ -3,7 +3,6 @@ import { useState } from "react";
 import { ApplicationPage } from "@/components/application-page";
 import { Button } from "@/components/ui/button";
 import { useAppLocale } from "@/lib/i18n/client";
-import { pauseBrowserPush } from "@/lib/firebase/messaging";
 import { canUseBrowserPush } from "@/lib/native/runtime";
 
 export default function BrowserNotificationsCleanup() {
@@ -12,7 +11,7 @@ export default function BrowserNotificationsCleanup() {
  const [status,setStatus] = useState<"idle"|"pending"|"success"|"failed">("idle");
  async function stop() {
   setStatus("pending");
-  try { await pauseBrowserPush(); setStatus("success"); }
+  try { const { pauseBrowserPush } = await import("@/lib/firebase/messaging"); await pauseBrowserPush(); setStatus("success"); }
   catch { setStatus("failed"); }
  }
  return <ApplicationPage>

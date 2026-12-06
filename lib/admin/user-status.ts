@@ -56,5 +56,8 @@ export async function updateAdminUserStatus(tx: Transaction, target: Awaited<Ret
     await tx.update(pengguna).set({ status, updatedAt }).where(eq(pengguna.id, target.id));
   } else if (!(await createLegacyIdentity(tx, target.id, { status, updatedAt }))) throw new Error("USER_IDENTITY_UNAVAILABLE");
   await recordOfflineChange(tx, { kind: "access", userId: target.id, action: "invalidate" });
+  if (status === "suspended") {
+    await tx.delete(session).where(eq(session.userId, target.id));
+  }
   return adminUserStatusRevision(target.id, status, updatedAt);
 }

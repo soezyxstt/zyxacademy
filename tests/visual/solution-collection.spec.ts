@@ -6,7 +6,7 @@ test.setTimeout(120_000);
 
 async function capture(page: Page, testInfo: TestInfo, name: string, fullPage = true) {
   await page.evaluate(async () => { await document.fonts.ready; });
-  await page.screenshot({ path: testInfo.outputPath(`screenshots/${name}.png`), fullPage, animations: "disabled", caret: "initial" });
+
   const dimensions = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
   expect(dimensions.scroll, `${name} overflows horizontally`).toBeLessThanOrEqual(dimensions.width);
 }
@@ -278,7 +278,6 @@ test("code construction is static and math titles match in the list and heading"
   expect(failures).toEqual([]);
 });
 
-
 test("admin review follows the active item and preserves only unchanged drafts", async ({ page }, testInfo) => {
   const failures = trackErrors(page);
   await installReviewMock(page);
@@ -458,7 +457,6 @@ test("catalogue grid and list navigate to the collection; hierarchy labels trans
   expect(failures).toEqual([]);
 });
 
-
 test("a collection without authored hints never reveals its full strategy as a hint", async ({ page }, testInfo) => {
   const failures = trackErrors(page);
   await prepare(page, `${route}?hint=none`);
@@ -471,7 +469,6 @@ test("a collection without authored hints never reveals its full strategy as a h
   await expect(page.getByRole("heading", { name: "Jawaban", exact: true })).toBeVisible();
   expect(failures).toEqual([]);
 });
-
 
 test("Markdown code in prompts and worked steps has shared keyboard scroll controls", async ({ page }, testInfo) => {
   const failures = trackErrors(page);

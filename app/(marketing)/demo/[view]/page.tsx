@@ -8,6 +8,7 @@ import { collectDemoQuizPages } from "@/lib/demo/quiz-pages";
 import { addSelectedFallback } from "@/lib/demo/catalogue";
 import { DemoStudentPage } from "@/components/demo/demo-student-pages";
 import { env } from "@/lib/env";
+import { isFeatureFlagActive } from "@/lib/feature-flags";
 import { getWhatsAppAdminChatHref } from "@/lib/whatsapp-admin";
 import { DemoTryoutList } from "@/components/demo/demo-tryout-list";
 import { DemoResults } from "@/components/demo/demo-results";
@@ -56,7 +57,7 @@ export default async function DemoViewPage({ params, searchParams }: Props) {
 
   const parsed = parseDemoSelection(await searchParams);
   if (!parsed) notFound();
-  const ui = { showLive: env.FEATURE_LIVE === "1", whatsappHref: getWhatsAppAdminChatHref() };
+  const ui = { showLive: isFeatureFlagActive(env.FEATURE_LIVE), whatsappHref: getWhatsAppAdminChatHref() };
   const experiences = await getDemoSummaries();
   if (!experiences.length) return <DemoEmptyState />;
   const courseId = parsed.course ?? experiences[0].snapshot.courseId;

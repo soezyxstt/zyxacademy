@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
- * Inngest Worker for Admin Ops Knowledge synchronization.
+ * Queue worker for Admin Ops Knowledge synchronization.
  * Computes deterministic diffs, updates catalog, and syncs vectors to admin_ops_knowledge.
  */
 export const adminOpsKnowledgeSyncWorker = defineJob(

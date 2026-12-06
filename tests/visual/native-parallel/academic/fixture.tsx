@@ -208,7 +208,7 @@ function adminCourses() {
 function adminCourse() {
   return (
     <div className="min-w-0 space-y-(--compact-gap)">
-      <CourseDetailHeader course={course.course} />
+      <CourseDetailHeader title={course.course.title} />
       <ChaptersTab
         courseId={courseId}
         courseTitle={courseTitle}

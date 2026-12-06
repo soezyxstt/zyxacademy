@@ -19,7 +19,7 @@ test("independent schedules, validation, save, and shared price states", async (
     await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
     await page.evaluate(async () => { await document.fonts.ready; });
     expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
-    await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: name !== "voucher-open", animations: "disabled" });
+
   };
   await capture("expired");
   await page.locator("#platform-percent").fill("20");
@@ -87,7 +87,7 @@ test("loading and unavailable pricing suppress monetary quotes", async ({ page }
     await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
     await page.evaluate(async () => { await document.fonts.ready; });
     expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
-    await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true });
+
   };
   await expect(page.getByRole("status").filter({ hasText: "Memuat harga..." })).toHaveCount(5);
   await capture("loading");

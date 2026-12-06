@@ -19,7 +19,6 @@ import { classifyJournal, PENDING } from '../../scripts/staging/gamification-mig
 const root = process.cwd();
 const noopModules: Record<string, string> = {
  'server-only': '',
- 'inngest': 'export class NonRetriableError extends Error {}; export class RetryAfterError extends Error {}; export class Inngest { async send(){} createFunction(){ return {} } }',
  'next/server': 'export class NextResponse extends Response { static json(body,init){ return Response.json(body,init) } }',
  'next/headers': 'export async function headers(){ return new Headers() }',
  '@/lib/auth': 'export const auth={api:{getSession:async()=>({user:{id:globalThis.__raceFixture.user,role:"student"}})}}',
@@ -27,7 +26,7 @@ const noopModules: Record<string, string> = {
  '@/lib/question-images': 'export async function offloadQuestionItemImages(q){return q}; export async function offloadBase64ImagesToR2(q){return q}',
  '@/lib/vector-sync-dispatch': 'export async function dispatchVectorSync(){}',
  '@/lib/learning-events': 'export async function recordLearningEvents(){}',
- '@/jobs/client': 'export const inngest={send:async()=>({})}',
+ '@/jobs/client': 'export const queueClient={send:async()=>({})}',
  '@/lib/recommendation-service': 'export async function markRecommendationDone(){}; export async function buildPlanForConcepts(){return []}',
  '@/lib/option-stats': 'export async function recordQuestionOptionStats(){}',
  '@/lib/remediation': 'export async function buildRemediation(){return null}',

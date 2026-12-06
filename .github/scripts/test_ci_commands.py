@@ -89,6 +89,58 @@ class CheckCommandsTest(unittest.TestCase):
             ],
         )
 
+    def _i18n_plan(self, changed, files=None):
+        plan = dict.fromkeys(['lint_all', 'typecheck', 'test_typecheck', 'structured_typecheck', 'python_worker'], False)
+        plan.update({key: [] for key in ['lint_files', 'tests', 'compiler_tests', 'worker_projects']})
+        plan['i18n'] = True
+        plan['changed'] = changed
+        return plan
+
+    def test_i18n_scoped_argv_is_literal_for_changed_sources(self):
+        name = 'components/a b;$(touch injected).tsx'
+        commands, _ = self.run_plan(files={name: 'export const x = 1;\n'}, **self._i18n_plan([name]))
+        self.assertEqual(commands, [['scripts/check-i18n-catalogs.ts', name]])
+
+    def test_i18n_changed_catalog_forces_full_check(self):
+        name = 'components/a.ts'
+        commands, _ = self.run_plan(files={name: 'export const x = 1;\n'},
+                                    **self._i18n_plan(['messages/en/student.json', name]))
+        self.assertEqual(commands, [['run', 'i18n:check']])
+
+    def test_i18n_changed_copy_baseline_forces_full_check(self):
+        name = 'components/a.ts'
+        commands, _ = self.run_plan(files={name: 'export const x = 1;\n'},
+                                    **self._i18n_plan(['plans/bilingual-copy-baseline.json', name]))
+        self.assertEqual(commands, [['run', 'i18n:check']])
+
+    def test_i18n_shell_html_change_forces_full_check(self):
+        # Blocker regression: a regenerated native shell is scanned by the
+        # copy audit but is not in the scoped argv set; a plain .ts change
+        # alongside it must not downgrade to scoped mode.
+        name = 'components/a.ts'
+        commands, _ = self.run_plan(
+            files={name: 'export const x = 1;\n'},
+            **self._i18n_plan(['apps/desktop/dist/index.html', name]),
+        )
+        self.assertEqual(commands, [['run', 'i18n:check']])
+        commands, _ = self.run_plan(
+            files={name: 'export const x = 1;\n'},
+            **self._i18n_plan(['apps/mobile/www/index.html', name]),
+        )
+        self.assertEqual(commands, [['run', 'i18n:check']])
+
+    def test_i18n_deleted_code_forces_full_check(self):
+        # A deleted code file is an i18n trigger but cannot be scoped.
+        commands, _ = self.run_plan(
+            files={'components/present.ts': 'export const x = 1;\n'},
+            **self._i18n_plan(['components/deleted.ts', 'components/present.ts']),
+        )
+        self.assertEqual(commands, [['run', 'i18n:check']])
+
+    def test_i18n_without_changed_key_forces_full_check(self):
+        commands, _ = self.run_plan(files={'components/a.ts': 'export const x = 1;\n'}, **self._i18n_plan([]))
+        self.assertEqual(commands, [['run', 'i18n:check']])
+
     def test_static_mode_skips_tests_and_tests_mode_skips_static(self):
         static_cmds, _ = self.run_plan(('--mode', 'static'), lint_all=True, tests=['tests/a.test.ts'])
         self.assertEqual(static_cmds, [['run', 'lint']])

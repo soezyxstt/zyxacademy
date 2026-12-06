@@ -43,11 +43,25 @@
 :root[data-preference-animations="false"],
 :root[data-preference-animations="false"] :where(*, *::before, *::after) {
   animation-delay: 0s !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}
+
+/* Mirror the reduced-motion policy in globals.css: movement snaps, while
+   opacity and color transitions stay gentle at 160ms. Spinners keep
+   spinning so busy state remains visible. */
+:root[data-preference-animations="false"]
+  :where(*):not(.animate-spin):not(.lucide-spin):not([class*="spinner"]) {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
-  transition-delay: 0s !important;
-  transition-duration: 0.01ms !important;
-  scroll-behavior: auto !important;
+  transition-property: opacity, background-color, border-color, color, fill, stroke !important;
+  transition-duration: 160ms !important;
+  transition-timing-function: var(--ease-out) !important;
+}
+
+:root[data-preference-animations="false"] .animate-pulse {
+  animation: none !important;
+  opacity: 0.65 !important;
 }
 
 :root[data-preference-animations="false"] :is(

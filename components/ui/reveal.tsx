@@ -16,9 +16,9 @@ type RevealProps = {
   rootMargin?: string;
   /** IntersectionObserver threshold. @default 0.01 */
   threshold?: number;
-  /** Extra translate-y distance before animation. @default "translate-y-8" */
+  /** Extra translate-y distance before animation. @default "translate-y-3" */
   translateFrom?: string;
-  /** Animation duration class. @default "duration-700" */
+  /** Animation duration class. @default "duration-[300ms]" */
   duration?: string;
 };
 
@@ -31,9 +31,12 @@ export function Reveal({
   className,
   rootMargin = "0px 0px -6% 0px",
   threshold = 0.01,
-  translateFrom = "translate-y-8",
-  duration = "duration-700",
+  translateFrom = "translate-y-3",
+  duration = "duration-[300ms]",
 }: RevealProps) {
+  // The duration prop is retained for caller compatibility and normalized
+  // to the standard motion-safe:duration-[300ms] class below.
+  void duration;
   const pathname = usePathname();
   const reducedMotion = useAppReducedMotion();
   const ref = useRef<HTMLDivElement>(null);
@@ -75,7 +78,7 @@ export function Reveal({
       ref={ref}
       data-scroll-reveal=""
       className={cn(
-        `motion-safe:transition-all motion-safe:ease-out motion-safe:${duration}`,
+        "motion-safe:transition-[opacity,transform,translate] motion-safe:duration-[300ms] motion-safe:ease-[var(--ease-out)]",
         visible ? "translate-y-0 opacity-100" : `${translateFrom} opacity-0`,
         "motion-reduce:translate-y-0 motion-reduce:opacity-100",
         className

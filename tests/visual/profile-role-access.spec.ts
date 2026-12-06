@@ -117,7 +117,7 @@ for (const role of ["staff", "student"]) {
     await expect(page.locator('a[href="/achievements"]')).toHaveCount(role === "student" ? 1 : 0);
    }
    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-   await page.screenshot({ path: info.outputPath("account.png"), fullPage: true, animations: "disabled" });
+
   });
  }
 }
@@ -125,7 +125,7 @@ for (const role of ["staff", "student"]) {
 async function capture(page: Page, info: TestInfo, name: string, viewportOnly = false) {
  await expect.poll(() => page.locator("img").evaluateAll(images => images.every(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
- await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: !viewportOnly, animations: "disabled" });
+
 }
 
 test("populated profile and empty follow list in dark mode", async ({ page }, info) => {

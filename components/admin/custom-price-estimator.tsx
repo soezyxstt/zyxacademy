@@ -291,14 +291,14 @@ export function CustomPriceEstimator({
           icon={Calculator}
           title={t("pricingEstimatorUI.estimatedPrice")}
           right={quote && quote.discountAmount > 0 ? (
-            <span className="rounded-md border border-[var(--zx-accent)]/30 bg-[var(--zx-accent)]/10 px-2 py-1 text-body-xs font-semibold text-[var(--zx-accent)]">
+            <span className="rounded-md border border-[var(--zx-accent)]/30 bg-[var(--zx-accent)]/10 px-2 py-1 text-body-xs font-semibold tabular-nums text-[var(--zx-accent)]">
               {t("pricingEstimatorUI.discount", { percent: quote.discountPercent })}
             </span>
           ) : null}
         />
 
         {quote ? (
-          <div className="mt-4 space-y-4" aria-live="polite">
+          <div className="mt-4 space-y-4 tabular-nums" aria-live="polite">
             <div className={`grid gap-3 ${quote.discountAmount > 0 ? "sm:grid-cols-2" : ""}`}>
               {quote.discountAmount > 0 && <div className="space-y-2 border-t border-border pt-3">
                 <p className="text-body-xs font-semibold text-muted-foreground">{t("pricingEstimatorUI.beforeDiscount")}</p>

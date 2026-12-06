@@ -16,6 +16,9 @@ import {
   ADMIN_MORE_CATEGORIES,
   ADMIN_PINNED_STORAGE_KEY,
   ADMIN_SHORTCUT_BY_ID,
+  buildAdminCourseSectionChildren,
+  buildAdminCourseSections,
+  buildAdminCourseSidebarGroups,
   buildAdminCourseSubTabs,
   buildAdminOpsSubTabs,
   buildAdminPeopleSubTabs,
@@ -266,13 +269,124 @@ describe("Admin Course, People, and Ops Sub-Tab Builders", () => {
 
     const babTab = tabs[0];
     const documentsTab = tabs[1];
-    expect(isAdminSubTabActive(babTab, "/admin/courses/calc-1")).toBe(true);
+    expect(babTab.href).toBe("/admin/courses/calc-1/bab");
+    expect(isAdminSubTabActive(babTab, "/admin/courses/calc-1/bab")).toBe(true);
+    expect(isAdminSubTabActive(babTab, "/admin/courses/calc-1")).toBe(false);
     expect(isAdminSubTabActive(babTab, "/admin/courses/calc-1/documents")).toBe(
       false
     );
     expect(
       isAdminSubTabActive(documentsTab, "/admin/courses/calc-1/documents")
     ).toBe(true);
+  });
+
+  test("builds 5 pipeline Course sections with child activation paths", () => {
+    const sections = buildAdminCourseSections({
+      slug: "calc-1",
+      labels: {
+        ringkasan: "Overview",
+        siapkan: "Prepare",
+        tulis: "Write",
+        nilai: "Assess",
+        pantau: "Monitor",
+      },
+    });
+
+    expect(sections).toHaveLength(5);
+    expect(sections.map((section) => section.id)).toEqual([
+      "ringkasan",
+      "siapkan",
+      "tulis",
+      "nilai",
+      "pantau",
+    ]);
+    expect(sections.map((section) => section.href)).toEqual([
+      "/admin/courses/calc-1",
+      "/admin/courses/calc-1/bab",
+      "/admin/courses/calc-1/review",
+      "/admin/courses/calc-1/quizzes",
+      "/admin/courses/calc-1/results",
+    ]);
+
+    const siapkanSection = sections[1];
+    expect(isAdminSubTabActive(siapkanSection, "/admin/courses/calc-1/videos")).toBe(true);
+    expect(isAdminSubTabActive(siapkanSection, "/admin/courses/calc-1/review")).toBe(false);
+    expect(isAdminSubTabActive(sections[2], "/admin/courses/calc-1/review")).toBe(true);
+    expect(isAdminSubTabActive(sections[2], "/admin/courses/calc-1/flashcards")).toBe(true);
+    expect(isAdminSubTabActive(sections[3], "/admin/courses/calc-1/analytics")).toBe(true);
+    expect(isAdminSubTabActive(sections[4], "/admin/courses/calc-1/leaderboard")).toBe(true);
+    expect(isAdminSubTabActive(sections[4], "/admin/courses/calc-1/analytics")).toBe(false);
+  });
+
+  test("builds grouped direct course sidebar destinations without settings", () => {
+    const groups = buildAdminCourseSidebarGroups({
+      slug: "calc-1",
+      overviewLabel: "Overview",
+      groupLabels: { prepare: "Prepare", write: "Write", assess: "Assess", monitor: "Monitor" },
+      labels: COURSE_LABELS,
+    });
+
+    expect(groups.map((group) => group.id)).toEqual([null, "prepare", "write", "assess", "monitor"]);
+    expect(groups.map((group) => group.label)).toEqual([null, "Prepare", "Write", "Assess", "Monitor"]);
+    expect(groups.flatMap((group) => group.items).map((item) => item.id)).toEqual([
+      "overview",
+      "bab",
+      "documents",
+      "videos",
+      "review",
+      "flashcards",
+      "quizzes",
+      "tryouts",
+      "questions",
+      "analytics",
+      "results",
+      "leaderboard",
+    ]);
+    expect(groups.flatMap((group) => group.items).some((item) => item.id === "settings")).toBe(false);
+    for (const item of groups.flatMap((group) => group.items)) {
+      expect(item.icon).toBe(item.id);
+    }
+
+    const overview = groups[0].items[0];
+    expect(overview.href).toBe("/admin/courses/calc-1");
+    expect(isAdminSubTabActive(overview, "/admin/courses/calc-1")).toBe(true);
+    expect(isAdminSubTabActive(overview, "/admin/courses/calc-1/bab")).toBe(false);
+  });
+
+  test("builds section children for native parity consumers", () => {
+    const pantauChildren = buildAdminCourseSectionChildren({
+      slug: "calc-1",
+      section: "pantau",
+      labels: COURSE_LABELS,
+    });
+    expect(pantauChildren.map((tab) => tab.id)).toEqual(["results", "leaderboard"]);
+
+    const nilaiChildren = buildAdminCourseSectionChildren({
+      slug: "calc-1",
+      section: "nilai",
+      labels: COURSE_LABELS,
+    });
+    expect(nilaiChildren.map((tab) => tab.id)).toEqual([
+      "quizzes",
+      "tryouts",
+      "questions",
+      "analytics",
+    ]);
+
+    const siapkanChildren = buildAdminCourseSectionChildren({
+      slug: "calc-1",
+      section: "siapkan",
+      labels: COURSE_LABELS,
+    });
+    expect(siapkanChildren.map((tab) => tab.id)).toEqual(["bab", "documents", "videos"]);
+    expect(siapkanChildren[0]?.href).toBe("/admin/courses/calc-1/bab");
+
+    const tulisChildren = buildAdminCourseSectionChildren({
+      slug: "calc-1",
+      section: "tulis",
+      labels: COURSE_LABELS,
+    });
+    expect(tulisChildren.map((tab) => tab.id)).toEqual(["review", "flashcards"]);
   });
 
   test("builds 5 People sub-tabs and detects People Hub routes", () => {
@@ -353,10 +467,10 @@ describe("Admin Focus-Editor Hide Rules, Back Navigation, and Course Switching",
     ).toBe(true);
     expect(
       isAdminFocusEditorRoute("/admin/courses/calc-1/review/idea/bundle-1")
-    ).toBe(true);
+    ).toBe(false);
     expect(
       isAdminFocusEditorRoute("/admin/courses/calc-1/review/product/bundle-2")
-    ).toBe(true);
+    ).toBe(false);
     expect(isAdminFocusEditorRoute("/admin/blog/new")).toBe(true);
     expect(isAdminFocusEditorRoute("/admin/blog/post-1/edit")).toBe(true);
 
@@ -413,10 +527,10 @@ describe("Admin Focus-Editor Hide Rules, Back Navigation, and Course Switching",
     ).toBe("editDocument");
     expect(
       getAdminDetailTitleKey("/admin/courses/calc-1/review/idea/b1")
-    ).toBe("ideaReview");
+    ).toBeNull();
     expect(
       getAdminDetailTitleKey("/admin/courses/calc-1/review/product/b1")
-    ).toBe("productReview");
+    ).toBeNull();
     expect(getAdminDetailTitleKey("/admin/blog/new")).toBe("newPost");
     expect(getAdminDetailTitleKey("/admin/blog/p1/edit")).toBe("editPost");
   });

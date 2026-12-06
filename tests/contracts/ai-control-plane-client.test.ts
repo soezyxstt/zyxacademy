@@ -99,6 +99,36 @@ describe("Plan 005 control-plane client", () => {
     }
   });
 
+  it("carries an optional deadline on reserve and dispatch and omits it when absent", async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const client = new ControlPlaneClient({
+      baseUrl: "https://worker.invalid", token: "fixture",
+      fetchImpl: async (input, init) => {
+        bodies.push(await new Request(input, init).json() as Record<string, unknown>);
+        const url = new URL(input as string);
+        if (url.pathname === "/quota/reserve") return Response.json({ status: "reserved", lease: lease() });
+        return Response.json({ status: "updated", lease: lease() });
+      },
+    });
+
+    await client.reserve({
+      idempotencyKey: "request-1",
+      userId: "user-1",
+      role: "murid",
+      feature: "plan005-test",
+      routeClass: "default",
+      modelId: "gemini-3.1-flash-lite",
+      cacheStatus: "miss",
+      deadlineMs: 30_000,
+    });
+    await client.dispatch("lease-1", 30_000);
+    await client.dispatch("lease-1");
+
+    expect(bodies[0].deadlineMs).toBe(30_000);
+    expect(bodies[1]).toEqual({ leaseId: "lease-1", deadlineMs: 30_000 });
+    expect(bodies[2]).toEqual({ leaseId: "lease-1" });
+  });
+
   it("fails closed on a deadline", async () => {
     const client = new ControlPlaneClient({
       baseUrl: "https://staging.example.invalid",

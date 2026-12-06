@@ -100,7 +100,7 @@ try {
     assert.deepEqual(b.jobs, []),
   );
   await check(200, handlers.eval("/admin/distractors"), (b) =>
-    assert.deepEqual(b, []),
+    assert.deepEqual(b, { questions: [], total: 0, page: 1, pageSize: 30, totalPages: 1 }),
   );
   await check(200, handlers.eval("/admin/questions"), (b) =>
     assert.equal(b.total, 0),

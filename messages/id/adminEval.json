@@ -11,7 +11,9 @@
     "emptyTitle": "Belum ada analitik distraktor",
     "emptyDescription": "Data tersedia setelah siswa mengerjakan kuis dengan fitur ini aktif.",
     "answers": "jawaban",
-    "misconception": "Miskonsepsi:"
+    "misconception": "Miskonsepsi:",
+    "previousPage": "Halaman sebelumnya",
+    "nextPage": "Halaman berikutnya"
   },
   "jobs": {
     "latest": "job terbaru",

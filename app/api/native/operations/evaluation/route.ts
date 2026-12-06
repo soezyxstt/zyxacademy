@@ -85,6 +85,6 @@ export async function GET(request: NextRequest) {
       jobs: data.jobs.map((job) => ({ ...job, createdAt: job.createdAt.toISOString(), updatedAt: job.updatedAt.toISOString() })),
     } satisfies GenerationJobs);
   }
-  if (match.route.id === "distractors") return reply(await readDistractors(userId));
+  if (match.route.id === "distractors") return reply(await readDistractors(userId, { page: match.search.get("page") ?? undefined }));
   return reply({ authorized: true });
 }

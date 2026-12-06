@@ -33,13 +33,7 @@ export default async function AdminCourseVideosPage({ params }: Props) {
 
   return (
     <div className="min-w-0 space-y-(--compact-gap)">
-      <CourseDetailHeader
-        course={{
-          id: data.course.id,
-          title: data.course.title,
-          category: data.course.category,
-        }}
-      />
+      <CourseDetailHeader title={data.course.title} />
       <Suspense fallback={null}>
         <CourseVideosClient
           courseId={data.course.id}

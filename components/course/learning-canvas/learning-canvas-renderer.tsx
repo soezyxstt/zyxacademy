@@ -127,6 +127,46 @@ function useInteractiveViewport(defaultView: Viewport, enabled = true) {
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
   const gestureRef = useRef<PlotGesture | null>(null);
   const defaultViewRef = useRef(defaultView);
+  const viewFrameRef = useRef<number | null>(null);
+  const pendingViewRef = useRef<Viewport | null>(null);
+
+  const cancelPendingViewFrame = useCallback(() => {
+    if (viewFrameRef.current !== null) {
+      cancelAnimationFrame(viewFrameRef.current);
+      viewFrameRef.current = null;
+    }
+  }, []);
+
+  const scheduleView = useCallback((next: Viewport) => {
+    pendingViewRef.current = next;
+    if (typeof requestAnimationFrame !== "function") {
+      pendingViewRef.current = null;
+      setView(next);
+      return;
+    }
+    if (viewFrameRef.current === null) {
+      viewFrameRef.current = requestAnimationFrame(() => {
+        viewFrameRef.current = null;
+        const pending = pendingViewRef.current;
+        pendingViewRef.current = null;
+        if (pending) setView(pending);
+      });
+    }
+  }, []);
+
+  const flushPendingView = useCallback((): Viewport | null => {
+    cancelPendingViewFrame();
+    const pending = pendingViewRef.current;
+    if (!pending) return null;
+    pendingViewRef.current = null;
+    setView(pending);
+    return pending;
+  }, [cancelPendingViewFrame]);
+
+  useEffect(() => () => {
+    cancelPendingViewFrame();
+    pendingViewRef.current = null;
+  }, [cancelPendingViewFrame]);
 
   useEffect(() => {
     if (enabled) return;
@@ -134,35 +174,45 @@ function useInteractiveViewport(defaultView: Viewport, enabled = true) {
     const pointerIds = [...pointersRef.current.keys()];
     pointersRef.current.clear();
     gestureRef.current = null;
+    cancelPendingViewFrame();
+    pendingViewRef.current = null;
     setIsDragging(false);
     for (const id of pointerIds) {
       if (svg?.hasPointerCapture(id)) svg.releasePointerCapture(id);
     }
-  }, [enabled]);
+  }, [cancelPendingViewFrame, enabled]);
 
   useEffect(() => {
     defaultViewRef.current = defaultView;
+    cancelPendingViewFrame();
+    pendingViewRef.current = null;
     setView(defaultView);
     pointersRef.current.clear();
     gestureRef.current = null;
     setIsDragging(false);
-  }, [defaultView]);
+  }, [cancelPendingViewFrame, defaultView]);
 
   const resetView = useCallback(() => {
+    cancelPendingViewFrame();
+    pendingViewRef.current = null;
     setView({ ...defaultViewRef.current });
-  }, []);
+  }, [cancelPendingViewFrame]);
 
   const nudge = useCallback((xFraction: number, yFraction: number) => {
+    cancelPendingViewFrame();
+    pendingViewRef.current = null;
     setView((current) => translated(
       current,
       finiteSpan(current.xMin, current.xMax) * xFraction,
       finiteSpan(current.yMin, current.yMax) * yFraction,
     ));
-  }, []);
+  }, [cancelPendingViewFrame]);
 
   const zoomBy = useCallback((factor: number) => {
+    cancelPendingViewFrame();
+    pendingViewRef.current = null;
     setView((current) => anchoredZoom(current, factor, 0.5, 0.5));
-  }, []);
+  }, [cancelPendingViewFrame]);
 
   const svgScale = useCallback(() => {
     const svg = svgRef.current;
@@ -184,11 +234,13 @@ function useInteractiveViewport(defaultView: Viewport, enabled = true) {
       const fx = clamp01((px - PAD_L) / PLOT_W);
       const fy = clamp01((py - PAD_T) / PLOT_H);
       const factor = Math.exp(event.deltaY * 0.0012);
+      cancelPendingViewFrame();
+      pendingViewRef.current = null;
       setView((current) => anchoredZoom(current, factor, fx, fy));
     };
     svg.addEventListener("wheel", onWheel, { passive: false });
     return () => svg.removeEventListener("wheel", onWheel);
-  }, [enabled]);
+  }, [cancelPendingViewFrame, enabled]);
 
   const onPointerDown = useCallback((event: ReactPointerEvent<SVGSVGElement>) => {
     if (!enabled) return;
@@ -197,13 +249,14 @@ function useInteractiveViewport(defaultView: Viewport, enabled = true) {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {}
     pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const baseView = flushPendingView() ?? view;
 
     if (pointersRef.current.size === 1) {
       gestureRef.current = {
         mode: "pan",
         startClientX: event.clientX,
         startClientY: event.clientY,
-        startView: view,
+        startView: baseView,
       };
       setIsDragging(true);
       return;
@@ -226,11 +279,11 @@ function useInteractiveViewport(defaultView: Viewport, enabled = true) {
         startFy: clamp01((midPy - PAD_T) / PLOT_H),
         startMidClientX: (first.x + second.x) / 2,
         startMidClientY: (first.y + second.y) / 2,
-        startView: view,
+        startView: baseView,
       };
       setIsDragging(true);
     }
-  }, [enabled, svgScale, view]);
+  }, [enabled, flushPendingView, svgScale, view]);
 
   const onPointerMove = useCallback((event: ReactPointerEvent<SVGSVGElement>) => {
     const gesture = gestureRef.current;
@@ -243,7 +296,7 @@ function useInteractiveViewport(defaultView: Viewport, enabled = true) {
         * finiteSpan(gesture.startView.xMin, gesture.startView.xMax);
       const dyWorld = (((event.clientY - gesture.startClientY) * sy) / PLOT_H)
         * finiteSpan(gesture.startView.yMin, gesture.startView.yMax);
-      setView(translated(gesture.startView, dxWorld, dyWorld));
+      scheduleView(translated(gesture.startView, dxWorld, dyWorld));
       return;
     }
 
@@ -259,13 +312,14 @@ function useInteractiveViewport(defaultView: Viewport, enabled = true) {
     const midDxPx = (first.x + second.x) / 2 - gesture.startMidClientX;
     const zoomed = anchoredZoom(gesture.startView, zoomFactor, gesture.startFx, gesture.startFy);
     const panWorldX = -((midDxPx * sx) / PLOT_W) * finiteSpan(zoomed.xMin, zoomed.xMax);
-    setView(translated(zoomed, panWorldX, 0));
-  }, [svgScale]);
+    scheduleView(translated(zoomed, panWorldX, 0));
+  }, [scheduleView, svgScale]);
 
   const endPointer = useCallback((event: ReactPointerEvent<SVGSVGElement>) => {
     try {
       event.currentTarget.releasePointerCapture(event.pointerId);
     } catch {}
+    const latestView = flushPendingView() ?? view;
     pointersRef.current.delete(event.pointerId);
     if (pointersRef.current.size === 0) {
       gestureRef.current = null;
@@ -277,11 +331,11 @@ function useInteractiveViewport(defaultView: Viewport, enabled = true) {
           mode: "pan",
           startClientX: remaining.x,
           startClientY: remaining.y,
-          startView: view,
+          startView: latestView,
         };
       }
     }
-  }, [view]);
+  }, [flushPendingView, view]);
 
   return {
     view,

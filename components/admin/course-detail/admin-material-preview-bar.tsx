@@ -25,7 +25,7 @@ export function AdminMaterialPreviewBar({ source, materialId, courseSlug, title 
   const [deleting, setDeleting] = useState(false);
   const documentsHref = `/admin/courses/${encodeURIComponent(courseSlug)}/documents`;
   const editHref = `/admin/courses/${encodeURIComponent(courseSlug)}/documents/${encodeURIComponent(materialId)}?mode=edit`;
-  const reviewHref = `/admin/courses/${encodeURIComponent(courseSlug)}/review?tab=product`;
+  const reviewHref = `/admin/courses/${encodeURIComponent(courseSlug)}/review?kind=${source === "canonical-diktat" ? "diktat" : "article"}&item=${encodeURIComponent(materialId)}`;
   const canonical = source === "canonical-article" || source === "canonical-diktat";
 
   async function handleDelete() {

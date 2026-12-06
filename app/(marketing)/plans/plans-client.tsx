@@ -91,7 +91,7 @@ export default function PlansClient() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-svh flex-col">
       <MarketingPageHero
         className="py-8 md:py-10"
         sectionId="plans"
@@ -119,6 +119,7 @@ export default function PlansClient() {
                 onClick={handleDecrementPersons}
                 disabled={persons <= MIN_PERSONS}
                 aria-label={t("plans.decreasePeople")}
+                className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
               >
                 <Minus aria-hidden="true" />
               </Button>
@@ -131,6 +132,7 @@ export default function PlansClient() {
                 onClick={handleIncrementPersons}
                 disabled={persons >= MAX_PERSONS}
                 aria-label={t("plans.increasePeople")}
+                className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
               >
                 <Plus aria-hidden="true" />
               </Button>
@@ -145,6 +147,7 @@ export default function PlansClient() {
                 onClick={handleDecrementCourses}
                 disabled={courses <= MIN_COURSES}
                 aria-label={t("plans.decreaseCourses")}
+                className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
               >
                 <Minus aria-hidden="true" />
               </Button>
@@ -157,6 +160,7 @@ export default function PlansClient() {
                 onClick={handleIncrementCourses}
                 disabled={courses >= MAX_COURSES}
                 aria-label={t("plans.increaseCourses")}
+                className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
               >
                 <Plus aria-hidden="true" />
               </Button>

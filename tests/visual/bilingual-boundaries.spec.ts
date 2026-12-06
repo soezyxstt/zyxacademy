@@ -99,10 +99,7 @@ test("MCP invalid authorization errors follow the locale cookie", async ({ page,
     await expect(page.getByRole("heading", { name: item.heading })).toBeVisible();
     await expect(page.getByText(item.description, { exact: true })).toBeVisible();
     await expect(page.getByText("invalid_request", { exact: true })).toBeVisible();
-    await page.screenshot({
-      path: testInfo.outputPath(`mcp-authorize-${item.locale}.png`),
-      fullPage: true,
-    });
+
   }
   await assertBoundaryGuards(page);
 });
@@ -166,10 +163,7 @@ test.describe("synthetic student PKA report boundary", () => {
     let outcome: string;
     if (finalPath === reportPath) {
       await expect(page.getByRole("heading", { name: "Laporan diagnostik" })).toBeVisible();
-      await page.screenshot({
-        path: testInfo.outputPath("pka-report-boundary.png"),
-        fullPage: true,
-      });
+
       const notAttemptedCount = await page.getByText("Belum dicoba", { exact: true }).count();
       outcome = notAttemptedCount > 0 ? "report rendered; fixture has no attempted PKA stages" : "report shell rendered; data availability not inferred";
     } else if (finalPath === "/courses/tutorial-pka/daftar") {

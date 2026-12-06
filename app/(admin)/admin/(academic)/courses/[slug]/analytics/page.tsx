@@ -45,7 +45,7 @@ export default async function AdminCourseAnalyticsPage({ params }: Props) {
 
   return (
     <div className="min-w-0 space-y-(--compact-gap)">
-      <CourseDetailHeader course={data.course} />
+      <CourseDetailHeader title={data.course.title} />
       <QuizInsightsListClient
         lockedCourse={{
           id: data.course.id,

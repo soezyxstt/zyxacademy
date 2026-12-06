@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AlertTriangle, FileText, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { MathText } from "@/components/course/math-text";
 import { useStudentExperience } from "@/components/student-experience-provider";
@@ -11,15 +12,15 @@ import { useChapterSummary } from "@/hooks/use-chapter-summary";
 
 function SummarySkeleton() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" aria-hidden="true">
       {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="space-y-2">
-          <div className="w-24 h-3 bg-muted rounded-md animate-pulse" />
-          <div className="space-y-1.5">
-            <div className="h-4 bg-muted rounded-md animate-pulse" />
-            <div className="h-4 bg-muted rounded-md animate-pulse" />
-            <div className="h-4 bg-muted rounded-md animate-pulse w-2/3" />
-          </div>
+        <div key={i}>
+          <Skeleton className="mb-2 h-4 w-24" />
+          <ul className="list-disc space-y-1 pl-4">
+            <li><Skeleton className="h-5 w-full" /></li>
+            <li><Skeleton className="h-5 w-11/12" /></li>
+            <li><Skeleton className="h-5 w-2/3" /></li>
+          </ul>
         </div>
       ))}
     </div>

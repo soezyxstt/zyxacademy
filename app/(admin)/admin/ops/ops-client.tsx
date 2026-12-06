@@ -117,27 +117,25 @@ export function OpsClient() {
 
   return (
     <div className="space-y-(--section-gap)">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+      <AdminStatStrip
+        trailing={<>
           <StatusBadge tone={hasFailures || queueHigh ? "warning" : "success"}>
             {t(`opsUI.status.${hasFailures || queueHigh ? "degraded" : "healthy"}`)}
           </StatusBadge>
           <span className="text-body-xs text-muted-foreground">
             {t("opsUI.checked", { time: relativeTime(data.checkedAt, t) })}
           </span>
-        </div>
-        <AdminIconAction
-          className="hidden md:inline-flex"
-          label={refreshLabel}
-          variant="outline"
-          disabled={isFetching}
-          onClick={() => refetch()}
-        >
-          <RefreshCw className={`size-4 ${isFetching ? "animate-spin" : ""}`} />
-        </AdminIconAction>
-      </div>
-
-      <AdminStatStrip>
+          <AdminIconAction
+            className="hidden md:inline-flex"
+            label={refreshLabel}
+            variant="outline"
+            disabled={isFetching}
+            onClick={() => refetch()}
+          >
+            <RefreshCw className={`size-4 ${isFetching ? "animate-spin" : ""}`} />
+          </AdminIconAction>
+        </>}
+      >
         <AdminStatStripItem
           label={t("opsUI.jobFailures")}
           value={data.jobFailures24h}

@@ -29,7 +29,7 @@ export default async function AdminCourseQuizzesPage({ params }: Props) {
 
   return (
     <div className="min-w-0 space-y-(--compact-gap)">
-      <CourseDetailHeader course={data.course} />
+      <CourseDetailHeader title={data.course.title} />
       <QuizzesTab
         courseId={data.course.id}
         courseSlug={slug}

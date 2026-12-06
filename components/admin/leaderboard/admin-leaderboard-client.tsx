@@ -144,12 +144,18 @@ function AdminLeaderboardContent({
           </Button>
         </div>
       ) : (
-        <AdminPageHeader
-          icon={Trophy}
-          title={tx("title")}
-          backHref={backHref}
-          backLabel={backLabel}
-          actions={
+        <>
+          <AdminPageHeader
+            icon={Trophy}
+            title={tx("title")}
+            backHref={backHref}
+            backLabel={backLabel}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="flex items-center gap-2 font-heading text-body-base font-bold text-foreground">
+              <Trophy className="size-4 text-brand-primary" aria-hidden />
+              <span>{tx("title")}</span>
+            </p>
             <Button
               variant="outline"
               size="sm"
@@ -162,8 +168,8 @@ function AdminLeaderboardContent({
               />
               <span>{tx("refresh")}</span>
             </Button>
-          }
-        />
+          </div>
+        </>
       )}
 
       <AdminStatStrip>

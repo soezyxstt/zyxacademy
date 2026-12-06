@@ -42,7 +42,7 @@ for (const preview of [false, true]) {
       expect(uploads[0]).toContain("fixture-id");
       expect(uploads[0]).toMatch(/name="questionNumber"\r\n\r\n1\r\n/);
       await expect(page.getByRole("button", { name: "Kirim tanggapan" })).toBeDisabled();
-      await page.screenshot({ path: info.outputPath("form-upload-pending.png"), fullPage: true, animations: "disabled" });
+
       finishUpload!();
     }
     await expect(page.getByText(preview ? "Berkas dipilih" : "Berkas berhasil diunggah", { exact: true })).toBeVisible();
@@ -50,7 +50,7 @@ for (const preview of [false, true]) {
     await expect(download).toHaveAttribute("href", /^blob:/);
     expect(uploads).toHaveLength(preview ? 0 : 1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    await page.screenshot({ path: info.outputPath("form-upload-done.png"), fullPage: true, animations: "disabled" });
+
     expect(errors).toEqual([]);
   });
 }
@@ -67,7 +67,7 @@ test("English preview localizes the upload and submission dialog and preserves t
   await expect(dialog.getByText("Submit your response?", { exact: true })).toBeVisible();
   const continueEditing = dialog.getByRole("button", { name: "Continue editing" });
   await expect(continueEditing).toBeFocused();
-  await page.screenshot({ path: info.outputPath("form-confirmation.png"), animations: "disabled" });
+
   await continueEditing.click();
   await expect(dialog).toBeHidden();
 });

@@ -21,9 +21,8 @@ function fixture(environment: "staging" | "production" = "staging", response: Re
 
 test("maintenance selects the configured queue and rejects noop or unknown providers", () => {
   expect(v4OperationQueueProvider({ QUEUE_PROVIDER: "cloud-tasks" })).toBe("cloud-tasks");
-  expect(v4OperationQueueProvider({ QUEUE_PROVIDER: "inngest" })).toBe("inngest");
-  expect(v4OperationQueueProvider({})).toBe("inngest");
-  for (const provider of ["noop", "memory", "other", ""]) expect(() => v4OperationQueueProvider({ QUEUE_PROVIDER: provider })).toThrow("PROVIDER_INVALID");
+  expect(v4OperationQueueProvider({})).toBe("cloud-tasks");
+  for (const provider of ["noop", "memory", "retired", "other", ""]) expect(() => v4OperationQueueProvider({ QUEUE_PROVIDER: provider })).toThrow("PROVIDER_INVALID");
 });
 
 for (const environment of ["staging", "production"] as const) test(`Cloud Tasks inspection derives the exact ${environment} task and does not expose provider request fields`, async () => {

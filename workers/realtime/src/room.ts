@@ -29,8 +29,20 @@ declare class WebSocketPair {
 
 interface Env {
   LIVE_QUIZ_ROOM: DurableObjectNamespace;
-  LIVE_HMAC_SECRET: string;
+  LIVE_HMAC_SECRET: string | undefined;
   NEXT_APP_URL: string;
+}
+
+// Fail closed when LIVE_HMAC_SECRET is missing, and compare in constant time.
+// TextEncoder keeps the comparison portable across Workers runtimes.
+export function isLiveAuthorized(auth: string | null, secret: string | undefined): boolean {
+  if (!secret || !auth) return false;
+  const expected = new TextEncoder().encode(`Bearer ${secret}`);
+  const received = new TextEncoder().encode(auth);
+  if (expected.length !== received.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) diff |= expected[i] ^ received[i];
+  return diff === 0;
 }
 
 export interface Question {
@@ -158,7 +170,7 @@ export class LiveQuizRoom {
   }
 
   private async handleCoding(request: Request): Promise<Response> {
-    if (request.headers.get("Authorization") !== `Bearer ${this.env.LIVE_HMAC_SECRET}`) return new Response("Unauthorized", { status: 401 });
+    if (!isLiveAuthorized(request.headers.get("Authorization"), this.env.LIVE_HMAC_SECRET)) return new Response("Unauthorized", { status: 401 });
     const data = await request.json().catch(() => null) as { userId?: string; questionIndex?: number; requestId?: string; score?: number | null; ordinal?: number } | null;
     if (!data || typeof data.userId !== "string" || !Number.isInteger(data.questionIndex)) return new Response("Invalid body", { status: 400 });
     const userId = data.userId, qi = data.questionIndex!;
@@ -198,8 +210,7 @@ export class LiveQuizRoom {
   // ── Init ────────────────────────────────────────────────────────────────────
 
   private async handleInit(request: Request): Promise<Response> {
-    const auth = request.headers.get("Authorization");
-    if (!auth || auth !== `Bearer ${this.env.LIVE_HMAC_SECRET}`) {
+    if (!isLiveAuthorized(request.headers.get("Authorization"), this.env.LIVE_HMAC_SECRET)) {
       return new Response("Unauthorized", { status: 401 });
     }
 
@@ -241,8 +252,7 @@ export class LiveQuizRoom {
   // ── Control (host commands via Next.js API proxy) ───────────────────────────
 
   private async handleControl(request: Request): Promise<Response> {
-    const auth = request.headers.get("Authorization");
-    if (!auth || auth !== `Bearer ${this.env.LIVE_HMAC_SECRET}`) {
+    if (!isLiveAuthorized(request.headers.get("Authorization"), this.env.LIVE_HMAC_SECRET)) {
       return new Response("Unauthorized", { status: 401 });
     }
 
@@ -673,6 +683,9 @@ export class LiveQuizRoom {
     if (!this.env.NEXT_APP_URL || !this.sessionId) {
       return { success: false, attempts: 0, error: "MISSING_CONFIG_OR_SESSION_ID" };
     }
+    if (!this.env.LIVE_HMAC_SECRET) {
+      return { success: false, attempts: 0, error: "MISSING_LIVE_HMAC_SECRET" };
+    }
 
     const MAX_RETRIES = 3;
     let lastError: string | undefined;
@@ -719,8 +732,9 @@ export class LiveQuizRoom {
 
 export async function verifyHmacToken(
   token: string,
-  secret: string
+  secret: string | undefined
 ): Promise<TokenPayload | null> {
+  if (!secret) return null;
   try {
     const dotIdx = token.lastIndexOf(".");
     if (dotIdx === -1) return null;

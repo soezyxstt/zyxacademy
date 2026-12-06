@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 import { AdminPageHeader } from "@/components/admin/page-header";
+import { AdminErrorState } from "@/components/admin/state-panels";
 import { AdminConfirmDialog } from "@/components/admin/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -102,6 +103,7 @@ export default function AdminMeetPage() {
   const [activeSpace, setActiveSpace] = useState<MeetSpaceInfo | null>(null);
   const [copied, setCopied] = useState<"zyx" | "meet" | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
   const [origin, setOrigin] = useState("");
 
   // Invitation picker
@@ -118,6 +120,7 @@ export default function AdminMeetPage() {
   // Conference Records
   const [records, setRecords] = useState<ConferenceRecordItem[]>([]);
   const [loadingRecords, setLoadingRecords] = useState(true);
+  const [recordsError, setRecordsError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ name: string; title: string } | null>(null);
   const deleteTrigger = useRef<HTMLButtonElement>(null);
@@ -133,20 +136,29 @@ export default function AdminMeetPage() {
 
   const fetchRecords = useCallback(async () => {
     setLoadingRecords(true);
+    setRecordsError(null);
+    setNoticeMsg(null);
     try {
       const res = await fetch("/api/admin/meet/records");
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (data.success && Array.isArray(data.conferenceRecords)) {
         setRecords(data.conferenceRecords);
+        setRecordsError(null);
       } else {
         setRecords([]);
+        setRecordsError(
+          res.status === 401 || res.status === 403
+            ? googleError("adminAccess")
+            : googleError(googleErrorKey(data.code))
+        );
       }
     } catch {
       setRecords([]);
+      setRecordsError(t("meetMainUI.networkError"));
     } finally {
       setLoadingRecords(false);
     }
-  }, []);
+  }, [googleError, t]);
 
   useEffect(() => {
     fetchRecords();
@@ -156,7 +168,7 @@ export default function AdminMeetPage() {
     let cancelled = false;
     setUsersLoading(true);
     fetch("/api/admin/meet/users")
-      .then((res) => res.json())
+      .then((res) => res.json().catch(() => ({})))
       .then((data) => {
         if (cancelled) return;
         if (data.success) {
@@ -176,6 +188,7 @@ export default function AdminMeetPage() {
   const handleCreateSpace = async () => {
     setCreating(true);
     setErrorMsg(null);
+    setNoticeMsg(null);
     try {
       const res = await fetch("/api/admin/meet/create", {
         method: "POST",
@@ -187,7 +200,7 @@ export default function AdminMeetPage() {
           invitedEmails: selectedEmails,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (data.success && data.space) {
         setActiveSpace({
           ...data.space,
@@ -215,18 +228,28 @@ export default function AdminMeetPage() {
     if (!activeSpace) return;
     setEnding(true);
     setErrorMsg(null);
+    setNoticeMsg(null);
     try {
       const res = await fetch("/api/admin/meet/end", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ spaceName: activeSpace.name }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (data.success) {
         setActiveSpace(null);
-        fetchRecords();
+        await fetchRecords();
+        if (data.alreadyEnded) {
+          setNoticeMsg(t("meetMainUI.alreadyEnded"));
+        }
       } else {
-        setErrorMsg(t("meetMainUI.endError"));
+        setErrorMsg(
+          res.status === 401 || res.status === 403
+            ? googleError("adminAccess")
+            : data.code
+              ? googleError(googleErrorKey(data.code))
+              : t("meetMainUI.endError")
+        );
       }
     } catch {
       setErrorMsg(t("meetMainUI.networkError"));
@@ -238,17 +261,24 @@ export default function AdminMeetPage() {
   const handleDeleteRecord = async (recordName: string) => {
     const recordId = recordName.replace(/^conferenceRecords\//, "");
     setDeleteTarget(null);
+    setNoticeMsg(null);
     setDeletingId(recordId);
     try {
       const res = await fetch(`/api/admin/meet/records/${recordId}/delete`, {
         method: "DELETE",
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (data.success) {
         setRecords((prev) => prev.filter((r) => r.name !== recordName));
         toast.success(t("meetMainUI.deleteSuccess"));
       } else {
-        toast.error(t("meetMainUI.deleteError"));
+        toast.error(
+          res.status === 401 || res.status === 403
+            ? googleError("adminAccess")
+            : data.code
+              ? googleError(googleErrorKey(data.code))
+              : t("meetMainUI.deleteError")
+        );
       }
     } catch {
       toast.error(t("meetMainUI.networkError"));
@@ -325,9 +355,16 @@ export default function AdminMeetPage() {
       />
 
       {errorMsg && (
-        <div className="flex items-center gap-3 rounded-xl border border-status-error/30 bg-status-error/10 p-4 text-body-sm text-status-error">
+        <div role="alert" className="flex items-center gap-3 rounded-xl border border-status-error/30 bg-status-error/10 p-4 text-body-sm text-status-error">
           <AlertCircle className="size-5 shrink-0" />
-          <p>{errorMsg}</p>
+          <p className="text-body-sm">{errorMsg}</p>
+        </div>
+      )}
+
+      {noticeMsg && (
+        <div role="status" className="flex items-center gap-3 rounded-xl border border-status-success/30 bg-status-success/10 p-4 text-body-sm text-status-success">
+          <Check className="size-5 shrink-0" />
+          <p className="text-body-sm">{noticeMsg}</p>
         </div>
       )}
 
@@ -751,7 +788,41 @@ export default function AdminMeetPage() {
         </div>
 
         {loadingRecords ? (
-          <AdminLoadingStatus className="divide-y divide-border border-y border-border">{[0, 1, 2, 3].map((i) => <div key={i} className="flex items-center gap-4 px-4 py-(--table-row-padding)"><div className="min-w-0 flex-1 space-y-2"><Skeleton className="h-4 w-40 max-w-full" /><Skeleton className="h-3 w-24" /></div><Skeleton className="hidden h-4 w-24 sm:block" /><Skeleton className="hidden h-4 w-16 md:block" /><Skeleton className="h-8 w-8" /></div>)}</AdminLoadingStatus>
+          <AdminLoadingStatus className="divide-y divide-border border-y border-border">
+            <div className="divide-y divide-border/60 md:hidden" aria-hidden="true">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="space-y-1.5 py-(--row-padding)">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <Skeleton className="h-4 w-3/4" />
+                      <Skeleton className="h-3 w-1/2" />
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Skeleton className="h-8 w-24 max-w-full" />
+                      <Skeleton className="size-8 shrink-0" />
+                    </div>
+                  </div>
+                  <Skeleton className="h-3 w-24" />
+                </div>
+              ))}
+            </div>
+            <div className="hidden md:block" aria-hidden="true">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="flex items-center gap-4 px-4 py-(--table-row-padding)">
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <Skeleton className="h-4 w-40 max-w-full" />
+                    <Skeleton className="h-3 w-24" />
+                  </div>
+                  <Skeleton className="h-4 w-24 shrink-0" />
+                  <Skeleton className="h-4 w-20 shrink-0" />
+                  <Skeleton className="h-4 w-20 shrink-0" />
+                  <Skeleton className="size-8 shrink-0" />
+                </div>
+              ))}
+            </div>
+          </AdminLoadingStatus>
+        ) : recordsError ? (
+          <AdminErrorState message={recordsError} onRetry={() => void fetchRecords()} />
         ) : records.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-6 text-center">
             <Clock className="size-10 text-muted-foreground/60" />

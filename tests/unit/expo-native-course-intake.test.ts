@@ -138,15 +138,15 @@ test("Idea and Product ZIP stage uses protected web multipart only after a succe
     ["product", "preview", "null"], ["product", "stage", "product-proof"]]);
 });
 
-test("protected Expo course documents and review mount the live intake controls", () => {
+test("protected Expo course documents mount live intake and review lists direct entities", () => {
   const read = (path: string) => readFileSync(path, "utf8");
   const live = read("apps/mobile-native/features/academic/courses/live-sections.tsx");
   expect(live).toContain("data.pdfUpload && data.chapters.length ? <LivePdfIntake");
-  expect(live).toContain("data.bundleUpload?.[tab] ? <LiveBundleIntake");
+  expect(live).toContain('testID="course-review-kind"');
   const courseRead = read("lib/native/academic/course-section-reads.ts");
   expect(courseRead).toContain('identity.status === "active" && Boolean(identity.legacyId)');
-  expect(courseRead).toContain('identity.status === "active" && workspace.ideaEnabled');
-  expect(courseRead).toContain('identity.status === "active" && workspace.productEnabled');
+  expect(courseRead).toContain("loadCourseReview(identity)");
+  expect(courseRead).toContain("countLegacyPendingBundles(identity)");
   for (const path of ["check-duplicates", "presign", "commit"]) {
     expect(read("app/api/admin/course-materials/batch/" + path + "/route.ts")).toContain("handleNativeCoursePdfIntake(req");
   }

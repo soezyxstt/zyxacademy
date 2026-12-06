@@ -37,7 +37,7 @@ for (const kind of ["quiz", "tryout"]) test(`${kind} limits navigation to the at
   await page.keyboard.press("Control+k");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.locator("textarea").fill("M = 2 × 1 + 16 = 18 gram per mol.");
-  await page.screenshot({ path: info.outputPath(kind + "-focus.png"), animations: "disabled" });
+
   await page.getByRole("button", { name: /kumpulkan jawaban|kirim jawaban|submit answers/i }).last().click();
   await page.getByRole("dialog").getByRole("button", { name: /^ya,/i }).click();
   await expect(page.getByRole("heading", { name: "Hasil ujian" })).toBeVisible();

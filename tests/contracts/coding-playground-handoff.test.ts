@@ -48,6 +48,7 @@ function playgroundHarness(storage: Pick<Storage, "getItem">) {
     "@/components/navigation": { useHideMobileBottomNav: () => {} },
     "@/lib/i18n/client": { useTranslations: () => () => "Memuat Playground..." },
     "./coding-workspace": { CodingWorkspace: "workspace" },
+    "@/components/course/skeletons/assessments": { CoursePlaygroundSkeleton: "playground-skeleton" },
     "@/lib/coding/playground-handoff": { readPlaygroundHandoff },
   };
   const output = ts.transpileModule(readFileSync("components/coding/playground.tsx", "utf8"), {
@@ -108,7 +109,7 @@ describe("Playground handoff ownership", () => {
     for (const owner of [firstOwner, { ...firstOwner, learnerId: "second" }]) {
       // A fresh component reuses the tab's sessionStorage after the hard reload.
       const page = playgroundHarness(memoryStorage([...storage.values]));
-      expect(page.render(owner).props.role).toBe("status");
+      expect(page.render(owner).type).toBe("playground-skeleton");
       page.flushEffects();
       const editor = workspace(page.render(owner));
       expect(editor.props.initialCode).toBe(owner.learnerId === firstOwner.learnerId ? privateCode.code : "");
@@ -129,7 +130,7 @@ describe("Playground handoff ownership", () => {
 
     const secondOwner = { ...firstOwner, learnerId: "second" };
     const beforeEffect = page.render(secondOwner);
-    expect(beforeEffect.props.role).toBe("status");
+    expect(beforeEffect.type).toBe("playground-skeleton");
     expect(JSON.stringify(beforeEffect)).not.toContain(privateCode.code);
     expect(JSON.stringify(beforeEffect)).not.toContain(privateCode.stdin);
     page.flushEffects();
@@ -144,14 +145,14 @@ describe("Playground handoff ownership", () => {
     const page = playgroundHarness(storage);
     page.render(); page.flushEffects();
     const first = workspace(page.render());
-    expect(page.render(firstOwner, null).props.role).toBe("status");
+    expect(page.render(firstOwner, null).type).toBe("playground-skeleton");
     page.flushEffects();
     const empty = workspace(page.render(firstOwner, null));
     expect(empty.props).toMatchObject({ initialCode: "", initialStdin: "" });
     expect(empty.key).not.toBe(first.key);
 
     const otherCourse = { ...firstOwner, courseId: "another-course" };
-    expect(page.render(otherCourse).props.role).toBe("status");
+    expect(page.render(otherCourse).type).toBe("playground-skeleton");
     page.flushEffects();
     expect(workspace(page.render(otherCourse)).props).toMatchObject({ initialCode: "", initialStdin: "" });
   });

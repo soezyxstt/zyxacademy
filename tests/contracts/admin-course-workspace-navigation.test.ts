@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 
 mock.module("server-only", () => ({}));
 
-const { parseAdminCourseSlug, getAdminCourseNavItems } = await import("@/components/admin-sidebar");
+const { parseAdminCourseSlug, getAdminCourseNavItems, isCourseSidebarItemActive } = await import("@/components/admin-sidebar");
+const { buildAdminCourseSidebarGroups, isAdminSubTabActive } = await import("@/components/navigation/admin/admin-nav-model");
 const { getRouteTitle } = await import("@/components/mobile-navbar");
 const routeTitle = (path: string) => getRouteTitle(path, undefined, (key) => key);
 const adminMessages = JSON.parse(readFileSync("messages/id/admin.json", "utf8"));
@@ -44,98 +45,127 @@ describe("Admin Course Workspace Navigation & Mobile Route Titles Contract", () 
       expect(parseAdminCourseSlug("/admin/courses/bad%segment/documents")).toBeNull();
     });
   });
-
-  describe("Contextual course sidebar items contract (getAdminCourseNavItems)", () => {
+  describe("Contextual course sidebar groups contract (buildAdminCourseSidebarGroups)", () => {
     const slug = "kalkulus-1";
-    const items = getAdminCourseNavItems(slug);
+    const groups = buildAdminCourseSidebarGroups({
+      slug,
+      overviewLabel: "Overview",
+      groupLabels: { prepare: "Prepare", write: "Write", assess: "Assess", monitor: "Monitor" },
+      labels: {
+        bab: "Chapters",
+        documents: "Documents",
+        videos: "Videos",
+        quizzes: "Quizzes",
+        tryouts: "Tryouts",
+        questions: "Questions",
+        flashcards: "Flashcards",
+        results: "Results",
+        leaderboard: "Rank",
+        analytics: "Quiz insights",
+        review: "Review",
+        settings: "Settings",
+      },
+    });
 
-    test("returns exactly twelve items in the prescribed order", () => {
-      expect(items).toHaveLength(12);
-      expect(items.map((i) => i.label)).toEqual([
-        "Bab",
-        "Dokumen",
-        "Video",
-        "Kuis",
-        "Tryout",
-        "Soal",
-        "Flashcard",
-        "Hasil",
-        "Papan Peringkat",
-        "Analitik",
-        "Review Materi",
-        "Pengaturan",
+    test("returns an unlabeled overview group followed by four labeled groups", () => {
+      expect(groups.map((group) => group.id)).toEqual([null, "prepare", "write", "assess", "monitor"]);
+      expect(groups.map((group) => group.label)).toEqual([null, "Prepare", "Write", "Assess", "Monitor"]);
+      expect(groups[0].items.map((item) => item.id)).toEqual(["overview"]);
+      expect(groups[0].items[0].href).toBe(`/admin/courses/${slug}`);
+      expect(groups[0].items[0].exact).toBe(true);
+    });
+
+    test("groups contain direct destinations in the prescribed order without settings", () => {
+      expect(groups[1].items.map((item) => item.id)).toEqual(["bab", "documents", "videos"]);
+      expect(groups[2].items.map((item) => item.id)).toEqual(["review", "flashcards"]);
+      expect(groups[3].items.map((item) => item.id)).toEqual(["quizzes", "tryouts", "questions", "analytics"]);
+      expect(groups[4].items.map((item) => item.id)).toEqual(["results", "leaderboard"]);
+      const allItems = groups.flatMap((group) => group.items);
+      expect(allItems.map((item) => item.id)).toEqual([
+        "overview",
+        "bab",
+        "documents",
+        "videos",
+        "review",
+        "flashcards",
+        "quizzes",
+        "tryouts",
+        "questions",
+        "analytics",
+        "results",
+        "leaderboard",
       ]);
-    });
-
-    test("uses Dokumen as exact Indonesian label for documents item", () => {
-      const docItem = items.find((i) => i.id === "documents");
-      expect(docItem?.label).toBe("Dokumen");
-    });
-
-    test("uses Video as exact Indonesian label for videos item", () => {
-      const videoItem = items.find((i) => i.id === "videos");
-      expect(videoItem?.label).toBe("Video");
-    });
-
-    test("constructs exact paths with the course slug", () => {
-      expect(items.map((i) => i.href)).toEqual([
-        `/admin/courses/${slug}`,
-        `/admin/courses/${slug}/documents`,
-        `/admin/courses/${slug}/videos`,
-        `/admin/courses/${slug}/quizzes`,
-        `/admin/courses/${slug}/tryouts`,
-        `/admin/courses/${slug}/questions`,
-        `/admin/courses/${slug}/flashcards`,
-        `/admin/courses/${slug}/results`,
-        `/admin/courses/${slug}/leaderboard`,
-        `/admin/courses/${slug}/analytics`,
-        `/admin/courses/${slug}/review`,
-        `/admin/courses/${slug}/settings`,
-      ]);
-    });
-
-    test("marks only Bab as exact: true to avoid greedy matching", () => {
-      const babItem = items.find((i) => i.id === "bab");
-      expect(babItem?.exact).toBe(true);
-
-      const otherItems = items.filter((i) => i.id !== "bab");
-      for (const item of otherItems) {
-        expect(item.exact).toBeFalsy();
+      expect(allItems.some((item) => item.id === "settings")).toBe(false);
+      for (const item of allItems) {
+        expect(item.icon).toBe(item.id);
       }
     });
 
-    test("resolves active state correctly across routes", () => {
-      const isItemActive = (item: (typeof items)[number], currentPath: string) => {
-        if (item.exact) {
-          return currentPath === item.href;
-        }
-        return currentPath === item.href || currentPath.startsWith(item.href + "/");
-      };
+    test("direct destinations resolve to their course routes", () => {
+      const byId = new Map(groups.flatMap((group) => group.items).map((item) => [item.id, item]));
+      expect(byId.get("bab")?.href).toBe(`/admin/courses/${slug}/bab`);
+      expect(byId.get("documents")?.href).toBe(`/admin/courses/${slug}/documents`);
+      expect(byId.get("videos")?.href).toBe(`/admin/courses/${slug}/videos`);
+      expect(byId.get("review")?.href).toBe(`/admin/courses/${slug}/review`);
+      expect(byId.get("flashcards")?.href).toBe(`/admin/courses/${slug}/flashcards`);
+      expect(byId.get("analytics")?.href).toBe(`/admin/courses/${slug}/analytics`);
+      expect(byId.get("leaderboard")?.href).toBe(`/admin/courses/${slug}/leaderboard`);
+    });
 
-      // Root course route: only Bab is active
+    test("resolves active state by direct path matching", () => {
+      const byId = new Map(groups.flatMap((group) => group.items).map((item) => [item.id, item]));
       const rootPath = `/admin/courses/${slug}`;
-      expect(isItemActive(items[0], rootPath)).toBe(true);
-      expect(items.slice(1).every((i) => !isItemActive(i, rootPath))).toBe(true);
+      expect(isAdminSubTabActive(byId.get("overview")!, rootPath)).toBe(true);
+      expect([...byId.values()].filter((item) => item.id !== "overview").every((item) => !isAdminSubTabActive(item, rootPath))).toBe(true);
 
-      // Documents route: only Dokumen is active, Bab is not
-      const docsPath = `/admin/courses/${slug}/documents`;
-      expect(isItemActive(items[0], docsPath)).toBe(false);
-      expect(isItemActive(items[1], docsPath)).toBe(true);
+      expect(isAdminSubTabActive(byId.get("bab")!, `/admin/courses/${slug}/bab`)).toBe(true);
+      expect(isAdminSubTabActive(byId.get("bab")!, `/admin/courses/${slug}/documents`)).toBe(false);
+      expect(isAdminSubTabActive(byId.get("documents")!, `/admin/courses/${slug}/documents`)).toBe(true);
+      expect(isAdminSubTabActive(byId.get("documents")!, `/admin/courses/${slug}/documents/mat-1`)).toBe(true);
+      expect(isAdminSubTabActive(byId.get("videos")!, `/admin/courses/${slug}/videos`)).toBe(true);
 
-      // Videos route: only Video is active
-      const videosPath = `/admin/courses/${slug}/videos`;
-      expect(isItemActive(items[0], videosPath)).toBe(false);
-      expect(isItemActive(items[2], videosPath)).toBe(true);
+      expect(isAdminSubTabActive(byId.get("review")!, `/admin/courses/${slug}/review`)).toBe(true);
+      expect(isAdminSubTabActive(byId.get("review")!, `/admin/courses/${slug}/flashcards`)).toBe(false);
+      expect(isAdminSubTabActive(byId.get("flashcards")!, `/admin/courses/${slug}/flashcards`)).toBe(true);
 
-      // Quizzes nested route (/quizzes/new): Kuis is active, others not
-      const newQuizPath = `/admin/courses/${slug}/quizzes/new`;
-      expect(isItemActive(items[0], newQuizPath)).toBe(false);
-      expect(isItemActive(items[3], newQuizPath)).toBe(true);
+      expect(isAdminSubTabActive(byId.get("quizzes")!, `/admin/courses/${slug}/quizzes/new`)).toBe(true);
+      expect(isAdminSubTabActive(byId.get("analytics")!, `/admin/courses/${slug}/analytics`)).toBe(true);
+      expect(isAdminSubTabActive(byId.get("leaderboard")!, `/admin/courses/${slug}/results`)).toBe(false);
+      expect(isAdminSubTabActive(byId.get("results")!, `/admin/courses/${slug}/results`)).toBe(true);
 
-      // Settings route: only Settings is active
       const settingsPath = `/admin/courses/${slug}/settings`;
-      expect(isItemActive(items[11], settingsPath)).toBe(true);
-      expect(items.slice(0, 11).every((i) => !isItemActive(i, settingsPath))).toBe(true);
+      expect([...byId.values()].every((item) => !isAdminSubTabActive(item, settingsPath))).toBe(true);
+    });
+
+    test("flattened getAdminCourseNavItems mirrors the grouped destinations", () => {
+      const items = getAdminCourseNavItems(slug);
+      expect(items.map((item) => item.id)).toEqual([
+        "overview",
+        "bab",
+        "documents",
+        "videos",
+        "review",
+        "flashcards",
+        "quizzes",
+        "tryouts",
+        "questions",
+        "analytics",
+        "results",
+        "leaderboard",
+      ]);
+      expect(items[0].href).toBe(`/admin/courses/${slug}`);
+      expect(items[0].exact).toBe(true);
+      for (const item of items) {
+        expect(item.icon).toBeDefined();
+        expect(isCourseSidebarItemActive(item, item.href)).toBe(true);
+      }
+      expect(isCourseSidebarItemActive(items[0], `/admin/courses/${slug}/videos`)).toBe(false);
+
+      const encodedItems = getAdminCourseNavItems("kalkulus 1");
+      const encodedContent = encodedItems.find((item) => item.id === "documents")!;
+      expect(encodedContent.href).toBe("/admin/courses/kalkulus%201/documents");
+      expect(isCourseSidebarItemActive(encodedContent, "/admin/courses/kalkulus%201/documents/")).toBe(true);
+      expect(isCourseSidebarItemActive(encodedItems[0], "/admin/courses/kalkulus%201/")).toBe(true);
     });
   });
 
@@ -160,7 +190,7 @@ describe("Admin Course Workspace Navigation & Mobile Route Titles Contract", () 
       expect(adminMessages.routeTitles).toMatchObject({
         courses: "Mata kuliah", chapters: "Bab", documents: "Dokumen", videos: "Video",
         quizzes: "Kuis", tryouts: "Tryout", questions: "Soal", flashcards: "Flashcard",
-        results: "Hasil", leaderboard: "Papan peringkat", analytics: "Analitik",
+        results: "Hasil", leaderboard: "Papan peringkat", analytics: "Insight kuis",
         review: "Review materi", settings: "Pengaturan", dashboard: "Panel admin",
         blog: "Kelola blog", schedules: "Jadwal umum", ops: "Monitor Ops",
       });
@@ -174,8 +204,9 @@ describe("Admin Course Workspace Navigation & Mobile Route Titles Contract", () 
 
     test("resolves mobile route titles for all twelve contextual course routes", () => {
       const slug = "aljabar-linear";
-      expect(routeTitle(`/admin/courses/${slug}`)).toBe("admin.routeTitles.chapters");
-      expect(routeTitle(`/admin/courses/${slug}/`)).toBe("admin.routeTitles.chapters");
+      expect(routeTitle(`/admin/courses/${slug}`)).toBe("admin.routeTitles.overview");
+      expect(routeTitle(`/admin/courses/${slug}/`)).toBe("admin.routeTitles.overview");
+      expect(routeTitle(`/admin/courses/${slug}/bab`)).toBe("admin.routeTitles.chapters");
       expect(routeTitle(`/admin/courses/${slug}/documents`)).toBe("admin.routeTitles.documents");
       expect(routeTitle(`/admin/courses/${slug}/videos`)).toBe("admin.routeTitles.videos");
       expect(routeTitle(`/admin/courses/${slug}/quizzes`)).toBe("admin.routeTitles.quizzes");

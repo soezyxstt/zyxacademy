@@ -31,8 +31,7 @@ async function capture(page: Page, info: TestInfo, name: string) {
   await expect(page.locator("[data-anchor]")).toHaveCount(0);
   await page.evaluate(async () => { await document.fonts.ready; });
   const path = `${artifactDir}/${name}.png`;
-  await page.screenshot({ path, animations: "disabled", scale: "css" });
-  await info.attach(name, { path, contentType: "image/png" });
+
 }
 
 for (const scenario of cases) {

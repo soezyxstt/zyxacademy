@@ -27,7 +27,8 @@ import { SidebarAccountMenu } from "@/components/auth/sidebar-account-menu";
 import { useStudentExperience } from "@/components/student-experience-provider";
 import { useTranslations } from "@/lib/i18n/client";
 import { closeDialogsThen, useDialogHistory } from "@/hooks/use-dialog-history";
-import { useSwipe } from "@/hooks/use-swipe";
+import { computeDragVelocity, shouldDismissDrag, type DragSample } from "@/hooks/use-drag-dismiss";
+import { hapticLight } from "@/lib/native/haptics";
 import { isMaterialReaderPathname } from "@/lib/materials/reader-layout";
 import {
   closeMobileSidebar,
@@ -55,14 +56,12 @@ export function SidebarTooltip({
 }) {
   if (!collapsed) return <>{children}</>;
   return (
-    <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger asChild>{children}</TooltipTrigger>
-        <TooltipContent side="right" sideOffset={8}>
-          {label}
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side="right" sideOffset={8}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -71,6 +70,7 @@ export function NavItem({
   icon: Icon,
   label,
   active,
+  ariaCurrent = "page",
   onClick,
   className,
   collapsed,
@@ -87,6 +87,7 @@ export function NavItem({
   icon: React.ElementType;
   label: string;
   active?: boolean;
+  ariaCurrent?: "page" | "true";
   onClick?: (e: React.MouseEvent) => void;
   className?: string;
   collapsed: boolean;
@@ -102,7 +103,7 @@ export function NavItem({
   const navCopy = useTranslations("ui.navigation");
   const { navigate } = useSidebar();
   const baseClass = cn(
-    "group/item relative flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-body-sm font-medium transition-colors w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+    "group/item relative flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-body-sm font-medium transition-[color,background-color,transform,scale] active:scale-[0.98] motion-reduce:active:scale-100 w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
     active
       ? "bg-muted/80 text-foreground"
       : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
@@ -115,9 +116,7 @@ export function NavItem({
     <>
       <Icon className={cn("shrink-0", isChild ? "size-3.5" : "size-4")} />
       {!collapsed && (
-        <span className="truncate whitespace-nowrap flex-1 text-left min-w-0">
-          <span className="hover-marquee">{label}</span>
-        </span>
+        <span className="truncate whitespace-nowrap flex-1 text-left min-w-0">{label}</span>
       )}
       {!collapsed && (
         <div className="flex items-center gap-1 shrink-0">
@@ -148,10 +147,10 @@ export function NavItem({
               }}
               title={navCopy(isPinned ? "unpin" : "pin")}
               className={cn(
-                "p-1 rounded-md transition-all cursor-pointer",
+                "p-1 rounded-md transition-[opacity,background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer",
                 isPinned
                   ? "opacity-100 text-brand-primary hover:bg-brand-primary/10"
-                  : "opacity-0 group-hover/item:opacity-100 text-muted-foreground/60 hover:text-foreground hover:bg-muted"
+                  : "opacity-0 group-hover/item:opacity-100 group-focus-within/item:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 text-muted-foreground/60 hover:text-foreground hover:bg-muted"
               )}
             >
               <Pin className="size-3.5 fill-current" />
@@ -166,7 +165,7 @@ export function NavItem({
                 onArchive(e);
               }}
               title={navCopy("archive")}
-              className="opacity-0 group-hover/item:opacity-100 p-1 rounded-md text-muted-foreground/60 hover:text-destructive hover:bg-destructive/10 transition-all cursor-pointer"
+              className="opacity-0 group-hover/item:opacity-100 group-focus-within/item:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 p-1 rounded-md text-muted-foreground/60 hover:text-destructive hover:bg-destructive/10 transition-[opacity,background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer"
             >
               <Archive className="size-3.5" />
             </button>
@@ -180,7 +179,7 @@ export function NavItem({
     collapsed && badge && typeof badge === "string" ? `${label} (${badge})` : label;
 
   const inner = href ? (
-    <Link href={href} prefetch={prefetch} onClick={onClick as undefined} onNavigate={event => { if (onNavigate?.(event) !== false) navigate?.(event, href); }} className={baseClass} aria-label={collapsed ? tooltipLabel : undefined} aria-current={active ? "page" : undefined}>
+    <Link href={href} prefetch={prefetch} onClick={onClick as undefined} onNavigate={event => { if (onNavigate?.(event) !== false) navigate?.(event, href); }} className={baseClass} aria-label={collapsed ? tooltipLabel : undefined} aria-current={active ? ariaCurrent : undefined}>
       {content}
     </Link>
   ) : (
@@ -282,9 +281,7 @@ export function NavCollapsible({
       <Icon className="size-4 shrink-0" />
       {!collapsed && (
         <>
-          <span className="truncate whitespace-nowrap flex-1 text-left min-w-0">
-            <span className="hover-marquee">{label}</span>
-          </span>
+          <span className="truncate whitespace-nowrap flex-1 text-left min-w-0">{label}</span>
           {trailing}
           <ChevronDown
             className={cn(
@@ -333,7 +330,7 @@ export function NavCollapsible({
                   setActivePopoverId(null);
                 }
               }}
-              className="z-50 min-w-56 max-w-72 rounded-xl border border-border bg-popover p-2 text-popover-foreground shadow-md focus:outline-none"
+              className="z-50 min-w-56 max-w-72 origin-(--radix-dropdown-menu-content-transform-origin) rounded-xl border border-border bg-popover p-2 text-popover-foreground shadow-md animate-in fade-in-0 zoom-in-[0.97] duration-[180ms] ease-[var(--ease-out)] focus:outline-none"
             >
               <div className="flex items-center gap-2.5 px-2.5 py-2 pb-2.5 border-b border-border/60 mb-1.5">
                 <div className="flex size-7 items-center justify-center rounded-lg bg-brand-primary/10 text-brand-primary shrink-0">
@@ -359,7 +356,7 @@ export function NavCollapsible({
               side="right"
               align="start"
               sideOffset={14}
-              className="z-50 w-64 rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-md"
+              className="z-50 w-64 origin-(--radix-hover-card-content-transform-origin) rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-md animate-in fade-in-0 zoom-in-[0.97] duration-[180ms] ease-[var(--ease-out)]"
             >
               <div className="flex items-center gap-2.5 pb-2.5 border-b border-border/60">
                 <div className="flex size-7 items-center justify-center rounded-lg bg-brand-primary/10 text-brand-primary shrink-0">
@@ -463,6 +460,67 @@ function SidebarUserMenu({ collapsed }: { collapsed: boolean }) {
   return <StudentAccountBoundary>{({ data }) => data?.user ? <SidebarAccountMenu collapsed={collapsed} session={data} /> : null}</StudentAccountBoundary>;
 }
 
+function parseTranslateXComponent(value: string, panelWidth: number): number | null {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === "none") return null;
+  let depth = 0;
+  let end = trimmed.length;
+  for (let i = 0; i < trimmed.length; i++) {
+    const char = trimmed[i]!;
+    if (char === "(") depth++;
+    else if (char === ")") depth--;
+    else if (depth === 0 && /\s/.test(char)) {
+      end = i;
+      break;
+    }
+  }
+  const first = trimmed.slice(0, end).trim();
+  if (first.startsWith("calc(")) {
+    let total = 0;
+    let found = false;
+    for (const match of first.matchAll(/([+-]?\s*\d+(?:\.\d+)?)(%|px)?/g)) {
+      const amount = Number.parseFloat((match[1] ?? "").replace(/\s+/g, ""));
+      if (!Number.isFinite(amount)) continue;
+      found = true;
+      total += match[2] === "%" ? (amount / 100) * panelWidth : amount;
+    }
+    return found ? total : null;
+  }
+  if (first.endsWith("%")) {
+    const amount = Number.parseFloat(first);
+    return Number.isFinite(amount) ? (amount / 100) * panelWidth : null;
+  }
+  const amount = Number.parseFloat(first);
+  return Number.isFinite(amount) ? amount : null;
+}
+
+function readComputedTranslateX(sidebar: HTMLElement, panelWidth: number): number | null {
+  let total = 0;
+  let found = false;
+  try {
+    const transformValue = getComputedStyle(sidebar).transform;
+    const matrix = new DOMMatrix(getComputedStyle(sidebar).transform);
+    if (Number.isFinite(matrix.m41)) {
+      total += matrix.m41;
+      found ||= transformValue.trim() !== "none";
+    }
+  } catch {
+    // The translate property below can still provide the offset.
+  }
+  const translateX = parseTranslateXComponent(getComputedStyle(sidebar).translate, panelWidth);
+  if (translateX !== null) {
+    total += translateX;
+    found = true;
+  }
+  return found ? total : null;
+}
+
+function rubberBandTranslateX(value: number, panelWidth: number): number {
+  if (value > 0) return value * 0.2;
+  if (value < -panelWidth) return -panelWidth + (value + panelWidth) * 0.2;
+  return value;
+}
+
 interface SidebarShellProps {
   collapsedKey: string;
   logoHref: string;
@@ -504,16 +562,215 @@ export function SidebarShell({
   const [readerCollapsed, setReaderCollapsed] = useState(isMaterialReaderRoute);
 
   const sidebarRef = useRef<HTMLElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const [edgeDragActive, setEdgeDragActive] = useState(false);
+  const drawerDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startTime: number;
+    panelWidth: number;
+    samples: DragSample[];
+    reducedMotion: boolean;
+    activated: boolean;
+    mode: "open" | "close";
+    initialTranslateX: number;
+    seededMidTransition: boolean;
+  } | null>(null);
 
-  useSwipe({
-    onSwipeRight: (startX) => {
+  // Single owner for mobile drawer pointer drags. The compatibility controller
+  // no longer registers its own swipe or writes drawer styles.
+  useEffect(() => {
+    if (!mounted || !isMobile) return;
+
+    const clearDrawerDragVisuals = (targetOpen: boolean) => {
+      const sidebar = sidebarRef.current;
+      if (sidebar) {
+        sidebar.style.translate = targetOpen ? "0 0" : "-100% 0";
+        delete sidebar.dataset.swiping;
+      }
+      if (overlayRef.current) {
+        delete overlayRef.current.dataset.swiping;
+        overlayRef.current.style.opacity = "";
+      }
+    };
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (drawerDragRef.current) return;
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest("[data-swipe-lock]")) return;
+      if (hasOpenSidebarOverlay()) return;
+      const sidebar = sidebarRef.current;
+      if (!sidebar) return;
+      if (mobileOpen) {
+        if (!target || !sidebar.contains(target)) return;
+        if (target.closest('button, a, input, textarea, select, [contenteditable="true"], [data-swipe-lock]')) return;
+        const panelWidth = Math.max(1, sidebar.getBoundingClientRect().width);
+        const computedTranslateX = readComputedTranslateX(sidebar, panelWidth);
+        const initialTranslateX = computedTranslateX ?? 0;
+        drawerDragRef.current = {
+          pointerId: event.pointerId,
+          startX: event.clientX,
+          startY: event.clientY,
+          startTime: performance.now(),
+          panelWidth,
+          samples: [{ t: performance.now(), offset: -initialTranslateX }],
+          reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+          activated: false,
+          mode: "close",
+          initialTranslateX,
+          seededMidTransition: computedTranslateX !== null && Math.abs(initialTranslateX) > 0.5,
+        };
+        return;
+      }
       const edge = Math.max(60, window.innerWidth * 0.15);
-      if (isMobile && !mobileOpen && startX <= edge) setMobileOpen(true);
-    },
-    onSwipeLeft: () => {
-      if (isMobile && mobileOpen && !hasOpenSidebarOverlay()) closeMobileSidebar();
-    },
-  });
+      if (event.clientX > edge) return;
+      if (target?.closest('button, a, input, textarea, select, [contenteditable="true"], canvas, [data-swipe-lock]')) return;
+      const panelWidth = Math.max(1, sidebar.getBoundingClientRect().width);
+      const computedTranslateX = readComputedTranslateX(sidebar, panelWidth);
+      const initialTranslateX = computedTranslateX ?? -panelWidth;
+      drawerDragRef.current = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        startTime: performance.now(),
+        panelWidth,
+        samples: [{ t: performance.now(), offset: initialTranslateX + panelWidth }],
+        reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+        activated: false,
+        mode: "open",
+        initialTranslateX,
+        seededMidTransition: computedTranslateX !== null && Math.abs(initialTranslateX + panelWidth) > 0.5,
+      };
+    };
+
+    const handlePointerMove = (event: PointerEvent) => {
+      const drag = drawerDragRef.current;
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      const sidebar = sidebarRef.current;
+      if (!sidebar) return;
+      let dx = event.clientX - drag.startX;
+      let dy = event.clientY - drag.startY;
+
+      if (!drag.activated) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        if (Math.abs(dy) >= Math.abs(dx)) {
+          drawerDragRef.current = null;
+          return;
+        }
+        if (drag.mode === "close" && dx > 0) {
+          drawerDragRef.current = null;
+          return;
+        }
+        if (drag.mode === "open" && dx < 0) {
+          drawerDragRef.current = null;
+          return;
+        }
+        if (drag.seededMidTransition) {
+          const currentTranslateX = readComputedTranslateX(sidebar, drag.panelWidth);
+          if (currentTranslateX !== null) {
+            drag.initialTranslateX = currentTranslateX;
+            drag.startX = event.clientX;
+            drag.startY = event.clientY;
+            dx = 0;
+            dy = 0;
+            const rebasedDirection =
+              drag.mode === "open" ? currentTranslateX + drag.panelWidth : -currentTranslateX;
+            drag.samples = [{ t: performance.now(), offset: rebasedDirection }];
+          }
+        }
+        drag.activated = true;
+        try {
+          sidebar.setPointerCapture(drag.pointerId);
+        } catch {
+          // Window move tracking still applies without capture.
+        }
+        sidebar.dataset.swiping = "true";
+        if (overlayRef.current) overlayRef.current.dataset.swiping = "true";
+        if (drag.mode === "open") setEdgeDragActive(true);
+      }
+
+      const unbandedTranslateX = drag.initialTranslateX + dx;
+      const direction =
+        drag.mode === "open" ? unbandedTranslateX + drag.panelWidth : -unbandedTranslateX;
+      const displayTranslateX = rubberBandTranslateX(unbandedTranslateX, drag.panelWidth);
+      sidebar.style.translate = `${displayTranslateX}px 0px`;
+      const overlay = overlayRef.current;
+      if (overlay) {
+        const progress = Math.min(1, Math.max(0, direction / drag.panelWidth));
+        overlay.style.opacity = String(drag.mode === "open" ? progress : 1 - progress);
+      }
+      const now = performance.now();
+      drag.samples.push({ t: now, offset: direction });
+      while (drag.samples.length > 1 && now - drag.samples[0]!.t > 100) drag.samples.shift();
+    };
+
+    const finishDrag = (event: PointerEvent, cancelled: boolean) => {
+      const drag = drawerDragRef.current;
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      const dx = event.clientX - drag.startX;
+      const unbandedTranslateX = drag.initialTranslateX + dx;
+      const direction =
+        drag.mode === "open" ? unbandedTranslateX + drag.panelWidth : -unbandedTranslateX;
+      const now = performance.now();
+      drag.samples.push({ t: now, offset: direction });
+      const commit =
+        drag.activated &&
+        !cancelled &&
+        shouldDismissDrag({
+          offset: direction,
+          panelSize: drag.panelWidth,
+          velocityPxPerSecond: drag.reducedMotion ? 0 : computeDragVelocity(drag.samples, now),
+          elapsedMs: now - drag.startTime,
+          reducedMotion: drag.reducedMotion,
+        });
+      const sidebar = sidebarRef.current;
+      if (sidebar?.hasPointerCapture(event.pointerId)) {
+        try {
+          sidebar.releasePointerCapture(event.pointerId);
+        } catch {
+          // Capture may already be released.
+        }
+      }
+      const closeWillCommit =
+        commit && drag.mode === "close" && isMobile && mobileOpen && !hasOpenSidebarOverlay();
+      const targetOpen = drag.mode === "open" ? commit : !closeWillCommit;
+      clearDrawerDragVisuals(targetOpen);
+      drawerDragRef.current = null;
+      if (drag.mode === "open") setEdgeDragActive(false);
+      if (!commit) return;
+      void hapticLight();
+      if (drag.mode === "open") {
+        window.dispatchEvent(new CustomEvent("zyx:open-mobile-sidebar"));
+      } else if (isMobile && mobileOpen && !hasOpenSidebarOverlay()) {
+        closeMobileSidebar();
+      }
+    };
+
+    const handlePointerUp = (event: PointerEvent) => finishDrag(event, false);
+    const handlePointerCancel = (event: PointerEvent) => finishDrag(event, true);
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    window.addEventListener("pointermove", handlePointerMove, { passive: true });
+    window.addEventListener("pointerup", handlePointerUp);
+    window.addEventListener("pointercancel", handlePointerCancel);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerUp);
+      window.removeEventListener("pointercancel", handlePointerCancel);
+      const activeDrag = drawerDragRef.current;
+      drawerDragRef.current = null;
+      if (activeDrag) {
+        clearDrawerDragVisuals(activeDrag.mode === "close");
+      } else if (overlayRef.current) {
+        delete overlayRef.current.dataset.swiping;
+        overlayRef.current.style.opacity = "";
+      }
+      setEdgeDragActive(false);
+    };
+  }, [isMobile, mobileOpen, mounted]);
 
   useEffect(() => {
     setMounted(true);
@@ -621,10 +878,14 @@ export function SidebarShell({
         navigate,
       }}
     >
-      {mounted && mobileOpen && (
+      <TooltipProvider>
+      {mounted && (mobileOpen || edgeDragActive) && (
         <div
+          ref={overlayRef}
           data-slot="mobile-sidebar-overlay"
-          className="fixed inset-0 z-40 bg-black/50 md:hidden cursor-pointer"
+          data-swiping={edgeDragActive && !mobileOpen ? "true" : undefined}
+          className="fixed inset-0 z-40 bg-black/50 transition-opacity duration-200 ease-out data-[swiping=true]:transition-none md:hidden cursor-pointer"
+          style={{ opacity: edgeDragActive && !mobileOpen ? 0 : undefined }}
           onClick={() => {
             if (!hasOpenSidebarOverlay() && !isSidebarOverlayGestureActive()) {
               closeMobileSidebar();
@@ -640,16 +901,14 @@ export function SidebarShell({
         aria-hidden={mounted && isMobile && !mobileOpen ? true : undefined}
         inert={mounted && isMobile && !mobileOpen}
         style={{
-          top: 0,
-          height: "100svh",
           ...(isMobile
             ? { translate: mobileOpen ? "0 0" : "-100% 0" }
             : {}),
         }}
         className={cn(
-          "flex flex-col shrink-0 overflow-hidden",
+          "flex h-dvh flex-col shrink-0 overflow-hidden",
           "border-r border-border bg-card",
-          "transition-[translate,width] duration-300 ease-in-out",
+          "transition-transform duration-[250ms] ease-[var(--ease-out)] data-[swiping=true]:transition-none md:transition-[width] md:duration-[200ms] motion-reduce:transition-none",
           "fixed inset-y-0 left-0 z-50 shadow-xl w-[clamp(248px,80vw,300px)] -translate-x-full",
           "md:sticky md:top-0 md:self-start md:translate-x-0 md:z-30 md:shadow-none",
           isCollapsed ? "md:w-[64px]" : "md:w-[248px]"
@@ -793,6 +1052,7 @@ export function SidebarShell({
           {showAccountTools && <SidebarUserMenu collapsed={isCollapsed} />}
         </div>
       </aside>
+      </TooltipProvider>
     </SidebarContext.Provider>
   );
 }

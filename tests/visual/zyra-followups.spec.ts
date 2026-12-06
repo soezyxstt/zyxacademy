@@ -26,7 +26,7 @@ test("contextual followups are validated and send safe intents", async ({ page }
   const composer = drawer.getByRole("textbox", { name: "Tanyakan materi atau rumus..." });
   await expect(drawer.getByText("Kalikan panjang dengan lebar.")).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Jelaskan langkah ini" })).toHaveCount(0);
-  await page.screenshot({ path: info.outputPath("screenshots/no-followups.png"), animations: "disabled" });
+
   await composer.fill("Bantu saya");
   await composer.press("Enter");
   const chip = drawer.getByRole("button", { name: "Jelaskan langkah ini" });
@@ -34,26 +34,26 @@ test("contextual followups are validated and send safe intents", async ({ page }
   await expect(chip.locator("svg")).toHaveCount(1);
   await expect(drawer.getByRole("button", { name: "Coba latihan lain" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  await page.screenshot({ path: info.outputPath("screenshots/followups.png"), animations: "disabled" });
+
   await chip.click();
   await expect.poll(() => requests.length).toBe(2);
   expect(requests[1].question).toBe("Jelaskan langkah ini lebih rinci");
   expect(requests[1].codingContext.intent).toBe("review");
   await expect(drawer.getByText("Jawaban 2")).toBeVisible();
   await expect(chip).toHaveCount(0);
-  await page.screenshot({ path: info.outputPath("screenshots/invalid-followups.png"), animations: "disabled" });
+
   await drawer.getByRole("radio", { name: "Tutor", exact: true }).click();
   await composer.fill("Lanjut");
   await composer.press("Enter");
   await expect(drawer.getByText("Jawaban 3")).toBeVisible();
   await expect(chip).toBeVisible();
-  await page.screenshot({ path: info.outputPath("screenshots/tutor-followups.png"), animations: "disabled" });
+
   await drawer.getByRole("button", { name: "Coba latihan lain" }).click();
   await expect.poll(() => requests.length).toBe(4);
   expect(requests[3].question).toBe("Berikan latihan lain");
   expect(requests[3].codingContext.intent).toBe("hint");
   expect(errors).toEqual([]);
   await expect(drawer.getByText("Jawaban 4")).toBeVisible();
-  await page.screenshot({ path: info.outputPath("screenshots/missing-followups.png"), animations: "disabled" });
+
   await expect(chip).toHaveCount(0);
 });

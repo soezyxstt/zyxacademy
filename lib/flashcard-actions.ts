@@ -660,7 +660,7 @@ export async function submitFlashcardReviewTx(
 
   await recordFlashcardIdeaEvidence(studentId, flashcardId, result.review.id, correctness, new Date());
 
-  // Idea evidence is recorded via recordFlashcardIdeaEvidence above (debounced via Inngest).
+  // Idea evidence is recorded via recordFlashcardIdeaEvidence above (debounced via the queue).
   // Legacy learningEvents are preserved in DB; legacy course-wide mastery is updated at session/quiz boundaries.
 
   {
@@ -830,7 +830,7 @@ export async function skipFlashcardTx(
 
   await recordFlashcardIdeaEvidence(studentId, flashcardId, result.review.id, 0, new Date());
 
-  // Idea evidence is recorded via recordFlashcardIdeaEvidence above (debounced via Inngest).
+  // Idea evidence is recorded via recordFlashcardIdeaEvidence above (debounced via the queue).
 
   return result;
 }

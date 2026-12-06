@@ -29,7 +29,7 @@ Pre-deployment validation gates and operational invariants for Zyx Academy relea
 ## 4. Infrastructure, Workers, and AI Gateway Gates
 
 - [ ] **Matching Worker Revision**: `workers/neon-background` deployed via `.github/workflows/deploy-neon-worker.yml` with verified function count and archive checksum matching the web release.
-- [ ] **Queue Provider Alignment**: Verified `QUEUE_PROVIDER` (`inngest` or `cloud-tasks`), single active cron/scheduler owner, and migration `0035_queue_task_checkpoints.sql` when using Cloud Tasks.
+- [ ] **Queue Provider Alignment**: Verified `QUEUE_PROVIDER` (`cloud-tasks`, `noop`, or `memory`), single active cron/scheduler owner, and migration `0035_queue_task_checkpoints.sql` when using Cloud Tasks.
 - [ ] **AI Gateway & Model Registry**: Verified `CF_AI_GATEWAY_URL`, `CF_AI_GATEWAY_TOKEN`, `ZYRA_CONTROL_PLANE_URL`, and healthy model/alias configuration in `/admin/ops/models`.
 - [ ] **MCP Compatibility Review**: Checked affected workflows against MCP tools, scopes, consent, capability discovery, playbooks, and packaged skills; updated `authoring-skills.lock.json` or mirrored plugin if required.
 

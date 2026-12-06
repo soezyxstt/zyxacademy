@@ -194,7 +194,7 @@ values, public = settings(fixture("production") | {"ZYRA_CONTROL_PLANE_URL": "ht
 plain = {key: {"name": key, "value": value} for key, value in values.items() if key in PLAIN_RUNTIME_KEYS or key in public}
 def reference(name, prefix=SECRET_PREFIX):
     return {"name": name, "valueFrom": {"secretKeyRef": {"name": prefix + name.lower().replace("_", "-"), "key": "8"}}}
-keys = REQUIRED_SECRET_KEYS - {"INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"} | {"FLY_BROWSER_SECRET", "CF_API_TOKEN"}
+keys = REQUIRED_SECRET_KEYS | {"FLY_BROWSER_SECRET", "CF_API_TOKEN"}
 refs = {key: reference(key) for key in keys}
 def spec(entries):
     return {"serviceAccountName": RUNTIME_ACCOUNT, "containers": [{"env": list(entries.values())}]}

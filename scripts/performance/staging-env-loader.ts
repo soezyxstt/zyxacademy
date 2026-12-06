@@ -322,7 +322,6 @@ export function loadVerifiedStagingEnvironment(options?: {
   process.env.GOOGLE_CLIENT_SECRET =
     process.env.GOOGLE_CLIENT_SECRET || "baseline-placeholder-google-client-secret";
   process.env.RESEND_API_KEY = process.env.RESEND_API_KEY || "re_baseline_placeholder_no_send";
-  process.env.INNGEST_EVENT_KEY = process.env.INNGEST_EVENT_KEY || "baseline-placeholder-inngest-key";
 
   return {
     verified: true,

@@ -184,8 +184,7 @@ const cases = {
 async function capture(page: Page, info: TestInfo, name: string) {
   await page.evaluate(async () => document.fonts.ready);
   const path = info.outputPath(`screenshots/${name}.png`);
-  await page.screenshot({ path, fullPage: true, animations: "disabled" });
-  await info.attach(name, { path, contentType: "image/png" });
+
   expect(
     await page.evaluate(
       () =>

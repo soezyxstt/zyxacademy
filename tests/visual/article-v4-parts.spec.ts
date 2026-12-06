@@ -23,25 +23,25 @@ test("V4 parts preserve prose, formula, meaning, and visual order", async ({ pag
   await page.evaluate(async () => document.fonts.ready);
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({ path: testInfo.outputPath("screenshots/v4-ordered-parts.png"), fullPage: true, animations: "disabled" });
+
   await parts.getByRole("button", { name: "Parameter", exact: true }).click();
   const slider = parts.getByRole("slider", { name: "Ubah nilai Vertikal", exact: true });
   await slider.fill("2");
   await expect(slider).toHaveValue("2");
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({ path: testInfo.outputPath("screenshots/v4-ordered-parts-interaction.png"), fullPage: true, animations: "disabled" });
+
   await parts.getByRole("button", { name: "Interaksi grafik", exact: true }).click();
   const plot = parts.locator('svg[role="img"]');
   await plot.focus();
   for (let i = 0; i < 5; i++) await plot.press("ArrowRight");
   expect(await plot.locator("path[data-series-id]").evaluateAll(paths => paths.some(path => Boolean(path.getAttribute("d"))))).toBe(true);
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({ path: testInfo.outputPath("screenshots/v4-domain-partial.png"), fullPage: true, animations: "disabled" });
+
   for (let i = 0; i < 6; i++) await plot.press("ArrowRight");
   expect(await plot.locator("path[data-series-id]").evaluateAll(paths => paths.every(path => !path.getAttribute("d")))).toBe(true);
   await expect(parts.getByText("Rumus belum dapat ditampilkan")).toHaveCount(0);
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({ path: testInfo.outputPath("screenshots/v4-domain-empty.png"), fullPage: true, animations: "disabled" });
+
   const width = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
   expect(width.scroll).toBeLessThanOrEqual(width.client);
   expect(failures).toEqual([]);

@@ -31,7 +31,11 @@ export default async function WebAnalyticsPage() {
       <AdminPageHeader
         icon={Globe}
         title={<TranslatedText namespace="adminOps" messageKey="webAnalytics.title30" />}
-        actions={<>
+      />
+
+      <WebAnalyticsOverview
+        metrics={metrics}
+        controls={<>
           {canManageOfflineData && (
             <Button asChild variant="outline" size="sm">
               <Link href="/admin/ops/offline">
@@ -42,8 +46,6 @@ export default async function WebAnalyticsPage() {
           <RefreshAnalyticsButton />
         </>}
       />
-
-      <WebAnalyticsOverview metrics={metrics} />
     </div>
   );
 }

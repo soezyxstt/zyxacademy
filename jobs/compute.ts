@@ -6,12 +6,14 @@ import { gamificationMissionsCron, gamificationMissionsPage } from './gamificati
 export { gamificationMissionsCron, gamificationMissionsPage } from './gamification-missions';
 import { gamificationOutboxCron } from "./gamification";
 export { gamificationOutboxCron } from "./gamification";
+import { quizSubmissionOutboxCron } from "./quiz-submission-outbox";
+export { quizSubmissionOutboxCron } from "./quiz-submission-outbox";
 import { offlineChangeRetentionCron } from "./offline";
 export { offlineChangeRetentionCron } from "./offline";
 import { adminOperationsWorker } from "./admin-operations";
 export { adminOperationsWorker } from "./admin-operations";
 import { pkaDeliveryWorker } from "./pka-delivery";
-export { inngest } from "./client";
+export { queueClient } from "./client";
 
 export {
   vectorSyncWorker,
@@ -116,6 +118,7 @@ export const computeFunctions = [
   discussionNotificationsWorker,
   discussionImageSweepCron,
   gamificationOutboxCron,
+  quizSubmissionOutboxCron,
   gamificationMissionsCron,
   gamificationMissionsPage,
   adminOperationsWorker,

@@ -9,6 +9,7 @@ import {
   type ProviderGenerateRequest,
   type ProviderGenerationResult,
 } from "@/lib/ai/provider/provider-adapter";
+import { resolveProviderDeadlineMs } from "@/lib/ai/provider/deadline";
 import { classifyProviderError } from "@/lib/ai/provider/errors";
 
 type InteractionImageMimeType = NonNullable<Interactions.ImageContent["mime_type"]>;
@@ -119,13 +120,14 @@ export function createGeminiInteractionsAdapter(client: GeminiInteractionsClient
 
       const startedAt = Date.now();
       zyraLiveProgress.getStore()?.("dispatch");
+      const deadlineMs = resolveProviderDeadlineMs(entry.deadlineMs, "registry-only");
       try {
         const response = await withProviderDeadline(
           (signal) => client.interactions.create(input, {
-            timeout: entry.deadlineMs,
+            timeout: deadlineMs,
             signal,
           }),
-          entry.deadlineMs,
+          deadlineMs,
           entry.id,
         );
         return normalizeInteractionResponse(response, entry.id, startedAt);

@@ -162,15 +162,18 @@
  --duration-fast: 120ms;
  --duration-base: 200ms;
  --duration-slow: 350ms;
+ --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+ --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+ --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
  --ease-snappy: cubic-bezier(0.4, 0, 0.2, 1);
  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
  --shadow-sm: 0 1px 3px oklch(0% 0 0 / 0.06), 0 1px 2px oklch(0% 0 0 / 0.04);
 
  /* Shadcn Accordion & Collapsible animations */
- --animate-accordion-down: accordion-down 220ms cubic-bezier(0.22, 1, 0.36, 1);
- --animate-accordion-up: accordion-up 180ms cubic-bezier(0.4, 0, 0.2, 1);
- --animate-collapsible-down: collapsible-down 220ms cubic-bezier(0.22, 1, 0.36, 1);
- --animate-collapsible-up: collapsible-up 180ms cubic-bezier(0.4, 0, 0.2, 1);
+ --animate-accordion-down: accordion-down 200ms var(--ease-out);
+ --animate-accordion-up: accordion-up 160ms var(--ease-out);
+ --animate-collapsible-down: collapsible-down 200ms var(--ease-out);
+ --animate-collapsible-up: collapsible-up 160ms var(--ease-out);
 }
 
 @keyframes accordion-down {
@@ -221,7 +224,7 @@
 [data-slot="collapsible-panel"] {
   height: var(--collapsible-panel-height);
   overflow: hidden;
-  transition: height 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out;
+  transition: height 220ms var(--ease-out), opacity 180ms ease-out;
 }
 
 [data-slot="collapsible-panel"]:is([data-starting-style], [data-ending-style]) {
@@ -232,7 +235,7 @@
 [data-slot="accordion-panel"] {
   height: var(--accordion-panel-height);
   overflow: hidden;
-  transition: height 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out;
+  transition: height 220ms var(--ease-out), opacity 180ms ease-out;
 }
 
 [data-slot="accordion-panel"]:is([data-starting-style], [data-ending-style]) {
@@ -255,7 +258,7 @@
   height: var(--segmented-control-indicator-height);
   transition-property: top, left, width, height;
   transition-duration: 200ms;
-  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-timing-function: var(--ease-out);
 }
 
 [data-slot="segmented-control-indicator"][data-activation-direction="none"] {
@@ -280,7 +283,7 @@
   height: var(--active-tab-height);
   transition-property: top, left, width, height;
   transition-duration: 200ms;
-  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-timing-function: var(--ease-out);
 }
 
 [data-slot="tabs-indicator"][data-activation-direction="none"] {
@@ -330,9 +333,12 @@
   }
 }
 
-[data-slot="popover-content"] {
+/* Scoped to the ui-sdk popover: Radix PopoverContent always carries
+   data-state, the ui-sdk (Base UI style) popover never does. This keeps the
+   transition off Radix popovers, which animate through their own classes. */
+[data-slot="popover-content"]:not([data-state]) {
   transform-origin: var(--transform-origin);
-  transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out);
 }
 
 [data-slot="popover-content"]:is([data-starting-style], [data-ending-style]) {
@@ -344,14 +350,32 @@
   [data-slot="collapsible-panel"],
   [data-slot="accordion-panel"],
   [data-slot="segmented-control-indicator"],
-  [data-slot="tabs-indicator"],
-  [data-slot="tabs-panel"],
-  [data-slot="popover-content"] {
+  [data-slot="tabs-indicator"] {
     transition: none;
+  }
+
+  [data-slot="tabs-panel"] {
+    transition: opacity 160ms var(--ease-out);
+  }
+
+  [data-slot="popover-content"]:not([data-state]) {
+    transition-property: opacity;
+    transition-duration: 160ms;
+    transition-timing-function: var(--ease-out);
   }
 }
 
 :root {
+ color-scheme: light;
+
+ /* Motion easing tokens, mirrored here so var() references in plain CSS
+    resolve at runtime (the @theme inline copies are inlined into utilities). */
+ --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+ --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+ --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+ --ease-snappy: cubic-bezier(0.4, 0, 0.2, 1);
+ --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+
  /* Scale content relationships independently of control heights and icon sizes. */
  --page-gutter: 1rem;
  --page-top: calc(1rem * var(--user-spacing-scale, 1));
@@ -441,6 +465,8 @@
 }
 
 .dark {
+ color-scheme: dark;
+
  --zx-accent: oklch(0.6956 0.1522 38.5);
   --surface: oklch(0.4276 0 0);
   --brand-primary: oklch(0.62 0.14 266.28);
@@ -533,8 +559,34 @@
  outline-offset: 2px;
  }
 
+ button,
+ a,
+ [role="button"],
+ [role="tab"],
+ summary {
+ touch-action: manipulation;
+ }
+
+ button,
+ [role="button"],
+ [role="tab"] {
+ user-select: none;
+ -webkit-user-select: none;
+ -webkit-touch-callout: none;
+ }
+
  html {
  @apply antialiased;
+ -webkit-tap-highlight-color: transparent;
+ -webkit-text-size-adjust: 100%;
+ text-size-adjust: 100%;
+ scrollbar-gutter: stable;
+ }
+
+ /* App surfaces with their own pull gesture own overscroll; documents keep
+    the native bounce and pull-to-refresh. */
+ html:has([data-pull-to-refresh]) {
+ overscroll-behavior-y: none;
  }
 
  body {
@@ -573,6 +625,19 @@
   body[data-scroll-locked] .sidebar-scroll,
   body[data-scroll-locked] .sidebar-scroll-hidden {
     pointer-events: auto !important;
+  }
+}
+
+/* Coarse pointers: 16px inputs stop iOS Safari from zooming on focus.
+   Unlayered and important so it beats the 14px control text size; fine
+   pointers keep the desktop control size. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+  textarea,
+  select,
+  [contenteditable="true"],
+  .cm-content {
+    font-size: 16px !important;
   }
 }
 
@@ -618,10 +683,13 @@
     inset: auto;
     @apply end-3 top-3 size-8 rounded-md border-transparent bg-transparent text-muted-foreground;
     transform: none;
-  }
 
-  > [data-close-button]:hover {
-    @apply border-transparent bg-muted text-foreground;
+    /* Invisible expansion to a 44px touch target around the 32px visual. */
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -6px;
+    }
   }
 
   > [data-button] {
@@ -647,12 +715,18 @@
   }
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .zyx-toaster[data-sonner-toaster] [data-sonner-toast][data-styled="true"] > [data-close-button]:hover {
+    @apply border-transparent bg-muted text-foreground;
+  }
+}
+
 /* Compact, top-right mobile Sonner toasts directly below MobileTopNavbar (<768px). */
 @media (max-width: 767.98px) {
   .zyx-toaster[data-sonner-toaster] {
     left: auto !important;
     right: 12px !important;
-    top: calc(var(--mobile-navbar-height, 0px) + 8px) !important;
+    top: max(calc(var(--mobile-navbar-height, 0px) + 8px), calc(env(safe-area-inset-top, 0px) + 8px)) !important;
     bottom: auto !important;
     transform: none !important;
     width: auto !important;
@@ -741,7 +815,14 @@
  }
 
  .interactive {
- @apply transition-all duration-200 ease-in-out;
+ transition-property: transform, translate, scale, rotate, background-color, border-color, color, opacity, box-shadow;
+ transition-duration: 160ms;
+ transition-timing-function: var(--ease-out);
+ }
+
+ /* Gesture-driven sheets and drawers track the finger 1:1 while swiping. */
+ [data-swiping="true"] {
+ transition: none !important;
  }
 
  /* Blueprint / engineering grid (use sparingly ; pair with other bg variants) */
@@ -930,7 +1011,7 @@
  @keyframes landing-pop-in {
  from {
  opacity: 0;
- transform: scale(0.6);
+ transform: scale(0.95);
  }
  to {
  opacity: 1;
@@ -939,7 +1020,7 @@
  }
 
  [data-visible="true"] .landing-pop {
- animation: landing-pop-in 0.45s var(--ease-bounce) both;
+ animation: landing-pop-in 350ms var(--ease-out) both;
  }
 
  /* Mastery / streak bar fill (transform-only, compositor friendly) */
@@ -992,7 +1073,7 @@
  .landing-flip-inner {
  position: relative;
  transform-style: preserve-3d;
- transition: transform 0.55s var(--ease-snappy);
+ transition: transform 400ms var(--ease-in-out);
  }
 
  .landing-flip[data-flipped="true"] .landing-flip-inner {
@@ -1065,20 +1146,24 @@
   transition: none !important;
   }
 
-  /* Global reduced motion adjustments */
+  /* Reduced motion removes movement, not comprehension: transform and
+     position transitions snap, keyframe and scroll-driven animation ends
+     immediately, while opacity and color transitions stay gentle. Loading
+     spinners keep spinning so busy state remains visible. */
   *,
   ::before,
   ::after {
     animation-delay: 0s !important;
     transition-delay: 0s !important;
+    scroll-behavior: auto !important;
   }
 
-  /* Disable transitions and animations globally except for loading spinners/icons */
   *:not(.animate-spin):not(.lucide-spin):not([class*="spinner"]) {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+    transition-property: opacity, background-color, border-color, color, fill, stroke !important;
+    transition-duration: 160ms !important;
+    transition-timing-function: var(--ease-out) !important;
   }
 
   /* Make sure skeleton loaders remain visible without pulsing */
@@ -1087,7 +1172,7 @@
     opacity: 0.65 !important;
   }
 
-  /* Force immediate transitions for common transition classes */
+  /* Common transition utilities keep only their color and opacity roles. */
   .transition,
   .transition-all,
   .transition-colors,
@@ -1095,7 +1180,9 @@
   .transition-shadow,
   .transition-transform,
   .interactive {
-    transition: none !important;
+    transition-property: opacity, background-color, border-color, color !important;
+    transition-duration: 160ms !important;
+    transition-timing-function: var(--ease-out) !important;
   }
 }
 
@@ -1120,8 +1207,10 @@
   border-radius: 9999px;
 }
 
+@media (hover: hover) and (pointer: fine) {
 *::-webkit-scrollbar-thumb:hover {
   background: color-mix(in oklch, var(--muted-foreground) 45%, transparent);
+}
 }
 
 *::-webkit-scrollbar-corner {
@@ -1154,8 +1243,10 @@
   border-radius: 9999px;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .ds-scrollbar::-webkit-scrollbar-thumb:hover {
   background: color-mix(in oklch, var(--muted-foreground) 45%, transparent);
+}
 }
 
 /* Sidebar nav: styled scrollbar (expanded), invisible (collapsed) */
@@ -1173,8 +1264,10 @@
   border-radius: 99px;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .sidebar-scroll::-webkit-scrollbar-thumb:hover {
   background: color-mix(in oklch, var(--muted-foreground) 50%, transparent);
+}
 }
 
 .sidebar-scroll {
@@ -1248,12 +1341,14 @@
   background-color: color-mix(in oklch, var(--muted) 30%, transparent);
 }
 
+@media (hover: hover) and (pointer: fine) {
 :where(
   table:not(.zebra-no-rows) > tbody > tr:nth-child(even):hover,
   .admin-table.divide-y:not(.zebra-no-rows) > :nth-child(even):hover,
   .zebra-rows:not(.zebra-no-rows) > :nth-child(even):hover
 ) {
   background-color: color-mix(in oklch, var(--muted) 42%, transparent);
+}
 }
 }
 
@@ -1517,6 +1612,31 @@ body:has([data-quiz-pending], [data-tryout-pending]) :is([data-desktop-sidebar],
   padding-top: 0;
 }
 
+/* Mobile tab scroll strip hides its scrollbar and fades overflowing edges. */
+[data-slot="tabs-scroll-strip"] {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+[data-slot="tabs-scroll-strip"]::-webkit-scrollbar {
+  display: none;
+}
+
+[data-slot="tabs-scroll-strip"][data-fade-left="true"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, black 2rem);
+  mask-image: linear-gradient(to right, transparent, black 2rem);
+}
+
+[data-slot="tabs-scroll-strip"][data-fade-right="true"] {
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent);
+  mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent);
+}
+
+[data-slot="tabs-scroll-strip"][data-fade-left="true"][data-fade-right="true"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, black 2rem, black calc(100% - 2rem), transparent);
+  mask-image: linear-gradient(to right, transparent, black 2rem, black calc(100% - 2rem), transparent);
+}
+
 /* When a primary mobile tab nav is present, secondary page tab bars stay full-width
    and flush when requested, but do not double-stack as sticky bars on mobile. */
 @media (max-width: 767.98px) {
@@ -1525,6 +1645,70 @@ body:has([data-quiz-pending], [data-tryout-pending]) :is([data-desktop-sidebar],
     top: auto;
     z-index: 0;
     isolation: isolate;
+    padding-block: 0.375rem;
+    padding-inline: var(--page-gutter);
+  }
+
+  main:has([data-primary-mobile-tabs]) [data-application-page] [data-sticky-tabs-bar]::before {
+    display: none;
+  }
+
+  main:has([data-primary-mobile-tabs]) [data-application-page] [data-sticky-tabs-bar] [data-slot="tabs-scroll-strip"] {
+    gap: 0.375rem;
+    overflow-y: visible;
+    padding-block: 0.375rem;
+    margin-block: -0.375rem;
+  }
+
+  main:has([data-primary-mobile-tabs]) [data-application-page] [data-sticky-tabs-bar] [data-slot="tabs-scroll-strip"] > * {
+    gap: 0.375rem;
+  }
+
+  main:has([data-primary-mobile-tabs]) [data-application-page] [data-sticky-tabs-bar] [data-slot="tabs-scroll-strip"] :is([data-slot="tabs-trigger"], a) {
+    position: relative;
+    border-radius: var(--radius-md, 0.5rem);
+    min-height: 2rem;
+    padding: 0.25rem 0.75rem;
+    line-height: 1.25;
+    font-size: var(--text-body-sm, 0.875rem);
+    font-weight: 500;
+    gap: 0.375rem;
+    background-color: color-mix(in oklab, var(--muted) 75%, transparent);
+    border: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+    color: var(--muted-foreground);
+  }
+
+  main:has([data-primary-mobile-tabs]) [data-application-page] [data-sticky-tabs-bar] [data-slot="tabs-scroll-strip"] :is([data-slot="tabs-trigger"], a):not([data-state="active"]):not([aria-current]):hover {
+    background-color: var(--muted);
+    color: var(--foreground);
+  }
+
+  main:has([data-primary-mobile-tabs]) [data-application-page] [data-sticky-tabs-bar] [data-slot="tabs-scroll-strip"] :is([data-slot="tabs-trigger"], a):not([data-state="active"]):not([aria-current]):active {
+    background-color: color-mix(in oklab, var(--muted) 90%, var(--foreground) 10%);
+    color: var(--foreground);
+  }
+
+  @media (pointer: coarse) {
+    main:has([data-primary-mobile-tabs]) [data-application-page] [data-sticky-tabs-bar] [data-slot="tabs-scroll-strip"] :is([data-slot="tabs-trigger"], a)::before {
+      content: "";
+      position: absolute;
+      inset-block: -0.375rem;
+      inset-inline: 0;
+    }
+  }
+
+  main:has([data-primary-mobile-tabs]) [data-application-page] [data-sticky-tabs-bar] [data-slot="tabs-scroll-strip"] :is([data-slot="tabs-trigger"][data-state="active"], a[aria-current]) {
+    background-color: var(--foreground);
+    border-color: var(--foreground);
+    color: var(--background);
+  }
+
+  main:has([data-primary-mobile-tabs]) [data-application-page] [data-sticky-tabs-bar] [data-slot="tabs-scroll-strip"] :is([data-slot="tabs-trigger"], a)::after {
+    display: none;
+  }
+
+  main:has([data-primary-mobile-tabs]) [data-application-page] [data-sticky-tabs-bar] [data-slot="tabs-trailing"] {
+    padding-right: 0;
   }
 }
 

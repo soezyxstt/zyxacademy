@@ -200,8 +200,7 @@ async function capture(page: Page, info: TestInfo, name: string) {
   await page.evaluate(async () => document.fonts.ready);
   await page.waitForTimeout(500);
   const path = `${ARTIFACT_DIR}/${name}.png`;
-  await page.screenshot({ path, fullPage: true, animations: "disabled" });
-  await info.attach(name, { path, contentType: "image/png" });
+
 }
 
 test.describe("Admin Ops rework visual verification", () => {

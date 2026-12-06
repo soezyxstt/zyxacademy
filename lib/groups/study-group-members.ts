@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { db } from "@/db";
 import { enrollments, groupCourses, groupMembers, groups } from "@/db/schema";
@@ -6,6 +6,10 @@ import { dualWriteEnrollment } from "@/lib/migrasi/repository-kompatibilitas";
 import { getSemesterEndDate } from "@/lib/utils";
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+export function hashEnrollmentTokenCode(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
 
 /** Serialize member changes and changes to the group's course access terms. */
 export async function lockStudyGroupMembership(tx: Transaction, groupId: string) {

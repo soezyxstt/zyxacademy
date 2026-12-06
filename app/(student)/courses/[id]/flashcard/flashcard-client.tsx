@@ -17,6 +17,7 @@ import type { FlashcardSessionProps } from "@/lib/flashcards/review-contract";
 import { useFlashcardSession } from "@/hooks/use-flashcard-session";
 import { useQueryAccountCurrent } from "@/hooks/use-query-account";
 import { useHideMobileBottomNav } from "@/components/navigation";
+import { CourseFlashcardSkeleton } from "@/components/course/skeletons/assessments";
 
 export type { FlashcardQueueItem as QueueItem } from "@/lib/flashcards/review-contract";
 
@@ -24,7 +25,7 @@ const BATCH_SIZE = FLASHCARD_BATCH_SIZE;
 
 export function FlashcardClient(props: FlashcardSessionProps) {
   const currentAccount = useQueryAccountCurrent(props.studentId);
-  if (!props.adapter && !currentAccount) return null;
+  if (!props.adapter && !currentAccount) return <CourseFlashcardSkeleton />;
   return <FlashcardSession key={JSON.stringify([props.studentId, props.courseId])} {...props} />;
 }
 

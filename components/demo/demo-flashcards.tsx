@@ -9,7 +9,7 @@ import { demoFlashcardQueue } from "@/lib/demo/learning-flashcards";
 import { demoFlashcardResumeKey, parseFlashcardResume, type FlashcardSessionState } from "@/lib/demo/flashcard-resume";
 import { useStudentExperience } from "@/components/student-experience-provider";
 import { useDemoSession } from "./demo-session";
-import { DemoViewSkeleton } from "./demo-loading";
+import { CourseFlashcardSkeleton } from "@/components/course/course-skeletons";
 
 export function DemoFlashcards({ cards, course }: { cards: DemoFlashcard[]; course: {id:string; title:string} }) {
   const { ready, generation, scope, reviewScope } = useDemoSession();
@@ -17,8 +17,8 @@ export function DemoFlashcards({ cards, course }: { cards: DemoFlashcard[]; cour
   const queue = useMemo(() => demoFlashcardQueue(cards), [cards]);
   const identity = JSON.stringify([scope.courseId, scope.revision, reviewScope?.setId ?? null, reviewScope?.offset ?? 0, queue.map(item => item.card.id)]);
   useEffect(() => setMounted(true), []);
-  if (!mounted || !ready) return <DemoViewSkeleton view="flashcards" />;
-  return <StudentFlashcardsView courseTitle={course.title}><Reveal><LocalFlashcards key={`${identity}:${generation}`} courseId={course.id} queue={queue} identity={identity} /></Reveal></StudentFlashcardsView>;
+  const loading = !mounted || !ready;
+  return <StudentFlashcardsView courseTitle={course.title}>{loading ? <CourseFlashcardSkeleton /> : <Reveal><LocalFlashcards key={`${identity}:${generation}`} courseId={course.id} queue={queue} identity={identity} /></Reveal>}</StudentFlashcardsView>;
 }
 
 function LocalFlashcards({ courseId, queue, identity }: { courseId: string; queue: QueueItem[]; identity: string }) {

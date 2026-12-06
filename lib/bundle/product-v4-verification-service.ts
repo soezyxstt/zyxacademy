@@ -8,7 +8,7 @@ type LocalScope = { importId: string; runId: string; expectedChecksum: string };
 
 export async function createProductV4ApplicationService(execute?: ProductV4VerificationPorts["execute"], enqueue?: ProductV4VerificationPorts["enqueue"], localScope?: LocalScope, purpose: ProductV4VerificationPurpose = "logic") {
   if (!["logic", "pdf"].includes(purpose) || (localScope && purpose !== "pdf")) throw new Error("PRODUCT_V4_VERIFICATION_PURPOSE_INVALID");
-  const [{ db }, { imporBundle, buktiPdfBundle }, { eq }, { storage }, { inngest }, staged, runtimeBinding, { resolveAuthSecret }] = await Promise.all([
+  const [{ db }, { imporBundle, buktiPdfBundle }, { eq }, { storage }, { queueClient }, staged, runtimeBinding, { resolveAuthSecret }] = await Promise.all([
     import("@/db"), import("@/db/schema"), import("drizzle-orm"), import("@/lib/storage"), import("@/jobs/client"),
     import("./product-staging"), import("@/lib/compute/product-v4-runtime-binding"), import("@/lib/auth-secret"),
   ]);
@@ -40,7 +40,7 @@ export async function createProductV4ApplicationService(execute?: ProductV4Verif
     enqueue: enqueue ?? (async data => {
       if ((data.purpose ?? "logic") !== purpose) throw new Error("PRODUCT_V4_VERIFICATION_PURPOSE_INVALID");
       if (purpose === "pdf" && process.env.AUTHORING_VERIFICATION_BROWSER_PROVIDER === "local_playwright") return;
-      await inngest.send({ id: `product-verification-${data.planHash}-${data.attemptId}`, name: "product.verification.requested", data: { ...data, purpose } });
+      await queueClient.send({ id: `product-verification-${data.planHash}-${data.attemptId}`, name: "product.verification.requested", data: { ...data, purpose } });
     }),
     async attach(snapshot, planHash, attemptId, expectedAttemptId) {
       if (snapshot.binding.runId !== snapshot.stagingRunId) return false;
