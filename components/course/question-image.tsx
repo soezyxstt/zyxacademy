@@ -12,6 +12,8 @@ type QuestionImageProps = {
   alt?: string;
   className?: string;
   showCaption?: boolean;
+  width?: number;
+  height?: number;
 };
 
 /**
@@ -19,7 +21,7 @@ type QuestionImageProps = {
  * Supports both R2/proxy URLs and base64 data URIs.
  * Includes defensive fallback on load failure and click-to-zoom dialog.
  */
-export function QuestionImage({ src, alt, className, showCaption = true }: QuestionImageProps) {
+export function QuestionImage({ src, alt, className, showCaption = true, width, height }: QuestionImageProps) {
   const t = useTranslations("ui.questionImage");
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [isZoomOpen, setIsZoomOpen] = useState(false);
@@ -28,6 +30,7 @@ export function QuestionImage({ src, alt, className, showCaption = true }: Quest
   // Clean data URIs that might contain accidental whitespace/newlines
   const cleanSrc = src.startsWith("data:image/") ? src.replace(/\s+/g, "") : src;
   const imageFailed = failedSrc === cleanSrc;
+  const hasDimensions = typeof width === "number" && typeof height === "number" && width > 0 && height > 0;
 
   return (
     <>
@@ -44,17 +47,22 @@ export function QuestionImage({ src, alt, className, showCaption = true }: Quest
         </div>
       ) : (
         <figure className={cn("my-3 block text-center not-prose", className)}>
-          <div className="group relative inline-block max-w-full">
+          <div className="group relative mx-auto w-full max-w-full">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={cleanSrc}
               alt={alt || t("diagram")}
+              width={hasDimensions ? width : undefined}
+              height={hasDimensions ? height : undefined}
               ref={(image) => { if (image?.complete && image.naturalWidth === 0) setFailedSrc(cleanSrc); }}
               loading="lazy"
               decoding="async"
               onError={() => setFailedSrc(cleanSrc)}
               onClick={() => setIsZoomOpen(true)}
-              className="mx-auto block aspect-[4/3] max-h-[420px] w-auto max-w-full cursor-zoom-in rounded-xl border border-border bg-card object-contain shadow-2xs transition-all hover:border-brand-primary/40"
+              className={cn(
+                "mx-auto block max-h-[420px] max-w-full cursor-zoom-in rounded-xl border border-border bg-card object-contain shadow-2xs transition-all hover:border-brand-primary/40",
+                hasDimensions ? "h-auto" : "aspect-[4/3] w-full",
+              )}
             />
             <button
               ref={zoomTriggerRef}

@@ -119,7 +119,9 @@ test.describe("quiz first paint", () => {
       await route.fulfill({ status: response.status(), contentType: "text/html", body: html });
     });
     expect((await page.goto(quizFixture, { waitUntil: "domcontentloaded" }))?.status()).toBe(200);
-    await expect(page.locator("[data-quiz-pending]")).toBeVisible();
+    // The streamed Suspense segment is hidden until hydration swaps it in;
+    // without JavaScript the visible first paint is the fallback copy.
+    await expect(page.locator("[data-quiz-pending]:visible")).toBeVisible();
     await expect(page.locator("[data-quiz-layout]")).toHaveCount(0);
     for (const selector of ["[data-mobile-bottom-nav]", "[data-mobile-navbar]", "[data-desktop-sidebar]"]) await expect(page.locator(selector)).toBeHidden();
 

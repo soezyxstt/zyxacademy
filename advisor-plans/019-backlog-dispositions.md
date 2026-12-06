@@ -56,5 +56,11 @@ This file records, per backlog item in `advisor-plans/README.md`, the dispositio
 
 - `drizzle-postgres/meta/0059_snapshot.json` is historically absent while `drizzle-postgres/0059_direct_entity_authoring.sql` exists and `_journal.json` references it. This is a historical gap in its own right, not only a side effect. Current code pins 0059 bytes explicitly in `scripts/production/cloud-run-migration-core.ts` and re-emits those `solution_collections` alters inside generated 0060, which was empirically verified harmless once. Regenerating a correct 0059 snapshot remains a future cleanup; `bun run db:generate` history since 0060/0061 depends on current snapshot 0061. Reviewer additionally verified `drizzle-kit check` reports everything fine and `drizzle-kit generate` reports no schema changes at head; migration FILES hashes match Git blobs. Regenerating a correct 0059 snapshot remains a future cleanup, not a current chain failure.
 
+## PR #652 review fixes (2026-12-06)
+
+- QuestionImage CLS: intrinsic width/height from source-figure assets now forwarded and rendered as img attributes; the explicit `w-auto` class was removed on the dimensioned path because it overrides the attribute hint that reserves space before load in Chrome. Verified with an isolated dev probe (gated image response, fonts settled): pre-load box 348x233 at 380px, post-load 348x234 at the same position, zero layout shifts after release. Unknown-dimension images keep the 4/3 reserved box on a definite-width wrapper.
+- Route transition overlay: direct-import preload of the overlay chunk plus a visual-only loading fallback; cross-group positive capture remains unverified because every cross-group surface is auth-gated and the local fixture harness for that spec currently fails to bundle (pre-existing, unrelated files).
+- Student-polish quiz first-paint: locator scoped to the visible streamed fallback copy; the hidden streamed segment is React Suspense mechanics under no-JS. Settings combobox and admin-loading-flows usage failures are pre-existing at the staging merge-base (implicated files identical, session-gated query); not regressions from this branch.
+
 ## Done criteria for this file
 Every backlog code in advisor-plans/README.md maps to exactly one disposition above or a numbered plan 001-027. Update this file if a disposition changes during remediation.
