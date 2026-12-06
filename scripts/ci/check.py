@@ -2,6 +2,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
+import os
 from pathlib import Path
 import subprocess
 
@@ -21,6 +22,20 @@ plan = json.loads(Path(args.plan).read_text())
 def run(*cmd):
     print('+', ' '.join(cmd), flush=True)
     subprocess.run(cmd, check=True)
+
+
+def default_workers():
+    override = os.environ.get('CI_CHECK_WORKERS', '').strip()
+    if override:
+        try:
+            return max(1, min(16, int(override)))
+        except ValueError:
+            pass  # invalid values fall back to the affinity-based default
+    try:
+        cores = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        cores = os.cpu_count() or 4
+    return max(1, min(8, cores))
 
 
 def run_parallel(commands, max_workers=4):
@@ -89,7 +104,37 @@ if args.mode in ('all', 'static'):
     if plan['structured_typecheck'] and not plan['typecheck']:
         static_commands.append(('bun', 'run', 'typecheck:structured-articles'))
     if plan['i18n']:
-        static_commands.append(('bun', 'run', 'i18n:check'))
+        changed = plan.get('changed') or []
+        catalog_inputs = any(
+            path.startswith(('messages/', 'i18n/', 'lib/i18n/', 'scripts/check-i18n-'))
+            or path in ('plans/bilingual-copy-baseline.json',
+                        'apps/desktop/dist/index.html', 'apps/mobile/www/index.html')
+            for path in changed
+        )
+        scoped = [path for path in changed
+                  if Path(path).is_file()
+                  and Path(path).suffix in ('.ts', '.tsx', '.js', '.jsx', '.mjs', '.mts', '.cts', '.cjs')]
+        code_suffixes = ('.ts', '.tsx', '.js', '.jsx', '.mjs', '.mts', '.cts', '.cjs')
+        # Scoped mode is safe only when every i18n-triggering changed path is
+        # covered: catalogs and scanner inputs force full, shell HTML files
+        # force full, a deleted code file is a trigger that cannot be scoped.
+        # Untriggered non-code paths (e.g. docs/) are not scanned at all.
+        triggering = [path for path in changed
+                      if path.startswith(('messages/', 'i18n/', 'lib/i18n/', 'scripts/check-i18n-'))
+                      or path in ('plans/bilingual-copy-baseline.json',
+                                  'apps/desktop/dist/index.html', 'apps/mobile/www/index.html')
+                      or Path(path).suffix in code_suffixes]
+        triggering_covered = not triggering or all(path in scoped for path in triggering)
+        if changed and not catalog_inputs and scoped and triggering_covered:
+            # Catalogs are unchanged, so only changed sources can add new
+            # failures. The script still validates catalogs in full, scans
+            # changed sources under app/components/lib for translation
+            # calls, and scans changed sources under the copy roots
+            # (app, apps, components, features, hooks, jobs, lib,
+            # packages, workers) for literal copy.
+            static_commands.append(('bun', 'scripts/check-i18n-catalogs.ts', *scoped))
+        else:
+            static_commands.append(('bun', 'run', 'i18n:check'))
 
     for config in plan['worker_projects']:
         static_commands.append(('bun', 'check', '-p', config))
@@ -98,7 +143,7 @@ if args.mode in ('all', 'static'):
         for source in sorted(Path('workers/python-runtime').glob('*.mjs')):
             static_commands.append(('node', '--check', str(source)))
 
-    run_parallel(static_commands, max_workers=4)
+    run_parallel(static_commands, max_workers=default_workers())
 
 ISOLATED_TEST_MARKERS = (
     'mock.module',
@@ -150,4 +195,4 @@ if args.mode in ('all', 'tests'):
         commands = [('bun', 'test', '--timeout', '60000', test) for test in isolated]
         for start in range(0, len(batchable), TEST_BATCH_SIZE):
             commands.append(('bun', 'test', '--timeout', '60000', *batchable[start:start + TEST_BATCH_SIZE]))
-        run_parallel(commands, max_workers=4)
+        run_parallel(commands, max_workers=default_workers())

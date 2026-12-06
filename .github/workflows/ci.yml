@@ -53,6 +53,8 @@ jobs:
           CI_BASE_SHA: ${{ github.event_name == 'push' && steps.release-base.outputs.base || github.event.pull_request.base.sha }}
           CI_HEAD_SHA: ${{ github.sha }}
         run: python3 scripts/ci/plan.py
+      - name: Check documentation index coverage
+        run: python3 scripts/ci/check-docs-index.py
       - name: Test planner and deployment contracts
         if: steps.plan.outputs.ci == 'true'
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v

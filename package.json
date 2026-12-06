@@ -86,6 +86,10 @@
     "staging:classify-role-literals": "bun scripts/staging/classify-role-literals.ts",
     "typegen": "next typegen",
     "ci:plan": "python3 scripts/ci/plan.py",
+    "check:affected": "python3 scripts/ci/local-check.py",
+    "check:affected:static": "python3 scripts/ci/local-check.py --mode static",
+    "check:affected:tests": "python3 scripts/ci/local-check.py --mode tests",
+    "docs:check": "python3 scripts/ci/check-docs-index.py",
     "build:native-offline": "node scripts/build-native-offline.mjs"
   },
   "dependencies": {
