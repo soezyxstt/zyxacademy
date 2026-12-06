@@ -35,7 +35,14 @@ export default async function StudentGroupsPage() {
   return (
     <ApplicationPage>
       <PageHeader icon={Users} title={<TranslatedText namespace="student" messageKey="navigation.groups" />} />
-      <Suspense fallback={<StudentGroupsSkeleton />}>
+      <Suspense
+        fallback={(
+          <>
+            <TranslatedText namespace="ui" messageKey="status.loading" className="sr-only" />
+            <StudentGroupsSkeleton />
+          </>
+        )}
+      >
         <StudentGroupsContent />
       </Suspense>
     </ApplicationPage>

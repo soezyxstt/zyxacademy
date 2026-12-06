@@ -17,7 +17,7 @@ function StatStripSkeleton({ count }: { count: number }) {
 export default function Loading() {
   return (
     <AdminLoadingStatus className="space-y-8 md:space-y-10">
-      <div className="flex justify-end" aria-hidden="true">
+      <div className="mb-2 flex justify-end" aria-hidden="true">
         <Skeleton className="h-9 w-36 max-w-full shrink-0" />
       </div>
       <StatStripSkeleton count={4} />
@@ -66,6 +66,7 @@ export default function Loading() {
           ))}
         </div>
       </div>
+      <Skeleton className="h-4 w-80 max-w-full" aria-hidden="true" />
     </AdminLoadingStatus>
   );
 }

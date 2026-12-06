@@ -150,7 +150,7 @@ export function CourseMaterialListSkeleton() {
  * Sticky reader header, centered reading column and right TOC sidebar.
  */
 export function MaterialReaderContentSkeleton({
-  courseTitle: _courseTitle,
+  courseTitle,
   showHeader = true,
 }: {
   courseId?: string;
@@ -167,7 +167,14 @@ export function MaterialReaderContentSkeleton({
         <header className="sticky top-0 z-30 border-b border-border/80 bg-background/95 backdrop-blur-sm">
           <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-3 py-2 sm:px-6">
             <div className="flex min-w-0 items-center gap-2.5">
-              <Skeleton className="h-4 w-48 max-w-full sm:w-64" />
+              <div className="min-w-0 space-y-1">
+                {courseTitle ? (
+                  <p className="truncate text-body-2xs font-medium text-muted-foreground uppercase tracking-wider">{courseTitle}</p>
+                ) : (
+                  <Skeleton className="h-3 w-28" />
+                )}
+                <Skeleton className="h-4 w-48 max-w-full sm:w-64" />
+              </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
@@ -296,7 +303,7 @@ export function CourseProgressContentSkeleton() {
   return (
     <div data-testid="course-progress-content-skeleton" className="space-y-(--major-gap) md:space-y-10">
       <StudyStatisticsSkeleton />
-      <div className="grid min-w-0 gap-y-(--major-gap) lg:grid-cols-12 lg:gap-x-(--reading-section-gap)" aria-hidden="true">
+      <div className="grid min-w-0 gap-y-(--major-gap) lg:grid-cols-12 lg:gap-x-(--reading-section-gap)">
         <div className="min-w-0 lg:col-span-7">
           <RecentActivitySkeleton />
         </div>
@@ -304,7 +311,7 @@ export function CourseProgressContentSkeleton() {
           <h2 className="mb-1 font-heading text-body-base font-bold text-foreground">
             <TranslatedText namespace="learning" messageKey="progress.moreAnalysis" />
           </h2>
-          <div className="divide-y divide-border/30">
+          <div className="divide-y divide-border/30" aria-hidden="true">
             {[1, 2].map((row) => (
               <div key={row} className="flex min-h-11 items-center gap-3 py-(--row-padding)">
                 <Skeleton className="size-4" />

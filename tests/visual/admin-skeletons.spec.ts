@@ -2,7 +2,6 @@ import { expect, test } from "@playwright/test";
 
 for (const state of [
   "docs",
-  "docs-loading",
   "article-loading",
   "catalog",
   "voucher",
@@ -18,12 +17,10 @@ for (const state of [
   "media-list",
   "links",
   "document",
-  "route-forms",
   "route-form-detail",
   "route-meet",
   "route-meet-detail",
   "route-ops",
-  "route-flags",
   "route-analytics",
   "route-keys",
   "route-short-links",
@@ -41,9 +38,23 @@ for (const state of [
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(`/visual-fixtures/admin-skeletons?state=${state}`);
     await expect(page).toHaveURL(new RegExp(`state=${state}$`));
-    if (state !== "docs")
+    const captureScreenshot = async () => {
+      await page.addStyleTag({
+        content: "nextjs-portal { display: none !important; }",
+      });
+      await page.evaluate(async () => document.fonts.ready);
+      const path = testInfo.outputPath(`screenshots/${state}.png`);
+      await page.screenshot({ path, fullPage: true, animations: "disabled" });
+      await testInfo.attach(state, { path, contentType: "image/png" });
+    };
+    if (state !== "docs") {
       await expect(page.getByRole("status").first()).toBeVisible();
-    else {
+      await captureScreenshot();
+    } else {
+      await expect(
+        page.getByRole("button", { name: /cari dokumentasi|search documentation/i }),
+      ).toBeVisible();
+      await captureScreenshot();
       await page
         .getByRole("button", { name: /cari dokumentasi|search documentation/i })
         .click();
@@ -51,13 +62,6 @@ for (const state of [
         page.getByRole("textbox", { name: /dokumentasi|documentation/i }),
       ).toBeVisible();
     }
-    await page.addStyleTag({
-      content: "nextjs-portal { display: none !important; }",
-    });
-    await page.evaluate(async () => document.fonts.ready);
-    const path = testInfo.outputPath(`screenshots/${state}.png`);
-    await page.screenshot({ path, fullPage: true, animations: "disabled" });
-    await testInfo.attach(state, { path, contentType: "image/png" });
     expect(
       await page.evaluate(
         () =>

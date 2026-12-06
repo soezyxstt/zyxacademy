@@ -39,6 +39,7 @@ test("course page denies a role revoked after its session actor check without id
   "@/components/application-page": ui,
   "@/components/page-header": ui,
   "@/components/admin/state-panels": { AdminEmptyState: emptyState },
+  "@/components/i18n/translated-text": ui,
   "@/components/ui/button": ui,
   "lucide-react": ui,
   "@/lib/auth-session": { getAuthSession: async () => ({ user: { id: "legacy-admin", name: "Admin" } }) },
@@ -57,7 +58,9 @@ test("course page denies a role revoked after its session actor check without id
  const source = readFileSync("components/discussions/discussion-page.tsx", "utf8");
  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
  runInNewContext(code, { exports, require: (name: string) => { if (!(name in deps)) throw new Error(name); return deps[name]; } });
- const page = await exports.DiscussionPage({ courseId: "course", surface: "admin" });
- expect(page.props.children[1].type).toBe(emptyState);
+ const page = exports.DiscussionPage({ courseId: "course", surface: "admin" });
+ const contentElement = page.props.children[1].props.children;
+ const content = await contentElement.type(contentElement.props);
+ expect(content.type).toBe(emptyState);
  expect(writes).toBe(0);
 });

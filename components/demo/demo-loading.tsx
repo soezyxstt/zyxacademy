@@ -69,9 +69,9 @@ export function DemoTodayPlanSkeleton({ firstName }: { firstName?: string } = {}
   const student = useTranslations("student");
   return (
     <div className="mb-4 sm:mb-6" data-testid="demo-today-plan-skeleton" aria-busy="true">
-      <PageHeader title={firstName ? <>{student("dashboard.helloPrefix")}, <span className="text-primary">{firstName}</span></> : <Skeleton className="h-7 w-40 max-w-full" />} />
+      <PageHeader title={<>{student("dashboard.helloPrefix")}, <span className="text-primary">{firstName}</span></>} />
       <section>
-        <DashboardSectionHeading icon={CalendarCheck} title={student("dashboard.studyPlan")} meta={<Skeleton className="h-4 w-16" />} />
+        <DashboardSectionHeading icon={CalendarCheck} title={student("dashboard.studyPlan")} actions={<Skeleton className="h-4 w-16" />} />
         <TodayPlanRows />
       </section>
     </div>

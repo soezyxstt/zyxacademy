@@ -4,13 +4,11 @@ import { DocsIndexView } from "@/components/docs/docs-index-view";
 import { DocsShell } from "@/components/docs/docs-shell";
 import { AdminLoadingStatus } from "@/components/admin/loading-status";
 import { Skeleton } from "@/components/ui/skeleton";
-import { FormsBuilderSkeleton } from "@/app/(admin)/admin/forms/loading-skeleton";
 import DocLoading from "@/app/(admin)/admin/docs/[slug]/loading";
 import {
   AiAnalyticsSkeleton,
   DocumentTextSkeleton,
   FormDetailSkeleton,
-  FlagsSkeleton,
   FormListSkeleton,
   KeysSkeleton,
   LeaderboardRowsSkeleton,
@@ -24,30 +22,31 @@ import {
   QuestionPickerSkeleton,
   QuizPreviewSkeleton,
   ReviewDetailSkeleton,
-  ShortLinksSkeleton,
   VoucherListSkeleton,
   ZyraOpsSkeleton,
   ZyraUsageSkeleton,
 } from "@/components/admin/content-loading-skeletons";
 
-function DocsIndexLoading() {
+// Mirrors the inline row skeleton in the short-links page. The create form stays mounted while rows load.
+function ShortLinksLoading() {
   return (
-    <AdminLoadingStatus className="max-w-3xl space-y-(--section-gap)">
-      <Skeleton className="h-9 w-full" />
-      {[0, 1, 2].map((section) => (
-        <div key={section} className="space-y-2.5">
-          <Skeleton className="h-5 w-44" />
-          <div className="divide-y divide-border border-t border-border/55">
-            {[0, 1, 2].map((row) => (
-              <div key={row} className="space-y-2 py-(--row-padding)">
-                <Skeleton className="h-4 w-56 max-w-full" />
-                <Skeleton className="h-3.5 w-3/4" />
-              </div>
-            ))}
+    <div className="border-y border-border">
+      <AdminLoadingStatus className="divide-y divide-border">
+        {[0, 1, 2, 3].map((row) => (
+          <div key={row} className="flex items-center justify-between gap-3 p-3 sm:p-3.5" aria-hidden="true">
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <Skeleton className="h-4 w-40 max-w-full" />
+              <Skeleton className="h-3 w-3/4" />
+              <Skeleton className="h-3 w-24" />
+            </div>
+            <div className="flex gap-1">
+              <Skeleton className="size-8" />
+              <Skeleton className="size-8" />
+            </div>
           </div>
-        </div>
-      ))}
-    </AdminLoadingStatus>
+        ))}
+      </AdminLoadingStatus>
+    </div>
   );
 }
 
@@ -59,7 +58,6 @@ export default async function AdminSkeletonFixture({
   if (process.env.NODE_ENV !== "development") notFound();
   const { state } = await searchParams;
   const states: Record<string, ReactNode> = {
-    "route-forms": <FormsBuilderSkeleton />,
     "route-form-detail": <FormDetailSkeleton />,
     "route-meet": <MeetPageSkeleton />,
     "route-meet-detail": <MeetDetailSkeleton />,
@@ -70,17 +68,11 @@ export default async function AdminSkeletonFixture({
       </div>
     ),
     "route-analytics": <AiAnalyticsSkeleton />,
-    "route-flags": <FlagsSkeleton />,
     "route-keys": <KeysSkeleton />,
-    "route-short-links": <ShortLinksSkeleton />,
+    "route-short-links": <ShortLinksLoading />,
     docs: (
       <DocsShell surface="admin" basePath="/visual-fixtures/docs-showcase/admin">
         <DocsIndexView surface="admin" basePath="/visual-fixtures/docs-showcase/admin" />
-      </DocsShell>
-    ),
-    "docs-loading": (
-      <DocsShell surface="admin" basePath="/visual-fixtures/docs-showcase/admin">
-        <DocsIndexLoading />
       </DocsShell>
     ),
     "article-loading": (

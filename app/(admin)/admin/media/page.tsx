@@ -1,14 +1,14 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 
-import { CloudUpload, Images } from "lucide-react";
+import { Images } from "lucide-react";
 
 import { pageTitle } from "@/lib/site";
 import { assertAdmin } from "@/lib/auth/admin-guards-server";
 import { AdminPageHeader } from "@/components/admin/page-header";
 import { MediaItemsSkeleton } from "@/components/admin/content-loading-skeletons";
 import { MediaManager } from "@/components/admin/media-manager";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Skeleton } from "@/components/ui/skeleton";
 import { getTranslations } from "@/lib/i18n/server";
 import { TranslatedText } from "@/components/i18n/translated-text";
 
@@ -31,18 +31,10 @@ async function MediaContent() {
 export function MediaFallback() {
   return (
     <div className="space-y-(--section-gap)">
-      <Tabs defaultValue="media">
-        <TabsList>
-          <TabsTrigger value="media">
-            <Images className="size-4" aria-hidden />
-            <TranslatedText namespace="adminMedia" messageKey="media.tab" />
-          </TabsTrigger>
-          <TabsTrigger value="storage">
-            <CloudUpload className="size-4" aria-hidden />
-            <TranslatedText namespace="adminMedia" messageKey="storage.title" />
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
+      <div aria-hidden="true" className="-mx-(--page-gutter) flex h-10 w-[calc(100%+2*var(--page-gutter))] items-center gap-0.5 border-b border-border/80 px-0 md:px-(--page-gutter)">
+        <Skeleton className="h-4 w-24 shrink-0" />
+        <Skeleton className="h-4 w-28 shrink-0" />
+      </div>
       <MediaItemsSkeleton />
     </div>
   );

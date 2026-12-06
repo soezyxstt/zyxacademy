@@ -33,16 +33,26 @@ async function DiscountsContent() {
 export function DiscountsFallback() {
   return (
     <AdminLoadingStatus className="space-y-4">
-      <Skeleton className="h-5 w-40 max-w-full" />
-      <div className="grid gap-4 sm:grid-cols-2">
-        {[0, 1, 2, 3].map((field) => (
-          <div key={field} className="space-y-2">
-            <Skeleton className="h-4 w-24" />
-            <Skeleton className="h-9 w-full" />
+      <Skeleton className="h-4 w-80 max-w-full" />
+      <div className="divide-y divide-border/60 border-y border-border/60">
+        {[0, 1].map((row) => (
+          <div
+            key={row}
+            className="grid min-w-0 grid-cols-2 items-end gap-(--compact-gap) py-(--row-padding) lg:grid-cols-[1fr_100px_1fr_1fr]"
+          >
+            <Skeleton className="h-5 w-24 max-w-full self-center" />
+            {[0, 1, 2].map((field) => (
+              <div key={field} className="min-w-0 space-y-1.5">
+                <Skeleton className="h-3.5 w-20 max-w-full" />
+                <Skeleton className="h-10 w-full" />
+              </div>
+            ))}
           </div>
         ))}
       </div>
-      <Skeleton className="h-9 w-32 max-w-full" />
+      <div className="flex flex-wrap items-center gap-3">
+        <Skeleton className="h-9 w-28 max-w-full shrink-0" />
+      </div>
     </AdminLoadingStatus>
   );
 }

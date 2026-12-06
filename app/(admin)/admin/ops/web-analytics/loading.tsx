@@ -4,7 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 export default function Loading() {
   return (
     <AdminLoadingStatus className="space-y-5">
-      <div className="flex justify-end gap-2" aria-hidden="true">
+      <div className="mb-2 flex justify-end gap-2" aria-hidden="true">
         <Skeleton className="h-9 w-28 max-w-full shrink-0" />
         <Skeleton className="size-9 shrink-0" />
       </div>

@@ -26,11 +26,11 @@ function formatRelativeTime(isoString: string, locale: "id" | "en", t: ReturnTyp
 export function RecentActivitySkeleton() {
   const t = useTranslations("studentCourse");
   return (
-    <div className="min-w-0">
+    <div className="min-w-0" aria-busy="true">
       <h2 className="mb-1 font-heading text-body-base font-bold text-foreground">
         {t("course.recentActivity.title")}
       </h2>
-      <div className="divide-y divide-border/30">
+      <div className="divide-y divide-border/30" aria-hidden="true">
         {[1, 2, 3].map((i) => (
           <div key={i} className="flex items-start justify-between gap-(--compact-gap) py-(--row-padding)">
             <div className="flex min-w-0 flex-1 items-start gap-(--compact-gap)">

@@ -1,8 +1,18 @@
 import { Skeleton } from "@/components/ui/skeleton";
+import { tabListStickyBarClassName, tabTriggerClassName, tabTriggerActiveClassName } from "@/components/ui/tab-styles";
+import { cn } from "@/lib/utils";
 
 export function StudentGroupsSkeleton() {
   return (
     <div className="space-y-(--section-gap)" aria-hidden="true">
+      <div data-sticky-tabs-bar="flush" className={tabListStickyBarClassName}>
+        <div className={cn(tabTriggerClassName, tabTriggerActiveClassName, "pointer-events-none")}>
+          <Skeleton className="h-3.5 w-24" />
+        </div>
+        <div className={cn(tabTriggerClassName, "pointer-events-none")}>
+          <Skeleton className="h-3.5 w-20 opacity-60" />
+        </div>
+      </div>
       <section className="border-t border-border/25 py-(--row-padding)">
         <div className="flex flex-wrap items-start justify-between gap-(--compact-gap) border-b border-border/25 pb-(--related-gap)">
           <div className="min-w-0">
@@ -54,19 +64,6 @@ export function StudentGroupsSkeleton() {
               ))}
             </div>
           </div>
-        </div>
-      </section>
-
-      <section className="border-t border-border/25 py-(--row-padding)" aria-hidden="true">
-        <div className="flex flex-wrap items-start justify-between gap-(--compact-gap) border-b border-border/25 pb-(--related-gap)">
-          <div className="min-w-0">
-            <Skeleton className="h-8 w-40 max-w-full" />
-            <div className="mt-1.5 flex flex-wrap items-center gap-2">
-              <Skeleton className="h-5 w-20 rounded-md" />
-              <Skeleton className="h-4 w-28" />
-            </div>
-          </div>
-          <Skeleton className="h-7 w-32 shrink-0 rounded-md" />
         </div>
       </section>
     </div>

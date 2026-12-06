@@ -125,9 +125,13 @@ describe("student course Suspense boundary and tailored skeleton contracts", () 
 
     const groupsPage = readSource("app/(student)/dashboard/groups/page.tsx");
     expect(groupsPage).toContain("<PageHeader");
-    expect(groupsPage).toContain("<Suspense fallback={<StudentGroupsSkeleton />}>");
+    expect(groupsPage).toContain("<StudentGroupsSkeleton />");
+    expect(groupsPage).toContain('messageKey="status.loading"');
     expect(groupsPage.indexOf("<PageHeader")).toBeLessThan(groupsPage.indexOf("<Suspense"));
-    expect(readSource("app/(student)/dashboard/groups/groups-skeleton.tsx")).toContain("StudentGroupsSkeleton");
+    const groupsSkeleton = readSource("app/(student)/dashboard/groups/groups-skeleton.tsx");
+    expect(groupsSkeleton).toContain("StudentGroupsSkeleton");
+    expect(groupsSkeleton).toContain("tabListStickyBarClassName");
+    expect((groupsSkeleton.match(/<section/g) ?? []).length).toBe(1);
 
     const groupsLoading = readSource("app/(student)/dashboard/groups/loading.tsx");
     expect(groupsLoading).toContain("<PageHeader");
@@ -136,15 +140,36 @@ describe("student course Suspense boundary and tailored skeleton contracts", () 
     const coursesLoading = readSource("app/(student)/courses/loading.tsx");
     expect(coursesLoading).toContain("<PageHeader");
     expect(coursesLoading).toContain('messageKey="catalog.pageTitle"');
+    expect(coursesLoading).toContain("tabListStickyBarClassName");
 
     const profileLoading = readSource("app/(student)/profile/loading.tsx");
     expect(profileLoading).toContain("<PageHeader");
     expect(profileLoading).toContain('messageKey="profile.pageTitle"');
     expect(profileLoading).toContain("size-28");
+    expect(profileLoading).toContain("md:space-y-(--compact-gap)");
 
     const dashboardLoading = readSource("app/(student)/dashboard/loading.tsx");
-    expect(dashboardLoading).toContain("lg:gap-10");
+    expect(dashboardLoading).toContain("contents");
+    expect(dashboardLoading).toContain("md:block");
+    expect(dashboardLoading).toContain("md:order-none");
+    expect(dashboardLoading).toContain("md:space-y-10");
+    expect(dashboardLoading).toContain("md:gap-10");
+    expect(dashboardLoading).not.toContain("lg:gap-10");
+    expect(dashboardLoading).not.toContain("lg:order-none");
     expect(dashboardLoading).toContain("lg:border-l");
+    expect(dashboardLoading).toContain("lg:grid-cols-12");
+
+    const onboardingSkeleton = readSource("app/(student)/dashboard/dashboard-skeletons.tsx");
+    const onboardingBody = onboardingSkeleton.slice(onboardingSkeleton.indexOf("DashboardOnboardingSkeleton"));
+    expect(onboardingBody).toContain("<PageHeader");
+    expect(onboardingBody.indexOf("<PageHeader")).toBeLessThan(onboardingBody.indexOf("grid gap-6 lg:grid-cols-12"));
+    expect(onboardingBody.indexOf("lg:col-span-8")).toBeLessThan(onboardingBody.indexOf("@container/onboarding-features"));
+    expect(onboardingBody.indexOf("@container/onboarding-features")).toBeLessThan(onboardingBody.indexOf("@container/onboarding-plans"));
+    expect(onboardingBody.indexOf("@container/onboarding-plans")).toBeLessThan(onboardingBody.indexOf("lg:col-span-4"));
+    expect(onboardingBody).toContain("@min-[32rem]/onboarding-features:grid-cols-2");
+    expect(onboardingBody).toContain("@min-[49rem]/onboarding-features:grid-cols-3");
+    expect(onboardingBody).toContain("@min-[32rem]/onboarding-plans:grid-cols-2");
+    expect(onboardingBody).toContain("@min-[49rem]/onboarding-plans:grid-cols-3");
   });
 
   it("mirrors the assessment grid anatomy in quiz and tryout pending skeletons", () => {

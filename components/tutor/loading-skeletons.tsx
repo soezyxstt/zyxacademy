@@ -53,7 +53,7 @@ function Shell({ children }: { children: ReactNode }) {
   );
 }
 
-function SectionHeadingBar({ titleWidth = "w-40", metaWidth = "w-24" }: { titleWidth?: string; metaWidth?: string }) {
+function SectionHeadingBar({ titleWidth = "w-40", metaWidth = "w-24", showActions = false }: { titleWidth?: string; metaWidth?: string; showActions?: boolean }) {
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border/40 pb-2">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -61,6 +61,7 @@ function SectionHeadingBar({ titleWidth = "w-40", metaWidth = "w-24" }: { titleW
         <Skeleton className={cn("h-5 max-w-full", titleWidth)} />
         <Skeleton className={cn("h-3 max-w-full", metaWidth)} />
       </div>
+      {showActions && <Skeleton className="h-9 w-28 shrink-0" />}
     </div>
   );
 }
@@ -71,7 +72,7 @@ export function TutorDashboardLoading() {
       <div className="grid w-full min-w-0 items-start gap-y-8 lg:grid-cols-12 lg:gap-x-10">
         <div className="min-w-0 space-y-8 lg:col-span-7">
           <section className="min-w-0">
-            <SectionHeadingBar titleWidth="w-40" metaWidth="w-28" />
+            <SectionHeadingBar titleWidth="w-40" metaWidth="w-28" showActions />
             <Rows count={3} className="divide-border/30 border-y-0" rowClassName="-mx-2 px-2" />
           </section>
           <section className="min-w-0">
@@ -81,7 +82,7 @@ export function TutorDashboardLoading() {
         </div>
         <div className="min-w-0 space-y-8 lg:col-span-5 lg:border-l lg:border-border/35 lg:pl-10">
           <section className="min-w-0">
-            <SectionHeadingBar titleWidth="w-28" metaWidth="w-20" />
+            <SectionHeadingBar titleWidth="w-28" metaWidth="w-20" showActions />
             <Rows count={2} className="divide-border/30 border-y-0" rowClassName="-mx-2 px-2" />
           </section>
         </div>

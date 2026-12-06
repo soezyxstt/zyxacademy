@@ -45,8 +45,8 @@ test("dashboard streams its plan and mastery independently", async ({ page }, in
   await expect(plan).toBeHidden({ timeout: 60000 });
   await expect(mastery).toBeAttached();
   const after = await progress.boundingBox();
-  // Ready plan is `<section>` inside TodayPlan; PageHeader is sr-only, not a `<header>`.
-  const planBounds = await page.locator("main section").first().boundingBox();
+  // Ready plan root is anchored by testid; PageHeader inside it is sr-only.
+  const planBounds = await page.getByTestId("demo-ready-today-plan").boundingBox();
   expect(before).not.toBeNull();
   expect(after).not.toBeNull();
   expect(skeletonBounds).not.toBeNull();

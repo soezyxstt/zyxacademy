@@ -25,9 +25,22 @@ export function ASTInspectorFallback() {
       <div className="flex min-w-0 flex-col md:h-[max(32rem,calc(100dvh-12rem))] md:border-y md:border-border/60">
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <div className="flex min-w-0 flex-col border-b border-border/60 p-4 md:w-1/2 md:border-b-0 md:border-r">
-            <Skeleton className="h-8 w-40 max-w-full" />
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 py-2">
+              <Skeleton className="h-4 w-44 max-w-full" />
+              <div className="flex flex-wrap items-center gap-2">
+                <Skeleton className="h-4 w-10 shrink-0" />
+                <Skeleton className="h-9 w-16 shrink-0" />
+                <Skeleton className="h-9 w-16 shrink-0" />
+                <Skeleton className="h-9 w-16 shrink-0" />
+                <Skeleton className="h-9 w-20 shrink-0" />
+                <Skeleton className="h-9 w-20 shrink-0" />
+              </div>
+              <Skeleton className="h-9 w-24 shrink-0" />
+            </div>
             <div className="mt-4 space-y-2">
-              {Array.from({ length: 7 }, (_, i) => <Skeleton key={i} className="h-4 w-4/5" />)}
+              {Array.from({ length: 9 }, (_, i) => (
+                <Skeleton key={i} className={i < 7 ? "h-4 w-4/5" : "h-4 w-4/5 md:hidden"} />
+              ))}
             </div>
           </div>
           <div className="min-w-0 flex-1 space-y-4 p-4">

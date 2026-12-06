@@ -48,7 +48,7 @@ function TodayPlanView({ firstName, data, loading, complete }: { firstName: stri
 
 
   return (
-    <div>
+    <div data-testid="demo-ready-today-plan">
       <PageHeader
         title={
           <>

@@ -388,22 +388,24 @@ export default function DetailedFormAnalyticsPage({
 
   return (
     <div className="space-y-4">
-      {form && (
-        <AdminPageHeader
-          icon={FileText}
-          backHref="/admin/forms"
-          backLabel={t("formDetailsUI.backToStudio")}
-          title={
+      <AdminPageHeader
+        icon={FileText}
+        backHref="/admin/forms"
+        backLabel={t("formDetailsUI.backToStudio")}
+        title={
+          form ? (
             <span className="flex flex-wrap items-center gap-3">
               {form.title}
               <Badge variant="secondary" className="bg-primary/10 text-primary uppercase font-bold text-[10px]">
                 {form.category}
               </Badge>
             </span>
-          }
-          description={form.description}
-        />
-      )}
+          ) : (
+            t("forms.title")
+          )
+        }
+        description={form?.description}
+      />
 
       {error && (
         <div className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-body-sm text-destructive">

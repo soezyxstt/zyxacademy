@@ -13,13 +13,13 @@ import { useTranslations } from "@/lib/i18n/client";
 export function ContinueReadingSkeleton() {
   const t = useTranslations("studentCourse");
   return (
-    <div className={cn(studentSectionClass(), "flex flex-col justify-between gap-3")}>
+    <div className={cn(studentSectionClass(), "flex flex-col justify-between gap-3")} aria-busy="true">
       <div>
         <h3 className="font-heading text-body-base font-bold text-foreground flex items-center gap-2 mb-3">
           <BookOpen className="size-4.5 text-brand-primary" aria-hidden="true" />
           {t("course.continueReading.title")}
         </h3>
-        <div className="space-y-3">
+        <div className="space-y-3" aria-hidden="true">
           <div>
             <Skeleton className="h-5 w-3/4" />
             <Skeleton className="mt-0.5 h-4 w-1/2" />
@@ -30,7 +30,7 @@ export function ContinueReadingSkeleton() {
           </div>
         </div>
       </div>
-      <div className="mt-4">
+      <div className="mt-4" aria-hidden="true">
         <Skeleton className="h-7 w-full rounded-md" />
       </div>
     </div>

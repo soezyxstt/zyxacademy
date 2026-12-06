@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export default function StudentProfileLoading() {
   return (
-    <ApplicationPage role="status" spacing="space-y-4">
+    <ApplicationPage role="status" spacing="space-y-4 md:space-y-(--compact-gap)">
       <TranslatedText namespace="ui" messageKey="status.loading" className="sr-only" />
       <PageHeader icon={UserRound} title={<TranslatedText namespace="student" messageKey="profile.pageTitle" />} />
 
@@ -33,6 +33,9 @@ export default function StudentProfileLoading() {
 
       {/* Desktop profile skeleton matching StudentProfileView */}
       <div className="hidden space-y-(--compact-gap) md:block" aria-hidden="true">
+        <div className="mb-2 flex justify-end">
+          <Skeleton className="size-9 shrink-0 rounded-md" />
+        </div>
         <section className="border-b border-border/25 pb-4">
           <div className="flex items-center gap-4">
             <Skeleton className="size-28 shrink-0 rounded-full" />
