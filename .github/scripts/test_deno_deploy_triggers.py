@@ -67,7 +67,7 @@ class BackgroundDeployTriggersTest(unittest.TestCase):
         self.assertIn('required: true', inputs)
         self.assertIn('options: [production, staging]', inputs)
 
-    def test_target_validation_and_preflight_precede_inngest_cutover(self):
+    def test_target_validation_and_preflight_precede_queue_cutover(self):
         text = (ROOT / '.github/workflows/deploy-neon-worker.yml').read_text()
         prepare = text.index('prepare_worker_runtime.py artifacts/neon-worker/.env.runtime.json')
         deploy = text.index('node scripts/neon/deploy-worker.mjs')

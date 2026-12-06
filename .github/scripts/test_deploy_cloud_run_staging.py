@@ -36,13 +36,13 @@ def spec():
         "NEON_STORAGE_BUCKET": STAGING["bucket"],
         "AWS_REGION": "ap-southeast-1",
         "AWS_ENDPOINT_URL_S3": endpoint,
-        "INNGEST_ENV": STAGING["inngest"],
+        "QUEUE_ENVIRONMENT": STAGING["queueEnvironment"],
         "DIKTAT_RENDERER_URL": LEGACY_STAGING_RENDERER,
         "COMPUTE_SERVICE_URL": f"https://{STAGING['branch']}-zyxcompute.compute.c-3.ap-southeast-1.aws.neon.tech",
         "CF_ACCOUNT_ID": "fake-staging-account",
         "ZYRA_CONTROL_PLANE_URL": "https://zyra-control-plane.example.workers.dev",
     }
-    secrets = REQUIRED_SECRET_KEYS - {"INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"} | {
+    secrets = REQUIRED_SECRET_KEYS | {
         "CF_BROWSER_API_TOKEN", "DIKTAT_RENDERER_SECRET",
     }
     env = ([{"name": name, "value": value} for name, value in settings.items()] +
@@ -331,7 +331,7 @@ class CloudRunStagingTest(unittest.TestCase):
                 self.assertEqual(tag, "c-44681066182-1")
                 self.assertLessEqual(len(tag) + len(service), 46)
 
-    def test_candidate_preflight_and_template_reject_legacy_inngest_queue_provider(self):
+    def test_candidate_preflight_and_template_reject_legacy_queue_provider(self):
         self.assertEqual(resolve_candidate_queue_provider(""), "cloud-tasks")
         self.assertEqual(resolve_candidate_queue_provider("cloud-tasks"), "cloud-tasks")
         for invalid in ("inngest", "noop", "memory", "unknown"):
@@ -362,10 +362,8 @@ class CloudRunStagingTest(unittest.TestCase):
         entries.append({"name": "QUEUE_PROVIDER", "value": "inngest"})
         with self.assertRaisesRegex(ValueError, "Invalid staging queue provider"):
             validate_template(legacy_revision, CONFIG)
-        for key in ("INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"):
-            entries.append({"name": key, "valueFrom": {"secretKeyRef": {
-                "name": "zyx-staging-web-" + key.lower().replace("_", "-"), "key": "1"}}})
-        validate_template(legacy_revision, CONFIG, allow_browser_transition=True)
+        with self.assertRaisesRegex(ValueError, "Invalid staging queue provider"):
+            validate_template(legacy_revision, CONFIG, allow_browser_transition=True)
 
     def test_fly_browser_identity_and_steel_to_fly_transition(self):
         fly_config = public_config(
@@ -452,8 +450,8 @@ class CloudRunStagingTest(unittest.TestCase):
         env_rows.extend({"name": k, "value": v} for k, v in steel_settings.items())
         retired_plain = {"AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION", "UPLOADTHING_TOKEN", "FEATURE_DIKTAT_AI"}
         retired_secrets = {"CF_BROWSER_API_TOKEN", "DIKTAT_RENDERER_SECRET", "STEEL_API_KEY", "TURSO_AUTH_TOKEN",
-                           "INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_1",
-                           "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEY_4"}
+                           "GEMINI_API_KEY", "GEMINI_API_KEY_1", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3",
+                           "GEMINI_API_KEY_4"}
         env_rows.extend({"name": key, "value": "retired"} for key in retired_plain - steel_settings.keys())
         env_rows.extend({"name": key, "valueFrom": {"secretKeyRef": {
             "name": "zyx-staging-web-" + key.lower().replace("_", "-"), "key": "1"}}}

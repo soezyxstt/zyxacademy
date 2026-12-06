@@ -22,8 +22,7 @@ def fixture(environment):
         "AWS_ACCESS_KEY_ID": "synthetic-access", "AWS_SECRET_ACCESS_KEY": "synthetic-storage-secret",
         "BETTER_AUTH_SECRET": "synthetic-auth-secret", "GOOGLE_CLIENT_ID": "synthetic-google-id",
         "GOOGLE_CLIENT_SECRET": "synthetic-google-secret", "RESEND_API_KEY": "synthetic-resend",
-        "INNGEST_EVENT_KEY": "synthetic-event",
-        "INNGEST_SIGNING_KEY": "synthetic-signing", "INNGEST_ENV": target["inngest"],
+        "QUEUE_ENVIRONMENT": target["queueEnvironment"],
         "COMPUTE_SERVICE_SECRET": "synthetic-compute", "DIKTAT_RENDERER_SECRET": "synthetic-renderer",
         "DIKTAT_RENDERER_URL": target["renderer"], "CF_ACCOUNT_ID": "synthetic-account",
         "CF_API_TOKEN": "synthetic-browser-token", "NEXT_PUBLIC_APP_URL": target["origin"],
@@ -121,13 +120,13 @@ class WorkerRuntimeTest(unittest.TestCase):
     def test_missing_environment_label_uses_the_explicit_target(self):
         for environment in ("production", "staging"):
             source = fixture(environment)
-            del source["INNGEST_ENV"]
+            del source["QUEUE_ENVIRONMENT"]
             result = prepare_worker_runtime(environment, source, {})
-            self.assertEqual(result["INNGEST_ENV"], TARGETS[environment]["inngest"])
+            self.assertEqual(result["QUEUE_ENVIRONMENT"], TARGETS[environment]["queueEnvironment"])
 
     def test_cross_environment_targets_fail_closed(self):
         for environment, other in (("production", "staging"), ("staging", "production")):
-            for key in ("DATABASE_URL", "NEON_STORAGE_BUCKET", "AWS_ENDPOINT_URL_S3", "INNGEST_ENV", "DIKTAT_RENDERER_URL", "NEXT_PUBLIC_APP_URL"):
+            for key in ("DATABASE_URL", "NEON_STORAGE_BUCKET", "AWS_ENDPOINT_URL_S3", "QUEUE_ENVIRONMENT", "DIKTAT_RENDERER_URL", "NEXT_PUBLIC_APP_URL"):
                 with self.subTest(environment=environment, key=key), self.assertRaises(ValueError):
                     prepare_worker_runtime(environment, fixture(environment) | {key: fixture(other)[key]}, {})
 
@@ -148,7 +147,7 @@ class WorkerRuntimeTest(unittest.TestCase):
                     prepare_worker_runtime("production", fixture("production") | {key: value}, {})
         for changes in ({"AWS_REGION": "auto"}, {"STORAGE_PROVIDER_MODE": "r2"},
                         {"AWS_ENDPOINT_URL_S3": fixture("production")["AWS_ENDPOINT_URL_S3"] + "?other=1"},
-                        {"ZYX_ENVIRONMENT": "staging"}, {"QUEUE_PROVIDER": "inngest"}):
+                        {"ZYX_ENVIRONMENT": "staging"}, {"QUEUE_PROVIDER": "retired"}):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 prepare_worker_runtime("production", fixture("production") | changes, {})
 
@@ -188,7 +187,7 @@ class WorkerRuntimeTest(unittest.TestCase):
             secrets = fixture(environment) | {"GA_PRIVATE_KEY": 'line one\nline two,="literal"', "GOOGLE_REFRESH_TOKEN": ""}
             variables = {key: secrets.pop(key) for key in (
                 "STORAGE_PROVIDER_MODE", "AWS_REGION", "NEON_STORAGE_BUCKET", "AWS_ENDPOINT_URL_S3",
-                "INNGEST_ENV", "DIKTAT_RENDERER_URL", "NEXT_PUBLIC_APP_URL",
+                "QUEUE_ENVIRONMENT", "DIKTAT_RENDERER_URL", "NEXT_PUBLIC_APP_URL",
             )}
             variables["FLY_BROWSER_URL"] = secrets.pop("FLY_BROWSER_URL")
             variables["FEATURE_REFLECTION_EMAIL"] = "0"
