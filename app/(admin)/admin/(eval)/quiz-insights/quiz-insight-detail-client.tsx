@@ -210,7 +210,13 @@ export function QuizInsightDetailClient({
   if (loading && !hasData) {
     return (
       <div role="status" aria-label={tx("loading")} className="space-y-(--section-gap)">
-        <div className="hidden justify-end md:flex"><Skeleton className="size-9" /></div>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 space-y-1.5">
+            <Skeleton className="h-4 w-80 max-w-full" />
+            <Skeleton className="h-3.5 w-64 max-w-full" />
+          </div>
+          <Skeleton className="hidden size-9 shrink-0 md:block" />
+        </div>
         <div className="flex flex-col divide-y divide-border/40 border-y border-border/40 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-6 sm:gap-y-1.5 sm:divide-y-0 sm:py-2">
           {[0, 1, 2, 3].map((i) => (
             <div key={i} className="flex items-center justify-between gap-3 py-1.5 sm:inline-flex sm:justify-start sm:gap-2 sm:py-0">
@@ -219,7 +225,6 @@ export function QuizInsightDetailClient({
             </div>
           ))}
         </div>
-        <Skeleton className="h-4 w-80 max-w-full" />
         <div className="grid gap-(--section-gap) md:grid-cols-2">
           {[0, 1].map((i) => <div key={i} className="space-y-3"><Skeleton className="h-5 w-40" /><Skeleton className="h-32 w-full" /></div>)}
         </div>
@@ -260,15 +265,17 @@ export function QuizInsightDetailClient({
         backHref={backHref}
         backLabel={backLabel ?? tx("backLabel")}
         title={template.title}
-        actions={analysisInNavbar ? undefined : analysisAction}
       />
 
-      <div className="space-y-1">
-        <p className="wrap-anywhere text-body-sm font-semibold text-foreground">{template.title}</p>
-        <p className="wrap-anywhere text-body-xs text-muted-foreground">
-          {courseDisplayName} · {tx(`category.${template.category}`)} · {tx("quizMetadata", { id: template.id, limit: template.timeLimitSeconds ? formatDuration(template.timeLimitSeconds) : tx("unlimited") })} · {tx("createdAt")}{" "}
-          <FormattedDate date={template.createdAt} options={{ day: "numeric", month: "short", year: "numeric" }} />
-        </p>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <p className="wrap-anywhere text-body-sm font-semibold text-foreground">{template.title}</p>
+          <p className="wrap-anywhere text-body-xs text-muted-foreground">
+            {courseDisplayName} · {tx(`category.${template.category}`)} · {tx("quizMetadata", { id: template.id, limit: template.timeLimitSeconds ? formatDuration(template.timeLimitSeconds) : tx("unlimited") })} · {tx("createdAt")}{" "}
+            <FormattedDate date={template.createdAt} options={{ day: "numeric", month: "short", year: "numeric" }} />
+          </p>
+        </div>
+        {!analysisInNavbar ? analysisAction : null}
       </div>
 
       {errorMsg && (

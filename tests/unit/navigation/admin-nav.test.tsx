@@ -18,6 +18,7 @@ import {
   ADMIN_SHORTCUT_BY_ID,
   buildAdminCourseSectionChildren,
   buildAdminCourseSections,
+  buildAdminCourseSidebarGroups,
   buildAdminCourseSubTabs,
   buildAdminOpsSubTabs,
   buildAdminPeopleSubTabs,
@@ -317,7 +318,42 @@ describe("Admin Course, People, and Ops Sub-Tab Builders", () => {
     expect(isAdminSubTabActive(sections[4], "/admin/courses/calc-1/analytics")).toBe(false);
   });
 
-  test("builds section children for the in-page section strip", () => {
+  test("builds grouped direct course sidebar destinations without settings", () => {
+    const groups = buildAdminCourseSidebarGroups({
+      slug: "calc-1",
+      overviewLabel: "Overview",
+      groupLabels: { prepare: "Prepare", write: "Write", assess: "Assess", monitor: "Monitor" },
+      labels: COURSE_LABELS,
+    });
+
+    expect(groups.map((group) => group.id)).toEqual([null, "prepare", "write", "assess", "monitor"]);
+    expect(groups.map((group) => group.label)).toEqual([null, "Prepare", "Write", "Assess", "Monitor"]);
+    expect(groups.flatMap((group) => group.items).map((item) => item.id)).toEqual([
+      "overview",
+      "bab",
+      "documents",
+      "videos",
+      "review",
+      "flashcards",
+      "quizzes",
+      "tryouts",
+      "questions",
+      "analytics",
+      "results",
+      "leaderboard",
+    ]);
+    expect(groups.flatMap((group) => group.items).some((item) => item.id === "settings")).toBe(false);
+    for (const item of groups.flatMap((group) => group.items)) {
+      expect(item.icon).toBe(item.id);
+    }
+
+    const overview = groups[0].items[0];
+    expect(overview.href).toBe("/admin/courses/calc-1");
+    expect(isAdminSubTabActive(overview, "/admin/courses/calc-1")).toBe(true);
+    expect(isAdminSubTabActive(overview, "/admin/courses/calc-1/bab")).toBe(false);
+  });
+
+  test("builds section children for native parity consumers", () => {
     const pantauChildren = buildAdminCourseSectionChildren({
       slug: "calc-1",
       section: "pantau",

@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { AlertCircle, Eye, MousePointerClick, Users } from "lucide-react";
 import { AdminSectionTitle } from "@/components/admin/section-title";
 import { AdminEmptyState } from "@/components/admin/state-panels";
@@ -8,18 +9,26 @@ import { WebAnalyticsCharts } from "@/components/admin/web-analytics-charts";
 import type { AnalyticsDashboardData } from "@/lib/analytics-dashboard";
 import { useAppLocale, useTranslations } from "@/lib/i18n/client";
 
-export function WebAnalyticsOverview({ metrics }: { metrics: AnalyticsDashboardData | null }) {
+export function WebAnalyticsOverview({ metrics, controls }: { metrics: AnalyticsDashboardData | null; controls?: ReactNode }) {
   const t = useTranslations("adminOps.webAnalytics");
   const { locale } = useAppLocale();
   const number = new Intl.NumberFormat(locale === "id" ? "id-ID" : "en-US");
 
   if (!metrics) {
-    return <AdminEmptyState compact icon={AlertCircle} title={t("unavailable")} description={t("fetchError")} />;
+    if (!controls) {
+      return <AdminEmptyState compact icon={AlertCircle} title={t("unavailable")} description={t("fetchError")} />;
+    }
+    return (
+      <div className="min-w-0 space-y-4">
+        <div className="flex flex-wrap items-center justify-end gap-2">{controls}</div>
+        <AdminEmptyState compact icon={AlertCircle} title={t("unavailable")} description={t("fetchError")} />
+      </div>
+    );
   }
 
   return (
     <div className="min-w-0 space-y-8 md:space-y-10">
-      <AdminStatStrip>
+      <AdminStatStrip trailing={controls}>
         <AdminStatStripItem icon={Eye} label={t("views")} value={number.format(metrics.summary.views)} />
         <AdminStatStripItem icon={Users} label={t("activeUsers")} value={number.format(metrics.summary.activeUsers)} />
         <AdminStatStripItem icon={MousePointerClick} label={t("sessions")} value={number.format(metrics.summary.sessions)} />

@@ -924,3 +924,91 @@ export function buildAdminCourseSectionChildren({
     })
     .filter((tab): tab is AdminSubTabDescriptor<AdminCourseSubTabId> => Boolean(tab));
 }
+
+export type AdminCourseSidebarGroupId = "prepare" | "write" | "assess" | "monitor";
+
+export interface AdminCourseSidebarGroupLabels {
+  prepare: string;
+  write: string;
+  assess: string;
+  monitor: string;
+}
+
+/** Child icon key for a course sidebar item. Values match the destination ids. */
+export type AdminCourseNavIconId = AdminCourseSubTabId | "overview";
+
+export interface AdminCourseSidebarItemDescriptor
+  extends AdminSubTabDescriptor<AdminCourseNavIconId> {
+  icon: AdminCourseNavIconId;
+}
+
+export interface AdminCourseSidebarGroup {
+  id: AdminCourseSidebarGroupId | null;
+  label: string | null;
+  items: AdminCourseSidebarItemDescriptor[];
+}
+
+export const ADMIN_COURSE_SIDEBAR_GROUP_CHILD_IDS: Record<
+  AdminCourseSidebarGroupId,
+  AdminCourseSubTabId[]
+> = {
+  prepare: ["bab", "documents", "videos"],
+  write: ["review", "flashcards"],
+  assess: ["quizzes", "tryouts", "questions", "analytics"],
+  monitor: ["results", "leaderboard"],
+};
+
+/**
+ * Grouped direct destinations for the desktop course sidebar. The first group
+ * has no label and holds only the course overview. Settings stays in the
+ * sidebar footer, so it is excluded here.
+ */
+export function buildAdminCourseSidebarGroups({
+  slug,
+  overviewLabel,
+  groupLabels,
+  labels,
+}: {
+  slug: string;
+  overviewLabel: string;
+  groupLabels: AdminCourseSidebarGroupLabels;
+  labels: AdminCourseSubTabLabels;
+}): AdminCourseSidebarGroup[] {
+  const base = `/admin/courses/${encodeURIComponent(slug)}`;
+  const allTabs = buildAdminCourseSubTabs({ slug, labels });
+  const byId = new Map<AdminCourseSubTabId, AdminSubTabDescriptor<AdminCourseSubTabId>>(
+    allTabs.map((tab) => [tab.id, tab])
+  );
+  const toItem = (id: AdminCourseSubTabId): AdminCourseSidebarItemDescriptor | null => {
+    const tab = byId.get(id);
+    return tab ? { ...tab, icon: id } : null;
+  };
+  const group = (
+    id: AdminCourseSidebarGroupId
+  ): AdminCourseSidebarGroup => ({
+    id,
+    label: groupLabels[id],
+    items: ADMIN_COURSE_SIDEBAR_GROUP_CHILD_IDS[id]
+      .map(toItem)
+      .filter((item): item is AdminCourseSidebarItemDescriptor => Boolean(item)),
+  });
+  return [
+    {
+      id: null,
+      label: null,
+      items: [
+        {
+          id: "overview",
+          href: base,
+          label: overviewLabel,
+          exact: true,
+          icon: "overview",
+        },
+      ],
+    },
+    group("prepare"),
+    group("write"),
+    group("assess"),
+    group("monitor"),
+  ];
+}

@@ -4,38 +4,25 @@ import { useMemo, type ElementType } from "react";
 import { usePathname } from "next/navigation";
 import {
   Activity,
-  Award,
   BarChart3,
   Bell,
-  BookOpen,
   LineChart,
   Calculator,
-  ClipboardCheck,
-  ClipboardList,
   Cpu,
-  FileText,
-  FolderOpen,
-  LayoutDashboard,
-  PenLine,
   Flag,
   Globe,
   GraduationCap,
   KeyRound,
-  Layers,
-  Library,
-  ListChecks,
-  Settings,
-  Trophy,
   UserCog,
   Users,
-  Video,
 } from "lucide-react";
+import { ADMIN_COURSE_NAV_ICONS } from "./admin-course-nav-icons";
 import { TabNav, type TabNavItem } from "@/components/ui/tabs";
 import { useMobileChrome } from "@/components/navigation/mobile-chrome-context";
 import { useViewportMode } from "@/hooks/use-viewport-mode";
 import { useTranslations } from "@/lib/i18n/client";
 import {
-  buildAdminCourseSections,
+  buildAdminCourseSubTabs,
   decodePathnameSegments,
   buildAdminOpsSubTabs,
   buildAdminPeopleSubTabs,
@@ -45,25 +32,8 @@ import {
 } from "./admin-nav-model";
 
 const ADMIN_SUB_TAB_ICONS: Record<string, ElementType> = {
-  // Course sections
-  ringkasan: LayoutDashboard,
-  siapkan: FolderOpen,
-  tulis: PenLine,
-  nilai: ClipboardCheck,
-  pantau: BarChart3,
-  // Course sub-tabs
-  bab: BookOpen,
-  documents: FileText,
-  videos: Video,
-  quizzes: ListChecks,
-  tryouts: ClipboardList,
-  questions: Library,
-  flashcards: Layers,
-  results: Award,
-  leaderboard: Trophy,
-  analytics: BarChart3,
-  review: ClipboardCheck,
-  settings: Settings,
+  // Course destinations
+  ...ADMIN_COURSE_NAV_ICONS,
   // People sub-tabs
   users: UserCog,
   groups: Users,
@@ -81,8 +51,9 @@ const ADMIN_SUB_TAB_ICONS: Record<string, ElementType> = {
   keys: KeyRound,
 };
 
-export function AdminMobileSubTabNav() {
-  const pathname = usePathname();
+export function AdminMobileSubTabNav({ pathnameOverride }: { pathnameOverride?: string } = {}) {
+  const actualPathname = usePathname();
+  const pathname = pathnameOverride ?? actualPathname;
   const viewportMode = useViewportMode();
   const { hideBottomNav } = useMobileChrome();
 
@@ -112,29 +83,35 @@ export function AdminMobileSubTabNav() {
       });
 
     if (context === "course" && courseSlug) {
-      const descriptors = buildAdminCourseSections({
-        slug: courseSlug,
-        labels: {
-          ringkasan: tNav("courseSectionSummary"),
-          siapkan: tNav("courseSectionPrepare"),
-          tulis: tNav("courseSectionWrite"),
-          nilai: tNav("courseSectionAssess"),
-          pantau: tNav("courseSectionMonitor"),
+      const base = `/admin/courses/${encodeURIComponent(courseSlug)}`;
+      const descriptors = [
+        {
+          id: "overview" as const,
+          href: base,
+          label: tNav("courseSectionSummary"),
+          exact: true,
         },
-      });
-      const settingsHref = `/admin/courses/${encodeURIComponent(courseSlug)}/settings`;
+        ...buildAdminCourseSubTabs({
+          slug: courseSlug,
+          labels: {
+            bab: tNav("bab"),
+            documents: tNav("documents"),
+            videos: tNav("videos"),
+            quizzes: tNav("quizzes"),
+            tryouts: tNav("tryouts"),
+            questions: tNav("questions"),
+            flashcards: tNav("flashcards"),
+            results: tNav("results"),
+            leaderboard: tTabs("leaderboardShort"),
+            analytics: tNav("analytics"),
+            review: tNav("materialReview"),
+            settings: tNav("settings"),
+          },
+        }),
+      ];
       return {
         label: tMobile("courseTabsLabel"),
-        tabs: [
-          ...mapWithIcons(descriptors),
-          {
-            href: settingsHref,
-            label: tNav("settings"),
-            icon: <Settings className="size-3.5 shrink-0" aria-hidden="true" />,
-            active: isAdminSubTabActive({ href: settingsHref }, pathname),
-            ariaCurrent: decodePathnameSegments(settingsHref) === decodePathnameSegments(pathname) ? ("page" as const) : ("true" as const),
-          },
-        ],
+        tabs: mapWithIcons(descriptors),
       };
     }
 

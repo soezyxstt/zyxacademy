@@ -7,14 +7,10 @@ import { useTranslations } from "@/lib/i18n/client";
 
 import {
   Activity,
-  ClipboardCheck,
   GraduationCap,
   BarChart3,
   Megaphone,
-  FolderOpen,
   BookOpen,
-  LayoutDashboard,
-  PenLine,
   Settings,
   Archive,
   ArchiveRestore,
@@ -33,7 +29,9 @@ import {
   SidebarTooltip,
 } from "@/components/sidebar-shell";
 import { DesktopSidebarShell } from "@/components/navigation/desktop-sidebar-shell";
-import { ADMIN_PINNED_SYNC_EVENT, decodePathnameSegments, resolveAdminCourseSwitchHref } from "@/components/navigation/admin/admin-nav-model";
+import { ADMIN_PINNED_SYNC_EVENT, buildAdminCourseSidebarGroups, decodePathnameSegments, isAdminSubTabActive, resolveAdminCourseSwitchHref } from "@/components/navigation/admin/admin-nav-model";
+import { ADMIN_COURSE_NAV_ICONS } from "@/components/navigation/admin/admin-course-nav-icons";
+import { CourseStudentPreviewLink } from "@/components/admin/course-detail/course-student-preview-link";
 import { useViewportMode } from "@/hooks/use-viewport-mode";
 import {
   DropdownMenu,
@@ -72,50 +70,36 @@ export type CourseSidebarItem = {
   paths?: string[];
 };
 
-// item.label is the id-ID fallback overridden by COURSE_SECTION_LABEL_KEYS at render.
+// Flattened direct course destinations. Labels are the id-ID fallbacks; the
+// sidebar renders localized labels from buildAdminCourseSidebarGroups.
 export function getAdminCourseNavItems(slug: string): CourseSidebarItem[] {
-  const base = `/admin/courses/${encodeURIComponent(slug)}`;
-  const child = (subpath: string) => `${base}/${subpath}`;
-  return [
-    { id: "ringkasan", label: "Ringkasan", href: base, icon: LayoutDashboard, exact: true },
-    {
-      id: "siapkan",
-      label: "Siapkan",
-      href: child("bab"),
-      icon: FolderOpen,
-      paths: [child("bab"), child("documents"), child("videos")],
+  const groups = buildAdminCourseSidebarGroups({
+    slug,
+    overviewLabel: "Ringkasan",
+    groupLabels: { prepare: "Siapkan", write: "Tulis", assess: "Nilai", monitor: "Pantau" },
+    labels: {
+      bab: "Bab",
+      documents: "Dokumen",
+      videos: "Video",
+      quizzes: "Kuis",
+      tryouts: "Tryout",
+      questions: "Soal",
+      flashcards: "Flashcard",
+      results: "Hasil",
+      leaderboard: "Papan peringkat",
+      analytics: "Insight kuis",
+      review: "Review materi",
+      settings: "Pengaturan",
     },
-    {
-      id: "tulis",
-      label: "Tulis",
-      href: child("review"),
-      icon: PenLine,
-      paths: [child("review"), child("flashcards")],
-    },
-    {
-      id: "nilai",
-      label: "Nilai",
-      href: child("quizzes"),
-      icon: ClipboardCheck,
-      paths: [child("quizzes"), child("tryouts"), child("questions"), child("analytics")],
-    },
-    {
-      id: "pantau",
-      label: "Pantau",
-      href: child("results"),
-      icon: BarChart3,
-      paths: [child("results"), child("leaderboard")],
-    },
-  ];
+  });
+  return groups.flatMap((group) => group.items).map((item) => ({
+    id: item.id,
+    label: item.label,
+    href: item.href,
+    icon: ADMIN_COURSE_NAV_ICONS[item.icon],
+    exact: item.exact,
+  }));
 }
-
-const COURSE_SECTION_LABEL_KEYS: Record<string, string> = {
-  ringkasan: "courseSectionSummary",
-  siapkan: "courseSectionPrepare",
-  tulis: "courseSectionWrite",
-  nilai: "courseSectionAssess",
-  pantau: "courseSectionMonitor",
-};
 
 export function isCourseSidebarItemActive(item: CourseSidebarItem, pathname: string): boolean {
   const currentPath = decodePathnameSegments(pathname);
@@ -162,14 +146,14 @@ function AdminSidebarInner({
   const courseSlug = useMemo(() => parseAdminCourseSlug(pathname), [pathname]);
   const [courseNav, setCourseNav] = useState<{
     slug: string;
-    data: { slug: string; title: string; category: string } | null;
+    data: { id: string; slug: string; title: string; category: string } | null;
     isLoading: boolean;
     isNotFound: boolean;
   } | null>(() =>
     courseSlug && initialCourseTitle
       ? {
           slug: courseSlug,
-          data: { slug: courseSlug, title: initialCourseTitle, category: "" },
+          data: { id: courseSlug, slug: courseSlug, title: initialCourseTitle, category: "" },
           isLoading: false,
           isNotFound: false,
         }
@@ -240,7 +224,7 @@ function AdminSidebarInner({
     if (initialCourseTitle) {
       setCourseNav({
         slug: courseSlug,
-        data: { slug: courseSlug, title: initialCourseTitle, category: "" },
+        data: { id: courseSlug, slug: courseSlug, title: initialCourseTitle, category: "" },
         isLoading: false,
         isNotFound: false,
       });
@@ -260,6 +244,7 @@ function AdminSidebarInner({
           setCourseNav({
             slug: courseSlug,
             data: {
+              id: res.id || res.slug || courseSlug,
               slug: res.slug || courseSlug,
               title: res.title,
               category: res.category,
@@ -416,7 +401,38 @@ function AdminSidebarInner({
 
   const navContent = (c: boolean) => {
     if (courseSlug) {
-      const courseItems = getAdminCourseNavItems(courseSlug);
+      const courseGroups = buildAdminCourseSidebarGroups({
+        slug: courseSlug,
+        overviewLabel: t("courseSectionSummary"),
+        groupLabels: {
+          prepare: t("courseSectionPrepare"),
+          write: t("courseSectionWrite"),
+          assess: t("courseSectionAssess"),
+          monitor: t("courseSectionMonitor"),
+        },
+        labels: {
+          bab: t("bab"),
+          documents: t("documents"),
+          videos: t("videos"),
+          quizzes: t("quizzes"),
+          tryouts: t("tryouts"),
+          questions: t("questions"),
+          flashcards: t("flashcards"),
+          results: t("results"),
+          leaderboard: t("leaderboard"),
+          analytics: t("analytics"),
+          review: t("materialReview"),
+          settings: t("settings"),
+        },
+      });
+      const courseTitleText = courseNav?.data?.title || courseSlug;
+      const courseMetaText = [courseNav?.data?.id, courseNav?.data?.category]
+        .filter((value): value is string => Boolean(value?.trim()))
+        .join(" · ");
+      const courseSwitcherLabel = t("chooseCurrentCourse", {
+        name: courseMetaText ? `${courseTitleText} · ${courseMetaText}` : courseTitleText,
+      });
+      const coursePreviewId = courseNav?.data?.id || courseNav?.data?.slug || courseSlug;
 
       return (
         <nav
@@ -435,15 +451,16 @@ function AdminSidebarInner({
             />
 
             {c ? (
+              <>
               <DropdownMenu onOpenChange={setCourseDropdownOpen}>
                 <SidebarTooltip
-                  label={t("chooseCurrentCourse", { name: courseNav?.data?.title || courseSlug })}
+                  label={courseSwitcherLabel}
                   collapsed={c}
                 >
                   <DropdownMenuTrigger asChild>
                     <button
                       type="button"
-                      aria-label={t("chooseCurrentCourse", { name: courseNav?.data?.title || courseSlug })}
+                      aria-label={courseSwitcherLabel}
                       className="flex size-10 items-center justify-center rounded-lg border border-border/70 bg-muted/30 text-foreground hover:bg-muted/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                     >
                       <GraduationCap className="size-4" />
@@ -495,6 +512,13 @@ function AdminSidebarInner({
                   </div>
                 </DropdownMenuContent>
               </DropdownMenu>
+              {!courseNav?.isLoading && !courseNav?.isNotFound ? (
+                <CourseStudentPreviewLink
+                  courseId={coursePreviewId}
+                  className="size-10 rounded-lg border border-border/70 bg-muted/30 hover:bg-muted/60"
+                />
+              ) : null}
+              </>
             ) : courseNav?.isLoading ? (
               <div className="flex w-full items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/30 px-2.5 py-2">
                 <div className="h-3.5 w-32 animate-pulse rounded bg-muted-foreground/20" />
@@ -510,22 +534,27 @@ function AdminSidebarInner({
                 </p>
               </div>
             ) : (
-              <DropdownMenu onOpenChange={setCourseDropdownOpen}>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label={t("chooseCurrentCourse", { name: courseNav?.data?.title || courseSlug })}
-                    className="group flex w-full items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/30 px-2.5 py-2 text-left transition-colors hover:bg-muted/60 hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <BookOpen className="size-4 shrink-0 text-brand-primary" />
-                      <span className="truncate text-body-sm font-semibold text-foreground font-heading leading-tight">
-                        {courseNav?.data?.title || courseSlug}
+              <div className="flex w-full min-w-0 items-center gap-1">
+                <DropdownMenu onOpenChange={setCourseDropdownOpen}>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={courseSwitcherLabel}
+                      className="group flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/30 px-2.5 py-2 text-left transition-colors hover:bg-muted/60 hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                    >
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate text-body-sm font-semibold text-foreground font-heading leading-tight">
+                          {courseTitleText}
+                        </span>
+                        {courseMetaText ? (
+                          <span className="truncate font-mono text-body-xs text-muted-foreground">
+                            {courseMetaText}
+                          </span>
+                        ) : null}
                       </span>
-                    </span>
-                    <ChevronDown className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180" />
-                  </button>
-                </DropdownMenuTrigger>
+                      <ChevronDown className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180" />
+                    </button>
+                  </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" sideOffset={4} className="w-64 min-w-56 p-1">
                   <DropdownMenuLabel>{t("chooseCourse")}</DropdownMenuLabel>
                   {adminCourses.length > 5 && (
@@ -570,23 +599,38 @@ function AdminSidebarInner({
                     )}
                   </div>
                 </DropdownMenuContent>
-              </DropdownMenu>
+                </DropdownMenu>
+                <CourseStudentPreviewLink
+                  courseId={coursePreviewId}
+                  className="size-10 shrink-0 rounded-lg border border-border/70 bg-muted/30 hover:bg-muted/60"
+                />
+              </div>
             )}
           </div>
 
-          <div className={cn("flex flex-col gap-0.5 pt-1", c && "w-full items-center")}>
-            {courseItems.map((item) => (
-              <NavItem
-                key={item.id}
-                href={item.href}
-                icon={item.icon}
-                label={t(COURSE_SECTION_LABEL_KEYS[item.id] ?? item.id)}
-                active={isCourseSidebarItemActive(item, pathname)}
-                ariaCurrent={decodePathnameSegments(pathname) === decodePathnameSegments(item.href) ? "page" : "true"}
-                collapsed={c}
-              />
-            ))}
-          </div>
+          {courseGroups.map((group) => (
+            <div
+              key={group.id ?? "overview"}
+              className={cn(
+                "flex flex-col gap-0.5",
+                group.id === null && "pt-1",
+                c && "w-full items-center"
+              )}
+            >
+              {group.label ? <NavGroup label={group.label} collapsed={c} /> : null}
+              {group.items.map((item) => (
+                <NavItem
+                  key={item.id}
+                  href={item.href}
+                  icon={ADMIN_COURSE_NAV_ICONS[item.icon]}
+                  label={item.label}
+                  active={isAdminSubTabActive(item, pathname)}
+                  ariaCurrent={decodePathnameSegments(pathname) === decodePathnameSegments(item.href) ? "page" : "true"}
+                  collapsed={c}
+                />
+              ))}
+            </div>
+          ))}
 
           <div className="flex-1" />
           <div className={cn("flex flex-col gap-0.5", c && "w-full items-center")}>

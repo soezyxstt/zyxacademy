@@ -116,7 +116,7 @@ export default async function AdminCourseDetailPage({
 
   return (
     <div className="min-w-0 space-y-(--compact-gap)">
-      <CourseDetailHeader course={data.course} />
+      <CourseDetailHeader title={data.course.title} />
       <CourseOverviewTab
         slug={slug}
         stats={{

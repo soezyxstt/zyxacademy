@@ -1,11 +1,9 @@
 import { AdminLoadingStatus } from "@/components/admin/loading-status";
-import { CourseLoadingHeader } from "@/components/admin/course-detail/course-loading-header";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function CourseFlashcardsLoading() {
   return (
     <AdminLoadingStatus className="min-w-0 space-y-(--compact-gap)">
-      <CourseLoadingHeader />
       <div className="flex flex-wrap items-center gap-2">
         <Skeleton className="h-9 min-w-[140px] flex-1" />
         <Skeleton className="h-9 w-32 shrink-0" />

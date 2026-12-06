@@ -6,7 +6,6 @@ import { assertAdmin } from "@/lib/auth/admin-guards-server";
 import { getCourseDetailData } from "../../actions";
 import { getCourseTitleOnly } from "../metadata";
 import { CourseDetailHeader } from "@/components/admin/course-detail/course-detail-header";
-import { CourseSectionNav } from "@/components/admin/course-section-nav";
 import { ChaptersTab } from "@/components/admin/course-detail/chapters-tab";
 
 type Props = {
@@ -45,8 +44,7 @@ export default async function AdminCourseBabPage({ params }: Props) {
 
   return (
     <div className="min-w-0 space-y-(--compact-gap)">
-      <CourseDetailHeader course={data.course} />
-      <CourseSectionNav slug={slug} section="siapkan" />
+      <CourseDetailHeader title={data.course.title} />
       <ChaptersTab
         courseId={data.course.id}
         courseTitle={data.course.title}

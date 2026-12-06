@@ -3,7 +3,6 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
 import { TryoutsClient } from "@/app/(tutor)/tutor/[courseId]/tryouts/tryouts-client";
 import { CourseDetailHeader } from "@/components/admin/course-detail/course-detail-header";
-import { CourseSectionNav } from "@/components/admin/course-section-nav";
 import { db } from "@/db";
 import { recordAuthorizedGlobalDisclosures, authorizedSnapshotDisclosures } from "@/lib/gamification/question-exposure";
 import { aiQuestionBank, exams, questions } from "@/db/schema";
@@ -94,8 +93,7 @@ export default async function AdminCourseTryoutsPage({ params }: Props) {
 
   return (
     <div className="min-w-0 space-y-(--compact-gap)">
-      <CourseDetailHeader course={data.course} />
-      <CourseSectionNav slug={slug} section="nilai" />
+      <CourseDetailHeader title={data.course.title} />
       <TryoutsClient
         courseId={courseId}
         initialTryouts={initialTryouts}

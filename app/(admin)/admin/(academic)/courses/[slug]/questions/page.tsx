@@ -4,7 +4,6 @@ import { assertAdmin } from "@/lib/auth/admin-guards-server";
 import { pageTitle } from "@/lib/site";
 import { getTranslations } from "@/lib/i18n/server";
 import { CourseDetailHeader } from "@/components/admin/course-detail/course-detail-header";
-import { CourseSectionNav } from "@/components/admin/course-section-nav";
 import { QuestionsTab } from "@/components/admin/course-detail/questions-tab";
 import { getCourseDetailData } from "../../actions";
 
@@ -30,8 +29,7 @@ export default async function AdminCourseQuestionsPage({ params }: Props) {
 
   return (
     <div className="min-w-0 space-y-(--compact-gap)">
-      <CourseDetailHeader course={data.course} />
-      <CourseSectionNav slug={slug} section="nilai" />
+      <CourseDetailHeader title={data.course.title} />
       <QuestionsTab
         courseId={data.course.id}
         courseTitle={data.course.title}

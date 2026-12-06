@@ -267,15 +267,7 @@ export function StructuredArticleVisualFixture({ mode, catalogueTitle = false, e
         className="min-h-screen w-full flex-1 bg-background p-4 text-foreground sm:p-6"
       >
         <div className="w-full space-y-4">
-          <CourseDetailHeader
-            course={{ id: "matematika-1", title: "Matematika I: Sistem Bilangan Real, Pertaksamaan, dan Nilai Mutlak", category: "Wajib" }}
-            breadcrumbs={[
-              { label: "Mata Kuliah", href: "/admin/courses" },
-              { label: "Matematika I: Sistem Bilangan Real, Pertaksamaan, dan Nilai Mutlak", href: "/admin/courses/matematika-1" },
-              { label: "Review", href: "/admin/courses/matematika-1/review?kind=article" },
-              { label: "Product Bundle" },
-            ]}
-          />
+          <CourseDetailHeader title="Matematika I: Sistem Bilangan Real, Pertaksamaan, dan Nilai Mutlak" />
           {mode === "idea" ? <IdeaBundleReviewDetail detailId="visual-idea" courseLabels={{ "matematika-1": "Matematika I" }} /> : <ProductBundleReviewDetail detailId="visual-product" courseLabels={{ "matematika-1": "Matematika I" }} />}
         </div>
       </main>

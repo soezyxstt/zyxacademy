@@ -24,11 +24,18 @@ async function AdminHomeContent() {
 function AdminHomeLoading() {
   return (
     <AdminLoadingStatus className="space-y-(--section-gap)">
-      <AdminPageHeader icon={LayoutDashboard} title="Admin" actions={<Skeleton className="size-9 shrink-0" />} />
+      <AdminPageHeader icon={LayoutDashboard} title="Admin" />
       <div className="columns-1 gap-6 lg:columns-2 xl:columns-3">
         {[3, 2, 6, 2, 6].map((rows, section) => (
           <div key={section} className="mb-5 inline-block w-full align-top">
-            <div className="border-b border-border/60 pb-2"><Skeleton className="h-6 w-40 max-w-full" /></div>
+            {section === 0 ? (
+              <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2">
+                <Skeleton className="h-6 w-40 max-w-full" />
+                <Skeleton className="size-9 shrink-0" />
+              </div>
+            ) : (
+              <div className="border-b border-border/60 pb-2"><Skeleton className="h-6 w-40 max-w-full" /></div>
+            )}
             <div className="divide-y divide-border/60">
               {Array.from({ length: rows }, (_, row) => (
                 <div key={row} className="flex items-center gap-3 py-2.5">

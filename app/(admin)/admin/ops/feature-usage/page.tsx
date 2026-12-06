@@ -36,10 +36,9 @@ export default async function FeatureUsagePage({ searchParams }: Props) {
       <AdminPageHeader
         icon={MousePointerClick}
         title={<TranslatedText namespace="adminOps" messageKey="featureUsage.title" />}
-        actions={<UsageRangeSelect current={rangeDays} />}
       />
 
-      <FeatureUsageOverview metrics={metrics} />
+      <FeatureUsageOverview metrics={metrics} rangeControl={<UsageRangeSelect current={rangeDays} />} />
 
       <p className="text-body-xs text-muted-foreground">
         {t("featureUsageUI.publicVisits")}{" "}
