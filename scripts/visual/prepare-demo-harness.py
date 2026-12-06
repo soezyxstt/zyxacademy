@@ -30,7 +30,8 @@ for name in set(paths):
         continue
     source = root / rel
     if any((root.joinpath(*rel.parts[:index])).is_symlink() for index in range(1, len(rel.parts) + 1)):
-        raise SystemExit(f'Refusing symlink in source path: {rel}')
+        # Never follow symlinks into the credential-free copy; skip the entry instead.
+        continue
     if not source.is_file():
         continue
     dest = target / rel
