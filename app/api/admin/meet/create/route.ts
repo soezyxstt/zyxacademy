@@ -133,6 +133,7 @@ export async function POST(req: Request) {
         ),
     });
   } catch (error) {
+    console.error("Failed to create Google Meet space", error instanceof Error ? error.message : error);
     return NextResponse.json({ code: googleOperationError(error) }, { status: 500 });
   }
 }

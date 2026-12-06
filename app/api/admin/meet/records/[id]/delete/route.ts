@@ -6,6 +6,7 @@ import { deleteConferenceRecord, getConferenceRecord } from "@/lib/google-meet";
 import { db } from "@/db";
 import { googleMeetSessions } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { googleOperationError } from "@/lib/google-operation-error";
 
 export async function DELETE(
   _req: Request,
@@ -46,7 +47,11 @@ export async function DELETE(
     }
 
     return NextResponse.json({ success: true });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || "Failed to delete conference record" }, { status: 500 });
+  } catch (error) {
+    console.error("Failed to delete Google Meet conference record", error instanceof Error ? error.message : error);
+    return NextResponse.json(
+      { error: "Failed to delete conference record", code: googleOperationError(error) },
+      { status: 500 },
+    );
   }
 }

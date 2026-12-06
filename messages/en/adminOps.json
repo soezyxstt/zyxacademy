@@ -1218,6 +1218,7 @@
     "createError": "Could not create Google Meet space.",
     "networkError": "A network error occurred.",
     "endError": "Could not end the meeting.",
+    "alreadyEnded": "This meeting has already ended.",
     "deleteConfirm": "Are you sure you want to remove this meeting log from the list?",
     "deleteSuccess": "Meeting log removed.",
     "deleteError": "Could not delete the meeting log.",

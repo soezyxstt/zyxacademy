@@ -198,6 +198,62 @@ export interface ComprehensiveMeetingAnalytics {
 
 // ── AUTHENTICATION HELPER ─────────────────────────────────────────────────────
 
+const GOOGLE_MEET_FETCH_TIMEOUT_MS = 15_000;
+
+function sanitizeGoogleErrorText(text: string): string {
+  return text
+    .replace(/Bearer\s+[A-Za-z0-9._\-]+/gi, "Bearer [redacted]")
+    .replace(/"(access_token|refresh_token|id_token|client_secret)"\s*:\s*"[^"]*"/gi, '"$1":"[redacted]"')
+    .replace(/\b(access_token|refresh_token|client_secret)=[^\s&"']+/gi, "$1=[redacted]")
+    .slice(0, 1000);
+}
+
+function googleErrorChainText(error: unknown, parts: string[] = [], seen = new Set<unknown>(), depth = 0): string {
+  if (depth > 5 || error == null || seen.has(error)) return parts.join("\n");
+  if (typeof error === "string") {
+    parts.push(error);
+    return parts.join("\n");
+  }
+  if (typeof error !== "object") return parts.join("\n");
+  seen.add(error);
+  const record = error as { message?: unknown; cause?: unknown; code?: unknown; reason?: unknown };
+  if (typeof record.message === "string" && record.message) parts.push(record.message);
+  for (const value of [record.code, record.reason]) {
+    if (typeof value === "string" && value) parts.push(value);
+  }
+  if ("cause" in record) googleErrorChainText(record.cause, parts, seen, depth + 1);
+  return parts.join("\n");
+}
+
+async function readResponseText(res: Response): Promise<string> {
+  if (typeof res.text !== "function") return "";
+  try {
+    const text = await res.text();
+    return typeof text === "string" ? text : "";
+  } catch {
+    return "";
+  }
+}
+
+async function readResponseJson<T>(res: Response): Promise<T> {
+  const text = await readResponseText(res);
+  if (text.trim()) {
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      // Fall through to json() for mocks that only stub json().
+    }
+  }
+  if (typeof res.json === "function") {
+    try {
+      return (await res.json()) as T;
+    } catch {
+      return {} as T;
+    }
+  }
+  return {} as T;
+}
+
 /**
  * Exchanges `GOOGLE_REFRESH_TOKEN` for a fresh OAuth2 access token.
  */
@@ -224,21 +280,33 @@ export async function getGoogleMeetAccessToken(): Promise<string> {
       refresh_token: refreshToken,
       grant_type: "refresh_token",
     }),
+    signal: AbortSignal.timeout(GOOGLE_MEET_FETCH_TIMEOUT_MS),
   });
 
   if (!res.ok) {
-    const errorBody = await res.text();
+    const errorBody = sanitizeGoogleErrorText(await readResponseText(res));
     throw new Error(`Failed to refresh Google OAuth token (${res.status}): ${errorBody}`);
   }
 
-  const data = (await res.json()) as { access_token: string };
+  const data = await readResponseJson<{ access_token: string }>(res);
+  if (typeof data.access_token !== "string" || !data.access_token.trim()) {
+    throw new Error(`Failed to refresh Google OAuth token (${res.status}): missing access_token`);
+  }
   return data.access_token.trim();
 }
 
 /**
  * Base HTTP fetch wrapper with OAuth Bearer Token header for Google Meet API.
  */
-export class GoogleMeetRequestRejected extends Error {}
+export class GoogleMeetRequestRejected extends Error {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message);
+    this.name = "GoogleMeetRequestRejected";
+    if (options && "cause" in options) {
+      (this as { cause?: unknown }).cause = options.cause;
+    }
+  }
+}
 
 async function meetApiFetch<T>(
   endpoint: string,
@@ -246,7 +314,15 @@ async function meetApiFetch<T>(
 ): Promise<T> {
   const creatingSpace = endpoint === "spaces" && options.method === "POST";
   const accessToken = await getGoogleMeetAccessToken().catch(error => {
-    if (creatingSpace) throw new GoogleMeetRequestRejected("Google Meet authorization is unavailable");
+    if (creatingSpace) {
+      const detail = sanitizeGoogleErrorText(error instanceof Error ? error.message : String(error));
+      throw new GoogleMeetRequestRejected(
+        detail
+          ? `Google Meet authorization is unavailable: ${detail}`
+          : "Google Meet authorization is unavailable",
+        { cause: error },
+      );
+    }
     throw error;
   });
   const url = endpoint.startsWith("https://")
@@ -259,15 +335,26 @@ async function meetApiFetch<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  const res = await fetch(url, { ...options, headers });
+  const res = await fetch(url, {
+    ...options,
+    headers,
+    signal: options.signal ?? AbortSignal.timeout(GOOGLE_MEET_FETCH_TIMEOUT_MS),
+  });
 
   if (!res.ok) {
-    if (creatingSpace && [400, 401, 403, 404, 422, 429].includes(res.status)) throw new GoogleMeetRequestRejected(`Google Meet rejected the request (${res.status})`);
-    const errorText = await res.text();
+    const errorText = sanitizeGoogleErrorText(await readResponseText(res));
+    if (creatingSpace && [400, 401, 403, 404, 422, 429].includes(res.status)) {
+      const cause = new Error(`Google Meet API error (${res.status} ${res.statusText}) on ${url}: ${errorText}`);
+      throw new GoogleMeetRequestRejected(
+        `Google Meet rejected the request (${res.status}): ${errorText}`,
+        { cause },
+      );
+    }
     throw new Error(`Google Meet API error (${res.status} ${res.statusText}) on ${url}: ${errorText}`);
   }
 
-  return (await res.json()) as T;
+  if (res.status === 204) return {} as T;
+  return readResponseJson<T>(res);
 }
 
 // ── SPACE MANAGEMENT HELPER FUNCTIONS ────────────────────────────────────────
@@ -326,10 +413,11 @@ async function createGoogleMeetSpaceMemberWithToken(
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ email, role }),
+    signal: AbortSignal.timeout(GOOGLE_MEET_FETCH_TIMEOUT_MS),
   });
 
   if (!res.ok) {
-    const errorText = await res.text();
+    const errorText = sanitizeGoogleErrorText(await readResponseText(res));
     throw new Error(`Google Meet member API error (${res.status}): ${errorText}`);
   }
 
@@ -424,11 +512,27 @@ export async function patchGoogleMeetSpace(
  * Ends an active conference in a Google Meet space.
  * @param spaceName Format: "spaces/{spaceId}" or raw space ID.
  */
-export async function endGoogleMeetActiveConference(spaceName: string): Promise<void> {
+export async function endGoogleMeetActiveConference(
+  spaceName: string,
+): Promise<{ alreadyEnded: boolean }> {
   const formattedName = spaceName.startsWith("spaces/") ? spaceName : `spaces/${spaceName}`;
-  await meetApiFetch<object>(`${formattedName}:endActiveConference`, {
-    method: "POST",
-  });
+  try {
+    await meetApiFetch<object>(`${formattedName}:endActiveConference`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    return { alreadyEnded: false };
+  } catch (error) {
+    const text = googleErrorChainText(error);
+    const isBadRequest = /\b400\b/.test(text);
+    const hasNoActiveConference =
+      /FAILED_PRECONDITION/i.test(text) ||
+      /no active conference/i.test(text) ||
+      /does not have (?:an )?active conference/i.test(text) ||
+      /not currently (?:in )?(?:an )?active conference/i.test(text);
+    if (isBadRequest && hasNoActiveConference) return { alreadyEnded: true };
+    throw error;
+  }
 }
 
 // ── CONFERENCE RECORDS HELPER FUNCTIONS ───────────────────────────────────────
