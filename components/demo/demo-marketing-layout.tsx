@@ -32,7 +32,7 @@ export function DemoAwareMarketingLayout({ children, footer }: { children: React
   if (demo) return <>{children}</>;
   return (
     <CommandMenuProvider>
-      <div className="contents [--marketing-navbar-height:3.5rem] md:[--marketing-navbar-height:4rem]">
+      <div className="contents [--marketing-navbar-height:calc(3.5rem_+_env(safe-area-inset-top,0px))] md:[--marketing-navbar-height:calc(4rem_+_env(safe-area-inset-top,0px))]">
         <Navbar />
         <SiteMain>{children}</SiteMain>
         {footer}

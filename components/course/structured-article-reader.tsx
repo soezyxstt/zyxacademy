@@ -883,7 +883,7 @@ function StructuredArticleReaderContent({
   return (
     <ArticleCodingProvider value={{ courseId: article.courseId, articleId: article.id, articleVersion: article.version, enabled: learnerMode && !adapter, browserOnly: pythonBrowserOnly }}>
     <InteractiveDocumentArticle value={learnerMode && !adapter ? { courseId: article.courseId, articleId: article.id, articleVersion: article.version } : null}>
-    <div className="min-h-screen w-full min-w-0 flex-1 bg-background text-foreground flex flex-col">
+    <div className="min-h-svh w-full min-w-0 flex-1 bg-background text-foreground flex flex-col">
       {/* Sticky Reader Header / Focus Header - only rendered in learner mode */}
       {learnerMode &&
         (isFocusMode ? (
@@ -912,7 +912,7 @@ function StructuredArticleReaderContent({
                 </kbd>
               </Button>
             </div>
-            <div className="h-0.5 bg-border/40" role="progressbar" aria-label={t("articleReader.readingPosition")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={readingPosition}><div className="h-full bg-primary" style={{ width: `${readingPosition}%` }} /></div>
+            <div className="h-0.5 bg-border/40" role="progressbar" aria-label={t("articleReader.readingPosition")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={readingPosition}><div className="h-full w-full origin-left bg-primary" style={{ transform: `scaleX(${readingPosition / 100})` }} /></div>
           </header>
         ) : (
           <header ref={headerRef} className="sticky top-0 z-30 border-b border-border/80 bg-background/95 backdrop-blur-sm">
@@ -1098,8 +1098,8 @@ function StructuredArticleReaderContent({
             {/* Bottom progress track */}
             <div className="w-full h-0.5 bg-border/40" role="progressbar" aria-label={t("articleReader.readingPosition")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={readingPosition}>
               <div
-                className="h-full bg-primary transition-all duration-300 motion-reduce:transition-none"
-                style={{ width: `${readingPosition}%` }}
+                className="h-full w-full origin-left bg-primary transition-transform duration-300 ease-[var(--ease-out)] motion-reduce:transition-none"
+                style={{ transform: `scaleX(${readingPosition / 100})` }}
               />
             </div>
           </header>
@@ -1276,7 +1276,7 @@ function StructuredArticleReaderContent({
 
         {/* Desktop Collapsible Table of Contents */}
         {!isFocusMode && isTocOpen && !isMobile && (
-          <aside className="hidden md:flex flex-col w-64 lg:w-68 shrink-0 border-l border-border/60 h-[calc(100vh-49px)] sticky top-[49px] overflow-hidden">
+          <aside className="hidden md:flex flex-col w-64 lg:w-68 shrink-0 border-l border-border/60 h-[calc(100svh-49px)] sticky top-[49px] overflow-hidden">
             <div className="group/toc flex items-center gap-2 border-b border-border/60 px-3 py-1.5">
               <h2 className="min-w-0 flex-1 text-body-sm font-semibold group-has-[[data-search-expanded=true]]/toc:sr-only">{t("articleReader.thisChapter")}</h2>
               {tocSearch}

@@ -69,7 +69,7 @@ function UserAvatar({ name, image }: { name: string; image: string | null }) {
   }
   return (
     <div aria-hidden className="size-8 rounded-full bg-muted text-foreground font-bold text-body-xs flex items-center justify-center shrink-0 border border-border">
-      {name.charAt(0).toUpperCase() || "?"}
+      {Array.from(name.trim())[0]?.toUpperCase() || "?"}
     </div>
   );
 }

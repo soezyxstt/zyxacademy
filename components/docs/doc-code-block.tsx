@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { DocLocale } from "@/lib/docs/types";
+import { cn } from "@/lib/utils";
 
 export function DocCodeBlock({
   label,
@@ -43,8 +44,14 @@ export function DocCodeBlock({
           aria-label={copied ? copiedLabel : copyLabel}
           className="text-muted-foreground hover:text-foreground"
         >
-          {copied ? <Check className="size-3.5 text-status-success" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
-          <span>{copied ? copiedLabel : copyLabel}</span>
+          <span className="grid grid-cols-1">
+            <span className={cn("col-start-1 row-start-1 inline-flex items-center gap-1.5 transition-opacity duration-[160ms] ease-[var(--ease-out)]", copied ? "opacity-0" : "opacity-100")}>
+              <Copy className="size-3.5" aria-hidden />{copyLabel}
+            </span>
+            <span aria-hidden={!copied} className={cn("col-start-1 row-start-1 inline-flex items-center gap-1.5 transition-opacity duration-[160ms] ease-[var(--ease-out)]", copied ? "opacity-100" : "opacity-0")}>
+              <Check className="size-3.5 text-status-success" aria-hidden />{copiedLabel}
+            </span>
+          </span>
         </Button>
       </div>
       <pre className="overflow-x-auto px-3.5 py-3 font-mono text-code text-foreground">

@@ -20,7 +20,7 @@ export function ProfileAvatar({ image, name }: { image?: string | null; name: st
 
   return (
     <span aria-hidden="true" className="flex size-full items-center justify-center rounded-full bg-primary text-h5 font-bold text-primary-foreground">
-      {name?.charAt(0)?.toUpperCase() || "?"}
+      {Array.from((name ?? "").trim())[0]?.toUpperCase() || "?"}
     </span>
   );
 }

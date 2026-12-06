@@ -129,7 +129,7 @@ function TodayPlanView({ firstName, data, loading, complete }: { firstName: stri
 
                     <Button variant="ghost" size="icon-sm" asChild className="shrink-0 rounded-md hover:bg-muted/60">
                       <Link href={item.href} aria-label={t("dashboard.openItem", { title: item.title })}>
-                        <ArrowRight className="size-4 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
+                        <ArrowRight className="size-4 text-muted-foreground/60 transition-transform [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5 group-hover:text-foreground" />
                       </Link>
                     </Button>
                   </li>

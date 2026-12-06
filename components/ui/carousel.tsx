@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 type CarouselContextValue = {
   viewportRef: (node: HTMLElement | null) => void;
   api: EmblaCarouselType | undefined;
+  axis?: EmblaOptionsType["axis"];
 };
 
 const CarouselContext = React.createContext<CarouselContextValue | null>(null);
@@ -28,16 +29,16 @@ export function Carousel({
 }: React.PropsWithChildren<{ opts?: EmblaOptionsType; className?: string }>) {
   const [viewportRef, api] = useEmblaCarousel(opts);
   return (
-    <CarouselContext.Provider value={{ viewportRef, api }}>
+    <CarouselContext.Provider value={{ viewportRef, api, axis: opts?.axis }}>
       <div className={cn("relative", className)}>{children}</div>
     </CarouselContext.Provider>
   );
 }
 
 export function CarouselContent({ className, ...props }: React.ComponentProps<"div">) {
-  const { viewportRef } = useCarousel();
+  const { viewportRef, axis } = useCarousel();
   return (
-    <div ref={viewportRef} className="overflow-hidden">
+    <div ref={viewportRef} className={cn(axis === "y" ? "touch-pan-x" : "touch-pan-y", "overflow-hidden")}>
       <div className={cn("-ml-4 flex", className)} {...props} />
     </div>
   );
@@ -55,7 +56,7 @@ export function CarouselPrevious({ className, ...props }: React.ComponentProps<t
       variant="outline"
       size="icon"
       className={cn(
-        "interactive absolute left-2 top-1/2 z-10 -translate-y-1/2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        "interactive absolute left-2 top-1/2 z-10 -translate-y-1/2 after:absolute after:-inset-1.5 after:content-[''] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
         className
       )}
       onClick={() => api?.scrollPrev()}
@@ -75,7 +76,7 @@ export function CarouselNext({ className, ...props }: React.ComponentProps<typeo
       variant="outline"
       size="icon"
       className={cn(
-        "interactive absolute right-2 top-1/2 z-10 -translate-y-1/2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        "interactive absolute right-2 top-1/2 z-10 -translate-y-1/2 after:absolute after:-inset-1.5 after:content-[''] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
         className
       )}
       onClick={() => api?.scrollNext()}

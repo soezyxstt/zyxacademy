@@ -55,13 +55,13 @@ export function QuestionImage({ src, alt, className, showCaption = true }: Quest
             decoding="async"
             onError={() => setFailedSrc(cleanSrc)}
             onClick={() => setIsZoomOpen(true)}
-            className="mx-auto block max-h-[420px] w-auto max-w-full cursor-zoom-in rounded-xl border border-border bg-card object-contain shadow-2xs transition-all hover:border-brand-primary/40"
+            className="mx-auto block min-h-20 max-h-[420px] w-auto max-w-full cursor-zoom-in rounded-xl border border-border bg-card object-contain shadow-2xs transition-[border-color] duration-[160ms] ease-[var(--ease-out)] hover:border-brand-primary/40"
           />
           <button
             type="button"
             onClick={() => setIsZoomOpen(true)}
             aria-label={t("zoom")}
-            className="absolute bottom-2 right-2 flex size-7 items-center justify-center rounded-lg bg-background/80 text-foreground shadow-xs opacity-0 backdrop-blur-xs transition-opacity group-hover:opacity-100 hover:bg-background focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="absolute bottom-2 right-2 flex size-7 items-center justify-center rounded-lg bg-background/80 text-foreground shadow-xs opacity-0 backdrop-blur-xs transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100 focus-within:opacity-100 hover:bg-background focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ZoomIn className="size-3.5" />
           </button>

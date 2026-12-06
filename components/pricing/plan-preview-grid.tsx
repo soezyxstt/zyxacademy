@@ -25,7 +25,7 @@ export function PlanPreviewGrid({
   const t = useTranslations("marketing");
   return (
     <div
-      className={className}
+      className={cn("tabular-nums", className)}
       data-pricing-persons={DEFAULT_PERSONS}
       data-pricing-courses={DEFAULT_COURSES}
     >

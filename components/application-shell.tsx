@@ -62,7 +62,7 @@ export function ApplicationShell({
         data-assessment-focus={assessmentFocus ? "" : undefined}
         data-personalized-surface={personalizeTypographyAndSpacing ? "" : undefined}
         className={cn(
-          "relative flex min-h-screen flex-col overflow-x-clip bg-background [--workspace-tab-indicator:var(--foreground)] md:flex-row",
+          "relative flex min-h-svh flex-col overflow-x-clip bg-background [--workspace-tab-indicator:var(--foreground)] md:flex-row",
           className,
         )}
       >

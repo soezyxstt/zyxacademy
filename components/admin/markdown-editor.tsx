@@ -294,8 +294,7 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
           <Button variant="outline" type="button" onClick={() => router.push("/admin/blog")}>
             {blogCopy("cancel")}
           </Button>
-          <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+          <Button type="submit" isLoading={isSubmitting}>
             {blogCopy("save")}
           </Button>
         </div>

@@ -31,7 +31,7 @@ function AccountAvatar({ user }: { user: { name: string; image?: string | null }
   return (
     <Avatar>
       <AvatarImage src={user.image || undefined} alt="" referrerPolicy="no-referrer" />
-      <AvatarFallback>{user.name.trim().charAt(0).toUpperCase() || "?"}</AvatarFallback>
+      <AvatarFallback>{Array.from(user.name.trim())[0]?.toUpperCase() || "?"}</AvatarFallback>
     </Avatar>
   );
 }

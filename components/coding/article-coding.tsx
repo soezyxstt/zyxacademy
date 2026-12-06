@@ -83,7 +83,6 @@ export function ScrollableStaticCode({ code, labels, language }: { code: string;
         }}>{copyState === "copied" ? <Check className="size-4" /> : <Copy className="size-4" />}{copyState === "copied" ? labels.copied : labels.copy}</Button>
       </div>
     </div>
-    {scroll.overflow ? <p id={hintId} className="text-body-xs text-muted-foreground">{labels.overflow}</p> : null}
     {copyState === "failed" ? <p role="status" className="text-body-xs text-muted-foreground">{labels.copyFailed}</p> : null}
     <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">{copyState === "copied" ? <span key={copyCount} data-copy-announcement={copyCount}>{labels.copied}</span> : null}</span>
     <pre ref={ref} role="region" aria-label={labels.region} aria-describedby={scroll.overflow ? hintId : undefined} tabIndex={0} onScroll={measure} onKeyDown={(event) => {
@@ -91,6 +90,7 @@ export function ScrollableStaticCode({ code, labels, language }: { code: string;
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); move(event.key === "ArrowLeft" ? -1 : 1); }
       else if (event.key === "Home" || event.key === "End") { event.preventDefault(); if (ref.current) ref.current.scrollLeft = event.key === "Home" ? 0 : ref.current.scrollWidth; measure(); }
     }} className="max-w-full overflow-x-auto rounded-lg border border-border bg-muted p-3 font-mono text-code sm:p-(--panel-padding) outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"><code>{code}</code></pre>
+    {scroll.overflow ? <p id={hintId} className="text-body-xs text-muted-foreground">{labels.overflow}</p> : null}
   </div>;
 }
 

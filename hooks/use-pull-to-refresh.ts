@@ -19,6 +19,7 @@ import {
   calculatePullDistance,
   canStartPullToRefresh,
   shouldCommitPullGesture,
+  shouldCommitPullOnRelease,
   type CanStartPullParams,
   type PullToRefreshStatus,
 } from "@/lib/pull-to-refresh-gesture";
@@ -29,6 +30,7 @@ export {
   calculatePullDistance,
   canStartPullToRefresh,
   shouldCommitPullGesture,
+  shouldCommitPullOnRelease,
   type CanStartPullParams,
   type PullToRefreshStatus,
 };
@@ -79,6 +81,52 @@ function hasOpenModalDialog(): boolean {
   );
 }
 
+/** Direct targets inside the mobile navbar pull strip. */
+export interface NavbarPullRefs {
+  stripInnerRef: RefObject<HTMLDivElement | null>;
+  ringRef: RefObject<SVGCircleElement | null>;
+  arrowRef: RefObject<HTMLSpanElement | null>;
+  progressBarRef: RefObject<HTMLDivElement | null>;
+  progressFillRef: RefObject<HTMLDivElement | null>;
+}
+
+interface NavbarPullNodes {
+  strip: HTMLDivElement | null;
+  ring: SVGCircleElement | null;
+  arrow: HTMLSpanElement | null;
+  progressBar: HTMLDivElement | null;
+  progressFill: HTMLDivElement | null;
+}
+
+function paintNavbarPull(
+  nodes: NavbarPullNodes,
+  distance: number,
+  progress: number,
+  opacity: string,
+): boolean {
+  const { strip, ring, arrow, progressBar, progressFill } = nodes;
+  if (!strip) return false;
+  const visualDistance = Math.min(distance, MAX_VISUAL_PULL_PX);
+  const reveal = Math.min(32, visualDistance * 0.5);
+  strip.style.transform = `translate3d(0px, ${reveal - 32}px, 0px)`;
+  strip.style.opacity = opacity;
+  if (ring) {
+    ring.style.strokeDashoffset = String(
+      2 * Math.PI * 8 * (1 - Math.min(1, Math.max(0, progress))),
+    );
+  }
+  if (arrow) {
+    arrow.style.transform = `rotate(${progress * 180}deg)`;
+  }
+  if (progressBar) {
+    progressBar.style.opacity = opacity;
+  }
+  if (progressFill) {
+    progressFill.style.transform = `scaleX(${Math.min(1, Math.max(0, progress))})`;
+  }
+  return true;
+}
+
 export interface UsePullToRefreshOptions {
   onRefresh: () => Promise<void> | void;
   disabled?: boolean;
@@ -86,6 +134,7 @@ export interface UsePullToRefreshOptions {
   containerRef: RefObject<HTMLElement | null>;
   indicatorRef?: RefObject<HTMLElement | null>;
   hostRef?: RefObject<HTMLElement | null>;
+  navbarRefs?: RefObject<NavbarPullRefs | null>;
 }
 
 export interface UsePullToRefreshResult {
@@ -101,7 +150,8 @@ export function usePullToRefresh({
   threshold = PULL_THRESHOLD_PX,
   containerRef,
   indicatorRef,
-  hostRef,
+  hostRef: _hostRef,
+  navbarRefs,
 }: UsePullToRefreshOptions): UsePullToRefreshResult {
   const locked = useIsPullToRefreshLocked();
   const [status, setStatus] = useState<PullToRefreshStatus>("idle");
@@ -132,15 +182,32 @@ export function usePullToRefresh({
       const visualDistance = Math.min(distance, MAX_VISUAL_PULL_PX);
       const opacity = String(Math.min(1, distance / 24));
       // The mobile navbar can remain mounted but hidden in the tablet layout.
-      const narrowHost = usesNarrowNavigation() ? hostRef?.current : null;
-      const target = narrowHost ?? indicatorRef?.current;
+      // Write directly to the small navbar strip targets instead of setting
+      // inheritable CSS variables on the whole header subtree.
+      const targets = usesNarrowNavigation() ? navbarRefs?.current : null;
+      if (targets) {
+        const painted = paintNavbarPull(
+          {
+            strip: targets.stripInnerRef.current,
+            ring: targets.ringRef.current,
+            arrow: targets.arrowRef.current,
+            progressBar: targets.progressBarRef.current,
+            progressFill: targets.progressFillRef.current,
+          },
+          distance,
+          progress,
+          opacity,
+        );
+        if (painted) return;
+      }
+      const target = indicatorRef?.current;
       if (!target) return;
       target.style.setProperty("--pull-distance", `${visualDistance}px`);
       target.style.setProperty("--pull-progress", String(progress));
       target.style.setProperty("--pull-turn", `${progress * 180}deg`);
       target.style.setProperty("--pull-opacity", opacity);
     },
-    [hostRef, indicatorRef],
+    [indicatorRef, navbarRefs],
   );
 
   const gestureRef = useRef<{
@@ -149,12 +216,18 @@ export function usePullToRefresh({
     startX: number;
     startY: number;
     distance: number;
+    startTime: number;
+    samples: Array<{ t: number; rawDeltaY: number }>;
+    reducedMotion: boolean;
   }>({
     active: false,
     committed: false,
     startX: 0,
     startY: 0,
     distance: 0,
+    startTime: 0,
+    samples: [],
+    reducedMotion: false,
   });
 
   const executeRefresh = useCallback(async () => {
@@ -214,6 +287,7 @@ export function usePullToRefresh({
       gestureRef.current.active = false;
       gestureRef.current.committed = false;
       gestureRef.current.distance = 0;
+      gestureRef.current.samples = [];
       if (statusRef.current === "pulling" || statusRef.current === "ready") updateStatus("idle");
     };
 
@@ -247,6 +321,9 @@ export function usePullToRefresh({
         startX: touch.clientX,
         startY: touch.clientY,
         distance: 0,
+        startTime: performance.now(),
+        samples: [],
+        reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
       };
     };
 
@@ -289,6 +366,9 @@ export function usePullToRefresh({
 
       const distance = calculatePullDistance(deltaY);
       gesture.distance = distance;
+      const now = performance.now();
+      gesture.samples.push({ t: now, rawDeltaY: deltaY });
+      while (gesture.samples.length > 1 && now - gesture.samples[0]!.t > 100) gesture.samples.shift();
       if (frame === undefined) frame = requestAnimationFrame(paintPull);
       updateStatus(distance >= threshold ? "ready" : "pulling");
     };
@@ -296,12 +376,34 @@ export function usePullToRefresh({
     const handleTouchEnd = () => {
       const gesture = gestureRef.current;
       if (!gesture.active) return;
-      const shouldRefresh = gesture.committed && gesture.distance >= threshold;
+      const now = performance.now();
+      const recent = gesture.samples.filter((sample) => now - sample.t <= 100);
+      const usable = recent.length >= 2 ? recent : gesture.samples;
+      let velocityPxPerSecond = 0;
+      if (usable.length >= 2) {
+        const first = usable[0]!;
+        const last = usable[usable.length - 1]!;
+        const dt = last.t - first.t;
+        if (dt > 0) velocityPxPerSecond = Math.max(0, ((last.rawDeltaY - first.rawDeltaY) / dt) * 1000);
+      } else if (usable.length === 1 && gesture.startTime > 0) {
+        const only = usable[0]!;
+        velocityPxPerSecond = Math.max(0, (only.rawDeltaY / Math.max(1, now - gesture.startTime)) * 1000);
+      }
+      const shouldRefresh =
+        gesture.committed &&
+        shouldCommitPullOnRelease({
+          distance: gesture.distance,
+          threshold,
+          velocityPxPerSecond,
+          reducedMotion: gesture.reducedMotion,
+        });
       if (shouldRefresh) {
         if (frame !== undefined) cancelAnimationFrame(frame);
+        frame = undefined;
         paintPull();
         gesture.active = false;
         gesture.committed = false;
+        gesture.samples = [];
         void executeRefresh();
       } else {
         cancelPull();

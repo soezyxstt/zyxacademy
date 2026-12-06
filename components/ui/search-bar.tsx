@@ -274,7 +274,7 @@ export const SearchBar = React.forwardRef<HTMLInputElement, SearchBarProps>(
           data-search-expanded={isExpandable && isExpanded ? "true" : undefined}
           onBlur={handleContainerBlur}
           className={cn(
-            "group relative flex items-center overflow-hidden transition-[max-width,width,flex-grow,background-color,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+            "group relative flex items-center overflow-hidden transition-[max-width,width,flex-grow,background-color,border-color,box-shadow] duration-[200ms] ease-[var(--ease-out)] motion-reduce:transition-none",
             variantStyles[variant],
             currentSize.container,
             isExpanded
@@ -325,7 +325,8 @@ export const SearchBar = React.forwardRef<HTMLInputElement, SearchBarProps>(
           <input
             ref={inputRef}
             id={inputId}
-            type="text"
+            type="search"
+            enterKeyHint="search"
             value={query}
             onChange={handleChange}
             onKeyDown={handleKeyDown}
@@ -335,7 +336,7 @@ export const SearchBar = React.forwardRef<HTMLInputElement, SearchBarProps>(
             tabIndex={isExpanded ? 0 : -1}
             disabled={disabled}
             className={cn(
-              "min-w-0 bg-transparent text-foreground font-sans placeholder:text-muted-foreground/60 focus:outline-none transition-opacity duration-200 motion-reduce:transition-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden",
+              "min-w-0 bg-transparent text-foreground font-sans placeholder:text-muted-foreground/60 focus:outline-none transition-opacity duration-200 ease-[var(--ease-out)] motion-reduce:transition-none pointer-coarse:text-touch-input [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden",
               isExpanded
                 ? cn("w-full flex-1 opacity-100", currentSize.input)
                 : "w-0 flex-none opacity-0 pointer-events-none p-0",
@@ -360,7 +361,7 @@ export const SearchBar = React.forwardRef<HTMLInputElement, SearchBarProps>(
                 onClick={handleClear}
                 tabIndex={isExpanded ? 0 : -1}
                 className={cn(
-                  "rounded-md text-muted-foreground/70 hover:text-foreground hover:bg-muted/80 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                  "rounded-md text-muted-foreground/70 hover:text-foreground hover:bg-muted/80 transition-[color,background-color,opacity] duration-150 ease-[var(--ease-out)] cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
                   currentSize.clear
                 )}
                 aria-label={t("clear")}

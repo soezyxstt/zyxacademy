@@ -26,7 +26,7 @@ function CollapsibleContent({
     <CollapsiblePrimitive.Content
       data-slot="collapsible-content"
       className={cn(
-        "overflow-hidden data-[state=open]:animate-collapsible-down data-[state=closed]:animate-collapsible-up motion-reduce:animate-none",
+        "overflow-hidden ease-[var(--ease-out)] data-[state=open]:animate-collapsible-down data-[state=open]:duration-[200ms] data-[state=closed]:animate-collapsible-up data-[state=closed]:duration-[160ms] motion-reduce:animate-none",
         className
       )}
       {...props}

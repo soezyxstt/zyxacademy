@@ -370,7 +370,7 @@ export function DiscussionListPane({
         )}
         </header>
       ) : null}
-      <div className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto", listClassName)}>
+      <div className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain", listClassName)}>
         {props.listState === "loading" ? (
           <DiscussionQuestionListSkeleton label={t("loadingQuestions")} />
         ) : props.listState === "error" ? (
@@ -446,7 +446,7 @@ export function DiscussionListPane({
               />
             </Button>
           </CollapsibleTrigger>
-          <CollapsibleContent className="min-h-0 flex-1 overflow-y-auto border-t border-border">
+          <CollapsibleContent className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-border">
             {props.resolvedState === "loading" ? (
               <DiscussionQuestionListSkeleton count={3} label={t("loadingQuestions")} />
             ) : props.resolvedState === "error" ? (
@@ -801,7 +801,7 @@ export function DiscussionThreadOrComposePane({
         data-discussion-status={hideThreadHeader ? "" : undefined}
         aria-describedby={hideThreadHeader ? "discussion-thread-status" : undefined}
         className={cn(
-          "flex min-h-0 flex-1 flex-col space-y-4 overflow-y-auto",
+          "flex min-h-0 flex-1 flex-col space-y-4 overflow-y-auto overscroll-contain",
           messagesPaddingClassName
         )}
       >

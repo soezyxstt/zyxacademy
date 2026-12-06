@@ -48,13 +48,17 @@ const CheckboxField = React.forwardRef<HTMLButtonElement, CheckboxFieldProps>(
         </div>
 
         {error && (
-          <div 
-            className="flex items-start gap-1.5 text-body-sm text-status-error font-medium pl-7 animate-in fade-in slide-in-from-top-1 duration-150"
-            role="alert"
-          >
-            <TriangleAlert className="size-4 shrink-0 mt-0.5" />
-            <span className="leading-normal">{error}</span>
-          </div>
+        <div className="min-h-5 pl-7">
+          {error && (
+            <div
+              className="flex items-start gap-1.5 text-body-sm text-status-error font-medium animate-in fade-in slide-in-from-top-1 duration-150"
+              role="alert"
+            >
+              <TriangleAlert className="size-4 shrink-0 mt-0.5" />
+              <span className="leading-normal">{error}</span>
+            </div>
+          )}
+        </div>
         )}
       </div>
     );

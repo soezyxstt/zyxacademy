@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 export const stepCardVariants = cva(
-  "interactive rounded-xl border px-4 py-3 text-left transition-all duration-200 ease-in-out",
+  "interactive rounded-xl border px-4 py-3 text-left transition-[transform,scale,background-color,border-color,color,opacity,box-shadow] duration-[160ms] ease-[var(--ease-out)]",
   {
     variants: {
       state: {

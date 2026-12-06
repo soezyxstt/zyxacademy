@@ -860,6 +860,7 @@ function TutorDrawerContent({
 
       const handleMove = (ev: MouseEvent | PointerEvent) => {
         if (!isDraggingRef.current) return;
+        if (ev instanceof PointerEvent && ev.pointerId !== pointerId) return;
         ev.preventDefault();
         const delta = dragStartRef.current.startX - ev.clientX;
         const newWidth = clampTutorPanelWidth(dragStartRef.current.startWidth + delta, window.innerWidth);
@@ -907,10 +908,14 @@ function TutorDrawerContent({
       targetEl.addEventListener("pointerup", handleUp as EventListener);
       targetEl.addEventListener("pointercancel", handleUp as EventListener);
 
-      window.addEventListener("pointermove", handleMove as EventListener, { passive: false });
-      window.addEventListener("mousemove", handleMove as EventListener, { passive: false });
-      window.addEventListener("pointerup", handleUp as EventListener);
-      window.addEventListener("mouseup", handleUp as EventListener);
+      // With pointer capture the target receives every move/up, so window
+      // listeners would only duplicate the same events.
+      if (!hasCapture) {
+        window.addEventListener("pointermove", handleMove as EventListener, { passive: false });
+        window.addEventListener("mousemove", handleMove as EventListener, { passive: false });
+        window.addEventListener("pointerup", handleUp as EventListener);
+        window.addEventListener("mouseup", handleUp as EventListener);
+      }
     },
     [sidebarWidth]
   );
@@ -1647,7 +1652,7 @@ function TutorDrawerContent({
           "bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:16px_16px]",
           isDragging
             ? "transition-none select-none"
-            : "transition-[transform,width,opacity,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+            : "transition-[transform,translate,width,opacity,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
           isVisible
             ? cn("translate-x-0 opacity-100", !isExpanded && "md:w-[var(--zyra-panel-width)]")
             : cn("translate-x-full opacity-0 pointer-events-none", !isExpanded && "md:translate-x-0 md:w-0 md:border-l-transparent")
@@ -1674,7 +1679,7 @@ function TutorDrawerContent({
           tabIndex={0}
           title={t("tutorDrawer.resizeHint")}
           className={cn(
-            "absolute left-0 top-0 bottom-0 z-50 hidden w-2.5 cursor-col-resize touch-none select-none items-center justify-center outline-none transition-colors group hover:bg-brand-primary/20 focus-visible:bg-brand-primary/25",
+            "absolute left-0 top-0 bottom-0 z-50 hidden w-2.5 cursor-col-resize touch-none select-none items-center justify-center outline-none transition-colors group hover:bg-brand-primary/20 focus-visible:bg-brand-primary/25 after:absolute after:-inset-x-2 after:inset-y-0 after:content-['']",
             !isExpanded && "md:flex",
             isDragging && "bg-brand-primary/30"
           )}
@@ -1763,7 +1768,7 @@ function TutorDrawerContent({
                             onClick={(e) => handleDeleteSession(sess.id, e)}
                             aria-label={t("tutorDrawer.deleteSession")}
                             title={t("tutorDrawer.deleteSession")}
-                            className="opacity-0 group-hover:opacity-100 p-1 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-opacity"
+                            className="opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 focus-within:opacity-100 p-1 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded transition-opacity"
                           >
                             <Trash2 className="size-3" />
                           </SdkButton>
@@ -2213,22 +2218,68 @@ function TutorDrawerContent({
 
             <div className="flex-1 flex flex-col items-center justify-center p-4">
               {activeAction === "flashcards" ? (
+                <div className="w-full max-w-sm space-y-3">
                 <div
-                  onClick={() => setActionFlipped(!actionFlipped)}
-                  className="w-full max-w-sm aspect-4/3 rounded-2xl border border-border bg-card p-6 flex flex-col items-center justify-center text-center cursor-pointer shadow-lg transition-transform hover:scale-[1.02]"
+                  onClick={(e) => {
+                    if ((e.target as HTMLElement).closest("button, a, input, textarea, select, [role='button']")) return;
+                    setActionFlipped(!actionFlipped);
+                  }}
+                  className="w-full cursor-pointer text-left [perspective:1000px]"
                 >
-                  <span className="text-body-xs font-semibold text-muted-foreground uppercase mb-2">
-                    {actionFlipped ? t("tutorDrawer.answerOrExplanation") : t("tutorDrawer.question")}
-                  </span>
-                  <div className="font-heading text-body-base text-foreground font-semibold min-w-0 max-w-full">
-                    <MarkdownRenderer
-                      content={normalizeTutorMathMarkdown(
-                        String((actionFlipped ? actionData[actionIndex]?.back : actionData[actionIndex]?.front) ?? "")
+                  <div
+                    className={cn(
+                      "grid aspect-4/3 w-full [transform-style:preserve-3d] transition-transform duration-[400ms] ease-[var(--ease-in-out)] motion-reduce:[transform:none] motion-reduce:transition-opacity motion-reduce:duration-[160ms]",
+                      actionFlipped && "[transform:rotateY(180deg)]"
+                    )}
+                  >
+                    <div
+                      aria-hidden={actionFlipped}
+                      inert={actionFlipped}
+                      className={cn(
+                        "[grid-area:1/1] min-h-[12rem] overflow-y-auto rounded-2xl border border-border bg-card p-6 flex flex-col items-center justify-center text-center shadow-lg [backface-visibility:hidden] transition-opacity duration-[160ms] motion-reduce:[transform:none]",
+                        actionFlipped ? "motion-reduce:opacity-0" : "motion-reduce:opacity-100"
                       )}
-                      density="compact"
-                    />
+                    >
+                      <span className="text-body-xs font-semibold text-muted-foreground uppercase mb-2">
+                        {t("tutorDrawer.question")}
+                      </span>
+                      <div className="font-heading text-body-base text-foreground font-semibold min-w-0 max-w-full">
+                        <MarkdownRenderer
+                          content={normalizeTutorMathMarkdown(String(actionData[actionIndex]?.front ?? ""))}
+                          density="compact"
+                        />
+                      </div>
+                      <span className="mt-(--related-gap) text-body-xs text-muted-foreground">{t("tutorDrawer.flipCardHint")}</span>
+                    </div>
+                    <div
+                      aria-hidden={!actionFlipped}
+                      inert={!actionFlipped}
+                      className={cn(
+                        "[grid-area:1/1] min-h-[12rem] overflow-y-auto rounded-2xl border border-border bg-card p-6 flex flex-col items-center justify-center text-center shadow-lg [backface-visibility:hidden] [transform:rotateY(180deg)] transition-opacity duration-[160ms] motion-reduce:[transform:none]",
+                        actionFlipped ? "motion-reduce:opacity-100" : "motion-reduce:opacity-0"
+                      )}
+                    >
+                      <span className="text-body-xs font-semibold text-muted-foreground uppercase mb-2">
+                        {t("tutorDrawer.answerOrExplanation")}
+                      </span>
+                      <div className="font-heading text-body-base text-foreground font-semibold min-w-0 max-w-full">
+                        <MarkdownRenderer
+                          content={normalizeTutorMathMarkdown(String(actionData[actionIndex]?.back ?? ""))}
+                          density="compact"
+                        />
+                      </div>
+                      <span className="mt-(--related-gap) text-body-xs text-muted-foreground">{t("tutorDrawer.flipCardHint")}</span>
+                    </div>
                   </div>
-                  <span className="mt-(--related-gap) text-body-xs text-muted-foreground">{t("tutorDrawer.flipCardHint")}</span>
+                </div>
+                <button
+                  type="button"
+                  aria-pressed={actionFlipped}
+                  onClick={() => setActionFlipped(!actionFlipped)}
+                  className="inline-flex h-9 w-full cursor-pointer items-center justify-center rounded-md border border-border bg-background px-3 text-body-sm font-medium text-foreground transition-[opacity,background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {t("tutorDrawer.flipCardHint")}
+                </button>
                 </div>
               ) : (
                 <div className="w-full max-w-sm space-y-4">
@@ -2245,7 +2296,7 @@ function TutorDrawerContent({
                         type="button"
                         onClick={() => setActionSelectedAnswer(optIdx)}
                         className={cn(
-                          "w-full text-left p-3 rounded-xl border text-body-sm font-medium transition-colors",
+                          "w-full text-left p-3 rounded-xl border text-body-sm font-medium transition-[background-color,border-color,transform,scale] duration-[160ms] ease-[var(--ease-out)] active:scale-[0.98] motion-reduce:active:scale-100",
                           actionSelectedAnswer === optIdx
                             ? "border-brand-primary bg-brand-primary/10 text-brand-primary"
                             : "border-border bg-card hover:bg-muted/50"

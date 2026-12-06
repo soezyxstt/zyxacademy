@@ -9,6 +9,7 @@ import { StudentDashboardContent } from "@/components/dashboard/student-dashboar
 import { getAuthSession, type AuthUser } from "@/lib/auth-session";
 import { getTranslations } from "@/lib/i18n/server";
 import { createMetadata } from "@/lib/site";
+import { Skeleton } from "@/components/ui/skeleton";
 import { DashboardSectionErrorBoundary } from "./dashboard-section-error-boundary";
 import {
   AvailableAssessmentsSection,
@@ -65,6 +66,8 @@ export default async function DashboardPage() {
   return (
     <ApplicationPage>
       <DashboardSectionErrorBoundary variant="silent">
+        {/* No fallback: the profile prompt is a dialog that renders nothing
+            for complete profiles, so a skeleton would collapse on most loads. */}
         <Suspense fallback={null}>
           <ProfilePromptSection user={user} />
         </Suspense>
@@ -83,11 +86,8 @@ export default async function DashboardPage() {
         <>
           {user?.id && (
             <DashboardSectionErrorBoundary variant="silent">
-              <InterventionBanner />
-            </DashboardSectionErrorBoundary>
-          )}
-          {user?.id && (
-            <DashboardSectionErrorBoundary variant="silent">
+              {/* No fallback: weekly reflection renders nothing until a
+                  reflection exists, so a skeleton would collapse on most loads. */}
               <Suspense fallback={null}>
                 <WeeklyReflectionSection userId={user.id} />
               </Suspense>
@@ -111,7 +111,18 @@ export default async function DashboardPage() {
               ),
               gamification: user?.id ? (
                 <DashboardSectionErrorBoundary variant="silent">
-                  <Suspense fallback={null}>
+                  <Suspense
+                    fallback={
+                      <div aria-hidden="true" className="flex items-center gap-3 border-b border-border/40 px-2 pb-4 pt-1">
+                        <Skeleton className="size-14 shrink-0 rounded-md" />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <Skeleton className="h-4 w-32 max-w-full" />
+                          <Skeleton className="h-3 w-48 max-w-full" />
+                        </div>
+                        <Skeleton className="size-4 shrink-0" />
+                      </div>
+                    }
+                  >
                     <GamificationDashboardSummary userId={user.id} />
                   </Suspense>
                 </DashboardSectionErrorBoundary>
@@ -131,7 +142,7 @@ export default async function DashboardPage() {
                   variant="secondary"
                   sectionTitle={<TranslatedText namespace="student" messageKey="dashboard.recommendedCourses" />}
                 >
-                  <Suspense fallback={null}>
+                  <Suspense fallback={<DashboardSectionSkeleton rows={2} />}>
                     <RecommendedCoursesSection user={user} enrolledCourseIds={enrolledCourseIds} />
                   </Suspense>
                 </DashboardSectionErrorBoundary>
@@ -165,6 +176,14 @@ export default async function DashboardPage() {
               ),
             }}
           />
+          {/* Below the primary learning sections: the banner resolves from a
+              client query, so rendering it above them would push tappable
+              primary actions down when it arrives. */}
+          {user?.id && (
+            <DashboardSectionErrorBoundary variant="silent">
+              <InterventionBanner />
+            </DashboardSectionErrorBoundary>
+          )}
         </>
       )}
     </ApplicationPage>

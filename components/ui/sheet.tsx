@@ -9,10 +9,22 @@ import { XIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { MobileSearchInlineProvider } from "@/components/navigation/mobile-chrome-context"
 import { useDialogOpenState } from "@/hooks/use-dialog-history"
+import { useDragDismiss } from "@/hooks/use-drag-dismiss"
+
+const SheetCloseContext = React.createContext<(() => void) | null>(null)
 
 function Sheet({ open, defaultOpen, onOpenChange, ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
   const state = useDialogOpenState({ open, defaultOpen, onOpenChange })
-  return <SheetPrimitive.Root data-slot="sheet" {...props} {...state} />
+  const onOpenChangeRef = React.useRef(state.onOpenChange)
+  React.useEffect(() => {
+    onOpenChangeRef.current = state.onOpenChange
+  }, [state.onOpenChange])
+  const closeSheet = React.useCallback(() => onOpenChangeRef.current(false), [])
+  return (
+    <SheetCloseContext.Provider value={closeSheet}>
+      <SheetPrimitive.Root data-slot="sheet" {...props} {...state} />
+    </SheetCloseContext.Provider>
+  )
 }
 
 function SheetTrigger({
@@ -33,21 +45,33 @@ function SheetPortal({
   return <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />
 }
 
-function SheetOverlay({
-  className,
-  ...props
-}: React.ComponentProps<typeof SheetPrimitive.Overlay>) {
+const SheetOverlay = React.forwardRef<
+  React.ComponentRef<typeof SheetPrimitive.Overlay>,
+  React.ComponentProps<typeof SheetPrimitive.Overlay>
+>(function SheetOverlay({ className, ...props }, ref) {
   return (
     <SheetPrimitive.Overlay
+      ref={ref}
       data-slot="sheet-overlay"
       className={cn(
-        "fixed inset-0 z-50 bg-black/20 duration-200 supports-backdrop-filter:backdrop-blur-xs data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=open]:opacity-100 motion-reduce:data-[state=closed]:animate-none",
+        "fixed inset-0 z-50 bg-black/20 duration-[200ms] ease-[var(--ease-out)] supports-backdrop-filter:backdrop-blur-xs data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[swiping=true]:animate-none data-[swiping=true]:transition-none data-[drag-dismissed=true]:animate-none data-[drag-released=true]:data-[state=open]:animate-none motion-reduce:duration-[160ms]",
         className
       )}
       {...props}
     />
   )
-}
+})
+
+const SHEET_SLIDE_BY_SIDE = {
+  bottom:
+    "data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom",
+  top:
+    "data-[state=open]:slide-in-from-top data-[state=closed]:slide-out-to-top",
+  left:
+    "data-[state=open]:slide-in-from-left data-[state=closed]:slide-out-to-left",
+  right:
+    "data-[state=open]:slide-in-from-right data-[state=closed]:slide-out-to-right",
+} as const
 
 function SheetContent({
   className,
@@ -56,6 +80,10 @@ function SheetContent({
   showCloseButton = true,
   closeLabel,
   onEscapeKeyDown,
+  onPointerDown,
+  onPointerMove,
+  onPointerUp,
+  onPointerCancel,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left"
@@ -63,18 +91,54 @@ function SheetContent({
   closeLabel?: string
 }) {
   const t = useTranslations("ui")
+  const closeSheet = React.useContext(SheetCloseContext)
+  const panelRef = React.useRef<HTMLDivElement>(null)
+  const overlayRef = React.useRef<HTMLDivElement>(null)
+  const dragHandlers = useDragDismiss({
+    side,
+    panelRef,
+    overlayRef,
+    onDismiss: () => closeSheet?.(),
+  })
+  const safeAreaClass =
+    side === "bottom"
+      ? "pb-[max(1rem,env(safe-area-inset-bottom))]"
+      : side === "top"
+        ? "pt-[max(1rem,env(safe-area-inset-top))]"
+        : side === "left"
+          ? "pl-[max(1rem,env(safe-area-inset-left))]"
+          : "pr-[max(1rem,env(safe-area-inset-right))]"
   return (
     <SheetPortal>
-      <SheetOverlay />
+      <SheetOverlay ref={overlayRef} />
       <SheetPrimitive.Content
+        ref={panelRef}
         data-slot="sheet-content"
         data-side={side}
         className={cn(
-          "fixed z-50 flex flex-col gap-4 bg-popover bg-clip-padding text-body-sm text-popover-foreground shadow-lg transition ease-out data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:border-t data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:border-r data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:border-b data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm data-[state=open]:animate-in data-[state=open]:duration-300 data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[side=bottom]:data-[state=open]:slide-in-from-bottom data-[side=left]:data-[state=open]:slide-in-from-left data-[side=right]:data-[state=open]:slide-in-from-right data-[side=top]:data-[state=open]:slide-in-from-top data-[side=bottom]:data-[state=closed]:slide-out-to-bottom data-[side=left]:data-[state=closed]:slide-out-to-left data-[side=right]:data-[state=closed]:slide-out-to-right data-[side=top]:data-[state=closed]:slide-out-to-top motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none motion-reduce:data-[state=open]:opacity-100 motion-reduce:data-[state=open]:translate-x-0 motion-reduce:data-[state=open]:translate-y-0",
+          "fixed z-50 flex flex-col gap-4 overscroll-contain bg-popover bg-clip-padding text-body-sm text-popover-foreground shadow-lg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:duration-[300ms] data-[state=closed]:duration-[200ms] ease-[var(--ease-drawer)] data-[swiping=true]:animate-none data-[swiping=true]:transition-none data-[drag-dismissed=true]:animate-none data-[drag-released=true]:data-[state=open]:animate-none data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:border-t data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:border-r data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:border-b data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm motion-reduce:fade-in-0 motion-reduce:fade-out-0 motion-reduce:slide-in-from-bottom-0 motion-reduce:slide-out-to-bottom-0 motion-reduce:slide-in-from-top-0 motion-reduce:slide-out-to-top-0 motion-reduce:slide-in-from-left-0 motion-reduce:slide-out-to-left-0 motion-reduce:slide-in-from-right-0 motion-reduce:slide-out-to-right-0 motion-reduce:duration-[160ms]",
+          SHEET_SLIDE_BY_SIDE[side],
           side === "left" || side === "right" ? "max-w-[calc(100%-1rem)]" : "max-h-[calc(100dvh-1rem)]",
+          safeAreaClass,
           className
         )}
         {...props}
+        onPointerDown={(event) => {
+          dragHandlers.onPointerDown(event)
+          onPointerDown?.(event)
+        }}
+        onPointerMove={(event) => {
+          dragHandlers.onPointerMove(event)
+          onPointerMove?.(event)
+        }}
+        onPointerUp={(event) => {
+          dragHandlers.onPointerUp(event)
+          onPointerUp?.(event)
+        }}
+        onPointerCancel={(event) => {
+          dragHandlers.onPointerCancel(event)
+          onPointerCancel?.(event)
+        }}
         onEscapeKeyDown={(event) => {
           onEscapeKeyDown?.(event)
           if (event.defaultPrevented || !(event.target instanceof Element)) return
@@ -88,12 +152,21 @@ function SheetContent({
           if (!event.isComposing) closeSearch.click()
         }}
       >
+        {side === "bottom" && (
+          <div
+            data-drag-dismiss-handle=""
+            aria-hidden="true"
+            className="flex h-11 shrink-0 -mb-4 cursor-grab touch-pan-x items-center justify-center"
+          >
+            <span className="h-1.5 w-10 rounded-full bg-muted-foreground/30" />
+          </div>
+        )}
         <MobileSearchInlineProvider>{children}</MobileSearchInlineProvider>
         {showCloseButton && (
           <SheetPrimitive.Close data-slot="sheet-close" asChild>
             <Button
               variant="ghost"
-              className="absolute top-3 right-3"
+              className="absolute top-3 right-3 after:absolute after:-inset-2 after:content-['']"
               size="icon-sm"
             >
               <XIcon
