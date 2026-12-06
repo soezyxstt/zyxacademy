@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 mock.module("server-only", () => ({}));
 
 const { parseAdminCourseSlug, getAdminCourseNavItems, isCourseSidebarItemActive } = await import("@/components/admin-sidebar");
+const { buildAdminCourseSidebarGroups, isAdminSubTabActive } = await import("@/components/navigation/admin/admin-nav-model");
 const { getRouteTitle } = await import("@/components/mobile-navbar");
 const routeTitle = (path: string) => getRouteTitle(path, undefined, (key) => key);
 const adminMessages = JSON.parse(readFileSync("messages/id/admin.json", "utf8"));
@@ -44,103 +45,127 @@ describe("Admin Course Workspace Navigation & Mobile Route Titles Contract", () 
       expect(parseAdminCourseSlug("/admin/courses/bad%segment/documents")).toBeNull();
     });
   });
-
-  describe("Contextual course sidebar items contract (getAdminCourseNavItems)", () => {
+  describe("Contextual course sidebar groups contract (buildAdminCourseSidebarGroups)", () => {
     const slug = "kalkulus-1";
-    const items = getAdminCourseNavItems(slug);
-
-    test("returns exactly five course sections in the prescribed order", () => {
-      expect(items).toHaveLength(5);
-      expect(items.map((i) => i.id)).toEqual(["ringkasan", "siapkan", "tulis", "nilai", "pantau"]);
-      expect(items.map((i) => i.label)).toEqual([
-        "Ringkasan",
-        "Siapkan",
-        "Tulis",
-        "Nilai",
-        "Pantau",
-      ]);
+    const groups = buildAdminCourseSidebarGroups({
+      slug,
+      overviewLabel: "Overview",
+      groupLabels: { prepare: "Prepare", write: "Write", assess: "Assess", monitor: "Monitor" },
+      labels: {
+        bab: "Chapters",
+        documents: "Documents",
+        videos: "Videos",
+        quizzes: "Quizzes",
+        tryouts: "Tryouts",
+        questions: "Questions",
+        flashcards: "Flashcards",
+        results: "Results",
+        leaderboard: "Rank",
+        analytics: "Quiz insights",
+        review: "Review",
+        settings: "Settings",
+      },
     });
 
-    test("section landings point at the first child page of each section", () => {
-      expect(items.map((i) => i.href)).toEqual([
-        `/admin/courses/${slug}`,
-        `/admin/courses/${slug}/bab`,
-        `/admin/courses/${slug}/review`,
-        `/admin/courses/${slug}/quizzes`,
-        `/admin/courses/${slug}/results`,
-      ]);
+    test("returns an unlabeled overview group followed by four labeled groups", () => {
+      expect(groups.map((group) => group.id)).toEqual([null, "prepare", "write", "assess", "monitor"]);
+      expect(groups.map((group) => group.label)).toEqual([null, "Prepare", "Write", "Assess", "Monitor"]);
+      expect(groups[0].items.map((item) => item.id)).toEqual(["overview"]);
+      expect(groups[0].items[0].href).toBe(`/admin/courses/${slug}`);
+      expect(groups[0].items[0].exact).toBe(true);
     });
 
-    test("sections carry their child pages as activation paths", () => {
-      const byId = new Map(items.map((item) => [item.id, item]));
-      expect(byId.get("siapkan")?.paths).toEqual([
-        `/admin/courses/${slug}/bab`,
-        `/admin/courses/${slug}/documents`,
-        `/admin/courses/${slug}/videos`,
+    test("groups contain direct destinations in the prescribed order without settings", () => {
+      expect(groups[1].items.map((item) => item.id)).toEqual(["bab", "documents", "videos"]);
+      expect(groups[2].items.map((item) => item.id)).toEqual(["review", "flashcards"]);
+      expect(groups[3].items.map((item) => item.id)).toEqual(["quizzes", "tryouts", "questions", "analytics"]);
+      expect(groups[4].items.map((item) => item.id)).toEqual(["results", "leaderboard"]);
+      const allItems = groups.flatMap((group) => group.items);
+      expect(allItems.map((item) => item.id)).toEqual([
+        "overview",
+        "bab",
+        "documents",
+        "videos",
+        "review",
+        "flashcards",
+        "quizzes",
+        "tryouts",
+        "questions",
+        "analytics",
+        "results",
+        "leaderboard",
       ]);
-      expect(byId.get("tulis")?.paths).toEqual([
-        `/admin/courses/${slug}/review`,
-        `/admin/courses/${slug}/flashcards`,
-      ]);
-      expect(byId.get("nilai")?.paths).toEqual([
-        `/admin/courses/${slug}/quizzes`,
-        `/admin/courses/${slug}/tryouts`,
-        `/admin/courses/${slug}/questions`,
-        `/admin/courses/${slug}/analytics`,
-      ]);
-      expect(byId.get("pantau")?.paths).toEqual([
-        `/admin/courses/${slug}/results`,
-        `/admin/courses/${slug}/leaderboard`,
-      ]);
-    });
-
-    test("marks only Ringkasan as exact: true to avoid greedy matching", () => {
-      const ringkasanItem = items.find((i) => i.id === "ringkasan");
-      expect(ringkasanItem?.exact).toBe(true);
-
-      const otherItems = items.filter((i) => i.id !== "ringkasan");
-      for (const item of otherItems) {
-        expect(item.exact).toBeFalsy();
+      expect(allItems.some((item) => item.id === "settings")).toBe(false);
+      for (const item of allItems) {
+        expect(item.icon).toBe(item.id);
       }
     });
 
-    test("resolves active state correctly across routes", () => {
-      const isItemActive = isCourseSidebarItemActive;
+    test("direct destinations resolve to their course routes", () => {
+      const byId = new Map(groups.flatMap((group) => group.items).map((item) => [item.id, item]));
+      expect(byId.get("bab")?.href).toBe(`/admin/courses/${slug}/bab`);
+      expect(byId.get("documents")?.href).toBe(`/admin/courses/${slug}/documents`);
+      expect(byId.get("videos")?.href).toBe(`/admin/courses/${slug}/videos`);
+      expect(byId.get("review")?.href).toBe(`/admin/courses/${slug}/review`);
+      expect(byId.get("flashcards")?.href).toBe(`/admin/courses/${slug}/flashcards`);
+      expect(byId.get("analytics")?.href).toBe(`/admin/courses/${slug}/analytics`);
+      expect(byId.get("leaderboard")?.href).toBe(`/admin/courses/${slug}/leaderboard`);
+    });
 
-      // Root course route: only Ringkasan is active
+    test("resolves active state by direct path matching", () => {
+      const byId = new Map(groups.flatMap((group) => group.items).map((item) => [item.id, item]));
       const rootPath = `/admin/courses/${slug}`;
-      expect(isItemActive(items[0], rootPath)).toBe(true);
-      expect(items.slice(1).every((i) => !isItemActive(i, rootPath))).toBe(true);
+      expect(isAdminSubTabActive(byId.get("overview")!, rootPath)).toBe(true);
+      expect([...byId.values()].filter((item) => item.id !== "overview").every((item) => !isAdminSubTabActive(item, rootPath))).toBe(true);
 
-      // Documents and videos routes activate the Siapkan section
-      expect(isItemActive(items[1], `/admin/courses/${slug}/documents`)).toBe(true);
-      expect(isItemActive(items[1], `/admin/courses/${slug}/videos`)).toBe(true);
-      expect(isItemActive(items[1], `/admin/courses/${slug}/bab`)).toBe(true);
-      expect(isItemActive(items[0], `/admin/courses/${slug}/videos`)).toBe(false);
+      expect(isAdminSubTabActive(byId.get("bab")!, `/admin/courses/${slug}/bab`)).toBe(true);
+      expect(isAdminSubTabActive(byId.get("bab")!, `/admin/courses/${slug}/documents`)).toBe(false);
+      expect(isAdminSubTabActive(byId.get("documents")!, `/admin/courses/${slug}/documents`)).toBe(true);
+      expect(isAdminSubTabActive(byId.get("documents")!, `/admin/courses/${slug}/documents/mat-1`)).toBe(true);
+      expect(isAdminSubTabActive(byId.get("videos")!, `/admin/courses/${slug}/videos`)).toBe(true);
 
-      // Review route activates the Tulis section
-      expect(isItemActive(items[2], `/admin/courses/${slug}/review`)).toBe(true);
-      expect(isItemActive(items[2], `/admin/courses/${slug}/flashcards`)).toBe(true);
+      expect(isAdminSubTabActive(byId.get("review")!, `/admin/courses/${slug}/review`)).toBe(true);
+      expect(isAdminSubTabActive(byId.get("review")!, `/admin/courses/${slug}/flashcards`)).toBe(false);
+      expect(isAdminSubTabActive(byId.get("flashcards")!, `/admin/courses/${slug}/flashcards`)).toBe(true);
 
-      // Analytics route activates the Nilai section, leaderboard activates Pantau
-      expect(isItemActive(items[3], `/admin/courses/${slug}/analytics`)).toBe(true);
-      expect(isItemActive(items[4], `/admin/courses/${slug}/leaderboard`)).toBe(true);
+      expect(isAdminSubTabActive(byId.get("quizzes")!, `/admin/courses/${slug}/quizzes/new`)).toBe(true);
+      expect(isAdminSubTabActive(byId.get("analytics")!, `/admin/courses/${slug}/analytics`)).toBe(true);
+      expect(isAdminSubTabActive(byId.get("leaderboard")!, `/admin/courses/${slug}/results`)).toBe(false);
+      expect(isAdminSubTabActive(byId.get("results")!, `/admin/courses/${slug}/results`)).toBe(true);
 
-      // Quizzes nested route (/quizzes/new): Nilai is active, others not
-      const newQuizPath = `/admin/courses/${slug}/quizzes/new`;
-      expect(isItemActive(items[0], newQuizPath)).toBe(false);
-      expect(isItemActive(items[3], newQuizPath)).toBe(true);
-
-      // Settings lives in the sidebar footer, so no main section is active there
       const settingsPath = `/admin/courses/${slug}/settings`;
-      expect(items.every((i) => !isItemActive(i, settingsPath))).toBe(true);
+      expect([...byId.values()].every((item) => !isAdminSubTabActive(item, settingsPath))).toBe(true);
+    });
 
-      // Encoded slugs and trailing slashes still resolve the active section
+    test("flattened getAdminCourseNavItems mirrors the grouped destinations", () => {
+      const items = getAdminCourseNavItems(slug);
+      expect(items.map((item) => item.id)).toEqual([
+        "overview",
+        "bab",
+        "documents",
+        "videos",
+        "review",
+        "flashcards",
+        "quizzes",
+        "tryouts",
+        "questions",
+        "analytics",
+        "results",
+        "leaderboard",
+      ]);
+      expect(items[0].href).toBe(`/admin/courses/${slug}`);
+      expect(items[0].exact).toBe(true);
+      for (const item of items) {
+        expect(item.icon).toBeDefined();
+        expect(isCourseSidebarItemActive(item, item.href)).toBe(true);
+      }
+      expect(isCourseSidebarItemActive(items[0], `/admin/courses/${slug}/videos`)).toBe(false);
+
       const encodedItems = getAdminCourseNavItems("kalkulus 1");
-      const encodedContent = encodedItems.find((i) => i.id === "siapkan")!;
-      expect(encodedContent.href).toBe("/admin/courses/kalkulus%201/bab");
-      expect(isItemActive(encodedContent, "/admin/courses/kalkulus%201/documents/")).toBe(true);
-      expect(isItemActive(encodedItems[0], "/admin/courses/kalkulus%201/")).toBe(true);
+      const encodedContent = encodedItems.find((item) => item.id === "documents")!;
+      expect(encodedContent.href).toBe("/admin/courses/kalkulus%201/documents");
+      expect(isCourseSidebarItemActive(encodedContent, "/admin/courses/kalkulus%201/documents/")).toBe(true);
+      expect(isCourseSidebarItemActive(encodedItems[0], "/admin/courses/kalkulus%201/")).toBe(true);
     });
   });
 

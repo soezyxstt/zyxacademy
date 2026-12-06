@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
 const fixture = "/visual-fixtures/desktop-sidebar-cases?case=admin-course";
 
@@ -10,41 +10,42 @@ async function open(page: Page, query = "") {
   await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
 }
 
-async function capture(page: Page) {
+async function capture(page: Page, testInfo: TestInfo, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath(`screenshots/${name}.png`), fullPage: false });
 }
 
-test("admin course sidebar shows pipeline sections and siapkan strip lists bab documents videos", async ({ page }) => {
-  await open(page, "&section=siapkan");
+test("admin course sidebar lists grouped direct destinations", async ({ page }, testInfo) => {
+  await open(page);
   if (page.viewportSize()!.width >= 1024) {
     const sidebar = page.locator("aside[data-desktop-sidebar]").first();
-    await expect(sidebar.getByRole("link", { name: "Ringkasan" })).toBeVisible();
-    await expect(sidebar.getByRole("link", { name: "Siapkan" })).toBeVisible();
-    await expect(sidebar.getByRole("link", { name: "Tulis" })).toBeVisible();
-    await expect(sidebar.getByRole("link", { name: "Nilai" })).toBeVisible();
-    await expect(sidebar.getByRole("link", { name: "Pantau" })).toBeVisible();
-    await expect(sidebar.getByRole("link", { name: "Pengaturan" })).toBeVisible();
-    await expect(sidebar.getByRole("link", { name: "Video" })).toHaveCount(0);
-    await expect(page.locator("main").getByRole("link", { name: /Video/ })).toBeVisible();
-    await expect(page.locator("main").getByRole("link", { name: /^Bab/ })).toBeVisible();
+    for (const name of [
+      "Ringkasan",
+      "Bab",
+      "Dokumen",
+      "Video",
+      "Review materi",
+      "Flashcard",
+      "Kuis",
+      "Tryout",
+      "Soal",
+      "Insight kuis",
+      "Hasil",
+      "Papan peringkat",
+      "Pengaturan",
+    ]) {
+      await expect(sidebar.getByRole("link", { name }).first()).toBeVisible();
+    }
+    await expect(sidebar.getByRole("link", { name: "Siapkan" })).toHaveCount(0);
+    await expect(sidebar.getByRole("link", { name: "Tulis" })).toHaveCount(0);
+    await expect(sidebar.getByRole("link", { name: "Nilai" })).toHaveCount(0);
+    await expect(sidebar.getByRole("link", { name: "Pantau" })).toHaveCount(0);
   }
-  await expect(page.locator("main").getByRole("link", { name: /Dokumen/ })).toBeVisible();
-  await capture(page);
+  await capture(page, testInfo, "admin-course-sidebar");
 });
 
-test("nilai strip contains quiz insights and pantau strip contains results and ranking", async ({ page }) => {
-  await open(page, "&section=nilai");
-  await expect(page.locator("main").getByRole("link", { name: /Kuis/ }).first()).toBeVisible();
-  if (page.viewportSize()!.width >= 1024) {
-    await expect(page.locator("main").getByRole("link", { name: /Insight kuis/ })).toBeVisible();
-    await expect(page.locator("main").getByRole("link", { name: /Soal/ })).toBeVisible();
-  }
-  await capture(page);
-
-  await open(page, "&section=pantau");
-  await expect(page.locator("main").getByRole("link", { name: /Hasil/ })).toBeVisible();
-  if (page.viewportSize()!.width >= 1024) {
-    await expect(page.locator("main").getByRole("link", { name: /Peringkat/ })).toBeVisible();
-  }
-  await capture(page);
+test("admin course page content has no in-page section strip", async ({ page }, testInfo) => {
+  await open(page, "&section=siapkan");
+  await expect(page.locator("main").getByRole("link", { name: /Dokumen/ })).toHaveCount(0);
+  await capture(page, testInfo, "admin-course-no-section-strip");
 });

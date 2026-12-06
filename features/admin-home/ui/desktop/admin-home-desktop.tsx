@@ -13,11 +13,7 @@ export function AdminHomeDesktop({ failedJobs, categories }: AdminHomeViewProps)
   const t = useTranslations("admin.dashboardStats");
   return (
     <div className="space-y-(--section-gap)">
-      <AdminPageHeader
-        icon={LayoutDashboard}
-        title="Admin"
-        actions={<RefreshAnalyticsButton />}
-      />
+      <AdminPageHeader icon={LayoutDashboard} title="Admin" />
 
       {failedJobs > 0 && (
         <Alert variant="destructive">
@@ -31,10 +27,25 @@ export function AdminHomeDesktop({ failedJobs, categories }: AdminHomeViewProps)
         </Alert>
       )}
 
+      {categories.length === 0 ? (
+        <div className="flex justify-end">
+          <RefreshAnalyticsButton className="shrink-0" />
+        </div>
+      ) : null}
+
       <div className="columns-1 gap-6 lg:columns-2 xl:columns-3">
-        {categories.map((category) => (
+        {categories.map((category, index) => (
           <section key={category.name} className="mb-5 inline-block w-full align-top">
-            {category.name && <h2 className="border-b border-border/60 pb-2 font-heading text-body-base font-bold">{category.name}</h2>}
+            {index === 0 ? (
+              <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2">
+                {category.name ? (
+                  <h2 className="font-heading text-body-base font-bold">{category.name}</h2>
+                ) : null}
+                <RefreshAnalyticsButton className="ml-auto shrink-0" />
+              </div>
+            ) : category.name ? (
+              <h2 className="border-b border-border/60 pb-2 font-heading text-body-base font-bold">{category.name}</h2>
+            ) : null}
             <div className="divide-y divide-border/60">
               {category.items.map((item) => (
                 <Link

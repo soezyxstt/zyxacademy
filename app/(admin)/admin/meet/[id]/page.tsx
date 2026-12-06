@@ -87,6 +87,19 @@ export default function DetailedMeetingLogPage({
     return translate("meetDetailUI.minutesSeconds", { minutes: mins, seconds: secs });
   };
 
+  const reloadAction = (
+    <AdminIconAction
+      label={translate("meetDetailUI.reload")}
+      type="button"
+      variant="outline"
+      className="ml-auto shrink-0"
+      onClick={fetchAnalytics}
+      disabled={loading}
+    >
+      <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />
+    </AdminIconAction>
+  );
+
   return (
     <div className="space-y-(--section-gap)">
       <AdminPageHeader
@@ -94,32 +107,24 @@ export default function DetailedMeetingLogPage({
         title={translate("meetDetailUI.title")}
         backHref="/admin/meet"
         backLabel={translate("meetDetailUI.back")}
-        actions={
-          <AdminIconAction label={translate("meetDetailUI.reload")}
-            type="button"
-            variant="outline"
-            onClick={fetchAnalytics}
-            disabled={loading}>
-            <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />
-          </AdminIconAction>
-        }
       />
 
       {error && (
         <div role="alert" className="flex items-start gap-2 border-b border-status-error/30 pb-(--compact-gap) text-body-sm text-status-error">
           <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <p>{translate(`meetDetailUI.${error}`)}</p>
+          <p className="min-w-0 flex-1">{translate(`meetDetailUI.${error}`)}</p>
+          {reloadAction}
         </div>
       )}
 
       {loading ? (
         <MeetDetailSkeleton />
       ) : !analytics ? (
-        <AdminEmptyState compact icon={AlertCircle} title={translate("meetDetailUI.notFound")} />
+        <AdminEmptyState compact icon={AlertCircle} title={translate("meetDetailUI.notFound")} action={error ? undefined : reloadAction} />
       ) : (
         <div className="space-y-(--section-gap)">
           {/* Overview metric strip */}
-          <AdminStatStrip>
+          <AdminStatStrip trailing={reloadAction}>
             <AdminStatStripItem
               icon={Clock}
               label={translate("meetDetailUI.timeDuration")}

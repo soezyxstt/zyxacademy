@@ -18,7 +18,6 @@ import {
 import { useTranslations } from "@/lib/i18n/client";
 import { useUrlTab } from "@/hooks/use-url-tab";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SearchBar } from "@/components/ui/search-bar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/components/ui/toast";
@@ -190,26 +189,11 @@ export function CourseReviewWorkspace(props: Props) {
   }
 
   const kindLabel = t(`courseReview.kinds.${kind}`);
+  const kindFilterLabel = t("courseReview.kindLabel");
   const hasActiveFilters = Boolean(query.trim() || chapterId || statusFilter !== "review");
 
   return (
     <div className="space-y-4">
-      <Tabs value={kind} onValueChange={(value) => setKindValue(value)}>
-        <TabsList variant="page" flush={false} sticky={false}>
-          {COURSE_REVIEW_KINDS.map((candidate) => {
-            const count = needsReviewCounts[candidate];
-            return (
-              <TabsTrigger key={candidate} value={candidate}>
-                {t(`courseReview.kinds.${candidate}`)}
-                {count > 0 ? (
-                  <span className="text-body-xs tabular-nums text-muted-foreground">{count}</span>
-                ) : null}
-              </TabsTrigger>
-            );
-          })}
-        </TabsList>
-      </Tabs>
-
       {legacyPending.length > 0 ? (
         <LegacyPendingSection
           bundles={legacyPending}
@@ -247,6 +231,27 @@ export function CourseReviewWorkspace(props: Props) {
 
         <div className="min-w-0 space-y-4">
           <div className="flex flex-wrap items-center gap-2">
+            <Select value={kind} onValueChange={(value) => setKindValue(value)}>
+              <SelectTrigger
+                variant="inline"
+                className="max-w-44 shrink-0"
+                aria-label={kindFilterLabel}
+                data-testid="course-review-kind-select"
+              >
+                <SelectValue placeholder={kindLabel} />
+              </SelectTrigger>
+              <SelectContent>
+                {COURSE_REVIEW_KINDS.map((candidate) => {
+                  const count = needsReviewCounts[candidate];
+                  const label = t(`courseReview.kinds.${candidate}`);
+                  return (
+                    <SelectItem key={candidate} value={candidate}>
+                      {count > 0 ? `${label} (${count})` : label}
+                    </SelectItem>
+                  );
+                })}
+              </SelectContent>
+            </Select>
             <SearchBar
               collapsible
               size="sm"

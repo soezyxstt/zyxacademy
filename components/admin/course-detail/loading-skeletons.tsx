@@ -1,5 +1,4 @@
 import { AdminLoadingStatus } from "@/components/admin/loading-status";
-import { CourseLoadingHeader } from "./course-loading-header";
 import { Skeleton } from "@/components/ui/skeleton";
 
 function Toolbar() {
@@ -41,10 +40,9 @@ function Stats() {
   );
 }
 
-function Shell({ children, courseHeader = true }: { children: React.ReactNode; courseHeader?: boolean }) {
+function Shell({ children }: { children: React.ReactNode }) {
   return (
     <AdminLoadingStatus className="min-w-0 space-y-(--compact-gap)">
-      {courseHeader && <CourseLoadingHeader />}
       {children}
     </AdminLoadingStatus>
   );
@@ -140,7 +138,7 @@ export function CourseLeaderboardLoading() {
 }
 
 export function CourseReviewLoading() {
-  return <Shell><Skeleton className="h-9 w-64 max-w-full" /><Toolbar /><Rows /></Shell>;
+  return <Shell><Toolbar /><Rows /></Shell>;
 }
 
 export function CourseReviewDetailLoading() {
@@ -169,7 +167,7 @@ export function CourseReviewDetailLoading() {
 
 export function CourseQuizFormLoading() {
   return (
-    <Shell courseHeader={false}>
+    <Shell>
       <div className="flex flex-wrap items-center justify-between gap-2" aria-hidden="true">
         <div className="flex gap-2">
           <Skeleton className="h-9 w-32 max-w-full" />
@@ -198,7 +196,7 @@ export function CourseTryoutsLoading() {
 
 export function CourseAnalyticsDetailLoading() {
   return (
-    <Shell courseHeader={false}>
+    <Shell>
       <div className="hidden justify-end md:flex" aria-hidden="true">
         <Skeleton className="size-9 shrink-0" />
       </div>

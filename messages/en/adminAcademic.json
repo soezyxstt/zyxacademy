@@ -657,6 +657,7 @@
     "searchLabel": "Search {kind}",
     "allChapters": "All chapters",
     "chaptersLabel": "Chapters",
+    "kindLabel": "Content type",
     "noChapter": "No chapter",
     "filterNeedsReview": "Needs review",
     "filterAll": "All",

@@ -29,7 +29,7 @@ export default async function AdminCourseSettingsPage({ params }: Props) {
 
   return (
     <div className="min-w-0 space-y-(--compact-gap)">
-      <CourseDetailHeader course={course} />
+      <CourseDetailHeader title={course.title} />
       <SettingsTab course={course} />
     </div>
   );

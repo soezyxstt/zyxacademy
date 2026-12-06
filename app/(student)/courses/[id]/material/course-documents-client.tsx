@@ -41,6 +41,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useUrlTab } from "@/hooks/use-url-tab";
 import { cn } from "@/lib/utils";
 import { courseListRowClass } from "@/components/course/course-surfaces";
@@ -571,17 +572,31 @@ export function CourseDocumentsClient({
         flush={!hasLockedNotice}
         className={isAdmin ? undefined : "[&_[data-state=active][data-slot=tabs-trigger]]:after:bg-foreground [&_[data-active=true][data-slot=tabs-more-trigger]]:after:bg-foreground"}
         aria-label={t("documents.courseCategoryLabel")}
-        trailing={isAdmin && activeTab === "all" ? (
-          <Button
-            type="button"
-            size="icon"
-            className="shadow-xs"
-            onClick={() => setUploadOpen(true)}
-            aria-label={t("documents.uploadPdf")}
-            title={t("documents.uploadPdf")}
-          >
-            <Plus className="size-4" />
-          </Button>
+        trailing={isAdmin ? (
+          <>
+            <Select value={activeView} onValueChange={(value) => setUrlView(normalizeViewKey(value))}>
+              <SelectTrigger variant="inline" className="max-w-40 shrink-0" aria-label={t("documents.viewLabel")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{t("documents.viewAll")}</SelectItem>
+                <SelectItem value="source">{t("documents.viewSource")}</SelectItem>
+                <SelectItem value="product">{t("documents.viewProduct")}</SelectItem>
+              </SelectContent>
+            </Select>
+            {activeTab === "all" ? (
+              <Button
+                type="button"
+                size="icon"
+                className="shadow-xs"
+                onClick={() => setUploadOpen(true)}
+                aria-label={t("documents.uploadPdf")}
+                title={t("documents.uploadPdf")}
+              >
+                <Plus className="size-4" />
+              </Button>
+            ) : null}
+          </>
         ) : undefined}
       >
         {tabs.map((tab) => {
@@ -597,19 +612,8 @@ export function CourseDocumentsClient({
     </Tabs>
   );
 
-  const viewTabs = isAdmin ? (
-    <Tabs value={activeView} onValueChange={(value) => setUrlView(normalizeViewKey(value))}>
-      <TabsList variant="page" flush={false} sticky={false} aria-label={t("documents.viewLabel")}>
-        <TabsTrigger value="all">{t("documents.viewAll")}</TabsTrigger>
-        <TabsTrigger value="source">{t("documents.viewSource")}</TabsTrigger>
-        <TabsTrigger value="product">{t("documents.viewProduct")}</TabsTrigger>
-      </TabsList>
-    </Tabs>
-  ) : null;
-
   return (
     <div className="space-y-3 font-sans">
-      {viewTabs}
       {activeTab === "all" && accessTier === "free" && lockedMaterialCount > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/30 px-3 py-2.5">
           <div className="flex min-w-0 items-center gap-2 text-body-xs text-muted-foreground">

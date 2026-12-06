@@ -60,7 +60,7 @@ export function KeysClient() {
 
   return (
     <div className="space-y-(--section-gap)">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center gap-2">
         <span className="text-body-sm text-muted-foreground">
           {t("keysUI.checked", { time: relativeTime(data.checkedAt, t), count: data.totalRequestsToday })}
         </span>

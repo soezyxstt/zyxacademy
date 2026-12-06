@@ -26,18 +26,21 @@ async function ReferenceContent({ screen, mode, range }: { screen: string; mode:
   if (screen === "web") {
     const metrics = await reader.read({ view: "web" }, signal);
     return <>
-      <AdminPageHeader title="Analitik web, 30 hari" actions={<>
-        <Button asChild variant="outline" size="sm"><Link href="/admin/ops/offline">Data offline</Link></Button>
-        <RefreshAnalyticsButton />
-      </>} />
-      <WebAnalyticsOverview metrics={metrics} />
+      <AdminPageHeader title="Analitik web, 30 hari" />
+      <WebAnalyticsOverview
+        metrics={metrics}
+        controls={<>
+          <Button asChild variant="outline" size="sm"><Link href="/admin/ops/offline">Data offline</Link></Button>
+          <RefreshAnalyticsButton />
+        </>}
+      />
     </>;
   }
   if (screen === "features") {
     const data = await reader.read({ view: "features", range }, signal);
     return <>
-      <AdminPageHeader title="Penggunaan fitur" actions={<UsageRangeSelect current={range} />} />
-      <FeatureUsageOverview metrics={data} />
+      <AdminPageHeader title="Penggunaan fitur" />
+      <FeatureUsageOverview metrics={data} rangeControl={<UsageRangeSelect current={range} />} />
       <p className="text-body-xs text-muted-foreground">
         Lihat juga: <Link href="/admin/ops/web-analytics" className="font-medium text-brand-primary hover:underline">Web Analytics</Link>
         {" · "}<Link href="/admin/ops/analytics" className="font-medium text-brand-primary hover:underline">Analitik Zyra</Link>

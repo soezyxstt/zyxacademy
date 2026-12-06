@@ -1,0 +1,95 @@
+name: Admin redesign visual review
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - soezyxst/admin-courses-ui-tab-redesign
+
+permissions:
+  contents: read
+
+concurrency:
+  group: admin-redesign-visual-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-static-and-tests:
+    name: Typecheck, lint, and focused tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ZYX_POSTGRES_BUILD_PLACEHOLDER: '1'
+      SKIP_ENV_VALIDATION: '1'
+      BETTER_AUTH_SECRET: ci-contract-tests-only-not-a-real-secret
+      DATABASE_URL: postgresql://placeholder:placeholder@127.0.0.1:5432/placeholder
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-1.4.5-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-1.4.5-
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run lint
+      - name: Run focused unit and contract tests
+        run: bun test tests/contracts/admin-course-workspace-navigation.test.ts tests/contracts/admin-course-workspace-review.test.ts tests/contracts/admin-course-workspace-compatibility.test.ts tests/contracts/admin-course-workspace-metrics.test.ts tests/contracts/admin-stat-strip.test.ts tests/contracts/course-suspense-skeletons.test.ts tests/contracts/source-guards.test.ts tests/unit/course-documents-view.test.ts tests/unit/admin-ops-ai-rag.test.ts tests/unit/navigation/admin-nav.test.tsx tests/unit/navigation/mobile-chrome-context.test.tsx packages/native-parity/academic/courses/sections.test.ts
+
+  render-screenshots:
+    name: Render redesign screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SKIP_ENV_VALIDATION: '1'
+      ZYX_POSTGRES_BUILD_PLACEHOLDER: '1'
+      DATABASE_URL: postgresql://fixture:fixture@127.0.0.1:5432/fixture
+      BETTER_AUTH_SECRET: local-visual-fixture-secret-00000000
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      NEXT_TELEMETRY_DISABLED: '1'
+      PLAYWRIGHT_BASE_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-1.4.5-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-1.4.5-
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install chromium --with-deps
+      - name: Capture redesign screenshots
+        run: |
+          node node_modules/next/dist/bin/next dev --webpack --hostname 127.0.0.1 --port 3000 > /tmp/admin-redesign-visual-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 60 --retry-delay 2 --retry-connrefused --output /dev/null "http://localhost:3000/visual-fixtures/admin-redesign-preview?view=admin-home"
+          PLAYWRIGHT_BASE_URL=http://localhost:3000 bunx playwright test tests/visual/admin-redesign-screenshots.spec.ts tests/visual/course-section-nav.spec.ts tests/visual/course-review.spec.ts --project=laptop-fhd-125 --project=mobile-380
+      - name: Upload screenshots, report, and server log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-redesign-screenshots
+          path: |
+            artifacts/visual-quality/results/**/*.png
+            artifacts/visual-quality/report/
+            /tmp/admin-redesign-visual-server.log
+          if-no-files-found: warn
+          retention-days: 7

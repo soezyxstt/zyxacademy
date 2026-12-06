@@ -151,12 +151,18 @@ export function QuizInsightsListClient({
           </Button>
         </div>
       ) : (
-        <AdminPageHeader
-          icon={BarChart3}
-          title={tx("title")}
-          backHref={backHref}
-          backLabel={backLabel}
-          actions={
+        <>
+          <AdminPageHeader
+            icon={BarChart3}
+            title={tx("title")}
+            backHref={backHref}
+            backLabel={backLabel}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="flex items-center gap-2 font-heading text-body-base font-bold text-foreground">
+              <BarChart3 className="size-4 text-brand-primary" aria-hidden />
+              <span>{tx("title")}</span>
+            </p>
             <Button
               variant="outline"
               size="sm"
@@ -167,8 +173,8 @@ export function QuizInsightsListClient({
               <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
               <span>{tx("refresh")}</span>
             </Button>
-          }
-        />
+          </div>
+        </>
       )}
 
       {/* KPI Strip */}

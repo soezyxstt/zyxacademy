@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Activity, AlertCircle, MousePointerClick, TrendingDown, TrendingUp, Trophy, Users } from "lucide-react";
 import { AdminSectionTitle } from "@/components/admin/section-title";
 import { AdminTable, AdminTableHead } from "@/components/admin/table";
@@ -22,8 +23,10 @@ function FeatureUsageTrend({ value, format }: { value: number | null; format: In
 
 export function FeatureUsageOverview({
   metrics: { totals, insights, daily, rows },
+  rangeControl,
 }: {
   metrics: Pick<FeatureUsageMetrics, "totals" | "insights" | "daily" | "rows">;
+  rangeControl?: ReactNode;
 }) {
   const t = useTranslations("adminOps.featureUsageUI");
   const { locale } = useAppLocale();
@@ -56,7 +59,7 @@ export function FeatureUsageOverview({
 
   return (
     <div className="min-w-0 space-y-8 md:space-y-10">
-      <AdminStatStrip>
+      <AdminStatStrip trailing={rangeControl}>
         <AdminStatStripItem
           label={t("total")}
           value={number.format(totals.events)}
