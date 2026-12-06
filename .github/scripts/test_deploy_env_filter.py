@@ -21,14 +21,14 @@ def job(workflow, name):
 
 
 class DeployEnvFilterTest(unittest.TestCase):
-    def test_both_explicit_targets_keep_their_own_database_storage_and_inngest(self):
+    def test_both_explicit_targets_keep_their_own_database_storage_and_queue_environment(self):
         for environment, target in TARGETS.items():
             with self.subTest(environment=environment):
                 result = prepare_worker_runtime(environment, fixture(environment), {})
                 self.assertIn(target["host"], result["DATABASE_URL"])
                 self.assertEqual(result["NEON_STORAGE_BUCKET"], target["bucket"])
                 self.assertIn(target["branch"], result["AWS_ENDPOINT_URL_S3"])
-                self.assertEqual(result["INNGEST_ENV"], target["inngest"])
+                self.assertEqual(result["QUEUE_ENVIRONMENT"], target["queueEnvironment"])
                 self.assertEqual(result["NEXT_PUBLIC_APP_URL"], target["origin"])
         with self.assertRaisesRegex(ValueError, "WORKER_ENVIRONMENT_REQUIRED"):
             prepare_worker_runtime(None, fixture("production"), {})
@@ -103,7 +103,7 @@ class DeployEnvFilterTest(unittest.TestCase):
         self.assertLessEqual({
             "DATABASE_URL", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "BETTER_AUTH_SECRET",
             "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "RESEND_API_KEY", "COMPUTE_SERVICE_SECRET",
-            "INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY", "CF_ACCOUNT_ID",
+            "CF_ACCOUNT_ID",
             "CF_API_TOKEN", "FLY_BROWSER_SECRET", "BACKGROUND_VECTORIZE_SHARED_SECRET",
         }, runtime_names)
 
@@ -139,7 +139,7 @@ class DeployEnvFilterTest(unittest.TestCase):
         workflow = (WORKFLOWS / "deploy-neon-worker.yml").read_text()
         match = re.search(r"^          path: \|\n((?:            .+\n)+)", workflow, re.MULTILINE)
         self.assertIsNotNone(match)
-        allowed = {"inventory.json", "before.json", "after.json", "sync.json", "http-smoke.json", "inngest-smoke.json", "cloud-tasks-smoke.json", "business-smoke.json"}
+        allowed = {"inventory.json", "before.json", "after.json", "sync.json", "http-smoke.json", "queue-smoke.json", "cloud-tasks-smoke.json", "business-smoke.json"}
         paths = [PurePosixPath(line.strip()) for line in match.group(1).splitlines()]
         self.assertTrue(paths)
         for path in paths:

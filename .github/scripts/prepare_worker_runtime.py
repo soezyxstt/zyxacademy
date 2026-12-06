@@ -12,7 +12,7 @@ from staging_authoring_browser import BROWSER_IDENTITY_KEYS, authoring_browser_s
 STAGING_PUBLIC_TARGET_KEYS = {
     "ZYX_ENVIRONMENT", "ZYX_MCP_ENVIRONMENT", "NEXT_PUBLIC_APP_URL", "QUEUE_PROVIDER",
     "STORAGE_PROVIDER_MODE", "AWS_REGION", "AWS_ENDPOINT_URL_S3", "NEON_STORAGE_BUCKET",
-    "INNGEST_ENV", "DIKTAT_RENDERER_URL", "FLY_BROWSER_URL",
+    "QUEUE_ENVIRONMENT", "DIKTAT_RENDERER_URL", "FLY_BROWSER_URL",
 }
 
 
@@ -22,7 +22,7 @@ TARGETS = {
         "branch": "br-wandering-butterfly-azi11h8r",
         "bucket": "zyx-production",
         "origin": "https://www.zyxacademy.com",
-        "inngest": "production-1bedaa8a",
+        "queueEnvironment": "production-1bedaa8a",
         "renderer": PRODUCTION_FLY_ORIGIN,
     },
     "staging": {
@@ -30,7 +30,7 @@ TARGETS = {
         "branch": "br-gentle-scene-azq0gp91",
         "bucket": "zyx-staging",
         "origin": "https://staging.zyxacademy.com",
-        "inngest": "staging-40f1da25",
+        "queueEnvironment": "staging-40f1da25",
         "renderer": STAGING_FLY_ORIGIN,
     },
 }
@@ -94,15 +94,13 @@ def prepare_worker_runtime(environment, secrets, variables):
             or settings.get("NEON_STORAGE_BUCKET") != target["bucket"]
             or settings.get("AWS_ENDPOINT_URL_S3") not in (endpoint, endpoint + "/")):
         raise ValueError("WORKER_STORAGE_TARGET_MISMATCH")
-    settings.setdefault("INNGEST_ENV", target["inngest"])
-    if settings.get("INNGEST_ENV") != target["inngest"]:
-        raise ValueError("WORKER_INNGEST_ENV_MISMATCH")
+    settings.setdefault("QUEUE_ENVIRONMENT", target["queueEnvironment"])
+    if settings.get("QUEUE_ENVIRONMENT") != target["queueEnvironment"]:
+        raise ValueError("WORKER_QUEUE_ENVIRONMENT_MISMATCH")
     if settings.get("DIKTAT_RENDERER_URL") not in (target["renderer"], target["renderer"] + "/"):
         raise ValueError("WORKER_PDF_RENDERER_MISMATCH")
-    required = (*REQUIRED, "INNGEST_SIGNING_KEY", "COMPUTE_SERVICE_SECRET")
+    required = (*REQUIRED, "COMPUTE_SERVICE_SECRET")
     for name in required:
-        if name in ("INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"):
-            continue
         value = settings.get(name)
         if not value or not value.strip() or value == "[SENSITIVE]":
             raise ValueError("WORKER_SETTING_REQUIRED:" + name)
@@ -161,7 +159,7 @@ def main():
             if os.environ.get("GITHUB_REF") != "refs/heads/main":
                 raise ValueError("WORKER_PRODUCTION_BRANCH_REQUIRED")
             _, current, refs = current_runtime()
-            variables["QUEUE_PROVIDER"] = current.get("QUEUE_PROVIDER", {}).get("value", "inngest")
+            variables["QUEUE_PROVIDER"] = current.get("QUEUE_PROVIDER", {}).get("value", "cloud-tasks")
             for name in ("DATABASE_URL", "COMPUTE_SERVICE_SECRET", "BETTER_AUTH_SECRET"):
                 if name not in refs:
                     raise ValueError("WORKER_PRODUCTION_WEB_SECRET_REQUIRED:" + name)
@@ -173,7 +171,7 @@ def main():
             json.dump({"environment": settings, "sourceRevision": os.environ.get("GITHUB_SHA")}, output)
         if os.environ.get("GITHUB_OUTPUT"):
             with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
-                output.write(f"queue_provider={settings.get('QUEUE_PROVIDER', 'inngest')}\n")
+                output.write(f"queue_provider={settings.get('QUEUE_PROVIDER', 'cloud-tasks')}\n")
         print("Verified worker settings prepared; values were not printed.")
     except (KeyError, ValueError) as error:
         message = str(error) if isinstance(error, ValueError) and str(error).startswith("WORKER_") else "WORKER_SETTINGS_INVALID"

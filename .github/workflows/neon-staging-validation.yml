@@ -135,8 +135,6 @@ jobs:
       GOOGLE_CLIENT_ID: disabled-build
       GOOGLE_CLIENT_SECRET: disabled-build
       RESEND_API_KEY: disabled-build
-      INNGEST_EVENT_KEY: disabled-build
-      INNGEST_SIGNING_KEY: disabled-build
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
