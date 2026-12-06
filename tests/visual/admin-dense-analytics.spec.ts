@@ -107,7 +107,8 @@ async function capture(page: Page, info: TestInfo, name: string) {
 
 async function selectTab(page: Page, name: RegExp) {
   const tab = page.getByRole("tab", { name });
-  if (await tab.isVisible()) {
+  if ((await tab.count()) > 0) {
+    await tab.scrollIntoViewIfNeeded();
     await tab.click();
     return;
   }

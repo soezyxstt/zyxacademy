@@ -63,11 +63,28 @@ for (const [section, text] of [
       await expect(main.getByText("Latihan fungsi multivariabel dan kontinuitas pada domain yang lebih luas")).toBeVisible();
       await expect(main.getByRole("link", { name: "Topic results" })).toHaveAttribute("href", "/courses/fixture-math/mastery");
       if (info.project.name === "mobile-380") {
-        const overflow = page.getByRole("button", { name: "More", exact: true });
-        await overflow.click();
-        await expect(page.getByRole("menu")).toBeVisible();
+        const strip = page.locator('[data-slot="tabs-scroll-strip"]');
+        await expect(page.locator('[data-slot="tabs-more-trigger"]')).toHaveCount(0);
+        await expect
+          .poll(() => strip.evaluate((element) => element.scrollWidth > element.clientWidth))
+          .toBe(true);
+        const target = strip.getByRole("link", { name: "Results", exact: true });
+        await target.scrollIntoViewIfNeeded();
+        await expect(target).toBeVisible();
+        await expect
+          .poll(() =>
+            page.evaluate(() => {
+              const stripElement = document.querySelector('[data-slot="tabs-scroll-strip"]')!;
+              const targetElement = [...stripElement.querySelectorAll("a")].find(
+                (link) => link.textContent?.trim() === "Results"
+              )!;
+              const stripRect = stripElement.getBoundingClientRect();
+              const targetRect = targetElement.getBoundingClientRect();
+              return targetRect.left >= stripRect.left - 1 && targetRect.right <= stripRect.right + 1;
+            })
+          )
+          .toBe(true);
         await capture("overflow");
-        await page.keyboard.press("Escape");
       }
     }
     if (section === "diagnostic") {

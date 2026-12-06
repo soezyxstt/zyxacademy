@@ -225,9 +225,11 @@ test("models focused tabs retain URL state and refresh", async ({ page }, info) 
   await expect(page.getByTestId("model-feature-row-admin-ops-ai")).toBeVisible();
   await capture(page, "Ops AI tab", errors, info.outputPath("models-tab-ops.png"));
   const embedding = page.getByRole("tab", { name: "Embedding", exact: true });
-  if (await embedding.isVisible()) await embedding.click();
-  else {
-    await page.getByRole("button", { name: "Lebih", exact: true }).click();
+  if ((await embedding.count()) > 0) {
+    await embedding.scrollIntoViewIfNeeded();
+    await embedding.click();
+  } else {
+    await page.locator('[data-slot="tabs-more-trigger"]').click();
     await page.getByRole("menuitem", { name: "Embedding", exact: true }).click();
   }
   await expect(page).toHaveURL(/task=embedding/);

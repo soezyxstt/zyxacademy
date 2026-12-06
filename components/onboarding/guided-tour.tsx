@@ -13,7 +13,7 @@ import { acquirePullToRefreshLock } from "@/lib/pull-to-refresh-lock";
 import { TOUR_STEP_COUNT, TOUR_VERSION, type TourAction, type TourRole, type TourState, type TourMutationResult } from "@/lib/onboarding/tour-state";
 import { resolveTourExitGeneration } from "@/lib/onboarding/tour-exit";
 import { deferTourNotifications } from "@/lib/onboarding/tour-notifications";
-import { findVisibleTourTarget, getTourSteps } from "@/lib/onboarding/tour-steps";
+import { findVisibleTourTarget, getTourSteps, scrollTourTargetIntoTabsStrip } from "@/lib/onboarding/tour-steps";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
@@ -279,6 +279,10 @@ export function GuidedTourFlow({ children, role, userId, candidateCourseId = nul
       let nextCopy: string | null = null;
       if (!actual) {
         for (const reveal of step.reveal ?? []) {
+          // A missing overflow trigger must not block the real target.
+          // Mobile strips never render it, while desktop narrow viewports
+          // keep it in the DOM until the user opens More.
+          if (reveal.selector === '[data-slot="tabs-more-trigger"]' && !document.querySelector(reveal.selector)) continue;
           const candidate = findVisibleTourTarget(reveal.selector);
           if (candidate && candidate.getAttribute("aria-expanded") !== "true") {
             nextTarget = candidate;
@@ -287,7 +291,12 @@ export function GuidedTourFlow({ children, role, userId, candidateCourseId = nul
           }
         }
       }
-      if (nextTarget) missingSince = Date.now();
+      if (nextTarget) {
+        // Center strip targets before the spotlight measures them, so the
+        // highlight never paints from a rect clipped off the strip edge.
+        scrollTourTargetIntoTabsStrip(nextTarget);
+        missingSince = Date.now();
+      }
       setTarget(previous => previous === nextTarget ? previous : nextTarget);
       setRevealCopy(previous => previous === nextCopy ? previous : nextCopy);
       setUnavailable(!nextTarget && Date.now() - missingSince > 8_000);

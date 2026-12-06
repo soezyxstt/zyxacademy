@@ -39,7 +39,7 @@ Web Tier: Next.js 16.3 App Router
 ### Separated Mobile and Desktop LMS Shells
 LMS surfaces separate mobile and desktop navigation and views under `features/` (`student-dashboard`, `student-assessment`, `student-profile`, `student-schedule`, `tutor-dashboard`, `tutor-schedule`, `admin-home`, `discussions`, `grading`), verified by `bun run audit:ui-separation`:
 - **Navigation**: Desktop uses hybrid domain-grouped sidebars; mobile uses `MobileNavbar`, bottom navigation tabs, and sheet drawers with history-backed overlay dismissal (Android Back closes the top dialog/sheet/sidebar before navigating back).
-- **Sticky Tabs**: `components/ui/tabs.tsx` provides full-width sticky horizontal tabs with automatic overflow collapse into a `More` / `Lebih` popover.
+- **Sticky Tabs**: `components/ui/tabs.tsx` provides full-width sticky horizontal tabs. On mobile (`< 768px`) they use a horizontally scrollable strip with edge fades and scroll arrows; on desktop (`>= 768px`) overflow collapses into a `More` / `Lebih` popover.
 - **Global Search**: Unified command-menu search (`cmdk`) scoped by role and access permissions.
 
 ### Client Data Fetching (`@tanstack/react-query`)

@@ -1,4 +1,6 @@
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import type { UnifiedNotificationPermission } from "../../lib/native/notifications";
+import type { PushPlatform } from "../../lib/notifications/types";
 import { getTourSteps } from "../../lib/onboarding/tour-steps";
 import { TOUR_STEP_COUNT, type TourRole, type TourState } from "../../lib/onboarding/tour-state";
 import id from "../../messages/id/onboarding.json";
@@ -18,8 +20,31 @@ import enStudent from "../../messages/en/student.json";
 const currentTarget = (page: Page) => page.locator("[data-tour-current]").first();
 const panel = (page: Page) => page.locator("[data-tour-panel]");
 
+type TourFixtureMutation = { action: string; role: TourRole; generation: number; stepIndex?: number };
+type TourFixtureHoldableSave = "start" | "restart" | "progress";
+type TourFixturePermission = "prompt" | "granted" | "denied" | "unsupported";
+
 declare global {
   interface Window {
+    __tourFixture: {
+      mutations: TourFixtureMutation[];
+      readState: (role?: TourRole) => TourState | null;
+      seedState: (state: TourState | null, role?: TourRole) => void;
+      failNextSave: boolean;
+      holdNextSave: (action: TourFixtureHoldableSave) => void;
+      heldSave: TourFixtureHoldableSave | null;
+      releaseSave: () => void;
+    };
+    __tourNotifications: {
+      permissionRequests: { platform: PushPlatform; userGesture: boolean }[];
+      registrations: string[];
+      nextPermission: UnifiedNotificationPermission;
+      failRegistration: boolean;
+      holdPermission: boolean;
+      releasePermission: () => void;
+      setPermission: (value: TourFixturePermission) => void;
+      switchAccount: () => void;
+    };
     __tourExitProbe: {
       read: () => { reopened: boolean; navigated: boolean };
       stop: () => void;
@@ -64,7 +89,14 @@ async function assertTargetLayout(page: Page) {
     const inside = b.left >= 0 && b.top >= 0 && b.right <= window.innerWidth + 1 && b.bottom <= window.innerHeight + 1;
     const separate = b.right <= a.left || b.left >= a.right || b.bottom <= a.top || b.top >= a.bottom;
     const outlined = c.left <= a.left + 1 && c.right >= a.right - 1 && c.top <= a.top + 1 && c.bottom >= a.bottom - 1;
-    return inside && separate && outlined;
+    // On mobile the target may sit in a horizontally scrollable tab strip.
+    // A mounted but scrolled out tab still has a bounding box, so require
+    // the full target inside both the viewport and the strip viewport.
+    const strip = target.closest('[data-slot="tabs-scroll-strip"]');
+    const stripRect = strip?.getBoundingClientRect();
+    const horizontallyVisible = a.left >= 0 && a.right <= window.innerWidth + 1 &&
+      (!stripRect || (a.left >= stripRect.left - 1 && a.right <= stripRect.right + 1));
+    return inside && separate && outlined && horizontallyVisible;
   }), { message: "The guide stays inside the viewport and leaves its target unobscured", timeout: 5000 }).toBe(true);
 }
 

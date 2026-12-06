@@ -126,7 +126,21 @@ test.describe("Student Navigation Performance & Visual Quality", () => {
     const selectedTab = list.locator('[aria-selected="true"]');
     const bar = page.locator('[data-slot="tabs-list"]');
     const more = bar.locator('[data-slot="tabs-more-trigger"]');
-    const expectOverflow = () => expect(more).toHaveCount(testInfo.project.name === "mobile-380" ? 1 : 0);
+    const expectOverflow = () => expect(more).toHaveCount(0);
+    const expectMobileStripScrollable = async () => {
+      if (testInfo.project.name !== "mobile-380") return;
+      await expect
+        .poll(() =>
+          bar
+            .locator('[data-slot="tabs-scroll-strip"]')
+            .evaluate((element) => element.scrollWidth > element.clientWidth)
+        )
+        .toBe(true);
+      const docOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+      );
+      expect(docOverflow).toBe(false);
+    };
     const expectFullWidth = () => expect.poll(() => bar.evaluate((element) => {
       const pageWidth = element.closest("[data-application-page]")!.getBoundingClientRect().width;
       return Math.abs(element.getBoundingClientRect().width - pageWidth);
@@ -136,6 +150,7 @@ test.describe("Student Navigation Performance & Visual Quality", () => {
     await expect(selectedTab).toBeVisible();
     await expectFullWidth();
     await expectOverflow();
+    await expectMobileStripScrollable();
     const visibleTabs = await list.getByRole("tab").allTextContents();
     await page.getByRole("button", { name: /Lain-lain|Others/i }).click();
     await capture(page, testInfo, "material-tabs-before-reader");
@@ -148,6 +163,7 @@ test.describe("Student Navigation Performance & Visual Quality", () => {
     await expect(selectedTab).toBeVisible();
     await expectFullWidth();
     await expectOverflow();
+    await expectMobileStripScrollable();
     await expect(list.getByRole("tab")).toHaveText(visibleTabs);
     await expect.poll(() => page.evaluate(() =>
       document.documentElement.scrollWidth - document.documentElement.clientWidth

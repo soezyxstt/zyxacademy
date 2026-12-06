@@ -1612,6 +1612,31 @@ body:has([data-quiz-pending], [data-tryout-pending]) :is([data-desktop-sidebar],
   padding-top: 0;
 }
 
+/* Mobile tab scroll strip hides its scrollbar and fades overflowing edges. */
+[data-slot="tabs-scroll-strip"] {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+[data-slot="tabs-scroll-strip"]::-webkit-scrollbar {
+  display: none;
+}
+
+[data-slot="tabs-scroll-strip"][data-fade-left="true"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, black 2rem);
+  mask-image: linear-gradient(to right, transparent, black 2rem);
+}
+
+[data-slot="tabs-scroll-strip"][data-fade-right="true"] {
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent);
+  mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent);
+}
+
+[data-slot="tabs-scroll-strip"][data-fade-left="true"][data-fade-right="true"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, black 2rem, black calc(100% - 2rem), transparent);
+  mask-image: linear-gradient(to right, transparent, black 2rem, black calc(100% - 2rem), transparent);
+}
+
 /* When a primary mobile tab nav is present, secondary page tab bars stay full-width
    and flush when requested, but do not double-stack as sticky bars on mobile. */
 @media (max-width: 767.98px) {
@@ -1620,6 +1645,70 @@ body:has([data-quiz-pending], [data-tryout-pending]) :is([data-desktop-sidebar],
     top: auto;
     z-index: 0;
     isolation: isolate;
+    padding-block: 0.375rem;
+    padding-inline: var(--page-gutter);
+  }
+
+  main:has([data-primary-mobile-tabs]) [data-application-page] [data-sticky-tabs-bar]::before {
+    display: none;
+  }
+
+  main:has([data-primary-mobile-tabs]) [data-application-page] [data-sticky-tabs-bar] [data-slot="tabs-scroll-strip"] {
+    gap: 0.375rem;
+    overflow-y: visible;
+    padding-block: 0.375rem;
+    margin-block: -0.375rem;
+  }
+
+  main:has([data-primary-mobile-tabs]) [data-application-page] [data-sticky-tabs-bar] [data-slot="tabs-scroll-strip"] > * {
+    gap: 0.375rem;
+  }
+
+  main:has([data-primary-mobile-tabs]) [data-application-page] [data-sticky-tabs-bar] [data-slot="tabs-scroll-strip"] :is([data-slot="tabs-trigger"], a) {
+    position: relative;
+    border-radius: var(--radius-md, 0.5rem);
+    min-height: 2rem;
+    padding: 0.25rem 0.75rem;
+    line-height: 1.25;
+    font-size: var(--text-body-sm, 0.875rem);
+    font-weight: 500;
+    gap: 0.375rem;
+    background-color: color-mix(in oklab, var(--muted) 75%, transparent);
+    border: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+    color: var(--muted-foreground);
+  }
+
+  main:has([data-primary-mobile-tabs]) [data-application-page] [data-sticky-tabs-bar] [data-slot="tabs-scroll-strip"] :is([data-slot="tabs-trigger"], a):not([data-state="active"]):not([aria-current]):hover {
+    background-color: var(--muted);
+    color: var(--foreground);
+  }
+
+  main:has([data-primary-mobile-tabs]) [data-application-page] [data-sticky-tabs-bar] [data-slot="tabs-scroll-strip"] :is([data-slot="tabs-trigger"], a):not([data-state="active"]):not([aria-current]):active {
+    background-color: color-mix(in oklab, var(--muted) 90%, var(--foreground) 10%);
+    color: var(--foreground);
+  }
+
+  @media (pointer: coarse) {
+    main:has([data-primary-mobile-tabs]) [data-application-page] [data-sticky-tabs-bar] [data-slot="tabs-scroll-strip"] :is([data-slot="tabs-trigger"], a)::before {
+      content: "";
+      position: absolute;
+      inset-block: -0.375rem;
+      inset-inline: 0;
+    }
+  }
+
+  main:has([data-primary-mobile-tabs]) [data-application-page] [data-sticky-tabs-bar] [data-slot="tabs-scroll-strip"] :is([data-slot="tabs-trigger"][data-state="active"], a[aria-current]) {
+    background-color: var(--foreground);
+    border-color: var(--foreground);
+    color: var(--background);
+  }
+
+  main:has([data-primary-mobile-tabs]) [data-application-page] [data-sticky-tabs-bar] [data-slot="tabs-scroll-strip"] :is([data-slot="tabs-trigger"], a)::after {
+    display: none;
+  }
+
+  main:has([data-primary-mobile-tabs]) [data-application-page] [data-sticky-tabs-bar] [data-slot="tabs-trailing"] {
+    padding-right: 0;
   }
 }
 
