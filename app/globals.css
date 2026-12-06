@@ -1666,7 +1666,7 @@ body:has([data-quiz-pending], [data-tryout-pending]) :is([data-desktop-sidebar],
 
   main:has([data-primary-mobile-tabs]) [data-application-page] [data-sticky-tabs-bar] [data-slot="tabs-scroll-strip"] :is([data-slot="tabs-trigger"], a) {
     position: relative;
-    border-radius: 9999px;
+    border-radius: var(--radius-md, 0.5rem);
     min-height: 2rem;
     padding: 0.25rem 0.75rem;
     line-height: 1.25;
@@ -1676,6 +1676,16 @@ body:has([data-quiz-pending], [data-tryout-pending]) :is([data-desktop-sidebar],
     background-color: color-mix(in oklab, var(--muted) 75%, transparent);
     border: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
     color: var(--muted-foreground);
+  }
+
+  main:has([data-primary-mobile-tabs]) [data-application-page] [data-sticky-tabs-bar] [data-slot="tabs-scroll-strip"] :is([data-slot="tabs-trigger"], a):not([data-state="active"]):not([aria-current]):hover {
+    background-color: var(--muted);
+    color: var(--foreground);
+  }
+
+  main:has([data-primary-mobile-tabs]) [data-application-page] [data-sticky-tabs-bar] [data-slot="tabs-scroll-strip"] :is([data-slot="tabs-trigger"], a):not([data-state="active"]):not([aria-current]):active {
+    background-color: color-mix(in oklab, var(--muted) 90%, var(--foreground) 10%);
+    color: var(--foreground);
   }
 
   @media (pointer: coarse) {

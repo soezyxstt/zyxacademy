@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test.setTimeout(120_000);
 
-test.describe("Sticky full-width horizontal tabs with mobile scroll strip and desktop More overflow, plus secondary mobile pills", () => {
+test.describe("Sticky full-width horizontal tabs with mobile scroll strip and desktop More overflow, plus secondary mobile chips", () => {
   test("mobile 380x844: flush sticky bar, scrollable tab strip without More trigger, direct tab activation, and scroll stickiness", async ({
     page,
   }, testInfo) => {
@@ -228,7 +228,7 @@ test.describe("Sticky full-width horizontal tabs with mobile scroll strip and de
     expect(Math.abs(mobileInitial.secondaryTop - mobileInitial.primaryBottom)).toBeLessThanOrEqual(1);
     expect(mobileInitial.secondaryPosition).toBe("relative");
 
-    // Secondary bar is a scrollable pill strip without a More trigger on mobile
+    // Secondary bar is a scrollable rounded chip strip without a More trigger on mobile
     await expect(secondaryBar.getByRole("tab")).toHaveCount(7);
     await expect(secondaryBar.locator('[data-slot="tabs-more-trigger"]')).toHaveCount(0);
     const secondaryStrip = page.locator('[data-application-page] [data-slot="tabs-scroll-strip"]');
@@ -245,10 +245,10 @@ test.describe("Sticky full-width horizontal tabs with mobile scroll strip and de
           );
           return (
             triggers.length > 0 &&
-            [...triggers].every(
-              (trigger) =>
-                parseFloat(window.getComputedStyle(trigger).borderTopLeftRadius) >= 999
-            )
+            [...triggers].every((trigger) => {
+              const radius = parseFloat(window.getComputedStyle(trigger).borderTopLeftRadius);
+              return radius >= 6 && radius < 999;
+            })
           );
         })
       )
