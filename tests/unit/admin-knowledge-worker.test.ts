@@ -26,7 +26,7 @@ const executeSync = mock(async (options: {
 });
 
 mock.module("@/jobs/client", () => ({
-  inngest: { createFunction: (_config: unknown, callback: typeof handler) => { handler = callback; return {}; } },
+  queueClient: { createFunction: (_config: unknown, callback: typeof handler) => { handler = callback; return {}; } },
 }));
 mock.module("@/lib/admin-ops-ai/admin-knowledge-sync", () => ({ executeAdminKnowledgeSync: executeSync }));
 mock.module("@/lib/compute/vector-embeddings", () => ({ embedWorkerVectorDocuments: embedDocuments }));

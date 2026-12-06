@@ -170,6 +170,40 @@ type QuizAttachmentAuthorization = {
   allowed: boolean;
 };
 
+function parseAnswersSnapshot(raw: unknown): Record<string, unknown> | null {
+  let value: unknown = raw;
+  if (typeof raw === "string") {
+    if (!raw.trim()) return null;
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return value as Record<string, unknown>;
+}
+
+function hasExactStructuredFileKey(value: unknown, key: string, depth = 0): boolean {
+  if (depth > 10) return false;
+  if (Array.isArray(value)) return value.some((item) => hasExactStructuredFileKey(item, key, depth + 1));
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  if (record.fileKey === key) return true;
+  return Object.values(record).some((item) => hasExactStructuredFileKey(item, key, depth + 1));
+}
+
+function attemptReferencesQuizAttachment(snapshot: Record<string, unknown>, key: string): boolean {
+  const registry = snapshot._attachments;
+  if (registry && typeof registry === "object" && !Array.isArray(registry)) {
+    const registered = registry as Record<string, unknown>;
+    if (Object.prototype.hasOwnProperty.call(registered, key) && registered[key]) return true;
+  }
+  return Object.entries(snapshot).some(
+    ([field, value]) => field !== "_attachments" && hasExactStructuredFileKey(value, key),
+  );
+}
+
 /**
  * Resolves access authorization for quiz essay attachment keys.
  * Ensures attachments are accessible only by the student who uploaded them, authorized tutors for the course, or admins.
@@ -182,9 +216,8 @@ async function resolveQuizAttachmentAuthorization(key: string): Promise<QuizAtta
     const session = await auth.api.getSession({ headers: await nextHeaders() });
     if (!session?.user?.id) return { matched: true, allowed: false };
     const userId = session.user.id;
-    const role = (session.user as { role?: string | null }).role;
 
-    if (role === "admin") return { matched: true, allowed: true };
+    if (await hasPeran(userId, "admin")) return { matched: true, allowed: true };
 
     const quizSegment = key.split("/")[1] ?? "";
     const directTemplate = quizSegment
@@ -195,13 +228,20 @@ async function resolveQuizAttachmentAuthorization(key: string): Promise<QuizAtta
           .limit(1))[0]
       : undefined;
 
-    // Check if current user is the student whose attempt contains this attachment
+    // Check if current user is the student whose attempt contains this attachment.
+    // A match requires an exact registry key or an exact structured fileKey field
+    // in that attempt. Free text matches never count, because answers are client
+    // supplied. A structured match alone is not enough either: the object
+    // metadata must prove the attempt owner uploaded the object, and current
+    // course access for the attempt template is re-checked like submit does.
     const userAttempts = await db
       .select({
         id: studentQuizAttempts.id,
+        studentId: studentQuizAttempts.studentId,
         templateId: studentQuizAttempts.templateId,
         status: studentQuizAttempts.status,
         answersSnapshot: studentQuizAttempts.answersSnapshot,
+        questionsSnapshot: studentQuizAttempts.questionsSnapshot,
       })
       .from(studentQuizAttempts)
       .where(
@@ -210,16 +250,49 @@ async function resolveQuizAttachmentAuthorization(key: string): Promise<QuizAtta
           : eq(studentQuizAttempts.studentId, userId),
       );
 
+    const canAccessAttemptTemplate = async (att: (typeof userAttempts)[number]): Promise<boolean> => {
+      let allowed = false;
+      try {
+        const [template] = await db
+          .select({
+            id: quizTemplates.id,
+            courseId: quizTemplates.courseId,
+            status: quizTemplates.status,
+            category: quizTemplates.category,
+            visibility: quizTemplates.visibility,
+            selectionRules: quizTemplates.selectionRules,
+          })
+          .from(quizTemplates)
+          .where(eq(quizTemplates.id, att.templateId))
+          .limit(1);
+        if (template?.courseId) {
+          const { canAccessStudentQuizTemplate } = await import("@/lib/quiz/student-access");
+          const { canAccessQuizSnapshot } = await import("@/lib/quiz/question-scope");
+          const access = await resolveCourseAccess({ courseId: template.courseId, userId });
+          allowed = canAccessStudentQuizTemplate(access, template)
+            && await canAccessQuizSnapshot(access, att.questionsSnapshot);
+        }
+      } catch {
+        allowed = false;
+      }
+      return allowed;
+    };
+
     for (const att of userAttempts) {
       const prefix = quizAttachmentPrefix(att.templateId);
       if (!key.startsWith(prefix)) continue;
+      if (att.studentId !== userId) continue;
 
-      const rawSnap = typeof att.answersSnapshot === "string"
-        ? att.answersSnapshot
-        : JSON.stringify(att.answersSnapshot ?? {});
-      if (rawSnap.includes(key)) {
-        return { matched: true, allowed: true };
-      }
+      const snapshot = parseAnswersSnapshot(att.answersSnapshot);
+      if (!snapshot || !attemptReferencesQuizAttachment(snapshot, key)) continue;
+      if (!await canAccessAttemptTemplate(att)) continue;
+
+      // Confirm the uploader at the object boundary, mirroring the scoped branch.
+      const { client: s3, bucket } = getNeonS3();
+      const object = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+      if (!object.Metadata?.uploadedby || object.Metadata.uploadedby !== att.studentId || !object.ETag) continue;
+
+      return { matched: true, allowed: true };
     }
 
     // Check if user is an authorized tutor for the course of this quiz
@@ -461,7 +534,7 @@ function buildStorageResponseHeaders(
   } else {
     headers.set("Cache-Control", "public, max-age=300, stale-while-revalidate=86400");
   }
-  if (isScopedFile || isFormFile) {
+  if (isScopedFile || isFormFile || diktatAuthorization.matched || quizAuthorization.matched || videoAuthorization.matched) {
     headers.set("Content-Security-Policy", "sandbox");
     headers.set("X-Content-Type-Options", "nosniff");
   }
@@ -499,7 +572,7 @@ function handleStorageProxyError(err: any, isScopedFile: boolean): Response {
     });
   }
   console.error("Storage proxy route error:", err);
-  return new Response(err?.message || "Internal server error", {
+  return new Response("Internal server error", {
     status: 500,
     headers: { "Access-Control-Allow-Origin": "*" },
   });

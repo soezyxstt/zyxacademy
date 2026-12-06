@@ -61,18 +61,19 @@ export async function GET(request: NextRequest) {
         userRoleLevel = 1;
       }
 
-      // Check database peran membership for fine-grained role resolution
+      // Database peran membership is authoritative when resolution succeeds:
+      // a demoted or suspended identity loses cookie-claimed elevation.
+      // Authenticated baseline stays at student level (1) when no peran code
+      // applies (legacy accounts without peran rows). Cookie role is only a
+      // fallback when the peran query itself fails.
       try {
         const peranCodes = await getPeranCodes(user.id);
-        if (peranCodes.includes("admin")) {
-          userRoleLevel = 3;
-        } else if (peranCodes.includes("tutor") && userRoleLevel < 2) {
-          userRoleLevel = 2;
-        } else if (peranCodes.includes("murid") && userRoleLevel < 1) {
-          userRoleLevel = 1;
-        }
-      } catch {
-        // Fall back to user.role if peran query fails
+        userRoleLevel = peranCodes.includes("admin") ? 3
+          : peranCodes.includes("tutor") ? 2
+          : peranCodes.includes("murid") ? 1
+          : 1;
+      } catch (peranError) {
+        console.error("[api/search] Peran resolution failed, falling back to session role:", peranError);
       }
     }
 
@@ -292,11 +293,10 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(response);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Search failed";
     console.error("[api/search] Error processing search request:", error);
     return NextResponse.json(
       {
-        error: message,
+        error: "Pencarian gagal. Coba lagi.",
         total: 0,
         grouped: {
           "Course & Modul": [],

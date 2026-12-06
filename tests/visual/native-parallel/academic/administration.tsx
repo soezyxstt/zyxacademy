@@ -4,6 +4,7 @@ import { UsersDashboard } from "@/components/admin/users-dashboard";
 import { courseFixtures } from "@/packages/native-parity/academic/courses/fixtures";
 import { packagePresets, seedAdministration } from "@/packages/native-parity/academic/administration/fixtures";
 import type { AdminUserItem, AdminUsersQuery } from "@/app/(admin)/admin/(academic)/users/actions";
+import type { AdminEnrollmentTokensQuery } from "@/lib/admin/enrollment-token-list";
 
 const actor = { id: "academic-admin", role: "admin" } as const;
 const sampleStart = new Date("2026-11-01T03:00:00Z");
@@ -69,9 +70,9 @@ export function groupsView(empty: boolean) {
   return <GroupsDashboard initialGroups={groups} initialStats={groupStats} initialTotal={groups.length} coursesList={coursesList} />;
 }
 
-export function tokensView(empty: boolean) {
+function tokensData(empty = false) {
   const data = records(empty);
-  return <TokensDashboard coursesList={coursesList} initialTokens={data.tokens.map((token) => {
+  return data.tokens.map((token) => {
     const group = data.groups.find(({ id }) => id === token.groupId);
     return {
       id: token.id, token: token.code, capacity: token.capacity, createdAt: sampleStart, expiresAt: new Date(token.expires),
@@ -85,5 +86,29 @@ export function tokensView(empty: boolean) {
         }),
       } || null,
     };
-  })} />;
+  });
+}
+
+export async function getEnrollmentTokens({ page = 1, search = "", includeExpired = false }: AdminEnrollmentTokensQuery = {}) {
+  const now = Date.now();
+  const query = search.trim().toLowerCase();
+  const filtered = tokensData().filter((token) =>
+    (includeExpired || token.expiresAt.getTime() > now) &&
+    (!query ||
+      token.token.toLowerCase().includes(query) ||
+      token.courses.some((course) => course.title.toLowerCase().includes(query) || course.id.toLowerCase().includes(query)) ||
+      token.group?.members.some(({ user }) => user.name.toLowerCase().includes(query) || user.email.toLowerCase().includes(query))),
+  );
+  const pageSize = 30;
+  const safePage = Number.isSafeInteger(page) ? Math.max(1, page) : 1;
+  return {
+    tokens: filtered.slice((safePage - 1) * pageSize, safePage * pageSize),
+    total: filtered.length,
+    page: safePage,
+    pageSize,
+  };
+}
+
+export function tokensView(empty: boolean) {
+  return <TokensDashboard coursesList={coursesList} initialTokens={tokensData(empty)} />;
 }

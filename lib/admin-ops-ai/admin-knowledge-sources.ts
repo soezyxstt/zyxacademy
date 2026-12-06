@@ -287,7 +287,7 @@ This document provides a safe, structured architectural summary of the database 
 ## Admin Ops & Knowledge Pipeline
 - **admin_ops_knowledge_sources**: Catalog of curated operational documentation, runbooks, and schema projections.
 - **admin_ops_knowledge_chunks**: Semantic vector chunks with heading hierarchy, character offsets, and content hashes.
-- **admin_ops_knowledge_sync_queue**: Transactional queue for Inngest vector synchronization.
+- **admin_ops_knowledge_sync_queue**: Transactional queue for vector synchronization.
 - **vector_sync_queue**: Transactional outbox for learning content vector synchronization to Cloudflare Vectorize.
 - **export_spreadsheets**: Integration metadata for Google Spreadsheet sync.
 - **search_documents**: Cross-entity lexical search index.
@@ -361,7 +361,7 @@ Daftar halaman dan menu navigasi pada Admin Panel Zyx Academy (/admin).
 - **/admin/notifications** (Notifikasi): Pengiriman pengumuman siaran kepada siswa.
 
 ## 6. Sistem & Ops
-- **/admin/ops** (Monitor Ops): Monitor kesehatan server, antrean Inngest, dan status database.
+- **/admin/ops** (Monitor Ops): Monitor kesehatan server, antrean job, dan status database.
 - **/admin/ops/tutor-activity** (Aktivitas Tutor): Log keaktifan dan audit kinerja tutor.
 - **/admin/ops/analytics** (Analitik Zyra): Statistik token, biaya, dan latensi asisten AI.
 - **/admin/ops/keys** (API Keys): Pengelolaan kuota kunci Google Gemini AI.

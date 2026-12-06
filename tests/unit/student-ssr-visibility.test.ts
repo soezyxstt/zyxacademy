@@ -27,7 +27,7 @@ describe("PageTransition SSR Visibility", () => {
     expect(html).not.toMatch(/opacity:\s*0/i);
   });
 
-  it("preserves initial opacity 0 animation for marketing surfaces", () => {
+  it("renders marketing surfaces with a visible fallback while the motion chunk loads", () => {
     mockPathname = "/";
     mockReducedMotion = false;
 
@@ -36,7 +36,8 @@ describe("PageTransition SSR Visibility", () => {
     );
 
     expect(html).toContain("Marketing Title");
-    expect(html).toMatch(/opacity:\s*0/i);
+    expect(html).toContain('data-page-transition=""');
+    expect(html).not.toMatch(/opacity:\s*0/i);
   });
 
   it("skips the marketing entrance when reduced motion is active", () => {

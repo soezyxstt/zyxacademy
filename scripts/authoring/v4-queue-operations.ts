@@ -13,8 +13,8 @@ const defaultPorts: Ports = {
 };
 
 export function v4OperationQueueProvider(env: Record<string, string | undefined> = process.env) {
-  const provider = env.QUEUE_PROVIDER ?? "inngest";
-  if (provider !== "cloud-tasks" && provider !== "inngest") throw new Error("V4_OPERATION_QUEUE_PROVIDER_INVALID");
+  const provider = env.QUEUE_PROVIDER ?? "cloud-tasks";
+  if (provider !== "cloud-tasks") throw new Error("V4_OPERATION_QUEUE_PROVIDER_INVALID");
   return provider;
 }
 

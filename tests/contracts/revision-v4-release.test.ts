@@ -71,7 +71,7 @@ mock.module("@/lib/vectorize/canonical-locks", () => ({ ...originalLocks,
     await change?.(args[0]);
   },
 }));
-mock.module("@/jobs/client", () => ({ inngest: { send: async () => { deliveries++; return { ids: [] }; } } }));
+mock.module("@/jobs/client", () => ({ queueClient: { send: async () => { deliveries++; return { ids: [] }; } } }));
 const fixedHash = "a".repeat(64);
 async function fixtureBinding(input: Parameters<typeof buildRealBinding>[0], read?: Parameters<typeof buildRealBinding>[2], connection?: Parameters<typeof buildRealBinding>[3], unstaged = false) {
   // The mocked runtime executes against PGlite even when its public port is

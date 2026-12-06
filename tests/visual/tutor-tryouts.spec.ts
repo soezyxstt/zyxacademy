@@ -9,8 +9,7 @@ test("tryout question selection and bank pagination", async ({ page }, info) => 
   await page.goto("/visual-fixtures/tutor-tryouts");
   async function capture(name: string) {
     const path = info.outputPath(`screenshots/${name}.png`);
-    await page.screenshot({ path, fullPage: true, animations: "disabled" });
-    await info.attach(name, { path, contentType: "image/png" });
+
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   }
   await expect(page.getByText("Draf (disembunyikan)")).toBeVisible();
@@ -74,7 +73,6 @@ test("tryout answer preview is readable in dark mode", async ({ page }, info) =>
   await expect(page.locator("html")).toHaveClass(/dark/);
   await page.getByRole("button", { name: "Kelola soal" }).click();
   const path = info.outputPath("screenshots/questions-dark.png");
-  await page.screenshot({ path, animations: "disabled" });
-  await info.attach("questions-dark", { path, contentType: "image/png" });
+
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });

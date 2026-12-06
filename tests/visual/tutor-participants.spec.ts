@@ -16,10 +16,7 @@ test("participant search, filter and groups remain usable", async ({ page }, inf
   await expect(filter).toContainText("Semua tipe", { timeout: 30_000 });
   await expect(page.getByText("Visual murid")).toBeVisible();
   async function capture(name: string) {
-    const path = info.outputPath(`screenshots/${name}.png`);
-    await page.screenshot({ path, fullPage: true, animations: "disabled" });
-    await info.attach(name, { path, contentType: "image/png" });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   }
   await capture("participants");
   await filter.click();

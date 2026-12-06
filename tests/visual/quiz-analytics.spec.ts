@@ -61,9 +61,6 @@ for (const colorScheme of ["light", "dark"] as const) {
     }
     await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
     await waitForVisualReadiness(page);
-    const path = info.outputPath(`screenshots/processing-${colorScheme}.png`);
-    await page.screenshot({ path, fullPage: true, animations: "disabled" });
-    await info.attach("processing", { path, contentType: "image/png" });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     expect(errors).toEqual([]);
   });

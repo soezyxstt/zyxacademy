@@ -46,11 +46,11 @@ mock.module("@/lib/env", () => ({
   },
 }));
 
-const inngestSentEvents: any[] = [];
+const queueSentEvents: any[] = [];
 mock.module("@/jobs/client", () => ({
-  inngest: {
+  queueClient: {
     send: mock(async (payload: any) => {
-      inngestSentEvents.push(payload);
+      queueSentEvents.push(payload);
       return {};
     }),
   },
@@ -134,7 +134,7 @@ describe("Tutor Downstream Analytics and Zyra Bridge Contract", () => {
       { id: "peran-murid", code: "murid" },
     ]);
     mockSession = null;
-    inngestSentEvents.length = 0;
+    queueSentEvents.length = 0;
     recordedEventsList.length = 0;
     computedSnapshots.length = 0;
     (env as any).FEATURE_LIVE = "1";

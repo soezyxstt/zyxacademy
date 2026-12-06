@@ -115,11 +115,7 @@ test("documentation navigation and search", async ({ page }, testInfo) => {
   });
   await page.evaluate(async () => document.fonts.ready);
   const path = testInfo.outputPath("screenshots/docs-navigation-dark.png");
-  await page.screenshot({ path, fullPage: true, animations: "disabled" });
-  await testInfo.attach("docs-navigation-dark", {
-    path,
-    contentType: "image/png",
-  });
+
   expect(
     await page.evaluate(
       () =>
@@ -153,10 +149,7 @@ test("documentation navigation at the wide breakpoint", async ({
   await expect(
     page.getByRole("dialog", { name: "Navigasi dokumentasi" }),
   ).toBeVisible();
-  await page.screenshot({
-    path: info.outputPath("screenshots/docs-1279-open.png"),
-    animations: "disabled",
-  });
+
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
   await page.setViewportSize({ width: 1280, height: 864 });
@@ -164,10 +157,7 @@ test("documentation navigation at the wide breakpoint", async ({
     page.getByRole("navigation", { name: "Navigasi dokumentasi" }),
   ).toBeVisible();
   await expect(trigger).toBeHidden();
-  await page.screenshot({
-    path: info.outputPath("screenshots/docs-1280.png"),
-    animations: "disabled",
-  });
+
   expect(
     await page.evaluate(
       () =>

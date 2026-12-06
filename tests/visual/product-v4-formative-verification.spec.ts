@@ -48,7 +48,6 @@ test("optional formative UI regression keeps preview and reveal scoped at both v
         expect(result.reveal).toBe("simulated scoped response");
       } else expect(result.reveal).toBe("not required");
       expect(result.paths.length).toBeGreaterThan(0);
-      for (const [index, path] of result.paths.entries()) await info.attach(`${result.field}-${result.width}-${index + 1}`, { path, contentType: "image/png" });
     }
     expect(new Set(results.map((item: { field: string; width: number }) => `${item.field}-${item.width}`))).toEqual(new Set(["prompt", "option", "answer", "explanation"].flatMap(field => [380, 1536].map(width => `${field}-${width}`))));
   } finally {

@@ -67,15 +67,15 @@ class BackgroundDeployTriggersTest(unittest.TestCase):
         self.assertIn('required: true', inputs)
         self.assertIn('options: [production, staging]', inputs)
 
-    def test_target_validation_and_preflight_precede_inngest_cutover(self):
+    def test_target_validation_and_preflight_precede_queue_cutover(self):
         text = (ROOT / '.github/workflows/deploy-neon-worker.yml').read_text()
         prepare = text.index('prepare_worker_runtime.py artifacts/neon-worker/.env.runtime.json')
         deploy = text.index('node scripts/neon/deploy-worker.mjs')
         preflight = text.index('smoke-worker.ts "$COMPUTE_ENVIRONMENT" --preflight')
-        sync = text.index('sync-worker.mjs "$COMPUTE_ENVIRONMENT"')
+        exercise = text.index('Exercise deployed PDF and authentication boundaries')
         self.assertLess(prepare, deploy)
         self.assertLess(deploy, preflight)
-        self.assertLess(preflight, sync)
+        self.assertLess(preflight, exercise)
         self.assertIn('environment: ${{ inputs.environment }}', text)
         self.assertIn('deploy-neon-${{ inputs.environment }}', text)
         self.assertNotIn('Provision Deno Deploy App', text)

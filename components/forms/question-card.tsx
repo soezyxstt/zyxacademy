@@ -152,6 +152,8 @@ function SafeQuestionImage({
       <img
         src={src}
         alt={alt}
+        loading="lazy"
+        decoding="async"
         onError={() => setFailed(true)}
         onClick={(e) => {
           if (onZoom) {

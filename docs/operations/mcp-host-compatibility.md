@@ -40,7 +40,7 @@ Antigravity plugin tool declarations can include both plugin and server IDs befo
 | Staging | `zyx-stg` | `zyx-stg` | `https://staging.zyxacademy.com/api/mcp/authoring` |
 | Production candidate | `zyx-prd` | `zyx-prd` | `https://www.zyxacademy.com/api/mcp/authoring` |
 
-The composed pattern `mcp_<plugin>_<server>_<tool>` has a 20-character prefix for either package. The 40-character tool budget keeps it within 64. The current catalog has 194 tools, unique aliases, and a longest composed name of 59 characters. Package and server checks cover this complete catalog, not only one sample. An arbitrary longer host-selected server label can still exceed a provider's limit; use the documented short key for URL-only connections too.
+The composed pattern `mcp_<plugin>_<server>_<tool>` has a 20-character prefix for either package. The 40-character tool budget keeps it within 64. The current catalog has 232 tools, unique aliases, and a longest composed name of 59 characters; `tests/contracts/mcp-json-schema.test.ts` asserts the exact count from the real `tools/list` response. Package and server checks cover this complete catalog, not only one sample. An arbitrary longer host-selected server label can still exceed a provider's limit; use the documented short key for URL-only connections too.
 
 Upgrading the server does not rename an installed plugin. Update the package through the host's supported installation flow, replace the old staging connection with `zyx-stg`, and refresh its tool catalog. The package doctor reports the old long IDs; it does not edit host caches or silently delete connections. Installing the staging package does not migrate a production connection. The production render remains a local candidate until its separate release.
 
@@ -50,7 +50,7 @@ OAuth remains direct HTTP. A renamed host installation may register a new OAuth 
 
 ## JSON Schema compatibility
 
-Every advertised tool input schema must validate against both Draft-07 and Draft 2020-12 meta-schemas. Any advertised output schema receives the same check. The current catalog contains 194 input schemas and no output schemas. A catalog regression test uses the real HTTP `tools/list` response and an invalid legacy tuple as a negative control.
+Every advertised tool input schema must validate against both Draft-07 and Draft 2020-12 meta-schemas. Any advertised output schema receives the same check. The current catalog contains 232 input schemas and no output schemas. `tests/contracts/mcp-json-schema.test.ts` asserts that exact count from the real HTTP `tools/list` response and uses an invalid legacy tuple as a negative control.
 
 `source_extract_figure.crop` is a homogeneous array of exactly four finite numbers between 0 and 1, with `items` as a schema object and `minItems`/`maxItems` equal to 4. Runtime validation also requires `x1 > x0` and `y1 > y0`. This preserves crop geometry and prevents Draft-07 tuple syntax (`items: [...]`) from disabling the tool in strict 2020-12 hosts. Invalid crops fail SDK validation before source access.
 
@@ -66,7 +66,7 @@ The explicit `skill` argument in `workflow_get_playbook` remains a canonical boo
 
 ## Job and OAuth recovery
 
-Skills use the server's existing job and receipt tools. Cloud Tasks and Scheduler manage delivery through the shared queue adapter; retained Inngest symbols do not identify the active provider. Keep job IDs, verification attempt IDs, operation receipts and bootstrap tokens in their own fields. Respect returned retry times, inspect uncertain outcomes before repeating a mutation, and retain trusted verification and publication checks.
+Skills use the server's existing job and receipt tools. Cloud Tasks and Scheduler manage delivery through the shared queue adapter. Keep job IDs, verification attempt IDs, operation receipts and bootstrap tokens in their own fields. Respect returned retry times, inspect uncertain outcomes before repeating a mutation, and retain trusted verification and publication checks.
 
 OAuth access refresh belongs to the configured host connection. Waiting for a job does not require reconnecting. If the server reports missing consent, revoked refresh authorization or an expired plan, apply that specific remedy and recheck the same target before resuming.
 

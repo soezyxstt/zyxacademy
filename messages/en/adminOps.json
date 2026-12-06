@@ -518,6 +518,7 @@
     "proofLabel": "Proof:"
   },
   "tokensUI": {
+    "pagination": "Token pagination",
     "total": "Total tokens",
     "active": "Active tokens",
     "capacityTotal": "Total capacity",

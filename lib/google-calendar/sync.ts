@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { db } from "@/db";
 import { account, googleCalendarSync } from "@/db/schema";
-import { inngest } from "@/jobs/client";
+import { queueClient } from "@/jobs/client";
 import { getPeranCodes } from "@/lib/auth/authorization";
 import { getGoogleMeetAccessToken } from "@/lib/google-meet";
 import { resolveAuthBaseUrl } from "@/lib/auth-site-url";
@@ -132,7 +132,7 @@ export async function syncGoogleCalendar(target: string) {
       .where(eq(googleCalendarSync.target, target))
       .returning({ requestedAt: googleCalendarSync.requestedAt });
     if (updated?.requestedAt) {
-      await inngest.send({ name: "google-calendar/sync.requested", data: { target } }).catch((err) => {
+      await queueClient.send({ name: "google-calendar/sync.requested", data: { target } }).catch((err) => {
         console.error("[GOOGLE_CALENDAR_SYNC] Follow-up sync enqueue failed:", target, err);
       });
     }

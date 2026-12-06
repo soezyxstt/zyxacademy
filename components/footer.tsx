@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FaTiktok, FaInstagram } from "react-icons/fa6";
+import { InstagramIcon, TiktokIcon } from "@/components/brand-icons";
 import { Logo } from "@/components/logo";
 import { cn } from "@/lib/utils";
 import { env } from "@/lib/env";
@@ -80,7 +80,7 @@ export async function Footer() {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  <FaInstagram className="size-4.5" aria-hidden />
+                  <InstagramIcon className="size-4.5" aria-hidden />
                 </Link>
               )}
               {env.NEXT_PUBLIC_BRAND_TIKTOK && (
@@ -91,7 +91,7 @@ export async function Footer() {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  <FaTiktok className="size-4.5" aria-hidden />
+                  <TiktokIcon className="size-4.5" aria-hidden />
                 </Link>
               )}
             </div>

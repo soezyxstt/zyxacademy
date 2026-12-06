@@ -120,7 +120,7 @@ async function capture(page: Page, info: TestInfo, name: string) {
       expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height + 1);
     }).toPass({ timeout: 5_000 });
   }
-  await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true, animations: "disabled" });
+
 }
 
 test("saved accounts, cancel native picker, keyboard and switch", async ({ page }, info) => {

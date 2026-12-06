@@ -42,14 +42,15 @@ test("identity preflight precedes mutations and successful content inspection pr
   const source = readFileSync("scripts/neon/smoke-product-pdf.ts", "utf8");
   const firstWrite = source.indexOf("await db.transaction(");
   for (const guard of ["assertWorkerEnvironment(target, config)", 'assert.equal(database.rows[0].name, "neondb")',
-    "assert.equal(environments.data[0].id, target.inngestEnvironment)", "Inngest event key target mismatch",
+    "assert.equal(config.WORKER_ORIGIN, target.origin)",
     "assert.equal(worker.version, config.ZYX_COMPUTE_REVISION)"]) {
     expect(source.indexOf(guard)).toBeGreaterThan(-1);
     expect(source.indexOf(guard)).toBeLessThan(firstWrite);
   }
   expect(source).toContain("await stageProductBundle(");
-  expect(source).toContain("/apps/zyx-academy/functions/product-diktat-pdf-worker/invoke");
-  expect(source).toContain('idempotencyKey: `${id}-render`');
+  expect(source).toContain("requestLegacyDiktatPdf(");
+  expect(source).toContain("productId: fixture.diktat.id");
+  expect(source).toContain("expectedRevision: fixture.bundle.checksum");
   expect(source.indexOf("assertProductPdfInspection(bytes, inspected, row.pageCount!)")).toBeLessThan(source.indexOf("evidence.accepted = true"));
   expect(source.indexOf("PRODUCT_PDF_SMOKE_READBACK_HASH_MISMATCH")).toBeLessThan(source.indexOf("await storage.delete(key)"));
   expect(source.indexOf('assert.equal(draft.status, "draft")')).toBeLessThan(source.indexOf("await storage.delete(key)"));

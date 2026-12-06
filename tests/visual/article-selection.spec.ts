@@ -44,7 +44,7 @@ test(`article selection opens inline Zyra ${scenario}`, async ({ page }, testInf
   const bar = page.locator('[data-slot="zyra-mobile-selection"]');
   const capture = async (name: string) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    await page.screenshot({ path: testInfo.outputPath(`screenshots/${name}.png`), animations: "disabled" });
+
   };
   const quote = await selectText(page, 54);
   // Native selection events are not replayed if they precede client hydration.

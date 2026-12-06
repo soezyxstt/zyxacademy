@@ -11,7 +11,9 @@
     "emptyTitle": "No distractor analytics yet",
     "emptyDescription": "Data appears after students take a quiz with this feature enabled.",
     "answers": "answers",
-    "misconception": "Misconception:"
+    "misconception": "Misconception:",
+    "previousPage": "Previous page",
+    "nextPage": "Next page"
   },
   "jobs": {
     "latest": "latest jobs",

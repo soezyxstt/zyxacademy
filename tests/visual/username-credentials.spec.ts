@@ -37,7 +37,7 @@ async function capture(page: Page, info: TestInfo, name: string) {
   await waitForVisualReadiness(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
-  await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true });
+
 }
 
 for (const theme of ["light", "dark"] as const) {

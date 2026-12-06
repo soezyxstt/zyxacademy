@@ -30,9 +30,6 @@ async function contrast(page: Page, selector: string) {
 
 async function capture(page: Page, info: TestInfo, name: string) {
   await page.evaluate(async () => document.fonts.ready);
-  const path = info.outputPath(`screenshots/${name}.png`);
-  await page.screenshot({ path, fullPage: true, animations: "disabled" });
-  await info.attach(name, { path, contentType: "image/png" });
 }
 
 test("control colors remain readable in both themes and on hover", async ({ page }, info) => {

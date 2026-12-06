@@ -57,8 +57,3 @@ class QueueClient {
 }
 
 export const queueClient = new QueueClient({ id: "zyx-academy" });
-
-/**
- * Compatibility export name for existing background event producers.
- */
-export const inngest = queueClient;

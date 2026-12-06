@@ -14,18 +14,13 @@ test("quiz selection survives pagination and search", async ({ page }, info) => 
   await questionTab.click();
   await expect(page.getByRole("checkbox", { name: "Soal #1", exact: true })).toBeVisible();
   await page.getByRole("checkbox", { name: "Soal #1", exact: true }).check();
-  async function capture(name: string) {
-    const path = info.outputPath(`screenshots/${name}.png`);
-    await page.screenshot({ path, fullPage: true, animations: "disabled", style: "nextjs-portal { display: none; }" });
-    await info.attach(name, { path, contentType: "image/png" });
-  }
-  await capture("first-page");
+
   const pagination = page.getByRole("navigation", { name: "Halaman bank soal" });
   await pagination.getByRole("button", { name: "Berikutnya" }).click();
   await expect(page.getByRole("checkbox", { name: "Soal #21", exact: true })).toBeVisible();
   await page.getByRole("checkbox", { name: "Soal #21", exact: true }).check();
   await expect(questionTab).toHaveText("2");
-  await capture("second-page");
+
   await pagination.getByRole("button", { name: "Sebelumnya" }).click();
   await expect(page.getByRole("checkbox", { name: "Soal #1", exact: true })).toBeChecked();
   const openSearch = page.getByRole("button", { name: "Cari teks soal atau tag..." });
@@ -34,7 +29,7 @@ test("quiz selection survives pagination and search", async ({ page }, info) => 
   await expect(search).toBeFocused();
   await search.fill("contoh 21");
   await expect(page.getByRole("checkbox", { name: "Soal #21", exact: true })).toBeChecked();
-  await capture("filtered-selection");
+
   const bulkActions = page.getByRole("button", { name: "Tindakan massal", exact: true });
   await expect(bulkActions).toBeVisible();
   const clearMatching = page.getByRole("menuitem", { name: "Batalkan pilihan pada hasil filter", exact: true });
@@ -53,10 +48,7 @@ test("quiz selection survives pagination and search", async ({ page }, info) => 
   await filter.click();
   const filterPanel = page.getByRole("dialog", { name: "Filter soal" });
   await expect(filterPanel.getByText("Semua tingkat kesulitan")).toBeVisible();
-  await page.screenshot({
-    path: info.outputPath("question-filters.png"), animations: "disabled",
-    style: "nextjs-portal { display: none; }",
-  });
+
   await filterPanel.getByRole("button", { name: "Semua soal" }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Filter soal, Filter aktif" })).toBeFocused();

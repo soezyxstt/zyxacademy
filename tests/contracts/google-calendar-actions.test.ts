@@ -11,7 +11,7 @@ mock.module("next/headers", () => ({
 let roles = ["murid"];
 mock.module("@/lib/auth/authorization", () => ({ getPeranCodes: async () => roles }));
 mock.module("@/db", () => ({ db: {} }));
-mock.module("@/jobs/client", () => ({ inngest: {} }));
+mock.module("@/jobs/client", () => ({ queueClient: {} }));
 mock.module("@/lib/google-calendar/sync", () => ({ centralCalendarConfigured: () => true, personalCalendarAccount: async () => null }));
 const issuedHandoffs: Array<{ googleUrl: string; setCookies: string[] }> = [];
 const callbacks: { success: string; error: string }[] = [];

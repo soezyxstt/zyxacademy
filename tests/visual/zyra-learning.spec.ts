@@ -20,7 +20,7 @@ test("Zyra article rendering and local graph exploration", async ({ page }, test
   await expect(page.getByTestId("limit-steps").locator('[data-math-scroll]')).toHaveCount(3);
   await expect(page.getByTestId("limit-steps").locator('.katex-error')).toHaveCount(0);
   await page.evaluate(async () => { await document.fonts.ready; });
-  await page.screenshot({ path: testInfo.outputPath("screenshots/answer.png"), fullPage: true });
+
   await page.getByRole("button", { name: "Ubah rumus", exact: true }).click();
   const expression = page.getByRole("textbox", { name: "Formula Garis" });
   await expression.fill("a*x+2");
@@ -29,12 +29,12 @@ test("Zyra article rendering and local graph exploration", async ({ page }, test
   await page.getByRole("button", { name: "Nilai grafik", exact: true }).click();
   await expect(page.getByRole("button", { name: "Sembunyikan nilai grafik" })).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("table").locator("tbody tr").nth(3).locator("td").nth(1).locator("annotation")).toHaveText("2");
-  await page.screenshot({ path: testInfo.outputPath("screenshots/explore.png"), fullPage: true });
+
   await expression.fill("alert(1)");
   await expression.press("Tab");
   await expect(page.getByText("Rumus belum dapat dibaca.", { exact: false })).toBeVisible();
   await expect(page.getByRole("cell", { name: "N/A", exact: true })).toHaveCount(7);
-  await page.screenshot({ path: testInfo.outputPath("screenshots/invalid-expression.png"), fullPage: true });
+
   const size = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
   expect(size.scroll).toBeLessThanOrEqual(size.client);
   expect(errors).toEqual([]);

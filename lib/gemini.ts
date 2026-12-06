@@ -28,6 +28,7 @@ import { geminiKeyPool } from "@/lib/gemini-keys";
 import { getModelChain, getProviderRoutePlan, providerRouterV2Enabled, type ProviderRouteRequest } from "@/lib/ai-router";
 import { ProviderNotDispatchedError, RequestLifecycle, RequestLifecycleError, isConfirmedHttpFailure, providerFailureAllowsFallback } from "@/lib/ai/request-lifecycle";
 import { buildAiGatewayHeaders } from "@/lib/ai/gateway-metadata";
+import { resolveProviderDeadlineMs } from "@/lib/ai/provider/deadline";
 
 interface ClientPriority {
   client: GoogleGenAI;
@@ -199,7 +200,7 @@ async function prepareProviderThroughControlPlane(input: {
   const entry = assertGenerationModel(input.modelId);
   normalizeInputParts(input.parts, entry);
   const viaGateway = true;
-  const deadlineMs = zyraLiveProgress.getStore() ? Math.max(30_000, entry.deadlineMs) : entry.deadlineMs;
+  const deadlineMs = resolveProviderDeadlineMs(entry.deadlineMs, "live-floor", { liveProgress: Boolean(zyraLiveProgress.getStore()) });
   const headers = buildAiGatewayHeaders({ ...input, deadlineMs });
   let key = firstKey;
   let client;
@@ -225,7 +226,10 @@ async function prepareProviderThroughControlPlane(input: {
     throw new ProviderNotDispatchedError("selected provider client is unavailable");
   }
 
-  return async () => {
+  const declaredDeadlineMs = entry.family === "interactions"
+    ? resolveProviderDeadlineMs(entry.deadlineMs, "registry-only")
+    : resolveProviderDeadlineMs(entry.deadlineMs, "live-floor", { liveProgress: Boolean(zyraLiveProgress.getStore()) });
+  const prepared = async () => {
     const startedAt = Date.now();
     try {
       const providerClient = input.singleDispatch ? singleDispatchClient(client, viaGateway) : client;
@@ -275,6 +279,7 @@ async function prepareProviderThroughControlPlane(input: {
       throw error;
     }
   };
+  return Object.assign(prepared, { deadlineMs: declaredDeadlineMs });
 }
 
 export async function generateContentWithFallback(
@@ -413,7 +418,7 @@ export async function generateContentWithFallback(
         try {
           const providerClient = params.singleDispatch
             ? singleDispatchClient(
-                googleGatewayClient(key.byokAlias, zyraRuntimeEnv, entry.deadlineMs),
+                googleGatewayClient(key.byokAlias, zyraRuntimeEnv, resolveProviderDeadlineMs(entry.deadlineMs, "registry-only")),
                 viaGateway,
               )
             : client;

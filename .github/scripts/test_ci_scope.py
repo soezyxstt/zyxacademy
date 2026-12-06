@@ -178,6 +178,46 @@ class ScopeTest(unittest.TestCase):
         self.assertIn('tests/contracts/offline-server-sync.test.ts', result['tests'])
         self.assertTrue(result['has_tests'])
 
+    def test_lib_queue_test_selected_when_queue_changes(self):
+        result = self.plan('lib/queue/cloud-tasks.ts')
+        self.assertIn('lib/queue/cloud-tasks.test.ts', result['tests'])
+        self.assertIn('lib/queue/cloud-tasks.test.ts', result['compiler_tests'])
+        self.assertIn('lib/queue/cloud-tasks.test.ts', self.plan('lib/queue/provider.ts')['tests'])
+        self.assertIn('lib/queue/cloud-tasks.test.ts', self.plan('lib/queue/cloud-tasks.test.ts')['tests'])
+        self.assertNotIn('lib/queue/cloud-tasks.test.ts', self.plan('components/landing/hero.tsx')['tests'])
+        self.assertNotIn('lib/queue/cloud-tasks.test.ts', self.plan('lib/forms/attachment.ts')['tests'])
+
+    def test_lib_colocated_tests_are_not_orphaned(self):
+        lib_tests = {
+            'lib/queue/cloud-tasks.test.ts',
+            'lib/forms/attachment.test.ts',
+            'lib/demo/assessment/quiz.test.ts',
+            'lib/demo/assessment/tryout.test.ts',
+            'lib/demo/community-schedule.test.ts',
+            'lib/demo/community-state.test.ts',
+            'lib/demo/flashcard-resume.test.ts',
+        }
+        broad = ci.plan([], self.head, force=True)
+        self.assertTrue(lib_tests <= set(broad['tests']))
+        self.assertTrue(lib_tests <= set(broad['compiler_tests']))
+        self.assertIn('lib/forms/attachment.test.ts', self.plan('lib/forms/attachment.ts')['tests'])
+        self.assertIn('lib/demo/community-state.test.ts', self.plan('lib/demo/community-state.ts')['tests'])
+
+    def test_pricing_and_register_routes_select_route_contracts(self):
+        self.assertIn('tests/contracts/pricing-route.test.ts', self.plan('app/api/pricing/route.ts')['tests'])
+        self.assertIn('tests/contracts/pricing-route.test.ts', self.plan('lib/pricing-settings.ts')['tests'])
+        self.assertIn('tests/contracts/mcp-oauth-register-route.test.ts', self.plan('app/api/mcp/oauth/register/route.ts')['tests'])
+        self.assertNotIn('tests/contracts/pricing-route.test.ts', self.plan('components/landing/hero.tsx')['tests'])
+
+    def test_oauth_consent_suite_is_in_authoring_selection(self):
+        oauth_suite = 'tests/integration/authoring-oauth-consent.ts'
+        for path in ['lib/authoring/mcp-oauth.ts', 'app/api/mcp/oauth/token/route.ts', 'app/api/mcp/oauth/revoke/route.ts']:
+            with self.subTest(path=path):
+                result = self.plan(path)
+                self.assertTrue(result['authoring'])
+                self.assertIn(oauth_suite, result['compiler_tests'])
+                self.assertNotIn(oauth_suite, result['tests'])
+
     def test_static_and_test_shards_scale_with_selected_tests(self):
         docs = self.plan('docs/features.md')
         self.assertFalse(docs['static'])

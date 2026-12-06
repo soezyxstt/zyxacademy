@@ -21,7 +21,7 @@ test("shows the Python error and describes Zyra's current task", async ({ page }
   await page.getByRole("button", { name: "Kirim pesan", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: /Zyra/ })).toBeVisible();
   await page.addStyleTag({ content: "nextjs-portal { display:none !important; }" });
-  await page.screenshot({ path: info.outputPath("screenshots/error-zyra-loading.png"), fullPage: true, animations: "disabled" });
+
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   release();
 });
@@ -34,6 +34,6 @@ test("explains a conflicting saved draft without claiming another device", async
   await expect(page.getByText("Kode di browser berbeda dari kode tersimpan. Simpan kode ini untuk mengganti kode tersimpan.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Simpan kode ini" })).toBeVisible();
   await page.addStyleTag({ content: "nextjs-portal { display:none !important; }" });
-  await page.screenshot({ path: info.outputPath("screenshots/draft-conflict.png"), fullPage: true, animations: "disabled" });
+
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });

@@ -264,7 +264,11 @@ function readCentralEntries(bytes: Uint8Array, limits: ZipSecurityLimits, allowI
   return entries;
 }
 
-function extractEntry(bytes: Uint8Array, entry: CentralEntry): Uint8Array {
+function hasBufferTooLargeCode(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "ERR_BUFFER_TOO_LARGE";
+}
+
+function extractEntry(bytes: Uint8Array, entry: CentralEntry, limits: ZipSecurityLimits): Uint8Array {
   if (entry.isDirectory) return new Uint8Array();
   const local = entry.localHeaderOffset;
   if (readU32(bytes, local, bytes.length) !== 0x04034b50) {
@@ -282,8 +286,21 @@ function extractEntry(bytes: Uint8Array, entry: CentralEntry): Uint8Array {
   const compressed = bytes.subarray(dataStart, dataEnd);
   let output: Uint8Array;
   try {
-    output = entry.method === 0 ? new Uint8Array(compressed) : new Uint8Array(inflateRawSync(compressed));
-  } catch {
+    if (entry.method === 0) {
+      output = new Uint8Array(compressed);
+    } else {
+      // Cap inflation at the smaller of the declared size and the per-file limit, so a header
+      // that declares a small size cannot allocate the full decompressed payload before checks.
+      // zlib rejects a maxOutputLength of 0, so an empty entry is capped at 1 and the exact
+      // size check below still rejects any non-empty output.
+      const maxOutputLength = Math.max(1, Math.min(entry.uncompressedSize, limits.maxFileBytes));
+      const options: Parameters<typeof inflateRawSync>[1] = { maxOutputLength };
+      output = new Uint8Array(inflateRawSync(compressed, options));
+    }
+  } catch (error) {
+    if (hasBufferTooLargeCode(error)) {
+      fail("ZIP_COMPRESSION_LIMIT", "ZIP entry decompressed size exceeds the configured limit", entry.path);
+    }
     fail("ZIP_CORRUPT_DATA", "ZIP entry could not be decompressed", entry.path);
   }
   if (output.byteLength !== entry.uncompressedSize) fail("ZIP_CORRUPT_DATA", "ZIP output size does not match metadata", entry.path);
@@ -301,12 +318,15 @@ export function readSecureZip(input: Uint8Array | ArrayBuffer, overrides: Partia
   const files = new Map<string, Uint8Array>();
   let totalUncompressedBytes = 0;
   for (const centralEntry of centralEntries) {
-    const data = extractEntry(bytes, centralEntry);
+    if (!centralEntry.isDirectory && totalUncompressedBytes + centralEntry.uncompressedSize > limits.maxUncompressedBytes) {
+      fail("ZIP_FILE_LIMIT", "ZIP archive exceeds the total uncompressed limit");
+    }
+    const data = extractEntry(bytes, centralEntry, limits);
     if (!centralEntry.isDirectory) {
-      totalUncompressedBytes += data.byteLength;
-      if (totalUncompressedBytes > limits.maxUncompressedBytes) {
+      if (totalUncompressedBytes + data.byteLength > limits.maxUncompressedBytes) {
         fail("ZIP_FILE_LIMIT", "ZIP archive exceeds the total uncompressed limit");
       }
+      totalUncompressedBytes += data.byteLength;
       files.set(centralEntry.normalizedPath, data);
     }
     entries.push({

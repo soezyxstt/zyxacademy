@@ -24,6 +24,8 @@ beforeEach(async () => {
   await client.exec('TRUNCATE TABLE "user", courses, mata_kuliah CASCADE');
   await testDb.insert(schema.user).values({ id: "admin", name: "Admin", email: "review@example.test" });
   await testDb.insert(schema.pengguna).values({ id: "admin" });
+  await testDb.insert(schema.peran).values({ id: "peran-admin", code: "admin" }).onConflictDoNothing();
+  await testDb.insert(schema.penggunaPeran).values({ id: "admin-membership", penggunaId: "admin", peranId: "peran-admin", source: "test" });
   await testDb.insert(schema.courses).values({ id: "legacy", title: "Course", category: "Matematika" as const });
   await testDb.insert(schema.mataKuliah).values({ id: "canonical", legacyCourseId: "legacy", code: "COURSE", title: "Course" });
 });

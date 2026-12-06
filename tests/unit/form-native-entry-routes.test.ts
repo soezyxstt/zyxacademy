@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import * as destinations from "../../packages/meet/public-destination";
+import * as boundedMultipart from "../../lib/bounded-multipart";
 import * as fileTypes from "../../lib/forms/file-types";
 import * as presentation from "../../lib/forms/presentation";
 import * as responseAttachment from "../../lib/forms/response-attachment-key";
@@ -58,6 +59,7 @@ function fixture() {
     react: { cache: (fn: unknown) => fn },
     "react/jsx-runtime": { jsx: (_component: unknown, props: unknown) => props },
     "next/navigation": { redirect: (url: string) => { throw new Error(url); } },
+    "@/lib/bounded-multipart": boundedMultipart,
     "@/lib/forms/file-types": fileTypes,
     "@/lib/forms/presentation": presentation,
     "@/lib/forms/response-policy": responsePolicy,

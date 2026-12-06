@@ -16,7 +16,7 @@ AI learning platform for structured course content, assessments, spaced-repetiti
 
 ## Stack
 
-`Next.js 16` `React` `TypeScript` `Drizzle ORM` `Turso / SQLite` `Better Auth` `Gemini` `Cloudflare R2` `Vectorize` `Inngest`
+`Next.js 16` `React` `TypeScript` `Drizzle ORM` `Neon PostgreSQL` `Better Auth` `Neon object storage` `Cloudflare Vectorize` `Cloud Tasks`
 
 ## Architecture
 
@@ -31,11 +31,11 @@ Students / Admins
        ├─ AI tutor / RAG
        └─ API layer
               │
-              ├─ Turso / SQLite
-              ├─ Cloudflare R2
+              ├─ Neon PostgreSQL
+              ├─ Neon object storage
               ├─ Cloudflare Vectorize
               ├─ Gemini
-              └─ Inngest
+              └─ Cloud Tasks
 ```
 
 The main source is private. Public authoring tooling is available in [`soezyxstt/zyx-authoring-mcp`](https://github.com/soezyxstt/zyx-authoring-mcp).

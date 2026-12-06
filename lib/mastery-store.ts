@@ -44,7 +44,7 @@ export function buildPrereqConceptMap(
 
 /**
  * Recomputes mastery for every concept of (studentId, courseId) and upserts results.
- * Called by the mastery-recompute-worker Inngest function.
+ * Called by the mastery-recompute-worker queue job.
  */
 export async function recomputeMastery(studentId: string, courseId: string): Promise<void> {
   // Build conceptId → conceptName mapping for this course

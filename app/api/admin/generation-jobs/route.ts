@@ -23,9 +23,7 @@ export async function POST(req: NextRequest) {
  const session = await auth.api.getSession({ headers: await headers() });
  const isAuthorized =
   session?.user &&
-  ((await hasAnyPeran(session.user.id, ['admin', 'tutor'], { allowAdmin: true })) ||
-   session.user.role === 'admin' ||
-   session.user.role === 'teacher');
+  (await hasAnyPeran(session.user.id, ['admin', 'tutor'], { allowAdmin: true }));
  if (!isAuthorized) {
  return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
  }
@@ -75,9 +73,7 @@ export async function GET(req: NextRequest) {
  const session = await auth.api.getSession({ headers: await headers() });
  const isAuthorized =
   session?.user &&
-  ((await hasAnyPeran(session.user.id, ['admin', 'tutor'], { allowAdmin: true })) ||
-   session.user.role === 'admin' ||
-   session.user.role === 'teacher');
+  (await hasAnyPeran(session.user.id, ['admin', 'tutor'], { allowAdmin: true }));
  if (!isAuthorized) {
  return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
  }

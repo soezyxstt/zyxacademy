@@ -13,6 +13,7 @@ import {
   soal,
 } from "@/db/schema";
 import { auth } from "@/lib/auth";
+import { hasPeran } from "@/lib/auth/authorization";
 
 export const runtime = "nodejs";
 
@@ -34,7 +35,7 @@ export type AdminProductItem = {
 
 export async function GET(request: Request) {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session?.user || session.user.role !== "admin") {
+  if (!session?.user || !(await hasPeran(session.user.id, "admin"))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

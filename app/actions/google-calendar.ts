@@ -7,7 +7,7 @@ import { db } from "@/db";
 import { googleCalendarSync } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { getPeranCodes } from "@/lib/auth/authorization";
-import { inngest } from "@/jobs/client";
+import { queueClient } from "@/jobs/client";
 import { minutesFrom } from "@/lib/date-utils";
 import { centralCalendarConfigured, personalCalendarAccount } from "@/lib/google-calendar/sync";
 import { CALENDAR_SCOPE, type CalendarSyncStatus } from "@/lib/google-calendar/shared";
@@ -49,7 +49,7 @@ export async function requestGoogleCalendarSync(central = false) {
     or(isNull(googleCalendarSync.requestedAt), lt(googleCalendarSync.requestedAt, minutesFrom(-15))))).returning({ target: googleCalendarSync.target });
   if (!claimed.length) return { ok: true };
   try {
-    await inngest.send({ name: "google-calendar/sync.requested", data: { target } });
+    await queueClient.send({ name: "google-calendar/sync.requested", data: { target } });
     return { ok: true };
   } catch {
     await db.update(googleCalendarSync).set({ requestedAt: null, error: "failed" })

@@ -519,7 +519,7 @@ export function ProductLearningVisual({ spec: specProp, visual, className, engin
   if (spec.kind === "source_figure") return <figure className={`space-y-3 ${className ?? ""}`} aria-label={spec.label} data-source-figure>
     <figcaption className="font-heading text-body-base font-bold"><MathText>{spec.label}</MathText></figcaption>
     <MathText as="p" className="text-body-sm">{spec.description}</MathText>
-    {spec.asset ? <QuestionImage src={spec.asset.imageUrl} alt={spec.label} showCaption={false} /> : <p role="status" className="rounded-lg border border-border p-3 text-body-sm text-muted-foreground"><TranslatedText namespace="learning" messageKey="visualControls.imageUnavailable" /></p>}
+    {spec.asset ? <QuestionImage src={spec.asset.imageUrl} alt={spec.label} showCaption={false} width={spec.asset.width} height={spec.asset.height} /> : <p role="status" className="rounded-lg border border-border p-3 text-body-sm text-muted-foreground"><TranslatedText namespace="learning" messageKey="visualControls.imageUnavailable" /></p>}
     {spec.captionMarkdown ? <MarkdownRenderer content={spec.captionMarkdown} /> : null}
     {spec.asset?.attribution ? <p className="text-body-xs text-muted-foreground">{spec.asset.attribution}</p> : null}
     <div data-visual-fallback className="space-y-2">

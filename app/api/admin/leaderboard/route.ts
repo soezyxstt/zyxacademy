@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { quizTemplates, studentQuizAttempts, courses, mataKuliah, user } from "@/db/schema";
 import { auth } from "@/lib/auth";
+import { hasPeran } from "@/lib/auth/authorization";
 import { headers } from "next/headers";
 import { eq, and, ne, inArray } from "drizzle-orm";
 import { resolveCourseIdentity } from "@/lib/admin/course-identity";
@@ -9,7 +10,7 @@ import { readAdminCourseLeaderboard } from "@/lib/admin/leaderboard-course-read-
 
 export async function GET(req: NextRequest) {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session?.user || (session.user as { role?: string }).role !== "admin") {
+  if (!session?.user || !(await hasPeran(session.user.id, "admin"))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

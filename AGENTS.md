@@ -56,7 +56,7 @@ Every feature change must check the affected workflow against MCP tools, scopes,
 
 ## Repository invariants
 
-- The application uses Next.js, React, Bun scripts, Drizzle, Better Auth, the shared job/queue adapter, and multi-provider AI adapters via Cloudflare AI Gateway. Cloud Tasks handles environments configured with `QUEUE_PROVIDER=cloud-tasks`; retained Inngest names and adapters are compatibility paths, not evidence of the active provider. Follow the existing adapter and environment boundaries.
+- The application uses Next.js, React, Bun scripts, Drizzle, Better Auth, the shared job/queue adapter, and multi-provider AI adapters via Cloudflare AI Gateway. Cloud Tasks is the queue provider (the default when `QUEUE_PROVIDER` is unset); follow the existing adapter and environment boundaries.
 - Desktop sidebars (`StudentSidebar`, `TutorSidebar`, `AdminSidebar`) use a unified context-switching layout on `DesktopSidebarShell`: clean top chrome without browser Back/Forward buttons, `SidebarBackLink` plus a unified course switcher in course mode, semantic `NavGroup` sections, and `SquareTerminal` for Admin Ops AI. Mobile navigation uses its own components.
 - Admin monitoring and analytics prioritize `Web Analytics` first on both desktop and mobile. Retired V1, V2, and V3 assessments are excluded from feature usage metrics, and AI telemetry relies on AI Gateway analytics rather than static per-model RPD limit tables.
 - Staging and production use separate Neon PostgreSQL branches. The adapter requires PostgreSQL, including local development and CI; it never falls back to SQLite or Turso. Verify the exact branch and environment before any database action.

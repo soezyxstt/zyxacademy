@@ -29,6 +29,19 @@ export interface Env {
   SHARED_SECRET: string;
 }
 
+// Fail closed when SHARED_SECRET is missing, and compare in constant time.
+// This worker has no nodejs_compat flag, so node:crypto is not available;
+// TextEncoder keeps the comparison portable across Workers runtimes.
+function isAuthorized(auth: string | null, secret: string | undefined): boolean {
+  if (!secret || !auth) return false;
+  const expected = new TextEncoder().encode(`Bearer ${secret}`);
+  const received = new TextEncoder().encode(auth);
+  if (expected.length !== received.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) diff |= expected[i] ^ received[i];
+  return diff === 0;
+}
+
 const DEFAULT_MARGIN = {
   top: "15mm",
   bottom: "15mm",
@@ -79,7 +92,7 @@ export default {
     }
 
     const auth = request.headers.get("Authorization");
-    if (!auth || auth !== `Bearer ${env.SHARED_SECRET}`) {
+    if (!isAuthorized(auth, env.SHARED_SECRET)) {
       return new Response("Unauthorized", { status: 401 });
     }
 

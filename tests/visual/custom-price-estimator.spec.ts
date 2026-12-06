@@ -16,9 +16,6 @@ async function captureEstimator(page: Page, info: TestInfo, name: string) {
   const box = await estimator.boundingBox();
   expect(box).not.toBeNull();
 
-  const path = info.outputPath(`screenshots/${name}.png`);
-  await page.screenshot({ path, fullPage: true, clip: box!, animations: "disabled" });
-  await info.attach(name, { contentType: "image/png", path });
 }
 
 test("renders valid, invalid, and updated custom price states", async ({ page }, info) => {

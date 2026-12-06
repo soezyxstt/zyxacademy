@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { assertAdmin } from "@/lib/auth/admin-guards";
+import { readBoundedMultipart } from "@/lib/bounded-multipart";
 import { storage } from "@/lib/storage";
 import { replaceMediaLibraryFile } from "@/lib/storage/media-library-files";
 import {
@@ -32,17 +33,20 @@ type OpsPayload = {
   newName?: string | null;
   targetFolder?: string | null;
   file?: File | null;
+  multipartTooLarge?: boolean;
 };
 
 async function readPayload(req: Request): Promise<OpsPayload> {
   const contentType = req.headers.get("content-type") || "";
   if (contentType.includes("multipart/form-data")) {
-    const form = await req.formData();
+    const parsed = await readBoundedMultipart(req, MEDIA_MAX_UPLOAD_BYTES + 64 * 1024);
+    if (parsed.status === "size") return { action: "", multipartTooLarge: true };
+    const form = parsed.status === "parsed" ? parsed.form : null;
     const toStr = (name: string) => {
-      const v = form.get(name);
-      return v === null || v instanceof File ? null : String(v);
+      const v = form?.get(name);
+      return v === null || v === undefined || v instanceof File ? null : String(v);
     };
-    const file = form.get("file") instanceof File ? (form.get("file") as File) : null;
+    const file = form?.get("file") instanceof File ? (form.get("file") as File) : null;
     return {
       action: toStr("action") || "",
       kind: toStr("kind"),
@@ -131,6 +135,12 @@ export async function POST(req: Request) {
     await assertAdmin();
 
     const payload = await readPayload(req);
+    if (payload.multipartTooLarge) {
+      return NextResponse.json(
+        { error: `Ukuran file melebihi batas ${Math.round(MEDIA_MAX_UPLOAD_BYTES / 1024 / 1024)}MB` },
+        { status: 400 }
+      );
+    }
     const { action } = payload;
     const isFolder = payload.kind === "folder";
 

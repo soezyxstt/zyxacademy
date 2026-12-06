@@ -93,7 +93,6 @@ test.describe("student account locale and profile draft", () => {
     const facultyDraft = (await facultyId.innerText()).trim();
     const majorDraft = (await majorId.innerText()).trim();
     await waitForVisualReadiness(page);
-    await page.screenshot({ path: testInfo.outputPath("student-profile-draft-id.png"), fullPage: true });
 
     const appearanceTab = page.getByRole("tab", { name: /^(Appearance|Tampilan)$/ }).first();
     const profileTab = page.getByRole("tab", { name: /^(Profile|Profil)$/ });
@@ -107,7 +106,6 @@ test.describe("student account locale and profile draft", () => {
     await expect(majorEn).toHaveText(majorDraft);
     await expect.poll(async () => (await page.context().cookies()).find((cookie) => cookie.name === "zyx_locale")?.value).toBe("en");
     await waitForVisualReadiness(page);
-    await page.screenshot({ path: testInfo.outputPath("student-profile-draft-en.png"), fullPage: true });
 
     await appearanceTab.click();
     await selectPreferenceLanguage(page, "Bahasa Indonesia");
@@ -128,7 +126,7 @@ test.describe("student account locale and profile draft", () => {
     await expect(page.locator("html")).toHaveAttribute("lang", "id");
     await expect.poll(async () => (await context.cookies()).find((cookie) => cookie.name === "zyx_locale")?.value).toBe("id");
     await waitForVisualReadiness(page);
-    await page.screenshot({ path: testInfo.outputPath("student-account-preference-wins.png"), fullPage: true });
+
     await expectNoOverflowAndErrors(page, diagnostics);
   });
 });
@@ -181,7 +179,6 @@ test.describe("bilingual real quiz and file state fixture", () => {
     await expect(page.getByTestId("fixture-uploaded-files")).toHaveText("reader-handout.pdf");
     await expect(page.locator("p").filter({ hasText: "reader-handout.pdf" })).toHaveText("reader-handout.pdf");
     await waitForVisualReadiness(page);
-    await page.screenshot({ path: testInfo.outputPath("real-quiz-state-before-switch.png"), fullPage: true });
 
     const languageToggle = page.getByRole("button", {
       name: /(?:Switch language to|Ganti bahasa ke) English/i,
@@ -206,7 +203,7 @@ test.describe("bilingual real quiz and file state fixture", () => {
     expect(toSeconds(secondsBefore) - toSeconds(secondsAfter)).toBeLessThan(20);
     expect(apiPosts).toEqual(["attachment"]);
     await waitForVisualReadiness(page);
-    await page.screenshot({ path: testInfo.outputPath("real-quiz-state-after-switch.png"), fullPage: true });
+
     await expectNoOverflowAndErrors(page, diagnostics);
   });
 });
@@ -235,7 +232,6 @@ test.describe("admin and tutor app headers follow their account locale", () => {
           await expect(page.getByRole("heading", { name: role === "admin" ? englishHeading : indonesianHeading, includeHidden: true })).toBeAttached();
         }
         await waitForVisualReadiness(page);
-        await page.screenshot({ path: testInfo.outputPath(`${role}-route-before-switch.png`), fullPage: true });
 
         const target = role === "admin" ? "Bahasa Indonesia" : "English";
         await openAccountPreferences(page, role);
@@ -248,7 +244,6 @@ test.describe("admin and tutor app headers follow their account locale", () => {
           await expect(page.getByRole("heading", { name: role === "admin" ? indonesianHeading : englishHeading, includeHidden: true })).toBeAttached();
         }
         await waitForVisualReadiness(page);
-        await page.screenshot({ path: testInfo.outputPath(`${role}-route-after-switch.png`), fullPage: true });
 
         const restore = role === "admin" ? "English" : "Bahasa Indonesia";
         await openAccountPreferences(page, role);

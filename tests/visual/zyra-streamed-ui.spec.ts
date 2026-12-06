@@ -57,7 +57,6 @@ for (const theme of ["light", "dark"] as const) {
       return axis.top >= chart.top && axis.bottom <= chart.bottom;
     })).toBe(true);
     await table.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: info.outputPath("zyra-chart.png"), animations: "disabled" });
 
     const scene = page.locator("[data-assessment-scene-3d]");
     await expect(scene).toHaveAttribute("data-scene-view", "3d");

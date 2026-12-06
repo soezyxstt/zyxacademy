@@ -1,7 +1,7 @@
 "use server";
 
 import { after } from "next/server";
-import { inngest } from "@/jobs/client";
+import { queueClient } from "@/jobs/client";
 import { getSessionDiscussionActor } from "./session";
 import * as service from "./service";
 import { deriveInitialDiscussionTitle, validDiscussionId } from "./policy";
@@ -58,7 +58,7 @@ export async function createThread(input: CreateDiscussionThread) {
  if (result.ok && (!input.title || !input.title.trim())) {
   const threadId = result.value.threadId;
   const expectedTitle = deriveInitialDiscussionTitle(input.body, input.attachmentIds.length > 0);
-  inngest.send({
+  queueClient.send({
    id: `discussion-thread-title-${threadId}`,
    name: "discussion/thread.title.requested",
    data: { threadId, expectedTitle },

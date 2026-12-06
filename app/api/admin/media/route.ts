@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { assertAdmin } from "@/lib/auth/admin-guards";
+import { readBoundedMultipart } from "@/lib/bounded-multipart";
 import { storage } from "@/lib/storage";
 import { assertSafeKey, buildMediaFolderPath, existingMediaFolderPath, leafFilename } from "@/lib/storage/keys";
 import { uploadMediaLibraryFile } from "@/lib/storage/media-library-files";
@@ -107,10 +108,17 @@ export async function POST(req: Request) {
     let folderPath: string | null = null;
 
     if (contentType.includes("multipart/form-data")) {
-      const form = await req.formData();
-      action = form.get("action") ? String(form.get("action")) : null;
-      file = form.get("file") instanceof File ? (form.get("file") as File) : null;
-      folderPath = form.get("folderPath") ? String(form.get("folderPath")) : null;
+      const parsed = await readBoundedMultipart(req, MEDIA_MAX_UPLOAD_BYTES + 64 * 1024);
+      if (parsed.status === "size") {
+        return NextResponse.json(
+          { error: `Ukuran file melebihi batas ${Math.round(MEDIA_MAX_UPLOAD_BYTES / 1024 / 1024)}MB` },
+          { status: 400 }
+        );
+      }
+      const form = parsed.status === "parsed" ? parsed.form : null;
+      action = form?.get("action") ? String(form.get("action")) : null;
+      file = form?.get("file") instanceof File ? (form.get("file") as File) : null;
+      folderPath = form?.get("folderPath") ? String(form.get("folderPath")) : null;
     } else {
       const body = await req.json();
       action = typeof body?.action === "string" ? body.action : null;

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { inngest } from "@/jobs/client";
+import { queueClient } from "@/jobs/client";
 import { storage } from "@/lib/storage";
 import { buildSourceReadJobKey, isSafeKey } from "@/lib/storage/keys";
 import { PDF_PAGE_RENDERER_VERSION } from "@/lib/compute/pdf-page-cache";
@@ -66,7 +66,7 @@ export async function sourceReadJob(input: {
     await writeSourceReadJson(key, job);
     if (existing) for (const page of enqueue) await writeSourceReadJson(buildSourceReadJobKey(jobId, page), { status: "retrying" });
     try {
-      await inngest.send(enqueue.map((pageNumber) => ({
+      await queueClient.send(enqueue.map((pageNumber) => ({
         id: `source-read-${jobId}-${pageNumber}-${input.retryFailed ? input.requestId : "initial"}`,
         name: "source.pdf.page.requested",
         data: { ...job, pageNumber },

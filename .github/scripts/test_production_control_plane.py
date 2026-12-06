@@ -7,7 +7,7 @@ import production_control_plane as control
 
 
 class InventoryTest(unittest.TestCase):
-    def test_inventory_inspects_vercel_without_inngest(self):
+    def test_inventory_inspects_vercel_without_legacy_queue(self):
         firewall = {
             "configured": True,
             "version": 3,
@@ -54,8 +54,8 @@ class InventoryTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "PRODUCTION_BRANCH_REQUIRED"):
                 control.inventory()
 
-    def test_rejects_legacy_pause_inngest_operation(self):
-        with patch.dict(control.os.environ, {"CONTROL_PLANE_OPERATION": "pause-inngest"}, clear=True):
+    def test_rejects_legacy_pause_queue_operation(self):
+        with patch.dict(control.os.environ, {"CONTROL_PLANE_OPERATION": "pause-legacy-queue"}, clear=True):
             with self.assertRaises(SystemExit) as result:
                 control.main()
             self.assertEqual(result.exception.code, "CONTROL_PLANE_OPERATION_INVALID")

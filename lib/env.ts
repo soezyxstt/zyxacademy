@@ -1,8 +1,28 @@
 import { createEnv } from '@t3-oss/env-nextjs';
 import { z } from 'zod';
+import type { AuthSecretValidationEnvironment } from '@/lib/auth-secret-policy';
+import {
+  BETTER_AUTH_SECRET_MIN_PRODUCTION_LENGTH,
+  requiresStrongBetterAuthSecret,
+} from '@/lib/auth-secret-policy';
 import { resolveAuthBaseUrl } from '@/lib/auth-site-url';
 import { publicAppUrlSchema } from '@/lib/public-app-url';
 import { resolveQueueProvider } from '@/lib/queue/provider';
+
+export function betterAuthSecretSchema(
+  source: AuthSecretValidationEnvironment = process.env,
+) {
+  const secret = z.string().min(1);
+  if (!requiresStrongBetterAuthSecret(source)) {
+    return secret;
+  }
+  return secret.refine(
+    (value) => value.length >= BETTER_AUTH_SECRET_MIN_PRODUCTION_LENGTH,
+    {
+      message: `BETTER_AUTH_SECRET must be at least ${BETTER_AUTH_SECRET_MIN_PRODUCTION_LENGTH} characters outside local development`,
+    },
+  );
+}
 
 export const env = createEnv({
   skipValidation:
@@ -16,10 +36,11 @@ export const env = createEnv({
  */
  BETTER_AUTH_URL: z.preprocess(() => resolveAuthBaseUrl(), z.string().url()),
  /**
- * Better Auth recommends ≥32 high-entropy chars (`openssl rand -base64 32`).
- * Shorter values still run in dev but will log security warnings.
+ * Better Auth recommends 32 or more high-entropy chars (`openssl rand -base64 32`).
+ * Outside local development, shorter values are rejected. Local development
+ * keeps the stretch fallback in lib/auth-secret.ts.
  */
- BETTER_AUTH_SECRET: z.string().min(1),
+ BETTER_AUTH_SECRET: betterAuthSecretSchema(),
  GOOGLE_CLIENT_ID: z.string(),
  GOOGLE_CLIENT_SECRET: z.string(),
  /** Primary Google OAuth Refresh Token for Google Workspace REST APIs (Meet, Forms, Sheets, Drive, Calendar) */

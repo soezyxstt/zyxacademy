@@ -109,7 +109,7 @@ async function captureMobileSheet(page: Page, sheet: ReturnType<Page["getByRole"
     expect(sheetBox.y).toBeGreaterThanOrEqual(0);
     expect(sheetBox.y + sheetBox.height).toBeLessThanOrEqual(viewport.height + 1);
   }
-  await page.screenshot({ path: testInfo.outputPath(`${name}.png`), fullPage: true });
+
 }
 
 const matrix = [

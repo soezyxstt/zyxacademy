@@ -20,6 +20,7 @@ const EXPECTED_COMPUTE_FUNCTIONS = [
   "discussionNotificationsWorker",
   "discussionImageSweepCron",
   "gamificationOutboxCron",
+  "quizSubmissionOutboxCron",
   "gamificationMissionsCron",
   "gamificationMissionsPage",
   "adminOperationsWorker",

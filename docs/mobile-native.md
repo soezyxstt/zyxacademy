@@ -111,7 +111,6 @@ Urutan ini adalah backlog, bukan bukti implementasi atau paritas. Setiap kotak m
 | P1 | [ ] `toggle-group`, `components/landing/landing-subject-showcase.tsx` | Tanpa pilihan; satu pilihan aktif; kontrol disabled. |
 | P1 | [ ] `clamped-marquee`, `components/admin/material-review-detail.tsx` | Teks muat; teks melampaui lebar; reduced motion saat aktif. |
 | P1 | [ ] `section-heading`, `components/landing/landing-pricing-preview.tsx` | Tier hero; tier primary; tier secondary dengan judul panjang. |
-| P1 | [ ] `feature-card`, `step-card`, definisi lokal `components/ui/` | Default; varian dark atau active sesuai komponen; konten panjang. Belum ditemukan pemakaian aplikasi langsung saat inventaris ini. |
 
 ### 2. Layout dan komposit, setelah primitif terkait
 
@@ -136,7 +135,6 @@ Urutan ini adalah backlog, bukan bukti implementasi atau paritas. Setiap kotak m
 | P1 | [ ] `scientific-input`, `features/student-assessment/ui/shared/quiz-player-parts.tsx` | Kosong; formula valid dengan palet; input tidak valid atau disabled. |
 | P1 | [ ] Kalender, `components/schedule/schedule-calendar-view.tsx` | Tidak ada slot; slot tersedia; slot dipilih atau detail terbuka. |
 | P1 | [ ] Composer diskusi, `components/discussions/composer.tsx` dan `components/course/zyra-composer-input.tsx` | Draft kosong; teks dan lampiran; unggahan gagal dengan pemulihan. Pertahankan seleksi, IME dan identitas retry. |
-| P2 | [ ] `carousel`, definisi `components/ui/carousel.tsx` | Item pertama; item tengah; item terakhir. Belum ditemukan pemakaian aplikasi langsung saat inventaris ini. |
 
 ### 3. Halaman, setelah komposit terkait
 

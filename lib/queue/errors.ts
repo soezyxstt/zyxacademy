@@ -1,6 +1,6 @@
 /**
  * Internal queue execution error types for background jobs and compute helpers.
- * Replaces legacy Inngest SDK error classes with zero external dependencies.
+ * Zero external dependencies; no queue provider SDK is required.
  */
 
 export interface QueueErrorOptions {

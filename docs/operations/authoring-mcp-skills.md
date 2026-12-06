@@ -91,7 +91,7 @@ Request, poll, retry, cancel and inspect the same purpose and exact current plan
 
 ## Background jobs and connection recovery
 
-The shared queue adapter dispatches Cloud Tasks when `QUEUE_PROVIDER=cloud-tasks`; Scheduler and the authenticated worker handle bounded scheduling, retries and checkpoints. Retained `inngest` identifiers support compatibility and do not require an agent to use Inngest. Do not infer the live provider from a directory or API symbol.
+The shared queue adapter dispatches Cloud Tasks when `QUEUE_PROVIDER=cloud-tasks` (the default); Scheduler and the authenticated worker handle bounded scheduling, retries and checkpoints. Do not infer the live provider from a directory or API symbol. Agents enqueue through the adapter, never provider tasks directly.
 
 Each skill uses its own MCP result contract: PDF page jobs use `source.get_read_job`; figure jobs use `source.get_figure_job`; delegated admin effects use `adminjobs.get` and exact operation receipts; verification uses `authoring.get_verification` with the same purpose and observed plan. Follow the returned identity, status, polling delay and retry time. A queued job, an uploaded draft, an optional preview, a logic receipt and canonical PDF evidence establish distinct states. Provider delivery does not replace semantic review or explicit publication authority.
 

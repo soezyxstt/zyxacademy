@@ -31,7 +31,7 @@ export interface ContentQualityFlag {
  * Audits every published question in a course against real attempt data and
  * writes findings into content_quality_flags, lowering qualityScore for
  * flagged questions. Designed to run on a cron, same shape as
- * courseAnalyticsSnapshotCron in lib/inngest-functions.ts.
+ * the analytics snapshot cron job.
  */
 export async function auditCourseContentQuality(courseId: string): Promise<ContentQualityFlag[]> {
   const questions = await db

@@ -152,8 +152,7 @@ async function open(page: Page, query = "", origin = "") {
 async function capture(page: Page, info: TestInfo, state: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   const path = info.outputPath(`screenshots/${state}.png`);
-  await page.screenshot({ path, fullPage: false, animations: "disabled" });
-  await info.attach(state, { path, contentType: "image/png" });
+
 }
 
 async function expectHelpText(page: Page, text: string, locale: "id" | "en" = "id") {
@@ -1194,7 +1193,6 @@ for (const locale of ["id", "en"] as const) {
     await capture(page, info, `${locale}-forward-legacy-discarded`);
   });
 }
-
 
 for (const scenario of [
   { name: "id global", query: "?locale=id&question=study", locale: "id", audience: "Terlihat oleh murid, tutor, dan admin aktif.", policy: "Kanal ini memakai Free untuk akun murid: teks saja." },

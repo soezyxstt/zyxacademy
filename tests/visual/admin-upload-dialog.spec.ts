@@ -14,10 +14,7 @@ test("document upload controls remain usable across document types", async ({ pa
   const type = dialog.locator("#upload-document-type");
 
   async function capture(name: string) {
-    const path = info.outputPath(`screenshots/${name}.png`);
-    await page.screenshot({ path, animations: "disabled" });
-    await info.attach(name, { path, contentType: "image/png" });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   }
 
   await capture("material");

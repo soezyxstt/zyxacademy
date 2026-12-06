@@ -518,6 +518,7 @@
     "proofLabel": "Bukti:"
   },
   "tokensUI": {
+    "pagination": "Navigasi halaman token",
     "total": "Total token",
     "active": "Token aktif",
     "capacityTotal": "Total kapasitas",

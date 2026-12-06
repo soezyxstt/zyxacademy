@@ -3,69 +3,110 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { relational } from "@/db/relational";
-import { enrollmentTokens, courses } from "@/db/schema";
+import { enrollmentTokens, enrollmentTokenCourses, groupMembers, courses, user } from "@/db/schema";
 import { assertAdmin } from "@/lib/auth/admin-guards";
-import { desc, inArray } from "drizzle-orm";
+import { normalizeEnrollmentTokensQuery, type AdminEnrollmentTokensQuery } from "@/lib/admin/enrollment-token-list";
+import { and, asc, desc, gt, ilike, inArray, or, sql } from "drizzle-orm";
 import type { PackageType } from "@/lib/group-constants";
 import { deleteEnrollmentTokenGroup } from "@/lib/groups/enrollment-token-lifecycle";
 import { GroupQuotaError, resolveGroupQuota, resolveLegacyTokenQuota } from "@/lib/groups/quota-policy";
 
 /**
- * Get all enrollment tokens for the admin panel
+ * Get a page of enrollment tokens for the admin panel, newest first.
+ * Expired tokens are excluded unless includeExpired is true. The tokens
+ * dashboard and the native tokens list pass includeExpired because they
+ * display expired state instead of hiding those rows.
  */
-export async function getEnrollmentTokens() {
+export async function getEnrollmentTokens(input: AdminEnrollmentTokensQuery = {}) {
   await assertAdmin();
 
-  const tokens = await relational(db).query.enrollmentTokens.findMany({
-    with: {
-      tokenCourses: {
-        with: {
-          course: true,
+  const { page, pageSize, search, pattern, includeExpired, offset } =
+    normalizeEnrollmentTokensQuery(input);
+  const condition = and(
+    search
+      ? or(
+          ilike(enrollmentTokens.token, pattern),
+          sql`exists (select 1 from ${enrollmentTokenCourses} token_course inner join ${courses} matched_course on token_course.course_id = matched_course.id where token_course.token_id = ${enrollmentTokens.id} and (matched_course.title ilike ${pattern} or matched_course.id ilike ${pattern}))`,
+          sql`exists (select 1 from ${groupMembers} member inner join ${user} member_user on member.user_id = member_user.id where member.group_id = ${enrollmentTokens.groupId} and (member_user.name ilike ${pattern} or member_user.email ilike ${pattern}))`,
+        )
+      : undefined,
+    includeExpired ? undefined : gt(enrollmentTokens.expiresAt, new Date()),
+  );
+
+  const [tokens, [countRow]] = await Promise.all([
+    relational(db).query.enrollmentTokens.findMany({
+      columns: { id: true, token: true, capacity: true, createdAt: true, expiresAt: true },
+      where: condition,
+      with: {
+        tokenCourses: {
+          columns: { courseId: true },
+          with: {
+            course: { columns: { id: true, title: true } },
+          },
         },
-      },
-      group: {
-        with: {
-          members: {
-            with: {
-              user: true,
+        group: {
+          columns: {
+            id: true,
+            name: true,
+            packageType: true,
+            packageName: true,
+            endDate: true,
+            totalQuotaSessions: true,
+            weeklyQuotaSessions: true,
+          },
+          with: {
+            members: {
+              columns: { userId: true, joinedAt: true },
+              with: {
+                user: { columns: { id: true, name: true, email: true } },
+              },
             },
           },
         },
       },
-    },
-    orderBy: [desc(enrollmentTokens.createdAt)],
-  });
+      orderBy: [desc(enrollmentTokens.createdAt), asc(enrollmentTokens.id)],
+      limit: pageSize,
+      offset,
+    }),
+    db.select({ count: sql<number>`count(*)` }).from(enrollmentTokens).where(condition),
+  ]);
 
-  return tokens.map((t) => ({
-    id: t.id,
-    token: t.token,
-    capacity: t.capacity,
-    createdAt: t.createdAt,
-    expiresAt: t.expiresAt,
-    courses: t.tokenCourses.map((tc) => ({
-      id: tc.course.id,
-      title: tc.course.title,
+  return {
+    tokens: tokens.map((t) => ({
+      id: t.id,
+      token: t.token,
+      capacity: t.capacity,
+      createdAt: t.createdAt,
+      expiresAt: t.expiresAt,
+      courses: t.tokenCourses.map((tc) => ({
+        id: tc.course.id,
+        title: tc.course.title,
+      })),
+      group: t.group
+        ? {
+            id: t.group.id,
+            name: t.group.name,
+            packageType: t.group.packageType,
+            packageName: t.group.packageName,
+            endDate: t.group.endDate,
+            totalQuotaSessions: t.group.totalQuotaSessions,
+            weeklyQuotaSessions: t.group.weeklyQuotaSessions,
+            members: t.group.members.map((m) => ({
+              userId: m.userId,
+              joinedAt: m.joinedAt,
+              user: {
+                id: m.user.id,
+                name: m.user.name,
+                email: m.user.email,
+              },
+            })),
+          }
+        : null,
     })),
-    group: t.group
-      ? {
-          id: t.group.id,
-          name: t.group.name,
-          packageType: t.group.packageType,
-          packageName: t.group.packageName,
-          endDate: t.group.endDate,
-          totalQuotaSessions: t.group.totalQuotaSessions,
-          weeklyQuotaSessions: t.group.weeklyQuotaSessions,
-          members: t.group.members.map((m) => ({
-            userId: m.userId,
-            joinedAt: m.joinedAt,
-            user: {
-              name: m.user.name,
-              email: m.user.email,
-            },
-          })),
-        }
-      : null,
-  }));
+    total: Number(countRow.count),
+    page,
+    pageSize,
+  };
 }
 
 /**

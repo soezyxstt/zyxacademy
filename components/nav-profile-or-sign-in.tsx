@@ -87,6 +87,7 @@ export function NavProfileOrSignIn({
                 <img
                   src={session.user.image}
                   alt={label}
+                  decoding="async"
                   width={32}
                   height={32}
                   className={cn("border-border shrink-0 rounded-full border object-cover", sheet ? "size-10" : "max-xl:size-9 max-xl:border-0 xl:size-8")}

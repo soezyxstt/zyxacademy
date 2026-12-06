@@ -29,7 +29,11 @@ AUTHORING_TESTS = {
     'tests/contracts/authoring-mcp.test.ts',
     'tests/contracts/authoring-mcp-playbook.test.ts',
     'tests/contracts/question-authoring.test.ts',
+    'tests/integration/authoring-oauth-consent.ts',
 }
+# React Native development is paused; dispatch-only native workflows run
+# these suites by explicit path or glob, so keep them out of the default gate.
+EXPO_TEST = re.compile(r'tests/unit/expo-.*\.test\.[cm]?[jt]sx?')
 # Imports, exports, require(), and file-reading contracts all contain literals.
 # Only existing repository paths are followed. Comments may add work, not hide it.
 IMPORT = re.compile(r'''\bfrom\s*["']([^"']+)["']|\bimport\s*["']([^"']+)["']|\b(?:import|require)\s*\(\s*["']([^"']+)["']''')
@@ -237,8 +241,12 @@ def plan(changed, head, base=None, force=False):
     postgres_migration_changed = any(p.startswith('drizzle-postgres/') for p in changed)
     # Select all Bun tests whose literal dependency closure is affected. Removed
     # files are considered through the base closure; only surviving tests run.
-    for test in sorted(head.under('tests/')):
-        if not re.search(r'\.test\.[cm]?[jt]sx?$', test) or test in SCHEDULE_TESTS | AUTHORING_TESTS:
+    # Lib-colocated tests are enumerated like tests/ so their closure selects
+    # them when a lib dependency changes; check.py runs them outside the
+    # contracts shard (bun test sets NODE_ENV=test, so no credential loads).
+    # Expo suites are demoted from the default gate (dispatch workflows only).
+    for test in sorted(head.under('tests/', 'lib/')):
+        if not re.search(r'\.test\.[cm]?[jt]sx?$', test) or test in SCHEDULE_TESTS | AUTHORING_TESTS or EXPO_TEST.fullmatch(test):
             continue
         if '@playwright/test' in head.read(test):
             continue
@@ -272,10 +280,11 @@ def plan(changed, head, base=None, force=False):
         compiler_tests |= AUTHORING_TESTS
     if broad or 'tsconfig.test.json' in changed:
         compiler_tests = {p for p in head.under('tests/') if PurePosixPath(p).suffix in CODE}
+        compiler_tests |= {p for p in head.under('lib/') if re.search(r'\.test\.[cm]?[jt]sx?$', p)}
     result['compiler_tests'] = sorted(compiler_tests & head.files)
     result['lint_all'] = broad or '.oxlintrc.json' in changed
     result['lint_files'] = sorted(p for p in changed & head.files if PurePosixPath(p).suffix in CODE
-                                  and not p.startswith(('tests/', 'workers/', 'plugins/', 'android/')))
+                                  and not p.startswith(('workers/', 'plugins/', 'android/')))
     worker_tests = []
     for config in result['worker_projects']:
         directory = config.rsplit('/', 1)[0] + '/'

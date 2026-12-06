@@ -12,6 +12,7 @@ import { requireDiscussionMessageAccess, requireDiscussionThreadAccess } from "@
 import { reply } from "@/lib/discussions/actions";
 import { getDiscussionAuthorProfile, getThread, listChannelMetadata, listChannelMetadataPage, listThreadsAcrossChannels, markRead, searchMentions, setReaction, setResolved } from "@/lib/discussions/service";
 import { env } from "@/lib/env";
+import { isFeatureFlagActive } from "@/lib/feature-flags";
 import { listPublishedCodingProblems } from "@/lib/coding/published-problems";
 import { addCalendarDays, getCalendarWeekRange, getJakartaCalendarDate } from "@/lib/schedule/calendar-date";
 import { getTutorScheduleReadModel } from "@/lib/schedule/tutor-read-model";
@@ -174,7 +175,7 @@ export const tutorSupportServices = {
   },
   async live(userId, courseId, locale) {
     const access = await readCourse(userId, courseId);
-    if (env.FEATURE_LIVE !== "1" || !env.NEXT_PUBLIC_REALTIME_URL || !env.LIVE_HMAC_SECRET) {
+    if (!isFeatureFlagActive(env.FEATURE_LIVE) || !env.NEXT_PUBLIC_REALTIME_URL || !env.LIVE_HMAC_SECRET) {
       return { configured: false, templates: [], active: null };
     }
     const courseIds = Array.from(new Set([access.courseId, access.legacyCourseId, courseId].filter((id): id is string => Boolean(id))));

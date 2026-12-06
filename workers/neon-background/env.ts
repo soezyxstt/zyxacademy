@@ -107,5 +107,9 @@ export function validateWorkerEnv(source?: Record<string, string | undefined>): 
     console.error("Worker environment validation failed:", result.error.format());
     throw new Error("INVALID_WORKER_ENV");
   }
+  if (result.data.NODE_ENV !== "test" && !result.data.COMPUTE_SERVICE_SECRET) {
+    console.error("Worker environment validation failed: COMPUTE_SERVICE_SECRET is required outside test env");
+    throw new Error("INVALID_WORKER_ENV");
+  }
   return result.data;
 }

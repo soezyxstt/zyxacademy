@@ -21,7 +21,7 @@ async function openFixture(page: Page, mode = "quiz") {
 async function capture(page: Page, testInfo: TestInfo, state: string) {
   await page.evaluate(async () => document.fonts.ready);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath(`screenshots/${state}.png`), fullPage: true, animations: "disabled" });
+
 }
 
 test("quiz prompt and options support independent visuals without changing the answer", async ({ page }, testInfo) => {

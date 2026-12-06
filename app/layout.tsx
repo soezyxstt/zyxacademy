@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Lexend } from "next/font/google";
-import "katex/dist/katex.min.css";
 import "./globals.css";
 import "./appearance-preferences.css";
 import { AppearancePreferencesRuntime } from "@/components/appearance-preferences";

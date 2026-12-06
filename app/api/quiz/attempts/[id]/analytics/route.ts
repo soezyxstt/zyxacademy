@@ -11,7 +11,7 @@ import { canAccessQuizSnapshot } from "@/lib/quiz/question-scope";
 import { canViewAttemptDiscussion } from "@/lib/quiz/review-release";
 import { hasDisclosurePayload } from "@/lib/gamification/question-exposure-policy";
 import { recordAttemptDisclosures, recordAuthorizedStaffAttemptDisclosures } from "@/lib/gamification/question-exposure";
-import { inngest } from "@/jobs/client";
+import { queueClient } from "@/jobs/client";
 import { normalizeLocale } from "@/lib/i18n/locale";
 import { getAppLocale } from "@/lib/i18n/server";
 import { projectQuizDiagnosis } from "@/lib/student-quiz-analytics/diagnosis-schema";
@@ -122,10 +122,10 @@ export async function GET(req: NextRequest, { params }: Context) {
       updatedAt: new Date(),
     }).onConflictDoNothing().returning({ id: studentQuizAnalytics.id });
 
-    if (inserted.length) await inngest.send({
+    if (inserted.length) await queueClient.send({
       name: "quiz/analytics.requested",
       data: { attemptId, studentId: attempt.studentId, courseId },
-    }).catch((err) => console.error("Inngest send error:", err));
+    }).catch((err) => console.error("Queue send error:", err));
 
     return NextResponse.json({
       id: recordId,
@@ -218,7 +218,7 @@ export async function POST(_req: NextRequest, { params }: Context) {
     }).onConflictDoNothing();
   }
 
-  await inngest.send({
+  await queueClient.send({
     name: "quiz/analytics.requested",
     data: { attemptId, studentId: attempt.studentId, courseId },
   });

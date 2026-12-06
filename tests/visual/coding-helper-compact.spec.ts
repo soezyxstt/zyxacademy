@@ -17,6 +17,6 @@ test("shows Zyra's answer with the compact composer", async ({ page }, info) => 
   const userText = page.getByRole("complementary").getByText("Beri petunjuk menghitung luas.", { exact: true });
   expect(await userText.evaluate(element => element.getBoundingClientRect().right <= element.closest('[role="region"]')!.getBoundingClientRect().right)).toBe(true);
   await page.addStyleTag({ content: "nextjs-portal { display:none !important; }" });
-  await page.screenshot({ path: info.outputPath("screenshots/helper-answer.png"), fullPage: true, animations: "disabled" });
+
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });

@@ -100,6 +100,7 @@ export class R2Provider implements StorageProvider {
   }
 
   async delete(key: string): Promise<void> {
+    assertSafeKey(key);
     const command = new DeleteObjectCommand({
       Bucket: this.bucket,
       Key: key,
@@ -126,6 +127,7 @@ export class R2Provider implements StorageProvider {
   }
 
   async exists(key: string): Promise<boolean> {
+    assertSafeKey(key);
     try {
       const command = new HeadObjectCommand({
         Bucket: this.bucket,
@@ -179,6 +181,8 @@ export class R2Provider implements StorageProvider {
   }
 
   async copy(sourceKey: string, destKey: string): Promise<{ url: string; key: string }> {
+    assertSafeKey(sourceKey);
+    assertSafeKey(destKey);
     const command = new CopyObjectCommand({
       Bucket: this.bucket,
       Key: destKey,
@@ -201,6 +205,7 @@ export class R2Provider implements StorageProvider {
     expiresIn = 3600,
     options?: { contentLength?: number }
   ): Promise<string> {
+    assertSafeKey(key);
     if (operation === "get") {
       const command = new GetObjectCommand({
         Bucket: this.bucket,
@@ -226,6 +231,9 @@ export class R2Provider implements StorageProvider {
   }
 
   async list(prefix: string): Promise<{ key: string; size: number; lastModified: Date }[]> {
+    // An empty prefix lists every object (admin storage browser); it is not a
+    // key and cannot traverse. Every non-empty prefix is asserted like listPage.
+    if (prefix !== "") assertSafeKey(prefix.endsWith("/") ? prefix.slice(0, -1) : prefix);
     const objects: _Object[] = [];
     let continuationToken: string | undefined;
 

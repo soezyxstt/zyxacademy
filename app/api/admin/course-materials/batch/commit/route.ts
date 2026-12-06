@@ -1,6 +1,6 @@
 import { isNativeIntake } from "@/lib/native/academic/intake-scope";
 import { NextRequest, NextResponse } from "next/server";
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
@@ -8,8 +8,10 @@ import { recordOfflineChange } from "@/lib/offline/server-events";
 import { db } from "@/db";
 import { courseMaterials } from "@/db/schema";
 import { auth } from "@/lib/auth";
+import { hasPeran } from "@/lib/auth/authorization";
 import { headers } from "next/headers";
 import { storage } from "@/lib/storage";
+import { BATCH_MAX_FILE_BYTES } from "@/lib/course-batch-upload";
 import { enqueuePdfThumbnail } from "@/lib/thumbnail";
 import {
   isValidSubcategory,
@@ -30,7 +32,7 @@ const ItemSchema = z.object({
   subcategory: z.string().nullable().optional(),
   year: z.number().int().min(1900).max(2100).nullable().optional(),
   checksum: z.string().regex(/^[a-f0-9]{64}$/).nullable().optional(),
-  size: z.number().int().nonnegative(),
+  size: z.number().int().nonnegative().max(BATCH_MAX_FILE_BYTES),
   chapterIds: z.array(z.string().min(1)).min(1).optional(),
 });
 
@@ -46,7 +48,7 @@ export async function POST(req: NextRequest) {
     return handleNativeCoursePdfIntake(req, "commit");
   }
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session?.user || session.user.role !== "admin") {
+  if (!session?.user || !(await hasPeran(session.user.id, "admin"))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -142,6 +144,58 @@ export async function POST(req: NextRequest) {
         { error: `Dokumen sasaran timpa tidak ditemukan: ${item.targetId}` },
         { status: 404 }
       );
+    }
+  }
+
+  // Verify every presigned object before publishing any row. Providers
+  // without inspection or download keep the previous commit behavior.
+  for (const item of items) {
+    if (typeof storage.inspectUploadedObject === "function") {
+      const inspected = await storage.inspectUploadedObject(item.key);
+      if (!inspected) {
+        return NextResponse.json(
+          { error: `Berkas unggahan tidak ditemukan: ${item.id}` },
+          { status: 400 }
+        );
+      }
+      if (inspected.size !== item.size) {
+        return NextResponse.json(
+          { error: `Ukuran berkas tidak sesuai: ${item.id}` },
+          { status: 400 }
+        );
+      }
+    }
+    if (typeof storage.download === "function") {
+      let bytes: Uint8Array;
+      try {
+        bytes = await storage.download(item.key);
+      } catch {
+        return NextResponse.json(
+          { error: `Berkas unggahan tidak dapat diverifikasi: ${item.id}` },
+          { status: 400 }
+        );
+      }
+      if (bytes.byteLength !== item.size) {
+        return NextResponse.json(
+          { error: `Ukuran berkas tidak sesuai: ${item.id}` },
+          { status: 400 }
+        );
+      }
+      const isPdfHeader = bytes.byteLength >= 5
+        && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44
+        && bytes[3] === 0x46 && bytes[4] === 0x2d;
+      if (!isPdfHeader) {
+        return NextResponse.json(
+          { error: `Berkas bukan PDF yang valid: ${item.id}` },
+          { status: 400 }
+        );
+      }
+      if (item.checksum && createHash("sha256").update(bytes).digest("hex") !== item.checksum) {
+        return NextResponse.json(
+          { error: `Checksum berkas tidak sesuai: ${item.id}` },
+          { status: 400 }
+        );
+      }
     }
   }
 

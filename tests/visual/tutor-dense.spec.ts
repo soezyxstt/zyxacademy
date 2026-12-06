@@ -43,9 +43,6 @@ async function visit(page: Page, view: string, colorScheme: "light" | "dark", st
 async function capture(page: Page, info: TestInfo, name: string) {
   await waitForVisualReadiness(page);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  const path = info.outputPath(`${name}.png`);
-  await page.screenshot({ path, fullPage: true, animations: "disabled" });
-  await info.attach(name, { path, contentType: "image/png" });
 }
 
 for (const theme of ["light", "dark"] as const) {

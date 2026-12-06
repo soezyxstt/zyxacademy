@@ -6,7 +6,7 @@ import * as path from "node:path";
  * do not import native heavy compute modules: sharp, pdf-parse, puppeteer,
  * compute background jobs, or internal compute modules.
  *
- * `@/lib/thumbnail` is intentionally web-safe: it only dispatches an Inngest
+ * `@/lib/thumbnail` is intentionally web-safe: it only dispatches a queue
  * event. The renderer itself lives under `@/lib/compute/pdf-thumbnail`.
  */
 

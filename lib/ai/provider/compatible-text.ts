@@ -15,6 +15,7 @@ import { logAiRequest } from "../analytics";
 import { randomInt } from "node:crypto";
 import { classifyProviderError, ProviderAdapterError } from "./errors";
 import { discoveredModelId, getModelEntry, MODEL_IDS, getTextProfile, isTextProfile, textProfileIds } from "./model-registry";
+import { resolveProviderDeadlineMs } from "./deadline";
 import { normalizeInputParts } from "./provider-adapter";
 import type { ProviderGenerateRequest, ProviderGenerationResult } from "./provider-adapter";
 
@@ -169,7 +170,8 @@ export async function prepareCompatibleText(input: ProviderGenerateRequest & Omi
   const outputLimit = config.maxOutputTokens === undefined ? {} : { [getTextProfile(input.modelId)!.group === "openai" ? "max_completion_tokens" : "max_tokens"]: config.maxOutputTokens };
   const { fixedSampling, defaultReasoningEffort } = openAiRequestPolicy(input.modelId, settings.model);
   const progress = zyraLiveProgress.getStore();
-  const deadlineMs = progress || input.userCohort !== "system" ? 30_000 : 15_000;
+  // The compatible-text rule uses flat deadlines and ignores the registry value.
+  const deadlineMs = resolveProviderDeadlineMs(15_000, "compatible-text", { liveProgress: Boolean(progress), cohort: input.userCohort });
   const body = JSON.stringify({ model: settings.model, messages, ...(progress ? { stream: true, stream_options: { include_usage: true } } : {}), ...outputLimit, ...(defaultReasoningEffort ? { reasoning_effort: defaultReasoningEffort } : {}), temperature: fixedSampling ? undefined : config.temperature, ...(config.responseMimeType ? {response_format: {type: "json_object"}} : {}) });
   let effectiveSettings = settings;
   const group = getTextProfile(input.modelId)!.group;
@@ -189,7 +191,7 @@ export async function prepareCompatibleText(input: ProviderGenerateRequest & Omi
   Object.assign(headers, buildAiGatewayHeaders({ ...input, deadlineMs }));
   headers["cf-aig-authorization"] = "Bearer " + effectiveSettings.token;
   headers["cf-aig-no-wholesale"] = "true";
-  return async (): Promise<ProviderGenerationResult> => {
+  const prepared = async (): Promise<ProviderGenerationResult> => {
     const started = Date.now();
     try {
       progress?.("dispatch");
@@ -262,6 +264,9 @@ export async function prepareCompatibleText(input: ProviderGenerateRequest & Omi
       throw error;
     }
   };
+  // Additive declaration for the lifecycle lease deadline. Callers that
+  // ignore the property keep the previous behavior.
+  return Object.assign(prepared, { deadlineMs });
 }
 
 export async function selectGatewayCredential(settings: NonNullable<ReturnType<typeof compatibleSettings>>, env: Environment) {

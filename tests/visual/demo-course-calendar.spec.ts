@@ -21,7 +21,7 @@ async function capture(page: Page, info: TestInfo, name: string) {
   await page.addStyleTag({ content: "nextjs-portal { display:none !important; }" });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   const path = info.outputPath(`screenshots/${name}.png`);
-  await page.screenshot({ path, fullPage: !(await page.getByRole("dialog").count()), animations: "disabled" });
+
 }
 async function visit(page: Page, path: string) {
   await page.emulateMedia({ reducedMotion: "reduce" });

@@ -22,7 +22,7 @@ const extract = extractorModule.extractAssessmentObjectsForSource;
 const jobExtract = mock(async (_sourceId: string) => ({ status: "failed", objects: [], errors: ["controlled failure"],
   createdConcepts: [{ conceptId: "created-concept", localizationId: "created-localization" }] }));
 mock.module("../../lib/assessment-extractor", () => ({ ...extractorModule, extractAssessmentObjectsForSource: jobExtract }));
-mock.module("../../jobs/client", () => ({ inngest: { createFunction: (_options: unknown, handler: unknown) => handler } }));
+mock.module("../../jobs/client", () => ({ queueClient: { createFunction: (_options: unknown, handler: unknown) => handler } }));
 const { assessmentIngestWorker } = await import("../../jobs/assessment");
 const handler = assessmentIngestWorker as unknown as (context: { event: { data: { sourceId: string } }; step: { run: (id: string, callback: () => Promise<unknown>) => Promise<unknown> } }) => Promise<unknown>;
 

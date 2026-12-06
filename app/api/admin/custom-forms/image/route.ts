@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { resolveAuthBaseUrl } from "@/lib/auth-site-url";
 import { hasPeran } from "@/lib/auth/authorization";
+import { readBoundedMultipart } from "@/lib/bounded-multipart";
 import { detectFormFileMime, FORM_IMAGE_MIMES } from "@/lib/forms/file-types";
 import { PUBLIC_FORM_MAX_FILE_SIZE_MB } from "@/lib/forms/presentation";
 import { isFormResponseAttachmentFolder } from "@/lib/forms/attachment";
@@ -27,7 +28,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Akses admin diperlukan." }, { status: 403 });
     }
 
-    const formData = await req.formData().catch(() => null);
+    const parsed = await readBoundedMultipart(req, PUBLIC_FORM_MAX_FILE_SIZE_MB * 1024 * 1024 + 64 * 1024);
+    if (parsed.status === "size") {
+      return NextResponse.json({ error: `Maksimal ${PUBLIC_FORM_MAX_FILE_SIZE_MB} MB per berkas.` }, { status: native ? 413 : 400 });
+    }
+    const formData = parsed.status === "parsed" ? parsed.form : null;
     const file = formData?.get("file");
     const formTitle = formData?.get("formTitle");
     const questionNumber = formData?.get("questionNumber");

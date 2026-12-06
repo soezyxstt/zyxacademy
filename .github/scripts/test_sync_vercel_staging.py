@@ -62,6 +62,6 @@ class VercelStagingTest(unittest.TestCase):
     def test_production_configuration_is_rejected(self):
         with self.assertRaises(ValueError):
             staging_env(fixture("production"), {})
-        for key in ("DATABASE_URL", "NEON_STORAGE_BUCKET", "INNGEST_ENV", "DIKTAT_RENDERER_URL"):
+        for key in ("DATABASE_URL", "NEON_STORAGE_BUCKET", "QUEUE_ENVIRONMENT", "DIKTAT_RENDERER_URL"):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 staging_env(fixture("staging") | {key: fixture("production")[key]}, {})

@@ -8,6 +8,11 @@ import { describeFormClosure, expectsFormWriteSession, formWriteSessionError, ge
 import { getAppLocale } from "@/lib/i18n/server";
 import { normalizeLocale } from "@/lib/i18n/locale";
 import { presentPublicForm } from "@/lib/forms/translations";
+import { readBoundedJson } from "@/lib/bounded-json";
+import { FORM_SUBMISSION_MAX_BYTES, validateSubmittedFormAnswers } from "@/lib/forms/validation";
+import { protectedFormAttachmentKey } from "@/lib/forms/attachment";
+import { formResponseAttachmentFolder } from "@/lib/forms/response-attachment-key";
+import { slugifyFormTitle } from "@/lib/storage/keys";
 
 export async function GET(
   req: Request,
@@ -36,7 +41,8 @@ export async function GET(
 
     return NextResponse.json({ success: true, form, isClosed: false });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message || "Gagal mengambil data formulir." }, { status: 500 });
+    console.error("[api/forms] Gagal mengambil data formulir:", error);
+    return NextResponse.json({ error: "Gagal mengambil data formulir." }, { status: 500 });
   }
 }
 
@@ -60,6 +66,7 @@ export async function POST(
       .select({
         id: customForms.id,
         slug: customForms.slug,
+        title: customForms.title,
         questions: customForms.questions,
         settings: customForms.settings,
         deletedAt: customForms.deletedAt,
@@ -109,8 +116,18 @@ export async function POST(
       }
     }
 
-    const body = await req.json().catch(() => ({}));
-    const answers = body.answers || {};
+    const bounded = await readBoundedJson(req, FORM_SUBMISSION_MAX_BYTES);
+    if (bounded.status === "size") {
+      return NextResponse.json({ error: "Ukuran data melebihi batas." }, { status: 413 });
+    }
+    const body = (bounded.status === "parsed" && bounded.value && typeof bounded.value === "object" && !Array.isArray(bounded.value)
+      ? bounded.value
+      : {}) as Record<string, unknown>;
+    const rawAnswers = body.answers ?? {};
+    if (!rawAnswers || typeof rawAnswers !== "object" || Array.isArray(rawAnswers)) {
+      return NextResponse.json({ error: "Format jawaban tidak valid." }, { status: 400 });
+    }
+    const answers = rawAnswers as Record<string, unknown>;
     let responderEmail: string | null = null;
     if (settings.collectEmail === "verified") {
       responderEmail = session?.user.email ?? null;
@@ -153,6 +170,34 @@ export async function POST(
       }
     }
 
+    const validation = validateSubmittedFormAnswers(questions, answers, {
+      isValidFileAnswer: (value, questionIndex) => {
+        const values = Array.isArray(value) ? value : [value];
+        return values.length > 0 && values.every((item) => protectedFormAttachmentKey(item, {
+          origin: new URL(req.url).origin,
+          legacyBase: process.env.R2_PUBLIC_URL,
+          folders: [slugifyFormTitle(form.title), slugifyFormTitle(form.slug)],
+          responseFolder: formResponseAttachmentFolder(form.id),
+          questionIndex,
+        }) !== null);
+      },
+    });
+    if (!validation.valid) {
+      const issue = validation.issues[0];
+      const question = issue ? questions[issue.questionIndex] : null;
+      const label = question?.title || `Soal #${(issue?.questionIndex ?? -1) + 1}`;
+      return NextResponse.json(
+        {
+          error: issue?.code === "UNKNOWN_ANSWER"
+            ? "Jawaban berisi pertanyaan yang tidak dikenal."
+            : issue?.code === "REQUIRED"
+              ? `Pertanyaan "${label}" wajib diisi.`
+              : `Jawaban untuk pertanyaan "${label}" tidak valid.`,
+        },
+        { status: 400 }
+      );
+    }
+
     const responseId = crypto.randomUUID();
     const [submission] = await db
       .insert(customFormResponses)
@@ -171,6 +216,7 @@ export async function POST(
       message: settings.customSuccessMessage || "Jawaban Anda telah berhasil disimpan.",
     });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message || "Gagal menyimpan pengisian formulir." }, { status: 500 });
+    console.error("[api/forms] Gagal menyimpan pengisian formulir:", error);
+    return NextResponse.json({ error: "Gagal menyimpan pengisian formulir." }, { status: 500 });
   }
 }

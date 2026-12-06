@@ -51,6 +51,11 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.5'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-1.4.5-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-1.4.5-
       - run: bun install --frozen-lockfile --ignore-scripts
       - uses: actions/download-artifact@v4
         with:
@@ -99,11 +104,6 @@ jobs:
           args=("$COMPUTE_ENVIRONMENT")
           if [ -n "$RESUME_ID" ]; then args+=(--resume "$RESUME_ID"); fi
           bun scripts/neon/smoke-content-workers.ts "${args[@]}"
-      - name: Inspect scheduled and other worker runs without invoking global jobs
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        env:
-          COMPUTE_ENVIRONMENT: ${{ inputs.environment }}
-        run: node scripts/neon/inspect-worker-runs.mjs "$COMPUTE_ENVIRONMENT"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -115,7 +115,6 @@ jobs:
             artifacts/neon-worker/learning-pending.json
             artifacts/neon-worker/business-retained.json
             artifacts/neon-worker/learning-retained.json
-            artifacts/neon-worker/worker-runs.json
             artifacts/neon-worker/content-smoke.json
             artifacts/neon-worker/content-pending.json
             artifacts/neon-worker/content-retained.json

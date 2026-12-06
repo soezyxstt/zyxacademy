@@ -18,9 +18,6 @@ test("course list presents access and available content with compact rows", asyn
     await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
     await waitForVisualReadiness(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    const path = info.outputPath(`${state}.png`);
-    await page.screenshot({ path, fullPage: true, animations: "disabled" });
-    await info.attach(state, { path, contentType: "image/png" });
   }
 
   expect((await page.goto(fixture))?.status()).toBe(200);

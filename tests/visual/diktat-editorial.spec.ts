@@ -69,7 +69,7 @@ for (const {source, theme} of [{source:"layout",theme:"dark"}, {source:"layout",
     await page.mouse.move(0,0);
     expect(await paper.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-    await page.screenshot({path:info.outputPath(`screenshots/diktat-${source}-${state}.png`),animations:"disabled"});
+
   };
   await capture("start");
   if (source === "layout") {

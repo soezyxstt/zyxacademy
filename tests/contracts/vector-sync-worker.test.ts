@@ -50,7 +50,7 @@ const reconcile = mock(async (_tx: unknown, rows: Row[]) => rows.map(row => {
   return { row, managed, outbox: canonicalOutboxPayload(adjusted), title: state?.title ?? canonicalOutboxTitle(adjusted) };
 }));
 mock.module("../../db", () => ({ db: database }));
-mock.module("../../jobs/client", () => ({ inngest: { createFunction: () => ({}) } }));
+mock.module("../../jobs/client", () => ({ queueClient: { createFunction: () => ({}) } }));
 mock.module("../../lib/compute/vector-embeddings", () => ({ ...embeddingModule, embedWorkerVectorDocuments: embed }));
 mock.module("../../lib/vectorize-client", () => ({ vectorizeCanonicalUpsert: upsert, vectorizeCanonicalDelete: remove }));
 mock.module("../../lib/vectorize/reconcile", () => ({
@@ -75,7 +75,7 @@ function steps(claimed: Row[], retryWrite = false, beforeWrite?: () => void, bef
     if (name === "canonical-vectorize-write-and-finalize-v2") beforeWrite?.();
     let result;
     try { result = await callback(); } catch (error) {
-      // Inngest retries a step before exposing its exhausted error to the handler.
+      // The queue retries a step before exposing its exhausted error to the handler.
       if (name !== "canonical-vectorize-write-and-finalize-v2" || !retryWrite) throw error;
       beforeRetry?.();
       result = await callback();
