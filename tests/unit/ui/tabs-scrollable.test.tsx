@@ -284,3 +284,65 @@ describe("scroll strip auto-centering contract", () => {
     expect(tabsSource).toContain("activeTabSignature");
   });
 });
+
+// The Bun unit harness renders on the server, so the scroll listeners in
+// useScrollableTabStrip never run and canScrollLeft and canScrollRight stay
+// false. That makes the gated-off arrow rendering observable here, while the
+// arrow buttons themselves are pinned in source below.
+describe("scroll strip arrow contract", () => {
+  const tabsSource = fs.readFileSync(
+    path.join(process.cwd(), "components/ui/tabs.tsx"),
+    "utf8"
+  );
+
+  test("does not render arrows for TabsList or TabNav when scrolling is unavailable", () => {
+    const tabsHtml = renderAtViewport(false, renderControlledTabs());
+
+    expect(tabsHtml).not.toContain('data-slot="tabs-scroll-left"');
+    expect(tabsHtml).not.toContain('data-slot="tabs-scroll-right"');
+    expect(tabsHtml).not.toContain('aria-label="Scroll tabs left"');
+    expect(tabsHtml).not.toContain('aria-label="Scroll tabs right"');
+
+    const navHtml = renderAtViewport(
+      false,
+      <TabNav
+        primaryMobileNav
+        label="Course sections"
+        tabs={[
+          { href: "/alpha", label: "Alpha", active: false },
+          { href: "/beta", label: "Beta", active: true },
+          { href: "/gamma", label: "Gamma", active: false },
+          { href: "/delta", label: "Delta", active: false },
+        ]}
+      />
+    );
+
+    expect(navHtml).not.toContain('data-slot="tabs-scroll-left"');
+    expect(navHtml).not.toContain('data-slot="tabs-scroll-right"');
+    expect(navHtml).not.toContain('aria-label="Scroll tabs left"');
+    expect(navHtml).not.toContain('aria-label="Scroll tabs right"');
+  });
+
+  test("defines chevron arrow buttons gated on canScrollLeft and canScrollRight", () => {
+    expect(tabsSource).toContain("ChevronLeft");
+    expect(tabsSource).toContain("ChevronRight");
+    expect(tabsSource).toContain('data-slot="tabs-scroll-left"');
+    expect(tabsSource).toContain('data-slot="tabs-scroll-right"');
+    expect(tabsSource).toContain('aria-label="Scroll tabs left"');
+    expect(tabsSource).toContain('aria-label="Scroll tabs right"');
+    expect(tabsSource).toContain("tabIndex={-1}");
+    expect(tabsSource).toContain("canScrollLeft &&");
+    expect(tabsSource).toContain("canScrollRight &&");
+    expect(tabsSource).toContain('className="relative flex min-w-0 flex-1 items-center"');
+    expect(countOccurrences(tabsSource, "<ScrollableTabStrip")).toBe(2);
+  });
+
+  test("scrolls the strip by a reduced-motion-aware delta on click", () => {
+    expect(tabsSource).toContain(
+      "Math.max(120, Math.round(strip.clientWidth * 0.65))"
+    );
+    expect(tabsSource).toContain("strip.scrollBy({ left: -delta, behavior })");
+    expect(tabsSource).toContain("strip.scrollBy({ left: +delta, behavior })");
+    expect(tabsSource).toMatch(/prefersReducedMotion \? "instant" : "smooth"/);
+  });
+});

@@ -1,4 +1,6 @@
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import type { UnifiedNotificationPermission } from "../../lib/native/notifications";
+import type { PushPlatform } from "../../lib/notifications/types";
 import { getTourSteps } from "../../lib/onboarding/tour-steps";
 import { TOUR_STEP_COUNT, type TourRole, type TourState } from "../../lib/onboarding/tour-state";
 import id from "../../messages/id/onboarding.json";
@@ -18,8 +20,31 @@ import enStudent from "../../messages/en/student.json";
 const currentTarget = (page: Page) => page.locator("[data-tour-current]").first();
 const panel = (page: Page) => page.locator("[data-tour-panel]");
 
+type TourFixtureMutation = { action: string; role: TourRole; generation: number; stepIndex?: number };
+type TourFixtureHoldableSave = "start" | "restart" | "progress";
+type TourFixturePermission = "prompt" | "granted" | "denied" | "unsupported";
+
 declare global {
   interface Window {
+    __tourFixture: {
+      mutations: TourFixtureMutation[];
+      readState: (role?: TourRole) => TourState | null;
+      seedState: (state: TourState | null, role?: TourRole) => void;
+      failNextSave: boolean;
+      holdNextSave: (action: TourFixtureHoldableSave) => void;
+      heldSave: TourFixtureHoldableSave | null;
+      releaseSave: () => void;
+    };
+    __tourNotifications: {
+      permissionRequests: { platform: PushPlatform; userGesture: boolean }[];
+      registrations: string[];
+      nextPermission: UnifiedNotificationPermission;
+      failRegistration: boolean;
+      holdPermission: boolean;
+      releasePermission: () => void;
+      setPermission: (value: TourFixturePermission) => void;
+      switchAccount: () => void;
+    };
     __tourExitProbe: {
       read: () => { reopened: boolean; navigated: boolean };
       stop: () => void;

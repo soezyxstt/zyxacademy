@@ -6,7 +6,7 @@ import * as React from "react";
 import { Tabs as TabsPrimitive } from "radix-ui";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { hapticSelection } from "@/lib/native/haptics";
 import { registerMobileTabSwipe } from "@/lib/navigation/mobile-tab-swipe";
@@ -466,6 +466,92 @@ function useScrollableTabStrip(
   return fadeState;
 }
 
+function ScrollTabStripArrows({
+  stripRef,
+  canScrollLeft,
+  canScrollRight,
+}: {
+  stripRef: React.RefObject<HTMLElement | null>;
+  canScrollLeft: boolean;
+  canScrollRight: boolean;
+}) {
+  const scrollLeft = () => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    const delta = Math.max(120, Math.round(strip.clientWidth * 0.65));
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const behavior: ScrollBehavior = prefersReducedMotion ? "instant" : "smooth";
+    strip.scrollBy({ left: -delta, behavior });
+  };
+
+  const scrollRight = () => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    const delta = Math.max(120, Math.round(strip.clientWidth * 0.65));
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const behavior: ScrollBehavior = prefersReducedMotion ? "instant" : "smooth";
+    strip.scrollBy({ left: +delta, behavior });
+  };
+
+  return (
+    <>
+      {canScrollLeft && (
+        <button
+          type="button"
+          data-slot="tabs-scroll-left"
+          tabIndex={-1}
+          aria-label="Scroll tabs left"
+          onClick={scrollLeft}
+          className="absolute left-0.5 z-10 flex size-6 items-center justify-center rounded-full border border-border/60 bg-background/90 text-muted-foreground shadow-xs backdrop-blur-xs transition-colors hover:text-foreground active:scale-95"
+        >
+          <ChevronLeft className="size-3.5" aria-hidden="true" />
+        </button>
+      )}
+      {canScrollRight && (
+        <button
+          type="button"
+          data-slot="tabs-scroll-right"
+          tabIndex={-1}
+          aria-label="Scroll tabs right"
+          onClick={scrollRight}
+          className="absolute right-0.5 z-10 flex size-6 items-center justify-center rounded-full border border-border/60 bg-background/90 text-muted-foreground shadow-xs backdrop-blur-xs transition-colors hover:text-foreground active:scale-95"
+        >
+          <ChevronRight className="size-3.5" aria-hidden="true" />
+        </button>
+      )}
+    </>
+  );
+}
+
+function ScrollableTabStrip({
+  stripRef,
+  canScrollLeft,
+  canScrollRight,
+  children,
+}: {
+  stripRef: React.RefObject<HTMLElement | null>;
+  canScrollLeft: boolean;
+  canScrollRight: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="relative flex min-w-0 flex-1 items-center">
+      {children}
+      <ScrollTabStripArrows
+        stripRef={stripRef}
+        canScrollLeft={canScrollLeft}
+        canScrollRight={canScrollRight}
+      />
+    </div>
+  );
+}
+
 function useMoreLabel(override?: string) {
   const t = useTranslations("ui");
   return override ?? t("moreTabs");
@@ -663,23 +749,29 @@ function TabsList({
       )}
     >
       {isMobileScroll ? (
-        <div
-          ref={stripRef}
-          data-slot="tabs-scroll-strip"
-          data-swipe-lock="true"
-          data-fade-left={canScrollLeft ? "true" : undefined}
-          data-fade-right={canScrollRight ? "true" : undefined}
-          className={tabScrollStripClassName}
+        <ScrollableTabStrip
+          stripRef={stripRef}
+          canScrollLeft={canScrollLeft}
+          canScrollRight={canScrollRight}
         >
-          <TabsPrimitive.List
-            aria-label={ariaLabel}
-            aria-labelledby={ariaLabelledBy}
-            className="flex w-max min-w-full flex-nowrap items-stretch gap-0.5"
-            {...props}
+          <div
+            ref={stripRef}
+            data-slot="tabs-scroll-strip"
+            data-swipe-lock="true"
+            data-fade-left={canScrollLeft ? "true" : undefined}
+            data-fade-right={canScrollRight ? "true" : undefined}
+            className={tabScrollStripClassName}
           >
-            {items.map(renderTabItem)}
-          </TabsPrimitive.List>
-        </div>
+            <TabsPrimitive.List
+              aria-label={ariaLabel}
+              aria-labelledby={ariaLabelledBy}
+              className="flex w-max min-w-full flex-nowrap items-stretch gap-0.5"
+              {...props}
+            >
+              {items.map(renderTabItem)}
+            </TabsPrimitive.List>
+          </div>
+        </ScrollableTabStrip>
       ) : (
         <TabsPrimitive.List
           aria-label={ariaLabel}
@@ -990,18 +1082,24 @@ function TabNav({
       ref={navRef}
     >
       {isMobileScroll ? (
-        <div
-          ref={stripRef}
-          data-slot="tabs-scroll-strip"
-          data-swipe-lock="true"
-          data-fade-left={canScrollLeft ? "true" : undefined}
-          data-fade-right={canScrollRight ? "true" : undefined}
-          className={tabScrollStripClassName}
+        <ScrollableTabStrip
+          stripRef={stripRef}
+          canScrollLeft={canScrollLeft}
+          canScrollRight={canScrollRight}
         >
-          <div className="flex w-max min-w-full flex-nowrap items-stretch gap-0.5">
-            {resolvedTabs.map(renderTabNavItem)}
+          <div
+            ref={stripRef}
+            data-slot="tabs-scroll-strip"
+            data-swipe-lock="true"
+            data-fade-left={canScrollLeft ? "true" : undefined}
+            data-fade-right={canScrollRight ? "true" : undefined}
+            className={tabScrollStripClassName}
+          >
+            <div className="flex w-max min-w-full flex-nowrap items-stretch gap-0.5">
+              {resolvedTabs.map(renderTabNavItem)}
+            </div>
           </div>
-        </div>
+        </ScrollableTabStrip>
       ) : (
         <div className="flex min-w-0 flex-nowrap items-stretch gap-0.5">
           {resolvedTabs.map((tab, index) =>
