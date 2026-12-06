@@ -209,6 +209,8 @@ test("course review desktop dark shows inline kind select", async ({ page }, inf
   await page.evaluate(() => document.fonts.ready);
   await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
   await expect(page.getByTestId("course-review-kind-select")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("course-review-kind-select")).toContainText("Ide (2)", { timeout: 20_000 });
+  await expect(page.getByTestId("course-review-status-select")).toContainText("Perlu review", { timeout: 20_000 });
   await expect(page.getByRole("heading", { name: "Bab 2 · Limit dan Turunan" })).toBeVisible();
   await capture(page, info, "course-review-desktop-dark");
 });

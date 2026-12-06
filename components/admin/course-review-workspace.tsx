@@ -189,6 +189,11 @@ export function CourseReviewWorkspace(props: Props) {
   }
 
   const kindLabel = t(`courseReview.kinds.${kind}`);
+  const kindCount = needsReviewCounts[kind];
+  const kindSelectLabel = kindCount > 0 ? `${kindLabel} (${kindCount})` : kindLabel;
+  const statusSelectLabel = t(STATUS_FILTER_LABEL_KEYS[statusFilter]);
+  const chapterSelectLabel =
+    (chapterId ? chapters.find((chapter) => chapter.id === chapterId)?.label : undefined) ?? t("courseReview.allChapters");
   const kindFilterLabel = t("courseReview.kindLabel");
   const hasActiveFilters = Boolean(query.trim() || chapterId || statusFilter !== "review");
 
@@ -238,7 +243,7 @@ export function CourseReviewWorkspace(props: Props) {
                 aria-label={kindFilterLabel}
                 data-testid="course-review-kind-select"
               >
-                <SelectValue placeholder={kindLabel} />
+                <SelectValue placeholder={kindSelectLabel}>{kindSelectLabel}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {COURSE_REVIEW_KINDS.map((candidate) => {
@@ -264,7 +269,7 @@ export function CourseReviewWorkspace(props: Props) {
             <div className="lg:hidden">
               <Select value={chapterId ?? "all"} onValueChange={(value) => changeChapter(value === "all" ? null : value)}>
                 <SelectTrigger variant="inline" className="max-w-44 shrink-0" aria-label={t("courseReview.chaptersLabel")}>
-                  <SelectValue placeholder={t("courseReview.allChapters")} />
+                  <SelectValue placeholder={chapterSelectLabel}>{chapterSelectLabel}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">{t("courseReview.allChapters")}</SelectItem>
@@ -275,8 +280,13 @@ export function CourseReviewWorkspace(props: Props) {
               </Select>
             </div>
             <Select value={statusFilter} onValueChange={(value) => changeStatusFilter(value as CourseReviewStatusFilter)}>
-              <SelectTrigger variant="inline" className="max-w-44 shrink-0" aria-label={t("materials.filterStatus")}>
-                <SelectValue placeholder={t("materials.allStatuses")} />
+              <SelectTrigger
+                variant="inline"
+                className="max-w-44 shrink-0"
+                aria-label={t("materials.filterStatus")}
+                data-testid="course-review-status-select"
+              >
+                <SelectValue placeholder={statusSelectLabel}>{statusSelectLabel}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {STATUS_FILTERS.map((filter) => (
