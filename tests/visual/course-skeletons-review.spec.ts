@@ -382,7 +382,6 @@ async function captureEntry(
           'loaded state still shows a loading skeleton ([data-testid$="-skeleton"] or [aria-busy="true"]) after 30s',
         );
       }
-      await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => undefined);
       const emptyDemoCount = await page
         .getByText("Demo belum tersedia", { exact: false })
         .count()
@@ -390,6 +389,22 @@ async function captureEntry(
       if (emptyDemoCount > 0) {
         failures.push(
           'loaded state shows the "Demo belum tersedia" empty demo state instead of real content',
+        );
+      }
+      const hasRenderedContent = await page
+        .evaluate(() => {
+          const heading = document.querySelector("h1, h2");
+          const main = document.querySelector("main");
+          const mainText = main ? main.innerText.trim() : "";
+          return (
+            document.body.innerText.trim().length > 0 &&
+            (mainText.length > 0 || Boolean(heading?.textContent?.trim()))
+          );
+        })
+        .catch(() => false);
+      if (!hasRenderedContent) {
+        failures.push(
+          "loaded state renders no visible main or heading content",
         );
       }
     }

@@ -3,6 +3,7 @@
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 root = Path(__file__).resolve().parents[2]
 target = root / 'artifacts/visual-quality/demo-harness'
@@ -31,6 +32,7 @@ for name in set(paths):
     source = root / rel
     if any((root.joinpath(*rel.parts[:index])).is_symlink() for index in range(1, len(rel.parts) + 1)):
         # Never follow symlinks into the credential-free copy; skip the entry instead.
+        print(f"Skipping symlink in source path: {rel}", file=sys.stderr)
         continue
     if not source.is_file():
         continue
@@ -48,6 +50,6 @@ for fixture, destination in [
 # Keep Tailwind's source scan inside the credential-free copy.
 (target / 'postcss.config.mjs').write_text('export default { plugins: { "@tailwindcss/postcss": { base: import.meta.dirname } } };\n')
 css = target / 'app/globals.css'
-css.write_text(css.read_text(encoding='utf-8').replace('@import "tailwindcss";', '@import "tailwindcss" source(none);\n@source "../app";\n@source "../components";\n@source "../lib";\n@source "../hooks";'), encoding='utf-8')
+css.write_text(css.read_text(encoding='utf-8').replace('@import "tailwindcss";', '@import "tailwindcss" source(none);\n@source "../app";\n@source "../components";\n@source "../lib";\n@source "../hooks";\n@source "../packages";\n@source "../features";'), encoding='utf-8')
 (target / 'node_modules').symlink_to(root / 'node_modules', target_is_directory=True)
 print(f'Prepared isolated harness at {target}')

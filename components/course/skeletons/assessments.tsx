@@ -416,7 +416,7 @@ export function CourseLeaderboardContentSkeleton({ announce = true }: AnnouncePr
             {[0, 1, 2].map((index) => (
               <li key={index} className="flex items-start gap-3 py-(--row-padding)">
                 <Skeleton className="size-8 shrink-0 rounded-lg" />
-                <Skeleton className="size-9 shrink-0 rounded-full" />
+                <Skeleton className="size-10 shrink-0 rounded-full" />
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <Skeleton className="h-4 w-36 max-w-full" />
                   <Skeleton className="mt-1 h-3 w-48 max-w-full" />

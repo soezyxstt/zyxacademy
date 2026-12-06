@@ -1,16 +1,27 @@
 name: Skeleton visual review
 
 on:
-  push:
-    branches:
-      - 'soezyxst/improve-course-skeletons'
   pull_request:
     paths:
+      - 'components/course/course-skeletons.tsx'
       - 'components/course/skeletons/**'
-      - 'app/(student)/courses/**/loading.tsx'
-      - 'app/(admin)/admin/(academic)/courses/**/loading.tsx'
-      - 'app/visual-fixtures/**'
+      - 'components/course/structured-article-reader.tsx'
+      - 'components/course/material-viewer.tsx'
+      - 'components/course/quiz-analytics-view.tsx'
+      - 'components/course/tryout-form.tsx'
+      - 'components/course/attempt-review.tsx'
+      - 'components/course/solution-collection-reader.tsx'
+      - 'components/coding/playground.tsx'
+      - 'components/admin/course-detail/**'
+      - 'components/admin/offline-cache-settings.tsx'
+      - 'components/forms/public-form-viewer.tsx'
+      - 'components/discussions/discussion-skeleton.tsx'
+      - 'app/**/loading.tsx'
+      - 'app/visual-fixtures/route-loading/**'
+      - 'app/visual-fixtures/student-navigation/**'
+      - 'tests/contracts/course-suspense-skeletons.test.ts'
       - 'tests/visual/course-skeletons-review.spec.ts'
+      - 'scripts/visual/prepare-demo-harness.py'
       - '.github/workflows/skeleton-visual-review.yml'
   workflow_dispatch:
 
@@ -108,4 +119,4 @@ jobs:
             artifacts/visual-quality/report/
             /tmp/skeleton-visual-server.log
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
