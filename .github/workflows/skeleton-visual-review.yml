@@ -1,0 +1,95 @@
+name: Skeleton visual review
+
+on:
+  push:
+    branches:
+      - 'soezyxst/improve-course-skeletons'
+  pull_request:
+    paths:
+      - 'components/course/skeletons/**'
+      - 'app/(student)/courses/**/loading.tsx'
+      - 'app/(admin)/admin/(academic)/courses/**/loading.tsx'
+      - 'app/visual-fixtures/**'
+      - 'tests/visual/course-skeletons-review.spec.ts'
+      - '.github/workflows/skeleton-visual-review.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skeleton-visual-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Lint, typecheck, and skeleton contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ZYX_POSTGRES_BUILD_PLACEHOLDER: '1'
+      SKIP_ENV_VALIDATION: '1'
+      BETTER_AUTH_SECRET: ci-contract-tests-only-not-a-real-secret
+      DATABASE_URL: postgresql://placeholder:placeholder@127.0.0.1:5432/placeholder
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-1.4.5-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-1.4.5-
+      - run: bun install --frozen-lockfile
+      - name: Run lint
+        run: bun run lint
+      - name: Run typecheck
+        run: bun run typecheck
+      - name: Run skeleton contract tests
+        run: bun test tests/contracts/course-suspense-skeletons.test.ts tests/unit/concept-heading-streaming.test.tsx tests/contracts/course-pricing-reader-boundaries.test.tsx
+
+  screenshots:
+    name: Mobile and desktop skeleton screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      ZYX_POSTGRES_BUILD_PLACEHOLDER: '1'
+      SKIP_ENV_VALIDATION: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-1.4.5-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-1.4.5-
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      - name: Capture loading and loaded skeleton states in both viewports
+        run: bunx playwright test tests/visual/course-skeletons-review.spec.ts --project=mobile-380 --project=laptop-fhd-125
+      - name: Upload screenshots and test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: course-skeletons-visual-review
+          path: |
+            artifacts/visual-quality/skeleton-review/**
+            artifacts/visual-quality/report/
+          if-no-files-found: error
+          retention-days: 30

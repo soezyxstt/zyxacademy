@@ -29,6 +29,7 @@ import { MistakeFeedbackButton } from "@/components/pka/mistake-feedback-button"
 import { deduplicateAcceptableAnswers } from "@/lib/quiz/short-answer";
 import { QuestionSourceCitation } from "@/components/course/question-source-citation";
 import { useTranslations } from "@/lib/i18n/client";
+import { CourseAttemptReviewSkeleton } from "@/components/course/skeletons/assessments";
 
 const KIND_ICON = {
  flashcards: Layers,
@@ -39,7 +40,7 @@ const KIND_ICON = {
 export function AttemptReview({ attemptId }: { attemptId: string }) {
  return <StudentAccountBoundary>{({ data }) => data?.user
    ? <LiveAttemptReview key={`${data.user.id}:${attemptId}`} userId={data.user.id} attemptId={attemptId} />
-   : <div className="h-40 animate-pulse rounded-md bg-muted" aria-busy="true" />}
+   : <CourseAttemptReviewSkeleton />}
  </StudentAccountBoundary>;
 }
 
@@ -66,12 +67,7 @@ function LiveAttemptReview({ userId, attemptId }: { userId: string; attemptId: s
  }
 
  if (!attempt) {
- return (
- <div className="space-y-4">
- <div className="h-16 bg-muted rounded-md animate-pulse" />
- <div className="h-40 bg-muted rounded-md animate-pulse" />
- </div>
- );
+ return <CourseAttemptReviewSkeleton />;
  }
 
  const { questionsSnapshot, answersSnapshot, score, feedback, strongAreas, weakAreas, recommendedNextSteps } = attempt;

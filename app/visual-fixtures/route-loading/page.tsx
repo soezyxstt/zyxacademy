@@ -52,6 +52,37 @@ import Loading49 from "@/app/(tutor)/tutor/[courseId]/quizzes/new/loading";
 import Loading50 from "@/app/(tutor)/tutor/[courseId]/videos/loading";
 import Loading51 from "@/app/(tutor)/tutor/loading";
 import Loading52 from "@/app/(tutor)/tutor/schedule/loading";
+import Loading53 from "@/app/(student)/courses/loading";
+import Loading54 from "@/app/(student)/courses/[id]/loading";
+import Loading55 from "@/app/(student)/courses/[id]/material/loading";
+import Loading56 from "@/app/(student)/courses/[id]/material/[materialId]/loading";
+import Loading57 from "@/app/(student)/courses/[id]/video/loading";
+import Loading58 from "@/app/(student)/courses/[id]/concept/[slug]/loading";
+import Loading59 from "@/app/(student)/courses/[id]/path/loading";
+import Loading60 from "@/app/(student)/courses/[id]/live/loading";
+import Loading61 from "@/app/(student)/courses/[id]/quiz/loading";
+import Loading62 from "@/app/(student)/courses/[id]/quiz/[quizId]/loading";
+import Loading63 from "@/app/(student)/courses/[id]/quiz/[quizId]/summary/[attemptId]/loading";
+import Loading64 from "@/app/(student)/courses/[id]/tryout/loading";
+import Loading65 from "@/app/(student)/courses/[id]/tryout/[tryoutId]/loading";
+import Loading66 from "@/app/(student)/courses/[id]/flashcard/loading";
+import Loading67 from "@/app/(student)/courses/[id]/playground/loading";
+import Loading68 from "@/app/(student)/courses/[id]/my-results/loading";
+import Loading69 from "@/app/(student)/courses/[id]/my-results/[submissionId]/loading";
+import Loading70 from "@/app/(student)/courses/[id]/my-results/[submissionId]/summary/loading";
+import Loading71 from "@/app/(student)/courses/[id]/solutions/[collectionId]/loading";
+import Loading72 from "@/app/(student)/courses/[id]/mastery/loading";
+import Loading73 from "@/app/(student)/courses/[id]/progress/loading";
+import Loading74 from "@/app/(student)/courses/[id]/leaderboard/loading";
+import Loading75 from "@/app/(student)/courses/[id]/discussions/loading";
+import Loading76 from "@/app/(student)/courses/tutorial-pka/loading";
+import Loading77 from "@/app/(student)/courses/tutorial-pka/daftar/loading";
+import Loading78 from "@/app/(student)/courses/tutorial-pka/jadwal/loading";
+import Loading79 from "@/app/(student)/courses/tutorial-pka/laporan/loading";
+import Loading80 from "@/app/(student)/courses/tutorial-pka/material/loading";
+import Loading81 from "@/app/(student)/courses/tutorial-pka/material/[materialId]/loading";
+import Loading82 from "@/app/(student)/courses/tutorial-pka/simulasi/loading";
+import Loading83 from "@/app/(student)/courses/tutorial-pka/simulasi/[subject]/[stage]/loading";
 
 export const dynamic = "force-dynamic";
 
@@ -109,6 +140,37 @@ const states = {
   "tutor/[courseId]/videos": Loading50,
   "tutor": Loading51,
   "tutor/schedule": Loading52,
+  "courses": Loading53,
+  "courses/[id]": Loading54,
+  "courses/[id]/material": Loading55,
+  "courses/[id]/material/[materialId]": Loading56,
+  "courses/[id]/video": Loading57,
+  "courses/[id]/concept/[slug]": Loading58,
+  "courses/[id]/path": Loading59,
+  "courses/[id]/live": Loading60,
+  "courses/[id]/quiz": Loading61,
+  "courses/[id]/quiz/[quizId]": Loading62,
+  "courses/[id]/quiz/[quizId]/summary/[attemptId]": Loading63,
+  "courses/[id]/tryout": Loading64,
+  "courses/[id]/tryout/[tryoutId]": Loading65,
+  "courses/[id]/flashcard": Loading66,
+  "courses/[id]/playground": Loading67,
+  "courses/[id]/my-results": Loading68,
+  "courses/[id]/my-results/[submissionId]": Loading69,
+  "courses/[id]/my-results/[submissionId]/summary": Loading70,
+  "courses/[id]/solutions/[collectionId]": Loading71,
+  "courses/[id]/mastery": Loading72,
+  "courses/[id]/progress": Loading73,
+  "courses/[id]/leaderboard": Loading74,
+  "courses/[id]/discussions": Loading75,
+  "courses/tutorial-pka": Loading76,
+  "courses/tutorial-pka/daftar": Loading77,
+  "courses/tutorial-pka/jadwal": Loading78,
+  "courses/tutorial-pka/laporan": Loading79,
+  "courses/tutorial-pka/material": Loading80,
+  "courses/tutorial-pka/material/[materialId]": Loading81,
+  "courses/tutorial-pka/simulasi": Loading82,
+  "courses/tutorial-pka/simulasi/[subject]/[stage]": Loading83,
 } as const;
 
 export default async function RouteLoadingFixture({ searchParams }: { searchParams: Promise<{ state?: string }> }) {

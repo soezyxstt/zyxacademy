@@ -147,7 +147,7 @@ export function DiscussionWorkspaceSkeleton({ label }: { label?: string }) {
   return (
     <div role="status" className="@container/discussions min-w-0">
       {label && <span className="sr-only">{label}</span>}
-      <div className="relative flex h-[calc(100dvh-9rem)] min-h-0 min-w-0 overflow-hidden" aria-hidden="true">
+      <div className="relative flex h-[calc(100dvh-var(--mobile-navbar-height,3.25rem)-var(--mobile-bottom-nav-height,3.75rem)-1rem)] min-h-0 min-w-0 overflow-hidden @min-[52rem]/discussions:h-[calc(100dvh-9rem)]" aria-hidden="true">
         <aside className="flex min-h-0 min-w-0 flex-1 flex-col @min-[52rem]/discussions:w-[21rem] @min-[52rem]/discussions:flex-none @min-[52rem]/discussions:border-r @min-[52rem]/discussions:border-border">
           <div className="hidden min-w-0 shrink-0 items-center gap-1.5 border-b border-border py-1.5 md:flex @min-[52rem]/discussions:pr-3">
             <Skeleton className="h-9 min-w-0 flex-1 rounded-md" />
@@ -161,6 +161,7 @@ export function DiscussionWorkspaceSkeleton({ label }: { label?: string }) {
         <section className="hidden min-h-0 min-w-0 flex-1 flex-col @min-[52rem]/discussions:flex">
           <ThreadBodySkeleton />
         </section>
+        <Skeleton className="fixed right-4 bottom-[calc(var(--mobile-bottom-nav-height,3.75rem)+3.5rem)] size-12 rounded-xl md:hidden" />
       </div>
     </div>
   );

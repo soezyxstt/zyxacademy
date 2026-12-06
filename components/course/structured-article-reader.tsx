@@ -73,6 +73,7 @@ import { useQueryAccountCurrent } from "@/hooks/use-query-account";
 import { OfflineReadingActions, useOfflineReadingActions } from "@/components/offline/offline-reading-actions";
 import { useOfflineReadingVisit } from "@/components/offline/use-offline-reading-visit";
 import { ShareLinkButton } from "@/components/share-link-button";
+import { MaterialReaderContentSkeleton } from "@/components/course/course-skeletons";
 import {
   buildOfflineReadingKey,
   computeScrollRatio,
@@ -112,7 +113,7 @@ export function StructuredArticleReader(props: StructuredArticleReaderProps) {
   const currentAccount = useQueryAccountCurrent(props.studentId ?? "");
   const offlineUserId = currentAccount && !props.adapter && isLearnerReaderMode(props.mode ?? "learner") ? props.studentId : undefined;
   useOfflineReadingVisit(offlineUserId, props.article.courseId, props.article.id, "article");
-  if (props.studentId && !props.adapter && !currentAccount) return null;
+  if (props.studentId && !props.adapter && !currentAccount) return <MaterialReaderContentSkeleton />;
   return <StructuredArticleReaderContent key={JSON.stringify([props.studentId ?? "preview", props.article.id, props.article.version])} {...props} />;
 }
 

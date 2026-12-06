@@ -28,6 +28,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { materializeArticleParts, type ArticlePart } from "@/lib/materials/article-parts";
 import { useTranslations } from "@/lib/i18n/client";
 import type { SolutionCollection, SolutionCollectionItem, SolutionProvenance } from "@/lib/materials/solution-collection";
+import { CourseSolutionReaderSkeleton } from "@/components/course/skeletons/assessments";
 
 export interface SolutionCollectionReaderProps {
   collection: SolutionCollection;
@@ -435,6 +436,6 @@ export function SolutionCollectionReader(props: SolutionCollectionReaderProps) {
   const t = useTranslations("learning.solutionCollection");
   // A collection stays static even if a caller nests it in a coding-enabled article.
   return <ArticleCodingProvider value={{ courseId: props.collection.course.id, articleId: props.collection.id, articleVersion: 1, enabled: false }}>
-    <StaticCodeReadingProvider labels={{ region: t("staticCode"), overflow: t("codeOverflow"), left: t("codeLeft"), right: t("codeRight"), copy: t("copyCode"), copied: t("copiedCode"), copyFailed: t("copyCodeFailed"), plainText: t("plainCode") }}><Suspense fallback={<p role="status" className="p-6 text-body-sm text-muted-foreground">{t("loading")}</p>}><ReaderContent {...props} /></Suspense></StaticCodeReadingProvider>
+    <StaticCodeReadingProvider labels={{ region: t("staticCode"), overflow: t("codeOverflow"), left: t("codeLeft"), right: t("codeRight"), copy: t("copyCode"), copied: t("copiedCode"), copyFailed: t("copyCodeFailed"), plainText: t("plainCode") }}><Suspense fallback={<CourseSolutionReaderSkeleton embedded={props.embedded} />}><ReaderContent {...props} /></Suspense></StaticCodeReadingProvider>
   </ArticleCodingProvider>;
 }
