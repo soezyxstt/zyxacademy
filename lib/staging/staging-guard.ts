@@ -11,7 +11,7 @@ export type StagingResourceKey =
   | "r2Prefix"
   | "vectorizeWorker"
   | "vectorizeIndex"
-  | "inngestEnvironment";
+  | "queueEnvironment";
 
 export type ResourceFingerprint = {
   key: StagingResourceKey;
@@ -53,7 +53,7 @@ const RESOURCE_ALIASES: Record<StagingResourceKey, string[]> = {
   r2Prefix: ["STORAGE_PREFIX"],
   vectorizeWorker: ["VECTORIZE_WORKER_URL"],
   vectorizeIndex: ["VECTORIZE_INDEX_NAME", "VECTORIZE_INDEX"],
-  inngestEnvironment: ["QUEUE_ENVIRONMENT"],
+  queueEnvironment: ["QUEUE_ENVIRONMENT"],
 };
 
 const PRODUCTION_ALIASES: Record<StagingResourceKey, string[]> = {
@@ -67,7 +67,7 @@ const PRODUCTION_ALIASES: Record<StagingResourceKey, string[]> = {
   r2Prefix: ["PRODUCTION_STORAGE_PREFIX", "PROD_STORAGE_PREFIX"],
   vectorizeWorker: ["PRODUCTION_VECTORIZE_WORKER_URL", "PROD_VECTORIZE_WORKER_URL"],
   vectorizeIndex: ["PRODUCTION_VECTORIZE_INDEX_NAME", "PROD_VECTORIZE_INDEX_NAME"],
-  inngestEnvironment: ["PRODUCTION_QUEUE_ENVIRONMENT", "PROD_QUEUE_ENVIRONMENT"],
+  queueEnvironment: ["PRODUCTION_QUEUE_ENVIRONMENT", "PROD_QUEUE_ENVIRONMENT"],
 };
 
 const STAGING_ALLOWLIST: Partial<Record<StagingResourceKey, string[]>> = {

@@ -126,7 +126,7 @@ async function main() {
     assert.equal((await db.execute(sql`select current_database() as name`)).rows[0].name, "neondb");
     const environments = await api("/envs?limit=250");
     assert.equal(environments.data?.length, 1);
-    assert.equal(environments.data[0].id, target.inngestEnvironment);
+    assert.equal(environments.data[0].id, target.queueEnvironment);
     const eventKeys = await api("/keys/events?limit=100");
     assert.ok(eventKeys.data?.some((key: { key: string }) => key.key === config.INNGEST_EVENT_KEY), "ASSESSMENT_SMOKE_EVENT_KEY_MISMATCH");
     const health = await fetch(`${target.origin}/health?assessment=${id}`, { cache: "no-store", signal: AbortSignal.timeout(30_000) });

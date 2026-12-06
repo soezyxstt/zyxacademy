@@ -23,12 +23,12 @@ const api = async (path, init = {}) => {
 const actual = await api(`/projects/${project}/branches/${branch}`);
 if (actual.branch?.id !== branch || actual.branch?.name !== target.branchName || actual.branch?.protected !== target.protected) throw new Error("COMPUTE_BRANCH_MISMATCH");
 if (raw.QUEUE_PROVIDER !== "cloud-tasks") {
-  const inngestHeaders = { Authorization: `Bearer ${raw.INNGEST_SIGNING_KEY}`, "X-Inngest-Env": raw.INNGEST_ENV };
-  const identity = await fetch("https://api.inngest.com/v2/envs?limit=250", { headers: inngestHeaders, signal: AbortSignal.timeout(30_000) });
+  const queueHeaders = { Authorization: `Bearer ${raw.INNGEST_SIGNING_KEY}`, "X-Inngest-Env": raw.INNGEST_ENV };
+  const identity = await fetch("https://api.inngest.com/v2/envs?limit=250", { headers: queueHeaders, signal: AbortSignal.timeout(30_000) });
   if (!identity.ok) throw new Error(`INNGEST_IDENTITY_FAILED:${identity.status}`);
   const environments = await identity.json();
   if (environments.data?.length !== 1 || environments.data[0].id !== raw.INNGEST_ENV) throw new Error("COMPUTE_INNGEST_KEY_MISMATCH");
-  const eventKeysResponse = await fetch("https://api.inngest.com/v2/keys/events?limit=100", { headers: inngestHeaders, signal: AbortSignal.timeout(30_000) });
+  const eventKeysResponse = await fetch("https://api.inngest.com/v2/keys/events?limit=100", { headers: queueHeaders, signal: AbortSignal.timeout(30_000) });
   if (!eventKeysResponse.ok) throw new Error(`INNGEST_EVENT_KEY_IDENTITY_FAILED:${eventKeysResponse.status}`);
   const eventKeys = await eventKeysResponse.json();
   if (!eventKeys.data?.some(key => key.key === raw.INNGEST_EVENT_KEY)) throw new Error("COMPUTE_INNGEST_EVENT_KEY_MISMATCH");

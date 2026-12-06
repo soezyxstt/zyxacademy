@@ -11,13 +11,13 @@ const target = workerTarget(process.argv[2]);
 const config = JSON.parse(await readFile(`${target.output}/.env.${target.name}.json`, "utf8"));
 assertWorkerEnvironment(target, config);
 assert.equal(config.INNGEST_SERVE_ORIGIN, target.origin);
-const inngestHeaders = { Authorization: `Bearer ${config.INNGEST_SIGNING_KEY}`, "X-Inngest-Env": config.INNGEST_ENV };
-const identity = await fetch("https://api.inngest.com/v2/envs?limit=250", { headers: inngestHeaders, signal: AbortSignal.timeout(30_000) });
+const queueHeaders = { Authorization: `Bearer ${config.INNGEST_SIGNING_KEY}`, "X-Inngest-Env": config.INNGEST_ENV };
+const identity = await fetch("https://api.inngest.com/v2/envs?limit=250", { headers: queueHeaders, signal: AbortSignal.timeout(30_000) });
 assert.equal(identity.status, 200, "Inngest identity preflight failed");
 const environments = await identity.json();
 assert.equal(environments.data?.length, 1);
-assert.equal(environments.data[0].id, target.inngestEnvironment);
-const eventKeys = await fetch("https://api.inngest.com/v2/keys/events?limit=100", { headers: inngestHeaders, signal: AbortSignal.timeout(30_000) });
+assert.equal(environments.data[0].id, target.queueEnvironment);
+const eventKeys = await fetch("https://api.inngest.com/v2/keys/events?limit=100", { headers: queueHeaders, signal: AbortSignal.timeout(30_000) });
 assert.equal(eventKeys.status, 200, "Inngest event key preflight failed");
 assert.ok((await eventKeys.json()).data?.some((entry: { key: string }) => entry.key === config.INNGEST_EVENT_KEY), "Inngest event key target mismatch");
 const health = await fetch(`${target.origin}/health`, { signal: AbortSignal.timeout(30_000) });
@@ -46,7 +46,7 @@ async function run(functionId: string, name: string, data: Record<string, unknow
   await writeFile(`${target.output}/business-pending.json`, JSON.stringify({ environment: target.name, fixtureId: id, functionId, eventId: sent.ids[0], key, thumbnailKey }));
   for (let attempt = 0; attempt < 80; attempt++) {
     const response = await fetch(`https://api.inngest.com/v2/events/${encodeURIComponent(sent.ids[0])}/runs?include=output`, {
-      headers: inngestHeaders, signal: AbortSignal.timeout(20_000),
+      headers: queueHeaders, signal: AbortSignal.timeout(20_000),
     });
     assert.equal(response.status, 200);
     const result = await response.json();

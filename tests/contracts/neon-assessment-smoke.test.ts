@@ -49,7 +49,7 @@ test("assessment acceptance requires the exact vector hash, dimensions, and obse
 test("assessment smoke guards production identity and preserves uncertain catalog ownership", () => {
   const source = readFileSync("scripts/neon/smoke-assessment-worker.ts", "utf8");
   const write = source.indexOf("await db.transaction(");
-  for (const guard of ["assertWorkerEnvironment(target, config)", 'assert.equal(environments.data[0].id, target.inngestEnvironment)',
+  for (const guard of ["assertWorkerEnvironment(target, config)", 'assert.equal(environments.data[0].id, target.queueEnvironment)',
     "ASSESSMENT_SMOKE_EVENT_KEY_MISMATCH", "assert.equal(worker.version, config.ZYX_COMPUTE_REVISION)"]) {
     expect(source.indexOf(guard)).toBeGreaterThan(-1); expect(source.indexOf(guard)).toBeLessThan(write);
   }

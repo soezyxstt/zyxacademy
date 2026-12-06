@@ -42,7 +42,7 @@ test("identity preflight precedes mutations and successful content inspection pr
   const source = readFileSync("scripts/neon/smoke-product-pdf.ts", "utf8");
   const firstWrite = source.indexOf("await db.transaction(");
   for (const guard of ["assertWorkerEnvironment(target, config)", 'assert.equal(database.rows[0].name, "neondb")',
-    "assert.equal(environments.data[0].id, target.inngestEnvironment)", "Inngest event key target mismatch",
+    "assert.equal(environments.data[0].id, target.queueEnvironment)", "Inngest event key target mismatch",
     "assert.equal(worker.version, config.ZYX_COMPUTE_REVISION)"]) {
     expect(source.indexOf(guard)).toBeGreaterThan(-1);
     expect(source.indexOf(guard)).toBeLessThan(firstWrite);

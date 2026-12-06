@@ -3,7 +3,7 @@ import { workerTarget, assertWorkerEnvironment } from "../../scripts/neon/worker
 
 test("production deployment rejects staging resources before any API mutation", () => {
   const target = workerTarget("production");
-  const valid = { ZYX_ENVIRONMENT: "production", ZYX_MCP_ENVIRONMENT: "production", INNGEST_ENV: target.inngestEnvironment,
+  const valid = { ZYX_ENVIRONMENT: "production", ZYX_MCP_ENVIRONMENT: "production", INNGEST_ENV: target.queueEnvironment,
     DATABASE_URL: `postgresql://fixture:fixture@${target.databaseHost}/neondb?sslmode=verify-full`,
     AWS_ENDPOINT_URL_S3: `https://${target.branch}.storage.c-3.ap-southeast-1.aws.neon.tech`, AWS_REGION: "ap-southeast-1", STORAGE_PROVIDER_MODE: "neon",
     NEON_STORAGE_BUCKET: target.bucket, NEXT_PUBLIC_APP_URL: target.appOrigin, DIKTAT_RENDERER_URL: target.rendererOrigin };
@@ -20,7 +20,7 @@ test("production deployment rejects staging resources before any API mutation", 
 test("staging requires its Fly renderer origin before any Neon API mutation", () => {
   const target = workerTarget("staging");
   const valid = {
-    ZYX_ENVIRONMENT: "staging", ZYX_MCP_ENVIRONMENT: "staging", INNGEST_ENV: target.inngestEnvironment,
+    ZYX_ENVIRONMENT: "staging", ZYX_MCP_ENVIRONMENT: "staging", INNGEST_ENV: target.queueEnvironment,
     DATABASE_URL: `postgresql://fixture:fixture@${target.databaseHost}/neondb?sslmode=verify-full`,
     AWS_ENDPOINT_URL_S3: `https://${target.branch}.storage.c-3.ap-southeast-1.aws.neon.tech`,
     AWS_REGION: "ap-southeast-1", STORAGE_PROVIDER_MODE: "neon", NEON_STORAGE_BUCKET: target.bucket,

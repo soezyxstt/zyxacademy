@@ -73,7 +73,7 @@ async function main() {
     assert.equal((await pool.query("SELECT current_database() AS name")).rows[0].name, "neondb");
     const environments = await api("/envs?limit=250");
     assert.equal(environments.data?.length, 1, "ADMIN_KNOWLEDGE_INNGEST_ENVIRONMENT_COUNT");
-    assert.equal(environments.data[0].id, target.inngestEnvironment, "ADMIN_KNOWLEDGE_INNGEST_ENVIRONMENT_MISMATCH");
+    assert.equal(environments.data[0].id, target.queueEnvironment, "ADMIN_KNOWLEDGE_INNGEST_ENVIRONMENT_MISMATCH");
     const eventKeys = await api("/keys/events?limit=100");
     assert.ok(eventKeys.data?.some((key: { key: string }) => key.key === config.INNGEST_EVENT_KEY), "ADMIN_KNOWLEDGE_EVENT_KEY_MISMATCH");
     const health = await fetch(`${target.origin}/health`, { cache: "no-store", signal: AbortSignal.timeout(30_000) });

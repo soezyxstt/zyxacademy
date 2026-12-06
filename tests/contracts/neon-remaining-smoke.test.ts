@@ -71,7 +71,7 @@ test("production identity and queue guards precede fixture writes, cleanup follo
   const source = readFileSync("scripts/neon/smoke-remaining-workers.ts", "utf8");
   const firstWrite = source.indexOf("await db.transaction(");
   for (const guard of ["assertWorkerEnvironment(target, config)", 'assert.equal(database.rows[0].name, "neondb")',
-    "assert.equal(environments.data[0].id, target.inngestEnvironment)", "Inngest event key target mismatch",
+    "assert.equal(environments.data[0].id, target.queueEnvironment)", "Inngest event key target mismatch",
     "assert.equal(worker.version, config.ZYX_COMPUTE_REVISION)", "REMAINING_SEARCH_GLOBAL_QUEUE_NOT_EMPTY",
     "REMAINING_MASTERY_GLOBAL_QUEUE_NOT_EMPTY", "REMAINING_SEARCH_TARGET_MISMATCH"]) {
     expect(source.indexOf(guard)).toBeGreaterThan(-1);
