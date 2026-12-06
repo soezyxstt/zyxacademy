@@ -49,7 +49,7 @@ describe.skipIf(!databaseUrl)("student group token redemption on PostgreSQL", ()
     mock.module("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }));
     mock.module("next/cache", () => ({ revalidatePath: () => undefined }));
     mock.module("@/lib/learning-events", () => ({ recordLearningEvent: () => undefined }));
-    mock.module("@/jobs/client", () => ({ inngest: {} }));
+    mock.module("@/jobs/client", () => ({ queueClient: {} }));
     mock.module("@/lib/course-utils", () => ({ getStudentMaterialAccess: () => undefined, isFreeChapterScoped: () => false }));
     mock.module("@/lib/pemahaman/evidence", () => ({ recordLearningEvidence: () => undefined }));
     mock.module("@/lib/schedule-lock", () => ({ getIsoWeekRange: () => undefined, computeWeeklySessionStats: () => [] }));

@@ -17,7 +17,7 @@ mock.module("@/db", () => ({ db: { select: () => ({ from: (table: unknown) => {
   return query;
 } }) } }));
 mock.module("@/lib/storage", () => ({ storage: { download: async () => bytes, upload: async () => { writes++; } } }));
-mock.module("@/jobs/client", () => ({ inngest: { send: async () => {} } }));
+mock.module("@/jobs/client", () => ({ queueClient: { send: async () => {} } }));
 mock.module("@/lib/compute/product-v4-runtime-binding", () => ({ buildProductV4RuntimeBinding: async ({ bundle, purpose }: { bundle: typeof fixture; purpose: "logic" | "pdf" }) => {
   bindingCalls++;
   boundPurposes.push(purpose);

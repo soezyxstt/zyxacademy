@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { afterEach, expect, it, mock } from "bun:test";
-import { inngest } from "@/jobs/client";
+import { queueClient } from "@/jobs/client";
 import { processSourceReadPage } from "@/jobs/source-read";
 import { storage } from "@/lib/storage";
 import { readSourceFileMetadata } from "@/lib/authoring/source-file-metadata";
@@ -28,8 +28,8 @@ function pdf() {
   return new TextEncoder().encode(source);
 }
 
-const original = { exists: storage.exists, download: storage.download, upload: storage.upload, delete: storage.delete, send: inngest.send };
-afterEach(() => { Object.assign(storage, { exists: original.exists, download: original.download, upload: original.upload, delete: original.delete }); inngest.send = original.send; });
+const original = { exists: storage.exists, download: storage.download, upload: storage.upload, delete: storage.delete, send: queueClient.send };
+afterEach(() => { Object.assign(storage, { exists: original.exists, download: original.download, upload: original.upload, delete: original.delete }); queueClient.send = original.send; });
 
 function fixture() {
   const bytes = pdf();
@@ -48,7 +48,7 @@ function fixture() {
     return { key: options.key, url: options.key, size: data.byteLength };
   };
   storage.delete = async (key) => { objects.delete(key); };
-  inngest.send = (async (input: any) => { events.push(...(Array.isArray(input) ? input : [input])); return { ids: ["event"] }; }) as typeof inngest.send;
+  queueClient.send = (async (input: any) => { events.push(...(Array.isArray(input) ? input : [input])); return { ids: ["event"] }; }) as typeof queueClient.send;
   const resolve = async () => ({ row, token: readMcpSourceFileKey(fileKey) });
   const input = { fileKey, pages: [1], requestId: crypto.randomUUID(), actorId: "admin", sessionId: "session", representation: "text" as const };
   return { bytes, row, objects, events, resolve, input };
@@ -97,7 +97,7 @@ it("retries only failed pages, retains completed pages, and deduplicates queued 
 
 it("clears a failed enqueue so the next call can recover", async () => {
   const { objects, resolve, input } = fixture();
-  inngest.send = (async () => { throw new Error("offline"); }) as typeof inngest.send;
+  queueClient.send = (async () => { throw new Error("offline"); }) as typeof queueClient.send;
   await expect(sourceReadJob(input, resolve)).rejects.toThrow("JOB_ENQUEUE_FAILED");
   expect([...objects.keys()].some((key) => key.includes("source-read-jobs"))).toBe(false);
 });

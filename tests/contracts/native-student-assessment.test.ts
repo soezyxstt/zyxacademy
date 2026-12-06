@@ -36,7 +36,7 @@ mock.module("@/db", () => ({ db: dbProxy }));
 mock.module("@/lib/auth", () => ({ auth: { api: { getSession: async () => userId ? { user: { id: userId, role: "student" } } : null } } }));
 mock.module("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }));
 mock.module("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: <Args extends unknown[], Result>(callback: (...args: Args) => Result) => callback }));
-mock.module("@/jobs/client", () => ({ inngest: { send: async () => ({ ids: [] }) } }));
+mock.module("@/jobs/client", () => ({ queueClient: { send: async () => ({ ids: [] }) } }));
 const uploads = new Map<string, string>();
 mock.module("@/lib/storage", () => ({ STORAGE_PROVIDER_MODE: "r2", storage: {
   async upload(file: File, _name: string, type: string, { key }: { key: string }) {

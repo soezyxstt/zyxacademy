@@ -15,7 +15,7 @@ import { auth } from '@/lib/auth';
 import { headers } from 'next/headers';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { recordLearningEvents } from '@/lib/learning-events';
-import { inngest } from '@/jobs/client';
+import { queueClient } from '@/jobs/client';
 import { markRecommendationDone, buildPlanForConcepts } from '@/lib/recommendation-service';
 import { recordQuestionOptionStats } from '@/lib/option-stats';
 import { normalizeLocale } from "@/lib/i18n/locale";
@@ -429,7 +429,7 @@ export async function POST(req: NextRequest, { params }: Context) {
     });
 
   const masteryDispatchId = quizSubmissionDispatchId("mastery/recompute.requested", id);
-  const recomputePromise = inngest
+  const recomputePromise = queueClient
     .send({
       name: "mastery/recompute.requested",
       id: masteryDispatchId,
@@ -471,7 +471,7 @@ export async function POST(req: NextRequest, { params }: Context) {
   // Fire mistake feedback generation background event (skip for PKA course)
   if (template.courseId !== PKA_COURSE_ID) {
     const feedbackDispatchId = quizSubmissionDispatchId("quiz/feedback.requested", id);
-    await inngest
+    await queueClient
       .send({
         name: "quiz/feedback.requested",
         id: feedbackDispatchId,
@@ -488,7 +488,7 @@ export async function POST(req: NextRequest, { params }: Context) {
 
   // Fire student quiz analytics & learning diagnosis background worker (all courses, including PKA)
   const analyticsDispatchId = quizSubmissionDispatchId("quiz/analytics.requested", id);
-  await inngest
+  await queueClient
     .send({
       name: "quiz/analytics.requested",
       id: analyticsDispatchId,

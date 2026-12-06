@@ -13,7 +13,7 @@ export { offlineChangeRetentionCron } from "./offline";
 import { adminOperationsWorker } from "./admin-operations";
 export { adminOperationsWorker } from "./admin-operations";
 import { pkaDeliveryWorker } from "./pka-delivery";
-export { inngest } from "./client";
+export { queueClient } from "./client";
 
 export {
   vectorSyncWorker,

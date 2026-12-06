@@ -9,7 +9,7 @@ const upsert = mock(async (_request: unknown) => ({}));
 const remove = mock(async (_request: unknown) => ({}));
 const dispatch = mock(async () => undefined);
 mock.module("../../db", () => ({ db: testDb }));
-mock.module("../../jobs/client", () => ({ inngest: { createFunction: () => ({}) } }));
+mock.module("../../jobs/client", () => ({ queueClient: { createFunction: () => ({}) } }));
 mock.module("../../lib/compute/vector-embeddings", () => ({ embedWorkerVectorDocuments: embed }));
 mock.module("../../lib/vectorize-client", () => ({ vectorizeCanonicalUpsert: upsert, vectorizeCanonicalDelete: remove }));
 mock.module("../../lib/vector-sync-dispatch", () => ({ dispatchVectorSync: dispatch }));

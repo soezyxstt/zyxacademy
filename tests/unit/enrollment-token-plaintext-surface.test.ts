@@ -6,7 +6,7 @@ import { expect, mock, test } from "bun:test";
 mock.module("server-only", () => ({}));
 mock.module("@/lib/db", () => ({ db: {} }));
 mock.module("@/db", () => ({ db: {} }));
-mock.module("@/jobs/client", () => ({ inngest: { send: async () => undefined } }));
+mock.module("@/jobs/client", () => ({ queueClient: { send: async () => undefined } }));
 
 const { redactActivationToken } = await import("@/lib/admin-mcp/group-tools");
 const { redactActivationTokens } = await import("@/lib/admin-mcp/sensitive-data");

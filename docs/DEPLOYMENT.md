@@ -65,7 +65,7 @@ Background jobs run on Neon Functions (`@neon/functions`), replacing the retired
 
 `QUEUE_PROVIDER` selects how background tasks are dispatched:
 
-- `cloud-tasks` (default): Uses Google Cloud Tasks queues (default queue + concurrency-2 PDF queue in Singapore) and Cloud Scheduler (`POST /internal/cron/tick` authenticated via Google OIDC ID token). Requires migration `0035_queue_task_checkpoints.sql`. Unset, empty, or the legacy `inngest` value resolves to `cloud-tasks`. Inngest is no longer a dispatch target, and restoring `QUEUE_PROVIDER=inngest` is not a rollback.
+- `cloud-tasks` (default): Uses Google Cloud Tasks queues (default queue + concurrency-2 PDF queue in Singapore) and Cloud Scheduler (`POST /internal/cron/tick` authenticated via Google OIDC ID token). Requires migration `0035_queue_task_checkpoints.sql`. Unset or empty resolves to `cloud-tasks`. The legacy `inngest` value is no longer accepted and must be removed from environment configuration.
 - `noop` / `memory`: Local test and development modes.
 
 **Cloud Tasks operational pause procedure** (pause delivery; there is no provider rollback to a removed Inngest path):

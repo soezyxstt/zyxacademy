@@ -74,7 +74,7 @@ async function runChecks() {
   objects.push(key);
   await storage.upload(sourcePdf(595.28, 841.89), "synthetic.pdf", "application/pdf", { key });
   if (!process.argv.includes("--preflight")) await check("durable PDF page job on Neon", async () => {
-    const { inngest } = await import("../../jobs/client");
+    const { queueClient } = await import("../../jobs/client");
     const jobId = createHash("sha256").update(crypto.randomUUID()).digest("hex");
     const stateKey = buildSourceReadJobKey(jobId, 1);
     pendingSources.add(key);
@@ -102,7 +102,7 @@ async function runChecks() {
       }
       throw new Error(`CLOUD_TASKS_SMOKE_PENDING:${jobId}`);
     }
-    const sent = await inngest.send(event);
+    const sent = await queueClient.send(event);
     assert.equal(sent.ids.length, 1);
     await writeFile(`${target.output}/inngest-pending.json`, JSON.stringify({ eventId: sent.ids[0], jobId, sourceKey: key, stateKey }));
     let terminal = false;

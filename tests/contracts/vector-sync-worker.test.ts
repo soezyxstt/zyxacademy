@@ -50,7 +50,7 @@ const reconcile = mock(async (_tx: unknown, rows: Row[]) => rows.map(row => {
   return { row, managed, outbox: canonicalOutboxPayload(adjusted), title: state?.title ?? canonicalOutboxTitle(adjusted) };
 }));
 mock.module("../../db", () => ({ db: database }));
-mock.module("../../jobs/client", () => ({ inngest: { createFunction: () => ({}) } }));
+mock.module("../../jobs/client", () => ({ queueClient: { createFunction: () => ({}) } }));
 mock.module("../../lib/compute/vector-embeddings", () => ({ ...embeddingModule, embedWorkerVectorDocuments: embed }));
 mock.module("../../lib/vectorize-client", () => ({ vectorizeCanonicalUpsert: upsert, vectorizeCanonicalDelete: remove }));
 mock.module("../../lib/vectorize/reconcile", () => ({

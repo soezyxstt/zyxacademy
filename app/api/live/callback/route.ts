@@ -11,7 +11,7 @@ import { liveQuizSessions, liveQuizResults, masteryRecomputeQueue } from "@/db/s
 import { env } from "@/lib/env";
 import { and, eq, isNull } from "drizzle-orm";
 import { recordLearningEvents } from "@/lib/learning-events";
-import { inngest } from "@/jobs/client";
+import { queueClient } from "@/jobs/client";
 import { buildLiveQuizLearningEventId } from "@/lib/live-quiz-learning-event";
 
 const LeaderboardEntrySchema = z.object({
@@ -394,7 +394,7 @@ export async function POST(req: NextRequest) {
       if (claim.studentIds.length > 0) {
         await Promise.all(
           claim.studentIds.map((studentId) =>
-            inngest.send({
+            queueClient.send({
               id: `mastery-recompute-${sessionId}-${studentId}`,
               name: "mastery/recompute.requested",
               data: {

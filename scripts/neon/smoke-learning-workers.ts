@@ -14,7 +14,7 @@ const config = JSON.parse(await readFile(`${target.output}/.env.${target.name}.j
 assertWorkerEnvironment(target, config);
 assert.equal(config.INNGEST_SERVE_ORIGIN, target.origin);
 Object.assign(process.env, config);
-const [{ db, pool }, s, { inngest }, { vectorizeCanonicalDelete }, { CANONICAL_VECTOR_PROFILE }] = await Promise.all([
+const [{ db, pool }, s, { queueClient }, { vectorizeCanonicalDelete }, { CANONICAL_VECTOR_PROFILE }] = await Promise.all([
   import("../../lib/db"), import("../../db/schema"), import("../../jobs/client"),
   import("../../lib/vectorize-client"), import("../../lib/vectorize/contracts"),
 ]);
@@ -30,7 +30,7 @@ async function api(path: string) {
 async function run(functionId: string, name: string, data: Record<string, unknown>, suffix = functionId) {
   const eventId = `${id}-${suffix}`;
   await writeFile(`${target.output}/learning-pending.json`, JSON.stringify({ fixtureId: id, functionId, eventId }));
-  const sent = await inngest.send({ id: eventId, name, data });
+  const sent = await queueClient.send({ id: eventId, name, data });
   assert.equal(sent.ids.length, 1);
   await writeFile(`${target.output}/learning-pending.json`, JSON.stringify({ fixtureId: id, functionId, eventId: sent.ids[0] }));
   for (let attempt = 0; attempt < 160; attempt++) {

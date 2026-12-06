@@ -2,7 +2,7 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { courseMaterials, diktats } from "@/db/schema";
 import { storage } from "@/lib/storage";
-import { inngest } from "@/jobs/client";
+import { queueClient } from "@/jobs/client";
 import { buildCourseThumbnailKey } from "@/lib/storage/keys";
 
 const apply = process.argv.includes("--apply");
@@ -66,7 +66,7 @@ for (const candidate of targetCandidates) {
   if (!apply) continue;
 
   try {
-    await inngest.send({
+    await queueClient.send({
       id: `thumbnail-backfill-${candidate.sourceType}-${candidate.id}-${encodeURIComponent(key).slice(-96)}`,
       name: "pdf/thumbnail.requested",
       data: { materialId: candidate.id, sourceType: candidate.sourceType, sourceVersion: key },

@@ -23,7 +23,7 @@ import {
 } from "@/db/schema";
 import { STATIC_PAGES, LANDING_SUBJECTS } from "@/lib/site-search-index";
 import { redactActivationTokens } from "@/lib/admin-mcp/sensitive-data";
-import { inngest } from "@/jobs/client";
+import { queueClient } from "@/jobs/client";
 
 type SearchDocInsert = typeof searchDocuments.$inferInsert;
 
@@ -507,7 +507,7 @@ export async function runSearchBackfill(): Promise<{
   console.log(`Search backfill completed successfully. Total indexed documents: ${total}`);
 
   try {
-    await inngest.send({ name: "search.documents.sync" });
+    await queueClient.send({ name: "search.documents.sync" });
   } catch (err) {
     console.warn("Failed to trigger search.documents.sync via Inngest:", err);
   }

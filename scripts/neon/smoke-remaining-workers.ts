@@ -112,8 +112,8 @@ async function main() {
     if (!item) {
       // Inngest rejects direct invocation of debounced functions.
       if (functionId === "mastery-recompute-worker") {
-        const { inngest } = await import("../../jobs/client");
-        const sent = await inngest.send({ id: `${id}-${functionId}`, name: "mastery/recompute.requested", data });
+        const { queueClient } = await import("../../jobs/client");
+        const sent = await queueClient.send({ id: `${id}-${functionId}`, name: "mastery/recompute.requested", data });
         assert.equal(sent.ids.length, 1, "REMAINING_MASTERY_EVENT_MISSING");
         item = { functionId, runId: "", eventId: sent.ids[0], status: "pending" };
       } else {

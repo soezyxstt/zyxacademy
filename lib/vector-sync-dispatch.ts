@@ -1,4 +1,4 @@
-import { inngest } from "@/jobs/client";
+import { queueClient } from "@/jobs/client";
 
 /**
  * Dispatches an event to trigger vector synchronization in the background.
@@ -8,7 +8,7 @@ import { inngest } from "@/jobs/client";
 export async function dispatchVectorSync(courseId?: string, retries = 3): Promise<void> {
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
-      await inngest.send({
+      await queueClient.send({
         name: "vector.sync.dispatch",
         data: { courseId: courseId ?? "" },
       });

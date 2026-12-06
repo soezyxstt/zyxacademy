@@ -82,9 +82,9 @@ describe("PDF thumbnail compute boundary", () => {
     const helper = source("lib/thumbnail.ts");
     expect(single).toContain("generateAndSavePdfThumbnail({");
     expect(batch).toContain("enqueuePdfThumbnail({");
-    expect(batch).not.toContain("inngest.send(");
+    expect(batch).not.toContain("queueClient.send(");
     expect(diktat).toContain("enqueuePdfThumbnail({");
-    expect(diktat).not.toContain("inngest.send(");
+    expect(diktat).not.toContain("queueClient.send(");
     expect(helper).toContain("buildThumbnailEventId");
     expect(helper).toContain("attempts");
   });

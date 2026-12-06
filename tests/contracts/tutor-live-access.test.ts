@@ -80,11 +80,11 @@ globalThis.fetch = mock(async (input: RequestInfo | URL, init?: RequestInit) => 
   return new Response("Not found", { status: 404 });
 }) as any;
 
-const inngestSentEvents: any[] = [];
+const queueSentEvents: any[] = [];
 mock.module("@/jobs/client", () => ({
-  inngest: {
+  queueClient: {
     send: mock(async (payload: any) => {
-      inngestSentEvents.push(payload);
+      queueSentEvents.push(payload);
       return {};
     }),
   },
@@ -167,7 +167,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       { id: "peran-murid", code: "murid" },
     ]);
     mockSession = null;
-    inngestSentEvents.length = 0;
+    queueSentEvents.length = 0;
     recordedEventsList.length = 0;
     (env as any).FEATURE_LIVE = "1";
     (env as any).NEXT_PUBLIC_REALTIME_URL = "https://realtime.zyx.test";
@@ -1923,11 +1923,11 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     expect(recordedEventsList[0].studentId).toBe("usr-student-1");
     expect(recordedEventsList[0].correctness).toBe(1);
 
-    // Verify inngest mastery recompute triggered with legacyCourseId and correct event name
-    expect(inngestSentEvents.length).toBe(1);
-    expect(inngestSentEvents[0].name).toBe("mastery/recompute.requested");
-    expect(inngestSentEvents[0].data.courseId).toBe("crs-aljabar");
-    expect(inngestSentEvents[0].data.studentId).toBe("usr-student-1");
+    // Verify queue mastery recompute triggered with legacyCourseId and correct event name
+    expect(queueSentEvents.length).toBe(1);
+    expect(queueSentEvents[0].name).toBe("mastery/recompute.requested");
+    expect(queueSentEvents[0].data.courseId).toBe("crs-aljabar");
+    expect(queueSentEvents[0].data.studentId).toBe("usr-student-1");
 
     // 4. Repeated callback call for the same session (idempotency check)
     const repeatReq = new NextRequest("http://localhost/api/live/callback", {
@@ -1962,7 +1962,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
 
     // Learning events and Inngest events must NOT be recorded or fired again
     expect(recordedEventsList.length).toBe(1);
-    expect(inngestSentEvents.length).toBe(1);
+    expect(queueSentEvents.length).toBe(1);
   });
 
   it("fails closed on callback when the live secret is missing and when FEATURE_LIVE is off", async () => {
@@ -2295,7 +2295,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
 
     // Learning events and Inngest events must only be dispatched once
     expect(recordedEventsList.length).toBe(2);
-    expect(inngestSentEvents.length).toBe(2);
+    expect(queueSentEvents.length).toBe(2);
   });
 
   it("propagates downstream dispatch failure with HTTP 500 and successfully retries downstream mastery delivery without duplicating result rows", async () => {
@@ -2353,15 +2353,15 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       ],
     };
 
-    // 1. Simulate downstream Inngest outage: inngest.send throws an error
-    const inngestModule = await import("@/jobs/client");
-    const originalSend = inngestModule.inngest.send;
+    // 1. Simulate downstream Inngest outage: queueClient.send throws an error
+    const queueModule = await import("@/jobs/client");
+    const originalSend = queueModule.queueClient.send;
     let shouldFailInngest = true;
-    (inngestModule.inngest as any).send = mock(async (p: any) => {
+    (queueModule.queueClient as any).send = mock(async (p: any) => {
       if (shouldFailInngest) {
         throw new Error("Inngest simulated outage");
       }
-      inngestSentEvents.push(p);
+      queueSentEvents.push(p);
       return {};
     });
 
@@ -2426,8 +2426,8 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     expect(resultsAfterRetry.length).toBe(1);
 
     // Inngest received exactly 1 recompute event
-    expect(inngestSentEvents.length).toBe(1);
-    expect(inngestSentEvents[0].name).toBe("mastery/recompute.requested");
+    expect(queueSentEvents.length).toBe(1);
+    expect(queueSentEvents[0].name).toBe("mastery/recompute.requested");
 
     // 3. Repeated callback after delivery is already complete (idempotency)
     const repeatReq = new NextRequest("http://localhost/api/live/callback", {
@@ -2441,10 +2441,10 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
 
     const repeatRes = await callbackLiveSession(repeatReq);
     expect(repeatRes.status).toBe(200);
-    expect(inngestSentEvents.length).toBe(1);
+    expect(queueSentEvents.length).toBe(1);
 
     // Restore original mock
-    (inngestModule.inngest as any).send = originalSend;
+    (queueModule.queueClient as any).send = originalSend;
   });
 
   it("enforces exclusive lease claim on concurrent callbacks preventing duplicate side-effect dispatch and recovers on stale expired claims", async () => {
@@ -2503,8 +2503,8 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     };
 
     // Part A: Deterministic interleaving - pause Handler 1 after it claims the lease
-    const inngestModule = await import("@/jobs/client");
-    const originalSend = inngestModule.inngest.send;
+    const queueModule = await import("@/jobs/client");
+    const originalSend = queueModule.queueClient.send;
 
     let resolveHandler1: (() => void) | null = null;
     const handler1Paused = new Promise<void>((res) => {
@@ -2514,7 +2514,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     let handler1EnteredSend = false;
     let sendDispatchCount = 0;
 
-    (inngestModule.inngest as any).send = mock(async (event: any) => {
+    (queueModule.queueClient as any).send = mock(async (event: any) => {
       sendDispatchCount++;
       handler1EnteredSend = true;
       // Wait for Handler 2 to run while Handler 1 holds the lease
@@ -2522,7 +2522,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       return {};
     });
 
-    // Start Handler 1 (will claim lease and pause inside inngest.send)
+    // Start Handler 1 (will claim lease and pause inside queueClient.send)
     const req1 = new NextRequest("http://localhost/api/live/callback", {
       method: "POST",
       headers: {
@@ -2534,7 +2534,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
 
     const handler1Promise = callbackLiveSession(req1);
 
-    // Wait until Handler 1 has claimed the lease and entered inngest.send
+    // Wait until Handler 1 has claimed the lease and entered queueClient.send
     while (!handler1EnteredSend) {
       await new Promise((r) => setTimeout(r, 5));
     }
@@ -2611,7 +2611,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
 
     // Restore standard mock for send
     let staleSendCount = 0;
-    (inngestModule.inngest as any).send = mock(async (event: any) => {
+    (queueModule.queueClient as any).send = mock(async (event: any) => {
       staleSendCount++;
       return {};
     });
@@ -2651,7 +2651,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     expect(staleResults.length).toBe(1);
 
     // Restore original mock
-    (inngestModule.inngest as any).send = originalSend;
+    (queueModule.queueClient as any).send = originalSend;
   });
 
   it("answers retryable while another handler holds the lease and recovers by takeover after expiry", async () => {
@@ -2716,7 +2716,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     expect(heldRes.status).toBe(503);
     expect((await heldRes.json()).error).toBe("Delivery already in progress");
     expect(recordedEventsList.length).toBe(0);
-    expect(inngestSentEvents.length).toBe(0);
+    expect(queueSentEvents.length).toBe(0);
 
     const [sessHeld] = await testDb
       .select()
@@ -2734,7 +2734,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     const retryRes = await callbackLiveSession(makeReq());
     expect(retryRes.status).toBe(200);
     expect(recordedEventsList.length).toBe(1);
-    expect(inngestSentEvents.length).toBe(1);
+    expect(queueSentEvents.length).toBe(1);
 
     const [sessRecovered] = await testDb
       .select()
@@ -2822,7 +2822,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
         .where(eq(schema.liveQuizResults.sessionId, "sess-qfail-1"));
       expect(failResults.length).toBe(0);
       expect(recordedEventsList.length).toBe(0);
-      expect(inngestSentEvents.length).toBe(0);
+      expect(queueSentEvents.length).toBe(0);
     } finally {
       await client.query(`ALTER TABLE mastery_recompute_queue_hidden RENAME TO mastery_recompute_queue`);
     }
@@ -2912,14 +2912,14 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       ],
     };
 
-    const inngestModule = await import("@/jobs/client");
-    const originalSend = inngestModule.inngest.send;
+    const queueModule = await import("@/jobs/client");
+    const originalSend = queueModule.queueClient.send;
 
     // 1. First attempt: learning events succeed, but Inngest dispatch fails
     let inngestShouldFail = true;
     const sentEventsList: any[] = [];
 
-    (inngestModule.inngest as any).send = mock(async (event: any) => {
+    (queueModule.queueClient as any).send = mock(async (event: any) => {
       if (inngestShouldFail) {
         throw new Error("Inngest simulated network exception");
       }
@@ -3003,7 +3003,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       .where(eq(schema.liveQuizSessions.id, "sess-part-fail-1"));
     expect(sessAfterRetry.deliveryStatus).toBe("delivered");
 
-    (inngestModule.inngest as any).send = originalSend;
+    (queueModule.queueClient as any).send = originalSend;
   });
 
   it("enforces fencing token so expired owner cannot finalize and external dispatch uses stable idempotency IDs", async () => {
@@ -3061,8 +3061,8 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       ],
     };
 
-    const inngestModule = await import("@/jobs/client");
-    const originalSend = inngestModule.inngest.send;
+    const queueModule = await import("@/jobs/client");
+    const originalSend = queueModule.queueClient.send;
 
     let resolveOwnerA: (() => void) | null = null;
     const ownerAPaused = new Promise<void>((res) => {
@@ -3072,7 +3072,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     let ownerAEnteredInngest = false;
     const dispatchedInngestEvents: any[] = [];
 
-    (inngestModule.inngest as any).send = mock(async (event: any) => {
+    (queueModule.queueClient as any).send = mock(async (event: any) => {
       dispatchedInngestEvents.push(event);
       if (!ownerAEnteredInngest) {
         ownerAEnteredInngest = true;
@@ -3161,7 +3161,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     expect(dispatchedInngestEvents[0].id).toBe("mastery-recompute-sess-fence-1-usr-st-fence-1");
     expect(dispatchedInngestEvents[1].id).toBe("mastery-recompute-sess-fence-1-usr-st-fence-1");
 
-    (inngestModule.inngest as any).send = originalSend;
+    (queueModule.queueClient as any).send = originalSend;
   });
 
   it("generates delimiter-unambiguous learning-event IDs and preserves both inserts for tuples with hyphens", async () => {
@@ -3271,11 +3271,11 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
       ],
     };
 
-    const inngestModule = await import("@/jobs/client");
-    const originalSend = inngestModule.inngest.send;
+    const queueModule = await import("@/jobs/client");
+    const originalSend = queueModule.queueClient.send;
 
     let inngestDispatchCount = 0;
-    (inngestModule.inngest as any).send = mock(async (event: any) => {
+    (queueModule.queueClient as any).send = mock(async (event: any) => {
       inngestDispatchCount++;
       return {};
     });
@@ -3338,7 +3338,7 @@ describe("Tutor Live Hosting & Canonical Access Control", () => {
     expect(sess.deliveryStatus).toBe("delivered");
     expect(sess.deliveryClaimToken).toBeDefined();
 
-    (inngestModule.inngest as any).send = originalSend;
+    (queueModule.queueClient as any).send = originalSend;
   });
 
   it("structurally validates callback payload and rejects malformed leaderboard, questions, or answers with controlled 400 without mutations", async () => {

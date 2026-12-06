@@ -13,7 +13,7 @@ mock.module("@/lib/ai/model-settings-store", () => ({
   ModelSettingConflictError: class extends Error {}, listModelSettingViews: list,
   resetModelSetting: async () => {}, saveModelSetting: async () => {},
 }));
-mock.module("@/jobs/client", () => ({ inngest: { send } }));
+mock.module("@/jobs/client", () => ({ queueClient: { send } }));
 const { listAiModelSettingsAction, refreshAiModelLatenciesAction } = await import("@/app/(admin)/admin/ops/models/actions");
 beforeEach(() => {
   authorized = true; list.mockClear(); send.mockClear();

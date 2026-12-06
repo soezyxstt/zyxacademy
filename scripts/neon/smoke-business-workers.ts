@@ -26,7 +26,7 @@ const worker = await health.json();
 assert.equal(worker.functions, expectedComputeFunctionCount);
 assert.equal(worker.version, config.ZYX_COMPUTE_REVISION);
 Object.assign(process.env, config);
-const [{ db, pool }, schema, { storage }, { joinKey, slugifySegment, buildCourseThumbnailKey, buildSourceFigureKey, extractStorageKey }, { inngest }] = await Promise.all([
+const [{ db, pool }, schema, { storage }, { joinKey, slugifySegment, buildCourseThumbnailKey, buildSourceFigureKey, extractStorageKey }, { queueClient }] = await Promise.all([
   import("../../lib/db"), import("../../db/schema"), import("../../lib/storage"), import("../../lib/storage/keys"), import("../../jobs/client"),
 ]);
 const id = `neon-worker-${randomUUID()}`;
@@ -41,7 +41,7 @@ let pending = false;
 let fixturesCreated = false;
 async function run(functionId: string, name: string, data: Record<string, unknown>) {
   pending = true;
-  const sent = await inngest.send({ id: `${id}-${functionId}`, name, data });
+  const sent = await queueClient.send({ id: `${id}-${functionId}`, name, data });
   assert.equal(sent.ids.length, 1);
   await writeFile(`${target.output}/business-pending.json`, JSON.stringify({ environment: target.name, fixtureId: id, functionId, eventId: sent.ids[0], key, thumbnailKey }));
   for (let attempt = 0; attempt < 80; attempt++) {

@@ -1,4 +1,4 @@
-import { inngest } from "./client";
+import { queueClient } from "./client";
 import type { QueueEvent } from "@/lib/queue/cloud-tasks";
 
 export interface JobSteps {
@@ -33,7 +33,7 @@ export function defineJob(definition: JobDefinition, run: (context: JobContext) 
   for (const trigger of definition.triggers) {
     if ("event" in trigger) queueJobs.set(trigger.event, job);
   }
-  return inngest.createFunction(definition, async ({ event, step }: {
+  return queueClient.createFunction(definition, async ({ event, step }: {
     event?: { data?: Record<string, unknown> };
     step: {
       run: <T>(id: string, execute: () => Promise<T>) => Promise<T>;
@@ -45,7 +45,7 @@ export function defineJob(definition: JobDefinition, run: (context: JobContext) 
       run: <T>(id: string, execute: () => Promise<T>) => step.run(id, execute),
       enqueueTask: async (id, next) => {
         if (step.enqueueTask) return step.enqueueTask(id, next);
-        return inngest.send({
+        return queueClient.send({
           name: next.name,
           data: next.data,
           id: next.id,

@@ -39,7 +39,7 @@ mock.module("@/lib/storage", () => ({ storage: {
     return bytes;
   },
 } }));
-mock.module("@/jobs/client", () => ({ inngest: { send: async () => { enqueued++; } } }));
+mock.module("@/jobs/client", () => ({ queueClient: { send: async () => { enqueued++; } } }));
 mock.module("@/lib/compute/product-v4-runtime-binding", () => ({ buildProductV4RuntimeBinding: async ({ row, runId, purpose = "logic" }: { row: { id: string }; runId: string; purpose?: ProductV4VerificationPurpose }) => ({
   importId: row.id, courseId: bundle.manifest.courseId, runId, revision: 1, purpose,
   dependencyChecksum: hash, contractChecksum: hash, playbookChecksum: hash, assetChecksum: hash, policyRevision: PRODUCT_V4_VERIFICATION_POLICY,
