@@ -40,7 +40,7 @@ test("content smoke isolates bulk output and leaves global assessment ingestion 
   const source = readFileSync(script, "utf8");
   const write = source.indexOf("await db.transaction(");
   for (const guard of ["assertWorkerEnvironment(target, config)", 'assert.equal(database.rows[0].name, "neondb")',
-    "assert.equal(environments.data[0].id, target.queueEnvironment)", "Inngest event key target mismatch",
+    "assert.equal(config.WORKER_ORIGIN, target.origin)",
     "assert.equal(worker.version, config.ZYX_COMPUTE_REVISION)"]) {
     expect(source.indexOf(guard)).toBeGreaterThan(-1);
     expect(source.indexOf(guard)).toBeLessThan(write);

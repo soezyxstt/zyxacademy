@@ -7,18 +7,17 @@ import { workerTarget, assertWorkerEnvironment } from "./worker-targets.mjs";
 import { canonicalOutboxPayload } from "../../lib/vectorize/outbox";
 import { CANONICAL_VECTOR_PROFILE } from "../../lib/vectorize/contracts";
 import { generateCanonicalHash } from "../../lib/assessment-utils";
-import { readRemainingRun } from "./smoke-remaining-workers";
 
 type CreatedConcept = { conceptId: string; localizationId: string };
 export function assessmentSmokeArguments(args: string[]) {
   const target = workerTarget(args[0]);
   assert.equal(target.name, "production", "ASSESSMENT_SMOKE_PRODUCTION_REQUIRED");
   const resume = args[1] === "--resume" ? args[2] : undefined;
-  const runId = args[3] === "--run-id" ? args[4] : undefined;
-  assert.ok(args.length === 1 || (args.length === 5 && resume && runId
+  const eventId = args[3] === "--event-id" ? args[4] : undefined;
+  assert.ok(args.length === 1 || (args.length === 5 && resume && eventId
     && /^neon-assessment-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(resume)
-    && /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(runId)), "ASSESSMENT_SMOKE_ARGUMENTS_INVALID");
-  return { target, resume, runId };
+    && /^[^\s]{1,512}$/.test(eventId)), "ASSESSMENT_SMOKE_ARGUMENTS_INVALID");
+  return { target, resume, eventId };
 }
 export function assessmentProvenance(value: unknown): CreatedConcept[] {
   assert.ok(Array.isArray(value), "ASSESSMENT_SMOKE_PROVENANCE_MISSING");
@@ -30,14 +29,6 @@ export function assessmentProvenance(value: unknown): CreatedConcept[] {
     concepts.add(item.conceptId); localizations.add(item.localizationId);
   }
   return value;
-}
-export function assessmentRunOutput(value: unknown): Record<string, unknown> | undefined {
-  if (typeof value === "string") {
-    if (!value.trim()) return undefined;
-    value = JSON.parse(value);
-  }
-  return value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length
-    ? value as Record<string, unknown> : undefined;
 }
 export async function waitForAssessmentVectors(
   read: () => Promise<Array<{ id: string; values: number[]; metadata: { contentHash?: unknown; courseId?: unknown; profileId?: unknown; namespace?: unknown } }>>,
@@ -60,15 +51,15 @@ export async function waitForAssessmentVectors(
 }
 
 async function main() {
-  const { target, resume, runId } = assessmentSmokeArguments(process.argv.slice(2));
+  const { target, resume, eventId: resumeEventId } = assessmentSmokeArguments(process.argv.slice(2));
   const config = JSON.parse(await readFile(`${target.output}/.env.${target.name}.json`, "utf8"));
   assertWorkerEnvironment(target, config);
-  assert.equal(config.INNGEST_SERVE_ORIGIN, target.origin);
+  assert.equal(config.WORKER_ORIGIN, target.origin);
   assert.equal(config.VECTORIZE_WORKER_URL, "https://zyx-vector-api-background.16922204.workers.dev");
   assert.ok(config.VECTORIZE_SHARED_SECRET, "ASSESSMENT_SMOKE_VECTOR_SECRET_MISSING");
   Object.assign(process.env, config);
-  const [{ db, pool }, s, { createCanonicalVectorClient }] = await Promise.all([
-    import("../../lib/db"), import("../../db/schema"), import("../../lib/vectorize-client"),
+  const [{ db, pool }, s, { createCanonicalVectorClient }, { queueClient }] = await Promise.all([
+    import("../../lib/db"), import("../../db/schema"), import("../../lib/vectorize-client"), import("../../jobs/client"),
   ]);
   const vectors = createCanonicalVectorClient();
   const id = resume ?? `neon-assessment-${randomUUID()}`;
@@ -78,57 +69,26 @@ async function main() {
   const sourceHash = createHash("sha256").update(sourceMarkdown).digest("hex");
   let fixturesCreated = false, accepted = false, cleanupComplete = false, stage = "preflight";
   let createdConcepts: CreatedConcept[] = [];
-  const evidence: Array<{ functionId: string; runId: string; status: string }> = [];
+  const evidence: Array<{ functionId: string; eventId: string; status: string }> = [];
   const checks: Record<string, unknown> = {};
-  const headers = { Authorization: `Bearer ${config.INNGEST_SIGNING_KEY}`, "X-Inngest-Env": config.INNGEST_ENV, "Content-Type": "application/json" };
   async function save() {
     await writeFile(`${target.output}/assessment-smoke.json`, JSON.stringify({ fixtureId: id, resumed: Boolean(resume), accepted, cleanupComplete, stage, checks, evidence, createdConcepts }, null, 2));
   }
-  async function api(path: string, init: RequestInit = {}, allowMissing = false) {
-    const response = await fetch(`https://api.inngest.com/v2${path}`, { ...init, headers, signal: AbortSignal.timeout(30_000) });
-    if (allowMissing && response.status === 404) return undefined;
-    assert.ok(response.ok, `ASSESSMENT_SMOKE_INNGEST_HTTP_${response.status}`);
-    return response.json();
-  }
-  async function run(functionId: string, data: Record<string, unknown>, existingRunId?: string) {
-    stage = `${existingRunId ? "resume" : "invoke"}:${functionId}`;
+  async function run(functionId: string, eventName: string, data: Record<string, unknown>, existingEventId?: string) {
+    stage = `${existingEventId ? "resume" : "invoke"}:${functionId}`;
     await save();
-    let executionId = existingRunId;
-    if (!executionId) {
-      const response = await api(`/apps/zyx-academy/functions/${encodeURIComponent(functionId)}/invoke`, {
-        method: "POST", body: JSON.stringify({ data, idempotencyKey: `${id}-${functionId}` }),
-      });
-      assert.equal(typeof response.data?.runId, "string", "ASSESSMENT_SMOKE_RUN_MISSING");
-      executionId = response.data.runId;
+    let eventId = existingEventId;
+    if (!eventId) {
+      const sent = await queueClient.send({ id: `${id}-${functionId}`, name: eventName, data });
+      assert.equal(sent.ids.length, 1, "ASSESSMENT_SMOKE_EVENT_MISSING");
+      eventId = sent.ids[0];
     }
-    const item = { functionId, runId: executionId!, status: "pending" };
+    const item = { functionId, eventId: eventId!, status: existingEventId ? "resumed" : "sent" };
     evidence.push(item); await save();
-    for (let attempt = 0; attempt < 200; attempt++) {
-      const execution = await readRemainingRun(path => api(path, {}, true), functionId, item.runId);
-      if (!execution) { await new Promise(resolve => setTimeout(resolve, 3000)); continue; }
-      assert.equal(execution.id, item.runId, "ASSESSMENT_SMOKE_RUN_ID_MISMATCH");
-      assert.equal(execution?.function?.id, functionId, "ASSESSMENT_SMOKE_FUNCTION_MISMATCH");
-      item.status = String(execution.status).toUpperCase();
-      if (["COMPLETED", "FAILED", "CANCELLED", "SKIPPED"].includes(item.status)) {
-        await save();
-        assert.equal(item.status, "COMPLETED", "ASSESSMENT_SMOKE_RUN_FAILED");
-        const output = assessmentRunOutput(execution.output);
-        if (!output) {
-          await new Promise(resolve => setTimeout(resolve, 3000)); continue;
-        }
-        return output;
-      }
-      await new Promise(resolve => setTimeout(resolve, 3000));
-    }
-    throw new Error("ASSESSMENT_SMOKE_RUN_PENDING");
+    return item;
   }
   try {
     assert.equal((await db.execute(sql`select current_database() as name`)).rows[0].name, "neondb");
-    const environments = await api("/envs?limit=250");
-    assert.equal(environments.data?.length, 1);
-    assert.equal(environments.data[0].id, target.queueEnvironment);
-    const eventKeys = await api("/keys/events?limit=100");
-    assert.ok(eventKeys.data?.some((key: { key: string }) => key.key === config.INNGEST_EVENT_KEY), "ASSESSMENT_SMOKE_EVENT_KEY_MISMATCH");
     const health = await fetch(`${target.origin}/health?assessment=${id}`, { cache: "no-store", signal: AbortSignal.timeout(30_000) });
     assert.equal(health.status, 200);
     const worker = await health.json();
@@ -162,7 +122,7 @@ async function main() {
       assert.equal(source.sourceMarkdown, sourceMarkdown); assert.equal(source.sourceHash, sourceHash); assert.equal(source.ingestionStatus, "completed");
       assert.equal(objects.length, 1, "ASSESSMENT_SMOKE_RESUME_OBJECT_MISMATCH");
       assert.equal(objects[0].questionMarkdown, question); assert.equal(objects[0].canonicalQuestionHash, generateCanonicalHash(question));
-      checks.resume = { ownedFixtureVerified: true, reusedRunId: runId, extractionSkipped: true };
+      checks.resume = { ownedFixtureVerified: true, reusedEventId: resumeEventId, extractionSkipped: true };
     } else {
     await db.transaction(async tx => {
       await tx.insert(s.user).values({ id, name: "Neon assessment fixture", email: `${id}@example.invalid`, role: "teacher" });
@@ -179,12 +139,49 @@ async function main() {
     });
     }
     fixturesCreated = true;
-    const result = await run("assessment-ingest-worker", { sourceId: id }, runId);
-    assert.equal(result?.sourceId, id);
-    assert.ok(typeof result.status === "string" && ["accepted", "needs_review"].includes(result.status), "ASSESSMENT_SMOKE_EXTRACTION_NOT_ACCEPTED");
-    createdConcepts = assessmentProvenance(result.createdConcepts);
-    const objectIds = result.objectIds;
+    await run("assessment-ingest-worker", "assessment.ingest", { sourceId: id }, resumeEventId);
+    let objectIds: string[] = [];
+    let ingestionStatus: string | undefined;
+    for (let attempt = 0; attempt < 200; attempt++) {
+      const [pendingSource] = await db.select().from(s.assessmentSources).where(eq(s.assessmentSources.id, id));
+      if (pendingSource?.ingestionStatus === "failed") throw new Error("ASSESSMENT_SMOKE_RUN_FAILED");
+      const pendingObjects = await db.select().from(s.assessmentObjects).where(eq(s.assessmentObjects.sourceId, id));
+      if (pendingSource?.ingestionStatus === "completed" && pendingObjects.length > 0) {
+        objectIds = pendingObjects.map(object => object.id);
+        ingestionStatus = pendingSource.ingestionError ? "needs_review" : "accepted";
+        break;
+      }
+      if (attempt === 199) throw new Error("ASSESSMENT_SMOKE_RUN_PENDING");
+      await new Promise(resolve => setTimeout(resolve, 3000));
+    }
+    assert.ok(["accepted", "needs_review"].includes(ingestionStatus ?? ""), "ASSESSMENT_SMOKE_EXTRACTION_NOT_ACCEPTED");
     assert.ok(Array.isArray(objectIds) && objectIds.length === 1 && typeof objectIds[0] === "string", "ASSESSMENT_SMOKE_OBJECT_IDS_INVALID");
+    if (resume) {
+      try {
+        const retained = JSON.parse(await readFile(`${target.output}/assessment-smoke.json`, "utf8"));
+        if (Array.isArray(retained.createdConcepts)) createdConcepts = assessmentProvenance(retained.createdConcepts);
+      } catch { createdConcepts = []; }
+      if (!createdConcepts.length) {
+        const conceptLinks = await db.select().from(s.assessmentObjectConcepts).where(inArray(s.assessmentObjectConcepts.assessmentObjectId, objectIds));
+        const derived: CreatedConcept[] = [];
+        for (const conceptId of new Set(conceptLinks.map(link => link.conceptId))) {
+          const localizations = await db.select().from(s.conceptLocalizations).where(eq(s.conceptLocalizations.conceptId, conceptId));
+          const localization = localizations.find(row => /^cl-[a-f0-9-]{36}$/.test(row.id));
+          if (localization) derived.push({ conceptId, localizationId: localization.id });
+        }
+        createdConcepts = assessmentProvenance(derived);
+      }
+    } else {
+      const conceptLinks = await db.select().from(s.assessmentObjectConcepts).where(inArray(s.assessmentObjectConcepts.assessmentObjectId, objectIds));
+      const derived: CreatedConcept[] = [];
+      for (const conceptId of new Set(conceptLinks.map(link => link.conceptId))) {
+        if (conceptId === id) continue;
+        const localizations = await db.select().from(s.conceptLocalizations).where(eq(s.conceptLocalizations.conceptId, conceptId));
+        const localization = localizations.find(row => /^cl-[a-f0-9-]{36}$/.test(row.id));
+        if (localization) derived.push({ conceptId, localizationId: localization.id });
+      }
+      createdConcepts = assessmentProvenance(derived);
+    }
     await save();
     const [source] = await db.select().from(s.assessmentSources).where(eq(s.assessmentSources.id, id));
     assert.equal(source?.courseId, id); assert.equal(source.uploadedByUserId, id); assert.equal(source.ingestionStatus, "completed");
@@ -201,7 +198,7 @@ async function main() {
     const profiles = await db.select().from(s.assessmentProfiles).where(eq(s.assessmentProfiles.courseId, id));
     const policies = await db.select().from(s.coursePolicies).where(eq(s.coursePolicies.courseId, id));
     assert.equal(profiles.length, 1); assert.equal(policies.length, 1);
-    if (!resume) await run("vector-sync-worker", { courseId: id });
+    if (!resume) await run("vector-sync-worker", "vector.sync.dispatch", { courseId: id });
     let outbox: typeof s.vectorSyncQueue.$inferSelect[] = [];
     for (let attempt = 0; attempt < 160; attempt++) {
       outbox = await db.select().from(s.vectorSyncQueue).where(eq(s.vectorSyncQueue.courseId, id));
@@ -269,7 +266,7 @@ async function main() {
       if (fixturesCreated && !cleanupComplete) {
         await save();
         await writeFile(`${target.output}/assessment-retained.json`, JSON.stringify({ fixtureId: id, accepted, stage, createdConcepts, evidence,
-          reason: "Retain the owned source and complete fixture graph. Failed-run provenance is in the durable extract-assessment-objects step." }, null, 2));
+          reason: "Retain the owned source and complete fixture graph. Failed-event provenance is in the durable assessment source row." }, null, 2));
         console.log(JSON.stringify({ fixtureId: id, accepted, cleanup: "retained", stage }));
       }
     } finally { await pool.end(); }

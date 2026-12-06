@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { remainingSmokeArguments, readRemainingRun, waitForOwnedSearchVector, assertDeterministicOutput } from "../../scripts/neon/smoke-remaining-workers";
+import { remainingSmokeArguments, pollQueueOutcome, waitForOwnedSearchVector, assertDeterministicOutput } from "../../scripts/neon/smoke-remaining-workers";
 
 test("remaining acceptance accepts only explicit production and optional deterministic recomputation", () => {
   for (const args of [[], ["prod"], ["staging"], ["production", "--all"], ["production", "--deterministic", "extra"]]) {
@@ -18,22 +18,14 @@ test("remaining acceptance accepts only explicit production and optional determi
   expect(() => remainingSmokeArguments(["production", "--resume", "foreign-fixture"])).toThrow();
 });
 
-test("run polling recovers missing single-run summaries from exact function run list", async () => {
-  const seen: string[] = [];
-  const owned = { id: "owned-run", status: "COMPLETED", function: { id: "function" }, output: { synced: 1 } };
-  const run = await readRemainingRun(async path => {
-    seen.push(path);
-    return seen.length === 1 ? undefined : { data: [{ ...owned, id: "foreign-run" }, owned] };
-  }, "function", "owned-run");
-  expect(run).toEqual(owned);
-  expect(seen).toEqual(["/runs/owned-run?include=output", "/apps/zyx-academy/functions/function/runs?include=output&limit=100"]);
-  expect(await readRemainingRun(async () => undefined, "function", "missing")).toBeUndefined();
-  expect(await readRemainingRun(async () => ({ data: { id: "owned-run", status: "COMPLETED", function: { id: "function" } } }), "function", "owned-run")).toBeUndefined();
-  let calls = 0;
-  expect(await readRemainingRun(async () => ++calls === 1
-    ? { data: { id: "owned-run", status: "COMPLETED", function: { id: "function" } } }
-    : { data: [owned] }, "function", "owned-run")).toEqual(owned);
-  await expect(readRemainingRun(async () => { throw new Error("HTTP_401"); }, "function", "owned-run")).rejects.toThrow("HTTP_401");
+test("queue outcome polling retries until verified and reports pending after the bound", async () => {
+  let calls = 0, pauses = 0;
+  const result = await pollQueueOutcome(async () => ++calls === 1 ? undefined : { synced: 1 }, 3, async () => { pauses++; });
+  expect(result).toEqual({ synced: 1 });
+  expect(calls).toBe(2);
+  expect(pauses).toBe(1);
+  await expect(pollQueueOutcome(async () => undefined, 2, async () => {})).rejects.toThrow("REMAINING_RUN_PENDING");
+  await expect(pollQueueOutcome(async () => { throw new Error("DB_DOWN"); }, 2, async () => {})).rejects.toThrow("REMAINING_RUN_PENDING");
 });
 
 test("search acceptance waits for exact owned vector and validates access metadata", async () => {
@@ -71,13 +63,15 @@ test("production identity and queue guards precede fixture writes, cleanup follo
   const source = readFileSync("scripts/neon/smoke-remaining-workers.ts", "utf8");
   const firstWrite = source.indexOf("await db.transaction(");
   for (const guard of ["assertWorkerEnvironment(target, config)", 'assert.equal(database.rows[0].name, "neondb")',
-    "assert.equal(environments.data[0].id, target.queueEnvironment)", "Inngest event key target mismatch",
+    "assert.equal(config.WORKER_ORIGIN, target.origin)",
     "assert.equal(worker.version, config.ZYX_COMPUTE_REVISION)", "REMAINING_SEARCH_GLOBAL_QUEUE_NOT_EMPTY",
     "REMAINING_MASTERY_GLOBAL_QUEUE_NOT_EMPTY", "REMAINING_SEARCH_TARGET_MISMATCH"]) {
     expect(source.indexOf(guard)).toBeGreaterThan(-1);
     expect(source.indexOf(guard)).toBeLessThan(firstWrite);
   }
-  expect(source).toContain('body: JSON.stringify({ data, idempotencyKey: `${id}-${functionId}` })');
+  expect(source).toContain("queueClient.send({ id: `${id}-${functionId}`, name: queueEvents[functionId] ?? functionId, data })");
+  expect(source).toContain('"search.documents.sync"');
+  expect(source).toContain('"mastery/recompute.requested"');
   expect(source.indexOf("await waitForOwnedSearchVector(readMatches, id, true)")).toBeLessThan(source.indexOf('searchPost("/v2/search/delete"'));
   expect(source.indexOf("await waitForOwnedSearchVector(readMatches, id, false)")).toBeLessThan(source.indexOf("accepted = true"));
   expect(source.indexOf("accepted = true")).toBeLessThan(source.indexOf("await tx.delete("));

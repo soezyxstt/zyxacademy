@@ -28,47 +28,26 @@ assert.ok(args.length === 0 || (args.length === 2 && args[0] === "--resume"
 const resume = args[1];
 const config = JSON.parse(await readFile(`${target.output}/.env.${target.name}.json`, "utf8"));
 assertWorkerEnvironment(target, config);
-assert.equal(config.INNGEST_SERVE_ORIGIN, target.origin);
+assert.equal(config.WORKER_ORIGIN, target.origin);
 Object.assign(process.env, config);
 const [{ db, pool }, s, { queueClient }, { vectorizeCanonicalDelete }, { CANONICAL_VECTOR_PROFILE }] = await Promise.all([
   import("../../lib/db"), import("../../db/schema"), import("../../jobs/client"),
   import("../../lib/vectorize-client"), import("../../lib/vectorize/contracts"),
 ]);
 const id = resume ?? `neon-content-${randomUUID()}`;
-const evidence: Array<{ functionId: string; eventId: string; runId: string; status: string }> = [];
+const evidence: Array<{ functionId: string; eventId: string; status: string }> = [];
 let fixturesCreated = false, accepted = false;
-const headers = { Authorization: `Bearer ${config.INNGEST_SIGNING_KEY}`, "X-Inngest-Env": config.INNGEST_ENV };
-async function api(path: string) {
-  const response = await fetch(`https://api.inngest.com/v2${path}`, { headers, signal: AbortSignal.timeout(20_000) });
-  assert.equal(response.status, 200, "Inngest read failed");
-  return response.json();
-}
 async function run(functionId: string, name: string, data: Record<string, unknown>) {
   const sent = await queueClient.send({ id: `${id}-${functionId}${resume ? `-resume-${randomUUID()}` : ""}`, name, data });
   assert.equal(sent.ids.length, 1);
+  evidence.push({ functionId, eventId: sent.ids[0], status: "sent" });
   await writeFile(`${target.output}/content-pending.json`, JSON.stringify({ fixtureId: id, functionId, eventId: sent.ids[0] }));
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const runs = await api(`/events/${encodeURIComponent(sent.ids[0])}/runs?include=output`);
-    const execution = runs.data?.find((item: { function?: { id: string } }) => item.function?.id === functionId);
-    if (execution && ["COMPLETED", "FAILED", "CANCELLED"].includes(execution.status.toUpperCase())) {
-      evidence.push({ functionId, eventId: sent.ids[0], runId: execution.id, status: execution.status });
-      await writeFile(`${target.output}/content-smoke.json`, JSON.stringify({ fixtureId: id, accepted: false, evidence }, null, 2));
-      assert.equal(execution.status.toUpperCase(), "COMPLETED", functionId);
-      console.log(JSON.stringify(evidence.at(-1)));
-      return;
-    }
-    await new Promise(resolve => setTimeout(resolve, 3000));
-  }
-  throw new Error(`WORKER_SMOKE_PENDING:${functionId}`);
+  await writeFile(`${target.output}/content-smoke.json`, JSON.stringify({ fixtureId: id, accepted: false, evidence }, null, 2));
+  console.log(JSON.stringify(evidence.at(-1)));
 }
 try {
   const database = await db.execute(sql`select current_database() as name`);
   assert.equal(database.rows[0].name, "neondb");
-  const environments = await api("/envs?limit=250");
-  assert.equal(environments.data?.length, 1);
-  assert.equal(environments.data[0].id, target.queueEnvironment);
-  const eventKeys = await api("/keys/events?limit=100");
-  assert.ok(eventKeys.data?.some((key: { key: string }) => key.key === config.INNGEST_EVENT_KEY), "Inngest event key target mismatch");
   const health = await fetch(`${target.origin}/health`, { signal: AbortSignal.timeout(30_000) });
   assert.equal(health.status, 200);
   const worker = await health.json();
@@ -108,31 +87,43 @@ try {
   }
   fixturesCreated = true;
   if (!resume) await run("bulk-chapter-generator", "ai.bulk.chapter.generate", { chapterId: id });
-  const [chapter] = await db.select().from(s.chapters).where(eq(s.chapters.id, id));
-  assert.equal(chapter.assetGenStatus, "completed");
-  assert.ok(chapter.assetGenFlashcardsCurrent > 0);
-  assert.equal(chapter.assetGenQuestionsCurrent, 1);
-  const sets = await db.select().from(s.flashcardSets).where(eq(s.flashcardSets.courseId, id));
-  assert.equal(sets.length, 1);
-  const cards = await db.select().from(s.flashcards).where(eq(s.flashcards.setId, sets[0].id));
-  assert.ok(cards.length > 0);
-  assert.equal(cards.length, chapter.assetGenFlashcardsCurrent);
-  for (const card of cards) {
-    assert.equal(card.koId, id);
-    assert.ok(card.front.trim() && card.back.trim());
+  let cards: Array<typeof s.flashcards.$inferSelect> = [];
+  let questions: Array<typeof s.aiQuestionBank.$inferSelect> = [];
+  let materials: Array<typeof s.websiteMaterials.$inferSelect> = [];
+  let bulkComplete = false;
+  for (let attempt = 0; attempt < 200 && !bulkComplete; attempt++) {
+    try {
+      const [chapter] = await db.select().from(s.chapters).where(eq(s.chapters.id, id));
+      assert.equal(chapter.assetGenStatus, "completed");
+      assert.ok(chapter.assetGenFlashcardsCurrent > 0);
+      assert.equal(chapter.assetGenQuestionsCurrent, 1);
+      const sets = await db.select().from(s.flashcardSets).where(eq(s.flashcardSets.courseId, id));
+      assert.equal(sets.length, 1);
+      cards = await db.select().from(s.flashcards).where(eq(s.flashcards.setId, sets[0].id));
+      assert.ok(cards.length > 0);
+      assert.equal(cards.length, chapter.assetGenFlashcardsCurrent);
+      for (const card of cards) {
+        assert.equal(card.koId, id);
+        assert.ok(card.front.trim() && card.back.trim());
+      }
+      questions = await db.select().from(s.aiQuestionBank).where(and(eq(s.aiQuestionBank.courseId, id), eq(s.aiQuestionBank.knowledgeObjectId, id)));
+      assert.ok(questions.length > 0);
+      materials = await db.select().from(s.websiteMaterials).where(eq(s.websiteMaterials.courseId, id));
+      assert.equal(materials.length, 1);
+      assert.equal(materials[0].status, "draft");
+      assert.ok(materials[0].canonicalMarkdown.trim().length > 100);
+      const compiled = materials[0].structuredContent as { compilerResult?: { ast?: { blocks?: unknown[] }; diagnostics?: Array<{ severity: string }> } };
+      assert.ok((compiled.compilerResult?.ast?.blocks?.length ?? 0) > 0);
+      assert.equal(compiled.compilerResult?.diagnostics?.filter(entry => entry.severity === "error").length ?? 0, 0);
+      const versions = await db.select().from(s.websiteMaterialVersions).where(eq(s.websiteMaterialVersions.materialId, materials[0].id));
+      assert.equal(versions.length, 1);
+      bulkComplete = true;
+    } catch (error) {
+      if (attempt === 199) throw error;
+      await new Promise(resolve => setTimeout(resolve, 3000));
+    }
   }
-  const questions = await db.select().from(s.aiQuestionBank).where(and(eq(s.aiQuestionBank.courseId, id), eq(s.aiQuestionBank.knowledgeObjectId, id)));
-  assert.ok(questions.length > 0);
-  const materials = await db.select().from(s.websiteMaterials).where(eq(s.websiteMaterials.courseId, id));
-  assert.equal(materials.length, 1);
-  assert.equal(materials[0].status, "draft");
-  assert.ok(materials[0].canonicalMarkdown.trim().length > 100);
-  const compiled = materials[0].structuredContent as { compilerResult?: { ast?: { blocks?: unknown[] }; diagnostics?: Array<{ severity: string }> } };
-  assert.ok((compiled.compilerResult?.ast?.blocks?.length ?? 0) > 0);
-  assert.equal(compiled.compilerResult?.diagnostics?.filter(entry => entry.severity === "error").length ?? 0, 0);
-  const versions = await db.select().from(s.websiteMaterialVersions).where(eq(s.websiteMaterialVersions.materialId, materials[0].id));
-  assert.equal(versions.length, 1);
-  // Inngest concurrency applies to steps, so a completed finalizer can overlap an automatic run.
+  // A completed finalizer can overlap an automatic run, so await the owned outbox rows.
   await run("vector-sync-worker", "vector.sync.dispatch", { courseId: id });
   const outbox = await waitForContentOutbox(() => db.select().from(s.vectorSyncQueue).where(eq(s.vectorSyncQueue.courseId, id)));
   const vectorIds = outbox.map(row => {
