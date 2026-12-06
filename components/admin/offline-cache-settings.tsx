@@ -1,14 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Check, HardDriveDownload, Loader2, RefreshCw } from "lucide-react";
+import { Check, HardDriveDownload, RefreshCw } from "lucide-react";
 import { z } from "zod";
 import { AdminErrorState } from "@/components/admin/state-panels";
+import { AdminLoadingStatus } from "@/components/admin/loading-status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { Skeleton } from "@/components/ui/skeleton";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { useTranslations } from "@/lib/i18n/client";
 import { ApiError, requestJson } from "@/lib/query/http";
@@ -128,7 +130,57 @@ export function OfflineCacheSettings({ initialData }: { initialData?: OfflinePol
     finally { setRefreshing(false); }
   }
 
-  if (loading && !draft) return <div role="status" className="flex items-center gap-2 py-10 text-body-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />{t("loading")}</div>;
+  if (loading && !draft) return (
+    <AdminLoadingStatus className="space-y-8">
+      <div className="space-y-8" aria-hidden="true">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
+          <Skeleton className="h-4 w-48 max-w-full" />
+          <Skeleton className="h-9 w-24 shrink-0" />
+        </div>
+        <section className="space-y-4">
+          <div className="space-y-1">
+            <Skeleton className="h-6 w-48 max-w-full" />
+            <Skeleton className="h-4 w-72 max-w-full" />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {[0, 1, 2].map((field) => (
+              <div key={field} className="min-w-0 space-y-2">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-9 w-full" />
+              </div>
+            ))}
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {[0, 1, 2].map((field) => (
+              <div key={field} className="min-w-0 space-y-2">
+                <Skeleton className="h-4 w-28" />
+                <Skeleton className="h-9 w-full" />
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="space-y-4 border-t pt-6">
+          <Skeleton className="h-6 w-40 max-w-full" />
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[0, 1, 2, 3].map((field) => (
+              <div key={field} className="min-w-0 space-y-2">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-9 w-full" />
+              </div>
+            ))}
+          </div>
+          <div className="divide-y">
+            {[0, 1].map((row) => (
+              <div key={row} className="flex items-center justify-between gap-4 py-3">
+                <Skeleton className="h-4 w-40 max-w-full" />
+                <Skeleton className="h-6 w-11 shrink-0 rounded-full" />
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+    </AdminLoadingStatus>
+  );
   if (!draft || !saved) return <AdminErrorState message={t("loadFailed")} onRetry={() => void load()} />;
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(settingsFrom(saved));

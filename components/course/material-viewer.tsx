@@ -84,6 +84,7 @@ import { useQueryAccountCurrent } from "@/hooks/use-query-account";
 import { OfflineReadingActions, useOfflineReadingActions } from "@/components/offline/offline-reading-actions";
 import { useOfflineReadingVisit } from "@/components/offline/use-offline-reading-visit";
 import { ShareLinkButton } from "@/components/share-link-button";
+import { MaterialReaderContentSkeleton } from "@/components/course/course-skeletons";
 import { hapticSelection } from "@/lib/native/haptics";
 import { openAuthorizedFile, saveAuthorizedFile } from "@/lib/native/files";
 import {
@@ -340,7 +341,7 @@ function extractSectionSnippet(content: string, query: string): string {
 
 export function MaterialViewer(props: MaterialViewerProps) {
   const currentAccount = useQueryAccountCurrent(props.studentId ?? "");
-  if (props.studentId && !currentAccount) return null;
+  if (props.studentId && !currentAccount) return <MaterialReaderContentSkeleton />;
   return <MaterialViewerContent key={JSON.stringify([props.studentId ?? "preview", props.material.courseId, props.material.id])} {...props} />;
 }
 

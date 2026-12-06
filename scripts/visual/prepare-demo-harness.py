@@ -3,6 +3,7 @@
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 root = Path(__file__).resolve().parents[2]
 target = root / 'artifacts/visual-quality/demo-harness'
@@ -12,7 +13,7 @@ if target.exists():
 tracked = set(subprocess.check_output(['git', 'ls-files', '-z', '--cached'], cwd=root).decode().split('\0'))
 untracked = set(subprocess.check_output(['git', 'ls-files', '-z', '--others', '--exclude-standard'], cwd=root).decode().split('\0'))
 paths = tracked | untracked
-allowed_roots = {'app', 'components', 'lib', 'db', 'public', 'messages', 'i18n', 'hooks', 'types', 'prompts', 'jobs', 'workers', 'scripts', 'tests'}
+allowed_roots = {'app', 'components', 'lib', 'db', 'public', 'messages', 'i18n', 'hooks', 'types', 'prompts', 'jobs', 'workers', 'scripts', 'tests', 'packages', 'features'}
 root_files = {'package.json', 'bun.lock', 'bun.lockb', 'tsconfig.json', 'next.config.ts', 'postcss.config.mjs', 'components.json', 'proxy.ts', 'instrumentation.ts', 'playwright.config.ts', 'sentry.client.config.ts', 'sentry.server.config.ts', 'sentry.edge.config.ts'}
 for name in set(paths):
     if not name:
@@ -30,7 +31,9 @@ for name in set(paths):
         continue
     source = root / rel
     if any((root.joinpath(*rel.parts[:index])).is_symlink() for index in range(1, len(rel.parts) + 1)):
-        raise SystemExit(f'Refusing symlink in source path: {rel}')
+        # Never follow symlinks into the credential-free copy; skip the entry instead.
+        print(f"Skipping symlink in source path: {rel}", file=sys.stderr)
+        continue
     if not source.is_file():
         continue
     dest = target / rel
@@ -47,6 +50,6 @@ for fixture, destination in [
 # Keep Tailwind's source scan inside the credential-free copy.
 (target / 'postcss.config.mjs').write_text('export default { plugins: { "@tailwindcss/postcss": { base: import.meta.dirname } } };\n')
 css = target / 'app/globals.css'
-css.write_text(css.read_text(encoding='utf-8').replace('@import "tailwindcss";', '@import "tailwindcss" source(none);\n@source "../app";\n@source "../components";\n@source "../lib";\n@source "../hooks";'), encoding='utf-8')
+css.write_text(css.read_text(encoding='utf-8').replace('@import "tailwindcss";', '@import "tailwindcss" source(none);\n@source "../app";\n@source "../components";\n@source "../lib";\n@source "../hooks";\n@source "../packages";\n@source "../features";'), encoding='utf-8')
 (target / 'node_modules').symlink_to(root / 'node_modules', target_is_directory=True)
 print(f'Prepared isolated harness at {target}')
