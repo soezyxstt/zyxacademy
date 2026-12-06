@@ -4,7 +4,6 @@ import { Users } from "lucide-react";
 import { ApplicationPage } from "@/components/application-page";
 import { PageHeader } from "@/components/page-header";
 import { StudentGroupsCompactClient, type StudentGroup } from "@/components/dashboard/student-groups-compact-client";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useStudentExperience } from "@/components/student-experience-provider";
 import { useTranslations } from "@/lib/i18n/client";
 import { demoGroupId } from "@/lib/demo/community-seed";
@@ -16,7 +15,7 @@ import { useDemoGamification } from "./demo-gamification-provider";
 import { useDemoCommunity } from "./use-demo-community";
 
 export function DemoGroups() {
-  const { state, ready, error, save, scope } = useDemoCommunity();
+  const { state, error, save, scope } = useDemoCommunity();
   const experience = useStudentExperience();
   const { state: gamification } = useDemoGamification();
   const ownName = experience.account?.name ?? "Pelajar Demo";
@@ -38,10 +37,10 @@ export function DemoGroups() {
   };
   return <ApplicationPage>
     <PageHeader icon={Users} title={t("navigation.groups")} />
-    {ready ? <StudentGroupsCompactClient initialGroups={[group]} onLocalRename={name => {
+    <StudentGroupsCompactClient initialGroups={[group]} onLocalRename={name => {
       if (validateGroupName(name)) throw new Error("INVALID_GROUP_NAME");
       save(current => ({ ...current, group: { ...current.group, name: normalizeGroupName(name) } }));
-    }} /> : <Skeleton className="h-72 w-full" aria-busy="true" />}
+    }} />
     {error ? <p role="alert" className="text-body-xs text-destructive">{error}</p> : null}
   </ApplicationPage>;
 }

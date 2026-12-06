@@ -683,6 +683,8 @@ export function DiscussionThreadOrComposePane({
       <DiscussionThreadSkeleton
         label={t("loadingThread")}
         backButton={threadBack ?? undefined}
+        hideHeader={hideThreadHeader}
+        messagesPaddingClassName={messagesPaddingClassName}
       />
     );
   }

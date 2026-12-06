@@ -16,7 +16,6 @@ import { beginChannelMetadataRequest, beginPageRequest, canSuggestForwardChannel
 import { discussionChannelLabel } from "./discussion-message";
 import { listDiscussionAiStatuses } from "./discussion-ai-status";
 import { getDiscussionReadThrough } from "./discussion-read-state";
-import { DiscussionWorkspaceSkeleton } from "./discussion-skeleton";
 import { DiscussionWorkspace, type DiscussionDraftState } from "./discussion-workspace";
 import { DiscussionSessionGuard } from "./discussion-session-guard";
 import type { DiscussionChannel as UiChannel, DiscussionPerson, DiscussionWorkspaceProps } from "./view-model";
@@ -43,9 +42,78 @@ export function nextDiscussionReadBatch(observed: Map<number, ReadObservation>, 
 export function DiscussionClient(props: DiscussionClientProps) {
   const t = useTranslations("discussions");
   const { data: session, isPending } = useSession();
-  return <DiscussionSessionGuard viewerId={props.viewer.id} sessionId={session?.user?.id} pending={isPending} loadingFallback={<DiscussionWorkspaceSkeleton label={t("viewerLoading")} />}>
+  return <DiscussionSessionGuard viewerId={props.viewer.id} sessionId={session?.user?.id} pending={isPending} loadingFallback={<DiscussionWorkspaceShell viewer={props.viewer} label={t("viewerLoading")} channelLocked={Boolean(props.courseId)} />}>
     {draftState => <DiscussionClientReady {...props} listScope={session?.session?.id === props.listScope?.sessionId ? props.listScope : undefined} draftState={draftState} />}
   </DiscussionSessionGuard>;
+}
+
+const inertAsync = async () => undefined;
+const inertSearch = async () => ({ items: [], nextCursor: null });
+const inertMentions = async () => [];
+
+/**
+ * Static-first shell for the session check and the page Suspense boundary:
+ * the real workspace chrome (tabs, list toolbar, panes) renders immediately
+ * with the already-known viewer, while the thread list, thread body, and
+ * reports stay in their loading states inside the same containers.
+ */
+export function DiscussionWorkspaceShell({ viewer, label, channelLocked = false }: { viewer: DiscussionPerson; label?: string; channelLocked?: boolean }) {
+  const [search, setSearch] = useState("");
+  const [selection, setSelection] = useState<{ channelId: string | null; threadId: string | null; messageId: string | null; tab: string | null }>({
+    channelId: null,
+    threadId: null,
+    messageId: null,
+    tab: null,
+  });
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setSelection({
+      channelId: params.get("channel"),
+      threadId: params.get("thread"),
+      messageId: params.get("message"),
+      tab: params.get("discussionTab"),
+    });
+  }, []);
+  const isAdmin = viewer.role === "admin";
+  return <div aria-busy="true">
+    {label && <span role="status" className="sr-only">{label}</span>}
+    <DiscussionWorkspace
+      viewer={viewer}
+      channels={[]}
+      questions={[]}
+      resolvedQuestions={[]}
+      resolvedState="loading"
+      selectedQuestion={null}
+      messages={[]}
+      selectedChannelId={selection.channelId}
+      channelFilterLocked={channelLocked}
+      selectedQuestionId={selection.threadId}
+      selectedMessageId={selection.messageId ?? undefined}
+      search={search}
+      onSearchChange={setSearch}
+      listState="loading"
+      threadState={selection.threadId ? "loading" : "ready"}
+      reports={isAdmin ? [] : undefined}
+      reportState={isAdmin ? "loading" : undefined}
+      activeTab={isAdmin && selection.tab === "reports" ? "reports" : "questions"}
+      onSelectChannel={(channel) => setSelection((old) => ({ ...old, channelId: channel?.id ?? null, threadId: null, messageId: null }))}
+      onSelectQuestion={(id, messageId) => setSelection((old) => ({ ...old, threadId: id, messageId: messageId ?? null }))}
+      onTabChange={() => {}}
+      onRetryQuestions={() => {}}
+      onRetryMessages={() => {}}
+      onSearchChannels={inertSearch}
+      onSearchMentions={inertMentions}
+      onSearchForwardTargets={inertSearch}
+      onCreateQuestion={async () => "unavailable"}
+      onSendReply={async () => "unavailable"}
+      onEditMessage={inertAsync}
+      onDeleteMessage={inertAsync}
+      onToggleReaction={inertAsync}
+      onForwardMessage={inertAsync}
+      onReportMessage={inertAsync}
+      onSetChannelMuted={inertAsync}
+    />
+  </div>;
 }
 
 function DiscussionClientReady({ viewer, courseId, listScope, draftState }: DiscussionClientProps & { draftState: DiscussionDraftState }) {

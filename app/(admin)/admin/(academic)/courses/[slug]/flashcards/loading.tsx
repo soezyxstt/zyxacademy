@@ -7,9 +7,9 @@ export default function CourseFlashcardsLoading() {
     <AdminLoadingStatus className="min-w-0 space-y-(--compact-gap)">
       <CourseLoadingHeader />
       <div className="flex flex-wrap items-center gap-2">
-        <Skeleton className="size-9" />
-        <Skeleton className="h-9 w-24" />
-        <Skeleton className="ml-auto size-9" />
+        <Skeleton className="h-9 min-w-[140px] flex-1" />
+        <Skeleton className="h-9 w-32 shrink-0" />
+        <Skeleton className="ml-auto size-9 shrink-0" />
       </div>
       <div className="divide-y divide-border/60 border-y border-border/60">
         {[0, 1, 2].map((index) => (

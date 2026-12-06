@@ -46,7 +46,7 @@ export function PageHeader({
             backLabel={delegatedBackLabel}
           />
         ) : null}
-        <h1 data-sr-only-header="" className="sr-only">
+        <h1 data-sr-only-header="" className="sr-only left-0 top-0">
           {title}
         </h1>
       </>
@@ -66,7 +66,7 @@ export function PageHeader({
           backLabel={delegatedBackLabel}
         />
       ) : null}
-      <h1 data-sr-only-header="" className="sr-only">
+      <h1 data-sr-only-header="" className="sr-only left-0 top-0">
         {title}
       </h1>
 
