@@ -89,7 +89,16 @@ assert values["AUTHORING_VERIFICATION_FLY_BROWSER_VERSION"] == "151.0.7922.34"
 assert values["FLY_BROWSER_URL"] == values["DIKTAT_RENDERER_URL"] == "https://zyx-browser.fly.dev"
 assert values["CODING_BROWSER_PROVIDER"] == "fly"
 assert not {"STEEL_API_KEY", "DIKTAT_RENDERER_SECRET", "TURSO_AUTH_TOKEN", "TURSO_CONNECTION_URL", "UPLOADTHING_TOKEN"} & values.keys()
-assert public["NEXT_PUBLIC_APP_URL"] == "https://www.zyxacademy.com"
+assert public["NEXT_PUBLIC_APP_URL"] == "https://app.zyxacademy.com"
+split_values, split_public = settings(source, {
+    "NEXT_PUBLIC_MARKETING_URL": "https://www.zyxacademy.com",
+    "NEXT_PUBLIC_LMS_URL": "https://app.zyxacademy.com",
+    "NEXT_PUBLIC_RELEASE_CHANNEL": "stable",
+})
+assert split_public["NEXT_PUBLIC_MARKETING_URL"] == "https://www.zyxacademy.com"
+assert split_public["NEXT_PUBLIC_LMS_URL"] == "https://app.zyxacademy.com"
+assert split_public["NEXT_PUBLIC_RELEASE_CHANNEL"] == "stable"
+assert split_values["ZYX_MCP_ENVIRONMENT"] == "production"
 assert SECRET_PREFIX == "zyx-production-web-"
 from deploy_cloud_run_staging import verify_database
 from unittest.mock import patch

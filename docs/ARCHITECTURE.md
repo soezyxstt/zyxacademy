@@ -8,10 +8,14 @@ Zyx Academy is a full-stack, multi-platform learning management system built wit
 Clients: Web Browser | Capacitor 7 (Android/iOS) | Tauri v2 (Windows/macOS/Linux)
   |
   v
-Web Tier: Next.js 16.3 App Router
-  |-- Production: Vercel (sin1)
-  |-- Staging: Vercel custom staging OR Cloud Run Bangkok (asia-southeast3) behind Cloudflare Edge Worker
-  |-- Route groups: (marketing), (student), (tutor), (admin), /api/*, /api/mcp/authoring, /offline
+Web Tier: Two-Deployment Split (Marketing + LMS)
+  |-- Marketing (apps/marketing):
+  |     |-- Staging (live): https://staging.zyxacademy.com
+  |     |-- Production (rollout pending): https://www.zyxacademy.com
+  |-- LMS (Next.js 16.3 App Router):
+  |     |-- Staging (live): https://app-staging.zyxacademy.com (Cloud Run Bangkok asia-southeast3 behind Cloudflare Edge Worker)
+  |     |-- Production (rollout pending): https://app.zyxacademy.com (Cloud Run Bangkok asia-southeast3 behind Cloudflare Edge Worker; www.zyxacademy.com remains current origin until cutover)
+  |-- Route groups: (student), (tutor), (admin), /api/*, /api/mcp/authoring, /offline (plus legacy (marketing) routes during cutover)
   |
   +--> Data Layer (Drizzle ORM -> PostgreSQL only, no SQLite/Turso fallback)
   |      |-- Neon PostgreSQL (separate staging & production branches)
@@ -91,7 +95,7 @@ Source PDFs / Documents
 - **Product V4 (default for Article & Diktat)**: Supports ordered scientific blocks, KaTeX math, typed `zyx-visual` Markdown embeds, sandboxed `interactive_document` widgets (with theme/resize/offscreen-pause messaging), source figure assets, and static 1 to 4 page Diktat PDFs. The additive `learning_ui` visual uses `ui: { version: 1, blocks: [...] }`, a learning objective and a required text/table fallback, referenced through existing Article/Diktat `visual_ref` parts. Product and assessment versions remain unchanged; flashcards and V5 retain their schemas.
 - **Canonical learning UI print**: `learning-ui-static.ts` expands steps and disclosures, renders supported models at their default state, includes the complete model data and authored fallback, and binds the result to `zyx-learning-ui-static-v1` snapshots. Diktat `staticMarkdown`, lineage, hashes, canonical renderer identity and the A4 budget still apply. Oversized or invalid content fails the PDF request.
 - **V4 Verification and Review**: The default `logic` purpose checks structure, references, notation and supported models without a browser or PDF. Semantic review binds its exact receipt. An explicit `pdf` purpose prepares final Diktat artifacts through the configured renderer and reuses valid unchanged targets. Publication requires current logic and review plus exact canonical PDFs for included Diktats, with no screenshot, page-capture or visual-review gate. Legacy V2/V3 keep their separate policy.
-- **MCP Surface (`/api/mcp/authoring`)**: Streamable HTTP MCP server exposing authoring, assessment, and admin operations with OAuth PKCE consent, 4 default OAuth scopes plus explicit publication/admin grants, capability discovery, and operation receipts.
+- **MCP Surface (`/api/mcp/authoring`)**: Streamable HTTP MCP server hosted on the LMS origin (`https://app-staging.zyxacademy.com/api/mcp/authoring` live on staging; `https://app.zyxacademy.com/api/mcp/authoring` target for pending production split), exposing authoring, assessment, and admin operations with OAuth PKCE consent, 4 default OAuth scopes plus explicit publication/admin grants, capability discovery, and operation receipts.
 - **Authoring distribution**: The live schema and playbooks describe the same `learning_ui` contract as canonical skill source 0.5.9. `authoring-skills.lock.json` binds server resources to an immutable mirror commit. Source changes, mirror publication, deployed server resources and installed host packages have separate release evidence.
 
 ## 5. Zyra AI Architecture and Multi-Provider Routing

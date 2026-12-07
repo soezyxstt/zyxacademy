@@ -7,7 +7,7 @@
   "preview_urls": false,
   "vars": {
     "ZYX_ENVIRONMENT": "production",
-    "PUBLIC_ORIGIN": "https://www.zyxacademy.com"
+    "PUBLIC_ORIGIN": "https://app.zyxacademy.com"
   },
   "observability": {
     "enabled": true,

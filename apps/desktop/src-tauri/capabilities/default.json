@@ -5,7 +5,6 @@
   "windows": ["main"],
   "remote": {
     "urls": [
-      "https://www.zyxacademy.com/*",
       "https://app.zyxacademy.com/*",
       "https://app-staging.zyxacademy.com/*"
     ]

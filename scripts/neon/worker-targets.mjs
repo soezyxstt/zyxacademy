@@ -7,7 +7,7 @@ const profiles = {
     databaseHost: "ep-sparkling-lab-azrp3ymj-pooler.c-3.ap-southeast-1.aws.neon.tech", bucket: "zyx-staging", appOrigin: "https://app-staging.zyxacademy.com",
     queueEnvironment: "staging-40f1da25", rendererOrigin: STAGING_FLY_ORIGIN, output: "artifacts/neon-worker" },
   production: { branch: "br-wandering-butterfly-azi11h8r", branchName: "production", protected: true,
-    databaseHost: "ep-quiet-math-azyey0mb-pooler.c-3.ap-southeast-1.aws.neon.tech", bucket: "zyx-production", appOrigin: "https://www.zyxacademy.com",
+    databaseHost: "ep-quiet-math-azyey0mb-pooler.c-3.ap-southeast-1.aws.neon.tech", bucket: "zyx-production", appOrigin: "https://app.zyxacademy.com",
     queueEnvironment: "production-1bedaa8a", rendererOrigin: PRODUCTION_FLY_ORIGIN, output: "artifacts/neon-worker/production" },
 };
 
@@ -25,11 +25,10 @@ export function assertWorkerEnvironment(target, env) {
   const storage = new URL(env.AWS_ENDPOINT_URL_S3);
   if (storage.origin !== `https://${target.branch}.storage.c-3.ap-southeast-1.aws.neon.tech` || storage.username || storage.password || storage.search || storage.hash || storage.pathname !== "/" || env.NEON_STORAGE_BUCKET !== target.bucket || env.AWS_REGION !== "ap-southeast-1" || env.STORAGE_PROVIDER_MODE !== "neon") throw new Error("COMPUTE_STORAGE_TARGET_MISMATCH");
   const renderer = new URL(env.DIKTAT_RENDERER_URL);
-  // Production stays on www until the LMS cutover; app. is accepted so the
-  // cutover only flips appOrigin. The legacy staging marketing host stays
-  // accepted during the transition off it.
+  // Both environments run their LMS on app*/app-staging*; legacy marketing
+  // hosts stay accepted during the transition off them.
   const acceptedOrigins = target.name === "production"
-    ? ["https://www.zyxacademy.com", "https://app.zyxacademy.com"]
+    ? ["https://app.zyxacademy.com", "https://www.zyxacademy.com"]
     : ["https://app-staging.zyxacademy.com", "https://staging.zyxacademy.com"];
   if (!acceptedOrigins.includes(env.NEXT_PUBLIC_APP_URL) || renderer.origin !== target.rendererOrigin || renderer.username || renderer.password || renderer.search || renderer.hash || renderer.pathname !== "/") throw new Error("COMPUTE_SERVICE_TARGET_MISMATCH");
 }

@@ -114,10 +114,9 @@ def public_config(raw):
                 for key, value in config.items()), "Invalid key or value in Cloud Run public configuration.")
     canonical = config.get("NEXT_PUBLIC_APP_URL", "")
     if ENVIRONMENT == "production":
-        # www stays the production default until the LMS cutover; app. is
-        # accepted so the cutover can flip the pinned origin without a
-        # validator change.
-        require(canonical in ("https://www.zyxacademy.com", "https://app.zyxacademy.com")
+        # Production LMS runs on app.zyxacademy.com; www.zyxacademy.com remains
+        # accepted for pre-cutover rollback revisions.
+        require(canonical in ("https://app.zyxacademy.com", "https://www.zyxacademy.com")
                 and "NEXT_PUBLIC_STAGING_MEDIA_ORIGIN" not in config,
                 "Cloud Run production requires its exact public origin and production media.")
         return config
@@ -214,10 +213,14 @@ def validate_template(spec, config, *, allow_browser_transition=False, existing_
         require("CF_ACCOUNT_ID" in plain and bool({"CF_API_TOKEN", "CF_BROWSER_API_TOKEN"} & refs.keys()),
                 "Cloud Run staging legacy Cloudflare Browser Run settings are incomplete.")
     expected_auth_url = config["NEXT_PUBLIC_APP_URL"]
-    if existing_revision and ENVIRONMENT == "staging":
+    if existing_revision:
         previous_origin = plain.get("NEXT_PUBLIC_APP_URL", "")
-        require(STAGING_ORIGIN_RE.fullmatch(previous_origin),
-                "Cloud Run staging runtime does not match an accepted staging public origin.")
+        if ENVIRONMENT == "staging":
+            require(STAGING_ORIGIN_RE.fullmatch(previous_origin),
+                    "Cloud Run staging runtime does not match an accepted staging public origin.")
+        else:
+            require(previous_origin in ("https://app.zyxacademy.com", "https://www.zyxacademy.com"),
+                    "Cloud Run production runtime does not match an accepted production public origin.")
         expected_auth_url = previous_origin
     expected = {
         "ZYX_ENVIRONMENT": ENVIRONMENT, "ZYX_MCP_ENVIRONMENT": ENVIRONMENT,
@@ -244,7 +247,7 @@ def validate_template(spec, config, *, allow_browser_transition=False, existing_
                 "Cloud Run previous browser identity is invalid.")
         actual_build = {key: value for key, value in actual_build.items() if key not in BROWSER_IDENTITY_KEYS}
         config = {key: value for key, value in config.items() if key not in BROWSER_IDENTITY_KEYS}
-    if existing_revision and ENVIRONMENT == "staging":
+    if existing_revision:
         actual_build = {key: value for key, value in actual_build.items() if key not in SPLIT_TRANSITION_KEYS}
         config = {key: value for key, value in config.items() if key not in SPLIT_TRANSITION_KEYS}
     require(actual_build == config,

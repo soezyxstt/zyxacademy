@@ -21,9 +21,9 @@ TARGETS = {
         "host": "ep-quiet-math-azyey0mb-pooler.c-3.ap-southeast-1.aws.neon.tech",
         "branch": "br-wandering-butterfly-azi11h8r",
         "bucket": "zyx-production",
-        # Production stays on www until the LMS cutover; app. is accepted as
-        # an input alias so the cutover only flips this pin.
-        "origin": "https://www.zyxacademy.com",
+        # Production LMS runs on app.zyxacademy.com; www.zyxacademy.com remains
+        # accepted as a transition input alias.
+        "origin": "https://app.zyxacademy.com",
         "queueEnvironment": "production-1bedaa8a",
         "renderer": PRODUCTION_FLY_ORIGIN,
     },
@@ -40,7 +40,7 @@ TARGETS = {
 # always the canonical TARGETS origin above. The legacy staging marketing
 # host stays accepted during the transition off it.
 ACCEPTED_ORIGINS = {
-    "production": ("https://www.zyxacademy.com", "https://app.zyxacademy.com"),
+    "production": ("https://app.zyxacademy.com", "https://www.zyxacademy.com"),
     "staging": ("https://app-staging.zyxacademy.com", "https://staging.zyxacademy.com"),
 }
 EXPO_IOS_APNS_KEYS = tuple(f"APNS_EXPO_IOS_{environment}_{field}"

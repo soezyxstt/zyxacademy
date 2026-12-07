@@ -396,7 +396,7 @@ class PluginDistributionTest(unittest.TestCase):
             {
                 "mcpServers": {
                     "zyx-stg": {
-                        "serverUrl": "https://user:supersecret@staging.zyxacademy.com/api/mcp/authoring?token=secret123#frag"
+                        "serverUrl": "https://user:supersecret@app-staging.zyxacademy.com/api/mcp/authoring?token=secret123#frag"
                     },
                     "other-tool": {
                         "serverUrl": "https://example.com/mcp",
@@ -421,7 +421,7 @@ class PluginDistributionTest(unittest.TestCase):
 
         ce.write_json(
             ag_mcp_cfg,
-            {"mcpServers": {"zyx-authoring": {"serverUrl": "https://staging.zyxacademy.com/api/mcp/authoring"}}},
+            {"mcpServers": {"zyx-authoring": {"serverUrl": "https://app-staging.zyxacademy.com/api/mcp/authoring"}}},
         )
         legacy_report = ce.run_doctor(
             self.source_copy,

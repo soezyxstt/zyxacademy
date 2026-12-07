@@ -93,7 +93,7 @@ public class ZyxOfflineStorePlugin extends Plugin {
 
     private String serverOrigin() {
         String fallback = getContext().getPackageName().endsWith(".nightly")
-            ? "https://app-staging.zyxacademy.com" : "https://www.zyxacademy.com";
+            ? "https://app-staging.zyxacademy.com" : "https://app.zyxacademy.com";
         String configured = getConfig().getString("serverOrigin", fallback);
         try {
             URI origin = URI.create(configured);
